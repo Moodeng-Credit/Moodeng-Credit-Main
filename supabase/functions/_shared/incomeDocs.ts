@@ -21,6 +21,7 @@ import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.
 import { chatTokens, logAiUsage } from './aiUsage.ts';
 // documentScans.ts imports this file too: its names are only used inside functions here, never at load time.
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromRows } from './documentScans.ts';
+import { paperCandidatePages, type PayPaper, payPapersInSend, usablePaper } from './incomeDocPapers.ts';
 // statementGambling.ts imports this file too (pdfText): its names are only used inside functions here, never at load time.
 import { cleanLine, gamblingMerchantsFrom, gamblingName } from './statementGambling.ts';
 // incomeDocGambling.ts → loanAccess.ts: only called inside functions here, never at load time.
@@ -150,6 +151,11 @@ export type Metrics = {
    wallet?: Nullable<WalletRead>;
    /** Payslips: how many were added up to the month, and whether they cover one (payslipMonth.ts). */
    pay_month?: { status: PayMonth['status']; count: number };
+   /**
+    * Pay papers found among the unused pages of a history send (incomeDocPapers.ts, 2026-12-14). Only on the SAVED row:
+    * never on the metrics the score, checks, verdict, risk or AI opinion read, and no SQL limit reads it. Absent when none.
+    */
+   pay_papers?: PayPaper[];
 };
 
 /** Their open request or loan, in USD. */
@@ -2390,6 +2396,13 @@ const savedPrescreenSlips = async (supabase: SupabaseClient, userId: string): Pr
    }
 };
 
+/** Saved metrics without pay_papers (incomeDocPapers.ts): what any score or opinion may read. Pure. */
+export const withoutPayPapers = <M extends Metrics | null>(metrics: M): M => {
+   if (!metrics || !('pay_papers' in metrics)) return metrics;
+   const { pay_papers: _papers, ...rest } = metrics as Metrics;
+   return rest as M;
+};
+
 /** The metrics with the month's pay in them (only when the payslips cover one). Pure. */
 export const withPayMonth = (metrics: Metrics, month: PayMonth | null): Metrics =>
    !month
@@ -3402,6 +3415,23 @@ export const analyseIncomeDocument = async (
    if (doc.transactions.length) checks.push(gamblingCheck(gambling));
    const { verdict, reason } = verdictOf(flags, doc.doc_type);
 
+   // A pay paper sent with the history (a salary notice next to GCash screenshots, incomeDocPapers.ts): the pages of an
+   // all-image history send that gave no row and no field are read with the COE reader, alongside the opinion. What it
+   // finds is only added to the SAVED metrics (pay_papers) and only lets the borrower be asked less: `metrics` above,
+   // the score, checks, verdict, risk, the opinion's input and auto-approve never see it. No unused page (a normal
+   // all-history send) = nothing runs. Any failure or the time budget = [] (saved exactly as before).
+   const paperPages = paperCandidatePages(loaded.length === files.length ? loaded : [], doc);
+   const papersRead: Promise<PayPaper[]> = paperPages.length
+      ? payPapersInSend(supabase, {
+           userId: row.user_id,
+           kycName: kyc?.full_name ?? null,
+           files: loaded,
+           pages: paperPages,
+           definitions
+        }).catch(() => [])
+      : Promise.resolve([]);
+   const savedMetrics = (papers: PayPaper[]): Metrics => (papers.length ? { ...metrics, pay_papers: papers } : metrics);
+
    let aiNote: AiDirection | null = null;
    if (verdict !== 'resend' && !badRead) {
       try {
@@ -3471,7 +3501,11 @@ export const analyseIncomeDocument = async (
    const gamblingReject = gambling && canAsk ? await rejectForGambling(supabase, row.user_id, user) : null;
    const rejectedNow = closedForGambling(gamblingReject);
    if (verdict === 'resend' && reason && !rejectedNow)
-      return askResend(patch, reason, [gamblingReject?.line, score == null ? 'No score' : `Score ${score}/100`, checkLine, memo].filter(Boolean).join('\n\n'));
+      return askResend(
+         { ...patch, metrics: savedMetrics(await papersRead) },
+         reason,
+         [gamblingReject?.line, score == null ? 'No score' : `Score ${score}/100`, checkLine, memo].filter(Boolean).join('\n\n')
+      );
    // Small steps ($40 today): every check passed → approved without a team decision.
    const stepAuto = verdict === 'looks_good' && step?.autoApprove === true;
    // Bigger asks: only when every AI opinion says lend and the score is high (income_doc_ai_auto).
@@ -3505,8 +3539,15 @@ export const analyseIncomeDocument = async (
    // A history and no paper that says the pay: the one fixed ask, red or not (not when it approved itself, and not
    // for someone who can't post a request). Not on a send they are told to send again, and only when money in
    // was read ("I can see money coming in" must be true). The AI's own version of the same ask is then left out.
+   // A usable pay paper already in this send (incomeDocPapers.ts): the ask is not made, and the AI's own ask for a pay
+   // paper is left out too. Awaited only here, after the AI questions, so it never shortens their time budget.
+   const payPapers = await papersRead;
+   const paperInSend = payPapers.some(usablePaper);
    const payPaperOn = payPaperAskOn(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === PAY_PAPER_ASK_SWITCH)?.value);
-   const payPaper = payPaperOn && canAsk && !autoApprove && verdict !== 'resend' && metrics.total_in > 0 && needsPayPaper(doc, otherDocs) ? [payPaperQuestion(country)] : [];
+   const payPaper =
+      payPaperOn && canAsk && !autoApprove && verdict !== 'resend' && metrics.total_in > 0 && !paperInSend && needsPayPaper(doc, otherDocs)
+         ? [payPaperQuestion(country)]
+         : [];
    // Nothing at all for someone just rejected for gambling.
    const questions = rejectedNow
       ? []
@@ -3514,7 +3555,7 @@ export const analyseIncomeDocument = async (
            ...(halfHold && risk !== 'red' ? [otherHalfQuestion(country)] : []),
            ...proofQuestions,
            ...payPaper,
-           ...(payPaper.length ? aiQuestions.filter((q) => !asksForPayPaper(q)) : aiQuestions)
+           ...(payPaper.length || paperInSend ? aiQuestions.filter((q) => !asksForPayPaper(q)) : aiQuestions)
         ];
    const decidedBy = stepAuto
       ? `auto ($${step!.min} step)`
@@ -3540,6 +3581,7 @@ export const analyseIncomeDocument = async (
    const result = await finish(
       {
          ...patch,
+         metrics: savedMetrics(payPapers),
          // A resend ask that was not sent (they were rejected instead) is saved as a read for the team.
          verdict: rejectedNow && verdict === 'resend' ? 'needs_review' : verdict,
          questions: questions.length ? questions : null,
@@ -3654,8 +3696,10 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    const canAsk = canAskUnlessUnread(user, userError);
    const who = personOf(user, claimed.user_id);
    const doc = claimed.extracted as Extracted | null;
-   // Read again from the rows: metrics saved before 2026-12-01 have no `pay` (pure, same rows → same result).
-   const metrics = claimed.metrics && doc && Array.isArray(doc.transactions) ? computeMetrics(doc) : (claimed.metrics as Metrics | null);
+   // Read again from the rows: metrics saved before 2026-12-01 have no `pay` (pure, same rows → same result). The saved
+   // pay_papers (incomeDocPapers.ts) never reach the opinion, even on the fallback.
+   const metrics =
+      claimed.metrics && doc && Array.isArray(doc.transactions) ? computeMetrics(doc) : withoutPayPapers(claimed.metrics as Metrics | null);
 
    // Gambling lines in the rows (from the first read: no AI). A send graded before this check gets the flag now, so
    // the re-read hears it and it can't approve by itself. Flag and check only: its score and risk stay as saved.

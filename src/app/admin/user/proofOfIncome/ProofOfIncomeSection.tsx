@@ -243,7 +243,12 @@ export default function ProofOfIncomeSection({
    // Until the evidence record is in, the strength would read "Nothing yet" when it may not be: wait (or, if it failed,
    // read what the dossier alone shows and say so).
    const view = useMemo(
-      () => (evidence ? incomeViewOf(dossier, evidence) : evidenceError || !evidenceLoad ? incomeViewOf(dossier, null) : null),
+      () =>
+         evidence
+            ? incomeViewOf(dossier, evidence, { payPapers: true })
+            : evidenceError || !evidenceLoad
+              ? incomeViewOf(dossier, null, { payPapers: true })
+              : null,
       [dossier, evidence, evidenceError, evidenceLoad]
    );
    const messenger = useMemo(

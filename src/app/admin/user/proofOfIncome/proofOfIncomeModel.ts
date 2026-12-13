@@ -2,6 +2,7 @@ import type { AdminIncomeDocument } from '@/app/admin/adminSupabase';
 import type { EvidenceStatement } from '@/app/admin/user/evidenceInput';
 import { aiReadOf, RESEND_REASON, sameFilesAs } from '@/app/admin/user/proofSends';
 import { docMeaningOf, type DocRole, type IncomeStrength, pesos } from '@/lib/evidence/docMeaning';
+import { PAPER_KIND_LABEL, paperMonthly, paperWhyNot, type PayPaper, payPapersOf } from '@/lib/evidence/payPapers';
 import type { IncomePart, IncomePartKey, IncomeView } from '@/lib/evidence/teamView';
 
 // The account page's "Proof of income" section (ProofOfIncomeSection.tsx), worked out in code. George's rule
@@ -283,6 +284,53 @@ export function factsOf(doc: Pick<ProofDoc, 'doc_type' | 'extracted'>, metrics: 
    const months = num(m.months_covered);
    if (months != null && months > 0 && role !== 'says') out.push(`covers ${coverText(months)}`);
    return out;
+}
+
+// ── A pay paper found in a history send (metrics.pay_papers) ────────────────────────────────────────────────────
+export type PaperLine = { usable: boolean; text: string };
+
+const BASIS_WORDS: Record<PayPaper['basis'], string | null> = {
+   basic: 'basic pay',
+   gross: 'gross pay',
+   net: 'take-home pay',
+   unknown: null
+};
+const PER_WORDS: Record<NonNullable<PayPaper['per']>, string> = {
+   month: 'a month',
+   half_month: 'each half month',
+   year: 'a year',
+   day: 'a day',
+   hour: 'an hour'
+};
+
+/** "₱23,456 a month (basic pay)"; not printed per month: "₱22,000 a month (₱11,000 each half month as printed, basic pay)". Pure. */
+function paperPay(p: PayPaper): string {
+   const monthly = paperMonthly(p);
+   const printed = p.amount != null && p.per ? `${money(p.amount, p.currency)} ${PER_WORDS[p.per]}` : '';
+   const head = monthly == null ? printed : `${money(monthly, p.currency)} a month`;
+   const notes = [monthly != null && p.per !== 'month' ? `${printed} as printed` : null, BASIS_WORDS[p.basis]].filter(Boolean);
+   return notes.length ? `${head} (${notes.join(', ')})` : head;
+}
+
+/**
+ * One line per pay paper found in this send, for its card: "Also in this send: salary notice from <employer>: ₱23,456
+ * a month (basic pay), page 1." A paper that could not be used: "A salary notice is in this send (page 1) but could not
+ * be used: the reads did not agree." Pure.
+ */
+export function paperLines(metrics: Json | null): PaperLine[] {
+   return payPapersOf(metrics).map((p) => {
+      const kind = PAPER_KIND_LABEL[p.kind];
+      const why = paperWhyNot(p);
+      if (why)
+         return {
+            usable: false,
+            text: `${capital(/^[aeiou]/.test(kind) ? `an ${kind}` : `a ${kind}`)} is in this send (page ${p.page}) but could not be used: ${why}.`
+         };
+      return {
+         usable: true,
+         text: `Also in this send: ${kind}${p.employer ? ` from ${p.employer}` : ''}: ${paperPay(p)}, page ${p.page}.`
+      };
+   });
 }
 
 export type ProofCardModel<D extends ProofDoc = ProofDoc> = { doc: D; again: D[] };

@@ -17,6 +17,7 @@ import { evaluateFollowup, preScreeningSweep } from '../_shared/preScreeningAsk.
 import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
 import { applyPreScreeningDecision } from '../_shared/preScreeningDecision.ts';
 import { readCoeBackfill, readCoeFor } from '../_shared/coeSalary.ts';
+import { payPapersFor } from '../_shared/incomeDocPapers.ts';
 import { pingProofRequest, sendProofRequest } from '../_shared/proofRequests.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { streetKey } from './address.ts';
@@ -349,6 +350,7 @@ serve(async (req) => {
       dup_account?: number | string;
       quiet?: boolean;
       coe_read?: string;
+      income_doc_papers?: string;
       force?: boolean;
       limit?: number;
       gambling_bench?: boolean;
@@ -437,6 +439,14 @@ serve(async (req) => {
             ? await readCoeBackfill(svc, key, { dry, limit: typeof body.limit === 'number' ? body.limit : undefined })
             : await readCoeFor(svc, body.coe_read, key, { dry, force: body.force === true })
       );
+   }
+   // A pay paper sent with a money history (_shared/incomeDocPapers.ts): {"income_doc_papers": "<income document id>"}
+   // reads the unused pages of that saved send against its STORED read and returns what it found. DRY unless
+   // "dry": false, which writes ONLY metrics.pay_papers on that row: no status, re-grade, message or card.
+   if (typeof body.income_doc_papers === 'string') {
+      if (!UUID_RE.test(body.income_doc_papers)) return jsonResponse({ error: 'bad income_doc_papers id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await payPapersFor(svc, body.income_doc_papers, { dry: body.dry !== false }));
    }
    if (body.prescreen || body.prescreen_claimed || body.prescreen_decided) {
       const id = body.prescreen ?? body.prescreen_claimed ?? body.prescreen_decided ?? '';

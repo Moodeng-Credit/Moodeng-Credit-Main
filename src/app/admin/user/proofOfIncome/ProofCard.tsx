@@ -12,6 +12,8 @@ import {
    type Help,
    type HelpLevel,
    helpOf,
+   paperLines,
+   ROLE_TAG,
    roleTag,
    sourceOf,
    type StatementCardModel,
@@ -131,6 +133,9 @@ export function DocCard({
    const source = sourceOf(doc.files);
    const meaning = doc.doc_type ? docMeaningOf(doc.doc_type) : null;
    const facts = [...factsOf(doc, metrics), `sent ${bkkShort(doc.created_at)}`, ...(source ? [`on ${source}`] : [])];
+   // A pay paper found among the pages of this (history) send: shown, and a second "Says the pay" chip when usable.
+   const papers = paperLines(metrics);
+   const paperSays = papers.some((p) => p.usable) && role?.role !== 'says';
 
    return (
       <CardFrame
@@ -139,6 +144,7 @@ export function DocCard({
          tags={
             <>
                {role ? <Chip className={ROLE_CHIP[role.role]}>{role.text}</Chip> : null}
+               {paperSays ? <Chip className={ROLE_CHIP.says}>{ROLE_TAG.says}</Chip> : null}
                {doc.decision ? (
                   <Chip className={doc.decision === 'approved' ? 'bg-emerald-900/60 text-emerald-200' : 'bg-red-900/60 text-red-200'}>
                      Team {doc.decision}
@@ -149,6 +155,11 @@ export function DocCard({
          meter={<HelpMeter help={help} />}
       >
          <p className="text-sm text-[#c9c2d6]">{facts.join(' · ')}</p>
+         {papers.map((p) => (
+            <p key={p.text} className={p.usable ? 'text-sm font-bold text-[#d9c9f5]' : 'text-sm text-[#a89bb8]'}>
+               {p.text}
+            </p>
+         ))}
          {help.reason ? <p className="text-sm font-bold text-[#c9c2d6]">Why not: {help.reason}.</p> : null}
          {loan || again.length ? (
             <p className="text-xs text-[#a89bb8]">
