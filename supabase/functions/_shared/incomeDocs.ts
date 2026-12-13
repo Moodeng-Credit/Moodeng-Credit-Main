@@ -180,6 +180,7 @@ const SYSTEM = `You read proof-of-income documents for a small lender in the Phi
 Copy what the document says. Never guess or fill in a number that is not printed.
 - transactions: every row, oldest first. amount is positive for money in, negative for money out. balance is the running balance printed on that row, or null. date as YYYY-MM-DD.
 - PDF text keeps the page layout: each number sits under its column header. When money in and money out are separate columns (Incoming / Outgoing, Credit / Debit, Deposit / Withdrawal, Money in / Money out), decide each row's sign by which column its amount is under, never by the description (a transfer with the holder's own name can go either way). If the document prints total incoming / outgoing, your rows must add up to them; if they don't, re-check the columns.
+- A bank statement may also print a separate interest table after the transactions (one line per day: the day's balance, interest earned, tax withheld). Those lines are NOT transactions: leave them out. The interest actually paid is already a row in the transaction list.
 - source_text: the exact characters printed for that row or field, so a person can find it. Include the reference number (e.g. "Ref No. 1234 567 890123") when the row shows one. page: 1-based, counting files in the order given (a screenshot is one page).
 - fields: other key facts printed (account number last 4 digits only, employer, pay period, permit number, address). Never copy a full account or ID number.
 - period_start / period_end: the statement or pay period as printed, or the first and last transaction dates, YYYY-MM-DD.
@@ -1708,14 +1709,22 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
    const typed = read.map((p) => p.doc_type).filter((t) => t !== 'other');
    // Overlapping screenshots repeat rows, and two reads word a row differently, so a row with a running
    // balance is the same row when date, amount and balance match; without a balance, the wording decides.
-   const seen = new Set<string>();
+   // Only a row ANOTHER page (or another read) already gave is a copy: an overlap repeats a row on the next
+   // screenshot. Twice on one page is two real rows (2026-12-13: two identical same-day data top-ups on one
+   // statement page were kept once, and the missing row became a red "closing balance doesn't add up").
+   const kept = new Map<string, number>();
    const transactions = read
-      .flatMap((p) => p.transactions)
-      .filter((t) => {
-         const key = t.balance != null ? `${t.date}|${t.amount}|${t.balance}` : `${t.date}|${t.amount}||${t.description.trim().toLowerCase()}`;
-         if (seen.has(key)) return false;
-         seen.add(key);
-         return true;
+      .flatMap((p) => {
+         const here = new Map<string, number>();
+         return p.transactions.filter((t) => {
+            const key = t.balance != null ? `${t.date}|${t.amount}|${t.balance}` : `${t.date}|${t.amount}||${t.description.trim().toLowerCase()}`;
+            const onPage = `${t.page}|${key}`;
+            const n = (here.get(onPage) ?? 0) + 1;
+            here.set(onPage, n);
+            if (n <= (kept.get(key) ?? 0)) return false;
+            kept.set(key, n);
+            return true;
+         });
       })
       .sort((a, b) => a.date.localeCompare(b.date))
       // A row read twice from an overlap, with a wrong amount, breaks the running balance where the rows
@@ -1777,8 +1786,24 @@ export const readerNote = (opts: { bill?: boolean; note?: string; scan?: boolean
  */
 export const readerSystem = (extraSystem = '', definitions = false): string => readerKeepsItsPrompt(SYSTEM + extraSystem, definitions === true);
 
+/**
+ * A statement's daily interest table read as transactions (2026-12-13: a bank statement's "Interest (gross …,
+ * withholding tax …)" lines from a table after the list, each carrying that day's balance, on a statement whose
+ * transaction list prints no balance at all; they double-counted the interest and gave a made-up "running balance
+ * doesn't add up"). The mark of the table: the ONLY rows with a balance are 3+ interest rows under one peso, while
+ * the real rows have none. A wallet that posts daily interest as real rows (Maya) prints a balance on every row, so
+ * it is left alone. Pure.
+ */
+export const dropInterestTable = (doc: Extracted): Extracted => {
+   const withBalance = doc.transactions.filter((t) => t.balance != null);
+   if (withBalance.length < 3 || withBalance.length === doc.transactions.length) return doc;
+   const isTableLine = (t: ExtractedTransaction) => /^\s*(net |gross |daily )?interest\b/i.test(t.description) && Math.abs(t.amount) < 1;
+   if (!withBalance.every(isTableLine)) return doc;
+   return { ...doc, transactions: doc.transactions.filter((t) => t.balance == null) };
+};
+
 const extract = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
-   const doc = await extractOnce(apiKey, files, extraSystem, open);
+   const doc = dropInterestTable(await extractOnce(apiKey, files, extraSystem, open));
    if (doc.doc_type !== 'payslip' || !doc.payslip || payslipAddsUp(doc.payslip) !== false) return doc;
    // Doesn't add up: one more read of the payslip alone before the team sees "edited?" (~1¢, rare).
    const again = await extractOnce(apiKey, files, extraSystem + PAYSLIP_RECHECK_NOTE, open).catch((err) => {
@@ -2355,6 +2380,39 @@ export const otherHalfQuestion = (country: 'Philippines' | 'Indonesia'): Borrowe
    kind: 'file'
 });
 
+// ---- "Money coming in is not the pay paper" -----------------------------------------------------
+// George + Emma, 2026-12-13: a wallet or bank history shows money LANDING, it does not SAY the pay (docMeaning.ts).
+// A borrower who sent only a history was told nothing: the AI wrote "ask for a payslip or client contract" to the
+// team, and on a red read no question reached the borrower at all. So a history with no pay paper on file gets
+// this one fixed question, whatever the risk (asking for a payslip gives nothing away).
+
+/** telegram_bot_settings key: 'off' stops the ask. Anything else (or no row) = on. */
+export const PAY_PAPER_ASK_SWITCH = 'pay_paper_ask';
+export const payPaperAskOn = (value: unknown): boolean => String(value ?? '').trim().toLowerCase() !== 'off';
+
+/** Kinds that SAY the pay (docMeaning.ts role 'says', plus the permit for a business). */
+const PAY_PAPER_TYPES = new Set<Extracted['doc_type']>(['payslip', 'gig_earnings', 'seller_payout', 'freelance_earnings', 'business_permit', 'sss_contributions']);
+
+/** True when this send is a money-in history and none of their papers (this one or earlier) says the pay. Pure. */
+export const needsPayPaper = (doc: Pick<Extracted, 'doc_type'>, others: Array<Pick<Extracted, 'doc_type'>>): boolean =>
+   HISTORY_TYPES.has(doc.doc_type) && !others.some((o) => PAY_PAPER_TYPES.has(o.doc_type));
+
+/** The AI's own question already asks for the pay paper: not asked twice. Pure. */
+export const asksForPayPaper = (q: Pick<BorrowerQuestion, 'en' | 'team'>): boolean =>
+   /pay ?slip|certificate of employment|\bcoe\b|contract|proof of (income|employment)|business permit/i.test(`${q.en} ${q.team}`);
+
+/** "I see money coming in. I also need a paper that shows your pay." (id p4). Pure. */
+export const payPaperQuestion = (country: 'Philippines' | 'Indonesia'): BorrowerQuestion => ({
+   id: 'p4',
+   team: 'History only: money is seen coming in, but no paper says the pay. Asked for a payslip, COE, client contract, platform earnings screen or business permit.',
+   en: 'Thanks, I can see money coming in. I also need one paper that shows your pay: a payslip, a certificate of employment, your client contract, or your earnings screen. If you run a business, send your business permit.',
+   local:
+      country === 'Indonesia'
+         ? 'Terima kasih, uang masuknya sudah terlihat. Kami juga perlu satu dokumen yang menunjukkan penghasilanmu: slip gaji, surat keterangan kerja, kontrak klien, atau layar penghasilanmu. Kalau kamu punya usaha, kirim izin usahamu.'
+         : 'Salamat, nakikita ko na ang perang pumapasok. Kailangan ko rin ng isang papel na nagpapakita ng sahod mo: payslip, certificate of employment, client contract, o earnings screen mo. Kung may negosyo ka, i-send ang business permit mo.',
+   kind: 'file'
+});
+
 // ---- Payslip proof questions --------------------------------------------------------------------
 // A payslip is just a picture: totals can add up and the name can match while the dates or amounts were
 // changed (Nov 2026: an AI-cleaned payslip passed every check; the chat it came from showed it sent on
@@ -2808,7 +2866,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
          .maybeSingle(),
       // The team chat, the income_definitions setting (incomeDefinitions.ts), document_scans (documentScans.ts) and the
       // gambling merchant list (statementGambling.ts), in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants']),
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', PAY_PAPER_ASK_SWITCH]),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
@@ -3398,7 +3456,20 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
               rows: doc.transactions.slice(0, 60).map((t, i) => ({ row: `T${i + 1}`, date: t.date, description: t.description, amount: t.amount }))
            })
          : [];
-   const questions = rejectedNow ? [] : [...(halfHold && risk !== 'red' ? [otherHalfQuestion(country)] : []), ...proofQuestions, ...aiQuestions];
+   // A history and no paper that says the pay: the one fixed ask, red or not (not when it approved itself, and not
+   // for someone who can't post a request). Not on a send they are told to send again, and only when money in
+   // was read ("I can see money coming in" must be true). The AI's own version of the same ask is then left out.
+   const payPaperOn = payPaperAskOn(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === PAY_PAPER_ASK_SWITCH)?.value);
+   const payPaper = payPaperOn && canAsk && !autoApprove && verdict !== 'resend' && metrics.total_in > 0 && needsPayPaper(doc, otherDocs) ? [payPaperQuestion(country)] : [];
+   // Nothing at all for someone just rejected for gambling.
+   const questions = rejectedNow
+      ? []
+      : [
+           ...(halfHold && risk !== 'red' ? [otherHalfQuestion(country)] : []),
+           ...proofQuestions,
+           ...payPaper,
+           ...(payPaper.length ? aiQuestions.filter((q) => !asksForPayPaper(q)) : aiQuestions)
+        ];
    const decidedBy = stepAuto
       ? `auto ($${step!.min} step)`
       : leanAuto

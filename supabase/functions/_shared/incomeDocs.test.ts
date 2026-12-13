@@ -1,7 +1,7 @@
 import { docMonthlyPhp } from './incomeLadder.ts';
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { scoreParts, payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics, gamblingFlag, gamblingCheck, GAMBLING_FLAG, opinionSystem, canAskForLoan, canAskUnlessUnread, incomeNotifyPlan, notifyIncomeDecision } from './incomeDocs.ts';
+import { scoreParts, payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics, gamblingFlag, gamblingCheck, GAMBLING_FLAG, opinionSystem, canAskForLoan, canAskUnlessUnread, incomeNotifyPlan, notifyIncomeDecision, dropInterestTable, needsPayPaper, asksForPayPaper, payPaperQuestion, payPaperAskOn } from './incomeDocs.ts';
 import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
 import { gamblingMerchantsFrom, gamblingName } from './statementGambling.ts';
 
@@ -993,6 +993,33 @@ Deno.test('gambling: the borrower\'s own surname is not a casino', () => {
    assertEquals(gamblingFlag(doc, GAMBLING_SEED)?.detail, '🎰 Gambling in the history: 1 line (casino 1). PHP 900 in.');
 });
 
+Deno.test("gambling: every name on George's list of 2026-12-13 matches, short or spaced", () => {
+   const lines: Array<[string, string]> = [
+      ['Payment to NUSTAR', 'NuStar'],
+      ['Cash In via NuStar Online', 'Nustar Online'],
+      ['Payment to ArionPlay', 'ArionPlay'],
+      ['Payment to Solaire Online', 'Solaire Online'],
+      ['Payment to Game Zone', 'GameZone'],
+      ['Cash In via Bingo Plus', 'BingoPlus'],
+      ['Payment to OK Bet', 'OKBet'],
+      ['Received GCash from GAMEMASTER', 'Gamemaster'],
+      ['Received GCash from Gamemaster Integrated Inc', 'Gamemaster Integrated'],
+      ['Payment to PlayZone', 'Play Zone'],
+      ['Cash in from PT GAMING', 'PT Gaming'],
+      ['Payment to Playtime', 'PlayTime'],
+      ['Payment to PINDUODUO', 'Pinduoduo'],
+      ['Received GCash from PLAYMATE', 'Playmate'],
+      ['Received GCash from Playmate Leisure Inc', 'Playmate Leisure'],
+      // Known side effect of matching whatever the spacing: two words that join into a name count too.
+      ['Payment to Game Master Hobby Shop', 'Gamemaster']
+   ];
+   for (const [line, name] of lines) assertEquals(gamblingName(line, GAMBLING_SEED), name, line);
+   // Look-alikes stay clean.
+   for (const line of ['Payment to Nu Skin', 'Payment to Star Appliance', 'Payment to Games Mastery Cafe', 'Transfer to Arion Reyes']) {
+      assertEquals(gamblingName(line, GAMBLING_SEED), null, line);
+   }
+});
+
 Deno.test('gambling: the three new names match, a look-alike does not, and an old team list still gets them', () => {
    assertEquals(gamblingName('Payment to Play Zone', GAMBLING_SEED), 'Play Zone');
    assertEquals(gamblingName('Payment to PLAYZONE', GAMBLING_SEED), 'Play Zone');
@@ -1119,4 +1146,68 @@ Deno.test('notifyIncomeDecision: a rejected or blocked borrower is not messaged 
       // Only the two reads: no loans count, no push / Indonesia-track lookups, no notified_at.
       assertEquals(touched, ['income_documents', 'users']);
    }
+});
+
+
+// ---- 2026-12-13: a bank statement that added up was marked red (made-up rows below) -----------------------------
+Deno.test('mergeExtracted: the same row twice on ONE page is two real rows; on another page or read it is a copy', () => {
+   const page = (rows: ReturnType<typeof tx>[]) => base({ doc_type: 'bank_statement', opening_balance: 0.08, closing_balance: 0.61, transactions: rows });
+   const topUp = () => tx('2026-11-26', -99.5, null, 'Data top-up 99');
+   const a = page([tx('2026-11-26', 5000, null, 'Ana Reyes Transfer'), topUp(), tx('2026-11-26', -600, null, 'Jun Cruz Transfer'), topUp()]);
+   const b = page([tx('2026-11-27', -29.7, null, 'Data top-up 30')]);
+   assertEquals(mergeExtracted([a, b]).transactions.filter((t) => t.amount === -99.5).length, 2);
+   // An overlap: the second read repeats one of them, and it is still two, not three.
+   const overlap = page([topUp(), tx('2026-11-27', -29.7, null, 'Data top-up 30')]);
+   const m = mergeExtracted([a, overlap]);
+   assertEquals(m.transactions.filter((t) => t.amount === -99.5).length, 2);
+   assertEquals(m.transactions.length, 5);
+   // One read of two overlapping screenshots: the row at the bottom of page 1 is again at the top of page 2.
+   const onPage = (n: number, row: ReturnType<typeof tx>) => ({ ...row, page: n });
+   const twoShots = page([onPage(1, tx('2026-11-25', -40, null, 'Pay via QR')), onPage(1, topUp()), onPage(2, topUp()), onPage(2, tx('2026-11-27', 200, null, 'Send Money'))]);
+   assertEquals(mergeExtracted([twoShots]).transactions.length, 3);
+});
+
+Deno.test('dropInterestTable: daily interest lines with a balance, on a list that prints none, are not rows', () => {
+   const rows = [
+      tx('2026-11-01', 1.55, null, 'Interest'),
+      tx('2026-11-01', 300, null, 'Ana Reyes Transfer'),
+      tx('2026-11-01', -300, null, 'Jun Cruz Transfer'),
+      tx('2026-11-18', 0.01, 40.1, 'Interest (gross 0.01, withholding tax 0.00)'),
+      tx('2026-11-19', 0.01, 40.11, 'Interest (gross 0.01, withholding tax 0.00)'),
+      tx('2026-11-27', 0.22, 2500.33, 'Interest (gross 0.28, withholding tax -0.06)'),
+      tx('2026-11-28', 0, 0.61, 'Interest (gross 0.00, withholding tax 0.00)')
+   ];
+   const doc = base({ doc_type: 'bank_statement', opening_balance: 0.08, closing_balance: 1.63, transactions: rows });
+   const out = dropInterestTable(doc);
+   assertEquals(out.transactions.map((t) => t.amount), [1.55, 300, -300]);
+   // With the table gone the statement adds up: no red flag, no running-balance flag.
+   const flags = runChecks(out, computeMetrics(out), smallLoan);
+   assertEquals(flags.filter((f) => f.code === 'balance_math' || f.code === 'running_balance'), []);   const before = runChecks(doc, computeMetrics(doc), smallLoan);
+   assert(before.some((f) => f.code === 'running_balance'));
+});
+
+Deno.test('dropInterestTable: leaves alone a wallet that posts daily interest as real rows, and everything else', () => {
+   const maya = base({ transactions: [tx('2026-08-15', 0.12, 1000.12, 'Interest'), tx('2026-08-16', 0.12, 1000.24, 'Interest'), tx('2026-08-17', 0.12, 1000.36, 'Interest'), tx('2026-08-18', -500, 500.36)] });
+   assertEquals(dropInterestTable(maya), maya);
+   const mixed = base({ transactions: [tx('2026-08-15', 12000, 13000, 'Salary ACME'), tx('2026-08-16', 0.1, 13000.1, 'Interest'), tx('2026-08-17', 0.1, 13000.2, 'Interest'), tx('2026-08-18', -20, null, 'Fee')] });
+   assertEquals(dropInterestTable(mixed), mixed);
+   const two = base({ transactions: [tx('2026-08-15', 0.1, 10, 'Interest'), tx('2026-08-16', 0.1, 10.1, 'Interest'), tx('2026-08-18', -20, null, 'Fee')] });
+   assertEquals(dropInterestTable(two), two);
+});
+
+Deno.test('pay paper ask: a history with no paper that says the pay gets the one fixed question', () => {
+   const d = (doc_type: Extracted['doc_type']) => ({ doc_type });
+   assert(needsPayPaper(d('bank_statement'), []));
+   assert(needsPayPaper(d('gcash_history'), [d('maya_history'), d('other')]));
+   assert(!needsPayPaper(d('bank_statement'), [d('payslip')]));
+   assert(!needsPayPaper(d('maya_history'), [d('business_permit')]));
+   assert(!needsPayPaper(d('payslip'), []));
+   const q = payPaperQuestion('Philippines');
+   assertEquals([q.id, q.kind], ['p4', 'file']);
+   assert(q.en.includes('payslip') && q.local?.includes('payslip'));
+   assert(payPaperQuestion('Indonesia').local?.includes('slip gaji'));
+   // The AI's own version of the ask is dropped; its other questions stay.
+   assert(asksForPayPaper({ en: 'Can you show a payslip or client contract?', team: '' }));
+   assert(!asksForPayPaper({ en: 'Who is Ana, who sends you money most weeks?', team: 'Who is the main sender?' }));
+   assert(payPaperAskOn(null) && payPaperAskOn('on') && !payPaperAskOn(' OFF '));
 });
