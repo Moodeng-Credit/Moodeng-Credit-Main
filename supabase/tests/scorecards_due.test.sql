@@ -312,8 +312,12 @@ create or replace function app_private.is_moodeng_admin() returns boolean langua
 grant execute on function app_private.is_moodeng_admin() to authenticated;
 
 create table public.borrower_scorecards (user_id uuid primary key references public.users(id) on delete cascade, computed_at timestamptz not null);
+-- loan_status / repayment_status are enums, as in 20241209000000_initial_schema.
+create type public.loan_status as enum ('Requested', 'Lent');
+create type public.repayment_status as enum ('Unpaid', 'Partial', 'Paid');
 create table public.loans (id uuid primary key default gen_random_uuid(), borrower_user_id uuid, created_at timestamptz, updated_at timestamptz,
-  loan_status text, repayment_status text, due_date timestamptz, due_timezone text, refunded_at timestamptz, repaid_at timestamptz);
+  loan_status public.loan_status default 'Requested', repayment_status public.repayment_status default 'Unpaid', due_date timestamptz,
+  due_timezone text, refunded_at timestamptz, repaid_at timestamptz);
 create table public.call_screenings (user_id uuid, created_at timestamptz, updated_at timestamptz);
 create table public.pre_screenings (user_id uuid, created_at timestamptz, sent_at timestamptz, graded_at timestamptz, team_decided_at timestamptz,
   team_rejected_at timestamptz, interview_at timestamptz, intake_at timestamptz, coe_read_at timestamptz, ai_retried_at timestamptz);
