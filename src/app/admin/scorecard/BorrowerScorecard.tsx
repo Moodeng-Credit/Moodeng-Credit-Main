@@ -9,7 +9,9 @@ import {
    axisPoint,
    band,
    type Band,
+   boxText,
    buildScorecard,
+   type CellKey,
    polygonPoints,
    type Scorecard,
    type ScorecardAxis,
@@ -58,7 +60,17 @@ const OUTCOME: Record<LoanOutcome, { box: string; word: string }> = {
 const NARROW_PX = 520;
 
 /** `notCollected`: a borrower who has had a loan; an empty box then reads as "not collected", not "not seen yet". */
-function Num({ score, notCollected = false, ai = false }: { score: number | null; notCollected?: boolean; ai?: boolean }) {
+function Num({
+   score,
+   notCollected = false,
+   ai = false,
+   cellKey
+}: {
+   score: number | null;
+   notCollected?: boolean;
+   ai?: boolean;
+   cellKey?: CellKey;
+}) {
    // A low number that rests only on an AI read is drawn amber (check it), never red.
    const drawn = ai && band(score) === 'weak' ? 'check' : band(score);
    if (score == null && notCollected) {
@@ -74,10 +86,10 @@ function Num({ score, notCollected = false, ai = false }: { score: number | null
    }
    return (
       <span
-         className={`grid h-8 w-10 shrink-0 place-items-center rounded-lg text-sm font-black tabular-nums ${BOX[drawn]}`}
+         className={`grid h-8 min-w-10 shrink-0 place-items-center rounded-lg px-1.5 text-sm font-black tabular-nums ${BOX[drawn]}`}
          data-band={drawn}
       >
-         {score == null ? '–' : score}
+         {score == null ? '–' : cellKey ? boxText(cellKey, score) : score}
       </span>
    );
 }
@@ -113,7 +125,7 @@ function Row({ c, clamp = false, funded = false }: { c: ScoreCell; clamp?: boole
                {c.fact}
             </p>
          </div>
-         <Num ai={Boolean(c.ai) && !c.weakWithoutAi} notCollected={funded} score={c.score} />
+         <Num ai={Boolean(c.ai) && !c.weakWithoutAi} cellKey={c.key} notCollected={funded} score={c.score} />
       </li>
    );
 }

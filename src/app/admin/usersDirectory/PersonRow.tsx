@@ -10,7 +10,7 @@ import type { AdminDirectoryUser } from '@/app/admin/adminSupabase';
 import { directoryName } from '@/app/admin/directoryLoanFilter';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
 import { type DirectoryScores, DirectoryScoreStrip } from '@/app/admin/scorecard/DirectoryScores';
-import { band, type CellKey } from '@/app/admin/scorecard/scorecardModel';
+import { band, boxText, type CellKey } from '@/app/admin/scorecard/scorecardModel';
 import type { StoredScorecard } from '@/app/admin/scorecard/scorecardStore';
 import { AdminLiveRow } from '@/app/admin/useAdminLive';
 import {
@@ -46,6 +46,12 @@ const BOX: Record<'good' | 'check' | 'weak', string> = {
 };
 const DOT: Record<'good' | 'check' | 'weak', string> = { good: 'bg-emerald-500', check: 'bg-amber-400', weak: 'bg-red-500' };
 
+const GAMBLING_TITLE: Record<string, string> = {
+   None: 'none found in the money history we read',
+   Said: 'none found, but they mentioned betting or game money',
+   Found: 'betting found in their money history'
+};
+
 function MustBox({ k, value, ai }: { k: CellKey; value: number | null | undefined; ai: boolean }) {
    // A low number that rests only on an AI read is drawn amber (check it), never red: an AI read cannot fail a must.
    const real = band(value);
@@ -53,7 +59,7 @@ function MustBox({ k, value, ai }: { k: CellKey; value: number | null | undefine
    const title =
       value == null
          ? `${ROW_LABEL[k]}: not seen yet`
-         : `${ROW_LABEL[k]} ${value}${ai ? ' · AI read (no host tap yet), never fails a must' : ''}`;
+         : `${ROW_LABEL[k]}: ${k === 'gambling' ? GAMBLING_TITLE[boxText(k, value)] : value}${ai ? ' · AI read (no host tap yet), never fails a must' : ''}`;
    return (
       <span className="flex min-w-0 flex-col items-center gap-0.5" data-must={k} title={title}>
          <span className="text-[10px] font-bold uppercase tracking-wide text-[#8c7fa3]">{ROW_LABEL[k]}</span>
@@ -69,7 +75,7 @@ function MustBox({ k, value, ai }: { k: CellKey; value: number | null | undefine
                className={`flex h-6 w-12 items-center justify-center rounded-md text-xs font-black tabular-nums ${BOX[b]}`}
                data-band={b}
             >
-               {value}
+               {boxText(k, value)}
                {ai ? (
                   <sup className="ml-0.5 text-[8px] font-black leading-none opacity-80" data-testid="must-ai">
                      AI
