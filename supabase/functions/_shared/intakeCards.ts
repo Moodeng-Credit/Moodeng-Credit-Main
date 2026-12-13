@@ -125,6 +125,25 @@ export type IntakeRead = {
    payday_php?: Partial<Record<'d1530' | 'end', number>>;
    /** A history: monthly_php is a pay line found in the rows, or only the money coming in. Absent on older reads. */
    pay_source?: 'pay_line' | 'money_in';
+   /**
+    * TURNOVER IS NOT INCOME (2026-12-13), for the TEAM only: what is left of the money in (monthly_php, when it is the
+    * money in) after taking out what plainly is not income: their own accounts, loans, reversals, money going back and
+    * forth with the same wallet numbers. Absent = nothing was taken out. It is shown and asked about; it never sets a
+    * tier or a hold (monthly_php does, as before). `wallet` = how the wallet is used (counts and totals only, never a
+    * number or a name).
+    */
+   clean_php?: number;
+   wallet?: {
+      days: number;
+      payments_in: number;
+      senders: number;
+      two_way: number;
+      in_php: number;
+      out_php: number;
+      back_forth_php: number;
+      business: boolean;
+      passing: boolean;
+   } | null;
    // money-in history (family proof, GCash)
    monthly_in?: number | null;
    betting?: { total_php: number; count: number } | null;

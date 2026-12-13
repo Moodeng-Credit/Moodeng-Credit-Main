@@ -23,7 +23,9 @@ import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiResult, gradeWit
 import { type Extracted, type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
 import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, scansOnValue } from './documentScans.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
-import { intakeCardLines, placeIntake } from './intakePlacement.ts';
+import { intakeCardLines, intakeWallet, intakeWalletLines, placeIntake } from './intakePlacement.ts';
+import { walletLines } from './businessWallet.ts';
+import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { statementForPreScreening } from './statementTeam.ts'; // HOOK: statement step
 import { incomeCheckRow } from './incomeCheckLink.ts';
 import { startPayslipRead } from './prescreenPayslip.ts';
@@ -233,8 +235,11 @@ export const lockedPdfFacts = (r: IncomeProofRead) => ({
    period_end: r.period_end,
    months_covered: r.months_covered,
    transactions: r.transactions,
+   // monthly_in = ALL money in (turnover); monthly_income_usd = what is left after cleaning (incomeDocs.notIncomeRows).
    monthly_in: r.monthly_in,
    monthly_income_usd: r.monthly_income_usd,
+   ...(r.income_basis ? { income_stands_on: r.income_basis } : {}),
+   ...(walletLines(r.wallet).length ? { wallet_pattern: walletLines(r.wallet) } : {}),
    net_pay: r.net_pay,
    warnings: r.warnings
 });
@@ -656,12 +661,21 @@ export const payslipBit = (r: Pick<IncomeProofRead, 'gross_pay' | 'total_deducti
    return ` · gross ${n(r.gross_pay)} − deductions ${n(r.total_deductions)} (${Math.round((r.total_deductions / r.gross_pay) * 100)}%)`;
 };
 
-const incomeLine = (income: GradedIncome | null) => {
+// `wallet` (intakeWallet): a business / pass-through wallet's "$ a month" is turnover, so the one figure shown for it is
+// what is left after cleaning (the same one as on the 💰 line), or the turnover named as turnover.
+const incomeLine = (income: GradedIncome | null, wallet: { wallet: unknown; cleanPhp: number | null } | null = null) => {
    if (!income) return '📄 No proof of income sent';
    const r = income.read;
+   const flagged = Boolean(wallet?.wallet);
+   const perMonth =
+      r?.monthly_income_usd == null
+         ? ''
+         : flagged && wallet?.cleanPhp != null
+           ? ` · ₱${wallet.cleanPhp.toLocaleString('en-US')}/month after cleaning`
+           : ` · ~$${Math.round(r.monthly_income_usd)}/month${flagged ? ' in (turnover, not income)' : ''}`;
    const what =
       r?.readable && r.doc_type
-         ? `${r.doc_type.replace(/_/g, ' ')}${r.holder_name ? ` · ${r.holder_name}` : ''}${r.monthly_income_usd != null ? ` · ~$${Math.round(r.monthly_income_usd)}/month` : ''}${r.months_covered != null ? ` · ${r.months_covered} mo` : ''}${payslipBit(r)}`
+         ? `${r.doc_type.replace(/_/g, ' ')}${r.holder_name ? ` · ${r.holder_name}` : ''}${perMonth}${r.months_covered != null ? ` · ${r.months_covered} mo` : ''}${payslipBit(r)}`
          : 'not read';
    return `📄 Proof of income (${income.files} file${income.files === 1 ? '' : 's'}): ${income.score != null ? `${income.score}/10 · ` : ''}${what}${income.note ? `\n   ${income.note}` : ''}`;
 };
@@ -1232,6 +1246,11 @@ export async function gradePreScreening(
                  : '';
          return `${n}. ${q.text}\n   ${a.score != null ? `${a.score}/10` : '—'}${a.transcript ? ` · “${a.transcript.slice(0, 160)}${a.transcript.length > 160 ? '…' : ''}”` : ' · not heard'}${a.seen?.note ? `\n   🎥 ${a.seen.note}` : ''}${coached}`;
       });
+      const wallet = intakeWallet(
+         (row as unknown as { intake?: IntakeAnswers | null }).intake,
+         (row as unknown as { intake_reads?: IntakeReads | null }).intake_reads,
+         grade.income?.read
+      );
       await tellTeam(
          svc,
          `🎥 Pre-screening — ${row.name}`,
@@ -1244,10 +1263,12 @@ export async function gradePreScreening(
                ? `🎯 Chance of repaying a first loan on time: ${grade.repay_chance}%${grade.repay_reasons?.length ? ` — ${grade.repay_reasons.join('; ')}` : ''}`
                : null,
             ...perAnswer,
-            incomeLine(grade.income ?? null),
+            incomeLine(grade.income ?? null, wallet),
             // How a locked proof-of-income PDF was opened (never the password); nothing when none was locked.
             grade.pdf_unlock_line ?? null,
-            ...intakeCardLines(intakeResult),
+            ...intakeCardLines(intakeResult, wallet.cleanPhp),
+            // Business / pass-through wallet: what it looks like and what they said against it (businessWallet.ts).
+            ...(intakeResult ? intakeWalletLines(wallet) : walletLines(grade.income?.read?.wallet)),
             // What exactly is missing from their proof (proofGaps.ts) — what the AI will ask for, if it asks.
             ...(await missingLines(svc, row, grade)),
             // HOOK statement step: the 30-day history line (switch off or none given → nothing).
