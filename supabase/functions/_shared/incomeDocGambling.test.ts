@@ -48,7 +48,7 @@ Deno.test('reason label and decided-by are the automatic ones', () => {
 });
 
 // A tiny stand-in for the two reads rejectForGambling makes before deciding.
-const fakeSvc = (setting: string | null, funded: number, loansError: string | null = null) => {
+const fakeSvc = (setting: string | null, funded: number, loansError: string | null = null, clearedAt: string | null = null) => {
    const calls: string[] = [];
    const svc = {
       calls,
@@ -59,7 +59,12 @@ const fakeSvc = (setting: string | null, funded: number, loansError: string | nu
          q.select = self;
          q.eq = self;
          q.not = self;
-         q.maybeSingle = () => Promise.resolve({ data: setting == null ? null : { value: setting }, error: null });
+         q.maybeSingle = () =>
+            Promise.resolve(
+               table === 'linked_account_alerts'
+                  ? { data: clearedAt ? { team_cleared_at: clearedAt } : null, error: null }
+                  : { data: setting == null ? null : { value: setting }, error: null }
+            );
          q.then = (resolve: (v: unknown) => unknown) => resolve({ count: funded, error: loansError ? { message: loansError } : null });
          return q;
       }
@@ -92,5 +97,14 @@ Deno.test('off, already rejected, or loans unread: nothing', async () => {
    assertEquals(await rejectForGambling(fakeSvc(null, 0), 'u1', { loan_access_status: 'rejected' }), null);
    const svc = fakeSvc(null, 0, 'timeout');
    assertEquals(await rejectForGambling(svc, 'u1', { loan_access_status: 'pending' }), null);
+   assert(!svc.calls.includes('loan_access_requests'));
+});
+
+Deno.test('let back in by the team (/reopen): never rejected automatically again', async () => {
+   assertEquals(gamblingRejectPlan('reject', { loan_access_status: 'none' }, 0, true), 'keep');
+   const svc = fakeSvc(null, 0, null, '2026-12-13T12:00:00Z');
+   const r = await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'none' });
+   assertEquals(r?.done, 'kept');
+   assert(r?.line.includes('let back in by the team'));
    assert(!svc.calls.includes('loan_access_requests'));
 });
