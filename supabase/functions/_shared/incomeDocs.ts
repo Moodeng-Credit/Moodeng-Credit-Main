@@ -9,6 +9,7 @@ import { CANNOT_REQUEST_LINE, incomeDocKeyboard, incomeDocLinkRows, incomeDocUrl
 import { sendPushToUser } from './pushDelivery.ts';
 import { askOnMessengerIfWaiting, langOf } from './messengerIncomeDocReply.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
+import { photoKindOf, photoWhyReply, tellsWhy } from './photoNotProofWhy.ts';
 import { fileMarkers, gcashRefIssues, type ImageInfo, imageInfo, isAiSize, rowKeys, rowOverlap } from './fileForensics.ts';
 import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, type TelegramUpload } from './telegram.ts';
 import { idLocaleOf, idResendReason, isIdTrackUser, loadIdStatus, notifyIdNextStep, sendIdTelegram } from './idTrack.ts';
@@ -2671,11 +2672,20 @@ export const PHOTO_NOT_PROOF_REPLY: Record<'en' | 'fil' | 'id', string> = {
    id: 'Terima kasih sudah mengirim! 🦛'
 };
 
-/** A Messenger photo that isn't proof: one friendly line in their chat. False when it couldn't be sent. */
-const replyPhotoNotProof = async (supabase: SupabaseClient, userId: string) => {
+/**
+ * A Messenger photo that isn't proof: one message in their chat. With `why` (we were waiting for their proof and
+ * told them "we're checking"), it says what the photo is and the one thing to send instead (George, 2026-12-13:
+ * ten GCash receipts got only "Thanks for sending it!"). Without it, or for a Moodeng screen, an error, a chat or a
+ * selfie (tellsWhy), the thank-you. False when it couldn't be sent.
+ */
+const replyPhotoNotProof = async (supabase: SupabaseClient, userId: string, why?: { reason: string; files: number; institution: string | null }) => {
    const { data: u } = await supabase.from('users').select('messenger_psid, preferred_locale, market').eq('id', userId).maybeSingle();
    if (!u?.messenger_psid) return false;
-   const sent = await sendMessengerMessage(u.messenger_psid, { text: PHOTO_NOT_PROOF_REPLY[langOf(u.preferred_locale, u.market)] });
+   const lang = langOf(u.preferred_locale, u.market);
+   const text = why && tellsWhy(why.reason)
+      ? photoWhyReply(lang, { kind: photoKindOf(why.reason), files: why.files, institution: why.institution, market: u.market })
+      : PHOTO_NOT_PROOF_REPLY[lang];
+   const sent = await sendMessengerMessage(u.messenger_psid, { text });
    if (!sent.ok) console.error('messenger photo not-proof reply failed', sent.reason);
    return sent.ok;
 };
@@ -2956,9 +2966,9 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       }
       return result;
    };
-   // A Messenger photo that isn't proof at all: a support ticket (with the photos, for 7 days) and a thank-you,
-   // then the document is removed — no team post, nothing on the call sheet or in proof history.
-   const dropNotProof = async (what: string) => {
+   // A Messenger photo that isn't proof at all: a support ticket (with the photos, for 7 days) and a reply saying
+   // what it is and what to send instead (photoNotProofWhy.ts), then the document is removed — no team post, nothing on the call sheet or in proof history.
+   const dropNotProof = async (what: string, institution: string | null = null) => {
       // Unasked: the photo is already in their support ticket and they got no reply yet. Just remove it.
       if (unasked) {
          const { error } = await supabase.from('income_documents').delete().eq('id', id);
@@ -2979,9 +2989,9 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       await ticketForMessengerPhoto(
          supabase,
          row.user_id,
-         `📷 Photo sent on Messenger — not proof of income: ${what}. Not posted as proof or put on the call sheet; check if it's a question or a problem.${links.length ? `\n${links.join('\n')}` : ''}`
+         `📷 Photo sent on Messenger — not proof of income: ${what}. Not posted as proof or put on the call sheet${tellsWhy(what) ? '; they were told what to send instead' : ''}. Check if it's a question or a problem.${links.length ? `\n${links.join('\n')}` : ''}`
       );
-      await replyPhotoNotProof(supabase, row.user_id);
+      await replyPhotoNotProof(supabase, row.user_id, { reason: what, files: files.length, institution });
       const { error } = await supabase.from('income_documents').delete().eq('id', id);
       if (error) console.error('income doc: not-proof delete failed', error.message);
       return { ok: true, skipped: 'not_proof', reason: what };
@@ -3162,7 +3172,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       const note = `${doc.doc_type === 'other' ? 'not income' : 'unreadable'}: ${doc.unreadable_reason ?? 'no reason given'}`;
       // Unasked and unreadable: they didn't send it as proof, so no "let's try again" — it's in their ticket.
       if (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings }) || (unasked && !fileWarnings)) {
-         return await dropNotProof(doc.unreadable_reason ?? 'not a financial document');
+         return await dropNotProof(doc.unreadable_reason ?? 'not a financial document', doc.institution ?? null);
       }
       keepCopy();
       const patch = unreadablePatch(note, { doc_type: doc.doc_type, extracted: doc, model: MODEL });

@@ -22,6 +22,7 @@
 import { getDocumentProxy } from 'npm:unpdf@1.8.1';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { type DocKind, docKindOf } from './docKind.ts';
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, type ScanInput, scansOnValue } from './documentScans.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue } from './incomeDefinitions.ts';
 import { type Extracted, type IncomeProofRead, namesMatch, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
@@ -105,22 +106,7 @@ export const docWordOf = (docType: string | null | undefined, reason: string | n
    if (/receipt/.test(r)) return 'receipt';
    return 'photo';
 };
-/** What they sent instead of the list (the card says "This is your GCash home screen"). Pure. */
-export type DocKind = 'home' | 'receipt' | 'qr' | 'id' | 'payslip' | 'bill' | 'other';
-export const docKindOf = (docType: string | null | undefined, reason: string | null | undefined): DocKind => {
-   if (docType === 'payslip') return 'payslip';
-   if (docType === 'remittance') return 'receipt';
-   const r = String(reason ?? '').trim().toLowerCase();
-   const lead = /^(home|receipt|qr|id|payslip|bill|other)\s*:/.exec(r)?.[1];
-   if (lead) return lead as DocKind;
-   if (/home ?screen|dashboard|wallet screen|balance|main screen/.test(r)) return 'home';
-   if (/\bqr\b/.test(r)) return 'qr';
-   if (/receipt|transaction detail|single (sent|transfer|transaction)|\bsent\b|transfer (confirmation|screen)|reference (no|number)/.test(r)) return 'receipt';
-   if (/payslip|pay slip|salary slip/.test(r)) return 'payslip';
-   if (/\bid\b|identity|license|passport|umid|philsys|selfie/.test(r)) return 'id';
-   if (/\bbill\b|electric|meralco|water|internet|postpaid/.test(r)) return 'bill';
-   return 'other';
-};
+export { type DocKind, docKindOf };
 const BLUR = /blur|unclear|can(no|')?t (be )?read|too dark|too small|cut off|illegible|unreadable|scanned|no text|could not read/i;
 
 /** One file's read → its problem (if any) and the rows that count. Pure. */
