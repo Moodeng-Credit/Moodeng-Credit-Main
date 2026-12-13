@@ -248,7 +248,8 @@ function Body({ d, data }: { d: EvidenceDossierPart; data: EvidenceLoad }) {
    const claims = useMemo(() => buildClaims({ ...toClaimsInput(d, data), now: data.loadedAt ?? null }), [d, data]);
    const models = useMemo(() => modelsByPath(data.scans), [data.scans]);
    const income = useMemo(() => {
-      const input = toClaimsInput(d, data);
+      // A pay paper found in a history send fills "a paper that says the pay" here too; the claims above stay without it.
+      const input = toClaimsInput(d, data, { payPapers: true });
       return incomeParts({
          answers: input.answers,
          reads: input.reads,

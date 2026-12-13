@@ -261,13 +261,15 @@ function incomeViewFrom(part: Parameters<typeof toClaimsInput>[0], ev: EvidenceL
 }
 
 /**
- * The four parts of income proof (teamView.ts incomeParts) for one person, read exactly as the scorecard reads them:
- * the dossier plus the evidence record. Used by the account page's "Proof of income" section. Pure.
+ * The four parts of income proof (teamView.ts incomeParts) for one person, read as the scorecard reads them: the
+ * dossier plus the evidence record. Used by the account page's "Proof of income" section, which passes `payPapers`
+ * so a usable pay paper found in a history send fills "a paper says the pay". The scorecard's own read
+ * (evidenceViews) never passes it, so none of its numbers move. Pure.
  */
-export function incomeViewOf(d: Dossier | null, evidence: EvidenceLoad | null): IncomeView {
+export function incomeViewOf(d: Dossier | null, evidence: EvidenceLoad | null, opts: { payPapers?: boolean } = {}): IncomeView {
    const ev = evidence ?? EMPTY_EVIDENCE;
    const part = d ?? { user: { is_didit: null, is_world_id: false, monthly_income: null }, income_docs: [] };
-   return incomeViewFrom(part, ev, toClaimsInput(part, ev));
+   return incomeViewFrom(part, ev, toClaimsInput(part, ev, { payPapers: opts.payPapers === true }));
 }
 
 const claimOf = (claims: Claim[], id: Claim['id']) => claims.find((c) => c.id === id);
