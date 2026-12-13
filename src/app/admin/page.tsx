@@ -27,6 +27,7 @@ import FilloutSection from '@/app/admin/FilloutSection';
 import { groupCallApprovals } from '@/app/admin/callApprovalsModel';
 import DirectoryApprovalControl from '@/app/admin/DirectoryApprovalControl';
 import DirectoryCreditLevelControl from '@/app/admin/DirectoryCreditLevelControl';
+import { DirectoryFillButton, DirectoryScoreStrip, DirectorySortControl, useDirectoryScores } from '@/app/admin/scorecard/DirectoryScores';
 import { TAB_HINTS } from '@/app/admin/adminSearchHints';
 import type { AdminSearchResult } from '@/app/admin/adminSearchModel';
 import { BorrowerTimeline, RecentChangesFeed } from '@/app/admin/AdminHistory';
@@ -339,6 +340,7 @@ function AdminPanel() {
    // Directory folds: the five dropdown filters and the "Recent changes" feed start closed.
    const [directoryFiltersOpen, setDirectoryFiltersOpen] = useState(false);
    const [recentChangesOpen, setRecentChangesOpen] = useState(false);
+   const directoryScores = useDirectoryScores(activeTab === 'users');
    const [selectedUserId, setSelectedUserId] = useState('');
    const [selectedDefaultCaseId, setSelectedDefaultCaseId] = useState('');
    const [selectedRecoveryPath, setSelectedRecoveryPath] = useState<RecoveryPath>('repay_now');
@@ -812,6 +814,7 @@ function AdminPanel() {
                            {role === 'all' ? 'Everyone' : role === 'unset' ? 'No role' : `${role}s`}
                         </button>
                      ))}
+                     <DirectorySortControl scores={directoryScores} />
                      <button
                         type="button"
                         aria-expanded={directoryFiltersOpen}
@@ -820,6 +823,7 @@ function AdminPanel() {
                      >
                         Filters{directoryDropdownCount ? ` (${directoryDropdownCount})` : ''} {directoryFiltersOpen ? '▴' : '▾'}
                      </button>
+                     <DirectoryFillButton scores={directoryScores} users={filteredDirectory} />
                   </div>
                   <div className={directoryFiltersOpen ? 'mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5' : 'hidden'}>
                      <DirectoryFilter label="Joined" value={joinedFilter} onChange={(value) => setJoinedFilter(value as JoinedFilter)}>
@@ -865,7 +869,7 @@ function AdminPanel() {
                   </div>
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm text-[#a89bb8]">
                      <span>
-                        Showing {filteredDirectory.length} of {users.length} users · newest first
+                        Showing {filteredDirectory.length} of {users.length} users · {directoryScores.sortText}
                         {overview && overview.allUserCount !== users.length ? ` · ${overview.allUserCount} accounts in all` : ''}
                      </span>
                      {directoryFiltersActive ? (
@@ -896,7 +900,7 @@ function AdminPanel() {
                <div className="overflow-hidden rounded-3xl border border-[#2a1453] bg-[#1c0a3a] ">
                   {!adminDataLoaded ? <EmptyPanel message="Loading user directory from Supabase..." /> : null}
                   {adminDataLoaded
-                     ? filteredDirectory.map((user) => (
+                     ? directoryScores.sort(filteredDirectory).map((user) => (
                           <article key={user.id} id={`admin-user-${user.id}`} className="scroll-mt-32 border-b border-[#2a1453] last:border-b-0">
                              <AdminLiveRow ids={[user.id]} className="px-4 py-2.5">
                                 <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
@@ -929,6 +933,7 @@ function AdminPanel() {
                                       Manage {selectedUser?.id === user.id ? '▴' : '▾'}
                                    </button>
                                 </div>
+                                <DirectoryScoreStrip scores={directoryScores} user={user} />
                              </AdminLiveRow>
                              {selectedUser?.id === user.id ? (
                                 <div className="border-t border-[#2a1453] bg-[#241044] p-5">

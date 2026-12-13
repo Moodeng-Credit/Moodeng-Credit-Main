@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Briefcase, Dices, Rocket } from 'lucide-react';
 
-import type { AdminRiskChecks } from '@/app/admin/adminSupabase';
 import {
    axisPoint,
    band,
@@ -18,6 +17,8 @@ import {
    weakMustText,
    withMetrics
 } from '@/app/admin/scorecard/scorecardModel';
+import { BOX } from '@/app/admin/scorecard/scorecardLook';
+import { loadsComplete, SAVE_DELAY_MS, saveScorecard, type ScorecardLoads, toStoredRow } from '@/app/admin/scorecard/scorecardStore';
 import { sharedDossier, sharedIncomeDocs, sharedRiskChecks } from '@/app/admin/sharedLoads';
 import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
 import type { Dossier, LoanOutcome } from '@/app/admin/user/userDossierModel';
@@ -27,13 +28,8 @@ import type { JobStartBand } from '@/lib/evidence/claims';
 // each part of a borrower as a number 0-100 with one colour rule, the three musts on top and a small polygon. Team
 // only. Numbers come from scorecardModel.ts. Every read here is shared with what the screen already loads
 // (sharedLoads.ts, evidenceApi.ts); each one failing shows as "not seen yet", never an error.
-
-const BOX: Record<Band, string> = {
-   good: 'bg-emerald-500 text-[#06281b]',
-   check: 'bg-amber-400 text-[#2b1a00]',
-   weak: 'bg-red-500 text-white',
-   none: 'bg-[#2a1453] text-[#a89bb8]'
-};
+// The numbers it worked out are saved (scorecardStore.ts) so the Users tab can sort by them, but only when all four
+// reads worked: a failed read must never overwrite a stored number with "not seen yet".
 const DOT: Record<Band, string> = { good: 'text-emerald-500', check: 'text-amber-400', weak: 'text-red-500', none: 'text-[#8c7fa3]' };
 const VERDICT: Record<'go' | 'careful' | 'stop', { text: string; chip: string }> = {
    go: { text: 'Go', chip: 'bg-emerald-500 text-[#06281b]' },
@@ -262,7 +258,6 @@ function Skeleton() {
    );
 }
 
-type Loaded = { dossier: Dossier | null; evidence: EvidenceLoad | null; docs: ScorecardIncomeDoc[] | null; risk: AdminRiskChecks | null };
 const settle = <T,>(p: Promise<T>): Promise<T | null> =>
    p.then(
       (x) => x,
@@ -285,7 +280,9 @@ export default function BorrowerScorecard({
    /** The call sheet's live "How long in this job?" tap: undefined = what was saved, null = cleared. */
    jobTimeOverride?: JobStartBand | null;
 }) {
-   const [loaded, setLoaded] = useState<Loaded | null>(null);
+   const [loaded, setLoaded] = useState<ScorecardLoads | null>(null);
+   /** The last row this card saved (as JSON): the same numbers again are not written twice. */
+   const lastSaved = useRef<string | null>(null);
    const ref = useRef<HTMLElement | null>(null);
    const [narrow, setNarrow] = useState(false);
 
@@ -297,7 +294,7 @@ export default function BorrowerScorecard({
          settle(sharedIncomeDocs(userId)),
          settle(sharedRiskChecks(userId))
       ]).then(([d, evidence, docs, risk]) => {
-         if (live) setLoaded({ dossier: d, evidence, docs: docs ? withMetrics(docs, d?.income_docs) : null, risk });
+         if (live) setLoaded({ userId, dossier: d, evidence, docs: docs ? withMetrics(docs, d?.income_docs) : null, risk });
       });
       return () => {
          live = false;
@@ -329,6 +326,20 @@ export default function BorrowerScorecard({
          return 'failed' as const;
       }
    }, [loaded, ambitionOverride, jobTimeOverride]);
+
+   // Save the numbers once they have been still for SAVE_DELAY_MS. Never for another person's reads, a failed read
+   // or a card that failed; never the same row twice. A failed save is silent: the stored numbers stay as they were.
+   useEffect(() => {
+      if (!loaded || !card || card === 'failed' || !loadsComplete(loaded, userId)) return undefined;
+      const row = JSON.stringify(toStoredRow(userId, card));
+      if (row === lastSaved.current) return undefined;
+      const timer = setTimeout(() => {
+         void saveScorecard(userId, card).then((ok) => {
+            if (ok) lastSaved.current = row;
+         });
+      }, SAVE_DELAY_MS);
+      return () => clearTimeout(timer);
+   }, [loaded, card, userId]);
 
    return (
       <section className="rounded-2xl border border-[#2a1453] bg-[#14062b] p-4 text-white" data-testid="borrower-scorecard" ref={ref}>
