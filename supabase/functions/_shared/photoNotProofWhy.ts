@@ -1,0 +1,76 @@
+// The Messenger reply to photos we were waiting for as proof of income but that are not proof: what they are,
+// and the one thing to send instead (George, 2026-12-13: a seller sent ten GCash "Express Send" receipts, was
+// told twice "we're checking", then got only "Thanks for sending it!" — "there's literally no system for
+// giving feedback to the user from the AI"). The app's statement step already says this on its card
+// (src/lib/statement/strings.ts dk_*); this is the same answer in the chat. Pure.
+import { type DocKind, docKindOf } from './docKind.ts';
+
+type Lang = 'en' | 'fil' | 'id';
+
+// A Moodeng screen, an error, a loan app, a chat: the reader's reason often has "balance" or "screen" in it,
+// which would read as a wallet home screen. These are just "not proof".
+const NOT_A_WALLET = /moodeng|error|loading|went wrong|loan app|lending|\bchat\b|conversation|crypto|usdc/;
+
+/** What the photo is, from the reader's reason for refusing it. Pure. */
+export const photoKindOf = (reason: string | null | undefined): DocKind =>
+   NOT_A_WALLET.test(String(reason ?? '').toLowerCase()) ? 'other' : docKindOf('other', reason);
+
+/** The wallet to name in the steps: the one in the photo when the reader saw it, else the market's usual ones. Pure. */
+export const walletOf = (lang: Lang, institution: string | null | undefined): string => {
+   const i = String(institution ?? '').toLowerCase();
+   for (const app of ['GCash', 'Maya', 'DANA', 'OVO', 'GoPay']) if (i.includes(app.toLowerCase())) return app;
+   return lang === 'id' ? 'e-wallet atau bank kamu' : lang === 'fil' ? 'GCash o Maya' : 'GCash or Maya';
+};
+
+const WHAT: Record<Lang, Record<DocKind, (many: boolean, app: string) => string>> = {
+   en: {
+      receipt: (many) => (many ? 'These are single receipts: one payment each.' : 'This is one receipt: just one payment.'),
+      home: (_m, app) => `This is the ${app} home screen.`,
+      qr: () => 'This is a QR code.',
+      id: () => 'This is an ID or a photo of a person.',
+      bill: () => 'This is a bill.',
+      payslip: (many) => (many ? 'These are not proof of income.' : 'This is not proof of income.'),
+      other: (many) => (many ? 'These are not proof of income.' : 'This is not proof of income.')
+   },
+   // FIL: native check
+   fil: {
+      receipt: (many) => (many ? 'Mga single na resibo ito: tig-isang bayad lang.' : 'Isang resibo lang ito: isang bayad lang.'),
+      home: (_m, app) => `Home screen ito ng ${app}.`,
+      qr: () => 'QR code ito.',
+      id: () => 'ID o picture ng tao ito.',
+      bill: () => 'Bill ito.',
+      payslip: () => 'Hindi ito proof of income.',
+      other: () => 'Hindi ito proof of income.'
+   },
+   // ID: native check
+   id: {
+      receipt: (many) => (many ? 'Ini bukti transfer satuan: masing-masing satu pembayaran.' : 'Ini satu bukti transfer: hanya satu pembayaran.'),
+      home: (_m, app) => `Ini halaman utama ${app}.`,
+      qr: () => 'Ini kode QR.',
+      id: () => 'Ini KTP atau foto orang.',
+      bill: () => 'Ini tagihan.',
+      payslip: () => 'Ini bukan bukti penghasilan.',
+      other: () => 'Ini bukan bukti penghasilan.'
+   }
+};
+
+const TEXT: Record<Lang, (o: { files: number; what: string; app: string }) => string> = {
+   en: ({ files, what, app }) =>
+      `We checked your ${files === 1 ? 'photo' : `${files} photos`} 🦛 ${what} We can’t see your income from ${files === 1 ? 'it' : 'them'}.\n\n` +
+      `Please send this instead 👉 open ${app} → Transactions → screenshot every page for the last 30 days. Send the screenshots here.`,
+   // FIL: native check
+   fil: ({ files, what, app }) =>
+      `Na-check namin ang ${files === 1 ? 'photo' : `${files} photos`} mo 🦛 ${what} Hindi namin makita ang income mo dito.\n\n` +
+      `Ito ang ipadala mo 👉 buksan ang ${app} → Transactions → i-screenshot ang bawat page ng huling 30 araw. I-send ang mga screenshot dito.`,
+   // ID: native check
+   id: ({ files, what, app }) =>
+      `Sudah kami cek ${files === 1 ? 'fotomu' : `${files} fotomu`} 🦛 ${what} Penghasilanmu tidak terlihat di sini.\n\n` +
+      `Kirim ini 👉 buka ${app} → Riwayat transaksi → screenshot semua halaman 30 hari terakhir. Kirim screenshot-nya di sini.`
+};
+
+/** The whole reply: what we saw, then the one thing to send. Pure. */
+export const photoWhyReply = (lang: Lang, o: { kind: DocKind; files: number; institution?: string | null }): string => {
+   const app = walletOf(lang, o.institution);
+   const files = Math.max(1, o.files);
+   return TEXT[lang]({ files, what: WHAT[lang][o.kind](files > 1, app), app });
+};
