@@ -9,7 +9,7 @@
 -- puts it in fraud_alerts in place of the stored shared_payout_destination alerts. riskVerdict.ts prints an
 -- alert type it has no words for as the type itself, so the sentence is the "type": no function redeploy is
 -- needed for it to show on the Fund pop-up and the request card. Still a yellow line, never a stop.
---   "loan money ends at the same address as @ana, @ben: 0xfdd0…d02c = this borrower's own GCrypto cash-out address"
+--   "loan money ends at the same address as @ana, @ben: 0xaaaa…0001 = this borrower's own GCrypto cash-out address"
 --   "loan money was sent to @ben's Moodeng wallet (0xbbbb…0001)"
 
 create or replace function app_private.shared_payout_lines(p_user uuid)
