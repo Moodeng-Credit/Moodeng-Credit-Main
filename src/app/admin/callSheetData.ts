@@ -23,16 +23,17 @@ export interface ScreeningAnswers {
    addedEmma?: boolean;
    /**
     * "Ambition" 1-5 (1 = no plan, 5 = already building something): the host's read, shown on the borrower
-    * scorecard. Counts toward the sheet's progress bar; never blocks Done and never rejects. Not in the AI form
-    * check and never shown to the borrower. It does ride along with the rest of the sheet into the team-only AI
-    * reads that take the whole sheet (call risk summary, call brief, "ready for a bigger loan?").
+    * scorecard. Counts toward the sheet's progress bar; never blocks Done and never rejects. Never shown to the
+    * borrower. It does ride along with the rest of the sheet into the team-only AI reads that take the whole
+    * sheet (call risk summary, call brief, "ready for a bigger loan?", and the AI form check, which sees it but
+    * does not grade it).
     */
    ambition?: number;
    /**
     * "How long in this job?": what they told the host on the call (under 4 months, 4 to 12 months, over a year).
     * Said, not proven: a start date printed on a paper wins over it. Shown on the borrower scorecard. Counts toward
-    * the sheet's progress bar; never blocks Done and never rejects. Not in the AI form check and never shown to the
-    * borrower. It does ride along with the rest of the sheet into the team-only AI reads that take the whole sheet.
+    * the sheet's progress bar; never blocks Done and never rejects. Never shown to the borrower. Like ambition, it
+    * rides along with the rest of the sheet into the team-only AI reads (the form check sees it, does not grade it).
     */
    jobTime?: JobStartBand;
 }
