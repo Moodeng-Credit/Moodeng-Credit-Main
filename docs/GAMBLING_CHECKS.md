@@ -40,7 +40,8 @@ The full list the checks use is longer. It is made of two parts, added together:
 
 ## What a find does
 
-A listed name in a history they send with pre-screening or as proof of income turns them down automatically
+A listed name in a history they send with pre-screening, as proof of income, or as the 30-day money history
+before a loan request turns them down automatically
 (George, 2026-12-13). One line is enough.
 
 | Who                                 | What happens                                                                                                    |
@@ -60,13 +61,13 @@ These stay a 🎰 flag for the team (no automatic ✅, no automatic reject):
 - the free-time answers ("I play casino games")
 - a history that couldn't be checked
 - betting apps in the apps screen recording
+- a money history with another person's name on it, or with only a generic word ("bet", "casino")
 - the income interview's betting total (it holds them above one fifth of proven income or on 8+ days in 30)
 
 ## Known side effects
 
 - Names match whatever the spacing, so "Game Master" or "Play Mate" as two words count too.
-- NuStar is also a hotel and mall in Cebu. A payment there shows up as a find.
-  Because a find now turns people down automatically, check a name before adding it.
+- A find turns people down automatically, so check what a name is before adding it.
 
 ## Not gambling
 

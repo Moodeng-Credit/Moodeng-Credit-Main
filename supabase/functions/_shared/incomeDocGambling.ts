@@ -14,6 +14,8 @@
 //                                      linked_account_alerts.team_cleared_at, as for call strikes and linked
 //                                      accounts): otherwise the same file would reject them again at once.
 //
+// Where it runs: a proof of income (incomeDocs.ts), a pre-screening history (preScreeningAsk.gamblingNotFit) and the
+// 30-day money history asked before a loan request (statementCard.statementGamblingNames).
 // Only a find made now counts: nobody already in is looked at again by this rule.
 // Setting income_doc_gambling_reject (both places): reject (default) | observe (say what it would do) | off.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -65,7 +67,7 @@ export const gamblingRejectPlan = (
 };
 
 /** Where the lines were found, for the team's line. */
-export type GamblingWhere = 'proof of income' | 'pre-screening history';
+export type GamblingWhere = 'proof of income' | 'pre-screening history' | 'money history';
 export type GamblingRejectResult = { done: 'rejected' | 'stopped' | 'observed' | 'kept'; line: string };
 /** Did this result turn them down (a new person rejected, or a borrower stopped from new loans)? Pure. */
 export const closedForGambling = (r: GamblingRejectResult | null | undefined): boolean => r?.done === 'rejected' || r?.done === 'stopped';

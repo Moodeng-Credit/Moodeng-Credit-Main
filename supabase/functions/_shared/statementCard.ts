@@ -24,6 +24,8 @@
 // The loan request card (with its 🧾 line) goes to kyc_alert_chat_id: when the chat we would post to is that same
 // chat, a loan-request statement is not posted a second time there.
 import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
+import { rejectForGambling } from './incomeDocGambling.ts';
+import { GAMBLING_GENERIC } from './intakeInterviewSignals.ts';
 import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
@@ -135,6 +137,18 @@ export const statementCardText = (s: CardStatement, o: { who?: string | null; ti
    return `${top}\n\n${body.join('\n')}`.slice(0, 3900);
 };
 
+/**
+ * The betting names in a finished statement that turn the borrower down automatically (George 2026-12-13: the same
+ * rule as a proof of income, incomeDocGambling.ts). bet_names are the team's listed names found in the money going
+ * out (intakeHistory.historyFacts). Not counted: a generic word alone ("bet", "casino": it can be a shop or a
+ * surname, the team looks), and a statement with another person's name on it (it may not be their money). Pure.
+ */
+export const statementGamblingNames = (s: Pick<CardStatement, 'bet_names' | 'holder_match'>): string[] => {
+   if (s.holder_match === false) return [];
+   const generic = new Set(GAMBLING_GENERIC);
+   return (s.bet_names ?? []).filter((n): n is string => typeof n === 'string' && n.trim().length > 1 && !generic.has(n.trim().toLowerCase()));
+};
+
 /** The buttons: their Admin user page at the Statements row (the files open from there), and 👤 Open profile. Pure. */
 export const statementCardKeyboard = (userId: string): TelegramInlineKeyboard =>
    withProfileButton([[{ text: '👀 Open this document', url: `${adminProfileUrl(userId)}#statements` }]], userId);
@@ -176,6 +190,19 @@ export const postStatementCard = async (svc: Svc, id: string): Promise<Statement
       };
       if (!(s.files ?? []).length) return await skip('no files');
 
+      // Listed gambling names in it → turned down automatically, card or no card (a new person rejected, an approved
+      // or funded borrower gets no new loans; never throws, null when nothing was done).
+      const gamblingNames = statementGamblingNames(s);
+      let gamblingLine: string | null = null;
+      if (gamblingNames.length) {
+         const { data: who } = await svc
+            .from('users')
+            .select('username, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at')
+            .eq('id', s.user_id)
+            .maybeSingle();
+         gamblingLine = (await rejectForGambling(svc, s.user_id, who, 'money history'))?.line ?? null;
+      }
+
       const [{ data: settings }, { data: user }, ps] = await Promise.all([
          svc.from('telegram_bot_settings').select('key, value').in('key', ['prescreen_chat_id', 'kyc_alert_chat_id']),
          svc.from('users').select('username, display_name, cs, market').eq('id', s.user_id).maybeSingle(),
@@ -206,11 +233,12 @@ export const postStatementCard = async (svc: Svc, id: string): Promise<Statement
          const { data: ceiling, error: ceilingError } = await svc.rpc('limit_ceiling_for', { p_user: s.user_id });
          if (!ceilingError) tier = (ceiling ?? null) as CardTier;
       }
-      const text = statementCardText(s, {
+      const cardText = statementCardText(s, {
          who: u.username && u.display_name ? `${who} (@${u.username})` : who,
          tier,
          limitUsd: u.cs ?? null
       });
+      const text = gamblingLine ? `${cardText}\n\n${gamblingLine}`.slice(0, 3900) : cardText;
       const card = (ps?.data as { team_card?: { chat?: number | string; msg?: number } | null } | null)?.team_card;
       const replyTo = card?.chat && card.msg && String(card.chat) === String(chat) ? card.msg : undefined;
       const sent = (await sendTelegramMessage(chat, text, {
