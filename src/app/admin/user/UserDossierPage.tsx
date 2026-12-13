@@ -20,7 +20,7 @@ import EvidenceSection from '@/app/admin/user/EvidenceSection';
 import IncomeDocDecide, { useIncomeDocIds } from '@/app/admin/user/IncomeDocDecide';
 import BaseLessonsRow from '@/app/admin/user/BaseLessonsRow';
 import PrivacyConsentRow from '@/app/admin/user/PrivacyConsentRow';
-import ProofSendsCard from '@/app/admin/user/ProofSendsCard';
+import ProofOfIncomeSection from '@/app/admin/user/proofOfIncome/ProofOfIncomeSection';
 import {
    ANSWER_TEXT,
    type CashoutCheckin,
@@ -32,7 +32,6 @@ import {
 import LadderRow from '@/app/admin/user/LadderRow';
 import { MoneyHistoryRow } from '@/app/admin/user/MoneyHistoryRow';
 import MoveMessengerButton from '@/app/admin/user/MoveMessengerButton';
-import { MessengerFilesRow } from '@/app/admin/user/MessengerFilesRow';
 import { OtherAccountsRow } from '@/app/admin/user/OtherAccountsRow';
 import GrowthHoldsPanel from '@/app/admin/user/GrowthHoldsPanel';
 import LimitGrowthRow from '@/app/admin/user/LimitGrowthRow';
@@ -1279,6 +1278,7 @@ function DossierBody({ userId }: { userId: string }) {
    if (d === null || !stats) return <p className="text-[#a89bb8]">No account with this id.</p>;
 
    const u = d.user;
+   const faceStrip = face ? { ...face, proof: face.proof?.filter((p) => p.label === 'Pre-screen proof') } : face;
    return (
       <div className="space-y-5">
          <Header d={d} selfie={selfie} face={face} onChanged={() => void load()} />
@@ -1289,13 +1289,14 @@ function DossierBody({ userId }: { userId: string }) {
          <EvidenceSection dossier={d} evidenceLoad={evidenceLoad} userId={userId} />
          <OtherAccountsRow userId={userId} />
          <MoneyHistoryRow userId={userId} />
-         <section className="space-y-4 rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5">
-            <h2 className="text-sm font-black uppercase tracking-wide text-[#a89bb8]">Photos and proof they sent</h2>
-            {/* Their face, intro video and pre-screening proof here; proof-of-income sends get their own rows below. */}
-            <FaceStrip face={face ? { ...face, proof: face.proof?.filter((p) => p.label === 'Pre-screen proof') } : face} />
-            <ProofSendsCard userId={userId} loans={d.loans} />
-         </section>
-         <MessengerFilesRow userId={userId} />
+         {faceStrip && (faceStrip.avatar || faceStrip.clip || faceStrip.photos.length || faceStrip.proof?.length) ? (
+            <section className="space-y-4 rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5">
+               <h2 className="text-sm font-black uppercase tracking-wide text-[#a89bb8]">Face, intro video and pre-screening photos</h2>
+               <FaceStrip face={faceStrip} />
+            </section>
+         ) : null}
+         {/* Proof-of-income sends, statements and Messenger income pictures; other Messenger things in their own section under it. */}
+         <ProofOfIncomeSection dossier={d} evidenceLoad={evidenceLoad} userId={userId} />
          <CallBriefCard userId={userId} auto={false} />
          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <Kpi label="Credit limit" value={usd(u.cs)} note={d.loan_cap ? `cap ${usd(d.loan_cap.cap_usd)}` : undefined} />

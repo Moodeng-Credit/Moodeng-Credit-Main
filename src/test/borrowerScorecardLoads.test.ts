@@ -135,7 +135,7 @@ describe('call sheet: scorecard above the Truth funnel', () => {
 
    it('shares the proof-of-income read with the list that shows the sends', async () => {
       act(() => root.render(h(BorrowerScorecard, { userId: USER })));
-      // What IncomeDocsSection / ProofSendsCard call when they mount alongside it.
+      // What IncomeDocsSection / ProofOfIncomeSection call when they mount alongside it.
       void sharedIncomeDocs(USER);
       await settle();
       expect(count('table:income_documents')).toBe(1);
