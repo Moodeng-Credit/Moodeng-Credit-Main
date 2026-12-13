@@ -47,8 +47,24 @@ export type StoredScorecard = ScorecardRow & { computed_at: string; computed_by?
 /** The call sheet's card recomputes on every tap: it saves once the numbers have been still this long. */
 export const SAVE_DELAY_MS = 1500;
 
-/** A stored row is out of date after this long (24 hours). */
-export const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
+/**
+ * When the risk check fails on the card's first load (the database was busy), the card asks once more after this
+ * long. Only the card does this; "Update numbers" on the Users tab never asks twice (no extra load on a busy database).
+ */
+export const RISK_RETRY_MS = 3000;
+
+/**
+ * A stored row is out of date after this long (30 days). A backstop only: people whose numbers can have changed are
+ * listed by the database (readScorecardsDue), so the button does not offer every borrower every day.
+ */
+export const STALE_AFTER_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** "Update numbers": the pause between two people, so the run never puts steady load on the small database. */
+export const FILL_PAUSE_MS = 1000;
+/** The longer pause after a person who could not be read (the database may be busy). */
+export const FILL_PAUSE_AFTER_UNREAD_MS = 5000;
+/** The run stops after this many people IN A ROW could not be read. */
+export const FILL_STOP_AFTER_UNREAD = 3;
 
 const db = () => getSupabaseBrowserClient();
 const COLUMNS = ['user_id', ...CELL_KEYS, 'seen', 'verdict', 'weak_musts', 'rules_version', 'computed_at'].join(', ');
@@ -93,6 +109,35 @@ export async function readStoredScorecards(): Promise<Map<string, StoredScorecar
          if (error) return null;
          const rows = (data ?? []) as unknown as StoredScorecard[];
          for (const r of rows) if (r && typeof r.user_id === 'string') out.set(r.user_id, r);
+         if (rows.length < PAGE) break;
+      }
+      return out;
+   } catch {
+      return null;
+   }
+}
+
+/**
+ * Why the database says a person with stored numbers needs them worked out again (public.admin_scorecards_due):
+ * something that feeds them changed since, a loan became overdue since, or a booked call time passed since.
+ */
+export type DueWhy = 'changed' | 'loan_due' | 'call_time';
+const DUE_WHY: readonly DueWhy[] = ['changed', 'loan_due', 'call_time'];
+
+/** Everyone the database lists as due, 1000 at a time. null when any page failed to read. */
+export async function readScorecardsDue(): Promise<Map<string, DueWhy> | null> {
+   try {
+      const out = new Map<string, DueWhy>();
+      for (let from = 0; from < 1_000_000; from += PAGE) {
+         const { data, error } = await db()
+            .rpc('admin_scorecards_due' as never)
+            .order('user_id' as never, { ascending: true })
+            .range(from, from + PAGE - 1);
+         if (error) return null;
+         const rows = (data ?? []) as unknown as Array<{ user_id?: unknown; why?: unknown }>;
+         for (const r of rows) {
+            if (r && typeof r.user_id === 'string' && DUE_WHY.includes(r.why as DueWhy)) out.set(r.user_id, r.why as DueWhy);
+         }
          if (rows.length < PAGE) break;
       }
       return out;
@@ -159,19 +204,25 @@ export async function computeScorecardFor(userId: string, now = Date.now()): Pro
    }
 }
 
-export type OutOfDate = 'missing' | 'old_rules' | 'old' | null;
+export type OutOfDate = 'missing' | 'old_rules' | 'changed' | 'old' | null;
 
-/** Why a stored row needs working out again: none stored, made by older rules, or more than 24 hours old. Pure. */
-export function outOfDateWhy(row: StoredScorecard | undefined, now: number): OutOfDate {
+/**
+ * Why a stored row needs working out again: none stored, made by older rules, listed by the database as due
+ * (`due` = this person's reason from readScorecardsDue; any reason counts as 'changed'), or more than 30 days old.
+ * Pure.
+ */
+export function outOfDateWhy(row: StoredScorecard | undefined, now: number, due?: DueWhy | null): OutOfDate {
    if (!row) return 'missing';
    if (row.rules_version !== SCORECARD_RULES_VERSION) return 'old_rules';
+   if (due) return 'changed';
    const at = Date.parse(row.computed_at);
    if (!Number.isFinite(at) || now - at > STALE_AFTER_MS) return 'old';
    return null;
 }
 
-/** True when missing, made by older rules, or more than 24 hours old. Pure. */
-export const isOutOfDate = (row: StoredScorecard | undefined, now: number): boolean => outOfDateWhy(row, now) !== null;
+/** True when missing, made by older rules, listed as due, or more than 30 days old. Pure. */
+export const isOutOfDate = (row: StoredScorecard | undefined, now: number, due?: DueWhy | null): boolean =>
+   outOfDateWhy(row, now, due) !== null;
 
 export type SortKey = 'newest' | CellKey;
 export type SortDirection = 'high' | 'low';
@@ -201,16 +252,19 @@ export function sortDirectory<T extends { id: string }>(
 
 /**
  * Who "Update numbers" works through: borrowers only, only those out of date; people with no stored row first (in
- * list order), then the oldest worked out first. Pure.
+ * list order), then the oldest worked out first. `due` = what the database listed (readScorecardsDue); null when
+ * that could not be read, and then only people with no row, older rules or older than 30 days are queued (never
+ * everyone). Pure.
  */
 export function fillQueue<T extends { id: string; user_role?: string | null }>(
    users: T[],
    stored: ReadonlyMap<string, StoredScorecard>,
-   now: number
+   now: number,
+   dueList: ReadonlyMap<string, DueWhy> | null = null
 ): T[] {
    const due = users
       .map((u, i) => ({ u, i, row: stored.get(u.id) }))
-      .filter((x) => x.u.user_role === 'borrower' && isOutOfDate(x.row, now));
+      .filter((x) => x.u.user_role === 'borrower' && isOutOfDate(x.row, now, dueList?.get(x.u.id)));
    const at = (r: StoredScorecard | undefined) => {
       const t = r ? Date.parse(r.computed_at) : NaN;
       return Number.isFinite(t) ? t : -Infinity;
@@ -222,4 +276,76 @@ export function fillQueue<T extends { id: string; user_role?: string | null }>(
          return ta === tb ? a.i - b.i : ta < tb ? -1 : 1;
       })
       .map((x) => x.u);
+}
+
+export type FillEnd = 'done' | 'stopped' | 'save_failed' | 'busy';
+export interface FillCount {
+   total: number;
+   worked: number;
+   unread: number;
+}
+
+/**
+ * Wait `ms`, or less when `signal` is aborted (Stop, leaving the tab): it then resolves at once. Uses setTimeout, so
+ * tests can use fake timers.
+ */
+export function pauseFor(ms: number, signal: AbortSignal): Promise<void> {
+   return new Promise((resolve) => {
+      if (signal.aborted) return resolve();
+      const done = () => {
+         clearTimeout(timer);
+         signal.removeEventListener('abort', done);
+         resolve();
+      };
+      const timer = setTimeout(done, ms);
+      signal.addEventListener('abort', done);
+   });
+}
+
+/** What runFill uses; the Users tab passes nothing (the real ones), tests pass their own. */
+export interface FillDeps {
+   compute?: (userId: string) => Promise<{ card: Scorecard | null; complete: boolean }>;
+   save?: (userId: string, card: Scorecard) => Promise<boolean>;
+   pause?: (ms: number, signal: AbortSignal) => Promise<void>;
+   /** Before each person: "Working out at of total". */
+   onProgress?: (at: number, count: FillCount) => void;
+   /** After a person's numbers were saved. */
+   onSaved?: (userId: string, card: Scorecard) => void;
+}
+
+/**
+ * "Update numbers": works out and saves `queue`, ONE PERSON AT A TIME, with a pause between people (FILL_PAUSE_MS,
+ * or FILL_PAUSE_AFTER_UNREAD_MS after a person who could not be read). Stops when `signal` is aborted (after the
+ * person it is on; a pause ends at once), when a save fails, or when FILL_STOP_AFTER_UNREAD people in a row could
+ * not be read ('busy': the database is struggling, so it is left alone). People not reached stay out of date, so
+ * they are offered again next time.
+ */
+export async function runFill(queue: readonly string[], signal: AbortSignal, deps: FillDeps = {}): Promise<FillCount & { end: FillEnd }> {
+   const compute = deps.compute ?? ((id: string) => computeScorecardFor(id));
+   const save = deps.save ?? saveScorecard;
+   const pause = deps.pause ?? pauseFor;
+   const total = queue.length;
+   let worked = 0;
+   let unread = 0;
+   let unreadInARow = 0;
+   const count = () => ({ total, worked, unread });
+   for (let i = 0; i < total; i += 1) {
+      if (i > 0) await pause(unreadInARow > 0 ? FILL_PAUSE_AFTER_UNREAD_MS : FILL_PAUSE_MS, signal);
+      if (signal.aborted) return { end: 'stopped', ...count() };
+      deps.onProgress?.(i + 1, count());
+      const id = queue[i];
+      const { card, complete } = await compute(id);
+      if (!card || !complete) {
+         unread += 1;
+         unreadInARow += 1;
+         if (unreadInARow >= FILL_STOP_AFTER_UNREAD) return { end: 'busy', ...count() };
+         continue;
+      }
+      unreadInARow = 0;
+      // Most likely nothing can be saved right now (signed out, or the table is not there): stop here.
+      if (!(await save(id, card))) return { end: 'save_failed', ...count() };
+      worked += 1;
+      deps.onSaved?.(id, card);
+   }
+   return { end: signal.aborted ? 'stopped' : 'done', ...count() };
 }

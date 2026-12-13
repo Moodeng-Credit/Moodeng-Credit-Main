@@ -1,6 +1,7 @@
 // The borrower scorecard saves the numbers it worked out (public.borrower_scorecards) so the Users tab can sort by
 // them: once, 1.5 seconds after the numbers stop changing, only when all four reads worked, never the same row twice,
-// and a failed save is silent. Mocked client; invented data only.
+// and a failed save is silent. When the risk check fails, the card asks once more 3 seconds later ("Update numbers"
+// never does). Mocked client; invented data only.
 import { act, createElement as h } from 'react';
 
 import { createRoot, type Root } from 'react-dom/client';
@@ -9,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as DossierModel from '@/app/admin/user/userDossierModel';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
 import { SCORECARD_RULES_VERSION } from '@/app/admin/scorecard/scorecardModel';
-import { computeScorecardFor } from '@/app/admin/scorecard/scorecardStore';
+import { computeScorecardFor, RISK_RETRY_MS } from '@/app/admin/scorecard/scorecardStore';
 
 const A = '00000000-0000-4000-8000-00000000000a';
 const B = '00000000-0000-4000-8000-00000000000b';
@@ -18,6 +19,8 @@ const spy = vi.hoisted(() => ({
    upserts: [] as Array<{ table: string; row: Record<string, unknown> }>,
    upsert: 'ok' as 'ok' | 'error' | 'throw',
    riskFails: false,
+   /** The next this-many risk checks fail, then they work again. */
+   riskFailsNext: 0,
    reads: [] as string[],
    /** While set, the risk check for this person does not answer until `release()` is called. */
    hold: null as { userId: string; release: () => void; wait: Promise<void> } | null,
@@ -53,6 +56,10 @@ vi.mock('@/app/admin/adminSupabase', () => ({
       spy.reads.push('risk');
       if (spy.hold?.userId === userId) await spy.hold.wait;
       if (spy.riskFails) throw new Error('risk check down');
+      if (spy.riskFailsNext > 0) {
+         spy.riskFailsNext -= 1;
+         throw new Error('statement timeout');
+      }
       return { checks: [{ key: 'shared', title: 'Shared', status: 'ok', lines: [] }], rule_verdict: 'go', last: null };
    }),
    listProofRequests: vi.fn(async () => []),
@@ -94,6 +101,7 @@ beforeEach(() => {
    spy.upserts.length = 0;
    spy.upsert = 'ok';
    spy.riskFails = false;
+   spy.riskFailsNext = 0;
    spy.reads.length = 0;
    spy.hold = null;
    host = document.createElement('div');
@@ -231,6 +239,77 @@ describe('scorecard save', () => {
    });
 });
 
+describe('risk check retry (the card only)', () => {
+   const riskReads = () => spy.reads.filter((r) => r === 'risk').length;
+   const verdict = () => host.querySelector('[data-testid="scorecard-verdict"]');
+
+   it('fails, then works: one retry after 3 seconds, the verdict shows, then one save', async () => {
+      expect(RISK_RETRY_MS).toBe(3000);
+      spy.riskFailsNext = 1;
+      render({ userId: A });
+      await settle();
+      expect(riskReads()).toBe(1);
+      expect(verdict()).toBeNull();
+      expect(host.querySelector('[data-cell="accounts"]')?.textContent).toContain('Risk check did not load');
+      await wait(RISK_RETRY_MS - 1);
+      expect(riskReads()).toBe(1);
+      expect(spy.upserts).toHaveLength(0);
+      await wait(1);
+      await settle();
+      expect(riskReads()).toBe(2);
+      expect(verdict()).not.toBeNull();
+      expect(host.querySelector('[data-cell="accounts"]')?.textContent).not.toContain('Risk check did not load');
+      await wait(1500);
+      expect(spy.upserts).toHaveLength(1);
+      expect(spy.upserts[0].row.user_id).toBe(A);
+      await wait(20_000);
+      expect(riskReads()).toBe(2);
+      expect(spy.upserts).toHaveLength(1);
+   });
+
+   it('fails twice: no third try, nothing saved', async () => {
+      spy.riskFails = true;
+      render({ userId: A });
+      await settle();
+      await wait(RISK_RETRY_MS);
+      await settle();
+      await wait(30_000);
+      expect(riskReads()).toBe(2);
+      expect(verdict()).toBeNull();
+      expect(spy.upserts).toHaveLength(0);
+   });
+
+   it('works the first time: no retry', async () => {
+      render({ userId: A });
+      await settle();
+      await wait(30_000);
+      expect(riskReads()).toBe(1);
+      expect(spy.upserts).toHaveLength(1);
+   });
+
+   it('closing the card before the retry cancels it', async () => {
+      spy.riskFailsNext = 1;
+      render({ userId: A });
+      await settle();
+      act(() => root.render(h('div')));
+      await wait(30_000);
+      expect(riskReads()).toBe(1);
+      expect(spy.upserts).toHaveLength(0);
+   });
+
+   it('switching person before the retry cancels it; the new person is read on their own', async () => {
+      spy.riskFailsNext = 1;
+      render({ userId: A });
+      await settle();
+      render({ userId: B });
+      await settle();
+      await wait(30_000);
+      // A's failed read and B's read; no retry for A.
+      expect(riskReads()).toBe(2);
+      expect(spy.upserts.map((u) => u.row.user_id)).toEqual([B]);
+   });
+});
+
 describe('computeScorecardFor (Update numbers on the Users tab)', () => {
    it('all four reads work: complete, risk check read first', async () => {
       vi.useRealTimers();
@@ -246,5 +325,13 @@ describe('computeScorecardFor (Update numbers on the Users tab)', () => {
       spy.riskFails = true;
       await expect(computeScorecardFor(A)).resolves.toEqual({ card: null, complete: false });
       expect(spy.reads).toEqual(['risk']);
+   });
+
+   it('never retries the risk check (the run must not add load to a busy database)', async () => {
+      spy.riskFailsNext = 1;
+      await expect(computeScorecardFor(A)).resolves.toEqual({ card: null, complete: false });
+      await wait(30_000);
+      expect(spy.reads).toEqual(['risk']);
+      expect(spy.upserts).toHaveLength(0);
    });
 });

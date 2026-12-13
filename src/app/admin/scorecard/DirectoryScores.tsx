@@ -6,11 +6,12 @@ import { BOX } from '@/app/admin/scorecard/scorecardLook';
 import { agoText, band, type CellKey } from '@/app/admin/scorecard/scorecardModel';
 import {
    CELL_KEYS,
-   computeScorecardFor,
+   type DueWhy,
    fillQueue,
    outOfDateWhy,
+   readScorecardsDue,
    readStoredScorecards,
-   saveScorecard,
+   runFill,
    type SortDirection,
    sortDirectory,
    type SortKey,
@@ -20,8 +21,9 @@ import {
 
 // Admin → Users: the borrower scorecard numbers on each borrower's row, "Sort by" one of them, and "Update numbers"
 // to work out the missing or old ones. Team only, never shown to a borrower. The numbers come from
-// public.borrower_scorecards (scorecardStore.ts); the rules that make them are only in scorecardModel.ts. If the
-// stored numbers cannot be read, none of this shows and the tab works as before.
+// public.borrower_scorecards (scorecardStore.ts); the rules that make them are only in scorecardModel.ts. Who needs
+// working out again comes from the database (public.admin_scorecards_due: something about them changed since). If
+// the stored numbers cannot be read, none of this shows and the tab works as before.
 
 type DirectoryPerson = { id: string; user_role?: string | null };
 
@@ -61,13 +63,15 @@ const OTHERS: CellKey[] = CELL_KEYS.filter((k) => !MUSTS.includes(k));
 export type FillState =
    | { status: 'idle' }
    | { status: 'running'; at: number; total: number; worked: number; unread: number }
-   | { status: 'done' | 'stopped' | 'save_failed'; total: number; worked: number; unread: number };
+   | { status: 'done' | 'stopped' | 'save_failed' | 'busy'; total: number; worked: number; unread: number };
 
 export interface DirectoryScores {
    /** False until the stored numbers have been read; true for good after a failed read (nothing shows). */
    ready: boolean;
    failed: boolean;
    stored: ReadonlyMap<string, StoredScorecard>;
+   /** Who the database says needs working out again, and why; null when that could not be read. */
+   due: ReadonlyMap<string, DueWhy> | null;
    reload: () => void;
    sortKey: SortKey;
    setSortKey: (key: SortKey) => void;
@@ -85,6 +89,7 @@ export interface DirectoryScores {
 /** The stored numbers for the Users tab. `active` = the Users tab is showing: read once then; leaving it stops a fill. */
 export function useDirectoryScores(active: boolean): DirectoryScores {
    const [stored, setStored] = useState<Map<string, StoredScorecard>>(() => new Map());
+   const [due, setDue] = useState<Map<string, DueWhy> | null>(null);
    const [ready, setReady] = useState(false);
    const [failed, setFailed] = useState(false);
    const [sortKey, setSortKey] = useState<SortKey>('newest');
@@ -92,13 +97,14 @@ export function useDirectoryScores(active: boolean): DirectoryScores {
    const [fill, setFill] = useState<FillState>({ status: 'idle' });
    const asked = useRef(false);
    const mounted = useRef(true);
-   /** The run that is allowed to go on; anything else stops after the person it is on. */
-   const run = useRef(0);
+   /** The run going on now. Aborting it stops it after the person it is on, and ends a pause at once. */
+   const run = useRef<AbortController | null>(null);
 
    const reload = useCallback(() => {
-      void readStoredScorecards().then((rows) => {
+      void Promise.all([readStoredScorecards(), readScorecardsDue()]).then(([rows, dueRows]) => {
          if (!mounted.current) return;
          setStored(rows ?? new Map());
+         setDue(dueRows);
          setFailed(rows === null);
          setReady(true);
       });
@@ -108,7 +114,7 @@ export function useDirectoryScores(active: boolean): DirectoryScores {
       mounted.current = true;
       return () => {
          mounted.current = false;
-         run.current += 1;
+         run.current?.abort();
       };
    }, []);
 
@@ -117,51 +123,48 @@ export function useDirectoryScores(active: boolean): DirectoryScores {
          asked.current = true;
          reload();
       }
-      // Leaving the Users tab stops a fill (after the person it is on).
-      if (!active) run.current += 1;
+      // Leaving the Users tab stops a fill (after the person it is on; a pause ends at once).
+      if (!active) run.current?.abort();
    }, [active, reload]);
 
    const stopFill = useCallback(() => {
-      run.current += 1;
+      run.current?.abort();
    }, []);
 
    // IMPORTANT: one person at a time, and only when someone clicks. Each person's risk check refreshes their risk
    // score when it is more than 6 hours old (migration 20261213170000_risk_score_refresh_on_check). That is plain
    // SQL and sends nothing, but it is real work on a small database, so people are never worked out in parallel.
+   // The first full run, on 2026-12-13 (542 borrowers, 70 minutes, back to back), kept going after the risk checks
+   // started failing, and the database stalled for about half an hour and had to be restarted. So runFill
+   // (scorecardStore.ts) now pauses 1 second between people, 5 seconds after a person who could not be read, and
+   // stops the run once 3 people in a row could not be read ("the database is busy").
    const startFill = useCallback((users: DirectoryPerson[]) => {
       const queue = users.map((u) => u.id);
       if (!queue.length) return;
-      run.current += 1;
-      const me = run.current;
-      const going = () => mounted.current && run.current === me;
-      void (async () => {
-         let worked = 0;
-         let unread = 0;
-         const total = queue.length;
-         for (let i = 0; i < total; i += 1) {
-            if (!going()) {
-               if (mounted.current) setFill({ status: 'stopped', total, worked, unread });
-               return;
-            }
-            setFill({ status: 'running', at: i + 1, total, worked, unread });
-            const id = queue[i];
-            const { card, complete } = await computeScorecardFor(id);
-            if (!card || !complete) {
-               unread += 1;
-               continue;
-            }
-            if (!(await saveScorecard(id, card))) {
-               // Most likely nothing can be saved right now (signed out, or the table is not there): stop here.
-               if (mounted.current) setFill({ status: 'save_failed', total, worked, unread });
-               return;
-            }
-            worked += 1;
+      run.current?.abort();
+      const me = new AbortController();
+      run.current = me;
+      void runFill(queue, me.signal, {
+         onProgress: (at, count) => {
+            if (mounted.current) setFill({ status: 'running', at, ...count });
+         },
+         onSaved: (id, card) => {
+            if (!mounted.current) return;
             const row: StoredScorecard = { ...toStoredRow(id, card), computed_at: new Date().toISOString() };
-            if (mounted.current) setStored((prev) => new Map(prev).set(id, row));
+            setStored((prev) => new Map(prev).set(id, row));
+            setDue((prev) => {
+               if (!prev?.has(id)) return prev;
+               const next = new Map(prev);
+               next.delete(id);
+               return next;
+            });
          }
-         if (mounted.current) setFill({ status: run.current === me ? 'done' : 'stopped', total, worked, unread });
-         if (run.current === me) run.current += 1;
-      })();
+      }).then(({ end, ...count }) => {
+         // A newer run (started after this one was stopped) owns the status now.
+         if (run.current !== me) return;
+         run.current = null;
+         if (mounted.current) setFill({ status: end, ...count });
+      });
    }, []);
 
    const usable = ready && !failed;
@@ -174,7 +177,7 @@ export function useDirectoryScores(active: boolean): DirectoryScores {
          ? `sorted by ${SORT_LABEL[sortKey]}, ${direction === 'high' ? 'highest' : 'lowest'} first · people with no number last`
          : 'newest first';
 
-   return { ready, failed, stored, reload, sortKey, setSortKey, direction, setDirection, sort, sortText, fill, startFill, stopFill };
+   return { ready, failed, stored, due, reload, sortKey, setSortKey, direction, setDirection, sort, sortText, fill, startFill, stopFill };
 }
 
 /** "Sort by" in the Users filter bar, plus Highest first / Lowest first once a number is chosen. */
@@ -212,17 +215,22 @@ export function DirectorySortControl({ scores }: { scores: DirectoryScores }) {
    );
 }
 
-/** "Update numbers (N)": works out the people shown whose numbers are missing or out of date, one at a time. */
+/**
+ * "Update numbers (N)": works out the people shown whose numbers are missing or out of date (something about them
+ * changed since, older rules, or over 30 days old), one at a time.
+ */
 export function DirectoryFillButton({ scores, users }: { scores: DirectoryScores; users: DirectoryPerson[] }) {
    const { fill } = scores;
    if (!scores.ready || scores.failed) return null;
-   const queue = fillQueue(users, scores.stored, Date.now());
+   const queue = fillQueue(users, scores.stored, Date.now(), scores.due);
    const done =
       fill.status === 'done' || fill.status === 'stopped'
          ? `${fill.status === 'done' ? 'Done' : 'Stopped'}: ${fill.worked} worked out, ${fill.unread} could not be read`
          : fill.status === 'save_failed'
            ? `Stopped: could not save the numbers (${fill.worked} worked out before that)`
-           : null;
+           : fill.status === 'busy'
+             ? `Stopped: the database is busy, so some people could not be read. ${fill.worked} worked out. Try again in a few minutes.`
+             : null;
    return (
       <>
          {fill.status === 'running' ? (
@@ -272,7 +280,7 @@ export function DirectoryScoreStrip({ scores, user }: { scores: DirectoryScores;
    }
    const now = Date.now();
    const ago = agoText(row.computed_at, now);
-   const oldRules = outOfDateWhy(row, now) === 'old_rules';
+   const why = outOfDateWhy(row, now, scores.due?.get(user.id));
    const box = (k: CellKey) => {
       const v = row[k];
       const ring = scores.sortKey === k ? 'ring-2 ring-[#8336f0]' : '';
@@ -295,7 +303,7 @@ export function DirectoryScoreStrip({ scores, user }: { scores: DirectoryScores;
          {OTHERS.map(box)}
          <span className="text-[11px] font-bold text-[#8c7fa3]">
             {ago ? `worked out ${ago}` : null}
-            {oldRules ? ' · old rules' : null}
+            {why === 'old_rules' ? ' · old rules' : why === 'changed' ? ' · needs update' : null}
          </span>
       </div>
    );
