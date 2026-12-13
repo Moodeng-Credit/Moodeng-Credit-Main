@@ -400,6 +400,101 @@ describe('must 2: job and income held (proposed points)', () => {
    });
 });
 
+describe('must 2: how long in this job, the host’s tap on the call sheet', () => {
+   const payslip = dossierDoc({ metrics: { net_pay: 18_000 } });
+   /** A saved call sheet with a "How long in this job?" tap and a payslip (base 50), unless told otherwise. */
+   const sheet = (jobTime: unknown, over: Partial<Dossier> = {}) =>
+      dossier({
+         income_docs: [payslip],
+         call_screenings: [{ answers: { jobTime }, score: 4, created_at: iso(DAY) } as unknown as Dossier['call_screenings'][number]],
+         ...over
+      });
+   const signupBand = (band: string) => evidence({ rows: [row('job_start', 'job_start:band', { band })] });
+
+   it('each band from the host’s tap alone: over a year +20, 4 to 12 months +10, under 4 months caps at 40', () => {
+      expect(cellOf(build({ dossier: sheet('gt12') }), 'job')).toMatchObject({
+         score: 70,
+         fact: 'over a year, said on the call · payslip says it'
+      });
+      expect(cellOf(build({ dossier: sheet('4to12') }), 'job')).toMatchObject({
+         score: 60,
+         fact: '4 to 12 months, said on the call · payslip says it'
+      });
+      const under = build({ dossier: sheet('lt4'), evidence: evidence({ statements: [statement()] }) });
+      expect(cellOf(under, 'job')).toMatchObject({
+         score: JOB_POINTS.under4Cap,
+         fact: 'under 4 months, said on the call · payslip says it, pay seen landing'
+      });
+   });
+
+   it('a start date printed on a paper beats the host’s tap', () => {
+      const card = build({
+         dossier: sheet('lt4'),
+         evidence: evidence({ statements: [statement()], rows: [row('job_start', 'job_start:paper', { months: 14, date: '2025-10-01' })] })
+      });
+      expect(cellOf(card, 'job')).toMatchObject({ score: 90, fact: '14 months · payslip says it, pay seen landing' });
+   });
+
+   it('host’s tap and their own sign-up band agree: the host’s words', () => {
+      const card = build({ dossier: sheet('4to12'), evidence: signupBand('4to12') });
+      expect(cellOf(card, 'job')).toMatchObject({ score: 60, fact: '4 to 12 months, said on the call · payslip says it' });
+   });
+
+   it('host’s tap and their own band differ: the shorter counts and the line names both', () => {
+      const hostShorter = build({ dossier: sheet('lt4'), evidence: signupBand('gt12') });
+      expect(cellOf(hostShorter, 'job')).toMatchObject({
+         score: 40,
+         fact: 'under 4 months, said on the call (they tapped over a year at sign-up) · payslip says it'
+      });
+      const signupShorter = build({ dossier: sheet('gt12'), evidence: signupBand('4to12') });
+      expect(cellOf(signupShorter, 'job')).toMatchObject({
+         score: 60,
+         fact: '4 to 12 months, tapped at sign-up (on the call they said over a year) · payslip says it'
+      });
+   });
+
+   it('the open sheet’s live tap: null hides the saved one, a value replaces it, undefined reads it', () => {
+      expect(cellOf(build({ dossier: sheet('gt12'), jobTimeOverride: null }), 'job')).toMatchObject({
+         score: 50,
+         fact: 'time in this work not known · payslip says it'
+      });
+      expect(cellOf(build({ dossier: sheet('gt12'), jobTimeOverride: '4to12' }), 'job')).toMatchObject({
+         score: 60,
+         fact: '4 to 12 months, said on the call · payslip says it'
+      });
+      expect(cellOf(build({ dossier: sheet('gt12'), jobTimeOverride: undefined }), 'job').score).toBe(70);
+      // Cleared on the sheet still leaves their own sign-up band.
+      const cleared = build({ dossier: sheet('gt12'), evidence: signupBand('4to12'), jobTimeOverride: null });
+      expect(cellOf(cleared, 'job')).toMatchObject({ score: 60, fact: '4 to 12 months · payslip says it' });
+   });
+
+   it('an odd saved value counts as not tapped', () => {
+      for (const odd of ['forever', 5, '', null, { band: 'gt12' }]) {
+         expect(cellOf(build({ dossier: sheet(odd) }), 'job')).toMatchObject({
+            score: 50,
+            fact: 'time in this work not known · payslip says it'
+         });
+      }
+      const oddOverride = build({ dossier: sheet('gt12'), jobTimeOverride: 'forever' as unknown as ScorecardInput['jobTimeOverride'] });
+      expect(cellOf(oddOverride, 'job').score).toBe(50);
+   });
+
+   it('no income given yet but a time tapped: still no number, the line shows the time', () => {
+      const card = build({ dossier: sheet('gt12', { income_docs: [] }) });
+      expect(cellOf(card, 'job')).toMatchObject({ score: null, fact: 'No income given yet · over a year, said on the call' });
+      expect(cellOf(build({ dossier: sheet(undefined, { income_docs: [] }) }), 'job')).toMatchObject({
+         score: null,
+         fact: 'No job or income given yet'
+      });
+   });
+
+   it('under 4 months tapped with pay seen landing (70) = 40, a weak must', () => {
+      const card = build({ dossier: sheet('lt4'), evidence: evidence({ statements: [statement()] }) });
+      expect(cellOf(card, 'job').score).toBe(40);
+      expect(card.weakMusts).toContain('Job and income');
+   });
+});
+
 describe('must 3: ambition', () => {
    const sheet = (ambition: unknown) =>
       dossier({
