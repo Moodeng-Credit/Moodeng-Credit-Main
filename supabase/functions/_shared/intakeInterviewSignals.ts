@@ -442,6 +442,10 @@ export const GAMBLING_SEED: readonly string[] = [
    'DigiPlus',
    'PeryaGame',
    'P1 Gaming',
+   // 2026-12-13: a casino's GCash name ("Payment to Play Zone", "… Leisure Solutions Corp PT Gaming").
+   'Play Zone',
+   'PlayZone',
+   'PT Gaming',
    'Lotto',
    'PCSO',
    'Slots',
