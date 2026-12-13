@@ -463,6 +463,11 @@ const statementCandidate = (a: IntakeAnswers, reads: IntakeReads): IntakeRead | 
    if (r.thin) return undefined;
    return r;
 };
+/** A statement stamped too thin to be the proof is still their history, also once a real proof is in (betting, lenders). */
+const thinKept = (a: IntakeAnswers, reads: IntakeReads): boolean => {
+   const r = readFor(a, reads, 'gcash');
+   return r?.statement === true && Boolean(r.thin);
+};
 /** For the team: the statement that was not used as the income proof because it is too thin, and why. */
 export const statementThin = (a: IntakeAnswers, reads: IntakeReads): { why: 'short' | 'old'; days: number; inPhp: number } | null => {
    if (withAmount(readFor(a, reads, 'proof'))) return null;
@@ -817,7 +822,7 @@ export const CARDS: readonly CardDef[] = [
       showWhen: (a, r) =>
          // A statement whose figure was set aside (statementLooksOff) is kept too: it is still their 30-day history.
          // (a statement too thin to be the proof is still their history: kept, never dropped)
-         Boolean(statementCandidate(a, r)) || Boolean(statementThin(a, r)) || (historyRoute(a, r) && !isFamily(a) && !(history30(r) && proofIsHistory(a, r))),
+         Boolean(statementCandidate(a, r)) || thinKept(a, r) || (historyRoute(a, r) && !isFamily(a) && !(history30(r) && proofIsHistory(a, r))),
       valid: uploadOk('gcash')
    },
    choice('g1', OPTIONS.g1, (a, r) => historyRoute(a, r) && Boolean(bettingRead(a, r))),
