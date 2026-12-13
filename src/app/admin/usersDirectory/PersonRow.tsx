@@ -47,7 +47,9 @@ const BOX: Record<'good' | 'check' | 'weak', string> = {
 const DOT: Record<'good' | 'check' | 'weak', string> = { good: 'bg-emerald-500', check: 'bg-amber-400', weak: 'bg-red-500' };
 
 function MustBox({ k, value, ai }: { k: CellKey; value: number | null | undefined; ai: boolean }) {
-   const b = band(value);
+   // A low number that rests only on an AI read is drawn amber (check it), never red: an AI read cannot fail a must.
+   const real = band(value);
+   const b = ai && real === 'weak' ? 'check' : real;
    const title =
       value == null
          ? `${ROW_LABEL[k]}: not seen yet`

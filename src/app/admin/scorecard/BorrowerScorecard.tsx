@@ -58,7 +58,9 @@ const OUTCOME: Record<LoanOutcome, { box: string; word: string }> = {
 const NARROW_PX = 520;
 
 /** `notCollected`: a borrower who has had a loan; an empty box then reads as "not collected", not "not seen yet". */
-function Num({ score, notCollected = false }: { score: number | null; notCollected?: boolean }) {
+function Num({ score, notCollected = false, ai = false }: { score: number | null; notCollected?: boolean; ai?: boolean }) {
+   // A low number that rests only on an AI read is drawn amber (check it), never red.
+   const drawn = ai && band(score) === 'weak' ? 'check' : band(score);
    if (score == null && notCollected) {
       return (
          <span
@@ -72,8 +74,8 @@ function Num({ score, notCollected = false }: { score: number | null; notCollect
    }
    return (
       <span
-         className={`grid h-8 w-10 shrink-0 place-items-center rounded-lg text-sm font-black tabular-nums ${BOX[band(score)]}`}
-         data-band={band(score)}
+         className={`grid h-8 w-10 shrink-0 place-items-center rounded-lg text-sm font-black tabular-nums ${BOX[drawn]}`}
+         data-band={drawn}
       >
          {score == null ? '–' : score}
       </span>
@@ -111,7 +113,7 @@ function Row({ c, clamp = false, funded = false }: { c: ScoreCell; clamp?: boole
                {c.fact}
             </p>
          </div>
-         <Num notCollected={funded} score={c.score} />
+         <Num ai={Boolean(c.ai) && !c.weakWithoutAi} notCollected={funded} score={c.score} />
       </li>
    );
 }
