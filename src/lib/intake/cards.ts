@@ -125,6 +125,30 @@ export type IntakeRead = {
    payday_php?: Partial<Record<'d1530' | 'end', number>>;
    /** A history: monthly_php is a pay line found in the rows, or only the money coming in. Absent on older reads. */
    pay_source?: 'pay_line' | 'money_in';
+   /**
+    * TURNOVER IS NOT INCOME (2026-12-13), for the TEAM only: what is left of the money in (monthly_php, when it is the
+    * money in) after taking out what plainly is not income: their own accounts, loans, reversals, money going back and
+    * forth with the same wallet numbers. Absent = nothing was taken out. It is shown and asked about; it never sets a
+    * tier or a hold (monthly_php does, as before). `wallet` = how the wallet is used (counts and totals only, never a
+    * number or a name).
+    */
+   clean_php?: number;
+   wallet?: {
+      days: number;
+      payments_in: number;
+      senders: number;
+      two_way: number;
+      in_php: number;
+      out_php: number;
+      back_forth_php: number;
+      business: boolean;
+      passing: boolean;
+      /**
+       * Read since the income interview learned to ask about it (2026-12-13). A read saved before has none, so an
+       * interview already under way is never given a new question in the middle of its saved answers.
+       */
+      interview?: boolean;
+   } | null;
    // money-in history (family proof, GCash)
    monthly_in?: number | null;
    betting?: { total_php: number; count: number } | null;
@@ -142,6 +166,13 @@ export type IntakeRead = {
     * (never asked for the history again).
     */
    statement?: true | 'none';
+   /**
+    * STATEMENT STEP (2026-12-13): this statement is too thin to stand in for the income proof: 'short' = it covers
+    * `days` days (under two weeks), 'old' = its last row is `days` days before the day it was read. It is still the
+    * history (betting, lenders). Stamped when it is read (statementCoverage.thinStatement); absent = fine, or a read
+    * from before this rule (unchanged).
+    */
+   thin?: { why: 'short' | 'old'; days: number };
    /** Whole months between the document's last date and the day it was read (0 = this month). */
    age_months?: number | null;
    history?: {
@@ -168,6 +199,8 @@ export type IntakeRead = {
          hold: boolean;
          holdWhy: string[];
       };
+      /** Round unnamed payments between midnight and 6 AM, when it is a habit: a question for the call only. */
+      night_pays?: { count: number; total: number; nights: number };
    } | null;
    /**
     * EVIDENCE: the GScore screenshot read (supabase/functions/_shared/gscoreRead.ts). Never shown to the borrower; the
@@ -431,7 +464,20 @@ const statementCandidate = (a: IntakeAnswers, reads: IntakeReads): IntakeRead | 
    if (withAmount(readFor(a, reads, 'proof'))) return undefined;
    const r = readFor(a, reads, 'gcash');
    if (r?.statement !== true || (r.history?.money_in ?? 0) <= 0 || !(r.history?.largest_in?.length ?? 0)) return undefined;
+   // TOO THIN (2026-12-13): a few days of money in, or a history that ended weeks ago, is not a month of income.
+   if (r.thin) return undefined;
    return r;
+};
+/** A statement stamped too thin to be the proof is still their history, also once a real proof is in (betting, lenders). */
+const thinKept = (a: IntakeAnswers, reads: IntakeReads): boolean => {
+   const r = readFor(a, reads, 'gcash');
+   return r?.statement === true && Boolean(r.thin);
+};
+/** For the team: the statement that was not used as the income proof because it is too thin, and why. */
+export const statementThin = (a: IntakeAnswers, reads: IntakeReads): { why: 'short' | 'old'; days: number; inPhp: number } | null => {
+   if (withAmount(readFor(a, reads, 'proof'))) return null;
+   const r = readFor(a, reads, 'gcash');
+   return r?.statement === true && r.thin ? { ...r.thin, inPhp: r.history?.money_in ?? 0 } : null;
 };
 /**
  * PAYDAY PAY (2026-12-04): what the statement shows they earn. A job paid on the 15th and 30th or at the month's
@@ -780,7 +826,8 @@ export const CARDS: readonly CardDef[] = [
       kind: 'upload',
       showWhen: (a, r) =>
          // A statement whose figure was set aside (statementLooksOff) is kept too: it is still their 30-day history.
-         Boolean(statementCandidate(a, r)) || (historyRoute(a, r) && !isFamily(a) && !(history30(r) && proofIsHistory(a, r))),
+         // (a statement too thin to be the proof is still their history: kept, never dropped)
+         Boolean(statementCandidate(a, r)) || thinKept(a, r) || (historyRoute(a, r) && !isFamily(a) && !(history30(r) && proofIsHistory(a, r))),
       valid: uploadOk('gcash')
    },
    choice('g1', OPTIONS.g1, (a, r) => historyRoute(a, r) && Boolean(bettingRead(a, r))),

@@ -8,6 +8,7 @@ import {
    buildAutoReply,
    buildMessengerPing,
    formatIncomeDocStatus,
+   incomeDocRedText,
    isSupportMessage,
    isTeamOnline,
    signUpUrl
@@ -120,4 +121,21 @@ Deno.test('formatJourney says where they are', () => {
    assert(text.includes('🪪 ID check not done'));
    assert(text.includes('asked to resend'));
    assert(!formatJourney({ loanAccess: 'approved', prescreen: 'good', callStartsAt: null, callOutcome: null, idStatus: null, incomeDoc: null }, now).includes('📞'));
+});
+
+Deno.test('proof-of-income red label: gambling alone is not fraud signs', () => {
+   const g = { code: 'gambling', severity: 'red' };
+   const other = { code: 'made_in_editor', severity: 'red' };
+   assertEquals(incomeDocRedText('red', [g]), ' · 🎰 gambling');
+   assertEquals(incomeDocRedText('red', [g, other]), ' · 🚨 fraud signs · 🎰 gambling');
+   assertEquals(incomeDocRedText('red', [other]), ' · 🚨 fraud signs');
+   assertEquals(incomeDocRedText('red', []), ' · 🚨 fraud signs');
+   assertEquals(incomeDocRedText('red', undefined), ' · 🚨 fraud signs');
+   assertEquals(incomeDocRedText('green', [g, other]), '');
+   const now = Date.parse('2026-11-02T10:00:00Z');
+   const line = formatIncomeDocStatus(
+      { created_at: '2026-11-02T09:00:00Z', status: 'done', verdict: 'needs_review', resend_reason: null, decision: null, risk: 'red', flags: [g] },
+      now
+   );
+   assertEquals(line, '📄 Proof of income · sent 1h ago · ⚠️ needs your review · 🎰 gambling');
 });

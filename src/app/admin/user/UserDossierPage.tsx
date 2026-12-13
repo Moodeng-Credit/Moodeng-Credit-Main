@@ -11,8 +11,11 @@ import { type AdminCallFace, approveAdminUser, incomeDocumentUrl, rejectAdminUse
 import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import ProofHistory from '@/app/admin/ProofHistory';
+import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
+import { JOB_TIME_LABEL, jobTimeBand } from '@/app/admin/scorecard/scorecardModel';
 import TruthFunnel from '@/app/admin/TruthFunnel';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
+import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
 import EvidenceSection from '@/app/admin/user/EvidenceSection';
 import IncomeDocDecide, { useIncomeDocIds } from '@/app/admin/user/IncomeDocDecide';
 import BaseLessonsRow from '@/app/admin/user/BaseLessonsRow';
@@ -891,7 +894,15 @@ const ANSWER_LABELS: Record<string, string> = {
    tiktokUrl: 'TikTok',
    showedCashInOut: 'Showed cash in/out',
    informedTerms: 'Told the terms',
-   addedEmma: 'Added Emma'
+   addedEmma: 'Added Emma',
+   ambition: 'Ambition (1-5)',
+   jobTime: 'Time in this job'
+};
+
+/** A saved call-sheet answer as words: the job-time tap as its button words (not lt4), anything else as it is. */
+const answerText = (k: string, v: unknown) => {
+   const band = k === 'jobTime' ? jobTimeBand(v) : null;
+   return band ? JOB_TIME_LABEL[band] : String(v);
 };
 
 function Call({ d }: { d: Dossier }) {
@@ -934,7 +945,7 @@ function Call({ d }: { d: Dossier }) {
                {Object.entries(s.answers ?? {}).map(([k, v]) =>
                   v == null || v === '' || (Array.isArray(v) && !v.length) ? null : (
                      <Row key={k} label={ANSWER_LABELS[k] ?? k}>
-                        {Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v)}
+                        {Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : answerText(k, v)}
                      </Row>
                   )
                )}
@@ -1233,6 +1244,8 @@ function DossierBody({ userId }: { userId: string }) {
    const [error, setError] = useState<string | null>(null);
    const [media, setMedia] = useState<DiditSessionMedia[] | null>(null);
    const [mediaError, setMediaError] = useState<string | null>(null);
+   // One evidence read per open, shared by the scorecard (needs it at once) and the Evidence section further down.
+   const [evidenceLoad, setEvidenceLoad] = useState<Promise<EvidenceLoad> | undefined>(undefined);
 
    const load = useCallback(async () => {
       setError(null);
@@ -1246,6 +1259,10 @@ function DossierBody({ userId }: { userId: string }) {
    useEffect(() => {
       setD(undefined);
       setMedia(null);
+      const evidence = sharedEvidence(userId);
+      // Handled by each reader; this only keeps a failure before the Evidence section is on screen from being "unhandled".
+      evidence.catch(() => undefined);
+      setEvidenceLoad(evidence);
       void load();
       void loadDiditMedia(userId).then((r) => {
          setMedia(r.sessions);
@@ -1265,10 +1282,11 @@ function DossierBody({ userId }: { userId: string }) {
    return (
       <div className="space-y-5">
          <Header d={d} selfie={selfie} face={face} onChanged={() => void load()} />
-         <div className="mx-auto w-full max-w-2xl">
+         <div className="mx-auto w-full max-w-2xl space-y-5">
+            <BorrowerScorecard dossier={d} evidenceLoad={evidenceLoad} userId={userId} />
             <TruthFunnel dossier={d} userId={userId} />
          </div>
-         <EvidenceSection dossier={d} userId={userId} />
+         <EvidenceSection dossier={d} evidenceLoad={evidenceLoad} userId={userId} />
          <OtherAccountsRow userId={userId} />
          <MoneyHistoryRow userId={userId} />
          <section className="space-y-4 rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5">
@@ -1279,7 +1297,7 @@ function DossierBody({ userId }: { userId: string }) {
          </section>
          <MessengerFilesRow userId={userId} />
          <CallBriefCard userId={userId} auto={false} />
-         <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
+         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <Kpi label="Credit limit" value={usd(u.cs)} note={d.loan_cap ? `cap ${usd(d.loan_cap.cap_usd)}` : undefined} />
             <Kpi label="Borrowed" value={usd(stats.borrowed)} note={`${stats.count} loans · biggest ${usd(stats.biggest)}`} />
             <Kpi label="Repaid" value={usd(stats.repaid)} tone={stats.repaid > 0 ? 'good' : 'default'} />
@@ -1288,29 +1306,6 @@ function DossierBody({ userId }: { userId: string }) {
                value={usd(stats.outstanding)}
                tone={stats.overdue ? 'bad' : stats.outstanding > 0 ? 'warn' : 'good'}
                note={stats.overdue ? `${stats.overdue} overdue` : stats.open ? `${stats.open} open` : undefined}
-            />
-            <Kpi
-               label="On time"
-               value={stats.onTimeRate == null ? '—' : `${Math.round(stats.onTimeRate * 100)}%`}
-               tone={stats.onTimeRate == null ? 'default' : stats.onTimeRate >= 0.8 ? 'good' : stats.onTimeRate >= 0.5 ? 'warn' : 'bad'}
-               note={stats.onTime + stats.late ? `${stats.onTime} on time · ${stats.late} late` : undefined}
-            />
-            <Kpi
-               label="Pays"
-               value={
-                  stats.avgDaysEarly == null
-                     ? '—'
-                     : stats.avgDaysEarly >= 0
-                       ? `${stats.avgDaysEarly.toFixed(1)}d early`
-                       : `${(-stats.avgDaysEarly).toFixed(1)}d late`
-               }
-               note="average vs due date"
-            />
-            <Kpi
-               label="Risk score"
-               value={u.current_risk_score ?? '—'}
-               tone={riskTone(u.current_risk_band)}
-               note={u.current_risk_band ?? undefined}
             />
          </div>
          <Journey d={d} />

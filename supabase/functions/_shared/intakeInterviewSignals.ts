@@ -14,7 +14,15 @@ const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
 
 // ── 1. contradictions ───────────────────────────────────────────────────────────────────────────────
 export type ContraId =
-   'lump_vs_rate' | 'said_vs_shown' | 'betting_seen' | 'sales_vs_keep' | 'pay_pattern' | 'video_vs_said' | 'dates' | 'show_mismatch';
+   | 'lump_vs_rate'
+   | 'said_vs_shown'
+   | 'wallet_turnover'
+   | 'betting_seen'
+   | 'sales_vs_keep'
+   | 'pay_pattern'
+   | 'video_vs_said'
+   | 'dates'
+   | 'show_mismatch';
 
 /** Everything known about their story at one moment (said on cards / taps / typed, said on video, read from proofs). */
 export type Story = {
@@ -36,6 +44,11 @@ export type Story = {
    showVisible: string | null;
    showMatches: boolean | null;
    bet: { total: number; days: number; top: string | null } | null;
+   /**
+    * A business / pass-through wallet (2026-12-13): the money that came in and went out over `days`, and the most
+    * they SAID on the income cards (their sales, else the top of what they keep). Null / absent = an ordinary wallet.
+    */
+   wallet?: { inPhp: number; outPhp: number; days: number; saidTop: number } | null;
 };
 export const EMPTY_STORY: Story = {
    saidMonthly: null,
@@ -70,6 +83,13 @@ export type Contradiction = {
 
 /** Said more than this × shown = does not add up (spec 3.8). */
 export const SAID_SHOWN_RATIO = 1.5;
+/** A business / pass-through wallet with this many times what they said coming in a month is asked about (businessWallet.ASK_TIMES_SAID). */
+export const WALLET_TIMES_SAID = 3;
+/** The start of the wallet rule's line for the team (interviewDecide: an unexplained wallet is not counted as a lie). */
+export const WALLET_LINE_START = 'Wallet: ';
+/** A month of the wallet's money in, as the income cards count one (businessWallet.walletCheck). */
+export const walletInMonth = (w: { inPhp: number; days: number }): number => (w.inPhp * 30.4) / Math.max(28, w.days);
+const about = (n: number) => peso(n >= 10_000 ? Math.round(n / 1000) * 1000 : Math.round(n / 100) * 100);
 /** rate × months may miss the transfer by this share of it before it is a contradiction. */
 export const LUMP_TOLERANCE = 0.25;
 /** One transfer this many × the monthly figure is a lump that needs explaining. */
@@ -173,6 +193,41 @@ export const CONTRADICTION_RULES: readonly Rule[] = [
                o('sales', 'That was sales, not what I keep', 'Benta iyon, hindi ang natitira sa akin'),
                o('cash', 'I get the rest in cash', 'Cash ko nakukuha ang iba'),
                o('other_account', 'It’s in another account', 'Nasa ibang account')
+            ]
+         };
+      }
+   },
+   {
+      id: 'wallet_turnover',
+      title: 'A business / pass-through wallet with 3× or more what they said coming in: what is the money, turnover is not income',
+      test: (s) => {
+         const w = s.wallet;
+         if (!w || !(w.saidTop > 0) || !(w.inPhp > 0)) return null;
+         const month = walletInMonth(w);
+         if (month < WALLET_TIMES_SAID * w.saidTop) return null;
+         const days = Math.min(31, Math.max(1, Math.round(w.days)));
+         return {
+            id: 'wallet_turnover',
+            a: { what: 'came into the wallet in a month', php: Math.round(month) },
+            b: { what: 'the most they said per month', php: w.saidTop },
+            line: `${WALLET_LINE_START}${peso(w.inPhp)} in and ${peso(w.outPhp)} out in ${days} days, said at most ${peso(w.saidTop)} a month`,
+            ask: [
+               {
+                  en: `In the history you sent, about ${about(w.inPhp)} came in and about ${about(w.outPhp)} went out in ${days} days. What is this money?`,
+                  // FIL: native check
+                  fil: `Sa history na ipinadala mo, mga ${about(w.inPhp)} ang pumasok at mga ${about(w.outPhp)} ang lumabas sa loob ng ${days} araw. Ano ang perang ito?`
+               },
+               {
+                  en: `Is the ${about(w.inPhp)} your business sales, or other people’s money that you pass on?`,
+                  // FIL: native check
+                  fil: `Ang ${about(w.inPhp)} ba ay benta ng negosyo mo, o pera ng iba na ipinapasa mo lang?`
+               }
+            ],
+            options: [
+               o('sales', 'It’s my business sales. I keep less', 'Benta iyon ng negosyo ko. Mas maliit ang natitira sa akin'),
+               o('not_pay', 'It’s other people’s money. I pass it on', 'Pera iyon ng iba. Ipinapasa ko lang'),
+               o('keep', 'It’s all my own income', 'Sarili kong kita lahat iyon'),
+               UNSURE
             ]
          };
       }
@@ -442,6 +497,10 @@ export const GAMBLING_SEED: readonly string[] = [
    'DigiPlus',
    'PeryaGame',
    'P1 Gaming',
+   // 2026-12-13: a casino's GCash name ("Payment to Play Zone", "… Leisure Solutions Corp PT Gaming").
+   'Play Zone',
+   'PlayZone',
+   'PT Gaming',
    'Lotto',
    'PCSO',
    'Slots',
@@ -577,6 +636,23 @@ const minutesOf = (l: TxLine) => {
    return Number.isFinite(d) ? d / 60_000 : null;
 };
 const hourOf = (l: TxLine) => (/^\d{2}:\d{2}/.test(l.time ?? '') ? Number((l.time as string).slice(0, 2)) : null);
+
+export type NightPays = { count: number; total: number; nights: number };
+/**
+ * UNNAMED NIGHT PAYMENTS (2026-12-13), for the TEAM only: a question for the call, never a hold and never "betting".
+ * Round payments going out between midnight and 6 AM that match no betting name. A GCash "Pay via Scanned QR" line
+ * carries no name, so "betting: none seen" says nothing about them. Counted only when it is a habit: at least 6,
+ * and three or more a night on average (a night-shift worker buying a meal is not this). Null otherwise. Pure.
+ */
+export const nightPays = (lines: readonly TxLine[], merchants: readonly string[] = GAMBLING_SEED): NightPays | null => {
+   const hits = lines.filter((l) => {
+      const h = hourOf(l);
+      return l.dir === 'out' && h != null && h < 6 && l.amount >= 100 && l.amount % 100 === 0 && !matchGambling(l.text, merchants);
+   });
+   const nights = new Set(hits.map((l) => l.date)).size;
+   if (hits.length < 6 || hits.length < 3 * nights) return null;
+   return { count: hits.length, total: Math.round(hits.reduce((n, l) => n + l.amount, 0)), nights };
+};
 
 /**
  * The betting read of a history: totals and patterns worked out here from the extracted lines.

@@ -170,7 +170,9 @@ export const JOB_FALLBACKS: Fallback[] = [
       }
    },
    {
-      match: /teach|guro|tutor|professor|instructor|guru/i,
+      // A school teacher or tutor. Not a sport / skill instructor (2026-12-13: "Surfing Teacher/Instructor" was asked
+      // what grade they teach and for a classroom photo): those fall through to the general questions below.
+      match: /^(?!.*(surf|gym|fitness|zumba|yoga|danc|swim|div(e|ing)\b|driving|martial|karate|taekwondo|boxing|golf|tennis|ski\b)).*(teach|guro|tutor|professor|instructor|guru)/is,
       plan: {
          category: 'teacher',
          salaried: true,

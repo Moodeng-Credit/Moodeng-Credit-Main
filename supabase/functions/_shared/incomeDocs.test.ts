@@ -1,7 +1,9 @@
 import { docMonthlyPhp } from './incomeLadder.ts';
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { scoreParts, payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
+import { scoreParts, payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics, gamblingFlag, gamblingCheck, GAMBLING_FLAG, opinionSystem, canAskForLoan, canAskUnlessUnread, incomeNotifyPlan, notifyIncomeDecision } from './incomeDocs.ts';
+import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
+import { gamblingMerchantsFrom, gamblingName } from './statementGambling.ts';
 
 const tx = (date: string, amount: number, balance: number | null, description = 'x') => ({ date, description, amount, balance, page: 1, source_text: `${date} ${amount}` });
 
@@ -943,4 +945,178 @@ Deno.test('score: each kind of warning counts once (a repeat takes 5 more); a re
    assertEquals(scoreParts(doc, m, [red, red]), { ...scoreParts(doc, m, [red]) });
    assertEquals(scoreOf(doc, m, [red]), 30);
    assertEquals(scoreOf(doc, m, [{ code: 'repayment_vs_income', severity: 'red', detail: 'x' }]), 60); // 85 − 10 not earned − 15: not held at 30
+});
+
+// ── Gambling lines in a proof of income (2026-12-13). Everyone and every amount here is made up. ─────────────────
+const gamblingHistory = () =>
+   base({
+      transactions: [
+         ...base().transactions,
+         tx('2026-09-02', -500, null, 'Payment to Play Zone'),
+         tx('2026-09-03', 800, null, 'Received GCash from Playmate Leisure Solutions Corp PT Gaming'),
+         tx('2026-09-09', -1200, null, 'Payment to Play Zone'),
+         tx('2026-09-10', 450, null, 'Received GCash from Playmate Leisure Solutions Corp PT Gaming'),
+         tx('2026-09-21', -300, null, 'Payment to Play Zone')
+      ]
+   });
+
+Deno.test('gambling: casino lines in the history are one red flag with counts and totals', () => {
+   const f = gamblingFlag(gamblingHistory(), GAMBLING_SEED, ['Maria Santos Cruz']);
+   assertEquals(f?.code, GAMBLING_FLAG);
+   assertEquals(f?.severity, 'red');
+   // "Playmate Leisure" is earlier in the list than "PT Gaming", so that line is counted under it.
+   assertEquals(f?.detail, '🎰 Gambling in the history: 5 lines (Play Zone 3, Playmate Leisure 2). PHP 2,000 out, PHP 1,250 in.');
+   assertEquals(gamblingCheck(f), { key: 'gambling', label: 'No gambling', status: 'fail', notes: [f!.detail] });
+});
+
+Deno.test('gambling: an empty description falls back to the printed line; no account numbers in the detail', () => {
+   const doc = base({
+      transactions: [{ date: '2026-09-02', description: '', amount: -750, balance: null, page: 1, source_text: '2026-09-02 Payment to PLAYZONE 1234567890123 750.00' }]
+   });
+   const f = gamblingFlag(doc, GAMBLING_SEED);
+   assertEquals(f?.detail, '🎰 Gambling in the history: 1 line (Play Zone 1). PHP 750 out.');
+   assert(!/\d{7,}/.test(f!.detail));
+});
+
+Deno.test('gambling: a clean history has no flag, and its check passes', () => {
+   assertEquals(gamblingFlag(base(), GAMBLING_SEED, ['Maria Santos Cruz']), null);
+   assertEquals(gamblingCheck(null).status, 'pass');
+});
+
+Deno.test('gambling: the borrower\'s own surname is not a casino', () => {
+   const doc = base({
+      holder_name: 'Ana Reyes Casino',
+      transactions: [tx('2026-09-02', 1500, null, 'Received GCash from ANA CASINO'), tx('2026-09-05', 900, null, 'Cash in by ANA REYES CASINO via store')]
+   });
+   assertEquals(gamblingFlag(doc, GAMBLING_SEED, [doc.holder_name]), null);
+   // Without their name the second line would count: the generic word is only let off for their own name.
+   assertEquals(gamblingFlag(doc, GAMBLING_SEED)?.detail, '🎰 Gambling in the history: 1 line (casino 1). PHP 900 in.');
+});
+
+Deno.test('gambling: the three new names match, a look-alike does not, and an old team list still gets them', () => {
+   assertEquals(gamblingName('Payment to Play Zone', GAMBLING_SEED), 'Play Zone');
+   assertEquals(gamblingName('Payment to PLAYZONE', GAMBLING_SEED), 'Play Zone');
+   assertEquals(gamblingName('Received GCash from Playzone Leisure Solutions Corp PT Gaming', GAMBLING_SEED), 'Play Zone');
+   assertEquals(gamblingName('Cash in from PT GAMING', GAMBLING_SEED), 'PT Gaming');
+   assertEquals(gamblingName('Payment to DEPT GAMING STORE', GAMBLING_SEED), null);
+   assertEquals(gamblingName('Payment to Display Zone', GAMBLING_SEED), null);
+   for (const n of ['Play Zone', 'PlayZone', 'PT Gaming']) assert(GAMBLING_SEED.includes(n), n);
+   const oldList = gamblingMerchantsFrom(JSON.stringify(['BingoPlus', 'Casino Plus']));
+   assertEquals(gamblingName('Payment to Play Zone', oldList), 'Play Zone');
+});
+
+Deno.test('gambling: red stops every automatic approval, scores like any red and shows in the memo', () => {
+   const doc = gamblingHistory();
+   const m = computeMetrics(doc);
+   const clean = runChecks(doc, m, smallLoan);
+   const flags = [...clean, gamblingFlag(doc, GAMBLING_SEED, [doc.holder_name])!];
+   assertEquals(riskOf(flags), 'red');
+   const { verdict } = verdictOf(flags, doc.doc_type);
+   // Step auto needs looks_good.
+   assertEquals(verdict, 'needs_review');
+   // Strict AI auto: needs looks_good too, even with every vote lend and a high score.
+   assertEquals(aiAutoApproves({ maxUsd: 150, minScore: 10 }, { verdict, votes: ['lend', 'lend', 'lend'], score: 99, askedAmount: 30 }), false);
+   // LEAN LEND / LEND auto (first read and with their answers): never on red.
+   assertEquals(leanLendAutoApproves(null, { direction: 'LEND', risk: riskOf(flags), verdict }), false);
+   const parts = scoreParts(doc, m, flags);
+   assert(parts.parts.some((p) => p.label === '🔴 gambling' && p.points === -35));
+   assertEquals(parts.cap, 30);
+   assert(parts.score <= 30);
+   assert(buildMemo(doc, m, flags).includes('🔴 🎰 Gambling in the history: 5 lines'));
+   // The opinion is told what the check means.
+   assert(opinionSystem(false).includes('"gambling" check'));
+});
+
+// ── Borrowers who can't post a loan request (2026-12-13). Made-up ids only. ─────────────────────────────────────
+Deno.test('canAskForLoan: rejected, blocked, banned, request-blocked or blocked for good cannot; none/pending/approved can', () => {
+   const ok = { loan_access_status: 'approved', account_status: 'active', loan_requests_blocked: false, blocked_for_good_at: null };
+   assertEquals(canAskForLoan(ok), true);
+   assertEquals(canAskForLoan({ ...ok, loan_access_status: 'none' }), true);
+   assertEquals(canAskForLoan({ ...ok, loan_access_status: 'pending' }), true);
+   assertEquals(canAskForLoan({ loan_access_status: 'pending' }), true); // columns left out = defaults
+   assertEquals(canAskForLoan({ ...ok, loan_access_status: 'rejected' }), false);
+   assertEquals(canAskForLoan({ ...ok, account_status: 'blocked' }), false);
+   assertEquals(canAskForLoan({ ...ok, account_status: 'banned' }), false);
+   assertEquals(canAskForLoan({ ...ok, loan_requests_blocked: true }), false);
+   assertEquals(canAskForLoan({ ...ok, blocked_for_good_at: '2026-12-01T00:00:00Z' }), false);
+   assertEquals(canAskForLoan(null), false);
+   assertEquals(canAskForLoan(undefined), false);
+});
+
+Deno.test('canAskUnlessUnread: a failed user read is unknown (as before), a missing row is not', () => {
+   assertEquals(canAskUnlessUnread(null, { message: 'column does not exist' }), true);
+   assertEquals(canAskUnlessUnread(null, null), false);
+   assertEquals(canAskUnlessUnread({ loan_access_status: 'rejected' }, null), false);
+   assertEquals(canAskUnlessUnread({ loan_access_status: 'approved' }, undefined), true);
+});
+
+Deno.test('incomeNotifyPlan: "send your request" only for someone who can ask; nothing at all for someone who cannot', () => {
+   const can = { kind: 'approved' as const, canAsk: true, hasLoan: false, idTrack: false, openRequests: 0 };
+   assertEquals(incomeNotifyPlan(can), { notify: true, toSend: true });
+   assertEquals(incomeNotifyPlan({ ...can, openRequests: 1 }), { notify: true, toSend: false });
+   assertEquals(incomeNotifyPlan({ ...can, openRequests: null }), { notify: true, toSend: false });
+   assertEquals(incomeNotifyPlan({ ...can, hasLoan: true }), { notify: true, toSend: false });
+   assertEquals(incomeNotifyPlan({ ...can, idTrack: true }), { notify: true, toSend: false });
+   assertEquals(incomeNotifyPlan({ ...can, kind: 'declined' }), { notify: true, toSend: false });
+   for (const kind of ['approved', 'declined', 'resend'] as const) {
+      assertEquals(incomeNotifyPlan({ ...can, kind, canAsk: false }), { notify: false, toSend: false }, kind);
+   }
+});
+
+Deno.test('decisionMessage is unchanged for people who can ask', () => {
+   assertEquals(decisionMessage('approved', null, true), {
+      title: 'Proof of income approved ✅',
+      body: 'One more step: your loan request is not sent yet. Tap below to send it.'
+   });
+   assertEquals(decisionMessage('approved', null, false), {
+      title: 'Proof of income approved ✅',
+      body: 'Thanks! Your document is verified. It helps your loan requests get funded.'
+   });
+});
+
+// A stand-in database: answers the two reads notifyIncomeDecision makes first and records every table touched.
+const notifySvc = (user: Record<string, unknown> | null, decision: 'approved' | 'declined' | null, verdict: string | null = 'looks_good') => {
+   const touched: string[] = [];
+   const svc = {
+      from: (table: string) => {
+         const c = {
+            select: () => c,
+            eq: () => c,
+            update: () => {
+               touched.push(`${table}.update`);
+               return c;
+            },
+            maybeSingle: () => {
+               touched.push(table);
+               if (table === 'income_documents') {
+                  return Promise.resolve({
+                     data: { id: 'doc-1', user_id: 'user-1', decision, decision_reason: null, verdict, resend_reason: verdict === 'resend' ? 'unreadable' : null, loan_id: null },
+                     error: null
+                  });
+               }
+               if (table === 'users') return Promise.resolve({ data: user, error: null });
+               throw new Error(`unexpected read of ${table}`);
+            }
+         };
+         return c;
+      }
+   };
+   return { svc, touched };
+};
+
+Deno.test('notifyIncomeDecision: a rejected or blocked borrower is not messaged and not marked told', async () => {
+   const rejected = { id: 'user-1', chat_id: '111', notif_account_activity: true, messenger_psid: 'psid-x', email: 'someone@example.com', loan_access_status: 'rejected', account_status: 'active', loan_requests_blocked: false, blocked_for_good_at: null };
+   for (const [user, decision, verdict] of [
+      [rejected, 'approved', 'looks_good'],
+      [rejected, 'declined', 'needs_review'],
+      [rejected, null, 'resend'],
+      [{ ...rejected, loan_access_status: 'approved', account_status: 'blocked' }, 'approved', 'looks_good'],
+      [{ ...rejected, loan_access_status: 'none', blocked_for_good_at: '2026-12-01T00:00:00Z' }, 'approved', 'looks_good']
+   ] as const) {
+      const { svc, touched } = notifySvc(user, decision, verdict);
+      const res = await notifyIncomeDecision(svc as never, 'doc-1');
+      assertEquals(res, { ok: true, sent: [], skipped: 'cannot_request' });
+      // Only the two reads: no loans count, no push / Indonesia-track lookups, no notified_at.
+      assertEquals(touched, ['income_documents', 'users']);
+   }
 });

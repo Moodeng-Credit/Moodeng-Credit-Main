@@ -21,7 +21,14 @@ import {
    usedPhp,
    type Via
 } from './intakeInterview.ts';
-import { betSaidLess, type Desperation, desperationScore, falsehoodSignals, type Signal } from './intakeInterviewSignals.ts';
+import {
+   betSaidLess,
+   type Desperation,
+   desperationScore,
+   falsehoodSignals,
+   type Signal,
+   WALLET_LINE_START
+} from './intakeInterviewSignals.ts';
 
 export type Tier = 1 | 2 | 3 | 4 | 5;
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
@@ -161,7 +168,11 @@ const GAP_WORDS: Record<string, string> = {
  * The decision-ready outcome, from PROVEN income only. Can be worked out at any moment (a silent
  * applicant still gets one): what is open counts as not given. Team-only; nothing here is shown to the applicant.
  */
-export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = DEFAULT_BARS): Decision => {
+export const decide = (s: InterviewState, evidence: Evidence, bars: readonly Bar[] = DEFAULT_BARS): Decision => {
+   // NOT THEIRS (2026-12-13): they said the proof is someone else's. Its figure then proves nothing about THEIR
+   // income: said only (tier 2 at most), with "The proof is not in their name" for the person who decides. The
+   // questions already asked are not changed by this (provenOf still steers them); only the outcome is.
+   const ev: Evidence = s.facts.proof_own.value === 'not_mine' ? { ...evidence, provenPhp: null } : evidence;
    const proven = provenOf(s, ev);
    const claim = s.story.saidMonthly;
    const used = usedPhp(s, ev);
@@ -220,7 +231,8 @@ export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = D
          : null,
       saidPhp: claim,
       shownPhp: proven,
-      unresolved: unresolved.filter((u) => !u.startsWith('Said ₱')),
+      // (a wallet that is not explained is turnover to ask about, not a lie)
+      unresolved: unresolved.filter((u) => !u.startsWith('Said ₱') && !u.startsWith(WALLET_LINE_START)),
       nameMismatch,
       history: ev.history,
       editedProof: ev.editedProof,
@@ -382,11 +394,13 @@ export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = D
       ? `Does not add up: ${unresolved[0]}.`
       : gapAnswer && (gapNow || gapAnswer === 'sales' || gapAnswer === 'proof_right')
         ? `Said ${firstSaid != null ? peso(firstSaid) : 'more'} — ${GAP_WORDS[gapAnswer]}.`
-        : s.contras.lump_vs_rate?.status === 'resolved'
-          ? `Big transfer explained: ${s.contras.lump_vs_rate.answer}.`
-          : notGiven.length
-            ? `Not given: ${notGiven.map((f) => FACT_LABEL[f]).join(', ')}.`
-            : 'No gaps between what they said and the proof.';
+        : s.contras.wallet_turnover?.status === 'resolved'
+          ? `Wallet money explained: ${s.contras.wallet_turnover.answer}.`
+          : s.contras.lump_vs_rate?.status === 'resolved'
+            ? `Big transfer explained: ${s.contras.lump_vs_rate.answer}.`
+            : notGiven.length
+              ? `Not given: ${notGiven.map((f) => FACT_LABEL[f]).join(', ')}.`
+              : 'No gaps between what they said and the proof.';
    const extra: [string, string, string] = [
       betting
          ? `🎲 Betting: ${peso(betting.total)} · ${betting.days} day${betting.days === 1 ? '' : 's'} · ${betting.names.join(', ') || 'names not read'}${betting.saidLess ? ' · said much less' : ''}`

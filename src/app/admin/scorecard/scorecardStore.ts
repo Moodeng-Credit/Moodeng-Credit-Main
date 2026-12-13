@@ -1,0 +1,225 @@
+import type { AdminRiskChecks } from '@/app/admin/adminSupabase';
+import {
+   buildScorecard,
+   type CellKey,
+   type Scorecard,
+   SCORECARD_RULES_VERSION,
+   type ScorecardIncomeDoc,
+   type Verdict,
+   withMetrics
+} from '@/app/admin/scorecard/scorecardModel';
+import { sharedDossier, sharedIncomeDocs, sharedRiskChecks } from '@/app/admin/sharedLoads';
+import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
+import type { Dossier } from '@/app/admin/user/userDossierModel';
+import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+
+// The stored scorecard numbers (public.borrower_scorecards), so the Users tab can sort borrowers by them. Team only,
+// never shown to a borrower. The numbers are still worked out ONLY by scorecardModel.ts, in the admin's browser;
+// this file saves and reads them, and holds the small pure helpers the Users tab needs (out of date, sort, queue).
+
+/** The 11 numbers, in the card's order (musts first). Also the stored column names. */
+export const CELL_KEYS: readonly CellKey[] = [
+   'gambling',
+   'job',
+   'ambition',
+   'income_proof',
+   'adds_up',
+   'answers',
+   'call',
+   'identity',
+   'accounts',
+   'fraud',
+   'repays'
+];
+
+/** One public.borrower_scorecards row as the browser writes it (computed_at / computed_by are set by the database). */
+export type ScorecardRow = Record<CellKey, number | null> & {
+   user_id: string;
+   seen: number;
+   verdict: Verdict | null;
+   weak_musts: string[];
+   rules_version: number;
+};
+
+/** One public.borrower_scorecards row as read back. */
+export type StoredScorecard = ScorecardRow & { computed_at: string; computed_by?: string | null };
+
+/** The call sheet's card recomputes on every tap: it saves once the numbers have been still this long. */
+export const SAVE_DELAY_MS = 1500;
+
+/** A stored row is out of date after this long (24 hours). */
+export const STALE_AFTER_MS = 24 * 60 * 60 * 1000;
+
+const db = () => getSupabaseBrowserClient();
+const COLUMNS = ['user_id', ...CELL_KEYS, 'seen', 'verdict', 'weak_musts', 'rules_version', 'computed_at'].join(', ');
+const PAGE = 1000;
+
+/** The row to store for one card: the 11 numbers (null stays null), how many were seen, verdict, weak musts. Pure. */
+export function toStoredRow(userId: string, card: Scorecard): ScorecardRow {
+   const score = (k: CellKey) => card.cells.find((c) => c.key === k)?.score ?? null;
+   const numbers = Object.fromEntries(CELL_KEYS.map((k) => [k, score(k)])) as Record<CellKey, number | null>;
+   return {
+      user_id: userId,
+      ...numbers,
+      seen: card.seen.n,
+      verdict: card.verdict,
+      weak_musts: [...card.weakMusts],
+      rules_version: SCORECARD_RULES_VERSION
+   };
+}
+
+/** Upsert one person's numbers. Never throws: true when saved, false when not (no message, nothing logged). */
+export async function saveScorecard(userId: string, card: Scorecard): Promise<boolean> {
+   try {
+      const { error } = await db()
+         .from('borrower_scorecards' as never)
+         .upsert(toStoredRow(userId, card) as never, { onConflict: 'user_id' });
+      return !error;
+   } catch {
+      return false;
+   }
+}
+
+/** Every stored row, 1000 at a time (the API caps rows per read). null when any page failed to read. */
+export async function readStoredScorecards(): Promise<Map<string, StoredScorecard> | null> {
+   try {
+      const out = new Map<string, StoredScorecard>();
+      for (let from = 0; from < 1_000_000; from += PAGE) {
+         const { data, error } = await db()
+            .from('borrower_scorecards' as never)
+            .select(COLUMNS)
+            .order('user_id' as never, { ascending: true })
+            .range(from, from + PAGE - 1);
+         if (error) return null;
+         const rows = (data ?? []) as unknown as StoredScorecard[];
+         for (const r of rows) if (r && typeof r.user_id === 'string') out.set(r.user_id, r);
+         if (rows.length < PAGE) break;
+      }
+      return out;
+   } catch {
+      return null;
+   }
+}
+
+/** Every stored row by person. On a failed read: an empty map (the list must still work). */
+export async function listStoredScorecards(): Promise<Map<string, StoredScorecard>> {
+   return (await readStoredScorecards()) ?? new Map();
+}
+
+/** What the card reads, each one null when that read failed. `userId` = the person it was read for. */
+export interface ScorecardLoads {
+   userId: string;
+   dossier: Dossier | null;
+   evidence: EvidenceLoad | null;
+   docs: ScorecardIncomeDoc[] | null;
+   risk: AdminRiskChecks | null;
+}
+
+/**
+ * True only when all four reads worked, for this person. Only then may numbers be stored: a failed read shows as
+ * "not seen yet" on the card, and that must never overwrite a number already stored. Pure.
+ */
+export const loadsComplete = (l: ScorecardLoads, userId: string): boolean =>
+   l.userId === userId && l.dossier?.user?.id === userId && l.evidence != null && l.docs != null && l.risk != null;
+
+const settle = <T>(p: () => Promise<T>): Promise<T | null> => {
+   try {
+      return p().then(
+         (x) => x,
+         () => null
+      );
+   } catch {
+      return Promise.resolve(null);
+   }
+};
+
+/**
+ * One person's scorecard, worked out the way the card does it, through the same shared reads. The four reads run
+ * ONE AFTER ANOTHER (the Users tab fills in many people and the database is a small instance), risk check first:
+ * it refreshes the person's risk score when it is more than 6 hours old, so the fraud number then reads the fresh
+ * one. `complete` is true only when all four reads worked and the rules did not fail. When a read fails, the rest
+ * are not made (nothing can be saved for that person anyway) and `card` is null.
+ */
+export async function computeScorecardFor(userId: string, now = Date.now()): Promise<{ card: Scorecard | null; complete: boolean }> {
+   const failed = { card: null, complete: false };
+   const risk = await settle(() => sharedRiskChecks(userId));
+   if (!risk) return failed;
+   const dossier = await settle(() => sharedDossier(userId));
+   if (!dossier) return failed;
+   const evidence = await settle(() => sharedEvidence(userId));
+   if (!evidence) return failed;
+   const rows = await settle(() => sharedIncomeDocs(userId));
+   if (!rows) return failed;
+   const loads: ScorecardLoads = { userId, dossier, evidence, docs: rows ? withMetrics(rows, dossier?.income_docs) : null, risk };
+   try {
+      const card = buildScorecard({ dossier, evidence, incomeDocs: loads.docs, risk, now });
+      return { card, complete: loadsComplete(loads, userId) };
+   } catch {
+      return failed;
+   }
+}
+
+export type OutOfDate = 'missing' | 'old_rules' | 'old' | null;
+
+/** Why a stored row needs working out again: none stored, made by older rules, or more than 24 hours old. Pure. */
+export function outOfDateWhy(row: StoredScorecard | undefined, now: number): OutOfDate {
+   if (!row) return 'missing';
+   if (row.rules_version !== SCORECARD_RULES_VERSION) return 'old_rules';
+   const at = Date.parse(row.computed_at);
+   if (!Number.isFinite(at) || now - at > STALE_AFTER_MS) return 'old';
+   return null;
+}
+
+/** True when missing, made by older rules, or more than 24 hours old. Pure. */
+export const isOutOfDate = (row: StoredScorecard | undefined, now: number): boolean => outOfDateWhy(row, now) !== null;
+
+export type SortKey = 'newest' | CellKey;
+export type SortDirection = 'high' | 'low';
+
+/**
+ * The list in the chosen order. 'newest' returns the list untouched. By a number: highest or lowest first; people
+ * with no stored row or no number for it ALWAYS go last, in their original order, both ways (no number is never
+ * read as 0). Ties keep their original order. Pure.
+ */
+export function sortDirectory<T extends { id: string }>(
+   users: T[],
+   stored: ReadonlyMap<string, StoredScorecard>,
+   key: SortKey,
+   direction: SortDirection
+): T[] {
+   if (key === 'newest') return users;
+   const withNumber: Array<{ u: T; v: number; i: number }> = [];
+   const without: T[] = [];
+   users.forEach((u, i) => {
+      const v = stored.get(u.id)?.[key];
+      if (typeof v === 'number' && Number.isFinite(v)) withNumber.push({ u, v, i });
+      else without.push(u);
+   });
+   withNumber.sort((a, b) => (a.v === b.v ? a.i - b.i : direction === 'high' ? b.v - a.v : a.v - b.v));
+   return [...withNumber.map((x) => x.u), ...without];
+}
+
+/**
+ * Who "Update numbers" works through: borrowers only, only those out of date; people with no stored row first (in
+ * list order), then the oldest worked out first. Pure.
+ */
+export function fillQueue<T extends { id: string; user_role?: string | null }>(
+   users: T[],
+   stored: ReadonlyMap<string, StoredScorecard>,
+   now: number
+): T[] {
+   const due = users
+      .map((u, i) => ({ u, i, row: stored.get(u.id) }))
+      .filter((x) => x.u.user_role === 'borrower' && isOutOfDate(x.row, now));
+   const at = (r: StoredScorecard | undefined) => {
+      const t = r ? Date.parse(r.computed_at) : NaN;
+      return Number.isFinite(t) ? t : -Infinity;
+   };
+   return due
+      .sort((a, b) => {
+         if (!a.row !== !b.row) return a.row ? 1 : -1;
+         const [ta, tb] = [at(a.row), at(b.row)];
+         return ta === tb ? a.i - b.i : ta < tb ? -1 : 1;
+      })
+      .map((x) => x.u);
+}

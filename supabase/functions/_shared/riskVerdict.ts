@@ -260,7 +260,10 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
          if (MULE_ALERTS.has(t)) status = 'stop';
          else if (!INFO_ALERTS.has(t) && status === 'ok') status = 'watch';
          const n = alerts.filter((a) => a.type === t).length;
-         lines.push(`${ALERT_WORDS[t] ?? t.replace(/_/g, ' ')}${n > 1 ? ` (×${n})` : ''}`);
+         // A type with a space in it is a ready sentence from SQL (app_private.shared_payout_lines): print it as is,
+         // a username in it can hold an underscore.
+         const words = ALERT_WORDS[t] ?? (t.includes(' ') ? t : t.replace(/_/g, ' '));
+         lines.push(`${words}${n > 1 ? ` (×${n})` : ''}`);
       }
       const band = String(f.risk_score?.band ?? '');
       if (band === 'Critical') status = 'stop';

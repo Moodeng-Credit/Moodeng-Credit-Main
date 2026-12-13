@@ -1,4 +1,5 @@
 import { type AdminStatus, deriveAccessRequestStatus, deriveLoanStatus } from '@/app/admin/adminStatus';
+import { redLabels } from '@/app/admin/incomeDocRedLabel';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 
 // Read-only history for the admin panel: per-borrower timeline and the "Recent changes" feed.
@@ -167,6 +168,7 @@ export function buildIncomeDocEvents(docs: Row[]): AdminHistoryEvent[] {
    return docs.flatMap((d) => {
       const userId = str(d.user_id);
       const events: AdminHistoryEvent[] = [];
+      const red = redLabels(str(d.risk), d.flags);
       const created = str(d.created_at);
       const viaMessenger = typeof d.note === 'string' && d.note.startsWith('Sent on Messenger');
       const parts = [
@@ -174,7 +176,8 @@ export function buildIncomeDocEvents(docs: Row[]): AdminHistoryEvent[] {
          str(d.doc_type)?.replace(/_/g, ' ') ?? null,
          str(d.verdict) ? (INCOME_VERDICT[String(d.verdict)] ?? String(d.verdict)) : null,
          typeof d.score === 'number' ? `${d.score}/100` : null,
-         d.risk === 'red' ? '🚨 fraud signs' : null,
+         red.fraud ? '🚨 fraud signs' : null,
+         red.gambling ? '🎰 gambling' : null,
          typeof d.repay_chance === 'number' ? `🎯 ${d.repay_chance}% repay` : null,
          str(d.ai_note) ? `🤖 ${str(d.ai_note)}` : null
       ].filter(Boolean);
@@ -238,7 +241,7 @@ export async function getBorrowerHistory(userId: string): Promise<AdminHistoryEv
       supabase
          .from('income_documents')
          .select(
-            'id,user_id,created_at,note,doc_type,verdict,score,risk,repay_chance,ai_note,decision,decision_reason,decided_at,decided_by'
+            'id,user_id,created_at,note,doc_type,verdict,score,risk,flags,repay_chance,ai_note,decision,decision_reason,decided_at,decided_by'
          )
          .eq('user_id', userId)
          .limit(50)

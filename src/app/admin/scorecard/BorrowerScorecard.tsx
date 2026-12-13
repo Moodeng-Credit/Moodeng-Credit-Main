@@ -1,0 +1,396 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+import { Briefcase, Dices, Rocket } from 'lucide-react';
+
+import { BOX } from '@/app/admin/scorecard/scorecardLook';
+import {
+   axisPoint,
+   band,
+   type Band,
+   buildScorecard,
+   polygonPoints,
+   type Scorecard,
+   type ScorecardAxis,
+   type ScoreCell,
+   seenText,
+   weakMustText,
+   withMetrics
+} from '@/app/admin/scorecard/scorecardModel';
+import { loadsComplete, SAVE_DELAY_MS, saveScorecard, type ScorecardLoads, toStoredRow } from '@/app/admin/scorecard/scorecardStore';
+import { sharedDossier, sharedIncomeDocs, sharedRiskChecks } from '@/app/admin/sharedLoads';
+import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
+import type { Dossier, LoanOutcome } from '@/app/admin/user/userDossierModel';
+import type { JobStartBand } from '@/lib/evidence/claims';
+
+// The borrower scorecard (call sheet, above the Truth funnel; Admin → Users → a person, above the Truth funnel):
+// each part of a borrower as a number 0-100 with one colour rule, the three musts on top and a small polygon. Team
+// only. Numbers come from scorecardModel.ts. Every read here is shared with what the screen already loads
+// (sharedLoads.ts, evidenceApi.ts); each one failing shows as "not seen yet", never an error.
+// The numbers it worked out are saved (scorecardStore.ts) so the Users tab can sort by them, but only when all four
+// reads worked: a failed read must never overwrite a stored number with "not seen yet".
+const DOT: Record<Band, string> = { good: 'text-emerald-500', check: 'text-amber-400', weak: 'text-red-500', none: 'text-[#8c7fa3]' };
+const VERDICT: Record<'go' | 'careful' | 'stop', { text: string; chip: string }> = {
+   go: { text: 'Go', chip: 'bg-emerald-500 text-[#06281b]' },
+   careful: { text: 'Careful', chip: 'bg-amber-400 text-[#2b1a00]' },
+   stop: { text: 'Stop', chip: 'bg-red-500 text-white' }
+};
+const MUST_ICON = { gambling: Dices, job: Briefcase, ambition: Rocket } as const;
+const OUTCOME: Record<LoanOutcome, { box: string; word: string }> = {
+   on_time: { box: 'bg-emerald-500', word: 'on time' },
+   late: { box: 'bg-red-500', word: 'late' },
+   overdue: { box: 'bg-red-500', word: 'overdue' },
+   open: { box: 'border-2 border-[#8c7fa3]', word: 'open' },
+   refunded: { box: 'border border-dashed border-[#4a3a66]', word: 'refunded' },
+   requested: { box: 'border border-dashed border-[#4a3a66]', word: 'requested' }
+};
+/** Below this width (the call sheet's left column) the polygon stacks over the musts and groups go one column. */
+const NARROW_PX = 520;
+
+function Num({ score }: { score: number | null }) {
+   return (
+      <span
+         className={`grid h-8 w-10 shrink-0 place-items-center rounded-lg text-sm font-black tabular-nums ${BOX[band(score)]}`}
+         data-band={band(score)}
+      >
+         {score == null ? '–' : score}
+      </span>
+   );
+}
+
+/** `clamp`: one line of fact (the full line on hover), for the narrow call-sheet column. */
+function Row({ c, clamp = false }: { c: ScoreCell; clamp?: boolean }) {
+   const Icon = c.group === 'musts' ? MUST_ICON[c.key as keyof typeof MUST_ICON] : null;
+   return (
+      <li className="flex items-center gap-2" data-cell={c.key}>
+         <div className="min-w-0 flex-1">
+            <p className="flex items-center gap-1.5 text-sm font-black leading-tight">
+               {Icon ? <Icon aria-hidden="true" className="size-3.5 shrink-0 text-[#a89bb8]" /> : null}
+               <span>{c.label}</span>
+               {c.isNew ? <span className="rounded-full bg-[#6b55f7] px-1.5 text-[10px] font-black uppercase text-white">new</span> : null}
+            </p>
+            <p
+               className={`mt-0.5 break-words text-xs leading-snug text-[#cfc6dd] ${clamp ? 'line-clamp-1' : ''}`}
+               title={clamp ? c.fact : undefined}
+            >
+               {c.fact}
+            </p>
+         </div>
+         <Num score={c.score} />
+      </li>
+   );
+}
+
+const W = 300;
+const H = 250;
+const CX = W / 2;
+const CY = 124;
+const R = 70;
+
+/** Hand-drawn: the shape goes through the axes we have; a missing one is a dashed spoke with a hollow dot. */
+function Polygon({ axes, small = false }: { axes: ScorecardAxis[]; small?: boolean }) {
+   const n = axes.length;
+   const at = (i: number, r: number) => axisPoint(i, n, CX, CY, r);
+   const points = polygonPoints(
+      axes.map((a) => a.value),
+      CX,
+      CY,
+      R
+   );
+   const ring = (r: number) =>
+      axes
+         .map((_, i) => at(i, r))
+         .map((p) => `${p.x},${p.y}`)
+         .join(' ');
+   const label = axes.map((a) => `${a.label} ${a.value == null ? 'not seen yet' : a.value}`).join(', ');
+   return (
+      <svg
+         aria-label={`Scorecard shape: ${label}`}
+         className={`mx-auto block h-auto w-full ${small ? 'max-w-[250px]' : 'max-w-[300px]'}`}
+         role="img"
+         viewBox={`0 0 ${W} ${H}`}
+      >
+         <g className="text-[#4a3a66]">
+            <polygon fill="none" points={ring(R)} stroke="currentColor" strokeOpacity={0.55} />
+            <polygon fill="none" points={ring(R / 2)} stroke="currentColor" strokeDasharray="2 3" strokeOpacity={0.55} />
+            {axes.map((a, i) => (
+               <line
+                  key={a.key}
+                  stroke="currentColor"
+                  strokeDasharray={a.value == null ? '3 3' : undefined}
+                  strokeOpacity={a.value == null ? 0.8 : 0.4}
+                  x1={CX}
+                  x2={at(i, R).x}
+                  y1={CY}
+                  y2={at(i, R).y}
+               />
+            ))}
+         </g>
+         {points.length >= 3 ? (
+            <polygon
+               className="text-[#6b55f7]"
+               fill="currentColor"
+               fillOpacity={0.22}
+               points={points.map((p) => `${p.x},${p.y}`).join(' ')}
+               stroke="currentColor"
+               strokeLinejoin="round"
+               strokeWidth={2}
+            />
+         ) : null}
+         {points.map((p) => (
+            <circle className={DOT[band(axes[p.i].value)]} cx={p.x} cy={p.y} fill="currentColor" key={axes[p.i].key} r={3.5} />
+         ))}
+         {axes.map((a, i) =>
+            a.value == null ? (
+               <circle
+                  className="text-[#8c7fa3]"
+                  cx={at(i, R).x}
+                  cy={at(i, R).y}
+                  fill="none"
+                  key={a.key}
+                  r={3.5}
+                  stroke="currentColor"
+                  strokeWidth={1.5}
+               />
+            ) : null
+         )}
+         {axes.map((a, i) => {
+            // Name on one line, the number (or "not seen yet") under it, kept clear of the shape.
+            const p = at(i, R + 10);
+            const anchor = Math.abs(p.x - CX) < 6 ? 'middle' : p.x > CX ? 'start' : 'end';
+            const top = p.y < CY - R * 0.6 ? p.y - 15 : p.y > CY + R * 0.6 ? p.y + 9 : p.y - 3;
+            const muted = a.value == null;
+            return (
+               <text
+                  className={muted ? 'text-[#8c7fa3]' : 'text-[#cfc6dd]'}
+                  fill="currentColor"
+                  fontSize={10.5}
+                  key={a.key}
+                  textAnchor={anchor}
+                  x={p.x}
+                  y={top}
+               >
+                  <tspan fontWeight={muted ? 600 : 800}>{muted ? `${a.label} ·` : a.label}</tspan>
+                  <tspan
+                     className={muted ? undefined : DOT[band(a.value)]}
+                     dy={12}
+                     fontWeight={muted ? 500 : 900}
+                     style={{ fontVariantNumeric: 'tabular-nums' }}
+                     x={p.x}
+                  >
+                     {muted ? 'not seen yet' : a.value}
+                  </tspan>
+               </text>
+            );
+         })}
+      </svg>
+   );
+}
+
+function Header({ card }: { card: Scorecard }) {
+   const weak = weakMustText(card.weakMusts);
+   const v = card.verdict && card.showVerdict ? VERDICT[card.verdict] : null;
+   return (
+      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+         <div className="min-w-0">
+            <p className="text-base font-black leading-tight">{card.name}</p>
+            {card.line ? <p className="mt-0.5 text-xs text-[#8c7fa3]">{card.line}</p> : null}
+         </div>
+         <div className="flex flex-col items-end gap-1">
+            <div className="flex flex-wrap justify-end gap-1">
+               {weak ? (
+                  <span
+                     className="rounded-full bg-red-500 px-2 py-px text-[11px] font-black uppercase tracking-wide text-white"
+                     data-testid="scorecard-weak-must"
+                  >
+                     {weak}
+                  </span>
+               ) : null}
+               {v ? (
+                  <span
+                     className={`rounded-full px-2 py-px text-[11px] font-black uppercase tracking-wide ${v.chip}`}
+                     data-testid="scorecard-verdict"
+                  >
+                     {v.text}
+                  </span>
+               ) : null}
+            </div>
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#a89bb8]">
+               <span className="tabular-nums">{seenText(card.seen)}</span>
+               <span aria-hidden="true" className="flex gap-px">
+                  {card.cells.map((c) => (
+                     <span className={`h-2 w-1.5 rounded-sm ${c.score == null ? 'bg-[#2a1453]' : 'bg-[#6b55f7]'}`} key={c.key} />
+                  ))}
+               </span>
+            </div>
+         </div>
+      </div>
+   );
+}
+
+function LastFive({ last5 }: { last5: Scorecard['last5'] }) {
+   return (
+      <div className="flex items-center gap-2">
+         <span className="text-[11px] font-bold text-[#a89bb8]">Last 5 loans</span>
+         <span className="flex gap-1">
+            {last5.map(({ key, outcome: o }) => (
+               <span
+                  className={`size-4 rounded ${o ? OUTCOME[o].box : 'border border-dashed border-[#4a3a66]'}`}
+                  data-outcome={o ?? 'empty'}
+                  key={key}
+                  title={o ? OUTCOME[o].word : 'no loan yet'}
+               />
+            ))}
+         </span>
+      </div>
+   );
+}
+
+function Skeleton() {
+   return (
+      <div aria-busy="true" className="mt-3 space-y-2">
+         <div className="h-36 animate-pulse rounded-xl bg-[#241044]" />
+         {Array.from({ length: 3 }, (_, i) => (
+            <div className="h-9 animate-pulse rounded-xl bg-[#241044]" key={i} />
+         ))}
+      </div>
+   );
+}
+
+const settle = <T,>(p: Promise<T>): Promise<T | null> =>
+   p.then(
+      (x) => x,
+      () => null
+   );
+
+export default function BorrowerScorecard({
+   userId,
+   dossier,
+   evidenceLoad,
+   ambitionOverride,
+   jobTimeOverride
+}: {
+   userId: string;
+   dossier?: Dossier | null;
+   /** The evidence read the page already started (the user page shares it with the Evidence section). */
+   evidenceLoad?: Promise<EvidenceLoad>;
+   /** The call sheet's live Ambition tap: undefined = what was saved, null = cleared. */
+   ambitionOverride?: number | null;
+   /** The call sheet's live "How long in this job?" tap: undefined = what was saved, null = cleared. */
+   jobTimeOverride?: JobStartBand | null;
+}) {
+   const [loaded, setLoaded] = useState<ScorecardLoads | null>(null);
+   /** The last row this card saved (as JSON): the same numbers again are not written twice. */
+   const lastSaved = useRef<string | null>(null);
+   const ref = useRef<HTMLElement | null>(null);
+   const [narrow, setNarrow] = useState(false);
+
+   useEffect(() => {
+      let live = true;
+      void Promise.all([
+         dossier !== undefined ? Promise.resolve(dossier) : settle(sharedDossier(userId)),
+         settle(evidenceLoad ?? sharedEvidence(userId)),
+         settle(sharedIncomeDocs(userId)),
+         settle(sharedRiskChecks(userId))
+      ]).then(([d, evidence, docs, risk]) => {
+         if (live) setLoaded({ userId, dossier: d, evidence, docs: docs ? withMetrics(docs, d?.income_docs) : null, risk });
+      });
+      return () => {
+         live = false;
+      };
+   }, [userId, dossier, evidenceLoad]);
+
+   useEffect(() => {
+      const el = ref.current;
+      if (!el || typeof ResizeObserver === 'undefined') return undefined;
+      const ro = new ResizeObserver((entries) => setNarrow((entries[0]?.contentRect.width ?? 1000) < NARROW_PX));
+      ro.observe(el);
+      return () => ro.disconnect();
+   }, []);
+
+   const card = useMemo(() => {
+      if (!loaded) return null;
+      // A surprise in one person's data must never take the call sheet or the user page down with it.
+      try {
+         return buildScorecard({
+            dossier: loaded.dossier,
+            evidence: loaded.evidence,
+            incomeDocs: loaded.docs,
+            risk: loaded.risk,
+            ambitionOverride,
+            jobTimeOverride,
+            now: Date.now()
+         });
+      } catch {
+         return 'failed' as const;
+      }
+   }, [loaded, ambitionOverride, jobTimeOverride]);
+
+   // Save the numbers once they have been still for SAVE_DELAY_MS. Never for another person's reads, a failed read
+   // or a card that failed; never the same row twice. A failed save is silent: the stored numbers stay as they were.
+   useEffect(() => {
+      if (!loaded || !card || card === 'failed' || !loadsComplete(loaded, userId)) return undefined;
+      const row = JSON.stringify(toStoredRow(userId, card));
+      if (row === lastSaved.current) return undefined;
+      const timer = setTimeout(() => {
+         lastSaved.current = row;
+         void saveScorecard(userId, card).then((ok) => {
+            // Not saved: let the next change (or the same numbers again) try once more.
+            if (!ok && lastSaved.current === row) lastSaved.current = null;
+         });
+      }, SAVE_DELAY_MS);
+      return () => clearTimeout(timer);
+   }, [loaded, card, userId]);
+
+   return (
+      <section className="rounded-2xl border border-[#2a1453] bg-[#14062b] p-4 text-white" data-testid="borrower-scorecard" ref={ref}>
+         {!card ? (
+            <>
+               <p className="text-base font-black">Scorecard</p>
+               <Skeleton />
+            </>
+         ) : card === 'failed' ? (
+            <>
+               <p className="text-base font-black">Scorecard</p>
+               <p className="mt-1 text-xs text-[#cfc6dd]" data-testid="scorecard-failed">
+                  Could not work out the numbers for this person. Everything below is unchanged.
+               </p>
+            </>
+         ) : (
+            <>
+               <Header card={card} />
+               <div className={`mt-3 grid gap-3 ${narrow ? '' : 'grid-cols-[minmax(0,18rem)_minmax(0,1fr)] items-center'}`}>
+                  <Polygon axes={card.axes} small={narrow} />
+                  <div>
+                     <p className="text-[11px] font-black uppercase tracking-wide text-[#a89bb8]">The three musts</p>
+                     <ul className="mt-1.5 space-y-2">
+                        {card.musts.map((c) => (
+                           <Row c={c} key={c.key} />
+                        ))}
+                     </ul>
+                  </div>
+               </div>
+               <div className={`mt-3 grid gap-x-5 border-t border-[#2a1453] pt-3 ${narrow ? 'gap-y-2.5' : 'grid-cols-2 gap-y-3'}`}>
+                  {card.groups.map((g) => (
+                     <div data-group={g.key} key={g.key}>
+                        <p className="text-[11px] font-black uppercase tracking-wide text-[#a89bb8]">{g.label}</p>
+                        <ul className={`mt-1.5 ${narrow ? 'space-y-1.5' : 'space-y-2'}`}>
+                           {g.cells.map((c) => (
+                              <Row c={c} clamp={narrow} key={c.key} />
+                           ))}
+                        </ul>
+                        {g.key === 'record' ? (
+                           <div className="mt-2">
+                              <LastFive last5={card.last5} />
+                           </div>
+                        ) : null}
+                     </div>
+                  ))}
+               </div>
+               <p className="mt-3 text-[11px] text-[#8c7fa3]">70 and up, good · 50 to 69, check · under 50, weak · grey, not seen yet</p>
+            </>
+         )}
+      </section>
+   );
+}
