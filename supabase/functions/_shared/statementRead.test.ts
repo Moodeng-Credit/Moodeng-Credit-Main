@@ -673,3 +673,64 @@ Deno.test('statement step, switch on: the reads the phone test uses are what thi
    if (Deno.env.get('WRITE_FIXTURE')) await Deno.writeTextFile(file, json);
    assertEquals(JSON.parse(await Deno.readTextFile(file)), JSON.parse(json));
 });
+
+// A plain text PDF with one line per page (synthetic). Enough for pdf.js to read each page's text.
+const manyPagePdf = (pageLines: string[]): Uint8Array<ArrayBuffer> => {
+   const objs: string[] = [];
+   const add = (body: string) => objs.push(body);
+   add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+   const contents = pageLines.map((line) => {
+      const stream = `BT /F1 9 Tf 40 780 Td (${line}) Tj ET`;
+      return add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+   });
+   const pagesId = objs.length + pageLines.length + 1;
+   const kids = contents.map((c) => add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 612 842] /Contents ${c} 0 R /Resources << /Font << /F1 1 0 R >> >> >>`));
+   add(`<< /Type /Pages /Count ${kids.length} /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] >>`);
+   const catalog = add(`<< /Type /Catalog /Pages ${pagesId} 0 R >>`);
+   let out = '%PDF-1.4\n';
+   const offsets: number[] = [];
+   objs.forEach((o, i) => {
+      offsets.push(out.length);
+      out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+   });
+   const xref = out.length;
+   out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
+   out += `trailer\n<< /Size ${objs.length + 1} /Root ${catalog} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+   return new TextEncoder().encode(out) as Uint8Array<ArrayBuffer>;
+};
+
+Deno.test('a long PDF: a listed gambling name past the page limit is still found, and stays through later calls', async () => {
+   const { gamblingInLines, pdfLines } = await import('./statementGambling.ts');
+   // 40 pages: the first 12 (all the reader sees) are clean, page 30 has a bet.
+   const lines = Array.from({ length: 40 }, (_, i) => (i === 0 ? 'LONGPDF Received from employer 500.00' : i === 29 ? '21 Nov 2026 Purchased BingoPlus -50.00' : `Purchased Sari Store ${i} -20.00`));
+   const clean = days(1, 30, (d) => [tx(d, 500, 'Received from employer')]);
+   const { deps, state } = world({ files: { [P('long.pdf')]: manyPagePdf(lines), [P('c.png')]: img('CLEAN') }, reads: { LONGPDF: doc({ transactions: clean }), CLEAN: doc({ transactions: clean }) } });
+   deps.gamblingNames = async (bytes, password, own) => {
+      const all = await pdfLines(bytes, password);
+      return all ? [...new Set(gamblingInLines(all, ['BingoPlus', 'Casino Plus'], own).map((h) => h.name))] : null;
+   };
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('long.pdf')] });
+   assert(r.ok);
+   assertEquals(state.saved[0].summary.page_capped, true);
+   assertEquals(state.saved[0].summary.bet_total_php, 0);
+   assertEquals(state.saved[0].summary.bet_names, ['BingoPlus']);
+   // A later clean screenshot on the same statement does not wipe the name (the row now carries it).
+   state.row = { ...state.row, bet_names: ['BingoPlus'], page_capped: true };
+   const again = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('c.png')] });
+   assert(again.ok);
+   assertEquals(state.saved[1].summary.bet_names, ['BingoPlus']);
+});
+
+Deno.test('a short PDF is not scanned a second time; no dep = as before', async () => {
+   let calls = 0;
+   const clean = days(1, 30, (d) => [tx(d, 500, 'Received from employer')]);
+   const { deps, state } = world({ files: { [P('s.pdf')]: manyPagePdf(['SHORTPDF Received from employer 500.00', 'Purchased BingoPlus -50.00']) }, reads: { SHORTPDF: doc({ transactions: clean }) } });
+   deps.gamblingNames = async () => {
+      calls += 1;
+      return ['BingoPlus'];
+   };
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('s.pdf')] });
+   assert(r.ok);
+   assertEquals(calls, 0);
+   assertEquals(state.saved[0].summary.bet_names, []);
+});
