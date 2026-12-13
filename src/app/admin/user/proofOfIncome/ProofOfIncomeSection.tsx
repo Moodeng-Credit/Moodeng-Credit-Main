@@ -250,7 +250,8 @@ export default function ProofOfIncomeSection({
          files
             ? sortMessengerFiles(
                  files,
-                 (docs ?? dossier.income_docs).map((d) => d.created_at)
+                 // Only documents made from Messenger files can be the read of a Messenger picture.
+                 (docs ? docs.filter((d) => sourceOf(d.files) !== 'website') : dossier.income_docs).map((d) => d.created_at)
               )
             : null,
       [files, docs, dossier.income_docs]

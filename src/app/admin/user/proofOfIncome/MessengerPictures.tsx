@@ -53,7 +53,7 @@ export function IncomePictures({ items }: { items: SortedMessenger['income'] }) 
       <div className="border-t border-[#2a1453] pt-4">
          <Fold
             summary={`Income pictures sent on Messenger (${items.length})`}
-            hint={read === items.length ? 'all read above' : `${read} read above · ${items.length - read} not read as proof`}
+            hint={read === items.length ? 'all read above' : `${read} read above · ${items.length - read} with no read found`}
          >
             <div className={GRID}>
                {items.map((i) => (
@@ -68,7 +68,7 @@ export function IncomePictures({ items }: { items: SortedMessenger['income'] }) 
                            </span>
                         ) : (
                            <span className="rounded-full bg-[#2a1453] px-2 py-0.5 text-[10px] font-black text-[#a89bb8]">
-                              not read as proof
+                              no read found
                            </span>
                         )
                      }

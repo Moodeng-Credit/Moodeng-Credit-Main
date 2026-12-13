@@ -166,10 +166,14 @@ const doc = (over: Partial<ProofDoc>): ProofDoc => ({
 
 describe('cards', () => {
    it('helpfulness bands: 70, 50 and 49', () => {
-      expect(helpOf(doc({ score: 70 }))).toMatchObject({ level: 'strong', word: 'Strong', filled: 3 });
-      expect(helpOf(doc({ score: 69 }))).toMatchObject({ level: 'some', filled: 2 });
-      expect(helpOf(doc({ score: 50 }))).toMatchObject({ level: 'some', word: 'Some help' });
-      expect(helpOf(doc({ score: 49 }))).toMatchObject({ level: 'little', word: 'Little help', filled: 1 });
+      expect(helpOf(doc({ score: 70, created_at: '2026-12-13T05:00:00Z' }))).toMatchObject({ level: 'strong', word: 'Strong', filled: 3 });
+      expect(helpOf(doc({ score: 69, created_at: '2026-12-13T05:00:00Z' }))).toMatchObject({ level: 'some', filled: 2 });
+      expect(helpOf(doc({ score: 50, created_at: '2026-12-13T05:00:00Z' }))).toMatchObject({ level: 'some', word: 'Some help' });
+      expect(helpOf(doc({ score: 49, created_at: '2026-12-13T05:00:00Z' }))).toMatchObject({
+         level: 'little',
+         word: 'Little help',
+         filled: 1
+      });
    });
    it('could not use it: resend (with the reason), failed or skipped; being read without a score', () => {
       expect(helpOf(doc({ verdict: 'resend', resend_reason: 'password_protected', score: 20 }))).toMatchObject({
@@ -279,11 +283,23 @@ describe('Messenger files', () => {
       sent_at,
       url: kind === 'video' ? null : `u/${id}`
    });
-   it('read above: within 3 minutes of an income document, either side', () => {
+   it('read above: a document saved up to 12 hours after the picture (3 minutes of slack before)', () => {
       const docs = ['2026-12-03T07:05:00Z'];
       expect(readAbove('2026-12-03T07:08:00Z', docs)).toBe(true);
-      expect(readAbove('2026-12-03T07:02:00Z', docs)).toBe(true);
       expect(readAbove('2026-12-03T07:08:01Z', docs)).toBe(false);
+      // Sent in pieces in the evening, saved as one document four hours later (seen live).
+      expect(readAbove('2026-12-03T02:50:00Z', docs)).toBe(true);
+      expect(readAbove('2026-12-02T19:05:00Z', docs)).toBe(true);
+      expect(readAbove('2026-12-02T19:04:59Z', docs)).toBe(false);
+   });
+   it('a score from before 12 Dec is shown as an older score, with no Strong / Little word', () => {
+      expect(helpOf({ ...doc({ score: 35 }), created_at: '2026-12-02T05:06:00Z' })).toMatchObject({
+         level: 'old',
+         word: 'Older score',
+         filled: 0,
+         score: 35
+      });
+      expect(helpOf({ ...doc({ score: 35 }), created_at: '2026-12-12T02:00:00Z' })).toMatchObject({ level: 'little' });
    });
    it('every file lands in exactly one list, labelled, with a breakdown', () => {
       const files = [

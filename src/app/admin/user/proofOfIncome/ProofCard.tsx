@@ -32,14 +32,16 @@ const SEG: Record<HelpLevel, string> = {
    some: 'bg-amber-400',
    little: 'bg-red-500',
    unusable: '',
-   reading: ''
+   reading: '',
+   old: ''
 };
 const WORD: Record<HelpLevel, string> = {
    strong: 'text-emerald-300',
    some: 'text-amber-300',
    little: 'text-red-300',
    unusable: 'text-[#a89bb8]',
-   reading: 'text-[#a89bb8]'
+   reading: 'text-[#a89bb8]',
+   old: 'text-[#a89bb8]'
 };
 const ROLE_CHIP: Record<DocRole, string> = {
    says: 'bg-[#34234f] text-[#d9c9f5]',
@@ -49,11 +51,15 @@ const ROLE_CHIP: Record<DocRole, string> = {
 };
 const CONTACT_TONE = { good: 'text-emerald-300', warn: 'text-amber-300', bad: 'text-red-300', default: 'text-[#a89bb8]' } as const;
 const HELP_TIP = 'How far this paper goes toward proving the income, 0 to 100.';
+const OLD_TIP =
+   'Scored before 12 Dec 2026, on an older scale that mixed proof with lending risk. It does not say how helpful the paper is.';
 
 export function HelpMeter({ help, tip = HELP_TIP }: { help: Help; tip?: string }) {
    return (
-      <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end" title={tip}>
-         <span className="text-[11px] font-black uppercase tracking-wide text-[#a89bb8]">How helpful</span>
+      <div className="flex shrink-0 flex-col items-start gap-1 sm:items-end" title={help.level === 'old' ? OLD_TIP : tip}>
+         <span className="text-[11px] font-black uppercase tracking-wide text-[#a89bb8]">
+            {help.level === 'old' ? 'AI score' : 'How helpful'}
+         </span>
          <div className="flex items-center gap-2">
             <span aria-hidden="true" className="flex gap-1">
                {[1, 2, 3].map((i) => (

@@ -185,14 +185,22 @@ export const roleTag = (doc: Pick<ProofDoc, 'doc_type' | 'status'>): { role: Doc
    return { role, text: ROLE_TAG[role] };
 };
 
-export type HelpLevel = 'strong' | 'some' | 'little' | 'unusable' | 'reading';
+export type HelpLevel = 'strong' | 'some' | 'little' | 'unusable' | 'reading' | 'old';
+
+/**
+ * The 0-100 score means "how far this goes toward proving the income" only for sends read from this day on (the
+ * points-per-part weights, #2165). Older scores mixed proof with lending risk, so they get no Strong / Little word.
+ */
+export const PROOF_SCORE_FROM = Date.parse('2026-12-12T00:00:00+07:00');
 export type Help = { level: HelpLevel; word: string; filled: 0 | 1 | 2 | 3; score: number | null; reason: string | null };
 
 /**
  * How far one paper goes toward proving the income, from its 0-100 score: 70+ Strong (3), 50-69 Some help (2), under 50
  * Little help (1). Asked to resend, failed or skipped = Could not use it (0) with the reason in plain words. Pure.
  */
-export function helpOf(doc: Pick<ProofDoc, 'score' | 'verdict' | 'status' | 'resend_reason' | 'error'>): Help {
+export function helpOf(
+   doc: Pick<ProofDoc, 'score' | 'verdict' | 'status' | 'resend_reason' | 'error'> & { created_at?: string | null }
+): Help {
    if (doc.verdict === 'resend' || doc.status === 'failed' || doc.status === 'skipped') {
       const reason = doc.resend_reason
          ? (RESEND_REASON[doc.resend_reason] ?? doc.resend_reason.replace(/_/g, ' '))
@@ -204,6 +212,8 @@ export function helpOf(doc: Pick<ProofDoc, 'score' | 'verdict' | 'status' | 'res
       return { level: 'unusable', word: 'Could not use it', filled: 0, score: null, reason };
    }
    if (reading(doc.status) || doc.score == null) return { level: 'reading', word: 'Being read…', filled: 0, score: null, reason: null };
+   if (doc.created_at && Date.parse(doc.created_at) < PROOF_SCORE_FROM)
+      return { level: 'old', word: 'Older score', filled: 0, score: doc.score, reason: null };
    if (doc.score >= 70) return { level: 'strong', word: 'Strong', filled: 3, score: doc.score, reason: null };
    if (doc.score >= 50) return { level: 'some', word: 'Some help', filled: 2, score: doc.score, reason: null };
    return { level: 'little', word: 'Little help', filled: 1, score: doc.score, reason: null };
@@ -360,13 +370,21 @@ export const OTHER_PICTURE: Record<string, { label: string; one: string; many: s
    video: { label: 'Video (not saved)', one: 'video (not saved)', many: 'videos (not saved)' }
 };
 const ORDER = Object.keys(OTHER_PICTURE);
-/** A picture sent this close to an income document was saved as that document (and read above). */
-export const READ_ABOVE_MS = 3 * 60_000;
+/**
+ * Messenger pictures are saved as an income document some time after they arrive: at once, or hours later when the
+ * borrower sent them in pieces (live 2026-12: sent 22:41, document saved 02:56). So a picture counts as read when a
+ * document made from Messenger files was saved up to 12 hours after it (3 minutes of clock slack before).
+ */
+export const READ_ABOVE_MS = 12 * 3_600_000;
+export const READ_SLACK_MS = 3 * 60_000;
 
-/** Was this Messenger picture sent within 3 minutes of an income document being saved? Pure. */
+/** Was an income document saved from Messenger files soon after this picture arrived? Pure. */
 export const readAbove = (sentAt: string, docTimes: string[]): boolean => {
    const t = Date.parse(sentAt);
-   return docTimes.some((d) => Math.abs(Date.parse(d) - t) <= READ_ABOVE_MS);
+   return docTimes.some((d) => {
+      const gap = Date.parse(d) - t;
+      return gap >= -READ_SLACK_MS && gap <= READ_ABOVE_MS;
+   });
 };
 
 const otherKey = (f: MessengerFile): string => {
