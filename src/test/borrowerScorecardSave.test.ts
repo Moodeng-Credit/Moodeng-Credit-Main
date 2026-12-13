@@ -19,6 +19,8 @@ const spy = vi.hoisted(() => ({
    upsert: 'ok' as 'ok' | 'error' | 'throw',
    riskFails: false,
    reads: [] as string[],
+   /** While set, the risk check for this person does not answer until `release()` is called. */
+   hold: null as { userId: string; release: () => void; wait: Promise<void> } | null,
    dossierFor: (userId: string) => ({
       user: {
          id: userId,
@@ -47,8 +49,9 @@ const spy = vi.hoisted(() => ({
 }));
 
 vi.mock('@/app/admin/adminSupabase', () => ({
-   getRiskChecks: vi.fn(async () => {
+   getRiskChecks: vi.fn(async (userId: string) => {
       spy.reads.push('risk');
+      if (spy.hold?.userId === userId) await spy.hold.wait;
       if (spy.riskFails) throw new Error('risk check down');
       return { checks: [{ key: 'shared', title: 'Shared', status: 'ok', lines: [] }], rule_verdict: 'go', last: null };
    }),
@@ -92,6 +95,7 @@ beforeEach(() => {
    spy.upsert = 'ok';
    spy.riskFails = false;
    spy.reads.length = 0;
+   spy.hold = null;
    host = document.createElement('div');
    document.body.appendChild(host);
    root = createRoot(host);
@@ -187,6 +191,33 @@ describe('scorecard save', () => {
       act(() => root.render(h('div')));
       await wait(5000);
       expect(spy.upserts).toHaveLength(0);
+   });
+
+   it('a dossier for someone else never saves under this person', async () => {
+      render({ userId: B, dossier: spy.dossierFor(A) });
+      await settle();
+      expect(host.querySelector('[data-cell="gambling"]')).not.toBeNull();
+      await wait(5000);
+      expect(spy.upserts).toHaveLength(0);
+   });
+
+   it("switching person while the new person's risk check is slow: nothing saved until it answers, then only theirs", async () => {
+      let release = () => undefined as void;
+      const held = new Promise<void>((ok) => {
+         release = ok;
+      });
+      spy.hold = { userId: B, release, wait: held };
+      render({ userId: A });
+      await settle();
+      render({ userId: B });
+      await settle();
+      // The card still shows A's numbers while B's risk check is out; nothing may be saved under either.
+      await wait(3000);
+      expect(spy.upserts).toHaveLength(0);
+      release();
+      await settle();
+      await wait(1500);
+      expect(spy.upserts.map((u) => u.row.user_id)).toEqual([B]);
    });
 
    it("switching person never saves the first person's numbers under the second", async () => {

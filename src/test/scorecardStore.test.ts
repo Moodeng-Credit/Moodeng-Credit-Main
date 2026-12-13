@@ -2,7 +2,7 @@
 // tab sort, and who "Update numbers" works through. Invented data only.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { type CellKey, SCORECARD_RULES_VERSION, type Scorecard } from '@/app/admin/scorecard/scorecardModel';
+import { type CellKey, type Scorecard, SCORECARD_RULES_VERSION } from '@/app/admin/scorecard/scorecardModel';
 import {
    CELL_KEYS,
    fillQueue,

@@ -2,8 +2,8 @@ import type { AdminRiskChecks } from '@/app/admin/adminSupabase';
 import {
    buildScorecard,
    type CellKey,
-   SCORECARD_RULES_VERSION,
    type Scorecard,
+   SCORECARD_RULES_VERSION,
    type ScorecardIncomeDoc,
    type Verdict,
    withMetrics

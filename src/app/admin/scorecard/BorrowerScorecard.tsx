@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Briefcase, Dices, Rocket } from 'lucide-react';
 
+import { BOX } from '@/app/admin/scorecard/scorecardLook';
 import {
    axisPoint,
    band,
@@ -17,7 +18,6 @@ import {
    weakMustText,
    withMetrics
 } from '@/app/admin/scorecard/scorecardModel';
-import { BOX } from '@/app/admin/scorecard/scorecardLook';
 import { loadsComplete, SAVE_DELAY_MS, saveScorecard, type ScorecardLoads, toStoredRow } from '@/app/admin/scorecard/scorecardStore';
 import { sharedDossier, sharedIncomeDocs, sharedRiskChecks } from '@/app/admin/sharedLoads';
 import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
@@ -334,8 +334,10 @@ export default function BorrowerScorecard({
       const row = JSON.stringify(toStoredRow(userId, card));
       if (row === lastSaved.current) return undefined;
       const timer = setTimeout(() => {
+         lastSaved.current = row;
          void saveScorecard(userId, card).then((ok) => {
-            if (ok) lastSaved.current = row;
+            // Not saved: let the next change (or the same numbers again) try once more.
+            if (!ok && lastSaved.current === row) lastSaved.current = null;
          });
       }, SAVE_DELAY_MS);
       return () => clearTimeout(timer);
