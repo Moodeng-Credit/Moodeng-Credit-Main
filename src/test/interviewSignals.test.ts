@@ -201,7 +201,7 @@ describe('the contradiction rules table', () => {
          proofAgeMonths: 6,
          showVisible: 'office',
          bet: { total: 3_200, days: 9, top: 'BingoPlus' },
-         wallet: { inPhp: 190_818, outPhp: 191_041, days: 30, saidTop: 25_000 }
+         wallet: { inPhp: 160_000, outPhp: 150_000, days: 30, saidTop: 25_000 }
       };
       const found = findContradictions(story);
       expect(found.map((c) => c.id)).toEqual(CONTRADICTION_RULES.map((r) => r.id));

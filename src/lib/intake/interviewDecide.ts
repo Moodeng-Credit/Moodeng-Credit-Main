@@ -390,11 +390,13 @@ export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = D
       ? `Does not add up: ${unresolved[0]}.`
       : gapAnswer && (gapNow || gapAnswer === 'sales' || gapAnswer === 'proof_right')
         ? `Said ${firstSaid != null ? peso(firstSaid) : 'more'} — ${GAP_WORDS[gapAnswer]}.`
-        : s.contras.lump_vs_rate?.status === 'resolved'
-          ? `Big transfer explained: ${s.contras.lump_vs_rate.answer}.`
-          : notGiven.length
-            ? `Not given: ${notGiven.map((f) => FACT_LABEL[f]).join(', ')}.`
-            : 'No gaps between what they said and the proof.';
+        : s.contras.wallet_turnover?.status === 'resolved'
+          ? `Wallet money explained: ${s.contras.wallet_turnover.answer}.`
+          : s.contras.lump_vs_rate?.status === 'resolved'
+            ? `Big transfer explained: ${s.contras.lump_vs_rate.answer}.`
+            : notGiven.length
+              ? `Not given: ${notGiven.map((f) => FACT_LABEL[f]).join(', ')}.`
+              : 'No gaps between what they said and the proof.';
    const extra: [string, string, string] = [
       betting
          ? `🎲 Betting: ${peso(betting.total)} · ${betting.days} day${betting.days === 1 ? '' : 's'} · ${betting.names.join(', ') || 'names not read'}${betting.saidLess ? ' · said much less' : ''}`

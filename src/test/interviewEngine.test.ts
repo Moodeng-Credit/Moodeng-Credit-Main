@@ -667,12 +667,12 @@ describe('the decision', () => {
 describe('business / pass-through wallet (2026-12-13)', () => {
    const wallet = {
       days: 30,
-      payments_in: 127,
-      senders: 42,
-      two_way: 23,
-      in_php: 190_818,
-      out_php: 191_041,
-      back_forth_php: 133_138,
+      payments_in: 90,
+      senders: 30,
+      two_way: 12,
+      in_php: 160_000,
+      out_php: 150_000,
+      back_forth_php: 100_000,
       business: true,
       passing: true,
       interview: true
@@ -691,7 +691,7 @@ describe('business / pass-through wallet (2026-12-13)', () => {
       card: 'gcash',
       path: file.path,
       readable: true,
-      monthly_php: 193_362,
+      monthly_php: 162_133,
       clean_php: 58_000,
       wallet,
       statement: true
@@ -709,7 +709,7 @@ describe('business / pass-through wallet (2026-12-13)', () => {
       throw new Error('the wallet question was not asked');
    };
    it('the evidence carries the wallet and the most they said (their sales, else the top of their band)', () => {
-      expect(e.wallet).toEqual({ inPhp: 190_818, outPhp: 191_041, days: 30, saidTop: 25_000 });
+      expect(e.wallet).toEqual({ inPhp: 160_000, outPhp: 150_000, days: 30, saidTop: 25_000 });
       expect(evidenceOf({ ...a, band: 'b25', sales: undefined }, reads, {}).wallet?.saidTop).toBe(50_000);
       expect(
          evidenceOf(a, { gcash: { ...read, wallet: { ...wallet, business: false, passing: false } } } as IntakeReads, {}).wallet
@@ -720,11 +720,14 @@ describe('business / pass-through wallet (2026-12-13)', () => {
    });
    it('asks what the money is; "my business sales" settles it and leaves their figures alone', () => {
       const { s, q } = toWallet();
-      expect(q.text).toBe('In the history you sent, about ₱191,000 came in and about ₱191,000 went out in 30 days. What is this money?');
+      expect(q.text).toBe('In the history you sent, about ₱160,000 came in and about ₱150,000 went out in 30 days. What is this money?');
       const used = usedPhp(s, e);
       const after = applyAnswer(s, e, tap('sales'));
       expect(after.contras.wallet_turnover).toMatchObject({ status: 'resolved', answer: 'business sales; keeps less' });
       expect(after.flags).toContain('business_wallet');
+      expect(teamCardLines(decide(closeInterview(after, 'complete'), e, DEFAULT_BARS)).join('\n')).toContain(
+         'Wallet money explained: business sales; keeps less.'
+      );
       expect([usedPhp(after, e), after.story.saidMonthly, after.story.lumpExcluded]).toEqual([used, s.story.saidMonthly, false]);
       const next = nextQuestion(after, e);
       expect(next.done || next.contra !== 'wallet_turnover').toBe(true);
@@ -739,7 +742,7 @@ describe('business / pass-through wallet (2026-12-13)', () => {
       const mine = applyAnswer(s, e, tap('keep'));
       expect(mine.contras.wallet_turnover).toMatchObject({ status: 'unresolved', answer: 'it is all their own income' });
       const d = decide(closeInterview(mine, 'complete'), e, DEFAULT_BARS);
-      expect(d.unresolved.some((u) => u.startsWith('Wallet: ₱190,818 in'))).toBe(true);
+      expect(d.unresolved.some((u) => u.startsWith('Wallet: ₱160,000 in'))).toBe(true);
       expect(d.majorFlags.some((m) => m.startsWith('Does not add up: Wallet:'))).toBe(true);
       expect(blocksAuto(d)).toBe(true);
       const unsure = applyAnswer(applyAnswer(s, e, tap('unsure')), e, tap('unsure'));

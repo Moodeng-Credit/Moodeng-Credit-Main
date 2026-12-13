@@ -468,7 +468,8 @@ export const followWording = async (
    const q = nextQuestion(r.state, r.ev, lang);
    if (q.done || q.kind !== 'follow' || !q.template) return { ok: false, error: 'no_follow' };
    // The 3.8 card keeps its fixed wording; the others may be re-worded, while the budget lasts.
-   if (q.contra === 'said_vs_shown' || q.last || !(await store.takeAi(l.ps.id, 'follow')))
+   // (so does the wallet question: it says what came in AND went out, and is never set against what they said)
+   if (q.contra === 'said_vs_shown' || q.contra === 'wallet_turnover' || q.last || !(await store.takeAi(l.ps.id, 'follow')))
       return { ok: true, question: q.text, options: q.options, source: 'fallback' };
    const f = await deps.followUp(q.template).catch(() => null);
    return f
@@ -560,7 +561,14 @@ const sendQuestion = async (
       return { ok: (await deps.sendMessenger(psid, { text })).ok, opts: [] };
    }
    let shown = q;
-   if (q.kind === 'follow' && q.template && q.contra !== 'said_vs_shown' && !q.last && (await store.takeAi(l.ps.id, 'follow'))) {
+   if (
+      q.kind === 'follow' &&
+      q.template &&
+      q.contra !== 'said_vs_shown' &&
+      q.contra !== 'wallet_turnover' &&
+      !q.last &&
+      (await store.takeAi(l.ps.id, 'follow'))
+   ) {
       const f = await deps.followUp(q.template).catch(() => null);
       if (f?.source === 'ai') shown = { ...q, text: f.question, options: f.options };
    }

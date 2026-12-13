@@ -163,7 +163,7 @@ export const walletCheck = (w: WalletRead | null | undefined, said: WalletSaid, 
    const ask = times >= ASK_TIMES_SAID;
    return {
       line: ask
-         ? `🧮 Said ${saidBit}; ${shows} (${times >= 10 ? Math.round(times) : Math.round(times * 10) / 10}× what they said). Not explained: ask what the money is for and how much they keep.`
+         ? `🧮 Said ${saidBit}; ${shows} (${times >= 10 ? Math.round(times) : Math.round(times * 10) / 10}× what they said). That does not fit what they said.`
          : `🧮 Said ${saidBit}; ${shows}. That fits.`,
       ask
    };
