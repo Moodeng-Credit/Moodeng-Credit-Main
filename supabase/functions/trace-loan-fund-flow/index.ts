@@ -54,6 +54,8 @@ const fetchTransfersPage = async (
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'alchemy_getAssetTransfers', params: [params] })
    });
    const json = await res.json();
+   // A failed lookup must not read as "this wallet sent nothing": the caller replaces the loan's saved rows.
+   if (!res.ok || json?.error) throw new Error(`alchemy ${res.status}: ${String(json?.error?.message ?? 'no result').slice(0, 120)}`);
    const raw = (json?.result?.transfers ?? []) as Array<Record<string, unknown>>;
    const transfers: UsdcTransfer[] = raw.map((t) => {
       const rawValue = (t.rawContract as { value?: string } | undefined)?.value ?? '0x0';
@@ -108,6 +110,8 @@ serve(async (req) => {
    const lookbackDays = typeof body.lookbackDays === 'number' ? body.lookbackDays : 7;
    const maxHops = typeof body.maxHops === 'number' ? body.maxHops : 3;
    const maxLoans = typeof body.maxLoans === 'number' ? body.maxLoans : 50;
+   // To re-trace older loans in batches (2026-12-13 clean-up): skip the newest `offset` loans in the window.
+   const offset = typeof body.offset === 'number' && body.offset > 0 ? Math.floor(body.offset) : 0;
 
    try {
       // Loans funded in the window that we haven't traced in the last 6h.
@@ -119,12 +123,32 @@ serve(async (req) => {
          .gte('funded_at', since)
          .not('borrower_wallet', 'is', null)
          .order('funded_at', { ascending: false })
-         .limit(maxLoans);
+         .order('id', { ascending: true })
+         .range(offset, offset + maxLoans - 1);
       if (loansErr) throw loansErr;
 
-      // Our own wallets — the walker passes THROUGH these to find the external off-ramp.
-      const { data: walletRows } = await supabase.from('wallet_usage_log').select('wallet_address');
-      const internal = new Set<string>((walletRows ?? []).map((w) => norm(w.wallet_address as string)).filter(Boolean));
+      // Wallets we know, by owner. The walker passes THROUGH the borrower's OWN other wallets only. Until
+      // 2026-12-13 it passed through every wallet here, so it followed a repayment into the lender's wallet and
+      // on into the next borrower's cash-out (see fundFlowTrace.ts).
+      const { data: walletRows, error: walletErr } = await supabase.from('wallet_usage_log').select('user_id, wallet_address, role').limit(10000);
+      if (walletErr) throw walletErr;
+      const ownWallets = new Map<string, Set<string>>();
+      // Lender wallets and vaults: money sent there is a repayment, not a destination.
+      const stop = new Set<string>();
+      for (const w of walletRows ?? []) {
+         const addr = norm(w.wallet_address as string);
+         if (!addr) continue;
+         if (w.role === 'lender') stop.add(addr);
+         const user = w.user_id as string | null;
+         if (!user) continue;
+         if (!ownWallets.has(user)) ownWallets.set(user, new Set());
+         ownWallets.get(user)!.add(addr);
+      }
+      const { data: payTo, error: payToErr } = await supabase.from('loans').select('lender_wallet, vault_address').not('funded_at', 'is', null).limit(10000);
+      if (payToErr) throw payToErr;
+      for (const l of payTo ?? []) {
+         for (const a of [l.lender_wallet, l.vault_address]) if (norm(a as string)) stop.add(norm(a as string));
+      }
 
       // Exchange deposit addresses we can label.
       const { data: exch } = await supabase.from('known_exchange_addresses').select('address, label');
@@ -132,9 +156,15 @@ serve(async (req) => {
 
       let traced = 0;
       let terminalsFound = 0;
+      let failed = 0;
       for (const loan of loans ?? []) {
          const root = norm(loan.borrower_wallet as string);
          if (!root) continue;
+         const internal = new Set<string>(ownWallets.get(loan.borrower_user_id as string) ?? []);
+         internal.delete(root);
+         // The funding transfer can land a little before funded_at is written.
+         const since = loan.funded_at ? new Date(Date.parse(loan.funded_at as string) - 60 * 60 * 1000).toISOString() : undefined;
+         try {
 
          // Fetch the root's transfers, then expand through any internal intermediary wallets.
          const collected: UsdcTransfer[] = [];
@@ -156,8 +186,18 @@ serve(async (req) => {
             frontier = nextFrontier;
          }
 
-         const terminals = traceFundFlow({ rootWallet: root, transfers: collected, internalAddresses: internal, maxHops });
+         // No transfer at all for a funded wallet = the lookup came back empty, not "nothing sent": keep what is saved.
+         if (!collected.length) continue;
+         const terminals = traceFundFlow({ rootWallet: root, transfers: collected, internalAddresses: internal, stopAddresses: stop, since, maxHops });
          traced++;
+         // This trace replaces the loan's saved rows: a row an older, wrong trace wrote must not stay.
+         const keep = new Set(terminals.map((t) => t.address));
+         const { data: saved } = await supabase.from('loan_fund_flow').select('terminal_destination').eq('loan_id', loan.id);
+         const gone = (saved ?? []).map((r) => r.terminal_destination as string).filter((a) => !keep.has(a));
+         if (gone.length) {
+            const { error: delErr } = await supabase.from('loan_fund_flow').delete().eq('loan_id', loan.id).in('terminal_destination', gone);
+            if (delErr) console.error('[trace-loan-fund-flow] clearing old rows failed for loan', loan.id, delErr.message);
+         }
          if (!terminals.length) continue;
 
          const rows = terminals.map((term) => ({
@@ -177,15 +217,19 @@ serve(async (req) => {
          terminalsFound += rows.length;
          const { error: upErr } = await supabase.from('loan_fund_flow').upsert(rows, { onConflict: 'loan_id,terminal_destination' });
          if (upErr) console.error('[trace-loan-fund-flow] upsert failed for loan', loan.id, upErr.message);
+         } catch (err) {
+            failed++;
+            console.error('[trace-loan-fund-flow] trace failed for loan', loan.id, err instanceof Error ? err.message : err);
+         }
       }
 
       await recordJobRun(supabase, JOB_NAME, {
          startedAt,
          ok: true,
          signalCount: terminalsFound,
-         detail: { loansConsidered: (loans ?? []).length, traced, terminalsFound }
+         detail: { loansConsidered: (loans ?? []).length, traced, terminalsFound, failed, offset }
       });
-      return new Response(JSON.stringify({ ok: true, traced, terminalsFound }), { status: 200, headers: corsHeaders });
+      return new Response(JSON.stringify({ ok: true, considered: (loans ?? []).length, traced, terminalsFound, failed }), { status: 200, headers: corsHeaders });
    } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       await recordJobRun(supabase, JOB_NAME, { startedAt, ok: false, detail: { error: message } });
