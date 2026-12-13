@@ -929,7 +929,7 @@ export default function DocumentsPage({
                      subtitle="Type its password and we’ll open it."
                   />
                   <div className="rounded-[16px] bg-[#f8f1ff] px-4 py-3 text-[15px] leading-[21px] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]">
-                     <b>GCash:</b> your surname in small letters + the last 4 digits of your number. Example: delacruz1234
+                     <b>From GCash?</b> It is your surname in small letters + the last 4 digits of your number. Example: delacruz1234
                   </div>
                   <input
                      aria-label="PDF password"

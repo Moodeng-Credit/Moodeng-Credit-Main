@@ -232,6 +232,10 @@ for (const [label, opts] of [
       const screens = seen.filter((r) => r.kind.startsWith('fetch:api.sendpulse.com') && r.detail.includes('screenshots of every page'));
       assertEquals(screens.length, expectScreens ? 1 : 0, 'screenshots ask');
       if (expectScreens) assert(seen.some((r) => r.kind === 'db.update:users' && r.detail.includes('messenger_photo_intake_until')), 'chat opened for screenshots');
+      // An income document: the password box is on the website, so the message carries a button to /documents
+      // and says the chat password is not used (it was never tried). A pre-screening ask keeps the plain text.
+      const site = seen.filter((r) => r.kind.startsWith('fetch:api.sendpulse.com') && r.detail.includes('moodeng.app/documents'));
+      assertEquals(site.length > 0, 'incomeDocAsk' in opts, 'button to the website');
       assertEquals(tries.length, expectTry ? 1 : 0);
       assertEquals(
          leaks().map((r) => r.kind),

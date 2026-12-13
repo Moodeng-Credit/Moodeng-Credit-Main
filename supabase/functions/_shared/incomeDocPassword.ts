@@ -8,7 +8,7 @@
 // falls back to "send screenshots".
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { analyseIncomeDocument, readPdfInfo } from './incomeDocs.ts';
+import { ackUnaskedProof, analyseIncomeDocument, readPdfInfo } from './incomeDocs.ts';
 import { opensWith } from './pdfUnlock.ts';
 
 export const INCOME_DOC_PASSWORD_KINDS = new Set(['income_doc_password']);
@@ -121,9 +121,19 @@ export const incomeDocPasswordDeps = (svc: SupabaseClient, apiKey: string | null
       return Array.isArray(data) && data.length > 0;
    },
    read: (docId, password) => {
+      // The same two steps kyc-cross-check {"income_doc"} runs. A read that dies must not leave the row "pending"
+      // (nothing sweeps those): it goes to the team as "couldn't read it".
       const run = analyseIncomeDocument(svc, docId, apiKey, { typedPassword: password })
+         .then(() => ackUnaskedProof(svc, docId))
          .then(() => undefined)
-         .catch((err) => console.error('income doc password: read failed', err instanceof Error ? err.name : 'error'));
+         .catch(async (err) => {
+            console.error('income doc password: read failed', err instanceof Error ? err.name : 'error');
+            await svc
+               .from('income_documents')
+               .update({ status: 'failed', verdict: 'needs_review', error: 'read failed after the borrower typed the PDF password', analyzed_at: new Date().toISOString() })
+               .eq('id', docId)
+               .eq('status', 'pending');
+         });
       if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(run);
    }
 });

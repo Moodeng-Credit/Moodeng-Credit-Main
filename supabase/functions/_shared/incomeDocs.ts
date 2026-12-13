@@ -1,6 +1,6 @@
 import { extractText, getDocumentProxy } from 'npm:unpdf@1.8.1';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { loadPasswordAccount, opensWith, unlockLockedPdfs, unlockTeamLine } from './pdfUnlock.ts';
+import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine, withTypedPassword } from './pdfUnlock.ts';
 
 import { postDiscord } from './discord.ts';
 import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
@@ -3070,24 +3070,16 @@ export const analyseIncomeDocument = async (
    if (lockedFiles.length) {
       const opened = await unlockLockedPdfs(lockedFiles, () => true, await loadPasswordAccount(supabase, row.user_id), 'unknown');
       // The password they typed on /documents opens what the published rules did not.
-      let typedOpened = false;
-      let stillLocked = 0;
+      const all = await withTypedPassword(lockedFiles, opened.passwords, opts.typedPassword);
       for (const f of lockedFiles) {
-         let pw: string | undefined = opened.passwords[f.name];
-         if (!pw && opts.typedPassword && (await opensWith(f.bytes, opts.typedPassword))) {
-            pw = opts.typedPassword;
-            typedOpened = true;
-         }
-         if (!pw) {
-            stillLocked++;
-            continue;
-         }
+         const pw = all.passwords[f.name];
+         if (!pw) continue;
          passwords[f.name] = pw;
          pdfs.push(f.info);
          loaded.push({ name: f.name, mime: f.mime, bytes: f.bytes });
       }
-      locked = stillLocked > 0;
-      unlockLine = unlockTeamLine(typedOpened ? 'typed' : (opened.unlock ?? (Object.keys(passwords).length ? null : 'failed')));
+      locked = all.stillLocked > 0;
+      unlockLine = unlockTeamLine(all.typedOpened ? 'typed' : (opened.unlock ?? (Object.keys(passwords).length ? null : 'failed')));
    }
 
    if (announced) await sendFiles();

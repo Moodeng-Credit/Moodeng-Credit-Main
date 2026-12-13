@@ -81,8 +81,8 @@ export const SCREENSHOTS_TEXT: Record<Lang, string> = {
  */
 export const TYPE_ON_SITE_TEXT: Record<Lang, string> = {
    en: 'For your safety, we don’t use passwords sent in chat 🙏 Tap below and type your PDF’s password on the Moodeng website 🔑 Don’t know it? Open the PDF on your phone and send us screenshots of every page here in this chat 📸',
-   fil: 'Para sa safety mo, hindi namin ginagamit ang password na pinadala sa chat 🙏 I-tap sa baba at i-type ang password ng PDF mo sa Moodeng website 🔑 Hindi mo alam? Buksan ang PDF sa phone mo at i-send dito sa chat na ito ang screenshots of every page 📸',
-   id: 'Demi keamananmu, kata sandi yang dikirim lewat chat tidak kami pakai 🙏 Ketuk di bawah dan ketik kata sandi PDF-mu di situs Moodeng 🔑 Tidak tahu? Buka PDF-nya di HP-mu lalu kirim screenshots of every page ke chat ini 📸'
+   fil: 'Para sa safety mo, hindi namin ginagamit ang password na pinadala sa chat 🙏 I-tap sa baba at i-type ang password ng PDF mo sa Moodeng website 🔑 Hindi mo alam? Buksan ang PDF sa phone mo at i-send dito sa chat na ito ang screenshots ng bawat page 📸',
+   id: 'Demi keamananmu, kata sandi yang dikirim lewat chat tidak kami pakai 🙏 Ketuk di bawah dan ketik kata sandi PDF-mu di situs Moodeng 🔑 Tidak tahu? Buka PDF-nya di HP-mu lalu kirim screenshot setiap halaman ke chat ini 📸'
 };
 const TYPE_ON_SITE_CARD: Record<Lang, { title: string; button: string }> = {
    en: { title: 'Type the PDF’s password here 👇', button: 'Type the password' },
