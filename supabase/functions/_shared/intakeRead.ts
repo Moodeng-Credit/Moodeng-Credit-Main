@@ -95,13 +95,7 @@ const fieldDate = (doc: Extracted, key: string) => {
  * half"); the card asks for the other half and adds both up (payslipCard). Anything else: the same rule as the
  * income ceiling (docMonthlyPhp). Non-peso documents give no figure. Pure.
  */
-export const intakeMonthlyPhp = (
-   read: IncomeProofRead,
-   regular: Array<{ amount: number }> | null,
-   pay?: { monthly?: number | null } | null,
-   // The money in that still counts (toIntakeRead's cleaned figure); absent = all the money in, as before.
-   incomeIn?: number | null
-): number | null => {
+export const intakeMonthlyPhp = (read: IncomeProofRead, regular: Array<{ amount: number }> | null, pay?: { monthly?: number | null } | null): number | null => {
    if ((read.currency ?? 'PHP').toUpperCase() !== 'PHP') return null;
    const counted = read.doc_type === 'payslip' ? countedPay(read.gross_pay, read.net_pay) : null;
    if (counted != null) return Math.round(counted);
@@ -113,7 +107,6 @@ export const intakeMonthlyPhp = (
       months_covered: read.months_covered,
       regular_deposits: regular,
       pay,
-      ...(incomeIn !== undefined ? { income_in: incomeIn } : {}),
       monthly_in: read.monthly_in
    });
 };
@@ -121,8 +114,9 @@ export const intakeMonthlyPhp = (
 /**
  * TURNOVER IS NOT INCOME at sign-up (2026-12-13): the share of the money in that still counts. Out: their own
  * accounts, loans, reversals, and money going back and forth with the same wallet numbers (incomeDocs.notIncomeRows).
- * "In and out again within a day" stays IN here: pay received on GCash and cashed out the same day is common, and
- * at sign-up the figure can lower a tier. 1 = nothing taken out. Pure.
+ * "In and out again within a day" stays IN here: pay received on GCash and cashed out the same day is common.
+ * 1 = nothing taken out. The cleaned figure (clean_php) is for the team card and the question only: the tier and
+ * the holds still stand on monthly_php, as before (one case is not enough to lower anyone on). Pure.
  */
 export const incomeShare = (metrics: Pick<Metrics, 'total_in' | 'not_income'>): number => {
    if (!(metrics.total_in > 0)) return 1;
@@ -168,17 +162,13 @@ export const toIntakeRead = (
    const metrics = computeMetrics(doc);
    const history = read.doc_type !== 'payslip';
    const { senders, regular } = sendersOf(doc);
-   const share = history ? incomeShare(metrics) : 1;
-   const monthly = intakeMonthlyPhp(
-      read,
-      metrics.regular_deposits,
-      metrics.pay,
-      share < 1 && read.monthly_in != null ? Math.round(read.monthly_in * share) : undefined
-   );
+   const monthly = intakeMonthlyPhp(read, metrics.regular_deposits, metrics.pay);
+   // Only when the figure IS the money in (no pay line): what is left of it after cleaning.
+   const share = history && !(metrics.pay && (metrics.pay.monthly ?? 0) > 0) ? incomeShare(metrics) : 1;
    return {
       ...base,
       monthly_php: monthly,
-      ...(share < 1 ? { income_share: share } : {}),
+      ...(share < 1 && monthly != null && monthly > 0 ? { clean_php: Math.round(monthly * share) } : {}),
       ...(history && walletNotable(metrics.wallet) ? { wallet: metrics.wallet } : {}),
       // INTERVIEW hook: largest transfers in, dates covered, betting and lender repayments, all worked out in code.
       ...(history && doc.transactions.length ? { history: historyFacts(doc, ctx.lists ?? DEFAULT_LISTS, card === 'gcash' ? null : monthly, today) } : {}),

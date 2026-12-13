@@ -8,12 +8,12 @@
 // 1 pass" tag are written by a database trigger at approval (migration 20261129200000).
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { walletAsk, walletCheck, type WalletCheck, walletLines, walletNotable, type WalletRead } from './businessWallet.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
 import { BANDS, type IntakeAnswers, type IntakeRead, type IntakeReads, OPTIONS, readFor } from './intakeCards.ts';
 import type { GroupId } from './intakeCards.ts';
 import { evaluateIntake, HOLD_LABEL, type HoldCode, type IntakeMismatch, type IntakeResult, TIER1_AI_BAR } from './intakeEvaluate.ts';
 import { intakeMonthlyPhp } from './intakeRead.ts';
-import { walletAsk, walletCheck, type WalletCheck, walletLines, walletNotable, type WalletRead } from './businessWallet.ts';
 
 /**
  * The team's names for the tiers, for the team card only. Never sent to the borrower, and not in the file
@@ -226,28 +226,42 @@ export const tier1Line = (r: IntakeResult | null, score: number | null | undefin
 export const intakeWallet = (
    a: IntakeAnswers | null | undefined,
    reads: IntakeReads | null | undefined,
-   result: Pick<IntakeResult, 'shownPhp'> | null | undefined,
    gradeRead?: Pick<IncomeProofRead, 'wallet'> | null
-): { wallet: WalletRead | null; check: WalletCheck | null; ask: ReturnType<typeof walletAsk> } => {
-   const wallet = [reads?.gcash?.wallet, reads?.proof?.wallet, gradeRead?.wallet].find((w) => walletNotable(w)) ?? null;
-   if (!wallet) return { wallet: null, check: null, ask: null };
+): { wallet: WalletRead | null; check: WalletCheck | null; ask: ReturnType<typeof walletAsk>; cleanPhp: number | null } => {
+   const from = [reads?.gcash, reads?.proof].find((r) => walletNotable(r?.wallet));
+   const wallet = from?.wallet ?? (walletNotable(gradeRead?.wallet) ? gradeRead.wallet : null);
+   // What is left of the money in after cleaning, on any history (also an ordinary wallet's).
+   const cleanPhp = from?.clean_php ?? reads?.gcash?.clean_php ?? reads?.proof?.clean_php ?? null;
+   if (!wallet) return { wallet: null, check: null, ask: null, cleanPhp };
    const band = a?.band ? BANDS[a.band] : null;
    const check = walletCheck(
       wallet,
-      { salesPhp: a?.work === 'sell' && a.sales ? a.sales : null, keepLoPhp: band && band.lo > 0 ? band.lo : null, keepHiPhp: band?.hi ?? null },
-      result?.shownPhp ?? null
+      {
+         salesPhp: a?.work === 'sell' && a.sales ? a.sales : null,
+         keepLoPhp: band && band.lo > 0 ? band.lo : null,
+         keepHiPhp: band?.hi ?? null
+      },
+      cleanPhp
    );
-   return { wallet, check, ask: walletAsk(wallet, check) };
+   return { wallet, check, ask: walletAsk(wallet, check), cleanPhp };
 };
-/** The team card's lines for it. Pure. */
-export const intakeWalletLines = (w: ReturnType<typeof intakeWallet>): string[] => [...walletLines(w.wallet), ...(w.check ? [w.check.line] : [])];
+/**
+ * The team card's lines for it: the wallet's picture and what they said against it. Pure.
+ */
+export const intakeWalletLines = (w: ReturnType<typeof intakeWallet>): string[] => [
+   ...walletLines(w.wallet),
+   ...(w.check ? [w.check.line] : [])
+];
 
 /** The team card's compact block (tier, left over, holds / flags, the first call lines). Pure. */
-export const intakeCardLines = (r: IntakeResult | null): string[] => {
+export const intakeCardLines = (r: IntakeResult | null, cleanPhp: number | null = null): string[] => {
    if (!r) return [];
    if (r.outcome === 'not_yet') return [`💰 Income questions: NOT YET — ${notYetLabel(r.notYetReason)}`];
    const said = r.said ? BANDS[r.said].short : '—';
-   const shown = r.shownPhp != null ? peso(r.shownPhp) : 'not read';
+   // cleanPhp (intakeWallet): the proof figure is all the money in; what is left after cleaning is said beside it.
+   const cleaned = r.shownPhp != null && cleanPhp != null && cleanPhp < r.shownPhp;
+   const shown =
+      r.shownPhp != null ? `${peso(r.shownPhp)}${cleaned ? ` came in (${peso(cleanPhp as number)} after cleaning)` : ''}` : 'not read';
    const tier = r.tier ? BANDS[r.tier].short : '—';
    const lines = [
       `💰 Income questions: said ${said} · proof ${shown} · counts as ${tier} → ${r.group ? TIER_NAME[r.group] : '—'}${r.start ? ` (first loan $${r.start})` : ''}`,

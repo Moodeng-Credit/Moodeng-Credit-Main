@@ -11,7 +11,9 @@
 //   walletLines     the team's words for it
 //   walletCheck     what they SAID (their sales, what they keep) against what the wallet shows, and whether to ask
 //   walletAsk       the one Messenger question
-// Thresholds are a first guess from 27 statements (2026-12-13); nothing here scores, holds or rejects.
+// Thresholds from the 27 statements saved by 2026-12-13: 60 payments in from 20 senders marks 4 of them (each 100+
+// payments from 30+ senders); half that marked 10, too many. The question (3x what they said) would have gone to 1.
+// Nothing here scores, holds or rejects.
 // Pure: no I/O, no clock. Server-only (team wording).
 import { senderOf } from './scanFacts.ts';
 
@@ -35,8 +37,8 @@ export const walletParty = (t: Row): string | null => {
 };
 
 /** A month of this many payments in, from this many different senders, with no pay line, looks like a business. */
-export const BUSINESS_PAYMENTS_IN = 30;
-export const BUSINESS_SENDERS = 10;
+export const BUSINESS_PAYMENTS_IN = 60;
+export const BUSINESS_SENDERS = 20;
 /** This share of the money in going back and forth, with this many numbers, is money passing through. */
 export const PASSING_SHARE = 0.3;
 export const PASSING_NUMBERS = 5;
@@ -129,13 +131,13 @@ export const walletLines = (w: WalletRead | null | undefined, sym = '₱'): stri
 export type WalletSaid = { salesPhp: number | null; keepLoPhp: number | null; keepHiPhp: number | null };
 export type WalletCheck = { line: string; ask: boolean };
 /** Money in this many times what they said (their sales, else the top of what they keep) is worth one question. */
-export const ASK_TIMES_SAID = 2;
+export const ASK_TIMES_SAID = 3;
 
 /**
  * What they said against what the wallet shows. Profit can't be read from the wallet itself (half of all wallets
  * send out what comes in), so it is THEIR numbers that are checked: the sales they said, what they said they
  * keep, the money that came in, and what is left of it after cleaning (`countedPhp`, a month). Asks when the
- * wallet is a business or pass-through one and the money in is 2x or more what they said. Null when the wallet
+ * wallet is a business or pass-through one and the money in is 3x or more what they said. Null when the wallet
  * is neither, or they said nothing to compare. Pure.
  */
 export const walletCheck = (w: WalletRead | null | undefined, said: WalletSaid, countedPhp: number | null): WalletCheck | null => {
@@ -145,9 +147,18 @@ export const walletCheck = (w: WalletRead | null | undefined, said: WalletSaid, 
    const keepTop = said.keepHiPhp ?? (said.keepLoPhp ? said.keepLoPhp * 2 : null);
    const saidTop = Math.max(said.salesPhp ?? 0, keepTop ?? 0);
    if (!(saidTop > 0)) return null;
-   const keep = said.keepLoPhp != null ? (said.keepHiPhp != null ? `${peso(said.keepLoPhp)}–${peso(said.keepHiPhp)}` : `${peso(said.keepLoPhp)}+`) : null;
+   const keep =
+      said.keepLoPhp != null
+         ? said.keepHiPhp != null
+            ? `${peso(said.keepLoPhp)}–${peso(said.keepHiPhp)}`
+            : `${peso(said.keepLoPhp)}+`
+         : said.keepHiPhp != null
+           ? `under ${peso(said.keepHiPhp)}`
+           : null;
    const times = inMonth / saidTop;
-   const saidBit = [said.salesPhp ? `sales of ${peso(said.salesPhp)} a month` : null, keep ? `keeps ${keep}` : null].filter(Boolean).join(', ');
+   const saidBit = [said.salesPhp ? `sales of ${peso(said.salesPhp)} a month` : null, keep ? `keeps ${keep}` : null]
+      .filter(Boolean)
+      .join(', ');
    const shows = `the wallet shows ${peso(w.in_php)} in over ${w.days} days${countedPhp != null && countedPhp > 0 ? `, ${peso(countedPhp)} a month after cleaning` : ''}`;
    const ask = times >= ASK_TIMES_SAID;
    return {
@@ -159,15 +170,18 @@ export const walletCheck = (w: WalletRead | null | undefined, said: WalletSaid, 
 };
 
 /** The wallet question goes out at most once: an earlier question that starts like this counts. */
-export const WALLET_ASK_START = 'In your GCash history, about ₱';
+export const WALLET_ASK_START = 'In the history you sent, about ₱';
 /** The one Messenger question when walletCheck says to ask. Says what we saw, asks what it is and what they keep. Pure. */
-export const walletAsk = (w: WalletRead | null | undefined, check: WalletCheck | null): { team: string; en: string; local: string } | null => {
+export const walletAsk = (
+   w: WalletRead | null | undefined,
+   check: WalletCheck | null
+): { team: string; en: string; local: string } | null => {
    if (!walletNotable(w) || !check?.ask) return null;
    const days = Math.min(31, Math.max(1, w.days));
    return {
       team: `Business / pass-through wallet: asked what the ${peso(w.in_php)} in is for and how much they keep.`,
       en: `${WALLET_ASK_START}${about(w.in_php).slice(1)} came in and about ${about(w.out_php)} went out in ${days} days. What is this money for, and how much of it do you keep for yourself each month?`,
       // FIL: native check
-      local: `Sa GCash history mo, mga ${about(w.in_php)} ang pumasok at mga ${about(w.out_php)} ang lumabas sa loob ng ${days} araw. Para saan ang perang ito, at magkano ang natitira sa iyo kada buwan?`
+      local: `Sa history na ipinadala mo, mga ${about(w.in_php)} ang pumasok at mga ${about(w.out_php)} ang lumabas sa loob ng ${days} araw. Para saan ang perang ito, at magkano ang natitira sa iyo kada buwan?`
    };
 };

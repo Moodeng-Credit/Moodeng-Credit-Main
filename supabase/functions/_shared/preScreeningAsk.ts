@@ -26,7 +26,6 @@ import { gapsForPreScreening } from './proofGaps.ts';
 import { intakeBlocksAutoGood, intakeWallet, loadIntakeGate, notYetLabel, PROOF_ASK_START, proofAskQuestion, tier1Line } from './intakePlacement.ts';
 import { WALLET_ASK_START } from './businessWallet.ts';
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
-import type { IntakeResult } from './intakeEvaluate.ts';
 import { interviewFollowupFor, interviewGateInfoFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
 import { autoBlockLinked, autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
 import { outsideMarketFlag } from './marketCountry.ts';
@@ -363,7 +362,7 @@ async function intakeProofAsk(svc: SupabaseClient, row: Row): Promise<FollowupQu
 }
 
 /**
- * BUSINESS WALLET (2026-12-13, businessWallet.ts): a business or pass-through wallet whose money in is 2x or more
+ * BUSINESS WALLET (2026-12-13, businessWallet.ts): a business or pass-through wallet whose money in is 3x or more
  * what they said gets ONE question (what the money is for, how much they keep), at most once per pre-screening.
  * Null otherwise, and for rows without the income questions. Never throws.
  */
@@ -371,10 +370,10 @@ async function intakeWalletAsk(svc: SupabaseClient, row: Row): Promise<FollowupQ
    try {
       const asked = [...(row.followup_questions ?? []).map((q) => q.en), ...earlierRounds(row.asks).flatMap((r) => r.questions)];
       if (asked.some((q) => q.startsWith(WALLET_ASK_START))) return null;
-      const { data } = await svc.from('pre_screenings').select('intake_flow, intake, intake_reads, intake_result').eq('id', row.id).maybeSingle();
-      const r = data as { intake_flow?: boolean; intake?: IntakeAnswers | null; intake_reads?: IntakeReads | null; intake_result?: IntakeResult | null } | null;
+      const { data } = await svc.from('pre_screenings').select('intake_flow, intake, intake_reads').eq('id', row.id).maybeSingle();
+      const r = data as { intake_flow?: boolean; intake?: IntakeAnswers | null; intake_reads?: IntakeReads | null } | null;
       if (!r?.intake_flow) return null;
-      return intakeWallet(r.intake, r.intake_reads, r.intake_result, row.grade?.income?.read as never).ask;
+      return intakeWallet(r.intake, r.intake_reads, row.grade?.income?.read as never).ask;
    } catch (err) {
       console.error('pre-screening ask: wallet question failed', err instanceof Error ? err.message : err);
       return null;
@@ -418,7 +417,7 @@ async function draftQuestions(svc: SupabaseClient, row: Row, typed: string[] | n
       // Business / pass-through wallet: the one question about the money going through it (first, it is the big one).
       const walletQ = await intakeWalletAsk(svc, row);
       if (walletQ) fixed.unshift(walletQ);
-      if (fixed.length >= 2 || (proofAsk && !gaps.length)) return fixed.slice(0, MAX_QUESTIONS);
+      if (fixed.length >= 2 || ((proofAsk || walletQ) && !gaps.length)) return fixed.slice(0, MAX_QUESTIONS);
    }
    try {
       const raw = await geminiJson(

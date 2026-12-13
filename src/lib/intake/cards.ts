@@ -126,11 +126,13 @@ export type IntakeRead = {
    /** A history: monthly_php is a pay line found in the rows, or only the money coming in. Absent on older reads. */
    pay_source?: 'pay_line' | 'money_in';
    /**
-    * TURNOVER IS NOT INCOME (2026-12-13): the share of the money in that still counts after taking out what plainly
-    * is not income (their own accounts, loans, reversals, money going back and forth with the same wallet numbers).
-    * Absent = all of it. `wallet` = how the wallet is used (counts and totals only, never a number or a name).
+    * TURNOVER IS NOT INCOME (2026-12-13), for the TEAM only: what is left of the money in (monthly_php, when it is the
+    * money in) after taking out what plainly is not income: their own accounts, loans, reversals, money going back and
+    * forth with the same wallet numbers. Absent = nothing was taken out. It is shown and asked about; it never sets a
+    * tier or a hold (monthly_php does, as before). `wallet` = how the wallet is used (counts and totals only, never a
+    * number or a name).
     */
-   income_share?: number;
+   clean_php?: number;
    wallet?: {
       days: number;
       payments_in: number;
@@ -475,9 +477,7 @@ export const OFF_SHARE_OF_IN = 0.25;
  * least twice the figure. Pure.
  */
 export const statementLooksOff = (a: IntakeAnswers, r: IntakeRead, shown: number | null): boolean => {
-   // Against the money in that still counts (income_share): a cleaned figure is not a misread of the turnover.
-   const rawIn = monthlyInOf(r);
-   const inMonth = rawIn != null ? rawIn * (typeof r.income_share === 'number' ? r.income_share : 1) : null;
+   const inMonth = monthlyInOf(r);
    const said = saidLowPhp(a);
    return shown != null && shown > 0 && inMonth != null && inMonth >= 10_000 && shown < OFF_SHARE_OF_IN * inMonth && said != null && said >= 2 * shown;
 };

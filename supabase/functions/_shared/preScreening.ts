@@ -1237,6 +1237,11 @@ export async function gradePreScreening(
                  : '';
          return `${n}. ${q.text}\n   ${a.score != null ? `${a.score}/10` : '—'}${a.transcript ? ` · “${a.transcript.slice(0, 160)}${a.transcript.length > 160 ? '…' : ''}”` : ' · not heard'}${a.seen?.note ? `\n   🎥 ${a.seen.note}` : ''}${coached}`;
       });
+      const wallet = intakeWallet(
+         (row as unknown as { intake?: IntakeAnswers | null }).intake,
+         (row as unknown as { intake_reads?: IntakeReads | null }).intake_reads,
+         grade.income?.read
+      );
       await tellTeam(
          svc,
          `🎥 Pre-screening — ${row.name}`,
@@ -1252,18 +1257,9 @@ export async function gradePreScreening(
             incomeLine(grade.income ?? null),
             // How a locked proof-of-income PDF was opened (never the password); nothing when none was locked.
             grade.pdf_unlock_line ?? null,
-            ...intakeCardLines(intakeResult),
+            ...intakeCardLines(intakeResult, wallet.cleanPhp),
             // Business / pass-through wallet: what it looks like and what they said against it (businessWallet.ts).
-            ...(intakeResult
-               ? intakeWalletLines(
-                    intakeWallet(
-                       (row as unknown as { intake?: IntakeAnswers | null }).intake,
-                       (row as unknown as { intake_reads?: IntakeReads | null }).intake_reads,
-                       intakeResult,
-                       grade.income?.read
-                    )
-                 )
-               : walletLines(grade.income?.read?.wallet)),
+            ...(intakeResult ? intakeWalletLines(wallet) : walletLines(grade.income?.read?.wallet)),
             // What exactly is missing from their proof (proofGaps.ts) — what the AI will ask for, if it asks.
             ...(await missingLines(svc, row, grade)),
             // HOOK statement step: the 30-day history line (switch off or none given → nothing).
