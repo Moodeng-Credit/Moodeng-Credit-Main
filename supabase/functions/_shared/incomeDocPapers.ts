@@ -114,6 +114,17 @@ export const paperSummary = (page: number, read: Combined | null): PayPaper | nu
    };
 };
 
+/** What each page's read came to, for the admin action's dry output (never a name or a figure). */
+export type PaperSeen = {
+   page: number;
+   kind: string | null;
+   readable: boolean | null;
+   agreed: boolean | null;
+   name_matches: boolean | null;
+   reads: number | null;
+   problem: string | null;
+};
+
 /** Reads one file as a COE / salary notice. Injected in tests; defaults to coeSalary.ts readCoeSalary (loaded then). */
 export type PaperReader = (key: string, name: string, file: { mime: string; bytes: Uint8Array }, definitions: boolean) => Promise<Combined>;
 
@@ -128,7 +139,7 @@ export const readPayPapers = async (
    files: Array<{ mime: string; bytes: Uint8Array }>,
    pages: number[],
    definitions: boolean,
-   opts: { reader?: PaperReader; budgetMs?: number } = {}
+   opts: { reader?: PaperReader; budgetMs?: number; onRead?: (seen: PaperSeen) => void } = {}
 ): Promise<PayPaper[]> => {
    if (!pages.length || !key || !name.trim()) return [];
    let timer: ReturnType<typeof setTimeout> | undefined;
@@ -141,9 +152,20 @@ export const readPayPapers = async (
          pages.map(async (page) => {
             const file = files[page - 1];
             if (!file || file.bytes.length > MAX_PAPER_BYTES) return null;
+            let failed: string | null = null;
             const read = await reader(key, name, { mime: file.mime, bytes: file.bytes }, definitions).catch((err) => {
-               console.warn('pay paper read failed', page, err instanceof Error ? err.message.slice(0, 120) : err);
+               failed = err instanceof Error ? err.message.slice(0, 120) : String(err);
+               console.warn('pay paper read failed', page, failed);
                return null;
+            });
+            opts.onRead?.({
+               page,
+               kind: read?.kind ?? null,
+               readable: read?.readable ?? null,
+               agreed: read?.agreed ?? null,
+               name_matches: read?.name_matches ?? null,
+               reads: read?.reads ?? null,
+               problem: failed ?? read?.problem ?? null
             });
             return paperSummary(page, read);
          })
@@ -235,7 +257,16 @@ export const payPapersFor = async (
    svc: SupabaseClient,
    id: string,
    opts: { dry?: boolean; reader?: PaperReader; key?: string | null; definitions?: boolean } = {}
-): Promise<{ id: string; dry: boolean; pages?: number[]; papers?: PayPaper[]; saved?: boolean; skipped?: string; error?: string }> => {
+): Promise<{
+   id: string;
+   dry: boolean;
+   pages?: number[];
+   papers?: PayPaper[];
+   seen?: PaperSeen[];
+   saved?: boolean;
+   skipped?: string;
+   error?: string;
+}> => {
    const dry = opts.dry !== false;
    try {
       const { data: row, error } = await svc
@@ -272,8 +303,9 @@ export const payPapersFor = async (
       ]);
       const name = (await loadAccountHolderName(svc, row.user_id, (kyc as { full_name?: string | null } | null)?.full_name ?? null)) ?? '';
       if (!name.trim()) return { id, dry, pages, papers: [], skipped: 'no name to hold the paper against' };
-      const papers = await readPayPapers(key, name, loaded, pages, definitions, { reader: opts.reader });
-      if (dry) return { id, dry, pages, papers, saved: false };
+      const seen: PaperSeen[] = [];
+      const papers = await readPayPapers(key, name, loaded, pages, definitions, { reader: opts.reader, onRead: (r) => seen.push(r) });
+      if (dry) return { id, dry, pages, papers, seen, saved: false };
       const metrics = { ...(row.metrics as Record<string, unknown>) };
       if (papers.length) metrics.pay_papers = papers;
       else if ('pay_papers' in metrics) delete metrics.pay_papers;
