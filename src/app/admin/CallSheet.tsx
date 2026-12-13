@@ -35,6 +35,8 @@ import CallSentBack from '@/app/admin/CallSentBack';
 import TruthFunnel from '@/app/admin/TruthFunnel';
 import ProofHistory from '@/app/admin/ProofHistory';
 import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
+import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
+import { AMBITION_LABEL } from '@/app/admin/scorecard/scorecardModel';
 import SocialHandlesLine from '@/app/admin/SocialHandlesLine';
 
 // Admin → Call approvals → Call sheet: everything the host needs on a borrower's onboarding call in
@@ -338,24 +340,16 @@ function FormCheckBar({
    );
 }
 
+// The Facebook / ID / loans chips moved to the borrower scorecard at the top of this column ("ID and face",
+// "Repays on time"). Liveness is not on the card, so its chip stays here.
 function ProfileCard({ profile }: { profile: CallSheetProfile }) {
-   const funded = profile.loans.filter((l) => l.status === 'Lent');
-   const repaid = funded.filter((l) => l.repayment === 'Paid').length;
    const latest = profile.loans[0];
-   const chip = (on: boolean, text: string) => (
-      <span
-         className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${on ? 'bg-[#e7f6ec] text-[#1f7a3d]' : 'bg-[#ececea] text-[#7a7a7a]'}`}
-      >
-         {text}
-      </span>
-   );
    return (
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-[#f7f7f5] px-3 py-2 text-[13px] text-[#37352f]">
-         <span className="flex flex-wrap gap-1">
-            {chip(profile.facebookVerified, `Facebook ${profile.facebookVerified ? '✓' : '—'}`)}
-            {chip(profile.idVerified, `ID ${profile.idVerified ? '✓' : 'not yet'}`)}
-            {chip(profile.liveness, `Liveness ${profile.liveness ? '✓' : '—'}`)}
-            {chip(repaid > 0, funded.length ? `${funded.length} loans · ${repaid} repaid` : 'No loans yet')}
+         <span
+            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${profile.liveness ? 'bg-[#e7f6ec] text-[#1f7a3d]' : 'bg-[#ececea] text-[#7a7a7a]'}`}
+         >
+            Liveness {profile.liveness ? '✓' : '—'}
          </span>
          <span>
             <b>Facebook:</b>{' '}
@@ -652,6 +646,9 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
    };
    const referredBy = answers.referredBy ?? influencerFor(profile?.referralCode ?? null) ?? '';
 
+   // Ambition is a plain 1-5 note for the scorecard: its own setter, never the lend score's (1 there rejects).
+   const pickAmbition = (n: number) => set('ambition', answers.ambition === n ? undefined : n);
+
    const toggleExchange = (name: string) =>
       set(
          'exchanges',
@@ -787,6 +784,7 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
       Boolean(answers.showedCashInOut),
       Boolean(answers.informedTerms),
       Boolean(answers.addedEmma),
+      answers.ambition != null,
       score !== null
    ];
    const progress = checks.filter(Boolean).length / checks.length;
@@ -878,6 +876,8 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
             <div className="grid gap-5 lg:grid-cols-[minmax(0,25rem)_minmax(0,1fr)] lg:items-start">
                {/* Left: who they are. Stays in view while the host fills in the right side. */}
                <aside className="space-y-3 lg:sticky lg:top-[60px] lg:max-h-[calc(100vh-76px)] lg:overflow-y-auto lg:pr-1">
+                  {/* Every part of them as a number, the three musts on top (team only). Shares its reads with the funnel. */}
+                  <BorrowerScorecard ambitionOverride={profile ? (answers.ambition ?? null) : undefined} userId={row.userId} />
                   {/* What they told us vs each check of it, down to paying back. */}
                   <TruthFunnel userId={row.userId} />
                   {/* What they sent since the call (asked-for proof + proof of income), open on top. */}
@@ -1090,7 +1090,33 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                                     value={redFlags}
                                  />
                               </Question>
-                              <Question n={11} title="Lend to them?" hint="1 = reject · 5 = great">
+                              <Question n={11} title="Ambition" hint="Are they trying to build something? 1 = no plan, 5 = already building">
+                                 <div className="flex items-center gap-2">
+                                    <div className="flex flex-1 gap-1.5">
+                                       {[1, 2, 3, 4, 5].map((n) => (
+                                          <button
+                                             aria-label={`Ambition ${n}: ${AMBITION_LABEL[n]}`}
+                                             aria-pressed={answers.ambition === n}
+                                             className={`h-9 flex-1 rounded-md border text-[15px] font-semibold transition ${
+                                                answers.ambition === n
+                                                   ? 'border-[#6b55f7] bg-[#6b55f7] text-white'
+                                                   : 'border-[#e3e3e3] bg-white text-[#37352f] hover:bg-[#fafafa]'
+                                             }`}
+                                             data-testid={`ambition-${n}`}
+                                             key={n}
+                                             onClick={() => pickAmbition(n)}
+                                             type="button"
+                                          >
+                                             {n}
+                                          </button>
+                                       ))}
+                                    </div>
+                                    <span className="w-[9.5rem] shrink-0 text-[13px] text-[#5a5a5a]" data-testid="ambition-label">
+                                       {answers.ambition ? AMBITION_LABEL[answers.ambition] : 'Not rated'}
+                                    </span>
+                                 </div>
+                              </Question>
+                              <Question n={12} title="Lend to them?" hint="1 = reject · 5 = great">
                                  <div className="flex gap-1.5">
                                     {[1, 2, 3, 4, 5].map((n) => (
                                        <button
@@ -1110,7 +1136,7 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                                  </div>
                                  {rejectNote ? <p className="mt-1.5 whitespace-pre-line text-[13px] text-[#b42318]">{rejectNote}</p> : null}
                               </Question>
-                              <Question n={12} title="Loan cap" hint="optional · asking above it needs a team override">
+                              <Question n={13} title="Loan cap" hint="optional · asking above it needs a team override">
                                  <LoanCapBox userId={row.userId} />
                               </Question>
                            </div>

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
-import { loadEvidenceRows } from '@/app/admin/user/evidenceApi';
+import { sharedEvidenceRows } from '@/app/admin/user/evidenceApi';
 import { callOpenItems } from '@/lib/evidence/callItems';
 
 // The call sheet's open items (evidence spec phase 5): things still open or left for the call, worked out in code
@@ -14,7 +14,7 @@ export default function CallOpenItems({ userId, light = false }: { userId: strin
    useEffect(() => {
       let live = true;
       setItems([]);
-      loadEvidenceRows(userId)
+      sharedEvidenceRows(userId)
          .then((rows) => live && setItems(callOpenItems(rows, Date.now())))
          .catch(() => live && setItems([]));
       return () => {

@@ -2,15 +2,10 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
-import {
-   type AdminProofRequest,
-   type AdminRiskCheck,
-   type AdminRiskChecks,
-   getRiskChecks,
-   listProofRequests
-} from '@/app/admin/adminSupabase';
+import type { AdminProofRequest, AdminRiskCheck, AdminRiskChecks } from '@/app/admin/adminSupabase';
+import { sharedDossier, sharedProofRequests, sharedRiskChecks } from '@/app/admin/sharedLoads';
 import { otherChecks, truthFunnel, type TruthStatus, truthSummary } from '@/app/admin/truthFunnelModel';
-import { type Dossier, loadDossier } from '@/app/admin/user/userDossierModel';
+import type { Dossier } from '@/app/admin/user/userDossierModel';
 
 // The truth funnel: what they told us on top, each check of it below, down to paying us back. One bar per
 // benchmark, narrowing as the proof gets harder to fake. Red and yellow come from the same 12 risk checks as the
@@ -59,15 +54,16 @@ export default function TruthFunnel({ userId, dossier }: { userId: string; dossi
    useEffect(() => {
       let cancelled = false;
       setError(null);
+      // Shared with the borrower scorecard next to it (sharedLoads.ts): one read of each per open.
       if (dossier === undefined) {
-         loadDossier(userId)
+         sharedDossier(userId)
             .then((x) => !cancelled && setLoaded(x))
             .catch((err: unknown) => !cancelled && setError(err instanceof Error ? err.message : 'Could not load'));
       }
-      listProofRequests(userId)
+      sharedProofRequests(userId)
          .then((x) => !cancelled && setRequests(x))
          .catch(() => !cancelled && setRequests([]));
-      getRiskChecks(userId)
+      sharedRiskChecks(userId)
          .then((x) => !cancelled && setRisk(x))
          .catch(() => !cancelled && setRisk(null));
       return () => {
