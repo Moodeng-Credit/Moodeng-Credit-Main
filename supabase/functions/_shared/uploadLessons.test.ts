@@ -63,6 +63,9 @@ Deno.test('toProposals: refuses what must never reach a borrower', () => {
    const dead = ['a', 'b', 'c'].map((w) => row(w, 'Moodeng screen with a request transaction history banner'));
    assertEquals(toProposals({ wording: [good] }, [], dead).wording.length, 0);
    assertEquals(toProposals({ wording: [good] }, [], ROWS.map((r) => ({ ...r, channel: 'messenger_unasked' }))).wording.length, 0);
+   // A single receipt already gets an exact answer: no lesson for it, however many people sent one.
+   const receipts = ['a', 'b', 'c', 'd'].map((w) => row(w, 'RECEIPT: single GCash Express Send transfer confirmation screen'));
+   assertEquals(toProposals({ wording: [{ ...good, match: ['express send', 'transfer confirmation'] }] }, [], receipts).wording.length, 0);
    // Two people are not a pattern.
    assertEquals(toProposals({ wording: [good] }, [], ROWS.slice(0, 2)).wording.length, 0);
    // A rule from one person is not a rule.
