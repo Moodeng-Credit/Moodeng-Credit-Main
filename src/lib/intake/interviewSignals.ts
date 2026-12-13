@@ -501,6 +501,10 @@ export const GAMBLING_SEED: readonly string[] = [
    'Play Zone',
    'PlayZone',
    'PT Gaming',
+   // 2026-12-13 (George's list, docs/GAMBLING_CHECKS.md): the short names too, not only "Nustar Online" /
+   // "Gamemaster Integrated".
+   'NuStar',
+   'Gamemaster',
    'Lotto',
    'PCSO',
    'Slots',
