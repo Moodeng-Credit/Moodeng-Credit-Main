@@ -32,7 +32,7 @@
 alter table public.users add column if not exists payday_days smallint[];
 alter table public.users add column if not exists payday_days_at timestamptz;
 comment on column public.users.payday_days is
-  'Exact payday(s), day of month (31 = last day), 1-2 of them. NULL = not asked, {} = pay day changes. Loans default to payday + 1 (20261213120000).';
+  'Exact payday(s), day of month (31 = last day), 1-2 of them. NULL = not asked, {} = pay day changes. Loans default to payday + 1 (20261213190000).';
 
 do $$
 begin
@@ -261,7 +261,7 @@ begin
   );
 
   if coalesce(p_split, false) then
-    -- Payday + 1 (20261213120000): the payday + 1 nearest halfway, else halfway as before.
+    -- Payday + 1 (20261213190000): the payday + 1 nearest halfway, else halfway as before.
     v_first_due := app_private.payday_split_first(v_uid, v_today, p_due_day);
     v_first := floor(v_total * 50 + 0.000001) / 100;
     v_schedule := jsonb_build_array(
