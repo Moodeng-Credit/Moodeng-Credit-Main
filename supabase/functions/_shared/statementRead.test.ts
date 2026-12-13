@@ -451,6 +451,22 @@ Deno.test('document_scans on: a save that throws never fails the read', async ()
 });
 
 // ── EVIDENCE read-then-ask: the GCash card's questions on a history sent at the statement step ────────────────────
+Deno.test('registration: a statement of a few days, or one that ended weeks ago, is stamped too thin to be the proof', async () => {
+   const path = `${TOKEN}/intake-gcash-1.png`;
+   const reg = { context: 'registration', pre_screening_id: 'ps-1' } as const;
+   const stampOf = async (transactions: Tx[]) => {
+      const { deps, state } = world({ files: { [path]: img('REG') }, reads: { REG: doc({ transactions }) }, row: reg });
+      await readStatementFiles(deps, UID, { statement_id: SID, paths: [path] });
+      return (state.intake[0]?.read as { thin?: { why: string; days: number } } | undefined)?.thin ?? null;
+   };
+   // Two days of money in, right up to today: short.
+   assertEquals(await stampOf(days(29, 30, (d) => [tx(d, 9000, 'Cash in')])), { why: 'short', days: 2 });
+   // Three weeks of history that stop 16 days before today (TODAY = Nov 30): old.
+   assertEquals((await stampOf(days(1, 14, (d) => [tx(d, 300, 'Received')])))?.why, 'old');
+   // A full month up to today: no stamp.
+   assertEquals(await stampOf(days(1, 30, (d) => [tx(d, 300, 'Received')])), null);
+});
+
 // Made-up Maria Santos's registration statement, in her pre-screening folder. Senders and cash-ins of ₱1,000 or more
 // are asked about (intakeFollowups.ts asksOf), from the merged rows of every file sent so far.
 type AskRead = { asks?: { list: Array<{ id: string; kind: string; php: number; date: string | null; text: string | null }>; employer: string | null }; statement?: boolean };

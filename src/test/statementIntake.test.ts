@@ -175,6 +175,65 @@ describe('1b. payday pay, and a statement figure that does not add up (2026-12-0
    });
 });
 
+describe('1c. a statement too thin to be the income proof (2026-12-13)', () => {
+   // Said ₱14–20k, paid daily. Made-up figures: two days of money in, read a month after they end.
+   const a: IntakeAnswers = { ...BASE, band: 'b14', payday: 'day', gcash: gcashAnswer } as IntakeAnswers;
+   const twoDays = (extra: Partial<IntakeRead> = {}) =>
+      statementRead(36_000, 36_000, {
+         history: { ...statementRead(36_000, 36_000).history!, from: '2026-11-14', to: '2026-11-15', span_days: 2, active_days: 2, short: true, stops_early: true },
+         ...extra
+      });
+   const both = async () => {
+      const server = await import('../../supabase/functions/_shared/intakeCards');
+      const serverEval = await import('../../supabase/functions/_shared/intakeEvaluate');
+      return [
+         { statementIncomeRead, visibleCards, evaluateIntake },
+         { statementIncomeRead: server.statementIncomeRead, visibleCards: server.visibleCards, evaluateIntake: serverEval.evaluateIntake }
+      ];
+   };
+
+   it('two days of history: not the proof, the proof card is asked, the team is told why, no "said vs showed" built on it', async () => {
+      const reads: IntakeReads = { gcash: twoDays({ thin: { why: 'short', days: 2 } }) };
+      for (const x of await both()) {
+         expect(x.statementIncomeRead(a, reads)).toBeUndefined();
+         expect(x.visibleCards(a, reads).map((c) => c.id)).toContain('proof');
+         const r = x.evaluateIntake(a, reads);
+         expect(r.shownPhp ?? null).toBeNull();
+         expect(r.flags).toContain('Statement covers only 2 days (₱36,000 came in): not a month, not counted as income proof');
+         expect(r.flags.some((f) => f.startsWith('Said ₱14–20k'))).toBe(false);
+         expect(r.flags).not.toContain('Proof could not be read');
+         expect(r.callLines.some((l) => l.includes('a month, not'))).toBe(false);
+         // Still their history.
+         expect(x.visibleCards(a, reads).map((c) => c.id)).toContain('gcash');
+      }
+      expect(evidenceOf(a, reads)).toMatchObject({ hasProof: false, provenPhp: null, hasHistory: true });
+   });
+   it('a history that ended weeks before it was sent: not the proof, said so', async () => {
+      const reads: IntakeReads = { gcash: statementRead(18_000, 18_000, { thin: { why: 'old', days: 28 } }) };
+      for (const x of await both()) {
+         expect(x.statementIncomeRead(a, reads)).toBeUndefined();
+         expect(x.evaluateIntake(a, reads).flags).toContain('Statement ends 28 days before it was sent: too old, not counted as income proof');
+      }
+   });
+   it('a read from before the rule (no stamp) is unchanged, and a full month is still the proof', async () => {
+      for (const x of await both()) {
+         expect(x.statementIncomeRead(a, { gcash: twoDays() })?.monthly_php).toBe(36_000);
+         expect(x.statementIncomeRead(a, { gcash: statementRead(18_000, 18_000) })?.monthly_php).toBe(18_000);
+      }
+   });
+   it('payments between midnight and 6 AM with no name: one question for the call, never a flag or a hold', async () => {
+      const base = statementRead(18_000, 18_000);
+      const reads: IntakeReads = { gcash: { ...base, history: { ...base.history!, night_pays: { count: 9, total: 7_200, nights: 2 } } } };
+      const plain = { gcash: base };
+      for (const x of await both()) {
+         const r = x.evaluateIntake(a, reads);
+         expect(r.callLines).toContain('Your history shows 9 payments between midnight and 6 AM (₱7,200) — what are they for?');
+         expect(r.flags).toEqual(x.evaluateIntake(a, plain).flags);
+         expect(r.holds).toEqual(x.evaluateIntake(a, plain).holds);
+      }
+   });
+});
+
 describe('2. no statement at registration: the history is never asked again', () => {
    it('the interviewer and its help rounds skip the history once it is with a person', () => {
       const P = `${T}/intake-proof-1.jpg`;

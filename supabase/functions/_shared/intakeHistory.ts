@@ -9,7 +9,16 @@
 //   - repayments to other lenders (telegram_bot_settings.lender_names).
 // Stored on pre_screenings.intake_reads[card].history (small: a summary, never the lines themselves).
 import type { Extracted } from './incomeDocs.ts';
-import { bettingRead, type BettingRead, GAMBLING_SEED, historyGaps, LENDER_SEED, type TxLine } from './intakeInterviewSignals.ts';
+import {
+   bettingRead,
+   type BettingRead,
+   GAMBLING_SEED,
+   historyGaps,
+   LENDER_SEED,
+   type NightPays,
+   nightPays,
+   type TxLine
+} from './intakeInterviewSignals.ts';
 
 /** Files read for one history (scrolling screenshots or statement pages), and rows kept. Hard caps. */
 export const HISTORY_MAX_FILES = 6;
@@ -30,6 +39,8 @@ export type HistoryFacts = {
    largest_in: Array<{ php: number; date: string; text: string }>;
    money_in: number;
    bet: BettingRead;
+   /** Round unnamed payments between midnight and 6 AM, when it is a habit (team-only question; absent = none). */
+   night_pays?: NightPays;
 };
 export type Lists = { merchants: readonly string[]; lenders: readonly string[] };
 export const DEFAULT_LISTS: Lists = { merchants: GAMBLING_SEED, lenders: LENDER_SEED };
@@ -115,6 +126,7 @@ export const historyFacts = (
    const gaps = historyGaps(lines, today);
    const dates = lines.map((l) => l.date).sort();
    const ins = lines.filter((l) => l.dir === 'in');
+   const night = nightPays(lines, lists.merchants);
    return {
       lines: lines.length,
       from: dates[0] ?? null,
@@ -130,7 +142,8 @@ export const historyFacts = (
          .slice(0, 3)
          .map((l) => ({ php: Math.round(l.amount), date: l.date, text: l.text.slice(0, 60) })),
       money_in: Math.round(ins.reduce((n, l) => n + l.amount, 0)),
-      bet: bettingRead(lines, provenMonthly, lists.merchants, lists.lenders)
+      bet: bettingRead(lines, provenMonthly, lists.merchants, lists.lenders),
+      ...(night ? { night_pays: night } : {})
    };
 };
 

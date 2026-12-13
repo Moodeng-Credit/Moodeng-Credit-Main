@@ -119,3 +119,23 @@ export const isFresh = (submittedAt: string | null | undefined, now: number, ref
    const at = submittedAt ? Date.parse(submittedAt) : Number.NaN;
    return Number.isFinite(at) && now - at < Math.max(1, refreshDays) * DAY_MS;
 };
+
+/** A statement that covers fewer days than this cannot stand in for a month of income. */
+export const PROOF_MIN_DAYS = 14;
+/** A statement whose last row is older than this many days cannot stand in for the income proof. */
+export const PROOF_MAX_AGE_DAYS = 14;
+export type Thin = { why: 'short' | 'old'; days: number };
+/**
+ * TOO THIN TO BE THE PROOF (2026-12-13: six screenshots of two days, a month old, were read as "about ₱39,808 a
+ * month" and counted as proven income). `spanDays` = days from the first row to the last, `lastDay` = the last
+ * row's date. Short wins over old (days = the days covered); old: days = how long ago it ends. Null = fine. Pure.
+ */
+export const thinStatement = (spanDays: number | null | undefined, lastDay: string | null | undefined, today: string): Thin | null => {
+   const span = Number.isFinite(spanDays) ? Math.max(0, Math.round(spanDays as number)) : 0;
+   if (span < PROOF_MIN_DAYS) return { why: 'short', days: span };
+   if (lastDay && isIsoDay(lastDay) && isIsoDay(today)) {
+      const age = dayNo(today) - dayNo(lastDay);
+      if (age > PROOF_MAX_AGE_DAYS) return { why: 'old', days: age };
+   }
+   return null;
+};
