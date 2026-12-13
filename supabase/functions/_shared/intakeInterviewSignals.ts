@@ -582,6 +582,23 @@ const minutesOf = (l: TxLine) => {
 };
 const hourOf = (l: TxLine) => (/^\d{2}:\d{2}/.test(l.time ?? '') ? Number((l.time as string).slice(0, 2)) : null);
 
+export type NightPays = { count: number; total: number; nights: number };
+/**
+ * UNNAMED NIGHT PAYMENTS (2026-12-13), for the TEAM only: a question for the call, never a hold and never "betting".
+ * Round payments going out between midnight and 6 AM that match no betting name. A GCash "Pay via Scanned QR" line
+ * carries no name, so "betting: none seen" says nothing about them. Counted only when it is a habit: at least 6,
+ * and three or more a night on average (a night-shift worker buying a meal is not this). Null otherwise. Pure.
+ */
+export const nightPays = (lines: readonly TxLine[], merchants: readonly string[] = GAMBLING_SEED): NightPays | null => {
+   const hits = lines.filter((l) => {
+      const h = hourOf(l);
+      return l.dir === 'out' && h != null && h < 6 && l.amount >= 100 && l.amount % 100 === 0 && !matchGambling(l.text, merchants);
+   });
+   const nights = new Set(hits.map((l) => l.date)).size;
+   if (hits.length < 6 || hits.length < 3 * nights) return null;
+   return { count: hits.length, total: Math.round(hits.reduce((n, l) => n + l.amount, 0)), nights };
+};
+
 /**
  * The betting read of a history: totals and patterns worked out here from the extracted lines.
  * `provenMonthly` = their proven income (null → the share of money-in is used for the hold instead).

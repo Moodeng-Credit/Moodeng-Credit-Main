@@ -30,6 +30,7 @@ import {
    sideNamed,
    statementIncomeRead,
    statementOff,
+   statementThin,
    tierOf,
    usable,
    visibleAnswers,
@@ -222,7 +223,14 @@ const flagsOf = (a: IntakeAnswers, reads: IntakeReads, holds: HoldCode[]): strin
    const shown = proofRead(a, reads);
    // DOESN'T ADD UP (2026-12-04): the statement's figure was set aside; say why instead of "could not be read".
    const off = statementOff(a, reads);
+   const thin = statementThin(a, reads);
    if (off) out.push(`Statement figure doesn't add up: ${peso(off.shownPhp)} a month, but ${peso(off.inPhp)} came in — not used, check it`);
+   else if (!shown && thin)
+      out.push(
+         thin.why === 'short'
+            ? `Statement covers only ${thin.days} day${thin.days === 1 ? '' : 's'} (${peso(thin.inPhp)} came in): not a month, not counted as income proof`
+            : `Statement ends ${thin.days} days before it was sent: too old, not counted as income proof`
+      );
    else if (!shown) out.push('Proof could not be read');
    if (a.debts?.has === 'yes' && hasApp(a) && a.debts.late === 'no' && a.appdebt?.why === 'late')
       out.push('Answers disagree: said no payment is late, then said late with the lending app');
@@ -280,6 +288,9 @@ const callLinesOf = (a: IntakeAnswers, reads: IntakeReads): string[] => {
    const mismatch = Boolean(a.band && shown && shownBand(a, reads) !== a.band);
    if (mismatch && a.band)
       out.push(`Your ${noun} shows about ${peso(shown!.monthly_php as number)} a month, not ${BANDS[a.band].short} — right?`);
+   // UNNAMED NIGHT PAYMENTS (2026-12-13): a question only (never a flag or a hold): the lines carry no name.
+   const night = readFor(a, reads, 'gcash')?.history?.night_pays ?? readFor(a, reads, 'proof')?.history?.night_pays;
+   if (night) out.push(`Your history shows ${night.count} payments between midnight and 6 AM (${peso(night.total)}) — what are they for?`);
    if (a.debts?.has === 'yes' && hasApp(a) && a.debts.late === 'no' && a.appdebt?.why === 'late')
       out.push('You said no payment is late, but you’re late with the lending app — right?');
    if (isFamily(a) && a.famwho && a.famwhen) {

@@ -30,7 +30,7 @@ import { evidenceSignupOn } from './gscoreRead.ts';
 import { asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions } from './intakeHistory.ts';
 import { loadIntakeSettings, toIntakeRead } from './intakeRead.ts';
-import { addDays, coverageOf, type Coverage, fileRange, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, type Range } from './statementCoverage.ts';
+import { addDays, coverageOf, type Coverage, fileRange, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, type Range, thinStatement } from './statementCoverage.ts';
 import { passwordCandidates, providerOf, typedMatchesSurname } from './statementPasswords.ts';
 import { scanFacts } from './scanFacts.ts';
 
@@ -298,7 +298,11 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       const doc = firstRead.doc ? { ...firstRead.doc, transactions: recent } : null;
       const firstPath = files.find((f) => f.path.includes('/intake-gcash-'))?.path ?? files[0].path;
       // statement: true — when it shows money coming in it also stands in for the income proof (cards.statementIncomeRead).
-      const read = { ...toIntakeRead('gcash', firstPath, synth, doc, { lists, today }), statement: true as const };
+      const base = toIntakeRead('gcash', firstPath, synth, doc, { lists, today });
+      // TOO THIN (2026-12-13): a few days, or a history that ended weeks ago, is not a month of income: it stays the
+      // history (betting, lenders) but never stands in for the income proof (cards.statementCandidate).
+      const thin = base.history ? thinStatement(base.history.span_days, base.history.to, today) : null;
+      const read = { ...base, statement: true as const, ...(thin ? { thin } : {}) };
       intakeRead = read;
       // EVIDENCE read-then-ask: the GCash card's questions, from the merged rows of every file so far (built here, once
       // per save of the whole read, never per file): the same ask ids (gcash:s0…) the phone, the answer and the team

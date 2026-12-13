@@ -161,7 +161,11 @@ const GAP_WORDS: Record<string, string> = {
  * The decision-ready outcome, from PROVEN income only. Can be worked out at any moment (a silent
  * applicant still gets one): what is open counts as not given. Team-only; nothing here is shown to the applicant.
  */
-export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = DEFAULT_BARS): Decision => {
+export const decide = (s: InterviewState, evidence: Evidence, bars: readonly Bar[] = DEFAULT_BARS): Decision => {
+   // NOT THEIRS (2026-12-13): they said the proof is someone else's. Its figure then proves nothing about THEIR
+   // income: said only (tier 2 at most), with "The proof is not in their name" for the person who decides. The
+   // questions already asked are not changed by this (provenOf still steers them); only the outcome is.
+   const ev: Evidence = s.facts.proof_own.value === 'not_mine' ? { ...evidence, provenPhp: null } : evidence;
    const proven = provenOf(s, ev);
    const claim = s.story.saidMonthly;
    const used = usedPhp(s, ev);
