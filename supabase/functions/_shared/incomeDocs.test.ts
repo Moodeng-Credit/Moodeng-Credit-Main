@@ -1229,7 +1229,10 @@ Deno.test('seenAnomalies: what the reader saw stays, also next to a sum', () => 
       'Digits in the net pay line are misaligned',
       'Closing balance is in a different font and does not add up',
       'Amount covered by a white rectangle',
-      'Employer name looks typed over'
+      'Employer name looks typed over',
+      'Digits in the Balance column are a different size and darker than the rest',
+      'The 7,650.99 credit looks typed over; the balance after it was changed',
+      'The pay date printed is 31 November'
    ];
    assertEquals(seenAnomalies(seen), seen);
 });
