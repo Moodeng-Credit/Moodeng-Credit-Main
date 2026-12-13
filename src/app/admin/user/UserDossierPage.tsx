@@ -12,6 +12,7 @@ import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import ProofHistory from '@/app/admin/ProofHistory';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
+import { JOB_TIME_LABEL, jobTimeBand } from '@/app/admin/scorecard/scorecardModel';
 import TruthFunnel from '@/app/admin/TruthFunnel';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
 import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
@@ -894,7 +895,14 @@ const ANSWER_LABELS: Record<string, string> = {
    showedCashInOut: 'Showed cash in/out',
    informedTerms: 'Told the terms',
    addedEmma: 'Added Emma',
-   ambition: 'Ambition (1-5)'
+   ambition: 'Ambition (1-5)',
+   jobTime: 'Time in this job'
+};
+
+/** A saved call-sheet answer as words: the job-time tap as its button words (not lt4), anything else as it is. */
+const answerText = (k: string, v: unknown) => {
+   const band = k === 'jobTime' ? jobTimeBand(v) : null;
+   return band ? JOB_TIME_LABEL[band] : String(v);
 };
 
 function Call({ d }: { d: Dossier }) {
@@ -937,7 +945,7 @@ function Call({ d }: { d: Dossier }) {
                {Object.entries(s.answers ?? {}).map(([k, v]) =>
                   v == null || v === '' || (Array.isArray(v) && !v.length) ? null : (
                      <Row key={k} label={ANSWER_LABELS[k] ?? k}>
-                        {Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v)}
+                        {Array.isArray(v) ? v.join(', ') : typeof v === 'boolean' ? (v ? 'Yes' : 'No') : answerText(k, v)}
                      </Row>
                   )
                )}

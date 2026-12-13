@@ -36,8 +36,9 @@ import TruthFunnel from '@/app/admin/TruthFunnel';
 import ProofHistory from '@/app/admin/ProofHistory';
 import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
-import { AMBITION_LABEL } from '@/app/admin/scorecard/scorecardModel';
+import { AMBITION_LABEL, JOB_TIME_LABEL } from '@/app/admin/scorecard/scorecardModel';
 import SocialHandlesLine from '@/app/admin/SocialHandlesLine';
+import { JOB_START_BANDS, type JobStartBand } from '@/lib/evidence/claims';
 
 // Admin → Call approvals → Call sheet: everything the host needs on a borrower's onboarding call in
 // one place — who they are (bio, checks, loans), the screening questions to fill in while talking
@@ -648,6 +649,8 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
 
    // Ambition is a plain 1-5 note for the scorecard: its own setter, never the lend score's (1 there rejects).
    const pickAmbition = (n: number) => set('ambition', answers.ambition === n ? undefined : n);
+   // How long in this job: a plain note for the scorecard, same idea (tap again clears; never rejects, no confirm).
+   const pickJobTime = (b: JobStartBand) => set('jobTime', answers.jobTime === b ? undefined : b);
 
    const toggleExchange = (name: string) =>
       set(
@@ -776,6 +779,7 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
    const checks = [
       Boolean(answers.fullName?.trim()),
       Boolean(answers.role?.trim()),
+      answers.jobTime != null,
       Boolean(answers.facebookUrl?.trim()),
       Boolean(answers.tiktokUrl?.trim()),
       Boolean(answers.referral?.trim()),
@@ -877,7 +881,11 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                {/* Left: who they are. Stays in view while the host fills in the right side. */}
                <aside className="space-y-3 lg:sticky lg:top-[60px] lg:max-h-[calc(100vh-76px)] lg:overflow-y-auto lg:pr-1">
                   {/* Every part of them as a number, the three musts on top (team only). Shares its reads with the funnel. */}
-                  <BorrowerScorecard ambitionOverride={profile ? (answers.ambition ?? null) : undefined} userId={row.userId} />
+                  <BorrowerScorecard
+                     ambitionOverride={profile ? (answers.ambition ?? null) : undefined}
+                     jobTimeOverride={profile ? (answers.jobTime ?? null) : undefined}
+                     userId={row.userId}
+                  />
                   {/* What they told us vs each check of it, down to paying back. */}
                   <TruthFunnel userId={row.userId} />
                   {/* What they sent since the call (asked-for proof + proof of income), open on top. */}
@@ -930,7 +938,30 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                                     />
                                     {checkLine('role')}
                                  </Question>
-                                 <Question n={3} title="Facebook">
+                                 {/* Said on the call, not proven: a paper's start date wins on the scorecard. Never rejects. */}
+                                 <div className="col-span-2">
+                                    <Question n={3} title="How long in this job?" hint="what they tell you · a paper later can correct it">
+                                       <div className="flex gap-1.5">
+                                          {JOB_START_BANDS.map((b) => (
+                                             <button
+                                                aria-pressed={answers.jobTime === b}
+                                                className={`h-9 flex-1 rounded-md border text-[15px] font-semibold transition ${
+                                                   answers.jobTime === b
+                                                      ? 'border-[#6b55f7] bg-[#6b55f7] text-white'
+                                                      : 'border-[#e3e3e3] bg-white text-[#37352f] hover:bg-[#fafafa]'
+                                                }`}
+                                                data-testid={`job-time-${b}`}
+                                                key={b}
+                                                onClick={() => pickJobTime(b)}
+                                                type="button"
+                                             >
+                                                {JOB_TIME_LABEL[b]}
+                                             </button>
+                                          ))}
+                                       </div>
+                                    </Question>
+                                 </div>
+                                 <Question n={4} title="Facebook">
                                     <input
                                        className={inputClass}
                                        onChange={(e) => set('facebookUrl', e.target.value)}
@@ -939,7 +970,7 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                                     />
                                     {checkLine('facebookUrl')}
                                  </Question>
-                                 <Question n={4} title="TikTok">
+                                 <Question n={5} title="TikTok">
                                     <input
                                        className={inputClass}
                                        onChange={(e) => set('tiktokUrl', e.target.value)}
@@ -949,7 +980,7 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                                     {checkLine('tiktokUrl')}
                                  </Question>
                               </div>
-                              <Question n={5} title="How do they know us?" hint="referred by / where they saw us">
+                              <Question n={6} title="How do they know us?" hint="referred by / where they saw us">
                                  <label className="mb-2 flex items-center gap-2 text-[14px] font-semibold">
                                     Referred by
                                     <select
@@ -983,7 +1014,7 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                         </Step>
                         <Step n={2} title="The loan" hint="what it's for and how they cash out">
                            <div className="space-y-2.5">
-                              <Question n={6} title="Loan today: how would they use it for an immediate win?">
+                              <Question n={7} title="Loan today: how would they use it for an immediate win?">
                                  <textarea
                                     className={`${inputClass} h-[64px] resize-none`}
                                     onChange={(e) => set('loanUse', e.target.value)}
@@ -992,7 +1023,7 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                                  />
                                  {checkLine('loanUse')}
                               </Question>
-                              <Question n={7} title="Local exchange they use">
+                              <Question n={8} title="Local exchange they use">
                                  <div className="flex flex-wrap gap-1.5">
                                     {EXCHANGES.map((ex) => {
                                        const on = (answers.exchanges ?? []).includes(ex);
@@ -1016,7 +1047,7 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                         </Step>
                         <Step n={3} title="Before you hang up" hint="tick each one as you cover it">
                            <div className="space-y-2.5">
-                              <Question n={8} title="Before you finish, cover these">
+                              <Question n={9} title="Before you finish, cover these">
                                  <div className="space-y-1.5">
                                     <Choice
                                        letter="A"
@@ -1076,21 +1107,21 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                         </Step>
                         <Step n={4} title="Your decision" hint="score 1 rejects them; otherwise mark Showed up on the Calls screen" strong>
                            <div className="space-y-2.5">
-                              <Question n={9} title="Notes" hint="a line starting ask: is sent to them as written · skip: bank statement = don’t ask for it">
+                              <Question n={10} title="Notes" hint="a line starting ask: is sent to them as written · skip: bank statement = don’t ask for it">
                                  <textarea
                                     className={`${inputClass} min-h-[96px] h-[200px] resize-y`}
                                     onChange={(e) => (setNotes(e.target.value), touch())}
                                     value={notes}
                                  />
                               </Question>
-                              <Question n={10} title="Red flags" hint="if any">
+                              <Question n={11} title="Red flags" hint="if any">
                                  <textarea
                                     className={`${inputClass} min-h-[60px] h-[76px] resize-y`}
                                     onChange={(e) => (setRedFlags(e.target.value), touch())}
                                     value={redFlags}
                                  />
                               </Question>
-                              <Question n={11} title="Ambition" hint="Are they trying to build something? 1 = no plan, 5 = already building">
+                              <Question n={12} title="Ambition" hint="Are they trying to build something? 1 = no plan, 5 = already building">
                                  <div className="flex items-center gap-2">
                                     <div className="flex flex-1 gap-1.5">
                                        {[1, 2, 3, 4, 5].map((n) => (
@@ -1116,7 +1147,7 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                                     </span>
                                  </div>
                               </Question>
-                              <Question n={12} title="Lend to them?" hint="1 = reject · 5 = great">
+                              <Question n={13} title="Lend to them?" hint="1 = reject · 5 = great">
                                  <div className="flex gap-1.5">
                                     {[1, 2, 3, 4, 5].map((n) => (
                                        <button
@@ -1136,7 +1167,7 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                                  </div>
                                  {rejectNote ? <p className="mt-1.5 whitespace-pre-line text-[13px] text-[#b42318]">{rejectNote}</p> : null}
                               </Question>
-                              <Question n={13} title="Loan cap" hint="optional · asking above it needs a team override">
+                              <Question n={14} title="Loan cap" hint="optional · asking above it needs a team override">
                                  <LoanCapBox userId={row.userId} />
                               </Question>
                            </div>

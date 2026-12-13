@@ -3,7 +3,7 @@ import { pickIncomeDoc, truthFunnel } from '@/app/admin/truthFunnelModel';
 import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
 import { profileMonthly, toClaimsInput } from '@/app/admin/user/evidenceInput';
 import { bkkDate, type Dossier, type LoanOutcome, loanOutcome, loanStats } from '@/app/admin/user/userDossierModel';
-import { buildClaims, type Claim, type ClaimsEvidenceRow, EVIDENCE_KEYS } from '@/lib/evidence/claims';
+import { buildClaims, type Claim, type ClaimsEvidenceRow, EVIDENCE_KEYS, JOB_START_BANDS, type JobStartBand } from '@/lib/evidence/claims';
 import { pesos } from '@/lib/evidence/docMeaning';
 import { incomeParts, type IncomeView, parseScanFacts, payslipAddsUp, typeLabel } from '@/lib/evidence/teamView';
 
@@ -68,6 +68,13 @@ export const AMBITION_LABEL: Record<number, string> = {
    5: 'Already building something'
 };
 
+/** The host's "How long in this job?" tap on the call sheet (call_screenings.answers.jobTime): the button words. */
+export const JOB_TIME_LABEL: Record<JobStartBand, string> = { lt4: 'Under 4 months', '4to12': '4 to 12 months', gt12: 'Over a year' };
+
+/** One of the three time-in-this-job bands, or null for anything else (nothing tapped, or an odd saved value). */
+export const jobTimeBand = (v: unknown): JobStartBand | null =>
+   (JOB_START_BANDS as readonly unknown[]).includes(v) ? (v as JobStartBand) : null;
+
 /** An income_documents row as the card reads it (the dossier's copy carries no id or flags). */
 export interface ScorecardIncomeDoc {
    id?: string;
@@ -120,6 +127,8 @@ export interface ScorecardInput {
    risk: AdminRiskChecks | null;
    /** The call sheet's live Ambition tap: undefined = read the dossier, null = cleared on the sheet. */
    ambitionOverride?: number | null;
+   /** The call sheet's live "How long in this job?" tap: undefined = read the dossier, null = cleared on the sheet. */
+   jobTimeOverride?: JobStartBand | null;
    now: number;
 }
 
@@ -263,25 +272,64 @@ function gamblingCell(d: Dossier | null, claims: Claim[], docs: ScorecardIncomeD
    return cell('gambling', 'No gambling', 'musts', best?.score ?? null, fact);
 }
 
-/** Months in this work: a paper's printed start date wins over the band they tapped. */
-function timeHeld(rows: ClaimsEvidenceRow[]): { bonus: number; capped: boolean; text: string } {
+type TimeHeld = { bonus: number; capped: boolean; known: boolean; text: string };
+
+/** Shortest first: when two people said different times, the shorter one counts. */
+const BAND_ORDER: Record<JobStartBand, number> = { lt4: 0, '4to12': 1, gt12: 2 };
+/** The borrower's own tap in sign-up, worded as before. */
+const SIGNUP_WORDS: Record<JobStartBand, string> = { lt4: 'under 4 months', '4to12': '4 to 12 months', gt12: 'more than a year' };
+const callWords = (b: JobStartBand) => JOB_TIME_LABEL[b].toLowerCase();
+const bandPoints = (b: JobStartBand) =>
+   b === 'gt12'
+      ? { bonus: JOB_POINTS.held12Plus, capped: false }
+      : b === '4to12'
+        ? { bonus: JOB_POINTS.held4To12, capped: false }
+        : { bonus: 0, capped: true };
+
+/**
+ * Months in this work. A paper's printed start date wins over everything said. Otherwise what was said: the host's
+ * tap on the call and the band the borrower tapped in sign-up; when both are there and differ, the shorter counts.
+ */
+function timeHeld(rows: ClaimsEvidenceRow[], hostTap: JobStartBand | null): TimeHeld {
    const paper = rows.find((r) => r.key === EVIDENCE_KEYS.jobStartPaper);
    const months = num(obj(paper?.value).months);
    if (months != null) {
-      if (months >= 12) return { bonus: JOB_POINTS.held12Plus, capped: false, text: plural(months, 'month') };
-      if (months >= 4) return { bonus: JOB_POINTS.held4To12, capped: false, text: plural(months, 'month') };
-      return { bonus: 0, capped: true, text: `${plural(Math.max(0, months), 'month')}, under 4 months` };
+      if (months >= 12) return { bonus: JOB_POINTS.held12Plus, capped: false, known: true, text: plural(months, 'month') };
+      if (months >= 4) return { bonus: JOB_POINTS.held4To12, capped: false, known: true, text: plural(months, 'month') };
+      return { bonus: 0, capped: true, known: true, text: `${plural(Math.max(0, months), 'month')}, under 4 months` };
    }
-   const bandTapped = str(obj(rows.find((r) => r.key === EVIDENCE_KEYS.jobStart)?.value).band);
-   if (bandTapped === 'gt12') return { bonus: JOB_POINTS.held12Plus, capped: false, text: 'more than a year' };
-   if (bandTapped === '4to12') return { bonus: JOB_POINTS.held4To12, capped: false, text: '4 to 12 months' };
-   if (bandTapped === 'lt4') return { bonus: 0, capped: true, text: 'under 4 months' };
-   return { bonus: 0, capped: false, text: 'time in this work not known' };
+   const signup = jobTimeBand(str(obj(rows.find((r) => r.key === EVIDENCE_KEYS.jobStart)?.value).band));
+   if (hostTap && signup && hostTap !== signup) {
+      const hostShorter = BAND_ORDER[hostTap] < BAND_ORDER[signup];
+      const text = hostShorter
+         ? `${callWords(hostTap)}, said on the call (they tapped ${callWords(signup)} at sign-up)`
+         : `${callWords(signup)}, tapped at sign-up (on the call they said ${callWords(hostTap)})`;
+      return { ...bandPoints(hostShorter ? hostTap : signup), known: true, text };
+   }
+   if (hostTap) return { ...bandPoints(hostTap), known: true, text: `${callWords(hostTap)}, said on the call` };
+   if (signup) return { ...bandPoints(signup), known: true, text: SIGNUP_WORDS[signup] };
+   return { bonus: 0, capped: false, known: false, text: 'time in this work not known' };
 }
 
-function jobCell(claims: Claim[], income: IncomeView, rows: ClaimsEvidenceRow[]): ScoreCell {
+/**
+ * They picked an income band on their profile (users.monthly_income holds the band's code, e.g. "200_400" or
+ * "14_20k", not a number, so the evidence record's "stated" part does not see it). For the job number that still
+ * counts as "said". Pure.
+ */
+export const profileIncomeSaid = (d: Dossier | null): boolean => {
+   const v = d?.user.monthly_income;
+   return v != null && String(v).trim() !== '' && String(v).trim() !== '0';
+};
+
+function jobCell(
+   claims: Claim[],
+   income: IncomeView,
+   rows: ClaimsEvidenceRow[],
+   hostTap: JobStartBand | null,
+   profileSaid: boolean
+): ScoreCell {
    const part = (k: string) => income.parts.find((p) => p.key === k);
-   const stated = Boolean(part('stated')?.ok);
+   const stated = Boolean(part('stated')?.ok) || profileSaid;
    const says = Boolean(part('says')?.ok);
    const lands = Boolean(part('lands')?.ok);
    const saysText = income.strength.says.map((t) => lowerFirst(typeLabel(t))).join(' and ');
@@ -301,8 +349,11 @@ function jobCell(claims: Claim[], income: IncomeView, rows: ClaimsEvidenceRow[])
       base = JOB_POINTS.statedOnly;
       how = stated ? 'only said, no paper yet' : 'only a remittance (family support, not pay)';
    }
-   if (base == null) return cell('job', 'Job and income held', 'musts', null, 'No job or income given yet', true);
-   const t = timeHeld(rows);
+   const t = timeHeld(rows, hostTap);
+   if (base == null) {
+      const fact = t.known ? `No income given yet · ${t.text}` : 'No job or income given yet';
+      return cell('job', 'Job and income held', 'musts', null, fact, true);
+   }
    const total = t.capped ? Math.min(base + t.bonus, JOB_POINTS.under4Cap) : base + t.bonus;
    return cell('job', 'Job and income held', 'musts', total, `${t.text} · ${how}`, true);
 }
@@ -514,7 +565,13 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
    const { dossier: d, evidence, incomeDocs, risk, now } = input;
    const { claims, income, rows } = evidenceViews(d, evidence);
 
-   const musts = [gamblingCell(d, claims, incomeDocs), jobCell(claims, income, rows), ambitionCell(d, input.ambitionOverride)];
+   // The host's "How long in this job?" tap: the open sheet's live one, else the newest saved sheet's.
+   const hostTap = jobTimeBand(input.jobTimeOverride !== undefined ? input.jobTimeOverride : obj(d?.call_screenings?.[0]?.answers).jobTime);
+   const musts = [
+      gamblingCell(d, claims, incomeDocs),
+      jobCell(claims, income, rows, hostTap, profileIncomeSaid(d)),
+      ambitionCell(d, input.ambitionOverride)
+   ];
    const money = [incomeProofCell(d, incomeDocs), addsUpCell(income, evidence)];
    const answers = [answersCell(d), callCell(d, now)];
    const person = [identityCell(d, risk, now), accountsCell(risk), fraudCell(d)];
