@@ -5,7 +5,17 @@
 //
 // The server keeps a copy (supabase/functions/_shared/intakeCards.ts) that must stay identical apart from
 // the import lines; src/test/intakeSync.test.ts checks both the text and the results.
-import { BIZ_PHOTO_CARDS, BIZ_TYPE_IDS, BIZ_TYPES, bizAnswerOk, bizAskFor, bizPhotoFor, type BizSlotCard, type BizType, PERMIT_OPTIONS } from '@/lib/intake/business';
+import {
+   BIZ_PHOTO_CARDS,
+   BIZ_TYPE_IDS,
+   BIZ_TYPES,
+   bizAnswerOk,
+   bizAskFor,
+   bizPhotoFor,
+   type BizSlotCard,
+   type BizType,
+   PERMIT_OPTIONS
+} from '@/lib/intake/business';
 
 export type BandId = 'u10' | 'b10' | 'b14' | 'b20' | 'b25';
 export type WorkId = 'job' | 'sell' | 'family' | 'student' | 'none';
@@ -143,6 +153,11 @@ export type IntakeRead = {
       back_forth_php: number;
       business: boolean;
       passing: boolean;
+      /**
+       * Read since the income interview learned to ask about it (2026-12-13). A read saved before has none, so an
+       * interview already under way is never given a new question in the middle of its saved answers.
+       */
+      interview?: boolean;
    } | null;
    // money-in history (family proof, GCash)
    monthly_in?: number | null;
@@ -192,7 +207,13 @@ export type IntakeRead = {
     * EVIDENCE: the GScore screenshot read (supabase/functions/_shared/gscoreRead.ts). Never shown to the borrower; the
     * server writes it to the evidence record itself.
     */
-   gscore?: { is_gscore_screen: boolean; score: number | null; has_gcredit: boolean | null; gcredit_limit: number | null; gcredit_used: number | null } | null;
+   gscore?: {
+      is_gscore_screen: boolean;
+      score: number | null;
+      has_gcredit: boolean | null;
+      gcredit_limit: number | null;
+      gcredit_used: number | null;
+   } | null;
    /**
     * EVIDENCE business branch: one business photo's small read (supabase/functions/_shared/bizRead.ts). The server
     * writes it to the evidence record itself; the phone only uses matches_ask and, for online selling, the orders figure.
@@ -227,7 +248,9 @@ export type IntakeRules = {
    /** EVIDENCE apps recording: evidence_apps_recording is on too (set ONLY on the phone, with `evidence`). */
    apps?: boolean;
 };
-export type IntakeReads = Partial<Record<'proof' | 'bill' | 'gcash' | 'extra' | 'gscore' | BizSlotCard | 'apps' | 'appsshots', IntakeRead>> & {
+export type IntakeReads = Partial<
+   Record<'proof' | 'bill' | 'gcash' | 'extra' | 'gscore' | BizSlotCard | 'apps' | 'appsshots', IntakeRead>
+> & {
    rules?: IntakeRules;
 };
 
@@ -479,7 +502,15 @@ export const OFF_SHARE_OF_IN = 0.25;
 export const statementLooksOff = (a: IntakeAnswers, r: IntakeRead, shown: number | null): boolean => {
    const inMonth = monthlyInOf(r);
    const said = saidLowPhp(a);
-   return shown != null && shown > 0 && inMonth != null && inMonth >= 10_000 && shown < OFF_SHARE_OF_IN * inMonth && said != null && said >= 2 * shown;
+   return (
+      shown != null &&
+      shown > 0 &&
+      inMonth != null &&
+      inMonth >= 10_000 &&
+      shown < OFF_SHARE_OF_IN * inMonth &&
+      said != null &&
+      said >= 2 * shown
+   );
 };
 /** For the team: the statement figure that was not used because it doesn't add up, and the money in beside it. */
 export const statementOff = (a: IntakeAnswers, reads: IntakeReads): { shownPhp: number; inPhp: number } | null => {
@@ -688,7 +719,12 @@ export const CARDS: readonly CardDef[] = [
       }
    },
    // STATEMENT STEP: a statement that shows money coming in is the proof; the card is then not asked.
-   { id: 'proof', kind: 'upload', showWhen: (a, r) => working(a) && !notYetReason(a) && Boolean(a.band) && !statementIncomeRead(a, r), valid: uploadOk('proof') },
+   {
+      id: 'proof',
+      kind: 'upload',
+      showWhen: (a, r) => working(a) && !notYetReason(a) && Boolean(a.band) && !statementIncomeRead(a, r),
+      valid: uploadOk('proof')
+   },
    {
       id: 'mismatch',
       kind: 'compound',
@@ -877,7 +913,12 @@ const bizPhotoValid = (card: BizSlotCard) => (v: unknown, a: IntakeAnswers) => {
    // A photo card answer counts only for the kind of business it was for (another kind asks its own photos).
    return card === 'bizp' || card === 'bizc' ? (BIZ_TYPE_IDS as readonly string[]).includes(x.type) : x.type === a.biztype;
 };
-const bizPhotoCard = (card: BizSlotCard, showWhen: CardDef['showWhen']): CardDef => ({ id: card, kind: 'upload', showWhen, valid: bizPhotoValid(card) });
+const bizPhotoCard = (card: BizSlotCard, showWhen: CardDef['showWhen']): CardDef => ({
+   id: card,
+   kind: 'upload',
+   showWhen,
+   valid: bizPhotoValid(card)
+});
 const bizAskCard = (card: 'bizq0' | 'bizq1'): CardDef => ({
    id: card,
    kind: 'compound',

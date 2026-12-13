@@ -143,6 +143,11 @@ export type IntakeRead = {
       back_forth_php: number;
       business: boolean;
       passing: boolean;
+      /**
+       * Read since the income interview learned to ask about it (2026-12-13). A read saved before has none, so an
+       * interview already under way is never given a new question in the middle of its saved answers.
+       */
+      interview?: boolean;
    } | null;
    // money-in history (family proof, GCash)
    monthly_in?: number | null;

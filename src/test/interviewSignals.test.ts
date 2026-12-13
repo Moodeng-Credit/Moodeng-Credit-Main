@@ -169,6 +169,19 @@ describe('the contradiction rules table', () => {
       expect(ids({ ...EMPTY_STORY, workKind: 'vendor', showVisible: 'stall' })).toEqual([]);
       expect(ids({ ...EMPTY_STORY, bet: { total: 3_200, days: 9, top: 'BingoPlus' } })).toEqual(['betting_seen']);
    });
+   it('a business / pass-through wallet with 3× what they said coming in is asked about; under 3× is not', () => {
+      const wallet = { inPhp: 84_000, outPhp: 80_000, days: 28, saidTop: 24_000 }; // ₱91,200 a month = 3.8×
+      const [c] = findContradictions({ ...EMPTY_STORY, wallet });
+      expect(c.id).toBe('wallet_turnover');
+      expect(c.ask[0].en).toBe('In the history you sent, about ₱84,000 came in and about ₱80,000 went out in 28 days. What is this money?');
+      expect(c.line).toBe('Wallet: ₱84,000 in and ₱80,000 out in 28 days, said at most ₱24,000 a month');
+      expect(c.options.map((x) => x.id)).toEqual(['sales', 'not_pay', 'keep', 'unsure']);
+      // The edge is 3× a month of it (84,000 × 30.4 / 28 = 91,200): asked at ₱30,400, not at ₱30,401.
+      expect(ids({ ...EMPTY_STORY, wallet: { ...wallet, saidTop: 30_400 } })).toEqual(['wallet_turnover']);
+      expect(ids({ ...EMPTY_STORY, wallet: { ...wallet, saidTop: 30_401 } })).toEqual([]);
+      expect(ids({ ...EMPTY_STORY, wallet: { ...wallet, saidTop: 0 } })).toEqual([]);
+      expect(ids({ ...EMPTY_STORY, wallet: null })).toEqual([]);
+   });
    it('the betting follow-up is kind and quotes the amount', () => {
       const [c] = findContradictions({ ...EMPTY_STORY, bet: { total: 3_200, days: 9, top: 'BingoPlus' } });
       expect(c.ask[0].en).toBe('We see about ₱3,200 going to BingoPlus this month. Is that right?');
@@ -187,7 +200,8 @@ describe('the contradiction rules table', () => {
          tenureMonths: 1,
          proofAgeMonths: 6,
          showVisible: 'office',
-         bet: { total: 3_200, days: 9, top: 'BingoPlus' }
+         bet: { total: 3_200, days: 9, top: 'BingoPlus' },
+         wallet: { inPhp: 190_818, outPhp: 191_041, days: 30, saidTop: 25_000 }
       };
       const found = findContradictions(story);
       expect(found.map((c) => c.id)).toEqual(CONTRADICTION_RULES.map((r) => r.id));

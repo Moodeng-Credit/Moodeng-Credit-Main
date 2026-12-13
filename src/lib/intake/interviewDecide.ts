@@ -21,7 +21,14 @@ import {
    usedPhp,
    type Via
 } from '@/lib/intake/interview';
-import { betSaidLess, type Desperation, desperationScore, falsehoodSignals, type Signal } from '@/lib/intake/interviewSignals';
+import {
+   betSaidLess,
+   type Desperation,
+   desperationScore,
+   falsehoodSignals,
+   type Signal,
+   WALLET_LINE_START
+} from '@/lib/intake/interviewSignals';
 
 export type Tier = 1 | 2 | 3 | 4 | 5;
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
@@ -220,7 +227,8 @@ export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = D
          : null,
       saidPhp: claim,
       shownPhp: proven,
-      unresolved: unresolved.filter((u) => !u.startsWith('Said ₱')),
+      // (a wallet that is not explained is turnover to ask about, not a lie)
+      unresolved: unresolved.filter((u) => !u.startsWith('Said ₱') && !u.startsWith(WALLET_LINE_START)),
       nameMismatch,
       history: ev.history,
       editedProof: ev.editedProof,

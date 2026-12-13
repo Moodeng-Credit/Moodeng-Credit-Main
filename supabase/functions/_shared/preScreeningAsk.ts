@@ -366,6 +366,12 @@ async function intakeProofAsk(svc: SupabaseClient, row: Row): Promise<FollowupQu
  * what they said gets ONE question (what the money is for, how much they keep), at most once per pre-screening.
  * Null otherwise, and for rows without the income questions. Never throws.
  */
+/** The income interview for this pre-screening: is it asking on Messenger now, and has it put the wallet question. */
+async function interviewWallet(svc: SupabaseClient, id: string): Promise<{ asking: boolean; asked: boolean }> {
+   const { data } = await svc.from('intake_interviews').select('state, messenger').eq('pre_screening_id', id).maybeSingle();
+   const iv = data as { state?: { contras?: Record<string, unknown> } | null; messenger?: { active?: boolean } | null } | null;
+   return { asking: Boolean(iv?.messenger?.active), asked: Boolean(iv?.state?.contras?.wallet_turnover) };
+}
 async function intakeWalletAsk(svc: SupabaseClient, row: Row): Promise<FollowupQuestion | null> {
    try {
       const asked = [...(row.followup_questions ?? []).map((q) => q.en), ...earlierRounds(row.asks).flatMap((r) => r.questions)];
@@ -373,7 +379,11 @@ async function intakeWalletAsk(svc: SupabaseClient, row: Row): Promise<FollowupQ
       const { data } = await svc.from('pre_screenings').select('intake_flow, intake, intake_reads').eq('id', row.id).maybeSingle();
       const r = data as { intake_flow?: boolean; intake?: IntakeAnswers | null; intake_reads?: IntakeReads | null } | null;
       if (!r?.intake_flow) return null;
-      return intakeWallet(r.intake, r.intake_reads, row.grade?.income?.read as never).ask;
+      const ask = intakeWallet(r.intake, r.intake_reads, row.grade?.income?.read as never).ask;
+      // The income interview asks it as one of its own questions (intakeInterviewSignals 'wallet_turnover'): once it
+      // has, it is not asked again here, whatever they answered (no clear answer = a person decides, on its card).
+      if (ask && (await interviewWallet(svc, row.id)).asked) return null;
+      return ask;
    } catch (err) {
       console.error('pre-screening ask: wallet question failed', err instanceof Error ? err.message : err);
       return null;
@@ -851,7 +861,8 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
       if (!row.followup_sent_at && (await intakeWalletAsk(svc, row))) {
          await autoAskIfWeak(svc, id, card, { force: `${row.score}/100, but the wallet shows far more money than they said` });
          // Nothing went out (no Messenger, the AI was down): said under the card, so it never just sits there.
-         if (!(await loadRow(svc, id))?.followup_sent_at)
+         // (Not when the income interview took it: that asks on Messenger itself and posts its own lines.)
+         if (!(await loadRow(svc, id))?.followup_sent_at && !(await interviewWallet(svc, id).catch(() => ({ asking: true }))).asking)
             await sendTelegramMessage(
                card.chat,
                '⏸ Not auto-approved: a business / pass-through wallet with far more money in than they said, and the question about it has not gone out on Messenger. Your call: ✅ or ❌ on the card, or 💬 Ask more.',
