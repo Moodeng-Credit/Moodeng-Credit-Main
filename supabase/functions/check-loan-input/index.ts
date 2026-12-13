@@ -7,6 +7,7 @@ import { readIntakeUpload } from '../_shared/intakeRead.ts';
 import { handleInterviewKind, INTERVIEW_KINDS } from '../_shared/intakeInterviewWire.ts'; // HOOK: income interview
 import { readStatementFiles, STATEMENT_KINDS, statementDeps } from '../_shared/statementRead.ts'; // HOOK: statement step
 import { EVIDENCE_CARD_KINDS, evidenceCardDeps, readEvidenceCard } from '../_shared/evidenceCardRead.ts'; // HOOK: dashboard cards
+import { INCOME_DOC_PASSWORD_KINDS, incomeDocPasswordDeps, tryIncomeDocPassword } from '../_shared/incomeDocPassword.ts'; // HOOK: locked PDF password
 import { coachAnswer, coachClip, coachDoc, planJob, planMoney, sendHelp } from '../_shared/prescreenV2.ts';
 import { LOAN_REASON_GUIDE } from './loanReasonGuide.ts';
 
@@ -432,6 +433,17 @@ const handleEvidenceCard = async (req: Request, body: Record<string, unknown>) =
    return jsonResponse(await readEvidenceCard(evidenceCardDeps(createClient(url, key), Deno.env.get('DEEPSEEK_API_KEY')), userId, body));
 };
 
+// HOOK locked PDF password (_shared/incomeDocPassword.ts): the password typed on /documents for the caller's own
+// proof-of-income PDF. Always 200 when signed in, so the phone can tell "wrong password" from "try again".
+const handleIncomeDocPassword = async (req: Request, body: Record<string, unknown>) => {
+   const userId = callerUserId(req);
+   if (!userId) return jsonResponse({ ok: false, error: 'sign_in' }, 401);
+   const url = Deno.env.get('SUPABASE_URL');
+   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+   if (!url || !key) return jsonResponse({ ok: false, error: 'failed' }, 500);
+   return jsonResponse(await tryIncomeDocPassword(incomeDocPasswordDeps(createClient(url, key), Deno.env.get('DEEPSEEK_API_KEY')), userId, body));
+};
+
 serve(async (req) => {
    if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
@@ -448,6 +460,8 @@ serve(async (req) => {
          if (peek && typeof peek.kind === 'string' && STATEMENT_KINDS.has(peek.kind)) return await handleStatement(req, peek);
          // HOOK dashboard cards: read the bill / GScore photo an approved borrower just sent.
          if (peek && typeof peek.kind === 'string' && EVIDENCE_CARD_KINDS.has(peek.kind)) return await handleEvidenceCard(req, peek);
+         // HOOK locked PDF password: try what they typed on /documents on their own locked PDF.
+         if (peek && typeof peek.kind === 'string' && INCOME_DOC_PASSWORD_KINDS.has(peek.kind)) return await handleIncomeDocPassword(req, peek);
       }
       const apiKey = Deno.env.get('DEEPSEEK_API_KEY');
       // Fail open — if the key isn't configured, never block a borrower's input.

@@ -1,6 +1,6 @@
 import { extractText, getDocumentProxy } from 'npm:unpdf@1.8.1';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine } from './pdfUnlock.ts';
+import { loadPasswordAccount, opensWith, unlockLockedPdfs, unlockTeamLine } from './pdfUnlock.ts';
 
 import { postDiscord } from './discord.ts';
 import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
@@ -1348,7 +1348,7 @@ export type ResendReason = 'password_protected' | 'scanned_pdf' | 'unsupported_f
 /** What the borrower is told to fix, in their words. */
 export const RESEND_TEXT: Record<ResendReason, string> = {
    password_protected:
-      'Your PDF is locked with a password, so we can’t open it. Unlock it for free at https://www.ilovepdf.com/unlock_pdf (open it in Chrome) and send it again — or reply in our Messenger chat with the password, or send screenshots of your history instead.',
+      'Your PDF is locked with a password, so we can’t open it. Tap the button and type the PDF’s password on the Moodeng website. Please don’t send the password in chat. Don’t know it? Send screenshots of your history instead.',
    scanned_pdf: 'We couldn’t read your PDF. Please send screenshots of your history instead.',
    unsupported_file: 'We couldn’t open that photo type. Please send a screenshot or a JPG/PNG photo instead.',
    unreadable: 'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.',
@@ -2771,7 +2771,13 @@ export const chatAndDefinitions = (rows: unknown): { chat: { value: string } | n
 };
 
 /** One send end to end: ping the team, read it, check it, save the result, reply under the ping. */
-export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string, apiKey: string | null | undefined) => {
+export const analyseIncomeDocument = async (
+   supabase: SupabaseClient,
+   id: string,
+   apiKey: string | null | undefined,
+   /** `typedPassword`: what they typed on /documents for a locked PDF (incomeDocPassword.ts). This one read only, in memory. */
+   opts: { typedPassword?: string } = {}
+) => {
    const startedAt = Date.now();
    const { data: row, error: rowError } = await supabase
       .from('income_documents')
@@ -3063,15 +3069,25 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    const passwords: Record<string, string> = {};
    if (lockedFiles.length) {
       const opened = await unlockLockedPdfs(lockedFiles, () => true, await loadPasswordAccount(supabase, row.user_id), 'unknown');
+      // The password they typed on /documents opens what the published rules did not.
+      let typedOpened = false;
+      let stillLocked = 0;
       for (const f of lockedFiles) {
-         const pw = opened.passwords[f.name];
-         if (!pw) continue;
+         let pw: string | undefined = opened.passwords[f.name];
+         if (!pw && opts.typedPassword && (await opensWith(f.bytes, opts.typedPassword))) {
+            pw = opts.typedPassword;
+            typedOpened = true;
+         }
+         if (!pw) {
+            stillLocked++;
+            continue;
+         }
          passwords[f.name] = pw;
          pdfs.push(f.info);
          loaded.push({ name: f.name, mime: f.mime, bytes: f.bytes });
       }
-      locked = opened.stillLocked.length > 0;
-      unlockLine = unlockTeamLine(opened.unlock ?? (Object.keys(passwords).length ? null : 'failed'));
+      locked = stillLocked > 0;
+      unlockLine = unlockTeamLine(typedOpened ? 'typed' : (opened.unlock ?? (Object.keys(passwords).length ? null : 'failed')));
    }
 
    if (announced) await sendFiles();
@@ -3768,7 +3784,8 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
          next: status?.next ?? null
       });
    }
-   const button = toSend ? 'Send my request' : kind === 'approved' ? 'Open Moodeng' : 'Send again';
+   // A locked PDF: the button opens /documents, where the password box is (never typed in chat).
+   const button = toSend ? 'Send my request' : kind === 'approved' ? 'Open Moodeng' : row.resend_reason === 'password_protected' ? 'Type the password' : 'Send again';
    const sent: string[] = [];
 
    try {
