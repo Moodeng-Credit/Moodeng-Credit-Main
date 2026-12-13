@@ -9,12 +9,20 @@ import { incomeParts, type IncomeView, parseScanFacts, payslipAddsUp, typeLabel 
 
 // The borrower scorecard (call sheet + Admin → Users → a person): every part of a borrower as a number 0-100 with one
 // colour rule, the owner's three musts on top (no gambling, job and income held, ambition), and a small polygon.
-// Team only: never shown to a borrower, never stored, and nothing (no rule, limit or decision) reads it.
+// Team only: never shown to a borrower, and nothing (no rule, limit or decision) reads it. The numbers (not the
+// facts) are saved to public.borrower_scorecards by the admin browser so the Users tab can sort by them
+// (scorecardStore.ts); these rules stay the only place they are worked out.
 //
 // Every number comes from data the admin already loads: the dossier (admin_user_dossier), the evidence record
 // (evidenceApi.ts → claims.ts / teamView.ts), the income_documents rows and the live risk checks. `null` means
 // "not seen yet": never zero, drawn grey, left out of the polygon. Higher is always better. Pure: no I/O, no clock
 // (the caller passes `now`), no React.
+
+/**
+ * Which version of these rules made a stored number (public.borrower_scorecards.rules_version). Raise it by one
+ * whenever a rule that changes a number changes, so every stored row counts as out of date and is worked out again.
+ */
+export const SCORECARD_RULES_VERSION = 1;
 
 export type Band = 'good' | 'check' | 'weak' | 'none';
 
