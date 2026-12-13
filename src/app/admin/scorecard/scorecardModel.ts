@@ -139,7 +139,7 @@ export interface Scorecard {
    verdict: Verdict | null;
    /** Show the verdict chip: never "Go" next to a weak must. */
    showVerdict: boolean;
-   /** Labels of the musts scoring under 50. */
+   /** The musts scoring under 50, as the chip names them (WEAK_NAME). */
    weakMusts: string[];
    musts: ScoreCell[];
    groups: Array<{ key: Exclude<CellGroup, 'musts'>; label: string; cells: ScoreCell[] }>;
@@ -234,17 +234,32 @@ function gamblingCell(d: Dossier | null, claims: Claim[], docs: ScorecardIncomeD
    if (doc) sources.push(doc);
    // The LOWEST source wins (the first one on a tie).
    let best = sources.reduce<Source | null>((low, s) => (!low || s.score < low.score ? s : low), null);
-   // A 🎰 line on the newest graded pre-screening that has one: caps the number at 50, never below (spec: it can
-   // fire on game money too, and gaming is not gambling).
-   const line = (d?.prescreens ?? [])
-      .filter(isGraded)
-      .map((p) => (p.flags ?? []).find((f) => typeof f === 'string' && f.trimStart().startsWith('🎰')))
-      .find((f): f is string => Boolean(f));
-   if (line && (!best || best.score > 50)) best = { score: 50, fact: stripEmoji(line) };
+   // 🎰 lines on the newest graded pre-screening that has any (statementGambling.ts, freetimeGambling.ts):
+   //   "Gambling in their statement: …" = betting lines found in the history they sent: 0, like any other finding;
+   //   "… couldn't …" (a screenshot the check could not read, a locked PDF) = not a finding: the number stays and
+   //   the line says the check was not complete;
+   //   any other 🎰 line (their answers: betting or game money) caps the number at 50, never below: gaming is not
+   //   gambling.
+   const lines =
+      (d?.prescreens ?? [])
+         .filter(isGraded)
+         .map((p) => (p.flags ?? []).filter((f): f is string => typeof f === 'string' && f.trimStart().startsWith('🎰')))
+         .find((fs) => fs.length > 0) ?? [];
+   let unread: string | null = null;
+   for (const raw of lines) {
+      const text = stripEmoji(raw);
+      if (/^gambling in their statement/i.test(text)) {
+         if (!best || best.score > 0) best = { score: 0, fact: text };
+      } else if (/couldn[’']t/i.test(text)) {
+         unread = 'the gambling check could not read every file';
+      } else if (!best || best.score > 50) {
+         best = { score: 50, fact: text };
+      }
+   }
    // Betting apps seen on the phone: a team flag only (claims.ts), never moves the number.
    const appsFlag = claimOf(claims, 'apps')?.flags.find((f) => f.startsWith('Betting app on phone:'));
    const apps = appsFlag ? `betting app on phone: ${appsFlag.slice('Betting app on phone:'.length).trim()}` : null;
-   const fact = [best?.fact ?? 'No money history read yet', apps].filter(Boolean).join(' · ');
+   const fact = [best?.fact ?? 'No money history read yet', unread, apps].filter(Boolean).join(' · ');
    return cell('gambling', 'No gambling', 'musts', best?.score ?? null, fact);
 }
 
@@ -485,7 +500,10 @@ export const GROUP_LABEL: Record<Exclude<CellGroup, 'musts'>, string> = {
    record: 'Track record'
 };
 
-/** "Weak must: No gambling" / "Weak musts: No gambling, Ambition"; null when none. Pure. */
+/** The chip names what is weak, so "No gambling" reads as "Gambling" there. */
+export const WEAK_NAME: Record<string, string> = { gambling: 'Gambling', job: 'Job and income', ambition: 'Ambition' };
+
+/** "Weak must: Gambling" / "Weak musts: Gambling, Ambition"; null when none. Pure. */
 export const weakMustText = (labels: string[]): string | null =>
    labels.length ? `${labels.length === 1 ? 'Weak must' : 'Weak musts'}: ${labels.join(', ')}` : null;
 
@@ -504,7 +522,7 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
    const cells = [...musts, ...money, ...answers, ...person, ...record];
    const get = (k: CellKey) => cells.find((c) => c.key === k)?.score ?? null;
 
-   const weakMusts = musts.filter((c) => c.score != null && c.score < 50).map((c) => c.label);
+   const weakMusts = musts.filter((c) => c.score != null && c.score < 50).map((c) => WEAK_NAME[c.key] ?? c.label);
    const verdict = risk?.rule_verdict ?? null;
 
    const u = d?.user;

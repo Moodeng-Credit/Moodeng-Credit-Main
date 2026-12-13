@@ -254,13 +254,16 @@ describe('must 1: no gambling', () => {
       expect(cellOf(card, 'gambling').score).toBeNull();
    });
 
-   it('a 🎰 pre-screening line caps the number at 50, gives 50 alone, and never lowers it under another source', () => {
-      const line = '🎰 Gambling in their statement: TestGameZone ×4 (4 lines)';
+   it('a 🎰 "in their answers" pre-screening line caps the number at 50, gives 50 alone, and never lowers it under another source', () => {
+      const line = '🎰 Betting / game money in their answers: earns from online games';
       const capped = build({
          dossier: dossier({ prescreens: [graded({ flags: [line] })] }),
          evidence: evidence({ statements: [statement()] })
       });
-      expect(cellOf(capped, 'gambling')).toMatchObject({ score: 50, fact: 'Gambling in their statement: TestGameZone ×4 (4 lines)' });
+      expect(cellOf(capped, 'gambling')).toMatchObject({
+         score: 50,
+         fact: 'Betting / game money in their answers: earns from online games'
+      });
       const alone = build({ dossier: dossier({ prescreens: [graded({ flags: [line] })] }) });
       expect(cellOf(alone, 'gambling').score).toBe(50);
       const lower = build({
@@ -268,6 +271,36 @@ describe('must 1: no gambling', () => {
          evidence: evidence({ statements: [statement({ bet_total_php: 500 })] })
       });
       expect(cellOf(lower, 'gambling').score).toBe(0);
+   });
+
+   it('a 🎰 "in their statement" pre-screening line is a finding: 0, even beside a clean statement or an answers line', () => {
+      const found = '🎰 Gambling in their statement: TestGameZone ×4 (4 lines)';
+      const alone = build({ dossier: dossier({ prescreens: [graded({ flags: [found] })] }) });
+      expect(cellOf(alone, 'gambling')).toMatchObject({ score: 0, fact: 'Gambling in their statement: TestGameZone ×4 (4 lines)' });
+      const besideClean = build({
+         dossier: dossier({ prescreens: [graded({ flags: ['🎰 Betting / game money in their answers: x', found] })] }),
+         evidence: evidence({ statements: [statement()] })
+      });
+      expect(cellOf(besideClean, 'gambling').score).toBe(0);
+   });
+
+   it('a 🎰 "could not check" pre-screening line is not a finding: the number stays, the line says the check was not complete', () => {
+      for (const note of [
+         '🎰 Gambling check couldn’t read every screenshot: look at the history yourself',
+         '🎰 A locked PDF couldn’t be checked for gambling'
+      ]) {
+         const alone = build({ dossier: dossier({ prescreens: [graded({ flags: [note] })] }) });
+         expect(cellOf(alone, 'gambling')).toMatchObject({
+            score: null,
+            fact: 'No money history read yet · the gambling check could not read every file'
+         });
+         const clean = build({
+            dossier: dossier({ prescreens: [graded({ flags: [note] })] }),
+            evidence: evidence({ statements: [statement()] })
+         });
+         expect(cellOf(clean, 'gambling').score).toBe(100);
+         expect(cellOf(clean, 'gambling').fact).toContain('could not read every file');
+      }
    });
 
    it('a 🎰 line on a pre-screening that is not graded yet does not count', () => {
@@ -632,7 +665,7 @@ describe('header', () => {
       expect(cellOf(go, 'gambling').score).toBe(0);
       expect(go.verdict).toBe('go');
       expect(go.showVerdict).toBe(false);
-      expect(weakMustText(go.weakMusts)).toBe('Weak must: No gambling');
+      expect(weakMustText(go.weakMusts)).toBe('Weak must: Gambling');
       const careful = build({ ...gambler, risk: risk([], 'careful') });
       expect(careful.showVerdict).toBe(true);
       expect(build({ risk: risk([], 'go') }).showVerdict).toBe(true);
@@ -643,7 +676,7 @@ describe('header', () => {
          call_screenings: [{ answers: { ambition: 1 }, created_at: iso(DAY) } as unknown as Dossier['call_screenings'][number]]
       });
       const card = build({ dossier: d, evidence: evidence({ statements: [statement({ bet_total_php: 900 })] }) });
-      expect(weakMustText(card.weakMusts)).toBe('Weak musts: No gambling, Ambition');
+      expect(weakMustText(card.weakMusts)).toBe('Weak musts: Gambling, Ambition');
       expect(weakMustText([])).toBeNull();
    });
 

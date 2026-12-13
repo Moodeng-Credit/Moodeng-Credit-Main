@@ -308,20 +308,22 @@ export default function BorrowerScorecard({
       return () => ro.disconnect();
    }, []);
 
-   const card = useMemo(
-      () =>
-         loaded
-            ? buildScorecard({
-                 dossier: loaded.dossier,
-                 evidence: loaded.evidence,
-                 incomeDocs: loaded.docs,
-                 risk: loaded.risk,
-                 ambitionOverride,
-                 now: Date.now()
-              })
-            : null,
-      [loaded, ambitionOverride]
-   );
+   const card = useMemo(() => {
+      if (!loaded) return null;
+      // A surprise in one person's data must never take the call sheet or the user page down with it.
+      try {
+         return buildScorecard({
+            dossier: loaded.dossier,
+            evidence: loaded.evidence,
+            incomeDocs: loaded.docs,
+            risk: loaded.risk,
+            ambitionOverride,
+            now: Date.now()
+         });
+      } catch {
+         return 'failed' as const;
+      }
+   }, [loaded, ambitionOverride]);
 
    return (
       <section className="rounded-2xl border border-[#2a1453] bg-[#14062b] p-4 text-white" data-testid="borrower-scorecard" ref={ref}>
@@ -329,6 +331,13 @@ export default function BorrowerScorecard({
             <>
                <p className="text-base font-black">Scorecard</p>
                <Skeleton />
+            </>
+         ) : card === 'failed' ? (
+            <>
+               <p className="text-base font-black">Scorecard</p>
+               <p className="mt-1 text-xs text-[#cfc6dd]" data-testid="scorecard-failed">
+                  Could not work out the numbers for this person. Everything below is unchanged.
+               </p>
             </>
          ) : (
             <>
