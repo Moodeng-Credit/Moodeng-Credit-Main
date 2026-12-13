@@ -19,7 +19,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { withToday } from './aiToday.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
 import { type DocKind, docKindOf } from './docKind.ts';
-import { tellsWhy } from './photoNotProofWhy.ts';
+import { photoKindOf, tellsWhy } from './photoNotProofWhy.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 export const WINDOW_DAYS = 14;
@@ -121,7 +121,7 @@ What we want from a borrower is a list of money coming in: the wallet's or bank'
 
 Write two kinds of lessons.
 
-1. "wording": what to tell the NEXT borrower who sends the same wrong thing. Only for a specific, recognisable thing that at least ${MIN_PEOPLE} different people sent and that the general answer ("This is not proof of income… open GCash → Transactions → screenshot every page for the last 30 days") does not explain well. Each has:
+1. "wording": what to tell the NEXT borrower who sends the same wrong thing. Not for a single receipt, a QR code, an ID or a bill: those already get an exact answer. Only for a specific, recognisable thing that at least ${MIN_PEOPLE} different people sent and that the general answer ("This is not proof of income… open GCash → Transactions → screenshot every page for the last 30 days") does not explain well. Each has:
    - pattern: a few words naming the thing, for the team.
    - match: 1 to 4 lowercase phrases, each at least 6 letters, that appear in the reader_reasons of that group and in nothing else (for example "request transaction history", "gscore"). The lesson is used only when the reader's reason contains one of them, so make them specific.
    - what: one sentence saying what the photo is. In English (en), Tagalog (fil) and Indonesian (id). At most 110 characters each.
@@ -159,6 +159,9 @@ const matchOf = (v: unknown): string[] =>
       .filter((p) => p.length >= 6 && p.length <= 60 && !TOO_BROAD.test(p) && !/\d/.test(p))
       .slice(0, 4);
 
+/** Kinds the fixed reply answers only in general terms: where a lesson can add something. */
+const VAGUE_KINDS = new Set<DocKind>(['home', 'other']);
+
 /** Does a live lesson apply to this reader's reason? First match wins (newest first). Pure. */
 export const lessonFor = (reason: string | null | undefined, lessons: WordingLesson[]): WordingLesson | null => {
    const r = String(reason ?? '').toLowerCase().replace(/\s+/g, ' ');
@@ -184,7 +187,11 @@ export const toProposals = (
    const str = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '');
    // Only sends a lesson could ever answer: the reply looks one up when someone was asked for proof and the photo
    // is not a Moodeng screen, an error, a chat or a selfie (those keep the thank-you).
-   const reasons = rows.filter((x) => x.channel !== 'messenger_unasked' && tellsWhy(x.reason)).map((x) => ({ who: x.who, text: scrubReason(x.reason).toLowerCase() }));
+   // And only where the fixed reply is vague ("home screen", "not proof of income"): a single receipt, a QR code,
+   // an ID or a bill already gets an exact answer, and the first dry run (2026-12-13) proposed that answer again.
+   const reasons = rows
+      .filter((x) => x.channel !== 'messenger_unasked' && tellsWhy(x.reason) && VAGUE_KINDS.has(photoKindOf(x.reason)))
+      .map((x) => ({ who: x.who, text: scrubReason(x.reason).toLowerCase() }));
    // Retired lessons keep their phrases: a retire (by the team or by the numbers) is not undone the next morning.
    const taken = new Set(existing.flatMap((l) => matchOf((l.evidence ?? {}).match)));
    const liveWording = existing.filter((l) => l.area === 'upload_wording' && l.status === 'live').length;
