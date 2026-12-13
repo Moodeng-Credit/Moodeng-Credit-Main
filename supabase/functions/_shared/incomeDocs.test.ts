@@ -993,6 +993,33 @@ Deno.test('gambling: the borrower\'s own surname is not a casino', () => {
    assertEquals(gamblingFlag(doc, GAMBLING_SEED)?.detail, '🎰 Gambling in the history: 1 line (casino 1). PHP 900 in.');
 });
 
+Deno.test("gambling: every name on George's list of 2026-12-13 matches, short or spaced", () => {
+   const lines: Array<[string, string]> = [
+      ['Payment to NUSTAR', 'NuStar'],
+      ['Cash In via NuStar Online', 'Nustar Online'],
+      ['Payment to ArionPlay', 'ArionPlay'],
+      ['Payment to Solaire Online', 'Solaire Online'],
+      ['Payment to Game Zone', 'GameZone'],
+      ['Cash In via Bingo Plus', 'BingoPlus'],
+      ['Payment to OK Bet', 'OKBet'],
+      ['Received GCash from GAMEMASTER', 'Gamemaster'],
+      ['Received GCash from Gamemaster Integrated Inc', 'Gamemaster Integrated'],
+      ['Payment to PlayZone', 'Play Zone'],
+      ['Cash in from PT GAMING', 'PT Gaming'],
+      ['Payment to Playtime', 'PlayTime'],
+      ['Payment to PINDUODUO', 'Pinduoduo'],
+      ['Received GCash from PLAYMATE', 'Playmate'],
+      ['Received GCash from Playmate Leisure Inc', 'Playmate Leisure'],
+      // Known side effect of matching whatever the spacing: two words that join into a name count too.
+      ['Payment to Game Master Hobby Shop', 'Gamemaster']
+   ];
+   for (const [line, name] of lines) assertEquals(gamblingName(line, GAMBLING_SEED), name, line);
+   // Look-alikes stay clean.
+   for (const line of ['Payment to Nu Skin', 'Payment to Star Appliance', 'Payment to Games Mastery Cafe', 'Transfer to Arion Reyes']) {
+      assertEquals(gamblingName(line, GAMBLING_SEED), null, line);
+   }
+});
+
 Deno.test('gambling: the three new names match, a look-alike does not, and an old team list still gets them', () => {
    assertEquals(gamblingName('Payment to Play Zone', GAMBLING_SEED), 'Play Zone');
    assertEquals(gamblingName('Payment to PLAYZONE', GAMBLING_SEED), 'Play Zone');
