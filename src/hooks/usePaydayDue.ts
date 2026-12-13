@@ -36,8 +36,9 @@ const previewOverride = (): PaydayDue | null => {
    return parsePaydayDue({ on: true, paydays: (q.get('paydays') ?? '').split(',').filter(Boolean), exact: q.get('payday_exact') === '1' });
 };
 
-export const usePaydayDue = (enabled: boolean): PaydayDue | null => {
-   const [value, setValue] = useState<PaydayDue | null>(null);
+/** undefined while the first read is still running (the request form holds its automatic send until it settles). */
+export const usePaydayDue = (enabled: boolean): PaydayDue | null | undefined => {
+   const [value, setValue] = useState<PaydayDue | null | undefined>(undefined);
    useEffect(() => {
       if (!enabled) return;
       const preview = previewOverride();

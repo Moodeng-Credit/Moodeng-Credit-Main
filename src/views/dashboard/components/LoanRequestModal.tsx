@@ -1991,7 +1991,10 @@ export default function LoanRequestModal({
    // Payday + 1 (George, 2026-12-13; 20261213120000_payday_plus_one): the loan is due the day after their payday.
    // The server says what it knows (exact day(s), or the pre-screening's 15th/last day); without an exact answer
    // the form asks "Your payday?" once (PaydayPicker) and saves it to users.payday_days. null info = switch off.
-   const paydayInfo = usePaydayDue(isOpen && !isIdLoan);
+   const paydayRead = usePaydayDue(isOpen && !isIdLoan);
+   const paydayInfo = paydayRead ?? null;
+   // Still reading: the automatic send (back from /documents) waits, so the 2 parts it sends are the ones shown.
+   const paydayPending = paydayRead === undefined;
    const [pickedPaydays, setPickedPaydays] = useState<number[] | null>(null);
    useEffect(() => {
       if (!isOpen) setPickedPaydays(null);
@@ -2270,6 +2273,8 @@ export default function LoanRequestModal({
       // Back from /documents: wait for a fresh read of their proof of income. The cached one is from
       // before they sent it and would bounce them straight back to "Show us your income first".
       if (!incomeDocFacts.fresh) return;
+      // And for their payday (the due date and the first of 2 parts come from it).
+      if (paydayPending) return;
       autoSubmittedRef.current = true;
       onAutoSubmitStarted?.();
       // They answered the "a little low" question before the ID check (or weren't asked) — don't
@@ -2285,6 +2290,7 @@ export default function LoanRequestModal({
       isVerified,
       loanAmount,
       onAutoSubmitStarted,
+      paydayPending,
       reason,
       totalRepaymentAmount
    ]);

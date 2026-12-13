@@ -4,7 +4,8 @@
 --
 --   * users.payday_days: their payday(s) as days of the month, 1 or 2 of them (31 = the last day of the month).
 --     NULL = never asked. '{}' = "My pay day changes" (asked; no fixed day, the loan stays 30 days).
---     Written only through public.set_my_payday (the borrower, for themselves) and the service role.
+--     The form writes it through public.set_my_payday (the borrower, for themselves); the check constraint holds
+--     any other write too (borrowers keep their table-level update on their own row).
 --   * app_private.payday_days: the exact days first; then the pre-screening answer ('d1530' = 15th + last day,
 --     'end' = last day); nothing else. The old range end (users.payday_end) is no longer read as a payday.
 --   * app_private.payday_due_at: the LATEST payday + 1 that is 7..40 days out (Manila dates), the borrower's pick

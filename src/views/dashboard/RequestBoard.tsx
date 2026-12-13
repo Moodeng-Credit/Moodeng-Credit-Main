@@ -663,7 +663,11 @@ function RequestBoard$() {
    // When their salary comes in ('YYYY-MM-DD', '' = not answered, 'none' = no fixed pay day). Saved as loans.salary_day.
    const [salaryDay, setSalaryDay] = useState('');
    // Their payday day(s) as the request form uses them ([] = none): the first of 2 parts lands on a payday + 1.
-   const [paydays, setPaydays] = useState<number[]>([]);
+   // A ref, set as soon as the form knows: the automatic send can run before a state update would re-render here.
+   const paydaysRef = useRef<number[]>([]);
+   const setPaydays = useCallback((next: number[]) => {
+      paydaysRef.current = next;
+   }, []);
    // Indonesia track: the fixed rupiah total (loans.repay_idr). totalRepaymentAmount follows it at today's rate.
    const [repayIdr, setRepayIdr] = useState('');
    const [reason, setReason] = useState('');
@@ -1876,7 +1880,7 @@ function RequestBoard$() {
          // "In 2 parts": half back on a payday + 1 near halfway (else halfway), half on the date. Only where the form offered it.
          const repaymentSchedule =
             payInParts && !isIdPegged && canSplitRepayment(parsedLoanAmount, today, days.slice(0, 10))
-               ? buildPaydaySplit(parsedRepaymentAmount, today, days.slice(0, 10), paydays)
+               ? buildPaydaySplit(parsedRepaymentAmount, today, days.slice(0, 10), paydaysRef.current)
                : undefined;
 
          // Fee discount (spec 6k): if the form showed a smaller fee, make sure it is still theirs before sending.
