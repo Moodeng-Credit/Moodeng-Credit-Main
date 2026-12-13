@@ -485,3 +485,44 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
       return !error;
    }
 });
+
+/**
+ * How long the statement reader takes on one stored file, with a page limit of your choosing. Writes nothing and
+ * messages nobody: kyc-cross-check {"statement_bench": {"bucket": "income-docs", "path": "...", "max_pages": 100}}.
+ * For deciding STATEMENT_MAX_PAGES (the borrower's app waits READ_TIMEOUT_MS = 90 s for a read).
+ */
+export async function statementBench(svc: SupabaseClient, apiKey: string | undefined, o: { bucket?: unknown; path?: unknown; max_pages?: unknown; timeout_ms?: unknown }) {
+   const bucket = o.bucket === 'pre-screenings' ? 'pre-screenings' : 'income-docs';
+   if (typeof o.path !== 'string' || !o.path || !apiKey) return { ok: false, error: 'path and reader key needed' };
+   const maxPages = Number.isInteger(o.max_pages) && Number(o.max_pages) > 0 ? Number(o.max_pages) : STATEMENT_MAX_PAGES;
+   const t0 = Date.now();
+   const file = await svc.storage.from(bucket).download(o.path);
+   if (file.error || !file.data) return { ok: false, error: 'download failed' };
+   const bytes = new Uint8Array(await file.data.arrayBuffer());
+   const opened = await openPdfWithUnpdf(bytes);
+   const t1 = Date.now();
+   let failedPages = 0;
+   const r = await readIncomeDoc(apiKey, [{ name: 'file-1.pdf', mime: 'application/pdf', bytes }], {
+      note: STATEMENT_NOTE,
+      maxPages,
+      feature: 'statement_bench',
+      ...(Number(o.timeout_ms) > 0 ? { batchTimeoutMs: Number(o.timeout_ms) } : {}),
+      onPagesFailed: (n) => {
+         failedPages += n;
+      }
+   }).catch((err) => ({ read: null, doc: null, error: err instanceof Error ? err.message : String(err) }));
+   const rows = r.doc?.transactions ?? [];
+   return {
+      ok: true,
+      pages: opened.ok ? opened.pages : null,
+      max_pages: maxPages,
+      open_ms: t1 - t0,
+      read_ms: Date.now() - t1,
+      readable: r.read?.readable ?? false,
+      problem: r.read?.problem ?? (r as { error?: string }).error ?? null,
+      rows: rows.length,
+      pages_with_rows: new Set(rows.map((t) => t.page)).size,
+      failed_pages: failedPages,
+      period: [r.read?.period_start ?? null, r.read?.period_end ?? null]
+   };
+}

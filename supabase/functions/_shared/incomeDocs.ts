@@ -1460,6 +1460,13 @@ export type PdfOpen = {
    feature?: string;
    /** income_definitions setting on (incomeDefinitions.ts): the reader's system prompt ends with the definitions. */
    definitions?: boolean;
+   /**
+    * Long statements (statementRead.ts): the longest one model call may take, and what to do when a batch of pages
+    * fails or runs out of time: with onPagesFailed given, the batch is left out (the callback gets its page count)
+    * and the rest is kept; only when every batch fails does the read throw. Absent = exactly as before.
+    */
+   batchTimeoutMs?: number;
+   onPagesFailed?: (pages: number) => void;
 };
 
 export type ChatPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail: 'high' } };
@@ -1869,7 +1876,7 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
          readerSystem(extraSystem, open.definitions),
          [...batch.flat(), { type: 'text', text: `Read ${of} as one person's proof of income. Keep the page numbers printed above each page. Reply in json.` }],
          16000,
-         { feature: open.feature ?? 'income_read' }
+         { feature: open.feature ?? 'income_read', ...(open.batchTimeoutMs ? { timeoutMs: open.batchTimeoutMs } : {}) }
       ).then((raw) => normalizeExtracted(raw, { scan: extraSystem.includes(SCAN_NOTE) }));
 
    // Up to 3 pages: one read, so the model sees them together. More (a long history, many screenshots
@@ -1889,13 +1896,20 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
          const page = (n: number) => (n >= 1 && n <= batch.length ? from + n : n);
          return [{ ...doc, transactions: doc.transactions.map((t) => ({ ...t, page: page(t.page) })), fields: doc.fields.map((f) => ({ ...f, page: page(f.page) })) }];
       } catch (err) {
-         if (!(err instanceof Error) || err.message !== TOO_LONG || batch.length < 2) throw err;
-         return (await Promise.all(batch.map((page, j) => readBatch(from + j, [page])))).flat();
+         if (err instanceof Error && err.message === TOO_LONG && batch.length >= 2) {
+            return (await Promise.all(batch.map((page, j) => readBatch(from + j, [page])))).flat();
+         }
+         if (!open.onPagesFailed) throw err;
+         console.warn('income read: pages left out', from + 1, batch.length, err instanceof Error ? err.message.slice(0, 120) : err);
+         open.onPagesFailed(batch.length);
+         return [];
       }
    };
    const batches: Array<Promise<Extracted[]>> = [];
    for (let i = 0; i < pages.length; i += 2) batches.push(readBatch(i, pages.slice(i, i + 2)));
-   return mergeExtracted((await Promise.all(batches)).flat());
+   const parts = (await Promise.all(batches)).flat();
+   if (!parts.length) throw new Error('no page could be read in time');
+   return mergeExtracted(parts);
 };
 
 /** What the pre-screening (no account yet, _shared/preScreening.ts) keeps from a proof-of-income read. */
@@ -1988,6 +2002,8 @@ export const readIncomeDoc = async (
          passwords: opts.passwords,
          maxPages: opts.maxPages,
          feature: opts.feature,
+         ...(opts.batchTimeoutMs ? { batchTimeoutMs: opts.batchTimeoutMs } : {}),
+         ...(opts.onPagesFailed ? { onPagesFailed: opts.onPagesFailed } : {}),
          ...(opts.definitions === true ? { definitions: true } : {})
       });
    } catch (err) {
