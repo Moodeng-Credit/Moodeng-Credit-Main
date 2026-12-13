@@ -6,7 +6,7 @@ import { fixedRepayment, PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing'
 import { checkLoanReason, type ReasonCheckLocale } from '@/lib/loanReasonCheck';
 import { checkReasonQuality } from '@/lib/reasonQuality';
 import { usePaydayDue } from '@/hooks/usePaydayDue';
-import { buildPaydaySplit } from '@/lib/paydayDates';
+import { buildPaydaySplit, splitFitsPaydays } from '@/lib/paydayDates';
 import { canSplitRepayment, formatMilestoneDay } from '@/lib/repaymentSchedule';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { Loan } from '@/types/loanTypes';
@@ -76,7 +76,7 @@ export default function EditLoanRequestModal({
    const amountOk =
       Number.isFinite(amountNum) && amountNum > 0 && amountNum <= originalAmount && Math.round(amountNum * 100) === amountNum * 100;
    const dayOk = Boolean(dueDay) && dueDay >= minDay && dueDay <= maxDay;
-   const splitAvailable = amountOk && dayOk && canSplitRepayment(amountNum, todayDay, dueDay);
+   const splitAvailable = amountOk && dayOk && canSplitRepayment(amountNum, todayDay, dueDay) && splitFitsPaydays(paydays, todayDay, dueDay);
    const splitOn = split && splitAvailable;
    const total = amountOk ? fixedRepayment(amountNum, { split: splitOn }) : null;
    const parts = splitOn && total ? buildPaydaySplit(total, todayDay, dueDay, paydays) : null;

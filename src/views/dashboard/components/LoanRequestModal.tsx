@@ -76,7 +76,17 @@ import {
    idUsdForIdr
 } from '@/lib/loanMarket';
 import { FIXED_TERM_DAYS, fixedRepayment, minimumRepayment, PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
-import { buildPaydaySplit, paydayBefore, paydayDueDay, paydayWindowFromDays, readPaydayWindow } from '@/lib/paydayDates';
+import {
+   buildPaydaySplit,
+   paydayBefore,
+   paydayDueDay,
+   paydayDueOptions,
+   paydayDueSuggestion,
+   paydayLabel,
+   paydayWindowFromDays,
+   readPaydayWindow,
+   splitFitsPaydays
+} from '@/lib/paydayDates';
 import {
    checkLoanReason,
    getCachedReasonVerdict,
@@ -2024,12 +2034,25 @@ export default function LoanRequestModal({
    const paydayNoFixed = asksPayday && (pickedPaydays ? pickedPaydays.length === 0 : paydayInfo?.exact === true && !paydayInfo.paydays.length);
    const paydayKnown = asksPayday && paydays.length > 0 && (pickedPaydays !== null || paydayInfo?.exact === true);
    const paydayDue = paydayDueDay(paydays, today);
+   // They may pick another day; a day that is not a payday + 1 gets one suggestion (George, 2026-12-13).
+   const paydayDueDays = paydayKnown ? paydayDueOptions(paydays, today) : [];
+   const paydaySuggestion = paydayKnown && selectedDate ? paydayDueSuggestion(paydays, today, selectedDate) : null;
+   const paydaySentence = (() => {
+      const label = paydayLabel(paydays);
+      if (!label) return '';
+      return `Your payday${paydays.length > 1 ? 's are' : ' is'} the ${label[0].toLowerCase()}${label.slice(1)}.`;
+   })();
    const paydaysKey = paydayDue ? paydays.join(',') : '';
    useEffect(() => {
       onPaydaysChange?.(paydaysKey ? paydaysKey.split(',').map(Number) : []);
    }, [paydaysKey, onPaydaysChange]);
    // "Pay in 2 parts" (loans over $60, at least 4 weeks): one loan, half back on a payday + 1 near halfway, half on the date.
-   const splitAvailable = !isIdLoan && Boolean(setPayInParts) && canSplitRepayment(Number(loanAmount), today, selectedDate);
+   // With a payday on file, only when that first part can go on a payday + 1 too (splitFitsPaydays).
+   const splitAvailable =
+      !isIdLoan &&
+      Boolean(setPayInParts) &&
+      canSplitRepayment(Number(loanAmount), today, selectedDate) &&
+      splitFitsPaydays(paydays, today, selectedDate);
    const splitOn = splitAvailable && payInParts;
    const splitPreview = (() => {
       const total = Number(totalRepaymentAmount);
@@ -2509,9 +2532,10 @@ export default function LoanRequestModal({
    // loans.salary_day: the payday the due date comes after ('none' = it changes, '' = not on a payday).
    useEffect(() => {
       if (!isOpen || !asksPayday) return;
-      const next = paydayNoFixed ? 'none' : paydayDue && selectedDate === paydayDue ? paydayBefore(paydayDue) : '';
+      const next = paydayNoFixed ? 'none' : paydayDueDays.includes(selectedDate) ? paydayBefore(selectedDate) : '';
       if (next !== salaryDay) setSalaryDay?.(next);
-   }, [isOpen, asksPayday, paydayNoFixed, paydayDue, selectedDate, salaryDay, setSalaryDay]);
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- paydayDueDays is rebuilt every render; paydaysKey stands for it
+   }, [isOpen, asksPayday, paydayNoFixed, paydayKnown, paydaysKey, today, selectedDate, salaryDay, setSalaryDay]);
    const openDateCalendar = () => {
       setCalendarMonth(selectedCalendarDate ?? todayDate);
       setIsCalendarOpen(true);
@@ -4108,11 +4132,36 @@ export default function LoanRequestModal({
                                           </button>
                                        </div>
                                        {termErrors.date ? <FieldError message={termErrors.date} /> : null}
-                                       <p className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
-                                          {paydayDue && selectedDate === paydayDue
-                                             ? `${pickedDays} days to pay: the day after your payday. On time = a bigger limit next time.`
-                                             : `${pickedDays} days to pay. On time = a bigger limit next time.`}
-                                       </p>
+                                       {paydaySuggestion ? (
+                                          <div
+                                             className="flex flex-col gap-md-1 rounded-md-input border border-md-yellow-700 bg-md-yellow-100 p-md-2"
+                                             data-testid="payday-date-advice"
+                                             role="status"
+                                          >
+                                             <p className="text-md-b2 font-semibold text-md-heading">{paydaySentence}</p>
+                                             <p className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
+                                                We recommend paying the day after, when your salary is in.
+                                             </p>
+                                             <button
+                                                className="self-start rounded-full border border-md-primary-1200 bg-md-neutral-100 px-md-3 py-md-1 text-md-b2 font-semibold text-md-primary-1200 transition duration-150 ease-out active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900"
+                                                data-testid="payday-date-use"
+                                                onClick={() => {
+                                                   pickDate(parseIsoDate(paydaySuggestion));
+                                                   setTermErrors((prev) => (prev.date ? { ...prev, date: undefined } : prev));
+                                                }}
+                                                type="button"
+                                             >
+                                                Use {formatMilestoneDay(paydaySuggestion)} ·{' '}
+                                                {Math.round(((parseIsoDate(paydaySuggestion) ?? todayDate).getTime() - todayDate.getTime()) / 86400000)} days
+                                             </button>
+                                          </div>
+                                       ) : (
+                                          <p className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
+                                             {paydayKnown && paydayDueDays.includes(selectedDate)
+                                                ? `${pickedDays} days to pay: the day after your payday. On time = a bigger limit next time.`
+                                                : `${pickedDays} days to pay. On time = a bigger limit next time.`}
+                                          </p>
+                                       )}
                                     </div>
 
                                     {splitAvailable ? (
@@ -4504,6 +4553,8 @@ export default function LoanRequestModal({
                      }
                      fixedWeeks
                      showOutsideDays
+                     modifiers={isIdLoan ? undefined : { payday: paydayDueDays.map((day) => parseIsoDate(day)).filter((d): d is Date => Boolean(d)) }}
+                     modifiersClassNames={{ payday: '[&>button]:ring-2 [&>button]:ring-inset [&>button]:ring-md-yellow-700 [&>button]:font-semibold' }}
                      components={{ Nav: EmptyCalendarNav }}
                      classNames={{
                         root: 'text-md-heading',
@@ -4522,6 +4573,12 @@ export default function LoanRequestModal({
                         disabled: '[&>button]:cursor-not-allowed [&>button]:text-md-neutral-600 [&>button]:opacity-40'
                      }}
                   />
+                  {!isIdLoan && paydayDueDays.length ? (
+                     <p className="mt-md-1 flex items-center gap-md-1 text-md-b3 text-md-neutral-1200" data-testid="payday-calendar-key">
+                        <span aria-hidden="true" className="inline-block h-4 w-4 rounded-md-md ring-2 ring-inset ring-md-yellow-700" />
+                        Day after your payday
+                     </p>
+                  ) : null}
                </div>
             </div>
          ) : null}

@@ -89,7 +89,7 @@ import { hasWalletAddressOnAccount } from '@/lib/walletProvider';
 import { formatPointsMajor } from '@/shared/points';
 import { fetchUser, fetchUserProfiles, updateBorrowerContext } from '@/store/slices/authSlice';
 import { recheckFeeDiscountBeforeSubmit } from '@/lib/feeDiscountApi';
-import { buildPaydaySplit } from '@/lib/paydayDates';
+import { buildPaydaySplit, splitFitsPaydays } from '@/lib/paydayDates';
 import { canSplitRepayment } from '@/lib/repaymentSchedule';
 import { createLoan, deleteLoan, fetchLoanRequestRepostStatus, fetchLoans, getLenderRepaidCount } from '@/store/slices/loanSlice';
 import { saveWhyNowAnswer, takePendingWhyNow, useWhyNowCard } from '@/lib/whyNow';
@@ -1879,7 +1879,10 @@ function RequestBoard$() {
 
          // "In 2 parts": half back on a payday + 1 near halfway (else halfway), half on the date. Only where the form offered it.
          const repaymentSchedule =
-            payInParts && !isIdPegged && canSplitRepayment(parsedLoanAmount, today, days.slice(0, 10))
+            payInParts &&
+            !isIdPegged &&
+            canSplitRepayment(parsedLoanAmount, today, days.slice(0, 10)) &&
+            splitFitsPaydays(paydaysRef.current, today, days.slice(0, 10))
                ? buildPaydaySplit(parsedRepaymentAmount, today, days.slice(0, 10), paydaysRef.current)
                : undefined;
 
