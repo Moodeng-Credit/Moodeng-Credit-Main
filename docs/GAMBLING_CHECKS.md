@@ -14,16 +14,20 @@ From George, 2026-12-13:
 - Bingo Plus
 - OK Bet
 - Gamemaster
-- PlayZone
+- Play Zone
+- PT Gaming
+- Playtime
+- PINDUODUO
+- Playmate
 
 Anything like these counts too: a casino, betting, e-sabong, bingo, lotto, slots, color game or e-games site,
 or the company behind one. Spelling and spacing don't matter ("BINGO PLUS", "bingoplus", "GameZone").
 
-The full list the checks use is longer (about 70 names). It lives in two places that must stay the same:
+The full list the checks use is longer. It is made of two parts, added together:
 
 - the team's list: `telegram_bot_settings.gambling_merchants` (a JSON list; a change is live at once, no deploy)
 - the built-in list: `GAMBLING_SEED` in `supabase/functions/_shared/intakeInterviewSignals.ts` and its copy
-  `src/lib/intake/interviewSignals.ts` (always added to the team's list)
+  `src/lib/intake/interviewSignals.ts` (the two copies must be the same; a change needs a deploy)
 
 ## Where the names are checked
 
@@ -37,9 +41,18 @@ The full list the checks use is longer (about 70 names). It lives in two places 
 
 ## What a find does
 
-- The card for the team gets a 🎰 line with the names and how many lines.
-- It is a red flag: the AI never approves that borrower by itself.
+- Pre-screening and proof of income: the team's card gets a 🎰 line with the names and how many lines. It is a
+  red flag, so the AI never approves that borrower by itself.
+- Apps screen recording: the app is listed under betting for the team (games are listed apart).
+- Income interview: betting is totalled, and the borrower is held when it is above one fifth of proven income
+  or on 8 or more days in 30.
 - **The team rejects.** The reject itself is done by a person today; the checks do not reject by themselves.
+
+## Known side effects
+
+- Names match whatever the spacing, so "Game Master" or "Play Mate" as two words count too.
+- NuStar is also a hotel and mall in Cebu, and Pinduoduo is a shopping app. A payment there shows up as a find.
+  Look at the line before rejecting.
 
 ## Not gambling
 

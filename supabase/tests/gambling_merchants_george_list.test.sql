@@ -17,12 +17,12 @@ insert into public.telegram_bot_settings (key, value) values ('gambling_merchant
 \ir ../migrations/20261213200000_gambling_merchants_george_list.sql
 select pg_temp.check('missing ones appended, no duplicate',
   (select value::jsonb from public.telegram_bot_settings where key = 'gambling_merchants')
-    = '["Bingo Plus","OK Bet","Nustar Online","PlayZone","NuStar","ArionPlay","Solaire Online","Game Zone","Gamemaster"]'::jsonb,
+    = '["Bingo Plus","OK Bet","Nustar Online","PlayZone","NuStar","ArionPlay","Solaire Online","Game Zone","Gamemaster","Play Zone","PT Gaming","Playtime","Pinduoduo","Playmate"]'::jsonb,
   (select value from public.telegram_bot_settings where key = 'gambling_merchants'));
 update public.telegram_bot_settings set updated_at = '2026-01-01' where key = 'gambling_merchants';
 \ir ../migrations/20261213200000_gambling_merchants_george_list.sql
 select pg_temp.check('second run: row untouched',
-  (select updated_at = '2026-01-01' and jsonb_array_length(value::jsonb) = 9 from public.telegram_bot_settings where key = 'gambling_merchants'));
+  (select updated_at = '2026-01-01' and jsonb_array_length(value::jsonb) = 14 from public.telegram_bot_settings where key = 'gambling_merchants'));
 
 -- 3. Not JSON, or JSON but not a list: left exactly as it is.
 update public.telegram_bot_settings set value = 'BingoPlus, OKBet' where key = 'gambling_merchants';

@@ -1,8 +1,8 @@
--- Gambling list: George's eight names of 2026-12-13 (docs/GAMBLING_CHECKS.md).
+-- Gambling list: George's twelve names of 2026-12-13 (docs/GAMBLING_CHECKS.md).
 --
--- NuStar, ArionPlay, Solaire Online, Game Zone, Bingo Plus, OK Bet, Gamemaster, PlayZone. Most were already on
--- the list in one spelling; the short names "NuStar" and "Gamemaster" were not (only "Nustar Online" and
--- "Gamemaster Integrated"). The code's seed (intakeInterviewSignals.ts GAMBLING_SEED) has them too, and
+-- NuStar, ArionPlay, Solaire Online, Game Zone, Bingo Plus, OK Bet, Gamemaster, Play Zone, PT Gaming, Playtime,
+-- Pinduoduo, Playmate. Most were already on the list in one spelling; "NuStar", "Gamemaster", "Playmate" (only
+-- "Nustar Online", "Gamemaster Integrated", "Playmate Leisure" were) and "Pinduoduo" were not. The code's seed (intakeInterviewSignals.ts GAMBLING_SEED) has them too, and
 -- gamblingMerchantsFrom adds the seed to the team's list, so this row is for the team's own view.
 --
 -- Appends each name to telegram_bot_settings.gambling_merchants when missing. Keeps every existing entry and its
@@ -30,7 +30,7 @@ begin
     raise notice 'gambling_merchants is not a JSON list: left as it is';
     return;
   end if;
-  foreach v_name in array array['NuStar', 'ArionPlay', 'Solaire Online', 'Game Zone', 'Bingo Plus', 'OK Bet', 'Gamemaster', 'PlayZone'] loop
+  foreach v_name in array array['NuStar', 'ArionPlay', 'Solaire Online', 'Game Zone', 'Bingo Plus', 'OK Bet', 'Gamemaster', 'Play Zone', 'PT Gaming', 'Playtime', 'Pinduoduo', 'Playmate'] loop
     if not v_list @> jsonb_build_array(v_name) then
       v_list := v_list || jsonb_build_array(v_name);
       v_added := true;
