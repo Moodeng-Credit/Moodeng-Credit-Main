@@ -1,4 +1,5 @@
 import type { AdminRiskChecks } from '@/app/admin/adminSupabase';
+import type { AiRead } from '@/app/admin/scorecard/aiReads';
 import {
    buildScorecard,
    type CellKey,
@@ -8,7 +9,7 @@ import {
    type Verdict,
    withMetrics
 } from '@/app/admin/scorecard/scorecardModel';
-import { sharedDossier, sharedIncomeDocs, sharedRiskChecks } from '@/app/admin/sharedLoads';
+import { sharedAiRead, sharedDossier, sharedIncomeDocs, sharedRiskChecks } from '@/app/admin/sharedLoads';
 import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -158,6 +159,8 @@ export interface ScorecardLoads {
    evidence: EvidenceLoad | null;
    docs: ScorecardIncomeDoc[] | null;
    risk: AdminRiskChecks | null;
+   /** The optional AI read (aiReads.ts); null = none or it failed. Not one of the four: it never blocks a save. */
+   aiRead?: AiRead | null;
 }
 
 /**
@@ -183,7 +186,8 @@ const settle = <T>(p: () => Promise<T>): Promise<T | null> => {
  * ONE AFTER ANOTHER (the Users tab fills in many people and the database is a small instance), risk check first:
  * it refreshes the person's risk score when it is more than 6 hours old, so the fraud number then reads the fresh
  * one. `complete` is true only when all four reads worked and the rules did not fail. When a read fails, the rest
- * are not made (nothing can be saved for that person anyway) and `card` is null.
+ * are not made (nothing can be saved for that person anyway) and `card` is null. Then the person's AI read
+ * (aiReads.ts), last: it never blocks the card or the save; a failed one counts as none.
  */
 export async function computeScorecardFor(userId: string, now = Date.now()): Promise<{ card: Scorecard | null; complete: boolean }> {
    const failed = { card: null, complete: false };
@@ -196,8 +200,9 @@ export async function computeScorecardFor(userId: string, now = Date.now()): Pro
    const rows = await settle(() => sharedIncomeDocs(userId));
    if (!rows) return failed;
    const loads: ScorecardLoads = { userId, dossier, evidence, docs: rows ? withMetrics(rows, dossier?.income_docs) : null, risk };
+   const aiRead = await settle(() => sharedAiRead(userId));
    try {
-      const card = buildScorecard({ dossier, evidence, incomeDocs: loads.docs, risk, now });
+      const card = buildScorecard({ dossier, evidence, incomeDocs: loads.docs, risk, aiRead, now });
       return { card, complete: loadsComplete(loads, userId) };
    } catch {
       return failed;

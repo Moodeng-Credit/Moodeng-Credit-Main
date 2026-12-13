@@ -15,6 +15,7 @@ import {
    type ScorecardAxis,
    type ScoreCell,
    seenText,
+   WEAK_MUST_TITLE,
    weakMustText,
    withMetrics
 } from '@/app/admin/scorecard/scorecardModel';
@@ -26,7 +27,7 @@ import {
    type ScorecardLoads,
    toStoredRow
 } from '@/app/admin/scorecard/scorecardStore';
-import { sharedDossier, sharedIncomeDocs, sharedRiskChecks } from '@/app/admin/sharedLoads';
+import { sharedAiRead, sharedDossier, sharedIncomeDocs, sharedRiskChecks } from '@/app/admin/sharedLoads';
 import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
 import type { Dossier, LoanOutcome } from '@/app/admin/user/userDossierModel';
 import type { JobStartBand } from '@/lib/evidence/claims';
@@ -36,7 +37,8 @@ import type { JobStartBand } from '@/lib/evidence/claims';
 // only. Numbers come from scorecardModel.ts. Every read here is shared with what the screen already loads
 // (sharedLoads.ts, evidenceApi.ts); each one failing shows as "not seen yet", never an error.
 // The numbers it worked out are saved (scorecardStore.ts) so the Users tab can sort by them, but only when all four
-// reads worked: a failed read must never overwrite a stored number with "not seen yet".
+// reads worked: a failed read must never overwrite a stored number with "not seen yet". The person's AI read
+// (aiReads.ts) is a fifth, optional read: when it fails the card is built and saved as if there were none.
 const DOT: Record<Band, string> = { good: 'text-emerald-500', check: 'text-amber-400', weak: 'text-red-500', none: 'text-[#8c7fa3]' };
 const VERDICT: Record<'go' | 'careful' | 'stop', { text: string; chip: string }> = {
    go: { text: 'Go', chip: 'bg-emerald-500 text-[#06281b]' },
@@ -55,7 +57,19 @@ const OUTCOME: Record<LoanOutcome, { box: string; word: string }> = {
 /** Below this width (the call sheet's left column) the polygon stacks over the musts and groups go one column. */
 const NARROW_PX = 520;
 
-function Num({ score }: { score: number | null }) {
+/** `notCollected`: a borrower who has had a loan; an empty box then reads as "not collected", not "not seen yet". */
+function Num({ score, notCollected = false }: { score: number | null; notCollected?: boolean }) {
+   if (score == null && notCollected) {
+      return (
+         <span
+            className="grid h-8 w-10 shrink-0 place-items-center rounded-lg border border-dashed border-[#4a3a66] text-sm font-black text-[#8c7fa3]"
+            data-band="none"
+            title="Not collected for this borrower"
+         >
+            –
+         </span>
+      );
+   }
    return (
       <span
          className={`grid h-8 w-10 shrink-0 place-items-center rounded-lg text-sm font-black tabular-nums ${BOX[band(score)]}`}
@@ -66,8 +80,21 @@ function Num({ score }: { score: number | null }) {
    );
 }
 
+/** The small tag beside a label whose number rests on an AI read. */
+function AiTag() {
+   return (
+      <span
+         className="rounded-full bg-sky-900/50 px-1.5 text-[10px] font-black uppercase tracking-wide text-sky-300"
+         data-testid="scorecard-ai-tag"
+         title="This number comes from an AI read of what they wrote or said, not from a tap or a paper. It never fails a must."
+      >
+         AI read
+      </span>
+   );
+}
+
 /** `clamp`: one line of fact (the full line on hover), for the narrow call-sheet column. */
-function Row({ c, clamp = false }: { c: ScoreCell; clamp?: boolean }) {
+function Row({ c, clamp = false, funded = false }: { c: ScoreCell; clamp?: boolean; funded?: boolean }) {
    const Icon = c.group === 'musts' ? MUST_ICON[c.key as keyof typeof MUST_ICON] : null;
    return (
       <li className="flex items-center gap-2" data-cell={c.key}>
@@ -75,7 +102,7 @@ function Row({ c, clamp = false }: { c: ScoreCell; clamp?: boolean }) {
             <p className="flex items-center gap-1.5 text-sm font-black leading-tight">
                {Icon ? <Icon aria-hidden="true" className="size-3.5 shrink-0 text-[#a89bb8]" /> : null}
                <span>{c.label}</span>
-               {c.isNew ? <span className="rounded-full bg-[#6b55f7] px-1.5 text-[10px] font-black uppercase text-white">new</span> : null}
+               {c.ai ? <AiTag /> : null}
             </p>
             <p
                className={`mt-0.5 break-words text-xs leading-snug text-[#cfc6dd] ${clamp ? 'line-clamp-1' : ''}`}
@@ -84,7 +111,7 @@ function Row({ c, clamp = false }: { c: ScoreCell; clamp?: boolean }) {
                {c.fact}
             </p>
          </div>
-         <Num score={c.score} />
+         <Num notCollected={funded} score={c.score} />
       </li>
    );
 }
@@ -203,13 +230,19 @@ function Header({ card }: { card: Scorecard }) {
          <div className="min-w-0">
             <p className="text-base font-black leading-tight">{card.name}</p>
             {card.line ? <p className="mt-0.5 text-xs text-[#8c7fa3]">{card.line}</p> : null}
+            {card.who ? (
+               <p className="mt-0.5 text-xs text-[#a89bb8]" data-testid="scorecard-who" title="AI read of what they wrote or said">
+                  {card.who}
+               </p>
+            ) : null}
          </div>
          <div className="flex flex-col items-end gap-1">
             <div className="flex flex-wrap justify-end gap-1">
                {weak ? (
                   <span
-                     className="rounded-full bg-red-500 px-2 py-px text-[11px] font-black uppercase tracking-wide text-white"
+                     className="rounded-full bg-red-500 px-2 py-px text-[11px] font-black tracking-wide text-white"
                      data-testid="scorecard-weak-must"
+                     title={WEAK_MUST_TITLE}
                   >
                      {weak}
                   </span>
@@ -265,6 +298,47 @@ function Skeleton() {
    );
 }
 
+/** The worked-out card (no reads): header, polygon, the three musts and the groups. */
+export function ScorecardBody({ card, narrow = false }: { card: Scorecard; narrow?: boolean }) {
+   return (
+      <>
+         <Header card={card} />
+         <div className={`mt-3 grid gap-3 ${narrow ? '' : 'grid-cols-[minmax(0,18rem)_minmax(0,1fr)] items-center'}`}>
+            <Polygon axes={card.axes} small={narrow} />
+            <div>
+               <p className="text-[11px] font-black uppercase tracking-wide text-[#a89bb8]">The three musts</p>
+               <ul className="mt-1.5 space-y-2">
+                  {card.musts.map((c) => (
+                     <Row c={c} funded={card.funded} key={c.key} />
+                  ))}
+               </ul>
+            </div>
+         </div>
+         <div className={`mt-3 grid gap-x-5 border-t border-[#2a1453] pt-3 ${narrow ? 'gap-y-2.5' : 'grid-cols-2 gap-y-3'}`}>
+            {card.groups.map((g) => (
+               <div data-group={g.key} key={g.key}>
+                  <p className="text-[11px] font-black uppercase tracking-wide text-[#a89bb8]">{g.label}</p>
+                  <ul className={`mt-1.5 ${narrow ? 'space-y-1.5' : 'space-y-2'}`}>
+                     {g.cells.map((c) => (
+                        <Row c={c} clamp={narrow} funded={card.funded} key={c.key} />
+                     ))}
+                  </ul>
+                  {g.key === 'record' ? (
+                     <div className="mt-2">
+                        <LastFive last5={card.last5} />
+                     </div>
+                  ) : null}
+               </div>
+            ))}
+         </div>
+         <p className="mt-3 text-[11px] text-[#8c7fa3]">
+            70 and up, good · 50 to 69, check · under 50, weak · grey, not seen yet
+            {card.funded ? ' · dashed, not collected for this borrower' : ''}
+         </p>
+      </>
+   );
+}
+
 const settle = <T,>(p: Promise<T>): Promise<T | null> =>
    p.then(
       (x) => x,
@@ -300,10 +374,12 @@ export default function BorrowerScorecard({
          dossier !== undefined ? Promise.resolve(dossier) : settle(sharedDossier(userId)),
          settle(evidenceLoad ?? sharedEvidence(userId)),
          settle(sharedIncomeDocs(userId)),
-         settle(sharedRiskChecks(userId))
-      ]).then(([d, evidence, docs, risk]) => {
+         settle(sharedRiskChecks(userId)),
+         // Optional: a failed AI read is the same as none, and never stops the card or the save.
+         settle(sharedAiRead(userId))
+      ]).then(([d, evidence, docs, risk, aiRead]) => {
          if (!live) return;
-         setLoaded({ userId, dossier: d, evidence, docs: docs ? withMetrics(docs, d?.income_docs) : null, risk });
+         setLoaded({ userId, dossier: d, evidence, docs: docs ? withMetrics(docs, d?.income_docs) : null, risk, aiRead });
          if (risk) return;
          // The risk check failed: ask once more in 3 seconds. Only this card's read; the Truth funnel next to it
          // keeps what it got. On success the card shows Go / Stop and saves, by the usual rule.
@@ -337,6 +413,7 @@ export default function BorrowerScorecard({
             evidence: loaded.evidence,
             incomeDocs: loaded.docs,
             risk: loaded.risk,
+            aiRead: loaded.aiRead ?? null,
             ambitionOverride,
             jobTimeOverride,
             now: Date.now()
@@ -377,38 +454,7 @@ export default function BorrowerScorecard({
                </p>
             </>
          ) : (
-            <>
-               <Header card={card} />
-               <div className={`mt-3 grid gap-3 ${narrow ? '' : 'grid-cols-[minmax(0,18rem)_minmax(0,1fr)] items-center'}`}>
-                  <Polygon axes={card.axes} small={narrow} />
-                  <div>
-                     <p className="text-[11px] font-black uppercase tracking-wide text-[#a89bb8]">The three musts</p>
-                     <ul className="mt-1.5 space-y-2">
-                        {card.musts.map((c) => (
-                           <Row c={c} key={c.key} />
-                        ))}
-                     </ul>
-                  </div>
-               </div>
-               <div className={`mt-3 grid gap-x-5 border-t border-[#2a1453] pt-3 ${narrow ? 'gap-y-2.5' : 'grid-cols-2 gap-y-3'}`}>
-                  {card.groups.map((g) => (
-                     <div data-group={g.key} key={g.key}>
-                        <p className="text-[11px] font-black uppercase tracking-wide text-[#a89bb8]">{g.label}</p>
-                        <ul className={`mt-1.5 ${narrow ? 'space-y-1.5' : 'space-y-2'}`}>
-                           {g.cells.map((c) => (
-                              <Row c={c} clamp={narrow} key={c.key} />
-                           ))}
-                        </ul>
-                        {g.key === 'record' ? (
-                           <div className="mt-2">
-                              <LastFive last5={card.last5} />
-                           </div>
-                        ) : null}
-                     </div>
-                  ))}
-               </div>
-               <p className="mt-3 text-[11px] text-[#8c7fa3]">70 and up, good · 50 to 69, check · under 50, weak · grey, not seen yet</p>
-            </>
+            <ScorecardBody card={card} narrow={narrow} />
          )}
       </section>
    );

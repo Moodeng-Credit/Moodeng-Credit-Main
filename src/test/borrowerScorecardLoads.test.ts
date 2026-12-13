@@ -127,8 +127,10 @@ describe('call sheet: scorecard above the Truth funnel', () => {
       expect(count('table:income_documents')).toBe(1);
       for (const read of ['table:borrower_evidence', 'table:document_scans', 'table:pre_screenings', 'rpc:admin_user_statements'])
          expect(count(read), read).toBe(1);
+      // The scorecard's own optional AI read, once.
+      expect(count('table:borrower_ai_reads')).toBe(1);
       // Nothing else is read.
-      expect(spy.reads.length).toBe(8);
+      expect(spy.reads.length).toBe(9);
    });
 
    it('shares the proof-of-income read with the list that shows the sends', async () => {

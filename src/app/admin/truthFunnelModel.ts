@@ -118,7 +118,7 @@ function identity(d: Dossier, now: number): TruthStep {
    const linked = d.linked_alert && !d.linked_alert.team_cleared_at;
    const declines = d.kyc_declines.filter((k) => !k.voided_at).length;
    const about = aboutVsId(d, now);
-   const have = [id ? 'ID ✓' : 'no ID check', fb ? 'Facebook ✓' : 'no Facebook'];
+   const have = [id ? 'ID check ✓' : 'ID check not done', fb ? 'Facebook ✓' : 'Facebook not confirmed'];
    if (linked) return { ...base, status: 'flag', evidence: `Linked to another account we turned down · ${have.join(' · ')}` };
    if (declines) return { ...base, status: 'flag', evidence: `ID check declined ${declines}× · ${have.join(' · ')}` };
    if (about?.mismatches.length)
