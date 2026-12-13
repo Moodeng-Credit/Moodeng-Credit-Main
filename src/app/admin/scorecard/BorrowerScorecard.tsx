@@ -21,6 +21,7 @@ import {
 import { sharedDossier, sharedIncomeDocs, sharedRiskChecks } from '@/app/admin/sharedLoads';
 import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
 import type { Dossier, LoanOutcome } from '@/app/admin/user/userDossierModel';
+import type { JobStartBand } from '@/lib/evidence/claims';
 
 // The borrower scorecard (call sheet, above the Truth funnel; Admin → Users → a person, above the Truth funnel):
 // each part of a borrower as a number 0-100 with one colour rule, the three musts on top and a small polygon. Team
@@ -272,7 +273,8 @@ export default function BorrowerScorecard({
    userId,
    dossier,
    evidenceLoad,
-   ambitionOverride
+   ambitionOverride,
+   jobTimeOverride
 }: {
    userId: string;
    dossier?: Dossier | null;
@@ -280,6 +282,8 @@ export default function BorrowerScorecard({
    evidenceLoad?: Promise<EvidenceLoad>;
    /** The call sheet's live Ambition tap: undefined = what was saved, null = cleared. */
    ambitionOverride?: number | null;
+   /** The call sheet's live "How long in this job?" tap: undefined = what was saved, null = cleared. */
+   jobTimeOverride?: JobStartBand | null;
 }) {
    const [loaded, setLoaded] = useState<Loaded | null>(null);
    const ref = useRef<HTMLElement | null>(null);
@@ -318,12 +322,13 @@ export default function BorrowerScorecard({
             incomeDocs: loaded.docs,
             risk: loaded.risk,
             ambitionOverride,
+            jobTimeOverride,
             now: Date.now()
          });
       } catch {
          return 'failed' as const;
       }
-   }, [loaded, ambitionOverride]);
+   }, [loaded, ambitionOverride, jobTimeOverride]);
 
    return (
       <section className="rounded-2xl border border-[#2a1453] bg-[#14062b] p-4 text-white" data-testid="borrower-scorecard" ref={ref}>
