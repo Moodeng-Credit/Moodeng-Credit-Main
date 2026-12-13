@@ -502,11 +502,10 @@ export const GAMBLING_SEED: readonly string[] = [
    'PlayZone',
    'PT Gaming',
    // 2026-12-13 (George's list, docs/GAMBLING_CHECKS.md): the short names too, not only "Nustar Online" /
-   // "Gamemaster Integrated" / "Playmate Leisure"; Pinduoduo is a name seen on betting payments.
+   // "Gamemaster Integrated" / "Playmate Leisure". Pinduoduo was on his list and came off the same day: a shopping app.
    'NuStar',
    'Gamemaster',
    'Playmate',
-   'Pinduoduo',
    'Lotto',
    'PCSO',
    'Slots',
