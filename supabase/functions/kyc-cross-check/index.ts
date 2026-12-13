@@ -3,6 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { checkCronAuth } from '../_shared/cronAuth.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { postStatementCard } from '../_shared/statementCard.ts';
+import { statementBench } from '../_shared/statementRead.ts';
 import { ackUnaskedProof, analyseIncomeDocument, backfillBorrowerQuestions, notifyIncomeDecision, payslipMonthDry, recheckIncomeNamesAfterId, reviewWithAnswers } from '../_shared/incomeDocs.ts';
 import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
 import { gapsForPreScreening } from '../_shared/proofGaps.ts';
@@ -351,6 +352,7 @@ serve(async (req) => {
       force?: boolean;
       limit?: number;
       gambling_bench?: boolean;
+      statement_bench?: { bucket?: unknown; path?: unknown; max_pages?: unknown; timeout_ms?: unknown };
       ids?: string[];
    };
 
@@ -358,6 +360,11 @@ serve(async (req) => {
    // {"prescreen_claimed": id} = that person signed up. See _shared/preScreening.ts.
    // Monday cron: how often the AI agreed with the team's ✅ / ❌ last week.
    // The gambling check run again over past applicants (telegram_bot_settings.gambling_benchmark). Writes nothing.
+   // How long the statement reader takes on one stored file at a given page limit. Writes nothing.
+   if (body.statement_bench && typeof body.statement_bench === 'object') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await statementBench(svc, Deno.env.get('DEEPSEEK_API_KEY'), body.statement_bench));
+   }
    if (body.gambling_bench === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       const ids = Array.isArray(body.ids) ? body.ids.filter((x) => typeof x === 'string' && UUID_RE.test(x)) : null;
