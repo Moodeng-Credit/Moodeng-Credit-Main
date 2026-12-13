@@ -429,7 +429,9 @@ const STRIKE_MESSAGE: Record<StrikeReason, BorrowerMessageKind> = {
    too_many_reschedules: 'rejected_reschedules',
    income_costs: 'rejected_income',
    linked_account: 'rejected_linked',
-   no_income: 'rejected_not_yet'
+   no_income: 'rejected_not_yet',
+   // Gambling in their proof of income: closed, and nothing about how we know (the same words as a linked account).
+   gambling: 'rejected_linked'
 };
 // What the borrower is told on a reject: the strike reason, else before/after the call.
 const rejectMessage = (preCall: boolean, strikeReason?: StrikeReason | null): BorrowerMessageKind =>

@@ -23,6 +23,8 @@ import { chatTokens, logAiUsage } from './aiUsage.ts';
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromRows } from './documentScans.ts';
 // statementGambling.ts imports this file too (pdfText): its names are only used inside functions here, never at load time.
 import { cleanLine, gamblingMerchantsFrom, gamblingName } from './statementGambling.ts';
+// incomeDocGambling.ts → loanAccess.ts: only called inside functions here, never at load time.
+import { GAMBLING_DECIDED_BY, rejectForGambling } from './incomeDocGambling.ts';
 import { walletLines, walletNotable, walletParty, type WalletRead, walletRead } from './businessWallet.ts';
 
 // Proof of income sent from moodeng.app/documents (see the income_documents migration).
@@ -2998,10 +3000,12 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       if (replyText && unlockLine) replyText = `${replyText}\n${unlockLine}`;
       if (replyText && !canAsk) replyText = `${patch.verdict === 'resend' ? `🚫 ${CANNOT_REQUEST_LINE}` : BLOCKED_LINE}\n${replyText}`;
       // Not a resend ask and not approved by itself → it waits for the team's Approve / Reject.
-      if (replyText) await reply(replyText, patch.verdict !== 'resend' && patch.decision !== 'approved', patch.decision !== 'approved');
+      // ... nor one closed by the automatic gambling reject (the borrower was rejected: nothing left to decide).
+      const closed = patch.decision === 'approved' || patch.decided_by === GAMBLING_DECIDED_BY;
+      if (replyText) await reply(replyText, patch.verdict !== 'resend' && !closed, !closed);
       // Indonesia track: "✅ Bukti penghasilan selesai — langkah berikutnya: …" on Telegram, unless
       // they're asked to resend it or it approved itself (those get their own message).
-      if (patch.verdict !== 'resend' && patch.decision !== 'approved') await notifyIdNextStep(supabase, row.user_id, 'income');
+      if (patch.verdict !== 'resend' && !closed) await notifyIdNextStep(supabase, row.user_id, 'income');
       return { ok: patch.status === 'done', ...patch };
    };
    // A problem the borrower can fix: tell them now (card + push/Messenger/Telegram) and the team in the reply.
@@ -3202,9 +3206,14 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
          });
       }
       const copiedVerdict: Verdict = lateGambling && verdict === 'looks_good' ? 'needs_review' : verdict;
+      // Gambling, found now or with the first read: the automatic reject (incomeDocGambling.ts). Rejected → this
+      // copy is declined, whatever the first one's decision was.
+      const copiedGambling = lateGambling ?? prevFlags.find((f) => f.code === GAMBLING_FLAG) ?? null;
+      const copiedReject = copiedGambling && canAsk ? await rejectForGambling(supabase, row.user_id, user) : null;
+      if (copiedReject?.done === 'rejected') Object.assign(copied, { decision: 'declined', decided_at: new Date().toISOString(), decided_by: GAMBLING_DECIDED_BY, questions: null });
       return finish(
          { ...copied, status: 'done', file_hashes: hashes, verdict: copiedVerdict, resend_reason: null },
-         `${VERDICT_LINE[copiedVerdict]}: ${note}\n\n${(copied as { memo?: string | null }).memo ?? ''}`.slice(0, 3900)
+         `${VERDICT_LINE[copiedVerdict]}: ${note}${copiedReject ? `\n${copiedReject.line}` : ''}\n\n${(copied as { memo?: string | null }).memo ?? ''}`.slice(0, 3900)
       );
    }
 
@@ -3411,7 +3420,12 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    };
    const checkLine = checks.map((c) => `${c.status === 'pass' ? '✅' : c.status === 'warn' ? '🟠' : c.status === 'skip' ? '⚪' : '🔴'} ${c.label}`).join('\n');
    // A resend ask still shows the team everything that was read: checks, what the document is, income, flags.
-   if (verdict === 'resend' && reason) return askResend(patch, reason, [score == null ? 'No score' : `Score ${score}/100`, checkLine, memo].join('\n\n'));
+   // Gambling lines → rejected automatically (incomeDocGambling.ts: not for approved borrowers or anyone with a
+   // funded loan, those stay the team's call). Before any resend ask: a rejected person is not asked for more.
+   const gamblingReject = gambling && canAsk ? await rejectForGambling(supabase, row.user_id, user) : null;
+   const rejectedNow = gamblingReject?.done === 'rejected';
+   if (verdict === 'resend' && reason && !rejectedNow)
+      return askResend(patch, reason, [gamblingReject?.line, score == null ? 'No score' : `Score ${score}/100`, checkLine, memo].filter(Boolean).join('\n\n'));
    // Small steps ($40 today): every check passed → approved without a team decision.
    const stepAuto = verdict === 'looks_good' && step?.autoApprove === true;
    // Bigger asks: only when every AI opinion says lend and the score is high (income_doc_ai_auto).
@@ -3432,9 +3446,10 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    const country = countryOf(user?.market, doc?.currency);
    // Every step, even when it approved itself (George 2026-11-21: payslips at each credit step): the
    // approval doesn't wait on the answers, they reach the team afterwards (reviewWithAnswers).
-   const proofQuestions = doc.doc_type === 'payslip' ? payslipProofQuestions(country, { askHistory: !hasHistoryForPayday(doc, otherDocs) }) : [];
+   // Not when they were just rejected for gambling: nothing more is asked of them.
+   const proofQuestions = doc.doc_type === 'payslip' && !rejectedNow ? payslipProofQuestions(country, { askHistory: !hasHistoryForPayday(doc, otherDocs) }) : [];
    const aiQuestions =
-      !autoApprove && risk !== 'red' && aiNote?.ask.length && Date.now() - startedAt < 100_000
+      !autoApprove && !rejectedNow && risk !== 'red' && aiNote?.ask.length && Date.now() - startedAt < 100_000
          ? await borrowerQuestions(apiKey, aiNote.ask, {
               country,
               document: { type: doc.doc_type, institution: doc.institution, currency: doc.currency, period: [doc.period_start, doc.period_end] },
@@ -3446,19 +3461,24 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    // was read ("I can see money coming in" must be true). The AI's own version of the same ask is then left out.
    const payPaperOn = payPaperAskOn(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === PAY_PAPER_ASK_SWITCH)?.value);
    const payPaper = payPaperOn && canAsk && !autoApprove && verdict !== 'resend' && metrics.total_in > 0 && needsPayPaper(doc, otherDocs) ? [payPaperQuestion(country)] : [];
-   const questions = [
-      ...(halfHold && risk !== 'red' ? [otherHalfQuestion(country)] : []),
-      ...proofQuestions,
-      ...payPaper,
-      ...(payPaper.length ? aiQuestions.filter((q) => !asksForPayPaper(q)) : aiQuestions)
-   ];
+   // Nothing at all for someone just rejected for gambling.
+   const questions = rejectedNow
+      ? []
+      : [
+           ...(halfHold && risk !== 'red' ? [otherHalfQuestion(country)] : []),
+           ...proofQuestions,
+           ...payPaper,
+           ...(payPaper.length ? aiQuestions.filter((q) => !asksForPayPaper(q)) : aiQuestions)
+        ];
    const decidedBy = stepAuto
       ? `auto ($${step!.min} step)`
       : leanAuto
         ? `auto (AI ${aiNote!.direction.toLowerCase()})`
         : `auto (AI lend x${aiNote?.votes.length ?? 0}, score ${score})`;
    // "Approved automatically" only when it really was (a blocked borrower, a read with rows missing: not).
-   const headline = halfHold
+   const headline = rejectedNow
+      ? '🚫 Rejected automatically: gambling'
+      : halfHold
       ? `⏳ Waiting for the other payslip (${VERDICT_LINE[verdict]})`
       : !autoApprove
       ? VERDICT_LINE[verdict]
@@ -3472,12 +3492,15 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    const result = await finish(
       {
          ...patch,
-         verdict,
+         // A resend ask that was not sent (they were rejected instead) is saved as a read for the team.
+         verdict: rejectedNow && verdict === 'resend' ? 'needs_review' : verdict,
          questions: questions.length ? questions : null,
-         ...(autoApprove ? { decision: 'approved', decided_at: new Date().toISOString(), decided_by: decidedBy } : {})
+         ...(autoApprove ? { decision: 'approved', decided_at: new Date().toISOString(), decided_by: decidedBy } : {}),
+         ...(rejectedNow ? { decision: 'declined', decided_at: new Date().toISOString(), decided_by: GAMBLING_DECIDED_BY } : {})
       },
       [
          `${headline} · ${scoreText}${aiNote ? ` · AI: ${aiNote.direction.toLowerCase()}` : ''}`,
+         gamblingReject?.line ?? null,
          // What approving this does to their credit ladder (2026-11-27): said at sign-up vs what it shows.
          incomeLadderLine(
             user?.monthly_income ?? null,
@@ -3599,6 +3622,12 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       claimed.checks = checks;
    }
    const gambling = savedGambling ?? newGambling;
+   // Found only now (a send read before the check): the automatic reject (incomeDocGambling.ts). A flag saved
+   // with the first read already ran it then.
+   const gamblingReject = newGambling && canAsk ? await rejectForGambling(supabase, claimed.user_id, user) : null;
+   if (gamblingReject?.done === 'rejected') {
+      await supabase.from('income_documents').update({ decision: 'declined', decided_at: new Date().toISOString(), decided_by: GAMBLING_DECIDED_BY }).eq('id', id).is('decision', null);
+   }
 
    // The chat screenshot for a payslip (question p2): read its date and hold it against the pay period.
    const photoPath = photoAnswerPath(((claimed.answers ?? []) as BorrowerAnswer[]).find((a) => a.id === 'p2')?.a, claimed.user_id);
@@ -3688,6 +3717,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       canAsk ? null : BLOCKED_LINE,
       approvedNow ? `✅ Approved automatically: AI said ${ai!.direction} with their answers` : null,
       newGambling ? `🔴 ${newGambling.detail}` : null,
+      gamblingReject?.line ?? null,
       answersText(who, pairs, ai),
       source ? sourceLine(source.read, source.flag) : null
    ]
