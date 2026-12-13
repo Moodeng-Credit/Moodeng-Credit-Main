@@ -6,7 +6,8 @@
 //     (statementPasswords.ts), or the password they typed for this one read. In memory only: never stored,
 //     logged, sent to the AI or put in an event. Opened with unpdf (pdf.js), the reader incomeDocs already uses.
 //   - Each file is read on its own (incomeDocs.readIncomeDoc, DeepSeek Flash) so its dates are its own; long
-//     PDFs read their first 12 pages (a longer one also has EVERY page's text checked for the listed gambling
+//     PDFs read their first 100 pages (a longer one, or one with pages the AI could not read in time, also has
+//     EVERY page's text checked for the listed gambling
 //     names, no AI: deps.gamblingNames). The rows go to the statement's draft (service role only), merged with the
 //     rows read before, so overlapping screenshots count once; the numbers are worked out in code from the
 //     merged rows (intakeHistory.historyFacts: money in, betting, other lenders, gaps).
@@ -39,7 +40,15 @@ import { scanFacts } from './scanFacts.ts';
 export const STATEMENT_KINDS = new Set(['statement_read']);
 export const STATEMENT_MAX_FILES = 20;
 export const STATEMENT_FILES_PER_CALL = 6;
-export const STATEMENT_MAX_PAGES = 12;
+// Pages of one PDF the AI reads. Was 12 until 2026-12-13: a real one-month Maya statement ran to 92 pages, and the
+// betting total on the card came from its first four days. Timed on the live function (statementBench, a made-up
+// 92-page statement): the whole file read in about 3 s, all 92 pages, so the limit is now a safety net only.
+export const STATEMENT_MAX_PAGES = 100;
+// The longest one model call of a statement read may take (the borrower's app waits 90 s, src/lib/statement/api.ts).
+// Pages that fail or run out of time are left out and the statement is marked like one over the page limit.
+export const STATEMENT_BATCH_TIMEOUT_MS = 60_000;
+// Rows kept in the statement's draft (was 600: a 92-page month has about 550, and a second file would push rows out).
+export const STATEMENT_DRAFT_ROWS = 2500;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HISTORY_TYPES = new Set(['gcash_history', 'maya_history', 'bank_statement', 'other']);
 // The reader's own prompt is shared with /documents; this note is added for statements only.
@@ -75,7 +84,7 @@ export type StatementDeps = {
    /** Opens a PDF with (or without) a password. Never throws, never logs the password. */
    openPdf: (bytes: Uint8Array<ArrayBuffer>, password?: string) => Promise<OpenResult>;
    /** opts.scan: the document_scans setting is on (the reader also gets incomeDocs.SCAN_NOTE). */
-   read: (file: { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }, password: string | null, opts?: { scan?: boolean }) => Promise<{ read: IncomeProofRead; doc: Extracted | null }>;
+   read: (file: { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }, password: string | null, opts?: { scan?: boolean }) => Promise<{ read: IncomeProofRead; doc: Extracted | null; failedPages?: number }>;
    account: (userId: string) => Promise<{ names: string[]; phones: string[]; birthdate?: string | null }>;
    lists: () => Promise<Lists>;
    minDays: () => Promise<number>;
@@ -237,14 +246,16 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
                const o = await deps.openPdf(got.bytes);
                if (o.ok) base.pages = o.pages;
             }
-            if ((base.pages ?? 0) > STATEMENT_MAX_PAGES) {
-               pageCapped = true;
-               const found = await (deps.gamblingNames?.(got.bytes, password, account.names) ?? Promise.resolve(null)).catch(() => null);
-               if (found) longPdfNames.push(...found);
-            }
          }
          const file = { name: `file-${i + 1}${base.mime === 'application/pdf' ? '.pdf' : ''}`, mime: base.mime, bytes: got.bytes };
          const r = await (scan ? deps.read(file, password, { scan: true }) : deps.read(file, password)).catch(() => null);
+         // Not every page reached the AI (over the page limit, or pages it could not read in time): the amounts
+         // are incomplete, so every page's text is checked for the listed gambling names (no AI, no page limit).
+         if (base.mime === 'application/pdf' && ((base.pages ?? 0) > STATEMENT_MAX_PAGES || (r?.failedPages ?? 0) > 0)) {
+            pageCapped = true;
+            const found = await (deps.gamblingNames?.(got.bytes, password, account.names) ?? Promise.resolve(null)).catch(() => null);
+            if (found) longPdfNames.push(...found);
+         }
          password = null;
          // document_scans on: keep the reader's full output for this file (background, never fails the read).
          if (scan && r?.doc) {
@@ -412,13 +423,19 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
       if (!apiKey) throw new Error('no reader key');
       // income_definitions (incomeDefinitions.ts): from the settings query above, already on its way.
       const definitions = incomeDefinitionsOnValue((await settingsOf(svc))[INCOME_DEFINITIONS_KEY]);
-      return await readIncomeDoc(apiKey, [file], {
+      let failedPages = 0;
+      const out = await readIncomeDoc(apiKey, [file], {
          note: STATEMENT_NOTE,
          maxPages: STATEMENT_MAX_PAGES,
+         batchTimeoutMs: STATEMENT_BATCH_TIMEOUT_MS,
+         onPagesFailed: (n) => {
+            failedPages += n;
+         },
          ...(password ? { passwords: { [file.name]: password } } : {}),
          ...(opts?.scan ? { scan: true } : {}),
          ...(definitions ? { definitions: true } : {})
       });
+      return failedPages ? { ...out, failedPages } : out;
    },
    account: async (userId) => {
       // Real names only (the ID check's name, else the name typed on the pre-screening when it has 2+ words);
@@ -471,7 +488,7 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
       return Array.isArray(rows) ? (rows as Extracted['transactions']) : [];
    },
    saveDraft: async (id, rows) => {
-      const { error } = await svc.from('borrower_statement_drafts').upsert({ statement_id: id, rows: rows.slice(0, 600), updated_at: new Date().toISOString() });
+      const { error } = await svc.from('borrower_statement_drafts').upsert({ statement_id: id, rows: rows.slice(0, STATEMENT_DRAFT_ROWS), updated_at: new Date().toISOString() });
       if (error) console.warn('statement: draft not saved', error.message);
    },
    saveRead: async (id, files, summary) => {

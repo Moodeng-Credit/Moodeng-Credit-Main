@@ -66,8 +66,8 @@ These stay a 🎰 flag for the team (no automatic ✅, no automatic reject):
 
 ## Long statements
 
-The AI reads the first 12 pages of a PDF (amounts, totals). A longer PDF also has the text of every page checked
-for the listed names, with no AI and no page limit, so a name on page 40 still counts.
+The AI reads up to 100 pages of a PDF (amounts, totals). A longer PDF, or one with pages the AI could not read in
+time, also has the text of every page checked for the listed names, with no AI and no page limit.
 
 ## Known side effects
 
