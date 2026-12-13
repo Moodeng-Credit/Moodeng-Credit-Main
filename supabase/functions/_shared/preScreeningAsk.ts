@@ -23,7 +23,10 @@ import { GEMINI_MODEL } from './geminiPreScreen.ts';
 import { HOLD_LABEL, type HoldCode, onlyProofHolds } from './intakeEvaluate.ts';
 import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
 import { gapsForPreScreening } from './proofGaps.ts';
-import { intakeBlocksAutoGood, loadIntakeGate, notYetLabel, PROOF_ASK_START, proofAskQuestion, tier1Line } from './intakePlacement.ts';
+import { intakeBlocksAutoGood, intakeWallet, loadIntakeGate, notYetLabel, PROOF_ASK_START, proofAskQuestion, tier1Line } from './intakePlacement.ts';
+import { WALLET_ASK_START } from './businessWallet.ts';
+import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
+import type { IntakeResult } from './intakeEvaluate.ts';
 import { interviewFollowupFor, interviewGateInfoFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
 import { autoBlockLinked, autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
 import { outsideMarketFlag } from './marketCountry.ts';
@@ -360,6 +363,25 @@ async function intakeProofAsk(svc: SupabaseClient, row: Row): Promise<FollowupQu
 }
 
 /**
+ * BUSINESS WALLET (2026-12-13, businessWallet.ts): a business or pass-through wallet whose money in is 2x or more
+ * what they said gets ONE question (what the money is for, how much they keep), at most once per pre-screening.
+ * Null otherwise, and for rows without the income questions. Never throws.
+ */
+async function intakeWalletAsk(svc: SupabaseClient, row: Row): Promise<FollowupQuestion | null> {
+   try {
+      const asked = [...(row.followup_questions ?? []).map((q) => q.en), ...earlierRounds(row.asks).flatMap((r) => r.questions)];
+      if (asked.some((q) => q.startsWith(WALLET_ASK_START))) return null;
+      const { data } = await svc.from('pre_screenings').select('intake_flow, intake, intake_reads, intake_result').eq('id', row.id).maybeSingle();
+      const r = data as { intake_flow?: boolean; intake?: IntakeAnswers | null; intake_reads?: IntakeReads | null; intake_result?: IntakeResult | null } | null;
+      if (!r?.intake_flow) return null;
+      return intakeWallet(r.intake, r.intake_reads, r.intake_result, row.grade?.income?.read as never).ask;
+   } catch (err) {
+      console.error('pre-screening ask: wallet question failed', err instanceof Error ? err.message : err);
+      return null;
+   }
+}
+
+/**
  * What exactly is missing from their proof (proofGaps.ts: the other cut-off, the dates not sent, the bank
  * account the money came from, another person's name, too old), as questions, minus any asked before
  * (Messenger photos don't update the stored reads, so a later round's own read decides what's still missing).
@@ -393,6 +415,9 @@ async function draftQuestions(svc: SupabaseClient, row: Row, typed: string[] | n
       // unless a bank-source ask already covers where the rest comes from.
       const proofAsk = await intakeProofAsk(svc, row);
       if (proofAsk && !gaps.some((g) => g.code === 'bank_source')) fixed.push(proofAsk);
+      // Business / pass-through wallet: the one question about the money going through it (first, it is the big one).
+      const walletQ = await intakeWalletAsk(svc, row);
+      if (walletQ) fixed.unshift(walletQ);
       if (fixed.length >= 2 || (proofAsk && !gaps.length)) return fixed.slice(0, MAX_QUESTIONS);
    }
    try {
@@ -823,6 +848,9 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
       // ⚠️ warnings on the card (photo doesn't show what was asked, income doesn't match…): ask them on
       // Messenger and re-grade the replies instead of approving.
       if (gradeWarnings(row.grade).length) return await autoAskIfWeak(svc, id, card, { force: `${row.score}/100 but with ⚠️ warnings` });
+      // A business or pass-through wallet with far more money in than they said: asked first, not approved over it.
+      if (!row.followup_sent_at && (await intakeWalletAsk(svc, row)))
+         return await autoAskIfWeak(svc, id, card, { force: `${row.score}/100, but the wallet shows far more money than they said` });
       await autoGood(svc, row, card, `AI (${row.score}/100, no red flags)`, `${row.score}/100 (needs ${good}), no red flags`);
    } catch (err) {
       console.error('pre-screening auto-decide failed', err instanceof Error ? err.message : err);

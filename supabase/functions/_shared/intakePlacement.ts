@@ -13,6 +13,7 @@ import { BANDS, type IntakeAnswers, type IntakeRead, type IntakeReads, OPTIONS, 
 import type { GroupId } from './intakeCards.ts';
 import { evaluateIntake, HOLD_LABEL, type HoldCode, type IntakeMismatch, type IntakeResult, TIER1_AI_BAR } from './intakeEvaluate.ts';
 import { intakeMonthlyPhp } from './intakeRead.ts';
+import { walletAsk, walletCheck, type WalletCheck, walletLines, walletNotable, type WalletRead } from './businessWallet.ts';
 
 /**
  * The team's names for the tiers, for the team card only. Never sent to the borrower, and not in the file
@@ -216,6 +217,30 @@ export const tier1Line = (r: IntakeResult | null, score: number | null | undefin
       ? `🧪 Tier 1 harsh check: every proof read, no flags. Needs an AI score of ${bar}+ and a person to confirm (never automatic). If approved: treated as tier 2, tagged "tier 1 pass".`
       : `🧪 Tier 1 harsh check: PASS (every proof read, no flags, AI score ${score}/100, needs ${bar}). A person confirms. If approved: treated as tier 2, tagged "tier 1 pass".`;
 };
+
+/**
+ * BUSINESS WALLET (2026-12-13, businessWallet.ts): the wallet's picture from their history (the 30-day statement,
+ * else a history sent as proof, else the grader's own read), what they said against it, and the one question when
+ * the money in is far above what they said. All null when the wallet is an ordinary one. Pure.
+ */
+export const intakeWallet = (
+   a: IntakeAnswers | null | undefined,
+   reads: IntakeReads | null | undefined,
+   result: Pick<IntakeResult, 'shownPhp'> | null | undefined,
+   gradeRead?: Pick<IncomeProofRead, 'wallet'> | null
+): { wallet: WalletRead | null; check: WalletCheck | null; ask: ReturnType<typeof walletAsk> } => {
+   const wallet = [reads?.gcash?.wallet, reads?.proof?.wallet, gradeRead?.wallet].find((w) => walletNotable(w)) ?? null;
+   if (!wallet) return { wallet: null, check: null, ask: null };
+   const band = a?.band ? BANDS[a.band] : null;
+   const check = walletCheck(
+      wallet,
+      { salesPhp: a?.work === 'sell' && a.sales ? a.sales : null, keepLoPhp: band && band.lo > 0 ? band.lo : null, keepHiPhp: band?.hi ?? null },
+      result?.shownPhp ?? null
+   );
+   return { wallet, check, ask: walletAsk(wallet, check) };
+};
+/** The team card's lines for it. Pure. */
+export const intakeWalletLines = (w: ReturnType<typeof intakeWallet>): string[] => [...walletLines(w.wallet), ...(w.check ? [w.check.line] : [])];
 
 /** The team card's compact block (tier, left over, holds / flags, the first call lines). Pure. */
 export const intakeCardLines = (r: IntakeResult | null): string[] => {

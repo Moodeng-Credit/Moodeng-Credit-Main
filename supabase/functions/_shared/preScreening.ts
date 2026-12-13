@@ -23,7 +23,9 @@ import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiResult, gradeWit
 import { type Extracted, type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
 import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, scansOnValue } from './documentScans.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
-import { intakeCardLines, placeIntake } from './intakePlacement.ts';
+import { intakeCardLines, intakeWallet, intakeWalletLines, placeIntake } from './intakePlacement.ts';
+import { walletLines } from './businessWallet.ts';
+import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { statementForPreScreening } from './statementTeam.ts'; // HOOK: statement step
 import { incomeCheckRow } from './incomeCheckLink.ts';
 import { startPayslipRead } from './prescreenPayslip.ts';
@@ -233,8 +235,11 @@ export const lockedPdfFacts = (r: IncomeProofRead) => ({
    period_end: r.period_end,
    months_covered: r.months_covered,
    transactions: r.transactions,
+   // monthly_in = ALL money in (turnover); monthly_income_usd = what is left after cleaning (incomeDocs.notIncomeRows).
    monthly_in: r.monthly_in,
    monthly_income_usd: r.monthly_income_usd,
+   ...(r.income_basis ? { income_stands_on: r.income_basis } : {}),
+   ...(walletLines(r.wallet).length ? { wallet_pattern: walletLines(r.wallet) } : {}),
    net_pay: r.net_pay,
    warnings: r.warnings
 });
@@ -1248,6 +1253,17 @@ export async function gradePreScreening(
             // How a locked proof-of-income PDF was opened (never the password); nothing when none was locked.
             grade.pdf_unlock_line ?? null,
             ...intakeCardLines(intakeResult),
+            // Business / pass-through wallet: what it looks like and what they said against it (businessWallet.ts).
+            ...(intakeResult
+               ? intakeWalletLines(
+                    intakeWallet(
+                       (row as unknown as { intake?: IntakeAnswers | null }).intake,
+                       (row as unknown as { intake_reads?: IntakeReads | null }).intake_reads,
+                       intakeResult,
+                       grade.income?.read
+                    )
+                 )
+               : walletLines(grade.income?.read?.wallet)),
             // What exactly is missing from their proof (proofGaps.ts) — what the AI will ask for, if it asks.
             ...(await missingLines(svc, row, grade)),
             // HOOK statement step: the 30-day history line (switch off or none given → nothing).

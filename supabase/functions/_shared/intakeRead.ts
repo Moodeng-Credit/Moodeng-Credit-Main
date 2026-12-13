@@ -14,7 +14,8 @@ import { evidenceSignupOn, GSCORE_IMAGE_TYPES, GSCORE_MAX_FILES, GSCORE_SYSTEM, 
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows } from './incomeDefinitions.ts';
 import { type AskCard, asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { fileMarkers, imageInfo, isAiSize } from './fileForensics.ts';
-import { type ChatPart, computeMetrics, deepseekJson, type Extracted, type IncomeProofRead, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, slipsOf } from './incomeDocs.ts';
+import { walletNotable } from './businessWallet.ts';
+import { type ChatPart, computeMetrics, deepseekJson, type Extracted, type IncomeProofRead, type Metrics, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, slipsOf } from './incomeDocs.ts';
 import { BIZ_SLOT, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from './intakeBusiness.ts';
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
 import type { IntakeRead } from './intakeCards.ts';
@@ -94,7 +95,13 @@ const fieldDate = (doc: Extracted, key: string) => {
  * half"); the card asks for the other half and adds both up (payslipCard). Anything else: the same rule as the
  * income ceiling (docMonthlyPhp). Non-peso documents give no figure. Pure.
  */
-export const intakeMonthlyPhp = (read: IncomeProofRead, regular: Array<{ amount: number }> | null, pay?: { monthly?: number | null } | null): number | null => {
+export const intakeMonthlyPhp = (
+   read: IncomeProofRead,
+   regular: Array<{ amount: number }> | null,
+   pay?: { monthly?: number | null } | null,
+   // The money in that still counts (toIntakeRead's cleaned figure); absent = all the money in, as before.
+   incomeIn?: number | null
+): number | null => {
    if ((read.currency ?? 'PHP').toUpperCase() !== 'PHP') return null;
    const counted = read.doc_type === 'payslip' ? countedPay(read.gross_pay, read.net_pay) : null;
    if (counted != null) return Math.round(counted);
@@ -106,8 +113,21 @@ export const intakeMonthlyPhp = (read: IncomeProofRead, regular: Array<{ amount:
       months_covered: read.months_covered,
       regular_deposits: regular,
       pay,
+      ...(incomeIn !== undefined ? { income_in: incomeIn } : {}),
       monthly_in: read.monthly_in
    });
+};
+
+/**
+ * TURNOVER IS NOT INCOME at sign-up (2026-12-13): the share of the money in that still counts. Out: their own
+ * accounts, loans, reversals, and money going back and forth with the same wallet numbers (incomeDocs.notIncomeRows).
+ * "In and out again within a day" stays IN here: pay received on GCash and cashed out the same day is common, and
+ * at sign-up the figure can lower a tier. 1 = nothing taken out. Pure.
+ */
+export const incomeShare = (metrics: Pick<Metrics, 'total_in' | 'not_income'>): number => {
+   if (!(metrics.total_in > 0)) return 1;
+   const out = (metrics.not_income ?? []).filter((x) => x.kind !== 'in_and_out').reduce((s, x) => s + x.total, 0);
+   return Math.round(Math.min(1, Math.max(0, 1 - out / metrics.total_in)) * 1000) / 1000;
 };
 
 /** One read, in the shape the cards use. Pure. */
@@ -148,10 +168,18 @@ export const toIntakeRead = (
    const metrics = computeMetrics(doc);
    const history = read.doc_type !== 'payslip';
    const { senders, regular } = sendersOf(doc);
-   const monthly = intakeMonthlyPhp(read, metrics.regular_deposits, metrics.pay);
+   const share = history ? incomeShare(metrics) : 1;
+   const monthly = intakeMonthlyPhp(
+      read,
+      metrics.regular_deposits,
+      metrics.pay,
+      share < 1 && read.monthly_in != null ? Math.round(read.monthly_in * share) : undefined
+   );
    return {
       ...base,
       monthly_php: monthly,
+      ...(share < 1 ? { income_share: share } : {}),
+      ...(history && walletNotable(metrics.wallet) ? { wallet: metrics.wallet } : {}),
       // INTERVIEW hook: largest transfers in, dates covered, betting and lender repayments, all worked out in code.
       ...(history && doc.transactions.length ? { history: historyFacts(doc, ctx.lists ?? DEFAULT_LISTS, card === 'gcash' ? null : monthly, today) } : {}),
       // WHAT'S MISSING (proofGaps.ts): which bank accounts the money came from, and the longest silent stretch.

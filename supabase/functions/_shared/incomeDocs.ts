@@ -21,6 +21,7 @@ import { chatTokens, logAiUsage } from './aiUsage.ts';
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromRows } from './documentScans.ts';
 // statementGambling.ts imports this file too (pdfText): its names are only used inside functions here, never at load time.
 import { cleanLine, gamblingMerchantsFrom, gamblingName } from './statementGambling.ts';
+import { walletLines, walletNotable, walletParty, type WalletRead, walletRead } from './businessWallet.ts';
 
 // Proof of income sent from moodeng.app/documents (see the income_documents migration).
 //   0. ping     Telegram admin chat + Discord #kyc right away: who sent what, open it in Admin
@@ -141,6 +142,8 @@ export type Metrics = {
    income_in?: Nullable<number>;
    /** The money in that was not counted as income, by kind (2026-12-12). */
    not_income?: NotIncome[];
+   /** How the wallet is used: a business wallet, money passing through (businessWallet.ts, 2026-12-13). */
+   wallet?: Nullable<WalletRead>;
    /** Payslips: how many were added up to the month, and whether they cover one (payslipMonth.ts). */
    pay_month?: { status: PayMonth['status']; count: number };
 };
@@ -222,7 +225,7 @@ const PAYROLL_DEPOSIT = /\b(payroll|salary|sahod|gaji)\b/i;
 // loan "1% of monthly inflows". Only what can be told from the rows is taken out; the rest stays, and is
 // named "money in, no pay pattern" for the team and the opinion (incomeBasis).
 export const NO_INCOME_LEFT = 'no_income_left';
-export type NotIncome = { kind: 'own_account' | 'loan' | 'reversal' | 'in_and_out'; total: number; refs: string[] };
+export type NotIncome = { kind: 'own_account' | 'loan' | 'reversal' | 'in_and_out' | 'back_and_forth'; total: number; refs: string[] };
 const REVERSAL_IN = /\b(reversal|reversed|refund(ed)?|chargeback|returned)\b/i;
 const LOAN_IN = /\b(gloan|ggives|gcredit|loan|lending|lender|disbursement|cash advance|salary advance|pdax)\b/i;
 // Their own savings pocket inside the same app ("Transfer from GoalSave" / "Transfer to GoalSave").
@@ -240,14 +243,21 @@ const IN_AND_OUT_MIN = 1000;
  * went round with an account of their own (the same bank account or savings pocket both sends money here and
  * receives it from here: only what came BACK is taken out, so a salary moved over from their bank still
  * counts, 2026-12-03); and money that left again for the same amount (give or take a fee) the same or the
- * next day. Each row is counted once. Pure.
+ * next day; and money that went back and forth with the same wallet number (2026-12-13: ₱133k of a ₱191k month
+ * came from 23 GCash numbers the holder also sent money to — per number, only what was not sent back stays).
+ * No peso of a row is taken out twice. Pure.
  */
 export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
    // Per own account: how much this statement sent there, still to be set against what came from it.
    const sentTo = new Map<string, number>();
+   // Per wallet number: the same, for "Transfer from 09… to 09…" rows.
+   const sentToNumber = new Map<string, number>();
    for (const t of tx) {
-      const key = t.amount < 0 ? accountKey(t.description) : null;
+      if (!(t.amount < 0)) continue;
+      const key = accountKey(t.description);
       if (key) sentTo.set(key, (sentTo.get(key) ?? 0) - t.amount);
+      const number = key ? null : walletParty(t);
+      if (number) sentToNumber.set(number, (sentToNumber.get(number) ?? 0) - t.amount);
    }
    const debits = tx.map((t, i) => ({ i, amount: -t.amount, day: Date.parse(t.date.slice(0, 10)) })).filter((d) => d.amount > 0 && Number.isFinite(d.day));
    const used = new Set<number>();
@@ -264,10 +274,18 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
       if (REVERSAL_IN.test(t.description)) return add('reversal', t.amount, ref);
       if (LOAN_IN.test(t.description)) return add('loan', t.amount, ref);
       const key = accountKey(t.description);
-      const back = key ? Math.min(t.amount, sentTo.get(key) ?? 0) : 0;
+      let back = key ? Math.min(t.amount, sentTo.get(key) ?? 0) : 0;
       if (key && back > 0) {
          sentTo.set(key, (sentTo.get(key) as number) - back);
          add('own_account', back, ref);
+         if (back >= t.amount) return;
+      }
+      const number = key ? null : walletParty(t);
+      const round = number ? Math.min(t.amount, sentToNumber.get(number) ?? 0) : 0;
+      if (number && round > 0) {
+         sentToNumber.set(number, (sentToNumber.get(number) as number) - round);
+         add('back_and_forth', round, ref);
+         back += round;
          if (back >= t.amount) return;
       }
       // A deposit that says payroll/salary is pay even when it is cashed out the same day.
@@ -277,7 +295,8 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
       const pair = debits.find((d) => !used.has(d.i) && d.day >= day && d.day - day <= 86_400_000 && d.amount >= t.amount - 1 && d.amount <= t.amount + slack);
       if (pair) {
          used.add(pair.i);
-         add('in_and_out', t.amount, ref);
+         // Only the part not already taken out above (no peso twice).
+         add('in_and_out', round2(t.amount - back), ref);
       }
    });
    return [...out.values()];
@@ -286,7 +305,8 @@ const NOT_INCOME_LABEL: Record<NotIncome['kind'], string> = {
    own_account: 'went round with their own accounts',
    loan: 'loans paid out to them',
    reversal: 'reversals and refunds',
-   in_and_out: 'in and out again for the same amount within a day'
+   in_and_out: 'in and out again for the same amount within a day',
+   back_and_forth: 'went back and forth with the same wallet numbers'
 };
 /** What the monthly income figure stands on, in words (for the team card and the opinion). Pure. */
 export const incomeBasis = (doc: Pick<Extracted, 'payslip'>, metrics: Metrics): string => {
@@ -369,6 +389,7 @@ export const computeMetrics = (doc: Extracted): Metrics => {
       monthly_in: monthlyIn,
       income_in: incomeIn,
       not_income: notIncome,
+      wallet: walletRead(tx, !!pay),
       monthly_out: round2(totalOut / Math.max(MIN_MONTH_SHARE, spanMonths)),
       average_balance: balances.length ? round2(balances.reduce((s, b) => s + b, 0) / balances.length) : null,
       lowest_balance: balances.length ? Math.min(...balances) : null,
@@ -1008,6 +1029,10 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
          severity: 'orange',
          detail: `Said ${ctx.statedMonthlyIncome}/month in their bio; this document shows about ${round2(detectedMonthly)}.`
       });
+   }
+   // A business or pass-through wallet: said out loud, never a reason by itself (info: no points, no hold).
+   if (walletNotable(metrics.wallet)) {
+      flags.push({ code: 'business_wallet', severity: 'info', detail: walletLines(metrics.wallet, doc.currency && doc.currency.toUpperCase() !== 'PHP' ? `${doc.currency} ` : '₱').map((l) => l.replace(/^\S+\s/, '')).join(' ') });
    }
    // Money came in, but none of it counts as income (it all went round with their own accounts, was a loan, or
    // left again the same day): until 2026-12-12 "no income figure" meant no affordability flag at all, so a
@@ -1841,6 +1866,9 @@ export type IncomeProofRead = {
    employer?: string | null;
    /** How stable the pay looks, from the document only (jobStability). */
    job?: JobStability['kind'] | null;
+   /** What the monthly income figure stands on, in words (incomeBasis), and the wallet's picture (2026-12-13). */
+   income_basis?: string | null;
+   wallet?: WalletRead | null;
    warnings: string[];
 };
 
@@ -1930,6 +1958,8 @@ export const readIncomeDoc = async (
       total_deductions: doc.payslip?.total_deductions ?? null,
       employer: doc.payslip?.employer ?? null,
       job: jobStability(doc, metrics).kind,
+      income_basis: incomeBasis(doc, metrics),
+      wallet: walletNotable(metrics.wallet) ? metrics.wallet : null,
       warnings: [...warnings, ...doc.visual_anomalies.map((a) => `looks edited: ${a}`)].slice(0, 8)
    };
    return { read, doc };
