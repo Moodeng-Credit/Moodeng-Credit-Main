@@ -30,7 +30,9 @@ import { interviewFollowupFor, interviewGateInfoFor, interviewHelpNudges } from 
 import { autoBlockLinked, autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
 import { outsideMarketFlag } from './marketCountry.ts';
 import { freetimeGamblingFlag } from './freetimeGambling.ts';
-import { gamblingNotCheckedLine, gamblingRedFlag, type StatementGambling } from './statementGambling.ts';
+import { gamblingNotCheckedLine, gamblingRedFlag, loadGamblingMerchants, type StatementGambling } from './statementGambling.ts';
+import { closedForGambling, loadGamblingRejectMode, rejectForGambling } from './incomeDocGambling.ts';
+import { matchGambling } from './intakeInterviewSignals.ts';
 import { holdIfLinkedToNew } from './linkedHold.ts';
 import { isOnLinkedHold } from './linkedHoldGate.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
@@ -643,6 +645,88 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    return out;
 };
 
+/**
+ * The names in a pre-screening's gambling find that are on the team's list. A line only the AI called betting
+ * (a site not on the list), the free-time answers and a history that couldn't be checked are NOT here: those stay
+ * flags for the team, never an automatic reject. Pure.
+ */
+export const listedGamblingNames = (g: StatementGambling | null | undefined, merchants: readonly string[]): string[] =>
+   !g?.count ? [] : (g.names ?? []).filter((n) => n?.name && matchGambling(n.name, merchants)).map((n) => n.name);
+
+export const GAMBLING_NOT_FIT_BY = 'auto: gambling in their history';
+
+/**
+ * Listed gambling names in the history they sent with pre-screening → turned down automatically (George
+ * 2026-12-13: "do it for all future ones"), by the same rule as a proof of income (incomeDocGambling.ts: new
+ * person rejected, approved / funded borrower gets no new loans, let back in by the team → nothing automatic,
+ * setting observe / off respected). True when it closed the pre-screening. Never throws: on any failure the 🎰
+ * flag still stops the automatic ✅ and the team decides, as before.
+ */
+async function gamblingNotFit(svc: SupabaseClient, row: Row, card: { chat: number | string; msg: number }): Promise<boolean> {
+   try {
+      const g = (row.grade as { gambling?: StatementGambling | null } | null)?.gambling;
+      if (!g?.count) return false;
+      const names = listedGamblingNames(g, await loadGamblingMerchants(svc));
+      if (!names.length) return false;
+      const reason = `Gambling in their history: ${names.slice(0, 4).join(', ')}`;
+      const close = () =>
+         svc
+            .from('pre_screenings')
+            .update({
+               team_decision: 'not_fit',
+               team_decided_by: GAMBLING_NOT_FIT_BY,
+               team_decided_at: new Date().toISOString(),
+               team_reason: reason
+            })
+            .eq('id', row.id)
+            .is('team_decision', null);
+      // No account yet: marked not a fit, so they are turned down when they sign up (as a team ❌ would be).
+      if (!row.user_id) {
+         const mode = await loadGamblingRejectMode(svc);
+         if (mode === 'off') return false;
+         if (mode === 'observe') {
+            await sendTelegramMessage(
+               card.chat,
+               '👀 Gambling in their pre-screening history: would be turned down automatically (observe only, nothing done).',
+               {
+                  replyToMessageId: card.msg
+               }
+            ).catch(() => undefined);
+            return false;
+         }
+         await close();
+         await sendTelegramMessage(
+            card.chat,
+            `🤖 Not a fit, automatically: ${reason}. No account yet; they’ll be turned down if they sign up.`,
+            {
+               replyToMessageId: card.msg
+            }
+         ).catch(() => undefined);
+         return true;
+      }
+      const { data: user } = await svc
+         .from('users')
+         .select('username, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at')
+         .eq('id', row.user_id)
+         .maybeSingle();
+      const result = await rejectForGambling(svc, row.user_id, user, 'pre-screening history');
+      if (!result) return false;
+      await sendTelegramMessage(card.chat, `${result.line}\n${reason}`, { replyToMessageId: card.msg }).catch(() => undefined);
+      if (!closedForGambling(result)) return false;
+      // Already acted on (rejectUser / stopNewLoans): stamped so the decision step doesn't run a second reject.
+      await close();
+      await svc
+         .from('pre_screenings')
+         .update({ team_rejected_at: new Date().toISOString() })
+         .eq('id', row.id)
+         .eq('team_decided_by', GAMBLING_NOT_FIT_BY);
+      return true;
+   } catch (err) {
+      console.error('pre-screening gambling: auto reject failed', err instanceof Error ? err.message : err);
+      return false;
+   }
+}
+
 /** The AI's red flags, cleaned to the known ones. Pure. */
 export const toRedFlags = (raw: unknown): string[] => {
    const list = Array.isArray((raw as { red_flags?: unknown } | null)?.red_flags) ? (raw as { red_flags: unknown[] }).red_flags : [];
@@ -801,6 +885,8 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
             return;
          }
       }
+      // Listed gambling names in the history they sent → turned down, whatever the score (George 2026-12-13).
+      if (await gamblingNotFit(svc, row, card)) return;
       // Plainly AI-made proof (most AI reads agree, or the file has an AI tag) → ❌ (George 2026-11-29).
       const fake = aiMadeEvidence(row.grade);
       const rejectMode = autoRejectMode(await setting(svc, 'prescreen_auto_reject'));

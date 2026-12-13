@@ -48,7 +48,7 @@ export const REJECT_LABEL: Record<StrikeReason, string> = {
    income_costs: 'auto: costs too high for their income',
    linked_account: 'auto: same person as a rejected account',
    no_income: 'auto: not yet (no income of their own yet)',
-   gambling: 'auto: gambling in their proof of income'
+   gambling: 'auto: gambling in their history'
 };
 
 /** Distinct missed calls from their timestamps (records within 2 hours are the same call). */

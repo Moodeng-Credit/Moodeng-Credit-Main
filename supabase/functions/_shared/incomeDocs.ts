@@ -24,7 +24,7 @@ import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromR
 // statementGambling.ts imports this file too (pdfText): its names are only used inside functions here, never at load time.
 import { cleanLine, gamblingMerchantsFrom, gamblingName } from './statementGambling.ts';
 // incomeDocGambling.ts → loanAccess.ts: only called inside functions here, never at load time.
-import { GAMBLING_DECIDED_BY, rejectForGambling } from './incomeDocGambling.ts';
+import { closedForGambling, GAMBLING_DECIDED_BY, rejectForGambling } from './incomeDocGambling.ts';
 import { walletLines, walletNotable, walletParty, type WalletRead, walletRead } from './businessWallet.ts';
 
 // Proof of income sent from moodeng.app/documents (see the income_documents migration).
@@ -3224,7 +3224,7 @@ export const analyseIncomeDocument = async (
       // copy is declined, whatever the first one's decision was.
       const copiedGambling = lateGambling ?? prevFlags.find((f) => f.code === GAMBLING_FLAG) ?? null;
       const copiedReject = copiedGambling && canAsk ? await rejectForGambling(supabase, row.user_id, user) : null;
-      if (copiedReject?.done === 'rejected') Object.assign(copied, { decision: 'declined', decided_at: new Date().toISOString(), decided_by: GAMBLING_DECIDED_BY, questions: null });
+      if (closedForGambling(copiedReject)) Object.assign(copied, { decision: 'declined', decided_at: new Date().toISOString(), decided_by: GAMBLING_DECIDED_BY, questions: null });
       return finish(
          { ...copied, status: 'done', file_hashes: hashes, verdict: copiedVerdict, resend_reason: null },
          `${VERDICT_LINE[copiedVerdict]}: ${note}${copiedReject ? `\n${copiedReject.line}` : ''}\n\n${(copied as { memo?: string | null }).memo ?? ''}`.slice(0, 3900)
@@ -3434,10 +3434,10 @@ export const analyseIncomeDocument = async (
    };
    const checkLine = checks.map((c) => `${c.status === 'pass' ? '✅' : c.status === 'warn' ? '🟠' : c.status === 'skip' ? '⚪' : '🔴'} ${c.label}`).join('\n');
    // A resend ask still shows the team everything that was read: checks, what the document is, income, flags.
-   // Gambling lines → rejected automatically (incomeDocGambling.ts: not for approved borrowers or anyone with a
-   // funded loan, those stay the team's call). Before any resend ask: a rejected person is not asked for more.
+   // Gambling lines → turned down automatically (incomeDocGambling.ts: a new person is rejected; an approved
+   // borrower or anyone with a funded loan gets no new loans). Before any resend ask: they are not asked for more.
    const gamblingReject = gambling && canAsk ? await rejectForGambling(supabase, row.user_id, user) : null;
-   const rejectedNow = gamblingReject?.done === 'rejected';
+   const rejectedNow = closedForGambling(gamblingReject);
    if (verdict === 'resend' && reason && !rejectedNow)
       return askResend(patch, reason, [gamblingReject?.line, score == null ? 'No score' : `Score ${score}/100`, checkLine, memo].filter(Boolean).join('\n\n'));
    // Small steps ($40 today): every check passed → approved without a team decision.
@@ -3491,7 +3491,9 @@ export const analyseIncomeDocument = async (
         : `auto (AI lend x${aiNote?.votes.length ?? 0}, score ${score})`;
    // "Approved automatically" only when it really was (a blocked borrower, a read with rows missing: not).
    const headline = rejectedNow
-      ? '🚫 Rejected automatically: gambling'
+      ? gamblingReject?.done === 'stopped'
+         ? '🚫 No new loans, automatically: gambling'
+         : '🚫 Rejected automatically: gambling'
       : halfHold
       ? `⏳ Waiting for the other payslip (${VERDICT_LINE[verdict]})`
       : !autoApprove
@@ -3639,7 +3641,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    // Found only now (a send read before the check): the automatic reject (incomeDocGambling.ts). A flag saved
    // with the first read already ran it then.
    const gamblingReject = newGambling && canAsk ? await rejectForGambling(supabase, claimed.user_id, user) : null;
-   if (gamblingReject?.done === 'rejected') {
+   if (closedForGambling(gamblingReject)) {
       await supabase.from('income_documents').update({ decision: 'declined', decided_at: new Date().toISOString(), decided_by: GAMBLING_DECIDED_BY }).eq('id', id).is('decision', null);
    }
 

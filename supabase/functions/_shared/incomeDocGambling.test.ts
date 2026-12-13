@@ -1,8 +1,15 @@
-import { assertEquals, assert } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
 import { REJECT_LABEL } from './callStrikes.ts';
+import {
+   closedForGambling,
+   GAMBLING_DECIDED_BY,
+   gamblingRejectLine,
+   gamblingRejectMode,
+   gamblingRejectPlan,
+   rejectForGambling
+} from './incomeDocGambling.ts';
 import { unaskedAckSkipped } from './incomeDocs.ts';
-import { GAMBLING_DECIDED_BY, gamblingRejectLine, gamblingRejectMode, gamblingRejectPlan, rejectForGambling } from './incomeDocGambling.ts';
 
 Deno.test('setting: reject unless it says observe or off', () => {
    assertEquals(gamblingRejectMode(null), 'reject');
@@ -19,10 +26,17 @@ Deno.test('new borrower (not approved, no loan): rejected', () => {
    assertEquals(gamblingRejectPlan('observe', { loan_access_status: 'pending' }, 0), 'observe');
 });
 
-Deno.test('approved, or has a funded loan: the team decides', () => {
-   assertEquals(gamblingRejectPlan('reject', { loan_access_status: 'approved' }, 0), 'keep');
-   assertEquals(gamblingRejectPlan('reject', { loan_access_status: 'none' }, 2), 'keep');
-   assertEquals(gamblingRejectPlan('observe', { loan_access_status: 'approved' }, 1), 'keep');
+Deno.test('approved, or has a funded loan: no new loans (George 2026-12-13)', () => {
+   assertEquals(gamblingRejectPlan('reject', { loan_access_status: 'approved' }, 0), 'stop');
+   assertEquals(gamblingRejectPlan('reject', { loan_access_status: 'none' }, 2), 'stop');
+   assertEquals(gamblingRejectPlan('observe', { loan_access_status: 'approved' }, 1), 'observe');
+   // Let back in by the team: never automatic, approved or not.
+   assertEquals(gamblingRejectPlan('reject', { loan_access_status: 'approved' }, 1, true), 'keep');
+   assertEquals(closedForGambling({ done: 'stopped', line: '' }), true);
+   assertEquals(closedForGambling({ done: 'rejected', line: '' }), true);
+   assertEquals(closedForGambling({ done: 'kept', line: '' }), false);
+   assertEquals(closedForGambling({ done: 'observed', line: '' }), false);
+   assertEquals(closedForGambling(null), false);
 });
 
 Deno.test('already rejected or blocked, unknown user, or switched off: nothing', () => {
@@ -37,14 +51,23 @@ Deno.test('already rejected or blocked, unknown user, or switched off: nothing',
 Deno.test('team lines: what happened and how to undo it', () => {
    const rejected = gamblingRejectLine('rejected', { username: 'maria' }, 'u1');
    assert(rejected.includes('Rejected automatically'));
+   assert(rejected.includes('proof of income'));
    assert(rejected.includes('/reopen @maria'));
-   assert(gamblingRejectLine('kept', { username: 'maria' }, 'u1', 2).includes('have a funded loan'));
-   assert(gamblingRejectLine('kept', { username: 'maria' }, 'u1', 0).includes('already approved'));
+   assert(gamblingRejectLine('rejected', { username: 'maria' }, 'u1', 0, 'pre-screening history').includes('pre-screening history'));
+   const stopped = gamblingRejectLine('stopped', { username: 'maria' }, 'u1', 2, 'proof of income', true);
+   assert(stopped.includes('No new loans'));
+   assert(stopped.includes('already have a funded loan'));
+   assert(stopped.includes('to repay the loan they have'));
+   assert(stopped.includes('open loan is not touched'));
+   assert(stopped.includes('/reopen @maria'));
+   assert(gamblingRejectLine('stopped', { username: 'maria' }, 'u1', 0).includes('were already approved'));
+   assert(!gamblingRejectLine('stopped', { username: 'maria' }, 'u1', 0).includes('to repay the loan'));
+   assert(gamblingRejectLine('kept', { username: 'maria' }, 'u1', 0).includes('let back in by the team'));
    assert(gamblingRejectLine('observed', null, 'u1').includes('observe only'));
 });
 
 Deno.test('reason label and decided-by are the automatic ones', () => {
-   assertEquals(REJECT_LABEL.gambling, 'auto: gambling in their proof of income');
+   assertEquals(REJECT_LABEL.gambling, 'auto: gambling in their history');
    assert(GAMBLING_DECIDED_BY.startsWith('auto'));
 });
 
@@ -74,16 +97,12 @@ const fakeSvc = (setting: string | null, funded: number, loansError: string | nu
    return svc as any;
 };
 
-Deno.test('approved borrower: kept, and no reject is attempted', async () => {
-   const svc = fakeSvc(null, 0);
+Deno.test('observe + approved borrower: says so, nothing is changed', async () => {
+   const svc = fakeSvc('observe', 1);
    const r = await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'approved' });
-   assertEquals(r?.done, 'kept');
+   assertEquals(r?.done, 'observed');
    assert(!svc.calls.includes('loan_access_requests'));
-});
-
-Deno.test('funded loan: kept even when not marked approved', async () => {
-   const r = await rejectForGambling(fakeSvc('reject', 1), 'u1', { username: 'maria', loan_access_status: 'none' });
-   assertEquals(r?.done, 'kept');
+   assert(!svc.calls.includes('users'));
 });
 
 Deno.test('observe: says so, no reject is attempted', async () => {

@@ -190,3 +190,32 @@ Deno.test('70 bar + 2nd round', () => {
    assertEquals(earlierRounds({ _followups: [{ questions: [], answers: [], read: null, score: 1, at: '' }] }).length, 1);
    assertEquals(earlierRounds(null), []);
 });
+
+Deno.test('gambling auto turn-down: only names on the list count', async () => {
+   const { listedGamblingNames } = await import('./preScreeningAsk.ts');
+   const { GAMBLING_SEED } = await import('./intakeInterviewSignals.ts');
+   const checked = { pdfs: 1, images: 0, lines: 40, skipped: 0 };
+   // On the list (any spelling): counts.
+   assertEquals(
+      listedGamblingNames(
+         {
+            count: 3,
+            names: [
+               { name: 'BingoPlus', count: 2 },
+               { name: 'OK Bet', count: 1 }
+            ],
+            lines: [],
+            checked
+         },
+         GAMBLING_SEED
+      ),
+      ['BingoPlus', 'OK Bet']
+   );
+   // A site only the AI called betting (not on the list): the team decides, no automatic reject.
+   assertEquals(listedGamblingNames({ count: 1, names: [{ name: 'LuckyDuck88', count: 1 }], lines: [], checked }, GAMBLING_SEED), []);
+   // Pinduoduo is shopping.
+   assertEquals(listedGamblingNames({ count: 1, names: [{ name: 'Pinduoduo', count: 1 }], lines: [], checked }, GAMBLING_SEED), []);
+   // Nothing found, or the check couldn't run: nothing.
+   assertEquals(listedGamblingNames({ count: 0, names: [], lines: [], checked, error: 'gemini 402' }, GAMBLING_SEED), []);
+   assertEquals(listedGamblingNames(null, GAMBLING_SEED), []);
+});

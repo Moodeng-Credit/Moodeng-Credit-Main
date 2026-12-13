@@ -358,6 +358,18 @@ const BORROWER_MESSAGES = {
       body: "We're sorry, we can't offer you a loan, so your application has been closed.",
       url: SITE_URL
    },
+   // A borrower we already lent to, stopped from new loans (gambling in their history, stopNewLoans). Never says
+   // why. With a loan still open: it stays as it is, and they are asked to repay it.
+   no_new_loans: {
+      title: 'About your Moodeng account',
+      body: "We're sorry, we can't offer you a new loan.",
+      url: SITE_URL
+   },
+   no_new_loans_owing: {
+      title: 'About your Moodeng account',
+      body: "We're sorry, we can't offer you a new loan. Your current loan stays the same: please repay it by its due date.",
+      url: `${SITE_URL}/repay`
+   },
    // One new borrower per home (linkedHold.ts): someone they live with is still new. Never names who.
    linked_hold: {
       title: 'Not yet 🦛',
@@ -430,7 +442,7 @@ const STRIKE_MESSAGE: Record<StrikeReason, BorrowerMessageKind> = {
    income_costs: 'rejected_income',
    linked_account: 'rejected_linked',
    no_income: 'rejected_not_yet',
-   // Gambling in their proof of income: closed, and nothing about how we know (the same words as a linked account).
+   // Gambling in their history: closed, and nothing about how we know (the same words as a linked account).
    gambling: 'rejected_linked'
 };
 // What the borrower is told on a reject: the strike reason, else before/after the call.
@@ -572,7 +584,7 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
    const kind: BorrowerMessageKind = requestedKind === 'rejected_pre_call' && idTrack ? 'rejected' : requestedKind;
    // No button under the pre-call or automatic rejections: there's nothing for them to do on Moodeng.
    const noButton =
-      kind === 'rejected_pre_call' || kind === 'rejected_missed_calls' || kind === 'rejected_reschedules' || kind === 'rejected_income' || kind === 'rejected_not_yet' || kind === 'rejected_linked' || kind === 'linked_hold';
+      kind === 'rejected_pre_call' || kind === 'rejected_missed_calls' || kind === 'rejected_reschedules' || kind === 'rejected_income' || kind === 'rejected_not_yet' || kind === 'rejected_linked' || kind === 'no_new_loans' || kind === 'linked_hold';
    const idEvent = ID_EVENT[kind];
    if (idTrack && idEvent) await sendIdTelegram(svc, borrower.id, idEvent);
    const preKycMsg = PRE_KYC_MESSAGES[kind] && (await loadNeedsIdCheck(svc, borrower.id, borrower)) ? PRE_KYC_MESSAGES[kind] : undefined;
@@ -927,6 +939,43 @@ export const rejectUser = async (
    const summary = `🚫 Rejected${opts.strikeReason ? ' automatically' : ''} ${who(borrower as BorrowerRow)} — by ${decidedBy}${callNote}`;
    await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
    return { ok: true, summary };
+};
+
+/**
+ * No new loans for someone we already approved or lent to (George 2026-12-13: gambling in their history, "if
+ * someone wants a new loan"). rejectUser never undoes an approval; this does, on purpose: loan access goes to
+ * 'rejected' (the loans insert then refuses a new request), with the reason on the user. Their open loan is not
+ * touched: they are told it stays the same and to repay it. /reopen undoes it. No change when already rejected.
+ */
+export const stopNewLoans = async (
+   svc: SupabaseClient,
+   userId: string,
+   decidedBy: string,
+   reason: StrikeReason
+): Promise<{ ok: boolean; summary: string; owing: boolean }> => {
+   const { data: borrower, error } = await svc
+      .from('users')
+      .update({ loan_access_status: 'rejected', loan_access_reject_reason: reason })
+      .eq('id', userId)
+      .or('loan_access_status.is.null,loan_access_status.neq.rejected')
+      .select(BORROWER_COLUMNS)
+      .maybeSingle();
+   if (error) throw new Error(error.message);
+   if (!borrower) return { ok: false, summary: 'Already rejected, or not found: nothing changed.', owing: false };
+   // Unread loans: say the careful thing (the message that asks them to repay).
+   const { count, error: loansError } = await svc
+      .from('loans')
+      .select('id', { count: 'exact', head: true })
+      .eq('borrower_user_id', userId)
+      .eq('loan_status', 'Lent')
+      .neq('repayment_status', 'Paid')
+      .is('refunded_at', null)
+      .is('offplatform_settled_at', null);
+   const owing = loansError ? true : (count ?? 0) > 0;
+   await notifyBorrower(svc, borrower as BorrowerRow, owing ? 'no_new_loans_owing' : 'no_new_loans');
+   const summary = `🚫 No new loans (automatic) for ${who(borrower as BorrowerRow)} — by ${decidedBy}${owing ? '. They still have a loan to repay.' : ''}`;
+   await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
+   return { ok: true, summary, owing };
 };
 
 // ---- After a Reject: for good / for now / approve after all ------------------------------------
