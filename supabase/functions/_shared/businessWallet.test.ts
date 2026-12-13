@@ -1,10 +1,11 @@
 // Business wallets (businessWallet.ts): made-up statements only (numbers 0900 000 00xx are not real).
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { WALLET_ASK_START, walletAsk, walletCheck, walletLines, walletParty, walletRead } from './businessWallet.ts';
+import { ASK_TIMES_SAID, WALLET_ASK_START, walletAsk, walletCheck, walletLines, walletParty, walletRead } from './businessWallet.ts';
 import { computeMetrics, type Extracted, monthlyIncome, notIncomeRows, runChecks } from './incomeDocs.ts';
 import { type IntakeAnswers, type IntakeRead, statementIncomeRead, statementLooksOff } from './intakeCards.ts';
 import { evaluateIntake } from './intakeEvaluate.ts';
+import { EMPTY_STORY, findContradictions, WALLET_TIMES_SAID } from './intakeInterviewSignals.ts';
 import { intakeCardLines, intakeWallet, intakeWalletLines } from './intakePlacement.ts';
 import { incomeShare, toIntakeRead } from './intakeRead.ts';
 
@@ -85,7 +86,9 @@ Deno.test('back and forth: per number, only what was not sent back still counts;
    );
    // One payment out is used once: ₱5,000 in from A, ₱5,000 out to B the same day, ₱5,000 in from B a week later.
    // B's money came back (out); A's ₱5,000 stays (the payment to B is already set against B's money in).
-   assertEquals(notIncomeRows([fromN(day(1), 1, 5000), toN(day(1), 2, 5000), fromN(day(8), 2, 5000)]), [{ kind: 'back_and_forth', total: 5000, refs: ['T3'] }]);
+   assertEquals(notIncomeRows([fromN(day(1), 1, 5000), toN(day(1), 2, 5000), fromN(day(8), 2, 5000)]), [
+      { kind: 'back_and_forth', total: 5000, refs: ['T3'] }
+   ]);
    // Out the same day to a number that never pays in: still "in and out", as before.
    assertEquals(notIncomeRows([fromN(day(1), 1, 5000), toN(day(1), 2, 5000)]), [{ kind: 'in_and_out', total: 5000, refs: ['T1'] }]);
 });
@@ -182,6 +185,7 @@ Deno.test('sign-up: the cleaned figure is shown and asked about, but the tier an
    assertEquals(r.monthly_php, 84000); // the figure the tier stands on: unchanged
    assertEquals(r.clean_php, 24024); // 84,000 × 0.286: the customers' money, for the team and the question
    assert(r.wallet?.business && r.wallet.passing);
+   assertEquals(r.wallet?.interview, true); // new reads may be asked about in the income interview
    // No number or name of anyone else is kept with the wallet's picture.
    assert(!/09\d{9}/.test(JSON.stringify(r.wallet)));
    const a: IntakeAnswers = { work: 'sell', band: 'b20', sales: 24000, gcash: { files: [file] } };
@@ -220,4 +224,16 @@ Deno.test('sign-up: the cleaned figure is shown and asked about, but the tier an
    assert(!statementLooksOff(ha, hr, hr.monthly_php));
    // Someone with a job and an ordinary wallet: nothing.
    assertEquals(intakeWalletLines(intakeWallet({ work: 'job', band: 'b14' }, { gcash: { ...r, wallet: null } })), []);
+});
+
+Deno.test('the interview rule (wallet_turnover) asks exactly when the team card check says to ask', () => {
+   const w = walletRead(seller())!;
+   for (const top of [20000, 30399, 30400, 30401, 60000]) {
+      const card = walletCheck(w, { salesPhp: null, keepLoPhp: null, keepHiPhp: top }, null)?.ask;
+      const rule = findContradictions({ ...EMPTY_STORY, wallet: { inPhp: w.in_php, outPhp: w.out_php, days: w.days, saidTop: top } }).some(
+         (c) => c.id === 'wallet_turnover'
+      );
+      assertEquals(rule, card, `said at most ${top}`);
+   }
+   assertEquals(WALLET_TIMES_SAID, ASK_TIMES_SAID);
 });

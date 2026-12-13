@@ -167,6 +167,11 @@ export type Evidence = {
    leftOverPhp: number | null;
    /** A late bill from the cards: none / under 2 months / more than 2 months. */
    lateBill: 'none' | 'under2' | 'over2' | null;
+   /**
+    * A business / pass-through wallet in the history (2026-12-13, the server's businessWallet read): the money in and
+    * out over its days, and the most they said on the income cards. Null = an ordinary wallet, or nothing said.
+    */
+   wallet: { inPhp: number; outPhp: number; days: number; saidTop: number } | null;
    desperation: Partial<DesperationInput>;
 };
 export const NO_EVIDENCE: Evidence = {
@@ -190,6 +195,7 @@ export const NO_EVIDENCE: Evidence = {
    linkedDocument: false,
    leftOverPhp: null,
    lateBill: null,
+   wallet: null,
    desperation: {}
 };
 
@@ -346,6 +352,7 @@ export const evidenceOf = (
    const gcash = readFor(a, reads, a.work === 'family' ? 'proof' : 'gcash');
    const bill = readFor(a, reads, 'bill');
    const warnings = proof?.warnings ?? [];
+   const band = a.band ? BANDS[a.band] : null;
    // The history with the most to say: the 30-day history when there is one, else a statement sent as the proof.
    const hist = (gcash?.readable ? gcash.history : null) ?? (proof?.readable ? proof.history : null) ?? null;
    const old = gcash?.readable && gcash.betting && gcash.betting.count > 0 ? gcash.betting : null;
@@ -357,6 +364,12 @@ export const evidenceOf = (
    const named = nameMatches(proof?.holder_name, extra.accountName);
    const age = proof?.age_months ?? null;
    const lump = (proof?.readable ? proof.history?.largest_in?.[0]?.php : null) ?? hist?.largest_in?.[0]?.php ?? null;
+   // The same "most they said" as the team card's check (intakePlacement.intakeWallet): their sales, else the top of
+   // the band they picked (twice its bottom when it has no top).
+   // (only a read that says the interview may ask: see IntakeRead.wallet.interview)
+   const flagged = [gcash, proof].map((r) => r?.wallet).find((w) => w && w.interview && (w.business || w.passing)) ?? null;
+   const keepTop = band ? (band.hi ?? (band.lo > 0 ? band.lo * 2 : null)) : null;
+   const saidTop = Math.max(a.work === 'sell' && a.sales ? a.sales : 0, keepTop ?? 0);
    const rest: Partial<Evidence> & { accountName?: string | null } = { ...extra };
    const extraPressure = extra.desperation;
    delete rest.accountName;
@@ -396,6 +409,7 @@ export const evidenceOf = (
       betSaid: (a.g1 as BetSaid | undefined) ?? null,
       leftOverPhp: income != null && rent != null && bills != null ? income - rent - bills - debts : null,
       lateBill: a.late ? (a.late.v === 'no' ? 'none' : a.late.v === 'little' ? 'under2' : 'over2') : null,
+      wallet: flagged && saidTop > 0 ? { inPhp: flagged.in_php, outPhp: flagged.out_php, days: flagged.days, saidTop } : null,
       ...rest,
       desperation: {
          lateBills: a.late ? a.late.v !== 'no' : null,
@@ -570,7 +584,8 @@ export const storyOf = (s: InterviewState, ev: Evidence): Story => ({
    proofAgeMonths: ev.proofAgeMonths,
    showVisible: s.story.showVisible,
    showMatches: s.story.showMatches,
-   bet: ev.bet && ev.bet.total > 0 ? { total: ev.bet.total, days: ev.bet.days, top: ev.bet.names[0] ?? null } : null
+   bet: ev.bet && ev.bet.total > 0 ? { total: ev.bet.total, days: ev.bet.days, top: ev.bet.names[0] ?? null } : null,
+   wallet: ev.wallet ?? null
 });
 /** Contradictions still to ask about, most important first. */
 export const openContradictions = (s: InterviewState, ev: Evidence): Contradiction[] =>
@@ -1409,6 +1424,25 @@ const resolveContra = (s: InterviewState, ev: Evidence, c: Contradiction, id: st
       if (id === 'cash') flag(s, 'rest_in_cash');
       if (id === 'other_account') flag(s, 'other_account');
       return done(id);
+   }
+   if (c.id === 'wallet_turnover') {
+      // Their own figure and the proof's figure are left as they are (turnover never sets a tier, up or down): the
+      // answer is for the team. "It is all my income" against what they told us stays open for a person.
+      if (id === 'sales') {
+         flag(s, 'business_wallet');
+         return done('business sales; keeps less');
+      }
+      if (id === 'not_pay') {
+         flag(s, 'pass_through');
+         return done('other people’s money passing through');
+      }
+      if (id === 'keep') {
+         flag(s, 'wallet_all_income');
+         st.status = 'unresolved';
+         st.answer = 'it is all their own income';
+         return true;
+      }
+      return false;
    }
    if (c.id === 'betting_seen') {
       if (!['bet_yes', 'bet_less', 'bet_not_me'].includes(id)) return false;

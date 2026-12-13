@@ -169,7 +169,7 @@ export const toIntakeRead = (
       ...base,
       monthly_php: monthly,
       ...(share < 1 && monthly != null && monthly > 0 ? { clean_php: Math.round(monthly * share) } : {}),
-      ...(history && walletNotable(metrics.wallet) ? { wallet: metrics.wallet } : {}),
+      ...(history && walletNotable(metrics.wallet) ? { wallet: { ...metrics.wallet, interview: true } } : {}),
       // INTERVIEW hook: largest transfers in, dates covered, betting and lender repayments, all worked out in code.
       ...(history && doc.transactions.length ? { history: historyFacts(doc, ctx.lists ?? DEFAULT_LISTS, card === 'gcash' ? null : monthly, today) } : {}),
       // WHAT'S MISSING (proofGaps.ts): which bank accounts the money came from, and the longest silent stretch.
