@@ -23,7 +23,7 @@ import { incomeParts, type IncomeView, parseScanFacts, payslipAddsUp, typeLabel 
  * Which version of these rules made a stored number (public.borrower_scorecards.rules_version). Raise it by one
  * whenever a rule that changes a number changes, so every stored row counts as out of date and is worked out again.
  */
-export const SCORECARD_RULES_VERSION = 2;
+export const SCORECARD_RULES_VERSION = 3;
 
 export type Band = 'good' | 'check' | 'weak' | 'none';
 
@@ -571,7 +571,12 @@ function repaysCell(d: Dossier | null, now: number): ScoreCell {
    const s = loanStats(d.loans, now);
    const finished = s.onTime + s.late;
    const onTime = finished ? `${s.onTime} of ${finished} on time` : null;
-   if (s.overdue) return cell('repays', label, 'record', 0, [`${s.overdue} overdue now`, onTime].filter(Boolean).join(' · '));
+   // A loan overdue now counts as one missed loan against their history, not as a 0 that hides it
+   // (George 2026-12-13): 1 repaid on time + 1 overdue now = 1 of 2 = 50.
+   if (s.overdue) {
+      const total = finished + s.overdue;
+      return cell('repays', label, 'record', (s.onTime / total) * 100, `${s.onTime} of ${total} on time · ${s.overdue} overdue now`);
+   }
    if (!s.count) return cell('repays', label, 'record', null, 'No loans yet');
    if (!finished) return cell('repays', label, 'record', null, 'First loan open');
    const early = s.avgDaysEarly == null ? null : Math.round(s.avgDaysEarly);
