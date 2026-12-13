@@ -1,7 +1,7 @@
 import { docMonthlyPhp } from './incomeLadder.ts';
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { scoreParts, payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics, gamblingFlag, gamblingCheck, GAMBLING_FLAG, opinionSystem, canAskForLoan, canAskUnlessUnread, incomeNotifyPlan, notifyIncomeDecision, dropInterestTable, needsPayPaper, asksForPayPaper, payPaperQuestion, payPaperAskOn } from './incomeDocs.ts';
+import { scoreParts, payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics, gamblingFlag, gamblingCheck, GAMBLING_FLAG, opinionSystem, canAskForLoan, canAskUnlessUnread, incomeNotifyPlan, notifyIncomeDecision, dropInterestTable, needsPayPaper, asksForPayPaper, payPaperQuestion, payPaperAskOn, seenAnomalies } from './incomeDocs.ts';
 import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
 import { gamblingMerchantsFrom, gamblingName } from './statementGambling.ts';
 
@@ -1210,4 +1210,39 @@ Deno.test('pay paper ask: a history with no paper that says the pay gets the one
    assert(asksForPayPaper({ en: 'Can you show a payslip or client contract?', team: '' }));
    assert(!asksForPayPaper({ en: 'Who is Ana, who sends you money most weeks?', team: 'Who is the main sender?' }));
    assert(payPaperAskOn(null) && payPaperAskOn('on') && !payPaperAskOn(' OFF '));
+});
+
+// 2026-12-13: a real UnionBank history (newest first, an Angkas charge reversed three times) was called "edited"
+// because the reader wrote its own sums into visual_anomalies. Only what it SAW counts.
+Deno.test('seenAnomalies: the reader\'s arithmetic and a bad screenshot are not "looks edited"', () => {
+   const sums = "Page 3's rows are not in date order and balances do not run continuously between rows (repeated balances of PHP 275.51 and PHP 133.51, dates 11/11/26 and 11/10/26 interleaved), so amounts cannot be reconciled to the running balance";
+   const dates = "GCash history: date column shows 2026-11-13/2026-11-14 while the descriptions' timestamps read 2026-11-14 06:10 AM; running balance does not reconcile with the printed rows";
+   const overlay = "Bottom table partly obscured by an 'Ask ChatGPT' overlay covering amounts and references";
+   const cut = 'Rows in bottom table are cut off mid-page with balances wrapping to next line';
+   assertEquals(seenAnomalies([sums, dates, overlay, cut]), []);
+});
+
+Deno.test('seenAnomalies: what the reader saw stays, also next to a sum', () => {
+   const seen = [
+      'Mixed fonts in the amount column',
+      'The 11/26 credit is pasted over a lighter background',
+      'Digits in the net pay line are misaligned',
+      'Closing balance is in a different font and does not add up',
+      'Amount covered by a white rectangle',
+      'Employer name looks typed over',
+      'Digits in the Balance column are a different size and darker than the rest',
+      'The 7,650.99 credit looks typed over; the balance after it was changed',
+      'The pay date printed is 31 November'
+   ];
+   assertEquals(seenAnomalies(seen), seen);
+});
+
+Deno.test('normalizeExtracted drops the reader\'s balance opinion, keeps the fonts', () => {
+   const doc = normalizeExtracted({ doc_type: 'bank_statement', visual_anomalies: ['balances do not run continuously between rows', 'mixed fonts in the Credit column'] });
+   assertEquals(doc.visual_anomalies, ['mixed fonts in the Credit column']);
+});
+
+Deno.test('balanceBreakRefs: a charge reversed three times (same two balances repeating) adds up', () => {
+   const rows = [tx('2026-11-11', 600, 604.51), tx('2026-11-11', -119, 485.51), tx('2026-11-11', -210, 275.51), tx('2026-11-11', -142, 133.51), tx('2026-11-11', 142, 275.51), tx('2026-11-11', -142, 133.51), tx('2026-11-11', 142, 275.51)];
+   assertEquals(balanceBreakRefs(rows), []);
 });
