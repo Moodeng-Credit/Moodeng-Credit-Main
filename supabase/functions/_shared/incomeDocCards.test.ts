@@ -12,6 +12,7 @@ import {
    parseIncomeDocCallback,
    parseReasonPrompt,
    reachLine,
+   CANNOT_REQUEST_LINE,
    reasonPromptText
 } from './incomeDocCards.ts';
 
@@ -160,6 +161,7 @@ Deno.test('reach line warns when only push (or nothing) went out', () => {
    assertEquals(reachLine([], 'declined').startsWith('⚠️ Couldn’t reach them'), true);
    assertEquals(reachLine(['push'], 'declined').startsWith('⚠️ The reject only went out as a push'), true);
    assertEquals(reachLine(['push', 'email'], 'approved'), '📬 They got the approval by push, email.');
+   assertEquals(CANNOT_REQUEST_LINE, 'Not told: this borrower is rejected or blocked. Reopen them first if you want them back.');
 });
 
 Deno.test('Telegram: a reason button saves the reject with that reason and the card ref', async () => {

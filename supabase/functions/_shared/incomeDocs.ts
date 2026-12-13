@@ -5,7 +5,7 @@ import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine } from './pdfUnlo
 import { postDiscord } from './discord.ts';
 import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
 import { sendEmail } from './email.ts';
-import { incomeDocKeyboard, incomeDocLinkRows, incomeDocUrl, postIncomeDocDiscordCard, reachLine } from './incomeDocCards.ts';
+import { CANNOT_REQUEST_LINE, incomeDocKeyboard, incomeDocLinkRows, incomeDocUrl, postIncomeDocDiscordCard, reachLine } from './incomeDocCards.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { askOnMessengerIfWaiting, langOf } from './messengerIncomeDocReply.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
@@ -2713,8 +2713,12 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    if (row.status !== 'pending') return { ok: true, skipped: row.status };
 
    const files = (row.files ?? []) as Array<{ path: string; name?: string; mime?: string }>;
-   const [{ data: user }, { data: kyc }, { data: loan }, { data: chatRows }, { data: stepsRow }, { data: aiAutoRow }, { data: leanSwitchRow }, { data: monthSwitchRow }] = await Promise.all([
-      supabase.from('users').select('username, display_name, monthly_income, market, whatsapp_number, viber_number').eq('id', row.user_id).maybeSingle(),
+   const [{ data: user, error: userError }, { data: kyc }, { data: loan }, { data: chatRows }, { data: stepsRow }, { data: aiAutoRow }, { data: leanSwitchRow }, { data: monthSwitchRow }] = await Promise.all([
+      supabase
+         .from('users')
+         .select('username, display_name, monthly_income, market, whatsapp_number, viber_number, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at')
+         .eq('id', row.user_id)
+         .maybeSingle(),
       supabase
          .from('kyc_identities')
          .select('full_name')
@@ -2740,6 +2744,9 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       supabase.from('telegram_bot_settings').select('value').eq('key', PAYSLIP_MONTH_SWITCH).maybeSingle()
    ]);
    const payslipMonthOn = String(monthSwitchRow?.value ?? '').trim().toLowerCase() === 'on';
+   // Rejected or blocked: never approved by itself and never messaged about it (the team decides, see notifyIncomeDecision).
+   if (userError) console.error('income doc: user read failed', userError.message);
+   const canAsk = canAskUnlessUnread(user, userError);
    const { chat, definitions } = chatAndDefinitions(chatRows);
    // document_scans on: the reader also gets SCAN_NOTE and its whole output is kept as a copy (keepCopy below).
    const scans = scansFromRows(chatRows);
@@ -2862,6 +2869,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    const finish = async (patch: Record<string, unknown>, replyText?: string) => {
       await supabase.from('income_documents').update({ ...patch, analyzed_at: new Date().toISOString() }).eq('id', id);
       if (replyText && unlockLine) replyText = `${replyText}\n${unlockLine}`;
+      if (replyText && !canAsk) replyText = `${patch.verdict === 'resend' ? `🚫 ${CANNOT_REQUEST_LINE}` : BLOCKED_LINE}\n${replyText}`;
       // Not a resend ask and not approved by itself → it waits for the team's Approve / Reject.
       if (replyText) await reply(replyText, patch.verdict !== 'resend' && patch.decision !== 'approved', patch.decision !== 'approved');
       // Indonesia track: "✅ Bukti penghasilan selesai — langkah berikutnya: …" on Telegram, unless
@@ -2878,7 +2886,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       const fraud = ((patch.flags as Flag[] | undefined) ?? []).filter((f) => f.severity === 'red' && f.code !== GAMBLING_FLAG);
       const result = await finish(
          { ...patch, verdict: 'resend', resend_reason: reason, checks: patch.checks ?? buildSections([], { ok: false, note: teamNote }) },
-         `${fraud.length ? '🚨 Fraud signs · ' : ''}${VERDICT_LINE.resend}: ${RESEND_TEXT[reason]}\n\n${teamNote}`.slice(0, 3900)
+         `${fraud.length ? '🚨 Fraud signs · ' : ''}${canAsk ? VERDICT_LINE.resend : '↩️ Would have asked them to resend'}: ${RESEND_TEXT[reason]}\n\n${teamNote}`.slice(0, 3900)
       );
       // A photo picked up from their Messenger chat that isn't a financial document (a selfie, an error
       // screenshot, a job photo) may really be a question: open a support ticket so the team sees it, and
@@ -3284,7 +3292,8 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    const aiAuto = strictAuto || leanAuto;
    // Never on a read with rows missing: the income (and the limit it sets) would come from part of the picture.
    // Never with gambling lines (red already stops all three; named here so no later change can let it through).
-   const autoApprove = !halfHold && !gambling && !readIncomplete(flags) && (stepAuto || aiAuto);
+   // Never for someone who can't post a loan request (rejected / blocked): it waits for the team, who are told so.
+   const autoApprove = canAsk && !halfHold && !gambling && !readIncomplete(flags) && (stepAuto || aiAuto);
    // The AI's questions, worded for the borrower: they answer on /documents or on Messenger (DOCS), and
    // the answers go back into the opinion (reviewWithAnswers). Not when it approved itself, and not on
    // fraud signs (those are the team's to raise).
@@ -3309,8 +3318,11 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       : leanAuto
         ? `auto (AI ${aiNote!.direction.toLowerCase()})`
         : `auto (AI lend x${aiNote?.votes.length ?? 0}, score ${score})`;
+   // "Approved automatically" only when it really was (a blocked borrower, a read with rows missing: not).
    const headline = halfHold
       ? `⏳ Waiting for the other payslip (${VERDICT_LINE[verdict]})`
+      : !autoApprove
+      ? VERDICT_LINE[verdict]
       : stepAuto
       ? `✅ Approved automatically ($${step!.min} step)`
       : leanAuto
@@ -3405,8 +3417,8 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    const pairs = pairAnswers(questions, (claimed.answers ?? []) as BorrowerAnswer[]);
    if (!pairs.length) return { ok: true, skipped: 'no questions' };
 
-   const [{ data: user }, { data: chatRows }, { data: loan }, { data: leanSwitchRow }, { data: kyc }] = await Promise.all([
-      supabase.from('users').select('username, display_name').eq('id', claimed.user_id).maybeSingle(),
+   const [{ data: user, error: userError }, { data: chatRows }, { data: loan }, { data: leanSwitchRow }, { data: kyc }] = await Promise.all([
+      supabase.from('users').select('username, display_name, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at').eq('id', claimed.user_id).maybeSingle(),
       // The team chat, the income_definitions setting (incomeDefinitions.ts) and the gambling list, in one query.
       supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, 'gambling_merchants']),
       supabase
@@ -3428,6 +3440,8 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
          .maybeSingle()
    ]);
    const { chat, definitions } = chatAndDefinitions(chatRows);
+   if (userError) console.error('income doc answers: user read failed', userError.message);
+   const canAsk = canAskUnlessUnread(user, userError);
    const who = personOf(user, claimed.user_id);
    const doc = claimed.extracted as Extracted | null;
    // Read again from the rows: metrics saved before 2026-12-01 have no `pay` (pure, same rows → same result).
@@ -3505,6 +3519,8 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    if (
       ai &&
       claimed.decision == null &&
+      // Rejected / blocked: the team decides (and the borrower isn't messaged about it).
+      canAsk &&
       // Gambling lines never approve by themselves (riskOf below is red too, for a flag saved with the first read).
       !gambling &&
       !readIncomplete(claimed.flags as Flag[] | null) &&
@@ -3530,6 +3546,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    }
 
    const text = [
+      canAsk ? null : BLOCKED_LINE,
       approvedNow ? `✅ Approved automatically: AI said ${ai!.direction} with their answers` : null,
       newGambling ? `🔴 ${newGambling.detail}` : null,
       answersText(who, pairs, ai),
@@ -3553,6 +3570,49 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
 const DOCUMENTS_URL = 'https://moodeng.app/documents';
 // Approved with no request posted yet: straight back to their loan form (it reopens filled in).
 const APPLY_URL = 'https://moodeng.app/request-board?applyLoan=1';
+
+/**
+ * Can this person post a loan request at all? The database refuses one from a rejected account in every flow
+ * (enforce_loan_access_approved: 'loan_access_rejected'), from loan_requests_blocked accounts, and the app
+ * from blocked / banned ones. Blocked for good is rejected too. 'none' / 'pending' / 'approved' can, while the
+ * loan flow is open, so 'approved' isn't required. No row: no (we can't tell, so nothing is promised). Pure.
+ * 2026-12-13: a rejected borrower's proof was approved (one automatically) and both approvals told her
+ * "your loan request is not sent yet, tap below to send it"; the database then refused it.
+ */
+export type LoanAskUser = {
+   loan_access_status?: string | null;
+   account_status?: string | null;
+   loan_requests_blocked?: boolean | null;
+   blocked_for_good_at?: string | null;
+};
+export const canAskForLoan = (user: LoanAskUser | null | undefined): boolean =>
+   !!user && user.loan_access_status !== 'rejected' && (user.account_status ?? 'active') === 'active' && user.loan_requests_blocked !== true && !user.blocked_for_good_at;
+
+/**
+ * The user read failed (an outage, a missing column): we can't tell, so things go on as before this check, except
+ * that "send your request" is never promised (notifyIncomeDecision). A missing row is not a failed read. Pure.
+ */
+export const canAskUnlessUnread = (user: LoanAskUser | null | undefined, readError: unknown): boolean => (readError ? true : canAskForLoan(user));
+
+/** First line of the team's card for such a borrower's send. */
+export const BLOCKED_LINE = '🚫 Rejected / blocked borrower. Not approved automatically.';
+
+/**
+ * Whether a decision or resend ask goes to the borrower at all, and whether it says "send your request".
+ * Nothing goes to someone who can't post a request (the team's card says so); "send your request" only after an
+ * approval with no loan on it, off the Indonesia track, and with no Requested loan of theirs in the last 7 days. Pure.
+ */
+export const incomeNotifyPlan = (o: {
+   kind: 'approved' | 'declined' | 'resend';
+   canAsk: boolean;
+   hasLoan: boolean;
+   idTrack: boolean;
+   /** Their Requested loans in the last 7 days (null = not counted). */
+   openRequests: number | null;
+}): { notify: boolean; toSend: boolean } => ({
+   notify: o.canAsk,
+   toSend: o.canAsk && o.kind === 'approved' && !o.hasLoan && !o.idTrack && o.openRequests === 0
+});
 
 /** What the borrower is told: the team's decision, or an automatic "please resend". Pure. */
 /** `inMessenger`: they're reading it in our Messenger chat, so "reply here", not "message us on Facebook". */
@@ -3583,17 +3643,29 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
    const { data: row } = await supabase.from('income_documents').select('id, user_id, decision, decision_reason, verdict, resend_reason, loan_id').eq('id', id).maybeSingle();
    const kind: 'approved' | 'declined' | 'resend' | null = row?.decision ?? (row?.verdict === 'resend' ? 'resend' : null);
    if (!row || !kind) return { ok: false, error: 'nothing to tell' };
-   const { data: user } = await supabase
+   const { data: user, error: userError } = await supabase
       .from('users')
-      .select('id, chat_id, notif_account_activity, messenger_psid, email')
+      .select('id, chat_id, notif_account_activity, messenger_psid, email, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at')
       .eq('id', row.user_id)
       .maybeSingle();
+   if (userError) console.error('income decision: user read failed', userError.message);
+   const canAsk = canAskUnlessUnread(user, userError);
+   // Rejected or blocked: no push, Messenger, Telegram (Indonesia track too) or email, and notified_at stays empty
+   // (the admin page reads it as "borrower told"). The card the team tapped says why.
+   if (!canAsk) {
+      if (card?.chat && card.message) {
+         await sendTelegramMessage(card.chat, CANNOT_REQUEST_LINE, { replyToMessageId: card.message }).catch((err) =>
+            console.error('income decision: not-told line failed', err instanceof Error ? err.message : err)
+         );
+      }
+      return { ok: true, sent: [] as string[], skipped: 'cannot_request' };
+   }
    // Indonesia track: in Bahasa on Telegram, always (instead of the English Telegram copy below).
    const idTrack = await isIdTrackUser(supabase, row.user_id);
    // Approved before any request went out (the form stopped them for this document): the approval
    // doesn't send anything by itself, so say so and link back to their form (2026-11-15: a borrower
    // read "approved" as "sent" and waited).
-   let toSend = false;
+   let openRequests: number | null = null;
    if (kind === 'approved' && !row.loan_id && !idTrack) {
       const { count } = await supabase
          .from('loans')
@@ -3601,8 +3673,10 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
          .eq('borrower_user_id', row.user_id)
          .eq('loan_status', 'Requested')
          .gt('created_at', new Date(Date.now() - 7 * 86400_000).toISOString());
-      toSend = (count ?? 0) === 0;
+      openRequests = count ?? 0;
    }
+   // A failed user read: told as before, but never "send your request" (we couldn't check they can).
+   const { toSend } = incomeNotifyPlan({ kind, canAsk: canAsk && !userError, hasLoan: !!row.loan_id, idTrack, openRequests });
    const msg = decisionMessage(kind, kind === 'resend' ? (RESEND_TEXT[row.resend_reason as ResendReason] ?? null) : row.decision_reason, toSend);
    const linkUrl = toSend ? APPLY_URL : DOCUMENTS_URL;
    let idSent = false;
