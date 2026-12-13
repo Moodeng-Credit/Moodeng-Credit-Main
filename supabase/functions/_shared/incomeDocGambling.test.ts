@@ -1,6 +1,7 @@
 import { assertEquals, assert } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
 import { REJECT_LABEL } from './callStrikes.ts';
+import { unaskedAckSkipped } from './incomeDocs.ts';
 import { GAMBLING_DECIDED_BY, gamblingRejectLine, gamblingRejectMode, gamblingRejectPlan, rejectForGambling } from './incomeDocGambling.ts';
 
 Deno.test('setting: reject unless it says observe or off', () => {
@@ -107,4 +108,11 @@ Deno.test('let back in by the team (/reopen): never rejected automatically again
    assertEquals(r?.done, 'kept');
    assert(r?.line.includes('let back in by the team'));
    assert(!svc.calls.includes('loan_access_requests'));
+});
+
+Deno.test('unasked Messenger proof: no thank-you after the gambling reject', () => {
+   assertEquals(unaskedAckSkipped(GAMBLING_DECIDED_BY), true);
+   assertEquals(unaskedAckSkipped(null), false);
+   assertEquals(unaskedAckSkipped('auto (AI lend)'), false);
+   assertEquals(unaskedAckSkipped('@jimmy'), false);
 });

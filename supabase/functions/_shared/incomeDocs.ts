@@ -2784,14 +2784,20 @@ const UNASKED_PROOF_ACK: Record<'en' | 'fil' | 'id', string> = {
    id: 'Bukti penghasilanmu sudah kami terima ✅ Tim kami akan mengeceknya dan mengabari di sini. Terima kasih! 🦛'
 };
 
+/** A send closed by the automatic gambling reject gets no "got your proof" thank-you. Pure. */
+export const unaskedAckSkipped = (decidedBy: string | null | undefined): boolean => decidedBy === GAMBLING_DECIDED_BY;
+
 /**
  * After the read of an unasked Messenger send: if it was kept as proof and nothing has told them about it yet
  * (not a resend ask, not auto-approved — those notify on their own), say we got it. Never throws.
  */
 export const ackUnaskedProof = async (supabase: SupabaseClient, id: string) => {
    try {
-      const { data: doc } = await supabase.from('income_documents').select('user_id, note, status, verdict, notified_at').eq('id', id).maybeSingle();
+      const { data: doc } = await supabase.from('income_documents').select('user_id, note, status, verdict, notified_at, decided_by').eq('id', id).maybeSingle();
       if (!doc || doc.note !== MESSENGER_PHOTO_NOTE_UNASKED || doc.status !== 'done' || doc.verdict === 'resend' || doc.notified_at) return false;
+      // Rejected for gambling a moment ago (incomeDocGambling.ts): they were told the application is closed, so no
+      // "the team will look at it" after that.
+      if (unaskedAckSkipped(doc.decided_by)) return false;
       const { data: u } = await supabase.from('users').select('messenger_psid, preferred_locale, market').eq('id', doc.user_id).maybeSingle();
       if (!u?.messenger_psid) return false;
       const sent = await sendMessengerMessage(u.messenger_psid, { text: UNASKED_PROOF_ACK[langOf(u.preferred_locale, u.market)] });
