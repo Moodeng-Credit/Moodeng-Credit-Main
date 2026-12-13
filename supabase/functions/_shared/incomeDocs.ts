@@ -184,7 +184,7 @@ Copy what the document says. Never guess or fill in a number that is not printed
 - source_text: the exact characters printed for that row or field, so a person can find it. Include the reference number (e.g. "Ref No. 1234 567 890123") when the row shows one. page: 1-based, counting files in the order given (a screenshot is one page).
 - fields: other key facts printed (account number last 4 digits only, employer, pay period, permit number, address). Never copy a full account or ID number.
 - period_start / period_end: the statement or pay period as printed, or the first and last transaction dates, YYYY-MM-DD.
-- visual_anomalies: only things you can actually see that suggest editing: mixed fonts or sizes within one column, misaligned digits, numbers pasted over a different background, blurred amounts next to sharp text, totals that do not match the rows, a layout that does not match the institution's real format. Empty if none.
+- visual_anomalies: only things you can actually see that suggest editing: mixed fonts or sizes within one column, misaligned digits, numbers pasted over a different background, blurred amounts next to sharp text, a layout that does not match the institution's real format. Empty if none. Never put arithmetic or order here: a running balance that does not follow, balances that repeat (a charge and its reversal), rows listed newest first or out of date order, dates that disagree. Code checks the balances itself. A screenshot that is cut off, cropped, or partly covered by a button or pop-up is not editing either.
 - Before you call a total wrong, do the math the way payroll does. Rows like Late, Tardiness, Undertime, Absence, Cash advance or Loan are SUBTRACTED from pay even when the template lists them under Earnings without a minus sign (e.g. Basic 6,600 + Overtime 546.56 − Late 426.65 + COLA 500 = 7,219.91, printed as 7,220). Totals rounded to the whole peso are fine. Only report a total that is off by more than 1 after trying that.
 - A payslip from a small branch often shows a franchise brand's logo (Generika, Mercury Drug, 7-Eleven, Jollibee…) next to the owner's own company name (e.g. "ALIOA DRUGSTORE OPC"): that is one employer, not a mismatch. Put the company name in employer and mention the brand in institution.
 - If you cannot read it (blank, not a financial document, password-protected, too blurry), set readable false, say why in unreadable_reason, and leave the lists empty.
@@ -853,6 +853,20 @@ export const MAX_SLIPS = 2;
 export const readUnreliable = (flags: Flag[]) => flags.some((f) => f.code === READ_UNRELIABLE);
 /** The numbers are not the whole picture (untrusted read, or rows missing): nothing approves itself on them. */
 export const readIncomplete = (flags: Flag[] | null | undefined) => (flags ?? []).some((f) => f.code === READ_UNRELIABLE || f.code === 'rows_incomplete');
+
+// ---- "Looks edited" is for what the reader SAW (2026-12-13) ------------------------------------------
+// The reader also wrote its own sums into visual_anomalies: "rows are not in date order and balances do not run
+// continuously (repeated balances of 275.51 and 133.51)" on a real UnionBank history, listed newest first, where
+// an Angkas charge was reversed three times and every balance follows. Each such note became "looks edited": an
+// income score of 1 and a repay chance of 40 for an honest statement. The same day: "partly obscured by an 'Ask
+// ChatGPT' overlay" and "rows are cut off mid-page", which are a bad screenshot, not an edit. Balances are checked
+// by code (balanceBreakRefs, which allows rows out of order, and on a photo a break means OUR read is wrong), so
+// the reader's opinion on them is dropped. A note that also names something seen (fonts, pasted numbers) stays.
+const ANOMALY_SEEN = /\b(fonts?|typeface|misalign\w*|aligned|pasted|background|blurr?\w*|sharp\w*|pixel\w*|layout|template|logo|colou?rs?|spacing|photoshop\w*|retouch\w*|eras\w*|overwrit\w*|whited?|rectangle|patch\w*|smudg\w*|tamper\w*|manipulat\w*)\b/i;
+const ANOMALY_NOT_SEEN =
+   /\b(balances?|reconcil\w*|add(s|ed)? up|sum(s|med)?|arithmetic|math|order(ed|ing)?|interleav\w*|chronolog\w*|sequen\w*|timestamps?|obscur\w*|overlay\w*|covered|covering|cut off|cropp\w*|truncat\w*|wrapp?\w*)\b/i;
+/** The reader's notes that are about something it saw, not its own arithmetic or a bad screenshot. Pure. */
+export const seenAnomalies = (notes: string[]): string[] => notes.filter((n) => ANOMALY_SEEN.test(n) || !ANOMALY_NOT_SEEN.test(n));
 
 /** Rows ("T5") whose running balance follows from nothing, even after allowing rows listed out of order. Pure. */
 export const balanceBreakRefs = (tx: ExtractedTransaction[]): string[] => {
@@ -1596,7 +1610,7 @@ export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: 
             source_text: String(t.source_text ?? '')
          }))
          .filter((t) => Number.isFinite(t.amount)),
-      visual_anomalies: arr<unknown>(raw.visual_anomalies).map(String).filter(Boolean),
+      visual_anomalies: seenAnomalies(arr<unknown>(raw.visual_anomalies).map(String).filter(Boolean)),
       id_numbers: arr<Record<string, unknown>>(raw.id_numbers).map((x) => ({ type: String(x.type ?? '').toLowerCase(), value: String(x.value ?? '') })),
       slips: arr<Record<string, unknown>>(raw.payslips).map((x) => ({
          period_start: strOrNull(x.period_start),
