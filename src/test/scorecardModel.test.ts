@@ -4,6 +4,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { AdminRiskCheck, AdminRiskChecks } from '@/app/admin/adminSupabase';
+import type { AiRead } from '@/app/admin/scorecard/aiReads';
 import {
    ACCOUNT_CHECKS,
    agoText,
@@ -15,9 +16,11 @@ import {
    lastFive,
    polygonPoints,
    type Scorecard,
+   SCORECARD_RULES_VERSION,
    type ScorecardIncomeDoc,
    type ScorecardInput,
    seenText,
+   shortQuote,
    stripEmoji,
    weakMustText,
    withMetrics
@@ -329,7 +332,8 @@ describe('must 2: job and income held (proposed points)', () => {
    const payslip = dossierDoc({ metrics: { net_pay: 18_000 } });
 
    it('nothing said and no paper = null', () => {
-      expect(cellOf(build(), 'job')).toMatchObject({ score: null, fact: 'No job or income given yet', isNew: true });
+      expect(cellOf(build(), 'job')).toMatchObject({ score: null, fact: 'No job or income given yet' });
+      expect(cellOf(build(), 'job').ai).toBeUndefined();
    });
 
    it('said only = 30; a paper says it = 50; pay seen landing = 70', () => {
@@ -521,7 +525,7 @@ describe('must 2: how long in this job, the host’s tap on the call sheet', () 
    it('under 4 months tapped with pay seen landing (70) = 40, a weak must', () => {
       const card = build({ dossier: sheet('lt4'), evidence: evidence({ statements: [statement()] }) });
       expect(cellOf(card, 'job').score).toBe(40);
-      expect(card.weakMusts).toContain('Job and income');
+      expect(card.weakMusts).toContain('job and income');
    });
 });
 
@@ -534,9 +538,9 @@ describe('must 3: ambition', () => {
    it('the host’s tap × 20, read from the newest call sheet', () => {
       expect(cellOf(build({ dossier: sheet(4) }), 'ambition')).toMatchObject({
          score: 80,
-         fact: 'Host tapped 4 of 5 · Working on it',
-         isNew: true
+         fact: 'Host tapped 4 of 5 · Working on it'
       });
+      expect(cellOf(build({ dossier: sheet(4) }), 'ambition').ai).toBeUndefined();
       expect(cellOf(build({ dossier: sheet(1) }), 'ambition')).toMatchObject({ score: 20, fact: 'Host tapped 1 of 5 · No plan' });
    });
 
@@ -549,6 +553,168 @@ describe('must 3: ambition', () => {
       expect(cellOf(build({ dossier: sheet(2), ambitionOverride: 5 }), 'ambition').score).toBe(100);
       expect(cellOf(build({ dossier: sheet(2), ambitionOverride: null }), 'ambition').score).toBeNull();
       expect(cellOf(build({ dossier: sheet(2), ambitionOverride: undefined }), 'ambition').score).toBe(40);
+   });
+});
+
+describe('AI reads (public.borrower_ai_reads): used only where nobody tapped, never a weak must', () => {
+   const ai = (over: Partial<AiRead> = {}): AiRead => ({
+      user_id: 'u-test-1',
+      who: 'Test cashier, 2 years, sells test snacks from home',
+      job: 'Test cashier',
+      ambition: null,
+      ambition_quote: null,
+      ambition_from: null,
+      job_time: null,
+      job_time_quote: null,
+      job_time_from: null,
+      model: 'test-model',
+      read_at: iso(DAY),
+      ...over
+   });
+   const payslip = dossierDoc({ metrics: { net_pay: 18_000 } });
+   const sheet = (answers: Record<string, unknown>, over: Partial<Dossier> = {}) =>
+      dossier({
+         call_screenings: [{ answers, score: 4, created_at: iso(DAY) } as unknown as Dossier['call_screenings'][number]],
+         ...over
+      });
+
+   it('the rules version went up for the AI reads', () => {
+      expect(SCORECARD_RULES_VERSION).toBe(2);
+   });
+
+   it('ambition: no host tap, AI read 2 = 40, labelled with the quote, and NOT a weak must', () => {
+      const card = build({ aiRead: ai({ ambition: 2, ambition_quote: 'Maybe save a little, test plan', ambition_from: 'call notes' }) });
+      expect(cellOf(card, 'ambition')).toMatchObject({
+         score: 40,
+         ai: true,
+         fact: 'AI read 2 of 5 · Vague · “Maybe save a little, test plan” (call notes)'
+      });
+      expect(card.weakMusts).toEqual([]);
+      expect(weakMustText(card.weakMusts)).toBeNull();
+   });
+
+   it('ambition: AI 1 under a Go verdict still shows Go (an AI read never hides it)', () => {
+      const card = build({ aiRead: ai({ ambition: 1 }), risk: risk([], 'go') });
+      expect(cellOf(card, 'ambition')).toMatchObject({ score: 20, ai: true, fact: 'AI read 1 of 5 · No plan' });
+      expect(card.showVerdict).toBe(true);
+   });
+
+   it('ambition: the host’s tap beats the AI read (saved or live), and is not marked AI', () => {
+      const read = ai({ ambition: 5, ambition_quote: 'Test quote' });
+      const saved = cellOf(build({ dossier: sheet({ ambition: 2 }), aiRead: read }), 'ambition');
+      expect(saved).toMatchObject({ score: 40, fact: 'Host tapped 2 of 5 · Vague' });
+      expect(saved.ai).toBeUndefined();
+      expect(build({ dossier: sheet({ ambition: 2 }), aiRead: read }).weakMusts).toEqual(['ambition']);
+      expect(cellOf(build({ aiRead: read, ambitionOverride: 3 }), 'ambition')).toMatchObject({ score: 60 });
+      // Cleared on the open sheet: the AI read fills in again.
+      expect(cellOf(build({ dossier: sheet({ ambition: 2 }), aiRead: read, ambitionOverride: null }), 'ambition')).toMatchObject({
+         score: 100,
+         ai: true
+      });
+   });
+
+   it('ambition: a long quote is cut to about 110 characters with …', () => {
+      const long = 'I want to open a small test shop near the test market and later hire two test helpers so my family can rest more often';
+      const fact = cellOf(
+         build({ aiRead: ai({ ambition: 4, ambition_quote: long, ambition_from: 'pre-screening answers' }) }),
+         'ambition'
+      ).fact;
+      const quote = fact.slice(fact.indexOf('“') + 1, fact.indexOf('”'));
+      expect(quote.endsWith('…')).toBe(true);
+      expect(quote.length).toBeLessThanOrEqual(111);
+      expect(fact.endsWith('(pre-screening answers)')).toBe(true);
+      expect(shortQuote('short one')).toBe('short one');
+   });
+
+   it('job: AI time under 4 months caps a paper-backed job at 40 and is NOT a weak must', () => {
+      const card = build({
+         dossier: dossier({ income_docs: [payslip] }),
+         evidence: evidence({ statements: [statement()] }),
+         aiRead: ai({ job_time: 'lt4', job_time_from: 'call notes' })
+      });
+      expect(cellOf(card, 'job')).toMatchObject({
+         score: JOB_POINTS.under4Cap,
+         ai: true,
+         fact: 'under 4 months, AI read from call notes · payslip says it, pay seen landing'
+      });
+      expect(card.weakMusts).toEqual([]);
+   });
+
+   it('job: AI time over a year = the same +20 as a said band', () => {
+      const card = build({ dossier: dossier({ income_docs: [payslip] }), aiRead: ai({ job_time: 'gt12', job_time_from: 'call notes' }) });
+      expect(cellOf(card, 'job')).toMatchObject({ score: 70, ai: true, fact: 'over a year, AI read from call notes · payslip says it' });
+   });
+
+   it('job: "only said" (30) already fails the must without the AI time, so the AI time never hides the chip', () => {
+      const card = build({ dossier: dossier({}, { monthly_income: '200_400' }), aiRead: ai({ job_time: 'gt12' }) });
+      expect(cellOf(card, 'job')).toMatchObject({ score: 50, ai: true, fact: 'over a year, AI read · only said, no paper yet' });
+      const low = build({ dossier: dossier({}, { monthly_income: '200_400' }), aiRead: ai({ job_time: 'lt4' }) });
+      expect(cellOf(low, 'job')).toMatchObject({ score: 30, ai: true });
+      expect(low.weakMusts).toEqual(['job and income']);
+      expect(card.weakMusts).toEqual(['job and income']);
+   });
+
+   it('job: a payslip (50) capped to 40 only by an AI "under 4 months" is not a weak must', () => {
+      const card = build({ dossier: dossier({ income_docs: [payslip] }), aiRead: ai({ job_time: 'lt4' }) });
+      expect(cellOf(card, 'job')).toMatchObject({ score: 40, ai: true });
+      expect(card.weakMusts).toEqual([]);
+   });
+
+   it('job: a paper, the host’s tap and their own sign-up band each beat the AI time', () => {
+      const read = ai({ job_time: 'gt12', job_time_from: 'call notes' });
+      const paper = build({
+         dossier: dossier({ income_docs: [payslip] }),
+         evidence: evidence({ rows: [row('job_start', 'job_start:paper', { months: 2 })] }),
+         aiRead: read
+      });
+      expect(cellOf(paper, 'job')).toMatchObject({ score: 40, fact: '2 months, under 4 months · payslip says it' });
+      expect(cellOf(paper, 'job').ai).toBeUndefined();
+      expect(paper.weakMusts).toEqual(['job and income']);
+      const host = build({ dossier: sheet({ jobTime: 'lt4' }, { income_docs: [payslip] }), aiRead: read });
+      expect(cellOf(host, 'job')).toMatchObject({ score: 40, fact: 'under 4 months, said on the call · payslip says it' });
+      expect(cellOf(host, 'job').ai).toBeUndefined();
+      const signup = build({
+         dossier: dossier({ income_docs: [payslip] }),
+         evidence: evidence({ rows: [row('job_start', 'job_start:band', { band: '4to12' })] }),
+         aiRead: read
+      });
+      expect(cellOf(signup, 'job')).toMatchObject({ score: 60, fact: '4 to 12 months · payslip says it' });
+      expect(cellOf(signup, 'job').ai).toBeUndefined();
+   });
+
+   it('job: no income at all stays null even with an AI time (the line shows it, nothing is marked AI)', () => {
+      const cell = cellOf(build({ aiRead: ai({ job_time: 'gt12', job_time_from: 'call notes' }) }), 'job');
+      expect(cell).toMatchObject({ score: null, fact: 'No income given yet · over a year, AI read from call notes' });
+      expect(cell.ai).toBeUndefined();
+   });
+
+   it('AI cells still count as seen; the who line comes from the read', () => {
+      const card = build({ aiRead: ai({ ambition: 3 }) });
+      expect(card.seen.n).toBe(build().seen.n + 1);
+      expect(card.who).toBe('Test cashier, 2 years, sells test snacks from home');
+      expect(build().who).toBeNull();
+   });
+
+   it('no AI read = exactly today’s output (null, undefined, or a read with nothing in it)', () => {
+      const cases: Array<Partial<ScorecardInput>> = [
+         {},
+         { dossier: sheet({ ambition: 2, jobTime: 'lt4' }, { income_docs: [payslip] }) },
+         { dossier: dossier({}, { monthly_income: '200_400' }), evidence: evidence({ statements: [statement({ bet_total_php: 900 })] }) }
+      ];
+      for (const c of cases) {
+         const plain = build(c);
+         expect(build({ ...c, aiRead: null })).toEqual(plain);
+         expect(build({ ...c, aiRead: undefined })).toEqual(plain);
+         expect(build({ ...c, aiRead: ai({ who: null }) })).toEqual(plain);
+         expect(plain.cells.some((x) => 'ai' in x)).toBe(false);
+      }
+   });
+
+   it('funded: a real loan (not a test, not only asked for) counts; nothing else does', () => {
+      expect(build().funded).toBe(false);
+      expect(build({ dossier: dossier({ loans: [loan('l1')] }) }).funded).toBe(true);
+      expect(build({ dossier: dossier({ loans: [loan('l1', { is_test: true })] }) }).funded).toBe(false);
+      expect(build({ dossier: dossier({ loans: [loan('l1', { loan_status: 'Requested', funded_at: null })] }) }).funded).toBe(false);
    });
 });
 
@@ -668,7 +834,7 @@ describe('answers and call', () => {
 describe('real person', () => {
    it('ID and face: the Truth funnel’s real-person layer (proven 100, check 60, flag 0, none null)', () => {
       const proven = dossier({}, { is_didit: 'ACTIVE', messenger_verified_at: iso(DAY) });
-      expect(cellOf(build({ dossier: proven }), 'identity')).toMatchObject({ score: 100, fact: 'ID ✓ · Facebook ✓' });
+      expect(cellOf(build({ dossier: proven }), 'identity')).toMatchObject({ score: 100, fact: 'ID check ✓ · Facebook ✓' });
       expect(cellOf(build({ dossier: dossier({}, { is_didit: 'ACTIVE' }) }), 'identity').score).toBe(60);
       const declined = dossier({ kyc_declines: [{ kind: 'id', declined_at: iso(DAY), voided_at: null }] });
       expect(cellOf(build({ dossier: declined }), 'identity').score).toBe(0);
@@ -790,7 +956,7 @@ describe('header', () => {
       expect(cellOf(go, 'gambling').score).toBe(0);
       expect(go.verdict).toBe('go');
       expect(go.showVerdict).toBe(false);
-      expect(weakMustText(go.weakMusts)).toBe('Weak must: Gambling');
+      expect(weakMustText(go.weakMusts)).toBe('Fails a must: gambling');
       const careful = build({ ...gambler, risk: risk([], 'careful') });
       expect(careful.showVerdict).toBe(true);
       expect(build({ risk: risk([], 'go') }).showVerdict).toBe(true);
@@ -801,7 +967,9 @@ describe('header', () => {
          call_screenings: [{ answers: { ambition: 1 }, created_at: iso(DAY) } as unknown as Dossier['call_screenings'][number]]
       });
       const card = build({ dossier: d, evidence: evidence({ statements: [statement({ bet_total_php: 900 })] }) });
-      expect(weakMustText(card.weakMusts)).toBe('Weak musts: Gambling, Ambition');
+      expect(weakMustText(card.weakMusts)).toBe('Fails musts: gambling, ambition');
+      expect(weakMustText(['job and income'])).toBe('Fails a must: job and income');
+      expect(weakMustText(['ambition'])).toBe('Fails a must: ambition');
       expect(weakMustText([])).toBeNull();
    });
 

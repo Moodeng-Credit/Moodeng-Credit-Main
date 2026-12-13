@@ -77,9 +77,9 @@ export interface DirectoryScores {
    setSortKey: (key: SortKey) => void;
    direction: SortDirection;
    setDirection: (d: SortDirection) => void;
-   /** The list in the chosen order (untouched for "Newest first" or when the numbers could not be read). */
+   /** The list in the chosen order (untouched for "Smart order" or when the numbers could not be read). */
    sort: <T extends DirectoryPerson>(users: T[]) => T[];
-   /** For "Showing X of Y users · …". */
+   /** For the line under the tabs when a number is chosen ("66 people · sorted by …"). */
    sortText: string;
    fill: FillState;
    startFill: (users: DirectoryPerson[]) => void;
@@ -175,12 +175,15 @@ export function useDirectoryScores(active: boolean): DirectoryScores {
    const sortText =
       usable && sortKey !== 'newest'
          ? `sorted by ${SORT_LABEL[sortKey]}, ${direction === 'high' ? 'highest' : 'lowest'} first · people with no number last`
-         : 'newest first';
+         : 'smart order';
 
    return { ready, failed, stored, due, reload, sortKey, setSortKey, direction, setDirection, sort, sortText, fill, startFill, stopFill };
 }
 
-/** "Sort by" in the Users filter bar, plus Highest first / Lowest first once a number is chosen. */
+/**
+ * "Sort by" in the Users filter bar, plus Highest first / Lowest first once a number is chosen. "Smart order" (the
+ * 'newest' key, kept so nothing stored changes) leaves the order to the tab (usersDirectory/directoryStages.ts).
+ */
 export function DirectorySortControl({ scores }: { scores: DirectoryScores }) {
    if (!scores.ready || scores.failed) return null;
    return (
@@ -193,7 +196,7 @@ export function DirectorySortControl({ scores }: { scores: DirectoryScores }) {
                onChange={(e) => scores.setSortKey(e.target.value as SortKey)}
                value={scores.sortKey}
             >
-               <option value="newest">Newest first</option>
+               <option value="newest">Smart order</option>
                {CELL_KEYS.map((k) => (
                   <option key={k} value={k}>
                      {SORT_LABEL[k]}

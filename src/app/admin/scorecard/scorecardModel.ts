@@ -1,4 +1,5 @@
 import type { AdminRiskCheck, AdminRiskChecks } from '@/app/admin/adminSupabase';
+import type { AiRead } from '@/app/admin/scorecard/aiReads';
 import { pickIncomeDoc, truthFunnel } from '@/app/admin/truthFunnelModel';
 import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
 import { profileMonthly, toClaimsInput } from '@/app/admin/user/evidenceInput';
@@ -22,7 +23,7 @@ import { incomeParts, type IncomeView, parseScanFacts, payslipAddsUp, typeLabel 
  * Which version of these rules made a stored number (public.borrower_scorecards.rules_version). Raise it by one
  * whenever a rule that changes a number changes, so every stored row counts as out of date and is worked out again.
  */
-export const SCORECARD_RULES_VERSION = 1;
+export const SCORECARD_RULES_VERSION = 2;
 
 export type Band = 'good' | 'check' | 'weak' | 'none';
 
@@ -31,7 +32,17 @@ export const band = (score: number | null | undefined): Band =>
    score == null ? 'none' : score >= 70 ? 'good' : score >= 50 ? 'check' : 'weak';
 
 export type CellKey =
-   'gambling' | 'job' | 'ambition' | 'income_proof' | 'adds_up' | 'answers' | 'call' | 'identity' | 'accounts' | 'fraud' | 'repays';
+   | 'gambling'
+   | 'job'
+   | 'ambition'
+   | 'income_proof'
+   | 'adds_up'
+   | 'answers'
+   | 'call'
+   | 'identity'
+   | 'accounts'
+   | 'fraud'
+   | 'repays';
 export type CellGroup = 'musts' | 'money' | 'answers' | 'person' | 'record';
 
 export interface ScoreCell {
@@ -42,8 +53,13 @@ export interface ScoreCell {
    score: number | null;
    /** One short plain line: what produced the number. */
    fact: string;
-   /** A new measure the owner has not fixed yet. */
-   isNew?: boolean;
+   /**
+    * The number rests on an AI read (public.borrower_ai_reads), not on anything a person tapped, sent or did: ambition
+    * with no host tap, or a job whose time in the work came only from the AI. The AI read alone never makes a weak must (see weakWithoutAi).
+    */
+   ai?: boolean;
+   /** On an AI cell: the number was already under 50 before the AI read added to it, so it still fails the must. */
+   weakWithoutAi?: boolean;
 }
 
 /**
@@ -137,6 +153,8 @@ export interface ScorecardInput {
    ambitionOverride?: number | null;
    /** The call sheet's live "How long in this job?" tap: undefined = read the dossier, null = cleared on the sheet. */
    jobTimeOverride?: JobStartBand | null;
+   /** The AI read of their free text (aiReads.ts); null / undefined = none. Used only where nobody tapped anything. */
+   aiRead?: AiRead | null;
    now: number;
 }
 
@@ -152,11 +170,15 @@ export interface Scorecard {
    name: string;
    /** Job title · joined … · N loans. */
    line: string;
+   /** The AI read's one line about who they are ("Call-centre agent, 2 years, sells silog from home"); null = none. */
+   who: string | null;
+   /** They have had at least one real loan (not a test, not only asked for): a grey cell then means "not collected". */
+   funded: boolean;
    /** The live risk-check verdict (same response the Truth funnel reads); null = risk checks unavailable. */
    verdict: Verdict | null;
    /** Show the verdict chip: never "Go" next to a weak must. */
    showVerdict: boolean;
-   /** The musts scoring under 50, as the chip names them (WEAK_NAME). */
+   /** The musts scoring under 50, as the chip names them (WEAK_NAME). A cell resting on an AI read never counts. */
    weakMusts: string[];
    musts: ScoreCell[];
    groups: Array<{ key: Exclude<CellGroup, 'musts'>; label: string; cells: ScoreCell[] }>;
@@ -180,13 +202,14 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 export const stripEmoji = (s: string): string => s.replace(/^\s*(?:\p{Extended_Pictographic}[️‍]*)+\s*/u, '').trim();
 /** "Payslip" → "payslip", but "GCash history" and "SSS record" stay as they are. */
 const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
-const cell = (key: CellKey, label: string, group: CellGroup, score: number | null, fact: string, isNew?: boolean): ScoreCell => ({
+const cell = (key: CellKey, label: string, group: CellGroup, score: number | null, fact: string, ai?: boolean): ScoreCell => ({
    key,
    label,
    group,
    score: score == null ? null : clamp(score),
    fact,
-   ...(isNew ? { isNew: true } : {})
+   // Only a number can rest on an AI read.
+   ...(ai && score != null ? { ai: true } : {})
 });
 
 /** "today", "3 days ago", "5 weeks ago", "7 months ago", "2 years ago". Pure. */
@@ -280,7 +303,7 @@ function gamblingCell(d: Dossier | null, claims: Claim[], docs: ScorecardIncomeD
    return cell('gambling', 'No gambling', 'musts', best?.score ?? null, fact);
 }
 
-type TimeHeld = { bonus: number; capped: boolean; known: boolean; text: string };
+type TimeHeld = { bonus: number; capped: boolean; known: boolean; text: string; ai?: boolean };
 
 /** Shortest first: when two people said different times, the shorter one counts. */
 const BAND_ORDER: Record<JobStartBand, number> = { lt4: 0, '4to12': 1, gt12: 2 };
@@ -297,8 +320,9 @@ const bandPoints = (b: JobStartBand) =>
 /**
  * Months in this work. A paper's printed start date wins over everything said. Otherwise what was said: the host's
  * tap on the call and the band the borrower tapped in sign-up; when both are there and differ, the shorter counts.
+ * Only when none of those is there: the AI read's band, worth the same points as a said band.
  */
-function timeHeld(rows: ClaimsEvidenceRow[], hostTap: JobStartBand | null): TimeHeld {
+function timeHeld(rows: ClaimsEvidenceRow[], hostTap: JobStartBand | null, aiRead: AiRead | null | undefined): TimeHeld {
    const paper = rows.find((r) => r.key === EVIDENCE_KEYS.jobStartPaper);
    const months = num(obj(paper?.value).months);
    if (months != null) {
@@ -316,6 +340,11 @@ function timeHeld(rows: ClaimsEvidenceRow[], hostTap: JobStartBand | null): Time
    }
    if (hostTap) return { ...bandPoints(hostTap), known: true, text: `${callWords(hostTap)}, said on the call` };
    if (signup) return { ...bandPoints(signup), known: true, text: SIGNUP_WORDS[signup] };
+   const aiBand = jobTimeBand(aiRead?.job_time);
+   if (aiBand) {
+      const from = str(aiRead?.job_time_from);
+      return { ...bandPoints(aiBand), known: true, ai: true, text: `${callWords(aiBand)}, AI read${from ? ` from ${from}` : ''}` };
+   }
    return { bonus: 0, capped: false, known: false, text: 'time in this work not known' };
 }
 
@@ -334,7 +363,8 @@ function jobCell(
    income: IncomeView,
    rows: ClaimsEvidenceRow[],
    hostTap: JobStartBand | null,
-   profileSaid: boolean
+   profileSaid: boolean,
+   aiRead: AiRead | null | undefined
 ): ScoreCell {
    const part = (k: string) => income.parts.find((p) => p.key === k);
    const stated = Boolean(part('stated')?.ok) || profileSaid;
@@ -357,21 +387,40 @@ function jobCell(
       base = JOB_POINTS.statedOnly;
       how = stated ? 'only said, no paper yet' : 'only a remittance (family support, not pay)';
    }
-   const t = timeHeld(rows, hostTap);
+   const t = timeHeld(rows, hostTap, aiRead);
    if (base == null) {
       const fact = t.known ? `No income given yet · ${t.text}` : 'No job or income given yet';
-      return cell('job', 'Job and income held', 'musts', null, fact, true);
+      return cell('job', 'Job and income held', 'musts', null, fact);
    }
    const total = t.capped ? Math.min(base + t.bonus, JOB_POINTS.under4Cap) : base + t.bonus;
-   return cell('job', 'Job and income held', 'musts', total, `${t.text} · ${how}`, true);
+   const made = cell('job', 'Job and income held', 'musts', total, `${t.text} · ${how}`, t.ai);
+   // An AI-read time may add points, but it must never hide a must that already fails without it.
+   return t.ai && base < 50 ? { ...made, weakWithoutAi: true } : made;
 }
 
-function ambitionCell(d: Dossier | null, override: number | null | undefined): ScoreCell {
+/** The AI's quote, cut to about 110 characters. Pure. */
+export const shortQuote = (q: string, max = 110): string => {
+   const s = q.replace(/\s+/g, ' ').trim();
+   if (s.length <= max) return s;
+   const cut = s.slice(0, max);
+   const space = cut.lastIndexOf(' ');
+   return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,.;:–-]+$/, '')}…`;
+};
+
+const isTap = (v: number | null): v is number => v != null && Number.isInteger(v) && v >= 1 && v <= 5;
+
+/** The host's 1-5 tap × 20. With no tap: the AI read's 1-5, the same way, labelled with the words it was read from. */
+function ambitionCell(d: Dossier | null, override: number | null | undefined, aiRead: AiRead | null | undefined): ScoreCell {
    const raw = override !== undefined ? override : num(obj(d?.call_screenings?.[0]?.answers).ambition);
-   const tap = raw != null && Number.isInteger(raw) && raw >= 1 && raw <= 5 ? raw : null;
-   return tap == null
-      ? cell('ambition', 'Ambition', 'musts', null, 'Host has not rated it yet', true)
-      : cell('ambition', 'Ambition', 'musts', tap * 20, `Host tapped ${tap} of 5 · ${AMBITION_LABEL[tap]}`, true);
+   if (isTap(raw)) return cell('ambition', 'Ambition', 'musts', raw * 20, `Host tapped ${raw} of 5 · ${AMBITION_LABEL[raw]}`);
+   const ai = aiRead?.ambition ?? null;
+   if (isTap(ai)) {
+      const quote = str(aiRead?.ambition_quote);
+      const from = str(aiRead?.ambition_from);
+      const said = quote ? ` · “${shortQuote(quote)}”${from ? ` (${from})` : ''}` : from ? ` · from ${from}` : '';
+      return cell('ambition', 'Ambition', 'musts', ai * 20, `AI read ${ai} of 5 · ${AMBITION_LABEL[ai]}${said}`, true);
+   }
+   return cell('ambition', 'Ambition', 'musts', null, 'Host has not rated it yet');
 }
 
 // ── Money ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -559,12 +608,15 @@ export const GROUP_LABEL: Record<Exclude<CellGroup, 'musts'>, string> = {
    record: 'Track record'
 };
 
-/** The chip names what is weak, so "No gambling" reads as "Gambling" there. */
-export const WEAK_NAME: Record<string, string> = { gambling: 'Gambling', job: 'Job and income', ambition: 'Ambition' };
+/** The chip names the must that failed, so "No gambling" reads as "gambling" there. */
+export const WEAK_NAME: Record<string, string> = { gambling: 'gambling', job: 'job and income', ambition: 'ambition' };
 
-/** "Weak must: Gambling" / "Weak musts: Gambling, Ambition"; null when none. Pure. */
+/** "Fails a must: gambling" / "Fails musts: gambling, ambition"; null when none. Pure. */
 export const weakMustText = (labels: string[]): string | null =>
-   labels.length ? `${labels.length === 1 ? 'Weak must' : 'Weak musts'}: ${labels.join(', ')}` : null;
+   labels.length ? `${labels.length === 1 ? 'Fails a must' : 'Fails musts'}: ${labels.join(', ')}` : null;
+
+/** The chip's tooltip. */
+export const WEAK_MUST_TITLE = 'One of the three things every borrower must have scored under 50.';
 
 /** "7 of 11 numbers seen". Pure. */
 export const seenText = (seen: { n: number; m: number }): string => `${seen.n} of ${seen.m} numbers seen`;
@@ -577,8 +629,8 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
    const hostTap = jobTimeBand(input.jobTimeOverride !== undefined ? input.jobTimeOverride : obj(d?.call_screenings?.[0]?.answers).jobTime);
    const musts = [
       gamblingCell(d, claims, incomeDocs),
-      jobCell(claims, income, rows, hostTap, profileIncomeSaid(d)),
-      ambitionCell(d, input.ambitionOverride)
+      jobCell(claims, income, rows, hostTap, profileIncomeSaid(d), input.aiRead),
+      ambitionCell(d, input.ambitionOverride, input.aiRead)
    ];
    const money = [incomeProofCell(d, incomeDocs), addsUpCell(income, evidence)];
    const answers = [answersCell(d), callCell(d, now)];
@@ -587,7 +639,10 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
    const cells = [...musts, ...money, ...answers, ...person, ...record];
    const get = (k: CellKey) => cells.find((c) => c.key === k)?.score ?? null;
 
-   const weakMusts = musts.filter((c) => c.score != null && c.score < 50).map((c) => WEAK_NAME[c.key] ?? c.label);
+   // Only people's own taps, papers and money history can fail a must: never a number resting on an AI read.
+   const weakMusts = musts
+      .filter((c) => (c.ai ? c.weakWithoutAi === true : c.score != null && c.score < 50))
+      .map((c) => WEAK_NAME[c.key] ?? c.label);
    const verdict = risk?.rule_verdict ?? null;
 
    const u = d?.user;
@@ -599,6 +654,8 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
    return {
       name: str(u?.display_name) ?? str(u?.username) ?? 'Unknown',
       line,
+      who: str(input.aiRead?.who),
+      funded: (d?.loans ?? []).some((l) => !l.is_test && l.loan_status !== 'Requested'),
       verdict,
       showVerdict: verdict != null && !(verdict === 'go' && weakMusts.length > 0),
       weakMusts,

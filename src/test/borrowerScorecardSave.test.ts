@@ -22,6 +22,8 @@ const spy = vi.hoisted(() => ({
    /** The next this-many risk checks fail, then they work again. */
    riskFailsNext: 0,
    reads: [] as string[],
+   /** public.borrower_ai_reads for everyone: none (no row), a row, an error answer, or a client that throws. */
+   aiRead: 'none' as 'none' | 'error' | 'throw' | Record<string, unknown>,
    /** While set, the risk check for this person does not answer until `release()` is called. */
    hold: null as { userId: string; release: () => void; wait: Promise<void> } | null,
    dossierFor: (userId: string) => ({
@@ -79,7 +81,14 @@ vi.mock('@/lib/supabase/client', () => {
    const from = (table: string) => {
       const q: Record<string, unknown> = {};
       for (const m of ['select', 'eq', 'order', 'limit', 'in', 'is']) q[m] = () => q;
-      q.then = (ok: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(ok);
+      const ai = table === 'borrower_ai_reads' ? spy.aiRead : 'none';
+      if (ai === 'throw')
+         q.select = () => {
+            throw new Error('offline');
+         };
+      const answer =
+         ai === 'error' ? { data: null, error: { message: 'relation does not exist' } } : { data: ai === 'none' ? [] : [ai], error: null };
+      q.then = (ok: (v: unknown) => unknown) => Promise.resolve(answer).then(ok);
       q.upsert = (row: Record<string, unknown>) => {
          spy.upserts.push({ table, row });
          if (spy.upsert === 'throw') throw new Error('offline');
@@ -104,6 +113,7 @@ beforeEach(() => {
    spy.riskFailsNext = 0;
    spy.reads.length = 0;
    spy.hold = null;
+   spy.aiRead = 'none';
    host = document.createElement('div');
    document.body.appendChild(host);
    root = createRoot(host);
@@ -236,6 +246,57 @@ describe('scorecard save', () => {
       await settle();
       await wait(5000);
       expect(spy.upserts.map((u) => u.row.user_id)).toEqual([B]);
+   });
+});
+
+describe('the AI read (public.borrower_ai_reads)', () => {
+   const aiRow = {
+      user_id: A,
+      who: 'Test rider, 1 year, test side job',
+      ambition: 2,
+      ambition_quote: 'Test words',
+      ambition_from: 'call notes',
+      model: 't',
+      read_at: '2026-12-12T00:00:00Z'
+   };
+
+   it('fills ambition with no host tap, shows the who line and the AI READ tag, and is saved', async () => {
+      spy.aiRead = aiRow;
+      render({ userId: A });
+      await settle();
+      const ambition = host.querySelector('[data-cell="ambition"]');
+      expect(ambition?.textContent).toContain('AI read 2 of 5');
+      expect(ambition?.querySelector('[data-testid="scorecard-ai-tag"]')).not.toBeNull();
+      expect(host.querySelector('[data-testid="scorecard-who"]')?.textContent).toBe('Test rider, 1 year, test side job');
+      // 40 is under 50, but an AI read never fails a must.
+      expect(host.querySelector('[data-testid="scorecard-weak-must"]')).toBeNull();
+      await wait(1500);
+      expect(spy.upserts).toHaveLength(1);
+      expect(spy.upserts[0].row.ambition).toBe(40);
+      expect(spy.upserts[0].row.weak_musts).toEqual([]);
+   });
+
+   it.each(['error', 'throw'] as const)('a failed AI read (%s) is treated as none: the card shows and saves', async (mode) => {
+      spy.aiRead = mode;
+      render({ userId: A });
+      await settle();
+      expect(host.querySelector('[data-cell="ambition"]')?.textContent).toContain('Host has not rated it yet');
+      expect(host.querySelector('[data-testid="scorecard-who"]')).toBeNull();
+      await wait(1500);
+      expect(spy.upserts).toHaveLength(1);
+      expect(spy.upserts[0].row.ambition).toBeNull();
+   });
+
+   it('computeScorecardFor reads it too; a failed one still leaves the card complete', async () => {
+      vi.useRealTimers();
+      spy.aiRead = aiRow;
+      const read = await computeScorecardFor(A);
+      expect(read.complete).toBe(true);
+      expect(read.card?.cells.find((c) => c.key === 'ambition')).toMatchObject({ score: 40, ai: true });
+      spy.aiRead = 'throw';
+      const failed = await computeScorecardFor(A);
+      expect(failed.complete).toBe(true);
+      expect(failed.card?.cells.find((c) => c.key === 'ambition')?.score).toBeNull();
    });
 });
 

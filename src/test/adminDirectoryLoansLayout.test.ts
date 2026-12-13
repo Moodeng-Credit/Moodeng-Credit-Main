@@ -15,20 +15,28 @@ describe('directory "Needs you" strip', () => {
    it('shows the daily check only when the last run was not clean, and it opens nothing', () => {
       const clean = needsYouChips({ openRequests: 0, overdueLoans: 0, callDecisions: 0, dailyCheckIssues: 4, dailyCheckStatus: 'success' });
       expect(clean).toEqual([]);
-      const warned = needsYouChips({ openRequests: 0, overdueLoans: 0, callDecisions: 1, dailyCheckIssues: 4, dailyCheckStatus: 'warning' });
+      const warned = needsYouChips({
+         openRequests: 0,
+         overdueLoans: 0,
+         callDecisions: 1,
+         dailyCheckIssues: 4,
+         dailyCheckStatus: 'warning'
+      });
       expect(warned.map((chip) => [chip.id, chip.count, chip.tab])).toEqual([
          ['calls', 1, 'calls'],
          ['daily', 4, null]
       ]);
-      expect(needsYouChips({ openRequests: 0, overdueLoans: 0, callDecisions: 0, dailyCheckIssues: 0, dailyCheckStatus: null })).toEqual([]);
+      expect(needsYouChips({ openRequests: 0, overdueLoans: 0, callDecisions: 0, dailyCheckIssues: 0, dailyCheckStatus: null })).toEqual(
+         []
+      );
    });
 });
 
 describe('directory filters count', () => {
    it('counts only the dropdowns that are set', () => {
-      const none = { joined: 'any', verification: 'all', country: 'all', status: 'all', loans: 'all' };
+      const none = { joined: 'any', verification: 'all', country: 'all', status: 'all', role: 'all' };
       expect(activeDirectoryFilterCount(none)).toBe(0);
-      expect(activeDirectoryFilterCount({ ...none, joined: '7d', loans: 'overdue' })).toBe(2);
+      expect(activeDirectoryFilterCount({ ...none, joined: '7d', role: 'lender' })).toBe(2);
    });
 });
 
@@ -55,11 +63,24 @@ describe('loans summary line', () => {
    it('buckets loans the same way the status badge does', () => {
       const summary = summarizeLoans(
          [
-            { loan_status: 'Requested', repayment_status: 'Unpaid', due_date: '2026-10-30', total_repayment_amount: 22, repaid_amount: null },
+            {
+               loan_status: 'Requested',
+               repayment_status: 'Unpaid',
+               due_date: '2026-10-30',
+               total_repayment_amount: 22,
+               repaid_amount: null
+            },
             { loan_status: 'Lent', repayment_status: 'Unpaid', due_date: '2026-10-20', total_repayment_amount: 44, repaid_amount: null },
             { loan_status: 'Lent', repayment_status: 'Partial', due_date: '2026-10-01', total_repayment_amount: 66, repaid_amount: 30 },
             { loan_status: 'Lent', repayment_status: 'Paid', due_date: '2026-10-01', total_repayment_amount: 33, repaid_amount: 33 },
-            { loan_status: 'Lent', repayment_status: 'Unpaid', due_date: '2026-10-01', total_repayment_amount: 99, repaid_amount: null, refunded_at: '2026-10-02T00:00:00Z' }
+            {
+               loan_status: 'Lent',
+               repayment_status: 'Unpaid',
+               due_date: '2026-10-01',
+               total_repayment_amount: 99,
+               repaid_amount: null,
+               refunded_at: '2026-10-02T00:00:00Z'
+            }
          ],
          now
       );

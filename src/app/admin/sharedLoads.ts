@@ -6,6 +6,7 @@ import {
    listIncomeDocumentsForUser,
    listProofRequests
 } from '@/app/admin/adminSupabase';
+import { type AiRead, readAiRead } from '@/app/admin/scorecard/aiReads';
 import { type Dossier, loadDossier } from '@/app/admin/user/userDossierModel';
 
 // One read per screen open, shared. The call sheet and the user page show the Truth funnel and the borrower
@@ -37,3 +38,6 @@ export const sharedProofRequests = (userId: string): Promise<AdminProofRequest[]
 
 export const sharedIncomeDocs = (userId: string): Promise<AdminIncomeDocument[]> =>
    shareInFlight(`income_docs:${userId}`, () => listIncomeDocumentsForUser(userId));
+
+/** The person's AI read (public.borrower_ai_reads) for the scorecard: null when there is none or it failed. */
+export const sharedAiRead = (userId: string): Promise<AiRead | null> => shareInFlight(`ai_read:${userId}`, () => readAiRead(userId));
