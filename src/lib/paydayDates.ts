@@ -12,7 +12,7 @@
  *     borrower paid once a month usually has no payday in between (the loan is 40 days at most): the first part then
  *     goes halfway, as before.
  *
- * Mirrored by app_private.payday_due_at (20261213120000_payday_plus_one.sql); src/test/paydayDates.test.ts checks both.
+ * Mirrored by app_private.payday_due_at (20261213190000_payday_plus_one.sql); src/test/paydayDates.test.ts checks both.
  */
 import { PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
 import { buildTwoPartSchedule, type RepaymentMilestone } from '@/lib/repaymentSchedule';

@@ -1,12 +1,12 @@
--- Behaviour tests for migration 20261213120000_payday_plus_one.sql (due dates on payday + 1).
+-- Behaviour tests for migration 20261213190000_payday_plus_one.sql (due dates on payday + 1).
 --
 -- Run against a THROWAWAY Postgres database only (never production):
 --
 --   createdb paydaytest
 --   psql -d paydaytest -f supabase/tests/payday_plus_one.test.sql                         -- part 1 creates stand-ins
 --   psql -d paydaytest -f supabase/migrations/20261202120000_payday_due.sql               -- the switch + payday_due_on
---   psql -d paydaytest -f supabase/migrations/20261213120000_payday_plus_one.sql
---   psql -d paydaytest -f supabase/migrations/20261213120000_payday_plus_one.sql          -- again: safe twice
+--   psql -d paydaytest -f supabase/migrations/20261213190000_payday_plus_one.sql
+--   psql -d paydaytest -f supabase/migrations/20261213190000_payday_plus_one.sql          -- again: safe twice
 --   psql -d paydaytest -v run_tests=1 -f supabase/tests/payday_plus_one.test.sql
 --
 -- Expected final line: "N/N passed". The dated cases are the same as src/test/paydayDates.test.ts.

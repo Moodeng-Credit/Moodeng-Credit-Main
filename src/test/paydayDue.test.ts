@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { parsePaydayDue } from '@/hooks/usePaydayDue';
 
-describe('payday due (public.my_payday_due, 20261213120000_payday_plus_one)', () => {
+describe('payday due (public.my_payday_due, 20261213190000_payday_plus_one)', () => {
    it('switch on: their payday(s), whether they told us the exact day, and the server due day when it is 7..40 days out', () => {
       expect(parsePaydayDue({ on: true, due: '2027-01-21', days: 39, paydays: [20], exact: true })).toEqual({
          paydays: [20],

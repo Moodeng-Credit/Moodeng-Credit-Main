@@ -45,7 +45,7 @@ export default function EditLoanRequestModal({
    const todayDay = localDay(today);
    const minDay = localDay(addDays(today, PICK_MIN_DAYS));
    const maxDay = localDay(addDays(today, PICK_MAX_DAYS));
-   // Payday + 1 (20261213120000_payday_plus_one): the first of 2 parts lands on a payday + 1 near halfway.
+   // Payday + 1 (20261213190000_payday_plus_one): the first of 2 parts lands on a payday + 1 near halfway.
    const paydays = usePaydayDue(Boolean(loan))?.paydays ?? [];
 
    const [amount, setAmount] = useState('');

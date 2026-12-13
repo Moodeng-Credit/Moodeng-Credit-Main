@@ -4,7 +4,7 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { cleanPaydays } from '@/lib/paydayDates';
 
 /**
- * Their payday, for due dates on payday + 1 (public.my_payday_due, 20261213120000_payday_plus_one).
+ * Their payday, for due dates on payday + 1 (public.my_payday_due, 20261213190000_payday_plus_one).
  *   paydays: day(s) of the month (31 = last day); [] = none we can use.
  *   exact:   they told us the exact day(s), or "My pay day changes". false = the form asks the day question.
  *   due:     the server's payday + 1 due day (7..40 days out), or null. The form computes the same day itself

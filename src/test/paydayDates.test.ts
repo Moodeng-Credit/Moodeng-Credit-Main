@@ -1,4 +1,4 @@
-// Due dates on payday + 1 (George, 2026-12-13). Mirrors app_private.payday_due_at (20261213120000_payday_plus_one);
+// Due dates on payday + 1 (George, 2026-12-13). Mirrors app_private.payday_due_at (20261213190000_payday_plus_one);
 // supabase/tests/payday_plus_one.test.sql checks the SQL side with the same cases.
 import { describe, expect, it } from 'vitest';
 

@@ -2008,7 +2008,7 @@ export default function LoanRequestModal({
       setTermErrors((prev) => ({ ...prev, amount: undefined }));
    };
    const selectedDate = days ? days.slice(0, 10) : '';
-   // Payday + 1 (George, 2026-12-13; 20261213120000_payday_plus_one): the loan is due the day after their payday.
+   // Payday + 1 (George, 2026-12-13; 20261213190000_payday_plus_one): the loan is due the day after their payday.
    // The server says what it knows (exact day(s), or the pre-screening's 15th/last day); without an exact answer
    // the form asks "Your payday?" once (PaydayPicker) and saves it to users.payday_days. null info = switch off.
    const paydayRead = usePaydayDue(isOpen && !isIdLoan);
