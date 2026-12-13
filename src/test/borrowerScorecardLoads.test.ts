@@ -15,6 +15,8 @@ const USER = '00000000-0000-4000-8000-000000000001';
 
 const spy = vi.hoisted(() => ({
    reads: [] as string[],
+   /** The next this-many risk checks fail. */
+   riskFailsNext: 0,
    dossier: {
       user: {
          id: '00000000-0000-4000-8000-000000000001',
@@ -45,6 +47,10 @@ const spy = vi.hoisted(() => ({
 vi.mock('@/app/admin/adminSupabase', () => ({
    getRiskChecks: vi.fn(async () => {
       spy.reads.push('fn:admin-call-approvals/risk_checks');
+      if (spy.riskFailsNext > 0) {
+         spy.riskFailsNext -= 1;
+         throw new Error('statement timeout');
+      }
       return { checks: [{ key: 'shared', title: 'Shared', status: 'ok', lines: [] }], rule_verdict: 'go', last: null };
    }),
    listProofRequests: vi.fn(async () => {
@@ -93,6 +99,7 @@ let root: Root;
 
 beforeEach(() => {
    spy.reads.length = 0;
+   spy.riskFailsNext = 0;
    host = document.createElement('div');
    document.body.appendChild(host);
    root = createRoot(host);
@@ -140,6 +147,36 @@ describe('call sheet: scorecard above the Truth funnel', () => {
       await settle();
       expect(count('rpc:admin_user_dossier')).toBe(2);
       expect(count('fn:admin-call-approvals/risk_checks')).toBe(2);
+   });
+});
+
+describe('call sheet: the risk check fails on first load', () => {
+   it('the scorecard asks once more after 3 seconds; the Truth funnel keeps its one read', async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+         const tick = async (ms: number) => {
+            for (let i = 0; i < 5; i += 1)
+               await act(async () => {
+                  await vi.advanceTimersByTimeAsync(i === 0 ? ms : 0);
+               });
+         };
+         spy.riskFailsNext = 1;
+         act(() => root.render(h('div', null, h(BorrowerScorecard, { userId: USER }), h(TruthFunnel, { userId: USER }))));
+         await tick(0);
+         // One shared read for both, and it failed.
+         expect(count('fn:admin-call-approvals/risk_checks')).toBe(1);
+         const funnelBefore = host.querySelector('[data-testid="truth-funnel"]')?.innerHTML;
+         await tick(3000);
+         // The scorecard's own retry, and nothing more.
+         expect(count('fn:admin-call-approvals/risk_checks')).toBe(2);
+         expect(host.querySelector('[data-testid="scorecard-verdict"]')).not.toBeNull();
+         expect(host.querySelector('[data-testid="truth-funnel"]')?.innerHTML).toBe(funnelBefore);
+         await tick(30_000);
+         expect(count('fn:admin-call-approvals/risk_checks')).toBe(2);
+         expect(count('rpc:admin_user_dossier')).toBe(1);
+      } finally {
+         vi.useRealTimers();
+      }
    });
 });
 

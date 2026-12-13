@@ -18,7 +18,14 @@ import {
    weakMustText,
    withMetrics
 } from '@/app/admin/scorecard/scorecardModel';
-import { loadsComplete, SAVE_DELAY_MS, saveScorecard, type ScorecardLoads, toStoredRow } from '@/app/admin/scorecard/scorecardStore';
+import {
+   loadsComplete,
+   RISK_RETRY_MS,
+   SAVE_DELAY_MS,
+   saveScorecard,
+   type ScorecardLoads,
+   toStoredRow
+} from '@/app/admin/scorecard/scorecardStore';
 import { sharedDossier, sharedIncomeDocs, sharedRiskChecks } from '@/app/admin/sharedLoads';
 import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
 import type { Dossier, LoanOutcome } from '@/app/admin/user/userDossierModel';
@@ -288,16 +295,28 @@ export default function BorrowerScorecard({
 
    useEffect(() => {
       let live = true;
+      let retry: ReturnType<typeof setTimeout> | undefined;
       void Promise.all([
          dossier !== undefined ? Promise.resolve(dossier) : settle(sharedDossier(userId)),
          settle(evidenceLoad ?? sharedEvidence(userId)),
          settle(sharedIncomeDocs(userId)),
          settle(sharedRiskChecks(userId))
       ]).then(([d, evidence, docs, risk]) => {
-         if (live) setLoaded({ userId, dossier: d, evidence, docs: docs ? withMetrics(docs, d?.income_docs) : null, risk });
+         if (!live) return;
+         setLoaded({ userId, dossier: d, evidence, docs: docs ? withMetrics(docs, d?.income_docs) : null, risk });
+         if (risk) return;
+         // The risk check failed: ask once more in 3 seconds. Only this card's read; the Truth funnel next to it
+         // keeps what it got. On success the card shows Go / Stop and saves, by the usual rule.
+         retry = setTimeout(() => {
+            void settle(sharedRiskChecks(userId)).then((again) => {
+               if (!live || !again) return;
+               setLoaded((prev) => (prev && prev.userId === userId ? { ...prev, risk: again } : prev));
+            });
+         }, RISK_RETRY_MS);
       });
       return () => {
          live = false;
+         clearTimeout(retry);
       };
    }, [userId, dossier, evidenceLoad]);
 
