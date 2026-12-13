@@ -272,8 +272,10 @@ const askDeepseek = async (data: unknown): Promise<unknown> => {
       signal: AbortSignal.timeout(100_000),
       body: JSON.stringify({
          model: MODEL,
-         thinking: { type: 'enabled' },
-         max_tokens: 8000,
+         // Thinking off: with it on, the hidden reasoning used up all 8,000 tokens on the first real run
+         // (2026-12-13, "answer was cut off") and took 80 s. The checks in toProposals do the judging.
+         thinking: { type: 'disabled' },
+         max_tokens: 4000,
          response_format: { type: 'json_object' },
          messages: [
             { role: 'system', content: withToday(LEARN_SYSTEM) },
