@@ -27,13 +27,13 @@ The full list the checks use is longer (about 70 names). It lives in two places 
 
 ## Where the names are checked
 
-| Where | What is read | File |
-| --- | --- | --- |
-| Pre-screening | every line of the e-wallet / bank history (PDF text, and an AI read of screenshots) | `_shared/statementGambling.ts` |
-| Proof of income | every row of the document | `_shared/incomeDocs.ts` (`gamblingFlag`) |
-| Apps screen recording | app names on the phone | `_shared/appsRead.ts` |
-| Income interview | the history lines the borrower sends | `_shared/intakeInterviewSignals.ts` (`bettingRead`) |
-| Free-time questions | what they say they do and earn from | `_shared/freetimeGambling.ts` |
+| Where                 | What is read                                                                        | File                                                |
+| --------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Pre-screening         | every line of the e-wallet / bank history (PDF text, and an AI read of screenshots) | `_shared/statementGambling.ts`                      |
+| Proof of income       | every row of the document                                                           | `_shared/incomeDocs.ts` (`gamblingFlag`)            |
+| Apps screen recording | app names on the phone                                                              | `_shared/appsRead.ts`                               |
+| Income interview      | the history lines the borrower sends                                                | `_shared/intakeInterviewSignals.ts` (`bettingRead`) |
+| Free-time questions   | what they say they do and earn from                                                 | `_shared/freetimeGambling.ts`                       |
 
 ## What a find does
 
