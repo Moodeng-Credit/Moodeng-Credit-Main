@@ -112,6 +112,9 @@ serve(async (req) => {
    const maxLoans = typeof body.maxLoans === 'number' ? body.maxLoans : 50;
    // To re-trace older loans in batches (2026-12-13 clean-up): skip the newest `offset` loans in the window.
    const offset = typeof body.offset === 'number' && body.offset > 0 ? Math.floor(body.offset) : 0;
+   // dryRun: trace and answer with what was found, write and delete nothing.
+   const dryRun = body.dryRun === true;
+   const preview: Array<{ loan: string; ends: Array<{ address: string; hops: number }> }> = [];
 
    try {
       // Loans funded in the window that we haven't traced in the last 6h.
@@ -160,6 +163,8 @@ serve(async (req) => {
       for (const loan of loans ?? []) {
          const root = norm(loan.borrower_wallet as string);
          if (!root) continue;
+         // A lender's wallet used to borrow: every loan it funds would read as a destination.
+         if (stop.has(root)) continue;
          const internal = new Set<string>(ownWallets.get(loan.borrower_user_id as string) ?? []);
          internal.delete(root);
          // The funding transfer can land a little before funded_at is written.
@@ -190,6 +195,11 @@ serve(async (req) => {
          if (!collected.length) continue;
          const terminals = traceFundFlow({ rootWallet: root, transfers: collected, internalAddresses: internal, stopAddresses: stop, since, maxHops });
          traced++;
+         if (dryRun) {
+            preview.push({ loan: loan.id as string, ends: terminals.map((t) => ({ address: t.address, hops: t.hopCount })) });
+            terminalsFound += terminals.length;
+            continue;
+         }
          // This trace replaces the loan's saved rows: a row an older, wrong trace wrote must not stay.
          const keep = new Set(terminals.map((t) => t.address));
          const { data: saved } = await supabase.from('loan_fund_flow').select('terminal_destination').eq('loan_id', loan.id);
@@ -223,6 +233,7 @@ serve(async (req) => {
          }
       }
 
+      if (dryRun) return new Response(JSON.stringify({ ok: true, dryRun: true, considered: (loans ?? []).length, traced, failed, preview }), { status: 200, headers: corsHeaders });
       await recordJobRun(supabase, JOB_NAME, {
          startedAt,
          ok: true,
