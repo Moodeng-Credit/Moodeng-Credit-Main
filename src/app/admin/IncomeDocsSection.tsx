@@ -10,6 +10,7 @@ import {
    listIncomeDocumentsForUser
 } from '@/app/admin/adminSupabase';
 import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
+import { redLabels } from '@/app/admin/incomeDocRedLabel';
 
 const personLabel = (p: AdminIncomeDocument['user']) =>
    p ? p.display_name?.trim() || (p.username ? `@${p.username}` : 'Unknown') : 'Deleted account';
@@ -261,8 +262,11 @@ export default function IncomeDocsSection({
                               {newSince !== undefined && Date.parse(doc.created_at) > newSince ? (
                                  <span className="mr-2 rounded-lg bg-[#f5c542] px-2 py-0.5 text-sm font-black text-[#1c0a3a]">NEW</span>
                               ) : null}
-                              {doc.risk === 'red' ? (
+                              {redLabels(doc.risk, doc.flags).fraud ? (
                                  <span className="mr-2 rounded-lg bg-red-600 px-2 py-0.5 text-sm text-white">🚨 Fraud signs</span>
+                              ) : null}
+                              {redLabels(doc.risk, doc.flags).gambling ? (
+                                 <span className="mr-2 rounded-lg bg-red-600 px-2 py-0.5 text-sm text-white">🎰 Gambling</span>
                               ) : null}
                               {doc.verdict ? (
                                  <span className={`mr-2 rounded-lg px-2 py-0.5 text-sm ${VERDICT_BADGE[doc.verdict].className}`}>
