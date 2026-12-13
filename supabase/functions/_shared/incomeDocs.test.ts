@@ -1123,7 +1123,7 @@ Deno.test('notifyIncomeDecision: a rejected or blocked borrower is not messaged 
 
 
 // ---- 2026-12-13: a bank statement that added up was marked red (made-up rows below) -----------------------------
-Deno.test('mergeExtracted: the same row twice in ONE read is two real rows; across reads it is a copy', () => {
+Deno.test('mergeExtracted: the same row twice on ONE page is two real rows; on another page or read it is a copy', () => {
    const page = (rows: ReturnType<typeof tx>[]) => base({ doc_type: 'bank_statement', opening_balance: 0.08, closing_balance: 0.61, transactions: rows });
    const topUp = () => tx('2026-11-26', -99.5, null, 'Data top-up 99');
    const a = page([tx('2026-11-26', 5000, null, 'Ana Reyes Transfer'), topUp(), tx('2026-11-26', -600, null, 'Jun Cruz Transfer'), topUp()]);
@@ -1134,6 +1134,10 @@ Deno.test('mergeExtracted: the same row twice in ONE read is two real rows; acro
    const m = mergeExtracted([a, overlap]);
    assertEquals(m.transactions.filter((t) => t.amount === -99.5).length, 2);
    assertEquals(m.transactions.length, 5);
+   // One read of two overlapping screenshots: the row at the bottom of page 1 is again at the top of page 2.
+   const onPage = (n: number, row: ReturnType<typeof tx>) => ({ ...row, page: n });
+   const twoShots = page([onPage(1, tx('2026-11-25', -40, null, 'Pay via QR')), onPage(1, topUp()), onPage(2, topUp()), onPage(2, tx('2026-11-27', 200, null, 'Send Money'))]);
+   assertEquals(mergeExtracted([twoShots]).transactions.length, 3);
 });
 
 Deno.test('dropInterestTable: daily interest lines with a balance, on a list that prints none, are not rows', () => {

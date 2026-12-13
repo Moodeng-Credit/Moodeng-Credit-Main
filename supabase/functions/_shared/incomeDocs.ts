@@ -1707,17 +1707,18 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
    const typed = read.map((p) => p.doc_type).filter((t) => t !== 'other');
    // Overlapping screenshots repeat rows, and two reads word a row differently, so a row with a running
    // balance is the same row when date, amount and balance match; without a balance, the wording decides.
-   // Only a row ANOTHER read already gave is a copy. Twice within one read is two real rows (2026-12-13: two
-   // identical same-day data top-ups on one statement page were kept once, and the missing row became a red
-   // "closing balance doesn't add up").
+   // Only a row ANOTHER page (or another read) already gave is a copy: an overlap repeats a row on the next
+   // screenshot. Twice on one page is two real rows (2026-12-13: two identical same-day data top-ups on one
+   // statement page were kept once, and the missing row became a red "closing balance doesn't add up").
    const kept = new Map<string, number>();
    const transactions = read
       .flatMap((p) => {
          const here = new Map<string, number>();
          return p.transactions.filter((t) => {
             const key = t.balance != null ? `${t.date}|${t.amount}|${t.balance}` : `${t.date}|${t.amount}||${t.description.trim().toLowerCase()}`;
-            const n = (here.get(key) ?? 0) + 1;
-            here.set(key, n);
+            const onPage = `${t.page}|${key}`;
+            const n = (here.get(onPage) ?? 0) + 1;
+            here.set(onPage, n);
             if (n <= (kept.get(key) ?? 0)) return false;
             kept.set(key, n);
             return true;
@@ -3441,9 +3442,10 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
            })
          : [];
    // A history and no paper that says the pay: the one fixed ask, red or not (not when it approved itself, and not
-   // for someone who can't post a request). The AI's own version of the same ask is then left out.
+   // for someone who can't post a request). Not on a send they are told to send again, and only when money in
+   // was read ("I can see money coming in" must be true). The AI's own version of the same ask is then left out.
    const payPaperOn = payPaperAskOn(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === PAY_PAPER_ASK_SWITCH)?.value);
-   const payPaper = payPaperOn && canAsk && !autoApprove && needsPayPaper(doc, otherDocs) ? [payPaperQuestion(country)] : [];
+   const payPaper = payPaperOn && canAsk && !autoApprove && verdict !== 'resend' && metrics.total_in > 0 && needsPayPaper(doc, otherDocs) ? [payPaperQuestion(country)] : [];
    const questions = [
       ...(halfHold && risk !== 'red' ? [otherHalfQuestion(country)] : []),
       ...proofQuestions,
