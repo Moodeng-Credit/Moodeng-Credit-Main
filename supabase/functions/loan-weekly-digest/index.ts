@@ -36,6 +36,7 @@ import { ALCHEMY_BASE_URL } from '../_shared/usdcTransfer.ts';
 import { VAULT_ADDRESS } from '../_shared/vaultWatch.ts';
 import { liveLessons, loadBaseRate, reviewBorrower } from '../_shared/borrowerAiReview.ts';
 import { runBrainLearn } from '../_shared/aiBrainLearn.ts';
+import { runUploadLearn } from '../_shared/uploadLessons.ts';
 
 // One batch of AI borrower reads: at most `limit` (default 8, max 40) and at most ~110 seconds, 3 at a
 // time. Skips (returns at once) when the switch is off, unless force.
@@ -438,6 +439,17 @@ serve(async (req) => {
          return new Response(JSON.stringify(await runBrainLearn(svc, { dry: body.dry === true })), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       } catch (err) {
          console.error('ai_brain_learn failed', err instanceof Error ? err.message : err);
+         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
+      }
+   }
+   // Daily learning from refused uploads (_shared/uploadLessons.ts): wording lessons go live for the Messenger
+   // reply, proof rules are only proposed. {dry:true} = no save, no post; {force:true} = run with nothing new.
+   if (body.event === 'upload_lessons_learn') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      try {
+         return new Response(JSON.stringify(await runUploadLearn(svc, { dry: body.dry === true, force: body.force === true })), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      } catch (err) {
+         console.error('upload_lessons_learn failed', err instanceof Error ? err.message : err);
          return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
       }
    }

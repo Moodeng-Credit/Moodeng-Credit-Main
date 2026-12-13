@@ -176,7 +176,7 @@ export const runBrainLearn = async (svc: SupabaseClient, opts: { dry?: boolean }
    const [{ data: rows, error: rowsError }, { data: reviews }, { data: lessons }] = await Promise.all([
       svc.rpc('loan_signal_rows'),
       svc.rpc('ai_review_outcomes'),
-      svc.from('ai_brain_lessons').select('id, lesson, status, area')
+      svc.from('ai_brain_lessons').select('id, lesson, status, area').in('area', ['lending', 'tier', 'repay', 'prescreen'])
    ]);
    if (rowsError) throw new Error(rowsError.message);
    const existing = (lessons ?? []) as Lesson[];
