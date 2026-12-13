@@ -1,4 +1,5 @@
--- Behaviour tests for migration 20261213190000_payday_plus_one.sql (due dates on payday + 1).
+-- Behaviour tests for migrations 20261213190000_payday_plus_one.sql (due dates on payday + 1) and
+-- 20261213210000_payday_split_server.sql (2 parts only when both land the day after a payday).
 --
 -- Run against a THROWAWAY Postgres database only (never production):
 --
@@ -7,6 +8,8 @@
 --   psql -d paydaytest -f supabase/migrations/20261202120000_payday_due.sql               -- the switch + payday_due_on
 --   psql -d paydaytest -f supabase/migrations/20261213190000_payday_plus_one.sql
 --   psql -d paydaytest -f supabase/migrations/20261213190000_payday_plus_one.sql          -- again: safe twice
+--   psql -d paydaytest -f supabase/migrations/20261213210000_payday_split_server.sql
+--   psql -d paydaytest -f supabase/migrations/20261213210000_payday_split_server.sql      -- again: safe twice
 --   psql -d paydaytest -v run_tests=1 -f supabase/tests/payday_plus_one.test.sql
 --
 -- Expected final line: "N/N passed". The dated cases are the same as src/test/paydayDates.test.ts.
@@ -88,7 +91,9 @@ from grid;
 -- 2b. The first of 2 parts (same cases as splitFirstDueDay in src/test/paydayDates.test.ts).
 select pg_temp.check('2 parts, 20th: Dec 21 then Jan 21', app_private.payday_split_first(pg_temp.u(1), '2026-12-13', '2027-01-21') = '2026-12-21');
 select pg_temp.check('2 parts, 15th + last day: Jan 1 then Jan 16', app_private.payday_split_first(pg_temp.u(3), '2026-12-13', '2027-01-16') = '2027-01-01');
-select pg_temp.check('2 parts, 18th: no payday in between, halfway (Jan 1)', app_private.payday_split_first(pg_temp.u(2), '2026-12-13', '2027-01-19') = '2027-01-01');
+select pg_temp.check('2 parts, 18th: no payday + 1 fits between, so none (no 2 parts)', app_private.payday_split_first(pg_temp.u(2), '2026-12-13', '2027-01-19') is null);
+select pg_temp.check('2 parts, 20th asked Dec 16: Dec 21 is under a week away, none (was Jan 3)', app_private.payday_split_first(pg_temp.u(1), '2026-12-16', '2027-01-21') is null);
+select pg_temp.check('2 parts, old 1st-5th range only (no payday on file): halfway', app_private.payday_split_first(pg_temp.u(9), '2026-12-16', '2027-01-21') = '2027-01-03');
 select pg_temp.check('2 parts, "it changes": halfway', app_private.payday_split_first(pg_temp.u(7), '2026-12-13', '2027-01-13') = '2026-12-29');
 select pg_temp.check('2 parts, Indonesia: halfway', app_private.payday_split_first(pg_temp.u(6), '2026-12-13', '2027-01-21') = '2027-01-02');
 
@@ -96,6 +101,7 @@ select pg_temp.check('2 parts, Indonesia: halfway', app_private.payday_split_fir
 update public.telegram_bot_settings set value = 'off' where key = 'payday_due';
 select pg_temp.check('switch off: no payday date', pg_temp.due(1, '2026-12-13') is null);
 select pg_temp.check('switch off: 2 parts halfway', app_private.payday_split_first(pg_temp.u(1), '2026-12-13', '2027-01-21') = '2027-01-02');
+select pg_temp.check('switch off: 18th halfway too', app_private.payday_split_first(pg_temp.u(2), '2026-12-13', '2027-01-19') = '2027-01-01');
 select pg_temp.as_user(1);
 set role authenticated;
 select pg_temp.check('switch off: my_payday_due says off', public.my_payday_due() = '{"on": false}'::jsonb, public.my_payday_due()::text);
@@ -139,6 +145,36 @@ reset role;
 select pg_temp.raises('the column rule holds direct writes too', $$update public.users set payday_days = '{1,2,3}' where id = pg_temp.u(1)$$, 'users_payday_days_check');
 select pg_temp.raises('no day 0 in the column', $$update public.users set payday_days = '{0}' where id = pg_temp.u(1)$$, 'users_payday_days_check');
 
+-- 5. public.edit_loan_request, as the borrower, today (Manila). 21: payday 2 days from now (the day after is too soon,
+--    the next one is past a week before a 35-day last part) -> 2 parts refused. 22: payday 12 days from now -> first
+--    part the day after it. 23: "it changes" -> halfway.
+create or replace function pg_temp.today() returns date language sql stable as $$ select (now() at time zone 'Asia/Manila')::date $$;
+insert into public.users (id, market, payday_days) values
+  (pg_temp.u(21), 'PH', array[extract(day from pg_temp.today() + 2)]::smallint[]),
+  (pg_temp.u(22), 'PH', array[extract(day from pg_temp.today() + 12)]::smallint[]),
+  (pg_temp.u(23), 'PH', '{}')
+  on conflict (id) do update set market = excluded.market, payday_days = excluded.payday_days;
+insert into public.loans (id, borrower_user_id, loan_status, loan_amount, market)
+  select pg_temp.u(100 + n), pg_temp.u(n), 'Requested', 100, 'PH' from generate_series(21, 23) n
+  on conflict (id) do nothing;
+create or replace function pg_temp.edit(n int, p_split boolean) returns jsonb language sql as $$
+  select public.edit_loan_request(pg_temp.u(100 + n), 100, pg_temp.today() + 35, repeat('school fees for my daughter ', 3), p_split) $$;
+grant execute on all functions in schema pg_temp to authenticated;
+select pg_temp.as_user(21);
+set role authenticated;
+select pg_temp.raises('edit, payday too soon and none before the last part: 2 parts refused', $$select pg_temp.edit(21, true)$$, 'Pay all at once');
+select pg_temp.check('edit, same borrower, all at once: saved', (pg_temp.edit(21, false))->'repayment_schedule' = 'null'::jsonb);
+select pg_temp.as_user(22);
+select pg_temp.check('edit, payday 12 days away: first part the day after it',
+  (pg_temp.edit(22, true))->'repayment_schedule'->0->>'due' = to_char(pg_temp.today() + 13, 'YYYY-MM-DD'),
+  (pg_temp.edit(22, true))::text);
+select pg_temp.as_user(23);
+select pg_temp.check('edit, "it changes": first part halfway',
+  (pg_temp.edit(23, true))->'repayment_schedule'->0->>'due' = to_char(pg_temp.today() + 18, 'YYYY-MM-DD'),
+  (pg_temp.edit(23, true))::text);
+reset role;
+select pg_temp.check('the refused edit left the loan as it was', (select repayment_schedule is null from public.loans where id = pg_temp.u(121)));
+
 \o
 select name, ok, detail from results where not ok;
 select format('%s/%s passed', count(*) filter (where ok), count(*)) from results;
@@ -162,5 +198,22 @@ create table if not exists public.pre_screenings (
   id uuid primary key default gen_random_uuid(), user_id uuid, created_at timestamptz not null default now(), intake jsonb);
 create table if not exists public.telegram_bot_settings (key text primary key, value text);
 create table if not exists public.loans (id uuid primary key); -- edit_loan_request declares a loans row
+do $$ begin
+  if not exists (select 1 from pg_type where typname = 'loan_status') then
+    create type public.loan_status as enum ('Requested', 'Funded');
+  end if;
+end $$;
+alter table public.loans add column if not exists borrower_user_id uuid;
+alter table public.loans add column if not exists lender_user_id uuid;
+alter table public.loans add column if not exists loan_status public.loan_status;
+alter table public.loans add column if not exists funded_at timestamptz;
+alter table public.loans add column if not exists on_hold_reason text;
+alter table public.loans add column if not exists market text;
+alter table public.loans add column if not exists loan_amount numeric;
+alter table public.loans add column if not exists total_repayment_amount numeric;
+alter table public.loans add column if not exists due_date timestamptz;
+alter table public.loans add column if not exists reason text;
+alter table public.loans add column if not exists repayment_schedule jsonb;
+create table if not exists public.loan_fee_discounts (loan_id uuid, amount numeric, state text);
 revoke all on public.pre_screenings, public.telegram_bot_settings, public.users from anon, authenticated;
 \endif
