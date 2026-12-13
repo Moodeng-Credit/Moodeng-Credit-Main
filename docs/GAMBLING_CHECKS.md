@@ -17,7 +17,6 @@ From George, 2026-12-13:
 - Play Zone
 - PT Gaming
 - Playtime
-- PINDUODUO
 - Playmate
 
 Anything like these counts too: a casino, betting, e-sabong, bingo, lotto, slots, color game or e-games site,
@@ -51,13 +50,17 @@ The full list the checks use is longer. It is made of two parts, added together:
 ## Known side effects
 
 - Names match whatever the spacing, so "Game Master" or "Play Mate" as two words count too.
-- NuStar is also a hotel and mall in Cebu, and Pinduoduo is a shopping app. A payment there shows up as a find.
+- NuStar is also a hotel and mall in Cebu. A payment there shows up as a find.
   Look at the line before rejecting.
 
 ## Not gambling
 
 Game top-ups (Mobile Legends, Codashop, Steam, Garena) are gaming, not gambling. They are counted apart and
 are not a reason to reject.
+
+## Not on the list
+
+- PINDUODUO: a shopping app, not gambling. Taken off on 2026-12-13.
 
 ## Adding a name
 

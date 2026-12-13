@@ -1007,7 +1007,6 @@ Deno.test("gambling: every name on George's list of 2026-12-13 matches, short or
       ['Payment to PlayZone', 'Play Zone'],
       ['Cash in from PT GAMING', 'PT Gaming'],
       ['Payment to Playtime', 'PlayTime'],
-      ['Payment to PINDUODUO', 'Pinduoduo'],
       ['Received GCash from PLAYMATE', 'Playmate'],
       ['Received GCash from Playmate Leisure Inc', 'Playmate Leisure'],
       // Known side effect of matching whatever the spacing: two words that join into a name count too.
@@ -1015,7 +1014,8 @@ Deno.test("gambling: every name on George's list of 2026-12-13 matches, short or
    ];
    for (const [line, name] of lines) assertEquals(gamblingName(line, GAMBLING_SEED), name, line);
    // Look-alikes stay clean.
-   for (const line of ['Payment to Nu Skin', 'Payment to Star Appliance', 'Payment to Games Mastery Cafe', 'Transfer to Arion Reyes']) {
+   // Pinduoduo is a shopping app (George took it off the list the same day).
+   for (const line of ['Payment to PINDUODUO', 'Payment to Nu Skin', 'Payment to Star Appliance', 'Payment to Games Mastery Cafe', 'Transfer to Arion Reyes']) {
       assertEquals(gamblingName(line, GAMBLING_SEED), null, line);
    }
 });
