@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as DossierModel from '@/app/admin/user/userDossierModel';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
 import { SCORECARD_RULES_VERSION } from '@/app/admin/scorecard/scorecardModel';
+import { computeScorecardFor } from '@/app/admin/scorecard/scorecardStore';
 
 const A = '00000000-0000-4000-8000-00000000000a';
 const B = '00000000-0000-4000-8000-00000000000b';
@@ -17,6 +18,7 @@ const spy = vi.hoisted(() => ({
    upserts: [] as Array<{ table: string; row: Record<string, unknown> }>,
    upsert: 'ok' as 'ok' | 'error' | 'throw',
    riskFails: false,
+   reads: [] as string[],
    dossierFor: (userId: string) => ({
       user: {
          id: userId,
@@ -46,6 +48,7 @@ const spy = vi.hoisted(() => ({
 
 vi.mock('@/app/admin/adminSupabase', () => ({
    getRiskChecks: vi.fn(async () => {
+      spy.reads.push('risk');
       if (spy.riskFails) throw new Error('risk check down');
       return { checks: [{ key: 'shared', title: 'Shared', status: 'ok', lines: [] }], rule_verdict: 'go', last: null };
    }),
@@ -57,7 +60,10 @@ vi.mock('@/app/admin/adminSupabase', () => ({
 vi.mock('@/app/admin/incomeCheck/incomeCheckApi', () => ({ intakeFileUrl: vi.fn() }));
 vi.mock('@/app/admin/user/userDossierModel', async (importOriginal) => ({
    ...(await importOriginal<typeof DossierModel>()),
-   loadDossier: vi.fn(async (userId: string) => spy.dossierFor(userId))
+   loadDossier: vi.fn(async (userId: string) => {
+      spy.reads.push('dossier');
+      return spy.dossierFor(userId);
+   })
 }));
 vi.mock('@/lib/supabase/client', () => {
    const from = (table: string) => {
@@ -85,6 +91,7 @@ beforeEach(() => {
    spy.upserts.length = 0;
    spy.upsert = 'ok';
    spy.riskFails = false;
+   spy.reads.length = 0;
    host = document.createElement('div');
    document.body.appendChild(host);
    root = createRoot(host);
@@ -190,5 +197,23 @@ describe('scorecard save', () => {
       await settle();
       await wait(5000);
       expect(spy.upserts.map((u) => u.row.user_id)).toEqual([B]);
+   });
+});
+
+describe('computeScorecardFor (Update numbers on the Users tab)', () => {
+   it('all four reads work: complete, risk check read first', async () => {
+      vi.useRealTimers();
+      const { card, complete } = await computeScorecardFor(A);
+      expect(complete).toBe(true);
+      expect(card?.cells.map((c) => c.key)).toHaveLength(11);
+      expect(spy.reads[0]).toBe('risk');
+      expect(spy.upserts).toHaveLength(0);
+   });
+
+   it('a failed risk check: not complete, no card, and the other reads are not made', async () => {
+      vi.useRealTimers();
+      spy.riskFails = true;
+      await expect(computeScorecardFor(A)).resolves.toEqual({ card: null, complete: false });
+      expect(spy.reads).toEqual(['risk']);
    });
 });

@@ -137,19 +137,25 @@ const settle = <T>(p: () => Promise<T>): Promise<T | null> => {
  * One person's scorecard, worked out the way the card does it, through the same shared reads. The four reads run
  * ONE AFTER ANOTHER (the Users tab fills in many people and the database is a small instance), risk check first:
  * it refreshes the person's risk score when it is more than 6 hours old, so the fraud number then reads the fresh
- * one. `complete` is true only when all four reads worked and the rules did not fail.
+ * one. `complete` is true only when all four reads worked and the rules did not fail. When a read fails, the rest
+ * are not made (nothing can be saved for that person anyway) and `card` is null.
  */
 export async function computeScorecardFor(userId: string, now = Date.now()): Promise<{ card: Scorecard | null; complete: boolean }> {
+   const failed = { card: null, complete: false };
    const risk = await settle(() => sharedRiskChecks(userId));
+   if (!risk) return failed;
    const dossier = await settle(() => sharedDossier(userId));
+   if (!dossier) return failed;
    const evidence = await settle(() => sharedEvidence(userId));
+   if (!evidence) return failed;
    const rows = await settle(() => sharedIncomeDocs(userId));
+   if (!rows) return failed;
    const loads: ScorecardLoads = { userId, dossier, evidence, docs: rows ? withMetrics(rows, dossier?.income_docs) : null, risk };
    try {
       const card = buildScorecard({ dossier, evidence, incomeDocs: loads.docs, risk, now });
       return { card, complete: loadsComplete(loads, userId) };
    } catch {
-      return { card: null, complete: false };
+      return failed;
    }
 }
 
