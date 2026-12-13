@@ -52,7 +52,7 @@ import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal
 import { useIncomeAsk } from '@/hooks/useIncomeAsk';
 import { useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
 import type { LoanFlow } from '@/hooks/useLoanFlow';
-import { usePaydayDue } from '@/hooks/usePaydayDue';
+import { saveMyPayday, usePaydayDue } from '@/hooks/usePaydayDue';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 
 import { onlyEmailReaches, type ReminderReach, requestContactSteps } from '@/config/contactVerification';
@@ -75,7 +75,8 @@ import {
    idRepayIdrChoices,
    idUsdForIdr
 } from '@/lib/loanMarket';
-import { FIXED_TERM_DAYS, fixedRepayment, minimumRepayment, dueDayAfterSalary, PICK_MAX_DAYS, PICK_MIN_DAYS, SALARY_BUFFER_DAYS } from '@/lib/loanPricing';
+import { FIXED_TERM_DAYS, fixedRepayment, minimumRepayment, PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
+import { buildPaydaySplit, paydayBefore, paydayDueDay } from '@/lib/paydayDates';
 import {
    checkLoanReason,
    getCachedReasonVerdict,
@@ -89,7 +90,7 @@ import { usePrivacyConsent } from '@/lib/privacyConsent';
 import { getPushPermission, hasActivePushSubscription, isPushConfigured, isPushSupported } from '@/lib/push/webPushClient';
 import { type QuickQuestion } from '@/lib/quickQuestions';
 import { checkReasonQuality, looksNotEnglish } from '@/lib/reasonQuality';
-import { buildTwoPartSchedule, canSplitRepayment, formatMilestoneDay } from '@/lib/repaymentSchedule';
+import { canSplitRepayment, formatMilestoneDay } from '@/lib/repaymentSchedule';
 import { fetchMySocialHandles, needsSocialHandles, SOCIAL_HANDLES_MIN_USD, type SocialHandles } from '@/lib/socialHandles';
 // HOOK statement step (spec 3.11 update): a fresh 30-day history at the front of the form, only when
 // my_statement_state() says required and stale (switch statement_required). Off / failing → nothing changes.
@@ -124,6 +125,7 @@ import {
 import ConnectStep, { LoanAccessPendingCard, LoanAccessRejectedCard } from '@/views/dashboard/components/ConnectStep';
 import ContactsStep from '@/views/dashboard/components/ContactsStep';
 import IncomeAskStep from '@/views/dashboard/components/IncomeAskStep';
+import PaydayPicker from '@/views/dashboard/components/PaydayPicker';
 import JobStep from '@/views/dashboard/components/JobStep';
 import { SocialHandlesStep } from '@/views/dashboard/components/SocialHandlesStep';
 import VideoCallStep from '@/views/dashboard/components/VideoCallStep';
@@ -215,11 +217,13 @@ interface LoanRequestModalProps {
    payInParts?: boolean;
    setPayInParts?: (value: boolean) => void;
    /**
-    * The day their salary comes in, 'YYYY-MM-DD' ('' = not answered, 'none' = no fixed pay day). Owned by RequestBoard,
-    * saved on the loan (loans.salary_day). Picking it moves the due date SALARY_BUFFER_DAYS after it.
+    * The payday the due date comes after, 'YYYY-MM-DD' ('' = none, 'none' = no fixed pay day). Owned by RequestBoard,
+    * saved on the loan (loans.salary_day). The form fills it from their payday (PaydayPicker): due = payday + 1.
     */
    salaryDay?: string;
    setSalaryDay?: (value: string) => void;
+   /** Their payday day(s) of the month when the form uses them ([] = none), for RequestBoard's 2-part schedule. */
+   onPaydaysChange?: (paydays: number[]) => void;
    isUsdIdrRateLoading?: boolean;
 }
 
@@ -1681,7 +1685,8 @@ export default function LoanRequestModal({
    payInParts = false,
    setPayInParts,
    salaryDay = '',
-   setSalaryDay
+   setSalaryDay,
+   onPaydaysChange
 }: LoanRequestModalProps) {
    const isIdLoan = idLoanRules !== null;
    const dispatch = useDispatch<AppDispatch>();
@@ -1983,13 +1988,30 @@ export default function LoanRequestModal({
       setTermErrors((prev) => ({ ...prev, amount: undefined }));
    };
    const selectedDate = days ? days.slice(0, 10) : '';
-   // "Pay in 2 parts" (loans over $60, at least 4 weeks): one loan, half back halfway, half on the date.
+   // Payday + 1 (George, 2026-12-13; 20261213120000_payday_plus_one): the loan is due the day after their payday.
+   // The server says what it knows (exact day(s), or the pre-screening's 15th/last day); without an exact answer
+   // the form asks "Your payday?" once (PaydayPicker) and saves it to users.payday_days. null info = switch off.
+   const paydayInfo = usePaydayDue(isOpen && !isIdLoan);
+   const [pickedPaydays, setPickedPaydays] = useState<number[] | null>(null);
+   useEffect(() => {
+      if (!isOpen) setPickedPaydays(null);
+   }, [isOpen]);
+   const asksPayday = !isIdLoan && paydayInfo !== null && Boolean(setSalaryDay);
+   const paydays = asksPayday ? (pickedPaydays ?? paydayInfo?.paydays ?? []) : [];
+   const paydayNoFixed = asksPayday && (pickedPaydays ? pickedPaydays.length === 0 : paydayInfo?.exact === true && !paydayInfo.paydays.length);
+   const paydayKnown = asksPayday && paydays.length > 0 && (pickedPaydays !== null || paydayInfo?.exact === true);
+   const paydayDue = paydayDueDay(paydays, today);
+   const paydaysKey = paydayDue ? paydays.join(',') : '';
+   useEffect(() => {
+      onPaydaysChange?.(paydaysKey ? paydaysKey.split(',').map(Number) : []);
+   }, [paydaysKey, onPaydaysChange]);
+   // "Pay in 2 parts" (loans over $60, at least 4 weeks): one loan, half back on a payday + 1 near halfway, half on the date.
    const splitAvailable = !isIdLoan && Boolean(setPayInParts) && canSplitRepayment(Number(loanAmount), today, selectedDate);
    const splitOn = splitAvailable && payInParts;
    const splitPreview = (() => {
       const total = Number(totalRepaymentAmount);
       if (!splitAvailable || !Number.isFinite(total) || total <= 0) return null;
-      return buildTwoPartSchedule(total, today, selectedDate);
+      return buildPaydaySplit(total, today, selectedDate, paydays);
    })();
    const selectedCalendarDate = parseIsoDate(selectedDate);
    const todayDate = parseIsoDate(today) ?? new Date();
@@ -2409,9 +2431,8 @@ export default function LoanRequestModal({
    // runs on RequestBoard's amount/repayment/date state (drafts, auto-submit and the /documents return
    // all read it), so the terms are written into that state instead of being typed. The amount starts
    // at their full limit; borrowing less is the only choice. Indonesia keeps its own fields.
-   // Payday due (20261202120000_payday_due): their payday + 2 days when the server has one (day 28..40), else 30 days.
-   const paydayDue = usePaydayDue(isOpen && !isIdLoan);
-   const fixedTermDate = paydayDue ? paydayDue.due : formatDateInputValue(addDays(todayDate, FIXED_TERM_DAYS));
+   // Payday + 1 (above): the latest payday + 1 that is 7..40 days out, else 30 days.
+   const fixedTermDate = paydayDue ?? formatDateInputValue(addDays(todayDate, FIXED_TERM_DAYS));
    const fixedTermTotal = isIdLoan ? null : fixedRepayment(Number(loanAmount), { split: splitOn });
    // Fee discount (spec 6k): dollars off what THEY pay back on this request (0 = none). The request itself is unchanged.
    const feeDiscount = useFeeDiscountForRequest(Number(loanAmount), fixedTermTotal ?? 0, splitOn, isOpen && !isIdLoan);
@@ -2441,25 +2462,19 @@ export default function LoanRequestModal({
       if (date) datePickedRef.current = true;
       selectCalendarDate(date);
    };
-   // Salary day (George, 2026-12-03): they say when their salary comes in and the due date lands
-   // SALARY_BUFFER_DAYS after it, so the money is already there even if payroll runs a day or two late.
-   // A payday we already know (my_payday_due = payday + 2) fills it in; they can change it.
-   const asksSalaryDay = !isIdLoan && Boolean(setSalaryDay);
-   const salaryMaxDate = formatDateInputValue(addDays(todayDate, PICK_MAX_DAYS - SALARY_BUFFER_DAYS));
-   const salaryDueDay = dueDayAfterSalary(salaryDay, today);
-   const salaryDayValid = salaryDueDay !== null;
-   const pickSalaryDay = (day: string) => {
-      setSalaryDay?.(day);
+   // Their payday answer (PaydayPicker): saved for next time, and the date follows it unless they pick one later.
+   const pickPaydays = (next: number[]) => {
+      setPickedPaydays(next);
+      datePickedRef.current = false;
       setTermErrors((prev) => (prev.salary ? { ...prev, salary: undefined } : prev));
-      const due = dueDayAfterSalary(day, today);
-      if (due) pickDate(parseIsoDate(due));
+      void saveMyPayday(next);
    };
-   const knownSalaryDay = paydayDue ? formatDateInputValue(addDays(parseIsoDate(paydayDue.due) ?? todayDate, -2)) : '';
+   // loans.salary_day: the payday the due date comes after ('none' = it changes, '' = not on a payday).
    useEffect(() => {
-      if (!isOpen || !asksSalaryDay || salaryDay || !knownSalaryDay) return;
-      if (knownSalaryDay >= today && knownSalaryDay <= salaryMaxDate) pickSalaryDay(knownSalaryDay);
-      // eslint-disable-next-line react-hooks/exhaustive-deps -- fill once from the known payday; pickSalaryDay is recreated every render
-   }, [isOpen, asksSalaryDay, salaryDay, knownSalaryDay, today, salaryMaxDate]);
+      if (!isOpen || !asksPayday) return;
+      const next = paydayNoFixed ? 'none' : paydayDue && selectedDate === paydayDue ? paydayBefore(paydayDue) : '';
+      if (next !== salaryDay) setSalaryDay?.(next);
+   }, [isOpen, asksPayday, paydayNoFixed, paydayDue, selectedDate, salaryDay, setSalaryDay]);
    const openDateCalendar = () => {
       setCalendarMonth(selectedCalendarDate ?? todayDate);
       setIsCalendarOpen(true);
@@ -2876,9 +2891,9 @@ export default function LoanRequestModal({
          rules.repayment = 'below_borrow_plus_1';
       }
 
-      if (asksSalaryDay && salaryDay !== 'none' && !salaryDayValid) {
-         errors.salary = salaryDay ? 'Pick a day in the next 5 weeks.' : 'When does your salary come in?';
-         rules.salary = salaryDay ? 'out_of_range' : 'missing';
+      if (asksPayday && !paydayKnown && !paydayNoFixed) {
+         errors.salary = 'Tap your payday.';
+         rules.salary = 'missing';
       }
 
       if (!idLoanRules && !isRepaymentDateFilled) {
@@ -2926,7 +2941,7 @@ export default function LoanRequestModal({
       // a toast, so it must be on-screen to help).
       const firstInvalidId = (['amount', 'repayment', 'salary', 'date', 'reason'] as const)
          .filter((key) => errors[key])
-         .map((key) => ({ amount: 'borrow-amount', repayment: 'repayment-amount', salary: 'salaryDay', date: 'repaymentDate', reason: 'reason' })[key])[0];
+         .map((key) => ({ amount: 'borrow-amount', repayment: 'repayment-amount', salary: 'paydayPicker', date: 'repaymentDate', reason: 'reason' })[key])[0];
       if (firstInvalidId) {
          window.requestAnimationFrame(() => {
             document.getElementById(firstInvalidId)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -3997,45 +4012,15 @@ export default function LoanRequestModal({
                                        ) : null}
                                     </div>
 
-                                    {asksSalaryDay ? (
-                                       <div className="flex flex-col gap-md-1">
-                                          <label className="text-md-b2 font-[590] text-md-heading" htmlFor="salaryDay">
-                                             When does your salary come in?
-                                          </label>
-                                          {salaryDay === 'none' ? (
-                                             <p className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
-                                                No fixed pay day.{' '}
-                                                <button type="button" className="font-semibold text-md-primary-1200 underline underline-offset-2" onClick={() => pickSalaryDay('')}>
-                                                   Pick a day
-                                                </button>
-                                             </p>
-                                          ) : (
-                                             <>
-                                                <input
-                                                   className={`${inputShellClass} px-md-3 py-md-2 text-md-b1 font-normal text-md-heading focus:outline-none ${
-                                                      termErrors.salary ? '!border-md-red-500' : salaryDayValid ? '!border-md-primary-900' : ''
-                                                   }`}
-                                                   id="salaryDay"
-                                                   max={salaryMaxDate}
-                                                   min={today}
-                                                   onChange={(event) => pickSalaryDay(event.target.value)}
-                                                   type="date"
-                                                   value={salaryDay}
-                                                />
-                                                {termErrors.salary ? <FieldError message={termErrors.salary} /> : null}
-                                                <button
-                                                   type="button"
-                                                   className="self-start text-md-b3 font-medium text-md-neutral-1000 underline underline-offset-2"
-                                                   onClick={() => {
-                                                      setSalaryDay?.('none');
-                                                      setTermErrors((prev) => (prev.salary ? { ...prev, salary: undefined } : prev));
-                                                   }}
-                                                >
-                                                   My pay day changes
-                                                </button>
-                                             </>
-                                          )}
-                                       </div>
+                                    {asksPayday ? (
+                                       <PaydayPicker
+                                          error={termErrors.salary}
+                                          known={paydayKnown}
+                                          noFixedDay={paydayNoFixed}
+                                          onNoFixedDay={() => pickPaydays([])}
+                                          onPick={pickPaydays}
+                                          paydays={paydays}
+                                       />
                                     ) : null}
 
                                     <div className="flex flex-col gap-md-1" data-tour-target="loan-repayment-date">
@@ -4066,11 +4051,9 @@ export default function LoanRequestModal({
                                        </div>
                                        {termErrors.date ? <FieldError message={termErrors.date} /> : null}
                                        <p className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
-                                          {salaryDueDay !== null && selectedDate === salaryDueDay
-                                             ? `${pickedDays} days to pay: a few days after your salary, so it's in even if it comes late.`
-                                             : paydayDue && selectedDate === paydayDue.due
-                                               ? `${paydayDue.days} days to pay: 2 days after your payday, so your salary is in. On time = a bigger limit next time.`
-                                               : `${pickedDays} days to pay. On time = a bigger limit next time.`}
+                                          {paydayDue && selectedDate === paydayDue
+                                             ? `${pickedDays} days to pay: the day after your payday. On time = a bigger limit next time.`
+                                             : `${pickedDays} days to pay. On time = a bigger limit next time.`}
                                        </p>
                                     </div>
 

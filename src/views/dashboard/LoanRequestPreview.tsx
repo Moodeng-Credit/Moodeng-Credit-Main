@@ -33,6 +33,8 @@ export default function LoanRequestPreview() {
    const [reason, setReason] = useState('');
    const [days, setDays] = useState('');
    const [salaryDay, setSalaryDay] = useState('');
+   // ?parts turns on "In 2 parts" (loans over $60).
+   const [payInParts, setPayInParts] = useState(() => new URLSearchParams(window.location.search).has('parts'));
    // ?sent opens straight on the "Request sent" popup.
    const [submitted, setSubmitted] = useState(() => new URLSearchParams(window.location.search).has('sent'));
    const today = toLocalDateString();
@@ -56,6 +58,8 @@ export default function LoanRequestPreview() {
                onClose={() => {}}
                salaryDay={salaryDay}
                setSalaryDay={setSalaryDay}
+               payInParts={payInParts}
+               setPayInParts={setPayInParts}
                showVerify={showVerify}
                user={previewUser}
                loanAmount={loanAmount}

@@ -1,0 +1,112 @@
+/**
+ * Due dates on payday + 1 (George, 2026-12-13: "we need to improve the system so it matches your payday +1").
+ *
+ * A borrower's payday is one or two days of the month (users.payday_days; 31 = the last day of the month, and a
+ * 29/30 in a short month is that month's last day). A loan is due the day AFTER a payday, so the salary is in.
+ *
+ *   * One payment: the LATEST payday + 1 that is 7..40 days from today (the pick range, PICK_MIN_DAYS..PICK_MAX_DAYS).
+ *     A monthly payday always has one in that 34-day window; twice a month has two or three, and the latest wins
+ *     so the loan runs as close to a month as their paydays allow.
+ *   * Two parts: the last part is the loan's due date (above). The first part is the payday + 1 between them that
+ *     is closest to halfway, at least SPLIT_FIRST_PART_MIN_DAYS from today and a week before the last part. A
+ *     borrower paid once a month usually has no payday in between (the loan is 40 days at most): the first part then
+ *     goes halfway, as before.
+ *
+ * Mirrored by app_private.payday_due_at (20261213120000_payday_plus_one.sql); src/test/paydayDates.test.ts checks both.
+ */
+import { PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
+import { buildTwoPartSchedule, type RepaymentMilestone } from '@/lib/repaymentSchedule';
+
+/** Due the day after payday. Was 2 (payday_due, 12-01) and 3 (salary day on the form, 12-03). */
+export const PAYDAY_DUE_BUFFER_DAYS = 1;
+/** The first of 2 parts is never sooner than this after the request. */
+export const SPLIT_FIRST_PART_MIN_DAYS = 7;
+/** ...and at least this long before the last part. */
+export const SPLIT_PART_GAP_MIN_DAYS = 7;
+
+const DAY_MS = 86400000;
+const toUtc = (day: string) => Date.parse(`${day.slice(0, 10)}T00:00:00Z`);
+const toDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+const addDaysIso = (day: string, n: number) => toDay(toUtc(day) + n * DAY_MS);
+const daysFrom = (from: string, to: string) => Math.round((toUtc(to) - toUtc(from)) / DAY_MS);
+const isIsoDay = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day.slice(0, 10)) && !Number.isNaN(toUtc(day));
+
+/** Their payday days, cleaned: whole days 1..31, no repeats, at most 2, in order. Anything else is dropped. */
+export function cleanPaydays(raw: unknown): number[] {
+   if (!Array.isArray(raw)) return [];
+   const days = raw.map(Number).filter((d) => Number.isInteger(d) && d >= 1 && d <= 31);
+   return [...new Set(days)].sort((a, b) => a - b).slice(0, 2);
+}
+
+/** The payday in a given month: day `day`, or the month's last day when the month is shorter. */
+const paydayIn = (year: number, month: number, day: number) => {
+   const last = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+   return toDay(Date.UTC(year, month, Math.min(day, last)));
+};
+
+/** Every payday (not + 1) from `fromDay` to `toDay`, both included, in order. */
+export function paydaysBetween(paydays: number[], fromDay: string, toDayIso: string): string[] {
+   const days = cleanPaydays(paydays);
+   if (!days.length || !isIsoDay(fromDay) || !isIsoDay(toDayIso)) return [];
+   const start = new Date(toUtc(fromDay));
+   const out = new Set<string>();
+   for (let m = -1; m <= 3; m++) {
+      const year = start.getUTCFullYear();
+      const month = start.getUTCMonth() + m;
+      for (const d of days) {
+         const y = year + Math.floor(month / 12);
+         const mo = ((month % 12) + 12) % 12;
+         const pay = paydayIn(y, mo, d);
+         if (pay >= fromDay.slice(0, 10) && pay <= toDayIso.slice(0, 10)) out.add(pay);
+      }
+   }
+   return [...out].sort();
+}
+
+/** Every payday + 1 from `fromDay` to `toDay`, both included, in order. */
+export function paydayDueDaysBetween(paydays: number[], fromDay: string, toDayIso: string): string[] {
+   if (!isIsoDay(fromDay) || !isIsoDay(toDayIso)) return [];
+   return paydaysBetween(paydays, addDaysIso(fromDay, -PAYDAY_DUE_BUFFER_DAYS), addDaysIso(toDayIso, -PAYDAY_DUE_BUFFER_DAYS)).map((d) =>
+      addDaysIso(d, PAYDAY_DUE_BUFFER_DAYS)
+   );
+}
+
+/** The one-payment due day: the latest payday + 1 that is 7..40 days from today. null = no payday on file. */
+export function paydayDueDay(paydays: number[], todayDay: string): string | null {
+   if (!isIsoDay(todayDay)) return null;
+   const options = paydayDueDaysBetween(paydays, addDaysIso(todayDay, PICK_MIN_DAYS), addDaysIso(todayDay, PICK_MAX_DAYS));
+   return options.length ? options[options.length - 1] : null;
+}
+
+/** The payday that a payday + 1 due day comes after (for loans.salary_day). */
+export const paydayBefore = (dueDay: string) => addDaysIso(dueDay, -PAYDAY_DUE_BUFFER_DAYS);
+
+/**
+ * Where the first of 2 parts goes: the payday + 1 closest to halfway between today and the last part (at least
+ * SPLIT_FIRST_PART_MIN_DAYS out, SPLIT_PART_GAP_MIN_DAYS before the last part), or halfway when there is none.
+ */
+export function splitFirstDueDay(paydays: number[], todayDay: string, finalDay: string): string {
+   const half = addDaysIso(todayDay, Math.round(daysFrom(todayDay, finalDay) / 2));
+   const options = paydayDueDaysBetween(paydays, addDaysIso(todayDay, SPLIT_FIRST_PART_MIN_DAYS), addDaysIso(finalDay, -SPLIT_PART_GAP_MIN_DAYS));
+   if (!options.length) return half;
+   return options.reduce((best, d) => (Math.abs(daysFrom(half, d)) < Math.abs(daysFrom(half, best)) ? d : best));
+}
+
+/** Two equal parts (amounts exactly as buildTwoPartSchedule), the first on a payday + 1 where one fits. */
+export function buildPaydaySplit(total: number, todayDay: string, finalDay: string, paydays: number[] | null | undefined): RepaymentMilestone[] {
+   const [first, last] = buildTwoPartSchedule(total, todayDay, finalDay);
+   return [{ ...first, due: splitFirstDueDay(paydays ?? [], todayDay, finalDay) }, last];
+}
+
+const ordinal = (n: number) => {
+   const s = n % 100 >= 11 && n % 100 <= 13 ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th';
+   return `${n}${s}`;
+};
+
+/** "20th", "15th & last day", "Last day". */
+export function paydayLabel(paydays: number[]): string {
+   const days = cleanPaydays(paydays);
+   const words = days.map((d) => (d === 31 ? 'last day' : ordinal(d)));
+   const text = words.join(' & ');
+   return text ? text[0].toUpperCase() + text.slice(1) : '';
+}
