@@ -1,7 +1,7 @@
 // deno test --no-lock supabase/functions/_shared/photoNotProofWhy.test.ts
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { photoKindOf, photoWhyReply, walletOf } from './photoNotProofWhy.ts';
+import { photoKindOf, photoWhyReply, tellsWhy, walletOf } from './photoNotProofWhy.ts';
 
 Deno.test('photoKindOf: the reader\'s reason → what the photo is', () => {
    assertEquals(photoKindOf("Two single GCash 'Express Send' transfer receipts (₱1,000.00 each), not a transaction history"), 'receipt');
@@ -21,6 +21,9 @@ Deno.test('walletOf: the wallet in the photo, else the usual ones', () => {
    assertEquals(walletOf('fil', 'Maya Bank'), 'Maya');
    assertEquals(walletOf('en', null), 'GCash or Maya');
    assertEquals(walletOf('id', null), 'e-wallet atau bank kamu');
+   assertEquals(walletOf('en', null, 'PH'), 'GCash or Maya');
+   assertEquals(walletOf('en', null, 'ID'), 'your e-wallet or bank app');
+   assertEquals(walletOf('en', 'DANA', 'ID'), 'DANA');
 });
 
 Deno.test('photoWhyReply: ten receipts → what they are and the one thing to send', () => {
@@ -42,4 +45,16 @@ Deno.test('photoWhyReply: one photo, every kind and language says what to send',
    }
    assert(photoWhyReply('en', { kind: 'home', files: 1, institution: 'Maya' }).includes('This is the Maya home screen.'));
    assert(photoWhyReply('en', { kind: 'receipt', files: 0 }).includes('your photo 🦛 This is one receipt'));
+});
+
+Deno.test('tellsWhy: wallet screens and papers yes; a Moodeng screen, an error, a chat, a selfie keep the thank-you', () => {
+   assert(tellsWhy("Two single GCash 'Express Send' transfer receipts, not a transaction history"));
+   assert(tellsWhy('GCash home screen, ₱120 balance, no history'));
+   assert(tellsWhy('a GCash QR code'));
+   assert(tellsWhy("ID: a driver's license"));
+   assert(tellsWhy('a photo of a sari-sari store'));
+   assert(!tellsWhy('Moodeng dashboard screen showing a $0 balance'));
+   assert(!tellsWhy('an error page: something went wrong'));
+   assert(!tellsWhy('a chat screenshot'));
+   assert(!tellsWhy('a selfie'));
 });

@@ -15,11 +15,23 @@ const NOT_A_WALLET = /moodeng|error|loading|went wrong|loan app|lending|\bchat\b
 export const photoKindOf = (reason: string | null | undefined): DocKind =>
    NOT_A_WALLET.test(String(reason ?? '').toLowerCase()) ? 'other' : docKindOf('other', reason);
 
+/**
+ * Say what it is and what to send? Not for a Moodeng screen, an error, a chat or a selfie: those are usually a
+ * question or a hello, the team gets the ticket, and they keep the plain thank-you (2026-11-27). Pure.
+ */
+export const tellsWhy = (reason: string | null | undefined): boolean => {
+   const r = String(reason ?? '').toLowerCase();
+   return !NOT_A_WALLET.test(r) && !/selfie|photo of (a |the )?(person|man|woman|face)|portrait/.test(r);
+};
+
 /** The wallet to name in the steps: the one in the photo when the reader saw it, else the market's usual ones. Pure. */
-export const walletOf = (lang: Lang, institution: string | null | undefined): string => {
+export const walletOf = (lang: Lang, institution: string | null | undefined, market?: string | null): string => {
    const i = String(institution ?? '').toLowerCase();
    for (const app of ['GCash', 'Maya', 'DANA', 'OVO', 'GoPay']) if (i.includes(app.toLowerCase())) return app;
-   return lang === 'id' ? 'e-wallet atau bank kamu' : lang === 'fil' ? 'GCash o Maya' : 'GCash or Maya';
+   if (lang === 'id') return 'e-wallet atau bank kamu';
+   if (lang === 'fil') return 'GCash o Maya';
+   // English outside the Philippines (an Indonesian or Thai borrower with the app in English): no wallet names.
+   return !market || market === 'PH' ? 'GCash or Maya' : 'your e-wallet or bank app';
 };
 
 const WHAT: Record<Lang, Record<DocKind, (many: boolean, app: string) => string>> = {
@@ -69,8 +81,8 @@ const TEXT: Record<Lang, (o: { files: number; what: string; app: string }) => st
 };
 
 /** The whole reply: what we saw, then the one thing to send. Pure. */
-export const photoWhyReply = (lang: Lang, o: { kind: DocKind; files: number; institution?: string | null }): string => {
-   const app = walletOf(lang, o.institution);
+export const photoWhyReply = (lang: Lang, o: { kind: DocKind; files: number; institution?: string | null; market?: string | null }): string => {
+   const app = walletOf(lang, o.institution, o.market);
    const files = Math.max(1, o.files);
    return TEXT[lang]({ files, what: WHAT[lang][o.kind](files > 1, app), app });
 };
