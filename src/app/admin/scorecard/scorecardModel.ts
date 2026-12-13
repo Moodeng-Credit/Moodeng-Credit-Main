@@ -246,7 +246,11 @@ function evidenceViews(
    const part = d ?? { user: { is_didit: null, is_world_id: false, monthly_income: null }, income_docs: [] };
    const input = toClaimsInput(part, ev);
    const claims = buildClaims({ ...input, now: ev.loadedAt ?? null });
-   const income = incomeParts({
+   return { claims, income: incomeViewFrom(part, ev, input), rows: ev.rows };
+}
+
+function incomeViewFrom(part: Parameters<typeof toClaimsInput>[0], ev: EvidenceLoad, input: ReturnType<typeof toClaimsInput>): IncomeView {
+   return incomeParts({
       answers: input.answers,
       reads: input.reads,
       scans: ev.scans,
@@ -254,7 +258,16 @@ function evidenceViews(
       statements: ev.statements,
       profileMonthly: profileMonthly(part)
    });
-   return { claims, income, rows: ev.rows };
+}
+
+/**
+ * The four parts of income proof (teamView.ts incomeParts) for one person, read exactly as the scorecard reads them:
+ * the dossier plus the evidence record. Used by the account page's "Proof of income" section. Pure.
+ */
+export function incomeViewOf(d: Dossier | null, evidence: EvidenceLoad | null): IncomeView {
+   const ev = evidence ?? EMPTY_EVIDENCE;
+   const part = d ?? { user: { is_didit: null, is_world_id: false, monthly_income: null }, income_docs: [] };
+   return incomeViewFrom(part, ev, toClaimsInput(part, ev));
 }
 
 const claimOf = (claims: Claim[], id: Claim['id']) => claims.find((c) => c.id === id);

@@ -19,10 +19,19 @@ export type EvidenceDossierPart = {
    income_docs: Array<{ created_at: string; doc_type: string | null; metrics: Json | null }>;
 };
 
+/** A statement-step history as read for the page: the claims fields, plus what the account page's proof cards show. */
+export type EvidenceStatement = ClaimsStatement & {
+   id?: string;
+   /** All money in over the history (not only pay). */
+   income_in_php?: number | null;
+   submitted_at?: string | null;
+   created_at?: string | null;
+};
+
 export type EvidenceRaw = {
    rows: ClaimsEvidenceRow[];
    prescreen: EvidencePrescreen;
-   statements: ClaimsStatement[];
+   statements: EvidenceStatement[];
    proofRequests: Array<{ status: string; items: Array<{ id: string }> | null; ai_read?: { worry?: string } | null }>;
 };
 

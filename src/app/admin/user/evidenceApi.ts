@@ -1,8 +1,8 @@
 import { incomeDocumentUrl, proofFileUrl } from '@/app/admin/adminSupabase';
 import { intakeFileUrl } from '@/app/admin/incomeCheck/incomeCheckApi';
 import { sharedProofRequests, shareInFlight } from '@/app/admin/sharedLoads';
-import type { EvidencePrescreen, EvidenceRaw } from '@/app/admin/user/evidenceInput';
-import type { ClaimsEvidenceRow, ClaimsStatement } from '@/lib/evidence/claims';
+import type { EvidencePrescreen, EvidenceRaw, EvidenceStatement } from '@/app/admin/user/evidenceInput';
+import type { ClaimsEvidenceRow } from '@/lib/evidence/claims';
 import { evidenceBucketOf, type ScanRow } from '@/lib/evidence/teamView';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -53,10 +53,14 @@ async function loadPrescreen(userId: string): Promise<EvidencePrescreen> {
    return ((data ?? []) as unknown as NonNullable<EvidencePrescreen>[])[0] ?? null;
 }
 
-async function loadStatements(userId: string): Promise<ClaimsStatement[]> {
+async function loadStatements(userId: string): Promise<EvidenceStatement[]> {
    const { data, error } = await db().rpc('admin_user_statements' as never, { p_user: userId } as never);
    if (error) return [];
-   return ((data ?? []) as Array<ClaimsStatement & { bet_names?: string[] | null }>).map((s) => ({
+   return ((data ?? []) as Array<EvidenceStatement & { bet_names?: string[] | null }>).map((s) => ({
+      id: s.id,
+      income_in_php: s.income_in_php ?? null,
+      submitted_at: s.submitted_at ?? null,
+      created_at: s.created_at ?? null,
       source_app: s.source_app ?? null,
       status: s.status,
       days_covered: s.days_covered ?? null,
