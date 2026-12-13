@@ -83,6 +83,11 @@ Deno.test('back and forth: per number, only what was not sent back still counts;
       both.reduce((s, x) => s + x.total, 0),
       5000
    );
+   // One payment out is used once: ₱5,000 in from A, ₱5,000 out to B the same day, ₱5,000 in from B a week later.
+   // B's money came back (out); A's ₱5,000 stays (the payment to B is already set against B's money in).
+   assertEquals(notIncomeRows([fromN(day(1), 1, 5000), toN(day(1), 2, 5000), fromN(day(8), 2, 5000)]), [{ kind: 'back_and_forth', total: 5000, refs: ['T3'] }]);
+   // Out the same day to a number that never pays in: still "in and out", as before.
+   assertEquals(notIncomeRows([fromN(day(1), 1, 5000), toN(day(1), 2, 5000)]), [{ kind: 'in_and_out', total: 5000, refs: ['T1'] }]);
 });
 
 Deno.test('walletRead: a busy wallet with no pay line is a business; a big back-and-forth share is money passing through', () => {

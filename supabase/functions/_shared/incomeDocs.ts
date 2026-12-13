@@ -259,7 +259,17 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
       const number = key ? null : walletParty(t);
       if (number) sentToNumber.set(number, (sentToNumber.get(number) ?? 0) - t.amount);
    }
-   const debits = tx.map((t, i) => ({ i, amount: -t.amount, day: Date.parse(t.date.slice(0, 10)) })).filter((d) => d.amount > 0 && Number.isFinite(d.day));
+   // Money in from each own account / wallet number: a payment out to one that also pays in is set against ITS
+   // money in above, so it can't also be the "out again" half of someone else's deposit (one payment out, one use).
+   const paysIn = new Set<string>();
+   for (const t of tx) {
+      if (!(t.amount > 0)) continue;
+      const key = accountKey(t.description) ?? walletParty(t);
+      if (key) paysIn.add(key);
+   }
+   const debits = tx
+      .map((t, i) => ({ i, amount: -t.amount, day: Date.parse(t.date.slice(0, 10)), key: t.amount < 0 ? (accountKey(t.description) ?? walletParty(t)) : null }))
+      .filter((d) => d.amount > 0 && Number.isFinite(d.day) && !(d.key && paysIn.has(d.key)));
    const used = new Set<number>();
    const out = new Map<NotIncome['kind'], NotIncome>();
    const add = (kind: NotIncome['kind'], amount: number, ref: string) => {

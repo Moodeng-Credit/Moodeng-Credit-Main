@@ -661,12 +661,21 @@ export const payslipBit = (r: Pick<IncomeProofRead, 'gross_pay' | 'total_deducti
    return ` · gross ${n(r.gross_pay)} − deductions ${n(r.total_deductions)} (${Math.round((r.total_deductions / r.gross_pay) * 100)}%)`;
 };
 
-const incomeLine = (income: GradedIncome | null) => {
+// `wallet` (intakeWallet): a business / pass-through wallet's "$ a month" is turnover, so the one figure shown for it is
+// what is left after cleaning (the same one as on the 💰 line), or the turnover named as turnover.
+const incomeLine = (income: GradedIncome | null, wallet: { wallet: unknown; cleanPhp: number | null } | null = null) => {
    if (!income) return '📄 No proof of income sent';
    const r = income.read;
+   const flagged = Boolean(wallet?.wallet);
+   const perMonth =
+      r?.monthly_income_usd == null
+         ? ''
+         : flagged && wallet?.cleanPhp != null
+           ? ` · ₱${wallet.cleanPhp.toLocaleString('en-US')}/month after cleaning`
+           : ` · ~$${Math.round(r.monthly_income_usd)}/month${flagged ? ' in (turnover, not income)' : ''}`;
    const what =
       r?.readable && r.doc_type
-         ? `${r.doc_type.replace(/_/g, ' ')}${r.holder_name ? ` · ${r.holder_name}` : ''}${r.monthly_income_usd != null ? ` · ~$${Math.round(r.monthly_income_usd)}/month` : ''}${r.months_covered != null ? ` · ${r.months_covered} mo` : ''}${payslipBit(r)}`
+         ? `${r.doc_type.replace(/_/g, ' ')}${r.holder_name ? ` · ${r.holder_name}` : ''}${perMonth}${r.months_covered != null ? ` · ${r.months_covered} mo` : ''}${payslipBit(r)}`
          : 'not read';
    return `📄 Proof of income (${income.files} file${income.files === 1 ? '' : 's'}): ${income.score != null ? `${income.score}/10 · ` : ''}${what}${income.note ? `\n   ${income.note}` : ''}`;
 };
@@ -1254,7 +1263,7 @@ export async function gradePreScreening(
                ? `🎯 Chance of repaying a first loan on time: ${grade.repay_chance}%${grade.repay_reasons?.length ? ` — ${grade.repay_reasons.join('; ')}` : ''}`
                : null,
             ...perAnswer,
-            incomeLine(grade.income ?? null),
+            incomeLine(grade.income ?? null, wallet),
             // How a locked proof-of-income PDF was opened (never the password); nothing when none was locked.
             grade.pdf_unlock_line ?? null,
             ...intakeCardLines(intakeResult, wallet.cleanPhp),

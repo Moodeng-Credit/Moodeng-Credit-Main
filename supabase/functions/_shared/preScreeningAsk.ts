@@ -848,8 +848,17 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
       // Messenger and re-grade the replies instead of approving.
       if (gradeWarnings(row.grade).length) return await autoAskIfWeak(svc, id, card, { force: `${row.score}/100 but with ⚠️ warnings` });
       // A business or pass-through wallet with far more money in than they said: asked first, not approved over it.
-      if (!row.followup_sent_at && (await intakeWalletAsk(svc, row)))
-         return await autoAskIfWeak(svc, id, card, { force: `${row.score}/100, but the wallet shows far more money than they said` });
+      if (!row.followup_sent_at && (await intakeWalletAsk(svc, row))) {
+         await autoAskIfWeak(svc, id, card, { force: `${row.score}/100, but the wallet shows far more money than they said` });
+         // Nothing went out (no Messenger, the AI was down): said under the card, so it never just sits there.
+         if (!(await loadRow(svc, id))?.followup_sent_at)
+            await sendTelegramMessage(
+               card.chat,
+               '⏸ Not auto-approved: a business / pass-through wallet with far more money in than they said, and the question about it has not gone out on Messenger. Your call: ✅ or ❌ on the card, or 💬 Ask more.',
+               { replyToMessageId: card.msg }
+            ).catch(() => undefined);
+         return;
+      }
       await autoGood(svc, row, card, `AI (${row.score}/100, no red flags)`, `${row.score}/100 (needs ${good}), no red flags`);
    } catch (err) {
       console.error('pre-screening auto-decide failed', err instanceof Error ? err.message : err);
