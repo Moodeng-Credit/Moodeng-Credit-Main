@@ -701,8 +701,8 @@ const manyPagePdf = (pageLines: string[]): Uint8Array<ArrayBuffer> => {
 
 Deno.test('a long PDF: a listed gambling name past the page limit is still found, and stays through later calls', async () => {
    const { gamblingInLines, pdfLines } = await import('./statementGambling.ts');
-   // 40 pages: the first 12 (all the reader sees) are clean, page 30 has a bet.
-   const lines = Array.from({ length: 40 }, (_, i) => (i === 0 ? 'LONGPDF Received from employer 500.00' : i === 29 ? '21 Nov 2026 Purchased BingoPlus -50.00' : `Purchased Sari Store ${i} -20.00`));
+   // 104 pages: over the reader's limit of 100, and page 103 has a bet.
+   const lines = Array.from({ length: 104 }, (_, i) => (i === 0 ? 'LONGPDF Received from employer 500.00' : i === 102 ? '21 Nov 2026 Purchased BingoPlus -50.00' : `Purchased Sari Store ${i} -20.00`));
    const clean = days(1, 30, (d) => [tx(d, 500, 'Received from employer')]);
    const { deps, state } = world({ files: { [P('long.pdf')]: manyPagePdf(lines), [P('c.png')]: img('CLEAN') }, reads: { LONGPDF: doc({ transactions: clean }), CLEAN: doc({ transactions: clean }) } });
    deps.gamblingNames = async (bytes, password, own) => {
@@ -733,4 +733,31 @@ Deno.test('a short PDF is not scanned a second time; no dep = as before', async 
    assert(r.ok);
    assertEquals(calls, 0);
    assertEquals(state.saved[0].summary.bet_names, []);
+});
+
+Deno.test('a 40-page PDF is read whole: not marked long, no second scan', async () => {
+   let calls = 0;
+   const clean = days(1, 30, (d) => [tx(d, 500, 'Received from employer')]);
+   const lines = Array.from({ length: 40 }, (_, i) => (i === 0 ? 'MIDPDF Received from employer 500.00' : `Purchased Sari Store ${i} -20.00`));
+   const { deps, state } = world({ files: { [P('m.pdf')]: manyPagePdf(lines) }, reads: { MIDPDF: doc({ transactions: clean }) } });
+   deps.gamblingNames = async () => {
+      calls += 1;
+      return [];
+   };
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('m.pdf')] });
+   assert(r.ok);
+   assertEquals(calls, 0);
+   assertEquals(state.saved[0].summary.page_capped, false);
+});
+
+Deno.test('pages the AI could not read in time: marked, and every page checked for gambling names', async () => {
+   const clean = days(1, 30, (d) => [tx(d, 500, 'Received from employer')]);
+   const { deps, state } = world({ files: { [P('f.pdf')]: manyPagePdf(['SLOWPDF Received from employer 500.00', 'Purchased BingoPlus -50.00']) }, reads: { SLOWPDF: doc({ transactions: clean }) } });
+   const read = deps.read;
+   deps.read = async (file, password, opts) => ({ ...(await read(file, password, opts)), failedPages: 2 });
+   deps.gamblingNames = async () => ['BingoPlus'];
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('f.pdf')] });
+   assert(r.ok);
+   assertEquals(state.saved[0].summary.page_capped, true);
+   assertEquals(state.saved[0].summary.bet_names, ['BingoPlus']);
 });

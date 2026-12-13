@@ -126,7 +126,7 @@ export const statementCardText = (s: CardStatement, o: { who?: string | null; ti
          body.push(s.holder_said_mine ? '🔴 Other name on it (they say it is theirs)' : '🔴 Other name on it');
       else body.push('⚪ No name on the file to check');
    }
-   if (s.page_capped) body.push('📄 Long PDF: amounts are from the first 12 pages only; every page was checked for gambling names');
+   if (s.page_capped) body.push('📄 Long PDF: not every page was read for amounts; every page was checked for gambling names');
    const hit = (s.problems ?? []).map((p) => PROBLEM_WORDS[p]).filter(Boolean);
    if (hit.length) body.push(`↪️ On the way: ${hit.join(', ')}`);
    if (o.tier?.tier) {
