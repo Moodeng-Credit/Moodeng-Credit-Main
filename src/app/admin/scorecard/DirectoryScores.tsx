@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { BOX } from '@/app/admin/scorecard/scorecardLook';
-import { agoText, band, type CellKey } from '@/app/admin/scorecard/scorecardModel';
+import { agoText, band, boxText, type CellKey } from '@/app/admin/scorecard/scorecardModel';
 import {
    CELL_KEYS,
    type DueWhy,
@@ -294,7 +294,7 @@ export function DirectoryScoreStrip({ scores, user }: { scores: DirectoryScores;
                className={`grid h-5 min-w-[1.75rem] place-items-center rounded-md px-1 text-xs font-black tabular-nums ${BOX[band(v)]} ${ring}`}
                data-band={band(v)}
             >
-               {v == null ? '–' : v}
+               {v == null ? '–' : boxText(k, v)}
             </span>
          </span>
       );

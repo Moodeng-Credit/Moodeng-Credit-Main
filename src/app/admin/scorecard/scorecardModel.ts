@@ -31,6 +31,17 @@ export type Band = 'good' | 'check' | 'weak' | 'none';
 export const band = (score: number | null | undefined): Band =>
    score == null ? 'none' : score >= 70 ? 'good' : score >= 50 ? 'check' : 'weak';
 
+/**
+ * Gambling is shown as a word, not a number (George 2026-12-13: "shouldn't it just be yes or no"). The stored number
+ * stays (sorting uses it): 70 and up = none found in the money history read, 50-69 = they said something about
+ * betting or game money but none was found, under 50 = betting found. Pure.
+ */
+export const gamblingWord = (score: number | null | undefined): string | null =>
+   score == null ? null : score >= 70 ? 'None' : score >= 50 ? 'Said' : 'Found';
+
+/** What a number box shows for this cell: the gambling word, else the number. Pure. */
+export const boxText = (key: CellKey, score: number): string => (key === 'gambling' ? (gamblingWord(score) ?? '') : String(score));
+
 export type CellKey =
    | 'gambling'
    | 'job'
