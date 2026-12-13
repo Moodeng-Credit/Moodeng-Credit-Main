@@ -76,7 +76,7 @@ import {
    idUsdForIdr
 } from '@/lib/loanMarket';
 import { FIXED_TERM_DAYS, fixedRepayment, minimumRepayment, PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
-import { buildPaydaySplit, paydayBefore, paydayDueDay } from '@/lib/paydayDates';
+import { buildPaydaySplit, paydayBefore, paydayDueDay, paydayWindowFromDays, readPaydayWindow } from '@/lib/paydayDates';
 import {
    checkLoanReason,
    getCachedReasonVerdict,
@@ -354,12 +354,24 @@ export const INCOME_SETUP_TO_TYPE: Record<string, string> = {
    contract: 'part-time'
 };
 export const mapBorrowerContextForSave = (ctx: BorrowerContextState) => {
-   const payday = PAYDAY_WINDOW_TO_CONFIG[ctx.paydayWindow];
+   // The day picker ('days:20', 'days:15,31', 'varies'; src/lib/paydayDates.ts) also fills the old range columns, so
+   // everything that still reads payday_type / payday_start / payday_end (Messenger booking bot, team views) keeps working.
+   const exact = readPaydayWindow(ctx.paydayWindow);
+   const payday: PaydayConfig | undefined = exact.exact
+      ? exact.noFixed
+         ? PAYDAY_WINDOW_TO_CONFIG.varies
+         : {
+              type: Math.max(...exact.paydays) >= 25 && exact.paydays.length === 1 ? 'end-of-month' : 'mid-month',
+              start: exact.paydays[0],
+              end: exact.paydays[exact.paydays.length - 1]
+           }
+      : PAYDAY_WINDOW_TO_CONFIG[ctx.paydayWindow];
    return {
       incomeType: INCOME_SETUP_TO_TYPE[ctx.incomeSetup] ?? ctx.incomeSetup,
       paydayType: payday?.type ?? ctx.paydayWindow,
       paydayStart: payday?.start ?? null,
       paydayEnd: payday?.end ?? null,
+      ...(exact.exact ? { paydayDays: exact.paydays } : {}),
       gapReasons: ctx.cashGaps,
       monthlyIncome: ctx.monthlyIncome,
       monthlyExpenses: ctx.monthlyExpenses,
@@ -686,11 +698,13 @@ export function BorrowerContextLoanStep({
    const rootRef = useRef<HTMLDivElement | null>(null);
    const pageDirection = useStepDirection(page);
    // The unanswered questions on this page, in screen order (data-bio-field marks each section).
+   // Only an exact day counts now: an old range ('15_20') asks the day again.
+   const paydayAnswer = readPaydayWindow(context.paydayWindow);
    const missing = (
       page === 1
          ? [!page1Complete ? { field: 'incomeSetup', label: 'how you describe your work' } : null]
          : [
-              !context.paydayWindow ? { field: 'paydayWindow', label: 'when you get paid' } : null,
+              !paydayAnswer.exact ? { field: 'paydayWindow', label: 'your payday' } : null,
               !monthlyIncome ? { field: 'monthlyIncome', label: 'your monthly income' } : null,
               !monthlyExpenses ? { field: 'monthlyExpenses', label: 'your monthly expenses' } : null,
               context.cashGaps.length === 0 ? { field: 'cashGaps', label: 'what you need help with' } : null
@@ -992,16 +1006,18 @@ export function BorrowerContextLoanStep({
 
    return (
       <div key="bio-2" ref={rootRef} className={`connect-ui flex min-h-0 flex-col gap-5 ${stepAnimationClass(pageDirection)}`}>
-         <BorrowerContextChipSection
-            answered={Boolean(context.paydayWindow)}
-            fieldId="paydayWindow"
-            helper="Helps moo-lenders see that repayment timing makes sense."
-            label="When do you usually get paid?"
-            missing={isMissing('paydayWindow')}
-            onSelect={onPaydaySelect}
-            options={paydayWindowOptions}
-            selectedValues={[context.paydayWindow]}
-         />
+         {/* The exact day (George, 2026-12-13), not a range: the loan is due the day after it. */}
+         <fieldset className="flex scroll-mt-24 flex-col gap-3 border-t border-[#e7e0ec] pt-4" data-bio-field="paydayWindow">
+            <legend className="sr-only">Your payday</legend>
+            <PaydayPicker
+               error={isMissing('paydayWindow') ? 'Tap your payday.' : undefined}
+               known={paydayAnswer.exact && !paydayAnswer.noFixed}
+               noFixedDay={paydayAnswer.noFixed}
+               onNoFixedDay={() => onPaydaySelect('varies')}
+               onPick={(days) => onPaydaySelect(paydayWindowFromDays(days))}
+               paydays={paydayAnswer.paydays}
+            />
+         </fieldset>
 
          <BorrowerContextChipSection
             answered={Boolean(monthlyIncome)}
@@ -1860,6 +1876,10 @@ export default function LoanRequestModal({
    const lowRepaymentCheck = () => {
       // Indonesia loans are capped at 1.5× over 7–14 days; the 10%-a-month nudge doesn't apply.
       if (isIdLoan) return null;
+      // Every other loan is a flat 10% whatever the date (7–40 days, 2026-12-03), pre-filled, and the server takes
+      // nothing else (enforce_new_loan_terms). "A little low… use $16.95" on a 39-day loan was wrong, and its button
+      // made a request the server refuses (George, 2026-12-13).
+      if (fixedTermTotal != null) return null;
       const min = minimumRepayment(Number(loanAmount), days, undefined, { split: splitOn });
       const repay = Number(totalRepaymentAmount);
       if (!min || !Number.isFinite(repay) || repay >= min.amount) return null;
@@ -2042,7 +2062,7 @@ export default function LoanRequestModal({
    const shouldShowReferralStep = showReferralStep && canOfferReferral;
    const canContinueBorrowerContext = Boolean(
       borrowerContext.incomeSetup &&
-      borrowerContext.paydayWindow &&
+      readPaydayWindow(borrowerContext.paydayWindow).exact &&
       borrowerContext.monthlyIncome &&
       borrowerContext.monthlyExpenses &&
       borrowerContext.cashGaps.length > 0
@@ -2475,6 +2495,17 @@ export default function LoanRequestModal({
       setTermErrors((prev) => (prev.salary ? { ...prev, salary: undefined } : prev));
       void saveMyPayday(next);
    };
+   // The payday question is the FIRST screen of the request when we don't know it (George, 2026-12-13: before the
+   // income screens). One tap and it's gone; the terms then show "Your payday: 20th · Change".
+   const showPaydayFirst = asksPayday && !paydayPending && !paydayKnown && !paydayNoFixed && !formLocked && !showBorrowerContextStep;
+   // The bio ("How moo-lenders see you") shows the answer they already gave, never the question again.
+   const paydayAnswerKey = paydayNoFixed ? 'varies' : paydayKnown ? paydayWindowFromDays(paydays) : '';
+   useEffect(() => {
+      if (!isOpen || !paydayAnswerKey) return;
+      setBorrowerContext((current) =>
+         readPaydayWindow(current.paydayWindow).exact ? current : { ...current, paydayWindow: paydayAnswerKey }
+      );
+   }, [isOpen, paydayAnswerKey, showBorrowerContextStep]);
    // loans.salary_day: the payday the due date comes after ('none' = it changes, '' = not on a payday).
    useEffect(() => {
       if (!isOpen || !asksPayday) return;
@@ -3377,7 +3408,12 @@ export default function LoanRequestModal({
          onOtherIncomeChange={(v) => setBorrowerContext((prev) => ({ ...prev, otherIncome: v }))}
          onProfessionChange={(v) => setBorrowerContext((prev) => ({ ...prev, profession: v }))}
          onIncomeDescriptionChange={(v) => setBorrowerContext((prev) => ({ ...prev, incomeDescription: v }))}
-         onPaydaySelect={(value) => setBorrowerContext((current) => ({ ...current, paydayWindow: value }))}
+         onPaydaySelect={(value) => {
+            setBorrowerContext((current) => ({ ...current, paydayWindow: value }));
+            // The same answer as the payday screen: the date follows it, and it's saved for next time.
+            const answer = readPaydayWindow(value);
+            if (asksPayday && answer.exact) pickPaydays(answer.paydays);
+         }}
          onProfileImageClick={() => setShowBorrowerAvatarModal(true)}
          onProfileNameChange={(value) => {
             setBorrowerProfileName(value);
@@ -3481,7 +3517,15 @@ export default function LoanRequestModal({
                onPointerCancel={endDismissGesture}
             >
                <div className="flex min-w-0 items-center gap-md-1 pr-3">
-                  {frontStatement &&
+                  {showPaydayFirst &&
+                  !shouldShowReferralStep &&
+                  !isLoanAccessGated &&
+                  !showJobStep &&
+                  !showContactsStep &&
+                  !showSocialStep &&
+                  !showVideoCallStep ? (
+                     <h2 className="text-[22px] font-[590] leading-[26px] tracking-[-0.44px] text-md-heading">Your payday</h2>
+                  ) : frontStatement &&
                   showFrontStep &&
                   !shouldShowReferralStep &&
                   !isLoanAccessGated &&
@@ -3761,6 +3805,14 @@ export default function LoanRequestModal({
                   onContinue={handleVideoCallStepContinue}
                   isSubmitting={isSubmitting}
                />
+            ) : showPaydayFirst ? (
+               <div
+                  className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain px-5 py-4 text-md-b2 text-md-heading"
+                  data-testid="loan-payday-step"
+               >
+                  <p className="text-md-b2 font-normal text-md-neutral-1200">Your loan is due the day after, so your salary is in.</p>
+                  <PaydayPicker known={false} noFixedDay={false} onNoFixedDay={() => pickPaydays([])} onPick={pickPaydays} paydays={[]} />
+               </div>
             ) : showWhyNowStep ? (
                <WhyNowStep
                   question={whyNowQuestion}

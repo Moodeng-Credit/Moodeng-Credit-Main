@@ -12,8 +12,9 @@
 --     range (20261203050000_pick_due_date). Was: the first payday + 2 on day 28..40 (most monthly paydays missed
 --     that 13-day window and got 30 days). Mirrored by src/lib/paydayDates.ts (paydayDueDay), checked by
 --     src/test/paydayDates.test.ts and supabase/tests/payday_plus_one.test.sql.
---   * public.my_payday_due() also answers 'paydays' (what payday_days found) and 'exact' (true = their own exact
---     day(s), or "it changes"; false = the form asks the day question).
+--   * public.my_payday_due() also answers 'paydays' (what payday_days found) and 'exact' (true = they answered:
+--     their exact day(s), "it changes", or any pre-screening payday answer; false = the request asks "Your payday?"
+--     as its first screen, before the income screens).
 --
 --   * 2 parts: the first part goes on the payday + 1 nearest halfway (at least 7 days out and 7 days before the last
 --     part), else halfway as before: app_private.payday_split_first, used by public.edit_loan_request (re-created
@@ -130,7 +131,12 @@ begin
     return jsonb_build_object('on', false);
   end if;
   v := app_private.payday_due_at(auth.uid(), now());
-  select u.payday_days is not null into v_exact from public.users u where u.id = auth.uid();
+  -- Answered = their exact day(s), or any pre-screening payday answer (15th & 30th, end of month, weekly, daily,
+  -- it changes): asked once, never twice.
+  select u.payday_days is not null
+         or exists (select 1 from public.pre_screenings s where s.user_id = u.id and s.intake ? 'payday')
+    into v_exact
+  from public.users u where u.id = auth.uid();
   return jsonb_build_object(
     'on', true,
     'due', v,

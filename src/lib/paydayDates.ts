@@ -103,10 +103,31 @@ const ordinal = (n: number) => {
    return `${n}${s}`;
 };
 
-/** "20th", "15th & last day", "Last day". */
+/** "20th", "15th & 30th", "10th & last day", "Last day". */
 export function paydayLabel(paydays: number[]): string {
    const days = cleanPaydays(paydays);
+   // Paid in halves (kinsenas/katapusan): say it the way they do, as on the button.
+   if (days.length === 2 && days[0] === 15 && days[1] === 31) return '15th & 30th';
    const words = days.map((d) => (d === 31 ? 'last day' : ordinal(d)));
    const text = words.join(' & ');
    return text ? text[0].toUpperCase() + text.slice(1) : '';
+}
+
+/**
+ * The bio form's payday answer (BorrowerContextState.paydayWindow), now the exact day(s): 'days:20', 'days:15,31',
+ * or 'varies' ("My pay day changes"). Older values ('1_5', '25_30' ... from drafts and old profiles) are ranges:
+ * not exact, so the form asks the day again.
+ */
+export const paydayWindowFromDays = (paydays: number[]): string => {
+   const days = cleanPaydays(paydays);
+   return days.length ? `days:${days.join(',')}` : 'varies';
+};
+
+export function readPaydayWindow(value: string | null | undefined): { paydays: number[]; noFixed: boolean; exact: boolean } {
+   if (value === 'varies') return { paydays: [], noFixed: true, exact: true };
+   if (value?.startsWith('days:')) {
+      const paydays = cleanPaydays(value.slice(5).split(','));
+      return { paydays, noFixed: false, exact: paydays.length > 0 };
+   }
+   return { paydays: [], noFixed: false, exact: false };
 }

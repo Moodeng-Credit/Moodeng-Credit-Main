@@ -105,9 +105,13 @@ update public.telegram_bot_settings set value = 'on' where key = 'payday_due';
 -- 4. my_payday_due + set_my_payday, as the borrower.
 select pg_temp.as_user(8);
 set role authenticated;
-select pg_temp.check('pre-screening only: paydays [15, 31], not exact (the form asks)',
-  (select s->'paydays' = '[15, 31]'::jsonb and (s->>'exact')::boolean = false and (s->>'on')::boolean from (select public.my_payday_due() s) x),
+select pg_temp.check('pre-screening only: paydays [15, 31], counts as answered (not asked again)',
+  (select s->'paydays' = '[15, 31]'::jsonb and (s->>'exact')::boolean = true and (s->>'on')::boolean from (select public.my_payday_due() s) x),
   public.my_payday_due()::text);
+select pg_temp.as_user(9);
+select pg_temp.check('old 1st-5th range only: not answered (the request asks first)',
+  (select s->'paydays' = '[]'::jsonb and (s->>'exact')::boolean = false from (select public.my_payday_due() s) x), public.my_payday_due()::text);
+select pg_temp.as_user(8);
 select pg_temp.check('set_my_payday [31, 15] saves {15,31} in order', public.set_my_payday(array[31, 15]) = '{"paydays": [15, 31]}'::jsonb);
 select pg_temp.check('now exact', (public.my_payday_due()->>'exact')::boolean and public.my_payday_due()->'paydays' = '[15, 31]'::jsonb, public.my_payday_due()::text);
 select pg_temp.check('set_my_payday [20] saves {20}', public.set_my_payday(array[20]) = '{"paydays": [20]}'::jsonb);

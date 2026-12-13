@@ -7,7 +7,8 @@ import { cleanPaydays, paydayLabel } from '@/lib/paydayDates';
  * borrowers paid twice a month. The loan is then due the day after. 31 = the last day of the month.
  *
  *   known  -> "Payday: 20th · Change"
- *   asking -> the day grid, "Paid twice a month" and "My pay day changes"
+ *   asking -> "15th & 30th" first (most Filipinos are paid in halves, kinsenas/katapusan: 15 of 18 pre-screening
+ *             payday answers), then the day grid, "2 other days" and "My pay day changes"
  */
 type Props = {
    /** Their payday(s) when known (picked now or saved before); [] with `noFixedDay` = "it changes". */
@@ -20,6 +21,8 @@ type Props = {
 };
 
 const DAYS = Array.from({ length: 30 }, (_, i) => i + 1);
+/** The 15th and the end of the month (31 = the last day, so February works too). */
+export const HALVES: number[] = [15, 31];
 
 export default function PaydayPicker({ paydays, known, noFixedDay, error, onPick, onNoFixedDay }: Props) {
    const [asking, setAsking] = useState(false);
@@ -87,6 +90,23 @@ export default function PaydayPicker({ paydays, known, noFixedDay, error, onPick
          <span id="paydayPickerLabel" className="text-md-b2 font-[590] text-md-heading">
             {twice ? (draft.length ? 'Tap your 2nd payday' : 'Tap your 2 paydays') : 'Your payday?'}
          </span>
+         {twice ? null : (
+            <>
+               <button
+                  type="button"
+                  data-testid="payday-halves"
+                  onClick={() => {
+                     setAsking(false);
+                     setDraft([]);
+                     onPick(HALVES);
+                  }}
+                  className="h-[48px] w-full rounded-md-input bg-md-primary-1200 text-md-b1 font-semibold text-md-neutral-100 transition active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900"
+               >
+                  15th &amp; 30th
+               </button>
+               <span className="text-md-b3 font-normal text-md-neutral-1000">Or tap your day</span>
+            </>
+         )}
          <div className="grid grid-cols-7 gap-[6px]">
             {DAYS.map((day) => cell(day, String(day)))}
             {cell(31, 'Last day', true)}
@@ -105,7 +125,7 @@ export default function PaydayPicker({ paydays, known, noFixedDay, error, onPick
                   setDraft([]);
                }}
             >
-               {twice ? 'Paid once a month' : 'Paid twice a month'}
+               {twice ? 'Paid once a month' : '2 other days'}
             </button>
             <button
                type="button"

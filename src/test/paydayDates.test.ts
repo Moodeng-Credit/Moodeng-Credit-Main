@@ -10,9 +10,12 @@ import {
    paydayDueDay,
    paydayDueDaysBetween,
    paydayLabel,
+   paydayWindowFromDays,
+   readPaydayWindow,
    splitFirstDueDay
 } from '@/lib/paydayDates';
 import { buildTwoPartSchedule, canSplitRepayment, daysBetween } from '@/lib/repaymentSchedule';
+import { emptyBorrowerContext, mapBorrowerContextForSave } from '@/views/dashboard/components/LoanRequestModal';
 
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const lastOfMonth = (day: string) => {
@@ -129,9 +132,41 @@ describe('helpers', () => {
 
    it('labels', () => {
       expect(paydayLabel([20])).toBe('20th');
-      expect(paydayLabel([15, 31])).toBe('15th & last day');
+      expect(paydayLabel([15, 31])).toBe('15th & 30th');
+      expect(paydayLabel([10, 31])).toBe('10th & last day');
       expect(paydayLabel([31])).toBe('Last day');
       expect(paydayLabel([1, 22])).toBe('1st & 22nd');
       expect(paydayLabel([11, 13])).toBe('11th & 13th');
+   });
+});
+
+describe('the bio form keeps the exact day', () => {
+   it('paydayWindowFromDays / readPaydayWindow', () => {
+      expect(paydayWindowFromDays([20])).toBe('days:20');
+      expect(paydayWindowFromDays([31, 15])).toBe('days:15,31');
+      expect(paydayWindowFromDays([])).toBe('varies');
+      expect(readPaydayWindow('days:15,31')).toEqual({ paydays: [15, 31], noFixed: false, exact: true });
+      expect(readPaydayWindow('varies')).toEqual({ paydays: [], noFixed: true, exact: true });
+      // Old ranges from drafts and profiles are not exact: the picker asks the day.
+      expect(readPaydayWindow('15_20')).toEqual({ paydays: [], noFixed: false, exact: false });
+      expect(readPaydayWindow('')).toMatchObject({ exact: false });
+      expect(readPaydayWindow('days:junk')).toMatchObject({ exact: false });
+   });
+
+   it('the save writes the exact day(s) and still fills the old columns the bot and team views read', () => {
+      const base = { ...emptyBorrowerContext, incomeSetup: 'full_time', cashGaps: ['transport'] };
+      expect(mapBorrowerContextForSave({ ...base, paydayWindow: 'days:20' })).toMatchObject({
+         paydayDays: [20],
+         paydayType: 'mid-month',
+         paydayStart: 20,
+         paydayEnd: 20
+      });
+      expect(mapBorrowerContextForSave({ ...base, paydayWindow: 'days:31' })).toMatchObject({ paydayDays: [31], paydayType: 'end-of-month' });
+      expect(mapBorrowerContextForSave({ ...base, paydayWindow: 'days:15,31' })).toMatchObject({ paydayDays: [15, 31], paydayStart: 15, paydayEnd: 31 });
+      expect(mapBorrowerContextForSave({ ...base, paydayWindow: 'varies' })).toMatchObject({ paydayDays: [], paydayType: 'irregular' });
+      // An old range still saves as before, and leaves users.payday_days alone.
+      const old = mapBorrowerContextForSave({ ...base, paydayWindow: '15_20' });
+      expect(old).toMatchObject({ paydayType: 'mid-month', paydayStart: 15, paydayEnd: 20 });
+      expect(old).not.toHaveProperty('paydayDays');
    });
 });
