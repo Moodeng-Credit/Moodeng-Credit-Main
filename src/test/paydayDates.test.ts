@@ -9,10 +9,13 @@ import {
    paydayBefore,
    paydayDueDay,
    paydayDueDaysBetween,
+   paydayDueOptions,
+   paydayDueSuggestion,
    paydayLabel,
    paydayWindowFromDays,
    readPaydayWindow,
-   splitFirstDueDay
+   splitFirstDueDay,
+   splitFitsPaydays
 } from '@/lib/paydayDates';
 import { buildTwoPartSchedule, canSplitRepayment, daysBetween } from '@/lib/repaymentSchedule';
 import { emptyBorrowerContext, mapBorrowerContextForSave } from '@/views/dashboard/components/LoanRequestModal';
@@ -103,9 +106,11 @@ describe('2 parts', () => {
          const today = addDays('2026-12-13', i);
          for (const days of pairs) {
             const due = paydayDueDay(days, today)!;
-            if (!canSplitRepayment(100, today, due)) continue;
+            if (!canSplitRepayment(100, today, due) || !splitFitsPaydays(days, today, due)) continue;
             const total = 107.5;
             const [a, b] = buildPaydaySplit(total, today, due, days);
+            // Both parts the day after a payday.
+            expect(paydayDueDaysBetween(days, a.due, a.due)).toEqual([a.due]);
             // private.enforce_loan_repayment_schedule: 2 equal parts, in order, adding up, last on the due date, 28+ days.
             expect(Math.abs(a.amount - b.amount)).toBeLessThanOrEqual(0.011);
             expect(Math.round((a.amount + b.amount) * 100)).toBe(total * 100);
@@ -115,6 +120,42 @@ describe('2 parts', () => {
             expect(daysBetween(today, a.due)).toBeGreaterThanOrEqual(7);
          }
       }
+   });
+});
+
+describe('any day can be picked; a day off their payday gets one suggestion (George, 2026-12-13)', () => {
+   it('the days marked in the calendar: every payday + 1 7..40 days out', () => {
+      expect(paydayDueOptions([20], '2026-12-13')).toEqual(['2026-12-21', '2027-01-21']);
+      expect(paydayDueOptions([15, 31], '2026-12-13')).toEqual(['2027-01-01', '2027-01-16']);
+      expect(paydayDueOptions([], '2026-12-13')).toEqual([]);
+   });
+
+   it('paid on the 20th, picks Jan 10: use Jan 21 (the next day after a payday)', () => {
+      expect(paydayDueSuggestion([20], '2026-12-13', '2027-01-10')).toBe('2027-01-21');
+      expect(paydayDueSuggestion([20], '2026-12-13', '2026-12-25')).toBe('2027-01-21');
+   });
+
+   it('after the last payday + 1 in reach: the last one; on a payday + 1 or no payday: nothing', () => {
+      expect(paydayDueSuggestion([15, 31], '2026-12-13', '2027-01-20')).toBe('2027-01-16');
+      expect(paydayDueSuggestion([20], '2026-12-13', '2027-01-21')).toBeNull();
+      expect(paydayDueSuggestion([20], '2026-12-13', '2026-12-21')).toBeNull();
+      expect(paydayDueSuggestion([], '2026-12-13', '2027-01-10')).toBeNull();
+   });
+});
+
+describe('2 parts only when both parts land after a payday', () => {
+   it('paid on the 20th, asked Dec 13: Dec 21 + Jan 21', () => {
+      expect(splitFitsPaydays([20], '2026-12-13', '2027-01-21')).toBe(true);
+      expect(buildPaydaySplit(110, '2026-12-13', '2027-01-21', [20]).map((p) => p.due)).toEqual(['2026-12-21', '2027-01-21']);
+   });
+
+   it('asked Dec 16: Dec 21 is under a week away, so no 2 parts (was: first part Jan 3, before payday)', () => {
+      expect(splitFitsPaydays([20], '2026-12-16', '2027-01-21')).toBe(false);
+   });
+
+   it('no payday on file ("it changes"): 2 parts as before, halfway', () => {
+      expect(splitFitsPaydays([], '2026-12-16', '2027-01-21')).toBe(true);
+      expect(splitFitsPaydays(null, '2026-12-16', '2027-01-21')).toBe(true);
    });
 });
 

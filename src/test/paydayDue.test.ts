@@ -39,6 +39,10 @@ describe('the automatic send waits for their payday', () => {
       expect(modal).toContain('if (paydayPending) return;');
       const board = readFileSync('src/views/dashboard/RequestBoard.tsx', 'utf8');
       expect(board).toContain('buildPaydaySplit(parsedRepaymentAmount, today, days.slice(0, 10), paydaysRef.current)');
+      // The send never builds 2 parts the form would not offer.
+      expect(board).toContain('splitFitsPaydays(paydaysRef.current, today, days.slice(0, 10))');
+      expect(modal).toContain('splitFitsPaydays(paydays, today, selectedDate)');
+      expect(readFileSync('src/views/dashboard/components/EditLoanRequestModal.tsx', 'utf8')).toContain('splitFitsPaydays(paydays, todayDay, dueDay)');
    });
 });
 
@@ -51,6 +55,10 @@ describe('loan request: payday first, no wrong price popup', () => {
       expect(src.indexOf(') : showPaydayFirst ? (')).toBeLessThan(src.indexOf(') : showWhyNowStep ? ('));
       expect(src.indexOf(') : showPaydayFirst ? (')).toBeLessThan(src.indexOf(') : showFrontStep ? ('));
       expect(src).toContain('if (fixedTermTotal != null) return null;');
+      // A day off their payday: "We recommend paying the day after" + one tap to the payday + 1; the calendar marks them.
+      expect(src).toContain('data-testid="payday-date-advice"');
+      expect(src).toContain('paydayDueSuggestion(paydays, today, selectedDate)');
+      expect(src).toContain('modifiersClassNames={{ payday:');
       const picker = readFileSync('src/views/dashboard/components/PaydayPicker.tsx', 'utf8');
       expect(picker).toContain('data-testid="payday-halves"');
    });

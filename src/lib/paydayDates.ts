@@ -8,9 +8,10 @@
  *     A monthly payday always has one in that 34-day window; twice a month has two or three, and the latest wins
  *     so the loan runs as close to a month as their paydays allow.
  *   * Two parts: the last part is the loan's due date (above). The first part is the payday + 1 between them that
- *     is closest to halfway, at least SPLIT_FIRST_PART_MIN_DAYS from today and a week before the last part. A
- *     borrower paid once a month usually has no payday in between (the loan is 40 days at most): the first part then
- *     goes halfway, as before.
+ *     is closest to halfway, at least SPLIT_FIRST_PART_MIN_DAYS from today and a week before the last part. When
+ *     none fits (paid once a month, payday under a week away), 2 parts is not offered: splitFitsPaydays. With no
+ *     payday on file the first part goes halfway, as before.
+ *   * Any other day can still be picked; the form then recommends the payday + 1 (paydayDueSuggestion).
  *
  * Mirrored by app_private.payday_due_at (20261213190000_payday_plus_one.sql); src/test/paydayDates.test.ts checks both.
  */
@@ -76,6 +77,39 @@ export function paydayDueDay(paydays: number[], todayDay: string): string | null
    if (!isIsoDay(todayDay)) return null;
    const options = paydayDueDaysBetween(paydays, addDaysIso(todayDay, PICK_MIN_DAYS), addDaysIso(todayDay, PICK_MAX_DAYS));
    return options.length ? options[options.length - 1] : null;
+}
+
+/** Every payday + 1 a borrower can pick (7..40 days from today), in order. Marked in the calendar. */
+export function paydayDueOptions(paydays: number[], todayDay: string): string[] {
+   if (!isIsoDay(todayDay)) return [];
+   return paydayDueDaysBetween(paydays, addDaysIso(todayDay, PICK_MIN_DAYS), addDaysIso(todayDay, PICK_MAX_DAYS));
+}
+
+/**
+ * They may pick any day (George, 2026-12-13: "if they try to change it we tell them we recommend they follow their
+ * own paydays"). A day that is not a payday + 1 gets one suggestion: the first payday + 1 on or after it, else the
+ * last one. null = the day is a payday + 1 already, or there is no payday on file.
+ */
+export function paydayDueSuggestion(paydays: number[], todayDay: string, pickedDay: string): string | null {
+   const options = paydayDueOptions(paydays, todayDay);
+   const picked = pickedDay.slice(0, 10);
+   if (!options.length || !isIsoDay(picked) || options.includes(picked)) return null;
+   return options.find((d) => d >= picked) ?? options[options.length - 1];
+}
+
+/**
+ * 2 parts with a payday on file: only when the first part can go on a payday + 1 as well ("the repayment dates
+ * should come after their payday"). Paid once a month and the payday is under a week away: no payday + 1 fits
+ * between, so it is all at once. No payday on file ("it changes"): always, halfway as before.
+ */
+export function splitFitsPaydays(paydays: number[] | null | undefined, todayDay: string, finalDay: string): boolean {
+   const days = cleanPaydays(paydays ?? []);
+   if (!days.length) return true;
+   if (!isIsoDay(todayDay) || !isIsoDay(finalDay)) return false;
+   return (
+      paydayDueDaysBetween(days, addDaysIso(todayDay, SPLIT_FIRST_PART_MIN_DAYS), addDaysIso(finalDay, -SPLIT_PART_GAP_MIN_DAYS))
+         .length > 0
+   );
 }
 
 /** The payday that a payday + 1 due day comes after (for loans.salary_day). */
