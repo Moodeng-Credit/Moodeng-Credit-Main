@@ -28,6 +28,7 @@ import {
    MAX_BYTES,
    MAX_FILES,
    PHOTO_ACCEPT,
+   sendIncomeDocPassword,
    uploadIncomeDocuments
 } from '@/app/documents/incomeDocUpload';
 import HippoStory from '@/app/screen/HippoStory';
@@ -44,7 +45,9 @@ import { GoldButton } from '@/views/indonesia/ui';
 //   sending    each file ticks off as it uploads
 //   checking   Sent ✓ → Reading → Checking, while the AI reads it (get_my_income_document = checking)
 //   resend     "Let's try that again" with the exact fix — the automatic checks found something they can
-//              fix (blurry, locked PDF, wrong document, too old, too short); no team decision needed
+//              fix (blurry, wrong document, too old, too short); no team decision needed.
+//              A locked PDF (sent here or in the Messenger chat) gets a password box instead: the password is
+//              tried on the file we hold and, when it opens, the read starts again ("checking")
 //   in_review  first the AI's questions about it, if any ("1 quick question", one at a time; answers go
 //              to the team with a fresh AI read), then "We'll let you know within 24 hours" + send DOCS
 //              to us on Messenger (opens Meta's 24h window so the bot / team can reach them there)
@@ -64,8 +67,7 @@ export type DocumentsPhase = 'loading' | 'pick' | 'sending' | 'checking' | 'rese
 
 // What to fix, by the reason code the checks return (incomeDocs.ts RESEND_TEXT says the same).
 const RESEND_FIX: Record<string, string> = {
-   password_protected:
-      'Your PDF is locked with a password, so we can’t open it. Unlock it for free at ilovepdf.com/unlock_pdf and send it again, or send screenshots of your history instead.',
+   password_protected: 'We couldn’t open your PDF: it is locked with a password. Please send screenshots of your history instead.',
    scanned_pdf: 'We couldn’t read your PDF. Please send screenshots of your history instead.',
    unsupported_file: 'We couldn’t open that photo type. Please send a screenshot or a JPG/PNG photo instead.',
    unreadable: 'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.',
@@ -110,6 +112,8 @@ export default function DocumentsPage({
    preview?: {
       phase: DocumentsPhase;
       reason?: string;
+      /** With phase resend + reason password_protected: the "that didn't open it" line, with this many tries left. */
+      wrongLeft?: number;
       checkingStep?: 1 | 2 | 3;
       fileNames?: string[];
       sentAt?: number;
@@ -136,6 +140,11 @@ export default function DocumentsPage({
    const [sentAt, setSentAt] = useState<number | null>(preview?.sentAt ?? null);
    const [fileCount, setFileCount] = useState<number>(preview?.fileCount ?? 0);
    const [error, setError] = useState<string | null>(null);
+   // The locked-PDF card's password box: what they typed (never kept past this card), and how the last try went.
+   const [pdfPassword, setPdfPassword] = useState('');
+   const [pdfBusy, setPdfBusy] = useState(false);
+   const [pdfWrongLeft, setPdfWrongLeft] = useState<number | null>(preview?.wrongLeft ?? null);
+   const [pdfFailed, setPdfFailed] = useState(false);
    // The AI's open questions about their latest send, answered one at a time before "in review".
    const [docId, setDocId] = useState<string | null>(null);
    const [questions, setQuestions] = useState<IncomeDocQuestion[]>(preview?.questions ?? []);
@@ -402,6 +411,32 @@ export default function DocumentsPage({
       setError(null);
       setPhase('pick');
    };
+
+   // The locked PDF's password: tried on the file we hold. Opened → the read starts again; wrong → tries left.
+   const tryPdfPassword = async () => {
+      const typed = pdfPassword.trim();
+      if (!typed || pdfBusy || !docId) return;
+      setPdfBusy(true);
+      setPdfFailed(false);
+      const reply = await sendIncomeDocPassword(docId, typed);
+      setPdfBusy(false);
+      if ('opened' in reply && reply.opened) {
+         setPdfPassword('');
+         setPdfWrongLeft(null);
+         setCheckingStep(1);
+         setPhase('checking');
+      } else if ('opened' in reply) {
+         setPdfPassword('');
+         setPdfWrongLeft(reply.left);
+      } else if (reply.gone) {
+         // Already opened or decided somewhere else: show where it is now.
+         void fetchIncomeDocStatus().then(showStatus);
+      } else {
+         setPdfFailed(true);
+      }
+   };
+   // The password box shows while tries are left; after the last wrong one the card asks for screenshots.
+   const askPdfPassword = phase === 'resend' && reason === 'password_protected' && pdfWrongLeft !== 0;
 
    const facebookButton = (
       <a
@@ -879,7 +914,58 @@ export default function DocumentsPage({
                </div>
             ) : null}
 
-            {phase === 'resend' ? (
+            {askPdfPassword ? (
+               <form
+                  className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card"
+                  data-testid="pdf-password-card"
+                  onSubmit={(e) => {
+                     e.preventDefault();
+                     void tryPdfPassword();
+                  }}
+               >
+                  <ConnectHero
+                     image={CONNECT_HIPPOS.missed}
+                     title="Your PDF is locked 🔒"
+                     subtitle="Type its password and we’ll open it."
+                  />
+                  <div className="rounded-[16px] bg-[#f8f1ff] px-4 py-3 text-[15px] leading-[21px] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]">
+                     <b>From GCash?</b> It is your surname in small letters + the last 4 digits of your number. Example: delacruz1234
+                  </div>
+                  <input
+                     aria-label="PDF password"
+                     autoCapitalize="none"
+                     autoComplete="off"
+                     autoCorrect="off"
+                     className="min-h-[54px] w-full rounded-[16px] border-2 border-[#e2dcee] bg-white px-4 text-[17px] text-[#3b2f4a] outline-none focus:border-[#6b55f7] dark:border-[#3a2d4f] dark:bg-[#1a1426] dark:text-[#f5f0ff]"
+                     data-lpignore="true"
+                     name="income-file-code"
+                     onChange={(e) => setPdfPassword(e.target.value)}
+                     placeholder="PDF password"
+                     spellCheck={false}
+                     type="text"
+                     value={pdfPassword}
+                  />
+                  {pdfWrongLeft != null ? (
+                     <p className="text-[15px] font-semibold leading-[20px] text-[#c0392b] dark:text-[#f2a39b]" role="alert">
+                        That didn’t open it. {pdfWrongLeft} {pdfWrongLeft === 1 ? 'try' : 'tries'} left.
+                     </p>
+                  ) : pdfFailed ? (
+                     <p className="text-[15px] font-semibold leading-[20px] text-[#c0392b] dark:text-[#f2a39b]" role="alert">
+                        We couldn’t check it. Please try again.
+                     </p>
+                  ) : (
+                     <p className="text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
+                        Used once to open this file. We never save it.
+                     </p>
+                  )}
+                  <GoldButton busy={pdfBusy} disabled={!pdfPassword.trim()} type="submit">
+                     Open my PDF
+                  </GoldButton>
+                  <GhostButton onClick={startOver}>Send screenshots instead</GhostButton>
+               </form>
+            ) : null}
+
+            {phase === 'resend' && !askPdfPassword ? (
                <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
                   <ConnectHero
                      image={CONNECT_HIPPOS.missed}
@@ -929,11 +1015,18 @@ export function DocumentsPreview() {
    // &phase=weak&back=loan: the "doesn't show enough" card a weak send gets from the loan form.
    const weak = phaseParam === 'weak';
    const phase: DocumentsPhase =
-      phaseParam === 'checking' || phaseParam === 'in_review' || phaseParam === 'approved' ? phaseParam : weak ? 'in_review' : 'pick';
+      phaseParam === 'checking' || phaseParam === 'in_review' || phaseParam === 'approved' || phaseParam === 'resend'
+         ? phaseParam
+         : weak
+           ? 'in_review'
+           : 'pick';
    return (
       <DocumentsPage
          preview={{
             phase,
+            // &phase=resend&reason=password_protected (&left=4 after a wrong try, &left=0 after the last one).
+            ...(phase === 'resend' ? { reason: params.get('reason') ?? 'unreadable' } : {}),
+            ...(params.has('left') ? { wrongLeft: Number(params.get('left')) } : {}),
             ...(weak ? { weak: true } : {}),
             earn: (params.get('earn') as EarnId | null) ?? undefined,
             kind: params.get('kind') ?? undefined,

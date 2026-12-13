@@ -1,7 +1,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { isLockedPdf } from './lockedPdfAsk.ts';
-import { opensWith, unlockLockedPdfs, unlockTeamLine } from './pdfUnlock.ts';
+import { opensWith, unlockLockedPdfs, unlockTeamLine, withTypedPassword } from './pdfUnlock.ts';
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
 
 // Proof of income sent as a locked PDF (pre-screening, /documents, the Messenger chat): the published-rule
@@ -60,4 +60,17 @@ Deno.test('the password is never in the result\'s team line or any log', async (
    assertEquals(unlockTeamLine('typed'), '🔒 password typed by borrower');
    assertEquals(unlockTeamLine('failed'), '🔒 could not open');
    assertEquals(unlockTeamLine(null), null);
+});
+
+Deno.test('the password typed on /documents opens what the rules did not; a rule\'s password still wins for its file', async () => {
+   const a = { name: 'a.pdf', bytes: makeStatementPdf(LINES, 'Ask-HR-123') };
+   const b = { name: 'b.pdf', bytes: makeStatementPdf(LINES, 'delacruz4567') };
+   const c = { name: 'c.pdf', bytes: makeStatementPdf(LINES, 'other-999') };
+   const r = await withTypedPassword([a, b, c], { 'b.pdf': 'delacruz4567' }, 'Ask-HR-123');
+   assertEquals(r, { passwords: { 'a.pdf': 'Ask-HR-123', 'b.pdf': 'delacruz4567' }, typedOpened: true, stillLocked: 1 });
+   // Nothing typed (a first read): only the rules' passwords, as before.
+   assertEquals(await withTypedPassword([a, b], { 'b.pdf': 'delacruz4567' }, undefined), { passwords: { 'b.pdf': 'delacruz4567' }, typedOpened: false, stillLocked: 1 });
+   // A wrong typed one opens nothing.
+   assertEquals(await withTypedPassword([a], {}, 'nope'), { passwords: {}, typedOpened: false, stillLocked: 1 });
+   assertEquals(unlockTeamLine('typed'), '🔒 password typed by borrower');
 });

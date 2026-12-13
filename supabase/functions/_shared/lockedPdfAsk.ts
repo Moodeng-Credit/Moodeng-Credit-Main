@@ -76,13 +76,40 @@ export const SCREENSHOTS_TEXT: Record<Lang, string> = {
 };
 
 /**
- * Asks them on Messenger to open the locked PDF themselves and send screenshots, and keeps their chat open so the
- * screenshots they send are read as proof of income (messengerPhotoIntake.ts). True if the message went out.
- * Never throws.
+ * A password typed in chat for an income document (incomeDocPassword.ts: its password box is on /documents): we
+ * never tried it, so say where to type it, or send screenshots here. Pure.
  */
-export async function askForScreenshots(svc: SupabaseClient, userIds: string[], psid: string | null | undefined, lang: Lang): Promise<boolean> {
+export const TYPE_ON_SITE_TEXT: Record<Lang, string> = {
+   en: 'For your safety, we don’t use passwords sent in chat 🙏 Tap below and type your PDF’s password on the Moodeng website 🔑 Don’t know it? Open the PDF on your phone and send us screenshots of every page here in this chat 📸',
+   fil: 'Para sa safety mo, hindi namin ginagamit ang password na pinadala sa chat 🙏 I-tap sa baba at i-type ang password ng PDF mo sa Moodeng website 🔑 Hindi mo alam? Buksan ang PDF sa phone mo at i-send dito sa chat na ito ang screenshots ng bawat page 📸',
+   id: 'Demi keamananmu, kata sandi yang dikirim lewat chat tidak kami pakai 🙏 Ketuk di bawah dan ketik kata sandi PDF-mu di situs Moodeng 🔑 Tidak tahu? Buka PDF-nya di HP-mu lalu kirim screenshot setiap halaman ke chat ini 📸'
+};
+const TYPE_ON_SITE_CARD: Record<Lang, { title: string; button: string }> = {
+   en: { title: 'Type the PDF’s password here 👇', button: 'Type the password' },
+   fil: { title: 'Dito i-type ang password ng PDF 👇', button: 'I-type ang password' },
+   id: { title: 'Ketik kata sandi PDF di sini 👇', button: 'Ketik kata sandi' }
+};
+const DOCUMENTS_URL = 'https://moodeng.app/documents';
+
+/**
+ * Asks them on Messenger to open the locked PDF themselves and send screenshots, and keeps their chat open so the
+ * screenshots they send are read as proof of income (messengerPhotoIntake.ts). `where: 'site'` = an income
+ * document: its password is typed on /documents (a button), screenshots as the other way. True if the message
+ * went out. Never throws.
+ */
+export async function askForScreenshots(
+   svc: SupabaseClient,
+   userIds: string[],
+   psid: string | null | undefined,
+   lang: Lang,
+   where: 'chat' | 'site' = 'chat'
+): Promise<boolean> {
    try {
-      const sent = await sendMessengerMessage(psid, { text: SCREENSHOTS_TEXT[lang] }).catch(() => ({ ok: false }));
+      const message =
+         where === 'site'
+            ? { text: TYPE_ON_SITE_TEXT[lang], card: { title: TYPE_ON_SITE_CARD[lang].title, button: { title: TYPE_ON_SITE_CARD[lang].button, url: DOCUMENTS_URL } } }
+            : { text: SCREENSHOTS_TEXT[lang] };
+      const sent = await sendMessengerMessage(psid, message).catch(() => ({ ok: false }));
       if (!sent.ok) return false;
       if (userIds.length) {
          await svc
