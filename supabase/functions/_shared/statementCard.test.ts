@@ -73,7 +73,7 @@ Deno.test('worries: betting, other lenders, other name, partial, typed password'
    assertStringIncludes(t, '🟠 Other lenders: ₱900 (Some Lending App)');
    assertStringIncludes(t, '🔴 Other name on it (they say it is theirs)');
    assertStringIncludes(t, '🔒 Password typed by the borrower (not their surname)');
-   assertStringIncludes(t, '📄 Long PDF: first 12 pages read');
+   assertStringIncludes(t, '📄 Long PDF: amounts are from the first 12 pages only; every page was checked for gambling names');
    assertEquals(t.includes('On the way'), false);
    assertEquals(t.includes('🪜'), false);
 });

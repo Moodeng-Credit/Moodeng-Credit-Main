@@ -56,7 +56,7 @@ export const statementTeamLine = (row: StatementRow | null, fresh: boolean): str
    else if (row.unlock === 'failed') suffix.push('🔒 could not open');
    if (row.holder_match === false) suffix.push(row.holder_said_mine ? '⚠️ other name on it (they say it is theirs)' : '⚠️ other name on it');
    if (row.route === 'photo') suffix.push('photo of a screen');
-   if (row.page_capped) suffix.push('long PDF: first 12 pages read');
+   if (row.page_capped) suffix.push('long PDF: amounts from the first 12 pages only, all pages checked for gambling names');
    return [...parts, ...suffix].join(' · ');
 };
 

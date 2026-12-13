@@ -6,7 +6,8 @@
 //     (statementPasswords.ts), or the password they typed for this one read. In memory only: never stored,
 //     logged, sent to the AI or put in an event. Opened with unpdf (pdf.js), the reader incomeDocs already uses.
 //   - Each file is read on its own (incomeDocs.readIncomeDoc, DeepSeek Flash) so its dates are its own; long
-//     PDFs read their first 12 pages. The rows go to the statement's draft (service role only), merged with the
+//     PDFs read their first 12 pages (a longer one also has EVERY page's text checked for the listed gambling
+//     names, no AI: deps.gamblingNames). The rows go to the statement's draft (service role only), merged with the
 //     rows read before, so overlapping screenshots count once; the numbers are worked out in code from the
 //     merged rows (intakeHistory.historyFacts: money in, betting, other lenders, gaps).
 //   - The reply says what she can see and what is still missing (statementCoverage.ts) so the card can say
@@ -31,6 +32,7 @@ import { asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions } from './intakeHistory.ts';
 import { loadIntakeSettings, toIntakeRead } from './intakeRead.ts';
 import { addDays, coverageOf, type Coverage, fileRange, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, type Range, thinStatement } from './statementCoverage.ts';
+import { gamblingInLines, pdfLines } from './statementGambling.ts';
 import { passwordCandidates, providerOf, typedMatchesSurname } from './statementPasswords.ts';
 import { scanFacts } from './scanFacts.ts';
 
@@ -48,7 +50,7 @@ When it is NOT such a list, start unreadable_reason with one of these words and 
 
 export type Problem = 'wrong_doc' | 'unreadable' | 'other_name' | 'locked' | 'old' | 'upload_failed';
 const PRIORITY: Problem[] = ['locked', 'upload_failed', 'wrong_doc', 'unreadable', 'other_name', 'old'];
-export type StatementRowLite = { id: string; user_id: string; status: string; context: string; pre_screening_id: string | null; source_app: string | null; files: Array<{ path: string; mime?: string; from?: string | null; to?: string | null; problem?: string | null }> };
+export type StatementRowLite = { id: string; user_id: string; status: string; context: string; pre_screening_id: string | null; source_app: string | null; files: Array<{ path: string; mime?: string; from?: string | null; to?: string | null; problem?: string | null }>; bet_names?: string[] | null; page_capped?: boolean | null };
 export type FileOut = { path: string; mime: string; pages: number | null; from: string | null; to: string | null; problem: Problem | null };
 export type StatementReadReply =
    | { ok: false; error: string }
@@ -88,6 +90,12 @@ export type StatementDeps = {
     * the switch off it answers from the settings the read already loaded (no query of its own). Absent = never.
     */
    asksOn?: (userId: string, preScreeningId: string) => Promise<boolean>;
+   /**
+    * A PDF longer than STATEMENT_MAX_PAGES: the listed gambling names found in the text of EVERY page (no AI, no
+    * page limit; George 2026-12-13: page 1 of a 92-page Maya statement was all betting, the reader stops at 12).
+    * Null = its text could not be read. Absent = not checked.
+    */
+   gamblingNames?: (bytes: Uint8Array<ArrayBuffer>, password: string | null, ownNames: string[]) => Promise<string[] | null>;
    /** document_scans setting (documentScans.ts). Absent = off. */
    scansOn?: () => Promise<boolean>;
    /** Keep the reader's full output of one file (background; never throws, never awaited). */
@@ -194,6 +202,8 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    let unlock: 'standard' | 'typed' | 'failed' | null = null;
    let surnameMatch: boolean | null = null;
    let pageCapped = false;
+   // Listed gambling names from the full text of long PDFs (past the reader's page limit).
+   const longPdfNames: string[] = [];
    const results = await Promise.all(
       paths.map(async (path, i) => {
          const got = await deps.download(buckets[i] as 'income-docs' | 'pre-screenings', path).catch(() => null);
@@ -227,7 +237,11 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
                const o = await deps.openPdf(got.bytes);
                if (o.ok) base.pages = o.pages;
             }
-            if ((base.pages ?? 0) > STATEMENT_MAX_PAGES) pageCapped = true;
+            if ((base.pages ?? 0) > STATEMENT_MAX_PAGES) {
+               pageCapped = true;
+               const found = await (deps.gamblingNames?.(got.bytes, password, account.names) ?? Promise.resolve(null)).catch(() => null);
+               if (found) longPdfNames.push(...found);
+            }
          }
          const file = { name: `file-${i + 1}${base.mime === 'application/pdf' ? '.pdf' : ''}`, mime: base.mime, bytes: got.bytes };
          const r = await (scan ? deps.read(file, password, { scan: true }) : deps.read(file, password)).catch(() => null);
@@ -269,7 +283,8 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       gaps: { need: coverage.need, longest_gap_days: facts.longest_gap_days, stops_early: facts.stops_early },
       bet_total_php: Math.round(facts.bet.total),
       bet_days: facts.bet.days,
-      bet_names: facts.bet.names.slice(0, 8),
+      // A long PDF's names stay through later calls (the rows of its unread pages are not in the draft).
+      bet_names: [...new Set([...facts.bet.names, ...longPdfNames, ...(pageCapped || row.page_capped ? (row.bet_names ?? []) : [])])].slice(0, 8),
       bet_hold: facts.bet.hold,
       lender_out_php: Math.round(facts.bet.lenderOut),
       lender_names: facts.bet.lenders.slice(0, 8),
@@ -380,7 +395,7 @@ const intakeSettingsOf = (svc: SupabaseClient) => {
 export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): StatementDeps => ({
    today: () => manilaToday(),
    loadStatement: async (id) => {
-      const { data } = await svc.from('borrower_statements').select('id, user_id, status, context, pre_screening_id, source_app, files').eq('id', id).maybeSingle();
+      const { data } = await svc.from('borrower_statements').select('id, user_id, status, context, pre_screening_id, source_app, files, bet_names, page_capped').eq('id', id).maybeSingle();
       return (data as StatementRowLite | null) ?? null;
    },
    openPreScreening: async (userId) => {
@@ -427,6 +442,12 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
       return { names, phones, birthdate };
    },
    lists: async () => (await intakeSettingsOf(svc)).lists,
+   gamblingNames: async (bytes, password, ownNames) => {
+      const lines = await pdfLines(bytes, password);
+      if (!lines) return null;
+      const { merchants } = (await intakeSettingsOf(svc)).lists;
+      return [...new Set(gamblingInLines(lines, merchants, ownNames).map((h) => h.name))];
+   },
    asksOn: async (userId, preScreeningId) => {
       const { evidenceSignup } = await intakeSettingsOf(svc);
       if (!evidenceSignupOn(evidenceSignup.value, evidenceSignup.testIds, userId)) return false;

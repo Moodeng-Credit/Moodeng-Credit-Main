@@ -64,6 +64,11 @@ These stay a 🎰 flag for the team (no automatic ✅, no automatic reject):
 - a money history with another person's name on it, or with only a generic word ("bet", "casino")
 - the income interview's betting total (it holds them above one fifth of proven income or on 8+ days in 30)
 
+## Long statements
+
+The AI reads the first 12 pages of a PDF (amounts, totals). A longer PDF also has the text of every page checked
+for the listed names, with no AI and no page limit, so a name on page 40 still counts.
+
 ## Known side effects
 
 - Names match whatever the spacing, so "Game Master" or "Play Mate" as two words count too.
