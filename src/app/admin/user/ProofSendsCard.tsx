@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
-import { type AdminIncomeDocument, incomeDocumentUrl, listIncomeDocumentsForUser } from '@/app/admin/adminSupabase';
+import { type AdminIncomeDocument, incomeDocumentUrl } from '@/app/admin/adminSupabase';
+import { sharedIncomeDocs } from '@/app/admin/sharedLoads';
 import { aiAskOf, aiReadOf, contactOf, loanForSend, type ProofLoan, sameFilesAs } from '@/app/admin/user/proofSends';
 import { bkkDate, bkkDateTime, usd } from '@/app/admin/user/userDossierModel';
 
@@ -140,7 +141,7 @@ export default function ProofSendsCard({ userId, loans }: { userId: string; loan
    useEffect(() => {
       let cancelled = false;
       setDocs(null);
-      listIncomeDocumentsForUser(userId)
+      sharedIncomeDocs(userId)
          .then((rows) => !cancelled && setDocs(rows))
          .catch((err: unknown) => !cancelled && setError(err instanceof Error ? err.message : 'Could not load proof.'));
       return () => {

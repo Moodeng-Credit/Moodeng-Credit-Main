@@ -1,0 +1,542 @@
+import type { AdminRiskCheck, AdminRiskChecks } from '@/app/admin/adminSupabase';
+import { pickIncomeDoc, truthFunnel } from '@/app/admin/truthFunnelModel';
+import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
+import { profileMonthly, toClaimsInput } from '@/app/admin/user/evidenceInput';
+import { bkkDate, type Dossier, type LoanOutcome, loanOutcome, loanStats } from '@/app/admin/user/userDossierModel';
+import { buildClaims, type Claim, type ClaimsEvidenceRow, EVIDENCE_KEYS } from '@/lib/evidence/claims';
+import { pesos } from '@/lib/evidence/docMeaning';
+import { incomeParts, type IncomeView, parseScanFacts, payslipAddsUp, typeLabel } from '@/lib/evidence/teamView';
+
+// The borrower scorecard (call sheet + Admin → Users → a person): every part of a borrower as a number 0-100 with one
+// colour rule, the owner's three musts on top (no gambling, job and income held, ambition), and a small polygon.
+// Team only: never shown to a borrower, never stored, and nothing (no rule, limit or decision) reads it.
+//
+// Every number comes from data the admin already loads: the dossier (admin_user_dossier), the evidence record
+// (evidenceApi.ts → claims.ts / teamView.ts), the income_documents rows and the live risk checks. `null` means
+// "not seen yet": never zero, drawn grey, left out of the polygon. Higher is always better. Pure: no I/O, no clock
+// (the caller passes `now`), no React.
+
+export type Band = 'good' | 'check' | 'weak' | 'none';
+
+/** One colour rule everywhere: 70 and up good, 50 to 69 check, under 50 weak, null not seen yet. */
+export const band = (score: number | null | undefined): Band =>
+   score == null ? 'none' : score >= 70 ? 'good' : score >= 50 ? 'check' : 'weak';
+
+export type CellKey =
+   'gambling' | 'job' | 'ambition' | 'income_proof' | 'adds_up' | 'answers' | 'call' | 'identity' | 'accounts' | 'fraud' | 'repays';
+export type CellGroup = 'musts' | 'money' | 'answers' | 'person' | 'record';
+
+export interface ScoreCell {
+   key: CellKey;
+   label: string;
+   group: CellGroup;
+   /** 0-100, higher is better; null = not seen yet (never zero). */
+   score: number | null;
+   /** One short plain line: what produced the number. */
+   fact: string;
+   /** A new measure the owner has not fixed yet. */
+   isNew?: boolean;
+}
+
+/**
+ * "Job and income held" points. PROPOSED (George has not fixed them yet): every number lives here so a change is
+ * one line.
+ */
+export const JOB_POINTS = {
+   /** They said what they earn, no paper yet. */
+   statedOnly: 30,
+   /** A paper says the pay (payslip, certificate of employment, platform earnings). */
+   paperSays: 50,
+   /** Pay seen landing in an account (with or without a paper that says it). */
+   payLands: 70,
+   /** What they said and what the papers show do not add up (claims.ts pay = off). */
+   doesNotAddUp: 20,
+   /** In this work 12 months or more. */
+   held12Plus: 20,
+   /** In this work 4 to 12 months. */
+   held4To12: 10,
+   /** In this work under 4 months: the total is capped here. */
+   under4Cap: 40
+} as const;
+
+/** The host's 1-5 ambition tap on the call sheet (call_screenings.answers.ambition). */
+export const AMBITION_LABEL: Record<number, string> = {
+   1: 'No plan',
+   2: 'Vague',
+   3: 'Has a goal',
+   4: 'Working on it',
+   5: 'Already building something'
+};
+
+/** An income_documents row as the card reads it (the dossier's copy carries no id or flags). */
+export interface ScorecardIncomeDoc {
+   id?: string;
+   created_at: string;
+   score: number | null;
+   risk: string | null;
+   flags?: unknown;
+   verdict: string | null;
+   decision: string | null;
+   doc_type: string | null;
+   metrics: Record<string, unknown> | null;
+}
+
+/** One proof-of-income row as the shared income_documents read gives it (no `metrics` there). */
+export interface ScorecardIncomeRow extends Omit<ScorecardIncomeDoc, 'metrics'> {
+   flags: unknown;
+}
+
+/**
+ * Adds the money numbers to each row from the dossier's copy of the same send. Matched on the instant, not the
+ * string: the table read and the dossier RPC can write the same timestamp differently (offset, trailing zeros).
+ */
+export function withMetrics(
+   rows: ScorecardIncomeRow[],
+   dossierDocs: Array<{ created_at: string; metrics: unknown }> | null | undefined
+): ScorecardIncomeDoc[] {
+   const at = (iso: string) => Date.parse(iso);
+   const metricsAt = new Map((dossierDocs ?? []).map((d) => [at(d.created_at), (d.metrics ?? null) as Record<string, unknown> | null]));
+   return rows.map((r) => ({
+      id: r.id,
+      created_at: r.created_at,
+      score: r.score,
+      risk: r.risk,
+      flags: r.flags,
+      verdict: r.verdict,
+      decision: r.decision,
+      doc_type: r.doc_type,
+      metrics: metricsAt.get(at(r.created_at)) ?? null
+   }));
+}
+
+export interface ScorecardInput {
+   /** null = could not load (or no such account). */
+   dossier: Dossier | null;
+   /** The evidence record (evidenceApi.ts loadEvidence); null = could not load. */
+   evidence: EvidenceLoad | null;
+   /** income_documents rows, newest first; null = could not load (the dossier's copy is used, without flags). */
+   incomeDocs: ScorecardIncomeDoc[] | null;
+   /** The live risk checks (admin-call-approvals risk_checks); null = could not load. */
+   risk: AdminRiskChecks | null;
+   /** The call sheet's live Ambition tap: undefined = read the dossier, null = cleared on the sheet. */
+   ambitionOverride?: number | null;
+   now: number;
+}
+
+export type Verdict = 'go' | 'careful' | 'stop';
+
+export interface ScorecardAxis {
+   key: string;
+   label: string;
+   value: number | null;
+}
+
+export interface Scorecard {
+   name: string;
+   /** Job title · joined … · N loans. */
+   line: string;
+   /** The live risk-check verdict (same response the Truth funnel reads); null = risk checks unavailable. */
+   verdict: Verdict | null;
+   /** Show the verdict chip: never "Go" next to a weak must. */
+   showVerdict: boolean;
+   /** Labels of the musts scoring under 50. */
+   weakMusts: string[];
+   musts: ScoreCell[];
+   groups: Array<{ key: Exclude<CellGroup, 'musts'>; label: string; cells: ScoreCell[] }>;
+   /** All scored cells, musts first. */
+   cells: ScoreCell[];
+   seen: { n: number; m: number };
+   axes: ScorecardAxis[];
+   /** The last 5 loans, newest last; outcome null = an empty slot. */
+   last5: LastLoan[];
+}
+
+// ── small helpers ───────────────────────────────────────────────────────────────────────────────────────────
+type Json = Record<string, unknown>;
+const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
+const num = (v: unknown): number | null =>
+   typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null;
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+/** "🎰 Gambling in the history" → "Gambling in the history". */
+export const stripEmoji = (s: string): string => s.replace(/^\s*(?:\p{Extended_Pictographic}[️‍]*)+\s*/u, '').trim();
+/** "Payslip" → "payslip", but "GCash history" and "SSS record" stay as they are. */
+const lowerFirst = (s: string) => (/^[A-Z][a-z]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
+const cell = (key: CellKey, label: string, group: CellGroup, score: number | null, fact: string, isNew?: boolean): ScoreCell => ({
+   key,
+   label,
+   group,
+   score: score == null ? null : clamp(score),
+   fact,
+   ...(isNew ? { isNew: true } : {})
+});
+
+/** "today", "3 days ago", "5 weeks ago", "7 months ago", "2 years ago". Pure. */
+export function agoText(iso: string | null | undefined, now: number): string | null {
+   const t = iso ? Date.parse(iso) : NaN;
+   if (!Number.isFinite(t)) return null;
+   const days = Math.floor((now - t) / 86_400_000);
+   if (days < 1) return 'today';
+   if (days < 14) return `${plural(days, 'day')} ago`;
+   if (days < 61) return `${plural(Math.floor(days / 7), 'week')} ago`;
+   if (days < 730) return `${plural(Math.floor(days / 30.44), 'month')} ago`;
+   return `${plural(Math.floor(days / 365.25), 'year')} ago`;
+}
+
+const EMPTY_EVIDENCE: EvidenceLoad = { rows: [], scans: [], prescreen: null, statements: [], proofRequests: [] };
+
+/** The evidence record read the way the Evidence section reads it (claims + the four income parts). Pure. */
+function evidenceViews(
+   d: Dossier | null,
+   evidence: EvidenceLoad | null
+): { claims: Claim[]; income: IncomeView; rows: ClaimsEvidenceRow[] } {
+   const ev = evidence ?? EMPTY_EVIDENCE;
+   const part = d ?? { user: { is_didit: null, is_world_id: false, monthly_income: null }, income_docs: [] };
+   const input = toClaimsInput(part, ev);
+   const claims = buildClaims({ ...input, now: ev.loadedAt ?? null });
+   const income = incomeParts({
+      answers: input.answers,
+      reads: input.reads,
+      scans: ev.scans,
+      incomeDocs: input.incomeDocs,
+      statements: ev.statements,
+      profileMonthly: profileMonthly(part)
+   });
+   return { claims, income, rows: ev.rows };
+}
+
+const claimOf = (claims: Claim[], id: Claim['id']) => claims.find((c) => c.id === id);
+
+/** A pre-screening the AI has graded (statuses: open, sent, graded, failed). */
+const isGraded = (p: Dossier['prescreens'][number]) => p.status === 'graded';
+
+// ── The three musts ─────────────────────────────────────────────────────────────────────────────────────────
+type Source = { score: number; fact: string };
+
+/** Red gambling flags on income documents (incomeDocs.ts flag {code:'gambling', severity:'red', detail}). */
+function docGambling(docs: ScorecardIncomeDoc[] | null): Source | null {
+   for (const doc of docs ?? []) {
+      const flags = Array.isArray(doc.flags) ? doc.flags : [];
+      const hit = flags.map(obj).find((f) => f.code === 'gambling' && f.severity === 'red');
+      if (hit) return { score: 0, fact: stripEmoji(str(hit.detail) ?? 'Gambling on an income document') };
+   }
+   return null;
+}
+
+function gamblingCell(d: Dossier | null, claims: Claim[], docs: ScorecardIncomeDoc[] | null): ScoreCell {
+   const sources: Source[] = [];
+   const betting = claimOf(claims, 'betting');
+   if (betting?.status === 'off') sources.push({ score: 0, fact: betting.flags[0] ?? 'Betting in their money history' });
+   else if (betting?.status === 'checked') sources.push({ score: 100, fact: 'None found in a month or more of money history' });
+   else if (betting?.status === 'shown') sources.push({ score: 75, fact: 'None found, but under a month of history read' });
+   const doc = docGambling(docs);
+   if (doc) sources.push(doc);
+   // The LOWEST source wins (the first one on a tie).
+   let best = sources.reduce<Source | null>((low, s) => (!low || s.score < low.score ? s : low), null);
+   // A 🎰 line on the newest graded pre-screening that has one: caps the number at 50, never below (spec: it can
+   // fire on game money too, and gaming is not gambling).
+   const line = (d?.prescreens ?? [])
+      .filter(isGraded)
+      .map((p) => (p.flags ?? []).find((f) => typeof f === 'string' && f.trimStart().startsWith('🎰')))
+      .find((f): f is string => Boolean(f));
+   if (line && (!best || best.score > 50)) best = { score: 50, fact: stripEmoji(line) };
+   // Betting apps seen on the phone: a team flag only (claims.ts), never moves the number.
+   const appsFlag = claimOf(claims, 'apps')?.flags.find((f) => f.startsWith('Betting app on phone:'));
+   const apps = appsFlag ? `betting app on phone: ${appsFlag.slice('Betting app on phone:'.length).trim()}` : null;
+   const fact = [best?.fact ?? 'No money history read yet', apps].filter(Boolean).join(' · ');
+   return cell('gambling', 'No gambling', 'musts', best?.score ?? null, fact);
+}
+
+/** Months in this work: a paper's printed start date wins over the band they tapped. */
+function timeHeld(rows: ClaimsEvidenceRow[]): { bonus: number; capped: boolean; text: string } {
+   const paper = rows.find((r) => r.key === EVIDENCE_KEYS.jobStartPaper);
+   const months = num(obj(paper?.value).months);
+   if (months != null) {
+      if (months >= 12) return { bonus: JOB_POINTS.held12Plus, capped: false, text: plural(months, 'month') };
+      if (months >= 4) return { bonus: JOB_POINTS.held4To12, capped: false, text: plural(months, 'month') };
+      return { bonus: 0, capped: true, text: `${plural(Math.max(0, months), 'month')}, under 4 months` };
+   }
+   const bandTapped = str(obj(rows.find((r) => r.key === EVIDENCE_KEYS.jobStart)?.value).band);
+   if (bandTapped === 'gt12') return { bonus: JOB_POINTS.held12Plus, capped: false, text: 'more than a year' };
+   if (bandTapped === '4to12') return { bonus: JOB_POINTS.held4To12, capped: false, text: '4 to 12 months' };
+   if (bandTapped === 'lt4') return { bonus: 0, capped: true, text: 'under 4 months' };
+   return { bonus: 0, capped: false, text: 'time in this work not known' };
+}
+
+function jobCell(claims: Claim[], income: IncomeView, rows: ClaimsEvidenceRow[]): ScoreCell {
+   const part = (k: string) => income.parts.find((p) => p.key === k);
+   const stated = Boolean(part('stated')?.ok);
+   const says = Boolean(part('says')?.ok);
+   const lands = Boolean(part('lands')?.ok);
+   const saysText = income.strength.says.map((t) => lowerFirst(typeLabel(t))).join(' and ');
+   let base: number | null = null;
+   let how = '';
+   if (claimOf(claims, 'pay')?.status === 'off') {
+      base = JOB_POINTS.doesNotAddUp;
+      how = 'what they said and the papers do not add up';
+   } else if (lands) {
+      base = JOB_POINTS.payLands;
+      how = says ? `${saysText} says it, pay seen landing` : 'pay seen landing';
+   } else if (says) {
+      base = JOB_POINTS.paperSays;
+      how = `${saysText} says it`;
+   } else if (stated || income.strength.level !== 'none') {
+      // Said it with no paper, or the only paper is family support (a remittance), which is not pay.
+      base = JOB_POINTS.statedOnly;
+      how = stated ? 'only said, no paper yet' : 'only a remittance (family support, not pay)';
+   }
+   if (base == null) return cell('job', 'Job and income held', 'musts', null, 'No job or income given yet', true);
+   const t = timeHeld(rows);
+   const total = t.capped ? Math.min(base + t.bonus, JOB_POINTS.under4Cap) : base + t.bonus;
+   return cell('job', 'Job and income held', 'musts', total, `${t.text} · ${how}`, true);
+}
+
+function ambitionCell(d: Dossier | null, override: number | null | undefined): ScoreCell {
+   const raw = override !== undefined ? override : num(obj(d?.call_screenings?.[0]?.answers).ambition);
+   const tap = raw != null && Number.isInteger(raw) && raw >= 1 && raw <= 5 ? raw : null;
+   return tap == null
+      ? cell('ambition', 'Ambition', 'musts', null, 'Host has not rated it yet', true)
+      : cell('ambition', 'Ambition', 'musts', tap * 20, `Host tapped ${tap} of 5 · ${AMBITION_LABEL[tap]}`, true);
+}
+
+// ── Money ──────────────────────────────────────────────────────────────────────────────────────────────────
+function incomeProofCell(d: Dossier | null, docs: ScorecardIncomeDoc[] | null): ScoreCell {
+   const label = 'Income proof';
+   const all: ScorecardIncomeDoc[] = docs ?? d?.income_docs ?? [];
+   if (!all.length) return cell('income_proof', label, 'money', null, 'No income document yet');
+   const doc = pickIncomeDoc(all);
+   if (!doc) return cell('income_proof', label, 'money', null, `${plural(all.length, 'send')}, all asked to send again`);
+   const m = obj(doc.metrics);
+   const monthly = num(m.net_pay) ?? num(obj(m.pay).monthly) ?? num(m.monthly_in);
+   const fact = [
+      typeLabel(doc.doc_type),
+      doc.decision ? `team ${doc.decision}` : null,
+      // Pesos only: Indonesia's documents are in rupiah.
+      monthly != null && monthly > 0 && d?.user.market !== 'id' ? `${pesos(monthly)}/month` : null,
+      doc.score == null ? 'not scored yet' : null
+   ]
+      .filter(Boolean)
+      .join(' · ');
+   return cell('income_proof', label, 'money', doc.score, fact);
+}
+
+/**
+ * The "numbers add up" income part: ok = 100; read and the numbers disagree = 20; not compared yet = null. Told
+ * apart with the same inputs incomeParts uses (never its wording): a payslip whose gross minus deductions is not its
+ * net, a paper and the money landing more than 25% apart, or amounts that agree from a sender that is not the employer.
+ */
+function addsUpCell(income: IncomeView, evidence: EvidenceLoad | null): ScoreCell {
+   const label = 'Story adds up';
+   const part = income.parts.find((p) => p.key === 'adds_up');
+   if (!part) return cell('adds_up', label, 'money', null, 'Not compared yet');
+   if (part.ok) return cell('adds_up', label, 'money', 100, part.text);
+   const badPayslip = (evidence?.scans ?? []).some((s) => payslipAddsUp(parseScanFacts(s.facts).payslip)?.ok === false);
+   const high = (types: (t: string) => boolean) =>
+      income.docs
+         .filter((x) => types(x.type))
+         .reduce<number | null>((mx, x) => {
+            const n = typeof x.monthly_php === 'number' && x.monthly_php > 0 ? x.monthly_php : null;
+            return n != null && (mx == null || n > mx) ? n : mx;
+         }, null);
+   const { says, lands, level } = income.strength;
+   const saidPay = high((t) => says.includes(t));
+   const landedPay = high((t) => lands.includes(t) && t !== 'remittance');
+   const amountsApart = level === 'says_and_lands' && saidPay != null && landedPay != null;
+   const disagree = badPayslip || amountsApart || level === 'agrees';
+   return cell('adds_up', label, 'money', disagree ? 20 : null, part.text);
+}
+
+// ── Answers and call ───────────────────────────────────────────────────────────────────────────────────────
+const VERDICT_WORD: Record<string, string> = { good: 'Good', weak: 'Weak', not_fit: 'Not a fit', ok: 'OK', maybe: 'Maybe' };
+const word = (v: string) => VERDICT_WORD[v] ?? (v.charAt(0).toUpperCase() + v.slice(1)).replace(/_/g, ' ');
+
+function answersCell(d: Dossier | null): ScoreCell {
+   const label = 'Recorded answers';
+   const all = d?.prescreens ?? [];
+   const p = all.find(isGraded);
+   if (!p) return cell('answers', label, 'answers', null, all.length ? 'Started, not graded yet' : 'No pre-screening yet');
+   const call = p.team_decision ?? p.verdict;
+   const flags = (p.flags ?? []).length;
+   const fact = [call ? word(call) : 'Graded', flags ? plural(flags, 'flag') : 'no flags'].join(' · ');
+   return cell('answers', label, 'answers', p.score, p.score == null ? `${fact} · no score` : fact);
+}
+
+function callCell(d: Dossier | null, now: number): ScoreCell {
+   const label = 'Call';
+   if (!d) return cell('call', label, 'answers', null, 'Not held yet');
+   const u = d.user;
+   const sheet = d.call_screenings?.[0];
+   const noShows = d.no_shows ?? [];
+   const held = Boolean(sheet) || u.video_call_outcome === 'attended' || noShows.some((n) => n.kind === 'attended');
+   if (!held) {
+      if (noShows.some((n) => n.active && (n.kind ?? 'no_show') === 'no_show')) return cell('call', label, 'answers', 0, 'No-show');
+      const at = u.video_call_starts_at ? Date.parse(u.video_call_starts_at) : NaN;
+      return cell(
+         'call',
+         label,
+         'answers',
+         null,
+         Number.isFinite(at) && at > now ? `Booked ${bkkDate(u.video_call_starts_at)}` : 'Not held yet'
+      );
+   }
+   const risk = d.call_transcripts?.[0]?.risk_level?.toLowerCase() ?? null;
+   const ai = risk ? `AI: ${risk} risk` : null;
+   const host = sheet?.score;
+   if (host == null || host < 1 || host > 5)
+      return cell('call', label, 'answers', null, ['Showed up · host has not scored it yet', ai].filter(Boolean).join(' · '));
+   let score = (host - 1) * 25;
+   if (risk === 'high') score = Math.min(score, 40);
+   else if (risk === 'medium') score = Math.min(score, 69);
+   return cell('call', label, 'answers', score, [`Host ${host} of 5`, ai].filter(Boolean).join(' · '));
+}
+
+// ── Real person ────────────────────────────────────────────────────────────────────────────────────────────
+const STEP_SCORE: Record<string, number | null> = { proven: 100, check: 60, flag: 0, none: null, said: null };
+
+function identityCell(d: Dossier | null, risk: AdminRiskChecks | null, now: number): ScoreCell {
+   const label = 'ID and face';
+   if (!d) return cell('identity', label, 'person', null, 'Not checked yet');
+   // The Truth funnel's real-person layer, coloured by the same risk checks (it needs no proof requests).
+   const step = truthFunnel(d, [], now, risk?.checks).find((s) => s.key === 'identity');
+   return cell('identity', label, 'person', step ? (STEP_SCORE[step.status] ?? null) : null, step?.evidence ?? 'Not checked yet');
+}
+
+export const ACCOUNT_CHECKS = ['shared', 'linked_bad', 'linked_new', 'mule', 'device'];
+
+function accountsCell(risk: AdminRiskChecks | null): ScoreCell {
+   const label = 'Other accounts';
+   if (!risk) return cell('accounts', label, 'person', null, 'Risk check did not load');
+   const checks = risk.checks.filter((c) => ACCOUNT_CHECKS.includes(c.key));
+   if (!checks.length) return cell('accounts', label, 'person', null, 'Not checked yet');
+   const text = (c: AdminRiskCheck) => (c.lines.length ? c.lines.join(' · ') : c.title);
+   const stop = checks.find((c) => c.status === 'stop');
+   if (stop) return cell('accounts', label, 'person', 0, text(stop));
+   const watch = checks.filter((c) => c.status === 'watch');
+   return cell(
+      'accounts',
+      label,
+      'person',
+      Math.max(40, 100 - 20 * watch.length),
+      watch.length ? text(watch[0]) : 'Nothing shared with another account'
+   );
+}
+
+function fraudCell(d: Dossier | null): ScoreCell {
+   const label = 'Fraud signals';
+   const s = num(d?.user.current_risk_score);
+   if (s == null) return cell('fraud', label, 'person', null, 'No risk score yet');
+   const b = d?.user.current_risk_band;
+   return cell('fraud', label, 'person', 100 - s, `Risk score ${s}${b ? ` (${b})` : ''}`);
+}
+
+// ── Track record ───────────────────────────────────────────────────────────────────────────────────────────
+function repaysCell(d: Dossier | null, now: number): ScoreCell {
+   const label = 'Repays on time';
+   if (!d) return cell('repays', label, 'record', null, 'No loans yet');
+   const s = loanStats(d.loans, now);
+   const finished = s.onTime + s.late;
+   const onTime = finished ? `${s.onTime} of ${finished} on time` : null;
+   if (s.overdue) return cell('repays', label, 'record', 0, [`${s.overdue} overdue now`, onTime].filter(Boolean).join(' · '));
+   if (!s.count) return cell('repays', label, 'record', null, 'No loans yet');
+   if (!finished) return cell('repays', label, 'record', null, 'First loan open');
+   const early = s.avgDaysEarly == null ? null : Math.round(s.avgDaysEarly);
+   const pays = early == null ? null : early > 0 ? `pays ${early}d early` : early < 0 ? `pays ${-early}d late` : 'pays on the due day';
+   return cell('repays', label, 'record', (s.onTime / finished) * 100, [onTime, pays].filter(Boolean).join(' · '));
+}
+
+export type LastLoan = { key: string; outcome: LoanOutcome | null };
+
+/** The last 5 real loans (no test, refunded or still-requested ones), oldest first, then empty slots. Pure. */
+export function lastFive(d: Dossier | null, now: number): LastLoan[] {
+   const loans = (d?.loans ?? [])
+      .filter((l) => !l.is_test)
+      .map((l) => ({ key: l.id, at: l.funded_at ?? l.created_at, outcome: loanOutcome(l, now) as LoanOutcome | null }))
+      .filter((x) => x.outcome !== 'refunded' && x.outcome !== 'requested')
+      .sort((a, b) => a.at.localeCompare(b.at))
+      .slice(-5)
+      .map(({ key, outcome }) => ({ key, outcome }));
+   return [...loans, ...Array.from({ length: 5 - loans.length }, (_, i) => ({ key: `empty-${i}`, outcome: null }))];
+}
+
+// ── Polygon ────────────────────────────────────────────────────────────────────────────────────────────────
+const round2 = (n: number) => Math.round(n * 100) / 100 + 0; // + 0 turns -0 into 0
+
+/** Where axis `i` of `n` points: the first straight up, then clockwise. Pure. */
+export function axisPoint(i: number, n: number, cx: number, cy: number, r: number): { x: number; y: number } {
+   const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
+   return { x: round2(cx + r * Math.cos(a)), y: round2(cy + r * Math.sin(a)) };
+}
+
+/** The shape's corners: one per non-null value (0-100 along its axis), in axis order. Nulls are skipped. Pure. */
+export function polygonPoints(values: Array<number | null>, cx: number, cy: number, r: number): Array<{ i: number; x: number; y: number }> {
+   return values.flatMap((v, i) =>
+      v == null ? [] : [{ i, ...axisPoint(i, values.length, cx, cy, (r * Math.max(0, Math.min(100, v))) / 100) }]
+   );
+}
+
+const lowerOf = (a: number | null, b: number | null) => (a == null ? b : b == null ? a : Math.min(a, b));
+
+// ── The card ───────────────────────────────────────────────────────────────────────────────────────────────
+export const GROUP_LABEL: Record<Exclude<CellGroup, 'musts'>, string> = {
+   money: 'Money',
+   answers: 'Answers and call',
+   person: 'Real person',
+   record: 'Track record'
+};
+
+/** "Weak must: No gambling" / "Weak musts: No gambling, Ambition"; null when none. Pure. */
+export const weakMustText = (labels: string[]): string | null =>
+   labels.length ? `${labels.length === 1 ? 'Weak must' : 'Weak musts'}: ${labels.join(', ')}` : null;
+
+/** "7 of 11 numbers seen". Pure. */
+export const seenText = (seen: { n: number; m: number }): string => `${seen.n} of ${seen.m} numbers seen`;
+
+export function buildScorecard(input: ScorecardInput): Scorecard {
+   const { dossier: d, evidence, incomeDocs, risk, now } = input;
+   const { claims, income, rows } = evidenceViews(d, evidence);
+
+   const musts = [gamblingCell(d, claims, incomeDocs), jobCell(claims, income, rows), ambitionCell(d, input.ambitionOverride)];
+   const money = [incomeProofCell(d, incomeDocs), addsUpCell(income, evidence)];
+   const answers = [answersCell(d), callCell(d, now)];
+   const person = [identityCell(d, risk, now), accountsCell(risk), fraudCell(d)];
+   const record = [repaysCell(d, now)];
+   const cells = [...musts, ...money, ...answers, ...person, ...record];
+   const get = (k: CellKey) => cells.find((c) => c.key === k)?.score ?? null;
+
+   const weakMusts = musts.filter((c) => c.score != null && c.score < 50).map((c) => c.label);
+   const verdict = risk?.rule_verdict ?? null;
+
+   const u = d?.user;
+   const jobTitle = str(u?.profession) ?? str(obj(d?.call_screenings?.[0]?.answers).role);
+   const joined = agoText(u?.created_at, now);
+   const loans = d ? loanStats(d.loans, now).count : 0;
+   const line = [jobTitle, joined ? `joined ${joined}` : null, d ? plural(loans, 'loan') : null].filter(Boolean).join(' · ');
+
+   return {
+      name: str(u?.display_name) ?? str(u?.username) ?? 'Unknown',
+      line,
+      verdict,
+      showVerdict: verdict != null && !(verdict === 'go' && weakMusts.length > 0),
+      weakMusts,
+      musts,
+      groups: [
+         { key: 'money', label: GROUP_LABEL.money, cells: money },
+         { key: 'answers', label: GROUP_LABEL.answers, cells: answers },
+         { key: 'person', label: GROUP_LABEL.person, cells: person },
+         { key: 'record', label: GROUP_LABEL.record, cells: record }
+      ],
+      cells,
+      seen: { n: cells.filter((c) => c.score != null).length, m: cells.length },
+      axes: [
+         { key: 'income_proof', label: 'Income proof', value: get('income_proof') },
+         { key: 'job', label: 'Job held', value: get('job') },
+         { key: 'gambling', label: 'No gambling', value: get('gambling') },
+         { key: 'ambition', label: 'Ambition', value: get('ambition') },
+         { key: 'answers', label: 'Answers', value: get('answers') },
+         { key: 'real_person', label: 'Real person', value: lowerOf(get('identity'), get('accounts')) },
+         { key: 'repays', label: 'Repayment', value: get('repays') }
+      ],
+      last5: lastFive(d, now)
+   };
+}

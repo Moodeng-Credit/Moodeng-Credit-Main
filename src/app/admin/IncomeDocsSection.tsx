@@ -2,15 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import {
-   type AdminIncomeDocument,
-   decideIncomeDocument,
-   incomeDocumentUrl,
-   listIncomeDocuments,
-   listIncomeDocumentsForUser
-} from '@/app/admin/adminSupabase';
+import { type AdminIncomeDocument, decideIncomeDocument, incomeDocumentUrl, listIncomeDocuments } from '@/app/admin/adminSupabase';
 import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
 import { redLabels } from '@/app/admin/incomeDocRedLabel';
+import { sharedIncomeDocs } from '@/app/admin/sharedLoads';
 
 const personLabel = (p: AdminIncomeDocument['user']) =>
    p ? p.display_name?.trim() || (p.username ? `@${p.username}` : 'Unknown') : 'Deleted account';
@@ -130,7 +125,7 @@ export default function IncomeDocsSection({
    const load = useCallback(async () => {
       setLoading(true);
       try {
-         setDocs(await (userId ? listIncomeDocumentsForUser(userId) : listIncomeDocuments()));
+         setDocs(await (userId ? sharedIncomeDocs(userId) : listIncomeDocuments()));
          setError(null);
       } catch (err) {
          setError(errorMessage(err));

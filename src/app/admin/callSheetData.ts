@@ -20,6 +20,11 @@ export interface ScreeningAnswers {
    showedCashInOut?: boolean;
    informedTerms?: boolean;
    addedEmma?: boolean;
+   /**
+    * "Ambition" 1-5 (1 = no plan, 5 = already building something): the host's read, shown on the borrower
+    * scorecard only. Not in the AI form check, not in Done, not sent to anyone.
+    */
+   ambition?: number;
 }
 
 // The big influencers the host picks from in "Referred by". Picking one links the borrower to that

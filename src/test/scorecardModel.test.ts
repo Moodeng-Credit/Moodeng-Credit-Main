@@ -1,0 +1,729 @@
+// Borrower scorecard: every number's rule, the "not seen yet" (null, never 0) cases, the colour bands, the polygon
+// helper and the weak-must chip. Every person, app and amount here is invented. The evidence goes through the real
+// buildClaims / incomeParts, so a change in their wording breaks these tests instead of the card.
+import { describe, expect, it } from 'vitest';
+
+import type { AdminRiskCheck, AdminRiskChecks } from '@/app/admin/adminSupabase';
+import {
+   ACCOUNT_CHECKS,
+   agoText,
+   axisPoint,
+   band,
+   buildScorecard,
+   type CellKey,
+   JOB_POINTS,
+   lastFive,
+   polygonPoints,
+   type Scorecard,
+   type ScorecardIncomeDoc,
+   type ScorecardInput,
+   seenText,
+   stripEmoji,
+   weakMustText,
+   withMetrics
+} from '@/app/admin/scorecard/scorecardModel';
+import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
+import type { Dossier, DossierLoan } from '@/app/admin/user/userDossierModel';
+import type { ClaimsEvidenceRow, ClaimsStatement } from '@/lib/evidence/claims';
+import type { ScanRow } from '@/lib/evidence/teamView';
+
+const NOW = Date.parse('2026-12-13T05:00:00.000Z');
+const DAY = 86_400_000;
+const iso = (msAgo: number) => new Date(NOW - msAgo).toISOString();
+
+const dossier = (over: Partial<Dossier> = {}, user: Partial<Dossier['user']> = {}): Dossier =>
+   ({
+      user: {
+         id: 'u-test-1',
+         username: 'test_borrower',
+         display_name: 'Test Borrower',
+         created_at: iso(21 * DAY),
+         profession: null,
+         monthly_income: null,
+         market: 'ph',
+         is_didit: null,
+         is_world_id: false,
+         messenger_verified_at: null,
+         about_gender: null,
+         about_age: null,
+         about_kids: null,
+         video_call_outcome: null,
+         video_call_starts_at: null,
+         loan_access_status: 'none',
+         loan_access_reject_reason: null,
+         current_risk_score: null,
+         current_risk_band: null,
+         ...user
+      },
+      loans: [],
+      access_requests: [],
+      kyc: [],
+      kyc_declines: [],
+      call_screenings: [],
+      call_transcripts: [],
+      no_shows: [],
+      prescreens: [],
+      income_docs: [],
+      linked_alert: null,
+      ...over
+   }) as unknown as Dossier;
+
+const evidence = (over: Partial<EvidenceLoad> = {}): EvidenceLoad => ({
+   rows: [],
+   scans: [],
+   prescreen: null,
+   statements: [],
+   proofRequests: [],
+   loadedAt: NOW,
+   ...over
+});
+
+const statement = (over: Partial<ClaimsStatement> = {}): ClaimsStatement => ({
+   source_app: 'gcash',
+   status: 'complete',
+   days_covered: 31,
+   bet_total_php: 0,
+   bet_names: [],
+   holder_match: true,
+   ...over
+});
+
+const row = (claim: ClaimsEvidenceRow['claim'], key: string, value: Record<string, unknown>): ClaimsEvidenceRow => ({
+   claim,
+   key,
+   value,
+   source: 'system'
+});
+
+const doc = (over: Partial<ScorecardIncomeDoc> = {}): ScorecardIncomeDoc => ({
+   id: 'doc-1',
+   created_at: iso(5 * DAY),
+   score: 72,
+   risk: null,
+   flags: [],
+   verdict: 'looks_good',
+   decision: null,
+   doc_type: 'payslip',
+   metrics: null,
+   ...over
+});
+
+const dossierDoc = (over: Partial<Dossier['income_docs'][number]> = {}) =>
+   ({
+      created_at: iso(5 * DAY),
+      doc_type: 'payslip',
+      verdict: 'looks_good',
+      score: 70,
+      risk: null,
+      decision: null,
+      metrics: { net_pay: 18_000 },
+      ...over
+   }) as Dossier['income_docs'][number];
+
+const check = (key: string, status: AdminRiskCheck['status'], lines: string[] = []): AdminRiskCheck => ({
+   key,
+   title: `Check ${key}`,
+   status,
+   lines
+});
+const risk = (checks: AdminRiskCheck[], verdict: AdminRiskChecks['rule_verdict'] = 'go'): AdminRiskChecks => ({
+   checks,
+   rule_verdict: verdict,
+   last: null
+});
+
+const graded = (over: Partial<Dossier['prescreens'][number]> = {}) =>
+   ({
+      created_at: iso(10 * DAY),
+      status: 'graded',
+      score: 78,
+      verdict: 'good',
+      team_decision: null,
+      flags: [],
+      ...over
+   }) as Dossier['prescreens'][number];
+
+const loan = (id: string, over: Partial<DossierLoan> = {}): DossierLoan => ({
+   id,
+   amount: 15,
+   total: 16.5,
+   repaid: 0,
+   loan_status: 'Lent',
+   repayment_status: null,
+   reason: null,
+   created_at: '2026-09-01T00:00:00.000Z',
+   funded_at: '2026-09-01T00:00:00.000Z',
+   due_date: '2026-09-30',
+   due_timezone: 'Asia/Manila',
+   repayment_schedule_late_at: null,
+   repaid_at: null,
+   refunded_at: null,
+   market: 'ph',
+   funding_method: null,
+   two_part: false,
+   on_hold_reason: null,
+   offplatform_settled_at: null,
+   is_test: false,
+   ...over
+});
+const paidOnTime = (id: string, created: string, due: string, paid: string) =>
+   loan(id, { created_at: created, funded_at: created, due_date: due, repaid_at: paid, repayment_status: 'Paid', repaid: 16.5 });
+
+const build = (over: Partial<ScorecardInput> = {}): Scorecard =>
+   buildScorecard({ dossier: dossier(), evidence: evidence(), incomeDocs: [], risk: risk([]), now: NOW, ...over });
+const cellOf = (card: Scorecard, key: CellKey) => {
+   const c = card.cells.find((x) => x.key === key);
+   if (!c) throw new Error(`no cell ${key}`);
+   return c;
+};
+
+describe('band', () => {
+   it('one colour rule: 70 and up good, 50 to 69 check, under 50 weak, null not seen', () => {
+      expect([0, 49, 50, 69, 70, 100].map(band)).toEqual(['weak', 'weak', 'check', 'check', 'good', 'good']);
+      expect(band(null)).toBe('none');
+      expect(band(undefined)).toBe('none');
+   });
+});
+
+describe('a brand-new sign-up with nothing', () => {
+   it('every number is null (not seen yet), never 0, and nothing crashes', () => {
+      const card = build({ risk: null });
+      expect(card.cells.map((c) => [c.key, c.score])).toEqual(card.cells.map((c) => [c.key, null]));
+      expect(card.seen).toEqual({ n: 0, m: 11 });
+      expect(seenText(card.seen)).toBe('0 of 11 numbers seen');
+      expect(card.verdict).toBeNull();
+      expect(card.showVerdict).toBe(false);
+      expect(card.weakMusts).toEqual([]);
+      expect(card.axes.every((a) => a.value === null)).toBe(true);
+      expect(card.last5.map((x) => x.outcome)).toEqual([null, null, null, null, null]);
+      expect(cellOf(card, 'gambling').fact).toBe('No money history read yet');
+      expect(cellOf(card, 'job').fact).toBe('No job or income given yet');
+      expect(cellOf(card, 'ambition').fact).toBe('Host has not rated it yet');
+      expect(cellOf(card, 'call').fact).toBe('Not held yet');
+      expect(cellOf(card, 'repays').fact).toBe('No loans yet');
+      expect(card.name).toBe('Test Borrower');
+      expect(card.line).toBe('joined 3 weeks ago · 0 loans');
+   });
+
+   it('every load failing (dossier, evidence, documents, risk checks) still builds a card of nulls', () => {
+      const card = buildScorecard({ dossier: null, evidence: null, incomeDocs: null, risk: null, now: NOW });
+      expect(card.cells.every((c) => c.score === null)).toBe(true);
+      expect(card.name).toBe('Unknown');
+      expect(card.line).toBe('');
+   });
+});
+
+describe('must 1: no gambling', () => {
+   it('betting found on a statement = 0, with the claim’s own line', () => {
+      const card = build({ evidence: evidence({ statements: [statement({ bet_total_php: 7_400, bet_names: ['LuckyTestBet'] })] }) });
+      expect(cellOf(card, 'gambling')).toMatchObject({ score: 0, fact: 'Betting on gcash statement: ₱7,400 (LuckyTestBet)' });
+   });
+
+   it('a month of history with no betting = 100; under a month = 75', () => {
+      expect(cellOf(build({ evidence: evidence({ statements: [statement()] }) }), 'gambling')).toMatchObject({
+         score: 100,
+         fact: 'None found in a month or more of money history'
+      });
+      expect(
+         cellOf(build({ evidence: evidence({ statements: [statement({ status: 'partial', days_covered: 9 })] }) }), 'gambling')
+      ).toMatchObject({
+         score: 75,
+         fact: 'None found, but under a month of history read'
+      });
+   });
+
+   it('the LOWEST source wins: a red gambling flag on an income document beats a clean statement', () => {
+      const card = build({
+         evidence: evidence({ statements: [statement()] }),
+         incomeDocs: [doc({ flags: [{ code: 'gambling', severity: 'red', detail: '🎰 Gambling in the history: 3 lines (TestCasino 3)' }] })]
+      });
+      expect(cellOf(card, 'gambling')).toMatchObject({ score: 0, fact: 'Gambling in the history: 3 lines (TestCasino 3)' });
+   });
+
+   it('only a red gambling flag counts; an orange one or another code does not', () => {
+      const card = build({
+         incomeDocs: [
+            doc({
+               flags: [
+                  { code: 'gambling', severity: 'orange', detail: 'maybe' },
+                  { code: 'name_mismatch', severity: 'red' }
+               ]
+            })
+         ]
+      });
+      expect(cellOf(card, 'gambling').score).toBeNull();
+   });
+
+   it('a 🎰 pre-screening line caps the number at 50, gives 50 alone, and never lowers it under another source', () => {
+      const line = '🎰 Gambling in their statement: TestGameZone ×4 (4 lines)';
+      const capped = build({
+         dossier: dossier({ prescreens: [graded({ flags: [line] })] }),
+         evidence: evidence({ statements: [statement()] })
+      });
+      expect(cellOf(capped, 'gambling')).toMatchObject({ score: 50, fact: 'Gambling in their statement: TestGameZone ×4 (4 lines)' });
+      const alone = build({ dossier: dossier({ prescreens: [graded({ flags: [line] })] }) });
+      expect(cellOf(alone, 'gambling').score).toBe(50);
+      const lower = build({
+         dossier: dossier({ prescreens: [graded({ flags: [line] })] }),
+         evidence: evidence({ statements: [statement({ bet_total_php: 500 })] })
+      });
+      expect(cellOf(lower, 'gambling').score).toBe(0);
+   });
+
+   it('a 🎰 line on a pre-screening that is not graded yet does not count', () => {
+      const card = build({
+         dossier: dossier({ prescreens: [graded({ status: 'sent', flags: ['🎰 Betting / game money in their answers: x'] })] })
+      });
+      expect(cellOf(card, 'gambling').score).toBeNull();
+   });
+
+   it('a betting app on the phone never changes the number, only adds to the line', () => {
+      const apps = row('apps', 'apps:recording', { status: 'read', via: 'recording', betting: ['TestBetApp'], games: [] });
+      const alone = build({ evidence: evidence({ rows: [apps] }) });
+      expect(cellOf(alone, 'gambling')).toMatchObject({
+         score: null,
+         fact: 'No money history read yet · betting app on phone: TestBetApp'
+      });
+      const clean = build({ evidence: evidence({ rows: [apps], statements: [statement()] }) });
+      expect(cellOf(clean, 'gambling')).toMatchObject({
+         score: 100,
+         fact: 'None found in a month or more of money history · betting app on phone: TestBetApp'
+      });
+   });
+});
+
+describe('must 2: job and income held (proposed points)', () => {
+   const payslip = dossierDoc({ metrics: { net_pay: 18_000 } });
+
+   it('nothing said and no paper = null', () => {
+      expect(cellOf(build(), 'job')).toMatchObject({ score: null, fact: 'No job or income given yet', isNew: true });
+   });
+
+   it('said only = 30; a paper says it = 50; pay seen landing = 70', () => {
+      const said = build({ dossier: dossier({}, { monthly_income: 18_000 }) });
+      expect(cellOf(said, 'job')).toMatchObject({
+         score: JOB_POINTS.statedOnly,
+         fact: 'time in this work not known · only said, no paper yet'
+      });
+      const says = build({ dossier: dossier({ income_docs: [payslip] }) });
+      expect(cellOf(says, 'job')).toMatchObject({ score: JOB_POINTS.paperSays, fact: 'time in this work not known · payslip says it' });
+      const lands = build({ dossier: dossier({ income_docs: [payslip] }), evidence: evidence({ statements: [statement()] }) });
+      expect(cellOf(lands, 'job')).toMatchObject({
+         score: JOB_POINTS.payLands,
+         fact: 'time in this work not known · payslip says it, pay seen landing'
+      });
+   });
+
+   it('numbers that do not add up (pay claim off) = 20', () => {
+      const card = build({
+         dossier: dossier({ income_docs: [dossierDoc({ metrics: { net_pay: 10_000 } })] }),
+         evidence: evidence({ prescreen: { intake: { band: 'b20' }, draft_intake: null, intake_reads: null } })
+      });
+      expect(cellOf(card, 'job')).toMatchObject({
+         score: JOB_POINTS.doesNotAddUp,
+         fact: 'time in this work not known · what they said and the papers do not add up'
+      });
+   });
+
+   it('time held: a paper’s 14 months (+20) wins over the tapped band', () => {
+      const card = build({
+         dossier: dossier({ income_docs: [payslip] }),
+         evidence: evidence({
+            statements: [statement()],
+            rows: [
+               row('job_start', 'job_start:band', { band: 'lt4' }),
+               row('job_start', 'job_start:paper', { months: 14, date: '2025-10-01' })
+            ]
+         })
+      });
+      expect(cellOf(card, 'job')).toMatchObject({ score: 90, fact: '14 months · payslip says it, pay seen landing' });
+   });
+
+   it('time held: 4 to 12 months tapped = +10', () => {
+      const card = build({
+         dossier: dossier({ income_docs: [payslip] }),
+         evidence: evidence({ rows: [row('job_start', 'job_start:band', { band: '4to12' })] })
+      });
+      expect(cellOf(card, 'job')).toMatchObject({ score: 60, fact: '4 to 12 months · payslip says it' });
+   });
+
+   it('under 4 months caps the total at 40 (tapped or printed on a paper)', () => {
+      const tapped = build({
+         dossier: dossier({ income_docs: [payslip] }),
+         evidence: evidence({ statements: [statement()], rows: [row('job_start', 'job_start:band', { band: 'lt4' })] })
+      });
+      expect(cellOf(tapped, 'job')).toMatchObject({
+         score: JOB_POINTS.under4Cap,
+         fact: 'under 4 months · payslip says it, pay seen landing'
+      });
+      const paper = build({
+         dossier: dossier({ income_docs: [payslip] }),
+         evidence: evidence({
+            statements: [statement()],
+            rows: [row('job_start', 'job_start:band', { band: 'gt12' }), row('job_start', 'job_start:paper', { months: 2 })]
+         })
+      });
+      expect(cellOf(paper, 'job')).toMatchObject({ score: 40, fact: '2 months, under 4 months · payslip says it, pay seen landing' });
+   });
+});
+
+describe('must 3: ambition', () => {
+   const sheet = (ambition: unknown) =>
+      dossier({
+         call_screenings: [{ answers: { ambition }, score: 4, created_at: iso(DAY) } as unknown as Dossier['call_screenings'][number]]
+      });
+
+   it('the host’s tap × 20, read from the newest call sheet', () => {
+      expect(cellOf(build({ dossier: sheet(4) }), 'ambition')).toMatchObject({
+         score: 80,
+         fact: 'Host tapped 4 of 5 · Working on it',
+         isNew: true
+      });
+      expect(cellOf(build({ dossier: sheet(1) }), 'ambition')).toMatchObject({ score: 20, fact: 'Host tapped 1 of 5 · No plan' });
+   });
+
+   it('not tapped (or nonsense) = null', () => {
+      expect(cellOf(build({ dossier: sheet(undefined) }), 'ambition')).toMatchObject({ score: null, fact: 'Host has not rated it yet' });
+      expect(cellOf(build({ dossier: sheet(7) }), 'ambition').score).toBeNull();
+   });
+
+   it('the open call sheet’s live tap wins; cleared there (null) means not rated even if one was saved', () => {
+      expect(cellOf(build({ dossier: sheet(2), ambitionOverride: 5 }), 'ambition').score).toBe(100);
+      expect(cellOf(build({ dossier: sheet(2), ambitionOverride: null }), 'ambition').score).toBeNull();
+      expect(cellOf(build({ dossier: sheet(2), ambitionOverride: undefined }), 'ambition').score).toBe(40);
+   });
+});
+
+describe('money', () => {
+   it('income proof: the document the Truth funnel reads (a decided one beats a newer undecided one; redos skipped)', () => {
+      const card = build({
+         incomeDocs: [
+            doc({ id: 'd3', verdict: 'resend', score: 10, created_at: iso(DAY) }),
+            doc({ id: 'd2', score: 55, created_at: iso(2 * DAY) }),
+            doc({ id: 'd1', score: 81, decision: 'approved', metrics: { net_pay: 18_000 }, created_at: iso(3 * DAY) })
+         ]
+      });
+      expect(cellOf(card, 'income_proof')).toMatchObject({ score: 81, fact: 'Payslip · team approved · ₱18,000/month' });
+   });
+
+   it('income proof: none = null; every send a redo = null; documents failing to load fall back to the dossier copy', () => {
+      expect(cellOf(build(), 'income_proof')).toMatchObject({ score: null, fact: 'No income document yet' });
+      expect(cellOf(build({ incomeDocs: [doc({ verdict: 'resend' })] }), 'income_proof')).toMatchObject({
+         score: null,
+         fact: '1 send, all asked to send again'
+      });
+      const fallback = build({ incomeDocs: null, dossier: dossier({ income_docs: [dossierDoc({ score: 66 })] }) });
+      expect(cellOf(fallback, 'income_proof').score).toBe(66);
+   });
+
+   it('story adds up: paper and money landing agree = 100', () => {
+      const card = build({
+         dossier: dossier({
+            income_docs: [
+               dossierDoc({ metrics: { net_pay: 18_000 } }),
+               dossierDoc({ doc_type: 'gcash_history', metrics: { pay: { monthly: 17_500 } } })
+            ]
+         })
+      });
+      expect(cellOf(card, 'adds_up')).toMatchObject({ score: 100, fact: 'The paper and the money landing agree' });
+   });
+
+   it('story adds up: the amounts disagree = 20; a payslip whose sum is wrong = 20', () => {
+      const apart = build({
+         dossier: dossier({
+            income_docs: [
+               dossierDoc({ metrics: { net_pay: 18_000 } }),
+               dossierDoc({ doc_type: 'gcash_history', metrics: { pay: { monthly: 9_000 } } })
+            ]
+         })
+      });
+      expect(cellOf(apart, 'adds_up')).toMatchObject({ score: 20, fact: 'Payslip says ₱18,000, the account shows ₱9,000 landing.' });
+      const scan: ScanRow = {
+         id: 's1',
+         origin: 'income_doc',
+         slot: null,
+         paths: ['test-user/payslip.pdf'],
+         doc_type: 'payslip',
+         readable: true,
+         facts: { payslip: { gross_pay: 20_000, net_pay: 18_000, total_deductions: 500, deductions: [] } },
+         model: null,
+         created_at: iso(DAY)
+      };
+      const badSum = build({ evidence: evidence({ scans: [scan] }) });
+      expect(cellOf(badSum, 'adds_up').score).toBe(20);
+   });
+
+   it('story adds up: not compared yet = null (a payslip alone)', () => {
+      expect(cellOf(build({ dossier: dossier({ income_docs: [dossierDoc()] }) }), 'adds_up').score).toBeNull();
+   });
+});
+
+describe('answers and call', () => {
+   it('recorded answers: the newest GRADED pre-screening, verdict and flag count', () => {
+      const card = build({
+         dossier: dossier({
+            prescreens: [graded({ status: 'open', score: null, created_at: iso(DAY) }), graded({ flags: ['talks fast'] })]
+         })
+      });
+      expect(cellOf(card, 'answers')).toMatchObject({ score: 78, fact: 'Good · 1 flag' });
+      expect(
+         cellOf(build({ dossier: dossier({ prescreens: [graded({ team_decision: 'not_fit', score: 30 })] }) }), 'answers')
+      ).toMatchObject({
+         score: 30,
+         fact: 'Not a fit · no flags'
+      });
+   });
+
+   it('recorded answers: none, or only one still open = null', () => {
+      expect(cellOf(build(), 'answers')).toMatchObject({ score: null, fact: 'No pre-screening yet' });
+      expect(cellOf(build({ dossier: dossier({ prescreens: [graded({ status: 'open', score: null })] }) }), 'answers')).toMatchObject({
+         score: null,
+         fact: 'Started, not graded yet'
+      });
+   });
+
+   const held = (score: number | null, riskLevel: string | null = null) =>
+      dossier({
+         call_screenings: [{ answers: {}, score, created_at: iso(DAY) } as unknown as Dossier['call_screenings'][number]],
+         call_transcripts: riskLevel ? [{ risk_level: riskLevel } as Dossier['call_transcripts'][number]] : []
+      });
+
+   it('call: host score n → (n − 1) × 25, capped by the AI’s risk (high 40, medium 69)', () => {
+      expect(cellOf(build({ dossier: held(5, 'low') }), 'call')).toMatchObject({ score: 100, fact: 'Host 5 of 5 · AI: low risk' });
+      expect(cellOf(build({ dossier: held(5, 'high') }), 'call')).toMatchObject({ score: 40, fact: 'Host 5 of 5 · AI: high risk' });
+      expect(cellOf(build({ dossier: held(4, 'medium') }), 'call').score).toBe(69);
+      expect(cellOf(build({ dossier: held(2, 'medium') }), 'call').score).toBe(25);
+      expect(cellOf(build({ dossier: held(3) }), 'call')).toMatchObject({ score: 50, fact: 'Host 3 of 5' });
+   });
+
+   it('call: an active no-show with no held call = 0; booked ahead or nothing = null', () => {
+      const noShow = dossier({ no_shows: [{ kind: 'no_show', recorded_at: iso(DAY), active: true }] });
+      expect(cellOf(build({ dossier: noShow }), 'call')).toMatchObject({ score: 0, fact: 'No-show' });
+      const old = dossier({ no_shows: [{ kind: 'no_show', recorded_at: iso(9 * DAY), active: false }] });
+      expect(cellOf(build({ dossier: old }), 'call').score).toBeNull();
+      const booked = dossier({}, { video_call_starts_at: '2026-12-14T03:00:00.000Z' });
+      expect(cellOf(build({ dossier: booked }), 'call')).toMatchObject({ score: null, fact: 'Booked Dec 14, 2026' });
+      expect(cellOf(build({ dossier: held(null) }), 'call').score).toBeNull();
+   });
+});
+
+describe('real person', () => {
+   it('ID and face: the Truth funnel’s real-person layer (proven 100, check 60, flag 0, none null)', () => {
+      const proven = dossier({}, { is_didit: 'ACTIVE', messenger_verified_at: iso(DAY) });
+      expect(cellOf(build({ dossier: proven }), 'identity')).toMatchObject({ score: 100, fact: 'ID ✓ · Facebook ✓' });
+      expect(cellOf(build({ dossier: dossier({}, { is_didit: 'ACTIVE' }) }), 'identity').score).toBe(60);
+      const declined = dossier({ kyc_declines: [{ kind: 'id', declined_at: iso(DAY), voided_at: null }] });
+      expect(cellOf(build({ dossier: declined }), 'identity').score).toBe(0);
+      expect(cellOf(build(), 'identity').score).toBeNull();
+   });
+
+   it('other accounts: any stop = 0; −20 a watch, never under 40; all clear = 100; no risk checks = null', () => {
+      const ok = ACCOUNT_CHECKS.map((k) => check(k, 'ok'));
+      expect(cellOf(build({ risk: risk(ok) }), 'accounts')).toMatchObject({ score: 100, fact: 'Nothing shared with another account' });
+      expect(
+         cellOf(build({ risk: risk([...ok.slice(1), check('shared', 'stop', ['Same phone as a test account'])]) }), 'accounts')
+      ).toMatchObject({
+         score: 0,
+         fact: 'Same phone as a test account'
+      });
+      const twoWatch = [check('shared', 'watch', ['Same home internet']), check('device', 'watch'), check('mule', 'ok')];
+      expect(cellOf(build({ risk: risk(twoWatch) }), 'accounts')).toMatchObject({ score: 60, fact: 'Same home internet' });
+      const fourWatch = ['shared', 'linked_bad', 'linked_new', 'device'].map((k) => check(k, 'watch'));
+      expect(cellOf(build({ risk: risk(fourWatch) }), 'accounts').score).toBe(40);
+      expect(cellOf(build({ risk: null }), 'accounts')).toMatchObject({ score: null, fact: 'Risk check did not load' });
+      // A check the card does not read (the AI read) never moves it.
+      expect(cellOf(build({ risk: risk([...ok, check('ai_read', 'stop')]) }), 'accounts').score).toBe(100);
+   });
+
+   it('fraud signals: 100 minus the risk score; no score = null', () => {
+      expect(cellOf(build({ dossier: dossier({}, { current_risk_score: 12, current_risk_band: 'Low' }) }), 'fraud')).toMatchObject({
+         score: 88,
+         fact: 'Risk score 12 (Low)'
+      });
+      expect(cellOf(build({ dossier: dossier({}, { current_risk_score: 0 }) }), 'fraud').score).toBe(100);
+      expect(cellOf(build(), 'fraud').score).toBeNull();
+   });
+});
+
+describe('track record', () => {
+   const six = [
+      paidOnTime('l1', '2026-07-01T00:00:00Z', '2026-07-30', '2026-07-28T02:00:00Z'),
+      paidOnTime('l2', '2026-08-01T00:00:00Z', '2026-08-30', '2026-08-28T02:00:00Z'),
+      paidOnTime('l3', '2026-09-01T00:00:00Z', '2026-09-30', '2026-09-28T02:00:00Z'),
+      paidOnTime('l4', '2026-10-01T00:00:00Z', '2026-10-30', '2026-10-28T02:00:00Z'),
+      paidOnTime('l5', '2026-10-15T00:00:00Z', '2026-11-13', '2026-11-11T02:00:00Z'),
+      // Paid 3 days after the due day: late.
+      paidOnTime('l6', '2026-11-15T00:00:00Z', '2026-12-01', '2026-12-04T02:00:00Z')
+   ];
+
+   it('repays on time: on time ÷ (on time + late)', () => {
+      const card = build({ dossier: dossier({ loans: six }) });
+      expect(cellOf(card, 'repays')).toMatchObject({ score: 83, fact: '5 of 6 on time · pays 1d early' });
+   });
+
+   it('any loan overdue right now = 0', () => {
+      const overdue = loan('l7', { created_at: '2026-11-20T00:00:00Z', funded_at: '2026-11-20T00:00:00Z', due_date: '2026-12-10' });
+      expect(cellOf(build({ dossier: dossier({ loans: [...six, overdue] }) }), 'repays')).toMatchObject({
+         score: 0,
+         fact: '1 overdue now · 5 of 6 on time'
+      });
+   });
+
+   it('no loans = null; only an open first loan = null', () => {
+      expect(cellOf(build(), 'repays')).toMatchObject({ score: null, fact: 'No loans yet' });
+      const open = loan('l1', { created_at: '2026-12-01T00:00:00Z', funded_at: '2026-12-01T00:00:00Z', due_date: '2026-12-30' });
+      expect(cellOf(build({ dossier: dossier({ loans: [open] }) }), 'repays')).toMatchObject({ score: null, fact: 'First loan open' });
+   });
+
+   it('last 5 loans: newest last, refunded and requested skipped, empty slots after', () => {
+      const open = loan('l8', { created_at: '2026-12-05T00:00:00Z', funded_at: '2026-12-05T00:00:00Z', due_date: '2026-12-30' });
+      const refunded = loan('l9', { refunded_at: '2026-12-06T00:00:00Z', created_at: '2026-12-06T00:00:00Z' });
+      expect(lastFive(dossier({ loans: [...six, open, refunded] }), NOW).map((x) => x.outcome)).toEqual([
+         'on_time',
+         'on_time',
+         'on_time',
+         'late',
+         'open'
+      ]);
+      expect(lastFive(dossier({ loans: six.slice(0, 2) }), NOW).map((x) => x.outcome)).toEqual(['on_time', 'on_time', null, null, null]);
+   });
+});
+
+describe('polygon', () => {
+   it('axisPoint: the first axis straight up, then clockwise', () => {
+      expect(axisPoint(0, 4, 100, 100, 50)).toEqual({ x: 100, y: 50 });
+      expect(axisPoint(1, 4, 100, 100, 50)).toEqual({ x: 150, y: 100 });
+      expect(axisPoint(2, 4, 100, 100, 50)).toEqual({ x: 100, y: 150 });
+      expect(axisPoint(3, 4, 100, 100, 50)).toEqual({ x: 50, y: 100 });
+   });
+
+   it('polygonPoints: each value along its axis, nulls skipped (not drawn at 0)', () => {
+      expect(polygonPoints([100, 50, null, 0], 100, 100, 50)).toEqual([
+         { i: 0, x: 100, y: 50 },
+         { i: 1, x: 125, y: 100 },
+         { i: 3, x: 100, y: 100 }
+      ]);
+      expect(polygonPoints([null, null], 0, 0, 10)).toEqual([]);
+   });
+
+   it('seven axes in order; Real person = the lower of ID and other accounts, ignoring a missing one', () => {
+      const d = dossier({}, { is_didit: 'ACTIVE', messenger_verified_at: iso(DAY) });
+      const card = build({ dossier: d, risk: risk([check('shared', 'watch', ['Same home internet'])]) });
+      expect(card.axes.map((a) => a.label)).toEqual([
+         'Income proof',
+         'Job held',
+         'No gambling',
+         'Ambition',
+         'Answers',
+         'Real person',
+         'Repayment'
+      ]);
+      // identity: the shared watch makes the funnel's layer "check" (60); accounts 80 → the lower, 60.
+      expect(card.axes.find((a) => a.key === 'real_person')?.value).toBe(60);
+      const idOnly = build({ dossier: d, risk: null });
+      expect(idOnly.axes.find((a) => a.key === 'real_person')?.value).toBe(100);
+   });
+});
+
+describe('header', () => {
+   it('a weak must hides "Go" (card only); Careful and Stop still show beside it', () => {
+      const gambler = { evidence: evidence({ statements: [statement({ bet_total_php: 900, bet_names: ['TestBingo'] })] }) };
+      const go = build({ ...gambler, risk: risk([], 'go') });
+      expect(cellOf(go, 'gambling').score).toBe(0);
+      expect(go.verdict).toBe('go');
+      expect(go.showVerdict).toBe(false);
+      expect(weakMustText(go.weakMusts)).toBe('Weak must: No gambling');
+      const careful = build({ ...gambler, risk: risk([], 'careful') });
+      expect(careful.showVerdict).toBe(true);
+      expect(build({ risk: risk([], 'go') }).showVerdict).toBe(true);
+   });
+
+   it('several weak musts are listed together', () => {
+      const d = dossier({
+         call_screenings: [{ answers: { ambition: 1 }, created_at: iso(DAY) } as unknown as Dossier['call_screenings'][number]]
+      });
+      const card = build({ dossier: d, evidence: evidence({ statements: [statement({ bet_total_php: 900 })] }) });
+      expect(weakMustText(card.weakMusts)).toBe('Weak musts: No gambling, Ambition');
+      expect(weakMustText([])).toBeNull();
+   });
+
+   it('no risk checks = no verdict chip', () => {
+      expect(build({ risk: null }).verdict).toBeNull();
+   });
+
+   it('name, then job title · joined … · loans; the call sheet’s job when the profile has none', () => {
+      const card = build({
+         dossier: dossier(
+            { loans: [paidOnTime('l1', '2026-11-01T00:00:00Z', '2026-11-30', '2026-11-29T00:00:00Z')] },
+            { profession: 'Test rider' }
+         )
+      });
+      expect(card.line).toBe('Test rider · joined 3 weeks ago · 1 loan');
+      const fromCall = build({
+         dossier: dossier({
+            call_screenings: [{ answers: { role: 'Test cashier' }, created_at: iso(DAY) } as unknown as Dossier['call_screenings'][number]]
+         })
+      });
+      expect(fromCall.line.startsWith('Test cashier · ')).toBe(true);
+   });
+
+   it('N of M numbers seen counts the scored cells', () => {
+      const d = dossier(
+         {
+            income_docs: [dossierDoc()],
+            prescreens: [graded()],
+            call_screenings: [{ answers: { ambition: 3 }, score: 4, created_at: iso(DAY) } as unknown as Dossier['call_screenings'][number]]
+         },
+         { is_didit: 'ACTIVE', messenger_verified_at: iso(DAY), current_risk_score: 20, current_risk_band: 'Low' }
+      );
+      const card = build({
+         dossier: d,
+         incomeDocs: [doc()],
+         evidence: evidence({ statements: [statement()] }),
+         risk: risk(ACCOUNT_CHECKS.map((k) => check(k, 'ok')))
+      });
+      // Everything but "story adds up" (a payslip and a statement can't be compared: no pay figure on the statement)
+      // and "repays" (no loans yet).
+      expect(card.cells.filter((c) => c.score === null).map((c) => c.key)).toEqual(['adds_up', 'repays']);
+      expect(seenText(card.seen)).toBe('9 of 11 numbers seen');
+   });
+});
+
+describe('small helpers', () => {
+   it('stripEmoji only takes a leading emoji', () => {
+      expect(stripEmoji('🎰 Gambling in the history')).toBe('Gambling in the history');
+      expect(stripEmoji('⚠️ Watch this')).toBe('Watch this');
+      expect(stripEmoji('3 lines 🎰')).toBe('3 lines 🎰');
+   });
+
+   it('agoText', () => {
+      expect(agoText(iso(2 * 3_600_000), NOW)).toBe('today');
+      expect(agoText(iso(DAY), NOW)).toBe('1 day ago');
+      expect(agoText(iso(21 * DAY), NOW)).toBe('3 weeks ago');
+      expect(agoText(iso(200 * DAY), NOW)).toBe('6 months ago');
+      expect(agoText(iso(800 * DAY), NOW)).toBe('2 years ago');
+      expect(agoText(null, NOW)).toBeNull();
+   });
+});
+
+describe('withMetrics', () => {
+   const send = {
+      id: 'd1',
+      created_at: '2026-12-01T03:04:05.12+00:00',
+      score: 70,
+      risk: null,
+      flags: [],
+      verdict: 'looks_good',
+      decision: null,
+      doc_type: 'payslip'
+   };
+   it('matches the dossier copy by instant even when the timestamp is written differently', () => {
+      const out = withMetrics([send], [{ created_at: '2026-12-01T10:04:05.120000+07:00', metrics: { net_pay: 15000 } }]);
+      expect(out[0].metrics).toEqual({ net_pay: 15000 });
+      expect(out[0].flags).toEqual([]);
+   });
+   it('leaves metrics empty when the dossier has no copy of that send', () => {
+      expect(withMetrics([send], [{ created_at: '2026-12-02T00:00:00Z', metrics: { net_pay: 1 } }])[0].metrics).toBeNull();
+      expect(withMetrics([send], null)[0].metrics).toBeNull();
+   });
+});
