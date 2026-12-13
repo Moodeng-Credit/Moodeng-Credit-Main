@@ -578,8 +578,8 @@ describe('AI reads (public.borrower_ai_reads): used only where nobody tapped, ne
          ...over
       });
 
-   it('the rules version went up for the AI reads', () => {
-      expect(SCORECARD_RULES_VERSION).toBe(2);
+   it('the rules version went up (AI reads = 2, overdue counts once = 3)', () => {
+      expect(SCORECARD_RULES_VERSION).toBe(3);
    });
 
    it('ambition: no host tap, AI read 2 = 40, labelled with the quote, and NOT a weak must', () => {
@@ -885,11 +885,16 @@ describe('track record', () => {
       expect(cellOf(card, 'repays')).toMatchObject({ score: 83, fact: '5 of 6 on time · pays 1d early' });
    });
 
-   it('any loan overdue right now = 0', () => {
+   it('a loan overdue right now counts as one missed loan against the history, not as 0', () => {
       const overdue = loan('l7', { created_at: '2026-11-20T00:00:00Z', funded_at: '2026-11-20T00:00:00Z', due_date: '2026-12-10' });
       expect(cellOf(build({ dossier: dossier({ loans: [...six, overdue] }) }), 'repays')).toMatchObject({
+         score: 71,
+         fact: '5 of 7 on time · 1 overdue now'
+      });
+      // Only loan ever is overdue: 0 of 1.
+      expect(cellOf(build({ dossier: dossier({ loans: [overdue] }) }), 'repays')).toMatchObject({
          score: 0,
-         fact: '1 overdue now · 5 of 6 on time'
+         fact: '0 of 1 on time · 1 overdue now'
       });
    });
 
