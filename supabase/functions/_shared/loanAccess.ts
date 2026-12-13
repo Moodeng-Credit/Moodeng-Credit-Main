@@ -945,7 +945,8 @@ export const rejectUser = async (
  * No new loans for someone we already approved or lent to (George 2026-12-13: gambling in their history, "if
  * someone wants a new loan"). rejectUser never undoes an approval; this does, on purpose: loan access goes to
  * 'rejected' (the loans insert then refuses a new request), with the reason on the user. Their open loan is not
- * touched: they are told it stays the same and to repay it. /reopen undoes it. No change when already rejected.
+ * touched: they are told it stays the same and to repay it. /reopen then /approve undoes it (reopen also
+ * stops the rule from firing on them again). No change when already rejected.
  */
 export const stopNewLoans = async (
    svc: SupabaseClient,

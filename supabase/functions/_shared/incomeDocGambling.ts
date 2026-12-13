@@ -8,7 +8,7 @@
 //                                      not why. /reopen undoes it.
 //   Approved, or has a funded loan   → no new loans (loanAccess.stopNewLoans): loan access goes to rejected, so a
 //                                      new request is refused. Their open loan is not touched; they are told it
-//                                      stays the same and to repay it. /reopen undoes it.
+//                                      stays the same and to repay it. /reopen then /approve undoes it.
 //   Already rejected / blocked       → nothing (the card says so already).
 //   Let back in by the team          → never automatic again (/reopen or ✅ Approve after all stamp
 //                                      linked_account_alerts.team_cleared_at, as for call strikes and linked
@@ -82,7 +82,7 @@ export const gamblingRejectLine = (
    if (done === 'rejected')
       return `🤖 Rejected automatically: gambling in their ${where}. They were told their application is closed (not why).\nWrong? /reopen ${handle}`;
    if (done === 'stopped')
-      return `🤖 No new loans, automatically: gambling in their ${where}, and they ${fundedLoans > 0 ? 'already have a funded loan' : 'were already approved'}. They were told we can't offer a new loan (not why)${owing ? ', and to repay the loan they have' : ''}. Their open loan is not touched.\nWrong? /reopen ${handle}`;
+      return `🤖 No new loans, automatically: gambling in their ${where}, and they ${fundedLoans > 0 ? 'already have a funded loan' : 'were already approved'}. They were told we can't offer a new loan (not why)${owing ? ', and to repay the loan they have' : ''}. Their open loan is not touched.\nWrong? /reopen ${handle} then /approve ${handle}`;
    if (done === 'observed') return `👀 Gambling in their ${where}: would be turned down automatically (observe only, nothing done).`;
    return `⚠️ Gambling in their ${where}, but they were let back in by the team: NOT turned down automatically. You decide.`;
 };

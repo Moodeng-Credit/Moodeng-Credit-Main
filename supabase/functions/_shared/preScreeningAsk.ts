@@ -38,7 +38,7 @@ import { isOnLinkedHold } from './linkedHoldGate.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
 import { askOtherHalves, startPayslipRead } from './prescreenPayslip.ts';
-import { applyPreScreeningDecision, autoDeclineForCosts, autoRejectPreScreening } from './preScreeningDecision.ts';
+import { applyPreScreeningDecision, autoDeclineForCosts, autoRejectPreScreening, GAMBLING_NOT_FIT_BY } from './preScreeningDecision.ts';
 import {
    aiMadeEvidence,
    answerPhotos,
@@ -652,8 +652,6 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
  */
 export const listedGamblingNames = (g: StatementGambling | null | undefined, merchants: readonly string[]): string[] =>
    !g?.count ? [] : (g.names ?? []).filter((n) => n?.name && matchGambling(n.name, merchants)).map((n) => n.name);
-
-export const GAMBLING_NOT_FIT_BY = 'auto: gambling in their history';
 
 /**
  * Listed gambling names in the history they sent with pre-screening → turned down automatically (George
