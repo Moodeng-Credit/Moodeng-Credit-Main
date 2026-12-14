@@ -87,6 +87,72 @@ export const limitEarnedWhatsAppLine = (amount: number, lang: LimitUpLang, sourc
       : `A credit limit increase of ${usdc(amount)} is waiting for you. Open moodeng.app/dashboard and tap Claim`;
 };
 
+// ── The raise waits for PROOF (raise_needs_proof, migrations 20261214130000 + 20261214140000) ──
+// A borrower whose raise is held until proof is on file must not be told "Tap to claim": there is nothing to tap.
+// The message names exactly what is still missing (the same three things as the raise card's buttons), or
+// "your income proof" when one proof is asked. `need` comes from public.raise_proof_for_message.
+export type ProofPart = 'payslip' | 'earnings' | 'history' | 'bill';
+export type ProofNeed = { missing: ProofPart[] };
+/** The server's answer -> what to ask for, or null when the raise can be claimed (or the answer is unreadable). Pure. */
+export const proofNeedOf = (raw: unknown): ProofNeed | null => {
+   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+   const r = raw as { state?: unknown; parts?: unknown };
+   if (r.state !== 'send' && r.state !== 'checking') return null;
+   const p = r.parts && typeof r.parts === 'object' && !Array.isArray(r.parts) ? (r.parts as Record<string, unknown>) : null;
+   if (!p || typeof p.income !== 'boolean' || typeof p.history !== 'boolean' || typeof p.bill !== 'boolean') return { missing: [] };
+   const missing: ProofPart[] = [];
+   if (!p.income) missing.push(p.income_kind === 'earnings' ? 'earnings' : 'payslip');
+   if (!p.history) missing.push('history');
+   if (!p.bill) missing.push('bill');
+   return { missing };
+};
+const PART_WORDS: Record<LimitUpLang, Record<ProofPart, string>> = {
+   en: { payslip: 'payslip', earnings: 'earnings screen', history: 'GCash history', bill: 'electric bill' },
+   fil: { payslip: 'payslip', earnings: 'earnings screen', history: 'GCash history', bill: 'electric bill' }
+};
+const listOf = (words: string[], and: string) =>
+   words.length <= 1 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} ${and} ${words[words.length - 1]}`;
+/** "Send your GCash history and electric bill to get it" (no full stop, no link). Pure. */
+export const proofAskLine = (need: ProofNeed, lang: LimitUpLang) => {
+   const what = need.missing.length
+      ? listOf(need.missing.map((part) => PART_WORDS[lang][part]), lang === 'fil' ? 'at' : 'and')
+      : lang === 'fil'
+        ? 'patunay ng kita'
+        : 'income proof';
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+   return lang === 'fil' ? `I-send ang ${what} mo para makuha ito` : `Send your ${what} to get it`;
+};
+/** Messenger free text for a raise that waits for proof. */
+export const limitEarnedProofMessengerText = (name: string, amount: number, lang: LimitUpLang, need: ProofNeed, source?: string | null) => {
+   const ask = `${proofAskLine(need, lang)}: ${CLAIM_URL}`;
+   if (source === 'repay')
+      return lang === 'fil'
+         ? // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+           `🎁 Salamat sa pagbabayad, ${name}! Naghihintay ang +${money(amount)} mo. ${ask}`
+         : `🎁 Thank you for paying, ${name}! Your +${money(amount)} is waiting. ${ask}`;
+   if (source === 'streak')
+      return lang === 'fil'
+         ? // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+           `🎁 3 beses on time, ${name}! Naghihintay ang dagdag mong +${money(amount)}. ${ask}`
+         : `🎁 3 on time, ${name}! Your extra +${money(amount)} is waiting. ${ask}`;
+   return lang === 'fil' ? `🎁 ${name}, naghihintay ang +${money(amount)} mo. ${ask}` : `🎁 ${name}, your +${money(amount)} is waiting. ${ask}`;
+};
+/** {{2}} of moodeng_follow_up for a raise that waits for proof (no "$", no name, no emoji). */
+export const limitEarnedProofWhatsAppLine = (amount: number, lang: LimitUpLang, need: ProofNeed, source?: string | null) => {
+   const ask = `${proofAskLine(need, lang)} ${lang === 'fil' ? 'sa' : 'at'} moodeng.app/dashboard`;
+   if (source === 'repay')
+      return lang === 'fil'
+         ? `Salamat sa pagbabayad! Naghihintay ang +${usdc(amount)} mo. ${ask}` // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+         : `Thank you for paying! Your +${usdc(amount)} is waiting. ${ask}`;
+   if (source === 'streak')
+      return lang === 'fil'
+         ? `3 beses on time! Naghihintay ang dagdag mong +${usdc(amount)}. ${ask}` // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+         : `3 on time! Your extra +${usdc(amount)} is waiting. ${ask}`;
+   return lang === 'fil'
+      ? `May naghihintay kang dagdag sa credit limit: ${usdc(amount)}. ${ask}` // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      : `A credit limit increase of ${usdc(amount)} is waiting for you. ${ask}`;
+};
+
 // ── "Your raise is waiting": ONE channel, ONCE per earned raise (review 2026-11-30, S10) ──
 // Messenger when it can be delivered (inside Meta's 24-hour window), else WhatsApp. Never both.
 // Our own reading of the window decides the order (`messengerOpen`): open -> Messenger first (WhatsApp only

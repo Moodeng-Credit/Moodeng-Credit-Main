@@ -8,10 +8,13 @@ import { postDiscord } from '../_shared/discord.ts';
 import {
    limitEarnedMessengerText,
    limitEarnedWhatsAppLine,
+   limitEarnedProofMessengerText,
+   limitEarnedProofWhatsAppLine,
    limitUpFirstName,
    limitUpLang,
    limitUpMessengerText,
    limitUpWhatsAppLine,
+   proofNeedOf,
    sendLimitEarnedOnce,
    spinReadyMessengerText,
    spinReadyWhatsAppLine
@@ -617,6 +620,11 @@ serve(async (req) => {
          if (claim.claimed_at) return json({ ok: false, reason: 'already_claimed' });
          // A won spin: "your spin is ready" (the wheel shows the amount; the claim button comes after it).
          const fromSpin = claim.source === 'spin';
+         // The raise waits for proof (raise_needs_proof): say what to send, never "Tap to claim". A failed read
+         // = the words as before.
+         const { data: proofRaw, error: proofError } = await svc.rpc('raise_proof_for_message', { p_user: user.id });
+         if (proofError) console.warn('[admin-messenger] limit_up claim: proof not read:', proofError.message);
+         const proofNeed = proofError ? null : proofNeedOf(proofRaw);
          const reservedAt = new Date().toISOString();
          // ONE channel (Messenger inside its 24-hour window, else WhatsApp) and ONCE per earned raise: the
          // claim row is reserved before anything is sent (sendLimitEarnedOnce, _shared/limitUpMessage.ts).
@@ -651,7 +659,11 @@ serve(async (req) => {
                        // Outside 24h there is no approved template for "waiting to claim" (moodeng_limit_up says the
                        // limit HAS been updated, which is not true yet): WhatsApp carries it then.
                        const sent = await sendMessengerMessage(resolved.id, {
-                          text: fromSpin ? spinReadyMessengerText(name, lang) : limitEarnedMessengerText(name, amount, lang, claim.source)
+                          text: fromSpin
+                             ? spinReadyMessengerText(name, lang)
+                             : proofNeed
+                               ? limitEarnedProofMessengerText(name, amount, lang, proofNeed, claim.source)
+                               : limitEarnedMessengerText(name, amount, lang, claim.source)
                        });
                        return sent.ok ? { ok: true } : { ok: false, reason: sent.reason };
                     }
@@ -671,7 +683,13 @@ serve(async (req) => {
                                 language: FOLLOW_UP_TEMPLATE.language,
                                 params: [
                                    cleanTemplateParam(name),
-                                   cleanTemplateParam(fromSpin ? spinReadyWhatsAppLine(lang) : limitEarnedWhatsAppLine(amount, lang, claim.source))
+                                   cleanTemplateParam(
+                                      fromSpin
+                                         ? spinReadyWhatsAppLine(lang)
+                                         : proofNeed
+                                           ? limitEarnedProofWhatsAppLine(amount, lang, proofNeed, claim.source)
+                                           : limitEarnedWhatsAppLine(amount, lang, claim.source)
+                                   )
                                 ]
                              }
                           );
@@ -692,7 +710,7 @@ serve(async (req) => {
          const who = user.username ? `@${user.username}` : user.id;
          await postDiscord(
             {
-               content: `🎁 Earned +$${amount}${fromSpin ? ' (spin)' : ''}, waiting to be claimed, for ${who}${user.is_test ? ' (test)' : ''}. Messenger: ${messenger} · WhatsApp: ${whatsapp}`
+               content: `🎁 Earned +$${amount}${fromSpin ? ' (spin)' : ''}, waiting ${proofNeed ? 'for proof' : 'to be claimed'}, for ${who}${user.is_test ? ' (test)' : ''}. Messenger: ${messenger} · WhatsApp: ${whatsapp}`
             },
             { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] }
          );
