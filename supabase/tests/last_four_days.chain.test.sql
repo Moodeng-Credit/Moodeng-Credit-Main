@@ -10,7 +10,7 @@
 --   A  the switch: missing / junk = off, and with it off a repayment in the 2nd half is the step, CLAIMED, as before
 --   B  switch on, a loan funded BEFORE it: the 2nd half, claimed, as before
 --   C  switch on, a loan funded from it: the edge at 00:00 four days before the due day; the step LANDS
---   D  tiers 2 to 5, the ceiling, the month, grace, late, under 7 days, a short loan, tier 1, a legacy joiner
+--   D  tiers 4 and 5 on the rule, tiers 2 and 3 NOT on it (as before), the ceiling, the month, grace, late, under 7 days, a short loan, tier 1, a legacy joiner
 --   E  cannot land (overdue elsewhere): it waits to be claimed and they are told so
 --   F  the same loan again: "already"; the month is charged once
 --   G  the Pandesal spin after a repayment (app_private.daily_early_loan, app_private.daily_spin_at)
@@ -191,15 +191,34 @@ select pg_temp.check('C7: late in the evening of the due day: on time, it lands'
 select pg_temp.person(30, 10, 'g2');
 select pg_temp.loan(30, 30, (select f from t0), pg_temp.day(30), pg_temp.at(27));
 insert into seen select 'D g2', pg_temp.grow(30);
-select pg_temp.check('D1: tier 2: +$2 lands ($10 -> $12)',
-  (select (v->>'auto')::boolean and (v->>'to_limit')::numeric = 12 from seen where k = 'D g2') and pg_temp.cs(30) = 12,
+select pg_temp.check('D1: tier 2 is NOT on the rule: +$2 is earned and CLAIMED as before ($10 stays, $2 waits), not automatic',
+  (select v->>'kind' = 'full' and (v->>'to_limit')::numeric = 12 and (v->>'claim')::boolean and not (v ? 'auto') from seen where k = 'D g2')
+  and pg_temp.cs(30) = 10 and pg_temp.waiting(30) = 2
+  and (select not app_private.loan_on_last4(l) and app_private.loan_full_from_at(l) = app_private.loan_reward_from_at(l) from public.loans l where l.id = pg_temp.l(30)),
   (select v::text from seen where k = 'D g2'));
 select pg_temp.person(31, 15, 'g3');
 select pg_temp.loan(31, 31, (select f from t0), pg_temp.day(30), pg_temp.at(27));
 insert into seen select 'D g3', pg_temp.grow(31);
-select pg_temp.check('D2: tier 3: +$5 lands ($15 -> $20)',
-  (select (v->>'auto')::boolean and (v->>'to_limit')::numeric = 20 from seen where k = 'D g3') and pg_temp.cs(31) = 20,
+select pg_temp.check('D2: tier 3 is NOT on the rule: +$5 is earned and CLAIMED as before, not automatic',
+  (select v->>'kind' = 'full' and (v->>'to_limit')::numeric = 20 and (v->>'claim')::boolean and not (v ? 'auto') from seen where k = 'D g3')
+  and pg_temp.cs(31) = 15 and pg_temp.waiting(31) = 5,
   (select v::text from seen where k = 'D g3'));
+-- tier 3, repaid on day 20: the 2nd half, before the last four days
+select pg_temp.person(43, 15, 'g3');
+select pg_temp.loan(43, 43, (select f from t0), pg_temp.day(30), pg_temp.at(20));
+insert into seen select 'D g3 half', pg_temp.grow(43);
+select pg_temp.check('D2b: tier 3 repaying in the 2nd half (day 20) still earns the full step, as before',
+  (select v->>'kind' = 'full' and (v->>'to_limit')::numeric = 20 and (v->>'claim')::boolean from seen where k = 'D g3 half') and pg_temp.waiting(43) = 5,
+  (select v::text from seen where k = 'D g3 half'));
+select pg_temp.check('D2c: and that loan earns no extra Pandesal spin from this rule',
+  app_private.daily_early_loan(pg_temp.u(43), pg_temp.at(20, '13:00')) is null);
+-- tier 4, the same day 20: on the rule, so only the spin
+select pg_temp.person(44, 15, 'g4');
+select pg_temp.loan(44, 44, (select f from t0), pg_temp.day(30), pg_temp.at(20));
+insert into seen select 'D g4 half', pg_temp.grow(44);
+select pg_temp.check('D2d: tier 4 repaying on that same day 20 is before its last four days: the spin, not the step',
+  (select v->>'kind' is distinct from 'full' and not coalesce((v->>'auto')::boolean, false) from seen where k = 'D g4 half') and pg_temp.cs(44) = 15,
+  (select v::text from seen where k = 'D g4 half'));
 select pg_temp.person(32, 15, 'g5');
 select pg_temp.loan(32, 32, (select f from t0), pg_temp.day(30), pg_temp.at(27));
 insert into seen select 'D g5', pg_temp.grow(32);
@@ -207,15 +226,15 @@ select pg_temp.check('D3: tier 5: +$10 lands ($15 -> $25)',
   (select (v->>'auto')::boolean and (v->>'to_limit')::numeric = 25 from seen where k = 'D g5') and pg_temp.cs(32) = 25,
   (select v::text from seen where k = 'D g5'));
 
-select pg_temp.person(33, 33, 'g3');
+select pg_temp.person(33, 58, 'g4');
 select pg_temp.loan(33, 33, (select f from t0), pg_temp.day(30), pg_temp.at(27));
 insert into seen select 'D top', pg_temp.grow(33);
-select pg_temp.check('D4: two dollars under the top: only $2 lands ($33 -> $35), never past the top',
-  (select (v->>'auto')::boolean and (v->>'to_limit')::numeric = 35 from seen where k = 'D top') and pg_temp.cs(33) = 35 and pg_temp.waiting(33) = 0,
+select pg_temp.check('D4: two dollars under the top: only $2 lands ($58 -> $60), never past the top',
+  (select (v->>'auto')::boolean and (v->>'to_limit')::numeric = 60 from seen where k = 'D top') and pg_temp.cs(33) = 60 and pg_temp.waiting(33) = 0,
   (select v::text from seen where k = 'D top'));
 
-select pg_temp.person(34, 20, 'g3');
-insert into public.limit_budget_extras (user_id, kind, amount, ref, created_at) values (pg_temp.u(34), 'admin', 5, gen_random_uuid(), pg_temp.at(20));
+select pg_temp.person(34, 20, 'g4');
+insert into public.limit_budget_extras (user_id, kind, amount, ref, created_at) values (pg_temp.u(34), 'admin', 10, gen_random_uuid(), pg_temp.at(20));
 select pg_temp.loan(34, 34, (select f from t0), pg_temp.day(30), pg_temp.at(27));
 insert into seen select 'D month', pg_temp.grow(34);
 select pg_temp.check('D5: the month already used up: nothing (reason budget), the limit stays',

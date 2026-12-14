@@ -27,23 +27,32 @@ describe('the last four days: the date', () => {
 
    it('on: from 00:00 (loan zone) four days before the due day', () => {
       // 2027-01-15 00:00 Manila = 2027-01-14 16:00 UTC
-      expect(server.fullRaiseFromAt(FUNDED, DUE, ZONE, ON)?.toISOString()).toBe('2027-01-14T16:00:00.000Z');
+      expect(server.fullRaiseFromAt(FUNDED, DUE, ZONE, 'g4', ON)?.toISOString()).toBe('2027-01-14T16:00:00.000Z');
    });
 
    it('on: a loan funded before the switch keeps its 2nd half', () => {
       const before = '2026-12-18T02:00:00Z';
-      expect(server.fullRaiseFromAt(before, DUE, ZONE, ON)?.toISOString()).toBe(server.secondHalfStartAt(before, DUE, ZONE)?.toISOString());
+      expect(server.fullRaiseFromAt(before, DUE, ZONE, 'g4', ON)?.toISOString()).toBe(server.secondHalfStartAt(before, DUE, ZONE)?.toISOString());
    });
 
    it('on: a short loan is never sooner than its 2nd half', () => {
       const due6 = '2026-12-26T00:00:00Z';
       const half = server.secondHalfStartAt(FUNDED, due6, ZONE);
-      expect(server.fullRaiseFromAt(FUNDED, due6, ZONE, ON)?.getTime()).toBe(half?.getTime());
+      expect(server.fullRaiseFromAt(FUNDED, due6, ZONE, 'g4', ON)?.getTime()).toBe(half?.getTime());
+   });
+
+   it('on: only tiers 4 and 5; tiers 2 and 3, an unknown tier and no tier keep the 2nd half', () => {
+      const half = server.secondHalfStartAt(FUNDED, DUE, ZONE)?.toISOString();
+      expect(server.FULL_LAST_GROUPS).toEqual(['g4', 'g5']);
+      expect(server.fullRaiseFromAt(FUNDED, DUE, ZONE, 'g5', ON)?.toISOString()).toBe('2027-01-14T16:00:00.000Z');
+      for (const group of ['g2', 'g3', 'g1', 'nope', null, undefined]) {
+         expect(server.fullRaiseFromAt(FUNDED, DUE, ZONE, group, ON)?.toISOString(), String(group)).toBe(half);
+      }
    });
 
    it('no dates = no answer', () => {
-      expect(server.fullRaiseFromAt(null, DUE, ZONE, ON)).toBeNull();
-      expect(server.fullRaiseFromAt(FUNDED, null, ZONE, ON)).toBeNull();
+      expect(server.fullRaiseFromAt(null, DUE, ZONE, 'g4', ON)).toBeNull();
+      expect(server.fullRaiseFromAt(FUNDED, null, ZONE, 'g4', ON)).toBeNull();
    });
 });
 

@@ -379,7 +379,7 @@ export const applyCreditProgression = async (
          // The tier rule. Which case it is, is the database's decision (its own clock:
          // app_private.loan_reward_from_at, the 7-day floor, on time or not); this is only our reading, for
          // the team alerts below. No draw is sent: a tier spin is drawn by the database.
-         const secondHalf = fullRaiseFromAt(fundedAt, dueDate, dueTimezone);
+         const secondHalf = fullRaiseFromAt(fundedAt, dueDate, dueTimezone, group?.id ?? null);
          const paid = Date.parse(paidAtIso);
          kind = secondHalf !== null && Number.isFinite(paid) && paid >= secondHalf.getTime() ? 'full' : 'early';
          target = capTo(current, kind === 'full' ? (group?.step ?? 0) : (group?.earlyMax ?? 0), capAt);

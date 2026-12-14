@@ -73,6 +73,8 @@ export type OpenLoan = {
    owed: number;
    /** This loan's growth rule (loanRuleFor). Missing = 'step': pay in the 2nd half. */
    rule?: GrowthRule;
+   /** The borrower's tier (loanTimingFor), for "the last four days" (tiers 4 and 5 only). Missing = not on it. */
+   group?: string | null;
 };
 
 export const fmtDate = (iso: string, tz: string | null, locale: Locale) =>
@@ -83,7 +85,7 @@ export const fmtDate = (iso: string, tz: string | null, locale: Locale) =>
  * monthly budget that is the day from which paying earns the full raise for the month (they may pay sooner).
  * On the first spin ladder: right away. Pure.
  */
-export const payFromAt = (loan: Pick<OpenLoan, 'funded_at' | 'due_date' | 'due_timezone' | 'rule'> | null, now: number = Date.now()): Date | null => {
+export const payFromAt = (loan: Pick<OpenLoan, 'funded_at' | 'due_date' | 'due_timezone' | 'rule' | 'group'> | null, now: number = Date.now()): Date | null => {
    if (!loan?.due_date) return null;
    // Early repay = play to grow (20261202080000): paid from the cutover, nothing counts before 7 days after
    // funding. That moment has a time of day, and the replies print a date alone: the day after it, then.
@@ -92,9 +94,12 @@ export const payFromAt = (loan: Pick<OpenLoan, 'funded_at' | 'due_date' | 'due_t
       const from = countsFromAt(loan.funded_at, loan.due_date, loan.due_timezone, { lowIncome: true, at: now });
       if (from) return day7(from);
    }
-   // The tier rule on "the last four days" (20261215100000): the full raise starts 4 days before the due day.
-   const halfOf = loan.rule === 'budget' ? fullRaiseFromAt : secondHalfStartAt;
-   const half = halfOf(loan.funded_at, loan.due_date, loan.due_timezone) ?? new Date(Date.parse(loan.due_date) - REPAY_WINDOW_DAYS * DAY);
+   // Tiers 4 and 5 on "the last four days" (20261215100000): the full raise starts 4 days before the due day.
+   const halfAt =
+      loan.rule === 'budget'
+         ? fullRaiseFromAt(loan.funded_at, loan.due_date, loan.due_timezone, loan.group ?? null)
+         : secondHalfStartAt(loan.funded_at, loan.due_date, loan.due_timezone);
+   const half = halfAt ?? new Date(Date.parse(loan.due_date) - REPAY_WINDOW_DAYS * DAY);
    const counts = countsFromAt(loan.funded_at, loan.due_date, loan.due_timezone, { at: now });
    return isEarlyRuleForAll(now) && counts && counts.getTime() > half.getTime() ? day7(counts) : half;
 };
@@ -117,11 +122,21 @@ export const isEarly = (loan: OpenLoan | null, now: number) => {
  * when the loan was funded. Null when the group can't be read: the caller then says nothing about timing
  * rather than describe a rule that may not be theirs.
  */
-export const loanRuleFor = async (svc: Svc, userId: string, fundedAt: string | null, now: number = Date.now()): Promise<GrowthRule | null> => {
+export const loanRuleFor = async (svc: Svc, userId: string, fundedAt: string | null, now: number = Date.now()): Promise<GrowthRule | null> =>
+   (await loanTimingFor(svc, userId, fundedAt, now))?.rule ?? null;
+
+/** loanRuleFor plus the borrower's tier, which "the last four days" needs (payFromAt). One read. */
+export const loanTimingFor = async (
+   svc: Svc,
+   userId: string,
+   fundedAt: string | null,
+   now: number = Date.now()
+): Promise<{ rule: GrowthRule; group: string | null } | null> => {
    const { data, error } = await svc.rpc('limit_ceiling_for', { p_user: userId });
    const info = (data ?? null) as { ceiling?: number | string; group?: string | null; old_rule?: string } | null;
    if (error || !info || !(Number(info.ceiling ?? 0) > 0) || !Object.prototype.hasOwnProperty.call(info, 'group')) return null;
-   return growthRuleFor({ group: ladderGroup(info.group)?.id ?? null, oldRule: info.old_rule === 'spin' ? 'spin' : 'step' }, fundedAt, now);
+   const group = ladderGroup(info.group)?.id ?? null;
+   return { rule: growthRuleFor({ group, oldRule: info.old_rule === 'spin' ? 'spin' : 'step' }, fundedAt, now), group };
 };
 
 /** The reply text. Pure. */
@@ -333,7 +348,8 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
       if (split && intent !== 'how') return false;
       // Their rule for the open loan (or, with none open, for a loan taken today). Not readable: say nothing
       // here and let a person answer, rather than describe a rule that may not be theirs.
-      const rule = await loanRuleFor(svc, userId, openRow?.funded_at ?? null, now);
+      const timing = await loanTimingFor(svc, userId, openRow?.funded_at ?? null, now);
+      const rule = timing?.rule ?? null;
       if (!rule) return false;
       const open: OpenLoan | null = openRow
          ? {
@@ -341,7 +357,8 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
               due_date: openRow.due_date,
               due_timezone: openRow.due_timezone,
               owed: openLoanOwed(openRow),
-              rule
+              rule,
+              group: timing?.group ?? null
            }
          : null;
       // "early" with nothing open to pay: answer the timing rules instead.

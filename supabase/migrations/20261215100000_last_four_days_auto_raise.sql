@@ -1,6 +1,6 @@
 -- The last four days: the full raise lands by itself (owner, 2026-12-11/12).
 --
--- THE RULE (tiers 2 to 5, a loan FUNDED from the switch):
+-- THE RULE (TIERS 4 AND 5 ONLY, owner 2026-12-14: "only tier 4 and 5"; a loan FUNDED from the switch):
 --   repaid in the last four days before the due day (and on the due day), on time
 --       -> the tier's step, and it LANDS AT ONCE: earned and claimed in the same transaction, no "Claim" tap.
 --          The borrower is told "your limit is now $X". Then one Pandesal spin (points only).
@@ -11,6 +11,10 @@
 --   Until now the step was earned from the start of the loan's 2nd half. The 2nd half stays the floor: the
 --   new start is the LATER of the 2nd half and 00:00 (the loan's zone) four days before the due day, so a
 --   short loan is never easier than before.
+--
+-- TIERS 2 AND 3 are not on the rule (app_private.last4_groups): their step still counts from the 2nd half and is
+-- claimed, exactly as before, whenever the loan was funded. The tier is the borrower's tier when it is asked
+-- (app_private.limit_ceiling), as everywhere else in the growth step.
 --
 -- WHAT DOES NOT CHANGE: app_private.loan_reward_from_at (Pandesal, the pace engine, the jar, legacy joiners'
 -- and Indonesia's step all keep the 2nd half), the 7-day floor, grace, the 30-day number, the ceilings, the
@@ -71,7 +75,20 @@ $function$;
 
 revoke all on function app_private.last4_days() from public, anon, authenticated;
 
--- This loan goes by the last-four-days rule: funded from the switch.
+-- The tiers on the rule. One place to change it.
+create or replace function app_private.last4_groups()
+returns text[]
+language sql
+immutable
+set search_path to ''
+as $function$
+  select array['g4', 'g5']::text[];
+$function$;
+
+revoke all on function app_private.last4_groups() from public, anon, authenticated;
+
+-- This loan goes by the last-four-days rule: funded from the switch, and its borrower is in tier 4 or 5.
+-- (The tier is only read for a loan funded from the switch: with the switch off nothing new is read.)
 create or replace function app_private.loan_on_last4(l public.loans)
 returns boolean
 language sql
@@ -79,7 +96,11 @@ stable
 security definer
 set search_path to ''
 as $function$
-  select coalesce(l.funded_at >= app_private.last4_from(), false);
+  select case
+    when coalesce(l.funded_at >= app_private.last4_from(), false)
+      then coalesce(app_private.limit_ceiling(l.borrower_user_id)->>'group', '') = any (app_private.last4_groups())
+    else false
+  end;
 $function$;
 
 revoke all on function app_private.loan_on_last4(public.loans) from public, anon, authenticated;
@@ -205,7 +226,7 @@ set search_path to ''
 as $function$
   select coalesce(
     app_private.loan_on_last4(l)
-    -- the tier rule only (tiers 2 to 5): legacy joiners and Indonesia are not on this rule
+    -- loan_on_last4 is tiers 4 and 5 only; the list below keeps legacy joiners and Indonesia out whatever it says
     and coalesce(app_private.limit_ceiling(l.borrower_user_id)->>'group', '') in ('g2', 'g3', 'g4', 'g5')
     and l.borrower_user_id is not null and l.refunded_at is null and not coalesce(l.is_test, false)
     and l.repayment_status::text = 'Paid' and l.repaid_at is not null and l.funded_at is not null
