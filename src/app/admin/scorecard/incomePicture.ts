@@ -396,6 +396,13 @@ export function buildIncomePicture(input: PictureInput): IncomePicture | null {
    }
    if (history && !landing)
       missing.push({ key: 'landing', text: 'Their pay arriving', why: 'No payroll line or repeating deposit in the history' });
+   // A deposit we picked that no paper names as pay (a transfer from a person, a repeating cash-in) is a guess, not proof.
+   if (landing && !landing.named)
+      missing.push({
+         key: 'landing_named',
+         text: 'Their pay arriving under a pay name',
+         why: 'The deposit shown is not named as payroll or salary'
+      });
 
    return { payslip, payslipUnreadable: unreadable, landing, history, agree, missing, currency };
 }
@@ -465,7 +472,7 @@ export function incomeKnown(s: StoredIncome): number {
    return (
       Number(s.gross != null) +
       Number(s.detail === 'lines' && !s.missing.includes('unexplained')) +
-      Number(s.landing != null) +
+      Number(s.landing != null && s.landing_named) +
       Number(s.history_days != null && s.history_days >= HISTORY_ENOUGH_DAYS)
    );
 }

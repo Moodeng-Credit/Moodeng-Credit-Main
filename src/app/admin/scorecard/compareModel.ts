@@ -41,7 +41,8 @@ export const MISSING_LABEL: Record<string, string> = {
    unexplained: 'Part of deductions not explained',
    history: 'No money history',
    history_long: 'Under a month of history',
-   landing: 'Pay not seen arriving'
+   landing: 'Pay not seen arriving',
+   landing_named: 'Deposit not named as pay'
 };
 export const MISSING_ORDER = Object.keys(MISSING_LABEL);
 

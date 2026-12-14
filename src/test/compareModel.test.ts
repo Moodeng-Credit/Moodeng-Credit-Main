@@ -124,6 +124,7 @@ describe('incomeNumbers', () => {
       expect(incomeKnown(income({ detail: 'total' }))).toBe(3);
       expect(incomeKnown(income({ missing: ['unexplained'] }))).toBe(3);
       expect(incomeKnown(income({ history_days: 4 }))).toBe(3);
+      expect(incomeKnown(income({ landing_named: false }))).toBe(3);
       expect(incomeKnown(income())).toBe(4);
    });
 });
