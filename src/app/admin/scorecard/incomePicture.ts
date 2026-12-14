@@ -30,8 +30,9 @@ const ATTENDANCE =
 const SAVINGS = /\bmp2\b|\bsavings?\b|\bshare\b|\bprovident\b/i;
 const GOVERNMENT =
    /\bsss\b|\bgsis\b|\bphil\s*health\b|\bphic\b|\bpag[\s-]?ibig\b|\bhdmf\b|\bwithholding\b|\bw[\s/-]?tax\b|\bwht\b|\btax(?:es)?\b|\bbir\b|\bcontributions?\b|\bpremiums?\b|\bgovernment\b|\bgov'?t\b|\bstatutory\b|\bmandatory\b/i;
-/** A block the payslip itself does not explain. */
-const VAGUE = /^(?:other|others|misc\.?|miscellaneous|adjustments?)(?:\s+deductions?)?$/i;
+/** What an employer takes for itself or its plans. Any other label we do not know is "not explained": it may be a lender. */
+const COMPANY =
+   /\bmeals?\b|\bcanteen\b|\bfood\b|\buniforms?\b|\bid\b|\btools?\b|\bhmo\b|\binsurance\b|\bunion\b|\bdues\b|\bparking\b|\bshuttle\b/i;
 /** A printed total read as a line, or the one block that IS the total. */
 const TOTAL = /\btotal\b|^deductions?(?:\s*\(.*\))?$/i;
 /** Pay, sometimes read as a deduction block. */
@@ -45,8 +46,8 @@ export function deductionType(label: string): DeductionType | null {
    if (ATTENDANCE.test(s)) return 'attendance';
    if (SAVINGS.test(s)) return 'company';
    if (GOVERNMENT.test(s)) return 'government';
-   if (VAGUE.test(s)) return 'unexplained';
-   return 'company';
+   if (COMPANY.test(s)) return 'company';
+   return 'unexplained';
 }
 
 /** Money as text: pesos, or a plain number after the code for another currency. Pure. */
@@ -122,6 +123,8 @@ export type PictureDoc = {
 
 const HISTORY_TYPES = new Set(['bank_statement', 'gcash_history', 'maya_history']);
 const PAYROLL = /\b(payroll|salary|sahod|gaji)\b/i;
+/** Money in that is borrowed, not earned: a "salary loan" or "salary advance" deposit is not pay (as LOAN_IN in _shared/incomeDocs.ts). */
+const LOAN_IN = /\b(gloan|ggives|gcredit|loan|lending|lender|disbursement|advance)\b/i;
 /** A history under this many days cannot show a pay cycle (15th and 30th). */
 export const HISTORY_ENOUGH_DAYS = 30;
 /** From this share of gross, deductions with no kinds read are worth a question (docs/deductions/UNEXPLAINED.md). */
@@ -245,7 +248,8 @@ function landingOf(docs: PictureDoc[], scans: ScanRow[]): PayLanding | null {
       for (const t of list(obj(d.extracted).transactions).map(obj)) {
          const php = num(t.amount);
          const text = str(t.description) ?? '';
-         if (php != null && php > 0 && PAYROLL.test(text)) found.push({ php, date: str(t.date), text, paper, named: true, at });
+         if (php != null && php > 0 && PAYROLL.test(text) && !LOAN_IN.test(text))
+            found.push({ php, date: str(t.date), text, paper, named: true, at });
       }
       const pay = obj(obj(d.metrics).pay);
       const regular = obj(list(obj(d.metrics).regular_deposits)[0]);
@@ -318,6 +322,8 @@ export type PictureInput = {
    /** document_scans rows (evidenceApi.ts loadScans); null = could not load. */
    scans: ScanRow[] | null;
    statements?: Array<{ days_covered?: number | null; source_app?: string | null }> | null;
+   /** The currency when no paper names one (a payslip known only from scan facts): 'IDR' for Indonesia. Default PHP. */
+   currency?: string | null;
 };
 
 /** The income picture for one person. null = nothing about income could be loaded. Pure. */
@@ -325,7 +331,7 @@ export function buildIncomePicture(input: PictureInput): IncomePicture | null {
    if (input.docs == null && input.scans == null) return null;
    const docs = (input.docs ?? []).filter((d) => d.verdict !== 'resend');
    const scans = input.scans ?? [];
-   const currency = docs.map((d) => str(obj(d.extracted).currency)).find(Boolean) ?? 'PHP';
+   const currency = docs.map((d) => str(obj(d.extracted).currency)).find(Boolean) ?? input.currency ?? 'PHP';
    const money = (n: number) => moneyText(currency, n);
 
    const reads = [...docs.map(slipFromDoc), ...scans.map(slipFromScan)].filter((s): s is SlipRead => s !== null);
@@ -345,7 +351,7 @@ export function buildIncomePicture(input: PictureInput): IncomePicture | null {
                ? 'A question for it was written, no answer yet'
                : ask === 'answered'
                  ? 'Asked, they answered without one'
-                 : 'Never asked'
+                 : 'No ask for one on their papers'
       });
    }
    if (unreadable) missing.push({ key: 'payslip_clear', text: 'A payslip we can read', why: 'The one they sent does not add up' });

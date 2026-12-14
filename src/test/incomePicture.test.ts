@@ -48,11 +48,14 @@ describe('deductionType', () => {
       expect(deductionType('Shoplater loan amortization')).toBe('loans');
       expect(deductionType('Cash Advance')).toBe('loans');
       expect(deductionType('LATE/UNDERTIME')).toBe('attendance');
-      expect(deductionType('Current Holiday LOP_SHOP_Nov S1')).toBe('attendance');
+      expect(deductionType('Holiday LOP_TEAM_Oct')).toBe('attendance');
       expect(deductionType('Cooperative Share')).toBe('company');
       expect(deductionType('Provident Fund')).toBe('company');
       expect(deductionType('Meals')).toBe('company');
+      expect(deductionType('Uniform')).toBe('company');
       expect(deductionType('Other Deductions')).toBe('unexplained');
+      // A label we do not know may be a lender: never filed as harmless.
+      expect(deductionType('QuickPeso Inc.')).toBe('unexplained');
    });
 
    it('a printed total, or pay read as a deduction, is not a line', () => {
@@ -232,7 +235,7 @@ describe('no payslip: a payroll line in a short history', () => {
       const pic = buildIncomePicture({ docs: [history([{ date: '2026-11-17', amount: 500, description: 'Send Money' }])], scans: [] });
       expect(pic?.landing).toBeNull();
       expect(pic?.missing.map((m) => m.key)).toEqual(['payslip', 'history_long', 'landing']);
-      expect(pic?.missing[0].why).toBe('Never asked');
+      expect(pic?.missing[0].why).toBe('No ask for one on their papers');
    });
 });
 
@@ -253,8 +256,22 @@ describe('edges', () => {
       expect(pic?.agree).toBe(true);
    });
 
+   it('a "salary loan" deposit is not pay; a payslip known only from scan facts takes the market currency', () => {
+      const loan = buildIncomePicture({
+         docs: [history([{ date: '2026-11-19', amount: 9000, description: 'SALARY LOAN PROCEEDS' }])],
+         scans: []
+      });
+      expect(loan?.landing).toBeNull();
+      const idr = buildIncomePicture({
+         docs: [],
+         scans: [scan({ payslip: { gross_pay: 5000000, net_pay: 4500000, total_deductions: 500000, deductions: [] } })],
+         currency: 'IDR'
+      });
+      expect(idr?.currency).toBe('IDR');
+   });
+
    it('money: pesos, or the code for another currency', () => {
-      expect(moneyText('PHP', 19716)).toBe('₱19,716');
+      expect(moneyText('PHP', 18500)).toBe('₱18,500');
       expect(moneyText('IDR', 2500000)).toBe('IDR 2,500,000');
    });
 });

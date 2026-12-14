@@ -656,6 +656,20 @@ export const WEAK_MUST_TITLE = 'One of the three things every borrower must have
 /** "7 of 11 numbers seen". Pure. */
 export const seenText = (seen: { n: number; m: number }): string => `${seen.n} of ${seen.m} numbers seen`;
 
+/** The income picture, never throwing: a surprise in one paper leaves the block out, not the card or its saved numbers. */
+function incomePictureOf(d: Dossier | null, evidence: EvidenceLoad | null, incomeDocs: ScorecardIncomeDoc[] | null): IncomePicture | null {
+   try {
+      return buildIncomePicture({
+         docs: incomeDocs ?? (d ? d.income_docs : null),
+         scans: evidence ? evidence.scans : null,
+         statements: evidence?.statements ?? null,
+         currency: d?.user.market === 'id' ? 'IDR' : null
+      });
+   } catch {
+      return null;
+   }
+}
+
 export function buildScorecard(input: ScorecardInput): Scorecard {
    const { dossier: d, evidence, incomeDocs, risk, now } = input;
    const { claims, income, rows } = evidenceViews(d, evidence);
@@ -715,11 +729,7 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
          { key: 'gambling', label: 'No gambling', value: get('gambling') },
          { key: 'real_person', label: 'Real person', value: lowerOf(get('identity'), get('accounts')) }
       ],
-      income: buildIncomePicture({
-         docs: incomeDocs ?? (d ? d.income_docs : null),
-         scans: evidence ? evidence.scans : null,
-         statements: evidence?.statements ?? null
-      }),
+      income: incomePictureOf(d, evidence, incomeDocs),
       last5: lastFive(d, now)
    };
 }
