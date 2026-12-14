@@ -316,6 +316,9 @@ export const handleIncomeDocReasonReply = async (svc: SupabaseClient, message: R
    return true;
 };
 
+/** Under the card instead, when the borrower can't post a loan request (incomeDocs.canAskForLoan): nothing was sent. */
+export const CANNOT_REQUEST_LINE = 'Not told: this borrower is rejected or blocked. Reopen them first if you want them back.';
+
 /** Under the card, once kyc-cross-check has sent the borrower's message: where it reached them. Pure. */
 export const reachLine = (sent: string[], kind: 'approved' | 'declined' | 'resend') => {
    const what = kind === 'approved' ? 'approval' : 'reject';

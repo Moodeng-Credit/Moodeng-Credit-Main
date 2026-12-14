@@ -96,3 +96,24 @@ export const uploadIncomeDocuments = async (
    if (submitError) return { ok: false, error: /too many/i.test(submitError.message) ? 'too_many' : 'failed' };
    return { ok: true, count: uploaded.length };
 };
+
+/** What the password box on the locked-PDF card gets back. `left` = wrong passwords still allowed. */
+export type IncomeDocPasswordReply = { opened: true } | { opened: false; left: number } | { failed: true; gone?: boolean };
+
+/**
+ * The password of their locked PDF, tried on the file we hold (check-loan-input kind income_doc_password).
+ * It goes only in this request's body: never stored here or there. `gone` = the document no longer waits for one.
+ */
+export const sendIncomeDocPassword = async (docId: string, password: string): Promise<IncomeDocPasswordReply> => {
+   try {
+      const { data, error } = await getSupabaseBrowserClient().functions.invoke('check-loan-input', {
+         body: { kind: 'income_doc_password', doc_id: docId, password }
+      });
+      const reply = data as { ok?: boolean; opened?: boolean; left?: number; error?: string } | null;
+      if (error || !reply) return { failed: true };
+      if (reply.ok !== true) return { failed: true, gone: reply.error === 'not_waiting' };
+      return reply.opened ? { opened: true } : { opened: false, left: typeof reply.left === 'number' ? reply.left : 0 };
+   } catch {
+      return { failed: true };
+   }
+};

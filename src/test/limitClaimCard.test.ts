@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import LimitClaimCard, { afterClaimAnswer, getLimitClaimCardView } from '@/views/dashboard-v2/components/LimitClaimCard';
+import { parseClaimResult, parseLimitClaims } from '@/views/dashboard-v2/limitSpinDisplay';
 
 // "You earned +$X" with ONE purple button "Claim +$X" (spec 6p, 2026-11-30): an earned raise waits until the
 // borrower taps it. Shown on the dashboard and on the "paid" screen. Nothing waiting (or claims switched off
@@ -199,5 +200,59 @@ describe('the claim card when the server says "not now"', () => {
          )
       );
       expect(all.join(' ')).not.toMatch(/\btier\b|STARTER|CORE|GROWTH|PRIME|NO LOAN|ceiling|cap\b|maximum|others|₱/i);
+   });
+});
+
+// raise_needs_proof (migration 20261214130000): no income proof on file = the raise waits, with ONE button to /documents.
+describe('limit claim card: income proof first', () => {
+   const view = (over: Partial<Parameters<typeof getLimitClaimCardView>[0]> = {}) =>
+      getLimitClaimCardView({ total: 2, claimedLimit: null, busy: false, failed: false, ...over });
+
+   it('proof to send: never the claim button, one button to /documents', () => {
+      expect(view({ proof: 'send' })).toEqual({
+         kind: 'proof',
+         title: 'You earned +$2',
+         line: 'Send your income proof to get it.',
+         button: 'Send income proof',
+         href: '/documents'
+      });
+      expect(view({ proof: 'send', locale: 'fil' })).toMatchObject({ kind: 'proof', href: '/documents' });
+   });
+
+   it('a document being read: waiting, no button', () => {
+      expect(view({ proof: 'checking' })).toEqual({
+         kind: 'waiting',
+         title: 'You earned +$2',
+         line: 'We are reading your income proof. Your raise is waiting.'
+      });
+   });
+
+   it('no word on proof (or nothing waiting): as before', () => {
+      expect(view({ proof: null }).kind).toBe('claim');
+      expect(view().kind).toBe('claim');
+      expect(view({ total: 0, proof: 'send' }).kind).toBe('none');
+   });
+
+   it('an older server only says it after the tap: the same card', () => {
+      expect(view({ wait: { reason: 'proof', remaining: 2 } }).kind).toBe('proof');
+      expect(afterClaimAnswer({ claimedLimit: null, wait: null }, parseClaimResult({ claimed: 0, new_limit: 15, remaining: 2, waiting: true, reason: 'proof' }))).toEqual({
+         claimedLimit: null,
+         wait: { reason: 'proof', remaining: 2 }
+      });
+   });
+
+   it('reads the server answers', () => {
+      expect(parseLimitClaims({ total: 2, items: [], proof: 'send' })).toEqual({ total: 2, sureWaiting: false, proof: 'send' });
+      expect(parseLimitClaims({ total: 2, items: [], proof: 'checking' }).proof).toBe('checking');
+      for (const none of ['ok', null, undefined, true, 'x']) expect(parseLimitClaims({ total: 2, items: [], proof: none })).toEqual({ total: 2, sureWaiting: false });
+      expect(parseClaimResult({ claimed: 0, new_limit: 15, remaining: 2, waiting: true, reason: 'proof', proof: 'checking' })).toEqual({
+         claimed: 0,
+         newLimit: null,
+         remaining: 2,
+         waiting: 'proof',
+         proof: 'checking'
+      });
+      expect(parseClaimResult({ claimed: 0, new_limit: 15, remaining: 2, waiting: true, reason: 'proof' })?.proof).toBe('send');
+      expect(parseClaimResult({ claimed: 0, new_limit: 15, remaining: 2, waiting: true, reason: 'overdue' })).not.toHaveProperty('proof');
    });
 });

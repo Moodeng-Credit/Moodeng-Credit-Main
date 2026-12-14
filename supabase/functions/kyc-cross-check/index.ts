@@ -3,6 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { checkCronAuth } from '../_shared/cronAuth.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { postStatementCard } from '../_shared/statementCard.ts';
+import { statementBench } from '../_shared/statementRead.ts';
 import { ackUnaskedProof, analyseIncomeDocument, backfillBorrowerQuestions, notifyIncomeDecision, payslipMonthDry, recheckIncomeNamesAfterId, reviewWithAnswers } from '../_shared/incomeDocs.ts';
 import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
 import { gapsForPreScreening } from '../_shared/proofGaps.ts';
@@ -16,6 +17,7 @@ import { evaluateFollowup, preScreeningSweep } from '../_shared/preScreeningAsk.
 import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
 import { applyPreScreeningDecision } from '../_shared/preScreeningDecision.ts';
 import { readCoeBackfill, readCoeFor } from '../_shared/coeSalary.ts';
+import { payPapersFor } from '../_shared/incomeDocPapers.ts';
 import { pingProofRequest, sendProofRequest } from '../_shared/proofRequests.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { streetKey } from './address.ts';
@@ -348,9 +350,11 @@ serve(async (req) => {
       dup_account?: number | string;
       quiet?: boolean;
       coe_read?: string;
+      income_doc_papers?: string;
       force?: boolean;
       limit?: number;
       gambling_bench?: boolean;
+      statement_bench?: { bucket?: unknown; path?: unknown; max_pages?: unknown; timeout_ms?: unknown };
       ids?: string[];
    };
 
@@ -358,6 +362,11 @@ serve(async (req) => {
    // {"prescreen_claimed": id} = that person signed up. See _shared/preScreening.ts.
    // Monday cron: how often the AI agreed with the team's ✅ / ❌ last week.
    // The gambling check run again over past applicants (telegram_bot_settings.gambling_benchmark). Writes nothing.
+   // How long the statement reader takes on one stored file at a given page limit. Writes nothing.
+   if (body.statement_bench && typeof body.statement_bench === 'object') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await statementBench(svc, Deno.env.get('DEEPSEEK_API_KEY'), body.statement_bench));
+   }
    if (body.gambling_bench === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       const ids = Array.isArray(body.ids) ? body.ids.filter((x) => typeof x === 'string' && UUID_RE.test(x)) : null;
@@ -430,6 +439,14 @@ serve(async (req) => {
             ? await readCoeBackfill(svc, key, { dry, limit: typeof body.limit === 'number' ? body.limit : undefined })
             : await readCoeFor(svc, body.coe_read, key, { dry, force: body.force === true })
       );
+   }
+   // A pay paper sent with a money history (_shared/incomeDocPapers.ts): {"income_doc_papers": "<income document id>"}
+   // reads the unused pages of that saved send against its STORED read and returns what it found. DRY unless
+   // "dry": false, which writes ONLY metrics.pay_papers on that row: no status, re-grade, message or card.
+   if (typeof body.income_doc_papers === 'string') {
+      if (!UUID_RE.test(body.income_doc_papers)) return jsonResponse({ error: 'bad income_doc_papers id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await payPapersFor(svc, body.income_doc_papers, { dry: body.dry !== false }));
    }
    if (body.prescreen || body.prescreen_claimed || body.prescreen_decided) {
       const id = body.prescreen ?? body.prescreen_claimed ?? body.prescreen_decided ?? '';

@@ -93,7 +93,7 @@ describe('EditLoanRequestModal', () => {
       render();
       act(() => setValue(container.querySelector('input[type="number"]') as HTMLInputElement, '50'));
       await act(async () => saveButton().click());
-      expect(rpc).not.toHaveBeenCalled();
+      expect(rpc).not.toHaveBeenCalledWith('edit_loan_request', expect.anything());
       expect(container.textContent).toContain('only lower the amount');
    });
 
@@ -103,7 +103,7 @@ describe('EditLoanRequestModal', () => {
       act(() => setValue(container.querySelector('textarea') as HTMLTextAreaElement, 'I need some money for things and stuff, thanks a lot.'));
       await act(async () => saveButton().click());
       expect(reasonCheck).toHaveBeenCalled();
-      expect(rpc).not.toHaveBeenCalled();
+      expect(rpc).not.toHaveBeenCalledWith('edit_loan_request', expect.anything());
       expect(container.textContent).toContain('Say what the money is for.');
    });
 

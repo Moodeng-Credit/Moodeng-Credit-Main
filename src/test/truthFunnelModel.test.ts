@@ -94,7 +94,16 @@ describe('truthFunnel', () => {
 
    it('real person: ID + Facebook proven; linked to a turned-down account is a red flag', () => {
       const real = dossier({}, { is_didit: 'ACTIVE', messenger_verified_at: '2026-11-20T00:00:00Z' });
-      expect(step(truthFunnel(real, [], NOW), 'identity')).toMatchObject({ status: 'proven', evidence: 'ID ✓ · Facebook ✓' });
+      expect(step(truthFunnel(real, [], NOW), 'identity')).toMatchObject({ status: 'proven', evidence: 'ID check ✓ · Facebook ✓' });
+      // Plain words for what is missing; the score rule is unchanged.
+      expect(step(truthFunnel(dossier(), [], NOW), 'identity')).toMatchObject({
+         status: 'none',
+         evidence: 'ID check not done · Facebook not confirmed'
+      });
+      expect(step(truthFunnel(dossier({}, { is_didit: 'ACTIVE' }), [], NOW), 'identity')).toMatchObject({
+         status: 'check',
+         evidence: 'ID check ✓ · Facebook not confirmed'
+      });
       const linked = dossier(
          { linked_alert: { detail: {}, alerted_at: '2026-11-21T00:00:00Z', auto_rejected_at: null, team_cleared_at: null } },
          { is_didit: 'ACTIVE' }

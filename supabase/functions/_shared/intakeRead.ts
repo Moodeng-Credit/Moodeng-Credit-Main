@@ -14,7 +14,8 @@ import { evidenceSignupOn, GSCORE_IMAGE_TYPES, GSCORE_MAX_FILES, GSCORE_SYSTEM, 
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows } from './incomeDefinitions.ts';
 import { type AskCard, asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { fileMarkers, imageInfo, isAiSize } from './fileForensics.ts';
-import { type ChatPart, computeMetrics, deepseekJson, type Extracted, type IncomeProofRead, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, slipsOf } from './incomeDocs.ts';
+import { walletNotable } from './businessWallet.ts';
+import { type ChatPart, computeMetrics, deepseekJson, type Extracted, type IncomeProofRead, type Metrics, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, slipsOf } from './incomeDocs.ts';
 import { BIZ_SLOT, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from './intakeBusiness.ts';
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
 import type { IntakeRead } from './intakeCards.ts';
@@ -110,6 +111,19 @@ export const intakeMonthlyPhp = (read: IncomeProofRead, regular: Array<{ amount:
    });
 };
 
+/**
+ * TURNOVER IS NOT INCOME at sign-up (2026-12-13): the share of the money in that still counts. Out: their own
+ * accounts, loans, reversals, and money going back and forth with the same wallet numbers (incomeDocs.notIncomeRows).
+ * "In and out again within a day" stays IN here: pay received on GCash and cashed out the same day is common.
+ * 1 = nothing taken out. The cleaned figure (clean_php) is for the team card and the question only: the tier and
+ * the holds still stand on monthly_php, as before (one case is not enough to lower anyone on). Pure.
+ */
+export const incomeShare = (metrics: Pick<Metrics, 'total_in' | 'not_income'>): number => {
+   if (!(metrics.total_in > 0)) return 1;
+   const out = (metrics.not_income ?? []).filter((x) => x.kind !== 'in_and_out').reduce((s, x) => s + x.total, 0);
+   return Math.round(Math.min(1, Math.max(0, 1 - out / metrics.total_in)) * 1000) / 1000;
+};
+
 /** One read, in the shape the cards use. Pure. */
 export const toIntakeRead = (
    card: 'proof' | 'bill' | 'gcash' | 'extra',
@@ -149,9 +163,13 @@ export const toIntakeRead = (
    const history = read.doc_type !== 'payslip';
    const { senders, regular } = sendersOf(doc);
    const monthly = intakeMonthlyPhp(read, metrics.regular_deposits, metrics.pay);
+   // Only when the figure IS the money in (no pay line): what is left of it after cleaning.
+   const share = history && !(metrics.pay && (metrics.pay.monthly ?? 0) > 0) ? incomeShare(metrics) : 1;
    return {
       ...base,
       monthly_php: monthly,
+      ...(share < 1 && monthly != null && monthly > 0 ? { clean_php: Math.round(monthly * share) } : {}),
+      ...(history && walletNotable(metrics.wallet) ? { wallet: { ...metrics.wallet, interview: true } } : {}),
       // INTERVIEW hook: largest transfers in, dates covered, betting and lender repayments, all worked out in code.
       ...(history && doc.transactions.length ? { history: historyFacts(doc, ctx.lists ?? DEFAULT_LISTS, card === 'gcash' ? null : monthly, today) } : {}),
       // WHAT'S MISSING (proofGaps.ts): which bank accounts the money came from, and the longest silent stretch.

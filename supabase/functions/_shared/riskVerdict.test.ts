@@ -307,3 +307,12 @@ Deno.test('team post: heading per stage, numbered checks, what to do', () => {
    assertStringIncludes(call, '🟡 CAREFUL (raised by the AI)');
    assertStringIncludes(call, 'Ask on the call:\n• Whose phone is this?');
 });
+
+// 2026-12-13: app_private.shared_payout_lines sends the whole sentence as the alert "type". Made-up names.
+Deno.test('mule: a ready sentence from SQL prints as is (underscores in a username stay) and is yellow', () => {
+   const line = "loan money ends at the same address as @ana_cruz: 0xaaaa…0001 = this borrower's own GCrypto cash-out address";
+   const c = byKey({ ...clean, fraud_alerts: [{ type: line, at: '2026-12-13' }, { type: 'some_new_alert', review: 'open' }] });
+   assertEquals(c.mule.status, 'watch');
+   assertEquals(c.mule.lines[0], line);
+   assertEquals(c.mule.lines[1], 'some new alert');
+});

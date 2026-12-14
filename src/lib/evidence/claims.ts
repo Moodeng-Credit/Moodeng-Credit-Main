@@ -76,6 +76,8 @@ export type Claim = {
 
 export type ClaimsIncomeDoc = {
    doc_type: string | null;
+   /** Team wording when it differs from the type's (a pay paper found in a history send: "salary notice"). Shown only. */
+   label?: string | null;
    readable: boolean;
    monthly_php: number | null;
    holder_match: boolean | null;

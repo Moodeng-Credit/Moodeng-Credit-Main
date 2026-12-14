@@ -38,7 +38,8 @@ export const BOOKING_LOG_START = '2026-11-19T17:00:00Z';
 // linked_account: the same person as an account we already turned down (linkedAccounts.ts autoRejectLinked).
 // no_income: the income questions ended on "Not yet" (student, nothing coming in, an allowance) — the kind
 // "come back when you have income" message, never a harsh no (intakePlacement.ts / preScreeningAsk.ts).
-export type StrikeReason = 'missed_calls' | 'too_many_reschedules' | 'income_costs' | 'linked_account' | 'no_income';
+// gambling: betting / casino lines in their proof of income (incomeDocGambling.ts, 2026-12-13).
+export type StrikeReason = 'missed_calls' | 'too_many_reschedules' | 'income_costs' | 'linked_account' | 'no_income' | 'gambling';
 export const UNCONFIRMED_DECIDED_BY = 'unconfirmed-slot-released';
 
 export const REJECT_LABEL: Record<StrikeReason, string> = {
@@ -46,7 +47,8 @@ export const REJECT_LABEL: Record<StrikeReason, string> = {
    too_many_reschedules: `auto: rescheduled ${RESCHEDULE_LIMIT} times`,
    income_costs: 'auto: costs too high for their income',
    linked_account: 'auto: same person as a rejected account',
-   no_income: 'auto: not yet (no income of their own yet)'
+   no_income: 'auto: not yet (no income of their own yet)',
+   gambling: 'auto: gambling in their history'
 };
 
 /** Distinct missed calls from their timestamps (records within 2 hours are the same call). */

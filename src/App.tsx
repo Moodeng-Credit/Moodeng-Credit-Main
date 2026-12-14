@@ -34,6 +34,7 @@ import { VerifiedCelebrationNotifier } from '@/components/verification/VerifiedC
 
 import { useCardSwitchesLoader } from '@/hooks/useCardSwitches';
 import { useDefaultedBorrowerSupport } from '@/hooks/useDefaultedBorrowerSupport';
+import { useMustConnect } from '@/hooks/useMustConnect';
 import { useEvidenceSwitchesLoader } from '@/hooks/useEvidenceSwitches';
 import { usePendingInviteRedemption } from '@/hooks/useFriendReferrals';
 import { usePostLoginReturn } from '@/hooks/usePostLoginReturn';
@@ -123,6 +124,7 @@ import { saveParkedAboutYou } from '@/lib/aboutYou';
 import { clarityEvent, clarityTag, identifyClarity, isClarityEnabled, signupMethodLabel } from '@/lib/analytics/clarity';
 import { describeBrowser, recordSignupContext, recordSignupSource } from '@/lib/attribution';
 import { decideBottomNav } from '@/lib/bottomNavMode';
+import { MUST_CONNECT_ROUTES } from '@/lib/mustConnectGate';
 import { saveParkedHouseholdPledge } from '@/lib/householdPledge';
 import { trackNewAccount } from '@/lib/metaPixel';
 import { claimPreScreening, joinPrescreenPath, redeemParkedTeamCode } from '@/lib/preScreening';
@@ -238,6 +240,7 @@ const canShowPreviewRoutes = () => {
 
 // Income interview's own page: loaded only when its link is opened (with the interview's styles and art).
 const InterviewResumePage = lazy(() => import('@/app/screen/InterviewResumePage'));
+const HistoryGuidePage = lazy(() => import('@/app/screen/HistoryGuidePage'));
 // "3 things to know before your call" on its own page (the call messages' link): its own chunk.
 const BeforeYourCallPage = lazy(() => import('@/app/before-your-call/page'));
 
@@ -272,6 +275,8 @@ export default function App() {
    // A watchlisted (blocked) borrower still owes their lender: let them reach /repay for any open loan.
    const canRepayWhileBlocked = user?.accountStatus === 'blocked' && (defaultedBorrower.support.openAmount ?? 0) > 0 && isOnRepayRoute;
    const shouldShowAccountSupport = isAccountRestricted || isDefaultedBorrower;
+   // Missing Messenger or WhatsApp: the home pages send them to /connect (never /repay; see lib/mustConnectGate).
+   const mustConnectLines = useMustConnect(shouldCheckDefaultedBorrower && defaultedBorrower.checked ? shouldShowAccountSupport : null);
    const isUserDetailRoute = location.pathname.includes('/progress-history') || location.pathname.includes('/lender-diversity');
    const accountSettingsParams = new URLSearchParams(location.search);
    const isAccountSettingsDetail =
@@ -393,6 +398,10 @@ export default function App() {
 
    if (shouldShowAccountSupport && !canRepayWhileDefaulted && !canRepayWhileBlocked && location.pathname !== '/account-restricted') {
       return <Navigate to="/account-restricted" replace />;
+   }
+
+   if (mustConnectLines && MUST_CONNECT_ROUTES.includes(location.pathname)) {
+      return <Navigate to="/connect" replace />;
    }
 
    return (
@@ -712,6 +721,18 @@ export default function App() {
             <Route path="/creator" element={<CreatorApplyPage />} />
             <Route path="/screen" element={<PreScreeningPage />} />
             <Route path="/screen/:code" element={<PreScreeningPage />} />
+            {/* Public: how to get a 30-day money history out of their app (the interview's Messenger help links here). */}
+            {['/guide/history', '/guide/history/:token'].map((path) => (
+               <Route
+                  element={
+                     <Suspense fallback={null}>
+                        <HistoryGuidePage />
+                     </Suspense>
+                  }
+                  key={path}
+                  path={path}
+               />
+            ))}
             {/* Income interview: the link from Messenger and the help rounds (token-based, like the pre-screening itself). */}
             <Route
                path="/screen-interview/:token"

@@ -23,18 +23,22 @@ import { GEMINI_MODEL } from './geminiPreScreen.ts';
 import { HOLD_LABEL, type HoldCode, onlyProofHolds } from './intakeEvaluate.ts';
 import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
 import { gapsForPreScreening } from './proofGaps.ts';
-import { intakeBlocksAutoGood, loadIntakeGate, notYetLabel, PROOF_ASK_START, proofAskQuestion, tier1Line } from './intakePlacement.ts';
+import { intakeBlocksAutoGood, intakeWallet, loadIntakeGate, notYetLabel, PROOF_ASK_START, proofAskQuestion, tier1Line } from './intakePlacement.ts';
+import { WALLET_ASK_START } from './businessWallet.ts';
+import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { interviewFollowupFor, interviewGateInfoFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
 import { autoBlockLinked, autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
 import { outsideMarketFlag } from './marketCountry.ts';
 import { freetimeGamblingFlag } from './freetimeGambling.ts';
-import { gamblingNotCheckedLine, gamblingRedFlag, type StatementGambling } from './statementGambling.ts';
+import { gamblingNotCheckedLine, gamblingRedFlag, loadGamblingMerchants, type StatementGambling } from './statementGambling.ts';
+import { closedForGambling, loadGamblingRejectMode, rejectForGambling } from './incomeDocGambling.ts';
+import { matchGambling } from './intakeInterviewSignals.ts';
 import { holdIfLinkedToNew } from './linkedHold.ts';
 import { isOnLinkedHold } from './linkedHoldGate.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
 import { askOtherHalves, startPayslipRead } from './prescreenPayslip.ts';
-import { applyPreScreeningDecision, autoDeclineForCosts, autoRejectPreScreening } from './preScreeningDecision.ts';
+import { applyPreScreeningDecision, autoDeclineForCosts, autoRejectPreScreening, GAMBLING_NOT_FIT_BY } from './preScreeningDecision.ts';
 import {
    aiMadeEvidence,
    answerPhotos,
@@ -360,6 +364,35 @@ async function intakeProofAsk(svc: SupabaseClient, row: Row): Promise<FollowupQu
 }
 
 /**
+ * BUSINESS WALLET (2026-12-13, businessWallet.ts): a business or pass-through wallet whose money in is 3x or more
+ * what they said gets ONE question (what the money is for, how much they keep), at most once per pre-screening.
+ * Null otherwise, and for rows without the income questions. Never throws.
+ */
+/** The income interview for this pre-screening: is it asking on Messenger now, and has it put the wallet question. */
+async function interviewWallet(svc: SupabaseClient, id: string): Promise<{ asking: boolean; asked: boolean }> {
+   const { data } = await svc.from('intake_interviews').select('state, messenger').eq('pre_screening_id', id).maybeSingle();
+   const iv = data as { state?: { contras?: Record<string, unknown> } | null; messenger?: { active?: boolean } | null } | null;
+   return { asking: Boolean(iv?.messenger?.active), asked: Boolean(iv?.state?.contras?.wallet_turnover) };
+}
+async function intakeWalletAsk(svc: SupabaseClient, row: Row): Promise<FollowupQuestion | null> {
+   try {
+      const asked = [...(row.followup_questions ?? []).map((q) => q.en), ...earlierRounds(row.asks).flatMap((r) => r.questions)];
+      if (asked.some((q) => q.startsWith(WALLET_ASK_START))) return null;
+      const { data } = await svc.from('pre_screenings').select('intake_flow, intake, intake_reads').eq('id', row.id).maybeSingle();
+      const r = data as { intake_flow?: boolean; intake?: IntakeAnswers | null; intake_reads?: IntakeReads | null } | null;
+      if (!r?.intake_flow) return null;
+      const ask = intakeWallet(r.intake, r.intake_reads, row.grade?.income?.read as never).ask;
+      // The income interview asks it as one of its own questions (intakeInterviewSignals 'wallet_turnover'): once it
+      // has, it is not asked again here, whatever they answered (no clear answer = a person decides, on its card).
+      if (ask && (await interviewWallet(svc, row.id)).asked) return null;
+      return ask;
+   } catch (err) {
+      console.error('pre-screening ask: wallet question failed', err instanceof Error ? err.message : err);
+      return null;
+   }
+}
+
+/**
  * What exactly is missing from their proof (proofGaps.ts: the other cut-off, the dates not sent, the bank
  * account the money came from, another person's name, too old), as questions, minus any asked before
  * (Messenger photos don't update the stored reads, so a later round's own read decides what's still missing).
@@ -393,7 +426,10 @@ async function draftQuestions(svc: SupabaseClient, row: Row, typed: string[] | n
       // unless a bank-source ask already covers where the rest comes from.
       const proofAsk = await intakeProofAsk(svc, row);
       if (proofAsk && !gaps.some((g) => g.code === 'bank_source')) fixed.push(proofAsk);
-      if (fixed.length >= 2 || (proofAsk && !gaps.length)) return fixed.slice(0, MAX_QUESTIONS);
+      // Business / pass-through wallet: the one question about the money going through it (first, it is the big one).
+      const walletQ = await intakeWalletAsk(svc, row);
+      if (walletQ) fixed.unshift(walletQ);
+      if (fixed.length >= 2 || ((proofAsk || walletQ) && !gaps.length)) return fixed.slice(0, MAX_QUESTIONS);
    }
    try {
       const raw = await geminiJson(
@@ -609,6 +645,86 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    return out;
 };
 
+/**
+ * The names in a pre-screening's gambling find that are on the team's list. A line only the AI called betting
+ * (a site not on the list), the free-time answers and a history that couldn't be checked are NOT here: those stay
+ * flags for the team, never an automatic reject. Pure.
+ */
+export const listedGamblingNames = (g: StatementGambling | null | undefined, merchants: readonly string[]): string[] =>
+   !g?.count ? [] : (g.names ?? []).filter((n) => n?.name && matchGambling(n.name, merchants)).map((n) => n.name);
+
+/**
+ * Listed gambling names in the history they sent with pre-screening → turned down automatically (George
+ * 2026-12-13: "do it for all future ones"), by the same rule as a proof of income (incomeDocGambling.ts: new
+ * person rejected, approved / funded borrower gets no new loans, let back in by the team → nothing automatic,
+ * setting observe / off respected). True when it closed the pre-screening. Never throws: on any failure the 🎰
+ * flag still stops the automatic ✅ and the team decides, as before.
+ */
+async function gamblingNotFit(svc: SupabaseClient, row: Row, card: { chat: number | string; msg: number }): Promise<boolean> {
+   try {
+      const g = (row.grade as { gambling?: StatementGambling | null } | null)?.gambling;
+      if (!g?.count) return false;
+      const names = listedGamblingNames(g, await loadGamblingMerchants(svc));
+      if (!names.length) return false;
+      const reason = `Gambling in their history: ${names.slice(0, 4).join(', ')}`;
+      const close = () =>
+         svc
+            .from('pre_screenings')
+            .update({
+               team_decision: 'not_fit',
+               team_decided_by: GAMBLING_NOT_FIT_BY,
+               team_decided_at: new Date().toISOString(),
+               team_reason: reason
+            })
+            .eq('id', row.id)
+            .is('team_decision', null);
+      // No account yet: marked not a fit, so they are turned down when they sign up (as a team ❌ would be).
+      if (!row.user_id) {
+         const mode = await loadGamblingRejectMode(svc);
+         if (mode === 'off') return false;
+         if (mode === 'observe') {
+            await sendTelegramMessage(
+               card.chat,
+               '👀 Gambling in their pre-screening history: would be turned down automatically (observe only, nothing done).',
+               {
+                  replyToMessageId: card.msg
+               }
+            ).catch(() => undefined);
+            return false;
+         }
+         await close();
+         await sendTelegramMessage(
+            card.chat,
+            `🤖 Not a fit, automatically: ${reason}. No account yet; they’ll be turned down if they sign up.`,
+            {
+               replyToMessageId: card.msg
+            }
+         ).catch(() => undefined);
+         return true;
+      }
+      const { data: user } = await svc
+         .from('users')
+         .select('username, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at')
+         .eq('id', row.user_id)
+         .maybeSingle();
+      const result = await rejectForGambling(svc, row.user_id, user, 'pre-screening history');
+      if (!result) return false;
+      await sendTelegramMessage(card.chat, `${result.line}\n${reason}`, { replyToMessageId: card.msg }).catch(() => undefined);
+      if (!closedForGambling(result)) return false;
+      // Already acted on (rejectUser / stopNewLoans): stamped so the decision step doesn't run a second reject.
+      await close();
+      await svc
+         .from('pre_screenings')
+         .update({ team_rejected_at: new Date().toISOString() })
+         .eq('id', row.id)
+         .eq('team_decided_by', GAMBLING_NOT_FIT_BY);
+      return true;
+   } catch (err) {
+      console.error('pre-screening gambling: auto reject failed', err instanceof Error ? err.message : err);
+      return false;
+   }
+}
+
 /** The AI's red flags, cleaned to the known ones. Pure. */
 export const toRedFlags = (raw: unknown): string[] => {
    const list = Array.isArray((raw as { red_flags?: unknown } | null)?.red_flags) ? (raw as { red_flags: unknown[] }).red_flags : [];
@@ -767,6 +883,8 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
             return;
          }
       }
+      // Listed gambling names in the history they sent → turned down, whatever the score (George 2026-12-13).
+      if (await gamblingNotFit(svc, row, card)) return;
       // Plainly AI-made proof (most AI reads agree, or the file has an AI tag) → ❌ (George 2026-11-29).
       const fake = aiMadeEvidence(row.grade);
       const rejectMode = autoRejectMode(await setting(svc, 'prescreen_auto_reject'));
@@ -823,6 +941,19 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
       // ⚠️ warnings on the card (photo doesn't show what was asked, income doesn't match…): ask them on
       // Messenger and re-grade the replies instead of approving.
       if (gradeWarnings(row.grade).length) return await autoAskIfWeak(svc, id, card, { force: `${row.score}/100 but with ⚠️ warnings` });
+      // A business or pass-through wallet with far more money in than they said: asked first, not approved over it.
+      if (!row.followup_sent_at && (await intakeWalletAsk(svc, row))) {
+         await autoAskIfWeak(svc, id, card, { force: `${row.score}/100, but the wallet shows far more money than they said` });
+         // Nothing went out (no Messenger, the AI was down): said under the card, so it never just sits there.
+         // (Not when the income interview took it: that asks on Messenger itself and posts its own lines.)
+         if (!(await loadRow(svc, id))?.followup_sent_at && !(await interviewWallet(svc, id).catch(() => ({ asking: true }))).asking)
+            await sendTelegramMessage(
+               card.chat,
+               '⏸ Not auto-approved: a business / pass-through wallet with far more money in than they said, and the question about it has not gone out on Messenger. Your call: ✅ or ❌ on the card, or 💬 Ask more.',
+               { replyToMessageId: card.msg }
+            ).catch(() => undefined);
+         return;
+      }
       await autoGood(svc, row, card, `AI (${row.score}/100, no red flags)`, `${row.score}/100 (needs ${good}), no red flags`);
    } catch (err) {
       console.error('pre-screening auto-decide failed', err instanceof Error ? err.message : err);

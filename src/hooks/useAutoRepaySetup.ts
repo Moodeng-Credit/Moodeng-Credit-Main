@@ -113,3 +113,34 @@ export function useAutoRepayActiveLoans(): string[] {
    });
    return data ?? [];
 }
+
+/**
+ * Loans auto-pay looked at and is NOT paying right now, with the wallet balance it saw (rpc
+ * auto_repay_not_paying). Auto-pay only counts money the borrower sent in, the Repay screen counts the whole
+ * wallet: where they disagree the screen shows the Pay button, not "Auto-pay is paying it…". `watch` re-reads
+ * every few seconds while the screen is waiting on auto-pay.
+ */
+export function useAutoRepayNotPaying(watch: boolean): Array<{ loanId: string; balance: number }> {
+   const { data } = useQuery({
+      queryKey: ['auto-repay-not-paying'],
+      queryFn: async () => {
+         const { data: rows, error } = await getSupabaseBrowserClient().rpc('auto_repay_not_paying');
+         if (error || !Array.isArray(rows)) return [];
+         return (rows as Array<{ loan_id: string; balance: number | string }>).map((r) => ({
+            loanId: r.loan_id,
+            balance: Number(r.balance)
+         }));
+      },
+      enabled: watch,
+      refetchInterval: watch ? 6000 : false
+   });
+   return data ?? [];
+}
+
+/** Auto-pay said no for this loan at this very balance (a new deposit changes the balance: wait again). */
+export const autoPaySaidNo = (
+   rows: Array<{ loanId: string; balance: number }>,
+   loanId: string | null | undefined,
+   walletBalance: number | null
+): boolean =>
+   Boolean(loanId) && walletBalance !== null && rows.some((r) => r.loanId === loanId && Math.abs(r.balance - walletBalance) < 0.000001);

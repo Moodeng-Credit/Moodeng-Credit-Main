@@ -1,7 +1,9 @@
 import { docMonthlyPhp } from './incomeLadder.ts';
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
+import { scoreParts, payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics, gamblingFlag, gamblingCheck, GAMBLING_FLAG, opinionSystem, canAskForLoan, canAskUnlessUnread, incomeNotifyPlan, notifyIncomeDecision, dropInterestTable, needsPayPaper, asksForPayPaper, payPaperQuestion, payPaperAskOn, seenAnomalies } from './incomeDocs.ts';
+import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
+import { gamblingMerchantsFrom, gamblingName } from './statementGambling.ts';
 
 const tx = (date: string, amount: number, balance: number | null, description = 'x') => ({ date, description, amount, balance, page: 1, source_text: `${date} ${amount}` });
 
@@ -48,7 +50,7 @@ Deno.test('clean document with an affordable loan scores high', () => {
    const m = computeMetrics(doc);
    const flags = runChecks(doc, m, smallLoan);
    assertEquals(riskOf(flags), 'green');
-   assert(scoreOf(doc, m, flags) >= 90);
+   assertEquals(scoreOf(doc, m, flags), 80); // regular pay lands, 2 months shown, fits, balance covers: no paper says the pay
    assert(buildMemo(doc, m, flags).includes('[T1, T3]'));
 });
 
@@ -688,7 +690,7 @@ Deno.test("business permit: the business's name is the team's question, not \"so
    assertEquals(flags.find((f) => f.code === 'business_name_only')?.severity, 'orange');
    assertEquals(riskOf(flags), 'orange');
    assertEquals(verdictOf(flags, 'business_permit').verdict, 'needs_review'); // never an automatic resend or approval
-   assert(scoreOf(permit, computeMetrics(permit), flags) > 30); // no fake-sign cap
+   assertEquals(scoreParts(permit, computeMetrics(permit), flags).cap, null); // no fake-sign cap
    assertEquals(buildSections(flags, { ok: true }).find((c) => c.key === 'identity')!.status, 'warn');
    // Any other document in a different person's name is still red.
    const other = base({ holder_name: 'Pedro Reyes Lim' });
@@ -824,7 +826,7 @@ Deno.test('the memo says why the score is what it is', () => {
    const m = computeMetrics(doc);
    const flags = runChecks(doc, m, smallLoan);
    const line = scoreLine(doc, m, flags);
-   assert(line.startsWith(`Score ${scoreOf(doc, m, flags)} = 50 to start`));
+   assert(line.startsWith(`Score ${scoreOf(doc, m, flags)} = 20 a money paper we could read`));
    assert(buildMemo(doc, m, flags).endsWith(line));
    const red = [...flags, { code: 'same_file_other_account', severity: 'red' as const, detail: 'x' }];
    assert(scoreLine(doc, m, red).includes('held at 30'));
@@ -890,10 +892,357 @@ Deno.test('pure pass-through: no income left is a flag, not a pass on "can affor
    const flags = runChecks(doc, m, smallLoan);
    assertEquals(flags.find((f) => f.code === 'no_income_left')?.severity, 'orange');
    assertEquals(buildSections(flags, { ok: true }).find((c) => c.key === 'income')!.status, 'warn');
-   assert(!scoreLine(doc, m, flags).includes('the repayment fits'));
+   assert(!scoreLine(doc, m, flags).includes('no repayment too big'));
    // A payroll deposit withdrawn in full on payday is not money passing through.
    const paid = [tx('2026-10-15', 15000, 15100, 'ACME PAYROLL'), tx('2026-10-15', -15000, 100, 'ATM withdrawal')];
    assertEquals(notIncomeRows(paid), []);
    const paidDoc = base({ transactions: paid, period_start: '2026-10-01', period_end: '2026-10-30', opening_balance: null, closing_balance: null });
    assert(!runChecks(paidDoc, computeMetrics(paidDoc), smallLoan).some((f) => f.code === 'no_income_left'));
+});
+
+// ---- 2026-12-12: the score is earned from the four parts of income proof (made-up documents) ----
+
+Deno.test('score: a payslip alone says the pay (60); seen landing in their history it is proof (85+)', () => {
+   const slip = base({ doc_type: 'payslip', transactions: [], period_start: '2026-10-01', period_end: '2026-10-15', payslip: { gross_pay: 12000, net_pay: 10000, deductions: 2000 } as Extracted['payslip'] });
+   const m = computeMetrics(slip);
+   assertEquals(scoreOf(slip, m, []), 60); // 20 + 30 says + 10 fits: passes onboarding, not evidence for a higher limit
+   const landed = [{ code: 'salary_landed', severity: 'info' as const, detail: 'x' }];
+   assertEquals(scoreOf(slip, m, landed), 85);
+   assert(scoreLine(slip, m, landed).includes('+25 the payslip’s pay is seen landing'));
+   // A flag the team only sees (George 2026-11-20) still never moves it.
+   assertEquals(scoreOf(slip, m, [{ code: 'story_mismatch', severity: 'orange', detail: 'x' }, { code: 'salary_not_landed', severity: 'orange', detail: 'x' }]), 60);
+});
+
+Deno.test('score: nothing is given for free: a paper with no pay figure, a permit, and "no flag" with no income', () => {
+   const empty = base({ doc_type: 'payslip', transactions: [], payslip: null });
+   const none = [{ code: 'no_income_rows', severity: 'orange' as const, detail: 'x' }];
+   assertEquals(scoreOf(empty, computeMetrics(empty), none), 20); // was 55 to 65: 50 to start, +15 for "no repayment flag"
+   const permit = base({ doc_type: 'business_permit', transactions: [], period_start: '2026-01-05', period_end: '2026-12-31' });
+   assertEquals(scoreOf(permit, computeMetrics(permit), []), 40); // a record of the business; its validity is not history
+});
+
+Deno.test('score: a history earns by what lands and for how long; a missing part is not charged twice', () => {
+   const doc = base();
+   const m = computeMetrics(doc);
+   const pay = { ...m, months_covered: 3.1 };
+   assertEquals(scoreOf(doc, pay, []), 85); // 20 + 35 regular pay + 15 three months + 10 fits + 5 balance
+   assertEquals(scoreOf(doc, { ...pay, months_covered: 0.4 }, []), 70);
+   // Money in, nothing regular: 20 + 20 + 10 + 5, and the "no regular income" flag takes nothing more.
+   const loose = { ...m, months_covered: 0.4, pay: null, regular_deposits: [] };
+   assertEquals(scoreOf(doc, loose, [{ code: 'no_regular_income', severity: 'orange', detail: 'x' }]), 55);
+   // Nothing left once pass-through money is taken out: no income to hold the repayment against.
+   assertEquals(scoreOf(doc, { ...loose, income_in: 0 }, [{ code: 'no_income_left', severity: 'orange', detail: 'x' }]), 25);
+});
+
+Deno.test('score: each kind of warning counts once (a repeat takes 5 more); a red still holds it at 30', () => {
+   const doc = base();
+   const m = { ...computeMetrics(doc), months_covered: 3.1 };
+   const odd = { code: 'visual_anomaly', severity: 'orange' as const, detail: 'x' };
+   assertEquals(scoreOf(doc, m, [odd]), 75);
+   assertEquals(scoreOf(doc, m, [odd, odd, odd, odd, odd]), 70); // was 10 each: 50 off for one picture
+   assert(scoreLine(doc, m, [odd, odd]).includes('−15 🟠 visual anomaly ×2'));
+   const red = { code: 'balance_math', severity: 'red' as const, detail: 'x' };
+   assertEquals(scoreParts(doc, m, [red, red]), { ...scoreParts(doc, m, [red]) });
+   assertEquals(scoreOf(doc, m, [red]), 30);
+   assertEquals(scoreOf(doc, m, [{ code: 'repayment_vs_income', severity: 'red', detail: 'x' }]), 60); // 85 − 10 not earned − 15: not held at 30
+});
+
+// ── Gambling lines in a proof of income (2026-12-13). Everyone and every amount here is made up. ─────────────────
+const gamblingHistory = () =>
+   base({
+      transactions: [
+         ...base().transactions,
+         tx('2026-09-02', -500, null, 'Payment to Play Zone'),
+         tx('2026-09-03', 800, null, 'Received GCash from Playmate Leisure Solutions Corp PT Gaming'),
+         tx('2026-09-09', -1200, null, 'Payment to Play Zone'),
+         tx('2026-09-10', 450, null, 'Received GCash from Playmate Leisure Solutions Corp PT Gaming'),
+         tx('2026-09-21', -300, null, 'Payment to Play Zone')
+      ]
+   });
+
+Deno.test('gambling: casino lines in the history are one red flag with counts and totals', () => {
+   const f = gamblingFlag(gamblingHistory(), GAMBLING_SEED, ['Maria Santos Cruz']);
+   assertEquals(f?.code, GAMBLING_FLAG);
+   assertEquals(f?.severity, 'red');
+   // "Playmate Leisure" is earlier in the list than "PT Gaming", so that line is counted under it.
+   assertEquals(f?.detail, '🎰 Gambling in the history: 5 lines (Play Zone 3, Playmate Leisure 2). PHP 2,000 out, PHP 1,250 in.');
+   assertEquals(gamblingCheck(f), { key: 'gambling', label: 'No gambling', status: 'fail', notes: [f!.detail] });
+});
+
+Deno.test('gambling: an empty description falls back to the printed line; no account numbers in the detail', () => {
+   const doc = base({
+      transactions: [{ date: '2026-09-02', description: '', amount: -750, balance: null, page: 1, source_text: '2026-09-02 Payment to PLAYZONE 1234567890123 750.00' }]
+   });
+   const f = gamblingFlag(doc, GAMBLING_SEED);
+   assertEquals(f?.detail, '🎰 Gambling in the history: 1 line (Play Zone 1). PHP 750 out.');
+   assert(!/\d{7,}/.test(f!.detail));
+});
+
+Deno.test('gambling: a clean history has no flag, and its check passes', () => {
+   assertEquals(gamblingFlag(base(), GAMBLING_SEED, ['Maria Santos Cruz']), null);
+   assertEquals(gamblingCheck(null).status, 'pass');
+});
+
+Deno.test('gambling: the borrower\'s own surname is not a casino', () => {
+   const doc = base({
+      holder_name: 'Ana Reyes Casino',
+      transactions: [tx('2026-09-02', 1500, null, 'Received GCash from ANA CASINO'), tx('2026-09-05', 900, null, 'Cash in by ANA REYES CASINO via store')]
+   });
+   assertEquals(gamblingFlag(doc, GAMBLING_SEED, [doc.holder_name]), null);
+   // Without their name the second line would count: the generic word is only let off for their own name.
+   assertEquals(gamblingFlag(doc, GAMBLING_SEED)?.detail, '🎰 Gambling in the history: 1 line (casino 1). PHP 900 in.');
+});
+
+Deno.test("gambling: every name on George's list of 2026-12-13 matches, short or spaced", () => {
+   const lines: Array<[string, string]> = [
+      ['Payment to NUSTAR', 'NuStar'],
+      ['Cash In via NuStar Online', 'Nustar Online'],
+      ['Payment to ArionPlay', 'ArionPlay'],
+      ['Payment to Solaire Online', 'Solaire Online'],
+      ['Payment to Game Zone', 'GameZone'],
+      ['Cash In via Bingo Plus', 'BingoPlus'],
+      ['Payment to OK Bet', 'OKBet'],
+      ['Received GCash from GAMEMASTER', 'Gamemaster'],
+      ['Received GCash from Gamemaster Integrated Inc', 'Gamemaster Integrated'],
+      ['Payment to PlayZone', 'Play Zone'],
+      ['Cash in from PT GAMING', 'PT Gaming'],
+      ['Payment to Playtime', 'PlayTime'],
+      ['Received GCash from PLAYMATE', 'Playmate'],
+      ['Received GCash from Playmate Leisure Inc', 'Playmate Leisure'],
+      // Known side effect of matching whatever the spacing: two words that join into a name count too.
+      ['Payment to Game Master Hobby Shop', 'Gamemaster']
+   ];
+   for (const [line, name] of lines) assertEquals(gamblingName(line, GAMBLING_SEED), name, line);
+   // Look-alikes stay clean.
+   // Pinduoduo is a shopping app (George took it off the list the same day).
+   for (const line of ['Payment to PINDUODUO', 'Payment to Nu Skin', 'Payment to Star Appliance', 'Payment to Games Mastery Cafe', 'Transfer to Arion Reyes']) {
+      assertEquals(gamblingName(line, GAMBLING_SEED), null, line);
+   }
+});
+
+Deno.test('gambling: the three new names match, a look-alike does not, and an old team list still gets them', () => {
+   assertEquals(gamblingName('Payment to Play Zone', GAMBLING_SEED), 'Play Zone');
+   assertEquals(gamblingName('Payment to PLAYZONE', GAMBLING_SEED), 'Play Zone');
+   assertEquals(gamblingName('Received GCash from Playzone Leisure Solutions Corp PT Gaming', GAMBLING_SEED), 'Play Zone');
+   assertEquals(gamblingName('Cash in from PT GAMING', GAMBLING_SEED), 'PT Gaming');
+   assertEquals(gamblingName('Payment to DEPT GAMING STORE', GAMBLING_SEED), null);
+   assertEquals(gamblingName('Payment to Display Zone', GAMBLING_SEED), null);
+   for (const n of ['Play Zone', 'PlayZone', 'PT Gaming']) assert(GAMBLING_SEED.includes(n), n);
+   const oldList = gamblingMerchantsFrom(JSON.stringify(['BingoPlus', 'Casino Plus']));
+   assertEquals(gamblingName('Payment to Play Zone', oldList), 'Play Zone');
+});
+
+Deno.test('gambling: red stops every automatic approval, scores like any red and shows in the memo', () => {
+   const doc = gamblingHistory();
+   const m = computeMetrics(doc);
+   const clean = runChecks(doc, m, smallLoan);
+   const flags = [...clean, gamblingFlag(doc, GAMBLING_SEED, [doc.holder_name])!];
+   assertEquals(riskOf(flags), 'red');
+   const { verdict } = verdictOf(flags, doc.doc_type);
+   // Step auto needs looks_good.
+   assertEquals(verdict, 'needs_review');
+   // Strict AI auto: needs looks_good too, even with every vote lend and a high score.
+   assertEquals(aiAutoApproves({ maxUsd: 150, minScore: 10 }, { verdict, votes: ['lend', 'lend', 'lend'], score: 99, askedAmount: 30 }), false);
+   // LEAN LEND / LEND auto (first read and with their answers): never on red.
+   assertEquals(leanLendAutoApproves(null, { direction: 'LEND', risk: riskOf(flags), verdict }), false);
+   const parts = scoreParts(doc, m, flags);
+   assert(parts.parts.some((p) => p.label === '🔴 gambling' && p.points === -35));
+   assertEquals(parts.cap, 30);
+   assert(parts.score <= 30);
+   assert(buildMemo(doc, m, flags).includes('🔴 🎰 Gambling in the history: 5 lines'));
+   // The opinion is told what the check means.
+   assert(opinionSystem(false).includes('"gambling" check'));
+});
+
+// ── Borrowers who can't post a loan request (2026-12-13). Made-up ids only. ─────────────────────────────────────
+Deno.test('canAskForLoan: rejected, blocked, banned, request-blocked or blocked for good cannot; none/pending/approved can', () => {
+   const ok = { loan_access_status: 'approved', account_status: 'active', loan_requests_blocked: false, blocked_for_good_at: null };
+   assertEquals(canAskForLoan(ok), true);
+   assertEquals(canAskForLoan({ ...ok, loan_access_status: 'none' }), true);
+   assertEquals(canAskForLoan({ ...ok, loan_access_status: 'pending' }), true);
+   assertEquals(canAskForLoan({ loan_access_status: 'pending' }), true); // columns left out = defaults
+   assertEquals(canAskForLoan({ ...ok, loan_access_status: 'rejected' }), false);
+   assertEquals(canAskForLoan({ ...ok, account_status: 'blocked' }), false);
+   assertEquals(canAskForLoan({ ...ok, account_status: 'banned' }), false);
+   assertEquals(canAskForLoan({ ...ok, loan_requests_blocked: true }), false);
+   assertEquals(canAskForLoan({ ...ok, blocked_for_good_at: '2026-12-01T00:00:00Z' }), false);
+   assertEquals(canAskForLoan(null), false);
+   assertEquals(canAskForLoan(undefined), false);
+});
+
+Deno.test('canAskUnlessUnread: a failed user read is unknown (as before), a missing row is not', () => {
+   assertEquals(canAskUnlessUnread(null, { message: 'column does not exist' }), true);
+   assertEquals(canAskUnlessUnread(null, null), false);
+   assertEquals(canAskUnlessUnread({ loan_access_status: 'rejected' }, null), false);
+   assertEquals(canAskUnlessUnread({ loan_access_status: 'approved' }, undefined), true);
+});
+
+Deno.test('incomeNotifyPlan: "send your request" only for someone who can ask; nothing at all for someone who cannot', () => {
+   const can = { kind: 'approved' as const, canAsk: true, hasLoan: false, idTrack: false, openRequests: 0 };
+   assertEquals(incomeNotifyPlan(can), { notify: true, toSend: true });
+   assertEquals(incomeNotifyPlan({ ...can, openRequests: 1 }), { notify: true, toSend: false });
+   assertEquals(incomeNotifyPlan({ ...can, openRequests: null }), { notify: true, toSend: false });
+   assertEquals(incomeNotifyPlan({ ...can, hasLoan: true }), { notify: true, toSend: false });
+   assertEquals(incomeNotifyPlan({ ...can, idTrack: true }), { notify: true, toSend: false });
+   assertEquals(incomeNotifyPlan({ ...can, kind: 'declined' }), { notify: true, toSend: false });
+   for (const kind of ['approved', 'declined', 'resend'] as const) {
+      assertEquals(incomeNotifyPlan({ ...can, kind, canAsk: false }), { notify: false, toSend: false }, kind);
+   }
+});
+
+Deno.test('decisionMessage is unchanged for people who can ask', () => {
+   assertEquals(decisionMessage('approved', null, true), {
+      title: 'Proof of income approved ✅',
+      body: 'One more step: your loan request is not sent yet. Tap below to send it.'
+   });
+   assertEquals(decisionMessage('approved', null, false), {
+      title: 'Proof of income approved ✅',
+      body: 'Thanks! Your document is verified. It helps your loan requests get funded.'
+   });
+});
+
+// A stand-in database: answers the two reads notifyIncomeDecision makes first and records every table touched.
+const notifySvc = (user: Record<string, unknown> | null, decision: 'approved' | 'declined' | null, verdict: string | null = 'looks_good') => {
+   const touched: string[] = [];
+   const svc = {
+      from: (table: string) => {
+         const c = {
+            select: () => c,
+            eq: () => c,
+            update: () => {
+               touched.push(`${table}.update`);
+               return c;
+            },
+            maybeSingle: () => {
+               touched.push(table);
+               if (table === 'income_documents') {
+                  return Promise.resolve({
+                     data: { id: 'doc-1', user_id: 'user-1', decision, decision_reason: null, verdict, resend_reason: verdict === 'resend' ? 'unreadable' : null, loan_id: null },
+                     error: null
+                  });
+               }
+               if (table === 'users') return Promise.resolve({ data: user, error: null });
+               throw new Error(`unexpected read of ${table}`);
+            }
+         };
+         return c;
+      }
+   };
+   return { svc, touched };
+};
+
+Deno.test('notifyIncomeDecision: a rejected or blocked borrower is not messaged and not marked told', async () => {
+   const rejected = { id: 'user-1', chat_id: '111', notif_account_activity: true, messenger_psid: 'psid-x', email: 'someone@example.com', loan_access_status: 'rejected', account_status: 'active', loan_requests_blocked: false, blocked_for_good_at: null };
+   for (const [user, decision, verdict] of [
+      [rejected, 'approved', 'looks_good'],
+      [rejected, 'declined', 'needs_review'],
+      [rejected, null, 'resend'],
+      [{ ...rejected, loan_access_status: 'approved', account_status: 'blocked' }, 'approved', 'looks_good'],
+      [{ ...rejected, loan_access_status: 'none', blocked_for_good_at: '2026-12-01T00:00:00Z' }, 'approved', 'looks_good']
+   ] as const) {
+      const { svc, touched } = notifySvc(user, decision, verdict);
+      const res = await notifyIncomeDecision(svc as never, 'doc-1');
+      assertEquals(res, { ok: true, sent: [], skipped: 'cannot_request' });
+      // Only the two reads: no loans count, no push / Indonesia-track lookups, no notified_at.
+      assertEquals(touched, ['income_documents', 'users']);
+   }
+});
+
+
+// ---- 2026-12-13: a bank statement that added up was marked red (made-up rows below) -----------------------------
+Deno.test('mergeExtracted: the same row twice on ONE page is two real rows; on another page or read it is a copy', () => {
+   const page = (rows: ReturnType<typeof tx>[]) => base({ doc_type: 'bank_statement', opening_balance: 0.08, closing_balance: 0.61, transactions: rows });
+   const topUp = () => tx('2026-11-26', -99.5, null, 'Data top-up 99');
+   const a = page([tx('2026-11-26', 5000, null, 'Ana Reyes Transfer'), topUp(), tx('2026-11-26', -600, null, 'Jun Cruz Transfer'), topUp()]);
+   const b = page([tx('2026-11-27', -29.7, null, 'Data top-up 30')]);
+   assertEquals(mergeExtracted([a, b]).transactions.filter((t) => t.amount === -99.5).length, 2);
+   // An overlap: the second read repeats one of them, and it is still two, not three.
+   const overlap = page([topUp(), tx('2026-11-27', -29.7, null, 'Data top-up 30')]);
+   const m = mergeExtracted([a, overlap]);
+   assertEquals(m.transactions.filter((t) => t.amount === -99.5).length, 2);
+   assertEquals(m.transactions.length, 5);
+   // One read of two overlapping screenshots: the row at the bottom of page 1 is again at the top of page 2.
+   const onPage = (n: number, row: ReturnType<typeof tx>) => ({ ...row, page: n });
+   const twoShots = page([onPage(1, tx('2026-11-25', -40, null, 'Pay via QR')), onPage(1, topUp()), onPage(2, topUp()), onPage(2, tx('2026-11-27', 200, null, 'Send Money'))]);
+   assertEquals(mergeExtracted([twoShots]).transactions.length, 3);
+});
+
+Deno.test('dropInterestTable: daily interest lines with a balance, on a list that prints none, are not rows', () => {
+   const rows = [
+      tx('2026-11-01', 1.55, null, 'Interest'),
+      tx('2026-11-01', 300, null, 'Ana Reyes Transfer'),
+      tx('2026-11-01', -300, null, 'Jun Cruz Transfer'),
+      tx('2026-11-18', 0.01, 40.1, 'Interest (gross 0.01, withholding tax 0.00)'),
+      tx('2026-11-19', 0.01, 40.11, 'Interest (gross 0.01, withholding tax 0.00)'),
+      tx('2026-11-27', 0.22, 2500.33, 'Interest (gross 0.28, withholding tax -0.06)'),
+      tx('2026-11-28', 0, 0.61, 'Interest (gross 0.00, withholding tax 0.00)')
+   ];
+   const doc = base({ doc_type: 'bank_statement', opening_balance: 0.08, closing_balance: 1.63, transactions: rows });
+   const out = dropInterestTable(doc);
+   assertEquals(out.transactions.map((t) => t.amount), [1.55, 300, -300]);
+   // With the table gone the statement adds up: no red flag, no running-balance flag.
+   const flags = runChecks(out, computeMetrics(out), smallLoan);
+   assertEquals(flags.filter((f) => f.code === 'balance_math' || f.code === 'running_balance'), []);   const before = runChecks(doc, computeMetrics(doc), smallLoan);
+   assert(before.some((f) => f.code === 'running_balance'));
+});
+
+Deno.test('dropInterestTable: leaves alone a wallet that posts daily interest as real rows, and everything else', () => {
+   const maya = base({ transactions: [tx('2026-08-15', 0.12, 1000.12, 'Interest'), tx('2026-08-16', 0.12, 1000.24, 'Interest'), tx('2026-08-17', 0.12, 1000.36, 'Interest'), tx('2026-08-18', -500, 500.36)] });
+   assertEquals(dropInterestTable(maya), maya);
+   const mixed = base({ transactions: [tx('2026-08-15', 12000, 13000, 'Salary ACME'), tx('2026-08-16', 0.1, 13000.1, 'Interest'), tx('2026-08-17', 0.1, 13000.2, 'Interest'), tx('2026-08-18', -20, null, 'Fee')] });
+   assertEquals(dropInterestTable(mixed), mixed);
+   const two = base({ transactions: [tx('2026-08-15', 0.1, 10, 'Interest'), tx('2026-08-16', 0.1, 10.1, 'Interest'), tx('2026-08-18', -20, null, 'Fee')] });
+   assertEquals(dropInterestTable(two), two);
+});
+
+Deno.test('pay paper ask: a history with no paper that says the pay gets the one fixed question', () => {
+   const d = (doc_type: Extracted['doc_type']) => ({ doc_type });
+   assert(needsPayPaper(d('bank_statement'), []));
+   assert(needsPayPaper(d('gcash_history'), [d('maya_history'), d('other')]));
+   assert(!needsPayPaper(d('bank_statement'), [d('payslip')]));
+   assert(!needsPayPaper(d('maya_history'), [d('business_permit')]));
+   assert(!needsPayPaper(d('payslip'), []));
+   const q = payPaperQuestion('Philippines');
+   assertEquals([q.id, q.kind], ['p4', 'file']);
+   assert(q.en.includes('payslip') && q.local?.includes('payslip'));
+   assert(payPaperQuestion('Indonesia').local?.includes('slip gaji'));
+   // The AI's own version of the ask is dropped; its other questions stay.
+   assert(asksForPayPaper({ en: 'Can you show a payslip or client contract?', team: '' }));
+   assert(!asksForPayPaper({ en: 'Who is Ana, who sends you money most weeks?', team: 'Who is the main sender?' }));
+   assert(payPaperAskOn(null) && payPaperAskOn('on') && !payPaperAskOn(' OFF '));
+});
+
+// 2026-12-13: a real UnionBank history (newest first, an Angkas charge reversed three times) was called "edited"
+// because the reader wrote its own sums into visual_anomalies. Only what it SAW counts.
+Deno.test('seenAnomalies: the reader\'s arithmetic and a bad screenshot are not "looks edited"', () => {
+   const sums = "Page 3's rows are not in date order and balances do not run continuously between rows (repeated balances of PHP 275.51 and PHP 133.51, dates 11/11/26 and 11/10/26 interleaved), so amounts cannot be reconciled to the running balance";
+   const dates = "GCash history: date column shows 2026-11-13/2026-11-14 while the descriptions' timestamps read 2026-11-14 06:10 AM; running balance does not reconcile with the printed rows";
+   const overlay = "Bottom table partly obscured by an 'Ask ChatGPT' overlay covering amounts and references";
+   const cut = 'Rows in bottom table are cut off mid-page with balances wrapping to next line';
+   assertEquals(seenAnomalies([sums, dates, overlay, cut]), []);
+});
+
+Deno.test('seenAnomalies: what the reader saw stays, also next to a sum', () => {
+   const seen = [
+      'Mixed fonts in the amount column',
+      'The 11/26 credit is pasted over a lighter background',
+      'Digits in the net pay line are misaligned',
+      'Closing balance is in a different font and does not add up',
+      'Amount covered by a white rectangle',
+      'Employer name looks typed over',
+      'Digits in the Balance column are a different size and darker than the rest',
+      'The 7,650.99 credit looks typed over; the balance after it was changed',
+      'The pay date printed is 31 November'
+   ];
+   assertEquals(seenAnomalies(seen), seen);
+});
+
+Deno.test('normalizeExtracted drops the reader\'s balance opinion, keeps the fonts', () => {
+   const doc = normalizeExtracted({ doc_type: 'bank_statement', visual_anomalies: ['balances do not run continuously between rows', 'mixed fonts in the Credit column'] });
+   assertEquals(doc.visual_anomalies, ['mixed fonts in the Credit column']);
+});
+
+Deno.test('balanceBreakRefs: a charge reversed three times (same two balances repeating) adds up', () => {
+   const rows = [tx('2026-11-11', 600, 604.51), tx('2026-11-11', -119, 485.51), tx('2026-11-11', -210, 275.51), tx('2026-11-11', -142, 133.51), tx('2026-11-11', 142, 275.51), tx('2026-11-11', -142, 133.51), tx('2026-11-11', 142, 275.51)];
+   assertEquals(balanceBreakRefs(rows), []);
 });

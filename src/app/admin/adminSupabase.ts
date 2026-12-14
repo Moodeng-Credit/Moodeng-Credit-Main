@@ -1682,6 +1682,15 @@ export async function upsertLoanRequestReview(input: {
    );
 }
 
+// Removed by mistake in #2116 while still used by the two ...ByUsername writes below.
+async function findUserByUsername(username: string): Promise<AdminDirectoryUser | null> {
+   const normalizedUsername = username.trim();
+   if (!normalizedUsername) return null;
+
+   const rows = await listAdminDirectoryUsers(normalizedUsername);
+   return rows.find((row) => row.username.toLowerCase() === normalizedUsername.toLowerCase()) ?? null;
+}
+
 export async function upsertRiskProfileByUsername(input: {
    username: string;
    score: number;

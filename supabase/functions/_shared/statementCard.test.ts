@@ -1,6 +1,6 @@
 import { assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { type CardStatement, statementCardKeyboard, statementCardText, statementPages } from './statementCard.ts';
+import { type CardStatement, statementCardKeyboard, statementCardText, statementGamblingNames, statementPages } from './statementCard.ts';
 
 // Made-up statement and borrower (no real names or ids).
 const USER = '00000000-0000-4000-8000-0000000000aa';
@@ -73,7 +73,7 @@ Deno.test('worries: betting, other lenders, other name, partial, typed password'
    assertStringIncludes(t, '🟠 Other lenders: ₱900 (Some Lending App)');
    assertStringIncludes(t, '🔴 Other name on it (they say it is theirs)');
    assertStringIncludes(t, '🔒 Password typed by the borrower (not their surname)');
-   assertStringIncludes(t, '📄 Long PDF: first 12 pages read');
+   assertStringIncludes(t, '📄 Long PDF: not every page was read for amounts; every page was checked for gambling names');
    assertEquals(t.includes('On the way'), false);
    assertEquals(t.includes('🪜'), false);
 });
@@ -103,4 +103,16 @@ Deno.test('the buttons: the document at the Statements row, and 👤 Open profil
          { text: '👤 Open profile', url: `https://moodeng.app/admin/user/${USER}` }
       ]
    ]);
+});
+
+Deno.test('gambling names that turn them down: listed names only, and only on their own statement', () => {
+   assertEquals(statementGamblingNames({ bet_names: ['BingoPlus', 'Play Zone'], holder_match: true }), ['BingoPlus', 'Play Zone']);
+   assertEquals(statementGamblingNames({ bet_names: ['NuStar'], holder_match: null }), ['NuStar']);
+   // A generic word alone: the team looks (it can be a shop or a surname).
+   assertEquals(statementGamblingNames({ bet_names: ['casino', 'bet'], holder_match: true }), []);
+   assertEquals(statementGamblingNames({ bet_names: ['casino', 'OKBet'], holder_match: true }), ['OKBet']);
+   // Another person's name on the statement: not automatic.
+   assertEquals(statementGamblingNames({ bet_names: ['BingoPlus'], holder_match: false }), []);
+   assertEquals(statementGamblingNames({ bet_names: [], holder_match: true }), []);
+   assertEquals(statementGamblingNames({ bet_names: null, holder_match: true }), []);
 });

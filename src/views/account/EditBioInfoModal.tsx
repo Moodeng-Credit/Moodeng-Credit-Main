@@ -4,7 +4,9 @@ import { useDispatch } from 'react-redux';
 
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
+import { usePaydayDue } from '@/hooks/usePaydayDue';
 import type { BorrowerContextState } from '@/lib/borrowerContextFit';
+import { paydayWindowFromDays, readPaydayWindow } from '@/lib/paydayDates';
 import { updateBorrowerContext } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
 import type { User } from '@/types/authTypes';
@@ -19,9 +21,9 @@ import {
    mapBorrowerContextForSave,
    monthlyExpensesOptions,
    monthlyIncomeOptions,
-   PAYDAY_WINDOW_TO_CONFIG,
-   paydayWindowOptions
+   PAYDAY_WINDOW_TO_CONFIG
 } from '@/views/dashboard/components/LoanRequestModal';
+import PaydayPicker from '@/views/dashboard/components/PaydayPicker';
 
 // ─── Reverse mappings: saved DB values → UI option codes ───
 
@@ -46,7 +48,10 @@ function buildContextFromUser(user: User | null | undefined): BorrowerContextSta
 
    return {
       incomeSetup: (user.incomeType && TYPE_TO_INCOME_SETUP[user.incomeType]) || '',
-      paydayWindow: resolvePaydayWindow(user.paydayType, user.paydayStart, user.paydayEnd),
+      // Their exact day(s) when they gave them; else the old range (not exact, so the picker asks).
+      paydayWindow: user.paydayDays
+         ? paydayWindowFromDays(user.paydayDays)
+         : resolvePaydayWindow(user.paydayType, user.paydayStart, user.paydayEnd),
       cashGaps: user.gapReasons ?? [],
       monthlyIncome: user.monthlyIncome ?? '',
       monthlyExpenses: user.monthlyExpenses ?? '',
@@ -85,13 +90,23 @@ export default function EditBioInfoModal({ isOpen, onClose, user }: EditBioInfoM
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [isOpen]);
 
+   // A payday given at pre-screening (not yet on the profile) fills the picker too: asked once, never twice.
+   const paydayInfo = usePaydayDue(isOpen);
+   useEffect(() => {
+      if (!paydayInfo?.exact) return;
+      setContext((current) =>
+         readPaydayWindow(current.paydayWindow).exact ? current : { ...current, paydayWindow: paydayWindowFromDays(paydayInfo.paydays) }
+      );
+   }, [paydayInfo]);
+
    const handleClose = () => {
       if (isSaving) return;
       setError('');
       onClose();
    };
 
-   const canSave = Boolean(context.incomeSetup && context.paydayWindow && context.cashGaps.length > 0);
+   const paydayAnswer = readPaydayWindow(context.paydayWindow);
+   const canSave = Boolean(context.incomeSetup && paydayAnswer.exact && context.cashGaps.length > 0);
 
    const handleSave = async () => {
       if (!canSave || isSaving) return;
@@ -150,12 +165,13 @@ export default function EditBioInfoModal({ isOpen, onClose, user }: EditBioInfoM
                selectedValue={context.incomeSetup}
             />
 
-            <BorrowerContextChipSection
-               helper="Helps moo-lenders see that repayment timing makes sense."
-               label="When do you usually get paid?"
-               onSelect={(value) => setContext((current) => ({ ...current, paydayWindow: value }))}
-               options={paydayWindowOptions}
-               selectedValues={[context.paydayWindow]}
+            {/* The exact day (2026-12-13), not a range: loans are due the day after it. An old range asks again. */}
+            <PaydayPicker
+               known={paydayAnswer.exact && !paydayAnswer.noFixed}
+               noFixedDay={paydayAnswer.noFixed}
+               onNoFixedDay={() => setContext((current) => ({ ...current, paydayWindow: 'varies' }))}
+               onPick={(days) => setContext((current) => ({ ...current, paydayWindow: paydayWindowFromDays(days) }))}
+               paydays={paydayAnswer.paydays}
             />
 
             <BorrowerContextChipSection

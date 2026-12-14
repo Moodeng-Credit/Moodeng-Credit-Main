@@ -14,12 +14,15 @@ import { GoldButton } from '@/views/indonesia/ui';
 
 // Which of the two lines a loan request needs is still missing on this account. WhatsApp only counts
 // while WhatsApp reminders are switched on (the same switch the database check reads).
-export const useMissingContactLines = (): { messenger: boolean; whatsapp: boolean; any: boolean } => {
+// `known`: the WhatsApp switch has answered (or isn't needed), so `any` can be acted on (the /connect gate waits for it).
+export const useMissingContactLines = (): { messenger: boolean; whatsapp: boolean; any: boolean; known: boolean } => {
    const user = useSelector((state: RootState) => state.auth.user);
    const [whatsappOn, setWhatsappOn] = useState(false);
+   const [switchAnsweredFor, setSwitchAnsweredFor] = useState<string | null>(null);
    useEffect(() => {
       if (!user?.id || user.whatsappVerified) return undefined;
       let cancelled = false;
+      const userId = user.id;
       (async () => {
          try {
             const { data } = await getSupabaseBrowserClient().rpc('get_whatsapp_reminders_enabled');
@@ -27,6 +30,7 @@ export const useMissingContactLines = (): { messenger: boolean; whatsapp: boolea
          } catch {
             // Can't tell: don't ask for WhatsApp here; the loan form still checks.
          }
+         if (!cancelled) setSwitchAnsweredFor(userId);
       })();
       return () => {
          cancelled = true;
@@ -34,7 +38,8 @@ export const useMissingContactLines = (): { messenger: boolean; whatsapp: boolea
    }, [user?.id, user?.whatsappVerified]);
    const messenger = Boolean(user) && !user?.hasMessengerLink;
    const whatsapp = Boolean(user) && !user?.whatsappVerified && whatsappOn;
-   return { messenger, whatsapp, any: messenger || whatsapp };
+   const known = Boolean(user) && (Boolean(user?.whatsappVerified) || switchAnsweredFor === user?.id);
+   return { messenger, whatsapp, any: messenger || whatsapp, known };
 };
 
 const Row = ({ done, label }: { done: boolean; label: string }) => (
@@ -79,7 +84,7 @@ export function ContactLinesCardView({
 }
 
 /**
- * "You still need these to borrow": shown up front (dashboard, request board) to a verified borrower
+ * "You still need these to borrow": shown up front (dashboard, request board) to an approved or verified borrower
  * who is missing Messenger or WhatsApp, so they connect before filling in a loan request instead of
  * finding out at the end of it (2026-11-15). One button, to /connect. Hidden once both are saved.
  */
@@ -88,6 +93,9 @@ export default function ContactLinesCard({ className = '', next }: { className?:
    const user = useSelector((state: RootState) => state.auth.user);
    const isBorrower = useIsBorrower();
    const missing = useMissingContactLines();
-   if (!user || !isBorrower || !isUserVerified(user) || CONTACT_STEP_EXEMPT_USER_IDS.has(user.id) || !missing.any) return null;
+   // Approved by the team counts too (2026-12-13): WhatsApp is no longer asked at sign-up, so this card
+   // is where a just-approved borrower first hears about it, before the ID check.
+   const ready = isUserVerified(user) || user?.loanAccessStatus === 'approved';
+   if (!user || !isBorrower || !ready || CONTACT_STEP_EXEMPT_USER_IDS.has(user.id) || !missing.any) return null;
    return <ContactLinesCardView className={className} missing={missing} onConnect={() => navigate(next === 'loan' ? '/connect?next=loan' : '/connect')} />;
 }

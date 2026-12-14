@@ -137,12 +137,17 @@ const askGemini = async (svc: SupabaseClient, system: string, data: unknown): Pr
    return JSON.parse(out || '{}');
 };
 
+/** The areas the borrower read and the weekly learning use (ai_brain_lessons.area). */
+export const LENDING_AREAS = ['lending', 'tier', 'repay', 'prescreen'];
+
 /** Team-approved lessons, newest first. */
 export const liveLessons = async (svc: SupabaseClient): Promise<string[]> => {
    const { data } = await svc
       .from('ai_brain_lessons')
       .select('lesson')
       .eq('status', 'live')
+      // Not the upload lessons (uploadLessons.ts): those are about wrong photos, not about who repays.
+      .in('area', LENDING_AREAS)
       .order('decided_at', { ascending: false })
       .limit(MAX_LESSONS);
    return (data ?? []).map((r: { lesson: string }) => r.lesson);

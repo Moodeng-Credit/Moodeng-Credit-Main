@@ -12,6 +12,16 @@
 //   2. Multi-hop — a fraudster may add a personal wallet between the borrower and the
 //      exchange, so we walk up to `maxHops`, passing THROUGH our own/intermediary wallets
 //      but stopping at the first external address on each path.
+//
+// 2026-12-13: "our own wallets" used to be EVERY wallet we know (all borrowers' and lenders'). So the walk went
+// borrower A -> lender wallet (A repaying) -> borrower B (the lender funding B) -> B's exchange address, and
+// recorded B's cash-out address as where A's loan went: 1,520 of 1,694 rows, and a "cash-out goes to the same
+// place as another borrower" warning on good borrowers. Now:
+//   - only the BORROWER'S OWN wallets are walked through (internalAddresses);
+//   - a lender wallet or vault (stopAddresses) ends the path and is not a destination: that is a repayment;
+//   - anything else, another borrower's wallet included, is a destination and is reported;
+//   - money can't leave before it arrived: nothing before `since` (the loan's funding) counts, and a hop out
+//     of a wallet only counts from the moment the traced money reached it.
 
 export type UsdcTransfer = {
    from: string;
@@ -51,7 +61,11 @@ const isReversalToRoot = (addr: string, root: string, transfers: UsdcTransfer[])
 export type TraceParams = {
    rootWallet: string;
    transfers: UsdcTransfer[];
-   internalAddresses: Set<string>; // our own wallets + infra to walk THROUGH (lower-cased)
+   internalAddresses: Set<string>; // the borrower's OWN other wallets, to walk THROUGH (lower-cased)
+   /** Lender wallets and vaults: money sent there is a repayment. Not followed, not reported. */
+   stopAddresses?: Set<string>;
+   /** ISO time: transfers before it are ignored (the loan was not funded yet). */
+   since?: string;
    maxHops?: number;
 };
 
@@ -60,9 +74,13 @@ export type TraceParams = {
  * Deterministic and side-effect free — the edge function fetches the transfers and
  * persists the result; all the logic that needs testing lives here.
  */
-export const traceFundFlow = ({ rootWallet, transfers, internalAddresses, maxHops = 3 }: TraceParams): FundFlowTerminal[] => {
+export const traceFundFlow = ({ rootWallet, transfers: all, internalAddresses, stopAddresses, since, maxHops = 3 }: TraceParams): FundFlowTerminal[] => {
    const root = norm(rootWallet);
    const internal = new Set(Array.from(internalAddresses, norm));
+   const stop = new Set(Array.from(stopAddresses ?? [], norm));
+   const sinceMs = since ? Date.parse(since) : NaN;
+   const at = (t: UsdcTransfer) => Date.parse(t.timestamp);
+   const transfers = Number.isFinite(sinceMs) ? all.filter((t) => !(at(t) < sinceMs)) : all;
 
    // Outbound index: from-address -> its transfers.
    const outbound = new Map<string, UsdcTransfer[]>();
@@ -74,21 +92,24 @@ export const traceFundFlow = ({ rootWallet, transfers, internalAddresses, maxHop
 
    const terminals = new Map<string, FundFlowTerminal>();
    const visited = new Set<string>([root]);
-   let frontier: Array<{ addr: string; hop: number }> = [{ addr: root, hop: 0 }];
+   // `from`: when the traced money reached this wallet (the root: from the start).
+   let frontier: Array<{ addr: string; hop: number; from: number }> = [{ addr: root, hop: 0, from: Number.NEGATIVE_INFINITY }];
 
    while (frontier.length && frontier[0].hop < maxHops) {
-      const next: Array<{ addr: string; hop: number }> = [];
+      const next: Array<{ addr: string; hop: number; from: number }> = [];
       for (const node of frontier) {
          for (const t of outbound.get(node.addr) ?? []) {
             const dest = norm(t.to);
             if (dest === root || visited.has(dest)) continue; // skip cycles / return-to-root
+            if (at(t) < node.from) continue; // left this wallet before the traced money got there
+            if (stop.has(dest) && !internal.has(dest)) continue; // a repayment to a lender wallet / vault
             if (isReversalToRoot(dest, root, transfers)) continue; // Linkdrop-style bounce
 
             const hop = node.hop + 1;
             if (internal.has(dest)) {
-               // Our own/intermediary wallet — keep following the money through it.
+               // The borrower's own other wallet — keep following the money through it.
                visited.add(dest);
-               next.push({ addr: dest, hop });
+               next.push({ addr: dest, hop, from: at(t) });
                continue;
             }
 

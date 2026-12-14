@@ -9,7 +9,16 @@
 //   - repayments to other lenders (telegram_bot_settings.lender_names).
 // Stored on pre_screenings.intake_reads[card].history (small: a summary, never the lines themselves).
 import type { Extracted } from './incomeDocs.ts';
-import { bettingRead, type BettingRead, GAMBLING_SEED, historyGaps, LENDER_SEED, type TxLine } from './intakeInterviewSignals.ts';
+import {
+   bettingRead,
+   type BettingRead,
+   GAMBLING_SEED,
+   historyGaps,
+   LENDER_SEED,
+   type NightPays,
+   nightPays,
+   type TxLine
+} from './intakeInterviewSignals.ts';
 
 /** Files read for one history (scrolling screenshots or statement pages), and rows kept. Hard caps. */
 export const HISTORY_MAX_FILES = 6;
@@ -30,6 +39,8 @@ export type HistoryFacts = {
    largest_in: Array<{ php: number; date: string; text: string }>;
    money_in: number;
    bet: BettingRead;
+   /** Round unnamed payments between midnight and 6 AM, when it is a habit (team-only question; absent = none). */
+   night_pays?: NightPays;
 };
 export type Lists = { merchants: readonly string[]; lenders: readonly string[] };
 export const DEFAULT_LISTS: Lists = { merchants: GAMBLING_SEED, lenders: LENDER_SEED };
@@ -42,20 +53,22 @@ export const toList = (raw: unknown, seed: readonly string[]): readonly string[]
 };
 
 const TIME = /\b([01]?\d|2[0-3]):([0-5]\d)\s*(am|pm)?\b/i;
+/** The time a row prints, as HH:MM (24h); null when it prints none. Pure. */
+const clock = (text: string): string | null => {
+   const m = text.match(TIME);
+   if (!m) return null;
+   let h = Number(m[1]);
+   if (m[3]?.toLowerCase() === 'pm' && h < 12) h += 12;
+   if (m[3]?.toLowerCase() === 'am' && h === 12) h = 0;
+   return `${String(h).padStart(2, '0')}:${m[2]}`;
+};
 /** The reader's rows as plain lines: amount always positive, direction separate, the time when the row prints one. Pure. */
 export const toLines = (doc: Pick<Extracted, 'transactions'>): TxLine[] =>
    doc.transactions
       .filter((t) => /^\d{4}-\d{2}-\d{2}/.test(t.date) && Number.isFinite(t.amount) && t.amount !== 0)
       .slice(0, HISTORY_MAX_LINES)
       .map((t) => {
-         const m = `${t.source_text}`.match(TIME);
-         let time: string | null = null;
-         if (m) {
-            let h = Number(m[1]);
-            if (m[3]?.toLowerCase() === 'pm' && h < 12) h += 12;
-            if (m[3]?.toLowerCase() === 'am' && h === 12) h = 0;
-            time = `${String(h).padStart(2, '0')}:${m[2]}`;
-         }
+         const time = clock(`${t.source_text}`);
          return {
             date: t.date.slice(0, 10),
             time,
@@ -65,12 +78,31 @@ export const toLines = (doc: Pick<Extracted, 'transactions'>): TxLine[] =>
          };
       });
 
-/** Rows from several reads of the same history (overlapping screenshots): the same row is kept once. Pure. */
+/**
+ * Rows from several reads of the same history (overlapping screenshots): the same row is kept once. Pure.
+ * A row that prints its time is the same row when the date, the time and the signed amount match, however the
+ * reader worded it (2026-12-13: one ₱3,002 cash-in read as "2:45 PM Cashin from GoTyme Bank" on one screenshot and
+ * "Cashin from GoTyme Bank" on the next was counted twice). Two such rows inside ONE read are two real payments,
+ * so a row is kept as many times as the read that shows it most. A row without a time keeps the old rule (same
+ * date, amount, wording and balance), so several ₱1,000 payments on one day never collapse into one.
+ */
 export const mergeTransactions = (docs: Array<Pick<Extracted, 'transactions'>>): Extracted['transactions'] => {
    const seen = new Set<string>();
+   const kept = new Map<string, number>();
    const out: Extracted['transactions'] = [];
    for (const d of docs) {
+      const here = new Map<string, number>();
       for (const t of d.transactions) {
+         const time = clock(`${t.source_text ?? ''}`) ?? clock(`${t.description ?? ''}`);
+         if (time) {
+            const key = `${t.date.slice(0, 10)}|${time}|${t.amount}`;
+            const n = (here.get(key) ?? 0) + 1;
+            here.set(key, n);
+            if (n <= (kept.get(key) ?? 0)) continue;
+            kept.set(key, n);
+            out.push(t);
+            continue;
+         }
          const key = `${t.date}|${t.amount}|${t.description.toLowerCase().replace(/\s+/g, ' ').trim()}|${t.balance ?? ''}`;
          if (seen.has(key)) continue;
          seen.add(key);
@@ -94,6 +126,7 @@ export const historyFacts = (
    const gaps = historyGaps(lines, today);
    const dates = lines.map((l) => l.date).sort();
    const ins = lines.filter((l) => l.dir === 'in');
+   const night = nightPays(lines, lists.merchants);
    return {
       lines: lines.length,
       from: dates[0] ?? null,
@@ -109,7 +142,8 @@ export const historyFacts = (
          .slice(0, 3)
          .map((l) => ({ php: Math.round(l.amount), date: l.date, text: l.text.slice(0, 60) })),
       money_in: Math.round(ins.reduce((n, l) => n + l.amount, 0)),
-      bet: bettingRead(lines, provenMonthly, lists.merchants, lists.lenders)
+      bet: bettingRead(lines, provenMonthly, lists.merchants, lists.lenders),
+      ...(night ? { night_pays: night } : {})
    };
 };
 

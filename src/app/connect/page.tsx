@@ -4,6 +4,8 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useMissingContactLines } from '@/components/ContactLinesCard';
+import { useDefaultedBorrowerSupport } from '@/hooks/useDefaultedBorrowerSupport';
+import { useMustConnect } from '@/hooks/useMustConnect';
 import { fetchUser } from '@/store/slices/authSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -22,6 +24,12 @@ export default function ConnectLinesPage() {
    const [done, setDone] = useState(false);
    const backToLoan = params.get('next') === 'loan';
    const leave = () => navigate(backToLoan ? '/request-board?applyLoan=1' : '/dashboard');
+   // Must connect (lib/mustConnectGate): the dashboard would send them straight back here, so the quiet
+   // way out goes somewhere that stays open: paying their loan if they have one, else their account page.
+   const loans = useDefaultedBorrowerSupport(user?.id ?? null);
+   const restricted = loans.checked ? user?.accountStatus === 'blocked' || user?.accountStatus === 'banned' || loans.support.overdueAmount > 0 : null;
+   const must = useMustConnect(restricted);
+   const owes = (loans.support.openAmount ?? 0) > 0;
 
    if (!user) return null;
 
@@ -40,13 +48,13 @@ export default function ConnectLinesPage() {
             requireAllLines
             userId={user.id}
             source="connect_link"
-            backLabel="Later"
-            onBack={leave}
+            backLabel={must ? (owes ? 'Pay my loan' : 'My account') : 'Later'}
+            onBack={must ? () => navigate(owes ? '/repay' : '/account') : leave}
             onContinue={() => {
                setDone(true);
                void dispatch(fetchUser());
             }}
-            intro={<ConnectHero image={CONNECT_HIPPOS.hello} title="Connect Messenger + WhatsApp" subtitle="So we can reach you about your loan. Takes 1 minute." />}
+            intro={<ConnectHero image={CONNECT_HIPPOS.hello} title="Connect Messenger + WhatsApp" subtitle={must ? 'Do this first. Takes 1 minute.' : 'So we can reach you about your loan. Takes 1 minute.'} />}
          />
       </main>
    );

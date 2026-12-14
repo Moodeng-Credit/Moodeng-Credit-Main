@@ -6,7 +6,9 @@
 //     (statementPasswords.ts), or the password they typed for this one read. In memory only: never stored,
 //     logged, sent to the AI or put in an event. Opened with unpdf (pdf.js), the reader incomeDocs already uses.
 //   - Each file is read on its own (incomeDocs.readIncomeDoc, DeepSeek Flash) so its dates are its own; long
-//     PDFs read their first 12 pages. The rows go to the statement's draft (service role only), merged with the
+//     PDFs read their first 100 pages (a longer one, or one with pages the AI could not read in time, also has
+//     EVERY page's text checked for the listed gambling
+//     names, no AI: deps.gamblingNames). The rows go to the statement's draft (service role only), merged with the
 //     rows read before, so overlapping screenshots count once; the numbers are worked out in code from the
 //     merged rows (intakeHistory.historyFacts: money in, betting, other lenders, gaps).
 //   - The reply says what she can see and what is still missing (statementCoverage.ts) so the card can say
@@ -22,6 +24,7 @@
 import { getDocumentProxy } from 'npm:unpdf@1.8.1';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { type DocKind, docKindOf } from './docKind.ts';
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, type ScanInput, scansOnValue } from './documentScans.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue } from './incomeDefinitions.ts';
 import { type Extracted, type IncomeProofRead, namesMatch, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
@@ -29,25 +32,37 @@ import { evidenceSignupOn } from './gscoreRead.ts';
 import { asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions } from './intakeHistory.ts';
 import { loadIntakeSettings, toIntakeRead } from './intakeRead.ts';
-import { addDays, coverageOf, type Coverage, fileRange, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, type Range } from './statementCoverage.ts';
+import { addDays, coverageOf, type Coverage, fileRange, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, type Range, thinStatement } from './statementCoverage.ts';
+import { gamblingInLines, pdfLines, scannedPdfNames } from './statementGambling.ts';
 import { passwordCandidates, providerOf, typedMatchesSurname } from './statementPasswords.ts';
 import { scanFacts } from './scanFacts.ts';
 
 export const STATEMENT_KINDS = new Set(['statement_read']);
 export const STATEMENT_MAX_FILES = 20;
 export const STATEMENT_FILES_PER_CALL = 6;
-export const STATEMENT_MAX_PAGES = 12;
+// Pages of one PDF the AI reads. Was 12 until 2026-12-13: a real one-month Maya statement ran to 92 pages, and the
+// betting total on the card came from its first four days. Timed on the live function (statementBench, a made-up
+// 92-page statement): the whole file read in about 3 s, all 92 pages, so the limit is now a safety net only.
+export const STATEMENT_MAX_PAGES = 100;
+// The longest one model call of a statement read may take (the borrower's app waits 90 s, src/lib/statement/api.ts).
+// Pages that fail or run out of time are left out and the statement is marked like one over the page limit.
+/** Page photos of a scanned PDF the reader looks at (incomeDocs.pdfJpegs' default). */
+export const STATEMENT_SCAN_PAGES = 6;
+export const STATEMENT_BATCH_TIMEOUT_MS = 60_000;
+// Rows kept in the statement's draft (was 600: a 92-page month has about 550, and a second file would push rows out).
+export const STATEMENT_DRAFT_ROWS = 2500;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HISTORY_TYPES = new Set(['gcash_history', 'maya_history', 'bank_statement', 'other']);
 // The reader's own prompt is shared with /documents; this note is added for statements only.
 export const STATEMENT_NOTE = `
 
 THIS UPLOAD IS ONE FILE OF A BANK OR PAY-APP HISTORY covering about the last 30 days (screenshots of the app's history, a statement PDF, or a PHOTO OF A PHONE SCREEN taken with another phone: glare, an angle or moiré lines are normal, read what you can). Read every row with its date. A payslip, a bill, an ID or anything that is not a list of money in and out keeps its own doc_type.
-When it is NOT such a list, start unreadable_reason with one of these words and a colon: HOME (an app's home, wallet or balance screen), RECEIPT (one transaction, a receipt or a single "Sent" / transfer screen), QR (a QR code), ID (an ID card or a selfie), PAYSLIP, BILL, OTHER. Then say what it is.`;
+When it is NOT such a list, start unreadable_reason with one of these words and a colon: HOME (an app's home, wallet or balance screen), RECEIPT (one transaction, a receipt or a single "Sent" / transfer screen), QR (a QR code), ID (an ID card or a selfie), PAYSLIP, BILL, OTHER. Then say what it is.
+Many bank apps group the rows under a date line ("NOV 23") instead of printing a date on each row: every row takes the date of the date line above it. A screenshot can start in the middle of a day, so its first rows (or all of them) have no date line above them. That is STILL such a list, never OTHER: keep its doc_type, return those rows with date "" (never guess a date), and when no row on the page can be dated start unreadable_reason with NODATE and a colon.`;
 
 export type Problem = 'wrong_doc' | 'unreadable' | 'other_name' | 'locked' | 'old' | 'upload_failed';
 const PRIORITY: Problem[] = ['locked', 'upload_failed', 'wrong_doc', 'unreadable', 'other_name', 'old'];
-export type StatementRowLite = { id: string; user_id: string; status: string; context: string; pre_screening_id: string | null; source_app: string | null; files: Array<{ path: string; mime?: string; from?: string | null; to?: string | null; problem?: string | null }> };
+export type StatementRowLite = { id: string; user_id: string; status: string; context: string; pre_screening_id: string | null; source_app: string | null; files: Array<{ path: string; mime?: string; from?: string | null; to?: string | null; problem?: string | null }>; bet_names?: string[] | null; page_capped?: boolean | null };
 export type FileOut = { path: string; mime: string; pages: number | null; from: string | null; to: string | null; problem: Problem | null };
 export type StatementReadReply =
    | { ok: false; error: string }
@@ -72,7 +87,7 @@ export type StatementDeps = {
    /** Opens a PDF with (or without) a password. Never throws, never logs the password. */
    openPdf: (bytes: Uint8Array<ArrayBuffer>, password?: string) => Promise<OpenResult>;
    /** opts.scan: the document_scans setting is on (the reader also gets incomeDocs.SCAN_NOTE). */
-   read: (file: { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }, password: string | null, opts?: { scan?: boolean }) => Promise<{ read: IncomeProofRead; doc: Extracted | null }>;
+   read: (file: { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }, password: string | null, opts?: { scan?: boolean }) => Promise<{ read: IncomeProofRead; doc: Extracted | null; failedPages?: number }>;
    account: (userId: string) => Promise<{ names: string[]; phones: string[]; birthdate?: string | null }>;
    lists: () => Promise<Lists>;
    minDays: () => Promise<number>;
@@ -87,6 +102,18 @@ export type StatementDeps = {
     * the switch off it answers from the settings the read already loaded (no query of its own). Absent = never.
     */
    asksOn?: (userId: string, preScreeningId: string) => Promise<boolean>;
+   /**
+    * A PDF longer than STATEMENT_MAX_PAGES: the listed gambling names found in the text of EVERY page (no AI, no
+    * page limit; George 2026-12-13: page 1 of a 92-page Maya statement was all betting, the reader stops at 12).
+    * Null = its text could not be read. Absent = not checked.
+    */
+   gamblingNames?: (bytes: Uint8Array<ArrayBuffer>, password: string | null, ownNames: string[]) => Promise<string[] | null>;
+   /**
+    * A scanned PDF (photos of pages, no text) longer than the reader's STATEMENT_SCAN_PAGES photos: the listed
+    * gambling names from an AI read of every page photo (the text check above finds nothing in a scan). Null = not
+    * a scan. `unread` = some pages could not be read: the file is then asked for again. Absent = not checked.
+    */
+   scanNames?: (bytes: Uint8Array<ArrayBuffer>, ownNames: string[]) => Promise<{ names: string[]; unread: boolean } | null>;
    /** document_scans setting (documentScans.ts). Absent = off. */
    scansOn?: () => Promise<boolean>;
    /** Keep the reader's full output of one file (background; never throws, never awaited). */
@@ -105,30 +132,28 @@ export const docWordOf = (docType: string | null | undefined, reason: string | n
    if (/receipt/.test(r)) return 'receipt';
    return 'photo';
 };
-/** What they sent instead of the list (the card says "This is your GCash home screen"). Pure. */
-export type DocKind = 'home' | 'receipt' | 'qr' | 'id' | 'payslip' | 'bill' | 'other';
-export const docKindOf = (docType: string | null | undefined, reason: string | null | undefined): DocKind => {
-   if (docType === 'payslip') return 'payslip';
-   if (docType === 'remittance') return 'receipt';
-   const r = String(reason ?? '').trim().toLowerCase();
-   const lead = /^(home|receipt|qr|id|payslip|bill|other)\s*:/.exec(r)?.[1];
-   if (lead) return lead as DocKind;
-   if (/home ?screen|dashboard|wallet screen|balance|main screen/.test(r)) return 'home';
-   if (/\bqr\b/.test(r)) return 'qr';
-   if (/receipt|transaction detail|single (sent|transfer|transaction)|\bsent\b|transfer (confirmation|screen)|reference (no|number)/.test(r)) return 'receipt';
-   if (/payslip|pay slip|salary slip/.test(r)) return 'payslip';
-   if (/\bid\b|identity|license|passport|umid|philsys|selfie/.test(r)) return 'id';
-   if (/\bbill\b|electric|meralco|water|internet|postpaid/.test(r)) return 'bill';
-   return 'other';
-};
+export { type DocKind, docKindOf };
+/**
+ * A page of the transaction list with no date on it: the bank app prints the date once above each day's rows and
+ * that line was scrolled off (Jed, BPI, 2026-12-14: it was called "a photo"). The reader's NODATE lead, or its own
+ * words for it. Pure.
+ */
+const NO_DATE = /^\s*nodate\s*:|(transaction|history|list|rows?|entries)[^.]*\b(no|without|missing|lacks?) (visible |any |a )?dates?\b|\bundated\b|cannot be dated|can(no|')?t be dated/i;
+export const undatedList = (reason: string | null | undefined) => NO_DATE.test(String(reason ?? ''));
 const BLUR = /blur|unclear|can(no|')?t (be )?read|too dark|too small|cut off|illegible|unreadable|scanned|no text|could not read/i;
 
 /** One file's read → its problem (if any) and the rows that count. Pure. */
 export const classifyRead = (
    r: { read: IncomeProofRead; doc: Extracted | null },
    ctx: { accountNames: string[] }
-): { problem: Problem | null; docWord: string | null; docKind?: DocKind; rows: Extracted['transactions'] } => {
+): { problem: Problem | null; docWord: string | null; docKind?: DocKind; rows: Extracted['transactions']; undated?: boolean } => {
    const docType = r.doc?.doc_type ?? r.read.doc_type ?? null;
+   // A page of the list with no date on it is not a wrong document: it is a page we cannot place on its own
+   // (readStatementFiles keeps it without a problem when another page of the same statement has dates).
+   const amounts = (r.doc?.transactions ?? []).filter((t) => Number.isFinite(t.amount) && t.amount !== 0);
+   const noDates = amounts.length > 0 && !amounts.some((t) => /^\d{4}-\d{2}-\d{2}/.test(String(t.date ?? '')));
+   if ((!docType || HISTORY_TYPES.has(docType)) && !(r.read.period_start || r.read.period_end) && (noDates || undatedList(r.read.problem ?? r.doc?.unreadable_reason)))
+      return { problem: 'unreadable', docWord: null, rows: [], undated: true };
    if (docType && !HISTORY_TYPES.has(docType)) return { problem: 'wrong_doc', docWord: docWordOf(docType, r.read.problem), docKind: docKindOf(docType, r.read.problem ?? r.doc?.unreadable_reason), rows: [] };
    if (!r.read.readable || !r.doc) {
       const reason = r.read.problem ?? r.doc?.unreadable_reason ?? '';
@@ -208,6 +233,8 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    let unlock: 'standard' | 'typed' | 'failed' | null = null;
    let surnameMatch: boolean | null = null;
    let pageCapped = false;
+   // Listed gambling names from the full text of long PDFs (past the reader's page limit).
+   const longPdfNames: string[] = [];
    const results = await Promise.all(
       paths.map(async (path, i) => {
          const got = await deps.download(buckets[i] as 'income-docs' | 'pre-screenings', path).catch(() => null);
@@ -241,10 +268,26 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
                const o = await deps.openPdf(got.bytes);
                if (o.ok) base.pages = o.pages;
             }
-            if ((base.pages ?? 0) > STATEMENT_MAX_PAGES) pageCapped = true;
          }
          const file = { name: `file-${i + 1}${base.mime === 'application/pdf' ? '.pdf' : ''}`, mime: base.mime, bytes: got.bytes };
+         // A scan longer than the reader's page photos: every page photo is read for the listed names, next to the read.
+         const scanning =
+            base.mime === 'application/pdf' && password === null && (base.pages ?? 0) > STATEMENT_SCAN_PAGES
+               ? (deps.scanNames?.(got.bytes, account.names) ?? Promise.resolve(null)).catch(() => null)
+               : Promise.resolve(null);
          const r = await (scan ? deps.read(file, password, { scan: true }) : deps.read(file, password)).catch(() => null);
+         const scanned = await scanning;
+         if (scanned && (!scanned.unread || scanned.names.length)) {
+            pageCapped = true;
+            longPdfNames.push(...scanned.names);
+         }
+         // Not every page reached the AI (over the page limit, or pages it could not read in time): the amounts
+         // are incomplete, so every page's text is checked for the listed gambling names (no AI, no page limit).
+         if (base.mime === 'application/pdf' && ((base.pages ?? 0) > STATEMENT_MAX_PAGES || (r?.failedPages ?? 0) > 0)) {
+            pageCapped = true;
+            const found = await (deps.gamblingNames?.(got.bytes, password, account.names) ?? Promise.resolve(null)).catch(() => null);
+            if (found) longPdfNames.push(...found);
+         }
          password = null;
          // document_scans on: keep the reader's full output for this file (background, never fails the read).
          if (scan && r?.doc) {
@@ -254,13 +297,19 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
                // never fails the read
             }
          }
-         if (!r) return { out: { ...base, problem: 'unreadable' as Problem }, rows: [], docWord: null, docKind: null, read: null };
+         // Pages of a long scan nobody could read (and no listed name in the ones read): not passed quietly, asked for again.
+         if (!r || (scanned?.unread && !scanned.names.length)) return { out: { ...base, problem: 'unreadable' as Problem }, rows: [], docWord: null, docKind: null, read: null };
          const c = classifyRead(r, { accountNames: account.names });
          const range = c.problem === 'wrong_doc' || c.problem === 'unreadable' ? null : fileRange({ start: r.read.period_start, end: r.read.period_end }, c.rows.map((t) => t.date), today);
          const problem: Problem | null = c.problem ?? (isOld(range, today) ? 'old' : null);
-         return { out: { ...base, from: range?.from ?? null, to: range?.to ?? null, problem }, rows: c.rows, docWord: c.docWord, docKind: c.docKind ?? null, read: r };
+         return { out: { ...base, from: range?.from ?? null, to: range?.to ?? null, problem }, rows: c.rows, docWord: c.docWord, docKind: c.docKind ?? null, read: r, undated: c.undated === true };
       })
    );
+   // A page of the list with no date on it (the app's date line was scrolled off): with a dated page of the same
+   // statement (this call or an earlier one) it is kept as a page, no problem and no days; on its own it stays
+   // "I can't read this one" (that card asks for the whole page, with the dates).
+   if (results.some((x) => 'undated' in x && x.undated) && (prevRanges(row).some(Boolean) || results.some((x) => x.out.from && x.out.to)))
+      for (const x of results) if ('undated' in x && x.undated) x.out.problem = null;
 
    // All rows read so far (this call + the draft), counted once; the numbers from the last 35 days only.
    const before = await deps.loadDraft(id);
@@ -283,7 +332,8 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       gaps: { need: coverage.need, longest_gap_days: facts.longest_gap_days, stops_early: facts.stops_early },
       bet_total_php: Math.round(facts.bet.total),
       bet_days: facts.bet.days,
-      bet_names: facts.bet.names.slice(0, 8),
+      // A long PDF's names stay through later calls (the rows of its unread pages are not in the draft).
+      bet_names: [...new Set([...facts.bet.names, ...longPdfNames, ...(pageCapped || row.page_capped ? (row.bet_names ?? []) : [])])].slice(0, 8),
       bet_hold: facts.bet.hold,
       lender_out_php: Math.round(facts.bet.lenderOut),
       lender_names: facts.bet.lenders.slice(0, 8),
@@ -312,7 +362,11 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       const doc = firstRead.doc ? { ...firstRead.doc, transactions: recent } : null;
       const firstPath = files.find((f) => f.path.includes('/intake-gcash-'))?.path ?? files[0].path;
       // statement: true — when it shows money coming in it also stands in for the income proof (cards.statementIncomeRead).
-      const read = { ...toIntakeRead('gcash', firstPath, synth, doc, { lists, today }), statement: true as const };
+      const base = toIntakeRead('gcash', firstPath, synth, doc, { lists, today });
+      // TOO THIN (2026-12-13): a few days, or a history that ended weeks ago, is not a month of income: it stays the
+      // history (betting, lenders) but never stands in for the income proof (cards.statementCandidate).
+      const thin = base.history ? thinStatement(base.history.span_days, base.history.to, today) : null;
+      const read = { ...base, statement: true as const, ...(thin ? { thin } : {}) };
       intakeRead = read;
       // EVIDENCE read-then-ask: the GCash card's questions, from the merged rows of every file so far (built here, once
       // per save of the whole read, never per file): the same ask ids (gcash:s0…) the phone, the answer and the team
@@ -390,7 +444,7 @@ const intakeSettingsOf = (svc: SupabaseClient) => {
 export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): StatementDeps => ({
    today: () => manilaToday(),
    loadStatement: async (id) => {
-      const { data } = await svc.from('borrower_statements').select('id, user_id, status, context, pre_screening_id, source_app, files').eq('id', id).maybeSingle();
+      const { data } = await svc.from('borrower_statements').select('id, user_id, status, context, pre_screening_id, source_app, files, bet_names, page_capped').eq('id', id).maybeSingle();
       return (data as StatementRowLite | null) ?? null;
    },
    openPreScreening: async (userId) => {
@@ -407,13 +461,19 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
       if (!apiKey) throw new Error('no reader key');
       // income_definitions (incomeDefinitions.ts): from the settings query above, already on its way.
       const definitions = incomeDefinitionsOnValue((await settingsOf(svc))[INCOME_DEFINITIONS_KEY]);
-      return await readIncomeDoc(apiKey, [file], {
+      let failedPages = 0;
+      const out = await readIncomeDoc(apiKey, [file], {
          note: STATEMENT_NOTE,
          maxPages: STATEMENT_MAX_PAGES,
+         batchTimeoutMs: STATEMENT_BATCH_TIMEOUT_MS,
+         onPagesFailed: (n) => {
+            failedPages += n;
+         },
          ...(password ? { passwords: { [file.name]: password } } : {}),
          ...(opts?.scan ? { scan: true } : {}),
          ...(definitions ? { definitions: true } : {})
       });
+      return failedPages ? { ...out, failedPages } : out;
    },
    account: async (userId) => {
       // Real names only (the ID check's name, else the name typed on the pre-screening when it has 2+ words);
@@ -437,6 +497,17 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
       return { names, phones, birthdate };
    },
    lists: async () => (await intakeSettingsOf(svc)).lists,
+   gamblingNames: async (bytes, password, ownNames) => {
+      const lines = await pdfLines(bytes, password);
+      if (!lines) return null;
+      const { merchants } = (await intakeSettingsOf(svc)).lists;
+      return [...new Set(gamblingInLines(lines, merchants, ownNames).map((h) => h.name))];
+   },
+   scanNames: async (bytes, ownNames) => {
+      const [{ data: keyData }, settings] = await Promise.all([svc.rpc('gemini_api_key'), intakeSettingsOf(svc)]);
+      const geminiKey = typeof keyData === 'string' && keyData.trim() ? keyData.trim() : null;
+      return scannedPdfNames({ bytes, geminiKey, merchants: settings.lists.merchants, ownNames });
+   },
    asksOn: async (userId, preScreeningId) => {
       const { evidenceSignup } = await intakeSettingsOf(svc);
       if (!evidenceSignupOn(evidenceSignup.value, evidenceSignup.testIds, userId)) return false;
@@ -460,7 +531,7 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
       return Array.isArray(rows) ? (rows as Extracted['transactions']) : [];
    },
    saveDraft: async (id, rows) => {
-      const { error } = await svc.from('borrower_statement_drafts').upsert({ statement_id: id, rows: rows.slice(0, 600), updated_at: new Date().toISOString() });
+      const { error } = await svc.from('borrower_statement_drafts').upsert({ statement_id: id, rows: rows.slice(0, STATEMENT_DRAFT_ROWS), updated_at: new Date().toISOString() });
       if (error) console.warn('statement: draft not saved', error.message);
    },
    saveRead: async (id, files, summary) => {
@@ -474,3 +545,44 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
       return !error;
    }
 });
+
+/**
+ * How long the statement reader takes on one stored file, with a page limit of your choosing. Writes nothing and
+ * messages nobody: kyc-cross-check {"statement_bench": {"bucket": "income-docs", "path": "...", "max_pages": 100}}.
+ * For deciding STATEMENT_MAX_PAGES (the borrower's app waits READ_TIMEOUT_MS = 90 s for a read).
+ */
+export async function statementBench(svc: SupabaseClient, apiKey: string | undefined, o: { bucket?: unknown; path?: unknown; max_pages?: unknown; timeout_ms?: unknown }) {
+   const bucket = o.bucket === 'pre-screenings' ? 'pre-screenings' : 'income-docs';
+   if (typeof o.path !== 'string' || !o.path || !apiKey) return { ok: false, error: 'path and reader key needed' };
+   const maxPages = Number.isInteger(o.max_pages) && Number(o.max_pages) > 0 ? Number(o.max_pages) : STATEMENT_MAX_PAGES;
+   const t0 = Date.now();
+   const file = await svc.storage.from(bucket).download(o.path);
+   if (file.error || !file.data) return { ok: false, error: 'download failed' };
+   const bytes = new Uint8Array(await file.data.arrayBuffer());
+   const opened = await openPdfWithUnpdf(bytes);
+   const t1 = Date.now();
+   let failedPages = 0;
+   const r = await readIncomeDoc(apiKey, [{ name: 'file-1.pdf', mime: 'application/pdf', bytes }], {
+      note: STATEMENT_NOTE,
+      maxPages,
+      feature: 'statement_bench',
+      ...(Number(o.timeout_ms) > 0 ? { batchTimeoutMs: Number(o.timeout_ms) } : {}),
+      onPagesFailed: (n) => {
+         failedPages += n;
+      }
+   }).catch((err) => ({ read: null, doc: null, error: err instanceof Error ? err.message : String(err) }));
+   const rows = r.doc?.transactions ?? [];
+   return {
+      ok: true,
+      pages: opened.ok ? opened.pages : null,
+      max_pages: maxPages,
+      open_ms: t1 - t0,
+      read_ms: Date.now() - t1,
+      readable: r.read?.readable ?? false,
+      problem: r.read?.problem ?? (r as { error?: string }).error ?? null,
+      rows: rows.length,
+      pages_with_rows: new Set(rows.map((t) => t.page)).size,
+      failed_pages: failedPages,
+      period: [r.read?.period_start ?? null, r.read?.period_end ?? null]
+   };
+}

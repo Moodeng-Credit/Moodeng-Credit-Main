@@ -74,6 +74,9 @@ export const reasonFromConfirm = (text: string | undefined) => {
    return reason ? reason.slice(0, REASON_MAX) : null;
 };
 
+/** pre_screenings.team_decided_by for the automatic gambling turn-down (preScreeningAsk.gamblingNotFit). */
+export const GAMBLING_NOT_FIT_BY = 'auto: gambling in their history';
+
 /** Acts on a saved decision. Safe to run again: a reject that already ran is skipped. */
 export async function applyPreScreeningDecision(
    svc: SupabaseClient,
@@ -95,7 +98,10 @@ export async function applyPreScreeningDecision(
    }
    if (!row.user_id) return { ok: true, summary: 'Not a fit — no account yet; they’ll be turned down if they sign up.' };
    if (row.team_rejected_at) return { ok: true, summary: 'Already turned down.' };
-   const result = await rejectUser(svc, row.user_id, `${row.team_decided_by ?? 'team'} (pre-screening)`, opts);
+   // Turned down for gambling before they had an account: the plain "application closed" words when they sign up
+   // (not the other-lenders message), and the reason on the user.
+   const strikeReason = opts.strikeReason ?? (row.team_decided_by === GAMBLING_NOT_FIT_BY ? ('gambling' as const) : undefined);
+   const result = await rejectUser(svc, row.user_id, `${row.team_decided_by ?? 'team'} (pre-screening)`, strikeReason ? { strikeReason } : {});
    // Stamped even when nothing changed (e.g. already approved): don't keep retrying on every run.
    await svc.from('pre_screenings').update({ team_rejected_at: new Date().toISOString() }).eq('id', id);
    return result;

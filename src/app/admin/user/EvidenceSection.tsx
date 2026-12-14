@@ -24,8 +24,8 @@ import {
 // "Evidence" on /admin/user/:id (evidence spec phase 5). Team only: one row per claim from the claims record
 // (src/lib/evidence/claims.ts): status, what they said, the papers on file (10-minute links), what each reader read,
 // and flags. Under it the income line and its four parts, then a copy of what the reader saw per document (collapsed).
-// Everything worked out is code (src/lib/evidence/teamView.ts), never an AI. Loads only once it is on screen, and
-// never holds up the rest of the page. The Truth funnel above it stays as it is.
+// Everything worked out is code (src/lib/evidence/teamView.ts), never an AI. Shows only once it is on screen (using the
+// read the page started for the borrower scorecard when given one), and never holds up the rest of the page. The Truth funnel above it stays as it is.
 
 const CHIP: Record<ClaimStatus, string> = {
    checked: 'bg-emerald-900/60 text-emerald-200',
@@ -248,7 +248,8 @@ function Body({ d, data }: { d: EvidenceDossierPart; data: EvidenceLoad }) {
    const claims = useMemo(() => buildClaims({ ...toClaimsInput(d, data), now: data.loadedAt ?? null }), [d, data]);
    const models = useMemo(() => modelsByPath(data.scans), [data.scans]);
    const income = useMemo(() => {
-      const input = toClaimsInput(d, data);
+      // A pay paper found in a history send fills "a paper that says the pay" here too; the claims above stay without it.
+      const input = toClaimsInput(d, data, { payPapers: true });
       return incomeParts({
          answers: input.answers,
          reads: input.reads,
@@ -307,7 +308,16 @@ function Body({ d, data }: { d: EvidenceDossierPart; data: EvidenceLoad }) {
    );
 }
 
-export default function EvidenceSection({ userId, dossier }: { userId: string; dossier: EvidenceDossierPart }) {
+export default function EvidenceSection({
+   userId,
+   dossier,
+   evidenceLoad
+}: {
+   userId: string;
+   dossier: EvidenceDossierPart;
+   /** A read the page already started (shared with the borrower scorecard): used instead of a second one. */
+   evidenceLoad?: Promise<EvidenceLoad>;
+}) {
    const ref = useRef<HTMLElement | null>(null);
    const [visible, setVisible] = useState(false);
    const [data, setData] = useState<EvidenceLoad | null>(null);
@@ -334,13 +344,13 @@ export default function EvidenceSection({ userId, dossier }: { userId: string; d
       if (!visible) return;
       let live = true;
       setError(null);
-      loadEvidence(userId)
+      (evidenceLoad ?? loadEvidence(userId))
          .then((x) => live && setData(x))
          .catch((err: unknown) => live && setError(err instanceof Error ? err.message : 'Could not load the evidence.'));
       return () => {
          live = false;
       };
-   }, [userId, visible]);
+   }, [userId, visible, evidenceLoad]);
 
    // Everyone before the evidence switches has no record: one quiet line, not an empty table.
    const empty = data !== null && data.rows.length === 0 && data.scans.length === 0;

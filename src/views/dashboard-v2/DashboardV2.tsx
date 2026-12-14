@@ -15,6 +15,7 @@ import VerifyYourselfModal from '@/components/verification/VerifyYourselfModal';
 import { useConfirmVoucherReceived } from '@/hooks/useFriendReferrals';
 import { useIsBorrower } from '@/hooks/useIsBorrower';
 import { useLimitCeilingState } from '@/hooks/useLimitCeiling';
+import { useLimitGrowth } from '@/hooks/useLimitGrowth';
 import { usePace } from '@/hooks/usePace';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
@@ -26,10 +27,9 @@ import type { ClaimableVoucher } from '@/lib/friendReferrals';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
 import { BORROWER_GUIDED_TOUR_ID, markGuidedTourCompleted, shouldShowGuidedTour } from '@/lib/guidedTourStorage';
 import { useLadderLive } from '@/lib/ladderGate';
+import { previewMonthGrowth } from '@/lib/limitGrowthPreview';
 import { previewLimitWhy } from '@/lib/limitWhy';
 import { isPreviewHost } from '@/lib/previewHost';
-import { previewMonthGrowth } from '@/lib/limitGrowthPreview';
-import { useLimitGrowth } from '@/hooks/useLimitGrowth';
 import { needsHomeScreenForPush } from '@/lib/push/webPushClient';
 import { getVerificationUiState } from '@/lib/verificationUiState';
 import type { RootState } from '@/store/store';
@@ -53,13 +53,14 @@ import {
    VoucherFollowUpCard
 } from '@/views/dashboard-v2/components/DashboardV2Sections';
 import ExtensionWarningCard from '@/views/dashboard-v2/components/ExtensionWarningCard';
-import HelpMoodengSayYes from '@/views/dashboard-v2/components/HelpMoodengSayYes';
 import { buildFastRepayPreviewLoan, FastRepayCarousel, useFastRepayNotice } from '@/views/dashboard-v2/components/FastRepayNotice';
+import HelpMoodengSayYes from '@/views/dashboard-v2/components/HelpMoodengSayYes';
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
 import LimitStaysCard from '@/views/dashboard-v2/components/LimitStaysCard';
 import LimitWhyCard from '@/views/dashboard-v2/components/LimitWhyCard';
 import RatesAnnouncement from '@/views/dashboard-v2/components/RatesAnnouncement';
 import ShowIncomeCard from '@/views/dashboard-v2/components/ShowIncomeCard';
+import WhoIsThisCard from '@/views/dashboard-v2/components/WhoIsThisCard';
 import WrongNetworkCard from '@/views/dashboard-v2/components/WrongNetworkCard';
 import { findOpenFullLimitLoan } from '@/views/dashboard-v2/dashboardV2Model';
 import { getVoucherFollowUp, getVoucherState, OWN_VOUCHER } from '@/views/dashboard-v2/dashboardV2Model';
@@ -246,13 +247,17 @@ export default function DashboardV2() {
    const gateClosed = isReal && !ladderLive;
    // "+$1 per on-time repayment" (spec design-plus-one §3): the one gate. Null (off, not read, failed, gate closed) =
    // the dashboard as before. Preview: ?month=0|1|3 (with ?mode=budget… for "Your next loan").
-   const nextDueForGrowth = [...model.dues].filter((due) => !due.isOverdue).sort((a, b) => a.daysRemaining - b.daysRemaining)[0] ?? model.dues[0];
+   const nextDueForGrowth =
+      [...model.dues].filter((due) => !due.isOverdue).sort((a, b) => a.daysRemaining - b.daysRemaining)[0] ?? model.dues[0];
    const limitGrowth = useLimitGrowth({
       enabled: isReal && ladderLive,
-      preview: previewParams && !isReal ? previewMonthGrowth(searchParams.get('month'), nextDueForGrowth?.id ?? null, {
+      preview:
+         previewParams && !isReal
+            ? previewMonthGrowth(searchParams.get('month'), nextDueForGrowth?.id ?? null, {
                  fullFrom: nextDueForGrowth?.rewardFrom,
                  dueDate: nextDueForGrowth?.deadline
-              }) : undefined
+              })
+            : undefined
    });
    const stagingRawNextLimit = payOnTimeLimit
       ? stagingTiers.getNextCreditTier(payOnTimeLimit, authUser?.createdAt, openFullLimitFundedAt)
@@ -506,6 +511,8 @@ export default function DashboardV2() {
                   ) : null}
                   {/* "Help Moodeng say yes" (switch evidence_dashboard, off by default): renders nothing and asks nothing while off. */}
                   {isReal && userId && model.isVerified ? <HelpMoodengSayYes userId={userId} language={language} /> : null}
+                  {/* "Who is this?" (switch money_goes_ask, off by default): the server answers "off" and nothing renders. */}
+                  {isReal && userId && model.isVerified ? <WhoIsThisCard userId={userId} language={language} /> : null}
                   {/* Anything to repay sits near the top, with the streak and what paying on time earns. */}
                   {model.dues.length ? (
                      <UpcomingDuesSection

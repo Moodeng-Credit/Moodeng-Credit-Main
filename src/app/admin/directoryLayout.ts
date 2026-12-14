@@ -38,20 +38,20 @@ export function needsYouChips(input: NeedsYouInput): NeedsYouChip[] {
    return chips.filter((chip) => chip.count > 0);
 }
 
-/** How many of the five dropdown filters are set (the role pills are not counted). */
+/** How many of the five dropdown filters are set (the stage tabs are not counted). */
 export function activeDirectoryFilterCount(filters: {
    joined: string;
    verification: string;
    country: string;
    status: string;
-   loans: string;
+   role: string;
 }): number {
    return [
       filters.joined !== 'any',
       filters.verification !== 'all',
       filters.country !== 'all',
       filters.status !== 'all',
-      filters.loans !== 'all'
+      filters.role !== 'all'
    ].filter(Boolean).length;
 }
 

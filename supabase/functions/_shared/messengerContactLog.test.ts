@@ -90,3 +90,48 @@ Deno.test('rememberMessengerContact: links the borrower once they are known', as
    assertEquals(rows.get('c2')?.user_id, 'user-1');
    assertEquals(rows.get('c2')?.facebook_name, 'Ana');
 });
+
+// A tiny stand-in for the users / messenger_contact_events calls logMessengerContact makes.
+const fakeUsersDb = (users: Array<{ id: string; messenger_psid: string | null; facebook_name: string | null; video_call_starts_at: string | null }>) => {
+   const events: Array<Record<string, unknown>> = [];
+   const svc = {
+      from: (table: string) => {
+         if (table === 'messenger_contact_events') return { insert: (row: Record<string, unknown>) => (events.push(row), Promise.resolve({ error: null })) };
+         const pick = (id: string) => users.filter((u) => u.messenger_psid === id);
+         return {
+            select: () => ({ eq: (_c: string, id: string) => ({ order: () => ({ limit: () => Promise.resolve({ data: pick(id) }) }) }) }),
+            update: (patch: { messenger_psid: string }) => ({
+               eq: (_c: string, id: string) => ({
+                  select: () => {
+                     const hit = pick(id);
+                     for (const u of hit) u.messenger_psid = patch.messenger_psid;
+                     return Promise.resolve({ data: hit, error: null });
+                  }
+               })
+            })
+         };
+      }
+   };
+   return { svc, events };
+};
+const fromSender = (senderId: string) => ({ info: { message: { channel_data: { sender_id: senderId } } } });
+
+Deno.test('logMessengerContact: someone confirmed through our own app is recognised when SendPulse first reports them', async () => {
+   const { logMessengerContact } = await import('./messengerContactLog.ts');
+   const users = [{ id: 'user-own-app', messenger_psid: '36467993596124868', facebook_name: 'Test Borrower', video_call_starts_at: null }];
+   const { svc, events } = fakeUsersDb(users);
+   const known = await logMessengerContact(svc, 'sp-contact-new', 'message', Date.now(), fromSender('36467993596124868'));
+   assertEquals(known, { userId: 'user-own-app', facebookName: 'Test Borrower' });
+   // Their SendPulse contact id is on file from now on, and the message is logged as theirs.
+   assertEquals(users[0].messenger_psid, 'sp-contact-new');
+   assertEquals(events[0].user_id, 'user-own-app');
+});
+
+Deno.test('logMessengerContact: a stranger stays a stranger, and a SendPulse id on file is never replaced', async () => {
+   const { logMessengerContact } = await import('./messengerContactLog.ts');
+   const users = [{ id: 'user-sp', messenger_psid: 'sp-contact-old', facebook_name: null, video_call_starts_at: null }];
+   const { svc } = fakeUsersDb(users);
+   assertEquals(await logMessengerContact(svc, 'sp-contact-other', 'message', Date.now(), fromSender('22222222222222222')), null);
+   assertEquals(await logMessengerContact(svc, 'sp-contact-other', 'message', Date.now(), null), null);
+   assertEquals(users[0].messenger_psid, 'sp-contact-old');
+});

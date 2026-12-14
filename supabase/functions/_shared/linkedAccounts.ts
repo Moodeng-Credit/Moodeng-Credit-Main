@@ -259,6 +259,10 @@ export const blockEvidence = (links: LinkedAccount[], others: OtherAccount[]): L
       const o = byId.get(a.user_id);
       if (o?.ghosted_by?.startsWith('auto:')) return false;
       if (a.why === 'rejected' && (o?.loan_access_reject_reason === 'linked_account' || o?.loan_access_reject_reason === 'no_income')) return false;
+      // Rejected automatically for gambling lines in their proof of income (incomeDocGambling.ts): nobody on the
+      // team decided it, so it never blocks the people they live with by itself. (The same person coming back on
+      // another account is still turned down: samePersonLinks.)
+      if (a.why === 'rejected' && o?.loan_access_reject_reason === 'gambling') return false;
       return true;
    });
 };

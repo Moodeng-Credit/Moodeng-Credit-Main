@@ -236,7 +236,14 @@ export function incomeParts(input: IncomeInput): IncomeView {
       const f = parseScanFacts(s.facts);
       docs.push({ type: s.doc_type, monthly_php: null, employer: f.payslip?.employer ?? null, sender: f.pay_sender });
    }
-   for (const d of input.incomeDocs ?? []) if (d.readable && d.doc_type) docs.push({ type: d.doc_type, monthly_php: d.monthly_php });
+   // A paper with its own wording (a pay paper found in a history send: "salary notice") is named so in the parts.
+   const labelOf = new Map<IncomeDoc, string>();
+   for (const d of input.incomeDocs ?? [])
+      if (d.readable && d.doc_type) {
+         const doc: IncomeDoc = { type: d.doc_type, monthly_php: d.monthly_php };
+         if (d.label) labelOf.set(doc, d.label);
+         docs.push(doc);
+      }
    // A statement's money in is ALL money in, not pay: it shows money landing, not how much of it is pay.
    for (const s of input.statements ?? [])
       if (s.status === 'complete' || s.status === 'partial') docs.push({ type: STATEMENT_TYPE(s.source_app), monthly_php: null });
@@ -280,7 +287,9 @@ export function incomeParts(input: IncomeInput): IncomeView {
          key: 'says',
          label: PART_LABEL.says,
          ok: strength.says.length > 0,
-         text: strength.says.length ? strength.says.map(typeLabel).join(', ') : 'No payslip, certificate or platform earnings yet'
+         text: strength.says.length
+            ? saysNames(strength.says, docs, labelOf).join(', ')
+            : 'No payslip, certificate or platform earnings yet'
       },
       {
          key: 'lands',
@@ -295,6 +304,21 @@ export function incomeParts(input: IncomeInput): IncomeView {
       addsUp
    ];
    return { line, parts, strength, docs };
+}
+
+/** The "says" types as names: a type whose papers all carry their own label is named by those labels. Pure. */
+function saysNames(types: string[], docs: IncomeDoc[], labelOf: Map<IncomeDoc, string>): string[] {
+   const out: string[] = [];
+   for (const t of types) {
+      const ofType = docs.filter((d) => d.type === t);
+      const own = ofType.map((d) => labelOf.get(d)).filter((l): l is string => !!l);
+      if (own.length < ofType.length) out.push(typeLabel(t));
+      for (const l of own) {
+         const name = l.charAt(0).toUpperCase() + l.slice(1);
+         if (!out.includes(name)) out.push(name);
+      }
+   }
+   return out;
 }
 
 const TYPE_LABEL: Record<string, string> = {

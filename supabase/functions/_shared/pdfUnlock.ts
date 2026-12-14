@@ -60,6 +60,32 @@ export async function unlockLockedPdfs(
 }
 
 /**
+ * After the published rules: the password they typed on /documents (incomeDocPassword.ts) opens what the rules did
+ * not. Returns every opened file's password (memory only), whether the typed one opened any, and how many files
+ * stay locked. Never throws.
+ */
+export async function withTypedPassword(
+   lockedFiles: ReadonlyArray<{ name: string; bytes: Uint8Array }>,
+   standard: Record<string, string>,
+   typed: string | null | undefined,
+   open: (bytes: Uint8Array, password: string) => Promise<boolean> = opensWith
+): Promise<{ passwords: Record<string, string>; typedOpened: boolean; stillLocked: number }> {
+   const passwords: Record<string, string> = {};
+   let typedOpened = false;
+   let stillLocked = 0;
+   for (const f of lockedFiles) {
+      let pw: string | undefined = standard[f.name];
+      if (!pw && typed && (await open(f.bytes, typed).catch(() => false))) {
+         pw = typed;
+         typedOpened = true;
+      }
+      if (pw) passwords[f.name] = pw;
+      else stillLocked++;
+   }
+   return { passwords, typedOpened, stillLocked };
+}
+
+/**
  * The account facts the rules use: real names only (the ID check's name, else a 2+ word pre-screening name),
  * the sign-in phone + WhatsApp / Viber numbers, and the birthdate from the newest APPROVED ID check only.
  * Null when nothing can be read. Never throws.

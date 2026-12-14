@@ -2,8 +2,8 @@
 //
 // Two things invite a borrower to type the password of a locked proof-of-income PDF in our Messenger chat:
 //   * the pre-screening 🔒 ask (lockedPdfAsk.ts askToUnlockPdf: pre_screenings.grade.pdf_unlock_asked_at), and
-//   * an income document sent back with resend_reason 'password_protected' (incomeDocs.ts RESEND_TEXT: "or reply
-//     in our Messenger chat with the password").
+//   * an income document sent back with resend_reason 'password_protected'. Since 2026-12-13 its message says to
+//     type the password on /documents (incomeDocPassword.ts), but people still answer in the chat.
 // While one of those is open, a message that LOOKS like a password (looksLikePasswordReply) is cut out of the
 // normal handling before anything is saved: sendpulse-events stores and forwards only PASSWORD_HIDDEN
 // (messenger_contact_events, the team card, the support ticket, the Telegram ping), and the text itself is used
@@ -141,7 +141,8 @@ export async function handleHiddenPasswordReply(svc: Svc, gate: PasswordGate & {
       if (wantScreens) {
          const { data: u } = await svc.from('users').select('preferred_locale, market').eq('id', ask.userIds[0]).maybeSingle();
          const who = u as { preferred_locale: string | null; market: string | null } | null;
-         askedScreens = await askForScreenshots(svc, ask.userIds, contactId, langOf(who?.preferred_locale, who?.market));
+         // An income document: its password box is on /documents (incomeDocPassword.ts), never the chat.
+         askedScreens = await askForScreenshots(svc, ask.userIds, contactId, langOf(who?.preferred_locale, who?.market), ps ? 'chat' : 'site');
       }
       if (ps?.card?.chat && ps.card.msg) {
          const line = ps.tryIt
@@ -164,8 +165,10 @@ export async function handleHiddenPasswordReply(svc: Svc, gate: PasswordGate & {
       const hint = ps?.tryIt
          ? ''
          : askedScreens
-           ? ' It was for their locked PDF; we don’t keep it. We asked them to open the PDF on their phone and send screenshots here.'
-           : ' It was for their locked PDF; we don’t keep it. Ask them to open the PDF on their phone and send screenshots here.';
+           ? ps
+              ? ' It was for their locked PDF; we don’t keep it. We asked them to open the PDF on their phone and send screenshots here.'
+              : ' It was for their locked PDF; we don’t keep it. We asked them to type it at moodeng.app/documents, or to send screenshots here.'
+           : ' It was for their locked PDF; we don’t keep it. Ask them to type it at moodeng.app/documents, or to send screenshots here.';
       await openMessengerTicket(svc, {
          contactId,
          facebookName: remembered.facebookName,

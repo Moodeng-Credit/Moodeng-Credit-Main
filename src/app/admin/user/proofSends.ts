@@ -1,7 +1,7 @@
 import type { AdminIncomeDocument } from '@/app/admin/adminSupabase';
 
-// Pure helpers for the account page's "Proof they sent" card (ProofSendsCard): which loan request each
-// send of proof belongs to, and in one line what happened to it after the AI read it.
+// Pure helpers for the account page's "Proof of income" cards (proofOfIncome/): which loan request each send of
+// proof belongs to, and in one line what happened to it after the AI read it.
 
 export interface ProofLoan {
    id: string;
@@ -56,7 +56,8 @@ export function sameFilesAs(
    );
 }
 
-const RESEND_REASON: Record<string, string> = {
+/** Why the AI asked them to send something else, in plain words. */
+export const RESEND_REASON: Record<string, string> = {
    password_protected: 'the PDF has a password',
    scanned_pdf: 'a scanned PDF',
    unsupported_file: 'a file the AI can’t open',

@@ -17,6 +17,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAccount } from 'wagmi';
 
+import FamilyStep, { useFamilyCard } from '@/components/aboutYou/FamilyStep';
 import ContactLinesCard from '@/components/ContactLinesCard';
 import FilterSidebar from '@/components/filters/FilterSidebar';
 import GuidedTourPreview, { type TourRoleOption } from '@/components/GuidedTourPreview';
@@ -89,7 +90,8 @@ import { hasWalletAddressOnAccount } from '@/lib/walletProvider';
 import { formatPointsMajor } from '@/shared/points';
 import { fetchUser, fetchUserProfiles, updateBorrowerContext } from '@/store/slices/authSlice';
 import { recheckFeeDiscountBeforeSubmit } from '@/lib/feeDiscountApi';
-import { buildTwoPartSchedule, canSplitRepayment } from '@/lib/repaymentSchedule';
+import { buildPaydaySplit, splitFitsPaydays } from '@/lib/paydayDates';
+import { canSplitRepayment } from '@/lib/repaymentSchedule';
 import { createLoan, deleteLoan, fetchLoanRequestRepostStatus, fetchLoans, getLenderRepaidCount } from '@/store/slices/loanSlice';
 import { saveWhyNowAnswer, takePendingWhyNow, useWhyNowCard } from '@/lib/whyNow';
 import type { AppDispatch, RootState } from '@/store/store';
@@ -661,6 +663,12 @@ function RequestBoard$() {
    const [payInParts, setPayInParts] = useState(false);
    // When their salary comes in ('YYYY-MM-DD', '' = not answered, 'none' = no fixed pay day). Saved as loans.salary_day.
    const [salaryDay, setSalaryDay] = useState('');
+   // Their payday day(s) as the request form uses them ([] = none): the first of 2 parts lands on a payday + 1.
+   // A ref, set as soon as the form knows: the automatic send can run before a state update would re-render here.
+   const paydaysRef = useRef<number[]>([]);
+   const setPaydays = useCallback((next: number[]) => {
+      paydaysRef.current = next;
+   }, []);
    // Indonesia track: the fixed rupiah total (loans.repay_idr). totalRepaymentAmount follows it at today's rate.
    const [repayIdr, setRepayIdr] = useState('');
    const [reason, setReason] = useState('');
@@ -1571,6 +1579,10 @@ function RequestBoard$() {
    // "Why now?" card in the request form (switch why_now_card, default off): asked once when the board
    // loads for a signed-in borrower, so the form opens on the right first screen with no flash.
    const whyNowCard = useWhyNowCard(Boolean(user?.id) && isBorrower);
+   // "Your family" card (switch family_card, default off): a borrower who never said who else lives on their
+   // money answers once, over the request form, the first time they open it.
+   const familyCard = useFamilyCard(Boolean(user?.id) && isBorrower);
+   const askFamily = isAuthenticated && isBorrower && familyCard.show === true;
    const loanAccessStatus = effectiveUser?.loanAccessStatus;
    const isFreshlyApproved = isBorrower && loanAccessStatus === 'approved' && !effectiveUser?.loanAccessSeenAt;
    const isLoanAccessPending = isBorrower && loanFlow !== 'open' && loanAccessStatus === 'pending';
@@ -1870,10 +1882,13 @@ function RequestBoard$() {
          }
          setReasonWarning('');
 
-         // "In 2 parts": half back halfway to the date, half on it. Only where the form offered it.
+         // "In 2 parts": half back on a payday + 1 near halfway (else halfway), half on the date. Only where the form offered it.
          const repaymentSchedule =
-            payInParts && !isIdPegged && canSplitRepayment(parsedLoanAmount, today, days.slice(0, 10))
-               ? buildTwoPartSchedule(parsedRepaymentAmount, today, days.slice(0, 10))
+            payInParts &&
+            !isIdPegged &&
+            canSplitRepayment(parsedLoanAmount, today, days.slice(0, 10)) &&
+            splitFitsPaydays(paydaysRef.current, today, days.slice(0, 10))
+               ? buildPaydaySplit(parsedRepaymentAmount, today, days.slice(0, 10), paydaysRef.current)
                : undefined;
 
          // Fee discount (spec 6k): if the form showed a smaller fee, make sure it is still theirs before sending.
@@ -2900,10 +2915,14 @@ function RequestBoard$() {
             </div>
          )}
 
+         {showModal && askFamily && !idNeedsOnboarding && !isIdOnboardingLoading ? (
+            <FamilyStep kidsBefore={familyCard.kids} onDone={familyCard.done} />
+         ) : null}
+
          {((isAuthenticated && isBorrower) || isGuestBorrowerTour) && (
             <>
                <LoanRequestModal
-                  isOpen={showModal && !idNeedsOnboarding && !isIdOnboardingLoading}
+                  isOpen={showModal && !idNeedsOnboarding && !isIdOnboardingLoading && !askFamily}
                   whyNowCard={whyNowCard.show === true}
                   whyNowQuestion={whyNowCard.question}
                   idLoanRules={isGuestBorrowerTour ? null : idLoanRules}
@@ -2932,6 +2951,7 @@ function RequestBoard$() {
                   setPayInParts={setPayInParts}
                   salaryDay={salaryDay}
                   setSalaryDay={setSalaryDay}
+                  onPaydaysChange={setPaydays}
                   handleSubmit={handleSubmit}
                   onReferralApplied={setAppliedReferral}
                   onReferralRedeemed={handleReferralRedeemed}

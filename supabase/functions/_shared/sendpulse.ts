@@ -14,6 +14,7 @@
 // Unset → every call is a no-op returning { ok: false, reason: 'not_configured' }. Never throws.
 
 import { alertSendPulseTariff } from './billingAlerts.ts';
+import { isMetaPsid } from './metaInbound.ts';
 
 const API = 'https://api.sendpulse.com';
 // Stay clear of the 24h edge so a slow send never lands just outside it.
@@ -359,6 +360,39 @@ export const lastPageInboxTypedAt = async (contactId: string, size = 40): Promis
    }
 };
 
+/**
+ * Test only: the newest outgoing messages in a contact's SendPulse chat log, as times and field names (no
+ * text), to see how a message sent by our own Meta app shows up there. Never throws.
+ */
+export const probeMessengerChat = async (
+   contactId: string,
+   size = 40
+): Promise<{ complete: boolean; messages: Array<{ at: string | null; echo: boolean; type: string | null; dataKeys: string[]; appId: string | null; mid: string | null }> }> => {
+   try {
+      const token = await getToken();
+      if (!token) return { complete: false, messages: [] };
+      const res = await fetch(`${API}/messenger/chats/messages?contact_id=${encodeURIComponent(contactId)}&size=${size}&order=desc`, {
+         headers: { Authorization: `Bearer ${token}` }
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !Array.isArray(body?.data)) return { complete: false, messages: [] };
+      // deno-lint-ignore no-explicit-any
+      const out = (body.data as any[])
+         .filter((m) => m?.direction === 2)
+         .map((m) => ({
+            at: typeof m.created_at === 'string' ? m.created_at : null,
+            echo: m.data?.is_echo === true || m.data?.is_echo === 'true',
+            type: typeof m.type === 'string' || typeof m.type === 'number' ? String(m.type) : null,
+            dataKeys: m.data && typeof m.data === 'object' ? Object.keys(m.data).slice(0, 20) : [],
+            appId: m.data?.app_id === undefined || m.data?.app_id === null ? null : String(m.data.app_id),
+            mid: typeof m.data?.mid === 'string' ? m.data.mid.slice(0, 12) : null
+         }));
+      return { complete: true, messages: out };
+   } catch {
+      return { complete: false, messages: [] };
+   }
+};
+
 /** The newest Page-inbox-typed (echo) outgoing message's time in a chat log, or null. */
 export const lastTypedAt = (
    messages: Array<{ direction?: number; created_at?: string; data?: { is_echo?: unknown } | null }>
@@ -370,15 +404,62 @@ export const lastTypedAt = (
    return times.length ? Math.max(...times) : null;
 };
 
-export const sendMessengerMessage = async (
-   contactId: string | null | undefined,
-   content: { text?: string; card?: MessengerCard; quickReplies?: string[]; humanAgent?: boolean }
-): Promise<SendPulseResult> => {
+type MessengerContent = { text?: string; card?: MessengerCard; quickReplies?: string[]; humanAgent?: boolean };
+
+// Straight to Meta from our own app (_shared/messengerDirect.ts), loaded only when it is needed.
+const sendViaOwnApp = async (psid: string, content: MessengerContent): Promise<SendPulseResult> => {
+   try {
+      const direct = await import('./messengerDirect.ts');
+      const svc = await direct.envServiceClient();
+      if (!svc) return { ok: false, reason: 'not_configured' };
+      // Same answer a ghosted (disabled) SendPulse contact gets.
+      if (await direct.isGhostedPsid(svc, psid)) return { ok: false, reason: 'unsubscribed' };
+      return await direct.sendMessengerDirect(svc, psid, content);
+   } catch (err) {
+      console.error('[sendpulse] own-app send threw', err instanceof Error ? err.message : err);
+      return { ok: false, reason: 'send_failed' };
+   }
+};
+
+// Direct first (messengerDirect.ts, sendDirectFirst), loaded only here. A failure to load is "not this way".
+const directFirst = async (contactId: string, content: MessengerContent) => {
+   try {
+      const direct = await import('./messengerDirect.ts');
+      return await direct.sendDirectFirst(contactId, content);
+   } catch (err) {
+      console.error('[sendpulse] direct first failed to load', err instanceof Error ? err.message : err);
+      return null;
+   }
+};
+
+// SendPulse itself let us down (not set up, sign-in refused, contact unreadable, its send API erroring):
+// with the switch messenger_own_app = 'full', try once through our own app. Never for a person SendPulse
+// reports as unsubscribed/disabled or a send we skipped for the 24h window; those return before this.
+// With SendPulse unreachable an unsubscribe there can't be seen: our own ghost flag and our own record of
+// when they last wrote (directFallbackPsid) are the stops.
+const orOwnApp = async (contactId: string, content: MessengerContent, failed: SendPulseResult): Promise<SendPulseResult> => {
+   try {
+      const direct = await import('./messengerDirect.ts');
+      const svc = await direct.envServiceClient();
+      const psid = svc ? await direct.directFallbackPsid(svc, contactId, Boolean(content.humanAgent)) : null;
+      if (!svc || !psid) return failed;
+      const sent = await direct.sendMessengerDirect(svc, psid, content);
+      console.log(`[sendpulse] ${failed.ok ? '' : failed.reason}: retried through our own app → ${sent.ok ? 'sent' : 'not sent'}`);
+      return sent.ok ? sent : failed;
+   } catch (err) {
+      console.error('[sendpulse] own-app fallback threw', err instanceof Error ? err.message : err);
+      return failed;
+   }
+};
+
+export const sendMessengerMessage = async (contactId: string | null | undefined, content: MessengerContent): Promise<SendPulseResult> => {
    if (!contactId) return { ok: false, reason: 'no_contact' };
-   if (!isSendPulseConfigured()) return { ok: false, reason: 'not_configured' };
+   // An all-digit id is Facebook's own (someone confirmed through our app whom SendPulse never saw).
+   if (isMetaPsid(contactId)) return sendViaOwnApp(contactId, content);
+   if (!isSendPulseConfigured()) return orOwnApp(contactId, content, { ok: false, reason: 'not_configured' });
    try {
       const contact = await getMessengerContact(contactId);
-      if (!contact) return { ok: false, reason: 'contact_not_found' };
+      if (!contact) return orOwnApp(contactId, content, { ok: false, reason: 'contact_not_found' });
       // Unsubscribed or disabled: never message them.
       const status = Number(contact.status);
       if (contact.status !== undefined && contact.status !== null && (status === 2 || status === 3)) {
@@ -407,12 +488,19 @@ export const sendMessengerMessage = async (
          );
       }
 
+      // Switch messenger_own_send: this send goes straight to Meta from our own app. Everything above has
+      // already applied (unsubscribed, disabled, the window). Null = not this way; SendPulse sends it below.
+      const direct = await directFirst(contactId, { ...content, humanAgent: useHumanAgent });
+      if (direct) return direct.ok ? { ok: true } : { ok: false, reason: direct.reason };
+
       const token = await getToken();
-      if (!token) return { ok: false, reason: 'auth_failed' };
+      if (!token) return orOwnApp(contactId, content, { ok: false, reason: 'auth_failed' });
+      // Only the first part falls back: once the text went out through SendPulse, a failed card is not
+      // retried elsewhere (they would get the text twice).
       if (content.text && !(await postSend(token, buildTextPayload(contactId, content.text, content.quickReplies, useHumanAgent))))
-         return { ok: false, reason: 'send_failed' };
+         return orOwnApp(contactId, content, { ok: false, reason: 'send_failed' });
       if (content.card && !(await postSend(token, buildCardPayload(contactId, content.card, useHumanAgent))))
-         return { ok: false, reason: 'send_failed' };
+         return content.text ? { ok: false, reason: 'send_failed' } : orOwnApp(contactId, content, { ok: false, reason: 'send_failed' });
       return { ok: true };
    } catch (err) {
       console.error('[sendpulse] send threw', err instanceof Error ? err.message : err);

@@ -4,7 +4,9 @@ import { Check } from 'lucide-react';
 import { useDispatch } from 'react-redux';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
+import { usePaydayDue } from '@/hooks/usePaydayDue';
 import type { BorrowerContextState } from '@/lib/borrowerContextFit';
+import { paydayWindowFromDays, readPaydayWindow } from '@/lib/paydayDates';
 import { uploadAvatarForCurrentUser } from '@/lib/supabase/avatarStorage';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { updateBorrowerContext, updateUser } from '@/store/slices/authSlice';
@@ -59,7 +61,17 @@ export default function OnboardingBio({ user, onBack, onDone }: { user: User; on
    const location = useLocation();
    const [searchParams, setSearchParams] = useSearchParams();
    const draft = useMemo(() => readDraft(user.id), [user.id]);
-   const [context, setContext] = useState<BorrowerContextState>(draft?.context ?? emptyBorrowerContext);
+   const [context, setContext] = useState<BorrowerContextState>(
+      draft?.context ?? { ...emptyBorrowerContext, paydayWindow: user.paydayDays ? paydayWindowFromDays(user.paydayDays) : '' }
+   );
+   // A payday they already gave (pre-screening, or the loan request) fills the picker: asked once, never twice.
+   const paydayInfo = usePaydayDue(true);
+   useEffect(() => {
+      if (!paydayInfo?.exact) return;
+      setContext((current) =>
+         readPaydayWindow(current.paydayWindow).exact ? current : { ...current, paydayWindow: paydayWindowFromDays(paydayInfo.paydays) }
+      );
+   }, [paydayInfo]);
    // Their Facebook name (from the Messenger step just before) beats the username, which for phone
    // and email sign-ups is a made-up handle like moodeng-ab12cd or the start of their email.
    const [profileName, setProfileName] = useState(
@@ -98,7 +110,7 @@ export default function OnboardingBio({ user, onBack, onDone }: { user: User; on
    const savingRef = useRef(false);
 
    const canFinish = Boolean(
-      context.incomeSetup && context.paydayWindow && context.monthlyIncome && context.monthlyExpenses && context.cashGaps.length > 0
+      context.incomeSetup && readPaydayWindow(context.paydayWindow).exact && context.monthlyIncome && context.monthlyExpenses && context.cashGaps.length > 0
    );
 
    const handleFinish = async () => {

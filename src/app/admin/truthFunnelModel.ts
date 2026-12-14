@@ -118,7 +118,7 @@ function identity(d: Dossier, now: number): TruthStep {
    const linked = d.linked_alert && !d.linked_alert.team_cleared_at;
    const declines = d.kyc_declines.filter((k) => !k.voided_at).length;
    const about = aboutVsId(d, now);
-   const have = [id ? 'ID ✓' : 'no ID check', fb ? 'Facebook ✓' : 'no Facebook'];
+   const have = [id ? 'ID check ✓' : 'ID check not done', fb ? 'Facebook ✓' : 'Facebook not confirmed'];
    if (linked) return { ...base, status: 'flag', evidence: `Linked to another account we turned down · ${have.join(' · ')}` };
    if (declines) return { ...base, status: 'flag', evidence: `ID check declined ${declines}× · ${have.join(' · ')}` };
    if (about?.mismatches.length)
@@ -126,13 +126,21 @@ function identity(d: Dossier, now: number): TruthStep {
    return { ...base, status: id && fb ? 'proven' : id || fb ? 'check' : 'none', evidence: have.join(' · ') };
 }
 
+/**
+ * The income document the funnel reads (newest first in, as the dossier lists them): the newest send that wasn't
+ * sent back for a redo; a decided one beats an undecided one. Null when there is none (or every send was a redo).
+ * Shared with the borrower scorecard. Pure.
+ */
+export function pickIncomeDoc<T extends { verdict: string | null; decision: string | null }>(docs: T[]): T | null {
+   const read = docs.filter((x) => x.verdict !== 'resend');
+   return read.find((x) => x.decision) ?? read[0] ?? null;
+}
+
 function income(d: Dossier): TruthStep {
    const base = { key: 'income' as const, icon: '💵', label: 'Income papers' };
    const docs = d.income_docs;
    if (!docs.length) return { ...base, status: 'none', evidence: 'No payslip or statement' };
-   // The newest send that wasn't sent back for a redo; a decided one beats an undecided one.
-   const read = docs.filter((x) => x.verdict !== 'resend');
-   const doc = read.find((x) => x.decision) ?? read[0];
+   const doc = pickIncomeDoc(docs);
    if (!doc) return { ...base, status: 'check', evidence: `${plural(docs.length, 'send')}, all asked to send again` };
    let status: TruthStatus =
       doc.decision === 'declined' || doc.risk === 'red'

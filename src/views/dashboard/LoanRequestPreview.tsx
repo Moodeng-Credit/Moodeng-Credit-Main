@@ -33,6 +33,8 @@ export default function LoanRequestPreview() {
    const [reason, setReason] = useState('');
    const [days, setDays] = useState('');
    const [salaryDay, setSalaryDay] = useState('');
+   // ?parts turns on "In 2 parts" (loans over $60).
+   const [payInParts, setPayInParts] = useState(() => new URLSearchParams(window.location.search).has('parts'));
    // ?sent opens straight on the "Request sent" popup.
    const [submitted, setSubmitted] = useState(() => new URLSearchParams(window.location.search).has('sent'));
    const today = toLocalDateString();
@@ -45,7 +47,13 @@ export default function LoanRequestPreview() {
    const flow = (params.get('flow') as LoanFlow | null) ?? 'open';
    const access = (params.get('access') as LoanAccessStatus | null) ?? (flow === 'open' ? 'approved' : 'none');
    const withReferral = params.has('referral');
-   const previewUser: User = { ...PREVIEW_BORROWER, loanAccessStatus: access };
+   // ?linked: Messenger + WhatsApp already on the account, so the flow skips the contacts step (it needs live keys).
+   const linked = params.has('linked');
+   const previewUser: User = {
+      ...PREVIEW_BORROWER,
+      loanAccessStatus: access,
+      ...(linked ? { hasMessengerLink: true, whatsappVerified: true } : {})
+   };
 
    return (
       <div className="min-h-screen bg-md-neutral-300">
@@ -56,6 +64,8 @@ export default function LoanRequestPreview() {
                onClose={() => {}}
                salaryDay={salaryDay}
                setSalaryDay={setSalaryDay}
+               payInParts={payInParts}
+               setPayInParts={setPayInParts}
                showVerify={showVerify}
                user={previewUser}
                loanAmount={loanAmount}
