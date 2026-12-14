@@ -1,5 +1,6 @@
 import type { AdminRiskCheck, AdminRiskChecks } from '@/app/admin/adminSupabase';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
+import { buildIncomePicture, type IncomePicture } from '@/app/admin/scorecard/incomePicture';
 import { pickIncomeDoc, truthFunnel } from '@/app/admin/truthFunnelModel';
 import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
 import { profileMonthly, toClaimsInput } from '@/app/admin/user/evidenceInput';
@@ -43,17 +44,7 @@ export const gamblingWord = (score: number | null | undefined): string | null =>
 export const boxText = (key: CellKey, score: number): string => (key === 'gambling' ? (gamblingWord(score) ?? '') : String(score));
 
 export type CellKey =
-   | 'gambling'
-   | 'job'
-   | 'ambition'
-   | 'income_proof'
-   | 'adds_up'
-   | 'answers'
-   | 'call'
-   | 'identity'
-   | 'accounts'
-   | 'fraud'
-   | 'repays';
+   'gambling' | 'job' | 'ambition' | 'income_proof' | 'adds_up' | 'answers' | 'call' | 'identity' | 'accounts' | 'fraud' | 'repays';
 export type CellGroup = 'musts' | 'money' | 'answers' | 'person' | 'record';
 
 export interface ScoreCell {
@@ -121,6 +112,10 @@ export interface ScorecardIncomeDoc {
    decision: string | null;
    doc_type: string | null;
    metrics: Record<string, unknown> | null;
+   /** The reader's output, questions and answers: read only by the income picture (incomePicture.ts). */
+   extracted?: unknown;
+   questions?: unknown;
+   answers?: unknown;
 }
 
 /** One proof-of-income row as the shared income_documents read gives it (no `metrics` there). */
@@ -147,7 +142,10 @@ export function withMetrics(
       verdict: r.verdict,
       decision: r.decision,
       doc_type: r.doc_type,
-      metrics: metricsAt.get(at(r.created_at)) ?? null
+      metrics: metricsAt.get(at(r.created_at)) ?? null,
+      extracted: r.extracted,
+      questions: r.questions,
+      answers: r.answers
    }));
 }
 
@@ -197,6 +195,10 @@ export interface Scorecard {
    cells: ScoreCell[];
    seen: { n: number; m: number };
    axes: ScorecardAxis[];
+   /** Passed or not, shown as small chips beside the shape (not drawn on it): no gambling, a real person. */
+   chips: ScorecardAxis[];
+   /** Their pay, deductions and what is missing (incomePicture.ts); null = nothing about income could be loaded. */
+   income: IncomePicture | null;
    /** The last 5 loans, newest last; outcome null = an empty slot. */
    last5: LastLoan[];
 }
@@ -457,7 +459,9 @@ function incomeProofCell(d: Dossier | null, docs: ScorecardIncomeDoc[] | null): 
    const doc = pickIncomeDoc(all);
    if (!doc) return cell('income_proof', label, 'money', null, `${plural(all.length, 'send')}, all asked to send again`);
    const m = obj(doc.metrics);
-   const monthly = num(m.net_pay) ?? num(obj(m.pay).monthly) ?? num(m.monthly_in);
+   // "All money in, times the months" is only a monthly figure when the paper shows about a month or more.
+   const monthsShown = num(m.months_covered);
+   const monthly = num(m.net_pay) ?? num(obj(m.pay).monthly) ?? (monthsShown != null && monthsShown < 0.9 ? null : num(m.monthly_in));
    const fact = [
       typeLabel(doc.doc_type),
       doc.decision ? `team ${doc.decision}` : null,
@@ -701,13 +705,21 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
       seen: { n: cells.filter((c) => c.score != null).length, m: cells.length },
       axes: [
          { key: 'income_proof', label: 'Income proof', value: get('income_proof') },
+         { key: 'adds_up', label: 'Story adds up', value: get('adds_up') },
          { key: 'job', label: 'Job held', value: get('job') },
-         { key: 'gambling', label: 'No gambling', value: get('gambling') },
          { key: 'ambition', label: 'Ambition', value: get('ambition') },
          { key: 'answers', label: 'Answers', value: get('answers') },
-         { key: 'real_person', label: 'Real person', value: lowerOf(get('identity'), get('accounts')) },
          { key: 'repays', label: 'Repayment', value: get('repays') }
       ],
+      chips: [
+         { key: 'gambling', label: 'No gambling', value: get('gambling') },
+         { key: 'real_person', label: 'Real person', value: lowerOf(get('identity'), get('accounts')) }
+      ],
+      income: buildIncomePicture({
+         docs: incomeDocs ?? (d ? d.income_docs : null),
+         scans: evidence ? evidence.scans : null,
+         statements: evidence?.statements ?? null
+      }),
       last5: lastFive(d, now)
    };
 }
