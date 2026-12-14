@@ -2455,8 +2455,8 @@ export const needsPayPaper = (doc: Pick<Extracted, 'doc_type'>, others: Array<Pi
 /**
  * "Got your paper. Now show the pay coming in." (id p5): the mirror of p4, asked when a pay paper comes ALONE and no
  * money history is on file. A paper alone is not proof of income (proof = what they said + a paper that says the pay +
- * the money seen landing), and a paper sent alone does not release a waiting limit raise either
- * (app_private.raise_proof_state skips a row typed "other"), so they are told right away what is still missing.
+ * the money seen landing). For a waiting limit raise it fills only the "income" proof of the three
+ * (20261214140000_raise_three_proofs); the history is its own proof, so they are told right away what is still missing.
  * "Add files" on the Documents page starts a new send for it. Pure.
  */
 export const historyQuestion = (country: 'Philippines' | 'Indonesia'): BorrowerQuestion => ({
