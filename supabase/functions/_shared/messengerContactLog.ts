@@ -205,7 +205,17 @@ export const syncMessengerHistory = async (svc: Svc, userId: string, contactId: 
 // rows are logged under: the SendPulse contact id when they have one, else the PSID. `read` is
 // readPageConversation; dryRun plans and counts without writing anything.
 const LOG_PAGE = 1000;
-export type MetaSyncResult = SyncResult & { via: 'meta'; known: number; matchedByTime: number; complete: boolean; dryRun: boolean };
+// oldestAdded / newestAdded: when the oldest and newest messages it adds (or would add) were sent. Anything
+// newer than the day their log starts means a message we already hold was not recognised.
+export type MetaSyncResult = SyncResult & {
+   via: 'meta';
+   known: number;
+   matchedByTime: number;
+   complete: boolean;
+   dryRun: boolean;
+   oldestAdded: string | null;
+   newestAdded: string | null;
+};
 
 export const syncMessengerHistoryFromMeta = async (
    svc: Svc,
@@ -216,26 +226,36 @@ export const syncMessengerHistoryFromMeta = async (
    read: (psid: string) => Promise<PageConversation | null>,
    dryRun = false
 ): Promise<MetaSyncResult> => {
-   const none = { userId, facebookName: null, added: 0, inbound: 0, via: 'meta' as const, known: 0, matchedByTime: 0, complete: false, dryRun };
+   const none = { userId, facebookName: null, added: 0, inbound: 0, via: 'meta' as const, known: 0, matchedByTime: 0, complete: false, dryRun, oldestAdded: null, newestAdded: null };
    const convo = await read(psid);
    if (!convo) return { ...none, found: false };
-   // Every row logged for them, a page at a time (the API hands out at most 1,000 rows per read).
-   const logged: Array<{ id: number; kind: string; occurred_at: string; mid: string | null; message_id: string | null }> = [];
-   for (let from = 0; from < 50_000; from += LOG_PAGE) {
-      const { data, error } = await svc
-         .from('messenger_contact_events')
-         .select('id, kind, occurred_at, mid:payload->info->message->channel_data->message->>mid, message_id:payload->info->message->channel_data->>message_id')
-         .eq('contact_id', contactId)
-         .order('id', { ascending: true })
-         .range(from, from + LOG_PAGE - 1);
-      // Unreadable log: adding rows now could double every message. Add nothing.
-      if (error) {
-         console.error('messengerContactLog: meta history read failed', error.message);
-         return { ...none, found: true, facebookName: convo.name };
+   // Every row logged for them, a page at a time (the API hands out at most 1,000 rows per read): the rows
+   // under their contact id, and any logged under another id with this PSID as the sender (someone whose
+   // id on file changed from the PSID to a SendPulse contact id).
+   type Logged = { id: number; kind: string; occurred_at: string; mid: string | null; message_id: string | null };
+   const byId = new Map<number, Logged>();
+   const columns = 'id, kind, occurred_at, mid:payload->info->message->channel_data->message->>mid, message_id:payload->info->message->channel_data->>message_id';
+   for (const [column, value] of [
+      ['contact_id', contactId],
+      ['payload->info->message->channel_data->>sender_id', psid]
+   ] as const) {
+      for (let from = 0; from < 50_000; from += LOG_PAGE) {
+         const { data, error } = await svc
+            .from('messenger_contact_events')
+            .select(columns)
+            .eq(column, value)
+            .order('id', { ascending: true })
+            .range(from, from + LOG_PAGE - 1);
+         // Unreadable log: adding rows now could double every message. Add nothing.
+         if (error) {
+            console.error('messengerContactLog: meta history read failed', error.message);
+            return { ...none, found: true, facebookName: convo.name };
+         }
+         for (const r of (data ?? []) as Logged[]) byId.set(r.id, r);
+         if ((data ?? []).length < LOG_PAGE) break;
       }
-      logged.push(...((data ?? []) as typeof logged));
-      if ((data ?? []).length < LOG_PAGE) break;
    }
+   const logged = [...byId.values()];
    const rows = logged.map((r) => ({
       id: r.id,
       kind: r.kind,
@@ -253,10 +273,13 @@ export const syncMessengerHistoryFromMeta = async (
       known: plan.known,
       matchedByTime: plan.matchedByTime,
       complete: convo.complete,
-      dryRun
+      dryRun,
+      oldestAdded: plan.inserts[0]?.at ?? null,
+      newestAdded: plan.inserts[plan.inserts.length - 1]?.at ?? null
    };
    if (dryRun) return result;
-   await saveFacebookName(svc, userId, convo.name, storedName);
+   // The name from Meta fills an empty name only: a wrong link row must never rename an account.
+   if (!storedName?.trim()) await saveFacebookName(svc, userId, convo.name, storedName);
    await claimContactRows(svc, userId, contactId);
    if (plan.inserts.length) {
       const { error } = await svc.from('messenger_contact_events').insert(

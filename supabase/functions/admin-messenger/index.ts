@@ -278,8 +278,9 @@ serve(async (req) => {
          ((users ?? []) as Array<{ id: string; messenger_psid: string | null; facebook_name: string | null }>).map(async (u) => {
             const resolved = await resolveContact(svc, u.id, u.messenger_psid, ownFirst);
             const name = resolved ? messengerDisplayName(resolved.contact) : null;
-            // Keep the stored name current (it can change on Facebook).
-            await saveFacebookName(svc, u.id, name, u.facebook_name);
+            // Keep the stored name current (it can change on Facebook). Read from Meta's thread, the name only
+            // fills an empty one: a wrong link row must never rename an account.
+            if (resolved?.via !== 'meta' || !u.facebook_name?.trim()) await saveFacebookName(svc, u.id, name, u.facebook_name);
             return {
                userId: u.id,
                name: name ?? u.facebook_name,

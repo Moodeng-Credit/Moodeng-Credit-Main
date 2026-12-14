@@ -10,7 +10,7 @@
 //   META_WEBHOOK_VERIFY_TOKEN  checked when Meta verifies our webhook (sendpulse-events?meta=1)
 //   META_APP_SECRET            (optional) the app secret; when set, every webhook post must carry Meta's signature
 
-import { type PageConversation, pageMessagesFromGraph, participantName } from './metaConversation.ts';
+import { graphNextPath, type PageConversation, pageMessagesFromGraph, participantName } from './metaConversation.ts';
 
 export const META_PAGE_ID = '1148756028310286';
 const GRAPH = 'https://graph.facebook.com/v21.0';
@@ -170,16 +170,16 @@ export const readPageConversation = async (svc: Svc, psid: string, maxMessages =
    if (!convo) return null;
    const name = participantName(convo.participants?.data, META_PAGE_ID);
    const messages = pageMessagesFromGraph(convo.messages?.data, META_PAGE_ID);
-   let next: string | undefined = convo.messages?.paging?.next;
+   let next = graphNextPath(convo.messages?.paging?.next);
    while (next && messages.length < maxMessages) {
-      const r = await graph(token, 'GET', next.replace(/^https:\/\/graph\.facebook\.com\/v[\d.]+\//, '').replace(/[?&]access_token=[^&]*/, ''));
+      const r = await graph(token, 'GET', next);
       if (!r.ok) {
          console.error(`[meta] conversation page failed: ${errText(r)}`);
          return { name, messages, complete: false };
       }
       const batch = pageMessagesFromGraph(r.json?.data, META_PAGE_ID);
       messages.push(...batch);
-      next = batch.length ? r.json?.paging?.next : undefined;
+      next = batch.length ? graphNextPath(r.json?.paging?.next) : null;
    }
    return { name, messages, complete: !next };
 };

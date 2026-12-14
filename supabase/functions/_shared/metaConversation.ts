@@ -15,6 +15,25 @@ export const ownReadMode = (value: unknown): OwnReadMode => (typeof value === 's
 
 type GraphMessage = { id?: unknown; created_time?: unknown; from?: { id?: unknown }; message?: unknown };
 
+/**
+ * Meta's "next page" link as a path our Graph helper can call: the version prefix and the token are taken
+ * off (the helper adds its own). The token is not always the last thing in the link, so the link is taken
+ * apart, not cut with a pattern. Null for anything that is not a Graph link.
+ */
+export const graphNextPath = (next: unknown): string | null => {
+   if (typeof next !== 'string' || !next) return null;
+   try {
+      const u = new URL(next);
+      if (u.protocol !== 'https:' || u.hostname !== 'graph.facebook.com') return null;
+      u.searchParams.delete('access_token');
+      const path = u.pathname.replace(/^\/v[\d.]+\//, '').replace(/^\//, '');
+      const query = u.searchParams.toString();
+      return path ? (query ? `${path}?${query}` : path) : null;
+   } catch {
+      return null;
+   }
+};
+
 // One page of Graph messages → ours. Messages with no id or no readable time are dropped.
 export const pageMessagesFromGraph = (data: unknown, pageId: string): PageMessage[] => {
    const out: PageMessage[] = [];

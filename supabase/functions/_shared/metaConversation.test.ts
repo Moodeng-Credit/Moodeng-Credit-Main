@@ -1,6 +1,7 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { isInsideMessagingWindow } from './sendpulse.ts';
 import {
+   graphNextPath,
    historyPayload,
    lastPersonMessageAt,
    type LoggedMessage,
@@ -105,4 +106,19 @@ Deno.test('a backfilled row keeps its id, sender and text where a forwarded mess
    assertEquals(p.info.message.channel_data.message_id, 'm_abcdefgh');
    assertEquals(p.info.message.channel_data.sender_id, PSID);
    assertEquals(historyPayload(msg('m_abcdefgh', '2026-11-01T10:00:30.000Z', true, null), PSID, PAGE).info.message.channel_data.message, { mid: 'm_abcdefgh' });
+});
+
+Deno.test("Meta's next-page link is called without its token, wherever the token sits in it", () => {
+   // As Meta sends it: the token first, then the rest.
+   assertEquals(
+      graphNextPath('https://graph.facebook.com/v26.0/t_123/messages?access_token=SECRET&fields=id%2Ccreated_time%2Cfrom&limit=100&after=QVFI'),
+      't_123/messages?fields=id%2Ccreated_time%2Cfrom&limit=100&after=QVFI'
+   );
+   assertEquals(graphNextPath('https://graph.facebook.com/v21.0/t_123/messages?limit=100&after=QVFI&access_token=SECRET'), 't_123/messages?limit=100&after=QVFI');
+   assertEquals(graphNextPath('https://graph.facebook.com/v21.0/t_123/messages?access_token=SECRET'), 't_123/messages');
+   // Never a link to anywhere else, and nothing when there is no next page.
+   assertEquals(graphNextPath('https://example.com/v21.0/t_123/messages?after=QVFI'), null);
+   assertEquals(graphNextPath('http://graph.facebook.com/v21.0/t_123/messages?after=QVFI'), null);
+   assertEquals(graphNextPath(undefined), null);
+   assertEquals(graphNextPath(''), null);
 });
