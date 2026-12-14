@@ -129,8 +129,10 @@ describe('call sheet: scorecard above the Truth funnel', () => {
          expect(count(read), read).toBe(1);
       // The scorecard's own optional AI read, once.
       expect(count('table:borrower_ai_reads')).toBe(1);
+      // What they said their biggest recipients are ("Who is this?"), once.
+      expect(count('table:borrower_money_asks')).toBe(1);
       // Nothing else is read.
-      expect(spy.reads.length).toBe(9);
+      expect(spy.reads.length).toBe(10);
    });
 
    it('shares the proof-of-income read with the list that shows the sends', async () => {

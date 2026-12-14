@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Briefcase, Dices, Rocket } from 'lucide-react';
 
 import { IncomeBlock } from '@/app/admin/scorecard/IncomeBlock';
+import { readMoneyAnswers } from '@/app/admin/scorecard/moneyAsks';
 import { MoneyGoesBlock } from '@/app/admin/scorecard/MoneyGoesBlock';
 import { BOX } from '@/app/admin/scorecard/scorecardLook';
 import {
@@ -35,6 +36,7 @@ import { sharedAiRead, sharedDossier, sharedIncomeDocs, sharedRiskChecks } from 
 import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
 import type { Dossier, LoanOutcome } from '@/app/admin/user/userDossierModel';
 import type { JobStartBand } from '@/lib/evidence/claims';
+import type { WhoAnswer } from '@/lib/moneyGoes/whoIsThis';
 
 // The borrower scorecard (call sheet, above the Truth funnel; Admin → Users → a person, above the Truth funnel):
 // each part of a borrower as a number 0-100 with one colour rule, the three musts on top and a small polygon. Team
@@ -342,7 +344,16 @@ function Skeleton() {
 }
 
 /** The worked-out card (no reads): header, polygon, the three musts and the groups. */
-export function ScorecardBody({ card, narrow = false }: { card: Scorecard; narrow?: boolean }) {
+export function ScorecardBody({
+   card,
+   narrow = false,
+   said
+}: {
+   card: Scorecard;
+   narrow?: boolean;
+   /** What the borrower said each asked-about recipient is (moneyAsks.ts), by question key. */
+   said?: ReadonlyMap<string, WhoAnswer>;
+}) {
    return (
       <>
          <Header card={card} />
@@ -361,7 +372,7 @@ export function ScorecardBody({ card, narrow = false }: { card: Scorecard; narro
             </div>
          </div>
          {card.income ? <IncomeBlock income={card.income} /> : null}
-         {card.goes ? <MoneyGoesBlock goes={card.goes} /> : null}
+         {card.goes ? <MoneyGoesBlock goes={card.goes} said={said} /> : null}
          <div className={`mt-3 grid gap-x-5 border-t border-[#2a1453] pt-3 ${narrow ? 'gap-y-2.5' : 'grid-cols-2 gap-y-3'}`}>
             {card.groups.map((g) => (
                <div data-group={g.key} key={g.key}>
@@ -452,6 +463,19 @@ export default function BorrowerScorecard({
       return () => ro.disconnect();
    }, []);
 
+   // What they said each asked-about recipient is: optional, shown when it loads, never saved from here.
+   const [said, setSaid] = useState<ReadonlyMap<string, WhoAnswer> | undefined>(undefined);
+   useEffect(() => {
+      let live = true;
+      setSaid(undefined);
+      void readMoneyAnswers(userId).then((answers) => {
+         if (live && answers.size) setSaid(answers);
+      });
+      return () => {
+         live = false;
+      };
+   }, [userId]);
+
    const card = useMemo(() => {
       if (!loaded) return null;
       // A surprise in one person's data must never take the call sheet or the user page down with it.
@@ -502,7 +526,7 @@ export default function BorrowerScorecard({
                </p>
             </>
          ) : (
-            <ScorecardBody card={card} narrow={narrow} />
+            <ScorecardBody card={card} narrow={narrow} said={said} />
          )}
       </section>
    );

@@ -2,6 +2,7 @@ import { CircleHelp } from 'lucide-react';
 
 import { moneyText } from '@/app/admin/scorecard/incomePicture';
 import { goesAmount, type GoesKind, type MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
+import { WHO_SAID, type WhoAnswer } from '@/lib/moneyGoes/whoIsThis';
 
 // The scorecard's "Where the money goes" block: the money out on one money history as a bar split by who or what
 // received it, then the biggest named recipients. People and accounts only the borrower can explain are marked
@@ -35,7 +36,7 @@ const KIND_WORD: Record<GoesKind, string> = {
 
 const pct = (share: number) => `${share > 0 && share < 0.01 ? '<1' : Math.round(share * 100)}%`;
 
-export function MoneyGoesBlock({ goes }: { goes: MoneyGoes }) {
+export function MoneyGoesBlock({ goes, said }: { goes: MoneyGoes; said?: ReadonlyMap<string, WhoAnswer> }) {
    const money = (n: number) => moneyText(goes.currency, n);
    return (
       <div className="mt-3 border-t border-[#2a1453] pt-3" data-testid="scorecard-goes">
@@ -90,7 +91,11 @@ export function MoneyGoesBlock({ goes }: { goes: MoneyGoes }) {
                         <span className="min-w-0 flex-1 break-words">
                            <span className="font-black">{r.label}</span>
                            <span className="text-[#a89bb8]"> · {KIND_WORD[r.kind]}</span>
-                           {r.ask ? (
+                           {said?.get(r.key) ? (
+                              <span className="ml-1.5 font-bold text-emerald-500" data-said={said.get(r.key)}>
+                                 They said: {WHO_SAID[said.get(r.key) as WhoAnswer]}
+                              </span>
+                           ) : r.ask ? (
                               <span className="ml-1.5 inline-flex items-center gap-1 font-bold text-amber-500" data-ask="1">
                                  <CircleHelp aria-hidden="true" className="size-3" />
                                  Ask who this is

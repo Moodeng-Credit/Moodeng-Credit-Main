@@ -1,6 +1,7 @@
 import type { AdminRiskChecks } from '@/app/admin/adminSupabase';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
 import { incomeNumbers, type StoredIncome } from '@/app/admin/scorecard/incomePicture';
+import { syncMoneyAsks } from '@/app/admin/scorecard/moneyAsks';
 import {
    buildScorecard,
    type CellKey,
@@ -95,6 +96,8 @@ export async function saveScorecard(userId: string, card: Scorecard): Promise<bo
       const { error } = await db()
          .from('borrower_scorecards' as never)
          .upsert(toStoredRow(userId, card) as never, { onConflict: 'user_id' });
+      // The "Who is this?" questions go with the numbers (moneyAsks.ts); a failure there never fails the save.
+      if (!error) await syncMoneyAsks(userId, card.goes ?? null);
       return !error;
    } catch {
       return false;
