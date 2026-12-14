@@ -1025,7 +1025,25 @@ export const runAutoRepay = async (
       );
    }
    if (!dry && notPaying.length) {
-      const { error } = await svc.from('auto_repay_not_paying').upsert(notPaying, { onConflict: 'loan_id' });
+      // Never while a payment is (or may be) going out: another run can be sending this loan's money right
+      // now (cron + Alchemy push side by side), or a send was signed with an unclear result. A Pay button
+      // then would send the money twice. Fresh read, not the start-of-run list.
+      const { data: live } = await svc
+         .from('auto_repays')
+         .select('loan_id, status, detail')
+         .in(
+            'loan_id',
+            notPaying.map((n) => n.loan_id)
+         )
+         .in('status', ['paying', 'failed'])
+         .gt('updated_at', new Date(Date.now() - 86_400_000).toISOString());
+      const busy = new Set(
+         ((live ?? []) as Array<{ loan_id: string; status: string; detail: string | null }>)
+            .filter((r) => r.status === 'paying' || (r.detail ?? '').startsWith('[submitted]'))
+            .map((r) => r.loan_id)
+      );
+      const rows = notPaying.filter((n) => !busy.has(n.loan_id));
+      const { error } = rows.length ? await svc.from('auto_repay_not_paying').upsert(rows, { onConflict: 'loan_id' }) : { error: null };
       if (error) console.error('[auto-repay] not-paying save failed', error.message);
    }
 

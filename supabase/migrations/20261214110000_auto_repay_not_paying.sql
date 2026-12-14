@@ -25,7 +25,3 @@ as $$
 $$;
 revoke all on function public.auto_repay_not_paying() from public, anon;
 grant execute on function public.auto_repay_not_paying() to authenticated;
-
--- One fresh look at every wallet: the run skips wallets whose balance did not move, so loans already stuck
--- on the wait card would otherwise never get their row.
-delete from public.auto_repay_watch;

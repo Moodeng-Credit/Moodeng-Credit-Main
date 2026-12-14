@@ -79,10 +79,11 @@ Deno.test('words', () => {
    assertEquals(whatsAppLine(nudgeText('Ana', 17, 'en')).includes('\n'), false);
 });
 
-Deno.test('screenSaysFunded: the whole wallet, half a cent forgiven (what the Repay screen shows)', () => {
-   // Cash-out leftover 0.488513 + their 16.0099: the screen says funded, their own money is short.
-   assertEquals(screenSaysFunded(toMicros(16.498413), toMicros(16.5)), true);
-   assertEquals(decidePay({ balance: toMicros(16.0099), owed: toMicros(16.5), partLeft: null, early: false }), { kind: 'short' });
-   assertEquals(screenSaysFunded(toMicros(16.49), toMicros(16.5)), false);
+Deno.test('screenSaysFunded: the whole wallet (what the Repay screen shows)', () => {
+   // Cash-out leftover 0.49 + their 16.02: the screen says funded, their own money is short.
+   assertEquals(screenSaysFunded(toMicros(16.51), toMicros(16.5)), true);
+   assertEquals(decidePay({ balance: toMicros(16.02), owed: toMicros(16.5), partLeft: null, early: false }), { kind: 'short' });
+   assertEquals(screenSaysFunded(toMicros(16.5), toMicros(16.5)), true);
+   assertEquals(screenSaysFunded(toMicros(16.498413), toMicros(16.5)), false);
    assertEquals(screenSaysFunded(toMicros(5), 0n), false);
 });

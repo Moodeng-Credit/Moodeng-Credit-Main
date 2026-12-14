@@ -50,12 +50,12 @@ export const ownMoney = (inbound: Inbound[], opts: { fundedAt: string | null; ou
 };
 
 /**
- * Would the Repay screen call this wallet funded for the loan? It counts the WHOLE wallet and forgives half a
- * cent (Repay.tsx hasEnoughToRepay), while decidePay only gets their own money. Where the two disagree the
- * screen must not say "Auto-pay is paying it…" (Dec 2026: cash-out leftover + their deposit covered the loan,
- * their deposit alone didn't, and the card waited for a payment that never came).
+ * Would the Repay screen call this wallet funded for the loan? It counts the WHOLE wallet (Repay.tsx
+ * hasEnoughToRepay), while decidePay only gets their own money. Where the two disagree the screen must not say
+ * "Auto-pay is paying it…" (Dec 2026: cash-out leftover + their deposit covered the loan, their deposit alone
+ * didn't, and the card waited for a payment that never came). One micro of slack, like the screen.
  */
-export const screenSaysFunded = (walletBalance: bigint, owed: bigint): boolean => owed > 0n && walletBalance + 5000n >= owed;
+export const screenSaysFunded = (walletBalance: bigint, owed: bigint): boolean => owed > 0n && walletBalance + 1n >= owed;
 
 export type PayDecision =
    { kind: 'pay'; micros: bigint; full: boolean } | { kind: 'wait'; micros: bigint } | { kind: 'short' } | { kind: 'settled' };
