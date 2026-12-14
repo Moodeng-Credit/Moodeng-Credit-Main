@@ -55,9 +55,11 @@ jobs:
 
       - name: Deploy
         # Reads verify_jwt per function from supabase/config.toml and bundles _shared imports.
+        # --yes: the CLI (3.x) asks before a deploy to production and stops when it cannot ask ("Confirmation
+        # required ... stdout is not a terminal"). Typing the names and pressing Run workflow is the confirmation.
         run: |
           for fn in $FUNCTIONS; do
             echo "::group::Deploying $fn"
-            supabase functions deploy "$fn" --project-ref "$PROJECT_REF"
+            supabase functions deploy "$fn" --project-ref "$PROJECT_REF" --yes
             echo "::endgroup::"
           done
