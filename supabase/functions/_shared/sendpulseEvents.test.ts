@@ -32,7 +32,8 @@ Deno.test('a first-time "Get Started" without a code', () => {
          fileUrls: [],
          isButtonTap: false,
          isPostback: false,
-         payload: null
+         payload: null,
+         mid: null
       }
    ]);
 });
