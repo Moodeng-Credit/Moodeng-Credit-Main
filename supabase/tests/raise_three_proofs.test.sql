@@ -1,6 +1,6 @@
 -- Behaviour tests for 20261214140000_raise_three_proofs, on ONE throwaway database:
 --   1. supabase/tests/raise_needs_proof.test.sql (its stand-ins)   2. 20261214130000_raise_needs_proof.sql
---   3. this file (its extra stand-ins, the \else block)            4. 20261214140000 (twice: safe to re-run)
+--   3. this file (its extra stand-ins, the \else block)            4. 20261214140000 then 20261214160000 (twice)
 --   5. this file with -v run_tests=1.  Expected last line "N/N passed". Everyone here is made up.
 
 \if :{?run_tests}
@@ -55,7 +55,11 @@ select pg_temp.check('1 claim refused with the parts', pg_temp.claim(pg_temp.u(1
 select pg_temp.doc(1, 'gcash_history', 'processing');
 select pg_temp.check('1 a history being read: checking, not yet history', pg_temp.state(1) = 'checking' and not (pg_temp.parts(1) ->> 'history')::boolean and (pg_temp.mine(pg_temp.u(1)) ->> 'proof') = 'checking');
 update public.income_documents set status = 'done' where user_id = pg_temp.u(1) and doc_type = 'gcash_history';
-select pg_temp.check('1 history read: two of three', (pg_temp.parts(1) ->> 'history')::boolean and pg_temp.state(1) = 'send');
+select pg_temp.check('1 a history with no dates read: not a month', not (pg_temp.parts(1) ->> 'history')::boolean);
+update public.income_documents set extracted = '{"period_start": "2026-11-01", "period_end": "2026-11-27"}' where user_id = pg_temp.u(1) and doc_type = 'gcash_history';
+select pg_temp.check('1 27 days of history: not a month', not (pg_temp.parts(1) ->> 'history')::boolean);
+update public.income_documents set extracted = '{"period_start": "2026-11-01", "period_end": "2026-11-28"}' where user_id = pg_temp.u(1) and doc_type = 'gcash_history';
+select pg_temp.check('1 28 days of history: two of three', (pg_temp.parts(1) ->> 'history')::boolean and pg_temp.state(1) = 'send');
 insert into public.borrower_evidence (user_id, key, value) values (pg_temp.u(1), 'bills:bill', '{"readable": false}');
 select pg_temp.check('1 an unreadable bill is no bill', not (pg_temp.parts(1) ->> 'bill')::boolean);
 update public.borrower_evidence set value = '{"readable": true}' where user_id = pg_temp.u(1);
@@ -70,11 +74,11 @@ insert into public.income_documents (user_id, status, doc_type, verdict) values 
 insert into public.income_documents (user_id, status, doc_type, decision) values (pg_temp.u(2), 'done', 'bank_statement', 'declined');
 insert into public.income_documents (user_id, status, doc_type, extracted) values (pg_temp.u(2), 'done', 'maya_history', '{"readable": "false"}');
 insert into public.income_documents (user_id, status, doc_type, created_at) values (pg_temp.u(2), 'done', 'payslip', now() - interval '91 days');
-insert into public.borrower_statements (user_id, status, days_covered, submitted_at) values (pg_temp.u(2), 'complete', 13, now());
-select pg_temp.check('2 resend, declined, unreadable, 91 days old, a 13-day statement: nothing', not (pg_temp.parts(2) ->> 'income')::boolean and not (pg_temp.parts(2) ->> 'history')::boolean);
+insert into public.borrower_statements (user_id, status, days_covered, submitted_at) values (pg_temp.u(2), 'complete', 27, now());
+select pg_temp.check('2 resend, declined, unreadable, 91 days old, a 27-day statement: nothing', not (pg_temp.parts(2) ->> 'income')::boolean and not (pg_temp.parts(2) ->> 'history')::boolean);
 -- other ways in
-update public.borrower_statements set days_covered = 14 where user_id = pg_temp.u(2);
-select pg_temp.check('2 a 14-day statement: history', (pg_temp.parts(2) ->> 'history')::boolean);
+update public.borrower_statements set days_covered = 28 where user_id = pg_temp.u(2);
+select pg_temp.check('2 a 28-day statement: history', (pg_temp.parts(2) ->> 'history')::boolean);
 insert into public.income_documents (user_id, status, doc_type, metrics) values (pg_temp.u(2), 'done', 'other',
   '{"pay_papers": [{"agreed": true, "name_matches": true, "amount": 18000, "kind": "coe"}]}');
 select pg_temp.check('2 a COE found inside a send: income', (pg_temp.parts(2) ->> 'income')::boolean);
@@ -82,8 +86,10 @@ insert into public.pre_screenings (id, user_id, intake_reads) values (gen_random
 select pg_temp.check('2 the sign-up bill: bill, so ok', (pg_temp.parts(2) ->> 'bill')::boolean and pg_temp.state(2) = 'ok');
 
 -- 3: sign-up reads; freelance wording
-insert into public.pre_screenings (id, user_id, intake_reads) values (gen_random_uuid(), pg_temp.u(3), '{"proof": {"doc_type": "payslip"}, "gcash": {"readable": true}}');
-select pg_temp.check('3 sign-up payslip and GCash read: income and history', (pg_temp.parts(3) ->> 'income')::boolean and (pg_temp.parts(3) ->> 'history')::boolean and pg_temp.state(3) = 'send');
+insert into public.pre_screenings (id, user_id, intake_reads) values (gen_random_uuid(), pg_temp.u(3), '{"proof": {"doc_type": "payslip"}, "gcash": {"readable": true, "period_days": 10}}');
+select pg_temp.check('3 a 10-day sign-up GCash read: not a month', not (pg_temp.parts(3) ->> 'history')::boolean);
+update public.pre_screenings set intake_reads = '{"proof": {"doc_type": "payslip"}, "gcash": {"readable": true, "history": {"span_days": 31}}}' where user_id = pg_temp.u(3);
+select pg_temp.check('3 sign-up payslip and a 31-day GCash read: income and history', (pg_temp.parts(3) ->> 'income')::boolean and (pg_temp.parts(3) ->> 'history')::boolean and pg_temp.state(3) = 'send');
 select pg_temp.check('3 freelance: an earnings screen', pg_temp.parts(3) ->> 'income_kind' = 'earnings');
 update public.pre_screenings set created_at = now() - interval '91 days' where user_id = pg_temp.u(3);
 select pg_temp.check('3 sign-up reads older than 90 days: gone', not (pg_temp.parts(3) ->> 'income')::boolean and not (pg_temp.parts(3) ->> 'history')::boolean);
@@ -131,6 +137,10 @@ create table public.evidence_card_attempts (
 revoke all on public.evidence_card_attempts from anon, authenticated;
 create function app_private.evidence_intake_read(p_intake jsonb, p_reads jsonb, p_card text) returns jsonb language sql immutable as $$
   select case when jsonb_typeof(p_reads -> p_card) = 'object' then p_reads -> p_card end $$;
+create function app_private.evidence_try_date(p text) returns date language plpgsql immutable as $$
+begin return p::date; exception when others then return null; end $$;
+create function app_private.evidence_read_days(p_read jsonb) returns numeric language sql immutable as $$
+  select greatest(coalesce((p_read -> 'history' ->> 'span_days')::numeric, 0), coalesce((p_read ->> 'period_days')::numeric, 0)) $$;
 create function app_private.evidence_switch_on(p_key text, p_user uuid) returns boolean language sql stable as $$
   select coalesce((select s.value from public.telegram_bot_settings s where s.key = p_key), '') = 'on' $$;
 \endif

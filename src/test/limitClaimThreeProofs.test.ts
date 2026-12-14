@@ -23,7 +23,7 @@ describe('the three proof rows', () => {
    it('names one document per button, and where it goes', () => {
       expect(proofItems(parts())).toEqual([
          { id: 'income', label: 'Send payslip', done: false, href: '/documents?again=1&send=payslip' },
-         { id: 'history', label: 'Send GCash history', done: false, href: '/documents?again=1&send=wallet_history' },
+         { id: 'history', label: 'Send 1 month of GCash history', done: false, href: '/documents?again=1&send=wallet_history' },
          { id: 'bill', label: 'Photo of electric bill', done: false, href: null }
       ]);
    });
@@ -39,7 +39,7 @@ describe('the three proof rows', () => {
       const rows = proofItems(parts({ income: true, bill: true }));
       expect(rows.map((r) => [r.label, r.done])).toEqual([
          ['Payslip', true],
-         ['Send GCash history', false],
+         ['Send 1 month of GCash history', false],
          ['Electric bill', true]
       ]);
    });
