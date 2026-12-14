@@ -420,7 +420,8 @@ serve(async (req) => {
       return json({ ...(await setMessengerProfile(svc, profile)), profile });
    }
    if (body.action === 'menu_subscribe') {
-      const fields = ['messages', 'messaging_postbacks', 'messaging_referrals', 'messaging_handovers', 'standby'];
+      // Meta replaces the whole list: the four our app has today (read 2026-12-14) plus button taps and link taps.
+      const fields = ['messages', 'messaging_handovers', 'standby', 'message_template_status_update', 'messaging_postbacks', 'messaging_referrals'];
       if (body.confirm !== true) return json({ ok: true, dryRun: true, fields });
       return json({ ...(await subscribePageEvents(svc, fields)), fields });
    }
