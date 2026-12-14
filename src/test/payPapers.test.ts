@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { buildScorecard, incomeViewOf } from '@/app/admin/scorecard/scorecardModel';
 import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
 import { toClaimsInput } from '@/app/admin/user/evidenceInput';
-import { paperLines, steps } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
+import { alonePaperOf, docTitle, helpOf, paperLines, roleTag, steps } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
 import { buildClaims } from '@/lib/evidence/claims';
 import { paperMonthly, paperMonthlyPhp, paperWhyNot, type PayPaper, payPapersOf, usablePaper } from '@/lib/evidence/payPapers';
@@ -71,7 +71,10 @@ describe('payPapersOf / paperWhyNot', () => {
       expect(paperWhyNot(paper({ agreed: false }))).toBe('the reads did not agree');
       expect(paperWhyNot(paper({ agreed: false, name_matches: false }))).toBe('the name does not match');
       expect(paperWhyNot(paper({ agreed: false, amount: null }))).toBe('no pay printed');
-      expect(paperWhyNot(paper({ agreed: false, kind: 'contract' }))).toBe('a contract is not read for pay here yet');
+      // A contract is read for pay now (shown only): one that did not agree is like any other.
+      expect(paperWhyNot(paper({ kind: 'contract' }))).toBeNull();
+      expect(paperWhyNot(paper({ agreed: false, kind: 'contract' }))).toBe('the reads did not agree');
+      expect(paperWhyNot(paper({ agreed: false, kind: 'payslip' }))).toBe('a payslip is not read for pay here yet');
    });
 });
 
@@ -100,6 +103,37 @@ describe('paperLines (the card)', () => {
    it('nothing when none was found', () => {
       expect(paperLines(null)).toEqual([]);
       expect(paperLines({ monthly_in: 18_000 })).toEqual([]);
+   });
+});
+
+describe('a pay paper sent alone (the send IS the paper)', () => {
+   // The row the server saves (incomeDocs.ts paperAlonePatch): typed "other", done, waiting for the team, no score.
+   const row = { doc_type: 'other', status: 'done', verdict: 'needs_review', score: null, resend_reason: null, error: null } as const;
+   const metrics = { income_in: null, monthly_in: 0, pay_papers: [paper({ kind: 'coe' })] };
+   it('is named by its kind, says the pay, and has no score (never "Being read…")', () => {
+      expect(alonePaperOf(row, metrics)?.kind).toBe('coe');
+      expect(docTitle(row, metrics)).toBe('Certificate of employment');
+      expect(roleTag(row, metrics)).toEqual({ role: 'says', text: 'Says the pay' });
+      expect(helpOf(row, metrics)).toEqual({ level: 'paper', word: 'No score', filled: 0, score: null, reason: null });
+      expect(paperLines(metrics, true)).toEqual([
+         { usable: true, text: 'Says ₱23,456 a month (basic pay), from Municipal Office of Sampleton. Sent alone: no money history in this send.' }
+      ]);
+   });
+   it('a contract is named a contract', () => {
+      expect(docTitle(row, { pay_papers: [paper({ kind: 'contract', employer: null })] })).toBe('Contract');
+   });
+   it('not for a send asked to resend, one with no usable paper, a history, or without metrics', () => {
+      expect(alonePaperOf({ ...row, verdict: 'resend' }, metrics)).toBeNull();
+      expect(alonePaperOf(row, { pay_papers: [paper({ agreed: false })] })).toBeNull();
+      expect(alonePaperOf({ ...row, doc_type: 'gcash_history' }, metrics)).toBeNull();
+      expect(alonePaperOf({ ...row, status: 'processing' }, metrics)).toBeNull();
+      expect(docTitle(row)).toBe('Not an income paper');
+      expect(docTitle(row, null)).toBe('Not an income paper');
+      expect(roleTag(row)?.role).toBe('none');
+      expect(helpOf(row).level).toBe('reading');
+      expect(helpOf({ ...row, verdict: 'resend', resend_reason: 'not_financial' }, metrics).level).toBe('unusable');
+      // A history with a paper inside keeps its own title and score.
+      expect(docTitle({ ...row, doc_type: 'gcash_history' }, metrics)).toBe('GCash history');
    });
 });
 

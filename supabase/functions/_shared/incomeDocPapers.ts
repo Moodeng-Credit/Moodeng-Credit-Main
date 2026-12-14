@@ -8,6 +8,12 @@
 // when a usable one is already in the send). Nothing that scores, checks, decides, approves or sets a limit reads
 // pay_papers, and it is never part of the AI opinion's input. A found paper adds no points.
 //
+// A pay paper sent ALONE (2026-12-14): a certificate of employment, salary notice or contract sent by itself on the
+// Documents page read as "not proof of income" (doc_type other) and was bounced with "send again", although the fixed
+// question p4 asks for exactly those. alonePaperPages picks its files; the same reader reads them; a usable paper is
+// saved the same way (metrics.pay_papers) on a row that waits for the team (incomeDocs.ts paperAlonePatch). Same
+// switch, same rule: shown only, no points, never approves anything.
+//
 // usablePaper / paperMonthly have a client copy in src/lib/evidence/payPapers.ts (src cannot import from here). Keep
 // the two in step: supabase/functions/_shared/incomeDocPapers.test.ts and src/test/payPapers.test.ts test the same cases.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -66,6 +72,40 @@ export const paperCandidatePages = (
    return out;
 };
 
+const PDF = 'application/pdf';
+/** The check's whole run may take this long (the caller waits 150 s); the paper read gets what is left of it. */
+export const RUN_LIMIT_MS = 120_000;
+/** Less time than this left = the read is not started. */
+export const MIN_PAPERS_BUDGET_MS = 5_000;
+
+/**
+ * The files of a send that read as "not proof of income" (doc_type other), to be read as possible pay papers: a COE,
+ * salary notice or contract sent alone. Images and PDFs (page n = file n), the first MAX_PAPER_PAGES; a file `skip`
+ * names (a PDF still locked with a password) is left out. Any other read (a history, a payslip…) gives none. Pure.
+ */
+export const alonePaperPages = <F extends { mime: string }>(
+   files: F[],
+   doc: Pick<Extracted, 'doc_type'> | null | undefined,
+   skip: (file: F) => boolean = () => false
+): number[] => {
+   if (!doc || doc.doc_type !== 'other') return [];
+   const out: number[] = [];
+   for (let page = 1; page <= files.length && out.length < MAX_PAPER_PAGES; page++) {
+      const f = files[page - 1];
+      if ((IMAGE.has(f.mime) || f.mime === PDF) && !skip(f)) out.push(page);
+   }
+   return out;
+};
+
+/**
+ * The time the paper read may take, `elapsedMs` into the check: PAPERS_BUDGET_MS, or what is left of RUN_LIMIT_MS when
+ * that is less. 0 = too little left, do not start it (the send is then handled exactly as before). Pure.
+ */
+export const papersBudgetMs = (elapsedMs: number): number => {
+   const left = RUN_LIMIT_MS - Math.max(0, elapsedMs);
+   return left < MIN_PAPERS_BUDGET_MS ? 0 : Math.min(PAPERS_BUDGET_MS, left);
+};
+
 /** A paper that can be shown as "says the pay": the reads agreed, it is theirs, a pay figure and its period are printed. Pure. */
 export const usablePaper = (
    p: Pick<PayPaper, 'agreed' | 'name_matches' | 'amount' | 'per' | 'currency' | 'kind'> | null | undefined
@@ -90,6 +130,27 @@ export const paperMonthly = (p: Pick<PayPaper, 'amount' | 'per'> | null | undefi
    if (p.per === 'half_month') return p.amount * 2;
    if (p.per === 'year') return Math.round((p.amount / 13) * 100) / 100;
    return null;
+};
+
+/** Saved metrics (any shape) carry a usable pay paper. Never throws. Pure. */
+export const hasUsablePaper = (metrics: unknown): boolean => {
+   const list = metrics && typeof metrics === 'object' ? (metrics as { pay_papers?: unknown }).pay_papers : null;
+   return Array.isArray(list) && list.some((p) => !!p && typeof p === 'object' && usablePaper(p as PayPaper));
+};
+
+const KIND_WORDS: Record<PayPaper['kind'], string> = {
+   coe: 'certificate of employment',
+   salary_notice: 'salary notice',
+   contract: 'contract',
+   payslip: 'payslip'
+};
+const PER_WORDS: Record<CoePer, string> = { month: 'a month', half_month: 'each half month', year: 'a year', day: 'a day', hour: 'an hour' };
+
+/** One line for the team: "certificate of employment from Sample Office: PHP 23,456 a month (basic pay), file 1". Pure. */
+export const paperTeamLine = (p: PayPaper): string => {
+   const pay = p.amount != null && p.per ? `: ${p.currency ? `${p.currency} ` : ''}${p.amount.toLocaleString('en-US')} ${PER_WORDS[p.per]}` : '';
+   const basis = p.basis === 'unknown' ? '' : ` (${p.basis === 'net' ? 'take-home' : p.basis} pay)`;
+   return `${KIND_WORDS[p.kind]}${p.employer ? ` from ${p.employer}` : ''}${pay}${pay ? basis : ''}, file ${p.page}`;
 };
 
 /** What coeSalary.ts readCoeSalary gives back (combineCoeReads). */
@@ -125,7 +186,7 @@ export type PaperSeen = {
    problem: string | null;
 };
 
-/** Reads one file as a COE / salary notice. Injected in tests; defaults to coeSalary.ts readCoeSalary (loaded then). */
+/** Reads one file as a COE / salary notice / contract. Injected in tests; defaults to coeSalary.ts readCoeSalary (loaded then). */
 export type PaperReader = (key: string, name: string, file: { mime: string; bytes: Uint8Array }, definitions: boolean) => Promise<Combined>;
 
 /**
@@ -147,7 +208,8 @@ export const readPayPapers = async (
       timer = setTimeout(() => resolve(null), opts.budgetMs ?? PAPERS_BUDGET_MS);
    });
    try {
-      const reader: PaperReader = opts.reader ?? (await import('./coeSalary.ts')).readCoeSalary;
+      // A contract counts here too (shown to the team only); the ladder's own reads keep to a COE or salary notice.
+      const reader: PaperReader = opts.reader ?? (await shownPaperReader());
       const work = Promise.all(
          pages.map(async (page) => {
             const file = files[page - 1];
@@ -182,6 +244,11 @@ export const readPayPapers = async (
    } finally {
       if (timer) clearTimeout(timer);
    }
+};
+
+const shownPaperReader = async (): Promise<PaperReader> => {
+   const coe = await import('./coeSalary.ts');
+   return (key, name, file, definitions) => coe.readCoeSalary(key, name, file, definitions, coe.SHOWN_PAPER_KINDS);
 };
 
 /**

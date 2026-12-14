@@ -21,7 +21,7 @@ import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.
 import { chatTokens, logAiUsage } from './aiUsage.ts';
 // documentScans.ts imports this file too: its names are only used inside functions here, never at load time.
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromRows } from './documentScans.ts';
-import { paperCandidatePages, type PayPaper, payPapersInSend, usablePaper } from './incomeDocPapers.ts';
+import { alonePaperPages, hasUsablePaper, paperCandidatePages, papersBudgetMs, paperTeamLine, type PayPaper, payPapersInSend, usablePaper } from './incomeDocPapers.ts';
 // statementGambling.ts imports this file too (pdfText): its names are only used inside functions here, never at load time.
 import { cleanLine, gamblingMerchantsFrom, gamblingName } from './statementGambling.ts';
 // incomeDocGambling.ts → loanAccess.ts: only called inside functions here, never at load time.
@@ -2438,9 +2438,66 @@ export const payPaperAskOn = (value: unknown): boolean => String(value ?? '').tr
 /** Kinds that SAY the pay (docMeaning.ts role 'says', plus the permit for a business). */
 const PAY_PAPER_TYPES = new Set<Extracted['doc_type']>(['payslip', 'gig_earnings', 'seller_payout', 'freelance_earnings', 'business_permit', 'sss_contributions']);
 
-/** True when this send is a money-in history and none of their papers (this one or earlier) says the pay. Pure. */
-export const needsPayPaper = (doc: Pick<Extracted, 'doc_type'>, others: Array<Pick<Extracted, 'doc_type'>>): boolean =>
-   HISTORY_TYPES.has(doc.doc_type) && !others.some((o) => PAY_PAPER_TYPES.has(o.doc_type));
+/**
+ * True when this send is a money-in history and none of their papers (this one or earlier) says the pay. `paperOnFile`:
+ * an earlier send already holds a usable pay paper (metrics.pay_papers: a COE sent alone, or one inside a history
+ * send), so they are not asked for one again. Pure.
+ */
+export const needsPayPaper = (doc: Pick<Extracted, 'doc_type'>, others: Array<Pick<Extracted, 'doc_type'>>, paperOnFile = false): boolean =>
+   HISTORY_TYPES.has(doc.doc_type) && !paperOnFile && !others.some((o) => PAY_PAPER_TYPES.has(o.doc_type));
+
+// ---- A pay paper sent alone ------------------------------------------------------------------------
+// A certificate of employment, salary notice or contract sent BY ITSELF reads as "not proof of income" (doc_type
+// other): the reader is told that only payslips, earnings screens and money histories are. It was bounced with "send
+// again" although p4 above asks for exactly those. Now its files are read with the COE reader first
+// (incomeDocPapers.ts alonePaperPages + payPapersInSend); a usable paper gives the row below instead of the resend.
+
+/** The line the team reads first on such a row. */
+export const PAPER_ALONE_NOTE = 'A pay paper sent alone: it says the pay, it does not show money landing. No score; you decide.';
+
+/**
+ * The row saved for a send that is not proof by the income reader but holds a usable pay paper, or null when it holds
+ * none (the send is then handled exactly as before: asked to send again). The row WAITS FOR THE TEAM: verdict
+ * needs_review, no decision, no questions, no score, no AI opinion, and metrics with no income figure at all
+ * (income_in null), so approving it by hand can never set a limit from it. `readable` is saved true: the paper was
+ * read, and public.evidence_dashboard_cards() (pay_paper) leaves out a row saved as not readable. Pure.
+ */
+export const paperAlonePatch = (
+   doc: Extracted,
+   papers: PayPaper[]
+): {
+   status: 'done';
+   verdict: 'needs_review';
+   doc_type: 'other';
+   extracted: Extracted;
+   metrics: Metrics;
+   flags: Flag[];
+   risk: null;
+   score: null;
+   error: null;
+   memo: string;
+   checks: CheckSection[];
+} | null => {
+   if (doc.doc_type !== 'other' || !papers.some(usablePaper)) return null;
+   const blank: Extracted = { ...doc, readable: true, transactions: [], payslip: null };
+   const lines = papers.map((p) => `${usablePaper(p) ? '📄' : '⚪ could not be used:'} ${paperTeamLine(p)}`);
+   const memo = [PAPER_ALONE_NOTE, ...lines].join('\n');
+   // Nothing but the read itself was checked: every other check shows "not checked", never a pass.
+   const checks = buildSections([], { ok: false, note: memo }).map((c) => (c.key === 'readable' ? { ...c, status: 'pass' as const } : c));
+   return {
+      status: 'done',
+      verdict: 'needs_review',
+      doc_type: 'other',
+      extracted: { ...doc, readable: true },
+      metrics: { ...computeMetrics(blank), income_in: null, pay_papers: papers },
+      flags: [],
+      risk: null,
+      score: null,
+      error: null,
+      memo,
+      checks
+   };
+};
 
 /** The AI's own question already asks for the pay paper: not asked twice. Pure. */
 export const asksForPayPaper = (q: Pick<BorrowerQuestion, 'en' | 'team'>): boolean =>
@@ -3314,6 +3371,28 @@ export const analyseIncomeDocument = async (
    // ID numbers become hashes right away; the numbers themselves are never saved.
    const idHashes = await idKeys(doc.id_numbers ?? []);
    doc = { ...doc, id_numbers: [] };
+   // A COE, salary notice or contract sent alone reads as "not proof" (doc_type other, readable or not). Before the
+   // borrower is asked to send again, its files are read as pay papers (incomeDocPapers.ts, the same switch and
+   // reader as a paper inside a history send). A usable one: the row waits for the team (paperAlonePatch), nobody is
+   // asked to resend, nothing is scored, asked or approved. None, a failure or no time left: exactly as before.
+   // Not for a photo nobody asked for, and not when the file carries an AI tag (that goes to the fraud path below).
+   if (doc.doc_type === 'other' && !unasked && !fileWarnings) {
+      const alonePages = alonePaperPages(loaded.length === files.length ? loaded : [], doc, (f) => !!passwords[f.name]);
+      const budgetMs = papersBudgetMs(Date.now() - startedAt);
+      const alone =
+         alonePages.length && budgetMs
+            ? paperAlonePatch(
+                 doc,
+                 await payPapersInSend(supabase, { userId: row.user_id, kycName: kyc?.full_name ?? null, files: loaded, pages: alonePages, definitions }, { budgetMs }).catch(
+                    () => []
+                 )
+              )
+            : null;
+      if (alone) {
+         keepCopy();
+         return finish({ ...alone, tier: step, file_hashes: hashes, row_keys: [], id_hashes: idHashes, model: MODEL }, `${VERDICT_LINE.needs_review}: ${alone.memo}`.slice(0, 3900));
+      }
+   }
    if (!doc.readable) {
       // "not income" (wrong kind of screen) vs "unreadable" (right kind, can't read it) — the team line says which.
       const note = `${doc.doc_type === 'other' ? 'not income' : 'unreadable'}: ${doc.unreadable_reason ?? 'no reason given'}`;
@@ -3351,7 +3430,7 @@ export const analyseIncomeDocument = async (
       // Their own other recent sends, for the payslip ↔ history salary check.
       supabase
          .from('income_documents')
-         .select('extracted, decision, risk, verdict')
+         .select('extracted, metrics, decision, risk, verdict')
          .eq('user_id', row.user_id)
          .neq('id', id)
          .eq('status', 'done')
@@ -3360,6 +3439,8 @@ export const analyseIncomeDocument = async (
          .limit(8)
    ]);
    const otherDocs = ((mine ?? []) as Array<{ extracted: Extracted | null }>).map((r) => r.extracted).filter((e): e is Extracted => !!e && Array.isArray(e.transactions));
+   // A usable pay paper in an earlier send that was not declined (a COE sent alone, or one inside a history send).
+   const paperOnFile = ((mine ?? []) as Array<{ metrics: unknown; decision: string | null }>).some((r) => r.decision !== 'declined' && hasUsablePaper(r.metrics));
    const loanCtx: LoanContext | null =
       askedAmount != null ? { amount: askedAmount, total_repayment: askedRepay ?? askedAmount, due_date: row.requested_amount == null ? (loan?.due_date ?? null) : null } : null;
    // Their earlier payslips (not declined, no fake signs) can be the other half of this month.
@@ -3545,7 +3626,7 @@ export const analyseIncomeDocument = async (
    const paperInSend = payPapers.some(usablePaper);
    const payPaperOn = payPaperAskOn(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === PAY_PAPER_ASK_SWITCH)?.value);
    const payPaper =
-      payPaperOn && canAsk && !autoApprove && verdict !== 'resend' && metrics.total_in > 0 && !paperInSend && needsPayPaper(doc, otherDocs)
+      payPaperOn && canAsk && !autoApprove && verdict !== 'resend' && metrics.total_in > 0 && !paperInSend && needsPayPaper(doc, otherDocs, paperOnFile)
          ? [payPaperQuestion(country)]
          : [];
    // Nothing at all for someone just rejected for gambling.
