@@ -762,6 +762,37 @@ Deno.test('pages the AI could not read in time: marked, and every page checked f
    assertEquals(state.saved[0].summary.bet_names, ['BingoPlus']);
 });
 
+Deno.test('a long scanned PDF: every page photo is read for listed names; unread pages are asked for again', async () => {
+   const clean = days(1, 30, (d) => [tx(d, 500, 'Received from employer')]);
+   const lines = Array.from({ length: 9 }, (_, i) => (i === 0 ? 'SCANPDF Received from employer 500.00' : `Purchased Sari Store ${i} -20.00`));
+   const make = () => world({ files: { [P('s.pdf')]: manyPagePdf(lines), [P('t.pdf')]: manyPagePdf(lines.slice(0, 5)) }, reads: { SCANPDF: doc({ transactions: clean }) } });
+   // Past the reader's 6 page photos: a listed name on a later page stops being missed.
+   let w = make();
+   w.deps.scanNames = async () => ({ names: ['Casino Plus'], unread: false });
+   assert((await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [P('s.pdf')] })).ok);
+   assertEquals(w.state.saved[0].summary.bet_names, ['Casino Plus']);
+   assertEquals(w.state.saved[0].summary.page_capped, true);
+   // Pages nobody could read: not passed quietly.
+   w = make();
+   w.deps.scanNames = async () => ({ names: [], unread: true });
+   const r = await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [P('s.pdf')] });
+   assert(r.ok);
+   assertEquals(r.files[0].problem, 'unreadable');
+   assertEquals(w.state.saved[0].summary.page_capped, false);
+   // Not a scan (null), or short enough for the reader: nothing changes.
+   w = make();
+   let calls = 0;
+   w.deps.scanNames = async () => {
+      calls += 1;
+      return null;
+   };
+   assert((await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [P('s.pdf')] })).ok);
+   assertEquals(calls, 1);
+   assertEquals(w.state.saved[0].summary.page_capped, false);
+   assert((await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [P('t.pdf')] })).ok);
+   assertEquals(calls, 1);
+});
+
 // Jed, BPI, 2026-12-14: the app prints the date once above each day's rows; a screenshot that starts mid-day has no
 // date on it and was called "a photo".
 Deno.test('a list page with no date on it is not a wrong document: unreadable on its own, kept beside a dated page', async () => {

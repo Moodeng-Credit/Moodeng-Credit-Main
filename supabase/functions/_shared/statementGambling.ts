@@ -5,13 +5,15 @@
 // the summary, which the AI red-flag check then missed (two applicants with gambling in their summary were
 // auto-✅'d, one got a loan). Now every line is checked:
 //   - PDFs: their text layer (opened with the password when it was locked), every line, in code: no AI;
-//   - images: a separate Gemini read that only copies the history's lines and marks the betting ones.
+//   - images: a separate Gemini read that only copies the history's lines and marks the betting ones;
+//   - scanned PDFs (photos of pages, no text): their page photos, read like images (2026-12-14: before this a
+//     scan counted as a checked PDF with nothing found).
 // Every line goes through the team's merchant list (telegram_bot_settings.gambling_merchants, matchGambling);
 // a line the AI marks as betting counts too (new sites aren't on the list yet).
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
-import { pdfText } from './incomeDocs.ts';
+import { pdfJpegs, pdfText } from './incomeDocs.ts';
 import { GAMBLING_GENERIC, GAMBLING_SEED, matchGambling } from './intakeInterviewSignals.ts';
 import { withToday } from './aiToday.ts';
 
@@ -26,7 +28,7 @@ export type StatementGambling = {
    /** Up to 8 example lines for the team. */
    lines: string[];
    /** What was looked at: PDFs read by their text, images read by the AI, lines checked, files we couldn't open. */
-   checked: { pdfs: number; images: number; lines: number; skipped: number };
+   checked: { pdfs: number; images: number; lines: number; skipped: number; unread_scans?: number };
    /** The image read failed (the PDFs are still checked): the team is told it wasn't fully checked. */
    error?: string | null;
 };
@@ -96,6 +98,7 @@ export const gamblingRedFlag = (g: StatementGambling | null | undefined): string
 export const gamblingNotCheckedLine = (g: StatementGambling | null | undefined): string | null => {
    if (!g || g.count) return null;
    if (g.error) return '🎰 Gambling check couldn’t read every screenshot: look at the history yourself';
+   if (g.checked.unread_scans) return '🎰 A scanned PDF couldn’t be fully checked for gambling: look at it yourself';
    if (g.checked.skipped) return '🎰 A locked PDF couldn’t be checked for gambling';
    return null;
 };
@@ -134,6 +137,18 @@ export async function pdfLines(bytes: Uint8Array, password?: string | null): Pro
       return null;
    }
 }
+
+/** Page photos of one scanned PDF read for gambling at most (each pair is one AI read). */
+export const SCAN_PAGES_MAX = 40;
+// All scan pages of one check together (page photos are a few hundred KB each).
+const MAX_SCAN_BYTES = 16 * 1024 * 1024;
+/** Real text, not the stray characters a scanner app leaves. Pure. */
+export const hasPdfText = (lines: readonly string[]) => lines.join('').replace(/\s+/g, '').length > 40;
+/** A scanned PDF's page photos as images; `more` = it has pages past the limit. Pure. */
+export const scanPages = (f: GamblingFile, max = SCAN_PAGES_MAX): { pages: GamblingFile[]; more: boolean } => {
+   const jpegs = pdfJpegs(f.bytes, max + 1);
+   return { pages: jpegs.slice(0, max).map((bytes, i) => ({ name: `${f.name} p${i + 1}`, mime: 'image/jpeg', bytes })), more: jpegs.length > max };
+};
 
 export const LINES_PROMPT = `You get screenshots or photos of a Philippine or Indonesian e-wallet or bank history (GCash, Maya, GoTyme, SeaBank, a bank app) a loan applicant sent us. Take your time and look at every screenshot fully, top to bottom.
 Copy EVERY transaction line you can see, in order, into "lines": "text" = the description exactly as printed (the merchant, app or person, e.g. "Payment to Gamezone OLWP", "Received GCash from Gamemaster Integrated Inc", "Cash In via BingoPlus"), without dates, amounts or reference numbers. Keep it short: one entry per line, nothing else.
@@ -282,11 +297,22 @@ export async function scanForGambling(opts: {
 }): Promise<StatementGambling | null> {
    const own = (opts.ownNames ?? []).filter(Boolean);
    const hits: GamblingHit[] = [];
-   const checked = { pdfs: 0, images: 0, lines: 0, skipped: 0 };
+   const checked: StatementGambling['checked'] = { pdfs: 0, images: 0, lines: 0, skipped: 0 };
+   const scanImages: GamblingFile[] = [];
+   let unreadScans = 0;
    for (const f of opts.files.filter(isPdf)) {
       const lines = await pdfLines(f.bytes, opts.passwords?.[f.name] ?? null);
       if (!lines) {
          checked.skipped += 1;
+         continue;
+      }
+      if (!hasPdfText(lines)) {
+         // A scan: no text to search. Its page photos are read by the AI with the screenshots; a scan whose
+         // pages can't be taken out, or that is longer than the limit, is said to be not fully checked.
+         const scan = scanPages(f);
+         if (!scan.pages.length || scan.more) unreadScans += 1;
+         if (scan.pages.length) checked.pdfs += 1;
+         scanImages.push(...scan.pages);
          continue;
       }
       checked.pdfs += 1;
@@ -304,6 +330,18 @@ export async function scanForGambling(opts: {
       size += f.bytes.length;
       images.push(f);
    }
+   let scanSize = 0;
+   let scanOver = false;
+   for (const f of scanImages) {
+      if (scanSize + f.bytes.length > MAX_SCAN_BYTES) {
+         scanOver = true;
+         continue;
+      }
+      scanSize += f.bytes.length;
+      images.push(f);
+   }
+   if (scanOver) unreadScans += 1;
+   if (unreadScans) checked.unread_scans = unreadScans;
    if (images.length) {
       if (!opts.geminiKey) error = 'no Gemini key';
       else {
@@ -315,8 +353,43 @@ export async function scanForGambling(opts: {
          if (r.failedImages) error = `${r.failedImages} of ${images.length} screenshot(s) not read: ${r.error ?? 'failed'}`;
       }
    }
-   if (!checked.pdfs && !checked.images && !checked.skipped && !error) return null;
+   if (!checked.pdfs && !checked.images && !checked.skipped && !checked.unread_scans && !error) return null;
    return summarizeGambling(hits, checked, error);
+}
+
+/**
+ * The listed gambling names in a scanned PDF (photos of pages, no text), from an AI read of every page photo.
+ * Null = not a scan (it has text, or it won't open). `unread` = some pages could not be read. Never throws.
+ */
+export async function scannedPdfNames(opts: {
+   bytes: Uint8Array;
+   geminiKey: string | null;
+   merchants: readonly string[];
+   ownNames?: readonly string[];
+   timeoutMs?: number;
+}): Promise<{ names: string[]; pages: number; unread: boolean } | null> {
+   // Two pages are enough to tell a scan from an export, and cheap on a long file.
+   const head = await pdfText(new Uint8Array(opts.bytes) as Uint8Array<ArrayBuffer>, undefined, 2).catch(() => null);
+   if (!head || hasPdfText(head)) return null;
+   const scan = scanPages({ name: 'scan.pdf', mime: 'application/pdf', bytes: opts.bytes });
+   const pages: GamblingFile[] = [];
+   let size = 0;
+   let over = scan.more;
+   for (const p of scan.pages) {
+      if (size + p.bytes.length > MAX_SCAN_BYTES) {
+         over = true;
+         continue;
+      }
+      size += p.bytes.length;
+      pages.push(p);
+   }
+   if (!pages.length || !opts.geminiKey) return { names: [], pages: 0, unread: true };
+   const own = (opts.ownNames ?? []).filter(Boolean);
+   const r = await readAllImages(opts.geminiKey, pages, opts.timeoutMs ?? 50_000).catch(() => null);
+   if (!r) return { names: [], pages: 0, unread: true };
+   // Listed names only: a line only the AI calls betting stays with the team (the statement step's rule).
+   const names = [...new Set(r.lines.map((l) => gamblingName(cleanLine(l.text), opts.merchants, own)).filter((n): n is string => !!n))];
+   return { names, pages: r.read, unread: over || r.failedImages > 0 };
 }
 
 /**
