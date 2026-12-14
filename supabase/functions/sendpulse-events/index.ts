@@ -34,6 +34,7 @@ import {
 } from '../_shared/sendpulse.ts';
 import { archiveEventAttachments } from '../_shared/messengerAttachmentArchive.ts';
 import { metaWebhookChallenge, summarizeMetaWebhook } from '../_shared/metaMessenger.ts';
+import { handleMetaInbound, metaLinkDeps } from '../_shared/metaLink.ts';
 import { parseSendPulseEvents, type SendPulseEvent } from '../_shared/sendpulseEvents.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { openTikTokTicket } from '../_shared/tiktokSupport.ts';
@@ -99,6 +100,21 @@ const confirmCode = async (code: string, contactId: string, name: string | null)
       return ((await res.json().catch(() => null)) as VerifyResult | null) ?? { ok: false, error: `http_${res.status}` };
    } catch (err) {
       console.error('sendpulse-events: confirm call failed', err instanceof Error ? err.message : err);
+      return { ok: false, error: 'network' };
+   }
+};
+
+// A code that reached our own Meta app (not SendPulse): same endpoint, told who Facebook says they are.
+const confirmCodeViaMeta = async (code: string, metaPsid: string, name: string | null): Promise<VerifyResult> => {
+   try {
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/sendpulse-messenger-verify`, {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json', 'x-sendpulse-secret': VERIFY_SECRET },
+         body: JSON.stringify({ code, via: 'meta', meta_psid: metaPsid, name, quiet: true })
+      });
+      return ((await res.json().catch(() => null)) as VerifyResult | null) ?? { ok: false, error: `http_${res.status}` };
+   } catch (err) {
+      console.error('sendpulse-events: meta confirm call failed', err instanceof Error ? err.message : err);
       return { ok: false, error: 'network' };
    }
 };
@@ -276,7 +292,8 @@ const eventsSecret = async (svc: Svc) => {
 serve(async (req) => {
    // Meta's own Messenger webhook for our app (Moodeng Messaging), so it can be a partner app in the
    // Page's conversation routing and send utility templates itself (_shared/metaMessenger.ts). SendPulse
-   // still receives and answers every message; here we only log a summary of Meta's events and ack.
+   // still receives and answers every message; here we log a summary of Meta's events and, behind the
+   // messenger_own_app switch (off by default), confirm Facebook for a code that reached our app.
    const reqUrl = new URL(req.url);
    if (reqUrl.searchParams.get('meta')) {
       if (!SUPABASE_URL || !SERVICE_KEY) return new Response('not configured', { status: 503 });
@@ -284,9 +301,26 @@ serve(async (req) => {
          const challenge = await metaWebhookChallenge(createClient(SUPABASE_URL, SERVICE_KEY), reqUrl);
          return challenge ? new Response(challenge, { status: 200 }) : new Response('forbidden', { status: 403 });
       }
-      // Probe for leaving SendPulse: log what Meta sends our app (lane, kind, PSID prefix; never text).
-      const metaBody = await req.json().catch(() => null);
+      // Log what Meta sends our app (lane, kind, PSID prefix; never text), then, with the switch
+      // messenger_own_app on, confirm a borrower whose MDNG code is in it (_shared/metaLink.ts). Always 200:
+      // Meta retries anything else.
+      const rawBody = await req.text();
+      let metaBody: unknown = null;
+      try {
+         metaBody = JSON.parse(rawBody);
+      } catch {
+         // not JSON: nothing to log or act on
+      }
       for (const line of summarizeMetaWebhook(metaBody)) console.log(`[meta-webhook] ${line}`);
+      try {
+         const metaSvc = createClient(SUPABASE_URL, SERVICE_KEY);
+         const outcome = await handleMetaInbound(rawBody, req.headers.get('x-hub-signature-256'), metaLinkDeps(metaSvc, confirmCodeViaMeta));
+         if (outcome.mode !== 'off' && (outcome.events || outcome.notes.length)) {
+            console.log(`[meta-link] mode=${outcome.mode} signature=${outcome.signature} events=${outcome.events} linked=${outcome.linked} | ${outcome.notes.join(' | ')}`);
+         }
+      } catch (err) {
+         console.error('[meta-link] failed', err instanceof Error ? err.message : err);
+      }
       return new Response('ok', { status: 200 });
    }
    if (req.method !== 'POST') return json({ ok: false, error: 'method_not_allowed' }, 405);

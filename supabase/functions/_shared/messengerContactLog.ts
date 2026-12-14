@@ -1,3 +1,4 @@
+import { isMetaPsid, shouldAdoptSendPulseId } from './metaInbound.ts';
 import { getMessengerChatMessages, getMessengerContact, messengerDisplayName, type SendPulseChatMessage } from './sendpulse.ts';
 
 // Who a borrower is on Facebook and every time they contacted us on Messenger
@@ -70,7 +71,20 @@ export const logMessengerContact = async (
       .eq('messenger_psid', contactId)
       .order('created_at', { ascending: false })
       .limit(5);
-   const list = (users as Array<{ id: string; facebook_name: string | null; video_call_starts_at: string | null }> | null) ?? [];
+   let list = (users as Array<{ id: string; facebook_name: string | null; video_call_starts_at: string | null }> | null) ?? [];
+   // Nobody on this SendPulse contact yet, but the same Facebook person was confirmed through our own app
+   // (their PSID is the id on file): this is them, and from now on their SendPulse contact id is on file.
+   const senderId = (payload as { info?: { message?: { channel_data?: { sender_id?: unknown } } } } | null)?.info?.message?.channel_data?.sender_id;
+   if (!list.length && isMetaPsid(senderId) && shouldAdoptSendPulseId(senderId, contactId)) {
+      const { data: adopted, error: adoptError } = await svc
+         .from('users')
+         .update({ messenger_psid: contactId })
+         .eq('messenger_psid', senderId)
+         .select('id, facebook_name, video_call_starts_at');
+      if (adoptError) console.error('messengerContactLog: adopt contact id failed', adoptError.message);
+      list = (adopted as typeof list | null) ?? [];
+      if (list.length) console.log(`messengerContactLog: ${list.length} account(s) confirmed through our app now carry their SendPulse contact id`);
+   }
    const user = list.find((u) => u.video_call_starts_at && Date.parse(u.video_call_starts_at) > at - 2 * 3600_000) ?? list[0] ?? null;
    const { error } = await svc.from('messenger_contact_events').insert({
       user_id: user?.id ?? null,

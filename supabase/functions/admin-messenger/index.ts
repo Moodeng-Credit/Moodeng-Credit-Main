@@ -18,6 +18,7 @@ import {
 } from '../_shared/limitUpMessage.ts';
 import { saveFacebookName, syncMessengerHistory } from '../_shared/messengerContactLog.ts';
 import { cleanTemplateParam, findPsidByName, sendPageText, sendUtilityTemplate } from '../_shared/metaMessenger.ts';
+import { isMetaPsid } from '../_shared/metaInbound.ts';
 import {
    createWhatsAppTemplate,
    findMessengerContactIdByCode,
@@ -111,6 +112,10 @@ const resolveContact = async (
    userId: string,
    storedId: string | null
 ): Promise<{ id: string; contact: SendPulseContact } | null> => {
+   // A Facebook PSID on file (confirmed through our own app, SendPulse never saw them): there is no SendPulse
+   // contact to read. last_activity_at is unknown, so window checks read "closed" and callers that can
+   // use a Meta template do; sendMessengerMessage sends to the PSID directly.
+   if (isMetaPsid(storedId)) return { id: storedId, contact: { id: storedId, status: 1, last_activity_at: null } };
    if (storedId) {
       const contact = await getMessengerContact(storedId);
       if (contact) return { id: storedId, contact };
@@ -136,6 +141,8 @@ const resolveContact = async (
 // Facebook's Page-scoped id for a SendPulse contact: the latest sender_id in our event log (same rule
 // as private.messenger_meta_psid). Null when we never logged a message from them.
 const metaPsidForContact = async (svc: Svc, contactId: string): Promise<string | null> => {
+   // Confirmed through our own app and never seen by SendPulse: the id on file is the PSID already.
+   if (isMetaPsid(contactId)) return contactId;
    const { data } = await svc
       .from('messenger_contact_events')
       .select('payload')
