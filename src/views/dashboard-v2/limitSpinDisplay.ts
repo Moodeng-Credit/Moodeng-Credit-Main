@@ -586,7 +586,19 @@ export const LIMIT_CLAIM_COPY = {
       // No income proof on file (public.my_limit_claims "proof"): one line and ONE button to /documents.
       proofSend: 'Send your income proof to get it.',
       proofButton: 'Send income proof',
-      proofChecking: 'We are reading your income proof. Your raise is waiting.'
+      proofChecking: 'We are reading your income proof. Your raise is waiting.',
+      // Three proofs (raise_proof_need three, migration 20261214140000): one line, three buttons, a tick for each one read.
+      proofThree: (done: number) => `Send 3 things to get it. ${done} of 3 done.`,
+      proofReading: (done: number) => `We are reading what you sent. ${done} of 3 done.`,
+      proofDone: 'Done',
+      proofItems: {
+         payslip: { todo: 'Send payslip', done: 'Payslip' },
+         earnings: { todo: 'Send earnings screen', done: 'Earnings screen' },
+         history: { todo: 'Send GCash history', done: 'GCash history' },
+         bill: { todo: 'Photo of electric bill', done: 'Electric bill' }
+      },
+      billTitle: 'Take a photo of your **electric bill**',
+      billButton: 'Take photo'
    },
    fil: {
       earned: (amount: number) => `Nakuha mo ang +$${amount}`,
@@ -605,7 +617,21 @@ export const LIMIT_CLAIM_COPY = {
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
       proofButton: 'Ipadala ang patunay ng kita',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
-      proofChecking: 'Binabasa namin ang patunay ng kita mo. Naghihintay ang dagdag mo.'
+      proofChecking: 'Binabasa namin ang patunay ng kita mo. Naghihintay ang dagdag mo.',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      proofThree: (done: number) => `Magpadala ng 3 bagay para makuha ito. ${done} sa 3 ang tapos.`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      proofReading: (done: number) => `Binabasa namin ang ipinadala mo. ${done} sa 3 ang tapos.`,
+      proofDone: 'Tapos',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      proofItems: {
+         payslip: { todo: 'I-send ang payslip', done: 'Payslip' },
+         earnings: { todo: 'I-send ang earnings screen', done: 'Earnings screen' },
+         history: { todo: 'I-send ang GCash history', done: 'GCash history' },
+         bill: { todo: 'Photo ng electric bill', done: 'Electric bill' }
+      },
+      billTitle: 'Kunan ng photo ang **electric bill** mo',
+      billButton: 'Kumuha ng photo'
    }
 } as const;
 
@@ -621,10 +647,22 @@ export const LIMIT_CLAIM_COPY = {
  */
 export type ClaimProofState = 'send' | 'checking';
 export const parseClaimProof = (raw: unknown): ClaimProofState | null => (raw === 'send' || raw === 'checking' ? raw : null);
-export type LimitClaims = { total: number; sureWaiting: boolean; banked?: number; proof?: ClaimProofState };
+/**
+ * The three proofs a raise needs (raise_proof_need three, migration 20261214140000): which ones are on file.
+ * `incomeKind` only words the income button. Missing = the server does not ask for three (one button, as before).
+ */
+export type ClaimProofParts = { income: boolean; history: boolean; bill: boolean; incomeKind: 'payslip' | 'earnings' };
+export const parseClaimProofParts = (raw: unknown): ClaimProofParts | null => {
+   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+   const v = raw as { income?: unknown; history?: unknown; bill?: unknown; income_kind?: unknown };
+   if (typeof v.income !== 'boolean' || typeof v.history !== 'boolean' || typeof v.bill !== 'boolean') return null;
+   return { income: v.income, history: v.history, bill: v.bill, incomeKind: v.income_kind === 'earnings' ? 'earnings' : 'payslip' };
+};
+export type LimitClaims = { total: number; sureWaiting: boolean; banked?: number; proof?: ClaimProofState; parts?: ClaimProofParts };
 export const parseLimitClaims = (raw: unknown): LimitClaims => {
    if (!raw || typeof raw !== 'object') return { total: 0, sureWaiting: false };
-   const value = raw as { total?: unknown; items?: unknown; banked?: unknown; proof?: unknown };
+   const value = raw as { total?: unknown; items?: unknown; banked?: unknown; proof?: unknown; proof_parts?: unknown };
+   const parts = parseClaimProof(value.proof) ? parseClaimProofParts(value.proof_parts) : null;
    const savedRaw = typeof value.banked === 'number' ? value.banked : Number.NaN;
    const banked = Number.isInteger(savedRaw) && savedRaw > 0 ? Math.min(savedRaw, 20) : 0;
    const withBanked = banked > 0 ? { banked } : {};
@@ -635,7 +673,8 @@ export const parseLimitClaims = (raw: unknown): LimitClaims => {
       total,
       sureWaiting: items.some((item) => Boolean(item) && typeof item === 'object' && (item as { what?: unknown }).what === 'bonus'),
       ...withBanked,
-      ...(parseClaimProof(value.proof) ? { proof: parseClaimProof(value.proof) as ClaimProofState } : {})
+      ...(parseClaimProof(value.proof) ? { proof: parseClaimProof(value.proof) as ClaimProofState } : {}),
+      ...(parts ? { parts } : {})
    };
 };
 
@@ -680,10 +719,17 @@ export const spinRaiseWaits = ({
  */
 export type ClaimWaitReason = 'overdue' | 'hold' | 'ceiling' | 'proof';
 /** `proof`: only with waiting 'proof' (what the server said about their income proof). */
-export type ClaimResult = { claimed: number; newLimit: number | null; remaining: number; waiting: ClaimWaitReason | null; proof?: ClaimProofState };
+export type ClaimResult = {
+   claimed: number;
+   newLimit: number | null;
+   remaining: number;
+   waiting: ClaimWaitReason | null;
+   proof?: ClaimProofState;
+   parts?: ClaimProofParts;
+};
 export const parseClaimResult = (raw: unknown): ClaimResult | null => {
    if (!raw || typeof raw !== 'object') return null;
-   const value = raw as { claimed?: unknown; new_limit?: unknown; remaining?: unknown; waiting?: unknown; reason?: unknown; proof?: unknown };
+   const value = raw as { claimed?: unknown; new_limit?: unknown; remaining?: unknown; waiting?: unknown; reason?: unknown; proof?: unknown; proof_parts?: unknown };
    const amount = (input: unknown): number => (typeof input === 'boolean' || input == null || input === '' ? Number.NaN : Number(input));
    const claimedRaw = amount(value.claimed);
    const remainingRaw = amount(value.remaining);
@@ -697,7 +743,8 @@ export const parseClaimResult = (raw: unknown): ClaimResult | null => {
    const waiting: ClaimWaitReason | null =
       value.waiting !== true ? null : value.reason === 'overdue' || value.reason === 'ceiling' || value.reason === 'proof' ? value.reason : 'hold';
    // "proof" with nothing readable about it = they must send it (the stricter reading).
-   const proof = waiting === 'proof' ? { proof: parseClaimProof(value.proof) ?? ('send' as const) } : {};
+   const parts = waiting === 'proof' ? parseClaimProofParts(value.proof_parts) : null;
+   const proof = waiting === 'proof' ? { proof: parseClaimProof(value.proof) ?? ('send' as const), ...(parts ? { parts } : {}) } : {};
    return { claimed, newLimit: claimed > 0 ? newLimit : null, remaining, waiting, ...proof };
 };
 

@@ -44,6 +44,7 @@ export default function LimitClaimCardV2({
       claimedLimit: result?.newLimit ?? null,
       wait: answer.wait,
       proof: claims.proof ?? null,
+      parts: claims.parts ?? null,
       busy: claim.isPending,
       failed: claim.isError,
       locale
