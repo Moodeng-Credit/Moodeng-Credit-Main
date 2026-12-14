@@ -9,6 +9,7 @@ import type { StoredScorecard } from '@/app/admin/scorecard/scorecardStore';
 
 const income = (over: Partial<StoredIncome> = {}): StoredIncome => ({
    v: 1,
+   currency: 'PHP',
    gross: 20000,
    net: 14000,
    left: 70,
@@ -19,6 +20,7 @@ const income = (over: Partial<StoredIncome> = {}): StoredIncome => ({
    unexplained: 0,
    lenders: 2,
    detail: 'lines',
+   period_days: 30,
    landing: 14000,
    landing_named: true,
    history_days: 35,
@@ -155,6 +157,35 @@ describe('sortCompare', () => {
       expect(sortCompare(rows, 'left', 'high').map((r) => r.id)).toEqual(['b', 'a', 'c', 'd']);
       expect(sortCompare(rows, 'left', 'low').map((r) => r.id)).toEqual(['a', 'b', 'c', 'd']);
       expect(sortCompare(rows, 'loans', 'low').map((r) => r.id)).toEqual(['b', 'a', 'c', 'd']);
+   });
+
+   it('a total-only payslip has no loans number: it never ranks as "no loans"; rupiah is not ranked against pesos', () => {
+      const pic = buildIncomePicture({
+         docs: [
+            {
+               created_at: '2026-12-01T00:00:00.000Z',
+               doc_type: 'payslip',
+               extracted: {
+                  period_start: '2026-11-01',
+                  period_end: '2026-11-15',
+                  payslip: { gross_pay: 30000, net_pay: 6000, total_deductions: 24000 }
+               }
+            }
+         ],
+         scans: []
+      });
+      const total = incomeNumbers(pic as NonNullable<typeof pic>);
+      expect(total).toMatchObject({ detail: 'total', loans: null, government: null, unexplained: 80, left: 20, period_days: 15 });
+      const more = compareRows(
+         [person('t'), person('b'), person('r')],
+         new Map([
+            stored('t', { income: total }),
+            stored('b', { income: income({ loans: 5 }) }),
+            stored('r', { income: income({ currency: 'IDR', gross: 5000000, loans: 9 }) })
+         ])
+      );
+      expect(sortCompare(more, 'loans', 'low').map((r) => r.id)).toEqual(['b', 'r', 't']);
+      expect(sortCompare(more, 'gross', 'high').map((r) => r.id)).toEqual(['t', 'b', 'r']);
    });
 
    it('the middle value leaves out people with no number', () => {

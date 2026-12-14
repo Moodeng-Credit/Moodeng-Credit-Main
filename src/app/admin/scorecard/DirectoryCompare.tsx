@@ -18,7 +18,15 @@ import {
    sortCompare
 } from '@/app/admin/scorecard/compareModel';
 import type { DirectoryScores } from '@/app/admin/scorecard/DirectoryScores';
-import { BAR_LABEL, BAR_ORDER, type BarKey, HISTORY_ENOUGH_DAYS, moneyText, type StoredIncome } from '@/app/admin/scorecard/incomePicture';
+import {
+   BAR_LABEL,
+   BAR_ORDER,
+   type BarKey,
+   HISTORY_ENOUGH_DAYS,
+   isHalfMonth,
+   moneyText,
+   type StoredIncome
+} from '@/app/admin/scorecard/incomePicture';
 import { BAR_FILL, BOX } from '@/app/admin/scorecard/scorecardLook';
 import { band } from '@/app/admin/scorecard/scorecardModel';
 
@@ -27,7 +35,7 @@ import { band } from '@/app/admin/scorecard/scorecardModel';
 // Display only: it ranks what we know and what a payslip shows, not who will repay.
 
 const GRID =
-   'grid grid-cols-[minmax(9rem,1.4fr)_5.5rem_5rem_minmax(8rem,1.2fr)_4rem_4rem_5.5rem_4.5rem_3.5rem_minmax(9rem,1.5fr)] items-center gap-x-3';
+   'grid grid-cols-[minmax(9rem,1.4fr)_5.5rem_6.5rem_minmax(8rem,1.2fr)_4rem_4rem_5.5rem_4.5rem_3.5rem_minmax(9rem,1.5fr)] items-center gap-x-3';
 
 function SplitBar({ income }: { income: StoredIncome }) {
    if (income.left == null) return <span className="text-xs text-[#8c7fa3]">no payslip</span>;
@@ -76,31 +84,47 @@ function Known({ n }: { n: number | null }) {
 
 function Row({ r }: { r: CompareRow }) {
    const i = r.income;
-   const money = (n: number) => moneyText('PHP', n);
-   // Only the total read: loans may be hidden in it, so no colour.
-   const loanBand = i?.loans == null || i.detail === 'total' ? 'none' : i.loans >= 25 ? 'weak' : i.loans > 0 ? 'check' : 'good';
+   const money = (n: number) => moneyText(i?.currency ?? 'PHP', n);
+   const half = i ? isHalfMonth(i) : false;
+   // Only the total read: the kinds are not known, so the loans cell is a "?" with no colour.
+   const totalOnly = i?.detail === 'total';
+   const loanBand = i?.loans == null ? 'none' : i.loans >= 25 ? 'weak' : i.loans > 0 ? 'check' : 'good';
    return (
       <li className={`${GRID} border-t border-[#2a1453] px-4 py-2 text-sm`} data-compare-row={r.id}>
          <Link className="truncate font-black text-white underline-offset-2 hover:underline" to={`/admin/user/${r.id}`}>
             {r.name}
          </Link>
          <Known n={r.known} />
-         <span className="text-right tabular-nums">{i?.gross != null ? money(i.gross) : <span className="text-[#8c7fa3]">–</span>}</span>
+         <span
+            className="text-right tabular-nums"
+            title={
+               half ? 'A half-month payslip: about half a month of pay, and contributions are often all taken on one of the two' : undefined
+            }
+         >
+            {i?.gross != null ? (
+               <>
+                  {money(i.gross)}
+                  {half ? <span className="text-[#8c7fa3]"> ½</span> : null}
+               </>
+            ) : (
+               <span className="text-[#8c7fa3]">–</span>
+            )}
+         </span>
          {i ? <SplitBar income={i} /> : <span className="text-xs text-[#8c7fa3]">not worked out</span>}
          <span className="text-right font-black tabular-nums">
             {i?.left != null ? `${i.left}%` : <span className="font-bold text-[#8c7fa3]">–</span>}
          </span>
          <span className="text-right">
-            {i?.loans != null ? (
+            {i && (i.loans != null || totalOnly) ? (
                <span
                   className={`inline-grid h-5 min-w-[2.25rem] place-items-center rounded-md px-1 text-xs font-black tabular-nums ${BOX[loanBand]}`}
                   title={
-                     i.detail === 'total'
+                     totalOnly
                         ? 'Only the total was read: loans may be hidden in it'
                         : `${i.lenders} loan line${i.lenders === 1 ? '' : 's'} on the payslip`
                   }
                >
-                  {i.detail === 'total' ? '?' : `${i.loans}%`}
+                  {totalOnly ? '?' : `${i.loans}%`}
                </span>
             ) : (
                <span className="text-[#8c7fa3]">–</span>
@@ -143,7 +167,7 @@ function Row({ r }: { r: CompareRow }) {
 const HEAD: Array<{ key: CompareSortKey | null; label: string; right?: boolean }> = [
    { key: null, label: 'Borrower' },
    { key: 'known', label: 'Known' },
-   { key: 'gross', label: 'Gross', right: true },
+   { key: 'gross', label: 'Payslip gross', right: true },
    { key: null, label: 'Where the pay goes' },
    { key: 'left', label: 'Left', right: true },
    { key: 'loans', label: 'Loans', right: true },
@@ -224,7 +248,7 @@ export function DirectoryCompare({ scores, users }: { scores: DirectoryScores; u
             </div>
          </div>
          <div className="overflow-x-auto">
-            <div className="min-w-[66rem]">
+            <div className="min-w-[68rem]">
                <div className={`${GRID} border-t border-[#2a1453] px-4 py-2 text-[11px] font-black uppercase tracking-wide text-[#8c7fa3]`}>
                   {HEAD.map((h) =>
                      h.key ? (
@@ -252,7 +276,8 @@ export function DirectoryCompare({ scores, users }: { scores: DirectoryScores; u
             </div>
          </div>
          <p className="px-4 py-2 text-[11px] text-[#8c7fa3]">
-            People with no number for the chosen column are always last. “Income not worked out yet” clears with Update numbers.
+            Gross is what one payslip shows; ½ marks a half-month payslip. People with no number for the chosen column are always last.
+            “Income not worked out yet” clears with Update numbers.
          </p>
       </div>
    );

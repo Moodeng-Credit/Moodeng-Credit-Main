@@ -24,7 +24,7 @@ export const KNOWN_MAX = CELL_KEYS.length + INCOME_KNOWN_MAX;
 export type CompareSortKey = 'known' | 'gross' | 'left' | 'loans' | 'landing' | 'history' | 'repays';
 export const COMPARE_SORT_LABEL: Record<CompareSortKey, string> = {
    known: 'Known',
-   gross: 'Gross pay',
+   gross: 'Gross on the payslip',
    left: 'Left for them',
    loans: 'Loans',
    landing: 'Pay landing',
@@ -71,7 +71,21 @@ const valueOf = (r: CompareRow, key: CompareSortKey): number | null => {
    if (key === 'repays') return r.repays;
    const i = r.income;
    if (!i) return null;
-   return key === 'gross' ? i.gross : key === 'left' ? i.left : key === 'loans' ? i.loans : key === 'landing' ? i.landing : i.history_days;
+   // Money is ranked in pesos only: another currency's figure is not comparable, so it goes last with "no number".
+   const php = i.currency === 'PHP';
+   return key === 'gross'
+      ? php
+         ? i.gross
+         : null
+      : key === 'left'
+        ? i.left
+        : key === 'loans'
+          ? i.loans
+          : key === 'landing'
+            ? php
+               ? i.landing
+               : null
+            : i.history_days;
 };
 
 /**
