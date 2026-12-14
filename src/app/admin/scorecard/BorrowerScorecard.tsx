@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Briefcase, Dices, Rocket } from 'lucide-react';
 
 import { IncomeBlock } from '@/app/admin/scorecard/IncomeBlock';
+import { MoneyGoesBlock } from '@/app/admin/scorecard/MoneyGoesBlock';
 import { BOX } from '@/app/admin/scorecard/scorecardLook';
 import {
    axisPoint,
@@ -360,6 +361,7 @@ export function ScorecardBody({ card, narrow = false }: { card: Scorecard; narro
             </div>
          </div>
          {card.income ? <IncomeBlock income={card.income} /> : null}
+         {card.goes ? <MoneyGoesBlock goes={card.goes} /> : null}
          <div className={`mt-3 grid gap-x-5 border-t border-[#2a1453] pt-3 ${narrow ? 'gap-y-2.5' : 'grid-cols-2 gap-y-3'}`}>
             {card.groups.map((g) => (
                <div data-group={g.key} key={g.key}>

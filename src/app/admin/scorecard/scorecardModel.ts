@@ -1,6 +1,7 @@
 import type { AdminRiskCheck, AdminRiskChecks } from '@/app/admin/adminSupabase';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
 import { buildIncomePicture, type IncomePicture } from '@/app/admin/scorecard/incomePicture';
+import { buildMoneyGoes, type MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
 import { pickIncomeDoc, truthFunnel } from '@/app/admin/truthFunnelModel';
 import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
 import { profileMonthly, toClaimsInput } from '@/app/admin/user/evidenceInput';
@@ -200,6 +201,8 @@ export interface Scorecard {
    chips: ScorecardAxis[];
    /** Their pay, deductions and what is missing (incomePicture.ts); null = nothing about income could be loaded. */
    income: IncomePicture | null;
+   /** Where their money goes, from one money history (moneyGoes.ts); null = no history with enough outgoing lines. */
+   goes: MoneyGoes | null;
    /** The last 5 loans, newest last; outcome null = an empty slot. */
    last5: LastLoan[];
 }
@@ -671,6 +674,19 @@ function incomePictureOf(d: Dossier | null, evidence: EvidenceLoad | null, incom
    }
 }
 
+function moneyGoesOf(d: Dossier | null, incomeDocs: ScorecardIncomeDoc[] | null): MoneyGoes | null {
+   try {
+      const u = d?.user;
+      return buildMoneyGoes({
+         docs: incomeDocs ?? (d ? d.income_docs : null),
+         ownName: [str(u?.display_name), str(u?.username)].filter(Boolean).join(' '),
+         currency: u?.market === 'id' ? 'IDR' : null
+      });
+   } catch {
+      return null;
+   }
+}
+
 export function buildScorecard(input: ScorecardInput): Scorecard {
    const { dossier: d, evidence, incomeDocs, risk, now } = input;
    const { claims, income, rows } = evidenceViews(d, evidence);
@@ -730,6 +746,7 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
          { key: 'real_person', label: 'Real person', value: lowerOf(get('identity'), get('accounts')) }
       ],
       income: incomePictureOf(d, evidence, incomeDocs),
+      goes: moneyGoesOf(d, incomeDocs),
       last5: lastFive(d, now)
    };
 }
