@@ -48,8 +48,7 @@ const corsHeadersFor = (origin: string | null): Record<string, string> => {
 const jsonResponse = (body: Record<string, unknown>, status = 200, cors: Record<string, string> = {}) =>
    new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
-const isEvmAddress = (value: unknown): value is string =>
-   typeof value === 'string' && /^0x[a-fA-F0-9]{40}$/.test(value);
+const isEvmAddress = (value: unknown): value is string => typeof value === 'string' && /^0x[a-fA-F0-9]{40}$/.test(value);
 
 // The real end-user IP. Stripe uses `customer_ip_address` to decide supportability up front
 // (US excl. Hawaii + EU), so sending the Supabase proxy's IP instead of the browser's would
@@ -99,19 +98,14 @@ const createSession = async (
       },
       body: form.toString()
    });
-   const body = (await response.json().catch(() => null)) as
-      | { client_secret?: string; error?: StripeError }
-      | null;
+   const body = (await response.json().catch(() => null)) as { client_secret?: string; error?: StripeError } | null;
    return { ok: response.ok, status: response.status, body };
 };
 
 // Stripe rejects the customer rather than the request for these — they mean "this person
 // can't be served here", not "your integration is broken", so the UI shows a region message
 // and points at Coinbase instead of a generic failure.
-const UNSUPPORTED_CODES = new Set([
-   'crypto_onramp_unsupported_country',
-   'crypto_onramp_unsupportable_customer'
-]);
+const UNSUPPORTED_CODES = new Set(['crypto_onramp_unsupported_country', 'crypto_onramp_unsupportable_customer']);
 
 serve(async (req) => {
    const cors = corsHeadersFor(req.headers.get('Origin'));
@@ -131,16 +125,17 @@ serve(async (req) => {
          return jsonResponse({ error: 'Server misconfigured' }, 500, cors);
       }
 
-      const accessToken = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '').trim();
+      const accessToken = req.headers
+         .get('Authorization')
+         ?.replace(/^Bearer\s+/i, '')
+         .trim();
       if (!accessToken) {
          return jsonResponse({ error: 'Missing authorization token' }, 401, cors);
       }
 
-      const supabase = createClient(
-         Deno.env.get('SUPABASE_URL') ?? '',
-         Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
-         { auth: { autoRefreshToken: false, persistSession: false } }
-      );
+      const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', {
+         auth: { autoRefreshToken: false, persistSession: false }
+      });
 
       const {
          data: { user },
@@ -163,11 +158,7 @@ serve(async (req) => {
       }
 
       if (!address) {
-         const { data: profile } = await supabase
-            .from('users')
-            .select('wallet_address')
-            .eq('id', user.id)
-            .maybeSingle();
+         const { data: profile } = await supabase.from('users').select('wallet_address').eq('id', user.id).maybeSingle();
          const stored = (profile as { wallet_address?: string } | null)?.wallet_address;
          if (isEvmAddress(stored)) address = stored;
       }
@@ -188,9 +179,7 @@ serve(async (req) => {
       // than hard-failing a customer on a key-name mismatch.
       let result = await createSession(secretKey, buildSessionForm(address, 'base_network', clientIp));
       const walletKeyRejected =
-         !result.ok &&
-         result.status === 400 &&
-         /wallet_addresses/i.test(result.body?.error?.message ?? result.body?.error?.code ?? '');
+         !result.ok && result.status === 400 && /wallet_addresses/i.test(result.body?.error?.message ?? result.body?.error?.code ?? '');
 
       if (walletKeyRejected) {
          console.warn('[stripe-onramp-session] base_network wallet key rejected, retrying with ethereum key');

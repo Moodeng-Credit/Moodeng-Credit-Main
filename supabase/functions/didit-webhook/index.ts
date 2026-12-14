@@ -1,13 +1,13 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { hmac } from 'https://esm.sh/@noble/hashes@1.8.0/hmac?target=deno';
 import { sha256 } from 'https://esm.sh/@noble/hashes@1.8.0/sha2?target=deno';
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { notifyCashoutFaceBlocked, notifyCashoutFaceMismatch } from '../_shared/cashoutFaceNotify.ts';
-import { claimDiditNotification, notifyAdmins, notifyUser } from '../_shared/diditNotifications.ts';
 // The wallet face verdict is shared with check-didit-status so the push and pull paths can
 // never disagree. It is deliberately NOT hasDuplicateFace() — see that module's header.
 import { extractPortraitUrl, resolveCashoutFaceOutcome, resolveWalletFaceOutcome } from '../_shared/diditFaceSearch.ts';
+import { claimDiditNotification, notifyAdmins, notifyUser } from '../_shared/diditNotifications.ts';
 import { recordLivenessDecline } from '../_shared/preKycGate.ts';
 
 // Didit webhook receiver.
@@ -261,10 +261,7 @@ const recordWalletFaceCollision = async (
    sessionId: string
 ): Promise<void> => {
    try {
-      const { data: matched } = await adminSupabase
-         .from('users')
-         .select('id, user_role, email, username')
-         .in('id', matchedUserIds);
+      const { data: matched } = await adminSupabase.from('users').select('id, user_role, email, username').in('id', matchedUserIds);
 
       const matchedRows = (matched ?? []) as { id: string; user_role?: string | null }[];
       const crossRole = matchedRows.some((row) => row.user_role && userRole && row.user_role !== userRole);
@@ -287,7 +284,6 @@ const recordWalletFaceCollision = async (
       console.error('[didit-webhook] Failed to record wallet face collision:', error instanceof Error ? error.message : error);
    }
 };
-
 
 serve(async (req) => {
    if (req.method === 'OPTIONS') {
@@ -330,8 +326,7 @@ serve(async (req) => {
       const sigV2 = req.headers.get('x-signature-v2');
       const sigRaw = req.headers.get('x-signature');
 
-      const v2Valid =
-         !!sigV2 && timingSafeEqualHex(sign(JSON.stringify(canonicalize(payload))), sigV2.toLowerCase());
+      const v2Valid = !!sigV2 && timingSafeEqualHex(sign(JSON.stringify(canonicalize(payload))), sigV2.toLowerCase());
       const rawValid = !!sigRaw && timingSafeEqualHex(sign(rawBody), sigRaw.toLowerCase());
 
       if (!v2Valid && !rawValid) {
@@ -357,11 +352,9 @@ serve(async (req) => {
 
       const kind = classifyWorkflow(payload.workflow_id);
 
-      const adminSupabase = createClient(
-         Deno.env.get('SUPABASE_URL') ?? '',
-         Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
-         { auth: { autoRefreshToken: false, persistSession: false } }
-      );
+      const adminSupabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', {
+         auth: { autoRefreshToken: false, persistSession: false }
+      });
 
       // First-cash-out face gate (20260820100000_cashout_face_gate.sql). It runs on the SAME
       // Didit workflow as the wallet gate and the KYC liveness pre-gate (all want liveness +
@@ -402,8 +395,7 @@ serve(async (req) => {
                .maybeSingle();
             const kyc = profile as { username?: string | null; email?: string | null; didit_session_id?: string | null } | null;
 
-            const decision =
-               status === 'Abandoned' || status === 'Expired' ? null : (payload.decision ?? (await fetchDecision(sessionId)));
+            const decision = status === 'Abandoned' || status === 'Expired' ? null : (payload.decision ?? (await fetchDecision(sessionId)));
 
             // The face this account was originally KYC'd with — the ONLY reference this gate is
             // allowed to check against. No fallback to a self-search match here (unlike the
@@ -548,8 +540,7 @@ serve(async (req) => {
                profile.user_role === 'borrower' &&
                (profile.is_didit === 'ACTIVE' || profile.is_world_id === 'ACTIVE' || profile.liveness_status === 'APPROVED');
 
-            const decision =
-               status === 'Abandoned' || status === 'Expired' ? null : (payload.decision ?? (await fetchDecision(sessionId)));
+            const decision = status === 'Abandoned' || status === 'Expired' ? null : (payload.decision ?? (await fetchDecision(sessionId)));
 
             // The borrower's KYC portrait, for the 1:1 "matches their KYC face" check. Best-effort;
             // resolveWalletFaceOutcome falls back to the face-search self-match when it's absent.
@@ -626,7 +617,8 @@ serve(async (req) => {
          // session can't overwrite a newer PENDING attempt.
          // A real decline (not abandoned / expired) uses one of the borrower's 3 KYC tries. Recorded
          // before the status write, so the app's "tries left" is current once it sees DECLINED.
-         if (status === 'Declined' && livenessStatus === 'DECLINED') await recordLivenessDecline(adminSupabase, vendorData, sessionId ?? null);
+         if (status === 'Declined' && livenessStatus === 'DECLINED')
+            await recordLivenessDecline(adminSupabase, vendorData, sessionId ?? null);
          let query = adminSupabase.from('users').update({ liveness_status: livenessStatus }).eq('id', vendorData);
          if (sessionId) query = query.eq('liveness_session_id', sessionId);
          const { error: livenessError } = await query;
@@ -680,10 +672,7 @@ serve(async (req) => {
             if (hasCombinedDuplicate(decision, vendorData)) {
                // A duplicate is always a fresh account that was never ACTIVE, so we only
                // record the status — never flip is_didit here.
-               const { error: dupError } = await adminSupabase
-                  .from('users')
-                  .update({ didit_id_status: 'DUPLICATE' })
-                  .eq('id', vendorData);
+               const { error: dupError } = await adminSupabase.from('users').update({ didit_id_status: 'DUPLICATE' }).eq('id', vendorData);
                if (dupError) {
                   console.error('[didit-webhook] Failed to write duplicate status:', dupError.message);
                   return jsonResponse({ success: false, error: 'Database error' }, 500);

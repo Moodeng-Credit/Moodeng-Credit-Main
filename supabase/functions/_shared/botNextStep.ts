@@ -7,12 +7,12 @@
 //   not linked to an account → how to sign up (and how to link an account they already have)
 //   wallet → Messenger → about you → book call → call booked   (onboarding, the pre-KYC gate)
 //   apply → ID check (processing / review / unfinished / declined / duplicate) → verified
-import { APPLY_URL, CONNECT_URL, SITE_URL } from './loanAccess.ts';
-import { type BotLocale, borrowCardImage, signUpUrl, toBotLocale } from './messengerSupport.ts';
 import { bookingBotAnswers, loadBookingBotMode } from './bookingBotSwitch.ts';
-import { isKycVerified, kycTriesLeft, needsPreKycGate } from './preKycGate.ts';
 import { borrowerOwes } from './feeDiscountAmount.ts';
 import { withFeeDiscounts } from './feeDiscountRows.ts';
+import { APPLY_URL, CONNECT_URL, SITE_URL } from './loanAccess.ts';
+import { borrowCardImage, type BotLocale, signUpUrl, toBotLocale } from './messengerSupport.ts';
+import { isKycVerified, kycTriesLeft, needsPreKycGate } from './preKycGate.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -77,15 +77,21 @@ type Button = { title: string; url: string };
 export type NextStepReply = { text: string; cardTitle: string; buttons: Button[] };
 
 // Every link carries the language, so the site opens in it (the app reads ?lang=).
-const withLang = (url: string, locale: BotLocale) => `${url}${url.includes('?') ? '&' : '?'}lang=${locale}&utm_source=messenger&utm_medium=bot_menu`;
+const withLang = (url: string, locale: BotLocale) =>
+   `${url}${url.includes('?') ? '&' : '?'}lang=${locale}&utm_source=messenger&utm_medium=bot_menu`;
 
 const BACK = { en: 'Type "menu" to go back.', fil: 'I-type ang "menu" para bumalik.' };
 // When the Messenger booking bot answers this person (bookingBotSwitch.ts): they can book the call right here.
-const BOOK_HERE = { en: '💬 Or book it right here in this chat: just type BOOK.', fil: '💬 O mag-book dito mismo sa chat: i-type lang ang BOOK.' };
+const BOOK_HERE = {
+   en: '💬 Or book it right here in this chat: just type BOOK.',
+   fil: '💬 O mag-book dito mismo sa chat: i-type lang ang BOOK.'
+};
 /** A "book your call" reply plus the BOOK line, just above "Type menu to go back". */
 export const withBookHere = <R extends { text: string }>(reply: R, locale: BotLocale): R => ({
    ...reply,
-   text: reply.text.includes(BACK[locale]) ? reply.text.replace(BACK[locale], `${BOOK_HERE[locale]}\n\n${BACK[locale]}`) : `${reply.text}\n\n${BOOK_HERE[locale]}`
+   text: reply.text.includes(BACK[locale])
+      ? reply.text.replace(BACK[locale], `${BOOK_HERE[locale]}\n\n${BACK[locale]}`)
+      : `${reply.text}\n\n${BOOK_HERE[locale]}`
 });
 const BROWSER = {
    en: 'Open it in Chrome or Safari, not inside Facebook or Messenger.',
@@ -117,13 +123,13 @@ export const nextStepReply = (stage: BotStage, locale: BotLocale, firstName: str
          );
       case 'rejected':
          return reply(
-            'Thank you for your interest in Moodeng. We can\'t offer you a loan right now.',
+            "Thank you for your interest in Moodeng. We can't offer you a loan right now.",
             'Salamat sa interes mo sa Moodeng. Hindi ka pa namin mabibigyan ng loan sa ngayon.',
             []
          );
       case 'lender':
          return reply(
-            '💜 As a Moo-lender you don\'t need the borrower steps. You can verify your ID anytime from your account.',
+            "💜 As a Moo-lender you don't need the borrower steps. You can verify your ID anytime from your account.",
             '💜 Bilang Moo-lender, hindi mo kailangan ang mga hakbang ng borrower. Puwede mong i-verify ang ID mo kahit kailan sa account mo.',
             [{ title: say('Verify my ID', 'I-verify ang ID'), url: verify }]
          );
@@ -141,7 +147,7 @@ export const nextStepReply = (stage: BotStage, locale: BotLocale, firstName: str
          );
       case 'about':
          return reply(
-            '📍 Your next step (2 of 3): tell us a little about your work and payday. It takes about a minute. Then you\'ll book your 15-min video call.',
+            "📍 Your next step (2 of 3): tell us a little about your work and payday. It takes about a minute. Then you'll book your 15-min video call.",
             '📍 Susunod mong hakbang (2 sa 3): magkuwento nang kaunti tungkol sa trabaho at sweldo mo. Mga isang minuto lang. Tapos mag-book ka ng 15-min video call.',
             [{ title: say('Tell us about you', 'Magkuwento'), url: connect }]
          );
@@ -153,7 +159,7 @@ export const nextStepReply = (stage: BotStage, locale: BotLocale, firstName: str
          );
       case 'call_booked':
          return reply(
-            '📅 Your call is booked. See you there! Right after the call, the team unlocks your loan request. You don\'t need to verify your ID yet.',
+            "📅 Your call is booked. See you there! Right after the call, the team unlocks your loan request. You don't need to verify your ID yet.",
             '📅 Naka-book na ang call mo. Kita tayo doon! Pagkatapos ng call, bubuksan ng team ang loan request mo. Hindi mo pa kailangang i-verify ang ID mo.',
             [{ title: say('See call details', 'Tingnan ang call'), url: connect }]
          );
@@ -165,13 +171,13 @@ export const nextStepReply = (stage: BotStage, locale: BotLocale, firstName: str
          );
       case 'id_processing':
          return reply(
-            '⏳ We got your ID and it\'s being checked. Most checks finish in minutes. Nothing to do now, we\'ll message you here when it\'s done.',
+            "⏳ We got your ID and it's being checked. Most checks finish in minutes. Nothing to do now, we'll message you here when it's done.",
             '⏳ Natanggap namin ang ID mo at sinusuri na. Karamihan ay tapos sa loob ng ilang minuto. Wala ka nang gagawin, ime-message ka namin dito kapag tapos na.',
             [{ title: say('See status', 'Tingnan ang status'), url: verify }]
          );
       case 'id_review':
          return reply(
-            '👀 A person is reviewing your ID, usually within a few hours. Nothing to do now, we\'ll message you here when it\'s done.',
+            "👀 A person is reviewing your ID, usually within a few hours. Nothing to do now, we'll message you here when it's done.",
             '👀 May taong nagre-review ng ID mo, kadalasan sa loob ng ilang oras. Wala ka nang gagawin, ime-message ka namin dito kapag tapos na.',
             [{ title: say('See status', 'Tingnan ang status'), url: verify }]
          );
@@ -189,7 +195,7 @@ export const nextStepReply = (stage: BotStage, locale: BotLocale, firstName: str
          );
       case 'id_no_tries':
          return reply(
-            '🙏 Your ID check didn\'t go through, and you\'ve used all your tries. Just type your question here and George or Emma will help you sort it out (10 AM–10 PM Thai time).',
+            "🙏 Your ID check didn't go through, and you've used all your tries. Just type your question here and George or Emma will help you sort it out (10 AM–10 PM Thai time).",
             '🙏 Hindi pumasa ang ID check mo, at nagamit mo na lahat ng tries. I-type lang ang tanong mo dito at tutulungan ka nina George o Emma (10 AM–10 PM oras sa Thailand).',
             []
          );
@@ -201,7 +207,7 @@ export const nextStepReply = (stage: BotStage, locale: BotLocale, firstName: str
          );
       case 'verified':
          return reply(
-            '✅ You\'re already verified, nothing else to do! Ask for a loan anytime on the Request Board.',
+            "✅ You're already verified, nothing else to do! Ask for a loan anytime on the Request Board.",
             '✅ Verified ka na, wala ka nang gagawin! Puwede kang humiram kahit kailan sa Request Board.',
             [{ title: say('Ask for a loan', 'Humiram na'), url: apply }]
          );
@@ -219,7 +225,13 @@ const firstWord = (name: string | null | undefined) => name?.trim().split(/\s+/)
 // messenger_contacts), where they are, and what to call them: their name on Moodeng, else their
 // Facebook name (so people without an account are greeted too). `locale` from the flow wins.
 export const loadPerson = async (svc: Svc, contactId: string, flowLocale?: string | null) => {
-   const byPsid = await svc.from('users').select(USER_COLUMNS).eq('messenger_psid', contactId).order('created_at', { ascending: false }).limit(1).maybeSingle(); // newest if they signed up twice
+   const byPsid = await svc
+      .from('users')
+      .select(USER_COLUMNS)
+      .eq('messenger_psid', contactId)
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(); // newest if they signed up twice
    let user = byPsid.data;
    const { data: contact } = await svc
       .from('messenger_contacts')
@@ -370,15 +382,39 @@ export const borrowReply = (
       const NOW: Partial<Record<BotStage, [string, string]>> = {
          wallet: ['set up your wallet. It takes a few seconds.', 'i-set up ang wallet mo. Ilang segundo lang.'],
          messenger: ['connect Messenger in the app.', 'i-connect ang Messenger sa app.'],
-         about: ['tell us a little about your work and payday (about a minute).', 'magkuwento tungkol sa trabaho at sweldo mo (mga isang minuto).'],
+         about: [
+            'tell us a little about your work and payday (about a minute).',
+            'magkuwento tungkol sa trabaho at sweldo mo (mga isang minuto).'
+         ],
          book_call: ['book your 15-min video call.', 'mag-book ng 15-min video call.'],
-         call_booked: ["your call is booked. See you there! Right after it, you can ask for your loan.", 'naka-book na ang call mo. Kita tayo! Pagkatapos nito, puwede ka nang humiram.'],
-         apply: ['ask for your loan. The ID check (about 3 minutes) is the last step before it\'s sent. Use Chrome or Safari.', 'humiram ng loan mo. Ang ID check (mga 3 minuto) ang huling hakbang bago ipadala. Gamitin ang Chrome o Safari.'],
-         id_processing: ["we're checking your ID. Nothing to do, we'll message you here.", 'sinusuri namin ang ID mo. Wala ka nang gagawin, ime-message ka namin dito.'],
-         id_review: ["a person is reviewing your ID, usually within a few hours. We'll message you here.", 'may nagre-review ng ID mo, kadalasan ilang oras lang. Ime-message ka namin dito.'],
-         id_unfinished: ['finish your ID check (about 3 minutes). Use Chrome or Safari.', 'tapusin ang ID check mo (mga 3 minuto). Gamitin ang Chrome o Safari.'],
-         id_declined: [`try your ID check again (${triesLeft} left). Sharp photo, no glare, good light.`, `subukan ulit ang ID check (${triesLeft} pa). Malinaw na litrato, walang silaw, maliwanag.`],
-         id_no_tries: ['type your question here and the team will help with your ID.', 'i-type ang tanong mo dito at tutulungan ka ng team sa ID mo.'],
+         call_booked: [
+            'your call is booked. See you there! Right after it, you can ask for your loan.',
+            'naka-book na ang call mo. Kita tayo! Pagkatapos nito, puwede ka nang humiram.'
+         ],
+         apply: [
+            "ask for your loan. The ID check (about 3 minutes) is the last step before it's sent. Use Chrome or Safari.",
+            'humiram ng loan mo. Ang ID check (mga 3 minuto) ang huling hakbang bago ipadala. Gamitin ang Chrome o Safari.'
+         ],
+         id_processing: [
+            "we're checking your ID. Nothing to do, we'll message you here.",
+            'sinusuri namin ang ID mo. Wala ka nang gagawin, ime-message ka namin dito.'
+         ],
+         id_review: [
+            "a person is reviewing your ID, usually within a few hours. We'll message you here.",
+            'may nagre-review ng ID mo, kadalasan ilang oras lang. Ime-message ka namin dito.'
+         ],
+         id_unfinished: [
+            'finish your ID check (about 3 minutes). Use Chrome or Safari.',
+            'tapusin ang ID check mo (mga 3 minuto). Gamitin ang Chrome o Safari.'
+         ],
+         id_declined: [
+            `try your ID check again (${triesLeft} left). Sharp photo, no glare, good light.`,
+            `subukan ulit ang ID check (${triesLeft} pa). Malinaw na litrato, walang silaw, maliwanag.`
+         ],
+         id_no_tries: [
+            'type your question here and the team will help with your ID.',
+            'i-type ang tanong mo dito at tutulungan ka ng team sa ID mo.'
+         ],
          id_duplicate: ['type your question here and the team will help.', 'i-type ang tanong mo dito at tutulungan ka ng team.'],
          verified: ["you're verified! Ask for your first loan.", 'verified ka na! Humiram ng unang loan mo.']
       };

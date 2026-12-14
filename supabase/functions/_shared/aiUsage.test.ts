@@ -4,7 +4,10 @@ import { chatTokens, geminiTokens } from './aiUsage.ts';
 import { aiCostLines } from './signalReport.ts';
 
 Deno.test('token counts from Gemini (thinking billed as output) and DeepSeek', () => {
-   assertEquals(geminiTokens({ usageMetadata: { promptTokenCount: 1200, candidatesTokenCount: 80, thoughtsTokenCount: 300 } }), { input: 1200, output: 380 });
+   assertEquals(geminiTokens({ usageMetadata: { promptTokenCount: 1200, candidatesTokenCount: 80, thoughtsTokenCount: 300 } }), {
+      input: 1200,
+      output: 380
+   });
    assertEquals(geminiTokens({}), null);
    assertEquals(chatTokens({ usage: { prompt_tokens: 3000, completion_tokens: 500 } }), { input: 3000, output: 500 });
    assertEquals(chatTokens(null), null);

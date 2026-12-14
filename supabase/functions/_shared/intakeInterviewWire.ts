@@ -5,9 +5,9 @@
 //   sendpulse-events      → handleInterviewMessage
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { loadIncomeDefinitions } from './incomeDefinitions.ts';
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { type Evidence, type InterviewState } from './intakeInterview.ts';
-import { loadIncomeDefinitions } from './incomeDefinitions.ts';
 import { classifyAnswer, readVideoAnswer, writeFollowUp } from './intakeInterviewAi.ts';
 import { type Bar, type Decision, toBars } from './intakeInterviewDecide.ts';
 import {
@@ -18,7 +18,8 @@ import {
    handleMessage,
    helpNudge,
    helpTurn,
-   interviewGate, interviewGateInfo,
+   interviewGate,
+   interviewGateInfo,
    type Loaded,
    type MessengerState,
    messengerVideo,

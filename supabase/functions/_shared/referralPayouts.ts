@@ -4,7 +4,6 @@
 // → a referral_code_payouts row (status 'unpaid') → this card. ✅ Paid flips it to 'paid' and stamps the card; ⏳ Not paid yet
 // leaves it unpaid and keeps a ✅ Paid button on the card. Paying in the admin panel stamps the card
 // too (referral-payout-telegram-notification, event 'decided').
-
 import { type CardStamp, stampDecisionCards } from './adminCards.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -13,8 +12,7 @@ type SupabaseClient = any;
 // Telegram callback_data: "rp:<p|u>:<payout uuid>" (≤64 bytes).
 export type PayoutDecision = 'paid' | 'unpaid';
 
-export const buildPayoutCallback = (decision: PayoutDecision, payoutId: string) =>
-   `rp:${decision === 'paid' ? 'p' : 'u'}:${payoutId}`;
+export const buildPayoutCallback = (decision: PayoutDecision, payoutId: string) => `rp:${decision === 'paid' ? 'p' : 'u'}:${payoutId}`;
 
 export const parsePayoutCallback = (data?: string): { decision: PayoutDecision; payoutId: string } | null => {
    const match = (data ?? '').match(/^rp:([pu]):([0-9a-f-]{36})$/i);

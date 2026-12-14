@@ -175,7 +175,10 @@ const formatIouPoints = (loanAmount: number | string, priorFundedLoanCount: numb
    const bonus = getIouBonusPoints(priorFundedLoanCount);
    const total = amount + bonus;
    const totalStr = total % 1 === 0 ? total.toFixed(0) : total.toFixed(2);
-   const bonusLabel = priorFundedLoanCount === 0 ? 'new borrower bonus' : `${priorFundedLoanCount === 1 ? '2nd' : priorFundedLoanCount === 2 ? '3rd' : '4th+'} loan bonus`;
+   const bonusLabel =
+      priorFundedLoanCount === 0
+         ? 'new borrower bonus'
+         : `${priorFundedLoanCount === 1 ? '2nd' : priorFundedLoanCount === 2 ? '3rd' : '4th+'} loan bonus`;
    return `${totalStr} IOU pts (${amount % 1 === 0 ? amount.toFixed(0) : amount.toFixed(2)} base + ${bonus} ${bonusLabel})`;
 };
 
@@ -187,7 +190,11 @@ export const buildTelegramLoanRequestMessage = (
 ) => {
    const stats = calculateStats(loan.id, history, borrower);
    const durationDays = calculateDurationDays(loan);
-   const lines = [loan.market === 'ID' ? '🇮🇩 New Loan Request · Indonesia' : '🚀 New Loan Request', '', `💰 Amount: ${formatAmount(loan.loan_amount)} ${loan.coin ?? 'USDC'}`];
+   const lines = [
+      loan.market === 'ID' ? '🇮🇩 New Loan Request · Indonesia' : '🚀 New Loan Request',
+      '',
+      `💰 Amount: ${formatAmount(loan.loan_amount)} ${loan.coin ?? 'USDC'}`
+   ];
 
    // What they offer to pay back, and how much of it is the lender's return (George, 2026-11-14).
    const repay = Number(loan.total_repayment_amount);
@@ -217,18 +224,10 @@ export const buildTelegramLoanRequestMessage = (
       lines.push('🆕 New Borrower', `🔢 Max Active Loans: ${stats.maxActiveLoans}`, '');
       lines.push('👉 Fund early & build a relationship');
    } else if (stats.totalLoans < 5) {
-      lines.push(
-         '📈 Growing Borrower',
-         `📊 ${stats.totalLoans} loans | ${stats.loansRepaid} repaid`,
-         ''
-      );
+      lines.push('📈 Growing Borrower', `📊 ${stats.totalLoans} loans | ${stats.loansRepaid} repaid`, '');
       lines.push(...getBestTelegramLoanInsights(stats, 1), '', '👉 Fund this loan');
    } else {
-      lines.push(
-         '🔥 Proven Borrower',
-         `📊 ${stats.totalLoans} loans | ${stats.loansRepaid} repaid`,
-         ''
-      );
+      lines.push('🔥 Proven Borrower', `📊 ${stats.totalLoans} loans | ${stats.loansRepaid} repaid`, '');
       lines.push(...getBestTelegramLoanInsights(stats, 2), '', '👉 Fund this loan');
    }
 

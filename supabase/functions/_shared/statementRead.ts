@@ -21,21 +21,32 @@
 //     replaces the list, it never adds to it. intake_save_read clears the old answers about the 'gcash' card whenever
 //     a new read is saved, as on the GCash card. Switch off: no extra query, the same saved read as before.
 // Dependencies are injected (StatementDeps) so the deno tests run without DeepSeek or a database.
-import { getDocumentProxy } from 'npm:unpdf@1.8.1';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { getDocumentProxy } from 'npm:unpdf@1.8.1';
 
 import { type DocKind, docKindOf } from './docKind.ts';
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, type ScanInput, scansOnValue } from './documentScans.ts';
+import { evidenceSignupOn } from './gscoreRead.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue } from './incomeDefinitions.ts';
 import { type Extracted, type IncomeProofRead, namesMatch, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
-import { evidenceSignupOn } from './gscoreRead.ts';
 import { asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions } from './intakeHistory.ts';
 import { loadIntakeSettings, toIntakeRead } from './intakeRead.ts';
-import { addDays, coverageOf, type Coverage, fileRange, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, type Range, thinStatement } from './statementCoverage.ts';
+import { scanFacts } from './scanFacts.ts';
+import {
+   addDays,
+   type Coverage,
+   coverageOf,
+   fileRange,
+   isOld,
+   LOOKBACK_DAYS,
+   manilaToday,
+   MIN_DAYS_DEFAULT,
+   type Range,
+   thinStatement
+} from './statementCoverage.ts';
 import { gamblingInLines, pdfLines } from './statementGambling.ts';
 import { passwordCandidates, providerOf, typedMatchesSurname } from './statementPasswords.ts';
-import { scanFacts } from './scanFacts.ts';
 
 export const STATEMENT_KINDS = new Set(['statement_read']);
 export const STATEMENT_MAX_FILES = 20;
@@ -59,7 +70,17 @@ When it is NOT such a list, start unreadable_reason with one of these words and 
 
 export type Problem = 'wrong_doc' | 'unreadable' | 'other_name' | 'locked' | 'old' | 'upload_failed';
 const PRIORITY: Problem[] = ['locked', 'upload_failed', 'wrong_doc', 'unreadable', 'other_name', 'old'];
-export type StatementRowLite = { id: string; user_id: string; status: string; context: string; pre_screening_id: string | null; source_app: string | null; files: Array<{ path: string; mime?: string; from?: string | null; to?: string | null; problem?: string | null }>; bet_names?: string[] | null; page_capped?: boolean | null };
+export type StatementRowLite = {
+   id: string;
+   user_id: string;
+   status: string;
+   context: string;
+   pre_screening_id: string | null;
+   source_app: string | null;
+   files: Array<{ path: string; mime?: string; from?: string | null; to?: string | null; problem?: string | null }>;
+   bet_names?: string[] | null;
+   page_capped?: boolean | null;
+};
 export type FileOut = { path: string; mime: string; pages: number | null; from: string | null; to: string | null; problem: Problem | null };
 export type StatementReadReply =
    | { ok: false; error: string }
@@ -84,7 +105,11 @@ export type StatementDeps = {
    /** Opens a PDF with (or without) a password. Never throws, never logs the password. */
    openPdf: (bytes: Uint8Array<ArrayBuffer>, password?: string) => Promise<OpenResult>;
    /** opts.scan: the document_scans setting is on (the reader also gets incomeDocs.SCAN_NOTE). */
-   read: (file: { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }, password: string | null, opts?: { scan?: boolean }) => Promise<{ read: IncomeProofRead; doc: Extracted | null; failedPages?: number }>;
+   read: (
+      file: { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> },
+      password: string | null,
+      opts?: { scan?: boolean }
+   ) => Promise<{ read: IncomeProofRead; doc: Extracted | null; failedPages?: number }>;
    account: (userId: string) => Promise<{ names: string[]; phones: string[]; birthdate?: string | null }>;
    lists: () => Promise<Lists>;
    minDays: () => Promise<number>;
@@ -132,7 +157,13 @@ export const classifyRead = (
    ctx: { accountNames: string[] }
 ): { problem: Problem | null; docWord: string | null; docKind?: DocKind; rows: Extracted['transactions'] } => {
    const docType = r.doc?.doc_type ?? r.read.doc_type ?? null;
-   if (docType && !HISTORY_TYPES.has(docType)) return { problem: 'wrong_doc', docWord: docWordOf(docType, r.read.problem), docKind: docKindOf(docType, r.read.problem ?? r.doc?.unreadable_reason), rows: [] };
+   if (docType && !HISTORY_TYPES.has(docType))
+      return {
+         problem: 'wrong_doc',
+         docWord: docWordOf(docType, r.read.problem),
+         docKind: docKindOf(docType, r.read.problem ?? r.doc?.unreadable_reason),
+         rows: []
+      };
    if (!r.read.readable || !r.doc) {
       const reason = r.read.problem ?? r.doc?.unreadable_reason ?? '';
       if (!reason || BLUR.test(reason) || /no file the AI can open/.test(reason)) return { problem: 'unreadable', docWord: null, rows: [] };
@@ -175,7 +206,15 @@ const pathOk = (path: string, userId: string, token: string | null) => {
    return null;
 };
 const mimeOf = (path: string, given: string) =>
-   given && given !== 'application/octet-stream' ? given : path.endsWith('.pdf') ? 'application/pdf' : path.endsWith('.png') ? 'image/png' : path.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
+   given && given !== 'application/octet-stream'
+      ? given
+      : path.endsWith('.pdf')
+        ? 'application/pdf'
+        : path.endsWith('.png')
+          ? 'image/png'
+          : path.endsWith('.webp')
+            ? 'image/webp'
+            : 'image/jpeg';
 
 /**
  * Read the files just added to the caller's open statement. Never throws; a password is never part of any
@@ -200,7 +239,15 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    if (attach) {
       const files: FileOut[] = paths.map((p) => ({ path: p, mime: mimeOf(p, ''), pages: null, from: null, to: null, problem: null }));
       await deps.saveRead(id, files, {});
-      return { ok: true, files, problem: null, doc_word: null, doc_kind: null, locked_path: null, coverage: coverageOf(prevRanges(row), today, { minDays }) };
+      return {
+         ok: true,
+         files,
+         problem: null,
+         doc_word: null,
+         doc_kind: null,
+         locked_path: null,
+         coverage: coverageOf(prevRanges(row), today, { minDays })
+      };
    }
 
    const account = await deps.account(userId);
@@ -260,16 +307,38 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          // document_scans on: keep the reader's full output for this file (background, never fails the read).
          if (scan && r?.doc) {
             try {
-               deps.saveScan?.({ userId, preScreeningId: row.pre_screening_id, origin: 'statement', slot: null, paths: [path], doc: r.doc, holderName: account.names[0] ?? null, bytes: [got.bytes] });
+               deps.saveScan?.({
+                  userId,
+                  preScreeningId: row.pre_screening_id,
+                  origin: 'statement',
+                  slot: null,
+                  paths: [path],
+                  doc: r.doc,
+                  holderName: account.names[0] ?? null,
+                  bytes: [got.bytes]
+               });
             } catch {
                // never fails the read
             }
          }
          if (!r) return { out: { ...base, problem: 'unreadable' as Problem }, rows: [], docWord: null, docKind: null, read: null };
          const c = classifyRead(r, { accountNames: account.names });
-         const range = c.problem === 'wrong_doc' || c.problem === 'unreadable' ? null : fileRange({ start: r.read.period_start, end: r.read.period_end }, c.rows.map((t) => t.date), today);
+         const range =
+            c.problem === 'wrong_doc' || c.problem === 'unreadable'
+               ? null
+               : fileRange(
+                    { start: r.read.period_start, end: r.read.period_end },
+                    c.rows.map((t) => t.date),
+                    today
+                 );
          const problem: Problem | null = c.problem ?? (isOld(range, today) ? 'old' : null);
-         return { out: { ...base, from: range?.from ?? null, to: range?.to ?? null, problem }, rows: c.rows, docWord: c.docWord, docKind: c.docKind ?? null, read: r };
+         return {
+            out: { ...base, from: range?.from ?? null, to: range?.to ?? null, problem },
+            rows: c.rows,
+            docWord: c.docWord,
+            docKind: c.docKind ?? null,
+            read: r
+         };
       })
    );
 
@@ -283,19 +352,27 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    const lists = await deps.lists().catch(() => DEFAULT_LISTS);
    const facts = historyFacts({ transactions: recent }, lists, null, today);
    const ranges = counted.filter((r): r is Range => Boolean(r));
-   const holders = results.map((x) => x.out.problem === 'other_name' ? false : x.read?.read.holder_name ? true : null);
+   const holders = results.map((x) => (x.out.problem === 'other_name' ? false : x.read?.read.holder_name ? true : null));
    const anyPdf = results.some((x) => x.out.mime === 'application/pdf');
    const firstRead = results.find((x) => x.read?.read.readable)?.read ?? null;
    const summary: Record<string, unknown> = {
       days_covered: coverage.days,
       income_in_php: facts.money_in,
       date_from: ranges.length ? ranges.map((r) => r.from).sort()[0] : null,
-      date_to: ranges.length ? ranges.map((r) => r.to).sort().slice(-1)[0] : null,
+      date_to: ranges.length
+         ? ranges
+              .map((r) => r.to)
+              .sort()
+              .slice(-1)[0]
+         : null,
       gaps: { need: coverage.need, longest_gap_days: facts.longest_gap_days, stops_early: facts.stops_early },
       bet_total_php: Math.round(facts.bet.total),
       bet_days: facts.bet.days,
       // A long PDF's names stay through later calls (the rows of its unread pages are not in the draft).
-      bet_names: [...new Set([...facts.bet.names, ...longPdfNames, ...(pageCapped || row.page_capped ? (row.bet_names ?? []) : [])])].slice(0, 8),
+      bet_names: [...new Set([...facts.bet.names, ...longPdfNames, ...(pageCapped || row.page_capped ? (row.bet_names ?? []) : [])])].slice(
+         0,
+         8
+      ),
       bet_hold: facts.bet.hold,
       lender_out_php: Math.round(facts.bet.lenderOut),
       lender_names: facts.bet.lenders.slice(0, 8),
@@ -381,8 +458,14 @@ const statementSettings = new WeakMap<SupabaseClient, Promise<Record<string, str
 const settingsOf = (svc: SupabaseClient) => {
    let got = statementSettings.get(svc);
    if (!got) {
-      got = Promise.resolve(svc.from('telegram_bot_settings').select('key, value').in('key', ['statement_min_days_covered', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY])).then(
-         ({ data }) => Object.fromEntries(((data as Array<{ key: string; value: string | null }> | null) ?? []).map((r) => [r.key, r.value])),
+      got = Promise.resolve(
+         svc
+            .from('telegram_bot_settings')
+            .select('key, value')
+            .in('key', ['statement_min_days_covered', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY])
+      ).then(
+         ({ data }) =>
+            Object.fromEntries(((data as Array<{ key: string; value: string | null }> | null) ?? []).map((r) => [r.key, r.value])),
          () => ({})
       );
       statementSettings.set(svc, got);
@@ -406,11 +489,22 @@ const intakeSettingsOf = (svc: SupabaseClient) => {
 export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): StatementDeps => ({
    today: () => manilaToday(),
    loadStatement: async (id) => {
-      const { data } = await svc.from('borrower_statements').select('id, user_id, status, context, pre_screening_id, source_app, files, bet_names, page_capped').eq('id', id).maybeSingle();
+      const { data } = await svc
+         .from('borrower_statements')
+         .select('id, user_id, status, context, pre_screening_id, source_app, files, bet_names, page_capped')
+         .eq('id', id)
+         .maybeSingle();
       return (data as StatementRowLite | null) ?? null;
    },
    openPreScreening: async (userId) => {
-      const { data } = await svc.from('pre_screenings').select('id, token').eq('user_id', userId).eq('status', 'open').order('created_at', { ascending: false }).limit(1).maybeSingle();
+      const { data } = await svc
+         .from('pre_screenings')
+         .select('id, token')
+         .eq('user_id', userId)
+         .eq('status', 'open')
+         .order('created_at', { ascending: false })
+         .limit(1)
+         .maybeSingle();
       return (data as { id: string; token: string } | null) ?? null;
    },
    download: async (bucket, path) => {
@@ -443,18 +537,40 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
       // migrations add to public.users (whatsapp_number 20260921000000, viber_number 20261019090000); public.users
       // has no phone column.
       const [{ data: kyc }, { data: ps }, { data: user }, auth, { data: dob }] = await Promise.all([
-         svc.from('kyc_identities').select('full_name').eq('user_id', userId).not('full_name', 'is', null).order('session_created_at', { ascending: false }).limit(1).maybeSingle(),
+         svc
+            .from('kyc_identities')
+            .select('full_name')
+            .eq('user_id', userId)
+            .not('full_name', 'is', null)
+            .order('session_created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle(),
          svc.from('pre_screenings').select('name').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
          svc.from('users').select('whatsapp_number, viber_number').eq('id', userId).maybeSingle(),
-         svc.auth.admin.getUserById(userId).then((r) => r.data?.user ?? null, () => null),
+         svc.auth.admin.getUserById(userId).then(
+            (r) => r.data?.user ?? null,
+            () => null
+         ),
          // The birthdate for the bank rules: the newest APPROVED ID check only (never typed by the borrower).
-         svc.from('kyc_identities').select('date_of_birth').eq('user_id', userId).ilike('session_status', 'approved').not('date_of_birth', 'is', null).order('session_created_at', { ascending: false }).limit(1).maybeSingle()
+         svc
+            .from('kyc_identities')
+            .select('date_of_birth')
+            .eq('user_id', userId)
+            .ilike('session_status', 'approved')
+            .not('date_of_birth', 'is', null)
+            .order('session_created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle()
       ]);
       const u: Record<string, unknown> = { ...((user ?? {}) as Record<string, unknown>), phone: auth?.phone ?? null };
       const kycName = (kyc as { full_name?: string | null } | null)?.full_name;
       const psName = (ps as { name?: string | null } | null)?.name;
-      const names = [kycName, psName && psName.trim().split(/\s+/).length >= 2 ? psName : null].filter((n): n is string => typeof n === 'string' && n.trim().length > 1);
-      const phones = ['phone', 'whatsapp_number', 'viber_number'].map((k) => u[k]).filter((p): p is string => typeof p === 'string' && p.length > 0);
+      const names = [kycName, psName && psName.trim().split(/\s+/).length >= 2 ? psName : null].filter(
+         (n): n is string => typeof n === 'string' && n.trim().length > 1
+      );
+      const phones = ['phone', 'whatsapp_number', 'viber_number']
+         .map((k) => u[k])
+         .filter((p): p is string => typeof p === 'string' && p.length > 0);
       const birthdate = (dob as { date_of_birth?: string | null } | null)?.date_of_birth ?? null;
       return { names, phones, birthdate };
    },
@@ -470,7 +586,14 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
       if (!evidenceSignupOn(evidenceSignup.value, evidenceSignup.testIds, userId)) return false;
       const [{ data: me, error: e1 }, { data: ps, error: e2 }] = await Promise.all([
          svc.from('users').select('market').eq('id', userId).maybeSingle(),
-         svc.from('pre_screenings').select('id').eq('id', preScreeningId).eq('user_id', userId).eq('status', 'open').eq('intake_flow', true).maybeSingle()
+         svc
+            .from('pre_screenings')
+            .select('id')
+            .eq('id', preScreeningId)
+            .eq('user_id', userId)
+            .eq('status', 'open')
+            .eq('intake_flow', true)
+            .maybeSingle()
       ]);
       return !e1 && !e2 && Boolean(ps) && (me as { market?: string | null } | null)?.market !== 'ID';
    },
@@ -488,7 +611,9 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
       return Array.isArray(rows) ? (rows as Extracted['transactions']) : [];
    },
    saveDraft: async (id, rows) => {
-      const { error } = await svc.from('borrower_statement_drafts').upsert({ statement_id: id, rows: rows.slice(0, STATEMENT_DRAFT_ROWS), updated_at: new Date().toISOString() });
+      const { error } = await svc
+         .from('borrower_statement_drafts')
+         .upsert({ statement_id: id, rows: rows.slice(0, STATEMENT_DRAFT_ROWS), updated_at: new Date().toISOString() });
       if (error) console.warn('statement: draft not saved', error.message);
    },
    saveRead: async (id, files, summary) => {
@@ -508,7 +633,11 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
  * messages nobody: kyc-cross-check {"statement_bench": {"bucket": "income-docs", "path": "...", "max_pages": 100}}.
  * For deciding STATEMENT_MAX_PAGES (the borrower's app waits READ_TIMEOUT_MS = 90 s for a read).
  */
-export async function statementBench(svc: SupabaseClient, apiKey: string | undefined, o: { bucket?: unknown; path?: unknown; max_pages?: unknown; timeout_ms?: unknown }) {
+export async function statementBench(
+   svc: SupabaseClient,
+   apiKey: string | undefined,
+   o: { bucket?: unknown; path?: unknown; max_pages?: unknown; timeout_ms?: unknown }
+) {
    const bucket = o.bucket === 'pre-screenings' ? 'pre-screenings' : 'income-docs';
    if (typeof o.path !== 'string' || !o.path || !apiKey) return { ok: false, error: 'path and reader key needed' };
    const maxPages = Number.isInteger(o.max_pages) && Number(o.max_pages) > 0 ? Number(o.max_pages) : STATEMENT_MAX_PAGES;

@@ -16,9 +16,9 @@ import {
    type IntakeReads,
    isAnswered,
    isEvidenceCard,
-   lowerBand,
    isFamily,
    keptPhp,
+   lowerBand,
    notYetReason,
    type NotYetReason,
    proofRead,
@@ -85,9 +85,17 @@ export const HOLD_LABEL: Record<HoldCode, string> = {
  * under-₱10,000 check). At 80+ these no longer wait for a person (George 2026-12-02: "always auto approve over
  * 80"); risk holds (health, late bills or lenders, betting, no money left, unsure, family money) still do.
  */
-export const PROOF_ONLY_HOLDS: ReadonlySet<HoldCode> = new Set<HoldCode>(['no_read', 'incomplete', 'unproven', 'no_history', 'tier1_pass', 'tier1_not_now']);
+export const PROOF_ONLY_HOLDS: ReadonlySet<HoldCode> = new Set<HoldCode>([
+   'no_read',
+   'incomplete',
+   'unproven',
+   'no_history',
+   'tier1_pass',
+   'tier1_not_now'
+]);
 /** Every hold is a proof-only one (no holds = true). Pure. */
-export const onlyProofHolds = (holds: readonly string[] | null | undefined) => (holds ?? []).every((h) => PROOF_ONLY_HOLDS.has(h as HoldCode));
+export const onlyProofHolds = (holds: readonly string[] | null | undefined) =>
+   (holds ?? []).every((h) => PROOF_ONLY_HOLDS.has(h as HoldCode));
 
 /** Spec 3.8: what they said, what is proven, and their answer on the "help us understand" card(s). */
 export type IntakeMismatch = {
@@ -157,9 +165,16 @@ export const TIER1_AI_BAR = 85;
 /** What the income proof is called for this person (team wording). */
 export const proofNoun = (a: IntakeAnswers) => (a.work === 'job' ? 'payslip' : a.work === 'family' ? 'history' : 'proof');
 const showedLabel = (a: IntakeAnswers, reads: IntakeReads) =>
-   fromStatement(a, reads) ? 'Statement showed' : a.work === 'job' ? 'Payslip showed' : a.work === 'family' ? 'History showed' : 'Proof showed';
+   fromStatement(a, reads)
+      ? 'Statement showed'
+      : a.work === 'job'
+        ? 'Payslip showed'
+        : a.work === 'family'
+          ? 'History showed'
+          : 'Proof showed';
 /** The shown figure came from the 30-day statement, not a payslip (2026-12-03: "payslip showed ₱1,170" was a bank statement). */
-const fromStatement = (a: IntakeAnswers, reads: IntakeReads) => !usable(readFor(a, reads, 'proof')) && Boolean(statementIncomeRead(a, reads));
+const fromStatement = (a: IntakeAnswers, reads: IntakeReads) =>
+   !usable(readFor(a, reads, 'proof')) && Boolean(statementIncomeRead(a, reads));
 
 /** Income used for "left over": the proof's figure, else the middle of the band they said. */
 export const incomeFor = (a: IntakeAnswers, reads: IntakeReads): number | null => {
@@ -444,7 +459,12 @@ export const evaluateIntake = (all: IntakeAnswers, reads: IntakeReads = {}): Int
  * against them (it is the route, not a finding). The AI pass bar (TIER1_AI_BAR) is checked where the
  * pre-screening score is known (preScreeningAsk). Pure.
  */
-export const tier1Check = (a: IntakeAnswers, reads: IntakeReads, holds: HoldCode[], flags: string[]): { pass: boolean; reasons: string[] } => {
+export const tier1Check = (
+   a: IntakeAnswers,
+   reads: IntakeReads,
+   holds: HoldCode[],
+   flags: string[]
+): { pass: boolean; reasons: string[] } => {
    const reasons: string[] = [];
    if (!proofRead(a, reads)) reasons.push('No income proof was read');
    if (!usable(readFor(a, reads, 'bill'))) reasons.push('No bill was read');

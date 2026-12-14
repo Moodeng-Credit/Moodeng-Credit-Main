@@ -141,7 +141,17 @@ export const parseSendPulseEvents = (body: unknown, now = Date.now()): SendPulse
       const fromPerson = !NOT_FROM_PERSON.test(title) && (title === '' || FROM_PERSON.test(title));
       // Codes only count when the person sent them (or their link set mdng_code on the contact).
       const incoming = fromPerson && /incoming|message/i.test(title) && !/subscri/i.test(title);
-      const message = incoming ? readMessage(e, contact, true) : { text: null, hasAttachment: false, imageUrls: [] as string[], videoUrls: [] as string[], fileUrls: [] as string[], isButtonTap: false, isPostback: false };
+      const message = incoming
+         ? readMessage(e, contact, true)
+         : {
+              text: null,
+              hasAttachment: false,
+              imageUrls: [] as string[],
+              videoUrls: [] as string[],
+              fileUrls: [] as string[],
+              isButtonTap: false,
+              isPostback: false
+           };
       const sentSources = fromPerson ? [JSON.stringify(contact?.last_message ?? ''), JSON.stringify(e.info ?? '')] : [];
       const codeSources = fromPerson ? [...sentSources, asString(variables?.mdng_code)] : [];
       return [

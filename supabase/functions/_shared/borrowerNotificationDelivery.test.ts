@@ -35,7 +35,11 @@ Deno.test('WhatsApp: due tomorrow / today / overdue map to their approved templa
    assertEquals(bodyTexts(buildWhatsAppReminderTemplate('final_reminder', recipient, aggregate)), ['maria', '16.5', 'tomorrow']);
    assertEquals(bodyTexts(buildWhatsAppReminderTemplate('due_today', recipient, aggregate)), ['maria', '16.5', 'today']);
    assertEquals(buildWhatsAppReminderTemplate('overdue', recipient, { ...aggregate, dueLabel: '2 days' })?.name, 'moodeng_overdue');
-   assertEquals(bodyTexts(buildWhatsAppReminderTemplate('overdue', recipient, { ...aggregate, dueLabel: '2 days' })), ['maria', '16.5', '2 days']);
+   assertEquals(bodyTexts(buildWhatsAppReminderTemplate('overdue', recipient, { ...aggregate, dueLabel: '2 days' })), [
+      'maria',
+      '16.5',
+      '2 days'
+   ]);
 });
 
 Deno.test('WhatsApp: no template for "due in 3 days" or without an amount', () => {
@@ -45,11 +49,10 @@ Deno.test('WhatsApp: no template for "due in 3 days" or without an amount', () =
 });
 
 Deno.test('WhatsApp: overdue with no measurable deadline and no username still reads', () => {
-   assertEquals(bodyTexts(buildWhatsAppReminderTemplate('overdue', { username: null }, { count: 2, totalAmount: 30, dueLabel: 'overdue' })), [
-      'there',
-      '30',
-      'a little'
-   ]);
+   assertEquals(
+      bodyTexts(buildWhatsAppReminderTemplate('overdue', { username: null }, { count: 2, totalAmount: 30, dueLabel: 'overdue' })),
+      ['there', '30', 'a little']
+   );
 });
 
 Deno.test('WhatsApp: phone numbers normalised to digits', () => {
@@ -63,5 +66,8 @@ Deno.test('funded WhatsApp template: name and amount', async () => {
    const { buildFundedWhatsAppTemplate } = await import('./borrowerNotificationDelivery.ts');
    const t = buildFundedWhatsAppTemplate({ username: 'maria' } as never, { loan_amount: 20 } as never);
    assertEquals(t.name, 'moodeng_loan_funded');
-   assertEquals(t.components?.[0].parameters.map((p) => p.text), ['maria', '20']);
+   assertEquals(
+      t.components?.[0].parameters.map((p) => p.text),
+      ['maria', '20']
+   );
 });

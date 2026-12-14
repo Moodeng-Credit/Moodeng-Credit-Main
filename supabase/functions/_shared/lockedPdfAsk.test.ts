@@ -1,5 +1,14 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
-import { awaitingUnlock, isLockedPdf, lockedPdfText, looksLikePassword, passwordGuesses, passwordTriable, SCREENSHOTS_TEXT } from './lockedPdfAsk.ts';
+
+import {
+   awaitingUnlock,
+   isLockedPdf,
+   lockedPdfText,
+   looksLikePassword,
+   passwordGuesses,
+   passwordTriable,
+   SCREENSHOTS_TEXT
+} from './lockedPdfAsk.ts';
 
 const bytes = (s: string) => new TextEncoder().encode(s);
 const LOCKED = bytes('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R /Encrypt 5 0 R >>\n%%EOF');

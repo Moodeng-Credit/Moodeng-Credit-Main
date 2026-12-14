@@ -40,7 +40,7 @@ serve(async (req) => {
    if (error) return json({ error: `Secret check failed: ${error.message}` }, 500);
    if (ok !== true) return json({ error: 'Unauthorized' }, 401);
 
-   const body = await req.json().catch(() => ({} as Record<string, unknown>));
+   const body = await req.json().catch(() => ({}) as Record<string, unknown>);
    const only = typeof body.feed === 'string' ? body.feed : null;
    const send = body.send === true;
 

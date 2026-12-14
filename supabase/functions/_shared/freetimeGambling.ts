@@ -10,7 +10,8 @@ export const FREETIME_IDS = ['freetime', 'freetime_money'] as const;
 const NEG =
    /\b(no|not|none|nope|nah|never|nothing|without|avoid|hate|wala|walang|hindi|hnd|ayaw|ayoko|tidak|gak|nggak|enggak|bukan|(?:do|does|did|is|was|have|ca)n'?t)\b|\bn\/a\b/i;
 /** A soft no ("wala masyado", "minsan lang", "not much"): they do it a little, so it isn't a denial. */
-const SOFT = /\b(sometimes|minsan|paminsan|occasionally|rarely|seldom|bihira|once in a while|lang|masyado|much|often|konti|little|kadang|jarang)\b/i;
+const SOFT =
+   /\b(sometimes|minsan|paminsan|occasionally|rarely|seldom|bihira|once in a while|lang|masyado|much|often|konti|little|kadang|jarang)\b/i;
 /** Where an answer turns from the no to what they do: "no BUT …", "nothing, JUST …". */
 const TURN = /\b(?=(?:but|just|only|except|although|though|however|pero|kaso|maliban|tapi|cuma|hanya)\b)/i;
 /** Gambling said in a sentence, where the history word list (merchant names, "bet", "casino") doesn't reach. */
@@ -18,7 +19,8 @@ const GAMBLE_WORDS = /\b(gambl\w*|\w*sugal\w*|sabungero|sabungan|judi|judol)\b/i
 /** Games that pay money (only asked of the "do you earn" answer, so "I play Mobile Legends" alone is fine). */
 const GAME_MONEY = /\b(online ?games?|mobile ?games?|games?|gaming|game ?apps?|play ?to ?earn|p2e|laro|e-?games?)\b/i;
 /** After a "no", a game only counts with money next to it ("No, I play games for fun" is fine). */
-const MONEY = /(?:₱|\bphp\b|\bpesos?\b|\bpera\b|\bmoney\b|\bearn\w*|\bw[io]n\b|\bwinnings?\b|\bkita\b|\bkumikita\b|\bpanalo\b|\bnananalo\b|\bcash\b)/i;
+const MONEY =
+   /(?:₱|\bphp\b|\bpesos?\b|\bpera\b|\bmoney\b|\bearn\w*|\bw[io]n\b|\bwinnings?\b|\bkita\b|\bkumikita\b|\bpanalo\b|\bnananalo\b|\bcash\b)/i;
 /** An amount anywhere in the answer ("Only online games, 300 a week"), not a time ("30 minutes"). */
 const AMOUNT = /₱|\b\d+k\b|\b\d{2,}(?!\d|\s*(?:min|hour|hr|oras|jam|menit|year|yrs))/i;
 
@@ -73,7 +75,9 @@ const clip = (s: string) => {
 };
 
 /** The 🎰 line when the free-time answers point at gambling or game money, else null. Pure. */
-export const freetimeGamblingFlag = (answers: ReadonlyArray<{ q: string; transcript?: string | null }> | null | undefined): string | null => {
+export const freetimeGamblingFlag = (
+   answers: ReadonlyArray<{ q: string; transcript?: string | null }> | null | undefined
+): string | null => {
    const said = (id: string) => (answers ?? []).find((a) => a.q === id)?.transcript?.trim() || '';
    const free = said('freetime');
    const earn = said('freetime_money');

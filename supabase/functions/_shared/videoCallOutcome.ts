@@ -11,12 +11,11 @@
 // / "❌ never joined"), and a borrower Zoom never saw is marked a no-show automatically an hour in
 // if nobody has tapped by then (autoMarkNoShow). Showing up still needs a human ✅ — the call is
 // where the host judges they're ready to borrow.
-
 import { approveAnywayButtons, type CardStamp, openInAdminButton, personName, sendAdminCard, stampDecisionCards } from './adminCards.ts';
 import { ATTENDANCE_COLUMNS, type AttendanceFields, describeAttendance, zoomActiveForHost } from './attendance.ts';
 import { autoRejectForStrikes, loadCallStrikes, logCallEvent, type StrikeReason, strikeVerdict } from './callStrikes.ts';
 import { postDiscord } from './discord.ts';
-import { describeHeldRequests } from './loanRequestHold.ts';
+import { idApprovalBlock, isIdTrackUser, sendIdTelegram } from './idTrack.ts';
 import {
    BORROWER_COLUMNS,
    type BorrowerRow,
@@ -31,8 +30,8 @@ import {
    type RequestRow,
    who
 } from './loanAccess.ts';
+import { describeHeldRequests } from './loanRequestHold.ts';
 import { needsPreKycGate } from './preKycGate.ts';
-import { idApprovalBlock, isIdTrackUser, sendIdTelegram } from './idTrack.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { formatCallTimeForTeam } from './videoCall.ts';
 
@@ -56,8 +55,7 @@ export const parseOutcomeCallback = (data?: string | null): { outcome: CallOutco
    return { outcome: match[1].toLowerCase() === 'a' ? 'attended' : 'no_show', userId: match[2], callKey: match[3]?.toLowerCase() ?? null };
 };
 
-type OutcomeUser = BorrowerRow &
-   AttendanceFields & { video_call_outcome?: string | null; video_call_host?: string | null };
+type OutcomeUser = BorrowerRow & AttendanceFields & { video_call_outcome?: string | null; video_call_host?: string | null };
 
 // Auto no-show fires this long after the start when Zoom never saw them and nobody tapped.
 export const AUTO_NO_SHOW_AFTER_MIN = 60;
@@ -112,9 +110,7 @@ export const promptAdminsForAttendance = async (svc: SupabaseClient, userId: str
       `Call was: ${formatCallTimeForTeam(user.video_call_starts_at, user.video_call_timezone)}`,
       evidence,
       user.video_call_confirmed_at ? "They'd tapped ✅ I'll be there." : 'They never confirmed.',
-      request
-         ? 'Showed up = they can apply for a loan now. No-show = they have to book again.'
-         : noRequestNote,
+      request ? 'Showed up = they can apply for a loan now. No-show = they have to book again.' : noRequestNote,
       zoomActive && !user.video_call_arrived_at && user.video_call_meeting_id
          ? `No tap by ${autoAt} (Bangkok) → I'll mark them a no-show automatically.`
          : null
@@ -187,9 +183,8 @@ export const recordCallOutcome = async (
       .from('users')
       .update({ video_call_outcome: outcome, video_call_outcome_at: new Date().toISOString() })
       .eq('id', userId);
-   const { data: updated, error } = await (outcome === 'attended'
-      ? update.or('video_call_outcome.is.null,video_call_outcome.eq.no_show')
-      : update.is('video_call_outcome', null)
+   const { data: updated, error } = await (
+      outcome === 'attended' ? update.or('video_call_outcome.is.null,video_call_outcome.eq.no_show') : update.is('video_call_outcome', null)
    )
       .select(BORROWER_COLUMNS)
       .maybeSingle();
@@ -202,7 +197,12 @@ export const recordCallOutcome = async (
       if (idBlocked && current?.video_call_outcome === 'attended' && current.loan_access_status !== 'approved') {
          return { ok: false, retry: true, summary: `${idBlocked} Attendance is already recorded.` };
       }
-      if (outcome === 'attended' && (preKyc || idTrack) && current?.video_call_outcome === 'attended' && current.loan_access_status !== 'approved') {
+      if (
+         outcome === 'attended' &&
+         (preKyc || idTrack) &&
+         current?.video_call_outcome === 'attended' &&
+         current.loan_access_status !== 'approved'
+      ) {
          // Conditional, so two admins tapping at once approve (and message the borrower) only once.
          const { data: approvedRows, error: approveError } = await svc
             .from('users')
@@ -221,7 +221,9 @@ export const recordCallOutcome = async (
       }
       return {
          ok: false,
-         summary: current?.video_call_outcome ? `Already marked ${current.video_call_outcome.replace('_', '-')} — nothing changed.` : 'Borrower not found.'
+         summary: current?.video_call_outcome
+            ? `Already marked ${current.video_call_outcome.replace('_', '-')} — nothing changed.`
+            : 'Borrower not found.'
       };
    }
 
@@ -260,7 +262,11 @@ export const recordCallOutcome = async (
          .order('recorded_at', { ascending: false })
          .limit(1)
          .maybeSingle();
-      if (lastStrike) await svc.from('video_call_no_shows').update({ active: false }).eq('id', (lastStrike as { id: string }).id);
+      if (lastStrike)
+         await svc
+            .from('video_call_no_shows')
+            .update({ active: false })
+            .eq('id', (lastStrike as { id: string }).id);
       // Only a recent gated-flow no-show is this call's; an old, unrelated one stays as it was.
       const { data: lastNoShow } = await svc
          .from('loan_access_requests')
@@ -284,7 +290,17 @@ export const recordCallOutcome = async (
    // Their 2nd missed call (and never attended one): rejected just below instead of "book again".
    const strikeOut = outcome === 'no_show' ? strikeVerdict(await loadCallStrikes(svc, userId)) : null;
    const noShowMessage = () =>
-      notifyBorrower(svc, updated as BorrowerRow, gateOn && unapproved ? 'no_show' : held.includes('until they attend') ? 'missed_call_request_waiting' : held ? 'missed_call_request_paused' : 'missed_call');
+      notifyBorrower(
+         svc,
+         updated as BorrowerRow,
+         gateOn && unapproved
+            ? 'no_show'
+            : held.includes('until they attend')
+              ? 'missed_call_request_waiting'
+              : held
+                ? 'missed_call_request_paused'
+                : 'missed_call'
+      );
    if (outcome === 'no_show' && !strikeOut) await noShowMessage();
 
    const name = personName(updated as BorrowerRow);
@@ -308,7 +324,12 @@ export const recordCallOutcome = async (
    const autoRejected = strikeOut ? await autoRejectForStrikes(svc, userId) : null;
    if (autoRejected) {
       summary += '\n🤖 That was their 2nd missed call, so they were rejected automatically and told why.';
-      return { ok: true, summary, stamp: { header: `${loanAccessStampHeader('rejected', name)} (missed 2 calls)`, by: decidedBy }, autoRejected };
+      return {
+         ok: true,
+         summary,
+         stamp: { header: `${loanAccessStampHeader('rejected', name)} (missed 2 calls)`, by: decidedBy },
+         autoRejected
+      };
    }
    if (strikeOut) await noShowMessage();
    return { ok: true, summary, stamp };
@@ -324,7 +345,9 @@ export const autoMarkNoShow = async (svc: SupabaseClient, userId: string): Promi
       const user = await loadUser(svc, userId);
       if (!user || user.loan_access_status === 'rejected' || user.video_call_outcome) return null;
    }
-   const result = request ? await decideLoanAccess(svc, request.id, 'no_show', decidedBy) : await recordCallOutcome(svc, userId, 'no_show', decidedBy);
+   const result = request
+      ? await decideLoanAccess(svc, request.id, 'no_show', decidedBy)
+      : await recordCallOutcome(svc, userId, 'no_show', decidedBy);
    if (!result.ok) return null;
    if ((result as { autoRejected?: StrikeReason }).autoRejected) return result.summary;
    // With a request, or held by the pre-KYC gate, /showed approves them; otherwise (open flow) it

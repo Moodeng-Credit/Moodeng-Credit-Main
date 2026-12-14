@@ -19,7 +19,14 @@ const doc = (holder: string | null): Extracted => ({
    transactions: [],
    visual_anomalies: []
 });
-const ctx = (kycName: string | null) => ({ pdfs: [], duplicateOf: [], kycName, statedMonthlyIncome: null, loan: null, now: Date.parse('2026-11-05') });
+const ctx = (kycName: string | null) => ({
+   pdfs: [],
+   duplicateOf: [],
+   kycName,
+   statedMonthlyIncome: null,
+   loan: null,
+   now: Date.parse('2026-11-05')
+});
 
 Deno.test('before Didit: name shows as not checked (not ✅), and changes nothing else', () => {
    const d = doc('Juan Dela Cruz');

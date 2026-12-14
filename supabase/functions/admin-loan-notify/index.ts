@@ -2,12 +2,12 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { sendEmail } from '../_shared/email.ts';
+import { borrowerOwes } from '../_shared/feeDiscountAmount.ts';
+import { withFeeDiscount } from '../_shared/feeDiscountRows.ts';
 import { dueDayBounds, formatDeadlineForTeam, loanTimezone } from '../_shared/loanDeadline.ts';
 import { getTeamTimezone, loadBorrowerTimezones } from '../_shared/loanDueTeamFeed.ts';
 import { buildConnectEmail } from '../_shared/loanNotifications.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
-import { borrowerOwes } from '../_shared/feeDiscountAmount.ts';
-import { withFeeDiscount } from '../_shared/feeDiscountRows.ts';
 
 // Usernames, names and admin-typed reasons go into the HTML email: escape them.
 const escapeHtml = (value: string) =>
@@ -103,7 +103,10 @@ serve(async (req) => {
    const dueLabel = shortDate(loan.due_date);
    // The due day ends at midnight in the borrower's zone (saved on the loan). The team sees that
    // moment on the borrower's clock and on its own; the borrower just sees the date.
-   const borrowerZone = loanTimezone(loan, (await loadBorrowerTimezones(supabase, [borrowerId]).catch(() => new Map())).get(borrowerId) ?? 'Asia/Manila');
+   const borrowerZone = loanTimezone(
+      loan,
+      (await loadBorrowerTimezones(supabase, [borrowerId]).catch(() => new Map())).get(borrowerId) ?? 'Asia/Manila'
+   );
    const teamDueLabel = loan.due_date ? formatDeadlineForTeam(loan.due_date, borrowerZone, await getTeamTimezone(supabase)) : '—';
    const isPastDueDay = loan.due_date ? Date.now() >= dueDayBounds(loan.due_date, borrowerZone).end.getTime() : false;
    const repayUrl = `${siteUrl()}/repay`;
@@ -190,7 +193,8 @@ serve(async (req) => {
    const teamChatId = Deno.env.get('TEAM_TELEGRAM_CHAT_ID');
    if (teamChatId) {
       const who = borrower?.username ?? borrowerId;
-      const notifiedLabel = [borrowerEmailSent ? 'email' : null, borrowerTelegramSent ? 'telegram' : null].filter(Boolean).join(' + ') || 'none';
+      const notifiedLabel =
+         [borrowerEmailSent ? 'email' : null, borrowerTelegramSent ? 'telegram' : null].filter(Boolean).join(' + ') || 'none';
       const teamText =
          kind === 'extension'
             ? `📅 Loan extended\n${loan.tracking_id} · ${who}\nNew due date: ${teamDueLabel}${body.daysExtended ? ` (+${dayWord(Number(body.daysExtended))})` : ''}\nOutstanding: ${money(outstanding)}${body.reason ? `\nReason: ${String(body.reason).trim()}` : ''}\nBorrower notified: ${notifiedLabel}`

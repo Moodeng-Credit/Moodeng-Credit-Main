@@ -2,7 +2,6 @@
 // as it is on staging (commit cabcbcba5), used ONLY by _shared/creditProgressionStaging.ts while the ladder
 // gate is closed (app_private.ladder_mark_functions_deployed not run yet). Do not edit: it must stay exactly
 // staging's behaviour. Delete it with creditProgressionStaging.ts once the gate is open on live.
-
 // Server-side port of the credit-progression + funding-points math that used to run client-side
 // in src/store/slices/loanSlice.ts. Kept in sync with:
 //   - src/lib/creditLeveling.ts        (evaluateCreditProgression, getEffectiveCreditLimit)

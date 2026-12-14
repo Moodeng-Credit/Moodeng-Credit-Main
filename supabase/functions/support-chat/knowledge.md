@@ -199,6 +199,7 @@ To ensure community safety, tap "Verify Yourself" and complete the quick ID + se
 
 Step 6: Submit Your Request
 Tap "Explore the Request Board" to set your specific loan terms. You will need to define:
+
 - The desired loan amount.
 - The repayment amount and date.
 - A clear reason for your borrowing request to help build trust with potential moo-lenders.
@@ -274,6 +275,7 @@ Withdraw USDC from your exchange account directly to the repayment address. Choo
 
 Buying USDC first, then repaying
 If you don't hold USDC yet, buy it first and send it to your wallet, then repay from there:
+
 - Binance P2P: buy USDC with local currency from other users, then withdraw on the Base network.
 - Coins.ph (temporarily paused): buy USDC with PHP, then use Send Crypto → External Wallet → Base network.
 - GCrypto (GCash): if crypto is enabled in your GCash app, buy USDC and withdraw via USDCBASE.
@@ -293,6 +295,7 @@ Binance P2P
 Buy USDC with local currency directly from other users, then withdraw on the Base network.
 
 Philippine services
+
 - Coins.ph (temporarily paused): buy USDC with PHP, then Send Crypto → External Wallet → Base network.
 - PDAX: buy USDC with PHP and withdraw to your wallet on Base.
 - GCrypto (GCash): if crypto is enabled in your GCash app, buy and withdraw via USDCBASE.
@@ -347,10 +350,12 @@ Your Instant Wallet (or a Base Account, if you prefer) runs on Base, where USDC 
 To keep Moodeng safe and fair, all borrowers complete a short one-time identity verification. This protects the community from fake and duplicate accounts, and it's what lets moo-lenders trust the requests they fund.
 
 Why verify?
+
 - Security: ensures every request comes from a real, unique person, preventing fraud.
 - Access: completed verification unlocks loan requests and starts your Pandesal points.
 
 The recommended way: Verify Your ID
+
 1. Tap "Verify Yourself" in the app and choose "Verify Your ID".
 2. Have your physical national ID ready and find good, even lighting.
 3. Complete the quick ID photo + selfie check — it takes about 3 minutes.
@@ -448,7 +453,7 @@ The **Repay** tab lists your active (funded, unpaid) loans, soonest due first.
 
 ## Cashing out (Withdraw)
 
-Reached only from the Dashboard's **Withdraw your USDC** card (not a nav tab). First screen asks **How would you like to cash out?** with provider choices tailored to your country — in the Philippines: **PDAX** (marked Recommended), **GCrypto**, **Binance**, **Moneybees**, and **Coins.ph** greyed out as *Temporarily paused* (tapping it explains it's suspended for now); outside the Philippines, **Binance** is usually the recommended one. Always **USDC on Base**. Picking a provider opens a guided send form: how much you're sending vs. receiving, numbered steps for that specific provider (with a **Show me how** guide on most steps), a field to paste your receiving address at that provider, an amount field with **Max**, and a **Send {amount} USDC to {provider}** button.
+Reached only from the Dashboard's **Withdraw your USDC** card (not a nav tab). First screen asks **How would you like to cash out?** with provider choices tailored to your country — in the Philippines: **PDAX** (marked Recommended), **GCrypto**, **Binance**, **Moneybees**, and **Coins.ph** greyed out as _Temporarily paused_ (tapping it explains it's suspended for now); outside the Philippines, **Binance** is usually the recommended one. Always **USDC on Base**. Picking a provider opens a guided send form: how much you're sending vs. receiving, numbered steps for that specific provider (with a **Show me how** guide on most steps), a field to paste your receiving address at that provider, an amount field with **Max**, and a **Send {amount} USDC to {provider}** button.
 
 ## Requesting a loan
 
@@ -599,6 +604,7 @@ Admin-only screens and tools are intentionally left out of this knowledge base �
 **Should a user use it?** For borrowers, yes — it's the quickest path, and it also works when Base Account sign-in is blocked (it doesn't use `keys.coinbase.com`, so the PLDT/Smart block below doesn't affect it). If a borrower already has a Base Account that works and prefers it, they can connect that instead. For lenders, suggest a Base Account first; the Instant Wallet is a fine option if they don't want to set one up.
 
 **How it works / is it safe:**
+
 - It's a **real self-custodial wallet** on Base — it receives USDC loans and earns Pandesal points exactly like any other wallet.
 - **Gasless:** Moodeng covers the network fees, so the borrower doesn't need ETH to repay or cash out.
 - **You fully own it.** You can reveal and export its private key anytime from **Account → Account Settings → Wallet → "Export wallet key"** and import it into MetaMask, Trust, or any wallet app — then you're free to leave Moodeng entirely.
@@ -614,7 +620,7 @@ Many new users download the **Coinbase app** and get stuck, because they think t
 
 - By default, borrowers use the **Instant Wallet**, created from the user's Moodeng login — no app needed (see above).
 - Borrowers who prefer a Base Account can connect one instead, and lenders are recommended to use one. A **Base Account** is created at **https://account.base.app**.
-- Base is a network built *by* Coinbase, but the **Coinbase app is a different thing** — you do **not** need it to use Moodeng.
+- Base is a network built _by_ Coinbase, but the **Coinbase app is a different thing** — you do **not** need it to use Moodeng.
 - If someone shows a Coinbase screen and asks "is this the one?" — gently redirect them: "You don't need the Coinbase app. Your Moodeng Instant Wallet is set up from your Moodeng login. If you'd rather use a Base Account, go to account.base.app and sign in with your email."
 - A Base Account is **passwordless and seedless** — you sign in with email or a passkey. There is no 12-word recovery phrase to write down or lose.
 
@@ -645,6 +651,7 @@ Safety: the Instant Wallet is a real self-custodial wallet you fully own (you ca
 If a user opened Moodeng by tapping a link **inside Facebook, Messenger, Instagram, or LINE**, they're in that app's built-in mini-browser. Sign-in and wallet pop-ups often **fail silently** there ("cannot open", nothing happens, or a 403 error).
 
 Fix — tell them to open Moodeng in a **real browser**:
+
 - Tap the **three dots (⋯)** in the corner and choose **"Open in Chrome" / "Open in Safari" / "Open in external browser."**
 - Or copy the link and paste it into Chrome or Safari directly.
 - Then sign in and connect the wallet again from there.
@@ -665,15 +672,18 @@ The reliable reset sequence (works for most "connect" failures):
 ## "Try again" keeps popping up / I have to tap twice
 
 For returning users the wallet approval sometimes needs a fresh tap. Ask them to:
+
 - Tap the connect/approve button **directly** (not wait for it to happen automatically), and
 - Approve the pop-up when it appears. If nothing appears, redo the "wallet won't connect" reset above.
 
 ## I signed up but I'm still not verified
 
 Signing up and getting verified are two separate steps. To verify:
+
 1. In the app tap **"Verify Yourself."**
 2. Choose **"Verify Your ID"** — a quick national ID photo + selfie check, about 3 minutes, in supported countries.
 3. Already a World App user? They can choose **"Verify with World ID"** instead.
+
 - Most checks finish within minutes. If it's stuck, have them retry in a real browser (not an in-app browser) and make sure the photo is clear and well-lit.
 
 ## My reason says "write it in English" / it won't let me continue
@@ -705,6 +715,7 @@ Coins.ph has been **temporarily suspended by the Philippine government** (the ce
 ## Cashing out my loan to GCash / a bank (off-ramp)
 
 Users borrow **USDC on the Base network**. To turn it into pesos (or local currency):
+
 1. Send the USDC to an exchange or local service — **PDAX, GCrypto (GCash), Binance P2P**, and others (Coins.ph is temporarily paused — see above).
 2. **Always choose "Base" as the network** when sending — picking the wrong network can lose the funds. This is the single most important detail.
 3. Sell the USDC there and withdraw local currency to the bank or e-wallet.
@@ -712,6 +723,7 @@ Users borrow **USDC on the Base network**. To turn it into pesos (or local curre
 ## Adding money / buying USDC to repay (on-ramp)
 
 If a user doesn't hold USDC yet and needs to repay:
+
 1. Buy USDC on **PDAX, GCrypto, or Binance P2P** (Coins.ph is temporarily paused — see above).
 2. Send it **on the Base network** to the repayment address shown on the **Repay** screen.
 3. Repay **by the due date** — on-time repayment earns Pandesal points. Paying a full-limit loan in the **2nd half of the loan** unlocks the next credit level; paying in the first half is okay, but the limit stays the same.

@@ -10,9 +10,9 @@ import {
    jobRedFlags,
    MONEY_QUESTIONS,
    moneyInput,
-   sendHelpFallback,
    moneyQuestions,
-   noIncomeLine
+   noIncomeLine,
+   sendHelpFallback
 } from './prescreenV2.ts';
 import {
    cleanPlan,
@@ -37,7 +37,14 @@ Deno.test('job plan: the fallback list picks the job', () => {
    assertEquals(fallbackPlan('Day care teacher under CSWD').category, 'teacher');
    assertEquals(fallbackPlan('Math tutor').category, 'teacher');
    // A sport / skill instructor is not a school teacher: no "what grade", no classroom photo, no COE.
-   for (const job of ['Surfing Teacher/Instructor', 'gym instructor', 'Zumba instructor', 'driving instructor', 'swimming teacher', 'Dive instructor'])
+   for (const job of [
+      'Surfing Teacher/Instructor',
+      'gym instructor',
+      'Zumba instructor',
+      'driving instructor',
+      'swimming teacher',
+      'Dive instructor'
+   ])
       assert(fallbackPlan(job).category !== 'teacher', job);
    assertEquals(fallbackPlan('Lalamove rider').category, 'driver_app');
    assertEquals(fallbackPlan('tricycle driver').category, 'driver');
@@ -226,7 +233,14 @@ Deno.test('jobRedFlags / noIncomeLine: sensitive work and a job typed over and o
 });
 
 Deno.test('job keyword list: any job abroad is an OFW worker; family of one is ofw_family; local jobs stay local', () => {
-   for (const job of ['factory worker in Kuwait', 'OFW sa Saudi', 'driver in Dubai', 'nurse in Saudi Arabia', 'DH sa Saudi', 'TKI di Malaysia'])
+   for (const job of [
+      'factory worker in Kuwait',
+      'OFW sa Saudi',
+      'driver in Dubai',
+      'nurse in Saudi Arabia',
+      'DH sa Saudi',
+      'TKI di Malaysia'
+   ])
       assertEquals(fallbackPlan(job).category, 'ofw_worker', job);
    for (const job of ['my husband is OFW in Dubai', 'suami saya TKI di Malaysia', 'my wife is a domestic helper in HK'])
       assertEquals(fallbackPlan(job).category, 'ofw_family', job);
@@ -244,7 +258,15 @@ Deno.test('money follow-ups: the second question comes from their own words', ()
 
 Deno.test('money follow-ups: Gemini must give income_split + one more; good lines are ours', () => {
    assertEquals(cleanMoneyPlan({ questions: [{ code: 'debts', text: 'Who do you owe?' }] }), null);
-   assertEquals(cleanMoneyPlan({ questions: [{ code: 'income_split', text: 'How much a month?' }, { code: 'hack', text: 'x' }] }), null);
+   assertEquals(
+      cleanMoneyPlan({
+         questions: [
+            { code: 'income_split', text: 'How much a month?' },
+            { code: 'hack', text: 'x' }
+         ]
+      }),
+      null
+   );
    const plan = cleanMoneyPlan({
       questions: [
          { code: 'income_split', text: 'Magkano ang pera mo bawat buwan?', hint: '₱9,000 sa trabaho' },
@@ -253,22 +275,42 @@ Deno.test('money follow-ups: Gemini must give income_split + one more; good line
    });
    assert(plan);
    const qs = moneyQuestions(plan);
-   assertEquals(qs.map((q) => q.id), ['money_q1', 'money_q2']);
+   assertEquals(
+      qs.map((q) => q.id),
+      ['money_q1', 'money_q2']
+   );
    assertEquals(qs[1].good, MONEY_QUESTIONS.backup.good);
    assertEquals(qs[0].money, 'income_split');
 });
 
 Deno.test('money follow-ups: go before medical, replace an earlier set, and only typed answers are read', () => {
-   const base = [{ id: 'purpose', kind: 'text' }, { id: 'job', kind: 'job' }, { id: 'job_q1', kind: 'text', dynamic: true }, { id: 'medical', kind: 'medical' }];
+   const base = [
+      { id: 'purpose', kind: 'text' },
+      { id: 'job', kind: 'job' },
+      { id: 'job_q1', kind: 'text', dynamic: true },
+      { id: 'medical', kind: 'medical' }
+   ];
    const plan = moneyQuestions([
       { code: 'income_split', text: 'a' },
       { code: 'debts', text: 'b' }
    ]);
    const once = insertMoney(base, plan);
-   assertEquals(once.map((q) => q.id), ['purpose', 'job', 'job_q1', 'money_q1', 'money_q2', 'medical']);
-   assertEquals(insertMoney(once, plan).map((q) => q.id), once.map((q) => q.id));
-   assertEquals(insertMoney(base.slice(0, 3), plan).map((q) => q.id), ['purpose', 'job', 'job_q1', 'money_q1', 'money_q2']);
-   assertEquals(moneyInput({ purpose: '  pay   my loan ', intro: 'x', medical: 'no', job_q2: 'sorter', other: 5 }), { purpose: 'pay my loan', job_q2: 'sorter' });
+   assertEquals(
+      once.map((q) => q.id),
+      ['purpose', 'job', 'job_q1', 'money_q1', 'money_q2', 'medical']
+   );
+   assertEquals(
+      insertMoney(once, plan).map((q) => q.id),
+      once.map((q) => q.id)
+   );
+   assertEquals(
+      insertMoney(base.slice(0, 3), plan).map((q) => q.id),
+      ['purpose', 'job', 'job_q1', 'money_q1', 'money_q2']
+   );
+   assertEquals(moneyInput({ purpose: '  pay   my loan ', intro: 'x', medical: 'no', job_q2: 'sorter', other: 5 }), {
+      purpose: 'pay my loan',
+      job_q2: 'sorter'
+   });
 });
 
 Deno.test('auto ✅ red flags: borrowing to repay and allowance-only are known flags', () => {

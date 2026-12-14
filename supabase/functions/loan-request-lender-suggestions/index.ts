@@ -1,14 +1,14 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { sendAdminCard } from '../_shared/adminCards.ts';
 import {
    buildLenderSuggestionMessage,
-   rankLenders,
    type LenderLoan,
    type LenderRow,
-   type ProspectRow
+   type ProspectRow,
+   rankLenders
 } from '../_shared/lenderSuggestions.ts';
-import { sendAdminCard } from '../_shared/adminCards.ts';
 import { formatDeadlineForTeam, formatInstantForTeam, loanTimezone } from '../_shared/loanDeadline.ts';
 import { getTeamTimezone, loadBorrowerTimezones } from '../_shared/loanDueTeamFeed.ts';
 
@@ -86,15 +86,38 @@ serve(async (req) => {
 
       // Preview the exact message the team would receive without touching the DB or Telegram.
       if (mock) {
-         const mockLoan = { id: 'mock', loan_amount: 20, total_repayment_amount: 23, created_at: new Date().toISOString(), due_date: new Date(Date.now() + 30 * 86400000).toISOString(), coin: 'USDC', reason: 'Groceries for the week', borrower_user_id: 'b1' };
+         const mockLoan = {
+            id: 'mock',
+            loan_amount: 20,
+            total_repayment_amount: 23,
+            created_at: new Date().toISOString(),
+            due_date: new Date(Date.now() + 30 * 86400000).toISOString(),
+            coin: 'USDC',
+            reason: 'Groceries for the week',
+            borrower_user_id: 'b1'
+         };
          const mockLenders: LenderRow[] = [
             { id: 'l1', username: 'jane', telegram_username: 'jane_tg', created_at: new Date().toISOString() },
             { id: 'l2', username: 'bob', line_id: 'bob123', created_at: new Date(Date.now() - 200 * 86400000).toISOString() },
             { id: 'l3', username: 'carla', email: 'carla@example.com', created_at: new Date(Date.now() - 400 * 86400000).toISOString() }
          ];
          const mockLoans: LenderLoan[] = [
-            { lender_user_id: 'l2', borrower_user_id: 'b1', loan_amount: 18, funded_at: new Date(Date.now() - 5 * 86400000).toISOString(), loan_status: 'Lent', repayment_status: 'Paid' },
-            { lender_user_id: 'l3', borrower_user_id: 'bX', loan_amount: 200, funded_at: new Date(Date.now() - 3 * 86400000).toISOString(), loan_status: 'Lent', repayment_status: 'Unpaid' }
+            {
+               lender_user_id: 'l2',
+               borrower_user_id: 'b1',
+               loan_amount: 18,
+               funded_at: new Date(Date.now() - 5 * 86400000).toISOString(),
+               loan_status: 'Lent',
+               repayment_status: 'Paid'
+            },
+            {
+               lender_user_id: 'l3',
+               borrower_user_id: 'bX',
+               loan_amount: 200,
+               funded_at: new Date(Date.now() - 3 * 86400000).toISOString(),
+               loan_status: 'Lent',
+               repayment_status: 'Unpaid'
+            }
          ];
          const mockProspects: ProspectRow[] = [{ id: 'p1', name: 'Maria', handle: '@maria_tg', note: 'referred by Emma' }];
          const message = buildLenderSuggestionMessage(mockLoan, 'alex', rankLenders(mockLoan, mockLenders, mockLoans), mockProspects, {
@@ -115,7 +138,9 @@ serve(async (req) => {
 
       const { data: loan, error: loanError } = await supabase
          .from('loans')
-         .select('id, loan_amount, total_repayment_amount, coin, reason, borrower_user_id, loan_status, on_hold_since, created_at, due_date, due_timezone, market')
+         .select(
+            'id, loan_amount, total_repayment_amount, coin, reason, borrower_user_id, loan_status, on_hold_since, created_at, due_date, due_timezone, market'
+         )
          .eq('id', loanId)
          .maybeSingle();
       if (loanError) throw new Error(loanError.message);

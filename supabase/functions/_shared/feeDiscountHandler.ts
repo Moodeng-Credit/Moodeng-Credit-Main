@@ -33,7 +33,9 @@ const usd = (n: unknown) => `$${(Math.round(Number(n ?? 0) * 100) / 100).toFixed
 const tellTeam = async (svc: SupabaseClient, text: string, borrowerUserId?: string | null) => {
    const chatId = await getSetting(svc, 'kyc_alert_chat_id');
    if (!chatId) return;
-   await sendTelegramMessage(chatId, text, borrowerUserId ? { aboutUserIds: [borrowerUserId] } : {}).catch((err) => console.error('[feeDiscount] team alert failed', err));
+   await sendTelegramMessage(chatId, text, borrowerUserId ? { aboutUserIds: [borrowerUserId] } : {}).catch((err) =>
+      console.error('[feeDiscount] team alert failed', err)
+   );
 };
 
 /** The lender's "repaid" notice for a discounted loan (the function itself decides the wording and never sends twice). */
@@ -59,7 +61,10 @@ export const sendFeeDiscountTopUp = async (svc: SupabaseClient, loanId: string, 
          if (loan.vault_address) {
             await tellTeam(
                svc,
-               vaultAbsorbedAlertText({ trackingId: (loan.tracking_id as string | null) ?? null, amount: Number(loan.fee_discount_amount ?? 0) }),
+               vaultAbsorbedAlertText({
+                  trackingId: (loan.tracking_id as string | null) ?? null,
+                  amount: Number(loan.fee_discount_amount ?? 0)
+               }),
                typeof loan.borrower_user_id === 'string' ? loan.borrower_user_id : null
             );
          }
@@ -89,7 +94,8 @@ export const dailyOpenText = (open: { waiting: string[]; needsPerson: string[]; 
    if (!open.waiting.length && !open.needsPerson.length && !open.vault.length) return null;
    const lines = ['🧾 <b>Fee discount: still open</b>'];
    if (open.waiting.length) lines.push(`• Top-ups waiting (retried every hour): ${open.waiting.join(', ')}`);
-   if (open.needsPerson.length) lines.push(`• Need a person (owner: Admin → Fee discount reserve → Mark resolved by hand): ${open.needsPerson.join(', ')}`);
+   if (open.needsPerson.length)
+      lines.push(`• Need a person (owner: Admin → Fee discount reserve → Mark resolved by hand): ${open.needsPerson.join(', ')}`);
    if (open.vault.length) lines.push(`• Press <b>Pay vault</b> (Admin → Credit line) to close: ${open.vault.join(', ')}`);
    return lines.join('\n');
 };
@@ -118,7 +124,9 @@ export const runFeeDiscountTick = async (svc: SupabaseClient, now = Date.now()):
          await tellTeam(
             svc,
             `⚠️ <b>Fee discount: internal error</b> (${row.place}${row.loan_id ? `, loan ${row.loan_id}` : ''}): ${row.message ?? 'unknown'}.\n` +
-               (closed ? "The borrower's loan was still closed in full; our top-up follows by the normal path." : 'The repayment was recorded as it came in. Check the loan.')
+               (closed
+                  ? "The borrower's loan was still closed in full; our top-up follows by the normal path."
+                  : 'The repayment was recorded as it came in. Check the loan.')
          );
       }
 
@@ -155,19 +163,30 @@ export const runFeeDiscountTick = async (svc: SupabaseClient, now = Date.now()):
       }
 
       // Once a day (Bangkok date) while anything is still open.
-      const stillWaiting = pending.filter((p) => !p.needs_person && results[p.tracking_id ?? p.loan_id] !== 'sent').map((p) => `${p.tracking_id ?? p.loan_id} (${usd(p.amount)})`);
+      const stillWaiting = pending
+         .filter((p) => !p.needs_person && results[p.tracking_id ?? p.loan_id] !== 'sent')
+         .map((p) => `${p.tracking_id ?? p.loan_id} (${usd(p.amount)})`);
       const needsPerson = pending.filter((p) => p.needs_person).map((p) => `${p.tracking_id ?? p.loan_id} (${usd(p.amount)})`);
       const text = dailyOpenText({ waiting: stillWaiting, needsPerson, vault: vaultStillOpen });
       let dailySent = false;
       if (text) {
          const today = bangkokDay(now);
          if ((await getSetting(svc, DAILY_ALERT_KEY)) !== today) {
-            await svc.from('telegram_bot_settings').upsert({ key: DAILY_ALERT_KEY, value: today, updated_at: new Date(now).toISOString() }, { onConflict: 'key' });
+            await svc
+               .from('telegram_bot_settings')
+               .upsert({ key: DAILY_ALERT_KEY, value: today, updated_at: new Date(now).toISOString() }, { onConflict: 'key' });
             await tellTeam(svc, text);
             dailySent = true;
          }
       }
-      return { repaired, errors: errors.length, retried: results, lenders: lenderDue.length, vault_open: vaultStillOpen.length, daily_alert: dailySent };
+      return {
+         repaired,
+         errors: errors.length,
+         retried: results,
+         lenders: lenderDue.length,
+         vault_open: vaultStillOpen.length,
+         daily_alert: dailySent
+      };
    } catch (err) {
       console.error('[feeDiscount] tick failed', err);
       return { error: err instanceof Error ? err.message : String(err) };
@@ -177,7 +196,8 @@ export const runFeeDiscountTick = async (svc: SupabaseClient, now = Date.now()):
 const quote = async (svc: SupabaseClient, userId: string, body: Record<string, unknown>) => {
    const loanAmount = Number(body.loanAmount);
    const total = Number(body.total);
-   if (!Number.isFinite(loanAmount) || !Number.isFinite(total) || loanAmount <= 0 || total <= loanAmount) return { ok: false, reason: 'bad_input' };
+   if (!Number.isFinite(loanAmount) || !Number.isFinite(total) || loanAmount <= 0 || total <= loanAmount)
+      return { ok: false, reason: 'bad_input' };
 
    // Off (or not on the test list): answer without touching the chain or writing anything.
    const { data: enabled, error: enabledError } = await svc.rpc('fee_discount_enabled_for', { p_user: userId });
@@ -230,7 +250,13 @@ const status = async (svc: SupabaseClient) => {
    if (error) return { error: error.message };
    const o = (overview ?? {}) as Record<string, unknown>;
    const reserve = String(o.reserve_wallet ?? '');
-   const chainSide: Record<string, unknown> = { server_wallet: null, allowance_micros: null, balance_micros: null, server_eth_wei: null, chain_error: null };
+   const chainSide: Record<string, unknown> = {
+      server_wallet: null,
+      allowance_micros: null,
+      balance_micros: null,
+      server_eth_wei: null,
+      chain_error: null
+   };
    try {
       const chain = makeChain(svc);
       const serverWallet = await chain.spender();

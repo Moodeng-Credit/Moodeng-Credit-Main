@@ -112,7 +112,11 @@ export const CREATE2_DEPLOYER: Hex = '0x4e59b44847b379578588920cA78FbF26c0B4956C
  * factory's constructor points at it.
  */
 export const OPENFORT_CONTRACTS: { name: string; address: Hex; ethereumTx: Hex }[] = [
-   { name: 'account code', address: '0x6e4a235c5f72a1054abFeb24c7eE6b48AcDe90ab', ethereumTx: '0x20230051e7db80cb1ff2a84671e40a09d3d7c3adbcb914f75866a0c18ca04849' },
+   {
+      name: 'account code',
+      address: '0x6e4a235c5f72a1054abFeb24c7eE6b48AcDe90ab',
+      ethereumTx: '0x20230051e7db80cb1ff2a84671e40a09d3d7c3adbcb914f75866a0c18ca04849'
+   },
    { name: 'factory', address: OPENFORT_FACTORY, ethereumTx: '0x13ebef690b6e0e5f48338deffdc08ce01a50cbe8eb5b7c6347fbd5a7b6544c71' }
 ];
 

@@ -9,12 +9,11 @@
 // It only explains. It never records, approves, changes amounts or dates, or asks for PINs/codes.
 // Every question is logged in id_ai_questions (rate limit: id_ai_daily_limit per borrower per day).
 // Switch: telegram_bot_settings.id_ai_helper = on|off. Never throws.
-
-import { GUIDES, guideButton, helpButton, waltButton } from './idGuides.ts';
-import { formatRp, ID_GUIDE_KEYS, type IdGuideKey, idCallback, idUsdLeft, isIdMenuText, isIdQuestionText } from './idLoanMath.ts';
-import { idLocaleOf, type IdLocale, loadIdStatus } from './idTrack.ts';
-import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 import { withToday } from './aiToday.ts';
+import { guideButton, GUIDES, helpButton, waltButton } from './idGuides.ts';
+import { formatRp, ID_GUIDE_KEYS, idCallback, type IdGuideKey, idUsdLeft, isIdMenuText, isIdQuestionText } from './idLoanMath.ts';
+import { type IdLocale, idLocaleOf, loadIdStatus } from './idTrack.ts';
+import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -129,7 +128,9 @@ const accountState = async (svc: Svc, userId: string): Promise<string> => {
    try {
       const { data: loans } = await svc
          .from('loans')
-         .select('loan_status, repayment_status, loan_amount, repay_idr, repaid_idr, total_repayment_amount, repaid_amount, due_date, created_at')
+         .select(
+            'loan_status, repayment_status, loan_amount, repay_idr, repaid_idr, total_repayment_amount, repaid_amount, due_date, created_at'
+         )
          .eq('borrower_user_id', userId)
          .is('refunded_at', null)
          .order('created_at', { ascending: false })
@@ -142,7 +143,8 @@ const accountState = async (svc: Svc, userId: string): Promise<string> => {
          const left = idUsdLeft(active as never, Number(rate) || null);
          return `Active loan: $${active.loan_amount}, due ${String(active.due_date ?? '').slice(0, 10)}, left to pay ${left.idr != null ? formatRp(left.idr) : ''} (≈ $${left.usd}).`;
       }
-      if (open) return `Loan request for $${open.loan_amount} posted ${String(open.created_at).slice(0, 10)}, waiting to be sent to their Walt.`;
+      if (open)
+         return `Loan request for $${open.loan_amount} posted ${String(open.created_at).slice(0, 10)}, waiting to be sent to their Walt.`;
       const paid = list.find((l) => l.repayment_status === 'Paid');
       const next = (await loadIdStatus(svc, userId))?.next;
       return paid ? 'No loan now; their last loan is fully paid.' : `No loan yet.${next ? ` Sign-up next step: ${next}.` : ''}`;
@@ -166,8 +168,16 @@ export const handleIdFreeText = async (
    if (!user || message.chat.type !== 'private') return false;
    const text = String(message.text ?? '').trim();
    if (!isIdQuestionText(text) || isIdMenuText(text)) return false;
-   if (String((await getSetting(svc, 'id_ai_helper')) ?? 'on').trim().toLowerCase() === 'off') return false;
-   const l: IdLocale = /^[ -~\s]*$/.test(text) && /\b(the|how|what|my|loan|pay|money|when|where|why|help)\b/i.test(text) ? 'en' : idLocaleOf(user.preferred_locale);
+   if (
+      String((await getSetting(svc, 'id_ai_helper')) ?? 'on')
+         .trim()
+         .toLowerCase() === 'off'
+   )
+      return false;
+   const l: IdLocale =
+      /^[ -~\s]*$/.test(text) && /\b(the|how|what|my|loan|pay|money|when|where|why|help)\b/i.test(text)
+         ? 'en'
+         : idLocaleOf(user.preferred_locale);
 
    // Rate limit: past it, a person answers.
    const limit = Math.max(0, Number(await getSetting(svc, 'id_ai_daily_limit')) || 20);
@@ -185,7 +195,15 @@ export const handleIdFreeText = async (
    const reply = r.data ? parseHelperReply(r.data, [waltUsername, botUsername]) : { answer: '', guide: null, handoff: true };
    await svc
       .from('id_ai_questions')
-      .insert({ user_id: user.id, question: text.slice(0, 1000), answer: reply.answer || null, guide: reply.guide, handoff: reply.handoff, ms: r.ms, error: r.error ?? null })
+      .insert({
+         user_id: user.id,
+         question: text.slice(0, 1000),
+         answer: reply.answer || null,
+         guide: reply.guide,
+         handoff: reply.handoff,
+         ms: r.ms,
+         error: r.error ?? null
+      })
       .then(
          () => undefined,
          () => undefined
@@ -197,12 +215,17 @@ export const handleIdFreeText = async (
    if (reply.handoff) {
       const line =
          reply.answer ||
-         (l === 'en' ? '🙋 I’ll pass this to our team — they’ll reply right here soon.' : '🙋 Saya sambungkan ke tim kami — mereka akan balas di chat ini sebentar lagi.');
+         (l === 'en'
+            ? '🙋 I’ll pass this to our team — they’ll reply right here soon.'
+            : '🙋 Saya sambungkan ke tim kami — mereka akan balas di chat ini sebentar lagi.');
       await sendTelegramMessage(message.chat.id, line, keyboard.length ? { inlineKeyboard: keyboard } : {}).catch(() => undefined);
       return 'handoff';
    }
    keyboard.push([helpButton(l)], [{ text: '☰ Menu', callback_data: idCallback.menu('menu') }]);
-   const footer = l === 'en' ? '\n\n🤖 Automatic answer. Still stuck? Tap "Chat with us".' : '\n\n🤖 Jawaban otomatis. Masih bingung? Tekan "Chat tim".';
+   const footer =
+      l === 'en'
+         ? '\n\n🤖 Automatic answer. Still stuck? Tap "Chat with us".'
+         : '\n\n🤖 Jawaban otomatis. Masih bingung? Tekan "Chat tim".';
    await sendTelegramMessage(message.chat.id, `${reply.answer}${footer}`, { inlineKeyboard: keyboard }).catch(() => undefined);
    return 'answered';
 };

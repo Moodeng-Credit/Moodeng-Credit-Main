@@ -1,32 +1,45 @@
-import { extractText, getDocumentProxy } from 'npm:unpdf@1.8.1';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine, withTypedPassword } from './pdfUnlock.ts';
+import { extractText, getDocumentProxy } from 'npm:unpdf@1.8.1';
 
-import { postDiscord } from './discord.ts';
-import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
-import { sendEmail } from './email.ts';
-import { CANNOT_REQUEST_LINE, incomeDocKeyboard, incomeDocLinkRows, incomeDocUrl, postIncomeDocDiscordCard, reachLine } from './incomeDocCards.ts';
-import { sendPushToUser } from './pushDelivery.ts';
-import { askOnMessengerIfWaiting, langOf } from './messengerIncomeDocReply.ts';
-import { sendMessengerMessage } from './sendpulse.ts';
-import { photoKindOf, photoWhyReply, tellsWhy } from './photoNotProofWhy.ts';
-import { lessonFor, loadWordingLessons, logRefusal } from './uploadLessons.ts';
-import { fileMarkers, gcashRefIssues, type ImageInfo, imageInfo, isAiSize, rowKeys, rowOverlap } from './fileForensics.ts';
-import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, type TelegramUpload } from './telegram.ts';
-import { idLocaleOf, idResendReason, isIdTrackUser, loadIdStatus, notifyIdNextStep, sendIdTelegram } from './idTrack.ts';
 import { withToday } from './aiToday.ts';
-import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue, loadIncomeDefinitions, readerKeepsItsPrompt, withTeamScoringIncomeDefinitions } from './incomeDefinitions.ts';
-import { docMonthlyPhp, incomeLadderLine } from './incomeLadder.ts';
-import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
+import { walletLines, walletNotable, walletParty, type WalletRead, walletRead } from './businessWallet.ts';
+import { postDiscord } from './discord.ts';
 // documentScans.ts imports this file too: its names are only used inside functions here, never at load time.
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromRows } from './documentScans.ts';
-import { paperCandidatePages, type PayPaper, payPapersInSend, usablePaper } from './incomeDocPapers.ts';
-// statementGambling.ts imports this file too (pdfText): its names are only used inside functions here, never at load time.
-import { cleanLine, gamblingMerchantsFrom, gamblingName } from './statementGambling.ts';
+import { sendEmail } from './email.ts';
+import { fileMarkers, gcashRefIssues, type ImageInfo, imageInfo, isAiSize, rowKeys, rowOverlap } from './fileForensics.ts';
+import { idLocaleOf, idResendReason, isIdTrackUser, loadIdStatus, notifyIdNextStep, sendIdTelegram } from './idTrack.ts';
+import {
+   INCOME_DEFINITIONS_KEY,
+   incomeDefinitionsOnValue,
+   loadIncomeDefinitions,
+   readerKeepsItsPrompt,
+   withTeamScoringIncomeDefinitions
+} from './incomeDefinitions.ts';
+import {
+   CANNOT_REQUEST_LINE,
+   incomeDocKeyboard,
+   incomeDocLinkRows,
+   incomeDocUrl,
+   postIncomeDocDiscordCard,
+   reachLine
+} from './incomeDocCards.ts';
 // incomeDocGambling.ts → loanAccess.ts: only called inside functions here, never at load time.
 import { closedForGambling, GAMBLING_DECIDED_BY, rejectForGambling } from './incomeDocGambling.ts';
-import { walletLines, walletNotable, walletParty, type WalletRead, walletRead } from './businessWallet.ts';
+import { paperCandidatePages, type PayPaper, payPapersInSend, usablePaper } from './incomeDocPapers.ts';
+import { docMonthlyPhp, incomeLadderLine } from './incomeLadder.ts';
+import { askOnMessengerIfWaiting, langOf } from './messengerIncomeDocReply.ts';
+import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
+import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine, withTypedPassword } from './pdfUnlock.ts';
+import { photoKindOf, photoWhyReply, tellsWhy } from './photoNotProofWhy.ts';
+import { sendPushToUser } from './pushDelivery.ts';
+import { sendMessengerMessage } from './sendpulse.ts';
+// statementGambling.ts imports this file too (pdfText): its names are only used inside functions here, never at load time.
+import { cleanLine, gamblingMerchantsFrom, gamblingName } from './statementGambling.ts';
+import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, type TelegramUpload } from './telegram.ts';
+import { lessonFor, loadWordingLessons, logRefusal } from './uploadLessons.ts';
+import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
 
 // Proof of income sent from moodeng.app/documents (see the income_documents migration).
 //   0. ping     Telegram admin chat + Discord #kyc right away: who sent what, open it in Admin
@@ -56,7 +69,10 @@ const TOO_LONG = 'document too long to read in one pass';
 const PER_USD: Record<string, number> = { USD: 1, PHP: 57, IDR: 16300, THB: 33 };
 
 export const parseStatedIncome = (text: string | null | undefined) => {
-   const m = (text ?? '').toLowerCase().replace(/,/g, '').match(/(\d+(?:\.\d+)?)\s*(k)?/);
+   const m = (text ?? '')
+      .toLowerCase()
+      .replace(/,/g, '')
+      .match(/(\d+(?:\.\d+)?)\s*(k)?/);
    if (!m) return null;
    const n = Number(m[1]) * (m[2] ? 1000 : 1);
    return n > 0 ? n : null;
@@ -97,7 +113,18 @@ export type Payslip = {
 export type Extracted = {
    readable: boolean;
    unreadable_reason: Nullable<string>;
-   doc_type: 'gcash_history' | 'maya_history' | 'bank_statement' | 'payslip' | 'remittance' | 'business_permit' | 'gig_earnings' | 'seller_payout' | 'freelance_earnings' | 'sss_contributions' | 'other';
+   doc_type:
+      | 'gcash_history'
+      | 'maya_history'
+      | 'bank_statement'
+      | 'payslip'
+      | 'remittance'
+      | 'business_permit'
+      | 'gig_earnings'
+      | 'seller_payout'
+      | 'freelance_earnings'
+      | 'sss_contributions'
+      | 'other';
    holder_name: Nullable<string>;
    institution: Nullable<string>;
    currency: Nullable<string>;
@@ -176,7 +203,16 @@ const EXAMPLE_JSON = {
    closing_balance: 13500,
    payslip: null,
    fields: [{ key: 'account_last4', label: 'Account', value: '1234', page: 1, source_text: '0917 *** 1234' }],
-   transactions: [{ date: '2026-08-15', description: 'Received from ACME Trading', amount: 12000, balance: 13000, page: 1, source_text: 'Aug 15 Received from ACME Trading +12,000.00 13,000.00' }],
+   transactions: [
+      {
+         date: '2026-08-15',
+         description: 'Received from ACME Trading',
+         amount: 12000,
+         balance: 13000,
+         page: 1,
+         source_text: 'Aug 15 Received from ACME Trading +12,000.00 13,000.00'
+      }
+   ],
    visual_anomalies: [],
    id_numbers: []
 };
@@ -244,7 +280,11 @@ const OWN_POCKET = /\b(goalsave|my savings|my wallet|savings pocket|piggybank|ac
 const ACCOUNT_ENDING = /(?:from|to)\s+(.{2,60}?)\s+(?:with\s+)?account ending in\s+(\d{3,6})/i;
 const accountKey = (description: string) => {
    const m = description.match(ACCOUNT_ENDING);
-   if (m) return `${m[1].toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}|${m[2]}`;
+   if (m)
+      return `${m[1]
+         .toLowerCase()
+         .replace(/[^a-z0-9]+/g, ' ')
+         .trim()}|${m[2]}`;
    return description.match(OWN_POCKET)?.[1].toLowerCase() ?? null;
 };
 /** Under this an equal amount in and out on the same day is everyday spending, not money passing through. */
@@ -279,7 +319,12 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
       if (key) paysIn.add(key);
    }
    const debits = tx
-      .map((t, i) => ({ i, amount: -t.amount, day: Date.parse(t.date.slice(0, 10)), key: t.amount < 0 ? (accountKey(t.description) ?? walletParty(t)) : null }))
+      .map((t, i) => ({
+         i,
+         amount: -t.amount,
+         day: Date.parse(t.date.slice(0, 10)),
+         key: t.amount < 0 ? (accountKey(t.description) ?? walletParty(t)) : null
+      }))
       .filter((d) => d.amount > 0 && Number.isFinite(d.day) && !(d.key && paysIn.has(d.key)));
    const used = new Set<number>();
    const out = new Map<NotIncome['kind'], NotIncome>();
@@ -313,7 +358,9 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
       if (t.amount < IN_AND_OUT_MIN || PAYROLL_DEPOSIT.test(t.description)) return;
       const day = Date.parse(t.date.slice(0, 10));
       const slack = Math.max(30, t.amount * 0.005);
-      const pair = debits.find((d) => !used.has(d.i) && d.day >= day && d.day - day <= 86_400_000 && d.amount >= t.amount - 1 && d.amount <= t.amount + slack);
+      const pair = debits.find(
+         (d) => !used.has(d.i) && d.day >= day && d.day - day <= 86_400_000 && d.amount >= t.amount - 1 && d.amount <= t.amount + slack
+      );
       if (pair) {
          used.add(pair.i);
          // Only the part not already taken out above (no peso twice).
@@ -370,7 +417,15 @@ export const computeMetrics = (doc: Extracted): Metrics => {
          g.refs.push(c.ref);
          if (day) g.days.push(day);
          if (Number.isFinite(time)) g.times.push(time);
-      } else groups.push({ amount: c.amount, months: new Set([m]), description: c.description, refs: [c.ref], days: day ? [day] : [], times: Number.isFinite(time) ? [time] : [] });
+      } else
+         groups.push({
+            amount: c.amount,
+            months: new Set([m]),
+            description: c.description,
+            refs: [c.ref],
+            days: day ? [day] : [],
+            times: Number.isFinite(time) ? [time] : []
+         });
    }
    const regular = groups
       .filter((g) => g.months.size >= 2)
@@ -391,7 +446,11 @@ export const computeMetrics = (doc: Extracted): Metrics => {
             payday: median(g.days),
             spanDays: g.times.length ? (Math.max(...g.times) - Math.min(...g.times)) / 86_400_000 : 0
          }))
-         .filter((g) => g.spanDays >= PAY_MIN_SPAN_DAYS && g.monthly >= monthlyIn * (PAYROLL_DEPOSIT.test(g.description) ? PAYROLL_MIN_SHARE_OF_IN : PAY_MIN_SHARE_OF_IN))
+         .filter(
+            (g) =>
+               g.spanDays >= PAY_MIN_SPAN_DAYS &&
+               g.monthly >= monthlyIn * (PAYROLL_DEPOSIT.test(g.description) ? PAYROLL_MIN_SHARE_OF_IN : PAY_MIN_SHARE_OF_IN)
+         )
          .sort((a, b) => b.monthly - a.monthly)
          .map(({ spanDays: _span, ...g }) => g)[0] ?? null;
 
@@ -493,7 +552,13 @@ export const namesMatch = (a: string | null | undefined, b: string | null | unde
    return shared >= Math.min(2, x.size, y.size);
 };
 
-export type PdfInfo = { encrypted: boolean; producer: string | null; creator: string | null; created: string | null; modified: string | null };
+export type PdfInfo = {
+   encrypted: boolean;
+   producer: string | null;
+   creator: string | null;
+   created: string | null;
+   modified: string | null;
+};
 
 /** Best-effort read of the PDF info dictionary (plain-text trailer only; compressed ones read as null). */
 export const readPdfInfo = (bytes: Uint8Array): PdfInfo => {
@@ -508,7 +573,8 @@ export const readPdfInfo = (bytes: Uint8Array): PdfInfo => {
    };
 };
 
-const EDITOR_RE = /photoshop|canva|illustrator|gimp|ilovepdf|smallpdf|sejda|pdfescape|pdf-?xchange|foxit phantom|word|wps|libreoffice|google docs|inkscape|affinity|pixelmator|picsart/i;
+const EDITOR_RE =
+   /photoshop|canva|illustrator|gimp|ilovepdf|smallpdf|sejda|pdfescape|pdf-?xchange|foxit phantom|word|wps|libreoffice|google docs|inkscape|affinity|pixelmator|picsart/i;
 
 export type FileFacts = { name: string; image: ImageInfo | null; markers: ReturnType<typeof fileMarkers> };
 
@@ -580,7 +646,9 @@ export const leanLendAutoApproves = (
    switchValue: string | null | undefined,
    o: { direction: AiDirection['direction'] | null | undefined; risk: 'green' | 'orange' | 'red'; verdict: Verdict | null | undefined }
 ): boolean =>
-   String(switchValue ?? '').trim().toLowerCase() !== 'off' &&
+   String(switchValue ?? '')
+      .trim()
+      .toLowerCase() !== 'off' &&
    (o.direction === 'LEND' || o.direction === 'LEAN LEND') &&
    o.risk !== 'red' &&
    o.verdict !== 'resend';
@@ -657,9 +725,12 @@ const GOV_PAY_ITEM = /\b(p\.?\s?e\.?\s?r\.?\s?a\.?|gsis|salary grade|plantilla)(
 export const jobStability = (doc: Extracted, metrics: Metrics): JobStability => {
    const employer = doc.payslip?.employer ?? (doc.doc_type === 'payslip' ? doc.institution : null);
    const fieldText = (doc.fields ?? []).map((f) => `${f.label} ${f.value} ${f.source_text}`).join(' \n');
-   if (doc.doc_type === 'payslip' && employer && GOV_EMPLOYER.test(employer)) return { kind: 'government', why: `government payroll (${employer})` };
-   if (doc.doc_type === 'payslip' && GOV_PAY_ITEM.test(fieldText)) return { kind: 'government', why: `government pay items on the payslip${employer ? ` (${employer})` : ''}` };
-   if (doc.doc_type === 'payslip' && employer && (doc.payslip?.gross_pay ?? 0) > 0) return { kind: 'regular_payroll', why: `payslip from ${employer}` };
+   if (doc.doc_type === 'payslip' && employer && GOV_EMPLOYER.test(employer))
+      return { kind: 'government', why: `government payroll (${employer})` };
+   if (doc.doc_type === 'payslip' && GOV_PAY_ITEM.test(fieldText))
+      return { kind: 'government', why: `government pay items on the payslip${employer ? ` (${employer})` : ''}` };
+   if (doc.doc_type === 'payslip' && employer && (doc.payslip?.gross_pay ?? 0) > 0)
+      return { kind: 'regular_payroll', why: `payslip from ${employer}` };
    const salary = metrics.regular_deposits.find((r) => r.months >= 2 && PAYROLL_DEPOSIT.test(r.description));
    if (salary) return { kind: 'regular_payroll', why: `salary deposit every month ("${salary.description}")` };
    return { kind: 'other', why: 'no payroll shown' };
@@ -670,7 +741,8 @@ export const jobStability = (doc: Extracted, metrics: Metrics): JobStability => 
 // measured by income_below_stated (against gross too); the AI's story flag stays orange only when
 // something besides the amount doesn't fit (names, job, employer, photo).
 const AMOUNT_WORDS = /(income|salary|sahod|pay|earn|net|gross|monthly|\/month|a month|per month|₱|php|\bk\b|\d)/i;
-const STORY_WORDS = /(name|\bid\b|photo|selfie|video|age|kid|child|employer|company|job|work|business|store|shop|teacher|nurse|student|address|account|gcash|bank|different person)/i;
+const STORY_WORDS =
+   /(name|\bid\b|photo|selfie|video|age|kid|child|employer|company|job|work|business|store|shop|teacher|nurse|student|address|account|gcash|bank|different person)/i;
 /** Orange when a mismatch is about more than the amount; info when every one is only about how much. Pure. */
 export const storyMismatchSeverity = (mismatches: string[]): Flag['severity'] =>
    mismatches.length && mismatches.every((m) => AMOUNT_WORDS.test(m) && !STORY_WORDS.test(m)) ? 'info' : 'orange';
@@ -706,7 +778,14 @@ export const payPicture = (doc: Extracted, metrics: Metrics, loan: Pick<LoanCont
 // ---- Cross-checks across their own sends and other accounts --------------------------------------
 
 const HISTORY_TYPES = new Set<Extracted['doc_type']>(['gcash_history', 'maya_history', 'bank_statement']);
-const ID_TYPES: Record<string, string> = { sss: 'sss', philhealth: 'philhealth', pagibig: 'pagibig', 'pag-ibig': 'pagibig', hdmf: 'pagibig', tin: 'tin' };
+const ID_TYPES: Record<string, string> = {
+   sss: 'sss',
+   philhealth: 'philhealth',
+   pagibig: 'pagibig',
+   'pag-ibig': 'pagibig',
+   hdmf: 'pagibig',
+   tin: 'tin'
+};
 
 /** Government ID numbers → hashes to compare across accounts (the numbers themselves are never kept). */
 export const idKeys = async (ids: Array<{ type: string; value: string }>) => {
@@ -858,7 +937,8 @@ export const READ_FLAGS = new Set([READ_UNRELIABLE, 'read_slips', 'rows_incomple
 export const MAX_SLIPS = 2;
 export const readUnreliable = (flags: Flag[]) => flags.some((f) => f.code === READ_UNRELIABLE);
 /** The numbers are not the whole picture (untrusted read, or rows missing): nothing approves itself on them. */
-export const readIncomplete = (flags: Flag[] | null | undefined) => (flags ?? []).some((f) => f.code === READ_UNRELIABLE || f.code === 'rows_incomplete');
+export const readIncomplete = (flags: Flag[] | null | undefined) =>
+   (flags ?? []).some((f) => f.code === READ_UNRELIABLE || f.code === 'rows_incomplete');
 
 // ---- "Looks edited" is for what the reader SAW (2026-12-13) ------------------------------------------
 // The reader also wrote its own sums into visual_anomalies: "rows are not in date order and balances do not run
@@ -915,7 +995,11 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
 
    // --- Edits -------------------------------------------------------------------------------------
    if (ctx.duplicateOf.length) {
-      flags.push({ code: 'same_file_other_account', severity: 'red', detail: `The exact same file was sent by ${ctx.duplicateOf.length} other account(s).` });
+      flags.push({
+         code: 'same_file_other_account',
+         severity: 'red',
+         detail: `The exact same file was sent by ${ctx.duplicateOf.length} other account(s).`
+      });
    }
    // When the opening and closing balances are just the first and last rows' (a long history read in
    // batches), this sum is the running-balance check below counted twice, so it's skipped.
@@ -925,7 +1009,10 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
       tx[tx.length - 1].balance != null &&
       doc.opening_balance === round2((tx[0].balance as number) - tx[0].amount) &&
       doc.closing_balance === tx[tx.length - 1].balance;
-   const expectedClose = doc.opening_balance != null && doc.closing_balance != null && tx.length && !endsFromRows ? doc.opening_balance + tx.reduce((s, t) => s + t.amount, 0) : null;
+   const expectedClose =
+      doc.opening_balance != null && doc.closing_balance != null && tx.length && !endsFromRows
+         ? doc.opening_balance + tx.reduce((s, t) => s + t.amount, 0)
+         : null;
    const mathOff = expectedClose != null && Math.abs(expectedClose - (doc.closing_balance as number)) > 1;
    const breaks = balanceBreakRefs(tx);
    const breakList = `${breaks.slice(0, 6).join(', ')}${breaks.length > 6 ? '…' : ''}`;
@@ -939,7 +1026,11 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
             detail: `Our read of these photos can't be trusted: ${breaks.length} of ${checked} rows don't follow from the row before (${breakList}). That is how a misread looks (dropped digits, skipped rows), not an edit. No score or AI opinion was made from it: open the files, or ask for the PDF.`
          });
       } else if (breaks.length) {
-         flags.push({ code: 'read_slips', severity: 'orange', detail: `${breaks.length === 1 ? 'One row doesn’t' : `${breaks.length} rows don’t`} follow from the row before (${breakList}): most likely a misread digit in a photo.` });
+         flags.push({
+            code: 'read_slips',
+            severity: 'orange',
+            detail: `${breaks.length === 1 ? 'One row doesn’t' : `${breaks.length} rows don’t`} follow from the row before (${breakList}): most likely a misread digit in a photo.`
+         });
       }
       if (mathOff && breaks.length <= MAX_SLIPS) {
          flags.push({
@@ -965,7 +1056,12 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
       }
    }
    const p = doc.payslip;
-   if (p?.gross_pay != null && p.total_deductions != null && p.net_pay != null && Math.abs(p.gross_pay - p.total_deductions - p.net_pay) > 1) {
+   if (
+      p?.gross_pay != null &&
+      p.total_deductions != null &&
+      p.net_pay != null &&
+      Math.abs(p.gross_pay - p.total_deductions - p.net_pay) > 1
+   ) {
       flags.push({
          code: 'payslip_math',
          severity: 'red',
@@ -975,7 +1071,11 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
    for (const pdf of ctx.pdfs) {
       const tool = [pdf.producer, pdf.creator].filter(Boolean).join(' / ');
       if (tool && EDITOR_RE.test(tool)) {
-         flags.push({ code: 'made_in_editor', severity: 'orange', detail: `PDF was made with ${tool}, not exported by a bank or e-wallet.` });
+         flags.push({
+            code: 'made_in_editor',
+            severity: 'orange',
+            detail: `PDF was made with ${tool}, not exported by a bank or e-wallet.`
+         });
       }
       // Phone scans (iPhone "Scan Document", Android/scanner apps) are re-saved whenever they're renamed
       // or shared, so a later change date means nothing there; it matters for a bank's own export.
@@ -995,8 +1095,18 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
    // --- Fakes, read from the file itself (no AI) ----------------------------------------------------
    for (const f of ctx.files ?? []) {
       if (f.markers.aiLabel) flags.push({ code: 'ai_label', severity: 'red', detail: `${f.name} is ${f.markers.aiLabel}.` });
-      if (f.markers.generator) flags.push({ code: 'ai_generator', severity: 'red', detail: `${f.name} carries a ${f.markers.generator} tag — made with an AI image tool.` });
-      if (f.markers.editor) flags.push({ code: 'edited_image', severity: 'orange', detail: `${f.name} was saved by ${f.markers.editor}, not straight from the phone.` });
+      if (f.markers.generator)
+         flags.push({
+            code: 'ai_generator',
+            severity: 'red',
+            detail: `${f.name} carries a ${f.markers.generator} tag — made with an AI image tool.`
+         });
+      if (f.markers.editor)
+         flags.push({
+            code: 'edited_image',
+            severity: 'orange',
+            detail: `${f.name} was saved by ${f.markers.editor}, not straight from the phone.`
+         });
       if (isAiSize(f.image)) {
          flags.push({
             code: 'ai_image_size',
@@ -1016,7 +1126,11 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
    if (doc.doc_type === 'gcash_history') {
       const refs = gcashRefIssues(tx);
       if (refs.repeated.length) {
-         flags.push({ code: 'gcash_ref_repeated', severity: 'red', detail: `GCash reference number repeats on different rows (${refs.repeated.slice(0, 2).join(', ')}) — real ones never do.` });
+         flags.push({
+            code: 'gcash_ref_repeated',
+            severity: 'red',
+            detail: `GCash reference number repeats on different rows (${refs.repeated.slice(0, 2).join(', ')}) — real ones never do.`
+         });
       }
       if (refs.wrongLength.length) {
          flags.push({
@@ -1040,16 +1154,28 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
    // No ID check yet (proof of income comes before Didit): say so, instead of a ✅ for a name nothing
    // was compared with. recheckIncomeNamesAfterId compares it once Didit has their name.
    if (!ctx.kycName?.trim() && doc.holder_name?.trim()) {
-      flags.push({ code: 'name_not_checked', severity: 'info', detail: 'No ID check yet — the name is compared automatically when they finish Didit.' });
+      flags.push({
+         code: 'name_not_checked',
+         severity: 'info',
+         detail: 'No ID check yet — the name is compared automatically when they finish Didit.'
+      });
    }
    // Nothing printed to compare: say so, instead of a ✅ "Name matches ID" for a comparison that never ran
    // (a GCash export carries a phone number, not a name).
    const ownNumber = statementNumber(tx);
    const numberIsTheirs = !!ownNumber && (ctx.phones ?? []).some((ph) => phoneKey(ph) === phoneKey(ownNumber));
    if (numberIsTheirs) {
-      flags.push({ code: 'number_matches_account', severity: 'info', detail: `The number this history belongs to (…${ownNumber!.slice(-4)}) is a phone number on their account.` });
+      flags.push({
+         code: 'number_matches_account',
+         severity: 'info',
+         detail: `The number this history belongs to (…${ownNumber!.slice(-4)}) is a phone number on their account.`
+      });
    } else if (ctx.kycName?.trim() && !doc.holder_name?.trim()) {
-      flags.push({ code: 'name_not_on_document', severity: 'info', detail: 'No name is printed on this document, so nothing was compared with their ID.' });
+      flags.push({
+         code: 'name_not_on_document',
+         severity: 'info',
+         detail: 'No name is printed on this document, so nothing was compared with their ID.'
+      });
    }
    if (!namesMatch(doc.holder_name, ctx.kycName)) {
       flags.push(nameMismatchFlag(doc.doc_type, doc.holder_name, ctx.kycName));
@@ -1059,7 +1185,8 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
    const detectedMonthly = monthlyIncome(metrics);
    const incomeUsd = monthlyIncomeUsd(doc, metrics);
    // People often say their gross salary: a stated figure near the payslip's gross pay fits.
-   const grossFits = p?.gross_pay != null && p.gross_pay > 0 && ctx.statedMonthlyIncome != null && ctx.statedMonthlyIncome <= p.gross_pay * 1.15;
+   const grossFits =
+      p?.gross_pay != null && p.gross_pay > 0 && ctx.statedMonthlyIncome != null && ctx.statedMonthlyIncome <= p.gross_pay * 1.15;
    if (ctx.statedMonthlyIncome && detectedMonthly > 0 && ctx.statedMonthlyIncome > detectedMonthly * 2 && !grossFits) {
       flags.push({
          code: 'income_below_stated',
@@ -1069,7 +1196,13 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
    }
    // A business or pass-through wallet: said out loud, never a reason by itself (info: no points, no hold).
    if (walletNotable(metrics.wallet)) {
-      flags.push({ code: 'business_wallet', severity: 'info', detail: walletLines(metrics.wallet, doc.currency && doc.currency.toUpperCase() !== 'PHP' ? `${doc.currency} ` : '₱').map((l) => l.replace(/^\S+\s/, '')).join(' ') });
+      flags.push({
+         code: 'business_wallet',
+         severity: 'info',
+         detail: walletLines(metrics.wallet, doc.currency && doc.currency.toUpperCase() !== 'PHP' ? `${doc.currency} ` : '₱')
+            .map((l) => l.replace(/^\S+\s/, ''))
+            .join(' ')
+      });
    }
    // Money came in, but none of it counts as income (it all went round with their own accounts, was a loan, or
    // left again the same day): until 2026-12-12 "no income figure" meant no affordability flag at all, so a
@@ -1078,7 +1211,8 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
       flags.push({
          code: NO_INCOME_LEFT,
          severity: 'orange',
-         detail: 'Money came in, but none of it counts as income: it went round with their own accounts, was a loan or a reversal, or left again for the same amount within a day.'
+         detail:
+            'Money came in, but none of it counts as income: it went round with their own accounts, was a loan or a reversal, or left again for the same amount within a day.'
       });
    }
    // The step sets how much of their monthly income the repayment may take (no step: 30%).
@@ -1105,7 +1239,9 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
       flags.push({
          code: 'short_history',
          severity: ctx.step ? 'orange' : 'info',
-         detail: ctx.step ? `Only ~${weeks} weeks of history — this loan needs ${monthsNeeded}+ months.` : `Only ~${weeks} weeks of history — fine for now; $60+ loans need 2 months.`
+         detail: ctx.step
+            ? `Only ~${weeks} weeks of history — this loan needs ${monthsNeeded}+ months.`
+            : `Only ~${weeks} weeks of history — fine for now; $60+ loans need 2 months.`
       });
    }
    if (tx.length && !hasRegularPay(doc, metrics)) {
@@ -1127,7 +1263,11 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
       }
    }
    if (ctx.step?.liveCall) {
-      flags.push({ code: 'live_call', severity: 'info', detail: `$${ctx.step.min}+ step: ask them to open GCash and scroll their history live on the call.` });
+      flags.push({
+         code: 'live_call',
+         severity: 'info',
+         detail: `$${ctx.step.min}+ step: ask them to open GCash and scroll their history live on the call.`
+      });
    }
    const payday = (metrics.pay === undefined ? metrics.regular_deposits[0]?.payday : metrics.pay?.payday) ?? null;
    if (payday && ctx.loan?.due_date) {
@@ -1152,7 +1292,11 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
    if (doc.period_end) {
       const ageDays = (now - Date.parse(doc.period_end)) / 86_400_000;
       if (Number.isFinite(ageDays) && ageDays > 75) {
-         flags.push({ code: 'old_document', severity: 'orange', detail: `Period ends ${doc.period_end}, ${Math.round(ageDays)} days ago.` });
+         flags.push({
+            code: 'old_document',
+            severity: 'orange',
+            detail: `Period ends ${doc.period_end}, ${Math.round(ageDays)} days ago.`
+         });
       }
    }
 
@@ -1207,17 +1351,20 @@ export const scoreParts = (doc: Extracted, metrics: Metrics, all: Flag[]): { par
    const lands = history && (metrics.pay === undefined ? metrics.regular_deposits.length > 0 : !!metrics.pay);
    const moneyIn = metrics.income_in !== undefined ? (metrics.income_in ?? 0) : metrics.monthly_in;
    if (lands) parts.push({ label: 'regular pay lands', points: 35 });
-   else if ((history || doc.doc_type === 'remittance') && moneyIn > 0 && metrics.transaction_count > 0) parts.push({ label: 'money comes in, nothing regular', points: 20 });
+   else if ((history || doc.doc_type === 'remittance') && moneyIn > 0 && metrics.transaction_count > 0)
+      parts.push({ label: 'money comes in, nothing regular', points: 20 });
    // 3. The two agree: this payslip's net pay is in their history, or this history holds their payslip's net pay.
    if (all.some((f) => f.code === 'salary_landed')) parts.push({ label: 'the payslip’s pay is seen landing', points: 25 });
    // How long it shows. A permit's validity period is not history.
    const months = doc.doc_type === 'business_permit' || !(says || history) ? 0 : Math.min(3, Math.floor(metrics.months_covered + 0.05));
-   if (months >= 1) parts.push({ label: months >= 3 ? '3+ months shown' : `${months} month${months > 1 ? 's' : ''} shown`, points: months * 5 });
+   if (months >= 1)
+      parts.push({ label: months >= 3 ? '3+ months shown' : `${months} month${months > 1 ? 's' : ''} shown`, points: months * 5 });
    // 4. The numbers add up against the loan: only when there is an income figure to hold the repayment against.
    const afford = has('repayment_vs_income');
    if (afford?.severity === 'red') parts.push({ label: 'the repayment is too big for the income shown', points: -15 });
    else if (!afford && income > 0 && !has(NO_INCOME_LEFT)) parts.push({ label: 'no repayment too big for the income shown', points: 10 });
-   if (!has('balance_below_repayment') && metrics.average_balance != null) parts.push({ label: 'the balance covers the repayment', points: 5 });
+   if (!has('balance_below_repayment') && metrics.average_balance != null)
+      parts.push({ label: 'the balance covers the repayment', points: 5 });
    // Signs that something is wrong. Each kind counts once; an orange raised more than once (five odd-looking
    // spots in one picture) takes 5 more, not 10 each.
    const kinds = new Map<string, { severity: Flag['severity']; times: number }>();
@@ -1244,48 +1391,71 @@ export const scoreOf = (doc: Extracted, metrics: Metrics, all: Flag[]) => scoreP
 export const scoreLine = (doc: Extracted, metrics: Metrics, all: Flag[]): string => {
    if (readUnreliable(all)) return 'No score: the numbers read from these photos can’t be trusted.';
    const { parts, cap, score } = scoreParts(doc, metrics, all);
-   const list = parts.map((x, i) => (i === 0 ? `${x.points} ${x.label}` : `${x.points > 0 ? '+' : '−'}${Math.abs(x.points)} ${x.label}`)).join(', ');
+   const list = parts
+      .map((x, i) => (i === 0 ? `${x.points} ${x.label}` : `${x.points > 0 ? '+' : '−'}${Math.abs(x.points)} ${x.label}`))
+      .join(', ');
    return `Score ${score} = ${list}${cap != null && score === cap ? `; held at ${cap} because of a 🔴` : ''}.`;
 };
 
-const money = (n: number | null | undefined, currency: string) => (n == null ? '—' : `${currency} ${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`);
+const money = (n: number | null | undefined, currency: string) =>
+   n == null ? '—' : `${currency} ${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`;
 
 /** Short underwriter memo. Every figure names its source row ([T4]) or field. Pure. */
 export const buildMemo = (doc: Extracted, metrics: Metrics, flags: Flag[]): string => {
    const cur = (doc.currency ?? 'PHP').toUpperCase();
    const lines: string[] = [];
    const period = doc.period_start || doc.period_end ? ` · ${doc.period_start ?? '?'} → ${doc.period_end ?? '?'}` : '';
-   lines.push(`${doc.doc_type.replace(/_/g, ' ')}${doc.institution ? ` (${doc.institution})` : ''} for ${doc.holder_name ?? 'unknown name'}${period}`);
+   lines.push(
+      `${doc.doc_type.replace(/_/g, ' ')}${doc.institution ? ` (${doc.institution})` : ''} for ${doc.holder_name ?? 'unknown name'}${period}`
+   );
    if (doc.payslip?.net_pay != null) {
       lines.push(
          `Net pay ${money(doc.payslip.net_pay, cur)} (gross ${money(doc.payslip.gross_pay, cur)}, deductions ${money(doc.payslip.total_deductions, cur)})${doc.payslip.employer ? ` from ${doc.payslip.employer}` : ''}.`
       );
       const pay = payPicture(doc, metrics, null);
       if (pay.deduction_share != null && pay.deduction_share >= 0.5) {
-         lines.push(`💸 Deductions take ${Math.round(pay.deduction_share * 100)}% of gross (likely salary loans, already paid before payday). Leftover ${money(doc.payslip.net_pay, cur)}/month is what repays us.`);
+         lines.push(
+            `💸 Deductions take ${Math.round(pay.deduction_share * 100)}% of gross (likely salary loans, already paid before payday). Leftover ${money(doc.payslip.net_pay, cur)}/month is what repays us.`
+         );
       }
    }
    const job = jobStability(doc, metrics);
    if (job.kind !== 'other') lines.push(`${job.kind === 'government' ? '🏛️ Government job' : '💼 Regular payroll'}: ${job.why}.`);
    if (metrics.transaction_count) {
-      lines.push(`${metrics.transaction_count} transactions over ~${metrics.months_covered} months: ${money(metrics.monthly_in, cur)}/month in, ${money(metrics.monthly_out, cur)}/month out.`);
-      if (metrics.average_balance != null) lines.push(`Average balance ${money(metrics.average_balance, cur)}, lowest ${money(metrics.lowest_balance, cur)}.`);
+      lines.push(
+         `${metrics.transaction_count} transactions over ~${metrics.months_covered} months: ${money(metrics.monthly_in, cur)}/month in, ${money(metrics.monthly_out, cur)}/month out.`
+      );
+      if (metrics.average_balance != null)
+         lines.push(`Average balance ${money(metrics.average_balance, cur)}, lowest ${money(metrics.lowest_balance, cur)}.`);
       if (metrics.not_income?.length) {
-         lines.push(`Not counted as income: ${metrics.not_income.map((x) => `${money(x.total, cur)} ${NOT_INCOME_LABEL[x.kind]} [${x.refs.slice(0, 3).join(', ')}${x.refs.length > 3 ? '…' : ''}]`).join('; ')}.`);
+         lines.push(
+            `Not counted as income: ${metrics.not_income.map((x) => `${money(x.total, cur)} ${NOT_INCOME_LABEL[x.kind]} [${x.refs.slice(0, 3).join(', ')}${x.refs.length > 3 ? '…' : ''}]`).join('; ')}.`
+         );
       }
       if (!doc.payslip?.net_pay && metrics.pay === null && metrics.income_in != null && !readUnreliable(flags)) {
-         lines.push(`⚠️ No pay pattern: the ${money(metrics.income_in, cur)}/month left is money in from others (turnover), not proven earnings.`);
+         lines.push(
+            `⚠️ No pay pattern: the ${money(metrics.income_in, cur)}/month left is money in from others (turnover), not proven earnings.`
+         );
       }
       // Only what counts as pay is called regular; other repeating amounts are named as what they are.
       const payRefs = metrics.pay?.refs.join();
-      if (metrics.pay) lines.push(`Looks like pay: ~${money(metrics.pay.monthly, cur)} a month${metrics.pay.payday ? `, around the ${metrics.pay.payday}th` : ''} ("${metrics.pay.description}") [${metrics.pay.refs.slice(0, 4).join(', ')}].`);
+      if (metrics.pay)
+         lines.push(
+            `Looks like pay: ~${money(metrics.pay.monthly, cur)} a month${metrics.pay.payday ? `, around the ${metrics.pay.payday}th` : ''} ("${metrics.pay.description}") [${metrics.pay.refs.slice(0, 4).join(', ')}].`
+         );
       for (const r of metrics.regular_deposits.filter((x) => x.refs.join() !== payRefs).slice(0, metrics.pay ? 1 : 2)) {
          const label = metrics.pay === undefined ? 'Regular deposit' : 'Same amount again (not counted as pay)';
-         lines.push(`${label} ~${money(r.amount, cur)} in ${r.months} months${r.payday ? `, around the ${r.payday}th` : ''} ("${r.description}") [${r.refs.slice(0, 4).join(', ')}].`);
+         lines.push(
+            `${label} ~${money(r.amount, cur)} in ${r.months} months${r.payday ? `, around the ${r.payday}th` : ''} ("${r.description}") [${r.refs.slice(0, 4).join(', ')}].`
+         );
       }
    }
    const shown = flags.filter((f) => f.severity !== 'info');
-   lines.push(shown.length ? shown.map((f) => `${f.severity === 'red' ? '🔴' : '🟠'} ${f.detail}`).join('\n') : '✅ Math, file, name and affordability checks passed.');
+   lines.push(
+      shown.length
+         ? shown.map((f) => `${f.severity === 'red' ? '🔴' : '🟠'} ${f.detail}`).join('\n')
+         : '✅ Math, file, name and affordability checks passed.'
+   );
    for (const f of flags.filter((x) => x.severity === 'info')) lines.push(`ℹ️ ${f.detail}`);
    lines.push(scoreLine(doc, metrics, flags));
    return lines.join('\n');
@@ -1296,7 +1466,13 @@ export const buildMemo = (doc: Extracted, metrics: Metrics, flags: Flag[]): stri
  * a flag"). They show on the named checks and in the posts, but don't change risk, score or verdict —
  * those decide whether onboarding goes on by itself (journey_income_check) or auto-approves. Pure.
  */
-export const FLAG_ONLY = new Set(['payslip_sent_before_period_end', 'salary_not_landed', 'same_id_other_account', 'name_mismatch_after_id', 'story_mismatch']);
+export const FLAG_ONLY = new Set([
+   'payslip_sent_before_period_end',
+   'salary_not_landed',
+   'same_id_other_account',
+   'name_mismatch_after_id',
+   'story_mismatch'
+]);
 const gating = (flags: Flag[]) => flags.filter((f) => !FLAG_ONLY.has(f.code));
 
 export const riskOf = (all: Flag[]): 'green' | 'orange' | 'red' => {
@@ -1344,7 +1520,9 @@ export const gamblingFlag = (
       .slice(0, 3)
       .map(([name, n]) => `${name} ${n}`)
       .join(', ');
-   const totals = [out ? `${money(round2(out), cur)} out` : null, moneyIn ? `${money(round2(moneyIn), cur)} in` : null].filter(Boolean).join(', ');
+   const totals = [out ? `${money(round2(out), cur)} out` : null, moneyIn ? `${money(round2(moneyIn), cur)} in` : null]
+      .filter(Boolean)
+      .join(', ');
    return {
       code: GAMBLING_FLAG,
       severity: 'red',
@@ -1368,7 +1546,15 @@ export const gamblingCheck = (flag: Flag | null): CheckSection => ({
 //   looks_good    every check passed. The team's call, unless a step or income_doc_ai_auto approves it.
 
 export type Verdict = 'resend' | 'needs_review' | 'looks_good';
-export type ResendReason = 'password_protected' | 'scanned_pdf' | 'unsupported_file' | 'unreadable' | 'not_financial' | 'old_document' | 'short_history' | 'no_income';
+export type ResendReason =
+   | 'password_protected'
+   | 'scanned_pdf'
+   | 'unsupported_file'
+   | 'unreadable'
+   | 'not_financial'
+   | 'old_document'
+   | 'short_history'
+   | 'no_income';
 
 /** What the borrower is told to fix, in their words. */
 export const RESEND_TEXT: Record<ResendReason, string> = {
@@ -1387,13 +1573,58 @@ export type CheckSection = { key: string; label: string; status: 'pass' | 'warn'
 
 // Which flag belongs to which named check. Anything that could mean a fake is in FAKE_SECTIONS.
 const SECTIONS: Array<{ key: string; label: string; codes: string[] }> = [
-   { key: 'authentic', label: 'Not edited', codes: ['balance_math', 'running_balance', 'payslip_math', 'made_in_editor', 'edited_after_creation', 'visual_anomaly', 'edited_image', 'payslip_sent_before_period_end'] },
+   {
+      key: 'authentic',
+      label: 'Not edited',
+      codes: [
+         'balance_math',
+         'running_balance',
+         'payslip_math',
+         'made_in_editor',
+         'edited_after_creation',
+         'visual_anomaly',
+         'edited_image',
+         'payslip_sent_before_period_end'
+      ]
+   },
    { key: 'not_ai', label: 'Not AI-made', codes: ['ai_label', 'ai_generator', 'ai_image_size', 'gcash_ref_repeated', 'gcash_ref_format'] },
-   { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_not_on_document', 'number_matches_account', BUSINESS_NAME_FLAG, 'name_mismatch_after_id', 'name_matched_after_id'] },
-   { key: 'unique', label: 'Not used by another account', codes: ['same_file_other_account', 'same_rows_other_account', 'same_id_other_account'] },
+   {
+      key: 'identity',
+      label: 'Name matches ID',
+      codes: [
+         'name_mismatch',
+         'name_not_checked',
+         'name_not_on_document',
+         'number_matches_account',
+         BUSINESS_NAME_FLAG,
+         'name_mismatch_after_id',
+         'name_matched_after_id'
+      ]
+   },
+   {
+      key: 'unique',
+      label: 'Not used by another account',
+      codes: ['same_file_other_account', 'same_rows_other_account', 'same_id_other_account']
+   },
    { key: 'recent', label: 'Recent and 2+ months', codes: ['old_document', 'short_history'] },
-   { key: 'income', label: 'Regular income', codes: ['no_income_rows', 'no_regular_income', NO_INCOME_LEFT, 'income_below_stated', 'one_big_deposit', 'salary_landed', 'salary_not_landed'] },
-   { key: 'afford', label: 'Can afford the repayment', codes: ['repayment_vs_income', 'balance_below_repayment', 'due_far_from_payday', 'live_call'] }
+   {
+      key: 'income',
+      label: 'Regular income',
+      codes: [
+         'no_income_rows',
+         'no_regular_income',
+         NO_INCOME_LEFT,
+         'income_below_stated',
+         'one_big_deposit',
+         'salary_landed',
+         'salary_not_landed'
+      ]
+   },
+   {
+      key: 'afford',
+      label: 'Can afford the repayment',
+      codes: ['repayment_vs_income', 'balance_below_repayment', 'due_far_from_payday', 'live_call']
+   }
 ];
 const FAKE_SECTIONS = new Set(['authentic', 'not_ai', 'identity', 'unique']);
 
@@ -1519,7 +1750,12 @@ export const deepseekJson = async <T>(
 };
 
 const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
-const numOrNull = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v.replace(/,/g, ''))) ? Number(v.replace(/,/g, '')) : null);
+const numOrNull = (v: unknown) =>
+   typeof v === 'number' && Number.isFinite(v)
+      ? v
+      : typeof v === 'string' && v.trim() && Number.isFinite(Number(v.replace(/,/g, '')))
+        ? Number(v.replace(/,/g, ''))
+        : null;
 const strOrNull = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const sectionsOf = (raw: unknown): Array<{ label: string; amount: number }> =>
    arr<Record<string, unknown>>(raw)
@@ -1528,7 +1764,9 @@ const sectionsOf = (raw: unknown): Array<{ label: string; amount: number }> =>
 
 /** Gross − deductions = net within ₱1 (the payroll rounding we already allow). Null when a number is missing. Pure. */
 export const payslipAddsUp = (p: Nullable<Payslip>): boolean | null =>
-   p?.gross_pay == null || p.total_deductions == null || p.net_pay == null ? null : Math.abs(p.gross_pay - p.total_deductions - p.net_pay) <= 1;
+   p?.gross_pay == null || p.total_deductions == null || p.net_pay == null
+      ? null
+      : Math.abs(p.gross_pay - p.total_deductions - p.net_pay) <= 1;
 
 /**
  * The AI often copies only the first deductions subtotal. When the sections it listed add up and the
@@ -1587,11 +1825,25 @@ export const withoutScanExtras = (doc: Extracted): Extracted => {
  */
 const scanExtrasOf = (p: Record<string, unknown>): Pick<Payslip, 'deduction_lines' | 'hire_date' | 'ytd_gross'> => ({
    ...(Array.isArray(p.deduction_lines) ? { deduction_lines: sectionsOf(p.deduction_lines) } : {}),
-   ...('hire_date' in p ? { hire_date: typeof p.hire_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.hire_date.trim()) ? p.hire_date.trim() : null } : {}),
+   ...('hire_date' in p
+      ? { hire_date: typeof p.hire_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.hire_date.trim()) ? p.hire_date.trim() : null }
+      : {}),
    ...('ytd_gross' in p ? { ytd_gross: numOrNull(p.ytd_gross) } : {})
 });
 
-const DOC_TYPES = new Set(['gcash_history', 'maya_history', 'bank_statement', 'payslip', 'remittance', 'business_permit', 'gig_earnings', 'seller_payout', 'freelance_earnings', 'sss_contributions', 'other']);
+const DOC_TYPES = new Set([
+   'gcash_history',
+   'maya_history',
+   'bank_statement',
+   'payslip',
+   'remittance',
+   'business_permit',
+   'gig_earnings',
+   'seller_payout',
+   'freelance_earnings',
+   'sss_contributions',
+   'other'
+]);
 
 /** Make whatever came back match Extracted exactly (JSON mode has no schema). Pure. */
 export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: boolean } = {}): Extracted => {
@@ -1607,7 +1859,17 @@ export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: 
       period_end: strOrNull(raw.period_end),
       opening_balance: numOrNull(raw.opening_balance),
       closing_balance: numOrNull(raw.closing_balance),
-      payslip: p && typeof p === 'object' ? reconcilePayslip({ employer: strOrNull(p.employer), gross_pay: numOrNull(p.gross_pay), total_deductions: numOrNull(p.total_deductions), net_pay: numOrNull(p.net_pay), deduction_sections: sectionsOf(p.deduction_sections), ...(opts.scan === true ? scanExtrasOf(p) : {}) }) : null,
+      payslip:
+         p && typeof p === 'object'
+            ? reconcilePayslip({
+                 employer: strOrNull(p.employer),
+                 gross_pay: numOrNull(p.gross_pay),
+                 total_deductions: numOrNull(p.total_deductions),
+                 net_pay: numOrNull(p.net_pay),
+                 deduction_sections: sectionsOf(p.deduction_sections),
+                 ...(opts.scan === true ? scanExtrasOf(p) : {})
+              })
+            : null,
       fields: arr<Record<string, unknown>>(raw.fields).map((f) => ({
          key: String(f.key ?? ''),
          label: String(f.label ?? f.key ?? ''),
@@ -1626,7 +1888,10 @@ export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: 
          }))
          .filter((t) => Number.isFinite(t.amount)),
       visual_anomalies: seenAnomalies(arr<unknown>(raw.visual_anomalies).map(String).filter(Boolean)),
-      id_numbers: arr<Record<string, unknown>>(raw.id_numbers).map((x) => ({ type: String(x.type ?? '').toLowerCase(), value: String(x.value ?? '') })),
+      id_numbers: arr<Record<string, unknown>>(raw.id_numbers).map((x) => ({
+         type: String(x.type ?? '').toLowerCase(),
+         value: String(x.value ?? '')
+      })),
       slips: arr<Record<string, unknown>>(raw.payslips).map((x) => ({
          period_start: strOrNull(x.period_start),
          period_end: strOrNull(x.period_end),
@@ -1677,7 +1942,12 @@ export const pdfText = async (bytes: Uint8Array<ArrayBuffer>, password?: string,
          const content = await (await pdf.getPage(i)).getTextContent();
          const items = (content.items as Array<{ str?: string; transform?: number[]; width?: number }>)
             .filter((it) => typeof it.str === 'string' && Array.isArray(it.transform))
-            .map((it) => ({ str: it.str as string, x: (it.transform as number[])[4], y: (it.transform as number[])[5], width: it.width ?? 0 }));
+            .map((it) => ({
+               str: it.str as string,
+               x: (it.transform as number[])[4],
+               y: (it.transform as number[])[5],
+               width: it.width ?? 0
+            }));
          pages.push(layoutLines(items));
       }
       // Leading indentation is the layout; only trim blank lines around the page.
@@ -1746,7 +2016,8 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
       .flatMap((p) => {
          const here = new Map<string, number>();
          return p.transactions.filter((t) => {
-            const key = t.balance != null ? `${t.date}|${t.amount}|${t.balance}` : `${t.date}|${t.amount}||${t.description.trim().toLowerCase()}`;
+            const key =
+               t.balance != null ? `${t.date}|${t.amount}|${t.balance}` : `${t.date}|${t.amount}||${t.description.trim().toLowerCase()}`;
             const onPage = `${t.page}|${key}`;
             const n = (here.get(onPage) ?? 0) + 1;
             here.set(onPage, n);
@@ -1769,7 +2040,10 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
    // Balances at the ends come from the rows themselves (which read covered which end isn't known).
    const firstRow = transactions[0];
    const lastRow = transactions[transactions.length - 1];
-   const dates = read.flatMap((p) => [p.period_start, p.period_end]).filter((d): d is string => Boolean(d)).sort();
+   const dates = read
+      .flatMap((p) => [p.period_start, p.period_end])
+      .filter((d): d is string => Boolean(d))
+      .sort();
    return {
       readable: true,
       unreadable_reason: null,
@@ -1813,7 +2087,8 @@ export const readerNote = (opts: { bill?: boolean; note?: string; scan?: boolean
  * The reader's whole system prompt: SYSTEM, the extra notes, then (income_definitions on) the definitions. Off is
  * exactly SYSTEM + extraSystem, as before. Pure.
  */
-export const readerSystem = (extraSystem = '', definitions = false): string => readerKeepsItsPrompt(SYSTEM + extraSystem, definitions === true);
+export const readerSystem = (extraSystem = '', definitions = false): string =>
+   readerKeepsItsPrompt(SYSTEM + extraSystem, definitions === true);
 
 /**
  * A statement's daily interest table read as transactions (2026-12-13: a bank statement's "Interest (gross …,
@@ -1851,7 +2126,8 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
       if (f.mime === 'application/pdf') {
          const texts = await pdfText(f.bytes, open.passwords?.[f.name] ?? f.password, open.maxPages).catch(() => [] as string[]);
          if (texts.some((t) => t.length > 40)) {
-            for (const t of texts) pages.push([{ type: 'text', text: `--- page ${pages.length + 1} (from ${f.name}, PDF text) ---\n${t}` }]);
+            for (const t of texts)
+               pages.push([{ type: 'text', text: `--- page ${pages.length + 1} (from ${f.name}, PDF text) ---\n${t}` }]);
             continue;
          }
          // No text: a scan. Read the page photos inside it instead.
@@ -1880,7 +2156,13 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
       deepseekJson<Record<string, unknown>>(
          apiKey,
          readerSystem(extraSystem, open.definitions),
-         [...batch.flat(), { type: 'text', text: `Read ${of} as one person's proof of income. Keep the page numbers printed above each page. Reply in json.` }],
+         [
+            ...batch.flat(),
+            {
+               type: 'text',
+               text: `Read ${of} as one person's proof of income. Keep the page numbers printed above each page. Reply in json.`
+            }
+         ],
          16000,
          { feature: open.feature ?? 'income_read', ...(open.batchTimeoutMs ? { timeoutMs: open.batchTimeoutMs } : {}) }
       ).then((raw) => normalizeExtracted(raw, { scan: extraSystem.includes(SCAN_NOTE) }));
@@ -1900,7 +2182,13 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
          const doc = await read(batch, `pages ${from + 1}–${from + batch.length} of ${pages.length} (the others are read separately)`);
          // The model may count pages from 1 again within a batch: put them back in the whole send's numbering.
          const page = (n: number) => (n >= 1 && n <= batch.length ? from + n : n);
-         return [{ ...doc, transactions: doc.transactions.map((t) => ({ ...t, page: page(t.page) })), fields: doc.fields.map((f) => ({ ...f, page: page(f.page) })) }];
+         return [
+            {
+               ...doc,
+               transactions: doc.transactions.map((t) => ({ ...t, page: page(t.page) })),
+               fields: doc.fields.map((f) => ({ ...f, page: page(f.page) }))
+            }
+         ];
       } catch (err) {
          if (err instanceof Error && err.message === TOO_LONG && batch.length >= 2) {
             return (await Promise.all(batch.map((page, j) => readBatch(from + j, [page])))).flat();
@@ -2084,9 +2372,15 @@ export const combineOpinions = (opinions: AiOpinion[]): AiDirection | null => {
    const ask = [...new Set([closest, ...opinions].flatMap((o) => o.ask))].slice(0, 2);
    const chances = opinions.map((o) => o.repayChance).filter((c): c is number => typeof c === 'number');
    const repayChance = chances.length ? Math.round(chances.reduce((a, b) => a + b, 0) / chances.length) : null;
-   const byChance = repayChance == null ? [] : [...opinions].filter((o) => o.reasons?.length).sort((a, b) => Math.abs((a.repayChance ?? 0) - repayChance) - Math.abs((b.repayChance ?? 0) - repayChance));
+   const byChance =
+      repayChance == null
+         ? []
+         : [...opinions]
+              .filter((o) => o.reasons?.length)
+              .sort((a, b) => Math.abs((a.repayChance ?? 0) - repayChance) - Math.abs((b.repayChance ?? 0) - repayChance));
    const withMismatch = opinions.filter((o) => o.mismatches?.length);
-   const mismatches = withMismatch.length * 2 > opinions.length ? (withMismatch.find((o) => o === closest) ?? withMismatch[0]).mismatches!.slice(0, 3) : [];
+   const mismatches =
+      withMismatch.length * 2 > opinions.length ? (withMismatch.find((o) => o === closest) ?? withMismatch[0]).mismatches!.slice(0, 3) : [];
    return {
       direction,
       votes: opinions.map((o) => o.verdict),
@@ -2097,7 +2391,6 @@ export const combineOpinions = (opinions: AiOpinion[]): AiDirection | null => {
       mismatches
    };
 };
-
 
 /**
  * The lending opinion: what the document shows (numbers, checks) next to who the borrower is — what they
@@ -2132,13 +2425,23 @@ const writeOpinion = async (apiKey: string, input: Record<string, unknown>, defi
    // Thinking first (it weighs things better); if that's slow, a quick answer, so the whole check stays
    // inside the edge function's time limit.
    const system = opinionSystem(definitions);
-   const out = await deepseekJson<Out>(apiKey, system, body, 6000, { model: OPINION_MODEL, thinking: true, timeoutMs: 45_000, feature: 'income_opinion' }).catch((err) => {
+   const out = await deepseekJson<Out>(apiKey, system, body, 6000, {
+      model: OPINION_MODEL,
+      thinking: true,
+      timeoutMs: 45_000,
+      feature: 'income_opinion'
+   }).catch((err) => {
       console.warn('income doc opinion: thinking pass failed, trying without', err instanceof Error ? err.message : err);
       return deepseekJson<Out>(apiKey, system, body, 1500, { model: OPINION_MODEL, timeoutMs: 25_000, feature: 'income_opinion' });
    });
    const verdict = (['lend', 'maybe', 'decline'].includes(String(out.verdict)) ? String(out.verdict) : 'maybe') as AiOpinion['verdict'];
    const ask = Array.isArray(out.ask) ? out.ask.map(String).filter(Boolean).slice(0, 2) : [];
-   const mismatches = Array.isArray(out.mismatches) ? out.mismatches.map((m) => String(m).trim().slice(0, 140)).filter(Boolean).slice(0, 3) : [];
+   const mismatches = Array.isArray(out.mismatches)
+      ? out.mismatches
+           .map((m) => String(m).trim().slice(0, 140))
+           .filter(Boolean)
+           .slice(0, 3)
+      : [];
    return out.note ? { verdict, note: String(out.note), ask, ...parseRepayChance(out), mismatches } : null;
 };
 
@@ -2146,7 +2449,12 @@ const writeOpinion = async (apiKey: string, input: Record<string, unknown>, defi
 export const parseRepayChance = (out: { repay_chance?: unknown; reasons?: unknown } | null | undefined) => {
    const n = typeof out?.repay_chance === 'number' ? out.repay_chance : Number(out?.repay_chance);
    const repayChance = Number.isFinite(n) ? Math.min(99, Math.max(1, Math.round(n))) : null;
-   const reasons = Array.isArray(out?.reasons) ? out!.reasons.map((r) => String(r).trim().slice(0, 80)).filter(Boolean).slice(0, 2) : [];
+   const reasons = Array.isArray(out?.reasons)
+      ? out!.reasons
+           .map((r) => String(r).trim().slice(0, 80))
+           .filter(Boolean)
+           .slice(0, 2)
+      : [];
    return { repayChance, reasons };
 };
 
@@ -2169,7 +2477,9 @@ export const borrowerContext = async (supabase: SupabaseClient, userId: string) 
          .maybeSingle(),
       supabase
          .from('loans')
-         .select('loan_amount, total_repayment_amount, reason, loan_status, repayment_status, created_at, funded_at, due_date, repaid_at, repaid_amount')
+         .select(
+            'loan_amount, total_repayment_amount, reason, loan_status, repayment_status, created_at, funded_at, due_date, repaid_at, repaid_amount'
+         )
          .eq('borrower_user_id', userId)
          .order('created_at', { ascending: true })
          .limit(30),
@@ -2206,7 +2516,14 @@ export const borrowerContext = async (supabase: SupabaseClient, userId: string) 
          amount: Number(l.loan_amount),
          repay: Number(l.total_repayment_amount),
          reason: l.reason,
-         status: l.loan_status === 'Requested' ? 'asking now' : repaid ? 'repaid' : l.funded_at ? 'open' : String(l.loan_status ?? '').toLowerCase(),
+         status:
+            l.loan_status === 'Requested'
+               ? 'asking now'
+               : repaid
+                 ? 'repaid'
+                 : l.funded_at
+                   ? 'open'
+                   : String(l.loan_status ?? '').toLowerCase(),
          lent: (l.funded_at as string | null)?.slice(0, 10) ?? null,
          due: (l.due_date as string | null)?.slice(0, 10) ?? null,
          repaid_on: (l.repaid_at as string | null)?.slice(0, 10) ?? null,
@@ -2245,7 +2562,10 @@ type PsRow = {
    name?: string | null;
    questions?: Array<{ id: string; kind?: string; text?: string; typed_job?: string }> | null;
    answers?: Array<{ q: string; text?: string | null }> | null;
-   grade?: { summary?: string; answers?: Array<{ q: string; note?: string; transcript?: string | null; photo_check?: { note?: string } | null }> } | null;
+   grade?: {
+      summary?: string;
+      answers?: Array<{ q: string; note?: string; transcript?: string | null; photo_check?: { note?: string } | null }>;
+   } | null;
 };
 
 /** Their latest graded pre-screening, boiled down for the story check (no files, no scores). Pure. */
@@ -2258,9 +2578,23 @@ export const preScreeningContext = (ps: PsRow | null | undefined) => {
       .map((a) => ({ question: qText.get(a.q) ?? a.q, answer: a.text!.trim().slice(0, 200) }))
       .slice(0, 8);
    const graded = ps.grade?.answers ?? [];
-   const photo = graded.filter((a) => a.q.startsWith('job_photo')).map((a) => a.photo_check?.note || a.note).filter(Boolean)[0] ?? null;
-   const spoken = graded.filter((a) => a.transcript).map((a) => ({ question: qText.get(a.q) ?? a.q, said: a.transcript!.slice(0, 200) })).slice(0, 4);
-   return { name_given: ps.name ?? null, job_typed: job, answers: typed, said_on_video: spoken, job_photo_showed: photo, ai_summary: ps.grade?.summary ?? null };
+   const photo =
+      graded
+         .filter((a) => a.q.startsWith('job_photo'))
+         .map((a) => a.photo_check?.note || a.note)
+         .filter(Boolean)[0] ?? null;
+   const spoken = graded
+      .filter((a) => a.transcript)
+      .map((a) => ({ question: qText.get(a.q) ?? a.q, said: a.transcript!.slice(0, 200) }))
+      .slice(0, 4);
+   return {
+      name_given: ps.name ?? null,
+      job_typed: job,
+      answers: typed,
+      said_on_video: spoken,
+      job_photo_showed: photo,
+      ai_summary: ps.grade?.summary ?? null
+   };
 };
 
 /** The opinion as it goes out in the Telegram reply and the Discord post. Pure. */
@@ -2295,7 +2629,7 @@ Reply with only a json object: {"questions": [{"team": "<the team question>", "e
 
 /** Whatever the model sent back, as at most 2 clean questions with ids q1, q2. Pure. */
 export const parseBorrowerQuestions = (raw: unknown): BorrowerQuestion[] => {
-   const list = Array.isArray((raw as { questions?: unknown } | null)?.questions) ? ((raw as { questions: unknown[] }).questions) : [];
+   const list = Array.isArray((raw as { questions?: unknown } | null)?.questions) ? (raw as { questions: unknown[] }).questions : [];
    return list
       .map((q) => (q && typeof q === 'object' ? (q as Record<string, unknown>) : {}))
       .map((q) => ({
@@ -2327,7 +2661,11 @@ export const payslipMonthDry = async (supabase: SupabaseClient, id: string, apiK
    if (!apiKey) return { ok: false, error: 'no AI key' };
    // The income_definitions setting, read next to the row (a dry run reads as the real one would).
    const definitions = loadIncomeDefinitions(supabase);
-   const { data: row } = await supabase.from('income_documents').select('id, files, doc_type, extracted, metrics').eq('id', id).maybeSingle();
+   const { data: row } = await supabase
+      .from('income_documents')
+      .select('id, files, doc_type, extracted, metrics')
+      .eq('id', id)
+      .maybeSingle();
    if (!row) return { ok: false, error: 'not found' };
    const loaded: LoadedFile[] = [];
    for (const f of (row.files ?? []) as Array<{ path: string; name?: string; mime?: string }>) {
@@ -2349,7 +2687,14 @@ export const payslipMonthDry = async (supabase: SupabaseClient, id: string, apiK
       payslip: pay,
       slips: (doc.slips ?? []).map(({ employer: _x, ...rest }) => rest),
       month: monthOfPay(doc, []),
-      saved: saved ? { period: [saved.period_start, saved.period_end], gross: saved.payslip?.gross_pay ?? null, net: saved.payslip?.net_pay ?? null, month: monthOfPay(saved, []) } : null
+      saved: saved
+         ? {
+              period: [saved.period_start, saved.period_end],
+              gross: saved.payslip?.gross_pay ?? null,
+              net: saved.payslip?.net_pay ?? null,
+              month: monthOfPay(saved, [])
+           }
+         : null
    };
 };
 
@@ -2359,7 +2704,16 @@ export const slipsOf = (doc: Pick<Extracted, 'doc_type' | 'period_start' | 'peri
    if (doc.slips?.length) return doc.slips;
    const p = doc.payslip;
    if (!p) return [];
-   return [{ period_start: doc.period_start, period_end: doc.period_end, gross_pay: p.gross_pay, net_pay: p.net_pay, employer: p.employer, frequency: null }];
+   return [
+      {
+         period_start: doc.period_start,
+         period_end: doc.period_end,
+         gross_pay: p.gross_pay,
+         net_pay: p.net_pay,
+         employer: p.employer,
+         frequency: null
+      }
+   ];
 };
 
 /**
@@ -2389,7 +2743,11 @@ const savedPrescreenSlips = async (supabase: SupabaseClient, userId: string): Pr
          .order('graded_at', { ascending: false })
          .limit(1)
          .maybeSingle();
-      const row = data as { payslip_month: { agreed?: boolean; slips?: Slip[] } | null; team_decision: string | null; team_rejected_at: string | null } | null;
+      const row = data as {
+         payslip_month: { agreed?: boolean; slips?: Slip[] } | null;
+         team_decision: string | null;
+         team_rejected_at: string | null;
+      } | null;
       return row?.payslip_month?.agreed && row.team_decision !== 'not_fit' && !row.team_rejected_at ? (row.payslip_month.slips ?? []) : [];
    } catch {
       return [];
@@ -2410,7 +2768,9 @@ export const withPayMonth = (metrics: Metrics, month: PayMonth | null): Metrics 
       : {
            ...metrics,
            pay_month: { status: month.status, count: month.count },
-           ...(month.status === 'full' && month.net != null ? { net_pay: month.net, gross_pay: month.gross ?? metrics.gross_pay, months_covered: month.months } : {})
+           ...(month.status === 'full' && month.net != null
+              ? { net_pay: month.net, gross_pay: month.gross ?? metrics.gross_pay, months_covered: month.months }
+              : {})
         };
 
 /** "Send the other half": asked first, before the fixed payslip questions. Pure. */
@@ -2433,10 +2793,20 @@ export const otherHalfQuestion = (country: 'Philippines' | 'Indonesia'): Borrowe
 
 /** telegram_bot_settings key: 'off' stops the ask. Anything else (or no row) = on. */
 export const PAY_PAPER_ASK_SWITCH = 'pay_paper_ask';
-export const payPaperAskOn = (value: unknown): boolean => String(value ?? '').trim().toLowerCase() !== 'off';
+export const payPaperAskOn = (value: unknown): boolean =>
+   String(value ?? '')
+      .trim()
+      .toLowerCase() !== 'off';
 
 /** Kinds that SAY the pay (docMeaning.ts role 'says', plus the permit for a business). */
-const PAY_PAPER_TYPES = new Set<Extracted['doc_type']>(['payslip', 'gig_earnings', 'seller_payout', 'freelance_earnings', 'business_permit', 'sss_contributions']);
+const PAY_PAPER_TYPES = new Set<Extracted['doc_type']>([
+   'payslip',
+   'gig_earnings',
+   'seller_payout',
+   'freelance_earnings',
+   'business_permit',
+   'sss_contributions'
+]);
 
 /** True when this send is a money-in history and none of their papers (this one or earlier) says the pay. Pure. */
 export const needsPayPaper = (doc: Pick<Extracted, 'doc_type'>, others: Array<Pick<Extracted, 'doc_type'>>): boolean =>
@@ -2548,13 +2918,22 @@ export const sourceDateFlag = (sentDate: string | null, periodEnd: string | null
       };
    }
    if (early > 0) {
-      return { code: 'payslip_sent_early', severity: 'info', detail: `Chat shows it sent on ${sentDate}, ${early} day(s) before the period ends (${periodEnd}) — normal for a payslip made before payday.` };
+      return {
+         code: 'payslip_sent_early',
+         severity: 'info',
+         detail: `Chat shows it sent on ${sentDate}, ${early} day(s) before the period ends (${periodEnd}) — normal for a payslip made before payday.`
+      };
    }
    return null;
 };
 
 /** Read the chat screenshot they sent as a photo answer. Null when it can't be loaded or read. */
-const readPayslipSource = async (supabase: SupabaseClient, apiKey: string, path: string, doc: Extracted): Promise<PayslipSourceRead | null> => {
+const readPayslipSource = async (
+   supabase: SupabaseClient,
+   apiKey: string,
+   path: string,
+   doc: Extracted
+): Promise<PayslipSourceRead | null> => {
    try {
       const { data: blob, error } = await supabase.storage.from('income-docs').download(path);
       if (error || !blob) return null;
@@ -2567,7 +2946,12 @@ const readPayslipSource = async (supabase: SupabaseClient, apiKey: string, path:
             {
                type: 'text',
                text: JSON.stringify({
-                  payslip: { employer: doc.payslip?.employer ?? doc.institution, pay_period: [doc.period_start, doc.period_end], net_pay: doc.payslip?.net_pay ?? null, currency: doc.currency }
+                  payslip: {
+                     employer: doc.payslip?.employer ?? doc.institution,
+                     pay_period: [doc.period_start, doc.period_end],
+                     net_pay: doc.payslip?.net_pay ?? null,
+                     currency: doc.currency
+                  }
                })
             },
             { type: 'image_url', image_url: { url: `data:${mime};base64,${toBase64(bytes)}`, detail: 'high' } }
@@ -2654,7 +3038,13 @@ export const nameRecheck = (
       : nameMismatchFlag(doc.extracted?.doc_type, holder, kycName, ' (checked after Didit)');
    const nextFlags = [...flags.filter((f) => f.code !== 'name_not_checked'), flag];
    const checks = (doc.checks ?? []).map((c) =>
-      c.key === 'identity' ? { ...c, status: matched ? ('pass' as const) : flag.severity === 'red' ? ('fail' as const) : ('warn' as const), notes: [flag.detail] } : c
+      c.key === 'identity'
+         ? {
+              ...c,
+              status: matched ? ('pass' as const) : flag.severity === 'red' ? ('fail' as const) : ('warn' as const),
+              notes: [flag.detail]
+           }
+         : c
    );
    return { flags: nextFlags, checks, matched, holder };
 };
@@ -2673,7 +3063,12 @@ export const recheckIncomeNamesAfterId = async (supabase: SupabaseClient, userId
       .gte('created_at', new Date(Date.now() - 120 * 86_400_000).toISOString());
    const mismatches: string[] = [];
    let updated = 0;
-   for (const d of (docs ?? []) as Array<{ id: string; flags: Flag[] | null; checks: CheckSection[] | null; extracted: { holder_name?: string | null } | null }>) {
+   for (const d of (docs ?? []) as Array<{
+      id: string;
+      flags: Flag[] | null;
+      checks: CheckSection[] | null;
+      extracted: { holder_name?: string | null } | null;
+   }>) {
       const next = nameRecheck(d, kycName);
       if (!next) continue;
       // Only if it still says "not checked" (two runs at once don't both post).
@@ -2698,10 +3093,20 @@ export const recheckIncomeNamesAfterId = async (supabase: SupabaseClient, userId
          const [docId, holder] = m.split('|');
          const text = `🪪 ${who}: name on their proof of income “${holder}” doesn't match their ID name “${kycName}”.
 Checked now that Didit is done. Nothing was blocked — look before funding.`;
-         if (chat?.value) await sendTelegramMessage(chat.value, text, { inlineKeyboard: incomeDocKeyboard(docId, true, userId) }).catch(() => undefined);
+         if (chat?.value)
+            await sendTelegramMessage(chat.value, text, { inlineKeyboard: incomeDocKeyboard(docId, true, userId) }).catch(() => undefined);
          await postDiscord(
-            { embeds: [{ title: `🪪 Name doesn't match ID — ${who}`, url: incomeDocUrl(docId), description: `${text}
-${incomeDocUrl(docId)}`, color: 0xe74c3c }] },
+            {
+               embeds: [
+                  {
+                     title: `🪪 Name doesn't match ID — ${who}`,
+                     url: incomeDocUrl(docId),
+                     description: `${text}
+${incomeDocUrl(docId)}`,
+                     color: 0xe74c3c
+                  }
+               ]
+            },
             { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
          ).catch(() => undefined);
       }
@@ -2745,7 +3150,8 @@ export const MESSENGER_PHOTO_NOTE = 'Sent on Messenger';
  */
 export const MESSENGER_PHOTO_NOTE_UNASKED = 'Sent on Messenger · unasked';
 /** Any send picked up from the Messenger chat (asked for or not). Pure. */
-export const isMessengerPhotoNote = (note: string | null | undefined) => note === MESSENGER_PHOTO_NOTE || note === MESSENGER_PHOTO_NOTE_UNASKED;
+export const isMessengerPhotoNote = (note: string | null | undefined) =>
+   note === MESSENGER_PHOTO_NOTE || note === MESSENGER_PHOTO_NOTE_UNASKED;
 
 /**
  * A Messenger photo we took as proof of income but isn't one: open (or add to) their Messenger support
@@ -2838,12 +3244,21 @@ export const unaskedAckSkipped = (decidedBy: string | null | undefined): boolean
  */
 export const ackUnaskedProof = async (supabase: SupabaseClient, id: string) => {
    try {
-      const { data: doc } = await supabase.from('income_documents').select('user_id, note, status, verdict, notified_at, decided_by').eq('id', id).maybeSingle();
-      if (!doc || doc.note !== MESSENGER_PHOTO_NOTE_UNASKED || doc.status !== 'done' || doc.verdict === 'resend' || doc.notified_at) return false;
+      const { data: doc } = await supabase
+         .from('income_documents')
+         .select('user_id, note, status, verdict, notified_at, decided_by')
+         .eq('id', id)
+         .maybeSingle();
+      if (!doc || doc.note !== MESSENGER_PHOTO_NOTE_UNASKED || doc.status !== 'done' || doc.verdict === 'resend' || doc.notified_at)
+         return false;
       // Rejected for gambling a moment ago (incomeDocGambling.ts): they were told the application is closed, so no
       // "the team will look at it" after that.
       if (unaskedAckSkipped(doc.decided_by)) return false;
-      const { data: u } = await supabase.from('users').select('messenger_psid, preferred_locale, market').eq('id', doc.user_id).maybeSingle();
+      const { data: u } = await supabase
+         .from('users')
+         .select('messenger_psid, preferred_locale, market')
+         .eq('id', doc.user_id)
+         .maybeSingle();
       if (!u?.messenger_psid) return false;
       const sent = await sendMessengerMessage(u.messenger_psid, { text: UNASKED_PROOF_ACK[langOf(u.preferred_locale, u.market)] });
       if (!sent.ok) {
@@ -2859,7 +3274,15 @@ export const ackUnaskedProof = async (supabase: SupabaseClient, id: string) => {
 };
 
 // Kinds read as a list of transactions: a single payment or repayment receipt reads as one of these with a row or two.
-const HISTORY_DOC_TYPES = new Set<Extracted['doc_type']>(['gcash_history', 'maya_history', 'bank_statement', 'remittance', 'gig_earnings', 'seller_payout', 'freelance_earnings']);
+const HISTORY_DOC_TYPES = new Set<Extracted['doc_type']>([
+   'gcash_history',
+   'maya_history',
+   'bank_statement',
+   'remittance',
+   'gig_earnings',
+   'seller_payout',
+   'freelance_earnings'
+]);
 
 /**
  * A readable send nobody asked for that still isn't proof of income: not a financial document at all, or a
@@ -2899,10 +3322,21 @@ export const analyseIncomeDocument = async (
    if (row.status !== 'pending') return { ok: true, skipped: row.status };
 
    const files = (row.files ?? []) as Array<{ path: string; name?: string; mime?: string }>;
-   const [{ data: user, error: userError }, { data: kyc }, { data: loan }, { data: chatRows }, { data: stepsRow }, { data: aiAutoRow }, { data: leanSwitchRow }, { data: monthSwitchRow }] = await Promise.all([
+   const [
+      { data: user, error: userError },
+      { data: kyc },
+      { data: loan },
+      { data: chatRows },
+      { data: stepsRow },
+      { data: aiAutoRow },
+      { data: leanSwitchRow },
+      { data: monthSwitchRow }
+   ] = await Promise.all([
       supabase
          .from('users')
-         .select('username, display_name, monthly_income, market, whatsapp_number, viber_number, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at')
+         .select(
+            'username, display_name, monthly_income, market, whatsapp_number, viber_number, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at'
+         )
          .eq('id', row.user_id)
          .maybeSingle(),
       supabase
@@ -2923,13 +3357,19 @@ export const analyseIncomeDocument = async (
          .maybeSingle(),
       // The team chat, the income_definitions setting (incomeDefinitions.ts), document_scans (documentScans.ts) and the
       // gambling merchant list (statementGambling.ts), in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', PAY_PAPER_ASK_SWITCH]),
+      supabase
+         .from('telegram_bot_settings')
+         .select('key, value')
+         .in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', PAY_PAPER_ASK_SWITCH]),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', PAYSLIP_MONTH_SWITCH).maybeSingle()
    ]);
-   const payslipMonthOn = String(monthSwitchRow?.value ?? '').trim().toLowerCase() === 'on';
+   const payslipMonthOn =
+      String(monthSwitchRow?.value ?? '')
+         .trim()
+         .toLowerCase() === 'on';
    // Rejected or blocked: never approved by itself and never messaged about it (the team decides, see notifyIncomeDecision).
    if (userError) console.error('income doc: user read failed', userError.message);
    const canAsk = canAskUnlessUnread(user, userError);
@@ -2937,7 +3377,9 @@ export const analyseIncomeDocument = async (
    // document_scans on: the reader also gets SCAN_NOTE and its whole output is kept as a copy (keepCopy below).
    const scans = scansFromRows(chatRows);
    // The team's gambling list (else the seed), as pre-screening uses it.
-   const merchants = gamblingMerchantsFrom(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === 'gambling_merchants')?.value);
+   const merchants = gamblingMerchantsFrom(
+      ((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === 'gambling_merchants')?.value
+   );
 
    // The amount they were asking for when they sent it (loan form), else their open request.
    const askedAmount = row.requested_amount != null ? Number(row.requested_amount) : loan ? Number(loan.loan_amount) : null;
@@ -2962,12 +3404,22 @@ export const analyseIncomeDocument = async (
    const resendLink = `${DOCUMENTS_URL}${askedAmount != null ? `?back=loan&amount=${askedAmount}${askedRepay ? `&repay=${askedRepay}` : ''}` : ''}`;
    const resendRow: TelegramInlineKeyboard[number] = [{ text: '📋 Copy resend link for them', copy_text: { text: resendLink } }];
    const idName = kyc?.full_name?.trim();
-   const whoLine = [user?.username ? `@${user.username}` : null, idName && idName !== who ? `ID name: ${idName}` : null, user?.monthly_income ? `bio says ${user.monthly_income}/month` : null]
+   const whoLine = [
+      user?.username ? `@${user.username}` : null,
+      idName && idName !== who ? `ID name: ${idName}` : null,
+      user?.monthly_income ? `bio says ${user.monthly_income}/month` : null
+   ]
       .filter(Boolean)
       .join(' · ');
    // Affiliate link + pre-screening (journey v2: this send is their AI check before onboarding).
    const { data: screening } = await supabase.rpc('team_screening_line', { p_user_id: row.user_id });
-   const ping = [`📄 Proof of income from ${who}`, whoLine || null, typeof screening === 'string' && screening ? screening : null, `${files.length} file${files.length === 1 ? '' : 's'}${row.note ? ` · "${row.note}"` : ''} (attached below)`, loanLine]
+   const ping = [
+      `📄 Proof of income from ${who}`,
+      whoLine || null,
+      typeof screening === 'string' && screening ? screening : null,
+      `${files.length} file${files.length === 1 ? '' : 's'}${row.note ? ` · "${row.note}"` : ''} (attached below)`,
+      loanLine
+   ]
       .filter(Boolean)
       .join('\n');
    // Photos picked up from their Messenger chat: nothing is posted until the AI has seen them, so a Moodeng
@@ -2989,13 +3441,22 @@ export const analyseIncomeDocument = async (
       announced = true;
       if (chat?.value) {
          try {
-            const sent = (await sendTelegramMessage(chat.value, ping, { inlineKeyboard: [...incomeDocLinkRows(id, row.user_id), resendRow] })) as { message_id?: number } | undefined;
+            const sent = (await sendTelegramMessage(chat.value, ping, {
+               inlineKeyboard: [...incomeDocLinkRows(id, row.user_id), resendRow]
+            })) as { message_id?: number } | undefined;
             pingId = sent?.message_id;
          } catch (err) {
             console.error('income doc ping failed', err);
          }
       }
-      await postDiscord({ embeds: [{ title: `📄 Proof of income — ${who}`, description: `${ping.split('\n').slice(1).join('\n')}\n${docUrl}`, color: 0x6b55f7 }] }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }).catch(() => undefined);
+      await postDiscord(
+         {
+            embeds: [
+               { title: `📄 Proof of income — ${who}`, description: `${ping.split('\n').slice(1).join('\n')}\n${docUrl}`, color: 0x6b55f7 }
+            ]
+         },
+         { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
+      ).catch(() => undefined);
       await sendFiles();
    };
    if (!fromMessenger) await announce();
@@ -3021,15 +3482,19 @@ export const analyseIncomeDocument = async (
    const reply = async (text: string, waiting = false, decide = waiting) => {
       await announce();
       if (psCard?.chat && psCard.msg && String(psCard.chat) !== String(chat?.value)) {
-         const head = fromMessenger ? `📄 Proof of income sent on Messenger (${files.length} file${files.length === 1 ? '' : 's'}) — result` : '📄 Proof of income result';
-         await sendTelegramMessage(psCard.chat, `${head}\n\n${text}`.slice(0, 3900), { replyToMessageId: psCard.msg, inlineKeyboard: incomeDocKeyboard(id, decide, row.user_id) }).catch((err) =>
-            console.error('income doc result under pre-screening failed', err)
-         );
+         const head = fromMessenger
+            ? `📄 Proof of income sent on Messenger (${files.length} file${files.length === 1 ? '' : 's'}) — result`
+            : '📄 Proof of income result';
+         await sendTelegramMessage(psCard.chat, `${head}\n\n${text}`.slice(0, 3900), {
+            replyToMessageId: psCard.msg,
+            inlineKeyboard: incomeDocKeyboard(id, decide, row.user_id)
+         }).catch((err) => console.error('income doc result under pre-screening failed', err));
       }
       if (chat?.value) {
-         await sendTelegramMessage(chat.value, text, { replyToMessageId: pingId, inlineKeyboard: [...incomeDocKeyboard(id, decide, row.user_id), resendRow] }).catch((err) =>
-            console.error('income doc result failed', err)
-         );
+         await sendTelegramMessage(chat.value, text, {
+            replyToMessageId: pingId,
+            inlineKeyboard: [...incomeDocKeyboard(id, decide, row.user_id), resendRow]
+         }).catch((err) => console.error('income doc result failed', err));
       }
       const decisionEmbed = { title: `⚠️ Needs your decision — ${who}`, url: docUrl, description: text.slice(0, 3800), color: 0xf39c12 };
       if (waiting && (await postIncomeDocDiscordCard(supabase, id, decisionEmbed))) return;
@@ -3053,7 +3518,10 @@ export const analyseIncomeDocument = async (
    // How a locked PDF was opened ("🔒 opened with the standard password"), added to the team's reply. No password.
    let unlockLine: string | null = null;
    const finish = async (patch: Record<string, unknown>, replyText?: string) => {
-      await supabase.from('income_documents').update({ ...patch, analyzed_at: new Date().toISOString() }).eq('id', id);
+      await supabase
+         .from('income_documents')
+         .update({ ...patch, analyzed_at: new Date().toISOString() })
+         .eq('id', id);
       if (replyText && unlockLine) replyText = `${replyText}\n${unlockLine}`;
       if (replyText && !canAsk) replyText = `${patch.verdict === 'resend' ? `🚫 ${CANNOT_REQUEST_LINE}` : BLOCKED_LINE}\n${replyText}`;
       // Not a resend ask and not approved by itself → it waits for the team's Approve / Reject.
@@ -3074,7 +3542,10 @@ export const analyseIncomeDocument = async (
       const fraud = ((patch.flags as Flag[] | undefined) ?? []).filter((f) => f.severity === 'red' && f.code !== GAMBLING_FLAG);
       const result = await finish(
          { ...patch, verdict: 'resend', resend_reason: reason, checks: patch.checks ?? buildSections([], { ok: false, note: teamNote }) },
-         `${fraud.length ? '🚨 Fraud signs · ' : ''}${canAsk ? VERDICT_LINE.resend : '↩️ Would have asked them to resend'}: ${RESEND_TEXT[reason]}\n\n${teamNote}`.slice(0, 3900)
+         `${fraud.length ? '🚨 Fraud signs · ' : ''}${canAsk ? VERDICT_LINE.resend : '↩️ Would have asked them to resend'}: ${RESEND_TEXT[reason]}\n\n${teamNote}`.slice(
+            0,
+            3900
+         )
       );
       // A photo picked up from their Messenger chat that isn't a financial document (a selfie, an error
       // screenshot, a job photo) may really be a question: open a support ticket so the team sees it, and
@@ -3084,7 +3555,12 @@ export const analyseIncomeDocument = async (
       if (messengerPhoto && unasked) {
          // Nobody asked for it and it's already in their support ticket: nothing to tell them.
       } else {
-         if (messengerPhoto) await ticketForMessengerPhoto(supabase, row.user_id, `📷 Photo sent on Messenger isn't a financial document (a question? a screenshot?): ${docUrl}`);
+         if (messengerPhoto)
+            await ticketForMessengerPhoto(
+               supabase,
+               row.user_id,
+               `📷 Photo sent on Messenger isn't a financial document (a question? a screenshot?): ${docUrl}`
+            );
          if (messengerPhoto && (await replyPhotoNotProof(supabase, row.user_id))) {
             await supabase.from('income_documents').update({ notified_at: new Date().toISOString() }).eq('id', id);
          } else {
@@ -3093,12 +3569,26 @@ export const analyseIncomeDocument = async (
       }
       if (fraud.length) {
          const alert = `🚨 Possible fraud: ${who} sent this as proof of income\n${fraud.map((f) => `• ${f.detail}`).join('\n')}\n${loanLine}`;
-         const { data: fraudChat } = await supabase.from('telegram_bot_settings').select('value').eq('key', 'fraud_alert_chat_id').maybeSingle();
+         const { data: fraudChat } = await supabase
+            .from('telegram_bot_settings')
+            .select('value')
+            .eq('key', 'fraud_alert_chat_id')
+            .maybeSingle();
          if (fraudChat?.value) {
-            await sendTelegramMessage(fraudChat.value, alert, { inlineKeyboard: [...incomeDocLinkRows(id, row.user_id), resendRow] }).catch(() => undefined);
+            await sendTelegramMessage(fraudChat.value, alert, { inlineKeyboard: [...incomeDocLinkRows(id, row.user_id), resendRow] }).catch(
+               () => undefined
+            );
          }
          await postDiscord(
-            { embeds: [{ title: `🚨 Possible fraud — ${who}`, description: `${alert.split('\n').slice(1).join('\n')}\n${docUrl}`, color: 0xe74c3c }] },
+            {
+               embeds: [
+                  {
+                     title: `🚨 Possible fraud — ${who}`,
+                     description: `${alert.split('\n').slice(1).join('\n')}\n${docUrl}`,
+                     color: 0xe74c3c
+                  }
+               ]
+            },
             { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
          ).catch(() => undefined);
       }
@@ -3131,17 +3621,30 @@ export const analyseIncomeDocument = async (
          `📷 Photo sent on Messenger — not proof of income: ${what}. Not posted as proof or put on the call sheet${tellsWhy(what) ? '; they were told what to send instead' : ''}. Check if it's a question or a problem.${links.length ? `\n${links.join('\n')}` : ''}`
       );
       const told = await replyPhotoWhy(supabase, row.user_id, { reason: what, files: files.length, institution });
-      await logRefusal(supabase, { userId: row.user_id, unasked: false, reason: what, files: files.length, told: told.told, lessonId: told.lessonId });
+      await logRefusal(supabase, {
+         userId: row.user_id,
+         unasked: false,
+         reason: what,
+         files: files.length,
+         told: told.told,
+         lessonId: told.lessonId
+      });
       const { error } = await supabase.from('income_documents').delete().eq('id', id);
       if (error) console.error('income doc: not-proof delete failed', error.message);
       return { ok: true, skipped: 'not_proof', reason: what };
    };
    // Our side failed (download, AI down) — never the borrower's fault, so it goes to the team.
    const toTeam = (patch: Record<string, unknown>, teamNote: string) =>
-      finish({ ...patch, verdict: 'needs_review', checks: buildSections([], { ok: false, note: teamNote }) }, `${VERDICT_LINE.needs_review}: ${teamNote}`);
+      finish(
+         { ...patch, verdict: 'needs_review', checks: buildSections([], { ok: false, note: teamNote }) },
+         `${VERDICT_LINE.needs_review}: ${teamNote}`
+      );
 
    if (!apiKey) return toTeam({ status: 'skipped', error: 'DEEPSEEK_API_KEY not set' }, 'no AI key — check the files by hand');
-   await supabase.from('income_documents').update({ status: 'processing', loan_id: loan?.id ?? null }).eq('id', id);
+   await supabase
+      .from('income_documents')
+      .update({ status: 'processing', loan_id: loan?.id ?? null })
+      .eq('id', id);
 
    // 1. Load the files.
    const loaded: LoadedFile[] = [];
@@ -3199,12 +3702,17 @@ export const analyseIncomeDocument = async (
 
    // AI labels and generator tags are in the file itself: a fake sign, so it always goes to the team.
    const fileWarnings = facts
-      .flatMap((f) => [f.markers.aiLabel && `🔴 ${f.name}: ${f.markers.aiLabel}`, f.markers.generator && `🔴 ${f.name}: ${f.markers.generator} tag`])
+      .flatMap((f) => [
+         f.markers.aiLabel && `🔴 ${f.name}: ${f.markers.aiLabel}`,
+         f.markers.generator && `🔴 ${f.name}: ${f.markers.generator} tag`
+      ])
       .filter(Boolean)
       .join('\n');
    const fileFakeFlags: Flag[] = facts.flatMap((f) => [
       ...(f.markers.aiLabel ? [{ code: 'ai_label', severity: 'red' as const, detail: `${f.name} is ${f.markers.aiLabel}.` }] : []),
-      ...(f.markers.generator ? [{ code: 'ai_generator', severity: 'red' as const, detail: `${f.name} carries a ${f.markers.generator} tag.` }] : [])
+      ...(f.markers.generator
+         ? [{ code: 'ai_generator', severity: 'red' as const, detail: `${f.name} carries a ${f.markers.generator} tag.` }]
+         : [])
    ]);
    const unreadablePatch = (note: string, extra: Record<string, unknown> = {}) => ({
       status: 'failed',
@@ -3219,7 +3727,8 @@ export const analyseIncomeDocument = async (
    if (!loaded.length) {
       const reason: ResendReason = locked ? 'password_protected' : 'unsupported_file';
       const note = locked ? 'password-protected PDF' : 'file type the AI can’t open (HEIC?)';
-      if (fileWarnings) return finish({ ...unreadablePatch(note), verdict: 'needs_review' }, `${VERDICT_LINE.needs_review}: ${note}\n${fileWarnings}`);
+      if (fileWarnings)
+         return finish({ ...unreadablePatch(note), verdict: 'needs_review' }, `${VERDICT_LINE.needs_review}: ${note}\n${fileWarnings}`);
       return askResend(unreadablePatch(note), reason, note);
    }
 
@@ -3228,7 +3737,9 @@ export const analyseIncomeDocument = async (
    // resend, sending the same file back means they're stuck — it waits for the team.
    const { data: sameFile } = await supabase
       .from('income_documents')
-      .select('created_at, verdict, resend_reason, tier, row_keys, id_hashes, doc_type, extracted, metrics, flags, memo, risk, score, checks, ai_note, repay_chance, repay_reasons, model')
+      .select(
+         'created_at, verdict, resend_reason, tier, row_keys, id_hashes, doc_type, extracted, metrics, flags, memo, risk, score, checks, ai_note, repay_chance, repay_reasons, model'
+      )
       .eq('user_id', row.user_id)
       .neq('id', id)
       .eq('status', 'done')
@@ -3238,9 +3749,20 @@ export const analyseIncomeDocument = async (
       .limit(1)
       .maybeSingle();
    if (sameFile) {
-      const prev = sameFile as Record<string, unknown> & { created_at: string; verdict: Verdict | null; resend_reason: string | null; memo: string | null };
+      const prev = sameFile as Record<string, unknown> & {
+         created_at: string;
+         verdict: Verdict | null;
+         resend_reason: string | null;
+         memo: string | null;
+      };
       const verdict: Verdict = !prev.verdict || prev.verdict === 'resend' ? 'needs_review' : prev.verdict;
-      const when = new Date(prev.created_at).toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      const when = new Date(prev.created_at).toLocaleString('en-GB', {
+         timeZone: 'Asia/Bangkok',
+         day: 'numeric',
+         month: 'short',
+         hour: '2-digit',
+         minute: '2-digit'
+      });
       const note =
          prev.verdict === 'resend'
             ? `🔁 Same file they sent ${when} (BKK). They were asked to resend it (${prev.resend_reason ?? 'resend'}) and sent the same one back — probably stuck. Not read again; you decide.`
@@ -3269,10 +3791,19 @@ export const analyseIncomeDocument = async (
       // copy is declined, whatever the first one's decision was.
       const copiedGambling = lateGambling ?? prevFlags.find((f) => f.code === GAMBLING_FLAG) ?? null;
       const copiedReject = copiedGambling && canAsk ? await rejectForGambling(supabase, row.user_id, user) : null;
-      if (closedForGambling(copiedReject)) Object.assign(copied, { decision: 'declined', decided_at: new Date().toISOString(), decided_by: GAMBLING_DECIDED_BY, questions: null });
+      if (closedForGambling(copiedReject))
+         Object.assign(copied, {
+            decision: 'declined',
+            decided_at: new Date().toISOString(),
+            decided_by: GAMBLING_DECIDED_BY,
+            questions: null
+         });
       return finish(
          { ...copied, status: 'done', file_hashes: hashes, verdict: copiedVerdict, resend_reason: null },
-         `${VERDICT_LINE[copiedVerdict]}: ${note}${copiedReject ? `\n${copiedReject.line}` : ''}\n\n${(copied as { memo?: string | null }).memo ?? ''}`.slice(0, 3900)
+         `${VERDICT_LINE[copiedVerdict]}: ${note}${copiedReject ? `\n${copiedReject.line}` : ''}\n\n${(copied as { memo?: string | null }).memo ?? ''}`.slice(
+            0,
+            3900
+         )
       );
    }
 
@@ -3293,7 +3824,10 @@ export const analyseIncomeDocument = async (
       const message = err instanceof Error ? err.message : String(err);
       // A scanned PDF has no text to read — the borrower can fix that with screenshots.
       if (/scanned PDF/.test(message) && !fileWarnings) return askResend(unreadablePatch(message), 'scanned_pdf', message);
-      return finish({ ...unreadablePatch(`read failed: ${message}`), verdict: 'needs_review' }, `${VERDICT_LINE.needs_review}: AI couldn’t read it.${fileWarnings ? `\n${fileWarnings}` : ''}`);
+      return finish(
+         { ...unreadablePatch(`read failed: ${message}`), verdict: 'needs_review' },
+         `${VERDICT_LINE.needs_review}: AI couldn’t read it.${fileWarnings ? `\n${fileWarnings}` : ''}`
+      );
    }
    // document_scans on: keep the reader's whole output as a copy, in the background (never waited for, never
    // fails the check). Not for a Messenger photo dropped as not proof (its row is deleted). ID numbers are emptied
@@ -3318,7 +3852,10 @@ export const analyseIncomeDocument = async (
       // "not income" (wrong kind of screen) vs "unreadable" (right kind, can't read it) — the team line says which.
       const note = `${doc.doc_type === 'other' ? 'not income' : 'unreadable'}: ${doc.unreadable_reason ?? 'no reason given'}`;
       // Unasked and unreadable: they didn't send it as proof, so no "let's try again" — it's in their ticket.
-      if (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings }) || (unasked && !fileWarnings)) {
+      if (
+         quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings }) ||
+         (unasked && !fileWarnings)
+      ) {
          return await dropNotProof(doc.unreadable_reason ?? 'not a financial document', doc.institution ?? null);
       }
       keepCopy();
@@ -3330,7 +3867,9 @@ export const analyseIncomeDocument = async (
    }
    // Unasked: one payment receipt (a repayment screenshot) reads as a 1-row history; keep only what looks like proof.
    if (unasked && unaskedNotProof({ docType: doc.doc_type, rows: doc.transactions?.length ?? 0, fileWarnings: !!fileWarnings })) {
-      return await dropNotProof(`${doc.doc_type.replace(/_/g, ' ')} with ${doc.transactions?.length ?? 0} row(s) — looks like a receipt, not proof`);
+      return await dropNotProof(
+         `${doc.doc_type.replace(/_/g, ' ')} with ${doc.transactions?.length ?? 0} row(s) — looks like a receipt, not proof`
+      );
    }
    keepCopy();
    // Signs from the printed balance, before anything is counted (the copy above keeps the reader's own rows).
@@ -3359,11 +3898,21 @@ export const analyseIncomeDocument = async (
          .order('created_at', { ascending: false })
          .limit(8)
    ]);
-   const otherDocs = ((mine ?? []) as Array<{ extracted: Extracted | null }>).map((r) => r.extracted).filter((e): e is Extracted => !!e && Array.isArray(e.transactions));
+   const otherDocs = ((mine ?? []) as Array<{ extracted: Extracted | null }>)
+      .map((r) => r.extracted)
+      .filter((e): e is Extracted => !!e && Array.isArray(e.transactions));
    const loanCtx: LoanContext | null =
-      askedAmount != null ? { amount: askedAmount, total_repayment: askedRepay ?? askedAmount, due_date: row.requested_amount == null ? (loan?.due_date ?? null) : null } : null;
+      askedAmount != null
+         ? {
+              amount: askedAmount,
+              total_repayment: askedRepay ?? askedAmount,
+              due_date: row.requested_amount == null ? (loan?.due_date ?? null) : null
+           }
+         : null;
    // Their earlier payslips (not declined, no fake signs) can be the other half of this month.
-   const earlierSlips = ((mine ?? []) as Array<{ extracted: Extracted | null; decision: string | null; risk: string | null; verdict: string | null }>)
+   const earlierSlips = (
+      (mine ?? []) as Array<{ extracted: Extracted | null; decision: string | null; risk: string | null; verdict: string | null }>
+   )
       .filter((r) => r.extracted && r.decision !== 'declined' && r.risk !== 'red' && r.verdict !== 'resend')
       .map((r) => r.extracted as Extracted);
    // So can the payslips they sent in pre-screening (a screenshot of the same payslip counts once).
@@ -3398,7 +3947,10 @@ export const analyseIncomeDocument = async (
    // Gambling lines in the rows read: red, so it never approves by itself (also guarded below by name).
    const gambling = gamblingFlag(doc, merchants, [doc.holder_name, kyc?.full_name, user?.display_name]);
    if (gambling) flags.push(gambling);
-   const monthLine = month?.status === 'full' && month.count > 1 ? `\n🗓️ ${month.count} payslips added up: they cover a whole month. Gross ${month.gross ?? 'not read'}, net ${month.net ?? 'not read'}.` : '';
+   const monthLine =
+      month?.status === 'full' && month.count > 1
+         ? `\n🗓️ ${month.count} payslips added up: they cover a whole month. Gross ${month.gross ?? 'not read'}, net ${month.net ?? 'not read'}.`
+         : '';
    const memo = buildMemo(doc, metrics, flags) + monthLine;
    const risk = riskOf(flags);
    // A photo read that doesn't add up: no score and no AI opinion are made from numbers that can't be trusted.
@@ -3444,20 +3996,34 @@ export const analyseIncomeDocument = async (
             .not('ai_note', 'is', null)
             .order('created_at', { ascending: false })
             .limit(3);
-         aiNote = await writeDirection(apiKey, {
-            borrower: await borrowerContext(supabase, row.user_id),
-            earlier_opinions_on_this_borrower: (earlier ?? []).map((e: { created_at: string; ai_note: string }) => ({ on: e.created_at.slice(0, 10), said: e.ai_note })),
-            // In US dollars (the document is in its own currency; monthly_income_usd converts it).
-            loan_usd: loanCtx ? { amount: loanCtx.amount, repay: loanCtx.total_repayment, due: loanCtx.due_date ?? 'about 30 days after funding' } : null,
-            ...(loanCtx ? {} : { first_loan_if_none_asked_usd: FIRST_LOAN_USD }),
-            monthly_income_usd: monthlyIncomeUsd(doc, metrics),
-            monthly_income_stands_on: incomeBasis(doc, metrics),
-            pay: payPicture(doc, metrics, loanCtx),
-            document: { type: doc.doc_type, institution: doc.institution, period: [doc.period_start, doc.period_end], currency: doc.currency },
-            metrics,
-            checks: flags,
-            score
-         }, definitions);
+         aiNote = await writeDirection(
+            apiKey,
+            {
+               borrower: await borrowerContext(supabase, row.user_id),
+               earlier_opinions_on_this_borrower: (earlier ?? []).map((e: { created_at: string; ai_note: string }) => ({
+                  on: e.created_at.slice(0, 10),
+                  said: e.ai_note
+               })),
+               // In US dollars (the document is in its own currency; monthly_income_usd converts it).
+               loan_usd: loanCtx
+                  ? { amount: loanCtx.amount, repay: loanCtx.total_repayment, due: loanCtx.due_date ?? 'about 30 days after funding' }
+                  : null,
+               ...(loanCtx ? {} : { first_loan_if_none_asked_usd: FIRST_LOAN_USD }),
+               monthly_income_usd: monthlyIncomeUsd(doc, metrics),
+               monthly_income_stands_on: incomeBasis(doc, metrics),
+               pay: payPicture(doc, metrics, loanCtx),
+               document: {
+                  type: doc.doc_type,
+                  institution: doc.institution,
+                  period: [doc.period_start, doc.period_end],
+                  currency: doc.currency
+               },
+               metrics,
+               checks: flags,
+               score
+            },
+            definitions
+         );
       } catch (err) {
          console.error('income doc note failed', err);
       }
@@ -3465,7 +4031,11 @@ export const analyseIncomeDocument = async (
 
    // Story check (from the same AI reads): a team-only flag + its own named check. Never gates anything.
    if (aiNote?.mismatches.length) {
-      flags.push({ code: 'story_mismatch', severity: storyMismatchSeverity(aiNote.mismatches), detail: `Doesn't fit across their answers: ${aiNote.mismatches.join(' · ')}` });
+      flags.push({
+         code: 'story_mismatch',
+         severity: storyMismatchSeverity(aiNote.mismatches),
+         detail: `Doesn't fit across their answers: ${aiNote.mismatches.join(' · ')}`
+      });
    }
    if (aiNote) {
       checks.push({
@@ -3489,12 +4059,16 @@ export const analyseIncomeDocument = async (
       risk,
       score,
       checks,
-      ai_note: aiNote ? `${aiNote.direction} (${aiNote.votes.join(', ')}): ${aiNote.note}${aiNote.ask.length ? ` Ask: ${aiNote.ask.join(' ')}` : ''}` : null,
+      ai_note: aiNote
+         ? `${aiNote.direction} (${aiNote.votes.join(', ')}): ${aiNote.note}${aiNote.ask.length ? ` Ask: ${aiNote.ask.join(' ')}` : ''}`
+         : null,
       repay_chance: aiNote?.repayChance ?? null,
       repay_reasons: aiNote?.reasons.length ? aiNote.reasons : null,
       model: MODEL
    };
-   const checkLine = checks.map((c) => `${c.status === 'pass' ? '✅' : c.status === 'warn' ? '🟠' : c.status === 'skip' ? '⚪' : '🔴'} ${c.label}`).join('\n');
+   const checkLine = checks
+      .map((c) => `${c.status === 'pass' ? '✅' : c.status === 'warn' ? '🟠' : c.status === 'skip' ? '⚪' : '🔴'} ${c.label}`)
+      .join('\n');
    // A resend ask still shows the team everything that was read: checks, what the document is, income, flags.
    // Gambling lines → turned down automatically (incomeDocGambling.ts: a new person is rejected; an approved
    // borrower or anyone with a funded loan gets no new loans). Before any resend ask: they are not asked for more.
@@ -3527,13 +4101,23 @@ export const analyseIncomeDocument = async (
    // Every step, even when it approved itself (George 2026-11-21: payslips at each credit step): the
    // approval doesn't wait on the answers, they reach the team afterwards (reviewWithAnswers).
    // Not when they were just rejected for gambling: nothing more is asked of them.
-   const proofQuestions = doc.doc_type === 'payslip' && !rejectedNow ? payslipProofQuestions(country, { askHistory: !hasHistoryForPayday(doc, otherDocs) }) : [];
+   const proofQuestions =
+      doc.doc_type === 'payslip' && !rejectedNow
+         ? payslipProofQuestions(country, { askHistory: !hasHistoryForPayday(doc, otherDocs) })
+         : [];
    const aiQuestions =
       !autoApprove && !rejectedNow && risk !== 'red' && aiNote?.ask.length && Date.now() - startedAt < 100_000
          ? await borrowerQuestions(apiKey, aiNote.ask, {
               country,
-              document: { type: doc.doc_type, institution: doc.institution, currency: doc.currency, period: [doc.period_start, doc.period_end] },
-              rows: doc.transactions.slice(0, 60).map((t, i) => ({ row: `T${i + 1}`, date: t.date, description: t.description, amount: t.amount }))
+              document: {
+                 type: doc.doc_type,
+                 institution: doc.institution,
+                 currency: doc.currency,
+                 period: [doc.period_start, doc.period_end]
+              },
+              rows: doc.transactions
+                 .slice(0, 60)
+                 .map((t, i) => ({ row: `T${i + 1}`, date: t.date, description: t.description, amount: t.amount }))
            })
          : [];
    // A history and no paper that says the pay: the one fixed ask, red or not (not when it approved itself, and not
@@ -3543,7 +4127,9 @@ export const analyseIncomeDocument = async (
    // paper is left out too. Awaited only here, after the AI questions, so it never shortens their time budget.
    const payPapers = await papersRead;
    const paperInSend = payPapers.some(usablePaper);
-   const payPaperOn = payPaperAskOn(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === PAY_PAPER_ASK_SWITCH)?.value);
+   const payPaperOn = payPaperAskOn(
+      ((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === PAY_PAPER_ASK_SWITCH)?.value
+   );
    const payPaper =
       payPaperOn && canAsk && !autoApprove && verdict !== 'resend' && metrics.total_in > 0 && !paperInSend && needsPayPaper(doc, otherDocs)
          ? [payPaperQuestion(country)]
@@ -3568,16 +4154,16 @@ export const analyseIncomeDocument = async (
          ? '🚫 No new loans, automatically: gambling'
          : '🚫 Rejected automatically: gambling'
       : halfHold
-      ? `⏳ Waiting for the other payslip (${VERDICT_LINE[verdict]})`
-      : !autoApprove
-      ? VERDICT_LINE[verdict]
-      : stepAuto
-      ? `✅ Approved automatically ($${step!.min} step)`
-      : leanAuto
-        ? `✅ Approved automatically: AI said ${aiNote!.direction}`
-        : aiAuto
-        ? `✅ Approved automatically: every check passed, AI said lend ${aiNote!.votes.length}/${aiNote!.votes.length}, score ${score} ≥ ${aiRule!.minScore}, $${askedAmount} ≤ $${aiRule!.maxUsd}`
-        : VERDICT_LINE[verdict];
+        ? `⏳ Waiting for the other payslip (${VERDICT_LINE[verdict]})`
+        : !autoApprove
+          ? VERDICT_LINE[verdict]
+          : stepAuto
+            ? `✅ Approved automatically ($${step!.min} step)`
+            : leanAuto
+              ? `✅ Approved automatically: AI said ${aiNote!.direction}`
+              : aiAuto
+                ? `✅ Approved automatically: every check passed, AI said lend ${aiNote!.votes.length}/${aiNote!.votes.length}, score ${score} ≥ ${aiRule!.minScore}, $${askedAmount} ≤ $${aiRule!.maxUsd}`
+                : VERDICT_LINE[verdict];
    const result = await finish(
       {
          ...patch,
@@ -3632,14 +4218,20 @@ export const backfillBorrowerQuestions = async (supabase: SupabaseClient, id: st
       .eq('id', id)
       .maybeSingle();
    if (!row) return { ok: false, error: 'not found' };
-   const ask = String(row.ai_note ?? '').split(' Ask: ')[1]?.trim();
+   const ask = String(row.ai_note ?? '')
+      .split(' Ask: ')[1]
+      ?.trim();
    if (!ask) return { ok: true, skipped: 'no questions in the AI note' };
    const { data: user } = await supabase.from('users').select('market').eq('id', row.user_id).maybeSingle();
    const doc = row.extracted as Extracted | null;
    const questions = await borrowerQuestions(apiKey, [ask], {
       country: countryOf(user?.market, doc?.currency),
-      document: doc ? { type: doc.doc_type, institution: doc.institution, currency: doc.currency, period: [doc.period_start, doc.period_end] } : null,
-      rows: (doc?.transactions ?? []).slice(0, 60).map((t, i) => ({ row: `T${i + 1}`, date: t.date, description: t.description, amount: t.amount }))
+      document: doc
+         ? { type: doc.doc_type, institution: doc.institution, currency: doc.currency, period: [doc.period_start, doc.period_end] }
+         : null,
+      rows: (doc?.transactions ?? [])
+         .slice(0, 60)
+         .map((t, i) => ({ row: `T${i + 1}`, date: t.date, description: t.description, amount: t.amount }))
    });
    if (!dry && questions.length && !row.questions && !row.decision && row.verdict !== 'resend') {
       await supabase.from('income_documents').update({ questions }).eq('id', id).is('questions', null);
@@ -3662,35 +4254,46 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       .is('answers_reviewed_at', null)
       // Undecided, or approved by itself (a team decision closes the questions).
       .or('decision.is.null,decided_by.like.auto*')
-      .select('id, user_id, questions, answers, extracted, metrics, flags, checks, score, ai_note, requested_amount, requested_repay, created_at, decision, verdict')
+      .select(
+         'id, user_id, questions, answers, extracted, metrics, flags, checks, score, ai_note, requested_amount, requested_repay, created_at, decision, verdict'
+      )
       .maybeSingle();
    if (!claimed) return { ok: true, skipped: 'already reviewed or decided' };
    const questions = (claimed.questions ?? []) as BorrowerQuestion[];
    const pairs = pairAnswers(questions, (claimed.answers ?? []) as BorrowerAnswer[]);
    if (!pairs.length) return { ok: true, skipped: 'no questions' };
 
-   const [{ data: user, error: userError }, { data: chatRows }, { data: loan }, { data: leanSwitchRow }, { data: kyc }] = await Promise.all([
-      supabase.from('users').select('username, display_name, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at').eq('id', claimed.user_id).maybeSingle(),
-      // The team chat, the income_definitions setting (incomeDefinitions.ts) and the gambling list, in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, 'gambling_merchants']),
-      supabase
-         .from('loans')
-         .select('loan_amount, total_repayment_amount, due_date')
-         .eq('borrower_user_id', claimed.user_id)
-         .eq('repayment_status', 'Unpaid')
-         .order('created_at', { ascending: false })
-         .limit(1)
-         .maybeSingle(),
-      supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
-      supabase
-         .from('kyc_identities')
-         .select('full_name')
-         .eq('user_id', claimed.user_id)
-         .not('full_name', 'is', null)
-         .order('session_created_at', { ascending: false })
-         .limit(1)
-         .maybeSingle()
-   ]);
+   const [{ data: user, error: userError }, { data: chatRows }, { data: loan }, { data: leanSwitchRow }, { data: kyc }] = await Promise.all(
+      [
+         supabase
+            .from('users')
+            .select('username, display_name, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at')
+            .eq('id', claimed.user_id)
+            .maybeSingle(),
+         // The team chat, the income_definitions setting (incomeDefinitions.ts) and the gambling list, in one query.
+         supabase
+            .from('telegram_bot_settings')
+            .select('key, value')
+            .in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, 'gambling_merchants']),
+         supabase
+            .from('loans')
+            .select('loan_amount, total_repayment_amount, due_date')
+            .eq('borrower_user_id', claimed.user_id)
+            .eq('repayment_status', 'Unpaid')
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+         supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
+         supabase
+            .from('kyc_identities')
+            .select('full_name')
+            .eq('user_id', claimed.user_id)
+            .not('full_name', 'is', null)
+            .order('session_created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle()
+      ]
+   );
    const { chat, definitions } = chatAndDefinitions(chatRows);
    if (userError) console.error('income doc answers: user read failed', userError.message);
    const canAsk = canAskUnlessUnread(user, userError);
@@ -3703,9 +4306,14 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
 
    // Gambling lines in the rows (from the first read: no AI). A send graded before this check gets the flag now, so
    // the re-read hears it and it can't approve by itself. Flag and check only: its score and risk stay as saved.
-   const merchants = gamblingMerchantsFrom(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === 'gambling_merchants')?.value);
+   const merchants = gamblingMerchantsFrom(
+      ((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === 'gambling_merchants')?.value
+   );
    const savedGambling = ((claimed.flags ?? []) as Flag[]).find((f) => f.code === GAMBLING_FLAG) ?? null;
-   const newGambling = !savedGambling && doc && Array.isArray(doc.transactions) ? gamblingFlag(doc, merchants, [doc.holder_name, kyc?.full_name, user?.display_name]) : null;
+   const newGambling =
+      !savedGambling && doc && Array.isArray(doc.transactions)
+         ? gamblingFlag(doc, merchants, [doc.holder_name, kyc?.full_name, user?.display_name])
+         : null;
    if (newGambling) {
       const flags = [...((claimed.flags ?? []) as Flag[]), newGambling];
       const checks = [...((claimed.checks ?? []) as CheckSection[]).filter((c) => c.key !== GAMBLING_FLAG), gamblingCheck(newGambling)];
@@ -3718,7 +4326,11 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    // with the first read already ran it then.
    const gamblingReject = newGambling && canAsk ? await rejectForGambling(supabase, claimed.user_id, user) : null;
    if (closedForGambling(gamblingReject)) {
-      await supabase.from('income_documents').update({ decision: 'declined', decided_at: new Date().toISOString(), decided_by: GAMBLING_DECIDED_BY }).eq('id', id).is('decision', null);
+      await supabase
+         .from('income_documents')
+         .update({ decision: 'declined', decided_at: new Date().toISOString(), decided_by: GAMBLING_DECIDED_BY })
+         .eq('id', id)
+         .is('decision', null);
    }
 
    // The chat screenshot for a payslip (question p2): read its date and hold it against the pay period.
@@ -3743,21 +4355,39 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    if (apiKey && doc && metrics) {
       const amount = claimed.requested_amount != null ? Number(claimed.requested_amount) : loan ? Number(loan.loan_amount) : null;
       const repay = claimed.requested_repay != null ? Number(claimed.requested_repay) : loan ? Number(loan.total_repayment_amount) : null;
-      ai = await writeDirection(apiKey, {
-         borrower: await borrowerContext(supabase, claimed.user_id),
-         earlier_opinions_on_this_borrower: claimed.ai_note ? [{ on: String(claimed.created_at).slice(0, 10), said: claimed.ai_note }] : [],
-         loan_usd: amount != null ? { amount, repay: repay ?? amount, due: claimed.requested_amount == null ? (loan?.due_date ?? null) : 'about 30 days after funding' } : null,
-         ...(amount != null ? {} : { first_loan_if_none_asked_usd: FIRST_LOAN_USD }),
-         monthly_income_usd: monthlyIncomeUsd(doc, metrics),
-         monthly_income_stands_on: incomeBasis(doc, metrics),
-         pay: payPicture(doc, metrics, amount != null ? { total_repayment: repay ?? amount } : null),
-         document: { type: doc.doc_type, institution: doc.institution, period: [doc.period_start, doc.period_end], currency: doc.currency },
-         metrics,
-         checks: claimed.flags,
-         score: claimed.score,
-         their_answers_to_our_questions: pairs.map(({ question, answer }) => ({ question, answer })),
-         ...(source ? { payslip_chat_screenshot: { read: source.read, date_check: source.flag?.detail ?? null } } : {})
-      }, definitions).catch((err) => {
+      ai = await writeDirection(
+         apiKey,
+         {
+            borrower: await borrowerContext(supabase, claimed.user_id),
+            earlier_opinions_on_this_borrower: claimed.ai_note
+               ? [{ on: String(claimed.created_at).slice(0, 10), said: claimed.ai_note }]
+               : [],
+            loan_usd:
+               amount != null
+                  ? {
+                       amount,
+                       repay: repay ?? amount,
+                       due: claimed.requested_amount == null ? (loan?.due_date ?? null) : 'about 30 days after funding'
+                    }
+                  : null,
+            ...(amount != null ? {} : { first_loan_if_none_asked_usd: FIRST_LOAN_USD }),
+            monthly_income_usd: monthlyIncomeUsd(doc, metrics),
+            monthly_income_stands_on: incomeBasis(doc, metrics),
+            pay: payPicture(doc, metrics, amount != null ? { total_repayment: repay ?? amount } : null),
+            document: {
+               type: doc.doc_type,
+               institution: doc.institution,
+               period: [doc.period_start, doc.period_end],
+               currency: doc.currency
+            },
+            metrics,
+            checks: claimed.flags,
+            score: claimed.score,
+            their_answers_to_our_questions: pairs.map(({ question, answer }) => ({ question, answer })),
+            ...(source ? { payslip_chat_screenshot: { read: source.read, date_check: source.flag?.detail ?? null } } : {})
+         },
+         definitions
+      ).catch((err) => {
          console.error('income doc re-read failed', err);
          return null;
       });
@@ -3794,7 +4424,11 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    ) {
       const { data: won } = await supabase
          .from('income_documents')
-         .update({ decision: 'approved', decided_at: new Date().toISOString(), decided_by: `auto (AI ${ai.direction.toLowerCase()}, with their answers)` })
+         .update({
+            decision: 'approved',
+            decided_at: new Date().toISOString(),
+            decided_by: `auto (AI ${ai.direction.toLowerCase()}, with their answers)`
+         })
          .eq('id', id)
          .is('decision', null)
          .select('id')
@@ -3822,7 +4456,16 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       );
    }
    await postDiscord(
-      { embeds: [{ title: `💬 Answers — ${who}`, url: incomeDocUrl(id), description: `${text.slice(0, 3800)}\n${incomeDocUrl(id)}`, color: 0x6b55f7 }] },
+      {
+         embeds: [
+            {
+               title: `💬 Answers — ${who}`,
+               url: incomeDocUrl(id),
+               description: `${text.slice(0, 3800)}\n${incomeDocUrl(id)}`,
+               color: 0x6b55f7
+            }
+         ]
+      },
       { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
    ).catch(() => undefined);
    return { ok: true, direction: ai?.direction ?? null, approved: approvedNow };
@@ -3847,13 +4490,18 @@ export type LoanAskUser = {
    blocked_for_good_at?: string | null;
 };
 export const canAskForLoan = (user: LoanAskUser | null | undefined): boolean =>
-   !!user && user.loan_access_status !== 'rejected' && (user.account_status ?? 'active') === 'active' && user.loan_requests_blocked !== true && !user.blocked_for_good_at;
+   !!user &&
+   user.loan_access_status !== 'rejected' &&
+   (user.account_status ?? 'active') === 'active' &&
+   user.loan_requests_blocked !== true &&
+   !user.blocked_for_good_at;
 
 /**
  * The user read failed (an outage, a missing column): we can't tell, so things go on as before this check, except
  * that "send your request" is never promised (notifyIncomeDecision). A missing row is not a failed read. Pure.
  */
-export const canAskUnlessUnread = (user: LoanAskUser | null | undefined, readError: unknown): boolean => (readError ? true : canAskForLoan(user));
+export const canAskUnlessUnread = (user: LoanAskUser | null | undefined, readError: unknown): boolean =>
+   readError ? true : canAskForLoan(user);
 
 /** First line of the team's card for such a borrower's send. */
 export const BLOCKED_LINE = '🚫 Rejected / blocked borrower. Not approved automatically.';
@@ -3893,7 +4541,12 @@ export const decisionMessage = (kind: 'approved' | 'declined' | 'resend', reason
           };
 
 // The Messenger card under the text: its own line, so it doesn't repeat the text's title as a second bubble.
-const CARD_TITLE = { resend: 'When you have it, tap below 👇', declined: 'Send a different one 👇', approved: 'Open Moodeng 👇', toSend: 'Your request is waiting 👇' };
+const CARD_TITLE = {
+   resend: 'When you have it, tap below 👇',
+   declined: 'Send a different one 👇',
+   approved: 'Open Moodeng 👇',
+   toSend: 'Your request is waiting 👇'
+};
 
 /**
  * Tell the borrower on push, Messenger, Telegram and email (whichever they have): a decision or a
@@ -3901,12 +4554,18 @@ const CARD_TITLE = { resend: 'When you have it, tap below 👇', declined: 'Send
  * reached them — so a push-only send is visible and someone can message them by hand.
  */
 export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string, card?: { chat?: string; message?: number }) => {
-   const { data: row } = await supabase.from('income_documents').select('id, user_id, decision, decision_reason, verdict, resend_reason, loan_id').eq('id', id).maybeSingle();
+   const { data: row } = await supabase
+      .from('income_documents')
+      .select('id, user_id, decision, decision_reason, verdict, resend_reason, loan_id')
+      .eq('id', id)
+      .maybeSingle();
    const kind: 'approved' | 'declined' | 'resend' | null = row?.decision ?? (row?.verdict === 'resend' ? 'resend' : null);
    if (!row || !kind) return { ok: false, error: 'nothing to tell' };
    const { data: user, error: userError } = await supabase
       .from('users')
-      .select('id, chat_id, notif_account_activity, messenger_psid, email, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at')
+      .select(
+         'id, chat_id, notif_account_activity, messenger_psid, email, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at'
+      )
       .eq('id', row.user_id)
       .maybeSingle();
    if (userError) console.error('income decision: user read failed', userError.message);
@@ -3938,7 +4597,11 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
    }
    // A failed user read: told as before, but never "send your request" (we couldn't check they can).
    const { toSend } = incomeNotifyPlan({ kind, canAsk: canAsk && !userError, hasLoan: !!row.loan_id, idTrack, openRequests });
-   const msg = decisionMessage(kind, kind === 'resend' ? (RESEND_TEXT[row.resend_reason as ResendReason] ?? null) : row.decision_reason, toSend);
+   const msg = decisionMessage(
+      kind,
+      kind === 'resend' ? (RESEND_TEXT[row.resend_reason as ResendReason] ?? null) : row.decision_reason,
+      toSend
+   );
    const linkUrl = toSend ? APPLY_URL : DOCUMENTS_URL;
    let idSent = false;
    if (idTrack) {
@@ -3953,24 +4616,45 @@ export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string,
                 ? `Catatan tim: ${row.decision_reason}`
                 : null;
       const status = kind === 'approved' ? await loadIdStatus(supabase, row.user_id) : null;
-      idSent = await sendIdTelegram(supabase, row.user_id, kind === 'approved' ? 'income_approved' : kind === 'resend' ? 'income_resend' : 'income_declined', {
-         reason,
-         next: status?.next ?? null
-      });
+      idSent = await sendIdTelegram(
+         supabase,
+         row.user_id,
+         kind === 'approved' ? 'income_approved' : kind === 'resend' ? 'income_resend' : 'income_declined',
+         {
+            reason,
+            next: status?.next ?? null
+         }
+      );
    }
    // A locked PDF: the button opens /documents, where the password box is (never typed in chat).
-   const button = toSend ? 'Send my request' : kind === 'approved' ? 'Open Moodeng' : row.resend_reason === 'password_protected' ? 'Type the password' : 'Send again';
+   const button = toSend
+      ? 'Send my request'
+      : kind === 'approved'
+        ? 'Open Moodeng'
+        : row.resend_reason === 'password_protected'
+          ? 'Type the password'
+          : 'Send again';
    const sent: string[] = [];
 
    try {
-      const push = await sendPushToUser(supabase, row.user_id, () => ({ type: 'income_doc_decision', title: msg.title, body: msg.body, url: linkUrl, tag: 'income-doc' }), {
-         urgency: 'high'
-      });
+      const push = await sendPushToUser(
+         supabase,
+         row.user_id,
+         () => ({ type: 'income_doc_decision', title: msg.title, body: msg.body, url: linkUrl, tag: 'income-doc' }),
+         {
+            urgency: 'high'
+         }
+      );
       if (push.sent > 0) sent.push('push');
    } catch (err) {
       console.error('income decision push failed', err);
    }
-   const inChat = decisionMessage(kind, kind === 'resend' ? (RESEND_TEXT[row.resend_reason as ResendReason] ?? null) : row.decision_reason, toSend, true);
+   const inChat = decisionMessage(
+      kind,
+      kind === 'resend' ? (RESEND_TEXT[row.resend_reason as ResendReason] ?? null) : row.decision_reason,
+      toSend,
+      true
+   );
    const messenger = await sendMessengerMessage(user?.messenger_psid, {
       text: `${inChat.title}\n${inChat.body}`,
       card: { title: toSend ? CARD_TITLE.toSend : CARD_TITLE[kind], button: { title: button, url: linkUrl } }

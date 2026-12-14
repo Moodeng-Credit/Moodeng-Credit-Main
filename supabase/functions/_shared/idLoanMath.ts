@@ -107,7 +107,12 @@ const ceilCents = (usd: number) => Math.ceil(Math.round(usd * 1e6) / 1e4) / 100;
 
 /** USD still owed on a loan: rupiah left ÷ today's rate when pegged (else the USD left), rounded up to cents. */
 export const idUsdLeft = (
-   loan: { repay_idr?: number | string | null; repaid_idr?: number | string | null; total_repayment_amount?: number | string | null; repaid_amount?: number | string | null },
+   loan: {
+      repay_idr?: number | string | null;
+      repaid_idr?: number | string | null;
+      total_repayment_amount?: number | string | null;
+      repaid_amount?: number | string | null;
+   },
    rate: number | null | undefined
 ): { usd: number; idr: number | null } => {
    const repayIdr = Number(loan.repay_idr ?? NaN);
@@ -212,6 +217,8 @@ export const isIdQuestionText = (text: string | null | undefined): boolean => {
 
 /** Is this private-chat text a request for the menu? (/menu, bare /start, "menu", "pinjaman"). */
 export const isIdMenuText = (text: string | null | undefined): boolean => {
-   const t = String(text ?? '').trim().toLowerCase();
+   const t = String(text ?? '')
+      .trim()
+      .toLowerCase();
    return /^\/menu(@\w+)?$/.test(t) || /^\/start(@\w+)?$/.test(t) || t === 'menu' || t === 'pinjaman';
 };

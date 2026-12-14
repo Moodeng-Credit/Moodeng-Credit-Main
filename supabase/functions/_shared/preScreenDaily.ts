@@ -5,8 +5,8 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { CATCH_UP_DAYS, gaveUpRows, preScreenCatchUp } from './preScreenCatchUp.ts';
-import { bkk, loopOf } from './preScreenLoop.ts';
 import { preScreeningChat } from './preScreening.ts';
+import { bkk, loopOf } from './preScreenLoop.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 const DAY = 86_400_000;
@@ -84,7 +84,13 @@ export const messengerLine = (m: MessengerSender) =>
    `• ${m.name} — ${m.sent} photo/file${m.sent === 1 ? '' : 's'} at ${bkk(m.last)} · ${GOT[m.got]} · ${STANDING[m.standing]}\n  ${USER_ADMIN}${m.userId}`;
 
 const standing = (r: { status: string; team_decision?: string | null }) =>
-   r.team_decision === 'good' ? '✅ good fit' : r.team_decision === 'not_fit' ? '❌ not a fit' : r.status === 'graded' ? 'graded, waiting for ✅/❌' : r.status;
+   r.team_decision === 'good'
+      ? '✅ good fit'
+      : r.team_decision === 'not_fit'
+        ? '❌ not a fit'
+        : r.status === 'graded'
+          ? 'graded, waiting for ✅/❌'
+          : r.status;
 
 /** The message. Pure. */
 export const dailyText = (rows: DailyRow[], now: number, extras: DailyExtras = { older: [], gaveUp: [], caughtUp: [] }) => {
@@ -101,20 +107,40 @@ export const dailyText = (rows: DailyRow[], now: number, extras: DailyExtras = {
    out.push(
       missed.length
          ? `⚠️ Nobody decided yet (${missed.length}) — please ✅ / ❌:\n${missed
-              .map((r) => line(r, r.status === 'failed' ? ' · AI grade failed' : r.status === 'sent' ? ' · not graded yet' : loopOf(r.asks, r.score).stopped ? ` · ${loopOf(r.asks, r.score).stopped}` : ''))
+              .map((r) =>
+                 line(
+                    r,
+                    r.status === 'failed'
+                       ? ' · AI grade failed'
+                       : r.status === 'sent'
+                         ? ' · not graded yet'
+                         : loopOf(r.asks, r.score).stopped
+                           ? ` · ${loopOf(r.asks, r.score).stopped}`
+                           : ''
+                 )
+              )
               .join('\n')}`
          : '✅ Nobody missed — every finished pre-screening has a decision or is being asked on Messenger.'
    );
    const today = new Set(missed.map((r) => r.id));
    const gaveUp = extras.gaveUp;
    if (gaveUp.length)
-      out.push('', `🛑 The AI couldn't finish these (tried 3 times) — please check by hand (${gaveUp.length}):\n${gaveUp.map((r) => line(r as DailyRow, ` · ${r.status}`)).join('\n')}`);
+      out.push(
+         '',
+         `🛑 The AI couldn't finish these (tried 3 times) — please check by hand (${gaveUp.length}):\n${gaveUp.map((r) => line(r as DailyRow, ` · ${r.status}`)).join('\n')}`
+      );
    const stuck = new Set(gaveUp.map((r) => r.id));
    const older = extras.older.filter((r) => !today.has(r.id) && !stuck.has(r.id) && bucketOf(r, now) === 'missed');
    if (older.length)
-      out.push('', `⏳ Still undecided from earlier days (${older.length}):\n${older.map((r) => line(r, loopOf(r.asks, r.score).stopped ? ` · ${loopOf(r.asks, r.score).stopped}` : '')).join('\n')}`);
+      out.push(
+         '',
+         `⏳ Still undecided from earlier days (${older.length}):\n${older.map((r) => line(r, loopOf(r.asks, r.score).stopped ? ` · ${loopOf(r.asks, r.score).stopped}` : '')).join('\n')}`
+      );
    if (extras.caughtUp.length)
-      out.push('', `🔁 The AI picked these up again (${extras.caughtUp.length}):\n${extras.caughtUp.map((r) => line(r as DailyRow, ` · now ${standing(r)}`)).join('\n')}`);
+      out.push(
+         '',
+         `🔁 The AI picked these up again (${extras.caughtUp.length}):\n${extras.caughtUp.map((r) => line(r as DailyRow, ` · now ${standing(r)}`)).join('\n')}`
+      );
    const msgr = extras.messenger ?? [];
    if (msgr.length || extras.unlinkedSenders) {
       const notFiled = msgr.filter((m) => m.got === 'missed');
@@ -122,7 +148,9 @@ export const dailyText = (rows: DailyRow[], now: number, extras: DailyExtras = {
          '',
          `📎 Sent photos/files on Messenger today, no decision yet (${msgr.length}${notFiled.length ? `, ${notFiled.length} not picked up by the AI` : ''}):` +
             (msgr.length ? `\n${[...notFiled, ...msgr.filter((m) => m.got !== 'missed')].map(messengerLine).join('\n')}` : '') +
-            (extras.unlinkedSenders ? `\n+ ${extras.unlinkedSenders} sender${extras.unlinkedSenders === 1 ? '' : 's'} with no Moodeng account linked (see the Messenger inbox)` : '')
+            (extras.unlinkedSenders
+               ? `\n+ ${extras.unlinkedSenders} sender${extras.unlinkedSenders === 1 ? '' : 's'} with no Moodeng account linked (see the Messenger inbox)`
+               : '')
       );
    }
    if (asking.length) out.push('', `💬 The AI is still asking on Messenger (${asking.length}):\n${asking.map((r) => line(r)).join('\n')}`);
@@ -237,9 +265,20 @@ export async function messengerSenders(svc: SupabaseClient, now = Date.now()) {
          .in('user_id', ids)
          .gte('created_at', new Date(now - 14 * DAY).toISOString())
          .order('created_at', { ascending: false }),
-      svc.from('income_documents').select('user_id, created_at').in('user_id', ids).gte('created_at', new Date(now - DAY - 60_000).toISOString())
+      svc
+         .from('income_documents')
+         .select('user_id, created_at')
+         .in('user_id', ids)
+         .gte('created_at', new Date(now - DAY - 60_000).toISOString())
    ]);
-   type U = { id: string; facebook_name: string | null; display_name: string | null; username: string | null; created_at: string; user_role: string | null };
+   type U = {
+      id: string;
+      facebook_name: string | null;
+      display_name: string | null;
+      username: string | null;
+      created_at: string;
+      user_role: string | null;
+   };
    type P = { user_id: string; status: string; team_decision: string | null; created_at: string };
    const userOf = new Map(((users ?? []) as U[]).map((u) => [u.id, u]));
    const latest = new Map<string, P>();
@@ -251,7 +290,9 @@ export async function messengerSenders(svc: SupabaseClient, now = Date.now()) {
       const p = latest.get(g.userId);
       if (p?.team_decision) continue;
       const from = Date.parse(g.first) - 60_000;
-      const asDoc = ((docs ?? []) as Array<{ user_id: string; created_at: string }>).some((d) => d.user_id === g.userId && Date.parse(d.created_at) >= from);
+      const asDoc = ((docs ?? []) as Array<{ user_id: string; created_at: string }>).some(
+         (d) => d.user_id === g.userId && Date.parse(d.created_at) >= from
+      );
       // What we stored from Messenger: followup-* = a follow-up answer (even of a round that has closed since),
       // messenger-* with no document left = read and dropped as not proof (a support ticket).
       const stored = await storedSince(svc, g.userId, from);
@@ -269,7 +310,13 @@ export async function messengerSenders(svc: SupabaseClient, now = Date.now()) {
 
 /** Where their Messenger attachments ended up. Pure. */
 export const gotFrom = (asDoc: boolean, stored: string[]): MessengerSender['got'] =>
-   asDoc ? 'proof' : stored.some((n) => n.startsWith('followup-')) ? 'answer' : stored.some((n) => n.startsWith('messenger-')) ? 'not_proof' : 'missed';
+   asDoc
+      ? 'proof'
+      : stored.some((n) => n.startsWith('followup-'))
+        ? 'answer'
+        : stored.some((n) => n.startsWith('messenger-'))
+          ? 'not_proof'
+          : 'missed';
 
 /** File names (and folders) under income-docs/<user>/ created since `from`. */
 async function storedSince(svc: SupabaseClient, userId: string, from: number): Promise<string[]> {

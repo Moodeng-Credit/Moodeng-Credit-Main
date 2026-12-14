@@ -35,7 +35,15 @@ export const capInUse = async (svc: Svc, borrowerId: string, excludeLoanId: stri
       .eq('borrower_user_id', borrowerId)
       .in('loan_status', ['Requested', 'Lent']);
    if (error) throw new Error(error.message);
-   return ((data ?? []) as Array<{ id: string; loan_amount: number | null; loan_status: string; repayment_status: string | null; created_at: string }>)
+   return (
+      (data ?? []) as Array<{
+         id: string;
+         loan_amount: number | null;
+         loan_status: string;
+         repayment_status: string | null;
+         created_at: string;
+      }>
+   )
       .filter((l) => l.id !== excludeLoanId)
       .filter((l) => (l.loan_status === 'Requested' ? l.created_at > since : l.repayment_status !== 'Paid'))
       .reduce((sum, l) => sum + Number(l.loan_amount ?? 0), 0);
@@ -55,11 +63,24 @@ export const capStatus = async (svc: Svc, loanId: string, principal?: number | n
    const override = ov ? { reason: ov.reason, at: ov.overridden_at, by: ov.overridden_by, cap: ov.cap_usd } : null;
    const none = { capped: false, soft: false, cap: null, note: null, inUse: 0, amount, over: false, override };
    if (!loan.borrower_user_id) return none;
-   const { data: capRow } = await svc.from('borrower_loan_caps').select('cap_usd, note, soft').eq('user_id', loan.borrower_user_id).maybeSingle();
+   const { data: capRow } = await svc
+      .from('borrower_loan_caps')
+      .select('cap_usd, note, soft')
+      .eq('user_id', loan.borrower_user_id)
+      .maybeSingle();
    if (!capRow) return none;
    const cap = Number(capRow.cap_usd);
    const inUse = await capInUse(svc, loan.borrower_user_id, loan.id);
-   return { capped: true, soft: capRow.soft === true, cap, note: capRow.note ?? null, inUse, amount, over: inUse + amount > cap + 1e-9, override };
+   return {
+      capped: true,
+      soft: capRow.soft === true,
+      cap,
+      note: capRow.note ?? null,
+      inUse,
+      amount,
+      over: inUse + amount > cap + 1e-9,
+      override
+   };
 };
 
 /** Error text when funding must stop: over a hard cap and no override yet. Soft caps never block. */

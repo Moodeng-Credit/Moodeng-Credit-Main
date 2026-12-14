@@ -1,4 +1,5 @@
 import { assert, assertEquals, assertNotEquals } from 'jsr:@std/assert@1';
+
 import { streetKey } from './address.ts';
 
 Deno.test('Zone/Purok alone is not an address: different towns never match', () => {
@@ -17,8 +18,5 @@ Deno.test('same Zone in the same barangay and town still matches', () => {
 });
 
 Deno.test('Indonesian street + RT/RW keys are unchanged', () => {
-   assertEquals(
-      streetKey('Ciater Permai Blok D.3/17, 004/004, Ciater, Serpong, Provinsi Banten'),
-      'ciater permai blok d 3 17|004/004'
-   );
+   assertEquals(streetKey('Ciater Permai Blok D.3/17, 004/004, Ciater, Serpong, Provinsi Banten'), 'ciater permai blok d 3 17|004/004');
 });

@@ -11,7 +11,6 @@
 // below a threshold, per-user and global daily caps, every drip logged in gas_drips.
 //
 // Switch + knobs: telegram_bot_settings.openfort_self_gas (see 20261123100000_openfort_self_gas.sql).
-
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { logGasWalletNonce, supabaseTurnStore, takeTurn } from './gasWalletTurn.ts';
@@ -178,7 +177,8 @@ export const prepareGas = async (svc: SupabaseClient, userId: string): Promise<G
          .select('id', { count: 'exact', head: true })
          .eq('user_id', userId)
          .gte('created_at', since);
-      if ((userCount ?? 0) >= cfg.perUserDaily) return { mode: 'self', topped_up: false, reason: 'user_daily_cap', balance_wei: balance.toString() };
+      if ((userCount ?? 0) >= cfg.perUserDaily)
+         return { mode: 'self', topped_up: false, reason: 'user_daily_cap', balance_wei: balance.toString() };
       const { count: globalCount } = await svc.from('gas_drips').select('id', { count: 'exact', head: true }).gte('created_at', since);
       if ((globalCount ?? 0) >= cfg.globalDaily) {
          console.error('[selfGas] global daily drip cap reached');

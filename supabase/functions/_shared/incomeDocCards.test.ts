@@ -2,6 +2,7 @@ import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import {
    buildIncomeDocCallback,
+   CANNOT_REQUEST_LINE,
    INCOME_DOCS_ADMIN_URL,
    INCOME_REJECT_REASONS,
    incomeDocConfirmRows,
@@ -12,7 +13,6 @@ import {
    parseIncomeDocCallback,
    parseReasonPrompt,
    reachLine,
-   CANNOT_REQUEST_LINE,
    reasonPromptText
 } from './incomeDocCards.ts';
 

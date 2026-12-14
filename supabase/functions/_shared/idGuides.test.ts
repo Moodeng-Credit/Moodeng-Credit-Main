@@ -1,12 +1,15 @@
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { GUIDES, guideListScreen, guideStepScreen, parseGuidePhotoCommand } from './idGuides.ts';
+import { guideListScreen, GUIDES, guideStepScreen, parseGuidePhotoCommand } from './idGuides.ts';
 import { parseHelperReply } from './idHelper.ts';
 import { callbackFits, ID_GUIDE_KEYS, isIdQuestionText, parseIdBotCallback } from './idLoanMath.ts';
 import { cleanTelegramUsername, payoutCard } from './idWaltPayouts.ts';
 
 const callbacks = (keyboard: Array<Array<Record<string, unknown>>>) =>
-   keyboard.flat().filter((b) => typeof b.callback_data === 'string').map((b) => b.callback_data as string);
+   keyboard
+      .flat()
+      .filter((b) => typeof b.callback_data === 'string')
+      .map((b) => b.callback_data as string);
 
 Deno.test('every guide step: fits Telegram, both languages, back/next wired, help on every screen', () => {
    for (const key of ID_GUIDE_KEYS) {
@@ -25,7 +28,10 @@ Deno.test('every guide step: fits Telegram, both languages, back/next wired, hel
             }
             if (i > 1) assert(data.includes(`idg:${key}:${i - 1}`));
             if (i < n) assert(data.includes(`idg:${key}:${i + 1}`));
-            assert(s.keyboard.flat().some((b) => 'url' in b && String(b.url).includes('start=support')), 'help on every screen');
+            assert(
+               s.keyboard.flat().some((b) => 'url' in b && String(b.url).includes('start=support')),
+               'help on every screen'
+            );
          }
       }
    }
@@ -58,11 +64,14 @@ Deno.test('questions for the helper', () => {
 });
 
 Deno.test('helper replies: unsure / odd → hand off; never another @username or an address', () => {
-   assertEquals(parseHelperReply({ answer: 'Buka Walt lalu tekan Jual.', guide: 'cash', confident: true, handoff: false }, ['jimmymoodengcredit']), {
-      answer: 'Buka Walt lalu tekan Jual.',
-      guide: 'cash',
-      handoff: false
-   });
+   assertEquals(
+      parseHelperReply({ answer: 'Buka Walt lalu tekan Jual.', guide: 'cash', confident: true, handoff: false }, ['jimmymoodengcredit']),
+      {
+         answer: 'Buka Walt lalu tekan Jual.',
+         guide: 'cash',
+         handoff: false
+      }
+   );
    assert(parseHelperReply({ answer: 'Hmm', guide: null, confident: false }).handoff);
    assert(parseHelperReply({ answer: '', confident: true }).handoff);
    assertEquals(parseHelperReply({ answer: 'x', guide: 'evil', confident: true }).guide, null);
@@ -84,14 +93,24 @@ Deno.test('Telegram usernames for Walt Transfer', () => {
 
 Deno.test('payout card: amount + @username to copy, one ✅ Sent button that fits', () => {
    const card = payoutCard(
-      { id: '11111111-2222-3333-4444-555555555555', tracking_id: 'MC-1', borrower_user_id: 'u', loan_amount: 5, repay_idr: 110000, due_date: '2026-11-22T00:00:00.000Z' },
+      {
+         id: '11111111-2222-3333-4444-555555555555',
+         tracking_id: 'MC-1',
+         borrower_user_id: 'u',
+         loan_amount: 5,
+         repay_idr: 110000,
+         due_date: '2026-11-22T00:00:00.000Z'
+      },
       { telegram_username: 'budi_88', display_name: 'Budi', chat_id: 1, preferred_locale: null },
       'budi_88'
    );
    assertStringIncludes(card.text, 'send 5 USDT to @budi_88 by Walt Transfer');
    assertStringIncludes(card.text, 'NOT Withdraw');
    const copies = card.keyboard.flat().filter((b) => 'copy_text' in b) as Array<{ copy_text: { text: string } }>;
-   assertEquals(copies.map((c) => c.copy_text.text), ['@budi_88', '5']);
+   assertEquals(
+      copies.map((c) => c.copy_text.text),
+      ['@budi_88', '5']
+   );
    const data = callbacks(card.keyboard);
    assertEquals(data, ['idwp:11111111-2222-3333-4444-555555555555', 'idwx:11111111-2222-3333-4444-555555555555']);
    for (const d of data) {

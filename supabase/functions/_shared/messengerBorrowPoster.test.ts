@@ -12,7 +12,7 @@ Deno.test('poster goes out on its own 2+ minutes after connecting, not on top of
    assertEquals(posterDue(borrower, at('2026-10-15T15:00:00Z'), false), true);
 });
 
-Deno.test('not once Meta\'s 24h window may have closed', () => {
+Deno.test("not once Meta's 24h window may have closed", () => {
    assertEquals(posterDue(borrower, at('2026-10-16T09:30:00Z'), false), false);
 });
 

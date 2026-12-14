@@ -3,7 +3,8 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 /** What the Messenger / WhatsApp booking bots say to someone on hold. Never names who holds them. */
-export const HOLD_TEXT = "Not yet 🦛 We start with one borrower per home. Once the first one has repaid on time, we'll message you to book your call.";
+export const HOLD_TEXT =
+   "Not yet 🦛 We start with one borrower per home. Once the first one has repaid on time, we'll message you to book your call.";
 
 /** On hold right now (held and not let go). Fails open: a lookup error never blocks booking. */
 export async function isOnLinkedHold(svc: SupabaseClient, userId: string): Promise<boolean> {

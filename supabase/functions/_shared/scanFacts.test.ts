@@ -6,7 +6,14 @@ import type { Extracted } from './incomeDocs.ts';
 import { deductionKind, EMPTY_FACTS, isCashIn, monthOfText, scanFacts, senderOf, viaOf } from './scanFacts.ts';
 
 type Tx = Extracted['transactions'][number];
-const tx = (date: string, amount: number, description: string, source_text = ''): Tx => ({ date, amount, description, balance: null, page: 1, source_text });
+const tx = (date: string, amount: number, description: string, source_text = ''): Tx => ({
+   date,
+   amount,
+   description,
+   balance: null,
+   page: 1,
+   source_text
+});
 const doc = (over: Partial<Extracted>): Extracted => ({
    readable: true,
    unreadable_reason: null,
@@ -33,7 +40,10 @@ Deno.test('senderOf: the other party, original casing, no phone or reference; nu
    assertEquals(senderOf({ description: '', source_text: 'Aug 15 Received from ACME Trading +12,000.00 13,000.00' }), 'ACME Trading');
    assertEquals(senderOf({ description: 'Interest earned', source_text: '2026-11-30 Interest earned 12.50' }), null);
    assertEquals(senderOf({ description: '' }), null);
-   assertEquals(senderOf({ description: 'Received from ' + 'A Very Long Company Name Trading And General Merchandise Corporation' })?.length, 40);
+   assertEquals(
+      senderOf({ description: 'Received from ' + 'A Very Long Company Name Trading And General Merchandise Corporation' })?.length,
+      40
+   );
 });
 
 Deno.test('cash-ins: own money in, with the channel', () => {
@@ -51,7 +61,7 @@ Deno.test('cash-ins: own money in, with the channel', () => {
    assertEquals(viaOf('Cash in'), null);
 });
 
-Deno.test('a 3-month GCash history: top money in, cash-ins, senders by month, the payer\'s months', () => {
+Deno.test("a 3-month GCash history: top money in, cash-ins, senders by month, the payer's months", () => {
    const d = doc({
       transactions: [
          tx('2026-09-15', 8400, 'Received GCash from ACME Trading'),
@@ -86,7 +96,10 @@ Deno.test('a 3-month GCash history: top money in, cash-ins, senders by month, th
       { php: 2000, date: '2026-09-20', text: 'Cash In via 7-Eleven', via: '7-Eleven' }
    ]);
    assertEquals(f.senders[0], { sender: 'ACME Trading', total_php: 25200, count: 3, months: ['2026-09', '2026-10', '2026-11'] });
-   assertEquals(f.senders.map((s) => s.sender), ['ACME Trading', 'Juan Dela Cruz', 'Ana Reyes', 'Ben Cruz']);
+   assertEquals(
+      f.senders.map((s) => s.sender),
+      ['ACME Trading', 'Juan Dela Cruz', 'Ana Reyes', 'Ben Cruz']
+   );
    assertEquals(f.pay_sender, 'ACME Trading');
    assertEquals(f.months_with_pay, ['2026-09', '2026-10', '2026-11']);
    assertEquals(f.payslip, null);
@@ -94,11 +107,20 @@ Deno.test('a 3-month GCash history: top money in, cash-ins, senders by month, th
 });
 
 Deno.test('the account name given separately also marks own cash-ins', () => {
-   const d = doc({ holder_name: null, transactions: [tx('2026-11-02', 4000, 'Received from Maria Santos'), tx('2026-11-03', 1000, 'Received from Juan Dela Cruz')] });
+   const d = doc({
+      holder_name: null,
+      transactions: [tx('2026-11-02', 4000, 'Received from Maria Santos'), tx('2026-11-03', 1000, 'Received from Juan Dela Cruz')]
+   });
    assertEquals(scanFacts(d).cash_in.length, 0);
    const f = scanFacts(d, { holderName: 'Maria Santos' });
-   assertEquals(f.cash_in.map((c) => c.php), [4000]);
-   assertEquals(f.top_in.map((c) => c.sender), ['Juan Dela Cruz']);
+   assertEquals(
+      f.cash_in.map((c) => c.php),
+      [4000]
+   );
+   assertEquals(
+      f.top_in.map((c) => c.sender),
+      ['Juan Dela Cruz']
+   );
    assertEquals(f.pay_sender, null);
    assertEquals(f.months_with_pay, []);
 });
@@ -156,7 +178,16 @@ Deno.test('payslip without lines (setting off read): the block subtotals; hire d
    const d = doc({
       doc_type: 'payslip',
       fields: [{ key: 'date_hired', label: 'Date Hired', value: '2025-06-16', page: 1, source_text: 'Date Hired: 06/16/2025' }],
-      payslip: { employer: 'ACME Trading', gross_pay: 12000, total_deductions: 2800, net_pay: 9200, deduction_sections: [{ label: 'Government Deductions', amount: 1800 }, { label: 'Other Deductions', amount: 1000 }] }
+      payslip: {
+         employer: 'ACME Trading',
+         gross_pay: 12000,
+         total_deductions: 2800,
+         net_pay: 9200,
+         deduction_sections: [
+            { label: 'Government Deductions', amount: 1800 },
+            { label: 'Other Deductions', amount: 1000 }
+         ]
+      }
    });
    const f = scanFacts(d);
    assertEquals(f.payslip?.deductions, [
@@ -227,13 +258,24 @@ Deno.test('SSS contributions: employer, months, first and last', () => {
       fields: [
          { key: 'employer', label: 'Employer', value: 'ACME Trading', page: 1, source_text: 'Employer: ACME TRADING' },
          { key: 'sss_no', label: 'SS Number', value: '****5678', page: 1, source_text: '' },
-         ...['2026-01', '2026-02', '2026-03', '2026-05'].map((m) => ({ key: `contribution_${m}`, label: m, value: '1,350', page: 1, source_text: '' })),
+         ...['2026-01', '2026-02', '2026-03', '2026-05'].map((m) => ({
+            key: `contribution_${m}`,
+            label: m,
+            value: '1,350',
+            page: 1,
+            source_text: ''
+         })),
          { key: 'jun', label: 'Jun 2026', value: '1350', page: 1, source_text: '' }
       ]
    });
    assertEquals(scanFacts(d).sss, { employer: 'ACME Trading', months: 5, first: '2026-01', last: '2026-06' });
    // No month per field: the period the reader gave, counted inclusive.
-   assertEquals(scanFacts(doc({ doc_type: 'sss_contributions', period_start: '2025-11-01', period_end: '2026-02-28', fields: [] })).sss, { employer: null, months: 4, first: '2025-11', last: '2026-02' });
+   assertEquals(scanFacts(doc({ doc_type: 'sss_contributions', period_start: '2025-11-01', period_end: '2026-02-28', fields: [] })).sss, {
+      employer: null,
+      months: 4,
+      first: '2025-11',
+      last: '2026-02'
+   });
    assertEquals(monthOfText('October 2026'), '2026-10');
    assertEquals(monthOfText('10/2026'), '2026-10');
    assertEquals(monthOfText('2026/7'), '2026-07');
@@ -243,11 +285,20 @@ Deno.test('SSS contributions: employer, months, first and last', () => {
 Deno.test('odd input never throws', () => {
    assertEquals(scanFacts(null), EMPTY_FACTS);
    assertEquals(scanFacts(undefined), EMPTY_FACTS);
-   const weird = { transactions: [null, { amount: 'abc' }, { amount: 50, date: 7, description: null }], payslip: { deduction_lines: 'x' }, fields: 'no' } as unknown as Extracted;
+   const weird = {
+      transactions: [null, { amount: 'abc' }, { amount: 50, date: 7, description: null }],
+      payslip: { deduction_lines: 'x' },
+      fields: 'no'
+   } as unknown as Extracted;
    const f = scanFacts(weird);
    assertEquals(f.top_in, [{ php: 50, date: null, sender: null, text: '' }]);
    assertEquals(f.payslip?.deductions, []);
-   assertEquals(scanFacts({ doc_type: 'sss_contributions' } as unknown as Extracted).sss, { employer: null, months: 0, first: null, last: null });
+   assertEquals(scanFacts({ doc_type: 'sss_contributions' } as unknown as Extracted).sss, {
+      employer: null,
+      months: 0,
+      first: null,
+      last: null
+   });
    // Same input, same output.
    const d = doc({ transactions: [tx('2026-11-01', 100, 'Received from Ana Reyes')] });
    assertEquals(JSON.stringify(scanFacts(d)), JSON.stringify(scanFacts(d)));

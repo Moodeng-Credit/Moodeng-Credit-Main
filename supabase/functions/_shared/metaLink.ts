@@ -13,10 +13,17 @@
 //      when the signature was checked.
 // The confirmation itself goes through sendpulse-messenger-verify (via: 'meta'), so the code rules, the
 // one-account check, the team's "Facebook connected" card and the follow-ups are the same as ever.
-
 import { CONNECTED_BY_TIMING_TEXT } from './messengerStatusFollowUp.ts';
+import {
+   confirmedTypedCodes,
+   type MessageReadBack,
+   type MetaInboundEvent,
+   type OwnAppMode,
+   ownAppMode,
+   parseMetaWebhook,
+   verifyMetaSignature
+} from './metaInbound.ts';
 import { readMetaSecret, readPageMessage, sendPageText } from './metaMessenger.ts';
-import { confirmedTypedCodes, type MessageReadBack, type MetaInboundEvent, type OwnAppMode, ownAppMode, parseMetaWebhook, verifyMetaSignature } from './metaInbound.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -90,7 +97,9 @@ export const handleMetaInbound = async (rawBody: string, signatureHeader: string
       for (const code of codes) {
          const result = await deps.confirm(code, ev.psid, name);
          const fresh = Boolean(result.ok) && !result.already;
-         outcome.notes.push(`${tag(ev)}: ${fresh ? 'connected' : result.ok ? 'already connected' : `refused (${result.error ?? 'unknown'})`}`);
+         outcome.notes.push(
+            `${tag(ev)}: ${fresh ? 'connected' : result.ok ? 'already connected' : `refused (${result.error ?? 'unknown'})`}`
+         );
          if (!fresh) continue;
          outcome.linked++;
          // 'link': SendPulse's flow sees the same message and answers them. 'full': we answer.

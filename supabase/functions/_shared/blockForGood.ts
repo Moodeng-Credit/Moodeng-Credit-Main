@@ -119,7 +119,9 @@ export async function blockForGood(svc: SupabaseClient, userId: string, by: stri
       .eq('user_id', userId)
       .is('team_decision', null)
       .select('id');
-   const hiddenNote = (hidden ?? []).length ? `\n🙈 Their loan request${(hidden ?? []).length > 1 ? 's are' : ' is'} hidden from lenders.` : '';
+   const hiddenNote = (hidden ?? []).length
+      ? `\n🙈 Their loan request${(hidden ?? []).length > 1 ? 's are' : ' is'} hidden from lenders.`
+      : '';
    return { ok: true, summary: `${ghost.summary}${hiddenNote}`, closedPreScreening: (closed ?? []).length > 0 };
 }
 

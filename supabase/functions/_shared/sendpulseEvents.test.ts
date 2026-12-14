@@ -114,7 +114,12 @@ Deno.test('what the person wrote: platform text first, then last_message; attach
    const lastOnly = { ...subscribe, title: 'incoming_message', contact: { ...subscribe.contact, last_message: 'hello po' } };
    assertEquals(parseSendPulseEvents([lastOnly], NOW)[0].text, 'hello po');
 
-   const photo = { ...subscribe, title: 'incoming_message', contact: { ...subscribe.contact, last_message: null }, info: { message: { channel_data: { message: { attachments: [{ type: 'image' }] } } } } };
+   const photo = {
+      ...subscribe,
+      title: 'incoming_message',
+      contact: { ...subscribe.contact, last_message: null },
+      info: { message: { channel_data: { message: { attachments: [{ type: 'image' }] } } } }
+   };
    const [b] = parseSendPulseEvents([photo], NOW);
    assertEquals([b.text, b.hasAttachment], [null, true]);
    assertEquals(b.imageUrls, []); // no URL in that one
@@ -137,12 +142,21 @@ Deno.test('what the person wrote: platform text first, then last_message; attach
          }
       }
    };
-   assertEquals(parseSendPulseEvents([photos], NOW)[0].imageUrls, ['https://scontent.xx.fbcdn.net/v/a.jpg?x=1', 'https://scontent.xx.fbcdn.net/v/b.jpg?x=2']);
+   assertEquals(parseSendPulseEvents([photos], NOW)[0].imageUrls, [
+      'https://scontent.xx.fbcdn.net/v/a.jpg?x=1',
+      'https://scontent.xx.fbcdn.net/v/b.jpg?x=2'
+   ]);
    assertEquals(parseSendPulseEvents([photos], NOW)[0].fileUrls, []);
    // A PDF sent in the chat: type "file" (shape seen in messenger_contact_events, 2026-11-29).
    const pdf = {
       ...photos,
-      info: { message: { channel_data: { message: { attachments: [{ type: 'file', payload: { url: 'https://cdn.fbsbx.com/v/t59/statement.pdf?x=1', title: null } }] } } } }
+      info: {
+         message: {
+            channel_data: {
+               message: { attachments: [{ type: 'file', payload: { url: 'https://cdn.fbsbx.com/v/t59/statement.pdf?x=1', title: null } }] }
+            }
+         }
+      }
    };
    const parsed = parseSendPulseEvents([pdf], NOW)[0];
    assertEquals([parsed.fileUrls, parsed.imageUrls, parsed.hasAttachment], [['https://cdn.fbsbx.com/v/t59/statement.pdf?x=1'], [], true]);
@@ -152,7 +166,13 @@ Deno.test('what the person wrote: platform text first, then last_message; attach
       ...subscribe,
       title: 'incoming_message',
       contact: { ...subscribe.contact, last_message: 'https://scontent.xx.fbcdn.net/v/like.png' },
-      info: { message: { channel_data: { message: { attachments: [{ type: 'image', payload: { url: 'https://scontent.xx.fbcdn.net/v/s.png', sticker_id: id } }] } } } }
+      info: {
+         message: {
+            channel_data: {
+               message: { attachments: [{ type: 'image', payload: { url: 'https://scontent.xx.fbcdn.net/v/s.png', sticker_id: id } }] }
+            }
+         }
+      }
    });
    const [like] = parseSendPulseEvents([sticker('369239263222822')], NOW);
    assertEquals([like.text, like.hasAttachment, like.imageUrls], ['👍', false, []]);
@@ -169,7 +189,11 @@ Deno.test('what the person wrote: platform text first, then last_message; attach
    assertEquals(parseSendPulseEvents([menuTap], NOW)[0].isButtonTap, true);
    // Menu taps are postbacks (left to the SendPulse menu flow); a quick reply's tap is the button's text.
    assertEquals(parseSendPulseEvents([menuTap], NOW)[0].isPostback, true);
-   const quick = { ...subscribe, title: 'incoming_message', info: { message: { channel_data: { message: { text: '⭐ Tue 3 · 3:00 PM', quick_reply: { payload: 'x' } } } } } };
+   const quick = {
+      ...subscribe,
+      title: 'incoming_message',
+      info: { message: { channel_data: { message: { text: '⭐ Tue 3 · 3:00 PM', quick_reply: { payload: 'x' } } } } }
+   };
    const [q] = parseSendPulseEvents([quick], NOW);
    assertEquals([q.text, q.isButtonTap, q.isPostback], ['⭐ Tue 3 · 3:00 PM', true, false]);
 

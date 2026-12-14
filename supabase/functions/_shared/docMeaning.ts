@@ -11,17 +11,7 @@ export type DocRole = 'says' | 'lands' | 'record' | 'none';
 
 /** The claim ids (claims.ts CLAIM_IDS) a paper can move. */
 export type DocClaim =
-   | 'job'
-   | 'job_start'
-   | 'pay'
-   | 'pay_lands'
-   | 'payday'
-   | 'business'
-   | 'side_income'
-   | 'bills'
-   | 'debts'
-   | 'betting'
-   | 'gaming';
+   'job' | 'job_start' | 'pay' | 'pay_lands' | 'payday' | 'business' | 'side_income' | 'bills' | 'debts' | 'betting' | 'gaming';
 
 /** Every reader doc type (incomeDocs.ts Extracted doc_type), plus a certificate of employment and a bill. */
 export type DocMeaningType =

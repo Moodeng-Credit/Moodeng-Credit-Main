@@ -10,7 +10,12 @@ import { handleMetaInbound, type MetaLinkDeps, OWN_APP_CONNECTED_TEXT } from './
 const PAGE = '1148756028310286';
 const PSID = '36467993596124868';
 const post = (events: unknown[], lane = 'standby') => JSON.stringify({ object: 'page', entry: [{ id: PAGE, time: 1, [lane]: events }] });
-const typed = (text: string, mid = 'm_abc123def456', sender = PSID) => ({ sender: { id: sender }, recipient: { id: PAGE }, timestamp: 1765700000000, message: { mid, text } });
+const typed = (text: string, mid = 'm_abc123def456', sender = PSID) => ({
+   sender: { id: sender },
+   recipient: { id: PAGE },
+   timestamp: 1765700000000,
+   message: { mid, text }
+});
 
 const sign = async (body: string, secret: string) => {
    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -20,7 +25,12 @@ const sign = async (body: string, secret: string) => {
 
 type Calls = { settings: number; readBack: string[]; confirm: Array<[string, string, string | null]>; reply: Array<[string, string]> };
 
-const world = (opts: { mode: OwnAppMode; secret?: string; graph?: Record<string, { fromId: string; fromName: string; text: string }>; pending?: string[] }) => {
+const world = (opts: {
+   mode: OwnAppMode;
+   secret?: string;
+   graph?: Record<string, { fromId: string; fromName: string; text: string }>;
+   pending?: string[];
+}) => {
    const calls: Calls = { settings: 0, readBack: [], confirm: [], reply: [] };
    const pending = new Set(opts.pending ?? []);
    const deps: MetaLinkDeps = {
@@ -79,7 +89,11 @@ Deno.test('dry run: a typed code on standby links through our app, SendPulse not
 
 Deno.test("'full' also replies from our own app, once", async () => {
    const body = post([typed('MDNG-3D66AD')]);
-   const { deps, calls } = world({ mode: 'full', graph: { m_abc123def456: { fromId: PSID, fromName: 'T', text: 'MDNG-3D66AD' } }, pending: ['MDNG-3D66AD'] });
+   const { deps, calls } = world({
+      mode: 'full',
+      graph: { m_abc123def456: { fromId: PSID, fromName: 'T', text: 'MDNG-3D66AD' } },
+      pending: ['MDNG-3D66AD']
+   });
    await noNetwork(() => handleMetaInbound(body, null, deps));
    assertEquals(calls.reply, [[PSID, OWN_APP_CONNECTED_TEXT]]);
    // Meta redelivers the same post: the code is used up, so nothing more is said.
@@ -109,7 +123,11 @@ Deno.test('a forged post is not acted on: Meta does not confirm the message', as
    assertEquals((await noNetwork(() => handleMetaInbound(forged, null, unknown.deps))).linked, 0);
    assertEquals(unknown.calls.confirm, []);
    // A real message id borrowed from someone else's chat: Meta names the real sender, so no match.
-   const borrowed = world({ mode: 'full', pending: ['MDNG-3D66AD'], graph: { m_made_up_message_id: { fromId: PSID, fromName: 'T', text: 'MDNG-3D66AD' } } });
+   const borrowed = world({
+      mode: 'full',
+      pending: ['MDNG-3D66AD'],
+      graph: { m_made_up_message_id: { fromId: PSID, fromName: 'T', text: 'MDNG-3D66AD' } }
+   });
    assertEquals((await noNetwork(() => handleMetaInbound(forged, null, borrowed.deps))).linked, 0);
    assertEquals(borrowed.calls.confirm, []);
 });

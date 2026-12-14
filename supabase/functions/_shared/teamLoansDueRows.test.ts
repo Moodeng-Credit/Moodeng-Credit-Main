@@ -14,6 +14,9 @@ Deno.test('repost only for loans that were on the due list', () => {
 });
 
 Deno.test('two-payment loan counts when any part fell in the window', () => {
-   const schedule = [{ due: '2026-10-30', amount: 10 }, { due: '2026-11-20', amount: 10 }];
+   const schedule = [
+      { due: '2026-10-30', amount: 10 },
+      { due: '2026-11-20', amount: 10 }
+   ];
    assertEquals(wasOnDueList({ due_date: '2026-11-20T00:00:00Z', repayment_schedule: schedule }, now), true);
 });

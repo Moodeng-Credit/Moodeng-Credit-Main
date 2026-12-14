@@ -169,7 +169,12 @@ serve(async (req) => {
 
    // Idempotent: a retry for an already-recorded hash returns the existing row (own rows only).
    // Older rows may hold a mixed-case hash, so match case-insensitively.
-   const { data: existing } = await admin.from('withdrawals').select('id, borrower_user_id').ilike('tx_hash', txHash).limit(1).maybeSingle();
+   const { data: existing } = await admin
+      .from('withdrawals')
+      .select('id, borrower_user_id')
+      .ilike('tx_hash', txHash)
+      .limit(1)
+      .maybeSingle();
    if (existing) {
       if (existing.borrower_user_id !== callerId) return jsonResponse({ error: 'Transaction already recorded' }, 409);
       return jsonResponse({ withdrawalId: existing.id, duplicate: true });

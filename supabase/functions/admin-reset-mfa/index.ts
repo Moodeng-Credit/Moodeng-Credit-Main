@@ -76,15 +76,26 @@ const pregenerateInstantWallet = async (svc: Svc, actorId: string | null, userId
    let template: { chainId?: number; implementationType?: string; address?: string } | null = null;
    const recent = await openfort.accounts.list({ accountType: 'Smart Account', custody: 'User', chainType: 'EVM', limit: 100 });
    // deno-lint-ignore no-explicit-any
-   const acc = ((recent as any)?.data ?? []).find((a: any) => known.has(String(a.address).toLowerCase()) && a.smartAccount?.implementationType);
+   const acc = ((recent as any)?.data ?? []).find(
+      (a: any) => known.has(String(a.address).toLowerCase()) && a.smartAccount?.implementationType
+   );
    if (acc) {
-      template = { chainId: acc.chainId ?? acc.smartAccount?.chainId, implementationType: acc.smartAccount.implementationType, address: acc.address };
+      template = {
+         chainId: acc.chainId ?? acc.smartAccount?.chainId,
+         implementationType: acc.smartAccount.implementationType,
+         address: acc.address
+      };
    }
    if (!template?.chainId || !template.implementationType) {
       // Say what Openfort did return, so a wrong key and a changed response shape look different.
       const probe = await openfort.accounts.list({ limit: 3 }).catch((e: unknown) => ({ error: String(e) }));
       // deno-lint-ignore no-explicit-any
-      const sample = ((probe as any)?.data ?? []).map((a: any) => ({ type: a.accountType, custody: a.custody, chainId: a.chainId, impl: a.smartAccount?.implementationType }));
+      const sample = ((probe as any)?.data ?? []).map((a: any) => ({
+         type: a.accountType,
+         custody: a.custody,
+         chainId: a.chainId,
+         impl: a.smartAccount?.implementationType
+      }));
       return json(
          {
             error: 'could not read an existing Instant Wallet to copy its settings (wrong Openfort project key?)',
@@ -121,7 +132,12 @@ const pregenerateInstantWallet = async (svc: Svc, actorId: string | null, userId
    // (getStoredWalletProvider); leaving 'base_wallet' would keep sending them to Base Pay.
    const { error: userError } = await svc
       .from('users')
-      .update({ wallet_address: address, wallet_provider: 'openfort', wallet_connector_name: 'Openfort', wallet_chain_id: template.chainId })
+      .update({
+         wallet_address: address,
+         wallet_provider: 'openfort',
+         wallet_connector_name: 'Openfort',
+         wallet_chain_id: template.chainId
+      })
       .eq('id', userId);
 
    await svc.from('admin_audit_logs').insert({
@@ -146,7 +162,17 @@ const pregenerateInstantWallet = async (svc: Svc, actorId: string | null, userId
    // reach (see shieldRefile). File the copy the app can open before calling this done.
    const refileRes = await shieldRefile(svc, actorId, userId, false);
    const refile = (await refileRes.json().catch(() => null)) as { ok?: boolean } | null;
-   if (!refile?.ok) return json({ ok: false, address, previousWallet, error: 'wallet created but its recovery share could not be re-filed; run shield_refile', refile }, 502);
+   if (!refile?.ok)
+      return json(
+         {
+            ok: false,
+            address,
+            previousWallet,
+            error: 'wallet created but its recovery share could not be re-filed; run shield_refile',
+            refile
+         },
+         502
+      );
    return json({ ok: true, address, previousWallet, refiled: true });
 };
 
@@ -191,7 +217,12 @@ const shieldProbe = async (svc: Svc, userId: string) => {
    const shieldPost = async (path: string, authProvider: string, body: Record<string, unknown>) => {
       const res = await fetch(`https://shield.openfort.io/${path}`, {
          method: 'POST',
-         headers: { 'Content-Type': 'application/json', 'x-api-key': shieldApiKey, 'x-api-secret': shieldApiSecret, 'x-auth-provider': authProvider },
+         headers: {
+            'Content-Type': 'application/json',
+            'x-api-key': shieldApiKey,
+            'x-api-secret': shieldApiSecret,
+            'x-auth-provider': authProvider
+         },
          body: JSON.stringify(body)
       });
       return { status: res.status, body: await res.json().catch(() => null) };
@@ -201,12 +232,20 @@ const shieldProbe = async (svc: Svc, userId: string) => {
    const shield: Record<string, unknown> = {};
    for (const provider of ['openfort', 'custom']) {
       shield[`users:${provider}`] = await shieldPost('shares/encryption/user/bulk', provider, { user_ids: candidateUsers });
-      if (candidateRefs.length) shield[`refs:${provider}`] = await shieldPost('shares/encryption/reference/bulk', provider, { references: candidateRefs });
+      if (candidateRefs.length)
+         shield[`refs:${provider}`] = await shieldPost('shares/encryption/reference/bulk', provider, { references: candidateRefs });
    }
    return json({
       ok: true,
       ofUserIds,
-      accounts: accounts.map((a) => ({ id: a.id, wallet: a.wallet, address: a.address, ownerAddress: a.ownerAddress, recoveryMethod: a.recoveryMethod, details: a.recoveryMethodDetails ?? null })),
+      accounts: accounts.map((a) => ({
+         id: a.id,
+         wallet: a.wallet,
+         address: a.address,
+         ownerAddress: a.ownerAddress,
+         recoveryMethod: a.recoveryMethod,
+         details: a.recoveryMethodDetails ?? null
+      })),
       signers,
       shield
    });
@@ -222,7 +261,11 @@ const shieldProbe = async (svc: Svc, userId: string) => {
 // read the share as usr_…, file a copy under pla_… (no reference: the wallet iframe falls back to
 // the per-user lookup when the by-reference one misses), then remove the provider again.
 // Nothing is deleted. Key material is never returned or logged.
-const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64url = (bytes: Uint8Array) =>
+   btoa(String.fromCharCode(...bytes))
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '');
 const shieldRefile = async (svc: Svc, actorId: string | null, userId: string, dryRun: boolean) => {
    const { data: secretJson } = await svc.rpc('openfort_payout_secret');
    let secretKey = '';
@@ -250,7 +293,8 @@ const shieldRefile = async (svc: Svc, actorId: string | null, userId: string, dr
    if (!smart) return json({ error: 'no smart account found' }, 404);
    const walletId = String(smart.wallet);
    const reference: string | undefined = (await ofGet(`/v2/accounts/signer?address=${smart.ownerAddress}`))?.id;
-   if (!ofUserId.startsWith('usr_') || !walletId.startsWith('pla_') || !reference) return json({ error: 'unexpected ids', ofUserId, walletId, reference }, 409);
+   if (!ofUserId.startsWith('usr_') || !walletId.startsWith('pla_') || !reference)
+      return json({ error: 'unexpected ids', ofUserId, walletId, reference }, 409);
 
    const admin = { 'Content-Type': 'application/json', 'x-api-key': shieldApiKey, 'x-api-secret': shieldApiSecret };
    const shield = async (path: string, init: RequestInit) => {
@@ -271,8 +315,13 @@ const shieldRefile = async (svc: Svc, actorId: string | null, userId: string, dr
       message: r.body?.message ?? null
    });
    const bulk = async () =>
-      (await shield('shares/encryption/user/bulk', { method: 'POST', headers: { ...admin, 'x-auth-provider': 'openfort' }, body: JSON.stringify({ user_ids: [ofUserId, walletId] }) })).body
-         ?.encryption_types ?? null;
+      (
+         await shield('shares/encryption/user/bulk', {
+            method: 'POST',
+            headers: { ...admin, 'x-auth-provider': 'openfort' },
+            body: JSON.stringify({ user_ids: [ofUserId, walletId] })
+         })
+      ).body?.encryption_types ?? null;
 
    const before = await bulk();
    if (before?.[walletId]?.status === 'found') return json({ ok: true, already: true, walletId, ofUserId, reference, before });
@@ -281,7 +330,10 @@ const shieldRefile = async (svc: Svc, actorId: string | null, userId: string, dr
    // deno-lint-ignore no-explicit-any
    const existingCustom = ((providersBefore.body?.providers ?? []) as any[]).filter((p) => String(p.type).toLowerCase() === 'custom');
    if (providersBefore.status !== 200 || existingCustom.length) {
-      return json({ ok: false, step: 'providers', status: providersBefore.status, providers: providersBefore.body?.providers ?? null }, 409);
+      return json(
+         { ok: false, step: 'providers', status: providersBefore.status, providers: providersBefore.body?.providers ?? null },
+         409
+      );
    }
 
    const keyPair = await crypto.subtle.generateKey(
@@ -300,18 +352,39 @@ const shieldRefile = async (svc: Svc, actorId: string | null, userId: string, dr
       return `${head}.${payload}.${b64url(sig)}`;
    };
 
-   const added = await shield('project/providers', { method: 'POST', headers: admin, body: JSON.stringify({ providers: { custom: { pem, key_type: 'rsa' } } }) });
+   const added = await shield('project/providers', {
+      method: 'POST',
+      headers: admin,
+      body: JSON.stringify({ providers: { custom: { pem, key_type: 'rsa' } } })
+   });
    // deno-lint-ignore no-explicit-any
-   const customProviderId: string | undefined = ((added.body?.providers ?? []) as any[]).find((p) => String(p.type).toLowerCase() === 'custom')?.provider_id;
+   const customProviderId: string | undefined = ((added.body?.providers ?? []) as any[]).find(
+      (p) => String(p.type).toLowerCase() === 'custom'
+   )?.provider_id;
    if (!customProviderId) {
-      return json({ ok: false, step: 'add-provider', status: added.status, code: added.body?.code ?? null, message: added.body?.message ?? null, providers: added.body?.providers ?? null }, 502);
+      return json(
+         {
+            ok: false,
+            step: 'add-provider',
+            status: added.status,
+            code: added.body?.code ?? null,
+            message: added.body?.message ?? null,
+            providers: added.body?.providers ?? null
+         },
+         502
+      );
    }
 
    const result: Record<string, unknown> = { walletId, ofUserId, reference, address: smart.address, before };
    let ok = false;
    try {
       const source = await shield(`shares/${reference}`, {
-         headers: { 'x-api-key': shieldApiKey, 'x-auth-provider': 'custom', Authorization: `Bearer ${await signJwt(ofUserId)}`, 'x-encryption-part': encryptionShare }
+         headers: {
+            'x-api-key': shieldApiKey,
+            'x-auth-provider': 'custom',
+            Authorization: `Bearer ${await signJwt(ofUserId)}`,
+            'x-encryption-part': encryptionShare
+         }
       });
       result.source = shape(source);
       const secret: string | undefined = typeof source.body?.secret === 'string' ? source.body.secret : undefined;
@@ -319,7 +392,15 @@ const shieldRefile = async (svc: Svc, actorId: string | null, userId: string, dr
          const write = await shield('admin/preregister', {
             method: 'POST',
             headers: { ...admin, 'x-auth-provider': 'openfort', 'x-user-id': walletId, 'x-encryption-part': encryptionShare },
-            body: JSON.stringify({ secret, entropy: 'project', encryption_part: encryptionShare, encryption_session: '', reference: '', keychain_id: '', passkey_reference: null })
+            body: JSON.stringify({
+               secret,
+               entropy: 'project',
+               encryption_part: encryptionShare,
+               encryption_session: '',
+               reference: '',
+               keychain_id: '',
+               passkey_reference: null
+            })
          });
          result.write = { status: write.status, code: write.body?.code ?? null, message: write.body?.message ?? null };
          const after = await bulk();
@@ -345,7 +426,15 @@ const shieldRefile = async (svc: Svc, actorId: string | null, userId: string, dr
          target_table: 'users',
          target_id: userId,
          target_user_id: userId,
-         metadata: { wallet_id: walletId, openfort_user: ofUserId, reference, address: smart.address, ok, write: result.write ?? null, cleanup: result.cleanup ?? null }
+         metadata: {
+            wallet_id: walletId,
+            openfort_user: ofUserId,
+            reference,
+            address: smart.address,
+            ok,
+            write: result.write ?? null,
+            cleanup: result.cleanup ?? null
+         }
       });
    }
    return json({ ok, dryRun, ...result }, ok ? 200 : 502);
@@ -382,7 +471,7 @@ serve(async (req) => {
    }
 
    // ---- Input --------------------------------------------------------------------------------
-   const body = await req.json().catch(() => ({} as Record<string, unknown>));
+   const body = await req.json().catch(() => ({}) as Record<string, unknown>);
    const targetUserId = typeof body.userId === 'string' ? body.userId : null;
    if (!targetUserId) return json({ error: 'userId is required' }, 400);
 

@@ -3,8 +3,20 @@ import { assert, assertEquals, assertFalse, assertStringIncludes } from 'https:/
 import { answersText, countryOf, pairAnswers, parseBorrowerQuestions } from './incomeDocs.ts';
 import { docsReply, isAwaitedAnswer, isDocsKeyword, langOf, openQuestions, questionLine } from './messengerIncomeDocReply.ts';
 
-const Q1 = { id: 'q1', team: 'What was the 2.1M IDR deposit?', en: 'What was the Rp 2,100,000 on Nov 14 for?', local: 'Untuk apa Rp 2.100.000 tanggal 14 Nov?', kind: 'text' as const };
-const Q2 = { id: 'q2', team: 'Ask for a longer statement', en: 'Can you add 2 more months of history?', local: 'Bisa tambah riwayat 2 bulan lagi?', kind: 'file' as const };
+const Q1 = {
+   id: 'q1',
+   team: 'What was the 2.1M IDR deposit?',
+   en: 'What was the Rp 2,100,000 on Nov 14 for?',
+   local: 'Untuk apa Rp 2.100.000 tanggal 14 Nov?',
+   kind: 'text' as const
+};
+const Q2 = {
+   id: 'q2',
+   team: 'Ask for a longer statement',
+   en: 'Can you add 2 more months of history?',
+   local: 'Bisa tambah riwayat 2 bulan lagi?',
+   kind: 'file' as const
+};
 const doc = (over: Record<string, unknown> = {}) => ({
    id: 'd1',
    status: 'done',
@@ -30,7 +42,10 @@ Deno.test('language: menu English wins, then Indonesia, then fil', () => {
 });
 
 Deno.test('open questions skip answered ones', () => {
-   assertEquals(openQuestions(doc({ answers: [{ id: 'q1' }] })).map((q) => q.id), ['q2']);
+   assertEquals(
+      openQuestions(doc({ answers: [{ id: 'q1' }] })).map((q) => q.id),
+      ['q2']
+   );
 });
 
 Deno.test('question line: local text + files hint for a file question', () => {
@@ -68,10 +83,13 @@ Deno.test('borrower questions: cleaned, capped at 2, ids q1/q2', () => {
          { team: 'd', en: 'Three?' }
       ]
    });
-   assertEquals(out.map((q) => [q.id, q.en, q.kind]), [
-      ['q1', 'One?', 'text'],
-      ['q2', 'Two?', 'file']
-   ]);
+   assertEquals(
+      out.map((q) => [q.id, q.en, q.kind]),
+      [
+         ['q1', 'One?', 'text'],
+         ['q2', 'Two?', 'file']
+      ]
+   );
    assertEquals(parseBorrowerQuestions(null), []);
 });
 

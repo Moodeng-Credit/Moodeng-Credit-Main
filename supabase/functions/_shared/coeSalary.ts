@@ -12,9 +12,9 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { withToday } from './aiToday.ts';
-import { loadIncomeDefinitions, readerKeepsItsPrompt } from './incomeDefinitions.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
+import { loadIncomeDefinitions, readerKeepsItsPrompt } from './incomeDefinitions.ts';
 import { isLockedPdf } from './lockedPdfAsk.ts';
 
 const URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';

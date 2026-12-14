@@ -7,10 +7,10 @@
 import { botStage, type BotUserRow } from './botNextStep.ts';
 import { bookCall, listCallSlots } from './callBooking.ts';
 import { ID_WHATSAPP_USE_TELEGRAM_TEXT, isIdTrackUser } from './idTrack.ts';
+import { HOLD_TEXT } from './linkedHoldGate.ts';
 import { isKycVerified, needsPreKycGate } from './preKycGate.ts';
 import { sendWhatsAppText } from './sendpulse.ts';
 import { ENGLISH_REQUEST_NOTE, whatsappFirstApplies, whatsappFirstLocale, type WhatsAppFirstLocale } from './whatsappFirst.ts';
-import { HOLD_TEXT } from './linkedHoldGate.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -20,14 +20,7 @@ export const BOOKING_TIME_ZONE = 'Asia/Jakarta';
 const APP_URL = 'https://moodeng.app/continue?via=whatsapp';
 
 export type BookingWindow =
-   | 'today'
-   | 'tomorrow_morning'
-   | 'tomorrow_afternoon'
-   | 'tomorrow_evening'
-   | 'day2_morning'
-   | 'day2_afternoon'
-   | 'day2_evening'
-   | 'other';
+   'today' | 'tomorrow_morning' | 'tomorrow_afternoon' | 'tomorrow_evening' | 'day2_morning' | 'day2_afternoon' | 'day2_evening' | 'other';
 export const BOOKING_WINDOWS: BookingWindow[] = [
    'today',
    'tomorrow_morning',
@@ -71,7 +64,9 @@ const PARTS = { morning: [0, 12 * 60], afternoon: [12 * 60, 17 * 60], evening: [
 const localDay = (ms: number, timeZone = BOOKING_TIME_ZONE) =>
    new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
 const localMinutes = (ms: number, timeZone = BOOKING_TIME_ZONE) => {
-   const parts = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ms));
+   const parts = new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(
+      new Date(ms)
+   );
    const value = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
    return value('hour') * 60 + value('minute');
 };
@@ -100,7 +95,12 @@ export const formatCallTime = (iso: string, locale: WhatsAppFirstLocale) => {
       day: 'numeric',
       month: 'short'
    }).format(date);
-   const time = new Intl.DateTimeFormat('en-GB', { timeZone: BOOKING_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
+   const time = new Intl.DateTimeFormat('en-GB', {
+      timeZone: BOOKING_TIME_ZONE,
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23'
+   }).format(date);
    return `${day}, ${time} WIB`;
 };
 
@@ -120,8 +120,12 @@ const TEXT = {
       en: 'Please connect Facebook first (see the steps we sent earlier). Then reply JADWAL again.'
    },
    aboutFirst: {
-      id: 'Satu langkah lagi sebelum video call: ceritakan sedikit tentang dirimu di aplikasi (2 menit):\n' + APP_URL + '\nSetelah itu, balas JADWAL di sini.',
-      en: 'One step before the video call: tell us a little about yourself in the app (2 minutes):\n' + APP_URL + '\nThen reply JADWAL here.'
+      id:
+         'Satu langkah lagi sebelum video call: ceritakan sedikit tentang dirimu di aplikasi (2 menit):\n' +
+         APP_URL +
+         '\nSetelah itu, balas JADWAL di sini.',
+      en:
+         'One step before the video call: tell us a little about yourself in the app (2 minutes):\n' + APP_URL + '\nThen reply JADWAL here.'
    },
    noCallNeeded: {
       id: 'Kamu tidak perlu video call lagi. Lanjutkan di aplikasi Moodeng:\n' + APP_URL,
@@ -233,7 +237,10 @@ export const bookFromWindow = async (svc: Svc, contactId: string, rawWindow: str
    const slots = Array.isArray(listed.body.slots) ? (listed.body.slots as string[]) : [];
    const slot = pickSlot(slots, window, now);
    if (!slot) {
-      const nearest = slots.filter((s) => Date.parse(s) > now).sort((a, b) => Date.parse(a) - Date.parse(b)).slice(0, 3);
+      const nearest = slots
+         .filter((s) => Date.parse(s) > now)
+         .sort((a, b) => Date.parse(a) - Date.parse(b))
+         .slice(0, 3);
       await sendWhatsAppText(contactId, nearest.length ? nearestText(nearest, locale) : TEXT.other[locale]);
       return { ok: false, error: 'no_slot' };
    }

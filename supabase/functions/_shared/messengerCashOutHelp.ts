@@ -16,7 +16,7 @@
 // first loan gets one recommendation, GCrypto, and "Reply YES" for its steps. YES / OK / OO / GO / HOW,
 // or a whole-list reply like "1 2 3" (or "1 2 3 4"), count as "show me GCrypto" within the number window. Repeat
 // borrowers keep the menu. The steps' footers name the other ways (QR, GCrypto, PDAX), not numbers.
-import { sendMessengerMessage, type MessengerCard } from './sendpulse.ts';
+import { type MessengerCard, sendMessengerMessage } from './sendpulse.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -57,7 +57,13 @@ export const CASH_OUT_QUESTION_FIRST_FIL =
 
 /** The question after the funded message: one GCrypto recommendation on a first loan, the menu after. */
 export const cashOutQuestion = (lang: CashOutLang, firstLoan = false) =>
-   firstLoan ? (lang === 'fil' ? CASH_OUT_QUESTION_FIRST_FIL : CASH_OUT_QUESTION_FIRST) : lang === 'fil' ? CASH_OUT_QUESTION_FIL : CASH_OUT_QUESTION;
+   firstLoan
+      ? lang === 'fil'
+         ? CASH_OUT_QUESTION_FIRST_FIL
+         : CASH_OUT_QUESTION_FIRST
+      : lang === 'fil'
+        ? CASH_OUT_QUESTION_FIL
+        : CASH_OUT_QUESTION;
 
 // The funded card's second button.
 export const CASH_OUT_BUTTON = { title: '💸 How to cash out', url: CASH_OUT_URL };

@@ -157,19 +157,23 @@ export const copyProofFiles = (
    for (const f of files) byItem.set(f.item, [...(byItem.get(f.item) ?? []), f]);
    let holder: Promise<string | null> | null = null;
    return [...byItem.values()].map((group) =>
-      copyGeminiGraded({ scans: true, apiKey: Deno.env.get('DEEPSEEK_API_KEY'), files: group.map(({ name, mime, bytes }) => ({ name, mime, bytes })) }, read, (doc) => {
-         holder ??= loadAccountHolderName(supabase, row.user_id);
-         keepDocumentScan(supabase, {
-            userId: row.user_id,
-            preScreeningId: null,
-            origin: 'proof_request',
-            slot: row.id,
-            paths: group.map((f) => f.path),
-            doc,
-            holderName: holder,
-            bytes: group.map((f) => f.bytes)
-         });
-      })
+      copyGeminiGraded(
+         { scans: true, apiKey: Deno.env.get('DEEPSEEK_API_KEY'), files: group.map(({ name, mime, bytes }) => ({ name, mime, bytes })) },
+         read,
+         (doc) => {
+            holder ??= loadAccountHolderName(supabase, row.user_id);
+            keepDocumentScan(supabase, {
+               userId: row.user_id,
+               preScreeningId: null,
+               origin: 'proof_request',
+               slot: row.id,
+               paths: group.map((f) => f.path),
+               doc,
+               holderName: holder,
+               bytes: group.map((f) => f.bytes)
+            });
+         }
+      )
    );
 };
 
@@ -201,15 +205,26 @@ const postFollowupRead = async (
          }
          return;
       }
-      await supabase.from('proof_requests').update({ ai_read: { ...read, at: new Date().toISOString() } }).eq('id', row.id);
+      await supabase
+         .from('proof_requests')
+         .update({ ai_read: { ...read, at: new Date().toISOString() } })
+         .eq('id', row.id);
       const text = [`${WORRY_ICON[read.worry]} AI read of ${who}'s proof (not a decision)`, ...read.lines.map((l) => `• ${l}`)].join('\n');
       if (chatId) {
-         await sendTelegramMessage(chatId, text.slice(0, 3900), { inlineKeyboard: [[{ text: '👀 Review', url: ADMIN_URL }]] }).catch((err) =>
-            console.error('proof AI read ping failed', err)
+         await sendTelegramMessage(chatId, text.slice(0, 3900), { inlineKeyboard: [[{ text: '👀 Review', url: ADMIN_URL }]] }).catch(
+            (err) => console.error('proof AI read ping failed', err)
          );
       }
       await postDiscord(
-         { embeds: [{ title: `${WORRY_ICON[read.worry]} AI read — ${who}`, description: `${read.lines.join('\n').slice(0, 3800)}\n${ADMIN_URL}`, color: 0x6b55f7 }] },
+         {
+            embeds: [
+               {
+                  title: `${WORRY_ICON[read.worry]} AI read — ${who}`,
+                  description: `${read.lines.join('\n').slice(0, 3800)}\n${ADMIN_URL}`,
+                  color: 0x6b55f7
+               }
+            ]
+         },
          { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
       ).catch(() => undefined);
    } catch (err) {

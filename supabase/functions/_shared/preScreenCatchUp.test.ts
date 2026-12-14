@@ -1,7 +1,7 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { catchUpKind, type CatchUpRow, MAX_TRIES } from './preScreenCatchUp.ts';
-import { dailyText, type DailyRow, gotFrom } from './preScreenDaily.ts';
+import { type DailyRow, dailyText, gotFrom } from './preScreenDaily.ts';
 
 const MIN = 60_000;
 const NOW = Date.parse('2026-12-02T03:00:00Z');

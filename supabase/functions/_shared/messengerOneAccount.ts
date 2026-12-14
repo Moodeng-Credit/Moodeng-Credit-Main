@@ -2,7 +2,6 @@
 // whether another account already holds this Messenger contact; if so the person is told in Messenger, the
 // team hears about it once a day, and nothing is verified. The DB trigger keep_messenger_one_account is the
 // backstop for paths that don't ask.
-
 import { CONTINUE_URL } from './messengerStatusFollowUp.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
@@ -60,7 +59,8 @@ export const alertMessengerTaken = async (svc: Svc, userId: string, owner: Messe
          svc.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle()
       ]);
       const chat = (chatRow as { value?: string } | null)?.value;
-      if (chat) await sendTelegramMessage(chat, messengerTakenAlert(who, userId, owner, facebookName), { aboutUserIds: [userId, owner.user_id] });
+      if (chat)
+         await sendTelegramMessage(chat, messengerTakenAlert(who, userId, owner, facebookName), { aboutUserIds: [userId, owner.user_id] });
    } catch (err) {
       console.error('alertMessengerTaken failed', err instanceof Error ? err.message : err);
    }

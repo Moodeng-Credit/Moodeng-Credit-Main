@@ -13,8 +13,9 @@
 // screenshots of every page in the chat (askForScreenshots). Their other replies in the 2 days after the ask are
 // copied under the card.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { openLockedPdf, readIncomeProof, readPdfInfo } from './incomeDocs.ts';
+
 import { loadIncomeDefinitions } from './incomeDefinitions.ts';
+import { openLockedPdf, readIncomeProof, readPdfInfo } from './incomeDocs.ts';
 import { type Lang, langOf } from './messengerIncomeDocReply.ts';
 import { looksLikePasswordReply } from './pdfPasswordShape.ts';
 import { sendPushToUser } from './pushDelivery.ts';
@@ -107,7 +108,10 @@ export async function askForScreenshots(
    try {
       const message =
          where === 'site'
-            ? { text: TYPE_ON_SITE_TEXT[lang], card: { title: TYPE_ON_SITE_CARD[lang].title, button: { title: TYPE_ON_SITE_CARD[lang].button, url: DOCUMENTS_URL } } }
+            ? {
+                 text: TYPE_ON_SITE_TEXT[lang],
+                 card: { title: TYPE_ON_SITE_CARD[lang].title, button: { title: TYPE_ON_SITE_CARD[lang].button, url: DOCUMENTS_URL } }
+              }
             : { text: SCREENSHOTS_TEXT[lang] };
       const sent = await sendMessengerMessage(psid, message).catch(() => ({ ok: false }));
       if (!sent.ok) return false;
@@ -139,12 +143,18 @@ type PsRow = { id: string; name: string; user_id: string | null; team_decision?:
  */
 export async function askToUnlockPdf(svc: SupabaseClient, id: string): Promise<void> {
    try {
-      const { data } = await svc.from('pre_screenings').select('id, name, user_id, team_decision, team_card, grade').eq('id', id).maybeSingle();
+      const { data } = await svc
+         .from('pre_screenings')
+         .select('id, name, user_id, team_decision, team_card, grade')
+         .eq('id', id)
+         .maybeSingle();
       const row = data as PsRow | null;
       if (!row?.user_id || !row.grade?.pdf_locked || row.grade.pdf_unlock_asked_at || row.team_decision === 'not_fit') return;
       const card = row.team_card;
       const note = (text: string) =>
-         card?.chat && card.msg ? sendTelegramMessage(card.chat, text, { replyToMessageId: card.msg }).catch(() => undefined) : Promise.resolve(undefined);
+         card?.chat && card.msg
+            ? sendTelegramMessage(card.chat, text, { replyToMessageId: card.msg }).catch(() => undefined)
+            : Promise.resolve(undefined);
 
       const { data: user } = await svc.from('users').select('messenger_psid, preferred_locale, market').eq('id', row.user_id).maybeSingle();
       const u = user as { messenger_psid: string | null; preferred_locale: string | null; market: string | null } | null;
@@ -161,7 +171,9 @@ export async function askToUnlockPdf(svc: SupabaseClient, id: string): Promise<v
 
       const sent = await sendMessengerMessage(u?.messenger_psid, { text }).catch(() => ({ ok: false, reason: 'error' }));
       if (!sent.ok) {
-         await note(`🔒 Their proof of income is a password-locked PDF. Couldn’t message them on Messenger (${(sent as { reason?: string }).reason ?? 'failed'}) — send it yourself:\n\n${text}`);
+         await note(
+            `🔒 Their proof of income is a password-locked PDF. Couldn’t message them on Messenger (${(sent as { reason?: string }).reason ?? 'failed'}) — send it yourself:\n\n${text}`
+         );
          return;
       }
       await svc
@@ -204,7 +216,9 @@ export const passwordGuesses = (text: string): string[] => {
    const t = text.trim();
    const strip = (w: string) => w.replace(/^["'“”‘’`(]+|["'“”‘’`).,!?]+$/g, '');
    const after = t.match(/(?:password|pass|pw|pwd)\s*(?:is|ay|nya|:|-)?\s*(\S+)/i)?.[1];
-   const out = [t, after ? strip(after) : '', ...t.split(/\s+/).map(strip), ...t.split(/\s+/)].filter((w) => w.length >= 3 && w.length <= 64);
+   const out = [t, after ? strip(after) : '', ...t.split(/\s+/).map(strip), ...t.split(/\s+/)].filter(
+      (w) => w.length >= 3 && w.length <= 64
+   );
    return [...new Set(out)].slice(0, 8);
 };
 
@@ -244,9 +258,13 @@ export async function copyUnlockReply(svc: SupabaseClient, userId: string, text:
       if (!awaitingUnlock(row, Date.now()) || row!.grade?.pdf_unlocked_at) return;
       const card = row!.team_card;
       if (card?.chat && card.msg) {
-         await sendTelegramMessage(card.chat, `🔒 ${row!.name} replied after the locked-PDF ask (not a password):\n“${text.slice(0, 500)}”`, {
-            replyToMessageId: card.msg
-         }).catch(() => undefined);
+         await sendTelegramMessage(
+            card.chat,
+            `🔒 ${row!.name} replied after the locked-PDF ask (not a password):\n“${text.slice(0, 500)}”`,
+            {
+               replyToMessageId: card.msg
+            }
+         ).catch(() => undefined);
       }
    } catch (err) {
       console.error('locked pdf reply copy failed', err instanceof Error ? err.message : err);
@@ -267,7 +285,11 @@ const gradeAgain: Regrade = (svc, id, opts) =>
 export async function tryPdfPassword(svc: SupabaseClient, id: string, text: string, regradeWith: Regrade = gradeAgain) {
    // Only a text the gate hid may be tried (so a text that opens the file was never stored anywhere).
    if (!looksLikePasswordReply(text)) return { done: 'not_a_password' };
-   const { data } = await svc.from('pre_screenings').select('id, name, user_id, team_decision, team_card, grade, income_files').eq('id', id).maybeSingle();
+   const { data } = await svc
+      .from('pre_screenings')
+      .select('id, name, user_id, team_decision, team_card, grade, income_files')
+      .eq('id', id)
+      .maybeSingle();
    const row = data as (PsRow & { income_files: Array<{ path: string; name: string; mime: string }> | null }) | null;
    if (!row?.user_id || !passwordTriable(row, Date.now()) || row.grade?.pdf_unlocked_at) return { done: 'skip' };
    // ❌ already: still read the PDF for the team, but never message them (rejected is final).
@@ -276,7 +298,11 @@ export async function tryPdfPassword(svc: SupabaseClient, id: string, text: stri
       (row.income_files ?? []).map(async (f) => {
          const d = await svc.storage.from('pre-screenings').download(f.path);
          if (d.error || !d.data) return null;
-         return { name: f.name || f.path.split('/').pop() || 'file', mime: f.mime || d.data.type || 'application/pdf', bytes: new Uint8Array(await d.data.arrayBuffer()) };
+         return {
+            name: f.name || f.path.split('/').pop() || 'file',
+            mime: f.mime || d.data.type || 'application/pdf',
+            bytes: new Uint8Array(await d.data.arrayBuffer())
+         };
       })
    );
    const got = files.filter((f): f is NonNullable<typeof f> => !!f);
@@ -295,7 +321,9 @@ export async function tryPdfPassword(svc: SupabaseClient, id: string, text: stri
    const lang = langOf(u?.preferred_locale, u?.market);
    const card = row.team_card;
    const note = (t: string) =>
-      card?.chat && card.msg ? sendTelegramMessage(card.chat, t, { replyToMessageId: card.msg }).catch(() => undefined) : Promise.resolve(undefined);
+      card?.chat && card.msg
+         ? sendTelegramMessage(card.chat, t, { replyToMessageId: card.msg }).catch(() => undefined)
+         : Promise.resolve(undefined);
 
    if (!opened.length) {
       if (rejected) await note('🔒 What they sent didn’t open the PDF (they’re ❌, not messaged).');

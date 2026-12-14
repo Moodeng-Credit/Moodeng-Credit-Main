@@ -9,7 +9,6 @@
 // its edge function cap, so no function and no cron of its own. Independent of the book-call switch and of
 // its daytime hours. Sends through sendTelegramMessage with aboutUserIds, so the post gets the borrower's
 // Facebook line and is saved on their admin page like every other team post.
-
 import { getAdminChatId } from './loanAccess.ts';
 import { sendTelegramMessage } from './telegram.ts';
 

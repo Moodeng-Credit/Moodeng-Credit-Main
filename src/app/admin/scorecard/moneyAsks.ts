@@ -40,10 +40,13 @@ export function askRows(userId: string, goes: MoneyGoes | null): AskRow[] {
 const db = () => getSupabaseBrowserClient();
 
 /**
- * Store this person's questions: upsert the current ones, then remove unanswered ones no longer asked about.
+ * Store this person's questions: upsert the current ones, then remove unanswered ones no longer asked about
+ * (only when there is a money history to go by).
  * Never throws: true when stored, false when not (the table not there yet, or no connection).
  */
 export async function syncMoneyAsks(userId: string, goes: MoneyGoes | null): Promise<boolean> {
+   // No money history worked out (none stored, or it could not be read this time): leave the questions as they are.
+   if (!goes) return true;
    try {
       const rows = askRows(userId, goes);
       if (rows.length) {

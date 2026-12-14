@@ -42,17 +42,39 @@ Deno.test('payday pay: a payday with no deposit counts as none, unless the state
 
 Deno.test('payday pay: a ₱1,000+ transfer near a payday counts when the pay itself is missing', () => {
    // Without the Nov 30 pay, the ₱1,170 on Dec 1 is the biggest deposit in that payday's window.
-   assertEquals(paydayPayPhp(rows.filter((r) => r.date !== '2026-11-30'), '2026-11-01', '2026-12-01', 'd1530'), 17981);
+   assertEquals(
+      paydayPayPhp(
+         rows.filter((r) => r.date !== '2026-11-30'),
+         '2026-11-01',
+         '2026-12-01',
+         'd1530'
+      ),
+      17981
+   );
 });
 
 Deno.test('payday pay: small deposits are not pay; nothing on any payday is no figure', () => {
-   assertEquals(paydayPayPhp([{ date: '2026-11-15', amount: 600 }, { date: '2026-11-30', amount: 900 }], '2026-11-01', '2026-11-30', 'd1530'), null);
+   assertEquals(
+      paydayPayPhp(
+         [
+            { date: '2026-11-15', amount: 600 },
+            { date: '2026-11-30', amount: 900 }
+         ],
+         '2026-11-01',
+         '2026-11-30',
+         'd1530'
+      ),
+      null
+   );
    assertEquals(paydayPayPhp([{ date: '2026-11-08', amount: 9000 }], '2026-11-01', '2026-11-30', 'd1530'), null);
    assertEquals(paydayPayPhp([], null, null, 'end'), null);
 });
 
 Deno.test('payday pay: one deposit counts for one payday only', () => {
    // Feb 15 and Feb 28 are 13 days apart; a deposit on the 21st is near neither. A deposit on the 26th is near the 28th only.
-   const feb = [{ date: '2027-02-14', amount: 9000 }, { date: '2027-02-26', amount: 9000 }];
+   const feb = [
+      { date: '2027-02-14', amount: 9000 },
+      { date: '2027-02-26', amount: 9000 }
+   ];
    assertEquals(paydayPayPhp(feb, '2027-02-01', '2027-02-28', 'd1530'), 18000);
 });

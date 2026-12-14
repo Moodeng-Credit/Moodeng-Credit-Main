@@ -1,7 +1,6 @@
 // Shared bits for the borrower video call: time formatting, the Messenger "✅ I'll be there"
 // confirm link, and the booked / reminder messages. Used by calcom-round-robin (on booking),
 // video-call-reminders (cron) and video-call-confirm (the button's target).
-
 import { type MessengerCard, sendMessengerMessage } from './sendpulse.ts';
 
 const SUPABASE_URL = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/$/, '');
@@ -30,7 +29,8 @@ const CHANGE_TIME = '🔄 Change time';
 export const buildChangeTimeUrl = (bookingUid: string, contactId: string) =>
    `${SUPABASE_URL}/functions/v1/video-call-confirm?change=${encodeURIComponent(bookingUid)}&c=${encodeURIComponent(contactId)}`;
 
-export type ChangeTimeTarget = { kind: 'reschedule'; uid: string } | { kind: 'rebook' } | { kind: 'rejected' } | { kind: 'card'; uid: string };
+export type ChangeTimeTarget =
+   { kind: 'reschedule'; uid: string } | { kind: 'rebook' } | { kind: 'rejected' } | { kind: 'card'; uid: string };
 
 type ChangeTimeUser = { video_call_booking_uid?: string | null; video_call_starts_at?: string | null; loan_access_status?: string | null };
 
@@ -102,7 +102,12 @@ export const formatCallTimeForTeam = (iso: string, borrowerZone?: string | null)
 const callCard = (title: string, u: CallUser, opts: { confirm?: boolean; calendar?: boolean } = {}): MessengerCard | undefined => {
    const confirm = opts.confirm === true && !u.video_call_confirmed_at && u.video_call_confirm_token;
    const change = u.video_call_booking_uid
-      ? { title: CHANGE_TIME, url: u.messenger_psid ? buildChangeTimeUrl(u.video_call_booking_uid, u.messenger_psid) : buildRescheduleUrl(u.video_call_booking_uid) }
+      ? {
+           title: CHANGE_TIME,
+           url: u.messenger_psid
+              ? buildChangeTimeUrl(u.video_call_booking_uid, u.messenger_psid)
+              : buildRescheduleUrl(u.video_call_booking_uid)
+        }
       : null;
    if (confirm) {
       return {
@@ -139,12 +144,13 @@ type CallUser = {
 
 // Told at booking (and when the call moves): the ✅ button only comes 1h before, and skipping it
 // cancels the call. The borrower page (ConnectStep) says the same.
-const CONFIRM_NOTICE = "⚠️ 1 hour before, we'll message you here with a ✅ I'll be there button. Tap it to confirm you'll have your ID and video on, or the call is cancelled.\n📅 Tap Add to calendar below so your phone reminds you too.";
+const CONFIRM_NOTICE =
+   "⚠️ 1 hour before, we'll message you here with a ✅ I'll be there button. Tap it to confirm you'll have your ID and video on, or the call is cancelled.\n📅 Tap Add to calendar below so your phone reminds you too.";
 
 // Messenger only lets us write for 24h after their last message. A call further away than that
 // needs them to reply to the day-before reminder, or the 1h ✅ ask can't reach them (2026-11-16: a
 // 10:00 call booked 34h ahead got nothing, and Emma waited for nobody).
-const REPLY_OK_NOTICE = '📩 The day before, we\'ll remind you here. Reply OK to it, so Messenger lets us send your ✅ button.';
+const REPLY_OK_NOTICE = "📩 The day before, we'll remind you here. Reply OK to it, so Messenger lets us send your ✅ button.";
 const NEEDS_REPLY_MS = 23 * 60 * 60 * 1000;
 const needsReplyOk = (startsAt: string) => Date.parse(startsAt) - Date.now() > NEEDS_REPLY_MS;
 
@@ -160,7 +166,7 @@ export const bookedMessengerText = (u: CallUser & { video_call_starts_at: string
    // Short and friendly (George, 2026-10-29): the old version read like a compliance notice.
    return (
       `📅 You're booked! 15-min video call with ${withWhom}\n🗓️ ${when}\n${link}\n\n` +
-      'Bring 🪪 your original ID or passport and 📷 camera on. That\'s it!\n\n' +
+      "Bring 🪪 your original ID or passport and 📷 camera on. That's it!\n\n" +
       `${CONFIRM_NOTICE}\n${needsReplyOk(u.video_call_starts_at) ? `${REPLY_OK_NOTICE}\n` : ''}\n` +
       (offerQuestions ? '💬 Help Emma get ready: type QUESTIONS for a few quick ones (2 min).\n\n' : '') +
       (lessonLine ? `${lessonLine}\n\n` : '') +
@@ -180,7 +186,8 @@ export const sendBookedMessenger = (u: CallUser, offerQuestions = false, lessonL
 // number for can reply with one and get the call texted to them (messengerBookingBot.handleReminderNumber).
 export const TEXT_REMINDER_ASK =
    '📱 Want a TEXT REMINDER 1 hour before your call?\n\nReply with just your mobile number, like 0917 123 4567.';
-export const sendTextReminderAsk = (u: Pick<CallUser, 'messenger_psid'>) => sendMessengerMessage(u.messenger_psid, { text: TEXT_REMINDER_ASK });
+export const sendTextReminderAsk = (u: Pick<CallUser, 'messenger_psid'>) =>
+   sendMessengerMessage(u.messenger_psid, { text: TEXT_REMINDER_ASK });
 
 // The call moved (the borrower or the team rescheduled it on Cal.com): the new time, the join link,
 // and the ✅ / 🔄 card again (the move cleared their "I'll be there").
@@ -255,7 +262,12 @@ export const sendConfirmedMessenger = (u: CallUser) => {
 // moodeng.app/game/CODE with CODE = the call's start time in seconds, base 36 (≈ moodeng.app/game/tm8x3k),
 // for the page's countdown. No Zoom link in it: the same message has one, and signed in the page reads theirs.
 export const buildWaitGameUrl = (u: Pick<CallUser, 'video_call_starts_at' | 'video_call_join_url'>) => {
-   const site = (Deno.env.get('VITE_SITE_URL') ?? Deno.env.get('MOODENG_APP_URL') ?? Deno.env.get('SITE_URL') ?? 'https://moodeng.app').replace(/\/$/, '');
+   const site = (
+      Deno.env.get('VITE_SITE_URL') ??
+      Deno.env.get('MOODENG_APP_URL') ??
+      Deno.env.get('SITE_URL') ??
+      'https://moodeng.app'
+   ).replace(/\/$/, '');
    const at = u.video_call_starts_at ? Date.parse(u.video_call_starts_at) : Number.NaN;
    return Number.isFinite(at) ? `${site}/game/${Math.floor(at / 1000).toString(36)}` : `${site}/game`;
 };

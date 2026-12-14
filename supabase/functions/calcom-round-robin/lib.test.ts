@@ -1,30 +1,30 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import {
-   DAILY_CALL_CAP,
-   dropFullHostDays,
-   hostDayIsFull,
-   blockedDays,
    bangkokDay,
+   blockedDays,
    bookingCooldownUntil,
    calendlyToCalSchedule,
    clusterSlots,
+   DAILY_CALL_CAP,
    dayIsFull,
    dropBusySlots,
+   dropFullHostDays,
    dropMorningAfterLateNight,
+   hostDayIsFull,
    hostsFreeAt,
-   pinnedHostAway,
    isGoodCallTime,
+   isZoomJoinUrl,
    mergeSlots,
    orderHostsToTry,
+   pinnedHostAway,
    preferHost,
    preferSoonSlots,
    recheckRange,
    teamGuests,
+   ZOOM_PAUSE_MS,
    zoomFallbackWarning,
-   isZoomJoinUrl,
-   zoomPaused,
-   ZOOM_PAUSE_MS
+   zoomPaused
 } from './lib.ts';
 
 Deno.test('mergeSlots unions hosts, de-dupes by instant, and sorts', () => {
@@ -122,8 +122,22 @@ Deno.test('teamGuests invites every other cofounder, never the host or the borro
 Deno.test('calendlyToCalSchedule groups weekly hours and keeps only upcoming one-off days', () => {
    const rules = [
       { type: 'wday', wday: 'sunday', intervals: [{ from: '20:00', to: '23:00' }] },
-      { type: 'wday', wday: 'monday', intervals: [{ from: '11:00', to: '15:00' }, { from: '20:00', to: '23:00' }] },
-      { type: 'wday', wday: 'friday', intervals: [{ from: '11:00', to: '15:00' }, { from: '21:30', to: '24:00' }] },
+      {
+         type: 'wday',
+         wday: 'monday',
+         intervals: [
+            { from: '11:00', to: '15:00' },
+            { from: '20:00', to: '23:00' }
+         ]
+      },
+      {
+         type: 'wday',
+         wday: 'friday',
+         intervals: [
+            { from: '11:00', to: '15:00' },
+            { from: '21:30', to: '24:00' }
+         ]
+      },
       { type: 'date', date: '2026-10-01', intervals: [] },
       { type: 'date', date: '2026-11-02', intervals: [] },
       { type: 'date', date: '2026-11-03', intervals: [{ from: '12:00', to: '13:00' }] }
@@ -156,12 +170,34 @@ Deno.test('bangkokDay counts days in Bangkok time, not UTC', () => {
 // Free times every 15 min, 10:00–17:45 Bangkok on Oct 29.
 const dayOfSlots = (day = '2026-10-29', from = 10, to = 18) => {
    const out: string[] = [];
-   for (let h = from; h < to; h += 1) for (const m of ['00', '15', '30', '45']) out.push(`${day}T${String(h).padStart(2, '0')}:${m}:00+07:00`);
+   for (let h = from; h < to; h += 1)
+      for (const m of ['00', '15', '30', '45']) out.push(`${day}T${String(h).padStart(2, '0')}:${m}:00+07:00`);
    return out;
 };
 
 Deno.test('a day with 20 calls is full: no times offered, and booking it is refused', () => {
-   const booked = ['08:00', '08:15', '08:30', '08:45', '09:00', '09:15', '09:30', '09:45', '10:00', '10:15', '10:30', '10:45', '11:00', '11:15', '11:30', '11:45', '12:00', '12:15', '12:30', '12:45'].map((t) => `2026-10-29T${t}:00+07:00`);
+   const booked = [
+      '08:00',
+      '08:15',
+      '08:30',
+      '08:45',
+      '09:00',
+      '09:15',
+      '09:30',
+      '09:45',
+      '10:00',
+      '10:15',
+      '10:30',
+      '10:45',
+      '11:00',
+      '11:15',
+      '11:30',
+      '11:45',
+      '12:00',
+      '12:15',
+      '12:30',
+      '12:45'
+   ].map((t) => `2026-10-29T${t}:00+07:00`);
    const next = dayOfSlots('2026-10-30');
    const out = clusterSlots([...dayOfSlots(), ...next], booked);
    assertEquals(out.slots, next);
@@ -193,7 +229,7 @@ Deno.test('the booked calls themselves are never returned, only the free times C
    assertEquals(out.recommended.includes('2026-10-29T14:00:00+07:00'), false);
 });
 
-Deno.test('no free time near the day\'s calls: all offered, the closest few recommended', () => {
+Deno.test("no free time near the day's calls: all offered, the closest few recommended", () => {
    const evening = ['2026-10-29T20:00:00+07:00', '2026-10-29T20:15:00+07:00', '2026-10-29T21:00:00+07:00', '2026-10-29T22:00:00+07:00'];
    const out = clusterSlots(evening, ['2026-10-29T10:00:00+07:00']);
    assertEquals(out.slots, evening);
@@ -216,8 +252,22 @@ Deno.test('preferHost puts Emma first whenever she is free', () => {
 Deno.test('calendlyToCalSchedule: no calls after 11 PM or before 11 AM, whatever Calendly says', () => {
    const s = calendlyToCalSchedule(
       [
-         { type: 'wday', wday: 'sunday', intervals: [{ from: '00:00', to: '02:00' }, { from: '16:00', to: '00:00' }] },
-         { type: 'wday', wday: 'monday', intervals: [{ from: '06:00', to: '12:00' }, { from: '23:00', to: '23:59' }] },
+         {
+            type: 'wday',
+            wday: 'sunday',
+            intervals: [
+               { from: '00:00', to: '02:00' },
+               { from: '16:00', to: '00:00' }
+            ]
+         },
+         {
+            type: 'wday',
+            wday: 'monday',
+            intervals: [
+               { from: '06:00', to: '12:00' },
+               { from: '23:00', to: '23:59' }
+            ]
+         },
          { type: 'date', date: '2026-11-15', intervals: [{ from: '00:30', to: '01:30' }] },
          { type: 'date', date: '2026-11-16', intervals: [{ from: '22:00', to: '24:00' }] }
       ],
@@ -256,7 +306,7 @@ Deno.test('zoomPaused: holds for ZOOM_PAUSE_MS after the failure', () => {
    assertEquals(zoomPaused('', now), false);
 });
 
-Deno.test('isGoodCallTime: weekday evenings and weekend days, in the borrower\'s zone', () => {
+Deno.test("isGoodCallTime: weekday evenings and weekend days, in the borrower's zone", () => {
    // Tue Nov 3 2026, Manila (UTC+8)
    assertEquals(isGoodCallTime('2026-11-03T10:00:00+08:00', 'Asia/Manila'), false);
    assertEquals(isGoodCallTime('2026-11-03T17:00:00+08:00', 'Asia/Manila'), true);
@@ -297,7 +347,10 @@ Deno.test("clusterSlots with isGood: Emma's good times first, else anyone's", ()
 });
 
 Deno.test('blockedDays: only whole days in the host timezone', () => {
-   const blocks = [{ host: 'emma', from: '2026-11-20T17:00:00Z', to: '2026-11-23T17:00:00Z' }, { host: 'george', from: '2026-11-22T04:45:00Z', to: '2026-11-23T06:00:00Z' }];
+   const blocks = [
+      { host: 'emma', from: '2026-11-20T17:00:00Z', to: '2026-11-23T17:00:00Z' },
+      { host: 'george', from: '2026-11-22T04:45:00Z', to: '2026-11-23T06:00:00Z' }
+   ];
    assertEquals(blockedDays(blocks, 'emma', 'Asia/Bangkok'), ['2026-11-21', '2026-11-22', '2026-11-23']);
    assertEquals(blockedDays(blocks, 'george', 'Asia/Bangkok'), []);
 });
@@ -310,7 +363,10 @@ Deno.test('pinnedHostAway: away most of the next 48h → unpin; a short block ke
    // Monday 20:00 BKK: only 4h of the block left → Emma pinned again (she's open Tuesday).
    assertEquals(pinnedHostAway(satToMon, Date.parse('2026-11-23T13:00:00Z')), false);
    // Overlapping blocks aren't double-counted.
-   const twice = [{ start: '2026-11-21T00:00:00Z', end: '2026-11-21T10:00:00Z' }, { start: '2026-11-21T00:00:00Z', end: '2026-11-21T10:00:00Z' }];
+   const twice = [
+      { start: '2026-11-21T00:00:00Z', end: '2026-11-21T10:00:00Z' },
+      { start: '2026-11-21T00:00:00Z', end: '2026-11-21T10:00:00Z' }
+   ];
    assertEquals(pinnedHostAway(twice, now), false);
    assertEquals(pinnedHostAway([], now), false);
 });
@@ -333,7 +389,7 @@ Deno.test('Emma full at 10 drops her times that day; George (10) still takes cal
    assertEquals(hostDayIsFull('emma', at('20:00'), emma10.slice(1)), false);
    assertEquals(dropFullHostDays('emma', slots, emma10), ['2026-12-02T20:00:00+07:00']);
    assertEquals(dropFullHostDays('george', slots, emma10), slots);
-   const george10 = Array.from({ length: 10 }, (_, i) => ({ start: at(`21:${String(i * 5).padStart(2, "0")}`), host: "george" }));
+   const george10 = Array.from({ length: 10 }, (_, i) => ({ start: at(`21:${String(i * 5).padStart(2, '0')}`), host: 'george' }));
    assertEquals(hostDayIsFull('george', at('22:00'), george10), true);
    assertEquals(DAILY_CALL_CAP, 20);
 });

@@ -107,7 +107,9 @@ Deno.test('alert: says when we reached them on Telegram instead of email, or cou
    const code = { code: 'MDNG-001C20', user_id: USER_ID, created_at: '2026-09-29T07:22:25Z' };
    const b = borrower({ email: 'telegram_240878789@moodeng.app' });
    assertEquals(
-      buildMessengerStuckAlert(b, code, NOW, 'telegram_sent').includes('💬 No real email, so our Telegram bot sent them the code and a link (code works for 24 h).'),
+      buildMessengerStuckAlert(b, code, NOW, 'telegram_sent').includes(
+         '💬 No real email, so our Telegram bot sent them the code and a link (code works for 24 h).'
+      ),
       true
    );
    assertEquals(buildMessengerStuckAlert(b, code, NOW, 'telegram_failed').includes('our Telegram message to them failed'), true);
@@ -224,7 +226,10 @@ Deno.test('alert: a same-email guest account with Facebook connected = second ac
    assertEquals(twin?.id, 'g-1');
    const text = buildMessengerStuckAlert(borrower(), code, NOW, 'twin_skipped', twin);
    assertEquals(text.startsWith('👯 Second account — Aya'), true);
-   assertEquals(text.includes('Same person as @aya: that guest account (Facebook-browser sign-up) has the same email and Facebook IS connected.'), true);
+   assertEquals(
+      text.includes('Same person as @aya: that guest account (Facebook-browser sign-up) has the same email and Facebook IS connected.'),
+      true
+   );
    assertEquals(text.includes("We didn't email them"), true);
    assertEquals(text.includes('Mark Facebook verified'), false);
 
@@ -235,12 +240,17 @@ Deno.test('alert: a same-email guest account with Facebook connected = second ac
 });
 
 Deno.test('markMessengerVerified: refuses a Facebook chat already on another account', async () => {
-   const db = fakeDb({ username: 'aya-b5e3f9', display_name: 'Aya' }, null, { suggested_contact_id: 'sp-contact-1', suggested_contact_name: 'Aya' }, {
-      user_id: 'other',
-      username: 'firstacct',
-      display_name: null,
-      status: 'approved'
-   });
+   const db = fakeDb(
+      { username: 'aya-b5e3f9', display_name: 'Aya' },
+      null,
+      { suggested_contact_id: 'sp-contact-1', suggested_contact_name: 'Aya' },
+      {
+         user_id: 'other',
+         username: 'firstacct',
+         display_name: null,
+         status: 'approved'
+      }
+   );
    const result = await markMessengerVerified(db, USER_ID, '@george');
    assertEquals(result.ok, false);
    assertEquals(result.summary, 'Not verified: that Facebook chat is already on @firstacct (approved). One Messenger per account.');

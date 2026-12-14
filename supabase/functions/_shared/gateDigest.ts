@@ -5,7 +5,6 @@
 //      rebooked: the biggest drop-off, and we can now message them.
 // Nothing is sent on a day with nothing to report. Test accounts (users.is_test — /testaccount in the
 // admin Telegram) are never listed.
-
 import { needsPreKycGate } from './preKycGate.ts';
 import { formatCallTimeForTeam } from './videoCall.ts';
 
@@ -28,8 +27,10 @@ const daysAgo = (iso: string, now: number) => {
    return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days}d ago`;
 };
 
-const nameOf = (u: { display_name?: string | null; username?: string | null; email?: string | null; id?: string }, fallback?: string | null) =>
-   [fallback || u.display_name, u.username ? `@${u.username}` : null].filter(Boolean).join(' ') || u.email || u.id || '?';
+const nameOf = (
+   u: { display_name?: string | null; username?: string | null; email?: string | null; id?: string },
+   fallback?: string | null
+) => [fallback || u.display_name, u.username ? `@${u.username}` : null].filter(Boolean).join(' ') || u.email || u.id || '?';
 
 export const formatGateDigest = (waiting: WaitingRow[], unbooked: UnbookedRow[], now = Date.now()): string | null => {
    if (!waiting.length && !unbooked.length) return null;
@@ -43,7 +44,11 @@ export const formatGateDigest = (waiting: WaitingRow[], unbooked: UnbookedRow[],
          ? [
               '',
               `⏳ Call done, waiting on your ✅ / ❌ (${waiting.length}):`,
-              ...list(waiting, (r, i) => `${i + 1}. ${r.name} · call ${formatCallTimeForTeam(r.callAt, r.callTimezone)} — /showed ${r.ref} · /noshow ${r.ref}`)
+              ...list(
+                 waiting,
+                 (r, i) =>
+                    `${i + 1}. ${r.name} · call ${formatCallTimeForTeam(r.callAt, r.callTimezone)} — /showed ${r.ref} · /noshow ${r.ref}`
+              )
            ]
          : []),
       ...(unbooked.length
@@ -57,7 +62,10 @@ export const formatGateDigest = (waiting: WaitingRow[], unbooked: UnbookedRow[],
    ].join('\n');
 };
 
-export const collectGateDigest = async (svc: SupabaseClient, now = Date.now()): Promise<{ waiting: WaitingRow[]; unbooked: UnbookedRow[] }> => {
+export const collectGateDigest = async (
+   svc: SupabaseClient,
+   now = Date.now()
+): Promise<{ waiting: WaitingRow[]; unbooked: UnbookedRow[] }> => {
    const { data: pending, error } = await svc
       .from('loan_access_requests')
       .select('id, display_name, created_at, users!inner(id, username, email, display_name, video_call_starts_at, video_call_timezone)')
@@ -66,24 +74,44 @@ export const collectGateDigest = async (svc: SupabaseClient, now = Date.now()): 
       .eq('users.is_test', false)
       .order('created_at', { ascending: true });
    if (error) throw new Error(error.message);
-   const waiting = ((pending ?? []) as Array<{
-      id: string;
-      display_name: string | null;
-      users: { id: string; username: string | null; email: string | null; display_name: string | null; video_call_starts_at: string | null; video_call_timezone: string | null };
-   }>)
+   const waiting = (
+      (pending ?? []) as Array<{
+         id: string;
+         display_name: string | null;
+         users: {
+            id: string;
+            username: string | null;
+            email: string | null;
+            display_name: string | null;
+            video_call_starts_at: string | null;
+            video_call_timezone: string | null;
+         };
+      }>
+   )
       .filter((r) => r.users?.video_call_starts_at && Date.parse(r.users.video_call_starts_at) + CALL_DONE_AFTER_MS < now)
-      .map((r) => ({ ref: r.id.slice(0, 8), name: nameOf(r.users, r.display_name), callAt: r.users.video_call_starts_at as string, callTimezone: r.users.video_call_timezone }));
+      .map((r) => ({
+         ref: r.id.slice(0, 8),
+         name: nameOf(r.users, r.display_name),
+         callAt: r.users.video_call_starts_at as string,
+         callTimezone: r.users.video_call_timezone
+      }));
    // A pending call request whose booking is gone (cancelled on Cal.com, lost): they sit on "waiting"
    // with nothing coming and can't book again, and neither list above showed them (2026-11-23: one
    // borrower waited 4 days like this).
-   const orphaned: UnbookedRow[] = ((pending ?? []) as Array<{
-      id: string;
-      display_name: string | null;
-      created_at: string;
-      users: { username: string | null; email: string | null; display_name: string | null; video_call_starts_at: string | null };
-   }>)
+   const orphaned: UnbookedRow[] = (
+      (pending ?? []) as Array<{
+         id: string;
+         display_name: string | null;
+         created_at: string;
+         users: { username: string | null; email: string | null; display_name: string | null; video_call_starts_at: string | null };
+      }>
+   )
       .filter((r) => !r.users?.video_call_starts_at && Date.parse(r.created_at) + 2 * 3600_000 < now)
-      .map((r) => ({ name: nameOf(r.users, r.display_name), connectedAt: r.created_at, note: '⚠️ stuck on "waiting", their call booking is gone — message them to rebook, or ✅ in admin' }));
+      .map((r) => ({
+         name: nameOf(r.users, r.display_name),
+         connectedAt: r.created_at,
+         note: '⚠️ stuck on "waiting", their call booking is gone — message them to rebook, or ✅ in admin'
+      }));
 
    const { data: candidates, error: candidateError } = await svc
       .from('users')
@@ -111,8 +139,17 @@ export const collectGateDigest = async (svc: SupabaseClient, now = Date.now()): 
       // Booked, the call time has passed, and nobody recorded an outcome: their request never reached
       // us, so it needs a tap like any other — /showed approves them.
       // ('attended' too: someone who met us under the open flow is still unapproved — ✅ approves them.)
-      if (u.video_call_starts_at && (!u.video_call_outcome || u.video_call_outcome === 'attended') && Date.parse(u.video_call_starts_at) + CALL_DONE_AFTER_MS < now) {
-         waiting.push({ ref: u.username ? `@${u.username}` : u.id, name: nameOf(u), callAt: u.video_call_starts_at, callTimezone: u.video_call_timezone });
+      if (
+         u.video_call_starts_at &&
+         (!u.video_call_outcome || u.video_call_outcome === 'attended') &&
+         Date.parse(u.video_call_starts_at) + CALL_DONE_AFTER_MS < now
+      ) {
+         waiting.push({
+            ref: u.username ? `@${u.username}` : u.id,
+            name: nameOf(u),
+            callAt: u.video_call_starts_at,
+            callTimezone: u.video_call_timezone
+         });
          continue;
       }
       unbooked.push({ name: nameOf(u), connectedAt: u.messenger_verified_at });

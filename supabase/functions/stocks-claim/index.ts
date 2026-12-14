@@ -122,7 +122,11 @@ serve(async (req) => {
                fields: [
                   account
                      ? { name: 'Account (verified)', value: `${account.name || 'no name'} via ${account.provider}`, inline: true }
-                     : { name: 'TikTok (typed, unverified)', value: `[@${claim.handle}](https://www.tiktok.com/@${claim.handle})`, inline: true },
+                     : {
+                          name: 'TikTok (typed, unverified)',
+                          value: `[@${claim.handle}](https://www.tiktok.com/@${claim.handle})`,
+                          inline: true
+                       },
                   { name: 'Pandesal points', value: String(claim.points), inline: true },
                   { name: 'Golden tickets', value: `${claim.tickets}/${TICKETS_NEEDED}${grab ? ' (Grab draw)' : ''}`, inline: true },
                   { name: 'Spins', value: `${claim.spins}/${MAX_SPINS}`, inline: true },

@@ -2,39 +2,57 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { personName, stampDecisionCards } from '../_shared/adminCards.ts';
+import { botMessageStats } from '../_shared/botMessageStats.ts';
+import { loadBorrowSteps, loadNextStep } from '../_shared/botNextStep.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { buildFacebookConnectedAlert, type LoanRecord } from '../_shared/facebookConnectedAlert.ts';
-import { loadOnboardingTimeline, signupLines, timelineLines } from '../_shared/onboardingTimeline.ts';
-import { extractMessengerCodes } from '../_shared/messengerCodes.ts';
-import { isMetaPsid, pickStoredMessengerId, shouldAdoptSendPulseId } from '../_shared/metaInbound.ts';
 import { autoRejectForFacebookProfile, checkFacebookProfile } from '../_shared/facebookProfileCheck.ts';
-import { decideTimingMatch, type TimingAttempt } from '../_shared/messengerTimingMatch.ts';
+import {
+   ID_WHATSAPP_CONNECTED_TEXT,
+   ID_WHATSAPP_USE_TELEGRAM_TEXT,
+   isIdTrackUser,
+   isIdWhatsAppContact,
+   notifyIdNextStep
+} from '../_shared/idTrack.ts';
+import { bridgeRedirectUrl, handleBridgeInbound } from '../_shared/idWaBridge.ts';
+import { extractMessengerCodes } from '../_shared/messengerCodes.ts';
 import { claimContactRows } from '../_shared/messengerContactLog.ts';
+import { alertMessengerTaken, messengerTakenBy, messengerTakenText, takeMessengerNotice } from '../_shared/messengerOneAccount.ts';
+import {
+   CONNECTED_BY_TIMING_TEXT,
+   continueLinkText,
+   type NotYetReason,
+   notYetReplyText,
+   verificationFollowUpText
+} from '../_shared/messengerStatusFollowUp.ts';
 import { messengerVerifiedStamp } from '../_shared/messengerStuckAlert.ts';
-import { CONNECTED_BY_TIMING_TEXT, continueLinkText, type NotYetReason, notYetReplyText, verificationFollowUpText } from '../_shared/messengerStatusFollowUp.ts';
+import { saveBotLocale } from '../_shared/messengerSupport.ts';
+import { decideTimingMatch, type TimingAttempt } from '../_shared/messengerTimingMatch.ts';
+import { isMetaPsid, pickStoredMessengerId, shouldAdoptSendPulseId } from '../_shared/metaInbound.ts';
+import { loadOnboardingTimeline, signupLines, timelineLines } from '../_shared/onboardingTimeline.ts';
 import {
    findMessengerContactIdByCode,
    getMessengerContact,
    getWhatsAppContact,
+   listMessengerMessages,
    messengerDisplayName,
    normalizeWhatsAppPhone,
    sendMessengerMessage,
-   sendWhatsAppText,
-   listMessengerMessages,
-   type SendPulseContact
+   type SendPulseContact,
+   sendWhatsAppText
 } from '../_shared/sendpulse.ts';
-import { loadBorrowSteps, loadNextStep } from '../_shared/botNextStep.ts';
-import { botMessageStats } from '../_shared/botMessageStats.ts';
-import { saveBotLocale } from '../_shared/messengerSupport.ts';
 import { callTelegramApi, sendTelegramMessage } from '../_shared/telegram.ts';
 import { testAccountRow } from '../_shared/testAccount.ts';
 import { bookFromWindow, startWhatsAppBooking } from '../_shared/whatsappBooking.ts';
 import { whatsappContactCard } from '../_shared/whatsappContactCard.ts';
-import { facebookStepsDue, sendFacebookConnectedOnWhatsApp, sendFacebookStepsOnWhatsApp, setWhatsAppLocale, whatsappFirstLocale } from '../_shared/whatsappFirst.ts';
+import {
+   facebookStepsDue,
+   sendFacebookConnectedOnWhatsApp,
+   sendFacebookStepsOnWhatsApp,
+   setWhatsAppLocale,
+   whatsappFirstLocale
+} from '../_shared/whatsappFirst.ts';
 import { alertWhatsAppTaken, WHATSAPP_TAKEN_TEXT, whatsappTakenBy } from '../_shared/whatsappOneAccount.ts';
-import { alertMessengerTaken, messengerTakenBy, messengerTakenText, takeMessengerNotice } from '../_shared/messengerOneAccount.ts';
-import { bridgeRedirectUrl, handleBridgeInbound } from '../_shared/idWaBridge.ts';
-import { ID_WHATSAPP_CONNECTED_TEXT, ID_WHATSAPP_USE_TELEGRAM_TEXT, isIdTrackUser, isIdWhatsAppContact, notifyIdNextStep } from '../_shared/idTrack.ts';
 
 // SendPulse → Moodeng bridge for Facebook Messenger contact verification.
 //
@@ -69,18 +87,28 @@ type Svc = any;
 // First-time connection → the KYC Telegram group + Discord #kyc, with who they are and their
 // repayment record. Best-effort: a failed ping must never fail the borrower's verification.
 // `given`: the contact when it didn't come from SendPulse (confirmed through our own app), so SendPulse isn't asked.
-const announceConnected = async (svc: Svc, userId: string, contactId: string | null, flowName: string | null, given?: SendPulseContact | null) => {
+const announceConnected = async (
+   svc: Svc,
+   userId: string,
+   contactId: string | null,
+   flowName: string | null,
+   given?: SendPulseContact | null
+) => {
    try {
       const [{ data: borrower }, { data: loans }, { data: chatRow }, contact, { data: sharing }, onboarding] = await Promise.all([
          svc
             .from('users')
-            .select('username, display_name, email, is_didit, is_world_id, didit_id_status, didit_decline_reason, is_test, loan_access_status')
+            .select(
+               'username, display_name, email, is_didit, is_world_id, didit_id_status, didit_decline_reason, is_test, loan_access_status'
+            )
             .eq('id', userId)
             .maybeSingle(),
          svc.from('loans').select('funded_at, due_date, repaid_at, is_test').eq('borrower_user_id', userId),
          svc.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle(),
          given !== undefined ? Promise.resolve(given) : contactId ? getMessengerContact(contactId) : Promise.resolve(null),
-         contactId ? svc.from('users').select('username, loan_access_status').eq('messenger_psid', contactId).neq('id', userId) : Promise.resolve({ data: [] }),
+         contactId
+            ? svc.from('users').select('username, loan_access_status').eq('messenger_psid', contactId).neq('id', userId)
+            : Promise.resolve({ data: [] }),
          loadOnboardingTimeline(svc, userId)
       ]);
       if (!borrower) return;
@@ -92,7 +120,9 @@ const announceConnected = async (svc: Svc, userId: string, contactId: string | n
          messengerVerifiedStamp(personName(borrower), 'auto (their code reached the bot)', messengerDisplayName(contact) ?? flowName)
       );
       const siblings = (sharing ?? []) as Array<{ username: string | null; loan_access_status: string | null }>;
-      const alsoLinkedTo = siblings.map((u) => `${u.username ? `@${u.username}` : 'another account'}${u.loan_access_status === 'rejected' ? ' (rejected)' : ''}`);
+      const alsoLinkedTo = siblings.map(
+         (u) => `${u.username ? `@${u.username}` : 'another account'}${u.loan_access_status === 'rejected' ? ' (rejected)' : ''}`
+      );
       // The DB trigger (reject_when_facebook_rejected) already rejected this account when its Facebook was linked.
       const carriedReject = borrower.loan_access_status === 'rejected' && siblings.some((u) => u.loan_access_status === 'rejected');
       const text = buildFacebookConnectedAlert(
@@ -106,9 +136,11 @@ const announceConnected = async (svc: Svc, userId: string, contactId: string | n
       const chat = (chatRow as { value?: string } | null)?.value;
       const fullText = carriedReject ? `${text}\n🚫 Rejected automatically: this Facebook was already rejected on another account.` : text;
       if (chat)
-         await sendTelegramMessage(chat, borrower.is_test ? `${fullText}\n🧪 Test account` : fullText, borrower.is_test ? {} : { inlineKeyboard: testAccountRow(userId) }).catch((err: unknown) =>
-            console.error('sendpulse-messenger-verify: telegram ping failed', err)
-         );
+         await sendTelegramMessage(
+            chat,
+            borrower.is_test ? `${fullText}\n🧪 Test account` : fullText,
+            borrower.is_test ? {} : { inlineKeyboard: testAccountRow(userId) }
+         ).catch((err: unknown) => console.error('sendpulse-messenger-verify: telegram ping failed', err));
       await postDiscord({ content: fullText }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
    } catch (err) {
       console.error('sendpulse-messenger-verify: announce failed', err instanceof Error ? err.message : err);
@@ -141,7 +173,10 @@ const announceWhatsAppContact = async (svc: Svc, userId: string, phone: string |
       });
       if (!card) return;
       const who = borrower.username ? ` (@${borrower.username})` : '';
-      await sendTelegramMessage(chat, `💬 ${personName(borrower)}${who} connected WhatsApp: ${card.phone_number}\nTap the card → Add to contacts.`);
+      await sendTelegramMessage(
+         chat,
+         `💬 ${personName(borrower)}${who} connected WhatsApp: ${card.phone_number}\nTap the card → Add to contacts.`
+      );
       await callTelegramApi('sendContact', { chat_id: chat, ...card });
    } catch (err) {
       console.error('sendpulse-messenger-verify: whatsapp contact card failed', err instanceof Error ? err.message : err);
@@ -210,13 +245,24 @@ const connectByTiming = async (svc: Svc, contactId: string, at: number): Promise
       .select('id, user_role, account_status, messenger_verified_at')
       .in('id', [...new Set(live.map((r) => r.user_id))]);
    const eligible = new Set(
-      ((users ?? []) as Array<{ id: string; user_role: string | null; account_status: string | null; messenger_verified_at: string | null }>)
+      (
+         (users ?? []) as Array<{
+            id: string;
+            user_role: string | null;
+            account_status: string | null;
+            messenger_verified_at: string | null;
+         }>
+      )
          .filter((u) => !u.messenger_verified_at && u.user_role !== 'lender' && (!u.account_status || u.account_status === 'active'))
          .map((u) => u.id)
    );
-   const decision = decideTimingMatch(at, live.filter((r) => eligible.has(r.user_id)));
+   const decision = decideTimingMatch(
+      at,
+      live.filter((r) => eligible.has(r.user_id))
+   );
    if (decision.kind !== 'auto') {
-      if (decision.kind === 'ambiguous') console.log(`sendpulse-messenger-verify: no code, ${decision.userIds.length} borrowers tapped together, not guessing`);
+      if (decision.kind === 'ambiguous')
+         console.log(`sendpulse-messenger-verify: no code, ${decision.userIds.length} borrowers tapped together, not guessing`);
       return false;
    }
    const res = await fetch(`${SUPABASE_URL}/functions/v1/sendpulse-messenger-verify`, {
@@ -228,7 +274,9 @@ const connectByTiming = async (svc: Svc, contactId: string, at: number): Promise
    // Refused (Messenger already on another account): that call told them, so no "not yet" reply on top.
    if (result.error === 'facebook_taken') return 'taken';
    const seconds = Math.max(0, Math.round((at - Date.parse(decision.attempt.chat_opened_at)) / 1000));
-   console.log(`sendpulse-messenger-verify: no code → matched by timing (${seconds}s after the tap): ${result.ok ? (result.already ? 'already' : 'connected') : 'refused'}`);
+   console.log(
+      `sendpulse-messenger-verify: no code → matched by timing (${seconds}s after the tap): ${result.ok ? (result.already ? 'already' : 'connected') : 'refused'}`
+   );
    // "already": the code they pasted connected them first, and the flow already said so (Oct 28: two
    // "connected" messages in a row). Only a fresh timing connection gets our own reply.
    return Boolean(result.ok) && !result.already;
@@ -302,7 +350,9 @@ type VerifyBody = {
 // (migration 20261214030000). Each confirmation writes the Facebook it was made with; best-effort.
 const saveMetaPsid = async (svc: Svc, userId: string, metaPsid: string | null, source: 'own_app' | 'sendpulse') => {
    if (!isMetaPsid(metaPsid)) return;
-   const { error } = await svc.from('messenger_meta_links').upsert({ user_id: userId, meta_psid: metaPsid, source, linked_at: new Date().toISOString() }, { onConflict: 'user_id' });
+   const { error } = await svc
+      .from('messenger_meta_links')
+      .upsert({ user_id: userId, meta_psid: metaPsid, source, linked_at: new Date().toISOString() }, { onConflict: 'user_id' });
    if (error) console.error('sendpulse-messenger-verify: save PSID failed', error.message);
 };
 
@@ -310,7 +360,13 @@ const saveMetaPsid = async (svc: Svc, userId: string, metaPsid: string | null, s
 // SendPulse contact id on file in place of the PSID, so SendPulse sends and the bot handlers find them.
 const adoptSendPulseContact = async (svc: Svc, codes: string[], contactId: string | null, sinceIso: string) => {
    if (!contactId || isMetaPsid(contactId) || !codes.length) return;
-   const { data: rows } = await svc.from('contact_verification_codes').select('user_id').in('code', codes).eq('channel', 'messenger').gte('verified_at', sinceIso).limit(1);
+   const { data: rows } = await svc
+      .from('contact_verification_codes')
+      .select('user_id')
+      .in('code', codes)
+      .eq('channel', 'messenger')
+      .gte('verified_at', sinceIso)
+      .limit(1);
    const userId = (rows as Array<{ user_id: string }> | null)?.[0]?.user_id;
    if (!userId) return;
    const { data: user } = await svc.from('users').select('messenger_psid').eq('id', userId).maybeSingle();
@@ -328,7 +384,10 @@ const handleWhatsApp = async (svc: Svc, body: VerifyBody, nowIso: string): Promi
    // Indonesia track (market 'ID'): WhatsApp is notifications + humans only, never a bot conversation.
    // Any bot action from them gets at most one line pointing to Telegram, and the flow is told not to
    // continue (can_book 0 / ok false).
-   if ((body.action === 'wa_locale' || body.action === 'wa_booking_start' || body.action === 'wa_book') && (await isIdWhatsAppContact(svc, contactId))) {
+   if (
+      (body.action === 'wa_locale' || body.action === 'wa_booking_start' || body.action === 'wa_book') &&
+      (await isIdWhatsAppContact(svc, contactId))
+   ) {
       if (body.action !== 'wa_locale') await sendWhatsAppText(contactId, ID_WHATSAPP_USE_TELEGRAM_TEXT);
       return json(body.action === 'wa_booking_start' ? { ok: true, can_book: 0, reason: 'id_track' } : { ok: false, error: 'id_track' });
    }
@@ -383,7 +442,9 @@ const handleWhatsApp = async (svc: Svc, body: VerifyBody, nowIso: string): Promi
          ]);
          if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(refused);
          else await refused;
-         console.log(`sendpulse-messenger-verify: WhatsApp refused for ${String(pending.user_id).slice(0, 8)}, number already on ${owner.user_id.slice(0, 8)}`);
+         console.log(
+            `sendpulse-messenger-verify: WhatsApp refused for ${String(pending.user_id).slice(0, 8)}, number already on ${owner.user_id.slice(0, 8)}`
+         );
          return json({ ok: true, wa_first: 1, already: 1, refused: 'number_taken' });
       }
 
@@ -413,7 +474,9 @@ const handleWhatsApp = async (svc: Svc, body: VerifyBody, nowIso: string): Promi
          console.error('sendpulse-messenger-verify: whatsapp user update failed', userError.message);
          return json({ ok: false, error: 'update_failed' }, 500);
       }
-      console.log(`sendpulse-messenger-verify: WhatsApp reminders on for ${String(pending.user_id).slice(0, 8)}${phone ? '' : ' (no phone from SendPulse)'}`);
+      console.log(
+         `sendpulse-messenger-verify: WhatsApp reminders on for ${String(pending.user_id).slice(0, 8)}${phone ? '' : ' (no phone from SendPulse)'}`
+      );
       // Indonesia track: no Facebook steps, no booking prompts on WhatsApp. One short line back, and the
       // next step goes to them on Telegram. wa_first 1 makes the flow skip its own English reply.
       if (await isIdTrackUser(svc, String(pending.user_id))) {
@@ -651,7 +714,10 @@ serve(async (req) => {
       // own app it is the name Meta gave with the message, and channel_data.id lets the profile check fetch
       // their picture from Meta.
       const contact = metaPsid
-         ? ({ id: contactId ?? metaPsid, channel_data: { id: metaPsid, name: body.name ? String(body.name).trim() : undefined } } as SendPulseContact)
+         ? ({
+              id: contactId ?? metaPsid,
+              channel_data: { id: metaPsid, name: body.name ? String(body.name).trim() : undefined }
+           } as SendPulseContact)
          : contactId
            ? await getMessengerContact(contactId)
            : null;
@@ -685,7 +751,14 @@ serve(async (req) => {
             console.log(
                'sendpulse-messenger-verify: profile check',
                userId,
-               JSON.stringify({ flags: check.flags, photo: Boolean(check.photoUrl), hash: check.photoHash?.slice(0, 12), bytes: check.photoBytes, shared: check.sharedWith, keys: Object.keys(contact?.channel_data ?? {}) })
+               JSON.stringify({
+                  flags: check.flags,
+                  photo: Boolean(check.photoUrl),
+                  hash: check.photoHash?.slice(0, 12),
+                  bytes: check.photoBytes,
+                  shared: check.sharedWith,
+                  keys: Object.keys(contact?.channel_data ?? {})
+               })
             );
             if (await autoRejectForFacebookProfile(svc, userId, check, facebookName)) return;
             // Indonesia track: the next step goes to them on Telegram (Facebook only counts as done once

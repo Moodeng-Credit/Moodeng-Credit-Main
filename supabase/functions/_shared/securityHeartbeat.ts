@@ -86,14 +86,14 @@ export const buildHeartbeat = (input: HeartbeatInput): HeartbeatResult => {
       checks.push({
          name: 'IP logging',
          ok: false,
-         detail: 'no logins recorded in auth_ip_log in the last 24h. Either nobody logged in, or the IP pipeline is dead (check IP_HASH_SALT and the record-session-ip function). ALL IP-based fraud signals are blind until this is fixed.',
+         detail:
+            'no logins recorded in auth_ip_log in the last 24h. Either nobody logged in, or the IP pipeline is dead (check IP_HASH_SALT and the record-session-ip function). ALL IP-based fraud signals are blind until this is fixed.',
          isFailure: true
       });
    }
 
    // 3. CRS engine alive.
-   const riskBatchFresh =
-      !!input.riskBatchLastOkAt && now.getTime() - new Date(input.riskBatchLastOkAt).getTime() <= RISK_MAX_AGE_MS;
+   const riskBatchFresh = !!input.riskBatchLastOkAt && now.getTime() - new Date(input.riskBatchLastOkAt).getTime() <= RISK_MAX_AGE_MS;
    if (input.riskScores26h >= 1) {
       checks.push({ name: 'Risk scoring', ok: true, detail: `${input.riskScores26h} score(s) computed in 26h`, isFailure: true });
    } else if (riskBatchFresh) {
@@ -107,7 +107,8 @@ export const buildHeartbeat = (input: HeartbeatInput): HeartbeatResult => {
       checks.push({
          name: 'Risk scoring',
          ok: false,
-         detail: 'no risk_scores rows written in the last 26h. The CRS batch (risk-score-recompute) may be failing — check its cron and function logs.',
+         detail:
+            'no risk_scores rows written in the last 26h. The CRS batch (risk-score-recompute) may be failing — check its cron and function logs.',
          isFailure: true
       });
    }
@@ -164,9 +165,7 @@ export const buildHeartbeat = (input: HeartbeatInput): HeartbeatResult => {
    const ok = failures.length === 0;
 
    // The header line owns the top-level emoji; the detail block is everything below it.
-   const header = ok
-      ? 'ℹ️ Security heartbeat — all systems OK.'
-      : `🔴 SECURITY HEARTBEAT FAILURE — ${failures.length} check(s) down.`;
+   const header = ok ? 'ℹ️ Security heartbeat — all systems OK.' : `🔴 SECURITY HEARTBEAT FAILURE — ${failures.length} check(s) down.`;
 
    const detailLines: string[] = [];
    if (ok) {

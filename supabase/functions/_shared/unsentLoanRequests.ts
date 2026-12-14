@@ -50,10 +50,14 @@ const bkk = (iso: string) =>
 const dueLabel = (value: string | null) => {
    const m = value ? /^(\d{4})-(\d{2})-(\d{2})/.exec(value) : null;
    if (!m) return value || '—';
-   return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
+   return new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))).toLocaleDateString('en-US', {
+      timeZone: 'UTC',
+      month: 'short',
+      day: 'numeric'
+   });
 };
 
-export const stopStepLabel = (step: string | null) => (step ? STOP_STEP_LABEL[step] ?? step : 'Unknown');
+export const stopStepLabel = (step: string | null) => (step ? (STOP_STEP_LABEL[step] ?? step) : 'Unknown');
 
 /** The card text (plain, no parse mode, so a reason with * or _ can't break it). */
 export function buildUnsentRequestMessage(d: UnsentDraftForAlert): string {

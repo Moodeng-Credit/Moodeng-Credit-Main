@@ -4,12 +4,22 @@
 // all. Read GEMINI_READS times and averaged (combineReads), like the DeepSeek review was. Key: DB vault
 // GEMINI_API_KEY via public.gemini_api_key() (service_role only). Any failure throws, and
 // gradePreScreening falls back to the DeepSeek path.
-import { GEMINI_MODEL } from './geminiModel.ts';
-import { geminiTokens, logAiUsage } from './aiUsage.ts';
-import type { IncomeProofRead } from './incomeDocs.ts';
-import { MEDICAL_PROMPT, type MedicalRead, MONEY_GRADE_PROMPT, PHOTO_PROMPT, STORY_CHECK_PROMPT, type PhotoCheck, toMedical, toPhotoCheck, worstMedical } from './prescreenV2.ts';
 import { withToday } from './aiToday.ts';
+import { geminiTokens, logAiUsage } from './aiUsage.ts';
+import { GEMINI_MODEL } from './geminiModel.ts';
 import { withScoringIncomeDefinitions } from './incomeDefinitions.ts';
+import type { IncomeProofRead } from './incomeDocs.ts';
+import {
+   MEDICAL_PROMPT,
+   type MedicalRead,
+   MONEY_GRADE_PROMPT,
+   PHOTO_PROMPT,
+   type PhotoCheck,
+   STORY_CHECK_PROMPT,
+   toMedical,
+   toPhotoCheck,
+   worstMedical
+} from './prescreenV2.ts';
 import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
 
 export { GEMINI_MODEL };
@@ -201,7 +211,12 @@ export const settingIssues = (seen: ClipCheck | null): Array<{ key: string; labe
    if (!seen) return [];
    const out: Array<{ key: string; label: string; points: number }> = [];
    if (seen.light === 'dark') out.push({ key: 'dark', label: 'too dark to see them', points: 4 });
-   if (seen.place === 'vehicle') out.push(seen.moving ? { key: 'vehicle', label: 'recorded while riding', points: 5 } : { key: 'vehicle', label: 'recorded in a vehicle', points: 3 });
+   if (seen.place === 'vehicle')
+      out.push(
+         seen.moving
+            ? { key: 'vehicle', label: 'recorded while riding', points: 5 }
+            : { key: 'vehicle', label: 'recorded in a vehicle', points: 3 }
+      );
    else if (seen.moving || seen.posture === 'walking') out.push({ key: 'walking', label: 'walking while recording', points: 3 });
    if (seen.place === 'outdoors') out.push({ key: 'outdoors', label: 'outside', points: 2 });
    if (seen.sound === 'poor') out.push({ key: 'sound', label: 'hard to hear', points: 3 });
@@ -232,7 +247,13 @@ export const settingCut = (seen: Record<string, ClipCheck | null>, skip: Set<str
       for (const i of settingIssues(s)) if ((byKey.get(i.key)?.points ?? 0) < i.points) byKey.set(i.key, i);
    }
    const issues = [...byKey.values()];
-   return { points: Math.min(SETTING_CUT_MAX, issues.reduce((n, i) => n + i.points, 0)), reasons: issues.map((i) => i.label) };
+   return {
+      points: Math.min(
+         SETTING_CUT_MAX,
+         issues.reduce((n, i) => n + i.points, 0)
+      ),
+      reasons: issues.map((i) => i.label)
+   };
 };
 
 /** Short warnings for the card from what was seen ("" when nothing is off). Pure. */
@@ -342,9 +363,15 @@ export async function gradeWithGemini(
    // Too big to send in one go: drop proof files from the end (history screens come last) rather than lose the
    // whole read (2026-11-29: "files too big to send (19 MB)" left a pre-screening with no card).
    const sent = input.incomeFiles.length;
-   const kept = fitIncomeFiles(input.incomeFiles.map((f) => f.bytes.length), MAX_INLINE_BYTES - answerBytes);
+   const kept = fitIncomeFiles(
+      input.incomeFiles.map((f) => f.bytes.length),
+      MAX_INLINE_BYTES - answerBytes
+   );
    if (kept < sent) {
-      if (kept === 0) throw new Error(`gemini: files too big to send (${Math.round((answerBytes + input.incomeFiles.reduce((n, f) => n + f.bytes.length, 0)) / 1048576)} MB)`);
+      if (kept === 0)
+         throw new Error(
+            `gemini: files too big to send (${Math.round((answerBytes + input.incomeFiles.reduce((n, f) => n + f.bytes.length, 0)) / 1048576)} MB)`
+         );
       console.warn(`gemini pre-screen: sent ${kept} of ${sent} proof files to fit the size limit`);
       input = { ...input, incomeFiles: input.incomeFiles.slice(0, kept) };
    }
@@ -373,10 +400,10 @@ export async function gradeWithGemini(
                        : a?.audio
                          ? 'sound only (the picture did not upload): audio clip below'
                          : a?.photo
-                         ? 'photo below'
-                         : a?.doc
-                           ? 'file below'
-                           : null,
+                           ? 'photo below'
+                           : a?.doc
+                             ? 'file below'
+                             : null,
                   ...(a?.extra ? a.extra : {})
                };
             }),
@@ -429,7 +456,15 @@ export async function gradeWithGemini(
          const checks = fromReads.map((x) => toPhotoCheck(x?.seen)).filter((c): c is PhotoCheck => !!c);
          const first = checks[0] ?? null;
          // "Made by AI" can mean an automatic ❌, so it needs most of the reads, not just the first one.
-         photoSeen[q.id] = first ? { ...first, ai_made: majority(checks.map((c) => c.ai_made === true), reads.length) } : null;
+         photoSeen[q.id] = first
+            ? {
+                 ...first,
+                 ai_made: majority(
+                    checks.map((c) => c.ai_made === true),
+                    reads.length
+                 )
+              }
+            : null;
          continue;
       }
       if (q.kind === 'text' || a?.text?.trim()) {
@@ -446,7 +481,13 @@ export async function gradeWithGemini(
       : [];
    const firstIncome = incomeReads.find(Boolean) ?? null;
    const income = firstIncome
-      ? { ...firstIncome, ai_made: majority(incomeReads.map((r) => r?.ai_made === true), reads.length) }
+      ? {
+           ...firstIncome,
+           ai_made: majority(
+              incomeReads.map((r) => r?.ai_made === true),
+              reads.length
+           )
+        }
       : null;
    const medical = input.questions.some((q) => q.kind === 'medical') ? worstMedical(reads.map((r) => toMedical(r.medical))) : null;
    return {

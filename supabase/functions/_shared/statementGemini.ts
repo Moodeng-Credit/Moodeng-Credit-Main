@@ -31,8 +31,7 @@ export const statementSystem = (): string => readerSystem(STATEMENT_NOTE);
 
 export type Resolution = 'high' | 'ultra';
 export type GeminiPart =
-   | { text: string }
-   | { inlineData: { mimeType: string; data: string }; mediaResolution?: { level: 'MEDIA_RESOLUTION_ULTRA_HIGH' } };
+   { text: string } | { inlineData: { mimeType: string; data: string }; mediaResolution?: { level: 'MEDIA_RESOLUTION_ULTRA_HIGH' } };
 
 const toBase64 = (bytes: Uint8Array) => {
    let s = '';

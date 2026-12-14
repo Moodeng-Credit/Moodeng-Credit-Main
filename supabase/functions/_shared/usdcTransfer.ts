@@ -161,7 +161,9 @@ export const findVaultRepay = async (
    const receipt = await rpcCall(RPC_URL, 'eth_getTransactionReceipt', [hash]);
    if (!receipt || receipt.status !== '0x1') return null;
    const { decodeEventLog, parseAbi } = await import('npm:viem@2');
-   const abi = parseAbi(['event Repaid(string loanId, address indexed payer, uint256 amount, uint256 toInterest, uint256 toPrincipal, uint256 toCover, bytes data)']);
+   const abi = parseAbi([
+      'event Repaid(string loanId, address indexed payer, uint256 amount, uint256 toInterest, uint256 toPrincipal, uint256 toCover, bytes data)'
+   ]);
    const vaultLc = vault.toLowerCase();
    for (const log of (receipt.logs ?? []) as RawLog[]) {
       if ((log.address ?? '').toLowerCase() !== vaultLc) continue;
@@ -190,9 +192,14 @@ export const findVaultRepay = async (
 // Error for anything short of "money definitely moved to someone" (failed tx, wrong token, no
 // USDC transfer in the receipt at all).
 // `expectedRecipient` (optional) lets a Base payment older than the bundlers' memory still verify.
-export const verifyPayment = async (method: 'wallet' | 'base', hash: string, expectedRecipient?: string | null): Promise<VerifiedTransfer> => {
+export const verifyPayment = async (
+   method: 'wallet' | 'base',
+   hash: string,
+   expectedRecipient?: string | null
+): Promise<VerifiedTransfer> => {
    if (method === 'base') {
-      const result = (await getUserOpReceipt(hash)) ?? (expectedRecipient ? await findUserOpViaRecipient(hash, expectedRecipient.toLowerCase()) : null);
+      const result =
+         (await getUserOpReceipt(hash)) ?? (expectedRecipient ? await findUserOpViaRecipient(hash, expectedRecipient.toLowerCase()) : null);
       if (!result) throw new PaymentNotConfirmedError();
       if (!result.success) throw new Error('Payment failed on-chain');
       const transfers = decodeUsdcTransfers(result.receipt?.logs);
@@ -224,4 +231,3 @@ export const verifyPayment = async (method: 'wallet' | 'base', hash: string, exp
       spendHashes: [...new Set([hash.toLowerCase(), ...decodeUserOpHashes(receipt.logs, transfers[0].from)])]
    };
 };
-

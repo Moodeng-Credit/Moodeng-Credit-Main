@@ -25,11 +25,11 @@
 import { countsFromAt, growthRuleFor, isEarlyRuleForAll, ladderGroup, secondHalfStartAt } from './creditAndPoints.ts';
 import type { GrowthRule } from './creditAndPoints.ts';
 import { borrowerOwes, type FeeDiscountLoan } from './feeDiscountAmount.ts';
-import { nextDayStartAt } from './loanDeadline.ts';
 import { withFeeDiscounts } from './feeDiscountRows.ts';
 import { GEMINI_MODEL } from './geminiPreScreen.ts';
 import { isIdTrackUser } from './idTrack.ts';
 import { getAdminChatId } from './loanAccess.ts';
+import { nextDayStartAt } from './loanDeadline.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
@@ -52,16 +52,28 @@ export const LOAN_TERM_DAYS = 31;
 
 /** Worth asking the AI about at all? Pure. */
 export const mentionsLoanTiming = (text: string) =>
-   /\b(pay|repay|repayment|repayments|payment|payments|paying|bayad|bayaran|magbayad|babayaran|balik|ibalik|due|deadline|kailan|when|days?|araw|week|linggo|month|buwan|early|maaga|agad|now|ngayon|borrow|hiram|utang|loan|pautang|again|ulit|limit|increase|taas|taasan|dagdag|higher|bigger|laki|lakihan)\b/i.test(text);
+   /\b(pay|repay|repayment|repayments|payment|payments|paying|bayad|bayaran|magbayad|babayaran|balik|ibalik|due|deadline|kailan|when|days?|araw|week|linggo|month|buwan|early|maaga|agad|now|ngayon|borrow|hiram|utang|loan|pautang|again|ulit|limit|increase|taas|taasan|dagdag|higher|bigger|laki|lakihan)\b/i.test(
+      text
+   );
 
 /** Word-check fallback when the AI isn't available. Pure. */
 export const guessIntent = (text: string): TimingIntent => {
    const t = text.toLowerCase();
    if (/\b(extend|extension|late|delay|hindi ko kaya|can'?t pay|cannot pay|walang pambayad|palugit)\b/.test(t)) return 'other';
    // "How do I repay" (not "how long"): before early, so "how can I pay now" gets the steps.
-   if (/\b(how (do|can|to|should|will)|paano|steps?|saan|where)\b/.test(t) && /\b(pay|repay|repayment|payment|bayad|bayaran|magbayad|balik)\b/.test(t)) return 'how';
-   if (/\b(borrow|hiram|loan|utang|pautang)\b.*\b(again|ulit|another|isa pa|next)\b|\b(again|ulit|another|isa pa)\b.*\b(borrow|hiram|loan|utang)\b/.test(t)) return 'again';
-   if (/\b(early|maaga|agad|now|ngayon|today|bukas|tomorrow)\b/.test(t) && /\b(pay|repay|bayad|bayaran|magbayad|balik)\b/.test(t)) return 'early';
+   if (
+      /\b(how (do|can|to|should|will)|paano|steps?|saan|where)\b/.test(t) &&
+      /\b(pay|repay|repayment|payment|bayad|bayaran|magbayad|balik)\b/.test(t)
+   )
+      return 'how';
+   if (
+      /\b(borrow|hiram|loan|utang|pautang)\b.*\b(again|ulit|another|isa pa|next)\b|\b(again|ulit|another|isa pa)\b.*\b(borrow|hiram|loan|utang)\b/.test(
+         t
+      )
+   )
+      return 'again';
+   if (/\b(early|maaga|agad|now|ngayon|today|bukas|tomorrow)\b/.test(t) && /\b(pay|repay|bayad|bayaran|magbayad|balik)\b/.test(t))
+      return 'early';
    if (/\b(kailan|when|how long|ilang araw|how many days|deadline|due)\b/.test(t)) return 'term';
    return 'other';
 };
@@ -76,14 +88,19 @@ export type OpenLoan = {
 };
 
 export const fmtDate = (iso: string, tz: string | null, locale: Locale) =>
-   new Intl.DateTimeFormat(locale === 'fil' ? 'fil-PH' : 'en-US', { month: 'short', day: 'numeric', timeZone: tz || 'Asia/Manila' }).format(new Date(iso));
+   new Intl.DateTimeFormat(locale === 'fil' ? 'fil-PH' : 'en-US', { month: 'short', day: 'numeric', timeZone: tz || 'Asia/Manila' }).format(
+      new Date(iso)
+   );
 
 /**
  * The first of the best days to pay, same as the app's "Your next loan" card: the 2nd half of the loan. On a
  * monthly budget that is the day from which paying earns the full raise for the month (they may pay sooner).
  * On the first spin ladder: right away. Pure.
  */
-export const payFromAt = (loan: Pick<OpenLoan, 'funded_at' | 'due_date' | 'due_timezone' | 'rule'> | null, now: number = Date.now()): Date | null => {
+export const payFromAt = (
+   loan: Pick<OpenLoan, 'funded_at' | 'due_date' | 'due_timezone' | 'rule'> | null,
+   now: number = Date.now()
+): Date | null => {
    if (!loan?.due_date) return null;
    // Early repay = play to grow (20261202080000): paid from the cutover, nothing counts before 7 days after
    // funding. That moment has a time of day, and the replies print a date alone: the day after it, then.
@@ -92,7 +109,8 @@ export const payFromAt = (loan: Pick<OpenLoan, 'funded_at' | 'due_date' | 'due_t
       const from = countsFromAt(loan.funded_at, loan.due_date, loan.due_timezone, { lowIncome: true, at: now });
       if (from) return day7(from);
    }
-   const half = secondHalfStartAt(loan.funded_at, loan.due_date, loan.due_timezone) ?? new Date(Date.parse(loan.due_date) - REPAY_WINDOW_DAYS * DAY);
+   const half =
+      secondHalfStartAt(loan.funded_at, loan.due_date, loan.due_timezone) ?? new Date(Date.parse(loan.due_date) - REPAY_WINDOW_DAYS * DAY);
    const counts = countsFromAt(loan.funded_at, loan.due_date, loan.due_timezone, { at: now });
    return isEarlyRuleForAll(now) && counts && counts.getTime() > half.getTime() ? day7(counts) : half;
 };
@@ -115,7 +133,12 @@ export const isEarly = (loan: OpenLoan | null, now: number) => {
  * when the loan was funded. Null when the group can't be read: the caller then says nothing about timing
  * rather than describe a rule that may not be theirs.
  */
-export const loanRuleFor = async (svc: Svc, userId: string, fundedAt: string | null, now: number = Date.now()): Promise<GrowthRule | null> => {
+export const loanRuleFor = async (
+   svc: Svc,
+   userId: string,
+   fundedAt: string | null,
+   now: number = Date.now()
+): Promise<GrowthRule | null> => {
    const { data, error } = await svc.rpc('limit_ceiling_for', { p_user: userId });
    const info = (data ?? null) as { ceiling?: number | string; group?: string | null; old_rule?: string } | null;
    if (error || !info || !(Number(info.ceiling ?? 0) > 0) || !Object.prototype.hasOwnProperty.call(info, 'group')) return null;
@@ -142,17 +165,17 @@ export const timingReply = (intent: Exclude<TimingIntent, 'other' | 'how'>, loan
    const rule: 'old_spin' | 'step' = loan?.rule === 'old_spin' ? 'old_spin' : 'step';
    const window = due
       ? rule === 'old_spin'
-           ? spinFromDay7
-              ? fil
-                 ? // NEEDS A NATIVE SPEAKER CHECK (2026-12-01)
-                   `Ang due date mo ay ${due}. Kapag nagbayad ka mula ${from}, may spin ka 🎡. Makikita sa Moodeng app kung kailan ito magbubukas.`
-                 : `Your due date is ${due}. Paying back from ${from} earns a spin 🎡. Your Moodeng app shows when it opens.`
-              : fil
-                ? `Ang due date mo ay ${due}. Puwede kang magbayad anumang oras bago noon, at may spin ka 🎡 pagkabayad mo. Makikita sa Moodeng app kung kailan ito magbubukas.`
-                : `Your due date is ${due}. You can pay any time before then, and paying back earns a spin 🎡. Your Moodeng app shows when it opens.`
-           : fil
-             ? `Ang due date mo ay ${due}. Pinakamainam magbayad sa 2nd half ng loan mo: ${from} hanggang ${due}.`
-             : `Your due date is ${due}. The best time to pay is the 2nd half of your loan: ${from} to ${due}.`
+         ? spinFromDay7
+            ? fil
+               ? // NEEDS A NATIVE SPEAKER CHECK (2026-12-01)
+                 `Ang due date mo ay ${due}. Kapag nagbayad ka mula ${from}, may spin ka 🎡. Makikita sa Moodeng app kung kailan ito magbubukas.`
+               : `Your due date is ${due}. Paying back from ${from} earns a spin 🎡. Your Moodeng app shows when it opens.`
+            : fil
+              ? `Ang due date mo ay ${due}. Puwede kang magbayad anumang oras bago noon, at may spin ka 🎡 pagkabayad mo. Makikita sa Moodeng app kung kailan ito magbubukas.`
+              : `Your due date is ${due}. You can pay any time before then, and paying back earns a spin 🎡. Your Moodeng app shows when it opens.`
+         : fil
+           ? `Ang due date mo ay ${due}. Pinakamainam magbayad sa 2nd half ng loan mo: ${from} hanggang ${due}.`
+           : `Your due date is ${due}. The best time to pay is the 2nd half of your loan: ${from} to ${due}.`
       : rule === 'step'
         ? fil
            ? 'Pinakamainam magbayad sa 2nd half ng loan mo, hanggang sa due date.'
@@ -162,12 +185,12 @@ export const timingReply = (intent: Exclude<TimingIntent, 'other' | 'how'>, loan
           : 'You can pay any time, by your due date.';
    const builder =
       rule === 'old_spin'
-           ? fil
-              ? 'Ganito tumataas ang limit mo: hiramin ang buong limit mo at bayaran ito. May spin ka pagkabayad ng loan na ito.'
-              : 'This is how your limit grows: borrow your full limit and pay it back. Paying this loan back earns a spin.'
-           : fil
-             ? 'Para kami sa mga gustong bumuo ng credit nang pangmatagalan. Ganito tumataas ang limit mo: hiramin ang buong limit mo, at bayaran sa 2nd half ng loan.'
-             : "We're here for long-term credit builders. This is how your limit grows: borrow your full limit, and pay it back in the 2nd half of the loan.";
+         ? fil
+            ? 'Ganito tumataas ang limit mo: hiramin ang buong limit mo at bayaran ito. May spin ka pagkabayad ng loan na ito.'
+            : 'This is how your limit grows: borrow your full limit and pay it back. Paying this loan back earns a spin.'
+         : fil
+           ? 'Para kami sa mga gustong bumuo ng credit nang pangmatagalan. Ganito tumataas ang limit mo: hiramin ang buong limit mo, at bayaran sa 2nd half ng loan.'
+           : "We're here for long-term credit builders. This is how your limit grows: borrow your full limit, and pay it back in the 2nd half of the loan.";
 
    if (intent === 'term') return [notShark, window, builder].join('\n\n');
    if (intent === 'early') {
@@ -229,8 +252,14 @@ export const howToRepayReply = (loan: OpenLoan, locale: Locale, now: number, noF
    const fromAt = due && isEarly(loan, now) ? payFromAt(loan, now) : null;
    const from = fromAt ? fmtDate(fromAt.toISOString(), loan.due_timezone, locale) : null;
    const facts = fil
-      ? [owed && due ? `Ang babayaran mo ay ${owed}, due sa ${due}.` : due ? `Due date: ${due}.` : '', from ? `Pinakamainam magbayad sa 2nd half ng loan mo: ${from} hanggang ${due}.` : '']
-      : [owed && due ? `You owe ${owed}, due ${due}.` : due ? `Due date: ${due}.` : '', from ? `The best time to pay is the 2nd half of your loan: ${from} to ${due}.` : ''];
+      ? [
+           owed && due ? `Ang babayaran mo ay ${owed}, due sa ${due}.` : due ? `Due date: ${due}.` : '',
+           from ? `Pinakamainam magbayad sa 2nd half ng loan mo: ${from} hanggang ${due}.` : ''
+        ]
+      : [
+           owed && due ? `You owe ${owed}, due ${due}.` : due ? `Due date: ${due}.` : '',
+           from ? `The best time to pay is the 2nd half of your loan: ${from} to ${due}.` : ''
+        ];
    const head = [fil ? 'Puwede kang magbayad diretso sa app.' : 'You can pay right in the app.', ...facts].filter(Boolean).join(' ');
    const steps = fil
       ? [
@@ -269,14 +298,24 @@ async function askGemini(svc: Svc, text: string): Promise<TimingIntent | null> {
                ]
             },
             contents: [{ role: 'user', parts: [{ text }] }],
-            generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 1000, thinkingConfig: { thinkingLevel: 'low' } }
+            generationConfig: {
+               responseMimeType: 'application/json',
+               temperature: 0,
+               maxOutputTokens: 1000,
+               thinkingConfig: { thinkingLevel: 'low' }
+            }
          })
       });
       if (!res.ok) return null;
       const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
-      const out = (json.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
+      const out = (json.candidates?.[0]?.content?.parts ?? [])
+         .filter((p) => !p.thought)
+         .map((p) => p.text ?? '')
+         .join('');
       const intent = (JSON.parse(out || '{}') as { intent?: string }).intent;
-      return intent === 'term' || intent === 'early' || intent === 'again' || intent === 'how' || intent === 'limit' || intent === 'other' ? intent : null;
+      return intent === 'term' || intent === 'early' || intent === 'again' || intent === 'how' || intent === 'limit' || intent === 'other'
+         ? intent
+         : null;
    } catch {
       return null;
    }
@@ -305,7 +344,17 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
             .order('created_at', { ascending: false })
             .limit(6)
       ]);
-      type L = { repayment_schedule?: unknown; funded_at: string | null; due_date: string | null; due_timezone: string | null; total_repayment_amount: number | string | null; repaid_amount: number | string | null; repayment_status: string | null; loan_status: string | null; repaid_at: string | null };
+      type L = {
+         repayment_schedule?: unknown;
+         funded_at: string | null;
+         due_date: string | null;
+         due_timezone: string | null;
+         total_repayment_amount: number | string | null;
+         repaid_amount: number | string | null;
+         repayment_status: string | null;
+         loan_status: string | null;
+         repaid_at: string | null;
+      };
       const rows = await withFeeDiscounts(svc, (loans ?? []) as L[]);
       const openRows = rows.filter((l) => l.loan_status === 'Lent' && l.repayment_status !== 'Paid');
       const openRow = openRows[0];
@@ -377,7 +426,10 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
                : `asks for another loan — ${recentRepaid} repaid in the last 30 days`;
          // Stored too (2026-11-29): the repeat-request check (repeatAutoEligible) reads it. Never blocks the alert.
          await Promise.resolve(svc.from('loan_timing_flags').insert({ user_id: userId, kind: asked, detail: why.slice(0, 300) }))
-            .then((r: { error?: { message: string } | null }) => r?.error && console.error('messenger-loan-timing: flag not stored', r.error.message))
+            .then(
+               (r: { error?: { message: string } | null }) =>
+                  r?.error && console.error('messenger-loan-timing: flag not stored', r.error.message)
+            )
             .catch(() => undefined);
          const chat = await getAdminChatId(svc);
          if (chat) {

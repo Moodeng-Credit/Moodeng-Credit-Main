@@ -3,7 +3,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 
 import { photoKindOf, photoWhyReply, tellsWhy, walletOf } from './photoNotProofWhy.ts';
 
-Deno.test('photoKindOf: the reader\'s reason → what the photo is', () => {
+Deno.test("photoKindOf: the reader's reason → what the photo is", () => {
    assertEquals(photoKindOf("Two single GCash 'Express Send' transfer receipts (₱1,000.00 each), not a transaction history"), 'receipt');
    assertEquals(photoKindOf('a single Sent transfer of ₱500'), 'receipt');
    assertEquals(photoKindOf('GCash home screen, ₱120 balance, no history'), 'home');

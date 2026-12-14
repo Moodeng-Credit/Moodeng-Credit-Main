@@ -2,13 +2,17 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { alertDeepSeekFailure } from '../_shared/deepseekAlert.ts';
+// HOOK: statement step
+import { EVIDENCE_CARD_KINDS, evidenceCardDeps, readEvidenceCard } from '../_shared/evidenceCardRead.ts';
+// HOOK: dashboard cards
+import { INCOME_DOC_PASSWORD_KINDS, incomeDocPasswordDeps, tryIncomeDocPassword } from '../_shared/incomeDocPassword.ts';
+import { handleInterviewKind, INTERVIEW_KINDS } from '../_shared/intakeInterviewWire.ts';
 import { intakeEndView } from '../_shared/intakePlacement.ts';
 import { readIntakeUpload } from '../_shared/intakeRead.ts';
-import { handleInterviewKind, INTERVIEW_KINDS } from '../_shared/intakeInterviewWire.ts'; // HOOK: income interview
-import { readStatementFiles, STATEMENT_KINDS, statementDeps } from '../_shared/statementRead.ts'; // HOOK: statement step
-import { EVIDENCE_CARD_KINDS, evidenceCardDeps, readEvidenceCard } from '../_shared/evidenceCardRead.ts'; // HOOK: dashboard cards
-import { INCOME_DOC_PASSWORD_KINDS, incomeDocPasswordDeps, tryIncomeDocPassword } from '../_shared/incomeDocPassword.ts'; // HOOK: locked PDF password
+// HOOK: locked PDF password
 import { coachAnswer, coachClip, coachDoc, planJob, planMoney, sendHelp } from '../_shared/prescreenV2.ts';
+// HOOK: income interview
+import { readStatementFiles, STATEMENT_KINDS, statementDeps } from '../_shared/statementRead.ts';
 import { LOAN_REASON_GUIDE } from './loanReasonGuide.ts';
 
 const corsHeaders = {
@@ -441,7 +445,9 @@ const handleIncomeDocPassword = async (req: Request, body: Record<string, unknow
    const url = Deno.env.get('SUPABASE_URL');
    const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
    if (!url || !key) return jsonResponse({ ok: false, error: 'failed' }, 500);
-   return jsonResponse(await tryIncomeDocPassword(incomeDocPasswordDeps(createClient(url, key), Deno.env.get('DEEPSEEK_API_KEY')), userId, body));
+   return jsonResponse(
+      await tryIncomeDocPassword(incomeDocPasswordDeps(createClient(url, key), Deno.env.get('DEEPSEEK_API_KEY')), userId, body)
+   );
 };
 
 serve(async (req) => {
@@ -461,7 +467,8 @@ serve(async (req) => {
          // HOOK dashboard cards: read the bill / GScore photo an approved borrower just sent.
          if (peek && typeof peek.kind === 'string' && EVIDENCE_CARD_KINDS.has(peek.kind)) return await handleEvidenceCard(req, peek);
          // HOOK locked PDF password: try what they typed on /documents on their own locked PDF.
-         if (peek && typeof peek.kind === 'string' && INCOME_DOC_PASSWORD_KINDS.has(peek.kind)) return await handleIncomeDocPassword(req, peek);
+         if (peek && typeof peek.kind === 'string' && INCOME_DOC_PASSWORD_KINDS.has(peek.kind))
+            return await handleIncomeDocPassword(req, peek);
       }
       const apiKey = Deno.env.get('DEEPSEEK_API_KEY');
       // Fail open — if the key isn't configured, never block a borrower's input.

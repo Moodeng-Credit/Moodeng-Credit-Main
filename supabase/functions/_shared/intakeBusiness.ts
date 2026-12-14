@@ -32,7 +32,14 @@ export const BIZ_TYPE_IDS = BIZ_TYPES.map((x) => x.id) as readonly BizType[];
 
 /** Numbers the photo reader may return; each photo lists the ones that make sense for it (the rest stay null). */
 export type BizNumber = 'prices' | 'orders_total' | 'earnings_total' | 'receipt_date' | 'receipt_total' | 'plate_seen';
-export const BIZ_NUMBERS: readonly BizNumber[] = ['prices', 'orders_total', 'earnings_total', 'receipt_date', 'receipt_total', 'plate_seen'];
+export const BIZ_NUMBERS: readonly BizNumber[] = [
+   'prices',
+   'orders_total',
+   'earnings_total',
+   'receipt_date',
+   'receipt_total',
+   'plate_seen'
+];
 
 export type BizPhoto = {
    /** Stable id (kept on the evidence row). */
@@ -494,7 +501,10 @@ const isoDay = (v: unknown): string | null => (typeof v === 'string' && /^\d{4}-
 const daysBetween = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000);
 /** The middle price of a list (a menu's usual plate), or null. */
 export const middlePrice = (v: unknown): number | null => {
-   const list = (Array.isArray(v) ? v : []).map(posNum).filter((n): n is number => n != null).sort((a, b) => a - b);
+   const list = (Array.isArray(v) ? v : [])
+      .map(posNum)
+      .filter((n): n is number => n != null)
+      .sort((a, b) => a - b);
    if (!list.length) return null;
    const mid = Math.floor(list.length / 2);
    return list.length % 2 ? list[mid] : (list[mid - 1] + list[mid]) / 2;
@@ -544,7 +554,10 @@ export const bizNotes = (input: {
    if (input.type === 'online' && said != null) {
       const orders = posNum(photo('dashboard')?.numbers.orders_total) ?? posNum(photo('orders')?.numbers.orders_total);
       if (orders != null)
-         out.push({ line: `Seller dashboard: ${peso(orders)} in orders this month; ${input.saidWhat} ${peso(said)}`, far: farOff(orders, said) });
+         out.push({
+            line: `Seller dashboard: ${peso(orders)} in orders this month; ${input.saidWhat} ${peso(said)}`,
+            far: farOff(orders, said)
+         });
    }
    return out;
 };

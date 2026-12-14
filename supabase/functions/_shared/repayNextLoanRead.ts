@@ -1,7 +1,7 @@
-import { sendTelegramMessage } from './telegram.ts';
-import { alertDeepSeekFailure } from './deepseekAlert.ts';
 import { withToday } from './aiToday.ts';
+import { alertDeepSeekFailure } from './deepseekAlert.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
+import { sendTelegramMessage } from './telegram.ts';
 
 // "Ready for a bigger loan?" read, posted as a reply under each "✅ Loan repaid" card in the team
 // Telegram group. DeepSeek gets the borrower's call sheet (+ the Zoom summary if there is one), their
@@ -57,7 +57,12 @@ const gap = (fromIso?: string | null, toIso?: string | null) => {
    const ms = new Date(toIso).getTime() - new Date(fromIso).getTime();
    if (!Number.isFinite(ms)) return null;
    const abs = Math.abs(ms);
-   const text = abs < HOUR_MS ? `${Math.max(1, Math.round(abs / 60000))} min` : abs < 2 * DAY_MS ? `${Math.round(abs / HOUR_MS)}h` : `${Math.round(abs / DAY_MS)} days`;
+   const text =
+      abs < HOUR_MS
+         ? `${Math.max(1, Math.round(abs / 60000))} min`
+         : abs < 2 * DAY_MS
+           ? `${Math.round(abs / HOUR_MS)}h`
+           : `${Math.round(abs / DAY_MS)} days`;
    return ms < 0 ? `${text} before` : text;
 };
 
@@ -71,7 +76,9 @@ export const describeOnboarding = (t: {
 }) => {
    const steps = [
       t.callAt ? `call ${gap(t.signedUpAt, t.callAt) ?? '?'} after sign-up` : 'no call on record',
-      t.approvedAt ? `approved ${gap(t.callAt ?? t.signedUpAt, t.approvedAt) ?? '?'} after ${t.callAt ? 'the call' : 'sign-up'}` : 'approval time unknown',
+      t.approvedAt
+         ? `approved ${gap(t.callAt ?? t.signedUpAt, t.approvedAt) ?? '?'} after ${t.callAt ? 'the call' : 'sign-up'}`
+         : 'approval time unknown',
       t.firstRequestedAt ? `first loan asked ${gap(t.approvedAt, t.firstRequestedAt) ?? '?'} after approval` : '',
       t.firstFundedAt ? `funded ${gap(t.firstRequestedAt, t.firstFundedAt) ?? '?'} later` : ''
    ].filter(Boolean);
@@ -85,7 +92,12 @@ export const describeTiming = (loan: Loan, now = new Date()) => {
    const due = loan.due_date ? new Date(loan.due_date).getTime() : NaN;
    const paid = new Date(loan.repaid_at ?? loan.updated_at ?? now.toISOString()).getTime();
    if (!Number.isFinite(funded) || !Number.isFinite(due) || due <= funded) {
-      return { label: 'unknown', line: 'Timing unknown (no funding or due date).', heldMs: null as number | null, share: null as number | null };
+      return {
+         label: 'unknown',
+         line: 'Timing unknown (no funding or due date).',
+         heldMs: null as number | null,
+         share: null as number | null
+      };
    }
    const heldMs = Math.max(0, paid - funded);
    const share = heldMs / (due - funded);
@@ -117,14 +129,40 @@ const loadContext = async (svc: SupabaseClient, loan: Loan) => {
    const [userRes, sheetRes, transcriptRes, loansRes, capRes, docRes] = await Promise.all([
       svc
          .from('users')
-         .select('username, created_at, profession, income_type, income_description, monthly_income, monthly_expenses, other_income, payday_type, cs, is_didit, is_world_id, redeemed_referral_code_id, loan_access_approved_at, video_call_starts_at')
+         .select(
+            'username, created_at, profession, income_type, income_description, monthly_income, monthly_expenses, other_income, payday_type, cs, is_didit, is_world_id, redeemed_referral_code_id, loan_access_approved_at, video_call_starts_at'
+         )
          .eq('id', uid)
          .maybeSingle(),
-      svc.from('call_screenings').select('answers, notes, red_flags, score, call_starts_at').eq('user_id', uid).order('updated_at', { ascending: false }).limit(1).maybeSingle(),
-      svc.from('call_transcripts').select('summary, risk_level').eq('user_id', uid).not('summary', 'is', null).order('call_started_at', { ascending: false }).limit(1).maybeSingle(),
-      svc.from('loans').select('id, loan_amount, created_at, funded_at, due_date, repaid_at, repayment_status, loan_status').eq('borrower_user_id', uid).not('funded_at', 'is', null).order('funded_at'),
+      svc
+         .from('call_screenings')
+         .select('answers, notes, red_flags, score, call_starts_at')
+         .eq('user_id', uid)
+         .order('updated_at', { ascending: false })
+         .limit(1)
+         .maybeSingle(),
+      svc
+         .from('call_transcripts')
+         .select('summary, risk_level')
+         .eq('user_id', uid)
+         .not('summary', 'is', null)
+         .order('call_started_at', { ascending: false })
+         .limit(1)
+         .maybeSingle(),
+      svc
+         .from('loans')
+         .select('id, loan_amount, created_at, funded_at, due_date, repaid_at, repayment_status, loan_status')
+         .eq('borrower_user_id', uid)
+         .not('funded_at', 'is', null)
+         .order('funded_at'),
       svc.from('borrower_loan_caps').select('cap_usd, note').eq('user_id', uid).maybeSingle(),
-      svc.from('income_documents').select('verdict, decision, score').eq('user_id', uid).order('created_at', { ascending: false }).limit(1).maybeSingle()
+      svc
+         .from('income_documents')
+         .select('verdict, decision, score')
+         .eq('user_id', uid)
+         .order('created_at', { ascending: false })
+         .limit(1)
+         .maybeSingle()
    ]);
    const user = userRes.data ?? {};
 
@@ -143,15 +181,28 @@ const loadContext = async (svc: SupabaseClient, loan: Loan) => {
       const { data: sib } = await svc.from('users').select('id').eq('redeemed_referral_code_id', codeId).neq('id', uid).limit(200);
       const ids = (sib ?? []).map((r: { id: string }) => r.id);
       if (ids.length) {
-         const { data: sl } = await svc.from('loans').select('funded_at, due_date, repaid_at, repayment_status').in('borrower_user_id', ids).not('funded_at', 'is', null);
-         const rows = (sl ?? []) as Array<{ funded_at: string; due_date: string | null; repaid_at: string | null; repayment_status: string | null }>;
+         const { data: sl } = await svc
+            .from('loans')
+            .select('funded_at, due_date, repaid_at, repayment_status')
+            .in('borrower_user_id', ids)
+            .not('funded_at', 'is', null);
+         const rows = (sl ?? []) as Array<{
+            funded_at: string;
+            due_date: string | null;
+            repaid_at: string | null;
+            repayment_status: string | null;
+         }>;
          const now = Date.now();
          siblings = {
             borrowers: ids.length,
             loans: rows.length,
-            repaidWithin3Days: rows.filter((r) => r.repaid_at && new Date(r.repaid_at).getTime() - new Date(r.funded_at).getTime() < 3 * DAY_MS).length,
+            repaidWithin3Days: rows.filter(
+               (r) => r.repaid_at && new Date(r.repaid_at).getTime() - new Date(r.funded_at).getTime() < 3 * DAY_MS
+            ).length,
             unpaid: rows.filter((r) => r.repayment_status !== 'Paid').length,
-            lateOrDefaulted: rows.filter((r) => r.repayment_status !== 'Paid' && r.due_date && new Date(r.due_date).getTime() + DAY_MS < now).length
+            lateOrDefaulted: rows.filter(
+               (r) => r.repayment_status !== 'Paid' && r.due_date && new Date(r.due_date).getTime() + DAY_MS < now
+            ).length
          };
       }
    }
@@ -214,9 +265,18 @@ const askDeepSeek = async (apiKey: string, userContent: string, definitions = fa
    }
 };
 
-const VERDICT: Record<string, string> = { ready: '✅ Ready for next loan', check: '🟡 Check with them first', hold: '🛑 Hold — don\'t raise yet' };
-const TIMING: Record<string, string> = { suspicious_early: '⚠️ suspiciously early', early_ok: 'early, looks fine', on_time: 'on time', late: 'late' };
-const AFFORD: Record<string, string> = { yes: 'covers it', tight: 'tight', no: 'doesn\'t cover it', unknown: 'unknown' };
+const VERDICT: Record<string, string> = {
+   ready: '✅ Ready for next loan',
+   check: '🟡 Check with them first',
+   hold: "🛑 Hold — don't raise yet"
+};
+const TIMING: Record<string, string> = {
+   suspicious_early: '⚠️ suspiciously early',
+   early_ok: 'early, looks fine',
+   on_time: 'on time',
+   late: 'late'
+};
+const AFFORD: Record<string, string> = { yes: 'covers it', tight: 'tight', no: "doesn't cover it", unknown: 'unknown' };
 
 export const buildNextLoanReadText = (args: {
    username: string;
@@ -256,7 +316,9 @@ export const buildNextLoanReadText = (args: {
 const loadWhyNow = async (svc: SupabaseClient, loanId: string): Promise<string | null> => {
    try {
       const { data } = await svc.from('loan_request_context').select('category, note').eq('loan_id', loanId).maybeSingle();
-      return data?.category ? `${String(data.category).replace(/_/g, ' ')}${data.note ? ` — "${String(data.note).slice(0, 200)}"` : ''}` : null;
+      return data?.category
+         ? `${String(data.category).replace(/_/g, ' ')}${data.note ? ` — "${String(data.note).slice(0, 200)}"` : ''}`
+         : null;
    } catch {
       return null;
    }
@@ -292,10 +354,18 @@ export const postRepayNextLoanRead = async (
    try {
       if (!loan.borrower_user_id) return false;
       // The off switch and the income_definitions setting (incomeDefinitions.ts), in one query.
-      const { data: settings } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['repay_next_loan_read', INCOME_DEFINITIONS_KEY]);
+      const { data: settings } = await svc
+         .from('telegram_bot_settings')
+         .select('key, value')
+         .in('key', ['repay_next_loan_read', INCOME_DEFINITIONS_KEY]);
       const rows = Array.isArray(settings) ? (settings as Array<{ key: string; value: unknown }>) : [];
       const toggle = rows.find((r) => r.key === 'repay_next_loan_read');
-      if (String(toggle?.value ?? '').trim().toLowerCase() === 'off') return false;
+      if (
+         String(toggle?.value ?? '')
+            .trim()
+            .toLowerCase() === 'off'
+      )
+         return false;
       const definitions = incomeDefinitionsFromRows(rows);
       const apiKey = Deno.env.get('DEEPSEEK_API_KEY') ?? '';
       if (!apiKey) return false;

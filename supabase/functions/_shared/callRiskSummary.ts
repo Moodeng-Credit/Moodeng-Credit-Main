@@ -1,5 +1,6 @@
 import { withToday } from './aiToday.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions } from './incomeDefinitions.ts';
+
 // AI risk summary of a borrower's onboarding call (call_transcripts), shown on the admin call sheet.
 // DeepSeek reads the Zoom transcript next to what the borrower told us in their bio and what the host
 // wrote on the call sheet, and answers in plain JSON. It's a second pair of ears for the team, never a
@@ -41,25 +42,40 @@ const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0
 export const summarizeCallTranscript = async (svc: SupabaseClient, transcriptId: string): Promise<boolean> => {
    const fail = async (message: string) => {
       console.error('callRiskSummary:', message);
-      await svc.from('call_transcripts').update({ summary_error: message.slice(0, 500) }).eq('id', transcriptId);
+      await svc
+         .from('call_transcripts')
+         .update({ summary_error: message.slice(0, 500) })
+         .eq('id', transcriptId);
       return false;
    };
    try {
       const apiKey = Deno.env.get('DEEPSEEK_API_KEY');
       if (!apiKey) return await fail('DEEPSEEK_API_KEY is not set');
-      const { data: row } = await svc.from('call_transcripts').select('id, user_id, transcript, call_started_at').eq('id', transcriptId).maybeSingle();
+      const { data: row } = await svc
+         .from('call_transcripts')
+         .select('id, user_id, transcript, call_started_at')
+         .eq('id', transcriptId)
+         .maybeSingle();
       if (!row) return await fail('transcript not found');
 
       const [userRes, sheetRes, definitions] = await Promise.all([
          row.user_id
             ? svc
                  .from('users')
-                 .select('display_name, profession, income_type, monthly_income, monthly_expenses, other_income, income_description, gap_reasons, location')
+                 .select(
+                    'display_name, profession, income_type, monthly_income, monthly_expenses, other_income, income_description, gap_reasons, location'
+                 )
                  .eq('id', row.user_id)
                  .maybeSingle()
             : Promise.resolve({ data: null }),
          row.user_id
-            ? svc.from('call_screenings').select('answers, notes, red_flags, score').eq('user_id', row.user_id).order('updated_at', { ascending: false }).limit(1).maybeSingle()
+            ? svc
+                 .from('call_screenings')
+                 .select('answers, notes, red_flags, score')
+                 .eq('user_id', row.user_id)
+                 .order('updated_at', { ascending: false })
+                 .limit(1)
+                 .maybeSingle()
             : Promise.resolve({ data: null }),
          // The income_definitions setting (incomeDefinitions.ts).
          loadIncomeDefinitions(svc)

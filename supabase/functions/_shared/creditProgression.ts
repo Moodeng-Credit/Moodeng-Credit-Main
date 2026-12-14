@@ -70,15 +70,7 @@ export type CreditLevelUp = {
  *   paused | not_approved | held | failed   growth was due but NOT applied; the team was told
  */
 export type ProgressionOutcome =
-   | 'applied'
-   | 'waiting'
-   | 'already'
-   | 'none'
-   | 'not_eligible'
-   | 'paused'
-   | 'not_approved'
-   | 'held'
-   | 'failed';
+   'applied' | 'waiting' | 'already' | 'none' | 'not_eligible' | 'paused' | 'not_approved' | 'held' | 'failed';
 
 export type CreditProgressionDeps = {
    /** Milliseconds since the epoch; defaults to Date.now. */
@@ -324,7 +316,9 @@ export const applyCreditProgression = async (
       });
 
       // The tier rule needs only "verified and fully repaid" from this file; everything else is the database's.
-      const proceed = tierRule ? evaluation.isFullyRepaid && (borrower.is_world_id === 'ACTIVE' || borrower.is_didit === 'ACTIVE') : evaluation.shouldLevelUp;
+      const proceed = tierRule
+         ? evaluation.isFullyRepaid && (borrower.is_world_id === 'ACTIVE' || borrower.is_didit === 'ACTIVE')
+         : evaluation.shouldLevelUp;
       if (!proceed) {
          // First look: simply not a level-up. After 'changed': the limit (or the rule) moved under this
          // repayment and the loan no longer counts, so say so rather than drop it silently.
@@ -537,10 +531,14 @@ export const rerunLoanGrowth = async (
       if (gateError) return refused(`Couldn't check whether this loan may be re-run (${gateError.message}). Nothing changed.`);
       const why = (gate as { reason?: string } | null)?.reason;
       if (why === 'not_deployed') {
-         return refused('The new growth functions are not switched on yet ("functions deployed at" is not set). Finish the deploy first. Nothing changed.');
+         return refused(
+            'The new growth functions are not switched on yet ("functions deployed at" is not set). Finish the deploy first. Nothing changed.'
+         );
       }
       if (why === 'backfill_pending') {
-         return refused('Run the deploy backfill first (app_private.backfill_window_progressions): held loans are released only after it. Nothing changed.');
+         return refused(
+            'Run the deploy backfill first (app_private.backfill_window_progressions): held loans are released only after it. Nothing changed.'
+         );
       }
       if (!(gate as { allowed?: boolean } | null)?.allowed) {
          return refused(

@@ -60,7 +60,8 @@ export const toRoundRead = (raw: unknown): RoundRead | null => {
    const n = typeof o.score === 'number' ? o.score : Number(o.score);
    const score = Number.isFinite(n) && o.score !== null && o.score !== '' ? Math.max(0, Math.min(100, Math.round(n))) : null;
    if (!read && score == null) return null;
-   const quality: Quality = o.quality === 'good' || o.quality === 'weak' || o.quality === 'bad' || o.quality === 'none' ? o.quality : 'weak';
+   const quality: Quality =
+      o.quality === 'good' || o.quality === 'weak' || o.quality === 'bad' || o.quality === 'none' ? o.quality : 'weak';
    return {
       read,
       answered_all: o.answered_all === true,
@@ -97,9 +98,7 @@ export const roundFailed = (r: RoundRead | null) => !r || !r.answered_all || r.q
  */
 export const closeRound = (loop: LoopState, r: RoundRead | null): LoopState => {
    const failed = roundFailed(r);
-   const score = failed
-      ? Math.min(loop.score - FAILED_ROUND_PENALTY, r?.score ?? Number.POSITIVE_INFINITY)
-      : (r?.score ?? loop.score);
+   const score = failed ? Math.min(loop.score - FAILED_ROUND_PENALTY, r?.score ?? Number.POSITIVE_INFINITY) : (r?.score ?? loop.score);
    return {
       ...loop,
       score: Math.max(0, Math.round(score)),
@@ -120,9 +119,13 @@ export const loopNext = (
 ): { next: 'reject' | 'ask' | 'team'; why: string } => {
    const max = opts.maxRounds ?? LOOP_MAX_ROUNDS;
    const low = loop.score <= opts.rejectAt;
-   if (loop.failed >= 2 && loop.desperate === 'clear') return { next: 'reject', why: `asked ${roundsDone}×, still no good answers, and clearly desperate` };
+   if (loop.failed >= 2 && loop.desperate === 'clear')
+      return { next: 'reject', why: `asked ${roundsDone}×, still no good answers, and clearly desperate` };
    if (loop.failed >= 2 && low) return { next: 'reject', why: `asked ${roundsDone}×, still no good answers — down to ${loop.score}/100` };
-   if (roundsDone >= max) return low ? { next: 'reject', why: `${max} rounds of questions, still ${loop.score}/100` } : { next: 'team', why: `${max} rounds of questions done, ${loop.score}/100` };
+   if (roundsDone >= max)
+      return low
+         ? { next: 'reject', why: `${max} rounds of questions, still ${loop.score}/100` }
+         : { next: 'team', why: `${max} rounds of questions done, ${loop.score}/100` };
    return { next: 'ask', why: `${loop.score}/100` };
 };
 
@@ -142,7 +145,7 @@ export const daytimeBetween = (from: number, to: number) => {
    if (!(to > from)) return 0;
    let total = 0;
    // Hour by hour (at most a few days): count the part of each hour that falls in the daytime.
-   for (let t = from; t < to; ) {
+   for (let t = from; t < to;) {
       const next = Math.min(to, Math.floor(t / HOUR) * HOUR + HOUR);
       const h = new Date(t + 7 * HOUR).getUTCHours();
       if (h >= 7 && h < 21) total += next - t;
@@ -160,16 +163,23 @@ export const roundExpired = (sentAt: string | null | undefined, now: number) =>
  * carries an AI tag) → why, else null. "Stock photo", payslip math or "edited" alone never count
  * (a stock J&T photo and a payslip with bad math were both approved by the team). Pure.
  */
-export const aiMadeEvidence = (grade: {
-   answers?: Array<{ photo_check?: { ai_made?: boolean | null; note?: string } | null }>;
-   income?: { read?: Record<string, unknown> | null } | null;
-} | null | undefined): string | null => {
+export const aiMadeEvidence = (
+   grade:
+      | {
+           answers?: Array<{ photo_check?: { ai_made?: boolean | null; note?: string } | null }>;
+           income?: { read?: Record<string, unknown> | null } | null;
+        }
+      | null
+      | undefined
+): string | null => {
    const photo = (grade?.answers ?? []).find((a) => a.photo_check?.ai_made === true);
-   if (photo) return `job photo made by an AI image generator${photo.photo_check?.note ? ` (${photo.photo_check.note.slice(0, 120)})` : ''}`;
+   if (photo)
+      return `job photo made by an AI image generator${photo.photo_check?.note ? ` (${photo.photo_check.note.slice(0, 120)})` : ''}`;
    const read = grade?.income?.read as { ai_made?: unknown; warnings?: unknown } | null | undefined;
    if (read?.ai_made === true) return 'proof of income made by an AI generator';
    const warnings = Array.isArray(read?.warnings) ? (read!.warnings as unknown[]) : [];
-   if (warnings.some((w) => typeof w === 'string' && /labelled as AI-made|carries an? .+ tag/i.test(w))) return 'proof of income carries an AI-made tag';
+   if (warnings.some((w) => typeof w === 'string' && /labelled as AI-made|carries an? .+ tag/i.test(w)))
+      return 'proof of income carries an AI-made tag';
    return null;
 };
 

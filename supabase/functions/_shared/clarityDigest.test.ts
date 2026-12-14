@@ -10,8 +10,8 @@ import {
    pageArea,
    type Person,
    stuckLines,
-   waitingLines,
-   trafficSessions
+   trafficSessions,
+   waitingLines
 } from './clarityDigest.ts';
 
 Deno.test('cleanPath drops query strings and ids', () => {
@@ -127,7 +127,14 @@ const PEOPLE: Person[] = [
       ]
    },
    // Signed up 30 minutes ago: not "stuck" yet.
-   { username: 'new', method: 'Google', browser: 'Facebook app', os: 'android', locale: null, steps: [{ step: 'Signed up', at: at('20:14:16') }] }
+   {
+      username: 'new',
+      method: 'Google',
+      browser: 'Facebook app',
+      os: 'android',
+      locale: null,
+      steps: [{ step: 'Signed up', at: at('20:14:16') }]
+   }
 ];
 
 Deno.test('funnelLines: share, how long the step took after their previous one, and what changed', () => {
@@ -135,27 +142,45 @@ Deno.test('funnelLines: share, how long the step took after their previous one, 
    assertEquals(lines[0], 'New borrowers: 3');
    assertEquals(lines[1], '• Tapped Connect Messenger: 2 of 3 (67%) · took ~52 min');
    assertEquals(lines[3], '• Messenger connected: 1 of 3 (33%) · took ~53s ↑ from 10%');
-   assertEquals(lines[lines.length - 1], '• Nobody yet: Turned on push, Call booked, Approved to borrow, ID check submitted, First loan funded');
+   assertEquals(
+      lines[lines.length - 1],
+      '• Nobody yet: Turned on push, Call booked, Approved to borrow, ID check submitted, First loan funded'
+   );
 });
 
 Deno.test('stuckLines: newest first, with username and what they still need to do', () => {
    assertEquals(stuckLines(PEOPLE, NOW), [
       'Stopped partway: 1 of 3 (newest first, worth a message)',
-      '• B @borrower-two (Email + password · Chrome/android) · 4h 35m ago · hasn\'t: finish Messenger (sent no code), ask to borrow'
+      "• B @borrower-two (Email + password · Chrome/android) · 4h 35m ago · hasn't: finish Messenger (sent no code), ask to borrow"
    ]);
 });
 
 Deno.test('composeDigest: DeepSeek never sees usernames', () => {
    const d = composeDigest({ now: NOW, days: 3, people: PEOPLE, clarity: null, prev: null });
-   assertEquals(d.lines.some((l) => l.includes('@borrower-two')), true);
-   assertEquals(['@', 'borrower-two', 'borrower-one'].some((u) => d.aiInput.includes(u)), false);
+   assertEquals(
+      d.lines.some((l) => l.includes('@borrower-two')),
+      true
+   );
+   assertEquals(
+      ['@', 'borrower-two', 'borrower-one'].some((u) => d.aiInput.includes(u)),
+      false
+   );
    assertEquals(d.aiInput.includes('B (Email + password · Chrome/android): Signed up → Wallet connected +44s'), true);
 });
 
 Deno.test('team pages are left out of friction and traffic', () => {
    const byPage = [
-      { metricName: 'DeadClickCount', information: [{ Url: 'https://moodeng.app/admin/test-lab', sessionsCount: 5, sessionsWithMetricPercentage: 100 }] },
-      { metricName: 'Traffic', information: [{ Url: 'https://moodeng.app/admin', totalSessionCount: 9 }, { Url: '/repay', totalSessionCount: 4 }] }
+      {
+         metricName: 'DeadClickCount',
+         information: [{ Url: 'https://moodeng.app/admin/test-lab', sessionsCount: 5, sessionsWithMetricPercentage: 100 }]
+      },
+      {
+         metricName: 'Traffic',
+         information: [
+            { Url: 'https://moodeng.app/admin', totalSessionCount: 9 },
+            { Url: '/repay', totalSessionCount: 4 }
+         ]
+      }
    ];
    assertEquals(frictionRows(byPage, ['URL']), []);
    assertEquals(trafficSessions(byPage), 4);
@@ -236,7 +261,7 @@ Deno.test('request outcomes: who cancelled, open requests wait on the team, canc
    });
    const d = composeDigest({ now: NOW, days: 7, people: [open, theyCancelled, teamCancelled], clarity: null, prev: null });
    assertEquals(d.lines.includes('• How asks ended: 1 still open · 1 cancelled their call · 1 call cancelled by team'), true);
-   assertEquals(d.lines.includes('• B @they (Google · Chrome/android) · 3 days ago · hasn\'t: book the call again'), true);
+   assertEquals(d.lines.includes("• B @they (Google · Chrome/android) · 3 days ago · hasn't: book the call again"), true);
    assertEquals(d.lines.includes('Waiting on the team: 2 (longest first)'), true);
    assertEquals(d.lines.includes('• A @open · call request open · 3 days'), true);
    assertEquals(d.lines.includes('• C @team · call cancelled by team, not rebooked · 11h 51m'), true);
@@ -247,6 +272,12 @@ Deno.test('request outcomes: who cancelled, open requests wait on the team, canc
    assertEquals(d.aiInput.includes('Request expired'), false);
    assertEquals(d.aiInput.includes('Call cancelled by team'), true);
    // Waiting people aren't also listed as "stopped partway".
-   assertEquals(stuckLines([open, teamCancelled].map((p) => p), NOW), []);
+   assertEquals(
+      stuckLines(
+         [open, teamCancelled].map((p) => p),
+         NOW
+      ),
+      []
+   );
    assertEquals(waitingLines([], NOW), []);
 });

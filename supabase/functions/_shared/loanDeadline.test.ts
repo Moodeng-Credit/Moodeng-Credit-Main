@@ -66,7 +66,10 @@ Deno.test('deadline label names the last minute of the due day in the borrower z
 });
 
 Deno.test('team format: borrower clock first, then the team clock', () => {
-   assertEquals(formatDeadlineForTeam(DUE, 'Asia/Manila', 'Asia/Bangkok'), 'Wed, Sep 30, 11:59 PM their time (Manila) · 10:59 PM Bangkok time');
+   assertEquals(
+      formatDeadlineForTeam(DUE, 'Asia/Manila', 'Asia/Bangkok'),
+      'Wed, Sep 30, 11:59 PM their time (Manila) · 10:59 PM Bangkok time'
+   );
 });
 
 Deno.test('team format: one clock when both read the same', () => {
@@ -74,8 +77,14 @@ Deno.test('team format: one clock when both read the same', () => {
 });
 
 Deno.test('team format: names the day when the team is on a different date', () => {
-   assertEquals(formatDeadlineForTeam(DUE, 'Asia/Manila', 'America/New_York'), 'Wed, Sep 30, 11:59 PM their time (Manila) · 11:59 AM New York time');
-   assertEquals(formatDeadlineForTeam(DUE, 'America/New_York', 'Asia/Bangkok'), 'Wed, Sep 30, 11:59 PM their time (New York) · Thu, Oct 1, 10:59 AM Bangkok time');
+   assertEquals(
+      formatDeadlineForTeam(DUE, 'Asia/Manila', 'America/New_York'),
+      'Wed, Sep 30, 11:59 PM their time (Manila) · 11:59 AM New York time'
+   );
+   assertEquals(
+      formatDeadlineForTeam(DUE, 'America/New_York', 'Asia/Bangkok'),
+      'Wed, Sep 30, 11:59 PM their time (New York) · Thu, Oct 1, 10:59 AM Bangkok time'
+   );
 });
 
 Deno.test('the zone saved on the loan wins; UTC-like zones are ignored', () => {
@@ -85,7 +94,6 @@ Deno.test('the zone saved on the loan wins; UTC-like zones are ignored', () => {
    assertEquals(isUsableTimezone('Etc/GMT+8'), false);
    assertEquals(resolveTimezone('UTC', 'TH'), 'Asia/Bangkok');
 });
-
 
 Deno.test('resolveTimezone: a far-off device zone loses to the login country', () => {
    const at = new Date('2026-10-02T00:00:00Z');
@@ -113,7 +121,13 @@ Deno.test('resolveTimezone: a new borrower (no usual country yet) is checked aga
 
 Deno.test('formatPastDueForTeam: overdue from midnight at the end of their due day', () => {
    // Manila: Sep 30 ends at midnight Manila (Sep 30 16:00Z) = 11 PM Bangkok the same evening.
-   assertEquals(formatPastDueForTeam(DUE, 'Asia/Manila', 'Asia/Bangkok'), 'Thu, Oct 1, 12:00 AM their time (Manila) · Wed, Sep 30, 11:00 PM Bangkok time');
+   assertEquals(
+      formatPastDueForTeam(DUE, 'Asia/Manila', 'Asia/Bangkok'),
+      'Thu, Oct 1, 12:00 AM their time (Manila) · Wed, Sep 30, 11:00 PM Bangkok time'
+   );
    // New York: end of their day is Oct 1 04:00Z.
-   assertEquals(formatPastDueForTeam(DUE, 'America/New_York', 'Asia/Bangkok'), 'Thu, Oct 1, 12:00 AM their time (New York) · 11:00 AM Bangkok time');
+   assertEquals(
+      formatPastDueForTeam(DUE, 'America/New_York', 'Asia/Bangkok'),
+      'Thu, Oct 1, 12:00 AM their time (New York) · 11:00 AM Bangkok time'
+   );
 });

@@ -74,7 +74,8 @@ export const logMessengerContact = async (
    let list = (users as Array<{ id: string; facebook_name: string | null; video_call_starts_at: string | null }> | null) ?? [];
    // Nobody on this SendPulse contact yet, but the same Facebook person was confirmed through our own app
    // (their PSID is the id on file): this is them, and from now on their SendPulse contact id is on file.
-   const senderId = (payload as { info?: { message?: { channel_data?: { sender_id?: unknown } } } } | null)?.info?.message?.channel_data?.sender_id;
+   const senderId = (payload as { info?: { message?: { channel_data?: { sender_id?: unknown } } } } | null)?.info?.message?.channel_data
+      ?.sender_id;
    if (!list.length && isMetaPsid(senderId) && shouldAdoptSendPulseId(senderId, contactId)) {
       const { data: adopted, error: adoptError } = await svc
          .from('users')
@@ -83,7 +84,8 @@ export const logMessengerContact = async (
          .select('id, facebook_name, video_call_starts_at');
       if (adoptError) console.error('messengerContactLog: adopt contact id failed', adoptError.message);
       list = (adopted as typeof list | null) ?? [];
-      if (list.length) console.log(`messengerContactLog: ${list.length} account(s) confirmed through our app now carry their SendPulse contact id`);
+      if (list.length)
+         console.log(`messengerContactLog: ${list.length} account(s) confirmed through our app now carry their SendPulse contact id`);
    }
    const user = list.find((u) => u.video_call_starts_at && Date.parse(u.video_call_starts_at) > at - 2 * 3600_000) ?? list[0] ?? null;
    const { error } = await svc.from('messenger_contact_events').insert({
@@ -103,7 +105,11 @@ export const claimContactRows = async (svc: Svc, userId: string, contactId: stri
    const { error } = await svc.from('messenger_contact_events').update({ user_id: userId }).eq('contact_id', contactId).is('user_id', null);
    if (error) console.error('messengerContactLog: claim rows failed', error.message);
    // Their saved Messenger photos/files from before they connected (messenger_attachments) are theirs too.
-   const { error: filesError } = await svc.from('messenger_attachments').update({ user_id: userId }).eq('contact_id', contactId).is('user_id', null);
+   const { error: filesError } = await svc
+      .from('messenger_attachments')
+      .update({ user_id: userId })
+      .eq('contact_id', contactId)
+      .is('user_id', null);
    if (filesError) console.error('messengerContactLog: claim files failed', filesError.message);
    const now = new Date().toISOString();
    const { error: contactError } = await svc

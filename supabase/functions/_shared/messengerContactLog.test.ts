@@ -86,17 +86,22 @@ Deno.test('rememberMessengerContact: links the borrower once they are known', as
    const rows = new Map<string, Record<string, unknown>>([
       ['c2', { contact_id: 'c2', facebook_name: 'Ana', last_seen_at: '2026-10-22T14:00:00Z', message_count: 1, user_id: null }]
    ]);
-   await rememberMessengerContact(fakeContacts(rows), 'c2', 'message', Date.parse('2026-10-22T15:00:00Z'), 'user-1', () => Promise.resolve(null));
+   await rememberMessengerContact(fakeContacts(rows), 'c2', 'message', Date.parse('2026-10-22T15:00:00Z'), 'user-1', () =>
+      Promise.resolve(null)
+   );
    assertEquals(rows.get('c2')?.user_id, 'user-1');
    assertEquals(rows.get('c2')?.facebook_name, 'Ana');
 });
 
 // A tiny stand-in for the users / messenger_contact_events calls logMessengerContact makes.
-const fakeUsersDb = (users: Array<{ id: string; messenger_psid: string | null; facebook_name: string | null; video_call_starts_at: string | null }>) => {
+const fakeUsersDb = (
+   users: Array<{ id: string; messenger_psid: string | null; facebook_name: string | null; video_call_starts_at: string | null }>
+) => {
    const events: Array<Record<string, unknown>> = [];
    const svc = {
       from: (table: string) => {
-         if (table === 'messenger_contact_events') return { insert: (row: Record<string, unknown>) => (events.push(row), Promise.resolve({ error: null })) };
+         if (table === 'messenger_contact_events')
+            return { insert: (row: Record<string, unknown>) => (events.push(row), Promise.resolve({ error: null })) };
          const pick = (id: string) => users.filter((u) => u.messenger_psid === id);
          return {
             select: () => ({ eq: (_c: string, id: string) => ({ order: () => ({ limit: () => Promise.resolve({ data: pick(id) }) }) }) }),

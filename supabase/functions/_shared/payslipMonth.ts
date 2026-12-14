@@ -52,7 +52,11 @@ const daysOf = (s: Slip): number | null => {
    return s.frequency ? FREQ_DAYS[s.frequency] : null;
 };
 
-const company = (e: string | null) => (e ?? '').toLowerCase().replace(/\b(inc|corp|corporation|co|company|ltd|opc)\b/g, '').replace(/[^a-z0-9]/g, '');
+const company = (e: string | null) =>
+   (e ?? '')
+      .toLowerCase()
+      .replace(/\b(inc|corp|corporation|co|company|ltd|opc)\b/g, '')
+      .replace(/[^a-z0-9]/g, '');
 const sameEmployer = (a: Slip, b: Slip) => {
    const x = company(a.employer);
    const y = company(b.employer);

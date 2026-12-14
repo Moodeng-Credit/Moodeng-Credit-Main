@@ -301,7 +301,13 @@ export const sendUsdcBsc = (svc: Svc, to: string, amountUsd: number | string, de
    sendTokenBsc(svc, 'USDC', to, amountUsd, deadline);
 
 /** Same as sendUsdcBsc for either stablecoin (both 18 decimals on BNB Chain). */
-export const sendTokenBsc = async (svc: Svc, token: BscToken, to: string, amountUsd: number | string, deadline = Date.now() + 60_000): Promise<string> => {
+export const sendTokenBsc = async (
+   svc: Svc,
+   token: BscToken,
+   to: string,
+   amountUsd: number | string,
+   deadline = Date.now() + 60_000
+): Promise<string> => {
    let interactions: Interaction[];
    try {
       const units = usdcBscUnits(amountUsd);
@@ -367,9 +373,7 @@ export const sendFromPayoutWallet = async (
 };
 
 export type OpenfortTxState =
-   | { state: 'pending' }
-   | { state: 'succeeded'; txHash: string }
-   | { state: 'failed'; error: string; txHash?: string };
+   { state: 'pending' } | { state: 'succeeded'; txHash: string } | { state: 'failed'; error: string; txHash?: string };
 
 const errText = (e: unknown) => {
    if (!e) return 'unknown error';
@@ -392,8 +396,7 @@ export const pollOpenfortTx = async (svc: Svc, id: string): Promise<OpenfortTxSt
       if (status === 'reverted' || status === 'failed' || status === 'expired')
          return { state: 'failed', error: `${status}: ${errText(t.receipt?.error)}`, txHash: hash };
       // The user-operation monitor can say "expired" in the timeline while the status hasn't moved.
-      if ((t.timeline ?? []).some((e) => String(e.event) === 'expired'))
-         return { state: 'failed', error: 'expired', txHash: hash };
+      if ((t.timeline ?? []).some((e) => String(e.event) === 'expired')) return { state: 'failed', error: 'expired', txHash: hash };
       return { state: 'pending' };
    } catch (err) {
       // … sendTransaction hands back a transaction intent (tin_); if v2 doesn't know the id, read the intent.
@@ -405,7 +408,8 @@ export const pollOpenfortTx = async (svc: Svc, id: string): Promise<OpenfortTxSt
    if (r?.status === 1 && r.transactionHash) return { state: 'succeeded', txHash: r.transactionHash };
    if (r?.status === 0) return { state: 'failed', error: `reverted: ${errText(r.error)}`, txHash: r.transactionHash };
    if (r?.error) return { state: 'failed', error: errText(r.error), txHash: r.transactionHash };
-   if (String((intent as { status?: unknown }).status ?? '') === 'expired') return { state: 'failed', error: 'expired', txHash: r?.transactionHash };
+   if (String((intent as { status?: unknown }).status ?? '') === 'expired')
+      return { state: 'failed', error: 'expired', txHash: r?.transactionHash };
    return { state: 'pending' };
 };
 

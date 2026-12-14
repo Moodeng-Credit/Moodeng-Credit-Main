@@ -70,8 +70,7 @@ const fireRegrade = (id: string) => {
    if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(run);
 };
 
-const CATCH_UP_FIELDS =
-   'id, name, status, created_at, sent_at, graded_at, team_decision, team_card, ai_retries, ai_retried_at';
+const CATCH_UP_FIELDS = 'id, name, status, created_at, sent_at, graded_at, team_decision, team_card, ai_retries, ai_retried_at';
 
 /**
  * Finds what the AI left unfinished in the last CATCH_UP_DAYS and runs it again (PER_RUN at most; the next
@@ -90,9 +89,7 @@ export async function preScreenCatchUp(svc: SupabaseClient, opts: { dry?: boolea
          .order('created_at', { ascending: true })
          .limit(200);
       if (error) throw new Error(error.message);
-      const due = ((data ?? []) as CatchUpRow[])
-         .filter((r) => catchUpKind(r, now) != null)
-         .map((r) => ({ r }));
+      const due = ((data ?? []) as CatchUpRow[]).filter((r) => catchUpKind(r, now) != null).map((r) => ({ r }));
       out.waiting = Math.max(0, due.length - PER_RUN);
       for (const { r } of due.slice(0, PER_RUN)) {
          out.regraded.push(r.name);
@@ -126,5 +123,12 @@ export async function gaveUpRows(svc: SupabaseClient, now = Date.now()) {
       .gte('created_at', new Date(now - CATCH_UP_DAYS * DAY).toISOString())
       .order('created_at', { ascending: true })
       .limit(30);
-   return (data ?? []) as Array<{ id: string; name: string; status: string; score: number | null; created_at: string; sent_at: string | null }>;
+   return (data ?? []) as Array<{
+      id: string;
+      name: string;
+      status: string;
+      score: number | null;
+      created_at: string;
+      sent_at: string | null;
+   }>;
 }

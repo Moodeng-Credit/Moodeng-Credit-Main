@@ -3,10 +3,10 @@
 // 2026-11-15 ("i want to keep my hours in cal"), so his schedule is never overwritten. Run by pg_cron (calcom-round-robin { action: 'sync_calendly_hours' }); pass
 // dryRun to see the current and new schedule without changing anything.
 import { CAL_BASE, hostApiKey, resolveEventTypeId } from '../_shared/calcomSlots.ts';
+import { loadCallBlocks } from '../_shared/callBooking.ts';
 import { readCallSecret } from '../_shared/callSecrets.ts';
 import { postDiscord } from '../_shared/discord.ts';
-import { loadCallBlocks } from '../_shared/callBooking.ts';
-import { blockedDays, calendlyToCalSchedule, clipToCallDay, type CalendlyRule } from './lib.ts';
+import { blockedDays, type CalendlyRule, calendlyToCalSchedule, clipToCallDay } from './lib.ts';
 
 const CALENDLY_BASE = 'https://api.calendly.com';
 
@@ -38,7 +38,10 @@ const run = async (svc: any, dryRun: boolean, host: SyncHost): Promise<SyncResul
    const callType = typeList.find((t) => Number(t.duration) === 15) ?? typeList[0];
    let source: { timezone?: string; rules?: CalendlyRule[] } | undefined;
    if (callType?.uri) {
-      const own = await getJson(`${CALENDLY_BASE}/event_type_availability_schedules?event_type=${encodeURIComponent(callType.uri)}`, calendly);
+      const own = await getJson(
+         `${CALENDLY_BASE}/event_type_availability_schedules?event_type=${encodeURIComponent(callType.uri)}`,
+         calendly
+      );
       source = own.body?.collection?.[0]?.availability_rule;
    }
    if (!source?.rules?.length) {
@@ -53,7 +56,10 @@ const run = async (svc: any, dryRun: boolean, host: SyncHost): Promise<SyncResul
    if (!eventTypeId) {
       // Say why — a dead key here also means this host's slots silently disappear.
       const probe = await getJson(`${CAL_BASE}/me`, { Authorization: `Bearer ${calKey}` });
-      return { ok: false, error: `cal_event_type (Cal.com /me ${probe.status}: ${String(probe.body?.error?.message ?? probe.body?.message ?? '').slice(0, 120)})` };
+      return {
+         ok: false,
+         error: `cal_event_type (Cal.com /me ${probe.status}: ${String(probe.body?.error?.message ?? probe.body?.message ?? '').slice(0, 120)})`
+      };
    }
    const cal = (version: string) => ({ Authorization: `Bearer ${calKey}`, 'cal-api-version': version });
    const eventType = await getJson(`${CAL_BASE}/event-types/${eventTypeId}`, cal('2024-06-14'));
@@ -67,7 +73,10 @@ const run = async (svc: any, dryRun: boolean, host: SyncHost): Promise<SyncResul
    // reschedule page can't put a call there (our slot list already hides them).
    const closed = blockedDays(await loadCallBlocks(svc), host, next.timeZone);
    if (closed.length) {
-      next.overrides = [...next.overrides.filter((o) => !closed.includes(o.date)), ...closed.map((date) => ({ date, startTime: '00:00', endTime: '00:00' }))];
+      next.overrides = [
+         ...next.overrides.filter((o) => !closed.includes(o.date)),
+         ...closed.map((date) => ({ date, startTime: '00:00', endTime: '00:00' }))
+      ];
    }
    const current = (await getJson(`${CAL_BASE}/schedules/${scheduleId}`, cal('2024-06-11'))).body?.data;
    if (dryRun) return { ok: true, scheduleId, current, next };
@@ -104,7 +113,6 @@ export const syncAllCalendlyHours = async (svc: any, dryRun = false) => {
    return { ok: emma.ok, emma, george: { ok: true, skipped: 'hours kept in Cal.com' } };
 };
 
-
 /**
  * One-off date overrides on a host's Cal.com schedule (admin: { action: 'cal_overrides', host,
  * overrides: [{date:'YYYY-MM-DD', startTime:'HH:MM', endTime:'HH:MM'}], dryRun }). Replaces any
@@ -112,7 +120,11 @@ export const syncAllCalendlyHours = async (svc: any, dryRun = false) => {
  * rewritten nightly from Calendly — block her with call_blocks instead).
  */
 // deno-lint-ignore no-explicit-any
-export const setHostDateOverrides = async (host: SyncHost, overrides: Array<{ date: string; startTime: string; endTime: string }>, dryRun = false) => {
+export const setHostDateOverrides = async (
+   host: SyncHost,
+   overrides: Array<{ date: string; startTime: string; endTime: string }>,
+   dryRun = false
+) => {
    const calKey = hostApiKey(host);
    if (!calKey) return { ok: false, error: 'not_configured' };
    const eventTypeId = await resolveEventTypeId(calKey);
@@ -124,7 +136,9 @@ export const setHostDateOverrides = async (host: SyncHost, overrides: Array<{ da
    if (!scheduleId) return { ok: false, error: 'cal_schedule' };
    const current = (await getJson(`${CAL_BASE}/schedules/${scheduleId}`, cal('2024-06-11'))).body?.data;
    const dates = new Set(overrides.map((o) => o.date));
-   const kept = ((current?.overrides ?? []) as Array<{ date: string; startTime: string; endTime: string }>).filter((o) => !dates.has(o.date));
+   const kept = ((current?.overrides ?? []) as Array<{ date: string; startTime: string; endTime: string }>).filter(
+      (o) => !dates.has(o.date)
+   );
    const next = [...kept, ...overrides].sort((a, b) => (a.date + a.startTime).localeCompare(b.date + b.startTime));
    if (dryRun) return { ok: true, scheduleId, timeZone: current?.timeZone, current: current?.overrides, next };
    const res = await fetch(`${CAL_BASE}/schedules/${scheduleId}`, {
@@ -137,7 +151,6 @@ export const setHostDateOverrides = async (host: SyncHost, overrides: Array<{ da
    return { ok: true, scheduleId, timeZone: after?.timeZone, overrides: after?.overrides };
 };
 
-
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
 /**
@@ -146,7 +159,11 @@ const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Satur
  * weekly list, keeps date overrides. Times are clipped to the 11 AM–11 PM call day. Not for Emma: her
  * schedule is rewritten nightly from Calendly.
  */
-export const setHostWeeklyHours = async (host: SyncHost, availability: Array<{ days: string[]; startTime: string; endTime: string }>, dryRun = false) => {
+export const setHostWeeklyHours = async (
+   host: SyncHost,
+   availability: Array<{ days: string[]; startTime: string; endTime: string }>,
+   dryRun = false
+) => {
    if (host !== 'george') return { ok: false, error: 'george_only' };
    const clean: Array<{ days: string[]; startTime: string; endTime: string }> = [];
    for (const a of availability) {

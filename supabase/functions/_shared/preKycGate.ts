@@ -61,7 +61,10 @@ export const recordLivenessDecline = async (svc: SupabaseClient, userId: string,
    if ((current as { liveness_session_id?: string | null } | null)?.liveness_session_id !== sessionId) return;
    const { error } = await svc
       .from('kyc_declines')
-      .upsert({ user_id: userId, didit_session_id: sessionId, kind: 'liveness' }, { onConflict: 'didit_session_id', ignoreDuplicates: true });
+      .upsert(
+         { user_id: userId, didit_session_id: sessionId, kind: 'liveness' },
+         { onConflict: 'didit_session_id', ignoreDuplicates: true }
+      );
    if (error) console.error('preKycGate: recording liveness decline failed', error.message);
 };
 

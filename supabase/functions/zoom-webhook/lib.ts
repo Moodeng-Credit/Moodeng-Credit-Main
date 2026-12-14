@@ -161,7 +161,13 @@ export const pickBooking = <T extends { video_call_starts_at: string | null }>(r
 
 // ---- Transcripts --------------------------------------------------------------------------------
 
-export type TranscriptEvent = { meetingId: string; meetingUuid: string; startTime: string | null; downloadUrl: string; downloadToken: string | null };
+export type TranscriptEvent = {
+   meetingId: string;
+   meetingUuid: string;
+   startTime: string | null;
+   downloadUrl: string;
+   downloadToken: string | null;
+};
 
 type TranscriptBody = {
    event?: string;

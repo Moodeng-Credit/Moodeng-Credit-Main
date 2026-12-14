@@ -119,14 +119,26 @@ const verifyPayment = async (method: 'wallet' | 'base', hash: string): Promise<V
       if (transfers.length === 0) throw new Error('No USDC transfer found in this payment');
       const sender = (result.sender ?? '').toLowerCase();
       const chosen = transfers.filter((t) => t.from === sender)[0] ?? transfers[0];
-      return { from: chosen.from, to: chosen.to, micros: chosen.value, blockNumber: result.receipt?.blockNumber, txHash: result.receipt?.transactionHash };
+      return {
+         from: chosen.from,
+         to: chosen.to,
+         micros: chosen.value,
+         blockNumber: result.receipt?.blockNumber,
+         txHash: result.receipt?.transactionHash
+      };
    }
    const receipt = await rpcCall(RPC_URL, 'eth_getTransactionReceipt', [hash]);
    if (!receipt) throw new PaymentNotConfirmedError();
    if (receipt.status !== '0x1') throw new Error('Transaction failed on-chain');
    const transfers = decodeUsdcTransfers(receipt.logs);
    if (transfers.length === 0) throw new Error('No USDC transfer found in this transaction');
-   return { from: transfers[0].from, to: transfers[0].to, micros: transfers[0].value, blockNumber: receipt.blockNumber, txHash: receipt.transactionHash ?? hash };
+   return {
+      from: transfers[0].from,
+      to: transfers[0].to,
+      micros: transfers[0].value,
+      blockNumber: receipt.blockNumber,
+      txHash: receipt.transactionHash ?? hash
+   };
 };
 
 const getBlockTimestampMs = async (blockNumber?: string): Promise<number | null> => {
@@ -238,7 +250,8 @@ serve(async (req) => {
       if (ms < Date.now() || ms > Date.now() + 150 * 86_400_000)
          return json({ error: 'The first payment date must be between now and 150 days from now' }, 400);
    }
-   if (!loanId || !hash || (method !== 'wallet' && method !== 'base')) return json({ error: 'Missing or invalid loanId, hash, or method' }, 400);
+   if (!loanId || !hash || (method !== 'wallet' && method !== 'base'))
+      return json({ error: 'Missing or invalid loanId, hash, or method' }, 400);
    if (!reason) return json({ error: 'A refund reason is required' }, 400);
 
    const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
@@ -294,10 +307,7 @@ serve(async (req) => {
    if (transfer.micros < requiredMicros)
       return json(
          {
-            error:
-               paysInFull
-                  ? 'Transfer is less than the full repayment amount'
-                  : 'Refund amount is less than the loan principal'
+            error: paysInFull ? 'Transfer is less than the full repayment amount' : 'Refund amount is less than the loan principal'
          },
          402
       );
@@ -410,7 +420,9 @@ serve(async (req) => {
       if (createError || !created) {
          errors.push(`rollover: could not create the payment-plan loan — ${createError?.message ?? 'unknown error'}`);
          await postDiscord(
-            { content: `⚠️ ${loan.tracking_id}: lender paid in full (${recordHash}) but the payment-plan loan was NOT created: ${createError?.message ?? 'unknown'}. Create it by hand.` },
+            {
+               content: `⚠️ ${loan.tracking_id}: lender paid in full (${recordHash}) but the payment-plan loan was NOT created: ${createError?.message ?? 'unknown'}. Create it by hand.`
+            },
             { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] }
          );
       } else {
@@ -423,7 +435,12 @@ serve(async (req) => {
       if (pauseError) errors.push(`rollover(pause credit): ${pauseError.message}`);
 
       if (rolloverLoan) {
-         const dueLabel = rolloverDue!.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila' });
+         const dueLabel = rolloverDue!.toLocaleDateString('en-US', {
+            month: 'long',
+            day: 'numeric',
+            year: 'numeric',
+            timeZone: 'Asia/Manila'
+         });
          const { error: bNoticeError } = await admin.from('admin_user_notices').insert({
             recipient_user_id: borrowerId,
             audience: 'borrower',
@@ -432,7 +449,12 @@ serve(async (req) => {
             body:
                `Your loan ${loan.tracking_id} is now a payment plan with Moodeng. You owe ${money(remaining)} in total, ` +
                `and your next payment is due ${dueLabel}. Pay on the Repay page as usual — any amount counts.`,
-            metadata: { loan_id: rolloverLoan.id, previous_loan_id: loanId, tracking_id: rolloverTrackingId, due_date: rolloverDue!.toISOString() },
+            metadata: {
+               loan_id: rolloverLoan.id,
+               previous_loan_id: loanId,
+               tracking_id: rolloverTrackingId,
+               due_date: rolloverDue!.toISOString()
+            },
             created_by: callerId
          });
          if (bNoticeError) errors.push(`rollover(borrower notice): ${bNoticeError.message}`);
@@ -544,7 +566,12 @@ serve(async (req) => {
                `<p>Hi ${lender.username ?? 'there'},</p>` +
                `<p>${bodyText.replace(/\n\n/g, '</p><p>').replace(/\n/g, '<br>')}</p>` +
                `<p>— The Moodeng Credit team</p></div>`;
-            await sendEmail(lender.email.trim(), title, `Hi ${lender.username ?? 'there'},\n\n${bodyText}\n\n— The Moodeng Credit team`, emailHtml);
+            await sendEmail(
+               lender.email.trim(),
+               title,
+               `Hi ${lender.username ?? 'there'},\n\n${bodyText}\n\n— The Moodeng Credit team`,
+               emailHtml
+            );
             lenderEmailSent = true;
          } catch (e) {
             errors.push(`email: ${e instanceof Error ? e.message : String(e)}`);
@@ -578,7 +605,13 @@ serve(async (req) => {
             reason,
             settlement_mode: settlementMode,
             lender_told: isPlatformSettlement ? 'repaid_in_full' : 'refunded',
-            ...(isRollover ? { rollover_loan_id: rolloverLoan?.id ?? null, rollover_tracking_id: rolloverTrackingId, rollover_due_date: rolloverDue!.toISOString() } : {})
+            ...(isRollover
+               ? {
+                    rollover_loan_id: rolloverLoan?.id ?? null,
+                    rollover_tracking_id: rolloverTrackingId,
+                    rollover_due_date: rolloverDue!.toISOString()
+                 }
+               : {})
          }
       },
       ...(isRollover && rolloverLoan
@@ -595,8 +628,22 @@ serve(async (req) => {
          : []),
       ...(borrowerId && !isRollover
          ? [
-              { actor_user_id: callerId, action: 'borrower_banned', target_table: 'users', target_id: borrowerId, target_user_id: borrowerId, metadata: { loan_id: loanId, reason } },
-              { actor_user_id: callerId, action: 'kyc_blacklisted', target_table: 'kyc_blacklist', target_id: borrowerId, target_user_id: borrowerId, metadata: { loan_id: loanId, didit_pushed: diditPushed, reason } }
+              {
+                 actor_user_id: callerId,
+                 action: 'borrower_banned',
+                 target_table: 'users',
+                 target_id: borrowerId,
+                 target_user_id: borrowerId,
+                 metadata: { loan_id: loanId, reason }
+              },
+              {
+                 actor_user_id: callerId,
+                 action: 'kyc_blacklisted',
+                 target_table: 'kyc_blacklist',
+                 target_id: borrowerId,
+                 target_user_id: borrowerId,
+                 metadata: { loan_id: loanId, didit_pushed: diditPushed, reason }
+              }
            ]
          : [])
    ];
@@ -607,7 +654,14 @@ serve(async (req) => {
       ok: true,
       loan: updatedLoan,
       refund: { amount: refundAmount, coin: loan.coin ?? 'USDC', txHash: recordHash },
-      rolloverLoan: rolloverLoan ? { id: rolloverLoan.id, trackingId: rolloverTrackingId, dueDate: rolloverDue!.toISOString(), amount: rolloverLoan.total_repayment_amount } : null,
+      rolloverLoan: rolloverLoan
+         ? {
+              id: rolloverLoan.id,
+              trackingId: rolloverTrackingId,
+              dueDate: rolloverDue!.toISOString(),
+              amount: rolloverLoan.total_repayment_amount
+           }
+         : null,
       borrowerBanned,
       kycBlacklisted,
       diditPushed,

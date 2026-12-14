@@ -15,6 +15,19 @@ import {
    stampDecisionCards,
    withAdminLink
 } from '../_shared/adminCards.ts';
+import { handleBlockCallback } from '../_shared/blockForGood.ts';
+import { handleCancelStep, parseCancelCallback } from '../_shared/callCancel.ts';
+import { handleRescheduleStep, parseRescheduleCallback, postReschedulePicker } from '../_shared/callReschedule.ts';
+import { findIdUserByTelegram, handleIdBotCallback, handleIdMenuMessage, handleIdWaltAddressMessage } from '../_shared/idBot.ts';
+import { handleGuidePhotoCommand, isGuidePhotoCommand } from '../_shared/idGuides.ts';
+import { handleIdFreeText } from '../_shared/idHelper.ts';
+import { payoutWalletStatus } from '../_shared/idPayoutWallet.ts';
+import { handleReadyCallback, handleReadyCommand } from '../_shared/idReady.ts';
+import { handleArrivedCommand, handleSweepCommand, handleWalletDepositCallback } from '../_shared/idRepayments.ts';
+import { handleVaultBridgeCallback, handleVaultCommand } from '../_shared/idVaultBridge.ts';
+import { handleBridgeStart } from '../_shared/idWaBridge.ts';
+import { handleWaltPayoutCallback } from '../_shared/idWaltPayouts.ts';
+import { handleIncomeDocCallback, handleIncomeDocReasonReply } from '../_shared/incomeDocCards.ts';
 import {
    decideKycReview,
    kycReviewConfirmRows,
@@ -29,37 +42,19 @@ import {
    decideRejectFollowUp,
    escapeLike,
    findPendingRequest,
+   ghostUser,
    parseDecisionCallback,
    parseRejectFollowUpCallback,
    reopenLoanAccess,
-   ghostUser,
-   unghostUser,
    setCardButtons,
-   shortId
+   shortId,
+   unghostUser
 } from '../_shared/loanAccess.ts';
-import { handleBlockCallback } from '../_shared/blockForGood.ts';
 import { markMessengerVerified, messengerVerifiedStamp, parseMessengerVerifyCallback } from '../_shared/messengerStuckAlert.ts';
-import { payoutWalletStatus } from '../_shared/idPayoutWallet.ts';
-import { findIdUserByTelegram, handleIdBotCallback, handleIdMenuMessage, handleIdWaltAddressMessage } from '../_shared/idBot.ts';
-import { handleBridgeStart } from '../_shared/idWaBridge.ts';
-import { handleIdFreeText } from '../_shared/idHelper.ts';
-import { handleGuidePhotoCommand, isGuidePhotoCommand } from '../_shared/idGuides.ts';
-import { handleWaltPayoutCallback } from '../_shared/idWaltPayouts.ts';
-import { handleIncomeDocCallback, handleIncomeDocReasonReply } from '../_shared/incomeDocCards.ts';
 import { handlePreScreeningAskCallback, handlePreScreeningAskReply } from '../_shared/preScreeningAsk.ts';
 import { handlePreScreeningCallback, handlePreScreeningReasonReply } from '../_shared/preScreeningDecision.ts';
-import { handleArrivedCommand, handleSweepCommand, handleWalletDepositCallback } from '../_shared/idRepayments.ts';
-import { handleWaltWatchCallback, handleWaltWatchCommand } from '../_shared/waltWatch.ts';
-import { handleVaultBridgeCallback, handleVaultCommand } from '../_shared/idVaultBridge.ts';
-import { handleReadyCallback, handleReadyCommand } from '../_shared/idReady.ts';
-import { formatCallTime } from '../_shared/videoCall.ts';
-import { handleRescheduleStep, parseRescheduleCallback, postReschedulePicker } from '../_shared/callReschedule.ts';
-import { handleCancelStep, parseCancelCallback } from '../_shared/callCancel.ts';
-import { parseOutcomeCallback, recordCallOutcome } from '../_shared/videoCallOutcome.ts';
 import { buildPayoutCallback, markPayoutPaid, parsePayoutCallback } from '../_shared/referralPayouts.ts';
-import { decideVoucherClaim, parseMessengerNudgeCallback, parseVoucherCallback, sendNudgeOnMessenger } from '../_shared/voucherClaims.ts';
 import { unlockRewardLines } from '../_shared/rewardTiming.ts';
-import { loadRewardUnits } from '../_shared/voucherRewardsMode.ts';
 import {
    callTelegramApi,
    closeTelegramForumTopic,
@@ -74,6 +69,11 @@ import {
    testAccountQuestion,
    withoutTestAccountRow
 } from '../_shared/testAccount.ts';
+import { formatCallTime } from '../_shared/videoCall.ts';
+import { parseOutcomeCallback, recordCallOutcome } from '../_shared/videoCallOutcome.ts';
+import { decideVoucherClaim, parseMessengerNudgeCallback, parseVoucherCallback, sendNudgeOnMessenger } from '../_shared/voucherClaims.ts';
+import { loadRewardUnits } from '../_shared/voucherRewardsMode.ts';
+import { handleWaltWatchCallback, handleWaltWatchCommand } from '../_shared/waltWatch.ts';
 
 const corsHeaders = {
    'Access-Control-Allow-Origin': '*',
@@ -284,7 +284,10 @@ const handleMessengerConfirmCommand = async (supabase: SupabaseClient, message: 
    if (error) throw new Error(error.message);
 
    if (!pending) {
-      await sendTelegramMessage(chatId, `No pending Messenger code "${code}" — it may be mistyped, already used, or from a different channel.`);
+      await sendTelegramMessage(
+         chatId,
+         `No pending Messenger code "${code}" — it may be mistyped, already used, or from a different channel.`
+      );
       return true;
    }
    if (pending.verified_at) {
@@ -292,7 +295,10 @@ const handleMessengerConfirmCommand = async (supabase: SupabaseClient, message: 
       return true;
    }
    if (new Date(pending.expires_at).getTime() < Date.now()) {
-      await sendTelegramMessage(chatId, `Code "${code}" has expired — ask the borrower to tap "Verify via Messenger" again for a fresh code.`);
+      await sendTelegramMessage(
+         chatId,
+         `Code "${code}" has expired — ask the borrower to tap "Verify via Messenger" again for a fresh code.`
+      );
       return true;
    }
 
@@ -335,7 +341,10 @@ const handleLoanAccessCommand = async (supabase: SupabaseClient, message: Telegr
    const arg = (match[2] ?? '').trim();
 
    if (!arg) {
-      await sendTelegramMessage(chatId, `Usage: /${match[1].toLowerCase()} <request id or @username>\nThe id is on the "wants to connect" card.`);
+      await sendTelegramMessage(
+         chatId,
+         `Usage: /${match[1].toLowerCase()} <request id or @username>\nThe id is on the "wants to connect" card.`
+      );
       return true;
    }
 
@@ -372,7 +381,12 @@ const handleLoanAccessCommand = async (supabase: SupabaseClient, message: Telegr
             user = (data as { id: string } | null) ?? null;
          }
          if (user?.id) {
-            const result = await recordCallOutcome(supabase, user.id, command === 'showed' ? 'attended' : 'no_show', adminHandle(message.from));
+            const result = await recordCallOutcome(
+               supabase,
+               user.id,
+               command === 'showed' ? 'attended' : 'no_show',
+               adminHandle(message.from)
+            );
             await sendTelegramMessage(chatId, result.summary);
             return true;
          }
@@ -414,7 +428,8 @@ const handleAdminCallback = async (supabase: SupabaseClient, query: TelegramCall
    const kycRetry = parsed || outcome || voucher || messenger ? null : parseKycRetryCallback(query.data);
    const payout = parsed || outcome || voucher || messenger || kycRetry ? null : parsePayoutCallback(query.data);
    const kycReview = parsed || outcome || voucher || messenger || kycRetry || payout ? null : parseKycReviewCallback(query.data);
-   const rejectFollowUp = parsed || outcome || voucher || messenger || kycRetry || payout || kycReview ? null : parseRejectFollowUpCallback(query.data);
+   const rejectFollowUp =
+      parsed || outcome || voucher || messenger || kycRetry || payout || kycReview ? null : parseRejectFollowUpCallback(query.data);
    if (!parsed && !outcome && !voucher && !messenger && !kycRetry && !payout && !kycReview && !rejectFollowUp) {
       await answerCallback(query.id, 'Unknown action.');
       return;
@@ -474,7 +489,8 @@ const handleAdminCallback = async (supabase: SupabaseClient, query: TelegramCall
    ]);
 
    try {
-      let userId: string | null = outcome?.userId ?? messenger?.userId ?? kycRetry?.userId ?? kycReview?.userId ?? rejectFollowUp?.userId ?? null;
+      let userId: string | null =
+         outcome?.userId ?? messenger?.userId ?? kycRetry?.userId ?? kycReview?.userId ?? rejectFollowUp?.userId ?? null;
       let result: ButtonResult;
       if (parsed) {
          const decided = await decideLoanAccess(supabase, parsed.requestId, parsed.decision, by);
@@ -503,7 +519,8 @@ const handleAdminCallback = async (supabase: SupabaseClient, query: TelegramCall
       }
       if (card) {
          const stamp: CardStamp =
-            result.stamp ?? (result.ok ? { header: result.summary, by } : { header: alreadyDecidedHeader(result.summary), by, verb: 'Tapped by' });
+            result.stamp ??
+            (result.ok ? { header: result.summary, by } : { header: alreadyDecidedHeader(result.summary), by, verb: 'Tapped by' });
          if (remembered) {
             // Still remembered = the decision didn't stamp it (nothing changed): stamp it here. A
             // no-show (stamp with buttons) did stamp it and keeps it remembered for ✅ Approve anyway.
@@ -551,7 +568,10 @@ const handlePendingCommand = async (supabase: SupabaseClient, message: TelegramM
    }
    const lines = rows.map((r, i) => {
       const name = [r.display_name, r.users?.username ? `@${r.users.username}` : null].filter(Boolean).join(' ') || r.users?.email || r.id;
-      const call = r.kind === 'call' && r.users?.video_call_starts_at ? ` · call ${formatCallTime(r.users.video_call_starts_at, 'Asia/Bangkok')}` : '';
+      const call =
+         r.kind === 'call' && r.users?.video_call_starts_at
+            ? ` · call ${formatCallTime(r.users.video_call_starts_at, 'Asia/Bangkok')}`
+            : '';
       return `${i + 1}. ${name}${call} — ${shortId(r.id)}`;
    });
    await sendTelegramMessage(
@@ -588,9 +608,7 @@ const handleLoanFlowCommand = async (supabase: SupabaseClient, message: Telegram
       return true;
    }
 
-   const { error } = await supabase
-      .from('telegram_bot_settings')
-      .upsert({ key: 'loan_flow', value: wanted }, { onConflict: 'key' });
+   const { error } = await supabase.from('telegram_bot_settings').upsert({ key: 'loan_flow', value: wanted }, { onConflict: 'key' });
    if (error) throw new Error(error.message);
    await sendTelegramMessage(chatId, `✅ Borrower flow switched to ${LOAN_FLOWS[wanted]} — by ${adminHandle(message.from)}`);
    return true;
@@ -621,9 +639,7 @@ const handleKycGateCommand = async (supabase: SupabaseClient, message: TelegramM
       return true;
    }
 
-   const { error } = await supabase
-      .from('telegram_bot_settings')
-      .upsert({ key: 'kyc_gate', value: wanted }, { onConflict: 'key' });
+   const { error } = await supabase.from('telegram_bot_settings').upsert({ key: 'kyc_gate', value: wanted }, { onConflict: 'key' });
    if (error) throw new Error(error.message);
    await sendTelegramMessage(chatId, `✅ Pre-KYC gate switched ${KYC_GATE_STATES[wanted]} — by ${adminHandle(message.from)}`);
    return true;
@@ -652,15 +668,25 @@ const handleIdTrackCommand = async (supabase: SupabaseClient, message: TelegramM
 
    const amounts = text.match(/^\/idloans(?:@\w+)?(?:\s+(.+))?$/i);
    if (amounts) {
-      const parts = (amounts[1] ?? '').trim().split(/[\s,]+/).filter(Boolean);
-      const valid = parts.length > 0 && parts.length <= 6 && parts.every((p) => /^\d{1,3}(\.\d{1,2})?$/.test(p) && Number(p) >= 1 && Number(p) <= 100);
+      const parts = (amounts[1] ?? '')
+         .trim()
+         .split(/[\s,]+/)
+         .filter(Boolean);
+      const valid =
+         parts.length > 0 && parts.length <= 6 && parts.every((p) => /^\d{1,3}(\.\d{1,2})?$/.test(p) && Number(p) >= 1 && Number(p) <= 100);
       if (!valid) {
          await sendTelegramMessage(chatId, 'Usage: /idloans 5,10 — dollars (cents allowed), $1–$100, up to 6 amounts.');
          return true;
       }
       const value = [...new Set(parts.map(Number))].sort((a, b) => a - b).join(',');
       await upsert('id_loan_amounts', value);
-      await sendTelegramMessage(chatId, `✅ 🇮🇩 Indonesia loan amounts: ${value.split(',').map((a) => `$${a}`).join(' · ')} — by ${by}`);
+      await sendTelegramMessage(
+         chatId,
+         `✅ 🇮🇩 Indonesia loan amounts: ${value
+            .split(',')
+            .map((a) => `$${a}`)
+            .join(' · ')} — by ${by}`
+      );
       return true;
    }
 
@@ -719,7 +745,8 @@ const handleIdAutopayCommand = async (supabase: SupabaseClient, message: Telegra
    }
    const status = await payoutWalletStatus(supabase);
    if (!wanted) {
-      const money = (v: number | null, unit: string) => (v == null ? '? (BNB Chain unreachable)' : `${v.toFixed(unit === 'BNB' ? 4 : 2)} ${unit}`);
+      const money = (v: number | null, unit: string) =>
+         v == null ? '? (BNB Chain unreachable)' : `${v.toFixed(unit === 'BNB' ? 4 : 2)} ${unit}`;
       const lines = [
          `🇮🇩 Auto-payouts: ${status.autopay === 'on' ? 'ON — open Indonesian requests are paid from the payout wallet' : 'OFF — pay by hand (or "Pay now" in admin)'}`,
          status.configured ? null : '⚠️ Openfort keys not set (vault secret OPENFORT_PAYOUT).',
@@ -813,7 +840,9 @@ const handleGhostCommand = async (supabase: SupabaseClient, message: TelegramMes
    if (!arg) {
       await sendTelegramMessage(
          chatId,
-         undo ? 'Usage: /unghost @username — turns the Messenger bot back on for them' : 'Usage: /ghost @username — rejects them quietly (no message) and turns the Messenger bot off for them'
+         undo
+            ? 'Usage: /unghost @username — turns the Messenger bot back on for them'
+            : 'Usage: /ghost @username — rejects them quietly (no message) and turns the Messenger bot off for them'
       );
       return true;
    }
@@ -824,7 +853,9 @@ const handleGhostCommand = async (supabase: SupabaseClient, message: TelegramMes
       await sendTelegramMessage(chatId, `No user found for ${arg}.`);
       return true;
    }
-   const result = undo ? await unghostUser(supabase, user.id, adminHandle(message.from)) : await ghostUser(supabase, user.id, adminHandle(message.from));
+   const result = undo
+      ? await unghostUser(supabase, user.id, adminHandle(message.from))
+      : await ghostUser(supabase, user.id, adminHandle(message.from));
    await sendTelegramMessage(chatId, result.summary);
    return true;
 };
@@ -891,7 +922,12 @@ const handleTestAccountCommand = async (supabase: SupabaseClient, message: Teleg
          await sendTelegramMessage(chatId, 'Usage: /testaccount off @username');
          return true;
       }
-      const { data } = await supabase.from('users').select('username, email').eq('is_test', true).order('created_at', { ascending: false }).limit(50);
+      const { data } = await supabase
+         .from('users')
+         .select('username, email')
+         .eq('is_test', true)
+         .order('created_at', { ascending: false })
+         .limit(50);
       const rows = (data ?? []) as Array<{ username: string | null; email: string | null }>;
       await sendTelegramMessage(
          chatId,
@@ -987,7 +1023,8 @@ const handleTestAccountCallback = async (
       reply_markup: { inline_keyboard: [] }
    }).catch((err: unknown) => console.error('telegram-webhook: test confirm edit failed', err instanceof Error ? err.message : err));
    const card = msg.reply_to_message;
-   if (card?.reply_markup?.inline_keyboard) await setCardButtons(chatId, card.message_id, withoutTestAccountRow(card.reply_markup.inline_keyboard));
+   if (card?.reply_markup?.inline_keyboard)
+      await setCardButtons(chatId, card.message_id, withoutTestAccountRow(card.reply_markup.inline_keyboard));
 };
 
 const verifyTelegramSecret = (req: Request) => {
@@ -1191,9 +1228,12 @@ const handleAppLoginTap = async (supabase: SupabaseClient, query: TelegramCallba
    const finish = async (text: string, toast: string) => {
       await answerCallback(query.id, toast);
       if (chatId && messageId) {
-         await callTelegramApi('editMessageText', { chat_id: chatId, message_id: messageId, text, reply_markup: { inline_keyboard: [] } }).catch(
-            (err: unknown) => console.error('telegram-webhook: login prompt edit failed', err instanceof Error ? err.message : err)
-         );
+         await callTelegramApi('editMessageText', {
+            chat_id: chatId,
+            message_id: messageId,
+            text,
+            reply_markup: { inline_keyboard: [] }
+         }).catch((err: unknown) => console.error('telegram-webhook: login prompt edit failed', err instanceof Error ? err.message : err));
       }
    };
    // Private chats only, and only the account that pressed Start.
@@ -1222,7 +1262,11 @@ const handleAppLoginTap = async (supabase: SupabaseClient, query: TelegramCallba
    }
    if (choice === 'x' || Number(choice) !== Number(row.match_number)) {
       // "Not me" or a wrong number: kill the code so the page can never collect a session.
-      await supabase.from('telegram_app_logins').update({ expires_at: new Date(now).toISOString() }).eq('id', row.id).is('claimed_at', null);
+      await supabase
+         .from('telegram_app_logins')
+         .update({ expires_at: new Date(now).toISOString() })
+         .eq('id', row.id)
+         .is('claimed_at', null);
       await finish(choice === 'x' ? t.cancelled : t.wrong, t.toastNo);
       return true;
    }
@@ -1444,19 +1488,39 @@ serve(async (req) => {
          // Proof of income: ✅ Approve / ❌ Reject under a result that waits for the team (pi:).
          // The Pre Screening group too: a proof-of-income result posted under a pre-screening card carries the buttons.
          const prescreenChatId = await getSetting(supabase, 'prescreen_chat_id');
-         if (await handleIncomeDocCallback(supabase, update.callback_query, [teamChatId, kycChatId, prescreenChatId].filter(Boolean).map(String))) {
+         if (
+            await handleIncomeDocCallback(
+               supabase,
+               update.callback_query,
+               [teamChatId, kycChatId, prescreenChatId].filter(Boolean).map(String)
+            )
+         ) {
             return jsonResponse({ message: 'Income document callback handled' });
          }
          // Pre-screening card: ✅ Good fit / ❌ Not a fit (ps:).
-         if (await handlePreScreeningCallback(supabase, update.callback_query, [teamChatId, kycChatId, prescreenChatId].filter(Boolean).map(String))) {
+         if (
+            await handlePreScreeningCallback(
+               supabase,
+               update.callback_query,
+               [teamChatId, kycChatId, prescreenChatId].filter(Boolean).map(String)
+            )
+         ) {
             return jsonResponse({ message: 'Pre-screening decision handled' });
          }
          // 🚫 Block for good under a "linked to bad accounts" note (bk:).
-         if (await handleBlockCallback(supabase, update.callback_query, [teamChatId, kycChatId, prescreenChatId].filter(Boolean).map(String))) {
+         if (
+            await handleBlockCallback(supabase, update.callback_query, [teamChatId, kycChatId, prescreenChatId].filter(Boolean).map(String))
+         ) {
             return jsonResponse({ message: 'Block for good handled' });
          }
          // Pre-screening card: 💬 Ask more and its draft (pq:).
-         if (await handlePreScreeningAskCallback(supabase, update.callback_query, [teamChatId, kycChatId, prescreenChatId].filter(Boolean).map(String))) {
+         if (
+            await handlePreScreeningAskCallback(
+               supabase,
+               update.callback_query,
+               [teamChatId, kycChatId, prescreenChatId].filter(Boolean).map(String)
+            )
+         ) {
             return jsonResponse({ message: 'Pre-screening ask handled' });
          }
          // 🔄 Change time picker: the admin chats and the call-changes group.
@@ -1485,7 +1549,12 @@ serve(async (req) => {
          if (cancel) {
             const query = update.callback_query;
             const chatId = query.message?.chat.id;
-            const allowed = [teamChatId, kycChatId, await getSetting(supabase, 'team_group_chat_id'), await getSetting(supabase, 'call_changes_chat_id')]
+            const allowed = [
+               teamChatId,
+               kycChatId,
+               await getSetting(supabase, 'team_group_chat_id'),
+               await getSetting(supabase, 'call_changes_chat_id')
+            ]
                .filter(Boolean)
                .map(String);
             if (!chatId || !query.message || !allowed.includes(String(chatId))) {
@@ -1650,7 +1719,9 @@ serve(async (req) => {
                await sendTelegramMessage(message.chat.id, 'Usage: /move @username — then pick the new day and time.');
             } else {
                const { data: who } = await supabase.from('users').select('id').ilike('username', escapeLike(arg)).maybeSingle();
-               const reply = who ? await postReschedulePicker(supabase, message.chat.id, (who as { id: string }).id) : `No borrower called @${arg}.`;
+               const reply = who
+                  ? await postReschedulePicker(supabase, message.chat.id, (who as { id: string }).id)
+                  : `No borrower called @${arg}.`;
                if (!reply.startsWith('Pick')) await sendTelegramMessage(message.chat.id, reply);
             }
             return jsonResponse({ message: 'Move command handled' });

@@ -36,9 +36,9 @@ import { getGiftawayBalance, getGiftawayConfig, parseGiftawaySource, resendGifta
 import { heldLine, loadRewardTiming } from '../_shared/rewardTiming.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import {
+   buildRewardNudgeMessage,
    buildVoucherCallback,
    buildVoucherClaimCard,
-   buildRewardNudgeMessage,
    buildVoucherDigest,
    buildVoucherDigestKeyboard,
    buildVoucherReceiptMessage,
@@ -50,9 +50,9 @@ import {
    restampVoucherCard,
    sendVoucherCode,
    type VoucherClaimRow,
+   voucherDecidedBy,
    type VoucherDigest,
    type VoucherDigestPerson,
-   voucherDecidedBy,
    voucherStampHeader
 } from '../_shared/voucherClaims.ts';
 
@@ -101,7 +101,12 @@ const NUDGE_KINDS = ['unclaimed', 'no_answer'] as const;
 
 const nudgeOnMessenger = async (supabase: SupabaseClient, digest: VoucherDigest) => {
    const { data: past } = await supabase.from('voucher_messenger_nudges').select('user_id, kind, amount_php');
-   const last = new Map(((past ?? []) as Array<{ user_id: string; kind: string; amount_php: number | string }>).map((r) => [`${r.user_id}:${r.kind}`, Number(r.amount_php)]));
+   const last = new Map(
+      ((past ?? []) as Array<{ user_id: string; kind: string; amount_php: number | string }>).map((r) => [
+         `${r.user_id}:${r.kind}`,
+         Number(r.amount_php)
+      ])
+   );
    for (const kind of NUDGE_KINDS) {
       for (const person of (digest[kind] ?? []) as VoucherDigestPerson[]) {
          const amountPhp = Number(person.amountPhp);
@@ -109,12 +114,18 @@ const nudgeOnMessenger = async (supabase: SupabaseClient, digest: VoucherDigest)
          if (kind === 'no_answer' && (person.days ?? 0) < 1) continue;
          if ((last.get(`${person.userId}:${kind}`) ?? 0) >= amountPhp) continue;
          const facebook = await loadMessengerContact(supabase, person.userId);
-         const outcome = await messageBorrower(facebook, buildRewardNudgeMessage({ kind, firstName: facebook?.firstName ?? null, locale: facebook?.locale ?? 'en', amountPhp }));
+         const outcome = await messageBorrower(
+            facebook,
+            buildRewardNudgeMessage({ kind, firstName: facebook?.firstName ?? null, locale: facebook?.locale ?? 'en', amountPhp })
+         );
          person.nudge = outcome === 'sent' ? 'sent' : 'failed';
          if (outcome === 'sent') {
             await supabase
                .from('voucher_messenger_nudges')
-               .upsert({ user_id: person.userId, kind, amount_php: amountPhp, nudged_at: new Date().toISOString() }, { onConflict: 'user_id,kind' });
+               .upsert(
+                  { user_id: person.userId, kind, amount_php: amountPhp, nudged_at: new Date().toISOString() },
+                  { onConflict: 'user_id,kind' }
+               );
          }
       }
    }
@@ -175,14 +186,18 @@ const resendTrackingSetup = async (apply: boolean) => {
          headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
          ...(payload ? { body: JSON.stringify(payload) } : {})
       });
-      return { status: res.status, // deno-lint-ignore no-explicit-any
-      body: (await res.json().catch(() => null)) as any };
+      return {
+         status: res.status, // deno-lint-ignore no-explicit-any
+         body: (await res.json().catch(() => null)) as any
+      };
    };
    const noSecret = (endpoint: unknown) => String(endpoint ?? '').split('?')[0];
 
    const domains = await call('GET', '/domains');
    const domain = (domains.body?.data ?? []).find((d: { name?: string }) => d.name === 'moodeng.app');
-   let domainResult: unknown = domain ? { id: domain.id, open_tracking: domain.open_tracking ?? null } : { status: domains.status, error: domains.body?.message ?? 'moodeng.app not found' };
+   let domainResult: unknown = domain
+      ? { id: domain.id, open_tracking: domain.open_tracking ?? null }
+      : { status: domains.status, error: domains.body?.message ?? 'moodeng.app not found' };
    if (apply && domain) {
       const updated = await call('PATCH', `/domains/${domain.id}`, { open_tracking: true });
       domainResult = { id: domain.id, patch_status: updated.status, response: updated.body?.message ?? updated.body?.object ?? null };
@@ -273,7 +288,9 @@ serve(async (req) => {
 
       const { data: claim, error } = await supabase
          .from('voucher_claims')
-         .select('id, user_id, reward, amount_php, brand, full_name, mobile, email, status, admin_note, received_at, created_at, users(username)')
+         .select(
+            'id, user_id, reward, amount_php, brand, full_name, mobile, email, status, admin_note, received_at, created_at, users(username)'
+         )
          .eq('id', claimId)
          .maybeSingle();
       if (error) throw new Error(error.message);
@@ -287,7 +304,10 @@ serve(async (req) => {
          const stamped = await stampDecisionCards(supabase, 'voucher', claim.id, {
             header: voucherStampHeader(claim.status, claim),
             // A rejection reason typed in the admin panel is for the team — show it on the card.
-            detail: claim.status === 'rejected' && claim.admin_note && !voucherDecidedBy(claim.admin_note) ? `Reason: ${claim.admin_note}` : null,
+            detail:
+               claim.status === 'rejected' && claim.admin_note && !voucherDecidedBy(claim.admin_note)
+                  ? `Reason: ${claim.admin_note}`
+                  : null,
             by
          });
          return json({ ok: true, stamped });
@@ -298,11 +318,18 @@ serve(async (req) => {
       if (!chatId) return json({ error: 'voucher_alert_chat_id / kyc_alert_chat_id is not set' }, 500);
 
       if (event === 'receipt') {
-         const chatButton = claim.received_at ? null : messengerChatButton(await loadMessengerContact(supabase, claim.user_id), claim.full_name);
+         const chatButton = claim.received_at
+            ? null
+            : messengerChatButton(await loadMessengerContact(supabase, claim.user_id), claim.full_name);
          // "Didn't get it" on a Giftaway eGift: have Giftaway send it again straight away.
          let resent: boolean | null = null;
          if (!claim.received_at) {
-            const { data: codes } = await supabase.from('voucher_codes').select('source').eq('claim_id', claim.id).like('source', 'giftaway %').limit(1);
+            const { data: codes } = await supabase
+               .from('voucher_codes')
+               .select('source')
+               .eq('claim_id', claim.id)
+               .like('source', 'giftaway %')
+               .limit(1);
             const order = parseGiftawaySource(codes?.[0]?.source);
             const giftaway = order ? await getGiftawayConfig(supabase) : null;
             if (order && giftaway) resent = await resendGiftawayOrder(giftaway, order.referenceNo, order.orderId);
@@ -313,7 +340,8 @@ serve(async (req) => {
          await toDiscord(supabase, receiptText, chatButton ? [[chatButton]] : []);
          return json({ ok: true });
       }
-      const username = (Array.isArray(claim.users) ? claim.users[0]?.username : (claim.users as { username?: string | null } | null)?.username) ?? null;
+      const username =
+         (Array.isArray(claim.users) ? claim.users[0]?.username : (claim.users as { username?: string | null } | null)?.username) ?? null;
       const row = claim as unknown as VoucherClaimRow;
       const facebook = await loadMessengerContact(supabase, claim.user_id);
       const chatButton = messengerChatButton(facebook, claim.full_name);
@@ -337,7 +365,10 @@ serve(async (req) => {
       // Send it now; the card only asks for a tap when that didn't work.
       const sent = claim.status === 'pending' ? await sendVoucherCode(supabase, claim.id, 'auto') : null;
       if (sent?.ok) {
-         const sentCard = { text: withTiming(buildVoucherSentCard(row, sent.summary, facebook)), keyboard: [...(chatButton ? [[chatButton]] : []), [openInAdminButton(claim.user_id, username)]] };
+         const sentCard = {
+            text: withTiming(buildVoucherSentCard(row, sent.summary, facebook)),
+            keyboard: [...(chatButton ? [[chatButton]] : []), [openInAdminButton(claim.user_id, username)]]
+         };
          await sendAdminCard(supabase, chatId, { kind: 'voucher', refId: claim.id, ...sentCard });
          await toDiscord(supabase, sentCard.text, sentCard.keyboard);
          return json({ ok: true, sent: true });
@@ -357,7 +388,11 @@ serve(async (req) => {
             ...links
          ]
       });
-      await toDiscord(supabase, `${claimCard}\n\n→ Send or reject it in the Telegram rewards group (✅ Send code / ❌ Reject) or Admin → Food vouchers.`, links);
+      await toDiscord(
+         supabase,
+         `${claimCard}\n\n→ Send or reject it in the Telegram rewards group (✅ Send code / ❌ Reject) or Admin → Food vouchers.`,
+         links
+      );
       return json({ ok: true, sent: false });
    } catch (err) {
       console.error('voucher-claim-telegram-notification failed', err instanceof Error ? err.message : err);

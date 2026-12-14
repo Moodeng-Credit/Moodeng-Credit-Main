@@ -156,7 +156,8 @@ const lean = (value: unknown): unknown => {
    if (value && typeof value === 'object') {
       const out: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-         if (['video', 'audio', 'photo', 'path', 'files', 'file_hashes', 'id_hashes', 'row_keys', 'ip', 'browser', 'token'].includes(k)) continue;
+         if (['video', 'audio', 'photo', 'path', 'files', 'file_hashes', 'id_hashes', 'row_keys', 'ip', 'browser', 'token'].includes(k))
+            continue;
          if (v === null || v === '' || (Array.isArray(v) && !v.length)) continue;
          out[k] = lean(v);
       }
@@ -177,12 +178,20 @@ const askGemini = async (svc: SupabaseClient, system: string, parts: GeminiPart[
       body: JSON.stringify({
          systemInstruction: { parts: [{ text: withToday(system) }] },
          contents: [{ role: 'user', parts }],
-         generationConfig: { responseMimeType: 'application/json', temperature: 0.1, maxOutputTokens: maxTokens, thinkingConfig: { thinkingLevel: 'low' } }
+         generationConfig: {
+            responseMimeType: 'application/json',
+            temperature: 0.1,
+            maxOutputTokens: maxTokens,
+            thinkingConfig: { thinkingLevel: 'low' }
+         }
       })
    });
    if (!res.ok) throw new Error(`Gemini ${res.status}`);
    const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
-   const out = (json.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
+   const out = (json.candidates?.[0]?.content?.parts ?? [])
+      .filter((p) => !p.thought)
+      .map((p) => p.text ?? '')
+      .join('');
    return JSON.parse(out || '{}') as unknown;
 };
 
@@ -212,7 +221,12 @@ export const pickCallFollowups = async (
          .eq('user_id', userId)
          .order('created_at', { ascending: false })
          .limit(4),
-      svc.from('loan_access_requests').select('reason, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(2),
+      svc
+         .from('loan_access_requests')
+         .select('reason, created_at')
+         .eq('user_id', userId)
+         .order('created_at', { ascending: false })
+         .limit(2),
       svc.from('booking_bot_answers').select('kind, items').eq('user_id', userId).order('created_at', { ascending: false }).limit(2),
       svc.from('loans').select('loan_amount, loan_status, reason').eq('borrower_user_id', userId).limit(3),
       // The income_definitions setting (incomeDefinitions.ts).
@@ -347,7 +361,13 @@ export const readCallFollowupAnswers = async (
 ): Promise<FollowupRead | null> => {
    if (!row.items?.length) return null;
    const [{ data: sheet }, { data: user }, definitions] = await Promise.all([
-      svc.from('call_screenings').select('notes, answers').eq('user_id', row.user_id).order('updated_at', { ascending: false }).limit(1).maybeSingle(),
+      svc
+         .from('call_screenings')
+         .select('notes, answers')
+         .eq('user_id', row.user_id)
+         .order('updated_at', { ascending: false })
+         .limit(1)
+         .maybeSingle(),
       svc.from('users').select('display_name, profession, monthly_income, income_description').eq('id', row.user_id).maybeSingle(),
       // The income_definitions setting (incomeDefinitions.ts).
       loadIncomeDefinitions(svc)
@@ -398,7 +418,9 @@ export const readCallFollowupAnswers = async (
                if (a.missing) return `- "${it.label}": can't send — "${(a.text ?? '').slice(0, 300)}"`;
                return `- "${it.label}": ${n} file(s)${a.text ? `, note: "${a.text.slice(0, 200)}"` : ''}`;
             }),
-            alsoNotSent.length ? `FILES YOU DON'T GET (too big, unsupported or unreadable — don't judge them): ${alsoNotSent.join('; ')}` : ''
+            alsoNotSent.length
+               ? `FILES YOU DON'T GET (too big, unsupported or unreadable — don't judge them): ${alsoNotSent.join('; ')}`
+               : ''
          ]
             .filter(Boolean)
             .join('\n')

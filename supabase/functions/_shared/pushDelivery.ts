@@ -5,9 +5,8 @@
 // Everything here is best-effort by design — push is an additive channel on top
 // of email/Telegram, so a dead device or an unconfigured VAPID key must never
 // fail the notification run that called it.
-
-import { getVapidKeysFromEnv, sendWebPush, type PushSubscriptionKeys } from './webPush.ts';
-import { resolvePushLocale, type PushLocale, type PushPayload } from './pushMessages.ts';
+import { type PushLocale, type PushPayload, resolvePushLocale } from './pushMessages.ts';
+import { getVapidKeysFromEnv, type PushSubscriptionKeys, sendWebPush } from './webPush.ts';
 
 type SupabaseClient = any;
 
@@ -29,10 +28,7 @@ const EMPTY_RESULT: PushFanoutResult = { sent: 0, failed: 0, pruned: 0, skipped:
 
 export const isPushConfigured = () => getVapidKeysFromEnv() !== null;
 
-export const loadPushSubscriptions = async (
-   supabase: SupabaseClient,
-   userIds: string[]
-): Promise<Map<string, PushSubscriptionRow[]>> => {
+export const loadPushSubscriptions = async (supabase: SupabaseClient, userIds: string[]): Promise<Map<string, PushSubscriptionRow[]>> => {
    const uniqueIds = Array.from(new Set(userIds.filter(Boolean)));
    if (!uniqueIds.length) {
       return new Map();

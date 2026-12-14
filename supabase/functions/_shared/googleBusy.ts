@@ -7,7 +7,10 @@ export type BusyBlock = { start: string; end: string };
 
 // deno-lint-ignore no-explicit-any
 export const fetchGeorgeBusy = async (svc: any, fromIso: string, toIso: string): Promise<BusyBlock[]> => {
-   const [key, calendarId] = await Promise.all([readCallSecret(svc, 'GOOGLE_CALENDAR_KEY_GEORGE'), readCallSecret(svc, 'GOOGLE_CALENDAR_ID_GEORGE')]);
+   const [key, calendarId] = await Promise.all([
+      readCallSecret(svc, 'GOOGLE_CALENDAR_KEY_GEORGE'),
+      readCallSecret(svc, 'GOOGLE_CALENDAR_ID_GEORGE')
+   ]);
    if (!key || !calendarId) return [];
    try {
       const res = await fetch(`https://www.googleapis.com/calendar/v3/freeBusy?key=${encodeURIComponent(key)}`, {

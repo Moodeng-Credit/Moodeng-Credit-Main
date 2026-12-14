@@ -14,10 +14,10 @@
 // (the SendPulse bot menu answers it) never become a ticket.
 import { adminUserUrl } from './adminCards.ts';
 import { PAGE_INBOX_URL, SITE_URL } from './loanAccess.ts';
-import { lastOutgoingMessengerAt, type MessengerCard, sendMessengerMessage, sendTikTokText, TIKTOK_INBOX_URL } from './sendpulse.ts';
-import type { TelegramInlineKeyboard } from './telegram.ts';
-import { alertTeam, pingTeam, postToTicket } from './supportTickets.ts';
 import { smartAckText } from './messengerSmartAck.ts';
+import { lastOutgoingMessengerAt, type MessengerCard, sendMessengerMessage, sendTikTokText, TIKTOK_INBOX_URL } from './sendpulse.ts';
+import { alertTeam, pingTeam, postToTicket } from './supportTickets.ts';
+import type { TelegramInlineKeyboard } from './telegram.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -67,7 +67,16 @@ export const saveBotLocale = async (svc: Svc, contactId: string, locale: BotLoca
    if (error) console.error('messengerSupport: save account locale failed', error.message);
 };
 
-const AUTO_REPLY: Record<BotLocale, { hi: (name: string | null) => string; online: string; offline: string; borrow: string; card: { title: string; subtitle: string; button: string } }> = {
+const AUTO_REPLY: Record<
+   BotLocale,
+   {
+      hi: (name: string | null) => string;
+      online: string;
+      offline: string;
+      borrow: string;
+      card: { title: string; subtitle: string; button: string };
+   }
+> = {
    en: {
       hi: (name) => (name ? `Hi ${name}! 👋` : 'Hi! 👋'),
       online: 'Thanks for your message — George or Emma from Moodeng will reply right here soon.',
@@ -82,7 +91,11 @@ const AUTO_REPLY: Record<BotLocale, { hi: (name: string | null) => string; onlin
       offline:
          'Salamat sa mensahe mo! Offline ang team ngayon (10 PM – 10 AM oras sa Thailand). Sasagot kami dito pagkalipas ng 10 AM oras sa Thailand (11 AM oras sa Pilipinas).',
       borrow: 'Gusto mo bang humiram? Ganito gumagana ang unang loan mo:',
-      card: { title: 'Unang loan mo sa 6 na hakbang', subtitle: 'Maliit ang unang loan mo. Walang dagdag na singil.', button: 'Kunin ang unang loan' }
+      card: {
+         title: 'Unang loan mo sa 6 na hakbang',
+         subtitle: 'Maliit ang unang loan mo. Walang dagdag na singil.',
+         button: 'Kunin ang unang loan'
+      }
    }
 };
 
@@ -189,7 +202,9 @@ const loadIncomeDocStatus = async (svc: Svc, userId: string, now: number): Promi
 const ticketContext = (borrower: Borrower | null, facebookName: string | null) =>
    borrower
       ? [
-           ['Messenger · Moodeng borrower', borrower.display_name?.trim(), borrower.username ? `@${borrower.username}` : null].filter(Boolean).join(' '),
+           ['Messenger · Moodeng borrower', borrower.display_name?.trim(), borrower.username ? `@${borrower.username}` : null]
+              .filter(Boolean)
+              .join(' '),
            borrower.email ? `email ${borrower.email}` : null,
            borrower.cs !== null ? `credit level ${borrower.cs}` : null,
            `admin: ${adminUserUrl(borrower.id, borrower.username)}`
@@ -258,13 +273,19 @@ export const buildMessengerPing = (opts: {
    incomeDoc?: string | null;
 }) => {
    const who = opts.borrower
-      ? [opts.borrower.display_name?.trim() || opts.facebookName || 'A borrower', opts.borrower.username ? `@${opts.borrower.username}` : null]
+      ? [
+           opts.borrower.display_name?.trim() || opts.facebookName || 'A borrower',
+           opts.borrower.username ? `@${opts.borrower.username}` : null
+        ]
            .filter(Boolean)
            .join(' ')
       : `${opts.facebookName ?? 'Someone'} (no Moodeng account yet)`;
    const head = opts.startsConversation ? `💬 New Messenger chat from ${who}` : `💬 ${who} on Messenger`;
    // A photo arrives as a long Facebook CDN link; the 📎 line already says there's one.
-   const body = opts.body.replace(/https:\/\/\S*fbcdn\.net\S*/g, '').replace(/\n{2,}/g, '\n').trim();
+   const body = opts.body
+      .replace(/https:\/\/\S*fbcdn\.net\S*/g, '')
+      .replace(/\n{2,}/g, '\n')
+      .trim();
    const text = `${head}:\n> ${body.slice(0, 800)}\n${opts.incomeDoc ? `${opts.incomeDoc}\n` : ''}Reply from the Discord ticket or the Page inbox.`;
    const keyboard: TelegramInlineKeyboard = [[{ text: '💬 Open Page inbox', url: PAGE_INBOX_URL }]];
    if (opts.borrower) keyboard.push([{ text: '👤 Borrower in admin', url: adminUserUrl(opts.borrower.id, opts.borrower.username) }]);
@@ -326,8 +347,18 @@ export const formatJourney = (f: JourneyFacts, now: number) => {
 
 const loadJourney = async (svc: Svc, userId: string, incomeDoc: string | null): Promise<JourneyFacts> => {
    const [{ data: u }, { data: ps }] = await Promise.all([
-      svc.from('users').select('loan_access_status, video_call_starts_at, video_call_outcome, didit_id_status, is_didit').eq('id', userId).maybeSingle(),
-      svc.from('pre_screenings').select('status, team_decision').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle()
+      svc
+         .from('users')
+         .select('loan_access_status, video_call_starts_at, video_call_outcome, didit_id_status, is_didit')
+         .eq('id', userId)
+         .maybeSingle(),
+      svc
+         .from('pre_screenings')
+         .select('status, team_decision')
+         .eq('user_id', userId)
+         .order('created_at', { ascending: false })
+         .limit(1)
+         .maybeSingle()
    ]);
    const user = (u ?? {}) as Record<string, string | null>;
    const pre = ps as { status: string | null; team_decision: string | null } | null;
@@ -344,7 +375,14 @@ const loadJourney = async (svc: Svc, userId: string, incomeDoc: string | null): 
 // 🆘 in the admin chat when a borrower writes that something isn't working, with where they are,
 // at most every 6 hours per conversation (2026-11-23: a borrower wrote "still not working" for hours
 // while bounced by automatic messages, and the team only saw a normal Messenger ping).
-const maybeAlertStuck = async (svc: Svc, conversationId: string, borrower: Borrower, body: string, incomeDoc: string | null, at: number) => {
+const maybeAlertStuck = async (
+   svc: Svc,
+   conversationId: string,
+   borrower: Borrower,
+   body: string,
+   incomeDoc: string | null,
+   at: number
+) => {
    const { data: claimed } = await svc
       .from('widget_conversations')
       .update({ stuck_alerted_at: new Date(at).toISOString() })
@@ -352,7 +390,9 @@ const maybeAlertStuck = async (svc: Svc, conversationId: string, borrower: Borro
       .or(`stuck_alerted_at.is.null,stuck_alerted_at.lt.${new Date(at - 6 * 3600_000).toISOString()}`)
       .select('id');
    if (!claimed?.length) return;
-   const who = [borrower.display_name?.trim() || 'A borrower', borrower.username ? `@${borrower.username}` : null].filter(Boolean).join(' ');
+   const who = [borrower.display_name?.trim() || 'A borrower', borrower.username ? `@${borrower.username}` : null]
+      .filter(Boolean)
+      .join(' ');
    const journey = formatJourney(await loadJourney(svc, borrower.id, incomeDoc), at);
    await alertTeam(svc, `🆘 ${who} says something isn't working:\n> ${body.slice(0, 300)}\n\nWhere they are:\n${journey}`, [
       [{ text: '👤 Borrower in admin', url: adminUserUrl(borrower.id, borrower.username) }],
@@ -397,7 +437,10 @@ export const openMessengerTicket = async (
    const body = [input.text?.trim(), input.hasAttachment ? ATTACHMENT_NOTE : null].filter(Boolean).join('\n');
    const incomeDoc = borrower ? await loadIncomeDocStatus(svc, borrower.id, input.at) : null;
    // The status goes in the Discord ticket once per conversation (and in every Telegram ping).
-   const posted = await postToTicket(conversation, startsConversation && incomeDoc ? `${body}\n— ${incomeDoc} · ${INCOME_DOCS_ADMIN_URL}` : body);
+   const posted = await postToTicket(
+      conversation,
+      startsConversation && incomeDoc ? `${body}\n— ${incomeDoc} · ${INCOME_DOCS_ADMIN_URL}` : body
+   );
    if (!posted) {
       // The ticket couldn't be posted: still make sure someone sees it.
       await alertTeam(
@@ -409,7 +452,8 @@ export const openMessengerTicket = async (
       const ping = buildMessengerPing({ facebookName: input.facebookName, borrower, body, startsConversation, incomeDoc });
       await pingTeam(svc, ping.text, ping.keyboard, 'messenger_alert_chat_id');
    }
-   if (borrower && !input.hidden && looksStuck(input.text)) await maybeAlertStuck(svc, conversation.id, borrower, body, incomeDoc, input.at);
+   if (borrower && !input.hidden && looksStuck(input.text))
+      await maybeAlertStuck(svc, conversation.id, borrower, body, incomeDoc, input.at);
 
    // No "we're offline" auto-reply while someone is mid-chat with them: a team member typing in
    // SendPulse never touches our conversation row, so check what was actually sent (Oct 28: the
@@ -432,7 +476,8 @@ export const openMessengerTicket = async (
          ? await svc.from('users').select('preferred_locale').eq('id', borrower.id).maybeSingle()
          : { data: null };
       const locale = toBotLocale(
-         (contactRow as { locale?: string | null } | null)?.locale ?? (accountRow as { preferred_locale?: string | null } | null)?.preferred_locale
+         (contactRow as { locale?: string | null } | null)?.locale ??
+            (accountRow as { preferred_locale?: string | null } | null)?.preferred_locale
       );
       const withImage = registered ? false : await cardImageAvailable(borrowCardImage(locale));
       const firstName = input.facebookName?.split(' ')[0] ?? null;
@@ -452,7 +497,14 @@ export const openMessengerTicket = async (
       }
       const sent = await sendMessengerMessage(input.contactId, reply);
       if (sent.ok) {
-         await svc.from('widget_messages').insert({ conversation_id: conversation.id, sender: 'system', body: reply.text, channel_delivered_at: new Date().toISOString() });
+         await svc
+            .from('widget_messages')
+            .insert({
+               conversation_id: conversation.id,
+               sender: 'system',
+               body: reply.text,
+               channel_delivered_at: new Date().toISOString()
+            });
       } else {
          console.log('messengerSupport: auto-reply not sent:', sent.reason);
       }
@@ -481,7 +533,9 @@ export const relayAgentReply = async (svc: Svc, messageId: string): Promise<{ ok
    if (!contactId) return { ok: false, reason: 'not_messenger' };
    const onTikTok = (conv as { channel?: string | null }).channel === 'tiktok';
 
-   const sent = onTikTok ? await sendTikTokText(contactId, message.body) : await sendMessengerMessage(contactId, { text: message.body, humanAgent: true });
+   const sent = onTikTok
+      ? await sendTikTokText(contactId, message.body)
+      : await sendMessengerMessage(contactId, { text: message.body, humanAgent: true });
    if (sent.ok) return { ok: true };
 
    await svc.from('widget_messages').update({ channel_delivered_at: null, channel_error: sent.reason }).eq('id', message.id);

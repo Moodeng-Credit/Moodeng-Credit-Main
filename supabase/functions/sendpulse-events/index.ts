@@ -2,39 +2,46 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { adminUserUrl, OPEN_IN_ADMIN_TEXT, sendAdminCard } from '../_shared/adminCards.ts';
-import { postDiscord } from '../_shared/discord.ts';
-import { PAGE_INBOX_URL } from '../_shared/loanAccess.ts';
-import { decideAutoMatch, MATCH_WINDOW_MS, type OpenAttempt } from '../_shared/messengerAutoMatch.ts';
-import { handleInterviewMessage, handleInterviewVideo } from '../_shared/intakeInterviewWire.ts'; // HOOK: income interview
-import { handleCashoutCheckinMessenger } from '../_shared/cashoutCheckinRun.ts';
-import { handleCashOutMessage } from '../_shared/messengerCashOutHelp.ts';
-import { handleCheckInReply } from '../_shared/repayCheckIn.ts';
-import { handleBookingMessage, handleKeepSpotReply, handleMoveAsk, handleReminderNumber } from '../_shared/messengerBookingBot.ts';
 import { handleReminderChannelReply } from '../_shared/callReminderChannel.ts';
+// HOOK: income interview
+import { handleCashoutCheckinMessenger } from '../_shared/cashoutCheckinRun.ts';
+import { postDiscord } from '../_shared/discord.ts';
+import { handleInterviewMessage, handleInterviewVideo } from '../_shared/intakeInterviewWire.ts';
+import { PAGE_INBOX_URL } from '../_shared/loanAccess.ts';
+import { copyUnlockReply } from '../_shared/lockedPdfAsk.ts';
+import { archiveEventAttachments } from '../_shared/messengerAttachmentArchive.ts';
+import { decideAutoMatch, MATCH_WINDOW_MS, type OpenAttempt } from '../_shared/messengerAutoMatch.ts';
+import { handleBookingMessage, handleKeepSpotReply, handleMoveAsk, handleReminderNumber } from '../_shared/messengerBookingBot.ts';
+import { handleCashOutMessage } from '../_shared/messengerCashOutHelp.ts';
 import { logMessengerContact, rememberMessengerContact, saveFacebookName } from '../_shared/messengerContactLog.ts';
 import { handleIncomeDocMessage } from '../_shared/messengerIncomeDocReply.ts';
-import { download as downloadMessengerPhoto, handleProofKeyword, intakeMessengerPhotos, photoIntakeReason, readUnaskedPhotos } from '../_shared/messengerPhotoIntake.ts';
-import { handlePreScreeningAnswer, handlePreScreeningPhotos } from '../_shared/preScreeningAsk.ts';
-import { copyUnlockReply } from '../_shared/lockedPdfAsk.ts';
-import { gatePasswordReply, handleHiddenPasswordReply } from '../_shared/pdfPasswordReply.ts';
+import { handleLoanTimingMessage } from '../_shared/messengerLoanTiming.ts';
+import {
+   download as downloadMessengerPhoto,
+   handleProofKeyword,
+   intakeMessengerPhotos,
+   photoIntakeReason,
+   readUnaskedPhotos
+} from '../_shared/messengerPhotoIntake.ts';
 import { handleRewardMessage } from '../_shared/messengerRewardReply.ts';
 import { handleSpinMessage } from '../_shared/messengerSpinReply.ts';
 import { CONNECTED_BY_TIMING_TEXT } from '../_shared/messengerStatusFollowUp.ts';
-import { isSupportMessage, openMessengerTicket, relayAgentReply } from '../_shared/messengerSupport.ts';
-import { handleLoanTimingMessage } from '../_shared/messengerLoanTiming.ts';
 import { buildMatchSuggestionCard, messengerStuckKeyboard } from '../_shared/messengerStuckAlert.ts';
+import { isSupportMessage, openMessengerTicket, relayAgentReply } from '../_shared/messengerSupport.ts';
 import { decideTimingMatch, TIMING_WINDOW_MS, type TimingAttempt } from '../_shared/messengerTimingMatch.ts';
+import { handleMetaInbound, metaLinkDeps } from '../_shared/metaLink.ts';
+import { metaWebhookChallenge, summarizeMetaWebhook } from '../_shared/metaMessenger.ts';
+import { gatePasswordReply, handleHiddenPasswordReply } from '../_shared/pdfPasswordReply.ts';
+import { handlePreScreeningAnswer, handlePreScreeningPhotos } from '../_shared/preScreeningAsk.ts';
+import { handleCheckInReply } from '../_shared/repayCheckIn.ts';
 import {
    getMessengerContact,
    MESSENGER_PAGE_ID,
    messengerDisplayName,
-   SENDPULSE_BOT_ID,
    sendMessengerMessage,
+   SENDPULSE_BOT_ID,
    TIKTOK_BOT_ID
 } from '../_shared/sendpulse.ts';
-import { archiveEventAttachments } from '../_shared/messengerAttachmentArchive.ts';
-import { metaWebhookChallenge, summarizeMetaWebhook } from '../_shared/metaMessenger.ts';
-import { handleMetaInbound, metaLinkDeps } from '../_shared/metaLink.ts';
 import { parseSendPulseEvents, type SendPulseEvent } from '../_shared/sendpulseEvents.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { openTikTokTicket } from '../_shared/tiktokSupport.ts';
@@ -266,7 +273,13 @@ const matchByName = async (svc: Svc, event: SendPulseEvent, contactId: string) =
          .update({ suggested_contact_id: contactId, suggested_contact_name: facebookName, suggested_at: new Date().toISOString() })
          .eq('id', attempt.row.id)
          .is('verified_at', null);
-      const text = buildMatchSuggestionCard(attempt.user, attempt.names.slice(0, 3).filter((n): n is string => Boolean(n)), facebookName, attempt, event.at);
+      const text = buildMatchSuggestionCard(
+         attempt.user,
+         attempt.names.slice(0, 3).filter((n): n is string => Boolean(n)),
+         facebookName,
+         attempt,
+         event.at
+      );
       if (chat) {
          await sendAdminCard(svc, chat, {
             kind: 'messenger',
@@ -276,7 +289,9 @@ const matchByName = async (svc: Svc, event: SendPulseEvent, contactId: string) =
          }).catch((err: unknown) => console.error('sendpulse-events: telegram card failed', err));
       }
       await postDiscord(
-         { content: `${text}\n(Answer on the card in the Telegram KYC group.)\n${OPEN_IN_ADMIN_TEXT}: <${adminUserUrl(attempt.user.id, attempt.user.username)}>` },
+         {
+            content: `${text}\n(Answer on the card in the Telegram KYC group.)\n${OPEN_IN_ADMIN_TEXT}: <${adminUserUrl(attempt.user.id, attempt.user.username)}>`
+         },
          // Remembered: edited to MESSENGER VERIFIED once they're verified, from any path.
          { prefer: ['DISCORD_KYC_WEBHOOK_URL'], ref: { svc, kind: 'messenger', refId: attempt.user.id } }
       );
@@ -314,9 +329,15 @@ serve(async (req) => {
       for (const line of summarizeMetaWebhook(metaBody)) console.log(`[meta-webhook] ${line}`);
       try {
          const metaSvc = createClient(SUPABASE_URL, SERVICE_KEY);
-         const outcome = await handleMetaInbound(rawBody, req.headers.get('x-hub-signature-256'), metaLinkDeps(metaSvc, confirmCodeViaMeta));
+         const outcome = await handleMetaInbound(
+            rawBody,
+            req.headers.get('x-hub-signature-256'),
+            metaLinkDeps(metaSvc, confirmCodeViaMeta)
+         );
          if (outcome.mode !== 'off' && (outcome.events || outcome.notes.length)) {
-            console.log(`[meta-link] mode=${outcome.mode} signature=${outcome.signature} events=${outcome.events} linked=${outcome.linked} | ${outcome.notes.join(' | ')}`);
+            console.log(
+               `[meta-link] mode=${outcome.mode} signature=${outcome.signature} events=${outcome.events} linked=${outcome.linked} | ${outcome.notes.join(' | ')}`
+            );
          }
       } catch (err) {
          console.error('[meta-link] failed', err instanceof Error ? err.message : err);
@@ -362,7 +383,12 @@ serve(async (req) => {
                continue;
             }
             if (isSupportMessage(event)) {
-               await openTikTokTicket(svc, { contactId: event.contactId, text: event.text, hasAttachment: event.hasAttachment, at: event.at });
+               await openTikTokTicket(svc, {
+                  contactId: event.contactId,
+                  text: event.text,
+                  hasAttachment: event.hasAttachment,
+                  at: event.at
+               });
             }
             continue;
          }
@@ -382,7 +408,13 @@ serve(async (req) => {
          if (!event.contactId) continue;
 
          // Every time someone contacts us, whoever they turn out to be (messenger_contact_events).
-         const known = await logMessengerContact(svc, event.contactId, /subscri/i.test(event.title) ? 'subscribe' : 'message', event.at, event.payload);
+         const known = await logMessengerContact(
+            svc,
+            event.contactId,
+            /subscri/i.test(event.title) ? 'subscribe' : 'message',
+            event.at,
+            event.payload
+         );
          if (known && !known.facebookName) {
             await saveFacebookName(svc, known.userId, messengerDisplayName(await getMessengerContact(event.contactId)));
          }
@@ -410,7 +442,18 @@ serve(async (req) => {
          // Their reply to the cash-out check-in ("Did your money arrive? 1/2/3", ~1h after a cash-out). Any
          // message counts as a reply (that's the responsiveness signal); only a clear 1/2/3 answer stops here,
          // before the funded message's "1–4" cash-out menu can read it.
-         if (known?.userId && !forMenu && (await handleCashoutCheckinMessenger(svc, known.userId, contactId, typed ?? event.text ?? null, new Date(event.at).toISOString()))) continue;
+         if (
+            known?.userId &&
+            !forMenu &&
+            (await handleCashoutCheckinMessenger(
+               svc,
+               known.userId,
+               contactId,
+               typed ?? event.text ?? null,
+               new Date(event.at).toISOString()
+            ))
+         )
+            continue;
          // Just a mobile number from someone with a call booked: their answer to "want a text reminder?".
          // "REWARD": their repay streak and what paying on time earns (the day-before reminder asks for it).
          if (typed && (await handleRewardMessage(svc, known!.userId, contactId, typed))) continue;
@@ -446,11 +489,21 @@ serve(async (req) => {
          if (typed) await handleLoanTimingMessage(svc, known!.userId, contactId, typed);
          // HOOK income interview (3.10 addendum 2): a video sent here because the app could not record. Only when
          // their interview waits for one; an attachment with no usable link gets "tap the link and type instead".
-         if (known?.userId && (event.videoUrls.length || (event.hasAttachment && !event.imageUrls.length)) && (await handleInterviewVideo(svc, known.userId, contactId, event.videoUrls))) continue;
+         if (
+            known?.userId &&
+            (event.videoUrls.length || (event.hasAttachment && !event.imageUrls.length)) &&
+            (await handleInterviewVideo(svc, known.userId, contactId, event.videoUrls))
+         )
+            continue;
          // Photos from someone we're expecting proof of income from (couldn't upload in Messenger's browser):
          // straight into an income document + its checks (messengerPhotoIntake.ts), not a support ticket.
          // Photos while we wait for their follow-up answers: part of the answers (read with the text).
-         if (known?.userId && event.imageUrls.length && (await handlePreScreeningPhotos(svc, known.userId, contactId, event.imageUrls, downloadMessengerPhoto))) continue;
+         if (
+            known?.userId &&
+            event.imageUrls.length &&
+            (await handlePreScreeningPhotos(svc, known.userId, contactId, event.imageUrls, downloadMessengerPhoto))
+         )
+            continue;
          if (known?.userId && event.imageUrls.length) {
             const reason = await photoIntakeReason(svc, known.userId).catch(() => null);
             const taken =

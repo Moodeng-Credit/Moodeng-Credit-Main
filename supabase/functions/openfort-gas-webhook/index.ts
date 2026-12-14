@@ -86,10 +86,7 @@ serve(async (req) => {
          try {
             await sendTelegramMessage(
                chatId,
-               `⛽ <b>${testTag}Openfort gas is low</b>\n` +
-                  `${balanceText}\n` +
-                  `${consequence}\n` +
-                  `Top up: ${TOP_UP_URL} → Add credits`
+               `⛽ <b>${testTag}Openfort gas is low</b>\n` + `${balanceText}\n` + `${consequence}\n` + `Top up: ${TOP_UP_URL} → Add credits`
             );
             telegramOk = true;
          } catch (err) {

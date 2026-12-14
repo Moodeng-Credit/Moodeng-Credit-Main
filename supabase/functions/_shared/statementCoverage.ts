@@ -35,7 +35,8 @@ export const addDays = (iso: string, n: number) => isoOf(dayNo(iso) + n);
 export const daysBetween = (a: string, b: string) => dayNo(b) - dayNo(a);
 
 /** Today in Manila (UTC+8), as YYYY-MM-DD. */
-export const manilaToday = (now: Date | number = Date.now()) => new Date((typeof now === 'number' ? now : now.getTime()) + 8 * 3_600_000).toISOString().slice(0, 10);
+export const manilaToday = (now: Date | number = Date.now()) =>
+   new Date((typeof now === 'number' ? now : now.getTime()) + 8 * 3_600_000).toISOString().slice(0, 10);
 
 /**
  * One file's range: the statement's printed period when it has one, else its first and last row date.
@@ -46,7 +47,10 @@ export const fileRange = (
    rowDates: readonly string[],
    today: string
 ): Range | null => {
-   const rows = rowDates.map((d) => String(d).slice(0, 10)).filter(isIsoDay).sort();
+   const rows = rowDates
+      .map((d) => String(d).slice(0, 10))
+      .filter(isIsoDay)
+      .sort();
    let from = isIsoDay(period.start) ? period.start : (rows[0] ?? null);
    let to = isIsoDay(period.end) ? period.end : (rows[rows.length - 1] ?? null);
    if (!from && to) from = to;

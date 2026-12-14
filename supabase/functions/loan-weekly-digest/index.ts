@@ -1,42 +1,27 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import {
-   getBorrowerTelegramNotificationsEnabled,
-   sendBorrowerLoanNotification
-} from '../_shared/borrowerNotificationDelivery.ts';
-import {
-   getLoanOutstandingAmount,
-   LoanNotificationLoan,
-   LoanNotificationRecipient
-} from '../_shared/loanNotifications.ts';
-import {
-   calculateTrustPointRewardDelta,
-   markLoansRepaid
-} from '../_shared/trustPointRewards.ts';
-import type {
-   TrustPointMilestoneDefinition,
-   TrustPointRewardLoan,
-   TrustPointRewardUser
-} from '../_shared/trustPointRewards.ts';
-
-import { isInternalRequest } from '../_shared/internalAuth.ts';
-import { sendTelegramMessage } from '../_shared/telegram.ts';
+import { runBrainLearn } from '../_shared/aiBrainLearn.ts';
 import { billingLines, fetchDeepSeekBalance } from '../_shared/billingAlerts.ts';
-import { getSendPulseBalance } from '../_shared/sendpulse.ts';
-import { type AiCostSummary, aiCostLines, buildSignalReport, type SignalRow } from '../_shared/signalReport.ts';
-import { bangkokDay, bangkokWeek, buildTeamLoansDue } from '../_shared/teamLoansDue.ts';
-import { loadTeamDueRows } from '../_shared/teamLoansDueRows.ts';
+import { BILLS_ADMIN_URL, type BillsDueRow, buildBillsText } from '../_shared/billsDigest.ts';
+import { readVaultLoansDue } from '../_shared/billsDigestRead.ts';
+import { liveLessons, loadBaseRate, reviewBorrower } from '../_shared/borrowerAiReview.ts';
+import { getBorrowerTelegramNotificationsEnabled, sendBorrowerLoanNotification } from '../_shared/borrowerNotificationDelivery.ts';
 import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
 import { withFeeDiscounts } from '../_shared/feeDiscountRows.ts';
+import { isInternalRequest } from '../_shared/internalAuth.ts';
+import { getLoanOutstandingAmount, LoanNotificationLoan, LoanNotificationRecipient } from '../_shared/loanNotifications.ts';
+import { getSendPulseBalance } from '../_shared/sendpulse.ts';
+import { aiCostLines, type AiCostSummary, buildSignalReport, type SignalRow } from '../_shared/signalReport.ts';
+import { bangkokDay, bangkokWeek, buildTeamLoansDue } from '../_shared/teamLoansDue.ts';
+import { loadTeamDueRows } from '../_shared/teamLoansDueRows.ts';
+import { sendTelegramMessage } from '../_shared/telegram.ts';
+import { calculateTrustPointRewardDelta, markLoansRepaid } from '../_shared/trustPointRewards.ts';
+import type { TrustPointMilestoneDefinition, TrustPointRewardLoan, TrustPointRewardUser } from '../_shared/trustPointRewards.ts';
 import { buildUnsentRequestMessage, UNSENT_ADMIN_URL, UNSENT_IDLE_MINUTES, UNSENT_MAX_AGE_HOURS } from '../_shared/unsentLoanRequests.ts';
-import { BILLS_ADMIN_URL, buildBillsText, type BillsDueRow } from '../_shared/billsDigest.ts';
-import { readVaultLoansDue } from '../_shared/billsDigestRead.ts';
+import { runUploadLearn } from '../_shared/uploadLessons.ts';
 import { ALCHEMY_BASE_URL } from '../_shared/usdcTransfer.ts';
 import { VAULT_ADDRESS } from '../_shared/vaultWatch.ts';
-import { liveLessons, loadBaseRate, reviewBorrower } from '../_shared/borrowerAiReview.ts';
-import { runBrainLearn } from '../_shared/aiBrainLearn.ts';
-import { runUploadLearn } from '../_shared/uploadLessons.ts';
 
 // One batch of AI borrower reads: at most `limit` (default 8, max 40) and at most ~110 seconds, 3 at a
 // time. Skips (returns at once) when the switch is off, unless force.
@@ -92,7 +77,10 @@ type TrustPointRewardContext = {
 // (alerted_at) before sending, so overlapping runs never double-post; a failed send un-claims it to
 // retry next run. test:true posts a sample card (made-up borrower) and touches nothing.
 const sendUnsentRequestAlerts = async (supabase: SupabaseClient, test: boolean) => {
-   const { data: settings } = await supabase.from('telegram_bot_settings').select('key, value').in('key', ['unsent_requests_chat_id', 'kyc_alert_chat_id']);
+   const { data: settings } = await supabase
+      .from('telegram_bot_settings')
+      .select('key, value')
+      .in('key', ['unsent_requests_chat_id', 'kyc_alert_chat_id']);
    const setting = (key: string) => ((settings ?? []).find((row: { key: string }) => row.key === key)?.value as string | undefined)?.trim();
    const chatId = setting('unsent_requests_chat_id') || setting('kyc_alert_chat_id');
    if (!chatId) return { ok: false, error: 'unsent_requests_chat_id / kyc_alert_chat_id not set' };
@@ -113,7 +101,9 @@ const sendUnsentRequestAlerts = async (supabase: SupabaseClient, test: boolean) 
    const notOlderThan = new Date(now.getTime() - UNSENT_MAX_AGE_HOURS * 3_600_000).toISOString();
    const { data: drafts, error } = await supabase
       .from('loan_request_drafts')
-      .select('user_id, amount, repay, reason, due_date, stopped_at, started_at, updated_at, user:users!loan_request_drafts_user_id_fkey(username, display_name)')
+      .select(
+         'user_id, amount, repay, reason, due_date, stopped_at, started_at, updated_at, user:users!loan_request_drafts_user_id_fkey(username, display_name)'
+      )
       .is('sent_at', null)
       .is('alerted_at', null)
       .lte('updated_at', idleBefore)
@@ -136,7 +126,11 @@ const sendUnsentRequestAlerts = async (supabase: SupabaseClient, test: boolean) 
          .select('user_id');
       if (!claimed?.length) continue;
       // Backstop: they've sent a loan since (the loans trigger should already have marked it sent).
-      const { count } = await supabase.from('loans').select('id', { count: 'exact', head: true }).eq('borrower_user_id', d.user_id).gte('created_at', d.updated_at);
+      const { count } = await supabase
+         .from('loans')
+         .select('id', { count: 'exact', head: true })
+         .eq('borrower_user_id', d.user_id)
+         .gte('created_at', d.updated_at);
       if (count) {
          skipped += 1;
          continue;
@@ -183,7 +177,10 @@ const sendTeamLoansDue = async (supabase: SupabaseClient, force: boolean, dry = 
    const text = fits ? withBilling : built.text;
    if (dry) return { ok: true, dry: true, day: today.key, loans: rows.length, text: fits ? text : `${text}\n\n---\n${billing}` };
    await sendTelegramMessage(chatId, text, keyboard.length ? { inlineKeyboard: keyboard } : {});
-   if (!fits) await sendTelegramMessage(chatId, billing).catch((err) => console.error('billing line failed', err instanceof Error ? err.message : err));
+   if (!fits)
+      await sendTelegramMessage(chatId, billing).catch((err) =>
+         console.error('billing line failed', err instanceof Error ? err.message : err)
+      );
    await supabase.from('telegram_bot_settings').upsert({ key: 'loans_due_last_day', value: today.key }, { onConflict: 'key' });
    // Then, once a week, the "what predicts repayment" report to the same chat. Never breaks the due list.
    let signalReport: boolean | null = null;
@@ -231,7 +228,9 @@ const sendSignalReport = async (supabase: SupabaseClient, chatId: string | undef
       (r: { data: unknown }) => r,
       () => ({ data: null })
    );
-   const text = [buildSignalReport((data ?? []) as SignalRow[]), '', ...aiCostLines(cost as AiCostSummary | null)].join('\n').slice(0, 4000);
+   const text = [buildSignalReport((data ?? []) as SignalRow[]), '', ...aiCostLines(cost as AiCostSummary | null)]
+      .join('\n')
+      .slice(0, 4000);
    if (dry || !chatId) return { ok: true, dry: true, text };
    await sendTelegramMessage(chatId, text);
    return { ok: true, sent: true };
@@ -244,7 +243,9 @@ const loadBorrowers = async (supabase: SupabaseClient, userIds: string[]): Promi
 
    const { data, error } = await supabase
       .from('users')
-      .select('id, username, telegram_username, email, cs, is_world_id, is_didit, chat_id, notif_transaction_activity, market, preferred_locale')
+      .select(
+         'id, username, telegram_username, email, cs, is_world_id, is_didit, chat_id, notif_transaction_activity, market, preferred_locale'
+      )
       .in('id', userIds);
 
    if (error || !data) {
@@ -275,10 +276,7 @@ const loadBorrowers = async (supabase: SupabaseClient, userIds: string[]): Promi
    );
 };
 
-const loadTrustPointRewardContext = async (
-   supabase: SupabaseClient,
-   userIds: string[]
-): Promise<TrustPointRewardContext> => {
+const loadTrustPointRewardContext = async (supabase: SupabaseClient, userIds: string[]): Promise<TrustPointRewardContext> => {
    if (!userIds.length) {
       return {
          loansByBorrowerId: new Map(),
@@ -401,10 +399,15 @@ serve(async (req) => {
    if (body.event === 'unsent_requests') {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       try {
-         return new Response(JSON.stringify(await sendUnsentRequestAlerts(svc, body.test === true)), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+         return new Response(JSON.stringify(await sendUnsentRequestAlerts(svc, body.test === true)), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+         });
       } catch (err) {
          console.error('unsent_requests failed', err instanceof Error ? err.message : err);
-         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
+         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), {
+            status: 500,
+            headers: corsHeaders
+         });
       }
    }
    if (body.event === 'signal_report') {
@@ -416,7 +419,10 @@ serve(async (req) => {
          });
       } catch (err) {
          console.error('signal_report failed', err instanceof Error ? err.message : err);
-         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
+         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), {
+            status: 500,
+            headers: corsHeaders
+         });
       }
    }
    // AI borrower reads (_shared/borrowerAiReview.ts): a few borrowers per call, never-read first, then
@@ -425,10 +431,15 @@ serve(async (req) => {
    if (body.event === 'ai_review_batch') {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       try {
-         return new Response(JSON.stringify(await runReviewBatch(svc, body)), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+         return new Response(JSON.stringify(await runReviewBatch(svc, body)), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+         });
       } catch (err) {
          console.error('ai_review_batch failed', err instanceof Error ? err.message : err);
-         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
+         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), {
+            status: 500,
+            headers: corsHeaders
+         });
       }
    }
    // The AI brain's weekly learning (_shared/aiBrainLearn.ts): proposes lessons from finished loans and posts
@@ -436,10 +447,15 @@ serve(async (req) => {
    if (body.event === 'ai_brain_learn') {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       try {
-         return new Response(JSON.stringify(await runBrainLearn(svc, { dry: body.dry === true })), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+         return new Response(JSON.stringify(await runBrainLearn(svc, { dry: body.dry === true })), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+         });
       } catch (err) {
          console.error('ai_brain_learn failed', err instanceof Error ? err.message : err);
-         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
+         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), {
+            status: 500,
+            headers: corsHeaders
+         });
       }
    }
    // Daily learning from refused uploads (_shared/uploadLessons.ts): wording lessons go live for the Messenger
@@ -447,28 +463,43 @@ serve(async (req) => {
    if (body.event === 'upload_lessons_learn') {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       try {
-         return new Response(JSON.stringify(await runUploadLearn(svc, { dry: body.dry === true, force: body.force === true })), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+         return new Response(JSON.stringify(await runUploadLearn(svc, { dry: body.dry === true, force: body.force === true })), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+         });
       } catch (err) {
          console.error('upload_lessons_learn failed', err instanceof Error ? err.message : err);
-         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
+         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), {
+            status: 500,
+            headers: corsHeaders
+         });
       }
    }
    if (body.event === 'bills') {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       try {
-         return new Response(JSON.stringify(await sendBillsDue(svc, body.dry === true)), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+         return new Response(JSON.stringify(await sendBillsDue(svc, body.dry === true)), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+         });
       } catch (err) {
          console.error('bills failed', err instanceof Error ? err.message : err);
-         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
+         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), {
+            status: 500,
+            headers: corsHeaders
+         });
       }
    }
    if (body.event === 'team_due') {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       try {
-         return new Response(JSON.stringify(await sendTeamLoansDue(svc, body.force === true, body.dry === true)), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+         return new Response(JSON.stringify(await sendTeamLoansDue(svc, body.force === true, body.dry === true)), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+         });
       } catch (err) {
          console.error('team_due failed', err instanceof Error ? err.message : err);
-         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
+         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), {
+            status: 500,
+            headers: corsHeaders
+         });
       }
    }
    const referenceDate = body.referenceDate ? new Date(body.referenceDate) : new Date();
@@ -480,9 +511,7 @@ serve(async (req) => {
 
    const { data: loanRows, error } = await supabase
       .from('loans')
-      .select(
-         '*' /* the fee discount is merged on below (loan_fee_discounts) */
-      )
+      .select('*' /* the fee discount is merged on below (loan_fee_discounts) */)
       .eq('loan_status', 'Lent')
       .in('repayment_status', ['Unpaid', 'Partial']);
 

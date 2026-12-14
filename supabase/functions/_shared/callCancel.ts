@@ -133,7 +133,12 @@ export const cancelCallQuietly = async (
 };
 
 /** The borrower's own upcoming call, cancelled quietly (the Messenger booking bot's "cancel"). Null when done. */
-export const cancelUpcomingCall = async (svc: SupabaseClient, userId: string, by: string, opts: { stamp?: boolean } = {}): Promise<string | null> => {
+export const cancelUpcomingCall = async (
+   svc: SupabaseClient,
+   userId: string,
+   by: string,
+   opts: { stamp?: boolean } = {}
+): Promise<string | null> => {
    const u = await loadCall(svc, userId);
    if (!hasUpcomingCall(u)) return 'No upcoming call.';
    return cancelCallQuietly(svc, u, by, opts);

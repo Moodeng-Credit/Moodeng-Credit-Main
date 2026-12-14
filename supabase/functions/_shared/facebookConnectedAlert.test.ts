@@ -39,14 +39,21 @@ Deno.test('flags a Facebook that is already linked to other Moodeng accounts', (
 
 Deno.test('a declined ID check is flagged so the team reaches out', () => {
    const text = buildFacebookConnectedAlert(
-      { username: 'rae', display_name: 'Rae', email: null, is_didit: 'INACTIVE', didit_id_status: 'Declined', didit_decline_reason: 'Face mismatch' },
+      {
+         username: 'rae',
+         display_name: 'Rae',
+         email: null,
+         is_didit: 'INACTIVE',
+         didit_id_status: 'Declined',
+         didit_decline_reason: 'Face mismatch'
+      },
       null,
       [],
       NOW
    );
    assertEquals(
       text,
-      "✅ Facebook connected — Rae\n@rae\nNew borrower (no loans yet)\n⚠️ Their ID check was DECLINED (Face mismatch) — they connected to talk to us about it. Please message them.\nMessage them from Admin → Borrower contacts."
+      '✅ Facebook connected — Rae\n@rae\nNew borrower (no loans yet)\n⚠️ Their ID check was DECLINED (Face mismatch) — they connected to talk to us about it. Please message them.\nMessage them from Admin → Borrower contacts.'
    );
 });
 

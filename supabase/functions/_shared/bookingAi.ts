@@ -1,4 +1,5 @@
 import { withToday } from './aiToday.ts';
+
 // The two AI steps of the Messenger call-booking bot, on DeepSeek v4-flash (no thinking, JSON mode):
 //   readCallTime: "bukas after 6pm" → the time windows the borrower means, in their own zone
 //   writePrepNote: the "get to know you" answers → a short prep note for the call host
@@ -8,7 +9,11 @@ import { withToday } from './aiToday.ts';
 const MODEL = 'deepseek-flash';
 const TIMEOUT_MS = 8_000;
 
-const ask = async (system: string, user: string, maxTokens: number): Promise<{ data: Record<string, unknown> | null; ms: number; error?: string }> => {
+const ask = async (
+   system: string,
+   user: string,
+   maxTokens: number
+): Promise<{ data: Record<string, unknown> | null; ms: number; error?: string }> => {
    const apiKey = Deno.env.get('DEEPSEEK_API_KEY');
    if (!apiKey) return { data: null, ms: 0, error: 'DEEPSEEK_API_KEY is not set' };
    const t0 = Date.now();
@@ -42,7 +47,14 @@ const ask = async (system: string, user: string, maxTokens: number): Promise<{ d
 };
 
 export type CallTimeWindow = { date: string; from: string; to: string };
-export type CallTimeRead = { windows: CallTimeWindow[]; at: string | null; anytime: boolean; unclear: boolean; lang: 'en' | 'fil' | 'id'; summary: string };
+export type CallTimeRead = {
+   windows: CallTimeWindow[];
+   at: string | null;
+   anytime: boolean;
+   unclear: boolean;
+   lang: 'en' | 'fil' | 'id';
+   summary: string;
+};
 
 const TIME_PROMPT = `You read a borrower's chat reply about when they can do a 15-minute video call. They may write English, Filipino, Taglish or Indonesian, with typos.
 Reply with only this JSON:
@@ -64,7 +76,11 @@ const okDate = (s: unknown) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.te
 
 /** `now` is the borrower's local wall time, e.g. { weekday: 'Thursday', date: '2026-10-29', time: '09:15' }. */
 export const readCallTime = async (text: string, now: { weekday: string; date: string; time: string }) => {
-   const { data, ms, error } = await ask(TIME_PROMPT, `Right now it is ${now.weekday} ${now.date} ${now.time} their time.\nTheir message: """${text.slice(0, 400)}"""`, 300);
+   const { data, ms, error } = await ask(
+      TIME_PROMPT,
+      `Right now it is ${now.weekday} ${now.date} ${now.time} their time.\nTheir message: """${text.slice(0, 400)}"""`,
+      300
+   );
    if (!data) return { read: null, ms, error };
    const windows = (Array.isArray(data.windows) ? data.windows : [])
       .filter((w: any) => okDate(w?.date) && okTime(w?.from) && okTime(w?.to))
@@ -89,7 +105,11 @@ Reply with only this JSON:
 {"who":"one line about them, max 20 words","opener":"one friendly first question for the host, max 20 words","points":["2-3 short talking points linking their situation to Moodeng: small first loans, credit level and limit grow with on-time repayments, reminders before due dates"],"care":"one heads-up if something sensitive came up (e.g. medical costs), else empty string"}`;
 
 export const writePrepNote = async (firstName: string, host: string, answers: Record<string, string>) => {
-   const { data, ms, error } = await ask(PREP_PROMPT, `Borrower first name: ${firstName}. Host: ${host}.\nAnswers: ${JSON.stringify(answers).slice(0, 1500)}`, 400);
+   const { data, ms, error } = await ask(
+      PREP_PROMPT,
+      `Borrower first name: ${firstName}. Host: ${host}.\nAnswers: ${JSON.stringify(answers).slice(0, 1500)}`,
+      400
+   );
    if (!data) return { note: null, ms, error };
    const note: PrepNote = {
       who: String(data.who ?? '').slice(0, 200),

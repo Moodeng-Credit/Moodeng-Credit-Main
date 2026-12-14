@@ -7,24 +7,83 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { APPS_MODEL, readAppsWithGemini, readVideoWithGemini } from './appsGemini.ts';
-import { APPS_IMAGE_TYPES, APPS_MAX_SHOTS, APPS_MAX_VIDEO_BYTES, APPS_VIDEO_TYPES, type AppsCard, appsEvidenceValue, appsIntakeRead, appsPendingValue, type AppsRead, isAppsCard, normalizeApps, reclassifyApps } from './appsRead.ts';
-import { BIZ_IMAGE_TYPES, BIZ_MAX_FILES, BIZ_MAX_VIDEO_BYTES, BIZ_VIDEO_SYSTEM, BIZ_VIDEO_TYPES, bizEvidenceValue, bizIntakeRead, type BizRead, bizSystem, type BizVideoAi, bizVideoOk, bizWarnings, normalizeBiz, normalizeBizVideo } from './bizRead.ts';
-import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadHolderName, scansOnValue } from './documentScans.ts';
-import { evidenceSignupOn, GSCORE_IMAGE_TYPES, GSCORE_MAX_FILES, GSCORE_SYSTEM, gscoreEvidenceValue, gscoreIntakeRead, normalizeGscore } from './gscoreRead.ts';
-import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows } from './incomeDefinitions.ts';
-import { type AskCard, asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
-import { fileMarkers, imageInfo, isAiSize } from './fileForensics.ts';
+import {
+   APPS_IMAGE_TYPES,
+   APPS_MAX_SHOTS,
+   APPS_MAX_VIDEO_BYTES,
+   APPS_VIDEO_TYPES,
+   type AppsCard,
+   appsEvidenceValue,
+   appsIntakeRead,
+   appsPendingValue,
+   type AppsRead,
+   isAppsCard,
+   normalizeApps,
+   reclassifyApps
+} from './appsRead.ts';
+import {
+   BIZ_IMAGE_TYPES,
+   BIZ_MAX_FILES,
+   BIZ_MAX_VIDEO_BYTES,
+   BIZ_VIDEO_SYSTEM,
+   BIZ_VIDEO_TYPES,
+   bizEvidenceValue,
+   bizIntakeRead,
+   type BizRead,
+   bizSystem,
+   type BizVideoAi,
+   bizVideoOk,
+   bizWarnings,
+   normalizeBiz,
+   normalizeBizVideo
+} from './bizRead.ts';
 import { walletNotable } from './businessWallet.ts';
-import { type ChatPart, computeMetrics, deepseekJson, type Extracted, type IncomeProofRead, type Metrics, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, slipsOf } from './incomeDocs.ts';
-import { BIZ_SLOT, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from './intakeBusiness.ts';
+import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadHolderName, scansOnValue } from './documentScans.ts';
+import { fileMarkers, imageInfo, isAiSize } from './fileForensics.ts';
+import {
+   evidenceSignupOn,
+   GSCORE_IMAGE_TYPES,
+   GSCORE_MAX_FILES,
+   GSCORE_SYSTEM,
+   gscoreEvidenceValue,
+   gscoreIntakeRead,
+   normalizeGscore
+} from './gscoreRead.ts';
+import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows } from './incomeDefinitions.ts';
+import {
+   type ChatPart,
+   computeMetrics,
+   deepseekJson,
+   type Extracted,
+   type IncomeProofRead,
+   type Metrics,
+   PAYSLIP_LIST_NOTE,
+   READER_MODEL,
+   readIncomeDoc,
+   slipsOf
+} from './incomeDocs.ts';
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
+import { BIZ_SLOT, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from './intakeBusiness.ts';
 import type { IntakeRead } from './intakeCards.ts';
-import { payMonth } from './payslipMonth.ts';
+import { type AskCard, asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
+import {
+   ageMonths,
+   DEFAULT_LISTS,
+   HISTORY_CHUNK_FILES,
+   HISTORY_MAX_FILES,
+   historyFacts,
+   type Lists,
+   mergeTransactions,
+   toList
+} from './intakeHistory.ts';
+// INTERVIEW hook
+import { GAMBLING_SEED, LENDER_SEED } from './intakeInterviewSignals.ts';
 import { paydayPayAll } from './paydayPay.ts';
-import { hireDateOf, scanFacts } from './scanFacts.ts';
+import { payMonth } from './payslipMonth.ts';
 import { bankInOf, cutoffLabel, day, longestGapOf, manilaToday, otherCutoff } from './proofGaps.ts';
-import { ageMonths, DEFAULT_LISTS, HISTORY_CHUNK_FILES, HISTORY_MAX_FILES, historyFacts, type Lists, mergeTransactions, toList } from './intakeHistory.ts'; // INTERVIEW hook
-import { GAMBLING_SEED, LENDER_SEED } from './intakeInterviewSignals.ts'; // INTERVIEW hook
+import { hireDateOf, scanFacts } from './scanFacts.ts';
+
+// INTERVIEW hook
 
 const BUCKET = 'pre-screenings';
 // extra = the other account sent on the "help us understand" card (spec 3.8), read like proof.
@@ -95,7 +154,11 @@ const fieldDate = (doc: Extracted, key: string) => {
  * half"); the card asks for the other half and adds both up (payslipCard). Anything else: the same rule as the
  * income ceiling (docMonthlyPhp). Non-peso documents give no figure. Pure.
  */
-export const intakeMonthlyPhp = (read: IncomeProofRead, regular: Array<{ amount: number }> | null, pay?: { monthly?: number | null } | null): number | null => {
+export const intakeMonthlyPhp = (
+   read: IncomeProofRead,
+   regular: Array<{ amount: number }> | null,
+   pay?: { monthly?: number | null } | null
+): number | null => {
    if ((read.currency ?? 'PHP').toUpperCase() !== 'PHP') return null;
    const counted = read.doc_type === 'payslip' ? countedPay(read.gross_pay, read.net_pay) : null;
    if (counted != null) return Math.round(counted);
@@ -171,11 +234,15 @@ export const toIntakeRead = (
       ...(share < 1 && monthly != null && monthly > 0 ? { clean_php: Math.round(monthly * share) } : {}),
       ...(history && walletNotable(metrics.wallet) ? { wallet: { ...metrics.wallet, interview: true } } : {}),
       // INTERVIEW hook: largest transfers in, dates covered, betting and lender repayments, all worked out in code.
-      ...(history && doc.transactions.length ? { history: historyFacts(doc, ctx.lists ?? DEFAULT_LISTS, card === 'gcash' ? null : monthly, today) } : {}),
+      ...(history && doc.transactions.length
+         ? { history: historyFacts(doc, ctx.lists ?? DEFAULT_LISTS, card === 'gcash' ? null : monthly, today) }
+         : {}),
       // WHAT'S MISSING (proofGaps.ts): which bank accounts the money came from, and the longest silent stretch.
       ...(history && doc.transactions.length
          ? {
-              bank_in: bankInOf(doc.transactions.map((x) => ({ amount: x.amount, description: `${x.description ?? ''} ${x.source_text ?? ''}` }))).slice(0, 3),
+              bank_in: bankInOf(
+                 doc.transactions.map((x) => ({ amount: x.amount, description: `${x.description ?? ''} ${x.source_text ?? ''}` }))
+              ).slice(0, 3),
               history_hole: longestGapOf(doc.transactions.map((x) => String(x.date ?? '').slice(0, 10)))
            }
          : {}),
@@ -232,7 +299,11 @@ const slipLabel = (s: { period_start: string | null; period_end: string | null }
  *   or older than 45 days: the "latest month" ask is elsewhere).
  * One half alone counts as it shows (intakeMonthlyPhp), never doubled. Pure.
  */
-export const payslipCard = (read: IntakeRead, doc: Pick<Extracted, 'doc_type' | 'period_start' | 'period_end' | 'payslip' | 'slips'> | null, today = manilaToday()): IntakeRead => {
+export const payslipCard = (
+   read: IntakeRead,
+   doc: Pick<Extracted, 'doc_type' | 'period_start' | 'period_end' | 'payslip' | 'slips'> | null,
+   today = manilaToday()
+): IntakeRead => {
    if (!doc || !read.readable || read.doc_type !== 'payslip') return read;
    const slips = slipsOf(doc).filter((x) => (x.gross_pay ?? 0) > 0 || (x.net_pay ?? 0) > 0);
    if (!slips.length) return read;
@@ -241,7 +312,10 @@ export const payslipCard = (read: IntakeRead, doc: Pick<Extracted, 'doc_type' | 
    const month = payMonth(slips);
    if (month.status === 'full') {
       const counted = countedPay(month.gross, month.net);
-      const starts = byEnd.map((x) => x.period_start).filter((d): d is string => !!d && ISO_DAY.test(d)).sort();
+      const starts = byEnd
+         .map((x) => x.period_start)
+         .filter((d): d is string => !!d && ISO_DAY.test(d))
+         .sort();
       const start = starts[0] ?? null;
       const end = byEnd[byEnd.length - 1].period_end;
       return {
@@ -315,7 +389,9 @@ export async function readIntakeUpload(
       const settings = loadIntakeSettings(svc);
       // EVIDENCE: the switch is on for this person and they are not on the Indonesia track. The market is asked only
       // when the switch is on, so with it off the queries are exactly today's.
-      const evidence = settings.then((s) => (evidenceSignupOn(s.evidenceSignup.value, s.evidenceSignup.testIds, userId) ? notIndonesia(svc, userId) : false));
+      const evidence = settings.then((s) =>
+         evidenceSignupOn(s.evidenceSignup.value, s.evidenceSignup.testIds, userId) ? notIndonesia(svc, userId) : false
+      );
       // Setting on only: the borrower's real name for the copy (own cash-ins), waited for by the background save alone.
       // EVIDENCE: also when the switch is on (their own money in is not asked about as someone else's).
       const holder = settings.then(async (s) => (s.scans || (await evidence) ? loadHolderName(svc, userId, row.id) : null));
@@ -337,18 +413,35 @@ export async function readIntakeUpload(
          const outs = (
             await Promise.all(
                chunks.map(async (c, n) => {
-                  const o = await readIncomeDoc(apiKey, c, { bill: card === 'bill', ...(card === 'proof' ? { note: PAYSLIP_LIST_NOTE } : {}), ...(scans ? { scan: true } : {}), ...(definitions ? { definitions: true } : {}) }).catch(() => null);
+                  const o = await readIncomeDoc(apiKey, c, {
+                     bill: card === 'bill',
+                     ...(card === 'proof' ? { note: PAYSLIP_LIST_NOTE } : {}),
+                     ...(scans ? { scan: true } : {}),
+                     ...(definitions ? { definitions: true } : {})
+                  }).catch(() => null);
                   // document_scans on: keep the reader's full output for this read (background, never fails the read).
                   if (scans && o?.doc) {
                      const from = n * HISTORY_CHUNK_FILES;
-                     keepDocumentScan(svc, { userId, preScreeningId: row.id, origin: 'intake_card', slot: card, paths: list.slice(from, from + c.length), doc: o.doc, holderName: holder, bytes: c.map((f) => f.bytes) });
+                     keepDocumentScan(svc, {
+                        userId,
+                        preScreeningId: row.id,
+                        origin: 'intake_card',
+                        slot: card,
+                        paths: list.slice(from, from + c.length),
+                        doc: o.doc,
+                        holderName: holder,
+                        bytes: c.map((f) => f.bytes)
+                     });
                   }
                   return o;
                })
             )
          ).filter((o): o is NonNullable<typeof o> => Boolean(o));
          const out = outs.find((o) => o.read.readable) ?? outs[0] ?? null;
-         const doc = out?.doc && outs.length > 1 ? { ...out.doc, transactions: mergeTransactions(outs.flatMap((o) => (o.doc ? [o.doc] : []))) } : (out?.doc ?? null);
+         const doc =
+            out?.doc && outs.length > 1
+               ? { ...out.doc, transactions: mergeTransactions(outs.flatMap((o) => (o.doc ? [o.doc] : []))) }
+               : (out?.doc ?? null);
          read = out ? toIntakeRead(card as 'proof' | 'bill' | 'gcash' | 'extra', path, out.read, doc, { lists }) : failed(path, 'failed');
          // A payslip: which cut-offs came, which one is still needed, and the month's pay once both are in.
          if (card === 'proof' && out) read = payslipCard(read, doc);
@@ -412,7 +505,15 @@ async function keepPaperDate(
       const { error } = await svc
          .from('borrower_evidence')
          .upsert(
-            { user_id: userId, pre_screening_id: preScreeningId, claim: 'job_start', key: 'job_start:paper', value, source: 'system', updated_at: new Date().toISOString() },
+            {
+               user_id: userId,
+               pre_screening_id: preScreeningId,
+               claim: 'job_start',
+               key: 'job_start:paper',
+               value,
+               source: 'system',
+               updated_at: new Date().toISOString()
+            },
             { onConflict: 'user_id,key' }
          );
       if (error) console.warn('intake read: paper date not kept', error.message);
@@ -459,10 +560,12 @@ async function readGscoreUpload(
             { type: 'image_url', image_url: { url: `data:${mime};base64,${btoa(binary)}`, detail: 'high' } },
             { type: 'text', text: 'Is this the GCash GScore screen? Reply in json.' }
          ];
-         const raw = await deepseekJson<unknown>(apiKey, GSCORE_SYSTEM, content, 400, { feature: 'gscore_read', timeoutMs: 18_000 }).catch((err) => {
-            console.warn('gscore read failed', err instanceof Error ? err.message : err);
-            return null;
-         });
+         const raw = await deepseekJson<unknown>(apiKey, GSCORE_SYSTEM, content, 400, { feature: 'gscore_read', timeoutMs: 18_000 }).catch(
+            (err) => {
+               console.warn('gscore read failed', err instanceof Error ? err.message : err);
+               return null;
+            }
+         );
          if (raw) read = gscoreIntakeRead(path, normalizeGscore(raw));
       } else if (!file.error && file.data) read = gscoreIntakeRead(path, normalizeGscore(null));
    }
@@ -470,10 +573,20 @@ async function readGscoreUpload(
    if (error) console.warn('gscore read: save failed', error.message);
    const evidence = gscoreEvidenceValue(read.gscore);
    if (evidence) {
-      const { error: evError } = await svc.from('borrower_evidence').upsert(
-         { user_id: userId, pre_screening_id: preScreeningId, claim: 'debts', key: 'debts:gscore', value: evidence, source: 'signup', updated_at: new Date().toISOString() },
-         { onConflict: 'user_id,key' }
-      );
+      const { error: evError } = await svc
+         .from('borrower_evidence')
+         .upsert(
+            {
+               user_id: userId,
+               pre_screening_id: preScreeningId,
+               claim: 'debts',
+               key: 'debts:gscore',
+               value: evidence,
+               source: 'signup',
+               updated_at: new Date().toISOString()
+            },
+            { onConflict: 'user_id,key' }
+         );
       if (evError) console.warn('gscore read: evidence save failed', evError.message);
    }
    return { ok: true, read: read as IntakeRead };
@@ -532,7 +645,8 @@ async function readBusinessUpload(
       const rows = (sw as Array<{ key: string; value: string | null }> | null) ?? [];
       const value = (k: string) => rows.find((r) => r.key === k)?.value ?? null;
       if (!evidenceSignupOn(value('evidence_signup'), value('evidence_signup_test_user_ids'), userId)) return { ok: false, error: 'off' };
-      if (!evidenceSignupOn(value('evidence_business'), value('evidence_business_test_user_ids'), userId)) return { ok: false, error: 'off' };
+      if (!evidenceSignupOn(value('evidence_business'), value('evidence_business_test_user_ids'), userId))
+         return { ok: false, error: 'off' };
       if ((me as { market?: string | null } | null)?.market === 'ID') return { ok: false, error: 'off' };
       const t = (kind as { value?: { type?: unknown } } | null)?.value?.type;
       type = typeof t === 'string' ? t : null;
@@ -576,7 +690,20 @@ async function readBusinessUpload(
    if (!file.error && file.data) {
       const bytes = new Uint8Array(await file.data.arrayBuffer());
       const stored = (file.data.type || '').split(';')[0].trim();
-      const mime = stored && stored !== 'application/octet-stream' ? stored : path.endsWith('.png') ? 'image/png' : path.endsWith('.webp') ? 'image/webp' : path.endsWith('.mp4') ? 'video/mp4' : path.endsWith('.webm') ? 'video/webm' : path.endsWith('.mov') ? 'video/quicktime' : 'image/jpeg';
+      const mime =
+         stored && stored !== 'application/octet-stream'
+            ? stored
+            : path.endsWith('.png')
+              ? 'image/png'
+              : path.endsWith('.webp')
+                ? 'image/webp'
+                : path.endsWith('.mp4')
+                  ? 'video/mp4'
+                  : path.endsWith('.webm')
+                    ? 'video/webm'
+                    : path.endsWith('.mov')
+                      ? 'video/quicktime'
+                      : 'image/jpeg';
       sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (x) => x.toString(16).padStart(2, '0')).join('');
       if (video) {
          failedRead = !(BIZ_VIDEO_TYPES.has(mime) && bytes.length <= BIZ_MAX_VIDEO_BYTES);
@@ -600,8 +727,7 @@ async function readBusinessUpload(
                );
                return pendingKept;
             });
-      }
-      else if (BIZ_IMAGE_TYPES.has(mime) && apiKey) {
+      } else if (BIZ_IMAGE_TYPES.has(mime) && apiKey) {
          let binary = '';
          for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
          const content: ChatPart[] = [
@@ -609,10 +735,12 @@ async function readBusinessUpload(
             { type: 'text', text: 'Does this picture show what it should? Reply in json.' }
          ];
          const [raw, same] = await Promise.all([
-            deepseekJson<unknown>(apiKey, bizSystem(photo), content, 300, { feature: 'business_photo_read', timeoutMs: 18_000 }).catch((err) => {
-               console.warn('business read failed', err instanceof Error ? err.message : err);
-               return null;
-            }),
+            deepseekJson<unknown>(apiKey, bizSystem(photo), content, 300, { feature: 'business_photo_read', timeoutMs: 18_000 }).catch(
+               (err) => {
+                  console.warn('business read failed', err instanceof Error ? err.message : err);
+                  return null;
+               }
+            ),
             // The same file already sent by someone else (a reused photo). Team-only.
             svc
                .from('borrower_evidence')
@@ -621,11 +749,18 @@ async function readBusinessUpload(
                .filter('value->>sha256', 'eq', sha256)
                .neq('user_id', userId)
                .limit(1)
-               .then(({ data }) => Boolean((data as unknown[] | null)?.length), () => false)
+               .then(
+                  ({ data }) => Boolean((data as unknown[] | null)?.length),
+                  () => false
+               )
          ]);
          const markers = fileMarkers(bytes);
          const info = imageInfo(bytes);
-         warnings = bizWarnings({ ...markers, aiSize: isAiSize(info) && info ? { width: info.width, height: info.height } : null, sameFileElsewhere: same });
+         warnings = bizWarnings({
+            ...markers,
+            aiSize: isAiSize(info) && info ? { width: info.width, height: info.height } : null,
+            sameFileElsewhere: same
+         });
          if (raw) {
             biz = normalizeBiz(raw, photo);
             failedRead = false;
@@ -634,13 +769,31 @@ async function readBusinessUpload(
    }
    // The fake-photo lines stay on the team's evidence row only: the saved read carries none, so nothing that reads
    // the saved reads' warnings (today or later) can be moved by a business photo.
-   const read = bizIntakeRead(path, photo.id, biz, { failed: failedRead, video: video && !failedRead, videoNotOk: videoAi?.status === 'not_ok' });
+   const read = bizIntakeRead(path, photo.id, biz, {
+      failed: failedRead,
+      video: video && !failedRead,
+      videoNotOk: videoAi?.status === 'not_ok'
+   });
    // intake_save_read clears this photo's old rows (the pending one too), then the finished row is written right after.
    const { error } = await svc.rpc('intake_save_read', { p_id: preScreeningId, p_card: card, p_read: read });
    if (error) console.warn('business read: save failed', error.message);
    // A pending row is always settled, even when the save failed (else it would stay pending, then show as failed).
    if (!error || pendingKept)
-      await keepRow(bizEvidenceValue({ type, photo: photo.id, path, read: biz, video: video && !failedRead, failed: failedRead, warnings, readOn, sha256, model: READER_MODEL, videoAi }));
+      await keepRow(
+         bizEvidenceValue({
+            type,
+            photo: photo.id,
+            path,
+            read: biz,
+            video: video && !failedRead,
+            failed: failedRead,
+            warnings,
+            readOn,
+            sha256,
+            model: READER_MODEL,
+            videoAi
+         })
+      );
    return { ok: true, read: read as IntakeRead };
 }
 
@@ -730,20 +883,18 @@ async function readAppsUpload(
    // sees. The finished read replaces it below.
    const keepRow = async (value: Record<string, unknown>): Promise<boolean> => {
       try {
-         const { error } = await svc
-            .from('borrower_evidence')
-            .upsert(
-               {
-                  user_id: userId,
-                  pre_screening_id: preScreeningId,
-                  claim: 'apps',
-                  key: 'apps:recording',
-                  value,
-                  source: 'system',
-                  updated_at: new Date().toISOString()
-               },
-               { onConflict: 'user_id,key' }
-            );
+         const { error } = await svc.from('borrower_evidence').upsert(
+            {
+               user_id: userId,
+               pre_screening_id: preScreeningId,
+               claim: 'apps',
+               key: 'apps:recording',
+               value,
+               source: 'system',
+               updated_at: new Date().toISOString()
+            },
+            { onConflict: 'user_id,key' }
+         );
          if (error) console.warn('apps read: evidence save failed', error.message);
          return !error;
       } catch (err) {
@@ -751,7 +902,8 @@ async function readAppsUpload(
          return false;
       }
    };
-   const pendingKept = filesStored > 0 ? await keepRow(appsPendingValue({ via, paths, bytes, startedAt: new Date().toISOString() })) : false;
+   const pendingKept =
+      filesStored > 0 ? await keepRow(appsPendingValue({ via, paths, bytes, startedAt: new Date().toISOString() })) : false;
    if (key && files.length) {
       const raw = await readAppsWithGemini(key, files).catch((err) => {
          console.warn('apps read failed', err instanceof Error ? err.message : err);
@@ -786,7 +938,14 @@ export async function loadIntakeSettings(
       const { data } = await svc
          .from('telegram_bot_settings')
          .select('key, value')
-         .in('key', ['gambling_merchants', 'lender_names', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, 'evidence_signup', 'evidence_signup_test_user_ids']);
+         .in('key', [
+            'gambling_merchants',
+            'lender_names',
+            DOCUMENT_SCANS_KEY,
+            INCOME_DEFINITIONS_KEY,
+            'evidence_signup',
+            'evidence_signup_test_user_ids'
+         ]);
       const rows = (data as Array<{ key: string; value: string | null }> | null) ?? [];
       const parse = (key: string) => {
          try {

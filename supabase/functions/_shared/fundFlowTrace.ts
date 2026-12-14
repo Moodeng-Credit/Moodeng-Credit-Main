@@ -74,7 +74,14 @@ export type TraceParams = {
  * Deterministic and side-effect free — the edge function fetches the transfers and
  * persists the result; all the logic that needs testing lives here.
  */
-export const traceFundFlow = ({ rootWallet, transfers: all, internalAddresses, stopAddresses, since, maxHops = 3 }: TraceParams): FundFlowTerminal[] => {
+export const traceFundFlow = ({
+   rootWallet,
+   transfers: all,
+   internalAddresses,
+   stopAddresses,
+   since,
+   maxHops = 3
+}: TraceParams): FundFlowTerminal[] => {
    const root = norm(rootWallet);
    const internal = new Set(Array.from(internalAddresses, norm));
    const stop = new Set(Array.from(stopAddresses ?? [], norm));

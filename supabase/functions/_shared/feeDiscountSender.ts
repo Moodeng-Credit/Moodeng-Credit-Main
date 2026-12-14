@@ -142,9 +142,26 @@ export interface TopUpChain {
 
 export interface TopUpAlerts {
    /** The top-up could not be sent / confirmed, or needs a person. Called at most once per loan per reason kind. */
-   pending(info: { loanId: string; trackingId: string | null; amount: number; destination: string | null; why: string; borrowerUserId: string | null; txHash?: string | null }): Promise<void>;
+   pending(info: {
+      loanId: string;
+      trackingId: string | null;
+      amount: number;
+      destination: string | null;
+      why: string;
+      borrowerUserId: string | null;
+      txHash?: string | null;
+   }): Promise<void>;
    /** Sent. vault = the lender wallet is our lending wallet for a BitRepo vault loan: someone must press "Pay vault". */
-   sent(info: { loanId: string; trackingId: string | null; amount: number; destination: string; txHash: string; vault: boolean; allowanceLeft: bigint | null; borrowerUserId: string | null }): Promise<void>;
+   sent(info: {
+      loanId: string;
+      trackingId: string | null;
+      amount: number;
+      destination: string;
+      txHash: string;
+      vault: boolean;
+      allowanceLeft: bigint | null;
+      borrowerUserId: string | null;
+   }): Promise<void>;
 }
 
 export type TopUpDeps = {
@@ -236,7 +253,13 @@ export const sendTopUp = async (deps: TopUpDeps, loanId: string, mode: TopUpMode
       return { status: 'needs_person', error: note, txHash: txHash ?? undefined };
    };
 
-   const confirmed = async (attempt: { id: string; outcome: 'prepared' | 'broadcast' }, hash: string, vault: boolean, expect: TransferArgs, spender: string | null): Promise<TopUpResult> => {
+   const confirmed = async (
+      attempt: { id: string; outcome: 'prepared' | 'broadcast' },
+      hash: string,
+      vault: boolean,
+      expect: TransferArgs,
+      spender: string | null
+   ): Promise<TopUpResult> => {
       const done = await deps.store.result(attempt.id, 'confirmed', { outcome: 'broadcast', txHash: hash });
       if ('error' in done) return { status: 'in_flight', error: done.error, txHash: hash };
       let allowanceLeft: bigint | null = null;
@@ -246,7 +269,16 @@ export const sendTopUp = async (deps: TopUpDeps, loanId: string, mode: TopUpMode
          // only for the low-allowance line
       }
       try {
-         await deps.alerts.sent({ loanId, trackingId: tracking, amount: amountUsd, destination: expect.to, txHash: hash, vault, allowanceLeft, borrowerUserId });
+         await deps.alerts.sent({
+            loanId,
+            trackingId: tracking,
+            amount: amountUsd,
+            destination: expect.to,
+            txHash: hash,
+            vault,
+            allowanceLeft,
+            borrowerUserId
+         });
       } catch (err) {
          console.error('[feeDiscount] sent alert failed', message(err));
       }
@@ -319,7 +351,10 @@ export const sendTopUp = async (deps: TopUpDeps, loanId: string, mode: TopUpMode
                   if (mode !== 'admin') return { status: 'in_flight', txHash: hash };
                   consumer = await deps.chain.nonceConsumer(live.nonce as number, hash);
                   if (!consumer || consumer.toLowerCase() === hash.toLowerCase()) {
-                     return await person(`nonce ${live.nonce} is used but not by another known transaction, and ${hash} shows no receipt: it may have landed`, hash);
+                     return await person(
+                        `nonce ${live.nonce} is used but not by another known transaction, and ${hash} shows no receipt: it may have landed`,
+                        hash
+                     );
                   }
                }
                blockNow = await deps.chain.blockNumber();
@@ -336,7 +371,10 @@ export const sendTopUp = async (deps: TopUpDeps, loanId: string, mode: TopUpMode
                return {
                   status: 'in_flight',
                   txHash: hash,
-                  error: got === 'reverted' ? 'reverted_waiting' : 'Too early to tell: wait until 10 minutes after it was signed, then press again.'
+                  error:
+                     got === 'reverted'
+                        ? 'reverted_waiting'
+                        : 'Too early to tell: wait until 10 minutes after it was signed, then press again.'
                };
             }
             // Two looks at Base, 30 seconds apart. Our own hash in the list = it landed.
@@ -350,7 +388,8 @@ export const sendTopUp = async (deps: TopUpDeps, loanId: string, mode: TopUpMode
                }
                return { at, ours: found.includes(hash.toLowerCase()), unexplained };
             };
-            const stray = (h: string) => `a transfer of this amount from the reserve to this lender wallet is on Base (${h}) and is not on file for another loan`;
+            const stray = (h: string) =>
+               `a transfer of this amount from the reserve to this lender wallet is on Base (${h}) and is not on file for another loan`;
             let first: Awaited<ReturnType<typeof look>>;
             let second: Awaited<ReturnType<typeof look>>;
             try {
@@ -360,25 +399,40 @@ export const sendTopUp = async (deps: TopUpDeps, loanId: string, mode: TopUpMode
                await wait(SCAN_GAP_MS);
                second = await look();
             } catch (err) {
-               return { status: 'needs_check', txHash: hash, error: `Couldn't look for the transfer on Base (${message(err)}). Nothing was sent. Try again.` };
+               return {
+                  status: 'needs_check',
+                  txHash: hash,
+                  error: `Couldn't look for the transfer on Base (${message(err)}). Nothing was sent. Try again.`
+               };
             }
             if (second.ours) return await confirmed({ id: live.id, outcome: 'broadcast' }, hash, st.vault, expect, null);
             if (second.unexplained.length) return await person(stray(second.unexplained[0]), hash);
             const last = await deps.chain.receipt(hash, expect).catch(() => 'unknown' as const);
             if (last === 'success') return await confirmed({ id: live.id, outcome: 'broadcast' }, hash, st.vault, expect, null);
-            if (last === 'unknown') return { status: 'needs_check', txHash: hash, error: "Couldn't re-read the receipt. Nothing was sent. Try again." };
-            const proof = { blocks_since_signed: blocks, scan1_at: first.at, scan2_at: second.at, scan1_unexplained: 0, scan2_unexplained: 0 };
+            if (last === 'unknown')
+               return { status: 'needs_check', txHash: hash, error: "Couldn't re-read the receipt. Nothing was sent. Try again." };
+            const proof = {
+               blocks_since_signed: blocks,
+               scan1_at: first.at,
+               scan2_at: second.at,
+               scan1_unexplained: 0,
+               scan2_unexplained: 0
+            };
             let closed: { ok: true } | { error: string };
             if (last === 'reverted') {
                closed = await deps.store.result(live.id, 'reverted', seen, 'mined and failed', { ...proof, receipt_reverted: true });
             } else if (consumer) {
-               closed = await deps.store.result(live.id, 'dead', seen, `nonce ${live.nonce} was used by ${consumer}; no transfer on Base`, { ...proof, nonce_used_by: consumer });
+               closed = await deps.store.result(live.id, 'dead', seen, `nonce ${live.nonce} was used by ${consumer}; no transfer on Base`, {
+                  ...proof,
+                  nonce_used_by: consumer
+               });
             } else {
                // The revert we started from is no longer what the node says, and there is no other proof.
                return await person(`${hash} showed a failed receipt that can no longer be read`, hash);
             }
             if ('error' in closed) {
-               if (closed.error === 'proof_required') return await person('the database did not accept the proof that this transaction moved no money', hash);
+               if (closed.error === 'proof_required')
+                  return await person('the database did not accept the proof that this transaction moved no money', hash);
                return { status: 'in_flight', error: closed.error, txHash: hash };
             }
          } else {
@@ -389,7 +443,10 @@ export const sendTopUp = async (deps: TopUpDeps, loanId: string, mode: TopUpMode
             try {
                found = await deps.chain.findTransfers(expect, live.created_at);
             } catch (err) {
-               return { status: 'needs_check', error: `Couldn't look for the transfer on Base (${message(err)}). Nothing was sent. Try again, or check the reserve wallet on Basescan.` };
+               return {
+                  status: 'needs_check',
+                  error: `Couldn't look for the transfer on Base (${message(err)}). Nothing was sent. Try again, or check the reserve wallet on Basescan.`
+               };
             }
             for (const found_hash of found) {
                if (await deps.store.explained(found_hash, loanId)) continue; // another loan's top-up
@@ -398,7 +455,12 @@ export const sendTopUp = async (deps: TopUpDeps, loanId: string, mode: TopUpMode
                if (ours) return await confirmed({ id: live.id, outcome: 'broadcast' }, found_hash, st.vault, expect, null);
                return await person(`a matching transfer is on Base (${found_hash}) but could not be recorded for this loan`, found_hash);
             }
-            const dead = await deps.store.result(live.id, 'dead', { outcome: 'prepared', txHash: null }, 'never broadcast; no transfer found on Base');
+            const dead = await deps.store.result(
+               live.id,
+               'dead',
+               { outcome: 'prepared', txHash: null },
+               'never broadcast; no transfer found on Base'
+            );
             // 'moved' = the first run saved its hash meanwhile: that attempt is alive, nothing new is sent.
             if ('error' in dead) return { status: 'in_flight', error: dead.error };
          }
@@ -498,7 +560,8 @@ export const sendTopUp = async (deps: TopUpDeps, loanId: string, mode: TopUpMode
       }
 
       const got = await pollReceipt(deps, signed.hash, expect);
-      if (got === 'success') return await confirmed({ id: claim.attempt_id, outcome: 'broadcast' }, signed.hash, claim.vault, expect, spender);
+      if (got === 'success')
+         return await confirmed({ id: claim.attempt_id, outcome: 'broadcast' }, signed.hash, claim.vault, expect, spender);
       if (got === 'reverted') {
          // Mined and failed. The attempt stays as it is: a new one is only allowed 10 minutes and 20 blocks after
          // signing, after two clean looks at Base (the hourly retry or the admin action does that).
@@ -506,7 +569,9 @@ export const sendTopUp = async (deps: TopUpDeps, loanId: string, mode: TopUpMode
          return { status: 'pending', error: 'reverted', txHash: signed.hash };
       }
       if (broadcastTrouble) {
-         await alertPending(nonceUsed(broadcastTrouble) ? `not confirmed: ${broadcastTrouble}` : `sent but not confirmed yet (${broadcastTrouble})`);
+         await alertPending(
+            nonceUsed(broadcastTrouble) ? `not confirmed: ${broadcastTrouble}` : `sent but not confirmed yet (${broadcastTrouble})`
+         );
          return { status: 'in_flight', error: nonceUsed(broadcastTrouble) ? 'nonce' : 'broadcast_unknown', txHash: signed.hash };
       }
       await alertPending('sent but not confirmed yet');

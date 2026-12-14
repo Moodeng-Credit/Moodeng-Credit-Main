@@ -39,7 +39,13 @@ Deno.test('remainingIdr / sumRemainingIdr', () => {
    assertEquals(remainingIdr({ repay_idr: '110000', repaid_idr: '120000' }), 0);
    assertEquals(remainingIdr({ repay_idr: null }), null);
    assertEquals(remainingIdr(null), null);
-   assertEquals(sumRemainingIdr([{ repay_idr: 110000, repaid_idr: 0 }, { repay_idr: 50000, repaid_idr: 10000 }]), 150000);
+   assertEquals(
+      sumRemainingIdr([
+         { repay_idr: 110000, repaid_idr: 0 },
+         { repay_idr: 50000, repaid_idr: 10000 }
+      ]),
+      150000
+   );
    assertEquals(sumRemainingIdr([{ repay_idr: 110000 }, { repay_idr: null }]), null);
    assertEquals(sumRemainingIdr([]), null);
 });

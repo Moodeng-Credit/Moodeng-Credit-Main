@@ -2,8 +2,8 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { checkCronAuth } from '../_shared/cronAuth.ts';
-import { recordJobRun } from '../_shared/securityJobRuns.ts';
 import { traceFundFlow, UsdcTransfer } from '../_shared/fundFlowTrace.ts';
+import { recordJobRun } from '../_shared/securityJobRuns.ts';
 
 // Follow-the-money tracer (Part A). For each recently-funded loan, ask Base (via Alchemy)
 // where the borrower's USDC actually went, walk it to the external off-ramp, and record the
@@ -145,7 +145,10 @@ serve(async (req) => {
       // Wallets we know, by owner. The walker passes THROUGH the borrower's OWN other wallets only. Until
       // 2026-12-13 it passed through every wallet here, so it followed a repayment into the lender's wallet and
       // on into the next borrower's cash-out (see fundFlowTrace.ts).
-      const { data: walletRows, error: walletErr } = await supabase.from('wallet_usage_log').select('user_id, wallet_address, role').limit(10000);
+      const { data: walletRows, error: walletErr } = await supabase
+         .from('wallet_usage_log')
+         .select('user_id, wallet_address, role')
+         .limit(10000);
       if (walletErr) throw walletErr;
       const ownWallets = new Map<string, Set<string>>();
       // Lender wallets and vaults: money sent there is a repayment, not a destination.
@@ -159,7 +162,11 @@ serve(async (req) => {
          if (!ownWallets.has(user)) ownWallets.set(user, new Set());
          ownWallets.get(user)!.add(addr);
       }
-      const { data: payTo, error: payToErr } = await supabase.from('loans').select('lender_wallet, vault_address').not('funded_at', 'is', null).limit(10000);
+      const { data: payTo, error: payToErr } = await supabase
+         .from('loans')
+         .select('lender_wallet, vault_address')
+         .not('funded_at', 'is', null)
+         .limit(10000);
       if (payToErr) throw payToErr;
       for (const l of payTo ?? []) {
          for (const a of [l.lender_wallet, l.vault_address]) if (norm(a as string)) stop.add(norm(a as string));
@@ -183,63 +190,73 @@ serve(async (req) => {
          // The funding transfer can land a little before funded_at is written.
          const since = loan.funded_at ? new Date(Date.parse(loan.funded_at as string) - 60 * 60 * 1000).toISOString() : undefined;
          try {
-
-         // Fetch the root's transfers, then expand through any internal intermediary wallets.
-         const collected: UsdcTransfer[] = [];
-         const fetched = new Set<string>();
-         let frontier = [root];
-         for (let hop = 0; hop < maxHops && frontier.length; hop++) {
-            const nextFrontier: string[] = [];
-            for (const addr of frontier) {
-               if (fetched.has(addr)) continue;
-               fetched.add(addr);
-               const transfers = await fetchAddressTransfers(addr);
-               collected.push(...transfers);
-               // Only expand internal destinations (our own wallets) — never crawl an exchange.
-               for (const t of transfers) {
-                  const dest = norm(t.to);
-                  if (dest && dest !== root && internal.has(dest) && !fetched.has(dest)) nextFrontier.push(dest);
+            // Fetch the root's transfers, then expand through any internal intermediary wallets.
+            const collected: UsdcTransfer[] = [];
+            const fetched = new Set<string>();
+            let frontier = [root];
+            for (let hop = 0; hop < maxHops && frontier.length; hop++) {
+               const nextFrontier: string[] = [];
+               for (const addr of frontier) {
+                  if (fetched.has(addr)) continue;
+                  fetched.add(addr);
+                  const transfers = await fetchAddressTransfers(addr);
+                  collected.push(...transfers);
+                  // Only expand internal destinations (our own wallets) — never crawl an exchange.
+                  for (const t of transfers) {
+                     const dest = norm(t.to);
+                     if (dest && dest !== root && internal.has(dest) && !fetched.has(dest)) nextFrontier.push(dest);
+                  }
                }
+               frontier = nextFrontier;
             }
-            frontier = nextFrontier;
-         }
 
-         // No transfer at all for a funded wallet = the lookup came back empty, not "nothing sent": keep what is saved.
-         if (!collected.length) continue;
-         const terminals = traceFundFlow({ rootWallet: root, transfers: collected, internalAddresses: internal, stopAddresses: stop, since, maxHops });
-         traced++;
-         if (dryRun) {
-            preview.push({ loan: loan.id as string, ends: terminals.map((t) => ({ address: t.address, hops: t.hopCount })) });
-            terminalsFound += terminals.length;
-            continue;
-         }
-         // This trace replaces the loan's saved rows: a row an older, wrong trace wrote must not stay.
-         const keep = new Set(terminals.map((t) => t.address));
-         const { data: saved } = await supabase.from('loan_fund_flow').select('terminal_destination').eq('loan_id', loan.id);
-         const gone = (saved ?? []).map((r) => r.terminal_destination as string).filter((a) => !keep.has(a));
-         if (gone.length) {
-            const { error: delErr } = await supabase.from('loan_fund_flow').delete().eq('loan_id', loan.id).in('terminal_destination', gone);
-            if (delErr) console.error('[trace-loan-fund-flow] clearing old rows failed for loan', loan.id, delErr.message);
-         }
-         if (!terminals.length) continue;
+            // No transfer at all for a funded wallet = the lookup came back empty, not "nothing sent": keep what is saved.
+            if (!collected.length) continue;
+            const terminals = traceFundFlow({
+               rootWallet: root,
+               transfers: collected,
+               internalAddresses: internal,
+               stopAddresses: stop,
+               since,
+               maxHops
+            });
+            traced++;
+            if (dryRun) {
+               preview.push({ loan: loan.id as string, ends: terminals.map((t) => ({ address: t.address, hops: t.hopCount })) });
+               terminalsFound += terminals.length;
+               continue;
+            }
+            // This trace replaces the loan's saved rows: a row an older, wrong trace wrote must not stay.
+            const keep = new Set(terminals.map((t) => t.address));
+            const { data: saved } = await supabase.from('loan_fund_flow').select('terminal_destination').eq('loan_id', loan.id);
+            const gone = (saved ?? []).map((r) => r.terminal_destination as string).filter((a) => !keep.has(a));
+            if (gone.length) {
+               const { error: delErr } = await supabase
+                  .from('loan_fund_flow')
+                  .delete()
+                  .eq('loan_id', loan.id)
+                  .in('terminal_destination', gone);
+               if (delErr) console.error('[trace-loan-fund-flow] clearing old rows failed for loan', loan.id, delErr.message);
+            }
+            if (!terminals.length) continue;
 
-         const rows = terminals.map((term) => ({
-            loan_id: loan.id,
-            borrower_user_id: loan.borrower_user_id,
-            borrower_wallet: root,
-            terminal_destination: term.address,
-            destination_label: exchangeMap.get(term.address) ?? null,
-            is_exchange_deposit: exchangeMap.has(term.address),
-            hop_count: term.hopCount,
-            tx_hashes: term.txHashes,
-            amount_out: term.amountOut.toString(),
-            funded_at: loan.funded_at,
-            first_out_at: term.firstOutAt,
-            scanned_at: new Date().toISOString()
-         }));
-         terminalsFound += rows.length;
-         const { error: upErr } = await supabase.from('loan_fund_flow').upsert(rows, { onConflict: 'loan_id,terminal_destination' });
-         if (upErr) console.error('[trace-loan-fund-flow] upsert failed for loan', loan.id, upErr.message);
+            const rows = terminals.map((term) => ({
+               loan_id: loan.id,
+               borrower_user_id: loan.borrower_user_id,
+               borrower_wallet: root,
+               terminal_destination: term.address,
+               destination_label: exchangeMap.get(term.address) ?? null,
+               is_exchange_deposit: exchangeMap.has(term.address),
+               hop_count: term.hopCount,
+               tx_hashes: term.txHashes,
+               amount_out: term.amountOut.toString(),
+               funded_at: loan.funded_at,
+               first_out_at: term.firstOutAt,
+               scanned_at: new Date().toISOString()
+            }));
+            terminalsFound += rows.length;
+            const { error: upErr } = await supabase.from('loan_fund_flow').upsert(rows, { onConflict: 'loan_id,terminal_destination' });
+            if (upErr) console.error('[trace-loan-fund-flow] upsert failed for loan', loan.id, upErr.message);
          } catch (err) {
             failed++;
             if (!firstError) firstError = err instanceof Error ? err.message.slice(0, 160) : String(err);
@@ -247,14 +264,36 @@ serve(async (req) => {
          }
       }
 
-      if (dryRun) return new Response(JSON.stringify({ ok: true, dryRun: true, considered: (loans ?? []).length, traced, failed, ...(firstError ? { firstError } : {}), preview }), { status: 200, headers: corsHeaders });
+      if (dryRun)
+         return new Response(
+            JSON.stringify({
+               ok: true,
+               dryRun: true,
+               considered: (loans ?? []).length,
+               traced,
+               failed,
+               ...(firstError ? { firstError } : {}),
+               preview
+            }),
+            { status: 200, headers: corsHeaders }
+         );
       await recordJobRun(supabase, JOB_NAME, {
          startedAt,
          ok: true,
          signalCount: terminalsFound,
          detail: { loansConsidered: (loans ?? []).length, traced, terminalsFound, failed, offset, ...(firstError ? { firstError } : {}) }
       });
-      return new Response(JSON.stringify({ ok: true, considered: (loans ?? []).length, traced, terminalsFound, failed, ...(firstError ? { firstError } : {}) }), { status: 200, headers: corsHeaders });
+      return new Response(
+         JSON.stringify({
+            ok: true,
+            considered: (loans ?? []).length,
+            traced,
+            terminalsFound,
+            failed,
+            ...(firstError ? { firstError } : {})
+         }),
+         { status: 200, headers: corsHeaders }
+      );
    } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       await recordJobRun(supabase, JOB_NAME, { startedAt, ok: false, detail: { error: message } });

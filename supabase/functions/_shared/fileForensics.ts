@@ -124,7 +124,9 @@ export const fileMarkers = (b: Uint8Array): FileMarkers => {
 };
 
 /** date|amount for each transaction, to compare histories across accounts. Pure. */
-export const rowKeys = (rows: Array<{ date: string; amount: number }>) => [...new Set(rows.map((r) => `${r.date}|${Math.round(r.amount * 100) / 100}`))];
+export const rowKeys = (rows: Array<{ date: string; amount: number }>) => [
+   ...new Set(rows.map((r) => `${r.date}|${Math.round(r.amount * 100) / 100}`))
+];
 
 /** Share of this history's rows that also appear in another document (0–1). Pure. */
 export const rowOverlap = (mine: string[], theirs: string[]) => {

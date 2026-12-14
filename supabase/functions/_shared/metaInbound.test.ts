@@ -1,6 +1,14 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 
-import { confirmedTypedCodes, isMetaPsid, ownAppMode, parseMetaWebhook, pickStoredMessengerId, shouldAdoptSendPulseId, verifyMetaSignature } from './metaInbound.ts';
+import {
+   confirmedTypedCodes,
+   isMetaPsid,
+   ownAppMode,
+   parseMetaWebhook,
+   pickStoredMessengerId,
+   shouldAdoptSendPulseId,
+   verifyMetaSignature
+} from './metaInbound.ts';
 
 const PAGE = '1148756028310286';
 const PSID = '36467993596124868';
@@ -42,23 +50,42 @@ Deno.test('adopting the SendPulse id: only over nothing or a PSID, never over an
 });
 
 Deno.test('typed code on standby (what reaches our app today)', () => {
-   const [ev, ...rest] = parseMetaWebhook(page('standby', [{ sender: { id: PSID }, recipient: { id: PAGE }, timestamp: 1765700000000, message: { mid: 'm_abc123def456', text: 'my code is mdng 3d66ad' } }]));
+   const [ev, ...rest] = parseMetaWebhook(
+      page('standby', [
+         {
+            sender: { id: PSID },
+            recipient: { id: PAGE },
+            timestamp: 1765700000000,
+            message: { mid: 'm_abc123def456', text: 'my code is mdng 3d66ad' }
+         }
+      ])
+   );
    assertEquals(rest.length, 0);
-   assertEquals({ lane: ev.lane, kind: ev.kind, psid: ev.psid, mid: ev.mid, codes: ev.codes }, { lane: 'standby', kind: 'message', psid: PSID, mid: 'm_abc123def456', codes: ['MDNG-3D66AD'] });
+   assertEquals(
+      { lane: ev.lane, kind: ev.kind, psid: ev.psid, mid: ev.mid, codes: ev.codes },
+      { lane: 'standby', kind: 'message', psid: PSID, mid: 'm_abc123def456', codes: ['MDNG-3D66AD'] }
+   );
 });
 
 Deno.test('link codes: Get Started postback and a referral on an existing chat', () => {
    const ref = '3598d58c-7ade-4b7c-9f12-7ed39350fe41__mdng_code=MDNG-0A1B2C';
    const events = parseMetaWebhook(
       page('messaging', [
-         { sender: { id: PSID }, timestamp: 1, postback: { title: 'Get Started', payload: 'x', referral: { ref, source: 'SHORTLINK', type: 'OPEN_THREAD' } } },
+         {
+            sender: { id: PSID },
+            timestamp: 1,
+            postback: { title: 'Get Started', payload: 'x', referral: { ref, source: 'SHORTLINK', type: 'OPEN_THREAD' } }
+         },
          { sender: { id: PSID }, timestamp: 2, referral: { ref, source: 'SHORTLINK', type: 'OPEN_THREAD' } }
       ])
    );
-   assertEquals(events.map((e) => [e.kind, e.mid, e.codes[0]]), [
-      ['postback', null, 'MDNG-0A1B2C'],
-      ['referral', null, 'MDNG-0A1B2C']
-   ]);
+   assertEquals(
+      events.map((e) => [e.kind, e.mid, e.codes[0]]),
+      [
+         ['postback', null, 'MDNG-0A1B2C'],
+         ['referral', null, 'MDNG-0A1B2C']
+      ]
+   );
 });
 
 Deno.test('dropped: echoes, the Page itself, other pages, reads, attachments without text', () => {
@@ -74,7 +101,13 @@ Deno.test('dropped: echoes, the Page itself, other pages, reads, attachments wit
       ),
       []
    );
-   assertEquals(parseMetaWebhook({ object: 'page', entry: [{ id: '999', standby: [{ sender: { id: PSID }, message: { mid: 'm', text: 'MDNG-3D66AD' } }] }] }), []);
+   assertEquals(
+      parseMetaWebhook({
+         object: 'page',
+         entry: [{ id: '999', standby: [{ sender: { id: PSID }, message: { mid: 'm', text: 'MDNG-3D66AD' } }] }]
+      }),
+      []
+   );
    assertEquals(parseMetaWebhook({ object: 'instagram', entry: [] }), []);
    assertEquals(parseMetaWebhook(null), []);
 });
@@ -83,7 +116,11 @@ Deno.test('a wildcard or near-miss never becomes a code', () => {
    const texts = ['MDNG-%', 'MDNG-______', 'mdng', 'MDNG-3D66ADX', 'MDNG-ZZZZZZ'];
    for (const text of texts) {
       const events = parseMetaWebhook(page('standby', [{ sender: { id: PSID }, message: { mid: 'm_abc123def456', text } }]));
-      assertEquals(events.flatMap((e) => e.codes), [], text);
+      assertEquals(
+         events.flatMap((e) => e.codes),
+         [],
+         text
+      );
    }
 });
 
@@ -101,8 +138,12 @@ Deno.test('read-back: only codes Meta confirms that person sent', () => {
 Deno.test('signature: HMAC-SHA256 of the raw body with the app secret', async () => {
    const body = '{"object":"page","entry":[]}';
    // echo -n '{"object":"page","entry":[]}' | openssl dgst -sha256 -hmac test-secret
-   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('test-secret'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-   const mac = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body)))].map((b) => b.toString(16).padStart(2, '0')).join('');
+   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode('test-secret'), { name: 'HMAC', hash: 'SHA-256' }, false, [
+      'sign'
+   ]);
+   const mac = [...new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(body)))]
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
    assertEquals(await verifyMetaSignature(body, `sha256=${mac}`, 'test-secret'), true);
    assertEquals(await verifyMetaSignature(body, `SHA256=${mac.toUpperCase()}`, 'test-secret'), true);
    assertEquals(await verifyMetaSignature(body + ' ', `sha256=${mac}`, 'test-secret'), false);

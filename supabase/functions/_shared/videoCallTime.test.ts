@@ -19,7 +19,10 @@ Deno.test("team cards show Bangkok plus the borrower's clock when it differs", (
 
 Deno.test('team cards name the day when the borrower is on a different date', () => {
    // 10:00 Bangkok Fri = 20:00 Thu in Los Angeles.
-   assertEquals(formatCallTimeForTeam(CALL, 'America/Los_Angeles'), 'Fri, Sep 25, 10:00 AM (Bangkok time) · Thu 8:00 PM their time (Los Angeles)');
+   assertEquals(
+      formatCallTimeForTeam(CALL, 'America/Los_Angeles'),
+      'Fri, Sep 25, 10:00 AM (Bangkok time) · Thu 8:00 PM their time (Los Angeles)'
+   );
 });
 
 Deno.test('team cards stay short when the borrower shares our clock or zone is unknown', () => {

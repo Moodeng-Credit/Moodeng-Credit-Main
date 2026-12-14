@@ -39,7 +39,8 @@ const STEP: Record<string, Step> = Object.fromEntries(Object.entries(CODE).map((
 
 export type RescheduleAction = { step: Step; userId: string; arg: string | null };
 
-export const buildRescheduleCallback = (step: Step, userId: string, arg?: string) => `${PREFIX}${CODE[step]}:${userId}${arg ? `:${arg}` : ''}`;
+export const buildRescheduleCallback = (step: Step, userId: string, arg?: string) =>
+   `${PREFIX}${CODE[step]}:${userId}${arg ? `:${arg}` : ''}`;
 export const parseRescheduleCallback = (data?: string | null): RescheduleAction | null => {
    const match = (data ?? '').match(/^rs:([odbsyx]):([0-9a-f-]{36})(?::([0-9a-z]+))?$/i);
    if (!match) return null;
@@ -92,8 +93,7 @@ export const bangkokDay = (iso: string) =>
       .replace(/-/g, '');
 const dayLabel = (iso: string) =>
    new Date(iso).toLocaleDateString('en-US', { timeZone: CALL_TIME_ZONE, weekday: 'short', month: 'short', day: 'numeric' });
-const clock = (iso: string) =>
-   new Date(iso).toLocaleTimeString('en-US', { timeZone: CALL_TIME_ZONE, hour: 'numeric', minute: '2-digit' });
+const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { timeZone: CALL_TIME_ZONE, hour: 'numeric', minute: '2-digit' });
 
 type CallRow = {
    id: string;
@@ -105,7 +105,8 @@ type CallRow = {
    video_call_booking_uid: string | null;
    video_call_host: string | null;
 };
-const CALL_COLUMNS = 'id, username, display_name, email, video_call_starts_at, video_call_timezone, video_call_booking_uid, video_call_host';
+const CALL_COLUMNS =
+   'id, username, display_name, email, video_call_starts_at, video_call_timezone, video_call_booking_uid, video_call_host';
 
 const loadCall = async (svc: SupabaseClient, userId: string): Promise<CallRow | null> => {
    const { data } = await svc.from('users').select(CALL_COLUMNS).eq('id', userId).maybeSingle();
@@ -228,7 +229,11 @@ export const handleRescheduleStep = async (
 
    const u = await loadCall(svc, action.userId);
    if (action.step === 'close') {
-      await edit(chatId, messageId, u?.video_call_starts_at ? `${header(u as CallRow & { video_call_starts_at: string })}\n\nLeft as it is.` : 'Closed.');
+      await edit(
+         chatId,
+         messageId,
+         u?.video_call_starts_at ? `${header(u as CallRow & { video_call_starts_at: string })}\n\nLeft as it is.` : 'Closed.'
+      );
       return 'Closed';
    }
    if (!hasUpcomingCall(u)) {
@@ -248,10 +253,18 @@ export const handleRescheduleStep = async (
          await edit(chatId, messageId, daysView(u, await freeSlots(svc, u)));
          return 'That time has passed — pick another.';
       }
-      await edit(chatId, messageId, { text: `${header(u)}\n\n⏳ Moving it to ${formatCallTimeForTeam(start, u.video_call_timezone)}…`, keyboard: [] });
+      await edit(chatId, messageId, {
+         text: `${header(u)}\n\n⏳ Moving it to ${formatCallTimeForTeam(start, u.video_call_timezone)}…`,
+         keyboard: []
+      });
       // Logged first, so the Cal.com reschedule webhook knows this move is ours, not theirs.
       await logCallEvent(svc, u.id, 'team_moved', start);
-      const result = await rescheduleCalBooking(u.video_call_host || DEFAULT_HOST, u.video_call_booking_uid, start, `Moved by ${by} (Moodeng team)`);
+      const result = await rescheduleCalBooking(
+         u.video_call_host || DEFAULT_HOST,
+         u.video_call_booking_uid,
+         start,
+         `Moved by ${by} (Moodeng team)`
+      );
       if ('uid' in result) {
          await edit(
             chatId,

@@ -1,7 +1,6 @@
 // Daily team ping (09:00 Bangkok): unpaid loans due in the next 7 days and the ones still overdue,
 // posted once a day to the Telegram chat in telegram_bot_settings.loans_due_chat_id. Runs from
 // loan-weekly-digest ({ event: 'team_due' }). Two-payment loans show their next unpaid part.
-
 import { messengerChatUrl } from './sendpulse.ts';
 
 const BANGKOK_MS = 7 * 60 * 60 * 1000;
@@ -90,7 +89,10 @@ export const buildTeamLoansDue = (loans: TeamDueLoan[], now: Date, intro?: strin
    for (const loan of [...upcoming, ...overdue]) {
       if (!loan.messengerContactId || seen.has(loan.messengerContactId) || buttons.length >= 40) continue;
       seen.add(loan.messengerContactId);
-      buttons.push({ text: `💬 ${(loan.facebookName ?? loan.name).split(/\s+/).slice(0, 2).join(' ')}`, url: messengerChatUrl(loan.messengerContactId) });
+      buttons.push({
+         text: `💬 ${(loan.facebookName ?? loan.name).split(/\s+/).slice(0, 2).join(' ')}`,
+         url: messengerChatUrl(loan.messengerContactId)
+      });
    }
    const keyboard: Array<Array<{ text: string; url: string }>> = [];
    for (let i = 0; i < buttons.length; i += 2) keyboard.push(buttons.slice(i, i + 2));

@@ -1,5 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
+import { fitIncomeFiles } from './geminiPreScreen.ts';
 import { onlyProofHolds } from './intakeEvaluate.ts';
 
 Deno.test('80+ rule: only proof holds are waved through; any risk hold still goes to a person', () => {
@@ -11,8 +12,6 @@ Deno.test('80+ rule: only proof holds are waved through; any risk hold still goe
    for (const risk of ['health', 'unsure', 'remit', 'famirreg', 'relatives', 'loanloan', 'late', 'debtlate', 'costs', 'bet', 'betmiss'])
       assertEquals(onlyProofHolds(['unproven', risk]), false, risk);
 });
-
-import { fitIncomeFiles } from './geminiPreScreen.ts';
 
 Deno.test('grader size limit: keeps proof files in order until the room runs out', () => {
    assertEquals(fitIncomeFiles([3, 3, 3], 10), 3);

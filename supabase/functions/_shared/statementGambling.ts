@@ -9,11 +9,12 @@
 // Every line goes through the team's merchant list (telegram_bot_settings.gambling_merchants, matchGambling);
 // a line the AI marks as betting counts too (new sites aren't on the list yet).
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { GEMINI_MODEL } from './geminiModel.ts';
+
+import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
+import { GEMINI_MODEL } from './geminiModel.ts';
 import { pdfText } from './incomeDocs.ts';
 import { GAMBLING_GENERIC, GAMBLING_SEED, matchGambling } from './intakeInterviewSignals.ts';
-import { withToday } from './aiToday.ts';
 
 export type GamblingFile = { name: string; mime: string; bytes: Uint8Array };
 /** One betting line: the name it matched, the line as printed (account numbers cut), and who found it. */
@@ -63,7 +64,11 @@ export const gamblingName = (line: string, merchants: readonly string[], ownName
 };
 
 /** Every betting line in these lines (deterministic). Pure. */
-export const gamblingInLines = (lines: readonly string[], merchants: readonly string[], ownNames: readonly string[] = []): GamblingHit[] => {
+export const gamblingInLines = (
+   lines: readonly string[],
+   merchants: readonly string[],
+   ownNames: readonly string[] = []
+): GamblingHit[] => {
    const hits: GamblingHit[] = [];
    for (const raw of lines) {
       const line = cleanLine(raw);
@@ -75,7 +80,11 @@ export const gamblingInLines = (lines: readonly string[], merchants: readonly st
 };
 
 /** The hits → the grade's summary, or null when there are none. Pure. */
-export const summarizeGambling = (hits: readonly GamblingHit[], checked: StatementGambling['checked'], error?: string | null): StatementGambling => {
+export const summarizeGambling = (
+   hits: readonly GamblingHit[],
+   checked: StatementGambling['checked'],
+   error?: string | null
+): StatementGambling => {
    const by = new Map<string, number>();
    for (const h of hits) by.set(h.name, (by.get(h.name) ?? 0) + 1);
    const names = [...by.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count }));
@@ -114,7 +123,9 @@ export async function loadGamblingMerchants(svc: SupabaseClient): Promise<readon
 export const gamblingMerchantsFrom = (value: string | null | undefined): readonly string[] => {
    try {
       const raw = JSON.parse(value ?? 'null');
-      const list = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string' && x.trim().length >= 2).map((x) => x.trim()) : [];
+      const list = Array.isArray(raw)
+         ? raw.filter((x): x is string => typeof x === 'string' && x.trim().length >= 2).map((x) => x.trim())
+         : [];
       // The seed's newer names count even before the team list has them.
       return list.length ? [...new Set([...list, ...GAMBLING_SEED])] : GAMBLING_SEED;
    } catch {
@@ -218,7 +229,12 @@ export async function readHistoryLines(key: string, images: readonly GamblingFil
       body: JSON.stringify({
          systemInstruction: { parts: [{ text: withToday(LINES_PROMPT) }] },
          contents: [{ role: 'user', parts }],
-         generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 32000, thinkingConfig: { thinkingLevel: 'medium' } }
+         generationConfig: {
+            responseMimeType: 'application/json',
+            temperature: 0,
+            maxOutputTokens: 32000,
+            thinkingConfig: { thinkingLevel: 'medium' }
+         }
       })
    });
    if (!res.ok) throw new Error(`gemini ${res.status}: ${(await res.text().catch(() => '')).slice(0, 160)}`);
@@ -323,20 +339,30 @@ export async function scanForGambling(opts: {
  * A re-grade that couldn't open a locked PDF again (the password isn't kept) keeps what the earlier check found
  * in it, so a ✅ can't wash the flag away. Pure.
  */
-export const keepEarlierGambling = (now: StatementGambling | null, before: StatementGambling | null | undefined): StatementGambling | null => {
+export const keepEarlierGambling = (
+   now: StatementGambling | null,
+   before: StatementGambling | null | undefined
+): StatementGambling | null => {
    if (!before?.count) return now;
    if (!now) return before;
    if (now.checked.skipped && now.count < before.count) return before;
    return now;
 };
 
-
 // ---- Benchmark (George 2026-12-03: "use previous examples as a benchmark … try to find them again") ----------
 // telegram_bot_settings.gambling_benchmark = [{"id": "<pre_screenings id>", "gambling": true | false}]: past
 // applicants the team knows had (or didn't have) gambling in their history. {"gambling_bench": true} on
 // kyc-cross-check re-checks each one's files with today's check and says which it found. Writes nothing.
 export type BenchCase = { id: string; gambling: boolean };
-export type BenchResult = { id: string; expected: boolean; found: number; names: string[]; checked: StatementGambling['checked'] | null; error: string | null; ok: boolean };
+export type BenchResult = {
+   id: string;
+   expected: boolean;
+   found: number;
+   names: string[];
+   checked: StatementGambling['checked'] | null;
+   error: string | null;
+   ok: boolean;
+};
 
 /** Score the bench: caught = expected gambling and found, false alarms = found on a clean one. Pure. */
 export const benchScore = (rows: readonly BenchResult[]) => {
@@ -370,17 +396,28 @@ export async function gamblingBench(svc: SupabaseClient, onlyIds?: string[] | nu
             cases.slice(i, i + 2).map(async (c): Promise<BenchResult> => {
                try {
                   const { data: row } = await svc.from('pre_screenings').select('name, income_files').eq('id', c.id).maybeSingle();
-                  const list = ((row as { income_files?: Array<{ path: string; name?: string; mime?: string }> | null } | null)?.income_files ?? []).filter((f) => f?.path);
+                  const list = (
+                     (row as { income_files?: Array<{ path: string; name?: string; mime?: string }> | null } | null)?.income_files ?? []
+                  ).filter((f) => f?.path);
                   const files = (
                      await Promise.all(
                         list.map(async (f) => {
                            const d = await svc.storage.from('pre-screenings').download(f.path);
                            if (d.error || !d.data) return null;
-                           return { name: f.name || f.path.split('/').pop() || 'file', mime: f.mime || d.data.type, bytes: new Uint8Array(await d.data.arrayBuffer()) };
+                           return {
+                              name: f.name || f.path.split('/').pop() || 'file',
+                              mime: f.mime || d.data.type,
+                              bytes: new Uint8Array(await d.data.arrayBuffer())
+                           };
                         })
                      )
                   ).filter((f) => !!f) as GamblingFile[];
-                  const g = await scanForGambling({ files, geminiKey, merchants, ownNames: [(row as { name?: string } | null)?.name ?? ''] });
+                  const g = await scanForGambling({
+                     files,
+                     geminiKey,
+                     merchants,
+                     ownNames: [(row as { name?: string } | null)?.name ?? '']
+                  });
                   const found = g?.count ?? 0;
                   return {
                      id: c.id,
@@ -392,7 +429,15 @@ export async function gamblingBench(svc: SupabaseClient, onlyIds?: string[] | nu
                      ok: c.gambling === found > 0
                   };
                } catch (err) {
-                  return { id: c.id, expected: c.gambling, found: 0, names: [], checked: null, error: err instanceof Error ? err.message : String(err), ok: false };
+                  return {
+                     id: c.id,
+                     expected: c.gambling,
+                     found: 0,
+                     names: [],
+                     checked: null,
+                     error: err instanceof Error ? err.message : String(err),
+                     ok: false
+                  };
                }
             })
          ))

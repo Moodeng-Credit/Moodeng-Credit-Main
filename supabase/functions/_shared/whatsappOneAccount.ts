@@ -2,7 +2,6 @@
 // ask the DB whether another account already holds the number; if so the person is told on WhatsApp,
 // the team hears about it, and nothing is verified. The DB trigger keep_whatsapp_one_account is the
 // backstop for paths that don't ask.
-
 import { sendTelegramMessage } from './telegram.ts';
 
 // deno-lint-ignore no-explicit-any

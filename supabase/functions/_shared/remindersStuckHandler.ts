@@ -9,8 +9,8 @@ import {
    parseRemindersStuckFailure,
    REMINDERS_REALERT_AFTER_MS,
    REMINDERS_STUCK_REASONS,
-   type RemindersStuckOs,
    type RemindersSignIn,
+   type RemindersStuckOs,
    type RemindersStuckReason,
    shouldAlertRemindersHealth
 } from './remindersStuck.ts';

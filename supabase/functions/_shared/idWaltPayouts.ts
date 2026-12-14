@@ -20,10 +20,9 @@
 // Only when telegram_bot_settings.id_payout_mode is 'walt_transfer' (the default). 'chain' = the old way
 // (payout wallet / Binance TH, idManualFunding.ts). The payout wallet's autopay never sends in walt mode.
 // Never throws.
-
 import { sendUsernameGuideOffer, WALT_URL } from './idGuides.ts';
 import { formatRp } from './idLoanMath.ts';
-import { ensurePayout, payoutModeOf, recordWaltTransferPayout, type PayoutRow } from './idManualFunding.ts';
+import { ensurePayout, payoutModeOf, type PayoutRow, recordWaltTransferPayout } from './idManualFunding.ts';
 import { adminChatIds } from './idRepayments.ts';
 import { idLocaleOf } from './idTrack.ts';
 import { callTelegramApi, sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
@@ -39,7 +38,9 @@ const OPEN_FOR_MS = 7 * 86_400_000;
 
 /** A Telegram username as Walt Transfer takes it ("budi_88"), or null. */
 export const cleanTelegramUsername = (raw: unknown): string | null => {
-   const s = String(raw ?? '').trim().replace(/^@/, '');
+   const s = String(raw ?? '')
+      .trim()
+      .replace(/^@/, '');
    return /^[A-Za-z][A-Za-z0-9_]{3,31}$/.test(s) ? s : null;
 };
 
@@ -54,14 +55,21 @@ type OpenLoan = {
    due_date: string | null;
 };
 
-type Borrower = { telegram_username: string | null; display_name: string | null; chat_id: string | number | null; preferred_locale: string | null };
+type Borrower = {
+   telegram_username: string | null;
+   display_name: string | null;
+   chat_id: string | number | null;
+   preferred_locale: string | null;
+};
 
 /** The card George pays from. Exported for tests. */
 export const payoutCard = (loan: OpenLoan, borrower: Borrower, username: string): { text: string; keyboard: TelegramInlineKeyboard } => {
    const amount = usdText(Number(loan.loan_amount));
    const who = `@${username}`;
    const repay = Number(loan.repay_idr ?? NaN);
-   const due = loan.due_date ? new Date(loan.due_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Jakarta' }) : '?';
+   const due = loan.due_date
+      ? new Date(loan.due_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'Asia/Jakarta' })
+      : '?';
    return {
       text: [
          `💸 🇮🇩 Pay ${loan.tracking_id ?? loan.id.slice(0, 8)}: send ${amount} USDT to ${who} by Walt Transfer (free).`,
@@ -111,7 +119,11 @@ export const runWaltTransferPayoutCards = async (svc: Svc, now = Date.now(), dea
          const row = payout as (PayoutRow & { walt_card_at?: string | null; walt_username_asked_at?: string | null }) | undefined;
          // Only rows nobody is paying another way.
          if (!row || row.status !== 'waiting' || row.marked_sent_at || row.walt_card_at) continue;
-         const { data: b } = await svc.from('users').select('telegram_username, display_name, chat_id, preferred_locale').eq('id', loan.borrower_user_id).maybeSingle();
+         const { data: b } = await svc
+            .from('users')
+            .select('telegram_username, display_name, chat_id, preferred_locale')
+            .eq('id', loan.borrower_user_id)
+            .maybeSingle();
          const borrower = (b ?? { telegram_username: null, display_name: null, chat_id: null, preferred_locale: null }) as Borrower;
          const username = cleanTelegramUsername(borrower.telegram_username);
          const stamp = new Date().toISOString();
@@ -158,11 +170,26 @@ export const runWaltTransferPayoutCards = async (svc: Svc, now = Date.now(), dea
          .not('walt_card_at', 'is', null)
          .lte('walt_card_at', new Date(now - REMIND_AFTER_MS).toISOString())
          .limit(10);
-      for (const r of (stale ?? []) as Array<{ id: string; loan_id: string; amount: number | string; walt_username: string | null; walt_card_at: string }>) {
+      for (const r of (stale ?? []) as Array<{
+         id: string;
+         loan_id: string;
+         amount: number | string;
+         walt_username: string | null;
+         walt_card_at: string;
+      }>) {
          const stamp = new Date().toISOString();
-         const { data: claimed } = await svc.from('id_manual_payouts').update({ walt_card_reminded_at: stamp }).eq('id', r.id).is('walt_card_reminded_at', null).select('id');
+         const { data: claimed } = await svc
+            .from('id_manual_payouts')
+            .update({ walt_card_reminded_at: stamp })
+            .eq('id', r.id)
+            .is('walt_card_reminded_at', null)
+            .select('id');
          if (!(claimed ?? []).length) continue;
-         const { data: loan } = await svc.from('loans').select('tracking_id, loan_status, lender_user_id').eq('id', r.loan_id).maybeSingle();
+         const { data: loan } = await svc
+            .from('loans')
+            .select('tracking_id, loan_status, lender_user_id')
+            .eq('id', r.loan_id)
+            .maybeSingle();
          if (!loan || loan.loan_status !== 'Requested' || loan.lender_user_id) continue;
          const hours = Math.round((now - new Date(r.walt_card_at).getTime()) / 3_600_000);
          await sendTelegramMessage(
@@ -188,12 +215,18 @@ const ERRORS: Record<string, string> = {
 /** "✅ Sent" on a payout card (admin chats only). True when the data was ours. */
 export const handleWaltPayoutCallback = async (
    svc: Svc,
-   query: { id: string; data?: string; from?: { username?: string; first_name?: string }; message?: { chat: { id: number | string }; message_id: number; text?: string } }
+   query: {
+      id: string;
+      data?: string;
+      from?: { username?: string; first_name?: string };
+      message?: { chat: { id: number | string }; message_id: number; text?: string };
+   }
 ): Promise<boolean> => {
    const data = String(query.data ?? '');
    const notFound = data.startsWith(NOT_FOUND_CB);
    if (!data.startsWith(PAYOUT_CB) && !notFound) return false;
-   const answer = (text: string) => callTelegramApi('answerCallbackQuery', { callback_query_id: query.id, text: text.slice(0, 190) }).catch(() => undefined);
+   const answer = (text: string) =>
+      callTelegramApi('answerCallbackQuery', { callback_query_id: query.id, text: text.slice(0, 190) }).catch(() => undefined);
    const chatId = query.message?.chat.id;
    if (chatId == null || !(await adminChatIds(svc)).includes(String(chatId))) {
       await answer('Not allowed here.');
@@ -245,14 +278,21 @@ const waltNotFoundTap = async (
    by: string,
    answer: (text: string) => Promise<unknown>
 ) => {
-   const { data: row } = await svc.from('id_manual_payouts').select('id, status, borrower_user_id, walt_not_found_at').eq('loan_id', loanId).maybeSingle();
+   const { data: row } = await svc
+      .from('id_manual_payouts')
+      .select('id, status, borrower_user_id, walt_not_found_at')
+      .eq('loan_id', loanId)
+      .maybeSingle();
    if (!row) return void (await answer('No payout card for this loan.'));
    if (row.status === 'found') return void (await answer('Already recorded as paid.'));
    const recent = row.walt_not_found_at && Date.now() - new Date(row.walt_not_found_at).getTime() < 30 * 60_000;
    if (recent) return void (await answer('They were asked less than 30 min ago.'));
    await svc.from('id_manual_payouts').update({ walt_not_found_at: new Date().toISOString() }).eq('id', row.id);
    const { data: u } = await svc.from('users').select('chat_id, preferred_locale').eq('id', row.borrower_user_id).maybeSingle();
-   const ours = String((await svc.from('telegram_bot_settings').select('value').eq('key', 'id_walt_username').maybeSingle())?.data?.value ?? 'jimmymoodengcredit').replace(/^@/, '');
+   const ours = String(
+      (await svc.from('telegram_bot_settings').select('value').eq('key', 'id_walt_username').maybeSingle())?.data?.value ??
+         'jimmymoodengcredit'
+   ).replace(/^@/, '');
    if (u?.chat_id) {
       const en = idLocaleOf(u.preferred_locale) === 'en';
       await sendTelegramMessage(
@@ -273,13 +313,19 @@ const waltNotFoundTap = async (
       await callTelegramApi('editMessageText', {
          chat_id: query.message.chat.id,
          message_id: query.message.message_id,
-         text: `${query.message.text ?? ''}\n\n⚠️ Not found in Walt — borrower asked to message @${ours} and open Walt (${by}). Try again in a few minutes.`.slice(0, 4000),
-         reply_markup: { inline_keyboard: (query.message as { reply_markup?: { inline_keyboard?: unknown } }).reply_markup?.inline_keyboard ?? [] }
+         text: `${query.message.text ?? ''}\n\n⚠️ Not found in Walt — borrower asked to message @${ours} and open Walt (${by}). Try again in a few minutes.`.slice(
+            0,
+            4000
+         ),
+         reply_markup: {
+            inline_keyboard: (query.message as { reply_markup?: { inline_keyboard?: unknown } }).reply_markup?.inline_keyboard ?? []
+         }
       }).catch(() => undefined);
    }
 };
 
-export type WaltReadyResult = { ok: true; username: string } | { ok: false; error: 'not_id_track' | 'no_telegram' | 'no_username' | 'username_taken' | 'error' };
+export type WaltReadyResult =
+   { ok: true; username: string } | { ok: false; error: 'not_id_track' | 'no_telegram' | 'no_username' | 'username_taken' | 'error' };
 
 /**
  * The website's Walt step: they opened Walt; read their @username from Telegram (getChat on their
@@ -293,7 +339,10 @@ export const markWaltReady = async (svc: Svc, userId: string): Promise<WaltReady
       const chat = await callTelegramApi<{ username?: string }>('getChat', { chat_id: u.chat_id }).catch(() => null);
       const username = cleanTelegramUsername(chat?.username);
       if (!username) return { ok: false, error: 'no_username' };
-      const { error } = await svc.from('users').update({ telegram_username: username, walt_ready_at: new Date().toISOString() }).eq('id', userId);
+      const { error } = await svc
+         .from('users')
+         .update({ telegram_username: username, walt_ready_at: new Date().toISOString() })
+         .eq('id', userId);
       if (error) return { ok: false, error: /duplicate|unique/i.test(error.message ?? '') ? 'username_taken' : 'error' };
       return { ok: true, username };
    } catch {
@@ -305,7 +354,12 @@ export const markWaltReady = async (svc: Svc, userId: string): Promise<WaltReady
  * Keep users.telegram_username current from the sender of a private message / button tap (Indonesia
  * users only, by the caller). Loans are sent to it, so a changed username must be picked up.
  */
-export const refreshTelegramUsername = async (svc: Svc, userId: string, current: string | null | undefined, fromUsername: string | null | undefined) => {
+export const refreshTelegramUsername = async (
+   svc: Svc,
+   userId: string,
+   current: string | null | undefined,
+   fromUsername: string | null | undefined
+) => {
    const next = cleanTelegramUsername(fromUsername);
    if (!next || next.toLowerCase() === String(current ?? '').toLowerCase()) return;
    try {

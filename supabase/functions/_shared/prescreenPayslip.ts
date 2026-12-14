@@ -13,8 +13,8 @@
 // Switch: telegram_bot_settings.prescreen_payslip_month ('on' = all of this; anything else = off).
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { otherHalfQuestion, PAYSLIP_LIST_NOTE, readIncomeDoc, slipsOf } from './incomeDocs.ts';
 import { loadIncomeDefinitions } from './incomeDefinitions.ts';
+import { otherHalfQuestion, PAYSLIP_LIST_NOTE, readIncomeDoc, slipsOf } from './incomeDocs.ts';
 import { langOf } from './messengerIncomeDocReply.ts';
 import { payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
 import { gapDocOf, manilaToday, proofGaps, sameName } from './proofGaps.ts';
@@ -48,7 +48,13 @@ type Row = {
 const COLUMNS = 'id, name, user_id, income_files, grade, payslip_month, files_removed_at';
 
 export const payslipSwitchOn = async (svc: SupabaseClient) =>
-   String(((await svc.from('telegram_bot_settings').select('value').eq('key', PRESCREEN_PAYSLIP_SWITCH).maybeSingle()).data as { value?: string | null } | null)?.value ?? '')
+   String(
+      (
+         (await svc.from('telegram_bot_settings').select('value').eq('key', PRESCREEN_PAYSLIP_SWITCH).maybeSingle()).data as {
+            value?: string | null;
+         } | null
+      )?.value ?? ''
+   )
       .trim()
       .toLowerCase() === 'on';
 
@@ -111,7 +117,9 @@ export async function readPrescreenPayslips(
       const graded = row.grade?.income?.read ?? null;
       if (graded?.readable !== true || graded.doc_type !== 'payslip') return { id, skipped: 'no readable payslip' };
       if (String(graded.currency ?? 'PHP').toUpperCase() !== 'PHP') return { id, skipped: 'not pesos' };
-      const photos = (opts.photos ?? []).filter((p) => typeof p === 'string' && !p.includes('..') && !!row.user_id && p.startsWith(`${row.user_id}/`)).slice(0, 10);
+      const photos = (opts.photos ?? [])
+         .filter((p) => typeof p === 'string' && !p.includes('..') && !!row.user_id && p.startsWith(`${row.user_id}/`))
+         .slice(0, 10);
       if (opts.photos?.length && (!photos.length || !row.payslip_month)) return { id, skipped: 'no first payslip saved to add these to' };
       if (!photos.length && row.files_removed_at) return { id, skipped: 'files removed' };
       const want = photos.length
@@ -129,7 +137,10 @@ export async function readPrescreenPayslips(
          )
       ).filter((f): f is { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> } => !!f);
       if (!files.length) return { id, skipped: 'no files' };
-      const { read, doc } = await readIncomeDoc(apiKey, files, { note: PAYSLIP_LIST_NOTE, ...((await definitions) ? { definitions: true } : {}) });
+      const { read, doc } = await readIncomeDoc(apiKey, files, {
+         note: PAYSLIP_LIST_NOTE,
+         ...((await definitions) ? { definitions: true } : {})
+      });
       if (!doc || !read.readable) return { id, skipped: read.problem ?? 'could not read it' };
       const slips = doc.slips?.length ? doc.slips : slipsOf(doc);
       if (!slips.length) return { id, skipped: 'no payslip in it' };
@@ -171,7 +182,12 @@ export async function startPayslipRead(svc: SupabaseClient, id: string, photos: 
 }
 
 /** The ask, in their language: the exact other cut-off when the dates are printed, else the general one. Pure. */
-export const otherHalfAsk = (read: Record<string, unknown> | null, month: Pick<PrescreenPayslips, 'slips'>, lang: 'en' | 'fil' | 'id', today: string) => {
+export const otherHalfAsk = (
+   read: Record<string, unknown> | null,
+   month: Pick<PrescreenPayslips, 'slips'>,
+   lang: 'en' | 'fil' | 'id',
+   today: string
+) => {
    const s = month.slips[0];
    const exact =
       s && month.slips.length === 1 && s.period_start && s.period_end
@@ -239,7 +255,13 @@ export async function askOtherHalves(svc: SupabaseClient, opts: { dry?: boolean;
             .select('messenger_psid, preferred_locale, market, loan_access_status, blocked_for_good_at')
             .eq('id', r.user_id!)
             .maybeSingle();
-         const u = user as { messenger_psid: string | null; preferred_locale: string | null; market: string | null; loan_access_status: string | null; blocked_for_good_at: string | null } | null;
+         const u = user as {
+            messenger_psid: string | null;
+            preferred_locale: string | null;
+            market: string | null;
+            loan_access_status: string | null;
+            blocked_for_good_at: string | null;
+         } | null;
          if (!u?.messenger_psid || u.blocked_for_good_at || u.loan_access_status === 'rejected') {
             out.push({ id: r.id, sent: false, why: 'no Messenger or closed' });
             continue;
@@ -259,7 +281,11 @@ export async function askOtherHalves(svc: SupabaseClient, opts: { dry?: boolean;
             .maybeSingle();
          if (!claimed) continue;
          const sent = await sendMessengerMessage(u.messenger_psid, { text }).catch(() => ({ ok: false }));
-         if (sent.ok) await svc.from('users').update({ messenger_photo_intake_until: new Date(now + 2 * 86_400_000).toISOString() }).eq('id', r.user_id!);
+         if (sent.ok)
+            await svc
+               .from('users')
+               .update({ messenger_photo_intake_until: new Date(now + 2 * 86_400_000).toISOString() })
+               .eq('id', r.user_id!);
          out.push({ id: r.id, sent: sent.ok });
       }
    } catch (err) {

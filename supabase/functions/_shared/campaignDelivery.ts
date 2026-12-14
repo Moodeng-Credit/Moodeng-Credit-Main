@@ -6,7 +6,6 @@
 //   3. an app push to any device they turned notifications on for.
 // The caller owns the send log: `claim` reserves (person, channel) before sending (false = already
 // done, skip), `finish` records the outcome. That's what makes a retry never double-send.
-
 import { sendEmail } from './email.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { getMessengerContact, isInsideMessagingWindow, isSendPulseConfigured, sendMessengerMessage } from './sendpulse.ts';
@@ -16,7 +15,12 @@ import { unsubscribeUrl } from './unsubscribe.ts';
 type Svc = any;
 
 // The borrower app (same fallback chain as _shared/loanAccess.ts SITE_URL, without pulling that module in).
-const SITE_URL = (Deno.env.get('VITE_SITE_URL') ?? Deno.env.get('MOODENG_APP_URL') ?? Deno.env.get('SITE_URL') ?? 'https://moodeng.app').replace(/\/$/, '');
+const SITE_URL = (
+   Deno.env.get('VITE_SITE_URL') ??
+   Deno.env.get('MOODENG_APP_URL') ??
+   Deno.env.get('SITE_URL') ??
+   'https://moodeng.app'
+).replace(/\/$/, '');
 
 export type Channel = 'messenger' | 'email' | 'push';
 export type SendStatus = 'sent' | 'failed' | 'skipped';
@@ -52,7 +56,9 @@ const emailHtml = (text: string, unsubscribe: string) =>
    `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:15px;line-height:1.55;color:#1a1a1a;max-width:560px">${text
       .split(/\n{2,}/)
       .map((para) => `<p style="margin:0 0 14px">${escapeHtml(para).replace(/\n/g, '<br>')}</p>`)
-      .join('')}<p style="margin:28px 0 0;font-size:12px;color:#8a8a8a">You're getting this because you have a Moodeng Credit account. <a href="${escapeHtml(unsubscribe)}" style="color:#8a8a8a">Unsubscribe from updates</a> — loan and account emails still come through.</p></div>`;
+      .join(
+         ''
+      )}<p style="margin:28px 0 0;font-size:12px;color:#8a8a8a">You're getting this because you have a Moodeng Credit account. <a href="${escapeHtml(unsubscribe)}" style="color:#8a8a8a">Unsubscribe from updates</a> — loan and account emails still come through.</p></div>`;
 const emailText = (text: string, unsubscribe: string) =>
    `${text}\n\n—\nYou're getting this because you have a Moodeng Credit account. Unsubscribe from updates: ${unsubscribe}`;
 
@@ -166,11 +172,18 @@ export const deliverToPerson = async (
 export const contactedWithin = async (svc: Svc, userIds: string[], days: number, excludeCampaignId?: string): Promise<Set<string>> => {
    if (!userIds.length) return new Set();
    const since = new Date(Date.now() - days * 86400000).toISOString();
-   let manualQuery = svc.from('admin_campaign_sends').select('user_id').in('user_id', userIds).eq('status', 'sent').gte('created_at', since);
+   let manualQuery = svc
+      .from('admin_campaign_sends')
+      .select('user_id')
+      .in('user_id', userIds)
+      .eq('status', 'sent')
+      .gte('created_at', since);
    if (excludeCampaignId) manualQuery = manualQuery.neq('campaign_id', excludeCampaignId);
    const [{ data: manual }, { data: auto }] = await Promise.all([
       manualQuery,
       svc.from('admin_automation_sends').select('user_id').in('user_id', userIds).eq('status', 'sent').gte('created_at', since)
    ]);
-   return new Set([...((manual ?? []) as Array<{ user_id: string }>), ...((auto ?? []) as Array<{ user_id: string }>)].map((r) => r.user_id));
+   return new Set(
+      [...((manual ?? []) as Array<{ user_id: string }>), ...((auto ?? []) as Array<{ user_id: string }>)].map((r) => r.user_id)
+   );
 };

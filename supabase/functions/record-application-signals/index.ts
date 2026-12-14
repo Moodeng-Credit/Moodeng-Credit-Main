@@ -37,9 +37,7 @@ const haversineMeters = (aLat: number, aLon: number, bLat: number, bLon: number)
    const R = 6371000;
    const dLat = ((bLat - aLat) * Math.PI) / 180;
    const dLon = ((bLon - aLon) * Math.PI) / 180;
-   const s =
-      Math.sin(dLat / 2) ** 2 +
-      Math.cos((aLat * Math.PI) / 180) * Math.cos((bLat * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
+   const s = Math.sin(dLat / 2) ** 2 + Math.cos((aLat * Math.PI) / 180) * Math.cos((bLat * Math.PI) / 180) * Math.sin(dLon / 2) ** 2;
    return 2 * R * Math.asin(Math.sqrt(s));
 };
 
@@ -133,9 +131,7 @@ serve(async (req) => {
    const deviceRaw = typeof body.deviceRaw === 'string' && body.deviceRaw.length > 0 ? body.deviceRaw : null;
    const deviceHash = deviceRaw ? await hashValue(deviceRaw, salt) : null;
 
-   const gpsStatus = typeof body.gpsStatus === 'string' && GPS_STATUSES.has(body.gpsStatus)
-      ? body.gpsStatus
-      : 'unavailable';
+   const gpsStatus = typeof body.gpsStatus === 'string' && GPS_STATUSES.has(body.gpsStatus) ? body.gpsStatus : 'unavailable';
    const lat = typeof body.lat === 'number' ? body.lat : null;
    const lon = typeof body.lon === 'number' ? body.lon : null;
    const accuracy = typeof body.accuracy === 'number' ? body.accuracy : null;
@@ -161,10 +157,12 @@ serve(async (req) => {
    // detection (one device across many accounts) sees application devices too.
    if (deviceHash) {
       const today = new Date().toISOString().slice(0, 10);
-      await supabase.from('auth_device_log').upsert(
-         { user_id: userId, device_hash: deviceHash, seen_on: today, last_seen_at: new Date().toISOString() },
-         { onConflict: 'user_id,device_hash,seen_on' }
-      );
+      await supabase
+         .from('auth_device_log')
+         .upsert(
+            { user_id: userId, device_hash: deviceHash, seen_on: today, last_seen_at: new Date().toISOString() },
+            { onConflict: 'user_id,device_hash,seen_on' }
+         );
    }
 
    // -------------------------------------------------------------------------
@@ -221,11 +219,7 @@ serve(async (req) => {
    }
 
    if (reasons.length > 0) {
-      const { data: profile } = await supabase
-         .from('users')
-         .select('username, email')
-         .eq('id', userId)
-         .maybeSingle();
+      const { data: profile } = await supabase.from('users').select('username, email').eq('id', userId).maybeSingle();
       const username = profile?.username ?? null;
       const email = profile?.email ?? null;
       const loanAmount = loan.loan_amount != null ? Number(loan.loan_amount) : null;
@@ -246,13 +240,19 @@ serve(async (req) => {
          alertRows.push({
             signal_type: 'application_colocation',
             subject_key: loanId,
-            details: { loan_id: loanId, tracking_id: trackingId, username, email, other_accounts: coloc.count, distance_m: coloc.minD, loan_amount: loanAmount }
+            details: {
+               loan_id: loanId,
+               tracking_id: trackingId,
+               username,
+               email,
+               other_accounts: coloc.count,
+               distance_m: coloc.minD,
+               loan_amount: loanAmount
+            }
          });
       }
       if (alertRows.length > 0) {
-         await supabase
-            .from('fraud_signal_alerts')
-            .upsert(alertRows, { onConflict: 'signal_type,subject_key', ignoreDuplicates: true });
+         await supabase.from('fraud_signal_alerts').upsert(alertRows, { onConflict: 'signal_type,subject_key', ignoreDuplicates: true });
       }
 
       // (b) Discord alert for immediate visibility.

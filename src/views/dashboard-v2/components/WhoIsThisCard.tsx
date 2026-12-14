@@ -117,10 +117,11 @@ export default function WhoIsThisCard({ userId, language }: { userId: string; la
       if (askKey) track('who_is_this_shown');
    }, [askKey]);
    if (!facts?.on) return null;
+   const thanks = ask === null ? answered > 0 : false;
    return (
       <WhoIsThisView
          ask={ask}
-         thanks={!ask && answered > 0}
+         thanks={thanks}
          language={language}
          onAnswer={(a, value) => {
             answer(a.key, value);

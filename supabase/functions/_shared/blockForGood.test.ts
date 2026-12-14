@@ -1,4 +1,5 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
+
 import { blockRows, hasLinkedFlag, parseBlockCallback } from './blockForGood.ts';
 import { linkedRedFlag } from './linkedAccounts.ts';
 
@@ -14,7 +15,9 @@ Deno.test('block button round-trips its user id', () => {
 });
 
 Deno.test('the button shows only for the linked-account red flag', () => {
-   const linked = linkedRedFlag([{ user_id: ID, username: 'borrower-b', status: 'rejected', via: ['same WhatsApp number'], bad: true, why: 'rejected' }]);
+   const linked = linkedRedFlag([
+      { user_id: ID, username: 'borrower-b', status: 'rejected', via: ['same WhatsApp number'], bad: true, why: 'rejected' }
+   ]);
    assert(linked);
    assert(hasLinkedFlag(['payslip date is old', linked]));
    assertEquals(hasLinkedFlag(['payslip date is old', 'the AI red-flag check didn’t run']), false);
@@ -22,8 +25,23 @@ Deno.test('the button shows only for the linked-account red flag', () => {
 
 Deno.test('automatic block: evidence leaves out automatic decisions and "Not yet" rejects', async () => {
    const { blockEvidence } = await import('./linkedAccounts.ts');
-   const link = (id: string, why = 'rejected') => ({ user_id: id, username: id, status: 'rejected', via: ['same home internet'], bad: true, why });
-   const links = [link('team'), link('auto-ghost', 'rejected, ghosted'), link('same-person'), link('not-yet'), link('late', 'loan 5 days late'), link('gambling-auto'), { ...link('good'), bad: false }];
+   const link = (id: string, why = 'rejected') => ({
+      user_id: id,
+      username: id,
+      status: 'rejected',
+      via: ['same home internet'],
+      bad: true,
+      why
+   });
+   const links = [
+      link('team'),
+      link('auto-ghost', 'rejected, ghosted'),
+      link('same-person'),
+      link('not-yet'),
+      link('late', 'loan 5 days late'),
+      link('gambling-auto'),
+      { ...link('good'), bad: false }
+   ];
    const others = [
       { id: 'team', loan_access_reject_reason: null, ghosted_by: null },
       { id: 'auto-ghost', loan_access_reject_reason: null, ghosted_by: 'auto: linked to a bad account' },

@@ -24,7 +24,10 @@ Deno.test('documents, IDs, receipts and screenshots are kept; selfies, memes and
 Deno.test('files skip the AI look; no key means keep', async () => {
    const svc = { rpc: () => Promise.resolve({ data: null }) };
    assertEquals(await photoRelevance(svc, { mime: 'application/pdf', bytes: new Uint8Array([1]) }), { keep: true, category: 'file' });
-   assertEquals(await photoRelevance(svc, { mime: 'image/jpeg', bytes: new Uint8Array([0xff, 0xd8]) }), { keep: true, category: 'unchecked' });
+   assertEquals(await photoRelevance(svc, { mime: 'image/jpeg', bytes: new Uint8Array([0xff, 0xd8]) }), {
+      keep: true,
+      category: 'unchecked'
+   });
 });
 
 Deno.test('categoryFromText reads whole and cut-off replies', () => {

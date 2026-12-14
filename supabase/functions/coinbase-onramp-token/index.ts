@@ -1,6 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SignJWT, importJWK, importPKCS8, base64url } from 'npm:jose@5';
+import { base64url, importJWK, importPKCS8, SignJWT } from 'npm:jose@5';
 
 // Mints a Coinbase Onramp **session token** (Secure Initialization) for the authenticated
 // caller so the Coinbase buy widget can open as an in-app popup instead of a hosted URL.
@@ -54,8 +54,7 @@ const corsHeadersFor = (origin: string | null): Record<string, string> => {
 const jsonResponse = (body: Record<string, unknown>, status = 200, cors: Record<string, string> = {}) =>
    new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
-const isEvmAddress = (value: unknown): value is string =>
-   typeof value === 'string' && /^0x[a-fA-F0-9]{40}$/.test(value);
+const isEvmAddress = (value: unknown): value is string => typeof value === 'string' && /^0x[a-fA-F0-9]{40}$/.test(value);
 
 // Extracts the true end-user client IP. The function runs behind Supabase's proxy, so the
 // original browser IP arrives in x-forwarded-for (leftmost entry is the client; the rest are
@@ -155,16 +154,17 @@ serve(async (req) => {
          return jsonResponse({ error: 'Server misconfigured' }, 500, cors);
       }
 
-      const accessToken = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '').trim();
+      const accessToken = req.headers
+         .get('Authorization')
+         ?.replace(/^Bearer\s+/i, '')
+         .trim();
       if (!accessToken) {
          return jsonResponse({ error: 'Missing authorization token' }, 401, cors);
       }
 
-      const supabase = createClient(
-         Deno.env.get('SUPABASE_URL') ?? '',
-         Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
-         { auth: { autoRefreshToken: false, persistSession: false } }
-      );
+      const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', {
+         auth: { autoRefreshToken: false, persistSession: false }
+      });
 
       const {
          data: { user },
@@ -186,11 +186,7 @@ serve(async (req) => {
       }
 
       if (!address) {
-         const { data: profile } = await supabase
-            .from('users')
-            .select('wallet_address')
-            .eq('id', user.id)
-            .maybeSingle();
+         const { data: profile } = await supabase.from('users').select('wallet_address').eq('id', user.id).maybeSingle();
          const stored = (profile as { wallet_address?: string } | null)?.wallet_address;
          if (isEvmAddress(stored)) address = stored;
       }
@@ -225,9 +221,12 @@ serve(async (req) => {
          })
       });
 
-      const cdpBody = (await cdpResponse.json().catch(() => null)) as
-         | { token?: string; channelId?: string; channel_id?: string; [key: string]: unknown }
-         | null;
+      const cdpBody = (await cdpResponse.json().catch(() => null)) as {
+         token?: string;
+         channelId?: string;
+         channel_id?: string;
+         [key: string]: unknown;
+      } | null;
 
       if (!cdpResponse.ok || !cdpBody?.token) {
          console.error('[coinbase-onramp-token] CDP token request failed:', cdpResponse.status, cdpBody);

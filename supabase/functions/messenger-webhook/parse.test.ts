@@ -49,7 +49,12 @@ Deno.test('events without a ref, without a sender, or without our code are skipp
 Deno.test('multiple entries and messaging events are flattened', () => {
    const payload = {
       entry: [
-         { messaging: [{ sender: { id: 'A' }, referral: { ref: 'MDNG-111AAA' } }, { sender: { id: 'B' }, referral: { ref: 'MDNG-222BBB' } }] },
+         {
+            messaging: [
+               { sender: { id: 'A' }, referral: { ref: 'MDNG-111AAA' } },
+               { sender: { id: 'B' }, referral: { ref: 'MDNG-222BBB' } }
+            ]
+         },
          { messaging: [{ sender: { id: 'C' }, postback: { referral: { ref: 'MDNG-333CCC' } } }] }
       ]
    };

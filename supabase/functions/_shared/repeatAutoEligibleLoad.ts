@@ -14,7 +14,6 @@
 // only then works out the verdict (so the card's own verdict, saved before its id, can't overwrite it).
 import { loadLinkedAccounts } from './linkedAccounts.ts';
 import type { CapStatus } from './loanCap.ts';
-import { statementForRequest } from './statementTeam.ts';
 import {
    autoApproveLine,
    type EligLoan,
@@ -25,6 +24,7 @@ import {
    type WhyNowCategory,
    whyNowLine
 } from './repeatAutoEligible.ts';
+import { statementForRequest } from './statementTeam.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -71,7 +71,9 @@ const defaultLinkedBad = async (svc: Svc, userId: string): Promise<number | null
 const loadLoans = async (svc: Svc, uid: string): Promise<EligLoan[]> => {
    const { data, error } = await svc
       .from('loans')
-      .select('id, loan_amount, loan_status, repayment_status, created_at, funded_at, due_date, due_timezone, repaid_at, updated_at, refunded_at, is_test')
+      .select(
+         'id, loan_amount, loan_status, repayment_status, created_at, funded_at, due_date, due_timezone, repaid_at, updated_at, refunded_at, is_test'
+      )
       .eq('borrower_user_id', uid);
    if (error) throw new Error(error.message);
    return (data ?? []) as EligLoan[];
@@ -110,7 +112,9 @@ const verdictLine = async (
       (opts.linkedBad ?? defaultLinkedBad)(svc, uid),
       // The early-repay source answer for the last repaid loan (none, or the table not there yet = nothing).
       last
-         ? Promise.resolve(svc.from('repay_sources').select('loan_id, source').eq('loan_id', last.id).maybeSingle()).catch(() => ({ data: null }))
+         ? Promise.resolve(svc.from('repay_sources').select('loan_id, source').eq('loan_id', last.id).maybeSingle()).catch(() => ({
+              data: null
+           }))
          : Promise.resolve({ data: null })
    ]);
    const src = source as { loan_id?: string; source?: string } | null;
@@ -163,7 +167,11 @@ export async function repeatRequestLines(
       const contexts = await loadContexts(svc, uid);
       const lines: string[] = [];
       if (mode === 'on') console.log('repeat-autofund: "on" is not implemented yet, behaving as observe');
-      const line = await verdictLine(svc, { ...loan, borrower_user_id: uid }, cap, loans, contexts, { dry: opts.dry, now, linkedBad: opts.linkedBad });
+      const line = await verdictLine(svc, { ...loan, borrower_user_id: uid }, cap, loans, contexts, {
+         dry: opts.dry,
+         now,
+         linkedBad: opts.linkedBad
+      });
       if (line) lines.push(line);
       return lines;
    } catch (err) {

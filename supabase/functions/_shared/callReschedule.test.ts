@@ -1,6 +1,14 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { bangkokDay, buildRescheduleCallback, dayView, daysView, parseRescheduleCallback, pickerSlots, startKey } from './callReschedule.ts';
+import {
+   bangkokDay,
+   buildRescheduleCallback,
+   daysView,
+   dayView,
+   parseRescheduleCallback,
+   pickerSlots,
+   startKey
+} from './callReschedule.ts';
 
 const USER = '8dd3bb85-e8f8-4f21-aedc-016ba68bc35b';
 const call = {
@@ -34,9 +42,15 @@ Deno.test('days group by Bangkok date; a day lists its times', () => {
    const slots = ['2026-10-17T10:00:00.000Z', '2026-10-17T23:30:00.000Z', '2026-10-18T09:15:00.000Z'];
    const days = daysView(call, slots);
    assertEquals(days.keyboard.length, 2); // one row of two days + Close
-   assertEquals(days.keyboard[0].map((b) => b.text), ['Sat, Oct 17 · 1', 'Sun, Oct 18 · 2']);
+   assertEquals(
+      days.keyboard[0].map((b) => b.text),
+      ['Sat, Oct 17 · 1', 'Sun, Oct 18 · 2']
+   );
    const sunday = dayView(call, slots, '20261018');
-   assertEquals(sunday.keyboard[0].map((b) => b.text), ['6:30 AM', '4:15 PM']);
+   assertEquals(
+      sunday.keyboard[0].map((b) => b.text),
+      ['6:30 AM', '4:15 PM']
+   );
    assert(daysView(call, []).text.includes('No open times'));
 });
 

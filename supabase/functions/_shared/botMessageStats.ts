@@ -43,7 +43,9 @@ export const botMessageStats = async (sinceIso: string, maxChats = 120) => {
    const contacts = await listMessengerChats(maxChats);
    const rows: Record<string, Row> = {};
    for (const id of contacts) {
-      const msgs = (await listMessengerMessages(id)).filter((m) => m.created_at).sort((a, b) => Date.parse(a.created_at!) - Date.parse(b.created_at!));
+      const msgs = (await listMessengerMessages(id))
+         .filter((m) => m.created_at)
+         .sort((a, b) => Date.parse(a.created_at!) - Date.parse(b.created_at!));
       msgs.forEach((m, i) => {
          if (m.direction !== 2 || Date.parse(m.created_at!) < since) return;
          const text = textOf(m);

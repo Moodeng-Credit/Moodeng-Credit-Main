@@ -2,6 +2,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 
 import {
    callbackFits,
+   ID_PURPOSES,
    idCallback,
    idDueDateIso,
    idRepayIdrBounds,
@@ -9,7 +10,6 @@ import {
    idTermChoices,
    idUsdForIdr,
    idUsdLeft,
-   ID_PURPOSES,
    isIdMenuText,
    parseIdBotCallback
 } from './idLoanMath.ts';
@@ -39,20 +39,38 @@ Deno.test('callbacks round-trip and fit in 64 bytes', () => {
 });
 
 Deno.test('foreign or broken callback data is not ours', () => {
-   for (const bad of ['tl:abc:12', 'la:approve:x', 'idm:delete', 'idc:5:7:110000:9', 'idc:5:7:110000', 'idc:-5:7:110000:1', 'ida:5;drop', 'idr:5:7:12', '', 'idp:5:7:110000:6']) {
+   for (const bad of [
+      'tl:abc:12',
+      'la:approve:x',
+      'idm:delete',
+      'idc:5:7:110000:9',
+      'idc:5:7:110000',
+      'idc:-5:7:110000:1',
+      'ida:5;drop',
+      'idr:5:7:12',
+      '',
+      'idp:5:7:110000:6'
+   ]) {
       assertEquals(parseIdBotCallback(bad), null, bad);
    }
    assertEquals(ID_PURPOSES.length, 6);
 });
 
 Deno.test('menu words', () => {
-   for (const t of ['/menu', '/start', 'Menu', ' pinjaman ', '/menu@moodengnewbranchbot', '/start@moodengnewbranchbot']) assert(isIdMenuText(t), t);
+   for (const t of ['/menu', '/start', 'Menu', ' pinjaman ', '/menu@moodengnewbranchbot', '/start@moodengnewbranchbot'])
+      assert(isIdMenuText(t), t);
    for (const t of ['/start support', 'menu please', 'halo', '', null]) assert(!isIdMenuText(t), String(t));
 });
 
 Deno.test('USD left: rupiah left ÷ today’s rate, rounded up to cents', () => {
-   assertEquals(idUsdLeft({ repay_idr: 110000, repaid_idr: 0, total_repayment_amount: 6.08, repaid_amount: 0 }, 16500), { usd: 6.67, idr: 110000 });
-   assertEquals(idUsdLeft({ repay_idr: 110000, repaid_idr: 60000, total_repayment_amount: 6.1, repaid_amount: 3.3 }, null), { usd: 2.8, idr: 50000 });
+   assertEquals(idUsdLeft({ repay_idr: 110000, repaid_idr: 0, total_repayment_amount: 6.08, repaid_amount: 0 }, 16500), {
+      usd: 6.67,
+      idr: 110000
+   });
+   assertEquals(idUsdLeft({ repay_idr: 110000, repaid_idr: 60000, total_repayment_amount: 6.1, repaid_amount: 3.3 }, null), {
+      usd: 2.8,
+      idr: 50000
+   });
    assertEquals(idUsdLeft({ repay_idr: null, total_repayment_amount: 12, repaid_amount: 2 }, 16500), { usd: 10, idr: null });
 });
 

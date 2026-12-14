@@ -1,4 +1,5 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
+
 import { contactPhotoUrl, hasNonLatinLetters, nameFlags, rejectingFlags, splitFacebookName } from './facebookProfileCheck.ts';
 
 Deno.test('nameFlags: a normal name passes', () => {

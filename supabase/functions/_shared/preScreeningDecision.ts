@@ -7,12 +7,12 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { type CardStamp, formatDecidedAt, linkRows, stampCard } from './adminCards.ts';
+import { BOOK_CALL_URL, goodFitMessengerText, sendBookCallWhatsApp } from './bookCallLink.ts';
 import { loadIntakeGate } from './intakePlacement.ts';
 import { rejectUser } from './loanAccess.ts';
+import { autoNotFitRows, NOT_FIT_REASONS, preScreeningConfirmRows, preScreeningDecisionRows } from './preScreening.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
-import { autoNotFitRows, NOT_FIT_REASONS, preScreeningConfirmRows, preScreeningDecisionRows } from './preScreening.ts';
-import { BOOK_CALL_URL, goodFitMessengerText, sendBookCallWhatsApp } from './bookCallLink.ts';
 import { callTelegramApi, sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
 type Decision = 'good' | 'not_fit';
@@ -53,9 +53,7 @@ export const parsePreScreeningCallback = (data: string | undefined) => {
       return NOT_FIT_REASONS[withReason[1]] ? { step: 'no_yes' as const, id: withReason[2], reason: NOT_FIT_REASONS[withReason[1]] } : null;
    }
    const m = /^ps:(good|no|no_yes|back|type|oc|ox):([0-9a-f-]{36})$/i.exec(data ?? '');
-   return m
-      ? { step: m[1] as 'good' | 'no' | 'no_yes' | 'back' | 'type' | 'oc' | 'ox', id: m[2], reason: null as string | null }
-      : null;
+   return m ? { step: m[1] as 'good' | 'no' | 'no_yes' | 'back' | 'type' | 'oc' | 'ox', id: m[2], reason: null as string | null } : null;
 };
 
 // The typed-reason prompt and the confirm message carry what they belong to in their own text. Pure.
@@ -89,7 +87,12 @@ export async function applyPreScreeningDecision(
       .select('id, name, user_id, team_decision, team_decided_by, team_rejected_at')
       .eq('id', id)
       .maybeSingle();
-   const row = data as { user_id: string | null; team_decision: Decision | null; team_decided_by: string | null; team_rejected_at: string | null } | null;
+   const row = data as {
+      user_id: string | null;
+      team_decision: Decision | null;
+      team_decided_by: string | null;
+      team_rejected_at: string | null;
+   } | null;
    if (!row?.team_decision) return { ok: false, summary: 'no decision' };
    if (row.team_decision === 'good') {
       if (!row.user_id) return { ok: true, summary: 'Marked good fit — shows on their call card when they sign up.' };
@@ -101,7 +104,12 @@ export async function applyPreScreeningDecision(
    // Turned down for gambling before they had an account: the plain "application closed" words when they sign up
    // (not the other-lenders message), and the reason on the user.
    const strikeReason = opts.strikeReason ?? (row.team_decided_by === GAMBLING_NOT_FIT_BY ? ('gambling' as const) : undefined);
-   const result = await rejectUser(svc, row.user_id, `${row.team_decided_by ?? 'team'} (pre-screening)`, strikeReason ? { strikeReason } : {});
+   const result = await rejectUser(
+      svc,
+      row.user_id,
+      `${row.team_decided_by ?? 'team'} (pre-screening)`,
+      strikeReason ? { strikeReason } : {}
+   );
    // Stamped even when nothing changed (e.g. already approved): don't keep retrying on every run.
    await svc.from('pre_screenings').update({ team_rejected_at: new Date().toISOString() }).eq('id', id);
    return result;
@@ -274,7 +282,12 @@ export const handlePreScreeningCallback = async (svc: SupabaseClient, query: Car
       .select('user_id, team_decision, team_decided_by, team_decided_at')
       .eq('id', parsed.id)
       .maybeSingle();
-   const p = prior as { user_id: string | null; team_decision: Decision | null; team_decided_by: string | null; team_decided_at: string | null } | null;
+   const p = prior as {
+      user_id: string | null;
+      team_decision: Decision | null;
+      team_decided_by: string | null;
+      team_decided_at: string | null;
+   } | null;
    if (decision === 'good') {
       // Already ✅ (often by the AI on a card from before the buttons said so): nothing to save or send.
       if (p?.team_decision === 'good') {
@@ -335,13 +348,20 @@ async function decide(
 }
 
 /** A reply to "✍️ why is X not a fit?": shows the reason back with ✅ Confirm / ↩️ Cancel. True when it was one. */
-export const handlePreScreeningReasonReply = async (svc: SupabaseClient, message: ReplyMessage, adminChatIds: string[]): Promise<boolean> => {
+export const handlePreScreeningReasonReply = async (
+   svc: SupabaseClient,
+   message: ReplyMessage,
+   adminChatIds: string[]
+): Promise<boolean> => {
    const prompt = message.reply_to_message;
    if (!prompt?.from?.is_bot) return false;
    const ref = parseReasonPrompt(prompt.text);
    if (!ref) return false;
    if (!adminChatIds.includes(String(message.chat.id))) return true;
-   const reason = (message.text ?? '').trim().replace(/\s*\n\s*/g, ' ').slice(0, REASON_MAX);
+   const reason = (message.text ?? '')
+      .trim()
+      .replace(/\s*\n\s*/g, ' ')
+      .slice(0, REASON_MAX);
    if (!reason || reason.startsWith('/')) {
       await sendTelegramMessage(message.chat.id, 'Reply with the reason as plain text.', { replyToMessageId: message.message_id }).catch(
          () => undefined
@@ -406,9 +426,13 @@ export async function autoRejectPreScreening(
    try {
       if (mode === 'dry') {
          if (card) {
-            await sendTelegramMessage(card.chat, `🧪 Would auto-reject (test mode, nothing done): ${why}. Your call: ✅ or ❌ on the card.`, {
-               replyToMessageId: card.msg
-            }).catch(() => undefined);
+            await sendTelegramMessage(
+               card.chat,
+               `🧪 Would auto-reject (test mode, nothing done): ${why}. Your call: ✅ or ❌ on the card.`,
+               {
+                  replyToMessageId: card.msg
+               }
+            ).catch(() => undefined);
          }
          return false;
       }

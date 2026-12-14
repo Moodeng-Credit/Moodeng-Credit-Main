@@ -52,7 +52,8 @@ export const sendFacebookSteps = async (svc: Svc, u: StepsUser, opts: { force: b
 
    // Record a forced send; give back an automatic claim that reached nobody so the button shows "not sent".
    if (result.ok && opts.force) await svc.from('users').update({ video_call_fb_steps_sent_at: nowIso }).eq('id', u.id);
-   if (!result.ok && !opts.force) await svc.from('users').update({ video_call_fb_steps_sent_at: null }).eq('id', u.id).eq('video_call_fb_steps_sent_at', nowIso);
+   if (!result.ok && !opts.force)
+      await svc.from('users').update({ video_call_fb_steps_sent_at: null }).eq('id', u.id).eq('video_call_fb_steps_sent_at', nowIso);
    console.log(`facebook-steps: ${u.id.slice(0, 8)} ${opts.force ? 'button' : 'auto'} → ${result.ok ? result.channel : result.reason}`);
    return result;
 };

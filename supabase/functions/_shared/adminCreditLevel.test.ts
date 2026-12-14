@@ -1,7 +1,7 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { ladderGateOf, newStep, shiftRefused, stagingStep } from './adminCreditLevel.ts';
 import * as STAGING_LIVE from './creditAndPointsStaging.ts';
+import { ladderGateOf, newStep, shiftRefused, stagingStep } from './adminCreditLevel.ts';
 
 // The admin "Up / Down" button: gate closed = staging's button exactly; gate open = the new ladder, kept in
 // admin_shift_limit's 10–135, and a refusal is a kind ok:false, never a 500 (fix round 2026-11-30).
@@ -15,7 +15,7 @@ Deno.test('gate read: deployed → open, not yet → closed, error / no row → 
    assertEquals(ladderGateOf(null, { code: '42P01', message: 'relation does not exist' }), 'closed');
 });
 
-Deno.test('gate closed: the steps are staging\'s (old $140 top, Track A old ladder), never the new 10–135 rule', () => {
+Deno.test("gate closed: the steps are staging's (old $140 top, Track A old ladder), never the new 10–135 rule", () => {
    for (const cs of [null, 9, 10, 15, 20, 40, 120, 130, 135, 140, 150])
       for (const d of ['up', 'down'] as const)
          for (const joined of ['2026-09-01T00:00:00Z', '2026-11-20T00:00:00Z']) {
@@ -28,7 +28,7 @@ Deno.test('gate closed: the steps are staging\'s (old $140 top, Track A old ladd
    assertEquals(up.next, up.shown);
 });
 
-Deno.test('gate open: the step always lands inside admin_shift_limit\'s whole 10–135', () => {
+Deno.test("gate open: the step always lands inside admin_shift_limit's whole 10–135", () => {
    for (const cs of [null, 0, 5, 9, 10, 15, 134, 135, 140, 500])
       for (const d of ['up', 'down'] as const) {
          const { next } = newStep(cs, d, '2026-11-20T00:00:00Z');

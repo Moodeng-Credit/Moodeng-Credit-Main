@@ -2,8 +2,8 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { notifyCashoutFaceBlocked, notifyCashoutFaceMismatch } from '../_shared/cashoutFaceNotify.ts';
-import { claimDiditNotification, notifyAdmins, notifyUser } from '../_shared/diditNotifications.ts';
 import { extractPortraitUrl, resolveCashoutFaceOutcome, resolveWalletFaceOutcome } from '../_shared/diditFaceSearch.ts';
+import { claimDiditNotification, notifyAdmins, notifyUser } from '../_shared/diditNotifications.ts';
 import { recordLivenessDecline } from '../_shared/preKycGate.ts';
 
 // On-demand Didit status sync for the authenticated caller.
@@ -163,10 +163,7 @@ const extractDeclineReason = (decision: unknown): string | undefined => {
 // The decision endpoint returns the session's current status plus the decision blocks
 // once they exist. For sessions that haven't produced a decision yet, fall back to the
 // plain session endpoint, which always carries `status`.
-const fetchSessionState = async (
-   sessionId: string,
-   apiKey: string
-): Promise<{ status: string; decision: DiditDecision | null } | null> => {
+const fetchSessionState = async (sessionId: string, apiKey: string): Promise<{ status: string; decision: DiditDecision | null } | null> => {
    const apiBase = (Deno.env.get('DIDIT_API_BASE')?.trim() || 'https://verification.didit.me/v3').replace(/\/$/, '');
    const headers = { 'x-api-key': apiKey, Accept: 'application/json' };
 
@@ -206,16 +203,17 @@ serve(async (req) => {
          return jsonResponse({ error: 'Server misconfigured' }, 500);
       }
 
-      const accessToken = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '').trim();
+      const accessToken = req.headers
+         .get('Authorization')
+         ?.replace(/^Bearer\s+/i, '')
+         .trim();
       if (!accessToken) {
          return jsonResponse({ error: 'Missing authorization token' }, 401);
       }
 
-      const supabase = createClient(
-         Deno.env.get('SUPABASE_URL') ?? '',
-         Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
-         { auth: { autoRefreshToken: false, persistSession: false } }
-      );
+      const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '', {
+         auth: { autoRefreshToken: false, persistSession: false }
+      });
 
       const {
          data: { user },
@@ -456,11 +454,7 @@ serve(async (req) => {
          // reported but not written — PENDING already means "in progress".
          let livenessStatus: 'APPROVED' | 'DUPLICATE' | 'DECLINED' | null = null;
          if (status === 'Approved' || status === 'Declined') {
-            livenessStatus = hasDuplicateFace(state.decision, user.id)
-               ? 'DUPLICATE'
-               : status === 'Approved'
-                 ? 'APPROVED'
-                 : 'DECLINED';
+            livenessStatus = hasDuplicateFace(state.decision, user.id) ? 'DUPLICATE' : status === 'Approved' ? 'APPROVED' : 'DECLINED';
          } else if (status === 'Abandoned' || status === 'Expired') {
             livenessStatus = 'DECLINED';
          }

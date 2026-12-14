@@ -5,11 +5,13 @@
 // Team-only lines on the new-request card (Telegram + Discord). Never blocks, never shown to the borrower
 // or to lenders. The pure part (paydayGapLines, perCutoffPhp) is tested; loadPaydayGap reads the data.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
 import { docMonthlyPhp } from './incomeLadder.ts';
 import { parseRepaymentSchedule } from './repaymentSchedule.ts';
 
 /** "Waiting for my salary" in the words borrowers use (English, Taglish, Bahasa). */
-export const SALARY_GAP_RE = /\b(salary|sal[ae]ry|sweldo|suweldo|sahod|pay ?day|payroll|cut[- ]?off|allowance|baon|next pay|gaji|gajian)\b/i;
+export const SALARY_GAP_RE =
+   /\b(salary|sal[ae]ry|sweldo|suweldo|sahod|pay ?day|payroll|cut[- ]?off|allowance|baon|next pay|gaji|gajian)\b/i;
 
 /** Asked again this soon after repaying = re-borrowing the money they just paid back. */
 export const REBORROW_MINUTES = 60;
@@ -59,7 +61,9 @@ export const paydayGapLines = (i: PaydayGapInput): string[] => {
       const share = paymentPhp / i.perCutoffPhp;
       if (share >= PAYDAY_SHARE) {
          signals++;
-         lines.push(`💸 Payment about ${peso(paymentPhp)} = ${Math.round(share * 100)}% of one payday (${peso(i.perCutoffPhp)} take-home per cut-off)`);
+         lines.push(
+            `💸 Payment about ${peso(paymentPhp)} = ${Math.round(share * 100)}% of one payday (${peso(i.perCutoffPhp)} take-home per cut-off)`
+         );
       }
    }
 
@@ -69,7 +73,14 @@ export const paydayGapLines = (i: PaydayGapInput): string[] => {
 
 type DocRow = {
    extracted: { doc_type?: string | null; currency?: string | null; payslip?: { net_pay?: number | null } | null } | null;
-   metrics: { net_pay?: number | null; months_covered?: number | null; regular_deposits?: Array<{ amount: number }> | null; pay?: { monthly?: number | null } | null; monthly_in?: number | null; income_in?: number | null } | null;
+   metrics: {
+      net_pay?: number | null;
+      months_covered?: number | null;
+      regular_deposits?: Array<{ amount: number }> | null;
+      pay?: { monthly?: number | null } | null;
+      monthly_in?: number | null;
+      income_in?: number | null;
+   } | null;
 };
 
 /**
@@ -84,11 +95,28 @@ export const perCutoffPhp = (row: DocRow | null): number | null => {
    const months = Number(m.months_covered ?? 0);
    if ((e.currency ?? 'PHP').toUpperCase() !== 'PHP') return null;
    if (e.doc_type === 'payslip' && net > 0 && months > 0 && months <= 0.6) return Math.round(net);
-   const monthly = docMonthlyPhp({ currency: e.currency, doc_type: e.doc_type, net_pay: net || null, months_covered: months || null, regular_deposits: m.regular_deposits, pay: m.pay, income_in: m.income_in, monthly_in: m.monthly_in });
+   const monthly = docMonthlyPhp({
+      currency: e.currency,
+      doc_type: e.doc_type,
+      net_pay: net || null,
+      months_covered: months || null,
+      regular_deposits: m.regular_deposits,
+      pay: m.pay,
+      income_in: m.income_in,
+      monthly_in: m.monthly_in
+   });
    return monthly && monthly > 0 ? Math.round(monthly / 2) : null;
 };
 
-type LoanLike = { id: string; reason?: string | null; created_at: string; borrower_user_id?: string | null; total_repayment_amount?: number | string | null; repayment_schedule?: unknown; market?: string | null };
+type LoanLike = {
+   id: string;
+   reason?: string | null;
+   created_at: string;
+   borrower_user_id?: string | null;
+   total_repayment_amount?: number | string | null;
+   repayment_schedule?: unknown;
+   market?: string | null;
+};
 
 /** Reads their past requests and latest proof of income; [] on any failure (a team hint, never a blocker). */
 export const loadPaydayGap = async (supabase: SupabaseClient, loan: LoanLike): Promise<string[]> => {
@@ -119,7 +147,9 @@ export const loadPaydayGap = async (supabase: SupabaseClient, loan: LoanLike): P
             .map((r) => r.repaid_at as string)
             .sort()
             .pop() ?? null;
-      const doc = ((docs ?? []) as Array<DocRow & { decision: string | null }>).find((d) => d.decision !== 'declined' && perCutoffPhp(d) != null) ?? null;
+      const doc =
+         ((docs ?? []) as Array<DocRow & { decision: string | null }>).find((d) => d.decision !== 'declined' && perCutoffPhp(d) != null) ??
+         null;
       const parts = parseRepaymentSchedule(loan.repayment_schedule);
       const paymentUsd = parts ? Math.max(...parts.map((p) => p.amount)) : Number(loan.total_repayment_amount ?? 0);
       return paydayGapLines({

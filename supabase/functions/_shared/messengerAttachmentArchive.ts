@@ -73,7 +73,12 @@ export const folderOf = (userId: string | null, contactId: string) => userId ?? 
 
 export async function archiveOn(svc: Svc): Promise<boolean> {
    const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'messenger_archive').maybeSingle();
-   return String((data as { value?: unknown } | null)?.value ?? 'on').replace(/"/g, '').trim().toLowerCase() !== 'off';
+   return (
+      String((data as { value?: unknown } | null)?.value ?? 'on')
+         .replace(/"/g, '')
+         .trim()
+         .toLowerCase() !== 'off'
+   );
 }
 
 type Row = {
@@ -117,7 +122,11 @@ export async function archiveAttachments(
 ): Promise<number> {
    if (!input.items.length) return 0;
    const keys = input.items.map((i) => sourceKey(i.url));
-   const { data: existing } = await svc.from('messenger_attachments').select('source_key').eq('contact_id', input.contactId).in('source_key', keys);
+   const { data: existing } = await svc
+      .from('messenger_attachments')
+      .select('source_key')
+      .eq('contact_id', input.contactId)
+      .in('source_key', keys);
    const have = new Set(((existing as Array<{ source_key: string }> | null) ?? []).map((r) => r.source_key));
    const sentAt = new Date(input.at).toISOString();
    let written = 0;
@@ -125,7 +134,18 @@ export async function archiveAttachments(
       const key = sourceKey(item.url);
       if (have.has(key)) continue;
       have.add(key);
-      const row: Row = { contact_id: input.contactId, user_id: input.userId, kind: item.kind, source_key: key, path: null, mime: null, size: null, skipped: null, category: null, sent_at: sentAt };
+      const row: Row = {
+         contact_id: input.contactId,
+         user_id: input.userId,
+         kind: item.kind,
+         source_key: key,
+         path: null,
+         mime: null,
+         size: null,
+         skipped: null,
+         category: null,
+         sent_at: sentAt
+      };
       if (item.kind === 'video') {
          row.skipped = 'video_not_stored';
       } else {
@@ -146,11 +166,17 @@ export async function archiveAttachments(
             }
          }
       }
-      const { error } = await svc.from('messenger_attachments').upsert(row, { onConflict: 'contact_id,source_key', ignoreDuplicates: true });
+      const { error } = await svc
+         .from('messenger_attachments')
+         .upsert(row, { onConflict: 'contact_id,source_key', ignoreDuplicates: true });
       if (error) {
          console.error('messenger archive: row insert failed', error.message);
          // Don't leave an orphan object behind a row that didn't save.
-         if (row.path) await svc.storage.from(BUCKET).remove([row.path]).catch(() => null);
+         if (row.path)
+            await svc.storage
+               .from(BUCKET)
+               .remove([row.path])
+               .catch(() => null);
          continue;
       }
       written++;
@@ -178,7 +204,12 @@ export async function archiveEventAttachments(
 export const itemsFromLoggedPayload = (payload: unknown, contactId: string, occurredAt: string): ArchiveItem[] => {
    const p = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : null;
    if (!p?.info) return [];
-   const [event] = parseSendPulseEvents({ title: 'incoming_message', info: p.info, contact: { id: contactId, last_message: p.last_message ?? null }, date: Date.parse(occurredAt) });
+   const [event] = parseSendPulseEvents({
+      title: 'incoming_message',
+      info: p.info,
+      contact: { id: contactId, last_message: p.last_message ?? null },
+      date: Date.parse(occurredAt)
+   });
    return event ? itemsOf(event) : [];
 };
 
@@ -212,7 +243,10 @@ export async function backfillAttachments(svc: Svc, opts: { days: number; budget
             .from('messenger_attachments')
             .select('source_key')
             .eq('contact_id', r.contact_id)
-            .in('source_key', items.map((i) => sourceKey(i.url)));
+            .in(
+               'source_key',
+               items.map((i) => sourceKey(i.url))
+            );
          const done = new Set(((existing as Array<{ source_key: string }> | null) ?? []).map((x) => x.source_key));
          const todo = items.filter((i) => !done.has(sourceKey(i.url)));
          stats.already += items.length - todo.length;
@@ -221,7 +255,12 @@ export async function backfillAttachments(svc: Svc, opts: { days: number; budget
             stats.left += todo.length;
             continue;
          }
-         stats.saved += await archiveAttachments(svc, { contactId: r.contact_id, userId: r.user_id, at: Date.parse(r.occurred_at), items: todo });
+         stats.saved += await archiveAttachments(svc, {
+            contactId: r.contact_id,
+            userId: r.user_id,
+            at: Date.parse(r.occurred_at),
+            items: todo
+         });
       }
       if (rows.length < 500) break;
       from += 500;

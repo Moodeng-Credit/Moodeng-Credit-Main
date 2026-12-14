@@ -15,7 +15,6 @@
 // Anyone who has attended a call, or is already approved/rejected, is left alone. The reject is the
 // normal one (rejectUser: cards stamped, call cancelled, Discord line) with its own message, and
 // users.loan_access_reject_reason + the request's decided_by say why.
-
 import { postDiscord } from './discord.ts';
 import { getCallChangesChatId, rejectUser } from './loanAccess.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -90,12 +89,19 @@ export const loadCallStrikes = async (svc: SupabaseClient, userId: string): Prom
       logged.some((r) => r.kind === 'attended');
 
    const missed = countMissedCalls([
-      ...reqs.filter((r) => r.status === 'no_show' || (r.status === 'expired' && r.decided_by === UNCONFIRMED_DECIDED_BY)).map((r) => r.decided_at).filter((t) => afterReopen(t, reopenedAt)),
-      ...logged.filter((r) => r.kind === 'no_show').map((r) => r.recorded_at).filter((t) => afterReopen(t, reopenedAt)),
+      ...reqs
+         .filter((r) => r.status === 'no_show' || (r.status === 'expired' && r.decided_by === UNCONFIRMED_DECIDED_BY))
+         .map((r) => r.decided_at)
+         .filter((t) => afterReopen(t, reopenedAt)),
+      ...logged
+         .filter((r) => r.kind === 'no_show')
+         .map((r) => r.recorded_at)
+         .filter((t) => afterReopen(t, reopenedAt)),
       ...evs.filter((e) => e.kind === 'unconfirmed').map((e) => e.recorded_at)
    ]);
    const bookings =
-      evs.filter((e) => e.kind === 'booked').length + reqs.filter((r) => Date.parse(r.created_at) < Date.parse(BOOKING_LOG_START) && afterReopen(r.created_at, reopenedAt)).length;
+      evs.filter((e) => e.kind === 'booked').length +
+      reqs.filter((r) => Date.parse(r.created_at) < Date.parse(BOOKING_LOG_START) && afterReopen(r.created_at, reopenedAt)).length;
    const reschedules = countReschedules(bookings, evs.filter((e) => e.kind === 'moved').length);
    return { missed, bookings, reschedules, exempt };
 };
@@ -108,7 +114,12 @@ export const strikeVerdict = (s: CallStrikes, opts: { extraReschedule?: boolean 
    return null;
 };
 
-export const logCallEvent = async (svc: SupabaseClient, userId: string, kind: 'booked' | 'moved' | 'team_moved' | 'unconfirmed', callAt?: string | null) => {
+export const logCallEvent = async (
+   svc: SupabaseClient,
+   userId: string,
+   kind: 'booked' | 'moved' | 'team_moved' | 'unconfirmed',
+   callAt?: string | null
+) => {
    const { error } = await svc.from('call_events').insert({ user_id: userId, kind, call_at: callAt ?? null });
    if (error) console.error('callStrikes: log failed', kind, error.message);
 };

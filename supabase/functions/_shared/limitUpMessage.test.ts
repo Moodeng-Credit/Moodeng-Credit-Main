@@ -41,7 +41,10 @@ Deno.test('limit-up: WhatsApp line survives template cleaning (no $)', () => {
 Deno.test('raise waiting: the link goes to the dashboard (where the Claim card is), in both languages and on both channels', () => {
    assertEquals(CLAIM_URL, 'https://moodeng.app/dashboard');
    assertEquals(limitEarnedMessengerText('Maria', 1, 'en'), '🎁 Maria, your +$1 is waiting. Tap to claim: https://moodeng.app/dashboard');
-   assertEquals(limitEarnedMessengerText('Maria', 2, 'fil'), '🎁 Maria, naghihintay ang +$2 mo. I-tap para i-claim: https://moodeng.app/dashboard');
+   assertEquals(
+      limitEarnedMessengerText('Maria', 2, 'fil'),
+      '🎁 Maria, naghihintay ang +$2 mo. I-tap para i-claim: https://moodeng.app/dashboard'
+   );
    for (const lang of ['en', 'fil'] as const) {
       const line = cleanTemplateParam(limitEarnedWhatsAppLine(3, lang));
       assertStringIncludes(line, 'moodeng.app/dashboard');
@@ -145,21 +148,24 @@ Deno.test('raise waiting: outside the window (Messenger not delivered) it goes o
    assertEquals(w.calls, ['reserve', 'messenger', 'whatsapp']);
 });
 
-Deno.test('raise waiting: no Messenger at all -> WhatsApp; no WhatsApp and Messenger closed -> nothing, and the row is given back', async () => {
-   const onlyWa = world({ messenger: 'none' });
-   assertEquals((await sendLimitEarnedOnce(onlyWa.deps)).sent, 'whatsapp');
-   assertEquals(onlyWa.calls, ['reserve', 'whatsapp']);
-   const nothing = world({ messenger: 'outside', whatsapp: 'none' });
-   const out = await sendLimitEarnedOnce(nothing.deps);
-   assertEquals(out, { sent: null, reason: 'not_delivered', messenger: 'not sent (outside 24h)', whatsapp: 'no WhatsApp' });
-   assertEquals(nothing.calls, ['reserve', 'messenger', 'release']);
-   assertEquals(nothing.row.told, false);
-   const bothFail = world({ messenger: 'throws', whatsapp: 'fails' });
-   const failed = await sendLimitEarnedOnce(bothFail.deps);
-   assertEquals(failed.sent, null);
-   assertEquals(failed.whatsapp, 'not sent (template_rejected)');
-   assertEquals(bothFail.calls, ['reserve', 'messenger', 'whatsapp', 'release']);
-});
+Deno.test(
+   'raise waiting: no Messenger at all -> WhatsApp; no WhatsApp and Messenger closed -> nothing, and the row is given back',
+   async () => {
+      const onlyWa = world({ messenger: 'none' });
+      assertEquals((await sendLimitEarnedOnce(onlyWa.deps)).sent, 'whatsapp');
+      assertEquals(onlyWa.calls, ['reserve', 'whatsapp']);
+      const nothing = world({ messenger: 'outside', whatsapp: 'none' });
+      const out = await sendLimitEarnedOnce(nothing.deps);
+      assertEquals(out, { sent: null, reason: 'not_delivered', messenger: 'not sent (outside 24h)', whatsapp: 'no WhatsApp' });
+      assertEquals(nothing.calls, ['reserve', 'messenger', 'release']);
+      assertEquals(nothing.row.told, false);
+      const bothFail = world({ messenger: 'throws', whatsapp: 'fails' });
+      const failed = await sendLimitEarnedOnce(bothFail.deps);
+      assertEquals(failed.sent, null);
+      assertEquals(failed.whatsapp, 'not sent (template_rejected)');
+      assertEquals(bothFail.calls, ['reserve', 'messenger', 'whatsapp', 'release']);
+   }
+);
 
 Deno.test('raise waiting: ONCE per earned raise: a second call for the same claim sends nothing on any channel', async () => {
    const w = world();
@@ -231,7 +237,6 @@ Deno.test('a won spin that waits to be claimed: "your spin is ready" also opens 
       assertStringIncludes(cleanTemplateParam(spinReadyWhatsAppLine(lang)), 'moodeng.app/dashboard');
    }
 });
-
 
 // Fix round 2026-11-30 (gate closed = staging): a raise that is NOT a claim reads exactly as on staging —
 // "spin ready" only for a spin that WAITED for day 3, and the moodeng_limit_up template outside the 24-hour

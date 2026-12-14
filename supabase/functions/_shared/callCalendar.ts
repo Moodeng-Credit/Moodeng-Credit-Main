@@ -27,7 +27,11 @@ const description = (e: CallCalendarEvent) =>
    ].join('\n\n');
 
 // iCalendar UTC stamp: 20261030T120000Z.
-export const stamp = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+export const stamp = (ms: number) =>
+   new Date(ms)
+      .toISOString()
+      .replace(/[-:]/g, '')
+      .replace(/\.\d{3}/, '');
 
 // RFC 5545 text escaping, then lines folded at 75 octets (continuation lines start with a space).
 export const escapeText = (s: string) => s.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
@@ -54,7 +58,13 @@ const fold = (line: string) => {
 /** The .ics file text for these lines. */
 export const calendarFile = (lines: string[]): string => lines.map(fold).join('\r\n').concat('\r\n');
 
-const alarm = (minutes: number) => ['BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escapeText(TITLE)}`, `TRIGGER:-PT${minutes}M`, 'END:VALARM'];
+const alarm = (minutes: number) => [
+   'BEGIN:VALARM',
+   'ACTION:DISPLAY',
+   `DESCRIPTION:${escapeText(TITLE)}`,
+   `TRIGGER:-PT${minutes}M`,
+   'END:VALARM'
+];
 
 export const buildCallIcs = (e: CallCalendarEvent, now = Date.now()): string => {
    const start = Date.parse(e.startsAt);

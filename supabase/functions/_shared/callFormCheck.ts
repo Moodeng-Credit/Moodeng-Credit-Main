@@ -10,9 +10,9 @@
 // Text answers are judged by meaning (DeepSeek), everything else by fixed rules below, which the call
 // sheet mirrors (src/app/admin/callFormCheck.ts) so a host's later edits re-grade without a new AI call.
 // Never throws; a failure is saved on the row (form_check_error) so the sheet can say so.
+import { withToday } from './aiToday.ts';
 import { postDiscord } from './discord.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
-import { withToday } from './aiToday.ts';
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;

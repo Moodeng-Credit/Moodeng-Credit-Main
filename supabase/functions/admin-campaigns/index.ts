@@ -122,15 +122,20 @@ const sendAction = async (svc: Svc, body: Record<string, unknown>, actorId: stri
    const campaignId = String(body.campaignId ?? '');
    const audience = String(body.audience ?? '');
    const idleDays = Math.max(0, Math.min(3650, Number(body.idleDays ?? 30) || 0));
-   const name = String(body.name ?? '').trim().slice(0, MAX_NAME);
+   const name = String(body.name ?? '')
+      .trim()
+      .slice(0, MAX_NAME);
    const subject = String(body.subject ?? '').trim();
    const message = String(body.message ?? '').trim();
-   const userIds = [...new Set((Array.isArray(body.userIds) ? body.userIds : []).filter((id): id is string => typeof id === 'string' && UUID.test(id)))];
+   const userIds = [
+      ...new Set((Array.isArray(body.userIds) ? body.userIds : []).filter((id): id is string => typeof id === 'string' && UUID.test(id)))
+   ];
 
    if (!UUID.test(campaignId)) return json({ error: 'Missing campaign id' }, 400);
    if (!AUDIENCES.has(audience)) return json({ error: 'Unknown audience' }, 400);
    if (!subject || subject.length > MAX_SUBJECT) return json({ error: `Subject is required (max ${MAX_SUBJECT} characters)` }, 400);
-   if (!message || message.length > MAX_MESSAGE) return json({ error: `Message is required (max ${MAX_MESSAGE} characters — Messenger's limit)` }, 400);
+   if (!message || message.length > MAX_MESSAGE)
+      return json({ error: `Message is required (max ${MAX_MESSAGE} characters — Messenger's limit)` }, 400);
    const wrongDay = weekdayProblem([subject, message]);
    if (wrongDay) return json({ error: wrongDay }, 400);
    if (!userIds.length) return json({ error: 'Pick at least one person' }, 400);
@@ -155,7 +160,10 @@ const sendAction = async (svc: Svc, body: Record<string, unknown>, actorId: stri
    const claim = async (userId: string, channel: Channel) => {
       const { data } = await svc
          .from('admin_campaign_sends')
-         .upsert({ campaign_id: campaignId, user_id: userId, channel, status: 'pending' }, { onConflict: 'campaign_id,user_id,channel', ignoreDuplicates: true })
+         .upsert(
+            { campaign_id: campaignId, user_id: userId, channel, status: 'pending' },
+            { onConflict: 'campaign_id,user_id,channel', ignoreDuplicates: true }
+         )
          .select('id');
       if (data?.length) return true;
       // A failed earlier attempt may be retried; a sent / pending / skipped one is not.
@@ -192,7 +200,9 @@ const sendAction = async (svc: Svc, body: Record<string, unknown>, actorId: stri
       if (!first) await sleep(EMAIL_GAP_MS);
       first = false;
       const firstName = names.get(userId) || row.display_name?.trim() || 'there';
-      outcomes.push(...(await deliverToPerson(svc, row, firstName, { subject, message, pushTag: `campaign-${campaignId}` }, { claim, finish })));
+      outcomes.push(
+         ...(await deliverToPerson(svc, row, firstName, { subject, message, pushTag: `campaign-${campaignId}` }, { claim, finish }))
+      );
    }
 
    const count = (channel: Channel) => outcomes.filter((o) => o.channel === channel && o.status === 'sent').length;
@@ -297,10 +307,12 @@ const saveAutomationAction = async (svc: Svc, body: Record<string, unknown>, act
    for (const s of clean) {
       if (!Number.isInteger(s.step) || s.step < 1) return json({ error: 'Bad step' }, 400);
       if (!Number.isInteger(s.delay_days) || s.delay_days < 1 || s.delay_days > 365) return json({ error: 'Days must be 1–365' }, 400);
-      if (!s.subject || s.subject.length > MAX_SUBJECT) return json({ error: `Step ${s.step}: subject is required (max ${MAX_SUBJECT})` }, 400);
+      if (!s.subject || s.subject.length > MAX_SUBJECT)
+         return json({ error: `Step ${s.step}: subject is required (max ${MAX_SUBJECT})` }, 400);
       const wrongDay = weekdayProblem([s.subject, s.message]);
       if (wrongDay) return json({ error: `Step ${s.step}: ${wrongDay}` }, 400);
-      if (!s.message || s.message.length > MAX_MESSAGE) return json({ error: `Step ${s.step}: message is required (max ${MAX_MESSAGE})` }, 400);
+      if (!s.message || s.message.length > MAX_MESSAGE)
+         return json({ error: `Step ${s.step}: message is required (max ${MAX_MESSAGE})` }, 400);
    }
    if (new Set(clean.map((s) => s.delay_days)).size !== clean.length) return json({ error: 'Each step needs a different day' }, 400);
    if (clean.length) {

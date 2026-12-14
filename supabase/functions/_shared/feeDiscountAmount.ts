@@ -60,7 +60,9 @@ const USED_STATES = ['top_up_pending', 'sent', 'absorbed'];
  * A loan the borrower closed with a discount: what they paid and what the reserve covers (loans.fee_discount_amount
  * holds the reserve's part once the discount is used). null for every other loan.
  */
-export const feeDiscountSides = (loan: FeeDiscountLoan | null | undefined): { borrowerPaid: number; topUp: number; state: string } | null => {
+export const feeDiscountSides = (
+   loan: FeeDiscountLoan | null | undefined
+): { borrowerPaid: number; topUp: number; state: string } | null => {
    if (!loan || typeof loan.fee_discount_state !== 'string' || !USED_STATES.includes(loan.fee_discount_state)) return null;
    const topUp = num(loan.fee_discount_amount);
    const total = num(loan.total_repayment_amount);

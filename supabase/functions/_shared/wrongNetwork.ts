@@ -24,8 +24,8 @@ import {
    BASE_USDC,
    buildRecoveryOp,
    CCTP_MESSAGE_TRANSMITTER_V2,
-   create2Address,
    CREATE2_DEPLOYER,
+   create2Address,
    ENTRY_POINT_V06,
    type GasQuote,
    handleOpsGas,
@@ -246,7 +246,10 @@ export const scanWrongNetwork = async (svc: SupabaseClient) => {
             if (row.status === 'found' || row.status === 'quoted') {
                if (amount < chain.minUnits) {
                   if (!(await reconcileMissing(svc, chain, row)))
-                     await svc.from('wrong_network_funds').update({ status: 'gone', updated_at: new Date().toISOString() }).eq('id', row.id);
+                     await svc
+                        .from('wrong_network_funds')
+                        .update({ status: 'gone', updated_at: new Date().toISOString() })
+                        .eq('id', row.id);
                } else if (amount.toString() !== String(row.amount_units)) {
                   await svc
                      .from('wrong_network_funds')
@@ -288,9 +291,7 @@ const announceFind = async (
          (enabled
             ? `They can tap "Get my money back" in the app; it comes back to Base by itself.\n`
             : `Recovery is OFF for them (wrong_network_recovery switch). Add them to user_ids to let them tap it back.\n`) +
-         (relayer
-            ? `Gas wallet on ${f.chain.name}: ${relayer.balances[f.chain.key]} (needs a few dollars) — ${relayer.address}`
-            : ''),
+         (relayer ? `Gas wallet on ${f.chain.name}: ${relayer.balances[f.chain.key]} (needs a few dollars) — ${relayer.address}` : ''),
       f.userId
    );
    if (enabled && who.psid) {
@@ -325,7 +326,8 @@ export const ensureOpenfortContracts = async (svc: SupabaseClient, chain: Recove
       else missing.push(c);
    }
    if (!missing.length) return { ok: true, chain: chain.key, steps };
-   if (!(await hasCode(client, CREATE2_DEPLOYER))) return { ok: false, chain: chain.key, steps, error: 'no CREATE2 deployer on this network' };
+   if (!(await hasCode(client, CREATE2_DEPLOYER)))
+      return { ok: false, chain: chain.key, steps, error: 'no CREATE2 deployer on this network' };
    const eth = await publicClientFor(RECOVERY_CHAINS.ethereum.rpc);
    // A dry run never loads the gas wallet's key: it estimates from a placeholder address.
    const gasAccount = opts.dry ? null : await getGasAccount(svc);
@@ -341,8 +343,10 @@ export const ensureOpenfortContracts = async (svc: SupabaseClient, chain: Recove
    const pretend: { address: Hex; code: Hex }[] = [];
    for (const c of missing) {
       const tx = await eth.getTransaction({ hash: c.ethereumTx });
-      if (!sameAddress(tx.to, CREATE2_DEPLOYER)) return { ok: false, chain: chain.key, steps, error: `${c.name}: source tx is not a CREATE2 deploy` };
-      if (!sameAddress(create2Address(viem, tx.input), c.address)) return { ok: false, chain: chain.key, steps, error: `${c.name}: address math does not match` };
+      if (!sameAddress(tx.to, CREATE2_DEPLOYER))
+         return { ok: false, chain: chain.key, steps, error: `${c.name}: source tx is not a CREATE2 deploy` };
+      if (!sameAddress(create2Address(viem, tx.input), c.address))
+         return { ok: false, chain: chain.key, steps, error: `${c.name}: address math does not match` };
       const gas = await client.estimateGas({
          account: from,
          to: CREATE2_DEPLOYER,
@@ -356,14 +360,23 @@ export const ensureOpenfortContracts = async (svc: SupabaseClient, chain: Recove
          steps.push(`${c.name}: would deploy (~${gas} gas, ~${viem.formatEther(gas * price)} ${chain.native} + data fee)`);
          continue;
       }
-      const walletClient = viem.createWalletClient({ account: gasAccount, chain: chainObj, transport: viem.http(chain.rpc, { timeout: 30_000 }) });
+      const walletClient = viem.createWalletClient({
+         account: gasAccount,
+         chain: chainObj,
+         transport: viem.http(chain.rpc, { timeout: 30_000 })
+      });
       const hash = await walletClient.sendTransaction({ to: CREATE2_DEPLOYER, data: tx.input, gas: (gas * 12n) / 10n });
       const rc = await client.waitForTransactionReceipt({ hash, timeout: 120_000 });
-      if (rc.status !== 'success' || !(await hasCode(client, c.address))) return { ok: false, chain: chain.key, steps, error: `${c.name}: deploy failed (${hash})` };
+      if (rc.status !== 'success' || !(await hasCode(client, c.address)))
+         return { ok: false, chain: chain.key, steps, error: `${c.name}: deploy failed (${hash})` };
       steps.push(`${c.name}: deployed (${hash})`);
    }
-   if (!opts.dry) await teamAlert(svc, `🛠 Instant Wallet contracts set up on ${chain.name}, so money sent there by mistake can now come back.
-${steps.join('\n')}`);
+   if (!opts.dry)
+      await teamAlert(
+         svc,
+         `🛠 Instant Wallet contracts set up on ${chain.name}, so money sent there by mistake can now come back.
+${steps.join('\n')}`
+      );
    return { ok: true, chain: chain.key, steps, dry: opts.dry === true };
 };
 

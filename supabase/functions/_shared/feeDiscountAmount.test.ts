@@ -24,7 +24,13 @@ Deno.test('switch off (no loan has a discount): every helper returns exactly wha
       { ...plain, repaid_amount: 5.5, repayment_status: 'Partial' },
       { ...plain, total_repayment_amount: '16.5', repaid_amount: '5' },
       { ...plain, fee_discount_amount: null, fee_discount_state: null },
-      { ...plain, repayment_schedule: [{ due: '2026-12-05', amount: 11 }, { due: '2026-12-20', amount: 11 }] },
+      {
+         ...plain,
+         repayment_schedule: [
+            { due: '2026-12-05', amount: 11 },
+            { due: '2026-12-20', amount: 11 }
+         ]
+      },
       { ...plain, total_repayment_amount: 21.999999, repaid_amount: 0.000001 }
    ];
    for (const row of rows) {
@@ -67,7 +73,10 @@ Deno.test('a loan with a payment plan has no attached discount (adding a plan re
       total_repayment_amount: 88,
       fee_discount_amount: 1,
       fee_discount_state: 'released',
-      repayment_schedule: [{ due: '2026-12-05', amount: 44 }, { due: '2026-12-20', amount: 44 }]
+      repayment_schedule: [
+         { due: '2026-12-05', amount: 44 },
+         { due: '2026-12-20', amount: 44 }
+      ]
    };
    assertStrictEquals(feeDiscountView(split), split);
    assertEquals(reminderView(feeDiscountView(split)).total_repayment_amount, 44);
@@ -84,9 +93,18 @@ Deno.test('closed with a discount: the borrower is told what THEY paid, with the
       assertEquals(closed.repaid_amount, 22); // the stored loan is untouched
    }
    // a $0.50 gap top-up
-   assertEquals(feeDiscountSides({ ...plain, repaid_amount: 22, repayment_status: 'Paid', fee_discount_amount: 0.5, fee_discount_state: 'sent' })?.borrowerPaid, 21.5);
+   assertEquals(
+      feeDiscountSides({ ...plain, repaid_amount: 22, repayment_status: 'Paid', fee_discount_amount: 0.5, fee_discount_state: 'sent' })
+         ?.borrowerPaid,
+      21.5
+   );
    // no discount, released, void, attached: the same object back
-   const others = [plain, { ...plain, fee_discount_amount: 1, fee_discount_state: 'released' }, { ...plain, fee_discount_amount: 1, fee_discount_state: 'void' }, discounted];
+   const others = [
+      plain,
+      { ...plain, fee_discount_amount: 1, fee_discount_state: 'released' },
+      { ...plain, fee_discount_amount: 1, fee_discount_state: 'void' },
+      discounted
+   ];
    for (const row of others) {
       assertStrictEquals(feeDiscountBorrowerPaidView(row), row);
       assertStrictEquals(feeDiscountLenderView(row), row);
@@ -98,7 +116,9 @@ Deno.test('the lender: full amount once the top-up landed; "$21 received, $1 on 
    const closed = { ...plain, repaid_amount: 22, repayment_status: 'Paid', fee_discount_amount: 1 };
    const sent = { ...closed, fee_discount_state: 'sent' };
    assertStrictEquals(feeDiscountLenderView(sent), sent);
-   const pending = feeDiscountLenderView({ ...closed, fee_discount_state: 'top_up_pending' }) as typeof closed & { fee_discount_note?: string };
+   const pending = feeDiscountLenderView({ ...closed, fee_discount_state: 'top_up_pending' }) as typeof closed & {
+      fee_discount_note?: string;
+   };
    assertEquals(pending.repaid_amount, 21);
    assertEquals(pending.fee_discount_note, '$21.00 received, $1.00 on its way from Moodeng (a fee discount we cover).');
    const absorbed = feeDiscountLenderView({ ...closed, fee_discount_state: 'absorbed' }) as typeof closed & { fee_discount_note?: string };
@@ -113,9 +133,15 @@ Deno.test('team texts show both sides of a discounted loan, and nothing for any 
    assertEquals(feeDiscountTeamNote(discounted), ' ($21.00 from borrower + $1.00 top-up)');
    assertEquals(feeDiscountTeamNote(feeDiscountView(discounted)), ' + $1.00 fee-discount top-up');
    const closed = { ...plain, repaid_amount: 22, repayment_status: 'Paid', fee_discount_amount: 1 };
-   assertEquals(feeDiscountTeamNote({ ...closed, fee_discount_state: 'top_up_pending' }), ' ($21.00 from borrower + $1.00 top-up, not sent yet)');
+   assertEquals(
+      feeDiscountTeamNote({ ...closed, fee_discount_state: 'top_up_pending' }),
+      ' ($21.00 from borrower + $1.00 top-up, not sent yet)'
+   );
    assertEquals(feeDiscountTeamNote({ ...closed, fee_discount_state: 'sent' }), ' ($21.00 from borrower + $1.00 top-up, sent)');
-   assertEquals(feeDiscountTeamNote({ ...closed, fee_discount_state: 'absorbed' }), ' ($21.00 from borrower + $1.00 top-up, absorbed by the reserve)');
+   assertEquals(
+      feeDiscountTeamNote({ ...closed, fee_discount_state: 'absorbed' }),
+      ' ($21.00 from borrower + $1.00 top-up, absorbed by the reserve)'
+   );
 });
 
 Deno.test('reminders (reminderView ∘ feeDiscountView): single-payment loan asks for $21, plain loan for $22', () => {

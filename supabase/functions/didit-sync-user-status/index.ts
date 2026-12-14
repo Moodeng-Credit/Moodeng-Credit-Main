@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
 import { checkCronAuth } from '../_shared/cronAuth.ts';
 
 // Mirrors a Moodeng ban onto the user's Didit profile, so a banned borrower is also BLOCKED in
@@ -57,7 +58,10 @@ serve(async (req) => {
    const banned = user.account_status === 'banned';
    const status = banned ? 'BLOCKED' : 'ACTIVE';
    const reason = banned
-      ? `Banned on Moodeng${restriction?.admin_note ? `: ${restriction.admin_note}` : restriction?.reason ? ` (${restriction.reason})` : ''}`.slice(0, 500)
+      ? `Banned on Moodeng${restriction?.admin_note ? `: ${restriction.admin_note}` : restriction?.reason ? ` (${restriction.reason})` : ''}`.slice(
+           0,
+           500
+        )
       : 'Unbanned on Moodeng';
 
    const apiBase = (Deno.env.get('DIDIT_API_BASE')?.trim() || 'https://verification.didit.me/v3').replace(/\/$/, '');

@@ -21,8 +21,12 @@ Deno.test('call-request No-show button round-trips through the loan-access callb
 });
 
 Deno.test('a call request gets Showed up / No-show / Reject; an approval request gets Approve / Reject', () => {
-   const call = decisionKeyboard({ id: REQ, kind: 'call' }).flat().map((b) => b.text);
-   const approval = decisionKeyboard({ id: REQ, kind: 'approval' }).flat().map((b) => b.text);
+   const call = decisionKeyboard({ id: REQ, kind: 'call' })
+      .flat()
+      .map((b) => b.text);
+   const approval = decisionKeyboard({ id: REQ, kind: 'approval' })
+      .flat()
+      .map((b) => b.text);
    assertEquals(call, ['✅ Showed up', '❌ No-show', '🚫 Reject']);
    assertEquals(approval, ['✅ Approve', '❌ Reject']);
 });

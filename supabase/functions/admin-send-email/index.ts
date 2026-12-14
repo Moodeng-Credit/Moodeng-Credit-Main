@@ -131,9 +131,9 @@ serve(async (req) => {
       if (row.first_name?.trim() && !kycFirstName.has(row.user_id)) kycFirstName.set(row.user_id, row.first_name.trim());
    }
    const userById = new Map(
-      (
-         (users ?? []) as Array<{ id: string; email: string | null; display_name: string | null; email_unsubscribed_at: string | null }>
-      ).map((u) => [u.id, u])
+      ((users ?? []) as Array<{ id: string; email: string | null; display_name: string | null; email_unsubscribed_at: string | null }>).map(
+         (u) => [u.id, u]
+      )
    );
 
    let alreadySent = new Set<string>();

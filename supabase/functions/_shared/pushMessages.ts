@@ -404,11 +404,7 @@ const buildRequestExpiredPush = (locale: PushLocale): PushPayload => {
  */
 export type VerificationPushOutcome = 'approved' | 'review' | 'declined' | 'abandoned';
 
-const buildVerificationDecisionPush = (
-   outcome: VerificationPushOutcome,
-   locale: PushLocale,
-   reason?: string | null
-): PushPayload => {
+const buildVerificationDecisionPush = (outcome: VerificationPushOutcome, locale: PushLocale, reason?: string | null): PushPayload => {
    // Decline reason is Didit free text; keep it short so the body doesn't overflow.
    const declineReason = quotedReason(reason, 40);
    const withReason = (base: string) => (declineReason ? `${base} (${declineReason})` : base);

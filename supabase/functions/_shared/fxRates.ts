@@ -13,7 +13,6 @@
 //                       moved > 5% since the request
 //
 // Meant for the 5-minute job. Never throws to callers.
-
 import { sendTelegramMessage } from './telegram.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -62,7 +61,9 @@ export const formatIdr = (idr: number | string | null | undefined): string => {
 };
 
 /** Rupiah still owed on a pegged loan (repay_idr − repaid_idr, never below 0), or null when not pegged. Pure. */
-export const remainingIdr = (loan: { repay_idr?: number | string | null; repaid_idr?: number | string | null } | null | undefined): number | null => {
+export const remainingIdr = (
+   loan: { repay_idr?: number | string | null; repaid_idr?: number | string | null } | null | undefined
+): number | null => {
    if (!loan || loan.repay_idr == null) return null;
    const total = Number(loan.repay_idr);
    if (!Number.isFinite(total) || total <= 0) return null;
@@ -243,6 +244,12 @@ export const runIdrRepricing = async (svc: Svc, deadline?: number): Promise<Repr
          ...(refresh.error ? { error: refresh.error } : {})
       };
    } catch (err) {
-      return { rate: refresh.rate, fetched: refresh.fetched, repriced: 0, alerted: 0, error: err instanceof Error ? err.message : String(err) };
+      return {
+         rate: refresh.rate,
+         fetched: refresh.fetched,
+         repriced: 0,
+         alerted: 0,
+         error: err instanceof Error ? err.message : String(err)
+      };
    }
 };

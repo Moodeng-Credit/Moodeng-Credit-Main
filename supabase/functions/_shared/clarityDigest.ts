@@ -319,9 +319,17 @@ const device = (p: Person) => [p.method, [p.browser, p.os].filter(Boolean).join(
 const missingSteps = (p: Person): string[] => {
    const did = (step: string) => Boolean(reachedAt(p, step));
    return [
-      did('Messenger connected') || did('WhatsApp connected') ? null : did('Tapped Connect Messenger') ? 'finish Messenger (sent no code)' : 'connect Messenger',
+      did('Messenger connected') || did('WhatsApp connected')
+         ? null
+         : did('Tapped Connect Messenger')
+           ? 'finish Messenger (sent no code)'
+           : 'connect Messenger',
       did('Wallet connected') ? null : 'connect wallet',
-      did('Asked to connect / booked call') ? (REBOOK.has(p.steps[p.steps.length - 1]?.step) ? 'book the call again' : null) : 'ask to borrow'
+      did('Asked to connect / booked call')
+         ? REBOOK.has(p.steps[p.steps.length - 1]?.step)
+            ? 'book the call again'
+            : null
+         : 'ask to borrow'
    ].filter(Boolean) as string[];
 };
 
@@ -389,7 +397,11 @@ export const outcomeLine = (people: Person[]): string | null => {
    const counts = new Map<string, number>();
    for (const p of people) {
       if (!p.request) continue;
-      const label = isOpen(p) ? 'still open' : p.request.status === 'approved' ? 'approved' : (requestOutcome(p.request) ?? p.request.status).toLowerCase();
+      const label = isOpen(p)
+         ? 'still open'
+         : p.request.status === 'approved'
+           ? 'approved'
+           : (requestOutcome(p.request) ?? p.request.status).toLowerCase();
       counts.set(label, (counts.get(label) ?? 0) + 1);
    }
    if (!counts.size) return null;

@@ -1,9 +1,9 @@
 import { type CardStamp, openInAdminButton, stampDecisionCards } from './adminCards.ts';
 import { postDiscord } from './discord.ts';
+import { messengerTakenBy } from './messengerOneAccount.ts';
+import { isPlaceholderEmail } from './placeholderEmail.ts';
 import type { TelegramInlineKeyboard } from './telegram.ts';
 import { testAccountRow } from './testAccount.ts';
-import { isPlaceholderEmail } from './placeholderEmail.ts';
-import { messengerTakenBy } from './messengerOneAccount.ts';
 
 // When a borrower's Facebook (Messenger) confirmation stalls:
 //   * the messenger-stuck-alerts cron emails the borrower a fresh way through (link + code) — or, with
@@ -254,7 +254,10 @@ export const markMessengerVerified = async (
    // One Messenger = one account: the DB would quietly drop it, so say why instead of "verified".
    const takenBy = await messengerTakenBy(supabase, userId, contactId);
    if (takenBy) {
-      return { ok: false, summary: `Not verified: that Facebook chat is already on ${takenBy.username ? `@${takenBy.username}` : 'another account'}${takenBy.status ? ` (${takenBy.status})` : ''}. One Messenger per account.` };
+      return {
+         ok: false,
+         summary: `Not verified: that Facebook chat is already on ${takenBy.username ? `@${takenBy.username}` : 'another account'}${takenBy.status ? ` (${takenBy.status})` : ''}. One Messenger per account.`
+      };
    }
 
    const { data: updated, error } = await supabase
@@ -271,7 +274,11 @@ export const markMessengerVerified = async (
       if (!existing) return { ok: false, summary: 'Borrower not found.' };
       // Verified meanwhile (the bot got their code, /confirm, another card): close this card as such.
       const summary = `Facebook already verified for ${borrowerName(existing)}. Nothing to do.`;
-      return { ok: true, summary, stamp: { header: `ℹ️ Already decided — Facebook already verified for ${borrowerName(existing)}`, by: admin, verb: 'Tapped by' } };
+      return {
+         ok: true,
+         summary,
+         stamp: { header: `ℹ️ Already decided — Facebook already verified for ${borrowerName(existing)}`, by: admin, verb: 'Tapped by' }
+      };
    }
 
    const matched = (openCode as { suggested_contact_name?: string | null } | null)?.suggested_contact_name;

@@ -14,7 +14,10 @@ Deno.test('utility body: UTILITY type, named template, cleaned body params', () 
    assertEquals(b.messaging_type, 'UTILITY');
    assertEquals(b.recipient.id, '123456');
    assertEquals(b.message.template.name, 'moodeng_repay_reminder');
-   assertEquals(b.message.template.components[0].parameters.map((p) => p.text), ['Ana', '20 USDC', 'Mon 1 Dec']);
+   assertEquals(
+      b.message.template.components[0].parameters.map((p) => p.text),
+      ['Ana', '20 USDC', 'Mon 1 Dec']
+   );
 });
 
 Deno.test('textMessageBody: RESPONSE text, capped at 2000 chars', async () => {

@@ -579,7 +579,7 @@ describe('AI reads (public.borrower_ai_reads): used only where nobody tapped, ne
       });
 
    it('the rules version went up (AI reads = 2, overdue counts once = 3, income numbers stored = 4)', () => {
-      expect(SCORECARD_RULES_VERSION).toBe(4);
+      expect(SCORECARD_RULES_VERSION).toBe(5);
    });
 
    it('ambition: no host tap, AI read 2 = 40, labelled with the quote, and NOT a weak must', () => {

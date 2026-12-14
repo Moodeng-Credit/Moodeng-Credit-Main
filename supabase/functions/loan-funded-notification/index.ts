@@ -1,23 +1,14 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import {
-   getBorrowerTelegramNotificationsEnabled,
-   sendBorrowerLoanNotification
-} from '../_shared/borrowerNotificationDelivery.ts';
+import { getBorrowerTelegramNotificationsEnabled, sendBorrowerLoanNotification } from '../_shared/borrowerNotificationDelivery.ts';
+import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
+import { withFeeDiscount } from '../_shared/feeDiscountRows.ts';
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { LoanNotificationType } from '../_shared/loanNotifications.ts';
 import { postLoanFundedToTeam } from '../_shared/teamLoanFeed.ts';
-import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
-import { withFeeDiscount } from '../_shared/feeDiscountRows.ts';
-import {
-   calculateTrustPointRewardDelta,
-   markLoansRepaid
-} from '../_shared/trustPointRewards.ts';
-import type {
-   TrustPointMilestoneDefinition,
-   TrustPointRewardLoan
-} from '../_shared/trustPointRewards.ts';
+import { calculateTrustPointRewardDelta, markLoansRepaid } from '../_shared/trustPointRewards.ts';
+import type { TrustPointMilestoneDefinition, TrustPointRewardLoan } from '../_shared/trustPointRewards.ts';
 
 const corsHeaders = {
    'Access-Control-Allow-Origin': '*',
@@ -138,7 +129,9 @@ serve(async (req) => {
 
    const { data: borrower, error: borrowerError } = await supabase
       .from('users')
-      .select('id, username, telegram_username, email, cs, is_world_id, is_didit, chat_id, notif_transaction_activity, notif_push, messenger_psid, whatsapp_contact_id, notif_whatsapp, market, preferred_locale')
+      .select(
+         'id, username, telegram_username, email, cs, is_world_id, is_didit, chat_id, notif_transaction_activity, notif_push, messenger_psid, whatsapp_contact_id, notif_whatsapp, market, preferred_locale'
+      )
       .eq('id', loan.borrower_user_id)
       .maybeSingle();
 

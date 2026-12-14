@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
 import { classifyLogin, LOGIN_COLOR } from '../_shared/loginRisk.ts';
 
 const corsHeaders = {
@@ -30,7 +31,12 @@ const subnetKey = (ip: string): string | null => {
       const missing = 8 - head.length - tail.length;
       const full = [...head, ...Array(Math.max(missing, 0)).fill('0'), ...tail];
       if (full.length < 3) return null;
-      return full.slice(0, 3).map((h) => h.padStart(4, '0')).join(':') + '::/48';
+      return (
+         full
+            .slice(0, 3)
+            .map((h) => h.padStart(4, '0'))
+            .join(':') + '::/48'
+      );
    }
    const octets = ip.split('.');
    if (octets.length !== 4 || octets.some((o) => o === '' || Number.isNaN(Number(o)))) return null;
@@ -38,11 +44,31 @@ const subnetKey = (ip: string): string | null => {
 };
 
 const HOSTING_ASN_PATTERNS = [
-   'amazon', 'aws', 'google cloud', 'google llc', 'microsoft', 'azure',
-   'digitalocean', 'ovh', 'hetzner', 'linode', 'akamai connected cloud',
-   'vultr', 'cloudflare', 'oracle', 'alibaba', 'tencent cloud',
-   'choopa', 'contabo', 'hostinger', 'ionos', 'kamatera',
-   'scaleway', 'upcloud', 'hostwinds', 'liquidweb'
+   'amazon',
+   'aws',
+   'google cloud',
+   'google llc',
+   'microsoft',
+   'azure',
+   'digitalocean',
+   'ovh',
+   'hetzner',
+   'linode',
+   'akamai connected cloud',
+   'vultr',
+   'cloudflare',
+   'oracle',
+   'alibaba',
+   'tencent cloud',
+   'choopa',
+   'contabo',
+   'hostinger',
+   'ionos',
+   'kamatera',
+   'scaleway',
+   'upcloud',
+   'hostwinds',
+   'liquidweb'
 ];
 
 const isHostingAsn = (orgName: string | undefined): boolean => {
@@ -114,12 +140,8 @@ const postLoginFeed = async (details: {
 
    const { level, flags } = classifyLogin(Boolean(geo?.is_hosting), sharedSubnetUsers);
 
-   const location = geo
-      ? `${geo.city_name ?? 'Unknown city'}, ${geo.country_iso ?? '??'}`
-      : 'Unknown (no geo)';
-   const network = geo?.asn_org
-      ? `${geo.asn_org}${geo.asn_number ? ` (AS${geo.asn_number})` : ''}`
-      : 'Unknown';
+   const location = geo ? `${geo.city_name ?? 'Unknown city'}, ${geo.country_iso ?? '??'}` : 'Unknown (no geo)';
+   const network = geo?.asn_org ? `${geo.asn_org}${geo.asn_number ? ` (AS${geo.asn_number})` : ''}` : 'Unknown';
 
    const embed = {
       title: `🔐 Login — ${username ?? 'unknown user'}`,
@@ -225,11 +247,7 @@ serve(async (req) => {
    // don't spam the channel on every throttled profile refresh.
    if (isNewLoginToday) {
       // Who is this? Pull the display fields for the Discord line.
-      const { data: profile } = await supabase
-         .from('users')
-         .select('username, email')
-         .eq('id', userId)
-         .maybeSingle();
+      const { data: profile } = await supabase.from('users').select('username, email').eq('id', userId).maybeSingle();
 
       // How many OTHER accounts have logged in from this same /24 (or /48)? A
       // non-zero count is the classic shared-network signal worth eyeballing.

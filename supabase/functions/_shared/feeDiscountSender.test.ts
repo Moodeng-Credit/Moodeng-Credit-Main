@@ -30,7 +30,17 @@ const TEN_MIN = DEAD_MIN_AGE_MS + 5000;
 
 type Tx = { hash: string; raw: string; nonce: number; args: TransferArgs };
 
-const makeWorld = (opts: { allowance?: bigint; balance?: bigint; amount?: number; maxTopUp?: number; dailyCap?: number; usedToday?: number; vault?: boolean } = {}) => {
+const makeWorld = (
+   opts: {
+      allowance?: bigint;
+      balance?: bigint;
+      amount?: number;
+      maxTopUp?: number;
+      dailyCap?: number;
+      usedToday?: number;
+      vault?: boolean;
+   } = {}
+) => {
    let clock = Date.parse('2026-12-01T00:00:00Z');
    const chain = {
       allowance: opts.allowance ?? 20n * USD,
@@ -167,7 +177,15 @@ const makeWorld = (opts: { allowance?: bigint; balance?: bigint; amount?: number
             db.state = 'claimed';
             db.usedToday += db.amount;
             return Promise.resolve({
-               claim: { attempt_id: attempt.id, attempt_no: attempt.attempt_no, from: RESERVE, to: LENDER, amount_micros: Number(need), vault: opts.vault ?? false, tracking_id: 'TEST-1' }
+               claim: {
+                  attempt_id: attempt.id,
+                  attempt_no: attempt.attempt_no,
+                  from: RESERVE,
+                  to: LENDER,
+                  amount_micros: Number(need),
+                  vault: opts.vault ?? false,
+                  tracking_id: 'TEST-1'
+               }
             });
          },
          saveSigned: (attemptId, hash, nonce, raw, block) => {
@@ -191,7 +209,8 @@ const makeWorld = (opts: { allowance?: bigint; balance?: bigint; amount?: number
             if (attempt.outcome !== seen.outcome || attempt.tx_hash !== seen.txHash) return Promise.resolve({ error: 'moved' });
             if (outcome !== 'dead' && !attempt.tx_hash) return Promise.resolve({ error: 'no_hash' });
             // (the database: a hashless attempt is dead only once it is 15 minutes old)
-            if (outcome === 'dead' && !attempt.tx_hash && clock - Date.parse(attempt.created_at) < 15 * 60_000) return Promise.resolve({ error: 'too_soon' });
+            if (outcome === 'dead' && !attempt.tx_hash && clock - Date.parse(attempt.created_at) < 15 * 60_000)
+               return Promise.resolve({ error: 'too_soon' });
             if (attempt.tx_hash && (outcome === 'dead' || outcome === 'reverted')) {
                const reason =
                   outcome === 'dead'
@@ -282,7 +301,9 @@ const makeWorld = (opts: { allowance?: bigint; balance?: bigint; amount?: number
          findTransfers: (args) => {
             if (chain.scanError) return Promise.reject(new Error('transfer history unavailable'));
             if (chain.scanLag) return Promise.resolve([]);
-            return Promise.resolve(chain.transfers.filter((t) => t.from === args.from && t.to === args.to && t.amount === args.amount).map((t) => t.hash));
+            return Promise.resolve(
+               chain.transfers.filter((t) => t.from === args.from && t.to === args.to && t.amount === args.amount).map((t) => t.hash)
+            );
          }
       },
       alerts: {
@@ -352,73 +373,79 @@ Deno.test('calling again after it was sent sends nothing more (auto, retry and a
    assertEquals(w.chain.broadcasts, 1);
 });
 
-Deno.test('revert: mined and failed → pending, team told once; NO second signature until 10 minutes + 20 blocks + two clean looks', async () => {
-   const w = makeWorld();
-   // The allowance disappears between the checks and the transaction being mined.
-   const realSign = w.deps.chain.sign;
-   w.deps.chain.sign = async (args) => {
-      const signed = await realSign(args);
-      w.chain.allowance = 0n;
-      return signed;
-   };
-   const first = await sendTopUp(w.deps, LOAN, 'auto');
-   assertEquals(first.status, 'pending');
-   assertEquals(first.error, 'reverted');
-   assertEquals(w.db.state, 'claimed'); // still held by the reverted attempt: nobody can claim a second one
-   assertEquals(w.chain.transfers.length, 0);
-   assertEquals(w.alerts.pending.length, 1);
+Deno.test(
+   'revert: mined and failed → pending, team told once; NO second signature until 10 minutes + 20 blocks + two clean looks',
+   async () => {
+      const w = makeWorld();
+      // The allowance disappears between the checks and the transaction being mined.
+      const realSign = w.deps.chain.sign;
+      w.deps.chain.sign = async (args) => {
+         const signed = await realSign(args);
+         w.chain.allowance = 0n;
+         return signed;
+      };
+      const first = await sendTopUp(w.deps, LOAN, 'auto');
+      assertEquals(first.status, 'pending');
+      assertEquals(first.error, 'reverted');
+      assertEquals(w.db.state, 'claimed'); // still held by the reverted attempt: nobody can claim a second one
+      assertEquals(w.chain.transfers.length, 0);
+      assertEquals(w.alerts.pending.length, 1);
 
-   assertEquals(outcomes(w), ['broadcast']); // the reverted attempt is still the loan's one live attempt
+      assertEquals(outcomes(w), ['broadcast']); // the reverted attempt is still the loan's one live attempt
 
-   w.deps.chain.sign = realSign;
-   w.chain.allowance = 10n * USD;
-   // One minute later: the revert is plain to see, and still nothing new is signed (retry or admin).
-   w.tick(60_000);
-   for (const mode of ['retry', 'admin', 'auto'] as const) {
-      const early = await sendTopUp(w.deps, LOAN, mode);
-      assertEquals(early.status, 'in_flight');
+      w.deps.chain.sign = realSign;
+      w.chain.allowance = 10n * USD;
+      // One minute later: the revert is plain to see, and still nothing new is signed (retry or admin).
+      w.tick(60_000);
+      for (const mode of ['retry', 'admin', 'auto'] as const) {
+         const early = await sendTopUp(w.deps, LOAN, mode);
+         assertEquals(early.status, 'in_flight');
+      }
+      assertEquals(w.chain.signed.size, 1);
+      assertEquals(outcomes(w), ['broadcast']);
+      // Ten minutes after signing: two looks 30 s apart, then the revert is recorded and ONE new transfer goes out.
+      w.tick(TEN_MIN);
+      const retry = await sendTopUp(w.deps, LOAN, 'retry');
+      assertEquals(retry.status, 'sent');
+      assert(w.chain.waits.includes(SCAN_GAP_MS));
+      assertEquals(w.chain.transfers.length, 1);
+      assertEquals(w.chain.signed.size, 2);
+      assertEquals(outcomes(w), ['reverted', 'confirmed']);
+      assertEquals(w.alerts.pending.length, 1); // still only the one alert
    }
-   assertEquals(w.chain.signed.size, 1);
-   assertEquals(outcomes(w), ['broadcast']);
-   // Ten minutes after signing: two looks 30 s apart, then the revert is recorded and ONE new transfer goes out.
-   w.tick(TEN_MIN);
-   const retry = await sendTopUp(w.deps, LOAN, 'retry');
-   assertEquals(retry.status, 'sent');
-   assert(w.chain.waits.includes(SCAN_GAP_MS));
-   assertEquals(w.chain.transfers.length, 1);
-   assertEquals(w.chain.signed.size, 2);
-   assertEquals(outcomes(w), ['reverted', 'confirmed']);
-   assertEquals(w.alerts.pending.length, 1); // still only the one alert
-});
+);
 
-Deno.test('revert, 10 minutes on, but a matching transfer is on Base that nobody can explain: needs a person, no second transfer', async () => {
-   const w = makeWorld();
-   const realSign = w.deps.chain.sign;
-   w.deps.chain.sign = async (args) => {
-      const signed = await realSign(args);
-      w.chain.allowance = 0n;
-      return signed;
-   };
-   await sendTopUp(w.deps, LOAN, 'auto');
-   w.deps.chain.sign = realSign;
-   w.chain.allowance = 10n * USD;
-   w.chain.transfers.push({ hash: `0x${'5'.repeat(64)}`, from: RESERVE, to: LENDER, amount: USD });
-   w.tick(TEN_MIN);
-   assertEquals((await sendTopUp(w.deps, LOAN, 'retry')).status, 'needs_person');
-   assertEquals(w.chain.signed.size, 1);
-   assertEquals(outcomes(w), ['broadcast']);
-   // ...and when the look itself fails, nothing is decided
-   const w2 = makeWorld();
-   w2.chain.mineOnBroadcast = false;
-   await sendTopUp(w2.deps, LOAN, 'auto');
-   w2.chain.allowance = 0n;
-   w2.mineAll();
-   w2.chain.allowance = 10n * USD;
-   w2.tick(TEN_MIN);
-   w2.chain.scanError = true;
-   assertEquals((await sendTopUp(w2.deps, LOAN, 'admin')).status, 'needs_check');
-   assertEquals(outcomes(w2), ['broadcast']);
-});
+Deno.test(
+   'revert, 10 minutes on, but a matching transfer is on Base that nobody can explain: needs a person, no second transfer',
+   async () => {
+      const w = makeWorld();
+      const realSign = w.deps.chain.sign;
+      w.deps.chain.sign = async (args) => {
+         const signed = await realSign(args);
+         w.chain.allowance = 0n;
+         return signed;
+      };
+      await sendTopUp(w.deps, LOAN, 'auto');
+      w.deps.chain.sign = realSign;
+      w.chain.allowance = 10n * USD;
+      w.chain.transfers.push({ hash: `0x${'5'.repeat(64)}`, from: RESERVE, to: LENDER, amount: USD });
+      w.tick(TEN_MIN);
+      assertEquals((await sendTopUp(w.deps, LOAN, 'retry')).status, 'needs_person');
+      assertEquals(w.chain.signed.size, 1);
+      assertEquals(outcomes(w), ['broadcast']);
+      // ...and when the look itself fails, nothing is decided
+      const w2 = makeWorld();
+      w2.chain.mineOnBroadcast = false;
+      await sendTopUp(w2.deps, LOAN, 'auto');
+      w2.chain.allowance = 0n;
+      w2.mineAll();
+      w2.chain.allowance = 10n * USD;
+      w2.tick(TEN_MIN);
+      w2.chain.scanError = true;
+      assertEquals((await sendTopUp(w2.deps, LOAN, 'admin')).status, 'needs_check');
+      assertEquals(outcomes(w2), ['broadcast']);
+   }
+);
 
 Deno.test('a revert seen later (by the retry): marked reverted from its receipt, then one new transfer', async () => {
    const w = makeWorld();
@@ -467,7 +494,8 @@ Deno.test('still waiting in the pool: the SAME transaction is pushed again, neve
    w.chain.mineOnBroadcast = false; // accepted, not mined
    const first = await sendTopUp(w.deps, LOAN, 'auto');
    assertEquals(first.status, 'in_flight');
-   for (const mode of ['retry', 'admin', 'retry', 'admin'] as const) assertEquals((await sendTopUp(w.deps, LOAN, mode)).status, 'in_flight');
+   for (const mode of ['retry', 'admin', 'retry', 'admin'] as const)
+      assertEquals((await sendTopUp(w.deps, LOAN, mode)).status, 'in_flight');
    assertEquals(w.db.attempts.length, 1);
    assertEquals(w.chain.signed.size, 1);
 
@@ -529,52 +557,58 @@ Deno.test('nonce used by a gas drip: the admin action is refused until 10 minute
    assertEquals(outcomes(stalled), ['broadcast']);
 });
 
-Deno.test('nonce used by a gas drip, 10+ minutes on, two looks 30 s apart find nothing: dead with proof, then exactly one new transfer', async () => {
-   const { w, dripHash } = await droppedByDrip();
-   w.tick(TEN_MIN);
-   const realResult = w.deps.store.result;
-   let proofSeen: DeadProof | undefined;
-   w.deps.store.result = (id, outcome, seen, detail, proof) => {
-      if (outcome === 'dead') proofSeen = proof;
-      return realResult(id, outcome, seen, detail, proof);
-   };
-   const retry = await sendTopUp(w.deps, LOAN, 'admin');
-   assertEquals(retry.status, 'sent');
-   assertEquals(outcomes(w), ['dead', 'confirmed']);
-   assertEquals(w.chain.transfers.length, 1);
-   assert(w.chain.waits.includes(SCAN_GAP_MS)); // it really waited between the two looks
-   assertEquals(proofSeen?.nonce_used_by, dripHash);
-   assert((proofSeen?.blocks_since_signed ?? 0) >= 20);
-   assert(Date.parse(proofSeen!.scan2_at) - Date.parse(proofSeen!.scan1_at) >= 30_000);
-});
+Deno.test(
+   'nonce used by a gas drip, 10+ minutes on, two looks 30 s apart find nothing: dead with proof, then exactly one new transfer',
+   async () => {
+      const { w, dripHash } = await droppedByDrip();
+      w.tick(TEN_MIN);
+      const realResult = w.deps.store.result;
+      let proofSeen: DeadProof | undefined;
+      w.deps.store.result = (id, outcome, seen, detail, proof) => {
+         if (outcome === 'dead') proofSeen = proof;
+         return realResult(id, outcome, seen, detail, proof);
+      };
+      const retry = await sendTopUp(w.deps, LOAN, 'admin');
+      assertEquals(retry.status, 'sent');
+      assertEquals(outcomes(w), ['dead', 'confirmed']);
+      assertEquals(w.chain.transfers.length, 1);
+      assert(w.chain.waits.includes(SCAN_GAP_MS)); // it really waited between the two looks
+      assertEquals(proofSeen?.nonce_used_by, dripHash);
+      assert((proofSeen?.blocks_since_signed ?? 0) >= 20);
+      assert(Date.parse(proofSeen!.scan2_at) - Date.parse(proofSeen!.scan1_at) >= 30_000);
+   }
+);
 
-Deno.test('REVIEW race 1 — lagging node: mined just before the admin press, receipt and index both behind → needs a person, ONE transfer', async () => {
-   const w = makeWorld();
-   w.chain.mineOnBroadcast = false;
-   assertEquals((await sendTopUp(w.deps, LOAN, 'auto')).status, 'in_flight'); // broadcast, not mined within the polls
-   w.mineAll(); // mined now: nonce 5 was used by OUR transaction
-   w.chain.receiptLag = true; // the receipt node and the transfer index are behind
-   w.chain.scanLag = true;
-   w.tick(TEN_MIN);
-   const admin = await sendTopUp(w.deps, LOAN, 'admin');
-   assertEquals(admin.status, 'needs_person'); // the nonce is used, but not by another transaction: it may be ours
-   assertEquals(admin.txHash, w.db.attempts[0].tx_hash);
-   assertEquals(outcomes(w), ['broadcast']);
-   assertEquals(w.chain.signed.size, 1);
-   assertEquals(w.chain.transfers.length, 1); // exactly one
-   assertEquals(w.alerts.pending.filter((p) => p.startsWith('needs a person')).length, 1);
-   // Flagged: the automatic paths leave it alone.
-   assertEquals((await sendTopUp(w.deps, LOAN, 'retry')).status, 'needs_person');
-   assertEquals((await sendTopUp(w.deps, LOAN, 'auto')).status, 'needs_person');
-   // The node catches up: the next admin press reads the receipt, records it, and the flag is gone.
-   w.chain.receiptLag = false;
-   w.chain.scanLag = false;
-   const again = await sendTopUp(w.deps, LOAN, 'admin');
-   assertEquals(again.status, 'sent');
-   assertEquals(w.db.needsPerson, null);
-   assertEquals(w.chain.transfers.length, 1);
-   assertEquals(outcomes(w), ['confirmed']);
-});
+Deno.test(
+   'REVIEW race 1 — lagging node: mined just before the admin press, receipt and index both behind → needs a person, ONE transfer',
+   async () => {
+      const w = makeWorld();
+      w.chain.mineOnBroadcast = false;
+      assertEquals((await sendTopUp(w.deps, LOAN, 'auto')).status, 'in_flight'); // broadcast, not mined within the polls
+      w.mineAll(); // mined now: nonce 5 was used by OUR transaction
+      w.chain.receiptLag = true; // the receipt node and the transfer index are behind
+      w.chain.scanLag = true;
+      w.tick(TEN_MIN);
+      const admin = await sendTopUp(w.deps, LOAN, 'admin');
+      assertEquals(admin.status, 'needs_person'); // the nonce is used, but not by another transaction: it may be ours
+      assertEquals(admin.txHash, w.db.attempts[0].tx_hash);
+      assertEquals(outcomes(w), ['broadcast']);
+      assertEquals(w.chain.signed.size, 1);
+      assertEquals(w.chain.transfers.length, 1); // exactly one
+      assertEquals(w.alerts.pending.filter((p) => p.startsWith('needs a person')).length, 1);
+      // Flagged: the automatic paths leave it alone.
+      assertEquals((await sendTopUp(w.deps, LOAN, 'retry')).status, 'needs_person');
+      assertEquals((await sendTopUp(w.deps, LOAN, 'auto')).status, 'needs_person');
+      // The node catches up: the next admin press reads the receipt, records it, and the flag is gone.
+      w.chain.receiptLag = false;
+      w.chain.scanLag = false;
+      const again = await sendTopUp(w.deps, LOAN, 'admin');
+      assertEquals(again.status, 'sent');
+      assertEquals(w.db.needsPerson, null);
+      assertEquals(w.chain.transfers.length, 1);
+      assertEquals(outcomes(w), ['confirmed']);
+   }
+);
 
 Deno.test('receipt hidden but the transfer index shows OUR hash (first look or second): recorded as sent, never resent', async () => {
    for (const which of ['first', 'second'] as const) {
@@ -630,25 +664,28 @@ Deno.test('an unexplained matching transfer is on Base: needs a person. Explaine
    assertEquals(w2.chain.transfers.length, 2); // the other loan's, and ours
 });
 
-Deno.test("this loan's OWN dead attempt showing up on Base is never 'explained': it landed → needs a person, no third transfer", async () => {
-   const { w } = await droppedByDrip();
-   w.tick(TEN_MIN);
-   // Attempt 1 is declared dead with proof, attempt 2 is broadcast and also dropped by a drip.
-   w.chain.mineOnBroadcast = false;
-   assertEquals((await sendTopUp(w.deps, LOAN, 'admin')).status, 'in_flight');
-   assertEquals(outcomes(w), ['dead', 'broadcast']);
-   w.chain.pool.clear();
-   w.drip();
-   // Attempt 1's transfer turns up after all (it was not dead).
-   const firstHash = w.db.attempts[0].tx_hash!;
-   w.chain.transfers.push({ hash: firstHash, from: RESERVE, to: LENDER, amount: USD });
-   w.tick(TEN_MIN);
-   w.chain.mineOnBroadcast = true;
-   const admin = await sendTopUp(w.deps, LOAN, 'admin');
-   assertEquals(admin.status, 'needs_person');
-   assertEquals(w.chain.signed.size, 2);
-   assertEquals(outcomes(w), ['dead', 'broadcast']);
-});
+Deno.test(
+   "this loan's OWN dead attempt showing up on Base is never 'explained': it landed → needs a person, no third transfer",
+   async () => {
+      const { w } = await droppedByDrip();
+      w.tick(TEN_MIN);
+      // Attempt 1 is declared dead with proof, attempt 2 is broadcast and also dropped by a drip.
+      w.chain.mineOnBroadcast = false;
+      assertEquals((await sendTopUp(w.deps, LOAN, 'admin')).status, 'in_flight');
+      assertEquals(outcomes(w), ['dead', 'broadcast']);
+      w.chain.pool.clear();
+      w.drip();
+      // Attempt 1's transfer turns up after all (it was not dead).
+      const firstHash = w.db.attempts[0].tx_hash!;
+      w.chain.transfers.push({ hash: firstHash, from: RESERVE, to: LENDER, amount: USD });
+      w.tick(TEN_MIN);
+      w.chain.mineOnBroadcast = true;
+      const admin = await sendTopUp(w.deps, LOAN, 'admin');
+      assertEquals(admin.status, 'needs_person');
+      assertEquals(w.chain.signed.size, 2);
+      assertEquals(outcomes(w), ['dead', 'broadcast']);
+   }
+);
 
 Deno.test('the nonce is used but no OTHER transaction is known for it: needs a person (it may be ours)', async () => {
    const w = makeWorld();
@@ -662,31 +699,34 @@ Deno.test('the nonce is used but no OTHER transaction is known for it: needs a p
    assertEquals(w.chain.signed.size, 1);
 });
 
-Deno.test('the node refuses it for a used nonce (a drip slipped in): NOT re-signed on the spot; later the admin proves it dead and sends one', async () => {
-   const w = makeWorld();
-   const realSign = w.deps.chain.sign;
-   let first = true;
-   w.deps.chain.sign = async (args) => {
-      const signed = await realSign(args);
-      if (first) {
-         first = false;
-         w.drip(); // between signing and broadcasting
-      }
-      return signed;
-   };
-   const result = await sendTopUp(w.deps, LOAN, 'auto');
-   assertEquals(result.status, 'in_flight');
-   assertEquals(result.error, 'nonce');
-   assertEquals(w.chain.signed.size, 1);
-   assertEquals(w.chain.transfers.length, 0);
-   assertEquals(w.alerts.pending.length, 1);
-   assertEquals((await sendTopUp(w.deps, LOAN, 'retry')).status, 'in_flight');
-   w.tick(TEN_MIN);
-   const retry = await sendTopUp(w.deps, LOAN, 'admin');
-   assertEquals(retry.status, 'sent');
-   assertEquals(outcomes(w), ['dead', 'confirmed']);
-   assertEquals(w.chain.transfers.length, 1);
-});
+Deno.test(
+   'the node refuses it for a used nonce (a drip slipped in): NOT re-signed on the spot; later the admin proves it dead and sends one',
+   async () => {
+      const w = makeWorld();
+      const realSign = w.deps.chain.sign;
+      let first = true;
+      w.deps.chain.sign = async (args) => {
+         const signed = await realSign(args);
+         if (first) {
+            first = false;
+            w.drip(); // between signing and broadcasting
+         }
+         return signed;
+      };
+      const result = await sendTopUp(w.deps, LOAN, 'auto');
+      assertEquals(result.status, 'in_flight');
+      assertEquals(result.error, 'nonce');
+      assertEquals(w.chain.signed.size, 1);
+      assertEquals(w.chain.transfers.length, 0);
+      assertEquals(w.alerts.pending.length, 1);
+      assertEquals((await sendTopUp(w.deps, LOAN, 'retry')).status, 'in_flight');
+      w.tick(TEN_MIN);
+      const retry = await sendTopUp(w.deps, LOAN, 'admin');
+      assertEquals(retry.status, 'sent');
+      assertEquals(outcomes(w), ['dead', 'confirmed']);
+      assertEquals(w.chain.transfers.length, 1);
+   }
+);
 
 // ── a claim with no hash ────────────────────────────────────────────────────────────────────────────────
 
@@ -747,122 +787,131 @@ Deno.test('claim with no hash but an unexplained transfer IS on Base: recorded a
    assertEquals(w.chain.transfers.length, 1);
 });
 
-Deno.test("claim with no hash: another loan's transfer is not counted for this one; a transfer already used as a repayment needs a person", async () => {
-   const w = makeWorld();
-   w.db.saveFails = true;
-   await sendTopUp(w.deps, LOAN, 'auto');
-   w.db.saveFails = false;
-   w.tick(HASHLESS_MIN_AGE_MS + 1000);
-   const other = `0x${'8'.repeat(64)}`;
-   w.chain.transfers.push({ hash: other, from: RESERVE, to: LENDER, amount: USD });
-   w.db.otherLoanHashes.add(other);
-   const retry = await sendTopUp(w.deps, LOAN, 'admin');
-   assertEquals(retry.status, 'sent');
-   assert(retry.txHash !== other);
-   assertEquals(w.chain.transfers.length, 2);
-
-   const w2 = makeWorld();
-   w2.db.saveFails = true;
-   await sendTopUp(w2.deps, LOAN, 'auto');
-   w2.db.saveFails = false;
-   w2.tick(HASHLESS_MIN_AGE_MS + 1000);
-   const spent = `0x${'6'.repeat(64)}`;
-   w2.chain.transfers.push({ hash: spent, from: RESERVE, to: LENDER, amount: USD });
-   w2.db.spentHashes.add(spent); // someone already handed it in as their repayment
-   assertEquals((await sendTopUp(w2.deps, LOAN, 'admin')).status, 'needs_person');
-   assertEquals(w2.chain.broadcasts, 0);
-});
-
-Deno.test('REVIEW race 2 — the admin presses while the first run is between claim and save: exactly one transfer, either way round', async () => {
-   // (a) the first run saves its hash while the admin action is looking on Base → the stale "dead" does nothing.
-   {
+Deno.test(
+   "claim with no hash: another loan's transfer is not counted for this one; a transfer already used as a repayment needs a person",
+   async () => {
       const w = makeWorld();
-      let releaseSign!: () => void;
-      const signGate = new Promise<void>((resolve) => (releaseSign = resolve));
-      let releaseBroadcast!: () => void;
-      const broadcastGate = new Promise<void>((resolve) => (releaseBroadcast = resolve));
-      const slow: TopUpDeps = {
-         ...w.deps,
-         chain: {
-            ...w.deps.chain,
-            sign: async (args) => {
-               await signGate;
-               return w.deps.chain.sign(args);
-            },
-            broadcast: async (raw) => {
-               await broadcastGate;
-               return w.deps.chain.broadcast(raw);
-            }
-         }
-      };
-      const auto = sendTopUp(slow, LOAN, 'auto');
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      w.tick(HASHLESS_MIN_AGE_MS + 1000); // the claim looks abandoned
-      const adminDeps: TopUpDeps = {
-         ...w.deps,
-         chain: {
-            ...w.deps.chain,
-            findTransfers: async () => {
-               releaseSign(); // the first run signs and saves right now
-               await new Promise((resolve) => setTimeout(resolve, 5));
-               return [];
-            }
-         }
-      };
-      const admin = await sendTopUp(adminDeps, LOAN, 'admin');
-      releaseBroadcast();
-      const first = await auto;
-      assertEquals(admin.status, 'in_flight');
-      assertEquals(admin.error, 'moved');
-      assertEquals(first.status, 'sent');
-      assertEquals(outcomes(w), ['confirmed']);
-      assertEquals(w.chain.transfers.length, 1);
-      assertEquals(w.chain.signed.size, 1);
-   }
-   // (b) the admin action declares the hashless claim dead first → the first run's save is refused, it never broadcasts.
-   {
-      const w = makeWorld();
-      let releaseSign!: () => void;
-      const signGate = new Promise<void>((resolve) => (releaseSign = resolve));
-      const slow: TopUpDeps = {
-         ...w.deps,
-         chain: {
-            ...w.deps.chain,
-            sign: async (args) => {
-               await signGate;
-               return w.deps.chain.sign(args);
-            },
-            takeTurn: () => Promise.resolve(() => Promise.resolve()) // its own (expired) turn
-         }
-      };
-      const auto = sendTopUp(slow, LOAN, 'auto');
-      await new Promise((resolve) => setTimeout(resolve, 5));
+      w.db.saveFails = true;
+      await sendTopUp(w.deps, LOAN, 'auto');
+      w.db.saveFails = false;
       w.tick(HASHLESS_MIN_AGE_MS + 1000);
-      const admin = await sendTopUp(w.deps, LOAN, 'admin'); // dead, then its own new attempt
-      releaseSign();
-      const first = await auto;
-      assertEquals(admin.status, 'sent');
-      assertEquals(first.status, 'needs_check'); // "hash not saved": nothing broadcast
+      const other = `0x${'8'.repeat(64)}`;
+      w.chain.transfers.push({ hash: other, from: RESERVE, to: LENDER, amount: USD });
+      w.db.otherLoanHashes.add(other);
+      const retry = await sendTopUp(w.deps, LOAN, 'admin');
+      assertEquals(retry.status, 'sent');
+      assert(retry.txHash !== other);
+      assertEquals(w.chain.transfers.length, 2);
+
+      const w2 = makeWorld();
+      w2.db.saveFails = true;
+      await sendTopUp(w2.deps, LOAN, 'auto');
+      w2.db.saveFails = false;
+      w2.tick(HASHLESS_MIN_AGE_MS + 1000);
+      const spent = `0x${'6'.repeat(64)}`;
+      w2.chain.transfers.push({ hash: spent, from: RESERVE, to: LENDER, amount: USD });
+      w2.db.spentHashes.add(spent); // someone already handed it in as their repayment
+      assertEquals((await sendTopUp(w2.deps, LOAN, 'admin')).status, 'needs_person');
+      assertEquals(w2.chain.broadcasts, 0);
+   }
+);
+
+Deno.test(
+   'REVIEW race 2 — the admin presses while the first run is between claim and save: exactly one transfer, either way round',
+   async () => {
+      // (a) the first run saves its hash while the admin action is looking on Base → the stale "dead" does nothing.
+      {
+         const w = makeWorld();
+         let releaseSign!: () => void;
+         const signGate = new Promise<void>((resolve) => (releaseSign = resolve));
+         let releaseBroadcast!: () => void;
+         const broadcastGate = new Promise<void>((resolve) => (releaseBroadcast = resolve));
+         const slow: TopUpDeps = {
+            ...w.deps,
+            chain: {
+               ...w.deps.chain,
+               sign: async (args) => {
+                  await signGate;
+                  return w.deps.chain.sign(args);
+               },
+               broadcast: async (raw) => {
+                  await broadcastGate;
+                  return w.deps.chain.broadcast(raw);
+               }
+            }
+         };
+         const auto = sendTopUp(slow, LOAN, 'auto');
+         await new Promise((resolve) => setTimeout(resolve, 5));
+         w.tick(HASHLESS_MIN_AGE_MS + 1000); // the claim looks abandoned
+         const adminDeps: TopUpDeps = {
+            ...w.deps,
+            chain: {
+               ...w.deps.chain,
+               findTransfers: async () => {
+                  releaseSign(); // the first run signs and saves right now
+                  await new Promise((resolve) => setTimeout(resolve, 5));
+                  return [];
+               }
+            }
+         };
+         const admin = await sendTopUp(adminDeps, LOAN, 'admin');
+         releaseBroadcast();
+         const first = await auto;
+         assertEquals(admin.status, 'in_flight');
+         assertEquals(admin.error, 'moved');
+         assertEquals(first.status, 'sent');
+         assertEquals(outcomes(w), ['confirmed']);
+         assertEquals(w.chain.transfers.length, 1);
+         assertEquals(w.chain.signed.size, 1);
+      }
+      // (b) the admin action declares the hashless claim dead first → the first run's save is refused, it never broadcasts.
+      {
+         const w = makeWorld();
+         let releaseSign!: () => void;
+         const signGate = new Promise<void>((resolve) => (releaseSign = resolve));
+         const slow: TopUpDeps = {
+            ...w.deps,
+            chain: {
+               ...w.deps.chain,
+               sign: async (args) => {
+                  await signGate;
+                  return w.deps.chain.sign(args);
+               },
+               takeTurn: () => Promise.resolve(() => Promise.resolve()) // its own (expired) turn
+            }
+         };
+         const auto = sendTopUp(slow, LOAN, 'auto');
+         await new Promise((resolve) => setTimeout(resolve, 5));
+         w.tick(HASHLESS_MIN_AGE_MS + 1000);
+         const admin = await sendTopUp(w.deps, LOAN, 'admin'); // dead, then its own new attempt
+         releaseSign();
+         const first = await auto;
+         assertEquals(admin.status, 'sent');
+         assertEquals(first.status, 'needs_check'); // "hash not saved": nothing broadcast
+         assertEquals(outcomes(w), ['dead', 'confirmed']);
+         assertEquals(w.chain.transfers.length, 1);
+         assertEquals(w.chain.broadcasts, 1);
+      }
+   }
+);
+
+Deno.test(
+   'signing fails after the claim: the attempt is left for the admin action (the automatic path declares nothing dead)',
+   async () => {
+      const w = makeWorld();
+      w.chain.signError = 'nonce read failed';
+      const first = await sendTopUp(w.deps, LOAN, 'auto');
+      assertEquals(first, { status: 'needs_check', error: 'sign_failed' });
+      assertEquals(outcomes(w), ['prepared']);
+      assertEquals(w.chain.turnsOpen, 0);
+      w.chain.signError = null;
+      w.tick(HASHLESS_MIN_AGE_MS + 1000);
+      assertEquals((await sendTopUp(w.deps, LOAN, 'retry')).status, 'in_flight');
+      assertEquals((await sendTopUp(w.deps, LOAN, 'admin')).status, 'sent');
       assertEquals(outcomes(w), ['dead', 'confirmed']);
       assertEquals(w.chain.transfers.length, 1);
-      assertEquals(w.chain.broadcasts, 1);
    }
-});
-
-Deno.test('signing fails after the claim: the attempt is left for the admin action (the automatic path declares nothing dead)', async () => {
-   const w = makeWorld();
-   w.chain.signError = 'nonce read failed';
-   const first = await sendTopUp(w.deps, LOAN, 'auto');
-   assertEquals(first, { status: 'needs_check', error: 'sign_failed' });
-   assertEquals(outcomes(w), ['prepared']);
-   assertEquals(w.chain.turnsOpen, 0);
-   w.chain.signError = null;
-   w.tick(HASHLESS_MIN_AGE_MS + 1000);
-   assertEquals((await sendTopUp(w.deps, LOAN, 'retry')).status, 'in_flight');
-   assertEquals((await sendTopUp(w.deps, LOAN, 'admin')).status, 'sent');
-   assertEquals(outcomes(w), ['dead', 'confirmed']);
-   assertEquals(w.chain.transfers.length, 1);
-});
+);
 
 // ── refusals before anything is claimed ─────────────────────────────────────────────────────────────────
 

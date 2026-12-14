@@ -17,14 +17,24 @@ export const repaySenderKind = (senderIsKnown: boolean, isInstantWallet: boolean
 
 export async function recordRepayPaymentFact(
    svc: Svc,
-   f: { loanId: string; userId: string | null; method: string; from: string; senderIsKnown: boolean; viaVault: boolean; closedLoan: boolean }
+   f: {
+      loanId: string;
+      userId: string | null;
+      method: string;
+      from: string;
+      senderIsKnown: boolean;
+      viaVault: boolean;
+      closedLoan: boolean;
+   }
 ): Promise<boolean> {
    try {
       if (f.method !== 'wallet' && f.method !== 'base') return false;
       let instant = false;
       if (f.userId && /^0x[0-9a-fA-F]{40}$/.test(f.from)) {
          const { data } = await svc.from('embedded_wallet_grants').select('wallet_address').eq('user_id', f.userId);
-         instant = ((data ?? []) as Array<{ wallet_address: string | null }>).some((g) => (g.wallet_address ?? '').toLowerCase() === f.from.toLowerCase());
+         instant = ((data ?? []) as Array<{ wallet_address: string | null }>).some(
+            (g) => (g.wallet_address ?? '').toLowerCase() === f.from.toLowerCase()
+         );
       }
       const { error } = await svc.from('repay_payment_facts').insert({
          loan_id: f.loanId,

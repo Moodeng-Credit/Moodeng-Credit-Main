@@ -1,16 +1,16 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import {
-   formatJourney,
-   looksStuck,
    bangkokHour,
    borrowCardImage,
    buildAutoReply,
    buildMessengerPing,
    formatIncomeDocStatus,
+   formatJourney,
    incomeDocRedText,
    isSupportMessage,
    isTeamOnline,
+   looksStuck,
    signUpUrl
 } from './messengerSupport.ts';
 
@@ -92,18 +92,45 @@ Deno.test('Telegram ping drops Facebook photo links', () => {
 Deno.test('proof-of-income status line for the team', () => {
    const now = Date.parse('2026-11-02T10:00:00Z');
    const line = formatIncomeDocStatus(
-      { created_at: '2026-11-02T08:00:00Z', status: 'failed', verdict: 'resend', resend_reason: 'not_financial', decision: null, risk: 'red' },
+      {
+         created_at: '2026-11-02T08:00:00Z',
+         status: 'failed',
+         verdict: 'resend',
+         resend_reason: 'not_financial',
+         decision: null,
+         risk: 'red'
+      },
       now
    );
    assertEquals(line, '📄 Proof of income · sent 2h ago · ↩️ asked to resend (not financial) · 🚨 fraud signs');
-   assert(formatIncomeDocStatus({ created_at: '2026-11-02T09:50:00Z', status: 'done', verdict: 'looks_good', resend_reason: null, decision: 'approved', risk: 'green' }, now).includes('✅ approved'));
+   assert(
+      formatIncomeDocStatus(
+         {
+            created_at: '2026-11-02T09:50:00Z',
+            status: 'done',
+            verdict: 'looks_good',
+            resend_reason: null,
+            decision: 'approved',
+            risk: 'green'
+         },
+         now
+      ).includes('✅ approved')
+   );
    const ping = buildMessengerPing({ facebookName: 'Ana', borrower: null, body: 'hi', startsConversation: true, incomeDoc: line });
    assert(ping.text.includes('🚨 fraud signs'));
    assertEquals(ping.keyboard.at(-1)?.[0]?.text, '📄 Income docs');
 });
 
 Deno.test('looksStuck catches "not working" in English and Taglish, not normal chat', () => {
-   for (const yes of ['Still not working', "it doesn't work", "I can't book", 'Hindi gumagana', 'ayaw ma-upload', 'nag error po', 'stuck here']) {
+   for (const yes of [
+      'Still not working',
+      "it doesn't work",
+      "I can't book",
+      'Hindi gumagana',
+      'ayaw ma-upload',
+      'nag error po',
+      'stuck here'
+   ]) {
       assert(looksStuck(yes), yes);
    }
    for (const no of ['Ok thank you', 'I try', 'Hi there', 'working po ako as VA', 'when is payday']) assert(!looksStuck(no), no);
@@ -112,7 +139,14 @@ Deno.test('looksStuck catches "not working" in English and Taglish, not normal c
 Deno.test('formatJourney says where they are', () => {
    const now = Date.parse('2026-11-23T12:00:00Z');
    const text = formatJourney(
-      { loanAccess: 'none', prescreen: 'good', callStartsAt: null, callOutcome: null, idStatus: null, incomeDoc: '📄 Proof of income · ↩️ asked to resend' },
+      {
+         loanAccess: 'none',
+         prescreen: 'good',
+         callStartsAt: null,
+         callOutcome: null,
+         idStatus: null,
+         incomeDoc: '📄 Proof of income · ↩️ asked to resend'
+      },
       now
    );
    assert(text.includes('🔒 Not approved to borrow yet'));
@@ -120,7 +154,12 @@ Deno.test('formatJourney says where they are', () => {
    assert(text.includes('📞 No call booked'));
    assert(text.includes('🪪 ID check not done'));
    assert(text.includes('asked to resend'));
-   assert(!formatJourney({ loanAccess: 'approved', prescreen: 'good', callStartsAt: null, callOutcome: null, idStatus: null, incomeDoc: null }, now).includes('📞'));
+   assert(
+      !formatJourney(
+         { loanAccess: 'approved', prescreen: 'good', callStartsAt: null, callOutcome: null, idStatus: null, incomeDoc: null },
+         now
+      ).includes('📞')
+   );
 });
 
 Deno.test('proof-of-income red label: gambling alone is not fraud signs', () => {
@@ -134,7 +173,15 @@ Deno.test('proof-of-income red label: gambling alone is not fraud signs', () => 
    assertEquals(incomeDocRedText('green', [g, other]), '');
    const now = Date.parse('2026-11-02T10:00:00Z');
    const line = formatIncomeDocStatus(
-      { created_at: '2026-11-02T09:00:00Z', status: 'done', verdict: 'needs_review', resend_reason: null, decision: null, risk: 'red', flags: [g] },
+      {
+         created_at: '2026-11-02T09:00:00Z',
+         status: 'done',
+         verdict: 'needs_review',
+         resend_reason: null,
+         decision: null,
+         risk: 'red',
+         flags: [g]
+      },
       now
    );
    assertEquals(line, '📄 Proof of income · sent 1h ago · ⚠️ needs your review · 🎰 gambling');

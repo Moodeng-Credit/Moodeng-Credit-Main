@@ -119,7 +119,15 @@ Deno.test('the video parser: unknown keys dropped, text capped, odd values to th
       quality: 'great',
       extra: 1
    });
-   assertEquals(Object.keys(r).sort(), ['people_or_customers_seen', 'place', 'quality', 'shows_work', 'tools_or_stock_seen', 'what_it_shows', 'work_kind']);
+   assertEquals(Object.keys(r).sort(), [
+      'people_or_customers_seen',
+      'place',
+      'quality',
+      'shows_work',
+      'tools_or_stock_seen',
+      'what_it_shows',
+      'work_kind'
+   ]);
    assertEquals([r.what_it_shows?.length, r.work_kind?.length], [BIZ_VIDEO_WHAT_MAX, BIZ_VIDEO_KIND_MAX]);
    assertEquals([r.tools_or_stock_seen, r.people_or_customers_seen, r.place, r.quality], [false, true, 'other', 'ok']);
    assert(bizVideoOk(r));
@@ -132,13 +140,32 @@ Deno.test('the video parser: unknown keys dropped, text capped, odd values to th
 });
 
 Deno.test('the video row: the read in addition to a person; no read tried = the row as before', () => {
-   const base = { type: 'other', photo: 'video', path: 'p.mp4', read: null, video: true, warnings: [], readOn: '2026-12-07', sha256: null, model: 'deepseek' };
+   const base = {
+      type: 'other',
+      photo: 'video',
+      path: 'p.mp4',
+      read: null,
+      video: true,
+      warnings: [],
+      readOn: '2026-12-07',
+      sha256: null,
+      model: 'deepseek'
+   };
    const before = bizEvidenceValue(base);
    assertEquals(bizEvidenceValue({ ...base, videoAi: null }), before);
    assertEquals('ai_read' in before, false);
-   const read = normalizeBizVideo({ shows_work: true, what_it_shows: 'A tricycle on a street', work_kind: 'tricycle driver', place: 'street', quality: 'ok' });
+   const read = normalizeBizVideo({
+      shows_work: true,
+      what_it_shows: 'A tricycle on a street',
+      work_kind: 'tricycle driver',
+      place: 'street',
+      quality: 'ok'
+   });
    const v = bizEvidenceValue({ ...base, videoAi: { status: 'read', read, model: 'gemini-x' } });
-   assertEquals([v.status, v.shown_in_call_needed, v.ai_read, v.ai_model, v.what_it_shows, v.model], ['sent', true, 'read', 'gemini-x', 'A tricycle on a street', null]);
+   assertEquals(
+      [v.status, v.shown_in_call_needed, v.ai_read, v.ai_model, v.what_it_shows, v.model],
+      ['sent', true, 'read', 'gemini-x', 'A tricycle on a street', null]
+   );
    // A photo never gets the video fields.
    assertEquals('ai_read' in bizEvidenceValue({ ...base, video: false, videoAi: { status: 'read', read, model: 'g' } }), false);
    // The phone: a video that does not show the work is a try; the read says nothing of what it shows.
@@ -167,7 +194,9 @@ Deno.test('every other photo prompt is byte-identical to staging before this cha
    assertEquals(hash, '76698ef08b5af0214a7f5f017de9b8d94a6a6471580e05f3c8f64722e626f4b3');
    // Without the id (as before) the goods photos' prompts are unchanged too.
    for (const id of BIZ_STOCK_PHOTOS) {
-      const ph = Object.values(BIZ_TABLE).flatMap((r) => r.photos).find((p) => p.id === id)!;
+      const ph = Object.values(BIZ_TABLE)
+         .flatMap((r) => r.photos)
+         .find((p) => p.id === id)!;
       assert(!bizSystem({ look: ph.look, numbers: ph.numbers }).includes('stock_level'));
       assert(bizSystem(ph).includes('"stock_level": "full" | "some" | "nearly_empty" | "cannot_tell"'));
       assert(bizSystem(ph).includes('when unsure, say "cannot_tell"'));
@@ -184,14 +213,39 @@ Deno.test('normalizeBiz: stock_level only for goods photos, checked, cannot_tell
    // The saved read the phone sees never carries it; the team row does.
    const read = normalizeBiz({ matches_ask: true, what_it_shows: 'Shelves', numbers: {}, stock_level: 'nearly_empty' }, shelves);
    assert(!JSON.stringify(bizIntakeRead('p', 'shelves', read)).includes('stock_level'));
-   const row = bizEvidenceValue({ type: 'sari', photo: 'shelves', path: 'p', read, warnings: [], readOn: '2026-12-07', sha256: null, model: 'm' });
+   const row = bizEvidenceValue({
+      type: 'sari',
+      photo: 'shelves',
+      path: 'p',
+      read,
+      warnings: [],
+      readOn: '2026-12-07',
+      sha256: null,
+      model: 'm'
+   });
    assertEquals(row.stock_level, 'nearly_empty');
 });
 
 Deno.test('bizEvidenceValue: a pending video read carries its start time, a finished one does not', () => {
-   const base = { type: 'other', photo: 'video', path: 'p', read: null, video: true, warnings: [], readOn: '2026-12-07', sha256: null, model: 'm' };
-   const pending = bizEvidenceValue({ ...base, videoAi: { status: 'pending', read: null, model: 'g', started_at: '2026-12-07T01:00:00.000Z' } });
-   assertEquals([pending.status, pending.ai_read, pending.started_at, pending.shown_in_call_needed], ['sent', 'pending', '2026-12-07T01:00:00.000Z', true]);
+   const base = {
+      type: 'other',
+      photo: 'video',
+      path: 'p',
+      read: null,
+      video: true,
+      warnings: [],
+      readOn: '2026-12-07',
+      sha256: null,
+      model: 'm'
+   };
+   const pending = bizEvidenceValue({
+      ...base,
+      videoAi: { status: 'pending', read: null, model: 'g', started_at: '2026-12-07T01:00:00.000Z' }
+   });
+   assertEquals(
+      [pending.status, pending.ai_read, pending.started_at, pending.shown_in_call_needed],
+      ['sent', 'pending', '2026-12-07T01:00:00.000Z', true]
+   );
    const done = bizEvidenceValue({ ...base, videoAi: { status: 'failed', read: null, model: 'g' } });
    assertEquals('started_at' in done, false);
 });

@@ -96,7 +96,9 @@ export const runIntakeRemindLater = async (svc: SupabaseClient, now = Date.now()
    if (ids.length) {
       const { data: users, error: usersError } = await svc
          .from('users')
-         .select('id, username, display_name, messenger_psid, preferred_locale, loan_access_status, account_status, is_test, ghosted_at, blocked_for_good_at')
+         .select(
+            'id, username, display_name, messenger_psid, preferred_locale, loan_access_status, account_status, is_test, ghosted_at, blocked_for_good_at'
+         )
          .in('id', ids);
       if (usersError) throw new Error(usersError.message);
       for (const u of (users ?? []) as Person[]) people.set(u.id, u);
@@ -110,7 +112,13 @@ export const runIntakeRemindLater = async (svc: SupabaseClient, now = Date.now()
          switched_off: off,
          would: due.map((r) => {
             const p = r.user_id ? (people.get(r.user_id) ?? null) : null;
-            return { pre_screening: r.id, user_id: r.user_id, due: r.intake_remind_at, skip: remindSkipReason(p), messenger: Boolean(p?.messenger_psid) };
+            return {
+               pre_screening: r.id,
+               user_id: r.user_id,
+               due: r.intake_remind_at,
+               skip: remindSkipReason(p),
+               messenger: Boolean(p?.messenger_psid)
+            };
          })
       };
    }

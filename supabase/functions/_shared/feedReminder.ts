@@ -12,7 +12,6 @@
 // The same run also calls public.pandesal_retention_sweep (migration 20261130153000): raw Pandesal-economy
 // measurement older than 90 days (screen events, game input logs, refused bakery trades) is removed, a
 // bounded batch per run. Whatever the switches say; never on a dry run; its failure never stops the reminders.
-
 import { sendMessengerMessage } from './sendpulse.ts';
 
 // deno-lint-ignore no-explicit-any

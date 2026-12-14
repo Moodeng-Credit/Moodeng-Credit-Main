@@ -66,8 +66,11 @@ select pg_temp.check('admin writes asks',
     (%2$L, 'person:other borrower', 'person', 'Other Borrower', 9000, 3, 'GCash history')
     on conflict (user_id, key) do update set kind = excluded.kind, label = excluded.label, php = excluded.php, times = excluded.times, paper = excluded.paper$q$,
     pg_temp.u(1), pg_temp.u(2))) = 'ok');
-select pg_temp.check('a borrower cannot read the table', pg_temp.try(pg_temp.u(1), 'select 1 from public.borrower_money_asks') = 'ok'
-  and (select count(*) from public.borrower_money_asks) = 5);
+select pg_temp.check('the rows are there', (select count(*) from public.borrower_money_asks) = 5);
+select pg_temp.check('a borrower reads no rows from the table, not even their own',
+  pg_temp.ask(pg_temp.u(1), 'select to_jsonb(count(*)) from public.borrower_money_asks') = '0'::jsonb);
+select pg_temp.check('an admin reads them all',
+  pg_temp.ask(pg_temp.u(9), 'select to_jsonb(count(*)) from public.borrower_money_asks') = '5'::jsonb);
 select pg_temp.check('a borrower cannot insert a row',
   pg_temp.try(pg_temp.u(1), format('insert into public.borrower_money_asks (user_id, key, kind, label, php) values (%L, %L, %L, %L, 1)', pg_temp.u(1), 'x', 'person', 'X')) = '42501');
 select pg_temp.try(pg_temp.u(1), 'update public.borrower_money_asks set answer = ''family''');

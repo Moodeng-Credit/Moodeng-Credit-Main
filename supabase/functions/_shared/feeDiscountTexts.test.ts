@@ -4,7 +4,12 @@ import { feeDiscountBorrowerPaidView, feeDiscountLenderView, feeDiscountView } f
 import { pendingAlertText } from './feeDiscountChain.ts';
 import { dailyOpenText, vaultAbsorbedAlertText } from './feeDiscountHandler.ts';
 import { describeOwed } from './loanDueTeamFeed.ts';
-import { buildLenderRepaymentEmail, buildLenderRepaymentTelegram, buildLoanNotificationEmail, buildRepaymentTeamFeedMessage } from './loanNotifications.ts';
+import {
+   buildLenderRepaymentEmail,
+   buildLenderRepaymentTelegram,
+   buildLoanNotificationEmail,
+   buildRepaymentTeamFeedMessage
+} from './loanNotifications.ts';
 import { buildTeamLoansDue } from './teamLoansDue.ts';
 
 // What each side reads about a $20 → $22 loan closed with a $1 fee discount (the borrower paid $21).
@@ -46,7 +51,11 @@ Deno.test('no discount on the loan: every "repaid" text is exactly what it is to
 
 Deno.test('the borrower\'s "repayment received" email says what THEY paid ($21) with the discount line', () => {
    for (const state of ['top_up_pending', 'sent', 'absorbed']) {
-      const { text, html } = buildLoanNotificationEmail('repayment_received', anyOf(feeDiscountBorrowerPaidView(closed(state))), anyOf(borrower));
+      const { text, html } = buildLoanNotificationEmail(
+         'repayment_received',
+         anyOf(feeDiscountBorrowerPaidView(closed(state))),
+         anyOf(borrower)
+      );
       assert(text.includes('Amount repaid: $21.00 USDC'), text);
       assert(!text.includes('Amount repaid: $22.00 USDC'));
       assert(text.includes('Fee discount for paying early: −$1.00'));
@@ -76,12 +85,23 @@ Deno.test('team texts show both sides', () => {
    assertEquals(describeOwed(open), '$22.00 (borrowed $20.00) ($21.00 from borrower + $1.00 top-up)');
    assertEquals(describeOwed(feeDiscountView(open)), '$21.00 (borrowed $20.00) + $1.00 fee-discount top-up');
    assertEquals(describeOwed(anyOf({ ...open, fee_discount_state: null })), '$22.00 (borrowed $20.00)');
-   assertEquals(describeOwed({ loan_amount: 15, total_repayment_amount: 20, repaid_amount: 15 }), '$5.00 left of $20.00 (borrowed $15.00, $15.00 paid so far)');
+   assertEquals(
+      describeOwed({ loan_amount: 15, total_repayment_amount: 20, repaid_amount: 15 }),
+      '$5.00 left of $20.00 (borrowed $15.00, $15.00 paid so far)'
+   );
 });
 
 Deno.test('the daily "loans due" card shows the top-up next to what the borrower owes', () => {
    const now = new Date('2026-12-01T03:00:00Z');
-   const row = { dueDate: '2026-12-02T00:00:00.000Z', owedUsd: 21, name: 'Test Borrower', username: null, facebookName: null, messengerContactId: null, onHold: false };
+   const row = {
+      dueDate: '2026-12-02T00:00:00.000Z',
+      owedUsd: 21,
+      name: 'Test Borrower',
+      username: null,
+      facebookName: null,
+      messengerContactId: null,
+      onHold: false
+   };
    const withNote = buildTeamLoansDue([{ ...row, note: ' + $1.00 fee-discount top-up' }], now);
    const without = buildTeamLoansDue([row], now);
    assert(JSON.stringify(withNote).includes('$21.00 left + $1.00 fee-discount top-up'), JSON.stringify(withNote));
@@ -89,8 +109,17 @@ Deno.test('the daily "loans due" card shows the top-up next to what the borrower
 });
 
 Deno.test('team alerts: pending, needs a person (with the Basescan link), vault prompts, the daily list', () => {
-   const pending = pendingAlertText({ trackingId: 'TEST-22', amount: 1, destination: '0x00000000000000000000000000000000000000aa', why: 'allowance_low' });
-   assert(pending.includes('they owe nothing more') && pending.includes('the approved amount has run out') && pending.includes('retried every hour'));
+   const pending = pendingAlertText({
+      trackingId: 'TEST-22',
+      amount: 1,
+      destination: '0x00000000000000000000000000000000000000aa',
+      why: 'allowance_low'
+   });
+   assert(
+      pending.includes('they owe nothing more') &&
+         pending.includes('the approved amount has run out') &&
+         pending.includes('retried every hour')
+   );
    const person = pendingAlertText({
       trackingId: 'TEST-22',
       amount: 1,
@@ -98,7 +127,11 @@ Deno.test('team alerts: pending, needs a person (with the Basescan link), vault 
       why: 'needs a person: nonce 5 is used but not by another known transaction',
       txHash: `0x${'ab'.repeat(32)}`
    });
-   assert(person.includes('needs a person') && person.includes(`https://basescan.org/tx/0x${'ab'.repeat(32)}`) && person.includes('Mark resolved by hand'));
+   assert(
+      person.includes('needs a person') &&
+         person.includes(`https://basescan.org/tx/0x${'ab'.repeat(32)}`) &&
+         person.includes('Mark resolved by hand')
+   );
    assert(vaultAbsorbedAlertText({ trackingId: 'TEST-22', amount: 1 }).includes('Pay vault'));
    assertEquals(dailyOpenText({ waiting: [], needsPerson: [], vault: [] }), null);
    const daily = dailyOpenText({ waiting: ['TEST-1 ($1)'], needsPerson: ['TEST-2 ($1)'], vault: ['TEST-3 ($1)'] }) ?? '';

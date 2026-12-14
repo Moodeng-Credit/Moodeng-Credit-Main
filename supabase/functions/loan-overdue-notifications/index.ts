@@ -1,32 +1,21 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-import { type ScheduleView, reminderRowCounts, reminderView } from '../_shared/repaymentSchedule.ts';
-import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
-import { withFeeDiscounts } from '../_shared/feeDiscountRows.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import {
-   isPlaceholderEmail,
    getBorrowerTelegramNotificationsEnabled,
+   isPlaceholderEmail,
    sendBorrowerLoanNotification
 } from '../_shared/borrowerNotificationDelivery.ts';
-import {
-   getLoanOutstandingAmount,
-   LoanNotificationLoan,
-   LoanNotificationRecipient
-} from '../_shared/loanNotifications.ts';
+import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
+import { withFeeDiscounts } from '../_shared/feeDiscountRows.ts';
 import { sumRemainingIdr } from '../_shared/fxRates.ts';
 import { dueDayBounds, loanTimezone, localHour, QUIET_HOURS_END, resolveTimezone } from '../_shared/loanDeadline.ts';
 import { loadBorrowerTimezones, postDueTeamFeed } from '../_shared/loanDueTeamFeed.ts';
+import { getLoanOutstandingAmount, LoanNotificationLoan, LoanNotificationRecipient } from '../_shared/loanNotifications.ts';
 import { loadPushSubscriptions } from '../_shared/pushDelivery.ts';
-import {
-   calculateTrustPointRewardDelta,
-   markLoansRepaid
-} from '../_shared/trustPointRewards.ts';
-import type {
-   TrustPointMilestoneDefinition,
-   TrustPointRewardLoan,
-   TrustPointRewardUser
-} from '../_shared/trustPointRewards.ts';
+import { reminderRowCounts, reminderView, type ScheduleView } from '../_shared/repaymentSchedule.ts';
+import { calculateTrustPointRewardDelta, markLoansRepaid } from '../_shared/trustPointRewards.ts';
+import type { TrustPointMilestoneDefinition, TrustPointRewardLoan, TrustPointRewardUser } from '../_shared/trustPointRewards.ts';
 
 const corsHeaders = {
    'Access-Control-Allow-Origin': '*',
@@ -38,8 +27,7 @@ type SupabaseClient = any;
 
 // notif_transaction_activity is selected below and gates this notification, but isn't part of the
 // shared recipient type, so declare it here.
-type BorrowerRecord = LoanNotificationRecipient &
-   TrustPointRewardUser & { id: string; notif_transaction_activity?: boolean | null };
+type BorrowerRecord = LoanNotificationRecipient & TrustPointRewardUser & { id: string; notif_transaction_activity?: boolean | null };
 type TrustPointRow = { user_id: string; points_total: number | string | null };
 type MilestoneCompletionRow = { user_id: string; milestone_id: string };
 type SentLoanNotificationRow = { loan_id: string; notification_type: OverdueStage };
@@ -102,7 +90,9 @@ const loadBorrowers = async (supabase: SupabaseClient, userIds: string[]): Promi
 
    const { data, error } = await supabase
       .from('users')
-      .select('id, username, telegram_username, email, cs, is_world_id, is_didit, chat_id, notif_transaction_activity, notif_push, messenger_psid, whatsapp_contact_id, notif_whatsapp, viber_number, notif_viber, market, preferred_locale')
+      .select(
+         'id, username, telegram_username, email, cs, is_world_id, is_didit, chat_id, notif_transaction_activity, notif_push, messenger_psid, whatsapp_contact_id, notif_whatsapp, viber_number, notif_viber, market, preferred_locale'
+      )
       .in('id', userIds);
 
    if (error || !data) {
@@ -133,10 +123,7 @@ const loadBorrowers = async (supabase: SupabaseClient, userIds: string[]): Promi
    );
 };
 
-const loadTrustPointRewardContext = async (
-   supabase: SupabaseClient,
-   userIds: string[]
-): Promise<TrustPointRewardContext> => {
+const loadTrustPointRewardContext = async (supabase: SupabaseClient, userIds: string[]): Promise<TrustPointRewardContext> => {
    if (!userIds.length) {
       return {
          loansByBorrowerId: new Map(),
@@ -230,7 +217,11 @@ const loadSentStagesByLoanId = async (
    return sent;
 };
 
-const recordOverdueNotifications = async (supabase: SupabaseClient, borrowerId: string, rows: Array<{ loanId: string; stage: OverdueStage }>) => {
+const recordOverdueNotifications = async (
+   supabase: SupabaseClient,
+   borrowerId: string,
+   rows: Array<{ loanId: string; stage: OverdueStage }>
+) => {
    if (!rows.length) {
       return;
    }
@@ -306,9 +297,7 @@ serve(async (req) => {
    // loan's next payment, instead of in this query.
    const { data: loanRows, error } = await supabase
       .from('loans')
-      .select(
-         '*' /* the fee discount is merged on below (loan_fee_discounts) */
-      )
+      .select('*' /* the fee discount is merged on below (loan_fee_discounts) */)
       .eq('loan_status', 'Lent')
       .in('repayment_status', ['Unpaid', 'Partial'])
       // Test loans don't get borrower reminders or team posts.
@@ -361,7 +350,15 @@ serve(async (req) => {
       // One borrower's failed send must not stop the run for everyone after them (or the team post).
       try {
          const borrower = borrowers.get(borrowerId);
-         if (!borrower || ((!borrower.email || isPlaceholderEmail(borrower.email)) && !borrower.chat_id && !borrower.messenger_psid && !borrower.whatsapp_contact_id && !borrower.viber_number && !pushableBorrowerIds.has(borrowerId))) {
+         if (
+            !borrower ||
+            ((!borrower.email || isPlaceholderEmail(borrower.email)) &&
+               !borrower.chat_id &&
+               !borrower.messenger_psid &&
+               !borrower.whatsapp_contact_id &&
+               !borrower.viber_number &&
+               !pushableBorrowerIds.has(borrowerId))
+         ) {
             continue;
          }
 
@@ -371,9 +368,16 @@ serve(async (req) => {
          }
 
          const loanIds = borrowerLoans.map((loan) => loan.id);
-         const countAfterByLoanId = new Map(borrowerLoans.map((loan) => [loan.id, (loan as ScheduleView<typeof loan>).overdue_count_after]));
+         const countAfterByLoanId = new Map(
+            borrowerLoans.map((loan) => [loan.id, (loan as ScheduleView<typeof loan>).overdue_count_after])
+         );
          const sentStages = await loadSentStagesByLoanId(supabase, { loanIds, userId: borrower.id, countAfterByLoanId });
-         const stageByLoanId = new Map(borrowerLoans.map((loan) => [loan.id, getOverdueStage(referenceDate, deadlineByLoanId.get(loan.id)?.toISOString() ?? loan.due_date ?? null)]));
+         const stageByLoanId = new Map(
+            borrowerLoans.map((loan) => [
+               loan.id,
+               getOverdueStage(referenceDate, deadlineByLoanId.get(loan.id)?.toISOString() ?? loan.due_date ?? null)
+            ])
+         );
          const pendingLoans = borrowerLoans.filter((loan) => !sentStages.get(loan.id)?.has(stageByLoanId.get(loan.id)!));
 
          if (!pendingLoans.length) {
@@ -427,7 +431,14 @@ serve(async (req) => {
             }
          );
 
-         if (!delivery.emailSent && !delivery.telegramSent && !delivery.pushSent && !delivery.messengerSent && !delivery.whatsappSent && !delivery.viberQueued) {
+         if (
+            !delivery.emailSent &&
+            !delivery.telegramSent &&
+            !delivery.pushSent &&
+            !delivery.messengerSent &&
+            !delivery.whatsappSent &&
+            !delivery.viberQueued
+         ) {
             continue;
          }
 

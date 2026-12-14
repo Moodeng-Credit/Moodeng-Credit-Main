@@ -3,10 +3,12 @@
 import { act, createElement } from 'react';
 
 import { createRoot, type Root } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { askRows } from '@/app/admin/scorecard/moneyAsks';
 import { buildMoneyGoes } from '@/app/admin/scorecard/moneyGoes';
+import { MoneyGoesBlock } from '@/app/admin/scorecard/MoneyGoesBlock';
 import { nextAsk, parseWhoFacts, WHO_ANSWERS, WHO_OFF, type WhoAsk, whoOptions, whoQuestion } from '@/lib/moneyGoes/whoIsThis';
 import { WhoIsThisView } from '@/views/dashboard-v2/components/WhoIsThisCard';
 
@@ -101,6 +103,41 @@ describe('the card', () => {
       expect(container.firstChild).toBeNull();
       show(null, true);
       expect(container.querySelector('[data-testid="who-thanks"]')?.textContent).toBe('Thank you!');
+   });
+});
+
+describe('the team sees what they said', () => {
+   const goes = () =>
+      buildMoneyGoes({
+         docs: [
+            {
+               created_at: '2026-12-01T00:00:00.000Z',
+               doc_type: 'gcash_history',
+               extracted: {
+                  transactions: [
+                     ['Transfer from 09171112222 to 09183334444', -3000],
+                     ['Transfer from 09171112222 to 09183334444', -3500],
+                     ['Sent GCash to MariBank', -4000],
+                     ['Payment to GLoan', -2000],
+                     ['Transfer to Tiny Amount', -50],
+                     ['Bills Payment to Meralco', -1200]
+                  ].map(([description, amount]) => ({ description, amount, date: '2026-11-10' }))
+               }
+            }
+         ]
+      });
+
+   it('an answered recipient shows "They said", the others still say ask', () => {
+      const g = goes();
+      if (!g) throw new Error('no money picture');
+      const html = renderToStaticMarkup(
+         createElement(MoneyGoesBlock, { goes: g, said: new Map([['person:9183334444', 'family' as const]]) })
+      );
+      expect(html).toContain('They said: family');
+      expect(html.match(/Ask who this is/g)).toHaveLength(1);
+      const plain = renderToStaticMarkup(createElement(MoneyGoesBlock, { goes: g }));
+      expect(plain).not.toContain('They said');
+      expect(plain.match(/Ask who this is/g)).toHaveLength(2);
    });
 });
 

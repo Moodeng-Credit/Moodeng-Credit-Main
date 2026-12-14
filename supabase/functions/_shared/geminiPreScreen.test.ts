@@ -81,7 +81,10 @@ Deno.test('lyingDown: any counted clip, not the job video', () => {
 });
 
 Deno.test('settingIssues: a messy room they did not bother about costs points', () => {
-   assertEquals(settingCut({ a: toClipCheck({ messy: true, place: 'indoors' }) }), { points: 4, reasons: ["messy room they didn't bother about"] });
+   assertEquals(settingCut({ a: toClipCheck({ messy: true, place: 'indoors' }) }), {
+      points: 4,
+      reasons: ["messy room they didn't bother about"]
+   });
    assertEquals(settingIssues(toClipCheck({ messy: false, place: 'indoors' })), []);
 });
 
@@ -111,7 +114,11 @@ const stubGemini = async (replies: string[], run: (sent: Sent[]) => Promise<void
    }
 };
 const intro = { id: 'intro', text: 'Introduce yourself in English.' };
-const good = JSON.stringify({ answers: [{ q: 'intro', transcript: 'Hi, my name is Ana.', seen: null, score: 8, note: 'ok' }], flags: [], summary: 's' });
+const good = JSON.stringify({
+   answers: [{ q: 'intro', transcript: 'Hi, my name is Ana.', seen: null, score: 8, note: 'ok' }],
+   flags: [],
+   summary: 's'
+});
 
 Deno.test('gradeWithGemini: an intro with only its sound (video never uploaded) is sent as audio and heard', async () => {
    await stubGemini([good], async (sent) => {
@@ -124,7 +131,10 @@ Deno.test('gradeWithGemini: an intro with only its sound (video never uploaded) 
       });
       assertEquals(r.transcripts.intro, 'Hi, my name is Ana.');
       assertEquals(r.seen.intro, null);
-      assertEquals(sent[0].parts.some((p) => p.inlineData?.mimeType === 'audio/wav'), true);
+      assertEquals(
+         sent[0].parts.some((p) => p.inlineData?.mimeType === 'audio/wav'),
+         true
+      );
       assertEquals(sent[0].parts[0].text?.includes('sound only'), true);
    });
 });

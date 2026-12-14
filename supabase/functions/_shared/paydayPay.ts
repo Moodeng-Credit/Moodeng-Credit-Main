@@ -54,7 +54,13 @@ export const paydayPayPhp = (
 ): number | null => {
    const dated = rows.filter((r) => r.amount > 0 && ISO.test(String(r.date ?? '')));
    const start = from && ISO.test(from) ? from.slice(0, 10) : dated.map((r) => r.date.slice(0, 10)).sort()[0];
-   const end = to && ISO.test(to) ? to.slice(0, 10) : dated.map((r) => r.date.slice(0, 10)).sort().at(-1);
+   const end =
+      to && ISO.test(to)
+         ? to.slice(0, 10)
+         : dated
+              .map((r) => r.date.slice(0, 10))
+              .sort()
+              .at(-1);
    if (!start || !end) return null;
    const startMs = Date.parse(start);
    const endMs = Date.parse(end);

@@ -260,7 +260,10 @@ Deno.test('a video that does not show the work: a try for the phone (unreadable)
    const saved = r.rpcs.find((x) => x.fn === 'intake_save_read')!.args as { p_read: Record<string, unknown> };
    assertEquals([saved.p_read.status, saved.p_read.readable], ['unreadable', false]);
    const row = r.upserts.at(-1) as { value: Record<string, unknown> };
-   assertEquals([row.value.ai_read, (row.value.video_read as { quality: string }).quality, row.value.shown_in_call_needed], ['not_ok', 'too_dark', true]);
+   assertEquals(
+      [row.value.ai_read, (row.value.video_read as { quality: string }).quality, row.value.shown_in_call_needed],
+      ['not_ok', 'too_dark', true]
+   );
 });
 
 Deno.test('the video read fails (an API error): the upload stands, the row says failed, the card goes on as before', async () => {
@@ -268,7 +271,10 @@ Deno.test('the video read fails (an API error): the upload stands, the row says 
    const saved = r.rpcs.find((x) => x.fn === 'intake_save_read')!.args as { p_read: Record<string, unknown> };
    assertEquals([saved.p_read.status, saved.p_read.readable], ['read', true]);
    const row = r.upserts.at(-1) as { value: Record<string, unknown> };
-   assertEquals([row.value.status, row.value.ai_read, row.value.shown_in_call_needed, 'video_read' in row.value], ['sent', 'failed', true, false]);
+   assertEquals(
+      [row.value.status, row.value.ai_read, row.value.shown_in_call_needed, 'video_read' in row.value],
+      ['sent', 'failed', true, false]
+   );
 });
 
 Deno.test('no Gemini key: the row and the read are exactly as before (no ai fields)', async () => {
@@ -285,13 +291,10 @@ Deno.test('the video read: the row is written first with ai_read pending and a s
    const r = await runVideo(VIDEO_OK);
    assertEquals(r.order, ['upsert:pending', 'intake_save_read', 'upsert:read']);
    const first = r.upserts[0] as { key: string; source: string; value: Record<string, unknown> };
-   assertEquals([first.key, first.source, first.value.status, first.value.ai_read, first.value.shown_in_call_needed], [
-      'business:photo:0',
-      'system',
-      'sent',
-      'pending',
-      true
-   ]);
+   assertEquals(
+      [first.key, first.source, first.value.status, first.value.ai_read, first.value.shown_in_call_needed],
+      ['business:photo:0', 'system', 'sent', 'pending', true]
+   );
    assertEquals(first.value.path, `${TOKEN}/intake-biz0-1.mp4`);
    assert(Date.parse(String(first.value.started_at)) >= before - 1000);
    assertEquals('video_read' in first.value, false);
@@ -322,7 +325,9 @@ Deno.test('the video read is done but saving it fails: the pending row is still 
    const f = fakeSvc({ type: 'other', mime: 'video/mp4', geminiKey: 'gemini-test-key', saveError: true });
    const realFetch = globalThis.fetch;
    globalThis.fetch = (async () =>
-      new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(VIDEO_OK) }] } }] }), { status: 200 })) as typeof fetch;
+      new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(VIDEO_OK) }] } }] }), {
+         status: 200
+      })) as typeof fetch;
    try {
       await readIntakeUpload(f.svc as never, USER, TOKEN, 'biz0', [`${TOKEN}/intake-biz0-1.mp4`], 'deepseek-key');
       assertEquals(f.order, ['upsert:pending', 'intake_save_read', 'upsert:read']);
@@ -337,9 +342,14 @@ Deno.test('a photo (not the video) never gets a pending row; a failed save write
    const f = fakeSvc({ saveError: true });
    const realFetch = globalThis.fetch;
    globalThis.fetch = (async () =>
-      new Response(JSON.stringify({ choices: [{ message: { content: '{"matches_ask":true,"what_it_shows":"x","numbers":{}}' }, finish_reason: 'stop' }] }), {
-         status: 200
-      })) as typeof fetch;
+      new Response(
+         JSON.stringify({
+            choices: [{ message: { content: '{"matches_ask":true,"what_it_shows":"x","numbers":{}}' }, finish_reason: 'stop' }]
+         }),
+         {
+            status: 200
+         }
+      )) as typeof fetch;
    try {
       await readIntakeUpload(f.svc as never, USER, TOKEN, 'biz0', [`${TOKEN}/intake-biz0-1.png`], 'k');
       assertEquals(f.order, ['intake_save_read']);
@@ -350,7 +360,12 @@ Deno.test('a photo (not the video) never gets a pending row; a failed save write
 
 // ── Gap fix: how full the shelves look (goods photos only, team row only) ─────────────────────────────────────
 Deno.test('a sari-sari shelves photo: the prompt asks for stock_level, the team row has it, the saved read does not', async () => {
-   const r = await run({ type: 'sari' }, 'biz0', { matches_ask: true, what_it_shows: 'Store shelves, mostly empty', numbers: {}, stock_level: 'nearly_empty' });
+   const r = await run({ type: 'sari' }, 'biz0', {
+      matches_ask: true,
+      what_it_shows: 'Store shelves, mostly empty',
+      numbers: {},
+      stock_level: 'nearly_empty'
+   });
    assert(r.systems[0].includes('"stock_level": "full" | "some" | "nearly_empty" | "cannot_tell"'));
    assert(r.systems[0].includes('Judge only what is visible'));
    const row = r.upserts.at(-1) as { value: Record<string, unknown> };
@@ -360,7 +375,12 @@ Deno.test('a sari-sari shelves photo: the prompt asks for stock_level, the team 
 });
 
 Deno.test('a photo that is not a goods photo: no stock_level in its prompt or its row, even if the model sends one', async () => {
-   const r = await run({}, 'biz0', { matches_ask: true, what_it_shows: 'A dashboard', numbers: { orders_total: 18500 }, stock_level: 'nearly_empty' });
+   const r = await run({}, 'biz0', {
+      matches_ask: true,
+      what_it_shows: 'A dashboard',
+      numbers: { orders_total: 18500 },
+      stock_level: 'nearly_empty'
+   });
    assert(!r.systems[0].includes('stock_level'));
    assertEquals('stock_level' in (r.upserts.at(-1) as { value: Record<string, unknown> }).value, false);
 });

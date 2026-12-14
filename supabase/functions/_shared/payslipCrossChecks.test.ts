@@ -1,6 +1,19 @@
 import { assert, assertEquals, assertNotEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { buildSections, computeMetrics, type Extracted, FLAG_ONLY, hasHistoryForPayday, idKeys, payslipProofQuestions, riskOf, salaryCheck, salaryFlags, scoreOf, verdictOf } from './incomeDocs.ts';
+import {
+   buildSections,
+   computeMetrics,
+   type Extracted,
+   FLAG_ONLY,
+   hasHistoryForPayday,
+   idKeys,
+   payslipProofQuestions,
+   riskOf,
+   salaryCheck,
+   salaryFlags,
+   scoreOf,
+   verdictOf
+} from './incomeDocs.ts';
 
 // Made-up documents; no real borrower data.
 const payslip = (net = 8000, end = '2026-10-31'): Extracted => ({
@@ -49,9 +62,18 @@ Deno.test('salary not landed: only flagged when the history covers payday', () =
 
 Deno.test('salary check works either way round and one landing is enough', () => {
    const hist = gcash([['2026-11-02', 8000]]);
-   assertEquals(salaryFlags(payslip(), [hist]).map((f) => f.code), ['salary_landed']);
-   assertEquals(salaryFlags(hist, [payslip()]).map((f) => f.code), ['salary_landed']);
-   assertEquals(salaryFlags(payslip(), [gcash([['2026-10-05', 1]]), hist]).map((f) => f.code), ['salary_landed']);
+   assertEquals(
+      salaryFlags(payslip(), [hist]).map((f) => f.code),
+      ['salary_landed']
+   );
+   assertEquals(
+      salaryFlags(hist, [payslip()]).map((f) => f.code),
+      ['salary_landed']
+   );
+   assertEquals(
+      salaryFlags(payslip(), [gcash([['2026-10-05', 1]]), hist]).map((f) => f.code),
+      ['salary_landed']
+   );
    assertEquals(salaryFlags(payslip(), []), []);
 });
 
@@ -76,11 +98,14 @@ Deno.test('new flags are team-only: shown on the checks, but risk, score and ver
 Deno.test('payslip asks for a history only when none covers payday', () => {
    assert(!hasHistoryForPayday(payslip(), []));
    assert(hasHistoryForPayday(payslip(), [gcash([['2026-11-02', 8000]])]));
-   assertEquals(payslipProofQuestions('Philippines', { askHistory: true }).map((q) => [q.id, q.kind]), [
-      ['p1', 'text'],
-      ['p2', 'photo'],
-      ['p3', 'file']
-   ]);
+   assertEquals(
+      payslipProofQuestions('Philippines', { askHistory: true }).map((q) => [q.id, q.kind]),
+      [
+         ['p1', 'text'],
+         ['p2', 'photo'],
+         ['p3', 'file']
+      ]
+   );
    assertEquals(payslipProofQuestions('Philippines').length, 2);
 });
 
@@ -90,14 +115,36 @@ Deno.test('ID numbers: same number however it is printed = same hash; junk is sk
    assertEquals(a, b);
    assertEquals(a.length, 1);
    assertNotEquals(await idKeys([{ type: 'tin', value: '0123456789' }]), a);
-   assertEquals(await idKeys([{ type: 'sss', value: '1234' }, { type: 'passport', value: '123456789' }, { type: 'tin', value: '000000000' }]), []);
-   assertEquals((await idKeys([{ type: 'Pag-IBIG', value: '1234-5678-9012' }, { type: 'hdmf', value: '123456789012' }])).length, 1);
+   assertEquals(
+      await idKeys([
+         { type: 'sss', value: '1234' },
+         { type: 'passport', value: '123456789' },
+         { type: 'tin', value: '000000000' }
+      ]),
+      []
+   );
+   assertEquals(
+      (
+         await idKeys([
+            { type: 'Pag-IBIG', value: '1234-5678-9012' },
+            { type: 'hdmf', value: '123456789012' }
+         ])
+      ).length,
+      1
+   );
 });
 
 Deno.test('the same ID on another account is a red flag under Not used by another account', async () => {
    const { runChecks } = await import('./incomeDocs.ts');
    const doc = payslip();
-   const flags = runChecks(doc, computeMetrics(doc), { pdfs: [], duplicateOf: [], idMatches: 2, kycName: 'Juan Dela Cruz', statedMonthlyIncome: null, loan: null });
+   const flags = runChecks(doc, computeMetrics(doc), {
+      pdfs: [],
+      duplicateOf: [],
+      idMatches: 2,
+      kycName: 'Juan Dela Cruz',
+      statedMonthlyIncome: null,
+      loan: null
+   });
    assertEquals(flags.find((f) => f.code === 'same_id_other_account')?.severity, 'red');
    assertEquals(buildSections(flags, { ok: true }).find((c) => c.key === 'unique')?.status, 'fail');
 });

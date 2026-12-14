@@ -1,13 +1,12 @@
 // Reads the loans for the team "Loans due" list (_shared/teamLoansDue.ts builds the text). Used by the
 // daily 09:00 list (loan-weekly-digest, event 'team_due') and by the re-post after a repayment
 // (loan-repayment-received-notification), so both always show the same rows.
-
 import { feeDiscountTeamNote, feeDiscountView } from './feeDiscountAmount.ts';
 import { withFeeDiscounts } from './feeDiscountRows.ts';
 import { getLoanOutstandingAmount } from './loanNotifications.ts';
 import { nextMilestone, parseRepaymentSchedule } from './repaymentSchedule.ts';
-import { sendTelegramMessage } from './telegram.ts';
 import { bangkokDay, buildTeamLoansDue, type TeamDueLoan, UPCOMING_DAYS } from './teamLoansDue.ts';
+import { sendTelegramMessage } from './telegram.ts';
 
 type SupabaseClient = any;
 
@@ -68,7 +67,9 @@ export const loadTeamDueRows = async (supabase: SupabaseClient, now: Date): Prom
 export const wasOnDueList = (loan: { due_date?: string | null; repayment_schedule?: unknown }, now: Date) => {
    const horizon = bangkokDay(now).start.getTime() + UPCOMING_DAYS * DAY_MS;
    const schedule = parseRepaymentSchedule(loan.repayment_schedule);
-   const dates = [loan.due_date ?? null, ...(schedule ?? []).map((part: { due: string }) => `${part.due}T00:00:00.000Z`)].filter(Boolean) as string[];
+   const dates = [loan.due_date ?? null, ...(schedule ?? []).map((part: { due: string }) => `${part.due}T00:00:00.000Z`)].filter(
+      Boolean
+   ) as string[];
    return dates.some((date) => Date.parse(date) < horizon);
 };
 
@@ -79,14 +80,24 @@ export const wasOnDueList = (loan: { due_date?: string | null; repayment_schedul
  */
 export const postTeamDueAfterRepay = async (
    supabase: SupabaseClient,
-   loan: { id: string; is_test?: boolean | null; due_date?: string | null; repayment_schedule?: unknown; repaid_amount?: unknown; total_repayment_amount?: unknown },
+   loan: {
+      id: string;
+      is_test?: boolean | null;
+      due_date?: string | null;
+      repayment_schedule?: unknown;
+      repaid_amount?: unknown;
+      total_repayment_amount?: unknown;
+   },
    borrower: { username?: string | null; display_name?: string | null },
    now = new Date()
 ): Promise<string> => {
    try {
       if (loan.is_test) return 'test loan';
       if (!wasOnDueList(loan, now)) return 'not on the list';
-      const { data: settings } = await supabase.from('telegram_bot_settings').select('key, value').in('key', ['loans_due_chat_id', 'loans_due_after_repay']);
+      const { data: settings } = await supabase
+         .from('telegram_bot_settings')
+         .select('key, value')
+         .in('key', ['loans_due_chat_id', 'loans_due_after_repay']);
       const setting = (key: string) => (settings ?? []).find((row: { key: string }) => row.key === key)?.value as string | undefined;
       if (setting('loans_due_after_repay') === 'false') return 'switch off';
       const chatId = setting('loans_due_chat_id');

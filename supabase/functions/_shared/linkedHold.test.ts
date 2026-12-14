@@ -26,7 +26,15 @@ Deno.test('hold line names the link and the record', () => {
       '@first — same home internet (1 loan, 0 repaid on time)'
    );
    assertEquals(
-      holdLine({ user_id: 'bbbbbbbb-2', username: null, via: ['same phone/device', 'same WhatsApp number'], funded: 3, on_time: 2, late: 1, overdue: true }),
+      holdLine({
+         user_id: 'bbbbbbbb-2',
+         username: null,
+         via: ['same phone/device', 'same WhatsApp number'],
+         funded: 3,
+         on_time: 2,
+         late: 1,
+         overdue: true
+      }),
       'bbbbbbbb — same phone/device, same WhatsApp number (3 loans, 2 repaid on time, 1 late, one past due now)'
    );
 });

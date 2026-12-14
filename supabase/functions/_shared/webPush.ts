@@ -101,7 +101,11 @@ export const getVapidKeysFromEnv = (): VapidKeys | null => {
    return { publicKey, privateKey, subject };
 };
 
-const stripWrapping = (value: string) => value.trim().replace(/^['"`]+|['"`]+$/g, '').trim();
+const stripWrapping = (value: string) =>
+   value
+      .trim()
+      .replace(/^['"`]+|['"`]+$/g, '')
+      .trim();
 
 const hexToBytes = (hex: string): Bytes => {
    const bytes = new Uint8Array(hex.length / 2);
@@ -191,9 +195,7 @@ const importVapidSigningKey = async (keys: VapidKeys): Promise<CryptoKey> => {
 
    const privateKeyBytes = parseVapidPrivateKey(keys.privateKey);
    if (!privateKeyBytes) {
-      throw new Error(
-         `VAPID_PRIVATE_KEY must be a 32-byte P-256 scalar in base64url (got ${describeKeyShape(keys.privateKey)}).`
-      );
+      throw new Error(`VAPID_PRIVATE_KEY must be a 32-byte P-256 scalar in base64url (got ${describeKeyShape(keys.privateKey)}).`);
    }
 
    return crypto.subtle.importKey(
@@ -238,9 +240,7 @@ const buildVapidAuthorization = async (endpoint: string, keys: VapidKeys): Promi
 
    const signingKey = await importVapidSigningKey(keys);
    // WebCrypto returns the raw r||s pair, which is exactly the JWS ES256 form.
-   const signature = new Uint8Array(
-      await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, signingKey, encoder.encode(signingInput))
-   );
+   const signature = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, signingKey, encoder.encode(signingInput)));
 
    const token = `${signingInput}.${bytesToBase64Url(signature)}`;
    vapidTokenCache.set(audience, { token, expiresAt });
@@ -259,18 +259,10 @@ const encryptPayload = async (subscription: PushSubscriptionKeys, payload: strin
    const clientPublicKey = base64UrlToBytes(subscription.p256dh);
    const clientAuthSecret = base64UrlToBytes(subscription.auth);
 
-   const serverKeyPair = (await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, [
-      'deriveBits'
-   ])) as CryptoKeyPair;
+   const serverKeyPair = (await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits'])) as CryptoKeyPair;
    const serverPublicKey = new Uint8Array(await crypto.subtle.exportKey('raw', serverKeyPair.publicKey));
 
-   const importedClientKey = await crypto.subtle.importKey(
-      'raw',
-      clientPublicKey,
-      { name: 'ECDH', namedCurve: 'P-256' },
-      false,
-      []
-   );
+   const importedClientKey = await crypto.subtle.importKey('raw', clientPublicKey, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
    const sharedSecret = new Uint8Array(
       await crypto.subtle.deriveBits({ name: 'ECDH', public: importedClientKey }, serverKeyPair.privateKey, 256)
    );

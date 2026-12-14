@@ -103,15 +103,14 @@ export const learnInput = (rows: RefusalRow[], lessons: LessonRow[], now = Date.
       people: new Set(rows.map((r) => r.who)).size,
       groups: out,
       // Retired ones too: the team (or the numbers) said no, so they must not come back reworded.
-      lessons_now: lessons
-         .map((l) => ({
-            id: l.id,
-            area: l.area,
-            status: l.status === 'retired' ? 'retired: do not propose this again' : l.status,
-            lesson: l.lesson,
-            times_used: rows.filter((r) => r.lesson_id === l.id).length,
-            came_back_after: rows.filter((r) => r.lesson_id === l.id && r.came_back).length
-         }))
+      lessons_now: lessons.map((l) => ({
+         id: l.id,
+         area: l.area,
+         status: l.status === 'retired' ? 'retired: do not propose this again' : l.status,
+         lesson: l.lesson,
+         times_used: rows.filter((r) => r.lesson_id === l.id).length,
+         came_back_after: rows.filter((r) => r.lesson_id === l.id && r.came_back).length
+      }))
    };
 };
 
@@ -140,7 +139,8 @@ Rules:
 Reply with JSON only: {"wording":[{"pattern":"","match":[""],"what":{"en":"","fil":"","id":""},"send":{"en":"","fil":"","id":""},"people":0,"why":""}],"rules":[{"lesson":"","people":0,"why":""}],"retire":[{"id":"","why":""}],"note":""}`;
 
 // A borrower-facing line the AI wrote: short, plain, and nothing a lender must not promise or ask for.
-const BAD_LINE = /https?:|www\.|\.com|\.app|@|[₱$€£]|\d{3,}|approv|guarantee|\bloan|\blimit|\bpassword|\bpin\b|\botp\b|\bmpin\b|\bcode\b|pay(ment)? to|send money|transfer to|pinjam|utang|aprub/i;
+const BAD_LINE =
+   /https?:|www\.|\.com|\.app|@|[₱$€£]|\d{3,}|approv|guarantee|\bloan|\blimit|\bpassword|\bpin\b|\botp\b|\bmpin\b|\bcode\b|pay(ment)? to|send money|transfer to|pinjam|utang|aprub/i;
 const cleanLine = (v: unknown, max: number): string | null => {
    const s = typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '';
    return s.length >= 8 && s.length <= max && !BAD_LINE.test(s) ? s : null;
@@ -153,7 +153,8 @@ const sayOf = (v: unknown, max: number): Say | null => {
    return en && fil && id ? { en, fil, id } : null;
 };
 // Phrases so common they would catch every refusal.
-const TOO_BROAD = /^(not proof|proof of income|transaction|transactions|history|screen|screenshot|receipt|photo|income|gcash|maya|balance|no history|not a transaction history)$/;
+const TOO_BROAD =
+   /^(not proof|proof of income|transaction|transactions|history|screen|screenshot|receipt|photo|income|gcash|maya|balance|no history|not a transaction history)$/;
 const matchOf = (v: unknown): string[] =>
    [...new Set((Array.isArray(v) ? v : []).map((x) => (typeof x === 'string' ? x.toLowerCase().replace(/\s+/g, ' ').trim() : '')))]
       .filter((p) => p.length >= 6 && p.length <= 60 && !TOO_BROAD.test(p) && !/\d/.test(p))
@@ -164,7 +165,9 @@ const VAGUE_KINDS = new Set<DocKind>(['home', 'other']);
 
 /** Does a live lesson apply to this reader's reason? First match wins (newest first). Pure. */
 export const lessonFor = (reason: string | null | undefined, lessons: WordingLesson[]): WordingLesson | null => {
-   const r = String(reason ?? '').toLowerCase().replace(/\s+/g, ' ');
+   const r = String(reason ?? '')
+      .toLowerCase()
+      .replace(/\s+/g, ' ');
    return lessons.find((l) => l.match.some((p) => r.includes(p))) ?? null;
 };
 
@@ -325,14 +328,24 @@ export const runUploadLearn = async (svc: SupabaseClient, opts: { dry?: boolean;
          source: 'daily',
          decided_at: new Date().toISOString()
       })),
-      ...proposals.rules.map((x) => ({ area: 'proof_rule', lesson: x.lesson, evidence: { people: x.people, why: x.why, day }, status: 'proposed', source: 'daily' }))
+      ...proposals.rules.map((x) => ({
+         area: 'proof_rule',
+         lesson: x.lesson,
+         evidence: { people: x.people, why: x.why, day },
+         status: 'proposed',
+         source: 'daily'
+      }))
    ];
    if (inserts.length) {
       const { error: insertError } = await svc.from('ai_brain_lessons').insert(inserts);
       if (insertError) throw new Error(insertError.message);
    }
    for (const x of proposals.retire) {
-      await svc.from('ai_brain_lessons').update({ status: 'retired', decided_at: new Date().toISOString() }).eq('id', x.id).eq('area', 'upload_wording');
+      await svc
+         .from('ai_brain_lessons')
+         .update({ status: 'retired', decided_at: new Date().toISOString() })
+         .eq('id', x.id)
+         .eq('area', 'upload_wording');
    }
    let posted = false;
    if (message) {
@@ -350,9 +363,20 @@ export const loadWordingLessons = async (svc: SupabaseClient): Promise<WordingLe
    try {
       const [{ data: sw }, { data }] = await Promise.all([
          svc.from('telegram_bot_settings').select('value').eq('key', 'upload_lessons_apply').maybeSingle(),
-         svc.from('ai_brain_lessons').select('id, evidence').eq('area', 'upload_wording').eq('status', 'live').order('created_at', { ascending: false }).limit(MAX_LIVE_WORDING)
+         svc
+            .from('ai_brain_lessons')
+            .select('id, evidence')
+            .eq('area', 'upload_wording')
+            .eq('status', 'live')
+            .order('created_at', { ascending: false })
+            .limit(MAX_LIVE_WORDING)
       ]);
-      if (String((sw as { value?: string } | null)?.value ?? 'on').trim().toLowerCase() === 'off') return [];
+      if (
+         String((sw as { value?: string } | null)?.value ?? 'on')
+            .trim()
+            .toLowerCase() === 'off'
+      )
+         return [];
       return ((data ?? []) as Array<{ id: string; evidence: unknown }>).map(wordingOf).filter((l): l is WordingLesson => Boolean(l));
    } catch {
       return [];
@@ -362,7 +386,14 @@ export const loadWordingLessons = async (svc: SupabaseClient): Promise<WordingLe
 /** One refused Messenger send, for tomorrow's learning. Never throws. */
 export const logRefusal = async (
    svc: SupabaseClient,
-   row: { userId: string; unasked: boolean; reason: string; files: number; told: 'why' | 'lesson' | 'thanks' | 'none'; lessonId?: string | null }
+   row: {
+      userId: string;
+      unasked: boolean;
+      reason: string;
+      files: number;
+      told: 'why' | 'lesson' | 'thanks' | 'none';
+      lessonId?: string | null;
+   }
 ) => {
    try {
       const kind: DocKind = docKindOf('other', row.reason);

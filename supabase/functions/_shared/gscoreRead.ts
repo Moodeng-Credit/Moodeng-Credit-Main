@@ -74,9 +74,15 @@ export const gscoreEvidenceValue = (g: GscoreRead | null): Record<string, unknow
  * Is evidence_signup on for this person? The same rule as app_private.evidence_switch_on (migration
  * 20261207100000): 'on' = everyone, 'test' = the listed users.id (spaces and letter case ignored), else off. Pure.
  */
-export const evidenceSignupOn = (value: string | null | undefined, testIds: string | null | undefined, userId: string | null | undefined): boolean => {
+export const evidenceSignupOn = (
+   value: string | null | undefined,
+   testIds: string | null | undefined,
+   userId: string | null | undefined
+): boolean => {
    if (!userId) return false;
-   const v = String(value ?? '').trim().toLowerCase();
+   const v = String(value ?? '')
+      .trim()
+      .toLowerCase();
    if (v === 'on') return true;
    if (v !== 'test') return false;
    return String(testIds ?? '')

@@ -12,7 +12,6 @@
 //   SENDPULSE_API_KEY                        — a static "sp_apikey_…" key, sent as the Bearer token; or
 //   SENDPULSE_API_ID + SENDPULSE_API_SECRET  — OAuth client credentials, exchanged for an hour-long token.
 // Unset → every call is a no-op returning { ok: false, reason: 'not_configured' }. Never throws.
-
 import { alertSendPulseTariff } from './billingAlerts.ts';
 import { isMetaPsid } from './metaInbound.ts';
 
@@ -776,17 +775,15 @@ export const listWhatsAppMessages = async (contactId: string, size = 100, withRa
    const res = await waCall<Raw[]>('GET', `/chats/messages?contact_id=${encodeURIComponent(contactId)}&size=${size}&order=desc`);
    if (!res.ok) return res;
    const msgs = (Array.isArray(res.data) ? res.data : [])
-      .map(
-         (m: Raw): WhatsAppThreadMessage => ({
-            id: String(m?.id ?? ''),
-            direction: Number(m?.direction ?? 0),
-            type: String(m?.type ?? ''),
-            text: whatsAppMessageText(m?.type, m?.data),
-            status: m?.status ?? null,
-            createdAt: m?.created_at ?? null,
-            ...(withRaw ? { raw: m } : {})
-         })
-      )
+      .map((m: Raw): WhatsAppThreadMessage => ({
+         id: String(m?.id ?? ''),
+         direction: Number(m?.direction ?? 0),
+         type: String(m?.type ?? ''),
+         text: whatsAppMessageText(m?.type, m?.data),
+         status: m?.status ?? null,
+         createdAt: m?.created_at ?? null,
+         ...(withRaw ? { raw: m } : {})
+      }))
       // Typing indicators / internal markers aren't messages anyone wrote.
       .filter((m) => m.text && !['typing', 'system', 'request_welcome', 'operator_group_assigned'].includes(m.type))
       .reverse();

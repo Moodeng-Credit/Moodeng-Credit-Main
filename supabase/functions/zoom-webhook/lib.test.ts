@@ -1,6 +1,14 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { classifyParticipant, classifyTranscriptEvent, classifyZoomEvent, hmacSha256Hex, pickBooking, verifyZoomSignature, vttToText } from './lib.ts';
+import {
+   classifyParticipant,
+   classifyTranscriptEvent,
+   classifyZoomEvent,
+   hmacSha256Hex,
+   pickBooking,
+   verifyZoomSignature,
+   vttToText
+} from './lib.ts';
 
 const SECRET = 'test-secret-token';
 
@@ -23,7 +31,10 @@ Deno.test('tampered, stale, unsigned or wrong-secret requests are refused', asyn
 });
 
 Deno.test('Zoom URL validation is recognised', () => {
-   assertEquals(classifyZoomEvent({ event: 'endpoint.url_validation', payload: { plainToken: 'abc' } }), { kind: 'validation', plainToken: 'abc' });
+   assertEquals(classifyZoomEvent({ event: 'endpoint.url_validation', payload: { plainToken: 'abc' } }), {
+      kind: 'validation',
+      plainToken: 'abc'
+   });
 });
 
 const participantEvent = (event: string, participant: Record<string, string>) => ({
@@ -42,13 +53,21 @@ Deno.test('borrower in the waiting room = arrived; in the meeting = joined; leav
       name: 'Maria',
       email: ''
    });
-   assertEquals(classifyZoomEvent(participantEvent('meeting.participant_joined', { user_name: 'Maria', join_time: '2026-09-25T03:01:00Z' })).kind, 'joined');
+   assertEquals(
+      classifyZoomEvent(participantEvent('meeting.participant_joined', { user_name: 'Maria', join_time: '2026-09-25T03:01:00Z' })).kind,
+      'joined'
+   );
    assertEquals(classifyZoomEvent(participantEvent('meeting.participant_jbh_waiting', guest)).kind, 'arrived');
-   assertEquals(classifyZoomEvent(participantEvent('meeting.participant_left', { user_name: 'Maria', leave_time: '2026-09-25T03:15:00Z' })).kind, 'left');
+   assertEquals(
+      classifyZoomEvent(participantEvent('meeting.participant_left', { user_name: 'Maria', leave_time: '2026-09-25T03:15:00Z' })).kind,
+      'left'
+   );
 });
 
 Deno.test('the host joining is recognised as the host, not the borrower', () => {
-   const e = classifyZoomEvent(participantEvent('meeting.participant_joined', { id: 'HOST123', user_name: 'Emma', join_time: '2026-09-25T03:02:00Z' }));
+   const e = classifyZoomEvent(
+      participantEvent('meeting.participant_joined', { id: 'HOST123', user_name: 'Emma', join_time: '2026-09-25T03:02:00Z' })
+   );
    assertEquals(e.kind === 'joined' && e.isHost, true);
 });
 
@@ -71,7 +90,14 @@ Deno.test('a shared personal-room id matches the booking closest to the event', 
 const borrower = { display_name: 'liza ramos', username: 'moonlit42-7a1b2c', email: 'moonlit42@example.com' };
 
 Deno.test('note-taker bots are never the borrower', () => {
-   for (const name of ["George's Notetaker (Otter.ai)", 'Fireflies.ai Notetaker', 'Read.ai meeting notes', 'Fathom', 'tl;dv recorder', 'Emma AI Notetaker']) {
+   for (const name of [
+      "George's Notetaker (Otter.ai)",
+      'Fireflies.ai Notetaker',
+      'Read.ai meeting notes',
+      'Fathom',
+      'tl;dv recorder',
+      'Emma AI Notetaker'
+   ]) {
       assertEquals(classifyParticipant({ name, email: '' }, borrower), 'bot', name);
    }
 });
@@ -90,7 +116,10 @@ Deno.test('the borrower is matched by any shared name word, or by email', () => 
 });
 
 Deno.test('a borrower who shares a host first name is still the borrower', () => {
-   assertEquals(classifyParticipant({ name: 'Emma Santos', email: '' }, { display_name: 'Emma Santos', username: 'emmas', email: null }), 'borrower');
+   assertEquals(
+      classifyParticipant({ name: 'Emma Santos', email: '' }, { display_name: 'Emma Santos', username: 'emmas', email: null }),
+      'borrower'
+   );
 });
 
 Deno.test('an unrecognised name is a maybe, not ignored', () => {
@@ -99,14 +128,18 @@ Deno.test('an unrecognised name is a maybe, not ignored', () => {
 });
 
 Deno.test('real names that contain bot-product words are never dropped as bots', () => {
-   const asSelf = (display: string) => classifyParticipant({ name: display, email: '' }, { display_name: display, username: 'x', email: null });
+   const asSelf = (display: string) =>
+      classifyParticipant({ name: display, email: '' }, { display_name: display, username: 'x', email: null });
    assertEquals(asSelf('Harry Potter'), 'borrower');
    assertEquals(asSelf('Krispin Dela Cruz'), 'borrower');
    assertEquals(asSelf('Bot Santos'), 'borrower');
    assertEquals(asSelf('Gong Li'), 'borrower');
    assertEquals(asSelf('Grainne Reyes'), 'borrower');
    // A matching email wins over everything.
-   assertEquals(classifyParticipant({ name: 'Notta', email: 'k@x.com' }, { display_name: 'K', username: 'k', email: 'k@x.com' }), 'borrower');
+   assertEquals(
+      classifyParticipant({ name: 'Notta', email: 'k@x.com' }, { display_name: 'K', username: 'k', email: 'k@x.com' }),
+      'borrower'
+   );
 });
 
 Deno.test('note-takers are caught, including brand-only names', () => {
@@ -139,11 +172,18 @@ Deno.test('classifyTranscriptEvent: finds the audio transcript file and download
          }
       }
    });
-   assertEquals(event, { meetingId: '81234567890', meetingUuid: 'abc==', startTime: '2026-10-14T07:00:00Z', downloadUrl: 'https://zoom.us/rec/vtt', downloadToken: 'tok' });
+   assertEquals(event, {
+      meetingId: '81234567890',
+      meetingUuid: 'abc==',
+      startTime: '2026-10-14T07:00:00Z',
+      downloadUrl: 'https://zoom.us/rec/vtt',
+      downloadToken: 'tok'
+   });
    assertEquals(classifyTranscriptEvent({ event: 'meeting.participant_joined' }), null);
 });
 
 Deno.test('vttToText: speaker lines, merged per speaker', () => {
-   const vtt = 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:03.000\nEmma Moodeng: Hi Alvin!\n\n2\n00:00:03.000 --> 00:00:05.000\nEmma Moodeng: How are you?\n\n3\n00:00:05.000 --> 00:00:08.000\nAlvin Noe: Good, I work as a healthcare assistant.';
+   const vtt =
+      'WEBVTT\n\n1\n00:00:01.000 --> 00:00:03.000\nEmma Moodeng: Hi Alvin!\n\n2\n00:00:03.000 --> 00:00:05.000\nEmma Moodeng: How are you?\n\n3\n00:00:05.000 --> 00:00:08.000\nAlvin Noe: Good, I work as a healthcare assistant.';
    assertEquals(vttToText(vtt), 'Emma Moodeng: Hi Alvin! How are you?\nAlvin Noe: Good, I work as a healthcare assistant.');
 });
