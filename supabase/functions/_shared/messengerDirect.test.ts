@@ -43,3 +43,48 @@ Deno.test('fallback after a SendPulse failure: only on full, never ghosted, PSID
    assertEquals(fallbackAllowed('full', { ...who, lastSeenAt: yesterday }, true, now), true);
    assertEquals(fallbackAllowed('full', { ...who, lastSeenAt: '2026-12-01T10:00:00Z' }, true, now), false);
 });
+
+// ---- direct first (switch messenger_own_send) ----
+import { afterDirectSend, directFirstAllowed, ownSendMode } from './messengerDirect.ts';
+
+const PSID_T = '22222222222222222';
+const acct = (isTest: boolean, ghosted = false) => ({ isTest, ghosted });
+
+Deno.test('the send switch is off unless it says test or on', () => {
+   assertEquals(ownSendMode('test'), 'test');
+   assertEquals(ownSendMode('"ON"'), 'on');
+   assertEquals(ownSendMode('full'), 'off');
+   assertEquals(ownSendMode(null), 'off');
+});
+
+Deno.test('off: nobody is sent to directly', () => {
+   assertEquals(directFirstAllowed('off', { accounts: [acct(true)], psid: PSID_T }), false);
+});
+
+Deno.test('test: only a contact whose accounts are all test accounts', () => {
+   assertEquals(directFirstAllowed('test', { accounts: [acct(true), acct(true)], psid: PSID_T }), true);
+   assertEquals(directFirstAllowed('test', { accounts: [acct(true), acct(false)], psid: PSID_T }), false);
+   assertEquals(directFirstAllowed('test', { accounts: [acct(false)], psid: PSID_T }), false);
+   // Nobody on the contact (a stranger writing to the Page): not a test account.
+   assertEquals(directFirstAllowed('test', { accounts: [], psid: PSID_T }), false);
+});
+
+Deno.test('on: everyone we hold a PSID for, never a ghosted person', () => {
+   assertEquals(directFirstAllowed('on', { accounts: [acct(false)], psid: PSID_T }), true);
+   assertEquals(directFirstAllowed('on', { accounts: [], psid: PSID_T }), true);
+   assertEquals(directFirstAllowed('on', { accounts: [acct(false)], psid: null }), false);
+   assertEquals(directFirstAllowed('on', { accounts: [acct(false)], psid: 'abc123' }), false);
+   assertEquals(directFirstAllowed('on', { accounts: [acct(false), acct(false, true)], psid: PSID_T }), false);
+   assertEquals(directFirstAllowed('test', { accounts: [acct(true, true)], psid: PSID_T }), false);
+});
+
+Deno.test('a message is only handed to SendPulse when Meta refused it before anything went out', () => {
+   assertEquals(afterDirectSend({ ok: true }), 'done');
+   // Refused outright, nothing sent: SendPulse sends it.
+   assertEquals(afterDirectSend({ ok: false, reason: 'send_failed', sentParts: 0, refused: true }), 'sendpulse');
+   // A timeout or server error: it may have gone out, so it is not sent again.
+   assertEquals(afterDirectSend({ ok: false, reason: 'send_failed', sentParts: 0, refused: false }), 'done');
+   // The text went out and the card was refused: not sent again (they would get the text twice).
+   assertEquals(afterDirectSend({ ok: false, reason: 'send_failed', sentParts: 1, refused: true }), 'done');
+   assertEquals(afterDirectSend({ ok: false, reason: 'no_contact' }), 'done');
+});
