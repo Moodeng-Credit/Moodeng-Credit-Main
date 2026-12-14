@@ -130,7 +130,7 @@ function Row({ c, clamp = false, funded = false }: { c: ScoreCell; clamp?: boole
                {c.fact}
             </p>
          </div>
-         <Num ai={c.ai ? !c.weakWithoutAi : null} cellKey={c.key} notCollected={funded} score={c.score} />
+         <Num ai={Boolean(c.ai) && !c.weakWithoutAi} cellKey={c.key} notCollected={funded} score={c.score} />
       </li>
    );
 }
