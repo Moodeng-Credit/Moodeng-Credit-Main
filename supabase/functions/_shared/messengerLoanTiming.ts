@@ -92,7 +92,7 @@ export const payFromAt = (loan: Pick<OpenLoan, 'funded_at' | 'due_date' | 'due_t
       const from = countsFromAt(loan.funded_at, loan.due_date, loan.due_timezone, { lowIncome: true, at: now });
       if (from) return day7(from);
    }
-   // The tier rule on "the last four days" (20261213100000): the full raise starts 4 days before the due day.
+   // The tier rule on "the last four days" (20261215100000): the full raise starts 4 days before the due day.
    const halfOf = loan.rule === 'budget' ? fullRaiseFromAt : secondHalfStartAt;
    const half = halfOf(loan.funded_at, loan.due_date, loan.due_timezone) ?? new Date(Date.parse(loan.due_date) - REPAY_WINDOW_DAYS * DAY);
    const counts = countsFromAt(loan.funded_at, loan.due_date, loan.due_timezone, { at: now });

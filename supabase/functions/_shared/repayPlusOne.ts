@@ -14,7 +14,7 @@
 //                  level-up. Never one with nothing earned (toLimit must be above fromLimit).
 //   growth:        { amount, none_reason }: what this repayment added (0 allowed) and, when 0, why
 //                  (month_used | at_top | late | not_full_limit, else null). Plus { auto: true, to } when the
-//                  step landed by itself (the last four days, migration 20261213100000): nothing to claim.
+//                  step landed by itself (the last four days, migration 20261215100000): nothing to claim.
 import type { CreditLevelUp, ProgressionOutcome } from './creditProgression.ts';
 
 // deno-lint-ignore no-explicit-any

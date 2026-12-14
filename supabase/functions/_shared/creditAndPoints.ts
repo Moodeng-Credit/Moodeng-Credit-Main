@@ -462,7 +462,7 @@ export const countsFromAt = (
  * "2nd half", the best days to pay. Mirrors app_private.loan_reward_from_at. Null without both dates.
  */
 /**
- * "The last four days" (migration 20261213100000_last_four_days_auto_raise.sql): a loan FUNDED from this moment
+ * "The last four days" (migration 20261215100000_last_four_days_auto_raise.sql): a loan FUNDED from this moment
  * earns its tier's full step only when repaid in the last FULL_LAST_DAYS days before the due day (and on it),
  * and that step lands by itself. The database decides (telegram_bot_settings 'last_four_days_from',
  * app_private.loan_full_from_at); this copy keeps the bots' dates honest. Infinity = off. Set it to the same

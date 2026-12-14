@@ -7,7 +7,7 @@ import { getPaidGrowthView, PAID_GROWTH_COPY } from '@/views/repay/PaidGrowthCar
 import * as server from '../../supabase/functions/_shared/creditAndPoints.ts';
 import { applyRepayPlusOne } from '../../supabase/functions/_shared/repayPlusOne.ts';
 
-// "The last four days" (migration 20261213100000_last_four_days_auto_raise.sql): the full step lands by itself.
+// "The last four days" (migration 20261215100000_last_four_days_auto_raise.sql): the full step lands by itself.
 // Sample numbers only, no real borrower.
 
 const FUNDED = '2026-12-20T02:00:00Z'; // 10:00 Manila

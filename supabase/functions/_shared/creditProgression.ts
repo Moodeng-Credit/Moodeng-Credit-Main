@@ -51,7 +51,7 @@ export type SideEffectError = { type: 'award_points' | 'loan_notification' | 'cr
 // moved; fromLimit / toLimit are the limit they have earned before and after.
 // grace: repaid late but within 48 hours after the end of the due day (spec 6w): this is HALF the on-time step.
 // plusOne: the +$1 for an on-time repayment that earned no raise of its own (_shared/repayPlusOne.ts).
-// auto: the step LANDED by itself (repaid in the last four days, migration 20261213100000): the stored limit
+// auto: the step LANDED by itself (repaid in the last four days, migration 20261215100000): the stored limit
 // is already toLimit and there is nothing to claim.
 export type CreditLevelUp = {
    fromLimit: number;

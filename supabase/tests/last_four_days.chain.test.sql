@@ -1,4 +1,4 @@
--- The last four days: the full raise lands by itself (migration 20261213100000_last_four_days_auto_raise.sql),
+-- The last four days: the full raise lands by itself (migration 20261215100000_last_four_days_auto_raise.sql),
 -- on a database with the whole schema (every table and function real) and that migration applied (once, or twice).
 --
 -- Run against a THROWAWAY database only (never production):
@@ -16,6 +16,8 @@
 --   G  the Pandesal spin after a repayment (app_private.daily_early_loan, app_private.daily_spin_at)
 --   H  what the app is told about an open loan (public.my_limit_growth)
 --   I  a paced borrower can use a raise that landed
+--   J  no raise without income proof (20261214130000): proof missing = it waits and asks for the proof, never lands
+-- A to I run with raise_needs_proof OFF (the made-up borrowers have no papers); J turns it on.
 
 \if :{?run_tests}
 \set ON_ERROR_STOP 1
@@ -97,6 +99,7 @@ select pg_temp.person(1, 15);
 select app_private.ladder_mark_functions_deployed(timestamptz '2026-11-20 00:00+08');
 select app_private.backfill_window_progressions();
 insert into public.telegram_bot_settings (key, value) values ('limit_claims', 'on') on conflict (key) do update set value = excluded.value;
+insert into public.telegram_bot_settings (key, value) values ('raise_needs_proof', 'off') on conflict (key) do update set value = excluded.value;
 delete from public.telegram_bot_settings where key = 'last_four_days_from';
 
 -- ════ A. the switch ═══════════════════════════════════════════════════════════════════════════════════════
@@ -349,6 +352,54 @@ select pg_temp.check('H2: an open loan funded before the switch: the 2nd half (o
 select pg_temp.check('I1: the landed raise counts as claimed after that repayment (what the pace engine adds)',
   (select coalesce(sum(coalesce(c.claimed_amount, c.amount)), 0) = 10 from public.limit_claims c, public.loans l
    where l.id = pg_temp.l(21) and c.user_id = pg_temp.u(21) and c.claimed_at is not null and c.claimed_at > l.repaid_at));
+
+-- ════ J. no raise without income proof ════════════════════════════════════════════════════════════════════
+update public.telegram_bot_settings set value = 'on' where key = 'raise_needs_proof';
+select pg_temp.person(70, 15, 'g4');
+select pg_temp.check('J0: the proof rule is on and this borrower has shown nothing', app_private.raise_proof_state(pg_temp.u(70)) = 'send',
+  app_private.raise_proof_state(pg_temp.u(70)));
+select pg_temp.loan(70, 70, (select f from t0), pg_temp.day(30), pg_temp.at(27));
+insert into seen select 'J grow', pg_temp.grow(70);
+select pg_temp.check('J1: proof missing, repaid in the last four days: the step is earned but does NOT land, it waits',
+  (select v->>'status' = 'applied' and v->>'kind' = 'full' and (v->>'to_limit')::numeric = 25 and (v->>'claim')::boolean
+     and not coalesce((v->>'auto')::boolean, false) from seen where k = 'J grow')
+  and pg_temp.cs(70) = 15 and pg_temp.waiting(70) = 10,
+  (select v::text from seen where k = 'J grow') || ' cs ' || pg_temp.cs(70) || ' waiting ' || pg_temp.waiting(70));
+select pg_temp.check('J2: one waiting claim for that loan, one "your raise is waiting" message, no "your limit is now"',
+  (select count(*) = 1 and bool_and(c.claimed_at is null) from public.limit_claims c where c.user_id = pg_temp.u(70) and c.ref = pg_temp.l(70))
+  and pg_temp.told(70, 'claim') = 1 and pg_temp.told(70, 'landed') = 0,
+  'claim msgs ' || pg_temp.told(70, 'claim') || ' landed msgs ' || pg_temp.told(70, 'landed'));
+insert into seen select 'J claim', app_private.claim_limit_increase_at(pg_temp.u(70),
+  (select c.id from public.limit_claims c where c.user_id = pg_temp.u(70) and c.ref = pg_temp.l(70)), pg_temp.at(27, '12:30'));
+select pg_temp.check('J3: claiming it is refused for the proof, nothing lost',
+  (select (v->>'claimed')::numeric = 0 and v->>'reason' = 'proof' and (v->>'remaining')::numeric = 10 from seen where k = 'J claim')
+  and pg_temp.cs(70) = 15 and pg_temp.waiting(70) = 10,
+  (select v::text from seen where k = 'J claim'));
+select pg_temp.check('J4: the Pandesal spin after the repayment does not wait for the proof',
+  app_private.daily_early_loan(pg_temp.u(70), pg_temp.at(27, '13:00')) = pg_temp.l(70),
+  coalesce(app_private.daily_early_loan(pg_temp.u(70), pg_temp.at(27, '13:00'))::text, 'null'));
+select pg_temp.person(71, 15, 'g4');
+select pg_temp.loan(71, 71, (select f from t0), pg_temp.day(30), null);
+select pg_temp.as_user(pg_temp.u(71));
+set role authenticated;
+insert into seen select 'J open', public.my_limit_growth(pg_temp.l(71));
+reset role;
+select pg_temp.check('J5: an open loan on the rule, proof missing: the same date and step, but NOT said to be automatic',
+  (select (v->'open_loan'->>'full_from')::timestamptz = pg_temp.at(26, '00:00') and (v->'open_loan'->>'full_amount')::numeric = 10
+     and not (v->'open_loan'->>'full_auto')::boolean from seen where k = 'J open'),
+  (select (v->'open_loan')::text from seen where k = 'J open'));
+-- the proof rule off stands in for "the proof is in" (state ok)
+update public.telegram_bot_settings set value = 'off' where key = 'raise_needs_proof';
+insert into seen select 'J open ok', public.my_limit_growth(pg_temp.l(71));
+select pg_temp.as_user(null);
+select pg_temp.check('J6: proof ok: the open loan is said to be automatic again',
+  (select (v->'open_loan'->>'full_auto')::boolean from seen where k = 'J open ok'),
+  (select (v->'open_loan')::text from seen where k = 'J open ok'));
+insert into seen select 'J claim ok', app_private.claim_limit_increase_at(pg_temp.u(70),
+  (select c.id from public.limit_claims c where c.user_id = pg_temp.u(70) and c.ref = pg_temp.l(70)), pg_temp.at(28));
+select pg_temp.check('J7: proof ok: the waiting raise is claimed in full ($15 -> $25), once',
+  (select (v->>'claimed')::numeric = 10 from seen where k = 'J claim ok') and pg_temp.cs(70) = 25 and pg_temp.waiting(70) = 0,
+  (select v::text from seen where k = 'J claim ok') || ' cs ' || pg_temp.cs(70));
 
 -- ════ the answer ══════════════════════════════════════════════════════════════════════════════════════════
 select name, ok, detail from results where not ok;

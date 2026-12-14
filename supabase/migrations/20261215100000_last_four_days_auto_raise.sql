@@ -26,8 +26,15 @@
 --
 -- The number of days is public.ladder_settings.rules->>'full_last_days' (default 4, 1 to 14).
 --
--- The three function bodies at the end are the LIVE ones (read from the database on 2026-12-12) with the
--- marked lines changed; nothing else in them is touched.
+-- NO RAISE WITHOUT INCOME PROOF (20261214130000_raise_needs_proof and the three after it) comes first: a
+-- borrower whose proof is missing gets this raise as a WAITING claim through app_private.grant_raise_at (the
+-- one writer), with the "your raise is waiting" message that asks for the proof. Nothing lands by itself for
+-- them, and public.my_limit_growth does not say "full_auto" to them. Once the proof is in they claim it as any
+-- other waiting raise. raise_needs_proof off = no borrower is held back here.
+--
+-- The three function bodies at the end are the LIVE ones (read from the database on 2026-12-12, compared again
+-- on 2026-12-14 after the proof, payday + 1 and scorecard migrations: unchanged) with the marked lines changed;
+-- nothing else in them is touched. Read them again before applying if anything has redefined them since.
 
 -- ── 1. The switch and the date ────────────────────────────────────────────────────────────────────────────
 create or replace function app_private.last4_from()
@@ -132,6 +139,8 @@ revoke all on function app_private.tell_limit_landed(uuid, numeric, numeric) fro
 -- the admin history and the pace engine's "claimed" sum read it the same way) and claimed at once through
 -- app_private.claim_limit_increase_at, which keeps every one of its own refusals: a borrower who is overdue
 -- elsewhere, on hold, or at the ceiling keeps the raise WAITING and is told so, exactly as today.
+-- Income proof missing (app_private.raise_proof_state): nothing is tried here, the raise goes through
+-- app_private.grant_raise_at as a waiting claim, which also sends the one message that asks for the proof.
 -- Answers { landed, waiting, claim_id }. The growth step says "auto" only when ALL of it landed; a part
 -- that waits makes it an ordinary claim on screen. The caller holds the borrower's row lock.
 create or replace function app_private.grant_raise_auto_at(p_user uuid, p_amount numeric, p_source text, p_ref uuid, p_now timestamptz)
@@ -153,6 +162,10 @@ begin
   if (app_private.limit_ceiling(p_user)->>'group') = 'g1' then
     raise warning 'grant_raise_auto_at: nothing granted to % (tier 1 never grows); source %', p_user, p_source;
     return jsonb_build_object('landed', 0, 'waiting', 0);
+  end if;
+  if app_private.limit_claims_on() and app_private.raise_proof_state(p_user) <> 'ok' then
+    v_id := app_private.grant_raise_at(p_user, p_amount, p_source, p_ref, p_now, true);
+    return jsonb_build_object('landed', 0, 'waiting', p_amount, 'claim_id', v_id);
   end if;
   select app_private.effective_limit(u.cs) into v_from from public.users u where u.id = p_user;
   if not app_private.limit_claims_on() then
@@ -229,7 +242,7 @@ begin
     and l.funded_at >= app_private.ladder5_from()
     and l.repaid_at <= p_now
     and app_private.pe_day(l.repaid_at) > app_private.pe_day(p_now) - v_valid
-    -- last four days (20261213100000): also a counted on-time repayment that got no limit wheel.
+    -- last four days (20261215100000): also a counted on-time repayment that got no limit wheel.
     and (app_private.daily_quick_repay(l, u.cs) or app_private.daily_repay_spin(l, u.cs))
     and not exists (select 1 from public.daily_spins s where s.loan_id = l.id)
   order by l.repaid_at, l.id
@@ -461,7 +474,7 @@ begin
       when l.repaid_at < v_funded + make_interval(days => v_min_days) then 'too_early'
       when not coalesce(app_private.is_loan_repaid_on_time(l), false) then
         case when app_private.is_loan_repaid_in_grace(l) then 'grace' else 'late' end
-      -- last four days (20261213100000): a loan funded from the switch earns the step only from the start of
+      -- last four days (20261215100000): a loan funded from the switch earns the step only from the start of
       -- the 4th day before its due day (never sooner than the 2nd half). Every other loan: the 2nd half, as before.
       when l.repaid_at >= app_private.loan_full_from_at(l) then 'full'
       else 'early' end;
@@ -588,7 +601,7 @@ begin
       v_to := v_at + least(v_step_max, v_cap);
       insert into public.loan_progressions (loan_id, user_id, kind, from_limit, to_limit, created_at)
       values (p_loan, v_user, 'step', v_at, v_to, p_now);
-      -- last four days (20261213100000): on a loan funded from the switch the step LANDS at once (earned and
+      -- last four days (20261215100000): on a loan funded from the switch the step LANDS at once (earned and
       -- claimed in this transaction). Whatever could not land (overdue elsewhere, a hold, the ceiling) waits
       -- to be claimed, as every raise does today.
       if app_private.loan_on_last4(l) then
@@ -816,7 +829,7 @@ begin
       and app_private.pace_applies(v_uid);
     -- When a repayment counts for the full step (as app_private.apply_loan_progression_core_at).
     v_full_from := case
-      -- last four days (20261213100000): the same date the growth step uses, never before the 7-day floor.
+      -- last four days (20261215100000): the same date the growth step uses, never before the 7-day floor.
       when v_tier_rule and not v_loan_paced and app_private.loan_on_last4(l)
         then greatest(app_private.early_rule_counts_from(l, false), app_private.loan_full_from_at(l))
       when v_tier_rule or v_now >= app_private.early_rule_all_from() then app_private.early_rule_counts_from(l, v_spin_rule)
@@ -863,7 +876,9 @@ begin
       'early_amount', v_early, 'early_spin', v_spin, 'full_amount', v_full, 'full_from', v_full_from,
       'grace_amount', v_grace, 'grace_until', v_grace_until, 'none_reason', v_none, 'due_date', l.due_date,
       -- last four days: the full step lands by itself (no Claim tap) and a Pandesal spin follows.
-      'full_auto', coalesce(v_tier_rule and not v_loan_paced and app_private.loan_on_last4(l), false),
+      -- Not said to a borrower whose income proof is missing: their raise waits for it (raise_needs_proof).
+      'full_auto', coalesce(v_tier_rule and not v_loan_paced and app_private.loan_on_last4(l)
+        and app_private.raise_proof_state(v_uid) = 'ok', false),
       'zone', case when app_private.is_usable_timezone(l.due_timezone) then l.due_timezone else 'Asia/Manila' end);
   end if;
 
