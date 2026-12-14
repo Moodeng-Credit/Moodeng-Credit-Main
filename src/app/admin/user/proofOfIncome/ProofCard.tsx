@@ -35,7 +35,8 @@ const SEG: Record<HelpLevel, string> = {
    little: 'bg-red-500',
    unusable: '',
    reading: '',
-   old: ''
+   old: '',
+   paper: ''
 };
 const WORD: Record<HelpLevel, string> = {
    strong: 'text-emerald-300',
@@ -43,7 +44,8 @@ const WORD: Record<HelpLevel, string> = {
    little: 'text-red-300',
    unusable: 'text-[#a89bb8]',
    reading: 'text-[#a89bb8]',
-   old: 'text-[#a89bb8]'
+   old: 'text-[#a89bb8]',
+   paper: 'text-[#a89bb8]'
 };
 const ROLE_CHIP: Record<DocRole, string> = {
    says: 'bg-[#34234f] text-[#d9c9f5]',
@@ -123,8 +125,8 @@ export function DocCard({
    loans: ProofLoan[];
 }) {
    const [open, setOpen] = useState(false);
-   const help = helpOf(doc);
-   const role = roleTag(doc);
+   const help = helpOf(doc, metrics);
+   const role = roleTag(doc, metrics);
    const ai = aiSplitOf(doc);
    const flags = worryFlags(doc);
    const ask = aiAskOf(doc);
@@ -134,13 +136,14 @@ export function DocCard({
    const meaning = doc.doc_type ? docMeaningOf(doc.doc_type) : null;
    const facts = [...factsOf(doc, metrics), `sent ${bkkShort(doc.created_at)}`, ...(source ? [`on ${source}`] : [])];
    // A pay paper found among the pages of this (history) send: shown, and a second "Says the pay" chip when usable.
-   const papers = paperLines(metrics);
+   // A pay paper sent alone (the send IS the paper): its own title, "Says the pay" and "No score".
+   const papers = paperLines(metrics, role?.role === 'says' && doc.doc_type === 'other');
    const paperSays = papers.some((p) => p.usable) && role?.role !== 'says';
 
    return (
       <CardFrame
          side={<Thumbs files={doc.files} />}
-         title={docTitle(doc)}
+         title={docTitle(doc, metrics)}
          tags={
             <>
                {role ? <Chip className={ROLE_CHIP[role.role]}>{role.text}</Chip> : null}

@@ -1,14 +1,22 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { combineCoeReads, toCoeRead } from './coeSalary.ts';
+import { combineCoeReads, SHOWN_PAPER_KINDS, toCoeRead } from './coeSalary.ts';
+import { docMonthlyPhp } from './incomeLadder.ts';
 import {
+   alonePaperPages,
+   hasUsablePaper,
+   MIN_PAPERS_BUDGET_MS,
    paperCandidatePages,
    paperMonthly,
+   PAPERS_BUDGET_MS,
+   papersBudgetMs,
    paperSummary,
+   paperTeamLine,
    type PayPaper,
    payPapersFor,
    payPapersInSend,
    readPayPapers,
+   RUN_LIMIT_MS,
    usablePaper
 } from './incomeDocPapers.ts';
 import {
@@ -17,6 +25,8 @@ import {
    incomeBasis,
    type Metrics,
    monthlyIncomeUsd,
+   needsPayPaper,
+   paperAlonePatch,
    payPicture,
    riskOf,
    runChecks,
@@ -348,4 +358,159 @@ Deno.test('pipeline step: key, name and reads under one budget; no name or a big
    await new Promise((r) => setTimeout(r, 220));
    // The switch (telegram_bot_settings.income_doc_papers) is off unless it says 'on': nothing is read.
    assertEquals(await payPapersInSend(svc, args, { reader }), []);
+});
+
+// ── A pay paper sent ALONE (a COE, salary notice or contract by itself read as "not proof") ─────────────────────
+/** What the income reader gives for a COE sent alone: not proof, doc_type other. */
+const notProof = (over: Partial<Extracted> = {}): Extracted =>
+   history([], {
+      readable: false,
+      unreadable_reason: 'Certificate of employment, no list of money received',
+      doc_type: 'other',
+      institution: null,
+      period_start: null,
+      period_end: null,
+      ...over
+   });
+/** The pipeline's step for one send, with a fake reader: candidates → reads under a budget → the row (or null = resend). */
+const aloneStep = async (
+   doc: Extracted,
+   files: Array<{ mime: string; bytes: Uint8Array }>,
+   reader: Parameters<typeof payPapersInSend>[2] extends infer O ? (O extends { reader?: infer R } ? R : never) : never,
+   budgetMs = papersBudgetMs(0)
+) => {
+   const pages = alonePaperPages(files, doc);
+   if (!pages.length || !budgetMs) return null;
+   const papers = await payPapersInSend(
+      fakeSvc(savedRow(), []),
+      { userId: 'u1', kycName: 'Rosa Lim Tan', files, pages, definitions: false },
+      { reader, on: true, budgetMs }
+   );
+   return paperAlonePatch(doc, papers);
+};
+
+Deno.test('alone candidates: images and PDFs of a not-proof send, at most 3; a locked PDF is left out; other reads give none', () => {
+   const pdf = { mime: 'application/pdf', bytes: new Uint8Array([9]), name: 'coe.pdf' };
+   assertEquals(alonePaperPages(img(1), notProof()), [1]);
+   assertEquals(alonePaperPages([pdf], notProof()), [1]);
+   assertEquals(alonePaperPages(img(5), notProof()), [1, 2, 3]);
+   // Readable but still "other" (verdictOf: not_financial) is tried too.
+   assertEquals(alonePaperPages(img(2), notProof({ readable: true })), [1, 2]);
+   assertEquals(
+      alonePaperPages([pdf, ...img(1)], notProof(), (f) => 'name' in f && f.name === 'coe.pdf'),
+      [2]
+   );
+   assertEquals(alonePaperPages([{ mime: 'image/heic', bytes: new Uint8Array([1]) }], notProof()), []);
+   assertEquals(alonePaperPages(img(2), history([1, 2])), []);
+   assertEquals(alonePaperPages(img(1), history([], { doc_type: 'payslip' })), []);
+   assertEquals(alonePaperPages(img(1), null), []);
+   assertEquals(alonePaperPages([], notProof()), []);
+});
+
+Deno.test('COE alone, found and usable: no resend, the row waits for the team with no score and no income figure', async () => {
+   const doc = notProof();
+   const out = await aloneStep(doc, img(1), () => Promise.resolve(combined({ kind: 'coe' })));
+   assert(out);
+   assertEquals(out.status, 'done');
+   assertEquals(out.verdict, 'needs_review');
+   assertEquals(out.doc_type, 'other');
+   assertEquals(out.score, null);
+   assertEquals(out.risk, null);
+   assertEquals(out.flags, []);
+   assert(!('decision' in out) && !('questions' in out) && !('resend_reason' in out));
+   // Counted by public.evidence_dashboard_cards() pay_paper: done, saved readable, a usable metrics.pay_papers entry.
+   assertEquals(out.extracted.readable, true);
+   assertEquals(out.metrics.pay_papers?.map((p) => [p.kind, p.page, p.amount]), [['coe', 1, 23456]]);
+   assert(hasUsablePaper(out.metrics));
+   // No income figure anywhere: approving it by hand sets no limit from it, and nothing scores it.
+   assertEquals(out.metrics.income_in, null);
+   assertEquals([out.metrics.total_in, out.metrics.monthly_in, out.metrics.net_pay, out.metrics.pay], [0, 0, null, null]);
+   assertEquals(docMonthlyPhp({ currency: 'PHP', doc_type: 'other', ...out.metrics }), null);
+   // Only the read itself is a pass; every other check is "not checked".
+   assertEquals(
+      out.checks.map((c) => c.status),
+      ['pass', ...out.checks.slice(1).map(() => 'skip')]
+   );
+   assert(out.memo.includes('certificate of employment from Municipal Office of Sampleton: PHP 23,456 a month (basic pay), file 1'));
+   assert(!out.memo.includes('Rosa'));
+   // The read as the reader gave it is otherwise kept.
+   assertEquals(out.extracted.unreadable_reason, doc.unreadable_reason);
+});
+
+Deno.test('a contract alone counts as a pay paper here (shown only), never for the ladder reads', async () => {
+   const three = (kinds?: typeof SHOWN_PAPER_KINDS) => {
+      const r = toCoeRead(coeRaw({ kind: 'contract' }));
+      return combineCoeReads([r, r, r], 3, kinds);
+   };
+   assertEquals(three().agreed, false);
+   assertEquals(three(SHOWN_PAPER_KINDS).agreed, true);
+   assertEquals(three(SHOWN_PAPER_KINDS).kind, 'contract');
+   const out = await aloneStep(notProof(), img(1), () => Promise.resolve(three(SHOWN_PAPER_KINDS)));
+   assertEquals(out?.metrics.pay_papers?.[0].kind, 'contract');
+   // A payslip or an "other" page never agrees, whatever the kinds.
+   assertEquals(combineCoeReads([toCoeRead(coeRaw({ kind: 'other' }))], 1, SHOWN_PAPER_KINDS).agreed, false);
+});
+
+Deno.test('COE alone, not usable: asked to send again as today', async () => {
+   const doc = notProof();
+   // Someone else's name, the reads not agreeing, no pay printed, no period printed.
+   for (const over of [{ name_matches: false }, { salary: { amount: null, currency: 'PHP', per: 'month', basis: 'basic' } }, { salary: { amount: 23456, currency: 'PHP', per: null, basis: 'basic' } }]) {
+      assertEquals(await aloneStep(doc, img(1), () => Promise.resolve(combined({ kind: 'coe', ...over }))), null);
+   }
+   assertEquals(paperAlonePatch(doc, [paper({ kind: 'coe', agreed: false })]), null);
+   // The reader failing is not the borrower's pass either.
+   assertEquals(await aloneStep(doc, img(1), () => Promise.reject(new Error('gemini 500'))), null);
+   assertEquals(verdictOf([], doc.doc_type), { verdict: 'resend', reason: 'not_financial' });
+});
+
+Deno.test('a real non-financial photo (a selfie, a home screen): nothing found, asked to send again as today', async () => {
+   const doc = notProof({ unreadable_reason: 'Selfie, no document' });
+   let calls = 0;
+   const out = await aloneStep(doc, img(2), () => {
+      calls++;
+      return Promise.resolve(combined({ kind: 'other', readable: true, name_matches: null, salary: {} }));
+   });
+   assertEquals(out, null);
+   assertEquals(calls, 2);
+   assertEquals(paperAlonePatch(doc, []), null);
+   assertEquals(verdictOf([], doc.doc_type), { verdict: 'resend', reason: 'not_financial' });
+   // A read that IS proof (a history, a payslip) never takes this path, even with a paper in hand.
+   assertEquals(paperAlonePatch(history([1]), [paper()]), null);
+});
+
+Deno.test('alone: the time budget is kept (out of time = send again as today; too little time left = not started)', async () => {
+   assertEquals(papersBudgetMs(0), PAPERS_BUDGET_MS);
+   assertEquals(papersBudgetMs(RUN_LIMIT_MS - PAPERS_BUDGET_MS - 1), PAPERS_BUDGET_MS);
+   assertEquals(papersBudgetMs(RUN_LIMIT_MS - 20_000), 20_000);
+   assertEquals(papersBudgetMs(RUN_LIMIT_MS - MIN_PAPERS_BUDGET_MS + 1), 0);
+   assertEquals(papersBudgetMs(RUN_LIMIT_MS + 5_000), 0);
+   assertEquals(papersBudgetMs(-10), PAPERS_BUDGET_MS);
+   const slow = () => new Promise<ReturnType<typeof combined>>((resolve) => setTimeout(() => resolve(combined({ kind: 'coe' })), 200));
+   const started = Date.now();
+   assertEquals(await aloneStep(notProof(), img(1), slow, 20), null);
+   assert(Date.now() - started < 150);
+   // No time left: the reader is never called.
+   let calls = 0;
+   const counted = () => {
+      calls++;
+      return Promise.resolve(combined({ kind: 'coe' }));
+   };
+   assertEquals(await aloneStep(notProof(), img(1), counted, papersBudgetMs(RUN_LIMIT_MS)), null);
+   assertEquals(calls, 0);
+   await new Promise((r) => setTimeout(r, 220));
+});
+
+Deno.test('a usable pay paper on file: a later history send is not asked for one again', () => {
+   const d = (doc_type: Extracted['doc_type']) => ({ doc_type });
+   assert(needsPayPaper(d('bank_statement'), [d('other')]));
+   assert(!needsPayPaper(d('bank_statement'), [d('other')], true));
+   assert(hasUsablePaper({ pay_papers: [paper({ kind: 'coe' })] }));
+   assert(!hasUsablePaper({ pay_papers: [paper({ agreed: false })] }));
+   for (const odd of [null, undefined, 'x', {}, { pay_papers: 'x' }, { pay_papers: [null, 3] }]) assert(!hasUsablePaper(odd));
+});
+
+Deno.test('paperTeamLine: kind, employer, pay as printed, its basis, the file', () => {
+   assertEquals(paperTeamLine(paper()), 'salary notice from Municipal Office of Sampleton: PHP 23,456 a month (basic pay), file 1');
+   assertEquals(paperTeamLine(paper({ kind: 'contract', employer: null, per: 'hour', amount: 250, basis: 'unknown', page: 2 })), 'contract: PHP 250 an hour, file 2');
+   assertEquals(paperTeamLine(paper({ amount: null, basis: 'net' })), 'salary notice from Municipal Office of Sampleton, file 1');
 });

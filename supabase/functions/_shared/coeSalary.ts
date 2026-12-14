@@ -117,9 +117,15 @@ export const toCoeRead = (raw: unknown): CoeOneRead | null => {
    };
 };
 
-/** A read that could count: a COE or salary notice, readable, theirs, with a figure and its period. */
-const usable = (r: CoeOneRead) =>
-   (r.kind === 'coe' || r.kind === 'salary_notice') &&
+/** The kinds whose salary counts for the credit ladder (pre-screening): never widened here. */
+const LADDER_KINDS: readonly CoeKind[] = ['coe', 'salary_notice'];
+/** ... plus a contract: ONLY for a pay paper that is shown to the team (incomeDocPapers.ts), never for the ladder. */
+export const SHOWN_PAPER_KINDS: readonly CoeKind[] = ['coe', 'salary_notice', 'contract'];
+
+/** A read that could count: one of `kinds` (a COE or salary notice), readable, theirs, with a figure and its period. */
+const usable = (r: CoeOneRead, kinds: readonly CoeKind[] = LADDER_KINDS) =>
+   r.kind != null &&
+   kinds.includes(r.kind) &&
    r.readable &&
    r.name_matches === true &&
    r.amount != null &&
@@ -137,12 +143,17 @@ const mostCommon = <T>(xs: T[]): T | null => {
 
 /**
  * Several reads of the same file → one, the careful way. Pure.
+ * `kinds`: the kinds a read may be to count (default: a COE or a salary notice, the ladder's rule).
  * agreed = more than half of ALL reads asked for (not just those that came back) are usable, in the same
  * currency and period, and their amounts are within 5% of each other. Then: the lowest amount, the
  * EARLIEST issue and effective dates, "net" only when every one of them said net, and every warning any read gave.
  * Not agreed: the first read's facts are kept for the team (the database never counts it).
  */
-export const combineCoeReads = (reads: Array<CoeOneRead | null>, asked = COE_READS): Omit<CoeRead, 'doc' | 'model' | 'v'> => {
+export const combineCoeReads = (
+   reads: Array<CoeOneRead | null>,
+   asked = COE_READS,
+   kinds: readonly CoeKind[] = LADDER_KINDS
+): Omit<CoeRead, 'doc' | 'model' | 'v'> => {
    const got = reads.filter((r): r is CoeOneRead => r != null);
    const warnings = [...new Set(got.flatMap((r) => r.warnings))].slice(0, 6);
    const base = {
@@ -153,7 +164,7 @@ export const combineCoeReads = (reads: Array<CoeOneRead | null>, asked = COE_REA
       employer: got.map((r) => r.employer).find(Boolean) ?? null,
       warnings
    };
-   const ok = got.filter(usable);
+   const ok = got.filter((r) => usable(r, kinds));
    const key = mostCommon(ok.map((r) => `${r.currency}|${r.per}`));
    const same = key ? ok.filter((r) => `${r.currency}|${r.per}` === key) : [];
    const amounts = same.map((r) => r.amount as number);
@@ -241,10 +252,20 @@ async function readOnce(key: string, name: string, file: { mime: string; bytes: 
    return JSON.parse(text || '{}');
 }
 
-/** Reads one COE file COE_READS times at once and combines the reads. */
-export async function readCoeSalary(key: string, name: string, file: { mime: string; bytes: Uint8Array }, definitions = false) {
+/** Reads one COE file COE_READS times at once and combines the reads. `kinds` as combineCoeReads (default: the ladder's). */
+export async function readCoeSalary(
+   key: string,
+   name: string,
+   file: { mime: string; bytes: Uint8Array },
+   definitions = false,
+   kinds: readonly CoeKind[] = LADDER_KINDS
+) {
    const settled = await Promise.allSettled(Array.from({ length: COE_READS }, () => readOnce(key, name, file, definitions)));
-   return combineCoeReads(settled.map((s) => (s.status === 'fulfilled' ? toCoeRead(s.value) : null)));
+   return combineCoeReads(
+      settled.map((s) => (s.status === 'fulfilled' ? toCoeRead(s.value) : null)),
+      COE_READS,
+      kinds
+   );
 }
 
 type CoeRow = {

@@ -1,5 +1,6 @@
 // Pay papers found among the pages of a money-history send (income_documents.metrics.pay_papers): a salary notice or
-// certificate of employment sent in the same Messenger send as GCash screenshots. The server reads them and saves a
+// certificate of employment sent in the same Messenger send as GCash screenshots. Also a pay paper sent ALONE (a COE,
+// salary notice or contract by itself: its row has doc_type 'other', no score, and the paper here). The server reads them and saves a
 // small summary (supabase/functions/_shared/incomeDocPapers.ts); this is the admin page's copy of its two rules,
 // usablePaper and paperMonthly. src cannot import from supabase/functions, so the two copies are kept in step by
 // hand: src/test/payPapers.test.ts and supabase/functions/_shared/incomeDocPapers.test.ts test the same cases.
@@ -106,7 +107,8 @@ export function paperWhyNot(p: PayPaper): string | null {
    if (!p.name_matches) return 'the name does not match';
    if (p.amount == null || !p.currency) return 'no pay printed';
    if (!p.per) return 'it does not say what period the pay is for';
-   // The COE reader only agrees on a certificate of employment or a salary notice (coeSalary.ts).
-   if (p.kind === 'contract' || p.kind === 'payslip') return `a ${PAPER_KIND_LABEL[p.kind]} is not read for pay here yet`;
+   // The paper reads agree on a certificate of employment, a salary notice or a contract (coeSalary.ts
+   // SHOWN_PAPER_KINDS), never on a payslip: that goes through the payslip reader, sent as its own send.
+   if (p.kind === 'payslip') return `a ${PAPER_KIND_LABEL[p.kind]} is not read for pay here yet`;
    return 'the reads did not agree';
 }

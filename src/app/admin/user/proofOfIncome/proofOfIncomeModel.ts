@@ -2,7 +2,7 @@ import type { AdminIncomeDocument } from '@/app/admin/adminSupabase';
 import type { EvidenceStatement } from '@/app/admin/user/evidenceInput';
 import { aiReadOf, RESEND_REASON, sameFilesAs } from '@/app/admin/user/proofSends';
 import { docMeaningOf, type DocRole, type IncomeStrength, pesos } from '@/lib/evidence/docMeaning';
-import { PAPER_KIND_LABEL, paperMonthly, paperWhyNot, type PayPaper, payPapersOf } from '@/lib/evidence/payPapers';
+import { PAPER_KIND_LABEL, paperMonthly, paperWhyNot, type PayPaper, payPapersOf, usablePaper } from '@/lib/evidence/payPapers';
 import type { IncomePart, IncomePartKey, IncomeView } from '@/lib/evidence/teamView';
 
 // The account page's "Proof of income" section (ProofOfIncomeSection.tsx), worked out in code. George's rule
@@ -166,8 +166,24 @@ export type ProofDoc = Pick<
 
 const reading = (status: string | null | undefined) => status === 'pending' || status === 'processing';
 
-/** "Payslip", "GCash history"… The big title on a card. Pure. */
-export function docTitle(doc: Pick<ProofDoc, 'doc_type' | 'status'>): string {
+/**
+ * A pay paper sent ALONE (a certificate of employment, salary notice or contract by itself): the income reader types
+ * the send "other", the COE reader found a usable paper in it, and the row waits for the team with no score
+ * (incomeDocs.ts paperAlonePatch). Its first usable paper, else null. A send that is itself a history or payslip, one
+ * still being read, or one they were asked to send again: null. Pure.
+ */
+export function alonePaperOf(
+   doc: Pick<ProofDoc, 'doc_type' | 'status'> & { verdict?: string | null },
+   metrics: Json | null | undefined
+): PayPaper | null {
+   if (doc.doc_type !== 'other' || doc.status !== 'done' || doc.verdict === 'resend') return null;
+   return payPapersOf(metrics ?? null).find(usablePaper) ?? null;
+}
+
+/** "Payslip", "GCash history"… The big title on a card; a pay paper sent alone is named by its kind. Pure. */
+export function docTitle(doc: Pick<ProofDoc, 'doc_type' | 'status'> & { verdict?: string | null }, metrics?: Json | null): string {
+   const alone = alonePaperOf(doc, metrics);
+   if (alone) return capital(PAPER_KIND_LABEL[alone.kind]);
    if (!doc.doc_type) return reading(doc.status) ? 'Not read yet' : 'Not an income paper';
    if (doc.doc_type === 'other' || docMeaningOf(doc.doc_type).role === 'none') return 'Not an income paper';
    return capital(docMeaningOf(doc.doc_type).label);
@@ -180,13 +196,17 @@ export const ROLE_TAG: Record<DocRole, string> = {
    none: 'Not proof'
 };
 /** What the paper does for income proof; null while it is still being read. Pure. */
-export const roleTag = (doc: Pick<ProofDoc, 'doc_type' | 'status'>): { role: DocRole; text: string } | null => {
+export const roleTag = (
+   doc: Pick<ProofDoc, 'doc_type' | 'status'> & { verdict?: string | null },
+   metrics?: Json | null
+): { role: DocRole; text: string } | null => {
+   if (alonePaperOf(doc, metrics)) return { role: 'says', text: ROLE_TAG.says };
    if (!doc.doc_type && reading(doc.status)) return null;
    const role = docMeaningOf(doc.doc_type ?? 'other').role;
    return { role, text: ROLE_TAG[role] };
 };
 
-export type HelpLevel = 'strong' | 'some' | 'little' | 'unusable' | 'reading' | 'old';
+export type HelpLevel = 'strong' | 'some' | 'little' | 'unusable' | 'reading' | 'old' | 'paper';
 
 /**
  * The 0-100 score means "how far this goes toward proving the income" only for sends read from this day on (the
@@ -197,10 +217,15 @@ export type Help = { level: HelpLevel; word: string; filled: 0 | 1 | 2 | 3; scor
 
 /**
  * How far one paper goes toward proving the income, from its 0-100 score: 70+ Strong (3), 50-69 Some help (2), under 50
- * Little help (1). Asked to resend, failed or skipped = Could not use it (0) with the reason in plain words. Pure.
+ * Little help (1). Asked to resend, failed or skipped = Could not use it (0) with the reason in plain words. A pay
+ * paper sent alone has no score by design (it adds no points): "No score", never "Being read…". Pure.
  */
 export function helpOf(
-   doc: Pick<ProofDoc, 'score' | 'verdict' | 'status' | 'resend_reason' | 'error'> & { created_at?: string | null }
+   doc: Pick<ProofDoc, 'score' | 'verdict' | 'status' | 'resend_reason' | 'error'> & {
+      created_at?: string | null;
+      doc_type?: string | null;
+   },
+   metrics?: Json | null
 ): Help {
    if (doc.verdict === 'resend' || doc.status === 'failed' || doc.status === 'skipped') {
       const reason = doc.resend_reason
@@ -212,6 +237,8 @@ export function helpOf(
              : null;
       return { level: 'unusable', word: 'Could not use it', filled: 0, score: null, reason };
    }
+   if (doc.score == null && alonePaperOf({ doc_type: doc.doc_type ?? null, status: doc.status, verdict: doc.verdict }, metrics))
+      return { level: 'paper', word: 'No score', filled: 0, score: null, reason: null };
    if (reading(doc.status) || doc.score == null) return { level: 'reading', word: 'Being read…', filled: 0, score: null, reason: null };
    if (doc.created_at && Date.parse(doc.created_at) < PROOF_SCORE_FROM)
       return { level: 'old', word: 'Older score', filled: 0, score: doc.score, reason: null };
@@ -315,9 +342,10 @@ function paperPay(p: PayPaper): string {
 /**
  * One line per pay paper found in this send, for its card: "Also in this send: salary notice from <employer>: ₱23,456
  * a month (basic pay), page 1." A paper that could not be used: "A salary notice is in this send (page 1) but could not
- * be used: the reads did not agree." Pure.
+ * be used: the reads did not agree." `alone` (the send IS the paper, alonePaperOf): "Says ₱23,456 a month (basic pay),
+ * from <employer>. Sent alone: no money history in this send." Pure.
  */
-export function paperLines(metrics: Json | null): PaperLine[] {
+export function paperLines(metrics: Json | null, alone = false): PaperLine[] {
    return payPapersOf(metrics).map((p) => {
       const kind = PAPER_KIND_LABEL[p.kind];
       const why = paperWhyNot(p);
@@ -325,6 +353,11 @@ export function paperLines(metrics: Json | null): PaperLine[] {
          return {
             usable: false,
             text: `${capital(/^[aeiou]/.test(kind) ? `an ${kind}` : `a ${kind}`)} is in this send (page ${p.page}) but could not be used: ${why}.`
+         };
+      if (alone)
+         return {
+            usable: true,
+            text: `Says ${paperPay(p)}${p.employer ? `, from ${p.employer}` : ''}. Sent alone: no money history in this send.`
          };
       return {
          usable: true,

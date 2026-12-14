@@ -93,6 +93,19 @@ select pg_temp.check('reads disagree / not theirs / no figure / no period / not 
 select pg_temp.doc(pg_temp.u(13), 'gcash_history', '{"pay_papers": "none"}');
 select pg_temp.check('a malformed pay_papers value: no pay paper, still on', (pg_temp.cards(pg_temp.u(13)) ->> 'on')::boolean and not pg_temp.pp(pg_temp.u(13)));
 
+-- A pay paper sent ALONE (a COE by itself: incomeDocs.ts paperAlonePatch saves doc_type other, readable true, the paper
+-- in metrics.pay_papers). A row bounced as "not proof" (saved not readable) is still not on file.
+select pg_temp.doc(pg_temp.u(15), 'other',
+  '{"income_in": null, "monthly_in": 0, "pay_papers": [{"kind": "coe", "agreed": true, "name_matches": true, "amount": 18000, "per": "month", "currency": "PHP"}]}');
+select pg_temp.check('a usable COE sent alone: a pay paper', pg_temp.pp(pg_temp.u(15)));
+select pg_temp.check('a COE sent alone is not a history and not a payslip for the month',
+  (pg_temp.cards(pg_temp.u(15)) ->> 'history') = 'false' and (pg_temp.cards(pg_temp.u(15)) ->> 'payslip') = 'none');
+select pg_temp.doc(pg_temp.u(16), 'other',
+  '{"pay_papers": [{"kind": "coe", "agreed": true, "name_matches": true, "amount": 18000, "per": "month", "currency": "PHP"}]}', null, false);
+select pg_temp.doc(pg_temp.u(16), 'other', '{"pay_papers": [{"kind": "coe", "agreed": false, "name_matches": true, "amount": 18000, "per": "month", "currency": "PHP"}]}');
+select pg_temp.doc(pg_temp.u(16), 'other');
+select pg_temp.check('"other" bounced as not readable, with a paper that is not usable, or with none: no pay paper', not pg_temp.pp(pg_temp.u(16)));
+
 -- The sign-up proof card read as a payslip
 insert into public.pre_screenings (id, user_id, status, draft_intake, intake_reads) values
   ('00000000-0000-0000-0000-00000000cc14', pg_temp.u(14), 'open', '{"work": "job", "proof": {"files": [{"path": "t/intake-proof-1.jpg"}]}}',
@@ -148,7 +161,7 @@ create table public.telegram_bot_settings (key text primary key, value text not 
 revoke all on public.telegram_bot_settings from anon, authenticated;
 create table public.users (id uuid primary key, market text);
 insert into public.users (id, market)
-select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid, case when n = 4 then 'ID' end from generate_series(1, 14) n;
+select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid, case when n = 4 then 'ID' end from generate_series(1, 16) n;
 create table public.pre_screenings (
   id uuid primary key, user_id uuid, status text not null default 'open', created_at timestamptz not null default now(),
   intake_flow boolean not null default true, intake jsonb, draft_intake jsonb not null default '{}'::jsonb, intake_reads jsonb);
