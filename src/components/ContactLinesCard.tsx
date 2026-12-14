@@ -53,16 +53,19 @@ const Row = ({ done, label }: { done: boolean; label: string }) => (
 export function ContactLinesCardView({
    missing,
    onConnect,
-   className = ''
+   className = '',
+   withWhatsApp = true
 }: {
    missing: { messenger: boolean; whatsapp: boolean };
    onConnect: () => void;
    className?: string;
+   /** false: the Messenger-only card (WhatsApp is asked inside the loan request). */
+   withWhatsApp?: boolean;
 }) {
-   const count = Number(missing.messenger) + Number(missing.whatsapp);
+   const count = Number(missing.messenger) + Number(withWhatsApp && missing.whatsapp);
    return (
       <section
-         aria-label="Connect Messenger and WhatsApp"
+         aria-label={withWhatsApp ? 'Connect Messenger and WhatsApp' : 'Connect Messenger'}
          className={`flex flex-col gap-3 rounded-[16px] border border-[#f3d98b] bg-[#fffaeb] p-4 dark:border-[#5c4a16] dark:bg-[#241c0a] ${className}`}
       >
          <div className="flex items-center gap-3">
@@ -76,7 +79,7 @@ export function ContactLinesCardView({
          </div>
          <div className="flex flex-col gap-1.5 pl-1">
             <Row done={!missing.messenger} label="Connect Messenger" />
-            <Row done={!missing.whatsapp} label="Confirm WhatsApp" />
+            {withWhatsApp ? <Row done={!missing.whatsapp} label="Confirm WhatsApp" /> : null}
          </div>
          <GoldButton onClick={onConnect}>Connect now</GoldButton>
       </section>
@@ -84,18 +87,18 @@ export function ContactLinesCardView({
 }
 
 /**
- * "You still need these to borrow": shown up front (dashboard, request board) to an approved or verified borrower
- * who is missing Messenger or WhatsApp, so they connect before filling in a loan request instead of
- * finding out at the end of it (2026-11-15). One button, to /connect. Hidden once both are saved.
+ * "You still need this to borrow": shown up front (dashboard, request board) to an approved or verified borrower
+ * who is missing Messenger, so they connect before filling in a loan request instead of finding out at the
+ * end of it (2026-11-15). One button, to /connect. Hidden once Messenger is saved.
+ * Messenger only since 2026-12-14 (George): WhatsApp is asked inside the loan request, when they apply.
  */
 export default function ContactLinesCard({ className = '', next }: { className?: string; next?: 'loan' }) {
    const navigate = useNavigate();
    const user = useSelector((state: RootState) => state.auth.user);
    const isBorrower = useIsBorrower();
    const missing = useMissingContactLines();
-   // Approved by the team counts too (2026-12-13): WhatsApp is no longer asked at sign-up, so this card
-   // is where a just-approved borrower first hears about it, before the ID check.
+   // Approved by the team counts too (2026-12-13), before the ID check.
    const ready = isUserVerified(user) || user?.loanAccessStatus === 'approved';
-   if (!user || !isBorrower || !ready || CONTACT_STEP_EXEMPT_USER_IDS.has(user.id) || !missing.any) return null;
-   return <ContactLinesCardView className={className} missing={missing} onConnect={() => navigate(next === 'loan' ? '/connect?next=loan' : '/connect')} />;
+   if (!user || !isBorrower || !ready || CONTACT_STEP_EXEMPT_USER_IDS.has(user.id) || !missing.messenger) return null;
+   return <ContactLinesCardView className={className} missing={missing} withWhatsApp={false} onConnect={() => navigate(next === 'loan' ? '/connect?next=loan' : '/connect')} />;
 }

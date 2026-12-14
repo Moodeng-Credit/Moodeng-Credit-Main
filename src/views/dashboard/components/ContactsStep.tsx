@@ -180,7 +180,8 @@ export default function ContactsStep({
    source,
    backLabel = 'Back',
    requireReminders = false,
-   requireAllLines = false
+   requireAllLines = false,
+   whatsappLater = false
 }: {
    userId: string;
    onBack: () => void;
@@ -205,6 +206,9 @@ export default function ContactsStep({
    // /confirm doesn't count) AND a confirmed WhatsApp. No "I don't have WhatsApp" way out. Once both
    // are saved on the account, the parent doesn't show this step again.
    requireAllLines?: boolean;
+   // moodeng.app/connect before they apply (George, 2026-12-14): Messenger only, still with its ID
+   // (requireAllLines). No WhatsApp line and no WhatsApp reminder card: the loan request asks for it.
+   whatsappLater?: boolean;
 }) {
    const [whatsappVerified, setWhatsappVerified] = useState(false);
    // The confirmed WhatsApp number and test flag, so the page knows whether the bot will walk them
@@ -412,12 +416,12 @@ export default function ContactsStep({
    // Sign-up asks for Facebook only (George, 2026-12-13): Messenger is all we need to book the call,
    // and every WhatsApp confirm is one more SendPulse contact. WhatsApp is asked after the team's ✅,
    // at the loan request (requireAllLines) and on moodeng.app/connect. Indonesia keeps WhatsApp first.
-   const signUpFacebookOnly = source === 'connect' && !indoCountry;
+   const signUpFacebookOnly = (source === 'connect' && !indoCountry) || whatsappLater;
    const offerWhatsAppReminders = whatsappRemindersEnabled && pushCantWork && !isGuest && !signUpFacebookOnly;
    // Loan request with a line missing: WhatsApp is its own required line (not just a reminder fallback),
    // shown even where push works, with no "I don't have WhatsApp" way out. Push stays as it was.
    // Not no-code guests (they can't get back from WhatsApp to the Facebook tab, #1387).
-   const requireWhatsAppLine = requireAllLines && whatsappRemindersEnabled && !isGuest;
+   const requireWhatsAppLine = requireAllLines && !whatsappLater && whatsappRemindersEnabled && !isGuest;
    // requireReminders: where push can't work, WhatsApp becomes required, with "I don't have WhatsApp" as
    // the way out so nobody is locked in (2026-10-13: ~30 taps on a reminder that could never turn on).
    // Without the WhatsApp card on, there's nothing else to ask for, so it's the old rule.

@@ -6,11 +6,12 @@ import { useIdOnboarding } from '@/hooks/useIdOnboarding';
 
 import { CONTACT_STEP_EXEMPT_USER_IDS } from '@/config/contactVerification';
 import { isUserVerified } from '@/lib/isUserVerified';
-import { mustConnect } from '@/lib/mustConnectGate';
+import { gateLineMissing, mustConnect } from '@/lib/mustConnectGate';
 import type { RootState } from '@/store/store';
 
 /**
- * Must the signed-in borrower add Messenger / WhatsApp before using their home pages? (lib/mustConnectGate)
+ * Must the signed-in borrower add Messenger before using their home pages? (lib/mustConnectGate)
+ * WhatsApp is not part of it: that is asked when they apply for a loan.
  * `restricted`: overdue, blocked or banned; null while the overdue check has not answered.
  */
 export function useMustConnect(restricted: boolean | null): boolean {
@@ -26,6 +27,6 @@ export function useMustConnect(restricted: boolean | null): boolean {
       // No answer (loading, or the lookup failed): not known, so nobody is gated.
       indonesia: idOnboarding.data ? idOnboarding.isIndo : null,
       restricted,
-      missing: missing.known ? missing.any : null
+      missing: gateLineMissing(missing)
    });
 }

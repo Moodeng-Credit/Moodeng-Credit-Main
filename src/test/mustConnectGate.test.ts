@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { MUST_CONNECT_ROUTES, mustConnect, shouldSendToConnect } from '@/lib/mustConnectGate';
+import { MUST_CONNECT_ROUTES, connectAsksWhatsApp, gateLineMissing, mustConnect, shouldSendToConnect } from '@/lib/mustConnectGate';
 
 const base = {
    pathname: '/dashboard',
@@ -12,12 +12,25 @@ const base = {
    missing: true
 } as const;
 
-describe('must add Messenger + WhatsApp before the home pages', () => {
-   it('sends a borrower missing a line from each home page to /connect', () => {
+describe('must add Messenger before the home pages', () => {
+   it('only Messenger counts: a missing WhatsApp alone sends nobody to /connect', () => {
+      expect(gateLineMissing({ messenger: false, whatsapp: true })).toBe(false);
+      expect(gateLineMissing({ messenger: true, whatsapp: false })).toBe(true);
+      expect(gateLineMissing({ messenger: true, whatsapp: true })).toBe(true);
+      expect(gateLineMissing({ messenger: false, whatsapp: false })).toBe(false);
+   });
+
+   it('/connect asks for WhatsApp only when applying, or when Messenger was already connected', () => {
+      expect(connectAsksWhatsApp({ applying: false, messengerMissing: true })).toBe(false);
+      expect(connectAsksWhatsApp({ applying: true, messengerMissing: true })).toBe(true);
+      expect(connectAsksWhatsApp({ applying: false, messengerMissing: false })).toBe(true);
+   });
+
+   it('sends a borrower missing Messenger from each home page to /connect', () => {
       for (const pathname of ['/dashboard', '/request-board', '/history']) expect(shouldSendToConnect({ ...base, pathname })).toBe(true);
    });
 
-   it('leaves someone with both lines alone', () => {
+   it('leaves someone with Messenger alone', () => {
       expect(shouldSendToConnect({ ...base, missing: false })).toBe(false);
    });
 
@@ -44,7 +57,7 @@ describe('must add Messenger + WhatsApp before the home pages', () => {
       expect(shouldSendToConnect({ ...base, restricted: true })).toBe(false);
    });
 
-   it('waits for every check: overdue, Indonesia, the WhatsApp switch', () => {
+   it('waits for every check: overdue, Indonesia, the account', () => {
       expect(shouldSendToConnect({ ...base, restricted: null })).toBe(false);
       expect(shouldSendToConnect({ ...base, indonesia: null })).toBe(false);
       expect(shouldSendToConnect({ ...base, missing: null })).toBe(false);
