@@ -69,6 +69,8 @@ type SlipRead = {
    net: number | null;
    total: number | null;
    period: string | null;
+   /** Days the payslip covers, when both dates were read and make sense (1 to 62). */
+   periodDays: number | null;
    lines: Array<{ label: string; amount: number }>;
 };
 
@@ -77,6 +79,8 @@ export type BarPart = { key: BarKey; label: string; php: number; share: number; 
 export type PayslipPicture = {
    employer: string | null;
    period: string | null;
+   /** Days the payslip covers; null = not read, or the dates make no sense. Under 20 = a half-month payslip. */
+   periodDays: number | null;
    gross: number;
    net: number;
    /** Deductions as a share of gross, 0-1. */
@@ -136,6 +140,15 @@ const cleanLines = (raw: unknown): Array<{ label: string; amount: number }> =>
       .map((x) => ({ label: str(x.label) ?? '', amount: num(x.amount) ?? 0 }))
       .filter((x) => x.label && x.amount > 0);
 
+/** A payslip's days: both dates read, in order, and no longer than two months (a longer one is a misread). */
+function slipDays(from: string | null, to: string | null): number | null {
+   const a = from ? Date.parse(from) : NaN;
+   const b = to ? Date.parse(to) : NaN;
+   if (!Number.isFinite(a) || !Number.isFinite(b) || b < a) return null;
+   const days = Math.round((b - a) / 86_400_000) + 1;
+   return days <= 62 ? days : null;
+}
+
 function slipFromDoc(doc: PictureDoc): SlipRead | null {
    const ex = obj(doc.extracted);
    const p = ex.payslip && typeof ex.payslip === 'object' ? obj(ex.payslip) : null;
@@ -150,6 +163,7 @@ function slipFromDoc(doc: PictureDoc): SlipRead | null {
       net: num(p.net_pay),
       total: num(p.total_deductions),
       period: to ?? from,
+      periodDays: slipDays(from, to),
       lines: lines.length ? lines : cleanLines(p.deduction_sections)
    };
 }
@@ -164,6 +178,7 @@ function slipFromScan(scan: ScanRow): SlipRead | null {
       net: p.net_pay,
       total: p.total_deductions,
       period: p.period_end ?? p.period_start,
+      periodDays: slipDays(p.period_start, p.period_end),
       lines: p.deductions.filter((d) => d.amount > 0).map((d) => ({ label: d.label, amount: d.amount }))
    };
 }
@@ -211,6 +226,7 @@ function pictureOf(s: SlipRead, ok: { gross: number; net: number; taken: number 
    return {
       employer: s.employer,
       period: s.period,
+      periodDays: s.periodDays,
       gross: ok.gross,
       net: ok.net,
       taken: ok.taken / ok.gross,
@@ -380,6 +396,113 @@ export function buildIncomePicture(input: PictureInput): IncomePicture | null {
    }
    if (history && !landing)
       missing.push({ key: 'landing', text: 'Their pay arriving', why: 'No payroll line or repeating deposit in the history' });
+   // A deposit we picked that no paper names as pay (a transfer from a person, a repeating cash-in) is a guess, not proof.
+   if (landing && !landing.named)
+      missing.push({
+         key: 'landing_named',
+         text: 'Their pay arriving under a pay name',
+         why: 'The deposit shown is not named as payroll or salary'
+      });
 
    return { payslip, payslipUnreadable: unreadable, landing, history, agree, missing, currency };
 }
+
+// ── The numbers stored for the Users tab's Compare view (public.borrower_scorecards.income) ─────────────────────
+
+/** Numbers only (no names, labels or employers), as of when the card was worked out. Shares are whole percents of gross. */
+export type StoredIncome = {
+   v: 1;
+   /** The papers' currency. Money is only ranked against other PHP rows. */
+   currency: string;
+   /** Gross and net ON THE PAYSLIP (a half-month or a month: see period_days), not per month. */
+   gross: number | null;
+   net: number | null;
+   /** Left for them, % of gross; null = no payslip that adds up. */
+   left: number | null;
+   government: number | null;
+   loans: number | null;
+   attendance: number | null;
+   company: number | null;
+   unexplained: number | null;
+   /** How many loan lines the payslip names. */
+   lenders: number;
+   /** 'total' = only the total was read: the kinds are null (unknown, never 0) and everything taken is in `unexplained`. */
+   detail: 'lines' | 'total' | null;
+   /** Days the payslip covers; under 20 = a half-month payslip. null = not read. */
+   period_days: number | null;
+   landing: number | null;
+   landing_named: boolean;
+   history_days: number | null;
+   /** The keys of what is missing (MissingItem.key). */
+   missing: string[];
+};
+
+/** The four things about income we can know: a payslip, what its deductions are, the pay landing, a month of history. */
+export const INCOME_KNOWN_MAX = 4;
+
+/** The picture as stored numbers. Pure. */
+export function incomeNumbers(pic: IncomePicture): StoredIncome {
+   const p = pic.payslip;
+   const share = (k: DeductionType): number | null => (p ? Math.round((p.bar.find((b) => b.key === k)?.share ?? 0) * 100) : null);
+   // Only the total read: what kind each peso is, is not known. null, so nobody ranks as "no loans" on a guess.
+   const kind = (k: DeductionType): number | null => (p?.detail === 'lines' ? share(k) : null);
+   return {
+      v: 1,
+      currency: pic.currency,
+      gross: p ? Math.round(p.gross) : null,
+      net: p ? Math.round(p.net) : null,
+      left: p ? Math.round((p.net / p.gross) * 100) : null,
+      government: kind('government'),
+      loans: kind('loans'),
+      attendance: kind('attendance'),
+      company: kind('company'),
+      unexplained: share('unexplained'),
+      lenders: p?.lenders.length ?? 0,
+      detail: p?.detail ?? null,
+      period_days: p?.periodDays ?? null,
+      landing: pic.landing ? Math.round(pic.landing.php) : null,
+      landing_named: pic.landing?.named ?? false,
+      history_days: pic.history?.days ?? null,
+      missing: pic.missing.map((m) => m.key)
+   };
+}
+
+/** How many of the four income things we know for stored numbers. Pure. */
+export function incomeKnown(s: StoredIncome): number {
+   return (
+      Number(s.gross != null) +
+      Number(s.detail === 'lines' && !s.missing.includes('unexplained')) +
+      Number(s.landing != null && s.landing_named) +
+      Number(s.history_days != null && s.history_days >= HISTORY_ENOUGH_DAYS)
+   );
+}
+
+/** Stored numbers read back from the database: anything that is not this shape is null (never throws). Pure. */
+export function parseStoredIncome(raw: unknown): StoredIncome | null {
+   const o = obj(raw);
+   if (o.v !== 1) return null;
+   const n = (v: unknown) => num(v);
+   return {
+      v: 1,
+      currency: typeof o.currency === 'string' && o.currency ? o.currency : 'PHP',
+      gross: n(o.gross),
+      net: n(o.net),
+      left: n(o.left),
+      government: n(o.government),
+      loans: n(o.loans),
+      attendance: n(o.attendance),
+      company: n(o.company),
+      unexplained: n(o.unexplained),
+      lenders: n(o.lenders) ?? 0,
+      detail: o.detail === 'lines' || o.detail === 'total' ? o.detail : null,
+      period_days: n(o.period_days),
+      landing: n(o.landing),
+      landing_named: o.landing_named === true,
+      history_days: n(o.history_days),
+      missing: list(o.missing).filter((m): m is string => typeof m === 'string')
+   };
+}
+
+/** Under this many days a payslip is a half-month one: its gross is half a month's, and its deductions can be lopsided. */
+export const HALF_MONTH_DAYS = 20;
+export const isHalfMonth = (s: StoredIncome): boolean => s.period_days != null && s.period_days < HALF_MONTH_DAYS;

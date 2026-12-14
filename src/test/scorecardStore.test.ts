@@ -109,7 +109,7 @@ describe('toStoredRow', () => {
       expect(row.weak_musts).toEqual(['Gambling']);
       expect(row.rules_version).toBe(SCORECARD_RULES_VERSION);
       // Exactly the 11 numbers and the four extras: no text facts.
-      expect(Object.keys(row).sort()).toEqual([...CELL_KEYS, 'user_id', 'seen', 'verdict', 'weak_musts', 'rules_version'].sort());
+      expect(Object.keys(row).sort()).toEqual([...CELL_KEYS, 'user_id', 'seen', 'verdict', 'weak_musts', 'rules_version', 'income'].sort());
    });
 
    it('a card with no verdict and nothing seen', () => {

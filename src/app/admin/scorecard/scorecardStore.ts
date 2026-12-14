@@ -1,5 +1,6 @@
 import type { AdminRiskChecks } from '@/app/admin/adminSupabase';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
+import { incomeNumbers, type StoredIncome } from '@/app/admin/scorecard/incomePicture';
 import {
    buildScorecard,
    type CellKey,
@@ -40,6 +41,8 @@ export type ScorecardRow = Record<CellKey, number | null> & {
    verdict: Verdict | null;
    weak_musts: string[];
    rules_version: number;
+   /** The income numbers for the Compare view (incomePicture.ts); null = nothing about income could be loaded. */
+   income: StoredIncome | null;
 };
 
 /** One public.borrower_scorecards row as read back. */
@@ -68,7 +71,7 @@ export const FILL_PAUSE_AFTER_UNREAD_MS = 5000;
 export const FILL_STOP_AFTER_UNREAD = 3;
 
 const db = () => getSupabaseBrowserClient();
-const COLUMNS = ['user_id', ...CELL_KEYS, 'seen', 'verdict', 'weak_musts', 'rules_version', 'computed_at'].join(', ');
+const COLUMNS = ['user_id', ...CELL_KEYS, 'seen', 'verdict', 'weak_musts', 'rules_version', 'income', 'computed_at'].join(', ');
 const PAGE = 1000;
 
 /** The row to store for one card: the 11 numbers (null stays null), how many were seen, verdict, weak musts. Pure. */
@@ -81,7 +84,8 @@ export function toStoredRow(userId: string, card: Scorecard): ScorecardRow {
       seen: card.seen.n,
       verdict: card.verdict,
       weak_musts: [...card.weakMusts],
-      rules_version: SCORECARD_RULES_VERSION
+      rules_version: SCORECARD_RULES_VERSION,
+      income: card.income ? incomeNumbers(card.income) : null
    };
 }
 

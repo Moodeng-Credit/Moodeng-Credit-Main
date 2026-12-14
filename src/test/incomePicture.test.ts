@@ -245,6 +245,20 @@ describe('edges', () => {
       expect(buildIncomePicture({ docs: [], scans: [] })?.missing.map((m) => m.key)).toEqual(['payslip', 'history']);
    });
 
+   it('a repeating deposit nobody names as pay is shown, and still listed as missing', () => {
+      const pic = buildIncomePicture({
+         docs: [
+            history([], { metrics: { regular_deposits: [{ amount: 4700, description: 'From a person' }], months_covered: 1 } }, [
+               '2026-11-01',
+               '2026-11-30'
+            ])
+         ],
+         scans: []
+      });
+      expect(pic?.landing).toMatchObject({ php: 4700, named: false });
+      expect(pic?.missing.map((m) => m.key)).toEqual(['payslip', 'landing_named']);
+   });
+
    it('the payslip net landing in the history agrees', () => {
       const pic = buildIncomePicture({
          docs: [

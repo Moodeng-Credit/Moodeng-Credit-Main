@@ -23,8 +23,9 @@ import { incomeParts, type IncomeView, parseScanFacts, payslipAddsUp, typeLabel 
 /**
  * Which version of these rules made a stored number (public.borrower_scorecards.rules_version). Raise it by one
  * whenever a rule that changes a number changes, so every stored row counts as out of date and is worked out again.
+ * 4 (2026-12-14): no number changed; rows now also store the income numbers (borrower_scorecards.income) for Compare.
  */
-export const SCORECARD_RULES_VERSION = 3;
+export const SCORECARD_RULES_VERSION = 4;
 
 export type Band = 'good' | 'check' | 'weak' | 'none';
 
