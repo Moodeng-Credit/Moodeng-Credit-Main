@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import { asSendPulseEvent, BACKSTOP_WAIT_MS, metaMessages, type OwnInboundDeps, type OwnInboundMode, ownInboundMode, planFor, runOwnInbound, sendPulseMid } from './metaInboundRun.ts';
+import { asSendPulseEvent, BACKSTOP_WAIT_MS, metaMessages, type OwnInboundDeps, type OwnInboundMode, ownInboundMode, planFor, runOwnInbound, sendPulseMayHandle, sendPulseMid, sendPulseSide } from './metaInboundRun.ts';
 import { parseSendPulseEvents } from './sendpulseEvents.ts';
 
 // Made-up ids: never a real person's.
@@ -50,6 +50,51 @@ Deno.test("one shape: Meta's message parses exactly like SendPulse's forward of 
    assertEquals(ev.isPostback, false);
    // The stored payload carries the message id and the sender, as SendPulse's does.
    assertEquals(sendPulseMid(ev.payload), MID);
+   assertEquals(ev.mid, MID);
+});
+
+Deno.test('message id survives a long message whose kept payload is cut short', () => {
+   const [m] = metaMessages(post({ mid: MID, text: 'x'.repeat(6000) }));
+   const [ev] = parseSendPulseEvents(asSendPulseEvent(m, 'contact-abc', null));
+   assert(ev.payload && 'truncated' in ev.payload);
+   assertEquals(sendPulseMid(ev.payload), null);
+   assertEquals(ev.mid, MID);
+});
+
+Deno.test('SendPulse side: off handles, shadow never skips, test yields test accounts, backstop and on claim', () => {
+   assertEquals(sendPulseSide('off', MID, true), 'handle');
+   assertEquals(sendPulseSide('on', null, false), 'handle');
+   assertEquals(sendPulseSide('shadow', MID, true), 'record_and_handle');
+   assertEquals(sendPulseSide('test', MID, false), 'record_and_handle');
+   assertEquals(sendPulseSide('test', MID, true), 'yield');
+   assertEquals(sendPulseSide('backstop', MID, true), 'claim_then_handle');
+   assertEquals(sendPulseSide('on', MID, false), 'claim_then_handle');
+});
+
+Deno.test('SendPulse side, against the table: what it may handle', async () => {
+   const fake = (answer: boolean | null, fail = false) => {
+      const calls: Record<string, unknown>[] = [];
+      return { calls, svc: { rpc: (_n: string, args: Record<string, unknown>) => (calls.push(args), Promise.resolve(fail ? { data: null, error: { message: 'down' } } : { data: answer, error: null })) } };
+   };
+   const no = () => Promise.resolve(false);
+   const yes = () => Promise.resolve(true);
+   const off = fake(true);
+   assertEquals(await sendPulseMayHandle(off.svc, 'off', MID, yes), true);
+   assertEquals(off.calls.length, 0);
+   // shadow: already taken or not, it handles
+   assertEquals(await sendPulseMayHandle(fake(false).svc, 'shadow', MID, no), true);
+   // test: a test account's message is left to our route and not claimed
+   const t = fake(false);
+   assertEquals(await sendPulseMayHandle(t.svc, 'test', MID, yes), false);
+   assertEquals(t.calls[0].p_claim, false);
+   assertEquals(await sendPulseMayHandle(fake(false).svc, 'test', MID, no), true);
+   // backstop / on: only the one that takes it
+   assertEquals(await sendPulseMayHandle(fake(true).svc, 'on', MID, no), true);
+   assertEquals(await sendPulseMayHandle(fake(false).svc, 'backstop', MID, no), false);
+   // the table failing never stops SendPulse's route
+   assertEquals(await sendPulseMayHandle(fake(null, true).svc, 'on', MID, no), true);
+   // no message id: SendPulse only
+   assertEquals(await sendPulseMayHandle(fake(false).svc, 'on', null, no), true);
 });
 
 Deno.test('one shape: photos, files, the like sticker, quick replies and typed codes', () => {
@@ -152,6 +197,9 @@ Deno.test('trust: without a signature the message must be confirmed by Meta as f
    const real = world('on');
    assertEquals((await runOwnInbound(post({ mid: MID, text: 'hello' }), real.deps)).handled, 1);
    assertEquals(real.calls.readBack, 1);
+   // Same id and sender, but the text is not what Meta holds: not theirs.
+   const altered = world('on');
+   assertEquals((await runOwnInbound(post({ mid: MID, text: 'MDNG-ABC123' }), altered.deps)).handled, 0);
 });
 
 Deno.test('trust: a signed post needs no read-back; a badly signed one is refused outright', async () => {
@@ -173,7 +221,7 @@ Deno.test('backstop: waits, then handles only what SendPulse did not deliver', a
 });
 
 Deno.test('one failing message does not stop the next', async () => {
-   const w = world('on');
+   const w = world('on', { signature: 'ok' });
    let first = true;
    w.deps.handle = () => {
       if (first) {

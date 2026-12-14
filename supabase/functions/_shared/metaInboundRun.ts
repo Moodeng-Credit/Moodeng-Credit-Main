@@ -149,7 +149,8 @@ export const runOwnInbound = async (body: unknown, deps: OwnInboundDeps): Promis
          }
          if (signature !== 'ok') {
             const back = await deps.readMessage(m.mid);
-            if (!back || back.fromId !== m.psid) {
+            const sent = str(m.message.text);
+            if (!back || back.fromId !== m.psid || (sent !== null && back.text !== null && back.text.trim() !== sent)) {
                outcome.notes.push(`${tag}: not confirmed by Meta, ignored`);
                continue;
             }
@@ -182,19 +183,39 @@ export const readOwnInboundMode = async (svc: Svc): Promise<OwnInboundMode> => {
    return ownInboundMode(data?.value);
 };
 
+/** What the SendPulse route does with one event, given the switch. Pure. */
+export type SendPulseSide = 'handle' | 'claim_then_handle' | 'record_and_handle' | 'yield';
+
 /**
- * The SendPulse route's side of "one owner per message": true when it may handle this event. Always true
- * with the switch off, and for an event with no Meta message id (subscribes, button taps): those reach us
- * from SendPulse only.
+ * - off, or no Meta message id (subscribes; those reach us from SendPulse only): handle, as ever.
+ * - shadow: record for the comparison and handle. Shadow never skips anything.
+ * - test: a test account's message is left to our route (so the test proves our route, not a race);
+ *   everyone else is recorded and handled.
+ * - backstop, on: take the message first; skip it if our route already has.
  */
-export const sendPulseMayHandle = async (svc: Svc, mode: OwnInboundMode, payload: unknown): Promise<boolean> => {
-   if (mode === 'off') return true;
-   const mid = sendPulseMid(payload);
-   if (!mid) return true;
-   const { data, error } = await svc.rpc('messenger_inbound_seen', { p_mid: mid, p_source: 'sendpulse', p_claim: true, p_psid: null });
+export const sendPulseSide = (mode: OwnInboundMode, mid: string | null, isTestAccount: boolean): SendPulseSide => {
+   if (mode === 'off' || !mid) return 'handle';
+   if (mode === 'shadow') return 'record_and_handle';
+   if (mode === 'test') return isTestAccount ? 'yield' : 'record_and_handle';
+   return 'claim_then_handle';
+};
+
+/**
+ * The SendPulse route's side of "one owner per message": true when it may handle this event.
+ * `isTestAccount` is only asked in test mode.
+ */
+export const sendPulseMayHandle = async (svc: Svc, mode: OwnInboundMode, mid: string | null, isTestAccount: () => Promise<boolean>): Promise<boolean> => {
+   if (mode === 'off' || !mid) return true;
+   const side = sendPulseSide(mode, mid, mode === 'test' ? await isTestAccount().catch(() => false) : false);
+   const { data, error } = await svc.rpc('messenger_inbound_seen', { p_mid: mid, p_source: 'sendpulse', p_claim: side !== 'yield', p_psid: null });
    // The table failing must never stop SendPulse's route: it is the one that works today.
    if (error) {
       console.error('[own-inbound] claim failed, SendPulse route goes on', error.message);
+      return true;
+   }
+   if (side === 'yield') return false;
+   if (side === 'record_and_handle') {
+      if (data !== true) console.warn('[own-inbound] shadow: this message id was already taken (handled anyway)');
       return true;
    }
    return data === true;

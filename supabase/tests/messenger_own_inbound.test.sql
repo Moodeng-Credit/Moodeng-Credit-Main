@@ -35,6 +35,10 @@ select pg_temp.check('route: known PSID gives the SendPulse contact and the acco
   public.messenger_inbound_route('11111111111111111') = jsonb_build_object('contact_id', 'sp-contact-one', 'user_id', pg_temp.u(1), 'is_test', false));
 update public.users set is_test = true where id = pg_temp.u(1);
 select pg_temp.check('route: test account is flagged', (public.messenger_inbound_route('11111111111111111')->>'is_test')::boolean);
+-- The same Facebook on a second, ordinary account: no longer a test Facebook.
+update public.users set messenger_psid = 'sp-contact-one', messenger_verified_at = now(), is_test = false where id = pg_temp.u(4);
+select pg_temp.check('route: one ordinary account on that Facebook means not test', not (public.messenger_inbound_route('11111111111111111')->>'is_test')::boolean);
+update public.users set messenger_psid = null, messenger_verified_at = null where id = pg_temp.u(4);
 select pg_temp.check('route: a PSID nobody holds falls back to the PSID, no account, not test',
   public.messenger_inbound_route('77777777777777777') = jsonb_build_object('contact_id', '77777777777777777', 'user_id', null, 'is_test', false));
 select pg_temp.check('route: not a PSID', public.messenger_inbound_route('sp-contact-one') is null and public.messenger_inbound_route(null) is null);

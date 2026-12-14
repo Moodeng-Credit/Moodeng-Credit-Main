@@ -293,7 +293,7 @@ const eventsSecret = async (svc: Svc) => {
 
 // One inbound event through every handler, in order. Both routes end here: what SendPulse forwards, and
 // (switch messenger_own_inbound) what Meta sends our own app, wrapped in the same shape (metaInboundRun.ts).
-async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta: boolean; inboundMode: OwnInboundMode }): Promise<void> {
+async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta: boolean; inboundMode: OwnInboundMode; metaPsid?: string }): Promise<void> {
    // A locked PDF's password (while a password ask is open): from here on only "🔒 password sent (hidden)"
    // exists — logged, under the card, in the ticket. The typed text goes only to the one call that tries it on
    // the PDF (_shared/pdfPasswordReply.ts). Everything else comes back unchanged.
@@ -319,7 +319,15 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
       }
       // One owner per message while it reaches us twice (SendPulse and our own Meta app, switch
       // messenger_own_inbound): a message our route already took is not handled again here.
-      if (!opts.viaMeta && !(await sendPulseMayHandle(svc, opts.inboundMode, event.payload))) return;
+      if (!opts.viaMeta) {
+         const contact = event.contactId;
+         const isTestAccount = async () => {
+            const { data } = await svc.from('users').select('is_test').eq('messenger_psid', contact);
+            const rows = (data ?? []) as { is_test: boolean | null }[];
+            return rows.length > 0 && rows.every((r) => r.is_test === true);
+         };
+         if (!(await sendPulseMayHandle(svc, opts.inboundMode, event.mid, isTestAccount))) return;
+      }
       const gate = await gatePasswordReply(svc, event);
       if (gate.secret !== null && gate.ask) {
          await handleHiddenPasswordReply(svc, { ...gate, secret: gate.secret, ask: gate.ask });
@@ -443,8 +451,14 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
          });
       }
 
-      // Our own route: a typed code is confirmed by metaLink.ts (switch messenger_own_app), never from here.
-      if (opts.viaMeta) return;
+      // Our own route. The SendPulse route skipped this message, so a typed code must be confirmed from here
+      // (as our app, with the PSID; Meta already vouched for the message). With messenger_own_app on,
+      // metaLink.ts has confirmed it already and this is a harmless repeat ("already").
+      if (opts.viaMeta) {
+         if (opts.metaPsid) for (const code of event.typedCodes) await confirmCodeViaMeta(code, opts.metaPsid, event.contactName);
+         if (!event.typedCodes.length && !/^\d{5,25}$/.test(event.contactId)) await matchByName(svc, event, event.contactId);
+         return;
+      }
       if (event.codes.length) {
          // Already linked: only a code they typed is worth confirming, not the one their link saved.
          for (const code of known?.userId ? event.typedCodes : event.codes) await confirmCode(code, event.contactId, event.contactName);
@@ -479,7 +493,8 @@ async function runOwnRoute(svc: Svc, metaBody: unknown, rawBody: string, signatu
          },
          readMessage: (mid) => readPageMessage(svc, mid),
          handle: async (raw) => {
-            for (const ev of parseSendPulseEvents(raw).slice(0, 1)) await handleInboundEvent(svc, ev, { viaMeta: true, inboundMode });
+            const psid = String((raw as { info?: { message?: { channel_data?: { sender_id?: unknown } } } }).info?.message?.channel_data?.sender_id ?? '');
+            for (const ev of parseSendPulseEvents(raw).slice(0, 1)) await handleInboundEvent(svc, ev, { viaMeta: true, inboundMode, metaPsid: /^\d{5,25}$/.test(psid) ? psid : undefined });
          },
          wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
       });

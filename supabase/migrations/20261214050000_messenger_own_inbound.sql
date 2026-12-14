@@ -85,12 +85,14 @@ begin
       return null;
    end if;
    v_contact := public.messenger_contact_for_psid(p_psid);
-   select u.id, coalesce(u.is_test, false) into v_user, v_test
+   -- A Facebook can sit on more than one account (a team member's test accounts): it only counts as a test
+   -- one when every account on it is.
+   select (array_agg(u.id order by (u.messenger_verified_at is not null) desc, u.messenger_verified_at))[1],
+          bool_and(coalesce(u.is_test, false))
+     into v_user, v_test
      from public.users u
     where u.messenger_psid in (p_psid, v_contact)
-       or exists (select 1 from public.messenger_meta_links l where l.user_id = u.id and l.meta_psid = p_psid)
-    order by (u.messenger_verified_at is not null) desc, u.messenger_verified_at
-    limit 1;
+       or exists (select 1 from public.messenger_meta_links l where l.user_id = u.id and l.meta_psid = p_psid);
    return jsonb_build_object('contact_id', coalesce(v_contact, p_psid), 'user_id', v_user, 'is_test', coalesce(v_test, false));
 end;
 $$;
