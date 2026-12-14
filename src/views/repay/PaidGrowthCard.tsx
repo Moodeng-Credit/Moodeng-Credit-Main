@@ -20,6 +20,8 @@ import { ShareWinCard } from '@/views/shareWins/ShareWinButton';
 export const PAID_GROWTH_COPY = {
    en: {
       earned: (a: number) => `You earned +$${a}`,
+      landed: (n: number) => `Your limit is now $${n}`,
+      landedSub: (a: number) => `+$${a} for paying on time. Nothing to claim.`,
       graceEarned: (a: number) => `A little late: +$${a} this time`,
       spinEarned: 'You earned a spin 🎡',
       monthUsed: (b: number) => `Your limit grew $${b} this month`,
@@ -29,6 +31,10 @@ export const PAID_GROWTH_COPY = {
    fil: {
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
       earned: (a: number) => `Nakuha mo ang +$${a}`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-12)
+      landed: (n: number) => `$${n} na ang limit mo`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-12)
+      landedSub: (a: number) => `+$${a} dahil nagbayad ka sa oras. Wala nang kailangang i-claim.`,
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
       graceEarned: (a: number) => `Medyo late: +$${a} lang ngayon`,
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
@@ -47,6 +53,8 @@ export type PaidGrowthFlags = { plusOne?: boolean; grace?: boolean; spin?: boole
 export type PaidGrowthView =
    | { kind: 'spin'; headline: string }
    | { kind: 'earned'; state: 'plus_one' | 'full' | 'grace'; headline: string; gold: string; bar: boolean }
+   /** The last four days: the raise is already on their limit. No claim button. */
+   | { kind: 'landed'; headline: string; gold: string; sub: string; bar: boolean }
    | { kind: 'month_used'; headline: string; bar: boolean }
    | { kind: 'at_top'; headline: string; link: { href: string; label: string } }
    | { kind: 'late'; headline: string };
@@ -76,6 +84,9 @@ export const getPaidGrowthView = ({
    if (amount > 0) {
       const gold = `+$${amount}`;
       if (flags.grace) return { kind: 'earned', state: 'grace', headline: t.graceEarned(amount), gold, bar };
+      if (paid.landedTo !== undefined && !flags.plusOne) {
+         return { kind: 'landed', headline: t.landed(paid.landedTo), gold: `$${paid.landedTo}`, sub: t.landedSub(amount), bar };
+      }
       return { kind: 'earned', state: flags.plusOne ? 'plus_one' : 'full', headline: t.earned(amount), gold, bar };
    }
    switch (paid.noneReason) {
@@ -158,6 +169,17 @@ export default function PaidGrowthCard({
             {claim.view.rest ? (
                <p className="text-[14px] font-semibold leading-5 text-[#40344F] dark:text-[#D9CFEA]">{claim.view.rest}</p>
             ) : null}
+            <ShareWinCard enabled={enabled} forceOn={!enabled} />
+         </section>
+      );
+   }
+
+   if (view.kind === 'landed') {
+      return (
+         <section className={SHELL} aria-label="Limit" data-testid="paid-growth-card" data-state="landed">
+            <p className={HEADLINE}>{withGold(view.headline, view.gold)}</p>
+            <p className="text-[14px] font-semibold leading-5 text-[#40344F] dark:text-[#D9CFEA]">{view.sub}</p>
+            {bar}
             <ShareWinCard enabled={enabled} forceOn={!enabled} />
          </section>
       );

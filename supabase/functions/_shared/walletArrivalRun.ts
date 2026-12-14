@@ -18,7 +18,7 @@ import { autoPayUserIds } from './autoRepayRun.ts';
 import { DEFAULT_CASHOUT_ALERT_CHAT_ID } from './cashoutAlert.ts';
 import { pickNextRepay } from './cashoutRepayReminder.ts';
 import { withFeeDiscounts } from './feeDiscountRows.ts';
-import { fmtDate, isEarly, loanRuleFor, openLoanOwed, payFromAt } from './messengerLoanTiming.ts';
+import { fmtDate, isEarly, loanTimingFor, openLoanOwed, payFromAt } from './messengerLoanTiming.ts';
 import { cleanTemplateParam, findPsidByName, sendUtilityTemplate } from './metaMessenger.ts';
 import { readUsdcBalances } from './oldWalletWatchRead.ts';
 import {
@@ -212,9 +212,9 @@ export const runWalletArrivals = async (
       let bestDay: string | null = null;
       const lang = arrivalLang(u.preferred_locale);
       if (first?.funded_at && first.due_date && !first.repayment_schedule) {
-         const rule = await loanRuleFor(svc, u.id, first.funded_at, now);
-         const open = rule
-            ? { funded_at: first.funded_at, due_date: first.due_date, due_timezone: first.due_timezone, owed: payNow, rule }
+         const timing = await loanTimingFor(svc, u.id, first.funded_at, now);
+         const open = timing
+            ? { funded_at: first.funded_at, due_date: first.due_date, due_timezone: first.due_timezone, owed: payNow, rule: timing.rule, group: timing.group }
             : null;
          const from = open && isEarly(open, now) ? payFromAt(open) : null;
          bestDay = from ? fmtDate(from.toISOString(), first.due_timezone, lang) : null;

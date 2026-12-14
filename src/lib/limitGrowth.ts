@@ -19,6 +19,8 @@ export type LimitGrowthOpenLoan = {
    /** Paying from fullFrom, on time. */
    fullAmount: number | null;
    fullFrom: string | null;
+   /** Paid from fullFrom, the raise lands by itself: nothing to claim (the last four days). Absent = claimed as usual. */
+   fullAuto?: true;
    /** Paying in grace (until graceUntil). */
    graceAmount: number | null;
    graceUntil: string | null;
@@ -54,7 +56,12 @@ export type LimitGrowth = {
 
 /** confirm-loan-payment's `growth`: what this repayment added (0 allowed) and, when 0, why. */
 export type RepayGrowthNoneReason = 'month_used' | 'at_top' | 'late' | 'not_full_limit';
-export type RepayGrowth = { amount: number; noneReason: RepayGrowthNoneReason | null };
+export type RepayGrowth = {
+   amount: number;
+   noneReason: RepayGrowthNoneReason | null;
+   /** The raise already landed (the last four days): the limit they now have. Absent = it is claimed as usual. */
+   landedTo?: number;
+};
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
@@ -84,6 +91,7 @@ const parseOpenLoan = (v: unknown): LimitGrowthOpenLoan | null => {
       earlySpin: boolOrNull(v.early_spin),
       fullAmount: numOrNull(v.full_amount),
       fullFrom: strOrNull(v.full_from),
+      ...(v.full_auto === true ? { fullAuto: true as const } : {}),
       graceAmount: numOrNull(v.grace_amount),
       graceUntil: strOrNull(v.grace_until),
       noneReason: oneOf(v.none_reason, OPEN_NONE),
@@ -125,7 +133,8 @@ export const parseRepayGrowth = (raw: unknown): RepayGrowth | null => {
    if (!isObject(raw)) return null;
    const amount = numOrNull(raw.amount);
    if (amount === null) return null;
-   return { amount, noneReason: oneOf(raw.none_reason, PAID_NONE) };
+   const to = raw.auto === true ? numOrNull(raw.to) : null;
+   return { amount, noneReason: oneOf(raw.none_reason, PAID_NONE), ...(amount > 0 && to !== null && to > 0 ? { landedTo: to } : {}) };
 };
 
 /**
