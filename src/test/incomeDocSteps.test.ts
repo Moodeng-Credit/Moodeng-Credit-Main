@@ -108,8 +108,8 @@ describe('proof-of-income steps', () => {
    });
 
    it('a step from $1 covers every loan and says so', () => {
-      const steps = parseSteps([{ min: 1, months: 0, autoApprove: true }]);
-      const gate = incomeDocGate(10, { steps, doc: null, lastFundedAt: null });
+      const fromOne = parseSteps([{ min: 1, months: 0, autoApprove: true }]);
+      const gate = incomeDocGate(10, { steps: fromOne, doc: null, lastFundedAt: null });
       expect(gate.ok).toBe(false);
       if (!gate.ok) {
          expect(gateMessage(gate)).toContain('Every loan needs proof of income.');
