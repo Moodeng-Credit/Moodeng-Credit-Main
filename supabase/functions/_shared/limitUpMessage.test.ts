@@ -4,6 +4,10 @@ import {
    CLAIM_URL,
    type EarnedSendDeps,
    limitEarnedMessengerText,
+   limitEarnedProofMessengerText,
+   limitEarnedProofWhatsAppLine,
+   proofAskLine,
+   proofNeedOf,
    limitEarnedWhatsAppLine,
    limitUpFirstName,
    limitUpLang,
@@ -249,4 +253,41 @@ Deno.test('admin-messenger limit_up (not a claim): staging behaviour — waited 
    // and the claim branch (before it) still has its own wording
    const claim = src.slice(src.indexOf('if (body.claim === true) {'), start);
    if (!/limitEarnedMessengerText/.test(claim) || !/sendLimitEarnedOnce/.test(claim)) throw new Error('claim branch changed');
+});
+
+// The raise waits for proof (raise_needs_proof): the message says what to send, never "Tap to claim".
+Deno.test('raise waits for proof: reading the server', () => {
+   assertEquals(proofNeedOf({ state: 'ok', parts: null }), null);
+   assertEquals(proofNeedOf(null), null);
+   assertEquals(proofNeedOf('send'), null);
+   assertEquals(proofNeedOf({ state: 'send', parts: null }), { missing: [] });
+   assertEquals(proofNeedOf({ state: 'send', parts: { income: false, history: false, bill: false, income_kind: 'payslip' } }), {
+      missing: ['payslip', 'history', 'bill']
+   });
+   assertEquals(proofNeedOf({ state: 'checking', parts: { income: true, history: false, bill: true, income_kind: 'earnings' } }), {
+      missing: ['history']
+   });
+   assertEquals(proofNeedOf({ state: 'send', parts: { income: false, history: true, bill: true, income_kind: 'earnings' } }), {
+      missing: ['earnings']
+   });
+});
+
+Deno.test('raise waits for proof: the words name what is missing', () => {
+   assertEquals(proofAskLine({ missing: ['payslip', 'history', 'bill'] }, 'en'), 'Send your payslip, GCash history and electric bill to get it');
+   assertEquals(proofAskLine({ missing: ['history', 'bill'] }, 'en'), 'Send your GCash history and electric bill to get it');
+   assertEquals(proofAskLine({ missing: ['bill'] }, 'en'), 'Send your electric bill to get it');
+   assertEquals(proofAskLine({ missing: [] }, 'en'), 'Send your income proof to get it');
+   assertEquals(
+      limitEarnedProofMessengerText('Maria', 1, 'en', { missing: ['history', 'bill'] }, 'repay'),
+      '🎁 Thank you for paying, Maria! Your +$1 is waiting. Send your GCash history and electric bill to get it: https://moodeng.app/dashboard'
+   );
+   for (const lang of ['en', 'fil'] as const)
+      for (const source of [undefined, 'repay', 'streak', 'step']) {
+         const m = limitEarnedProofMessengerText('Maria', 2, lang, { missing: ['payslip'] }, source);
+         const w = limitEarnedProofWhatsAppLine(2, lang, { missing: ['payslip'] }, source);
+         assertEquals(/tap|claim/i.test(m) || /tap|claim/i.test(w), false);
+         assertEquals(m.includes('payslip') && w.includes('payslip') && w.includes('moodeng.app/dashboard'), true);
+         assertEquals(w.includes('$'), false);
+         assertEquals(cleanTemplateParam(w), w);
+      }
 });
