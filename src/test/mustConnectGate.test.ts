@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 
 import { MUST_CONNECT_ROUTES, mustConnect, shouldSendToConnect } from '@/lib/mustConnectGate';
 
-const base = { pathname: '/dashboard', borrower: true, ready: true, exempt: false, indonesia: false, restricted: false, missing: true } as const;
+const base = {
+   pathname: '/dashboard',
+   borrower: true,
+   ready: true,
+   exempt: false,
+   indonesia: false,
+   restricted: false,
+   missing: true
+} as const;
 
 describe('must add Messenger + WhatsApp before the home pages', () => {
    it('sends a borrower missing a line from each home page to /connect', () => {

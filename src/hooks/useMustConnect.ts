@@ -1,8 +1,10 @@
 import { useSelector } from 'react-redux';
 
 import { useMissingContactLines } from '@/components/ContactLinesCard';
-import { CONTACT_STEP_EXEMPT_USER_IDS } from '@/config/contactVerification';
+
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
+
+import { CONTACT_STEP_EXEMPT_USER_IDS } from '@/config/contactVerification';
 import { isUserVerified } from '@/lib/isUserVerified';
 import { mustConnect } from '@/lib/mustConnectGate';
 import type { RootState } from '@/store/store';
@@ -18,7 +20,8 @@ export function useMustConnect(restricted: boolean | null): boolean {
    if (!user?.id) return false;
    return mustConnect({
       borrower: (user.userRole ?? 'borrower') === 'borrower',
-      ready: isUserVerified(user) || user.loanAccessStatus === 'approved',
+      // Turned down by the team: nothing to reach them about, so they are left alone.
+      ready: user.loanAccessStatus === 'approved' || (isUserVerified(user) && user.loanAccessStatus !== 'rejected'),
       exempt: CONTACT_STEP_EXEMPT_USER_IDS.has(user.id),
       // No answer (loading, or the lookup failed): not known, so nobody is gated.
       indonesia: idOnboarding.data ? idOnboarding.isIndo : null,
