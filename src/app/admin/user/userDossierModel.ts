@@ -84,6 +84,9 @@ export interface DossierUser {
    /** Other people who live on their money, besides kids (20261214180000). Missing on an older server. */
    about_others?: string | number | null;
    about_others_at?: string | null;
+   /** The "Your pay" card (20261214190000), read with payAnswersFrom. Missing on an older server. */
+   pay_answers?: unknown;
+   pay_answers_at?: string | null;
    household_pledge_at?: string | null;
    household_declared?: boolean | null;
    household_declared_who?: string | null;

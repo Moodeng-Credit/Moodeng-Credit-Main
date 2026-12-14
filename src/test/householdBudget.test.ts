@@ -1,7 +1,7 @@
 // The scorecard's household line: family size, basics, what pay leaves, and the one review flag. Made-up people.
 import { describe, expect, it } from 'vitest';
 
-import { buildHouseholdBudget, householdText, NEEDS_PER_PERSON_PHP, slipsPerMonth } from '@/app/admin/scorecard/householdBudget';
+import { buildHouseholdBudget, householdText, NEEDS_PER_PERSON_PHP, payGapOf, slipsPerMonth } from '@/app/admin/scorecard/householdBudget';
 import type { IncomePicture } from '@/app/admin/scorecard/incomePicture';
 import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
 
@@ -133,5 +133,85 @@ describe('householdText', () => {
       expect(householdText({ kids: 1, others: 0, people: 2 })).toBe('Them + 1 kid = 2 people');
       expect(householdText({ kids: 5, others: 2, people: 8 })).toBe('Them + 5 or more kids + 2 others = at least 8 people');
       expect(householdText({ kids: 2, others: null, people: null })).toBeNull();
+   });
+});
+
+describe('the "Your pay" card on the scorecard', () => {
+   const pay = (over: Record<string, unknown> = {}) => ({
+      gross: 20000,
+      net: 17000,
+      loans: [],
+      loan_month: 0,
+      months_left: null,
+      advance: 0,
+      paluwagan: 0,
+      remit: 0,
+      ...over
+   });
+
+   it('uses what they said they receive when there is no payslip, and takes off what they send', () => {
+      const b = buildHouseholdBudget({
+         user: { about_kids: 1, about_others: 0, pay_answers: pay({ remit: 3000, paluwagan: 500 }) },
+         income: null,
+         goes: null
+      });
+      expect(b).toMatchObject({ payMonth: 17000, payFrom: 'said', sendsPhp: 3500, needsPhp: 6000, leftAfterNeeds: 7500 });
+   });
+
+   it('prefers the payslip to what they said', () => {
+      const b = buildHouseholdBudget({ user: { ...alone, pay_answers: pay() }, income: income(9000), goes: null });
+      expect(b).toMatchObject({ payMonth: 18000, payFrom: 'payslip' });
+   });
+
+   it('ignores a saved answer that is not one', () => {
+      const b = buildHouseholdBudget({ user: { ...alone, pay_answers: { gross: 'lots' } }, income: null, goes: null });
+      expect(b).toMatchObject({ pay: null, payMonth: null, payGap: null, sendsPhp: 0 });
+   });
+
+   it('money sent to family counts before someone alone is flagged', () => {
+      const user = { ...alone, pay_answers: pay({ remit: 14000 }) };
+      expect(buildHouseholdBudget({ user, income: income(9000), goes: goes(18500) })?.flag).toBeNull();
+   });
+});
+
+describe('payGapOf (the hidden-loan question)', () => {
+   const pay = (gross: number, net: number, loan_month = 0, advance = 0) =>
+      ({
+         gross,
+         net,
+         loans: loan_month ? ['sss'] : [],
+         loan_month,
+         months_left: loan_month ? 'lt4' : null,
+         advance,
+         paluwagan: 0,
+         remit: 0
+      }) as Parameters<typeof payGapOf>[0];
+
+   it('says nothing when government deductions cover what is taken', () => {
+      expect(payGapOf(pay(20000, 17500))).toBeNull();
+      expect(payGapOf(pay(20000, 17000))).toBeNull();
+      expect(payGapOf(null)).toBeNull();
+   });
+
+   it('says nothing when the loans and advance they named cover the rest', () => {
+      expect(payGapOf(pay(20000, 13000, 3000, 1000))).toBeNull();
+   });
+
+   it('asks when take-home is well below gross and nothing they named explains it', () => {
+      const gap = payGapOf(pay(20000, 13000));
+      expect(gap).toMatchObject({ takenPhp: 7000, namedPhp: 0, gapPhp: 4000 });
+      expect(gap?.text).toContain('About ₱4,000 a month');
+      expect(gap?.text).toContain('Ask what it is');
+   });
+
+   it('counts only what is left after the loans they named', () => {
+      const gap = payGapOf(pay(20000, 11000, 3000));
+      expect(gap).toMatchObject({ takenPhp: 9000, namedPhp: 3000, gapPhp: 3000 });
+      expect(gap?.text).toContain('₱3,000 in loans and advances they named');
+   });
+
+   it('does not ask about small change', () => {
+      expect(payGapOf(pay(20000, 16100))).toBeNull(); // ₱900 over
+      expect(payGapOf(pay(60000, 49000))).toBeNull(); // ₱2,000 over, under 5% of gross
    });
 });

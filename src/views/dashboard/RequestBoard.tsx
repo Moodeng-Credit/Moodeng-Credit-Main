@@ -18,6 +18,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAccount } from 'wagmi';
 
 import FamilyStep, { useFamilyCard } from '@/components/aboutYou/FamilyStep';
+import PayStep, { usePayCard } from '@/components/aboutYou/PayStep';
 import ContactLinesCard from '@/components/ContactLinesCard';
 import FilterSidebar from '@/components/filters/FilterSidebar';
 import GuidedTourPreview, { type TourRoleOption } from '@/components/GuidedTourPreview';
@@ -1583,6 +1584,10 @@ function RequestBoard$() {
    // money answers once, over the request form, the first time they open it.
    const familyCard = useFamilyCard(Boolean(user?.id) && isBorrower);
    const askFamily = isAuthenticated && isBorrower && familyCard.show === true;
+   // "Your pay" card (switch pay_card, default off): pay, loans taken from it and other money out, asked once,
+   // after the family card.
+   const payCard = usePayCard(Boolean(user?.id) && isBorrower);
+   const askPay = isAuthenticated && isBorrower && !askFamily && payCard.show === true;
    const loanAccessStatus = effectiveUser?.loanAccessStatus;
    const isFreshlyApproved = isBorrower && loanAccessStatus === 'approved' && !effectiveUser?.loanAccessSeenAt;
    const isLoanAccessPending = isBorrower && loanFlow !== 'open' && loanAccessStatus === 'pending';
@@ -2918,11 +2923,12 @@ function RequestBoard$() {
          {showModal && askFamily && !idNeedsOnboarding && !isIdOnboardingLoading ? (
             <FamilyStep kidsBefore={familyCard.kids} onDone={familyCard.done} />
          ) : null}
+         {showModal && askPay && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayStep onDone={payCard.done} /> : null}
 
          {((isAuthenticated && isBorrower) || isGuestBorrowerTour) && (
             <>
                <LoanRequestModal
-                  isOpen={showModal && !idNeedsOnboarding && !isIdOnboardingLoading && !askFamily}
+                  isOpen={showModal && !idNeedsOnboarding && !isIdOnboardingLoading && !askFamily && !askPay}
                   whyNowCard={whyNowCard.show === true}
                   whyNowQuestion={whyNowCard.question}
                   idLoanRules={isGuestBorrowerTour ? null : idLoanRules}
