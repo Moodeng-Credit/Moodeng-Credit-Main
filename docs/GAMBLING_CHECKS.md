@@ -69,6 +69,18 @@ These stay a 🎰 flag for the team (no automatic ✅, no automatic reject):
 The AI reads up to 100 pages of a PDF (amounts, totals). A longer PDF, or one with pages the AI could not read in
 time, also has the text of every page checked for the listed names, with no AI and no page limit.
 
+## Scanned PDFs
+
+A scanned PDF is photos of pages: it has no text to search. The AI reads its page photos for the listed names
+instead (up to 40 pages).
+
+- Pre-screening and proof of income: the page photos are read like screenshots. If they can't be taken out of
+  the file, or the scan is longer than the limit, the card says "A scanned PDF couldn't be fully checked for
+  gambling" and there is no automatic ✅.
+- Money history: the amount reader sees the first 6 page photos only. A longer scan has every page photo read for
+  the listed names. If some pages can't be read and no listed name was found, the file counts as unreadable and
+  the borrower is asked to send it again.
+
 ## Known side effects
 
 - Names match whatever the spacing, so "Game Master" or "Play Mate" as two words count too.

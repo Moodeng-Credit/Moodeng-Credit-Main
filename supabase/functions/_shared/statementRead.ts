@@ -33,7 +33,7 @@ import { asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions } from './intakeHistory.ts';
 import { loadIntakeSettings, toIntakeRead } from './intakeRead.ts';
 import { addDays, coverageOf, type Coverage, fileRange, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, type Range, thinStatement } from './statementCoverage.ts';
-import { gamblingInLines, pdfLines } from './statementGambling.ts';
+import { gamblingInLines, pdfLines, scannedPdfNames } from './statementGambling.ts';
 import { passwordCandidates, providerOf, typedMatchesSurname } from './statementPasswords.ts';
 import { scanFacts } from './scanFacts.ts';
 
@@ -46,6 +46,8 @@ export const STATEMENT_FILES_PER_CALL = 6;
 export const STATEMENT_MAX_PAGES = 100;
 // The longest one model call of a statement read may take (the borrower's app waits 90 s, src/lib/statement/api.ts).
 // Pages that fail or run out of time are left out and the statement is marked like one over the page limit.
+/** Page photos of a scanned PDF the reader looks at (incomeDocs.pdfJpegs' default). */
+export const STATEMENT_SCAN_PAGES = 6;
 export const STATEMENT_BATCH_TIMEOUT_MS = 60_000;
 // Rows kept in the statement's draft (was 600: a 92-page month has about 550, and a second file would push rows out).
 export const STATEMENT_DRAFT_ROWS = 2500;
@@ -106,6 +108,12 @@ export type StatementDeps = {
     * Null = its text could not be read. Absent = not checked.
     */
    gamblingNames?: (bytes: Uint8Array<ArrayBuffer>, password: string | null, ownNames: string[]) => Promise<string[] | null>;
+   /**
+    * A scanned PDF (photos of pages, no text) longer than the reader's STATEMENT_SCAN_PAGES photos: the listed
+    * gambling names from an AI read of every page photo (the text check above finds nothing in a scan). Null = not
+    * a scan. `unread` = some pages could not be read: the file is then asked for again. Absent = not checked.
+    */
+   scanNames?: (bytes: Uint8Array<ArrayBuffer>, ownNames: string[]) => Promise<{ names: string[]; unread: boolean } | null>;
    /** document_scans setting (documentScans.ts). Absent = off. */
    scansOn?: () => Promise<boolean>;
    /** Keep the reader's full output of one file (background; never throws, never awaited). */
@@ -262,7 +270,17 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
             }
          }
          const file = { name: `file-${i + 1}${base.mime === 'application/pdf' ? '.pdf' : ''}`, mime: base.mime, bytes: got.bytes };
+         // A scan longer than the reader's page photos: every page photo is read for the listed names, next to the read.
+         const scanning =
+            base.mime === 'application/pdf' && password === null && (base.pages ?? 0) > STATEMENT_SCAN_PAGES
+               ? (deps.scanNames?.(got.bytes, account.names) ?? Promise.resolve(null)).catch(() => null)
+               : Promise.resolve(null);
          const r = await (scan ? deps.read(file, password, { scan: true }) : deps.read(file, password)).catch(() => null);
+         const scanned = await scanning;
+         if (scanned && (!scanned.unread || scanned.names.length)) {
+            pageCapped = true;
+            longPdfNames.push(...scanned.names);
+         }
          // Not every page reached the AI (over the page limit, or pages it could not read in time): the amounts
          // are incomplete, so every page's text is checked for the listed gambling names (no AI, no page limit).
          if (base.mime === 'application/pdf' && ((base.pages ?? 0) > STATEMENT_MAX_PAGES || (r?.failedPages ?? 0) > 0)) {
@@ -279,7 +297,8 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
                // never fails the read
             }
          }
-         if (!r) return { out: { ...base, problem: 'unreadable' as Problem }, rows: [], docWord: null, docKind: null, read: null };
+         // Pages of a long scan nobody could read (and no listed name in the ones read): not passed quietly, asked for again.
+         if (!r || (scanned?.unread && !scanned.names.length)) return { out: { ...base, problem: 'unreadable' as Problem }, rows: [], docWord: null, docKind: null, read: null };
          const c = classifyRead(r, { accountNames: account.names });
          const range = c.problem === 'wrong_doc' || c.problem === 'unreadable' ? null : fileRange({ start: r.read.period_start, end: r.read.period_end }, c.rows.map((t) => t.date), today);
          const problem: Problem | null = c.problem ?? (isOld(range, today) ? 'old' : null);
@@ -483,6 +502,11 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
       if (!lines) return null;
       const { merchants } = (await intakeSettingsOf(svc)).lists;
       return [...new Set(gamblingInLines(lines, merchants, ownNames).map((h) => h.name))];
+   },
+   scanNames: async (bytes, ownNames) => {
+      const [{ data: keyData }, settings] = await Promise.all([svc.rpc('gemini_api_key'), intakeSettingsOf(svc)]);
+      const geminiKey = typeof keyData === 'string' && keyData.trim() ? keyData.trim() : null;
+      return scannedPdfNames({ bytes, geminiKey, merchants: settings.lists.merchants, ownNames });
    },
    asksOn: async (userId, preScreeningId) => {
       const { evidenceSignup } = await intakeSettingsOf(svc);
