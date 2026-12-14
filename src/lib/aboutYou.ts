@@ -1,17 +1,22 @@
-// "About you" — one card on sign-up (/sign-up) and pre-screening (/screen): gender, age, kids
+// "About you" — one card on sign-up (/sign-up) and pre-screening (/screen): gender, age, kids, and the other
+// people who live on their money (Jimmy 2026-12-14: family size, so money left can be read against it)
 // (George 2026-11-24). Self-reported, for Growth (who signs up / drops off); Didit's ID read stays the
 // checked source. Before there's an account the answers wait here and are saved right after sign-up
 // (App.tsx → saveParkedAboutYou); a signed-in person's answers are saved at once (save_about_you).
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export type AboutGender = 'female' | 'male';
-export type AboutYouAnswers = { gender: AboutGender; age: number; kids: number };
+/** others = people besides kids who live on their money (partner, parents, siblings). Missing = not asked (an older parked answer). */
+export type AboutYouAnswers = { gender: AboutGender; age: number; kids: number; others?: number };
 
 const PARK_KEY = 'md_about_you';
 const DONE_KEY = 'md_about_you_done';
 
 export const MIN_AGE = 18;
 export const MAX_AGE = 99;
+export const MAX_PEOPLE = 20;
+
+const validCount = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= MAX_PEOPLE;
 
 export const validAboutYou = (a: Partial<AboutYouAnswers> | null | undefined): a is AboutYouAnswers =>
    Boolean(
@@ -20,9 +25,8 @@ export const validAboutYou = (a: Partial<AboutYouAnswers> | null | undefined): a
       Number.isInteger(a.age) &&
       (a.age as number) >= MIN_AGE &&
       (a.age as number) <= MAX_AGE &&
-      Number.isInteger(a.kids) &&
-      (a.kids as number) >= 0 &&
-      (a.kids as number) <= 20
+      validCount(a.kids) &&
+      (a.others === undefined || validCount(a.others))
    );
 
 const markDone = () => {
@@ -56,11 +60,14 @@ export function parkAboutYou(answers: AboutYouAnswers): void {
 export async function saveAboutYou(answers: AboutYouAnswers): Promise<boolean> {
    if (!validAboutYou(answers)) return false;
    try {
-      const { data, error } = await getSupabaseBrowserClient().rpc('save_about_you', {
-         p_gender: answers.gender,
-         p_age: answers.age,
-         p_kids: answers.kids
-      });
+      const base = { p_gender: answers.gender, p_age: answers.age, p_kids: answers.kids };
+      const supabase = getSupabaseBrowserClient();
+      let { data, error } = await supabase.rpc(
+         'save_about_you' as never,
+         (answers.others === undefined ? base : { ...base, p_others: answers.others }) as never
+      );
+      // An older server has no p_others yet: the rest of the card is still saved, and the family card asks again later.
+      if (error && answers.others !== undefined) ({ data, error } = await supabase.rpc('save_about_you' as never, base as never));
       if (error || data !== true) return false;
       markDone();
       return true;
@@ -98,5 +105,45 @@ export async function aboutYouDoneOnAccount(): Promise<boolean> {
       return data === true;
    } catch {
       return true;
+   }
+}
+
+// ── Family size for people who signed up before the card asked it ("returning users") ─────────────────────────────
+// One card when they open the loan request form (switch family_card, default off): kids and the other people who
+// live on their money. Server: family_card_state() / save_family().
+
+export type FamilyAnswers = { kids: number; others: number };
+export type FamilyCardState = { show: boolean; kids: number | null };
+
+export const validFamily = (a: Partial<FamilyAnswers> | null | undefined): a is FamilyAnswers =>
+   Boolean(a && validCount(a.kids) && validCount(a.others));
+
+/** Pure: the server's answer as the card reads it; anything unexpected = don't show. */
+export const familyCardStateFrom = (data: unknown): FamilyCardState => {
+   const o = data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, unknown>) : {};
+   return { show: o.show === true, kids: validCount(o.kids) ? o.kids : null };
+};
+
+/** Signed in: should the family card show? Any failure (offline, older server) = no. */
+export async function familyCardState(): Promise<FamilyCardState> {
+   try {
+      const { data, error } = await getSupabaseBrowserClient().rpc('family_card_state' as never);
+      return error ? { show: false, kids: null } : familyCardStateFrom(data);
+   } catch {
+      return { show: false, kids: null };
+   }
+}
+
+/** Never throws — false when it didn't save. */
+export async function saveFamily(answers: FamilyAnswers): Promise<boolean> {
+   if (!validFamily(answers)) return false;
+   try {
+      const { data, error } = await getSupabaseBrowserClient().rpc(
+         'save_family' as never,
+         { p_kids: answers.kids, p_others: answers.others } as never
+      );
+      return !error && data === true;
+   } catch {
+      return false;
    }
 }

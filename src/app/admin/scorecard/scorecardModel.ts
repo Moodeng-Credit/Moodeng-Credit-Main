@@ -1,5 +1,6 @@
 import type { AdminRiskCheck, AdminRiskChecks } from '@/app/admin/adminSupabase';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
+import { buildHouseholdBudget, type HouseholdBudget } from '@/app/admin/scorecard/householdBudget';
 import { buildIncomePicture, type IncomePicture } from '@/app/admin/scorecard/incomePicture';
 import { buildMoneyGoes, type MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
 import { pickIncomeDoc, truthFunnel } from '@/app/admin/truthFunnelModel';
@@ -47,7 +48,17 @@ export const gamblingWord = (score: number | null | undefined): string | null =>
 export const boxText = (key: CellKey, score: number): string => (key === 'gambling' ? (gamblingWord(score) ?? '') : String(score));
 
 export type CellKey =
-   'gambling' | 'job' | 'ambition' | 'income_proof' | 'adds_up' | 'answers' | 'call' | 'identity' | 'accounts' | 'fraud' | 'repays';
+   | 'gambling'
+   | 'job'
+   | 'ambition'
+   | 'income_proof'
+   | 'adds_up'
+   | 'answers'
+   | 'call'
+   | 'identity'
+   | 'accounts'
+   | 'fraud'
+   | 'repays';
 export type CellGroup = 'musts' | 'money' | 'answers' | 'person' | 'record';
 
 export interface ScoreCell {
@@ -204,6 +215,8 @@ export interface Scorecard {
    income: IncomePicture | null;
    /** Where their money goes, from one money history (moneyGoes.ts); null = no history with enough outgoing lines. */
    goes: MoneyGoes | null;
+   /** Who lives on their money and what pay leaves after basics (householdBudget.ts); null = nothing to say. */
+   household: HouseholdBudget | null;
    /** The last 5 loans, newest last; outcome null = an empty slot. */
    last5: LastLoan[];
 }
@@ -718,6 +731,9 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
    const loans = d ? loanStats(d.loans, now).count : 0;
    const line = [jobTitle, joined ? `joined ${joined}` : null, d ? plural(loans, 'loan') : null].filter(Boolean).join(' · ');
 
+   const incomePicture = incomePictureOf(d, evidence, incomeDocs);
+   const goes = moneyGoesOf(d, incomeDocs);
+
    return {
       name: str(u?.display_name) ?? str(u?.username) ?? 'Unknown',
       line,
@@ -746,8 +762,9 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
          { key: 'gambling', label: 'No gambling', value: get('gambling') },
          { key: 'real_person', label: 'Real person', value: lowerOf(get('identity'), get('accounts')) }
       ],
-      income: incomePictureOf(d, evidence, incomeDocs),
-      goes: moneyGoesOf(d, incomeDocs),
+      income: incomePicture,
+      goes,
+      household: buildHouseholdBudget({ user: u, income: incomePicture, goes }),
       last5: lastFive(d, now)
    };
 }

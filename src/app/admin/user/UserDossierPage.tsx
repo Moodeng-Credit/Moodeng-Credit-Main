@@ -10,17 +10,13 @@ import { BorrowerTimeline } from '@/app/admin/AdminHistory';
 import { type AdminCallFace, approveAdminUser, incomeDocumentUrl, rejectAdminUser } from '@/app/admin/adminSupabase';
 import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
+import IncomeCheckUserRow from '@/app/admin/incomeCheck/IncomeCheckUserRow';
 import ProofHistory from '@/app/admin/ProofHistory';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
 import { JOB_TIME_LABEL, jobTimeBand } from '@/app/admin/scorecard/scorecardModel';
 import TruthFunnel from '@/app/admin/TruthFunnel';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
-import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
-import EvidenceSection from '@/app/admin/user/EvidenceSection';
-import IncomeDocDecide, { useIncomeDocIds } from '@/app/admin/user/IncomeDocDecide';
 import BaseLessonsRow from '@/app/admin/user/BaseLessonsRow';
-import PrivacyConsentRow from '@/app/admin/user/PrivacyConsentRow';
-import ProofOfIncomeSection from '@/app/admin/user/proofOfIncome/ProofOfIncomeSection';
 import {
    ANSWER_TEXT,
    type CashoutCheckin,
@@ -29,38 +25,42 @@ import {
    loadCashoutCheckins,
    summarizeCheckins
 } from '@/app/admin/user/cashoutCheckins';
+import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
+import EvidenceSection from '@/app/admin/user/EvidenceSection';
+import GrowthHoldsPanel from '@/app/admin/user/GrowthHoldsPanel';
+import IncomeDocDecide, { useIncomeDocIds } from '@/app/admin/user/IncomeDocDecide';
 import LadderRow from '@/app/admin/user/LadderRow';
+import LimitGrowthRow from '@/app/admin/user/LimitGrowthRow';
+import LimitHistoryPanel from '@/app/admin/user/LimitHistoryPanel';
 import { MoneyHistoryRow } from '@/app/admin/user/MoneyHistoryRow';
 import MoveMessengerButton from '@/app/admin/user/MoveMessengerButton';
 import { OtherAccountsRow } from '@/app/admin/user/OtherAccountsRow';
-import GrowthHoldsPanel from '@/app/admin/user/GrowthHoldsPanel';
-import LimitGrowthRow from '@/app/admin/user/LimitGrowthRow';
-import LimitHistoryPanel from '@/app/admin/user/LimitHistoryPanel';
 import PaceRow from '@/app/admin/user/PaceRow';
+import PrivacyConsentRow from '@/app/admin/user/PrivacyConsentRow';
+import ProofOfIncomeSection from '@/app/admin/user/proofOfIncome/ProofOfIncomeSection';
 import RiskVerdictsPanel from '@/app/admin/user/RiskVerdictsPanel';
 import StatementsRow from '@/app/admin/user/StatementsRow';
-import IncomeCheckUserRow from '@/app/admin/incomeCheck/IncomeCheckUserRow';
 import {
    aboutVsId,
    type AutoSignals,
    bkkDate,
-   CHECK_IN_ADMIN_LABEL,
    bkkDateTime,
+   CHECK_IN_ADMIN_LABEL,
    daysEarly,
-   facebookLinks,
    type DiditSessionMedia,
    type Dossier,
    type DossierLoan,
+   facebookLinks,
    journey,
+   loadAutoSignals,
    loadDiditMedia,
    loadDossier,
    type LoanOutcome,
    loanOutcome,
    loanStats,
-   loadAutoSignals,
+   photoEstimateText,
    quickAdminLine,
    REPAY_SOURCE_ADMIN_LABEL,
-   photoEstimateText,
    usd,
    WHY_NOW_ADMIN_LABEL
 } from '@/app/admin/user/userDossierModel';
@@ -191,7 +191,17 @@ function Photo({ label, url }: { label: string; url: string }) {
 // Approve / Reject for someone not decided yet. Same code path as Telegram's buttons, so the borrower
 // gets the usual message and a booked call is cancelled on reject. Rejected is final and an approved
 // borrower can't be rejected from here, so decided people get no buttons.
-function AccessButtons({ userId, name, status, onChanged }: { userId: string; name: string; status: string | null; onChanged: () => void }) {
+function AccessButtons({
+   userId,
+   name,
+   status,
+   onChanged
+}: {
+   userId: string;
+   name: string;
+   status: string | null;
+   onChanged: () => void;
+}) {
    const [busy, setBusy] = useState(false);
    const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
    const decided = status === 'approved' || status === 'rejected';
@@ -305,11 +315,17 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
          ? {
               label: `Facebook: ${u.facebook_name ?? 'profile'}`,
               href: fb.main ?? undefined,
-              title: fb.profile ? 'Open their Facebook profile' : fb.chat ? 'Open their Messenger chat in SendPulse' : 'Search Facebook for this name',
+              title: fb.profile
+                 ? 'Open their Facebook profile'
+                 : fb.chat
+                   ? 'Open their Messenger chat in SendPulse'
+                   : 'Search Facebook for this name',
               ok: Boolean(u.messenger_verified_at)
            }
          : null,
-      fb.search && fb.main !== fb.search ? { label: '🔎 Search Facebook', href: fb.search, title: 'Search Facebook for their Facebook name' } : null,
+      fb.search && fb.main !== fb.search
+         ? { label: '🔎 Search Facebook', href: fb.search, title: 'Search Facebook for their Facebook name' }
+         : null,
       u.whatsapp_number
          ? {
               label: `WhatsApp ${u.whatsapp_number}`,
@@ -416,7 +432,12 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
                >
                   📋 Call sheet
                </Link>
-               <AccessButtons userId={u.id} name={realName || u.display_name || u.username} status={u.loan_access_status} onChanged={onChanged} />
+               <AccessButtons
+                  userId={u.id}
+                  name={realName || u.display_name || u.username}
+                  status={u.loan_access_status}
+                  onChanged={onChanged}
+               />
             </div>
          </div>
       </section>
@@ -675,7 +696,7 @@ function Income({ d, onChanged }: { d: Dossier; onChanged: () => void }) {
          <Row label="About them">{u.income_description}</Row>
          <Row label="Age / kids">
             {u.about_age || u.about_kids
-               ? `${u.about_age ?? '?'} · ${u.about_kids ?? '?'} kids${u.about_gender ? ` · ${u.about_gender}` : ''}`
+               ? `${u.about_age ?? '?'} · ${u.about_kids ?? '?'} kids${u.about_others != null ? ` · ${u.about_others} other${Number(u.about_others) === 1 ? '' : 's'} on their money` : ''}${u.about_gender ? ` · ${u.about_gender}` : ''}`
                : null}
          </Row>
          <Row label="Lives with someone on Moodeng">
@@ -708,8 +729,16 @@ function Income({ d, onChanged }: { d: Dossier; onChanged: () => void }) {
 // sorted into a few tabs, each with one line saying what it is, and every entry opens on a tap.
 type SummaryGroup = 'ai' | 'screen' | 'calls' | 'alerts' | 'other';
 const SUMMARY_TABS: Array<{ id: SummaryGroup; label: string; about: string }> = [
-   { id: 'ai', label: '✨ AI reads', about: 'What our AI concluded from their pre-screening answers, their call and the booking chat. Start here.' },
-   { id: 'screen', label: '🎥 Pre-screening and proof', about: 'What the team was sent when they answered the pre-screening questions or sent proof of income.' },
+   {
+      id: 'ai',
+      label: '✨ AI reads',
+      about: 'What our AI concluded from their pre-screening answers, their call and the booking chat. Start here.'
+   },
+   {
+      id: 'screen',
+      label: '🎥 Pre-screening and proof',
+      about: 'What the team was sent when they answered the pre-screening questions or sent proof of income.'
+   },
    { id: 'calls', label: '📞 Calls', about: 'Their call: booked, moved, confirmed, and how it ended.' },
    { id: 'alerts', label: '🚨 Alerts', about: 'Risk alerts and links to other accounts.' },
    { id: 'other', label: 'Everything else', about: 'Other team posts about them, like connecting WhatsApp or Messenger.' }
@@ -865,7 +894,9 @@ function TeamSummaries({ d }: { d: Dossier }) {
                               onClick={() => setOpenKey(isOpen ? '' : it.key)}
                               className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
                            >
-                              <span className={`min-w-0 text-sm font-black text-white ${isOpen ? 'break-words' : 'truncate'}`}>{it.title}</span>
+                              <span className={`min-w-0 text-sm font-black text-white ${isOpen ? 'break-words' : 'truncate'}`}>
+                                 {it.title}
+                              </span>
                               <span className="shrink-0 text-xs text-[#a89bb8]">
                                  {bkkDate(it.at)} {isOpen ? '▴' : '▾'}
                               </span>
@@ -1175,7 +1206,10 @@ function RepeatSignals({ userId }: { userId: string }) {
             <div className="mb-3">
                <p className="mb-1 text-xs font-black uppercase tracking-wide text-[#a89bb8]">Would auto-approve (last 5)</p>
                {s.verdicts.map((v) => (
-                  <div className="flex flex-wrap items-center gap-2 border-b border-[#2a1453] py-1.5 text-sm last:border-b-0" key={v.loan_id}>
+                  <div
+                     className="flex flex-wrap items-center gap-2 border-b border-[#2a1453] py-1.5 text-sm last:border-b-0"
+                     key={v.loan_id}
+                  >
                      <span className="w-32 shrink-0 text-[#a89bb8]">{bkkDateTime(v.created_at)}</span>
                      <Pill tone={v.eligible ? 'good' : 'warn'}>{v.eligible ? 'yes' : 'no'}</Pill>
                      <span className="min-w-0 flex-1 text-[#d9c9f5]">{v.reasons.join('; ')}</span>
@@ -1219,7 +1253,11 @@ function RepeatSignals({ userId }: { userId: string }) {
                <p className="mb-1 text-xs font-black uppercase tracking-wide text-[#a89bb8]">Early repay: where the money came from</p>
                {s.repay_sources.map((r) => (
                   <Row key={r.loan_id} label={bkkDateTime(r.created_at)}>
-                     {r.source === 'borrowed_elsewhere' ? <Pill tone="warn">{REPAY_SOURCE_ADMIN_LABEL[r.source]}</Pill> : (REPAY_SOURCE_ADMIN_LABEL[r.source] ?? r.source)}
+                     {r.source === 'borrowed_elsewhere' ? (
+                        <Pill tone="warn">{REPAY_SOURCE_ADMIN_LABEL[r.source]}</Pill>
+                     ) : (
+                        (REPAY_SOURCE_ADMIN_LABEL[r.source] ?? r.source)
+                     )}
                   </Row>
                ))}
             </div>
@@ -1229,7 +1267,7 @@ function RepeatSignals({ userId }: { userId: string }) {
                <p className="mb-1 text-xs font-black uppercase tracking-wide text-[#a89bb8]">Check-ins</p>
                {s.check_ins.map((c) => (
                   <Row key={c.sent_at} label={bkkDateTime(c.sent_at)}>
-                     {c.answer ? CHECK_IN_ADMIN_LABEL[c.answer] ?? String(c.answer) : 'No answer yet'}
+                     {c.answer ? (CHECK_IN_ADMIN_LABEL[c.answer] ?? String(c.answer)) : 'No answer yet'}
                   </Row>
                ))}
             </div>

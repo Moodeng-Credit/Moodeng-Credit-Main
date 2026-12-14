@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Briefcase, Dices, Rocket } from 'lucide-react';
 
+import { HouseholdBlock } from '@/app/admin/scorecard/HouseholdBlock';
 import { IncomeBlock } from '@/app/admin/scorecard/IncomeBlock';
 import { readMoneyAnswers } from '@/app/admin/scorecard/moneyAsks';
 import { MoneyGoesBlock } from '@/app/admin/scorecard/MoneyGoesBlock';
@@ -129,7 +130,7 @@ function Row({ c, clamp = false, funded = false }: { c: ScoreCell; clamp?: boole
                {c.fact}
             </p>
          </div>
-         <Num ai={Boolean(c.ai) && !c.weakWithoutAi} cellKey={c.key} notCollected={funded} score={c.score} />
+         <Num ai={c.ai ? !c.weakWithoutAi : null} cellKey={c.key} notCollected={funded} score={c.score} />
       </li>
    );
 }
@@ -372,6 +373,7 @@ export function ScorecardBody({
             </div>
          </div>
          {card.income ? <IncomeBlock income={card.income} /> : null}
+         {card.household ? <HouseholdBlock household={card.household} /> : null}
          {card.goes ? <MoneyGoesBlock goes={card.goes} said={said} /> : null}
          <div className={`mt-3 grid gap-x-5 border-t border-[#2a1453] pt-3 ${narrow ? 'gap-y-2.5' : 'grid-cols-2 gap-y-3'}`}>
             {card.groups.map((g) => (

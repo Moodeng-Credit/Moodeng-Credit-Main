@@ -17,9 +17,11 @@ import { useDispatch, useSelector } from 'react-redux';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAccount } from 'wagmi';
 
+import FamilyStep, { useFamilyCard } from '@/components/aboutYou/FamilyStep';
 import ContactLinesCard from '@/components/ContactLinesCard';
 import FilterSidebar from '@/components/filters/FilterSidebar';
 import GuidedTourPreview, { type TourRoleOption } from '@/components/GuidedTourPreview';
+import IndonesiaBadge from '@/components/IndonesiaBadge';
 import IouPointHistoryModal from '@/components/IouPointHistoryModal';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
@@ -27,22 +29,20 @@ import UserAvatar from '@/components/UserAvatar';
 import { VerificationUnsuccessfulModal } from '@/components/verification/VerificationUnsuccessfulModal';
 import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal';
 
-import IndonesiaBadge from '@/components/IndonesiaBadge';
 import { useClickOutside } from '@/hooks/useClickOutside';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
-import { useUsdIdrPeg } from '@/hooks/useUsdIdrPeg';
 import { useIsBorrower } from '@/hooks/useIsBorrower';
 import { useIsFundingAdmin } from '@/hooks/useIsFundingAdmin';
-import { useLoanFlow } from '@/hooks/useLoanFlow';
-import { useWalletLast } from '@/hooks/useWalletLast';
-import { useVerificationJourney } from '@/hooks/useVerificationJourney';
-import { usePagination } from '@/hooks/usePagination';
-import { usePace } from '@/hooks/usePace';
 import { useLimitCeilingState } from '@/hooks/useLimitCeiling';
+import { useLoanFlow } from '@/hooks/useLoanFlow';
+import { usePace } from '@/hooks/usePace';
+import { usePagination } from '@/hooks/usePagination';
+import { useUsdIdrPeg } from '@/hooks/useUsdIdrPeg';
+import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 import { useVerificationStatusSync } from '@/hooks/useVerificationStatusSync';
+import { useWalletLast } from '@/hooks/useWalletLast';
 
 import { toLocalDateString } from '@/utils/dateFormatters';
-import { formatCurrency } from '@/utils/decimalHelpers';
 import { filterLoans, type LoanFilters } from '@/utils/loanFilters';
 
 import { STARTING_CREDIT_LIMIT } from '@/config/creditTiers';
@@ -51,10 +51,8 @@ import { useLocalization } from '@/i18n';
 import type { BorrowerContextProfileData } from '@/lib/borrowerContextFit';
 import { getBorrowerActiveLoanCount, getBorrowerUsedCreditAmount, isRequestBoardLoanVisible } from '@/lib/borrowerCreditUsage';
 import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
+import { recheckFeeDiscountBeforeSubmit } from '@/lib/feeDiscountApi';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
-import { maximumRepayment } from '@/lib/loanPricing';
-import { availableAfterFreshPace, capUsableLimit } from '@/lib/pace';
-import { fetchHasRepaidLoan, HAS_REPAID_LOAN_QUERY_KEY, useWhichLoanCardEnabled, whichLoanModel, whichLoanView } from '@/lib/whichLoan';
 import {
    BORROWER_GUIDED_TOUR_ID,
    GENERAL_GUIDED_TOUR_ID,
@@ -68,10 +66,8 @@ import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { isTransientNetworkError } from '@/lib/isTransientNetworkError';
 import { isUserVerified, isVerificationPending } from '@/lib/isUserVerified';
 import { checkIdLoanTerms, ID_NO_RATE_TEXT, idLoanTermMessage, idUsdForIdr } from '@/lib/loanMarket';
+import { maximumRepayment } from '@/lib/loanPricing';
 import { checkLoanReason, type ReasonCheckLocale } from '@/lib/loanReasonCheck';
-import { getLoanRequestCooldownMessage, type LoanRequestRepostStatus } from '@/lib/loanRequestRepostStatus';
-import { setPendingSharedRequestId } from '@/lib/pendingSharedRequest';
-import { captureApplicationSignals, type CapturedSignals, sendApplicationSignals } from '@/lib/recordApplicationSignals';
 import {
    clearKeptLoanTerms,
    clearLoanRequestDraft,
@@ -82,37 +78,41 @@ import {
    saveLoanRequestDraft
 } from '@/lib/loanRequestDraft';
 import { type LoanRequestDraftRow, type LoanRequestStopStep, syncLoanRequestDraft } from '@/lib/loanRequestDraftSync';
+import { getLoanRequestCooldownMessage, type LoanRequestRepostStatus } from '@/lib/loanRequestRepostStatus';
+import { availableAfterFreshPace, capUsableLimit } from '@/lib/pace';
+import { buildPaydaySplit, splitFitsPaydays } from '@/lib/paydayDates';
+import { setPendingSharedRequestId } from '@/lib/pendingSharedRequest';
+import { captureApplicationSignals, type CapturedSignals, sendApplicationSignals } from '@/lib/recordApplicationSignals';
+import { canSplitRepayment } from '@/lib/repaymentSchedule';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { getVerificationUiState, VERIFICATION_STATE_CTA, VERIFICATION_STATE_LABEL } from '@/lib/verificationUiState';
 import { clearVerifyFlow, readVerifyFlow, type VerifyMethod } from '@/lib/verifyFlow';
 import { hasWalletAddressOnAccount } from '@/lib/walletProvider';
+import { fetchHasRepaidLoan, HAS_REPAID_LOAN_QUERY_KEY, useWhichLoanCardEnabled, whichLoanModel, whichLoanView } from '@/lib/whichLoan';
+import { saveWhyNowAnswer, takePendingWhyNow, useWhyNowCard } from '@/lib/whyNow';
 import { formatPointsMajor } from '@/shared/points';
 import { fetchUser, fetchUserProfiles, updateBorrowerContext } from '@/store/slices/authSlice';
-import { recheckFeeDiscountBeforeSubmit } from '@/lib/feeDiscountApi';
-import { buildPaydaySplit, splitFitsPaydays } from '@/lib/paydayDates';
-import { canSplitRepayment } from '@/lib/repaymentSchedule';
 import { createLoan, deleteLoan, fetchLoanRequestRepostStatus, fetchLoans, getLenderRepaidCount } from '@/store/slices/loanSlice';
-import { saveWhyNowAnswer, takePendingWhyNow, useWhyNowCard } from '@/lib/whyNow';
 import type { AppDispatch, RootState } from '@/store/store';
 import type { User } from '@/types/authTypes';
 import { ERROR_CODES } from '@/types/errorCodes';
 import { getToastKeyFromErrorCode } from '@/types/errorToastMapping';
 import { type CreateLoanData, type Loan, LoanStatus, RepaymentStatus } from '@/types/loanTypes';
+import { ApprovedNextSteps, CONNECT_HIPPOS, markCelebrated, StepCelebration, wasCelebrated } from '@/views/dashboard/components/connectKit';
+import DeleteLoanRequestModal from '@/views/dashboard/components/DeleteLoanRequestModal';
+import EditLoanRequestModal from '@/views/dashboard/components/EditLoanRequestModal';
 import LoanRequestModal, {
    type AppliedReferralCode,
    type LoanRequestResume,
    mapBorrowerContextForSave
 } from '@/views/dashboard/components/LoanRequestModal';
-import { ApprovedNextSteps, CONNECT_HIPPOS, markCelebrated, StepCelebration, wasCelebrated } from '@/views/dashboard/components/connectKit';
-import DeleteLoanRequestModal from '@/views/dashboard/components/DeleteLoanRequestModal';
-import EditLoanRequestModal from '@/views/dashboard/components/EditLoanRequestModal';
 import LocationPrimingModal from '@/views/dashboard/components/LocationPrimingModal';
 import { RequestBoardFilterContextProvider } from '@/views/dashboard/components/RequestBoardFilterContext';
-import WalletLastStep from '@/views/dashboard/components/WalletLastStep';
-import { PaceQuestCard } from '@/views/pace/PaceCards';
 import SuccessModal from '@/views/dashboard/components/SuccessModal';
 import UserCard from '@/views/dashboard/components/UserCard';
+import WalletLastStep from '@/views/dashboard/components/WalletLastStep';
 import FundWalletSheet from '@/views/fund/FundWalletSheet';
+import { PaceQuestCard } from '@/views/pace/PaceCards';
 import LoadMoreButton from '@/views/profile/components/shared/LoadMoreButton';
 import InviteEarnLabel from '@/views/referral/InviteEarnLabel';
 import { getFaqsForLocale } from '@/views/support/data/faqs';
@@ -807,7 +807,10 @@ function RequestBoard$() {
    const highlightedRequestRef = useRef<HTMLDivElement | null>(null);
    const lastScrolledHighlightedRequestIdRef = useRef<string | null>(null);
    const submittedRequestPreviewRunRef = useRef<string | null>(null);
-   const editRequestModalRef = useClickOutside<HTMLDivElement>(() => setRequestToEdit(null), Boolean(requestToEdit)) as RefObject<HTMLDivElement>;
+   const editRequestModalRef = useClickOutside<HTMLDivElement>(
+      () => setRequestToEdit(null),
+      Boolean(requestToEdit)
+   ) as RefObject<HTMLDivElement>;
    const deleteRequestModalRef = useClickOutside<HTMLDivElement>(() => {
       if (!isDeletingRequest) setRequestToDelete(null);
    }, Boolean(requestToDelete)) as RefObject<HTMLDivElement>;
@@ -966,7 +969,17 @@ function RequestBoard$() {
          profileName: loanRequestFlowState?.profileName ?? '',
          sendAfterVerify: true
       });
-   }, [appliedReferral, days, effectiveUser?.id, loanAmount, loanRequestFlowState, payInParts, reason, totalRepaymentAmount, writeTeamDraftNow]);
+   }, [
+      appliedReferral,
+      days,
+      effectiveUser?.id,
+      loanAmount,
+      loanRequestFlowState,
+      payInParts,
+      reason,
+      totalRepaymentAmount,
+      writeTeamDraftNow
+   ]);
 
    // "Send proof of income" ($40+) leaves for /documents. It's the LAST step (2026-11-15): Messenger,
    // WhatsApp, job, bio and the call are all done by now, so keep the request and send it by itself
@@ -994,7 +1007,17 @@ function RequestBoard$() {
          profileName: loanRequestFlowState?.profileName ?? '',
          sendAfterDocs: true
       });
-   }, [appliedReferral, days, effectiveUser?.id, loanAmount, loanRequestFlowState, payInParts, reason, totalRepaymentAmount, writeTeamDraftNow]);
+   }, [
+      appliedReferral,
+      days,
+      effectiveUser?.id,
+      loanAmount,
+      loanRequestFlowState,
+      payInParts,
+      reason,
+      totalRepaymentAmount,
+      writeTeamDraftNow
+   ]);
 
    // The auto-send fired: drop the "send after verify" mark so a failed send (reason check, cooldown)
    // can't re-fire on every reload. The terms stay on the open form for them to fix and send.
@@ -1002,7 +1025,8 @@ function RequestBoard$() {
       setAutoSendLoanRequest(false);
       if (!effectiveUser?.id) return;
       const draft = loadLoanRequestDraft(effectiveUser.id);
-      if (draft?.sendAfterVerify || draft?.sendAfterDocs) saveLoanRequestDraft(effectiveUser.id, { ...draft, sendAfterVerify: false, sendAfterDocs: false });
+      if (draft?.sendAfterVerify || draft?.sendAfterDocs)
+         saveLoanRequestDraft(effectiveUser.id, { ...draft, sendAfterVerify: false, sendAfterDocs: false });
    }, [effectiveUser?.id]);
 
    // Snapshot the in-progress request whenever the terms or the modal's step change, so a reload
@@ -1578,12 +1602,21 @@ function RequestBoard$() {
    // "Why now?" card in the request form (switch why_now_card, default off): asked once when the board
    // loads for a signed-in borrower, so the form opens on the right first screen with no flash.
    const whyNowCard = useWhyNowCard(Boolean(user?.id) && isBorrower);
+   // "Your family" card (switch family_card, default off): a borrower who never said who else lives on their
+   // money answers once, over the request form, the first time they open it.
+   const familyCard = useFamilyCard(Boolean(user?.id) && isBorrower);
+   const askFamily = isAuthenticated && isBorrower && familyCard.show === true;
    const loanAccessStatus = effectiveUser?.loanAccessStatus;
    const isFreshlyApproved = isBorrower && loanAccessStatus === 'approved' && !effectiveUser?.loanAccessSeenAt;
    const isLoanAccessPending = isBorrower && loanFlow !== 'open' && loanAccessStatus === 'pending';
    // Whole credit line in use: they can't apply for more, so the Apply card pitches the referral program instead.
    const showReferralCard =
-      isBorrower && !journey.onboarding && !isFreshlyApproved && !isLoanAccessPending && effectiveCreditLimit > 0 && availableCreditLimit <= 0;
+      isBorrower &&
+      !journey.onboarding &&
+      !isFreshlyApproved &&
+      !isLoanAccessPending &&
+      effectiveCreditLimit > 0 &&
+      availableCreditLimit <= 0;
    // The finish line of onboarding: the first time a freshly approved borrower opens the app, a
    // full-screen "You're now a Moo-borrower!" before the loan form. Once per borrower (this device).
    const mooBorrowerDue = useMemo(
@@ -1613,12 +1646,30 @@ function RequestBoard$() {
    useEffect(() => {
       if (!callConfirmedParam) return;
       if (callConfirmedParam === 'yes') {
-         showToast(TOAST_TYPES.SUCCESS, "Thanks — see you on the call!", "The team knows you're coming. The join link is in your email.", 'OK', 'acknowledge');
+         showToast(
+            TOAST_TYPES.SUCCESS,
+            'Thanks — see you on the call!',
+            "The team knows you're coming. The join link is in your email.",
+            'OK',
+            'acknowledge'
+         );
       } else if (callConfirmedParam === 'early') {
          // From the calendar event, tapped before the last 2 hours (video-call-confirm).
-         showToast(TOAST_TYPES.INFO, 'A little early!', "Tap ✅ again 1 hour before your call — your calendar will remind you.", 'OK', 'acknowledge');
+         showToast(
+            TOAST_TYPES.INFO,
+            'A little early!',
+            'Tap ✅ again 1 hour before your call — your calendar will remind you.',
+            'OK',
+            'acknowledge'
+         );
       } else {
-         showToast(TOAST_TYPES.INFO, 'That link has expired', 'That call reminder is for an older booking. Check your latest message from Moodeng.', 'OK', 'acknowledge');
+         showToast(
+            TOAST_TYPES.INFO,
+            'That link has expired',
+            'That call reminder is for an older booking. Check your latest message from Moodeng.',
+            'OK',
+            'acknowledge'
+         );
       }
       navigate(pathname, { replace: true });
    }, [callConfirmedParam, navigate, pathname, showToast]);
@@ -1744,7 +1795,13 @@ function RequestBoard$() {
          const isIdPegged = Boolean(isIndo && idLoanRules);
          const parsedRepayIdr = isIdPegged ? Number(repayIdr) : null;
          if (isIdPegged && !usdIdrRate) {
-            showToast(TOAST_TYPES.ERROR, idLang === 'id' ? 'Kurs belum tersedia' : 'No exchange rate yet', ID_NO_RATE_TEXT[idLang], 'OK', 'acknowledge');
+            showToast(
+               TOAST_TYPES.ERROR,
+               idLang === 'id' ? 'Kurs belum tersedia' : 'No exchange rate yet',
+               ID_NO_RATE_TEXT[idLang],
+               'OK',
+               'acknowledge'
+            );
             return;
          }
          const parsedRepaymentAmount =
@@ -1857,7 +1914,11 @@ function RequestBoard$() {
          // field knocked on while they were typing, so the verdict is usually cached. Fails open
          // only when the check itself can't run.
          setIsCheckingReason(true);
-         const { ok: reasonOk, hint: reasonHint, category: reasonCategory } = await checkLoanReason(trimmedReason, locale as ReasonCheckLocale);
+         const {
+            ok: reasonOk,
+            hint: reasonHint,
+            category: reasonCategory
+         } = await checkLoanReason(trimmedReason, locale as ReasonCheckLocale);
          setIsCheckingReason(false);
 
          if (!reasonOk) {
@@ -1888,8 +1949,20 @@ function RequestBoard$() {
 
          // Fee discount (spec 6k): if the form showed a smaller fee, make sure it is still theirs before sending.
          // Nothing on screen = nothing asked. Gone = stop: the form now shows the normal fee, they send again.
-         if ((await recheckFeeDiscountBeforeSubmit({ loanAmount: parsedLoanAmount, total: parsedRepaymentAmount, split: Boolean(repaymentSchedule) })) === 'gone') {
-            showToast(TOAST_TYPES.INFO, 'The fee changed', 'Your discount is not available right now. Check the amount you pay back, then send again.', 'OK', 'acknowledge');
+         if (
+            (await recheckFeeDiscountBeforeSubmit({
+               loanAmount: parsedLoanAmount,
+               total: parsedRepaymentAmount,
+               split: Boolean(repaymentSchedule)
+            })) === 'gone'
+         ) {
+            showToast(
+               TOAST_TYPES.INFO,
+               'The fee changed',
+               'Your discount is not available right now. Check the amount you pay back, then send again.',
+               'OK',
+               'acknowledge'
+            );
             return;
          }
 
@@ -2048,7 +2121,13 @@ function RequestBoard$() {
          // so the form's contact step opens for them next time they tap Send.
          if (String((error as Error)?.message ?? '').includes('contact_lines_missing')) {
             void dispatch(fetchUser());
-            showToast(TOAST_TYPES.ERROR, 'Add Messenger and WhatsApp first', 'Tap Send again to connect them, then your request goes out.', 'OK', 'acknowledge');
+            showToast(
+               TOAST_TYPES.ERROR,
+               'Add Messenger and WhatsApp first',
+               'Tap Send again to connect them, then your request goes out.',
+               'OK',
+               'acknowledge'
+            );
             return;
          }
          showToast(
@@ -2441,11 +2520,14 @@ function RequestBoard$() {
                                              <span className="w-3 h-3 rounded-full bg-md-red-800 flex items-center justify-center">
                                                 <span className="text-white text-[8px] font-bold">!</span>
                                              </span>
-                                             <span className="whitespace-nowrap text-md-b3 font-semibold text-md-red-800">Not Verified</span>
+                                             <span className="whitespace-nowrap text-md-b3 font-semibold text-md-red-800">
+                                                Not Verified
+                                             </span>
                                           </span>
                                           {/* Narrow phones: the journey card right below has the same action as a big button. */}
                                           <span className="text-md-b3 font-semibold text-md-primary-900 underline max-[400px]:hidden">
-                                             <>{journey.cta}<span aria-hidden="true"> &gt;</span></>
+                                             {journey.cta}
+                                                <span aria-hidden="true"> &gt;</span>
                                           </span>
                                        </button>
                                     )
@@ -2555,7 +2637,9 @@ function RequestBoard$() {
                   ) : null}
 
                   {/* Missing Messenger or WhatsApp: say so before they fill in a request. */}
-                  {isAuthenticated && isBorrower && hasSelectedRole && !isIndo && !isReferralTestMode ? <ContactLinesCard next="loan" /> : null}
+                  {isAuthenticated && isBorrower && hasSelectedRole && !isIndo && !isReferralTestMode ? (
+                     <ContactLinesCard next="loan" />
+                  ) : null}
 
                   {/* Apply Loan Card — visible for authenticated borrowers, or as CTA for public */}
                   {isAuthenticated && isBorrower && hasSelectedRole ? (
@@ -2601,8 +2685,12 @@ function RequestBoard$() {
                                  </>
                               ) : isFreshlyApproved ? (
                                  <>
-                                    <p className="text-md-h5 font-semibold text-md-heading max-[374px]:text-[22px]">You&apos;re approved 🎉</p>
-                                    <p className="text-md-b2 font-medium text-md-neutral-700">The team approved you — apply for your loan now.</p>
+                                    <p className="text-md-h5 font-semibold text-md-heading max-[374px]:text-[22px]">
+                                       You&apos;re approved 🎉
+                                    </p>
+                                    <p className="text-md-b2 font-medium text-md-neutral-700">
+                                       The team approved you — apply for your loan now.
+                                    </p>
                                  </>
                               ) : isLoanAccessPending ? (
                                  <>
@@ -2617,7 +2705,9 @@ function RequestBoard$() {
                                  </>
                               ) : (
                                  <>
-                                    <p className="text-md-h5 font-semibold text-md-heading max-[374px]:text-[22px]">Need short-term support?</p>
+                                    <p className="text-md-h5 font-semibold text-md-heading max-[374px]:text-[22px]">
+                                       Need short-term support?
+                                    </p>
                                     <p className="text-md-b2 font-medium text-md-neutral-700">
                                        <span className="max-[374px]:hidden">
                                           Borrow USDC to build trust and
@@ -2634,10 +2724,13 @@ function RequestBoard$() {
                                  isIndo
                                     ? handleApplyLoanClick
                                     : showReferralCard
-                                    ? () => navigate('/affiliate')
-                                    : journey.onboarding
-                                      ? (e) => { e.preventDefault(); journey.go(); }
-                                      : handleApplyLoanClick
+                                      ? () => navigate('/affiliate')
+                                      : journey.onboarding
+                                        ? (e) => {
+                                             e.preventDefault();
+                                             journey.go();
+                                          }
+                                        : handleApplyLoanClick
                               }
                               disabled={isOpeningLoanRequest}
                               aria-busy={isOpeningLoanRequest}
@@ -2653,14 +2746,22 @@ function RequestBoard$() {
                                  </>
                               ) : isIndo ? (
                                  idNeedsOnboarding ? (
-                                    <>{ID_APPLY_CARD_TEXT.continue[idLang]}<span aria-hidden="true"> →</span></>
+                                    <>
+                                       {ID_APPLY_CARD_TEXT.continue[idLang]}
+                                       <span aria-hidden="true"> →</span>
+                                    </>
                                  ) : (
                                     ID_APPLY_CARD_TEXT.apply[idLang]
                                  )
                               ) : showReferralCard ? (
-                                 <>Invite<span aria-hidden="true"> →</span></>
+                                 <>
+                                    Invite<span aria-hidden="true"> →</span>
+                                 </>
                               ) : journey.onboarding ? (
-                                 <>{journey.cta}<span aria-hidden="true"> →</span></>
+                                 <>
+                                    {journey.cta}
+                                    <span aria-hidden="true"> →</span>
+                                 </>
                               ) : (
                                  'Apply For A Loan'
                               )}
@@ -2705,8 +2806,7 @@ function RequestBoard$() {
                   ) : null}
 
                   {/* Fund Wallet Card — visible for authenticated lenders */}
-                  {isAuthenticated && !isBorrower && (
-                     <div className="bg-md-primary-100 border border-[#f0f0f0] rounded-md-lg p-4 relative overflow-hidden max-[374px]:p-3">
+                  {isAuthenticated && !isBorrower ? <div className="bg-md-primary-100 border border-[#f0f0f0] rounded-md-lg p-4 relative overflow-hidden max-[374px]:p-3">
                         <div className="flex flex-col gap-4 relative z-10">
                            <div className="flex flex-col gap-1 max-w-[232px] max-[374px]:max-w-none max-[374px]:pr-[76px]">
                               <p className="text-md-h5 font-semibold text-md-heading max-[374px]:text-[22px]">Need USDC on Base?</p>
@@ -2731,8 +2831,7 @@ function RequestBoard$() {
                            alt=""
                            className="absolute right-0 top-0 h-full object-contain pointer-events-none max-[374px]:right-1 max-[374px]:top-2 max-[374px]:h-[92px]"
                         />
-                     </div>
-                  )}
+                     </div> : null}
 
                   {/* Tour explainer for visitors — a secondary helper below the Apply card
                       (Apply stays the primary action). Explains the whole Moodeng loop, so
@@ -2796,32 +2895,28 @@ function RequestBoard$() {
                      </div>
 
                      {/* Important Note — lender only. Temporarily hidden; flip SHOW_LENDER_FEE_NOTE to true to restore. */}
-                     {SHOW_LENDER_FEE_NOTE && isAuthenticated && !isBorrower && showLenderNote && (
-                        <div className="bg-[rgba(255,237,161,0.2)] rounded-md-lg flex items-start gap-4 px-4 py-[15px]">
+                     {SHOW_LENDER_FEE_NOTE && isAuthenticated && !isBorrower && showLenderNote ? <div className="bg-[rgba(255,237,161,0.2)] rounded-md-lg flex items-start gap-4 px-4 py-[15px]">
                            <AlertTriangle className="w-5 h-5 shrink-0 text-md-yellow-700 mt-0.5" strokeWidth={2} />
                            <div className="flex-1 flex flex-col gap-1">
                               <p className="text-md-b3 font-semibold text-[#ae8c00]">IMPORTANT NOTE</p>
                               <p className="text-md-b3 font-normal text-black leading-[1.3]">
-                                 Once moo-lenders have issued three loans, a fee will be charged to their accounts. This fee helps maintain the
-                                 platform's operational costs and ensures continued support for all users.
+                                 Once moo-lenders have issued three loans, a fee will be charged to their accounts. This fee helps maintain
+                                 the platform's operational costs and ensures continued support for all users.
                               </p>
                            </div>
                            <button onClick={dismissLenderNote} className="shrink-0 mt-0.5">
                               <X className="w-6 h-6 text-md-neutral-1400" strokeWidth={2} />
                            </button>
-                        </div>
-                     )}
+                        </div> : null}
 
                      {/* Filters Sidebar (toggled) */}
-                     {showFilters && (
-                        <FilterSidebar
+                     {showFilters ? <FilterSidebar
                            filters={filters}
                            onFiltersChange={handleFiltersChange}
                            customAmount={customAmount}
                            onCustomAmountChange={setCustomAmount}
                            onClose={() => setShowFilters(false)}
-                        />
-                     )}
+                        /> : null}
 
                      {/* Request Cards */}
                      <div className="flex flex-col gap-5">
@@ -2879,17 +2974,14 @@ function RequestBoard$() {
                         )}
                      </div>
 
-                     {!isListLoading && !shouldShowLenderTour && (
-                        <LoadMoreButton currentCount={displayedCount} totalCount={totalCount} onLoadMore={handleLoadMore} />
-                     )}
+                     {!isListLoading && !shouldShowLenderTour ? <LoadMoreButton currentCount={displayedCount} totalCount={totalCount} onLoadMore={handleLoadMore} /> : null}
                   </div>
                </div>
             </div>
          </div>
 
          {/* Bottom auth bar for logged-out users */}
-         {!isAuthenticated && (
-            <div
+         {!isAuthenticated ? <div
                className="fixed bottom-0 left-0 right-0 z-50 bg-white border-t border-md-neutral-400 py-4 px-5"
                data-tour-target="request-auth-actions"
             >
@@ -2907,13 +2999,15 @@ function RequestBoard$() {
                      Sign Up
                   </Link>
                </div>
-            </div>
-         )}
+            </div> : null}
 
-         {((isAuthenticated && isBorrower) || isGuestBorrowerTour) && (
-            <>
+         {showModal && askFamily && !idNeedsOnboarding && !isIdOnboardingLoading ? (
+            <FamilyStep kidsBefore={familyCard.kids} onDone={familyCard.done} />
+         ) : null}
+
+         {((isAuthenticated && isBorrower) || isGuestBorrowerTour) ? <>
                <LoanRequestModal
-                  isOpen={showModal && !idNeedsOnboarding && !isIdOnboardingLoading}
+                  isOpen={showModal && !idNeedsOnboarding && !isIdOnboardingLoading ? !askFamily : null}
                   whyNowCard={whyNowCard.show === true}
                   whyNowQuestion={whyNowCard.question}
                   idLoanRules={isGuestBorrowerTour ? null : idLoanRules}
@@ -2954,9 +3048,9 @@ function RequestBoard$() {
                         <PaceQuestCard quest={paceState.pace.quest} language={locale === 'fil' ? 'fil' : 'en'} />
                      ) : null
                   }
-                  canUseReferralBoost={canUseReferralBoost && !isIndo}
+                  canUseReferralBoost={canUseReferralBoost ? !isIndo : null}
                   loanFlow={loanFlow}
-                  startOnReferralStep={!shouldShowBorrowerTour && canUseReferralBoost && !isIndo}
+                  startOnReferralStep={!shouldShowBorrowerTour && canUseReferralBoost ? !isIndo : null}
                   showBioStep={showBioStep}
                   onBioSave={handleBioSave}
                   resume={loanRequestResume}
@@ -3006,11 +3100,9 @@ function RequestBoard$() {
                   onClose={handleCloseDeleteRequest}
                   onConfirm={handleConfirmDeleteRequest}
                />
-            </>
-         )}
-         {isGuestBorrowerTour && showGuestWorldIdPreview && <GuestWorldIdTourPreview />}
-         {shouldShowBorrowerTour && (
-            <GuidedTourPreview
+            </> : null}
+         {isGuestBorrowerTour && showGuestWorldIdPreview ? <GuestWorldIdTourPreview /> : null}
+         {shouldShowBorrowerTour ? <GuidedTourPreview
                key={`borrower-tour-${location.search}`}
                initialStepIndex={initialBorrowerTourStepIndex}
                startImmediately={shouldStartTourImmediately}
@@ -3027,10 +3119,8 @@ function RequestBoard$() {
                }
                totalSteps={borrowerTourTotalSteps}
                steps={requestBoardTourSteps}
-            />
-         )}
-         {shouldShowLenderTour && (
-            <GuidedTourPreview
+            /> : null}
+         {shouldShowLenderTour ? <GuidedTourPreview
                key={`lender-tour-${location.search}`}
                startImmediately={shouldStartTourImmediately}
                // When returning from the Borrower Insights step via Back, resume at the
@@ -3043,16 +3133,13 @@ function RequestBoard$() {
                onFinish={handleLenderTourFinish}
                totalSteps={11}
                steps={lenderTourSteps}
-            />
-         )}
-         {shouldShowGeneralTour && (
-            <GuidedTourPreview
+            /> : null}
+         {shouldShowGeneralTour ? <GuidedTourPreview
                key={`general-tour-${location.search}`}
                startImmediately
                onFinish={handleGeneralTourFinish}
                steps={generalTourSteps}
-            />
-         )}
+            /> : null}
          <IouPointHistoryModal
             userId={isLenderTourPreview ? null : effectiveUser?.id}
             isOpen={showIouHistory}
