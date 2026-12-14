@@ -10,6 +10,7 @@ import { useLocalization } from '@/i18n';
 import {
    afterClaimAnswer,
    getLimitClaimCardView,
+   LimitClaimProof,
    type LimitClaimWait,
    LimitClaimWaiting
 } from '@/views/dashboard-v2/components/LimitClaimCard';
@@ -42,6 +43,7 @@ export default function LimitClaimCardV2({
       total: claims.total,
       claimedLimit: result?.newLimit ?? null,
       wait: answer.wait,
+      proof: claims.proof ?? null,
       busy: claim.isPending,
       failed: claim.isError,
       locale
@@ -49,6 +51,8 @@ export default function LimitClaimCardV2({
    if (view.kind === 'none' || (view.kind === 'claimed' && closed)) return null;
    // The raise waits (overdue, paused, the ceiling…): the same plain words as the card above (no v2 drawing for it).
    if (view.kind === 'waiting') return <LimitClaimWaiting className={className} line={view.line} title={view.title} />;
+   // No income proof on file: the same plain card with its one button to /documents.
+   if (view.kind === 'proof') return <LimitClaimProof className={className} view={view} />;
    const copy = cards2Copy(locale);
 
    const onClaim = () => {

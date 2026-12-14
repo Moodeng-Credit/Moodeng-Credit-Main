@@ -4,6 +4,7 @@ import { growthPaced, type LimitGrowth, type RepayGrowth } from '@/lib/limitGrow
 import {
    LimitClaimBody,
    type LimitClaimPreview,
+   LimitClaimProof,
    LimitClaimWaiting,
    useLimitClaimFlow
 } from '@/views/dashboard-v2/components/LimitClaimCard';
@@ -164,6 +165,10 @@ export default function PaidGrowthCard({
 
    if (view.kind === 'earned' && claim.view.kind === 'waiting') {
       return <LimitClaimWaiting className="w-full" title={view.headline} line={claim.view.line} />;
+   }
+   // No income proof on file: the raise waits, with the one button to /documents.
+   if (view.kind === 'earned' && claim.view.kind === 'proof') {
+      return <LimitClaimProof className="w-full" view={{ ...claim.view, title: view.headline }} />;
    }
 
    return (

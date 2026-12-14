@@ -6,7 +6,7 @@ import { useClaimLimitIncrease, useLimitClaims } from '@/hooks/useLimitClaims';
 
 import { useLocalization } from '@/i18n';
 import LimitClaimCardV2 from '@/views/dashboard-v2/components/LimitClaimCardV2';
-import { type ClaimResult, type ClaimWaitReason, LIMIT_CLAIM_COPY } from '@/views/dashboard-v2/limitSpinDisplay';
+import { type ClaimProofState, type ClaimResult, type ClaimWaitReason, LIMIT_CLAIM_COPY } from '@/views/dashboard-v2/limitSpinDisplay';
 // Pandesal bakery hook: the quiet "Want +$1? Trade Pandesal" link (renders nothing unless the bakery is on).
 import { TradePandesalLink } from '@/views/pandesal/entry';
 import ShareWinButton, { ShareWinCard } from '@/views/shareWins/ShareWinButton';
@@ -32,6 +32,8 @@ export type LimitClaimCardView =
    | { kind: 'claim'; title: string; button: string; busy: boolean; error: string | null }
    /** Refused for now: the raise and one line, no button (a second tap would get the same answer). */
    | { kind: 'waiting'; title: string; line: string }
+   /** No income proof on file (raise_needs_proof): the raise, one line, ONE button to /documents. Never a claim button. */
+   | { kind: 'proof'; title: string; line: string; button: string; href: string }
    /** `rest`: only part fitted today; what still waits. */
    | { kind: 'claimed'; line: string; rest: string | null };
 
@@ -39,6 +41,7 @@ export const getLimitClaimCardView = ({
    total,
    claimedLimit,
    wait = null,
+   proof = null,
    busy,
    failed,
    locale
@@ -49,6 +52,8 @@ export const getLimitClaimCardView = ({
    claimedLimit: number | null;
    /** The server's last "not now" in this card, or null. */
    wait?: LimitClaimWait | null;
+   /** What the server says about their income proof while something waits (useLimitClaims), or null. */
+   proof?: ClaimProofState | null;
    busy: boolean;
    failed: boolean;
    locale?: string;
@@ -56,10 +61,14 @@ export const getLimitClaimCardView = ({
    const t = LIMIT_CLAIM_COPY[locale === 'fil' ? 'fil' : 'en'];
    const hasClaimed = claimedLimit !== null && Number.isFinite(claimedLimit) && claimedLimit > 0;
    if (Number.isFinite(total) && total > 0) {
+      // Their income proof comes first: the server would refuse the claim, so the card never offers it.
+      if (proof === 'send') return { kind: 'proof', title: t.earned(total), line: t.proofSend, button: t.proofButton, href: '/documents' };
+      if (proof === 'checking') return { kind: 'waiting', title: t.earned(total), line: t.proofChecking };
       // The "not now" still stands while exactly what it left is what waits. Anything else (something new was
       // earned, or part of it is gone): the button comes back.
       if (wait && wait.remaining === total && !busy) {
          if (hasClaimed) return { kind: 'claimed', line: t.newLimit(claimedLimit), rest: t.waitRest(total) };
+         if (wait.reason === 'proof') return { kind: 'proof', title: t.earned(total), line: t.proofSend, button: t.proofButton, href: '/documents' };
          return { kind: 'waiting', title: t.earned(total), line: wait.reason === 'overdue' ? t.waitOverdue : t.waitNeutral };
       }
       // Something new was earned after a claim: the button comes back for it.
@@ -96,6 +105,33 @@ export function LimitClaimWaiting({ title, line, className = '' }: { title: stri
    );
 }
 
+/** The raise waits for their income proof: the raise, one line and ONE gold button to /documents. Both looks use it. */
+export function LimitClaimProof({
+   view,
+   className = ''
+}: {
+   view: Extract<LimitClaimCardView, { kind: 'proof' }>;
+   className?: string;
+}) {
+   return (
+      <section
+         className={`flex flex-col gap-3 rounded-[20px] bg-white px-4 py-4 text-left shadow-[var(--dv2-shadow)] dark:bg-dv2-card ${className}`}
+         aria-label="Limit"
+         data-testid="limit-claim-proof"
+      >
+         <p className="text-[19px] font-extrabold leading-6 text-[#040033] dark:text-[#F0EAFF]">{view.title}</p>
+         <p className="text-[14px] font-semibold leading-5 text-[#40344F] dark:text-[#D9CFEA]">{view.line}</p>
+         <a
+            href={view.href}
+            className="flex h-[52px] w-full items-center justify-center rounded-2xl bg-[linear-gradient(180deg,#ffd84a,#f5b400)] text-[17px] font-extrabold text-[#3a2a00] shadow-[0_5px_0_#b98500,0_10px_20px_rgba(245,180,0,0.3)] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_#b98500]"
+            data-testid="limit-claim-proof-button"
+         >
+            {view.button}
+         </a>
+      </section>
+   );
+}
+
 /** Sample screens only: what the button finds waiting, and the limit a tap "claims" (no server). */
 export type LimitClaimPreview = { total: number; newLimit: number };
 
@@ -113,6 +149,7 @@ export function useLimitClaimFlow(enabled: boolean, preview?: LimitClaimPreview 
       total: preview ? (answer.claimedLimit !== null ? 0 : preview.total) : claims.total,
       claimedLimit: answer.claimedLimit,
       wait: answer.wait,
+      proof: preview ? null : (claims.proof ?? null),
       busy: claim.isPending,
       failed: claim.isError,
       locale
@@ -185,6 +222,7 @@ function LimitClaimCardV1({ enabled = true, className = '', shareCard = false }:
    }
 
    if (view.kind === 'waiting') return <LimitClaimWaiting className={className} line={view.line} title={view.title} />;
+   if (view.kind === 'proof') return <LimitClaimProof className={className} view={view} />;
 
    return (
       <section className={shell} aria-label="Limit" data-testid="limit-claim-card">
