@@ -935,10 +935,10 @@ describe('polygon', () => {
       expect(polygonPoints([null, null], 0, 0, 10)).toEqual([]);
    });
 
-   it('six axes in order; no gambling and a real person are chips; Real person = the lower of ID and other accounts', () => {
+   it('five axes in order; no gambling and a real person are chips; Real person = the lower of ID and other accounts', () => {
       const d = dossier({}, { is_didit: 'ACTIVE', messenger_verified_at: iso(DAY) });
       const card = build({ dossier: d, risk: risk([check('shared', 'watch', ['Same home internet'])]) });
-      expect(card.axes.map((a) => a.label)).toEqual(['Income proof', 'Story adds up', 'Job held', 'Ambition', 'Answers', 'Repayment']);
+      expect(card.axes.map((a) => a.label)).toEqual(['Income proof', 'Job held', 'Ambition', 'Answers', 'Repayment']);
       expect(card.chips.map((a) => a.label)).toEqual(['No gambling', 'Real person']);
       // identity: the shared watch makes the funnel's layer "check" (60); accounts 80 → the lower, 60.
       expect(card.chips.find((a) => a.key === 'real_person')?.value).toBe(60);

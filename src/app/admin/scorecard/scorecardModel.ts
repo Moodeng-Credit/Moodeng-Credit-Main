@@ -719,7 +719,6 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
       seen: { n: cells.filter((c) => c.score != null).length, m: cells.length },
       axes: [
          { key: 'income_proof', label: 'Income proof', value: get('income_proof') },
-         { key: 'adds_up', label: 'Story adds up', value: get('adds_up') },
          { key: 'job', label: 'Job held', value: get('job') },
          { key: 'ambition', label: 'Ambition', value: get('ambition') },
          { key: 'answers', label: 'Answers', value: get('answers') },
