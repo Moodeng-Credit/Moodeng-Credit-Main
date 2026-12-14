@@ -67,6 +67,7 @@ const ANSWER = {
    sent_app: 'gcash',
    history: true,
    payslip: 'none',
+   pay_paper: true,
    bill: false,
    gscore: false,
    gscore_call: false,

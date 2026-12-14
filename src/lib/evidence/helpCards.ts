@@ -23,7 +23,7 @@ export type PayLands = 'gcash' | 'maya' | 'bank' | 'cash';
 export type HistoryApp = 'gcash' | 'maya' | 'bank';
 export type PayslipMonth = 'none' | 'half' | 'full';
 
-export const HELP_CARD_IDS = ['history', 'other_half', 'bill', 'gscore'] as const;
+export const HELP_CARD_IDS = ['history', 'pay_paper', 'other_half', 'bill', 'gscore'] as const;
 export type HelpCardId = (typeof HELP_CARD_IDS)[number];
 /** The cards sent through the dashboard's own send sheet. */
 export type HelpSendCard = 'bill' | 'gscore';
@@ -37,6 +37,8 @@ export type HelpFacts = {
    sentApp: HistoryApp | null;
    history: boolean;
    payslip: PayslipMonth;
+   /** A paper that SAYS the pay is on file (payslip, COE, contract, platform earnings, permit): not money landing. */
+   payPaper: boolean;
    bill: boolean;
    gscore: boolean;
    /** They chose "Show it to us in your call" for the GScore on the dashboard: that card hides (it is not done). */
@@ -54,6 +56,7 @@ export const HELP_FACTS_OFF: HelpFacts = Object.freeze({
    sentApp: null,
    history: false,
    payslip: 'none',
+   payPaper: false,
    bill: false,
    gscore: false,
    gscoreCall: false,
@@ -78,6 +81,7 @@ export function parseHelpFacts(raw: unknown): HelpFacts {
       sentApp: oneOf(['gcash', 'maya', 'bank'] as const, r.sent_app),
       history: r.history === true,
       payslip: oneOf(['none', 'half', 'full'] as const, r.payslip) ?? 'none',
+      payPaper: r.pay_paper === true,
       bill: r.bill === true,
       gscore: r.gscore === true,
       gscoreCall: r.gscore_call === true,
@@ -221,6 +225,33 @@ export const HELP_CARDS: readonly HelpCardRow[] = [
          SKIP_LINE
       ],
       doneLabel: ({ lang }) => (lang === 'fil' ? 'Isang buwan ng history' : 'A month of history') // FIL: native check
+   },
+   {
+      // History alone shows money LANDING; this asks for the paper that SAYS the pay (team request 2026-12-14: a
+      // borrower with only a bank statement on file was never asked for one). Once any payslip is on file,
+      // other_half takes over for the month.
+      // Names the payslip only: a COE or client contract sent ALONE on the Documents page reads as "not financial"
+      // (send again) today, so the card must not promise it counts.
+      id: 'pay_paper',
+      hippo: '/intake-interview/h-paper.webp',
+      applies: (f) => f.payslip === 'none',
+      done: (f) => f.payPaper,
+      to: () => '/documents?again=1&send=payslip',
+      title: ({ lang }) => (lang === 'fil' ? 'I-send ang **payslip** mo' : 'Send your **payslip**'), // FIL: native check
+      why: t(
+         'Your history shows money coming in. A payslip shows what your job pays.',
+         'Makikita sa history mo ang perang pumapasok. Makikita sa payslip ang sahod mo sa trabaho.' // FIL: native check
+      ),
+      button: ({ lang }) => (lang === 'fil' ? 'I-send ang payslip' : 'Send payslip'), // FIL: native check
+      sheet: [
+         t(
+            'We look at your name, your employer or client, and your pay.',
+            'Tinitingnan namin ang pangalan mo, ang employer o client mo, at ang sahod mo.' // FIL: native check
+         ),
+         LOCK_LINE,
+         SKIP_LINE
+      ],
+      doneLabel: ({ lang }) => (lang === 'fil' ? 'Papel na nagpapakita ng sahod mo' : 'A paper that shows your pay') // FIL: native check
    },
    {
       id: 'other_half',
