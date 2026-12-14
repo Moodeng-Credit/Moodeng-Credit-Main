@@ -102,7 +102,7 @@
   "src/hooks/useAuthGuard.ts|TS18048": 2,
   "src/hooks/useAuthProvider.ts|TS7031": 2,
   "src/hooks/useAutoRepaySetup.ts|TS18048": 4,
-  "src/hooks/useFriendReferrals.ts|TS18048": 7,
+  "src/hooks/useFriendReferrals.ts|TS18048": 6,
   "src/hooks/useIdOnboarding.ts|TS18048": 1,
   "src/hooks/useIncomeAsk.ts|TS7006": 1,
   "src/hooks/useIsBorrower.ts|TS18048": 1,

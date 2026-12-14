@@ -5,7 +5,6 @@ import { useSelector } from 'react-redux';
 
 import {
    clearPendingInvite,
-   confirmVoucherReceived,
    EMPTY_REWARDS,
    getMyInviteCode,
    getMyRewards,
@@ -102,17 +101,6 @@ export function useVouchersBlockedByOverdue(enabled = true) {
       staleTime: 0
    });
    return query.data === true;
-}
-
-/** "I got it" / "Didn't get it" on a sent voucher. */
-export function useConfirmVoucherReceived() {
-   const queryClient = useQueryClient();
-   const userId = useSelector((state: RootState) => state.auth.user?.id) ?? '';
-
-   return useMutation({
-      mutationFn: (input: { claimId: string; gotIt: boolean }) => confirmVoucherReceived(input.claimId, input.gotIt),
-      onSuccess: () => queryClient.invalidateQueries({ queryKey: rewardsKey(userId) })
-   });
 }
 
 /**

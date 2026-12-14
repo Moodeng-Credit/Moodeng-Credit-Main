@@ -12,7 +12,6 @@ import GuidedTourPreview from '@/components/GuidedTourPreview';
 import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherAccountCashout';
 import VerifyYourselfModal from '@/components/verification/VerifyYourselfModal';
 
-import { useConfirmVoucherReceived } from '@/hooks/useFriendReferrals';
 import { useIsBorrower } from '@/hooks/useIsBorrower';
 import { useLimitCeilingState } from '@/hooks/useLimitCeiling';
 import { useLimitGrowth } from '@/hooks/useLimitGrowth';
@@ -49,8 +48,7 @@ import {
    LoanSummarySection,
    MilestonesSection,
    RewardsWaitingCard,
-   UpcomingDuesSection,
-   VoucherFollowUpCard
+   UpcomingDuesSection
 } from '@/views/dashboard-v2/components/DashboardV2Sections';
 import ExtensionWarningCard from '@/views/dashboard-v2/components/ExtensionWarningCard';
 import { buildFastRepayPreviewLoan, FastRepayCarousel, useFastRepayNotice } from '@/views/dashboard-v2/components/FastRepayNotice';
@@ -63,7 +61,7 @@ import ShowIncomeCard from '@/views/dashboard-v2/components/ShowIncomeCard';
 import WhoIsThisCard from '@/views/dashboard-v2/components/WhoIsThisCard';
 import WrongNetworkCard from '@/views/dashboard-v2/components/WrongNetworkCard';
 import { findOpenFullLimitLoan } from '@/views/dashboard-v2/dashboardV2Model';
-import { getVoucherFollowUp, getVoucherState, OWN_VOUCHER } from '@/views/dashboard-v2/dashboardV2Model';
+import { getVoucherState, OWN_VOUCHER } from '@/views/dashboard-v2/dashboardV2Model';
 import DashboardV2PreviewBar from '@/views/dashboard-v2/DashboardV2Preview';
 import { VoucherClaimPopup } from '@/views/dashboard-v2/DashboardV2Rewards';
 import {
@@ -331,8 +329,6 @@ export default function DashboardV2() {
    const fastRepay = useFastRepayNotice({ loans: fastRepayLoans, isPreview: isFastPreview, growth: limitGrowth });
    const showFastRepay = fastRepay.isOpen && Boolean(fastRepay.notice) && !showTour && !openMilestone && !isVerifyOpen && !claimingVoucher;
    const ownVoucher = getVoucherState(model.rewards, OWN_VOUCHER, model.referralLoading);
-   const voucherFollowUp = getVoucherFollowUp(model.rewards);
-   const confirmVoucher = useConfirmVoucherReceived();
    const waitingRewards = model.rewards.claimable;
 
    // Milestone streak: 2+ milestones in the last 7 days. Shown once per new set of milestones (so the
@@ -526,15 +522,6 @@ export default function DashboardV2() {
                         proofUntil={liveCeiling?.proofUntil ?? null}
                         staging={gateClosed ? { lowIncome: stagingLowIncome } : null}
                         growth={limitGrowth}
-                     />
-                  ) : null}
-                  {voucherFollowUp ? (
-                     <VoucherFollowUpCard
-                        claim={voucherFollowUp}
-                        isAnswering={confirmVoucher.isPending}
-                        onAnswer={(gotIt) => {
-                           if (isReal) confirmVoucher.mutate({ claimId: voucherFollowUp.id, gotIt });
-                        }}
                      />
                   ) : null}
                   {milestonesAndVoucher}
