@@ -2470,16 +2470,35 @@ export const historyQuestion = (country: 'Philippines' | 'Indonesia'): BorrowerQ
    kind: 'file'
 });
 
+/** One month of money history: 28 days or more (the raise's bar, 20261214160000_raise_history_month). */
+export const HISTORY_MONTH_DAYS = 28;
+
+const isoDayNumber = (v: string | null | undefined): number | null => {
+   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(v ?? '').trim());
+   if (!m) return null;
+   const t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+   return Number.isFinite(t) ? Math.round(t / 86_400_000) : null;
+};
+
 /**
- * A money history is already on file: an income document read as a history in the last 90 days that was not sent back
- * and not declined, or a submitted statement of 14 days or more (the same bar as app_private.raise_proof_state). Pure.
+ * A month of money history is already on file, by the raise's own bar (app_private.raise_proof_parts): an income
+ * document read as a history in the last 90 days, not sent back and not declined, whose period covers 28 days or more
+ * (period_start to period_end, or to the day it was sent; no start date read = not a month), or a submitted statement
+ * of 28 days or more. The sign-up GCash read is not looked at here: someone whose only month is that read is asked. Pure.
  */
 export const historyOnFile = (
-   docs: Array<{ doc_type?: string | null; verdict?: string | null; decision?: string | null }> | null | undefined,
+   docs:
+      | Array<{ doc_type?: string | null; verdict?: string | null; decision?: string | null; period_start?: string | null; period_end?: string | null; created_at?: string | null }>
+      | null
+      | undefined,
    statements: Array<{ days_covered?: number | null }> | null | undefined
 ): boolean =>
-   (docs ?? []).some((d) => HISTORY_TYPES.has(d.doc_type as Extracted['doc_type']) && d.verdict !== 'resend' && d.decision !== 'declined') ||
-   (statements ?? []).some((s) => (s.days_covered ?? 0) >= 14);
+   (docs ?? []).some((d) => {
+      if (!HISTORY_TYPES.has(d.doc_type as Extracted['doc_type']) || d.verdict === 'resend' || d.decision === 'declined') return false;
+      const start = isoDayNumber(d.period_start);
+      const end = isoDayNumber(d.period_end) ?? isoDayNumber(d.created_at);
+      return start != null && end != null && end - start + 1 >= HISTORY_MONTH_DAYS;
+   }) || (statements ?? []).some((s) => (s.days_covered ?? 0) >= HISTORY_MONTH_DAYS);
 
 /**
  * A saved row that is a pay paper sent alone (paperAlonePatch): typed "other" with a usable paper in its metrics.
@@ -3436,7 +3455,7 @@ export const analyseIncomeDocument = async (
             try {
                const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
                const [histories, statements] = await Promise.all([
-                  supabase.from('income_documents').select('doc_type, verdict, decision').eq('user_id', row.user_id).neq('id', id).eq('status', 'done').gte('created_at', since).limit(30),
+                  supabase.from('income_documents').select('doc_type, verdict, decision, created_at, period_start:extracted->>period_start, period_end:extracted->>period_end').eq('user_id', row.user_id).neq('id', id).eq('status', 'done').gte('created_at', since).limit(30),
                   supabase.from('borrower_statements').select('days_covered').eq('user_id', row.user_id).in('status', ['complete', 'partial']).gte('submitted_at', since).limit(10)
                ]);
                if (!histories.error && !statements.error && !historyOnFile(histories.data, statements.data)) questions = [historyQuestion(countryOf(user?.market, doc.currency))];
