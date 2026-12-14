@@ -26,8 +26,9 @@ import { incomeParts, type IncomeView, parseScanFacts, payslipAddsUp, typeLabel 
  * whenever a rule that changes a number changes, so every stored row counts as out of date and is worked out again.
  * 4 (2026-12-14): no number changed; rows now also store the income numbers (borrower_scorecards.income) for Compare.
  * 5 (2026-12-14): no number changed; a save now also stores the "Who is this?" questions (borrower_money_asks).
+ * 6 (2026-12-14): a twelfth number, GScore (their GCash score / 10, from the screenshot they sent). The other eleven did not change.
  */
-export const SCORECARD_RULES_VERSION = 5;
+export const SCORECARD_RULES_VERSION = 6;
 
 export type Band = 'good' | 'check' | 'weak' | 'none';
 
@@ -47,7 +48,7 @@ export const gamblingWord = (score: number | null | undefined): string | null =>
 export const boxText = (key: CellKey, score: number): string => (key === 'gambling' ? (gamblingWord(score) ?? '') : String(score));
 
 export type CellKey =
-   'gambling' | 'job' | 'ambition' | 'income_proof' | 'adds_up' | 'answers' | 'call' | 'identity' | 'accounts' | 'fraud' | 'repays';
+   'gambling' | 'job' | 'ambition' | 'income_proof' | 'adds_up' | 'answers' | 'call' | 'identity' | 'accounts' | 'fraud' | 'repays' | 'gscore';
 export type CellGroup = 'musts' | 'money' | 'answers' | 'person' | 'record';
 
 export interface ScoreCell {
@@ -608,6 +609,32 @@ function repaysCell(d: Dossier | null, now: number): ScoreCell {
    return cell('repays', label, 'record', (s.onTime / finished) * 100, [onTime, pays].filter(Boolean).join(' · '));
 }
 
+/**
+ * Their GCash GScore (0-1000) as a 0-100 number: the score divided by 10, so the one colour rule reads 700 and up
+ * good, 500-699 check, under 500 weak. PROPOSED (George has not fixed the bands yet). From the screenshot they sent
+ * (borrower_evidence debts:gscore, written by the server's reader); a screenshot can be edited, so it is one more
+ * number to look at and never a must. "I don't have a GScore", "could not be read" and "not asked yet" are all
+ * null (not seen), each with its own words. Pure.
+ */
+function gscoreCell(rows: ClaimsEvidenceRow[], now: number): ScoreCell {
+   const label = 'GScore';
+   const row = rows.find((r) => r.key === EVIDENCE_KEYS.gscore);
+   const v = obj(row?.value);
+   const status = str(v.status);
+   const when = agoText(row?.updated_at, now);
+   const dated = (text: string) => [text, when ? (status === 'read' ? `sent ${when}` : `asked ${when}`) : null].filter(Boolean).join(' · ');
+   if (status === 'read') {
+      const score = num(v.score);
+      if (score == null) return cell('gscore', label, 'record', null, dated('GScore page sent, no number read'));
+      const limit = num(v.gcredit_limit);
+      const gcredit = v.has_gcredit === true ? `GCredit${limit != null ? ` limit ${pesos(limit)}` : ''}` : v.has_gcredit === false ? 'no GCredit' : null;
+      return cell('gscore', label, 'record', score / 10, dated([`GScore ${score}`, gcredit].filter(Boolean).join(' · ')));
+   }
+   if (status === 'none') return cell('gscore', label, 'record', null, dated('Says they have no GScore'));
+   if (status === 'cant' || status === 'call') return cell('gscore', label, 'record', null, dated('Screenshot not sent · ask to see it in the call'));
+   return cell('gscore', label, 'record', null, 'Not asked yet');
+}
+
 export type LastLoan = { key: string; outcome: LoanOutcome | null };
 
 /** The last 5 real loans (no test, refunded or still-requested ones), oldest first, then empty slots. Pure. */
@@ -658,7 +685,7 @@ export const weakMustText = (labels: string[]): string | null =>
 /** The chip's tooltip. */
 export const WEAK_MUST_TITLE = 'One of the three things every borrower must have scored under 50.';
 
-/** "7 of 11 numbers seen". Pure. */
+/** "7 of 12 numbers seen". Pure. */
 export const seenText = (seen: { n: number; m: number }): string => `${seen.n} of ${seen.m} numbers seen`;
 
 /** The income picture, never throwing: a surprise in one paper leaves the block out, not the card or its saved numbers. */
@@ -702,7 +729,7 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
    const money = [incomeProofCell(d, incomeDocs), addsUpCell(income, evidence)];
    const answers = [answersCell(d), callCell(d, now)];
    const person = [identityCell(d, risk, now), accountsCell(risk), fraudCell(d)];
-   const record = [repaysCell(d, now)];
+   const record = [repaysCell(d, now), gscoreCell(rows, now)];
    const cells = [...musts, ...money, ...answers, ...person, ...record];
    const get = (k: CellKey) => cells.find((c) => c.key === k)?.score ?? null;
 

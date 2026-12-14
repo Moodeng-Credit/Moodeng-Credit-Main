@@ -376,7 +376,7 @@ describe('computeScorecardFor (Update numbers on the Users tab)', () => {
       vi.useRealTimers();
       const { card, complete } = await computeScorecardFor(A);
       expect(complete).toBe(true);
-      expect(card?.cells.map((c) => c.key)).toHaveLength(11);
+      expect(card?.cells.map((c) => c.key)).toHaveLength(12);
       expect(spy.reads[0]).toBe('risk');
       expect(spy.upserts).toHaveLength(0);
    });

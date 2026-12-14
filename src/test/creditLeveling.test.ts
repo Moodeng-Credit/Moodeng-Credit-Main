@@ -51,6 +51,10 @@ vi.mock('@/hooks/useWalletLast', () => ({
 vi.mock('@/hooks/useIncomeDocRequirement', () => ({
    useIncomeDocFacts: () => ({ steps: [], doc: null, lastFundedAt: null })
 }));
+// The GScore question (switch gscore_ask): never asked in these tests (it fetches through React Query).
+vi.mock('@/hooks/useGscoreAsk', () => ({
+   useGscoreAsk: () => ({ ask: false, why: null, fresh: true })
+}));
 // "Before you send: show your income": never asked in these tests (it fetches through React Query).
 vi.mock('@/hooks/useIncomeAsk', () => ({
    useIncomeAsk: () => ({ dashboard: false, loanRequest: false, reason: 'signed_out' })

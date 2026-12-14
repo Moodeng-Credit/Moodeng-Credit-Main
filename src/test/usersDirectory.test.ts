@@ -184,6 +184,7 @@ describe('a row', () => {
          accounts: null,
          fraud: 55,
          repays: null,
+         gscore: null,
          seen: 8,
          verdict: 'go',
          weak_musts: [],
@@ -202,11 +203,11 @@ describe('a row', () => {
       expect(ambitionIsAi(undefined, ai(2))).toBe(false);
    });
 
-   it('dots only for the other numbers that have a value, with a title; "N of 11 seen"', () => {
+   it('dots only for the other numbers that have a value, with a title; "N of 12 seen"', () => {
       const dots = otherDots(stored());
       expect(dots.map((d) => d.key)).toEqual(['income_proof', 'answers', 'call', 'identity', 'fraud']);
       expect(dots[0]).toEqual({ key: 'income_proof', value: 85, title: 'Income proof 85' });
-      expect(seenWords(stored())).toBe('8 of 11 seen');
+      expect(seenWords(stored())).toBe('8 of 12 seen');
       expect(otherDots(undefined)).toEqual([]);
       expect(seenWords(undefined)).toBeNull();
    });

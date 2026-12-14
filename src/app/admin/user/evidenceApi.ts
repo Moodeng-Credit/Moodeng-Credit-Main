@@ -14,11 +14,11 @@ const db = () => getSupabaseBrowserClient();
 const missing = (e: { message?: string; code?: string } | null) =>
    Boolean(e && (/does not exist|PGRST202|PGRST205|schema cache/i.test(e.message ?? '') || e.code === '42P01'));
 
-/** public.borrower_evidence rows for one borrower (claim, key, value, source). */
+/** public.borrower_evidence rows for one borrower (claim, key, value, source, when it last changed). */
 export async function loadEvidenceRows(userId: string): Promise<ClaimsEvidenceRow[]> {
    const { data, error } = await db()
       .from('borrower_evidence' as never)
-      .select('claim, key, value, source')
+      .select('claim, key, value, source, updated_at')
       .eq('user_id', userId)
       .order('key', { ascending: true })
       .limit(200);

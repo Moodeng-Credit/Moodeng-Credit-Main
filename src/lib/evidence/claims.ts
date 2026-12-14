@@ -92,7 +92,8 @@ export type ClaimsStatement = {
    holder_match: boolean | null;
 };
 export type ClaimsProofRequest = { status: string; item_ids: string[]; worry: 'none' | 'some' | 'serious' | null };
-export type ClaimsEvidenceRow = { claim: ClaimId; key: string; value: Record<string, unknown>; source: string };
+/** `updated_at` is there when the row was read from the table (the scorecard dates a GScore with it). */
+export type ClaimsEvidenceRow = { claim: ClaimId; key: string; value: Record<string, unknown>; source: string; updated_at?: string | null };
 
 /** Everything later phases pass in. Every field may be missing. */
 export type ClaimsInput = {
@@ -305,6 +306,8 @@ const JOB_START_SAID: Record<JobStartBand, string> = {
    gt12: 'More than a year'
 };
 export const GSCORE_CALL_FLAG = 'Show GScore in the call (screenshot not sent)';
+/** They tapped "I don't have a GScore" on the loan form (switch gscore_ask). A note for the team, not a finding. */
+export const GSCORE_NONE_FLAG = 'Says they have no GScore';
 export const GCREDIT_FLAG = 'Uses GCredit or GLoan';
 export const SEEN_WRONG_FLAG = 'Said the read of their proof is wrong';
 export const SEEN_WRONG_GCASH_FLAG = 'Said the read of their GCash history is wrong';
@@ -662,7 +665,8 @@ export function buildClaims(input: ClaimsInput): Claim[] {
       ...otherDebtRows.map((r) => `Debt noted: ${str(r.value.label) ?? r.key}`),
       ...debtFollowups.filter(followupIsDebt).map(followupLine),
       ...(str(gcreditRow?.value.uses) === 'yes' ? [GCREDIT_FLAG] : []),
-      ...(gscoreStatus === 'cant' || gscoreStatus === 'call' ? [GSCORE_CALL_FLAG] : [])
+      ...(gscoreStatus === 'cant' || gscoreStatus === 'call' ? [GSCORE_CALL_FLAG] : []),
+      ...(gscoreStatus === 'none' ? [GSCORE_NONE_FLAG] : [])
    ];
    const gscoreSummary = gscoreRead
       ? [

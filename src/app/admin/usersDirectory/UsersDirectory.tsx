@@ -103,7 +103,7 @@ export default function UsersDirectory({
    // Folds: the dropdown filters and the "Recent changes" feed start closed.
    const [filtersOpen, setFiltersOpen] = useState(false);
    const [recentChangesOpen, setRecentChangesOpen] = useState(false);
-   /** People whose 11 numbers are shown in full under their row. */
+   /** People whose 12 numbers are shown in full under their row. */
    const [detailOpen, setDetailOpen] = useState<ReadonlySet<string>>(() => new Set());
 
    // A linked search must never be hidden by a tab: show everyone matching it.

@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { CARD_COPY, cardTitle, EVIDENCE, monthSteps, UI } from '@/app/screen/intake/copy';
 import IntakeCard from '@/app/screen/intake/IntakeCard';
 import { seenTicks } from '@/app/screen/intake/EvidenceBits';
-import { buildClaims, type ClaimsEvidenceRow, GCREDIT_FLAG, GSCORE_CALL_FLAG, SEEN_WRONG_FLAG } from '@/lib/evidence/claims';
+import { buildClaims, type ClaimsEvidenceRow, GCREDIT_FLAG, GSCORE_CALL_FLAG, GSCORE_NONE_FLAG, SEEN_WRONG_FLAG } from '@/lib/evidence/claims';
 import { EVIDENCE_CARD_IDS, type IntakeAnswers, type IntakeReads, OPTIONS, visibleCards } from '@/lib/intake/cards';
 import {
    evidenceAnswersOf,
@@ -147,6 +147,10 @@ describe('what is recorded', () => {
       expect(debts([row('debts', 'debts:gcredit', { uses: 'yes' })]).flags).toEqual([GCREDIT_FLAG]);
       expect(debts([row('debts', 'debts:gscore', { status: 'call', shown_in_call_needed: true })]).flags).toEqual([GSCORE_CALL_FLAG]);
       expect(debts([row('debts', 'debts:gscore', { status: 'cant', shown_in_call_needed: true })]).flags).toEqual([GSCORE_CALL_FLAG]);
+      // The loan form's "I don't have a GScore" (switch gscore_ask): a note for the team, not a screenshot on file.
+      const none = debts([row('debts', 'debts:gscore', { status: 'none', said_none: true })]);
+      expect(none.flags).toEqual([GSCORE_NONE_FLAG]);
+      expect(none.status).toBe('said');
       const read = debts([row('debts', 'debts:gscore', { status: 'read', score: 712, has_gcredit: true, gcredit_limit: 5000, gcredit_used: 1200 })]);
       expect(read.status).toBe('shown');
       expect(read.flags).toEqual([]);

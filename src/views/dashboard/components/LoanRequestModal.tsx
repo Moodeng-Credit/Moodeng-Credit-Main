@@ -50,6 +50,7 @@ import UserAvatar, { PLACEHOLDER_AVATAR } from '@/components/UserAvatar';
 import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal';
 
 import { useIncomeAsk } from '@/hooks/useIncomeAsk';
+import { useGscoreAsk } from '@/hooks/useGscoreAsk';
 import { useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
 import type { LoanFlow } from '@/hooks/useLoanFlow';
 import { saveMyPayday, usePaydayDue } from '@/hooks/usePaydayDue';
@@ -134,6 +135,7 @@ import {
 } from '@/views/dashboard/components/connectKit';
 import ConnectStep, { LoanAccessPendingCard, LoanAccessRejectedCard } from '@/views/dashboard/components/ConnectStep';
 import ContactsStep from '@/views/dashboard/components/ContactsStep';
+import GscoreAskStep from '@/views/dashboard/components/GscoreAskStep';
 import IncomeAskStep from '@/views/dashboard/components/IncomeAskStep';
 import PaydayPicker from '@/views/dashboard/components/PaydayPicker';
 import JobStep from '@/views/dashboard/components/JobStep';
@@ -1835,6 +1837,11 @@ export default function LoanRequestModal({
    // "Before you send: show your income" (IncomeAskStep): an invitation, once per open of the form.
    const [showIncomeAsk, setShowIncomeAsk] = useState(false);
    const incomeAskSkippedRef = useRef(false);
+   // "One more thing: your GScore" (GscoreAskStep, switch gscore_ask): the last question before the request goes
+   // out. It stays inside the form; answered once (per open here, and for 180 days by the database).
+   const [showGscoreAsk, setShowGscoreAsk] = useState(false);
+   const gscoreAskDoneRef = useRef(false);
+   const gscoreAsk = useGscoreAsk(isOpen);
    // The form's order (integration 2026-11-30): Why now? → ONE front step (proof of income missing or stale:
    // the income ask; the 30-day statement step mounts here too) → Which loan? → amount and terms. Done for
    // this open of the form once they added it or (when it may be skipped) said "Not now".
@@ -2263,6 +2270,8 @@ export default function LoanRequestModal({
       setIncomeGate(null);
       setShowIncomeAsk(false);
       incomeAskSkippedRef.current = false;
+      setShowGscoreAsk(false);
+      gscoreAskDoneRef.current = false;
       setFrontStepDone(false);
       setTermErrors({});
       setBorrowerContext(emptyBorrowerContext);
@@ -2316,6 +2325,8 @@ export default function LoanRequestModal({
       // Back from /documents: wait for a fresh read of their proof of income. The cached one is from
       // before they sent it and would bounce them straight back to "Show us your income first".
       if (!incomeDocFacts.fresh) return;
+      // And for whether the GScore question is still open (a failed read counts as "don't ask").
+      if (!gscoreAsk.fresh) return;
       // And for their payday (the due date and the first of 2 parts come from it).
       if (paydayPending) return;
       autoSubmittedRef.current = true;
@@ -2327,6 +2338,7 @@ export default function LoanRequestModal({
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [
       autoSubmit,
+      gscoreAsk.fresh,
       incomeDocFacts.fresh,
       isOpen,
       isRepaymentDateFilled,
@@ -3158,6 +3170,18 @@ export default function LoanRequestModal({
          return;
       }
 
+      // GScore, the very last question (switch gscore_ask): a screenshot or "I don't have a GScore". It does not
+      // leave the form; its answer comes straight back here and sends.
+      if (!isIdLoan && gscoreAsk.ask && !gscoreAskDoneRef.current) {
+         event.preventDefault();
+         setShowBorrowerContextStep(false);
+         setShowContactsStep(false);
+         setShowVideoCallStep(false);
+         setShowGscoreAsk(true);
+         trackLoanFormRule('loan_form_gscore_ask', { amount: Number(loanAmount), why: gscoreAsk.why });
+         return;
+      }
+
       // The bio answers ride along whenever the bio was completed in this flow — the contacts and
       // video-call steps come after it, so by submit time the bio step is no longer on screen.
       handleSubmit(event, showBorrowerContextStep || borrowerContextPromptSeen ? borrowerContext : undefined);
@@ -3562,10 +3586,12 @@ export default function LoanRequestModal({
                      <h2 className="sr-only">Your last 30 days</h2>
                   ) : shouldShowReferralStep ? (
                      <h2 className="text-md-h6 text-md-heading">Invited by someone?</h2>
-                  ) : isLoanAccessGated || showContactsStep || showJobStep || showSocialStep || showIncomeGate ? (
+                  ) : isLoanAccessGated || showContactsStep || showJobStep || showSocialStep || showIncomeGate || showGscoreAsk ? (
                      // These screens carry their own hippo hero + title (Figma style) — no duplicate header.
                      <h2 className="sr-only">
-                        {showIncomeGate
+                        {showGscoreAsk
+                           ? 'Your GScore'
+                           : showIncomeGate
                            ? 'Last step: your income'
                            : isLoanAccessPending
                              ? 'Almost there'
@@ -3789,6 +3815,18 @@ export default function LoanRequestModal({
                   onSkip={() => {
                      incomeAskSkippedRef.current = true;
                      setShowIncomeAsk(false);
+                     window.requestAnimationFrame(() =>
+                        submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>)
+                     );
+                  }}
+               />
+            ) : showGscoreAsk ? (
+               <GscoreAskStep
+                  language={reasonLocale === 'fil' ? 'fil' : 'en'}
+                  old={gscoreAsk.why === 'old'}
+                  onDone={() => {
+                     gscoreAskDoneRef.current = true;
+                     setShowGscoreAsk(false);
                      window.requestAnimationFrame(() =>
                         submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>)
                      );

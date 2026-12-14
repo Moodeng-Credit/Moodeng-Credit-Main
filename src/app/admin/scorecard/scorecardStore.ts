@@ -20,7 +20,7 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 // never shown to a borrower. The numbers are still worked out ONLY by scorecardModel.ts, in the admin's browser;
 // this file saves and reads them, and holds the small pure helpers the Users tab needs (out of date, sort, queue).
 
-/** The 11 numbers, in the card's order (musts first). Also the stored column names. */
+/** The 12 numbers, in the card's order (musts first). Also the stored column names. */
 export const CELL_KEYS: readonly CellKey[] = [
    'gambling',
    'job',
@@ -32,7 +32,8 @@ export const CELL_KEYS: readonly CellKey[] = [
    'identity',
    'accounts',
    'fraud',
-   'repays'
+   'repays',
+   'gscore'
 ];
 
 /** One public.borrower_scorecards row as the browser writes it (computed_at / computed_by are set by the database). */
@@ -75,7 +76,7 @@ const db = () => getSupabaseBrowserClient();
 const COLUMNS = ['user_id', ...CELL_KEYS, 'seen', 'verdict', 'weak_musts', 'rules_version', 'income', 'computed_at'].join(', ');
 const PAGE = 1000;
 
-/** The row to store for one card: the 11 numbers (null stays null), how many were seen, verdict, weak musts. Pure. */
+/** The row to store for one card: the 12 numbers (null stays null), how many were seen, verdict, weak musts. Pure. */
 export function toStoredRow(userId: string, card: Scorecard): ScorecardRow {
    const score = (k: CellKey) => card.cells.find((c) => c.key === k)?.score ?? null;
    const numbers = Object.fromEntries(CELL_KEYS.map((k) => [k, score(k)])) as Record<CellKey, number | null>;

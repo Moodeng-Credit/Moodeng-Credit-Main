@@ -39,7 +39,8 @@ const SORT_LABEL: Record<CellKey, string> = {
    identity: 'ID and face',
    accounts: 'Other accounts',
    fraud: 'Fraud signals',
-   repays: 'Repays on time'
+   repays: 'Repays on time',
+   gscore: 'GScore'
 };
 
 /** The short names on a row's strip. */
@@ -54,7 +55,8 @@ const SHORT_LABEL: Record<CellKey, string> = {
    identity: 'ID',
    accounts: 'Accounts',
    fraud: 'Fraud',
-   repays: 'Repays'
+   repays: 'Repays',
+   gscore: 'GScore'
 };
 
 const MUSTS: CellKey[] = ['gambling', 'job', 'ambition'];
@@ -270,7 +272,7 @@ export function DirectoryFillButton({ scores, users }: { scores: DirectoryScores
    );
 }
 
-/** The numbers under a borrower's name: the three musts, a divider, the other eight, then when they were worked out. */
+/** The numbers under a borrower's name: the three musts, a divider, the other nine, then when they were worked out. */
 export function DirectoryScoreStrip({ scores, user }: { scores: DirectoryScores; user: DirectoryPerson }) {
    if (!scores.ready || scores.failed || user.user_role !== 'borrower') return null;
    const row = scores.stored.get(user.id);

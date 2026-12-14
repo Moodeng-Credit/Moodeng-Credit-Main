@@ -10,7 +10,7 @@ import type { StoredScorecard } from '@/app/admin/scorecard/scorecardStore';
 export const ROW_GRID = 'xl:grid xl:grid-cols-[minmax(0,1.6fr)_12rem_13rem_minmax(8rem,1fr)_auto] xl:gap-x-5';
 
 export const ROW_MUSTS: readonly CellKey[] = ['gambling', 'job', 'ambition'];
-export const ROW_OTHERS: readonly CellKey[] = ['income_proof', 'adds_up', 'answers', 'call', 'identity', 'accounts', 'fraud', 'repays'];
+export const ROW_OTHERS: readonly CellKey[] = ['income_proof', 'adds_up', 'answers', 'call', 'identity', 'accounts', 'fraud', 'repays', 'gscore'];
 
 /** The short names on a row (boxes, dots, tooltips). */
 export const ROW_LABEL: Record<CellKey, string> = {
@@ -24,7 +24,8 @@ export const ROW_LABEL: Record<CellKey, string> = {
    identity: 'ID and face',
    accounts: 'Other accounts',
    fraud: 'Fraud signals',
-   repays: 'Repays on time'
+   repays: 'Repays on time',
+   gscore: 'GScore'
 };
 
 /** "Maria Test Santos" → "MS"; "testuser" → "TE"; nothing usable → "?". Pure. */
@@ -108,7 +109,7 @@ export function ambitionIsAi(row: StoredScorecard | undefined, ai: AiRead | unde
 /** The avatar's tint comes from the stored verdict. */
 export const avatarTone = (verdict: Verdict | null | undefined): 'go' | 'careful' | 'stop' | 'none' => verdict ?? 'none';
 
-/** The coloured dots for the other eight numbers: only the ones that have a value, in card order. Pure. */
+/** The coloured dots for the other nine numbers: only the ones that have a value, in card order. Pure. */
 export function otherDots(row: StoredScorecard | undefined): Array<{ key: CellKey; value: number; title: string }> {
    if (!row) return [];
    return ROW_OTHERS.flatMap((k) => {
@@ -117,7 +118,7 @@ export function otherDots(row: StoredScorecard | undefined): Array<{ key: CellKe
    });
 }
 
-/** "7 of 11 seen" from a stored row (null = not worked out yet). Pure. */
+/** "7 of 12 seen" from a stored row (null = not worked out yet). Pure. */
 export function seenWords(row: StoredScorecard | undefined): string | null {
    if (!row) return null;
    const n = [...ROW_MUSTS, ...ROW_OTHERS].filter((k) => typeof row[k] === 'number').length;

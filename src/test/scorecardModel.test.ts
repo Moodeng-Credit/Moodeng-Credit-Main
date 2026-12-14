@@ -192,8 +192,8 @@ describe('a brand-new sign-up with nothing', () => {
    it('every number is null (not seen yet), never 0, and nothing crashes', () => {
       const card = build({ risk: null });
       expect(card.cells.map((c) => [c.key, c.score])).toEqual(card.cells.map((c) => [c.key, null]));
-      expect(card.seen).toEqual({ n: 0, m: 11 });
-      expect(seenText(card.seen)).toBe('0 of 11 numbers seen');
+      expect(card.seen).toEqual({ n: 0, m: 12 });
+      expect(seenText(card.seen)).toBe('0 of 12 numbers seen');
       expect(card.verdict).toBeNull();
       expect(card.showVerdict).toBe(false);
       expect(card.weakMusts).toEqual([]);
@@ -578,8 +578,8 @@ describe('AI reads (public.borrower_ai_reads): used only where nobody tapped, ne
          ...over
       });
 
-   it('the rules version went up (AI reads = 2, overdue counts once = 3, income numbers stored = 4)', () => {
-      expect(SCORECARD_RULES_VERSION).toBe(5);
+   it('the rules version went up (AI reads = 2, overdue counts once = 3, income numbers stored = 4, GScore = 6)', () => {
+      expect(SCORECARD_RULES_VERSION).toBe(6);
    });
 
    it('ambition: no host tap, AI read 2 = 40, labelled with the quote, and NOT a weak must', () => {
@@ -1008,8 +1008,8 @@ describe('header', () => {
       });
       // Everything but "story adds up" (a payslip and a statement can't be compared: no pay figure on the statement)
       // and "repays" (no loans yet).
-      expect(card.cells.filter((c) => c.score === null).map((c) => c.key)).toEqual(['adds_up', 'repays']);
-      expect(seenText(card.seen)).toBe('9 of 11 numbers seen');
+      expect(card.cells.filter((c) => c.score === null).map((c) => c.key)).toEqual(['adds_up', 'repays', 'gscore']);
+      expect(seenText(card.seen)).toBe('9 of 12 numbers seen');
    });
 });
 
@@ -1049,5 +1049,39 @@ describe('withMetrics', () => {
    it('leaves metrics empty when the dossier has no copy of that send', () => {
       expect(withMetrics([send], [{ created_at: '2026-12-02T00:00:00Z', metrics: { net_pay: 1 } }])[0].metrics).toBeNull();
       expect(withMetrics([send], null)[0].metrics).toBeNull();
+   });
+});
+
+describe('GScore: the twelfth number (their GCash score / 10), never a must', () => {
+   const gscore = (value: Record<string, unknown>, daysAgo = 3): ClaimsEvidenceRow => ({
+      ...row('debts', 'debts:gscore', value),
+      updated_at: iso(daysAgo * DAY)
+   });
+   const cardWith = (r: ClaimsEvidenceRow | null) => build({ evidence: evidence({ rows: r ? [r] : [] }) });
+
+   it('a read screenshot: the score divided by 10, with the GCredit line and when it was sent', () => {
+      const c = cellOf(cardWith(gscore({ status: 'read', score: 712, has_gcredit: true, gcredit_limit: 5000 })), 'gscore');
+      expect(c).toMatchObject({ score: 71, group: 'record', label: 'GScore', fact: 'GScore 712 · GCredit limit ₱5,000 · sent 3 days ago' });
+      expect(cellOf(cardWith(gscore({ status: 'read', score: 430, has_gcredit: false })), 'gscore')).toMatchObject({
+         score: 43,
+         fact: 'GScore 430 · no GCredit · sent 3 days ago'
+      });
+   });
+
+   it('"I don\'t have a GScore", "could not be read" and "not asked yet" are not seen, each in its own words', () => {
+      expect(cellOf(cardWith(gscore({ status: 'none', said_none: true })), 'gscore')).toMatchObject({
+         score: null,
+         fact: 'Says they have no GScore · asked 3 days ago'
+      });
+      expect(cellOf(cardWith(gscore({ status: 'cant' })), 'gscore').fact).toBe('Screenshot not sent · ask to see it in the call · asked 3 days ago');
+      expect(cellOf(cardWith(null), 'gscore')).toMatchObject({ score: null, fact: 'Not asked yet' });
+   });
+
+   it('a low GScore never fails a must or changes the verdict chip', () => {
+      const card = cardWith(gscore({ status: 'read', score: 120 }));
+      expect(cellOf(card, 'gscore').score).toBe(12);
+      expect(card.weakMusts).toEqual([]);
+      expect(card.musts.map((c) => c.key)).toEqual(['gambling', 'job', 'ambition']);
+      expect(card.seen).toEqual({ n: 1, m: 12 });
    });
 });

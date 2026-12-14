@@ -12,7 +12,7 @@ export type CompareRow = {
    name: string;
    /** False = no stored numbers, or stored before the income numbers existed. */
    worked: boolean;
-   /** How many of the 11 numbers plus the 4 income things we have. null when not worked out. */
+   /** How many of the 12 numbers plus the 4 income things we have. null when not worked out. */
    known: number | null;
    income: StoredIncome | null;
    repays: number | null;

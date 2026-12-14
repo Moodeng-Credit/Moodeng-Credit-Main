@@ -28,7 +28,7 @@ import {
 } from '@/app/admin/usersDirectory/personRowModel';
 
 // Admin → Users: one person = one tidy line on wide screens (two or three on narrow ones). Left to right: avatar,
-// name + who they are, money, the three musts, the other eight numbers as dots, Manage. The columns line up with
+// name + who they are, money, the three musts, the other nine numbers as dots, Manage. The columns line up with
 // the header (UsersDirectory.tsx) through the same grid. Team only.
 
 const AVATAR: Record<'go' | 'careful' | 'stop' | 'none', string> = {
@@ -179,7 +179,7 @@ export default function PersonRow({ user, scores, aiRead, open, onToggleManage, 
                   </button>
                </Cell>
 
-               {/* The three musts and the other eight: their own columns on wide screens, a second line on narrow ones. */}
+               {/* The three musts and the other nine: their own columns on wide screens, a second line on narrow ones. */}
                <div className="order-3 flex basis-full flex-wrap items-center gap-x-6 gap-y-2 pl-[3.25rem] sm:order-none xl:contents">
                   <Cell className="flex items-center gap-2 xl:justify-start">
                      {numbers && usable
@@ -194,7 +194,7 @@ export default function PersonRow({ user, scores, aiRead, open, onToggleManage, 
                               className="flex items-center gap-2 rounded-lg px-1 py-1 text-left"
                               data-testid="row-dots"
                               onClick={onToggleDetail}
-                              title="Show all 11 numbers"
+                              title="Show all 12 numbers"
                               type="button"
                            >
                               <span className="flex w-[6.75rem] shrink-0 items-center gap-1">

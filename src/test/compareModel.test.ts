@@ -43,6 +43,7 @@ const stored = (id: string, over: Partial<StoredScorecard> = {}): [string, Store
       accounts: null,
       fraud: null,
       repays: null,
+      gscore: null,
       seen: 5,
       verdict: null,
       weak_musts: [],
@@ -130,7 +131,7 @@ describe('incomeNumbers', () => {
 });
 
 describe('compareRows', () => {
-   const map = new Map([stored('a'), stored('b', { income: null, seen: 9 }), stored('c', { seen: 11, repays: 100 })]);
+   const map = new Map([stored('a'), stored('b', { income: null, seen: 9 }), stored('c', { seen: 12, repays: 100, gscore: 70 })]);
 
    it('borrowers only; known = the numbers seen plus the income things; not worked out = no known', () => {
       const rows = compareRows([person('a'), person('b'), person('c'), person('d'), person('z', 'lender')], map);
