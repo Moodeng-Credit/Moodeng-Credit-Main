@@ -39,7 +39,8 @@ import { PACE_QUERY_KEY, usePace } from '@/hooks/usePace';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
 import { useLoanData } from '@/hooks/useLoanData';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
-import { useAutoRepayActiveLoans } from '@/hooks/useAutoRepaySetup';
+import { autoPaySaidNo, useAutoRepayActiveLoans, useAutoRepayNotPaying } from '@/hooks/useAutoRepaySetup';
+import { missingCents } from '@/views/repay/missingCents';
 import { useVaultDirectRepay } from '@/hooks/useVaultDirectRepay';
 import useWallet, { type PaymentMethod, toSettlementMethod, useActivePaymentMethod } from '@/hooks/useWallet';
 
@@ -1122,7 +1123,9 @@ export default function Repay() {
       : typeof usdcBalanceRaw === 'bigint'
         ? Number(usdcBalanceRaw) / 1e6
         : null;
-   const fundingShortfall = usdcBalance !== null ? Math.max(0, Math.round((selectedRemaining - usdcBalance) * 100) / 100) : null;
+   // Rounded UP to the cent: rounding 16.0115 down to 16.01 left a borrower a fraction of a cent short after
+   // they sent exactly what this page asked (Dec 2026).
+   const fundingShortfall = usdcBalance !== null ? missingCents(selectedRemaining, usdcBalance) : null;
    const hasEnoughToRepay = usdcBalance !== null && usdcBalance >= selectedRemaining - 0.005;
    const isShortOnFunds = fundingShortfall !== null && fundingShortfall > 0;
    const hasPartialFunds = usdcBalance !== null && usdcBalance > 0 && isShortOnFunds;
@@ -1237,7 +1240,12 @@ export default function Repay() {
          ? new URLSearchParams(location.search).get('autopay') === '1'
          : Boolean(selectedLoan && autoRepayLoanIds.includes(selectedLoan.id)));
    const [autoPayWaitedOut, setAutoPayWaitedOut] = useState(false);
-   const autoPayWaiting = autoPayCovers && hasEnoughToRepay && !autoPayWaitedOut;
+   // Auto-pay only counts money they sent in; this page counts the whole wallet. When the run looked at this
+   // very balance and did not pay (their own money is short, too early, a failed send), the Pay button shows
+   // at once instead of a wait for a payment that will not come.
+   const autoPayNotPaying = useAutoRepayNotPaying(autoPayCovers && hasEnoughToRepay && !usePreviewLoans);
+   const autoPayDeclined = !usePreviewLoans && autoPaySaidNo(autoPayNotPaying, selectedLoan?.id, usdcBalance);
+   const autoPayWaiting = autoPayCovers && hasEnoughToRepay && !autoPayWaitedOut && !autoPayDeclined;
    useEffect(() => {
       if (!autoPayCovers || !hasEnoughToRepay || usePreviewLoans || !user?.id) return;
       const userId = user.id;
@@ -2781,7 +2789,7 @@ export default function Repay() {
    // ── Step-by-step repay (Philippines and everyone else; Indonesia-track borrowers use Walt above) ──
    if (!isWaltRepay && selectedLoan) {
       const payAmount = hasValidPayAmount ? Math.min(parsedRepaymentAmount, selectedRemainingRounded) : 0;
-      const amountShortfall = usdcBalance !== null ? Math.max(0, Math.round((payAmount - usdcBalance) * 100) / 100) : null;
+      const amountShortfall = usdcBalance !== null ? missingCents(payAmount, usdcBalance) : null;
       const amountFunded = usdcBalance !== null && payAmount > 0 && usdcBalance + 0.005 >= payAmount;
       const clearsLoan = payAmount >= selectedRemainingRounded;
       // Enough USDC already: one screen, one tap (no steps).

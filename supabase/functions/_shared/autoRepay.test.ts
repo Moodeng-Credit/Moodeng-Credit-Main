@@ -1,6 +1,6 @@
 import { assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { decidePay, freshDeposit, nudgeText, ownMoney, paidText, toMicros, waitText, whatsAppLine } from './autoRepay.ts';
+import { decidePay, freshDeposit, nudgeText, ownMoney, paidText, screenSaysFunded, toMicros, waitText, whatsAppLine } from './autoRepay.ts';
 
 const VAULT = '0x1a59968e6b5e1c458b2df429d2c111ed21e01443';
 const FUNDED = '2026-11-25T09:05:52Z';
@@ -77,4 +77,12 @@ Deno.test('words', () => {
    assertStringIncludes(waitText('Ana', 17, '2026-12-10T00:00:00Z', 'Asia/Manila', 'en'), 'Dec 10');
    assertEquals(whatsAppLine(paidText('Ana', 16.5, 0, 'en')).startsWith('Your money arrived'), true);
    assertEquals(whatsAppLine(nudgeText('Ana', 17, 'en')).includes('\n'), false);
+});
+
+Deno.test('screenSaysFunded: the whole wallet, half a cent forgiven (what the Repay screen shows)', () => {
+   // Cash-out leftover 0.488513 + their 16.0099: the screen says funded, their own money is short.
+   assertEquals(screenSaysFunded(toMicros(16.498413), toMicros(16.5)), true);
+   assertEquals(decidePay({ balance: toMicros(16.0099), owed: toMicros(16.5), partLeft: null, early: false }), { kind: 'short' });
+   assertEquals(screenSaysFunded(toMicros(16.49), toMicros(16.5)), false);
+   assertEquals(screenSaysFunded(toMicros(5), 0n), false);
 });
