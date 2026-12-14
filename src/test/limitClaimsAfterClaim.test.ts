@@ -92,3 +92,25 @@ describe('the claim answers with the usable (paced) limit', () => {
       expect(readFileSync('src/views/dashboard-v2/components/LimitClaimCard.tsx', 'utf8')).not.toMatch(/usePace|capUsableLimit/);
    });
 });
+
+// raise_needs_proof (migration 20261214130000): what the server says about their income proof stays on the card.
+describe('income proof after a Claim tap', () => {
+   it('refused for proof: the raise and the proof word stay', () => {
+      expect(claimsAfterClaim({ total: 2, sureWaiting: false }, { claimed: 0, newLimit: null, remaining: 2, waiting: 'proof', proof: 'send' })).toEqual({
+         total: 2,
+         sureWaiting: false,
+         proof: 'send'
+      });
+      expect(claimsAfterClaim({ total: 2, sureWaiting: false }, { claimed: 0, newLimit: null, remaining: 2, waiting: 'proof' }).proof).toBe('send');
+   });
+   it('something landed: the proof word is gone (the server let it through)', () => {
+      expect(
+         claimsAfterClaim({ total: 2, sureWaiting: false, proof: 'send' }, { claimed: 1, newLimit: 16, remaining: 1, waiting: 'ceiling' })
+      ).toEqual({ total: 1, sureWaiting: false });
+   });
+   it('another refusal: what was known about proof stays', () => {
+      expect(
+         claimsAfterClaim({ total: 2, sureWaiting: false, proof: 'checking' }, { claimed: 0, newLimit: null, remaining: 2, waiting: 'hold' })
+      ).toEqual({ total: 2, sureWaiting: false, proof: 'checking' });
+   });
+});
