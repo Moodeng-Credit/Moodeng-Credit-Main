@@ -101,7 +101,7 @@ describe('income proof after a Claim tap', () => {
          sureWaiting: false,
          proof: 'send'
       });
-      expect(claimsAfterClaim({ total: 2, sureWaiting: false }, { claimed: 0, newLimit: null, remaining: 2, waiting: 'proof' }).proof).toBe('send');
+      expect(claimsAfterClaim({ total: 2, sureWaiting: false }, { claimed: 0, newLimit: null, remaining: 2, waiting: 'proof' })?.proof).toBe('send');
    });
    it('something landed: the proof word is gone (the server let it through)', () => {
       expect(
