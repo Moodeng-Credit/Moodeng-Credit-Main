@@ -594,7 +594,7 @@ export const LIMIT_CLAIM_COPY = {
       proofItems: {
          payslip: { todo: 'Send payslip', done: 'Payslip' },
          earnings: { todo: 'Send earnings screen', done: 'Earnings screen' },
-         history: { todo: 'Send GCash history', done: 'GCash history' },
+         history: { todo: 'Send 1 month of GCash history', done: '1 month of GCash history' },
          bill: { todo: 'Photo of electric bill', done: 'Electric bill' }
       },
       billTitle: 'Take a photo of your **electric bill**',
@@ -627,7 +627,7 @@ export const LIMIT_CLAIM_COPY = {
       proofItems: {
          payslip: { todo: 'I-send ang payslip', done: 'Payslip' },
          earnings: { todo: 'I-send ang earnings screen', done: 'Earnings screen' },
-         history: { todo: 'I-send ang GCash history', done: 'GCash history' },
+         history: { todo: 'I-send ang 1 buwan ng GCash history', done: '1 buwan ng GCash history' },
          bill: { todo: 'Photo ng electric bill', done: 'Electric bill' }
       },
       billTitle: 'Kunan ng photo ang **electric bill** mo',
