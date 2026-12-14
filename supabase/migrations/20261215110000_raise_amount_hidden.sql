@@ -1,7 +1,10 @@
 -- Do not say how much the limit will grow (George, 2026-12-14: "we dont want to tell people how much they will
 -- earn anymore in credit limit increase").
 --
--- Switch in telegram_bot_settings (default off), the same shape as cards_v2 (20261201233000_card_switches):
+-- Switch in telegram_bot_settings, the same shape as cards_v2 (20261201233000_card_switches). Written 'on' when
+-- missing (George, 2026-12-14: "shouldnt the switches be on?"): it takes effect for everyone once this file is
+-- applied AND the app that reads it is deployed. An app deployed before this file is applied shows the amounts.
+-- Off = every screen exactly as before.
 --   raise_amount_hidden   off | test | on   + raise_amount_hidden_test_user_ids   (comma separated users.id)
 -- public.card_switches() now also answers "raise_amount_hidden": bool for the signed-in person.
 --
@@ -17,7 +20,7 @@
 -- Tests: supabase/tests/card_switches.test.sql.
 
 insert into public.telegram_bot_settings (key, value) values
-  ('raise_amount_hidden', 'off'), ('raise_amount_hidden_test_user_ids', '')
+  ('raise_amount_hidden', 'on'), ('raise_amount_hidden_test_user_ids', '')
 on conflict (key) do nothing;
 
 create or replace function app_private.card_switch_on(p_key text, p_user uuid)

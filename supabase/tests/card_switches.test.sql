@@ -24,7 +24,11 @@ begin
   return r;
 end $$;
 
--- Defaults
+-- Defaults (raise_amount_hidden is written ON: checked, then set off so the older checks read as they did)
+select pg_temp.check('raise_amount_hidden is written on, its list empty',
+  (select value from public.telegram_bot_settings where key = 'raise_amount_hidden') = 'on'
+  and (select value from public.telegram_bot_settings where key = 'raise_amount_hidden_test_user_ids') = '');
+select pg_temp.sw('raise_amount_hidden', 'off');
 select pg_temp.check('cards_v2 defaults to off', (select value from public.telegram_bot_settings where key = 'cards_v2') = 'off');
 select pg_temp.check('which_loan_card defaults to off', (select value from public.telegram_bot_settings where key = 'which_loan_card') = 'off');
 select pg_temp.check('test lists default to empty',
@@ -53,9 +57,6 @@ delete from public.telegram_bot_settings where key = 'which_loan_card';
 select pg_temp.check('a missing row is off', not (pg_temp.ask(pg_temp.u(2)) ->> 'which_loan_card')::boolean);
 
 -- raise_amount_hidden (20261215110000): the same three values, its own list
-select pg_temp.check('raise_amount_hidden defaults to off, its list empty',
-  (select value from public.telegram_bot_settings where key = 'raise_amount_hidden') = 'off'
-  and (select value from public.telegram_bot_settings where key = 'raise_amount_hidden_test_user_ids') = '');
 select pg_temp.check('raise_amount_hidden off: false', not (pg_temp.ask(pg_temp.u(1)) ->> 'raise_amount_hidden')::boolean);
 select pg_temp.sw('raise_amount_hidden', 'test');
 select pg_temp.sw('raise_amount_hidden_test_user_ids', pg_temp.u(5)::text);
