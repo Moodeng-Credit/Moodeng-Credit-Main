@@ -6,7 +6,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 import type { Extracted, IncomeProofRead } from './incomeDocs.ts';
 import { readIncomeDoc } from './incomeDocs.ts';
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
-import { classifyRead, docKindOf, docWordOf, openPdfWithUnpdf, readStatementFiles, type StatementDeps, statementDeps, type StatementRowLite } from './statementRead.ts';
+import { classifyRead, docKindOf, docWordOf, openPdfWithUnpdf, undatedList, readStatementFiles, type StatementDeps, statementDeps, type StatementRowLite } from './statementRead.ts';
 
 const UID = '00000000-0000-4000-8000-000000000001';
 const OTHER = '00000000-0000-4000-8000-000000000002';
@@ -760,4 +760,35 @@ Deno.test('pages the AI could not read in time: marked, and every page checked f
    assert(r.ok);
    assertEquals(state.saved[0].summary.page_capped, true);
    assertEquals(state.saved[0].summary.bet_names, ['BingoPlus']);
+});
+
+// Jed, BPI, 2026-12-14: the app prints the date once above each day's rows; a screenshot that starts mid-day has no
+// date on it and was called "a photo".
+Deno.test('a list page with no date on it is not a wrong document: unreadable on its own, kept beside a dated page', async () => {
+   const said = 'OTHER: Deposit account transaction list screen showing only amounts and descriptions with no dates, running balance, or account holder name — cannot be dated to the last 30 days';
+   assert(undatedList(said) && undatedList('NODATE: rows of a bank app list, the date line is not on this page'));
+   assert(!undatedList('HOME: GCash home screen, no history') && !undatedList('RECEIPT: one transfer, no date'));
+   const noDate = doc({ readable: false, doc_type: 'other', unreadable_reason: said, holder_name: null });
+   const c = classifyRead(readOf(noDate), { accountNames: [] });
+   assertEquals([c.problem, c.undated, c.docWord], ['unreadable', true, null]);
+   // The reader returned the rows with date "" (what the note now asks for).
+   const blankDates = doc({ doc_type: 'bank_statement', holder_name: null, transactions: [tx('', -5000, 'InstaPay Transfer'), tx('', 1000, 'ELINK PAYMENT')] });
+   assertEquals(classifyRead(readOf(blankDates), { accountNames: [] }).undated, true);
+   // A home screen is still the wrong document.
+   assertEquals(classifyRead(readOf(doc({ readable: false, doc_type: 'other', unreadable_reason: 'HOME: balance screen', transactions: [] })), { accountNames: [] }).problem, 'wrong_doc');
+
+   const dated = doc({ doc_type: 'bank_statement', holder_name: null, transactions: [tx('2026-11-23', -10000, 'InstaPay Transfer'), tx('2026-11-25', -14000, 'InstaPay Transfer')] });
+   const files = { [P('a.png')]: img('NODATE-PAGE'), [P('b.png')]: img('DATED-PAGE') };
+   const reads = { 'NODATE-PAGE': noDate, 'DATED-PAGE': dated };
+   // On its own: the "I can't read this one" card (it asks for the whole page, with the dates), not "a photo".
+   const r1 = await readStatementFiles(world({ files, reads }).deps, UID, { statement_id: SID, paths: [P('a.png')] });
+   assert(r1.ok && r1.problem === 'unreadable' && r1.doc_kind === null);
+   // Beside a dated page: both kept, no problem, the days from the dated page only.
+   const r2 = await readStatementFiles(world({ files, reads }).deps, UID, { statement_id: SID, paths: [P('a.png'), P('b.png')] });
+   assert(r2.ok && r2.problem === null);
+   assertEquals(r2.ok && r2.files.map((f) => [f.problem, f.from, f.to]), [[null, null, null], [null, '2026-11-23', '2026-11-25']]);
+   // After a dated page was saved earlier: the page with no date is kept too.
+   const later = world({ files, reads, row: { files: [{ path: P('b.png'), from: '2026-11-23', to: '2026-11-25', problem: null }] } });
+   const r3 = await readStatementFiles(later.deps, UID, { statement_id: SID, paths: [P('a.png')] });
+   assert(r3.ok && r3.problem === null);
 });

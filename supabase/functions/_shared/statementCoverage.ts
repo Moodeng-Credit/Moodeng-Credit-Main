@@ -26,6 +26,13 @@ export const REFRESH_DAYS_DEFAULT = 30;
 /** The last covered day must be within this many days of today (Manila) for "complete" (the last week is never all missing). */
 export const RECENT_DAYS = 7;
 
+/**
+ * QUIET DAYS between two pages (Jed, BPI, 2026-12-14): one screenshot ends on 23 Nov, the next starts on 25 Nov,
+ * and nothing happened on the 24th, so no page can ever "span" it. A gap of at most this many days with covered
+ * days on BOTH sides counts as covered. Longer gaps, and the days before the first or after the last page, never do.
+ */
+export const QUIET_GAP_DAYS = 3;
+
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 86_400_000;
 const dayNo = (iso: string) => Math.round(Date.parse(`${iso}T00:00:00Z`) / DAY_MS);
@@ -76,7 +83,7 @@ const runs = (days: number[], on: Set<number>, want: boolean): Range[] => {
 export const coverageOf = (
    files: ReadonlyArray<Range | null>,
    today: string,
-   opts: { minDays?: number; windowDays?: number; lookbackDays?: number } = {}
+   opts: { minDays?: number; windowDays?: number; lookbackDays?: number; quietGapDays?: number } = {}
 ): Coverage => {
    const windowDays = opts.windowDays ?? WINDOW_DAYS;
    const lookback = Math.max(windowDays, opts.lookbackDays ?? LOOKBACK_DAYS);
@@ -88,6 +95,13 @@ export const coverageOf = (
       const a = Math.max(dayNo(f.from), t - lookback + 1);
       const b = Math.min(dayNo(f.to), t);
       for (let d = a; d <= b; d++) covered.add(d);
+   }
+   // Quiet days between two pages: a short gap with covered days on both sides is covered.
+   const quiet = Math.max(0, opts.quietGapDays ?? QUIET_GAP_DAYS);
+   const sorted = [...covered].sort((x, y) => x - y);
+   for (let i = 1; i < sorted.length; i++) {
+      const gap = sorted[i] - sorted[i - 1] - 1;
+      if (gap > 0 && gap <= quiet) for (let d = sorted[i - 1] + 1; d < sorted[i]; d++) covered.add(d);
    }
    const windowList = Array.from({ length: windowDays }, (_, i) => t - windowDays + 1 + i);
    const days = Math.min(windowDays, covered.size);

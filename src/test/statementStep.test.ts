@@ -53,6 +53,34 @@ describe('coverage: the days the documents span (Manila days)', () => {
       expect(coverageOf([{ from: '2026-11-04', to: '2026-11-30' }], TODAY).complete).toBe(false);
       expect(coverageOf([{ from: '2026-11-04', to: '2026-11-30' }], TODAY, { minDays: 27 }).complete).toBe(true);
    });
+   it('quiet days (Jed, BPI): a short gap between two pages counts; the days after the last page never do, she says what to do', () => {
+      const today = '2026-12-14';
+      const pages = [
+         { from: '2026-11-17', to: '2026-11-23' },
+         { from: '2026-11-25', to: '2026-11-30' },
+         { from: '2026-12-03', to: '2026-12-03' }
+      ];
+      const c = coverageOf(pages, today);
+      // 24 Nov and 1–2 Dec had no transactions: covered. Before the first page and after the last: still missing.
+      expect(c.seen).toEqual([{ from: '2026-11-17', to: '2026-12-03' }]);
+      expect(c.need).toEqual([{ from: '2026-11-15', to: '2026-11-16' }, { from: '2026-12-04', to: '2026-12-14' }]);
+      expect(c).toMatchObject({ days: 17, complete: false });
+      expect(coverageOf(pages, today, { quietGapDays: 0 }).days).toBe(14);
+      // A 4-day gap is not a quiet weekend: still asked for.
+      expect(coverageOf([{ from: '2026-11-20', to: '2026-11-25' }, { from: '2026-11-30', to: '2026-12-14' }], today).need).toContainEqual({ from: '2026-11-26', to: '2026-11-29' });
+      expect(coverageLines(c, 'en').map((l) => l.text)).toEqual([
+         'I can see **17 Nov** to **3 Dec**.',
+         'I still need **15 Nov** to **16 Nov** and **4 Dec** to **14 Dec**.',
+         'Nothing after **3 Dec**? Then tap **That is all I have**.'
+      ]);
+      expect(coverageLines(c, 'fil')[2].text).toBe('Wala nang transaction pagkatapos ng **3 Dec**? I-tap ang **Ito lang ang meron ako**.');
+      // Enough days already: the last few days are not asked for at all.
+      const enough = coverageOf([{ from: '2026-11-10', to: '2026-12-10' }], today);
+      expect(enough.complete).toBe(true);
+      expect(coverageLines(enough, 'en').map((l) => l.text)).toEqual(['I can see **15 Nov** to **10 Dec**.']);
+      // Nothing seen yet: no "nothing after" line.
+      expect(coverageLines(coverageOf([], today), 'en')).toHaveLength(1);
+   });
    it('Manila midnight: 16:30 UTC on 30 Nov is already 1 Dec in Manila', () => {
       expect(manilaToday(new Date('2026-11-30T15:59:00Z'))).toBe('2026-11-30');
       expect(manilaToday(new Date('2026-11-30T16:30:00Z'))).toBe('2026-12-01');
@@ -107,7 +135,7 @@ describe('the date sentences (EN + Taglish)', () => {
             ['2026-11-29', '2026-11-30']
          ]
       );
-      expect(coverageLines(gap, 'en').map((l) => l.text)).toEqual(['I can see **1 Nov** to **5 Nov** and **12 Nov** to **28 Nov**.', 'I still need **6 Nov** to **11 Nov** and **29 Nov** to **30 Nov**.']);
+      expect(coverageLines(gap, 'en').map((l) => l.text)).toEqual(['I can see **1 Nov** to **5 Nov** and **12 Nov** to **28 Nov**.', 'I still need **6 Nov** to **11 Nov** and **29 Nov** to **30 Nov**.', 'Nothing after **28 Nov**? Then tap **That is all I have**.']);
       expect(coverageLines(c([], [], { all: true, days: 30 }), 'en')[0].text).toBe('I can see all **30** days. Thank you!');
       expect(coverageLines(c([], [['2026-11-01', '2026-11-30']]), 'en', { old: true })[0].text).toBe('This one is from before. I still need **1 Nov** to **30 Nov**.');
    });
@@ -414,9 +442,9 @@ describe('the how-to table (data, not code)', () => {
 });
 
 describe('every string, in both languages', () => {
-   it('246 keys (214 + 32 for proof required), English and Taglish both filled, the same {blanks}, no banned word', () => {
+   it('247 keys (215 + 32 for proof required), English and Taglish both filled, the same {blanks}, no banned word', () => {
       const keys = Object.keys(STATEMENT_STRINGS) as Array<keyof typeof STATEMENT_STRINGS>;
-      expect(keys).toHaveLength(246);
+      expect(keys).toHaveLength(247);
       for (const k of keys) {
          const { en, fil } = STATEMENT_STRINGS[k];
          expect(en.trim(), k).not.toBe('');

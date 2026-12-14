@@ -55,7 +55,8 @@ const HISTORY_TYPES = new Set(['gcash_history', 'maya_history', 'bank_statement'
 export const STATEMENT_NOTE = `
 
 THIS UPLOAD IS ONE FILE OF A BANK OR PAY-APP HISTORY covering about the last 30 days (screenshots of the app's history, a statement PDF, or a PHOTO OF A PHONE SCREEN taken with another phone: glare, an angle or moiré lines are normal, read what you can). Read every row with its date. A payslip, a bill, an ID or anything that is not a list of money in and out keeps its own doc_type.
-When it is NOT such a list, start unreadable_reason with one of these words and a colon: HOME (an app's home, wallet or balance screen), RECEIPT (one transaction, a receipt or a single "Sent" / transfer screen), QR (a QR code), ID (an ID card or a selfie), PAYSLIP, BILL, OTHER. Then say what it is.`;
+When it is NOT such a list, start unreadable_reason with one of these words and a colon: HOME (an app's home, wallet or balance screen), RECEIPT (one transaction, a receipt or a single "Sent" / transfer screen), QR (a QR code), ID (an ID card or a selfie), PAYSLIP, BILL, OTHER. Then say what it is.
+Many bank apps group the rows under a date line ("NOV 23") instead of printing a date on each row: every row takes the date of the date line above it. A screenshot can start in the middle of a day, so its first rows (or all of them) have no date line above them. That is STILL such a list, never OTHER: keep its doc_type, return those rows with date "" (never guess a date), and when no row on the page can be dated start unreadable_reason with NODATE and a colon.`;
 
 export type Problem = 'wrong_doc' | 'unreadable' | 'other_name' | 'locked' | 'old' | 'upload_failed';
 const PRIORITY: Problem[] = ['locked', 'upload_failed', 'wrong_doc', 'unreadable', 'other_name', 'old'];
@@ -124,14 +125,27 @@ export const docWordOf = (docType: string | null | undefined, reason: string | n
    return 'photo';
 };
 export { type DocKind, docKindOf };
+/**
+ * A page of the transaction list with no date on it: the bank app prints the date once above each day's rows and
+ * that line was scrolled off (Jed, BPI, 2026-12-14: it was called "a photo"). The reader's NODATE lead, or its own
+ * words for it. Pure.
+ */
+const NO_DATE = /^\s*nodate\s*:|(transaction|history|list|rows?|entries)[^.]*\b(no|without|missing|lacks?) (visible |any |a )?dates?\b|\bundated\b|cannot be dated|can(no|')?t be dated/i;
+export const undatedList = (reason: string | null | undefined) => NO_DATE.test(String(reason ?? ''));
 const BLUR = /blur|unclear|can(no|')?t (be )?read|too dark|too small|cut off|illegible|unreadable|scanned|no text|could not read/i;
 
 /** One file's read → its problem (if any) and the rows that count. Pure. */
 export const classifyRead = (
    r: { read: IncomeProofRead; doc: Extracted | null },
    ctx: { accountNames: string[] }
-): { problem: Problem | null; docWord: string | null; docKind?: DocKind; rows: Extracted['transactions'] } => {
+): { problem: Problem | null; docWord: string | null; docKind?: DocKind; rows: Extracted['transactions']; undated?: boolean } => {
    const docType = r.doc?.doc_type ?? r.read.doc_type ?? null;
+   // A page of the list with no date on it is not a wrong document: it is a page we cannot place on its own
+   // (readStatementFiles keeps it without a problem when another page of the same statement has dates).
+   const amounts = (r.doc?.transactions ?? []).filter((t) => Number.isFinite(t.amount) && t.amount !== 0);
+   const noDates = amounts.length > 0 && !amounts.some((t) => /^\d{4}-\d{2}-\d{2}/.test(String(t.date ?? '')));
+   if ((!docType || HISTORY_TYPES.has(docType)) && !(r.read.period_start || r.read.period_end) && (noDates || undatedList(r.read.problem ?? r.doc?.unreadable_reason)))
+      return { problem: 'unreadable', docWord: null, rows: [], undated: true };
    if (docType && !HISTORY_TYPES.has(docType)) return { problem: 'wrong_doc', docWord: docWordOf(docType, r.read.problem), docKind: docKindOf(docType, r.read.problem ?? r.doc?.unreadable_reason), rows: [] };
    if (!r.read.readable || !r.doc) {
       const reason = r.read.problem ?? r.doc?.unreadable_reason ?? '';
@@ -269,9 +283,14 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          const c = classifyRead(r, { accountNames: account.names });
          const range = c.problem === 'wrong_doc' || c.problem === 'unreadable' ? null : fileRange({ start: r.read.period_start, end: r.read.period_end }, c.rows.map((t) => t.date), today);
          const problem: Problem | null = c.problem ?? (isOld(range, today) ? 'old' : null);
-         return { out: { ...base, from: range?.from ?? null, to: range?.to ?? null, problem }, rows: c.rows, docWord: c.docWord, docKind: c.docKind ?? null, read: r };
+         return { out: { ...base, from: range?.from ?? null, to: range?.to ?? null, problem }, rows: c.rows, docWord: c.docWord, docKind: c.docKind ?? null, read: r, undated: c.undated === true };
       })
    );
+   // A page of the list with no date on it (the app's date line was scrolled off): with a dated page of the same
+   // statement (this call or an earlier one) it is kept as a page, no problem and no days; on its own it stays
+   // "I can't read this one" (that card asks for the whole page, with the dates).
+   if (results.some((x) => 'undated' in x && x.undated) && (prevRanges(row).some(Boolean) || results.some((x) => x.out.from && x.out.to)))
+      for (const x of results) if ('undated' in x && x.undated) x.out.problem = null;
 
    // All rows read so far (this call + the draft), counted once; the numbers from the last 35 days only.
    const before = await deps.loadDraft(id);
