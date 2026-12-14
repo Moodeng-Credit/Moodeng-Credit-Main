@@ -55,7 +55,8 @@ export const claimsAfterClaim = (before: LimitClaims | undefined, result: ClaimR
    const banked = before?.banked ? { banked: before.banked } : {};
    // What the server just said about their income proof wins; without a word on it, what was known stays.
    const proofNow = result.waiting === 'proof' ? (result.proof ?? 'send') : result.claimed > 0 ? undefined : before?.proof;
-   const proof = proofNow ? { proof: proofNow } : {};
+   const partsNow = result.waiting === 'proof' ? (result.parts ?? before?.parts) : result.claimed > 0 ? undefined : before?.parts;
+   const proof = proofNow ? { proof: proofNow, ...(partsNow ? { parts: partsNow } : {}) } : {};
    return result.remaining > 0
       ? { total: result.remaining, sureWaiting: before?.sureWaiting ?? false, ...banked, ...proof }
       : { ...NOTHING, ...banked };
