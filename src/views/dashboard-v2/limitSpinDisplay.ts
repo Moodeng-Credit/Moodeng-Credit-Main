@@ -597,6 +597,9 @@ export const LIMIT_CLAIM_COPY = {
          history: { todo: 'Send 1 month of GCash history', done: '1 month of GCash history' },
          bill: { todo: 'Photo of electric bill', done: 'Electric bill' }
       },
+      // The history they sent is shorter than a month: why there is no tick (under its button).
+      historyShort: (days: number) => `You sent ${days} ${days === 1 ? 'day' : 'days'}. We need 1 month.`,
+      historyNoDates: 'We could not see a full month. Send 1 month.',
       billTitle: 'Take a photo of your **electric bill**',
       billButton: 'Take photo'
    },
@@ -630,6 +633,10 @@ export const LIMIT_CLAIM_COPY = {
          history: { todo: 'I-send ang 1 buwan ng GCash history', done: '1 buwan ng GCash history' },
          bill: { todo: 'Photo ng electric bill', done: 'Electric bill' }
       },
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      historyShort: (days: number) => `${days} araw ang ipinadala mo. Kailangan namin ng 1 buwan.`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      historyNoDates: 'Hindi namin nakita ang buong buwan. Magpadala ng 1 buwan.',
       billTitle: 'Kunan ng photo ang **electric bill** mo',
       billButton: 'Kumuha ng photo'
    }
@@ -651,12 +658,26 @@ export const parseClaimProof = (raw: unknown): ClaimProofState | null => (raw ==
  * The three proofs a raise needs (raise_proof_need three, migration 20261214140000): which ones are on file.
  * `incomeKind` only words the income button. Missing = the server does not ask for three (one button, as before).
  */
-export type ClaimProofParts = { income: boolean; history: boolean; bill: boolean; incomeKind: 'payslip' | 'earnings' };
+export type ClaimProofParts = {
+   income: boolean;
+   history: boolean;
+   bill: boolean;
+   incomeKind: 'payslip' | 'earnings';
+   /** A history is on file but it is not a month: `days` it covers, or null when no dates could be read. */
+   historyShort?: { days: number | null };
+};
 export const parseClaimProofParts = (raw: unknown): ClaimProofParts | null => {
    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
-   const v = raw as { income?: unknown; history?: unknown; bill?: unknown; income_kind?: unknown };
+   const v = raw as { income?: unknown; history?: unknown; bill?: unknown; income_kind?: unknown; history_sent?: unknown; history_days?: unknown };
+   const days = typeof v.history_days === 'number' && Number.isFinite(v.history_days) && v.history_days >= 1 ? Math.round(v.history_days) : null;
    if (typeof v.income !== 'boolean' || typeof v.history !== 'boolean' || typeof v.bill !== 'boolean') return null;
-   return { income: v.income, history: v.history, bill: v.bill, incomeKind: v.income_kind === 'earnings' ? 'earnings' : 'payslip' };
+   return {
+      income: v.income,
+      history: v.history,
+      bill: v.bill,
+      incomeKind: v.income_kind === 'earnings' ? 'earnings' : 'payslip',
+      ...(!v.history && v.history_sent === true ? { historyShort: { days } } : {})
+   };
 };
 export type LimitClaims = { total: number; sureWaiting: boolean; banked?: number; proof?: ClaimProofState; parts?: ClaimProofParts };
 export const parseLimitClaims = (raw: unknown): LimitClaims => {

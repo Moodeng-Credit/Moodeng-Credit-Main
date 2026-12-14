@@ -38,11 +38,20 @@ export type LimitClaimWait = { reason: ClaimWaitReason; remaining: number };
  * button. `href` null = the bill: its button opens the bill photo sheet right here (the Documents page reads a bill
  * as "not proof of income").
  */
-export type LimitClaimProofItem = { id: 'income' | 'history' | 'bill'; label: string; done: boolean; href: string | null };
+export type LimitClaimProofItem = {
+   id: 'income' | 'history' | 'bill';
+   label: string;
+   done: boolean;
+   href: string | null;
+   /** Why there is no tick yet, under the button (a history shorter than a month). */
+   note?: string;
+};
 
 /** The three rows, in the order they are asked. Pure. */
 export const proofItems = (parts: ClaimProofParts, locale?: string): LimitClaimProofItem[] => {
-   const t = LIMIT_CLAIM_COPY[locale === 'fil' ? 'fil' : 'en'].proofItems;
+   const copy = LIMIT_CLAIM_COPY[locale === 'fil' ? 'fil' : 'en'];
+   const t = copy.proofItems;
+   const short = parts.history ? null : (parts.historyShort ?? null);
    const income = t[parts.incomeKind];
    return [
       {
@@ -51,7 +60,13 @@ export const proofItems = (parts: ClaimProofParts, locale?: string): LimitClaimP
          done: parts.income,
          href: parts.incomeKind === 'payslip' ? '/documents?again=1&send=payslip' : '/documents?again=1'
       },
-      { id: 'history', label: parts.history ? t.history.done : t.history.todo, done: parts.history, href: '/documents?again=1&send=wallet_history' },
+      {
+         id: 'history',
+         label: parts.history ? t.history.done : t.history.todo,
+         done: parts.history,
+         href: '/documents?again=1&send=wallet_history',
+         ...(short ? { note: short.days != null ? copy.historyShort(short.days) : copy.historyNoDates } : {})
+      },
       { id: 'bill', label: parts.bill ? t.bill.done : t.bill.todo, done: parts.bill, href: null }
    ];
 };
@@ -197,9 +212,19 @@ export function LimitClaimProof({
                      <span className="text-[13px] font-semibold">{t.proofDone}</span>
                   </p>
                ) : item.href ? (
-                  <a key={item.id} href={item.href} className={GOLD_BUTTON} data-testid={`limit-claim-proof-${item.id}`}>
-                     {item.label}
-                  </a>
+                  <div key={item.id} className="flex flex-col gap-1.5">
+                     <a href={item.href} className={GOLD_BUTTON} data-testid={`limit-claim-proof-${item.id}`}>
+                        {item.label}
+                     </a>
+                     {item.note ? (
+                        <p
+                           className="px-1 text-[13px] font-semibold leading-[18px] text-[#9a5b00] dark:text-[#ffcf70]"
+                           data-testid={`limit-claim-proof-note-${item.id}`}
+                        >
+                           {item.note}
+                        </p>
+                     ) : null}
+                  </div>
                ) : (
                   <button
                      key={item.id}

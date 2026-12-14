@@ -48,6 +48,33 @@ describe('the three proof rows', () => {
    });
 });
 
+describe('a history shorter than a month says why', () => {
+   it('the days they sent, under the history button', () => {
+      const row = proofItems(parts({ historyShort: { days: 10 } } as never))[1];
+      expect(row).toMatchObject({ id: 'history', done: false, label: 'Send 1 month of GCash history', note: 'You sent 10 days. We need 1 month.' });
+      expect(proofItems(parts({ historyShort: { days: 1 } } as never))[1].note).toBe('You sent 1 day. We need 1 month.');
+   });
+   it('no dates could be read: a plain line', () => {
+      expect(proofItems(parts({ historyShort: { days: null } } as never))[1].note).toBe('We could not see a full month. Send 1 month.');
+   });
+   it('nothing sent, or a month on file: no note', () => {
+      expect(proofItems(parts())[1]).not.toHaveProperty('note');
+      expect(proofItems(parts({ history: true, historyShort: { days: 10 } } as never))[1]).not.toHaveProperty('note');
+      for (const row of [proofItems(parts({ historyShort: { days: 10 } } as never))[0], proofItems(parts({ historyShort: { days: 10 } } as never))[2]])
+         expect(row).not.toHaveProperty('note');
+   });
+   it('Filipino words exist', () => {
+      expect(proofItems(parts({ historyShort: { days: 10 } } as never), 'fil')[1].note).toContain('10');
+   });
+   it('read from the server', () => {
+      const raw = { income: false, history: false, bill: false, income_kind: 'payslip', history_sent: true, history_days: 10 };
+      expect(parseClaimProofParts(raw)?.historyShort).toEqual({ days: 10 });
+      expect(parseClaimProofParts({ ...raw, history_days: null })?.historyShort).toEqual({ days: null });
+      expect(parseClaimProofParts({ ...raw, history_sent: false })).not.toHaveProperty('historyShort');
+      expect(parseClaimProofParts({ ...raw, history: true, history_days: 31 })).not.toHaveProperty('historyShort');
+   });
+});
+
 describe('the raise card with three proofs', () => {
    it('counts what is done and never offers the claim', () => {
       const v = view({ proof: 'send', parts: parts({ income: true }) });

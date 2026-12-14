@@ -1,6 +1,6 @@
 -- Behaviour tests for 20261214140000_raise_three_proofs, on ONE throwaway database:
 --   1. supabase/tests/raise_needs_proof.test.sql (its stand-ins)   2. 20261214130000_raise_needs_proof.sql
---   3. this file (its extra stand-ins, the \else block)            4. 20261214140000 then 20261214160000 (twice)
+--   3. this file (its extra stand-ins, the \else block)            4. 20261214140000, 20261214160000, 20261214170000 (twice)
 --   5. this file with -v run_tests=1.  Expected last line "N/N passed". Everyone here is made up.
 
 \if :{?run_tests}
@@ -44,7 +44,7 @@ select pg_temp.check('a borrower cannot call the inner functions',
   and not has_function_privilege('authenticated', 'app_private.raise_proof_state(uuid)', 'execute'));
 
 -- 1: nothing on file
-select pg_temp.check('1 nothing: all three missing', pg_temp.parts(1) = '{"income": false, "history": false, "bill": false, "checking": false, "income_kind": "payslip"}'::jsonb, pg_temp.parts(1)::text);
+select pg_temp.check('1 nothing: all three missing', pg_temp.parts(1) = '{"income": false, "history": false, "bill": false, "checking": false, "income_kind": "payslip", "history_sent": false, "history_days": null}'::jsonb, pg_temp.parts(1)::text);
 select pg_temp.check('1 a raise waits', app_private.grant_raise_at(pg_temp.u(1), 2, 'step', null, now(), false) is not null and pg_temp.cs(1) = 15);
 select pg_temp.check('1 the card gets the three parts', pg_temp.mine(pg_temp.u(1)) @> '{"total": 2, "proof": "send", "proof_parts": {"income": false, "history": false, "bill": false}}'::jsonb, pg_temp.mine(pg_temp.u(1))::text);
 -- one at a time: a payslip alone is no longer enough
@@ -55,9 +55,9 @@ select pg_temp.check('1 claim refused with the parts', pg_temp.claim(pg_temp.u(1
 select pg_temp.doc(1, 'gcash_history', 'processing');
 select pg_temp.check('1 a history being read: checking, not yet history', pg_temp.state(1) = 'checking' and not (pg_temp.parts(1) ->> 'history')::boolean and (pg_temp.mine(pg_temp.u(1)) ->> 'proof') = 'checking');
 update public.income_documents set status = 'done' where user_id = pg_temp.u(1) and doc_type = 'gcash_history';
-select pg_temp.check('1 a history with no dates read: not a month', not (pg_temp.parts(1) ->> 'history')::boolean);
+select pg_temp.check('1 a history with no dates read: not a month, sent, no days', not (pg_temp.parts(1) ->> 'history')::boolean and (pg_temp.parts(1) ->> 'history_sent')::boolean and pg_temp.parts(1) -> 'history_days' = 'null'::jsonb, pg_temp.parts(1)::text);
 update public.income_documents set extracted = '{"period_start": "2026-11-01", "period_end": "2026-11-27"}' where user_id = pg_temp.u(1) and doc_type = 'gcash_history';
-select pg_temp.check('1 27 days of history: not a month', not (pg_temp.parts(1) ->> 'history')::boolean);
+select pg_temp.check('1 27 days of history: not a month, and says 27', not (pg_temp.parts(1) ->> 'history')::boolean and (pg_temp.parts(1) ->> 'history_days')::int = 27 and pg_temp.claim(pg_temp.u(1)) -> 'proof_parts' ->> 'history_days' = '27');
 update public.income_documents set extracted = '{"period_start": "2026-11-01", "period_end": "2026-11-28"}' where user_id = pg_temp.u(1) and doc_type = 'gcash_history';
 select pg_temp.check('1 28 days of history: two of three', (pg_temp.parts(1) ->> 'history')::boolean and pg_temp.state(1) = 'send');
 insert into public.borrower_evidence (user_id, key, value) values (pg_temp.u(1), 'bills:bill', '{"readable": false}');
@@ -78,6 +78,7 @@ insert into public.borrower_statements (user_id, status, days_covered, submitted
 select pg_temp.check('2 resend, declined, unreadable, 91 days old, a 27-day statement: nothing', not (pg_temp.parts(2) ->> 'income')::boolean and not (pg_temp.parts(2) ->> 'history')::boolean);
 -- other ways in
 update public.borrower_statements set days_covered = 28 where user_id = pg_temp.u(2);
+select pg_temp.check('2 the longest one is reported', (pg_temp.parts(2) ->> 'history_days')::int = 28 and (pg_temp.parts(2) ->> 'history_sent')::boolean);
 select pg_temp.check('2 a 28-day statement: history', (pg_temp.parts(2) ->> 'history')::boolean);
 insert into public.income_documents (user_id, status, doc_type, metrics) values (pg_temp.u(2), 'done', 'other',
   '{"pay_papers": [{"agreed": true, "name_matches": true, "amount": 18000, "kind": "coe"}]}');
@@ -87,7 +88,7 @@ select pg_temp.check('2 the sign-up bill: bill, so ok', (pg_temp.parts(2) ->> 'b
 
 -- 3: sign-up reads; freelance wording
 insert into public.pre_screenings (id, user_id, intake_reads) values (gen_random_uuid(), pg_temp.u(3), '{"proof": {"doc_type": "payslip"}, "gcash": {"readable": true, "period_days": 10}}');
-select pg_temp.check('3 a 10-day sign-up GCash read: not a month', not (pg_temp.parts(3) ->> 'history')::boolean);
+select pg_temp.check('3 a 10-day sign-up GCash read: not a month, says 10', not (pg_temp.parts(3) ->> 'history')::boolean and (pg_temp.parts(3) ->> 'history_days')::int = 10);
 update public.pre_screenings set intake_reads = '{"proof": {"doc_type": "payslip"}, "gcash": {"readable": true, "history": {"span_days": 31}}}' where user_id = pg_temp.u(3);
 select pg_temp.check('3 sign-up payslip and a 31-day GCash read: income and history', (pg_temp.parts(3) ->> 'income')::boolean and (pg_temp.parts(3) ->> 'history')::boolean and pg_temp.state(3) = 'send');
 select pg_temp.check('3 freelance: an earnings screen', pg_temp.parts(3) ->> 'income_kind' = 'earnings');
