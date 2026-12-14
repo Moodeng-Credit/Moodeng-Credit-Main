@@ -69,7 +69,7 @@ export type MessengerState = {
    started_at: string;
    /** The option ids in the order they were numbered in our last message. */
    opts?: string[];
-   /** The in-app question (a recording or a photo) whose link was already sent a second time: not sent a third time. */
+   /** The in-app question (a recording or a photo) they already got the help message for: the next message goes to the team. */
    again?: string | null;
    /** 3.10 addendum 2: the app could not record, they chose "send a short video to Moodeng on Messenger" for this question. */
    wait_video?: { qid: string; seq: number; at: string } | null;
@@ -146,6 +146,8 @@ export type Deps = {
    videoUrl(path: string): Promise<string | null>;
    /** The link back into the app's interview card (token-based, like the pre-screening's own resume). */
    resumeUrl(token: string): string;
+   /** The step-by-step page for getting a 30-day money history out of their app (moodeng.app/guide/history/TOKEN). */
+   guideUrl(token: string, lang: 'en' | 'fil'): string;
    /** Is their Messenger 24-hour window open right now? (Only then may a nudge go out.) */
    windowOpen(psid: string): Promise<boolean>;
    /** A Messenger video (fbcdn URL, it expires): downloaded at once, within the size and time limits. Null = could not. */
@@ -524,6 +526,24 @@ const LINK_COPY = {
    photo: { en: 'Tap to add it in the app:', fil: 'I-tap para ilagay ito sa app:' }
 } as const;
 
+/**
+ * The second message for the same in-app ask: never the ask again. For the money history, the step-by-step guide;
+ * for anything else, the link once more. Both say a person helps next (the third message is a ticket).
+ */
+export const STUCK_COPY = {
+   guide: {
+      en: 'Not sure how? Here is a step-by-step guide 👉 {link}\n\nStill stuck? Reply here and our team will help.',
+      fil: 'Hindi sigurado kung paano? Ito ang step-by-step na guide 👉 {link}\n\nHirap pa rin? Mag-reply dito at tutulungan ka ng team namin.'
+   },
+   link: {
+      en: 'Tap this link to do it in the app 👉 {link}\n\nIf it does not work, reply here and our team will help.',
+      fil: 'I-tap ang link na ito para gawin sa app 👉 {link}\n\nKung hindi gumana, mag-reply dito at tutulungan ka ng team namin.'
+   }
+} as const;
+/** The text of that second message. Pure. */
+export const stuckText = (q: { id: string }, lang: 'en' | 'fil', links: { guide: string; resume: string }) =>
+   q.id === 'photo:history' ? STUCK_COPY.guide[lang].replace('{link}', links.guide) : STUCK_COPY.link[lang].replace('{link}', links.resume);
+
 /** One question as a Messenger message: the text, the numbered options, and "1"…"n" as quick replies. Pure. */
 export const messengerQuestion = (q: Ask, lead: string | null = null, lang: 'en' | 'fil' = 'en') => {
    const lines = q.options.map((o, i) => `${i + 1}. ${o.label}`);
@@ -678,22 +698,23 @@ export const handleMessage = async (store: Store, deps: Deps, userId: string, co
          return sent.ok;
       };
       // Waiting on a recording or a photo in the app (or the question changed since we asked, e.g. they
-      // answered in the app): the current question goes out; no try is used. The SAME in-app question is sent
-      // again once only: after that their message is not ours (false), so it reaches the team as a ticket
-      // instead of the same ask a third time ("I can't send it" must be read by a person).
+      // answered in the app): the current question goes out; no try is used. The SAME in-app question is asked
+      // ONCE: a message after it gets help instead (the how-to guide for the money history, else the link once
+      // more), and the one after that is not ours (false), so it reaches the team as a ticket ("I can't send
+      // it" must be read by a person).
       if (inApp(cur) || m.qid !== cur.id) {
          const same = m.qid === cur.id;
          if (same && m.again === cur.id) return false;
+         if (same) {
+            const text = stuckText(cur, m.lang, { guide: deps.guideUrl(l.ps.token, m.lang), resume: deps.resumeUrl(l.ps.token) });
+            if ((await deps.sendMessenger(contactId, { text })).ok)
+               await store.messengerSet(l.ps.id, { ...m, asked_at: new Date(now).toISOString(), again: cur.id });
+            else console.warn('interview: help not sent');
+            return true;
+         }
          const sent = await sendQuestion(store, deps, l, contactId, cur, m.lang, null);
          if (!sent.ok) console.warn('interview: question not sent');
-         else
-            await store.messengerSet(l.ps.id, {
-               ...m,
-               asked_at: new Date(now).toISOString(),
-               qid: cur.id,
-               opts: sent.opts,
-               again: same ? cur.id : null
-            });
+         else await store.messengerSet(l.ps.id, { ...m, asked_at: new Date(now).toISOString(), qid: cur.id, opts: sent.opts, again: null });
          return true;
       }
       // A numbered reply picks from the options as they were numbered in OUR message.

@@ -238,6 +238,7 @@ const canShowPreviewRoutes = () => {
 
 // Income interview's own page: loaded only when its link is opened (with the interview's styles and art).
 const InterviewResumePage = lazy(() => import('@/app/screen/InterviewResumePage'));
+const HistoryGuidePage = lazy(() => import('@/app/screen/HistoryGuidePage'));
 // "3 things to know before your call" on its own page (the call messages' link): its own chunk.
 const BeforeYourCallPage = lazy(() => import('@/app/before-your-call/page'));
 
@@ -712,6 +713,18 @@ export default function App() {
             <Route path="/creator" element={<CreatorApplyPage />} />
             <Route path="/screen" element={<PreScreeningPage />} />
             <Route path="/screen/:code" element={<PreScreeningPage />} />
+            {/* Public: how to get a 30-day money history out of their app (the interview's Messenger help links here). */}
+            {['/guide/history', '/guide/history/:token'].map((path) => (
+               <Route
+                  element={
+                     <Suspense fallback={null}>
+                        <HistoryGuidePage />
+                     </Suspense>
+                  }
+                  key={path}
+                  path={path}
+               />
+            ))}
             {/* Income interview: the link from Messenger and the help rounds (token-based, like the pre-screening itself). */}
             <Route
                path="/screen-interview/:token"
