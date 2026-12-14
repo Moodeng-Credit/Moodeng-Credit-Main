@@ -106,18 +106,20 @@ export const stepAsk = (step: IncomeDocStep) =>
 
 /** The card's headline reason. Pure. */
 export const gateMessage = (gate: Extract<IncomeDocGate, { ok: false }>) => {
-   const amount = `$${gate.step.min}`;
+   // A step from $1 covers every loan: say so, not "Loans of $1 or more".
+   const every = gate.step.min <= 1;
+   const loans = every ? 'Every loan needs' : `Loans of $${gate.step.min} or more need`;
    if (gate.missing === 'reading') return 'We’re still reading the document you sent. Please try again in a minute.';
    if (gate.missing === 'unread')
       return `Sorry, we couldn’t read the document you sent — the problem was on our side. Please send it again: ${stepAsk(gate.step)}.`;
    if (gate.missing === 'weak')
-      return `The document you sent doesn’t show your income clearly enough for loans of ${amount} or more. Please send ${stepAsk(gate.step)}.`;
+      return `The document you sent doesn’t show your income clearly enough${every ? '' : ` for loans of $${gate.step.min} or more`}. Please send ${stepAsk(gate.step)}.`;
    if (gate.missing === 'fresh')
-      return `Loans of ${amount} or more need a new proof of income for each loan. Please send ${stepAsk(gate.step)}.`;
+      return `${loans} a new proof of income for each loan. Please send ${stepAsk(gate.step)}.`;
    if (gate.missing === 'months') {
       const weeks = gate.haveMonths != null ? Math.max(1, Math.round(gate.haveMonths * 4.3)) : null;
       const have = weeks != null ? ` Your last one shows about ${weeks} week${weeks === 1 ? '' : 's'}.` : '';
-      return `Loans of ${amount} or more need at least ${gate.step.months} months of history.${have} Please send ${stepAsk(gate.step)}.`;
+      return `${loans} at least ${gate.step.months} months of history.${have} Please send ${stepAsk(gate.step)}.`;
    }
-   return `Loans of ${amount} or more need proof of income. Please send ${stepAsk(gate.step)}.`;
+   return `${loans} proof of income. Please send ${stepAsk(gate.step)}.`;
 };

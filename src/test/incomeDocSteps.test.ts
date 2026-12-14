@@ -106,4 +106,14 @@ describe('proof-of-income steps', () => {
       expect(parseSteps([{ min: 'x' }, null, { min: 50 }])).toHaveLength(1);
       expect(parseSteps('nope')).toEqual([]);
    });
+
+   it('a step from $1 covers every loan and says so', () => {
+      const fromOne = parseSteps([{ min: 1, months: 0, autoApprove: true }]);
+      const gate = incomeDocGate(10, { steps: fromOne, doc: null, lastFundedAt: null });
+      expect(gate.ok).toBe(false);
+      if (!gate.ok) {
+         expect(gateMessage(gate)).toContain('Every loan needs proof of income.');
+         expect(gateMessage(gate)).not.toContain('$1');
+      }
+   });
 });
