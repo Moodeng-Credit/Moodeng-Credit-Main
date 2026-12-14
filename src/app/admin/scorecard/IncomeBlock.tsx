@@ -1,25 +1,10 @@
 import { CircleDashed } from 'lucide-react';
 
-import {
-   type BarKey,
-   HEAVY_SHARE,
-   HISTORY_ENOUGH_DAYS,
-   type IncomePicture,
-   moneyText,
-   type PayslipPicture
-} from '@/app/admin/scorecard/incomePicture';
+import { HEAVY_SHARE, HISTORY_ENOUGH_DAYS, type IncomePicture, moneyText, type PayslipPicture } from '@/app/admin/scorecard/incomePicture';
+import { BAR_FILL } from '@/app/admin/scorecard/scorecardLook';
 
 // The scorecard's income block: one payslip's gross pay as a bar split by kind of deduction, the pay seen landing,
 // how much history we hold, and what is missing. Drawn from incomePicture.ts; display only.
-
-const FILL: Record<BarKey, string> = {
-   government: 'bg-slate-400',
-   loans: 'bg-red-500',
-   attendance: 'bg-amber-400',
-   company: 'bg-sky-400',
-   unexplained: 'bg-[repeating-linear-gradient(135deg,#8c7fa3_0_4px,#c9c0d8_4px_8px)]',
-   left: 'bg-emerald-500'
-};
 
 const pct = (share: number) => `${share > 0 && share < 0.01 ? '<1' : Math.round(share * 100)}%`;
 
@@ -42,7 +27,7 @@ function Bar({ p, money }: { p: PayslipPicture; money: (n: number) => string }) 
          >
             {p.bar.map((b) => (
                <span
-                  className={`${FILL[b.key]} h-full`}
+                  className={`${BAR_FILL[b.key]} h-full`}
                   data-part={b.key}
                   key={b.key}
                   style={{ width: `${Math.max(b.share * 100, 1.5)}%` }}
@@ -53,7 +38,7 @@ function Bar({ p, money }: { p: PayslipPicture; money: (n: number) => string }) 
          <ul className="mt-2 space-y-1">
             {p.bar.map((b) => (
                <li className="flex items-baseline gap-2 text-xs" data-part-row={b.key} key={b.key}>
-                  <span aria-hidden="true" className={`${FILL[b.key]} size-2.5 shrink-0 translate-y-px rounded-sm`} />
+                  <span aria-hidden="true" className={`${BAR_FILL[b.key]} size-2.5 shrink-0 translate-y-px rounded-sm`} />
                   <span className="min-w-0 flex-1">
                      <span className="font-black">{b.label}</span>
                      {b.lines.length ? <span className="text-[#a89bb8]"> · {b.lines.map((l) => l.label).join(', ')}</span> : null}

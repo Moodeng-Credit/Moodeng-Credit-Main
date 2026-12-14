@@ -6,6 +6,7 @@ import { RecentChangesFeed } from '@/app/admin/AdminHistory';
 import type { AdminDirectoryUser } from '@/app/admin/adminSupabase';
 import { activeDirectoryFilterCount, type NeedsYouChip } from '@/app/admin/directoryLayout';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
+import { DirectoryCompare } from '@/app/admin/scorecard/DirectoryCompare';
 import { DirectoryFillButton, type DirectoryScores, DirectorySortControl } from '@/app/admin/scorecard/DirectoryScores';
 import { EmptyPanel } from '@/app/admin/usersDirectory/DirectoryBits';
 import { countryLabel, isUserVerified } from '@/app/admin/usersDirectory/directoryFormat';
@@ -165,6 +166,7 @@ export default function UsersDirectory({
    const smart = !scores.ready || scores.failed || scores.sortKey === 'newest';
    const stageLabel = STAGES.find((s) => s.key === stage)?.label ?? '';
 
+   const [compare, setCompare] = useState(false);
    const toggleDetail = (id: string) =>
       setDetailOpen((prev) => {
          const next = new Set(prev);
@@ -240,6 +242,17 @@ export default function UsersDirectory({
                >
                   Filters{dropdownCount ? ` (${dropdownCount})` : ''} {filtersOpen ? '▴' : '▾'}
                </button>
+               {scores.ready && !scores.failed ? (
+                  <button
+                     aria-pressed={compare}
+                     className={`rounded-full border border-[#3d1f6e] px-4 py-1.5 text-sm font-black ${compare ? 'bg-[#8336f0] text-white' : 'bg-[#241044] text-[#a89bb8]'}`}
+                     data-testid="directory-compare-toggle"
+                     onClick={() => setCompare((on) => !on)}
+                     type="button"
+                  >
+                     Compare
+                  </button>
+               ) : null}
                <DirectoryFillButton scores={scores} users={ordered} />
             </div>
             <div className={filtersOpen ? 'mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5' : 'hidden'}>
@@ -312,7 +325,8 @@ export default function UsersDirectory({
 
          <div className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a]">
             {!loaded ? <EmptyPanel message="Loading user directory from Supabase..." /> : null}
-            {loaded && ordered.length ? (
+            {loaded && compare ? <DirectoryCompare scores={scores} users={ordered} /> : null}
+            {loaded && !compare && ordered.length ? (
                <div
                   aria-hidden="true"
                   className={`sticky top-[115px] z-20 hidden rounded-t-3xl border-b border-[#2a1453] bg-[#1c0a3a] px-4 py-2 text-[11px] font-black uppercase tracking-wide text-[#8c7fa3] ${ROW_GRID}`}
@@ -325,7 +339,7 @@ export default function UsersDirectory({
                   <span className="invisible rounded-xl px-4 text-sm normal-case tracking-normal">Manage ▾</span>
                </div>
             ) : null}
-            {loaded
+            {loaded && !compare
                ? ordered.map((user) => (
                     <PersonRow
                        aiRead={aiReads.get(user.id)}
@@ -340,7 +354,7 @@ export default function UsersDirectory({
                     />
                  ))
                : null}
-            {loaded && !ordered.length ? (
+            {loaded && !compare && !ordered.length ? (
                <EmptyPanel message={dropdownCount ? 'No users match these filters.' : `No one in “${stageLabel}” right now.`} />
             ) : null}
          </div>

@@ -383,3 +383,87 @@ export function buildIncomePicture(input: PictureInput): IncomePicture | null {
 
    return { payslip, payslipUnreadable: unreadable, landing, history, agree, missing, currency };
 }
+
+// ── The numbers stored for the Users tab's Compare view (public.borrower_scorecards.income) ─────────────────────
+
+/** Numbers only (no names, labels or employers), as of when the card was worked out. Shares are whole percents of gross. */
+export type StoredIncome = {
+   v: 1;
+   gross: number | null;
+   net: number | null;
+   /** Left for them, % of gross; null = no payslip that adds up. */
+   left: number | null;
+   government: number | null;
+   loans: number | null;
+   attendance: number | null;
+   company: number | null;
+   unexplained: number | null;
+   /** How many loan lines the payslip names. */
+   lenders: number;
+   detail: 'lines' | 'total' | null;
+   landing: number | null;
+   landing_named: boolean;
+   history_days: number | null;
+   /** The keys of what is missing (MissingItem.key). */
+   missing: string[];
+};
+
+/** The four things about income we can know: a payslip, what its deductions are, the pay landing, a month of history. */
+export const INCOME_KNOWN_MAX = 4;
+
+/** The picture as stored numbers. Pure. */
+export function incomeNumbers(pic: IncomePicture): StoredIncome {
+   const p = pic.payslip;
+   const share = (k: DeductionType): number | null => (p ? Math.round((p.bar.find((b) => b.key === k)?.share ?? 0) * 100) : null);
+   return {
+      v: 1,
+      gross: p ? Math.round(p.gross) : null,
+      net: p ? Math.round(p.net) : null,
+      left: p ? Math.round((p.net / p.gross) * 100) : null,
+      government: share('government'),
+      loans: share('loans'),
+      attendance: share('attendance'),
+      company: share('company'),
+      unexplained: share('unexplained'),
+      lenders: p?.lenders.length ?? 0,
+      detail: p?.detail ?? null,
+      landing: pic.landing ? Math.round(pic.landing.php) : null,
+      landing_named: pic.landing?.named ?? false,
+      history_days: pic.history?.days ?? null,
+      missing: pic.missing.map((m) => m.key)
+   };
+}
+
+/** How many of the four income things we know for stored numbers. Pure. */
+export function incomeKnown(s: StoredIncome): number {
+   return (
+      Number(s.gross != null) +
+      Number(s.detail === 'lines' && !s.missing.includes('unexplained')) +
+      Number(s.landing != null) +
+      Number(s.history_days != null && s.history_days >= HISTORY_ENOUGH_DAYS)
+   );
+}
+
+/** Stored numbers read back from the database: anything that is not this shape is null (never throws). Pure. */
+export function parseStoredIncome(raw: unknown): StoredIncome | null {
+   const o = obj(raw);
+   if (o.v !== 1) return null;
+   const n = (v: unknown) => num(v);
+   return {
+      v: 1,
+      gross: n(o.gross),
+      net: n(o.net),
+      left: n(o.left),
+      government: n(o.government),
+      loans: n(o.loans),
+      attendance: n(o.attendance),
+      company: n(o.company),
+      unexplained: n(o.unexplained),
+      lenders: n(o.lenders) ?? 0,
+      detail: o.detail === 'lines' || o.detail === 'total' ? o.detail : null,
+      landing: n(o.landing),
+      landing_named: o.landing_named === true,
+      history_days: n(o.history_days),
+      missing: list(o.missing).filter((m): m is string => typeof m === 'string')
+   };
+}
