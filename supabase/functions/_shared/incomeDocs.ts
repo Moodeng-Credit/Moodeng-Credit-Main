@@ -2454,8 +2454,9 @@ export const needsPayPaper = (doc: Pick<Extracted, 'doc_type'>, others: Array<Pi
 
 /**
  * "Got your paper. Now show the pay coming in." (id p5): the mirror of p4, asked when a pay paper comes ALONE and no
- * money history is on file. A paper alone is not proof of income, and a waiting limit raise only lands once a history
- * (or statement) is on file (app_private.raise_proof_state), so they are told right away what is still missing.
+ * money history is on file. A paper alone is not proof of income (proof = what they said + a paper that says the pay +
+ * the money seen landing), and a paper sent alone does not release a waiting limit raise either
+ * (app_private.raise_proof_state skips a row typed "other"), so they are told right away what is still missing.
  * "Add files" on the Documents page starts a new send for it. Pure.
  */
 export const historyQuestion = (country: 'Philippines' | 'Indonesia'): BorrowerQuestion => ({
@@ -3431,13 +3432,17 @@ export const analyseIncomeDocument = async (
          const askOn = payPaperAskOn(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === PAY_PAPER_ASK_SWITCH)?.value);
          let questions: BorrowerQuestion[] = [];
          if (askOn && canAsk) {
-            const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
-            const [histories, statements] = await Promise.all([
-               supabase.from('income_documents').select('doc_type, verdict, decision').eq('user_id', row.user_id).neq('id', id).eq('status', 'done').gte('created_at', since).limit(30),
-               supabase.from('borrower_statements').select('days_covered').eq('user_id', row.user_id).in('status', ['complete', 'partial']).gte('submitted_at', since).limit(10)
-            ]);
-            // Either read failing = not asked (never ask for what may already be there).
-            if (!histories.error && !statements.error && !historyOnFile(histories.data, statements.data)) questions = [historyQuestion(countryOf(user?.market, doc.currency))];
+            // Either read failing or throwing = not asked (never ask for what may already be there, never leave the row unfinished).
+            try {
+               const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
+               const [histories, statements] = await Promise.all([
+                  supabase.from('income_documents').select('doc_type, verdict, decision').eq('user_id', row.user_id).neq('id', id).eq('status', 'done').gte('created_at', since).limit(30),
+                  supabase.from('borrower_statements').select('days_covered').eq('user_id', row.user_id).in('status', ['complete', 'partial']).gte('submitted_at', since).limit(10)
+               ]);
+               if (!histories.error && !statements.error && !historyOnFile(histories.data, statements.data)) questions = [historyQuestion(countryOf(user?.market, doc.currency))];
+            } catch (err) {
+               console.warn('pay paper alone: history check failed, not asked', err instanceof Error ? err.message : err);
+            }
          }
          const result = await finish(
             { ...alone, tier: step, file_hashes: hashes, row_keys: [], id_hashes: idHashes, model: MODEL, questions: questions.length ? questions : null },
