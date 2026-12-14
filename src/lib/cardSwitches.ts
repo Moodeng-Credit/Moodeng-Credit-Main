@@ -5,23 +5,33 @@
  * answer here. Everything else reads it synchronously (isCardsV2Enabled / isWhichLoanCardEnabled) and re-renders
  * through useSyncExternalStore when it lands.
  *
- * Default (and on any error, signed out, or another person signing in): both off = today's cards, unchanged.
+ * `raise_amount_hidden` (20261215110000_raise_amount_hidden.sql) rides the same answer: on = the app stops saying
+ * how many dollars a repayment will add to the limit (src/lib/raiseAmountHidden.ts).
+ *
+ * Default (and on any error, signed out, or another person signing in): all off = today's cards, unchanged.
  * No Supabase import here, so the flag readers stay cheap to import (and to test).
  */
 
 export interface CardSwitches {
    cardsV2: boolean;
    whichLoanCard: boolean;
+   raiseAmountHidden: boolean;
 }
 
-export const CARD_SWITCHES_OFF: CardSwitches = Object.freeze({ cardsV2: false, whichLoanCard: false });
+export const CARD_SWITCHES_OFF: CardSwitches = Object.freeze({ cardsV2: false, whichLoanCard: false, raiseAmountHidden: false });
 
-/** The server's {cards_v2, which_loan_card}; anything but a literal true is off. */
+const anyOn = (value: CardSwitches): boolean => value.cardsV2 || value.whichLoanCard || value.raiseAmountHidden;
+
+/** The server's {cards_v2, which_loan_card, raise_amount_hidden}; anything but a literal true is off. */
 export function parseCardSwitches(raw: unknown): CardSwitches {
    if (!raw || typeof raw !== 'object') return CARD_SWITCHES_OFF;
-   const value = raw as { cards_v2?: unknown; which_loan_card?: unknown };
-   const next = { cardsV2: value.cards_v2 === true, whichLoanCard: value.which_loan_card === true };
-   return next.cardsV2 || next.whichLoanCard ? next : CARD_SWITCHES_OFF;
+   const value = raw as { cards_v2?: unknown; which_loan_card?: unknown; raise_amount_hidden?: unknown };
+   const next = {
+      cardsV2: value.cards_v2 === true,
+      whichLoanCard: value.which_loan_card === true,
+      raiseAmountHidden: value.raise_amount_hidden === true
+   };
+   return anyOn(next) ? next : CARD_SWITCHES_OFF;
 }
 
 let current: CardSwitches = CARD_SWITCHES_OFF;
@@ -30,8 +40,14 @@ const listeners = new Set<() => void>();
 export const getCardSwitches = (): CardSwitches => current;
 
 export function setCardSwitches(next: CardSwitches): void {
-   if (next.cardsV2 === current.cardsV2 && next.whichLoanCard === current.whichLoanCard) return;
-   current = next.cardsV2 || next.whichLoanCard ? { ...next } : CARD_SWITCHES_OFF;
+   if (
+      next.cardsV2 === current.cardsV2 &&
+      next.whichLoanCard === current.whichLoanCard &&
+      next.raiseAmountHidden === current.raiseAmountHidden
+   ) {
+      return;
+   }
+   current = anyOn(next) ? { ...next } : CARD_SWITCHES_OFF;
    for (const listener of [...listeners]) listener();
 }
 
@@ -57,10 +73,14 @@ export function readCachedCardSwitches(userId: string): CardSwitches {
 
 export function writeCachedCardSwitches(userId: string, value: CardSwitches): void {
    try {
-      if (value.cardsV2 || value.whichLoanCard) {
+      if (anyOn(value)) {
          window.localStorage.setItem(
             CACHE_PREFIX + userId,
-            JSON.stringify({ cards_v2: value.cardsV2, which_loan_card: value.whichLoanCard })
+            JSON.stringify({
+               cards_v2: value.cardsV2,
+               which_loan_card: value.whichLoanCard,
+               raise_amount_hidden: value.raiseAmountHidden
+            })
          );
       } else {
          window.localStorage.removeItem(CACHE_PREFIX + userId);

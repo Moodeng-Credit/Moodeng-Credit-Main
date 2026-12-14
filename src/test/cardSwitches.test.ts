@@ -51,8 +51,8 @@ describe('the server answer', () => {
       expect(parseCardSwitches(null)).toEqual(CARD_SWITCHES_OFF);
       expect(parseCardSwitches('on')).toEqual(CARD_SWITCHES_OFF);
       expect(parseCardSwitches({ cards_v2: 'true', which_loan_card: 1 })).toEqual(CARD_SWITCHES_OFF);
-      expect(parseCardSwitches({ cards_v2: true })).toEqual({ cardsV2: true, whichLoanCard: false });
-      expect(parseCardSwitches({ cards_v2: false, which_loan_card: true })).toEqual({ cardsV2: false, whichLoanCard: true });
+      expect(parseCardSwitches({ cards_v2: true })).toEqual({ cardsV2: true, whichLoanCard: false, raiseAmountHidden: false });
+      expect(parseCardSwitches({ cards_v2: false, which_loan_card: true })).toEqual({ cardsV2: false, whichLoanCard: true, raiseAmountHidden: false });
    });
 });
 
@@ -62,10 +62,10 @@ describe('the flag readers', () => {
       expect(isWhichLoanCardEnabled()).toBe(false);
    });
    it('each switch turns on only its own cards', () => {
-      setCardSwitches({ cardsV2: true, whichLoanCard: false });
+      setCardSwitches({ cardsV2: true, whichLoanCard: false, raiseAmountHidden: false });
       expect(isCardsV2Enabled()).toBe(true);
       expect(isWhichLoanCardEnabled()).toBe(false);
-      setCardSwitches({ cardsV2: false, whichLoanCard: true });
+      setCardSwitches({ cardsV2: false, whichLoanCard: true, raiseAmountHidden: false });
       expect(isCardsV2Enabled()).toBe(false);
       expect(isWhichLoanCardEnabled()).toBe(true);
    });
@@ -92,7 +92,7 @@ describe('a mounted card follows the switch', () => {
       expect(today).toContain('data-testid="fee-discount-line"');
       expect(today).not.toContain('class="c2');
       const mounted = container.innerHTML;
-      act(() => setCardSwitches({ cardsV2: true, whichLoanCard: false }));
+      act(() => setCardSwitches({ cardsV2: true, whichLoanCard: false, raiseAmountHidden: false }));
       expect(container.querySelector('.c2 [data-testid="fee-discount-line"]')).not.toBeNull();
       act(() => setCardSwitches(CARD_SWITCHES_OFF));
       expect(container.innerHTML).toBe(mounted);
@@ -104,7 +104,7 @@ describe('a mounted card follows the switch', () => {
          root.render(createElement(WhichLoanCard, { view, onChoose: () => undefined }));
       });
       const before = container.innerHTML;
-      act(() => setCardSwitches({ cardsV2: true, whichLoanCard: true }));
+      act(() => setCardSwitches({ cardsV2: true, whichLoanCard: true, raiseAmountHidden: false }));
       expect(container.innerHTML).not.toBe(before);
       expect(container.textContent).toContain('Which loan do you want?');
    });
@@ -134,8 +134,8 @@ describe('the loader (App.tsx)', () => {
       const client = new QueryClient();
       await mount(client, 'user-a');
       expect(rpc).toHaveBeenCalledWith('card_switches');
-      expect(getCardSwitches()).toEqual({ cardsV2: true, whichLoanCard: false });
-      expect(readCachedCardSwitches('user-a')).toEqual({ cardsV2: true, whichLoanCard: false });
+      expect(getCardSwitches()).toEqual({ cardsV2: true, whichLoanCard: false, raiseAmountHidden: false });
+      expect(readCachedCardSwitches('user-a')).toEqual({ cardsV2: true, whichLoanCard: false, raiseAmountHidden: false });
       await mount(client, null);
       expect(getCardSwitches()).toEqual(CARD_SWITCHES_OFF);
    });

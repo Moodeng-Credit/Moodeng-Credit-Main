@@ -315,7 +315,7 @@ describe('copy tables', () => {
          const start = lines.findIndex((l) => /^\s+fil: \{$/.test(l));
          expect(start).toBeGreaterThan(-1);
          for (let i = start + 1; i < lines.length && !/^\s+\}/.test(lines[i]); i += 1) {
-            if (/^\s+\w+: /.test(lines[i])) expect(lines[i - 1], `${file}:${i + 1}`).toContain('NEEDS A NATIVE SPEAKER CHECK (2026-12-06)');
+            if (/^\s+\w+: /.test(lines[i])) expect(lines[i - 1], `${file}:${i + 1}`).toMatch(/NEEDS A NATIVE SPEAKER CHECK \(2026-12-\d\d\)/);
          }
       }
    });

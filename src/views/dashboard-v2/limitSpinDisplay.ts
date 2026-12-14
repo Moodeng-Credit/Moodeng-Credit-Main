@@ -2,6 +2,7 @@
 // and the repay page can never disagree (review 2026-11-28). Pure: no React, no network. The server draws
 // and applies the spin; nothing here changes a limit.
 import { EARLY_MIN_DAYS, type GrowthRule, growthRuleFor, LADDER5_FROM, MIN_CREDIT_LIMIT } from '@/config/creditTiers';
+import { isRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 
 /**
  * The borrower's own growth rule as the app knows it (useLimitCeiling LadderView; kept structural: no hook
@@ -537,9 +538,16 @@ export const tierAdviceLine = (phase: TierPhase, dates: { growsFrom: string; ear
  * Repay page chip, only when paying NOW grows the limit and by how much is known: "Next loan: $16".
  * Null otherwise: the page then makes no promise about the next limit.
  */
-export const tierNextLoanLine = (limit: number, offer: TierOffer, locale?: string): string | null => {
+export const tierNextLoanLine = (
+   limit: number,
+   offer: TierOffer,
+   locale?: string,
+   hideAmount: boolean = isRaiseAmountHidden()
+): string | null => {
    const next = offer.phase === 'full' ? tierNextLimit(limit, offer) : null;
    if (next === null) return null;
+   // raise_amount_hidden: that it grows, not the number. NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+   if (hideAmount) return lang(locale) === 'fil' ? 'Lalaki ang limit mo kapag nagbayad ka ngayon' : 'Paying now grows your limit';
    return lang(locale) === 'fil' ? `Susunod na loan: $${next}` : `Next loan: $${next}`;
 };
 
