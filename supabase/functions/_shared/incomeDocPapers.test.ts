@@ -22,7 +22,11 @@ import {
 import {
    computeMetrics,
    type Extracted,
+   historyOnFile,
+   historyQuestion,
    incomeBasis,
+   isPaperAloneRow,
+   leanLendAutoApproves,
    type Metrics,
    monthlyIncomeUsd,
    needsPayPaper,
@@ -513,4 +517,43 @@ Deno.test('paperTeamLine: kind, employer, pay as printed, its basis, the file', 
    assertEquals(paperTeamLine(paper()), 'salary notice from Municipal Office of Sampleton: PHP 23,456 a month (basic pay), file 1');
    assertEquals(paperTeamLine(paper({ kind: 'contract', employer: null, per: 'hour', amount: 250, basis: 'unknown', page: 2 })), 'contract: PHP 250 an hour, file 2');
    assertEquals(paperTeamLine(paper({ amount: null, basis: 'net' })), 'salary notice from Municipal Office of Sampleton, file 1');
+});
+
+// ── The history ask when a pay paper comes alone (p5) ───────────────────────────────────────────────────────────
+Deno.test('p5: a file question that asks for the money history, in their language, short and plain', () => {
+   const ph = historyQuestion('Philippines');
+   assertEquals([ph.id, ph.kind], ['p5', 'file']);
+   assert(/GCash, Maya or bank history/.test(ph.en));
+   assert(ph.local?.includes('GCash, Maya o bank history'));
+   assert(historyQuestion('Indonesia').local?.includes('riwayat transaksi'));
+   assert(ph.en.length <= 140);
+   // It is not a pay-paper ask and never names the paper they just sent as missing.
+   assert(!/payslip|certificate|contract/i.test(ph.en));
+});
+
+Deno.test('p5 is asked only when no money history is on file', () => {
+   const d = (doc_type: string, verdict: string | null = 'needs_review', decision: string | null = null) => ({ doc_type, verdict, decision });
+   // Nothing, other kinds, or a history that was sent back or declined: not on file → asked.
+   assert(!historyOnFile([], []));
+   assert(!historyOnFile(null, null));
+   assert(!historyOnFile([d('payslip'), d('other'), d('business_permit')], []));
+   assert(!historyOnFile([d('gcash_history', 'resend'), d('bank_statement', 'needs_review', 'declined')], [{ days_covered: 13 }, { days_covered: null }]));
+   // A read history (any of the three kinds), or a statement of 14+ days: on file → not asked.
+   for (const kind of ['gcash_history', 'maya_history', 'bank_statement']) assert(historyOnFile([d(kind)], []));
+   assert(historyOnFile([d('gcash_history', 'looks_good', 'approved')], []));
+   assert(historyOnFile([], [{ days_covered: 14 }]));
+});
+
+Deno.test('a pay paper sent alone never approves by itself when its question is answered', async () => {
+   const out = await aloneStep(notProof(), img(1), () => Promise.resolve(combined({ kind: 'coe' })));
+   assert(out);
+   // The saved row is recognised, so reviewWithAnswers writes no AI opinion for it (no opinion = no auto approval).
+   assert(isPaperAloneRow(out.extracted, out.metrics));
+   // Without that guard the rule itself would let it through: this is why the guard exists.
+   assert(leanLendAutoApproves('on', { direction: 'LEND', risk: 'green', verdict: out.verdict }));
+   // Any other row keeps its opinion and its rules.
+   assert(!isPaperAloneRow(history([1]), { pay_papers: [paper()] }));
+   assert(!isPaperAloneRow(notProof(), { pay_papers: [paper({ agreed: false })] }));
+   assert(!isPaperAloneRow(notProof(), null));
+   assert(!isPaperAloneRow(null, out.metrics));
 });
