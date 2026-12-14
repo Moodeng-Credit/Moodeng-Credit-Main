@@ -69,6 +69,8 @@ export type MessengerState = {
    started_at: string;
    /** The option ids in the order they were numbered in our last message. */
    opts?: string[];
+   /** The in-app question (a recording or a photo) whose link was already sent a second time: not sent a third time. */
+   again?: string | null;
    /** 3.10 addendum 2: the app could not record, they chose "send a short video to Moodeng on Messenger" for this question. */
    wait_video?: { qid: string; seq: number; at: string } | null;
 };
@@ -676,9 +678,22 @@ export const handleMessage = async (store: Store, deps: Deps, userId: string, co
          return sent.ok;
       };
       // Waiting on a recording or a photo in the app (or the question changed since we asked, e.g. they
-      // answered in the app): whatever they type, the current question goes out; no try is used.
+      // answered in the app): the current question goes out; no try is used. The SAME in-app question is sent
+      // again once only: after that their message is not ours (false), so it reaches the team as a ticket
+      // instead of the same ask a third time ("I can't send it" must be read by a person).
       if (inApp(cur) || m.qid !== cur.id) {
-         await ask(cur, null);
+         const same = m.qid === cur.id;
+         if (same && m.again === cur.id) return false;
+         const sent = await sendQuestion(store, deps, l, contactId, cur, m.lang, null);
+         if (!sent.ok) console.warn('interview: question not sent');
+         else
+            await store.messengerSet(l.ps.id, {
+               ...m,
+               asked_at: new Date(now).toISOString(),
+               qid: cur.id,
+               opts: sent.opts,
+               again: same ? cur.id : null
+            });
          return true;
       }
       // A numbered reply picks from the options as they were numbered in OUR message.
