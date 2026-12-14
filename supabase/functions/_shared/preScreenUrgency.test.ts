@@ -1,5 +1,4 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-
 import { applyUrgency, shouting, urgencyCheck, urgentPhrase } from './preScreenUrgency.ts';
 
 Deno.test('urgentPhrase: says it is urgent, in English or Tagalog', () => {

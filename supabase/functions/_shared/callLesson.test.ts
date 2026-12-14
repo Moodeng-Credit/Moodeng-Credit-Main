@@ -11,12 +11,7 @@ const CONFIRM_NOTICE =
    "⚠️ 1 hour before, we'll message you here with a ✅ I'll be there button. Tap it to confirm you'll have your ID and video on, or the call is cancelled.\n📅 Tap Add to calendar below so your phone reminds you too.";
 const REPLY_OK_NOTICE = "📩 The day before, we'll remind you here. Reply OK to it, so Messenger lets us send your ✅ button.";
 
-type U = {
-   messenger_psid: string | null;
-   video_call_starts_at: string;
-   video_call_timezone?: string | null;
-   video_call_join_url?: string | null;
-};
+type U = { messenger_psid: string | null; video_call_starts_at: string; video_call_timezone?: string | null; video_call_join_url?: string | null };
 const stagingBooked = (u: U, offerQuestions = false) => {
    const when = formatCallTime(u.video_call_starts_at, u.video_call_timezone);
    const withWhom = 'George or Emma from Moodeng';
@@ -40,12 +35,7 @@ const stagingReminder = (u: U, stage: 1 | 2) => {
 const soon = new Date(Date.now() + 3 * 3600_000).toISOString();
 const later = new Date(Date.now() + 40 * 3600_000).toISOString();
 const USERS: U[] = [
-   {
-      messenger_psid: 'psid-1',
-      video_call_starts_at: soon,
-      video_call_timezone: 'Asia/Manila',
-      video_call_join_url: 'https://zoom.example/j/1'
-   },
+   { messenger_psid: 'psid-1', video_call_starts_at: soon, video_call_timezone: 'Asia/Manila', video_call_join_url: 'https://zoom.example/j/1' },
    { messenger_psid: 'psid-2', video_call_starts_at: later, video_call_timezone: null, video_call_join_url: null }
 ];
 

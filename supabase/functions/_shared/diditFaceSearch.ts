@@ -146,7 +146,8 @@ export const faceSearch = async ({
 
    // The matches array lives under a few possible keys depending on version.
    const rawMatches =
-      asArray(readField(body, ['matches'])) || asArray(readField(readField(body, ['face_search']) as Record<string, unknown>, ['matches']));
+      asArray(readField(body, ['matches'])) ||
+      asArray(readField(readField(body, ['face_search']) as Record<string, unknown>, ['matches']));
 
    const matches: FaceSearchMatch[] = asArray(rawMatches).map((m) => {
       const rawScore = Number(readField(m, ['similarity_percentage', 'similarity', 'score', 'confidence']) ?? 0);
@@ -367,7 +368,9 @@ export const resolveCashoutFaceOutcome = async ({
    // as another Moodeng account (including a self-KYC'd attacker), turning "someone else's face"
    // into a specific account the admin fraud queue can act on rather than an anonymous refusal.
    const { ok, matches } = await faceSearch({ imageUrl: portrait, vendorData: userId });
-   const named = ok ? matches.find((m) => m.vendorData && m.vendorData !== userId && m.similarity >= FACE_MATCH_THRESHOLD) : undefined;
+   const named = ok
+      ? matches.find((m) => m.vendorData && m.vendorData !== userId && m.similarity >= FACE_MATCH_THRESHOLD)
+      : undefined;
 
    return { status: 'MISMATCH', matchScore: score, matchedUserId: named?.vendorData ?? null };
 };

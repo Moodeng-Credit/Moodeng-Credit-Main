@@ -2,8 +2,8 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { getBorrowerTelegramNotificationsEnabled, sendBorrowerLoanNotification } from '../_shared/borrowerNotificationDelivery.ts';
-import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { LoanNotificationLoan, LoanNotificationRecipient } from '../_shared/loanNotifications.ts';
+import { isInternalRequest } from '../_shared/internalAuth.ts';
 
 const corsHeaders = {
    'Access-Control-Allow-Origin': '*',
@@ -35,10 +35,7 @@ const loadBorrowers = async (supabase: SupabaseClient, userIds: string[]): Promi
       return new Map<string, BorrowerRecord>();
    }
 
-   const { data, error } = await supabase
-      .from('users')
-      .select('id, username, telegram_username, email, chat_id, notif_account_activity, notif_push, market, preferred_locale')
-      .in('id', userIds);
+   const { data, error } = await supabase.from('users').select('id, username, telegram_username, email, chat_id, notif_account_activity, notif_push, market, preferred_locale').in('id', userIds);
 
    if (error || !data) {
       throw new Error(error?.message ?? 'Failed to load borrowers');

@@ -42,16 +42,16 @@ Response: `{ removed, alreadyRemoved, emailSent, telegramSent, subject, errors[]
 
 ## Reason codes (the admin-panel dropdown)
 
-| code                     | label                                                       |
-| ------------------------ | ----------------------------------------------------------- |
-| `speculative_investment` | Speculative / investment use                                |
-| `prohibited_use`         | Prohibited use (gambling, lending on, etc.)                 |
-| `unclear_reason`         | Reason unclear or incomplete                                |
-| `duplicate_request`      | Duplicate of an open request                                |
-| `not_eligible_yet`       | Not eligible yet                                            |
-| `needs_verification`     | Needs verification before we can list it                    |
-| `test_request`           | Test / non-genuine request                                  |
-| `other`                  | Other (write your own message) — `personalMessage` required |
+| code | label |
+| --- | --- |
+| `speculative_investment` | Speculative / investment use |
+| `prohibited_use` | Prohibited use (gambling, lending on, etc.) |
+| `unclear_reason` | Reason unclear or incomplete |
+| `duplicate_request` | Duplicate of an open request |
+| `not_eligible_yet` | Not eligible yet |
+| `needs_verification` | Needs verification before we can list it |
+| `test_request` | Test / non-genuine request |
+| `other` | Other (write your own message) — `personalMessage` required |
 
 Each code carries the borrower-facing paragraph; the personal note is appended as
 "A note from the team: …". Copy lives in the `REASONS` map in `index.ts` — edit there, redeploy.
@@ -76,7 +76,6 @@ panel does today — worth removing that path so every removal is notified and a
 ## Support address (resolved)
 
 All borrower mail sends from `support@moodeng.app` (`RESEND_FROM`), and every notification function
-
-- landing page now points borrowers to that same `support@moodeng.app` address. The earlier
-  inconsistency — copy pointing to `support@moodengcredit.com` while mail came from `support@moodeng.app`
-  — has been standardized on `support@moodeng.app`.
++ landing page now points borrowers to that same `support@moodeng.app` address. The earlier
+inconsistency — copy pointing to `support@moodengcredit.com` while mail came from `support@moodeng.app`
+— has been standardized on `support@moodeng.app`.

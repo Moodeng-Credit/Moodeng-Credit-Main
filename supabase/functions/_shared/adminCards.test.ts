@@ -139,10 +139,7 @@ Deno.test('stampDecisionCards claims every remembered card for the decision and 
 });
 
 Deno.test('every card type has a header that says what it means for the person', () => {
-   assertEquals(
-      loanAccessStampHeader('approved', 'Irish', { call: true }),
-      '✅ SHOWED UP → 🔓 CAN BORROW — Irish is approved and can now apply for a loan'
-   );
+   assertEquals(loanAccessStampHeader('approved', 'Irish', { call: true }), '✅ SHOWED UP → 🔓 CAN BORROW — Irish is approved and can now apply for a loan');
    assertEquals(loanAccessStampHeader('rejected', 'Irish'), "🚫 REJECTED — Irish's application is closed");
    assertEquals(loanAccessStampHeader('no_show', 'Irish'), '❌ NO-SHOW — Irish was asked to book a new call');
    assertEquals(

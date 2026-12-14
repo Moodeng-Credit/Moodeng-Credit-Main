@@ -10,10 +10,10 @@
 // AI down, a bad answer or switch `messenger_smart_ack` = off → the old canned reply.
 // People without an account keep the canned reply + sign-up card (buildAutoReply).
 import { withToday } from './aiToday.ts';
-import { borrowerOwes } from './feeDiscountAmount.ts';
-import { withFeeDiscounts } from './feeDiscountRows.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { fmtDate, loanRuleFor, payFromAt } from './messengerLoanTiming.ts';
+import { borrowerOwes } from './feeDiscountAmount.ts';
+import { withFeeDiscounts } from './feeDiscountRows.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -100,12 +100,7 @@ async function askGemini(svc: Svc, facts: AckFacts, now: number): Promise<string
          body: JSON.stringify({
             systemInstruction: { parts: [{ text: withToday(ackPrompt(facts), now) }] },
             contents: [{ role: 'user', parts: [{ text: chat }] }],
-            generationConfig: {
-               responseMimeType: 'application/json',
-               temperature: 0.4,
-               maxOutputTokens: 2000,
-               thinkingConfig: { thinkingLevel: 'low' }
-            }
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.4, maxOutputTokens: 2000, thinkingConfig: { thinkingLevel: 'low' } }
          })
       });
       if (!res.ok) {
@@ -113,10 +108,7 @@ async function askGemini(svc: Svc, facts: AckFacts, now: number): Promise<string
          return null;
       }
       const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
-      const out = (json.candidates?.[0]?.content?.parts ?? [])
-         .filter((p) => !p.thought)
-         .map((p) => p.text ?? '')
-         .join('');
+      const out = (json.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
       return (JSON.parse(out || '{}') as { reply?: string }).reply ?? null;
    } catch (err) {
       console.error('messenger-smart-ack: failed', err instanceof Error ? err.message : err);
@@ -144,9 +136,7 @@ const loadLoan = async (svc: Svc, userId: string, locale: Locale): Promise<AckLo
       .is('refunded_at', null)
       .order('created_at', { ascending: false })
       .limit(6);
-   const open = (await withFeeDiscounts(svc, (data ?? []) as LoanRow[])).filter(
-      (l) => l.loan_status === 'Lent' && l.repayment_status !== 'Paid'
-   );
+   const open = (await withFeeDiscounts(svc, (data ?? []) as LoanRow[])).filter((l) => l.loan_status === 'Lent' && l.repayment_status !== 'Paid');
    if (open.length !== 1 || open[0].repayment_schedule || !open[0].due_date) return null;
    const loan = open[0];
    const owed = Math.round(borrowerOwes(loan) * 100) / 100; // total − repaid (− an attached fee discount)
@@ -174,10 +164,7 @@ const loadChat = async (svc: Svc, conversationId: string, latest: string, at: nu
    const rows = ((data ?? []) as Array<{ sender: string; body: string | null }>).reverse();
    const messages = rows
       .filter((r) => r.body && r.sender !== 'system')
-      .map((r) => ({
-         from: r.sender === 'visitor' ? ('them' as const) : ('moodeng' as const),
-         text: r.body!.replace(/https:\/\/\S*fbcdn\.net\S*/g, '(photo)').slice(0, 400)
-      }));
+      .map((r) => ({ from: r.sender === 'visitor' ? ('them' as const) : ('moodeng' as const), text: r.body!.replace(/https:\/\/\S*fbcdn\.net\S*/g, '(photo)').slice(0, 400) }));
    // The message being answered may already be saved as the last row; make sure it's last either way.
    if (messages.at(-1)?.text !== latest) messages.push({ from: 'them', text: latest });
    return messages.slice(-CONTEXT_MESSAGES);
@@ -193,10 +180,7 @@ export const smartAckText = async (
       if (String((switchRow as { value?: string } | null)?.value ?? 'on').toLowerCase() === 'off') return null;
       const latest = opts.latest.replace(/https:\/\/\S*fbcdn\.net\S*/g, '(photo)').trim();
       if (!latest) return null;
-      const [loan, messages] = await Promise.all([
-         loadLoan(svc, opts.userId, opts.locale),
-         loadChat(svc, opts.conversationId, latest, opts.at)
-      ]);
+      const [loan, messages] = await Promise.all([loadLoan(svc, opts.userId, opts.locale), loadChat(svc, opts.conversationId, latest, opts.at)]);
       const facts: AckFacts = { firstName: opts.firstName, locale: opts.locale, messages, loan };
       const line = cleanAck(await askGemini(svc, facts, opts.at), facts);
       if (!line) return null;

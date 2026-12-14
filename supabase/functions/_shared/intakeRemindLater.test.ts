@@ -78,20 +78,17 @@ Deno.test('remind later: a due row inside the 24 hours is sent once, saved as se
    assertEquals(h.sent.length, 1);
 });
 
-Deno.test(
-   'remind later: outside the 24 hours nothing is sent, the row says so, the team line says so, and it is not tried again',
-   async () => {
-      const svc = fakeSvc({ telegram_bot_settings: [], pre_screenings: [row('ps-1', 'u1', iso(D))], users: [person('u1')] });
-      const h = harness(() => ({ ok: false, reason: 'send_failed' }));
-      const out = await runIntakeRemindLater(svc as never, NOW, {}, h.deps);
-      assertEquals(out.sent, 0);
-      assertEquals(out.not_sent, 1);
-      assertEquals(svc.rows.pre_screenings[0].intake_remind_result, 'not_sent:outside_24h_or_refused');
-      assert(h.posts[0].text.includes('nothing sent (outside 24h or refused)'));
-      await runIntakeRemindLater(svc as never, NOW + 3_600_000, {}, h.deps);
-      assertEquals(h.sent.length, 1);
-   }
-);
+Deno.test('remind later: outside the 24 hours nothing is sent, the row says so, the team line says so, and it is not tried again', async () => {
+   const svc = fakeSvc({ telegram_bot_settings: [], pre_screenings: [row('ps-1', 'u1', iso(D))], users: [person('u1')] });
+   const h = harness(() => ({ ok: false, reason: 'send_failed' }));
+   const out = await runIntakeRemindLater(svc as never, NOW, {}, h.deps);
+   assertEquals(out.sent, 0);
+   assertEquals(out.not_sent, 1);
+   assertEquals(svc.rows.pre_screenings[0].intake_remind_result, 'not_sent:outside_24h_or_refused');
+   assert(h.posts[0].text.includes('nothing sent (outside 24h or refused)'));
+   await runIntakeRemindLater(svc as never, NOW + 3_600_000, {}, h.deps);
+   assertEquals(h.sent.length, 1);
+});
 
 Deno.test('remind later: no Messenger, blocked, approved since, test account and no account are never messaged', async () => {
    const svc = fakeSvc({
@@ -132,9 +129,7 @@ Deno.test('remind later: switch off, night, and dry run send nothing and claim n
    const night = fresh();
    assertEquals((await runIntakeRemindLater(night as never, NIGHT, {}, h.deps)).skipped, 'night');
    const dry = fresh();
-   const out = (await runIntakeRemindLater(dry as never, NOW, { dry: true }, h.deps)) as {
-      would?: Array<{ pre_screening: string; messenger: boolean }>;
-   };
+   const out = (await runIntakeRemindLater(dry as never, NOW, { dry: true }, h.deps)) as { would?: Array<{ pre_screening: string; messenger: boolean }> };
    assertEquals(out.would?.length, 1);
    assertEquals(out.would?.[0].messenger, true);
    assertEquals(h.sent.length, 0);

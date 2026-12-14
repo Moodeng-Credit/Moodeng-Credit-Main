@@ -8,13 +8,7 @@ const UID = '11111111-2222-3333-4444-555555555555';
 
 Deno.test('payslip proof questions: edit question first, then the chat screenshot, in their language', () => {
    const ph = payslipProofQuestions('Philippines');
-   assertEquals(
-      ph.map((q) => [q.id, q.kind]),
-      [
-         ['p1', 'text'],
-         ['p2', 'photo']
-      ]
-   );
+   assertEquals(ph.map((q) => [q.id, q.kind]), [['p1', 'text'], ['p2', 'photo']]);
    assertStringIncludes(ph[0].en, 'edit or enhance');
    assertStringIncludes(ph[1].en, 'screenshot of the chat or email');
    assertStringIncludes(ph[1].local ?? '', 'payslip');
@@ -65,17 +59,11 @@ Deno.test('team line: red date first, unreadable says so', () => {
 
 Deno.test('photo answers show as a screenshot, not a storage path', () => {
    const [p1, p2] = payslipProofQuestions('Philippines');
-   const pairs = pairAnswers(
-      [p1, p2],
-      [
-         { id: 'p1', a: 'No', at: '', via: 'page' },
-         { id: 'p2', a: `photo:${UID}/answers/a.jpg`, at: '', via: 'page' }
-      ]
-   );
-   assertEquals(
-      pairs.map((p) => p.answer),
-      ['No', '📸 sent a screenshot']
-   );
+   const pairs = pairAnswers([p1, p2], [
+      { id: 'p1', a: 'No', at: '', via: 'page' },
+      { id: 'p2', a: `photo:${UID}/answers/a.jpg`, at: '', via: 'page' }
+   ]);
+   assertEquals(pairs.map((p) => p.answer), ['No', '📸 sent a screenshot']);
 });
 
 Deno.test('Messenger: a photo question points to /documents and the bot does not wait for a reply', () => {
@@ -85,16 +73,7 @@ Deno.test('Messenger: a photo question points to /documents and the bot does not
    assertStringIncludes(questionLine(p2, 'en'), 'here in this chat');
    assertEquals(awaitIdFor(p1), 'p1');
    assertEquals(awaitIdFor(p2), null);
-   const doc = {
-      id: 'd',
-      status: 'done',
-      decision: null,
-      verdict: 'looks_good',
-      questions: [p1, p2],
-      answers: [{ id: 'p1' }],
-      messenger_asked_at: null,
-      messenger_asked_id: null
-   };
+   const doc = { id: 'd', status: 'done', decision: null, verdict: 'looks_good', questions: [p1, p2], answers: [{ id: 'p1' }], messenger_asked_at: null, messenger_asked_id: null };
    const r = docsReply(doc, 'en');
    assertEquals(r.asks, null);
    assert(r.text.includes('screenshot'));
@@ -103,15 +82,7 @@ Deno.test('Messenger: a photo question points to /documents and the bot does not
 Deno.test('approved by itself: the payslip questions stay open on Messenger; a team decision closes them', async () => {
    const { questionsOpen } = await import('./messengerIncomeDocReply.ts');
    const [p1, p2] = payslipProofQuestions('Philippines');
-   const base = {
-      id: 'd',
-      status: 'done',
-      verdict: 'looks_good',
-      questions: [p1, p2],
-      answers: [],
-      messenger_asked_at: null,
-      messenger_asked_id: null
-   };
+   const base = { id: 'd', status: 'done', verdict: 'looks_good', questions: [p1, p2], answers: [], messenger_asked_at: null, messenger_asked_id: null };
    const auto = docsReply({ ...base, decision: 'approved', decided_by: 'auto ($40 step)' }, 'en');
    assert(auto.text.startsWith('Your proof of income is approved ✅ One quick question'));
    assertEquals(auto.asks, 'p1');

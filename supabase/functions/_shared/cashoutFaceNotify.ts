@@ -12,6 +12,7 @@
 //
 // Both are best-effort: a delivery failure must never block the refusal itself, which is already
 // persisted in cashout_face_checks + fraud_signal_alerts before this is called.
+
 import { postDiscord } from './discord.ts';
 import { deliverSecurityAlert } from './securityAlerts.ts';
 
@@ -58,7 +59,10 @@ const postDiscordKycAlert = async (title: string, body: string): Promise<void> =
  * Fire the mismatch alert on both channels. Never throws — the caller has already persisted the
  * refusal; this is purely "tell a human right now".
  */
-export const notifyCashoutFaceMismatch = async (supabase: NotifySupabase, details: CashoutFaceMismatchDetails): Promise<void> => {
+export const notifyCashoutFaceMismatch = async (
+   supabase: NotifySupabase,
+   details: CashoutFaceMismatchDetails
+): Promise<void> => {
    const title = '🔴 Cash-out face check MISMATCH — held';
    const body = formatMismatchBody(details);
 

@@ -1,13 +1,12 @@
+import { feeDiscountBorrowerPaidView, feeDiscountLenderView, feeDiscountSides } from '../_shared/feeDiscountAmount.ts';
+import { withFeeDiscount } from '../_shared/feeDiscountRows.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { getTelegramBotSettingEnabled } from '../_shared/borrowerNotificationDelivery.ts';
-import { sendEarlyRepayPlay } from '../_shared/earlyRepayPlayMessage.ts';
 import { sendEmail } from '../_shared/email.ts';
-import { feeDiscountBorrowerPaidView, feeDiscountLenderView, feeDiscountSides } from '../_shared/feeDiscountAmount.ts';
-import { withFeeDiscount } from '../_shared/feeDiscountRows.ts';
-import { sendIdTelegramTo } from '../_shared/idTrack.ts';
 import { isServerCaller } from '../_shared/internalAuth.ts';
+import { isPlaceholderEmail } from '../_shared/placeholderEmail.ts';
+import { getTelegramBotSettingEnabled } from '../_shared/borrowerNotificationDelivery.ts';
 import {
    buildLenderRepaymentEmail,
    buildLenderRepaymentTelegram,
@@ -15,18 +14,25 @@ import {
    buildRepaymentTeamFeedMessage,
    LoanNotificationType
 } from '../_shared/loanNotifications.ts';
-import { isPlaceholderEmail } from '../_shared/placeholderEmail.ts';
 import { sendPushToUser } from '../_shared/pushDelivery.ts';
 import { buildRepaymentReceivedPushPayload } from '../_shared/pushMessages.ts';
-import { sendRepayCheckIn } from '../_shared/repayCheckIn.ts';
-import { postRepayNextLoanRead } from '../_shared/repayNextLoanRead.ts';
-import { loadGraceTeamLines, loadRewardTiming, repaidTimingLines } from '../_shared/rewardTiming.ts';
 import { postLoanRepaidToTeam } from '../_shared/teamLoanFeed.ts';
 import { postTeamDueAfterRepay } from '../_shared/teamLoansDueRows.ts';
-import { sendTelegramMessage } from '../_shared/telegram.ts';
-import { calculateTrustPointRewardDelta, markLoansUnpaid } from '../_shared/trustPointRewards.ts';
-import type { TrustPointMilestoneDefinition, TrustPointRewardLoan } from '../_shared/trustPointRewards.ts';
+import { postRepayNextLoanRead } from '../_shared/repayNextLoanRead.ts';
+import { sendRepayCheckIn } from '../_shared/repayCheckIn.ts';
+import { sendEarlyRepayPlay } from '../_shared/earlyRepayPlayMessage.ts';
+import { loadGraceTeamLines, loadRewardTiming, repaidTimingLines } from '../_shared/rewardTiming.ts';
 import { loadRewardUnits } from '../_shared/voucherRewardsMode.ts';
+import { sendTelegramMessage } from '../_shared/telegram.ts';
+import {
+   calculateTrustPointRewardDelta,
+   markLoansUnpaid
+} from '../_shared/trustPointRewards.ts';
+import type {
+   TrustPointMilestoneDefinition,
+   TrustPointRewardLoan
+} from '../_shared/trustPointRewards.ts';
+import { sendIdTelegramTo } from '../_shared/idTrack.ts';
 
 const corsHeaders = {
    'Access-Control-Allow-Origin': '*',
@@ -140,7 +146,11 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: 'loanId is required' }), { status: 400, headers: corsHeaders });
    }
 
-   const { data: loanRow, error: loanError } = await supabase.from('loans').select('*').eq('id', loanId).maybeSingle();
+   const { data: loanRow, error: loanError } = await supabase
+      .from('loans')
+      .select('*')
+      .eq('id', loanId)
+      .maybeSingle();
    // The fee discount lives in loan_fee_discounts (team only), merged on under its old names.
    const loan = await withFeeDiscount(supabase, loanRow);
 
@@ -162,9 +172,7 @@ serve(async (req) => {
 
    const { data: borrower, error: borrowerError } = await supabase
       .from('users')
-      .select(
-         'id, username, display_name, telegram_username, email, cs, is_world_id, is_didit, chat_id, market, preferred_locale, facebook_name, facebook_profile_url'
-      )
+      .select('id, username, display_name, telegram_username, email, cs, is_world_id, is_didit, chat_id, market, preferred_locale, facebook_name, facebook_profile_url')
       .eq('id', loan.borrower_user_id)
       .maybeSingle();
 
@@ -177,11 +185,7 @@ serve(async (req) => {
    }
 
    const { data: lender, error: lenderError } = loan.lender_user_id
-      ? await supabase
-           .from('users')
-           .select('id, username, telegram_username, email, chat_id, notif_push, notif_transaction_activity')
-           .eq('id', loan.lender_user_id)
-           .maybeSingle()
+      ? await supabase.from('users').select('id, username, telegram_username, email, chat_id, notif_push, notif_transaction_activity').eq('id', loan.lender_user_id).maybeSingle()
       : { data: null, error: null };
 
    if (lenderError) {
@@ -201,10 +205,9 @@ serve(async (req) => {
 
    // Indonesia track: the borrower hears on Telegram (Bahasa), whatever their email looks like.
    const idTrack = borrower?.market === 'ID';
-   const borrowerAlreadySent =
-      !lenderOnly && (borrower?.email || idTrack)
-         ? await hasNotificationBeenSent(supabase, { loanId: loan.id, userId: borrower.id, type: 'repayment_received' })
-         : true;
+   const borrowerAlreadySent = !lenderOnly && (borrower?.email || idTrack)
+      ? await hasNotificationBeenSent(supabase, { loanId: loan.id, userId: borrower.id, type: 'repayment_received' })
+      : true;
    // Fee discount (spec 6k). The borrower paid total − discount; the reserve sends the rest to the lender.
    //   borrower: is told what THEY paid, with the discount line;
    //   lender:   is told once our part has landed (the full amount). While it is still on its way the notice
@@ -221,10 +224,9 @@ serve(async (req) => {
          () => undefined
       );
    }
-   const lenderAlreadySent =
-      lender?.id && !lenderWaitsForTopUp
-         ? await hasNotificationBeenSent(supabase, { loanId: loan.id, userId: lender.id, type: 'repayment_received' })
-         : true;
+   const lenderAlreadySent = lender?.id && !lenderWaitsForTopUp
+      ? await hasNotificationBeenSent(supabase, { loanId: loan.id, userId: lender.id, type: 'repayment_received' })
+      : true;
 
    // Team-group repayment feed. Runs independently of the borrower/lender DMs (and before their
    // early-return below) so the operator group always gets exactly one "loan repaid" post per loan.
@@ -288,7 +290,10 @@ serve(async (req) => {
    }
 
    if (borrowerAlreadySent && lenderAlreadySent) {
-      return new Response(JSON.stringify({ message: 'Notification already sent', teamFeedSent }), { status: 200, headers: corsHeaders });
+      return new Response(
+         JSON.stringify({ message: 'Notification already sent', teamFeedSent }),
+         { status: 200, headers: corsHeaders }
+      );
    }
 
    let emailSent = false;
@@ -327,10 +332,7 @@ serve(async (req) => {
 
    let idTelegramSent = false;
    if (idTrack && !borrowerAlreadySent) {
-      idTelegramSent = await sendIdTelegramTo(borrower, 'repaid', {
-         amount: loan.repaid_amount ?? loan.total_repayment_amount,
-         amountIdr: loan.repay_idr ?? null
-      });
+      idTelegramSent = await sendIdTelegramTo(borrower, 'repaid', { amount: loan.repaid_amount ?? loan.total_repayment_amount, amountIdr: loan.repay_idr ?? null });
       // Recorded once per loan, like the email (which a Telegram sign-up's placeholder address never gets).
       if (idTelegramSent && !emailSent) {
          notificationRows.push({ loan_id: loan.id, user_id: borrower.id, notification_type: 'repayment_received' });
@@ -385,10 +387,10 @@ serve(async (req) => {
    }
 
    if (!emailSent && !telegramSent && !pushSent && !lenderEmailSent && !idTelegramSent) {
-      return new Response(JSON.stringify({ message: 'No eligible borrower/lender target', teamFeedSent }), {
-         status: 200,
-         headers: corsHeaders
-      });
+      return new Response(
+         JSON.stringify({ message: 'No eligible borrower/lender target', teamFeedSent }),
+         { status: 200, headers: corsHeaders }
+      );
    }
 
    if (notificationRows.length) {
@@ -399,8 +401,5 @@ serve(async (req) => {
       }
    }
 
-   return new Response(
-      JSON.stringify({ message: 'Notification sent', emailSent, telegramSent, pushSent, lenderEmailSent, teamFeedSent, idTelegramSent }),
-      { status: 200, headers: corsHeaders }
-   );
+   return new Response(JSON.stringify({ message: 'Notification sent', emailSent, telegramSent, pushSent, lenderEmailSent, teamFeedSent, idTelegramSent }), { status: 200, headers: corsHeaders });
 });

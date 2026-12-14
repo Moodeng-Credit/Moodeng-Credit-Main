@@ -207,12 +207,7 @@ export const calculateTrustPointRewardDelta = ({
 }) => {
    // A loan this projection marks repaid hasn't had its limit recorded yet: record the borrower's
    // current limit on it, as record_loan_payment will (an unverified borrower has none).
-   const paidBefore = new Set(
-      beforeLoans
-         .filter((loan) => isPaid(loan) && isFullyRepaid(loan))
-         .map((loan) => loan.id)
-         .filter(Boolean)
-   );
+   const paidBefore = new Set(beforeLoans.filter((loan) => isPaid(loan) && isFullyRepaid(loan)).map((loan) => loan.id).filter(Boolean));
    // As record_loan_payment records it: none saved = $15, never under $10 (creditAndPoints getEffectiveCreditLimit).
    const savedLimit = toNumber(user.cs);
    const currentLimit = savedLimit > 0 ? Math.min(Math.max(savedLimit, MIN_CREDIT_LIMIT), MAX_CREDIT_LIMIT) : STARTING_CREDIT_LIMIT;

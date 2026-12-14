@@ -9,6 +9,7 @@
 //
 // Body: {} (scheduler) · { dryRun: true } → returns the note without saving or posting · { force: true }
 // → posts even if today's note already went out. Internal callers only (isInternalRequest).
+
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -21,8 +22,7 @@ type Snapshot = { currency: Currency; venue: string; mid: number | null; bid: nu
 
 const DAY_MS = 86_400_000;
 const POSTED_KEY = 'fx_daily_date';
-const json = (body: unknown, status = 200) =>
-   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const num = (v: unknown) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Number(v) : null);
 const manilaDate = (d = new Date()) => new Date(d.getTime() + 8 * 3_600_000).toISOString().slice(0, 10);
 const getJson = async (url: string) => {
@@ -116,9 +116,7 @@ serve(async (req) => {
       const today = manilaDate(now);
       const [snapshots, history] = await Promise.all([
          fetchSnapshots(),
-         getJson('https://api.frankfurter.dev/v1/2000-01-01..?base=USD&symbols=PHP,IDR') as Promise<{
-            rates?: Record<string, Record<string, number>>;
-         }>
+         getJson('https://api.frankfurter.dev/v1/2000-01-01..?base=USD&symbols=PHP,IDR') as Promise<{ rates?: Record<string, Record<string, number>> }>
       ]);
       const ecbDays = Object.keys(history.rates ?? {}).sort();
       const lastEcb = ecbDays.at(-1);
@@ -128,10 +126,9 @@ serve(async (req) => {
       }
 
       if (!dryRun && snapshots.length) {
-         const { error } = await supabase.from('fx_daily_snapshots').upsert(
-            snapshots.map((s) => ({ ...s, snapshot_date: today, captured_at: now.toISOString() })),
-            { onConflict: 'snapshot_date,currency,venue' }
-         );
+         const { error } = await supabase
+            .from('fx_daily_snapshots')
+            .upsert(snapshots.map((s) => ({ ...s, snapshot_date: today, captured_at: now.toISOString() })), { onConflict: 'snapshot_date,currency,venue' });
          if (error) throw new Error(`saving snapshots: ${error.message}`);
       }
 
@@ -152,18 +149,12 @@ serve(async (req) => {
          .eq('is_test', false)
          .gte('funded_at', new Date(now.getTime() - 40 * DAY_MS).toISOString());
       const baseFee =
-         median(
-            ((loans ?? []) as Array<{ loan_amount: number; total_repayment_amount: number }>).map(
-               (l) => Number(l.total_repayment_amount) / Number(l.loan_amount) - 1
-            )
-         ) ?? 0.1;
+         median(((loans ?? []) as Array<{ loan_amount: number; total_repayment_amount: number }>).map((l) => Number(l.total_repayment_amount) / Number(l.loan_amount) - 1)) ?? 0.1;
 
       const month = Number(today.slice(5, 7)) - 1;
       const lines = [`📈 FX today · ${today}`];
       for (const c of ['PHP', 'IDR'] as Currency[]) {
-         const series: Series = ecbDays
-            .map((d) => [d, Number(history.rates?.[d]?.[c])] as [string, number])
-            .filter(([, v]) => Number.isFinite(v) && v > 0);
+         const series: Series = ecbDays.map((d) => [d, Number(history.rates?.[d]?.[c])] as [string, number]).filter(([, v]) => Number.isFinite(v) && v > 0);
          const live = snapshots.find((s) => s.currency === c && s.venue === 'coinbase')?.mid ?? series.at(-1)?.[1] ?? null;
          if (!live) continue;
          const prev = (previous ?? []).find((p: { currency: string }) => p.currency === c)?.mid as number | undefined;
@@ -172,9 +163,7 @@ serve(async (req) => {
          const monthAgoDay = lastEcbRate ? new Date(Date.parse(lastEcbRate[0]) - 30 * DAY_MS).toISOString().slice(0, 10) : '';
          const monthAgo = [...series].reverse().find(([d]) => d <= monthAgoDay)?.[1] ?? null;
          const ecbMove = lastEcbRate && monthAgo ? lastEcbRate[1] / monthAgo - 1 : null;
-         const book = snapshots.find(
-            (s) => s.currency === c && s.bid && s.ask && (c === 'PHP' ? s.venue === 'coins_ph' : s.venue === 'tokocrypto')
-         );
+         const book = snapshots.find((s) => s.currency === c && s.bid && s.ask && (c === 'PHP' ? s.venue === 'coins_ph' : s.venue === 'tokocrypto'));
          const spread = book?.bid && book?.ask && book.mid ? (book.ask - book.bid) / book.mid : null;
          const model = seasonal(series, now);
          const yearAvg = model.reduce((t, m) => t + m.estimate, 0) / 12;
@@ -206,16 +195,11 @@ serve(async (req) => {
                  return false;
               })
          : false;
-      const discordOk = await postDiscord({
-         embeds: [{ title: '📈 FX today', description: note, color: 0xa78bfa, timestamp: now.toISOString() }]
-      });
+      const discordOk = await postDiscord({ embeds: [{ title: '📈 FX today', description: note, color: 0xa78bfa, timestamp: now.toISOString() }] });
       if (telegramOk || discordOk) {
          await supabase
             .from('telegram_bot_settings')
-            .upsert(
-               { key: POSTED_KEY, value: today, description: 'Last Manila date the daily FX note was posted (fx-daily).' },
-               { onConflict: 'key' }
-            );
+            .upsert({ key: POSTED_KEY, value: today, description: 'Last Manila date the daily FX note was posted (fx-daily).' }, { onConflict: 'key' });
       }
       return json({ message: 'FX snapshot saved', posted: { telegram: telegramOk, discord: discordOk }, rows: snapshots.length });
    } catch (err) {

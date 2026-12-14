@@ -1,33 +1,24 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-
-import { readCoeBackfill, readCoeFor } from '../_shared/coeSalary.ts';
 import { checkCronAuth } from '../_shared/cronAuth.ts';
 import { postDiscord } from '../_shared/discord.ts';
-import { postDuplicateAccount } from '../_shared/duplicateAccount.ts';
-import { payPapersFor } from '../_shared/incomeDocPapers.ts';
-import {
-   ackUnaskedProof,
-   analyseIncomeDocument,
-   backfillBorrowerQuestions,
-   notifyIncomeDecision,
-   payslipMonthDry,
-   recheckIncomeNamesAfterId,
-   reviewWithAnswers
-} from '../_shared/incomeDocs.ts';
-import { linkedSweep } from '../_shared/linkedAccounts.ts';
-import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
-import { idOutsideMarket } from '../_shared/marketCountry.ts';
-import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
-import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
-import { evaluateFollowup, preScreeningSweep } from '../_shared/preScreeningAsk.ts';
-import { applyPreScreeningDecision } from '../_shared/preScreeningDecision.ts';
-import { readPrescreenPayslips } from '../_shared/prescreenPayslip.ts';
-import { gapsForPreScreening } from '../_shared/proofGaps.ts';
-import { pingProofRequest, sendProofRequest } from '../_shared/proofRequests.ts';
 import { postStatementCard } from '../_shared/statementCard.ts';
-import { gamblingBench } from '../_shared/statementGambling.ts';
 import { statementBench } from '../_shared/statementRead.ts';
+import { ackUnaskedProof, analyseIncomeDocument, backfillBorrowerQuestions, notifyIncomeDecision, payslipMonthDry, recheckIncomeNamesAfterId, reviewWithAnswers } from '../_shared/incomeDocs.ts';
+import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
+import { gapsForPreScreening } from '../_shared/proofGaps.ts';
+import { readPrescreenPayslips } from '../_shared/prescreenPayslip.ts';
+import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
+import { gamblingBench } from '../_shared/statementGambling.ts';
+import { postDuplicateAccount } from '../_shared/duplicateAccount.ts';
+import { linkedSweep } from '../_shared/linkedAccounts.ts';
+import { idOutsideMarket } from '../_shared/marketCountry.ts';
+import { evaluateFollowup, preScreeningSweep } from '../_shared/preScreeningAsk.ts';
+import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
+import { applyPreScreeningDecision } from '../_shared/preScreeningDecision.ts';
+import { readCoeBackfill, readCoeFor } from '../_shared/coeSalary.ts';
+import { payPapersFor } from '../_shared/incomeDocPapers.ts';
+import { pingProofRequest, sendProofRequest } from '../_shared/proofRequests.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { streetKey } from './address.ts';
 
@@ -120,12 +111,7 @@ const SIMILAR_STREET = 0.55;
 const SAME_STREET = 0.72;
 const compactStreet = (address: string | null) => norm(address?.split(',')[0]).replace(/ /g, '');
 const rtRwOf = (address: string | null) =>
-   address
-      ?.split(',')
-      .slice(1, 3)
-      .map((p) => p.trim())
-      .find((p) => /^\d{1,3}\s*\/\s*\d{1,3}$/.test(p))
-      ?.replace(/\s/g, '') ?? null;
+   address?.split(',').slice(1, 3).map((p) => p.trim()).find((p) => /^\d{1,3}\s*\/\s*\d{1,3}$/.test(p))?.replace(/\s/g, '') ?? null;
 const streetSimilarity = (a: string, b: string) => {
    if (a.length < 8 || b.length < 8) return 0;
    const grams = (t: string) => {
@@ -158,7 +144,7 @@ const collectWarnings = (decision: any): string[] => {
       for (const item of list) {
          // deno-lint-ignore no-explicit-any
          for (const w of (item?.warnings ?? []) as any[]) {
-            const code = typeof w === 'string' ? w : (w?.risk ?? w?.code);
+            const code = typeof w === 'string' ? w : w?.risk ?? w?.code;
             if (typeof code === 'string') codes.add(code);
          }
       }
@@ -269,22 +255,10 @@ const findMatches = (identities: Identity[]): Finding[] => {
          }
 
          if (a.document_number && a.document_number === b.document_number) {
-            findings.push({
-               ...base,
-               kind: 'same_document',
-               severity: 'red',
-               detail: `Same ID number (${a.full_name ?? '?'})`,
-               distance_m: null
-            });
+            findings.push({ ...base, kind: 'same_document', severity: 'red', detail: `Same ID number (${a.full_name ?? '?'})`, distance_m: null });
          }
          if (a.full_name && a.date_of_birth && norm(a.full_name) === norm(b.full_name) && a.date_of_birth === b.date_of_birth) {
-            findings.push({
-               ...base,
-               kind: 'same_person',
-               severity: 'red',
-               detail: `Same name + date of birth: ${a.full_name}, ${a.date_of_birth}`,
-               distance_m: null
-            });
+            findings.push({ ...base, kind: 'same_person', severity: 'red', detail: `Same name + date of birth: ${a.full_name}, ${a.date_of_birth}`, distance_m: null });
          }
 
          const precise = PRECISE_GEO.has(a.geo_precision ?? '') && PRECISE_GEO.has(b.geo_precision ?? '');
@@ -438,17 +412,10 @@ serve(async (req) => {
    if (typeof body.proof_gaps === 'string') {
       if (!UUID_RE.test(body.proof_gaps)) return jsonResponse({ error: 'bad id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
-      const { data } = await svc
-         .from('pre_screenings')
-         .select('name, user_id, intake_reads, grade')
-         .eq('id', body.proof_gaps)
-         .maybeSingle();
+      const { data } = await svc.from('pre_screenings').select('name, user_id, intake_reads, grade').eq('id', body.proof_gaps).maybeSingle();
       if (!data) return jsonResponse({ error: 'not found' }, 404);
       const row = data as { name: string; user_id: string | null; intake_reads: Record<string, never> | null; grade: never };
-      const market = row.user_id
-         ? (((await svc.from('users').select('market').eq('id', row.user_id).maybeSingle()).data as { market?: string } | null)?.market ??
-           null)
-         : null;
+      const market = row.user_id ? ((await svc.from('users').select('market').eq('id', row.user_id).maybeSingle()).data as { market?: string } | null)?.market ?? null : null;
       return jsonResponse({ gaps: gapsForPreScreening(row, { market }) });
    }
    if (body.prescreen_sweep === true) {
@@ -521,9 +488,7 @@ serve(async (req) => {
    if (body.income_questions) {
       if (!UUID_RE.test(body.income_questions)) return jsonResponse({ error: 'bad income_questions id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
-      return jsonResponse(
-         await backfillBorrowerQuestions(svc, body.income_questions, Deno.env.get('DEEPSEEK_API_KEY'), body.dry !== false)
-      );
+      return jsonResponse(await backfillBorrowerQuestions(svc, body.income_questions, Deno.env.get('DEEPSEEK_API_KEY'), body.dry !== false));
    }
    // Pre-screening payslips added up to a month (_shared/prescreenPayslip.ts). DRY unless "dry": false. "photos" =
    // follow-up photos to add; "keep" = an older row's doubled half stays as it is until the other half comes.
@@ -583,7 +548,9 @@ serve(async (req) => {
    // ---- 2. Fetch decisions we don't have yet (or whose status changed) -------------------------------
    const { data: stored } = await supabase.from('kyc_identities').select('session_id, session_status');
    const storedStatus = new Map((stored ?? []).map((r) => [r.session_id, r.session_status]));
-   const toFetch = sessions.filter((s) => !SKIP_STATUSES.has(s.status) && (body.refetch || storedStatus.get(s.session_id) !== s.status));
+   const toFetch = sessions.filter(
+      (s) => !SKIP_STATUSES.has(s.status) && (body.refetch || storedStatus.get(s.session_id) !== s.status)
+   );
 
    const { data: userRows } = await supabase.from('users').select('id, username');
    const usernames = new Map((userRows ?? []).map((u) => [u.id, u.username as string]));
@@ -604,19 +571,16 @@ serve(async (req) => {
       );
    }
    if (fetched.length) {
-      const { error } = await supabase.from('kyc_identities').upsert(
-         fetched.map((f) => ({ ...f, fetched_at: new Date().toISOString() })),
-         { onConflict: 'session_id' }
-      );
+      const { error } = await supabase
+         .from('kyc_identities')
+         .upsert(fetched.map((f) => ({ ...f, fetched_at: new Date().toISOString() })), { onConflict: 'session_id' });
       if (error) return jsonResponse({ error: `store identities: ${error.message}` }, 500);
       // Proof of income sent before Didit: compare its name now (never blocks; a mismatch pings the team).
       for (const f of fetched) {
          const uid = (f as { user_id?: string | null }).user_id;
          const name = (f as { full_name?: string | null }).full_name;
          if (!uid || !name?.trim() || body.dry) continue;
-         await recheckIncomeNamesAfterId(supabase, uid, name).catch((err) =>
-            console.error('income name recheck failed', err instanceof Error ? err.message : err)
-         );
+         await recheckIncomeNamesAfterId(supabase, uid, name).catch((err) => console.error('income name recheck failed', err instanceof Error ? err.message : err));
       }
    }
 
@@ -624,10 +588,12 @@ serve(async (req) => {
    const { data: all } = await supabase.from('kyc_identities').select('*');
    const findings = findMatches((all ?? []) as Identity[]);
    if (findings.length) {
-      const { error } = await supabase.from('kyc_identity_matches').upsert(
-         findings.map((f) => ({ ...f, pair_key: `${f.kind}:${f.session_a}:${f.session_b ?? '-'}` })),
-         { onConflict: 'pair_key', ignoreDuplicates: true }
-      );
+      const { error } = await supabase
+         .from('kyc_identity_matches')
+         .upsert(
+            findings.map((f) => ({ ...f, pair_key: `${f.kind}:${f.session_a}:${f.session_b ?? '-'}` })),
+            { onConflict: 'pair_key', ignoreDuplicates: true }
+         );
       if (error) return jsonResponse({ error: `store matches: ${error.message}` }, 500);
    }
    // Claim unreported findings before posting: runs now fire on every KYC result, so two can overlap,
@@ -641,13 +607,13 @@ serve(async (req) => {
            .update({ reported_at: new Date().toISOString() })
            .is('reported_at', null)
            .select(findingColumns);
-   const newFindings = (unreported ?? []).sort((a, b) =>
-      a.severity === b.severity ? a.created_at.localeCompare(b.created_at) : a.severity === 'red' ? -1 : 1
+   const newFindings = (unreported ?? []).sort(
+      (a, b) => (a.severity === b.severity ? a.created_at.localeCompare(b.created_at) : a.severity === 'red' ? -1 : 1)
    );
 
    // ---- 4. Report --------------------------------------------------------------------------------------
    const who = (id: string | null, session: string | null) =>
-      id ? (usernames.get(id) ?? id.slice(0, 8)) : session ? `session ${session.slice(0, 8)} (no account)` : '—';
+      id ? usernames.get(id) ?? id.slice(0, 8) : session ? `session ${session.slice(0, 8)} (no account)` : '—';
    // Several KYC attempts per account would repeat a finding once per session pair — collapse to one
    // line per kind per pair of accounts.
    const grouped = new Map<string, { line: string; count: number }>();
@@ -660,9 +626,7 @@ serve(async (req) => {
          continue;
       }
       const icon = f.severity === 'red' ? '🔴' : '🟠';
-      const pair = f.session_b
-         ? `**${who(f.user_a, f.session_a)}** ↔ **${who(f.user_b, f.session_b)}**`
-         : `**${who(f.user_a, f.session_a)}**`;
+      const pair = f.session_b ? `**${who(f.user_a, f.session_a)}** ↔ **${who(f.user_b, f.session_b)}**` : `**${who(f.user_a, f.session_a)}**`;
       grouped.set(key, { line: `${icon} ${pair} — ${f.detail}`, count: 1 });
    }
    const lines = [...grouped.values()].map((g) => (g.count > 1 ? `${g.line} (×${g.count} attempts)` : g.line));
@@ -671,9 +635,7 @@ serve(async (req) => {
    const withDocs = (all ?? []).filter((i) => i.document_number).length;
    const summary =
       `Scanned ${sessions.length} Didit sessions (${fetched.length} new/updated, ${withDocs} with an ID). ` +
-      (newFindings.length
-         ? `**${newFindings.length} new finding${newFindings.length === 1 ? '' : 's'}** — ${red} 🔴, ${orange} 🟠.`
-         : 'No new findings.');
+      (newFindings.length ? `**${newFindings.length} new finding${newFindings.length === 1 ? '' : 's'}** — ${red} 🔴, ${orange} 🟠.` : 'No new findings.');
 
    // dry: store and compare, but post nothing and leave findings unreported (for previewing a run).
    if (!body.dry && (newFindings.length || dailyReport)) {
@@ -707,10 +669,7 @@ serve(async (req) => {
       if (newFindings.length) {
          const { data: chat } = await supabase.from('telegram_bot_settings').select('value').eq('key', 'fraud_alert_chat_id').maybeSingle();
          if (chat?.value) {
-            const plain = [
-               `🛡️ KYC cross-check: ${newFindings.length} new (${red} red, ${orange} orange)`,
-               ...lines.slice(0, 25).map((l) => l.replace(/\*\*/g, ''))
-            ];
+            const plain = [`🛡️ KYC cross-check: ${newFindings.length} new (${red} red, ${orange} orange)`, ...lines.slice(0, 25).map((l) => l.replace(/\*\*/g, ''))];
             if (lines.length > 25) plain.push(`…and ${lines.length - 25} more in Discord #kyc`);
             try {
                await sendTelegramMessage(chat.value, plain.join('\n'));

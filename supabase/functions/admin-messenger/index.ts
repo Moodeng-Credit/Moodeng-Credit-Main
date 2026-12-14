@@ -16,10 +16,9 @@ import {
    spinReadyMessengerText,
    spinReadyWhatsAppLine
 } from '../_shared/limitUpMessage.ts';
-import { BUCKET as ARCHIVE_BUCKET, backfillAttachments } from '../_shared/messengerAttachmentArchive.ts';
 import { saveFacebookName, syncMessengerHistory } from '../_shared/messengerContactLog.ts';
-import { isMetaPsid } from '../_shared/metaInbound.ts';
 import { cleanTemplateParam, findPsidByName, sendPageText, sendUtilityTemplate } from '../_shared/metaMessenger.ts';
+import { isMetaPsid } from '../_shared/metaInbound.ts';
 import {
    createWhatsAppTemplate,
    findMessengerContactIdByCode,
@@ -43,6 +42,7 @@ import {
    type SendPulseContact,
    sendWhatsAppTemplateTo
 } from '../_shared/sendpulse.ts';
+import { backfillAttachments, BUCKET as ARCHIVE_BUCKET } from '../_shared/messengerAttachmentArchive.ts';
 import { runWalletArrivals } from '../_shared/walletArrivalRun.ts';
 import { weekdayProblem } from '../_shared/weekdayCheck.ts';
 
@@ -188,10 +188,7 @@ serve(async (req) => {
    // Loaded only when called, so the rest of this function never loads the image code.
    if ((req.headers.get('Content-Type') ?? '').toLowerCase().startsWith('multipart/form-data')) {
       const { statementReaderTest } = await import('../_shared/statementPhotoRead.ts');
-      const out = await statementReaderTest(req, svc, {
-         adminToken: Deno.env.get('ADMIN_API_TOKEN'),
-         deepseekKey: Deno.env.get('DEEPSEEK_API_KEY')
-      });
+      const out = await statementReaderTest(req, svc, { adminToken: Deno.env.get('ADMIN_API_TOKEN'), deepseekKey: Deno.env.get('DEEPSEEK_API_KEY') });
       return json(out.body, out.status);
    }
 
@@ -219,16 +216,7 @@ serve(async (req) => {
          .order('sent_at', { ascending: false })
          .limit(200);
       if (error) return json({ error: error.message }, 500);
-      const rows = (data ?? []) as Array<{
-         id: string;
-         kind: string;
-         path: string | null;
-         mime: string | null;
-         size: number | null;
-         skipped: string | null;
-         category: string | null;
-         sent_at: string;
-      }>;
+      const rows = (data ?? []) as Array<{ id: string; kind: string; path: string | null; mime: string | null; size: number | null; skipped: string | null; category: string | null; sent_at: string }>;
       const paths = rows.map((r) => r.path).filter((p): p is string => !!p);
       const { data: signed } = paths.length ? await svc.storage.from(ARCHIVE_BUCKET).createSignedUrls(paths, 3600) : { data: [] };
       const urlOf = new Map(((signed ?? []) as Array<{ path: string | null; signedUrl: string }>).map((x) => [x.path, x.signedUrl]));
@@ -551,9 +539,7 @@ serve(async (req) => {
                                 language: FOLLOW_UP_TEMPLATE.language,
                                 params: [
                                    cleanTemplateParam(name),
-                                   cleanTemplateParam(
-                                      fromSpin ? spinReadyWhatsAppLine(lang) : limitEarnedWhatsAppLine(amount, lang, claim.source)
-                                   )
+                                   cleanTemplateParam(fromSpin ? spinReadyWhatsAppLine(lang) : limitEarnedWhatsAppLine(amount, lang, claim.source))
                                 ]
                              }
                           );

@@ -10,27 +10,7 @@ export const MAX_CANDIDATES = 10;
 export type PasswordRule = 'gcash_surname_last4';
 
 // Particles that belong to a Filipino compound surname ("dela Cruz", "de los Santos", "San Juan").
-const PARTICLES = new Set([
-   'de',
-   'del',
-   'dela',
-   'la',
-   'las',
-   'los',
-   'delos',
-   'delas',
-   'san',
-   'sta',
-   'santa',
-   'sto',
-   'santo',
-   'di',
-   'da',
-   'van',
-   'von',
-   'mac',
-   'mc'
-]);
+const PARTICLES = new Set(['de', 'del', 'dela', 'la', 'las', 'los', 'delos', 'delas', 'san', 'sta', 'santa', 'sto', 'santo', 'di', 'da', 'van', 'von', 'mac', 'mc']);
 const SUFFIX = /^(jr|sr|ii|iii|iv|v)\.?$/i;
 
 /** Lowercase letters only: ñ → n, accents dropped, spaces, hyphens, dots and apostrophes removed. Pure. */
@@ -107,7 +87,16 @@ export const typedMatchesSurname = (typed: string, names: ReadonlyArray<string |
 export const MAX_TRIES = 24;
 
 export type PdfProvider =
-   'gcash' | 'maya' | 'maya_credit' | 'gotyme' | 'bdo' | 'security_bank' | 'china_bank' | 'bank' | 'payslip' | 'unknown';
+   | 'gcash'
+   | 'maya'
+   | 'maya_credit'
+   | 'gotyme'
+   | 'bdo'
+   | 'security_bank'
+   | 'china_bank'
+   | 'bank'
+   | 'payslip'
+   | 'unknown';
 
 export type PasswordAccount = {
    names: ReadonlyArray<string | null | undefined>;
@@ -144,7 +133,7 @@ export const firstNames = (names: ReadonlyArray<string | null | undefined>) => [
       names
          .map((n) => String(n ?? '').trim())
          .filter(Boolean)
-         .map((n) => (n.includes(',') ? (n.split(',')[1]?.trim().split(/\s+/)[0] ?? '') : n.split(/\s+/)[0]))
+         .map((n) => (n.includes(',') ? n.split(',')[1]?.trim().split(/\s+/)[0] ?? '' : n.split(/\s+/)[0]))
          .map(squash)
          .filter((x) => x.length >= 2)
    )
@@ -236,10 +225,7 @@ export const passwordHint = (provider: PdfProvider | null | undefined, lang: 'en
    const t = (en: string, fil: string) => ({ text: lang === 'fil' ? fil : en, verified: false as const });
    switch (provider) {
       case 'gcash':
-         return t(
-            'Usually your surname in small letters + the last 4 digits of your number, like delacruz1234',
-            'Kadalasan apelyido mo sa maliliit na letra + huling 4 na numero mo, gaya ng delacruz1234'
-         );
+         return t('Usually your surname in small letters + the last 4 digits of your number, like delacruz1234', 'Kadalasan apelyido mo sa maliliit na letra + huling 4 na numero mo, gaya ng delacruz1234');
       case 'bdo':
          return t('Usually your birthday, like Jan081985', 'Kadalasan ang birthday mo, gaya ng Jan081985');
       case 'security_bank':
@@ -247,10 +233,7 @@ export const passwordHint = (provider: PdfProvider | null | undefined, lang: 'en
       case 'china_bank':
          return t('Usually your birthday, like 08Jan1985', 'Kadalasan ang birthday mo, gaya ng 08Jan1985');
       case 'payslip':
-         return t(
-            'Payslip files often open with a password from your HR (ask them or check the payslip email)',
-            'Kadalasan may password galing sa HR ang payslip file (itanong sa kanila o tingnan ang email ng payslip)'
-         );
+         return t('Payslip files often open with a password from your HR (ask them or check the payslip email)', 'Kadalasan may password galing sa HR ang payslip file (itanong sa kanila o tingnan ang email ng payslip)');
       default:
          return null;
    }

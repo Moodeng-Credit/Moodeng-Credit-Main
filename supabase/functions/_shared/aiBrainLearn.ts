@@ -65,20 +65,11 @@ export const learnInput = (rows: SignalRow[], reviews: ReviewOutcome[], lessons:
       },
       signals: stats.groups.map((g) => ({
          signal: g.name,
-         groups: g.stats.map((s) => ({
-            group: s.label,
-            finished: s.finished,
-            on_time_pct: s.onTimePct,
-            missed: s.missed,
-            unpaid: s.unpaid,
-            fast_repays: s.fast
-         }))
+         groups: g.stats.map((s) => ({ group: s.label, finished: s.finished, on_time_pct: s.onTimePct, missed: s.missed, unpaid: s.unpaid, fast_repays: s.fast }))
       })),
       prescreen_and_doc_prediction: aiCalibration(rows),
       borrower_review_prediction: reviewCalibration(reviews),
-      lessons_now: lessons
-         .filter((l) => l.status !== 'retired')
-         .map((l) => ({ id: l.id, status: l.status, area: l.area, lesson: l.lesson }))
+      lessons_now: lessons.filter((l) => l.status !== 'retired').map((l) => ({ id: l.id, status: l.status, area: l.area, lesson: l.lesson }))
    };
 };
 
@@ -97,10 +88,7 @@ Rules:
 Reply with JSON only: {"lessons":[{"area":"repay","lesson":"","n":0,"why":""}],"retire":[{"id":"","why":""}],"note":""}`;
 
 /** Model JSON → safe proposals (enough loans, short, new). Pure. */
-export const toProposals = (
-   raw: unknown,
-   existing: Lesson[]
-): { lessons: Proposal[]; retire: Array<{ id: string; why: string }>; note: string } => {
+export const toProposals = (raw: unknown, existing: Lesson[]): { lessons: Proposal[]; retire: Array<{ id: string; why: string }>; note: string } => {
    const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
    const known = new Set(existing.map((l) => l.lesson.trim().toLowerCase()));
    const areas = ['repay', 'tier', 'prescreen', 'lending'];
@@ -173,21 +161,13 @@ const askGemini = async (svc: SupabaseClient, data: unknown): Promise<unknown> =
       body: JSON.stringify({
          systemInstruction: { parts: [{ text: withToday(LEARN_SYSTEM) }] },
          contents: [{ role: 'user', parts: [{ text: `THIS WEEK'S NUMBERS (JSON):\n${JSON.stringify(data)}` }] }],
-         generationConfig: {
-            responseMimeType: 'application/json',
-            temperature: 0.2,
-            maxOutputTokens: 2500,
-            thinkingConfig: { thinkingLevel: 'medium' }
-         }
+         generationConfig: { responseMimeType: 'application/json', temperature: 0.2, maxOutputTokens: 2500, thinkingConfig: { thinkingLevel: 'medium' } }
       })
    });
    if (!res.ok) throw new Error(`Gemini ${res.status}`);
    const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
    logAiUsage('ai_brain_learn', GEMINI_MODEL, geminiTokens(json));
-   const out = (json.candidates?.[0]?.content?.parts ?? [])
-      .filter((p) => !p.thought)
-      .map((p) => p.text ?? '')
-      .join('');
+   const out = (json.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
    return JSON.parse(out || '{}');
 };
 
@@ -206,17 +186,9 @@ export const runBrainLearn = async (svc: SupabaseClient, opts: { dry?: boolean }
    if (opts.dry) return { ok: true, dry: true, proposals, retire, message };
 
    if (proposals.length) {
-      const { error } = await svc
-         .from('ai_brain_lessons')
-         .insert(
-            proposals.map((p) => ({
-               area: p.area,
-               lesson: p.lesson,
-               evidence: { n: p.n, why: p.why, week_of: new Date().toISOString().slice(0, 10) },
-               status: 'proposed',
-               source: 'weekly'
-            }))
-         );
+      const { error } = await svc.from('ai_brain_lessons').insert(
+         proposals.map((p) => ({ area: p.area, lesson: p.lesson, evidence: { n: p.n, why: p.why, week_of: new Date().toISOString().slice(0, 10) }, status: 'proposed', source: 'weekly' }))
+      );
       if (error) throw new Error(error.message);
    }
    const { data: chat } = await svc.from('telegram_bot_settings').select('value').eq('key', 'loans_due_chat_id').maybeSingle();

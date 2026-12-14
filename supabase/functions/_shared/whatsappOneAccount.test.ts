@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { WHATSAPP_TAKEN_TEXT, whatsappTakenAlert, whatsappTakenBy } from './whatsappOneAccount.ts';
+import { whatsappTakenAlert, whatsappTakenBy, WHATSAPP_TAKEN_TEXT } from './whatsappOneAccount.ts';
 
 const owner = { user_id: 'owner-1234-5678', username: 'firstacct', display_name: 'First', status: 'approved' };
 

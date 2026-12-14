@@ -34,13 +34,7 @@ Deno.test('message shows verdict, next amount and reasons', () => {
       timingLine: 'Paid 40h after funding.',
       hasSheet: true,
       siblingsLine: 'Same referral code: 3 others',
-      read: {
-         verdict: 'check',
-         timing: 'suspicious_early',
-         afford: 'yes',
-         reasons: ['a', 'b', 'c', 'd'],
-         ask_on_messenger: 'What did you restock?'
-      }
+      read: { verdict: 'check', timing: 'suspicious_early', afford: 'yes', reasons: ['a', 'b', 'c', 'd'], ask_on_messenger: 'What did you restock?' }
    });
    assertStringIncludes(text, '🟡 Check with them first');
    assertStringIncludes(text, 'up to $25 (this one $15)');
@@ -69,21 +63,8 @@ Deno.test('onboarding line without a call', () => {
 
 Deno.test('stored read row: verdict/timing/afford/reasons, junk dropped (2026-11-29)', async () => {
    const { nextLoanReadRow } = await import('./repayNextLoanRead.ts');
-   const row = nextLoanReadRow(
-      { id: 'loan-x', borrower_user_id: 'user-x' },
-      { verdict: 'hold', timing: 'suspicious_early', afford: 'tight', reasons: ['a', 2, 'b', 'c', 'd'] }
-   );
-   if (
-      JSON.stringify(row) !==
-      JSON.stringify({
-         loan_id: 'loan-x',
-         user_id: 'user-x',
-         verdict: 'hold',
-         timing: 'suspicious_early',
-         afford: 'tight',
-         reasons: ['a', 'b', 'c']
-      })
-   ) {
+   const row = nextLoanReadRow({ id: 'loan-x', borrower_user_id: 'user-x' }, { verdict: 'hold', timing: 'suspicious_early', afford: 'tight', reasons: ['a', 2, 'b', 'c', 'd'] });
+   if (JSON.stringify(row) !== JSON.stringify({ loan_id: 'loan-x', user_id: 'user-x', verdict: 'hold', timing: 'suspicious_early', afford: 'tight', reasons: ['a', 'b', 'c'] })) {
       throw new Error(JSON.stringify(row));
    }
    const empty = nextLoanReadRow({ id: 'loan-y', borrower_user_id: 'user-y' }, {});

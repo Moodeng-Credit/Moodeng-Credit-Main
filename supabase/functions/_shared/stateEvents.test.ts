@@ -56,10 +56,7 @@ Deno.test('renderDiscordStamped prefixes the embed title, recolours it and adds 
    const again = renderDiscordStamped(original, { header: '⚠️ OVERDUE', detail: 'x', footer: 'Updated by system · later' });
    assertEquals(first.embeds![0].title, '✅ FUNDED by @lena · 💸 New loan request');
    assertEquals(first.embeds![0].color, 0x57f287);
-   assertEquals(first.embeds![0].fields, [
-      { name: 'a', value: 'b' },
-      { name: 'Status', value: 'Funded by @lena · now' }
-   ]);
+   assertEquals(first.embeds![0].fields, [{ name: 'a', value: 'b' }, { name: 'Status', value: 'Funded by @lena · now' }]);
    // Re-rendered from the original: no stacking.
    assertEquals(again.embeds![0].title, '⚠️ OVERDUE · 💸 New loan request');
    assertEquals(again.embeds![0].color, 0xf39c12);
@@ -153,21 +150,15 @@ Deno.test('stampDecisionCards edits Discord messages; non-final keeps the refs, 
    try {
       const keepCalls: unknown[][] = [];
       assertEquals(await stampDecisionCards(refsClient([ref], keepCalls), 'loan', 'L1', '⚠️ OVERDUE', { by: 'system', final: false }), 1);
-      assertEquals(
-         keepCalls.some((c) => c[0] === 'delete'),
-         false
-      );
+      assertEquals(keepCalls.some((c) => c[0] === 'delete'), false);
       const finalCalls: unknown[][] = [];
       assertEquals(await stampDecisionCards(refsClient([ref], finalCalls), 'loan', 'L1', '💸 REPAID (late)', { by: 'system' }), 1);
       assertEquals(finalCalls[0], ['delete']);
 
-      assertEquals(
-         patches.map((p) => [p.url, p.method]),
-         [
-            [`${HOOK}/messages/777`, 'PATCH'],
-            [`${HOOK}/messages/777`, 'PATCH']
-         ]
-      );
+      assertEquals(patches.map((p) => [p.url, p.method]), [
+         [`${HOOK}/messages/777`, 'PATCH'],
+         [`${HOOK}/messages/777`, 'PATCH']
+      ]);
       const embeds = (b: Record<string, unknown>) => b.embeds as Array<{ title: string }>;
       assertEquals(embeds(patches[0].body)[0].title, '⚠️ OVERDUE · 💸 New loan request');
       assertEquals(embeds(patches[1].body)[0].title, '💸 REPAID (late) · 💸 New loan request');

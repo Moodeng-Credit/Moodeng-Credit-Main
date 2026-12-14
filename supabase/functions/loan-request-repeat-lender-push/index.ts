@@ -9,6 +9,7 @@
 // they get the one channel that reaches a lock screen.
 //
 // Fired by private.notify_loan_request_telegram() on INSERT of a 'Requested' loan.
+
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -114,7 +115,8 @@ const collectRepeatLenders = (priorLoans: PriorLoanRow[]): RepeatLender[] => {
       existing.repaidLoanCount += 1;
       // Prefer what was actually repaid; fall back to the contracted total, then
       // the principal, so an older row with a null repaid_amount still counts.
-      existing.repaidTotal += toAmount(loan.repaid_amount) || toAmount(loan.total_repayment_amount) || toAmount(loan.loan_amount);
+      existing.repaidTotal +=
+         toAmount(loan.repaid_amount) || toAmount(loan.total_repayment_amount) || toAmount(loan.loan_amount);
 
       byLender.set(loan.lender_user_id, existing);
    }
@@ -179,7 +181,11 @@ serve(async (req) => {
       if (loan.on_hold_since) return json({ message: 'Loan request is on hold; lenders are pinged once it is released.' });
       if (!loan.borrower_user_id) return json({ message: 'Loan has no borrower.' });
 
-      const { data: borrower } = await supabase.from('users').select('username').eq('id', loan.borrower_user_id).maybeSingle();
+      const { data: borrower } = await supabase
+         .from('users')
+         .select('username')
+         .eq('id', loan.borrower_user_id)
+         .maybeSingle();
 
       const { data: priorLoans, error: priorLoansError } = await supabase
          .from('loans')
@@ -225,7 +231,9 @@ serve(async (req) => {
 
       const alreadyNotified = new Set(((alreadySent ?? []) as Array<{ user_id: string }>).map((row) => row.user_id));
 
-      const targets = repeatLenders.filter((lender) => optedIn.has(lender.lenderId) && !alreadyNotified.has(lender.lenderId));
+      const targets = repeatLenders.filter(
+         (lender) => optedIn.has(lender.lenderId) && !alreadyNotified.has(lender.lenderId)
+      );
 
       if (!targets.length) {
          return json({ message: 'No eligible repeat lenders to notify.', notified: 0 });

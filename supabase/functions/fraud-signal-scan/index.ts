@@ -1,10 +1,10 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
+import { checkCronAuth } from '../_shared/cronAuth.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { checkCronAuth } from '../_shared/cronAuth.ts';
 import { buildFraudAlertMessage, FraudSignal } from '../_shared/fraudNotifications.ts';
-import { deliverSecurityAlert } from '../_shared/securityAlerts.ts';
 import { recordJobRun } from '../_shared/securityJobRuns.ts';
+import { deliverSecurityAlert } from '../_shared/securityAlerts.ts';
 
 const JOB_NAME = 'fraud-signal-scan';
 

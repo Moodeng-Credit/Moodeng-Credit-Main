@@ -1,6 +1,13 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { buildDecisionCallback, decideLoanAccess, escapeLike, findPendingRequest, parseDecisionCallback, shortId } from './loanAccess.ts';
+import {
+   buildDecisionCallback,
+   decideLoanAccess,
+   escapeLike,
+   findPendingRequest,
+   parseDecisionCallback,
+   shortId
+} from './loanAccess.ts';
 
 const REQ_ID = '3f2a9c10-1b2c-4d5e-8f90-a1b2c3d4e5f6';
 
@@ -121,10 +128,7 @@ Deno.test('reject follow-up buttons: callbacks round-trip and the picked choice 
       if (parsed?.step !== step || parsed.userId !== userId) throw new Error(`round-trip failed for ${step}`);
    }
    if (parseRejectFollowUpCallback('la:r:abc') !== null) throw new Error('parsed a non-follow-up callback');
-   const texts = (picked?: 'for_good' | 'for_now') =>
-      rejectFollowUpButtons(userId, picked)
-         .flat()
-         .map((b) => b.text);
+   const texts = (picked?: 'for_good' | 'for_now') => rejectFollowUpButtons(userId, picked).flat().map((b) => b.text);
    if (texts().length !== 3) throw new Error('expected three buttons before a choice');
    if (texts('for_good').some((t) => t.includes('For good'))) throw new Error('For good should drop out once picked');
    if (texts('for_now').some((t) => t.includes('For now'))) throw new Error('For now should drop out once picked');
@@ -147,8 +151,5 @@ Deno.test('first-loan amount: known group â†’ their own start; anything unsure â
    assertEquals(await knownFirstLoanUsd(svc({ start: 10, group: 'g1' }, { message: 'boom' }), REQ_ID), null);
    // deno-lint-ignore no-explicit-any
    assertEquals(await knownFirstLoanUsd({ rpc: () => Promise.reject(new Error('down')) } as any, REQ_ID), null);
-   assertEquals(
-      withFirstLoanAmount('Tap to request your first loan.\nPay on time.', 10),
-      'Tap to request your first $10 loan.\nPay on time.'
-   );
+   assertEquals(withFirstLoanAmount('Tap to request your first loan.\nPay on time.', 10), 'Tap to request your first $10 loan.\nPay on time.');
 });

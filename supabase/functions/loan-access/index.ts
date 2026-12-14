@@ -1,40 +1,25 @@
+import { runFeeDiscountTick } from '../_shared/feeDiscountHandler.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { personName, stampDecisionCards } from '../_shared/adminCards.ts';
+import { postDiscord } from '../_shared/discord.ts';
+import { isInternalRequest } from '../_shared/internalAuth.ts';
+import { collectGateDigest, formatGateDigest } from '../_shared/gateDigest.ts';
 import { runBookCallNudges } from '../_shared/bookCallNudge.ts';
+import { runIntakeRemindLater } from '../_shared/intakeRemindLater.ts';
+import { runPrescreenStartNudges } from '../_shared/prescreenStartNudge.ts';
+import { runPaceLevel2Alerts } from '../_shared/paceTeamAlert.ts';
+import { runFeedReminders } from '../_shared/feedReminder.ts';
 import { cancelUpcomingCall } from '../_shared/callCancel.ts';
 import { cancelAndOfferRebook } from '../_shared/callRebook.ts';
-import { liveDbPingDeps, newDbPingMemory, runDbPing } from '../_shared/dbPing.ts';
-import { postDiscord } from '../_shared/discord.ts';
-import { checkFacebookProfile } from '../_shared/facebookProfileCheck.ts';
-import { runFeeDiscountTick } from '../_shared/feeDiscountHandler.ts';
-import { runFeedReminders } from '../_shared/feedReminder.ts';
-import { collectGateDigest, formatGateDigest } from '../_shared/gateDigest.ts';
-import { isIdStep, loadIdStatus, notifyIdNextStep, sendIdTelegram } from '../_shared/idTrack.ts';
-import { runIntakeRemindLater } from '../_shared/intakeRemindLater.ts';
-import { isInternalRequest } from '../_shared/internalAuth.ts';
-import {
-   approveUser,
-   BORROWER_COLUMNS,
-   decideRejectFollowUp,
-   getAdminChatId,
-   ghostUser,
-   notifyAdminsOfRequest,
-   notifyBorrower,
-   PAGE_INBOX_URL,
-   rejectUser,
-   REQUEST_COLUMNS,
-   shortId,
-   SITE_URL,
-   unghostUser,
-   who
-} from '../_shared/loanAccess.ts';
-import { runPaceLevel2Alerts } from '../_shared/paceTeamAlert.ts';
+import { approveUser, BORROWER_COLUMNS, decideRejectFollowUp, getAdminChatId, ghostUser, notifyAdminsOfRequest, notifyBorrower, PAGE_INBOX_URL, rejectUser, REQUEST_COLUMNS, shortId, SITE_URL, unghostUser, who } from '../_shared/loanAccess.ts';
 import { needsPreKycGate } from '../_shared/preKycGate.ts';
-import { runPrescreenStartNudges } from '../_shared/prescreenStartNudge.ts';
-import { getMessengerContact } from '../_shared/sendpulse.ts';
+import { isIdStep, loadIdStatus, notifyIdNextStep, sendIdTelegram } from '../_shared/idTrack.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
+import { checkFacebookProfile } from '../_shared/facebookProfileCheck.ts';
+import { getMessengerContact } from '../_shared/sendpulse.ts';
+import { liveDbPingDeps, newDbPingMemory, runDbPing } from '../_shared/dbPing.ts';
 
 // Connect → Approve → Apply (docs/HANDOFF_BORROWER_VERIFICATION.md §13).
 //
@@ -315,10 +300,7 @@ const referralAlert = async (svc: any, body: Record<string, unknown>) => {
 
    const { data: borrower } = await svc.from('users').select('id, username, email, display_name').eq('id', userId).maybeSingle();
    const { count } = redemption.referral_code_id
-      ? await svc
-           .from('referral_redemptions')
-           .select('user_id', { count: 'exact', head: true })
-           .eq('referral_code_id', redemption.referral_code_id)
+      ? await svc.from('referral_redemptions').select('user_id', { count: 'exact', head: true }).eq('referral_code_id', redemption.referral_code_id)
       : { count: null };
    const text = [
       `🎟️ Referral code ${redemption.code ?? '?'} just used`,
@@ -326,7 +308,7 @@ const referralAlert = async (svc: any, body: Record<string, unknown>) => {
       count ? `Times this code has been used: ${count}` : null,
       // New (not yet ID-verified) referred borrowers meet Emma on a setup call before KYC (pre-KYC
       // gate); verified ones still apply straight away in the open flow.
-      "If they're new: setup call with Emma first, then ID verification and their loan."
+      'If they\'re new: setup call with Emma first, then ID verification and their loan.'
    ]
       .filter(Boolean)
       .join('\n');
@@ -368,9 +350,7 @@ const gateDigest = async (req: Request, svc: any) => {
          ]
       ]
    });
-   const { error: markError } = await svc
-      .from('telegram_bot_settings')
-      .upsert({ key: 'gate_digest_date', value: today }, { onConflict: 'key' });
+   const { error: markError } = await svc.from('telegram_bot_settings').upsert({ key: 'gate_digest_date', value: today }, { onConflict: 'key' });
    if (markError) console.error('loan-access: marking gate digest sent failed', markError.message);
    await postDiscord({ content: text }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
    return json({ ok: true, sent: true, waiting: waiting.length, unbooked: unbooked.length });
@@ -436,11 +416,7 @@ serve(async (req) => {
    try {
       // First, before anything that reads the database: the outside-the-database alarm.
       if (body.action === 'db_ping') {
-         const res = await runDbPing(
-            { state: body.state, prev_timeout: body.prev_timeout },
-            liveDbPingDeps(svc, SERVICE_KEY),
-            dbPingMemory
-         );
+         const res = await runDbPing({ state: body.state, prev_timeout: body.prev_timeout }, liveDbPingDeps(svc, SERVICE_KEY), dbPingMemory);
          return json(res);
       }
       if (body.action === 'submit') return await submit(req, svc, body);

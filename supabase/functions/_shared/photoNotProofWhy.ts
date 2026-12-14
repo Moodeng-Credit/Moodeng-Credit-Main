@@ -56,8 +56,7 @@ const WHAT: Record<Lang, Record<DocKind, (many: boolean, app: string) => string>
    },
    // ID: native check
    id: {
-      receipt: (many) =>
-         many ? 'Ini bukti transfer satuan: masing-masing satu pembayaran.' : 'Ini satu bukti transfer: hanya satu pembayaran.',
+      receipt: (many) => (many ? 'Ini bukti transfer satuan: masing-masing satu pembayaran.' : 'Ini satu bukti transfer: hanya satu pembayaran.'),
       home: (_m, app) => `Ini halaman utama ${app}.`,
       qr: () => 'Ini kode QR.',
       id: () => 'Ini KTP atau foto orang.',
@@ -83,8 +82,7 @@ const TEXT: Record<Lang, (o: { files: number; what: string; send: string }) => s
    fil: ({ files, what, send }) =>
       `Na-check namin ang ${files === 1 ? 'photo' : `${files} photos`} mo 🦛 ${what} Hindi namin makita ang income mo dito.\n\nIto ang ipadala mo 👉 ${send}`,
    // ID: native check
-   id: ({ files, what, send }) =>
-      `Sudah kami cek ${files === 1 ? 'fotomu' : `${files} fotomu`} 🦛 ${what} Penghasilanmu tidak terlihat di sini.\n\nKirim ini 👉 ${send}`
+   id: ({ files, what, send }) => `Sudah kami cek ${files === 1 ? 'fotomu' : `${files} fotomu`} 🦛 ${what} Penghasilanmu tidak terlihat di sini.\n\nKirim ini 👉 ${send}`
 };
 
 /**
@@ -93,19 +91,9 @@ const TEXT: Record<Lang, (o: { files: number; what: string; send: string }) => s
  */
 export const photoWhyReply = (
    lang: Lang,
-   o: {
-      kind: DocKind;
-      files: number;
-      institution?: string | null;
-      market?: string | null;
-      lesson?: { what: Record<Lang, string>; send: Record<Lang, string> } | null;
-   }
+   o: { kind: DocKind; files: number; institution?: string | null; market?: string | null; lesson?: { what: Record<Lang, string>; send: Record<Lang, string> } | null }
 ): string => {
    const app = walletOf(lang, o.institution, o.market);
    const files = Math.max(1, o.files);
-   return TEXT[lang]({
-      files,
-      what: o.lesson?.what[lang] ?? WHAT[lang][o.kind](files > 1, app),
-      send: o.lesson?.send[lang] ?? SEND[lang](app)
-   });
+   return TEXT[lang]({ files, what: o.lesson?.what[lang] ?? WHAT[lang][o.kind](files > 1, app), send: o.lesson?.send[lang] ?? SEND[lang](app) });
 };

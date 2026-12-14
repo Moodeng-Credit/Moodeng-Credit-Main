@@ -28,8 +28,8 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { blockForGood, blockRows } from './blockForGood.ts';
 import { REJECT_LABEL } from './callStrikes.ts';
-import { holdIfLinkedToNew, type HoldResult, releaseLinkedHolds } from './linkedHold.ts';
 import { getAdminChatId, rejectUser } from './loanAccess.ts';
+import { holdIfLinkedToNew, type HoldResult, releaseLinkedHolds } from './linkedHold.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 export type LinkedAccount = { user_id: string; username: string | null; status: string | null; via: string[]; bad: boolean; why: string };
@@ -193,9 +193,7 @@ export async function autoRejectLinked(
       if (!strong.length) return null;
 
       const whoText = me.username ? `@${me.username}` : (me.display_name ?? userId.slice(0, 8));
-      const evidence = strong.map(
-         (a) => `${linkedLine(a)}${sameHandset(a.via) || a.via.some((v) => PERSON_VIA.has(v)) ? '' : ', same name'}`
-      );
+      const evidence = strong.map((a) => `${linkedLine(a)}${sameHandset(a.via) || a.via.some((v) => PERSON_VIA.has(v)) ? '' : ', same name'}`);
       const allBad = strong.every((a) => a.bad);
       if (opts.dry) return { user: whoText, evidence, done: 'would_reject' };
 
@@ -260,8 +258,7 @@ export const blockEvidence = (links: LinkedAccount[], others: OtherAccount[]): L
       if (!a.bad) return false;
       const o = byId.get(a.user_id);
       if (o?.ghosted_by?.startsWith('auto:')) return false;
-      if (a.why === 'rejected' && (o?.loan_access_reject_reason === 'linked_account' || o?.loan_access_reject_reason === 'no_income'))
-         return false;
+      if (a.why === 'rejected' && (o?.loan_access_reject_reason === 'linked_account' || o?.loan_access_reject_reason === 'no_income')) return false;
       // Rejected automatically for gambling lines in their proof of income (incomeDocGambling.ts): nobody on the
       // team decided it, so it never blocks the people they live with by itself. (The same person coming back on
       // another account is still turned down: samePersonLinks.)
@@ -278,12 +275,7 @@ const loadBlockMode = async (svc: SupabaseClient): Promise<'block' | 'observe' |
    return v === 'off' || v === 'false' ? 'off' : v === 'observe' ? 'observe' : 'block';
 };
 
-export type LinkedBlockResult = {
-   user: string;
-   evidence: string[];
-   done: 'blocked' | 'would_block' | 'observed' | 'skipped';
-   why?: string;
-};
+export type LinkedBlockResult = { user: string; evidence: string[]; done: 'blocked' | 'would_block' | 'observed' | 'skipped'; why?: string };
 
 /**
  * 🚫 Blocks them for good (blockForGood: ghosted, marked so later accounts on the same WhatsApp are blocked
@@ -292,18 +284,10 @@ export type LinkedBlockResult = {
  * and anyone the team let back in (/reopen). Returns 'skipped' with the reason when blockForGood refuses
  * (a funded loan on the same Facebook) — the sweep's ⚠️ then asks the team. Never throws.
  */
-export async function autoBlockLinked(
-   svc: SupabaseClient,
-   userId: string,
-   opts: { dry?: boolean } = {}
-): Promise<LinkedBlockResult | null> {
+export async function autoBlockLinked(svc: SupabaseClient, userId: string, opts: { dry?: boolean } = {}): Promise<LinkedBlockResult | null> {
    try {
       const [{ data: me }, { data: mark }] = await Promise.all([
-         svc
-            .from('users')
-            .select('id, username, display_name, is_test, user_role, loan_access_status, ghosted_at')
-            .eq('id', userId)
-            .maybeSingle(),
+         svc.from('users').select('id, username, display_name, is_test, user_role, loan_access_status, ghosted_at').eq('id', userId).maybeSingle(),
          svc.from('linked_account_alerts').select('team_cleared_at').eq('user_id', userId).maybeSingle()
       ]);
       if (!me || me.is_test || me.user_role === 'lender' || me.ghosted_at || me.loan_access_status === 'rejected') return null;

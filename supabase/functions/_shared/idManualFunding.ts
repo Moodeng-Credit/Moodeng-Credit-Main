@@ -18,26 +18,27 @@
 //
 // Funding is recorded like any direct lend: loan_status 'Lent', lender = the admin (repayments go to
 // their users.wallet_address on Base), funding_method 'walt_manual'. Never throws to callers.
+
 import { sendCashOutGuideOffer } from './idGuides.ts';
+import { sendTelegramMessage } from './telegram.ts';
+import { postLoanFundedToTeam } from './teamLoanFeed.ts';
 import {
    autoPayBlocker,
-   type AutoPayLimits,
    balanceOf,
    bangkokDay,
    bangkokDayStart,
-   type BscToken,
    getAutoPayLimits,
    getPayoutWallet,
    loadPayoutCreds,
    MIN_SEND_BUDGET_MS,
    NotSentError,
    paidTodayUsd,
-   type PayoutWallet,
    pollOpenfortTx,
-   sendTokenBsc
+   sendTokenBsc,
+   type AutoPayLimits,
+   type BscToken,
+   type PayoutWallet
 } from './idPayoutWallet.ts';
-import { postLoanFundedToTeam } from './teamLoanFeed.ts';
-import { sendTelegramMessage } from './telegram.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -112,9 +113,7 @@ export const transferKey = (txHash: string, logIndex: number | null | undefined)
 
 const usedTransfers = async (svc: Svc): Promise<Set<string>> => {
    const { data } = await svc.from('id_manual_payouts').select('bsc_tx_hash, log_index').not('bsc_tx_hash', 'is', null);
-   return new Set(
-      ((data ?? []) as Array<{ bsc_tx_hash: string; log_index: number | null }>).map((r) => transferKey(r.bsc_tx_hash, r.log_index))
-   );
+   return new Set(((data ?? []) as Array<{ bsc_tx_hash: string; log_index: number | null }>).map((r) => transferKey(r.bsc_tx_hash, r.log_index)));
 };
 
 // ── BNB Chain RPC ────────────────────────────────────────────────────────────────────────────────
@@ -156,13 +155,7 @@ export const blockAtOrBefore = async (iso: string, head: bigint): Promise<bigint
 };
 
 /** ERC-20 Transfers to `to` on BNB Chain (USDC unless `token` says otherwise, e.g. USDT for Walt repayments). */
-export const transfersTo = async (
-   to: string,
-   fromBlock: bigint,
-   toBlock: bigint,
-   from?: string,
-   token: string | string[] = BSC_USDC
-): Promise<Transfer[]> => {
+export const transfersTo = async (to: string, fromBlock: bigint, toBlock: bigint, from?: string, token: string | string[] = BSC_USDC): Promise<Transfer[]> => {
    type Log = { transactionHash: string; topics: string[]; data: string; blockNumber: string; logIndex: string; removed?: boolean };
    const logs = await rpc<Log[]>('eth_getLogs', [
       {
@@ -193,18 +186,10 @@ const getSetting = async (svc: Svc, key: string): Promise<string | null> => {
 /** How loans go out: 'walt_transfer' (default — George's Walt → their @username, by hand) or 'chain'. */
 /** The coin the payout wallet sends: 'USDT' when id_payout_token says so (what Walt holds), else USDC. */
 export const payoutTokenOf = async (svc: Svc): Promise<BscToken> =>
-   String((await getSetting(svc, 'id_payout_token')) ?? '')
-      .trim()
-      .toUpperCase() === 'USDT'
-      ? 'USDT'
-      : 'USDC';
+   String((await getSetting(svc, 'id_payout_token')) ?? '').trim().toUpperCase() === 'USDT' ? 'USDT' : 'USDC';
 
 export const payoutModeOf = async (svc: Svc): Promise<'walt_transfer' | 'chain'> =>
-   String((await getSetting(svc, 'id_payout_mode')) ?? 'walt_transfer')
-      .trim()
-      .toLowerCase() === 'chain'
-      ? 'chain'
-      : 'walt_transfer';
+   String((await getSetting(svc, 'id_payout_mode')) ?? 'walt_transfer').trim().toLowerCase() === 'chain' ? 'chain' : 'walt_transfer';
 
 const adminChatId = async (svc: Svc): Promise<string | null> =>
    (await getSetting(svc, 'kyc_alert_chat_id')) || Deno.env.get('TEAM_TELEGRAM_CHAT_ID') || (await getSetting(svc, 'team_group_chat_id'));
@@ -249,12 +234,7 @@ export const ensurePayout = async (svc: Svc, loanId: string): Promise<{ payout?:
    const { data: created, error } = await svc
       .from('id_manual_payouts')
       .upsert(
-         {
-            loan_id: loan.id,
-            borrower_user_id: loan.borrower_user_id,
-            walt_address: isAddress(walt) ? walt.toLowerCase() : null,
-            amount: loan.loan_amount
-         },
+         { loan_id: loan.id, borrower_user_id: loan.borrower_user_id, walt_address: isAddress(walt) ? walt.toLowerCase() : null, amount: loan.loan_amount },
          { onConflict: 'loan_id', ignoreDuplicates: false }
       )
       .select('*')
@@ -370,9 +350,7 @@ const recordFunding = async (
 // ── searching BNB Chain ──────────────────────────────────────────────────────────────────────────
 /** Exact amount first; otherwise the closest one at most $0.50 under (a fee taken out of it). */
 const pickMatch = (transfers: Transfer[], want: bigint, used: Set<string>): Transfer | undefined => {
-   const fresh = transfers.filter(
-      (t) => !used.has(transferKey(t.txHash, t.logIndex)) && t.value <= want && t.value >= want - SHORTFALL_ALLOWED
-   );
+   const fresh = transfers.filter((t) => !used.has(transferKey(t.txHash, t.logIndex)) && t.value <= want && t.value >= want - SHORTFALL_ALLOWED);
    return fresh.find((t) => t.value === want) ?? fresh.sort((a, b) => (a.value > b.value ? -1 : 1))[0];
 };
 
@@ -408,10 +386,7 @@ export const checkPayout = async (
       const transfers = await transfersTo(waltAddress, from, to, undefined, PAYOUT_TOKENS);
       const match = pickMatch(transfers, want, used);
       if (match) return await recordFunding(svc, payout, loan, match, 'scan');
-      await svc
-         .from('id_manual_payouts')
-         .update({ scanned_to_block: Number(to), updated_at: new Date().toISOString() })
-         .eq('id', payout.id);
+      await svc.from('id_manual_payouts').update({ scanned_to_block: Number(to), updated_at: new Date().toISOString() }).eq('id', payout.id);
       payout = { ...payout, scanned_to_block: Number(to) };
       from = to + 1n;
       spans += 1;
@@ -429,11 +404,7 @@ const verifyTransferTx = async (
    want: bigint,
    opts: { shortfall?: bigint; from?: string } = {}
 ): Promise<{ ok: true; transfer: Transfer } | { ok: false; error: string }> => {
-   type Receipt = {
-      status: string;
-      blockNumber: string;
-      logs: Array<{ address: string; topics: string[]; data: string; logIndex: string; transactionHash: string }>;
-   } | null;
+   type Receipt = { status: string; blockNumber: string; logs: Array<{ address: string; topics: string[]; data: string; logIndex: string; transactionHash: string }> } | null;
    const receipt = await rpc<Receipt>('eth_getTransactionReceipt', [txHash]);
    if (!receipt) return { ok: false, error: 'tx_not_found_on_bnb_chain' };
    if (receipt.status !== '0x1') return { ok: false, error: 'tx_failed' };
@@ -628,11 +599,7 @@ export const runWaltPayoutScan = async (
                }
                await svc
                   .from('id_manual_payouts')
-                  .update({
-                     status: 'not_found',
-                     not_found_alerted_at: new Date(now).toISOString(),
-                     updated_at: new Date(now).toISOString()
-                  })
+                  .update({ status: 'not_found', not_found_alerted_at: new Date(now).toISOString(), updated_at: new Date(now).toISOString() })
                   .eq('id', latest.id)
                   .not('status', 'in', '(found,paying)');
                tally.alerted += 1;
@@ -758,9 +725,7 @@ export const findAutoPayoutOnChain = async (svc: Svc, payout: PayoutRow, now: nu
       if (Date.now() > deadline) return { state: 'incomplete' };
       const to = from + BigInt(MAX_LOG_SPAN) > head ? head : from + BigInt(MAX_LOG_SPAN);
       const transfers = await transfersTo(payout.walt_address ?? '', from, to, wallet.address, PAYOUT_TOKENS);
-      const match = transfers.find(
-         (t) => t.value === want && !used.has(transferKey(t.txHash, t.logIndex)) && !refundHashes.has(t.txHash.toLowerCase())
-      );
+      const match = transfers.find((t) => t.value === want && !used.has(transferKey(t.txHash, t.logIndex)) && !refundHashes.has(t.txHash.toLowerCase()));
       if (match) return match.blockNumber <= safeHead ? { state: 'found', transfer: match } : { state: 'landing' };
       const saved = to <= safeHead ? to : safeHead;
       if (saved >= from) {
@@ -943,8 +908,7 @@ export const settleAutoPayout = async (
       return { ok: true, state: 'paying', payout };
    }
    if (!verified.ok) {
-      if (verified.error === 'tx_not_found_on_bnb_chain' || verified.error === 'tx_too_new_try_again')
-         return { ok: true, state: 'paying', payout };
+      if (verified.error === 'tx_not_found_on_bnb_chain' || verified.error === 'tx_too_new_try_again') return { ok: true, state: 'paying', payout };
       return await failAutoPayout(
          svc,
          payout,
@@ -1187,10 +1151,7 @@ export const runAutoPayouts = async (
       const { data: rows } = await svc
          .from('id_manual_payouts')
          .select('loan_id, status, marked_sent_at')
-         .in(
-            'loan_id',
-            list.map((l) => l.id)
-         );
+         .in('loan_id', list.map((l) => l.id));
       const touched = new Set(
          ((rows ?? []) as Array<{ loan_id: string; status: string; marked_sent_at: string | null }>)
             .filter((r) => r.status !== 'waiting' || r.marked_sent_at)
@@ -1202,13 +1163,7 @@ export const runAutoPayouts = async (
          const r = await attemptAutoPay(svc, loan, ctx, now, true, 'cron', deadline);
          if (r.ok) tally.sent += 1;
          else if (r.error === 'auto_payout_failed') tally.failed += 1;
-         else if (
-            r.error === 'low_balance' ||
-            r.error === 'daily_cap_reached' ||
-            r.error === 'balance_unknown' ||
-            r.error === 'no_time_left'
-         )
-            break;
+         else if (r.error === 'low_balance' || r.error === 'daily_cap_reached' || r.error === 'balance_unknown' || r.error === 'no_time_left') break;
       }
    } catch (err) {
       console.error('idManualFunding: auto payouts failed', err);

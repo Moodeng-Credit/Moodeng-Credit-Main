@@ -75,10 +75,7 @@ export type BaseRate = { finished: number; onTimePct: number };
  * TEAM_PROOF_LINE last (incomeDefinitions.ts). Pure.
  */
 export const reviewSystem = (lessons: string[], base: BaseRate | null = null, definitions = false): string => {
-   const live = lessons
-      .map((l) => l.trim())
-      .filter(Boolean)
-      .slice(0, MAX_LESSONS);
+   const live = lessons.map((l) => l.trim()).filter(Boolean).slice(0, MAX_LESSONS);
    let out = REVIEW_SYSTEM;
    if (base && base.finished >= 20) {
       out += `\n\nOur track record so far: ${base.onTimePct}% of ${base.finished} finished loans were repaid on time. A borrower with no red flags and nothing against them starts near ${base.onTimePct}%; move up for a good repayment record or strong proof, down for flags or a late or open past-due loan. "careful" is for a real concern, not for a first loan alone.`;
@@ -130,21 +127,13 @@ const askGemini = async (svc: SupabaseClient, system: string, data: unknown): Pr
       body: JSON.stringify({
          systemInstruction: { parts: [{ text: withToday(system) }] },
          contents: [{ role: 'user', parts: [{ text: `BORROWER DATA (JSON):\n${JSON.stringify(data)}` }] }],
-         generationConfig: {
-            responseMimeType: 'application/json',
-            temperature: 0.1,
-            maxOutputTokens: 1500,
-            thinkingConfig: { thinkingLevel: 'low' }
-         }
+         generationConfig: { responseMimeType: 'application/json', temperature: 0.1, maxOutputTokens: 1500, thinkingConfig: { thinkingLevel: 'low' } }
       })
    });
    if (!res.ok) throw new Error(`Gemini ${res.status}`);
    const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
    logAiUsage('borrower_review', GEMINI_MODEL, geminiTokens(json));
-   const out = (json.candidates?.[0]?.content?.parts ?? [])
-      .filter((p) => !p.thought)
-      .map((p) => p.text ?? '')
-      .join('');
+   const out = (json.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
    return JSON.parse(out || '{}');
 };
 

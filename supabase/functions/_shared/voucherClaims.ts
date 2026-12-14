@@ -14,12 +14,13 @@
 //   3. if neither works: the admin card keeps ✅ Send code / ❌ Reject to retry after restocking.
 // Deciding in the admin panel instead fires notify_voucher_claim_decided, which stamps the card the
 // same way (event 'decided').
+
 import { adminUserUrl, type CardStamp, restampCards, stampDecisionCards } from './adminCards.ts';
 import { buyBitrefillCode, getBitrefillApiKey, GRABMART_PRODUCTS } from './bitrefill.ts';
-import { getTelegramBotSettingEnabled } from './borrowerNotificationDelivery.ts';
 import { sendEmail } from './email.ts';
-import { getGiftawayConfig, type GiftawayBrand, giftawaySource, orderGiftawayEgift, toPhilippineMobile } from './giftaway.ts';
+import { getGiftawayConfig, giftawaySource, type GiftawayBrand, orderGiftawayEgift, toPhilippineMobile } from './giftaway.ts';
 import { isPlaceholderEmail } from './placeholderEmail.ts';
+import { getTelegramBotSettingEnabled } from './borrowerNotificationDelivery.ts';
 import { type MessengerCard, messengerChatUrl, sendMessengerMessage, sendWhatsAppTemplate, type WhatsAppTemplate } from './sendpulse.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
@@ -132,12 +133,7 @@ type SupabaseClient = any;
 
 // ---- Messenger: tell the borrower, and give the team a 💬 button to their chat ----------------
 
-const SITE_URL = (
-   Deno.env.get('VITE_SITE_URL') ??
-   Deno.env.get('MOODENG_APP_URL') ??
-   Deno.env.get('SITE_URL') ??
-   'https://moodeng.app'
-).replace(/\/$/, '');
+const SITE_URL = (Deno.env.get('VITE_SITE_URL') ?? Deno.env.get('MOODENG_APP_URL') ?? Deno.env.get('SITE_URL') ?? 'https://moodeng.app').replace(/\/$/, '');
 const DASHBOARD_URL = `${SITE_URL}/dashboard`;
 
 /** Who to message: their SendPulse contact (users.messenger_psid), Facebook name and bot language. */
@@ -150,10 +146,7 @@ export type MessengerContact = {
    whatsappContactId?: string | null;
 };
 
-export const loadMessengerContact = async (
-   supabase: SupabaseClient,
-   userId: string | null | undefined
-): Promise<MessengerContact | null> => {
+export const loadMessengerContact = async (supabase: SupabaseClient, userId: string | null | undefined): Promise<MessengerContact | null> => {
    if (!userId) return null;
    const { data: user } = await supabase
       .from('users')
@@ -166,10 +159,7 @@ export const loadMessengerContact = async (
       ? await supabase.from('messenger_contacts').select('facebook_name, locale').eq('contact_id', contactId).maybeSingle()
       : { data: null };
    const facebookName = String(user.facebook_name ?? contact?.facebook_name ?? '').trim() || null;
-   const firstWord = (value: unknown) =>
-      String(value ?? '')
-         .trim()
-         .split(/\s+/)[0] || null;
+   const firstWord = (value: unknown) => String(value ?? '').trim().split(/\s+/)[0] || null;
    return {
       contactId,
       facebookName,
@@ -188,10 +178,7 @@ const facebookLine = (facebook?: MessengerContact | null) => {
 /** The 💬 button under an admin card: opens their SendPulse chat. Null when they never linked Messenger. */
 export const messengerChatButton = (facebook?: MessengerContact | null, name?: string | null) =>
    facebook?.contactId
-      ? {
-           text: `💬 Message ${(facebook.facebookName ?? name ?? 'them').split(/\s+/)[0]} on Messenger`,
-           url: messengerChatUrl(facebook.contactId)
-        }
+      ? { text: `💬 Message ${(facebook.facebookName ?? name ?? 'them').split(/\s+/)[0]} on Messenger`, url: messengerChatUrl(facebook.contactId) }
       : null;
 
 export type RewardMessengerContent = { text: string; card: MessengerCard };
@@ -253,9 +240,7 @@ export const buildRewardSentMessage = (input: {
             ? `🎉 Hi${hi}! Nandito na ang ${amount} ${grab ? 'Grab' : 'food'} reward mo${reason ? ` ${reason}` : ''}. Salamat!\n\n${how} (Na-text at na-email din ito sa iyo ng Giftaway.)`
             : `🎉 Hi${hi}! Your ${amount} ${grab ? 'Grab' : 'food'} reward is here${reason ? ` ${reason}` : ''}. Salamat!\n\n${how} (Giftaway also texted and emailed it to you.)`,
          card: {
-            title: fil
-               ? `Ang ${amount} ${grab ? 'Grab' : 'food'} reward mo ${grab ? '🛒' : '🍗'}`
-               : `Your ${amount} ${grab ? 'Grab' : 'food'} reward ${grab ? '🛒' : '🍗'}`,
+            title: fil ? `Ang ${amount} ${grab ? 'Grab' : 'food'} reward mo ${grab ? '🛒' : '🍗'}` : `Your ${amount} ${grab ? 'Grab' : 'food'} reward ${grab ? '🛒' : '🍗'}`,
             subtitle: fil ? 'Valid nang 1 taon' : 'Valid for 1 year',
             button: { title: fil ? 'Buksan ang voucher' : 'Open my voucher', url: input.links[0] }
          }
@@ -268,13 +253,8 @@ export const buildRewardSentMessage = (input: {
       card: {
          title: fil ? `Ang ${amount} food reward mo 🍗` : `Your ${amount} food reward 🍗`,
          subtitle: fil ? 'Valid nang 1 taon' : 'Valid for 1 year',
-         button: {
-            title: many ? (fil ? 'Buksan voucher 1' : 'Open ₱50 voucher 1') : fil ? 'Buksan ang voucher' : 'Open my voucher',
-            url: input.links[0]
-         },
-         moreButtons: input.links
-            .slice(1, 3)
-            .map((url, i) => ({ title: fil ? `Buksan voucher ${i + 2}` : `Open ₱50 voucher ${i + 2}`, url }))
+         button: { title: many ? (fil ? 'Buksan voucher 1' : 'Open ₱50 voucher 1') : fil ? 'Buksan ang voucher' : 'Open my voucher', url: input.links[0] },
+         moreButtons: input.links.slice(1, 3).map((url, i) => ({ title: fil ? `Buksan voucher ${i + 2}` : `Open ₱50 voucher ${i + 2}`, url }))
       }
    };
 };
@@ -382,10 +362,7 @@ export const messengerOutcomeLine = (outcome: 'sent' | string, whatsapp: 'sent' 
 };
 
 /** Telegram line when the borrower answers "Did your Moo-meal arrive?". */
-export const buildVoucherReceiptMessage = (
-   claim: VoucherClaimRow & { received_at?: string | null },
-   giftawayResent: boolean | null = null
-) => {
+export const buildVoucherReceiptMessage = (claim: VoucherClaimRow & { received_at?: string | null }, giftawayResent: boolean | null = null) => {
    const who = `${claim.full_name}${claimUsername(claim) ? ` (@${claimUsername(claim)})` : ''}`;
    const what = `${pesoUsd(claim.amount_php)} ${voucherPickLabel(claim.brand)} voucher`;
    return claim.received_at
@@ -436,8 +413,7 @@ const REWARD_SHORT: Record<string, string> = {
 
 const digestDetails = (person: VoucherDigestPerson) => {
    const lines: string[] = [];
-   if (person.rewards?.length)
-      lines.push(`   ↳ ${person.rewards.map((r) => `${REWARD_SHORT[r.reward] ?? r.reward} ${pesoUsd(r.amountPhp)}`).join(' + ')}`);
+   if (person.rewards?.length) lines.push(`   ↳ ${person.rewards.map((r) => `${REWARD_SHORT[r.reward] ?? r.reward} ${pesoUsd(r.amountPhp)}`).join(' + ')}`);
    const email = person.email && !isPlaceholderEmail(person.email) ? person.email : null;
    const contact = [person.phone ? `📞 ${person.phone}` : null, email ? `✉️ ${email}` : null].filter(Boolean).join(' · ');
    if (contact) lines.push(`   ↳ ${contact}`);
@@ -501,18 +477,13 @@ const reachSection = (digest: VoucherDigest) => {
          } else if (person.messenger) {
             onFacebook.push(`• ${person.name} — on Messenger, name not saved: tap their 💬 below${owed(key)}`);
          } else {
-            const how =
-               [person.phone ? `📞 ${person.phone}` : null, email ? `✉️ ${email}` : null].filter(Boolean).join(' · ') ||
-               'no contact saved — open 👤';
+            const how = [person.phone ? `📞 ${person.phone}` : null, email ? `✉️ ${email}` : null].filter(Boolean).join(' · ') || 'no contact saved — open 👤';
             offFacebook.push(`• ${person.name} — ${how}${owed(key)}`);
          }
       }
    }
    const parts: string[] = [];
-   if (onFacebook.length)
-      parts.push(
-         `📘 On Facebook Messenger (${onFacebook.length}): open the Page inbox (📥 button) and search the name\n${onFacebook.join('\n')}`
-      );
+   if (onFacebook.length) parts.push(`📘 On Facebook Messenger (${onFacebook.length}): open the Page inbox (📥 button) and search the name\n${onFacebook.join('\n')}`);
    if (offFacebook.length) parts.push(`📵 Not on Facebook (${offFacebook.length}): email or text them\n${offFacebook.join('\n')}`);
    return parts.length ? `\n\n👋 HOW TO REACH THEM\n${parts.join('\n\n')}` : '';
 };
@@ -541,13 +512,9 @@ export const buildVoucherDigest = (digest: VoucherDigest, linksLeft: number | nu
    );
    const sent = gotSection ? [gotSection] : [];
    const sections = [notGottenSection, ...sent];
-   const credits =
-      giftawayCredits === null
-         ? ''
-         : `${linksLeft === null ? '\n\n' : '\n'}Giftaway credits: ${pesoUsd(giftawayCredits.toFixed(2))}${giftawayCredits < 500 ? ' — top up soon' : ''}`;
+   const credits = giftawayCredits === null ? '' : `${linksLeft === null ? '\n\n' : '\n'}Giftaway credits: ${pesoUsd(giftawayCredits.toFixed(2))}${giftawayCredits < 500 ? ' — top up soon' : ''}`;
    const stock = `${linksLeft === null ? '' : `\n\n₱50 Xoxo links left: ${linksLeft} = ${pesoUsd(linksLeft * 50)}${linksLeft <= 5 ? ' — restock soon' : ''}`}${credits}`;
-   if (!notGotten.length && !sent.length)
-      return `🧾 Daily rewards check: everyone who claimed has their voucher and confirmed it. 🎉${stock}`;
+   if (!notGotten.length && !sent.length) return `🧾 Daily rewards check: everyone who claimed has their voucher and confirmed it. 🎉${stock}`;
    const tap = Object.values(claimed).some((people) => (people ?? []).length)
       ? '\n\nButtons below: 📤 sends them the ready message on Messenger (from the Moodeng Page) in one tap · 💬 opens their Messenger chat in SendPulse · 🟢 WhatsApp opens a chat with the message already typed — just tap Send · 📋 copies the message (no Messenger: paste into an email or text).'
       : '';
@@ -600,11 +567,7 @@ export const sendNudgeOnMessenger = async (supabase: SupabaseClient, userId: str
       if (!person.messengerContactId) return `⚠️ ${who} isn't on Messenger — use 🟢 WhatsApp or 📋.`;
       const result = await sendMessengerMessage(person.messengerContactId, {
          text: buildNudgeDraft(bucket, person),
-         card: {
-            title: 'Your Moodeng reward 🎁',
-            subtitle: 'Open Moodeng to see it',
-            button: { title: 'Open Moodeng', url: DASHBOARD_URL }
-         }
+         card: { title: 'Your Moodeng reward 🎁', subtitle: 'Open Moodeng to see it', button: { title: 'Open Moodeng', url: DASHBOARD_URL } }
       });
       return result.ok
          ? `✅ Sent on Messenger to ${who} · by ${by}`
@@ -664,10 +627,7 @@ export const buildVoucherDigestKeyboard = (digest: VoucherDigest): TelegramInlin
 };
 
 // The after-state header of a decided claim's card.
-export const voucherStampHeader = (
-   decision: VoucherDecision,
-   claim: { full_name?: string | null; amount_php?: number | string | null }
-) => {
+export const voucherStampHeader = (decision: VoucherDecision, claim: { full_name?: string | null; amount_php?: number | string | null }) => {
    const name = claim.full_name?.trim() || 'They';
    return decision === 'sent'
       ? `🎟 VOUCHER SENT — ${name} got their ${pesoUsd(Number(claim.amount_php ?? 0))} food voucher`
@@ -696,13 +656,7 @@ const LOGO_URL = `${SITE_URL}/app-icons/icon-192.png`;
  * the button opens, so it doesn't read like phishing: the links go to Xoxo's plum.gift, a domain
  * borrowers don't know.
  */
-export const buildVoucherCodeEmail = (input: {
-   fullName: string;
-   amountPhp: number;
-   reward: string;
-   links: string[];
-   trackedLinks?: string[];
-}) => {
+export const buildVoucherCodeEmail = (input: { fullName: string; amountPhp: number; reward: string; links: string[]; trackedLinks?: string[] }) => {
    const firstName = input.fullName.trim().split(/\s+/)[0] || 'there';
    const reason = REWARD_REASONS[input.reward] ?? 'from Moodeng Credit';
    const amount = `₱${input.amountPhp}`;
@@ -797,8 +751,7 @@ export const voucherTrackingLines = (t: VoucherTracking): string[] => {
    return lines;
 };
 
-const TRACKING_COLUMNS =
-   'email_message_id, email_delivered_at, email_opened_at, email_bounced_at, voucher_clicked_at, received_at, receipt_issue_at';
+const TRACKING_COLUMNS = 'email_message_id, email_delivered_at, email_opened_at, email_bounced_at, voucher_clicked_at, received_at, receipt_issue_at';
 
 /**
  * Re-render the claim's cards as sent, with what's happened since (voucherTrackingLines). The refs
@@ -828,10 +781,7 @@ const markVoucherSentOnCards = async (supabase: SupabaseClient, claimId: string,
    const { data: refs } = await supabase.from('admin_message_refs').select('id, original_text').eq('kind', 'voucher').eq('ref_id', claimId);
    for (const ref of (refs ?? []) as { id: string; original_text: string | null }[]) {
       if (ref.original_text?.includes(summary)) continue;
-      await supabase
-         .from('admin_message_refs')
-         .update({ original_text: [ref.original_text, summary].filter(Boolean).join('\n') })
-         .eq('id', ref.id);
+      await supabase.from('admin_message_refs').update({ original_text: [ref.original_text, summary].filter(Boolean).join('\n') }).eq('id', ref.id);
    }
    await restampVoucherCard(supabase, claimId);
 };
@@ -839,10 +789,7 @@ const markVoucherSentOnCards = async (supabase: SupabaseClient, claimId: string,
 export type VoucherSeenStep = 'opened' | 'tapped' | 'bounced';
 
 /** The ping for the rewards group: card edits don't notify anyone, a new message does. */
-export const buildVoucherSeenMessage = (
-   step: VoucherSeenStep,
-   claim: { full_name?: string | null; amount_php?: number | string | null; email?: string | null }
-) => {
+export const buildVoucherSeenMessage = (step: VoucherSeenStep, claim: { full_name?: string | null; amount_php?: number | string | null; email?: string | null }) => {
    const name = claim.full_name?.trim() || 'The borrower';
    const amount = pesoUsd(Number(claim.amount_php ?? 0));
    if (step === 'opened') return `👀 ${name} opened their ${amount} voucher email`;
@@ -871,11 +818,7 @@ const pingVoucherSeen = async (supabase: SupabaseClient, claimId: string, step: 
          .eq('chat_id', String(chatId))
          .limit(1)
          .maybeSingle();
-      await sendTelegramMessage(
-         chatId,
-         buildVoucherSeenMessage(step, claim),
-         card?.message_id ? { replyToMessageId: Number(card.message_id) } : {}
-      );
+      await sendTelegramMessage(chatId, buildVoucherSeenMessage(step, claim), card?.message_id ? { replyToMessageId: Number(card.message_id) } : {});
    } catch (err) {
       console.error('voucher seen ping failed', claimId, step, err instanceof Error ? err.message : err);
    }
@@ -912,10 +855,7 @@ export const recordVoucherEmailEvent = async (supabase: SupabaseClient, type: st
 };
 
 /** A tap on the email's voucher button: the link to forward to, after stamping the first tap. */
-export const recordVoucherTap = async (
-   supabase: SupabaseClient,
-   codeId: string
-): Promise<{ url: string | null; restamp: Promise<unknown> | null }> => {
+export const recordVoucherTap = async (supabase: SupabaseClient, codeId: string): Promise<{ url: string | null; restamp: Promise<unknown> | null }> => {
    const { data: code } = await supabase.from('voucher_codes').select('code, claim_id').eq('id', codeId).maybeSingle();
    const url = typeof code?.code === 'string' && /^https?:\/\//i.test(code.code) ? code.code : null;
    if (!url || !code?.claim_id) return { url, restamp: null };
@@ -957,11 +897,7 @@ const claimEmail = (claim: any) => {
 
 const isGiftawayEnabled = async (supabase: SupabaseClient) => {
    const { data } = await supabase.from('telegram_bot_settings').select('value').eq('key', 'giftaway_enabled').maybeSingle();
-   return (
-      String(data?.value ?? '')
-         .trim()
-         .toLowerCase() === 'true'
-   );
+   return String(data?.value ?? '').trim().toLowerCase() === 'true';
 };
 
 /**
@@ -985,12 +921,7 @@ const sendViaGiftaway = async (supabase: SupabaseClient, claim: any, admin: stri
    });
    if (!order.ok) {
       console.error('giftaway order failed', claim.id, order.reason);
-      if (order.uncertain)
-         return {
-            ok: false,
-            retry: true,
-            summary: `Giftaway didn't answer (${order.reason}). Tap again — a retry finds the same order, never a second one.`
-         };
+      if (order.uncertain) return { ok: false, retry: true, summary: `Giftaway didn't answer (${order.reason}). Tap again — a retry finds the same order, never a second one.` };
       return null;
    }
 
@@ -1006,11 +937,7 @@ const sendViaGiftaway = async (supabase: SupabaseClient, claim: any, admin: stri
       .eq('status', 'pending')
       .select('id, full_name, amount_php')
       .maybeSingle();
-   if (!sent)
-      return {
-         ok: false,
-         summary: `Ordered on Giftaway (order ${order.orderId}), but the claim was already handled — check for a double send.`
-      };
+   if (!sent) return { ok: false, summary: `Ordered on Giftaway (order ${order.orderId}), but the claim was already handled — check for a double send.` };
    // Keep the eGift link with the claim: the dashboard shows it (Open my voucher) and admin sees who got what.
    const { error: codeError } = await supabase.from('voucher_codes').insert(
       order.urls.map((url) => ({
@@ -1037,16 +964,10 @@ const sendViaGiftaway = async (supabase: SupabaseClient, claim: any, admin: stri
          product: order.product,
          provider: 'giftaway'
       }),
-      {
-         what: `₱${amountPhp} ${order.product === 'Grab' ? 'Grab' : 'food'} voucher`,
-         sentTo: realEmail ? 'your phone (text) and email' : 'your phone (text)'
-      }
+      { what: `₱${amountPhp} ${order.product === 'Grab' ? 'Grab' : 'food'} voucher`, sentTo: realEmail ? 'your phone (text) and email' : 'your phone (text)' }
    );
    const to = [toPhilippineMobile(claim.mobile), realEmail].filter(Boolean).join(' + ');
-   const credits =
-      order.creditsLeft === null
-         ? ''
-         : ` · ${pesoUsd(order.creditsLeft.toFixed(2))} Giftaway credits left${order.creditsLeft < 500 ? ' ⚠️ top up soon' : ''}`;
+   const credits = order.creditsLeft === null ? '' : ` · ${pesoUsd(order.creditsLeft.toFixed(2))} Giftaway credits left${order.creditsLeft < 500 ? ' ⚠️ top up soon' : ''}`;
    const summary = `✅ ${pesoUsd(amountPhp)} ${order.product} eGift ordered on Giftaway (order ${order.orderId}) and sent by Giftaway to ${to} · by ${admin}${credits}\n${messengerOutcomeLine(told.messenger, told.whatsapp)}`;
    const stamp: CardStamp = { header: voucherStampHeader('sent', sent), detail: summary, by: admin };
    await markVoucherSentOnCards(supabase, claim.id, summary);
@@ -1105,14 +1026,7 @@ const sendViaBitrefill = async (supabase: SupabaseClient, claim: any, admin: str
    const told = await tellBorrower(
       supabase,
       facebook,
-      buildRewardSentMessage({
-         firstName: facebook?.firstName ?? null,
-         locale: facebook?.locale ?? 'en',
-         amountPhp,
-         reward: claim.reward,
-         links: [],
-         product: bought.product
-      }),
+      buildRewardSentMessage({ firstName: facebook?.firstName ?? null, locale: facebook?.locale ?? 'en', amountPhp, reward: claim.reward, links: [], product: bought.product }),
       { what: `₱${amountPhp} ${bought.product} voucher`, sentTo: 'your email' }
    );
    const summary = `✅ ${pesoUsd(amountPhp)} ${bought.product} voucher (${why}) bought on Bitrefill and emailed by Bitrefill to ${email} · by ${admin}\n${messengerOutcomeLine(told.messenger, told.whatsapp)}`;
@@ -1138,14 +1052,7 @@ export const sendVoucherCode = async (supabase: SupabaseClient, claimId: string,
    if (claim.bitrefill_invoice_id || claim.brand === 'grabmart') {
       const viaBitrefill = await sendViaBitrefill(supabase, claim, admin);
       if (viaBitrefill) return viaBitrefill;
-      return {
-         ok: false,
-         retry: true,
-         summary:
-            claim.brand === 'grabmart'
-               ? 'GrabMart needs Bitrefill (API key and a real email).'
-               : 'Bitrefill purchase in progress, but Bitrefill is not set up.'
-      };
+      return { ok: false, retry: true, summary: claim.brand === 'grabmart' ? 'GrabMart needs Bitrefill (API key and a real email).' : 'Bitrefill purchase in progress, but Bitrefill is not set up.' };
    }
 
    const { data, error } = await supabase.rpc('assign_voucher_codes', { p_claim_id: claimId, p_admin: admin });
@@ -1172,13 +1079,7 @@ export const sendVoucherCode = async (supabase: SupabaseClient, claimId: string,
    let emailMessageId: string | null = null;
    try {
       if (!email || isPlaceholderEmail(email)) throw new Error('no real email on the claim or account');
-      const message = buildVoucherCodeEmail({
-         fullName: String(data.full_name ?? ''),
-         amountPhp: Number(data.amount_php),
-         reward: String(data.reward),
-         links,
-         trackedLinks
-      });
+      const message = buildVoucherCodeEmail({ fullName: String(data.full_name ?? ''), amountPhp: Number(data.amount_php), reward: String(data.reward), links, trackedLinks });
       const sentEmail = (await sendEmail(email, message.subject, message.text, message.html)) as { id?: string } | null;
       emailMessageId = typeof sentEmail?.id === 'string' ? sentEmail.id : null;
    } catch (err) {
@@ -1196,13 +1097,7 @@ export const sendVoucherCode = async (supabase: SupabaseClient, claimId: string,
    const told = await tellBorrower(
       supabase,
       facebook,
-      buildRewardSentMessage({
-         firstName: facebook?.firstName ?? null,
-         locale: facebook?.locale ?? 'en',
-         amountPhp: Number(data.amount_php),
-         reward: String(data.reward),
-         links
-      }),
+      buildRewardSentMessage({ firstName: facebook?.firstName ?? null, locale: facebook?.locale ?? 'en', amountPhp: Number(data.amount_php), reward: String(data.reward), links }),
       { what: `${peso(data.amount_php)} food voucher`, sentTo: 'your email' }
    );
    const summary = `✅ ${pesoUsd(data.amount_php)} food voucher (${links.length} Xoxo link${links.length === 1 ? '' : 's'}) emailed to ${email} · by ${admin} · ${stock}\n${messengerOutcomeLine(told.messenger, told.whatsapp)}`;

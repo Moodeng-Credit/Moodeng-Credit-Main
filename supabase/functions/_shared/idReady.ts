@@ -3,7 +3,6 @@
 // what to do about each ❌. Reads only, except the two "🧪 Test gas" buttons: each sends a 0-USDC transfer
 // from the payout wallet to itself on that chain, which moves no money and proves the Openfort gas
 // sponsorship covers the chain (the bridge fails without it, because the wallet holds no gas coin).
-import { payoutTokenOf } from './idManualFunding.ts';
 import {
    balanceOf,
    BASE_CHAIN_ID,
@@ -16,6 +15,7 @@ import {
    pollOpenfortTx,
    sendFromPayoutWallet
 } from './idPayoutWallet.ts';
+import { payoutTokenOf } from './idManualFunding.ts';
 import { adminChatIds } from './idRepayments.ts';
 import { BASE_USDC, lifiQuoteToAmount } from './lifi.ts';
 import { callTelegramApi, sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
@@ -33,9 +33,7 @@ export type Check = { ok: boolean | null; label: string; fix?: string };
 
 /** "✅ label" / "❌ label\n   → fix" / "⚪ label" (unknown). Pure (idReady.test.ts). */
 export const checkLines = (checks: Check[]): string =>
-   checks
-      .map((c) => `${c.ok === true ? '✅' : c.ok === false ? '❌' : '⚪'} ${c.label}${c.ok !== true && c.fix ? `\n   → ${c.fix}` : ''}`)
-      .join('\n');
+   checks.map((c) => `${c.ok === true ? '✅' : c.ok === false ? '❌' : '⚪'} ${c.label}${c.ok !== true && c.fix ? `\n   → ${c.fix}` : ''}`).join('\n');
 
 /** The headline. Unknown checks don't count as failures. Pure. */
 export const readyHeadline = (checks: Check[]): string => {
@@ -145,9 +143,7 @@ export const readinessCard = async (svc: Svc): Promise<{ text: string; keyboard:
       const bal = await balanceOf(wallet.address).catch(() => null);
       checks.push({
          ok: bal ? true : null,
-         label: bal
-            ? `Payout wallet holds ${bal.usdc.toFixed(2)} USDC, ${bal.usdt.toFixed(2)} USDT on BNB Chain`
-            : 'Payout wallet balance: couldn’t read BNB Chain'
+         label: bal ? `Payout wallet holds ${bal.usdc.toFixed(2)} USDC, ${bal.usdt.toFixed(2)} USDT on BNB Chain` : 'Payout wallet balance: couldn’t read BNB Chain'
       });
    }
 
@@ -156,16 +152,11 @@ export const readinessCard = async (svc: Svc): Promise<{ text: string; keyboard:
    const rows = (users ?? []) as Array<{ walt_address: string | null; video_call_outcome: string | null }>;
    const approved = rows.filter((u) => u.video_call_outcome === 'approved');
    const withAddress = approved.filter((u) => !!u.walt_address).length;
-   const mustGive =
-      String(required ?? 'on')
-         .trim()
-         .toLowerCase() !== 'off';
+   const mustGive = String(required ?? 'on').trim().toLowerCase() !== 'off';
    checks.push({
       ok: approved.length === 0 ? null : withAddress === approved.length,
       label: `Borrowers: ${rows.length} Indonesian accounts, ${approved.length} approved, ${withAddress} of those with a Walt address`,
-      fix: mustGive
-         ? 'The bot asks for the address when they tap 💸 Ajukan.'
-         : 'The address is optional right now (id_walt_address_required = off).'
+      fix: mustGive ? 'The bot asks for the address when they tap 💸 Ajukan.' : 'The address is optional right now (id_walt_address_required = off).'
    });
    checks.push({
       ok: mustGive,
@@ -230,8 +221,7 @@ export const handleReadyCallback = async (
    query: { id: string; data?: string; message?: { chat: { id: number | string }; message_id: number } }
 ): Promise<boolean> => {
    if (!query.data?.startsWith(CB)) return false;
-   const answer = (text: string) =>
-      callTelegramApi('answerCallbackQuery', { callback_query_id: query.id, text: text.slice(0, 190) }).catch(() => undefined);
+   const answer = (text: string) => callTelegramApi('answerCallbackQuery', { callback_query_id: query.id, text: text.slice(0, 190) }).catch(() => undefined);
    const chatId = query.message?.chat.id;
    if (chatId == null || !(await adminChatIds(svc)).includes(String(chatId))) {
       await answer('Not allowed here.');
@@ -253,11 +243,7 @@ export const handleReadyCallback = async (
       await setSetting(svc, `${gasKey(chainId)}_started`, new Date().toISOString());
       await answer(`Testing gas on ${CHAIN_NAME[chainId]}… about 20 seconds.`);
       const res = await testGas(svc, chainId);
-      await setSetting(
-         svc,
-         gasKey(chainId),
-         `${res.ok ? 'ok' : 'failed'}|${new Date().toISOString()}|${res.ok ? '' : res.detail.replace(/\|/g, '/')}`
-      );
+      await setSetting(svc, gasKey(chainId), `${res.ok ? 'ok' : 'failed'}|${new Date().toISOString()}|${res.ok ? '' : res.detail.replace(/\|/g, '/')}`);
    } else if (kind === 'r') {
       await answer('Checking…');
    } else {

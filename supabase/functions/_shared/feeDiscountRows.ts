@@ -21,10 +21,7 @@ export async function loadFeeDiscounts(svc: Svc, loanIds: ReadonlyArray<unknown>
    if (!ids.length || !svc?.from) return out;
    try {
       for (let i = 0; i < ids.length; i += CHUNK) {
-         const { data, error } = await svc
-            .from('loan_fee_discounts')
-            .select('loan_id, amount, state')
-            .in('loan_id', ids.slice(i, i + CHUNK));
+         const { data, error } = await svc.from('loan_fee_discounts').select('loan_id, amount, state').in('loan_id', ids.slice(i, i + CHUNK));
          if (error) {
             console.warn('feeDiscountRows: could not read loan_fee_discounts', error.message ?? error);
             return new Map();
@@ -39,11 +36,7 @@ export async function loadFeeDiscounts(svc: Svc, loanIds: ReadonlyArray<unknown>
 }
 
 /** The rows with their discount merged on (by `key`, default the loan's `id`). Same objects when none has one. */
-export async function withFeeDiscounts<T extends object>(
-   svc: Svc,
-   rows: ReadonlyArray<T> | null | undefined,
-   key = 'id'
-): Promise<Array<T & FeeDiscountFields>> {
+export async function withFeeDiscounts<T extends object>(svc: Svc, rows: ReadonlyArray<T> | null | undefined, key = 'id'): Promise<Array<T & FeeDiscountFields>> {
    const list: Array<T & FeeDiscountFields> = [...(rows ?? [])];
    if (!list.length) return list;
    const found = await loadFeeDiscounts(
@@ -58,11 +51,7 @@ export async function withFeeDiscounts<T extends object>(
 }
 
 /** One row (or nothing) with its discount merged on. */
-export async function withFeeDiscount<T extends object>(
-   svc: Svc,
-   row: T | null | undefined,
-   key = 'id'
-): Promise<(T & FeeDiscountFields) | null> {
+export async function withFeeDiscount<T extends object>(svc: Svc, row: T | null | undefined, key = 'id'): Promise<(T & FeeDiscountFields) | null> {
    if (!row) return null;
    return (await withFeeDiscounts(svc, [row], key))[0] ?? row;
 }

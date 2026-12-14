@@ -16,9 +16,10 @@
 //
 // Switch: telegram_bot_settings.fb_profile_reject = 'off' (nothing happens), 'observe' (card only, no
 // reject), anything else / missing = reject. The Telegram card keeps ✅ Approve after all.
+
 import { sendAdminCard, stampDecisionCards } from './adminCards.ts';
-import { cancelUpcomingCall } from './callCancel.ts';
 import { postDiscord } from './discord.ts';
+import { cancelUpcomingCall } from './callCancel.ts';
 import { BORROWER_COLUMNS, type BorrowerRow, notifyBorrower, rejectFollowUpButtons, who } from './loanAccess.ts';
 import type { SendPulseContact } from './sendpulse.ts';
 import { testAccountRow } from './testAccount.ts';
@@ -55,16 +56,11 @@ const startsLower = (word: string) => {
 };
 
 /** Splits SendPulse's channel_data into first / last name (name alone → first word / the rest). */
-export const splitFacebookName = (
-   data: { name?: string | null; first_name?: string | null; last_name?: string | null } | null | undefined
-) => {
+export const splitFacebookName = (data: { name?: string | null; first_name?: string | null; last_name?: string | null } | null | undefined) => {
    const first = String(data?.first_name ?? '').trim();
    const last = String(data?.last_name ?? '').trim();
    if (first || last) return { first, last };
-   const words = String(data?.name ?? '')
-      .trim()
-      .split(/\s+/)
-      .filter(Boolean);
+   const words = String(data?.name ?? '').trim().split(/\s+/).filter(Boolean);
    return { first: words[0] ?? '', last: words.slice(1).join(' ') };
 };
 
@@ -114,21 +110,16 @@ export const graphPhotoUrl = async (contact: SendPulseContact | null): Promise<{
    const token = Deno.env.get('FACEBOOK_PAGE_TOKEN')?.trim();
    if (!psid || !token) return { url: null, error: !psid ? 'no_psid' : 'no_token' };
    try {
-      const res = await fetch(
-         `https://graph.facebook.com/v21.0/${encodeURIComponent(psid)}?fields=profile_pic&access_token=${encodeURIComponent(token)}`
-      );
+      const res = await fetch(`https://graph.facebook.com/v21.0/${encodeURIComponent(psid)}?fields=profile_pic&access_token=${encodeURIComponent(token)}`);
       const body = await res.json().catch(() => null);
       if (!res.ok) return { url: null, error: String(body?.error?.message ?? res.status).slice(0, 160) };
-      return {
-         url: typeof body?.profile_pic === 'string' ? body.profile_pic : null,
-         error: body?.profile_pic ? undefined : 'no_profile_pic'
-      };
+      return { url: typeof body?.profile_pic === 'string' ? body.profile_pic : null, error: body?.profile_pic ? undefined : 'no_profile_pic' };
    } catch (err) {
       return { url: null, error: err instanceof Error ? err.message : String(err) };
    }
 };
 
-const toHex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const toHex =(buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
 
 /** SHA-256 of the picture's bytes, or null if it can't be downloaded. */
 export const photoHash = async (url: string): Promise<{ hash: string; bytes: number } | null> => {
@@ -162,11 +153,7 @@ export type ProfileCheck = {
 };
 
 /** Runs every check and saves their picture hash. Never throws. */
-export const checkFacebookProfile = async (
-   svc: SupabaseClient,
-   userId: string,
-   contact: SendPulseContact | null
-): Promise<ProfileCheck> => {
+export const checkFacebookProfile = async (svc: SupabaseClient, userId: string, contact: SendPulseContact | null): Promise<ProfileCheck> => {
    const { first, last } = splitFacebookName(contact?.channel_data);
    const flags = nameFlags(first, last);
    let photoUrl = contactPhotoUrl(contact);
@@ -206,9 +193,7 @@ export const checkFacebookProfile = async (
 export const loadRejectMode = async (svc: SupabaseClient): Promise<FbRejectMode> => {
    try {
       const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'fb_profile_reject').maybeSingle();
-      const v = String(data?.value ?? '')
-         .trim()
-         .toLowerCase();
+      const v = String(data?.value ?? '').trim().toLowerCase();
       return v === 'off' || v === 'false' ? 'off' : v === 'observe' ? 'observe' : 'reject';
    } catch {
       return 'reject';
@@ -246,10 +231,7 @@ export const autoRejectForFacebookProfile = async (
 
       if (mode === 'observe') {
          const text = `👀 Facebook profile check (observe only, not rejected) — ${who(user)}\n${nameLine}\nWould reject: ${reasons}`;
-         if (chat)
-            await sendAdminCard(svc, chat, { kind: 'loan_access', refId: userId, text, keyboard: testAccountRow(userId) }).catch(
-               () => null
-            );
+         if (chat) await sendAdminCard(svc, chat, { kind: 'loan_access', refId: userId, text, keyboard: testAccountRow(userId) }).catch(() => null);
          return false;
       }
 
@@ -272,13 +254,7 @@ export const autoRejectForFacebookProfile = async (
          .eq('status', 'pending');
 
       // Any card already about them shows the reject; then the auto-reject card with the undo buttons.
-      await stampDecisionCards(
-         svc,
-         'loan_access',
-         userId,
-         { header: `🚫 AUTO-REJECTED — ${reasons}`, by: 'auto (Facebook profile)' },
-         { final: false }
-      );
+      await stampDecisionCards(svc, 'loan_access', userId, { header: `🚫 AUTO-REJECTED — ${reasons}`, by: 'auto (Facebook profile)' }, { final: false });
       const text = [
          `🚫 AUTO-REJECTED (Facebook profile) — ${who(borrower)}`,
          nameLine,
@@ -286,8 +262,8 @@ export const autoRejectForFacebookProfile = async (
          `They were sent the "other lenders" message. Wrong call? Tap ✅ Approve after all.`
       ].join('\n');
       if (chat) {
-         await sendAdminCard(svc, chat, { kind: 'loan_access', refId: userId, text, keyboard: rejectFollowUpButtons(userId) }).catch(
-            (err: unknown) => console.error('facebookProfileCheck: telegram card failed', err instanceof Error ? err.message : err)
+         await sendAdminCard(svc, chat, { kind: 'loan_access', refId: userId, text, keyboard: rejectFollowUpButtons(userId) }).catch((err: unknown) =>
+            console.error('facebookProfileCheck: telegram card failed', err instanceof Error ? err.message : err)
          );
       }
       await postDiscord({ content: text }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }).catch(() => null);

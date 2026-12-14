@@ -22,12 +22,7 @@ const json = (body: unknown, status = 200) =>
 
 const UUID = /^[0-9a-f-]{36}$/i;
 // The borrower app (same fallback chain as _shared/loanAccess.ts SITE_URL, without pulling that module in).
-const SITE_URL = (
-   Deno.env.get('VITE_SITE_URL') ??
-   Deno.env.get('MOODENG_APP_URL') ??
-   Deno.env.get('SITE_URL') ??
-   'https://moodeng.app'
-).replace(/\/$/, '');
+const SITE_URL = (Deno.env.get('VITE_SITE_URL') ?? Deno.env.get('MOODENG_APP_URL') ?? Deno.env.get('SITE_URL') ?? 'https://moodeng.app').replace(/\/$/, '');
 
 serve(async (req) => {
    if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });

@@ -10,6 +10,7 @@
 //                                    does not list it among standby events.
 // As of 2026-12-14 our app is subscribed to messages, messaging_handovers and standby only, so only typed
 // codes reach it. The referral shapes are parsed here so nothing else has to change when that is widened.
+
 import { extractMessengerCodes } from './messengerCodes.ts';
 import { META_PAGE_ID } from './metaMessenger.ts';
 
@@ -90,27 +91,9 @@ export const parseMetaWebhook = (body: unknown, now = Date.now()): MetaInboundEv
                // A message can carry the link's referral too; the typed text is what Meta lets us read back.
                const codes = extractMessengerCodes(text);
                if (!text && !ref) continue;
-               out.push({
-                  lane,
-                  kind: 'message',
-                  psid,
-                  mid: str(message.mid),
-                  text,
-                  ref,
-                  codes: codes.length ? codes : extractMessengerCodes(ref),
-                  at
-               });
+               out.push({ lane, kind: 'message', psid, mid: str(message.mid), text, ref, codes: codes.length ? codes : extractMessengerCodes(ref), at });
             } else if (ref) {
-               out.push({
-                  lane,
-                  kind: postback ? 'postback' : 'referral',
-                  psid,
-                  mid: null,
-                  text: null,
-                  ref,
-                  codes: extractMessengerCodes(ref),
-                  at
-               });
+               out.push({ lane, kind: postback ? 'postback' : 'referral', psid, mid: null, text: null, ref, codes: extractMessengerCodes(ref), at });
             }
             if (out.length >= MAX_EVENTS) return out;
          }

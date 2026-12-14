@@ -58,9 +58,7 @@ const textResponse = (body: string, status = 200) => new Response(body, { status
 
 const hasValidSignature = async (rawBody: string, header: string | null): Promise<boolean> => {
    if (!APP_SECRET || !header?.startsWith('sha256=')) return false;
-   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(APP_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, [
-      'sign'
-   ]);
+   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(APP_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
    const mac = new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(rawBody)));
    const expected = Array.from(mac, (b) => b.toString(16).padStart(2, '0')).join('');
    const presented = header.slice('sha256='.length).toLowerCase();
@@ -137,7 +135,8 @@ serve(async (req) => {
       return jsonResponse({ ok: true });
    }
 
-   const messages = payload.entry?.flatMap((entry) => entry.changes?.flatMap((change) => change.value?.messages ?? []) ?? []) ?? [];
+   const messages =
+      payload.entry?.flatMap((entry) => entry.changes?.flatMap((change) => change.value?.messages ?? []) ?? []) ?? [];
 
    if (messages.length === 0) {
       // Status updates (sent/delivered/read) and other non-message events land here — nothing to

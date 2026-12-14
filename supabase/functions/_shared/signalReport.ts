@@ -41,15 +41,7 @@ const decided = (r: SignalRow) => r.outcome !== 'not_due';
 const missed = (r: SignalRow) => r.outcome === 'just_after' || r.outcome === 'late' || r.outcome === 'unpaid';
 const pct = (n: number, d: number) => (d ? Math.round((n / d) * 100) : 0);
 
-export type GroupStat = {
-   label: string;
-   finished: number;
-   onTimePct: number;
-   missed: number;
-   unpaid: number;
-   fast: number;
-   mark: '▲' | '▼' | '';
-};
+export type GroupStat = { label: string; finished: number; onTimePct: number; missed: number; unpaid: number; fast: number; mark: '▲' | '▼' | '' };
 
 /** Per signal, its groups with finished loans: on-time rate, misses, unpaid, fast repays and a mark. Pure. */
 export const signalStats = (rows: SignalRow[]) => {
@@ -66,11 +58,7 @@ export const signalStats = (rows: SignalRow[]) => {
          .map(([label, list]) => {
             const onTimePct = pct(list.filter((r) => r.outcome === 'on_time').length, list.length);
             const mark: GroupStat['mark'] =
-               list.length >= MIN_GROUP && onTimePct >= overall + MARK_GAP
-                  ? '▲'
-                  : list.length >= MIN_GROUP && onTimePct <= overall - MARK_GAP
-                    ? '▼'
-                    : '';
+               list.length >= MIN_GROUP && onTimePct >= overall + MARK_GAP ? '▲' : list.length >= MIN_GROUP && onTimePct <= overall - MARK_GAP ? '▼' : '';
             return {
                label,
                finished: list.length,
@@ -92,10 +80,7 @@ export const signalStats = (rows: SignalRow[]) => {
  * average it predicted vs the share actually repaid on time. Null when no finished loan had one. Pure.
  */
 export const aiCalibration = (rows: SignalRow[]) => {
-   const withPct = rows
-      .filter(decided)
-      .map((r) => ({ r, pct: Number(r.signals?.ai_chance_pct) }))
-      .filter((x) => Number.isFinite(x.pct) && x.pct > 0);
+   const withPct = rows.filter(decided).map((r) => ({ r, pct: Number(r.signals?.ai_chance_pct) })).filter((x) => Number.isFinite(x.pct) && x.pct > 0);
    if (!withPct.length) return null;
    const predicted = Math.round(withPct.reduce((a, x) => a + x.pct, 0) / withPct.length);
    const actual = pct(withPct.filter((x) => x.r.outcome === 'on_time').length, withPct.length);
@@ -122,10 +107,7 @@ export const aiCostLines = (s: AiCostSummary | null | undefined): string[] => {
    return [
       `💸 AI costs, last ${s.days} days: ${usd(Number(s.total_usd))} over ${s.calls} calls.`,
       `   Pre-screening ${usd(Number(s.prescreen_usd))} for ${s.prescreens}${each(Number(s.prescreen_usd), s.prescreens)} · proof of income ${usd(Number(s.income_usd))} for ${s.income_docs}${each(Number(s.income_usd), s.income_docs)}`,
-      `   Biggest: ${s.features
-         .slice(0, 3)
-         .map((f) => `${f.feature} ${usd(Number(f.usd))}`)
-         .join(', ')}`
+      `   Biggest: ${s.features.slice(0, 3).map((f) => `${f.feature} ${usd(Number(f.usd))}`).join(', ')}`
    ];
 };
 
@@ -153,17 +135,11 @@ export const buildSignalReport = (rows: SignalRow[]): string => {
    // A signal where every finished loan is in the same group can't show anything yet: one line for those.
    const comparable = groups.filter((g) => g.stats.length > 1);
    const notYet = groups.filter((g) => g.stats.length === 1);
-   if (notYet.length)
-      lines.push(
-         '',
-         `Not comparable yet (every finished loan in one group): ${notYet.map((g) => `${g.name} (${g.stats[0].label})`).join(', ')}.`
-      );
+   if (notYet.length) lines.push('', `Not comparable yet (every finished loan in one group): ${notYet.map((g) => `${g.name} (${g.stats[0].label})`).join(', ')}.`);
    for (const g of comparable) {
       lines.push('', `${g.name}`);
       for (const s of g.stats) {
-         const extra = [s.missed ? `${s.missed} missed` : null, s.unpaid ? `${s.unpaid} unpaid` : null, s.fast ? `${s.fast} fast` : null]
-            .filter(Boolean)
-            .join(', ');
+         const extra = [s.missed ? `${s.missed} missed` : null, s.unpaid ? `${s.unpaid} unpaid` : null, s.fast ? `${s.fast} fast` : null].filter(Boolean).join(', ');
          lines.push(`${s.mark ? `${s.mark} ` : '• '}${s.label}: ${s.finished} · ${s.onTimePct}% on time${extra ? ` (${extra})` : ''}`);
       }
    }

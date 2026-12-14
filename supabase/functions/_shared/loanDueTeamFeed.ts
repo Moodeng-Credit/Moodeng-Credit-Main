@@ -1,11 +1,12 @@
 // Team-facing side of "loans due": which timezone each borrower is in, and a post to the operator
 // team group when a loan is due today or has gone overdue. The borrower reminders alone left the
 // team blind: nobody but the borrower was told a repayment was due.
-import { postDiscord } from './discord.ts';
+
 import { feeDiscountTeamNote } from './feeDiscountAmount.ts';
-import { idFlag } from './idTrack.ts';
+import { postDiscord } from './discord.ts';
 import { formatDeadlineForTeam, formatPastDueForTeam, isUsableTimezone, loanTimezone, pastDueAt, resolveTimezone } from './loanDeadline.ts';
 import { sendTelegramMessage } from './telegram.ts';
+import { idFlag } from './idTrack.ts';
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
@@ -86,10 +87,7 @@ export const loadBorrowerTimezones = async (supabase: SupabaseClient, userIds: s
       const rows = loginsByUser.get(id) ?? [];
       const country = pickCountry(rows);
       const latest = rows.find((login) => login.country_iso && !login.is_hosting)?.country_iso ?? null;
-      zones.set(
-         id,
-         resolveTimezone(isUsableTimezone(row?.timezone) ? row?.timezone : row?.video_call_timezone, country, new Date(), latest)
-      );
+      zones.set(id, resolveTimezone(isUsableTimezone(row?.timezone) ? row?.timezone : row?.video_call_timezone, country, new Date(), latest));
    }
    return zones;
 };
@@ -105,11 +103,7 @@ const dollars = (amount: number) => `$${amount.toFixed(2)}`;
  * What's owed, spelled out so a partly repaid loan doesn't read like the wrong amount:
  * "$5.00 left of $20.00 (borrowed $15.00, $15.00 paid so far)" or "$20.00 (borrowed $15.00)".
  */
-export const describeOwed = (loan: {
-   loan_amount: number | null;
-   total_repayment_amount: number | null;
-   repaid_amount?: number | null;
-}) => {
+export const describeOwed = (loan: { loan_amount: number | null; total_repayment_amount: number | null; repaid_amount?: number | null }) => {
    // A loan with a fee discount shows both sides (what the borrower pays + the reserve's top-up).
    const bothSides = feeDiscountTeamNote(loan);
    const total = Number(loan.total_repayment_amount ?? 0);
@@ -150,10 +144,7 @@ export const postDueTeamFeed = async (
       const { data: sent, error: sentError } = await supabase
          .from('loan_notifications')
          .select('loan_id')
-         .in(
-            'loan_id',
-            loans.map((loan) => loan.id)
-         )
+         .in('loan_id', loans.map((loan) => loan.id))
          .eq('notification_type', kind);
       if (sentError) throw new Error(sentError.message);
       const alreadySent = new Set(((sent ?? []) as Array<{ loan_id: string }>).map((row) => row.loan_id));
@@ -173,7 +164,7 @@ export const postDueTeamFeed = async (
       const lines = pending.slice(0, MAX_LINES).map((loan) => {
          const zone = loanTimezone(loan, zones.get(loan.borrower_user_id as string) ?? resolveTimezone(null, null));
          const borrower = `${idFlag(loan.market)}${usernames.get(loan.borrower_user_id as string) ?? 'someone'}`;
-         const lender = loan.lender_user_id ? (lenderNames.get(loan.lender_user_id) ?? 'unknown') : 'unknown';
+         const lender = loan.lender_user_id ? lenderNames.get(loan.lender_user_id) ?? 'unknown' : 'unknown';
          const owed = describeOwed(loan);
          // "Overdue from" is the real moment the app calls it past due (the later of the end of their due
          // day and due date + 24h), not 11:59 PM, which for Manila is 8 hours early.
@@ -195,9 +186,9 @@ export const postDueTeamFeed = async (
       await sendTelegramMessage(chatId, text);
       await postDiscord({ content: text }, { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] });
 
-      const { error: recordError } = await supabase
-         .from('loan_notifications')
-         .insert(pending.map((loan) => ({ loan_id: loan.id, user_id: loan.borrower_user_id, notification_type: kind })));
+      const { error: recordError } = await supabase.from('loan_notifications').insert(
+         pending.map((loan) => ({ loan_id: loan.id, user_id: loan.borrower_user_id, notification_type: kind }))
+      );
       if (recordError) console.error('due team feed: could not record', recordError.message);
       return pending.length;
    } catch (error) {

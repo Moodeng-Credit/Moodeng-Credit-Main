@@ -9,24 +9,14 @@ const svc = (row: unknown, error: unknown = null) =>
 
 Deno.test('the gate read: closed when not deployed or no such table; open / unreadable → not closed', async () => {
    assertEquals(await approvalGateClosed(svc({ functions_deployed_at: null })), true);
-   assertEquals(
-      await approvalGateClosed(svc(null, { code: 'PGRST205', message: "Could not find the table 'public.ladder_deploy_state'" })),
-      true
-   );
+   assertEquals(await approvalGateClosed(svc(null, { code: 'PGRST205', message: "Could not find the table 'public.ladder_deploy_state'" })), true);
    assertEquals(await approvalGateClosed(svc({ functions_deployed_at: '2026-12-01T00:00:00Z' })), false);
    assertEquals(await approvalGateClosed(svc(null, { code: 'XX000', message: 'boom' })), false);
 });
 
-Deno.test("closed: both approved texts become staging's, byte for byte", async () => {
+Deno.test('closed: both approved texts become staging\'s, byte for byte', async () => {
    const src = await Deno.readTextFile(new URL('./loanAccess.ts', import.meta.url));
-   const stg = await new Deno.Command('git', {
-      args: ['show', 'origin/staging:supabase/functions/_shared/loanAccess.ts'],
-      stdout: 'piped',
-      stderr: 'null'
-   })
-      .output()
-      .then((o) => new TextDecoder().decode(o.stdout))
-      .catch(() => '');
+   const stg = await new Deno.Command('git', { args: ['show', 'origin/staging:supabase/functions/_shared/loanAccess.ts'], stdout: 'piped', stderr: 'null' }).output().then((o) => new TextDecoder().decode(o.stdout)).catch(() => '');
    const bodies = [...src.matchAll(/body: '(Great meeting you! Tap to request your first loan[^']*)'/g)].map((m) => m[1]);
    assertEquals(bodies.length, 2);
    for (const b of bodies) {

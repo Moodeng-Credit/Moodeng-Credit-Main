@@ -97,7 +97,9 @@ const statsFor = (lenderId: string, borrowerUserId: string | null | undefined, l
    const amounts = funded.map((loan) => toAmount(loan.loan_amount)).filter((amount) => amount > 0);
    const avgAmount = amounts.length ? amounts.reduce((sum, amount) => sum + amount, 0) / amounts.length : 0;
 
-   const fundedDates = funded.map((loan) => daysSince(loan.funded_at)).filter((days): days is number => days !== null);
+   const fundedDates = funded
+      .map((loan) => daysSince(loan.funded_at))
+      .filter((days): days is number => days !== null);
    const lastFundedDays = fundedDates.length ? Math.min(...fundedDates) : null;
 
    return {
@@ -134,7 +136,8 @@ const scoreLender = (lender: LenderRow, stats: LenderStats, requestAmount: numbe
 
    if (stats.fundedCount > 0) {
       const usual = `💵 usually lends ~$${stats.avgAmount.toFixed(0)}`;
-      const withinRange = requestAmount > 0 && stats.avgAmount > 0 && Math.abs(stats.avgAmount - requestAmount) <= requestAmount * 0.5;
+      const withinRange =
+         requestAmount > 0 && stats.avgAmount > 0 && Math.abs(stats.avgAmount - requestAmount) <= requestAmount * 0.5;
       if (withinRange) {
          score += 20;
          tags.push(`${usual} (good fit)`);
@@ -159,7 +162,12 @@ const scoreLender = (lender: LenderRow, stats: LenderStats, requestAmount: numbe
    return { score, tags };
 };
 
-export const rankLenders = (loan: LoanForMatch, lenders: LenderRow[], loans: LenderLoan[], limit = 5): RankedLender[] => {
+export const rankLenders = (
+   loan: LoanForMatch,
+   lenders: LenderRow[],
+   loans: LenderLoan[],
+   limit = 5
+): RankedLender[] => {
    const requestAmount = toAmount(loan.loan_amount);
 
    return lenders

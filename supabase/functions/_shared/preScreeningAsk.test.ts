@@ -2,15 +2,10 @@ import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import {
    autoAskThreshold,
-   autoDeclineDue,
-   autoGoodBar,
    bangkokHour,
    borrowerDaytime,
    cleanQuestions,
-   costsWhy,
    draftText,
-   earlierRounds,
-   gradeWarnings,
    isWaitingForReply,
    messengerText,
    needsNudge,
@@ -18,13 +13,18 @@ import {
    parseAskPrompt,
    plainRedFlags,
    reminderState,
-   shouldAskAgain,
    shouldAutoGood,
    splitTyped,
    teamDaytime,
    toAnswerRead,
    toRedFlags,
-   waitingOnThem
+   waitingOnThem,
+   autoDeclineDue,
+   costsWhy,
+   gradeWarnings,
+   autoGoodBar,
+   shouldAskAgain,
+   earlierRounds,
 } from './preScreeningAsk.ts';
 
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
@@ -149,18 +149,7 @@ Deno.test('red flags: plain ones and the AI list', () => {
 
 Deno.test('auto-decline: high medical costs, AI-graded, answers add up, 2h after grading, no team decision', () => {
    const now = Date.parse('2026-11-21T12:00:00Z');
-   const high = {
-      has_problem: true,
-      who: 'mother',
-      condition: 'dialysis',
-      loan_for: 'ongoing' as const,
-      chronic: true,
-      size: 'large' as const,
-      severity: 'high' as const,
-      future_php_month: 10000,
-      income_share: 0.67,
-      note: ''
-   };
+   const high = { has_problem: true, who: 'mother', condition: 'dialysis', loan_for: 'ongoing' as const, chronic: true, size: 'large' as const, severity: 'high' as const, future_php_month: 10000, income_share: 0.67, note: '' };
    const row = { status: 'graded', user_id: 'u1', graded_at: '2026-11-21T09:30:00Z', medical: high };
    assertEquals(autoDeclineDue(row, now), true);
    assertEquals(autoDeclineDue({ ...row, graded_at: '2026-11-21T10:30:00Z' }, now), false); // only 1.5h

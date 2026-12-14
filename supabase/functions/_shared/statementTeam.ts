@@ -43,28 +43,18 @@ const peso = (n: number | null | undefined) => `₱${Math.max(0, Math.round(Numb
 export const statementTeamLine = (row: StatementRow | null, fresh: boolean): string => {
    if (!row || !fresh) return '🧾 no fresh statement (old app)';
    // They gave files but our read kept failing (outage): not "no statement", the files are waiting for a person.
-   if (row.status === 'no_statement' && Array.isArray(row.problems) && row.problems.includes('read_failed'))
-      return STATEMENT_COULD_NOT_CHECK;
+   if (row.status === 'no_statement' && Array.isArray(row.problems) && row.problems.includes('read_failed')) return STATEMENT_COULD_NOT_CHECK;
    if (row.status === 'no_statement' || row.status === 'alternative') {
       return `🧾 no statement — ${ALT_WORDS[row.alternative ?? 'none'] ?? 'none'}`;
    }
    const head = row.status === 'complete' ? '🧾 30 days' : row.status === 'partial' ? '🧾 partial' : '🧾 not finished';
    const bet = `betting ${peso(row.bet_total_php)}${(row.bet_days ?? 0) > 0 ? ` on ${row.bet_days} days` : ''}`;
-   const parts = [
-      `${head}: ${peso(row.income_in_php)} in`,
-      `${Math.min(30, row.days_covered ?? 0)}/30 days`,
-      bet,
-      `other lenders ${peso(row.lender_out_php)}`
-   ];
+   const parts = [`${head}: ${peso(row.income_in_php)} in`, `${Math.min(30, row.days_covered ?? 0)}/30 days`, bet, `other lenders ${peso(row.lender_out_php)}`];
    const suffix: string[] = [];
    if (row.unlock === 'standard') suffix.push('🔒 opened with the standard password');
-   else if (row.unlock === 'typed')
-      suffix.push(
-         row.unlock_surname_match === false ? '🔒 password typed by borrower (not their surname)' : '🔒 password typed by borrower'
-      );
+   else if (row.unlock === 'typed') suffix.push(row.unlock_surname_match === false ? '🔒 password typed by borrower (not their surname)' : '🔒 password typed by borrower');
    else if (row.unlock === 'failed') suffix.push('🔒 could not open');
-   if (row.holder_match === false)
-      suffix.push(row.holder_said_mine ? '⚠️ other name on it (they say it is theirs)' : '⚠️ other name on it');
+   if (row.holder_match === false) suffix.push(row.holder_said_mine ? '⚠️ other name on it (they say it is theirs)' : '⚠️ other name on it');
    if (row.route === 'photo') suffix.push('photo of a screen');
    if (row.page_capped) suffix.push('long PDF: not every page read for amounts, all pages checked for gambling names');
    return [...parts, ...suffix].join(' · ');
@@ -82,8 +72,7 @@ export const statementEligOf = (row: StatementRow | null, fresh: boolean): State
 /** The reasons it adds (never a reject; a person decides). Pure. */
 export const statementReasons = (s: StatementElig | null | undefined): string[] => {
    if (!s) return [];
-   if (!s.fresh || s.status !== 'complete')
-      return [s.fresh && s.status === 'partial' ? 'only a partial 30-day history' : 'no fresh 30-day history'];
+   if (!s.fresh || s.status !== 'complete') return [s.fresh && s.status === 'partial' ? 'only a partial 30-day history' : 'no fresh 30-day history'];
    const out: string[] = [];
    if (s.betHold) out.push('betting over the line in their history');
    else if (s.betTotal > 0) out.push('betting in their history');
@@ -94,13 +83,7 @@ export const statementReasons = (s: StatementElig | null | undefined): string[] 
 // ── loaders (service role) ───────────────────────────────────────────────────────────────────────────────
 // deno-lint-ignore no-explicit-any
 type Svc = any;
-export type RequestStatement = {
-   required: boolean;
-   fresh: boolean;
-   row: StatementRow | null;
-   line: string | null;
-   elig: StatementElig | null;
-};
+export type RequestStatement = { required: boolean; fresh: boolean; row: StatementRow | null; line: string | null; elig: StatementElig | null };
 const NONE: RequestStatement = { required: false, fresh: false, row: null, line: null, elig: null };
 
 /** The team line when the switch is on for this borrower but their statement could not be read. */
@@ -123,15 +106,10 @@ const COULD_NOT_CHECK: RequestStatement = {
  */
 export const statementSwitchOnFor = async (svc: Svc, userId: string | null): Promise<boolean> => {
    try {
-      const { data, error } = await svc
-         .from('telegram_bot_settings')
-         .select('key, value')
-         .in('key', ['statement_required', 'statement_test_users']);
+      const { data, error } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['statement_required', 'statement_test_users']);
       if (error || !Array.isArray(data)) return true;
       const get = (k: string) => (data as Array<{ key?: string; value?: unknown }>).find((r) => r.key === k)?.value;
-      const mode = String(get('statement_required') ?? 'off')
-         .trim()
-         .toLowerCase();
+      const mode = String(get('statement_required') ?? 'off').trim().toLowerCase();
       if (mode === 'on') return true;
       if (mode !== 'test') return false;
       try {
@@ -160,8 +138,7 @@ export const statementForRequest = async (svc: Svc, userId: string | null, loanI
    try {
       const { data, error } = await svc.rpc('statement_link_loan', { p_user: userId, p_loan: loanId });
       if (error) return await couldNot(error.message ?? String(error));
-      if (!data || typeof data !== 'object' || typeof (data as { required?: unknown }).required !== 'boolean')
-         return await couldNot('unexpected answer');
+      if (!data || typeof data !== 'object' || typeof (data as { required?: unknown }).required !== 'boolean') return await couldNot('unexpected answer');
       if (data.required !== true) return NONE;
       const row = (data.statement ?? null) as StatementRow | null;
       const fresh = data.fresh === true;
@@ -175,15 +152,11 @@ export const statementForRequest = async (svc: Svc, userId: string | null, loanI
 export const statementForPreScreening = async (svc: Svc, preScreeningId: string): Promise<string | null> => {
    try {
       const { data: mode } = await svc.from('telegram_bot_settings').select('value').eq('key', 'statement_required').maybeSingle();
-      const v = String((mode as { value?: string } | null)?.value ?? 'off')
-         .trim()
-         .toLowerCase();
+      const v = String((mode as { value?: string } | null)?.value ?? 'off').trim().toLowerCase();
       if (v !== 'on' && v !== 'test') return null;
       const { data, error } = await svc
          .from('borrower_statements')
-         .select(
-            'status, income_in_php, days_covered, bet_total_php, bet_days, bet_hold, lender_out_php, holder_match, holder_said_mine, unlock, unlock_surname_match, route, alternative, page_capped, submitted_at, problems'
-         )
+         .select('status, income_in_php, days_covered, bet_total_php, bet_days, bet_hold, lender_out_php, holder_match, holder_said_mine, unlock, unlock_surname_match, route, alternative, page_capped, submitted_at, problems')
          .eq('pre_screening_id', preScreeningId)
          .neq('status', 'open')
          .order('submitted_at', { ascending: false })

@@ -1,5 +1,4 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
-
 import { paydayGapLines, perCutoffPhp } from './paydayGap.ts';
 
 const base = {
@@ -38,21 +37,9 @@ Deno.test('payday gap: small payment against pay is fine', () => {
 });
 
 Deno.test('perCutoffPhp: half-month payslip as is, monthly split in two, non-PHP none', () => {
-   assertEquals(
-      perCutoffPhp({ extracted: { doc_type: 'payslip', currency: 'PHP' }, metrics: { net_pay: 7000, months_covered: 0.49 } }),
-      7000
-   );
-   assertEquals(
-      perCutoffPhp({ extracted: { doc_type: 'payslip', currency: 'PHP' }, metrics: { net_pay: 20000, months_covered: 1 } }),
-      10000
-   );
-   assertEquals(
-      perCutoffPhp({ extracted: { doc_type: 'gcash_history', currency: 'PHP' }, metrics: { regular_deposits: [{ amount: 9000 }] } }),
-      4500
-   );
-   assertEquals(
-      perCutoffPhp({ extracted: { doc_type: 'payslip', currency: 'IDR' }, metrics: { net_pay: 3000000, months_covered: 1 } }),
-      null
-   );
+   assertEquals(perCutoffPhp({ extracted: { doc_type: 'payslip', currency: 'PHP' }, metrics: { net_pay: 7000, months_covered: 0.49 } }), 7000);
+   assertEquals(perCutoffPhp({ extracted: { doc_type: 'payslip', currency: 'PHP' }, metrics: { net_pay: 20000, months_covered: 1 } }), 10000);
+   assertEquals(perCutoffPhp({ extracted: { doc_type: 'gcash_history', currency: 'PHP' }, metrics: { regular_deposits: [{ amount: 9000 }] } }), 4500);
+   assertEquals(perCutoffPhp({ extracted: { doc_type: 'payslip', currency: 'IDR' }, metrics: { net_pay: 3000000, months_covered: 1 } }), null);
    assertEquals(perCutoffPhp(null), null);
 });

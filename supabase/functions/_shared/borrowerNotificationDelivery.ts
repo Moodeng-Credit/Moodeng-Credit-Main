@@ -1,6 +1,4 @@
 import { sendEmail } from './email.ts';
-import { remainingIdr } from './fxRates.ts';
-import { type IdEvent, sendIdTelegramTo } from './idTrack.ts';
 import {
    buildLoanNotificationEmail,
    buildLoanNotificationTelegram,
@@ -12,6 +10,7 @@ import {
 } from './loanNotifications.ts';
 import { CASH_OUT_BUTTON, type CashOutLang, cashOutQuestion } from './messengerCashOutHelp.ts';
 import { sendPushToUser } from './pushDelivery.ts';
+import { buildRepayRewardLine } from './repayReward.ts';
 import {
    buildDuePushPayload,
    buildFundedPushPayload,
@@ -20,9 +19,10 @@ import {
    type PushLocale,
    type PushPayload
 } from './pushMessages.ts';
-import { buildRepayRewardLine } from './repayReward.ts';
 import { type MessengerCard, sendMessengerMessage, sendWhatsAppTemplate, type WhatsAppTemplate } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
+import { remainingIdr } from './fxRates.ts';
+import { type IdEvent, sendIdTelegramTo } from './idTrack.ts';
 
 // WhatsApp reminders: the Meta-approved Utility templates (created in SendPulse → WhatsApp bot →
 // Templates). Every template takes the same three body variables: {{1}} name, {{2}} amount in USDC,
@@ -150,8 +150,7 @@ export const buildMessengerContent = (
       // Then "How will you cash out?" as its own message; the answer is handled in messengerCashOutHelp.ts.
       // Not for Indonesia (cashOut null) or Walt loans: their money isn't turned into pesos.
       const followUpText = loan.funding_method === 'walt_manual' || !cashOut ? undefined : cashOutQuestion(cashOut, firstLoan);
-      const repay =
-         toNumber(loan.total_repayment_amount) > 0 ? `Repay ${formatUsdcAmount(loan.total_repayment_amount)} USDC` : 'Repay on time';
+      const repay = toNumber(loan.total_repayment_amount) > 0 ? `Repay ${formatUsdcAmount(loan.total_repayment_amount)} USDC` : 'Repay on time';
       if (firstLoan) {
          return {
             text:
@@ -171,11 +170,7 @@ export const buildMessengerContent = (
          text:
             `🎉 Great news, your loan is funded! ${formatUsdcAmount(loan.loan_amount)} USDC (on Base) has been sent to your wallet.\n\n` +
             `${repay}${due ? ` by ${due}` : ''} to build your repayment record. Tip: borrow your full limit and pay on time, and your limit can grow.`,
-         card: {
-            title: 'Your loan is funded',
-            button: { title: 'Open Moodeng', url: dashboardUrl ?? 'https://moodeng.app' },
-            moreButtons: [CASH_OUT_BUTTON]
-         },
+         card: { title: 'Your loan is funded', button: { title: 'Open Moodeng', url: dashboardUrl ?? 'https://moodeng.app' }, moreButtons: [CASH_OUT_BUTTON] },
          followUpText
       };
    }
@@ -183,10 +178,7 @@ export const buildMessengerContent = (
    if (REMINDER_TYPES.includes(type)) {
       const payload = buildPushPayloadForType(type, loan, aggregate, 'en');
       return payload
-         ? {
-              text: `${payload.title}\n${payload.body}`,
-              card: { title: 'Repay on Moodeng Credit', button: { title: 'Repay now', url: payload.url } }
-           }
+         ? { text: `${payload.title}\n${payload.body}`, card: { title: 'Repay on Moodeng Credit', button: { title: 'Repay now', url: payload.url } } }
          : null;
    }
 
@@ -237,12 +229,7 @@ const buildPushPayloadForType = (
          }
          return buildDuePushPayload(
             type,
-            {
-               loanCount: aggregate.count,
-               totalAmount: aggregate.totalAmount,
-               dueLabel: aggregate.dueLabel ?? '',
-               reward: aggregate.reward
-            },
+            { loanCount: aggregate.count, totalAmount: aggregate.totalAmount, dueLabel: aggregate.dueLabel ?? '', reward: aggregate.reward },
             locale
          );
       }
@@ -286,11 +273,7 @@ const resolveIdRecipient = async (
    try {
       const { data, error } = await push.supabase.from('users').select('market, preferred_locale, chat_id').eq('id', userId).maybeSingle();
       if (error || !data) return { market: null, preferred_locale: null, chat_id: recipient.chat_id ?? null };
-      return {
-         market: data.market ?? null,
-         preferred_locale: data.preferred_locale ?? null,
-         chat_id: recipient.chat_id ?? data.chat_id ?? null
-      };
+      return { market: data.market ?? null, preferred_locale: data.preferred_locale ?? null, chat_id: recipient.chat_id ?? data.chat_id ?? null };
    } catch {
       return { market: null, preferred_locale: null, chat_id: recipient.chat_id ?? null };
    }
@@ -335,12 +318,7 @@ export const sendBorrowerLoanNotification = async (
       const lateBy = aggregate?.dueLabel && aggregate.dueLabel !== 'overdue' ? aggregate.dueLabel : null;
       const fundedToWalt = type === 'funded' && loan?.funding_method === 'walt_manual';
       idTelegramSent = await sendIdTelegramTo(
-         {
-            id: options.push?.userId ?? loan?.borrower_user_id ?? undefined,
-            chat_id: idRecipient!.chat_id,
-            preferred_locale: idRecipient!.preferred_locale,
-            market: 'ID'
-         },
+         { id: options.push?.userId ?? loan?.borrower_user_id ?? undefined, chat_id: idRecipient!.chat_id, preferred_locale: idRecipient!.preferred_locale, market: 'ID' },
          fundedToWalt ? 'loan_funded_walt' : idEvent,
          {
             amount:
@@ -365,14 +343,7 @@ export const sendBorrowerLoanNotification = async (
 
    // If the user has opted out of this notification category, skip silently
    if (options.notifEnabled === false) {
-      return {
-         emailSent: false,
-         telegramSent: idTelegramSent,
-         pushSent: false,
-         messengerSent: false,
-         whatsappSent: false,
-         viberQueued: false
-      };
+      return { emailSent: false, telegramSent: idTelegramSent, pushSent: false, messengerSent: false, whatsappSent: false, viberQueued: false };
    }
 
    let whatsappSent = false;
@@ -468,8 +439,7 @@ export const sendBorrowerLoanNotification = async (
          ? await isFirstFundedLoan(options.push.supabase, loan).catch(() => false)
          : false;
    // The funded message's "How will you cash out?": in Filipino for 'fil' accounts, never for Indonesia.
-   const cashOutWho =
-      type === 'funded' && recipient.messenger_psid ? (idRecipient ?? (await resolveIdRecipient(recipient, loan, options.push))) : null;
+   const cashOutWho = type === 'funded' && recipient.messenger_psid ? (idRecipient ?? (await resolveIdRecipient(recipient, loan, options.push))) : null;
    const cashOut: CashOutLang | null = cashOutWho?.market === 'ID' ? null : cashOutWho?.preferred_locale === 'fil' ? 'fil' : 'en';
    const messengerContent = recipient.messenger_psid ? buildMessengerContent(type, loan, aggregate, { firstLoan, cashOut }) : null;
    if (recipient.messenger_psid && messengerContent) {
@@ -481,9 +451,7 @@ export const sendBorrowerLoanNotification = async (
       }
       // Every outcome is logged, so "did the bot tell them?" is one log search (a borrower's funded
       // message on 2026-10-01 was skipped with no trace).
-      console.log(
-         `[borrowerNotification] Messenger "${type}" for ${loan?.tracking_id ?? '?'} → ${result.ok ? 'sent' : `not sent (${result.reason})`}`
-      );
+      console.log(`[borrowerNotification] Messenger "${type}" for ${loan?.tracking_id ?? '?'} → ${result.ok ? 'sent' : `not sent (${result.reason})`}`);
    } else if (messengerContent) {
       console.log(`[borrowerNotification] Messenger "${type}" for ${loan?.tracking_id ?? '?'} → not sent (no Facebook connected)`);
    }
@@ -503,28 +471,17 @@ export const sendBorrowerLoanNotification = async (
       if (enabled) {
          const result = await sendWhatsAppTemplate(recipient.whatsapp_contact_id, whatsappTemplate);
          whatsappSent = result.ok;
-         console.log(
-            `[borrowerNotification] WhatsApp "${type}" (${whatsappTemplate.name}) → ${result.ok ? 'sent' : `not sent (${result.reason})`}`
-         );
+         console.log(`[borrowerNotification] WhatsApp "${type}" (${whatsappTemplate.name}) → ${result.ok ? 'sent' : `not sent (${result.reason})`}`);
       }
    }
 
    // Funded, when Messenger couldn't reach them: the WhatsApp template instead.
-   if (
-      type === 'funded' &&
-      loan &&
-      !messengerSent &&
-      recipient.whatsapp_contact_id &&
-      recipient.notif_whatsapp !== false &&
-      options.push?.supabase
-   ) {
+   if (type === 'funded' && loan && !messengerSent && recipient.whatsapp_contact_id && recipient.notif_whatsapp !== false && options.push?.supabase) {
       const enabled = await getTelegramBotSettingEnabled(options.push.supabase, FUNDED_WHATSAPP_SETTING_KEY).catch(() => false);
       if (enabled) {
          const result = await sendWhatsAppTemplate(recipient.whatsapp_contact_id, buildFundedWhatsAppTemplate(recipient, loan));
          whatsappSent = result.ok;
-         console.log(
-            `[borrowerNotification] WhatsApp "funded" for ${loan.tracking_id ?? '?'} → ${result.ok ? 'sent' : `not sent (${result.reason})`}`
-         );
+         console.log(`[borrowerNotification] WhatsApp "funded" for ${loan.tracking_id ?? '?'} → ${result.ok ? 'sent' : `not sent (${result.reason})`}`);
       }
    }
 
@@ -539,8 +496,8 @@ export const sendBorrowerLoanNotification = async (
    if (viberText && !(type === 'final_reminder' && pushSent)) {
       const enabled = await getTelegramBotSettingEnabled(options.push!.supabase, BORROWER_VIBER_SETTING_KEY).catch(() => false);
       if (enabled) {
-         const { error } = await options
-            .push!.supabase.from('viber_outbox')
+         const { error } = await options.push!.supabase
+            .from('viber_outbox')
             .insert({ user_id: options.push!.userId, phone: recipient.viber_number, body: viberText, kind: 'reminder' });
          viberQueued = !error;
          console.log(`[borrowerNotification] Viber "${type}" → ${error ? `not queued (${error.message})` : 'queued'}`);

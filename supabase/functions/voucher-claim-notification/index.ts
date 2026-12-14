@@ -128,10 +128,7 @@ serve(async (req) => {
          ]
       },
       // Remembered: edited to VOUCHER SENT / REJECTED however it's decided.
-      {
-         prefer: ['DISCORD_REWARDS_WEBHOOK_URL', 'DISCORD_REPAY_WEBHOOK_URL'],
-         ref: { svc: supabase, kind: 'voucher', refId: claim.id as string }
-      }
+      { prefer: ['DISCORD_REWARDS_WEBHOOK_URL', 'DISCORD_REPAY_WEBHOOK_URL'], ref: { svc: supabase, kind: 'voucher', refId: claim.id as string } }
    );
 
    return json({ ok: true, ...results });

@@ -95,12 +95,7 @@ serve(async (req) => {
       .maybeSingle();
    if (!target) return json({ error: 'User not found' }, 404);
 
-   const { data: targetAdmin } = await supabase
-      .from('admin_users')
-      .select('user_id')
-      .eq('user_id', userId)
-      .eq('active', true)
-      .maybeSingle();
+   const { data: targetAdmin } = await supabase.from('admin_users').select('user_id').eq('user_id', userId).eq('active', true).maybeSingle();
    if (targetAdmin) return json({ error: 'That user is an active admin — remove their admin role first' }, 409);
 
    const errors: string[] = [];

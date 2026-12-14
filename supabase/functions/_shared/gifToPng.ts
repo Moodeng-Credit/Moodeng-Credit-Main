@@ -36,20 +36,14 @@ const concat = (parts: Uint8Array[]) => {
    return out;
 };
 
-const zlib = async (raw: Uint8Array<ArrayBuffer>) =>
-   new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+const zlib = async (raw: Uint8Array<ArrayBuffer>) => new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
 
 /** RGB pixels (3 bytes each, row by row) → PNG bytes. */
 export const encodePngRgb = async (width: number, height: number, rgb: Uint8Array): Promise<Uint8Array> => {
    const raw = new Uint8Array(height * (width * 3 + 1));
    for (let y = 0; y < height; y++) raw.set(rgb.subarray(y * width * 3, (y + 1) * width * 3), y * (width * 3 + 1) + 1); // filter 0
    const ihdr = concat([u32(width), u32(height), new Uint8Array([8, 2, 0, 0, 0])]);
-   return concat([
-      new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]),
-      ...chunk('IHDR', ihdr),
-      ...chunk('IDAT', await zlib(raw)),
-      ...chunk('IEND', new Uint8Array(0))
-   ]);
+   return concat([new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), ...chunk('IHDR', ihdr), ...chunk('IDAT', await zlib(raw)), ...chunk('IEND', new Uint8Array(0))]);
 };
 
 export const isGif = (b: Uint8Array) => b.length > 13 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38;
@@ -166,13 +160,7 @@ export const gifToPng = async (b: Uint8Array): Promise<Uint8Array | null> => {
          // Interlaced: rows arrive in 4 passes (0, 4, 2, 1 with steps 8, 8, 4, 2).
          const rowOf: number[] = [];
          if (packed & 0x40) {
-            for (const [start, step] of [
-               [0, 8],
-               [4, 8],
-               [2, 4],
-               [1, 2]
-            ])
-               for (let y = start; y < h; y += step) rowOf.push(y);
+            for (const [start, step] of [[0, 8], [4, 8], [2, 4], [1, 2]]) for (let y = start; y < h; y += step) rowOf.push(y);
          } else for (let y = 0; y < h; y++) rowOf.push(y);
          const rgb = new Uint8Array(W * H * 3).fill(255);
          for (let r = 0; r < h; r++) {

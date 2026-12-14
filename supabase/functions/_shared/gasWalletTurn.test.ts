@@ -51,10 +51,7 @@ const makeWallet = () => {
 Deno.test('without a turn, a gas drip and a top-up sent at the same moment pick the SAME nonce', async () => {
    const wallet = makeWallet();
    await Promise.all([wallet.send('drip'), wallet.send('top-up')]);
-   assertEquals(
-      wallet.sent.map((s) => s.nonce),
-      [5, 5]
-   ); // one of them is dropped by the node
+   assertEquals(wallet.sent.map((s) => s.nonce), [5, 5]); // one of them is dropped by the node
 });
 
 Deno.test('with the turn, a gas drip and a top-up interleaved in every order get different nonces', async () => {
@@ -88,7 +85,7 @@ Deno.test('one holder at a time; a second sender that does not wait gets null an
    await second();
 });
 
-Deno.test("ending a turn twice, or after it was taken over, never ends someone else's turn", async () => {
+Deno.test('ending a turn twice, or after it was taken over, never ends someone else\'s turn', async () => {
    const store = makeStore();
    const first = await takeTurn(store, { seconds: 20 });
    assert(first);

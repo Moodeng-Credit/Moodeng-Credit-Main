@@ -40,7 +40,11 @@ const AUTOMATED_SUBJECT = new RegExp(
    'i'
 );
 
-export const isAutomatedEmail = (fromEmail: string, subject: string, readHeader: (name: string) => string | null): boolean => {
+export const isAutomatedEmail = (
+   fromEmail: string,
+   subject: string,
+   readHeader: (name: string) => string | null
+): boolean => {
    const email = fromEmail.trim().toLowerCase();
    const [local = '', domain = ''] = email.split('@');
    if (AUTOMATED_LOCAL.test(local) || AUTOMATED_DOMAIN.test(domain) || OWN_DOMAIN.test(email)) return true;

@@ -3,12 +3,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 import { guessIntent, howToRepayReply, isEarly, limitReply, mentionsLoanTiming, timingReply } from './messengerLoanTiming.ts';
 
 const NOW = Date.parse('2026-11-20T05:00:00Z');
-const loan = (dueInDays: number) => ({
-   funded_at: '2026-11-18T05:00:00Z',
-   due_date: new Date(NOW + dueInDays * 86_400_000).toISOString(),
-   due_timezone: 'Asia/Manila',
-   owed: 17.5
-});
+const loan = (dueInDays: number) => ({ funded_at: '2026-11-18T05:00:00Z', due_date: new Date(NOW + dueInDays * 86_400_000).toISOString(), due_timezone: 'Asia/Manila', owed: 17.5 });
 // Funded after both switches (2nd-half rule 11-27, low-income ladder 11-28).
 const NEW_NOW = Date.parse('2026-12-04T05:00:00Z');
 const newLoan = (low = false) => ({
@@ -19,13 +14,7 @@ const newLoan = (low = false) => ({
    rule: low ? ('old_spin' as const) : ('step' as const)
 });
 // Funded after the five-group switch (2026-12-08): a monthly-budget loan. 2nd half starts Dec 25 (Manila).
-const budgetLoan = () => ({
-   funded_at: '2026-12-10T02:00:00Z',
-   due_date: '2027-01-09T00:00:00Z',
-   due_timezone: 'Asia/Manila',
-   owed: 16.5,
-   rule: 'budget' as const
-});
+const budgetLoan = () => ({ funded_at: '2026-12-10T02:00:00Z', due_date: '2027-01-09T00:00:00Z', due_timezone: 'Asia/Manila', owed: 16.5, rule: 'budget' as const });
 
 Deno.test('word check: timing questions in English and Tagalog', () => {
    assert(mentionsLoanTiming('kailan ko babayaran?'));

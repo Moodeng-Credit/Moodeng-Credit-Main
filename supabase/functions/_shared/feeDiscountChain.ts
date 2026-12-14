@@ -8,28 +8,10 @@
 // NOT exercised by the tests (they use fakes): nothing in this file has been run against Base.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import type {
-   Attempt,
-   ClaimResult,
-   TopUpAlerts,
-   TopUpChain,
-   TopUpDeps,
-   TopUpState,
-   TopUpStore,
-   TransferArgs
-} from './feeDiscountSender.ts';
+import type { Attempt, ClaimResult, TopUpAlerts, TopUpChain, TopUpDeps, TopUpState, TopUpStore, TransferArgs } from './feeDiscountSender.ts';
 import { logGasWalletNonce, supabaseTurnStore, takeTurn } from './gasWalletTurn.ts';
 import { sendTelegramMessage } from './telegram.ts';
-import {
-   ALCHEMY_BASE_URL,
-   hexToBigInt,
-   type RawLog,
-   RPC_URL,
-   rpcCall,
-   topicToAddress,
-   TRANSFER_TOPIC,
-   USDC_ADDRESS
-} from './usdcTransfer.ts';
+import { ALCHEMY_BASE_URL, hexToBigInt, type RawLog, RPC_URL, rpcCall, topicToAddress, TRANSFER_TOPIC, USDC_ADDRESS } from './usdcTransfer.ts';
 
 const BASE_CHAIN_ID = 8453;
 const LOW_ALERT_KEY = 'fee_discount_low_alerted_at';
@@ -38,32 +20,13 @@ const LOW_ALERT_EVERY_MS = 6 * 60 * 60 * 1000;
 const SCAN_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
 
 const ERC20_ABI = [
-   {
-      type: 'function',
-      name: 'allowance',
-      stateMutability: 'view',
-      inputs: [
-         { name: 'owner', type: 'address' },
-         { name: 'spender', type: 'address' }
-      ],
-      outputs: [{ type: 'uint256' }]
-   },
-   {
-      type: 'function',
-      name: 'balanceOf',
-      stateMutability: 'view',
-      inputs: [{ name: 'account', type: 'address' }],
-      outputs: [{ type: 'uint256' }]
-   },
+   { type: 'function', name: 'allowance', stateMutability: 'view', inputs: [{ name: 'owner', type: 'address' }, { name: 'spender', type: 'address' }], outputs: [{ type: 'uint256' }] },
+   { type: 'function', name: 'balanceOf', stateMutability: 'view', inputs: [{ name: 'account', type: 'address' }], outputs: [{ type: 'uint256' }] },
    {
       type: 'function',
       name: 'transferFrom',
       stateMutability: 'nonpayable',
-      inputs: [
-         { name: 'from', type: 'address' },
-         { name: 'to', type: 'address' },
-         { name: 'amount', type: 'uint256' }
-      ],
+      inputs: [{ name: 'from', type: 'address' }, { name: 'to', type: 'address' }, { name: 'amount', type: 'uint256' }],
       outputs: [{ type: 'bool' }]
    }
 ] as const;
@@ -120,12 +83,7 @@ export const makeChain = (
       // What the BitRepo vault still counts as owed on this loan (0 = closed in the vault).
       vaultDueLeft: async (vault, loanId) => {
          const { publicClient } = await client();
-         const loan = (await publicClient.readContract({
-            address: vault as Hex,
-            abi: VAULT_ABI,
-            functionName: 'getLoan',
-            args: [loanId]
-         })) as readonly [bigint, bigint, bigint, boolean, bigint];
+         const loan = (await publicClient.readContract({ address: vault as Hex, abi: VAULT_ABI, functionName: 'getLoan', args: [loanId] })) as readonly [bigint, bigint, bigint, boolean, bigint];
          return loan[4];
       },
       ethBalance: async () => {
@@ -134,30 +92,16 @@ export const makeChain = (
       },
       allowance: async (owner, spender) => {
          const { publicClient } = await client();
-         return (await publicClient.readContract({
-            address: usdc,
-            abi: ERC20_ABI,
-            functionName: 'allowance',
-            args: [owner as Hex, spender as Hex]
-         })) as bigint;
+         return (await publicClient.readContract({ address: usdc, abi: ERC20_ABI, functionName: 'allowance', args: [owner as Hex, spender as Hex] })) as bigint;
       },
       balance: async (owner) => {
          const { publicClient } = await client();
-         return (await publicClient.readContract({
-            address: usdc,
-            abi: ERC20_ABI,
-            functionName: 'balanceOf',
-            args: [owner as Hex]
-         })) as bigint;
+         return (await publicClient.readContract({ address: usdc, abi: ERC20_ABI, functionName: 'balanceOf', args: [owner as Hex] })) as bigint;
       },
       preflight: async (args: TransferArgs) => {
          const account = await serverAccount(svc);
          const { viem, publicClient } = await client();
-         const data = viem.encodeFunctionData({
-            abi: ERC20_ABI,
-            functionName: 'transferFrom',
-            args: [args.from as Hex, args.to as Hex, args.amount]
-         });
+         const data = viem.encodeFunctionData({ abi: ERC20_ABI, functionName: 'transferFrom', args: [args.from as Hex, args.to as Hex, args.amount] });
          // Throws when the transfer would revert right now (allowance or balance gone).
          await publicClient.estimateGas({ account: account.address, to: usdc, data });
       },
@@ -166,11 +110,7 @@ export const makeChain = (
       sign: async (args: TransferArgs) => {
          const account = await serverAccount(svc);
          const { viem, publicClient } = await client();
-         const data = viem.encodeFunctionData({
-            abi: ERC20_ABI,
-            functionName: 'transferFrom',
-            args: [args.from as Hex, args.to as Hex, args.amount]
-         });
+         const data = viem.encodeFunctionData({ abi: ERC20_ABI, functionName: 'transferFrom', args: [args.from as Hex, args.to as Hex, args.amount] });
          const fees = await publicClient.estimateFeesPerGas();
          const nonce = await publicClient.getTransactionCount({ address: account.address, blockTag: 'pending' });
          const block = Number(await publicClient.getBlockNumber());
@@ -227,8 +167,7 @@ export const makeChain = (
          const wallet = (await serverAccount(svc)).address.toLowerCase();
          for (const hash of (data ?? []) as string[]) {
             const tx = await rpcCall(RPC_URL, 'eth_getTransactionByHash', [hash]);
-            if (tx && tx.blockNumber && String(tx.from ?? '').toLowerCase() === wallet && Number(hexToBigInt(tx.nonce ?? '0x')) === nonce)
-               return hash.toLowerCase();
+            if (tx && tx.blockNumber && String(tx.from ?? '').toLowerCase() === wallet && Number(hexToBigInt(tx.nonce ?? '0x')) === nonce) return hash.toLowerCase();
          }
          return null;
       },
@@ -280,13 +219,7 @@ export const makeStore = (svc: SupabaseClient): TopUpStore => ({
       return (data ?? { error: 'claim_failed' }) as ClaimResult;
    },
    saveSigned: async (attemptId, hash, nonce, raw, block) => {
-      const { data, error } = await svc.rpc('fee_discount_attempt_signed', {
-         p_attempt: attemptId,
-         p_tx_hash: hash,
-         p_nonce: nonce,
-         p_raw_tx: raw,
-         p_block: block
-      });
+      const { data, error } = await svc.rpc('fee_discount_attempt_signed', { p_attempt: attemptId, p_tx_hash: hash, p_nonce: nonce, p_raw_tx: raw, p_block: block });
       if (error) throw new Error(`fee_discount_attempt_signed: ${error.message}`);
       return data === true;
    },
@@ -335,13 +268,7 @@ export const pendingReason = (why: string): string => {
    return why;
 };
 
-export const pendingAlertText = (info: {
-   trackingId: string | null;
-   amount: number;
-   destination: string | null;
-   why: string;
-   txHash?: string | null;
-}) =>
+export const pendingAlertText = (info: { trackingId: string | null; amount: number; destination: string | null; why: string; txHash?: string | null }) =>
    info.why.startsWith('needs a person')
       ? `🧑‍🔧 <b>Fee discount top-up needs a person</b>: ${info.trackingId ?? 'a loan'} is paid by the borrower (they owe nothing more). ` +
         `We can't tell whether our ${usd(info.amount)} reached the lender wallet ${short(info.destination)}: ${info.why.replace(/^needs a person:\s*/, '')}.\n` +
@@ -387,8 +314,4 @@ export const makeAlerts = (svc: SupabaseClient): TopUpAlerts => {
    };
 };
 
-export const makeTopUpDeps = (svc: SupabaseClient): TopUpDeps => ({
-   store: makeStore(svc),
-   chain: makeChain(svc),
-   alerts: makeAlerts(svc)
-});
+export const makeTopUpDeps = (svc: SupabaseClient): TopUpDeps => ({ store: makeStore(svc), chain: makeChain(svc), alerts: makeAlerts(svc) });

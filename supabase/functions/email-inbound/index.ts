@@ -1,8 +1,8 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { isCallInbox } from '../_shared/placeholderEmail.ts';
 
 import { isAutomatedEmail } from '../_shared/inboundEmailFilter.ts';
-import { isCallInbox } from '../_shared/placeholderEmail.ts';
 import { alertTeam, postToTicket } from '../_shared/supportTickets.ts';
 import { recordVoucherEmailEvent } from '../_shared/voucherClaims.ts';
 
@@ -112,7 +112,8 @@ const readHeader = (headers: unknown, name: string): string | null => {
 };
 
 // Extract <id> tokens from an In-Reply-To / References header value.
-const extractMessageIds = (value: string | null): string[] => (value ? Array.from(value.matchAll(/<[^>]+>/g), (m) => m[0]) : []);
+const extractMessageIds = (value: string | null): string[] =>
+   value ? Array.from(value.matchAll(/<[^>]+>/g), (m) => m[0]) : [];
 
 const stripHtml = (html: string): string =>
    html
@@ -348,8 +349,7 @@ serve(async (req) => {
             email_subject: email.subject,
             email_last_message_id: email.messageId,
             status: 'open',
-            bot_context:
-               'Email to support@ · sender NOT verified: confirm identity before any account change · replies are emailed to them',
+            bot_context: 'Email to support@ · sender NOT verified: confirm identity before any account change · replies are emailed to them',
             last_message_at: new Date().toISOString()
          })
          .select('id, token, discord_thread_id, reply_token, status')

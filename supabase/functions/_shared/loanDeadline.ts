@@ -134,9 +134,7 @@ export const zonedMidnightUtc = (year: number, month: number, day: number, zone:
  */
 export const nextDayStartAt = (at: number, zoneIn: string | null | undefined): number => {
    const zone = isUsableTimezone(zoneIn) ? zoneIn : DEFAULT_TIMEZONE;
-   const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(
-      new Date(at)
-   );
+   const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(new Date(at));
    const get = (type: string) => Number(parts.find((part) => part.type === type)?.value);
    const start = zonedMidnightUtc(get('year'), get('month'), get('day'), zone).getTime();
    return start >= at ? start : zonedMidnightUtc(get('year'), get('month'), get('day') + 1, zone).getTime();
@@ -231,3 +229,4 @@ export const formatPastDueForTeam = (dueDate: string | Date, borrowerZone: strin
    const sameDay = at.toLocaleDateString('en-US', { timeZone: teamZone }) === at.toLocaleDateString('en-US', { timeZone: borrowerZone });
    return `${theirs} · ${clockIn(at, teamZone, !sameDay)} ${cityOf(teamZone)} time`;
 };
+

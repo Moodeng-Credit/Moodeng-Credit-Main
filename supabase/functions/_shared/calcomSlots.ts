@@ -5,7 +5,7 @@
 export const CAL_BASE = 'https://api.cal.com/v2';
 export const EVENT_SLUG = '15min'; // both hosts' "Video interview" events use this slug
 
-export const hostApiKey = (host: string | null | undefined) => (host ? (Deno.env.get(`CALCOM_API_KEY_${host.toUpperCase()}`) ?? '') : '');
+export const hostApiKey = (host: string | null | undefined) => (host ? Deno.env.get(`CALCOM_API_KEY_${host.toUpperCase()}`) ?? '' : '');
 
 // Open hours come from each host's Cal.com schedule alone — Emma's is copied from her Calendly every
 // night (calcom-round-robin sync_calendly_hours), so there's no second, hard-coded list here.
@@ -38,6 +38,7 @@ export const fetchSlots = async (apiKey: string, eventTypeId: number, start: str
    }
    return out;
 };
+
 
 // The Cal.com account email behind a host's API key.
 export const fetchAccountEmail = async (apiKey: string): Promise<string | null> => {
@@ -73,12 +74,7 @@ export const rescheduleCalBooking = async (
             headers: { Authorization: `Bearer ${apiKey}`, 'cal-api-version': version, 'Content-Type': 'application/json' },
             // allowBookingOutOfBounds: the team may pick outside the host's Cal.com open hours (it is
             // honored for the host's own key; Cal.com still refuses a time the host is busy).
-            body: JSON.stringify({
-               start,
-               reschedulingReason: reason,
-               allowBookingOutOfBounds: true,
-               ...(rescheduledBy ? { rescheduledBy } : {})
-            })
+            body: JSON.stringify({ start, reschedulingReason: reason, allowBookingOutOfBounds: true, ...(rescheduledBy ? { rescheduledBy } : {}) })
          });
          const body = await res.json().catch(() => ({}));
          if (res.ok && typeof body?.data?.uid === 'string') return { uid: body.data.uid };

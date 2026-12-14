@@ -4,10 +4,7 @@ import { extOf, folderOf, itemsFromLoggedPayload, sniffMime, sourceKey } from '.
 
 Deno.test('sourceKey drops the signed query so a re-delivered link matches', () => {
    assertEquals(sourceKey('https://scontent.xx.fbcdn.net/v/t1/a.jpg?oh=1&oe=2'), 'scontent.xx.fbcdn.net/v/t1/a.jpg');
-   assertEquals(
-      sourceKey('https://scontent.xx.fbcdn.net/v/t1/a.jpg?oh=9'),
-      sourceKey('https://scontent.xx.fbcdn.net/v/t1/a.jpg?oh=1&oe=2')
-   );
+   assertEquals(sourceKey('https://scontent.xx.fbcdn.net/v/t1/a.jpg?oh=9'), sourceKey('https://scontent.xx.fbcdn.net/v/t1/a.jpg?oh=1&oe=2'));
 });
 
 Deno.test('sniffMime trusts a real header, else the first bytes', () => {

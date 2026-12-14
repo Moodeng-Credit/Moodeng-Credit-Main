@@ -10,6 +10,8 @@
 //
 // Every notification here is best-effort: the decision is persisted first, and a failed push,
 // Telegram or Discord ping is logged, never thrown.
+
+import { photoCheckLine } from './fbPhotoCheck.ts';
 import {
    adminUserUrl,
    approveAnywayButtons,
@@ -20,35 +22,27 @@ import {
    sendAdminCard,
    stampDecisionCards
 } from './adminCards.ts';
-import { ladderGateOf } from './adminCreditLevel.ts';
-import { getTelegramBotSettingEnabled } from './borrowerNotificationDelivery.ts';
-import { cancelCallButton, cancelUpcomingCall } from './callCancel.ts';
-import { changeTimeLinkButton } from './callReschedule.ts';
-import { autoRejectForStrikes, loadCallStrikes, REJECT_LABEL, type StrikeReason, strikeVerdict } from './callStrikes.ts';
 import { postDiscord } from './discord.ts';
-import { sendEmail } from './email.ts';
-import { FB_GROUP_URL } from './facebookSteps.ts';
-import { sendFacebookSteps } from './facebookStepsSend.ts';
-import { photoCheckLine } from './fbPhotoCheck.ts';
-import { idApprovalBlock, type IdEvent, isIdTrackUser, sendIdTelegram } from './idTrack.ts';
-import { isOnLinkedHold } from './linkedHoldGate.ts';
-import { describeHeldRequests } from './loanRequestHold.ts';
 import { loadOnboardingTimeline, signupLines, timelineLines } from './onboardingTimeline.ts';
-import { isPlaceholderEmail } from './placeholderEmail.ts';
-import { loadNeedsIdCheck } from './preKycGate.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import type { PushLocale, PushPayload } from './pushMessages.ts';
-import {
-   getMessengerContact,
-   type MessengerCard,
-   messengerDisplayName,
-   sendMessengerMessage,
-   sendWhatsAppTemplate,
-   setMessengerContactEnabled
-} from './sendpulse.ts';
+import { getMessengerContact, messengerDisplayName, sendMessengerMessage, sendWhatsAppTemplate, setMessengerContactEnabled, type MessengerCard } from './sendpulse.ts';
+import { getTelegramBotSettingEnabled } from './borrowerNotificationDelivery.ts';
 import { callTelegramApi, sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
-import { testAccountRow } from './testAccount.ts';
+import { changeTimeLinkButton } from './callReschedule.ts';
+import { cancelCallButton, cancelUpcomingCall } from './callCancel.ts';
 import { formatCallTimeForTeam } from './videoCall.ts';
+import { describeHeldRequests } from './loanRequestHold.ts';
+import { sendEmail } from './email.ts';
+import { isPlaceholderEmail } from './placeholderEmail.ts';
+import { FB_GROUP_URL } from './facebookSteps.ts';
+import { sendFacebookSteps } from './facebookStepsSend.ts';
+import { loadNeedsIdCheck } from './preKycGate.ts';
+import { testAccountRow } from './testAccount.ts';
+import { idApprovalBlock, type IdEvent, isIdTrackUser, sendIdTelegram } from './idTrack.ts';
+import { ladderGateOf } from './adminCreditLevel.ts';
+import { autoRejectForStrikes, loadCallStrikes, REJECT_LABEL, type StrikeReason, strikeVerdict } from './callStrikes.ts';
+import { isOnLinkedHold } from './linkedHoldGate.ts';
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
@@ -58,12 +52,7 @@ export type LoanAccessDecision = 'approved' | 'rejected' | 'no_show';
 
 // The borrower app lives at moodeng.app (app.moodeng.credit doesn't resolve) — the fallback only
 // matters if none of the env vars are set.
-export const SITE_URL = (
-   Deno.env.get('VITE_SITE_URL') ??
-   Deno.env.get('MOODENG_APP_URL') ??
-   Deno.env.get('SITE_URL') ??
-   'https://moodeng.app'
-).replace(/\/$/, '');
+export const SITE_URL = (Deno.env.get('VITE_SITE_URL') ?? Deno.env.get('MOODENG_APP_URL') ?? Deno.env.get('SITE_URL') ?? 'https://moodeng.app').replace(/\/$/, '');
 // Opens the loan-request flow straight away (RequestBoard reads ?applyLoan=1).
 export const APPLY_URL = `${SITE_URL}/request-board?applyLoan=1`;
 // Pre-KYC gate (preKycGate.ts): where an unverified borrower books / rebooks, and where approval
@@ -105,7 +94,10 @@ export const decisionKeyboard = (request: { id: string; kind?: string | null }) 
 // Admin approval cards go to the admins-only KYC channel (same place KYC alerts land), falling back
 // to the private team channel. Never the lender or support group.
 export const getAdminChatId = async (svc: SupabaseClient): Promise<string | null> => {
-   const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', 'team_group_chat_id']);
+   const { data } = await svc
+      .from('telegram_bot_settings')
+      .select('key, value')
+      .in('key', ['kyc_alert_chat_id', 'team_group_chat_id']);
    const byKey = new Map<string, string>((data ?? []).map((row: { key: string; value: string }) => [row.key, row.value]));
    return byKey.get('kyc_alert_chat_id') || Deno.env.get('TEAM_TELEGRAM_CHAT_ID') || byKey.get('team_group_chat_id') || null;
 };
@@ -185,9 +177,7 @@ const preScreeningCallPrep = async (svc: SupabaseClient, userId: string): Promis
          summary?: string;
          flags?: string[];
          answers?: Array<{ q: string; transcript: string | null }>;
-         income?: {
-            read?: { readable?: boolean; doc_type?: string | null; monthly_income_usd?: number | null; holder_name?: string | null } | null;
-         } | null;
+         income?: { read?: { readable?: boolean; doc_type?: string | null; monthly_income_usd?: number | null; holder_name?: string | null } | null } | null;
       } | null;
    } | null;
    if (!row?.grade) return [];
@@ -268,9 +258,7 @@ export const notifyAdminsOfRequest = async (svc: SupabaseClient, request: Reques
       ...signupLines(onboarding),
       work ? `Work: ${work}` : null,
       money ? `Money: ${money}` : null,
-      isCall && borrower.video_call_starts_at
-         ? `Call: ${formatCallTimeForTeam(borrower.video_call_starts_at, borrower.video_call_timezone)}`
-         : null,
+      isCall && borrower.video_call_starts_at ? `Call: ${formatCallTimeForTeam(borrower.video_call_starts_at, borrower.video_call_timezone)}` : null,
       referral ? `Referral: ${referral}` : null,
       typeof screening === 'string' && screening ? screening : null,
       ...prep,
@@ -297,9 +285,7 @@ export const notifyAdminsOfRequest = async (svc: SupabaseClient, request: Reques
                ...decisionKeyboard(request),
                [{ text: '💬 Open Page inbox', url: PAGE_INBOX_URL }, openInAdminButton(borrower.id, borrower.username)],
                // Move or drop the call from right here (callReschedule.ts / callCancel.ts).
-               ...(isCall && borrower.video_call_booking_uid
-                  ? [[await changeTimeLinkButton(borrower.id), cancelCallButton(borrower.id)]]
-                  : []),
+               ...(isCall && borrower.video_call_booking_uid ? [[await changeTimeLinkButton(borrower.id), cancelCallButton(borrower.id)]] : []),
                ...testAccountRow(borrower.id, borrower.is_test)
             ]
          });
@@ -522,13 +508,13 @@ const ctaLabel = (msg: BorrowerMessage, kind: BorrowerMessageKind) =>
       ? 'Verify my ID'
       : kind === 'linked_hold_released'
         ? 'Book my call'
-        : msg.url === CONNECT_URL || kind === 'no_show' || kind === 'call_cancelled' || kind === 'spot_released'
-          ? 'Pick a new time'
-          : kind === 'approved'
-            ? 'Request my loan'
-            : msg.url === FB_GROUP_URL
-              ? 'Join the group'
-              : 'Open Moodeng';
+      : msg.url === CONNECT_URL || kind === 'no_show' || kind === 'call_cancelled' || kind === 'spot_released'
+        ? 'Pick a new time'
+        : kind === 'approved'
+          ? 'Request my loan'
+          : msg.url === FB_GROUP_URL
+            ? 'Join the group'
+            : 'Open Moodeng';
 
 // "You're approved" on WhatsApp, for when Messenger can't reach them. Template `moodeng_approved`
 // (Utility, en): "Hi {{1}}, your Moodeng Credit account is approved. You can now request your first
@@ -598,14 +584,7 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
    const kind: BorrowerMessageKind = requestedKind === 'rejected_pre_call' && idTrack ? 'rejected' : requestedKind;
    // No button under the pre-call or automatic rejections: there's nothing for them to do on Moodeng.
    const noButton =
-      kind === 'rejected_pre_call' ||
-      kind === 'rejected_missed_calls' ||
-      kind === 'rejected_reschedules' ||
-      kind === 'rejected_income' ||
-      kind === 'rejected_not_yet' ||
-      kind === 'rejected_linked' ||
-      kind === 'no_new_loans' ||
-      kind === 'linked_hold';
+      kind === 'rejected_pre_call' || kind === 'rejected_missed_calls' || kind === 'rejected_reschedules' || kind === 'rejected_income' || kind === 'rejected_not_yet' || kind === 'rejected_linked' || kind === 'no_new_loans' || kind === 'linked_hold';
    const idEvent = ID_EVENT[kind];
    if (idTrack && idEvent) await sendIdTelegram(svc, borrower.id, idEvent);
    const preKycMsg = PRE_KYC_MESSAGES[kind] && (await loadNeedsIdCheck(svc, borrower.id, borrower)) ? PRE_KYC_MESSAGES[kind] : undefined;
@@ -613,11 +592,7 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
    // "Your first loan" carries their own amount only when their group is known; otherwise no number.
    // Ladder gate CLOSED: staging's exact text, "your first $15 loan", for everyone (final review 2026-11-30).
    const gateClosed = kind === 'approved' ? await approvalGateClosed(svc) : false;
-   const firstLoanUsd = gateClosed
-      ? STAGING_FIRST_LOAN_USD
-      : kind === 'approved' && !idTrack
-        ? await knownFirstLoanUsd(svc, borrower.id)
-        : null;
+   const firstLoanUsd = gateClosed ? STAGING_FIRST_LOAN_USD : kind === 'approved' && !idTrack ? await knownFirstLoanUsd(svc, borrower.id) : null;
    const msg: BorrowerMessage = firstLoanUsd ? { ...baseMsg, body: withFirstLoanAmount(baseMsg.body, firstLoanUsd) } : baseMsg;
    if (preKycMsg && PRE_KYC_EMAIL.has(kind) && borrower.email) {
       try {
@@ -666,11 +641,7 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
    // Approved: add Emma + join the group, right after "You're approved" and only for approved people,
    // so nobody rejected asks to join (George, 2026-11-15). Once per call; Indonesia track skipped.
    if (kind === 'approved' && !idTrack) {
-      const steps = await sendFacebookSteps(
-         svc,
-         { ...borrower, video_call_starts_at: borrower.video_call_starts_at ?? null },
-         { force: false }
-      ).catch((err) => ({
+      const steps = await sendFacebookSteps(svc, { ...borrower, video_call_starts_at: borrower.video_call_starts_at ?? null }, { force: false }).catch((err) => ({
          ok: false as const,
          reason: err instanceof Error ? err.message : String(err)
       }));
@@ -679,42 +650,33 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
    // Approved: the how-to videos right after, so they know how to get started, cash out and repay
    // before their first loan (George, 2026-10-13).
    if (kind === 'approved' && messenger.ok) {
-      const videos = await sendMessengerMessage(borrower.messenger_psid, {
-         text: '📺 Watch these first (1 min each) 👇',
-         card: APPROVED_VIDEOS_CARD
-      });
+      const videos = await sendMessengerMessage(borrower.messenger_psid, { text: '📺 Watch these first (1 min each) 👇', card: APPROVED_VIDEOS_CARD });
       if (!videos.ok) console.log('loanAccess: approval videos skipped for', borrower.id, videos.reason);
    }
 
    if (borrower.chat_id && borrower.notif_account_activity !== false && !idTrack) {
       try {
-         await sendTelegramMessage(
-            borrower.chat_id,
-            `${msg.title}\n\n${msg.body}`,
-            noButton
-               ? {}
-               : {
-                    inlineKeyboard: [
-                       [
-                          {
-                             text:
-                                msg.url === VERIFY_URL
-                                   ? 'Verify my ID'
-                                   : msg.url === CONNECT_URL
-                                     ? 'Book a call'
-                                     : msg.url === APPLY_URL
-                                       ? kind === 'no_show' || kind === 'call_cancelled' || kind === 'spot_released'
-                                          ? 'Book a new time'
-                                          : 'Apply for a loan'
-                                       : msg.url === FB_GROUP_URL
-                                         ? 'Join the group'
-                                         : 'Open Moodeng',
-                             url: msg.url
-                          }
-                       ]
-                    ]
-                 }
-         );
+         await sendTelegramMessage(borrower.chat_id, `${msg.title}\n\n${msg.body}`, noButton ? {} : {
+            inlineKeyboard: [
+               [
+                  {
+                     text:
+                        msg.url === VERIFY_URL
+                           ? 'Verify my ID'
+                           : msg.url === CONNECT_URL
+                             ? 'Book a call'
+                             : msg.url === APPLY_URL
+                               ? kind === 'no_show' || kind === 'call_cancelled' || kind === 'spot_released'
+                                  ? 'Book a new time'
+                                  : 'Apply for a loan'
+                               : msg.url === FB_GROUP_URL
+                                 ? 'Join the group'
+                                 : 'Open Moodeng',
+                     url: msg.url
+                  }
+               ]
+            ]
+         });
       } catch (err) {
          console.error('loanAccess: telegram failed for', borrower.id, err instanceof Error ? err.message : err);
       }
@@ -763,7 +725,10 @@ export const findPendingRequest = async (svc: SupabaseClient, arg: string): Prom
    const clean = arg.trim().replace(/^@/, '');
    if (!clean) return null;
 
-   const { data: pending } = await svc.from('loan_access_requests').select(REQUEST_COLUMNS).eq('status', 'pending');
+   const { data: pending } = await svc
+      .from('loan_access_requests')
+      .select(REQUEST_COLUMNS)
+      .eq('status', 'pending');
    const rows = (pending ?? []) as RequestRow[];
 
    const byId = rows.filter((r) => r.id.toLowerCase().startsWith(clean.toLowerCase()));
@@ -800,11 +765,7 @@ export const decideLoanAccess = async (
                .select('id');
             if (marked?.length) await sendIdTelegram(svc, target.user_id, 'attended_kyc_pending');
          }
-         return {
-            ok: false,
-            retry: true,
-            summary: `${blocked}${target.kind === 'call' ? ' Attendance is recorded; approve once KYC is approved.' : ''}`
-         };
+         return { ok: false, retry: true, summary: `${blocked}${target.kind === 'call' ? ' Attendance is recorded; approve once KYC is approved.' : ''}` };
       }
    }
 
@@ -858,7 +819,9 @@ export const decideLoanAccess = async (
       by: decidedBy,
       ...(decision === 'no_show' ? { buttons: approveAnywayButtons(request.user_id) } : {}),
       // Rejected: the card then asks for how long (for good until someone picks), and can undo it.
-      ...(decision === 'rejected' ? { detail: REJECT_FOLLOW_UP_ASK, buttons: rejectFollowUpButtons(request.user_id) } : {})
+      ...(decision === 'rejected'
+         ? { detail: REJECT_FOLLOW_UP_ASK, buttons: rejectFollowUpButtons(request.user_id) }
+         : {})
    };
    // A no-show keeps its cards remembered, so ✅ Approve anyway can stamp them all again later; a
    // reject keeps them for its follow-up buttons (for good / for now / approve after all).
@@ -894,19 +857,14 @@ export const decideLoanAccess = async (
            : opts.strikeReason
              ? `🚫 Rejected automatically (${REJECT_LABEL[opts.strikeReason].replace(/^auto: /, '')}):`
              : preCall
-               ? '🚫 Rejected before the call (sent other lenders):'
-               : '🚫 Rejected';
+             ? '🚫 Rejected before the call (sent other lenders):'
+             : '🚫 Rejected';
    let summary = `${verb} ${who(borrower, request.display_name)} — by ${decidedBy}${held ? `\n${held}` : ''}${callNote}`;
    await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
    const autoRejected = strikeOut ? await autoRejectForStrikes(svc, request.user_id) : null;
    if (autoRejected) {
       summary += '\n🤖 That was their 2nd missed call, so they were rejected automatically and told why.';
-      stamp = {
-         header: `${loanAccessStampHeader('rejected', personName(borrower, request.display_name))} (missed 2 calls)`,
-         detail: REJECT_FOLLOW_UP_ASK,
-         by: decidedBy,
-         buttons: rejectFollowUpButtons(request.user_id)
-      };
+      stamp = { header: `${loanAccessStampHeader('rejected', personName(borrower, request.display_name))} (missed 2 calls)`, detail: REJECT_FOLLOW_UP_ASK, by: decidedBy, buttons: rejectFollowUpButtons(request.user_id) };
    } else if (strikeOut) {
       // The reject didn't go through after all: send the no-show message we held back.
       await notifyBorrower(svc, borrower, decision);
@@ -964,12 +922,7 @@ export const rejectUser = async (
       svc,
       'loan_access',
       userId,
-      {
-         header: loanAccessStampHeader('rejected', personName(borrower)),
-         detail: REJECT_FOLLOW_UP_ASK,
-         by: decidedBy,
-         buttons: rejectFollowUpButtons(userId)
-      },
+      { header: loanAccessStampHeader('rejected', personName(borrower)), detail: REJECT_FOLLOW_UP_ASK, by: decidedBy, buttons: rejectFollowUpButtons(userId) },
       { final: false }
    );
    let callNote = '';
@@ -1052,16 +1005,13 @@ export const parseRejectFollowUpCallback = (data?: string | null): { step: Rejec
 export const rejectFollowUpButtons = (userId: string, picked?: 'for_good' | 'for_now'): TelegramInlineKeyboard => [
    [
       ...(picked === 'for_good' ? [] : [{ text: '🚫 For good', callback_data: buildRejectFollowUpCallback('for_good', userId) }]),
-      ...(picked === 'for_now'
-         ? []
-         : [{ text: `⏳ For now (${REJECT_RETRY_DAYS} days)`, callback_data: buildRejectFollowUpCallback('for_now', userId) }])
+      ...(picked === 'for_now' ? [] : [{ text: `⏳ For now (${REJECT_RETRY_DAYS} days)`, callback_data: buildRejectFollowUpCallback('for_now', userId) }])
    ],
    [{ text: '✅ Approve after all', callback_data: buildRejectFollowUpCallback('approve', userId) }]
 ];
 
 // The team reads these in Bangkok time.
-const retryDayText = (iso: string) =>
-   new Date(iso).toLocaleDateString('en-US', { timeZone: 'Asia/Bangkok', weekday: 'short', month: 'short', day: 'numeric' });
+const retryDayText = (iso: string) => new Date(iso).toLocaleDateString('en-US', { timeZone: 'Asia/Bangkok', weekday: 'short', month: 'short', day: 'numeric' });
 
 export const decideRejectFollowUp = async (
    svc: SupabaseClient,
@@ -1079,12 +1029,7 @@ export const decideRejectFollowUp = async (
       // Conditional on still-rejected, so two taps approve (and message the borrower) only once.
       const { data: borrower, error } = await svc
          .from('users')
-         .update({
-            loan_access_status: 'approved',
-            loan_access_approved_at: now.toISOString(),
-            loan_access_seen_at: null,
-            loan_access_retry_at: null
-         })
+         .update({ loan_access_status: 'approved', loan_access_approved_at: now.toISOString(), loan_access_seen_at: null, loan_access_retry_at: null })
          .eq('id', userId)
          .eq('loan_access_status', 'rejected')
          .select(BORROWER_COLUMNS)
@@ -1199,10 +1144,7 @@ export const reopenLoanAccess = async (svc: SupabaseClient, userId: string, by: 
    }
    // The team let them back in: the linked-accounts auto-reject leaves them alone from now on.
    await svc.from('linked_account_alerts').upsert({ user_id: userId, team_cleared_at: new Date().toISOString() });
-   await stampDecisionCards(svc, 'loan_access', userId, {
-      header: `🔓 REOPENED — ${personName(reopened)} can book a call and ask again`,
-      by
-   });
+   await stampDecisionCards(svc, 'loan_access', userId, { header: `🔓 REOPENED — ${personName(reopened)} can book a call and ask again`, by });
    const summary = `🔓 Reopened ${who(reopened)} — they can book a call and ask again. We didn't message them. — by ${by}`;
    await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
    return { ok: true, summary };
@@ -1216,14 +1158,7 @@ export const reopenLoanAccess = async (svc: SupabaseClient, userId: string, by: 
 // off for their Messenger contact, so the menu/welcome flows and all our sends stop. Their messages
 // still reach the inbox. /unghost turns the bot back on (they stay rejected; /reopen to let them back).
 
-type GhostRow = {
-   id: string;
-   username: string | null;
-   email: string | null;
-   display_name: string | null;
-   messenger_psid: string | null;
-   loan_access_status: string | null;
-};
+type GhostRow = { id: string; username: string | null; email: string | null; display_name: string | null; messenger_psid: string | null; loan_access_status: string | null };
 
 const ghostFamily = async (svc: SupabaseClient, userId: string): Promise<GhostRow[]> => {
    const cols = 'id, username, email, display_name, messenger_psid, loan_access_status';
@@ -1264,18 +1199,11 @@ export const ghostUser = async (svc: SupabaseClient, userId: string, by: string)
    const psids = [...new Set(family.map((u) => u.messenger_psid).filter((x): x is string => !!x))];
    for (const psid of psids) {
       const res = await setMessengerContactEnabled(psid, false);
-      notes.push(
-         res.ok
-            ? '🤖 Messenger bot turned off for them (no menu, no replies).'
-            : `⚠️ Couldn't turn off the Messenger bot (${res.reason}) — pause it in SendPulse.`
-      );
+      notes.push(res.ok ? '🤖 Messenger bot turned off for them (no menu, no replies).' : `⚠️ Couldn't turn off the Messenger bot (${res.reason}) — pause it in SendPulse.`);
    }
    if (!psids.length) notes.push('No Messenger linked, so no bot to turn off.');
    const names = family.map((u) => who(u)).join(', ');
-   return {
-      ok: true,
-      summary: `👻 Ghosted ${names} — rejected quietly, nothing sent to them. — by ${by}\n${notes.join('\n')}\nUndo bot: /unghost · let back in: /reopen`
-   };
+   return { ok: true, summary: `👻 Ghosted ${names} — rejected quietly, nothing sent to them. — by ${by}\n${notes.join('\n')}\nUndo bot: /unghost · let back in: /reopen` };
 };
 
 export const unghostUser = async (svc: SupabaseClient, userId: string, by: string): Promise<{ ok: boolean; summary: string }> => {
@@ -1295,10 +1223,7 @@ export const unghostUser = async (svc: SupabaseClient, userId: string, by: strin
       const res = await setMessengerContactEnabled(psid, true);
       notes.push(res.ok ? '🤖 Messenger bot back on for them.' : `⚠️ Couldn't turn the bot back on (${res.reason}) — do it in SendPulse.`);
    }
-   return {
-      ok: true,
-      summary: `🔈 Unghosted ${family.map((u) => who(u)).join(', ')} — still rejected (use /reopen to let them ask again). — by ${by}\n${notes.join('\n')}`
-   };
+   return { ok: true, summary: `🔈 Unghosted ${family.map((u) => who(u)).join(', ')} — still rejected (use /reopen to let them ask again). — by ${by}\n${notes.join('\n')}` };
 };
 
 // ---- Telegram plumbing for the admin card -----------------------------------------------------
@@ -1315,11 +1240,7 @@ export const answerCallback = async (callbackQueryId: string, text: string) => {
 // if the decision failed — so the tap is visibly acknowledged before the slow work runs.
 export const setCardButtons = async (chatId: number | string, messageId: number, keyboard: TelegramInlineKeyboard) => {
    try {
-      await callTelegramApi('editMessageReplyMarkup', {
-         chat_id: chatId,
-         message_id: messageId,
-         reply_markup: { inline_keyboard: keyboard }
-      });
+      await callTelegramApi('editMessageReplyMarkup', { chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: keyboard } });
    } catch (err) {
       console.error('loanAccess: editMessageReplyMarkup failed', err instanceof Error ? err.message : err);
    }

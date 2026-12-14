@@ -42,12 +42,7 @@ export const giftawayReference = (claimId: string) => `MDNG-${claimId}`;
 /** Giftaway wants an 11-digit PH mobile (09XXXXXXXXX); null when the number isn't one. */
 export const toPhilippineMobile = (value: string | null | undefined) => {
    const digits = String(value ?? '').replace(/\D/g, '');
-   const local =
-      digits.startsWith('63') && digits.length === 12
-         ? `0${digits.slice(2)}`
-         : digits.length === 10 && digits.startsWith('9')
-           ? `0${digits}`
-           : digits;
+   const local = digits.startsWith('63') && digits.length === 12 ? `0${digits.slice(2)}` : digits.length === 10 && digits.startsWith('9') ? `0${digits}` : digits;
    return /^09\d{9}$/.test(local) ? local : null;
 };
 
@@ -101,10 +96,7 @@ const postJson = async (path: string, body: Record<string, unknown>) => {
 /** Remaining prepaid credits in ₱, or null when the call fails. */
 export const getGiftawayBalance = async (config: GiftawayConfig): Promise<number | null> => {
    try {
-      const body = await postJson('/account/balance', {
-         api_key: config.apiKey,
-         token: await sha1Hex(`${config.privateKey}:${config.email}`)
-      });
+      const body = await postJson('/account/balance', { api_key: config.apiKey, token: await sha1Hex(`${config.privateKey}:${config.email}`) });
       const balance = Number(body?.account?.remaining_balance);
       return Number(body?.status_code) === 100 && Number.isFinite(balance) ? balance : null;
    } catch {
@@ -114,9 +106,7 @@ export const getGiftawayBalance = async (config: GiftawayConfig): Promise<number
 
 /** The order already placed for this reference (a retry after 117, or a timeout that went through). */
 const findOrder = async (config: GiftawayConfig, referenceNo: string): Promise<{ orderId: string; urls: string[] } | null> => {
-   const body = await getJson(
-      `/order/details?apikey=${encodeURIComponent(config.apiKey)}&referenceno=${encodeURIComponent(referenceNo)}`
-   ).catch(() => null);
+   const body = await getJson(`/order/details?apikey=${encodeURIComponent(config.apiKey)}&referenceno=${encodeURIComponent(referenceNo)}`).catch(() => null);
    const urls = (body?.items ?? []).map((item: { url?: unknown }) => String(item?.url ?? '')).filter(Boolean);
    return body?.order_id && urls.length ? { orderId: String(body.order_id), urls } : null;
 };
@@ -186,14 +176,7 @@ export const orderGiftawayEgift = async (
       const urls = Array.isArray(body?.urls) ? body.urls.map(String).filter(Boolean) : [];
       if (code !== 100 || !urls.length) return { ok: false, reason: describe(body), outOfCredits: code === 116 };
       const creditsLeft = Number(body?.credits_balance);
-      return {
-         ok: true,
-         orderId: String(body.order_id),
-         referenceNo,
-         urls,
-         product: merchant.name,
-         creditsLeft: Number.isFinite(creditsLeft) ? creditsLeft : null
-      };
+      return { ok: true, orderId: String(body.order_id), referenceNo, urls, product: merchant.name, creditsLeft: Number.isFinite(creditsLeft) ? creditsLeft : null };
    } catch (err) {
       return { ok: false, reason: err instanceof Error ? err.message : String(err), uncertain: ordering };
    }
@@ -212,8 +195,7 @@ export const resendGiftawayOrder = async (config: GiftawayConfig, referenceNo: s
 };
 
 /** voucher_codes.source for a Giftaway eGift, and back: "giftaway <orderId> <referenceNo> <product>". */
-export const giftawaySource = (order: { orderId: string; referenceNo: string; product: string }) =>
-   `giftaway ${order.orderId} ${order.referenceNo} ${order.product}`;
+export const giftawaySource = (order: { orderId: string; referenceNo: string; product: string }) => `giftaway ${order.orderId} ${order.referenceNo} ${order.product}`;
 
 export const parseGiftawaySource = (source: string | null | undefined) => {
    const match = String(source ?? '').match(/^giftaway (\S+) (\S+)/);

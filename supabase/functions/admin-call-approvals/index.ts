@@ -1,19 +1,19 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { ladderGateOf, newStep, shiftRefused, stagingStep } from '../_shared/adminCreditLevel.ts';
 import { ATTENDANCE_COLUMNS, describeAttendance, zoomActiveForHost } from '../_shared/attendance.ts';
 import { loadCallBrief, makeCallBrief } from '../_shared/callBrief.ts';
 import { pickCallFollowups } from '../_shared/callFollowups.ts';
 import { checkCallForm } from '../_shared/callFormCheck.ts';
+import { ladderGateOf, newStep, shiftRefused, stagingStep } from '../_shared/adminCreditLevel.ts';
 import { capLevelUpAtCeiling, toNumber } from '../_shared/creditAndPoints.ts';
 import { rerunLoanGrowth } from '../_shared/creditProgression.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { fbStepsSentForCall } from '../_shared/facebookSteps.ts';
 import { sendFacebookSteps } from '../_shared/facebookStepsSend.ts';
 import { approveUser, BORROWER_COLUMNS, decideLoanAccess, rejectUser, REQUEST_COLUMNS, who } from '../_shared/loanAccess.ts';
-import { riskChecks, ruleVerdict } from '../_shared/riskVerdict.ts';
 import { screenFaceMedia } from '../_shared/screenFaces.ts';
+import { riskChecks, ruleVerdict } from '../_shared/riskVerdict.ts';
 import { recordCallOutcome } from '../_shared/videoCallOutcome.ts';
 
 // Call approvals in the admin panel — the same decisions as the Telegram card's buttons and
@@ -349,11 +349,7 @@ serve(async (req) => {
          const before = person.cs;
          // Ladder gate closed (the new functions not marked deployed): staging's button, unchanged (fix round
          // 2026-11-30, gate closed = staging). Open or unreadable: the new ladder through admin_shift_limit.
-         const { data: gateRow, error: gateError } = await svc
-            .from('ladder_deploy_state')
-            .select('functions_deployed_at')
-            .limit(1)
-            .maybeSingle();
+         const { data: gateRow, error: gateError } = await svc.from('ladder_deploy_state').select('functions_deployed_at').limit(1).maybeSingle();
          if (ladderGateOf(gateRow as { functions_deployed_at?: string | null } | null, gateError) === 'closed') {
             const old = stagingStep(before, body.direction, person.created_at);
             if (old.next === old.shown) {
@@ -366,9 +362,7 @@ serve(async (req) => {
             // Compare-and-set on the value we read, so a repayment level-up landing at the same moment
             // isn't silently overwritten (same pattern as repaymentFollowUps.ts).
             const update = svc.from('users').update({ cs: old.next }).eq('id', body.userId);
-            const { data: saved, error: saveError } = await (before === null ? update.is('cs', null) : update.eq('cs', before)).select(
-               'id'
-            );
+            const { data: saved, error: saveError } = await (before === null ? update.is('cs', null) : update.eq('cs', before)).select('id');
             if (saveError) return json(shiftRefused(saveError.message, before));
             if (!saved?.length) return json({ ok: false, summary: 'Their limit just changed — reload and try again.' });
             const summary = `Credit limit $${old.shown} → $${old.next} for ${who(person)}.`;

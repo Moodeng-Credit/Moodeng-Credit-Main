@@ -26,7 +26,9 @@ export type PasswordDoc = {
 };
 
 export type PasswordReply =
-   { ok: true; opened: true } | { ok: true; opened: false; left: number } | { ok: false; error: 'bad_request' | 'not_waiting' | 'failed' };
+   | { ok: true; opened: true }
+   | { ok: true; opened: false; left: number }
+   | { ok: false; error: 'bad_request' | 'not_waiting' | 'failed' };
 
 export type PasswordDeps = {
    /** The caller's own document, or null. */
@@ -95,8 +97,7 @@ export const incomeDocPasswordDeps = (svc: SupabaseClient, apiKey: string | null
          .eq('id', docId)
          .eq('user_id', userId)
          .maybeSingle();
-      const row = data as
-         (Omit<PasswordDoc, 'files' | 'password_tries'> & { files: PasswordDoc['files'] | null; password_tries: number | null }) | null;
+      const row = data as (Omit<PasswordDoc, 'files' | 'password_tries'> & { files: PasswordDoc['files'] | null; password_tries: number | null }) | null;
       return row ? { ...row, files: Array.isArray(row.files) ? row.files : [], password_tries: row.password_tries ?? 0 } : null;
    },
    download: async (path) => {
@@ -111,14 +112,7 @@ export const incomeDocPasswordDeps = (svc: SupabaseClient, apiKey: string | null
    reopen: async (docId) => {
       const { data } = await svc
          .from('income_documents')
-         .update({
-            status: 'pending',
-            verdict: null,
-            resend_reason: null,
-            error: null,
-            notified_at: null,
-            password_at: new Date().toISOString()
-         })
+         .update({ status: 'pending', verdict: null, resend_reason: null, error: null, notified_at: null, password_at: new Date().toISOString() })
          .eq('id', docId)
          .eq('verdict', 'resend')
          .eq('resend_reason', 'password_protected')
@@ -136,12 +130,7 @@ export const incomeDocPasswordDeps = (svc: SupabaseClient, apiKey: string | null
             console.error('income doc password: read failed', err instanceof Error ? err.name : 'error');
             await svc
                .from('income_documents')
-               .update({
-                  status: 'failed',
-                  verdict: 'needs_review',
-                  error: 'read failed after the borrower typed the PDF password',
-                  analyzed_at: new Date().toISOString()
-               })
+               .update({ status: 'failed', verdict: 'needs_review', error: 'read failed after the borrower typed the PDF password', analyzed_at: new Date().toISOString() })
                .eq('id', docId)
                .eq('status', 'pending');
          });

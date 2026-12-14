@@ -1,12 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import {
-   buildCardPayload,
-   isClearlyOutsideMessagingWindow,
-   isInsideMessagingWindow,
-   messengerDisplayName,
-   sendMessengerMessage
-} from './sendpulse.ts';
+import { buildCardPayload, isClearlyOutsideMessagingWindow, isInsideMessagingWindow, messengerDisplayName, sendMessengerMessage } from './sendpulse.ts';
 
 const NOW = Date.parse('2026-09-24T12:00:00Z');
 
@@ -17,10 +11,7 @@ Deno.test('Messenger window: open within 23h of the last interaction, closed aft
 
 Deno.test('Messenger window: closed for unsubscribed/disabled contacts or no activity', () => {
    assertEquals(isInsideMessagingWindow({ id: 'c', status: 2, last_activity_at: '2026-09-24T11:00:00Z' }, NOW), false);
-   assertEquals(
-      isInsideMessagingWindow({ id: 'c', unsubscribed_at: '2026-09-24T10:00:00Z', last_activity_at: '2026-09-24T11:00:00Z' }, NOW),
-      false
-   );
+   assertEquals(isInsideMessagingWindow({ id: 'c', unsubscribed_at: '2026-09-24T10:00:00Z', last_activity_at: '2026-09-24T11:00:00Z' }, NOW), false);
    assertEquals(isInsideMessagingWindow({ id: 'c' }, NOW), false);
    assertEquals(isInsideMessagingWindow(null, NOW), false);
 });

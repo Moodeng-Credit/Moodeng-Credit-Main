@@ -30,10 +30,7 @@ serve(async (req) => {
       return jsonResponse({ error: 'Method not allowed' }, 405);
    }
 
-   const accessToken = req.headers
-      .get('Authorization')
-      ?.replace(/^Bearer\s+/i, '')
-      .trim();
+   const accessToken = req.headers.get('Authorization')?.replace(/^Bearer\s+/i, '').trim();
    if (!accessToken) {
       return jsonResponse({ error: 'Missing authorization token' }, 401);
    }

@@ -235,12 +235,7 @@ export const runAutoRepayProbe = async (svc: Svc, userId: string) => {
 /** Is this payment already recorded on this loan? (record_loan_payment saves the hash and the loan together.) */
 const isRecorded = async (svc: Svc, loanId: string, hash: string): Promise<boolean> => {
    try {
-      const { data } = await svc
-         .from('used_payment_hashes')
-         .select('hash')
-         .eq('hash', hash.toLowerCase())
-         .eq('loan_id', loanId)
-         .maybeSingle();
+      const { data } = await svc.from('used_payment_hashes').select('hash').eq('hash', hash.toLowerCase()).eq('loan_id', loanId).maybeSingle();
       return Boolean(data);
    } catch {
       return false; // unknown: the next look (or reconcilePaid) decides

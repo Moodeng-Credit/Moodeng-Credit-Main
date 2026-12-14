@@ -14,12 +14,7 @@
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
-import {
-   INCOME_DEFINITIONS_KEY,
-   incomeDefinitionsFromRows,
-   loadIncomeDefinitions,
-   withTeamScoringIncomeDefinitions
-} from './incomeDefinitions.ts';
+import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, loadIncomeDefinitions, withTeamScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
 
 // deno-lint-ignore no-explicit-any

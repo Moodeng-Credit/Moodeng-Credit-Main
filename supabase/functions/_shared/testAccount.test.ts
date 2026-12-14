@@ -10,10 +10,7 @@ Deno.test('callbacks round-trip and stay under 64 bytes', () => {
    assertEquals(parseTestAccountCallback(ask.callback_data), { step: 'ask', userId: ID });
    assertEquals(parseTestAccountCallback(yes.callback_data), { step: 'yes', userId: ID });
    assertEquals(parseTestAccountCallback(no.callback_data), { step: 'no' });
-   assertEquals(
-      [ask, yes, no].every((b) => new TextEncoder().encode(b.callback_data).length <= 64),
-      true
-   );
+   assertEquals([ask, yes, no].every((b) => new TextEncoder().encode(b.callback_data).length <= 64), true);
    assertEquals(parseTestAccountCallback('la:a:' + ID), null);
 });
 

@@ -390,12 +390,7 @@ const handleIn = async (svc: Svc, tx: WaltTx, mode: 'observe' | 'on'): Promise<O
          );
          return { outcome: 'would_record_overpaid', request_id: req.id, loan_id: req.loan_id, note };
       }
-      const r = await recordWaltTransferArrival(
-         svc,
-         req,
-         { by: 'walt_watch', walt_tx: tx.id, overpaid_cents: cents - asked },
-         'walt_watch'
-      );
+      const r = await recordWaltTransferArrival(svc, req, { by: 'walt_watch', walt_tx: tx.id, overpaid_cents: cents - asked }, 'walt_watch');
       if (r === 'recorded') {
          await overpaidRefundCard(svc, { waltTxId: tx.id, userId: req.user_id, loanId: req.loan_id, paidCents: cents, askedCents: asked });
          return { outcome: 'overpaid_recorded', request_id: req.id, loan_id: req.loan_id, note };
@@ -479,20 +474,22 @@ export const runWaltWatch = async (svc: Svc, deadline = Date.now() + 30_000): Pr
                result = tx.type === 'deposit' ? await handleIn(svc, tx, mode) : await handleOut(svc, tx, mode);
                tally.acted += result.outcome.endsWith('_recorded') ? 1 : 0;
             }
-            await svc.from('walt_transactions').upsert(
-               {
-                  ...base,
-                  ...(result
-                     ? {
-                          outcome: result.outcome,
-                          loan_id: result.loan_id ?? null,
-                          request_id: result.request_id ?? null,
-                          note: result.note ?? null
-                       }
-                     : {})
-               },
-               { onConflict: 'id' }
-            );
+            await svc
+               .from('walt_transactions')
+               .upsert(
+                  {
+                     ...base,
+                     ...(result
+                        ? {
+                             outcome: result.outcome,
+                             loan_id: result.loan_id ?? null,
+                             request_id: result.request_id ?? null,
+                             note: result.note ?? null
+                          }
+                        : {})
+                  },
+                  { onConflict: 'id' }
+               );
          }
       }
       // The pot: Moodeng's USDT in Walt.
@@ -585,8 +582,7 @@ export const handleWaltWatchCallback = async (
    query: { id: string; data?: string; message?: { chat: { id: number | string }; message_id: number; text?: string } }
 ): Promise<boolean> => {
    if (!query.data?.startsWith('idww:')) return false;
-   const answer = (text: string) =>
-      callTelegramApi('answerCallbackQuery', { callback_query_id: query.id, text: text.slice(0, 190) }).catch(() => undefined);
+   const answer = (text: string) => callTelegramApi('answerCallbackQuery', { callback_query_id: query.id, text: text.slice(0, 190) }).catch(() => undefined);
    const chatId = query.message?.chat.id;
    if (chatId == null || !(await adminChatIds(svc)).includes(String(chatId))) {
       await answer('Not allowed here.');
@@ -664,11 +660,7 @@ export const handleWaltWatchCommand = async (
             await sendTelegramMessage(chatId, 'Give a dollar amount, e.g. /waltpot target 300').catch(() => undefined);
             return true;
          }
-         await setSetting(
-            svc,
-            key === 'address' ? 'id_walt_deposit_address' : key === 'target' ? 'walt_pot_target_usd' : 'walt_pot_low_usd',
-            value
-         );
+         await setSetting(svc, key === 'address' ? 'id_walt_deposit_address' : key === 'target' ? 'walt_pot_target_usd' : 'walt_pot_low_usd', value);
       }
       const session = await loadSession(svc);
       const bal = Number((await getSetting(svc, 'walt_pot_usdt')) ?? NaN);

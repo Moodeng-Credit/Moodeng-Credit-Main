@@ -7,10 +7,7 @@
 type Svc = any;
 
 const site = () =>
-   (Deno.env.get('VITE_SITE_URL') ?? Deno.env.get('MOODENG_APP_URL') ?? Deno.env.get('SITE_URL') ?? 'https://moodeng.app').replace(
-      /\/$/,
-      ''
-   );
+   (Deno.env.get('VITE_SITE_URL') ?? Deno.env.get('MOODENG_APP_URL') ?? Deno.env.get('SITE_URL') ?? 'https://moodeng.app').replace(/\/$/, '');
 
 export const callLessonUrl = () => `${site()}/before-your-call?from=msg`;
 

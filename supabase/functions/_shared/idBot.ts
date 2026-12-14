@@ -13,11 +13,10 @@
 // Only people found by users.chat_id / users.telegram_id = the sender AND users.market = 'ID' get any of
 // this; everyone else keeps the bot's old behaviour (the handlers return false). Bahasa by default,
 // English when users.preferred_locale = 'en'. Never throws.
-import { guideButton, guideListScreen, helpButton, sendGuide, waltButton } from './idGuides.ts';
+
 import {
    callbackFits,
    formatRp,
-   ID_PURPOSES,
    type IdBotCallback,
    idCallback,
    idDueDateIso,
@@ -26,14 +25,16 @@ import {
    idTermChoices,
    idUsdForIdr,
    idUsdLeft,
+   ID_PURPOSES,
    isIdMenuText,
    parseIdBotCallback
 } from './idLoanMath.ts';
+import { guideButton, guideListScreen, helpButton, sendGuide, waltButton } from './idGuides.ts';
 import { payoutModeOf } from './idManualFunding.ts';
 import { claimSent, getOrCreateRepayRequest } from './idRepayments.ts';
-import { appButton, buildIdMessage, formatIdDay, type IdLocale, idLocaleOf, type IdNext, loadIdStatus } from './idTrack.ts';
-import { cleanTelegramUsername, refreshTelegramUsername } from './idWaltPayouts.ts';
+import { appButton, buildIdMessage, formatIdDay, idLocaleOf, type IdLocale, type IdNext, loadIdStatus } from './idTrack.ts';
 import { loanTimezone, pastDueAt } from './loanDeadline.ts';
+import { cleanTelegramUsername, refreshTelegramUsername } from './idWaltPayouts.ts';
 import { callTelegramApi, sendTelegramMessage, type TelegramButton, type TelegramInlineKeyboard } from './telegram.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -126,12 +127,13 @@ const usd = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
 const menuButton = (l: IdLocale) => cb(say(l, '☰ Menu', '☰ Menu'), idCallback.menu('menu'));
 
 export const menuScreen = (l: IdLocale, name?: string | null): Screen => ({
-   text: say(l, `👋 Halo${name ? ` ${name}` : ''}! Mau apa hari ini?`, `👋 Hi${name ? ` ${name}` : ''}! What would you like to do?`),
+   text: say(
+      l,
+      `👋 Halo${name ? ` ${name}` : ''}! Mau apa hari ini?`,
+      `👋 Hi${name ? ` ${name}` : ''}! What would you like to do?`
+   ),
    keyboard: [
-      [
-         cb(say(l, '📋 Pinjamanku', '📋 My loan'), idCallback.menu('status')),
-         cb(say(l, '💸 Ajukan pinjaman', '💸 Request a loan'), idCallback.menu('apply'))
-      ],
+      [cb(say(l, '📋 Pinjamanku', '📋 My loan'), idCallback.menu('status')), cb(say(l, '💸 Ajukan pinjaman', '💸 Request a loan'), idCallback.menu('apply'))],
       [cb(say(l, '💰 Bayar', '💰 Pay'), idCallback.menu('repay')), cb(say(l, '❓ Bantuan', '❓ Help'), idCallback.menu('help'))],
       [cb(say(l, '📖 Panduan langkah demi langkah', '📖 Step-by-step guides'), idCallback.guide('list', 0))]
    ]
@@ -150,10 +152,7 @@ export const helpScreen = (l: IdLocale): Screen => ({
    ]
 });
 
-const supportRow = (l: IdLocale): TelegramButton[] => [
-   { text: say(l, '💬 Hubungi kami', '💬 Contact us'), url: SUPPORT_URL },
-   menuButton(l)
-];
+const supportRow = (l: IdLocale): TelegramButton[] => [{ text: say(l, '💬 Hubungi kami', '💬 Contact us'), url: SUPPORT_URL }, menuButton(l)];
 
 /** The onboarding "next step" message (existing copy + sign-in button). */
 export const nextStepScreen = (l: IdLocale, next: IdNext | null): Screen => {
@@ -165,11 +164,7 @@ export const nextStepScreen = (l: IdLocale, next: IdNext | null): Screen => {
 };
 
 export const noRateScreen = (l: IdLocale): Screen => ({
-   text: say(
-      l,
-      'Kurs Rupiah belum tersedia. Coba lagi sebentar lagi.',
-      'The rupiah exchange rate isn’t available right now. Try again soon.'
-   ),
+   text: say(l, 'Kurs Rupiah belum tersedia. Coba lagi sebentar lagi.', 'The rupiah exchange rate isn’t available right now. Try again soon.'),
    keyboard: [[menuButton(l)]]
 });
 
@@ -205,8 +200,7 @@ const loadLoans = async (svc: Svc, userId: string): Promise<LoanRow[]> => {
 };
 
 const REQUEST_LIVE_MS = 7 * 86_400_000;
-const isOpenRequest = (l: LoanRow, now: number) =>
-   l.loan_status === 'Requested' && now - new Date(l.created_at).getTime() < REQUEST_LIVE_MS;
+const isOpenRequest = (l: LoanRow, now: number) => l.loan_status === 'Requested' && now - new Date(l.created_at).getTime() < REQUEST_LIVE_MS;
 const isUnpaid = (l: LoanRow) => l.loan_status === 'Lent' && l.repayment_status !== 'Paid';
 
 const rateOf = async (svc: Svc): Promise<number | null> => {
@@ -227,11 +221,7 @@ const rulesOf = async (svc: Svc, userId: string): Promise<Rules> => {
       const { data } = await svc.rpc('id_loan_amounts_for', { p_user_id: userId });
       const amounts = Array.isArray(data?.amounts) ? data.amounts.map(Number).filter((n: number) => Number.isFinite(n) && n > 0) : [5];
       const cap = Number(data?.firstLoanMax);
-      return {
-         amounts: amounts.length ? amounts : [5],
-         maxTermDays: Number(data?.maxTermDays) || 14,
-         firstLoanMax: Number.isFinite(cap) && cap > 0 ? cap : null
-      };
+      return { amounts: amounts.length ? amounts : [5], maxTermDays: Number(data?.maxTermDays) || 14, firstLoanMax: Number.isFinite(cap) && cap > 0 ? cap : null };
    } catch {
       return { amounts: [5], maxTermDays: 14, firstLoanMax: 5 };
    }
@@ -255,7 +245,11 @@ export const statusScreen = async (svc: Svc, user: BotUser, l: IdLocale, now = D
             `📋 Pinjamanmu\n\nPinjaman: ${usd(Number(active.loan_amount))}\nJatuh tempo: ${formatIdDay(active.due_date, l)}\nSisa bayar: ${owed}\nStatus: ${statusWord}`,
             `📋 Your loan\n\nLoan: ${usd(Number(active.loan_amount))}\nDue: ${formatIdDay(active.due_date, l)}\nLeft to pay: ${owed}\nStatus: ${statusWord}`
          ),
-         keyboard: [[cb(say(l, '💰 Bayar sekarang', '💰 Pay now'), idCallback.menu('repay'))], [guideButton(l, 'cash')], [menuButton(l)]]
+         keyboard: [
+            [cb(say(l, '💰 Bayar sekarang', '💰 Pay now'), idCallback.menu('repay'))],
+            [guideButton(l, 'cash')],
+            [menuButton(l)]
+         ]
       };
    }
    if (open) {
@@ -275,11 +269,7 @@ export const statusScreen = async (svc: Svc, user: BotUser, l: IdLocale, now = D
    const lastPaid = loans.find((x) => x.repayment_status === 'Paid');
    return {
       text: lastPaid
-         ? say(
-              l,
-              `✅ Lunas! Pinjaman terakhirmu (${usd(Number(lastPaid.loan_amount))}) sudah dibayar. Mau pinjam lagi?`,
-              `✅ Paid! Your last loan (${usd(Number(lastPaid.loan_amount))}) is repaid. Borrow again?`
-           )
+         ? say(l, `✅ Lunas! Pinjaman terakhirmu (${usd(Number(lastPaid.loan_amount))}) sudah dibayar. Mau pinjam lagi?`, `✅ Paid! Your last loan (${usd(Number(lastPaid.loan_amount))}) is repaid. Borrow again?`)
          : say(l, 'Kamu belum punya pinjaman. Ajukan yang pertama di sini.', 'You don’t have a loan yet. Request your first one here.'),
       keyboard: [[cb(say(l, '💸 Ajukan pinjaman', '💸 Request a loan'), idCallback.menu('apply'))], [menuButton(l)]]
    };
@@ -287,27 +277,16 @@ export const statusScreen = async (svc: Svc, user: BotUser, l: IdLocale, now = D
 
 // ── 💸 apply ─────────────────────────────────────────────────────────────────────────────────────
 /** Why they can't start a request right now (a screen), or null. Mirrors bot_request_id_loan's gates. */
-const applyGate = async (
-   svc: Svc,
-   user: BotUser,
-   l: IdLocale,
-   fromUsername: string | null | undefined,
-   now = Date.now()
-): Promise<Screen | null> => {
+const applyGate = async (svc: Svc, user: BotUser, l: IdLocale, fromUsername: string | null | undefined, now = Date.now()): Promise<Screen | null> => {
    const status = await loadIdStatus(svc, user.id);
-   if (!status || status.market !== 'ID')
-      return { text: say(l, 'Akun ini tidak bisa mengajukan di sini.', 'This account can’t request here.'), keyboard: [supportRow(l)] };
+   if (!status || status.market !== 'ID') return { text: say(l, 'Akun ini tidak bisa mengajukan di sini.', 'This account can’t request here.'), keyboard: [supportRow(l)] };
    if (status.access !== 'approved' || !status.kycApproved || !status.steps?.walt) {
-      return nextStepScreen(l, status.next === 'apply' ? 'waiting' : (status.next ?? 'waiting'));
+      return nextStepScreen(l, status.next === 'apply' ? 'waiting' : status.next ?? 'waiting');
    }
    const loans = await loadLoans(svc, user.id);
    if (loans.some(isUnpaid) || loans.some((x) => isOpenRequest(x, now))) {
       return {
-         text: say(
-            l,
-            'Kamu masih punya pinjaman yang berjalan. Selesaikan dulu, lalu ajukan lagi.',
-            'You still have a loan going. Finish it first, then request again.'
-         ),
+         text: say(l, 'Kamu masih punya pinjaman yang berjalan. Selesaikan dulu, lalu ajukan lagi.', 'You still have a loan going. Finish it first, then request again.'),
          keyboard: [[cb(say(l, '📋 Pinjamanku', '📋 My loan'), idCallback.menu('status'))], [menuButton(l)]]
       };
    }
@@ -350,9 +329,7 @@ export const amountScreen = (l: IdLocale, amounts: number[], rate: number, first
 export const termScreen = (l: IdLocale, amount: number, maxTermDays: number, now: Date): Screen => ({
    text: say(l, `📅 Pinjam ${usd(amount)}. Kapan kamu bayar kembali?`, `📅 Borrow ${usd(amount)}. When will you pay it back?`),
    keyboard: [
-      idTermChoices(maxTermDays).map((d) =>
-         cb(`${d} ${say(l, 'hari', 'days')} (${formatIdDay(idDueDateIso(now, d), l)})`, idCallback.term(amount, d))
-      ),
+      idTermChoices(maxTermDays).map((d) => cb(`${d} ${say(l, 'hari', 'days')} (${formatIdDay(idDueDateIso(now, d), l)})`, idCallback.term(amount, d))),
       [cb(say(l, '⬅️ Kembali', '⬅️ Back'), idCallback.menu('pick'))]
    ]
 });
@@ -368,10 +345,7 @@ export const rupiahScreen = (l: IdLocale, amount: number, days: number, rate: nu
             `💵 Pinjam ${usd(amount)} (≈ ${formatRp(Math.round((amount * rate) / 1000) * 1000)}) selama ${days} hari.\nBerapa total yang kamu kembalikan (dalam rupiah)?`,
             `💵 Borrow ${usd(amount)} (≈ ${formatRp(Math.round((amount * rate) / 1000) * 1000)}) for ${days} days.\nHow much will you pay back in total (rupiah)?`
          ),
-      keyboard: [
-         ...chips.map((rp) => [cb(`${formatRp(rp)} (≈ ${usd(idUsdForIdr(rp, rate))})`, idCallback.rupiah(amount, days, rp))]),
-         [cb(say(l, '⬅️ Kembali', '⬅️ Back'), idCallback.amount(amount))]
-      ]
+      keyboard: [...chips.map((rp) => [cb(`${formatRp(rp)} (≈ ${usd(idUsdForIdr(rp, rate))})`, idCallback.rupiah(amount, days, rp))]), [cb(say(l, '⬅️ Kembali', '⬅️ Back'), idCallback.amount(amount))]]
    };
 };
 
@@ -409,14 +383,8 @@ const REQUEST_ERRORS: Record<string, { id: string; en: string }> = {
    has_open_loan: { id: 'Kamu masih punya pinjaman yang berjalan.', en: 'You still have a loan going.' },
    mal_reached: { id: 'Kamu sudah mencapai batas jumlah pinjaman aktif.', en: 'You’ve reached your active loan limit.' },
    over_limit: { id: 'Jumlah ini melebihi batas kreditmu.', en: 'This is more than your credit limit.' },
-   cooldown: {
-      id: 'Kamu baru saja menghapus beberapa permintaan. Tunggu 30 menit lalu coba lagi.',
-      en: 'You deleted a few requests just now. Wait 30 minutes and try again.'
-   },
-   no_rate: {
-      id: 'Kurs Rupiah belum tersedia. Coba lagi sebentar lagi.',
-      en: 'The rupiah exchange rate isn’t available right now. Try again soon.'
-   },
+   cooldown: { id: 'Kamu baru saja menghapus beberapa permintaan. Tunggu 30 menit lalu coba lagi.', en: 'You deleted a few requests just now. Wait 30 minutes and try again.' },
+   no_rate: { id: 'Kurs Rupiah belum tersedia. Coba lagi sebentar lagi.', en: 'The rupiah exchange rate isn’t available right now. Try again soon.' },
    account_closed: { id: 'Akunmu tidak aktif. Hubungi kami.', en: 'Your account isn’t active. Contact us.' },
    bad_amount: { id: 'Jumlah itu tidak tersedia. Mulai lagi.', en: 'That amount isn’t available. Start again.' },
    bad_days: { id: 'Tanggal itu tidak tersedia. Mulai lagi.', en: 'That date isn’t available. Start again.' },
@@ -434,15 +402,7 @@ export const postedText = (l: IdLocale, amount: number, rp: number, dueIso: stri
       `✅ Request ${usd(amount)} · ${formatRp(rp)} · due ${formatIdDay(dueIso, l)} posted.\n\nWhat happens now:\n1. We send ${usd(amount)} to your Walt (usually within a few hours, 08–22 WIB).\n2. We tell you in this chat.\n3. Then we show you how to turn it into rupiah, step by step.`
    );
 
-const handleApplyStep = async (
-   svc: Svc,
-   user: BotUser,
-   l: IdLocale,
-   step: IdBotCallback,
-   chatId: number,
-   messageId: number | undefined,
-   fromUsername?: string
-) => {
+const handleApplyStep = async (svc: Svc, user: BotUser, l: IdLocale, step: IdBotCallback, chatId: number, messageId: number | undefined, fromUsername?: string) => {
    const gate = await applyGate(svc, user, l, fromUsername);
    if (gate) return edit(chatId, messageId, gate);
    const rate = await rateOf(svc);
@@ -455,24 +415,16 @@ const handleApplyStep = async (
    if (step.kind === 'menu') return edit(chatId, messageId, pick);
    if (step.kind === 'sent' || step.kind === 'guide') return; // handled before, never a loan step
    // Everything in the callback is checked again (it came from a button, but a button can be old).
-   if (!rules.amounts.includes(step.amount))
-      return restart(say(l, 'Jumlah itu tidak tersedia lagi.', 'That amount isn’t available any more.'));
+   if (!rules.amounts.includes(step.amount)) return restart(say(l, 'Jumlah itu tidak tersedia lagi.', 'That amount isn’t available any more.'));
    if (step.kind === 'amount') return edit(chatId, messageId, termScreen(l, step.amount, rules.maxTermDays, now));
-   if (!Number.isInteger(step.days) || step.days < 1 || step.days > rules.maxTermDays)
-      return edit(chatId, messageId, termScreen(l, step.amount, rules.maxTermDays, now));
+   if (!Number.isInteger(step.days) || step.days < 1 || step.days > rules.maxTermDays) return edit(chatId, messageId, termScreen(l, step.amount, rules.maxTermDays, now));
    if (step.kind === 'term') {
       const screen = rupiahScreen(l, step.amount, step.days, rate);
       return edit(chatId, messageId, screen ?? noRateScreen(l));
    }
    const bounds = idRepayIdrBounds(step.amount, rate);
    if (!bounds || step.rp % 500 !== 0 || step.rp < bounds.min || step.rp > bounds.max) {
-      const screen = rupiahScreen(
-         l,
-         step.amount,
-         step.days,
-         rate,
-         say(l, '💱 Kurs berubah. Pilih lagi ya.', '💱 The rate moved. Please pick again.')
-      );
+      const screen = rupiahScreen(l, step.amount, step.days, rate, say(l, '💱 Kurs berubah. Pilih lagi ya.', '💱 The rate moved. Please pick again.'));
       return edit(chatId, messageId, screen ?? noRateScreen(l));
    }
    if (step.kind === 'rupiah') return edit(chatId, messageId, purposeScreen(l, step.amount, step.days, step.rp));
@@ -491,24 +443,12 @@ const handleApplyStep = async (
       const code = error ? (/first_loan_small/.test(error.message ?? '') ? 'first_loan_small' : 'error') : String(result.error ?? 'error');
       console.warn('[idBot] bot_request_id_loan refused', code, error?.message ?? '');
       if (code === 'repay_low' || code === 'repay_high' || code === 'bad_repay_step') {
-         const screen = rupiahScreen(
-            l,
-            step.amount,
-            step.days,
-            rate,
-            say(l, '💱 Kurs berubah. Pilih lagi ya.', '💱 The rate moved. Please pick again.')
-         );
+         const screen = rupiahScreen(l, step.amount, step.days, rate, say(l, '💱 Kurs berubah. Pilih lagi ya.', '💱 The rate moved. Please pick again.'));
          return edit(chatId, messageId, screen ?? noRateScreen(l));
       }
       const msg = REQUEST_ERRORS[code];
       return edit(chatId, messageId, {
-         text: msg
-            ? say(l, msg.id, msg.en)
-            : say(
-                 l,
-                 'Maaf, permintaanmu belum bisa dibuat. Coba lagi atau hubungi kami.',
-                 'Sorry, we couldn’t post your request. Try again or contact us.'
-              ),
+         text: msg ? say(l, msg.id, msg.en) : say(l, 'Maaf, permintaanmu belum bisa dibuat. Coba lagi atau hubungi kami.', 'Sorry, we couldn’t post your request. Try again or contact us.'),
          keyboard: [supportRow(l)]
       });
    }
@@ -538,8 +478,7 @@ type RepayInfo = {
  */
 export const repayScreen = (l: IdLocale, q: RepayInfo): Screen => {
    const approx = q.approxIdr ? ` (≈ ${formatRp(q.approxIdr)})` : '';
-   const left =
-      q.rupiahLeft != null ? say(l, `Sisa pinjaman: ${formatRp(q.rupiahLeft)}\n`, `Left on your loan: ${formatRp(q.rupiahLeft)}\n`) : '';
+   const left = q.rupiahLeft != null ? say(l, `Sisa pinjaman: ${formatRp(q.rupiahLeft)}\n`, `Left on your loan: ${formatRp(q.rupiahLeft)}\n`) : '';
    if (q.method !== 'walt_transfer' || !q.waltUsername || !q.requestId) {
       return { text: say(l, REPAY_ERRORS.paused.id, REPAY_ERRORS.paused.en), keyboard: [supportRow(l)] };
    }
@@ -551,10 +490,7 @@ export const repayScreen = (l: IdLocale, q: RepayInfo): Screen => {
          `💰 Pay with Walt (free)\n\n${left}Send EXACTLY: ${q.amountUsdt} USDT${approx}\nTo: ${who}\n\n1. No USDT yet? Buy it in Walt first (see "📖 Buy USDT").\n2. Walt → Transfer → paste ${who} → paste the amount ${q.amountUsdt} → send.\n3. Come back here and tap "✅ I've sent it".\n\n⚠️ Use Transfer (free), NOT Withdraw (it has a fee). This amount is good for 48 hours.`
       ),
       keyboard: [
-         [
-            { text: say(l, '📋 Salin username', '📋 Copy username'), copy_text: { text: who } },
-            { text: say(l, '📋 Salin jumlah', '📋 Copy amount'), copy_text: { text: q.amountUsdt } }
-         ],
+         [{ text: say(l, '📋 Salin username', '📋 Copy username'), copy_text: { text: who } }, { text: say(l, '📋 Salin jumlah', '📋 Copy amount'), copy_text: { text: q.amountUsdt } }],
          [waltButton(l)],
          [cb(say(l, '✅ Sudah kirim', '✅ I’ve sent it'), idCallback.sent(q.requestId))],
          [guideButton(l, 'buy')],
@@ -566,28 +502,13 @@ export const repayScreen = (l: IdLocale, q: RepayInfo): Screen => {
 
 const REPAY_ERRORS: Record<string, { id: string; en: string }> = {
    no_loan: { id: 'Kamu tidak punya pinjaman yang perlu dibayar. 🎉', en: 'You have no loan to pay. 🎉' },
-   on_contract: {
-      id: 'Pinjaman ini belum bisa dibayar dari Telegram. Hubungi kami, kami bantu.',
-      en: 'This loan can’t be paid from Telegram yet. Contact us and we’ll help.'
-   },
-   no_payout_wallet: {
-      id: 'Pembayaran dari Walt belum tersedia. Hubungi kami, kami bantu.',
-      en: 'Paying from Walt isn’t available yet. Contact us and we’ll help.'
-   },
-   paused: {
-      id: 'Pembayaran dari Walt sedang dijeda. Coba lagi nanti atau hubungi kami.',
-      en: 'Paying from Walt is paused right now. Try later or contact us.'
-   },
+   on_contract: { id: 'Pinjaman ini belum bisa dibayar dari Telegram. Hubungi kami, kami bantu.', en: 'This loan can’t be paid from Telegram yet. Contact us and we’ll help.' },
+   no_payout_wallet: { id: 'Pembayaran dari Walt belum tersedia. Hubungi kami, kami bantu.', en: 'Paying from Walt isn’t available yet. Contact us and we’ll help.' },
+   paused: { id: 'Pembayaran dari Walt sedang dijeda. Coba lagi nanti atau hubungi kami.', en: 'Paying from Walt is paused right now. Try later or contact us.' },
    nothing_left: { id: 'Pinjamanmu sudah lunas. 🎉', en: 'Your loan is already paid. 🎉' },
-   busy: {
-      id: '⏳ Pembayaranmu sedang diproses. Kami kabari di sini begitu masuk.',
-      en: '⏳ Your payment is being processed. We’ll tell you here as soon as it’s done.'
-   },
+   busy: { id: '⏳ Pembayaranmu sedang diproses. Kami kabari di sini begitu masuk.', en: '⏳ Your payment is being processed. We’ll tell you here as soon as it’s done.' },
    too_large: { id: 'Jumlahnya terlalu besar untuk dibayar dari sini. Hubungi kami.', en: 'That’s too much to pay from here. Contact us.' },
-   error: {
-      id: 'Tidak bisa menyiapkan pembayaran sekarang. Coba lagi sebentar.',
-      en: 'Couldn’t set up the payment right now. Try again in a minute.'
-   }
+   error: { id: 'Tidak bisa menyiapkan pembayaran sekarang. Coba lagi sebentar.', en: 'Couldn’t set up the payment right now. Try again in a minute.' }
 };
 
 const handleRepay = async (svc: Svc, user: BotUser, l: IdLocale, chatId: number) => {
@@ -595,11 +516,7 @@ const handleRepay = async (svc: Svc, user: BotUser, l: IdLocale, chatId: number)
    if (!q.ok) {
       const msg = REPAY_ERRORS[q.error] ?? REPAY_ERRORS.error;
       const keyboard: TelegramInlineKeyboard =
-         q.error === 'error'
-            ? [[cb(say(l, '🔄 Coba lagi', '🔄 Try again'), idCallback.menu('repay'))], [menuButton(l)]]
-            : q.error === 'busy' || q.error === 'nothing_left' || q.error === 'no_loan'
-              ? [[menuButton(l)]]
-              : [supportRow(l)];
+         q.error === 'error' ? [[cb(say(l, '🔄 Coba lagi', '🔄 Try again'), idCallback.menu('repay'))], [menuButton(l)]] : q.error === 'busy' || q.error === 'nothing_left' || q.error === 'no_loan' ? [[menuButton(l)]] : [supportRow(l)];
       return send(chatId, { text: say(l, msg.id, msg.en), keyboard });
    }
    return send(chatId, repayScreen(l, q));
@@ -611,11 +528,7 @@ const WALT_ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 /** How to find it, shown after a request is posted while none is saved. */
 const waltAddressRequired = async (svc: Svc): Promise<boolean> => {
    const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'id_walt_address_required').maybeSingle();
-   return (
-      String(data?.value ?? 'on')
-         .trim()
-         .toLowerCase() !== 'off'
-   );
+   return String(data?.value ?? 'on').trim().toLowerCase() !== 'off';
 };
 
 const WALT_ADDRESS_STEPS = {
@@ -631,10 +544,10 @@ export const waltAddressHint = (l: IdLocale, required = false) =>
            `🙂 One more step before you request: we need your Walt deposit address, just once. Your loan is sent there.\n\n${WALT_ADDRESS_STEPS.en}`
         )
       : say(
-           l,
-           '⚡ Mau pinjamanmu masuk lebih cepat? Kirim alamat deposit Walt kamu ke chat ini, sekali saja:\n\n1. Buka Walt → Deposit (Tambah) → USDT\n2. Pilih jaringan BNB Smart Chain (BEP20)\n3. Salin alamatnya (mulai 0x…) dan tempel di sini\n\nTanpa alamat pun tetap bisa: kami kirim ke username Telegram kamu seperti biasa.',
-           '⚡ Want your loan to arrive faster? Send your Walt deposit address to this chat, just once:\n\n1. Open Walt → Deposit (Add) → USDT\n2. Pick the network BNB Smart Chain (BEP20)\n3. Copy the address (it starts with 0x…) and paste it here\n\nIt still works without one: we send to your Telegram username as usual.'
-        );
+      l,
+      '⚡ Mau pinjamanmu masuk lebih cepat? Kirim alamat deposit Walt kamu ke chat ini, sekali saja:\n\n1. Buka Walt → Deposit (Tambah) → USDT\n2. Pilih jaringan BNB Smart Chain (BEP20)\n3. Salin alamatnya (mulai 0x…) dan tempel di sini\n\nTanpa alamat pun tetap bisa: kami kirim ke username Telegram kamu seperti biasa.',
+      '⚡ Want your loan to arrive faster? Send your Walt deposit address to this chat, just once:\n\n1. Open Walt → Deposit (Add) → USDT\n2. Pick the network BNB Smart Chain (BEP20)\n3. Copy the address (it starts with 0x…) and paste it here\n\nIt still works without one: we send to your Telegram username as usual.'
+   );
 
 /** Why an address can't be saved, or null. Pure (idBot.test.ts). */
 export const waltAddressProblem = (
@@ -671,33 +584,19 @@ export const handleIdWaltAddressMessage = async (svc: Svc, message: TgMessage): 
       await send(message.chat.id, {
          text:
             problem === 'in_use'
-               ? say(
-                    l,
-                    'Alamat ini dipakai akun lain. Hubungi kami kalau ini salah.',
-                    'Another account uses this address. Contact us if that’s wrong.'
-                 )
+               ? say(l, 'Alamat ini dipakai akun lain. Hubungi kami kalau ini salah.', 'Another account uses this address. Contact us if that’s wrong.')
                : problem === 'moodeng_wallet'
-                 ? say(
-                      l,
-                      'Itu alamat Moodeng, bukan Walt kamu. Tempel alamat deposit dari Walt.',
-                      'That’s a Moodeng address, not your Walt. Paste the deposit address from Walt.'
-                   )
+                 ? say(l, 'Itu alamat Moodeng, bukan Walt kamu. Tempel alamat deposit dari Walt.', 'That’s a Moodeng address, not your Walt. Paste the deposit address from Walt.')
                  : say(l, 'Alamat tidak valid. Harus mulai 0x…', 'That address isn’t valid. It starts with 0x…'),
          keyboard: [supportRow(l)]
       });
       return true;
    }
    const before = String(me?.walt_address ?? '');
-   const { error } = await svc
-      .from('users')
-      .update({ walt_address: text, walt_address_set_at: new Date().toISOString() })
-      .eq('id', user.id);
+   const { error } = await svc.from('users').update({ walt_address: text, walt_address_set_at: new Date().toISOString() }).eq('id', user.id);
    if (error) {
       console.error('[idBot] save walt address failed', error.message);
-      await send(message.chat.id, {
-         text: say(l, 'Maaf, belum tersimpan. Coba lagi.', 'Sorry, that didn’t save. Try again.'),
-         keyboard: [supportRow(l)]
-      });
+      await send(message.chat.id, { text: say(l, 'Maaf, belum tersimpan. Coba lagi.', 'Sorry, that didn’t save. Try again.'), keyboard: [supportRow(l)] });
       return true;
    }
    // A changed address is worth a look (money goes there next time).
@@ -760,19 +659,13 @@ export const handleIdBotCallback = async (svc: Svc, query: TgCallback): Promise<
             const name = cleanTelegramUsername(query.from.username);
             await send(chatId, {
                text: name
-                  ? say(
-                       l,
-                       `✅ Username @${name} tersimpan. Pinjamanmu akan dikirim ke sana lewat Walt.`,
-                       `✅ Username @${name} saved. Your loan will be sent there through Walt.`
-                    )
+                  ? say(l, `✅ Username @${name} tersimpan. Pinjamanmu akan dikirim ke sana lewat Walt.`, `✅ Username @${name} saved. Your loan will be sent there through Walt.`)
                   : say(
                        l,
                        'Belum terlihat. Pastikan kamu sudah tekan ✓ untuk menyimpan username, tunggu sebentar, lalu coba lagi.',
                        'We can’t see it yet. Make sure you tapped ✓ to save the username, wait a moment, then try again.'
                     ),
-               keyboard: name
-                  ? [[cb(say(l, '💸 Ajukan pinjaman', '💸 Request a loan'), idCallback.menu('apply'))], [menuButton(l)]]
-                  : [[guideButton(l, 'uname')], [helpButton(l)]]
+               keyboard: name ? [[cb(say(l, '💸 Ajukan pinjaman', '💸 Request a loan'), idCallback.menu('apply'))], [menuButton(l)]] : [[guideButton(l, 'uname')], [helpButton(l)]]
             });
          } else await sendGuide(svc, chatId, l, step.guide, step.step, messageId);
          return true;
@@ -788,11 +681,7 @@ export const handleIdBotCallback = async (svc: Svc, query: TgCallback): Promise<
               )
             : r.error === 'paid'
               ? say(l, '✅ Pembayaran ini sudah tercatat.', '✅ This payment is already recorded.')
-              : say(
-                   l,
-                   'Permintaan ini tidak ditemukan. Tekan 💰 Bayar untuk yang baru.',
-                   'This request wasn’t found. Tap 💰 Pay for a new one.'
-                );
+              : say(l, 'Permintaan ini tidak ditemukan. Tekan 💰 Bayar untuk yang baru.', 'This request wasn’t found. Tap 💰 Pay for a new one.');
          await send(chatId, { text, keyboard: [[menuButton(l)]] });
          return true;
       }
@@ -808,22 +697,10 @@ export const handleIdBotCallback = async (svc: Svc, query: TgCallback): Promise<
       else if (step.kind === 'menu' && step.action === 'status') await send(chatId, await statusScreen(svc, user, l));
       // apply from a menu/notification: a fresh message (the tapped one may be worth keeping); the
       // loan steps after that edit their own message.
-      else
-         await handleApplyStep(
-            svc,
-            user,
-            l,
-            step,
-            chatId,
-            step.kind === 'menu' && step.action === 'apply' ? undefined : messageId,
-            query.from.username
-         );
+      else await handleApplyStep(svc, user, l, step, chatId, step.kind === 'menu' && step.action === 'apply' ? undefined : messageId, query.from.username);
    } catch (err) {
       console.error('[idBot] callback failed', query.data, err instanceof Error ? err.message : err);
-      await send(chatId, {
-         text: say(l, 'Maaf, ada gangguan. Coba lagi sebentar.', 'Sorry, something went wrong. Try again in a moment.'),
-         keyboard: [[menuButton(l)]]
-      });
+      await send(chatId, { text: say(l, 'Maaf, ada gangguan. Coba lagi sebentar.', 'Sorry, something went wrong. Try again in a moment.'), keyboard: [[menuButton(l)]] });
    }
    return true;
 };

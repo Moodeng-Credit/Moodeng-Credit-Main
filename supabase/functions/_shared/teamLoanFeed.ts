@@ -2,17 +2,18 @@
 // "New loan request") and, for funding, the admin Telegram channel. Each post goes out once per loan:
 // the loan_notifications row is claimed first (unique per loan + type), so the two callers of
 // loan-funded-notification (confirm-loan-payment and the app) can't both post it.
-import { adminUserUrl } from './adminCards.ts';
-import { postDiscord } from './discord.ts';
+
 import { feeDiscountTeamNote } from './feeDiscountAmount.ts';
 import { withFeeDiscount, withFeeDiscounts } from './feeDiscountRows.ts';
-import { idFlag } from './idTrack.ts';
-import { dueDayBounds, formatDeadlineForTeam, loanTimezone, localHour } from './loanDeadline.ts';
+import { adminUserUrl } from './adminCards.ts';
+import { postDiscord } from './discord.ts';
+import { dueDayBounds, formatDeadlineForTeam, localHour, loanTimezone } from './loanDeadline.ts';
 import { describeOwed, getTeamTimezone, loadBorrowerTimezones } from './loanDueTeamFeed.ts';
 import { buildTxExplorerLink, getLoanOutstandingAmount } from './loanNotifications.ts';
-import { loadGraceTeamLines } from './rewardTiming.ts';
 import { getMessengerContact, messengerDisplayName } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
+import { idFlag } from './idTrack.ts';
+import { loadGraceTeamLines } from './rewardTiming.ts';
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
@@ -296,11 +297,7 @@ export const postUpcomingDueDigest = async (svc: SupabaseClient, now: Date = new
          return 0;
       }
       release = async () =>
-         await svc
-            .from('telegram_bot_settings')
-            .update({ value: previous?.value ?? '' })
-            .eq('key', DIGEST_KEY)
-            .eq('value', today);
+         await svc.from('telegram_bot_settings').update({ value: previous?.value ?? '' }).eq('key', DIGEST_KEY).eq('value', today);
 
       const { data, error: loansError } = await svc
          .from('loans')
@@ -310,15 +307,12 @@ export const postUpcomingDueDigest = async (svc: SupabaseClient, now: Date = new
          .gte('due_date', new Date(now.getTime() - 2 * DAY_MS).toISOString())
          .lte('due_date', new Date(now.getTime() + (DIGEST_DAYS + 1) * DAY_MS).toISOString());
       if (loansError) throw new Error(loansError.message);
-      const candidates = (await withFeeDiscounts(svc, (data ?? []) as TeamFeedLoan[])).filter(
-         (loan) => !loan.is_test && loan.borrower_user_id && loan.due_date
-      );
+      const candidates = (await withFeeDiscounts(svc, (data ?? []) as TeamFeedLoan[])).filter((loan) => !loan.is_test && loan.borrower_user_id && loan.due_date);
       if (!candidates.length) return 0;
 
-      const zones = await loadBorrowerTimezones(
-         svc,
-         candidates.map((loan) => loan.borrower_user_id as string)
-      ).catch(() => new Map<string, string>());
+      const zones = await loadBorrowerTimezones(svc, candidates.map((loan) => loan.borrower_user_id as string)).catch(
+         () => new Map<string, string>()
+      );
       const upcoming = candidates
          .map((loan) => {
             const zone = loanTimezone(loan, zones.get(loan.borrower_user_id as string) ?? 'Asia/Manila');
@@ -329,19 +323,15 @@ export const postUpcomingDueDigest = async (svc: SupabaseClient, now: Date = new
          .sort((a, b) => a.end - b.end);
       if (!upcoming.length) return 0;
 
-      const ids = Array.from(
-         new Set(upcoming.flatMap(({ loan }) => [loan.borrower_user_id, loan.lender_user_id]).filter(Boolean))
-      ) as string[];
+      const ids = Array.from(new Set(upcoming.flatMap(({ loan }) => [loan.borrower_user_id, loan.lender_user_id]).filter(Boolean))) as string[];
       const { data: people } = await svc.from('users').select(PEOPLE_COLUMNS).in('id', ids);
       const byId = new Map(((people ?? []) as FeedPerson[]).map((u) => [u.id, u]));
 
-      const lines = await Promise.all(
-         upcoming.slice(0, MAX_DIGEST_LINES).map(async ({ loan, zone, days }) => {
-            const owed = describeOwed(loan);
-            const lender = loan.lender_user_id ? handle(byId.get(loan.lender_user_id)) : 'unknown';
-            return `• **${whenLabel(days)}**: ${idFlag(loan.market)}${await borrowerLabel(byId.get(loan.borrower_user_id as string))} owes ${owed} (lender ${lender}, ${loan.tracking_id})\n   due by ${formatDeadlineForTeam(loan.due_date as string, zone, teamZone)}`;
-         })
-      );
+      const lines = await Promise.all(upcoming.slice(0, MAX_DIGEST_LINES).map(async ({ loan, zone, days }) => {
+         const owed = describeOwed(loan);
+         const lender = loan.lender_user_id ? handle(byId.get(loan.lender_user_id)) : 'unknown';
+         return `• **${whenLabel(days)}**: ${idFlag(loan.market)}${await borrowerLabel(byId.get(loan.borrower_user_id as string))} owes ${owed} (lender ${lender}, ${loan.tracking_id})\n   due by ${formatDeadlineForTeam(loan.due_date as string, zone, teamZone)}`;
+      }));
       if (upcoming.length > MAX_DIGEST_LINES) lines.push(`…and ${upcoming.length - MAX_DIGEST_LINES} more`);
 
       const posted = await postDiscord(

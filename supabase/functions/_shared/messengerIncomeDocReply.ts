@@ -73,11 +73,7 @@ export const questionLine = (q: Question, lang: Lang) => {
    if (photo) return `${text}\n(${photo})`;
    const files =
       q.kind === 'file'
-         ? {
-              en: `You can add files at ${DOCUMENTS_URL}`,
-              fil: `Pwede mong i-add ang files sa ${DOCUMENTS_URL}`,
-              id: `Kamu bisa tambah file di ${DOCUMENTS_URL}`
-           }[lang]
+         ? { en: `You can add files at ${DOCUMENTS_URL}`, fil: `Pwede mong i-add ang files sa ${DOCUMENTS_URL}`, id: `Kamu bisa tambah file di ${DOCUMENTS_URL}` }[lang]
          : null;
    return files ? `${text}\n(${files})` : text;
 };
@@ -95,7 +91,7 @@ const T = {
    },
    next: { en: 'Thank you! One more:', fil: 'Salamat! Isa pa:', id: 'Terima kasih! Satu lagi:' },
    done: {
-      en: 'Thank you! 🙏 The team will look at your answers and message you here.',
+      en: "Thank you! 🙏 The team will look at your answers and message you here.",
       fil: 'Salamat! 🙏 Titingnan ng team ang mga sagot mo at magme-message kami dito.',
       id: 'Terima kasih! 🙏 Tim kami akan melihat jawabanmu dan mengabari kamu di sini.'
    },
@@ -109,11 +105,7 @@ const T = {
       fil: 'Got it ✅ Nire-review na ng team ang document mo. Magme-message kami dito.',
       id: 'Siap ✅ Tim kami sedang memeriksa dokumen kamu. Kami kabari di sini.'
    },
-   approved: {
-      en: 'Your proof of income is approved ✅',
-      fil: 'Approved na ang proof of income mo ✅',
-      id: 'Bukti penghasilan kamu sudah disetujui ✅'
-   },
+   approved: { en: 'Your proof of income is approved ✅', fil: 'Approved na ang proof of income mo ✅', id: 'Bukti penghasilan kamu sudah disetujui ✅' },
    approvedAsk: {
       en: 'Your proof of income is approved ✅ One quick question for the team, just reply here:',
       fil: 'Approved na ang proof of income mo ✅ May isang tanong lang para sa team, reply ka lang dito:',
@@ -192,24 +184,15 @@ export const askOnMessengerIfWaiting = async (svc: Svc, docId: string) => {
    try {
       const { data: doc } = (await svc
          .from('income_documents')
-         .select(
-            'id, user_id, status, decision, decided_by, verdict, questions, answers, messenger_asked_at, messenger_asked_id, messenger_confirmed_at'
-         )
+         .select('id, user_id, status, decision, decided_by, verdict, questions, answers, messenger_asked_at, messenger_asked_id, messenger_confirmed_at')
          .eq('id', docId)
          .maybeSingle()) as { data: (Doc & { user_id: string; messenger_confirmed_at: string | null }) | null };
-      if (
-         !doc?.messenger_confirmed_at ||
-         doc.messenger_asked_id ||
-         Date.now() - Date.parse(doc.messenger_confirmed_at) > CONFIRMED_WINDOW_MS
-      )
-         return;
+      if (!doc?.messenger_confirmed_at || doc.messenger_asked_id || Date.now() - Date.parse(doc.messenger_confirmed_at) > CONFIRMED_WINDOW_MS) return;
       const reply = docsReply(doc, 'en');
       if (!openQuestions(doc).length) return;
       const { data: user } = await svc.from('users').select('messenger_psid, preferred_locale, market').eq('id', doc.user_id).maybeSingle();
       if (!user?.messenger_psid) return;
-      const res = await sendMessengerMessage(user.messenger_psid, {
-         text: docsReply(doc, langOf(user.preferred_locale, user.market)).text
-      });
+      const res = await sendMessengerMessage(user.messenger_psid, { text: docsReply(doc, langOf(user.preferred_locale, user.market)).text });
       if (!res.ok) return console.error('messenger-income-doc: ask after check failed', res.reason);
       await markAsked(svc, doc.id, reply.asks);
    } catch (err) {
@@ -267,10 +250,7 @@ export const handleIncomeDocMessage = async (svc: Svc, userId: string, contactId
          if (error) console.error('messenger-income-doc: save failed', error.message);
          return false;
       }
-      const next =
-         remaining > 0
-            ? openQuestions({ ...awaited, answers: [...(awaited.answers ?? []), { id: awaited.messenger_asked_id! }] })[0]
-            : null;
+      const next = remaining > 0 ? openQuestions({ ...awaited, answers: [...(awaited.answers ?? []), { id: awaited.messenger_asked_id! }] })[0] : null;
       await markAsked(svc, awaited.id, awaitIdFor(next));
       const res = await sendMessengerMessage(contactId, { text: next ? `${T.next[lang]}\n\n${questionLine(next, lang)}` : T.done[lang] });
       if (!res.ok) console.error('messenger-income-doc: reply failed', res.reason);

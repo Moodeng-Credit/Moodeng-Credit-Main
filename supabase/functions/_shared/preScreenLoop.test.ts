@@ -1,8 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { majority } from './geminiPreScreen.ts';
-import { bucketOf, type DailyRow, dailyText } from './preScreenDaily.ts';
-import { decidedByAi } from './preScreening.ts';
+import { bucketOf, dailyText, type DailyRow } from './preScreenDaily.ts';
 import {
    aiMadeEvidence,
    autoRejectMode,
@@ -16,6 +14,8 @@ import {
    type RoundRead,
    toRoundRead
 } from './preScreenLoop.ts';
+import { majority } from './geminiPreScreen.ts';
+import { decidedByAi } from './preScreening.ts';
 
 const HOUR = 3_600_000;
 // 2026-11-29 10:00 Bangkok = 03:00 UTC
@@ -35,15 +35,7 @@ const read = (o: Partial<RoundRead>): RoundRead => ({
 });
 
 Deno.test('toRoundRead cleans the model reply', () => {
-   const r = toRoundRead({
-      read: ' ok ',
-      answered_all: true,
-      quality: 'good',
-      missing: ['a', '', 3],
-      score: 71.6,
-      desperate: 'clear',
-      ai_made: 'yes'
-   });
+   const r = toRoundRead({ read: ' ok ', answered_all: true, quality: 'good', missing: ['a', '', 3], score: 71.6, desperate: 'clear', ai_made: 'yes' });
    assertEquals(r?.score, 72);
    assertEquals(r?.missing, ['a']);
    assertEquals(r?.desperate, 'clear');
@@ -95,17 +87,11 @@ Deno.test('readyToRead waits for a quiet minute and reads each reply once', () =
 });
 
 Deno.test('AI-made evidence: AI generator only, never stock or bad math', () => {
-   assertEquals(
-      aiMadeEvidence({ answers: [{ photo_check: { ai_made: true, note: 'flat-lay' } }] })?.startsWith('job photo made by an AI'),
-      true
-   );
+   assertEquals(aiMadeEvidence({ answers: [{ photo_check: { ai_made: true, note: 'flat-lay' } }] })?.startsWith('job photo made by an AI'), true);
    assertEquals(aiMadeEvidence({ answers: [{ photo_check: { ai_made: false, note: 'Stock image of a sorting facility' } }] }), null);
    assertEquals(aiMadeEvidence({ income: { read: { warnings: ['payslip math does not add up'] } } }), null);
    assertEquals(aiMadeEvidence({ income: { read: { ai_made: true } } }), 'proof of income made by an AI generator');
-   assertEquals(
-      aiMadeEvidence({ income: { read: { warnings: ['x.png carries a Gemini tag'] } } }),
-      'proof of income carries an AI-made tag'
-   );
+   assertEquals(aiMadeEvidence({ income: { read: { warnings: ['x.png carries a Gemini tag'] } } }), 'proof of income carries an AI-made tag');
    assertEquals(aiMadeEvidence(null), null);
 });
 
@@ -146,10 +132,7 @@ Deno.test('daily report buckets', () => {
    assertEquals(bucketOf(row({ team_decision: 'good' }), T10), 'good_no_call');
    assertEquals(bucketOf(row({ team_decision: 'good', booked: true }), T10), 'good_booked');
    assertEquals(bucketOf(row({ followup_sent_at: new Date(T10 - HOUR).toISOString() }), T10), 'asking');
-   assertEquals(
-      bucketOf(row({ followup_sent_at: new Date(T10 - HOUR).toISOString(), asks: { _loop: { stopped: 'red flag' } } }), T10),
-      'missed'
-   );
+   assertEquals(bucketOf(row({ followup_sent_at: new Date(T10 - HOUR).toISOString(), asks: { _loop: { stopped: 'red flag' } } }), T10), 'missed');
    const text = dailyText([row({}), row({ status: 'open' })], T10);
    assertEquals(text.includes('Nobody decided yet (1)'), true);
    assertEquals(dailyText([], T10).includes('Nobody missed'), true);

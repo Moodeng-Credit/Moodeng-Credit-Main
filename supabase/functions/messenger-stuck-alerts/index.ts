@@ -5,16 +5,14 @@ import { adminUserUrl, OPEN_IN_ADMIN_TEXT, sendAdminCard } from '../_shared/admi
 import { postDiscord } from '../_shared/discord.ts';
 import { sendEmail } from '../_shared/email.ts';
 import { appButton, idLocaleOf, idStepUrl } from '../_shared/idTrack.ts';
-import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { APPLY_URL, PAGE_INBOX_URL } from '../_shared/loanAccess.ts';
-import { sendDuePosters } from '../_shared/messengerBorrowPoster.ts';
 import {
    buildMessengerStuckAlert,
    buildStuckEmail,
    buildStuckTelegram,
    connectedTwin,
-   EMAILED_CODE_TTL_MS,
    type EmailOutcome,
+   EMAILED_CODE_TTL_MS,
    isEmailable,
    LOOKBACK_MS,
    messengerStuckKeyboard,
@@ -25,10 +23,12 @@ import {
    type StuckCode,
    type TwinAccount
 } from '../_shared/messengerStuckAlert.ts';
-import { loadOnboardingTimeline, signupLines, timelineLines } from '../_shared/onboardingTimeline.ts';
+import { sendDuePosters } from '../_shared/messengerBorrowPoster.ts';
 import { handleRemindersStuck, REMINDERS_CORS } from '../_shared/remindersStuckHandler.ts';
 import { buildMessengerVerifyLink, MESSENGER_PAGE_URL } from '../_shared/sendpulse.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from '../_shared/telegram.ts';
+import { isInternalRequest } from '../_shared/internalAuth.ts';
+import { loadOnboardingTimeline, signupLines, timelineLines } from '../_shared/onboardingTimeline.ts';
 
 // Cron-driven (every 5 min): borrowers who tapped "Verify via Messenger" 10+ minutes ago and still
 // aren't confirmed.
@@ -179,20 +179,16 @@ serve(async (req) => {
 
       // How they signed up and where in onboarding they got stuck.
       const onboarding = await loadOnboardingTimeline(svc, borrower.id);
-      const text = [
-         buildMessengerStuckAlert(borrower, code, now, email, twin),
-         ...signupLines(onboarding),
-         ...timelineLines(onboarding)
-      ].join('\n');
+      const text = [buildMessengerStuckAlert(borrower, code, now, email, twin), ...signupLines(onboarding), ...timelineLines(onboarding)].join(
+         '\n'
+      );
       if (kycChatId) {
          await sendAdminCard(svc, kycChatId, {
             kind: 'messenger',
             refId: borrower.id,
             text,
             keyboard: messengerStuckKeyboard(borrower.id, PAGE_INBOX_URL, undefined, borrower.username)
-         }).catch((err: unknown) =>
-            console.error('messenger-stuck-alerts: telegram send failed', err instanceof Error ? err.message : err)
-         );
+         }).catch((err: unknown) => console.error('messenger-stuck-alerts: telegram send failed', err instanceof Error ? err.message : err));
       }
       await postDiscord(
          {

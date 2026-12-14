@@ -1,13 +1,13 @@
 import { adminUserUrl, openInAdminButton, personName, sendAdminCard, stampDecisionCards } from './adminCards.ts';
 import { postDiscord } from './discord.ts';
-import { sendEmail } from './email.ts';
-import { type IdEvent, isIdTrackUser, loadIdStatus, sendIdTelegram } from './idTrack.ts';
 import { classifyKycOutcome, diditConsoleButton, kycReviewKeyboard, kycTriesKeyboard, kycVerdictStamp } from './kycCards.ts';
-import { kycTriesLeft } from './preKycGate.ts';
+import { sendEmail } from './email.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { buildVerificationDecisionPushPayload, type PushLocale } from './pushMessages.ts';
+import { kycTriesLeft } from './preKycGate.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
+import { type IdEvent, isIdTrackUser, loadIdStatus, sendIdTelegram } from './idTrack.ts';
 
 // Didit outcome notifications, shared by didit-webhook (push) and check-didit-status
 // (pull sync). Both paths can discover the same status change — a webhook can arrive
@@ -66,7 +66,12 @@ export const claimDiditNotification = async (
 // manual reviews, which otherwise sit invisible until the user complains).
 // Destination = telegram_bot_settings key 'kyc_alert_chat_id'; no-ops when unset.
 // Never throws — an alert failure must not fail the caller.
-export const notifyAdmins = async (adminSupabase: AdminSupabase, userId: string, outcome: string, sessionId?: string) => {
+export const notifyAdmins = async (
+   adminSupabase: AdminSupabase,
+   userId: string,
+   outcome: string,
+   sessionId?: string
+) => {
    try {
       const { data: setting } = await adminSupabase
          .from('telegram_bot_settings')
@@ -75,7 +80,11 @@ export const notifyAdmins = async (adminSupabase: AdminSupabase, userId: string,
          .maybeSingle();
       const chatId = (setting as { value?: string } | null)?.value?.trim();
 
-      const { data: profile } = await adminSupabase.from('users').select('email, username, display_name').eq('id', userId).maybeSingle();
+      const { data: profile } = await adminSupabase
+         .from('users')
+         .select('email, username, display_name')
+         .eq('id', userId)
+         .maybeSingle();
       const p = profile as { email?: string; username?: string; display_name?: string | null } | null;
       const who = [p?.username, p?.email].filter(Boolean).join(' · ') || userId;
 
@@ -114,21 +123,16 @@ export const notifyAdmins = async (adminSupabase: AdminSupabase, userId: string,
          // Manual review waits on the Didit verdict; out of tries waits on 🔁 / /kycretry — both are
          // remembered so they get stamped. Other outcomes are news, not a to-do.
          const kind = outOfTries ? 'kyc_tries' : classifyKycOutcome(outcome) === 'review' ? 'kyc_review' : null;
-         await (
-            kind
-               ? sendAdminCard(adminSupabase, chatId, {
-                    kind,
-                    refId: userId,
-                    text: kind === 'kyc_review' ? `${text}\n\nLook at the ID in Didit, then tap ✅ Approve or ❌ Decline.` : text,
-                    keyboard:
-                       kind === 'kyc_tries'
-                          ? kycTriesKeyboard(userId, p?.username, sessionId)
-                          : kycReviewKeyboard(userId, p?.username, sessionId)
-                 })
-               : sendTelegramMessage(chatId, text, { inlineKeyboard: [links] })
-         ).catch((err: unknown) =>
-            console.error('[diditNotifications] Telegram admin alert failed:', err instanceof Error ? err.message : err)
-         );
+         await (kind
+            ? sendAdminCard(adminSupabase, chatId, {
+                 kind,
+                 refId: userId,
+                 text: kind === 'kyc_review' ? `${text}\n\nLook at the ID in Didit, then tap ✅ Approve or ❌ Decline.` : text,
+                 keyboard:
+                    kind === 'kyc_tries' ? kycTriesKeyboard(userId, p?.username, sessionId) : kycReviewKeyboard(userId, p?.username, sessionId)
+              })
+            : sendTelegramMessage(chatId, text, { inlineKeyboard: [links] })
+         ).catch((err: unknown) => console.error('[diditNotifications] Telegram admin alert failed:', err instanceof Error ? err.message : err));
       }
 
       const outcomeColor: Record<string, number> = {
@@ -233,7 +237,12 @@ const notifyIdKycOutcome = async (adminSupabase: AdminSupabase, userId: string, 
    await sendIdTelegram(adminSupabase, userId, ID_KYC_EVENT[outcome], { next: status?.next ?? null, reason: reason ?? null, triesLeft });
 };
 
-export const notifyUser = async (adminSupabase: AdminSupabase, userId: string, outcome: UserNotifyOutcome, reason?: string) => {
+export const notifyUser = async (
+   adminSupabase: AdminSupabase,
+   userId: string,
+   outcome: UserNotifyOutcome,
+   reason?: string
+) => {
    try {
       const { data } = await adminSupabase
          .from('users')

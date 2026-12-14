@@ -1,29 +1,15 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
-
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
 import { frequencyOf, payMonth, type Slip } from './payslipMonth.ts';
 
 // Made-up payslips; no real data.
-const slip = (o: Partial<Slip>): Slip => ({
-   period_start: null,
-   period_end: null,
-   gross_pay: 12_000,
-   net_pay: 10_000,
-   employer: 'ABC Corp',
-   frequency: null,
-   ...o
-});
+const slip = (o: Partial<Slip>): Slip => ({ period_start: null, period_end: null, gross_pay: 12_000, net_pay: 10_000, employer: 'ABC Corp', frequency: null, ...o });
 const h1 = slip({ period_start: '2026-11-01', period_end: '2026-11-15' });
 const h2 = slip({ period_start: '2026-11-16', period_end: '2026-11-30', gross_pay: 11_000, net_pay: 9_000 });
 
 Deno.test('one half is part, both halves are a month (either order, sent twice counts once)', () => {
    assertEquals(payMonth([h1]).status, 'part');
-   for (const set of [
-      [h1, h2],
-      [h2, h1],
-      [h1, h2, { ...h1 }]
-   ])
-      assertEquals(payMonth(set), { status: 'full', gross: 23_000, net: 19_000, months: 1, count: 2 });
+   for (const set of [[h1, h2], [h2, h1], [h1, h2, { ...h1 }]]) assertEquals(payMonth(set), { status: 'full', gross: 23_000, net: 19_000, months: 1, count: 2 });
 });
 Deno.test('a month on one payslip is full; the printed frequency helps when only a pay date is printed', () => {
    assertEquals(payMonth([slip({ period_start: '2026-11-01', period_end: '2026-11-30' })]).status, 'full');
@@ -50,21 +36,11 @@ Deno.test('two-week and weekly pay: added until a month is covered', () => {
    assertEquals(payMonth(weeks).status, 'full');
 });
 Deno.test('four halves: only the newest month is counted', () => {
-   const oct = [
-      slip({ period_start: '2026-10-16', period_end: '2026-10-31' }),
-      slip({ period_start: '2026-10-01', period_end: '2026-10-15' })
-   ];
+   const oct = [slip({ period_start: '2026-10-16', period_end: '2026-10-31' }), slip({ period_start: '2026-10-01', period_end: '2026-10-15' })];
    assertEquals(payMonth([...oct, h1, h2]).gross, 23_000);
 });
 Deno.test('printed frequency', () => {
-   assertEquals(['Semi-monthly', 'semi_monthly', 'Every Two Weeks', 'Weekly', 'Monthly', '21'].map(frequencyOf), [
-      'semi_monthly',
-      'semi_monthly',
-      'biweekly',
-      'weekly',
-      'monthly',
-      null
-   ]);
+   assertEquals(['Semi-monthly', 'semi_monthly', 'Every Two Weeks', 'Weekly', 'Monthly', '21'].map(frequencyOf), ['semi_monthly', 'semi_monthly', 'biweekly', 'weekly', 'monthly', null]);
 });
 Deno.test('counted pay: gross with normal deductions, less when heavy, never below net', () => {
    assertEquals(countedPay(24_000, 20_000), 24_000);
@@ -81,24 +57,14 @@ Deno.test('counted pay: gross with normal deductions, less when heavy, never bel
 Deno.test('a half-month send, then the other half: the second one carries the whole month', async () => {
    const { monthOfPay, withPayMonth, otherHalfQuestion, normalizeExtracted, computeMetrics } = await import('./incomeDocs.ts');
    const read = (start: string, end: string, gross: number, net: number) =>
-      normalizeExtracted({
-         readable: true,
-         doc_type: 'payslip',
-         currency: 'PHP',
-         period_start: start,
-         period_end: end,
-         payslip: { employer: 'ABC Corp', gross_pay: gross, total_deductions: gross - net, net_pay: net }
-      });
+      normalizeExtracted({ readable: true, doc_type: 'payslip', currency: 'PHP', period_start: start, period_end: end, payslip: { employer: 'ABC Corp', gross_pay: gross, total_deductions: gross - net, net_pay: net } });
    const first = read('2026-11-16', '2026-11-30', 12_000, 10_000);
    const second = read('2026-11-01', '2026-11-15', 12_000, 9_000);
    assertEquals(monthOfPay(first, [])?.status, 'part');
    const m = withPayMonth(computeMetrics(second), monthOfPay(second, [first]));
    assertEquals([m.gross_pay, m.net_pay, m.months_covered, m.pay_month?.count], [24_000, 19_000, 1, 2]);
    const both = normalizeExtracted({
-      doc_type: 'payslip',
-      currency: 'PHP',
-      period_start: '2026-11-01',
-      period_end: '2026-11-30',
+      doc_type: 'payslip', currency: 'PHP', period_start: '2026-11-01', period_end: '2026-11-30',
       payslip: { employer: 'ABC Corp', gross_pay: 12_000, net_pay: 10_000 },
       payslips: [
          { period_start: '2026-11-01', period_end: '2026-11-15', gross_pay: 12_000, net_pay: 9_000, employer: 'ABC Corp', frequency: null },

@@ -14,67 +14,50 @@
 // same way /documents reads it (incomeDocs.readIncomeProof), and one last AI pass looks at the answers
 // and the document together (does the job/income they said match what the document shows, does the
 // name match). The grade is advice only — nothing in onboarding checks it.
+import { gapsForPreScreening } from './proofGaps.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { withProfileButton } from './adminProfile.ts';
-import { withToday } from './aiToday.ts';
-import { chatTokens, logAiUsage } from './aiUsage.ts';
-import { walletLines } from './businessWallet.ts';
-import { readCoeFor } from './coeSalary.ts';
 import { postDiscord } from './discord.ts';
-import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, scansOnValue } from './documentScans.ts';
+import { readCoeFor } from './coeSalary.ts';
+import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiResult, gradeWithGemini, LYING_CAP, lyingDown, settingCut } from './geminiPreScreen.ts';
 import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
-import {
-   type ClipCheck,
-   clipWarnings,
-   GEMINI_MODEL,
-   type GeminiResult,
-   gradeWithGemini,
-   LYING_CAP,
-   lyingDown,
-   settingCut
-} from './geminiPreScreen.ts';
-// HOOK: statement step
-import { incomeCheckRow } from './incomeCheckLink.ts';
-import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { type Extracted, type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
-import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
-import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
+import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, scansOnValue } from './documentScans.ts';
+import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { intakeCardLines, intakeWallet, intakeWalletLines, placeIntake } from './intakePlacement.ts';
-import { askToUnlockPdf, isLockedPdf } from './lockedPdfAsk.ts';
-import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine } from './pdfUnlock.ts';
+import { walletLines } from './businessWallet.ts';
+import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
+import { statementForPreScreening } from './statementTeam.ts'; // HOOK: statement step
+import { incomeCheckRow } from './incomeCheckLink.ts';
 import { startPayslipRead } from './prescreenPayslip.ts';
-import { applyUrgency, urgencyCheck } from './preScreenUrgency.ts';
 import {
-   capForPermit,
-   jobRedFlags,
    MEDICAL_PROMPT,
    medicalFromAnswer,
    medicalLine,
    type MedicalRead,
+   jobRedFlags,
    medicalRedFlag,
-   MONEY_GRADE_PROMPT,
    noIncomeLine,
-   permitProblem,
    type PhotoCheck,
    photoLine,
    type PhotoMeta,
    photoWarnings,
-   STORY_CHECK_PROMPT,
    toMedical,
-   worstMedical
+   worstMedical,
+   capForPermit,
+   MONEY_GRADE_PROMPT,
+   permitProblem,
+   STORY_CHECK_PROMPT
 } from './prescreenV2.ts';
-import { gapsForPreScreening } from './proofGaps.ts';
-import {
-   gamblingMerchantsFrom,
-   gamblingNotCheckedLine,
-   gamblingRedFlag,
-   keepEarlierGambling,
-   scanForGambling,
-   type StatementGambling
-} from './statementGambling.ts';
-import { statementForPreScreening } from './statementTeam.ts';
 import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, type TelegramUpload } from './telegram.ts';
+import { withToday } from './aiToday.ts';
+import { withProfileButton } from './adminProfile.ts';
+import { askToUnlockPdf, isLockedPdf } from './lockedPdfAsk.ts';
+import { gamblingMerchantsFrom, gamblingNotCheckedLine, gamblingRedFlag, keepEarlierGambling, scanForGambling, type StatementGambling } from './statementGambling.ts';
+import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
+import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine } from './pdfUnlock.ts';
+import { applyUrgency, urgencyCheck } from './preScreenUrgency.ts';
+import { chatTokens, logAiUsage } from './aiUsage.ts';
 
 // The team's decision buttons (handled in telegram-webhook via preScreeningDecision.ts).
 export const preScreeningDecisionRow = (id: string): TelegramInlineKeyboard[number] => [
@@ -91,10 +74,7 @@ export const preScreeningDecisionRows = (id: string): TelegramInlineKeyboard => 
 // the card's keyboard from scratch uses these, so no link is lost when the keyboard is replaced later. (Places
 // that edit the keyboard of a card they hold keep its URL rows with adminCards.linkRows.)
 export const preScreeningLinkRows = (id: string, intake = false, userId?: string | null): TelegramInlineKeyboard =>
-   withProfileButton(
-      [[{ text: '▶️ Watch the answers', url: `${ADMIN_URL}?screen=${id}` }], ...(intake ? [incomeCheckRow(id)] : [])],
-      userId
-   );
+   withProfileButton([[{ text: '▶️ Watch the answers', url: `${ADMIN_URL}?screen=${id}` }], ...(intake ? [incomeCheckRow(id)] : [])], userId);
 // After the AI's ✅ Good fit: the card says so, ❌ still overrules (asks why first, like a team ❌).
 export const autoGoodRows = (id: string, intake = false, userId?: string | null): TelegramInlineKeyboard => [
    [{ text: '✅ AUTO GOOD FIT (pre-screen) · tap to overrule ❌', callback_data: `ps:no:${id}` }],
@@ -102,10 +82,7 @@ export const autoGoodRows = (id: string, intake = false, userId?: string | null)
 ];
 // After the AI's ❌: one link button that says so (it opens the answers), and 💰 Income check when asked.
 export const autoNotFitRows = (id: string, intake = false, userId?: string | null): TelegramInlineKeyboard =>
-   withProfileButton(
-      [[{ text: '❌ AUTO NOT A FIT · ▶️ Watch the answers', url: `${ADMIN_URL}?screen=${id}` }], ...(intake ? [incomeCheckRow(id)] : [])],
-      userId
-   );
+   withProfileButton([[{ text: '❌ AUTO NOT A FIT · ▶️ Watch the answers', url: `${ADMIN_URL}?screen=${id}` }], ...(intake ? [incomeCheckRow(id)] : [])], userId);
 // ❌ asks why (one tap) — the reason teaches the AI (loadTeamExamples) and shows on the card.
 export const NOT_FIT_REASONS: Record<string, string> = {
    vague: 'Vague answers',
@@ -428,15 +405,7 @@ async function transcribe(apiKey: string, wav: Blob): Promise<string | null> {
    return null;
 }
 
-type ModelRead = {
-   summary?: unknown;
-   answers?: unknown;
-   income?: unknown;
-   flags?: unknown;
-   medical?: unknown;
-   repay_chance?: unknown;
-   reasons?: unknown;
-};
+type ModelRead = { summary?: unknown; answers?: unknown; income?: unknown; flags?: unknown; medical?: unknown; repay_chance?: unknown; reasons?: unknown };
 /** team_reason of a pre-screening closed by 🚫 Block for good (blockForGood.ts): about who they are,
  *  not their answers, so it's left out of the AI's examples and the AI-vs-team report. */
 export const BLOCKED_FOR_GOOD_REASON = 'Blocked for good — same person as a rejected account';
@@ -466,9 +435,7 @@ export async function loadTeamExamples(svc: SupabaseClient, excludeId: string): 
       .not('grade', 'is', null)
       .order('team_decided_at', { ascending: false })
       .limit(60);
-   const rows = ((data ?? []) as Array<{ team_decided_by: string | null }>).filter(
-      (r) => !decidedByAi(r.team_decided_by)
-   ) as unknown as Array<{
+   const rows = ((data ?? []) as Array<{ team_decided_by: string | null }>).filter((r) => !decidedByAi(r.team_decided_by)) as unknown as Array<{
       team_decision: 'good' | 'not_fit';
       team_reason: string | null;
       score: number | null;
@@ -856,13 +823,10 @@ async function jobFiles(svc: SupabaseClient, row: Row): Promise<TelegramUpload[]
 async function missingLines(svc: SupabaseClient, row: Row, grade: PreScreenGrade): Promise<string[]> {
    try {
       const market = row.user_id
-         ? (((await svc.from('users').select('market').eq('id', row.user_id).maybeSingle()).data as { market?: string | null } | null)
-              ?.market ?? null)
+         ? (((await svc.from('users').select('market').eq('id', row.user_id).maybeSingle()).data as { market?: string | null } | null)?.market ?? null)
          : null;
       const reads = (row as unknown as { intake_reads?: Record<string, never> | null }).intake_reads ?? null;
-      return gapsForPreScreening({ name: row.name, intake_reads: reads, grade: grade as never }, { market }).map(
-         (g) => `📋 Missing: ${g.team}`
-      );
+      return gapsForPreScreening({ name: row.name, intake_reads: reads, grade: grade as never }, { market }).map((g) => `📋 Missing: ${g.team}`);
    } catch (err) {
       console.error('pre-screening: missing lines failed', err instanceof Error ? err.message : err);
       return [];
@@ -876,10 +840,7 @@ async function missingLines(svc: SupabaseClient, row: Row, grade: PreScreenGrade
  */
 async function loadGradeSettings(svc: SupabaseClient): Promise<{ merchants: readonly string[]; scans: boolean; definitions: boolean }> {
    try {
-      const { data } = await svc
-         .from('telegram_bot_settings')
-         .select('key, value')
-         .in('key', ['gambling_merchants', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY]);
+      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['gambling_merchants', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY]);
       const rows = (data as Array<{ key: string; value: string | null }> | null) ?? [];
       return {
          merchants: gamblingMerchantsFrom(rows.find((r) => r.key === 'gambling_merchants')?.value),
@@ -910,7 +871,10 @@ export async function gradePreScreening(
    // so a size trim (gradeWithGemini) drops history screens before the payslip.
    const kindOf = (f: unknown) => (f as { kind?: string }).kind;
    const allFiles = Array.isArray(row.income_files) ? row.income_files : [];
-   const incomeFiles = [...allFiles.filter((f) => !kindOf(f) || kindOf(f) === 'history'), ...allFiles.filter((f) => kindOf(f) === 'gcash')];
+   const incomeFiles = [
+      ...allFiles.filter((f) => !kindOf(f) || kindOf(f) === 'history'),
+      ...allFiles.filter((f) => kindOf(f) === 'gcash')
+   ];
 
    let incomeRead: IncomeProofRead | null = null;
    // Every line of their history checked for gambling (statementGambling.ts); runs next to the grade.
@@ -921,34 +885,15 @@ export async function gradePreScreening(
    // document_scans on: the DeepSeek reads below also keep their full output (documentScans.ts), in the background.
    const keepScan = (doc: Extracted | null, paths: string[], bytes: Uint8Array[]) => {
       if (!doc) return;
-      keepDocumentScan(svc, {
-         userId: row.user_id ?? null,
-         preScreeningId: row.id,
-         origin: 'prescreen_grade',
-         slot: null,
-         paths,
-         doc,
-         holderName: row.name ?? null,
-         bytes
-      });
+      keepDocumentScan(svc, { userId: row.user_id ?? null, preScreeningId: row.id, origin: 'prescreen_grade', slot: null, paths, doc, holderName: row.name ?? null, bytes });
    };
    let pdfLocked = false;
    // How a locked proof-of-income PDF was opened, for the team card (never the password).
    let pdfUnlock: 'standard' | 'typed' | 'failed' | null = null;
    // Opened before with the password they sent on Messenger (not stored): a re-grade keeps that read.
    const carried = carriedPdfRead(row.grade);
-   let modelOut: {
-      summary?: unknown;
-      answers?: unknown;
-      income?: unknown;
-      flags?: unknown;
-      repay_chance?: unknown;
-      reasons?: unknown;
-   } | null = null;
-   const { otherNames, aboutYou } = await accountFacts(svc, row.user_id, row.name).catch(() => ({
-      otherNames: [] as string[],
-      aboutYou: null
-   }));
+   let modelOut: { summary?: unknown; answers?: unknown; income?: unknown; flags?: unknown; repay_chance?: unknown; reasons?: unknown } | null = null;
+   const { otherNames, aboutYou } = await accountFacts(svc, row.user_id, row.name).catch(() => ({ otherNames: [] as string[], aboutYou: null }));
    let gemini: GeminiResult | null = null;
    const geminiKey = await svc.rpc('gemini_api_key').then(
       (r) => (typeof r.data === 'string' && r.data.trim() ? r.data.trim() : null),
@@ -1012,9 +957,7 @@ export async function gradePreScreening(
          // (pdfUnlock.ts, memory only): an opened file is read from its text by the DeepSeek reader; only a file
          // nothing opens sets pdfLocked (#1913's ask) and, when it is all they sent, #1918's fallback read.
          // Then the password they typed on Messenger (opts.passwords), or the read it got earlier (carried).
-         const rule = files.some(isLockedPdf)
-            ? await unlockLockedPdfs(files, isLockedPdf, await loadPasswordAccount(svc, row.user_id), 'unknown')
-            : null;
+         const rule = files.some(isLockedPdf) ? await unlockLockedPdfs(files, isLockedPdf, await loadPasswordAccount(svc, row.user_id), 'unknown') : null;
          const unlocked = rule ? lockedPdfState(rule, opts.passwords, !!carried) : null;
          if (unlocked?.locked) pdfLocked = true;
          if (unlocked) pdfUnlock = unlocked.how;
@@ -1030,12 +973,7 @@ export async function gradePreScreening(
                     ...(definitions ? { definitions: true } : {})
                  }).then(
                     (r) => {
-                       if (scans)
-                          keepScan(
-                             r.doc,
-                             incomeFiles.filter((_, i) => openedFiles.includes(files[i])).map((f) => f.path),
-                             openedFiles.map((f) => f.bytes)
-                          );
+                       if (scans) keepScan(r.doc, incomeFiles.filter((_, i) => openedFiles.includes(files[i])).map((f) => f.path), openedFiles.map((f) => f.bytes));
                        return r.read;
                     },
                     (err) => {
@@ -1055,11 +993,7 @@ export async function gradePreScreening(
          // document_scans on: Gemini gives back only its summary of the open files, so one extra DeepSeek read of them
          // is started for the copy alone (copyGeminiGraded). Background: the grade never waits for it or uses it.
          copyGeminiGraded({ scans, apiKey, files: openFiles }, readIncomeDoc, (doc) =>
-            keepScan(
-               doc,
-               incomeFiles.filter((_, i) => openFiles.includes(files[i])).map((f) => f.path),
-               openFiles.map((f) => f.bytes)
-            )
+            keepScan(doc, incomeFiles.filter((_, i) => openFiles.includes(files[i])).map((f) => f.path), openFiles.map((f) => f.bytes))
          );
          gemini = await gradeWithGemini(geminiKey, {
             name: row.name,
@@ -1129,16 +1063,8 @@ export async function gradePreScreening(
                  const { scans, definitions } = await settings;
                  const defs = definitions ? { definitions: true } : {};
                  if (scans) {
-                    const out = await readIncomeDoc(apiKey, loaded, {
-                       ...(unlocked ? { passwords: unlocked.passwords } : {}),
-                       scan: true,
-                       ...defs
-                    });
-                    keepScan(
-                       out.doc,
-                       incomeFiles.map((f) => f.path),
-                       loaded.map((f) => f.bytes)
-                    );
+                    const out = await readIncomeDoc(apiKey, loaded, { ...(unlocked ? { passwords: unlocked.passwords } : {}), scan: true, ...defs });
+                    keepScan(out.doc, incomeFiles.map((f) => f.path), loaded.map((f) => f.bytes));
                     incomeRead = out.read;
                  } else
                     incomeRead = unlocked
@@ -1175,17 +1101,7 @@ export async function gradePreScreening(
       if (Object.values(transcripts).some(Boolean)) {
          try {
             const examples = await loadTeamExamples(svc, row.id).catch(() => [] as TeamExample[]);
-            modelOut = await gradeWithModel(
-               apiKey,
-               row.name,
-               row.questions,
-               transcripts,
-               incomeRead,
-               examples,
-               otherNames,
-               aboutYou,
-               (await settings).definitions
-            );
+            modelOut = await gradeWithModel(apiKey, row.name, row.questions, transcripts, incomeRead, examples, otherNames, aboutYou, (await settings).definitions);
          } catch (err) {
             problems.push(err instanceof Error ? err.message : String(err));
          }
@@ -1244,9 +1160,7 @@ export async function gradePreScreening(
    const permit = permitProblem(row.questions, answers);
    const v2Flags = [
       ...(permit ? [`🛂 ${permit}`] : []),
-      ...(noIncomeLine(row.questions as Parameters<typeof noIncomeLine>[0])
-         ? [noIncomeLine(row.questions as Parameters<typeof noIncomeLine>[0])!]
-         : []),
+      ...(noIncomeLine(row.questions as Parameters<typeof noIncomeLine>[0]) ? [noIncomeLine(row.questions as Parameters<typeof noIncomeLine>[0])!] : []),
       ...jobRedFlags(row.questions as Parameters<typeof jobRedFlags>[0]).map((f) => `💼 ${f}`),
       ...(medicalRedFlag(medical) ? [`🩺 ${medicalRedFlag(medical)}`] : []),
       ...photoFlags,

@@ -19,6 +19,7 @@
 //
 // Messenger limits kept here: quick-reply / button titles ≤ 20 characters (details go in the message
 // text), at most 13 quick replies. All times are the borrower's wall clock in their own time zone.
+
 import type { CallTimeRead } from './bookingAi.ts';
 
 // ---------------------------------------------------------------------------------------------------
@@ -41,12 +42,7 @@ export const MARKETS: Record<MarketId, Market> = {
       id: 'PH',
       zone: 'Asia/Manila',
       cur: '₱',
-      bounds: {
-         income: [5000, 10000, 20000, 40000],
-         leftover: [500, 1000, 3000],
-         sales: [1000, 3000, 7000],
-         debtAmt: [5000, 20000, 50000]
-      },
+      bounds: { income: [5000, 10000, 20000, 40000], leftover: [500, 1000, 3000], sales: [1000, 3000, 7000], debtAmt: [5000, 20000, 50000] },
       bareMin: 100
    },
    // Rupiah ranges set 2026-11-01 from Indonesian wages (provincial minimum ~Rp2–5.4jt a month), rounded to
@@ -56,12 +52,7 @@ export const MARKETS: Record<MarketId, Market> = {
       id: 'ID',
       zone: 'Asia/Jakarta',
       cur: 'Rp',
-      bounds: {
-         income: [2_000_000, 4_000_000, 6_000_000, 10_000_000],
-         leftover: [200_000, 500_000, 1_000_000],
-         sales: [500_000, 1_000_000, 3_000_000],
-         debtAmt: [1_000_000, 5_000_000, 15_000_000]
-      },
+      bounds: { income: [2_000_000, 4_000_000, 6_000_000, 10_000_000], leftover: [200_000, 500_000, 1_000_000], sales: [500_000, 1_000_000, 3_000_000], debtAmt: [1_000_000, 5_000_000, 15_000_000] },
       // "500" for a range question means 500rb: anything under Rp10.000 is asked, not guessed.
       bareMin: 10_000
    }
@@ -100,17 +91,8 @@ const isZone = (z: string) => {
       return false;
    }
 };
-const INCOME_USD: Record<string, string> = {
-   under_200: 'Under $200',
-   '200_400': '$200–$400',
-   '400_700': '$400–$700',
-   '700_plus': 'Over $700'
-};
-const WORK: Record<string, string> = {
-   'full-time': 'Employed (full-time)',
-   'part-time': 'Employed (part-time)',
-   freelance: 'Employed (freelance)'
-};
+const INCOME_USD: Record<string, string> = { under_200: 'Under $200', '200_400': '$200–$400', '400_700': '$400–$700', '700_plus': 'Over $700' };
+const WORK: Record<string, string> = { 'full-time': 'Employed (full-time)', 'part-time': 'Employed (part-time)', freelance: 'Employed (freelance)' };
 
 /**
  * Their starting profile. Country: phone first (+62 Indonesia, +63 Philippines), then device time zone
@@ -126,16 +108,10 @@ export const profileFromUser = (u: UserRow = {}): Profile => {
    if (u.income_type && WORK[u.income_type]) known.work = `${WORK[u.income_type]} · from app`;
    if (u.monthly_income && INCOME_USD[u.monthly_income]) known.income = `${INCOME_USD[u.monthly_income]} a month · from app`;
    if (u.payday_type) {
-      const days =
-         u.payday_start && u.payday_end
-            ? `, day ${u.payday_start === u.payday_end ? u.payday_start : `${u.payday_start}–${u.payday_end}`}`
-            : '';
+      const days = u.payday_start && u.payday_end ? `, day ${u.payday_start === u.payday_end ? u.payday_start : `${u.payday_start}–${u.payday_end}`}` : '';
       known.payday = `${u.payday_type === 'irregular' ? 'It varies' : u.payday_type === 'mid-month' ? 'Mid-month' : 'End of month'}${days} · from app`;
    }
-   const name =
-      String(u.facebook_name || u.display_name || '')
-         .trim()
-         .split(/\s+/)[0] ?? '';
+   const name = String(u.facebook_name || u.display_name || '').trim().split(/\s+/)[0] ?? '';
    return {
       market,
       zone,
@@ -157,14 +133,7 @@ export type Button = { title: string; payload: string };
 export type Reply = { text: string; buttons?: Button[]; card?: boolean };
 export type Window = { date: string; from: string; to: string };
 export type Parsed = { windows: Window[]; at: string | null; anytime: boolean; unclear: boolean; lang: Lang; summary: string };
-export type OfferResult = {
-   picks: Slot[];
-   exact: boolean;
-   asked?: { date: string; min: number };
-   inside?: number;
-   dayFull?: boolean;
-   tooFar?: boolean;
-};
+export type OfferResult = { picks: Slot[]; exact: boolean; asked?: { date: string; min: number }; inside?: number; dayFull?: boolean; tooFar?: boolean };
 export type Fit = { verdict: 'good' | 'talk' | 'review'; reason: string };
 export type Step = 'waiting_bio' | 'ask' | 'offered' | 'prep' | 'expect' | 'held' | 'name' | 'booked';
 
@@ -239,17 +208,10 @@ export const addDays = (d: string, n: number) => {
 const weekday = (d: string) => new Date(d + 'T00:00:00Z').getUTCDay();
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const locale = (lang: Lang) => (lang === 'fil' ? 'fil-PH' : lang === 'id' ? 'id-ID' : 'en-US');
-export const fmtDay = (d: string, lang: Lang) =>
-   new Intl.DateTimeFormat(locale(lang), { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(
-      new Date(d + 'T00:00:00Z')
-   );
-const fmtDayLong = (d: string, lang: Lang) =>
-   new Intl.DateTimeFormat(locale(lang), { timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric' }).format(
-      new Date(d + 'T00:00:00Z')
-   );
+export const fmtDay = (d: string, lang: Lang) => new Intl.DateTimeFormat(locale(lang), { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(d + 'T00:00:00Z'));
+const fmtDayLong = (d: string, lang: Lang) => new Intl.DateTimeFormat(locale(lang), { timeZone: 'UTC', weekday: 'long', month: 'short', day: 'numeric' }).format(new Date(d + 'T00:00:00Z'));
 /** "Tue 3" — short enough for a button. */
-const dayShort = (d: string, lang: Lang) =>
-   `${new Intl.DateTimeFormat(locale(lang), { timeZone: 'UTC', weekday: 'short' }).format(new Date(d + 'T00:00:00Z'))} ${Number(d.slice(8, 10))}`;
+const dayShort = (d: string, lang: Lang) => `${new Intl.DateTimeFormat(locale(lang), { timeZone: 'UTC', weekday: 'short' }).format(new Date(d + 'T00:00:00Z'))} ${Number(d.slice(8, 10))}`;
 export const fmtTime = (m: number) => {
    const h = Math.floor(m / 60) % 24;
    return `${h % 12 || 12}:${String(m % 60).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
@@ -271,10 +233,7 @@ export const longWhen = (s: Slot, lang: Lang, zoneName: string) =>
 
 type Text = string | ((...a: string[]) => string);
 const T: Record<string, Record<'en' | 'fil', Text>> = {
-   connected: {
-      en: (n) => `✅ Messenger connected${n ? `, ${n}` : ''}! You'll get your updates here.`,
-      fil: (n) => `✅ Naka-connect na ang Messenger${n ? `, ${n}` : ''}! Dito mo matatanggap ang updates mo.`
-   },
+   connected: { en: (n) => `✅ Messenger connected${n ? `, ${n}` : ''}! You'll get your updates here.`, fil: (n) => `✅ Naka-connect na ang Messenger${n ? `, ${n}` : ''}! Dito mo matatanggap ang updates mo.` },
    bioMissing: {
       en: "👉 NEXT: go back to Moodeng and answer 5 quick questions about your work and payday (1 min).\n\nAs soon as you're done, I'll message you here to book your call.",
       fil: '👉 SUSUNOD: bumalik sa Moodeng at sagutin ang 5 mabilis na tanong tungkol sa trabaho at sweldo mo (1 min).\n\nPagkatapos mo, magme-message ako dito para i-book ang call mo.'
@@ -286,32 +245,14 @@ const T: Record<string, Record<'en' | 'fil', Text>> = {
    },
    // The AI's summary is never shown to the borrower (team log only).
    offer: { en: 'Got it! These times are free:', fil: 'Sige! Bakante ang mga oras na ito:' },
-   near: {
-      en: "Sorry, we're fully booked then. The closest free times are:",
-      fil: 'Pasensya, puno na kami sa oras na iyan. Ito ang pinakamalapit na bakante:'
-   },
+   near: { en: "Sorry, we're fully booked then. The closest free times are:", fil: 'Pasensya, puno na kami sa oras na iyan. Ito ang pinakamalapit na bakante:' },
    askedFree: { en: (w) => `✅ ${w} is free!`, fil: (w) => `✅ Bakante ang ${w}!` },
-   askedTaken: {
-      en: (w) => `❌ ${w} is already taken. The closest free times:`,
-      fil: (w) => `❌ May naka-book na sa ${w}. Ang pinakamalapit na bakante:`
-   },
-   askedMine: {
-      en: (w) => `${w} is the time you have now 🙂 Other free times near it:`,
-      fil: (w) => `${w} ang oras mo ngayon 🙂 Ibang bakanteng oras malapit doon:`
-   },
-   dayFull: {
-      en: (d) => `❌ ${d} is fully booked. The closest free times on other days:`,
-      fil: (d) => `❌ Puno na ang ${d}. Ang pinakamalapit na bakante sa ibang araw:`
-   },
-   tooFar: {
-      en: 'I can only book up to a week ahead 🙏 The free times closest to what you asked:',
-      fil: 'Hanggang isang linggo lang ang pwede kong i-book 🙏 Ang pinakamalapit na bakante sa hiningi mo:'
-   },
+   askedTaken: { en: (w) => `❌ ${w} is already taken. The closest free times:`, fil: (w) => `❌ May naka-book na sa ${w}. Ang pinakamalapit na bakante:` },
+   askedMine: { en: (w) => `${w} is the time you have now 🙂 Other free times near it:`, fil: (w) => `${w} ang oras mo ngayon 🙂 Ibang bakanteng oras malapit doon:` },
+   dayFull: { en: (d) => `❌ ${d} is fully booked. The closest free times on other days:`, fil: (d) => `❌ Puno na ang ${d}. Ang pinakamalapit na bakante sa ibang araw:` },
+   tooFar: { en: 'I can only book up to a week ahead 🙏 The free times closest to what you asked:', fil: 'Hanggang isang linggo lang ang pwede kong i-book 🙏 Ang pinakamalapit na bakante sa hiningi mo:' },
    pickHint: { en: 'Tap a time to book it, or type its number.', fil: 'Pindutin ang oras para i-book, o i-type ang numero nito.' },
-   reoffer: {
-      en: 'Tap one of these times, or tell me another day and time 🙂',
-      fil: 'Pumili ng isa sa mga oras na ito, o sabihin ang ibang araw at oras 🙂'
-   },
+   reoffer: { en: 'Tap one of these times, or tell me another day and time 🙂', fil: 'Pumili ng isa sa mga oras na ito, o sabihin ang ibang araw at oras 🙂' },
    keepBtn: { en: '👍 Keep my time', fil: '👍 Dati kong oras' },
    tzNote: { en: (z) => `All times are your time (${z}).`, fil: (z) => `Lahat ng oras ay oras mo (${z}).` },
    unclear: {
@@ -324,50 +265,34 @@ const T: Record<string, Record<'en' | 'fil', Text>> = {
       fil: 'Walang problema! Anong ibang araw o oras ang okay sa iyo?\nNaka-book pa rin ang call mo hanggang pumili ka ng bagong oras.'
    },
    unclearKeep: {
-      en: (w) =>
-         `Sorry, I didn't catch a day or time 🙏 You're still booked for ${w}.\nTo change it, try something like "tomorrow 3pm" or "Saturday morning".`,
-      fil: (w) =>
-         `Pasensya, hindi ko nakuha ang araw o oras 🙏 Naka-book ka pa rin sa ${w}.\nPara palitan, subukan ang "bukas 3pm" o "Sabado umaga".`
+      en: (w) => `Sorry, I didn't catch a day or time 🙏 You're still booked for ${w}.\nTo change it, try something like "tomorrow 3pm" or "Saturday morning".`,
+      fil: (w) => `Pasensya, hindi ko nakuha ang araw o oras 🙏 Naka-book ka pa rin sa ${w}.\nPara palitan, subukan ang "bukas 3pm" o "Sabado umaga".`
    },
    cancelled: {
       en: (w) => `OK, your call on ${w} is cancelled.\nWant a new time later? Just type BOOK 🙂`,
       fil: (w) => `Sige, kinansela na ang call mo sa ${w}.\nGusto ng bagong oras mamaya? I-type lang ang BOOK 🙂`
    },
    tapOne: { en: 'Please tap one of the buttons 🙂', fil: 'Pakipindot ang isa sa mga button 🙂' },
-   rangeNumber: {
-      en: 'Is that in thousands? Please tap the closest range 🙂',
-      fil: 'Libo ba iyan? Pakipindot ang pinakamalapit na range 🙂'
-   },
+   rangeNumber: { en: 'Is that in thousands? Please tap the closest range 🙂', fil: 'Libo ba iyan? Pakipindot ang pinakamalapit na range 🙂' },
    finishFirst: {
       en: "Sorry, I didn't catch a new day or time. Let's finish these questions first — you can change the time at the end 🙂",
       fil: 'Pasensya, hindi ko nakuha ang bagong araw o oras. Tapusin muna natin ang mga tanong — pwede mong palitan ang oras pagkatapos 🙂'
    },
-   resume: {
-      en: (w, h) => `⏳ Now holding ${w} with ${h}. Let's finish the questions:`,
-      fil: (w, h) => `⏳ Naka-hold na ang ${w} kasama si ${h}. Tapusin natin ang mga tanong:`
-   },
+   resume: { en: (w, h) => `⏳ Now holding ${w} with ${h}. Let's finish the questions:`, fil: (w, h) => `⏳ Naka-hold na ang ${w} kasama si ${h}. Tapusin natin ang mga tanong:` },
    otherBtn: { en: '🕐 Other time', fil: '🕐 Ibang oras' },
-   lapsed: {
-      en: '⌛ I could only hold your time for 15 minutes, and someone else took it.',
-      fil: '⌛ 15 minuto lang kaya kong i-hold ang oras mo, at may ibang kumuha na nito.'
-   },
+   lapsed: { en: '⌛ I could only hold your time for 15 minutes, and someone else took it.', fil: '⌛ 15 minuto lang kaya kong i-hold ang oras mo, at may ibang kumuha na nito.' },
    bookFailed: {
-      en: '😕 Sorry, something went wrong booking your call. Please type YES to try again — or our team will message you with a time.',
+      en: "😕 Sorry, something went wrong booking your call. Please type YES to try again — or our team will message you with a time.",
       fil: '😕 Pasensya, nagka-problema sa pag-book ng call mo. Pakitype ulit ang YES — o ime-message ka ng team para sa oras.'
    },
    cancelFailed: {
       en: "😕 Sorry, I couldn't cancel your call just now. Please try again, or our team will cancel it for you.",
       fil: '😕 Pasensya, hindi ko ma-cancel ang call mo ngayon. Subukan ulit, o ika-cancel ito ng team para sa iyo.'
    },
-   none: {
-      en: 'Sorry, our calendar is full this week. The team will message you with a time 🙏',
-      fil: 'Pasensya, puno na ang calendar namin ngayong linggo. Ime-message ka ng team para sa oras 🙏'
-   },
+   none: { en: 'Sorry, our calendar is full this week. The team will message you with a time 🙏', fil: 'Pasensya, puno na ang calendar namin ngayong linggo. Ime-message ka ng team para sa oras 🙏' },
    holding: {
-      en: (w, h) =>
-         `⏳ I'm holding ${w} with ${h} for you.\n\nA few quick questions first so ${h} can prepare (about 2 min). Ranges are fine, and it stays private with our team 🔒`,
-      fil: (w, h) =>
-         `⏳ Naka-hold para sa iyo ang ${w} kasama si ${h}.\n\nIlang mabilis na tanong muna para makapaghanda si ${h} (mga 2 min). Ranges lang, at pribado ito sa team namin 🔒`
+      en: (w, h) => `⏳ I'm holding ${w} with ${h} for you.\n\nA few quick questions first so ${h} can prepare (about 2 min). Ranges are fine, and it stays private with our team 🔒`,
+      fil: (w, h) => `⏳ Naka-hold para sa iyo ang ${w} kasama si ${h}.\n\nIlang mabilis na tanong muna para makapaghanda si ${h} (mga 2 min). Ranges lang, at pribado ito sa team namin 🔒`
    },
    // No "of N": how many follow-ups apply depends on their answers, and a total that changes confuses.
    question: { en: (n, q) => `Question ${n} · ${q}`, fil: (n, q) => `Tanong ${n} · ${q}` },
@@ -378,33 +303,18 @@ const T: Record<string, Record<'en' | 'fil', Text>> = {
    },
    gotIt: { en: '👍 Got it', fil: '👍 Naiintindihan ko' },
    confirmTime: {
-      en: (w, h) =>
-         `✅ LAST STEP: CONFIRM YOUR CALL\n\n📅 ${w}\n👤 with ${h} · 🎥 Zoom · 15 min\n\nOne rule: 1 hour before, I'll message you a ✅ I'll be there button. Tap it, or the call is cancelled.\n\n👉 Type YES to confirm your call.`,
-      fil: (w, h) =>
-         `✅ HULING HAKBANG: I-CONFIRM ANG CALL MO\n\n📅 ${w}\n👤 kasama si ${h} · 🎥 Zoom · 15 min\n\nIsang rule: 1 oras bago, magme-message ako ng ✅ I'll be there button. Pindutin ito, kung hindi makakansela ang call.\n\n👉 I-type ang YES para i-confirm ang call mo.`
+      en: (w, h) => `✅ LAST STEP: CONFIRM YOUR CALL\n\n📅 ${w}\n👤 with ${h} · 🎥 Zoom · 15 min\n\nOne rule: 1 hour before, I'll message you a ✅ I'll be there button. Tap it, or the call is cancelled.\n\n👉 Type YES to confirm your call.`,
+      fil: (w, h) => `✅ HULING HAKBANG: I-CONFIRM ANG CALL MO\n\n📅 ${w}\n👤 kasama si ${h} · 🎥 Zoom · 15 min\n\nIsang rule: 1 oras bago, magme-message ako ng ✅ I'll be there button. Pindutin ito, kung hindi makakansela ang call.\n\n👉 I-type ang YES para i-confirm ang call mo.`
    },
-   sayYes: {
-      en: 'Please type YES to confirm this time, or tap 🕐 Other time.',
-      fil: 'Pakitype ang YES para i-confirm, o pindutin ang 🕐 Ibang oras.'
-   },
-   askName: {
-      en: 'Thank you! Last thing: please type your first name (for security).',
-      fil: 'Salamat! Huling bagay: pakitype ang first name mo (para sa security).'
-   },
+   sayYes: { en: 'Please type YES to confirm this time, or tap 🕐 Other time.', fil: 'Pakitype ang YES para i-confirm, o pindutin ang 🕐 Ibang oras.' },
+   askName: { en: 'Thank you! Last thing: please type your first name (for security).', fil: 'Salamat! Huling bagay: pakitype ang first name mo (para sa security).' },
    badName: { en: 'Please type just your first name, e.g. Maria', fil: 'Pakitype lang ang first name mo, hal. Maria' },
    booked: {
       en: (w, n, h) => `🎉 You're booked, ${n}!\n🗓️ ${w} · 15 min with ${h}\n\nBring 🪪 your original ID and 📷 camera on. That's it!`,
-      fil: (w, n, h) =>
-         `🎉 Naka-book ka na, ${n}!\n🗓️ ${w} · 15 min kasama si ${h}\n\nDalhin ang 🪪 orihinal mong ID at naka-on ang 📷 camera. Iyon lang!`
+      fil: (w, n, h) => `🎉 Naka-book ka na, ${n}!\n🗓️ ${w} · 15 min kasama si ${h}\n\nDalhin ang 🪪 orihinal mong ID at naka-on ang 📷 camera. Iyon lang!`
    },
-   promise: {
-      en: (n) => `⏰ Remember, ${n}: tap ✅ 1 hour before, or the call is cancelled.`,
-      fil: (n) => `⏰ Tandaan, ${n}: pindutin ang ✅ 1 oras bago, kung hindi makakansela ang call.`
-   },
-   card: {
-      en: "Will you make it? Tap ✅ so we know you're coming — or pick a new time.",
-      fil: 'Makakarating ka ba? Pindutin ang ✅ para alam naming darating ka — o pumili ng bagong oras.'
-   },
+   promise: { en: (n) => `⏰ Remember, ${n}: tap ✅ 1 hour before, or the call is cancelled.`, fil: (n) => `⏰ Tandaan, ${n}: pindutin ang ✅ 1 oras bago, kung hindi makakansela ang call.` },
+   card: { en: "Will you make it? Tap ✅ so we know you're coming — or pick a new time.", fil: 'Makakarating ka ba? Pindutin ang ✅ para alam naming darating ka — o pumili ng bagong oras.' },
    attendBtn: { en: "✅ I'll be there", fil: '✅ Darating ako' },
    changeBtn: { en: '🔄 Change time', fil: '🔄 Palitan ang oras' },
    thanks: { en: '✅ Thanks! See you then 🙌', fil: '✅ Salamat! Kita tayo 🙌' },
@@ -431,10 +341,8 @@ const T: Record<string, Record<'en' | 'fil', Text>> = {
    skip: { en: 'Skip', fil: 'Laktawan' },
    // Booked on the website, then typed QUESTIONS (the "You're booked" message offers it).
    prepBooked: {
-      en: (h) =>
-         `Thanks! ${h} will read these before your call 🙏 A few quick questions (about 2 min). Rough ranges are fine, and only our team sees them 🔒`,
-      fil: (h) =>
-         `Salamat! Babasahin ito ni ${h} bago ang call mo 🙏 Ilang mabilis na tanong (mga 2 minuto). Puwede ang tantya lang, at team lang namin ang makakakita 🔒`
+      en: (h) => `Thanks! ${h} will read these before your call 🙏 A few quick questions (about 2 min). Rough ranges are fine, and only our team sees them 🔒`,
+      fil: (h) => `Salamat! Babasahin ito ni ${h} bago ang call mo 🙏 Ilang mabilis na tanong (mga 2 minuto). Puwede ang tantya lang, at team lang namin ang makakakita 🔒`
    },
    expectBookedHead: { en: 'Thanks! 🙏 One thing to know before your call 👇', fil: 'Salamat! 🙏 Isang bagay bago ang call mo 👇' },
    prepThanks: { en: (w) => `✅ Got it, thank you! See you ${w} 🙌`, fil: (w) => `✅ Salamat! Kita tayo sa ${w} 🙌` },
@@ -451,8 +359,7 @@ const T: Record<string, Record<'en' | 'fil', Text>> = {
 // Bahasa Indonesia (Indonesian borrowers), one entry per key above.
 const ID_TEXT: Record<string, Text> = {
    connected: (n) => `✅ Messenger terhubung${n ? `, ${n}` : ''}! Kabar terbaru akan kamu terima di sini.`,
-   bioMissing:
-      '👉 BERIKUTNYA: kembali ke Moodeng dan jawab 5 pertanyaan singkat tentang pekerjaan dan hari gajianmu (1 menit).\n\nBegitu selesai, aku akan kirim pesan di sini untuk menjadwalkan panggilanmu.',
+   bioMissing: '👉 BERIKUTNYA: kembali ke Moodeng dan jawab 5 pertanyaan singkat tentang pekerjaan dan hari gajianmu (1 menit).\n\nBegitu selesai, aku akan kirim pesan di sini untuk menjadwalkan panggilanmu.',
    backBtn: '↩️ Kembali',
    ask: '📅 LANGKAH TERAKHIR: jadwalkan video call 15 menit dengan George atau Emma.\n\nHari dan jam berapa yang paling cocok untukmu? Tulis saja sesukamu, misalnya "besok setelah jam 6 sore" atau "Sabtu pagi".',
    offer: 'Oke! Jam-jam ini masih kosong:',
@@ -469,8 +376,7 @@ const ID_TEXT: Record<string, Text> = {
    unclear: 'Maaf, aku belum menangkap hari atau jamnya 🙏 Coba seperti "besok jam 3 sore" atau "Sabtu pagi".',
    other: 'Tidak masalah! Hari atau jam lain yang cocok untukmu?',
    otherKeep: 'Tidak masalah! Hari atau jam lain yang cocok untukmu?\nPanggilanmu tetap terjadwal sampai kamu memilih jam baru.',
-   unclearKeep: (w) =>
-      `Maaf, aku belum menangkap hari atau jamnya 🙏 Kamu masih terjadwal ${w}.\nUntuk menggantinya, coba seperti "besok jam 3 sore" atau "Sabtu pagi".`,
+   unclearKeep: (w) => `Maaf, aku belum menangkap hari atau jamnya 🙏 Kamu masih terjadwal ${w}.\nUntuk menggantinya, coba seperti "besok jam 3 sore" atau "Sabtu pagi".`,
    cancelled: (w) => `Oke, panggilanmu ${w} sudah dibatalkan.\nMau jadwal baru nanti? Ketik saja BOOK 🙂`,
    tapOne: 'Silakan ketuk salah satu tombol 🙂',
    rangeNumber: 'Itu dalam ribuan? Silakan ketuk kisaran yang paling dekat 🙂',
@@ -478,22 +384,18 @@ const ID_TEXT: Record<string, Text> = {
    resume: (w, h) => `⏳ Sekarang aku tahan ${w} dengan ${h}. Kita lanjutkan pertanyaannya:`,
    otherBtn: '🕐 Jam lain',
    lapsed: '⌛ Aku hanya bisa menahan jammu selama 15 menit, dan sudah diambil orang lain.',
-   bookFailed:
-      '😕 Maaf, ada masalah saat memesan panggilanmu. Ketik YES lagi untuk mencoba — atau tim kami akan mengirim pesan dengan jadwalnya.',
+   bookFailed: '😕 Maaf, ada masalah saat memesan panggilanmu. Ketik YES lagi untuk mencoba — atau tim kami akan mengirim pesan dengan jadwalnya.',
    cancelFailed: '😕 Maaf, aku belum bisa membatalkan panggilanmu sekarang. Coba lagi, atau tim kami yang akan membatalkannya.',
    none: 'Maaf, kalender kami penuh minggu ini. Tim kami akan mengirim pesan dengan jadwalnya 🙏',
-   holding: (w, h) =>
-      `⏳ Aku tahan ${w} dengan ${h} untukmu.\n\nBeberapa pertanyaan singkat dulu supaya ${h} bisa bersiap (sekitar 2 menit). Kisaran saja cukup, dan semuanya hanya untuk tim kami 🔒`,
+   holding: (w, h) => `⏳ Aku tahan ${w} dengan ${h} untukmu.\n\nBeberapa pertanyaan singkat dulu supaya ${h} bisa bersiap (sekitar 2 menit). Kisaran saja cukup, dan semuanya hanya untuk tim kami 🔒`,
    question: (n, q) => `Pertanyaan ${n} · ${q}`,
    expectations: `Terima kasih! 🙏 Sebelum kamu konfirmasi, supaya jelas 👇\n\n• Pinjaman pertamamu kecil.\n• Limitmu naik bertahap: setiap pinjaman yang dibayar tepat waktu membuka level berikutnya. Butuh beberapa pinjaman, bukan beberapa hari.\n• Tidak bisa dipercepat, tapi kalau kamu bayar tepat waktu, Moodeng tumbuh bersamamu 🦛`,
    gotIt: '👍 Mengerti',
-   confirmTime: (w, h) =>
-      `✅ LANGKAH TERAKHIR: KONFIRMASI PANGGILANMU\n\n📅 ${w}\n👤 dengan ${h} · 🎥 Zoom · 15 menit\n\nSatu aturan: 1 jam sebelumnya, aku akan kirim tombol ✅ I'll be there. Ketuk tombol itu, atau panggilan dibatalkan.\n\n👉 Ketik YES untuk konfirmasi panggilanmu.`,
+   confirmTime: (w, h) => `✅ LANGKAH TERAKHIR: KONFIRMASI PANGGILANMU\n\n📅 ${w}\n👤 dengan ${h} · 🎥 Zoom · 15 menit\n\nSatu aturan: 1 jam sebelumnya, aku akan kirim tombol ✅ I'll be there. Ketuk tombol itu, atau panggilan dibatalkan.\n\n👉 Ketik YES untuk konfirmasi panggilanmu.`,
    sayYes: 'Ketik YES untuk konfirmasi jam ini, atau ketuk 🕐 Jam lain.',
    askName: 'Terima kasih! Terakhir: ketik nama depanmu (untuk keamanan).',
    badName: 'Ketik nama depanmu saja, misalnya Siti',
-   booked: (w, n, h) =>
-      `🎉 Kamu sudah terjadwal, ${n}!\n🗓️ ${w} · 15 menit dengan ${h}\n\nBawa 🪪 KTP aslimu dan nyalakan 📷 kamera. Itu saja!`,
+   booked: (w, n, h) => `🎉 Kamu sudah terjadwal, ${n}!\n🗓️ ${w} · 15 menit dengan ${h}\n\nBawa 🪪 KTP aslimu dan nyalakan 📷 kamera. Itu saja!`,
    promise: (n) => `⏰ Ingat, ${n}: ketuk ✅ 1 jam sebelumnya, atau panggilan dibatalkan.`,
    card: 'Bisa hadir? Ketuk ✅ supaya kami tahu kamu datang — atau pilih jam baru.',
    attendBtn: '✅ Aku akan hadir',
@@ -503,11 +405,9 @@ const ID_TEXT: Record<string, Text> = {
    reask: 'Tidak apa-apa 🙂 Perkiraan kasar saja cukup.\nKami meminjamkan kepada orang yang tahu ke mana uangnya pergi, jadi perkiraan sangat membantu.',
    reaskType: 'Tidak apa-apa 🙂 Beberapa kata saja cukup.\nIni membantu kami memahami keadaanmu sebelum panggilan.',
    reaskOther: 'Bisa pilih yang paling mendekati? 🙂 Ini membantu kami memahami keadaanmu.',
-   heldOff:
-      'Maaf 🙏 Kami belum bisa menjadwalkan panggilanmu.\nKami bekerja dengan orang yang paham keadaannya sendiri dan mengatur keuangannya dengan bertanggung jawab.\nKalau kamu sudah siap berbagi gambaran kasarnya, sebutkan saja hari dan jam, dan kita mulai lagi.',
+   heldOff: 'Maaf 🙏 Kami belum bisa menjadwalkan panggilanmu.\nKami bekerja dengan orang yang paham keadaannya sendiri dan mengatur keuangannya dengan bertanggung jawab.\nKalau kamu sudah siap berbagi gambaran kasarnya, sebutkan saja hari dan jam, dan kita mulai lagi.',
    skip: 'Lewati',
-   prepBooked: (h) =>
-      `Terima kasih! ${h} akan membacanya sebelum panggilanmu 🙏 Beberapa pertanyaan singkat (sekitar 2 menit). Kisaran saja cukup, dan hanya tim kami yang melihatnya 🔒`,
+   prepBooked: (h) => `Terima kasih! ${h} akan membacanya sebelum panggilanmu 🙏 Beberapa pertanyaan singkat (sekitar 2 menit). Kisaran saja cukup, dan hanya tim kami yang melihatnya 🔒`,
    expectBookedHead: 'Terima kasih! 🙏 Satu hal sebelum panggilanmu 👇',
    prepThanks: (w) => `✅ Terima kasih! Sampai jumpa ${w} 🙌`,
    heldOffBooked: (h, w) => `Tidak apa-apa 🙂 ${h} bisa menanyakannya saat panggilan. Sampai jumpa ${w}!`,
@@ -525,18 +425,15 @@ const tr = (lang: Lang, key: string, ...a: string[]) => {
 type Opt = { en: string; fil: string; id: string };
 type Question = { en: string; fil: string; id: string; opts?: Opt[]; money?: keyof Market['bounds'] | true; free?: boolean };
 
-const kfmt = (n: number, m: Market) =>
-   m.id === 'ID' ? (n >= 1e6 ? `${n / 1e6}jt` : n >= 1000 ? `${n / 1000}rb` : `${n}`) : n >= 1000 ? `${n / 1000}k` : `${n}`;
+const kfmt = (n: number, m: Market) => (m.id === 'ID' ? (n >= 1e6 ? `${n / 1e6}jt` : n >= 1000 ? `${n / 1000}rb` : `${n}`) : n >= 1000 ? `${n / 1000}k` : `${n}`);
 const unit = (s: string) => s.replace(/^[\d.]+/, '');
 const between = (a: number, b: number, m: Market) => {
-   const x = kfmt(a, m),
-      y = kfmt(b, m);
+   const x = kfmt(a, m), y = kfmt(b, m);
    return `${m.cur}${unit(x) === unit(y) ? x.slice(0, x.length - unit(x).length) : x}–${y}`;
 };
 /** Range buttons from upper bounds: "Under ₱5k", "₱5–10k", …, "More than ₱40k". */
 const rangeOpts = (bounds: number[], m: Market, under = true): Opt[] => {
-   const first = `${m.cur}${kfmt(bounds[0], m)}`,
-      last = `${m.cur}${kfmt(bounds[bounds.length - 1], m)}`;
+   const first = `${m.cur}${kfmt(bounds[0], m)}`, last = `${m.cur}${kfmt(bounds[bounds.length - 1], m)}`;
    return [
       ...(under ? [{ en: `Under ${first}`, fil: `Below ${first}`, id: `Di bawah ${first}` }] : []),
       ...bounds.slice(1).map((b, i) => ({ en: between(bounds[i], b, m), fil: between(bounds[i], b, m), id: between(bounds[i], b, m) })),
@@ -552,12 +449,7 @@ export const questions = (m: Market): Record<string, Question> => ({
       en: 'Are you working right now?',
       fil: 'May trabaho ka ba ngayon?',
       id: 'Apakah kamu sedang bekerja sekarang?',
-      opts: [
-         o('Employed', 'May trabaho', 'Bekerja'),
-         o('Own business', 'Sariling negosyo', 'Usaha sendiri'),
-         o('Between jobs', 'Walang trabaho', 'Belum bekerja'),
-         o('Other', 'Iba pa', 'Lainnya')
-      ]
+      opts: [o('Employed', 'May trabaho', 'Bekerja'), o('Own business', 'Sariling negosyo', 'Usaha sendiri'), o('Between jobs', 'Walang trabaho', 'Belum bekerja'), o('Other', 'Iba pa', 'Lainnya')]
    },
    support: {
       en: 'Who do you support with your income? (tap the main one)',
@@ -572,12 +464,7 @@ export const questions = (m: Market): Record<string, Question> => ({
          o('Just myself', 'Sarili ko lang', 'Diri sendiri')
       ]
    },
-   kids: {
-      en: 'Do you have kids?',
-      fil: 'May anak ka ba?',
-      id: 'Apakah kamu punya anak?',
-      opts: [o('Yes', 'Oo', 'Ya'), o('No', 'Wala', 'Tidak')]
-   },
+   kids: { en: 'Do you have kids?', fil: 'May anak ka ba?', id: 'Apakah kamu punya anak?', opts: [o('Yes', 'Oo', 'Ya'), o('No', 'Wala', 'Tidak')] },
    income: {
       en: 'About how much came in last month? (work, sales, help from family)',
       fil: 'Mga magkano ang pumasok sa iyo noong nakaraang buwan? (trabaho, benta, tulong ng pamilya)',
@@ -590,28 +477,14 @@ export const questions = (m: Market): Record<string, Question> => ({
       fil: 'Pagdating ng katapusan ng buwan, magkano ang natitira?',
       id: 'Di akhir bulan, biasanya sisa berapa?',
       money: 'leftover',
-      opts: [
-         o('I run short 😓', 'Kulang pa 😓', 'Malah kurang 😓'),
-         o('Almost nothing', 'Halos wala', 'Hampir tidak ada'),
-         ...rangeOpts(m.bounds.leftover, m, false)
-      ]
+      opts: [o('I run short 😓', 'Kulang pa 😓', 'Malah kurang 😓'), o('Almost nothing', 'Halos wala', 'Hampir tidak ada'), ...rangeOpts(m.bounds.leftover, m, false)]
    },
-   job: {
-      en: "What's your job? (just type it)",
-      fil: 'Ano ang trabaho mo? (i-type lang)',
-      id: 'Apa pekerjaanmu? (ketik saja)',
-      free: true
-   },
+   job: { en: "What's your job? (just type it)", fil: 'Ano ang trabaho mo? (i-type lang)', id: 'Apa pekerjaanmu? (ketik saja)', free: true },
    jobLong: {
       en: 'How long have you been at your job?',
       fil: 'Gaano ka na katagal sa trabaho mo?',
       id: 'Sudah berapa lama di pekerjaanmu?',
-      opts: [
-         o('<6 months', '<6 buwan', '<6 bulan'),
-         o('6–12 months', '6–12 buwan', '6–12 bulan'),
-         o('1–3 years', '1–3 taon', '1–3 tahun'),
-         o('3+ years', '3+ taon', '3+ tahun')
-      ]
+      opts: [o('<6 months', '<6 buwan', '<6 bulan'), o('6–12 months', '6–12 buwan', '6–12 bulan'), o('1–3 years', '1–3 taon', '1–3 tahun'), o('3+ years', '3+ taon', '3+ tahun')]
    },
    // Filipinos are mostly paid on the 15th and 30th; Indonesians mostly once a month.
    payday: {
@@ -625,51 +498,21 @@ export const questions = (m: Market): Record<string, Question> => ({
          o('It varies', 'Pabago-bago', 'Tidak tentu')
       ]
    },
-   biz: {
-      en: "What's your business? (just type it)",
-      fil: 'Ano ang negosyo mo? (i-type lang)',
-      id: 'Apa usahamu? (ketik saja)',
-      free: true
-   },
-   sales: {
-      en: 'About how much do you sell in a week?',
-      fil: 'Mga magkano ang benta mo kada linggo?',
-      id: 'Kira-kira berapa omzetmu per minggu?',
-      money: 'sales',
-      opts: rangeOpts(m.bounds.sales, m)
-   },
-   lastJob: {
-      en: 'What was your most recent job? (just type it)',
-      fil: 'Ano ang huli mong trabaho? (i-type lang)',
-      id: 'Apa pekerjaan terakhirmu? (ketik saja)',
-      free: true
-   },
+   biz: { en: "What's your business? (just type it)", fil: 'Ano ang negosyo mo? (i-type lang)', id: 'Apa usahamu? (ketik saja)', free: true },
+   sales: { en: 'About how much do you sell in a week?', fil: 'Mga magkano ang benta mo kada linggo?', id: 'Kira-kira berapa omzetmu per minggu?', money: 'sales', opts: rangeOpts(m.bounds.sales, m) },
+   lastJob: { en: 'What was your most recent job? (just type it)', fil: 'Ano ang huli mong trabaho? (i-type lang)', id: 'Apa pekerjaan terakhirmu? (ketik saja)', free: true },
    moneyNow: {
       en: 'Any money coming in right now?',
       fil: 'May pumapasok bang pera ngayon?',
       id: 'Ada uang masuk sekarang?',
-      opts: [
-         o('Help from family', 'Tulong ng pamilya', 'Bantuan keluarga'),
-         o('Odd jobs', 'Raket / sideline', 'Kerja serabutan'),
-         o('None right now', 'Wala sa ngayon', 'Belum ada')
-      ]
+      opts: [o('Help from family', 'Tulong ng pamilya', 'Bantuan keluarga'), o('Odd jobs', 'Raket / sideline', 'Kerja serabutan'), o('None right now', 'Wala sa ngayon', 'Belum ada')]
    },
-   kidsCount: {
-      en: 'How many kids?',
-      fil: 'Ilan ang anak mo?',
-      id: 'Berapa anakmu?',
-      opts: [o('1', '1', '1'), o('2', '2', '2'), o('3', '3', '3'), o('4+', '4+', '4+')]
-   },
+   kidsCount: { en: 'How many kids?', fil: 'Ilan ang anak mo?', id: 'Berapa anakmu?', opts: [o('1', '1', '1'), o('2', '2', '2'), o('3', '3', '3'), o('4+', '4+', '4+')] },
    billTrouble: {
       en: 'In the last 3 months, did you have trouble paying a bill on time?',
       fil: 'Sa nakaraang 3 buwan, nahirapan ka bang magbayad ng bill sa oras?',
       id: 'Dalam 3 bulan terakhir, pernah kesulitan bayar tagihan tepat waktu?',
-      opts: [
-         o('No', 'Hindi', 'Tidak'),
-         o('Once', 'Isang beses', 'Sekali'),
-         o('A few times', 'Ilang beses', 'Beberapa kali'),
-         o('Most months', 'Halos buwan-buwan', 'Hampir tiap bulan')
-      ]
+      opts: [o('No', 'Hindi', 'Tidak'), o('Once', 'Isang beses', 'Sekali'), o('A few times', 'Ilang beses', 'Beberapa kali'), o('Most months', 'Halos buwan-buwan', 'Hampir tiap bulan')]
    },
    debt: {
       en: 'Do you owe money right now?',
@@ -679,20 +522,12 @@ export const questions = (m: Market): Record<string, Question> => ({
       opts: [
          o('No', 'Wala', 'Tidak'),
          o('Family / friends', 'Pamilya / kaibigan', 'Keluarga / teman'),
-         m.id === 'ID'
-            ? o('Lending app/paylater', 'Lending app', 'Pinjol / paylater')
-            : o('5-6 or lending app', '5-6 o lending app', 'Pinjol'),
+         m.id === 'ID' ? o('Lending app/paylater', 'Lending app', 'Pinjol / paylater') : o('5-6 or lending app', '5-6 o lending app', 'Pinjol'),
          o('Bank / credit card', 'Bangko / credit card', 'Bank / kartu kredit'),
          o('Several places', 'Maraming lugar', 'Banyak tempat')
       ]
    },
-   debtAmt: {
-      en: 'About how much in total?',
-      fil: 'Mga magkano lahat?',
-      id: 'Kira-kira totalnya berapa?',
-      money: 'debtAmt',
-      opts: rangeOpts(m.bounds.debtAmt, m)
-   },
+   debtAmt: { en: 'About how much in total?', fil: 'Mga magkano lahat?', id: 'Kira-kira totalnya berapa?', money: 'debtAmt', opts: rangeOpts(m.bounds.debtAmt, m) },
    loanUse: {
       en: 'Your first loan is small. What would it help with? (just type it)',
       fil: 'Maliit ang unang loan mo. Saan ito makakatulong? (i-type lang)',
@@ -703,43 +538,19 @@ export const questions = (m: Market): Record<string, Question> => ({
       en: 'When could you pay it back?',
       fil: 'Kailan mo ito kayang bayaran?',
       id: 'Kapan kamu bisa melunasinya?',
-      opts: [
-         o('Next payday', 'Sa susunod na sweldo', 'Gajian berikutnya'),
-         o('Within 2 weeks', 'Sa loob ng 2 linggo', 'Dalam 2 minggu'),
-         o('Not sure', 'Hindi sigurado', 'Belum tahu')
-      ]
+      opts: [o('Next payday', 'Sa susunod na sweldo', 'Gajian berikutnya'), o('Within 2 weeks', 'Sa loob ng 2 linggo', 'Dalam 2 minggu'), o('Not sure', 'Hindi sigurado', 'Belum tahu')]
    }
 });
 
 const BASE = ['work', 'support', 'kids', 'income', 'leftover'];
 // Every question in the order the chat asks them (BASE, then followUps' order), for the team's lists.
-const ASK_ORDER = [
-   ...BASE,
-   'job',
-   'payday',
-   'biz',
-   'sales',
-   'lastJob',
-   'moneyNow',
-   'kidsCount',
-   'debt',
-   'debtAmt',
-   'loanUse',
-   'repay',
-   'billTrouble',
-   'jobLong'
-];
+const ASK_ORDER = [...BASE, 'job', 'payday', 'biz', 'sales', 'lastJob', 'moneyNow', 'kidsCount', 'debt', 'debtAmt', 'loanUse', 'repay', 'billTrouble', 'jobLong'];
 /** Answers in asking order. Saved state goes through jsonb, which doesn't keep key order. */
 export const orderedAnswers = (a: Record<string, string>): Array<[string, string]> => {
    const rank = (k: string) => (ASK_ORDER.includes(k) ? ASK_ORDER.indexOf(k) : ASK_ORDER.length);
    return Object.entries(a).sort(([x], [y]) => rank(x) - rank(y));
 };
-const is = (v: string | undefined, ...ws: string[]) =>
-   ws.some((w) =>
-      String(v ?? '')
-         .toLowerCase()
-         .includes(w.toLowerCase())
-   );
+const is = (v: string | undefined, ...ws: string[]) => ws.some((w) => String(v ?? '').toLowerCase().includes(w.toLowerCase()));
 /** Which follow-ups apply, most useful first (answers are English). */
 const followUps = (a: Record<string, string>) =>
    [
@@ -760,34 +571,23 @@ const followUps = (a: Record<string, string>) =>
 
 // Dodging = "Prefer not to say", a skipped typed question, or "Other" on work. "Not sure" on when they
 // could repay is a real answer (it's one of that question's own buttons), not a dodge.
-const isDodge = (q: Question, key: string, value: string | null) =>
-   value == null ? !!q.free : value === PNS.en || (key === 'work' && value === 'Other');
+const isDodge = (q: Question, key: string, value: string | null) => (value == null ? !!q.free : value === PNS.en || (key === 'work' && value === 'Other'));
 
 /** Team-only, never a rejection (George, 2026-10-29). Being single or supporting nobody never counts against anyone. */
 export const fitCheck = (a: Record<string, string>): Fit => {
    const noIncome = is(a.work, 'between') && (is(a.moneyNow, 'none') || !a.moneyNow);
    const deepTrouble = is(a.leftover, 'short') && is(a.debt, 'several') && is(a.repay, 'not sure');
    if (noIncome) return { verdict: 'review', reason: 'no current work or income — ask how they would repay' };
-   if (deepTrouble)
-      return {
-         verdict: 'review',
-         reason: "runs short, owes several places, unsure when they'd repay — check a small first loan really helps"
-      };
+   if (deepTrouble) return { verdict: 'review', reason: "runs short, owes several places, unsure when they'd repay — check a small first loan really helps" };
    const talk = is(a.leftover, 'short') || is(a.debt, '5-6', 'lending app', 'several') || is(a.billTrouble, 'most');
-   return talk
-      ? { verdict: 'talk', reason: 'tight money or existing debts — ask how they would repay' }
-      : { verdict: 'good', reason: 'has income and a small gap a small first loan can cover' };
+   return talk ? { verdict: 'talk', reason: 'tight money or existing debts — ask how they would repay' } : { verdict: 'good', reason: 'has income and a small gap a small first loan can cover' };
 };
 
 /** Things to ask about when the chat answers don't match their app bio. */
 export const crossCheck = (a: Record<string, string>, bio: { work?: string; payday?: string }) => {
    const notes: string[] = [];
-   if (a.work && bio.work && !is(a.work, 'employed'))
-      notes.push(
-         `Bio says "${bio.work}", but in chat: ${a.work}${a.biz ? ` (${a.biz})` : a.lastJob ? ` (last job: ${a.lastJob})` : ''}. Ask which is their main income now.`
-      );
-   if (a.payday && bio.payday && !is(a.payday, '15', 'monthly'))
-      notes.push(`Bio payday ${bio.payday}, chat says ${a.payday}. Ask when money really comes in.`);
+   if (a.work && bio.work && !is(a.work, 'employed')) notes.push(`Bio says "${bio.work}", but in chat: ${a.work}${a.biz ? ` (${a.biz})` : a.lastJob ? ` (last job: ${a.lastJob})` : ''}. Ask which is their main income now.`);
+   if (a.payday && bio.payday && !is(a.payday, '15', 'monthly')) notes.push(`Bio payday ${bio.payday}, chat says ${a.payday}. Ask when money really comes in.`);
    return notes;
 };
 
@@ -795,31 +595,18 @@ export const crossCheck = (a: Record<string, string>, bio: { work?: string; payd
 // Reading what they type
 // ---------------------------------------------------------------------------------------------------
 
-export const norm = (t: unknown) =>
-   String(t ?? '')
-      .toLowerCase()
-      .normalize('NFKD')
-      .replace(/[̀-ͯ]/g, '');
-export const words = (t: unknown) =>
-   norm(t)
-      .replace(/[^\p{L}\p{N}\s:'-]/gu, ' ')
-      .split(/\s+/)
-      .filter(Boolean);
+export const norm = (t: unknown) => String(t ?? '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '');
+export const words = (t: unknown) => norm(t).replace(/[^\p{L}\p{N}\s:'-]/gu, ' ').split(/\s+/).filter(Boolean);
 // Whole words only: "friend" is not Friday, "money" is not Monday, "2 kids" is not a time.
-const TIME_WORD =
-   /\b(today|tonight|tomorrow|tmrw|tmr|bukas|mamaya|ngayon|later|morning|afternoon|evening|night|noon|lunch|umaga|hapon|gabi|tanghali|mon|monday|tue|tues|tuesday|wed|weds|wednesday|thu|thur|thurs|thursday|fri|friday|sat|saturday|sun|sunday|lunes|martes|miyerkules|miyerkoles|huwebes|biyernes|sabado|linggo|weekend|week|besok|nanti|sekarang|pagi|siang|sore|malam|senin|selasa|rabu|kamis|jumat|sabtu|minggu|jan|feb|march|apr|april|june|july|aug|sept|oct|nov|dec)\b/;
-const CLOCK =
-   /\b\d{1,2}(:\d{2})?\s*(am|pm)\b|\b\d{1,2}:\d{2}\b|\b(alas|jam|at|around|after|before|from|by|pagkatapos ng|bago mag)\s+\d{1,2}\b|\b\d{1,2}\s*(-|–|to)\s*\d{1,2}\s*(am|pm)?\b|\b\d{1,2}\/\d{1,2}\b/;
+const TIME_WORD = /\b(today|tonight|tomorrow|tmrw|tmr|bukas|mamaya|ngayon|later|morning|afternoon|evening|night|noon|lunch|umaga|hapon|gabi|tanghali|mon|monday|tue|tues|tuesday|wed|weds|wednesday|thu|thur|thurs|thursday|fri|friday|sat|saturday|sun|sunday|lunes|martes|miyerkules|miyerkoles|huwebes|biyernes|sabado|linggo|weekend|week|besok|nanti|sekarang|pagi|siang|sore|malam|senin|selasa|rabu|kamis|jumat|sabtu|minggu|jan|feb|march|apr|april|june|july|aug|sept|oct|nov|dec)\b/;
+const CLOCK = /\b\d{1,2}(:\d{2})?\s*(am|pm)\b|\b\d{1,2}:\d{2}\b|\b(alas|jam|at|around|after|before|from|by|pagkatapos ng|bago mag)\s+\d{1,2}\b|\b\d{1,2}\s*(-|–|to)\s*\d{1,2}\s*(am|pm)?\b|\b\d{1,2}\/\d{1,2}\b/;
 // A day named ("4pm instead" has none, so it means the day they already have).
-const DAY_WORD =
-   /\b(today|tonight|tomorrow|tmrw|tmr|bukas|mamaya|ngayon|ngayong|later|mon|monday|tue|tues|tuesday|wed|weds|wednesday|thu|thur|thurs|thursday|fri|friday|sat|saturday|sun|sunday|lunes|martes|miyerkules|miyerkoles|huwebes|biyernes|sabado|linggo|weekend|weekdays?|week|besok|lusa|nanti|sekarang|senin|selasa|rabu|kamis|jumat|sabtu|minggu|jan|feb|march|apr|april|june|july|aug|sept|oct|nov|dec|\d{1,2}(st|nd|rd|th))\b|\b\d{1,2}\/\d{1,2}\b/;
+const DAY_WORD = /\b(today|tonight|tomorrow|tmrw|tmr|bukas|mamaya|ngayon|ngayong|later|mon|monday|tue|tues|tuesday|wed|weds|wednesday|thu|thur|thurs|thursday|fri|friday|sat|saturday|sun|sunday|lunes|martes|miyerkules|miyerkoles|huwebes|biyernes|sabado|linggo|weekend|weekdays?|week|besok|lusa|nanti|sekarang|senin|selasa|rabu|kamis|jumat|sabtu|minggu|jan|feb|march|apr|april|june|july|aug|sept|oct|nov|dec|\d{1,2}(st|nd|rd|th))\b|\b\d{1,2}\/\d{1,2}\b/;
 export const looksLikeTime = (t: string) => TIME_WORD.test(norm(t)) || CLOCK.test(norm(t));
-const CHANGE =
-   /\b(change|resched\w*|move|instead|another (day|time)|other (day|time)|ibang (araw|oras)|iba ?ng (araw|oras)|palit\w*|ilipat|lipat|cancel|na lang|nalang|ganti|pindah|jam lain|hari lain|jadwal ulang|diganti)\b/;
+const CHANGE = /\b(change|resched\w*|move|instead|another (day|time)|other (day|time)|ibang (araw|oras)|iba ?ng (araw|oras)|palit\w*|ilipat|lipat|cancel|na lang|nalang|ganti|pindah|jam lain|hari lain|jadwal ulang|diganti)\b/;
 const wantsChange = (t: string) => CHANGE.test(norm(t));
 // About being free for the call, not an answer to a question.
-const AVAILABILITY =
-   /\b(not available|unavailable|not free|busy|(hindi|di) pa? ?(ako )?(pwede|puwede|available|free)|(can'?t|cannot) (make it|join|attend)|at (the )?(training|class|work) pa)\b/;
+const AVAILABILITY = /\b(not available|unavailable|not free|busy|(hindi|di) pa? ?(ako )?(pwede|puwede|available|free)|(can'?t|cannot) (make it|join|attend)|at (the )?(training|class|work) pa)\b/;
 const CLOCK_ONLY = /\b\d{1,2}(:\d{2})?\s*(am|pm)\b|\b\d{1,2}:\d{2}\b/;
 /**
  * A free-text quiz reply that's really about the call time: a short clock time ("10am po"), a bare day
@@ -830,12 +617,10 @@ export const notAnAnswer = (t: string) => {
    const w = words(n).length;
    return AVAILABILITY.test(n) || (CLOCK_ONLY.test(n) && w <= 5) || (DAY_WORD.test(n) && w <= 2);
 };
-const CANCEL =
-   /\b(cancel\w*|can'?t (make it|come|attend)|cannot (make it|come|attend)|hindi (na )?(ako )?makakapunta|di (ako )?makakapunta|hindi na lang|ayaw ko na|wag na lang|huwag na lang|batal\w*|(tidak|gak|nggak|enggak|ga) (jadi|bisa (datang|hadir|ikut)))\b/;
+const CANCEL = /\b(cancel\w*|can'?t (make it|come|attend)|cannot (make it|come|attend)|hindi (na )?(ako )?makakapunta|di (ako )?makakapunta|hindi na lang|ayaw ko na|wag na lang|huwag na lang|batal\w*|(tidak|gak|nggak|enggak|ga) (jadi|bisa (datang|hadir|ikut)))\b/;
 // Someone with a booked call who isn't in a booking chat ("Cancel my meeting", "can I reschedule?"): the
 // Messenger bot picks it up at their booked call instead of sending it to the support inbox.
-const RESCHEDULE =
-   /\b(resched\w*|re-sched\w*|(change|move|palitan|ilipat|ganti|pindah)( (my|the|ang|ng))? ?(call|meeting|schedule|sched|time|oras|araw|jadwal|jam|zoom)|ibang (araw|oras)|jadwal ulang)\b/;
+const RESCHEDULE = /\b(resched\w*|re-sched\w*|(change|move|palitan|ilipat|ganti|pindah)( (my|the|ang|ng))? ?(call|meeting|schedule|sched|time|oras|araw|jadwal|jam|zoom)|ibang (araw|oras)|jadwal ulang)\b/;
 /** 'cancel' / 'change' for a message about their booked call, else null. A cancel with a time in it is a move. */
 export const bookedCallIntent = (text: string): 'cancel' | 'change' | null => {
    const n = norm(text);
@@ -888,183 +673,31 @@ export const wantsMovedCall = (text: string, today: string, bookedDate: string):
    const day = namedDate(n, today);
    return day !== null && day !== bookedDate && day >= today;
 };
-const YES_WORDS = new Set([
-   'yes',
-   'yeah',
-   'yea',
-   'yep',
-   'yup',
-   'ye',
-   'oo',
-   'opo',
-   'oho',
-   'sige',
-   'ok',
-   'okay',
-   'okey',
-   'oki',
-   'k',
-   'sure',
-   'confirm',
-   'confirmed',
-   'go',
-   'game',
-   'ya',
-   'iya',
-   'g',
-   'oke',
-   'baik',
-   'siap',
-   'boleh',
-   'bisa',
-   'betul',
-   'benar',
-   'setuju'
-]);
+const YES_WORDS = new Set(['yes', 'yeah', 'yea', 'yep', 'yup', 'ye', 'oo', 'opo', 'oho', 'sige', 'ok', 'okay', 'okey', 'oki', 'k', 'sure', 'confirm', 'confirmed', 'go', 'game', 'ya', 'iya', 'g', 'oke', 'baik', 'siap', 'boleh', 'bisa', 'betul', 'benar', 'setuju']);
 const THANKS = new Set(['thanks', 'thank', 'thankyou', 'ty', 'tysm', 'thx', 'tnx', 'salamat', 'maraming', 'makasih', 'terima', 'kasih']);
 // Words that can follow a YES without being a name.
-const FILLER = new Set([
-   'po',
-   'naman',
-   'please',
-   'pls',
-   'plz',
-   'thanks',
-   'thank',
-   'you',
-   'ty',
-   'salamat',
-   'sure',
-   'confirm',
-   'confirmed',
-   'na',
-   'lang',
-   'i',
-   'will',
-   'be',
-   'there',
-   'see',
-   'tayo',
-   'then',
-   'terima',
-   'kasih',
-   'makasih',
-   'dong',
-   'kak',
-   'pak',
-   'bu',
-   'mas',
-   'mbak',
-   'good',
-   'great',
-   'nice',
-   'got',
-   'it',
-   'all',
-   'set',
-   'deal',
-   'noted',
-   'ill',
-   "i'll",
-   'definitely',
-   'of',
-   'course',
-   'yes',
-   'oo',
-   'opo',
-   'sige',
-   'ok',
-   'okay',
-   'yep',
-   'yeah',
-   'kita'
-]);
+const FILLER = new Set(['po', 'naman', 'please', 'pls', 'plz', 'thanks', 'thank', 'you', 'ty', 'salamat', 'sure', 'confirm', 'confirmed', 'na', 'lang', 'i', 'will', 'be', 'there', 'see', 'tayo', 'then', 'terima', 'kasih', 'makasih', 'dong', 'kak', 'pak', 'bu', 'mas', 'mbak', 'good', 'great', 'nice', 'got', 'it', 'all', 'set', 'deal', 'noted', 'ill', "i'll", 'definitely', 'of', 'course', 'yes', 'oo', 'opo', 'sige', 'ok', 'okay', 'yep', 'yeah', 'kita']);
 // Common words that are never a first name.
 const NOT_NAMES = new Set([
    ...FILLER,
    ...YES_WORDS,
-   ...[
-      'hi',
-      'hello',
-      'hey',
-      'actually',
-      'sorry',
-      'wait',
-      'teka',
-      'ako',
-      'me',
-      'my',
-      'name',
-      'is',
-      'am',
-      'im',
-      'ang',
-      'si',
-      'ay',
-      'ko',
-      'yung',
-      'the',
-      'a',
-      'an',
-      'and',
-      'but',
-      'pero',
-      'also',
-      'din',
-      'rin'
-   ],
-   ...[
-      'sir',
-      'maam',
-      "ma'am",
-      'madam',
-      'kuya',
-      'ate',
-      'boss',
-      'no',
-      'hindi',
-      'morning',
-      'afternoon',
-      'evening',
-      'can',
-      'what',
-      'when',
-      'how',
-      'why',
-      'pwede',
-      'paano',
-      'saan',
-      'kailan',
-      'bakit'
-   ],
+   ...['hi', 'hello', 'hey', 'actually', 'sorry', 'wait', 'teka', 'ako', 'me', 'my', 'name', 'is', 'am', 'im', 'ang', 'si', 'ay', 'ko', 'yung', 'the', 'a', 'an', 'and', 'but', 'pero', 'also', 'din', 'rin'],
+   ...['sir', 'maam', "ma'am", 'madam', 'kuya', 'ate', 'boss', 'no', 'hindi', 'morning', 'afternoon', 'evening', 'can', 'what', 'when', 'how', 'why', 'pwede', 'paano', 'saan', 'kailan', 'bakit'],
    ...['this', 'its', "it's", 'just', 'lol', 'haha', 'hehe', 'test', 'nope', 'none', 'wala'],
    ...['halo', 'hai', 'tidak', 'nggak', 'gak', 'saya', 'aku', 'nama', 'selamat', 'pagi', 'siang', 'sore', 'malam', 'wkwk']
 ]);
-export const NEGATIVE =
-   /^\s*(no|nope|hindi|ayoko|ayaw|wag|huwag|cancel|tidak|nggak|gak|enggak|jangan|batal)\b(?!\s*(problem|prob|worries|worry|problema|masalah|apa-apa|apa apa))/;
-const cap = (w: string) =>
-   w === w.toLowerCase() || w === w.toUpperCase() ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w[0].toUpperCase() + w.slice(1);
+export const NEGATIVE = /^\s*(no|nope|hindi|ayoko|ayaw|wag|huwag|cancel|tidak|nggak|gak|enggak|jangan|batal)\b(?!\s*(problem|prob|worries|worry|problema|masalah|apa-apa|apa apa))/;
+const cap = (w: string) => (w === w.toLowerCase() || w === w.toUpperCase() ? w[0].toUpperCase() + w.slice(1).toLowerCase() : w[0].toUpperCase() + w.slice(1));
 
 /** A first name from "Maria", "my name is Maria", "ako si Maria", "Ma. Cristina". Null if it doesn't look like one. */
 export const firstName = (text: string): string | null => {
-   let t = String(text)
-      .replace(/[^\p{L}\s'.-]/gu, ' ')
-      .trim();
+   let t = String(text).replace(/[^\p{L}\s'.-]/gu, ' ').trim();
    t = t.replace(/^(yes|oo|opo|sige|ok|okay)\b[\s,.!-]*/i, '').replace(/^(po|hi|hello|hey)\b[\s,.!-]*/i, '');
-   t = t
-      .replace(
-         /^((my\s+)?(first\s+)?name\s*(is|'s)?|i\s*am|i'?m|this\s+is|it'?s|ako\s+(po\s+)?(ay\s+)?(si\s+)?|si|(ang\s+)?pangalan\s+ko\s*(po\s*)?(ay\s*)?|nama\s+saya|saya)\b[\s:,.-]*/i,
-         ''
-      )
-      .replace(/^po\b\s*/i, '');
-   const parts = t
-      .split(/\s+/)
-      .map((x) => x.replace(/^[.'-]+|[.'-]+$/g, ''))
-      .filter(Boolean);
+   t = t.replace(/^((my\s+)?(first\s+)?name\s*(is|'s)?|i\s*am|i'?m|this\s+is|it'?s|ako\s+(po\s+)?(ay\s+)?(si\s+)?|si|(ang\s+)?pangalan\s+ko\s*(po\s*)?(ay\s*)?|nama\s+saya|saya)\b[\s:,.-]*/i, '').replace(/^po\b\s*/i, '');
+   const parts = t.split(/\s+/).map((x) => x.replace(/^[.'-]+|[.'-]+$/g, '')).filter(Boolean);
    const w = parts[0] || '';
    if (!/^\p{L}[\p{L}'-]{1,29}$/u.test(w) || NOT_NAMES.has(w.toLowerCase())) return null;
-   if (/^ma$/i.test(w) && parts[1] && /^\p{L}{2,}$/u.test(parts[1]) && !NOT_NAMES.has(parts[1].toLowerCase()))
-      return `Ma. ${cap(parts[1])}`;
+   if (/^ma$/i.test(w) && parts[1] && /^\p{L}{2,}$/u.test(parts[1]) && !NOT_NAMES.has(parts[1].toLowerCase())) return `Ma. ${cap(parts[1])}`;
    return cap(w);
 };
 
@@ -1087,37 +720,21 @@ export const readConfirm = (text: string): { kind: 'yes'; name: string | null } 
    if (!content.length) return { kind: 'yes', name: null };
    // "YES Maria": only when written like a name (capital first letter), so "yes excited" isn't a name.
    if (content.length === 1) {
-      const orig =
-         String(text)
-            .split(/[^\p{L}'-]+/u)
-            .find((w) => norm(w) === content[0]) || '';
+      const orig = String(text).split(/[^\p{L}'-]+/u).find((w) => norm(w) === content[0]) || '';
       return { kind: 'yes', name: /^\p{Lu}/u.test(orig) ? firstName(orig) : null };
    }
    // "yes, my name is Maria" / "oo, ako si Maria".
-   return {
-      kind: 'yes',
-      name: /\b(name|pangalan)\b|\bako (po )?si\b|\bthis is\b/.test(restText) ? firstName(text.replace(/^\s*\S+[\s,.!-]*/, '')) : null
-   };
+   return { kind: 'yes', name: /\b(name|pangalan)\b|\bako (po )?si\b|\bthis is\b/.test(restText) ? firstName(text.replace(/^\s*\S+[\s,.!-]*/, '')) : null };
 };
 
 // ---- typed answers to the questions: matched by meaning, never by position ("5" is not the 5th button) ----
-const DODGE =
-   /\b(skip|laktawan|ayoko|ayaw|prefer not|rather not|secret|sikreto|private|pass|idk|i don'?t know|dunno|di ko alam|hindi ko alam|ewan|not sure|hindi sigurado|no comment|tidak tahu|nggak tahu|gak tahu|belum tahu|rahasia|lewati|tidak mau|gak mau|none of your business|bakit)\b/;
+const DODGE = /\b(skip|laktawan|ayoko|ayaw|prefer not|rather not|secret|sikreto|private|pass|idk|i don'?t know|dunno|di ko alam|hindi ko alam|ewan|not sure|hindi sigurado|no comment|tidak tahu|nggak tahu|gak tahu|belum tahu|rahasia|lewati|tidak mau|gak mau|none of your business|bakit)\b/;
 // [pattern, button index] per question, checked in order.
 const SYN: Record<string, [RegExp, number][]> = {
    work: [
-      [
-         /\b(between|unemployed|jobless|no work|no job|walang trabaho|wala(ng)? work|wala pa|wala|belum (kerja|bekerja)|nganggur|pengangguran|tidak (kerja|bekerja))\b/,
-         2
-      ],
-      [
-         /\b(business|negosyo|tindahan|sari|store|selling|seller|benta|nagtitinda|online shop|reseller|usaha|jualan|dagang|warung|toko)\b/,
-         1
-      ],
-      [
-         /\b(employed|empleyado|employee|working|may trabaho|staff|office|full ?time|part ?time|yes|oo|opo|meron|kerja|bekerja|karyawan|pegawai|kantor|ya|iya)\b/,
-         0
-      ],
+      [/\b(between|unemployed|jobless|no work|no job|walang trabaho|wala(ng)? work|wala pa|wala|belum (kerja|bekerja)|nganggur|pengangguran|tidak (kerja|bekerja))\b/, 2],
+      [/\b(business|negosyo|tindahan|sari|store|selling|seller|benta|nagtitinda|online shop|reseller|usaha|jualan|dagang|warung|toko)\b/, 1],
+      [/\b(employed|empleyado|employee|working|may trabaho|staff|office|full ?time|part ?time|yes|oo|opo|meron|kerja|bekerja|karyawan|pegawai|kantor|ya|iya)\b/, 0],
       [/\b(other|iba|student|freelance\w*|retired|ofw|housewife)\b/, 3]
    ],
    support: [
@@ -1173,10 +790,7 @@ const SYN: Record<string, [RegExp, number][]> = {
    debt: [
       [/^(no|none|wala|hindi|nope|tidak|gak|nggak|enggak)\b/, 0],
       [/\b(several|marami|banyak|many|lots|everywhere|ilang lugar)\b/, 4],
-      [
-         /\b(5-6|five six|lending|app|gcash|ggives|gloan|tala|cashalo|billease|home credit|sloan|spaylater|pinjol|kredivo|akulaku|gopaylater|paylater|easycash|adakami)\b/,
-         2
-      ],
+      [/\b(5-6|five six|lending|app|gcash|ggives|gloan|tala|cashalo|billease|home credit|sloan|spaylater|pinjol|kredivo|akulaku|gopaylater|paylater|easycash|adakami)\b/, 2],
       [/\b(bank|credit card|cc|card|kartu kredit|kta)\b/, 3],
       [/\b(family|friends?|pamilya|kaibigan|kapatid|relatives?|keluarga|teman|saudara)\b/, 1]
    ],
@@ -1198,14 +812,10 @@ const amountOf = (t: string, m: Market): number | 'unsure' | null => {
 const readTyped = (q: Question, key: string, text: string, m: Market): { pick?: number; unsure?: boolean } => {
    const opts = q.opts ?? [];
    const t = norm(text).trim();
-   const clean = (s: string) =>
-      norm(s)
-         .replace(/[^\p{L}\p{N}]+/gu, ' ')
-         .trim();
+   const clean = (s: string) => norm(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
    const ct = clean(text);
    let i = opts.findIndex((op) => clean(op.en) === ct || clean(op.fil) === ct || clean(op.id) === ct);
-   if (i < 0 && ct.length >= 3)
-      i = opts.findIndex((op) => clean(op.en).startsWith(ct) || clean(op.fil).startsWith(ct) || clean(op.id).startsWith(ct));
+   if (i < 0 && ct.length >= 3) i = opts.findIndex((op) => clean(op.en).startsWith(ct) || clean(op.fil).startsWith(ct) || clean(op.id).startsWith(ct));
    if (i >= 0) return { pick: i };
    for (const [re, idx] of SYN[key] ?? []) if (re.test(t)) return { pick: idx };
    if (typeof q.money === 'string') {
@@ -1251,17 +861,10 @@ const hourOf = (h: string, mm: string | undefined, ap: string | undefined, t = '
    return x * 60 + Number(mm || 0);
 };
 const guessLang = (t: string): Lang =>
-   /\b(besok|nanti|sekarang|pagi|siang|sore|malam|jam|bisa|saya|aku|hari|minggu depan|lusa|dong|ya)\b/.test(t)
-      ? 'id'
-      : /\b(bukas|ngayon|mamaya|umaga|hapon|gabi|po|ako|ko|lang|sana|pwede|puwede|kahit|ng|sa)\b/.test(t)
-        ? 'fil'
-        : 'en';
+   /\b(besok|nanti|sekarang|pagi|siang|sore|malam|jam|bisa|saya|aku|hari|minggu depan|lusa|dong|ya)\b/.test(t) ? 'id' : /\b(bukas|ngayon|mamaya|umaga|hapon|gabi|po|ako|ko|lang|sana|pwede|puwede|kahit|ng|sa)\b/.test(t) ? 'fil' : 'en';
 
 export const ruleParse = (text: string, now: Now): Parsed => {
-   const t = text
-      .toLowerCase()
-      .replace(/\b(noon|tanghaling tapat)\b/g, '12pm')
-      .replace(/\bmidnight\b/g, '12am');
+   const t = text.toLowerCase().replace(/\b(noon|tanghaling tapat)\b/g, '12pm').replace(/\bmidnight\b/g, '12am');
    const dates: string[] = [];
    const nextDow = (dow: number) => {
       for (let i = 0; i < 7; i++) {
@@ -1281,14 +884,9 @@ export const ruleParse = (text: string, now: Now): Parsed => {
       const mon = addDays(nextDow(1), nextDow(1) === now.date ? 7 : 0);
       for (let i = 0; i < 4; i++) dates.push(addDays(mon, i));
    }
-   let from: number | null = null,
-      to: number | null = null,
-      at: string | null = null;
+   let from: number | null = null, to: number | null = null, at: string | null = null;
    let m: RegExpExecArray | null;
-   if (
-      (m = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:-|–|to|hanggang|until)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/.exec(t)) &&
-      (m[3] || m[6] || m[2] || m[5])
-   ) {
+   if ((m = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)?\s*(?:-|–|to|hanggang|until)\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/.exec(t)) && (m[3] || m[6] || m[2] || m[5])) {
       // A range: "3 to 5pm", "2-4pm", "10am-12pm". The end's am/pm carries over to the start.
       from = hourOf(m[1], m[2], m[3] || m[6], t);
       to = hourOf(m[4], m[5], m[6], t);
@@ -1299,11 +897,7 @@ export const ruleParse = (text: string, now: Now): Parsed => {
    } else if ((m = /(before|bago|sebelum)\s*(?:mag\s*|jam\s*)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/.exec(t))) {
       to = hourOf(m[2], m[3], m[4], t);
       from = Math.min(9 * 60, to - 60);
-   } else if (
-      (m = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/.exec(t)) ||
-      (m = /\b(?:at|alas|around|mga|jam)\s*(\d{1,2})(?::(\d{2}))?\b/.exec(t)) ||
-      (m = /\b([01]?\d|2[0-3]):([0-5]\d)\b/.exec(t))
-   ) {
+   } else if ((m = /(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/.exec(t)) || (m = /\b(?:at|alas|around|mga|jam)\s*(\d{1,2})(?::(\d{2}))?\b/.exec(t)) || (m = /\b([01]?\d|2[0-3]):([0-5]\d)\b/.exec(t))) {
       const c = m[0].includes(':') && Number(m[1]) > 12 ? Number(m[1]) * 60 + Number(m[2]) : hourOf(m[1], m[2], m[3], t);
       from = c - 30;
       to = c + 30;
@@ -1313,8 +907,7 @@ export const ruleParse = (text: string, now: Now): Parsed => {
    else if (/afternoon|hapon|sore/.test(t)) [from, to] = [12 * 60, 17 * 60];
    else if (/evening|night|gabi|tonight|malam/.test(t)) [from, to] = [17 * 60, 21 * 60];
    const anytime = /\b(any ?time|kahit kailan|kahit anong oras|whenever|kahit ano|kapan saja)\b/.test(t);
-   if (!dates.length && from === null)
-      return { windows: [], at: null, anytime, unclear: !anytime, lang: guessLang(t), summary: anytime ? 'any time' : '' };
+   if (!dates.length && from === null) return { windows: [], at: null, anytime, unclear: !anytime, lang: guessLang(t), summary: anytime ? 'any time' : '' };
    if (!dates.length) dates.push(to !== null && to > now.min + 120 ? now.date : addDays(now.date, 1));
    if (from === null || to === null) [from, to] = [9 * 60, 21 * 60];
    const windows = [...new Set(dates)].map((date) => ({ date, from: hhmm(from as number), to: hhmm(to as number) }));
@@ -1336,17 +929,11 @@ export const match = (parsed: Parsed, free: Slot[]): OfferResult => {
       const dayGap = (s: Slot) => Math.abs(absMin(s.date, 0) - absMin(date, 0)) / 1440;
       const score = (s: Slot) => (s.date === date ? Math.abs(s.min - at) : dayGap(s) * 240 + Math.abs(s.min - at));
       const near = free.filter((s) => s !== hit).sort((a, b) => score(a) - score(b));
-      return {
-         picks: hit ? [hit, ...near.slice(0, 2)] : near.slice(0, 3),
-         exact: !!hit,
-         asked: { date, min: at },
-         dayFull: !free.some((s) => s.date === date)
-      };
+      return { picks: hit ? [hit, ...near.slice(0, 2)] : near.slice(0, 3), exact: !!hit, asked: { date, min: at }, dayFull: !free.some((s) => s.date === date) };
    }
    const picks: Slot[] = [];
    for (const w of parsed.windows) {
-      const from = toMin(w.from) ?? 9 * 60,
-         to = toMin(w.to) ?? 21 * 60;
+      const from = toMin(w.from) ?? 9 * 60, to = toMin(w.to) ?? 21 * 60;
       const inside = free.filter((s) => s.date === w.date && s.min >= from && s.min + 15 <= to);
       const mid = (from + to) / 2;
       inside.sort((a, b) => (to - from <= 90 ? Math.abs(a.min - mid) - Math.abs(b.min - mid) : a.min - b.min));
@@ -1459,18 +1046,13 @@ const hold = (t: Turn, s: Slot) => {
 };
 /** Same person? First names match, or one starts the other ("Ma. Cristina" / "Maria"). */
 export const sameFirstName = (a: string, b: string) => {
-   const x = norm(a).replace(/[^\p{L}]/gu, ''),
-      y = norm(b).replace(/[^\p{L}]/gu, '');
+   const x = norm(a).replace(/[^\p{L}]/gu, ''), y = norm(b).replace(/[^\p{L}]/gu, '');
    return !!x && !!y && (x === y || (Math.min(x.length, y.length) >= 2 && (x.startsWith(y) || y.startsWith(x))));
 };
 const book = async (t: Turn, name: string) => {
    const s = t.st.mine as Slot;
    // The typed name is a light security check: never shown back, never blocking — the team just sees a mismatch.
-   if (t.st.knownName && !sameFirstName(name, t.st.knownName))
-      t.events.push({
-         type: 'note',
-         text: `Name check: they typed "${name}", their account says "${t.st.knownName}". Check their ID on the call.`
-      });
+   if (t.st.knownName && !sameFirstName(name, t.st.knownName)) t.events.push({ type: 'note', text: `Name check: they typed "${name}", their account says "${t.st.knownName}". Check their ID on the call.` });
    t.st.name = name;
    const r = t.ctx.book ? await t.ctx.book(s) : { ok: true as const, confirmed: false };
    if (!r.ok && r.why === 'taken') return lostTime(t, s, 'taken');
@@ -1504,22 +1086,8 @@ const lostTime = (t: Turn, s: Slot, why: 'taken' | 'lapsed') => {
    t.st.changing = false;
    t.st.step = t.st.booked ? 'booked' : 'ask';
    if (why === 'lapsed') send(t, say(t, 'lapsed'));
-   const asked: Parsed = {
-      windows: [{ date: s.date, from: hhmm(s.min), to: hhmm(s.min + 30) }],
-      at: hhmm(s.min),
-      anytime: false,
-      unclear: false,
-      lang: t.st.lang,
-      summary: ''
-   };
-   offer(
-      t,
-      match(
-         asked,
-         t.ctx.free.filter((x) => !sameSlot(x, s))
-      ),
-      ''
-   );
+   const asked: Parsed = { windows: [{ date: s.date, from: hhmm(s.min), to: hhmm(s.min + 30) }], at: hhmm(s.min), anytime: false, unclear: false, lang: t.st.lang, summary: '' };
+   offer(t, match(asked, t.ctx.free.filter((x) => !sameSlot(x, s))), '');
 };
 const allSet = (t: Turn) => send(t, say(t, 'allSet', t.st.name, when(t, t.st.mine as Slot)));
 
@@ -1552,9 +1120,7 @@ const finishQuiz = (t: Turn) => {
    t.events.push({ type: 'answers', answers: { ...t.st.answers }, fit: fitCheck(t.st.answers) });
    const text = say(t, 'expectations');
    // Already booked (website booker answering after): no "before you confirm".
-   send(t, t.st.booked ? `${say(t, 'expectBookedHead')}${text.slice(text.indexOf('\n'))}` : text, [
-      { title: say(t, 'gotIt'), payload: 'gotit' }
-   ]);
+   send(t, t.st.booked ? `${say(t, 'expectBookedHead')}${text.slice(text.indexOf('\n'))}` : text, [{ title: say(t, 'gotIt'), payload: 'gotit' }]);
    t.st.step = 'expect';
 };
 /** After the small-first-loan note: confirm the held time, or (already booked) just thanks. */
@@ -1637,11 +1203,9 @@ const changeMidQuiz = async (t: Turn, text: string) => {
 const gap = (t: Turn, s: Slot, asked: { date: string; min: number }) => {
    const d = absMin(s.date, s.min) - absMin(asked.date, asked.min);
    if (d === 0) return '';
-   const fil = t.st.lang === 'fil',
-      id = t.st.lang === 'id';
+   const fil = t.st.lang === 'fil', id = t.st.lang === 'id';
    if (s.date !== asked.date) return s.min === asked.min ? (fil ? ' (parehong oras)' : id ? ' (jam yang sama)' : ' (same time)') : '';
-   const n = Math.abs(d),
-      amount = n % 60 === 0 ? `${n / 60} ${fil ? 'oras' : id ? 'jam' : n === 60 ? 'hr' : 'hrs'}` : `${n} ${id ? 'menit' : 'min'}`;
+   const n = Math.abs(d), amount = n % 60 === 0 ? `${n / 60} ${fil ? 'oras' : id ? 'jam' : n === 60 ? 'hr' : 'hrs'}` : `${n} ${id ? 'menit' : 'min'}`;
    if (id) return ` (${amount} ${d < 0 ? 'lebih awal' : 'lebih lambat'})`;
    return fil ? ` (${amount} ${d < 0 ? 'mas maaga' : 'mas huli'})` : ` (${amount} ${d < 0 ? 'earlier' : 'later'})`;
 };
@@ -1655,9 +1219,7 @@ const offer = (t: Turn, result: OfferResult, summary: string) => {
    t.st.lastOffer = result;
    t.events.push({ type: 'offered', result, summary });
    const lang = t.st.lang;
-   const askedText = asked
-      ? `${fmtDay(asked.date, lang)} ${lang === 'fil' ? 'nang' : lang === 'id' ? 'jam' : 'at'} ${fmtTime(asked.min)}`
-      : '';
+   const askedText = asked ? `${fmtDay(asked.date, lang)} ${lang === 'fil' ? 'nang' : lang === 'id' ? 'jam' : 'at'} ${fmtTime(asked.min)}` : '';
    const isMine = asked && t.st.mine && asked.date === t.st.mine.date && asked.min === t.st.mine.min;
    const intro = tooFar
       ? say(t, 'tooFar')
@@ -1669,24 +1231,13 @@ const offer = (t: Turn, result: OfferResult, summary: string) => {
             ? say(t, exact ? 'askedFree' : 'askedTaken', askedText)
             : say(t, exact ? 'offer' : 'near');
    // Details live in the text (buttons are capped at 20 characters).
-   const list = picks
-      .map((s, i) => `${i + 1}. ${fmtDay(s.date, lang)} · ${fmtTime(s.min)}${asked ? gap(t, s, asked) : ''}${i === 0 ? ' ⭐' : ''}`)
-      .join('\n');
-   const mine = t.st.mine
-      ? `\n${lang === 'fil' ? (t.st.booked ? 'Naka-book ka sa' : 'Naka-hold para sa iyo') : lang === 'id' ? 'Jadwalmu sekarang' : t.st.booked ? 'Your call is booked for' : 'Held for you'}: ${fmtDay(t.st.mine.date, lang)} · ${fmtTime(t.st.mine.min)}`
-      : '';
-   send(
-      t,
-      `${intro}\n\n${list}\n${mine}\n${say(t, 'pickHint')} ${say(t, 'tzNote', t.st.zoneName)}`.replace(/\n\n\n/g, '\n\n'),
-      offerButtons(t, picks)
-   );
+   const list = picks.map((s, i) => `${i + 1}. ${fmtDay(s.date, lang)} · ${fmtTime(s.min)}${asked ? gap(t, s, asked) : ''}${i === 0 ? ' ⭐' : ''}`).join('\n');
+   const mine = t.st.mine ? `\n${lang === 'fil' ? (t.st.booked ? 'Naka-book ka sa' : 'Naka-hold para sa iyo') : lang === 'id' ? 'Jadwalmu sekarang' : t.st.booked ? 'Your call is booked for' : 'Held for you'}: ${fmtDay(t.st.mine.date, lang)} · ${fmtTime(t.st.mine.min)}` : '';
+   send(t, `${intro}\n\n${list}\n${mine}\n${say(t, 'pickHint')} ${say(t, 'tzNote', t.st.zoneName)}`.replace(/\n\n\n/g, '\n\n'), offerButtons(t, picks));
    t.st.step = 'offered';
 };
 const offerButtons = (t: Turn, picks: Slot[]): Button[] => {
-   const b: Button[] = picks.map((s, i) => ({
-      title: `${i === 0 ? '⭐ ' : ''}${dayShort(s.date, t.st.lang)} · ${fmtTime(s.min)}`,
-      payload: `slot:${slotKey(s)}`
-   }));
+   const b: Button[] = picks.map((s, i) => ({ title: `${i === 0 ? '⭐ ' : ''}${dayShort(s.date, t.st.lang)} · ${fmtTime(s.min)}`, payload: `slot:${slotKey(s)}` }));
    if (t.st.mine) b.push({ title: say(t, 'keepBtn'), payload: 'keep' });
    b.push({ title: say(t, 'otherBtn'), payload: 'other' });
    return b;
@@ -1710,44 +1261,8 @@ const keepCurrent = (t: Turn) => {
    askNext(t);
 };
 // "2", "the second one", "yung pangalawa", or a time that matches exactly one offered time.
-const ORD = [
-   /^(1|one|first|1st|una|unang|uno|#1)$/,
-   /^(2|two|second|2nd|pangalawa|ikalawa|#2)$/,
-   /^(3|three|third|3rd|pangatlo|ikatlo|#3)$/
-];
-const PICK_FILL = new Set([
-   'the',
-   'yung',
-   'ung',
-   'ang',
-   'po',
-   'option',
-   'number',
-   'choice',
-   'na',
-   'lang',
-   'please',
-   'pls',
-   'sige',
-   'ok',
-   'okay',
-   'take',
-   'gusto',
-   'ko',
-   'ako',
-   'sa',
-   'nalang',
-   'i',
-   "i'll",
-   'ill',
-   'want',
-   'pick',
-   'yes',
-   'oo',
-   'opo',
-   'slot',
-   'time'
-]);
+const ORD = [/^(1|one|first|1st|una|unang|uno|#1)$/, /^(2|two|second|2nd|pangalawa|ikalawa|#2)$/, /^(3|three|third|3rd|pangatlo|ikatlo|#3)$/];
+const PICK_FILL = new Set(['the', 'yung', 'ung', 'ang', 'po', 'option', 'number', 'choice', 'na', 'lang', 'please', 'pls', 'sige', 'ok', 'okay', 'take', 'gusto', 'ko', 'ako', 'sa', 'nalang', 'i', "i'll", 'ill', 'want', 'pick', 'yes', 'oo', 'opo', 'slot', 'time']);
 const pickOffered = (t: Turn, text: string): Slot | null => {
    let ws = words(text).filter((w) => !PICK_FILL.has(w));
    if (ws.length === 2 && ws[1] === 'one') ws = [ws[0]];
@@ -1757,16 +1272,8 @@ const pickOffered = (t: Turn, text: string): Slot | null => {
    if (i >= 0) return t.st.offered[i] ?? null;
    const m = /^(\d{1,2})(?::(\d{2}))?(am|pm)?$/.exec(core);
    if (!m) return null;
-   const h = Number(m[1]) % 12,
-      mm = Number(m[2] || 0);
-   const mins =
-      m[3] === 'am'
-         ? [h * 60 + mm]
-         : m[3] === 'pm'
-           ? [(h + 12) * 60 + mm]
-           : Number(m[1]) > 12
-             ? [Number(m[1]) * 60 + mm]
-             : [h * 60 + mm, (h + 12) * 60 + mm];
+   const h = Number(m[1]) % 12, mm = Number(m[2] || 0);
+   const mins = m[3] === 'am' ? [h * 60 + mm] : m[3] === 'pm' ? [(h + 12) * 60 + mm] : Number(m[1]) > 12 ? [Number(m[1]) * 60 + mm] : [h * 60 + mm, (h + 12) * 60 + mm];
    const hits = t.st.offered.filter((s) => mins.includes(s.min));
    return hits.length === 1 ? hits[0] : null;
 };
@@ -1787,14 +1294,7 @@ const readTime = async (t: Turn, text: string): Promise<Parsed> => {
                t.events.push({ type: 'read', how: 'DeepSeek said unclear → rules (next week)', ms: Date.now() - t0, parsed });
                return parsed;
             }
-            const parsed: Parsed = {
-               windows: x.windows ?? [],
-               at: x.at ?? null,
-               anytime: !!x.anytime,
-               unclear: !!x.unclear,
-               lang: x.lang === 'fil' || x.lang === 'id' ? x.lang : 'en',
-               summary: String(x.summary ?? '').slice(0, 60)
-            };
+            const parsed: Parsed = { windows: x.windows ?? [], at: x.at ?? null, anytime: !!x.anytime, unclear: !!x.unclear, lang: x.lang === 'fil' || x.lang === 'id' ? x.lang : 'en', summary: String(x.summary ?? '').slice(0, 60) };
             t.events.push({ type: 'read', how: 'DeepSeek', ms: Date.now() - t0, parsed });
             return parsed;
          }
@@ -1825,12 +1325,7 @@ const readAndOffer = async (t: Turn, text: string, from: Step): Promise<boolean>
       t.events.push({ type: 'note', text: `No day named, so reading it as ${fmtDay(mine.date, 'en')} (the day they already have).` });
    }
    // Booked and they mention the time they already have ("see you tomorrow!"): nothing to change.
-   if (
-      from === 'booked' &&
-      !t.st.changing &&
-      mine &&
-      parsed.windows.some((w) => w.date === mine.date && (toMin(w.from) ?? 0) <= mine.min && mine.min < (toMin(w.to) ?? 1440))
-   ) {
+   if (from === 'booked' && !t.st.changing && mine && parsed.windows.some((w) => w.date === mine.date && (toMin(w.from) ?? 0) <= mine.min && mine.min < (toMin(w.to) ?? 1440))) {
       allSet(t);
       t.st.step = 'booked';
       return true;
@@ -1854,14 +1349,7 @@ const readAndOffer = async (t: Turn, text: string, from: Step): Promise<boolean>
  */
 const takeAsked = async (t: Turn, s: Slot, moving: boolean) => {
    if (moving && t.st.booked) {
-      send(
-         t,
-         say(
-            t,
-            'askedFree',
-            `${fmtDay(s.date, t.st.lang)} ${t.st.lang === 'fil' ? 'nang' : t.st.lang === 'id' ? 'jam' : 'at'} ${fmtTime(s.min)}`
-         )
-      );
+      send(t, say(t, 'askedFree', `${fmtDay(s.date, t.st.lang)} ${t.st.lang === 'fil' ? 'nang' : t.st.lang === 'id' ? 'jam' : 'at'} ${fmtTime(s.min)}`));
       takeSlot(t, s);
       return book(t, t.st.name || t.st.knownName || '');
    }
@@ -1997,8 +1485,7 @@ const handleText = async (t: Turn, text: string) => {
    if (from === 'offered' && st.lastOffer) return reoffer(t);
    if (from === 'held' && st.mine) return send(t, say(t, 'sayYes'), heldButtons(t));
    if (from === 'name' && st.mine) return send(t, say(t, 'askName'));
-   if (from === 'booked' && st.mine)
-      return send(t, st.changing ? say(t, 'unclearKeep', when(t, st.mine)) : say(t, 'allSet', st.name, when(t, st.mine)));
+   if (from === 'booked' && st.mine) return send(t, st.changing ? say(t, 'unclearKeep', when(t, st.mine)) : say(t, 'allSet', st.name, when(t, st.mine)));
    send(t, say(t, 'unclear'));
    st.step = 'ask';
 };
@@ -2023,10 +1510,7 @@ export const nudge = (state: BotState): Result => {
 const LETTERS = 'ABCDEFGHIJKLM';
 /** The buttons that get a letter: time buttons are already numbered in the message text. */
 const lettered = (buttons: Button[]) => buttons.filter((b) => !b.payload.startsWith('slot:'));
-const bare = (s: string) =>
-   norm(s)
-      .replace(/[^\p{L}\p{N}]+/gu, ' ')
-      .trim();
+const bare = (s: string) => norm(s).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 /** Typing a button's text, or its letter from plainText, taps it. */
 export const buttonFor = (st: BotState, text: string): Button | null => {
    const b = st.lastButtons ?? [];
@@ -2044,11 +1528,7 @@ export const plainText = (reply: Reply, lang: Lang = 'en') => {
    // "B) " becomes 😎 in Messenger, so never "letter + )".
    const list = opts.map((b, i) => `${LETTERS[i]}. ${b.title}`).join('\n');
    const hint =
-      lang === 'fil'
-         ? 'Sumagot ng letra (A, B…) o i-type ang sagot mo.'
-         : lang === 'id'
-           ? 'Balas dengan huruf (A, B…) atau ketik jawabanmu.'
-           : 'Reply with a letter (A, B…) or type your answer.';
+      lang === 'fil' ? 'Sumagot ng letra (A, B…) o i-type ang sagot mo.' : lang === 'id' ? 'Balas dengan huruf (A, B…) atau ketik jawabanmu.' : 'Reply with a letter (A, B…) or type your answer.';
    return `${reply.text}\n\n${list}\n\n${hint}`;
 };
 

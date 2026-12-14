@@ -2,25 +2,8 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { zoomActiveForHost } from '../_shared/attendance.ts';
-import { getTelegramBotSettingEnabled } from '../_shared/borrowerNotificationDelivery.ts';
-import { cancelCalBooking } from '../_shared/calcomCancel.ts';
-import { cancelCallButton } from '../_shared/callCancel.ts';
-import { callLessonLine } from '../_shared/callLesson.ts';
-import { postDiscord } from '../_shared/discord.ts';
-import { runIdrRepricing } from '../_shared/fxRates.ts';
-import { runAutoPayouts, runWaltPayoutScan } from '../_shared/idManualFunding.ts';
-import { runIdRepayments, runIdRepayNudges, runWaltArrivedDigest } from '../_shared/idRepayments.ts';
-import { type IdEvent, type IdEventData, isIdTrackUser, runIdOnboardingNudges, sendIdTelegram } from '../_shared/idTrack.ts';
-import { runVaultBridges, runVaultOwedDigest, runVaultPaybackDigest } from '../_shared/idVaultBridge.ts';
-import { runIdWaBridgeNudges } from '../_shared/idWaBridge.ts';
-import { runWaltTransferPayoutCards } from '../_shared/idWaltPayouts.ts';
-import { isInternalRequest } from '../_shared/internalAuth.ts';
-import { nudgeStalledChats } from '../_shared/messengerBookingBot.ts';
 import { sendPushToUser } from '../_shared/pushDelivery.ts';
 import type { PushLocale, PushPayload } from '../_shared/pushMessages.ts';
-import { riskVerdictText, runRiskVerdict } from '../_shared/riskVerdict.ts';
-import { sendWhatsAppTemplate } from '../_shared/sendpulse.ts';
-import { syncTeamInvites } from '../_shared/teamCallInvites.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from '../_shared/telegram.ts';
 import { testAccountRow } from '../_shared/testAccount.ts';
 import {
@@ -34,22 +17,25 @@ import {
    sendWaitingMessenger
 } from '../_shared/videoCall.ts';
 import { autoMarkNoShow, closeReleasedCall, promptAdminsForAttendance } from '../_shared/videoCallOutcome.ts';
+import { buildCallConfirmTemplate, CALL_CONFIRM_WHATSAPP_SETTING_KEY, CONFIRM_CLOSES_MIN, COUNTDOWN_SORRY, countdownTitle, gameInvite, minutesLeft, RUNG, type Rung, shouldReleaseSlot, skipsConfirmAsk, skipsDayBeforeReminder, callRung } from './lib.ts';
+import { cancelCalBooking } from '../_shared/calcomCancel.ts';
+import { cancelCallButton } from '../_shared/callCancel.ts';
+import { callLessonLine } from '../_shared/callLesson.ts';
+import { isInternalRequest } from '../_shared/internalAuth.ts';
+import { postDiscord } from '../_shared/discord.ts';
+import { getTelegramBotSettingEnabled } from '../_shared/borrowerNotificationDelivery.ts';
+import { sendWhatsAppTemplate } from '../_shared/sendpulse.ts';
+import { nudgeStalledChats } from '../_shared/messengerBookingBot.ts';
+import { type IdEvent, type IdEventData, isIdTrackUser, runIdOnboardingNudges, sendIdTelegram } from '../_shared/idTrack.ts';
+import { runAutoPayouts, runWaltPayoutScan } from '../_shared/idManualFunding.ts';
+import { riskVerdictText, runRiskVerdict } from '../_shared/riskVerdict.ts';
 import { runWaltWatch } from '../_shared/waltWatch.ts';
-import {
-   buildCallConfirmTemplate,
-   CALL_CONFIRM_WHATSAPP_SETTING_KEY,
-   callRung,
-   CONFIRM_CLOSES_MIN,
-   COUNTDOWN_SORRY,
-   countdownTitle,
-   gameInvite,
-   minutesLeft,
-   RUNG,
-   type Rung,
-   shouldReleaseSlot,
-   skipsConfirmAsk,
-   skipsDayBeforeReminder
-} from './lib.ts';
+import { runVaultBridges, runVaultOwedDigest, runVaultPaybackDigest } from '../_shared/idVaultBridge.ts';
+import { runIdrRepricing } from '../_shared/fxRates.ts';
+import { runIdRepayNudges, runIdRepayments, runWaltArrivedDigest } from '../_shared/idRepayments.ts';
+import { runIdWaBridgeNudges } from '../_shared/idWaBridge.ts';
+import { syncTeamInvites } from '../_shared/teamCallInvites.ts';
+import { runWaltTransferPayoutCards } from '../_shared/idWaltPayouts.ts';
 
 // Cron-driven (every 5 min) no-show defence for booked video calls. The full ladder — day-before,
 // confirm-or-cancel (1h before) / cancel unconfirmed (30 min before), 30 / 15 / 5-minute countdown, we're waiting, admin prompt, auto
@@ -63,12 +49,7 @@ import {
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-const SITE_URL = (
-   Deno.env.get('VITE_SITE_URL') ??
-   Deno.env.get('MOODENG_APP_URL') ??
-   Deno.env.get('SITE_URL') ??
-   'https://moodeng.app'
-).replace(/\/$/, '');
+const SITE_URL = (Deno.env.get('VITE_SITE_URL') ?? Deno.env.get('MOODENG_APP_URL') ?? Deno.env.get('SITE_URL') ?? 'https://moodeng.app').replace(/\/$/, '');
 
 const CORS = {
    'Access-Control-Allow-Origin': '*',
@@ -157,14 +138,7 @@ const joinButton = (u: ReminderUser): TelegramInlineKeyboard | undefined =>
 const cancelSlot = (host: string | null, uid: string) =>
    cancelCalBooking(host, uid, 'Not confirmed in the hour before — the call was cancelled and the slot released.');
 
-const BOOKING_FIELDS = [
-   'video_call_scheduled_at',
-   'video_call_starts_at',
-   'video_call_host',
-   'video_call_booking_uid',
-   'video_call_join_url',
-   'video_call_meeting_id'
-] as const;
+const BOOKING_FIELDS = ['video_call_scheduled_at', 'video_call_starts_at', 'video_call_host', 'video_call_booking_uid', 'video_call_join_url', 'video_call_meeting_id'] as const;
 
 // Free an unconfirmed slot. Our booking fields are cleared *before* cancelling on Cal.com, so the
 // cancel webhook that follows matches nothing (no second "your call was cancelled" message). If
@@ -237,6 +211,8 @@ const countdown = async (svc: Svc, u: ReminderUser, minutes: number) => {
    logMessenger(u, await sendCountdownMessenger(u, minutes, invite.text));
 };
 
+
+
 // The ✅ ask reached nobody (Messenger's 24h window closed, no WhatsApp / Telegram / app), so the call is
 // kept but may well be a no-show: tell the team group + Discord #bookings so the host isn't waiting
 // blind (Emma, 2026-11-16: "No one showed up").
@@ -251,9 +227,9 @@ const alertUnreached = async (svc: Svc, u: ReminderUser, viaSms: boolean) => {
    const chatId = (chatRow?.value as string | undefined) ?? Deno.env.get('TEAM_TELEGRAM_CHAT_ID');
    const sheetUrl = `${SITE_URL}/admin/calls?sheet=${u.id}`;
    if (chatId) {
-      await sendTelegramMessage(chatId, text, {
-         inlineKeyboard: [[{ text: '📋 Open call sheet', url: sheetUrl }], [cancelCallButton(u.id)]]
-      }).catch((err) => console.error('video-call-reminders: unreached Telegram failed', err instanceof Error ? err.message : err));
+      await sendTelegramMessage(chatId, text, { inlineKeyboard: [[{ text: '📋 Open call sheet', url: sheetUrl }], [cancelCallButton(u.id)]] }).catch((err) =>
+         console.error('video-call-reminders: unreached Telegram failed', err instanceof Error ? err.message : err)
+      );
    }
    await postDiscord({ content: `${text}\n📋 Call sheet: <${sheetUrl}>` }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
 };
@@ -288,31 +264,19 @@ const runRung = async (svc: Svc, u: ReminderUser, rung: Rung, zoomActive: boolea
          const confirmUrl = buildConfirmUrl(u.video_call_confirm_token);
          const body = `Your call is in 1 hour — ${at}. Bring your original ID and turn on video. Tap ✅ I'll be there within ${60 - CONFIRM_CLOSES_MIN} minutes, or the call is cancelled automatically.`;
          const viaPush = await push(svc, u, 'Confirm your Moodeng call ✅', body, confirmUrl);
-         const viaTelegram = await telegram(
-            u,
-            `Confirm your Moodeng call ✅\n\n${body}`,
-            [[{ text: "✅ I'll be there", url: confirmUrl }]],
-            {
-               svc,
-               event: 'call_confirm',
-               data: { callAt: u.video_call_starts_at, confirmUrl }
-            }
-         );
+         const viaTelegram = await telegram(u, `Confirm your Moodeng call ✅\n\n${body}`, [[{ text: "✅ I'll be there", url: confirmUrl }]], {
+            svc,
+            event: 'call_confirm',
+            data: { callAt: u.video_call_starts_at, confirmUrl }
+         });
          const viaMessenger = await sendConfirmAskMessenger(u);
          logMessenger(u, viaMessenger);
          // Messenger couldn't reach them (outside its 24h window): the approved WhatsApp template, if
          // they connected WhatsApp and the switch is on.
          let viaWhatsApp = false;
-         if (
-            !viaMessenger.ok &&
-            u.whatsapp_contact_id &&
-            (await getTelegramBotSettingEnabled(svc, CALL_CONFIRM_WHATSAPP_SETTING_KEY).catch(() => false))
-         ) {
+         if (!viaMessenger.ok && u.whatsapp_contact_id && (await getTelegramBotSettingEnabled(svc, CALL_CONFIRM_WHATSAPP_SETTING_KEY).catch(() => false))) {
             const firstName = (u.display_name ?? '').trim().split(/\s+/)[0] || u.username;
-            const sent = await sendWhatsAppTemplate(
-               u.whatsapp_contact_id,
-               buildCallConfirmTemplate(firstName, at, u.video_call_confirm_token)
-            );
+            const sent = await sendWhatsAppTemplate(u.whatsapp_contact_id, buildCallConfirmTemplate(firstName, at, u.video_call_confirm_token));
             viaWhatsApp = sent.ok;
             console.log('video-call-reminders: whatsapp confirm for', u.id, sent.ok ? 'sent' : `not sent (${sent.reason})`);
          }
@@ -357,23 +321,12 @@ const runRung = async (svc: Svc, u: ReminderUser, rung: Rung, zoomActive: boolea
       case RUNG.WAITING: {
          // Only when Zoom can vouch they're not there — otherwise we'd nag someone already in the call.
          if (!zoomMissing) return null;
-         await push(
+         await push(svc, u, "We're ready for you 🙂", 'Tap to join your Moodeng call now.', u.video_call_join_url ?? `${SITE_URL}/request-board`);
+         await telegram(u, "We're ready for you 🙂\n\nTap to join your Moodeng call now. Can't make it? Reply on Messenger and we'll find a new time.", joinButton(u), {
             svc,
-            u,
-            "We're ready for you 🙂",
-            'Tap to join your Moodeng call now.',
-            u.video_call_join_url ?? `${SITE_URL}/request-board`
-         );
-         await telegram(
-            u,
-            "We're ready for you 🙂\n\nTap to join your Moodeng call now. Can't make it? Reply on Messenger and we'll find a new time.",
-            joinButton(u),
-            {
-               svc,
-               event: 'call_waiting',
-               data: { joinUrl: u.video_call_join_url }
-            }
-         );
+            event: 'call_waiting',
+            data: { joinUrl: u.video_call_join_url }
+         });
          logMessenger(u, await sendWaitingMessenger(u));
          return 'waiting';
       }
@@ -405,10 +358,7 @@ serve(async (req) => {
 
    // One-off risk check for a borrower (_shared/riskVerdict.ts), e.g. {"risk_verdict":"<user id>","dry":true}:
    // dry = nothing saved, nothing posted. Used to try the checklist on real borrowers.
-   const body = (await req
-      .clone()
-      .json()
-      .catch(() => ({}))) as { risk_verdict?: string; team_invite?: string; dry?: boolean; stage?: 'pre_call' | 'pre_fund' | 'manual' };
+   const body = (await req.clone().json().catch(() => ({}))) as { risk_verdict?: string; team_invite?: string; dry?: boolean; stage?: 'pre_call' | 'pre_fund' | 'manual' };
    if (typeof body.risk_verdict === 'string' && /^[0-9a-f-]{36}$/i.test(body.risk_verdict)) {
       const v = await runRiskVerdict(svc, body.risk_verdict, { stage: body.stage ?? 'manual', dry: body.dry !== false });
       return json({ ok: true, verdict: v, text: v ? riskVerdictText(v) : null });
@@ -589,9 +539,7 @@ const SHEET_ALERT_BEFORE_MIN = 20;
 const alertCallSheets = async (svc: any, now: number): Promise<number> => {
    const { data } = await svc
       .from('users')
-      .select(
-         'id, username, display_name, video_call_host, video_call_starts_at, video_call_timezone, video_call_join_url, video_call_sheet_alerted_for, is_test'
-      )
+      .select('id, username, display_name, video_call_host, video_call_starts_at, video_call_timezone, video_call_join_url, video_call_sheet_alerted_for, is_test')
       .gt('video_call_starts_at', new Date(now - 10 * 60 * 1000).toISOString())
       .lt('video_call_starts_at', new Date(now + SHEET_ALERT_BEFORE_MIN * 60 * 1000).toISOString())
       .is('video_call_outcome', null)

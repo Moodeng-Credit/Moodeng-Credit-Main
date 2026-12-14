@@ -17,9 +17,7 @@ export type LadderGate = 'open' | 'closed' | 'unknown';
 export const ladderGateOf = (row: { functions_deployed_at?: string | null } | null, error: unknown): LadderGate => {
    if (error) {
       const e = error as { code?: string; message?: string };
-      return e.code === '42P01' || e.code === 'PGRST205' || /does not exist|could not find the table/i.test(e.message ?? '')
-         ? 'closed'
-         : 'unknown';
+      return e.code === '42P01' || e.code === 'PGRST205' || /does not exist|could not find the table/i.test(e.message ?? '') ? 'closed' : 'unknown';
    }
    return !row ? 'unknown' : row.functions_deployed_at ? 'open' : 'closed';
 };

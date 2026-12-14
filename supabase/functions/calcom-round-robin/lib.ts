@@ -97,9 +97,7 @@ export const preferSoonSlots = (slots: string[], now: number, windowHours = SOON
 /** The borrower's wall-clock hour (0–23) and weekday (0 = Sunday) at an instant. */
 const localClock = (ms: number, timeZone: string): { hour: number; weekday: number } => {
    const p = Object.fromEntries(
-      new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', hourCycle: 'h23', weekday: 'short' })
-         .formatToParts(new Date(ms))
-         .map((x) => [x.type, x.value])
+      new Intl.DateTimeFormat('en-US', { timeZone, hour: '2-digit', hourCycle: 'h23', weekday: 'short' }).formatToParts(new Date(ms)).map((x) => [x.type, x.value])
    );
    return { hour: Number(p.hour) % 24, weekday: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday) };
 };
@@ -330,6 +328,7 @@ export const zoomFallbackWarning = (joinUrl: string | null, hostId: string) =>
    joinUrl && /cal\.com\/video|cal\.video/i.test(joinUrl)
       ? `\n⚠️ Cal Video link, not Zoom: Cal.com couldn't create the Zoom meeting on ${hostId === 'george' ? 'George' : 'Emma'}'s account. Reconnect Zoom in their Cal.com (Settings → Apps → Zoom) before the call.`
       : '';
+
 
 /**
  * Dates (YYYY-MM-DD in `timeZone`) that call_blocks cover from 00:00 to 24:00 for `host`. Partly blocked

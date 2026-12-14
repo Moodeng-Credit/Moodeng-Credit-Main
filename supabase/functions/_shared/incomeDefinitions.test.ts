@@ -5,13 +5,13 @@
 // No AI, no database. Made-up people only.
 import { assert, assertEquals, assertStrictEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { REVIEW_SYSTEM, reviewSystem } from './borrowerAiReview.ts';
+import { pickSystem, followupReadSystem } from './callFollowups.ts';
 import { callBriefSystem } from './callBrief.ts';
-import { followupReadSystem, pickSystem } from './callFollowups.ts';
 import { callSummarySystem } from './callRiskSummary.ts';
 import { coeSystem, readCoeSalary } from './coeSalary.ts';
 import { INCOME_DEFINITIONS as DOC_MEANING_DEFINITIONS } from './docMeaning.ts';
 import { gradeSystem, gradeWithGemini } from './geminiPreScreen.ts';
+import { chatAndDefinitions, opinionSystem, PAYSLIP_LIST_NOTE, readerSystem, readIncomeDoc } from './incomeDocs.ts';
 import {
    INCOME_DEFINITIONS,
    INCOME_DEFINITIONS_KEY,
@@ -25,21 +25,13 @@ import {
    withIncomeDefinitions,
    withTeamIncomeDefinitions
 } from './incomeDefinitions.ts';
-import { chatAndDefinitions, opinionSystem, PAYSLIP_LIST_NOTE, readerSystem, readIncomeDoc } from './incomeDocs.ts';
-import {
-   CLASSIFY_PROMPT,
-   classifyAnswer,
-   FOLLOWUP_PROMPT,
-   readVideoAnswer,
-   videoPrompt,
-   videoSystem,
-   writeFollowUp
-} from './intakeInterviewAi.ts';
+import { CLASSIFY_PROMPT, classifyAnswer, FOLLOWUP_PROMPT, readVideoAnswer, videoPrompt, videoSystem, writeFollowUp } from './intakeInterviewAi.ts';
 import { loadIntakeSettings, readIntakeUpload } from './intakeRead.ts';
 import { backupGradeSystem } from './preScreening.ts';
 import { draftSystem, redFlagSystem, roundSystem } from './preScreeningAsk.ts';
 import { nextLoanSystem } from './repayNextLoanRead.ts';
 import { RISK_SYSTEM, riskSettings, riskSystem } from './riskVerdict.ts';
+import { REVIEW_SYSTEM, reviewSystem } from './borrowerAiReview.ts';
 import { STATEMENT_NOTE, statementDeps } from './statementRead.ts';
 
 const HEAD = 'DEFINITIONS (use these words the same way every time)';
@@ -64,23 +56,13 @@ Deno.test('withIncomeDefinitions: off returns the very same string; on appends t
    assertEquals(withIncomeDefinitions(s, true), `You read payslips.\n\n${INCOME_DEFINITIONS}`);
    assertStrictEquals(withTeamIncomeDefinitions(s, false), s);
    assertEquals(withTeamIncomeDefinitions(s, true), `You read payslips.\n\n${INCOME_DEFINITIONS}\n${TEAM_PROOF_LINE}`);
-   assertEquals(
-      TEAM_PROOF_LINE,
-      "When you mention income proof, say which parts are present and which are missing, using the definitions' words."
-   );
+   assertEquals(TEAM_PROOF_LINE, "When you mention income proof, say which parts are present and which are missing, using the definitions' words.");
 });
 
 Deno.test('the setting: only exactly "on" is on', () => {
    assertEquals(incomeDefinitionsOnValue('on'), true);
-   for (const v of ['ON', ' on', 'on ', 'true', '1', 'off', '', null, undefined, true, 1])
-      assertEquals(incomeDefinitionsOnValue(v), false, String(v));
-   assertEquals(
-      incomeDefinitionsFromRows([
-         { key: 'gambling_merchants', value: '[]' },
-         { key: INCOME_DEFINITIONS_KEY, value: 'on' }
-      ]),
-      true
-   );
+   for (const v of ['ON', ' on', 'on ', 'true', '1', 'off', '', null, undefined, true, 1]) assertEquals(incomeDefinitionsOnValue(v), false, String(v));
+   assertEquals(incomeDefinitionsFromRows([{ key: 'gambling_merchants', value: '[]' }, { key: INCOME_DEFINITIONS_KEY, value: 'on' }]), true);
    assertEquals(incomeDefinitionsFromRows([{ key: INCOME_DEFINITIONS_KEY, value: 'off' }]), false);
    assertEquals(incomeDefinitionsFromRows([]), false);
    assertEquals(incomeDefinitionsFromRows(null), false);
@@ -102,9 +84,7 @@ const settingsSvc = (value: string | null, how: 'ok' | 'error' | 'throw' = 'ok')
             maybeSingle: () =>
                how === 'throw'
                   ? Promise.reject(new Error('down'))
-                  : Promise.resolve(
-                       how === 'error' ? { data: null, error: { message: 'x' } } : { data: value === null ? null : { value }, error: null }
-                    )
+                  : Promise.resolve(how === 'error' ? { data: null, error: { message: 'x' } } : { data: value === null ? null : { value }, error: null })
          };
          return c;
       }
@@ -122,12 +102,7 @@ Deno.test('loadIncomeDefinitions: read once a minute, never throws, unreadable =
    const b = settingsSvc('off');
    assertEquals(await loadIncomeDefinitions(b.svc as never, t0 + INCOME_DEFINITIONS_TTL_MS), false);
    assertEquals(b.count(), 1);
-   for (const [value, how] of [
-      [null, 'ok'],
-      ['ON', 'ok'],
-      ['on', 'error'],
-      ['on', 'throw']
-   ] as const) {
+   for (const [value, how] of [[null, 'ok'], ['ON', 'ok'], ['on', 'error'], ['on', 'throw']] as const) {
       resetIncomeDefinitionsCache();
       assertEquals(await loadIncomeDefinitions(settingsSvc(value, how).svc as never, t0), false, `${value} ${how}`);
    }
@@ -194,11 +169,7 @@ const fakeDeepSeek = async <T>(reply: unknown, run: () => Promise<T>) => {
    const real = globalThis.fetch;
    globalThis.fetch = ((_url: string, init: RequestInit) => {
       systems.push(JSON.parse(String(init.body)).messages[0].content);
-      return Promise.resolve(
-         new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(reply) }, finish_reason: 'stop' }] }), {
-            status: 200
-         })
-      );
+      return Promise.resolve(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(reply) }, finish_reason: 'stop' }] }), { status: 200 }));
    }) as typeof fetch;
    try {
       return { out: await run(), systems };
@@ -213,9 +184,7 @@ const fakeGemini = async <T>(reply: unknown, run: () => Promise<T>) => {
    const real = globalThis.fetch;
    globalThis.fetch = ((_url: string, init: RequestInit) => {
       systems.push(JSON.parse(String(init.body)).systemInstruction.parts[0].text);
-      return Promise.resolve(
-         new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }] }), { status: 200 })
-      );
+      return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }] }), { status: 200 }));
    }) as typeof fetch;
    try {
       return { out: await run(), systems };
@@ -240,7 +209,7 @@ const GCASH = {
    id_numbers: []
 };
 
-Deno.test("document reader sends today's prompt whether the setting is off or on; the read is the same", async () => {
+Deno.test('document reader sends today\'s prompt whether the setting is off or on; the read is the same', async () => {
    const file = { name: 'gcash.png', mime: 'image/png', bytes: PNG };
    const none = await fakeDeepSeek(GCASH, () => readIncomeDoc('k', [file]));
    const off = await fakeDeepSeek(GCASH, () => readIncomeDoc('k', [file], { definitions: false }));
@@ -287,15 +256,14 @@ Deno.test('statement reader: the setting comes from the statement settings query
    assertEquals(body(yes.systems[0]), body(off.systems[0])); // readers never get the definitions
 });
 
-Deno.test("intake card read: the setting rides the existing settings query; off = today's prompt and queries", async () => {
+Deno.test('intake card read: the setting rides the existing settings query; off = today\'s prompt and queries', async () => {
    const TOKEN = 'c'.repeat(32);
    const run = async (rows: Array<{ key: string; value: string }>) => {
       const tables: string[] = [];
       const svc = {
          from: (t: string) => {
             tables.push(t);
-            if (t === 'pre_screenings')
-               return chain({ data: { id: '20000000-0000-4000-8000-000000000009', intake_flow: true, name: null }, error: null });
+            if (t === 'pre_screenings') return chain({ data: { id: '20000000-0000-4000-8000-000000000009', intake_flow: true, name: null }, error: null });
             if (t === 'telegram_bot_settings') return chain({ data: rows, error: null });
             throw new Error(`unexpected table ${t}`);
          },
@@ -317,10 +285,7 @@ Deno.test("intake card read: the setting rides the existing settings query; off 
    assertEquals(offExplicit.systems.map(body), off.systems.map(body));
    assertEquals(body(yes.systems[0]), readerSystem('')); // readers never get the definitions
    assertEquals(JSON.stringify(yes.out), JSON.stringify(off.out));
-   assertEquals(
-      (await loadIntakeSettings({ from: () => chain({ data: [{ key: INCOME_DEFINITIONS_KEY, value: 'on' }] }) } as never)).definitions,
-      true
-   );
+   assertEquals((await loadIntakeSettings({ from: () => chain({ data: [{ key: INCOME_DEFINITIONS_KEY, value: 'on' }] }) } as never)).definitions, true);
    assertEquals((await loadIntakeSettings({ from: () => chain({ data: null }) } as never)).definitions, false);
 });
 
@@ -328,16 +293,7 @@ Deno.test('income interview: answer reading and follow-up writing get the defini
    const sent: string[] = [];
    const f = ((_url: string, init: RequestInit) => {
       sent.push(JSON.parse(String(init.body)).messages[0].content);
-      return Promise.resolve(
-         new Response(
-            JSON.stringify({
-               choices: [
-                  { message: { content: JSON.stringify({ fact: 'kept', value: 15000, answered: true, off_topic: false, note: 'ok' }) } }
-               ]
-            }),
-            { status: 200 }
-         )
-      );
+      return Promise.resolve(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({ fact: 'kept', value: 15000, answered: true, off_topic: false, note: 'ok' }) } }] }), { status: 200 }));
    }) as typeof fetch;
    const ask = { fact: 'kept', question: 'How much do you keep a month?', answer: '15k a month' };
    await classifyAnswer(ask, { apiKey: 'k', fetch: f });
@@ -352,10 +308,7 @@ Deno.test('income interview: answer reading and follow-up writing get the defini
       b: { what: 'what your GCash shows', php: 9000 },
       work: 'cashier',
       lang: 'en',
-      options: [
-         { id: 'cash', label: 'The rest is cash' },
-         { id: 'unsure', label: "I'm not sure" }
-      ],
+      options: [{ id: 'cash', label: 'The rest is cash' }, { id: 'unsure', label: "I'm not sure" }],
       followups_left: 1,
       fallback: 'You said ₱18,000 but GCash shows ₱9,000. Where does the rest come in?'
    } as never;
@@ -372,13 +325,7 @@ Deno.test('income interview: the video read keeps its prompt, on or off', async 
       systems.push(system);
       return Promise.resolve({ answers: true, transcript: 'Sa GCash pumapasok', lang: 'tl' });
    };
-   const input = {
-      kind: 'show' as const,
-      question: 'Show where your pay lands',
-      work: 'cashier',
-      options: [],
-      file: { mime: 'video/mp4', data: 'AA==' }
-   };
+   const input = { kind: 'show' as const, question: 'Show where your pay lands', work: 'cashier', options: [], file: { mime: 'video/mp4', data: 'AA==' } };
    await readVideoAnswer('k', input, call);
    await readVideoAnswer('k', input, call, undefined, false);
    await readVideoAnswer('k', input, call, undefined, true);
@@ -387,15 +334,9 @@ Deno.test('income interview: the video read keeps its prompt, on or off', async 
    assertEquals(body(systems[2]), videoPrompt('show')); // readers never get the definitions
 });
 
-Deno.test("pre-screening grade (Gemini): today's prompt when off; on adds the definitions and the words-only guard", async () => {
+Deno.test('pre-screening grade (Gemini): today\'s prompt when off; on adds the definitions and the words-only guard', async () => {
    const reply = { answers: [{ q: 'intro', transcript: 'Hi, I am Ana.', seen: null, score: 7, note: 'ok' }], flags: [], summary: 's' };
-   const input = {
-      name: 'Ana Cruz',
-      questions: [{ id: 'intro', text: 'Introduce yourself.' }],
-      answers: [{ q: 'intro', text: 'Hi, I am Ana.', video: null }],
-      incomeFiles: [],
-      examples: []
-   };
+   const input = { name: 'Ana Cruz', questions: [{ id: 'intro', text: 'Introduce yourself.' }], answers: [{ q: 'intro', text: 'Hi, I am Ana.', video: null }], incomeFiles: [], examples: [] };
    const off = await fakeGemini(reply, () => gradeWithGemini('k', input));
    const yes = await fakeGemini(reply, () => gradeWithGemini('k', { ...input, incomeDefinitions: true }));
    assert(off.systems.length >= 1);
@@ -403,15 +344,8 @@ Deno.test("pre-screening grade (Gemini): today's prompt when off; on adds the de
    for (const s of yes.systems) assertEquals(body(s), scoreOn(gradeSystem(false)));
 });
 
-Deno.test("COE reader: today's prompt, on or off", async () => {
-   const reply = {
-      kind: 'coe',
-      readable: true,
-      name_matches: true,
-      employer: 'ACME',
-      salary: { amount: 18000, currency: 'PHP', per: 'month', basis: 'basic' },
-      warnings: []
-   };
+Deno.test('COE reader: today\'s prompt, on or off', async () => {
+   const reply = { kind: 'coe', readable: true, name_matches: true, employer: 'ACME', salary: { amount: 18000, currency: 'PHP', per: 'month', basis: 'basic' }, warnings: [] };
    const file = { mime: 'image/png', bytes: PNG };
    const off = await fakeGemini(reply, () => readCoeSalary('k', 'Ana Cruz', file));
    const yes = await fakeGemini(reply, () => readCoeSalary('k', 'Ana Cruz', file, true));
@@ -422,23 +356,11 @@ Deno.test("COE reader: today's prompt, on or off", async () => {
 
 Deno.test('folded queries: chat row + setting, and the risk switch + setting', async () => {
    assertEquals(chatAndDefinitions([{ key: 'kyc_alert_chat_id', value: '-100' }]), { chat: { value: '-100' }, definitions: false });
-   assertEquals(
-      chatAndDefinitions([
-         { key: 'kyc_alert_chat_id', value: '-100' },
-         { key: INCOME_DEFINITIONS_KEY, value: 'on' }
-      ]),
-      { chat: { value: '-100' }, definitions: true }
-   );
+   assertEquals(chatAndDefinitions([{ key: 'kyc_alert_chat_id', value: '-100' }, { key: INCOME_DEFINITIONS_KEY, value: 'on' }]), { chat: { value: '-100' }, definitions: true });
    assertEquals(chatAndDefinitions(null), { chat: null, definitions: false });
    const risk = (rows: unknown) => riskSettings({ from: () => chain({ data: rows }) });
    assertEquals(await risk([]), { mode: 'on', definitions: false });
    assertEquals(await risk(null), { mode: 'on', definitions: false });
-   assertEquals(
-      await risk([
-         { key: 'risk_verdict', value: '"rules_only"' },
-         { key: INCOME_DEFINITIONS_KEY, value: 'on' }
-      ]),
-      { mode: 'rules_only', definitions: true }
-   );
+   assertEquals(await risk([{ key: 'risk_verdict', value: '"rules_only"' }, { key: INCOME_DEFINITIONS_KEY, value: 'on' }]), { mode: 'rules_only', definitions: true });
    assertEquals(await risk([{ key: 'risk_verdict', value: 'off' }]), { mode: 'off', definitions: false });
 });

@@ -1,17 +1,11 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { buildCallIcs, CALENDAR_CONFIRM_OPENS_MIN, googleCalendarUrl, isAndroid } from '../_shared/callCalendar.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { getAdminChatId } from '../_shared/loanAccess.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
-import {
-   buildCalendarConfirmUrl,
-   buildRescheduleUrl,
-   changeTimeTarget,
-   formatCallTime,
-   sendConfirmedMessenger
-} from '../_shared/videoCall.ts';
+import { buildCallIcs, CALENDAR_CONFIRM_OPENS_MIN, googleCalendarUrl, isAndroid } from '../_shared/callCalendar.ts';
+import { buildCalendarConfirmUrl, buildRescheduleUrl, changeTimeTarget, formatCallTime, sendConfirmedMessenger } from '../_shared/videoCall.ts';
 
 // Target of the "✅ I'll be there" button in the Messenger booking confirmation / reminders.
 //
@@ -30,12 +24,7 @@ import {
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') ?? '';
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-const SITE_URL = (
-   Deno.env.get('VITE_SITE_URL') ??
-   Deno.env.get('MOODENG_APP_URL') ??
-   Deno.env.get('SITE_URL') ??
-   'https://moodeng.app'
-).replace(/\/$/, '');
+const SITE_URL = (Deno.env.get('VITE_SITE_URL') ?? Deno.env.get('MOODENG_APP_URL') ?? Deno.env.get('SITE_URL') ?? 'https://moodeng.app').replace(/\/$/, '');
 
 const redirect = (result: 'yes' | 'expired' | 'early') =>
    new Response(null, { status: 302, headers: { Location: `${SITE_URL}/request-board?callConfirmed=${result}` } });
@@ -54,8 +43,7 @@ const addToCalendar = async (req: Request, token: string): Promise<Response> => 
       joinUrl: user.video_call_join_url,
       confirmUrl: buildCalendarConfirmUrl(token)
    };
-   if (isAndroid(req.headers.get('user-agent')))
-      return new Response(null, { status: 302, headers: { Location: googleCalendarUrl(event) } });
+   if (isAndroid(req.headers.get('user-agent'))) return new Response(null, { status: 302, headers: { Location: googleCalendarUrl(event) } });
    return new Response(buildCallIcs(event), {
       headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Content-Disposition': 'inline; filename="moodeng-call.ics"' }
    });
@@ -97,9 +85,7 @@ serve(async (req) => {
    const svc = createClient(SUPABASE_URL, SERVICE_KEY);
    const { data: user, error } = await svc
       .from('users')
-      .select(
-         'id, username, display_name, email, messenger_psid, video_call_starts_at, video_call_timezone, video_call_confirmed_at, video_call_join_url'
-      )
+      .select('id, username, display_name, email, messenger_psid, video_call_starts_at, video_call_timezone, video_call_confirmed_at, video_call_join_url')
       .eq('video_call_confirm_token', token)
       .maybeSingle();
    if (error || !user?.video_call_starts_at) return redirect('expired');
@@ -107,11 +93,7 @@ serve(async (req) => {
    // A token for a call that's long over is stale — don't stamp it.
    if (Date.parse(user.video_call_starts_at) < Date.now() - 60 * 60 * 1000) return redirect('expired');
    // From the calendar event: too early to count as "I'll be there" — they'll tap again at the alarm.
-   if (
-      params.get('src') === 'cal' &&
-      !user.video_call_confirmed_at &&
-      Date.parse(user.video_call_starts_at) - Date.now() > CALENDAR_CONFIRM_OPENS_MIN * 60_000
-   ) {
+   if (params.get('src') === 'cal' && !user.video_call_confirmed_at && Date.parse(user.video_call_starts_at) - Date.now() > CALENDAR_CONFIRM_OPENS_MIN * 60_000) {
       return redirect('early');
    }
 
@@ -138,10 +120,7 @@ serve(async (req) => {
       }
       await postDiscord({ content: text }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
       // Reply in their Messenger chat so the tap visibly "did something" there too.
-      const ack = await sendConfirmedMessenger(user).catch((err) => ({
-         ok: false,
-         reason: err instanceof Error ? err.message : String(err)
-      }));
+      const ack = await sendConfirmedMessenger(user).catch((err) => ({ ok: false, reason: err instanceof Error ? err.message : String(err) }));
       if (!ack.ok && ack.reason !== 'no_contact') console.log('video-call-confirm: messenger ack skipped for', user.id, ack.reason);
    }
 

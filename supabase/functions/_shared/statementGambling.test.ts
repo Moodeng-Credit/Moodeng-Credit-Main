@@ -1,7 +1,4 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
-
-import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
-import { plainRedFlags } from './preScreeningAsk.ts';
 import {
    aiLineHits,
    benchScore,
@@ -18,6 +15,8 @@ import {
    summarizeGambling,
    toAiLines
 } from './statementGambling.ts';
+import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
+import { plainRedFlags } from './preScreeningAsk.ts';
 
 // Lines shaped like a GCash PDF history (made up, no real account numbers).
 const GCASH = [
@@ -34,10 +33,7 @@ Deno.test('every listed gambling line in a GCash history is found, normal lines 
    const hits = gamblingInLines(GCASH, GAMBLING_SEED);
    assertEquals(hits.length, 4);
    assertEquals(new Set(hits.map((h) => h.name)), new Set(['ArionPlay', 'GameZone', 'BingoPlus']));
-   assert(
-      hits.every((h) => !/\d{7,}/.test(h.line)),
-      'account numbers are cut'
-   );
+   assert(hits.every((h) => !/\d{7,}/.test(h.line)), 'account numbers are cut');
 });
 
 Deno.test('a surname like Casiño/Casino is not a casino', () => {
@@ -97,13 +93,8 @@ Deno.test('a re-grade that cannot open the locked PDF keeps the earlier find', (
 });
 
 Deno.test('the card says when the check could not run', () => {
-   assertEquals(
-      gamblingNotCheckedLine(summarizeGambling([], { pdfs: 0, images: 0, lines: 0, skipped: 1 })),
-      '🎰 A locked PDF couldn’t be checked for gambling'
-   );
-   assert(
-      gamblingNotCheckedLine(summarizeGambling([], { pdfs: 0, images: 0, lines: 0, skipped: 0 }, 'gemini 500'))?.includes('couldn’t read')
-   );
+   assertEquals(gamblingNotCheckedLine(summarizeGambling([], { pdfs: 0, images: 0, lines: 0, skipped: 1 })), '🎰 A locked PDF couldn’t be checked for gambling');
+   assert(gamblingNotCheckedLine(summarizeGambling([], { pdfs: 0, images: 0, lines: 0, skipped: 0 }, 'gemini 500'))?.includes('couldn’t read'));
    assertEquals(gamblingNotCheckedLine(summarizeGambling([], { pdfs: 1, images: 0, lines: 9, skipped: 0 })), null);
 });
 
@@ -121,12 +112,8 @@ Deno.test('images without a Gemini key: not silently clean', async () => {
 });
 
 Deno.test('a cut-off or broken AI reply still gives the lines it has', () => {
-   const cut =
-      '{"lines":[{"text":"Payment to OKBet","betting":true,"name":"OKBet"},{"text":"Payment to Jollibee","betting":false,"name":null},{"text":"Cash in via Bingo';
-   assertEquals(
-      salvageLines(cut).map((l) => l.text),
-      ['Payment to OKBet', 'Payment to Jollibee']
-   );
+   const cut = '{"lines":[{"text":"Payment to OKBet","betting":true,"name":"OKBet"},{"text":"Payment to Jollibee","betting":false,"name":null},{"text":"Cash in via Bingo';
+   assertEquals(salvageLines(cut).map((l) => l.text), ['Payment to OKBet', 'Payment to Jollibee']);
    const noComma = '{"lines":[{"text":"Payment to P1 GAMING" "betting":true,"name":"P1 Gaming"}]}';
    assertEquals(salvageLines(noComma), [{ text: 'Payment to P1 GAMING', amount: null, dir: null, betting: true, name: 'P1 Gaming' }]);
    assertEquals(salvageLines('nonsense'), []);
@@ -138,15 +125,7 @@ Deno.test('screenshots go in groups of two', () => {
 });
 
 Deno.test('bench score', () => {
-   const r = (id: string, expected: boolean, found: number) => ({
-      id,
-      expected,
-      found,
-      names: [],
-      checked: null,
-      error: null,
-      ok: expected === found > 0
-   });
+   const r = (id: string, expected: boolean, found: number) => ({ id, expected, found, names: [], checked: null, error: null, ok: expected === found > 0 });
    const s = benchScore([r('aaaaaaaa-1', true, 3), r('bbbbbbbb-1', true, 0), r('cccccccc-1', false, 0), r('dddddddd-1', false, 2)]);
    assertEquals(s, { caught: '1/2', false_alarms: '1/2', missed: ['bbbbbbbb'], wrongly_flagged: ['dddddddd'] });
 });

@@ -42,13 +42,7 @@ export const stateEventStamp = (event: StateEvent): EventStamp | null => {
          switch (to) {
             case 'funded': {
                const lender = str(meta.lender) ?? actor;
-               return {
-                  ...loan,
-                  header: lender ? `✅ FUNDED by ${lender}` : '✅ FUNDED',
-                  verb: 'Funded by',
-                  by: lender ?? 'a lender',
-                  final: false
-               };
+               return { ...loan, header: lender ? `✅ FUNDED by ${lender}` : '✅ FUNDED', verb: 'Funded by', by: lender ?? 'a lender', final: false };
             }
             case 'partial':
                return { ...loan, header: '💵 PARTIALLY REPAID', final: false };
@@ -83,8 +77,7 @@ export const stateEventStamp = (event: StateEvent): EventStamp | null => {
       case 'kyc': {
          const kyc = { ...base, cardKind: 'kyc_review' as const };
          if (to === 'approved') return { ...kyc, header: '✅ KYC APPROVED', final: true };
-         if (to === 'declined')
-            return { ...kyc, header: '❌ KYC DECLINED', detail: str(meta.reason) ? `Reason: ${str(meta.reason)}` : null, final: true };
+         if (to === 'declined') return { ...kyc, header: '❌ KYC DECLINED', detail: str(meta.reason) ? `Reason: ${str(meta.reason)}` : null, final: true };
          if (to === 'duplicate') return { ...kyc, header: '⛔ KYC DUPLICATE', final: true };
          if (to === 'in_review') return { ...kyc, header: '🔎 KYC IN REVIEW', final: false };
          return null;

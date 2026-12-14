@@ -36,29 +36,20 @@ Deno.test('a password no rule gives: still locked → the ask goes out; no birth
 
 Deno.test('the tries are bounded (≤ 24 per file) and unlocked files are left alone', async () => {
    let n = 0;
-   const many = {
-      names: ['Maria Clara de los Santos-Reyes', 'Maria Santos Reyes'],
-      phones: Array.from({ length: 8 }, (_, i) => `0917000000${i}`),
-      birthdate: '1990-12-25'
-   };
+   const many = { names: ['Maria Clara de los Santos-Reyes', 'Maria Santos Reyes'], phones: Array.from({ length: 8 }, (_, i) => `0917000000${i}`), birthdate: '1990-12-25' };
    const f = { name: 'x.pdf', mime: 'application/pdf', bytes: makeStatementPdf(LINES, 'nothing-matches') };
    const plain = { name: 'p.png', mime: 'image/png', bytes: new TextEncoder().encode('PNG') };
    await unlockLockedPdfs([f, plain], isLockedPdf, many, 'unknown', async () => (n++, false));
    assert(n <= 24 && n > 0, `tries: ${n}`);
 });
 
-Deno.test("the password is never in the result's team line or any log", async () => {
+Deno.test('the password is never in the result\'s team line or any log', async () => {
    const pw = 'delacruz4567';
    const logs: string[] = [];
    const orig = { log: console.log, warn: console.warn, error: console.error, info: console.info };
    for (const k of ['log', 'warn', 'error', 'info'] as const) console[k] = (...a: unknown[]) => void logs.push(a.map(String).join(' '));
    try {
-      const r = await unlockLockedPdfs(
-         [{ name: 'proof.pdf', mime: 'application/pdf', bytes: makeStatementPdf(LINES, pw) }],
-         isLockedPdf,
-         JUAN,
-         'unknown'
-      );
+      const r = await unlockLockedPdfs([{ name: 'proof.pdf', mime: 'application/pdf', bytes: makeStatementPdf(LINES, pw) }], isLockedPdf, JUAN, 'unknown');
       const line = unlockTeamLine(r.unlock);
       assertEquals(line, '🔒 opened with the standard password');
       assert(!JSON.stringify({ line, logs, stillLocked: r.stillLocked, unlock: r.unlock }).includes(pw));
@@ -71,18 +62,14 @@ Deno.test("the password is never in the result's team line or any log", async ()
    assertEquals(unlockTeamLine(null), null);
 });
 
-Deno.test("the password typed on /documents opens what the rules did not; a rule's password still wins for its file", async () => {
+Deno.test('the password typed on /documents opens what the rules did not; a rule\'s password still wins for its file', async () => {
    const a = { name: 'a.pdf', bytes: makeStatementPdf(LINES, 'Ask-HR-123') };
    const b = { name: 'b.pdf', bytes: makeStatementPdf(LINES, 'delacruz4567') };
    const c = { name: 'c.pdf', bytes: makeStatementPdf(LINES, 'other-999') };
    const r = await withTypedPassword([a, b, c], { 'b.pdf': 'delacruz4567' }, 'Ask-HR-123');
    assertEquals(r, { passwords: { 'a.pdf': 'Ask-HR-123', 'b.pdf': 'delacruz4567' }, typedOpened: true, stillLocked: 1 });
    // Nothing typed (a first read): only the rules' passwords, as before.
-   assertEquals(await withTypedPassword([a, b], { 'b.pdf': 'delacruz4567' }, undefined), {
-      passwords: { 'b.pdf': 'delacruz4567' },
-      typedOpened: false,
-      stillLocked: 1
-   });
+   assertEquals(await withTypedPassword([a, b], { 'b.pdf': 'delacruz4567' }, undefined), { passwords: { 'b.pdf': 'delacruz4567' }, typedOpened: false, stillLocked: 1 });
    // A wrong typed one opens nothing.
    assertEquals(await withTypedPassword([a], {}, 'nope'), { passwords: {}, typedOpened: false, stillLocked: 1 });
    assertEquals(unlockTeamLine('typed'), '🔒 password typed by borrower');

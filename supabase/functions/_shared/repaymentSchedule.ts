@@ -56,11 +56,7 @@ export function nextMilestone(schedule: RepaymentMilestone[], repaid: number): N
  * otherwise the loan's own due_date. Returned as an ISO string at 00:00 UTC of that day — the same
  * shape loans.due_date is stored in, so dueDayBounds() treats both alike.
  */
-export function effectiveDueDate(loan: {
-   due_date?: string | null;
-   repayment_schedule?: unknown;
-   repaid_amount?: number | string | null;
-}): string | null {
+export function effectiveDueDate(loan: { due_date?: string | null; repayment_schedule?: unknown; repaid_amount?: number | string | null }): string | null {
    const schedule = parseRepaymentSchedule(loan.repayment_schedule);
    if (!schedule) return loan.due_date ?? null;
    const next = nextMilestone(schedule, Number(loan.repaid_amount ?? 0));
@@ -94,12 +90,7 @@ export type ScheduleView<T> = T & {
  * next payment's, so the view also says from when a sent row counts.
  */
 export function reminderView<
-   T extends {
-      due_date?: string | null;
-      total_repayment_amount?: number | string | null;
-      repaid_amount?: number | string | null;
-      repayment_schedule?: unknown;
-   }
+   T extends { due_date?: string | null; total_repayment_amount?: number | string | null; repaid_amount?: number | string | null; repayment_schedule?: unknown }
 >(loan: T): ScheduleView<T> {
    const schedule = parseRepaymentSchedule(loan.repayment_schedule);
    if (!schedule) return loan;

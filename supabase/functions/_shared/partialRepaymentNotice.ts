@@ -6,11 +6,12 @@
 //
 // Email + push + Messenger, each best-effort and independent. Sent once per payment (confirm-loan-payment
 // runs once per payment hash), so there's no loan_notifications row. Never throws.
+
 import { sendEmail } from './email.ts';
-import { feeDiscountView } from './feeDiscountAmount.ts';
 import { isPlaceholderEmail } from './placeholderEmail.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { buildPartialRepaymentPushPayload } from './pushMessages.ts';
+import { feeDiscountView } from './feeDiscountAmount.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -56,15 +57,7 @@ export const buildPartialRepaymentCopy = (args: {
 
 export const notifyBorrowerPartialRepayment = async (
    svc: SupabaseClient,
-   loan: {
-      id: string;
-      tracking_id?: string | null;
-      borrower_user_id: string | null;
-      repaid_amount: unknown;
-      total_repayment_amount: unknown;
-      due_date: string | null;
-      is_test?: boolean | null;
-   },
+   loan: { id: string; tracking_id?: string | null; borrower_user_id: string | null; repaid_amount: unknown; total_repayment_amount: unknown; due_date: string | null; is_test?: boolean | null },
    paidNow: number
 ): Promise<{ emailSent: boolean; pushSent: boolean; messengerSent: boolean }> => {
    const result = { emailSent: false, pushSent: false, messengerSent: false };
@@ -105,9 +98,7 @@ export const notifyBorrowerPartialRepayment = async (
    if (user.messenger_psid) {
       const sent = await sendMessengerMessage(user.messenger_psid, { text: copy.messenger });
       result.messengerSent = sent.ok;
-      console.log(
-         `[partialRepaymentNotice] Messenger for ${loan.tracking_id ?? loan.id} → ${sent.ok ? 'sent' : `not sent (${sent.reason})`}`
-      );
+      console.log(`[partialRepaymentNotice] Messenger for ${loan.tracking_id ?? loan.id} → ${sent.ok ? 'sent' : `not sent (${sent.reason})`}`);
    }
 
    return result;

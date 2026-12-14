@@ -2,9 +2,9 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { type Channel, deliverToPerson, EMAIL_GAP_MS, loadFirstNames, type Outcome, type SendStatus } from '../_shared/campaignDelivery.ts';
+import { postDiscord } from '../_shared/discord.ts';
 import { AUTOMATION_ID, loadJourney, planComeback } from '../_shared/comebackJourney.ts';
 import { runDbSizeAlarm, supabaseDbSizeDeps } from '../_shared/dbSizeAlarm.ts';
-import { postDiscord } from '../_shared/discord.ts';
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 
@@ -20,8 +20,7 @@ import { sendTelegramMessage } from '../_shared/telegram.ts';
 // alarm and the flood-guard retention sweep (_shared/dbSizeAlarm.ts, migration 20261130170500_flood_guard.sql).
 // It never throws and never stops the journey.
 
-const json = (body: unknown, status = 200) =>
-   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 // One run stays well inside the function time limit (email is ~0.6 s per person).
 const MAX_PER_RUN = 100;
@@ -50,10 +49,7 @@ serve(async (req) => {
 
       const { due, capped } = await planComeback(svc, steps);
       const batch = due.slice(0, MAX_PER_RUN);
-      const names = await loadFirstNames(
-         svc,
-         batch.map((d) => d.person.user_id)
-      );
+      const names = await loadFirstNames(svc, batch.map((d) => d.person.user_id));
 
       const outcomes: Array<Outcome & { step: number }> = [];
       let first = true;
@@ -62,10 +58,7 @@ serve(async (req) => {
          const claim = async (_userId: string, channel: Channel) => {
             const { data } = await svc
                .from('admin_automation_sends')
-               .upsert(
-                  { ...row, channel, status: 'pending' },
-                  { onConflict: 'automation_id,step,user_id,cycle_key,channel', ignoreDuplicates: true }
-               )
+               .upsert({ ...row, channel, status: 'pending' }, { onConflict: 'automation_id,step,user_id,cycle_key,channel', ignoreDuplicates: true })
                .select('id');
             if (data?.length) return true;
             // A failed earlier attempt is retried; a sent / skipped / in-flight one is not.
@@ -77,10 +70,7 @@ serve(async (req) => {
             return Boolean(retry?.length);
          };
          const finish = async (_userId: string, channel: Channel, status: SendStatus, detail?: string) => {
-            await svc
-               .from('admin_automation_sends')
-               .update({ status, detail: detail ?? null })
-               .match({ ...row, channel });
+            await svc.from('admin_automation_sends').update({ status, detail: detail ?? null }).match({ ...row, channel });
          };
 
          if (!first) await sleep(EMAIL_GAP_MS);

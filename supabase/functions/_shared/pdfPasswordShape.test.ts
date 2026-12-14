@@ -1,5 +1,4 @@
 import { assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
-
 import { looksLikePasswordReply, PASSWORD_HIDDEN } from './pdfPasswordShape.ts';
 
 // The SAME list is in supabase/tests/hide_pdf_passwords.test.sql (app_private.pdf_password_like): keep them equal.

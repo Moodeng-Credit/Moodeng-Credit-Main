@@ -24,8 +24,7 @@ export const incomeDefinitionsFromRows = (rows: Array<{ key: string; value: unkn
    incomeDefinitionsOnValue((rows ?? []).find((r) => r.key === INCOME_DEFINITIONS_KEY)?.value);
 
 /** Added for the team-facing writers (call brief, risk verdict, AI brain, opinion), only when on. */
-export const TEAM_PROOF_LINE =
-   "When you mention income proof, say which parts are present and which are missing, using the definitions' words.";
+export const TEAM_PROOF_LINE = "When you mention income proof, say which parts are present and which are missing, using the definitions' words.";
 
 /**
  * A system prompt with the definitions. Off: the same string, unchanged. On: two newlines, then the definitions.

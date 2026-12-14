@@ -70,20 +70,9 @@ export const supabaseTurnStore = (svc: Rpc): TurnStore => ({
 });
 
 /** Records which transaction used which nonce. Never throws: a missing log row only costs a later proof. */
-export const logGasWalletNonce = async (
-   svc: Rpc,
-   nonce: number,
-   txHash: string,
-   purpose: 'gas_drip' | 'fee_discount',
-   ref?: string | null
-) => {
+export const logGasWalletNonce = async (svc: Rpc, nonce: number, txHash: string, purpose: 'gas_drip' | 'fee_discount', ref?: string | null) => {
    try {
-      const { error } = await svc.rpc('gas_wallet_log_nonce', {
-         p_nonce: nonce,
-         p_tx_hash: txHash,
-         p_purpose: purpose,
-         p_ref: ref ?? null
-      });
+      const { error } = await svc.rpc('gas_wallet_log_nonce', { p_nonce: nonce, p_tx_hash: txHash, p_purpose: purpose, p_ref: ref ?? null });
       if (error) console.error('[gasWalletTurn] nonce log failed', error.message);
    } catch (err) {
       console.error('[gasWalletTurn] nonce log failed', err);

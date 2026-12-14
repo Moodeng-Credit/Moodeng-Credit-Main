@@ -12,9 +12,7 @@ export const BOOKING_BOT_SETTING = 'messenger_booking_bot';
 export type BookingBotMode = 'off' | 'on' | 'test' | 'test-dry';
 
 export const readBookingBotMode = (value: unknown): BookingBotMode => {
-   const v = String(value ?? '')
-      .replace(/"/g, '')
-      .trim();
+   const v = String(value ?? '').replace(/"/g, '').trim();
    return v === 'on' || v === 'test' || v === 'test-dry' ? v : 'off';
 };
 

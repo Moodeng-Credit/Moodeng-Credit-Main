@@ -1,13 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import {
-   incomeDocPasswordDeps,
-   MAX_TRIES,
-   type PasswordDeps,
-   type PasswordDoc,
-   tryIncomeDocPassword,
-   waitsForPassword
-} from './incomeDocPassword.ts';
+import { incomeDocPasswordDeps, MAX_TRIES, type PasswordDeps, type PasswordDoc, tryIncomeDocPassword, waitsForPassword } from './incomeDocPassword.ts';
 import { opensWith } from './pdfUnlock.ts';
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
 
@@ -49,36 +42,20 @@ Deno.test('the right password: the document is reopened and read again with it; 
 
 Deno.test('a wrong password: one try used, tries left told, nothing reopened or read', async () => {
    const { deps, log } = setup(waiting({ password_tries: 3 }));
-   assertEquals(await tryIncomeDocPassword(deps, 'user-1', { doc_id: DOC_ID, password: 'nope1234' }), {
-      ok: true,
-      opened: false,
-      left: MAX_TRIES - 4
-   });
+   assertEquals(await tryIncomeDocPassword(deps, 'user-1', { doc_id: DOC_ID, password: 'nope1234' }), { ok: true, opened: false, left: MAX_TRIES - 4 });
    assertEquals([log.tries, log.reopened, log.read], [[4], 0, []]);
 });
 
 Deno.test('no tries left: not tried at all, even with the right password', async () => {
    const { deps, log } = setup(waiting({ password_tries: MAX_TRIES }));
-   assertEquals(await tryIncomeDocPassword(deps, 'user-1', { doc_id: DOC_ID, password: 'delacruz4567' }), {
-      ok: true,
-      opened: false,
-      left: 0
-   });
+   assertEquals(await tryIncomeDocPassword(deps, 'user-1', { doc_id: DOC_ID, password: 'delacruz4567' }), { ok: true, opened: false, left: 0 });
    assertEquals([log.tries, log.reopened, log.read], [[], 0, []]);
 });
 
 Deno.test('only a document that waits for its password: not someone else’s, not a decided or already-read one', async () => {
-   for (const doc of [
-      null,
-      waiting({ decision: 'approved' }),
-      waiting({ verdict: 'needs_review', resend_reason: null }),
-      waiting({ resend_reason: 'unreadable' })
-   ]) {
+   for (const doc of [null, waiting({ decision: 'approved' }), waiting({ verdict: 'needs_review', resend_reason: null }), waiting({ resend_reason: 'unreadable' })]) {
       const { deps, log } = setup(doc);
-      assertEquals(await tryIncomeDocPassword(deps, 'user-1', { doc_id: DOC_ID, password: 'delacruz4567' }), {
-         ok: false,
-         error: 'not_waiting'
-      });
+      assertEquals(await tryIncomeDocPassword(deps, 'user-1', { doc_id: DOC_ID, password: 'delacruz4567' }), { ok: false, error: 'not_waiting' });
       assertEquals([log.tries, log.reopened, log.read], [[], 0, []]);
       assertEquals(waitsForPassword(doc), false);
    }
@@ -86,14 +63,7 @@ Deno.test('only a document that waits for its password: not someone else’s, no
 });
 
 Deno.test('bad input is turned away before anything is loaded', async () => {
-   for (const body of [
-      {},
-      { doc_id: 'x', password: 'a' },
-      { doc_id: DOC_ID },
-      { doc_id: DOC_ID, password: '   ' },
-      { doc_id: DOC_ID, password: 'x'.repeat(65) },
-      { doc_id: DOC_ID, password: 5 }
-   ]) {
+   for (const body of [{}, { doc_id: 'x', password: 'a' }, { doc_id: DOC_ID }, { doc_id: DOC_ID, password: '   ' }, { doc_id: DOC_ID, password: 'x'.repeat(65) }, { doc_id: DOC_ID, password: 5 }]) {
       const { deps, log } = setup(waiting());
       assertEquals(await tryIncomeDocPassword(deps, 'user-1', body as Record<string, unknown>), { ok: false, error: 'bad_request' });
       assertEquals(log.asked, []);
@@ -103,10 +73,7 @@ Deno.test('bad input is turned away before anything is loaded', async () => {
 Deno.test('the file could not be fetched (or none is locked): "try again", and no try is used up', async () => {
    for (const files of [{}, { 'u/a.pdf': OPEN }]) {
       const { deps, log } = setup(waiting(), files as Record<string, Uint8Array>);
-      assertEquals(await tryIncomeDocPassword(deps, 'user-1', { doc_id: DOC_ID, password: 'delacruz4567' }), {
-         ok: false,
-         error: 'failed'
-      });
+      assertEquals(await tryIncomeDocPassword(deps, 'user-1', { doc_id: DOC_ID, password: 'delacruz4567' }), { ok: false, error: 'failed' });
       assertEquals([log.tries, log.reopened], [[], 0]);
    }
 });

@@ -12,6 +12,7 @@
 // Telegram line per run tells the team who got one.
 //
 // Switch: telegram_bot_settings.book_call_nudge = 'off' stops it (anything else = on).
+
 import { sendBookCallWhatsAppTo } from './bookCallLink.ts';
 import { loadPerson, nextStepReply, withBookHere } from './botNextStep.ts';
 import { CONNECT_URL, getAdminChatId } from './loanAccess.ts';
@@ -87,12 +88,7 @@ const sendStep = async (psid: string, nudge: 1 | 2, person: Person): Promise<boo
    return sent.ok;
 };
 
-const sendOne = async (
-   svc: SupabaseClient,
-   row: NudgeRow,
-   nudge: 1 | 2,
-   psid: string | null
-): Promise<{ ways: string[]; note: string } | null> => {
+const sendOne = async (svc: SupabaseClient, row: NudgeRow, nudge: 1 | 2, psid: string | null): Promise<{ ways: string[]; note: string } | null> => {
    let messenger = false;
    if (psid) {
       const person = await loadPerson(svc, psid);
@@ -119,24 +115,15 @@ const sendOne = async (
    ]);
    const pushed = Boolean(push && (push as { sent?: number }).sent);
    const texted = sms === 'sent' || sms === 'unconfirmed';
-   const ways = [messenger ? 'Messenger' : null, whatsapp ? 'WhatsApp' : null, pushed ? 'push' : null, texted ? 'text' : null].filter(
-      Boolean
-   ) as string[];
-   const note =
-      sms === 'rejected_network' ? 'no text: Smart/TNT/Sun' : sms === 'no_number' ? 'no number to text' : sms === 'off' ? 'texts off' : '';
+   const ways = [messenger ? 'Messenger' : null, whatsapp ? 'WhatsApp' : null, pushed ? 'push' : null, texted ? 'text' : null].filter(Boolean) as string[];
+   const note = sms === 'rejected_network' ? 'no text: Smart/TNT/Sun' : sms === 'no_number' ? 'no number to text' : sms === 'off' ? 'texts off' : '';
    return { ways, note };
 };
 
 /** dry: who would get which reminder (and their bot stage), with nothing claimed or sent. */
 export const runBookCallNudges = async (svc: SupabaseClient, now = Date.now(), opts: { dry?: boolean } = {}) => {
    const { data: setting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'book_call_nudge').maybeSingle();
-   if (
-      !opts.dry &&
-      String(setting?.value ?? '')
-         .trim()
-         .toLowerCase() === 'off'
-   )
-      return { ok: true, skipped: 'off', sent: 0 };
+   if (!opts.dry && String(setting?.value ?? '').trim().toLowerCase() === 'off') return { ok: true, skipped: 'off', sent: 0 };
    if (!opts.dry && !isDaytimeManila(now)) return { ok: true, skipped: 'night', sent: 0 };
 
    const { data, error } = await svc
@@ -168,14 +155,7 @@ export const runBookCallNudges = async (svc: SupabaseClient, now = Date.now(), o
       seen.add(row.user_id);
       if (opts.dry) {
          const person = row.users.messenger_psid ? await loadPerson(svc, row.users.messenger_psid) : null;
-         would.push({
-            user_id: row.user_id,
-            username: row.users.username,
-            nudge,
-            stage: person?.stage ?? null,
-            same_account: person?.user?.id === row.user_id,
-            book_here: person?.bookHere ?? null
-         });
+         would.push({ user_id: row.user_id, username: row.users.username, nudge, stage: person?.stage ?? null, same_account: person?.user?.id === row.user_id, book_here: person?.bookHere ?? null });
          continue;
       }
       // Claim it first (conditional on the count we read), so two runs never send the same one twice.
@@ -193,10 +173,7 @@ export const runBookCallNudges = async (svc: SupabaseClient, now = Date.now(), o
             await svc.from('pre_screenings').update({ book_nudge_result: 'past_steps' }).eq('id', row.id);
             continue;
          }
-         await svc
-            .from('pre_screenings')
-            .update({ book_nudge_result: result.ways.join('+') || 'unreached' })
-            .eq('id', row.id);
+         await svc.from('pre_screenings').update({ book_nudge_result: result.ways.join('+') || 'unreached' }).eq('id', row.id);
          sent.push({ userId: row.user_id, username: row.users.username, nudge, ...result });
       } catch (err) {
          console.error('bookCallNudge: send failed', row.user_id, err instanceof Error ? err.message : err);

@@ -34,15 +34,7 @@ export type ScanFacts = {
    sss: null | { employer: string | null; months: number; first: string | null; last: string | null };
 };
 
-export const EMPTY_FACTS: ScanFacts = {
-   top_in: [],
-   cash_in: [],
-   senders: [],
-   pay_sender: null,
-   months_with_pay: [],
-   payslip: null,
-   sss: null
-};
+export const EMPTY_FACTS: ScanFacts = { top_in: [], cash_in: [], senders: [], pay_sender: null, months_with_pay: [], payslip: null, sss: null };
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const str = (v: unknown) => (typeof v === 'string' ? v : v == null ? '' : String(v));
@@ -128,12 +120,8 @@ const BANK =
    /\b(?:bank|instapay|pesonet|bpi|bdo|unionbank|metrobank|landbank|security\s*bank|rcbc|pnb|china\s*bank|eastwest|psbank|gotyme|seabank|maribank|cimb|tonik|ing|aub)\b/i;
 
 const sameName = (a: string, b: string) => {
-   const x = squash(a)
-      .split(' ')
-      .filter((w) => w.length > 1);
-   const y = squash(b)
-      .split(' ')
-      .filter((w) => w.length > 1);
+   const x = squash(a).split(' ').filter((w) => w.length > 1);
+   const y = squash(b).split(' ').filter((w) => w.length > 1);
    if (x.length < 2 || y.length < 2) return false;
    const [short, long] = x.length <= y.length ? [x, y] : [y, x];
    return short.every((w) => long.includes(w));
@@ -175,20 +163,7 @@ export const deductionKind = (label: unknown): DeductionKind => {
 };
 
 // ── SSS contributions record ───────────────────────────────────────────────────────────────────────────────
-const MONTHS: Record<string, string> = {
-   jan: '01',
-   feb: '02',
-   mar: '03',
-   apr: '04',
-   may: '05',
-   jun: '06',
-   jul: '07',
-   aug: '08',
-   sep: '09',
-   oct: '10',
-   nov: '11',
-   dec: '12'
-};
+const MONTHS: Record<string, string> = { jan: '01', feb: '02', mar: '03', apr: '04', may: '05', jun: '06', jul: '07', aug: '08', sep: '09', oct: '10', nov: '11', dec: '12' };
 /** The YYYY-MM a field names ("2026-10", "Oct 2026", "October 2026", "10/2026", "2026/10"), or null. Pure. */
 export const monthOfText = (text: string): string | null => {
    const t = text.toLowerCase();
@@ -220,28 +195,16 @@ const sssFacts = (doc: Extracted): ScanFacts['sss'] => {
       if (m) months.add(m);
    }
    const sorted = [...months].sort();
-   if (sorted.length)
-      return {
-         employer: employerField ? clean(str(employerField.value)).slice(0, 80) : null,
-         months: sorted.length,
-         first: sorted[0],
-         last: sorted[sorted.length - 1]
-      };
+   if (sorted.length) return { employer: employerField ? clean(str(employerField.value)).slice(0, 80) : null, months: sorted.length, first: sorted[0], last: sorted[sorted.length - 1] };
    // No month per field: the period the reader gave (first and last month shown), counted inclusive.
    const first = isoMonth(doc.period_start);
    const last = isoMonth(doc.period_end);
    const span = first && last && last >= first ? monthsBetween(first, last) : first || last ? 1 : 0;
-   return {
-      employer: employerField ? clean(str(employerField.value)).slice(0, 80) : null,
-      months: span,
-      first: first ?? last,
-      last: last ?? first
-   };
+   return { employer: employerField ? clean(str(employerField.value)).slice(0, 80) : null, months: span, first: first ?? last, last: last ?? first };
 };
 
 // ── Payslip ────────────────────────────────────────────────────────────────────────────────────────────────
-const HIRE_FIELD =
-   /date\s*hired|hire\s*date|hired\s*on|date\s*of\s*(?:hire|employment)|employment\s*date|date\s*started|start\s*date|date_hired|hire_date/i;
+const HIRE_FIELD = /date\s*hired|hire\s*date|hired\s*on|date\s*of\s*(?:hire|employment)|employment\s*date|date\s*started|start\s*date|date_hired|hire_date/i;
 
 /**
  * A printed hire / start date on any document (a payslip's date hired, a certificate of employment's start date):
@@ -263,12 +226,7 @@ export const hireDateOf = (doc: Extracted | null | undefined): string | null => 
 const payslipFacts = (doc: Extracted): ScanFacts['payslip'] => {
    const p = doc.payslip;
    if (!p || typeof p !== 'object') return null;
-   const lines =
-      Array.isArray(p.deduction_lines) && p.deduction_lines.length
-         ? p.deduction_lines
-         : Array.isArray(p.deduction_sections)
-           ? p.deduction_sections
-           : [];
+   const lines = Array.isArray(p.deduction_lines) && p.deduction_lines.length ? p.deduction_lines : Array.isArray(p.deduction_sections) ? p.deduction_sections : [];
    const deductions = lines
       .map((x) => ({ label: clean(str(x?.label)).slice(0, 60), amount: num(x?.amount) }))
       .filter((x): x is { label: string; amount: number } => x.amount != null && x.amount > 0)
@@ -303,26 +261,11 @@ export const scanFacts = (doc: Extracted | null | undefined, opts: { holderName?
          .map(({ t, i, amount }) => {
             const text = clean(str(t.source_text) || str(t.description)).slice(0, 120);
             const cashIn = isCashIn(t, holders);
-            return {
-               php: round2(amount),
-               date: isoDay(t.date),
-               text,
-               sender: cashIn ? null : senderOf(t),
-               cashIn,
-               via: cashIn ? viaOf(`${str(t.description)} ${str(t.source_text)}`) : null,
-               i
-            };
+            return { php: round2(amount), date: isoDay(t.date), text, sender: cashIn ? null : senderOf(t), cashIn, via: cashIn ? viaOf(`${str(t.description)} ${str(t.source_text)}`) : null, i };
          });
       const incoming = rows.filter((r) => !r.cashIn);
-      const top_in = [...incoming]
-         .sort(biggestFirst)
-         .slice(0, 5)
-         .map((r) => ({ php: r.php, date: r.date, sender: r.sender, text: r.text }));
-      const cash_in = rows
-         .filter((r) => r.cashIn)
-         .sort(biggestFirst)
-         .slice(0, 5)
-         .map((r) => ({ php: r.php, date: r.date, text: r.text, via: r.via }));
+      const top_in = [...incoming].sort(biggestFirst).slice(0, 5).map((r) => ({ php: r.php, date: r.date, sender: r.sender, text: r.text }));
+      const cash_in = rows.filter((r) => r.cashIn).sort(biggestFirst).slice(0, 5).map((r) => ({ php: r.php, date: r.date, text: r.text, via: r.via }));
 
       const by = new Map<string, { sender: string; total: number; count: number; months: Set<string>; first: number }>();
       for (const r of incoming) {
@@ -340,10 +283,7 @@ export const scanFacts = (doc: Extracted | null | undefined, opts: { holderName?
          .sort((a, b) => b.total - a.total || a.first - b.first)
          .slice(0, 8)
          .map((g) => ({ sender: g.sender, total_php: round2(g.total), count: g.count, months: [...g.months].sort() }));
-      const payer =
-         [...groups]
-            .filter((g) => g.months.size >= 2)
-            .sort((a, b) => b.months.size - a.months.size || b.total - a.total || a.first - b.first)[0] ?? null;
+      const payer = [...groups].filter((g) => g.months.size >= 2).sort((a, b) => b.months.size - a.months.size || b.total - a.total || a.first - b.first)[0] ?? null;
 
       return {
          top_in,

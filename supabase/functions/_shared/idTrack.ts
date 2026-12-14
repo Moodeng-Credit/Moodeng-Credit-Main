@@ -14,12 +14,7 @@ import { sendTelegramMessage, type TelegramButton, type TelegramInlineKeyboard }
 // deno-lint-ignore no-explicit-any
 type Svc = any;
 
-export const ID_SITE_URL = (
-   Deno.env.get('VITE_SITE_URL') ??
-   Deno.env.get('MOODENG_APP_URL') ??
-   Deno.env.get('SITE_URL') ??
-   'https://moodeng.app'
-).replace(/\/$/, '');
+export const ID_SITE_URL = (Deno.env.get('VITE_SITE_URL') ?? Deno.env.get('MOODENG_APP_URL') ?? Deno.env.get('SITE_URL') ?? 'https://moodeng.app').replace(/\/$/, '');
 export const idAppUrl = (path: string) => `${ID_SITE_URL}${path.startsWith('/') ? path : `/${path}`}`;
 
 // Their time zone: Western Indonesia Time.
@@ -81,11 +76,7 @@ export const loadIdStatus = async (svc: Svc, userId: string): Promise<IdStatus |
 export const stepsLeft = (status: IdStatus | null | undefined) => (status?.steps ? ID_STEPS.filter((s) => !status.steps![s]).length : 0);
 
 export const idStepUrl = (next: IdNext | null | undefined) =>
-   next === 'apply'
-      ? idAppUrl('/request-board')
-      : next && next !== 'waiting'
-        ? idAppUrl(`/id/onboarding?step=${next}`)
-        : idAppUrl('/id/onboarding');
+   next === 'apply' ? idAppUrl('/request-board') : next && next !== 'waiting' ? idAppUrl(`/id/onboarding?step=${next}`) : idAppUrl('/id/onboarding');
 
 const STEP_LABEL: Record<IdLocale, Record<IdStep, string>> = {
    id: {
@@ -249,31 +240,21 @@ const money = (value: number | string | null | undefined) => {
 };
 
 /** "Rp 110.000" — whole rupiah, Indonesian grouping (same as fxRates.formatIdr; kept here so this file stays a leaf). */
-const formatIdr = (value: number | string) =>
-   `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Math.round(Number(value)))}`;
+const formatIdr = (value: number | string) => `Rp ${new Intl.NumberFormat('id-ID', { maximumFractionDigits: 0 }).format(Math.round(Number(value)))}`;
 
 /** "Sabtu, 8 Nov, 14:00 WIB" / "Saturday, 8 Nov, 14:00 WIB". */
 export const formatIdTime = (iso: string | null | undefined, locale: IdLocale) => {
    if (!iso || Number.isNaN(Date.parse(iso))) return '';
    const date = new Date(iso);
-   const day = new Intl.DateTimeFormat(locale === 'id' ? 'id-ID' : 'en-GB', {
-      timeZone: ID_TIME_ZONE,
-      weekday: 'long',
-      day: 'numeric',
-      month: 'short'
-   }).format(date);
-   const time = new Intl.DateTimeFormat('en-GB', { timeZone: ID_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(
-      date
-   );
+   const day = new Intl.DateTimeFormat(locale === 'id' ? 'id-ID' : 'en-GB', { timeZone: ID_TIME_ZONE, weekday: 'long', day: 'numeric', month: 'short' }).format(date);
+   const time = new Intl.DateTimeFormat('en-GB', { timeZone: ID_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(date);
    return `${day}, ${time} WIB`;
 };
 
 /** "8 Nov" — a due date as a day in Jakarta. */
 export const formatIdDay = (iso: string | null | undefined, locale: IdLocale) =>
    iso && !Number.isNaN(Date.parse(iso))
-      ? new Intl.DateTimeFormat(locale === 'id' ? 'id-ID' : 'en-GB', { timeZone: ID_TIME_ZONE, day: 'numeric', month: 'short' }).format(
-           new Date(iso)
-        )
+      ? new Intl.DateTimeFormat(locale === 'id' ? 'id-ID' : 'en-GB', { timeZone: ID_TIME_ZONE, day: 'numeric', month: 'short' }).format(new Date(iso))
       : '';
 
 const say = (locale: IdLocale, id: string, en: string) => (locale === 'en' ? en : id);
@@ -289,10 +270,7 @@ export const buildIdMessage = (event: IdEvent, locale: IdLocale, data: IdEventDa
    const nextLine = next ? `\n\n👉 ${say(locale, 'Langkah berikutnya', 'Next')}: ${NEXT_LINE[locale][next]}` : '';
    const amount = money(data.amount);
    // Pegged loans owe rupiah: lead with the rupiah, the USD is just today's equivalent.
-   const owed =
-      data.amountIdr != null && Number.isFinite(Number(data.amountIdr)) && Number(data.amountIdr) > 0
-         ? `${formatIdr(data.amountIdr)} (≈ ${amount})`
-         : amount;
+   const owed = data.amountIdr != null && Number.isFinite(Number(data.amountIdr)) && Number(data.amountIdr) > 0 ? `${formatIdr(data.amountIdr)} (≈ ${amount})` : amount;
    const at = formatIdTime(data.callAt, locale);
    const due = formatIdDay(data.dueAt, locale);
    const join = data.joinUrl ? { text: say(locale, '🎥 Gabung video call', '🎥 Join the call'), url: data.joinUrl } : undefined;
@@ -325,10 +303,7 @@ export const buildIdMessage = (event: IdEvent, locale: IdLocale, data: IdEventDa
             button: nextButton(next, locale)
          };
       case 'next_step':
-         return {
-            text: `👉 ${say(locale, 'Langkah berikutnya', 'Next step')}: ${next ? NEXT_LINE[locale][next] : ''}`,
-            button: nextButton(next, locale)
-         };
+         return { text: `👉 ${say(locale, 'Langkah berikutnya', 'Next step')}: ${next ? NEXT_LINE[locale][next] : ''}`, button: nextButton(next, locale) };
       case 'nudge': {
          const left = data.stepsLeft ?? 0;
          return {
@@ -347,12 +322,11 @@ export const buildIdMessage = (event: IdEvent, locale: IdLocale, data: IdEventDa
          };
       case 'kyc_review':
          return {
-            text:
-               say(
-                  locale,
-                  '🕐 Verifikasi KTP-mu sedang dicek manual oleh tim. Biasanya beberapa jam, paling lama 1 hari kerja. Kami kabari di sini. Sambil menunggu, kamu bisa lanjut ke langkah berikutnya.',
-                  '🕐 Your ID check is in manual review. It usually takes a few hours, at most 1 business day. We’ll tell you here. Meanwhile you can go on with the next step.'
-               ) + nextLine,
+            text: say(
+               locale,
+               '🕐 Verifikasi KTP-mu sedang dicek manual oleh tim. Biasanya beberapa jam, paling lama 1 hari kerja. Kami kabari di sini. Sambil menunggu, kamu bisa lanjut ke langkah berikutnya.',
+               '🕐 Your ID check is in manual review. It usually takes a few hours, at most 1 business day. We’ll tell you here. Meanwhile you can go on with the next step.'
+            ) + nextLine,
             button: next && next !== 'waiting' ? nextButton(next, locale) : onboarding
          };
       case 'kyc_declined': {
@@ -360,40 +334,22 @@ export const buildIdMessage = (event: IdEvent, locale: IdLocale, data: IdEventDa
          const reason = data.reason ? `\n${say(locale, 'Alasan', 'Reason')}: ${data.reason}` : '';
          const triesLine =
             tries != null && tries <= 0
-               ? say(
-                    locale,
-                    '\n\nKesempatanmu sudah habis. Balas pesan ini, tim kami akan membantu.',
-                    '\n\nYou’ve used all your tries. Reply here and our team will help you.'
-                 )
+               ? say(locale, '\n\nKesempatanmu sudah habis. Balas pesan ini, tim kami akan membantu.', '\n\nYou’ve used all your tries. Reply here and our team will help you.')
                : tries != null
-                 ? say(
-                      locale,
-                      `\n\nSisa kesempatan: ${tries} dari 3. Pastikan KTP asli, terang, dan tidak terpotong.`,
-                      `\n\nTries left: ${tries} of 3. Use your original ID, in good light, nothing cut off.`
-                   )
+                 ? say(locale, `\n\nSisa kesempatan: ${tries} dari 3. Pastikan KTP asli, terang, dan tidak terpotong.`, `\n\nTries left: ${tries} of 3. Use your original ID, in good light, nothing cut off.`)
                  : '';
          return {
             text: `❌ ${say(locale, 'Verifikasi KTP-mu belum berhasil.', 'Your ID check didn’t pass.')}${reason}${triesLine}`,
-            button:
-               tries != null && tries <= 0
-                  ? onboarding
-                  : { text: say(locale, 'Coba lagi', 'Try again'), url: idAppUrl('/id/onboarding?step=kyc') }
+            button: tries != null && tries <= 0 ? onboarding : { text: say(locale, 'Coba lagi', 'Try again'), url: idAppUrl('/id/onboarding?step=kyc') }
          };
       }
       case 'kyc_abandoned':
          return {
-            text: say(
-               locale,
-               '⏳ Verifikasi KTP-mu belum selesai. Hanya 3 menit, lanjutkan sekarang.',
-               '⏳ Your ID check isn’t finished. It takes 3 minutes, pick it up now.'
-            ),
+            text: say(locale, '⏳ Verifikasi KTP-mu belum selesai. Hanya 3 menit, lanjutkan sekarang.', '⏳ Your ID check isn’t finished. It takes 3 minutes, pick it up now.'),
             button: { text: say(locale, 'Lanjutkan', 'Continue'), url: idAppUrl('/id/onboarding?step=kyc') }
          };
       case 'income_approved':
-         return {
-            text: `✅ ${say(locale, 'Bukti penghasilanmu disetujui. Terima kasih!', 'Your proof of income is approved. Thank you!')}${nextLine}`,
-            button: next ? nextButton(next, locale) : onboarding
-         };
+         return { text: `✅ ${say(locale, 'Bukti penghasilanmu disetujui. Terima kasih!', 'Your proof of income is approved. Thank you!')}${nextLine}`, button: next ? nextButton(next, locale) : onboarding };
       case 'income_resend':
          return {
             text: `📄 ${say(locale, 'Kirim ulang bukti penghasilanmu ya.', 'Please send your proof of income again.')}\n${data.reason ?? ''}`.trim(),
@@ -419,10 +375,7 @@ export const buildIdMessage = (event: IdEvent, locale: IdLocale, data: IdEventDa
             button: join ?? onboarding
          };
       case 'call_reminder_day':
-         return {
-            text: say(locale, `⏰ Pengingat: video call kamu ${at}.`, `⏰ Reminder: your video call is ${at}.`),
-            button: join ?? onboarding
-         };
+         return { text: say(locale, `⏰ Pengingat: video call kamu ${at}.`, `⏰ Reminder: your video call is ${at}.`), button: join ?? onboarding };
       case 'call_confirm':
          return {
             text: say(
@@ -430,19 +383,10 @@ export const buildIdMessage = (event: IdEvent, locale: IdLocale, data: IdEventDa
                `⏰ Video call kamu 1 jam lagi (${at}). Ketuk ✅ Saya akan hadir dalam 30 menit, kalau tidak jadwalnya dibatalkan otomatis.`,
                `⏰ Your video call is in 1 hour (${at}). Tap ✅ I’ll be there within 30 minutes, or it’s cancelled automatically.`
             ),
-            button: data.confirmUrl
-               ? { text: say(locale, '✅ Saya akan hadir', '✅ I’ll be there'), url: data.confirmUrl }
-               : (join ?? onboarding)
+            button: data.confirmUrl ? { text: say(locale, '✅ Saya akan hadir', '✅ I’ll be there'), url: data.confirmUrl } : join ?? onboarding
          };
       case 'call_hour':
-         return {
-            text: say(
-               locale,
-               `⏰ Video call kamu kurang dari 1 jam lagi: ${at}. Siapkan KTP dan nyalakan kamera.`,
-               `⏰ Your video call starts in under an hour: ${at}. Have your ID ready, camera on.`
-            ),
-            button: join ?? onboarding
-         };
+         return { text: say(locale, `⏰ Video call kamu kurang dari 1 jam lagi: ${at}. Siapkan KTP dan nyalakan kamera.`, `⏰ Your video call starts in under an hour: ${at}. Have your ID ready, camera on.`), button: join ?? onboarding };
       case 'call_soon': {
          const m = Math.max(1, Math.round(Number(data.minutes ?? 5)));
          return {
@@ -455,23 +399,9 @@ export const buildIdMessage = (event: IdEvent, locale: IdLocale, data: IdEventDa
          };
       }
       case 'call_starting':
-         return {
-            text: say(
-               locale,
-               '👋 Video call kamu dimulai sekarang. Ketuk untuk bergabung.',
-               '👋 Your video call is starting now. Tap to join.'
-            ),
-            button: join ?? onboarding
-         };
+         return { text: say(locale, '👋 Video call kamu dimulai sekarang. Ketuk untuk bergabung.', '👋 Your video call is starting now. Tap to join.'), button: join ?? onboarding };
       case 'call_waiting':
-         return {
-            text: say(
-               locale,
-               '🙂 Kami sudah menunggumu di video call. Ketuk untuk bergabung sekarang.',
-               '🙂 We’re ready for you. Tap to join the call now.'
-            ),
-            button: join ?? onboarding
-         };
+         return { text: say(locale, '🙂 Kami sudah menunggumu di video call. Ketuk untuk bergabung sekarang.', '🙂 We’re ready for you. Tap to join the call now.'), button: join ?? onboarding };
       case 'access_approved':
          return {
             text: say(
@@ -501,49 +431,20 @@ export const buildIdMessage = (event: IdEvent, locale: IdLocale, data: IdEventDa
          };
       case 'call_no_show':
          return {
-            text: say(
-               locale,
-               '😢 Kami tidak bertemu kamu di video call. Tidak apa-apa, pilih waktu baru.',
-               '😢 We missed you on the call. No problem, pick a new time.'
-            ),
+            text: say(locale, '😢 Kami tidak bertemu kamu di video call. Tidak apa-apa, pilih waktu baru.', '😢 We missed you on the call. No problem, pick a new time.'),
             button: book
          };
       case 'call_cancelled':
-         return {
-            text: say(
-               locale,
-               '📅 Video call kamu dibatalkan. Pilih waktu baru ya.',
-               '📅 Your video call was cancelled. Please pick a new time.'
-            ),
-            button: book
-         };
+         return { text: say(locale, '📅 Video call kamu dibatalkan. Pilih waktu baru ya.', '📅 Your video call was cancelled. Please pick a new time.'), button: book };
       case 'call_released':
          return {
-            text: say(
-               locale,
-               '📅 Kamu tidak konfirmasi tepat waktu, jadi video call dibatalkan. Pilih waktu baru.',
-               '📅 You didn’t confirm in time, so the call was cancelled. Pick a new time.'
-            ),
+            text: say(locale, '📅 Kamu tidak konfirmasi tepat waktu, jadi video call dibatalkan. Pilih waktu baru.', '📅 You didn’t confirm in time, so the call was cancelled. Pick a new time.'),
             button: book
          };
       case 'no_show_corrected':
-         return {
-            text: say(
-               locale,
-               '🙏 Maaf atas kesalahan kami: kamu tercatat hadir di video call. Abaikan pesan sebelumnya.',
-               '🙏 Sorry for the mix-up: you’re recorded as attending the call. Please ignore our earlier message.'
-            ),
-            button: onboarding
-         };
+         return { text: say(locale, '🙏 Maaf atas kesalahan kami: kamu tercatat hadir di video call. Abaikan pesan sebelumnya.', '🙏 Sorry for the mix-up: you’re recorded as attending the call. Please ignore our earlier message.'), button: onboarding };
       case 'access_expired':
-         return {
-            text: say(
-               locale,
-               'Masih mau meminjam di Moodeng? Pilih waktu video call dengan tim.',
-               'Still want to borrow with Moodeng? Book a call with the team.'
-            ),
-            button: book
-         };
+         return { text: say(locale, 'Masih mau meminjam di Moodeng? Pilih waktu video call dengan tim.', 'Still want to borrow with Moodeng? Book a call with the team.'), button: book };
       case 'loan_posted':
          return {
             text: say(
@@ -574,38 +475,14 @@ export const buildIdMessage = (event: IdEvent, locale: IdLocale, data: IdEventDa
          };
       case 'cashout_walt':
          return {
-            text: say(
-               locale,
-               `💸 ${amount} dikirim ke Walt (BNB Chain). Jual USDT ke Rupiah di Walt P2P.`,
-               `💸 ${amount} sent to Walt (BNB Chain). Sell USDT for Rupiah in Walt P2P.`
-            )
+            text: say(locale, `💸 ${amount} dikirim ke Walt (BNB Chain). Jual USDT ke Rupiah di Walt P2P.`, `💸 ${amount} sent to Walt (BNB Chain). Sell USDT for Rupiah in Walt P2P.`)
          };
       case 'due_soon':
-         return {
-            text: say(
-               locale,
-               `⏰ Pembayaran ${owed} jatuh tempo${due ? ` ${due}` : ' sebentar lagi'}.`,
-               `⏰ Your ${owed} payment is due${due ? ` ${due}` : ' soon'}.`
-            ),
-            button: repay,
-            actions: repayHere
-         };
+         return { text: say(locale, `⏰ Pembayaran ${owed} jatuh tempo${due ? ` ${due}` : ' sebentar lagi'}.`, `⏰ Your ${owed} payment is due${due ? ` ${due}` : ' soon'}.`), button: repay, actions: repayHere };
       case 'due_tomorrow':
-         return {
-            text: say(
-               locale,
-               `⏰ Pembayaran ${owed} jatuh tempo besok. Bayar tepat waktu untuk menjaga skor kreditmu.`,
-               `⏰ Your ${owed} payment is due tomorrow. Pay on time to protect your credit.`
-            ),
-            button: repay,
-            actions: repayHere
-         };
+         return { text: say(locale, `⏰ Pembayaran ${owed} jatuh tempo besok. Bayar tepat waktu untuk menjaga skor kreditmu.`, `⏰ Your ${owed} payment is due tomorrow. Pay on time to protect your credit.`), button: repay, actions: repayHere };
       case 'due_today':
-         return {
-            text: say(locale, `⚠️ Pembayaran ${owed} jatuh tempo hari ini.`, `⚠️ Your ${owed} payment is due today.`),
-            button: repay,
-            actions: repayHere
-         };
+         return { text: say(locale, `⚠️ Pembayaran ${owed} jatuh tempo hari ini.`, `⚠️ Your ${owed} payment is due today.`), button: repay, actions: repayHere };
       case 'overdue':
          return {
             text: say(
@@ -618,21 +495,13 @@ export const buildIdMessage = (event: IdEvent, locale: IdLocale, data: IdEventDa
          };
       case 'repaid':
          return {
-            text: say(
-               locale,
-               `✅ Pembayaran ${owed} diterima. Terima kasih, pinjamanmu lunas!`,
-               `✅ ${owed} received. Thank you, your loan is fully repaid!`
-            ),
+            text: say(locale, `✅ Pembayaran ${owed} diterima. Terima kasih, pinjamanmu lunas!`, `✅ ${owed} received. Thank you, your loan is fully repaid!`),
             button: { text: say(locale, 'Pinjam lagi', 'Borrow again'), url: idAppUrl('/request-board') },
             actions: [applyHere, menu]
          };
       case 'request_expired':
          return {
-            text: say(
-               locale,
-               '⌛ Permintaan pinjamanmu sudah kedaluwarsa tanpa pendanaan. Kamu bisa mengajukan lagi.',
-               '⌛ Your loan request expired without funding. You can post a new one.'
-            ),
+            text: say(locale, '⌛ Permintaan pinjamanmu sudah kedaluwarsa tanpa pendanaan. Kamu bisa mengajukan lagi.', '⌛ Your loan request expired without funding. You can post a new one.'),
             button: { text: say(locale, 'Ajukan lagi', 'Request again'), url: idAppUrl('/request-board?applyLoan=1') }
          };
    }
@@ -657,10 +526,7 @@ const restRows = async <T>(path: string): Promise<T[] | null> => {
    const url = Deno.env.get('SUPABASE_URL');
    const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
    if (!url || !key) return null;
-   const res = await fetch(`${url}/rest/v1/${path}`, {
-      headers: { apikey: key, Authorization: `Bearer ${key}` },
-      signal: AbortSignal.timeout(4000)
-   });
+   const res = await fetch(`${url}/rest/v1/${path}`, { headers: { apikey: key, Authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(4000) });
    if (!res.ok) return null;
    const rows = await res.json();
    return Array.isArray(rows) ? (rows as T[]) : null;
@@ -695,9 +561,7 @@ const copyToFounder = async (user: IdRecipient, event: IdEvent, msg: IdMessage, 
             `users?id=eq.${encodeURIComponent(user.id)}&select=display_name,telegram_username`
          );
          const row = rows?.[0];
-         const name = [row?.display_name?.trim(), row?.telegram_username ? `@${row.telegram_username.replace(/^@/, '')}` : null]
-            .filter(Boolean)
-            .join(' ');
+         const name = [row?.display_name?.trim(), row?.telegram_username ? `@${row.telegram_username.replace(/^@/, '')}` : null].filter(Boolean).join(' ');
          if (name) who = name;
       }
       await sendTelegramMessage(chat, idCopyText(who, event, msg, outcome));
@@ -775,8 +639,7 @@ export const notifyIdNextStep = async (svc: Svc, userId: string, doneStep: IdSte
  * admin when blocked, or null (not on the track, or KYC approved). Fails open to null only when the
  * person isn't readable at all.
  */
-export const ID_KYC_NOT_APPROVED =
-   '⛔ KYC belum disetujui — this Indonesia-track borrower can only be approved once Didit has approved their ID (is_didit = ACTIVE).';
+export const ID_KYC_NOT_APPROVED = '⛔ KYC belum disetujui — this Indonesia-track borrower can only be approved once Didit has approved their ID (is_didit = ACTIVE).';
 export const idApprovalBlock = async (svc: Svc, userId: string | null | undefined): Promise<string | null> => {
    if (!userId) return null;
    try {
@@ -834,9 +697,7 @@ export const runIdOnboardingNudges = async (svc: Svc, now = Date.now()): Promise
          return 0;
       }
       let sent = 0;
-      for (const user of (data ?? []) as Array<
-         IdRecipient & { id: string; id_nudge_count: number | null; id_nudged_at: string | null; account_status: string | null }
-      >) {
+      for (const user of (data ?? []) as Array<IdRecipient & { id: string; id_nudge_count: number | null; id_nudged_at: string | null; account_status: string | null }>) {
          if (user.account_status && user.account_status !== 'active') continue;
          const status = await loadIdStatus(svc, user.id);
          const next = status?.next;

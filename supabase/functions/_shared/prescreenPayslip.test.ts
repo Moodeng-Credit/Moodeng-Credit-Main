@@ -1,16 +1,8 @@
 import { assertEquals } from 'jsr:@std/assert@1';
-
-import { payMonth, type Slip } from './payslipMonth.ts';
 import { addPayslips, fitsGrade, otherHalfAsk, otherHalfDue, type PrescreenPayslips } from './prescreenPayslip.ts';
+import { payMonth, type Slip } from './payslipMonth.ts';
 
-const slip = (start: string | null, end: string, net: number, gross = net): Slip => ({
-   period_start: start,
-   period_end: end,
-   net_pay: net,
-   gross_pay: gross,
-   employer: null,
-   frequency: null
-});
+const slip = (start: string | null, end: string, net: number, gross = net): Slip => ({ period_start: start, period_end: end, net_pay: net, gross_pay: gross, employer: null, frequency: null });
 const first = slip('2026-11-01', '2026-11-15', 8000, 9500);
 const second = slip('2026-11-16', '2026-11-30', 8500, 9500);
 const at = '2026-12-03T00:00:00Z';
@@ -43,24 +35,13 @@ Deno.test('a kept half loses that mark once the month is full', () => {
 Deno.test('asked once, only after a fresh ✅ with half a month', () => {
    const now = Date.parse('2026-12-03T06:00:00Z');
    const month = addPayslips(null, [first], { net_pay: 8000 }, at);
-   const row = {
-      user_id: 'u',
-      payslip_month: month,
-      team_decision: 'good',
-      team_decided_at: '2026-12-03T01:00:00Z',
-      team_rejected_at: null,
-      followup_questions: null,
-      asks: null
-   };
+   const row = { user_id: 'u', payslip_month: month, team_decision: 'good', team_decided_at: '2026-12-03T01:00:00Z', team_rejected_at: null, followup_questions: null, asks: null };
    assertEquals(otherHalfDue(row, now), true);
    assertEquals(otherHalfDue({ ...row, payslip_month: { ...month, asked_at: at } }, now), false);
    assertEquals(otherHalfDue({ ...row, payslip_month: { ...month, status: 'full' } }, now), false);
    assertEquals(otherHalfDue({ ...row, team_decision: null }, now), false);
    assertEquals(otherHalfDue({ ...row, team_decided_at: '2026-12-01T01:00:00Z' }, now), false);
-   assertEquals(
-      otherHalfDue({ ...row, followup_questions: [{ en: 'Please also send your payslip for the other cut-off, Nov 16–30.' }] }, now),
-      false
-   );
+   assertEquals(otherHalfDue({ ...row, followup_questions: [{ en: 'Please also send your payslip for the other cut-off, Nov 16–30.' }] }, now), false);
 });
 
 Deno.test('the ask names the missing cut-off when the dates are printed', () => {

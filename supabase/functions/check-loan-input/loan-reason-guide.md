@@ -108,14 +108,14 @@ All of these were funded. They must pass (`good` or `tip`).
 
 ## Worked examples
 
-| Reason                                                     | Category    | Hint                                                              | Suggestion                                                          |
-| ---------------------------------------------------------- | ----------- | ----------------------------------------------------------------- | ------------------------------------------------------------------- |
-| "Pay my electricity bill before payday on the 15th"        | good        |                                                                   |                                                                     |
-| "Allowance"                                                | tip         | Who is the allowance for, or what will it cover?                  |                                                                     |
-| "pay for bills and some emergency at home"                 | tip         | Which bills? Naming them helps lenders say yes faster.            | Paying my household bills and an emergency at home until payday.    |
-| "need money"                                               | vague       | What will the money be used for?                                  |                                                                     |
-| "I need a loan for something I need to buy okay thanks"    | vague       | What are you buying? Lenders want to know what the money is for.  |                                                                     |
-| "asdfghjkl qwerty"                                         | placeholder | This looks like random text — tell lenders what the money is for. |                                                                     |
-| "Pambayad sa kuryente at gamot ng nanay ko bago ang sahod" | not_english | Please write this in English so lenders can read it.              | Paying the electricity bill and my mother's medicine before payday. |
-| "Untuk bayar bil elektrik dan beli ubat untuk ibu saya"    | not_english | Please write this in English so lenders can read it.              | Paying the electricity bill and buying medicine for my mother.      |
-| "Bet on the basketball game this weekend"                  | not_allowed | We can't fund betting or gambling.                                |                                                                     |
+| Reason | Category | Hint | Suggestion |
+|---|---|---|---|
+| "Pay my electricity bill before payday on the 15th" | good | | |
+| "Allowance" | tip | Who is the allowance for, or what will it cover? | |
+| "pay for bills and some emergency at home" | tip | Which bills? Naming them helps lenders say yes faster. | Paying my household bills and an emergency at home until payday. |
+| "need money" | vague | What will the money be used for? | |
+| "I need a loan for something I need to buy okay thanks" | vague | What are you buying? Lenders want to know what the money is for. | |
+| "asdfghjkl qwerty" | placeholder | This looks like random text — tell lenders what the money is for. | |
+| "Pambayad sa kuryente at gamot ng nanay ko bago ang sahod" | not_english | Please write this in English so lenders can read it. | Paying the electricity bill and my mother's medicine before payday. |
+| "Untuk bayar bil elektrik dan beli ubat untuk ibu saya" | not_english | Please write this in English so lenders can read it. | Paying the electricity bill and buying medicine for my mother. |
+| "Bet on the basketball game this weekend" | not_allowed | We can't fund betting or gambling. | |

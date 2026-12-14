@@ -5,8 +5,8 @@
 // invites with upcoming calls every 5 minutes, so every way a call can move, drop or change host is
 // covered in one place. A host change is a cancel for one cofounder and a new invite for the other.
 // Switch: telegram_bot_settings `team_call_invites` ('on'; anything else = nothing sent).
+import { CALL_MINUTES_ON_CALENDAR, calendarFile, escapeText, stamp } from './callCalendar.ts';
 import { fetchAccountEmail } from './calcomSlots.ts';
-import { calendarFile, CALL_MINUTES_ON_CALENDAR, escapeText, stamp } from './callCalendar.ts';
 import { readCallSecret } from './callSecrets.ts';
 import { sendEmail } from './email.ts';
 
@@ -19,7 +19,9 @@ const OTHER: Record<string, string> = { emma: 'george', george: 'emma' };
 export type TeamCall = { userId: string; host: string; name: string; startsAt: string; joinUrl: string | null };
 export type SentInvite = { id: string; user_id: string; host: string; starts_at: string; join_url: string | null; sequence: number };
 export type InviteStep =
-   { kind: 'new'; call: TeamCall } | { kind: 'update'; invite: SentInvite; call: TeamCall } | { kind: 'cancel'; invite: SentInvite };
+   | { kind: 'new'; call: TeamCall }
+   | { kind: 'update'; invite: SentInvite; call: TeamCall }
+   | { kind: 'cancel'; invite: SentInvite };
 
 /** What to send, given the upcoming calls and the invites already out. `held` users are mid-move: left alone. */
 export const planInvites = (calls: TeamCall[], sent: SentInvite[], held: Set<string>): InviteStep[] => {
@@ -30,11 +32,9 @@ export const planInvites = (calls: TeamCall[], sent: SentInvite[], held: Set<str
       if (held.has(call.userId)) continue;
       const invite = byCall.get(`${call.host}:${call.userId}`);
       if (!invite) steps.push({ kind: 'new', call });
-      else if (Date.parse(invite.starts_at) !== Date.parse(call.startsAt) || invite.join_url !== call.joinUrl)
-         steps.push({ kind: 'update', invite, call });
+      else if (Date.parse(invite.starts_at) !== Date.parse(call.startsAt) || invite.join_url !== call.joinUrl) steps.push({ kind: 'update', invite, call });
    }
-   for (const invite of sent)
-      if (!wanted.has(`${invite.host}:${invite.user_id}`) && !held.has(invite.user_id)) steps.push({ kind: 'cancel', invite });
+   for (const invite of sent) if (!wanted.has(`${invite.host}:${invite.user_id}`) && !held.has(invite.user_id)) steps.push({ kind: 'cancel', invite });
    return steps;
 };
 
@@ -89,32 +89,11 @@ const emailInvite = async (to: string, invite: SentInvite, name: string, siteUrl
    ]
       .filter(Boolean)
       .join('\n\n');
-   const ics = buildTeamIcs({
-      id: invite.id,
-      sequence: invite.sequence,
-      startsAt: invite.starts_at,
-      joinUrl: invite.join_url,
-      title,
-      description,
-      to,
-      cancel
-   });
+   const ics = buildTeamIcs({ id: invite.id, sequence: invite.sequence, startsAt: invite.starts_at, joinUrl: invite.join_url, title, description, to, cancel });
    const subject = `${cancel ? 'Cancelled: ' : kind === 'update' ? 'Updated: ' : ''}${title}, ${bangkok(invite.starts_at)}`;
-   await sendEmail(
-      to,
-      subject,
-      cancel ? `This call is no longer with ${hostName} at this time.` : description,
-      undefined,
-      undefined,
-      undefined,
-      [
-         {
-            filename: 'invite.ics',
-            content: base64(ics),
-            content_type: `text/calendar; charset=utf-8; method=${cancel ? 'CANCEL' : 'REQUEST'}`
-         }
-      ]
-   );
+   await sendEmail(to, subject, cancel ? `This call is no longer with ${hostName} at this time.` : description, undefined, undefined, undefined, [
+      { filename: 'invite.ics', content: base64(ics), content_type: `text/calendar; charset=utf-8; method=${cancel ? 'CANCEL' : 'REQUEST'}` }
+   ]);
 };
 
 // Where a cofounder's invites go. George: the Google Calendar we check for his busy times. Emma: her
@@ -142,9 +121,7 @@ export const syncTeamInvites = async (svc: any, now: number, siteUrl: string, on
    const [calls, sent] = await Promise.all([
       svc
          .from('users')
-         .select(
-            'id, username, display_name, video_call_host, video_call_starts_at, video_call_join_url, video_call_booking_uid, loan_access_status'
-         )
+         .select('id, username, display_name, video_call_host, video_call_starts_at, video_call_join_url, video_call_booking_uid, loan_access_status')
          .in('video_call_host', Object.keys(OTHER))
          .not('video_call_booking_uid', 'is', null)
          .gt('video_call_starts_at', nowIso)
@@ -162,13 +139,7 @@ export const syncTeamInvites = async (svc: any, now: number, siteUrl: string, on
    const held = new Set<string>(rows.filter((r) => String(r.video_call_booking_uid).startsWith('moving-')).map((r) => r.id));
    const teamCalls: TeamCall[] = rows
       .filter((r) => r.loan_access_status !== 'rejected')
-      .map((r) => ({
-         userId: r.id,
-         host: r.video_call_host,
-         name: r.display_name || r.username || '',
-         startsAt: r.video_call_starts_at,
-         joinUrl: r.video_call_join_url ?? null
-      }));
+      .map((r) => ({ userId: r.id, host: r.video_call_host, name: r.display_name || r.username || '', startsAt: r.video_call_starts_at, joinUrl: r.video_call_join_url ?? null }));
 
    const addresses = new Map<string, string>();
    for (const step of planInvites(teamCalls, (sent.data ?? []) as SentInvite[], held)) {
@@ -195,7 +166,8 @@ export const syncTeamInvites = async (svc: any, now: number, siteUrl: string, on
             }
          } else {
             const before = step.invite;
-            const change = step.kind === 'cancel' ? { ended_at: nowIso } : { starts_at: step.call.startsAt, join_url: step.call.joinUrl };
+            const change =
+               step.kind === 'cancel' ? { ended_at: nowIso } : { starts_at: step.call.startsAt, join_url: step.call.joinUrl };
             const { data: claimed } = await svc
                .from('team_call_invites')
                .update({ ...change, sequence: before.sequence + 1 })

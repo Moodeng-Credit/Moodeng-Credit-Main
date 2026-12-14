@@ -1,6 +1,5 @@
 import { withToday } from './aiToday.ts';
 import { loadIncomeDefinitions, withTeamIncomeDefinitions } from './incomeDefinitions.ts';
-
 // Call brief: everything we already know about a borrower, boiled down for the host to read back in the
 // first minute of the call ("So you're an admin assistant in Binangonan, paid end of month — right?")
 // instead of reading the whole profile. Made once per person on demand and saved (call_briefs); the
@@ -52,8 +51,7 @@ const lean = (value: unknown): unknown => {
    if (value && typeof value === 'object') {
       const out: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-         if (['video', 'audio', 'photo', 'path', 'files', 'file_hashes', 'id_hashes', 'row_keys', 'ip', 'browser', 'token'].includes(k))
-            continue;
+         if (['video', 'audio', 'photo', 'path', 'files', 'file_hashes', 'id_hashes', 'row_keys', 'ip', 'browser', 'token'].includes(k)) continue;
          if (v === null || v === '' || (Array.isArray(v) && !v.length)) continue;
          out[k] = lean(v);
       }
@@ -79,38 +77,23 @@ export const makeCallBrief = async (svc: SupabaseClient, userId: string): Promis
          )
          .eq('id', userId)
          .maybeSingle(),
-      svc.from('pre_screenings').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
       svc
-         .from('booking_bot_answers')
-         .select('kind, items, fit_verdict, fit_reason, created_at')
+         .from('pre_screenings')
+         .select('*')
          .eq('user_id', userId)
          .order('created_at', { ascending: false })
-         .limit(3),
+         .limit(1)
+         .maybeSingle(),
+      svc.from('booking_bot_answers').select('kind, items, fit_verdict, fit_reason, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(3),
       svc
          .from('income_documents')
          .select('doc_type, status, verdict, ai_note, memo, extracted, flags, questions, answers, created_at')
          .eq('user_id', userId)
          .order('created_at', { ascending: false })
          .limit(3),
-      svc
-         .from('loan_access_requests')
-         .select('kind, reason, status, created_at')
-         .eq('user_id', userId)
-         .order('created_at', { ascending: false })
-         .limit(2),
-      svc
-         .from('call_screenings')
-         .select('answers, notes, red_flags, call_starts_at')
-         .eq('user_id', userId)
-         .order('updated_at', { ascending: false })
-         .limit(1)
-         .maybeSingle(),
-      svc
-         .from('loans')
-         .select('loan_amount, loan_status, repayment_status, reason, created_at')
-         .eq('borrower_user_id', userId)
-         .order('created_at', { ascending: false })
-         .limit(5),
+      svc.from('loan_access_requests').select('kind, reason, status, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(2),
+      svc.from('call_screenings').select('answers, notes, red_flags, call_starts_at').eq('user_id', userId).order('updated_at', { ascending: false }).limit(1).maybeSingle(),
+      svc.from('loans').select('loan_amount, loan_status, repayment_status, reason, created_at').eq('borrower_user_id', userId).order('created_at', { ascending: false }).limit(5),
       // The income_definitions setting (incomeDefinitions.ts).
       loadIncomeDefinitions(svc)
    ]);
@@ -125,7 +108,9 @@ export const makeCallBrief = async (svc: SupabaseClient, userId: string): Promis
    // first, so they survive the input cap. Taken out of the pre-screening row so the rest stays as before.
    const screen = screenRes.data as Record<string, unknown> | null;
    const intake = screen?.intake_result as
-      { callLines?: string[]; flags?: string[]; holds?: string[]; leftOverPhp?: number | null } | null | undefined;
+      | { callLines?: string[]; flags?: string[]; holds?: string[]; leftOverPhp?: number | null }
+      | null
+      | undefined;
    const intakeSection =
       screen?.intake_flow && intake
          ? {

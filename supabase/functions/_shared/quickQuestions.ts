@@ -18,8 +18,7 @@ export const QUICK_OPTIONS: Record<QuickQuestion, readonly string[]> = {
    dependents: ['just_me', 'kids', 'parents', 'partner', 'big_family']
 };
 
-export const isQuickQuestion = (v: unknown): v is QuickQuestion =>
-   typeof v === 'string' && (QUICK_QUESTIONS as readonly string[]).includes(v);
+export const isQuickQuestion = (v: unknown): v is QuickQuestion => typeof v === 'string' && (QUICK_QUESTIONS as readonly string[]).includes(v);
 
 /** One of that question's answers, or "rather_not". Pure. */
 export const isQuickAnswer = (question: unknown, answer: unknown) =>
@@ -69,7 +68,7 @@ export const QUICK_ANSWER_TEAM_LABEL: Record<string, string> = {
    parents: 'parents',
    partner: 'partner',
    big_family: 'whole family',
-   [RATHER_NOT]: 'rather not say'
+   [RATHER_NOT]: "rather not say"
 };
 
 /** "❓ Next payday: this week", or null when there is no (valid) quick answer. Pure. */

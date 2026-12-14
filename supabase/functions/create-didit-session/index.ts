@@ -3,10 +3,10 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { sendAdminCard } from '../_shared/adminCards.ts';
 import { postDiscord } from '../_shared/discord.ts';
-import { loadIdStatus } from '../_shared/idTrack.ts';
 import { kycTriesKeyboard } from '../_shared/kycCards.ts';
 import { getAdminChatId } from '../_shared/loanAccess.ts';
 import { KYC_TRIES, kycTriesLeft, needsPreKycGate } from '../_shared/preKycGate.ts';
+import { loadIdStatus } from '../_shared/idTrack.ts';
 
 // Creates a Didit verification session for the authenticated caller and returns
 // the hosted verification URL to redirect them to.
@@ -168,11 +168,7 @@ const alertTriesUsed = async (supabase: any, userId: string) => {
          .is('cap_alerted_at', null)
          .select('id');
       if (!claimed?.length) return;
-      const { data: u } = await supabase
-         .from('users')
-         .select('username, email, display_name, didit_decline_reason')
-         .eq('id', userId)
-         .maybeSingle();
+      const { data: u } = await supabase.from('users').select('username, email, display_name, didit_decline_reason').eq('id', userId).maybeSingle();
       const handle = u?.username ? `@${u.username}` : userId;
       const text = [
          `🪪 Out of KYC tries — ${u?.display_name || handle}`,
@@ -183,8 +179,7 @@ const alertTriesUsed = async (supabase: any, userId: string) => {
          .filter(Boolean)
          .join('\n');
       const chat = await getAdminChatId(supabase);
-      if (chat)
-         await sendAdminCard(supabase, chat, { kind: 'kyc_tries', refId: userId, text, keyboard: kycTriesKeyboard(userId, u?.username) });
+      if (chat) await sendAdminCard(supabase, chat, { kind: 'kyc_tries', refId: userId, text, keyboard: kycTriesKeyboard(userId, u?.username) });
       await postDiscord({ content: text }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
    } catch (err) {
       console.error('[create-didit-session] tries-used alert failed', err instanceof Error ? err.message : err);

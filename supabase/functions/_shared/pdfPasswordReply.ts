@@ -11,11 +11,12 @@
 // gate hides are ever tried, so a text that opens the file was hidden everywhere.
 //
 // What looks like a password: pdfPasswordShape.ts (also in SQL for the one-time scrub of what was stored before).
+
 import { askForScreenshots } from './lockedPdfAsk.ts';
 import { logMessengerContact, rememberMessengerContact } from './messengerContactLog.ts';
 import { langOf } from './messengerIncomeDocReply.ts';
-import { openMessengerTicket } from './messengerSupport.ts';
 import { HIDDEN_PAYLOAD, looksLikePasswordReply, PASSWORD_HIDDEN } from './pdfPasswordShape.ts';
+import { openMessengerTicket } from './messengerSupport.ts';
 import { getMessengerContact, messengerDisplayName } from './sendpulse.ts';
 import type { SendPulseEvent } from './sendpulseEvents.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -70,13 +71,7 @@ export async function findPasswordAsk(svc: Svc, contactId: string, now = Date.no
          .not('grade->>pdf_unlock_asked_at', 'is', null)
          .order('created_at', { ascending: false })
          .limit(3);
-      type Row = {
-         id: string;
-         name: string;
-         team_decision: string | null;
-         team_card: Card;
-         grade: { pdf_unlock_asked_at?: string | null; pdf_unlocked_at?: string | null } | null;
-      };
+      type Row = { id: string; name: string; team_decision: string | null; team_card: Card; grade: { pdf_unlock_asked_at?: string | null; pdf_unlocked_at?: string | null } | null };
       const asked = ((rows ?? []) as Row[]).find((r) => {
          const at = Date.parse(r.grade?.pdf_unlock_asked_at ?? '');
          return Number.isFinite(at) && now - at < HIDE_WINDOW_MS;
@@ -97,14 +92,7 @@ export async function findPasswordAsk(svc: Svc, contactId: string, now = Date.no
       return {
          userIds,
          prescreen: asked
-            ? {
-                 id: asked.id,
-                 name: asked.name,
-                 card: asked.team_card,
-                 tryIt,
-                 rejected: asked.team_decision === 'not_fit',
-                 unlocked: !!asked.grade?.pdf_unlocked_at
-              }
+            ? { id: asked.id, name: asked.name, card: asked.team_card, tryIt, rejected: asked.team_decision === 'not_fit', unlocked: !!asked.grade?.pdf_unlocked_at }
             : null,
          incomeDoc
       };
@@ -154,13 +142,7 @@ export async function handleHiddenPasswordReply(svc: Svc, gate: PasswordGate & {
          const { data: u } = await svc.from('users').select('preferred_locale, market').eq('id', ask.userIds[0]).maybeSingle();
          const who = u as { preferred_locale: string | null; market: string | null } | null;
          // An income document: its password box is on /documents (incomeDocPassword.ts), never the chat.
-         askedScreens = await askForScreenshots(
-            svc,
-            ask.userIds,
-            contactId,
-            langOf(who?.preferred_locale, who?.market),
-            ps ? 'chat' : 'site'
-         );
+         askedScreens = await askForScreenshots(svc, ask.userIds, contactId, langOf(who?.preferred_locale, who?.market), ps ? 'chat' : 'site');
       }
       if (ps?.card?.chat && ps.card.msg) {
          const line = ps.tryIt

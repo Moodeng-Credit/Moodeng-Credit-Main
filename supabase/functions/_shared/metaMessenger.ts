@@ -111,12 +111,7 @@ export const sendPageMessage = async (svc: Svc, psid: string, body: unknown, lab
 
 /** Sends one approved Messenger utility template to a Page-scoped id (works outside the 24h window). */
 export const sendUtilityTemplate = (svc: Svc, psid: string, t: { name: string; language?: string; params: string[] }) =>
-   sendPageMessage(
-      svc,
-      psid,
-      utilityTemplateBody(psid, { name: t.name, language: t.language ?? 'en', params: t.params }),
-      `utility ${t.name}`
-   );
+   sendPageMessage(svc, psid, utilityTemplateBody(psid, { name: t.name, language: t.language ?? 'en', params: t.params }), `utility ${t.name}`);
 
 /** The Graph body for a plain reply inside the 24h window. Pure. */
 export const textMessageBody = (psid: string, text: string) => ({
@@ -133,10 +128,7 @@ export const sendPageText = (svc: Svc, psid: string, text: string) => sendPageMe
  * Facebook name, and the text. This is how a typed code is trusted without the app secret: a forged post
  * can't make Meta return a message that was never sent. Null when Meta doesn't know the id. Never throws.
  */
-export const readPageMessage = async (
-   svc: Svc,
-   mid: string
-): Promise<{ fromId: string | null; fromName: string | null; text: string | null } | null> => {
+export const readPageMessage = async (svc: Svc, mid: string): Promise<{ fromId: string | null; fromName: string | null; text: string | null } | null> => {
    if (!/^m_[A-Za-z0-9_\-]{8,400}$/.test(mid)) return null;
    const token = await readMetaSecret(svc, 'META_PAGE_MESSAGING_TOKEN');
    if (!token) return null;
@@ -165,20 +157,9 @@ export const summarizeMetaWebhook = (body: unknown): string[] => {
       for (const lane of ['messaging', 'standby'] as const) {
          for (const ev of (entry[lane] as Array<Record<string, unknown>> | undefined) ?? []) {
             const kind =
-               (
-                  [
-                     'message',
-                     'postback',
-                     'referral',
-                     'optin',
-                     'read',
-                     'delivery',
-                     'reaction',
-                     'pass_thread_control',
-                     'take_thread_control',
-                     'request_thread_control'
-                  ] as const
-               ).find((k) => ev[k] !== undefined) ?? 'other';
+               (['message', 'postback', 'referral', 'optin', 'read', 'delivery', 'reaction', 'pass_thread_control', 'take_thread_control', 'request_thread_control'] as const).find(
+                  (k) => ev[k] !== undefined
+               ) ?? 'other';
             const msg = ev.message as { is_echo?: boolean; attachments?: unknown[]; app_id?: number } | undefined;
             const ref = (ev.referral ?? (ev.postback as { referral?: unknown } | undefined)?.referral) as { ref?: string } | undefined;
             const extra = [
@@ -190,12 +171,7 @@ export const summarizeMetaWebhook = (body: unknown): string[] => {
             out.push([lane, kind, `from=${sender.slice(0, 4)}…`, ...extra].join(' '));
          }
       }
-      if (!entry.messaging && !entry.standby)
-         out.push(
-            `other fields=${Object.keys(entry)
-               .filter((k) => k !== 'id' && k !== 'time')
-               .join(',')}`
-         );
+      if (!entry.messaging && !entry.standby) out.push(`other fields=${Object.keys(entry).filter((k) => k !== 'id' && k !== 'time').join(',')}`);
    }
    return out;
 };

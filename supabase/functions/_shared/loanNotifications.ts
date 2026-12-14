@@ -228,7 +228,9 @@ const normalizeNotificationText = (text: string) =>
 // before reopens it (messengerRewardReply.ts answers), so the due-day Messenger reminder gets through.
 const MESSENGER_PAGE_CHAT_URL = 'https://www.messenger.com/t/1148756028310286';
 export const buildMessengerReopenLine = (recipient: Pick<LoanNotificationRecipient, 'messenger_psid'>): string | null =>
-   recipient.messenger_psid ? `Want tomorrow's reminder on Messenger? Send REWARD to our Facebook Page: ${MESSENGER_PAGE_CHAT_URL}` : null;
+   recipient.messenger_psid
+      ? `Want tomorrow's reminder on Messenger? Send REWARD to our Facebook Page: ${MESSENGER_PAGE_CHAT_URL}`
+      : null;
 
 const formatLoanCount = (count: number) => `${count} ${count === 1 ? 'loan' : 'loans'}`;
 
@@ -476,9 +478,7 @@ const CONTACTS_NOTE = 'To make sure our reminders reach your inbox, add support@
 const buildPlainReminderHtml = (content: EmailContent, recipient: LoanNotificationRecipient) => {
    const rows = [
       `${escapeHtml(content.amountLabel)}: <strong>${escapeHtml(content.amountValue)}</strong>`,
-      ...content.details
-         .filter((row) => !DECORATIVE_DETAIL_LABELS.has(row.label))
-         .map((row) => `${escapeHtml(row.label)}: ${escapeHtml(row.value)}`)
+      ...content.details.filter((row) => !DECORATIVE_DETAIL_LABELS.has(row.label)).map((row) => `${escapeHtml(row.label)}: ${escapeHtml(row.value)}`)
    ];
    const paragraph = (html: string, extra = '') => `<p style="margin:0 0 16px;${extra}">${html}</p>`;
 
@@ -751,9 +751,7 @@ For help, contact support@moodeng.app`);
    return {
       subject: count === 1 ? 'Your repayment is due today' : 'Your repayments are due today',
       title: count === 1 ? 'Your loan is due today' : 'Your loans are due today',
-      intro:
-         [buildRepayRewardLine(aggregate?.reward, 'due_today'), 'You have the full day to repay.'].filter(Boolean).join(' ') ||
-         'A friendly heads-up — you have the full day to repay.',
+      intro: [buildRepayRewardLine(aggregate?.reward, 'due_today'), 'You have the full day to repay.'].filter(Boolean).join(' ') || 'A friendly heads-up — you have the full day to repay.',
       amountLabel: 'Total due',
       amountValue: totalDue,
       details: [
@@ -853,9 +851,7 @@ For help, contact support@moodeng.app`);
    return {
       subject: 'Your repayment was received',
       title: 'Your repayment was received',
-      intro: loan.fee_discount_note
-         ? `Thanks for repaying your Moodeng loan. ${loan.fee_discount_note}.`
-         : 'Thanks for repaying your Moodeng loan.',
+      intro: loan.fee_discount_note ? `Thanks for repaying your Moodeng loan. ${loan.fee_discount_note}.` : 'Thanks for repaying your Moodeng loan.',
       amountLabel: 'Amount repaid',
       amountValue: amountRepaid,
       details: [
@@ -1222,12 +1218,10 @@ For help, contact support@moodeng.app`);
 // wallet + a verifiable explorer link, mirroring what borrowers/lenders now see.
 export const buildRepaymentTeamFeedMessage = (
    loan: LoanNotificationLoan,
-   borrower:
-      | (Pick<LoanNotificationRecipient, 'username' | 'telegram_username'> & {
-           facebook_name?: string | null;
-           facebook_profile_url?: string | null;
-        })
-      | null,
+   borrower: (Pick<LoanNotificationRecipient, 'username' | 'telegram_username'> & {
+      facebook_name?: string | null;
+      facebook_profile_url?: string | null;
+   }) | null,
    lender: Pick<LoanNotificationRecipient, 'username' | 'telegram_username'> | null
 ) => {
    const handleName = (u?: { username?: string | null; telegram_username?: string | null } | null) => {

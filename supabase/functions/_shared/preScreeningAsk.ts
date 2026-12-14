@@ -16,33 +16,28 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { linkRows } from './adminCards.ts';
 import { withToday } from './aiToday.ts';
+import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { blockRows, hasLinkedFlag } from './blockForGood.ts';
-import { WALLET_ASK_START } from './businessWallet.ts';
-import { freetimeGamblingFlag } from './freetimeGambling.ts';
 import { GEMINI_MODEL } from './geminiPreScreen.ts';
-import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
-import { closedForGambling, loadGamblingRejectMode, rejectForGambling } from './incomeDocGambling.ts';
-import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { HOLD_LABEL, type HoldCode, onlyProofHolds } from './intakeEvaluate.ts';
-import { matchGambling } from './intakeInterviewSignals.ts';
-import { interviewFollowupFor, interviewGateInfoFor, interviewHelpNudges } from './intakeInterviewWire.ts';
-import {
-   intakeBlocksAutoGood,
-   intakeWallet,
-   loadIntakeGate,
-   notYetLabel,
-   PROOF_ASK_START,
-   proofAskQuestion,
-   tier1Line
-} from './intakePlacement.ts';
-// HOOK: income interview
+import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
+import { gapsForPreScreening } from './proofGaps.ts';
+import { intakeBlocksAutoGood, intakeWallet, loadIntakeGate, notYetLabel, PROOF_ASK_START, proofAskQuestion, tier1Line } from './intakePlacement.ts';
+import { WALLET_ASK_START } from './businessWallet.ts';
+import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
+import { interviewFollowupFor, interviewGateInfoFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
 import { autoBlockLinked, autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
+import { outsideMarketFlag } from './marketCountry.ts';
+import { freetimeGamblingFlag } from './freetimeGambling.ts';
+import { gamblingNotCheckedLine, gamblingRedFlag, loadGamblingMerchants, type StatementGambling } from './statementGambling.ts';
+import { closedForGambling, loadGamblingRejectMode, rejectForGambling } from './incomeDocGambling.ts';
+import { matchGambling } from './intakeInterviewSignals.ts';
 import { holdIfLinkedToNew } from './linkedHold.ts';
 import { isOnLinkedHold } from './linkedHoldGate.ts';
-import { outsideMarketFlag } from './marketCountry.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
+import { askOtherHalves, startPayslipRead } from './prescreenPayslip.ts';
 import { applyPreScreeningDecision, autoDeclineForCosts, autoRejectPreScreening, GAMBLING_NOT_FIT_BY } from './preScreeningDecision.ts';
 import {
    aiMadeEvidence,
@@ -63,7 +58,6 @@ import {
    toRoundRead,
    worse
 } from './preScreenLoop.ts';
-import { askOtherHalves, startPayslipRead } from './prescreenPayslip.ts';
 import {
    jobRedFlags,
    type MedicalRead,
@@ -74,13 +68,10 @@ import {
    photoRedFlags,
    TEAM_ONLY_FLAG
 } from './prescreenV2.ts';
-import { gapsForPreScreening } from './proofGaps.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
-import { gamblingNotCheckedLine, gamblingRedFlag, loadGamblingMerchants, type StatementGambling } from './statementGambling.ts';
 import { callTelegramApi, sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 import { MESSENGER_CHAT_URL } from './whatsappFirst.ts';
-import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
 
 export type FollowupQuestion = { team: string; en: string; local: string | null };
 type Draft = { questions: FollowupQuestion[]; card_chat: number | string; card_msg: number; by: string };
@@ -217,21 +208,14 @@ const THANKS_PARTIAL: Record<Lang, string> = {
 
 // Round 2+: makes plain that we can't go on without these (George 2026-11-29: "we make clear they need to answer").
 const INTRO_AGAIN: Record<Lang, (first: string) => string> = {
-   en: (f) =>
-      `Hi ${f}, thanks! 🙏 To continue we still need the things below. Without them we can't go ahead — please reply here (photos are OK):`,
-   fil: (f) =>
-      `Hi ${f}, salamat! 🙏 Para makapagpatuloy, kailangan pa namin ang mga nasa baba. Kung wala ang mga ito, hindi kami makakapagpatuloy — reply ka lang dito (pwede ang photos):`,
-   id: (f) =>
-      `Hai ${f}, terima kasih! 🙏 Untuk lanjut, kami masih butuh yang di bawah ini. Tanpa ini kami tidak bisa lanjut — balas di sini ya (foto boleh):`
+   en: (f) => `Hi ${f}, thanks! 🙏 To continue we still need the things below. Without them we can't go ahead — please reply here (photos are OK):`,
+   fil: (f) => `Hi ${f}, salamat! 🙏 Para makapagpatuloy, kailangan pa namin ang mga nasa baba. Kung wala ang mga ito, hindi kami makakapagpatuloy — reply ka lang dito (pwede ang photos):`,
+   id: (f) => `Hai ${f}, terima kasih! 🙏 Untuk lanjut, kami masih butuh yang di bawah ini. Tanpa ini kami tidak bisa lanjut — balas di sini ya (foto boleh):`
 };
 
 /** The Messenger message, in their language. Round 2+ says plainly that the answers are needed. Pure. */
 export const messengerText = (name: string, qs: FollowupQuestion[], lang: Lang, round = 1) =>
-   [
-      (round > 1 ? INTRO_AGAIN : INTRO)[lang](firstName(name)),
-      '',
-      ...qs.map((q, i) => `${i + 1}. ${lang !== 'en' && q.local ? q.local : q.en}`)
-   ].join('\n');
+   [(round > 1 ? INTRO_AGAIN : INTRO)[lang](firstName(name)), '', ...qs.map((q, i) => `${i + 1}. ${lang !== 'en' && q.local ? q.local : q.en}`)].join('\n');
 
 // ---- AI ---------------------------------------------------------------------------------------
 
@@ -330,10 +314,7 @@ async function geminiJson(
                role: 'user',
                parts: [
                   { text: JSON.stringify(input) },
-                  ...images.flatMap((img, i) => [
-                     { text: `Photo ${i + 1} of ${images.length}:` },
-                     { inlineData: { mimeType: img.mime, data: img.data } }
-                  ])
+                  ...images.flatMap((img, i) => [{ text: `Photo ${i + 1} of ${images.length}:` }, { inlineData: { mimeType: img.mime, data: img.data } }])
                ]
             }
          ],
@@ -416,18 +397,10 @@ async function intakeWalletAsk(svc: SupabaseClient, row: Row): Promise<FollowupQ
  * account the money came from, another person's name, too old), as questions, minus any asked before
  * (Messenger photos don't update the stored reads, so a later round's own read decides what's still missing).
  */
-async function proofGapQuestions(
-   svc: SupabaseClient,
-   row: Row,
-   market: string | null
-): Promise<Array<FollowupQuestion & { code: string }>> {
+async function proofGapQuestions(svc: SupabaseClient, row: Row, market: string | null): Promise<Array<FollowupQuestion & { code: string }>> {
    const { data } = await svc.from('pre_screenings').select('intake_reads').eq('id', row.id).maybeSingle();
    const gaps = gapsForPreScreening(
-      {
-         name: row.name,
-         intake_reads: (data as { intake_reads?: Record<string, never> | null } | null)?.intake_reads ?? null,
-         grade: row.grade as never
-      },
+      { name: row.name, intake_reads: (data as { intake_reads?: Record<string, never> | null } | null)?.intake_reads ?? null, grade: row.grade as never },
       { market }
    );
    const asked = new Set([...(row.followup_questions ?? []).map((q) => q.en), ...earlierRounds(row.asks).flatMap((r) => r.questions)]);
@@ -561,9 +534,7 @@ async function sendFollowup(
          followup_sent_by: by,
          followup_card: card,
          followup_draft: null,
-         ...(teamAsk && loop.stopped
-            ? { asks: { ...(row.asks ?? {}), _loop: { ...loop, stopped: null, evaluated_through: null } }, followup_answers: [] }
-            : {})
+         ...(teamAsk && loop.stopped ? { asks: { ...(row.asks ?? {}), _loop: { ...loop, stopped: null, evaluated_through: null } }, followup_answers: [] } : {})
       })
       .eq('id', row.id);
    const push = row.user_id
@@ -605,8 +576,7 @@ export const shouldAskAgain = (r: AnswerRead | null, goodBar: number, warnings: 
    !!r && r.answered_all && !shouldAutoGood(r, goodBar, warnings) && roundsDone + 1 < MAX_ROUNDS;
 
 const setting = async (svc: SupabaseClient, key: string) =>
-   ((await svc.from('telegram_bot_settings').select('value').eq('key', key).maybeSingle()).data as { value?: string | null } | null)
-      ?.value ?? null;
+   (((await svc.from('telegram_bot_settings').select('value').eq('key', key).maybeSingle()).data as { value?: string | null } | null)?.value ?? null);
 
 async function goodBarOf(svc: SupabaseClient, askBar: number) {
    const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'prescreen_auto_good_at').maybeSingle();
@@ -839,13 +809,9 @@ async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | st
       // gate.flow = the income questions were asked: the card keeps its 💰 Income check link.
       reply_markup: { inline_keyboard: autoGoodRows(row.id, gate.flow, row.user_id) }
    }).catch(() => undefined);
-   await sendTelegramMessage(
-      card.chat,
-      `✅ Auto good fit (pre-screen) — ${line}. ${result.summary}\nNot approved to borrow yet: that's 🔓 after their call. Tap ❌ Not a fit on the card to overrule.`,
-      {
-         replyToMessageId: card.msg
-      }
-   ).catch(() => undefined);
+   await sendTelegramMessage(card.chat, `✅ Auto good fit (pre-screen) — ${line}. ${result.summary}\nNot approved to borrow yet: that's 🔓 after their call. Tap ❌ Not a fit on the card to overrule.`, {
+      replyToMessageId: card.msg
+   }).catch(() => undefined);
    return true;
 }
 
@@ -900,13 +866,9 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
       }
       // Linked to any other bad account → blocked for good on its own (pre-screening closed by blockForGood).
       if (row.user_id && (await autoBlockLinked(svc, row.user_id))?.done === 'blocked') {
-         await sendTelegramMessage(
-            card.chat,
-            '🚫 Blocked automatically — linked to a bad account (details in the admin chat). Wrong? /unghost then /reopen',
-            {
-               replyToMessageId: card.msg
-            }
-         ).catch(() => undefined);
+         await sendTelegramMessage(card.chat, '🚫 Blocked automatically — linked to a bad account (details in the admin chat). Wrong? /unghost then /reopen', {
+            replyToMessageId: card.msg
+         }).catch(() => undefined);
          return;
       }
       // Linked to a borrower who is still new → on hold (one borrower per home): no auto ✅, the team sees why.
@@ -927,11 +889,7 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
       const fake = aiMadeEvidence(row.grade);
       const rejectMode = autoRejectMode(await setting(svc, 'prescreen_auto_reject'));
       if (fake && rejectMode !== 'off' && (await autoRejectPreScreening(svc, row, card, fake, rejectMode))) return;
-      const { data: askSetting } = await svc
-         .from('telegram_bot_settings')
-         .select('value')
-         .eq('key', 'prescreen_auto_ask_below')
-         .maybeSingle();
+      const { data: askSetting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'prescreen_auto_ask_below').maybeSingle();
       const bar = autoAskThreshold((askSetting as { value?: string | null } | null)?.value);
       // At or above the auto ✅ bar (80), holds that are only about the proof no longer wait for a person (George
       // 2026-12-02: "always auto approve over 80"). Risk holds, the interview's major flags, an interview still
@@ -970,8 +928,7 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
       }
       if (bar == null) return;
       const good = await goodBarOf(svc, bar);
-      if (row.score < good)
-         return await autoAskIfWeak(svc, id, card, { force: row.score >= bar ? `${row.score}/100 (auto ✅ needs ${good})` : undefined });
+      if (row.score < good) return await autoAskIfWeak(svc, id, card, { force: row.score >= bar ? `${row.score}/100 (auto ✅ needs ${good})` : undefined });
       const flags = await redFlags(svc, row);
       await saveAutoCheck(svc, row.id, { stage: 'grade', score: row.score, bar, flags });
       if (flags.length) {
@@ -1053,9 +1010,13 @@ export async function autoAskIfWeak(
       const why = opts.force ?? `Under ${below}/100`;
       const m = await messengerOf(svc, row.user_id);
       if (!m?.messenger_psid) {
-         await sendTelegramMessage(card.chat, `🤖 ${why}, but they have no Messenger connected — couldn’t ask more on their own.`, {
-            replyToMessageId: card.msg
-         }).catch(() => undefined);
+         await sendTelegramMessage(
+            card.chat,
+            `🤖 ${why}, but they have no Messenger connected — couldn’t ask more on their own.`,
+            {
+               replyToMessageId: card.msg
+            }
+         ).catch(() => undefined);
          return;
       }
       // HOOK income interview: for rows with the interview, its one-at-a-time questions go out instead of open ones.
@@ -1067,13 +1028,7 @@ export async function autoAskIfWeak(
          }).catch(() => undefined);
          return;
       }
-      const result = await sendFollowup(
-         svc,
-         row,
-         qs,
-         card,
-         opts.force ? 'AI (auto: ' + opts.force + ')' : 'AI (auto, under ' + below + ')'
-      );
+      const result = await sendFollowup(svc, row, qs, card, opts.force ? 'AI (auto: ' + opts.force + ')' : 'AI (auto, under ' + below + ')');
       const list = qs.flatMap((q, i) => [`${i + 1}. ${q.en}`, ...(q.local && q.local !== q.en ? [`   ${q.local}`] : [])]);
       await sendTelegramMessage(
          card.chat,
@@ -1084,7 +1039,11 @@ export async function autoAskIfWeak(
                  '',
                  'Their replies show up here for 24 hours.'
               ].join('\n')
-            : [`⚠️ ${why} — the AI tried to ask on Messenger but it failed (${result.why}). Send it yourself:`, '', result.text].join('\n'),
+            : [
+                 `⚠️ ${why} — the AI tried to ask on Messenger but it failed (${result.why}). Send it yourself:`,
+                 '',
+                 result.text
+              ].join('\n'),
          { replyToMessageId: card.msg }
       ).catch((err) => console.error('pre-screening auto-ask: post failed', err instanceof Error ? err.message : err));
    } catch (err) {
@@ -1350,13 +1309,9 @@ export const handlePreScreeningPhotos = async (
          const m = await messengerOf(svc, userId);
          await sendMessengerMessage(contactId, { text: PHOTO_THANKS[langOf(m?.preferred_locale, m?.market)] }).catch(() => undefined);
          const card = row.followup_card!;
-         await sendTelegramMessage(
-            card.chat,
-            `📷 ${row.name} sent photo(s) on Messenger — the AI reads them with the answers in a minute.`,
-            {
-               replyToMessageId: card.msg
-            }
-         ).catch(() => undefined);
+         await sendTelegramMessage(card.chat, `📷 ${row.name} sent photo(s) on Messenger — the AI reads them with the answers in a minute.`, {
+            replyToMessageId: card.msg
+         }).catch(() => undefined);
       }
       scheduleRead(row.id);
       return true;
@@ -1372,9 +1327,7 @@ const AI_MADE_SYSTEM = `You check photos a stranger sent a small lender. Was any
 async function confirmAiMade(svc: SupabaseClient, photos: string[]) {
    if (!photos.length) return false;
    try {
-      const raw = (await geminiJson(svc, AI_MADE_SYSTEM, { photos: photos.length }, 30_000, await photosInline(svc, photos))) as {
-         ai_made?: unknown;
-      };
+      const raw = (await geminiJson(svc, AI_MADE_SYSTEM, { photos: photos.length }, 30_000, await photosInline(svc, photos))) as { ai_made?: unknown };
       return raw?.ai_made === true;
    } catch {
       return false;
@@ -1481,9 +1434,7 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
                      ai_summary_before: row.grade?.summary ?? null,
                      flags_before: gradeWarnings(row.grade),
                      score_before: loop.score,
-                     proof_of_income_before: row.grade?.income
-                        ? { note: row.grade.income.note ?? null, read: row.grade.income.read ?? null }
-                        : null,
+                     proof_of_income_before: row.grade?.income ? { note: row.grade.income.note ?? null, read: row.grade.income.read ?? null } : null,
                      ...(earlierRounds(row.asks).length ? { earlier_rounds: earlierRounds(row.asks) } : {}),
                      their_replies: texts,
                      photos_sent: photos.length,
@@ -1509,17 +1460,12 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
       };
       if (read) {
          const extras = [
-            read.desperate !== 'none'
-               ? `😰 ${read.desperate === 'clear' ? 'Clearly desperate' : 'A bit desperate'}${read.desperate_why ? `: ${read.desperate_why}` : ''}`
-               : null,
+            read.desperate !== 'none' ? `😰 ${read.desperate === 'clear' ? 'Clearly desperate' : 'A bit desperate'}${read.desperate_why ? `: ${read.desperate_why}` : ''}` : null,
             read.missing.length ? `Still missing: ${read.missing.join('; ')}` : null
          ].filter(Boolean);
          await sendTelegramMessage(
             card.chat,
-            [
-               `🤖 Round ${round}${photos.length ? ` (${texts.length} message${texts.length === 1 ? '' : 's'} + ${photos.length} photo${photos.length === 1 ? '' : 's'})` : ''}: ${read.read ?? ''}${read.score != null ? ` · now ${read.score}/100` : ''}`,
-               ...extras
-            ].join('\n'),
+            [`🤖 Round ${round}${photos.length ? ` (${texts.length} message${texts.length === 1 ? '' : 's'} + ${photos.length} photo${photos.length === 1 ? '' : 's'})` : ''}: ${read.read ?? ''}${read.score != null ? ` · now ${read.score}/100` : ''}`, ...extras].join('\n'),
             { replyToMessageId: card.msg }
          ).catch(() => undefined);
       }
@@ -1528,16 +1474,7 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
       // A photo plainly made by an AI image generator → ❌.
       if (read?.ai_made && rejectMode !== 'off' && (await confirmAiMade(svc, photos))) {
          await saveLoop(svc, row, seenLoop);
-         if (
-            await autoRejectPreScreening(
-               svc,
-               row,
-               card,
-               `sent an AI-made photo on Messenger${read.ai_made_why ? ` (${read.ai_made_why})` : ''}`,
-               rejectMode
-            )
-         )
-            return { done: 'rejected' };
+         if (await autoRejectPreScreening(svc, row, card, `sent an AI-made photo on Messenger${read.ai_made_why ? ` (${read.ai_made_why})` : ''}`, rejectMode)) return { done: 'rejected' };
       }
 
       // Auto ✅: everything answered, at the bar, ⚠️ cleared, no red flags.
@@ -1549,16 +1486,7 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
          await saveAutoCheck(svc, row.id, { stage: 'answers', score: read.score!, bar: goodBar, flags });
          if (!flags.length) {
             await saveLoop(svc, row, { ...seenLoop, score: read.score! });
-            if (
-               await autoGood(
-                  svc,
-                  row,
-                  card,
-                  `AI (${read.score}/100 after Messenger answers)`,
-                  `${read.score}/100 after their answers (needs ${goodBar}), no red flags`
-               )
-            )
-               return { done: 'good' };
+            if (await autoGood(svc, row, card, `AI (${read.score}/100 after Messenger answers)`, `${read.score}/100 after their answers (needs ${goodBar}), no red flags`)) return { done: 'good' };
          } else {
             await sendTelegramMessage(card.chat, redFlagNote(read.score!, flags, ' after their answers'), {
                replyToMessageId: card.msg,
@@ -1570,7 +1498,7 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
       }
 
       // Round still open (not everything answered, wait not over): keep waiting for more.
-      if (!read?.answered_all && !opts.closing) {
+      if (!(read?.answered_all) && !opts.closing) {
          await saveLoop(svc, row, read ? await thankOnce(svc, row, contactId, seenLoop, false) : seenLoop);
          return { done: 'waiting' };
       }
@@ -1589,9 +1517,7 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
       }
       const handedOver = read ? await thankOnce(svc, row, contactId, closed, read.answered_all) : closed;
       await saveLoop(svc, row, { ...handedOver, stopped: step.why });
-      await sendTelegramMessage(card.chat, `👤 ${step.why} — your call: ✅ or ❌ on the card.`, { replyToMessageId: card.msg }).catch(
-         () => undefined
-      );
+      await sendTelegramMessage(card.chat, `👤 ${step.why} — your call: ✅ or ❌ on the card.`, { replyToMessageId: card.msg }).catch(() => undefined);
       return { done: 'team' };
    } catch (err) {
       console.error('pre-screening loop failed', err instanceof Error ? err.message : err);
@@ -1653,17 +1579,8 @@ async function askAgain(
    await sendTelegramMessage(
       card.chat,
       result.ok
-         ? [
-              `🤖 ${why}, so the AI asked round ${n} on Messenger:`,
-              ...list,
-              '',
-              `Next check in about 2½ hours (their daytime). Two rounds without good answers + 50 or under (or clearly desperate) = auto ❌.`
-           ].join('\n')
-         : [
-              `⚠️ ${why} — round ${n} didn’t go through on Messenger (${result.why}), so it’s your call now. Their message would have been:`,
-              '',
-              result.text
-           ].join('\n'),
+         ? [`🤖 ${why}, so the AI asked round ${n} on Messenger:`, ...list, '', `Next check in about 2½ hours (their daytime). Two rounds without good answers + 50 or under (or clearly desperate) = auto ❌.`].join('\n')
+         : [`⚠️ ${why} — round ${n} didn’t go through on Messenger (${result.why}), so it’s your call now. Their message would have been:`, '', result.text].join('\n'),
       { replyToMessageId: card.msg }
    ).catch(() => undefined);
    return true;
@@ -1805,8 +1722,7 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
    const rows = dry ? all : all.filter((x) => !autoDeclineDue(x, now));
 
    // 0a) ✅ with half a month of pay: asked once for the other payslip (prescreenPayslip.ts; switch off = none).
-   if (borrowerDaytime(now))
-      out.other_half = (await askOtherHalves(svc, { dry, now })).map((x) => `${x.id}: ${x.sent ? 'asked' : (x.why ?? 'not sent')}`);
+   if (borrowerDaytime(now)) out.other_half = (await askOtherHalves(svc, { dry, now })).map((x) => `${x.id}: ${x.sent ? 'asked' : (x.why ?? 'not sent')}`);
 
    // 1) Nudge them on Messenger.
    if (borrowerDaytime(now)) {
@@ -1847,25 +1763,26 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
    }
 
    const runLoop = async () => {
-      // 0b) The follow-up loop: a round whose daytime wait is over is closed (no / bad answers count against
-      //     them → next round, ❌ or the team); replies the 75-s read missed are read now.
-      // At most 3 AI reads and ~70 s per run (the call has 150 s); the rest wait for the next run.
-      let reads = 0;
-      const started = Date.now();
-      for (const r of rows.filter((x) => loopActive(x, now))) {
-         if (reads >= 3 || Date.now() - started > 70_000) break;
-         const loop = loopOf(r.asks, r.score);
-         const closing = borrowerDaytime(now) && roundExpired(r.followup_sent_at, now);
-         const late = readyToRead(r.followup_answers, loop.evaluated_through, now - 9 * 60_000);
-         if (!closing && !late) continue;
-         if (dry) {
-            out.loop.push(`${r.name}: ${closing ? 'close round' : 'read replies'}`);
-            continue;
-         }
-         reads++;
-         const res = await evaluateFollowup(svc, r.id, { closing, now });
-         out.loop.push(`${r.name}: ${res.done}`);
+   // 0b) The follow-up loop: a round whose daytime wait is over is closed (no / bad answers count against
+   //     them → next round, ❌ or the team); replies the 75-s read missed are read now.
+   // At most 3 AI reads and ~70 s per run (the call has 150 s); the rest wait for the next run.
+   let reads = 0;
+   const started = Date.now();
+   for (const r of rows.filter((x) => loopActive(x, now))) {
+      if (reads >= 3 || Date.now() - started > 70_000) break;
+      const loop = loopOf(r.asks, r.score);
+      const closing = borrowerDaytime(now) && roundExpired(r.followup_sent_at, now);
+      const late = readyToRead(r.followup_answers, loop.evaluated_through, now - 9 * 60_000);
+      if (!closing && !late) continue;
+      if (dry) {
+         out.loop.push(`${r.name}: ${closing ? 'close round' : 'read replies'}`);
+         continue;
       }
+      reads++;
+      const res = await evaluateFollowup(svc, r.id, { closing, now });
+      out.loop.push(`${r.name}: ${res.done}`);
+   }
+
    };
 
    // 2) Remind the team about cards still without ✅/❌.

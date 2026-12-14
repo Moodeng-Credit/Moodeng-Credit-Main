@@ -36,7 +36,14 @@ type Svc = any;
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
 
 export type IntakeReason =
-   'opted_in' | 'prescreen_open' | 'prescreen_skipped' | 'prescreen_recent' | 'docs' | 'payslip_screenshot' | 'loan_requested' | 'unasked';
+   | 'opted_in'
+   | 'prescreen_open'
+   | 'prescreen_skipped'
+   | 'prescreen_recent'
+   | 'docs'
+   | 'payslip_screenshot'
+   | 'loan_requested'
+   | 'unasked';
 
 const DAY = 86_400_000;
 const NOTE = 'Sent on Messenger';
@@ -65,10 +72,7 @@ const BACK_TO_APP: Record<Lang, string> = {
  * The 7-day wait and the way-back line apply only then (switch off = the 24-hour rule and today's reply).
  */
 export const proofRequiredFrom = (rows: Array<{ key: string; value: string | null }> | null | undefined) => {
-   const v = (k: string) =>
-      String(rows?.find((r) => r.key === k)?.value ?? '')
-         .trim()
-         .toLowerCase();
+   const v = (k: string) => String(rows?.find((r) => r.key === k)?.value ?? '').trim().toLowerCase();
    return v('statement_required') === 'on' && v('proof_required') !== 'off';
 };
 const proofRequiredOn = async (svc: Svc): Promise<boolean> => {
@@ -166,12 +170,7 @@ export async function photoIntakeReason(svc: Svc, userId: string, now = Date.now
          .select('id', { count: 'exact', head: true })
          .eq('user_id', userId)
          .gte('created_at', ps.created_at);
-      const reason = prescreenReason(
-         ps,
-         count ?? 0,
-         now,
-         ps.status === 'open' && ps.intake_flow ? await proofRequiredOn(svc).catch(() => false) : false
-      );
+      const reason = prescreenReason(ps, count ?? 0, now, ps.status === 'open' && ps.intake_flow ? await proofRequiredOn(svc).catch(() => false) : false);
       if (reason) return reason;
    }
 
@@ -205,12 +204,7 @@ export async function readUnaskedPhotos(svc: Svc, userId: string): Promise<boole
       svc.from('telegram_bot_settings').select('value').eq('key', 'messenger_photo_read_all').maybeSingle(),
       svc.from('users').select('user_role').eq('id', userId).maybeSingle()
    ]);
-   if (
-      String((sw as { value?: string } | null)?.value ?? 'on')
-         .trim()
-         .toLowerCase() === 'off'
-   )
-      return false;
+   if (String((sw as { value?: string } | null)?.value ?? 'on').trim().toLowerCase() === 'off') return false;
    return Boolean(user) && (user as { user_role?: string }).user_role !== 'lender';
 }
 
@@ -277,8 +271,7 @@ export async function downloadProof(url: string): Promise<{ bytes: Uint8Array; m
    }
 }
 
-const extOf = (mime: string) =>
-   mime === 'application/pdf' ? 'pdf' : mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg';
+const extOf = (mime: string) => (mime === 'application/pdf' ? 'pdf' : mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg');
 
 const startCheck = (docId: string) => {
    const base = Deno.env.get('SUPABASE_URL') ?? '';
@@ -345,7 +338,11 @@ export async function intakeMessengerPhotos(
       docId = recent.id;
       total = files.length;
    } else {
-      const { data: row, error } = await svc.from('income_documents').insert({ user_id: userId, files: saved, note }).select('id').single();
+      const { data: row, error } = await svc
+         .from('income_documents')
+         .insert({ user_id: userId, files: saved, note })
+         .select('id')
+         .single();
       if (error || !row) throw new Error(error?.message ?? 'insert failed');
       docId = row.id;
       total = saved.length;
@@ -358,17 +355,15 @@ export async function intakeMessengerPhotos(
    const { data: user } = await svc.from('users').select('preferred_locale, market').eq('id', userId).maybeSingle();
    const lang = langOf(user?.preferred_locale, user?.market) as Lang;
    const kind = saved.some((f) => f.mime === 'application/pdf') ? 'file' : 'photo';
-   const { data: open } = !(await proofRequiredOn(svc).catch(() => false))
-      ? { data: null }
-      : await svc
-           .from('pre_screenings')
-           .select('id')
-           .eq('user_id', userId)
-           .eq('status', 'open')
-           .eq('intake_flow', true)
-           .gte('created_at', new Date(Date.now() - 7 * DAY).toISOString())
-           .limit(1)
-           .maybeSingle();
+   const { data: open } = !(await proofRequiredOn(svc).catch(() => false)) ? { data: null } : await svc
+      .from('pre_screenings')
+      .select('id')
+      .eq('user_id', userId)
+      .eq('status', 'open')
+      .eq('intake_flow', true)
+      .gte('created_at', new Date(Date.now() - 7 * DAY).toISOString())
+      .limit(1)
+      .maybeSingle();
    const sent = await sendMessengerMessage(contactId, { text: photoReply(lang, total, kind, Boolean(open)) });
    if (!sent.ok) console.error('messenger photo intake: reply failed', sent.reason);
 

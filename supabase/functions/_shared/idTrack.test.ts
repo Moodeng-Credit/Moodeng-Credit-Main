@@ -1,16 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import {
-   buildIdMessage,
-   formatIdTime,
-   idApprovalBlock,
-   idCopyText,
-   idFlag,
-   idLocaleOf,
-   idStepUrl,
-   sendIdTelegramTo,
-   stepsLeft
-} from './idTrack.ts';
+import { buildIdMessage, formatIdTime, idApprovalBlock, idCopyText, idFlag, idLocaleOf, idStepUrl, sendIdTelegramTo, stepsLeft } from './idTrack.ts';
 
 Deno.test('step done names the next step and links to it', () => {
    const msg = buildIdMessage('step_done', 'id', { doneStep: 'whatsapp', next: 'facebook' });
@@ -34,20 +24,14 @@ Deno.test('funded points to the Walt cash-out', () => {
 Deno.test('call times are shown in WIB', () => {
    // 07:00 UTC = 14:00 in Jakarta.
    assertStringIncludes(formatIdTime('2026-11-08T07:00:00Z', 'id'), '14:00 WIB');
-   assertStringIncludes(
-      buildIdMessage('call_booked', 'id', { callAt: '2026-11-08T07:00:00Z', joinUrl: 'https://zoom.us/j/1' }).text,
-      '14:00 WIB'
-   );
+   assertStringIncludes(buildIdMessage('call_booked', 'id', { callAt: '2026-11-08T07:00:00Z', joinUrl: 'https://zoom.us/j/1' }).text, '14:00 WIB');
 });
 
 Deno.test('next-step urls and counters', () => {
    assertEquals(idStepUrl('apply'), 'https://moodeng.app/request-board');
    assertEquals(idStepUrl('waiting'), 'https://moodeng.app/id/onboarding');
    assertEquals(
-      stepsLeft({
-         market: 'ID',
-         steps: { telegram: true, whatsapp: true, facebook: false, about: false, income: false, kyc: false, walt: false, call: false }
-      }),
+      stepsLeft({ market: 'ID', steps: { telegram: true, whatsapp: true, facebook: false, about: false, income: false, kyc: false, walt: false, call: false } }),
       6
    );
    assertEquals(idFlag('ID'), '🇮🇩 ');
@@ -70,18 +54,9 @@ Deno.test('approval is blocked for an Indonesian until KYC is approved', async (
 });
 
 Deno.test('rupiah-pegged loans lead with the rupiah owed', () => {
-   assertStringIncludes(
-      buildIdMessage('due_today', 'id', { amount: 6.08, amountIdr: 110000 }).text,
-      'Pembayaran Rp 110.000 (≈ $6.08) jatuh tempo hari ini'
-   );
-   assertStringIncludes(
-      buildIdMessage('overdue', 'en', { amount: 4, amountIdr: 72000, lateBy: '2 days' }).text,
-      'Your Rp 72.000 (≈ $4) payment is overdue'
-   );
-   assertStringIncludes(
-      buildIdMessage('repaid', 'id', { amount: 6.1, amountIdr: 110000 }).text,
-      'Pembayaran Rp 110.000 (≈ $6.10) diterima'
-   );
+   assertStringIncludes(buildIdMessage('due_today', 'id', { amount: 6.08, amountIdr: 110000 }).text, 'Pembayaran Rp 110.000 (≈ $6.08) jatuh tempo hari ini');
+   assertStringIncludes(buildIdMessage('overdue', 'en', { amount: 4, amountIdr: 72000, lateBy: '2 days' }).text, 'Your Rp 72.000 (≈ $4) payment is overdue');
+   assertStringIncludes(buildIdMessage('repaid', 'id', { amount: 6.1, amountIdr: 110000 }).text, 'Pembayaran Rp 110.000 (≈ $6.10) diterima');
    assertStringIncludes(buildIdMessage('due_tomorrow', 'id', { amount: 10, amountIdr: null }).text, 'Pembayaran $10 jatuh tempo besok');
 });
 

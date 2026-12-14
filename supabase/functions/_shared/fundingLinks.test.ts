@@ -13,14 +13,8 @@ const link: FundingLink = {
 };
 
 Deno.test('line: who, standing, loans, owed, what they share', () => {
-   assertEquals(
-      fundingLinkLine(link),
-      '@firstacct (First Person) · approved · 1 loan · owes $16.50 — same WhatsApp number, same phone/device'
-   );
-   assertEquals(
-      fundingLinkLine({ ...link, username: null, name: null, status: null, loans: 2, owed: 0 }),
-      'aaaaaaaa · none · 2 loans — same WhatsApp number, same phone/device'
-   );
+   assertEquals(fundingLinkLine(link), '@firstacct (First Person) · approved · 1 loan · owes $16.50 — same WhatsApp number, same phone/device');
+   assertEquals(fundingLinkLine({ ...link, username: null, name: null, status: null, loans: 2, owed: 0 }), 'aaaaaaaa · none · 2 loans — same WhatsApp number, same phone/device');
 });
 
 Deno.test('note: empty when clean, loud when linked, says so when the check failed', () => {

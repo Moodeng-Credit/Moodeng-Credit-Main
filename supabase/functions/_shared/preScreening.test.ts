@@ -1,8 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { aboutYouFrom, buildGrade, carriedPdfRead, lockedPdfFacts, lockedPdfState, otherNamesFrom, verdictFor } from './preScreening.ts';
-import { combineReads } from './preScreening.ts';
-import { borrowerLine, confirmText, parsePreScreeningCallback, parseReasonPrompt, reasonFromConfirm } from './preScreeningDecision.ts';
 
 const QUESTIONS = [
    { id: 'work', text: 'Job?' },
@@ -139,6 +137,8 @@ Deno.test('pre-screening: no proof of income sent = no income part', () => {
    assertEquals(grade.flags, []);
 });
 
+import { borrowerLine, confirmText, parsePreScreeningCallback, parseReasonPrompt, reasonFromConfirm } from './preScreeningDecision.ts';
+
 Deno.test('pre-screening: decision buttons parse, and nothing else does', () => {
    const id = '0df3967b-1633-48ed-a5a6-17df9940e020';
    assertEquals(parsePreScreeningCallback(`ps:good:${id}`), { step: 'good', id, reason: null });
@@ -152,6 +152,8 @@ Deno.test('pre-screening: decision buttons parse, and nothing else does', () => 
    assertEquals(parsePreScreeningCallback(`ps:ox:${id}`), { step: 'ox', id, reason: null });
    assertEquals(parsePreScreeningCallback(undefined), null);
 });
+
+import { combineReads } from './preScreening.ts';
 
 Deno.test('pre-screening: 3 reads are averaged per answer, flags merged without repeats', () => {
    const out = combineReads([
@@ -220,17 +222,12 @@ Deno.test('aboutYouFrom: the sign-up card answers for the story check', () => {
 Deno.test('card links: Watch the answers always, Income check only when the income questions were asked', async () => {
    const { autoGoodRows, autoNotFitRows, preScreeningLinkRows } = await import('./preScreening.ts');
    const id = '00000000-0000-0000-0000-000000000001';
-   const urls = (rows: Array<Array<{ text: string; url?: string }>>) =>
-      rows
-         .flat()
-         .filter((b) => b.url)
-         .map((b) => `${b.text} ${b.url}`);
+   const urls = (rows: Array<Array<{ text: string; url?: string }>>) => rows.flat().filter((b) => b.url).map((b) => `${b.text} ${b.url}`);
    const watch = `https://moodeng.app/admin/pre-screening?screen=${id}`;
    const check = `💰 Income check https://moodeng.app/admin/income-checks/${id}`;
    for (const rows of [preScreeningLinkRows(id, true), autoGoodRows(id, true), autoNotFitRows(id, true)]) {
       const list = urls(rows as Array<Array<{ text: string; url?: string }>>);
-      if (list.length !== 2 || !list[0].endsWith(watch) || list[1] !== check)
-         throw new Error(`both links expected, got ${JSON.stringify(list)}`);
+      if (list.length !== 2 || !list[0].endsWith(watch) || list[1] !== check) throw new Error(`both links expected, got ${JSON.stringify(list)}`);
    }
    for (const rows of [preScreeningLinkRows(id), autoGoodRows(id), autoNotFitRows(id, false)]) {
       const list = urls(rows as Array<Array<{ text: string; url?: string }>>);
@@ -248,19 +245,14 @@ Deno.test('card links: 👤 Open profile once they have an account, kept on the 
    const id = '00000000-0000-0000-0000-000000000001';
    const user = '00000000-0000-4000-8000-0000000000aa';
    const profile = { text: '👤 Open profile', url: `https://moodeng.app/admin/user/${user}` };
-   assertEquals(preScreeningLinkRows(id, false, user), [
-      [{ text: '▶️ Watch the answers', url: `https://moodeng.app/admin/pre-screening?screen=${id}` }, profile]
-   ]);
+   assertEquals(preScreeningLinkRows(id, false, user), [[{ text: '▶️ Watch the answers', url: `https://moodeng.app/admin/pre-screening?screen=${id}` }, profile]]);
    assertEquals(autoGoodRows(id, true, user)[1][1], profile);
    assertEquals(autoGoodRows(id, true, user).length, 3);
    // The long auto ❌ link stays alone; the profile button sits beside the short 💰 Income check, or on its own row.
    assertEquals(autoNotFitRows(id, true, user)[1][1], profile);
    assertEquals(autoNotFitRows(id, false, user)[1], [profile]);
    for (const rows of [preScreeningLinkRows(id, true, null), autoGoodRows(id, true), autoNotFitRows(id, false, undefined)]) {
-      assertEquals(
-         rows.flat().some((b) => b.text === '👤 Open profile'),
-         false
-      );
+      assertEquals(rows.flat().some((b) => b.text === '👤 Open profile'), false);
    }
 });
 
@@ -290,11 +282,7 @@ Deno.test('lockedPdfState: a re-grade after it was opened (read on the row) → 
 });
 
 Deno.test('lockedPdfState: the published-rule password still wins and says "standard"', () => {
-   const s = lockedPdfState(
-      { passwords: { 'statement.pdf': 'rule' }, stillLocked: [], unlock: 'standard' },
-      { 'statement.pdf': 'typed' },
-      false
-   );
+   const s = lockedPdfState({ passwords: { 'statement.pdf': 'rule' }, stillLocked: [], unlock: 'standard' }, { 'statement.pdf': 'typed' }, false);
    assertEquals([s.locked, s.how, s.passwords], [false, 'standard', { 'statement.pdf': 'rule' }]);
 });
 
@@ -325,10 +313,7 @@ Deno.test('carriedPdfRead: only a readable read that the typed password got', ()
    const base = { overall: 80, verdict: 'good' as const, summary: '', unheard: 0, answers: [] };
    assertEquals(carriedPdfRead({ ...base, income, pdf_unlocked_at: '2026-11-30T13:15:15Z' } as never)?.monthly_in, 30000);
    assertEquals(carriedPdfRead({ ...base, income } as never), null);
-   assertEquals(
-      carriedPdfRead({ ...base, income: { ...income, read: { ...OPENED_READ, readable: false } }, pdf_unlocked_at: 'x' } as never),
-      null
-   );
+   assertEquals(carriedPdfRead({ ...base, income: { ...income, read: { ...OPENED_READ, readable: false } }, pdf_unlocked_at: 'x' } as never), null);
    assertEquals(carriedPdfRead(null), null);
 });
 

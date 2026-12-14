@@ -94,39 +94,17 @@ export async function loadPasswordAccount(svc: SupabaseClient, userId: string | 
    if (!userId) return null;
    try {
       const [{ data: kyc }, { data: ps }, { data: user }, auth, { data: dob }] = await Promise.all([
-         svc
-            .from('kyc_identities')
-            .select('full_name')
-            .eq('user_id', userId)
-            .not('full_name', 'is', null)
-            .order('session_created_at', { ascending: false })
-            .limit(1)
-            .maybeSingle(),
+         svc.from('kyc_identities').select('full_name').eq('user_id', userId).not('full_name', 'is', null).order('session_created_at', { ascending: false }).limit(1).maybeSingle(),
          svc.from('pre_screenings').select('name').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
          svc.from('users').select('whatsapp_number, viber_number').eq('id', userId).maybeSingle(),
-         svc.auth.admin.getUserById(userId).then(
-            (r) => r.data?.user ?? null,
-            () => null
-         ),
-         svc
-            .from('kyc_identities')
-            .select('date_of_birth')
-            .eq('user_id', userId)
-            .ilike('session_status', 'approved')
-            .not('date_of_birth', 'is', null)
-            .order('session_created_at', { ascending: false })
-            .limit(1)
-            .maybeSingle()
+         svc.auth.admin.getUserById(userId).then((r) => r.data?.user ?? null, () => null),
+         svc.from('kyc_identities').select('date_of_birth').eq('user_id', userId).ilike('session_status', 'approved').not('date_of_birth', 'is', null).order('session_created_at', { ascending: false }).limit(1).maybeSingle()
       ]);
       const u: Record<string, unknown> = { ...((user ?? {}) as Record<string, unknown>), phone: auth?.phone ?? null };
       const kycName = (kyc as { full_name?: string | null } | null)?.full_name;
       const psName = (ps as { name?: string | null } | null)?.name;
-      const names = [kycName, psName && psName.trim().split(/\s+/).length >= 2 ? psName : null].filter(
-         (n): n is string => typeof n === 'string' && n.trim().length > 1
-      );
-      const phones = ['phone', 'whatsapp_number', 'viber_number']
-         .map((k) => u[k])
-         .filter((p): p is string => typeof p === 'string' && p.length > 0);
+      const names = [kycName, psName && psName.trim().split(/\s+/).length >= 2 ? psName : null].filter((n): n is string => typeof n === 'string' && n.trim().length > 1);
+      const phones = ['phone', 'whatsapp_number', 'viber_number'].map((k) => u[k]).filter((p): p is string => typeof p === 'string' && p.length > 0);
       return { names, phones, birthdate: (dob as { date_of_birth?: string | null } | null)?.date_of_birth ?? null };
    } catch {
       return null;

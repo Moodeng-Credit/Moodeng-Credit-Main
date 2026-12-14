@@ -2,12 +2,12 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { markZoomSeen } from '../_shared/attendance.ts';
-import { alertCallCheck, checkCallForm } from '../_shared/callFormCheck.ts';
-import { summarizeCallTranscript } from '../_shared/callRiskSummary.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { BORROWER_COLUMNS, type BorrowerRow, getAdminChatId, who } from '../_shared/loanAccess.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { formatCallTimeForTeam } from '../_shared/videoCall.ts';
+import { alertCallCheck, checkCallForm } from '../_shared/callFormCheck.ts';
+import { summarizeCallTranscript } from '../_shared/callRiskSummary.ts';
 import {
    classifyParticipant,
    classifyTranscriptEvent,
@@ -81,10 +81,7 @@ const saveTranscript = async (svc: any, host: string, event: TranscriptEvent) =>
       .eq('video_call_meeting_id', event.meetingId)
       .gt('video_call_starts_at', new Date(atMs - 4 * 60 * 60 * 1000).toISOString())
       .lt('video_call_starts_at', new Date(atMs + 4 * 60 * 60 * 1000).toISOString());
-   const booking = pickBooking(
-      (rows ?? []) as Array<{ id: string; video_call_starts_at: string | null; video_call_host: string | null }>,
-      atMs
-   );
+   const booking = pickBooking((rows ?? []) as Array<{ id: string; video_call_starts_at: string | null; video_call_host: string | null }>, atMs);
 
    const { data: saved, error } = await svc
       .from('call_transcripts')
@@ -105,9 +102,7 @@ const saveTranscript = async (svc: any, host: string, event: TranscriptEvent) =>
       console.error('zoom-webhook: saving transcript failed', error.message);
       return;
    }
-   console.log(
-      `zoom-webhook: transcript saved for meeting ${event.meetingId} → ${booking ? `borrower ${booking.id.slice(0, 8)}` : 'no matching booking'}`
-   );
+   console.log(`zoom-webhook: transcript saved for meeting ${event.meetingId} → ${booking ? `borrower ${booking.id.slice(0, 8)}` : 'no matching booking'}`);
    if (!saved?.id) return;
    // Both AI passes at once (each can take a minute, and this runs on the edge function's clock), then one
    // team alert with the form check and the risk level.
@@ -118,7 +113,7 @@ const saveTranscript = async (svc: any, host: string, event: TranscriptEvent) =>
 serve(async (req) => {
    if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
    const host = (new URL(req.url).searchParams.get('host') ?? '').toLowerCase();
-   const secret = HOSTS.has(host) ? (Deno.env.get(`ZOOM_WEBHOOK_SECRET_${host.toUpperCase()}`) ?? '') : '';
+   const secret = HOSTS.has(host) ? Deno.env.get(`ZOOM_WEBHOOK_SECRET_${host.toUpperCase()}`) ?? '' : '';
    if (!secret || !SUPABASE_URL || !SERVICE_KEY) return json({ error: 'not_configured' }, 404);
 
    const raw = await req.text();
@@ -161,7 +156,9 @@ serve(async (req) => {
    const atMs = Date.parse(event.at);
    const { data: rows, error } = await svc
       .from('users')
-      .select(`${BORROWER_COLUMNS}, video_call_host, video_call_timezone, video_call_join_url, video_call_arrived_at, video_call_joined_at`)
+      .select(
+         `${BORROWER_COLUMNS}, video_call_host, video_call_timezone, video_call_join_url, video_call_arrived_at, video_call_joined_at`
+      )
       .eq('video_call_meeting_id', event.meetingId)
       .gt('video_call_starts_at', new Date(atMs - 4 * 60 * 60 * 1000).toISOString())
       .lt('video_call_starts_at', new Date(atMs + 4 * 60 * 60 * 1000).toISOString());

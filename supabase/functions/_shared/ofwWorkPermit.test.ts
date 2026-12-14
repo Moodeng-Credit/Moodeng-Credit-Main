@@ -3,15 +3,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 import { capForPermit, cleanPlan, fallbackPlan, permitProblem, planQuestions, WORK_PERMIT_QUESTION } from './prescreenV2.ts';
 
 Deno.test('OFW workers abroad get the ofw_worker plan; family of an OFW and helpers at home do not', () => {
-   for (const job of [
-      'Domestic helper',
-      'DH in HK',
-      'helper in Hong Kong',
-      'OFW caregiver Taiwan',
-      'Kasambahay sa Dubai',
-      'FDH Singapore',
-      'nanny abroad'
-   ])
+   for (const job of ['Domestic helper', 'DH in HK', 'helper in Hong Kong', 'OFW caregiver Taiwan', 'Kasambahay sa Dubai', 'FDH Singapore', 'nanny abroad'])
       assertEquals(fallbackPlan(job).category, 'ofw_worker', job);
    assertEquals(fallbackPlan('kasambahay').category, 'household');
    assert(fallbackPlan('helper').category !== 'ofw_worker');

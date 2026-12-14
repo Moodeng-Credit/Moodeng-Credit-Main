@@ -29,11 +29,7 @@ export const CRON_TOKEN_HEADER = 'X-Admin-Token';
  * `expectedToken` is passed in rather than read from the environment so this stays pure
  * and testable; callers pass `Deno.env.get('ADMIN_API_TOKEN')`.
  */
-export const checkCronAuth = (
-   req: Request,
-   expectedToken: string | undefined | null,
-   corsHeaders: Record<string, string> = {}
-): CronAuthResult => {
+export const checkCronAuth = (req: Request, expectedToken: string | undefined | null, corsHeaders: Record<string, string> = {}): CronAuthResult => {
    const expected = (expectedToken ?? '').trim();
    if (expected.length === 0) {
       // Not configured yet — preserve today's behaviour rather than break the crons.

@@ -58,12 +58,7 @@ async function askGemini(svc: Svc, text: string): Promise<'messenger' | 'other' 
          body: JSON.stringify({
             systemInstruction: { parts: [{ text: withToday(channelPrompt(), Date.now()) }] },
             contents: [{ role: 'user', parts: [{ text: `Borrower: ${text.trim()}` }] }],
-            generationConfig: {
-               responseMimeType: 'application/json',
-               temperature: 0,
-               maxOutputTokens: 1000,
-               thinkingConfig: { thinkingLevel: 'low' }
-            }
+            generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 1000, thinkingConfig: { thinkingLevel: 'low' } }
          })
       });
       if (!res.ok) {
@@ -71,10 +66,7 @@ async function askGemini(svc: Svc, text: string): Promise<'messenger' | 'other' 
          return null;
       }
       const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
-      const out = (json.candidates?.[0]?.content?.parts ?? [])
-         .filter((p) => !p.thought)
-         .map((p) => p.text ?? '')
-         .join('');
+      const out = (json.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
       const intent = (JSON.parse(out || '{}') as { intent?: string }).intent;
       return intent === 'messenger' ? 'messenger' : intent === 'other' ? 'other' : null;
    } catch (err) {
@@ -95,14 +87,11 @@ export const handleReminderChannelReply = async (svc: Svc, userId: string, conta
       if (!mightBeReminderChannel(text)) return false;
       const { data: user } = await svc
          .from('users')
-         .select(
-            'video_call_booking_uid, video_call_starts_at, video_call_timezone, video_call_messenger_only_uid, loan_access_status, preferred_locale'
-         )
+         .select('video_call_booking_uid, video_call_starts_at, video_call_timezone, video_call_messenger_only_uid, loan_access_status, preferred_locale')
          .eq('id', userId)
          .maybeSingle();
       if (!user?.video_call_booking_uid || !user.video_call_starts_at || user.loan_access_status === 'rejected') return false;
-      if (Date.parse(user.video_call_starts_at) <= Date.now() || user.video_call_messenger_only_uid === user.video_call_booking_uid)
-         return false;
+      if (Date.parse(user.video_call_starts_at) <= Date.now() || user.video_call_messenger_only_uid === user.video_call_booking_uid) return false;
       // The ask only goes to people with text reminders on and no number on file.
       const { data: sms } = await svc.rpc('call_sms_status', { p_user: userId });
       const s = (sms ?? {}) as { enabled?: boolean; eligible?: boolean; number?: string | null };
@@ -138,9 +127,7 @@ export const handleReminderChannelReply = async (svc: Svc, userId: string, conta
 
       const { data: contact } = await svc.from('messenger_contacts').select('locale').eq('contact_id', contactId).maybeSingle();
       const locale = ((contact as { locale?: string | null } | null)?.locale ?? user.preferred_locale) === 'fil' ? 'fil' : 'en';
-      const res = await sendMessengerMessage(contactId, {
-         text: messengerOnlyText(formatCallTime(user.video_call_starts_at, user.video_call_timezone), locale)
-      });
+      const res = await sendMessengerMessage(contactId, { text: messengerOnlyText(formatCallTime(user.video_call_starts_at, user.video_call_timezone), locale) });
       if (!res.ok) console.error('call-reminder-channel: reply failed', res.reason);
       console.log('call-reminder-channel: messenger-only confirmed for', userId, ai ? 'ai' : 'plain');
       return true;

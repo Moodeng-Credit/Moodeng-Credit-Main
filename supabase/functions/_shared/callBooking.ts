@@ -3,56 +3,49 @@
 // (Indonesia's WhatsApp bot, which books for the person behind a linked WhatsApp contact), so both
 // book the same way: same hosts, cooldown, Zoom link, saved call, reminders and team alerts.
 // Moved here unchanged from calcom-round-robin/index.ts (2026-10-25).
+import { ATTENDANCE_RESET, meetingIdFromJoinUrl } from './attendance.ts';
+import { adminUserUrl, OPEN_IN_ADMIN_TEXT } from './adminCards.ts';
+import { postDiscord } from './discord.ts';
+import { sendTelegramMessage } from './telegram.ts';
+import { bookingBotAnswers, loadBookingBotMode } from './bookingBotSwitch.ts';
+import { formatCallTime, formatCallTimeForTeam, newConfirmToken, sendBookedMessenger, sendMovedSoonerMessenger, sendTextReminderAsk } from './videoCall.ts';
+import { sendMessengerMessage } from './sendpulse.ts';
 import {
-   type BookedCall,
    bookingCooldownUntil,
    clusterSlots,
    dayIsFull,
-   dropBusySlots,
    dropFullHostDays,
-   dropMorningAfterLateNight,
    hostDayIsFull,
+   type BookedCall,
+   dropBusySlots,
+   dropMorningAfterLateNight,
    hostsFreeAt,
    isGoodCallTime,
-   isZoomJoinUrl,
    mergeSlots,
    orderHostsToTry,
-   pinnedHostAway,
    preferHost,
    PREFERRED_HOST,
+   pinnedHostAway,
    preferSoonSlots,
    recheckRange,
    teamGuests,
    zoomFallbackWarning,
+   isZoomJoinUrl,
    zoomPaused
 } from '../calcom-round-robin/lib.ts';
-import { adminUserUrl, OPEN_IN_ADMIN_TEXT } from './adminCards.ts';
-import { ATTENDANCE_RESET, meetingIdFromJoinUrl } from './attendance.ts';
-import { bookingBotAnswers, loadBookingBotMode } from './bookingBotSwitch.ts';
 import { cancelCalBooking } from './calcomCancel.ts';
-import { CAL_BASE, CALL_MINUTES, fetchAccountEmail, fetchSlots, resolveEventTypeId } from './calcomSlots.ts';
 import { callLessonLine } from './callLesson.ts';
-import { changeTimeLinkButton } from './callReschedule.ts';
 import { autoRejectForStrikes, loadCallStrikes, logCallEvent, strikeVerdict } from './callStrikes.ts';
-import { postDiscord } from './discord.ts';
 import { photoCheckLine } from './fbPhotoCheck.ts';
-import { fetchGeorgeBusy } from './googleBusy.ts';
-import { loadIdStatus, sendIdTelegram } from './idTrack.ts';
-import { isOnLinkedHold } from './linkedHoldGate.ts';
 import { PAGE_INBOX_URL } from './loanAccess.ts';
+import { isOnLinkedHold } from './linkedHoldGate.ts';
 import { callInboxFor, isPlaceholderEmail } from './placeholderEmail.ts';
-import { needsPreKycGate } from './preKycGate.ts';
-import { sendMessengerMessage } from './sendpulse.ts';
-import { sendTelegramMessage } from './telegram.ts';
+import { changeTimeLinkButton } from './callReschedule.ts';
 import { testAccountRow } from './testAccount.ts';
-import {
-   formatCallTime,
-   formatCallTimeForTeam,
-   newConfirmToken,
-   sendBookedMessenger,
-   sendMovedSoonerMessenger,
-   sendTextReminderAsk
-} from './videoCall.ts';
+import { loadIdStatus, sendIdTelegram } from './idTrack.ts';
+import { CAL_BASE, CALL_MINUTES, fetchAccountEmail, fetchSlots, resolveEventTypeId } from './calcomSlots.ts';
+import { fetchGeorgeBusy } from './googleBusy.ts';
+import { needsPreKycGate } from './preKycGate.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -70,6 +63,8 @@ export const HOSTS = [
    { id: 'george', apiKey: Deno.env.get('CALCOM_API_KEY_GEORGE') ?? '' },
    { id: 'emma', apiKey: Deno.env.get('CALCOM_API_KEY_EMMA') ?? '' }
 ].filter((h) => h.apiKey);
+
+
 
 const ymd = (d: Date) => d.toISOString().slice(0, 10);
 
@@ -93,27 +88,18 @@ const createBooking = async (
       const res = await fetch(`${CAL_BASE}/bookings`, {
          method: 'POST',
          headers: { Authorization: `Bearer ${apiKey}`, 'cal-api-version': '2024-08-13', 'Content-Type': 'application/json' },
-         body: JSON.stringify({
-            start,
-            eventTypeId,
-            attendee,
-            metadata,
-            ...(guests.length ? { guests } : {}),
-            ...(location ? { location } : {})
-         })
+         body: JSON.stringify({ start, eventTypeId, attendee, metadata, ...(guests.length ? { guests } : {}), ...(location ? { location } : {}) })
       });
       const body = await res.json().catch(() => ({}));
       if (res.ok && body?.data?.uid) {
          // The meeting's join link: `location` when it's a URL (Zoom / Cal Video), else the older meetingUrl.
          const joinLocation = typeof body.data.location === 'string' && /^https?:\/\//.test(body.data.location) ? body.data.location : null;
-         const meetingUrl =
-            typeof body.data.meetingUrl === 'string' && /^https?:\/\//.test(body.data.meetingUrl) ? body.data.meetingUrl : null;
+         const meetingUrl = typeof body.data.meetingUrl === 'string' && /^https?:\/\//.test(body.data.meetingUrl) ? body.data.meetingUrl : null;
          return { uid: body.data.uid as string, joinUrl: joinLocation ?? meetingUrl };
       }
       const msg = String(body?.message ?? body?.error?.message ?? '').toLowerCase();
       if (msg.includes('no longer available') || msg.includes('already') || msg.includes('busy')) return { error: 'taken' };
-      if (location)
-         console.error(`calcom-round-robin: Zoom location refused (${msg || res.status}) — booking with the host's default location`);
+      if (location) console.error(`calcom-round-robin: Zoom location refused (${msg || res.status}) — booking with the host's default location`);
    }
    return { error: 'other' };
 };
@@ -155,14 +141,7 @@ const notifyTeamBooking = async (
          // 🧪 Test account?: one tap (+ confirm) marks a team test booking (testAccount.ts).
          // aboutUserIds: the text names them by name + email only, so the Facebook line needs the id.
          await sendTelegramMessage(tgChat, text, {
-            ...(borrower
-               ? {
-                    inlineKeyboard: [
-                       [await changeTimeLinkButton(borrower.id), { text: '💬 Open Page inbox', url: PAGE_INBOX_URL }],
-                       ...testAccountRow(borrower.id, borrower.isTest)
-                    ]
-                 }
-               : {}),
+            ...(borrower ? { inlineKeyboard: [[await changeTimeLinkButton(borrower.id), { text: '💬 Open Page inbox', url: PAGE_INBOX_URL }], ...testAccountRow(borrower.id, borrower.isTest)] } : {}),
             ...(borrower ? { aboutUserIds: [borrower.id] } : {})
          });
       } catch (err) {
@@ -180,6 +159,7 @@ const notifyTeamBooking = async (
       }
    );
 };
+
 
 // George 2026-11-30: "emma can do meetings while i do meetings at the same time". The other
 // cofounder used to be invited as a Cal.com guest on every call, which put the call on their
@@ -225,13 +205,7 @@ const offerBotQuestions = async (svc: Svc, userId: string): Promise<boolean> => 
       const [mode, { data: u }, { data: done }] = await Promise.all([
          loadBookingBotMode(svc),
          svc.from('users').select('is_test').eq('id', userId).maybeSingle(),
-         svc
-            .from('booking_bot_answers')
-            .select('id')
-            .eq('user_id', userId)
-            .in('kind', ['answers', 'held_off'])
-            .gte('created_at', since)
-            .limit(1)
+         svc.from('booking_bot_answers').select('id').eq('user_id', userId).in('kind', ['answers', 'held_off']).gte('created_at', since).limit(1)
       ]);
       return bookingBotAnswers(mode, (u as { is_test?: boolean | null } | null)?.is_test) && !(done ?? []).length;
    } catch {
@@ -246,13 +220,7 @@ type Resolved = Array<{ id: string; apiKey: string; eventTypeId: number }>;
 // other's connection out — each needs their own Zoom login.
 const zoomKey = (hostId: string) => `zoom_broken_${hostId}`;
 const zoomPausedHosts = async (svc: Svc): Promise<Set<string>> => {
-   const { data, error } = await svc
-      .from('telegram_bot_settings')
-      .select('key, value')
-      .in(
-         'key',
-         HOSTS.map((h) => zoomKey(h.id))
-      );
+   const { data, error } = await svc.from('telegram_bot_settings').select('key, value').in('key', HOSTS.map((h) => zoomKey(h.id)));
    if (error) console.error('calcom-round-robin: could not read Zoom pauses', error.message);
    const now = Date.now();
    return new Set(
@@ -262,9 +230,7 @@ const zoomPausedHosts = async (svc: Svc): Promise<Set<string>> => {
    );
 };
 const pauseHostZoom = async (svc: Svc, hostId: string, joinUrl: string | null) => {
-   const { error } = await svc
-      .from('telegram_bot_settings')
-      .upsert({ key: zoomKey(hostId), value: new Date().toISOString() }, { onConflict: 'key' });
+   const { error } = await svc.from('telegram_bot_settings').upsert({ key: zoomKey(hostId), value: new Date().toISOString() }, { onConflict: 'key' });
    if (error) console.error('calcom-round-robin: could not save Zoom pause', error.message);
    const name = hostId === 'george' ? 'George' : 'Emma';
    const text =
@@ -379,13 +345,7 @@ const prepare = async (svc: Svc, user: CallUser, pin?: string | null): Promise<C
 };
 
 /** Free call times for this borrower (empty during a no-show cooldown). */
-export const listCallSlots = async (
-   svc: Svc,
-   user: CallUser,
-   timeZone: string,
-   pin?: string | null,
-   includeAll = false
-): Promise<CallBookingReply> => {
+export const listCallSlots = async (svc: Svc, user: CallUser, timeZone: string, pin?: string | null, includeAll = false): Promise<CallBookingReply> => {
    const prepared = await prepare(svc, user, pin);
    if ('status' in prepared) return prepared;
    const { resolved } = prepared;
@@ -396,12 +356,7 @@ export const listCallSlots = async (
    const [perHost, georgeBusy, bookedList, blocks] = await Promise.all([
       Promise.all(resolved.map((h) => fetchSlots(h.apiKey, h.eventTypeId, start, end, timeZone))),
       fetchGeorgeBusy(svc, new Date().toISOString(), new Date(Date.now() + (DAYS_AHEAD + 1) * 86400000).toISOString()),
-      bookedCalls(
-         svc,
-         user.id,
-         new Date(Date.now() - 86400000).toISOString(),
-         new Date(Date.now() + (DAYS_AHEAD + 2) * 86400000).toISOString()
-      ),
+      bookedCalls(svc, user.id, new Date(Date.now() - 86400000).toISOString(), new Date(Date.now() + (DAYS_AHEAD + 2) * 86400000).toISOString()),
       loadCallBlocks(svc)
    ]);
    // Max DAILY_CALL_CAP calls a Bangkok day, and on a day that has calls only the times around them (the
@@ -412,11 +367,7 @@ export const listCallSlots = async (
    const hostSlots = perHost.map((slots, i) =>
       dropFullHostDays(
          resolved[i].id,
-         dropBusySlots(
-            resolved[i].id === 'george' ? dropBusySlots(slots, georgeBusy, CALL_MINUTES) : slots,
-            blocksFor(blocks, resolved[i].id),
-            CALL_MINUTES
-         ),
+         dropBusySlots(resolved[i].id === 'george' ? dropBusySlots(slots, georgeBusy, CALL_MINUTES) : slots, blocksFor(blocks, resolved[i].id), CALL_MINUTES),
          bookedList
       )
    );
@@ -435,22 +386,11 @@ export const listCallSlots = async (
    // Who would take each time (Emma when both are free), for "with Emma" / "with George" labels.
    const byHost = Object.fromEntries(resolved.map((h, i) => [h.id, hostSlots[i]]));
    const hosts = Object.fromEntries(slots.map((s) => [s, preferHost(hostsFreeAt(s, byHost))[0] ?? null]));
-   return reply({
-      slots,
-      recommended: clustered.recommended.filter((s) => offered.has(s)),
-      hosts,
-      ...(includeAll ? { all: clustered.slots } : {})
-   });
+   return reply({ slots, recommended: clustered.recommended.filter((s) => offered.has(s)), hosts, ...(includeAll ? { all: clustered.slots } : {}) });
 };
 
 /** Books `startRaw` for this borrower and saves it on their account (see the comments inside). */
-export const bookCall = async (
-   svc: Svc,
-   user: CallUser,
-   startRaw: string | null | undefined,
-   timeZone: string,
-   pin?: string | null
-): Promise<CallBookingReply> => {
+export const bookCall = async (svc: Svc, user: CallUser, startRaw: string | null | undefined, timeZone: string, pin?: string | null): Promise<CallBookingReply> => {
    // Indonesia track: the call is the last step — everything before it must be done first.
    const idStatus = await loadIdStatus(svc, user.id);
    if (idStatus?.market === 'ID' && idStatus.readyForCall !== true) {
@@ -468,13 +408,7 @@ export const bookCall = async (
 
    // The daily cap, again here: the list may be stale, or the request made by hand.
    const dayCalls = await bookedCalls(svc, user.id, new Date(startMs - 86400000).toISOString(), new Date(startMs + 86400000).toISOString());
-   if (
-      dayIsFull(
-         start,
-         dayCalls.map((b) => b.start)
-      )
-   )
-      return reply({ ok: false, error: 'day_full' });
+   if (dayIsFull(start, dayCalls.map((b) => b.start))) return reply({ ok: false, error: 'day_full' });
 
    // Re-check who's actually free at this instant right now (availability may have moved).
    const range = recheckRange(start);
@@ -499,9 +433,7 @@ export const bookCall = async (
 
    const { data: prof } = await svc
       .from('users')
-      .select(
-         'email, display_name, username, video_call_booking_uid, video_call_starts_at, video_call_host, video_call_scheduled_at, video_call_outcome, is_test'
-      )
+      .select('email, display_name, username, video_call_booking_uid, video_call_starts_at, video_call_host, video_call_scheduled_at, video_call_outcome, is_test')
       .eq('id', user.id)
       .maybeSingle();
    // One booking per person: a quick double-book is refused, and booking again replaces the old
@@ -591,10 +523,7 @@ export const bookCall = async (
          await logCallEvent(svc, user.id, 'booked', start);
          // Indonesia track: the confirmation on Telegram, in WIB, with the join link.
          if (idStatus?.market === 'ID') {
-            await sendIdTelegram(svc, user.id, 'call_booked', {
-               callAt: start,
-               joinUrl: booked?.video_call_join_url ?? result.joinUrl ?? null
-            });
+            await sendIdTelegram(svc, user.id, 'call_booked', { callAt: start, joinUrl: booked?.video_call_join_url ?? result.joinUrl ?? null });
          }
          // Messenger confirmation with the "✅ I'll be there" button — best-effort, never blocks.
          let messengerSent = false;
@@ -611,22 +540,13 @@ export const bookCall = async (
          }
          // Bookings go to the call-changes ("rearrange meetings") group with their 🔄 Change time
          // button; the team group only until that group is set.
-         const { data: callChanges } = await svc
-            .from('telegram_bot_settings')
-            .select('value')
-            .eq('key', 'call_changes_chat_id')
-            .maybeSingle();
-         let teamChat = (callChanges as { value?: string } | null)?.value || Deno.env.get('TELEGRAM_TEAM_GROUP_CHAT_ID') || '';
+         const { data: callChanges } = await svc.from('telegram_bot_settings').select('value').eq('key', 'call_changes_chat_id').maybeSingle();
+         let teamChat = ((callChanges as { value?: string } | null)?.value) || Deno.env.get('TELEGRAM_TEAM_GROUP_CHAT_ID') || '';
          if (!teamChat) {
             const { data: setting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'team_group_chat_id').maybeSingle();
-            teamChat = (setting as { value?: string } | null)?.value ?? '';
+            teamChat = ((setting as { value?: string } | null)?.value) ?? '';
          }
-         await notifyTeamBooking(hostId, start, attendee, result.joinUrl, teamChat, {
-            svc,
-            id: user.id,
-            username: prof?.username,
-            isTest: prof?.is_test
-         });
+         await notifyTeamBooking(hostId, start, attendee, result.joinUrl, teamChat, { svc, id: user.id, username: prof?.username, isTest: prof?.is_test });
          // Free the slot they had before. Our row already points at the new booking, so the cancel
          // webhook for the old uid matches nothing and sends no "your call was cancelled".
          if (previousBooking && previousBooking.uid !== result.uid) {
@@ -642,6 +562,7 @@ export const bookCall = async (
    return reply({ ok: false, error: 'slot_taken' });
 };
 
+
 /**
  * Move a borrower's booked call to another host at the SAME time (admin: calcom-round-robin
  * { action: 'move_host', user_id, host }). Books it on the new host's Cal.com (Zoom only), points
@@ -649,24 +570,16 @@ export const bookCall = async (
  * gets Cal.com's emails (new invite + the old one cancelled); every reminder carries the new link.
  * With `start` it's a move to a NEW time too (moveCallToHostAt).
  */
-export const moveCallToHost = async (
-   svc: Svc,
-   userId: string,
-   toHost: string,
-   newStart?: string | null
-): Promise<{ ok: boolean; summary: string }> => {
+export const moveCallToHost = async (svc: Svc, userId: string, toHost: string, newStart?: string | null): Promise<{ ok: boolean; summary: string }> => {
    if (newStart) return moveCallToHostAt(svc, userId, toHost, newStart);
    const host = HOSTS.find((h) => h.id === toHost);
    if (!host) return { ok: false, summary: `Host ${toHost} not configured.` };
    const { data: u } = await svc
       .from('users')
-      .select(
-         'id, email, display_name, username, messenger_psid, video_call_booking_uid, video_call_starts_at, video_call_host, video_call_timezone'
-      )
+      .select('id, email, display_name, username, messenger_psid, video_call_booking_uid, video_call_starts_at, video_call_host, video_call_timezone')
       .eq('id', userId)
       .maybeSingle();
-   if (!u?.video_call_booking_uid || !u.video_call_starts_at || Date.parse(u.video_call_starts_at) <= Date.now())
-      return { ok: false, summary: 'No upcoming call.' };
+   if (!u?.video_call_booking_uid || !u.video_call_starts_at || Date.parse(u.video_call_starts_at) <= Date.now()) return { ok: false, summary: 'No upcoming call.' };
    const who = u.username ? `@${u.username}` : u.display_name || u.id;
    if (u.video_call_host === toHost) return { ok: true, summary: `${who} is already with ${toHost}.` };
    const eventTypeId = await resolveEventTypeId(host.apiKey);
@@ -688,8 +601,7 @@ export const moveCallToHost = async (
    const oldHost = (u.video_call_host as string | null) ?? 'emma';
    const book = async () => {
       let r = await createBooking(host.apiKey, eventTypeId, start, attendee, metadata, guests);
-      if ('error' in r && r.error === 'other' && guests.length)
-         r = await createBooking(host.apiKey, eventTypeId, start, attendee, metadata);
+      if ('error' in r && r.error === 'other' && guests.length) r = await createBooking(host.apiKey, eventTypeId, start, attendee, metadata);
       return r;
    };
    // The cancelled call's invite lingers on the new host's calendar for a while (3s wasn't enough,
@@ -711,15 +623,8 @@ export const moveCallToHost = async (
    if (!resumed && 'error' in result && result.error === 'taken') {
       // Point the row away from the old uid first, so Cal.com's cancel webhook matches nobody and the
       // borrower isn't told "your call was cancelled".
-      await svc
-         .from('users')
-         .update({ video_call_booking_uid: `moving-${oldUid}` })
-         .eq('id', u.id);
-      oldCancelled = await cancelCalBooking(
-         oldHost,
-         oldUid,
-         `Same time — moving to ${toHost === 'george' ? 'George' : 'Emma'}. A new invite is on its way.`
-      );
+      await svc.from('users').update({ video_call_booking_uid: `moving-${oldUid}` }).eq('id', u.id);
+      oldCancelled = await cancelCalBooking(oldHost, oldUid, `Same time — moving to ${toHost === 'george' ? 'George' : 'Emma'}. A new invite is on its way.`);
       if (!oldCancelled) await svc.from('users').update({ video_call_booking_uid: oldUid }).eq('id', u.id);
       if (oldCancelled) {
          await waitUntilFree();
@@ -727,49 +632,19 @@ export const moveCallToHost = async (
          if ('error' in result) {
             const back = HOSTS.find((h) => h.id === oldHost);
             const backType = back ? await resolveEventTypeId(back.apiKey) : null;
-            const restored =
-               back && backType
-                  ? await createBooking(
-                       back.apiKey,
-                       backType,
-                       start,
-                       attendee,
-                       { moodeng_user_id: u.id, moodeng_host: oldHost },
-                       guestsFor(oldHost, emailsByHost, email)
-                    )
-                  : null;
+            const restored = back && backType ? await createBooking(back.apiKey, backType, start, attendee, { moodeng_user_id: u.id, moodeng_host: oldHost }, guestsFor(oldHost, emailsByHost, email)) : null;
             if (restored && 'uid' in restored) {
-               await svc
-                  .from('users')
-                  .update({
-                     video_call_booking_uid: restored.uid,
-                     video_call_join_url: restored.joinUrl,
-                     video_call_meeting_id: meetingIdFromJoinUrl(restored.joinUrl)
-                  })
-                  .eq('id', u.id);
-               return {
-                  ok: false,
-                  summary: `${who}: ${toHost} couldn't take it even after freeing the slot — rebooked with ${oldHost} at the same time (new link ${restored.joinUrl}).`
-               };
+               await svc.from('users').update({ video_call_booking_uid: restored.uid, video_call_join_url: restored.joinUrl, video_call_meeting_id: meetingIdFromJoinUrl(restored.joinUrl) }).eq('id', u.id);
+               return { ok: false, summary: `${who}: ${toHost} couldn't take it even after freeing the slot — rebooked with ${oldHost} at the same time (new link ${restored.joinUrl}).` };
             }
-            return {
-               ok: false,
-               summary: `⚠️ ${who}: old ${oldHost} booking cancelled but ${toHost} couldn't take it and re-booking ${oldHost} failed — rebook them by hand.`
-            };
+            return { ok: false, summary: `⚠️ ${who}: old ${oldHost} booking cancelled but ${toHost} couldn't take it and re-booking ${oldHost} failed — rebook them by hand.` };
          }
       }
    }
-   if ('error' in result)
-      return {
-         ok: false,
-         summary: `${who}: ${toHost} isn't free at that time in Cal.com (${result.error}) — open those hours in Cal.com first.`
-      };
+   if ('error' in result) return { ok: false, summary: `${who}: ${toHost} isn't free at that time in Cal.com (${result.error}) — open those hours in Cal.com first.` };
    if (!isZoomJoinUrl(result.joinUrl)) {
       await cancelCalBooking(toHost, result.uid, 'Zoom link could not be created.');
-      return {
-         ok: false,
-         summary: `${who}: ${toHost}'s booking came back without Zoom — reconnect Zoom in Cal.com.${oldCancelled ? ' ⚠️ Old booking already cancelled — rebook them by hand.' : ' Call left as it was.'}`
-      };
+      return { ok: false, summary: `${who}: ${toHost}'s booking came back without Zoom — reconnect Zoom in Cal.com.${oldCancelled ? ' ⚠️ Old booking already cancelled — rebook them by hand.' : ' Call left as it was.'}` };
    }
    const { error } = await svc
       .from('users')
@@ -781,13 +656,7 @@ export const moveCallToHost = async (
       })
       .eq('id', u.id);
    if (error) return { ok: false, summary: `${who}: booked on ${toHost} but saving failed (${error.message}) — check by hand.` };
-   const cancelled =
-      oldCancelled ||
-      (await cancelCalBooking(
-         oldHost,
-         oldUid,
-         `Same time — moved to ${toHost === 'george' ? 'George' : 'Emma'}. Use the new invite's link.`
-      ));
+   const cancelled = oldCancelled || (await cancelCalBooking(oldHost, oldUid, `Same time — moved to ${toHost === 'george' ? 'George' : 'Emma'}. Use the new invite's link.`));
    // The old Zoom link is dead now, and a placeholder-email borrower never sees Cal.com's new invite.
    const told = await sendMessengerMessage(u.messenger_psid, {
       text: `🔗 Your Moodeng call is still ${formatCallTime(start, u.video_call_timezone)} — but it has a NEW Zoom link. Please use this one:\n${result.joinUrl}`
@@ -809,21 +678,16 @@ const moveCallToHostAt = async (svc: Svc, userId: string, toHost: string, newSta
    const host = HOSTS.find((h) => h.id === toHost);
    if (!host) return { ok: false, summary: `Host ${toHost} not configured.` };
    const startMs = Date.parse(newStart);
-   if (Number.isNaN(startMs) || startMs < Date.now() + 30 * 60_000)
-      return { ok: false, summary: 'start must be a valid time at least 30 min from now.' };
+   if (Number.isNaN(startMs) || startMs < Date.now() + 30 * 60_000) return { ok: false, summary: 'start must be a valid time at least 30 min from now.' };
    const start = new Date(startMs).toISOString();
    const { data: u } = await svc
       .from('users')
-      .select(
-         'id, email, display_name, username, messenger_psid, video_call_booking_uid, video_call_starts_at, video_call_host, video_call_timezone'
-      )
+      .select('id, email, display_name, username, messenger_psid, video_call_booking_uid, video_call_starts_at, video_call_host, video_call_timezone')
       .eq('id', userId)
       .maybeSingle();
-   if (!u?.video_call_booking_uid || !u.video_call_starts_at || Date.parse(u.video_call_starts_at) <= Date.now())
-      return { ok: false, summary: 'No upcoming call.' };
+   if (!u?.video_call_booking_uid || !u.video_call_starts_at || Date.parse(u.video_call_starts_at) <= Date.now()) return { ok: false, summary: 'No upcoming call.' };
    const who = u.username ? `@${u.username}` : u.display_name || u.id;
-   if (String(u.video_call_booking_uid).startsWith('moving-'))
-      return { ok: false, summary: `${who}: a same-time move is half done — finish it first.` };
+   if (String(u.video_call_booking_uid).startsWith('moving-')) return { ok: false, summary: `${who}: a same-time move is half done — finish it first.` };
    const eventTypeId = await resolveEventTypeId(host.apiKey);
    if (!eventTypeId) return { ok: false, summary: `No event type for ${toHost}.` };
    const timeZone = u.video_call_timezone || 'Asia/Manila';
@@ -836,13 +700,8 @@ const moveCallToHostAt = async (svc: Svc, userId: string, toHost: string, newSta
    const metadata = { moodeng_user_id: u.id, moodeng_host: toHost };
    const guests = guestsFor(toHost, emailsByHost, email);
    let result = await createBooking(host.apiKey, eventTypeId, start, attendee, metadata, guests);
-   if ('error' in result && result.error === 'other' && guests.length)
-      result = await createBooking(host.apiKey, eventTypeId, start, attendee, metadata);
-   if ('error' in result)
-      return {
-         ok: false,
-         summary: `${who}: ${toHost} isn't free at ${formatCallTimeForTeam(start, 'Asia/Bangkok')} (${result.error}). Call left as it was.`
-      };
+   if ('error' in result && result.error === 'other' && guests.length) result = await createBooking(host.apiKey, eventTypeId, start, attendee, metadata);
+   if ('error' in result) return { ok: false, summary: `${who}: ${toHost} isn't free at ${formatCallTimeForTeam(start, 'Asia/Bangkok')} (${result.error}). Call left as it was.` };
    if (!isZoomJoinUrl(result.joinUrl)) {
       await cancelCalBooking(toHost, result.uid, 'Zoom link could not be created.');
       return { ok: false, summary: `${who}: ${toHost}'s booking came back without Zoom. Call left as it was.` };
@@ -867,19 +726,13 @@ const moveCallToHostAt = async (svc: Svc, userId: string, toHost: string, newSta
          video_call_confirmed_at: null
       })
       .eq('id', u.id)
-      .select(
-         'messenger_psid, video_call_host, video_call_starts_at, video_call_timezone, video_call_join_url, video_call_confirm_token, video_call_confirmed_at, video_call_booking_uid'
-      )
+      .select('messenger_psid, video_call_host, video_call_starts_at, video_call_timezone, video_call_join_url, video_call_confirm_token, video_call_confirmed_at, video_call_booking_uid')
       .maybeSingle();
    if (error || !moved) {
       await cancelCalBooking(toHost, result.uid, 'Could not save the move.');
       return { ok: false, summary: `${who}: saving the move failed (${error?.message ?? 'no row'}). Call left as it was.` };
    }
-   const cancelled = await cancelCalBooking(
-      oldHost,
-      oldUid,
-      `Moved to an earlier time with ${toHost === 'george' ? 'George' : 'Emma'}. A new invite is on its way.`
-   );
+   const cancelled = await cancelCalBooking(oldHost, oldUid, `Moved to an earlier time with ${toHost === 'george' ? 'George' : 'Emma'}. A new invite is on its way.`);
    const told = await sendMovedSoonerMessenger(moved, toHost === 'george' ? 'George' : 'Emma');
    return {
       ok: true,

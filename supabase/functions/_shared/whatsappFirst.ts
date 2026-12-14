@@ -135,11 +135,7 @@ const facebookCodeFor = async (svc: Svc, userId: string): Promise<string | null>
 
 // deno-lint-ignore no-explicit-any
 const stepsUser = async (svc: Svc, userId: string, phone: string | null): Promise<any | null> => {
-   const { data: user } = await svc
-      .from('users')
-      .select('messenger_verified_at, user_role, is_test, preferred_locale')
-      .eq('id', userId)
-      .maybeSingle();
+   const { data: user } = await svc.from('users').select('messenger_verified_at, user_role, is_test, preferred_locale').eq('id', userId).maybeSingle();
    if (!user || user.messenger_verified_at || user.user_role === 'lender' || !whatsappFirstApplies(phone, user.is_test)) return null;
    // Indonesia track (market 'ID'): WhatsApp is notifications only, never the Facebook-steps chat.
    if (await isIdTrackUser(svc, userId)) return null;
@@ -174,9 +170,7 @@ export const sendFacebookStepsOnWhatsApp = async (svc: Svc, userId: string, cont
          result = await sendWhatsAppText(contactId, text);
          if (!result.ok) break;
       }
-      console.log(
-         `[whatsapp-first] Facebook steps for ${userId.slice(0, 8)} (${locale}): ${result.ok ? 'sent' : (result as { reason: string }).reason}`
-      );
+      console.log(`[whatsapp-first] Facebook steps for ${userId.slice(0, 8)} (${locale}): ${result.ok ? 'sent' : (result as { reason: string }).reason}`);
    } catch (err) {
       console.error('[whatsapp-first] steps failed', err instanceof Error ? err.message : err);
    }
@@ -196,10 +190,7 @@ export const sendFacebookConnectedOnWhatsApp = async (svc: Svc, userId: string) 
       if (await isIdTrackUser(svc, userId)) return;
       // WhatsApp first only (see the top of this file).
       if (new Date(user.whatsapp_verified_at).getTime() >= new Date(user.messenger_verified_at).getTime()) return;
-      const sent = await sendWhatsAppText(
-         user.whatsapp_contact_id,
-         facebookConnectedText(whatsappFirstLocale(user.whatsapp_number, user.preferred_locale))
-      );
+      const sent = await sendWhatsAppText(user.whatsapp_contact_id, facebookConnectedText(whatsappFirstLocale(user.whatsapp_number, user.preferred_locale)));
       console.log(`[whatsapp-first] Facebook connected note for ${userId.slice(0, 8)}: ${sent.ok ? 'sent' : sent.reason}`);
    } catch (err) {
       console.error('[whatsapp-first] connected note failed', err instanceof Error ? err.message : err);

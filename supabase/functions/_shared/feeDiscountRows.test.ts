@@ -1,5 +1,4 @@
 import { assertEquals, assertStrictEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
-
 import { borrowerOwes, feeDiscountSides } from './feeDiscountAmount.ts';
 import { withFeeDiscount, withFeeDiscounts } from './feeDiscountRows.ts';
 
@@ -34,19 +33,10 @@ Deno.test('merged under the old names; the helpers read them as before', async (
 
 Deno.test('a loan with no discount row is the same object; nothing to look up = no query', async () => {
    let asked = 0;
-   const out = await withFeeDiscounts(
-      svc([{ loan_id: 'loan-a', amount: 1, state: 'attached' }], null, () => asked++),
-      loans
-   );
+   const out = await withFeeDiscounts(svc([{ loan_id: 'loan-a', amount: 1, state: 'attached' }], null, () => asked++), loans);
    assertStrictEquals(out[1], loans[1]);
    assertEquals(asked, 1);
-   assertEquals(
-      await withFeeDiscounts(
-         svc([], null, () => asked++),
-         []
-      ),
-      []
-   );
+   assertEquals(await withFeeDiscounts(svc([], null, () => asked++), []), []);
    assertEquals(asked, 1);
 });
 

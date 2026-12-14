@@ -1,16 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import {
-   borrowReply,
-   borrowStep,
-   type BotStage,
-   botStage,
-   type BotUserRow,
-   type LoanState,
-   nextStepReply,
-   NO_LOANS,
-   withBookHere
-} from './botNextStep.ts';
+import { type BotStage, type BotUserRow, borrowReply, borrowStep, botStage, type LoanState, NO_LOANS, nextStepReply, withBookHere } from './botNextStep.ts';
 
 const borrower = (over: Partial<BotUserRow> = {}): BotUserRow => ({
    user_role: 'borrower',
@@ -39,21 +29,8 @@ Deno.test('stage follows the app journey', () => {
 });
 
 const STAGES: BotStage[] = [
-   'unlinked',
-   'lender',
-   'wallet',
-   'messenger',
-   'about',
-   'book_call',
-   'call_booked',
-   'apply',
-   'id_processing',
-   'id_review',
-   'id_unfinished',
-   'id_declined',
-   'id_no_tries',
-   'id_duplicate',
-   'verified'
+   'unlinked', 'lender', 'wallet', 'messenger', 'about', 'book_call', 'call_booked', 'apply',
+   'id_processing', 'id_review', 'id_unfinished', 'id_declined', 'id_no_tries', 'id_duplicate', 'verified'
 ];
 
 Deno.test('every reply fits Messenger limits, in both languages, with language links', () => {
@@ -75,11 +52,7 @@ Deno.test('no greeting without a name', () => {
    assert(nextStepReply('apply', 'en').text.startsWith('🎉'));
 });
 
-const active: LoanState = {
-   requested: false,
-   active: { owed: 16.5, due: '2026-10-30T00:00:00Z', timeZone: 'Asia/Manila' },
-   repaidCount: 1
-};
+const active: LoanState = { requested: false, active: { owed: 16.5, due: '2026-10-30T00:00:00Z', timeZone: 'Asia/Manila' }, repaidCount: 1 };
 
 Deno.test('borrow step skips what they have done', () => {
    assertEquals(borrowStep('about', NO_LOANS), 2);
@@ -111,8 +84,7 @@ Deno.test('every borrow reply fits Messenger limits', () => {
             const r = borrowReply(stage, loans, locale, 'Maria', 2);
             assert(r.text.length <= 640, `${stage}/${locale} borrow text is ${r.text.length} chars`);
             assert(r.cardTitle.length <= 80);
-            for (const b of r.buttons)
-               assert(b.title.length <= 20 && b.url.includes(`lang=${locale}`), `${stage}/${locale} ${b.title} ${b.url}`);
+            for (const b of r.buttons) assert(b.title.length <= 20 && b.url.includes(`lang=${locale}`), `${stage}/${locale} ${b.title} ${b.url}`);
          }
       }
    }
@@ -120,8 +92,7 @@ Deno.test('every borrow reply fits Messenger limits', () => {
 
 Deno.test('withBookHere: the BOOK line goes just above "Type menu to go back"', () => {
    const r = withBookHere(nextStepReply('book_call', 'en'), 'en');
-   const i = r.text.indexOf('type BOOK'),
-      j = r.text.indexOf('Type "menu"');
+   const i = r.text.indexOf('type BOOK'), j = r.text.indexOf('Type "menu"');
    assertEquals(i > 0 && j > i, true);
    assertEquals(withBookHere(nextStepReply('book_call', 'fil'), 'fil').text.includes('i-type lang ang BOOK'), true);
 });

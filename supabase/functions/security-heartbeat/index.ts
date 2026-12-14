@@ -1,14 +1,14 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
+import { checkCronAuth } from '../_shared/cronAuth.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { adminUserUrl } from '../_shared/adminCards.ts';
-import { checkCronAuth } from '../_shared/cronAuth.ts';
-import { assessOldWallets, type OldWalletWatchState, pickOldWallets } from '../_shared/oldWalletWatch.ts';
-import { readOpenLoanBorrowers, readUsdcBalances } from '../_shared/oldWalletWatchRead.ts';
-import { deliverSecurityAlert, resolveSecurityChatId } from '../_shared/securityAlerts.ts';
+import { callTelegramApi } from '../_shared/telegram.ts';
 import { buildHeartbeat, HeartbeatInput } from '../_shared/securityHeartbeat.ts';
 import { recordJobRun } from '../_shared/securityJobRuns.ts';
-import { callTelegramApi } from '../_shared/telegram.ts';
+import { deliverSecurityAlert, resolveSecurityChatId } from '../_shared/securityAlerts.ts';
+import { adminUserUrl } from '../_shared/adminCards.ts';
+import { assessOldWallets, type OldWalletWatchState, pickOldWallets } from '../_shared/oldWalletWatch.ts';
+import { readOpenLoanBorrowers, readUsdcBalances } from '../_shared/oldWalletWatchRead.ts';
 import { ALCHEMY_BASE_URL } from '../_shared/usdcTransfer.ts';
 import { assessVault, type VaultWatchState } from '../_shared/vaultWatch.ts';
 import { readVaultSnapshot } from '../_shared/vaultWatchRead.ts';
@@ -172,16 +172,8 @@ async function runVaultWatch(supabase: any, startedAt: string): Promise<Response
       for (const f of findings) {
          deliveries.push(await deliverSecurityAlert(supabase, { source: 'vault', severity: f.severity, title: f.title, body: f.body }));
       }
-      await recordJobRun(supabase, VAULT_JOB, {
-         startedAt,
-         ok: true,
-         signalCount: findings.length,
-         detail: { state, findings: findings.map((f) => f.title) }
-      });
-      return new Response(JSON.stringify({ ok: true, findings: findings.map((f) => f.title), state }), {
-         status: 200,
-         headers: corsHeaders
-      });
+      await recordJobRun(supabase, VAULT_JOB, { startedAt, ok: true, signalCount: findings.length, detail: { state, findings: findings.map((f) => f.title) } });
+      return new Response(JSON.stringify({ ok: true, findings: findings.map((f) => f.title), state }), { status: 200, headers: corsHeaders });
    } catch (err) {
       // A failed read is recorded (ok=false) so the next run still compares against the last good state.
       const message = err instanceof Error ? err.message : String(err);

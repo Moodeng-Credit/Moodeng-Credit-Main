@@ -39,14 +39,8 @@ Deno.test('formatGap', () => {
 Deno.test('location: IP city + country, VPN flag, phone time zone fallback', () => {
    const base = { method: 'Google', phone: null, channels: null, steps: [] };
    assertEquals(locationLine({ ...base, location: { city: 'Dhaka', country: 'BD', hosting: false } }), 'Location: Dhaka, Bangladesh');
-   assertEquals(
-      locationLine({ ...base, location: { city: null, country: 'PH', hosting: true } }),
-      'Location: Philippines (VPN/hosting IP — may not be real)'
-   );
-   assertEquals(
-      locationLine({ ...base, location: null, timezone: 'Asia/Ho_Chi_Minh' }),
-      'Location: Ho Chi Minh area (phone time zone, no IP yet)'
-   );
+   assertEquals(locationLine({ ...base, location: { city: null, country: 'PH', hosting: true } }), 'Location: Philippines (VPN/hosting IP — may not be real)');
+   assertEquals(locationLine({ ...base, location: null, timezone: 'Asia/Ho_Chi_Minh' }), 'Location: Ho Chi Minh area (phone time zone, no IP yet)');
    assertEquals(locationLine({ ...base }), null);
    assertEquals(signupLines({ ...base, location: { city: 'Dhaka', country: 'BD', hosting: false } }), [
       'Signed up with: Google',

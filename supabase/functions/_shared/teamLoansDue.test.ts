@@ -34,24 +34,9 @@ Deno.test('next 7 days and overdue sections, with 💬 buttons once per person',
       [
          loan('2026-10-28T00:00:00Z', { name: 'Cy', username: null, messengerContactId: null, facebookName: null, owedUsd: 5 }),
          loan('2026-10-30T00:00:00Z'),
-         loan('2026-11-03T00:00:00Z', {
-            name: 'Dee',
-            username: null,
-            facebookName: null,
-            messengerContactId: 'c2',
-            owedUsd: 57.5,
-            part: 'part 1/2',
-            loanLeftUsd: 115
-         }),
+         loan('2026-11-03T00:00:00Z', { name: 'Dee', username: null, facebookName: null, messengerContactId: 'c2', owedUsd: 57.5, part: 'part 1/2', loanLeftUsd: 115 }),
          loan('2026-11-04T00:00:00Z', { name: 'Later' }),
-         loan('2026-10-20T00:00:00Z', {
-            name: 'Ben',
-            username: null,
-            facebookName: null,
-            messengerContactId: null,
-            owedUsd: 10,
-            onHold: true
-         }),
+         loan('2026-10-20T00:00:00Z', { name: 'Ben', username: null, facebookName: null, messengerContactId: null, owedUsd: 10, onHold: true }),
          loan('2026-10-15T00:00:00Z')
       ],
       now
@@ -84,10 +69,7 @@ Deno.test('nothing due says so', () => {
 
 Deno.test('WhatsApp number shows as a wa.me link; intro goes above the list', () => {
    const { text } = buildTeamLoansDue(
-      [
-         loan('2026-10-29T00:00:00Z', { whatsappNumber: '+63 900 000 0001' }),
-         loan('2026-10-30T00:00:00Z', { name: 'Bo', whatsappNumber: '12' })
-      ],
+      [loan('2026-10-29T00:00:00Z', { whatsappNumber: '+63 900 000 0001' }), loan('2026-10-30T00:00:00Z', { name: 'Bo', whatsappNumber: '12' })],
       new Date('2026-10-28T09:00:00Z'),
       '✅ Cy (@cy) repaid $16.50 — updated list'
    );

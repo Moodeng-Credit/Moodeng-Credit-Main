@@ -9,6 +9,7 @@
 //   * if two steps' weeks overlap, the later step wins, and a sent step ends all earlier ones;
 //   * weekly cap: nobody gets one within 7 days of any campaign / automation message — they stay
 //     due and get it on a later day of the step's week.
+
 import { contactedWithin } from './campaignDelivery.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -86,11 +87,7 @@ export const planComeback = async (svc: Svc, steps: JourneyStep[]): Promise<{ du
       const step = dueStep(person.days_since, steps, done.get(`${person.user_id}:${person.cycle_key}`) ?? new Set());
       if (step) dueAll.push({ person, step });
    }
-   const recent = await contactedWithin(
-      svc,
-      dueAll.map((d) => d.person.user_id),
-      CAP_DAYS
-   );
+   const recent = await contactedWithin(svc, dueAll.map((d) => d.person.user_id), CAP_DAYS);
    return {
       due: dueAll.filter((d) => !recent.has(d.person.user_id)),
       capped: dueAll.filter((d) => recent.has(d.person.user_id))

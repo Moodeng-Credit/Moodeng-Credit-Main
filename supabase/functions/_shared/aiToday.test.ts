@@ -1,5 +1,4 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
-
 import { todayLine, withToday } from './aiToday.ts';
 
 Deno.test('todayLine uses the Bangkok date', () => {

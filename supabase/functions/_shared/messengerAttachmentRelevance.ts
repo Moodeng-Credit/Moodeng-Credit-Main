@@ -90,12 +90,7 @@ export async function photoRelevance(
             systemInstruction: { parts: [{ text: withToday(SYSTEM) }] },
             contents: [{ role: 'user', parts: [{ inlineData: { mimeType: img.mime, data: toBase64(img.bytes) } }] }],
             // Thinking counts against maxOutputTokens: 200 cut 1 in 7 answers off mid-JSON (2026-12-03).
-            generationConfig: {
-               responseMimeType: 'application/json',
-               temperature: 0,
-               maxOutputTokens: 1500,
-               thinkingConfig: { thinkingLevel: 'low' }
-            }
+            generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 1500, thinkingConfig: { thinkingLevel: 'low' } }
          })
       });
       if (!res.ok) {

@@ -2,9 +2,9 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 
 import type { CallTimeRead } from './bookingAi.ts';
 import {
-   bookedCallIntent,
    type BotEvent,
    type BotState,
+   bookedCallIntent,
    type Ctx,
    firstName,
    greet,
@@ -184,11 +184,7 @@ Deno.test('words after YES are not taken as a name', async () => {
 });
 
 Deno.test('"Yes Ana" / "Opo, Juan po" book in one go', async () => {
-   for (const [msg, name] of [
-      ['Yes Ana', 'Ana'],
-      ['Opo, Juan po', 'Juan'],
-      ['yes, my name is Maria', 'Maria']
-   ]) {
+   for (const [msg, name] of [['Yes Ana', 'Ana'], ['Opo, Juan po', 'Juan'], ['yes, my name is Maria', 'Maria']]) {
       const c = await chat().toConfirm();
       await c.send(msg);
       assertEquals(c.state.step, 'booked', msg);
@@ -244,14 +240,7 @@ Deno.test('a typed name that differs from their account is flagged to the team, 
 // ---------------------------------------------------------------------------------------------------
 
 Deno.test('small talk after booking keeps the call', async () => {
-   for (const msg of [
-      'can I bring my friend?',
-      'when do I get the money?',
-      'good morning po',
-      'I have 2 kids, is that ok',
-      'thank you!',
-      'see you tuesday!'
-   ]) {
+   for (const msg of ['can I bring my friend?', 'when do I get the money?', 'good morning po', 'I have 2 kids, is that ok', 'thank you!', 'see you tuesday!']) {
       const c = await chat().toBooked();
       await c.send(msg);
       assertEquals(c.state.step, 'booked', msg);
@@ -282,11 +271,7 @@ Deno.test('"Change time" then something unclear keeps the booking', async () => 
    await c.tap(0).catch(() => {}); // no buttons on the booked message
    const r = await step(c.state, { payload: 'change' }, { now: NOW, free: week(), lastDay: '2026-11-07' });
    assert(r.state.changing);
-   const r2 = await step(
-      r.state,
-      { text: 'hmm' },
-      { now: NOW, free: week(), lastDay: '2026-11-07', readAi: async () => ({ read: UNCLEAR }) }
-   );
+   const r2 = await step(r.state, { text: 'hmm' }, { now: NOW, free: week(), lastDay: '2026-11-07', readAi: async () => ({ read: UNCLEAR }) });
    assert(r2.state.booked && r2.state.mine);
    assert(r2.replies[0].text.includes("You're still booked"));
 });
@@ -354,11 +339,7 @@ Deno.test('typed answers are matched by meaning', async () => {
 });
 
 Deno.test('dodging a money question: re-asked once, then held off', async () => {
-   for (const [first, second] of [
-      ['skip', 'idk'],
-      ['secret', 'Prefer not to say'],
-      ['ayoko po', 'ayoko']
-   ]) {
+   for (const [first, second] of [['skip', 'idk'], ['secret', 'Prefer not to say'], ['ayoko po', 'ayoko']]) {
       const c = await toQuestion('income');
       await c.send(first);
       assert(has(c, 'reask'), first);
@@ -397,13 +378,7 @@ Deno.test('moving the call mid-questions keeps the answers and resumes', async (
 });
 
 Deno.test('the app bio is never asked again', async () => {
-   const p = profileFromUser({
-      income_type: 'full-time',
-      monthly_income: '200_400',
-      payday_type: 'mid-month',
-      payday_start: 10,
-      payday_end: 15
-   });
+   const p = profileFromUser({ income_type: 'full-time', monthly_income: '200_400', payday_type: 'mid-month', payday_start: 10, payday_end: 15 });
    const c = chat(newState(p));
    await c.send('tuesday 3pm');
    await c.quiz();
@@ -411,10 +386,7 @@ Deno.test('the app bio is never asked again', async () => {
    assertEquals(c.state.answers.work, 'Employed (full-time) · from app');
    assertEquals(c.state.answers.income, '$200–$400 a month · from app');
    assertEquals(c.state.answers.payday, 'Mid-month, day 10–15 · from app');
-   assertEquals(
-      profileFromUser({ payday_type: 'end-of-month', payday_start: 30, payday_end: 30 }).known.payday,
-      'End of month, day 30 · from app'
-   );
+   assertEquals(profileFromUser({ payday_type: 'end-of-month', payday_start: 30, payday_end: 30 }).known.payday, 'End of month, day 30 · from app');
    assert(c.state.asked.includes('job')); // follow-ups still come from the bio's answer
    assert(c.state.asked.length <= 10);
 });
@@ -423,14 +395,8 @@ Deno.test('the question count never jumps', async () => {
    const c = chat();
    await c.send('tuesday 3pm');
    await c.quiz();
-   const nums = c.all
-      .map((r) => /^Question (\d+) · /.exec(r.text)?.[1])
-      .filter(Boolean)
-      .map(Number);
-   assertEquals(
-      nums,
-      nums.map((_, i) => i + 1)
-   );
+   const nums = c.all.map((r) => /^Question (\d+) · /.exec(r.text)?.[1]).filter(Boolean).map(Number);
+   assertEquals(nums, nums.map((_, i) => i + 1));
 });
 
 // ---------------------------------------------------------------------------------------------------
@@ -489,10 +455,7 @@ Deno.test('"next week" works even when DeepSeek says unclear', async () => {
 Deno.test('rule reader: the cases DeepSeek-free parsing used to get wrong', () => {
    const r = (t: string) => ruleParse(t, NOW);
    assertEquals(r('bukas alas 8 ng gabi').at, '20:00');
-   assertEquals(
-      r('Tom here, Saturday morning').windows.map((w) => w.date),
-      ['2026-11-07']
-   );
+   assertEquals(r('Tom here, Saturday morning').windows.map((w) => w.date), ['2026-11-07']);
    assertEquals(r('pwede po sa susunod na linggo').windows[0].date, '2026-11-02');
    assertEquals(r('wednesday 15:00').at, '15:00');
    assertEquals([r('from 3 to 5pm on Wednesday').windows[0].from, r('from 3 to 5pm on Wednesday').windows[0].to], ['15:00', '17:00']);
@@ -724,26 +687,11 @@ Deno.test('cancel: really cancelled, or kept when cancelling fails', async () =>
 });
 
 Deno.test('booked on the website, no chat: "Cancel my meeting" cancels, "reschedule" asks for a new time', async () => {
-   for (const m of ['Cancel my meeting', 'cancel', 'pls cancel my call', "I can't make it", 'hindi ako makakapunta', 'batalkan'])
-      assertEquals(bookedCallIntent(m), 'cancel', m);
-   for (const m of [
-      'Can I reschedule?',
-      'change my call',
-      'change the time po',
-      'move my meeting',
-      'ibang araw na lang',
-      'cancel, can we do tuesday 3pm?'
-   ])
-      assertEquals(bookedCallIntent(m), 'change', m);
-   for (const m of ['everything okay?', 'thanks', 'how do I pay?', 'I moved to Cebu', 'see you tomorrow'])
-      assertEquals(bookedCallIntent(m), null, m);
+   for (const m of ['Cancel my meeting', 'cancel', 'pls cancel my call', "I can't make it", 'hindi ako makakapunta', 'batalkan']) assertEquals(bookedCallIntent(m), 'cancel', m);
+   for (const m of ['Can I reschedule?', 'change my call', 'change the time po', 'move my meeting', 'ibang araw na lang', 'cancel, can we do tuesday 3pm?']) assertEquals(bookedCallIntent(m), 'change', m);
+   for (const m of ['everything okay?', 'thanks', 'how do I pay?', 'I moved to Cebu', 'see you tomorrow']) assertEquals(bookedCallIntent(m), null, m);
    // The chat the Messenger bot starts for them: at their booked call.
-   const atCall = (): BotState => ({
-      ...newState(),
-      step: 'booked',
-      booked: true,
-      mine: { date: '2026-11-03', min: 21 * 60 + 15, host: 'Emma' }
-   });
+   const atCall = (): BotState => ({ ...newState(), step: 'booked', booked: true, mine: { date: '2026-11-03', min: 21 * 60 + 15, host: 'Emma' } });
    let cancelled = 0;
    const c = chat(atCall(), { cancel: async () => (cancelled++, true) });
    await c.send('Cancel my meeting');
@@ -812,12 +760,7 @@ Deno.test('no bio: "Back" asks for the bio again until it is done, then the chat
 // Booked on the website, then "questions"; and the one nudge when they stop partway
 // ---------------------------------------------------------------------------------------------------
 
-const websiteBooked = (): BotState => ({
-   ...newState(),
-   step: 'booked',
-   booked: true,
-   mine: { date: '2026-11-03', min: 19 * 60, host: 'Emma' }
-});
+const websiteBooked = (): BotState => ({ ...newState(), step: 'booked', booked: true, mine: { date: '2026-11-03', min: 19 * 60, host: 'Emma' } });
 
 Deno.test('a website booker asks to move and names a free time: moved at once, no questions', async () => {
    const c = chat(websiteBooked());
@@ -830,31 +773,28 @@ Deno.test('a website booker asks to move and names a free time: moved at once, n
    assertEquals(c.state.asked.length, 0);
 });
 
-Deno.test(
-   'a website booker types QUESTIONS: same questions, the small-first-loan note (no amount), and their call stays booked',
-   async () => {
-      const c = chat(websiteBooked());
-      await c.send('Questions');
-      assertEquals(c.state.step, 'prep');
-      assert(c.text.includes('Emma will read these before your call'));
-      await c.quiz();
-      assertEquals(c.state.step, 'expect');
-      assert(c.text.includes('One thing to know before your call'));
-      assert(!c.text.includes('Before you confirm'));
-      // The first loan is "small": no dollar amount and no pesos, since the bot doesn't know their group.
-      assert(c.text.includes('Your first loan is small.') && !/[$₱]\s?\d/.test(c.text), c.text);
-      assert(has(c, 'answers'));
-      await c.tap('Got it');
-      assertEquals(c.state.step, 'booked');
-      assert(c.state.booked);
-      assert(c.text.includes('See you Tuesday, November 3, 7:00 PM'));
-      assert(!has(c, 'release') && !has(c, 'book'));
-      // Asking again just gets "all set".
-      await c.send('questions');
-      assertEquals(c.state.step, 'booked');
-      assert(c.text.includes("You're all set"));
-   }
-);
+Deno.test('a website booker types QUESTIONS: same questions, the small-first-loan note (no amount), and their call stays booked', async () => {
+   const c = chat(websiteBooked());
+   await c.send('Questions');
+   assertEquals(c.state.step, 'prep');
+   assert(c.text.includes('Emma will read these before your call'));
+   await c.quiz();
+   assertEquals(c.state.step, 'expect');
+   assert(c.text.includes('One thing to know before your call'));
+   assert(!c.text.includes('Before you confirm'));
+   // The first loan is "small": no dollar amount and no pesos, since the bot doesn't know their group.
+   assert(c.text.includes('Your first loan is small.') && !/[$₱]\s?\d/.test(c.text), c.text);
+   assert(has(c, 'answers'));
+   await c.tap('Got it');
+   assertEquals(c.state.step, 'booked');
+   assert(c.state.booked);
+   assert(c.text.includes('See you Tuesday, November 3, 7:00 PM'));
+   assert(!has(c, 'release') && !has(c, 'book'));
+   // Asking again just gets "all set".
+   await c.send('questions');
+   assertEquals(c.state.step, 'booked');
+   assert(c.text.includes("You're all set"));
+});
 
 Deno.test('a website booker who dodges twice keeps the call; the team sees the held off', async () => {
    const c = chat(websiteBooked());

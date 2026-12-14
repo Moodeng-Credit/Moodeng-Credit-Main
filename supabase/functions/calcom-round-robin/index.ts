@@ -1,10 +1,10 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { readCallTime, writePrepNote } from '../_shared/bookingAi.ts';
 import { bookCall, HOSTS, listCallSlots, moveCallToHost } from '../_shared/callBooking.ts';
 import { CRON_TOKEN_HEADER } from '../_shared/cronAuth.ts';
 import { setHostDateOverrides, setHostWeeklyHours, syncAllCalendlyHours } from './calendlySync.ts';
+import { readCallTime, writePrepNote } from '../_shared/bookingAi.ts';
 
 // Free round-robin booking for the no-referral video call — the paid Cal.com Teams feature, built
 // ourselves on the free API. The borrower sees one anonymous "Moodeng team" time list; we read each
@@ -41,16 +41,7 @@ serve(async (req) => {
       return json({ error: 'not_configured' }, 500);
    }
 
-   let payload: {
-      action?: string;
-      start?: string;
-      timeZone?: string;
-      host?: string;
-      dryRun?: boolean;
-      user_id?: string;
-      overrides?: Array<{ date: string; startTime: string; endTime: string }>;
-      availability?: Array<{ days: string[]; startTime: string; endTime: string }>;
-   };
+   let payload: { action?: string; start?: string; timeZone?: string; host?: string; dryRun?: boolean; user_id?: string; overrides?: Array<{ date: string; startTime: string; endTime: string }>; availability?: Array<{ days: string[]; startTime: string; endTime: string }> };
    try {
       payload = await req.json();
    } catch {
@@ -68,25 +59,12 @@ serve(async (req) => {
       const expectedKey = String((row as { value?: unknown } | null)?.value ?? '').trim();
       if (!expectedKey || String(p.key ?? '').trim() !== expectedKey) return json({ error: 'unauthorized' }, 401);
       if (p.kind === 'slots') {
-         const result = await listCallSlots(
-            svcKey,
-            { id: '00000000-0000-0000-0000-000000000000', email: null },
-            String(p.timeZone || 'Asia/Manila'),
-            null,
-            true
-         );
+         const result = await listCallSlots(svcKey, { id: '00000000-0000-0000-0000-000000000000', email: null }, String(p.timeZone || 'Asia/Manila'), null, true);
          return json(result.body, result.status);
       }
-      if (p.kind === 'time')
-         return json(
-            await readCallTime(String(p.text ?? '').slice(0, 400), p.now ?? { weekday: 'Monday', date: '2026-11-02', time: '09:00' })
-         );
+      if (p.kind === 'time') return json(await readCallTime(String(p.text ?? '').slice(0, 400), p.now ?? { weekday: 'Monday', date: '2026-11-02', time: '09:00' }));
       if (p.kind === 'prep') {
-         const answers = Object.fromEntries(
-            Object.entries(p.answers ?? {})
-               .slice(0, 25)
-               .map(([k, v]) => [String(k).slice(0, 30), String(v).slice(0, 200)])
-         );
+         const answers = Object.fromEntries(Object.entries(p.answers ?? {}).slice(0, 25).map(([k, v]) => [String(k).slice(0, 30), String(v).slice(0, 200)]));
          return json(await writePrepNote(String(p.name ?? '').slice(0, 40), String(p.host ?? 'Emma').slice(0, 20), answers));
       }
       return json({ error: 'unknown_kind' }, 400);
@@ -100,20 +78,12 @@ serve(async (req) => {
       // deno-lint-ignore no-explicit-any
       const p = payload as any;
       const now = p.now ?? { weekday: 'Thursday', date: '2026-10-29', time: '09:00' };
-      const times = await Promise.all(
-         ((p.texts ?? []) as string[]).slice(0, 12).map(async (text) => ({ text, ...(await readCallTime(String(text), now)) }))
-      );
+      const times = await Promise.all(((p.texts ?? []) as string[]).slice(0, 12).map(async (text) => ({ text, ...(await readCallTime(String(text), now)) })));
       const prep = p.prep ? await writePrepNote(String(p.prep.name ?? ''), String(p.prep.host ?? 'Emma'), p.prep.answers ?? {}) : null;
       return json({ times, prep });
    }
 
-   if (
-      payload.action === 'sync_calendly_hours' ||
-      payload.action === 'preview_slots' ||
-      payload.action === 'cal_overrides' ||
-      payload.action === 'cal_weekly' ||
-      payload.action === 'move_host'
-   ) {
+   if (payload.action === 'sync_calendly_hours' || payload.action === 'preview_slots' || payload.action === 'cal_overrides' || payload.action === 'cal_weekly' || payload.action === 'move_host') {
       // Fails closed (unlike checkCronAuth): no configured token, no sync.
       const expected = (Deno.env.get('ADMIN_API_TOKEN') ?? '').trim();
       if (!expected || (req.headers.get(CRON_TOKEN_HEADER) ?? '').trim() !== expected) return json({ error: 'unauthorized' }, 401);
@@ -122,31 +92,18 @@ serve(async (req) => {
       // testing the Messenger booking bot against the real calendar). Books nothing.
       if (payload.action === 'cal_overrides') {
          if (payload.host !== 'george' && payload.host !== 'emma') return json({ error: 'host must be george or emma' }, 400);
-         return json(
-            await setHostDateOverrides(payload.host, Array.isArray(payload.overrides) ? payload.overrides : [], payload.dryRun === true)
-         );
+         return json(await setHostDateOverrides(payload.host, Array.isArray(payload.overrides) ? payload.overrides : [], payload.dryRun === true));
       }
       if (payload.action === 'cal_weekly') {
          if (payload.host !== 'george') return json({ error: 'george only (Emma is synced from Calendly)' }, 400);
-         return json(
-            await setHostWeeklyHours(payload.host, Array.isArray(payload.availability) ? payload.availability : [], payload.dryRun === true)
-         );
+         return json(await setHostWeeklyHours(payload.host, Array.isArray(payload.availability) ? payload.availability : [], payload.dryRun === true));
       }
       if (payload.action === 'move_host') {
-         if (typeof payload.user_id !== 'string' || typeof payload.host !== 'string')
-            return json({ error: 'user_id and host required' }, 400);
-         return json(
-            await moveCallToHost(adminSvc, payload.user_id, payload.host, typeof payload.start === 'string' ? payload.start : null)
-         );
+         if (typeof payload.user_id !== 'string' || typeof payload.host !== 'string') return json({ error: 'user_id and host required' }, 400);
+         return json(await moveCallToHost(adminSvc, payload.user_id, payload.host, typeof payload.start === 'string' ? payload.start : null));
       }
       if (payload.action === 'preview_slots') {
-         const result = await listCallSlots(
-            adminSvc,
-            { id: '00000000-0000-0000-0000-000000000000', email: null },
-            payload.timeZone || 'Asia/Manila',
-            payload.host,
-            true
-         );
+         const result = await listCallSlots(adminSvc, { id: '00000000-0000-0000-0000-000000000000', email: null }, payload.timeZone || 'Asia/Manila', payload.host, true);
          return json(result.body, result.status);
       }
       const result = await syncAllCalendlyHours(adminSvc, payload.dryRun === true);

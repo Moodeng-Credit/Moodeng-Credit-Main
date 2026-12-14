@@ -1,14 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import {
-   isQuickAnswer,
-   nextQuickQuestion,
-   QUICK_OPTIONS,
-   QUICK_QUESTIONS,
-   quickAnswerLine,
-   RATHER_NOT,
-   REPAY_SOURCES
-} from './quickQuestions.ts';
+import { isQuickAnswer, nextQuickQuestion, QUICK_OPTIONS, QUICK_QUESTIONS, quickAnswerLine, RATHER_NOT, REPAY_SOURCES } from './quickQuestions.ts';
 
 Deno.test('rotation: first = repay_plan, then pool order, wraps, never the same twice in a row', () => {
    assertEquals(nextQuickQuestion(null), 'repay_plan');

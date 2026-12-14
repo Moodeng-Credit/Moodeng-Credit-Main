@@ -46,11 +46,7 @@ Deno.test('AI sizes vs phone screenshots', () => {
 });
 
 Deno.test('hidden AI and editor tags', () => {
-   assertEquals(
-      fileMarkers(png(1, 1, 'Iptc4xmpExt:DigitalSourceType http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia'))
-         .aiLabel !== null,
-      true
-   );
+   assertEquals(fileMarkers(png(1, 1, 'Iptc4xmpExt:DigitalSourceType http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia')).aiLabel !== null, true);
    assertEquals(fileMarkers(png(1, 1, 'tEXtSoftware\u0000Made with OpenAI')).generator, 'OpenAI / ChatGPT');
    assertEquals(fileMarkers(png(1, 1, 'tEXtparameters\u0000a receipt, Negative prompt: blurry')).generator, 'Stable Diffusion');
    assertEquals(fileMarkers(png(1, 1, 'Software Adobe Photoshop 25.0')).editor, 'Photoshop');
@@ -58,30 +54,15 @@ Deno.test('hidden AI and editor tags', () => {
 });
 
 Deno.test('GCash reference numbers', () => {
-   const ok = gcashRefIssues([
-      { source_text: 'Oct 2 Received Ref No. 9012 345 678901 +500.00' },
-      { source_text: 'Oct 3 Paid Ref No. 9012 345 678902 -100' }
-   ]);
+   const ok = gcashRefIssues([{ source_text: 'Oct 2 Received Ref No. 9012 345 678901 +500.00' }, { source_text: 'Oct 3 Paid Ref No. 9012 345 678902 -100' }]);
    assertEquals(ok, { found: 2, wrongLength: [], repeated: [] });
-   const bad = gcashRefIssues([
-      { source_text: 'Ref No. 1234 5678' },
-      { source_text: 'Ref No. 9012 345 678901' },
-      { source_text: 'Ref No. 9012 345 678901' }
-   ]);
+   const bad = gcashRefIssues([{ source_text: 'Ref No. 1234 5678' }, { source_text: 'Ref No. 9012 345 678901' }, { source_text: 'Ref No. 9012 345 678901' }]);
    assertEquals(bad.wrongLength, ['12345678']);
    assertEquals(bad.repeated, ['9012345678901']);
 });
 
 Deno.test('same rows across accounts', () => {
-   const a = rowKeys([
-      { date: '2026-10-01', amount: 500 },
-      { date: '2026-10-02', amount: -100 },
-      { date: '2026-10-03', amount: 2000 }
-   ]);
-   const b = rowKeys([
-      { date: '2026-10-01', amount: 500 },
-      { date: '2026-10-02', amount: -100 },
-      { date: '2026-10-09', amount: 50 }
-   ]);
+   const a = rowKeys([{ date: '2026-10-01', amount: 500 }, { date: '2026-10-02', amount: -100 }, { date: '2026-10-03', amount: 2000 }]);
+   const b = rowKeys([{ date: '2026-10-01', amount: 500 }, { date: '2026-10-02', amount: -100 }, { date: '2026-10-09', amount: 50 }]);
    assertEquals(Math.round(rowOverlap(a, b) * 100), 67);
 });

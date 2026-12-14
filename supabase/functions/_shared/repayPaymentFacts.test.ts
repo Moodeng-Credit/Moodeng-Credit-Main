@@ -18,13 +18,7 @@ Deno.test('instant wallet repayment: one row, kind only, no address stored', asy
    assertEquals(await recordRepayPaymentFact(svc, base), true);
    assertEquals(svc.writes.length, 1);
    assertEquals(svc.writes[0].table, 'repay_payment_facts');
-   assertEquals(svc.writes[0].values, {
-      loan_id: 'loan-1',
-      method: 'wallet',
-      sender: 'instant_wallet',
-      via_vault: false,
-      closed_loan: true
-   });
+   assertEquals(svc.writes[0].values, { loan_id: 'loan-1', method: 'wallet', sender: 'instant_wallet', via_vault: false, closed_loan: true });
    assertEquals(JSON.stringify(svc.writes).includes(W), false);
 });
 
@@ -35,11 +29,7 @@ Deno.test('unknown sender (exchange) via Base Pay', async () => {
 });
 
 Deno.test('a failing database never throws (the payment is already recorded)', async () => {
-   const svc = {
-      from: () => {
-         throw new Error('down');
-      }
-   };
+   const svc = { from: () => { throw new Error('down'); } };
    assertEquals(await recordRepayPaymentFact(svc, base), false);
 });
 

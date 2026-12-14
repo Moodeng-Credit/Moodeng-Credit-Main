@@ -100,30 +100,10 @@ const signinFunnelForDevice = (device: 'Mobile' | 'Desktop') => ({
 const onboardingFunnel = {
    kind: 'FunnelsQuery',
    series: [
-      {
-         kind: 'EventsNode',
-         event: '$pageview',
-         name: 'Onboarding welcome',
-         properties: [{ key: '$pathname', type: 'event', value: ['/onboarding/welcome'], operator: 'exact' }]
-      },
-      {
-         kind: 'EventsNode',
-         event: '$pageview',
-         name: 'Wallet step',
-         properties: [{ key: '$pathname', type: 'event', value: ['/onboarding/wallet'], operator: 'exact' }]
-      },
-      {
-         kind: 'EventsNode',
-         event: '$pageview',
-         name: 'Wallet connected',
-         properties: [{ key: '$pathname', type: 'event', value: ['/onboarding/wallet/connected'], operator: 'exact' }]
-      },
-      {
-         kind: 'EventsNode',
-         event: '$pageview',
-         name: 'Verify ID',
-         properties: [{ key: '$pathname', type: 'event', value: ['/verify'], operator: 'exact' }]
-      }
+      { kind: 'EventsNode', event: '$pageview', name: 'Onboarding welcome', properties: [{ key: '$pathname', type: 'event', value: ['/onboarding/welcome'], operator: 'exact' }] },
+      { kind: 'EventsNode', event: '$pageview', name: 'Wallet step', properties: [{ key: '$pathname', type: 'event', value: ['/onboarding/wallet'], operator: 'exact' }] },
+      { kind: 'EventsNode', event: '$pageview', name: 'Wallet connected', properties: [{ key: '$pathname', type: 'event', value: ['/onboarding/wallet/connected'], operator: 'exact' }] },
+      { kind: 'EventsNode', event: '$pageview', name: 'Verify ID', properties: [{ key: '$pathname', type: 'event', value: ['/verify'], operator: 'exact' }] }
    ],
    dateRange: { date_from: '-30d' },
    funnelsFilter: { funnelOrderType: 'ordered', funnelVizType: 'steps' }
@@ -233,10 +213,7 @@ async function aiSearch(body: any): Promise<Response> {
          })
       });
    } catch (err) {
-      return json(
-         { error: err instanceof Error && err.name === 'AbortError' ? 'DeepSeek took too long.' : 'DeepSeek is unreachable.' },
-         502
-      );
+      return json({ error: err instanceof Error && err.name === 'AbortError' ? 'DeepSeek took too long.' : 'DeepSeek is unreachable.' }, 502);
    } finally {
       clearTimeout(timer);
    }
@@ -309,17 +286,13 @@ async function clarityDigest(supabase: any, body: any): Promise<Response> {
 
    const apiKey = Deno.env.get('DEEPSEEK_API_KEY');
    if (window.people.length < MIN_PEOPLE_FOR_AI) {
-      lines.push(
-         '',
-         `🤖 No AI summary: ${window.people.length} new borrower${window.people.length === 1 ? '' : 's'} is too few to read patterns.`
-      );
+      lines.push('', `🤖 No AI summary: ${window.people.length} new borrower${window.people.length === 1 ? '' : 's'} is too few to read patterns.`);
    } else if (apiKey) {
       const findings = await askDeepSeek(apiKey, digest.aiInput).catch((err) => {
          problems.push(`AI summary: ${err instanceof Error ? err.message : err}`);
          return [] as string[];
       });
-      if (findings.length)
-         lines.push('', '🤖 Where people get stuck (AI, check before acting)', ...findings.map((f, i) => `${i + 1}. ${f}`));
+      if (findings.length) lines.push('', '🤖 Where people get stuck (AI, check before acting)', ...findings.map((f, i) => `${i + 1}. ${f}`));
    }
 
    const clarityBase = projectId ? `https://clarity.microsoft.com/projects/view/${projectId}` : 'https://clarity.microsoft.com/projects';

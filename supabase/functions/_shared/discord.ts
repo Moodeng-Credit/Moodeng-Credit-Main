@@ -15,7 +15,8 @@
 
 // #logins is reserved for the login feed (record-session-ip posts there directly). A webhook is
 // identified by its numeric id, so discord.com vs discordapp.com spellings compare equal.
-const webhookId = (url: string | undefined | null): string | null => url?.match(/\/webhooks\/(\d+)\//)?.[1] ?? null;
+const webhookId = (url: string | undefined | null): string | null =>
+   url?.match(/\/webhooks\/(\d+)\//)?.[1] ?? null;
 
 export type ResolvedDiscordWebhook = { key: string; url: string };
 
@@ -31,7 +32,8 @@ export const resolveDiscordWebhookWithKey = (...preferKeys: string[]): ResolvedD
    return null;
 };
 
-export const resolveDiscordWebhook = (...preferKeys: string[]): string | null => resolveDiscordWebhookWithKey(...preferKeys)?.url ?? null;
+export const resolveDiscordWebhook = (...preferKeys: string[]): string | null =>
+   resolveDiscordWebhookWithKey(...preferKeys)?.url ?? null;
 
 export type DiscordEmbed = {
    title?: string;
@@ -226,11 +228,7 @@ export const splitDiscordContent = (content: string, limit = DISCORD_CONTENT_LIM
 };
 
 /** Post a Telegram message (and keyboard) to a Discord webhook. Never throws. */
-export const mirrorToDiscord = async (
-   webhookUrl: string | null | undefined,
-   text: string,
-   keyboard?: MirrorButton[][]
-): Promise<boolean> => {
+export const mirrorToDiscord = async (webhookUrl: string | null | undefined, text: string, keyboard?: MirrorButton[][]): Promise<boolean> => {
    if (!webhookUrl) return false;
    try {
       for (const content of splitDiscordContent(telegramToDiscordContent(text, keyboard))) {

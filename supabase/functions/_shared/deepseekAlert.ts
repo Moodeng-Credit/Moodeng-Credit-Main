@@ -66,7 +66,11 @@ export const alertDeepSeekFailure = async (source: string, status: number): Prom
       const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
       if (!url || !key) return;
       const supabase = createClient(url, key);
-      const { data: setting } = await supabase.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle();
+      const { data: setting } = await supabase
+         .from('telegram_bot_settings')
+         .select('value')
+         .eq('key', 'kyc_alert_chat_id')
+         .maybeSingle();
       const chatId = (setting as { value?: string } | null)?.value?.trim();
       if (!chatId) {
          console.error('deepseekAlert: kyc_alert_chat_id not set — cannot alert');

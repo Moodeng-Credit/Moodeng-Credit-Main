@@ -21,7 +21,8 @@ const KIND_LABEL: Record<string, string> = {
    same_canonical_email: 'borrower & lender share an email (dot/plus normalized)'
 };
 
-export const describeOverlapKinds = (kinds: string[]): string => kinds.map((k) => KIND_LABEL[k] ?? k).join('; ');
+export const describeOverlapKinds = (kinds: string[]): string =>
+   kinds.map((k) => KIND_LABEL[k] ?? k).join('; ');
 
 // Build the { title, body } handed to deliverSecurityAlert (source 'realtime').
 export const buildFundingAlert = (o: FundingOverlap): { title: string; body: string } => {

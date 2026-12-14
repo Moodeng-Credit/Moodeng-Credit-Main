@@ -2,7 +2,6 @@
 // (kyc-cross-check {pdf_password_try}). Everything else (database writes, Telegram, Discord/widget ticket, SendPulse,
 // AI calls, console) is recorded here and searched for a canary password. Made-up people only.
 import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
-
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
 
 for (const [k, v] of Object.entries({
@@ -14,8 +13,7 @@ for (const [k, v] of Object.entries({
    SENDPULSE_API_KEY: 'sp-key',
    DEEPSEEK_API_KEY: 'ds-key',
    WEB_BASE_URL: 'https://widget.stub.test'
-}))
-   Deno.env.set(k, v);
+})) Deno.env.set(k, v);
 
 const { gatePasswordReply, handleHiddenPasswordReply, PASSWORD_HIDDEN } = await import('./pdfPasswordReply.ts');
 const { copyUnlockReply, tryPdfPassword } = await import('./lockedPdfAsk.ts');
@@ -29,8 +27,7 @@ const PSID = 'psid-test-1';
 // ── recorders ──────────────────────────────────────────────────────────────────────────────────────────────
 type Rec = { kind: string; detail: string };
 let seen: Rec[] = [];
-const rec = (kind: string, detail: unknown) =>
-   seen.push({ kind, detail: typeof detail === 'string' ? detail : (JSON.stringify(detail) ?? '') });
+const rec = (kind: string, detail: unknown) => seen.push({ kind, detail: typeof detail === 'string' ? detail : JSON.stringify(detail) ?? '' });
 
 type Fixture = (table: string, ops: Array<[string, unknown[]]>) => unknown;
 const fakeSvc = (fixture: Fixture, files: Record<string, Uint8Array<ArrayBuffer>> = {}) => {
@@ -43,31 +40,7 @@ const fakeSvc = (fixture: Fixture, files: Record<string, Uint8Array<ArrayBuffer>
          return { data: data ?? null, error: null, count: Array.isArray(data) ? data.length : 0 };
       };
       const b: Record<string, unknown> = {};
-      for (const m of [
-         'select',
-         'eq',
-         'neq',
-         'in',
-         'not',
-         'is',
-         'gte',
-         'gt',
-         'lt',
-         'lte',
-         'order',
-         'limit',
-         'contains',
-         'filter',
-         'or',
-         'insert',
-         'update',
-         'upsert',
-         'delete',
-         'range',
-         'match',
-         'ilike',
-         'like'
-      ]) {
+      for (const m of ['select', 'eq', 'neq', 'in', 'not', 'is', 'gte', 'gt', 'lt', 'lte', 'order', 'limit', 'contains', 'filter', 'or', 'insert', 'update', 'upsert', 'delete', 'range', 'match', 'ilike', 'like']) {
          b[m] = (...args: unknown[]) => {
             ops.push([m, args]);
             return b;
@@ -86,12 +59,7 @@ const fakeSvc = (fixture: Fixture, files: Record<string, Uint8Array<ArrayBuffer>
       },
       storage: {
          from: () => ({
-            download: (path: string) =>
-               Promise.resolve(
-                  files[path]
-                     ? { data: new Blob([files[path]], { type: 'application/pdf' }), error: null }
-                     : { data: null, error: { message: 'missing' } }
-               )
+            download: (path: string) => Promise.resolve(files[path] ? { data: new Blob([files[path]], { type: 'application/pdf' }), error: null } : { data: null, error: { message: 'missing' } })
          })
       }
    };
@@ -102,8 +70,7 @@ const stubFetch = () => {
    globalThis.fetch = ((input: Request | URL | string, init?: RequestInit) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
       rec(`fetch:${new URL(url).host}${new URL(url).pathname}`, `${url} ${typeof init?.body === 'string' ? init.body : ''}`);
-      const json = (body: unknown, status = 200) =>
-         Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
+      const json = (body: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } }));
       if (url.includes('api.telegram.org')) return json({ ok: true, result: { message_id: 77 } });
       if (url.includes('deepseek')) return json({ error: 'stubbed' }, 500);
       if (url.includes('/rest/v1/')) return json([]);
@@ -112,8 +79,7 @@ const stubFetch = () => {
 };
 const consoleSpy = () => {
    const orig = { log: console.log, error: console.error, warn: console.warn, info: console.info };
-   for (const k of Object.keys(orig) as Array<keyof typeof orig>)
-      console[k] = (...a: unknown[]) => rec(`console.${k}`, a.map((x) => (x instanceof Error ? x.message : String(x))).join(' '));
+   for (const k of Object.keys(orig) as Array<keyof typeof orig>) console[k] = (...a: unknown[]) => rec(`console.${k}`, a.map((x) => (x instanceof Error ? x.message : String(x))).join(' '));
    return () => Object.assign(console, orig);
 };
 const run = async (fn: () => Promise<void>) => {
@@ -132,51 +98,32 @@ const leaks = () => seen.filter((r) => r.detail.includes(CANARY));
 
 // ── fixtures ───────────────────────────────────────────────────────────────────────────────────────────────
 const askedAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
-const world =
-   (opts: { askedHoursAgo?: number | null; incomeDocAsk?: boolean; unlocked?: boolean; rejected?: boolean } = {}): Fixture =>
-   (table, ops) => {
-      const asked = opts.askedHoursAgo === undefined ? 1 : opts.askedHoursAgo;
-      if (table === 'users') {
-         const byPsid = ops.some(([m, a]) => m === 'eq' && a[0] === 'messenger_psid');
-         return byPsid
-            ? [{ id: USER, facebook_name: 'Test Borrower', video_call_starts_at: null }]
-            : [
-                 {
-                    id: USER,
-                    messenger_psid: PSID,
-                    preferred_locale: 'en',
-                    market: 'PH',
-                    username: 'test_b1',
-                    display_name: 'Test Borrower',
-                    email: 'b1@example.test',
-                    cs: 15
-                 }
-              ];
-      }
-      if (table === 'pre_screenings') {
-         if (asked === null) return [];
-         return [
-            {
-               id: PS,
-               name: 'Test Borrower',
-               user_id: USER,
-               team_decision: opts.rejected ? 'not_fit' : null,
-               team_card: { chat: -100, msg: 5 },
-               grade: {
-                  pdf_locked: true,
-                  pdf_unlock_asked_at: askedAgo(asked),
-                  ...(opts.unlocked ? { pdf_unlocked_at: askedAgo(0.5) } : {})
-               },
-               income_files: [{ path: 'ps/statement.pdf', name: 'statement.pdf', mime: 'application/pdf' }]
-            }
-         ];
-      }
-      if (table === 'income_documents') return opts.incomeDocAsk ? [{ id: 'doc-1' }] : [];
-      if (table === 'widget_conversations') return [{ id: 'conv-1', token: 'tok', status: 'open', last_message_at: null }];
-      if (table === 'messenger_contacts') return [];
-      if (table === 'telegram_bot_settings') return [{ key: 'kyc_alert_chat_id', value: '-100' }];
-      return [];
-   };
+const world = (opts: { askedHoursAgo?: number | null; incomeDocAsk?: boolean; unlocked?: boolean; rejected?: boolean } = {}): Fixture => (table, ops) => {
+   const asked = opts.askedHoursAgo === undefined ? 1 : opts.askedHoursAgo;
+   if (table === 'users') {
+      const byPsid = ops.some(([m, a]) => m === 'eq' && a[0] === 'messenger_psid');
+      return byPsid ? [{ id: USER, facebook_name: 'Test Borrower', video_call_starts_at: null }] : [{ id: USER, messenger_psid: PSID, preferred_locale: 'en', market: 'PH', username: 'test_b1', display_name: 'Test Borrower', email: 'b1@example.test', cs: 15 }];
+   }
+   if (table === 'pre_screenings') {
+      if (asked === null) return [];
+      return [
+         {
+            id: PS,
+            name: 'Test Borrower',
+            user_id: USER,
+            team_decision: opts.rejected ? 'not_fit' : null,
+            team_card: { chat: -100, msg: 5 },
+            grade: { pdf_locked: true, pdf_unlock_asked_at: askedAgo(asked), ...(opts.unlocked ? { pdf_unlocked_at: askedAgo(0.5) } : {}) },
+            income_files: [{ path: 'ps/statement.pdf', name: 'statement.pdf', mime: 'application/pdf' }]
+         }
+      ];
+   }
+   if (table === 'income_documents') return opts.incomeDocAsk ? [{ id: 'doc-1' }] : [];
+   if (table === 'widget_conversations') return [{ id: 'conv-1', token: 'tok', status: 'open', last_message_at: null }];
+   if (table === 'messenger_contacts') return [];
+   if (table === 'telegram_bot_settings') return [{ key: 'kyc_alert_chat_id', value: '-100' }];
+   return [];
+};
 const typedEvent = (text: string, extra: Record<string, unknown> = {}) =>
    parseSendPulseEvents({
       service: 'messenger',
@@ -207,10 +154,7 @@ Deno.test('gate: no ask open → unchanged; not password-shaped → unchanged (n
       const old = await gatePasswordReply(fakeSvc(world({ askedHoursAgo: 80 })), typedEvent(CANARY));
       assertEquals(old.secret, null);
       let looked = false;
-      const plain = await gatePasswordReply(
-         fakeSvc(() => ((looked = true), [])),
-         typedEvent('SPIN')
-      );
+      const plain = await gatePasswordReply(fakeSvc(() => ((looked = true), [])), typedEvent('SPIN'));
       assertEquals([plain.secret, plain.event.text, looked], [null, 'SPIN', false]);
    });
 });
@@ -222,26 +166,14 @@ Deno.test('gate fails closed: a lookup that errors hides a password-shaped messa
          ...base,
          from: (table: string) =>
             table === failOn
-               ? new Proxy(
-                    {},
-                    {
-                       get: (_t, k) =>
-                          k === 'then'
-                             ? (ok: (v: unknown) => unknown) => Promise.resolve({ data: null, error: { message: 'boom' } }).then(ok)
-                             : () => erroring(failOn).from(table)
-                    }
-                 )
+               ? new Proxy({}, { get: (_t, k) => (k === 'then' ? (ok: (v: unknown) => unknown) => Promise.resolve({ data: null, error: { message: 'boom' } }).then(ok) : () => erroring(failOn).from(table)) })
                : base.from(table)
       };
    };
    await run(async () => {
       for (const table of ['users', 'pre_screenings', 'income_documents']) {
          const gate = await gatePasswordReply(erroring(table), typedEvent(CANARY));
-         assertEquals(
-            [gate.secret, gate.event.text, gate.ask?.unsure, gate.ask?.prescreen ?? null],
-            [CANARY, PASSWORD_HIDDEN, true, null],
-            table
-         );
+         assertEquals([gate.secret, gate.event.text, gate.ask?.unsure, gate.ask?.prescreen ?? null], [CANARY, PASSWORD_HIDDEN, true, null], table);
          await handleHiddenPasswordReply(fakeSvc(world({ askedHoursAgo: null })), { ...gate, secret: gate.secret!, ask: gate.ask! });
       }
       // a plain message is never held back by a failed lookup
@@ -266,9 +198,7 @@ Deno.test('gate: an attachment carrying the earlier password as its text (contac
          service: 'messenger',
          title: 'incoming_message',
          contact: { id: PSID, name: 'Test Borrower', last_message: CANARY, variables: {} },
-         info: {
-            message: { channel_data: { message: { attachments: [{ type: 'file', payload: { url: 'https://cdn.example.test/f.pdf' } }] } } }
-         },
+         info: { message: { channel_data: { message: { attachments: [{ type: 'file', payload: { url: 'https://cdn.example.test/f.pdf' } }] } } } },
          date: Date.now()
       })[0];
       assertEquals(ev.text, CANARY);
@@ -301,11 +231,7 @@ for (const [label, opts] of [
       const expectScreens = 'incomeDocAsk' in opts || ('askedHoursAgo' in opts && opts.askedHoursAgo === 60);
       const screens = seen.filter((r) => r.kind.startsWith('fetch:api.sendpulse.com') && r.detail.includes('screenshots of every page'));
       assertEquals(screens.length, expectScreens ? 1 : 0, 'screenshots ask');
-      if (expectScreens)
-         assert(
-            seen.some((r) => r.kind === 'db.update:users' && r.detail.includes('messenger_photo_intake_until')),
-            'chat opened for screenshots'
-         );
+      if (expectScreens) assert(seen.some((r) => r.kind === 'db.update:users' && r.detail.includes('messenger_photo_intake_until')), 'chat opened for screenshots');
       // An income document: the password box is on the website, so the message carries a button to /documents
       // and says the chat password is not used (it was never tried). A pre-screening ask keeps the plain text.
       const site = seen.filter((r) => r.kind.startsWith('fetch:api.sendpulse.com') && r.detail.includes('moodeng.app/documents'));
@@ -317,10 +243,7 @@ for (const [label, opts] of [
       );
       // It was logged and ticketed — as the placeholder.
       const logged = seen.find((r) => r.kind === 'db.insert:messenger_contact_events');
-      assert(
-         logged && logged.detail.includes('pdf_password') && logged.detail.includes(JSON.stringify(PASSWORD_HIDDEN).slice(1, -1)),
-         'logged hidden'
-      );
+      assert(logged && logged.detail.includes('pdf_password') && logged.detail.includes(JSON.stringify(PASSWORD_HIDDEN).slice(1, -1)), 'logged hidden');
       const ticket = seen.find((r) => r.kind === 'fetch:widget.stub.test/api/message');
       assert(ticket && ticket.detail.includes(JSON.stringify(PASSWORD_HIDDEN).slice(1, -1)), 'ticketed hidden');
       assertEquals(seen.filter((r) => r.kind.startsWith('fetch:api.deepseek')).length, 0, 'no AI reply on a hidden message');
@@ -333,12 +256,7 @@ Deno.test('tryPdfPassword: the right password opens the PDF, and nothing stores,
    let out: unknown;
    const regrades: Array<{ id: string; quiet: boolean; passwords: Record<string, string> }> = [];
    await run(async () => {
-      out = await tryPdfPassword(
-         fakeSvc(world(), files) as never,
-         PS,
-         `ito po ${CANARY}`,
-         async (_svc, id, opts) => void regrades.push({ id, ...opts })
-      );
+      out = await tryPdfPassword(fakeSvc(world(), files) as never, PS, `ito po ${CANARY}`, async (_svc, id, opts) => void regrades.push({ id, ...opts }));
    });
    assertEquals((out as { done: string }).done, 'unlocked');
    assertEquals(leaks(), []);
@@ -360,10 +278,7 @@ Deno.test('tryPdfPassword: a wrong password, and a text that is not password-sha
    assertEquals((prose as { done: string }).done, 'not_a_password');
    assertEquals(leaks(), []);
    // the wrong password → asked on Messenger to open it and send screenshots, chat opened for them
-   assertEquals(
-      seen.filter((r) => r.kind.startsWith('fetch:api.sendpulse.com') && r.detail.includes('screenshots of every page')).length,
-      1
-   );
+   assertEquals(seen.filter((r) => r.kind.startsWith('fetch:api.sendpulse.com') && r.detail.includes('screenshots of every page')).length, 1);
    assert(seen.some((r) => r.kind === 'db.update:users' && r.detail.includes('messenger_photo_intake_until')));
 });
 
@@ -382,14 +297,8 @@ Deno.test('tryPdfPassword after a ❌: still opens and reads the PDF, but never 
    // Decided already: re-graded quietly (no new card), and only when it opened.
    assertEquals(regrades, [{ quiet: true }]);
    assertEquals(leaks(), []);
-   const toThem = seen.filter(
-      (r) => r.kind.startsWith('fetch:') && !r.kind.startsWith('fetch:api.telegram.org') && !r.kind.startsWith('fetch:api.deepseek')
-   );
-   assertEquals(
-      toThem.map((r) => r.kind),
-      [],
-      'no Messenger message to a rejected person'
-   );
+   const toThem = seen.filter((r) => r.kind.startsWith('fetch:') && !r.kind.startsWith('fetch:api.telegram.org') && !r.kind.startsWith('fetch:api.deepseek'));
+   assertEquals(toThem.map((r) => r.kind), [], 'no Messenger message to a rejected person');
    assert(seen.some((r) => r.kind.startsWith('fetch:api.telegram.org') && r.detail.includes('not messaged')));
 });
 

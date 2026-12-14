@@ -9,8 +9,7 @@
 //   whole-month ask (wholeMonthProof.ts). A wrong "send Nov 15–30" is worse than a generic one.
 // - At most 2 items, most useful first: one Messenger round asks 2–3 questions.
 
-export type GapCode =
-   'too_old' | 'payslip_other_half' | 'history_dates' | 'history_hole' | 'own_transfer' | 'bank_source' | 'not_their_name';
+export type GapCode = 'too_old' | 'payslip_other_half' | 'history_dates' | 'history_hole' | 'own_transfer' | 'bank_source' | 'not_their_name';
 
 export type GapItem = {
    code: GapCode;
@@ -89,19 +88,9 @@ export const sameName = (a: string | null | undefined, b: string | null | undefi
 
 const BANKS =
    'bdo|bpi|vybe|metrobank|unionbank|landbank|land bank|pnb|security bank|rcbc|gotyme|go tyme|seabank|maribank|maya|cimb|china ?bank|eastwest|psbank|ps bank|uno ?bank|tonik|ownbank|komo|bank of commerce|aub|robinsons bank|sterling bank|dbp|paymongo|shopeepay|coins\\.ph|grabpay';
-const SOURCE_RE = new RegExp(
-   `\\b(received gcash from|received from|cash ?-?in from|instapay from|transfer from|fund transfer from)\\s+(?:the\\s+)?(${BANKS})\\b`,
-   'i'
-);
+const SOURCE_RE = new RegExp(`\\b(received gcash from|received from|cash ?-?in from|instapay from|transfer from|fund transfer from)\\s+(?:the\\s+)?(${BANKS})\\b`, 'i');
 const ENDING_RE = /\b(?:account|acct\.?|a\/c)?\s*(?:ending(?: in)?|ending with|no\.?\s*\*+|\*{2,})\s*#?(\d{3,4})\b/i;
-const PRETTY: Record<string, string> = {
-   vybe: 'BPI',
-   'go tyme': 'GoTyme',
-   gotyme: 'GoTyme',
-   maribank: 'MariBank',
-   seabank: 'SeaBank',
-   'land bank': 'Landbank'
-};
+const PRETTY: Record<string, string> = { vybe: 'BPI', 'go tyme': 'GoTyme', gotyme: 'GoTyme', maribank: 'MariBank', seabank: 'SeaBank', 'land bank': 'Landbank' };
 
 /**
  * Money in from bank / wallet accounts, by account (bank + last digits), from the lines of a history.
@@ -139,8 +128,7 @@ export const longestGapOf = (dates: string[]): { from: string; to: string; days:
 const item = (code: GapCode, team: string, en: string, fil: string): GapItem => ({ code, team, en, fil });
 
 /** "Nov 1–15", "Oct 26–Nov 10". Pure. */
-export const cutoffLabel = (a: string, b: string) =>
-   a.slice(0, 7) === b.slice(0, 7) ? `${day(a)}–${Number(b.slice(8, 10))}` : `${day(a)}–${day(b)}`;
+export const cutoffLabel = (a: string, b: string) => (a.slice(0, 7) === b.slice(0, 7) ? `${day(a)}–${Number(b.slice(8, 10))}` : `${day(a)}–${day(b)}`);
 
 /**
  * The other cut-off of a one-cut-off payslip (YYYY-MM-DD dates). Paid on the 15th and 30th (1–15 / 16–end): the
@@ -290,15 +278,7 @@ export const proofGaps = (input: GapInput): GapItem[] => {
    }
 
    // Most useful first: wrong name, then old, then the other half / dates, then the source.
-   const order: GapCode[] = [
-      'not_their_name',
-      'too_old',
-      'payslip_other_half',
-      'history_dates',
-      'own_transfer',
-      'bank_source',
-      'history_hole'
-   ];
+   const order: GapCode[] = ['not_their_name', 'too_old', 'payslip_other_half', 'history_dates', 'own_transfer', 'bank_source', 'history_hole'];
    return out.sort((a, b) => order.indexOf(a.code) - order.indexOf(b.code)).slice(0, 2);
 };
 
@@ -311,12 +291,7 @@ type ReadLike = {
    period_start?: string | null;
    period_end?: string | null;
    period_days?: number | null;
-   history?: {
-      from?: string | null;
-      to?: string | null;
-      money_in?: number | null;
-      largest_in?: Array<{ php: number; date?: string | null; text: string }>;
-   } | null;
+   history?: { from?: string | null; to?: string | null; money_in?: number | null; largest_in?: Array<{ php: number; date?: string | null; text: string }> } | null;
    bank_in?: BankIn[];
    history_hole?: { from: string; to: string; days: number } | null;
 };
@@ -352,21 +327,16 @@ export const manilaToday = (now = Date.now()) => new Date(now + 8 * 3_600_000).t
  * grader's proof read. Philippines only (the asks are English + Taglish). Pure.
  */
 export const gapsForPreScreening = (
-   row: {
-      name: string | null;
-      intake_reads?: Record<string, ReadLike | null> | null;
-      grade?: { income?: { read?: ReadLike | null } | null } | null;
-   },
+   row: { name: string | null; intake_reads?: Record<string, ReadLike | null> | null; grade?: { income?: { read?: ReadLike | null } | null } | null },
    opts: { today?: string; market?: string | null } = {}
 ): GapItem[] => {
    if (opts.market === 'ID') return [];
    const reads = row.intake_reads ?? {};
    const graded = row.grade?.income?.read ?? null;
    // A payslip card read before its dates were kept: the grader read the same payslip, with its dates.
-   const proof =
-      reads.proof && !reads.proof.period_start && graded?.doc_type === 'payslip' && reads.proof.doc_type === 'payslip'
-         ? { ...reads.proof, period_start: graded.period_start ?? null, period_end: graded.period_end ?? null }
-         : reads.proof;
+   const proof = reads.proof && !reads.proof.period_start && graded?.doc_type === 'payslip' && reads.proof.doc_type === 'payslip'
+      ? { ...reads.proof, period_start: graded.period_start ?? null, period_end: graded.period_end ?? null }
+      : reads.proof;
    const docs = [gapDocOf(proof), gapDocOf(reads.gcash)].filter((d): d is GapDoc => !!d);
    if (!docs.length) {
       const g = gapDocOf(graded);

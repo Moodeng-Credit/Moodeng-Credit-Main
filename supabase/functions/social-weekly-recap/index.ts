@@ -16,13 +16,15 @@
 // pg_cron social-weekly-recap: Mondays 09:00 Manila (01:00 UTC), retried hourly to noon; posts once a
 // week (telegram_bot_settings.social_recap_week). Body: {} · { dryRun: true } (returns the text) ·
 // { force: true } (posts again this week). Internal callers only.
+
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+import { scrapeTikTok } from '../_shared/tiktokApify.ts';
 
 import { postDiscord } from '../_shared/discord.ts';
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
-import { scrapeTikTok } from '../_shared/tiktokApify.ts';
 
 const GRAPH = 'https://graph.facebook.com/v21.0';
 const DAY_MS = 86_400_000;
@@ -30,8 +32,7 @@ const WEEK_KEY = 'social_recap_week';
 const POSTHOG_HOST = (Deno.env.get('POSTHOG_HOST') ?? 'https://us.posthog.com').replace(/\/$/, '');
 const POSTHOG_PROJECT_ID = Deno.env.get('POSTHOG_PROJECT_ID') ?? '492261';
 
-const json = (body: unknown, status = 200) =>
-   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 const manilaDate = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10);
 const fmt = (n: number) => n.toLocaleString('en-US');
 const change = (now: number, before: number) => {
@@ -41,24 +42,13 @@ const change = (now: number, before: number) => {
 };
 
 const graph = async (path: string, token: string) => {
-   const res = await fetch(`${GRAPH}/${path}${path.includes('?') ? '&' : '?'}access_token=${encodeURIComponent(token)}`, {
-      signal: AbortSignal.timeout(20_000)
-   });
+   const res = await fetch(`${GRAPH}/${path}${path.includes('?') ? '&' : '?'}access_token=${encodeURIComponent(token)}`, { signal: AbortSignal.timeout(20_000) });
    const body = await res.json().catch(() => ({}));
    if (!res.ok || body?.error) throw new Error(body?.error?.message ?? `Graph ${res.status}`);
    return body;
 };
 
-type PostStat = {
-   created: string;
-   text: string;
-   link: string | null;
-   kind: string;
-   views: number;
-   reach: number;
-   clicks: number;
-   reactions: number;
-};
+type PostStat = { created: string; text: string; link: string | null; kind: string; views: number; reach: number; clicks: number; reactions: number };
 
 const facebookWeek = async (pageId: string, token: string, endMs: number) => {
    const since = Math.floor((endMs - 15 * DAY_MS) / 1000);
@@ -81,26 +71,18 @@ const facebookWeek = async (pageId: string, token: string, endMs: number) => {
    );
    const stats: PostStat[] = [];
    for (const p of posts.data ?? []) {
-      const ins = await graph(
-         `${p.id}/insights?metric=post_media_view,post_total_media_view_unique,post_clicks,post_reactions_by_type_total`,
-         token
-      ).catch(() => ({ data: [] }));
+      const ins = await graph(`${p.id}/insights?metric=post_media_view,post_total_media_view_unique,post_clicks,post_reactions_by_type_total`, token).catch(() => ({ data: [] }));
       const val = (name: string) => (ins.data ?? []).find((m: { name: string }) => m.name === name)?.values?.[0]?.value;
       const reactions = val('post_reactions_by_type_total');
       stats.push({
          created: String(p.created_time ?? '').slice(0, 10),
-         text: String(p.message ?? '')
-            .replace(/\s+/g, ' ')
-            .trim(),
+         text: String(p.message ?? '').replace(/\s+/g, ' ').trim(),
          link: p.permalink_url ?? null,
          kind: String(p.status_type ?? '').includes('video') ? 'video' : 'photo',
          views: Number(val('post_media_view') ?? 0),
          reach: Number(val('post_total_media_view_unique') ?? 0),
          clicks: Number(val('post_clicks') ?? 0),
-         reactions:
-            reactions && typeof reactions === 'object'
-               ? Object.values(reactions as Record<string, number>).reduce((t, v) => t + Number(v), 0)
-               : 0
+         reactions: reactions && typeof reactions === 'object' ? Object.values(reactions as Record<string, number>).reduce((t, v) => t + Number(v), 0) : 0
       });
    }
    return { weekly, followers: Number((follows as { followers_count?: number }).followers_count ?? 0), posts: stats };
@@ -186,12 +168,7 @@ serve(async (req) => {
    const lines = [`📣 Weekly social recap · ${weekLabel}`];
    const problems: string[] = [];
    // What the 💡 takeaways compare: views per platform, visits each sent to the site, best post per platform.
-   const stat: {
-      fbViews?: number;
-      ttViews?: number;
-      visits?: Record<string, { visitors: number }>;
-      ttTop?: { text: string; views: number; likes: number; comments: number };
-   } = {};
+   const stat: { fbViews?: number; ttViews?: number; visits?: Record<string, { visitors: number }>; ttTop?: { text: string; views: number; likes: number; comments: number } } = {};
 
    const pageId = Deno.env.get('FACEBOOK_PAGE_ID');
    const token = Deno.env.get('FACEBOOK_PAGE_TOKEN');
@@ -208,22 +185,13 @@ serve(async (req) => {
             `New followers ${fmt(w('page_daily_follows_unique').now)}${fb.followers ? ` · ${fmt(fb.followers)} total` : ''}`
          );
          if (fb.posts.length) {
-            const totals = fb.posts.reduce(
-               (t, p) => ({ views: t.views + p.views, clicks: t.clicks + p.clicks, reactions: t.reactions + p.reactions }),
-               { views: 0, clicks: 0, reactions: 0 }
-            );
+            const totals = fb.posts.reduce((t, p) => ({ views: t.views + p.views, clicks: t.clicks + p.clicks, reactions: t.reactions + p.reactions }), { views: 0, clicks: 0, reactions: 0 });
             stat.fbViews = totals.views;
-            lines.push(
-               '',
-               `🖼 ${fb.posts.length} posts: ${fmt(totals.views)} views · ${fmt(totals.reactions)} reactions · ${fmt(totals.clicks)} clicks`
-            );
+            lines.push('', `🖼 ${fb.posts.length} posts: ${fmt(totals.views)} views · ${fmt(totals.reactions)} reactions · ${fmt(totals.clicks)} clicks`);
             const top = [...fb.posts].sort((a, b) => b.views - a.views).slice(0, 3);
             top.forEach((p, i) => {
                const title = p.text ? `${p.text.slice(0, 60)}${p.text.length > 60 ? '…' : ''}` : `(${p.kind})`;
-               lines.push(
-                  `${['🥇', '🥈', '🥉'][i]} ${p.created} ${title}`,
-                  `   ${fmt(p.views)} views · ${fmt(p.reach)} people · ${p.reactions} reactions · ${p.clicks} clicks${p.link ? `\n   ${p.link}` : ''}`
-               );
+               lines.push(`${['🥇', '🥈', '🥉'][i]} ${p.created} ${title}`, `   ${fmt(p.views)} views · ${fmt(p.reach)} people · ${p.reactions} reactions · ${p.clicks} clicks${p.link ? `\n   ${p.link}` : ''}`);
             });
          } else {
             lines.push('', '🖼 No Facebook posts this week.');
@@ -245,24 +213,17 @@ serve(async (req) => {
          if (best) stat.ttTop = best;
          lines.push('', `🎵 TikTok @${TIKTOK_HANDLE}${tt.followers != null ? ` · ${fmt(tt.followers)} followers` : ''}`);
          if (week.length) {
-            lines.push(
-               `${week.length} videos: ${fmt(sum('views'))} views · ${fmt(sum('likes'))} likes · ${fmt(sum('comments'))} comments · ${fmt(sum('shares'))} shares`
-            );
+            lines.push(`${week.length} videos: ${fmt(sum('views'))} views · ${fmt(sum('likes'))} likes · ${fmt(sum('comments'))} comments · ${fmt(sum('shares'))} shares`);
             [...week]
                .sort((a, b) => b.views - a.views)
                .slice(0, 3)
                .forEach((v, i) => {
                   const title = v.text ? `${v.text.slice(0, 60)}${v.text.length > 60 ? '…' : ''}` : '(video)';
-                  lines.push(
-                     `${['🥇', '🥈', '🥉'][i]} ${manilaDate(v.created)} ${title}`,
-                     `   ${fmt(v.views)} views · ${v.likes} likes · ${v.comments} comments · ${v.shares} shares\n   ${v.link}`
-                  );
+                  lines.push(`${['🥇', '🥈', '🥉'][i]} ${manilaDate(v.created)} ${title}`, `   ${fmt(v.views)} views · ${v.likes} likes · ${v.comments} comments · ${v.shares} shares\n   ${v.link}`);
                });
          } else if (!tt.videos.length) {
             // Apify gave the profile but no video rows: say so instead of "no videos".
-            lines.push(
-               `Per-video views not available this week${tt.likes != null ? ` · ${fmt(tt.likes)} likes on ${fmt(tt.videoCount ?? 0)} videos all-time` : ''}.`
-            );
+            lines.push(`Per-video views not available this week${tt.likes != null ? ` · ${fmt(tt.likes)} likes on ${fmt(tt.videoCount ?? 0)} videos all-time` : ''}.`);
          } else {
             lines.push('No TikTok videos this week.');
          }
@@ -291,12 +252,7 @@ serve(async (req) => {
    const since = new Date(now - 7 * DAY_MS).toISOString();
    const [{ count: signups }, { count: funded }] = await Promise.all([
       supabase.from('users').select('id', { count: 'exact', head: true }).gte('created_at', since),
-      supabase
-         .from('loans')
-         .select('id', { count: 'exact', head: true })
-         .eq('loan_status', 'Lent')
-         .eq('is_test', false)
-         .gte('funded_at', since)
+      supabase.from('loans').select('id', { count: 'exact', head: true }).eq('loan_status', 'Lent').eq('is_test', false).gte('funded_at', since)
    ]);
    lines.push('', `🦛 Moodeng: ${fmt(signups ?? 0)} new sign-ups · ${fmt(funded ?? 0)} loans funded`);
 
@@ -307,18 +263,14 @@ serve(async (req) => {
       const ref = u.signup_referrer ?? '';
       const label =
          u.signup_source ??
-         (/facebook|fb\.|messenger/.test(ref)
-            ? 'facebook (untagged)'
-            : /tiktok/.test(ref)
-              ? 'tiktok (untagged)'
-              : ref
-                ? `${ref} (untagged)`
-                : 'unknown');
+         (/facebook|fb\.|messenger/.test(ref) ? 'facebook (untagged)' : /tiktok/.test(ref) ? 'tiktok (untagged)' : ref ? `${ref} (untagged)` : 'unknown');
       bySource.set(label, (bySource.get(label) ?? 0) + 1);
    }
    if (bySource.size) {
       lines.push('🧭 Sign-ups by source:');
-      [...bySource.entries()].sort((a, b) => b[1] - a[1]).forEach(([label, n]) => lines.push(`   ${label}: ${n}`));
+      [...bySource.entries()]
+         .sort((a, b) => b[1] - a[1])
+         .forEach(([label, n]) => lines.push(`   ${label}: ${n}`));
    }
 
    // 💡 Plain-language takeaways from the numbers above (simple rules, no AI).
@@ -327,34 +279,21 @@ serve(async (req) => {
    const ttV = stat.ttViews ?? 0;
    if (stat.fbViews != null && stat.ttViews != null && fbV + ttV > 0) {
       const [hi, lo, hiN, loN] = ttV >= fbV ? ['TikTok', 'Facebook', ttV, fbV] : ['Facebook', 'TikTok', fbV, ttV];
-      tips.push(
-         loN > 0 && hiN / loN >= 1.5
-            ? `${hi} got ${(hiN / loN).toFixed(1)}× the views of ${lo} (${fmt(hiN)} vs ${fmt(loN)}).`
-            : `${hi} ${fmt(hiN)} views vs ${lo} ${fmt(loN)}.`
-      );
+      tips.push(loN > 0 && hiN / loN >= 1.5 ? `${hi} got ${(hiN / loN).toFixed(1)}× the views of ${lo} (${fmt(hiN)} vs ${fmt(loN)}).` : `${hi} ${fmt(hiN)} views vs ${lo} ${fmt(loN)}.`);
    }
    if (stat.visits) {
       const site = (k: string) => stat.visits?.[k]?.visitors ?? 0;
-      for (const [name, key, views, tag] of [
-         ['TikTok', 'tiktok', ttV, 'tt-bio'],
-         ['Facebook', 'facebook', fbV, 'fb-…']
-      ] as const) {
-         if (views >= 100 && site(key) === 0)
-            tips.push(
-               `${name} had ${fmt(views)} views but sent nobody to moodeng.app: put a tagged link in the bio/caption (moodeng.app/?src=${tag}).`
-            );
-         else if (views >= 100 && site(key) > 0)
-            tips.push(`${name} sent ${fmt(site(key))} site visitors (${((site(key) / views) * 100).toFixed(1)}% of views).`);
+      for (const [name, key, views, tag] of [['TikTok', 'tiktok', ttV, 'tt-bio'], ['Facebook', 'facebook', fbV, 'fb-…']] as const) {
+         if (views >= 100 && site(key) === 0) tips.push(`${name} had ${fmt(views)} views but sent nobody to moodeng.app: put a tagged link in the bio/caption (moodeng.app/?src=${tag}).`);
+         else if (views >= 100 && site(key) > 0) tips.push(`${name} sent ${fmt(site(key))} site visitors (${((site(key) / views) * 100).toFixed(1)}% of views).`);
       }
    }
    if (stat.ttTop && stat.ttTop.comments + stat.ttTop.likes > 0) {
       const t = stat.ttTop.text.slice(0, 40);
       tips.push(`Best TikTok: "${t}${stat.ttTop.text.length > 40 ? '…' : ''}" (${fmt(stat.ttTop.views)} views). Make more like it.`);
    }
-   const unknown =
-      (bySource.get('unknown') ?? 0) + [...bySource.entries()].filter(([k]) => k.endsWith('(untagged)')).reduce((t, [, n]) => t + n, 0);
-   if (signups && unknown / signups >= 0.5)
-      tips.push(`${unknown} of ${signups} sign-ups had no ?src tag, so we can't tell which post brought them. Tag every link.`);
+   const unknown = (bySource.get('unknown') ?? 0) + [...bySource.entries()].filter(([k]) => k.endsWith('(untagged)')).reduce((t, [, n]) => t + n, 0);
+   if (signups && unknown / signups >= 0.5) tips.push(`${unknown} of ${signups} sign-ups had no ?src tag, so we can't tell which post brought them. Tag every link.`);
    if (tips.length) lines.push('', '💡 Takeaways', ...tips.map((t) => `• ${t}`));
 
    const [{ count: accounts }, { count: fundedAll }] = await Promise.all([
@@ -383,10 +322,7 @@ serve(async (req) => {
       if (posted?.value === weekId) return json({ message: 'Already posted this week.' });
    }
    // The social media group (social_group_chat_id, set with /chatid there) if there is one, else the team group.
-   const { data: chats } = await supabase
-      .from('telegram_bot_settings')
-      .select('key, value')
-      .in('key', ['social_group_chat_id', 'team_group_chat_id']);
+   const { data: chats } = await supabase.from('telegram_bot_settings').select('key, value').in('key', ['social_group_chat_id', 'team_group_chat_id']);
    const setting = (k: string) => (chats ?? []).find((c: any) => c.key === k)?.value as string | undefined;
    const chatId = setting('social_group_chat_id') ?? setting('team_group_chat_id') ?? Deno.env.get('TEAM_TELEGRAM_CHAT_ID');
    const telegramOk = chatId
@@ -395,21 +331,14 @@ serve(async (req) => {
            .catch((err) => (console.error('social-weekly-recap: Telegram failed', err instanceof Error ? err.message : err), false))
       : false;
    const discordOk = await postDiscord(
-      {
-         embeds: [
-            { title: '📣 Weekly social recap', description: text.slice(0, 4000), color: 0x1877f2, timestamp: new Date(now).toISOString() }
-         ]
-      },
+      { embeds: [{ title: '📣 Weekly social recap', description: text.slice(0, 4000), color: 0x1877f2, timestamp: new Date(now).toISOString() }] },
       // #social-media; falls back to the team channel.
       { prefer: ['DISCORD_SOCIAL_WEBHOOK_URL'] }
    );
    if (telegramOk || discordOk) {
       await supabase
          .from('telegram_bot_settings')
-         .upsert(
-            { key: WEEK_KEY, value: weekId, description: 'Monday (Manila) of the last week the social recap was posted.' },
-            { onConflict: 'key' }
-         );
+         .upsert({ key: WEEK_KEY, value: weekId, description: 'Monday (Manila) of the last week the social recap was posted.' }, { onConflict: 'key' });
    }
    return json({ posted: { telegram: telegramOk, discord: discordOk } });
 });

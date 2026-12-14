@@ -1,5 +1,4 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
-
 import { freetimeGamblingFlag } from './freetimeGambling.ts';
 import { plainRedFlags } from './preScreeningAsk.ts';
 
@@ -37,8 +36,7 @@ Deno.test('a no at the start does not hide what comes after it', () => {
       'Not really, sabong on weekends',
       'None, gambling with friends',
       'Tidak ada, cuma judi online'
-   ])
-      assert(freetimeGamblingFlag(a(free, 'No')), free);
+   ]) assert(freetimeGamblingFlag(a(free, 'No')), free);
    for (const earn of [
       'No but sometimes I win in BingoPlus',
       'Wala po, minsan sa scatter lang',
@@ -46,8 +44,7 @@ Deno.test('a no at the start does not hide what comes after it', () => {
       'No, but I won 500 in online games',
       'Not much, around 1k from games',
       'No. Only online games, 300 pesos a week'
-   ])
-      assert(freetimeGamblingFlag(a('Basketball', earn)), earn);
+   ]) assert(freetimeGamblingFlag(a('Basketball', earn)), earn);
 });
 
 Deno.test('a real no stays clean', () => {
@@ -68,22 +65,12 @@ Deno.test('a real no stays clean', () => {
       assertEquals(freetimeGamblingFlag(a(s, 'No')), null, s);
       assertEquals(freetimeGamblingFlag(a('Basketball', s)), null, s);
    }
-   for (const s of [
-      'No, I play online games only for fun',
-      'No I don’t earn from online games',
-      'Wala po, naglalaro lang ng games',
-      'No, online games are just a hobby',
-      'No, I play games 30 minutes a day',
-      'No, games for fun, not for money'
-   ])
+   for (const s of ['No, I play online games only for fun', 'No I don’t earn from online games', 'Wala po, naglalaro lang ng games', 'No, online games are just a hobby', 'No, I play games 30 minutes a day', 'No, games for fun, not for money'])
       assertEquals(freetimeGamblingFlag(a('Mobile Legends', s)), null, s);
 });
 
 Deno.test('the flag blocks auto ✅', () => {
    const flags = plainRedFlags({ answers: a('Basketball', 'Yes, from online games') } as never);
    assert(flags.some((f) => f.startsWith('🎰 Betting / game money')));
-   assertEquals(
-      plainRedFlags({ answers: a('Basketball', 'No') } as never).some((f) => f.startsWith('🎰')),
-      false
-   );
+   assertEquals(plainRedFlags({ answers: a('Basketball', 'No') } as never).some((f) => f.startsWith('🎰')), false);
 });

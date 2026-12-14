@@ -18,15 +18,7 @@ import { isIdTrackUser } from './idTrack.ts';
 import { BORROWER_COLUMNS, type BorrowerRow, getAdminChatId, notifyBorrower } from './loanAccess.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
-export type HoldLink = {
-   user_id: string;
-   username: string | null;
-   via: string[];
-   funded: number;
-   on_time: number;
-   late: number;
-   overdue: boolean;
-};
+export type HoldLink = { user_id: string; username: string | null; via: string[]; funded: number; on_time: number; late: number; overdue: boolean };
 export type HoldMode = 'hold' | 'observe' | 'off';
 export type HoldResult = { user: string; links: string[]; done: 'held' | 'would_hold' | 'observed' };
 
@@ -37,8 +29,7 @@ const setting = async (svc: SupabaseClient, key: string): Promise<string | null>
 };
 
 /** hold | observe | off — anything unknown is observe (safe). Pure. */
-export const holdModeOf = (v: string | null | undefined): HoldMode =>
-   v === 'hold' || v === 'on' ? 'hold' : v === 'off' || v === 'false' ? 'off' : 'observe';
+export const holdModeOf = (v: string | null | undefined): HoldMode => (v === 'hold' || v === 'on' ? 'hold' : v === 'off' || v === 'false' ? 'off' : 'observe');
 
 /** On-time loans that make a record strong, 1–10, default 2. Pure. */
 export const strongLoansOf = (v: string | null | undefined) => {
@@ -65,8 +56,7 @@ export const holdLine = (a: HoldLink) => {
    return `${a.username ? `@${a.username}` : a.user_id.slice(0, 8)} — ${a.via.join(', ')} (${record})`;
 };
 
-const whoOf = (u: { username?: string | null; display_name?: string | null; id: string }) =>
-   u.username ? `@${u.username}` : (u.display_name ?? u.id.slice(0, 8));
+const whoOf = (u: { username?: string | null; display_name?: string | null; id: string }) => (u.username ? `@${u.username}` : (u.display_name ?? u.id.slice(0, 8)));
 
 /**
  * Puts them on hold when a linked borrower is still new (see the top of the file). Returns what it did, or
@@ -77,27 +67,14 @@ export async function holdIfLinkedToNew(svc: SupabaseClient, userId: string, opt
       const mode = holdModeOf(await setting(svc, 'linked_new_hold'));
       if (mode === 'off' && !opts.dry) return null;
       const [{ data: me }, { count: funded }, { data: mark }] = await Promise.all([
-         svc
-            .from('users')
-            .select(BORROWER_COLUMNS + ', user_role')
-            .eq('id', userId)
-            .maybeSingle(),
+         svc.from('users').select(BORROWER_COLUMNS + ', user_role').eq('id', userId).maybeSingle(),
          svc.from('loans').select('id', { count: 'exact', head: true }).eq('borrower_user_id', userId).not('funded_at', 'is', null),
-         svc
-            .from('linked_account_alerts')
-            .select('user_id, hold_at, hold_observed_at, team_cleared_at, auto_rejected_at')
-            .eq('user_id', userId)
-            .maybeSingle()
+         svc.from('linked_account_alerts').select('user_id, hold_at, hold_observed_at, team_cleared_at, auto_rejected_at').eq('user_id', userId).maybeSingle()
       ]);
       const u = me as (BorrowerRow & { user_role?: string | null; is_test?: boolean | null }) | null;
       if (!u || u.is_test || u.user_role === 'lender' || funded) return null;
       if (u.loan_access_status === 'approved' || u.loan_access_status === 'rejected') return null;
-      const m = mark as {
-         hold_at?: string | null;
-         hold_observed_at?: string | null;
-         team_cleared_at?: string | null;
-         auto_rejected_at?: string | null;
-      } | null;
+      const m = mark as { hold_at?: string | null; hold_observed_at?: string | null; team_cleared_at?: string | null; auto_rejected_at?: string | null } | null;
       if (m?.hold_at || m?.team_cleared_at || m?.auto_rejected_at) return null;
       if (mode === 'observe' && m?.hold_observed_at && !opts.dry) return null;
       if (await isIdTrackUser(svc, userId)) return null;
@@ -116,10 +93,9 @@ export async function holdIfLinkedToNew(svc: SupabaseClient, userId: string, opt
          if (chat)
             await sendTelegramMessage(
                chat,
-               [
-                  `👀 One borrower per home (observe only, nobody held) — would hold ${who}, linked to someone still new:`,
-                  ...lines.map((l) => `• ${l}`)
-               ].join('\n')
+               [`👀 One borrower per home (observe only, nobody held) — would hold ${who}, linked to someone still new:`, ...lines.map((l) => `• ${l}`)].join(
+                  '\n'
+               )
             ).catch(() => undefined);
          return { user: who, links: lines, done: 'observed' };
       }
@@ -179,10 +155,9 @@ export async function releaseLinkedHolds(svc: SupabaseClient, opts: { dry?: bool
          if (decided) continue;
          await notifyBorrower(svc, u, 'linked_hold_released');
          if (chat)
-            await sendTelegramMessage(
-               chat,
-               `▶️ Hold lifted on its own: ${who} — everyone they're linked to now has a strong record. They were told to book their call.`
-            ).catch(() => undefined);
+            await sendTelegramMessage(chat, `▶️ Hold lifted on its own: ${who} — everyone they're linked to now has a strong record. They were told to book their call.`).catch(
+               () => undefined
+            );
       }
    } catch (err) {
       console.error('linked hold: release sweep failed', err instanceof Error ? err.message : err);

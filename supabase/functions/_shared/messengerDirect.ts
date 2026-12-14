@@ -7,6 +7,7 @@
 //   - SendPulse itself failed (not set up, sign-in refused, plan lapsed, its API erroring) and the switch
 //     telegram_bot_settings.messenger_own_app is 'full': sent here instead, see directFallbackPsid.
 // Meta's 24h rule is the same either way: outside it Meta refuses, and the caller's other channels run.
+
 import { isMetaPsid, ownAppMode } from './metaInbound.ts';
 import { sendPageMessage } from './metaMessenger.ts';
 
@@ -29,9 +30,7 @@ export const directMessageBodies = (psid: string, content: DirectContent): Array
    const head = content.humanAgent ? { messaging_type: 'MESSAGE_TAG', tag: 'HUMAN_AGENT' } : { messaging_type: 'RESPONSE' };
    const bodies: Array<Record<string, unknown>> = [];
    if (content.text) {
-      const replies = (content.quickReplies ?? [])
-         .slice(0, 13)
-         .map((t) => ({ content_type: 'text', title: t.slice(0, 20), payload: t.slice(0, 20) }));
+      const replies = (content.quickReplies ?? []).slice(0, 13).map((t) => ({ content_type: 'text', title: t.slice(0, 20), payload: t.slice(0, 20) }));
       bodies.push({
          recipient: { id: psid },
          ...head,
@@ -54,9 +53,7 @@ export const directMessageBodies = (psid: string, content: DirectContent): Array
                         title: card.title.slice(0, 80),
                         ...(card.imageUrl ? { image_url: card.imageUrl } : {}),
                         ...(card.subtitle ? { subtitle: card.subtitle.slice(0, 80) } : {}),
-                        buttons: [card.button, ...(card.moreButtons ?? [])]
-                           .slice(0, 3)
-                           .map((b) => ({ type: 'web_url', title: b.title.slice(0, 20), url: b.url }))
+                        buttons: [card.button, ...(card.moreButtons ?? [])].slice(0, 3).map((b) => ({ type: 'web_url', title: b.title.slice(0, 20), url: b.url }))
                      }
                   ]
                }
@@ -68,11 +65,7 @@ export const directMessageBodies = (psid: string, content: DirectContent): Array
 };
 
 /** Sends to one PSID from our own app. Stops at the first part Meta refuses. Never throws. */
-export const sendMessengerDirect = async (
-   svc: Svc,
-   psid: string,
-   content: DirectContent
-): Promise<{ ok: true } | { ok: false; reason: string }> => {
+export const sendMessengerDirect = async (svc: Svc, psid: string, content: DirectContent): Promise<{ ok: true } | { ok: false; reason: string }> => {
    if (!isMetaPsid(psid)) return { ok: false, reason: 'no_contact' };
    const bodies = directMessageBodies(psid, content);
    if (!bodies.length) return { ok: false, reason: 'nothing_to_send' };

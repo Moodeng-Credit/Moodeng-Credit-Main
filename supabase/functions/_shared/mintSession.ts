@@ -6,6 +6,7 @@
 // function, having verified the provider's signature, mints the session itself: an admin magic-link
 // token (never emailed) is exchanged for a session on the spot. No password is ever used; new accounts
 // get a random one nobody knows.
+
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 // deno-lint-ignore no-explicit-any

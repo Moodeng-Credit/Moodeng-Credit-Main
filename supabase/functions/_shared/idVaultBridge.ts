@@ -558,9 +558,7 @@ export const vaultPaybackCard = async (svc: Svc): Promise<{ text: string; owed: 
          ? `Borrowers repaid these, the vault is still owed ${baseUnitsText(owedUnits)} USDC (${lines.length} loan${lines.length === 1 ? '' : 's'}):`
          : 'Nothing to pay back right now: no repaid Indonesian loan has a vault balance left.',
       ...lines,
-      openCount
-         ? `Not repaid by the borrower yet: ${openCount} loan${openCount === 1 ? '' : 's'}, ${baseUnitsText(openUnits)} USDC.`
-         : null,
+      openCount ? `Not repaid by the borrower yet: ${openCount} loan${openCount === 1 ? '' : 's'}, ${baseUnitsText(openUnits)} USDC.` : null,
       '',
       `Where the money is: Walt ${pot != null ? `${pot.toFixed(2)} USDT` : 'unknown (Walt watch not connected)'} · payout wallet ${bal ? `${bal.usdt.toFixed(2)} USDT, ${bal.usdc.toFixed(2)} USDC` : 'unknown'}.`
    ];
@@ -586,9 +584,7 @@ export const runVaultPaybackDigest = async (svc: Svc, now = Date.now()): Promise
    if ((await getSetting(svc, 'id_vault_payback_day')) === day) return false;
    const card = await vaultPaybackCard(svc);
    if (!card) return false; // couldn't read the vault: try again on the next run
-   await svc
-      .from('telegram_bot_settings')
-      .upsert({ key: 'id_vault_payback_day', value: day, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+   await svc.from('telegram_bot_settings').upsert({ key: 'id_vault_payback_day', value: day, updated_at: new Date().toISOString() }, { onConflict: 'key' });
    if (!(card.owed > 0)) return false;
    await tellTeam(svc, card.text);
    return true;
@@ -626,9 +622,7 @@ export const vaultOwedCard = async (svc: Svc): Promise<{ text: string; owed: num
       .eq('repayment_status', 'Paid')
       .not('vault_address', 'is', null)
       .limit(300);
-   const rows = ((loans ?? []) as Array<{ id: string; tracking_id: string | null; market: string | null }>).filter(
-      (l) => l.market !== 'ID'
-   );
+   const rows = ((loans ?? []) as Array<{ id: string; tracking_id: string | null; market: string | null }>).filter((l) => l.market !== 'ID');
    const lines: string[] = [];
    let owedUnits = 0n;
    let overdue = 0;
@@ -638,9 +632,7 @@ export const vaultOwedCard = async (svc: Svc): Promise<{ text: string; owed: num
          if (left <= 0n) continue;
          owedUnits += left;
          if (pastDue) overdue += 1;
-         lines.push(
-            `• ${loan.tracking_id ?? loan.id.slice(0, 8)} · ${baseUnitsText(left)} USDC${pastDue ? ' · ⚠️ overdue on BitRepo' : ''}`
-         );
+         lines.push(`• ${loan.tracking_id ?? loan.id.slice(0, 8)} · ${baseUnitsText(left)} USDC${pastDue ? ' · ⚠️ overdue on BitRepo' : ''}`);
       }
    } catch (err) {
       console.error('idVaultBridge: vault owed read failed', errMsg(err));
@@ -668,9 +660,7 @@ export const runVaultOwedDigest = async (svc: Svc, now = Date.now()): Promise<bo
    if ((await getSetting(svc, 'vault_owed_day')) === day) return false;
    const card = await vaultOwedCard(svc);
    if (!card) return false; // couldn't read the vault: try again on the next run
-   await svc
-      .from('telegram_bot_settings')
-      .upsert({ key: 'vault_owed_day', value: day, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+   await svc.from('telegram_bot_settings').upsert({ key: 'vault_owed_day', value: day, updated_at: new Date().toISOString() }, { onConflict: 'key' });
    if (!(card.owed > 0)) return false;
    await tellTeam(svc, card.text);
    return true;

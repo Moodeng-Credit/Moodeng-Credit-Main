@@ -6,7 +6,7 @@ import { buildPartialRepaymentPushPayload, PUSH_LOCALES } from './pushMessages.t
 Deno.test('partial repayment copy says what was paid, what is left, and how to undo a mistake', () => {
    const copy = buildPartialRepaymentCopy({ name: 'maria', paid: 15, repaid: 15, total: 18, dueDate: '2026-12-16T00:00:00+00:00' });
    assertEquals(copy.subject, 'We got your $15.00 payment, $3.00 left');
-   assert(copy.text.includes("You've now paid $15.00 of $18.00. $3.00 is left, due Dec 16, 2026."));
+   assert(copy.text.includes('You\'ve now paid $15.00 of $18.00. $3.00 is left, due Dec 16, 2026.'));
    assert(copy.text.includes("Didn't mean to make this payment?"));
    assert(copy.messenger.includes('Hindi mo sinasadyang magbayad?'));
 });

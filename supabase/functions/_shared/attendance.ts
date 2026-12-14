@@ -64,8 +64,7 @@ export type AttendanceFields = {
 
 export const ATTENDANCE_COLUMNS = 'video_call_host, video_call_meeting_id, video_call_arrived_at, video_call_joined_at, video_call_left_at';
 
-const bkkClock = (iso: string) =>
-   new Date(iso).toLocaleTimeString('en-US', { timeZone: 'Asia/Bangkok', hour: 'numeric', minute: '2-digit' });
+const bkkClock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'Asia/Bangkok', hour: 'numeric', minute: '2-digit' });
 
 // One line of evidence for the admins' "did they show up?" card, or null when there's none to give
 // (not a Zoom booking, or Zoom not wired up — then silence means nothing).

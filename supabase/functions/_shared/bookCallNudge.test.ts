@@ -1,5 +1,4 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
-
 import { isDaytimeManila, nudgeDue, nudgeText } from './bookCallNudge.ts';
 
 const H = 3600000;
@@ -39,7 +38,7 @@ Deno.test('isDaytimeManila: 09:00–20:59 only', () => {
 Deno.test('nudgeText: greeting, the reminder, then their step', () => {
    const t = nudgeText(1, 'en', 'Ana', 'STEP');
    assertEquals(t.startsWith('Hi Ana! 👋 Reminder: you passed the pre-screening!'), true);
-   assertEquals(t.includes('no invite to wait for'), true);
+   assertEquals(t.includes("no invite to wait for"), true);
    assertEquals(t.endsWith('\n\nSTEP'), true);
    assertEquals(nudgeText(2, 'fil', null, 'X').startsWith('👋 Bukas pa'), true);
 });

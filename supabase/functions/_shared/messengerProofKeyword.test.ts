@@ -32,47 +32,20 @@ Deno.test('pre-screening: within 48h after it went in with proof, a photo is mor
 });
 
 Deno.test('pre-screening: an income-questions one still open waits for its proof for 7 days, even after a first photo', () => {
-   assertEquals(
-      prescreenReason({ created_at: at(30), income_files: [], status: 'open', intake_flow: true }, 0, NOW, true),
-      'prescreen_open'
-   );
-   assertEquals(
-      prescreenReason({ created_at: at(30), income_files: [], status: 'open', intake_flow: true }, 1, NOW, true),
-      'prescreen_open'
-   );
+   assertEquals(prescreenReason({ created_at: at(30), income_files: [], status: 'open', intake_flow: true }, 0, NOW, true), 'prescreen_open');
+   assertEquals(prescreenReason({ created_at: at(30), income_files: [], status: 'open', intake_flow: true }, 1, NOW, true), 'prescreen_open');
    assertEquals(prescreenReason({ created_at: at(8 * 24), income_files: [], status: 'open', intake_flow: true }, 0, NOW, true), null);
    assertEquals(prescreenReason({ created_at: at(30), income_files: [], status: 'open', intake_flow: false }, 0, NOW, true), null);
    // Switch off: today's 24-hour rule.
    assertEquals(prescreenReason({ created_at: at(30), income_files: [], status: 'open', intake_flow: true }, 0, NOW, false), null);
-   assertEquals(
-      prescreenReason({ created_at: at(2), income_files: [], status: 'open', intake_flow: true }, 0, NOW, false),
-      'prescreen_open'
-   );
+   assertEquals(prescreenReason({ created_at: at(2), income_files: [], status: 'open', intake_flow: true }, 0, NOW, false), 'prescreen_open');
 });
 
 Deno.test('proof required: statement_required on and proof_required not off', () => {
-   assertEquals(
-      proofRequiredFrom([
-         { key: 'statement_required', value: 'on' },
-         { key: 'proof_required', value: 'on' }
-      ]),
-      true
-   );
+   assertEquals(proofRequiredFrom([{ key: 'statement_required', value: 'on' }, { key: 'proof_required', value: 'on' }]), true);
    assertEquals(proofRequiredFrom([{ key: 'statement_required', value: 'on' }]), true);
-   assertEquals(
-      proofRequiredFrom([
-         { key: 'statement_required', value: 'on' },
-         { key: 'proof_required', value: 'off' }
-      ]),
-      false
-   );
-   assertEquals(
-      proofRequiredFrom([
-         { key: 'statement_required', value: 'test' },
-         { key: 'proof_required', value: 'on' }
-      ]),
-      false
-   );
+   assertEquals(proofRequiredFrom([{ key: 'statement_required', value: 'on' }, { key: 'proof_required', value: 'off' }]), false);
+   assertEquals(proofRequiredFrom([{ key: 'statement_required', value: 'test' }, { key: 'proof_required', value: 'on' }]), false);
    assertEquals(proofRequiredFrom(null), false);
 });
 

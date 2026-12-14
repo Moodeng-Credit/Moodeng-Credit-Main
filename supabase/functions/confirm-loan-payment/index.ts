@@ -2,26 +2,15 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { adminUserUrl, OPEN_IN_ADMIN_TEXT } from '../_shared/adminCards.ts';
-import {
-   computeYearOneIouPointsDelta,
-   getYearOneIouBorrowerBonusPoints,
-   LOAN_FUNDING_POINTS_PER_USDC
-} from '../_shared/creditAndPoints.ts';
 import { postDiscord } from '../_shared/discord.ts';
+import { computeYearOneIouPointsDelta, getYearOneIouBorrowerBonusPoints, LOAN_FUNDING_POINTS_PER_USDC } from '../_shared/creditAndPoints.ts';
 import { feeDiscountSides } from '../_shared/feeDiscountAmount.ts';
-import { handleFeeDiscountAction, isFeeDiscountAction, sendFeeDiscountTopUp } from '../_shared/feeDiscountHandler.ts';
 import { withFeeDiscount } from '../_shared/feeDiscountRows.ts';
+import { handleFeeDiscountAction, isFeeDiscountAction, sendFeeDiscountTopUp } from '../_shared/feeDiscountHandler.ts';
 import { DEFAULT_TIMEZONE, loanTimezone, pastDueAt } from '../_shared/loanDeadline.ts';
 import { type CreditLevelUp, type RepayGrowth, runRepaymentFollowUps, type SideEffectError } from '../_shared/repaymentFollowUps.ts';
 import { recordRepayPaymentFact } from '../_shared/repayPaymentFacts.ts';
-import {
-   findVaultRepay,
-   PaymentNotConfirmedError,
-   RPC_URL,
-   rpcCall,
-   type VerifiedTransfer,
-   verifyPayment
-} from '../_shared/usdcTransfer.ts';
+import { findVaultRepay, PaymentNotConfirmedError, RPC_URL, rpcCall, type VerifiedTransfer, verifyPayment } from '../_shared/usdcTransfer.ts';
 import { VAULT_OPERATOR } from '../_shared/vaultWatch.ts';
 
 // Server-side proof-of-payment gate for loan funding/repayment.
@@ -162,12 +151,7 @@ const isKnownBorrowerWallet = async (admin: Admin, borrowerId: string | null, wa
 
 /** True when other borrowers' loans also repay to this lender wallet (BitRepo, the team's lender wallets). */
 const isSharedLenderWallet = async (admin: Admin, lenderWallet: string, borrowerId: string): Promise<boolean> => {
-   const { data } = await admin
-      .from('loans')
-      .select('id')
-      .ilike('lender_wallet', lenderWallet.toLowerCase())
-      .neq('borrower_user_id', borrowerId)
-      .limit(1);
+   const { data } = await admin.from('loans').select('id').ilike('lender_wallet', lenderWallet.toLowerCase()).neq('borrower_user_id', borrowerId).limit(1);
    return (data?.length ?? 0) > 0;
 };
 
@@ -238,7 +222,7 @@ serve(async (req) => {
          .eq('id', loanId)
          .maybeSingle();
       if (!replayLoan || replayLoan.borrower_user_id !== onBehalfOf) {
-         return jsonResponse({ error: "onBehalfOf is not this loan's borrower" }, 403);
+         return jsonResponse({ error: 'onBehalfOf is not this loan\'s borrower' }, 403);
       }
       callerId = onBehalfOf;
    } else {
@@ -283,11 +267,7 @@ serve(async (req) => {
                admin.from('wallet_usage_log').select('user_id').ilike('wallet_address', to).limit(1)
             ]);
             const callerWallets = new Set(
-               [
-                  ownUser.data?.wallet_address,
-                  ...(ownUsage.data ?? []).map((r) => r.wallet_address),
-                  ...(ownGrants.data ?? []).map((r) => r.wallet_address)
-               ]
+               [ownUser.data?.wallet_address, ...(ownUsage.data ?? []).map((r) => r.wallet_address), ...(ownGrants.data ?? []).map((r) => r.wallet_address)]
                   .filter((w): w is string => typeof w === 'string' && w.length > 0)
                   .map((w) => w.toLowerCase())
             );
@@ -461,9 +441,7 @@ serve(async (req) => {
          // One alert per payment, however often it's resubmitted.
          const { error: firstTime } = await admin.from('orphan_payment_alerts').insert({ tx_hash: `held:${recordHash}` });
          if (!firstTime) {
-            const why = otherUsersWallet
-               ? "it came from ANOTHER Moodeng user's wallet"
-               : 'it came from a wallet not on file, sent to a lender wallet several borrowers repay to';
+            const why = otherUsersWallet ? "it came from ANOTHER Moodeng user's wallet" : 'it came from a wallet not on file, sent to a lender wallet several borrowers repay to';
             await postDiscord(
                {
                   content:
@@ -476,7 +454,8 @@ serve(async (req) => {
          return jsonResponse(
             {
                held: true,
-               error: "We got your payment, don't pay again. It came from a wallet that isn't on your account, so our team will check it and mark your loan paid, usually within a few hours."
+               error:
+                  "We got your payment, don't pay again. It came from a wallet that isn't on your account, so our team will check it and mark your loan paid, usually within a few hours."
             },
             409
          );
@@ -517,7 +496,7 @@ serve(async (req) => {
               ? 'the loan was already fully repaid'
               : recordedError === 'id_loan_paid_by_moodeng'
                 ? 'Indonesia loans are paid to Walt from admin, not funded on Base'
-                : `the loan couldn't take it (${recordedError})`;
+              : `the loan couldn't take it (${recordedError})`;
       await alertUnrecorded(why);
       return jsonResponse({ error: `This payment couldn't be applied because ${why}. Contact support for a refund.` }, 409);
    }
@@ -573,9 +552,7 @@ serve(async (req) => {
       if (loan.on_hold_since) {
          console.warn(`confirm-loan-payment: ${loan.tracking_id} was funded while on hold (${loan.on_hold_reason ?? 'unknown'})`);
          await postDiscord(
-            {
-               content: `⚠️ ${loan.tracking_id} was funded while on hold (${loan.on_hold_reason === 'no_show' ? 'borrower missed their call' : (loan.on_hold_reason ?? 'unknown')}). The payment is recorded; check in with the borrower.`
-            },
+            { content: `⚠️ ${loan.tracking_id} was funded while on hold (${loan.on_hold_reason === 'no_show' ? 'borrower missed their call' : loan.on_hold_reason ?? 'unknown'}). The payment is recorded; check in with the borrower.` },
             { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] }
          );
       }
@@ -584,9 +561,7 @@ serve(async (req) => {
       if (loan.due_date && Date.now() >= pastDueAt(loan.due_date, loanTimezone(loan, DEFAULT_TIMEZONE)).getTime()) {
          console.warn(`confirm-loan-payment: ${loan.tracking_id} was funded after its due day (${loan.due_date})`);
          await postDiscord(
-            {
-               content: `⚠️ ${loan.tracking_id} was funded after its due day (${String(loan.due_date).slice(0, 10)}), so it starts overdue. The payment is recorded; extend the due date in admin.`
-            },
+            { content: `⚠️ ${loan.tracking_id} was funded after its due day (${String(loan.due_date).slice(0, 10)}), so it starts overdue. The payment is recorded; extend the due date in admin.` },
             { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] }
          );
       }

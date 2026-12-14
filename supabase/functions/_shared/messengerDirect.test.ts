@@ -5,41 +5,22 @@ import { directMessageBodies, fallbackAllowed } from './messengerDirect.ts';
 const PSID = '36467993596124868';
 
 Deno.test('text: a RESPONSE to the PSID, capped, with quick replies', () => {
-   const [b, ...rest] = directMessageBodies(PSID, {
-      text: 'x'.repeat(2500),
-      quickReplies: ['1', '2', 'a very long quick reply title']
-   }) as any[];
+   const [b, ...rest] = directMessageBodies(PSID, { text: 'x'.repeat(2500), quickReplies: ['1', '2', 'a very long quick reply title'] }) as any[];
    assertEquals(rest.length, 0);
    assertEquals([b.recipient.id, b.messaging_type, b.tag, b.message.text.length], [PSID, 'RESPONSE', undefined, 2000]);
-   assertEquals(
-      b.message.quick_replies.map((q: any) => q.title),
-      ['1', '2', 'a very long quick re']
-   );
+   assertEquals(b.message.quick_replies.map((q: any) => q.title), ['1', '2', 'a very long quick re']);
 });
 
 Deno.test('text then card, in that order; a human reply carries the HUMAN_AGENT tag', () => {
    const bodies = directMessageBodies(PSID, {
       text: 'hi',
       humanAgent: true,
-      card: {
-         title: 'Open Moodeng',
-         button: { title: 'Open', url: 'https://moodeng.app' },
-         moreButtons: [{ title: 'Help', url: 'https://moodeng.app/help' }]
-      }
+      card: { title: 'Open Moodeng', button: { title: 'Open', url: 'https://moodeng.app' }, moreButtons: [{ title: 'Help', url: 'https://moodeng.app/help' }] }
    }) as any[];
    assertEquals(bodies.length, 2);
-   assertEquals(
-      bodies.map((b) => [b.messaging_type, b.tag]),
-      [
-         ['MESSAGE_TAG', 'HUMAN_AGENT'],
-         ['MESSAGE_TAG', 'HUMAN_AGENT']
-      ]
-   );
+   assertEquals(bodies.map((b) => [b.messaging_type, b.tag]), [['MESSAGE_TAG', 'HUMAN_AGENT'], ['MESSAGE_TAG', 'HUMAN_AGENT']]);
    const el = bodies[1].message.attachment.payload.elements[0];
-   assertEquals(
-      [bodies[1].message.attachment.payload.template_type, el.title, el.buttons.length, el.buttons[0].type],
-      ['generic', 'Open Moodeng', 2, 'web_url']
-   );
+   assertEquals([bodies[1].message.attachment.payload.template_type, el.title, el.buttons.length, el.buttons[0].type], ['generic', 'Open Moodeng', 2, 'web_url']);
    assertEquals(directMessageBodies(PSID, {}), []);
 });
 

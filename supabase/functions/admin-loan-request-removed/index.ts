@@ -143,7 +143,7 @@ serve(async (req) => {
 
    const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
 
-   const body = await req.json().catch(() => ({}) as Record<string, unknown>);
+   const body = await req.json().catch(() => ({} as Record<string, unknown>));
 
    // ---- Auth: an admin session, or the internal secret for system/cron callers -------------------
    let actorUserId: string | null = null;

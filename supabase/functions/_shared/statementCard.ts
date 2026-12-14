@@ -146,9 +146,7 @@ export const statementCardText = (s: CardStatement, o: { who?: string | null; ti
 export const statementGamblingNames = (s: Pick<CardStatement, 'bet_names' | 'holder_match'>): string[] => {
    if (s.holder_match === false) return [];
    const generic = new Set(GAMBLING_GENERIC);
-   return (s.bet_names ?? []).filter(
-      (n): n is string => typeof n === 'string' && n.trim().length > 1 && !generic.has(n.trim().toLowerCase())
-   );
+   return (s.bet_names ?? []).filter((n): n is string => typeof n === 'string' && n.trim().length > 1 && !generic.has(n.trim().toLowerCase()));
 };
 
 /** The buttons: their Admin user page at the Statements row (the files open from there), and 👤 Open profile. Pure. */
@@ -159,7 +157,8 @@ const COLS =
    'id, user_id, context, status, source_app, route, alternative, files, income_in_php, date_from, date_to, days_covered, bet_total_php, bet_days, bet_names, lender_out_php, lender_names, holder_match, holder_said_mine, unlock, unlock_surname_match, page_capped, problems, pre_screening_id';
 
 export type StatementCardResult =
-   { ok: true; posted?: { chat: string; msg: number | null }; skipped?: string } | { ok: false; error: string };
+   | { ok: true; posted?: { chat: string; msg: number | null }; skipped?: string }
+   | { ok: false; error: string };
 
 /**
  * Post the card for one finished statement, once. Never throws. kyc-cross-check {"statement_card": id}.
