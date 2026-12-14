@@ -2,7 +2,16 @@
 // turned into what the admin side has so far asked SendPulse for: their Facebook name, when they last
 // wrote (the 24h window), and every message they sent. Pure: the Graph call is in metaMessenger.ts
 // (readPageConversation). Used behind the switch messenger_own_read; see admin-messenger.
-import type { SendPulseContact } from './sendpulse.ts';
+
+// The fields of a SendPulse contact (sendpulse.ts, SendPulseContact) that the window checks and the name
+// helper read. Declared here so this file imports nothing.
+export type OwnContact = {
+   id: string;
+   status: number;
+   last_activity_at: string | null;
+   unsubscribed_at: null;
+   channel_data?: { name?: string };
+};
 
 export const SAME_MESSAGE_MS = 2 * 60 * 1000;
 
@@ -71,7 +80,7 @@ export const lastPersonMessageAt = (messages: PageMessage[]): string | null => {
 // The thread in the shape the window checks and the name helper already read (a SendPulse contact).
 // status 1 (active) with no unsubscribe: Meta has no "unsubscribed" for a Page thread; someone who
 // blocked the Page shows up as a failed send, as it does through SendPulse.
-export const ownContact = (id: string, convo: PageConversation): SendPulseContact => ({
+export const ownContact = (id: string, convo: PageConversation): OwnContact => ({
    id,
    status: 1,
    last_activity_at: lastPersonMessageAt(convo.messages),
