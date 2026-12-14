@@ -36,6 +36,8 @@ import {
    messengerDisplayName,
    type MessengerTemplateShape,
    normalizeWhatsAppPhone,
+   lastPageInboxTypedAt,
+   probeMessengerChat,
    probeMessengerRawMessages,
    probeMessengerTemplate,
    replyWhatsAppText,
@@ -158,16 +160,35 @@ const psidForUser = async (svc: Svc, userId: string, storedId: string | null): P
    return storedId ? metaPsidForContact(svc, storedId) : null;
 };
 
-// One person read from Meta's own thread instead of SendPulse. Their id stays the one on file (the
-// SendPulse contact id when they have one), so sends and the event log keep using the same id.
+// One person read from our own records instead of SendPulse. Their id stays the one on file (the SendPulse
+// contact id when they have one), so sends and the event log keep using the same id.
+//   - When they last wrote: messenger_contacts.last_seen_at, kept by every message that reaches us. Checked
+//     2026-12-14 against SendPulse for 200 people: 195 within two minutes, 5 older (the cautious side), none newer.
+//   - Ghosted (/ghost): reads as disabled, as their SendPulse contact does.
+//   - Meta's own thread is only asked for someone we have no record of (one call each: Meta rate-limits a
+//     page of 200 asked at once, error 613).
 const ownRead = async (svc: Svc, userId: string, storedId: string | null): Promise<{ id: string; contact: SendPulseContact; via: 'meta' } | null> => {
    const psid = await psidForUser(svc, userId, storedId);
    if (!psid) return null;
+   const id = storedId ?? psid;
+   const [{ data: seen }, { data: user }] = await Promise.all([
+      svc.from('messenger_contacts').select('last_seen_at, facebook_name').eq('contact_id', id).maybeSingle(),
+      svc.from('users').select('facebook_name, ghosted_at').eq('id', userId).maybeSingle()
+   ]);
+   const row = seen as { last_seen_at: string | null; facebook_name: string | null } | null;
+   const account = user as { facebook_name: string | null; ghosted_at: string | null } | null;
+   if (row?.last_seen_at) {
+      const name = account?.facebook_name?.trim() || row.facebook_name?.trim() || null;
+      return {
+         id,
+         contact: { id, status: account?.ghosted_at ? 3 : 1, last_activity_at: row.last_seen_at, unsubscribed_at: null, channel_data: name ? { name } : undefined },
+         via: 'meta'
+      };
+   }
    // The newest 50 messages are enough for the name and the 24h / 7-day windows.
    const convo = await readPageConversation(svc, psid, 50);
    if (!convo) return null;
-   const id = storedId ?? psid;
-   return { id, contact: ownContact(id, convo), via: 'meta' };
+   return { id, contact: { ...ownContact(id, convo), ...(account?.ghosted_at ? { status: 3 } : {}) }, via: 'meta' };
 };
 
 // Switch messenger_own_read ('on'), or this one request asking for it (via: 'meta', for testing one account).
@@ -356,6 +377,19 @@ serve(async (req) => {
 
    // Test only: one plain text reply straight through Meta (our app) to one Page-scoped id, to prove we
    // can answer people without SendPulse. Works only inside 24h of their last message. Body { psid, text }.
+   // Test only: does SendPulse's chat log show our own app's direct sends as "typed by the team" (an echo)?
+   // The booking and income-proof bots go quiet for a borrower the team typed to. Body { userId }. Returns
+   // times and field names only, never message text.
+   if (body.action === 'typed_probe') {
+      const userId = typeof body.userId === 'string' ? body.userId : '';
+      const { data: user } = await svc.from('users').select('messenger_psid').eq('id', userId).maybeSingle();
+      const contactId = (user as { messenger_psid: string | null } | null)?.messenger_psid;
+      if (!contactId) return json({ ok: false, reason: 'no_contact' });
+      const typed = await lastPageInboxTypedAt(contactId, 60);
+      const { messages, complete } = await probeMessengerChat(contactId, 60);
+      return json({ ok: true, lastTypedAt: typeof typed === 'number' ? new Date(typed).toISOString() : (typed ?? 'unreachable'), complete, messages });
+   }
+
    if (body.action === 'meta_text_test') {
       const psid = typeof body.psid === 'string' ? body.psid.trim() : '';
       const text = typeof body.text === 'string' ? body.text.trim() : '';

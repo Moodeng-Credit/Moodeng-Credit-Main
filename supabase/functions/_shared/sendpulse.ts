@@ -360,6 +360,39 @@ export const lastPageInboxTypedAt = async (contactId: string, size = 40): Promis
    }
 };
 
+/**
+ * Test only: the newest outgoing messages in a contact's SendPulse chat log, as times and field names (no
+ * text), to see how a message sent by our own Meta app shows up there. Never throws.
+ */
+export const probeMessengerChat = async (
+   contactId: string,
+   size = 40
+): Promise<{ complete: boolean; messages: Array<{ at: string | null; echo: boolean; type: string | null; dataKeys: string[]; appId: string | null; mid: string | null }> }> => {
+   try {
+      const token = await getToken();
+      if (!token) return { complete: false, messages: [] };
+      const res = await fetch(`${API}/messenger/chats/messages?contact_id=${encodeURIComponent(contactId)}&size=${size}&order=desc`, {
+         headers: { Authorization: `Bearer ${token}` }
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !Array.isArray(body?.data)) return { complete: false, messages: [] };
+      // deno-lint-ignore no-explicit-any
+      const out = (body.data as any[])
+         .filter((m) => m?.direction === 2)
+         .map((m) => ({
+            at: typeof m.created_at === 'string' ? m.created_at : null,
+            echo: m.data?.is_echo === true || m.data?.is_echo === 'true',
+            type: typeof m.type === 'string' || typeof m.type === 'number' ? String(m.type) : null,
+            dataKeys: m.data && typeof m.data === 'object' ? Object.keys(m.data).slice(0, 20) : [],
+            appId: m.data?.app_id === undefined || m.data?.app_id === null ? null : String(m.data.app_id),
+            mid: typeof m.data?.mid === 'string' ? m.data.mid.slice(0, 12) : null
+         }));
+      return { complete: true, messages: out };
+   } catch {
+      return { complete: false, messages: [] };
+   }
+};
+
 /** The newest Page-inbox-typed (echo) outgoing message's time in a chat log, or null. */
 export const lastTypedAt = (
    messages: Array<{ direction?: number; created_at?: string; data?: { is_echo?: unknown } | null }>
@@ -385,6 +418,17 @@ const sendViaOwnApp = async (psid: string, content: MessengerContent): Promise<S
    } catch (err) {
       console.error('[sendpulse] own-app send threw', err instanceof Error ? err.message : err);
       return { ok: false, reason: 'send_failed' };
+   }
+};
+
+// Direct first (messengerDirect.ts, sendDirectFirst), loaded only here. A failure to load is "not this way".
+const directFirst = async (contactId: string, content: MessengerContent) => {
+   try {
+      const direct = await import('./messengerDirect.ts');
+      return await direct.sendDirectFirst(contactId, content);
+   } catch (err) {
+      console.error('[sendpulse] direct first failed to load', err instanceof Error ? err.message : err);
+      return null;
    }
 };
 
@@ -443,6 +487,11 @@ export const sendMessengerMessage = async (contactId: string | null | undefined,
             `[sendpulse] window check says closed (status=${JSON.stringify(contact.status)}, last_activity_at=${JSON.stringify(contact.last_activity_at)}, unsubscribed_at=${JSON.stringify(contact.unsubscribed_at)}); sending anyway`
          );
       }
+
+      // Switch messenger_own_send: this send goes straight to Meta from our own app. Everything above has
+      // already applied (unsubscribed, disabled, the window). Null = not this way; SendPulse sends it below.
+      const direct = await directFirst(contactId, { ...content, humanAgent: useHumanAgent });
+      if (direct) return direct.ok ? { ok: true } : { ok: false, reason: direct.reason };
 
       const token = await getToken();
       if (!token) return orOwnApp(contactId, content, { ok: false, reason: 'auth_failed' });

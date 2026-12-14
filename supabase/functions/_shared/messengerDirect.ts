@@ -64,16 +64,89 @@ export const directMessageBodies = (psid: string, content: DirectContent): Array
    return bodies;
 };
 
+// On a failure: sentParts is how many parts (text, card) went out before it; refused is true when Meta
+// answered and said no, so nothing of the failed part went out (see MetaSendResult).
+export type DirectSendResult = { ok: true } | { ok: false; reason: string; sentParts?: number; refused?: boolean };
+
 /** Sends to one PSID from our own app. Stops at the first part Meta refuses. Never throws. */
-export const sendMessengerDirect = async (svc: Svc, psid: string, content: DirectContent): Promise<{ ok: true } | { ok: false; reason: string }> => {
+export const sendMessengerDirect = async (svc: Svc, psid: string, content: DirectContent): Promise<DirectSendResult> => {
    if (!isMetaPsid(psid)) return { ok: false, reason: 'no_contact' };
    const bodies = directMessageBodies(psid, content);
    if (!bodies.length) return { ok: false, reason: 'nothing_to_send' };
    for (const [i, body] of bodies.entries()) {
       const sent = await sendPageMessage(svc, psid, body, i === 0 && content.text ? 'text' : 'card');
-      if (!sent.ok) return { ok: false, reason: 'send_failed' };
+      if (!sent.ok) return { ok: false, reason: 'send_failed', sentParts: i, refused: sent.refused === true };
    }
    return { ok: true };
+};
+
+// ---------------------------------------------------------------------------------------------------
+// Direct first (switch telegram_bot_settings.messenger_own_send): a send SendPulse would make goes
+// straight to Meta from our own app instead. SendPulse's contact is still read first by the caller
+// (sendMessengerMessage), so every stop it holds still applies: unsubscribed, disabled (/ghost), the 24h
+// window. 'off' (default): SendPulse sends, as before. 'test': direct only for a contact whose accounts are
+// all test accounts. 'on': direct for everyone we hold a PSID for.
+export type OwnSendMode = 'off' | 'test' | 'on';
+export const ownSendMode = (value: unknown): OwnSendMode => {
+   const v = String(value ?? '')
+      .replace(/"/g, '')
+      .trim()
+      .toLowerCase();
+   return v === 'test' || v === 'on' ? v : 'off';
+};
+
+/** Pure: does this send go straight to Meta? */
+export const directFirstAllowed = (mode: OwnSendMode, who: { accounts: Array<{ isTest: boolean; ghosted: boolean }>; psid: string | null }): boolean => {
+   if (mode === 'off' || !isMetaPsid(who.psid) || who.accounts.some((a) => a.ghosted)) return false;
+   if (mode === 'test') return who.accounts.length > 0 && who.accounts.every((a) => a.isTest);
+   return true;
+};
+
+/**
+ * Pure: what the caller does with a direct send's result.
+ *   'done'      it went out, or part of it did, or Meta may have delivered it: never send it again elsewhere.
+ *   'sendpulse' Meta refused the first part outright: nothing went out, SendPulse sends it as before.
+ */
+export const afterDirectSend = (r: DirectSendResult): 'done' | 'sendpulse' => (!r.ok && (r.sentParts ?? 0) === 0 && r.refused === true ? 'sendpulse' : 'done');
+
+// The switch, kept for a minute so a burst of sends reads it once.
+let sendModeCache: { mode: OwnSendMode; at: number } | null = null;
+const SEND_MODE_TTL_MS = 60_000;
+const readOwnSendMode = async (svc: Svc): Promise<OwnSendMode> => {
+   if (sendModeCache && Date.now() - sendModeCache.at < SEND_MODE_TTL_MS) return sendModeCache.mode;
+   const { data, error } = await svc.from('telegram_bot_settings').select('value').eq('key', 'messenger_own_send').maybeSingle();
+   const mode = error ? 'off' : ownSendMode((data as { value?: string } | null)?.value);
+   sendModeCache = { mode, at: Date.now() };
+   return mode;
+};
+
+/**
+ * Tries one send straight to Meta for a SendPulse contact. Null means "not this way": the switch is off, the
+ * person is not covered by it, we hold no PSID for them, or Meta refused before anything went out; the caller
+ * then sends through SendPulse exactly as before. Anything else is the final answer. Never throws.
+ */
+export const sendDirectFirst = async (contactId: string, content: DirectContent): Promise<DirectSendResult | null> => {
+   try {
+      const svc = await envServiceClient();
+      if (!svc) return null;
+      const mode = await readOwnSendMode(svc);
+      if (mode === 'off') return null;
+      const [{ data: users, error: usersError }, { data: psid, error: psidError }] = await Promise.all([
+         svc.from('users').select('is_test, ghosted_at').eq('messenger_psid', contactId).limit(10),
+         svc.rpc('messenger_psid_for', { p_id: contactId })
+      ]);
+      if (usersError || psidError) return null;
+      const accounts = ((users ?? []) as Array<{ is_test: boolean | null; ghosted_at: string | null }>).map((u) => ({ isTest: u.is_test === true, ghosted: Boolean(u.ghosted_at) }));
+      const who = { accounts, psid: typeof psid === 'string' ? psid : null };
+      if (!directFirstAllowed(mode, who)) return null;
+      const sent = await sendMessengerDirect(svc, who.psid as string, content);
+      const next = afterDirectSend(sent);
+      console.log(`[meta] direct first (${mode}): ${sent.ok ? 'sent' : next === 'sendpulse' ? 'refused, SendPulse sends it' : 'not sent, not retried'}`);
+      return next === 'sendpulse' ? null : sent;
+   } catch (err) {
+      console.error('[meta] direct first threw', err instanceof Error ? err.message : err);
+      return null;
+   }
 };
 
 // Our own record of Meta's 24h window (messenger_contacts.last_seen_at), an hour short like the SendPulse one.

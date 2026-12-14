@@ -69,7 +69,9 @@ const errText = (r: { status: number; json: unknown }) => {
    return e ? `${e.code ?? r.status}/${e.error_subcode ?? '-'}: ${e.message ?? ''}`.slice(0, 300) : `HTTP ${r.status}`;
 };
 
-export type MetaSendResult = { ok: true; messageId: string | null; steps: string[] } | { ok: false; reason: string; steps: string[] };
+// refused: Meta answered and said no (a 4xx with an error), so the message certainly did not go out. False for
+// a timeout or a server error, where it may have: such a send must not be repeated through another route.
+export type MetaSendResult = { ok: true; messageId: string | null; steps: string[] } | { ok: false; reason: string; steps: string[]; refused?: boolean };
 
 /**
  * Sends one Graph `messages` body from our app on the Moodeng Credit Page. Takes control of the thread if
@@ -108,7 +110,8 @@ export const sendPageMessage = async (svc: Svc, psid: string, body: unknown, lab
       steps.push(back.ok ? `passed back to ${ownerAppId}` : `pass back failed ${errText(back)}`);
    }
    console.log(`[meta] ${label} → ${psid.slice(0, 4)}…: ${steps.join(' | ')}`);
-   return sent.ok ? { ok: true, messageId: sent.json?.message_id ?? null, steps } : { ok: false, reason: errText(sent), steps };
+   if (sent.ok) return { ok: true, messageId: sent.json?.message_id ?? null, steps };
+   return { ok: false, reason: errText(sent), steps, refused: sent.status >= 400 && sent.status < 500 && Boolean(sent.json?.error) };
 };
 
 /** Sends one approved Messenger utility template to a Page-scoped id (works outside the 24h window). */
