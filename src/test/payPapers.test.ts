@@ -116,7 +116,10 @@ describe('a pay paper sent alone (the send IS the paper)', () => {
       expect(roleTag(row, metrics)).toEqual({ role: 'says', text: 'Says the pay' });
       expect(helpOf(row, metrics)).toEqual({ level: 'paper', word: 'No score', filled: 0, score: null, reason: null });
       expect(paperLines(metrics, true)).toEqual([
-         { usable: true, text: 'Says ₱23,456 a month (basic pay), from Municipal Office of Sampleton. Sent alone: no money history in this send.' }
+         {
+            usable: true,
+            text: 'Says ₱23,456 a month (basic pay), from Municipal Office of Sampleton. Sent alone: no money history in this send.'
+         }
       ]);
    });
    it('a contract is named a contract', () => {

@@ -172,7 +172,10 @@ const reading = (status: string | null | undefined) => status === 'pending' || s
  * (incomeDocs.ts paperAlonePatch). Its first usable paper, else null. A send that is itself a history or payslip, one
  * still being read, or one they were asked to send again: null. Pure.
  */
-export function alonePaperOf(doc: Pick<ProofDoc, 'doc_type' | 'status'> & { verdict?: string | null }, metrics: Json | null | undefined): PayPaper | null {
+export function alonePaperOf(
+   doc: Pick<ProofDoc, 'doc_type' | 'status'> & { verdict?: string | null },
+   metrics: Json | null | undefined
+): PayPaper | null {
    if (doc.doc_type !== 'other' || doc.status !== 'done' || doc.verdict === 'resend') return null;
    return payPapersOf(metrics ?? null).find(usablePaper) ?? null;
 }
@@ -218,7 +221,10 @@ export type Help = { level: HelpLevel; word: string; filled: 0 | 1 | 2 | 3; scor
  * paper sent alone has no score by design (it adds no points): "No score", never "Being read…". Pure.
  */
 export function helpOf(
-   doc: Pick<ProofDoc, 'score' | 'verdict' | 'status' | 'resend_reason' | 'error'> & { created_at?: string | null; doc_type?: string | null },
+   doc: Pick<ProofDoc, 'score' | 'verdict' | 'status' | 'resend_reason' | 'error'> & {
+      created_at?: string | null;
+      doc_type?: string | null;
+   },
    metrics?: Json | null
 ): Help {
    if (doc.verdict === 'resend' || doc.status === 'failed' || doc.status === 'skipped') {
