@@ -230,8 +230,8 @@ export const HELP_CARDS: readonly HelpCardRow[] = [
       // History alone shows money LANDING; this asks for the paper that SAYS the pay (team request 2026-12-14: a
       // borrower with only a bank statement on file was never asked for one). Once any payslip is on file,
       // other_half takes over for the month.
-      // Names the payslip only: a COE or client contract sent ALONE on the Documents page reads as "not financial"
-      // (send again) today, so the card must not promise it counts.
+      // The title and button name the payslip (one exact action). The line under it says a COE or client contract
+      // works too: since 2026-12-14 one sent alone on the Documents page is kept as a pay paper (incomeDocPapers.ts).
       id: 'pay_paper',
       hippo: '/intake-interview/h-paper.webp',
       applies: (f) => f.payslip === 'none',
@@ -239,8 +239,8 @@ export const HELP_CARDS: readonly HelpCardRow[] = [
       to: () => '/documents?again=1&send=payslip',
       title: ({ lang }) => (lang === 'fil' ? 'I-send ang **payslip** mo' : 'Send your **payslip**'), // FIL: native check
       why: t(
-         'Your history shows money coming in. A payslip shows what your job pays.',
-         'Makikita sa history mo ang perang pumapasok. Makikita sa payslip ang sahod mo sa trabaho.' // FIL: native check
+         'A payslip shows what your job pays. No payslip? A COE or client contract works too.',
+         'Makikita sa payslip ang sahod mo sa trabaho. Walang payslip? Pwede rin ang COE o client contract.' // FIL: native check
       ),
       button: ({ lang }) => (lang === 'fil' ? 'I-send ang payslip' : 'Send payslip'), // FIL: native check
       sheet: [

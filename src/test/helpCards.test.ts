@@ -81,9 +81,8 @@ describe('the pay paper card', () => {
          ['pay_paper', 'Send your **payslip**', 'Send payslip', '/documents?again=1&send=payslip', null],
          ['bill', 'Take a photo of your **electric bill**', 'Take photo', null, 'bill']
       ]);
-      // A COE or contract sent alone is not read as a pay paper today: the card must not offer it.
-      expect(v.open[0].why).toBe('Your history shows money coming in. A payslip shows what your job pays.');
-      expect(v.open[0].why).not.toMatch(/COE|contract/i);
+      // A COE or contract sent alone is kept as a pay paper (2026-12-14): the card says it works too.
+      expect(v.open[0].why).toBe('A payslip shows what your job pays. No payslip? A COE or client contract works too.');
       expect(v.done).toEqual([{ id: 'history', label: 'A month of history' }]);
    });
    it('nothing on file: history first, then the payslip', () => {
