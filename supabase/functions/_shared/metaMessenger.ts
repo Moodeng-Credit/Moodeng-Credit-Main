@@ -8,6 +8,7 @@
 // Secrets live in the DB vault (edge secrets are at their cap), read via read_meta_secret():
 //   META_PAGE_MESSAGING_TOKEN  Page token for the Moodeng Credit Page with pages_messaging + pages_utility_messaging
 //   META_WEBHOOK_VERIFY_TOKEN  checked when Meta verifies our webhook (sendpulse-events?meta=1)
+//   META_APP_SECRET            (optional) the app secret; when set, every webhook post must carry Meta's signature
 
 export const META_PAGE_ID = '1148756028310286';
 const GRAPH = 'https://graph.facebook.com/v21.0';
@@ -15,7 +16,10 @@ const GRAPH = 'https://graph.facebook.com/v21.0';
 // deno-lint-ignore no-explicit-any
 type Svc = any;
 
-export const readMetaSecret = async (svc: Svc, name: 'META_PAGE_MESSAGING_TOKEN' | 'META_WEBHOOK_VERIFY_TOKEN'): Promise<string> => {
+export const readMetaSecret = async (
+   svc: Svc,
+   name: 'META_PAGE_MESSAGING_TOKEN' | 'META_WEBHOOK_VERIFY_TOKEN' | 'META_APP_SECRET'
+): Promise<string> => {
    const { data, error } = await svc.rpc('read_meta_secret', { secret_name: name });
    if (error) console.error(`[meta] could not read ${name}`, error.message);
    return typeof data === 'string' ? data.trim() : '';
@@ -118,6 +122,28 @@ export const textMessageBody = (psid: string, text: string) => ({
 
 /** A plain text reply from our app (only inside 24h of the person's last message). */
 export const sendPageText = (svc: Svc, psid: string, text: string) => sendPageMessage(svc, psid, textMessageBody(psid, text), 'text');
+
+/**
+ * One message read back from the Graph API by the id a webhook post gave us: who Meta says sent it, their
+ * Facebook name, and the text. This is how a typed code is trusted without the app secret: a forged post
+ * can't make Meta return a message that was never sent. Null when Meta doesn't know the id. Never throws.
+ */
+export const readPageMessage = async (svc: Svc, mid: string): Promise<{ fromId: string | null; fromName: string | null; text: string | null } | null> => {
+   if (!/^m_[A-Za-z0-9_\-]{8,400}$/.test(mid)) return null;
+   const token = await readMetaSecret(svc, 'META_PAGE_MESSAGING_TOKEN');
+   if (!token) return null;
+   const r = await graph(token, 'GET', `${encodeURIComponent(mid)}?fields=id,message,from`);
+   if (!r.ok) {
+      console.error(`[meta] read-back failed: ${errText(r)}`);
+      return null;
+   }
+   const from = r.json?.from as { id?: string; name?: string } | undefined;
+   return {
+      fromId: from?.id ? String(from.id) : null,
+      fromName: from?.name?.trim() || null,
+      text: typeof r.json?.message === 'string' ? r.json.message : null
+   };
+};
 
 /**
  * One short line per event in a Meta Page webhook POST, for the function log: where it came in
