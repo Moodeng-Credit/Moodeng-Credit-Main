@@ -107,8 +107,8 @@ export const proofNeedOf = (raw: unknown): ProofNeed | null => {
    return { missing };
 };
 const PART_WORDS: Record<LimitUpLang, Record<ProofPart, string>> = {
-   en: { payslip: 'payslip', earnings: 'earnings screen', history: '1 month of GCash history', bill: 'electric bill' },
-   fil: { payslip: 'payslip', earnings: 'earnings screen', history: '1 buwan ng GCash history', bill: 'electric bill' }
+   en: { payslip: 'payslip', earnings: 'earnings screen', history: 'GCash history (1 month)', bill: 'electric bill' },
+   fil: { payslip: 'payslip', earnings: 'earnings screen', history: 'GCash history (1 buwan)', bill: 'electric bill' }
 };
 const listOf = (words: string[], and: string) =>
    words.length <= 1 ? (words[0] ?? '') : `${words.slice(0, -1).join(', ')} ${and} ${words[words.length - 1]}`;

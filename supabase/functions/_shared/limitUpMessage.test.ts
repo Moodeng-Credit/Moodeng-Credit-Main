@@ -273,18 +273,18 @@ Deno.test('raise waits for proof: reading the server', () => {
 });
 
 Deno.test('raise waits for proof: the words name what is missing', () => {
-   assertEquals(proofAskLine({ missing: ['payslip', 'history', 'bill'] }, 'en'), 'Send your payslip, 1 month of GCash history and electric bill to get it');
-   assertEquals(proofAskLine({ missing: ['history', 'bill'] }, 'en'), 'Send your 1 month of GCash history and electric bill to get it');
+   assertEquals(proofAskLine({ missing: ['payslip', 'history', 'bill'] }, 'en'), 'Send your payslip, GCash history (1 month) and electric bill to get it');
+   assertEquals(proofAskLine({ missing: ['history', 'bill'] }, 'en'), 'Send your GCash history (1 month) and electric bill to get it');
    assertEquals(proofAskLine({ missing: ['bill'] }, 'en'), 'Send your electric bill to get it');
    assertEquals(proofAskLine({ missing: [] }, 'en'), 'Send your income proof to get it');
    assertEquals(
       limitEarnedProofMessengerText('Maria', 1, 'en', { missing: ['history', 'bill'] }, 'repay'),
-      '🎁 Thank you for paying, Maria! Your +$1 is waiting. Send your 1 month of GCash history and electric bill to get it: https://moodeng.app/dashboard'
+      '🎁 Thank you for paying, Maria! Your +$1 is waiting. Send your GCash history (1 month) and electric bill to get it: https://moodeng.app/dashboard'
    );
    for (const lang of ['en', 'fil'] as const)
       for (const source of [undefined, 'repay', 'streak', 'step']) {
-         const m = limitEarnedProofMessengerText('Maria', 2, lang, { missing: ['payslip'] }, source);
-         const w = limitEarnedProofWhatsAppLine(2, lang, { missing: ['payslip'] }, source);
+         const m = limitEarnedProofMessengerText('Maria', 2, lang, { missing: ['payslip', 'history'] }, source);
+         const w = limitEarnedProofWhatsAppLine(2, lang, { missing: ['payslip', 'history'] }, source);
          assertEquals(/tap|claim/i.test(m) || /tap|claim/i.test(w), false);
          assertEquals(m.includes('payslip') && w.includes('payslip') && w.includes('moodeng.app/dashboard'), true);
          assertEquals(w.includes('$'), false);
