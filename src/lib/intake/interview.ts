@@ -153,7 +153,7 @@ export type Evidence = {
    proofAgeMonths: number | null;
    lumpPhp: number | null;
    hasHistory: boolean;
-   /** The statement step read a history that is on file, but the card was closed with no file ("sent another way"): never asked for again. Not counted as given. */
+   /** The statement step read a history that is on file, but the card was closed with no file ("sent another way"): counted as given, never asked for again. */
    historyOnFile: boolean;
    /** STATEMENT STEP: no statement could be given; it is with a person (the history is never asked again). */
    historyToPerson: boolean;
@@ -352,7 +352,14 @@ export const evidenceOf = (
    const shown = proofRead(a, reads);
    // STATEMENT STEP: the statement that shows money coming in stands in for the income proof.
    const stmt = statementIncomeRead(a, reads);
-   const gcash = readFor(a, reads, a.work === 'family' ? 'proof' : 'gcash');
+   // A history the statement step read and kept, when the card itself was closed with no file ("sent another way"):
+   // it is their history all the same (given, read for betting and lenders). Never the income proof (that is
+   // statementIncomeRead, which still needs the file on the answer).
+   const onFile =
+      a.gcash?.skipped === true && reads.gcash?.statement === true && reads.gcash.status === 'read' && reads.gcash.readable === true
+         ? reads.gcash
+         : undefined;
+   const gcash = readFor(a, reads, a.work === 'family' ? 'proof' : 'gcash') ?? (a.work === 'family' ? undefined : onFile);
    const bill = readFor(a, reads, 'bill');
    const warnings = proof?.warnings ?? [];
    const band = a.band ? BANDS[a.band] : null;
@@ -389,7 +396,7 @@ export const evidenceOf = (
       lumpPhp: lump,
       // A proof that is itself a month of bank / e-wallet history showing the income counts as the history too.
       hasHistory: Boolean(gcash?.readable) || (a.gcash?.files?.length ?? 0) > 0 || proofIsHistory(a, reads),
-      historyOnFile: a.gcash?.skipped === true && reads.gcash?.statement === true && reads.gcash.status === 'read' && reads.gcash.readable === true,
+      historyOnFile: Boolean(onFile),
       history30: history30(reads),
       historyToPerson: statementToPerson(reads),
       hasBill: Boolean(bill?.readable) || (a.bill?.files?.length ?? 0) > 0,

@@ -177,6 +177,7 @@ const deps = (w: World): Deps => ({
    teamStepIn: () => Promise.resolve(w.stepIn),
    videoUrl: (path) => Promise.resolve(`https://example.test/${path}`),
    resumeUrl: (token) => `https://example.test/screen-interview/${token}`,
+   guideUrl: (token, lang) => `https://example.test/guide/history/${token}${lang === 'fil' ? '?lang=fil' : ''}`,
    windowOpen: () => Promise.resolve(w.windowOpen),
    fetchVideo: (url) =>
       Promise.resolve(w.fetched === false || !url.startsWith('https://') ? null : { bytes: new Uint8Array(2048), mime: 'video/mp4' }),
@@ -558,11 +559,13 @@ Deno.test(
          `Tell us about a normal work day: what you do and who pays you.\n\nThis one is a short video answer. Tap to record it in the app: https://example.test/screen-interview/${TOKEN}`
       );
       assertEquals(w.sent[0].quickReplies, undefined);
-      // Typing in the chat does not answer it and does not use a question: the link comes again.
+      // Typing in the chat does not answer it and does not use a question: the ask is NOT repeated, the link comes
+      // with "reply here and our team will help".
       await handleMessage(store(w), deps(w), 'u1', 'psid1', 'kahera po ako sa grocery');
       assertEquals([w.l.steps.length, w.sent.length, replay(w.l).state.asked], [0, 2, 0]);
-      assert(w.sent[1].text.includes('/screen-interview/'));
-      // Once only: a third message is not answered with the same ask again, it goes on to the team (a ticket).
+      assert(w.sent[1].text.startsWith('Tap this link to do it in the app 👉 https://example.test/screen-interview/'), w.sent[1].text);
+      assert(!w.sent[1].text.includes('Tell us about a normal work day'));
+      // The message after that goes on to the team (a ticket).
       assertEquals(await handleMessage(store(w), deps(w), 'u1', 'psid1', 'hindi ko ma-send sa app'), false);
       assertEquals(w.sent.length, 2);
       // They record it in the app (a step saved there, read by the server): the chat moves on to the next question.
@@ -575,6 +578,14 @@ Deno.test(
       await startFollowup(store(p), deps(p), 'ps1', CARD);
       assert(p.sent[0].text.startsWith('Send screenshots of your GCash or bank history for the last 30 days.'));
       assert(p.sent[0].text.includes('Tap to add it in the app: https://example.test/screen-interview/'));
+      // Asked once; a message after it gets the step-by-step guide, not the ask again; the next one is the team's.
+      assertEquals(await handleMessage(store(p), deps(p), 'u1', 'psid1', 'I cant send gcash transactions'), true);
+      assertEquals(
+         p.sent[1].text,
+         `Not sure how? Here is a step-by-step guide 👉 https://example.test/guide/history/${TOKEN}\n\nStill stuck? Reply here and our team will help.`
+      );
+      assertEquals(await handleMessage(store(p), deps(p), 'u1', 'psid1', 'still cant'), false);
+      assertEquals(p.sent.length, 2);
       // A history the statement step already read (the card closed with no file, "sent another way") is not asked for again.
       const had = world(
          { status: 'graded' },
@@ -584,6 +595,8 @@ Deno.test(
       had.l.extra = { own: true, recent: true };
       await startFollowup(store(had), deps(had), 'ps1', CARD);
       assert(!had.sent.some((x) => x.text.startsWith('Send screenshots of your GCash')), had.sent[0]?.text);
+      // ...and it counts as given (the team card no longer lists the history as missing).
+      assertEquals([replay(had.l).ev.hasHistory, replay(p.l).ev.hasHistory], [true, false]);
    }
 );
 

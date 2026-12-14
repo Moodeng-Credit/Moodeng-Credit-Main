@@ -299,6 +299,7 @@ export const realDeps = (svc: SupabaseClient): Deps => {
          return !error && (data as { status?: string } | null)?.status === 'saved';
       },
       resumeUrl: (token) => `https://moodeng.app/screen-interview/${token}`,
+      guideUrl: (token, lang) => `https://moodeng.app/guide/history/${token}${lang === 'fil' ? '?lang=fil' : ''}`,
       videoUrl: async (path) => (await svc.storage.from('pre-screenings').createSignedUrl(path, 7 * 24 * 3600)).data?.signedUrl ?? null
    };
 };
