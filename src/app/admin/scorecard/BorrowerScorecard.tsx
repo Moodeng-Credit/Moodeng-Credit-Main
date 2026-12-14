@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Briefcase, Dices, Rocket } from 'lucide-react';
 
+import { IncomeBlock } from '@/app/admin/scorecard/IncomeBlock';
 import { BOX } from '@/app/admin/scorecard/scorecardLook';
 import {
    axisPoint,
@@ -236,6 +237,33 @@ function Polygon({ axes, small = false }: { axes: ScorecardAxis[]; small?: boole
    );
 }
 
+/** No gambling and a real person: passed or not, as chips under the shape (they are not drawn on it). */
+function Chips({ chips }: { chips: ScorecardAxis[] }) {
+   const LOOK: Record<Band, { chip: string; mark: string; word: string }> = {
+      good: { chip: 'bg-emerald-500/15 text-emerald-500', mark: '✓', word: 'passed' },
+      check: { chip: 'bg-amber-400/20 text-amber-500', mark: '!', word: 'check' },
+      weak: { chip: 'bg-red-500 text-white', mark: '✕', word: 'failed' },
+      none: { chip: 'border border-dashed border-[#4a3a66] text-[#8c7fa3]', mark: '–', word: 'not seen yet' }
+   };
+   return (
+      <div className="mt-1 flex flex-wrap justify-center gap-1.5" data-testid="scorecard-chips">
+         {chips.map((c) => {
+            const look = LOOK[band(c.value)];
+            return (
+               <span
+                  className={`rounded-full px-2 py-0.5 text-[11px] font-black ${look.chip}`}
+                  data-chip={c.key}
+                  key={c.key}
+                  title={`${c.label}: ${look.word}`}
+               >
+                  {look.mark} {c.label}
+               </span>
+            );
+         })}
+      </div>
+   );
+}
+
 function Header({ card }: { card: Scorecard }) {
    const weak = weakMustText(card.weakMusts);
    const v = card.verdict && card.showVerdict ? VERDICT[card.verdict] : null;
@@ -318,7 +346,10 @@ export function ScorecardBody({ card, narrow = false }: { card: Scorecard; narro
       <>
          <Header card={card} />
          <div className={`mt-3 grid gap-3 ${narrow ? '' : 'grid-cols-[minmax(0,18rem)_minmax(0,1fr)] items-center'}`}>
-            <Polygon axes={card.axes} small={narrow} />
+            <div>
+               <Polygon axes={card.axes} small={narrow} />
+               <Chips chips={card.chips} />
+            </div>
             <div>
                <p className="text-[11px] font-black uppercase tracking-wide text-[#a89bb8]">The three musts</p>
                <ul className="mt-1.5 space-y-2">
@@ -328,6 +359,7 @@ export function ScorecardBody({ card, narrow = false }: { card: Scorecard; narro
                </ul>
             </div>
          </div>
+         {card.income ? <IncomeBlock income={card.income} /> : null}
          <div className={`mt-3 grid gap-x-5 border-t border-[#2a1453] pt-3 ${narrow ? 'gap-y-2.5' : 'grid-cols-2 gap-y-3'}`}>
             {card.groups.map((g) => (
                <div data-group={g.key} key={g.key}>
