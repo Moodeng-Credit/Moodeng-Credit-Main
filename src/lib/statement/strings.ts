@@ -106,6 +106,10 @@ export const STATEMENT_STRINGS = {
       en: 'I still need **{a}** to **{b}** and **{c}** to **{d}**.',
       fil: 'Kailangan ko pa ang **{a}**–**{b}** at **{c}**–**{d}**.'
    },
+   u_quiet: {
+      en: 'Nothing after **{a}**? Then tap **That is all I have**.',
+      fil: 'Wala nang transaction pagkatapos ng **{a}**? I-tap ang **Ito lang ang meron ako**.'
+   },
    u_old: {
       en: 'This one is from before. I still need **{a}** to **{b}**.',
       fil: 'Luma na ito. Kailangan ko pa ang **{a}** hanggang **{b}**.'

@@ -49,7 +49,12 @@ export const coverageLines = (c: CoverageView, lang: ILang, opts: { old?: boolea
    coverageLinesRaw(c, lang, opts).map((l) => ({ ...l, text: oneDayRanges(l.text) }));
 const coverageLinesRaw = (c: CoverageView, lang: ILang, opts: { old?: boolean } = {}): TurnLine[] => {
    if (c.all) return [{ text: S('u_full', lang) }];
-   const need = twoLongest(c.need);
+   // The days after the last page (up to today). An account that went quiet has nothing to show for them, so:
+   // enough days already → they are not asked for; not enough → she says what to do when there is nothing more.
+   const lastSeen = c.seen.length ? c.seen[c.seen.length - 1].to : null;
+   const tail = lastSeen && c.need.length && c.need[c.need.length - 1].from > lastSeen ? c.need[c.need.length - 1] : null;
+   const need = twoLongest(tail && c.complete ? c.need.slice(0, -1) : c.need);
+   const quietLine = tail && !c.complete && tail.from !== tail.to ? [{ text: S('u_quiet', lang, { a: dayWord(lastSeen as string) }) }] : [];
    const needLine =
       need.length === 0
          ? null
@@ -67,7 +72,7 @@ const coverageLinesRaw = (c: CoverageView, lang: ILang, opts: { old?: boolean } 
       seen.length === 1
          ? S('u_see', lang, { a: dayWord(seen[0].from), b: dayWord(seen[0].to) })
          : S('u_see2', lang, { a: dayWord(seen[0].from), b: dayWord(seen[0].to), c: dayWord(seen[1].from), d: dayWord(seen[1].to) });
-   return [{ text: seeLine }, ...(needLine ? [{ text: needLine }] : [])];
+   return [{ text: seeLine }, ...(needLine ? [{ text: needLine }] : []), ...quietLine];
 };
 
 /** The small label under the page count ("Seen: 12 Nov to 28 Nov"), so both stay visible. */
