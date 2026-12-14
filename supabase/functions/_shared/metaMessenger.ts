@@ -10,6 +10,8 @@
 //   META_WEBHOOK_VERIFY_TOKEN  checked when Meta verifies our webhook (sendpulse-events?meta=1)
 //   META_APP_SECRET            (optional) the app secret; when set, every webhook post must carry Meta's signature
 
+import { type PageConversation, pageMessagesFromGraph, participantName } from './metaConversation.ts';
+
 export const META_PAGE_ID = '1148756028310286';
 const GRAPH = 'https://graph.facebook.com/v21.0';
 
@@ -143,6 +145,43 @@ export const readPageMessage = async (svc: Svc, mid: string): Promise<{ fromId: 
       fromName: from?.name?.trim() || null,
       text: typeof r.json?.message === 'string' ? r.json.message : null
    };
+};
+
+/**
+ * One person's whole Messenger thread with the Page, read as our own app: their name and the messages,
+ * newest first. Stops after `maxMessages` (complete: false then). Null when Meta can't be asked or has
+ * no thread for this PSID. Never throws.
+ */
+export const readPageConversation = async (svc: Svc, psid: string, maxMessages = 2000): Promise<PageConversation | null> => {
+   if (!/^\d{5,25}$/.test(psid)) return null;
+   const token = await readMetaSecret(svc, 'META_PAGE_MESSAGING_TOKEN');
+   if (!token) return null;
+   const size = Math.max(1, Math.min(100, maxMessages));
+   const first = await graph(
+      token,
+      'GET',
+      `${META_PAGE_ID}/conversations?platform=messenger&user_id=${psid}&fields=participants,messages.limit(${size}){id,created_time,from,message}`
+   );
+   if (!first.ok) {
+      console.error(`[meta] conversation read failed: ${errText(first)}`);
+      return null;
+   }
+   const convo = first.json?.data?.[0] as { participants?: { data?: unknown }; messages?: { data?: unknown; paging?: { next?: string } } } | undefined;
+   if (!convo) return null;
+   const name = participantName(convo.participants?.data, META_PAGE_ID);
+   const messages = pageMessagesFromGraph(convo.messages?.data, META_PAGE_ID);
+   let next: string | undefined = convo.messages?.paging?.next;
+   while (next && messages.length < maxMessages) {
+      const r = await graph(token, 'GET', next.replace(/^https:\/\/graph\.facebook\.com\/v[\d.]+\//, '').replace(/[?&]access_token=[^&]*/, ''));
+      if (!r.ok) {
+         console.error(`[meta] conversation page failed: ${errText(r)}`);
+         return { name, messages, complete: false };
+      }
+      const batch = pageMessagesFromGraph(r.json?.data, META_PAGE_ID);
+      messages.push(...batch);
+      next = batch.length ? r.json?.paging?.next : undefined;
+   }
+   return { name, messages, complete: !next };
 };
 
 /**
