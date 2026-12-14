@@ -415,7 +415,11 @@ serve(async (req) => {
       return json({ ok: profile.ok && apps.ok, profile, apps });
    }
    if (body.action === 'menu_register') {
-      const profile = messengerProfileBody();
+      // restore: put back exactly what menu_read returned earlier (to undo a registration). Only the two
+      // fields this action ever writes are accepted.
+      const given = body.restore && typeof body.restore === 'object' ? (body.restore as { get_started?: unknown; persistent_menu?: unknown }) : null;
+      const profile = given ? { get_started: given.get_started, persistent_menu: given.persistent_menu } : messengerProfileBody();
+      if (given && (!given.get_started || !Array.isArray(given.persistent_menu))) return json({ ok: false, reason: 'bad_restore' }, 400);
       if (body.confirm !== true) return json({ ok: true, dryRun: true, profile });
       return json({ ...(await setMessengerProfile(svc, profile)), profile });
    }
