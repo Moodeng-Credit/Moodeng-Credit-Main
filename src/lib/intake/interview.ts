@@ -153,6 +153,8 @@ export type Evidence = {
    proofAgeMonths: number | null;
    lumpPhp: number | null;
    hasHistory: boolean;
+   /** The statement step read a history that is on file, but the card was closed with no file ("sent another way"): never asked for again. Not counted as given. */
+   historyOnFile: boolean;
    /** STATEMENT STEP: no statement could be given; it is with a person (the history is never asked again). */
    historyToPerson: boolean;
    hasBill: boolean;
@@ -184,6 +186,7 @@ export const NO_EVIDENCE: Evidence = {
    proofAgeMonths: null,
    lumpPhp: null,
    hasHistory: false,
+   historyOnFile: false,
    historyToPerson: false,
    hasBill: false,
    history30: false,
@@ -386,6 +389,7 @@ export const evidenceOf = (
       lumpPhp: lump,
       // A proof that is itself a month of bank / e-wallet history showing the income counts as the history too.
       hasHistory: Boolean(gcash?.readable) || (a.gcash?.files?.length ?? 0) > 0 || proofIsHistory(a, reads),
+      historyOnFile: a.gcash?.skipped === true && reads.gcash?.statement === true && reads.gcash.status === 'read' && reads.gcash.readable === true,
       history30: history30(reads),
       historyToPerson: statementToPerson(reads),
       hasBill: Boolean(bill?.readable) || (a.bill?.files?.length ?? 0) > 0,
@@ -901,7 +905,7 @@ const photoDue = (s: InterviewState, ev: Evidence): string | null => {
    const lim = limitsOf(s, ev);
    if (s.contras.said_vs_shown?.answer === 'other_account' && s.facts.gap.via !== 'card' && !s.photoAsked.includes('other_account'))
       return 'other_account';
-   if (lim.history && !ev.hasHistory && !ev.historyToPerson && !s.photoAsked.includes('history')) return 'history';
+   if (lim.history && !ev.hasHistory && !ev.historyOnFile && !ev.historyToPerson && !s.photoAsked.includes('history')) return 'history';
    if (lim.bill && !ev.hasBill && !s.photoAsked.includes('bill')) return 'bill';
    return null;
 };

@@ -562,6 +562,9 @@ Deno.test(
       await handleMessage(store(w), deps(w), 'u1', 'psid1', 'kahera po ako sa grocery');
       assertEquals([w.l.steps.length, w.sent.length, replay(w.l).state.asked], [0, 2, 0]);
       assert(w.sent[1].text.includes('/screen-interview/'));
+      // Once only: a third message is not answered with the same ask again, it goes on to the team (a ticket).
+      assertEquals(await handleMessage(store(w), deps(w), 'u1', 'psid1', 'hindi ko ma-send sa app'), false);
+      assertEquals(w.sent.length, 2);
       // They record it in the app (a step saved there, read by the server): the chat moves on to the next question.
       appStep(w, 1, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-1.mp4`, server: { read: VIDEO } });
       await handleMessage(store(w), deps(w), 'u1', 'psid1', 'done na po');
@@ -572,6 +575,15 @@ Deno.test(
       await startFollowup(store(p), deps(p), 'ps1', CARD);
       assert(p.sent[0].text.startsWith('Send screenshots of your GCash or bank history for the last 30 days.'));
       assert(p.sent[0].text.includes('Tap to add it in the app: https://example.test/screen-interview/'));
+      // A history the statement step already read (the card closed with no file, "sent another way") is not asked for again.
+      const had = world(
+         { status: 'graded' },
+         { ...ANSWERS, band: 'b10', people: 'few', gcash: { files: [], skipped: true } },
+         { proof: read('proof', 12_000), gcash: { ...read('gcash', 12_000), statement: true } }
+      );
+      had.l.extra = { own: true, recent: true };
+      await startFollowup(store(had), deps(had), 'ps1', CARD);
+      assert(!had.sent.some((x) => x.text.startsWith('Send screenshots of your GCash')), had.sent[0]?.text);
    }
 );
 
