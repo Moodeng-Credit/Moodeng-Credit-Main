@@ -675,7 +675,7 @@ function Income({ d, onChanged }: { d: Dossier; onChanged: () => void }) {
          <Row label="About them">{u.income_description}</Row>
          <Row label="Age / kids">
             {u.about_age || u.about_kids
-               ? `${u.about_age ?? '?'} · ${u.about_kids ?? '?'} kids${u.about_gender ? ` · ${u.about_gender}` : ''}`
+               ? `${u.about_age ?? '?'} · ${u.about_kids ?? '?'} kids${u.about_others != null ? ` · ${u.about_others} other${Number(u.about_others) === 1 ? '' : 's'} on their money` : ''}${u.about_gender ? ` · ${u.about_gender}` : ''}`
                : null}
          </Row>
          <Row label="Lives with someone on Moodeng">

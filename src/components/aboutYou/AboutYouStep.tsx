@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import posthog from 'posthog-js';
 
+import { chipClass as chip, CountChips, FAMILY_COPY, labelClass as label } from '@/components/aboutYou/familyParts';
+
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
 import { type AboutGender, MAX_AGE, MIN_AGE, parkAboutYou, saveAboutYou } from '@/lib/aboutYou';
@@ -17,62 +19,55 @@ const ART = {
 const COPY = {
    en: {
       title: 'About you',
-      subtitle: '3 quick taps.',
+      subtitle: '4 quick taps.',
       female: 'Woman',
       male: 'Man',
       age: 'Your age',
-      kids: 'Kids',
       tooYoung: 'You must be 18 or older.',
       next: 'Continue',
       error: 'Couldn’t save. Try again.'
    },
    fil: {
       title: 'Tungkol sa’yo',
-      subtitle: '3 mabilis na tap.',
+      subtitle: '4 mabilis na tap.',
       female: 'Babae',
       male: 'Lalaki',
       age: 'Edad mo',
-      kids: 'Anak',
       tooYoung: 'Dapat 18 pataas ka.',
       next: 'Tuloy',
       error: 'Hindi na-save. Subukan ulit.'
    },
    id: {
       title: 'Tentang kamu',
-      subtitle: '3 ketukan cepat.',
+      subtitle: '4 ketukan cepat.',
       female: 'Perempuan',
       male: 'Laki-laki',
       age: 'Umur kamu',
-      kids: 'Anak',
       tooYoung: 'Kamu harus 18 tahun ke atas.',
       next: 'Lanjut',
       error: 'Gagal menyimpan. Coba lagi.'
    },
    th: {
       title: 'เกี่ยวกับคุณ',
-      subtitle: 'แตะแค่ 3 ครั้ง',
+      subtitle: 'แตะแค่ 4 ครั้ง',
       female: 'หญิง',
       male: 'ชาย',
       age: 'อายุของคุณ',
-      kids: 'ลูก',
       tooYoung: 'ต้องอายุ 18 ปีขึ้นไป',
       next: 'ต่อไป',
       error: 'บันทึกไม่สำเร็จ ลองอีกครั้ง'
    },
    vi: {
       title: 'Về bạn',
-      subtitle: '3 lần chạm nhanh.',
+      subtitle: '4 lần chạm nhanh.',
       female: 'Nữ',
       male: 'Nam',
       age: 'Tuổi của bạn',
-      kids: 'Con',
       tooYoung: 'Bạn phải từ 18 tuổi.',
       next: 'Tiếp tục',
       error: 'Không lưu được. Thử lại.'
    }
 } satisfies Record<LocaleCode, Record<string, string>>;
-
-const KIDS = [0, 1, 2, 3, 4, 5] as const; // 5 = "5+"
 
 const track = (action: 'shown' | 'answered' | 'save_failed', source: string, extra?: Record<string, unknown>) => {
    try {
@@ -82,25 +77,19 @@ const track = (action: 'shown' | 'answered' | 'save_failed', source: string, ext
    }
 };
 
-const label = 'text-[14px] font-bold text-[#594d65] dark:text-[#d9cfe8]';
-const chip = (on: boolean) =>
-   `transition active:scale-[0.97] ${
-      on
-         ? 'border-[#6b55f7] bg-[#f3ecff] shadow-[0_0_0_3px_rgba(107,85,247,0.15)] dark:bg-[#2a1740]'
-         : 'border-[#e2dcee] bg-white dark:border-[#3a2d4f] dark:bg-[#1b1526]'
-   }`;
-
 /**
  * "About you" — one card after "Who invited you?" on sign-up and pre-screening: Woman / Man (hippo
- * tiles), age (number), kids (0–5+). Signed out the answers are parked and saved after sign-up;
+ * tiles), age (number), kids (0–5+), other people who live on their money (0–5+). Signed out the answers are parked and saved after sign-up;
  * signed in they're saved now — a failed save never blocks them (they can go on).
  */
 export default function AboutYouStep({ source, signedIn, onDone }: { source: 'signup' | 'screen'; signedIn: boolean; onDone: () => void }) {
    const { locale } = useLocalization();
    const copy = COPY[locale] ?? COPY.en;
+   const family = FAMILY_COPY[locale] ?? FAMILY_COPY.en;
    const [gender, setGender] = useState<AboutGender | null>(null);
    const [ageText, setAgeText] = useState('');
    const [kids, setKids] = useState<number | null>(null);
+   const [others, setOthers] = useState<number | null>(null);
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState('');
    const [failedOnce, setFailedOnce] = useState(false);
@@ -109,11 +98,11 @@ export default function AboutYouStep({ source, signedIn, onDone }: { source: 'si
 
    const age = Number(ageText);
    const tooYoung = ageText.length === 2 && age < MIN_AGE;
-   const ready = gender !== null && kids !== null && age >= MIN_AGE && age <= MAX_AGE;
+   const ready = gender !== null && kids !== null && others !== null && age >= MIN_AGE && age <= MAX_AGE;
 
    const finish = async () => {
       if (!ready || busy) return;
-      const answers = { gender, age, kids };
+      const answers = { gender, age, kids, others };
       if (!signedIn) {
          parkAboutYou(answers);
       } else {
@@ -128,7 +117,7 @@ export default function AboutYouStep({ source, signedIn, onDone }: { source: 'si
             return;
          }
       }
-      track('answered', source, { gender, age, kids });
+      track('answered', source, { gender, age, kids, others });
       onDone();
    };
 
@@ -177,23 +166,8 @@ export default function AboutYouStep({ source, signedIn, onDone }: { source: 'si
                </label>
                {tooYoung ? <p className="-mt-3 text-right text-[13px] font-semibold text-[#c2410c]">{copy.tooYoung}</p> : null}
 
-               <div className="flex flex-col gap-2">
-                  <span className={label}>{copy.kids}</span>
-                  <div className="grid grid-cols-6 gap-2" role="radiogroup" aria-label={copy.kids}>
-                     {KIDS.map((n) => (
-                        <button
-                           aria-checked={kids === n}
-                           className={`h-12 rounded-[14px] border-2 text-[18px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff] ${chip(kids === n)}`}
-                           key={n}
-                           onClick={() => setKids(n)}
-                           role="radio"
-                           type="button"
-                        >
-                           {n === 5 ? '5+' : n}
-                        </button>
-                     ))}
-                  </div>
-               </div>
+               <CountChips label={family.kids} onPick={setKids} testId="about-kids" value={kids} />
+               <CountChips hint={family.othersHint} label={family.others} onPick={setOthers} testId="about-others" value={others} />
 
                {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{error}</p> : null}
 
