@@ -33,9 +33,11 @@ import {
    TIKTOK_BOT_ID
 } from '../_shared/sendpulse.ts';
 import { archiveEventAttachments } from '../_shared/messengerAttachmentArchive.ts';
-import { metaWebhookChallenge, summarizeMetaWebhook } from '../_shared/metaMessenger.ts';
+import { metaWebhookChallenge, readMetaSecret, readPageMessage, summarizeMetaWebhook } from '../_shared/metaMessenger.ts';
 import { handleMetaInbound, metaLinkDeps } from '../_shared/metaLink.ts';
+import { verifyMetaSignature } from '../_shared/metaInbound.ts';
 import { parseSendPulseEvents, type SendPulseEvent } from '../_shared/sendpulseEvents.ts';
+import { type OwnInboundMode, readOwnInboundMode, runOwnInbound, sendPulseMayHandle } from '../_shared/metaInboundRun.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { openTikTokTicket } from '../_shared/tiktokSupport.ts';
 
@@ -289,6 +291,206 @@ const eventsSecret = async (svc: Svc) => {
    return ((data as { value?: string } | null)?.value ?? '').trim();
 };
 
+// One inbound event through every handler, in order. Both routes end here: what SendPulse forwards, and
+// (switch messenger_own_inbound) what Meta sends our own app, wrapped in the same shape (metaInboundRun.ts).
+async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta: boolean; inboundMode: OwnInboundMode }): Promise<void> {
+   // A locked PDF's password (while a password ask is open): from here on only "🔒 password sent (hidden)"
+   // exists — logged, under the card, in the ticket. The typed text goes only to the one call that tries it on
+   // the PDF (_shared/pdfPasswordReply.ts). Everything else comes back unchanged.
+   let event = raw;
+   try {
+      if (!event.fromPerson || !event.contactId) return;
+      if (event.channel === 'tiktok') {
+         if (event.botId && event.botId !== TIKTOK_BOT_ID) {
+            console.warn('sendpulse-events: skipped an event from another TikTok bot', event.botId);
+            return;
+         }
+         if (isSupportMessage(event)) {
+            await openTikTokTicket(svc, { contactId: event.contactId, text: event.text, hasAttachment: event.hasAttachment, at: event.at });
+         }
+         return;
+      }
+      // Our bot, by SendPulse bot id or by our Page id. Logged when skipped, so a SendPulse change in
+      // how bots are identified shows up in the logs instead of silently switching this off.
+      const ours = (!event.botId && !event.pageId) || event.botId === SENDPULSE_BOT_ID || event.pageId === MESSENGER_PAGE_ID;
+      if (!ours) {
+         console.warn('sendpulse-events: skipped an event from another bot', event.botId, event.pageId);
+         return;
+      }
+      // One owner per message while it reaches us twice (SendPulse and our own Meta app, switch
+      // messenger_own_inbound): a message our route already took is not handled again here.
+      if (!opts.viaMeta && !(await sendPulseMayHandle(svc, opts.inboundMode, event.payload))) return;
+      const gate = await gatePasswordReply(svc, event);
+      if (gate.secret !== null && gate.ask) {
+         await handleHiddenPasswordReply(svc, { ...gate, secret: gate.secret, ask: gate.ask });
+         return;
+      }
+      event = gate.event;
+      if (!event.contactId) return;
+
+      // Every time someone contacts us, whoever they turn out to be (messenger_contact_events).
+      const known = await logMessengerContact(svc, event.contactId, /subscri/i.test(event.title) ? 'subscribe' : 'message', event.at, event.payload);
+      if (known && !known.facebookName) {
+         await saveFacebookName(svc, known.userId, messengerDisplayName(await getMessengerContact(event.contactId)));
+      }
+      // Keep a copy of every photo/file they send (George, 2026-12-02), whatever happens to the message next.
+      const archiving = archiveEventAttachments(svc, event, known?.userId ?? null);
+      const rt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+      if (rt?.waitUntil) rt.waitUntil(archiving);
+      else await archiving;
+      const contactId = event.contactId;
+      const remembered = await rememberMessengerContact(
+         svc,
+         contactId,
+         /subscri/i.test(event.title) ? 'subscribe' : 'message',
+         event.at,
+         known?.userId ?? null,
+         async () => messengerDisplayName(await getMessengerContact(contactId)) ?? event.contactName
+      );
+      // The call-booking bot (who it answers: 'messenger_booking_bot', see bookingBotSwitch.ts): a message it
+      // answers isn't also a support ticket. "menu" and ☰ / card-button taps belong to the SendPulse menu flow.
+      const forMenu = event.isPostback || /^\s*menu\s*$/i.test(event.text ?? '');
+      const typed = known?.userId && event.text && !forMenu && !event.hasAttachment && !event.typedCodes.length ? event.text : null;
+      // "PROOF" (the "Open our Messenger chat" button when the photo picker won't open): ask for the photo here.
+      // First: it's an exact keyword, and an earlier handler waiting for an answer mustn't take it.
+      if (typed && (await handleProofKeyword(svc, known!.userId, contactId, typed))) return;
+      // Their reply to the cash-out check-in ("Did your money arrive? 1/2/3", ~1h after a cash-out). Any
+      // message counts as a reply (that's the responsiveness signal); only a clear 1/2/3 answer stops here,
+      // before the funded message's "1–4" cash-out menu can read it.
+      if (known?.userId && !forMenu && (await handleCashoutCheckinMessenger(svc, known.userId, contactId, typed ?? event.text ?? null, new Date(event.at).toISOString()))) return;
+      // Just a mobile number from someone with a call booked: their answer to "want a text reminder?".
+      // "REWARD": their repay streak and what paying on time earns (the day-before reminder asks for it).
+      if (typed && (await handleRewardMessage(svc, known!.userId, contactId, typed))) return;
+      // "SPIN" / "SPIN CODE": the team only gets the Moo-Spin button (retired for borrowers, spec 6s); a borrower's SPIN goes on.
+      if (typed && (await handleSpinMessage(svc, known!.userId, contactId, typed))) return;
+      // "1"/"2"/"3" (typed, or a quick-reply tap, which arrives as its title) to the repay check-in "Is
+      // everything okay?" within 48h. Before the cash-out answers: an early repayer is often inside their
+      // 3-day number window; a loan funded after the check-in hands the number back to cash-out.
+      if (typed && (await handleCheckInReply(svc, known!.userId, contactId, typed))) return;
+      // "1"–"3" / QR / GCrypto / PDAX (or Maya): their answer to the funded message's "How will you cash out?".
+      if (typed && (await handleCashOutMessage(svc, known!.userId, contactId, typed))) return;
+      // HOOK income interview: their answer to the interview's Messenger follow-up (numbered quick replies or typed).
+      if (typed && (await handleInterviewMessage(svc, known!.userId, contactId, typed))) return;
+      // Their reply to the team's 💬 Ask more questions after pre-screening: posted under the Telegram card.
+      if (typed && (await handlePreScreeningAnswer(svc, known!.userId, contactId, typed))) return;
+      // After the 🔒 locked-PDF ask: a reply that isn't the password ("I don't know it") is copied under the card;
+      // handling goes on. (A password-looking one was hidden and handled above.)
+      if (typed) await copyUnlockReply(svc, known!.userId, typed);
+      // "DOCS" (sent from /documents) and their answers to the AI's questions about their proof of income.
+      if (typed && (await handleIncomeDocMessage(svc, known!.userId, contactId, typed))) return;
+      if (typed && (await handleReminderNumber(svc, known!.userId, contactId, typed))) return;
+      // "OK" to the day-before reminder's "Reply OK to keep your spot".
+      if (typed && (await handleKeepSpotReply(svc, known!.userId, contactId, typed))) return;
+      if (typed && (await handleBookingMessage(svc, known!.userId, contactId, typed))) return;
+      // "Tomorrow can I?" from someone with a booked call on another day (even mid-chat with the team): a
+      // 🔄 Change time card, once per booking. The message still reaches the support inbox.
+      if (typed) await handleMoveAsk(svc, known!.userId, contactId, typed);
+      // "ok here in messenger only" to the text-reminder ask: the AI reads it, we confirm Messenger reminders.
+      if (typed && (await handleReminderChannelReply(svc, known!.userId, contactId, typed))) return;
+      // "When do I pay back?" / "how do I repay?" / "I want to repay now" / "can I borrow again?": term, pay in the
+      // last week before the due date, no fast borrow-repay loops (flags possible limit-gaming to the team).
+      // Answers, then still falls through to the ticket below.
+      if (typed) await handleLoanTimingMessage(svc, known!.userId, contactId, typed);
+      // HOOK income interview (3.10 addendum 2): a video sent here because the app could not record. Only when
+      // their interview waits for one; an attachment with no usable link gets "tap the link and type instead".
+      if (known?.userId && (event.videoUrls.length || (event.hasAttachment && !event.imageUrls.length)) && (await handleInterviewVideo(svc, known.userId, contactId, event.videoUrls))) return;
+      // Photos from someone we're expecting proof of income from (couldn't upload in Messenger's browser):
+      // straight into an income document + its checks (messengerPhotoIntake.ts), not a support ticket.
+      // Photos while we wait for their follow-up answers: part of the answers (read with the text).
+      if (known?.userId && event.imageUrls.length && (await handlePreScreeningPhotos(svc, known.userId, contactId, event.imageUrls, downloadMessengerPhoto))) return;
+      if (known?.userId && event.imageUrls.length) {
+         const reason = await photoIntakeReason(svc, known.userId).catch(() => null);
+         const taken =
+            reason &&
+            (await intakeMessengerPhotos(svc, known.userId, contactId, event.imageUrls, reason).catch((err) => {
+               console.error('sendpulse-events: photo intake failed', err instanceof Error ? err.message : err);
+               return false;
+            }));
+         if (taken) return;
+         // Nobody asked for proof, but it may be (a borrower after a bigger limit, 2026-12-02): the AI reads it
+         // quietly, and it still goes to the support ticket below as before.
+         if (!reason && (await readUnaskedPhotos(svc, known.userId).catch(() => false))) {
+            await intakeMessengerPhotos(svc, known.userId, contactId, event.imageUrls, 'unasked').catch((err) =>
+               console.error('sendpulse-events: unasked photo read failed', err instanceof Error ? err.message : err)
+            );
+         }
+      }
+      // A file (PDF statement — e.g. the unlocked one after the 🔒 ask) from someone we expect proof from: same intake.
+      if (known?.userId && event.fileUrls.length) {
+         const reason = await photoIntakeReason(svc, known.userId).catch(() => null);
+         const taken =
+            reason &&
+            reason !== 'payslip_screenshot' &&
+            (await intakeMessengerPhotos(svc, known.userId, contactId, event.fileUrls, reason).catch((err) => {
+               console.error('sendpulse-events: file intake failed', err instanceof Error ? err.message : err);
+               return false;
+            }));
+         if (taken) return;
+         if (!reason && (await readUnaskedPhotos(svc, known.userId).catch(() => false))) {
+            await intakeMessengerPhotos(svc, known.userId, contactId, event.fileUrls, 'unasked').catch((err) =>
+               console.error('sendpulse-events: unasked file read failed', err instanceof Error ? err.message : err)
+            );
+         }
+      }
+      if (isSupportMessage({ ...event, codes: event.typedCodes })) {
+         await openMessengerTicket(svc, {
+            contactId,
+            facebookName: remembered.facebookName,
+            userId: known?.userId ?? null,
+            text: event.text,
+            hasAttachment: event.hasAttachment,
+            at: event.at
+         });
+      }
+
+      // Our own route: a typed code is confirmed by metaLink.ts (switch messenger_own_app), never from here.
+      if (opts.viaMeta) return;
+      if (event.codes.length) {
+         // Already linked: only a code they typed is worth confirming, not the one their link saved.
+         for (const code of known?.userId ? event.typedCodes : event.codes) await confirmCode(code, event.contactId, event.contactName);
+         return;
+      }
+      await matchByName(svc, event, event.contactId);
+   } catch (err) {
+      console.error('sendpulse-events: event failed', event.title, err instanceof Error ? err.message : err);
+   }
+}
+
+// Our own route for one post from Meta (metaInboundRun.ts). Never throws.
+async function runOwnRoute(svc: Svc, metaBody: unknown, rawBody: string, signatureHeader: string | null): Promise<void> {
+   try {
+      let inboundMode: OwnInboundMode = 'off';
+      const outcome = await runOwnInbound(metaBody, {
+         mode: async () => (inboundMode = await readOwnInboundMode(svc)),
+         route: async (psid) => {
+            const { data } = await svc.rpc('messenger_inbound_route', { p_psid: psid });
+            const row = data as { contact_id?: string; user_id?: string | null; is_test?: boolean } | null;
+            return row?.contact_id ? { contactId: row.contact_id, userId: row.user_id ?? null, isTest: row.is_test === true } : null;
+         },
+         seen: async (mid, psid, claim) => {
+            const { data, error } = await svc.rpc('messenger_inbound_seen', { p_mid: mid, p_source: 'meta', p_claim: claim, p_psid: psid });
+            if (error) throw new Error(error.message);
+            return data === true;
+         },
+         signature: async () => {
+            const secret = (await readMetaSecret(svc, 'META_APP_SECRET').catch(() => '')) ?? '';
+            if (!secret) return 'none';
+            return (await verifyMetaSignature(rawBody, signatureHeader, secret)) ? 'ok' : 'bad';
+         },
+         readMessage: (mid) => readPageMessage(svc, mid),
+         handle: async (raw) => {
+            for (const ev of parseSendPulseEvents(raw).slice(0, 1)) await handleInboundEvent(svc, ev, { viaMeta: true, inboundMode });
+         },
+         wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+      });
+      if (outcome.mode !== 'off' && (outcome.handled || outcome.notes.length)) {
+         console.log(`[own-inbound] mode=${outcome.mode} messages=${outcome.messages} recorded=${outcome.recorded} handled=${outcome.handled} | ${outcome.notes.join(' | ')}`);
+      }
+   } catch (err) {
+      console.error('[own-inbound] failed', err instanceof Error ? err.message : err);
+   }
+}
+
 serve(async (req) => {
    // Meta's own Messenger webhook for our app (Moodeng Messaging), so it can be a partner app in the
    // Page's conversation routing and send utility templates itself (_shared/metaMessenger.ts). SendPulse
@@ -321,6 +523,12 @@ serve(async (req) => {
       } catch (err) {
          console.error('[meta-link] failed', err instanceof Error ? err.message : err);
       }
+      // The bot handlers on our own route (switch messenger_own_inbound, off by default). Meta is answered
+      // first: handlers can run long, and one owner per message makes a retry from Meta harmless.
+      const ownInbound = runOwnRoute(createClient(SUPABASE_URL, SERVICE_KEY), metaBody, rawBody, req.headers.get('x-hub-signature-256'));
+      const metaRt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+      if (metaRt?.waitUntil) metaRt.waitUntil(ownInbound);
+      else await ownInbound;
       return new Response('ok', { status: 200 });
    }
    if (req.method !== 'POST') return json({ ok: false, error: 'method_not_allowed' }, 405);
@@ -349,163 +557,8 @@ serve(async (req) => {
 
    const events = parseSendPulseEvents(body).slice(0, MAX_EVENTS);
 
-   for (const raw of events) {
-      // A locked PDF's password (while a password ask is open): from here on only "🔒 password sent (hidden)"
-      // exists — logged, under the card, in the ticket. The typed text goes only to the one call that tries it on
-      // the PDF (_shared/pdfPasswordReply.ts). Everything else comes back unchanged.
-      let event = raw;
-      try {
-         if (!event.fromPerson || !event.contactId) continue;
-         if (event.channel === 'tiktok') {
-            if (event.botId && event.botId !== TIKTOK_BOT_ID) {
-               console.warn('sendpulse-events: skipped an event from another TikTok bot', event.botId);
-               continue;
-            }
-            if (isSupportMessage(event)) {
-               await openTikTokTicket(svc, { contactId: event.contactId, text: event.text, hasAttachment: event.hasAttachment, at: event.at });
-            }
-            continue;
-         }
-         // Our bot, by SendPulse bot id or by our Page id. Logged when skipped, so a SendPulse change in
-         // how bots are identified shows up in the logs instead of silently switching this off.
-         const ours = (!event.botId && !event.pageId) || event.botId === SENDPULSE_BOT_ID || event.pageId === MESSENGER_PAGE_ID;
-         if (!ours) {
-            console.warn('sendpulse-events: skipped an event from another bot', event.botId, event.pageId);
-            continue;
-         }
-         const gate = await gatePasswordReply(svc, event);
-         if (gate.secret !== null && gate.ask) {
-            await handleHiddenPasswordReply(svc, { ...gate, secret: gate.secret, ask: gate.ask });
-            continue;
-         }
-         event = gate.event;
-         if (!event.contactId) continue;
-
-         // Every time someone contacts us, whoever they turn out to be (messenger_contact_events).
-         const known = await logMessengerContact(svc, event.contactId, /subscri/i.test(event.title) ? 'subscribe' : 'message', event.at, event.payload);
-         if (known && !known.facebookName) {
-            await saveFacebookName(svc, known.userId, messengerDisplayName(await getMessengerContact(event.contactId)));
-         }
-         // Keep a copy of every photo/file they send (George, 2026-12-02), whatever happens to the message next.
-         const archiving = archiveEventAttachments(svc, event, known?.userId ?? null);
-         const rt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
-         if (rt?.waitUntil) rt.waitUntil(archiving);
-         else await archiving;
-         const contactId = event.contactId;
-         const remembered = await rememberMessengerContact(
-            svc,
-            contactId,
-            /subscri/i.test(event.title) ? 'subscribe' : 'message',
-            event.at,
-            known?.userId ?? null,
-            async () => messengerDisplayName(await getMessengerContact(contactId)) ?? event.contactName
-         );
-         // The call-booking bot (who it answers: 'messenger_booking_bot', see bookingBotSwitch.ts): a message it
-         // answers isn't also a support ticket. "menu" and ☰ / card-button taps belong to the SendPulse menu flow.
-         const forMenu = event.isPostback || /^\s*menu\s*$/i.test(event.text ?? '');
-         const typed = known?.userId && event.text && !forMenu && !event.hasAttachment && !event.typedCodes.length ? event.text : null;
-         // "PROOF" (the "Open our Messenger chat" button when the photo picker won't open): ask for the photo here.
-         // First: it's an exact keyword, and an earlier handler waiting for an answer mustn't take it.
-         if (typed && (await handleProofKeyword(svc, known!.userId, contactId, typed))) continue;
-         // Their reply to the cash-out check-in ("Did your money arrive? 1/2/3", ~1h after a cash-out). Any
-         // message counts as a reply (that's the responsiveness signal); only a clear 1/2/3 answer stops here,
-         // before the funded message's "1–4" cash-out menu can read it.
-         if (known?.userId && !forMenu && (await handleCashoutCheckinMessenger(svc, known.userId, contactId, typed ?? event.text ?? null, new Date(event.at).toISOString()))) continue;
-         // Just a mobile number from someone with a call booked: their answer to "want a text reminder?".
-         // "REWARD": their repay streak and what paying on time earns (the day-before reminder asks for it).
-         if (typed && (await handleRewardMessage(svc, known!.userId, contactId, typed))) continue;
-         // "SPIN" / "SPIN CODE": the team only gets the Moo-Spin button (retired for borrowers, spec 6s); a borrower's SPIN goes on.
-         if (typed && (await handleSpinMessage(svc, known!.userId, contactId, typed))) continue;
-         // "1"/"2"/"3" (typed, or a quick-reply tap, which arrives as its title) to the repay check-in "Is
-         // everything okay?" within 48h. Before the cash-out answers: an early repayer is often inside their
-         // 3-day number window; a loan funded after the check-in hands the number back to cash-out.
-         if (typed && (await handleCheckInReply(svc, known!.userId, contactId, typed))) continue;
-         // "1"–"3" / QR / GCrypto / PDAX (or Maya): their answer to the funded message's "How will you cash out?".
-         if (typed && (await handleCashOutMessage(svc, known!.userId, contactId, typed))) continue;
-         // HOOK income interview: their answer to the interview's Messenger follow-up (numbered quick replies or typed).
-         if (typed && (await handleInterviewMessage(svc, known!.userId, contactId, typed))) continue;
-         // Their reply to the team's 💬 Ask more questions after pre-screening: posted under the Telegram card.
-         if (typed && (await handlePreScreeningAnswer(svc, known!.userId, contactId, typed))) continue;
-         // After the 🔒 locked-PDF ask: a reply that isn't the password ("I don't know it") is copied under the card;
-         // handling goes on. (A password-looking one was hidden and handled above.)
-         if (typed) await copyUnlockReply(svc, known!.userId, typed);
-         // "DOCS" (sent from /documents) and their answers to the AI's questions about their proof of income.
-         if (typed && (await handleIncomeDocMessage(svc, known!.userId, contactId, typed))) continue;
-         if (typed && (await handleReminderNumber(svc, known!.userId, contactId, typed))) continue;
-         // "OK" to the day-before reminder's "Reply OK to keep your spot".
-         if (typed && (await handleKeepSpotReply(svc, known!.userId, contactId, typed))) continue;
-         if (typed && (await handleBookingMessage(svc, known!.userId, contactId, typed))) continue;
-         // "Tomorrow can I?" from someone with a booked call on another day (even mid-chat with the team): a
-         // 🔄 Change time card, once per booking. The message still reaches the support inbox.
-         if (typed) await handleMoveAsk(svc, known!.userId, contactId, typed);
-         // "ok here in messenger only" to the text-reminder ask: the AI reads it, we confirm Messenger reminders.
-         if (typed && (await handleReminderChannelReply(svc, known!.userId, contactId, typed))) continue;
-         // "When do I pay back?" / "how do I repay?" / "I want to repay now" / "can I borrow again?": term, pay in the
-         // last week before the due date, no fast borrow-repay loops (flags possible limit-gaming to the team).
-         // Answers, then still falls through to the ticket below.
-         if (typed) await handleLoanTimingMessage(svc, known!.userId, contactId, typed);
-         // HOOK income interview (3.10 addendum 2): a video sent here because the app could not record. Only when
-         // their interview waits for one; an attachment with no usable link gets "tap the link and type instead".
-         if (known?.userId && (event.videoUrls.length || (event.hasAttachment && !event.imageUrls.length)) && (await handleInterviewVideo(svc, known.userId, contactId, event.videoUrls))) continue;
-         // Photos from someone we're expecting proof of income from (couldn't upload in Messenger's browser):
-         // straight into an income document + its checks (messengerPhotoIntake.ts), not a support ticket.
-         // Photos while we wait for their follow-up answers: part of the answers (read with the text).
-         if (known?.userId && event.imageUrls.length && (await handlePreScreeningPhotos(svc, known.userId, contactId, event.imageUrls, downloadMessengerPhoto))) continue;
-         if (known?.userId && event.imageUrls.length) {
-            const reason = await photoIntakeReason(svc, known.userId).catch(() => null);
-            const taken =
-               reason &&
-               (await intakeMessengerPhotos(svc, known.userId, contactId, event.imageUrls, reason).catch((err) => {
-                  console.error('sendpulse-events: photo intake failed', err instanceof Error ? err.message : err);
-                  return false;
-               }));
-            if (taken) continue;
-            // Nobody asked for proof, but it may be (a borrower after a bigger limit, 2026-12-02): the AI reads it
-            // quietly, and it still goes to the support ticket below as before.
-            if (!reason && (await readUnaskedPhotos(svc, known.userId).catch(() => false))) {
-               await intakeMessengerPhotos(svc, known.userId, contactId, event.imageUrls, 'unasked').catch((err) =>
-                  console.error('sendpulse-events: unasked photo read failed', err instanceof Error ? err.message : err)
-               );
-            }
-         }
-         // A file (PDF statement — e.g. the unlocked one after the 🔒 ask) from someone we expect proof from: same intake.
-         if (known?.userId && event.fileUrls.length) {
-            const reason = await photoIntakeReason(svc, known.userId).catch(() => null);
-            const taken =
-               reason &&
-               reason !== 'payslip_screenshot' &&
-               (await intakeMessengerPhotos(svc, known.userId, contactId, event.fileUrls, reason).catch((err) => {
-                  console.error('sendpulse-events: file intake failed', err instanceof Error ? err.message : err);
-                  return false;
-               }));
-            if (taken) continue;
-            if (!reason && (await readUnaskedPhotos(svc, known.userId).catch(() => false))) {
-               await intakeMessengerPhotos(svc, known.userId, contactId, event.fileUrls, 'unasked').catch((err) =>
-                  console.error('sendpulse-events: unasked file read failed', err instanceof Error ? err.message : err)
-               );
-            }
-         }
-         if (isSupportMessage({ ...event, codes: event.typedCodes })) {
-            await openMessengerTicket(svc, {
-               contactId,
-               facebookName: remembered.facebookName,
-               userId: known?.userId ?? null,
-               text: event.text,
-               hasAttachment: event.hasAttachment,
-               at: event.at
-            });
-         }
-
-         if (event.codes.length) {
-            // Already linked: only a code they typed is worth confirming, not the one their link saved.
-            for (const code of known?.userId ? event.typedCodes : event.codes) await confirmCode(code, event.contactId, event.contactName);
-            continue;
-         }
-         await matchByName(svc, event, event.contactId);
-      } catch (err) {
-         console.error('sendpulse-events: event failed', event.title, err instanceof Error ? err.message : err);
-      }
-   }
+   const inboundMode: OwnInboundMode = events.some((e) => e.channel === 'messenger' && e.fromPerson) ? await readOwnInboundMode(svc).catch(() => 'off' as const) : 'off';
+   for (const raw of events) await handleInboundEvent(svc, raw, { viaMeta: false, inboundMode });
 
    return json({ ok: true, events: events.length });
 });
