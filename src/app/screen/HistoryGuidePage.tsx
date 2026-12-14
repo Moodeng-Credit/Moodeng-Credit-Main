@@ -27,10 +27,11 @@ export const GUIDE_COPY = {
    }
 } as const;
 
-/** The routes in the order shown: the one to try first on top. Pure. */
+/** The routes in the order shown: the one to try first on top, then screenshots (what the chat asked for). Pure. */
 export const guideRoutes = (id: ProviderId): HowToRoute[] => {
    const routes = [...(HOWTO[id].routes as readonly HowToRoute[])];
-   return routes.sort((a, b) => Number(Boolean(b.try_first)) - Number(Boolean(a.try_first)));
+   const rank = (r: HowToRoute) => (r.try_first ? 0 : r.output === 'screenshots' ? 1 : 2);
+   return routes.sort((a, b) => rank(a) - rank(b));
 };
 /** The guide's language: ?lang=fil from the link, else the phone's. Pure. */
 export const guideLang = (param: string | null, nav: string | undefined): Lang =>
@@ -85,7 +86,7 @@ export default function HistoryGuidePage() {
             >
                <h2 className="flex items-center gap-2 text-[17px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">
                   {GUIDE_COPY[r.output === 'screenshots' ? 'shots' : 'file'][lang]}
-                  {routes.length > 1 && i === 0 ? (
+                  {routes.length > 1 && i === 0 && r.try_first ? (
                      <span className="rounded-full bg-[#fff6e5] px-2 py-0.5 text-[12px] font-semibold text-[#7a4b00] dark:bg-[#2e2412] dark:text-[#f3cd85]">
                         {GUIDE_COPY.easiest[lang]}
                      </span>
