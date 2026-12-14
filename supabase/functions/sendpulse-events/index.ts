@@ -38,6 +38,8 @@ import { handleMetaInbound, metaLinkDeps } from '../_shared/metaLink.ts';
 import { verifyMetaSignature } from '../_shared/metaInbound.ts';
 import { parseSendPulseEvents, type SendPulseEvent } from '../_shared/sendpulseEvents.ts';
 import { type OwnInboundMode, readOwnInboundMode, runOwnInbound, sendPulseMayHandle } from '../_shared/metaInboundRun.ts';
+import { runOwnMenu } from '../_shared/metaMenu.ts';
+import { answerMenuTap, ownMenuAnswers, readOwnMenuMode } from '../_shared/metaMenuRun.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { openTikTokTicket } from '../_shared/tiktokSupport.ts';
 
@@ -359,6 +361,12 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
       // answers isn't also a support ticket. "menu" and ☰ / card-button taps belong to the SendPulse menu flow.
       const forMenu = event.isPostback || /^\s*menu\s*$/i.test(event.text ?? '');
       const typed = known?.userId && event.text && !forMenu && !event.hasAttachment && !event.typedCodes.length ? event.text : null;
+      // A typed "menu" on our own route, once our app answers the menu (switch messenger_own_menu): until
+      // then SendPulse's flow answers it.
+      if (opts.viaMeta && opts.metaPsid && !event.isPostback && forMenu && (await ownMenuAnswers(svc, opts.metaPsid))) {
+         await answerMenuTap(svc, 'menu', opts.metaPsid, contactId);
+         return;
+      }
       // "PROOF" (the "Open our Messenger chat" button when the photo picker won't open): ask for the photo here.
       // First: it's an exact keyword, and an earlier handler waiting for an answer mustn't take it.
       if (typed && (await handleProofKeyword(svc, known!.userId, contactId, typed))) return;
@@ -506,6 +514,34 @@ async function runOwnRoute(svc: Svc, metaBody: unknown, rawBody: string, signatu
    }
 }
 
+// The ☰ menu and Get Started on our own app (metaMenu.ts; switch messenger_own_menu, off by default). Never throws.
+async function runOwnMenuRoute(svc: Svc, metaBody: unknown, rawBody: string, signatureHeader: string | null): Promise<void> {
+   try {
+      const outcome = await runOwnMenu(metaBody, {
+         mode: () => readOwnMenuMode(svc),
+         signature: async () => {
+            const secret = (await readMetaSecret(svc, 'META_APP_SECRET').catch(() => '')) ?? '';
+            if (!secret) return 'none';
+            return (await verifyMetaSignature(rawBody, signatureHeader, secret)) ? 'ok' : 'bad';
+         },
+         route: async (psid) => {
+            const { data } = await svc.rpc('messenger_inbound_route', { p_psid: psid });
+            const row = data as { contact_id?: string; is_test?: boolean } | null;
+            return row?.contact_id ? { contactId: row.contact_id, isTest: row.is_test === true } : null;
+         },
+         claim: async (id, psid) => {
+            const { data, error } = await svc.rpc('messenger_inbound_seen', { p_mid: id, p_source: 'meta', p_claim: true, p_psid: psid });
+            if (error) throw new Error(error.message);
+            return data === true;
+         },
+         answer: (action, tap, route) => answerMenuTap(svc, action, tap.psid, route.contactId)
+      });
+      if (outcome.mode !== 'off') console.log(`[own-menu] mode=${outcome.mode} taps=${outcome.taps} answered=${outcome.answered} | ${outcome.notes.join(' | ')}`);
+   } catch (err) {
+      console.error('[own-menu] failed', err instanceof Error ? err.message : err);
+   }
+}
+
 serve(async (req) => {
    // Meta's own Messenger webhook for our app (Moodeng Messaging), so it can be a partner app in the
    // Page's conversation routing and send utility templates itself (_shared/metaMessenger.ts). SendPulse
@@ -540,7 +576,10 @@ serve(async (req) => {
       }
       // The bot handlers on our own route (switch messenger_own_inbound, off by default). Meta is answered
       // first: handlers can run long, and one owner per message makes a retry from Meta harmless.
-      const ownInbound = runOwnRoute(createClient(SUPABASE_URL, SERVICE_KEY), metaBody, rawBody, req.headers.get('x-hub-signature-256'));
+      const ownInbound = Promise.all([
+         runOwnRoute(createClient(SUPABASE_URL, SERVICE_KEY), metaBody, rawBody, req.headers.get('x-hub-signature-256')),
+         runOwnMenuRoute(createClient(SUPABASE_URL, SERVICE_KEY), metaBody, rawBody, req.headers.get('x-hub-signature-256'))
+      ]);
       const metaRt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
       if (metaRt?.waitUntil) metaRt.waitUntil(ownInbound);
       else await ownInbound;

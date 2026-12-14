@@ -128,6 +128,29 @@ export const textMessageBody = (psid: string, text: string) => ({
 /** A plain text reply from our app (only inside 24h of the person's last message). */
 export const sendPageText = (svc: Svc, psid: string, text: string) => sendPageMessage(svc, psid, textMessageBody(psid, text), 'text');
 
+// ---------------------------------------------------------------------------------------------------
+// The Page's Messenger Profile (Get Started button, ☰ menu, greeting) and which events our app is sent.
+// Used by admin-messenger for the move off SendPulse (metaMenu.ts). Never throw.
+type GraphAnswer = { ok: boolean; data: unknown; error: string | null };
+const answer = (r: { ok: boolean; status: number; json: unknown }): GraphAnswer => ({ ok: r.ok, data: r.ok ? r.json : null, error: r.ok ? null : errText(r) });
+const withToken = async (svc: Svc, run: (token: string) => Promise<{ ok: boolean; status: number; json: unknown }>): Promise<GraphAnswer> => {
+   const token = await readMetaSecret(svc, 'META_PAGE_MESSAGING_TOKEN');
+   return token ? answer(await run(token)) : { ok: false, data: null, error: 'no_token' };
+};
+
+/** What the Page shows today: Get Started, the ☰ menu and the greeting, whichever app registered them. */
+export const readMessengerProfile = (svc: Svc) => withToken(svc, (t) => graph(t, 'GET', 'me/messenger_profile?fields=get_started,persistent_menu,greeting'));
+
+/** Registers a Messenger Profile (replaces the Get Started button and the ☰ menu the Page shows). */
+export const setMessengerProfile = (svc: Svc, profile: unknown) => withToken(svc, (t) => graph(t, 'POST', 'me/messenger_profile', profile));
+
+/** The apps subscribed to the Page and the events each is sent. */
+export const readSubscribedApps = (svc: Svc) => withToken(svc, (t) => graph(t, 'GET', `${META_PAGE_ID}/subscribed_apps?fields=id,name,subscribed_fields`));
+
+/** Sets the events our own app is sent for the Page (the whole list: Meta replaces, it does not add). */
+export const subscribePageEvents = (svc: Svc, fields: string[]) =>
+   withToken(svc, (t) => graph(t, 'POST', `${META_PAGE_ID}/subscribed_apps?subscribed_fields=${encodeURIComponent(fields.join(','))}`));
+
 /**
  * One message read back from the Graph API by the id a webhook post gave us: who Meta says sent it, their
  * Facebook name, and the text. This is how a typed code is trusted without the app secret: a forged post

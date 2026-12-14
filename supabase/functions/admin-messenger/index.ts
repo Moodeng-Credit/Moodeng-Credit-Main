@@ -18,7 +18,18 @@ import {
 } from '../_shared/limitUpMessage.ts';
 import { saveFacebookName, syncMessengerHistory, syncMessengerHistoryFromMeta } from '../_shared/messengerContactLog.ts';
 import { ownContact, ownReadMode } from '../_shared/metaConversation.ts';
-import { cleanTemplateParam, findPsidByName, readPageConversation, sendPageText, sendUtilityTemplate } from '../_shared/metaMessenger.ts';
+import {
+   cleanTemplateParam,
+   findPsidByName,
+   readMessengerProfile,
+   readPageConversation,
+   readSubscribedApps,
+   sendPageText,
+   sendUtilityTemplate,
+   setMessengerProfile,
+   subscribePageEvents
+} from '../_shared/metaMessenger.ts';
+import { messengerProfileBody } from '../_shared/metaMenu.ts';
 import { isMetaPsid } from '../_shared/metaInbound.ts';
 import {
    createWhatsAppTemplate,
@@ -388,6 +399,27 @@ serve(async (req) => {
       const typed = await lastPageInboxTypedAt(contactId, 60);
       const { messages, complete } = await probeMessengerChat(contactId, 60);
       return json({ ok: true, lastTypedAt: typeof typed === 'number' ? new Date(typed).toISOString() : (typed ?? 'unreachable'), complete, messages });
+   }
+
+   // Moving the ☰ menu and Get Started to our own app (_shared/metaMenu.ts).
+   //   menu_read       what the Page shows today and which events each connected app is sent. Changes nothing.
+   //   menu_register   registers our Get Started button and ☰ menu on the Page, replacing SendPulse's. Only
+   //                   with confirm: true; without it, returns what would be registered.
+   //   menu_subscribe  sets the events Meta sends our app (adds button taps and link taps). Only with
+   //                   confirm: true.
+   if (body.action === 'menu_read') {
+      const [profile, apps] = await Promise.all([readMessengerProfile(svc), readSubscribedApps(svc)]);
+      return json({ ok: profile.ok && apps.ok, profile, apps });
+   }
+   if (body.action === 'menu_register') {
+      const profile = messengerProfileBody();
+      if (body.confirm !== true) return json({ ok: true, dryRun: true, profile });
+      return json({ ...(await setMessengerProfile(svc, profile)), profile });
+   }
+   if (body.action === 'menu_subscribe') {
+      const fields = ['messages', 'messaging_postbacks', 'messaging_referrals', 'messaging_handovers', 'standby'];
+      if (body.confirm !== true) return json({ ok: true, dryRun: true, fields });
+      return json({ ...(await subscribePageEvents(svc, fields)), fields });
    }
 
    if (body.action === 'meta_text_test') {
