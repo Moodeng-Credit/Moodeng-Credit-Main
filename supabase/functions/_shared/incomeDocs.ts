@@ -2452,6 +2452,42 @@ export const needsPayPaper = (doc: Pick<Extracted, 'doc_type'>, others: Array<Pi
 // again" although p4 above asks for exactly those. Now its files are read with the COE reader first
 // (incomeDocPapers.ts alonePaperPages + payPapersInSend); a usable paper gives the row below instead of the resend.
 
+/**
+ * "Got your paper. Now show the pay coming in." (id p5): the mirror of p4, asked when a pay paper comes ALONE and no
+ * money history is on file. A paper alone is not proof of income, and a waiting limit raise only lands once a history
+ * (or statement) is on file (app_private.raise_proof_state), so they are told right away what is still missing.
+ * "Add files" on the Documents page starts a new send for it. Pure.
+ */
+export const historyQuestion = (country: 'Philippines' | 'Indonesia'): BorrowerQuestion => ({
+   id: 'p5',
+   team: 'Pay paper only: it says the pay, but no money history is on file. Asked for their GCash, Maya or bank history of the last month.',
+   en: 'Thanks, I have your paper. I also need to see your pay coming in. Please send your GCash, Maya or bank history for the last month.',
+   local:
+      country === 'Indonesia'
+         ? 'Terima kasih, dokumenmu sudah kami terima. Kami juga perlu lihat gajimu masuk. Tolong kirim riwayat transaksi e-wallet atau rekening bankmu sebulan terakhir.'
+         : 'Salamat, nakuha ko na ang papel mo. Kailangan ko ring makita ang pagpasok ng sahod mo. Paki-send ang GCash, Maya o bank history mo nitong nakaraang buwan.',
+   kind: 'file'
+});
+
+/**
+ * A money history is already on file: an income document read as a history in the last 90 days that was not sent back
+ * and not declined, or a submitted statement of 14 days or more (the same bar as app_private.raise_proof_state). Pure.
+ */
+export const historyOnFile = (
+   docs: Array<{ doc_type?: string | null; verdict?: string | null; decision?: string | null }> | null | undefined,
+   statements: Array<{ days_covered?: number | null }> | null | undefined
+): boolean =>
+   (docs ?? []).some((d) => HISTORY_TYPES.has(d.doc_type as Extracted['doc_type']) && d.verdict !== 'resend' && d.decision !== 'declined') ||
+   (statements ?? []).some((s) => (s.days_covered ?? 0) >= 14);
+
+/**
+ * A saved row that is a pay paper sent alone (paperAlonePatch): typed "other" with a usable paper in its metrics.
+ * Their answers to its question are posted to the team, but no AI opinion is written from it and it NEVER approves by
+ * itself (reviewWithAnswers): there is nothing in it to lend on. Pure.
+ */
+export const isPaperAloneRow = (extracted: Pick<Extracted, 'doc_type'> | null | undefined, metrics: unknown): boolean =>
+   extracted?.doc_type === 'other' && hasUsablePaper(metrics);
+
 /** The line the team reads first on such a row. */
 export const PAPER_ALONE_NOTE = 'A pay paper sent alone: it says the pay, it does not show money landing. No score; you decide.';
 
@@ -3390,7 +3426,25 @@ export const analyseIncomeDocument = async (
             : null;
       if (alone) {
          keepCopy();
-         return finish({ ...alone, tier: step, file_hashes: hashes, row_keys: [], id_hashes: idHashes, model: MODEL }, `${VERDICT_LINE.needs_review}: ${alone.memo}`.slice(0, 3900));
+         // The paper says the pay; nothing shows it landing. No history on file: the one fixed ask (p5), the mirror
+         // of p4 and under the same switch. Not for someone who can't post a request. A failed read here = no ask.
+         const askOn = payPaperAskOn(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === PAY_PAPER_ASK_SWITCH)?.value);
+         let questions: BorrowerQuestion[] = [];
+         if (askOn && canAsk) {
+            const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
+            const [histories, statements] = await Promise.all([
+               supabase.from('income_documents').select('doc_type, verdict, decision').eq('user_id', row.user_id).neq('id', id).eq('status', 'done').gte('created_at', since).limit(30),
+               supabase.from('borrower_statements').select('days_covered').eq('user_id', row.user_id).in('status', ['complete', 'partial']).gte('submitted_at', since).limit(10)
+            ]);
+            // Either read failing = not asked (never ask for what may already be there).
+            if (!histories.error && !statements.error && !historyOnFile(histories.data, statements.data)) questions = [historyQuestion(countryOf(user?.market, doc.currency))];
+         }
+         const result = await finish(
+            { ...alone, tier: step, file_hashes: hashes, row_keys: [], id_hashes: idHashes, model: MODEL, questions: questions.length ? questions : null },
+            `${VERDICT_LINE.needs_review}: ${alone.memo}${questions.length ? '\n❓ Asked them for a money history (GCash, Maya or bank).' : ''}`.slice(0, 3900)
+         );
+         if (questions.length) await askOnMessengerIfWaiting(supabase, id);
+         return result;
       }
    }
    if (!doc.readable) {
@@ -3821,7 +3875,9 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    }
 
    let ai: AiDirection | null = null;
-   if (apiKey && doc && metrics) {
+   // A pay paper sent alone (paperAlonePatch): their answer goes to the team below, with no AI opinion and so no
+   // automatic approval. There is nothing in that row to lend on.
+   if (apiKey && doc && metrics && !isPaperAloneRow(doc, claimed.metrics)) {
       const amount = claimed.requested_amount != null ? Number(claimed.requested_amount) : loan ? Number(loan.loan_amount) : null;
       const repay = claimed.requested_repay != null ? Number(claimed.requested_repay) : loan ? Number(loan.total_repayment_amount) : null;
       ai = await writeDirection(apiKey, {
