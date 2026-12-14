@@ -48,10 +48,12 @@ export const menuActionFor = (tap: { payload?: string | null; title?: string | n
       const action = payload.slice(PREFIX.length) as MenuAction;
       return ACTIONS.includes(action) ? action : null;
    }
+   // SendPulse registered Get Started with this payload (read from the Page 2026-12-14).
+   if (payload === 'get_started') return 'get_started';
    const title = plain(tap.title ?? '');
    if (!title) return null;
    if (/^(get started|magsimula|start)$/.test(title)) return 'get_started';
-   if (/^(menu|main menu|back to menu)$/.test(title)) return 'menu';
+   if (/^(menu|menu help|help|main menu|back to menu)$/.test(title)) return 'menu';
    if (/\bverify\b|\bmag verify\b/.test(title)) return 'verify';
    if (/\bborrow\b|\bumutang\b|\bmanghiram\b/.test(title)) return 'borrow';
    if (/^english$/.test(title)) return 'lang_en';
@@ -97,25 +99,21 @@ export const metaPostbacks = (body: unknown, now = Date.now()): MetaPostback[] =
 };
 
 // ---------------------------------------------------------------------------------------------------
-// What the Page shows: the same four entries in English (default) and Filipino.
+// The buttons under the menu message, in English and Filipino.
 const MENU_TITLES: Record<BotLocale, { verify: string; borrow: string; language: string }> = {
    en: { verify: '✅ How do I verify?', borrow: '📝 How to borrow', language: '🌐 Language' },
    fil: { verify: '✅ Paano mag-verify?', borrow: '📝 Paano umutang', language: '🌐 Wika' }
 };
 
-const menuItems = (locale: BotLocale) => [
-   { type: 'postback', title: MENU_TITLES[locale].verify, payload: menuPayload('verify') },
-   { type: 'postback', title: MENU_TITLES[locale].borrow, payload: menuPayload('borrow') },
-   { type: 'postback', title: MENU_TITLES[locale].language, payload: menuPayload('language') }
-];
-
-/** The Messenger Profile our app registers: the Get Started button and the ☰ menu. Pure. */
+/**
+ * The Messenger Profile our app registers: the Get Started button and the ☰ menu. The ☰ menu is the one entry
+ * the Page has today ("📋 Menu / Help", read from the Page 2026-12-14); tapping it sends the menu message
+ * with its buttons. Pure.
+ */
 export const messengerProfileBody = () => ({
    get_started: { payload: menuPayload('get_started') },
    persistent_menu: [
-      { locale: 'default', composer_input_disabled: false, call_to_actions: menuItems('en') },
-      { locale: 'tl_PH', composer_input_disabled: false, call_to_actions: menuItems('fil') },
-      { locale: 'fil_PH', composer_input_disabled: false, call_to_actions: menuItems('fil') }
+      { locale: 'default', composer_input_disabled: false, call_to_actions: [{ type: 'postback', title: '📋 Menu / Help', payload: menuPayload('menu') }] }
    ]
 });
 

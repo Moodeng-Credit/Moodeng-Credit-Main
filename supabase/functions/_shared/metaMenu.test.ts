@@ -38,14 +38,16 @@ Deno.test('taps are read from both lanes; echoes of the Page, other Pages and pl
    assertEquals(metaPostbacks({ object: 'page', entry: [{ id: PAGE, messaging: [{ sender: { id: PSID }, message: { mid: 'm_1', text: 'menu' } }] }] }).length, 0);
 });
 
-Deno.test('what we register: Get Started and three buttons, English by default and Filipino', () => {
+Deno.test('what we register: Get Started and the one ☰ entry the Page has today, both understood by our router', () => {
    const profile = messengerProfileBody();
-   assertEquals(profile.get_started.payload, 'MDNG_MENU:get_started');
-   assertEquals(profile.persistent_menu.map((m) => m.locale), ['default', 'tl_PH', 'fil_PH']);
-   for (const menu of profile.persistent_menu) {
-      assertEquals(menu.call_to_actions.map((b) => menuActionFor(b)), ['verify', 'borrow', 'language']);
-      assertEquals(menu.call_to_actions.every((b) => b.title.length <= 30), true);
-   }
+   assertEquals(menuActionFor(profile.get_started), 'get_started');
+   assertEquals(profile.persistent_menu.map((m) => [m.locale, m.call_to_actions.map((b) => `${b.title}=${menuActionFor(b)}`)]), [['default', ['📋 Menu / Help=menu']]]);
+});
+
+Deno.test("what SendPulse registered (read from the Page 2026-12-14) is understood: its Get Started payload and its ☰ entry's title", () => {
+   assertEquals(menuActionFor({ payload: 'get_started', title: 'Get Started' }), 'get_started');
+   assertEquals(menuActionFor({ payload: 'eyJjaGFpbiI6ImZjZDAxNzAx', title: '📋 Menu / Help' }), 'menu');
+   assertEquals(menuActionFor({ title: '📋 Menu / Help' }), 'menu');
 });
 
 Deno.test('the menu and language messages carry buttons our own router understands, within Meta limits', () => {
