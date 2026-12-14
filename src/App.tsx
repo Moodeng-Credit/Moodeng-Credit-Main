@@ -34,6 +34,7 @@ import { VerifiedCelebrationNotifier } from '@/components/verification/VerifiedC
 
 import { useCardSwitchesLoader } from '@/hooks/useCardSwitches';
 import { useDefaultedBorrowerSupport } from '@/hooks/useDefaultedBorrowerSupport';
+import { useMustConnect } from '@/hooks/useMustConnect';
 import { useEvidenceSwitchesLoader } from '@/hooks/useEvidenceSwitches';
 import { usePendingInviteRedemption } from '@/hooks/useFriendReferrals';
 import { usePostLoginReturn } from '@/hooks/usePostLoginReturn';
@@ -123,6 +124,7 @@ import { saveParkedAboutYou } from '@/lib/aboutYou';
 import { clarityEvent, clarityTag, identifyClarity, isClarityEnabled, signupMethodLabel } from '@/lib/analytics/clarity';
 import { describeBrowser, recordSignupContext, recordSignupSource } from '@/lib/attribution';
 import { decideBottomNav } from '@/lib/bottomNavMode';
+import { MUST_CONNECT_ROUTES } from '@/lib/mustConnectGate';
 import { saveParkedHouseholdPledge } from '@/lib/householdPledge';
 import { trackNewAccount } from '@/lib/metaPixel';
 import { claimPreScreening, joinPrescreenPath, redeemParkedTeamCode } from '@/lib/preScreening';
@@ -273,6 +275,8 @@ export default function App() {
    // A watchlisted (blocked) borrower still owes their lender: let them reach /repay for any open loan.
    const canRepayWhileBlocked = user?.accountStatus === 'blocked' && (defaultedBorrower.support.openAmount ?? 0) > 0 && isOnRepayRoute;
    const shouldShowAccountSupport = isAccountRestricted || isDefaultedBorrower;
+   // Missing Messenger or WhatsApp: the home pages send them to /connect (never /repay; see lib/mustConnectGate).
+   const mustConnectLines = useMustConnect(shouldCheckDefaultedBorrower && defaultedBorrower.checked ? shouldShowAccountSupport : null);
    const isUserDetailRoute = location.pathname.includes('/progress-history') || location.pathname.includes('/lender-diversity');
    const accountSettingsParams = new URLSearchParams(location.search);
    const isAccountSettingsDetail =
@@ -394,6 +398,10 @@ export default function App() {
 
    if (shouldShowAccountSupport && !canRepayWhileDefaulted && !canRepayWhileBlocked && location.pathname !== '/account-restricted') {
       return <Navigate to="/account-restricted" replace />;
+   }
+
+   if (mustConnectLines && MUST_CONNECT_ROUTES.includes(location.pathname)) {
+      return <Navigate to="/connect" replace />;
    }
 
    return (
