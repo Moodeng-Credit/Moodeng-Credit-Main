@@ -1,5 +1,6 @@
 import type { IncomePicture } from '@/app/admin/scorecard/incomePicture';
 import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
+import { type PayAnswers, payAnswersFrom } from '@/lib/payAnswers';
 
 // The scorecard's household line (Jimmy 2026-12-14): how many people live on this person's money, what their basics
 // cost, and what the pay leaves after that. Deductions only read right next to family size: nothing left at the end
@@ -23,7 +24,46 @@ export const FLAG_MIN_SPARE_PHP = 2000;
 /** A money history shorter than this cannot stand for a month. */
 export const MONTH_MIN_DAYS = 25;
 
-export type HouseholdUser = { about_kids?: string | number | null; about_others?: string | number | null };
+/**
+ * Government contributions and tax take 4% to 13% of gross where we can see them (docs/deductions/README.md). Up to
+ * this share of gross is counted as normal before anything is called unexplained.
+ */
+export const GOV_NORMAL_SHARE = 0.15;
+/** The pay-gap flag needs at least this much unexplained, and at least this share of gross. */
+export const GAP_MIN_PHP = 1000;
+export const GAP_MIN_SHARE = 0.05;
+
+export type HouseholdUser = { about_kids?: string | number | null; about_others?: string | number | null; pay_answers?: unknown };
+
+/** What the "Your pay" card says leaves their pay that nothing they told us accounts for. */
+export type PayGap = {
+   /** gross − what lands. */
+   takenPhp: number;
+   /** Loans from pay and a cash advance, as they named them. */
+   namedPhp: number;
+   /** takenPhp − normal government deductions − namedPhp; only when it is big enough to ask about. */
+   gapPhp: number;
+   text: string;
+};
+
+/**
+ * The hidden-loan check on their own numbers: take-home well below gross minus normal government deductions and the
+ * loans they named. null = no answer, or nothing big enough to ask about. A question for the team, never a finding. Pure.
+ */
+export function payGapOf(pay: PayAnswers | null): PayGap | null {
+   if (!pay) return null;
+   const takenPhp = pay.gross - pay.net;
+   const namedPhp = pay.loan_month + pay.advance;
+   const gapPhp = Math.round(takenPhp - pay.gross * GOV_NORMAL_SHARE - namedPhp);
+   if (gapPhp < Math.max(GAP_MIN_PHP, pay.gross * GAP_MIN_SHARE)) return null;
+   const named = namedPhp > 0 ? ` and the ${peso(namedPhp)} in loans and advances they named` : '';
+   return {
+      takenPhp,
+      namedPhp,
+      gapPhp,
+      text: `About ${peso(gapPhp)} a month leaves their pay that government deductions${named} do not explain (${peso(pay.gross)} pay, ${peso(pay.net)} received). Most often this is a loan they did not mention. Ask what it is.`
+   };
+}
 
 export type HouseholdFlag = {
    /** Pay beyond one person's basics that went out and nothing accounts for. */
@@ -39,11 +79,19 @@ export type HouseholdBudget = {
    others: number | null;
    /** Them plus kids plus others; null until both are answered. */
    people: number | null;
-   /** Pay after deductions for a month, from the payslip (a half-month payslip counts twice); null = no payslip, or its days are not known. */
+   /** Pay after deductions for a month: from the payslip (a half-month payslip counts twice), else what they said they receive; null = neither. */
    payMonth: number | null;
+   /** Where payMonth comes from. */
+   payFrom: 'payslip' | 'said' | null;
+   /** The "Your pay" card, as they answered it; null = not answered. */
+   pay: PayAnswers | null;
+   /** Money sent to family plus paluwagan, a month, as they said; 0 when none or not answered. */
+   sendsPhp: number;
+   /** The hidden-loan question on their own numbers; null = nothing to ask. */
+   payGap: PayGap | null;
    /** people × NEEDS_PER_PERSON_PHP. */
    needsPhp: number | null;
-   /** payMonth − needsPhp; can be below zero. */
+   /** payMonth − needsPhp − sendsPhp; can be below zero. */
    leftAfterNeeds: number | null;
    /** Money out in the history, scaled to 30 days, without what went to their own accounts; null = no month of history. */
    outMonth: number | null;
@@ -84,11 +132,15 @@ export function buildHouseholdBudget(input: {
    const slip = input.income?.payslip ?? null;
    const php = (input.income?.currency ?? 'PHP') === 'PHP';
    const perMonth = slip ? slipsPerMonth(slip.periodDays) : null;
-   const payMonth = slip && php && perMonth != null && slip.net > 0 ? round(slip.net * perMonth) : null;
+   const slipMonth = slip && php && perMonth != null && slip.net > 0 ? round(slip.net * perMonth) : null;
+   const pay = payAnswersFrom(input.user?.pay_answers);
+   const payMonth = slipMonth ?? pay?.net ?? null;
+   const payFrom = slipMonth != null ? 'payslip' : pay ? 'said' : null;
    if (people == null && payMonth == null && kids == null) return null;
 
+   const sendsPhp = pay ? pay.remit + pay.paluwagan : 0;
    const needsPhp = people != null ? people * NEEDS_PER_PERSON_PHP : null;
-   const leftAfterNeeds = payMonth != null && needsPhp != null ? payMonth - needsPhp : null;
+   const leftAfterNeeds = payMonth != null && needsPhp != null ? payMonth - needsPhp - sendsPhp : null;
 
    const g = input.goes && input.goes.currency === 'PHP' && (input.goes.days ?? 0) >= MONTH_MIN_DAYS ? input.goes : null;
    const kindPhp = (kind: string) => g?.kinds.find((k) => k.kind === kind)?.php ?? 0;
@@ -110,7 +162,7 @@ export function buildHouseholdBudget(input: {
       }
    }
 
-   return { kids, others, people, payMonth, needsPhp, leftAfterNeeds, outMonth, flag };
+   return { kids, others, people, payMonth, payFrom, pay, sendsPhp, payGap: payGapOf(pay), needsPhp, leftAfterNeeds, outMonth, flag };
 }
 
 /** "Them + 2 kids + 1 other = 4 people"; "Just them"; null until both are answered. Pure. */

@@ -1,7 +1,16 @@
 import { type HouseholdBudget, householdMoney, householdText, NEEDS_PER_PERSON_PHP } from '@/app/admin/scorecard/householdBudget';
 
-// The scorecard's household line: who lives on their money, what basics cost, what the pay leaves after that, and
-// the one flag (nobody else on the money, yet all of it goes out). Drawn from householdBudget.ts; display only.
+// The scorecard's household line: who lives on their money, what basics cost, what the pay leaves after that, what
+// they said on the "Your pay" card, and two flags for a person to ask about (nobody else on the money yet all of it
+// goes out; pay that leaves and nothing they named explains). Drawn from householdBudget.ts; display only.
+
+const LOAN_NAME = { sss: 'SSS', pagibig: 'Pag-IBIG', company: 'Company', coop: 'Co-op' } as const;
+const LEFT_TEXT = {
+   lt4: 'under 4 months left',
+   '4to12': '4 to 12 months left',
+   gt12: 'over a year left',
+   unsure: 'not sure how long is left'
+} as const;
 
 export function HouseholdBlock({ household: h }: { household: HouseholdBudget }) {
    const who = householdText(h);
@@ -36,11 +45,49 @@ export function HouseholdBlock({ household: h }: { household: HouseholdBudget })
                   </span>
                   <span className="text-[#8c7fa3]">
                      {' '}
-                     · from {householdMoney(h.payMonth)} pay after deductions a month, before rent and bills
+                     · from {householdMoney(h.payMonth)} pay after deductions a month
+                     {h.payFrom === 'said' ? ' (as they said, no payslip)' : ''}
+                     {h.sendsPhp > 0 ? `, less ${householdMoney(h.sendsPhp)} sent to family and paluwagan` : ''}, before rent and bills
                   </span>
                </li>
             ) : null}
+            {h.pay ? (
+               <>
+                  <li data-testid="household-pay">
+                     <span className="font-black">Pay, as they said</span>{' '}
+                     <span className="text-[#cfc6dd]">
+                        {householdMoney(h.pay.gross)} a month, {householdMoney(h.pay.net)} received
+                        <span className="text-[#8c7fa3]"> · {Math.round(((h.pay.gross - h.pay.net) / h.pay.gross) * 100)}% taken</span>
+                     </span>
+                  </li>
+                  <li data-testid="household-loans">
+                     <span className="font-black">Loans from pay</span>{' '}
+                     <span className="text-[#cfc6dd]">
+                        {h.pay.loans.length
+                           ? `${h.pay.loans.map((l) => LOAN_NAME[l]).join(', ')} · ${householdMoney(h.pay.loan_month)} a month${h.pay.months_left ? ` · ${LEFT_TEXT[h.pay.months_left]}` : ''}`
+                           : 'None'}
+                     </span>
+                  </li>
+                  <li data-testid="household-sends">
+                     <span className="font-black">Also leaves</span>{' '}
+                     <span className="text-[#cfc6dd]">
+                        {[
+                           h.pay.remit ? `${householdMoney(h.pay.remit)} a month to family` : null,
+                           h.pay.paluwagan ? `${householdMoney(h.pay.paluwagan)} a month to paluwagan` : null,
+                           h.pay.advance ? `${householdMoney(h.pay.advance)} cash advance this month` : null
+                        ]
+                           .filter(Boolean)
+                           .join(' · ') || 'Nothing: no money to family, paluwagan or cash advance'}
+                     </span>
+                  </li>
+               </>
+            ) : null}
          </ul>
+         {h.payGap ? (
+            <p className="mt-2 rounded-lg bg-amber-400/15 px-2 py-1 text-xs font-bold text-amber-500" data-testid="household-pay-gap">
+               Review: {h.payGap.text}
+            </p>
+         ) : null}
          {h.flag ? (
             <p className="mt-2 rounded-lg bg-amber-400/15 px-2 py-1 text-xs font-bold text-amber-500" data-testid="household-flag">
                Review: {h.flag.text}
