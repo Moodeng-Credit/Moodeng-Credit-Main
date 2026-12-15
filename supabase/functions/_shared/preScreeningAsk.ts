@@ -216,14 +216,15 @@ const INTRO_AGAIN: Record<Lang, (first: string) => string> = {
    id: (f) => `Hai ${f}, terima kasih! 🙏 Untuk lanjut, kami masih butuh yang di bawah ini. Tanpa ini kami tidak bisa lanjut — balas di sini ya:`
 };
 
-// Where photos go: typed answers stay in the chat, anything with a picture goes on their website link (George,
-// 2026-12-16). What they add there counts as an answer of this round (migration 20261216200000).
-const PHOTOS_GO: Record<Lang, (url: string) => string> = {
-   en: (url) => `📸 Photos and screenshots: add them here, not in this chat 👉 ${url}`,
+// Money papers go on their website link (George, 2026-12-16), where they get the full income read; they also count as an
+// answer of this round (migration 20261216200000). A photo that is no paper (their workplace) is not sent there: that
+// read would call it "not proof of income". Sent in the chat it is read with the answers, as before.
+const PAPERS_GO: Record<Lang, (url: string) => string> = {
+   en: (url) => `📄 Payslips and GCash or bank screenshots: add them here 👉 ${url}`,
    // FIL: native check
-   fil: (url) => `📸 Photos at screenshots: dito mo i-add, hindi sa chat 👉 ${url}`,
+   fil: (url) => `📄 Payslip at GCash o bank screenshots: dito mo i-add 👉 ${url}`,
    // ID: native check
-   id: (url) => `📸 Foto dan screenshot: tambahkan di sini, bukan di chat 👉 ${url}`
+   id: (url) => `📄 Slip gaji dan screenshot e-wallet atau bank: tambahkan di sini 👉 ${url}`
 };
 const PHOTOS_OK: Record<Lang, string> = { en: '📸 Photos are OK too.', fil: '📸 Pwede rin ang photos.', id: '📸 Foto juga boleh.' };
 
@@ -233,7 +234,7 @@ export const messengerText = (name: string, qs: FollowupQuestion[], lang: Lang, 
       (round > 1 ? INTRO_AGAIN : INTRO)[lang](firstName(name)),
       '',
       ...qs.map((q, i) => `${i + 1}. ${lang !== 'en' && q.local ? q.local : q.en}`),
-      ...(url ? ['', PHOTOS_GO[lang](url)] : round > 1 ? ['', PHOTOS_OK[lang]] : [])
+      ...(url ? ['', PAPERS_GO[lang](url)] : round > 1 ? ['', PHOTOS_OK[lang]] : [])
    ].join('\n');
 
 // ---- AI ---------------------------------------------------------------------------------------

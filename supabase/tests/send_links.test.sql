@@ -57,8 +57,9 @@ select pg_temp.check('not with a made-up token', not pg_temp.put(:'a' || '/link-
 select pg_temp.check('not deeper', not pg_temp.put(:'a' || '/link-' || :'ta' || '/x/one.jpg'));
 select pg_temp.check('a file never uploaded is refused', pg_temp.fails(format('select public.submit_send_link(%L, %L)', :'ta', jsonb_build_array(jsonb_build_object('path', :'a' || '/link-' || :'ta' || '/ghost.jpg'))), 'file not found'));
 select pg_temp.check('another folder is refused', pg_temp.fails(format('select public.submit_send_link(%L, %L)', :'tb', jsonb_build_array(jsonb_build_object('path', :'a' || '/link-' || :'ta' || '/one.jpg'))), 'file not found'));
-select pg_temp.check('no files is refused', pg_temp.fails(format('select public.submit_send_link(%L, %L)', :'ta', '[]'), 'send 1 to 6 files'));
-select pg_temp.check('null files is refused', pg_temp.fails(format('select public.submit_send_link(%L, null)', :'ta'), 'send 1 to 6 files'));
+select pg_temp.check('no files is refused', pg_temp.fails(format('select public.submit_send_link(%L, %L)', :'ta', '[]'), 'send 1 to 10 files'));
+select pg_temp.check('11 files is refused', pg_temp.fails(format('select public.submit_send_link(%L, %L)', :'ta', (select jsonb_agg(jsonb_build_object('path', :'a' || '/link-' || :'ta' || '/one.jpg')) from generate_series(1, 11))), 'send 1 to 10 files'));
+select pg_temp.check('null files is refused', pg_temp.fails(format('select public.submit_send_link(%L, null)', :'ta'), 'send 1 to 10 files'));
 select public.submit_send_link(:'ta', jsonb_build_array(jsonb_build_object('path', :'a' || '/link-' || :'ta' || '/one.jpg', 'name', 'one.jpg', 'mime', 'image/jpeg', 'size', '12')));
 select pg_temp.check('then it says checking', public.get_send_link(:'ta')->'last'->>'stage' = 'checking' and public.get_send_link(:'ta')->'last'->>'files' = '1');
 select pg_temp.check('another link of theirs does not show it', public.get_send_link(:'tp')->'last' = 'null'::jsonb);
@@ -124,8 +125,8 @@ insert into public.income_documents (user_id, files) select :'b', '[]' from gene
 set role anon;
 select pg_temp.put(:'b' || '/link-' || :'tb' || '/one.jpg');
 select pg_temp.check('8 sends a day at most', pg_temp.fails(format('select public.submit_send_link(%L, %L)', :'tb', jsonb_build_array(jsonb_build_object('path', :'b' || '/link-' || :'tb' || '/one.jpg'))), 'too many sends today'));
-select count(pg_temp.put(:'b' || '/link-' || :'tb' || '/f' || n || '.jpg')) from generate_series(1, 39) n;
-select pg_temp.check('40 files a link at most', not pg_temp.put(:'b' || '/link-' || :'tb' || '/f41.jpg'));
+select count(pg_temp.put(:'b' || '/link-' || :'tb' || '/f' || n || '.jpg')) from generate_series(1, 79) n;
+select pg_temp.check('80 files a link at most', not pg_temp.put(:'b' || '/link-' || :'tb' || '/f41.jpg'));
 reset role;
 update public.send_links set expires_at = now() - interval '1 minute' where token = :'ta';
 set role anon;
