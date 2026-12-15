@@ -1325,17 +1325,25 @@ $$;
 revoke all on function app_private.papers_settle_links(uuid, text) from public, anon, authenticated;
 
 -- One request: settle the rule's own links, then ask for what is missing. Does nothing when a person decided (see
--- above), when a switch is off, or for someone turned down. The caller catches errors.
+-- above), when a switch is off, for someone turned down, or for a request that ran out (7 days, as the board: it keeps
+-- loan_status 'Requested'). A link belongs to the PERSON, so all their live requests are looked at together: with one
+-- reason at a time, "food" closed the link that "pay my rent" needs, and the two undid each other without end.
+-- Changing a link runs sync_proof_holds, which calls this again: never while it already runs for them (moodeng.papers_recheck,
+-- gone with the transaction, and put back by the savepoint of the caller on an error). The caller catches errors.
 create or replace function app_private.papers_recheck(p_loan public.loans)
 returns void
 language plpgsql
 security definer
 set search_path = ''
 as $$
+declare
+  v_reason text;
 begin
+  if current_setting('moodeng.papers_recheck', true) is not distinct from p_loan.borrower_user_id::text then return; end if;
   if not app_private.papers_rule_on() or not (select s.is_on from app_private.proof_guard_settings() s) then return; end if;
   if p_loan.loan_status is distinct from 'Requested' or p_loan.lender_user_id is not null or p_loan.funded_at is not null
-     or p_loan.borrower_user_id is null or coalesce(p_loan.is_test, false) or p_loan.market is not distinct from 'ID' then
+     or p_loan.borrower_user_id is null or coalesce(p_loan.is_test, false) or p_loan.market is not distinct from 'ID'
+     or p_loan.created_at <= now() - interval '7 days' then
     return;
   end if;
   if not exists (select 1 from public.users u where u.id = p_loan.borrower_user_id and not coalesce(u.is_test, false)
@@ -1346,9 +1354,20 @@ begin
      or exists (select 1 from public.loan_cap_overrides o where o.loan_id = p_loan.id) then
     return;
   end if;
-  perform app_private.papers_settle_links(p_loan.borrower_user_id, p_loan.reason);
-  if app_private.papers_pass(p_loan.borrower_user_id) then return; end if;
-  perform app_private.papers_ask(p_loan.borrower_user_id, p_loan.reason, null);
+  -- p_loan itself is not in the table yet when it is being made.
+  select string_agg(q.reason, ' / ' order by q.created_at, q.id) into v_reason
+  from (select p_loan.reason, p_loan.created_at, p_loan.id
+        union all
+        select x.reason, x.created_at, x.id from public.loans x
+        where x.borrower_user_id = p_loan.borrower_user_id and x.id <> p_loan.id and x.loan_status = 'Requested'
+          and x.lender_user_id is null and x.funded_at is null and not coalesce(x.is_test, false)
+          and x.created_at > now() - interval '7 days') q;
+  perform set_config('moodeng.papers_recheck', p_loan.borrower_user_id::text, true);
+  perform app_private.papers_settle_links(p_loan.borrower_user_id, v_reason);
+  if not app_private.papers_pass(p_loan.borrower_user_id) then
+    perform app_private.papers_ask(p_loan.borrower_user_id, v_reason, null);
+  end if;
+  perform set_config('moodeng.papers_recheck', '', true);
 end;
 $$;
 revoke all on function app_private.papers_recheck(public.loans) from public, anon, authenticated;

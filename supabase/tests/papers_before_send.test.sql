@@ -1182,6 +1182,77 @@ select pg_temp.check('11.12 ...the papers wait for the team, nothing asked again
 select pg_temp.ok(pg_temp.newest());
 select pg_temp.check('11.12 ...the team ticks ok: free', pg_temp.held(731) = 'free', pg_temp.held(731));
 
+-- 11.13) Two requests of one person that need different papers: one link, one answer, no loop (the rent request put the
+-- bill on the link and the food request took it off, until "stack depth limit exceeded").
+create or replace function pg_temp.all_held(n int) returns text language sql as $$
+  select string_agg(reason || ':' || coalesce(on_hold_reason, 'free'), ', ' order by id) from public.loans where borrower_user_id = pg_temp.u(n) and loan_status = 'Requested' $$;
+create or replace function pg_temp.waits() returns bigint language sql as $$ select count(*) from public.calls where key = 'papers_waiting' $$;
+-- Both orders; only the bill is missing. Then the link goes out, and two sweeps.
+create or replace function pg_temp.two(p_first text, p_second text) returns text language plpgsql as $$
+begin
+  perform pg_temp.reset();
+  perform pg_temp.history(1, current_date - 35, current_date - 1);
+  perform pg_temp.payslips(1);
+  perform pg_temp.ask_loan(pg_temp.u(1), p_first, 740);
+  perform pg_temp.ask_loan(pg_temp.u(1), p_second, 741);
+  perform pg_temp.went_out();
+  perform app_private.sync_proof_holds();
+  perform app_private.sync_proof_holds();
+  return pg_temp.all_held(1) || ' | links ' || pg_temp.links() || ' messages ' || pg_temp.msgs() || ' asks ' || pg_temp.items(pg_temp.newest());
+end $$;
+select pg_temp.two('food', 'pay my rent') as got \gset
+select pg_temp.check('11.13 food, then rent: one link with the bill, one message, both held',
+  :'got' = 'food:awaiting_proof, pay my rent:awaiting_proof | links 1 messages 1 asks papers_bill', :'got');
+select pg_temp.two('pay my rent', 'food') as got \gset
+select pg_temp.check('11.13 rent, then food: the same',
+  :'got' = 'pay my rent:awaiting_proof, food:awaiting_proof | links 1 messages 1 asks papers_bill', :'got');
+select pg_temp.ok(pg_temp.newest());
+select pg_temp.check('11.13 ...the team ticks ok: both free', pg_temp.all_held(1) = 'pay my rent:free, food:free', pg_temp.all_held(1));
+-- The first request is on hold for its history when the second one comes: the bill joins that link and stays on it.
+select pg_temp.reset();
+select pg_temp.payslips(1);
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 742) as held \gset
+select pg_temp.went_out();
+select pg_temp.ask_loan(pg_temp.u(1), 'pay my rent', 743) as held \gset
+select pg_temp.check('11.13 a second request while the first is held: its bill is added once and stays', :'held' = 'awaiting_proof' and pg_temp.links() = 1
+  and pg_temp.items(pg_temp.newest()) = 'papers_bill,papers_history' and pg_temp.msgs() = 2, pg_temp.items(pg_temp.newest()) || ' messages ' || pg_temp.msgs());
+select pg_temp.went_out();
+select app_private.sync_proof_holds() as ignored \gset
+select pg_temp.check('11.13 ...nothing more at the next sweep', pg_temp.msgs() = 2 and pg_temp.items(pg_temp.newest()) = 'papers_bill,papers_history', pg_temp.msgs()::text);
+-- The bill was sent on the form and could not be read: it waits for the team once, and both requests with it.
+select pg_temp.reset();
+select pg_temp.history(1, current_date - 35, current_date - 1) as ignored \gset
+select pg_temp.payslips(1);
+insert into public.evidence_card_attempts (user_id, card, path, readable, created_at)
+  values (pg_temp.u(1), 'bill', pg_temp.u(1)::text || '/evidence/bill-twice.jpg', null, now() - interval '10 minutes');
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 744) as ignored \gset
+select pg_temp.ask_loan(pg_temp.u(1), 'pay my rent', 745) as ignored \gset
+select app_private.sync_proof_holds() as ignored \gset
+select app_private.sync_proof_holds() as ignored \gset
+select pg_temp.check('11.13 an unread bill, food + rent: one link and one post to the team, both held (159 of each before)',
+  pg_temp.all_held(1) = 'food:awaiting_proof, pay my rent:awaiting_proof' and pg_temp.links() = 1 and pg_temp.waits() = 1 and pg_temp.msgs() = 0,
+  pg_temp.all_held(1) || ' links ' || pg_temp.links() || ' posts ' || pg_temp.waits());
+
+-- 11.14) A request that ran out (7 days) keeps loan_status 'Requested': its reason counts for nothing.
+select pg_temp.reset();
+select pg_temp.history(1, current_date - 35, current_date - 1) as ignored \gset
+select pg_temp.payslips(1);
+alter table public.loans disable trigger user;
+insert into public.loans (id, borrower_user_id, loan_amount, loan_status, repayment_status, created_at, reason)
+  values (pg_temp.u(746), pg_temp.u(1), 26, 'Requested', 'Unpaid', now() - interval '20 days', 'pay my rent');
+alter table public.loans enable trigger user;
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 747) as held \gset
+select app_private.sync_proof_holds() as ignored \gset
+select pg_temp.check('11.14 a dead rent request never asks a food request for a bill', :'held' = 'free' and pg_temp.links() = 0 and pg_temp.msgs() = 0, :'held' || ' links ' || pg_temp.links());
+-- The only request ran out while it was held: nobody is asked for papers for it.
+select pg_temp.reset();
+alter table public.loans disable trigger user;
+insert into public.loans (id, borrower_user_id, loan_amount, loan_status, repayment_status, created_at, reason, on_hold_since, on_hold_reason)
+  values (pg_temp.u(748), pg_temp.u(1), 26, 'Requested', 'Unpaid', now() - interval '12 days', 'food', now() - interval '12 days', 'awaiting_proof');
+alter table public.loans enable trigger user;
+select app_private.sync_proof_holds() as ignored \gset
+select pg_temp.check('11.14 a dead request is never asked for papers', pg_temp.links() = 0 and pg_temp.msgs() = 0, pg_temp.links()::text);
+
 -- Speed: my_papers on a person with 8 histories of 500 lines, others' 20 000 links and 50 000 reads (the reviewer's).
 select pg_temp.reset();
 insert into public.document_scans (user_id, origin, slot, paths, doc_type, readable, extracted, created_at)
