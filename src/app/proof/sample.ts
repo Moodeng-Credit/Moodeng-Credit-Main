@@ -63,3 +63,18 @@ export const PROOF_PAGE_PAPERS_READY_SAMPLE: ProofPagePreview = {
       { item: 'papers_bill', name: 'meralco-bill.jpg' }
    ]
 };
+
+/** Their own link, signed in, with a request that waits and a locked PDF. */
+export const PROOF_PAGE_LOCKED_SAMPLE: ProofPagePreview = {
+   stage: 'open',
+   request: {
+      first_name: 'Ana',
+      message: null,
+      stage: 'open',
+      ask_again: null,
+      file_counts: {},
+      answers: {},
+      items: [{ id: 'work', kind: 'proof', label: 'Your latest payslip', hint: 'No payslip? A certificate of employment or your job contract works too' }]
+   },
+   info: { amount: 40, token: 'sample', items: [], locked: { doc: 'sample', files: ['Bank-Transactions_2026-12.pdf'] } }
+};

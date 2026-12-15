@@ -3,7 +3,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, FileText, ImagePlus, Loader2, Lock, MessageCircle, X } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 
+import { LockedPdfBox, useInfoNeeded } from '@/components/InfoNeeded';
+
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
+import type { InfoNeeded } from '@/lib/infoNeeded';
 import { missingItems, type ProofAnswers, type ProofItem } from '@/lib/proofRequests';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -37,7 +40,7 @@ type Request = {
 };
 type Picked = { key: string; item: string; file: File; preview: string | null; error: string | null };
 
-export type ProofPagePreview = { stage: Stage; request?: Request; picked?: Array<{ item: string; name: string }> };
+export type ProofPagePreview = { stage: Stage; request?: Request; picked?: Array<{ item: string; name: string }>; info?: InfoNeeded };
 
 const facebookHref = () =>
    typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
@@ -83,6 +86,23 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    const [error, setError] = useState<string | null>(null);
    const [showMissing, setShowMissing] = useState(false);
    const inputs = useRef<Record<string, HTMLInputElement | null>>({});
+   // Signed in on their own link: the password of a locked PDF is asked here too, and a request that waits is said.
+   const { info, refresh } = useInfoNeeded(
+      !preview,
+      preview ? (preview.info ?? { amount: null, token: null, items: [], locked: null }) : undefined
+   );
+   const isOwnLink = Boolean(preview) || info?.token === token;
+   const [ownLink, setOwnLink] = useState(false);
+   useEffect(() => {
+      if (isOwnLink) setOwnLink(true);
+   }, [isOwnLink]);
+   const waits = ownLink && info?.amount != null;
+   const lockedBox =
+      ownLink && info?.locked ? (
+         <section className="rounded-[20px] bg-white p-3 dark:bg-dv2-card">
+            <LockedPdfBox key={info.locked.doc} locked={info.locked} onDone={() => void refresh()} />
+         </section>
+      ) : null;
 
    useEffect(() => {
       if (preview) return;
@@ -207,7 +227,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-28">
             <header className="flex h-16 items-end justify-center pb-1">
                <h1 className="text-[24px] font-semibold leading-[1.1] tracking-[-0.48px] text-[#594d65] dark:text-[#e6def2]">
-                  {papers ? 'One more thing' : 'Finish your application'}
+                  {papers || waits ? 'One more thing' : 'Finish your application'}
                </h1>
             </header>
 
@@ -229,7 +249,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
             {stage === 'open' && request ? (
                <>
                   <div className={card}>
-                     {papers ? (
+                     {papers || waits ? (
                         <ConnectHero
                            image={CONNECT_HIPPOS.hello}
                            title={`Hi${request.first_name ? ` ${request.first_name}` : ''}!`}
@@ -431,6 +451,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      );
                   })}
 
+                  {lockedBox}
+
                   <div className={card}>
                      <p className="flex items-start gap-2 text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#b9abcc]">
                         <Lock aria-hidden="true" className="mt-0.5 size-4 shrink-0" strokeWidth={2} />
@@ -460,6 +482,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                </div>
             ) : null}
 
+            {stage === 'submitted' || stage === 'done' ? lockedBox : null}
             {stage === 'submitted' || stage === 'done' ? (
                <div className={card}>
                   <ConnectHero
@@ -468,7 +491,9 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      subtitle={
                         stage === 'done'
                            ? 'The team has checked what you sent.'
-                           : 'The team will look at it and message you on Facebook. You don’t need to do anything else.'
+                           : lockedBox
+                             ? 'We still need your PDF password. Type it above.'
+                             : 'The team will look at it and message you on Facebook. You don’t need to do anything else.'
                      }
                   />
                   {facebookButton}

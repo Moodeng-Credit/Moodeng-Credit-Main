@@ -1,0 +1,42 @@
+-- Behaviour tests for migration 20261216090000_my_info_needed.sql. THROWAWAY Postgres only (never production):
+--   createdb infotest
+--   psql -d infotest -f supabase/tests/my_info_needed.test.sql
+-- Expected last line: "all passed". Everyone here is made up.
+\set ON_ERROR_STOP 1
+do $$ begin
+  if not exists (select 1 from pg_roles where rolname='anon') then create role anon; end if;
+  if not exists (select 1 from pg_roles where rolname='authenticated') then create role authenticated; end if;
+end $$;
+create schema if not exists auth;
+create or replace function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('t.uid', true), '')::uuid $$;
+create table public.users (id uuid primary key, loan_access_status text);
+create table public.loans (id serial, borrower_user_id uuid, loan_amount numeric, loan_status text, on_hold_reason text, funded_at timestamptz, created_at timestamptz default now());
+create table public.proof_requests (id serial, user_id uuid, token text, status text default 'open', items jsonb, sent_at timestamptz, opened_at timestamptz, created_at timestamptz default now(), expires_at timestamptz default now() + interval '1 day');
+create table public.income_documents (id uuid primary key default gen_random_uuid(), user_id uuid, files jsonb, decision text, verdict text, resend_reason text, password_tries int default 0, created_at timestamptz default now());
+create table public.locked_pdfs (path text, opened_at timestamptz);
+\i supabase/migrations/20261216090000_my_info_needed.sql
+\i supabase/migrations/20261216090000_my_info_needed.sql
+insert into users values ('00000000-0000-4000-8000-000000000001','approved'),('00000000-0000-4000-8000-000000000002','rejected'),('00000000-0000-4000-8000-000000000003','approved');
+insert into loans (borrower_user_id, loan_amount, loan_status, on_hold_reason) select id, 40, 'Requested', 'awaiting_proof' from users where id::text not like '%3';
+insert into proof_requests (user_id, token, items) select id, 'tok'||right(id::text,1), '[{"id":"work","label":"Your latest payslip","hint":"or a COE"}]' from users where id::text not like '%3';
+insert into income_documents (user_id, files, verdict, resend_reason) select id, '[{"path":"a","name":"bank.pdf"},{"path":"b","name":"ok.jpg"}]', 'resend', 'password_protected' from users where id::text not like '%3';
+insert into locked_pdfs values ('a', null);
+create function pg_temp.ok(what text, good boolean) returns void language plpgsql as $$ begin if good is not true then raise exception 'FAILED: %', what; end if; end $$;
+set t.uid = '00000000-0000-4000-8000-000000000001';
+select pg_temp.ok('both', my_info_needed()->>'token'='tok1' and (my_info_needed()->>'amount')::numeric=40 and my_info_needed()->'items'->0->>'label'='Your latest payslip' and my_info_needed()->'locked'->'files'='["bank.pdf"]');
+select pg_temp.ok('link is not marked opened', not exists(select 1 from proof_requests where opened_at is not null));
+set t.uid = '00000000-0000-4000-8000-000000000002';
+select pg_temp.ok('turned down: asked nothing', my_info_needed() = '{"amount":null,"token":null,"items":[],"locked":null}');
+set t.uid = '00000000-0000-4000-8000-000000000003';
+select pg_temp.ok('someone else: nothing', my_info_needed() = '{"amount":null,"token":null,"items":[],"locked":null}');
+set t.uid = '';
+select pg_temp.ok('signed out: nothing', my_info_needed() = '{"amount":null,"token":null,"items":[],"locked":null}');
+select pg_temp.ok('anon may not call it', not has_function_privilege('anon','public.my_info_needed()','execute') and has_function_privilege('authenticated','public.my_info_needed()','execute'));
+set t.uid = '00000000-0000-4000-8000-000000000001';
+update income_documents set password_tries = 5;
+select pg_temp.ok('no tries left: no box', my_info_needed()->'locked' = 'null');
+update income_documents set password_tries = 0, verdict = null, resend_reason = null;
+select pg_temp.ok('opened: no box', my_info_needed()->'locked' = 'null');
+update proof_requests set status = 'submitted';
+select pg_temp.ok('sent: no items, request still waits', my_info_needed()->'items' = '[]' and my_info_needed()->>'amount' = '40');
+select 'all passed';
