@@ -4,6 +4,7 @@ import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { loadIncomeDefinitions, withTeamIncomeDefinitions } from './incomeDefinitions.ts';
+import { freshReviewInput } from './savedDocMath.ts';
 
 // AI borrower review (George, 2026-12-01): one read per borrower of everything we know (income proof,
 // what they said, the tier they are in, every loan and how it was repaid), giving
@@ -51,6 +52,7 @@ How to pick tier_suggested:
 - A business: GCash or bank money coming in is sales, not profit. Use what they said they keep, if the activity supports it.
 - No usable proof: g2 at most.
 - A 30-day bank or e-wallet statement they uploaded (statements) proves money lands in their account, but income_in_php is ALL money in over days_covered, not only their pay: count the part that looks like their own pay or sales. Betting (bet_total_php) or payments to other lenders (lender_out_php) in it are red flags.
+- The flags on income_documents come from our own reader. balance_math, running_balance, payslip_math, read_slips, rows_incomplete and read_unreliable mean the numbers AS WE READ THEM don't add up. With sent_as "photo" that is usually our misread, not the borrower: never call it fake or a red flag, say "our read of the photo doesn't add up, open the file". With sent_as "pdf" it is a real warning. Name the document you mean, and don't repeat a flag from an older document when a newer one of the same kind is clean.
 - When unsure between two tiers, pick the lower.
 
 How to judge repay_chance (0 to 100, chance they repay their NEXT loan on time):
@@ -164,9 +166,11 @@ export const reviewBorrower = async (
 ): Promise<{ ok: true; review: BorrowerReview & { tier_now: string | null; at: string } } | { ok: false; error: string }> => {
    // The income_definitions setting (incomeDefinitions.ts): given, else read (cached) next to the input.
    const definitions = opts.definitions !== undefined ? Promise.resolve(opts.definitions) : loadIncomeDefinitions(svc);
-   const { data: input, error } = await svc.rpc('borrower_review_input_for', { p_user: userId });
+   const { data: stored, error } = await svc.rpc('borrower_review_input_for', { p_user: userId });
    if (error) return { ok: false, error: error.message };
-   if (!input) return { ok: false, error: 'not_found' };
+   if (!stored) return { ok: false, error: 'not_found' };
+   // Documents keep the flags they were graded with: their sums are checked again with today's rules (savedDocMath.ts).
+   const input = await freshReviewInput(svc, userId, stored);
    const lessons = opts.lessons ?? (await liveLessons(svc));
    const base = opts.baseRate !== undefined ? opts.baseRate : await loadBaseRate(svc);
    let review: BorrowerReview;
