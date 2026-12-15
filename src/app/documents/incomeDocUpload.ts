@@ -65,12 +65,13 @@ export const answerIncomeDocQuestionWithPhoto = async (docId: string, questionId
 
 /**
  * Uploads the files to the private income-docs bucket and records the send (submit_income_document),
- * which pings the team and starts the automatic checks. `onFileDone` ticks once per file.
+ * which pings the team and starts the automatic checks. `onFileDone` ticks once per file. `paper`: sent from
+ * the loan form's papers step (submit_my_paper: the same send, plus which paper it was for). `id` = the send.
  */
 export const uploadIncomeDocuments = async (
    files: File[],
-   options: { note?: string; amount?: number | null; repay?: number | null; onFileDone?: () => void } = {}
-): Promise<{ ok: true; count: number } | { ok: false; error: 'signin' | 'too_many' | 'failed' }> => {
+   options: { note?: string; amount?: number | null; repay?: number | null; onFileDone?: () => void; paper?: string } = {}
+): Promise<{ ok: true; count: number; id: string | null } | { ok: false; error: 'signin' | 'too_many' | 'failed' }> => {
    const supabase = getSupabaseBrowserClient();
    const { data: auth } = await supabase.auth.getUser();
    const userId = auth.user?.id;
@@ -85,16 +86,26 @@ export const uploadIncomeDocuments = async (
       if (!uploadError) uploaded.push({ path, name: file.name.slice(0, 200), mime: file.type, size: file.size });
       options.onFileDone?.();
    }
-   const { error: submitError } = uploaded.length
-      ? await supabase.rpc('submit_income_document', {
-           p_files: uploaded,
-           p_note: options.note?.trim() || null,
-           p_amount: options.amount ?? null,
-           p_repay: options.repay ?? null
-        })
-      : { error: new Error('nothing uploaded') };
+   const { data: sentId, error: submitError } = !uploaded.length
+      ? { data: null, error: new Error('nothing uploaded') }
+      : options.paper
+        ? await supabase.rpc(
+             'submit_my_paper' as never,
+             {
+                p_paper: options.paper,
+                p_files: uploaded,
+                p_amount: options.amount ?? null,
+                p_repay: options.repay ?? null
+             } as never
+          )
+        : await supabase.rpc('submit_income_document', {
+             p_files: uploaded,
+             p_note: options.note?.trim() || null,
+             p_amount: options.amount ?? null,
+             p_repay: options.repay ?? null
+          });
    if (submitError) return { ok: false, error: /too many/i.test(submitError.message) ? 'too_many' : 'failed' };
-   return { ok: true, count: uploaded.length };
+   return { ok: true, count: uploaded.length, id: typeof sentId === 'string' ? sentId : null };
 };
 
 /** What the password box on the locked-PDF card gets back. `left` = wrong passwords still allowed. */

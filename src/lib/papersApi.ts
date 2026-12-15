@@ -1,0 +1,51 @@
+import { MAX_BYTES, MAX_FILES, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
+import { readSendFile, SEND_MAX_BYTES, type SendReply, uploadSendFile } from '@/lib/evidence/cardSend';
+import { type MyPapers, type PaperId, paperRoute, parseMyPapers } from '@/lib/papersStep';
+import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+
+// The loan form's papers step talking to the server (pure logic: @/lib/papersStep). Every send goes through a
+// pipeline that already exists, so the AI reads it and my_papers turns the paper done by itself:
+//   history, payslips, where the pay arrives → the /documents send (submit_my_paper = submit_income_document + which paper)
+//   the bill, the GScore → the evidence card read (check-loan-input evidence_card_read; its gate opens while papers_rule is on)
+
+/** my_papers(reason) for the signed-in borrower. Null on any error: the request may go out, the backstop checks it. */
+export async function fetchMyPapers(reason: string): Promise<MyPapers | null> {
+   try {
+      const { data, error } = await getSupabaseBrowserClient().rpc('my_papers' as never, { p_reason: reason ?? '' } as never);
+      return error ? null : parseMyPapers(data);
+   } catch {
+      return null;
+   }
+}
+
+export type PaperSendResult =
+   | { ok: true }
+   | { ok: false; error: 'too_many' | 'too_big' | 'failed' | 'signin' | 'limit' }
+   /** A bill / GScore read that came back: the row can say the exact fix at once. */
+   | { ok: true; card: SendReply };
+
+/** Send one paper's files (one send per paper, with all its files: the /documents cap is 5 sends a day). */
+export async function sendPaper(
+   id: PaperId,
+   files: File[],
+   terms: { amount?: number | null; repay?: number | null } = {}
+): Promise<PaperSendResult> {
+   const route = paperRoute(id);
+   if (route.kind === 'document') {
+      const picked = files.slice(0, MAX_FILES);
+      if (picked.some((f) => f.size > MAX_BYTES)) return { ok: false, error: 'too_big' };
+      const result = await uploadIncomeDocuments(picked, { paper: id, amount: terms.amount ?? null, repay: terms.repay ?? null });
+      return result.ok ? { ok: true } : { ok: false, error: result.error };
+   }
+   // The bill / GScore read takes one file at a time: read each until one is good.
+   let last: SendReply | null = null;
+   for (const file of files.slice(0, 3)) {
+      if (file.size > SEND_MAX_BYTES) return { ok: false, error: 'too_big' };
+      const path = await uploadSendFile(route.card, file);
+      if (!path) return { ok: false, error: 'failed' };
+      last = await readSendFile(route.card, path);
+      if (last.reason === 'limit') return { ok: false, error: 'limit' };
+      if (last.readable) break;
+   }
+   return last ? { ok: true, card: last } : { ok: false, error: 'failed' };
+}

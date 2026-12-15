@@ -51,6 +51,7 @@ import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal
 
 import { useIncomeAsk } from '@/hooks/useIncomeAsk';
 import { useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
+import { useMyPapersAtOpen } from '@/hooks/useMyPapers';
 import type { LoanFlow } from '@/hooks/useLoanFlow';
 import { saveMyPayday, usePaydayDue } from '@/hooks/usePaydayDue';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
@@ -64,6 +65,8 @@ import { type IdLoanRules, idTermOptions } from '@/lib/idTrack';
 import { INCOME_ASK_REQUIRED, isStaleIncomeReview } from '@/lib/incomeAsk';
 import { gateMessage, type IncomeDocGate, incomeDocGate } from '@/lib/incomeDocSteps';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
+import { fetchMyPapers } from '@/lib/papersApi';
+import { type MyPapers, papersStepNeeded } from '@/lib/papersStep';
 import {
    approxIdr,
    clipRepayIdr,
@@ -136,6 +139,7 @@ import {
 import ConnectStep, { LoanAccessPendingCard, LoanAccessRejectedCard } from '@/views/dashboard/components/ConnectStep';
 import ContactsStep from '@/views/dashboard/components/ContactsStep';
 import IncomeAskStep from '@/views/dashboard/components/IncomeAskStep';
+import PapersStep from '@/views/dashboard/components/PapersStep';
 import PaydayPicker from '@/views/dashboard/components/PaydayPicker';
 import JobStep from '@/views/dashboard/components/JobStep';
 import SickStep from '@/views/dashboard/components/SickStep';
@@ -1845,6 +1849,15 @@ export default function LoanRequestModal({
    // this open of the form once they added it or (when it may be skipped) said "Not now".
    const [frontStepDone, setFrontStepDone] = useState(false);
    const incomeDocFacts = useIncomeDocFacts(isOpen);
+   // Papers before send (papers_rule, 2026-12-15): after the form is filled and before the request goes out, the
+   // papers this person still needs (my_papers). Replaces the IncomeAskStep for them; off = the form as before.
+   const papersAtOpen = useMyPapersAtOpen(isOpen && !isIdLoan);
+   const [papersStep, setPapersStep] = useState<Extract<MyPapers, { on: true }> | null>(null);
+   // One send past the papers check (set right before the handler runs again); each tap checks afresh.
+   const papersPassRef = useRef(false);
+   const papersCheckingRef = useRef(false);
+   // The latest check said the rule is on for them: no IncomeAskStep invitation at the send.
+   const papersRuleOnRef = useRef(false);
    // $60 and up: Instagram / TikTok as more ways to reach them (asked once; "I don't use these" is saved too).
    const [showSocialStep, setShowSocialStep] = useState(false);
    const [socialStepDone, setSocialStepDone] = useState(false);
@@ -1975,7 +1988,7 @@ export default function LoanRequestModal({
       !isIdLoan &&
       !showWhyNowStep &&
       !showBorrowerContextStep &&
-      (frontStatement || (!formLocked && !frontStepDone && incomeAsk.loanRequest === true));
+      (frontStatement || (!formLocked && !frontStepDone && incomeAsk.loanRequest === true && !papersAtOpen.on));
    const verifyUiState = getVerificationUiState(user);
    const verifyPendingTitle =
       verifyUiState === 'review'
@@ -2260,6 +2273,16 @@ export default function LoanRequestModal({
          onReferralApplied?.(resume.referral);
          setReferralCodeError('');
          setIsApplyingReferralCode(false);
+         // Back on the papers step (reload from the photo picker, or later that day): show it again with
+         // what the server has now. Nothing is sent by itself; they tap "Send request".
+         if (resume.flow.showPapersStep && !isIdLoan) {
+            void fetchMyPapers(reason).then((res) => {
+               if (res && res.on && papersStepNeeded(res)) {
+                  papersRuleOnRef.current = true;
+                  setPapersStep(res);
+               }
+            });
+         }
          return;
       }
 
@@ -2272,6 +2295,9 @@ export default function LoanRequestModal({
       setIncomeGate(null);
       setShowIncomeAsk(false);
       incomeAskSkippedRef.current = false;
+      setPapersStep(null);
+      papersPassRef.current = false;
+      papersRuleOnRef.current = false;
       setFrontStepDone(false);
       setTermErrors({});
       setBorrowerContext(emptyBorrowerContext);
@@ -2298,6 +2324,8 @@ export default function LoanRequestModal({
       isVerified,
       onReferralApplied,
       resume,
+      reason,
+      isIdLoan,
       startOnBorrowerContextStep,
       startOnReferralStep,
       user.displayName,
@@ -2381,7 +2409,8 @@ export default function LoanRequestModal({
             showVideoCallStep,
             contactsStepDone,
             videoCallStepDone,
-            borrowerContextPromptSeen
+            borrowerContextPromptSeen,
+            showPapersStep: papersStep !== null
          },
          referral: appliedReferral,
          borrowerContext,
@@ -2414,6 +2443,7 @@ export default function LoanRequestModal({
       contactsStepDone,
       videoCallStepDone,
       borrowerContextPromptSeen,
+      papersStep,
       appliedReferral,
       borrowerContext,
       borrowerProfileName
@@ -3153,6 +3183,34 @@ export default function LoanRequestModal({
       // middle: borrowers came back to a refilled form, still had to tap Send, then met the job and
       // WhatsApp steps — and the documents page told them they didn't need to do anything.
       // Indonesia track: proof of income was sent (and not declined) in /id/onboarding.
+      // Papers before send (papers_rule): every paper they still need, collected here before the request goes out.
+      // Off for them (switch off, test, Indonesia, a pass): straight on, as before. The check failing: on too
+      // (the trigger and the proof guard behind it hold the request for its papers).
+      if (!isIdLoan) {
+         if (papersPassRef.current) {
+            papersPassRef.current = false;
+         } else if (!papersAtOpen.off) {
+            event.preventDefault();
+            if (papersCheckingRef.current) return;
+            papersCheckingRef.current = true;
+            void fetchMyPapers(reason).then((res) => {
+               papersCheckingRef.current = false;
+               papersRuleOnRef.current = res?.on === true;
+               if (res && res.on && papersStepNeeded(res)) {
+                  setShowBorrowerContextStep(false);
+                  setShowContactsStep(false);
+                  setShowVideoCallStep(false);
+                  setPapersStep(res);
+                  trackLoanFormRule('loan_form_papers_step', { amount: Number(loanAmount) });
+                  return;
+               }
+               papersPassRef.current = true;
+               window.setTimeout(() => submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>), 0);
+            });
+            return;
+         }
+      }
+
       const gate = isIdLoan ? ({ ok: true } as const) : incomeDocGate(Number(loanAmount), incomeDocFacts);
       if (!gate.ok) {
          event.preventDefault();
@@ -3166,7 +3224,7 @@ export default function LoanRequestModal({
 
       // Nothing required for this amount, but we hold no income evidence for them: invite them to add it
       // before the request goes out. "Not now" comes straight back here and sends.
-      if (!isIdLoan && incomeAsk.loanRequest && !incomeAskSkippedRef.current) {
+      if (!isIdLoan && incomeAsk.loanRequest && !incomeAskSkippedRef.current && !papersRuleOnRef.current) {
          event.preventDefault();
          setShowBorrowerContextStep(false);
          setShowContactsStep(false);
@@ -3564,7 +3622,9 @@ export default function LoanRequestModal({
                onPointerCancel={endDismissGesture}
             >
                <div className="flex min-w-0 items-center gap-md-1 pr-3">
-                  {showPaydayFirst &&
+                  {papersStep ? (
+                     <h2 className="sr-only">Before you send</h2>
+                  ) : showPaydayFirst &&
                   !shouldShowReferralStep &&
                   !isLoanAccessGated &&
                   !showJobStep &&
@@ -3798,6 +3858,25 @@ export default function LoanRequestModal({
                         />
                      ) : undefined
                   }
+               />
+            ) : papersStep ? (
+               <PapersStep
+                  language={reasonLocale === 'fil' ? 'fil' : 'en'}
+                  reason={reason}
+                  amount={Number(loanAmount) || null}
+                  repay={Number(totalRepaymentAmount) || null}
+                  initial={papersStep}
+                  onBack={() => setPapersStep(null)}
+                  onSend={() => {
+                     setPapersStep(null);
+                     // The income gate after this step reads the proof just sent, not the read from before it.
+                     void papersAtOpen.refreshIncomeFacts().then(() => {
+                        papersPassRef.current = true;
+                        window.requestAnimationFrame(() =>
+                           submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>)
+                        );
+                     });
+                  }}
                />
             ) : showIncomeAsk ? (
                <IncomeAskStep
