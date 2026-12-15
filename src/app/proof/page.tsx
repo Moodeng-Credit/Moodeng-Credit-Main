@@ -40,7 +40,13 @@ type Request = {
 };
 type Picked = { key: string; item: string; file: File; preview: string | null; error: string | null };
 
-export type ProofPagePreview = { stage: Stage; request?: Request; picked?: Array<{ item: string; name: string }>; info?: InfoNeeded };
+export type ProofPagePreview = {
+   stage: Stage;
+   request?: Request;
+   picked?: Array<{ item: string; name: string }>;
+   info?: InfoNeeded;
+   pdfLocked?: boolean;
+};
 
 const facebookHref = () =>
    typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
@@ -103,6 +109,38 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
             <LockedPdfBox key={info.locked.doc} locked={info.locked} onDone={() => void refresh()} />
          </section>
       ) : null;
+   // Not signed in here (the email's link), or back after sending: say the PDF is locked and where to type its password.
+   const [pdfLocked, setPdfLocked] = useState(Boolean(preview?.pdfLocked));
+   useEffect(() => {
+      if (preview) return;
+      let cancelled = false;
+      void getSupabaseBrowserClient()
+         .rpc('proof_link_pdf_locked' as never, { p_token: token } as never)
+         .then((reply: { data: unknown }) => {
+            if (!cancelled) setPdfLocked(reply.data === true);
+         });
+      return () => {
+         cancelled = true;
+      };
+   }, [preview, token]);
+   const lockedAsk =
+      lockedBox ??
+      (pdfLocked && (preview || !ownLink) ? (
+         <section className="flex flex-col gap-3 rounded-[20px] bg-white p-5 dark:bg-dv2-card" data-testid="locked-pdf-link">
+            <div>
+               <p className="text-[17px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">🔒 Your PDF is locked</p>
+               <p className="mt-1 text-[15px] leading-[20px] text-[#6b5c7c] dark:text-[#b9abcc]">We need its password to read it.</p>
+            </div>
+            <a
+               className="flex min-h-[46px] items-center justify-center rounded-[14px] bg-[#6b55f7] px-4 text-[16px] font-bold text-white"
+               href="/documents"
+               rel="noreferrer"
+               target="_blank"
+            >
+               Type my PDF password
+            </a>
+         </section>
+      ) : null);
 
    useEffect(() => {
       if (preview) return;
@@ -451,7 +489,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      );
                   })}
 
-                  {lockedBox}
+                  {lockedAsk}
 
                   <div className={card}>
                      <p className="flex items-start gap-2 text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#b9abcc]">
@@ -482,7 +520,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                </div>
             ) : null}
 
-            {stage === 'submitted' || stage === 'done' ? lockedBox : null}
+            {stage === 'submitted' || stage === 'done' ? lockedAsk : null}
             {stage === 'submitted' || stage === 'done' ? (
                <div className={card}>
                   <ConnectHero
@@ -491,8 +529,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      subtitle={
                         stage === 'done'
                            ? 'The team has checked what you sent.'
-                           : lockedBox
-                             ? 'We still need your PDF password. Type it above.'
+                           : lockedAsk
+                             ? 'We still need your PDF password, above.'
                              : 'The team will look at it and message you on Facebook. You don’t need to do anything else.'
                      }
                   />

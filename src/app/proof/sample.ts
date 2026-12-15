@@ -78,3 +78,6 @@ export const PROOF_PAGE_LOCKED_SAMPLE: ProofPagePreview = {
    },
    info: { amount: 40, token: 'sample', items: [], locked: { doc: 'sample', files: ['Bank-Transactions_2026-12.pdf'] } }
 };
+
+/** The same link opened from the email without signing in, after sending the payslip. */
+export const PROOF_PAGE_LOCKED_SENT_SAMPLE: ProofPagePreview = { ...PROOF_PAGE_LOCKED_SAMPLE, stage: 'submitted', info: undefined, pdfLocked: true };
