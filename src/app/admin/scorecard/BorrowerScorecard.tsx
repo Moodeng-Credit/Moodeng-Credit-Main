@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Briefcase, Dices, Rocket } from 'lucide-react';
 
 import { buildEmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
-import { EmmaChecklist } from '@/app/admin/scorecard/EmmaChecklist';
+import { EmmaChecklistBlock } from '@/app/admin/scorecard/EmmaChecklistBlock';
 import { HouseholdBlock } from '@/app/admin/scorecard/HouseholdBlock';
 import { IncomeBlock } from '@/app/admin/scorecard/IncomeBlock';
 import { readMoneyAnswers } from '@/app/admin/scorecard/moneyAsks';
@@ -540,7 +540,7 @@ export default function BorrowerScorecard({
 
    return (
       <section className="rounded-2xl border border-[#2a1453] bg-[#14062b] p-4 text-white" data-testid="borrower-scorecard" ref={ref}>
-         {checklist ? <EmmaChecklist checklist={checklist} narrow={narrow} /> : null}
+         {checklist ? <EmmaChecklistBlock checklist={checklist} narrow={narrow} /> : null}
          {!card ? (
             <>
                <p className="text-base font-black">Scorecard</p>

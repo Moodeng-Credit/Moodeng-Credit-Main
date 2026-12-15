@@ -30,7 +30,7 @@ function Item({ item }: { item: ChecklistItem }) {
    );
 }
 
-export function EmmaChecklist({ checklist: c, narrow = false }: { checklist: Checklist; narrow?: boolean }) {
+export function EmmaChecklistBlock({ checklist: c, narrow = false }: { checklist: Checklist; narrow?: boolean }) {
    const [copied, setCopied] = useState<'yes' | 'failed' | null>(null);
    const text = missingText(c);
    const copy = async () => {
