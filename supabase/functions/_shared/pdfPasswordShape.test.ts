@@ -1,5 +1,5 @@
-import { assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
-import { looksLikePasswordReply, PASSWORD_HIDDEN } from './pdfPasswordShape.ts';
+import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
+import { deepWithoutPasswords, looksLikePasswordReply, PASSWORD_HIDDEN, passwordsIn, withoutPasswords } from './pdfPasswordShape.ts';
 
 // The SAME list is in supabase/tests/hide_pdf_passwords.test.sql (app_private.pdf_password_like): keep them equal.
 // Made-up examples only.
@@ -69,4 +69,28 @@ Deno.test('looksLikePasswordReply: the shared examples', () => {
 Deno.test('the placeholder itself never looks like a password (a second scrub changes nothing)', () => {
    assertEquals(looksLikePasswordReply(PASSWORD_HIDDEN), false);
    assertEquals(looksLikePasswordReply(`${PASSWORD_HIDDEN} It was for their locked PDF; we don’t keep it.`), false);
+});
+
+Deno.test('a password inside a longer note is hidden, and found to try on the file', () => {
+   for (const [text, hidden, found] of [
+      ['Password is JUAN1990', 'Password is 🔒 (hidden)', 'JUAN1990'],
+      ['password of payslip is cruz0412, works in Cebu', 'password of payslip is 🔒 (hidden), works in Cebu', 'cruz0412'],
+      ['Password:MARIA2001.', 'Password:🔒 (hidden).', 'MARIA2001'],
+      ['pass word: delacruz', 'pass word: 🔒 (hidden)', 'delacruz']
+   ]) {
+      assertEquals(withoutPasswords(text), hidden);
+      assert(passwordsIn(text).includes(found), text);
+   }
+});
+
+Deno.test('ordinary notes are not touched', () => {
+   for (const text of [
+      'The statement is password protected',
+      'Password was wrong, ask again',
+      'Earns 15,000 a month, paid on the 15th',
+      'He passed the call. Works at Acme since 2019',
+      'Passport number on file'
+   ])
+      assertEquals([withoutPasswords(text), passwordsIn(text)], [text, []]);
+   assertEquals(deepWithoutPasswords({ a: ['Password is JUAN1990'], n: 5, z: null }), { a: ['Password is 🔒 (hidden)'], n: 5, z: null });
 });

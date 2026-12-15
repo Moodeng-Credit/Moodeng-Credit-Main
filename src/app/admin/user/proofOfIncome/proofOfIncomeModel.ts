@@ -276,11 +276,55 @@ export function splitAiRead(text: string | null | undefined): AiSplit | null {
 /** The AI read for a card, already split. Pure. */
 export const aiSplitOf = (doc: Parameters<typeof aiReadOf>[0]): AiSplit | null => splitAiRead(aiReadOf(doc));
 
-/** Red flags first, then orange; info flags are not shown. Pure. */
-export const worryFlags = (doc: Pick<ProofDoc, 'flags'>) =>
-   (doc.flags ?? [])
+/** A payslip's take-home pay found in one of their histories (the reader's salary_landed flag), each one once, oldest first. */
+export type LandedPay = { net: number; date: string; where: string };
+export function landedPays(docs: Array<Pick<ProofDoc, 'flags' | 'verdict'>>): LandedPay[] {
+   const out = new Map<string, LandedPay>();
+   for (const d of docs) {
+      if (d.verdict === 'resend') continue;
+      for (const f of d.flags ?? []) {
+         const m = f.code === 'salary_landed' ? /net pay ([\d.]+) landed on (\d{4}-\d{2}-\d{2}) in (.+?)\s*✅?$/.exec(f.detail) : null;
+         if (m && Number(m[1]) > 0) out.set(`${m[1]}|${m[2]}`, { net: Number(m[1]), date: m[2], where: m[3].replace(/\s*\(.*$/, '') });
+      }
+   }
+   return [...out.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+const hasFlag = (doc: Pick<ProofDoc, 'flags'>, code: string) => (doc.flags ?? []).some((f) => f.code === code);
+
+/**
+ * A payslip whose sum didn't work because the AI misread a number: another send of the same payslip (same total pay,
+ * same deductions) was read and does add up. That send, else null. Shown only: the row keeps its flags. Pure.
+ */
+export function readRightIn<D extends Pick<ProofDoc, 'id' | 'doc_type' | 'flags' | 'extracted' | 'created_at'>>(doc: D, docs: D[]): D | null {
+   if (doc.doc_type !== 'payslip' || !hasFlag(doc, 'payslip_math')) return null;
+   const slipOf = (d: D) => obj(obj(d.extracted).payslip);
+   const gross = num(slipOf(doc).gross_pay);
+   const deductions = num(slipOf(doc).total_deductions);
+   if (gross == null || deductions == null) return null;
+   return (
+      docs.find((o) => {
+         const s = slipOf(o);
+         return o.id !== doc.id && num(s.gross_pay) === gross && num(s.total_deductions) === deductions && num(s.net_pay) != null && !hasFlag(o, 'payslip_math');
+      }) ?? null
+   );
+}
+
+/**
+ * Red flags first, then orange; info flags are not shown. "No regular pay" is left out on a history where their
+ * payslip's pay was found landing (`landed`, landedPays): the two lines said the opposite of each other. Pure.
+ */
+export const worryFlags = (doc: Pick<ProofDoc, 'flags'> & { extracted?: ProofDoc['extracted'] }, landed: LandedPay[] = []) => {
+   const transactions = obj(doc.extracted).transactions;
+   const payHere =
+      hasFlag(doc, 'salary_landed') ||
+      (Array.isArray(transactions) &&
+         transactions.map(obj).some((t) => landed.some((l) => Math.abs((num(t.amount) ?? 0) - l.net) <= 1 && t.date === l.date)));
+   return (doc.flags ?? [])
       .filter((f) => f.severity === 'red' || f.severity === 'orange')
+      .filter((f) => !payHere || !(f.code === 'no_regular_income' || (f.code === 'story_mismatch' && /shows no regular pay\.?$/i.test(f.detail))))
       .sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'red' ? -1 : 1));
+};
 
 /** Where a send came from: photos the Page got on Messenger are saved as <user>/messenger-…; the rest came from the website. Pure. */
 export const sourceOf = (files: ProofDoc['files']): 'Messenger' | 'website' | null =>

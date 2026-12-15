@@ -55,13 +55,30 @@ export const MAX_ITEMS = 10;
 /** A short random id for a custom item. */
 export const customItemId = (kind: ProofItemKind) => `${kind === 'proof' ? 'p' : 'q'}_${Math.random().toString(36).slice(2, 8)}`;
 
+/** A bill or proof of address: we ask whose name is on it. Pure. */
+export const asksWhoseName = (item: ProofItem) =>
+   item.kind === 'proof' && (['address', 'cf_bills', 'papers_bill'].includes(item.id) || /\bbill\b|proof of address/i.test(item.label));
+/** Saved as the note under the bill; the team's check reads these words (edge proofChecks.ts billNotes). */
+export const BILL_MINE = 'My name is on it';
+export const BILL_OTHER = 'Name on it: ';
+/** What they told us about the name on a bill: theirs, someone else's (and who), or nothing yet. Pure. */
+export const nameOnBill = (text: string | undefined): { whose: 'mine' | 'other' | null; who: string } => {
+   const t = text ?? '';
+   if (t.startsWith(BILL_MINE)) return { whose: 'mine', who: '' };
+   if (t.startsWith(BILL_OTHER.trim())) return { whose: 'other', who: t.slice(BILL_OTHER.trim().length).trimStart() };
+   return { whose: null, who: '' };
+};
+
 /** What's still missing before they can press Send — one line per item, empty = ready. Pure. */
 export const missingItems = (items: ProofItem[], answers: ProofAnswers, fileCounts: Record<string, number>) =>
    items.filter((item) => {
       const a = answers[item.id] ?? {};
       if (item.kind === 'question') return !a.text?.trim();
       if (a.missing) return !a.text?.trim();
-      return !(fileCounts[item.id] > 0);
+      if (!(fileCounts[item.id] > 0)) return true;
+      if (!asksWhoseName(item)) return false;
+      const { whose, who } = nameOnBill(a.text);
+      return whose === null || (whose === 'other' && !who.trim());
    });
 
 export const proofLink = (token: string) => `https://moodeng.app/proof/${token}`;
@@ -92,3 +109,18 @@ export const openProofLinkStatus = (r: OpenProofLink) =>
       r.opened_at ? `opened ${bkk(r.opened_at)}` : 'not opened yet',
       `works until ${bkk(r.expires_at)}`
    ].join(' · ');
+
+/**
+ * The note "Ask again" starts with: every open question our checks wrote (the exact account and dates, whose bill it
+ * is…), as many as fit. The team reads it, can change it, and sends it. Empty = nothing to ask. Pure.
+ */
+export const askAgainNote = (checks: Array<{ ask?: string }> | null | undefined, max = 500): string => {
+   const asks = [...new Set((checks ?? []).map((c) => c.ask?.trim()).filter((a): a is string => Boolean(a)))];
+   const many = asks.length > 1;
+   let out = '';
+   asks.forEach((ask, i) => {
+      const next = `${out}${out ? '\n' : ''}${many ? `${i + 1}. ` : ''}${ask}`;
+      if (next.length <= max) out = next;
+   });
+   return out;
+};

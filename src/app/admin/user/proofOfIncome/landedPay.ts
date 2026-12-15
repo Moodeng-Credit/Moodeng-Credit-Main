@@ -1,12 +1,15 @@
 import type { AdminIncomeDocument } from '@/app/admin/adminSupabase';
 import { HISTORY_TYPES } from '@/app/admin/scorecard/incomePicture';
 import { claimedIncome } from '@/app/admin/truthFunnelModel';
+import { landedPays, type ProofDoc, readRightIn } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import { AGREE_SHARE, docMeaningOf, type IncomeDoc, pesos } from '@/lib/evidence/docMeaning';
 import { type IncomePart, type IncomeView, isPayLine } from '@/lib/evidence/teamView';
 
-// Two things the shared income read (teamView.ts incomeParts) cannot see, added for the "Proof of income" section only:
+// Three things the shared income read (teamView.ts incomeParts) cannot see, added for the "Proof of income" section only:
 //   - a deposit whose own line says payroll or salary. The read's monthly pay needs a deposit that REPEATS, so a short
 //     history with one payroll line had nothing to compare with the paper ("can't be compared yet").
+//   - a payslip's own take-home pay found landing on payday (the reader's salary_landed flag, incomeDocs.ts salaryCheck).
+//     Monthly averages could still differ, and step 4 then said the numbers don't agree.
 //   - the income band they picked on their profile (users.monthly_income holds a code such as "200_400", not a number).
 // Team only and shown only: the scorecard, scores, limits and decisions keep their own reads. Pure: no I/O, no clock.
 
@@ -119,4 +122,20 @@ export function withPayrollLanding(view: IncomeView, docs: LandedDoc[]): IncomeV
       strength: { ...view.strength, gap: facts },
       parts: replacePart(view.parts, 'adds_up', { ok: false, text: facts })
    };
+}
+
+/**
+ * Step 4 from the payslip itself: its take-home pay was found in their history around payday, so the paper and the
+ * money do agree. A payslip whose sum is off, and that was not read right in another send, stays the thing to look at. Pure.
+ */
+export function withPayslipLanding(view: IncomeView, docs: ProofDoc[]): IncomeView {
+   const addsUp = view.parts.find((p) => p.key === 'adds_up');
+   if (addsUp?.ok || !['says_and_lands', 'agrees'].includes(view.strength.level)) return view;
+   const found = landedPays(docs);
+   if (!found.length) return view;
+   if (docs.some((d) => d.verdict !== 'resend' && d.flags?.some((f) => f.code === 'payslip_math') && !readRightIn(d, docs))) return view;
+   const where = [...new Set(found.map((f) => f.where))];
+   const each = found.map((f) => `${pesos(f.net)} on ${dayMonth(f.date)}${where.length > 1 ? ` in ${f.where}` : ''}`).join(' and ');
+   const text = `The take-home pay on the payslip${found.length > 1 ? 's' : ''} landed${where.length === 1 ? ` in ${where[0]}` : ''}: ${each}`;
+   return { ...view, strength: { ...view.strength, level: 'agrees', gap: null }, parts: replacePart(view.parts, 'adds_up', { ok: true, text }) };
 }

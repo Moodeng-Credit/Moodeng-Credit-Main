@@ -3,7 +3,7 @@
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { toFollowupRead } from './callFollowups.ts';
-import { type CopiedPay, paydayChecks, type PayHistory, payslipOff, sumChecks, toCopiedPapers } from './proofChecks.ts';
+import { billNotes, type CopiedPay, paydayChecks, type PayHistory, payslipOff, sumChecks, toCopiedPapers } from './proofChecks.ts';
 
 const raw = (o: Record<string, unknown> = {}) => ({
    employer: 'Acme', currency: 'PHP', period_start: '2026-11-16', period_end: '2026-11-30', pay_date: '2026-11-30', paid_to: 'MariBank',
@@ -18,7 +18,7 @@ const bank = (o: Partial<PayHistory> = {}): PayHistory => ({
 Deno.test('two payslips stay two, the same one sent twice counts once, junk is left out', () => {
    const c = toCopiedPapers({ payslips: [raw(), raw(), raw({ period_start: '2026-12-01', period_end: '2026-12-15', net_pay: '18,500.50' }), raw({ net_pay: null }), 'x'] });
    assertEquals(c.payslips.map((p) => p.slip.net_pay), [17000, 18500.5]);
-   assertEquals(toCopiedPapers(null), { payslips: [], histories: [] });
+   assertEquals(toCopiedPapers(null), { payslips: [], histories: [], bills: [] });
    assertEquals(toCopiedPapers({ histories: [{ money_in: [{ date: 'Nov 3', amount: 5 }, { date: '2026-11-03', amount: -5 }] }] }).histories[0].money_in, []);
 });
 
@@ -57,6 +57,35 @@ Deno.test('a statement that stops on payday proves nothing: it says which one to
    assertEquals(out.length, 1);
    assertStringIncludes(out[0].text, 'Our MariBank statement stops on 30 Nov. Ask for MariBank, 30 Nov to 15 Dec.');
    assert(!/not in their/.test(out[0].text));
+   assertEquals(
+      out[0].ask,
+      'Please send your MariBank history, from 30 Nov until today. It should show your pay arriving. If you were paid in cash, tell us.'
+   );
+});
+
+Deno.test('every problem comes with the words to ask them', () => {
+   const bad = one({ gross_pay: 25000 });
+   assertStringIncludes(sumChecks([bad], [bad])[0].ask ?? '', 'your payslip for 16 Nov to 30 Nov');
+   const [no] = paydayChecks([one()], [bank()], '2026-12-15');
+   assertStringIncludes(no.ask ?? '', "We can't find your ₱17,000 pay from 30 Nov in the MariBank history");
+   for (const c of [...sumChecks([one()], null), ...paydayChecks([one()], [bank({ money_in: [{ date: '2026-12-01', amount: 17000 }] })], '2026-12-15')])
+      assertEquals(c.ask, undefined);
+});
+
+Deno.test("a bill in someone else's name: pointed out with who it is, or the question to ask; never a warning", () => {
+   const bills = toCopiedPapers({ bills: [{ kind: 'Electric bill', name: 'REYES, MARIA C.', file: 2 }, { kind: 'bill', name: null }] }).bills;
+   assertEquals(bills.length, 1);
+   const [asked] = billNotes(bills, 'Juan Santos Reyes', () => null);
+   assertEquals(asked.tone, 'note');
+   assertStringIncludes(asked.text, 'maybe family');
+   assertEquals(asked.ask, 'Your electric bill has the name REYES, MARIA C. on it. Who is that, and how are you related?');
+   const [told] = billNotes(bills, 'Juan Santos Reyes', (f) => (f === 2 ? 'Name on it: Maria Reyes, my mother' : null));
+   assertEquals(told.ask, undefined);
+   assertStringIncludes(told.text, 'They say: “Maria Reyes, my mother”');
+   assertStringIncludes(billNotes(bills, 'Juan Santos Reyes', () => 'My name is on it')[0].text, 'They said it is their own name');
+   // Their own name, in any order; and no name on file to compare with.
+   assertEquals(billNotes([{ kind: 'bill', name: 'Reyes, Juan S.', file: 1 }], 'Juan Santos Reyes', () => null), []);
+   assertEquals(billNotes(bills, null, () => null), []);
 });
 
 Deno.test('a GCash history says nothing about pay that goes to a bank', () => {

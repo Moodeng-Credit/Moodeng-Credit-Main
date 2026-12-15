@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import { type LandedDoc, payrollLines, withPayrollLanding, withProfileBand } from '@/app/admin/user/proofOfIncome/landedPay';
-import { missingAsks, steps, strengthPill } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
+import { type LandedDoc, payrollLines, withPayrollLanding, withPayslipLanding, withProfileBand } from '@/app/admin/user/proofOfIncome/landedPay';
+import { landedPays, missingAsks, type ProofDoc, readRightIn, steps, strengthPill, worryFlags } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import { incomeParts, type IncomeView } from '@/lib/evidence/teamView';
 
 // Invented names and figures only.
@@ -89,5 +89,49 @@ describe('wording and the said step', () => {
          word: 'Nearly',
          note: 'paper and money landing agree, but they have not said what they earn'
       });
+   });
+});
+
+describe('withPayslipLanding', () => {
+   const flag = (code: string, severity: 'red' | 'orange' | 'info', detail: string) => ({ code, severity, detail });
+   const doc = (id: string, over: Record<string, unknown> = {}) =>
+      ({ id, created_at: AT, status: 'done', doc_type: 'bank_statement', verdict: 'needs_review', score: 50, files: [], flags: [], ...over }) as unknown as ProofDoc;
+   const LANDED = flag('salary_landed', 'info', 'Payslip net pay 18500.5 landed on 2026-12-10 in ABC (Sample Bank) ✅');
+   const slip = (id: string, net: number, flags: unknown[] = []) =>
+      doc(id, { doc_type: 'payslip', flags, extracted: { payslip: { gross_pay: 22_000, total_deductions: 3_500, net_pay: net } } });
+   const BAD = flag('payslip_math', 'red', 'The sum is off');
+
+   it('pay found landing settles step 4', () => {
+      const v = withPayslipLanding(base(40_000, 18_500), [doc('a', { flags: [LANDED] })]);
+      expect(step4(v)).toMatchObject({ status: 'done', text: 'The take-home pay on the payslip landed in ABC: ₱18,501 on 10 Dec' });
+      expect(missingAsks(v.parts, v.strength).join()).not.toContain('40,000');
+   });
+   it('a payslip that does not add up keeps step 4 open, unless it was read right in another send', () => {
+      const v = base(40_000, 18_500);
+      const wrong = slip('w', 185_000, [BAD]);
+      const bank = doc('a', { flags: [LANDED] });
+      expect(withPayslipLanding(v, [bank, wrong])).toBe(v);
+      expect(step4(withPayslipLanding(v, [bank, wrong, slip('r', 18_500.5)]))?.status).toBe('done');
+   });
+   it('read right elsewhere needs the same gross and deductions', () => {
+      const wrong = slip('w', 185_000, [BAD]);
+      expect(readRightIn(wrong, [wrong, slip('r', 18_500)])?.id).toBe('r');
+      expect(readRightIn(wrong, [wrong, slip('r', 18_400, [BAD])])).toBeNull();
+      expect(readRightIn(slip('r', 18_500), [wrong])).toBeNull();
+   });
+   it('nothing landed: the view is untouched', () => {
+      const v = base(40_000, 18_500);
+      expect(withPayslipLanding(v, [doc('a')])).toBe(v);
+   });
+   it('"no regular pay" is not shown next to pay that landed', () => {
+      const no = flag('no_regular_income', 'orange', 'No deposit that looks like regular pay.');
+      const story = flag('story_mismatch', 'orange', "Doesn't fit across their answers: Says full-time income, bank shows no regular pay");
+      const other = flag('story_mismatch', 'orange', "Doesn't fit across their answers: Two different employers");
+      const withPay = doc('a', { flags: [LANDED, no, story, other] });
+      expect(worryFlags(withPay).map((f) => f.detail)).toEqual([other.detail]);
+      const landed = landedPays([withPay]);
+      const same = doc('b', { flags: [no], extracted: { transactions: [{ date: '2026-12-10', amount: 18_500.5, description: 'CREDIT' }] } });
+      expect(worryFlags(same, landed)).toEqual([]);
+      expect(worryFlags(doc('c', { flags: [no] }), landed)).toHaveLength(1);
    });
 });

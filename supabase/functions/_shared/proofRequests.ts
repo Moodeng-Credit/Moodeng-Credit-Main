@@ -228,6 +228,7 @@ export const recheckProof = async (supabase: SupabaseClient, id: string, opts: {
             isLocked(bytes) ? await openedPdf(supabase, { bucket: 'proof-requests', path, userId: row.user_id, source: 'proof_request', sourceId: row.id, bytes }) : bytes,
          stillLocked: async (files) => `🔒 Locked with a password: ${files.map((f) => f.name).join(', ')}.`,
          histories: () => historiesOnFile(supabase, row.user_id),
+         theirName: () => loadAccountHolderName(supabase, row.user_id),
          copied: (papers) => (copied = papers)
       }
    );
@@ -264,7 +265,8 @@ const postFollowupRead = async (
                   : bytes,
             stillLocked: async (files) =>
                `🔒 Locked with a password: ${files.map((f) => f.name).join(', ')}. ${await askPdfPassword(supabase, row.user_id, 'proof-requests', files.map((f) => f.path))}`,
-            histories: () => historiesOnFile(supabase, row.user_id)
+            histories: () => historiesOnFile(supabase, row.user_id),
+            theirName: () => loadAccountHolderName(supabase, row.user_id)
          }
       );
       if (!read) {

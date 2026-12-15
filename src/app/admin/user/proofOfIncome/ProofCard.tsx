@@ -12,7 +12,9 @@ import {
    type Help,
    type HelpLevel,
    helpOf,
+   type LandedPay,
    paperLines,
+   readRightIn,
    ROLE_TAG,
    roleTag,
    slipLine,
@@ -118,24 +120,32 @@ export function DocCard({
    doc,
    again,
    metrics,
-   loans
+   loans,
+   all,
+   landed
 }: {
    doc: AdminIncomeDocument;
    again: AdminIncomeDocument[];
    metrics: Record<string, unknown> | null;
    loans: ProofLoan[];
+   /** Their other sends: a payslip read wrong here may have been read right in another one. */
+   all: AdminIncomeDocument[];
+   /** Payslip pay found landing in their histories (landedPays). */
+   landed: LandedPay[];
 }) {
    const [open, setOpen] = useState(false);
    const help = helpOf(doc, metrics);
    const role = roleTag(doc, metrics);
-   const ai = aiSplitOf(doc);
-   const flags = worryFlags(doc);
-   const ask = aiAskOf(doc);
+   // Read wrong here and right in another send: what the AI said about the wrong number is not shown.
+   const right = readRightIn(doc, all);
+   const ai = right ? null : aiSplitOf(doc);
+   const flags = right ? [] : worryFlags(doc, landed);
+   const ask = right ? null : aiAskOf(doc);
    const contact = contactOf(doc);
    const loan = loanForSend(doc, loans);
    const source = sourceOf(doc.files);
    const meaning = doc.doc_type ? docMeaningOf(doc.doc_type) : null;
-   const facts = [...factsOf(doc, metrics), `sent ${bkkShort(doc.created_at)}`, ...(source ? [`on ${source}`] : [])];
+   const facts = [...(right ? [] : factsOf(doc, metrics)), `sent ${bkkShort(doc.created_at)}`, ...(source ? [`on ${source}`] : [])];
    // A pay paper found among the pages of this (history) send: shown, and a second "Says the pay" chip when usable.
    // A pay paper sent alone (the send IS the paper): its own title, "Says the pay" and "No score".
    const papers = paperLines(metrics, role?.role === 'says' && doc.doc_type === 'other');
@@ -174,6 +184,11 @@ export function DocCard({
                   : null}
                {loan && again.length ? ' · ' : null}
                {again.length ? `Sent again ${again.map((a) => bkkShort(a.created_at)).join(', ')} (same file, not read again)` : null}
+            </p>
+         ) : null}
+         {right ? (
+            <p className="text-sm text-[#a89bb8]">
+               The AI misread a number on this one. The same payslip sent {bkkShort(right.created_at)} was read right and adds up: use that one.
             </p>
          ) : null}
          {ai || flags.length ? (

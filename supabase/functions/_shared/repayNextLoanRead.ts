@@ -2,6 +2,7 @@ import { sendTelegramMessage } from './telegram.ts';
 import { alertDeepSeekFailure } from './deepseekAlert.ts';
 import { withToday } from './aiToday.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
+import { deepWithoutPasswords } from './pdfPasswordShape.ts';
 
 // "Ready for a bigger loan?" read, posted as a reply under each "✅ Loan repaid" card in the team
 // Telegram group. DeepSeek gets the borrower's call sheet (+ the Zoom summary if there is one), their
@@ -317,7 +318,7 @@ export const postRepayNextLoanRead = async (
          `ONBOARDING: ${ctx.onboarding}`,
          `LOAN HISTORY (oldest first): ${JSON.stringify(ctx.history)}`,
          `SIGN-UP FORM: ${JSON.stringify(ctx.user)}`,
-         `HOST CALL SHEET: ${ctx.sheet ? JSON.stringify(ctx.sheet) : 'none'}`,
+         `HOST CALL SHEET: ${ctx.sheet ? JSON.stringify(deepWithoutPasswords(ctx.sheet)) : 'none'}`,
          `ZOOM CALL SUMMARY: ${ctx.transcript ? JSON.stringify(ctx.transcript) : 'none'}`,
          `PROOF OF INCOME: ${ctx.doc ? JSON.stringify(ctx.doc) : 'none'}`,
          `SAME REFERRAL CODE: ${s ? JSON.stringify(s) : 'no referral code'}`,

@@ -1,5 +1,6 @@
 import { withToday } from './aiToday.ts';
 import { loadIncomeDefinitions, withTeamIncomeDefinitions } from './incomeDefinitions.ts';
+import { deepWithoutPasswords } from './pdfPasswordShape.ts';
 // Call brief: everything we already know about a borrower, boiled down for the host to read back in the
 // first minute of the call ("So you're an admin assistant, paid end of month — right?")
 // instead of reading the whole profile. Made once per person on demand and saved (call_briefs); the
@@ -219,7 +220,7 @@ export const makeCallBrief = async (svc: SupabaseClient, userId: string): Promis
       ['THEIR FIRST LOAN WILL BE (US dollars, set by us)', !ladderError && !hasLoan && firstLoan > 0 ? { first_loan_usd: firstLoan } : null]
    ]
       .filter(([, value]) => value && (!Array.isArray(value) || value.length))
-      .map(([title, value]) => `${title}:\n${JSON.stringify(lean(value), null, 1)}`)
+      .map(([title, value]) => `${title}:\n${JSON.stringify(deepWithoutPasswords(lean(value)), null, 1)}`)
       .join('\n\n')
       .slice(0, MAX_INPUT_CHARS);
 
