@@ -16,6 +16,8 @@
 //   holdIfLinkedToNew          linked to a borrower who is still NEW (has a loan, no strong record) → on hold,
 //                              no call booking, until that record is strong (linkedHold.ts, 2026-12-02). Also held:
 //                              linked to someone turned down for sending no papers, until the team decides.
+//   tellHousehold              lives with, or named, anyone else on Moodeng → 🏠 once to the admin chat. Informs only
+//                              (householdLinks.ts, 2026-12-15).
 //
 // Strong = a person-level link (same Facebook, same Facebook profile, same wallet, ID check: same person /
 // same document), OR a household link (WhatsApp, home internet, device, payout address, address) AND the
@@ -29,6 +31,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { blockForGood, blockRows } from './blockForGood.ts';
 import { REJECT_LABEL } from './callStrikes.ts';
+import { tellHousehold } from './householdLinks.ts';
 import { getAdminChatId, rejectUser } from './loanAccess.ts';
 import { holdIfLinkedToNew, type HoldResult, releaseLinkedHolds } from './linkedHold.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -450,6 +453,7 @@ export async function linkedSweep(svc: SupabaseClient, opts: { dry?: boolean } =
    const rejected: LinkedRejectResult[] = [];
    const held: HoldResult[] = [];
    const blocked: LinkedBlockResult[] = [];
+   const household: Array<{ user: string; lines: string[] }> = [];
    for (const u of (fresh ?? []) as Array<{ id: string; username: string | null; display_name: string | null }>) {
       // Same person as a bad account → rejected. Checked every time (a WhatsApp or Facebook added after
       // the ⚠️ can make the evidence strong later); autoRejectLinked itself never acts twice.
@@ -476,7 +480,14 @@ export async function linkedSweep(svc: SupabaseClient, opts: { dry?: boolean } =
          continue;
       }
       const bad = links.filter((a) => a.bad);
-      if (!bad.length) continue;
+      if (!bad.length) {
+         // Nothing wrong with the link: the team still hears who they live with, once (householdLinks.ts).
+         if (!hold && (opts.dry || chat)) {
+            const home = await tellHousehold(svc, u, { dry: opts.dry, send: (text) => sendTelegramMessage(chat as string, text, { aboutUserIds: [u.id] }) });
+            if (home) household.push(home);
+         }
+         continue;
+      }
       const who = u.username ? `@${u.username}` : (u.display_name ?? u.id.slice(0, 8));
       found.push({ user: who, links: bad.map(linkedLine) });
       if (opts.dry) continue;
@@ -513,7 +524,7 @@ export async function linkedSweep(svc: SupabaseClient, opts: { dry?: boolean } =
    }
    const autoBlocked = await alertAutoBlocked(svc, since, opts.dry ? null : chat, !!opts.dry);
    const holdsLifted = await releaseLinkedHolds(svc, opts);
-   return { ok: true, checked: (fresh ?? []).length, rejected, blocked, held, holdsLifted, flagged: found, autoBlocked };
+   return { ok: true, checked: (fresh ?? []).length, rejected, blocked, held, holdsLifted, flagged: found, household, autoBlocked };
 }
 
 /**
