@@ -34,6 +34,7 @@ import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions } from './in
 import { loadIntakeSettings, toIntakeRead } from './intakeRead.ts';
 import { addDays, coverageOf, type Coverage, fileRange, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, type Range, thinStatement } from './statementCoverage.ts';
 import { gamblingInLines, pdfLines, scannedPdfNames } from './statementGambling.ts';
+import { noteLockedPdfsLater } from './lockedPdfs.ts';
 import { passwordCandidates, providerOf, typedMatchesSurname } from './statementPasswords.ts';
 import { scanFacts } from './scanFacts.ts';
 
@@ -84,6 +85,8 @@ export type StatementDeps = {
    loadStatement: (id: string) => Promise<StatementRowLite | null>;
    openPreScreening: (userId: string) => Promise<{ id: string; token: string } | null>;
    download: (bucket: 'income-docs' | 'pre-screenings', path: string) => Promise<{ mime: string; bytes: Uint8Array<ArrayBuffer> } | null>;
+   /** A locked PDF, opened or not (lockedPdfs.ts): remembered, and a copy without the password saved, in the background. */
+   locked?: (f: { userId: string; statementId: string; bucket: 'income-docs' | 'pre-screenings'; path: string; bytes: Uint8Array; password: string | null; typed: boolean }) => void;
    /** Opens a PDF with (or without) a password. Never throws, never logs the password. */
    openPdf: (bytes: Uint8Array<ArrayBuffer>, password?: string) => Promise<OpenResult>;
    /** opts.scan: the document_scans setting is on (the reader also gets incomeDocs.SCAN_NOTE). */
@@ -252,6 +255,11 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
                      base.pages = o.pages;
                      break;
                   }
+               }
+               try {
+                  deps.locked?.({ userId, statementId: id, bucket: buckets[i] as 'income-docs' | 'pre-screenings', path, bytes: got.bytes, password, typed: password !== null && password === typed });
+               } catch {
+                  // never fails the read
                }
                if (password === null) {
                   unlock = unlock ?? 'failed';
@@ -457,6 +465,14 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
       return { mime: file.data.type, bytes: new Uint8Array(await file.data.arrayBuffer()) };
    },
    openPdf: openPdfWithUnpdf,
+   locked: (f) =>
+      noteLockedPdfsLater(svc, [
+         {
+            file: { bucket: f.bucket, path: f.path, userId: f.userId, source: 'statement', sourceId: f.statementId, bytes: f.bytes },
+            password: f.password,
+            how: f.password === null ? null : f.typed ? 'typed' : 'standard'
+         }
+      ]),
    read: async (file, password, opts) => {
       if (!apiKey) throw new Error('no reader key');
       // income_definitions (incomeDefinitions.ts): from the settings query above, already on its way.

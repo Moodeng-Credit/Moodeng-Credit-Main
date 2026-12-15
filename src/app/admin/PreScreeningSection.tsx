@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 /**
@@ -172,7 +173,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
 
    const play = useCallback(async (path: string) => {
       try {
-         const { data, error: urlError } = await getSupabaseBrowserClient().storage.from('pre-screenings').createSignedUrl(path, 600);
+         const { data, error: urlError } = await getSupabaseBrowserClient().storage.from('pre-screenings').createSignedUrl(await openPdfCopy('pre-screenings', path), 600);
          if (urlError || !data?.signedUrl) throw urlError ?? new Error('No link');
          setClips((prev) => ({ ...prev, [path]: data.signedUrl }));
       } catch (err) {

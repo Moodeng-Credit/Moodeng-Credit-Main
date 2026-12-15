@@ -24,7 +24,7 @@ import { MESSENGER_CHAT_URL } from './whatsappFirst.ts';
 
 const DAY = 86_400_000;
 /** How long a PDF / photo they send in the chat is taken as their proof. */
-const INTAKE_DAYS = 3;
+export const INTAKE_DAYS = 3;
 /** How long what they type is copied under the card (a password, "I don't know it"…). */
 export const REPLY_WINDOW_MS = 2 * DAY;
 
@@ -217,7 +217,7 @@ export const looksLikePassword = (text: string) => {
    return (/\p{L}/u.test(t) && /\d/.test(t)) || /^\d{8}$/.test(t);
 };
 
-const WORKED: Record<Lang, (first: string) => string> = {
+export const WORKED: Record<Lang, (first: string) => string> = {
    en: (f) => `Thank you ${f}! 🔓 That password worked, we can read your PDF now.`,
    fil: (f) => `Salamat ${f}! 🔓 Gumana ang password, nabasa na namin ang PDF mo.`,
    id: (f) => `Terima kasih ${f}! 🔓 Passwordnya berhasil, PDF-mu sudah bisa kami baca.`

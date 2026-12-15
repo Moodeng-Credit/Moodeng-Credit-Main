@@ -1,6 +1,7 @@
 import { extractText, getDocumentProxy } from 'npm:unpdf@1.8.1';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine, withTypedPassword } from './pdfUnlock.ts';
+import { chatPasswords, noteLockedPdfsLater } from './lockedPdfs.ts';
+import { loadPasswordAccount, opensWith, unlockLockedPdfs, unlockTeamLine, withTypedPassword } from './pdfUnlock.ts';
 
 import { postDiscord } from './discord.ts';
 import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
@@ -3376,6 +3377,29 @@ export const analyseIncomeDocument = async (
       const opened = await unlockLockedPdfs(lockedFiles, () => true, await loadPasswordAccount(supabase, row.user_id), 'unknown');
       // The password they typed on /documents opens what the published rules did not.
       const all = await withTypedPassword(lockedFiles, opened.passwords, opts.typedPassword);
+      // Then one they already sent in the Messenger chat (lockedPdfs.ts): nobody asks twice.
+      if (all.stillLocked) {
+         const sent = await chatPasswords(supabase, row.user_id);
+         for (const f of lockedFiles) {
+            if (all.passwords[f.name]) continue;
+            for (const pw of sent) {
+               if (!(await opensWith(f.bytes, pw))) continue;
+               all.passwords[f.name] = pw;
+               all.stillLocked--;
+               all.typedOpened = true;
+               break;
+            }
+         }
+      }
+      // Every locked file is remembered; an opened one gets a copy the team opens without a password.
+      noteLockedPdfsLater(
+         supabase,
+         lockedFiles.map((f) => ({
+            file: { bucket: 'income-docs' as const, path: pathOf.get(f.bytes) ?? f.name, userId: row.user_id, source: 'income_doc' as const, sourceId: id, bytes: f.bytes },
+            password: all.passwords[f.name] ?? null,
+            how: all.passwords[f.name] ? (opened.passwords[f.name] ? ('standard' as const) : ('typed' as const)) : null
+         }))
+      );
       for (const f of lockedFiles) {
          const pw = all.passwords[f.name];
          if (!pw) continue;

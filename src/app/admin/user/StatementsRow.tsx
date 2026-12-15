@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { incomeDocumentUrl } from '@/app/admin/adminSupabase';
+import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // "Statements" on /admin/user/:id (statement step, spec 3.11 update): every 30-day history the borrower gave,
@@ -73,7 +74,7 @@ const openFile = async (path: string) => {
    const url =
       bucket === 'income-docs'
          ? await incomeDocumentUrl(path)
-         : ((await getSupabaseBrowserClient().storage.from(bucket).createSignedUrl(path, 600)).data?.signedUrl ?? null);
+         : ((await getSupabaseBrowserClient().storage.from(bucket).createSignedUrl(await openPdfCopy('pre-screenings', path), 600)).data?.signedUrl ?? null);
    if (url) window.open(url, '_blank', 'noopener,noreferrer');
 };
 

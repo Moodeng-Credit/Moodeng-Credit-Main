@@ -6,6 +6,8 @@ import { postStatementCard } from '../_shared/statementCard.ts';
 import { statementBench } from '../_shared/statementRead.ts';
 import { ackUnaskedProof, analyseIncomeDocument, backfillBorrowerQuestions, notifyIncomeDecision, payslipMonthDry, recheckIncomeNamesAfterId, reviewWithAnswers } from '../_shared/incomeDocs.ts';
 import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
+import { tryChatPassword } from '../_shared/lockedPdfChat.ts';
+import { openStoredPdfs } from '../_shared/lockedPdfs.ts';
 import { gapsForPreScreening } from '../_shared/proofGaps.ts';
 import { readPrescreenPayslips } from '../_shared/prescreenPayslip.ts';
 import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
@@ -19,7 +21,7 @@ import { applyPreScreeningDecision } from '../_shared/preScreeningDecision.ts';
 import { readCoeBackfill, readCoeFor } from '../_shared/coeSalary.ts';
 import { payPapersFor } from '../_shared/incomeDocPapers.ts';
 import { postBackOnBoard, postFundAnyway, runProofGuard } from '../_shared/proofGuard.ts';
-import { pingProofRequest, sendProofRequest } from '../_shared/proofRequests.ts';
+import { pingProofRequest, sendProofRequest, rereadProof } from '../_shared/proofRequests.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { streetKey } from './address.ts';
 
@@ -349,6 +351,8 @@ serve(async (req) => {
       prescreen_daily?: boolean;
       prescreen_followup_read?: string;
       pdf_password_try?: string;
+      pdf_password_user?: string;
+      pdf_open_stored?: string;
       text?: string;
       linked_sweep?: boolean;
       dup_account?: number | string;
@@ -411,6 +415,21 @@ serve(async (req) => {
       if (!UUID_RE.test(body.pdf_password_try)) return jsonResponse({ error: 'bad id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await tryPdfPassword(svc, body.pdf_password_try, String(body.text ?? '')));
+   }
+   // A password typed in the chat, asked or not, tried on every locked PDF of theirs that waits (lockedPdfChat.ts).
+   if (typeof body.pdf_password_user === 'string') {
+      if (!UUID_RE.test(body.pdf_password_user)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await tryChatPassword(svc, body.pdf_password_user, String(body.text ?? ''), { reread: (id) => rereadProof(svc, id) }, body.quiet === true));
+   }
+   // One person's PDFs sent before lockedPdfs.ts existed: {"pdf_open_stored": "<user id>"}. Opens what the published
+   // rule or a password from their chat opens, saves the copies, reads an opened proof link again. Messages no borrower.
+   if (typeof body.pdf_open_stored === 'string') {
+      if (!UUID_RE.test(body.pdf_open_stored)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const done = await openStoredPdfs(svc, body.pdf_open_stored);
+      for (const id of done.proofs) await rereadProof(svc, id);
+      return jsonResponse({ ...done });
    }
    // What exactly is missing from one pre-screening's proof (proofGaps.ts), read-only: {"proof_gaps": "<id>"}.
    if (typeof body.proof_gaps === 'string') {

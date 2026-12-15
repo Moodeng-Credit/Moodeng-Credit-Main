@@ -2,6 +2,7 @@ import type { MoneyLoan } from '@/app/admin/adminHomeModel';
 import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
 import type { CalAvailability, CalOverride, CalSchedule } from '@/app/admin/calendarModel';
 import type { FormCheck } from '@/app/admin/callFormCheck';
+import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { DEFAULT_LOAN_TIMEZONE, getDaysUntilDueDay, getLoanTimezone, isPastDueDay } from '@/lib/loanDeadline';
 import type { OpenProofLink, ProofAnswers, ProofItem } from '@/lib/proofRequests';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
@@ -3541,7 +3542,7 @@ export async function decideIncomeDocument(id: string, decision: 'approved' | 'd
 
 /** A 10-minute link to one uploaded file (private bucket; admins can read it). */
 export async function incomeDocumentUrl(storagePath: string): Promise<string> {
-   const { data, error } = await getSupabaseBrowserClient().storage.from('income-docs').createSignedUrl(storagePath, 600);
+   const { data, error } = await getSupabaseBrowserClient().storage.from('income-docs').createSignedUrl(await openPdfCopy('income-docs', storagePath), 600);
    if (error || !data?.signedUrl) throw error ?? new Error('No link');
    return data.signedUrl;
 }
@@ -3687,7 +3688,7 @@ export async function reviewProofRequest(id: string, review: 'ok' | 'ask_again',
 }
 
 export async function proofFileUrl(storagePath: string): Promise<string> {
-   const { data, error } = await getSupabaseBrowserClient().storage.from('proof-requests').createSignedUrl(storagePath, 600);
+   const { data, error } = await getSupabaseBrowserClient().storage.from('proof-requests').createSignedUrl(await openPdfCopy('proof-requests', storagePath), 600);
    if (error || !data?.signedUrl) throw error ?? new Error('No link');
    return data.signedUrl;
 }

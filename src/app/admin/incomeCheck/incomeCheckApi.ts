@@ -7,6 +7,7 @@ import {
    toDetail,
    toListRows
 } from '@/app/admin/incomeCheck/incomeCheckModel';
+import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 type RpcError = { code?: string; message?: string } | null;
@@ -60,7 +61,7 @@ export async function fetchUserIncomeChecks(userId: string): Promise<{ rows: Raw
 
 /** A 10-minute link to one income-questions upload (private pre-screenings bucket; admins can read it). */
 export async function intakeFileUrl(path: string): Promise<string> {
-   const { data, error } = await getSupabaseBrowserClient().storage.from('pre-screenings').createSignedUrl(path, 600);
+   const { data, error } = await getSupabaseBrowserClient().storage.from('pre-screenings').createSignedUrl(await openPdfCopy('pre-screenings', path), 600);
    if (error || !data?.signedUrl) throw error ?? new Error('No link');
    return data.signedUrl;
 }
