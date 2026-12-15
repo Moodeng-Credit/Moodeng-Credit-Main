@@ -125,7 +125,7 @@ export type PictureDoc = {
    answers?: unknown;
 };
 
-const HISTORY_TYPES = new Set(['bank_statement', 'gcash_history', 'maya_history']);
+export const HISTORY_TYPES = new Set(['bank_statement', 'gcash_history', 'maya_history']);
 /** A history under this many days cannot show a pay cycle (15th and 30th). */
 export const HISTORY_ENOUGH_DAYS = 30;
 /** From this share of gross, deductions with no kinds read are worth a question (docs/deductions/UNEXPLAINED.md). */

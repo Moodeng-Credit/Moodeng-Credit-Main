@@ -9,6 +9,7 @@ import { incomeViewOf } from '@/app/admin/scorecard/scorecardModel';
 import { sharedIncomeDocs } from '@/app/admin/sharedLoads';
 import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
 import { type EvidenceStatement, withReads } from '@/app/admin/user/evidenceInput';
+import { withPayrollLanding, withProfileBand } from '@/app/admin/user/proofOfIncome/landedPay';
 import { IncomePictures, OtherMessengerSection } from '@/app/admin/user/proofOfIncome/MessengerPictures';
 import { DocCard, StatementCard } from '@/app/admin/user/proofOfIncome/ProofCard';
 import {
@@ -120,13 +121,15 @@ export function ProofOfIncomeView({ view, evidenceError, docs, docsError, dossie
    const pill = view ? strengthPill(view) : null;
    const stepList = view ? steps(view) : null;
    const read = readStatements(statements);
+   // Kept between renders: a new list would make new links for the file pictures each time.
+   const statementCards = useMemo(() => readStatements(statements).map(statementCard), [statements]);
    const asks = view ? missingAsks(view.parts, view.strength, { landsDays: landsDays(dossierDocs, read) }) : null;
    const cards = useMemo(() => proofCards(docs ?? []), [docs]);
    const metrics = useMemo(() => metricsById(docs ?? [], dossierDocs), [docs, dossierDocs]);
    // Sends and statements together, newest first.
    const items = [
       ...cards.map((card) => ({ at: card.doc.created_at, card, statement: null })),
-      ...read.map(statementCard).map((statement) => ({ at: statement.at ?? '', card: null, statement }))
+      ...statementCards.map((statement) => ({ at: statement.at ?? '', card: null, statement }))
    ].sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
    const total = items.length;
 
@@ -255,6 +258,11 @@ export default function ProofOfIncomeSection({
               : null,
       [dossier, docs, evidence, evidenceError, evidenceLoad]
    );
+   // The profile's income band, and a deposit named payroll on a history too short for a repeating one (landedPay.ts).
+   const fullView = useMemo(
+      () => (view ? withPayrollLanding(withProfileBand(view, dossier.user.monthly_income), docs ?? []) : null),
+      [view, docs, dossier.user.monthly_income]
+   );
    const messenger = useMemo(
       () =>
          files
@@ -277,7 +285,7 @@ export default function ProofOfIncomeSection({
             loans={dossier.loans}
             messenger={messenger}
             statements={evidence?.statements ?? []}
-            view={view}
+            view={docs || docsError ? fullView : null}
          />
          {filesFailed ? <p className="text-sm text-red-300">Could not load their Messenger pictures.</p> : null}
          {messenger ? <OtherMessengerSection items={messenger.other} summary={messenger.otherSummary} /> : null}

@@ -311,8 +311,19 @@ export function incomeParts(input: IncomeInput): IncomeView {
    for (const s of input.statements ?? [])
       if (s.status === 'complete' || s.status === 'partial') docs.push({ type: STATEMENT_TYPE(s.source_app), monthly_php: null });
 
-   const strength = incomeStrength(docs);
-   const line = incomeProofLine(strength);
+   const read = incomeStrength(docs);
+   // "Certificate of employment" in the sentences becomes the paper's own name when every such paper carries one.
+   const coeNames = saysNames(
+      read.says.filter((t) => t === 'coe'),
+      docs,
+      labelOf
+   ).join(', ');
+   const renamed = (s: string) =>
+      coeNames && labelOf.size
+         ? s.replace(/certificate of employment/gi, (m) => (/^C/.test(m) ? coeNames : coeNames.charAt(0).toLowerCase() + coeNames.slice(1)))
+         : s;
+   const strength: IncomeStrength = read.gap ? { ...read, gap: renamed(read.gap) } : read;
+   const line = renamed(incomeProofLine(read));
    if (strength.level === 'agrees') payFound = true;
 
    const band = a.band ? BANDS[a.band] : null;

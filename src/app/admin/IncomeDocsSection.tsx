@@ -26,7 +26,15 @@ const VERDICT_BADGE: Record<string, { label: string; className: string }> = {
    resend: { label: '↩️ Asked to resend', className: 'bg-[#3a2d4f] text-[#cfc6dd]' }
 };
 
-const CHECK_ICON: Record<string, string> = { pass: '✅', warn: '🟠', fail: '🔴', skip: '➖' };
+// ✅ = the paper shows it, ⚪ = not shown yet (supabase/functions/_shared/incomeCard.ts).
+const CHECK_ICON: Record<string, string> = { pass: '✅', warn: '🟠', fail: '🔴', skip: '⚪' };
+/** "Looks good" may not stand next to a part of the proof that is still missing. */
+const verdictBadge = (doc: AdminIncomeDocument) =>
+   doc.verdict === 'looks_good' && !doc.decision && doc.checks?.some((c) => c.status === 'skip' && (c.key === 'income' || c.key === 'recent'))
+      ? { label: '⏳ Not proven yet', className: 'bg-amber-500 text-black' }
+      : doc.verdict
+        ? VERDICT_BADGE[doc.verdict]
+        : null;
 
 const bkk = (iso: string) =>
    new Date(iso).toLocaleString('en-US', { timeZone: 'Asia/Bangkok', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -264,9 +272,9 @@ export default function IncomeDocsSection({
                               {redLabels(doc.risk, doc.flags).gambling ? (
                                  <span className="mr-2 rounded-lg bg-red-600 px-2 py-0.5 text-sm text-white">🎰 Gambling</span>
                               ) : null}
-                              {doc.verdict ? (
-                                 <span className={`mr-2 rounded-lg px-2 py-0.5 text-sm ${VERDICT_BADGE[doc.verdict].className}`}>
-                                    {VERDICT_BADGE[doc.verdict].label}
+                              {verdictBadge(doc) ? (
+                                 <span className={`mr-2 rounded-lg px-2 py-0.5 text-sm ${verdictBadge(doc)?.className}`}>
+                                    {verdictBadge(doc)?.label}
                                  </span>
                               ) : null}
                               {doc.score != null ? <span className="mr-2 rounded-lg bg-white/10 px-2 py-0.5">{doc.score}/100</span> : null}
@@ -325,7 +333,7 @@ export default function IncomeDocsSection({
                                  title={c.notes.join('\n')}
                               >
                                  {CHECK_ICON[c.status]} <b>{c.label}</b>
-                                 {c.status === 'skip' ? (
+                                 {c.status === 'skip' && !c.notes[0] ? (
                                     <span className="block text-xs text-[#a89bb8]">Not checked — couldn’t read it</span>
                                  ) : null}
                                  {c.status !== 'pass' && c.notes[0] ? (
@@ -383,12 +391,6 @@ export default function IncomeDocsSection({
                      ) : null}
                      {doc.ai_note ? (
                         <p className="mt-2 rounded-xl bg-white/5 px-3 py-2 text-[15px] leading-6 text-[#e8e0f2]">🤖 {doc.ai_note}</p>
-                     ) : null}
-                     {doc.repay_chance != null ? (
-                        <p className="mt-1 text-sm text-[#cfc6dd]">
-                           🎯 AI: {doc.repay_chance}% chance of repaying on time
-                           {doc.repay_reasons?.length ? ` — ${doc.repay_reasons.join('; ')}` : ''}
-                        </p>
                      ) : null}
                      {doc.questions?.length ? (
                         <div className="mt-2 flex flex-col gap-2 rounded-xl bg-white/5 px-3 py-2 text-[15px] leading-6 text-[#e8e0f2]">

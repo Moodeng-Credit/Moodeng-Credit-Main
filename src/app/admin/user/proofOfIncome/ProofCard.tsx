@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 import { Wallet } from 'lucide-react';
 
-import type { AdminIncomeDocument } from '@/app/admin/adminSupabase';
+import { type AdminIncomeDocument, incomeDocumentUrl } from '@/app/admin/adminSupabase';
 import {
    aiSplitOf,
    bkkShort,
@@ -234,14 +234,41 @@ export function DocCard({
    );
 }
 
+/** One file of a history: the link is made on the click (it lasts 10 minutes, and this page stays open for hours). */
+function OpenFile({ path, label }: { path: string; label: string }) {
+   const [failed, setFailed] = useState(false);
+   const open = async () => {
+      // Opened before the wait: a tab opened after it is blocked by the browser.
+      const tab = window.open('', '_blank');
+      try {
+         const url = await incomeDocumentUrl(path);
+         if (tab) tab.location.href = url;
+         else window.location.href = url;
+         setFailed(false);
+      } catch {
+         tab?.close();
+         setFailed(true);
+      }
+   };
+   return (
+      <button type="button" onClick={() => void open()} className="rounded-xl bg-[#34234f] px-3 py-1.5 text-sm font-black text-white">
+         {failed ? 'Could not open. Try again' : label}
+      </button>
+   );
+}
+
 export function StatementCard({ s }: { s: StatementCardModel }) {
    const tip = 'A statement counts as strong when it covers a full month (28 days or more).';
    return (
       <CardFrame
          side={
-            <span className="grid h-24 w-20 shrink-0 place-items-center rounded-xl border border-[#2a1453] bg-black/30 text-[#a89bb8]">
-               <Wallet aria-hidden="true" className="h-7 w-7" />
-            </span>
+            s.files.length ? (
+               <Thumbs files={s.files} />
+            ) : (
+               <span className="grid h-24 w-20 shrink-0 place-items-center rounded-xl border border-[#2a1453] bg-black/30 text-[#a89bb8]">
+                  <Wallet aria-hidden="true" className="h-7 w-7" />
+               </span>
+            )
          }
          title={s.title}
          tags={<Chip className={ROLE_CHIP.lands}>Shows money landing</Chip>}
@@ -251,6 +278,14 @@ export function StatementCard({ s }: { s: StatementCardModel }) {
             {[...s.facts, ...(s.at ? [`sent ${bkkShort(s.at)}`] : []), 'from the statement step'].join(' · ')}
          </p>
          {s.help.reason ? <p className="text-sm font-bold text-[#c9c2d6]">Why not stronger: {s.help.reason}.</p> : null}
+         {s.files.length ? (
+            <div className="flex flex-wrap gap-2 pt-0.5">
+               {s.files.map((f) => (
+                  <OpenFile key={f.path} path={f.path} label={f.label} />
+               ))}
+            </div>
+         ) : null}
+         {s.lock ? <p className="text-sm font-bold text-[#d9c9f5]">{s.lock}</p> : null}
       </CardFrame>
    );
 }

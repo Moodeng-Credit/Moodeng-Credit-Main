@@ -279,6 +279,23 @@ describe('statementCard', () => {
       expect(statementCard({ ...st, status: 'partial', days_covered: 13 }).help).toMatchObject({ level: 'little', reason: 'only 13 days' });
       expect(statementCard({ ...st, source_app: null }).title).toBe('Bank statement');
    });
+   it('names each file so it can be opened, and says if a locked PDF was', () => {
+      const card = statementCard({
+         ...st,
+         unlock: 'typed',
+         // 'locked' stays in the problems after the right password: opened wins.
+         problems: ['locked'],
+         files: [
+            { path: 'u/a.pdf', mime: 'application/pdf', from: '2026-12-05', to: '2026-12-11' },
+            { path: 'u/b.jpg', mime: 'image/jpeg', from: null, to: null }
+         ]
+      });
+      expect(card.files.map((f) => f.label)).toEqual(['📄 PDF · 5 Dec to 11 Dec', '🖼️ Screenshot']);
+      expect(card.lock).toContain('They gave the PDF password');
+      expect(statementCard({ ...st, unlock: 'failed' }).lock).toContain('still locked');
+      expect(statementCard({ ...st, problems: ['locked'] }).lock).toContain('still locked');
+      expect(statementCard(st)).toMatchObject({ files: [], lock: null });
+   });
 });
 
 describe('Messenger files', () => {

@@ -764,7 +764,6 @@ function Income({ d, onChanged }: { d: Dossier; onChanged: () => void }) {
                   {doc.decision ? <Pill tone={doc.decision === 'approved' ? 'good' : 'bad'}>
                         {deciderText(doc.decided_by)}: {doc.decision}
                      </Pill> : null}
-                  {doc.repay_chance != null ? <Pill>repay chance {doc.repay_chance}%</Pill> : null}
                   <span className="ml-auto text-xs text-[#a89bb8]">{bkkDate(doc.created_at)}</span>
                </div>
                {doc.ai_note ? <p className="mt-2 text-sm text-[#d9c9f5]">{doc.ai_note}</p> : null}

@@ -103,7 +103,7 @@ export async function handleCheckInReply(
          .limit(1)
          .maybeSingle();
       if (!pending) return false;
-      // A loan funded after the check-in: its "How will you cash out? 1–3" question is the newer one.
+      // A loan funded after the check-in: its "How will you cash out? 1 or 2" question is the newer one.
       const { data: funded } = await svc
          .from('loans')
          .select('funded_at')
