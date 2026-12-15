@@ -121,13 +121,15 @@ export function ProofOfIncomeView({ view, evidenceError, docs, docsError, dossie
    const pill = view ? strengthPill(view) : null;
    const stepList = view ? steps(view) : null;
    const read = readStatements(statements);
+   // Kept between renders: a new list would make new links for the file pictures each time.
+   const statementCards = useMemo(() => readStatements(statements).map(statementCard), [statements]);
    const asks = view ? missingAsks(view.parts, view.strength, { landsDays: landsDays(dossierDocs, read) }) : null;
    const cards = useMemo(() => proofCards(docs ?? []), [docs]);
    const metrics = useMemo(() => metricsById(docs ?? [], dossierDocs), [docs, dossierDocs]);
    // Sends and statements together, newest first.
    const items = [
       ...cards.map((card) => ({ at: card.doc.created_at, card, statement: null })),
-      ...read.map(statementCard).map((statement) => ({ at: statement.at ?? '', card: null, statement }))
+      ...statementCards.map((statement) => ({ at: statement.at ?? '', card: null, statement }))
    ].sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
    const total = items.length;
 

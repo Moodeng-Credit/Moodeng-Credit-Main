@@ -27,6 +27,10 @@ export type EvidenceStatement = ClaimsStatement & {
    income_in_php?: number | null;
    submitted_at?: string | null;
    created_at?: string | null;
+   /** The files themselves (income-docs bucket), and how a locked PDF was opened: 'typed' = with their password. */
+   files?: Array<{ path: string; mime?: string | null; from?: string | null; to?: string | null }>;
+   unlock?: string | null;
+   problems?: string[] | null;
 };
 
 export type EvidenceRaw = {
