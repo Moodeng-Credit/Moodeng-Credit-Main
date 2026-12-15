@@ -411,7 +411,34 @@ export function metricsById(
 // ── Statements from the statement step ───────────────────────────────────────────────────────────────────────
 const APP: Record<string, string> = { gcash: 'GCash', maya: 'Maya' };
 
-export type StatementCardModel = { key: string; title: string; facts: string[]; help: Help; at: string | null };
+export type StatementFile = { path: string; mime?: string; label: string };
+export type StatementCardModel = {
+   key: string;
+   title: string;
+   facts: string[];
+   help: Help;
+   at: string | null;
+   files: StatementFile[];
+   /** Was a locked PDF opened with their password? Null = nothing was locked. */
+   lock: string | null;
+};
+
+const dayMonth = (ymd: string) => new Date(`${ymd}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+
+/** "📄 PDF · 5 Dec to 11 Dec": what each file is, so the team can pick the one that opens. Pure. */
+const statementFiles = (files: EvidenceStatement['files']): StatementFile[] =>
+   (files ?? []).map((f) => {
+      const pdf = f.mime === 'application/pdf' || /\.pdf$/i.test(f.path);
+      const dates = f.from && f.to ? ` · ${dayMonth(f.from)} to ${dayMonth(f.to)}` : '';
+      return { path: f.path, mime: f.mime ?? undefined, label: `${pdf ? '📄 PDF' : '🖼️ Screenshot'}${dates}` };
+   });
+
+const lockLine = (s: EvidenceStatement): string | null => {
+   if (s.unlock === 'typed') return '🔓 They gave the PDF password and we read it. We never save passwords, so the PDF still asks you for one.';
+   if (s.unlock === 'standard') return '🔓 The PDF opened with the app’s standard password. It still asks you for one.';
+   if (s.unlock === 'failed' || s.problems?.includes('locked')) return '🔒 The PDF is still locked: no password that opens it.';
+   return null;
+};
 
 /** A statement-step history as a card: what it is, how long, money in, betting, and how helpful its length is. Pure. */
 export function statementCard(s: EvidenceStatement): StatementCardModel {
@@ -425,7 +452,7 @@ export function statementCard(s: EvidenceStatement): StatementCardModel {
    else help = { level: 'little', word: 'Little help', filled: 1, score: null, reason: `only ${plural(days, 'day')}` };
    const at = s.submitted_at ?? s.created_at ?? null;
    const app = s.source_app ? (APP[s.source_app] ?? capital(s.source_app)) : 'Bank';
-   return { key: s.id ?? `${s.source_app ?? 'bank'}:${at ?? ''}:${days}:${s.status}`, title: `${app} statement`, facts, help, at };
+   return { key: s.id ?? `${s.source_app ?? 'bank'}:${at ?? ''}:${days}:${s.status}`, title: `${app} statement`, facts, help, at, files: statementFiles(s.files), lock: lockLine(s) };
 }
 
 /** The statements that were read (complete or partial). Pure. */
