@@ -7,11 +7,12 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { incomeDocPasswordDeps } from './incomeDocPassword.ts';
-import { askForScreenshots, INTAKE_DAYS, WORKED } from './lockedPdfAsk.ts';
+import { askForScreenshots, INTAKE_DAYS, pagesHere, WORKED } from './lockedPdfAsk.ts';
 import { type LockedRow, type PdfBucket, waitingPdfs } from './lockedPdfRows.ts';
 import { tryOnWaiting } from './lockedPdfs.ts';
 import { type Lang, langOf } from './messengerIncomeDocReply.ts';
 import { looksLikePasswordReply } from './pdfPasswordShape.ts';
+import { sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
@@ -19,10 +20,13 @@ const DAY = 86_400_000;
 /** After our ask, a password that opens nothing gets an answer for this long. */
 const ASKED_WINDOW_MS = 3 * DAY;
 
-const ASK_TEXT: Record<Lang, (first: string) => string> = {
-   en: (f) => `Hi ${f}! 🔒 A PDF you sent us has a password. Reply here with the password 🔑 and we’ll open it.\n\nDon’t know it? Open the PDF on your phone and send screenshots of every page here 📸`,
-   fil: (f) => `Hi ${f}! 🔒 May password ang PDF na pinadala mo. I-reply dito ang password 🔑 at kami na ang magbubukas.\n\nHindi mo alam? Buksan ang PDF sa phone mo at i-send dito ang screenshots ng bawat page 📸`,
-   id: (f) => `Hai ${f}! 🔒 PDF yang kamu kirim pakai kata sandi. Balas di sini dengan kata sandinya 🔑 dan kami yang buka.\n\nTidak tahu? Buka PDF-nya di HP-mu lalu kirim screenshot setiap halaman ke sini 📸`
+const ASK_TEXT: Record<Lang, (first: string, url: string | null) => string> = {
+   en: (f, url) =>
+      `Hi ${f}! 🔒 A PDF you sent us has a password. Reply here with the password 🔑 and we’ll open it.\n\nDon’t know it? ${pagesHere('en', url, 'Open the PDF on your phone and send screenshots of every page here 📸')}`,
+   fil: (f, url) =>
+      `Hi ${f}! 🔒 May password ang PDF na pinadala mo. I-reply dito ang password 🔑 at kami na ang magbubukas.\n\nHindi mo alam? ${pagesHere('fil', url, 'Buksan ang PDF sa phone mo at i-send dito ang screenshots ng bawat page 📸')}`,
+   id: (f, url) =>
+      `Hai ${f}! 🔒 PDF yang kamu kirim pakai kata sandi. Balas di sini dengan kata sandinya 🔑 dan kami yang buka.\n\nTidak tahu? ${pagesHere('id', url, 'Buka PDF-nya di HP-mu lalu kirim screenshot setiap halaman ke sini 📸')}`
 };
 
 type Person = {
@@ -60,12 +64,12 @@ export async function askPdfPassword(svc: SupabaseClient, userId: string, bucket
          .is('opened_at', null)
          .select('path');
       if (!claimed?.length) return 'We already asked them for the password.';
-      const sent = await sendMessengerMessage(u.messenger_psid, { text: ASK_TEXT[langOf(u.preferred_locale, u.market)](firstOf(u)) });
+      const sent = await sendMessengerMessage(u.messenger_psid, { text: ASK_TEXT[langOf(u.preferred_locale, u.market)](firstOf(u), await sendLinkFor(svc, userId)) });
       if (!sent.ok) {
          await svc.from('locked_pdfs').update({ asked_at: null }).eq('bucket', bucket).in('path', paths);
          return byHand;
       }
-      // Screenshots they send back in the chat count as their proof (messengerPhotoIntake.ts).
+      // Screenshots they still send in the chat count as their proof (messengerPhotoIntake.ts).
       await svc.from('users').update({ messenger_photo_intake_until: new Date(Date.now() + INTAKE_DAYS * DAY).toISOString() }).eq('id', userId);
       return 'We asked them for the password on Messenger. The AI types it in when they reply.';
    } catch (err) {

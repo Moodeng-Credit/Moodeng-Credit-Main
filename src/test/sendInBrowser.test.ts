@@ -153,10 +153,10 @@ describe('moodeng.app/send/<token>', () => {
    const page = () =>
       h(MemoryRouter, { initialEntries: [`/send/${TOKEN}`] }, h(Routes, null, h(Route, { path: '/send/:token', element: h(SendPage) })));
    const open = (last: unknown = null) => parseSendLink({ stage: 'open', folder: 'u/link-x', paper: null, last });
-   const addFile = async (file: File) => {
+   const addFile = async (...files: File[]) => {
       const input = container.querySelector('input[multiple]') as HTMLInputElement;
       await act(async () => {
-         Object.defineProperty(input, 'files', { value: [file], configurable: true });
+         Object.defineProperty(input, 'files', { value: files, configurable: true });
          input.dispatchEvent(new Event('change', { bubbles: true }));
       });
       await settle();
@@ -176,6 +176,21 @@ describe('moodeng.app/send/<token>', () => {
       expect(button('Choose photos or files')).toBeUndefined();
       await click(button('Add another paper'));
       expect(button('Choose photos or files')).toBeTruthy();
+   });
+   it('a month of screenshots: 10 go in one send, and more than that is said, never dropped quietly', async () => {
+      api.fetchSendLink.mockResolvedValue(open());
+      api.sendThroughLink.mockResolvedValue('ok');
+      await mount(page());
+      await addFile(...Array.from({ length: 10 }, pdf));
+      expect(text()).not.toContain('the most at one time');
+      expect(button('Add another one')).toBeUndefined();
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await mount(page());
+      await addFile(...Array.from({ length: 12 }, pdf));
+      expect(text()).toContain('That’s 10, the most at one time.');
+      await click(button('Send'));
+      expect(api.sendThroughLink.mock.calls.at(-1)?.[2]).toHaveLength(10);
    });
    it('a wrong kind of file is not sent', async () => {
       api.fetchSendLink.mockResolvedValue(open());

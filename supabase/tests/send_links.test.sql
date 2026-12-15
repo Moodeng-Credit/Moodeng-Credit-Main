@@ -57,8 +57,9 @@ select pg_temp.check('not with a made-up token', not pg_temp.put(:'a' || '/link-
 select pg_temp.check('not deeper', not pg_temp.put(:'a' || '/link-' || :'ta' || '/x/one.jpg'));
 select pg_temp.check('a file never uploaded is refused', pg_temp.fails(format('select public.submit_send_link(%L, %L)', :'ta', jsonb_build_array(jsonb_build_object('path', :'a' || '/link-' || :'ta' || '/ghost.jpg'))), 'file not found'));
 select pg_temp.check('another folder is refused', pg_temp.fails(format('select public.submit_send_link(%L, %L)', :'tb', jsonb_build_array(jsonb_build_object('path', :'a' || '/link-' || :'ta' || '/one.jpg'))), 'file not found'));
-select pg_temp.check('no files is refused', pg_temp.fails(format('select public.submit_send_link(%L, %L)', :'ta', '[]'), 'send 1 to 6 files'));
-select pg_temp.check('null files is refused', pg_temp.fails(format('select public.submit_send_link(%L, null)', :'ta'), 'send 1 to 6 files'));
+select pg_temp.check('no files is refused', pg_temp.fails(format('select public.submit_send_link(%L, %L)', :'ta', '[]'), 'send 1 to 10 files'));
+select pg_temp.check('11 files is refused', pg_temp.fails(format('select public.submit_send_link(%L, %L)', :'ta', (select jsonb_agg(jsonb_build_object('path', :'a' || '/link-' || :'ta' || '/one.jpg')) from generate_series(1, 11))), 'send 1 to 10 files'));
+select pg_temp.check('null files is refused', pg_temp.fails(format('select public.submit_send_link(%L, null)', :'ta'), 'send 1 to 10 files'));
 select public.submit_send_link(:'ta', jsonb_build_array(jsonb_build_object('path', :'a' || '/link-' || :'ta' || '/one.jpg', 'name', 'one.jpg', 'mime', 'image/jpeg', 'size', '12')));
 select pg_temp.check('then it says checking', public.get_send_link(:'ta')->'last'->>'stage' = 'checking' and public.get_send_link(:'ta')->'last'->>'files' = '1');
 select pg_temp.check('another link of theirs does not show it', public.get_send_link(:'tp')->'last' = 'null'::jsonb);
@@ -82,6 +83,32 @@ select public.submit_send_link(:'tp', jsonb_build_array(jsonb_build_object('path
 reset role;
 select pg_temp.check('the paper is remembered', (select paper from public.paper_sends where user_id = :'a') = 'papers_payslips');
 
+-- Follow-up questions waiting for their answers: what they add on the link is an answer of that round
+insert into public.pre_screenings (id, user_id, followup_sent_at, followup_card, team_decision, asks) values
+  ('00000000-0000-0000-0000-0000000000f1', :'a', now() - interval '3 hours', '{"chat":1,"msg":2}', null, '{}');
+create temp view fu as select jsonb_array_length(followup_answers) n, followup_answers->-1->>'photo' last, followup_answers->-1->>'at' stamped
+  from public.pre_screenings where id = '00000000-0000-0000-0000-0000000000f1';
+create function pg_temp.sent(p_note text default 'Sent on the website link') returns void language sql as $$
+  insert into public.income_documents (user_id, files, note)
+  values ('00000000-0000-0000-0000-00000000000a', '[{"path":"p/one.jpg"},{"path":"p/two.jpg"}]', p_note) $$;
+select pg_temp.sent();
+select pg_temp.check('a round that waits takes the photos as answers', (select n = 2 and last = 'p/two.jpg' and stamped::timestamptz <= now() from fu));
+select pg_temp.sent(null);
+select pg_temp.check('a send from /documents is not touched', (select n = 2 from fu));
+update public.pre_screenings set asks = '{"_loop":{"stopped":"team stepped in"}}';
+select pg_temp.sent();
+select pg_temp.check('a stopped loop takes nothing', (select n = 2 from fu));
+update public.pre_screenings set asks = '{"_loop":{"stopped":null}}', followup_sent_at = now() - interval '25 hours';
+select pg_temp.sent();
+select pg_temp.check('a round older than a day takes nothing', (select n = 2 from fu));
+update public.pre_screenings set followup_sent_at = now() - interval '1 hour', team_decision = 'good';
+select pg_temp.sent();
+select pg_temp.check('a decided one takes nothing', (select n = 2 from fu));
+update public.pre_screenings set team_decision = null;
+alter table public.pre_screenings add constraint broken check (jsonb_array_length(followup_answers) <= 2);
+select pg_temp.sent();
+select pg_temp.check('a failing answer never stops the send', (select n = 2 from fu) and (select count(*) >= 6 from public.income_documents where files->0->>'path' = 'p/one.jpg'));
+delete from public.income_documents where files->0->>'path' = 'p/one.jpg';
 -- Turned down: told they need to send nothing more, so the link closes and no new one is made
 update public.users set loan_access_status = 'rejected' where id = :'a';
 select pg_temp.check('turned down: no new link', public.send_link_for_user(:'a') is null);
@@ -98,8 +125,8 @@ insert into public.income_documents (user_id, files) select :'b', '[]' from gene
 set role anon;
 select pg_temp.put(:'b' || '/link-' || :'tb' || '/one.jpg');
 select pg_temp.check('8 sends a day at most', pg_temp.fails(format('select public.submit_send_link(%L, %L)', :'tb', jsonb_build_array(jsonb_build_object('path', :'b' || '/link-' || :'tb' || '/one.jpg'))), 'too many sends today'));
-select count(pg_temp.put(:'b' || '/link-' || :'tb' || '/f' || n || '.jpg')) from generate_series(1, 39) n;
-select pg_temp.check('40 files a link at most', not pg_temp.put(:'b' || '/link-' || :'tb' || '/f41.jpg'));
+select count(pg_temp.put(:'b' || '/link-' || :'tb' || '/f' || n || '.jpg')) from generate_series(1, 79) n;
+select pg_temp.check('80 files a link at most', not pg_temp.put(:'b' || '/link-' || :'tb' || '/f41.jpg'));
 reset role;
 update public.send_links set expires_at = now() - interval '1 minute' where token = :'ta';
 set role anon;
@@ -122,6 +149,8 @@ create table public.users (id uuid primary key, user_role text, loan_access_stat
 create table public.telegram_bot_settings (key text primary key, value text, updated_at timestamptz default now(), description text);
 create table public.income_documents (id uuid primary key default gen_random_uuid(), user_id uuid not null, files jsonb not null, note text,
   status text not null default 'pending', doc_type text, verdict text, resend_reason text, error text, created_at timestamptz not null default now());
+create table public.pre_screenings (id uuid primary key, user_id uuid, followup_sent_at timestamptz, followup_card jsonb, team_decision text,
+  asks jsonb not null default '{}', followup_answers jsonb not null default '[]');
 create table public.paper_sends (doc_id uuid primary key, user_id uuid, paper text, created_at timestamptz default now());
 create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text);
 alter table storage.objects enable row level security;
