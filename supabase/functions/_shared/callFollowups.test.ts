@@ -32,6 +32,12 @@ Deno.test('a line that hints at more keeps it red, whatever the reasons say', ()
       'Statement: 9 cash-ins to NuStar in Oct',
       '4 payments to Solaire Online',
       'PlayTime and Playmate',
+      'Name on the payslip is Rosa Lim, not the borrower',
+      'The name on the GCash history is Rosa Lim',
+      'BPI account holder: Rosa Lim',
+      'Statement: account name Rosa Lim matches the bill',
+      '9 cash-ins to PAGCOR sites',
+      '1xBet deposits, 5 in Oct',
       'Statement: 9 Casino Plus cash-ins',
       'The electric bill, pay stub and GCash account belong to Rosa Lim, a different person.'
    ])

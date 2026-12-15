@@ -135,6 +135,11 @@ describe('withPayslipLanding', () => {
          [bank, slip('r', 18_500.5, [], { decision: 'declined' })]
       ])
          expect(withPayslipLanding(v, docs)).toBe(v);
+      // The same fixed pay landed in another period: this payday was not seen.
+      expect(withPayslipLanding(v, [doc('a', { flags: [flag('salary_landed', 'info', 'Payslip net pay 18500.5 landed on 2026-11-15 in ABC ✅')] }), ok])).toBe(v);
+      // The amounts agree but the money comes from somebody else: that warning stays.
+      const other = { ...v, strength: { ...v.strength, level: 'agrees' as const, gap: 'Amounts agree, but the money comes from ROSA LIM' } };
+      expect(withPayslipLanding(other, [bank, ok])).toBe(other);
       // Another paper says far more than this payslip comes to in a month.
       const more = base(90_000, 18_500);
       expect(withPayslipLanding(more, [bank, ok])).toBe(more);
@@ -162,6 +167,8 @@ describe('withPayslipLanding', () => {
       const font = flag('visual_anomaly', 'orange', 'Net pay 185,000.50 is in a different font');
       const covered = flag('visual_anomaly', 'orange', 'Amounts are covered');
       expect(withoutMisread(wrong, [BAD, sum, font, covered])).toEqual([font, covered]);
+      const early = flag('payslip_sent_before_period_end', 'orange', 'The period ends 2026-11-17, after it was sent');
+      expect(withoutMisread(slip('w', 17, [BAD]), [BAD, early])).toEqual([early]);
    });
    it('a sum that is off in another read stays the thing to look at', () => {
       const v = base(40_000, 18_500);
@@ -187,6 +194,8 @@ describe('withPayslipLanding', () => {
       expect(worryFlags(doc('a', { flags: [LANDED, three] })).map((f) => f.detail)).toEqual([
          "Doesn't fit across their answers: Works at A, payslip is from B · Account in another name"
       ]);
+      // Three months of history and one matching deposit is still no regular pay.
+      expect(worryFlags(doc('a', { flags: [LANDED, no], extracted: { period_start: '2026-09-01', period_end: '2026-12-10' } }))).toHaveLength(1);
       // Pay from a payslip in another person's name is not their pay.
       expect(landedPays([withPay, slip('x', 18_500.5, [flag('name_mismatch', 'red', 'Another name')])])).toEqual([]);
    });

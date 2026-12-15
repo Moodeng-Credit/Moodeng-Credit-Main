@@ -349,10 +349,12 @@ const LOOKS_CHANGED = /font|edit|alter|modif|paste|overlay|overlaid|tamper|align
 /** The warnings of a payslip that was read wrong, without its sum and the notes about the wrong take-home pay. Others stay. Pure. */
 export const withoutMisread = <F extends { code: string; detail: string }>(doc: Pick<ProofDoc, 'extracted'>, flags: F[]): F[] => {
    const net = num(slipOf(doc).net_pay);
+   // The whole number only: 17 is not in "2026-11-17".
+   const wrong = net == null ? null : new RegExp(`(?<![\\d.-])${String(net).replace('.', '\\.')}(?:\\.?0+)?(?!\\d|-|\\.\\d)`);
    return flags.filter(
       (f) =>
          f.code !== 'payslip_math' &&
-         (!(net != null && f.detail.replace(/,/g, '').includes(String(net))) ||
+         (!wrong?.test(f.detail.replace(/,/g, '')) ||
             (ALWAYS_SHOWN.has(f.code) && (f.code !== 'visual_anomaly' || LOOKS_CHANGED.test(f.detail) || !ABOUT_THE_SUM.test(f.detail))))
    );
 };
@@ -361,8 +363,9 @@ const STORY = "Doesn't fit across their answers: ";
 const NO_PAY_SHOWN = /shows no regular pay\.?$/i;
 /**
  * Red flags first, then orange; info flags are not shown. "No regular pay" is left out on a history where their
- * payslip's pay was found landing (`landed`, landedPays): the two lines said the opposite of each other. The other
- * points of the same line stay. Pure.
+ * payslip's pay was found landing (`landed`, landedPays): the two lines said the opposite of each other. Not on a
+ * history long enough to show the pay twice: there one deposit is no regular pay. The other points of the same line
+ * stay. Pure.
  */
 export const worryFlags = (
    doc: Pick<ProofDoc, 'flags'> & Partial<Pick<ProofDoc, 'extracted' | 'verdict'>>,
@@ -374,10 +377,12 @@ export const worryFlags = (
       own.some((o) => landed.some((l) => l.net === o.net && l.date === o.date)) ||
       (Array.isArray(transactions) &&
          transactions.map(obj).some((t) => landed.some((l) => Math.abs((num(t.amount) ?? 0) - l.net) <= 1 && t.date === l.date)));
+   const days = (Date.parse(String(obj(doc.extracted).period_end ?? '')) - Date.parse(String(obj(doc.extracted).period_start ?? ''))) / 86_400_000;
+   const longEnough = days > 45;
    return (doc.flags ?? [])
       .filter((f) => f.severity === 'red' || f.severity === 'orange')
       .flatMap((f) => {
-         if (!payHere) return [f];
+         if (!payHere || longEnough) return [f];
          if (f.code === 'no_regular_income') return [];
          if (f.code !== 'story_mismatch' || !f.detail.startsWith(STORY)) return [f];
          const points = f.detail.slice(STORY.length).split(' · ');

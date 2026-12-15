@@ -83,7 +83,9 @@ export const checkGeminiCredit = async (
 ): Promise<{ answer: CreditAnswer | 'not_yet' | 'no_key' | 'failed'; posted: boolean }> => {
    try {
       const now = opts.now ?? new Date();
-      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', [GEMINI_CREDIT_KEY, 'kyc_alert_chat_id']);
+      const { data, error: unread } = await svc.from('telegram_bot_settings').select('key, value').in('key', [GEMINI_CREDIT_KEY, 'kyc_alert_chat_id']);
+      // Without what we knew, a "works again" post would be lost.
+      if (unread) throw new Error(unread.message);
       const setting = (k: string) => ((data ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === k)?.value ?? '';
       const before = parseCreditState(setting(GEMINI_CREDIT_KEY));
       if (!opts.dry && before && now.getTime() - Date.parse(before.checked_at) < CHECK_EVERY_MS) return { answer: 'not_yet', posted: false };

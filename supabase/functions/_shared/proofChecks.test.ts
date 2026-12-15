@@ -94,7 +94,8 @@ const billOf = (name: string, file = 1) => ({ kind: 'electric bill', name, file 
 Deno.test('Filipino names: one surname however it is written; a brother or mother is not them', () => {
    for (const [bill, theirs] of [
       ['JUAN DELACRUZ', 'Juan Dela Cruz'], ['DELA CRUZ, JUAN S.', 'Juan Santos Dela Cruz'], ['Juan De La Cruz Jr.', 'Juan Dela Cruz'],
-      ['ANA UY', 'Ana Uy'], ['Miguel Santos', 'Juan Miguel Santos'], ['Juan Reyes', 'REYES, JUAN']
+      ['ANA UY', 'Ana Uy'], ['Miguel Santos', 'Juan Miguel Santos'], ['Juan Reyes', 'REYES, JUAN'],
+      ['MA TERESA CRUZ', 'Maria Teresa Santos Cruz'], ['Maria Teresa Cruz', 'Ma. Teresa Cruz'], ['Juan Sto. Domingo', 'Juan Santo Domingo']
    ])
       assertEquals(billNotes([billOf(bill)], theirs, under('b')), [], bill);
    for (const [bill, theirs] of [
@@ -111,6 +112,8 @@ Deno.test('what they wrote goes with the right bill', () => {
    assertStringIncludes(b.ask ?? '', 'Pedro Lim');
    // Answered without the name: enough for the only bill there.
    assertEquals(billNotes([two[0]], 'Juan Reyes', under('b', 'Name on it: my mother'))[0].ask, undefined);
+   // Their own bill next to it doesn't make the answer unclear.
+   assertEquals(billNotes([two[1], billOf('Juan Reyes', 3)], 'Juan Reyes', under('b', 'Name on it: my landlord'))[0].ask, undefined);
    // An older free note that names the person counts; one that doesn't is quoted, and still asked.
    assertStringIncludes(billNotes([two[0]], 'Juan Reyes', under('b', 'This is my mom Maria Cruz, she was admitted'))[0].text, 'They say: “This is my mom');
    const [plain] = billNotes([two[0]], 'Juan Reyes', under('b', 'Paid last week'));
@@ -124,6 +127,9 @@ Deno.test('a payday still to come is no question yet', () => {
    const [c] = paydayChecks([one({ pay_date: '2026-12-20' })], [], '2026-12-15');
    assertEquals([c.tone, c.ask], ['note', undefined]);
    assertStringIncludes(c.text, '20 Dec, still to come');
+   // Paid early: seen landing beats the date.
+   const [early] = paydayChecks([one({ pay_date: null, period_start: '2026-12-01', period_end: '2026-12-31' })], [bank({ money_in: [{ date: '2026-12-10', amount: 17000 }] })], '2026-12-15');
+   assertEquals(early.tone, 'good');
 });
 
 Deno.test('a GCash history says nothing about pay that goes to a bank', () => {

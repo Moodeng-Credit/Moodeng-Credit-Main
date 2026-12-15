@@ -502,15 +502,17 @@ export const aiInput = (checks: RiskCheck[], f: Facts, names: string[] = []) => 
       const t = s.replace(/@[\w.-]+/g, '@other').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, '<id>');
       return nameRe ? t.replace(nameRe, 'the borrower') : t;
    };
+   // Passwords first: a name taken out of "REYES4821" would leave its digits.
+   const safe = deepWithoutPasswords({ f, checks: checks.map((c) => ({ check: c.title, status: c.status, found: c.lines })) });
    const facts = JSON.parse(
-      JSON.stringify(f, (k, v) =>
+      JSON.stringify(safe.f, (k, v) =>
          ['username', 'user_id', 'name', 'other', 'booked_for'].includes(k) ? undefined : typeof v === 'string' ? scrub(v) : v
       )
    );
-   return deepWithoutPasswords({
-      checklist: checks.map((c) => ({ check: c.title, status: c.status, found: c.lines.map(scrub) })),
+   return {
+      checklist: safe.checks.map((c) => ({ ...c, found: c.found.map(scrub) })),
       facts
-   });
+   };
 };
 
 /** The risk check's system prompt; income_definitions on adds the definitions and TEAM_PROOF_LINE. Off = RISK_SYSTEM. Pure. */

@@ -143,6 +143,8 @@ function monthlyOf(doc: ProofDoc): number[] {
 export function withPayslipLanding(view: IncomeView, docs: ProofDoc[]): IncomeView {
    const addsUp = view.parts.find((p) => p.key === 'adds_up');
    if (addsUp?.ok || !['says_and_lands', 'agrees'].includes(view.strength.level)) return view;
+   // The amounts agree and something else doesn't (the money comes from a person, not the employer): that stays.
+   if (view.strength.level === 'agrees' && view.strength.gap) return view;
    const misread = docs.filter((d) => readRightIn(d, docs));
    const slips = docs
       .filter((d) => d.doc_type === 'payslip' && d.verdict !== 'resend' && d.decision !== 'declined' && !misread.includes(d) && positive(obj(obj(d.extracted).payslip).net_pay))
@@ -161,7 +163,12 @@ export function withPayslipLanding(view: IncomeView, docs: ProofDoc[]): IncomeVi
    if (notFound) return view;
 
    const found = landedPays(docs).filter((f) => slips.some((d) => cleanPayslip(d) && Math.abs(netOf(d) - f.net) <= 1));
-   if (!found.some((f) => Math.abs(netOf(newest) - f.net) <= 1)) return view;
+   // Fixed pay is the same amount every payday: it must have landed for THIS pay period (as in incomeDocs.ts salaryCheck).
+   const [start, end] = [Date.parse(str(obj(newest.extracted).period_start) ?? ''), Date.parse(str(obj(newest.extracted).period_end) ?? '')];
+   const earliest = Math.min(end - 3 * DAY, Number.isFinite(start) ? start : end);
+   const forNewest = (f: { net: number; date: string }) =>
+      Math.abs(netOf(newest) - f.net) <= 1 && Date.parse(f.date) >= earliest && Date.parse(f.date) <= end + 10 * DAY;
+   if (!found.some(forNewest)) return view;
 
    const others = view.docs
       .filter((d) => docMeaningOf(d.type).role === 'says' && d.type !== 'payslip')

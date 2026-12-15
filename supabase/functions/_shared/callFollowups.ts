@@ -172,7 +172,8 @@ const lean = (value: unknown): unknown => {
 type GeminiPart = { text: string } | { inlineData: { mimeType: string; data: string } };
 
 const BUSY_WAITS_MS = [4_000, 12_000];
-const askGemini = async (svc: SupabaseClient, system: string, parts: GeminiPart[], timeoutMs: number, maxTokens: number) => {
+/** until = when the whole job must be done (ms): no try starts or lasts past it. */
+const askGemini = async (svc: SupabaseClient, system: string, parts: GeminiPart[], timeoutMs: number, maxTokens: number, until: number) => {
    const { data: key } = await svc.rpc('gemini_api_key');
    if (typeof key !== 'string' || !key) throw new Error('no Gemini key');
    const body = JSON.stringify({
@@ -184,13 +185,13 @@ const askGemini = async (svc: SupabaseClient, system: string, parts: GeminiPart[
       fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
          method: 'POST',
          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-         signal: AbortSignal.timeout(timeoutMs),
+         signal: AbortSignal.timeout(Math.max(1, Math.min(timeoutMs, until - Date.now()))),
          body
       });
    let res = await ask();
    // "Overloaded" passes in seconds: wait and ask again, twice.
    for (const wait of BUSY_WAITS_MS) {
-      if (res.status !== 503) break;
+      if (res.status !== 503 || Date.now() + wait + 10_000 > until) break;
       await res.body?.cancel().catch(() => undefined);
       await new Promise((r) => setTimeout(r, wait));
       res = await ask();
@@ -251,7 +252,7 @@ export const pickCallFollowups = async (
 
    let picks: AiPicks | null = null;
    try {
-      picks = toAiPicks(await askGemini(svc, pickSystem(definitions), [{ text: sections }], 25_000, 1500));
+      picks = toAiPicks(await askGemini(svc, pickSystem(definitions), [{ text: sections }], 25_000, 1500, Date.now() + 35_000));
    } catch (err) {
       console.error('call followups: AI pick failed, only the bank statement + ask: lines', err instanceof Error ? err.message : err);
    }
@@ -318,16 +319,17 @@ export const gameTopUpsAloneAreNoWorry = <R extends FollowupRead>(read: R): R =>
 const MORE_THAN_A_BILL = new RegExp(
    [
       BETTING_WORDS.source,
-      String.raw`nustar|solaire|play ?time|playmate|e-?games?\b|wager|poker|baccarat|color game`,
+      String.raw`nustar|solaire|pagcor|\d*xbet|play ?time|playmate|e-?games?\b|wager|poker|baccarat|color game`,
       String.raw`\bedit|fake|tamper|alter(ed|ation)|modif|photoshop|forged?|fonts?\b|crop|pasted|screenshot of a screenshot|add up|adds up`
    ].join('|'),
    'i'
 );
-const NAME_ON_PAY_OR_ID =
-   /\b(pay ?(slip|stub)s?|statements?|history|gcash|maya|ids?|passport|licen[cs]e|coe|certificate|contract)\b.*\b(names?|belongs?|issued to|another|different|someone)\b/i;
-const NAME_OK = /\b(names? )?(match(es|ed)?|fits?)\b(?! by)|\bsame name\b/i;
+const PAY_OR_ID = /\b(pay ?(slip|stub)s?|statements?|history|accounts?|gcash|maya|bpi|bdo|ids?|passport|licen[cs]e|coe|certificate|contract)\b/i;
+const SAYS_WHO = /\b(names?|holder|belongs?|issued to|registered to|in the name|another|different|someone|not the borrower)\b/i;
+/** "name matches", "matches the borrower"; not "matches the bill" (that is the other person's name). */
+const NAME_OK = /\b(match(es|ed)?|fits?)\b(?! (by|the (bill|proof|electric|water|meralco|name on)))|\bsame name\b/i;
 const DENIED = /\bnot\b|n['’]t\b|\bno\b/i;
-const moreThanABill = (l: string) => MORE_THAN_A_BILL.test(l) || (NAME_ON_PAY_OR_ID.test(l) && !(NAME_OK.test(l) && !DENIED.test(l)));
+const moreThanABill = (l: string) => MORE_THAN_A_BILL.test(l) || (PAY_OR_ID.test(l) && SAYS_WHO.test(l) && !(NAME_OK.test(l) && !DENIED.test(l)));
 /**
  * A bill in another name is normal here (family, a landlord), and it alone made three of four reads 🔴 (2026-12-15).
  * 🔴 turns 🟡 only when the AI itself gives the bill's name as its ONE reason and no line hints at anything else.
@@ -387,6 +389,8 @@ const checkPapers = async (
    svc: SupabaseClient,
    files: Array<{ item: string; label: string; name: string; mime: string; bytes: Uint8Array }>,
    opts: {
+      /** When everything must be done (ms). */
+      until: number;
       histories?: () => Promise<PayHistory[]>;
       copied?: (papers: CopiedPapers) => void;
       theirName?: () => Promise<string | null>;
@@ -402,7 +406,8 @@ const checkPapers = async (
             COPY_PROMPT,
             some.flatMap((f, i): GeminiPart[] => [{ text: `File ${i + 1} (asked for: "${f.label}"):` }, { inlineData: { mimeType: f.mime, data: toBase64(f.bytes) } }]),
             60_000,
-            16_000
+            16_000,
+            opts.until
          )
       );
    try {
@@ -456,6 +461,8 @@ export const readCallFollowupAnswers = async (
    } = {}
 ): Promise<FollowupRead | null> => {
    if (!row.items?.length) return null;
+   // The function is stopped at about 400 s: give up before that, so the team is told it couldn't be read.
+   const until = Date.now() + 300_000;
    const [{ data: sheet }, { data: user }, definitions] = await Promise.all([
       svc.from('call_screenings').select('notes, answers').eq('user_id', row.user_id).order('updated_at', { ascending: false }).limit(1).maybeSingle(),
       svc.from('users').select('display_name, profession, monthly_income, income_description').eq('id', row.user_id).maybeSingle(),
@@ -506,7 +513,7 @@ export const readCallFollowupAnswers = async (
       }
    }
    const lockedLine = locked.length && opts.stillLocked ? await opts.stillLocked(locked).catch(() => '') : '';
-   const checks = await checkPapers(svc, files, { ...opts, saidOn: (item) => answers[item]?.text ?? null });
+   const checks = await checkPapers(svc, files, { ...opts, until: until - 120_000, saidOn: (item) => answers[item]?.text ?? null });
    const worse = !!lockedLine || checks.some((c) => c.tone === 'warn');
    const withLocked = (read: FollowupRead): FollowupRead => ({
       ...read,
@@ -540,7 +547,7 @@ export const readCallFollowupAnswers = async (
       ])
    ];
    try {
-      const read = toFollowupRead(await askGemini(svc, readSystem, partsFor(files, notSent), 90_000, 3000));
+      const read = toFollowupRead(await askGemini(svc, readSystem, partsFor(files, notSent), 90_000, 3000, until - 40_000));
       return read ? withLocked(billNameIsNotSerious(gameTopUpsAloneAreNoWorry(read))) : null;
    } catch (err) {
       console.error('call followups: AI read failed', err instanceof Error ? err.message : err);
@@ -558,7 +565,8 @@ export const readCallFollowupAnswers = async (
                [...notSent, ...pdfs.map((f) => `${f.name} (for "${f.label}")`)]
             ),
             90_000,
-            3000
+            3000,
+            until
          )
       );
       // Run after the "couldn't open" line is added, so an unread PDF never turns 🟢 here.

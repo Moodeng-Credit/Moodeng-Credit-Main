@@ -99,10 +99,23 @@ Deno.test('every way a host writes it down', () => {
       ['Password for the payslip is delacruz. Paid on the 15th', 'delacruz'],
       ['password: DELACRUZ 1234', 'DELACRUZ1234'],
       ['Password is Juan@2020!', 'Juan@2020!'],
-      ['Nurse. Password is 01011990', '01011990']
+      ['Nurse. Password is 01011990', '01011990'],
+      ['GCash PDF password: DE GUZMAN 4821. Nurse', 'DEGUZMAN4821'],
+      ['password: DELA CRUZ 1234', 'DELACRUZ1234'],
+      ['password DELA CRUZ 1234', 'DELACRUZ1234'],
+      ['Password is 104522', '104522'],
+      ['Password: 041290', '041290'],
+      ['passcode 482155', '482155'],
+      ['Passwordnya budi1990', 'budi1990'],
+      ['Kata sandinya adalah budi1990', 'budi1990'],
+      ['Kata sandi: rahasia', 'rahasia'],
+      ['passwords: REYES4821 and SANTOS1234', 'SANTOS1234'],
+      ['passwords: REYES4821, SANTOS1234', 'REYES4821'],
+      ['juan1990 ang password', 'juan1990'],
+      ['password: maria-1990', 'maria-1990']
    ]) {
       const out = withoutPasswords(text);
-      assert(out.includes('🔒 (hidden)') && !out.includes(found) && !/1234/.test(out), `${text} → ${out}`);
+      assert(out.includes('🔒 (hidden)') && !out.includes(found) && !/1234|4821|CRUZ|GUZMAN/.test(out), `${text} → ${out}`);
       assert(passwordsIn(text).includes(found), `${text}: ${passwordsIn(text)}`);
    }
 });
@@ -127,6 +140,26 @@ Deno.test('ordinary notes are not touched', () => {
       'Sandi is employed at SM',
       'Did not pass the call. Employer: Jollibee',
       'slip1.pdf password needed',
+      'PWD: mother',
+      'PWD: Maria Santos',
+      'PWD = disability, gets 1,000',
+      'PWD: pension 6000',
+      'Sandi: friend',
+      'Pass: Nurse at Makati Med',
+      'Boarding pass: Manila',
+      'password needed, pay 12k-15k',
+      'password needed, 20k-25k on the 15th-30th payday',
+      'password needed, 8am-5pm shift, Oct-Nov2026, 13th-month',
+      'password needed for payslip2, company is Web3Labs',
+      'password needed, juan1990@example.com',
+      '@juan1990 password needed',
+      'juan1990 password needed',
+      'password was changed',
+      'Password: requested',
+      'password is written on the payslip',
+      'password: nasa chat',
+      '🔒 Locked with a password: payslip-nov.pdf, bill.pdf.',
+      'Password of Acme 2026 payslip not given',
       'password-protected, pw/pwd not sent',
       'The statement is password protected',
       'Password was wrong, ask again',

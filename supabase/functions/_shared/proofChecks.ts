@@ -226,10 +226,6 @@ export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], tod
       const payday = p.pay_date ?? p.period_end;
       const net = p.slip.net_pay as number;
       if (!payday) continue;
-      if (payday > today) {
-         out.push({ tone: 'note', text: `The ${money(net, p.currency)} payday is ${shortDay(payday)}, still to come: whether it landed can be checked after that` });
-         continue;
-      }
       const mine = histories.filter((h) => h.currency === p.currency);
       const from = p.period_start && p.period_start < addDays(payday, -3) ? p.period_start : addDays(payday, -3);
       const hit = mine
@@ -238,6 +234,10 @@ export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], tod
          .find((t) => Math.abs(t.amount - net) <= Math.max(1, net * 0.001) && t.date >= from && t.date <= addDays(payday, 10));
       if (hit) {
          out.push({ tone: 'good', text: `The ${money(net, p.currency)} pay landed on ${shortDay(hit.date)} in ${hit.h.institution ?? 'their history'}` });
+         continue;
+      }
+      if (payday > today) {
+         out.push({ tone: 'note', text: `The ${money(net, p.currency)} payday is ${shortDay(payday)}, still to come: whether it landed can be checked after that` });
          continue;
       }
       const covering = mine.find(
@@ -285,7 +285,10 @@ const nameWords = (s: string) =>
       .normalize('NFD')
       .replace(/[̀-ͯ]/g, '')
       .replace(/\b(mr|mrs|ms|dr|engr|atty|jr|sr|ii|iii|iv)\b\.?/g, ' ')
-      .replace(/\b(?:de\s+la|de\s+los|de\s+las|dela|delos|delas|del|de|san|santa|sta|sto|santo)\b\.?\s+(?=[a-z]{2})/g, (p) => p.replace(/[^a-z]/g, ''))
+      .replace(/\bma\b\.?/g, 'maria')
+      .replace(/\bsto\b\.?/g, 'santo')
+      .replace(/\bsta\b\.?/g, 'santa')
+      .replace(/\b(?:de\s+la|de\s+los|de\s+las|dela|delos|delas|del|de|san|santa|santo)\b\.?\s+(?=[a-z]{2})/g, (p) => p.replace(/[^a-z]/g, ''))
       .split(/[^a-z]+/)
       .filter((w) => w.length > 1);
 
@@ -329,7 +332,7 @@ export const billNotes = (
       const told = (other ? said.slice(BILL_OTHER.trim().length) : said.startsWith(BILL_MINE) ? '' : said).trim();
       // One answer per paper asked for: with two other names under it, it is about the one it names.
       const named = nameWords(told).some((w) => words.includes(w) && !mine.has(w)) || nameWords(told).filter((w) => words.includes(w)).length > 1;
-      const alone = found.filter((f) => f.item === item).length === 1;
+      const alone = found.filter((f) => f.item === item && !f.theirs).length <= 1;
       const head = theirs
          ? `The ${b.kind} has the name ${b.name} on it.`
          : `The ${b.kind} has someone else's name on it: ${b.name}${shared ? ' (one name is the same as theirs, so maybe family)' : ''}.`;
