@@ -553,15 +553,16 @@ export function sideCheck(input: SideInput): AnswerCheck | null {
    if (others >= Math.max(100, said * 0.05) && most >= said * SIDE_SEEN_SHARE)
       return grey(`Other money comes in, about ${peso(others)} a month. Ask who sends it`);
    if (most >= said * SIDE_SEEN_SHARE) return unsure;
-   // Amber: every paper could be split, its pay found in it, and no shorter or older send holds other money.
+   // Every paper could be split, its pay found in it, and no shorter or older send holds other money.
    const inMain = new Set(counted.map((r) => sendKey(r.h, r.l)));
    const elsewhere = rest.filter((r) => !long.includes(r.h) && !inMain.has(sendKey(r.h, r.l))).reduce((s, r) => s + r.l.amount, 0);
    if (elsewhere >= 100) return grey(`Other money comes in on another paper, ${peso(elsewhere)} in all. Ask who sends it`);
    if (other) return grey(`Only what they said: a ${other.paper} on file is in another name (${other.holder})`);
    if (split.some((s) => !s.rows || (long.includes(s.h) && !noJob && !s.rows.some(found)))) return unsure;
    if (!enoughForAmber(input.histories)) return grey('Only what they said');
-   if (most >= said * SIDE_NONE_SHARE) return { mark: 'not_seen', text: `${head}, history shows at most ${peso(most)} a month` };
-   return { mark: 'not_seen', text: `${head}, not seen in the history` };
+   // Never amber (2026-12-16): we don't ask how side money is paid, and cash or another account never shows here.
+   if (most >= said * SIDE_NONE_SHARE) return grey(`${head}, history shows at most ${peso(most)} a month`);
+   return grey(`${head}, not seen in the history`);
 }
 
 // ── 5. Time in the job ─────────────────────────────────────────────────────────────────────────────────────

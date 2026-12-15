@@ -350,7 +350,7 @@ describe('side income', () => {
       extracted: { period_end: '2026-11-30', payslip: { employer: 'Northwind Foods', net_pay: net }, ...over }
    });
    const of = (name: string, over: Partial<SideInput> = {}, docs: CheckDoc[] = []) => side([docOf(name), ...docs], 5000, over);
-   const NONE = { mark: 'not_seen', text: 'Says ₱5,000 extra, not seen in the history' };
+   const NONE = { mark: 'said', text: 'Says ₱5,000 extra, not seen in the history' };
    const UNSURE = { mark: 'said', text: 'Says ₱5,000 extra · Only what they said: can’t tell which money in is extra' };
    const who = (about: string) => ({
       mark: 'said',
@@ -413,9 +413,9 @@ describe('side income', () => {
       expect(side([rowsDoc(rows('Fiverr'))], 5000, { work: 'none' })).toMatchObject({ mark: 'seen' });
       expect(side([rowsDoc(rows('Ana Reyes'))], 5000, { work: 'none' })).toMatchObject({ mark: 'said' });
    });
-   it('less than they say: amber with the most it can be', () => {
+   it('less than they say: grey with the most it can be', () => {
       expect(side([history()], 4900)).toMatchObject({ mark: 'said' });
-      expect(side([history()], 20000)).toEqual({ mark: 'not_seen', text: 'Says ₱20,000 extra, history shows at most ₱6,479 a month' });
+      expect(side([history()], 20000)).toEqual({ mark: 'said', text: 'Says ₱20,000 extra, history shows at most ₱6,479 a month' });
    });
    it('a dropped send, or a short paper, with other money in it: grey', () => {
       const pay: Row[] = [
@@ -739,11 +739,14 @@ describe("on Emma's list", () => {
       expect(html).toContain('Rent ₱3,500 · Seen in history: ₱3,500 out on 2 Nov');
       expect(html).toMatch(/text-\[#8c7fa3\]" data-mark="said"/);
       expect(html).not.toContain('Lito');
+      const low = buildEmmaChecklist(
+         input({ docs: [history()], now: NOW }, { ...answers, side: { has: 'yes', from: ['ride'], amount: 20000 } })
+      );
+      // Side income never warns; the same row shown as "not seen" is amber.
+      expect(renderToStaticMarkup(createElement(EmmaChecklistBlock, { checklist: low }))).not.toContain('not_seen');
       const amber = renderToStaticMarkup(
          createElement(EmmaChecklistBlock, {
-            checklist: buildEmmaChecklist(
-               input({ docs: [history()], now: NOW }, { ...answers, side: { has: 'yes', from: ['ride'], amount: 20000 } })
-            )
+            checklist: JSON.parse(JSON.stringify(low).replaceAll('"mark":"said"', '"mark":"not_seen"')) as typeof low
          })
       );
       expect(amber).toMatch(/text-amber-500" data-mark="not_seen"/);
