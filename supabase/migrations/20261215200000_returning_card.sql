@@ -7,7 +7,9 @@
 -- Pieces:
 --   loan_checkins                             one row per answer (history is kept: what changed between loans)
 --   loan_checkin_state() / save_loan_checkin() show the card? / save my own answer (checked here too)
---   admin_user_dossier                        + loan_checkin (patched in place, after about_kids)
+--   admin_user_dossier                        user + loan_checkin, screening_papers (patched in place, after about_kids)
+--   private.screening_papers_for_team()       the papers Emma's list counts: a month of history, pay paper, bill, and
+--                                             whether the pay lands (app_private.pay_landing_for_team, when it exists)
 --
 -- Who sees it: Philippines borrowers who were funded before, or never answered the sign-up cards. In full once;
 -- after each newly funded loan only "Still the same?" with how they will repay.
@@ -28,7 +30,8 @@ ALTER TABLE public.loan_checkins ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.loan_checkins FROM PUBLIC, anon, authenticated;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.loan_checkins TO service_role;
 
--- {mode: none | full | recheck, known}: known = their last answer, else what they said at sign-up.
+-- {mode: none | full | recheck, known}: known = their last answer, else what they said at sign-up (the keys the
+-- phone pre-fills from: src/lib/loanCheckin.ts knownCheckin). How they will repay is never pre-filled from sign-up.
 CREATE OR REPLACE FUNCTION public.loan_checkin_state()
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -61,7 +64,7 @@ BEGIN
   END IF;
   RETURN jsonb_build_object('mode', 'full', 'known', (
     SELECT jsonb_object_agg(e.key, e.value) FROM jsonb_each(coalesce(v_intake, '{}'::jsonb)) e
-     WHERE e.key IN ('work', 'worktime', 'side', 'rent', 'bills', 'debts')));
+     WHERE e.key IN ('work', 'worktime', 'jobstart', 'side', 'rent', 'bills', 'debts', 'apphist', 'appdebt')));
 END;
 $$;
 
@@ -161,9 +164,14 @@ BEGIN
         AND v_out #>> '{app,why}' IN ('limit', 'interest', 'no', 'late', 'options', 'rather')
         AND (v_out #>> '{app,gscore}' IS NULL OR private.checkin_int(v_out #> '{app,gscore}', 0, 1000))
       ELSE false END
+    -- The repay and backup chips follow the work (checkinPaybackOptions / checkinBackupOptions): extra income only
+    -- when they have some, no payday to pay from or wait for with no work, "family will help" not when family is the money.
     AND v_out ->> 'payback' IN ('payday', 'side', 'family', 'unsure')
     AND (v_out ->> 'payback' <> 'side' OR v_out #>> '{side,has}' = 'yes')
-    AND v_out ->> 'backup' IN ('wait', 'family', 'app', 'pawn', 'dunno'), false) THEN
+    AND NOT (v_out ->> 'payback' = 'payday' AND w = 'none')
+    AND NOT (v_out ->> 'payback' = 'family' AND w = 'family')
+    AND v_out ->> 'backup' IN ('wait', 'family', 'app', 'pawn', 'dunno')
+    AND NOT (v_out ->> 'backup' = 'wait' AND w = 'none'), false) THEN
     RAISE EXCEPTION 'bad answer' USING ERRCODE = '22023';
   END IF;
 
@@ -178,7 +186,10 @@ BEGIN
 END;
 $$;
 
--- The team's copy: the newest answer, else what they said at sign-up (so a new borrower's rent and bills count too).
+-- The team's copy (Emma's list on the scorecard, src/app/admin/scorecard/emmaChecklist.ts):
+--   {from: loan | sign_up, at, same, answers, sign_up, sign_up_at}
+-- answers = the newest answer here, else what they said at sign-up; sign_up = the sign-up answers as well (pay band,
+-- payday and why they need the loan are asked there, never here), null when there are none.
 CREATE OR REPLACE FUNCTION private.loan_checkin_for_team(p_user uuid)
 RETURNS jsonb
 LANGUAGE sql
@@ -186,14 +197,24 @@ STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-  SELECT coalesce(
-    (SELECT jsonb_build_object('from', 'loan', 'at', c.created_at, 'same', c.same, 'answers', c.answers)
-       FROM public.loan_checkins c WHERE c.user_id = p_user ORDER BY c.created_at DESC LIMIT 1),
-    (SELECT jsonb_build_object('from', 'sign_up', 'at', p.created_at, 'same', false, 'answers', (
+  WITH s AS (
+    SELECT p.created_at AS at, (
         SELECT jsonb_object_agg(e.key, e.value) FROM jsonb_each(p.intake) e
-         WHERE e.key IN ('work', 'worktime', 'side', 'rent', 'bills', 'debts', 'payback', 'backup')))
-       FROM public.pre_screenings p
-      WHERE p.user_id = p_user AND jsonb_typeof(p.intake) = 'object' ORDER BY p.created_at DESC LIMIT 1));
+         WHERE e.key IN ('work', 'worktime', 'jobstart', 'side', 'rent', 'bills', 'billsby', 'debts', 'apphist', 'appdebt',
+                         'payback', 'backup', 'band', 'payday', 'purpose')) AS answers
+      FROM public.pre_screenings p
+     WHERE p.user_id = p_user AND jsonb_typeof(p.intake) = 'object' ORDER BY p.created_at DESC LIMIT 1),
+  c AS (
+    SELECT c.created_at AS at, c.same, c.answers
+      FROM public.loan_checkins c WHERE c.user_id = p_user ORDER BY c.created_at DESC LIMIT 1)
+  SELECT CASE
+    WHEN EXISTS (SELECT 1 FROM c) THEN (
+      SELECT jsonb_build_object('from', 'loan', 'at', c.at, 'same', c.same, 'answers', c.answers,
+                                'sign_up', (SELECT s.answers FROM s), 'sign_up_at', (SELECT s.at FROM s)) FROM c)
+    WHEN EXISTS (SELECT 1 FROM s) THEN (
+      SELECT jsonb_build_object('from', 'sign_up', 'at', s.at, 'same', false, 'answers', s.answers,
+                                'sign_up', s.answers, 'sign_up_at', s.at) FROM s)
+  END;
 $$;
 REVOKE ALL ON FUNCTION private.loan_checkin_for_team(uuid) FROM PUBLIC, anon, authenticated;
 
@@ -202,29 +223,70 @@ REVOKE ALL ON FUNCTION public.save_loan_checkin(jsonb, boolean) FROM PUBLIC, ano
 GRANT EXECUTE ON FUNCTION public.loan_checkin_state() TO authenticated;
 GRANT EXECUTE ON FUNCTION public.save_loan_checkin(jsonb, boolean) TO authenticated;
 
+-- The papers Emma's list counts (the scorecard's "4 papers"): a month of money history, a pay paper, the bill, from
+-- app_private.raise_proof_parts (the same 90-day rules as the raise), and does the pay land in the history:
+-- app_private.pay_landing_for_team (papers rule, 20261215 branch C). Both are looked up by name when this runs, so the
+-- admin page keeps working when either is missing or fails: that part is null ("not known"), never "missing".
+CREATE OR REPLACE FUNCTION private.screening_papers_for_team(p_user uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_parts jsonb;
+  v_landing jsonb;
+BEGIN
+  IF to_regprocedure('app_private.raise_proof_parts(uuid)') IS NOT NULL THEN
+    BEGIN
+      EXECUTE 'SELECT app_private.raise_proof_parts($1)' INTO v_parts USING p_user;
+    EXCEPTION WHEN OTHERS THEN
+      v_parts := NULL;
+    END;
+  END IF;
+  IF to_regprocedure('app_private.pay_landing_for_team(uuid)') IS NOT NULL THEN
+    BEGIN
+      EXECUTE 'SELECT app_private.pay_landing_for_team($1)' INTO v_landing USING p_user;
+    EXCEPTION WHEN OTHERS THEN
+      v_landing := NULL;
+    END;
+  END IF;
+  RETURN jsonb_build_object(
+    'history', CASE WHEN jsonb_typeof(v_parts -> 'history') = 'boolean' THEN v_parts -> 'history' END,
+    'history_days', v_parts -> 'history_days',
+    'pay_paper', CASE WHEN jsonb_typeof(v_parts -> 'income') = 'boolean' THEN v_parts -> 'income' END,
+    'income_kind', v_parts -> 'income_kind',
+    'bill', CASE WHEN jsonb_typeof(v_parts -> 'bill') = 'boolean' THEN v_parts -> 'bill' END,
+    'landing', v_landing);
+END;
+$$;
+REVOKE ALL ON FUNCTION private.screening_papers_for_team(uuid) FROM PUBLIC, anon, authenticated;
+
 -- Admin user page and scorecard. Patches the live admin_user_dossier in place so nothing newer in it is overwritten
--- (the same way as 20261214190000: the key opens its own jsonb_build_object, so no call passes 100 arguments).
+-- (the same way as 20261214190000: each key opens its own jsonb_build_object, so no call passes 100 arguments).
+-- Each key once: skipped when already there, stopped when the spot is not found exactly once (a half-patched page
+-- would look like missing data). admin_user_dossier is SECURITY DEFINER (its owner runs the private functions).
 DO $do$
 DECLARE
   v_def text;
+  v_at constant text := '''about_kids'', u.about_kids';
+  v_key text;
+  v_fn text;
 BEGIN
-  IF to_regproc('public.admin_user_dossier') IS NULL THEN
-    RAISE NOTICE 'admin_user_dossier not found, check-in not added';
+  IF to_regprocedure('public.admin_user_dossier(uuid)') IS NULL THEN
+    RAISE NOTICE 'admin_user_dossier not found, check-in and papers not added';
     RETURN;
   END IF;
-  SELECT pg_get_functiondef('public.admin_user_dossier'::regproc) INTO v_def;
-  IF position('loan_checkin_for_team' in v_def) > 0 THEN
-    RETURN;
-  END IF;
-  IF position('''about_kids'', u.about_kids' in v_def) = 0 THEN
-    RAISE NOTICE 'admin_user_dossier: about_kids key not found, check-in not added';
-    RETURN;
-  END IF;
-  v_def := replace(
-    v_def,
-    '''about_kids'', u.about_kids',
-    '''about_kids'', u.about_kids) || jsonb_build_object(''loan_checkin'', private.loan_checkin_for_team(u.id)'
-  );
-  EXECUTE v_def;
+  FOREACH v_key IN ARRAY ARRAY['loan_checkin', 'screening_papers'] LOOP
+    v_fn := CASE v_key WHEN 'loan_checkin' THEN 'private.loan_checkin_for_team' ELSE 'private.screening_papers_for_team' END;
+    v_def := pg_get_functiondef('public.admin_user_dossier(uuid)'::regprocedure);
+    CONTINUE WHEN position(v_fn in v_def) > 0;
+    IF (length(v_def) - length(replace(v_def, v_at, ''))) / length(v_at) <> 1 THEN
+      RAISE EXCEPTION 'admin_user_dossier: % not found exactly once, % not added', v_at, v_key;
+    END IF;
+    v_def := replace(v_def, v_at, v_at || ') || jsonb_build_object(''' || v_key || ''', ' || v_fn || '(u.id)');
+    EXECUTE v_def;
+  END LOOP;
 END;
 $do$;
