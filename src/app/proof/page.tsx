@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { Check, FileText, ImagePlus, Loader2, Lock, MessageCircle, X } from 'lucide-react';
 import { useParams } from 'react-router-dom';
@@ -6,7 +6,7 @@ import { useParams } from 'react-router-dom';
 import { LockedPdfBox, PdfOpenedLine, useInfoNeeded } from '@/components/InfoNeeded';
 
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
-import type { InfoNeeded } from '@/lib/infoNeeded';
+import { fetchLockedLink, type InfoNeeded, type LockedLink } from '@/lib/infoNeeded';
 import { asksWhoseName, BILL_MINE, BILL_OTHER, missingItems, nameOnBill, type ProofAnswers, type ProofItem } from '@/lib/proofRequests';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -46,6 +46,7 @@ export type ProofPagePreview = {
    picked?: Array<{ item: string; name: string }>;
    info?: InfoNeeded;
    pdfLocked?: boolean;
+   lockedLink?: LockedLink;
 };
 
 const facebookHref = () =>
@@ -179,7 +180,59 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
          document.removeEventListener('visibilitychange', onShow);
       };
    }, [preview, token]);
-   const openedLine = pdfOpened ? <PdfOpenedLine /> : null;
+   // A PDF sent through this very link that nothing opens: its password box, no sign-in needed. The server finds out
+   // a few seconds after the send, so keep looking for a minute after it, and again when they come back.
+   const [lockedLink, setLockedLink] = useState<LockedLink | null>(preview?.lockedLink ?? null);
+   const [linkOpened, setLinkOpened] = useState(false);
+   const [sentPdf, setSentPdf] = useState(false);
+   const linkTurn = useRef(0);
+   const loadLockedLink = useCallback(async () => {
+      if (preview) return;
+      const mine = ++linkTurn.current;
+      const found = await fetchLockedLink(token);
+      if (mine !== linkTurn.current || found === undefined) return;
+      setLockedLink(found);
+      if (found) {
+         setLinkOpened(false);
+         setSentPdf(false);
+      }
+   }, [preview, token]);
+   useEffect(() => {
+      void loadLockedLink();
+      const onShow = () => {
+         if (document.visibilityState === 'visible') void loadLockedLink();
+      };
+      document.addEventListener('visibilitychange', onShow);
+      return () => {
+         linkTurn.current++;
+         document.removeEventListener('visibilitychange', onShow);
+      };
+   }, [loadLockedLink]);
+   useEffect(() => {
+      if (!sentPdf) return;
+      let times = 0;
+      const timer = window.setInterval(() => {
+         if (++times > 15) setSentPdf(false);
+         else void loadLockedLink();
+      }, 4000);
+      return () => window.clearInterval(timer);
+   }, [sentPdf, loadLockedLink]);
+   const linkAsk = lockedLink ? (
+      <section className="rounded-[20px] bg-white p-3 dark:bg-dv2-card">
+         <LockedPdfBox
+            key={lockedLink.files.join()}
+            locked={lockedLink}
+            onDone={() => void loadLockedLink()}
+            onOpened={() => {
+               setLockedLink(null);
+               setLinkOpened(true);
+               // Another locked file of this send has its own password: it is asked for now.
+               void loadLockedLink();
+            }}
+         />
+      </section>
+   ) : null;
+   const openedLine = pdfOpened || linkOpened ? <PdfOpenedLine /> : null;
    const lockedAsk =
       lockedBox ??
       (pdfLocked && (preview || !ownLink) ? (
@@ -299,6 +352,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
          return;
       }
       writeDraft(token, null);
+      setSentPdf(files.some((f) => f.mime === 'application/pdf'));
+      setLinkOpened(false);
       setPicked([]);
       setStage('submitted');
    };
@@ -456,7 +511,9 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                  <button
                                     className="self-start text-[14px] font-semibold text-[#6b55f7] underline dark:text-[#b4a6ff]"
                                     // A bill's answer is whose name is on it, never a reason (and the other way round).
-                                    onClick={() => setAnswer(item.id, asksWhoseName(item) ? { missing: false, text: '' } : { missing: false })}
+                                    onClick={() =>
+                                       setAnswer(item.id, asksWhoseName(item) ? { missing: false, text: '' } : { missing: false })
+                                    }
                                     type="button"
                                  >
                                     I can send it after all
@@ -534,7 +591,9 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                  {mine.length || earlier ? null : (
                                     <button
                                        className="self-start text-[14px] font-semibold text-[#7b6b8c] underline dark:text-[#b9abcc]"
-                                       onClick={() => setAnswer(item.id, asksWhoseName(item) ? { missing: true, text: '' } : { missing: true })}
+                                       onClick={() =>
+                                          setAnswer(item.id, asksWhoseName(item) ? { missing: true, text: '' } : { missing: true })
+                                       }
                                        type="button"
                                     >
                                        I don’t have this
@@ -558,6 +617,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                   })}
 
                   {openedLine}
+                  {linkAsk}
                   {lockedAsk}
 
                   <div className={card}>
@@ -590,6 +650,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
             ) : null}
 
             {stage === 'submitted' || stage === 'done' ? openedLine : null}
+            {stage === 'submitted' || stage === 'done' ? linkAsk : null}
             {stage === 'submitted' || stage === 'done' ? lockedAsk : null}
             {stage === 'submitted' || stage === 'done' ? (
                <div className={card}>
@@ -599,9 +660,11 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      subtitle={
                         stage === 'done'
                            ? 'The team has checked what you sent.'
-                           : lockedAsk
+                           : lockedAsk || linkAsk
                              ? 'We still need your locked PDF, above.'
-                             : 'The team will look at it and message you on Facebook. You don’t need to do anything else.'
+                             : sentPdf
+                               ? 'Checking your PDF. Stay here for a minute.'
+                               : 'The team will look at it and message you on Facebook. You don’t need to do anything else.'
                      }
                   />
                   {facebookButton}

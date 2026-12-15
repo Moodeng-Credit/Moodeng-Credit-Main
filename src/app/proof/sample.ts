@@ -82,3 +82,11 @@ export const PROOF_PAGE_LOCKED_SAMPLE: ProofPagePreview = {
 
 /** The same link opened from the email without signing in, after sending the payslip. */
 export const PROOF_PAGE_LOCKED_SENT_SAMPLE: ProofPagePreview = { ...PROOF_PAGE_LOCKED_SAMPLE, stage: 'submitted', info: undefined, pdfLocked: true };
+
+/** They sent a payslip through the link and the PDF is locked: the box is right here, no sign-in. */
+export const PROOF_PAGE_LINK_LOCKED_SAMPLE: ProofPagePreview = {
+   ...PROOF_PAGE_LOCKED_SAMPLE,
+   stage: 'submitted',
+   info: undefined,
+   lockedLink: { token: 'sample', files: ['Your latest payslip'], triesLeft: 10 }
+};

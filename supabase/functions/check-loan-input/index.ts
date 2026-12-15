@@ -8,6 +8,7 @@ import { handleInterviewKind, INTERVIEW_KINDS } from '../_shared/intakeInterview
 import { readStatementFiles, STATEMENT_KINDS, statementDeps } from '../_shared/statementRead.ts'; // HOOK: statement step
 import { EVIDENCE_CARD_KINDS, evidenceCardDeps, readEvidenceCard } from '../_shared/evidenceCardRead.ts'; // HOOK: dashboard cards
 import { INCOME_DOC_PASSWORD_KINDS, incomeDocPasswordDeps, tryIncomeDocPassword } from '../_shared/incomeDocPassword.ts'; // HOOK: locked PDF password
+import { PROOF_PDF_PASSWORD_KINDS, proofPasswordDeps, tryProofPdfPassword } from '../_shared/proofPdfPassword.ts'; // HOOK: locked PDF on a proof link
 import { coachAnswer, coachClip, coachDoc, planJob, planMoney, sendHelp } from '../_shared/prescreenV2.ts';
 import { LOAN_REASON_GUIDE } from './loanReasonGuide.ts';
 
@@ -444,6 +445,14 @@ const handleIncomeDocPassword = async (req: Request, body: Record<string, unknow
    return jsonResponse(await tryIncomeDocPassword(incomeDocPasswordDeps(createClient(url, key), Deno.env.get('DEEPSEEK_API_KEY')), userId, body));
 };
 
+// The link's token is the key (no sign-in), as for the files sent through it.
+const handleProofPdfPassword = async (body: Record<string, unknown>) => {
+   const url = Deno.env.get('SUPABASE_URL');
+   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+   if (!url || !key) return jsonResponse({ ok: false, error: 'failed' }, 500);
+   return jsonResponse(await tryProofPdfPassword(proofPasswordDeps(createClient(url, key)), body));
+};
+
 serve(async (req) => {
    if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
@@ -462,6 +471,8 @@ serve(async (req) => {
          if (peek && typeof peek.kind === 'string' && EVIDENCE_CARD_KINDS.has(peek.kind)) return await handleEvidenceCard(req, peek);
          // HOOK locked PDF password: try what they typed on /documents on their own locked PDF.
          if (peek && typeof peek.kind === 'string' && INCOME_DOC_PASSWORD_KINDS.has(peek.kind)) return await handleIncomeDocPassword(req, peek);
+         // HOOK locked PDF on a proof link: the same, with the link's token.
+         if (peek && typeof peek.kind === 'string' && PROOF_PDF_PASSWORD_KINDS.has(peek.kind)) return await handleProofPdfPassword(peek);
       }
       const apiKey = Deno.env.get('DEEPSEEK_API_KEY');
       // Fail open — if the key isn't configured, never block a borrower's input.

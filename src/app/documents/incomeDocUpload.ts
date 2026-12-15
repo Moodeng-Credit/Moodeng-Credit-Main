@@ -115,11 +115,16 @@ export type IncomeDocPasswordReply = { opened: true } | { opened: false; left: n
  * The password of their locked PDF, tried on the file we hold (check-loan-input kind income_doc_password).
  * It goes only in this request's body: never stored here or there. `gone` = the document no longer waits for one.
  */
-export const sendIncomeDocPassword = async (docId: string, password: string): Promise<IncomeDocPasswordReply> => {
+export const sendIncomeDocPassword = (docId: string, password: string): Promise<IncomeDocPasswordReply> =>
+   sendPdfPassword({ kind: 'income_doc_password', doc_id: docId, password });
+
+/** The same for a locked PDF sent through a proof link: the link's token is the key, no sign-in. */
+export const sendProofPdfPassword = (token: string, password: string): Promise<IncomeDocPasswordReply> =>
+   sendPdfPassword({ kind: 'proof_pdf_password', token, password });
+
+const sendPdfPassword = async (body: Record<string, string>): Promise<IncomeDocPasswordReply> => {
    try {
-      const { data, error } = await getSupabaseBrowserClient().functions.invoke('check-loan-input', {
-         body: { kind: 'income_doc_password', doc_id: docId, password }
-      });
+      const { data, error } = await getSupabaseBrowserClient().functions.invoke('check-loan-input', { body });
       const reply = data as { ok?: boolean; opened?: boolean; left?: number; error?: string } | null;
       if (error || !reply) return { failed: true };
       if (reply.ok !== true) return { failed: true, gone: reply.error === 'not_waiting' };
