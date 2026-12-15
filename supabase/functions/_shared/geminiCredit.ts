@@ -1,6 +1,6 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { askBackupTiny, backupKey } from './backupReader.ts';
+import { askBackupTiny, backupKey, backupUnusable } from './backupReader.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
@@ -47,16 +47,16 @@ export const EMPTY_TEXT = [
 export const BACK_TEXT = ['✅ Gemini works again.', 'Fund popup notes catch up tonight, from 02:00 Bangkok time. Papers sent while it was off may need a look by hand.'].join('\n');
 
 export const BACKUP_EMPTY_TEXT = [
-   '📵 The backup AI (Claude) doesn’t work: its credit has run out or its key was removed.',
+   '📵 The backup AI (Claude) doesn’t work. Most likely its credit has run out, a spending limit was reached, or its key was removed.',
    'Papers are still read by Gemini. If Gemini stops too, proof links go unread.',
    '',
-   'Top up: https://platform.claude.com/settings/billing'
+   'Check: https://platform.claude.com/settings/billing'
 ].join('\n');
 export const BACKUP_BACK_TEXT = '✅ The backup AI (Claude) works again.';
 
-/** Claude's answer → can it be used? A refused key counts too: same result, same person to fix it. Pure. */
+/** Claude's answer to the small test question → can it be used? 400 too: the question itself is right. Pure. */
 export const backupAnswer = (status: number, body: string): CreditAnswer =>
-   [401, 402, 403].includes(status) || /credit balance/i.test(body) ? 'empty' : status >= 200 && status < 300 ? 'ok' : 'unknown';
+   status === 400 || backupUnusable(status, body) ? 'empty' : status >= 200 && status < 300 ? 'ok' : 'unknown';
 
 /** What to save and what to post. Pure. */
 export const creditStep = (before: CreditState | null, answer: CreditAnswer, now: Date, texts = { empty: EMPTY_TEXT, back: BACK_TEXT }): { next: CreditState; post: string | null } => {

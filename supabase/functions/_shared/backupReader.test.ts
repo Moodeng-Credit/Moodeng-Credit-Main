@@ -27,14 +27,14 @@ const claude = (out: unknown, stop = 'end_turn') => {
 const claudeError = (status: number, type: string, message: string) =>
    new Response(JSON.stringify({ type: 'error', error: { type, message } }), { status, headers: { 'content-type': 'application/json' } });
 
-const run = async (o: { key?: string | null; gemini: Answer; claude?: Answer; file?: Uint8Array; mime?: string; forMs?: number; backupOnly?: boolean }) => {
+const run = async (o: { key?: string | null; gemini: Answer; claude?: Answer; file?: Uint8Array; mime?: string; forMs?: number; backupOnly?: boolean; photoToo?: boolean }) => {
    const seen = { gemini: [] as string[], claude: [] as string[] };
    const single = { select: () => single, eq: () => single, in: () => single, order: () => single, limit: () => single, maybeSingle: () => Promise.resolve({ data: null }), then: undefined };
    const costs: unknown[] = [];
    const svc = {
       from: (t: string) => (t === 'ai_usage' ? { insert: (r: unknown) => Promise.resolve(costs.push(r)) } : single),
       rpc: (fn: string) => Promise.resolve({ data: fn === 'gemini_api_key' ? 'g' : (o.key ?? null), error: null }),
-      storage: { from: () => ({ download: () => Promise.resolve({ data: new Blob([(o.file ?? PNG) as Uint8Array<ArrayBuffer>]) }) }) }
+      storage: { from: () => ({ download: (path: string) => Promise.resolve({ data: new Blob([(path === 'b' ? PNG : (o.file ?? PNG)) as Uint8Array<ArrayBuffer>]) }) }) }
    };
    const real = globalThis.fetch;
    globalThis.fetch = ((url: string | URL | Request, init: RequestInit) => {
@@ -51,7 +51,7 @@ const run = async (o: { key?: string | null; gemini: Answer; claude?: Answer; fi
             user_id: 'made-up',
             items: [{ id: 'cf_payslips', kind: 'proof', label: 'Payslips' }],
             answers: {},
-            files: [{ item: 'cf_payslips', path: 'a', name: 'a.jpg', mime: o.mime ?? 'image/jpeg', size: 10 }]
+            files: [{ item: 'cf_payslips', path: 'a', name: 'a.jpg', mime: o.mime ?? 'image/jpeg', size: 10 }, ...(o.photoToo ? [{ item: 'cf_payslips', path: 'b', name: 'b.png', mime: 'image/png', size: 10 }] : [])]
          },
          { histories: () => Promise.resolve([]), forMs: o.forMs, backupOnly: o.backupOnly }
       );
@@ -106,9 +106,27 @@ test('Gemini overloaded or out of credit: the backup reads all of it, Gemini is 
 test('a dead Google key counts as down; a file Gemini can’t open does not', async () => {
    const key = await run({ key: 'k', gemini: () => new Response('API key not valid', { status: 400 }), claude: (_n, b) => claude(answerFor(b)) });
    assertEquals(key.read?.by, 'Claude');
-   const pdf = await run({ key: 'k', file: PDF, mime: 'application/pdf', gemini: (_n, b) => (b.includes('application/pdf') ? new Response('no pages', { status: 400 }) : gemini(answerFor(b))) });
-   assertEquals(pdf.claude.length, 0);
-   assert(pdf.read?.lines.at(-1)?.includes("couldn't open"));
+   const noPdf = (b: string) => (b.includes('application/pdf') ? new Response('no pages', { status: 400 }) : gemini(answerFor(b)));
+   const two = { key: 'k', file: PDF, mime: 'application/pdf' };
+   // The backup opens it: nothing is left out.
+   const opened = await run({ ...two, gemini: (_n, b) => noPdf(b), claude: (_n, b) => claude(answerFor(b)) });
+   assertEquals([opened.read?.by, opened.read?.lines, opened.read?.unchecked], ['Claude', READ.lines, undefined]);
+   // Neither opens it: the read comes from Gemini without it, and says so.
+   const closed = await run({ ...two, photoToo: true, gemini: (_n, b) => noPdf(b), claude: () => claudeError(400, 'invalid_request_error', 'bad pdf') });
+   assert(closed.read?.lines.at(-1)?.includes("couldn't open"));
+   assertEquals([closed.read?.unchecked, closed.read?.checks?.[0].text.startsWith('Not checked: a.jpg')], [true, true]);
+});
+
+test('a busy moment of Claude is not the end of it', async () => {
+   const r = await run({ key: 'k', gemini: () => new Response('', { status: 402 }), claude: (n, b) => (n === 1 ? claudeError(529, 'overloaded_error', 'busy') : claude(answerFor(b))) });
+   assertEquals([r.read?.by, r.read?.unchecked, r.gemini.length, r.claude.length], ['Claude', undefined, 1, 3]);
+});
+
+test('Claude says 400 (a photo too big, a spending limit): Gemini is asked again', async () => {
+   for (const message of ['image exceeds 10 MB', 'You have reached your specified API usage limits']) {
+      const r = await run({ key: 'k', gemini: (n, b) => (n === 1 ? down() : gemini(answerFor(b))), claude: () => claudeError(400, 'invalid_request_error', message) });
+      assertEquals([r.read?.lines, r.read?.by, r.read?.unchecked], [READ.lines, undefined, undefined]);
+   }
 });
 
 test('the backup has no credit: Gemini is asked again, the old way', async () => {
@@ -143,7 +161,7 @@ test('testing the backup: Gemini is skipped; without a key it says so by not rea
 });
 
 test('the backup’s credit: no key = nothing asked; a refused key is told once', async () => {
-   assertEquals([backupAnswer(401, ''), backupAnswer(402, ''), backupAnswer(400, 'Your credit balance is too low'), backupAnswer(529, ''), backupAnswer(200, '')], ['empty', 'empty', 'empty', 'unknown', 'ok']);
+   assertEquals([backupAnswer(401, ''), backupAnswer(402, ''), backupAnswer(400, 'Your credit balance is too low'), backupAnswer(404, ''), backupAnswer(429, 'enforced_spend_limit_reached'), backupAnswer(429, 'rate limit'), backupAnswer(529, ''), backupAnswer(200, '')], ['empty', 'empty', 'empty', 'empty', 'empty', 'unknown', 'unknown', 'ok']);
    const rows: Record<string, string> = { kyc_alert_chat_id: '-1' };
    const svc = (key: string | null) => ({
       from: () => ({

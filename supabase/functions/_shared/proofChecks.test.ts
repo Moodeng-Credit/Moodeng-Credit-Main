@@ -37,6 +37,8 @@ Deno.test('a gross that is 5,000 over its own lines is named, only after two equ
    assertEquals(sumChecks([bad], [one()])[0].tone, 'good');
    // Different each time, or no second read: never an accusation.
    for (const again of [[one({ gross_pay: 26000 })], null]) assertStringIncludes(sumChecks([bad], again)[0].text, 'by hand');
+   // Not read a second time is not "read differently".
+   assertEquals(sumChecks([bad], null)[0].text.includes('different numbers'), false);
 });
 
 Deno.test('lines printed outside the gross are no alarm when gross, deductions and net fit', () => {

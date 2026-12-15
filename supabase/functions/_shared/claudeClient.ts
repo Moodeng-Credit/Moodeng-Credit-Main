@@ -3,4 +3,5 @@
 // @ts-ignore The site's type check doesn't know npm: addresses. Deno does.
 import Anthropic from 'npm:@anthropic-ai/sdk@1.19.0';
 
-export const claudeClient = (key: string) => new Anthropic({ apiKey: key, maxRetries: 0 });
+// Two more tries when it is busy; the caller's signal limits the time.
+export const claudeClient = (key: string) => new Anthropic({ apiKey: key, maxRetries: 2 });

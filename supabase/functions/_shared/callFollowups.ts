@@ -1,5 +1,5 @@
 import { withToday } from './aiToday.ts';
-import { type AiPart, askBackup, BACKUP_MODEL, BACKUP_NAME, backupKey, errorStatus } from './backupReader.ts';
+import { type AiPart, askBackup, BACKUP_MODEL, BACKUP_NAME, backupKey, backupUnusable, errorStatus } from './backupReader.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { deepWithoutPasswords, withoutPasswords } from './pdfPasswordShape.ts';
@@ -207,11 +207,12 @@ const askGemini = async (svc: SupabaseClient, system: string, parts: AiPart[], t
 };
 
 /** The AIs of one job. key null = no backup set up: Gemini alone, as before. */
-type Readers = { key: string | null; only: boolean; geminiDown: boolean; backupDown: boolean; last: 'gemini' | 'backup' };
+type Readers = { key: string | null; only: boolean; geminiDown: boolean; geminiAnswered: boolean; backupDown: boolean; last: 'gemini' | 'backup' };
 const readersFor = async (svc: SupabaseClient, backupOnly = false): Promise<Readers> => ({
    key: await backupKey(svc),
    only: backupOnly,
    geminiDown: backupOnly,
+   geminiAnswered: false,
    backupDown: false,
    last: 'gemini'
 });
@@ -229,11 +230,21 @@ const saveCost = async (svc: SupabaseClient, cost: { input: number; output: numb
    }
 };
 
-/** Gemini, or the backup when Gemini can't answer. Once one of them failed, the rest of this job goes to the other. */
-const askAi = async (svc: SupabaseClient, ai: Readers, system: string, parts: AiPart[], timeoutMs: number, maxTokens: number, until: number): Promise<unknown> => {
+/** Gemini, or the backup when Gemini can't answer. Once one of them is known to be down, the rest of this job goes to the other. */
+const askAi = async (
+   svc: SupabaseClient,
+   ai: Readers,
+   system: string,
+   parts: AiPart[],
+   timeoutMs: number,
+   maxTokens: number,
+   until: number,
+   geminiShare = GEMINI_SHARE
+): Promise<unknown> => {
    const gemini = async (ms: number, once: boolean) => {
       const out = await askGemini(svc, system, parts, ms, maxTokens, until, once);
       ai.last = 'gemini';
+      ai.geminiAnswered = true;
       return out;
    };
    if (!ai.key) {
@@ -241,33 +252,37 @@ const askAi = async (svc: SupabaseClient, ai: Readers, system: string, parts: Ai
       return gemini(timeoutMs, false);
    }
    if (ai.backupDown) return gemini(timeoutMs, false);
+   // 400 = a file Gemini can't open: that is not Gemini being down, but the backup may open it.
+   let badFile: unknown = null;
    if (!ai.geminiDown) {
       try {
-         return await gemini(Math.min(timeoutMs, (until - Date.now()) * GEMINI_SHARE), true);
+         return await gemini(Math.min(timeoutMs, (until - Date.now()) * geminiShare), true);
       } catch (err) {
-         // 400 = a file it can't open. That is not Gemini being down: the caller asks again without the PDFs.
-         if (errorStatus(err) === 400) throw err;
-         ai.geminiDown = true;
+         if (errorStatus(err) === 400) badFile = err;
+         // It answered before and only ran out of its short turn: slow, not down.
+         else if (!(ai.geminiAnswered && errorStatus(err) == null)) ai.geminiDown = true;
          console.warn(`call followups: ${errText(err)}, the backup reads it`);
       }
    }
+   const cost = { input: 0, output: 0 };
    try {
-      const cost = { input: 0, output: 0 };
-      try {
-         const out = await askBackup(ai.key, system, parts, maxTokens, until, (input, output) => Object.assign(cost, { input, output }));
-         ai.last = 'backup';
-         return out;
-      } finally {
-         if (cost.output) await saveCost(svc, cost);
-      }
+      const out = await askBackup(ai.key, system, parts, maxTokens, until, (input, output) => Object.assign(cost, { input, output }));
+      ai.last = 'backup';
+      return out;
    } catch (err) {
-      if (ai.only || errorStatus(err) === 400) throw err;
+      const status = errorStatus(err);
+      const unusable = backupUnusable(status, errText(err));
+      if (unusable) ai.backupDown = true;
+      if (ai.only) throw err;
       console.error(`call followups: backup failed too (${errText(err)})`);
-      // Only an answer like "no credit" says it won't work for the rest of this job. Running out of time doesn't.
-      if (errorStatus(err) != null) ai.backupDown = true;
-      // Out of credit or a file it can't open takes no time: Gemini may be back by now.
+      // A PDF neither can open: the caller asks again without the PDFs.
+      if (badFile) throw badFile;
+      if (status === 400 && !unusable && parts.some((p) => 'inlineData' in p && p.inlineData.mimeType === 'application/pdf')) throw err;
       if (until - Date.now() < 10_000) throw err;
+      // Gemini may be back by now.
       return gemini(timeoutMs, false);
+   } finally {
+      if (cost.output) await saveCost(svc, cost);
    }
 };
 
@@ -332,7 +347,7 @@ export const pickCallFollowups = async (
 // ── The answers came back ────────────────────────────────────────────────────────────────────────
 
 /** checks = the sums and the payday match, worked out by code from the numbers the AI copied (proofChecks.ts). */
-/** by = the backup AI's name when it wrote this read; not set = Gemini. unchecked = the numbers couldn't be copied, so nothing was added up. */
+/** by = the backup AI's name when it wrote this read; not set = Gemini. unchecked = not all the numbers could be copied and added up. */
 export type FollowupRead = { lines: string[]; worry: 'none' | 'some' | 'serious'; checks?: ProofCheck[]; by?: string; unchecked?: true };
 
 /** The AI's raw JSON → at most 6 short lines + a worry level. Pure. */
@@ -455,8 +470,8 @@ export const NOT_ADDED_UP = 'The numbers were not checked this time: the AI coul
 
 /**
  * The numbers copied off the files by the AI, then checked by code: each payslip's own sum, and whether the pay is
- * seen landing. A payslip that doesn't add up is copied a second time first. Never throws. Null = the numbers couldn't be
- * copied: the team is told, because a read without our sums looks the same as one where nothing was wrong.
+ * seen landing. A payslip that doesn't add up is copied a second time first. Never throws. unchecked = not all of it could
+ * be copied: the team is told, because a read without our sums looks the same as one where nothing was wrong.
  */
 const checkPapers = async (
    svc: SupabaseClient,
@@ -471,9 +486,9 @@ const checkPapers = async (
       /** What they wrote under this paper (the asked item's id). */
       saidOn?: (item: string) => string | null;
    }
-): Promise<ProofCheck[] | null> => {
-   if (!files.length || !opts.histories) return [];
-   const copy = async (some: typeof files) =>
+): Promise<{ checks: ProofCheck[]; unchecked?: true }> => {
+   if (!files.length || !opts.histories) return { checks: [] };
+   const copy = async (some: typeof files, geminiShare?: number) =>
       toCopiedPapers(
          await askAi(
             svc,
@@ -482,7 +497,8 @@ const checkPapers = async (
             some.flatMap((f, i): AiPart[] => [{ text: `File ${i + 1} (asked for: "${f.label}"):` }, { inlineData: { mimeType: f.mime, data: toBase64(f.bytes) } }]),
             60_000,
             16_000,
-            opts.until
+            opts.until,
+            geminiShare
          )
       );
    try {
@@ -494,7 +510,7 @@ const checkPapers = async (
          used = pictures;
          return copy(pictures);
       });
-      const again = first.payslips.some(payslipOff) ? await copy(used).catch(() => null) : null;
+      const again = first.payslips.some(payslipOff) ? await copy(used, 1).catch(() => null) : null;
       opts.copied?.(first);
       const notes = first.bills.length && opts.theirName
          ? billNotes(first.bills, await opts.theirName().catch(() => null), (n) => {
@@ -502,13 +518,18 @@ const checkPapers = async (
               return file ? { item: file.item, said: opts.saidOn?.(file.item) ?? null } : null;
            })
          : [];
-      if (!first.payslips.length) return notes;
+      const leftOut = used === files ? [] : files.filter((f) => f.mime === 'application/pdf').map((f) => f.name);
+      const done = (checks: ProofCheck[]) =>
+         leftOut.length ? { checks: [{ tone: 'warn' as const, text: `Not checked: ${leftOut.join(', ')}. The AI couldn’t open it, so check it by hand.` }, ...checks], unchecked: true as const } : { checks };
+      if (!first.payslips.length) return done(notes);
       const onFile = await opts.histories().catch(() => [] as PayHistory[]);
       const today = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
-      return [...sumChecks(first.payslips, again?.payslips ?? null), ...paydayChecks(first.payslips, [...first.histories, ...onFile], today), ...notes];
+      // With a paper left out, "we have no statement of that bank" may be wrong: only what was found counts.
+      const paydays = paydayChecks(first.payslips, [...first.histories, ...onFile], today).filter((c) => !leftOut.length || c.tone === 'good');
+      return done([...sumChecks(first.payslips, again?.payslips ?? null), ...paydays, ...notes]);
    } catch (err) {
       console.error('call followups: sums not checked', err instanceof Error ? err.message : err);
-      return null;
+      return { checks: [{ tone: 'warn', text: NOT_ADDED_UP }], unchecked: true };
    }
 };
 
@@ -594,8 +615,7 @@ export const readCallFollowupAnswers = async (
       }
    }
    const lockedLine = locked.length && opts.stillLocked ? await opts.stillLocked(locked).catch(() => '') : '';
-   const checked = await checkPapers(svc, ai, files, { ...opts, until: until - forMs * 0.45, saidOn: (item) => answers[item]?.text ?? null });
-   const checks = checked ?? [{ tone: 'warn' as const, text: NOT_ADDED_UP }];
+   const { checks, unchecked } = await checkPapers(svc, ai, files, { ...opts, until: until - forMs * 0.45, saidOn: (item) => answers[item]?.text ?? null });
    const worse = !!lockedLine || checks.some((c) => c.tone === 'warn');
    const withLocked = (read: FollowupRead): FollowupRead => ({
       ...read,
@@ -603,7 +623,7 @@ export const readCallFollowupAnswers = async (
       ...(lockedLine ? { lines: [...read.lines.slice(0, 6), lockedLine] } : {}),
       ...(checks.length ? { checks } : {}),
       ...(ai.last === 'backup' ? { by: BACKUP_NAME } : {}),
-      ...(checked ? {} : { unchecked: true as const })
+      ...(unchecked ? { unchecked } : {})
    });
    const partsFor = (sent: typeof files, alsoNotSent: string[]): AiPart[] => [
       {
@@ -619,7 +639,7 @@ export const readCallFollowupAnswers = async (
                if (a.missing) return `- "${it.label}": can't send — "${withoutPasswords((a.text ?? '').slice(0, 300))}"`;
                return `- "${it.label}": ${n} file(s)${a.text ? `, note: "${withoutPasswords(a.text.slice(0, 200))}"` : ''}`;
             }),
-            checksForAi(checked ?? []),
+            checksForAi(checks.filter((c) => c.text !== NOT_ADDED_UP)),
             alsoNotSent.length ? `FILES YOU DON'T GET (too big, unsupported or unreadable — don't judge them): ${alsoNotSent.join('; ')}` : ''
          ]
             .filter(Boolean)

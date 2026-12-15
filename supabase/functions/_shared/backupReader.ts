@@ -57,6 +57,9 @@ export const backupKey = async (svc: any): Promise<string | null> => {
 
 const claude = async (key: string) => (await import('./claudeClient.ts')).claudeClient(key);
 
+// The small test question is asked the same way as the real ones, so it fails when they would.
+const SAME_FOR_ALL = { output_config: { effort: 'low' as const }, betas: ['server-side-fallback-2026-07-01' as const], fallbacks: 'default' as const };
+
 /** used = what it cost, in tokens; also told when the answer is of no use. */
 export const askBackup = async (
    key: string,
@@ -74,9 +77,7 @@ export const askBackup = async (
             model: BACKUP_MODEL,
             // Its thinking counts as output.
             max_tokens: maxTokens + 8_000,
-            output_config: { effort: 'low' },
-            betas: ['server-side-fallback-2026-07-01'],
-            fallbacks: 'default',
+            ...SAME_FOR_ALL,
             system: withToday(system),
             messages: [{ role: 'user', content }]
          },
@@ -93,8 +94,8 @@ export const askBackup = async (
 export const askBackupTiny = async (key: string): Promise<{ status: number; body: string }> => {
    try {
       const client = await claude(key);
-      await client.messages.create(
-         { model: BACKUP_MODEL, max_tokens: 1000, output_config: { effort: 'low' }, messages: [{ role: 'user', content: 'Say ok' }] },
+      await client.beta.messages.create(
+         { model: BACKUP_MODEL, max_tokens: 1000, ...SAME_FOR_ALL, messages: [{ role: 'user', content: 'Say ok' }] },
          { signal: AbortSignal.timeout(20_000) }
       );
       return { status: 200, body: '' };
@@ -108,3 +109,7 @@ export const errorStatus = (err: unknown): number | null => {
    const s = (err as { status?: unknown } | null)?.status;
    return typeof s === 'number' ? s : null;
 };
+
+/** No credit, a spending limit, a refused key or no access to the model: asking again won't help. Pure. */
+export const backupUnusable = (status: number | null, message: string): boolean =>
+   [401, 402, 403, 404].includes(status ?? 0) || /credit balance|usage limits|spend_limit|spend limit/i.test(message);

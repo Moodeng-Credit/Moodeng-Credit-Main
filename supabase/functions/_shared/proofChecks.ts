@@ -188,6 +188,9 @@ export const sumChecks = (payslips: CopiedPay[], again: CopiedPay[] | null): Pro
             ? { tone: 'good', text: `${name}: the numbers add up (net ${m(slip.net_pay as number)})` }
             : { tone: 'warn', text: `${name}: net ${m(slip.net_pay as number)}, but the gross or the deductions are not readable, so the sum can't be checked`, ask: `Please send a clear photo of the whole page of ${theirSlip(p)}. We need to see the total pay, the deductions and the take-home pay.` };
       }
+      if (!again) {
+         return { tone: 'warn', text: `${name}: the numbers don't add up, and the AI couldn't read them a second time to be sure. Check the sum by hand (net ${m(slip.net_pay as number)})` };
+      }
       if (!second || !sameNumbers(p, second)) {
          return { tone: 'warn', text: `${name}: the AI read different numbers each time, so check the sum by hand (net ${m(slip.net_pay as number)})` };
       }
