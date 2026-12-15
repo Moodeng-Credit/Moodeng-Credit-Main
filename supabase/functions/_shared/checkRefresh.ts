@@ -2,6 +2,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { reviewBorrower } from './borrowerAiReview.ts';
 import { type Extracted, type Flag, salaryFlags } from './incomeDocs.ts';
+import { recheckProof } from './proofRequests.ts';
 
 // Saved notes that went wrong later (2026-12-15).
 //
@@ -41,6 +42,32 @@ export const correctedPayFlag = (doc: RefreshDoc, others: RefreshDoc[], today: s
    const note = doc.ai_note?.trim() ?? '';
    const head = /^[A-Z ]+\([a-z, ]+\):\s*/.exec(note)?.[0] ?? '';
    return { flags, ai_note: note ? `${head}${fix} ${note.slice(head.length)}` : null };
+};
+
+const HISTORIES = ['gcash_history', 'maya_history', 'bank_statement'];
+
+/**
+ * Proof links whose papers had a warning and whose owner sent a bank or wallet history after that read ("ask for the
+ * statement" is out of date once it is here). The papers are read again quietly. At most 5 a run. Returns whose changed.
+ */
+const recheckProofs = async (svc: SupabaseClient, dry: boolean): Promise<Array<{ id: string; user_id: string; ok: boolean }>> => {
+   const { data } = await svc
+      .from('proof_requests')
+      .select('id, user_id, ai_read')
+      .contains('ai_read', { checks: [{ tone: 'warn' }] })
+      .or('review.is.null,review.neq.ok')
+      .gte('submitted_at', new Date(Date.now() - 60 * DAY).toISOString())
+      .order('submitted_at', { ascending: false })
+      .limit(40);
+   const out: Array<{ id: string; user_id: string; ok: boolean }> = [];
+   for (const row of (data ?? []) as Array<{ id: string; user_id: string; ai_read: { at?: string } }>) {
+      if (out.length >= 5) break;
+      if (!row.ai_read?.at) continue;
+      const { data: newer } = await svc.from('income_documents').select('id').eq('user_id', row.user_id).eq('status', 'done').in('doc_type', HISTORIES).gt('analyzed_at', row.ai_read.at).limit(1);
+      if (!newer?.length) continue;
+      out.push({ id: row.id, user_id: row.user_id, ok: dry ? true : (await recheckProof(svc, row.id, { dry: false })).ok });
+   }
+   return out;
 };
 
 /** users = people whose Fund review is written again as well (besides those whose papers changed). dry = only show it. */
@@ -83,8 +110,9 @@ export const refreshChecks = async (svc: SupabaseClient, opts: { dry: boolean; u
       }
       changed.push({ id: doc.id, user_id: doc.user_id, before: (doc.flags ?? []).map((f) => f.code), after: fixed.flags.map((f) => f.code), note: fixed.ai_note });
    }
+   const proofs = await recheckProofs(svc, opts.dry);
    // Only people who can borrow have a Fund review to put right.
-   const ids = [...new Set([...changed.map((c) => c.user_id), ...opts.users])];
+   const ids = [...new Set([...changed.map((c) => c.user_id), ...proofs.filter((p) => p.ok).map((p) => p.user_id), ...opts.users])];
    const { data: active } = ids.length ? await svc.from('users').select('id').in('id', ids).eq('loan_access_status', 'approved') : { data: [] };
    const people = ((active ?? []) as Array<{ id: string }>).map((u) => u.id).slice(0, 12);
    const reviews: Array<{ user_id: string; ok: boolean; summary?: string; error?: string }> = [];
@@ -94,5 +122,5 @@ export const refreshChecks = async (svc: SupabaseClient, opts: { dry: boolean; u
          reviews.push(r.ok ? { user_id: id, ok: true, summary: r.review.summary } : { user_id: id, ok: false, error: r.error });
       }
    }
-   return { ok: true, dry: opts.dry, looked_at: (wrong ?? []).length, changed, failed, people, reviews };
+   return { ok: true, dry: opts.dry, looked_at: (wrong ?? []).length, changed, failed, proofs, people, reviews };
 };
