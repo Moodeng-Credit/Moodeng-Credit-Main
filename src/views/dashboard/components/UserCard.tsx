@@ -54,6 +54,7 @@ import { getToastKeyFromErrorCode } from '@/types/errorToastMapping';
 import { canEditLoanRequest } from '@/lib/editLoanRequest';
 import type { Loan } from '@/types/loanTypes';
 import LendChecklistModal from '@/views/dashboard/components/LendChecklistModal';
+import ParkedForInfo from '@/views/dashboard/components/ParkedForInfo';
 import VideoCallStep from '@/views/dashboard/components/VideoCallStep';
 
 type UserCardProps = Loan & {
@@ -345,7 +346,7 @@ export default function UserCard(loan: UserCardProps) {
             return;
          }
          if (liveLoan?.on_hold_since) {
-            showToast(TOAST_TYPES.WARNING, 'This request is paused', 'The borrower needs to book a new call before it can be funded.');
+            showToast(TOAST_TYPES.WARNING, 'This request is paused', 'It can’t be funded until the borrower finishes a step with our team.');
             void dispatch(fetchLoans());
             return;
          }
@@ -917,6 +918,8 @@ export default function UserCard(loan: UserCardProps) {
                            <p className="text-md-b2 font-semibold text-[#8a5300]">Our team is checking this amount</p>
                            <p className="text-md-b3 text-[#8a5300]">We&apos;ll message you soon.</p>
                         </>
+                     ) : loanData.onHoldReason === 'awaiting_proof' ? (
+                        <ParkedForInfo />
                      ) : loanData.onHoldReason === 'awaiting_call' ? (
                         <>
                            <p className="text-md-b2 font-semibold text-[#8a5300]">Waiting for your video call</p>
@@ -933,7 +936,7 @@ export default function UserCard(loan: UserCardProps) {
                            </p>
                         </>
                      )}
-                     {loanData.onHoldReason === 'over_cap' ? null : (
+                     {loanData.onHoldReason === 'over_cap' || loanData.onHoldReason === 'awaiting_proof' ? null : (
                         <button
                            type="button"
                            onClick={() => setShowRebook(true)}
