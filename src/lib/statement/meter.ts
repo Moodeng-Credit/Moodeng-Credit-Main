@@ -31,10 +31,17 @@ export type MeterFacts = {
    pending?: boolean;
    /**
     * FULL LIST (sign-up switch signup_full_list): how many answers it takes to cross the zone, so every card on a longer
-    * list still moves it a step. Absent or 10 or less = the 10 answers it always took.
+    * list still moves it a step (FULL_LIST_METER_STEPS, a constant: a count that grew as the route opened up would move
+    * the bar DOWN on a good answer). Absent or 10 or less = the 10 answers it always took.
     */
    steps?: number;
 };
+/**
+ * FULL LIST: the most saved answers a full-list route can have (21 in the test table: a low band with every follow-up),
+ * so each one still moves the bar. A short route (a job, ₱20k+, food: 15) ends lower inside its zone; the zone itself
+ * (proof read, history days) is unchanged.
+ */
+export const FULL_LIST_METER_STEPS = 22;
 export type MeterEvent = 'skip' | 'wrong' | 'silent' | 'proof' | 'answer' | null;
 
 const ZONES: Record<MeterZone, [number, number]> = { low: [0.04, 0.32], ok: [0.36, 0.64], good: [0.68, 0.98] };

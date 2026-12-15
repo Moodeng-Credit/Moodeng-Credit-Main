@@ -4,6 +4,7 @@
 // Made-up answers only.
 import { describe, expect, it } from 'vitest';
 
+import { answerValue } from '@/app/admin/incomeCheck/incomeCheckModel';
 import {
    cardById,
    evidenceOnly,
@@ -17,9 +18,12 @@ import {
    visibleCards
 } from '@/lib/intake/cards';
 import { evaluateIntake } from '@/lib/intake/evaluate';
-import { withoutEvidence } from '@/lib/intake/evidence';
+import { withEvidenceRule, withoutEvidence } from '@/lib/intake/evidence';
 import { evidenceOf, limitsOf, nextQuestion, seedState } from '@/lib/intake/interview';
-import { meterFill, NO_FACTS } from '@/lib/statement/meter';
+import { decide } from '@/lib/intake/interviewDecide';
+import { flowCards } from '@/lib/intake/ui';
+import { varietyPicture } from '@/lib/intake/variety';
+import { FULL_LIST_METER_STEPS, meterFill, NO_FACTS } from '@/lib/statement/meter';
 import { STATES } from '@/test/signupFullListStates';
 
 import * as srvCards from '../../supabase/functions/_shared/intakeCards';
@@ -249,16 +253,44 @@ describe('signup_full_list on: the end', () => {
          debts: { has: 'no', who: [], monthly: null, late: null }
       });
       const ev = evidenceOf(a, r);
-      expect(ev.hasBill).toBe(true);
+      // Not asked = not asked for later either, but never a proof given (no points, not "all proofs").
+      expect(ev.hasBill).toBe(false);
+      expect(ev.billWaived).toBe(true);
       expect(ev.leftOverPhp).toBe(4_000);
       const s = seedState(a, ev);
-      expect(limitsOf(s, ev).bill).toBe(true);
+      expect(limitsOf(s, ev).bill).toBe(false);
+      expect(JSON.stringify(decide(s, ev))).not.toContain('one bill');
+      // For a loan for bills the bill is asked as before.
+      const rb = on({ proof: read(8_000) });
+      const forBills = evidenceOf(
+         walk(rb, { band: 'u10', purpose: { v: 'bills' }, debts: { has: 'no', who: [], monthly: null, late: null } }).a,
+         rb
+      );
+      expect(forBills.billWaived).toBeUndefined();
+      expect(limitsOf(seedState({}, forBills), forBills).bill).toBe(true);
       const q = nextQuestion(s, ev);
       expect(q.done ? null : q.id).not.toBe('photo:bill');
    });
 });
 
 describe('signup_full_list on: the meter', () => {
+   it('along a real full-list walk every saved answer moves it up, never down (the 11th answer on too)', () => {
+      const r = on({ proof: read(8_000) });
+      const { a, order } = walk(r, { band: 'u10', purpose: { v: 'bills' } });
+      const seen: IntakeAnswers = {};
+      let last = -1;
+      const fills: number[] = [];
+      for (const id of order) {
+         (seen as Record<string, unknown>)[id] = (a as Record<string, unknown>)[id];
+         const answered = Object.keys(withoutEvidence(seen, r).answers).length;
+         const fill = meterFill({ ...NO_FACTS, proof: true, answered, steps: FULL_LIST_METER_STEPS });
+         expect(fill, id).toBeGreaterThan(last);
+         last = fill;
+         fills.push(fill);
+      }
+      expect(order.length).toBeGreaterThan(10);
+      expect(fills[10]).toBeGreaterThan(fills[9]);
+   });
    it('every saved answer still moves it on a long list (10 answers no longer reach the top)', () => {
       const at = (answered: number, steps?: number) => meterFill({ ...NO_FACTS, proof: true, answered, ...(steps ? { steps } : {}) });
       // Without steps: exactly as before.
@@ -267,6 +299,36 @@ describe('signup_full_list on: the meter', () => {
       for (let n = 10; n < 20; n++) expect(at(n + 1, 20)).toBeGreaterThanOrEqual(at(n, 20));
       expect(at(20, 20)).toBe(at(10));
       expect(at(11, 20)).toBeGreaterThan(at(10, 20));
+   });
+});
+
+describe('signup_full_list on: the team view and the pictures', () => {
+   it('the answers view words the new answers', () => {
+      expect(answerValue('worktime', { type: 'full', days: 6, hours: 8 }, POOL, null)).toContain('6 days a week · 8 hours a day');
+      expect(answerValue('worktime', { type: 'full', days: 6, hours: 12 }, POOL, null)).toContain('12 hours or more a day');
+      expect(answerValue('worktime', { type: 'full', days: 6 }, POOL, null)).not.toContain('hours');
+      expect(answerValue('jobstart', '4to12', POOL, null)).toBe('4 to 12 months');
+      expect(answerValue('apphist', { used: 'no', why: null, gscore: null }, POOL, null)).toBe('Never borrowed from a lending app');
+      expect(answerValue('apphist', { used: 'yes', why: 'interest', gscore: 640 }, POOL, null)).toBe(
+         'Borrowed from a lending app before · why not there now: Interest too high · GScore 640'
+      );
+      expect(answerValue('apphist', { used: 'yes', why: 'late', gscore: null }, POOL, null)).toContain('GScore: doesn’t know');
+      expect(answerValue('appdebt', { total: 3_000, why: 'limit', gscore: 500 }, POOL, null)).toContain('· GScore 500');
+      expect(answerValue('appdebt', { total: 3_000, why: 'limit' }, POOL, null)).not.toContain('GScore');
+   });
+
+   it('with the evidence pictures on too, no two cards in a row look the same', () => {
+      for (const over of [
+         { band: 'b25' },
+         { band: 'u10', purpose: { v: 'bills' } },
+         { work: 'sell', sales: 30_000, band: 'b20' }
+      ] as IntakeAnswers[]) {
+         const r = withEvidenceRule(on({ proof: read(over.band === 'u10' ? 8_000 : 30_000) }), true, false, false);
+         const { a } = walk(on({ proof: read(over.band === 'u10' ? 8_000 : 30_000) }), over);
+         const list = flowCards(a, r).map((c) => ({ id: c.id, pic: varietyPicture(c.id) }));
+         const same = list.slice(1).filter((x, i) => x.pic.scene === list[i].pic.scene && x.pic.pose === list[i].pic.pose);
+         expect(same.map((x) => x.id)).toEqual([]);
+      }
    });
 });
 

@@ -58,8 +58,7 @@ import {
    notYetReason,
    readFor,
    type UploadValue,
-   visibleAnswers,
-   visibleCards
+   visibleAnswers
 } from '@/lib/intake/cards';
 import { BIZ_MAX_VIDEO_BYTES, BIZ_PHOTO_CARDS, BIZ_VIDEO_TYPES, bizPhotoFor, type BizSlotCard } from '@/lib/intake/business';
 import {
@@ -104,7 +103,7 @@ import {
 } from '@/lib/intake/variety';
 import type { StatementState } from '@/lib/statement/machine';
 import { fetchProofStatus } from '@/lib/statement/api';
-import { isMiss, type MeterEvent, type MeterFacts, readsHaveProof } from '@/lib/statement/meter';
+import { FULL_LIST_METER_STEPS, isMiss, type MeterEvent, type MeterFacts, readsHaveProof } from '@/lib/statement/meter';
 import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
@@ -201,9 +200,6 @@ const askReadOf = (id: CardId, value: unknown, reads: IntakeReads): { card: AskC
    if (id === 'mismatch' && m?.v === 'other_account') return pick('extra', m.files);
    return null;
 };
-
-/** FULL LIST: how many saved cards are on their route now (the meter's steps). */
-const savedCardsOf = (answers: IntakeAnswers, reads: IntakeReads) => visibleCards(answers, reads).filter((c) => !evidenceOnly(c.id, reads)).length;
 
 /**
  * EVIDENCE: the evidence card answers this phone kept for this link, only the ones that are still valid answers. The
@@ -893,7 +889,7 @@ export default function IntakeFlow({
       wrong: 0,
       pending: isMiss(meterEvent),
       // FULL LIST: every card on the longer list moves the meter a step (absent without it: 10 answers, as before).
-      ...(fullList(reads) ? { steps: savedCardsOf(answers, rr(reads)) } : {})
+      ...(fullList(reads) ? { steps: FULL_LIST_METER_STEPS } : {})
    };
    const meter = strict ? (
       <Suspense fallback={null}>

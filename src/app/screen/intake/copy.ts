@@ -695,7 +695,7 @@ export const UI = {
    hoursADay: t('Hours a day', 'Ilang oras kada araw'), // FIL: native check
    appNowWhy: t('Why not borrow there now?', 'Bakit hindi doon umutang ngayon?'), // FIL: native check
    gscore: t('Your GScore in GCash', 'GScore mo sa GCash'), // FIL: native check
-   gscoreBox: t('GScore', 'GScore'),
+   gscoreRange: t('From 0 to 1,000', 'Mula 0 hanggang 1,000'), // FIL: native check
    dontKnow: t('I don’t know', 'Hindi ko alam'), // FIL: native check
    // Spec 3.8
    salesMonth: t('Sales each month', 'Benta kada buwan'),

@@ -132,8 +132,9 @@ begin
       return s in ('lt4', '4to12', 'gt12');
     when 'apphist' then
       if not app_private.intake_keys_ok(v, array['used', 'why', 'gscore']) then return false; end if;
+      -- The phone's shape exactly (cards.ts apphist): "no" carries why and gscore, both null.
       if v->>'used' = 'no' then
-        return coalesce(v->'why', 'null'::jsonb) = 'null'::jsonb and coalesce(v->'gscore', 'null'::jsonb) = 'null'::jsonb;
+        return v->'why' = 'null'::jsonb and v->'gscore' = 'null'::jsonb;
       end if;
       return v->>'used' = 'yes' and jsonb_typeof(v->'why') = 'string'
         and v->>'why' in ('limit', 'interest', 'no', 'late', 'options', 'rather')

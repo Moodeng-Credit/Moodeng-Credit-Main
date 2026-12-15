@@ -5,7 +5,7 @@ import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
 import type { IntakeAnswers, IntakeRead, IntakeReads } from './intakeCards.ts';
 import { evaluateIntake } from './intakeEvaluate.ts';
-import { intakeCardLines } from './intakePlacement.ts';
+import { intakeCardLines, serverReads } from './intakePlacement.ts';
 import { intakeNetMonthlyPhp, payslipCard, toIntakeRead } from './intakeRead.ts';
 
 const read = (over: Partial<IncomeProofRead> = {}): IncomeProofRead => ({
@@ -135,4 +135,15 @@ Deno.test('team card without the full list: the line is exactly as before', () =
       intakeCardLines(r).filter((l) => l.startsWith('🧮')),
       [`🧮 Left over after rent, bills, debts: ₱${(9000 - 12000).toLocaleString('en-US')}`]
    );
+});
+
+Deno.test('the server path keeps the stamp: serverReads carries rules.full_list into the end check', () => {
+   const saved: IntakeReads = { proof: proof(12000), rules: { full_list: true } };
+   const reads = serverReads(answers, saved, null);
+   assertEquals(reads.rules, { full_list: true });
+   assertEquals(evaluateIntake(answers, reads).leftOverSum?.net, true);
+   // No live proof read: the grade's read stands in, and the stamp stays.
+   const fromGrade = serverReads(answers, { rules: { full_list: true } }, read({ period_end: '2026-11-30', months_covered: 1 }));
+   assertEquals(fromGrade.rules, { full_list: true });
+   assertEquals(evaluateIntake(answers, fromGrade).leftOverSum != null, true);
 });

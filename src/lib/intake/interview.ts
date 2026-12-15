@@ -161,6 +161,8 @@ export type Evidence = {
    /** STATEMENT STEP: no statement could be given; it is with a person (the history is never asked again). */
    historyToPerson: boolean;
    hasBill: boolean;
+   /** FULL LIST only (absent otherwise): the sign-up did not ask for a bill (the loan is not for bills or school). */
+   billWaived?: boolean;
    /** The 30-day statement rule is on for this pre-screening (spec "3.11 update"): the history is needed in every band. */
    history30: boolean;
    bet: BettingRead | null;
@@ -404,9 +406,10 @@ export const evidenceOf = (
       historyOnFile: Boolean(onFile),
       history30: history30(reads),
       historyToPerson: statementToPerson(reads),
-      // FULL LIST: a bill is asked only for a loan for bills or school; when it was not asked of them it counts as given
-      // (like an accepted alternative), so the interview never asks for it nor holds it against them.
-      hasBill: Boolean(bill?.readable) || (a.bill?.files?.length ?? 0) > 0 || (fullList(reads) && !billAsked(a, reads)),
+      hasBill: Boolean(bill?.readable) || (a.bill?.files?.length ?? 0) > 0,
+      // FULL LIST: a bill is asked only for a loan for bills or school. Not asked of them = the interview does not ask
+      // for one or list it as missing (limitsOf); it is still not a proof given (no points, not "all proofs").
+      ...(fullList(reads) && !billAsked(a, reads) ? { billWaived: true } : {}),
       bet: hist
          ? hist.bet
          : old
@@ -624,7 +627,8 @@ export const limitsOf = (s: InterviewState, ev: Evidence) => {
          base: ['v_work', 'v_pay', 'v_costs'] as VideoId[],
          show: true,
          history: true,
-         bill: true
+         // FULL LIST: no bill asked at sign-up = none asked here either.
+         bill: !ev.billWaived
       };
    if (route === 'middle')
       return { route, total: 10, videoCeiling: 3, base: ['v_workpay'] as VideoId[], show: false, history: true, bill: false };

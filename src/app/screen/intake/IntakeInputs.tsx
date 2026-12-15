@@ -193,6 +193,11 @@ export function GscoreBox({
    return (
       <div className="flex flex-col gap-1">
          <PesoBox id={id} label={UI.gscore} lang={lang} onChange={(n) => onChange(n ?? undefined)} prefix={false} value={value ?? null} />
+         {value != null && value > 1000 ? (
+            <p className="-mt-1 text-[13px] font-semibold text-[#c2410c]" role="status">
+               {UI.gscoreRange[lang]}
+            </p>
+         ) : null}
          <Chips
             lang={lang}
             onChange={() => onChange(value === null ? undefined : null)}

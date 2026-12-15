@@ -31,6 +31,9 @@ begin
   r := public.pre_screening_start('Test ' || p_user, null, null, array['v2', 'intake']);
   return r;
 end $$;
+-- An uploaded file in this link's folder (storage stand-in, as income_intake.test.sql).
+create or replace function pg_temp.put(p_path text) returns void language sql as $$
+  insert into storage.objects (bucket_id, name) values ('pre-screenings', p_path) $$;
 -- One save: 'saved', or the error's message.
 create or replace function pg_temp.save(p_user int, p_card text, p_value text) returns text language plpgsql as $$
 declare r jsonb;
@@ -121,6 +124,9 @@ select pg_temp.check('stamped: jobstart, each option', pg_temp.save(207, 'jobsta
 select pg_temp.check('stamped: jobstart anything else refused', pg_temp.save(207, 'jobstart', '"soon"') like '%bad_value%'
   and pg_temp.save(207, 'jobstart', '12') like '%bad_value%');
 select pg_temp.check('stamped: apphist "no"', pg_temp.save(207, 'apphist', '{"used":"no","why":null,"gscore":null}') = 'saved');
+select pg_temp.check('stamped: apphist "no" without its null keys is refused (the phone''s shape only)',
+  pg_temp.save(207, 'apphist', '{"used":"no"}') like '%bad_value%'
+  and pg_temp.save(207, 'apphist', '{"used":"no","why":null}') like '%bad_value%');
 select pg_temp.check('stamped: apphist "no" with a reason or a score is refused',
   pg_temp.save(207, 'apphist', '{"used":"no","why":"limit","gscore":null}') like '%bad_value%'
   and pg_temp.save(207, 'apphist', '{"used":"no","why":null,"gscore":500}') like '%bad_value%');
@@ -161,6 +167,33 @@ select pg_temp.check('stamped: the draft holds the answers in their shapes',
      from pg_temp.row_of(207)));
 select pg_temp.check('stamped: a card is cleared with null', pg_temp.save(207, 'apphist', 'null') = 'saved'
   and (select not (draft_intake ? 'apphist') from pg_temp.row_of(207)));
+
+-- ════ submit: the new answers go with the draft into intake (what the team view and the about-you card read) ═
+select pg_temp.sw('on');
+select pg_temp.start(211);
+select pg_temp.put(pg_temp.tok(211) || '/intro-a.mp4');
+select pg_temp.put(pg_temp.tok(211) || '/intake-proof-1.jpg');
+select pg_temp.check('submit setup: the new answers save',
+  pg_temp.save(211, 'work', '"job"') = 'saved'
+  and pg_temp.save(211, 'worktime', '{"type":"full","days":6,"hours":10}') = 'saved'
+  and pg_temp.save(211, 'jobstart', '"4to12"') = 'saved'
+  and pg_temp.save(211, 'apphist', '{"used":"yes","why":"interest","gscore":null}') = 'saved'
+  and pg_temp.save(211, 'appdebt', '{"total":3000,"why":"limit","gscore":575}') = 'saved'
+  and pg_temp.save(211, 'proof', format('{"files":[{"path":"%s/intake-proof-1.jpg","name":"a.jpg","mime":"image/jpeg","size":1000}]}', pg_temp.tok(211))) = 'saved');
+select pg_temp.as_user(pg_temp.u(211));
+do $$ declare t text := pg_temp.tok(211); begin
+  perform public.pre_screening_submit(t, true,
+    replace('[{"q":"intro","video":"TOK/intro-a.mp4"},{"q":"job","text":"cashier"},{"q":"medical","text":"No","choice":"none"}]', 'TOK', t)::jsonb,
+    jsonb_build_array(jsonb_build_object('path', t || '/intro-a.mp4', 'name', 'x', 'mime', 'video/mp4', 'size', 1)), 2);
+end $$;
+select pg_temp.check('submit: intake carries jobstart, apphist, hours and both GScores, in their shapes',
+  (select status = 'sent' and intake = draft_intake
+      and intake->'jobstart' = '"4to12"'::jsonb
+      and intake->'worktime'->'hours' = '10'::jsonb
+      and intake->'apphist' = '{"used":"yes","why":"interest","gscore":null}'::jsonb
+      and intake->'appdebt'->'gscore' = '575'::jsonb
+      and intake_reads->'rules'->'full_list' = 'true'::jsonb
+     from pg_temp.row_of(211)), (select coalesce(status, '') || ' ' || coalesce(intake::text, 'NULL') from pg_temp.row_of(211)));
 
 -- ════ grants ══════════════════════════════════════════════════════════════════════════════════════════
 select pg_temp.check('the new helpers are not callable by borrowers',
