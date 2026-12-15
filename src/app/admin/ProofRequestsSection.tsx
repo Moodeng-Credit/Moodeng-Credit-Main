@@ -114,6 +114,11 @@ function RequestCard({
    };
    // What our checks say is still open, as the words to send them.
    const suggested = askAgainNote(r.ai_read?.checks);
+   // Say it when the AI hasn't read them: an empty card looked the same as one with nothing wrong.
+   const notRead =
+      r.status === 'submitted' &&
+      (r.files?.length ?? 0) > 0 &&
+      (!r.ai_read || (!!r.ai_read.at && !!r.submitted_at && Date.parse(r.ai_read.at) < Date.parse(r.submitted_at)));
    const expired = r.status === 'open' && new Date(r.expires_at).getTime() < Date.now();
    const isNew = newSince !== undefined && r.submitted_at != null && Date.parse(r.submitted_at) > newSince;
    const seen = r.opened_at ? `👀 Opened ${bkk(r.opened_at)}` : '🙈 Not opened yet';
@@ -150,11 +155,18 @@ function RequestCard({
                {r.review === 'ask_again' && r.status === 'open' ? (
                   <p className="mt-1 text-sm font-bold text-amber-300">↩️ Asked again: “{r.review_note}”</p>
                ) : null}
+               {notRead ? (
+                  <p className="mt-2 rounded-xl bg-amber-400/15 p-2.5 text-sm font-bold text-amber-200">
+                     ⚠️ The AI hasn’t read {r.ai_read ? 'the newest papers' : 'these papers'}. Open them and check by hand.
+                     {/* The daily re-read (checkRefresh.ts) stops after 21 days. */}
+                     {Date.now() - Date.parse(r.submitted_at ?? '') < 21 * 86_400_000 ? ' Our system keeps trying, two a morning.' : ''}
+                  </p>
+               ) : null}
                {r.ai_read?.lines?.length ? (
                   <div className="mt-2 rounded-xl bg-[#2a1453] p-2.5">
                      <p className="text-sm font-black text-white">
                         {r.ai_read.worry === 'serious' ? '🔴' : r.ai_read.worry === 'some' ? '🟡' : '🟢'} AI read of what they sent · not a
-                        decision
+                        decision{r.ai_read.by ? ` · read by ${r.ai_read.by}, our backup AI` : ''}
                      </p>
                      {r.ai_read.checks?.length ? (
                         <div className="mt-1.5 mb-2 rounded-lg bg-white/10 p-2">

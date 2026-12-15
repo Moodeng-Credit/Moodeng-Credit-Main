@@ -345,6 +345,8 @@ serve(async (req) => {
       proof_request_send?: string;
       proof_guard?: boolean;
       proof_recheck?: string;
+      /** With proof_recheck: skip Gemini, to test the backup AI. */
+      backup?: boolean;
       refresh_checks?: boolean;
       proof_fund_anyway?: string;
       proof_back_on_board?: string;
@@ -533,7 +535,7 @@ serve(async (req) => {
    if (typeof body.proof_recheck === 'string') {
       if (!UUID_RE.test(body.proof_recheck)) return jsonResponse({ error: 'bad proof request id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
-      return jsonResponse(await recheckProof(svc, body.proof_recheck, { dry: body.dry !== false }));
+      return jsonResponse(await recheckProof(svc, body.proof_recheck, { dry: body.dry !== false, backupOnly: body.backup === true }));
    }
    if (body.refresh_checks === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');

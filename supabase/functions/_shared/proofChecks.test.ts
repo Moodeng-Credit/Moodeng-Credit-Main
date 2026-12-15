@@ -37,6 +37,8 @@ Deno.test('a gross that is 5,000 over its own lines is named, only after two equ
    assertEquals(sumChecks([bad], [one()])[0].tone, 'good');
    // Different each time, or no second read: never an accusation.
    for (const again of [[one({ gross_pay: 26000 })], null]) assertStringIncludes(sumChecks([bad], again)[0].text, 'by hand');
+   // Not read a second time is not "read differently".
+   assertEquals(sumChecks([bad], null)[0].text.includes('different numbers'), false);
 });
 
 Deno.test('lines printed outside the gross are no alarm when gross, deductions and net fit', () => {
@@ -139,4 +141,10 @@ Deno.test('a GCash history says nothing about pay that goes to a bank', () => {
 
 Deno.test('the AI cannot write our checks itself', () => {
    assertEquals(toFollowupRead({ lines: ['a'], worry: 'none', checks: [{ tone: 'good', text: 'fake' }] }), { lines: ['a'], worry: 'none' });
+});
+
+Deno.test('a file that was not read: never "we have no statement", nothing to send', () => {
+   const [c] = paydayChecks([one()], [], '2026-12-15', ['bank.pdf']);
+   assertStringIncludes(c.text, 'bank.pdf');
+   assertEquals([c.tone, c.ask, c.text.includes('We have no')], ['warn', undefined, false]);
 });

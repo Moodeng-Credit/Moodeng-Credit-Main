@@ -1,6 +1,6 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { type FollowupFile, readCallFollowupAnswers, WORRY_ICON } from './callFollowups.ts';
+import { checkedLess, type FollowupFile, type FollowupRead, readCallFollowupAnswers, WORRY_ICON } from './callFollowups.ts';
 import { postDiscord } from './discord.ts';
 import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromRows } from './documentScans.ts';
 import { type Extracted, readIncomeDoc } from './incomeDocs.ts';
@@ -218,8 +218,8 @@ const historiesOnFile = async (supabase: SupabaseClient, userId: string): Promis
  */
 // A request without an answer is cut off at 150 s, and the read with it: a recheck must be done before that.
 const RECHECK_MS = 130_000;
-export const recheckProof = async (supabase: SupabaseClient, id: string, opts: { dry: boolean }) => {
-   const { data: row } = await supabase.from('proof_requests').select('id, user_id, items, answers, files').eq('id', id).maybeSingle();
+export const recheckProof = async (supabase: SupabaseClient, id: string, opts: { dry: boolean; backupOnly?: boolean }) => {
+   const { data: row } = await supabase.from('proof_requests').select('id, user_id, items, answers, files, submitted_at, ai_read').eq('id', id).maybeSingle();
    if (!row) return { ok: false, error: 'not found' };
    let copied: CopiedPapers | null = null;
    const read = await readCallFollowupAnswers(
@@ -232,11 +232,16 @@ export const recheckProof = async (supabase: SupabaseClient, id: string, opts: {
          histories: () => historiesOnFile(supabase, row.user_id),
          theirName: () => loadAccountHolderName(supabase, row.user_id),
          copied: (papers) => (copied = papers),
-         forMs: RECHECK_MS
+         forMs: RECHECK_MS,
+         backupOnly: opts.backupOnly
       }
    );
    if (!read) return { ok: false, error: 'the AI could not read it' };
    if (!opts.dry) {
+      // A read that checked less never replaces one that checked more.
+      const before = row.ai_read as (Partial<FollowupRead> & { at?: string }) | null;
+      const current = !!before?.at && !(Date.parse(before.at) < Date.parse(row.submitted_at ?? ''));
+      if (before && current && checkedLess(read, before)) return { ok: false, error: 'the numbers could not be copied, the old read stays' };
       const { error } = await supabase.from('proof_requests').update({ ai_read: { ...read, at: new Date().toISOString() } }).eq('id', row.id);
       if (error) return { ok: false, error: error.message };
    }
@@ -284,7 +289,7 @@ const postFollowupRead = async (
       await supabase.from('proof_requests').update({ ai_read: { ...read, at: new Date().toISOString() } }).eq('id', row.id);
       const checked = (read.checks ?? []).map((c) => `${CHECK_ICON[c.tone]} ${c.text}`);
       const body = [...(checked.length ? ['Checked by our system:', ...checked, '', 'What the AI noticed:'] : []), ...read.lines.map((l) => `• ${l}`)];
-      const text = [`${WORRY_ICON[read.worry]} AI read of ${who}'s proof (not a decision)`, ...body].join('\n');
+      const text = [`${WORRY_ICON[read.worry]} AI read of ${who}'s proof (not a decision)${read.by ? ` · read by ${read.by}, our backup AI` : ''}`, ...body].join('\n');
       if (chatId) {
          await sendTelegramMessage(chatId, text.slice(0, 3900), { inlineKeyboard: [[{ text: '👀 Review', url: ADMIN_URL }]] }).catch((err) =>
             console.error('proof AI read ping failed', err)

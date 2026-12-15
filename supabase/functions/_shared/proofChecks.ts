@@ -188,6 +188,9 @@ export const sumChecks = (payslips: CopiedPay[], again: CopiedPay[] | null): Pro
             ? { tone: 'good', text: `${name}: the numbers add up (net ${m(slip.net_pay as number)})` }
             : { tone: 'warn', text: `${name}: net ${m(slip.net_pay as number)}, but the gross or the deductions are not readable, so the sum can't be checked`, ask: `Please send a clear photo of the whole page of ${theirSlip(p)}. We need to see the total pay, the deductions and the take-home pay.` };
       }
+      if (!again) {
+         return { tone: 'warn', text: `${name}: the numbers don't add up, and the AI couldn't read them a second time to be sure. Check the sum by hand (net ${m(slip.net_pay as number)})` };
+      }
       if (!second || !sameNumbers(p, second)) {
          return { tone: 'warn', text: `${name}: the AI read different numbers each time, so check the sum by hand (net ${m(slip.net_pay as number)})` };
       }
@@ -215,11 +218,13 @@ export const sameBank = (a: string | null, b: string | null) => {
    return x.length > 1 && y.length > 1 && (x.includes(y) || y.includes(x));
 };
 
+export const MAYBE_UNREAD = "It may be in a file that wasn't read";
 /**
  * Did each payslip's net pay reach an account we can see? Says "not there" only when a statement of the account the
- * payslip names covers payday; otherwise says which statement is missing. Pure.
+ * payslip names covers payday; otherwise says which statement is missing. unread = files they sent that were not read:
+ * the missing statement may be one of them, so nothing is asked for. Pure.
  */
-export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], today: string): ProofCheck[] => {
+export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], today: string, unread: string[] = []): ProofCheck[] => {
    const out: ProofCheck[] = [];
    const missing: Array<{ p: CopiedPay; payday: string }> = [];
    for (const p of payslips) {
@@ -261,6 +266,10 @@ export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], tod
          .sort()
          .pop();
       const pays = group.map((m) => `${money(m.p.slip.net_pay as number, m.p.currency)} on ${shortDay(m.payday)}`).join(' and ');
+      if (unread.length) {
+         out.push({ tone: 'warn', text: `We can't see yet if the pay landed (${pays}). ${MAYBE_UNREAD}: ${unread.join(', ')}. Open that first.` });
+         continue;
+      }
       const last = addDays(group[group.length - 1].payday, 7);
       const until = last > today ? today : last;
       const range = until > group[0].payday ? `${shortDay(group[0].payday)} to ${shortDay(until)}` : `from ${shortDay(group[0].payday)}`;
