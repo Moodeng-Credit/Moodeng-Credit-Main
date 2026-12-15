@@ -83,7 +83,10 @@ export const refreshChecks = async (svc: SupabaseClient, opts: { dry: boolean; u
       }
       changed.push({ id: doc.id, user_id: doc.user_id, before: (doc.flags ?? []).map((f) => f.code), after: fixed.flags.map((f) => f.code), note: fixed.ai_note });
    }
-   const people = [...new Set([...changed.map((c) => c.user_id), ...opts.users])].slice(0, 12);
+   // Only people who can borrow have a Fund review to put right.
+   const ids = [...new Set([...changed.map((c) => c.user_id), ...opts.users])];
+   const { data: active } = ids.length ? await svc.from('users').select('id').in('id', ids).eq('loan_access_status', 'approved') : { data: [] };
+   const people = ((active ?? []) as Array<{ id: string }>).map((u) => u.id).slice(0, 12);
    const reviews: Array<{ user_id: string; ok: boolean; summary?: string; error?: string }> = [];
    if (!opts.dry) {
       for (const id of people) {
