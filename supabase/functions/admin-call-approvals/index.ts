@@ -13,7 +13,7 @@ import { fbStepsSentForCall } from '../_shared/facebookSteps.ts';
 import { sendFacebookSteps } from '../_shared/facebookStepsSend.ts';
 import { approveUser, BORROWER_COLUMNS, decideLoanAccess, rejectUser, REQUEST_COLUMNS, who } from '../_shared/loanAccess.ts';
 import { screenFaceMedia } from '../_shared/screenFaces.ts';
-import { riskChecks, ruleVerdict } from '../_shared/riskVerdict.ts';
+import { countedFacts, riskChecks, ruleVerdict } from '../_shared/riskVerdict.ts';
 import { recordCallOutcome } from '../_shared/videoCallOutcome.ts';
 
 // Call approvals in the admin panel — the same decisions as the Telegram card's buttons and
@@ -313,7 +313,7 @@ serve(async (req) => {
                .maybeSingle()
          ]);
          if (factsError) return json({ error: factsError.message }, 500);
-         const checks = facts ? riskChecks(facts) : [];
+         const checks = facts ? riskChecks(await countedFacts(svc, body.userId, facts)) : [];
          return json({ checks, rule_verdict: checks.length ? ruleVerdict(checks) : null, last: last ?? null });
       }
 

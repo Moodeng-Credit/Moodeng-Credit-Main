@@ -57,6 +57,7 @@ import HelpMoodengSayYes from '@/views/dashboard-v2/components/HelpMoodengSayYes
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
 import LimitStaysCard from '@/views/dashboard-v2/components/LimitStaysCard';
 import LimitWhyCard from '@/views/dashboard-v2/components/LimitWhyCard';
+import MoneyNowHomeCard from '@/views/dashboard-v2/components/MoneyNowHomeCard';
 import RatesAnnouncement from '@/views/dashboard-v2/components/RatesAnnouncement';
 import ShowIncomeCard from '@/views/dashboard-v2/components/ShowIncomeCard';
 import WhoIsThisCard from '@/views/dashboard-v2/components/WhoIsThisCard';
@@ -525,6 +526,18 @@ export default function DashboardV2() {
                         proofUntil={liveCeiling?.proofUntil ?? null}
                         staging={gateClosed ? { lowIncome: stagingLowIncome } : null}
                         growth={limitGrowth}
+                     />
+                  ) : null}
+                  {/* "A few questions about your money" (switch returning_card_home, off by default): under anything about a
+                      due or late loan, never while locked to /repay. DEV preview: ?money=1 */}
+                  {isReal && userId ? (
+                     <MoneyNowHomeCard userId={userId} language={language} locked={model.dues.some((due) => due.isOverdue)} />
+                  ) : import.meta.env.DEV && previewParams && searchParams.get('money') === '1' ? (
+                     <MoneyNowHomeCard
+                        userId="preview"
+                        language={language}
+                        locked={model.dues.some((due) => due.isOverdue)}
+                        preview={{ known: { work: 'job', jobstart: 'gt12', rent: { mode: 'pay', amount: 3500 } } }}
                      />
                   ) : null}
                   {milestonesAndVoucher}

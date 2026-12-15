@@ -48,3 +48,49 @@ Deno.test('texts: Messenger has the continue link + sign-in hint; WhatsApp is on
       assert(wa.includes('/continue?via=whatsapp'));
    }
 });
+
+Deno.test('run: nobody who got a "no papers" message today (Manila) is nudged again that day', async () => {
+   const { fakeSvc } = await import('./fakeSvc.test-helper.ts');
+   const { runPrescreenStartNudges } = await import('./prescreenStartNudge.ts');
+   const now = Date.parse('2026-12-15T06:00:00Z'); // 14:00 Manila
+   const connected = new Date(now - 2 * 3600_000).toISOString();
+   const person = (id: string) => ({
+      id,
+      username: id,
+      display_name: 'Test Person',
+      messenger_psid: `psid-${id}`,
+      preferred_locale: 'en',
+      messenger_verified_at: connected,
+      whatsapp_verified_at: null,
+      prescreen_start_nudges: 0,
+      prescreen_start_nudged_at: null,
+      prescreen_path: true,
+      is_test: false,
+      loan_access_status: 'none',
+      account_status: 'active',
+      user_role: 'borrower',
+      ghosted_at: null,
+      blocked_for_good_at: null
+   });
+   const base = fakeSvc({
+      telegram_bot_settings: [],
+      users: [person('u1'), person('u2')],
+      pre_screenings: [],
+      signup_no_papers_steps: [{ user_id: 'u1', step: 'day2', claimed_at: new Date(now - 3600_000).toISOString() }]
+   });
+   // The real query also uses lt / or; the stand-in lets them through (both people match them).
+   const svc = {
+      ...base,
+      from: (t: string) => {
+         const b = base.from(t) as Record<string, unknown>;
+         b.lt = () => b;
+         b.or = () => b;
+         return b;
+      }
+   };
+   const res = (await runPrescreenStartNudges(svc, now, { dry: true })) as { would: Array<{ user_id: string }> };
+   assertEquals(
+      res.would.map((w) => w.user_id),
+      ['u2']
+   );
+});

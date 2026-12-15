@@ -182,7 +182,8 @@ const REJECT_REASON: Record<string, string> = {
    linked_account: 'linked to another account',
    gambling: 'gambling',
    too_many_reschedules: 'moved the call too many times',
-   income_costs: 'income and costs'
+   income_costs: 'income and costs',
+   no_papers: 'sent no papers in 7 days'
 };
 
 /**

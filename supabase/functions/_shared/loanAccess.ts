@@ -42,7 +42,7 @@ import { testAccountRow } from './testAccount.ts';
 import { idApprovalBlock, type IdEvent, isIdTrackUser, sendIdTelegram } from './idTrack.ts';
 import { ladderGateOf } from './adminCreditLevel.ts';
 import { autoRejectForStrikes, loadCallStrikes, REJECT_LABEL, type StrikeReason, strikeVerdict } from './callStrikes.ts';
-import { isOnLinkedHold } from './linkedHoldGate.ts';
+import { HOME_HOLD_BODY, HOME_HOLD_TITLE, isOnLinkedHold } from './linkedHoldGate.ts';
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
@@ -358,6 +358,12 @@ const BORROWER_MESSAGES = {
       body: "We're sorry, we can't offer you a loan, so your application has been closed.",
       url: SITE_URL
    },
+   // A new sign-up who never sent a money paper after two reminders (signupNoPapers.ts). Words from GAPS2.md C.
+   rejected_no_papers: {
+      title: 'About your Moodeng application',
+      body: "We closed your application because we didn't get your papers. Thank you for your time.",
+      url: SITE_URL
+   },
    // A borrower we already lent to, stopped from new loans (gambling in their history, stopNewLoans). Never says
    // why. With a loan still open: it stays as it is, and they are asked to repay it.
    no_new_loans: {
@@ -374,6 +380,12 @@ const BORROWER_MESSAGES = {
    linked_hold: {
       title: 'Not yet 🦛',
       body: "We start with one borrower per home. Once the first one has repaid on time, we'll message you to book your call.",
+      url: SITE_URL
+   },
+   // The same hold when someone in their home was turned down for sending no papers: no loan to wait for.
+   linked_hold_home: {
+      title: HOME_HOLD_TITLE,
+      body: HOME_HOLD_BODY,
       url: SITE_URL
    },
    linked_hold_released: {
@@ -443,12 +455,18 @@ const STRIKE_MESSAGE: Record<StrikeReason, BorrowerMessageKind> = {
    linked_account: 'rejected_linked',
    no_income: 'rejected_not_yet',
    // Gambling in their history: closed, and nothing about how we know (the same words as a linked account).
-   gambling: 'rejected_linked'
+   gambling: 'rejected_linked',
+   no_papers: 'rejected_no_papers'
 };
 // What the borrower is told on a reject: the strike reason, else before/after the call.
 const rejectMessage = (preCall: boolean, strikeReason?: StrikeReason | null): BorrowerMessageKind =>
    strikeReason ? STRIKE_MESSAGE[strikeReason] : preCall ? 'rejected_pre_call' : 'rejected';
 type BorrowerMessage = { title: string; body: string; url: string };
+/** What a turned-down borrower is told (before any pre-KYC swap): for tests of the automatic reasons. */
+export const rejectedMessageFor = (preCall: boolean, strikeReason?: StrikeReason | null) => {
+   const kind = rejectMessage(preCall, strikeReason);
+   return { kind, message: BORROWER_MESSAGES[kind], preKycSwap: Boolean(PRE_KYC_MESSAGES[kind]) };
+};
 
 // Pre-KYC gate: the borrower isn't ID-verified yet, so approval unlocks ID verification (not the
 // loan), and anything that sends them back sends them to book again on /onboarding/connect.
@@ -578,13 +596,15 @@ export const approvalGateClosed = async (svc: SupabaseClient): Promise<boolean> 
 /** "your first loan" → "your first $10 loan" (their own amount), for the approved message. */
 export const withFirstLoanAmount = (body: string, usd: number) => body.replace('your first loan', () => `your first $${usd} loan`);
 
-export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow, requestedKind: BorrowerMessageKind) => {
+/** Tells the borrower; answers the channels that took it (push, Messenger, Telegram, email). */
+export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow, requestedKind: BorrowerMessageKind): Promise<{ ways: string[] }> => {
+   const ways: string[] = [];
    const idTrack = await isIdTrackUser(svc, borrower.id);
    // The other-lenders list is Philippine apps: Indonesia-track people keep the plain closed message.
    const kind: BorrowerMessageKind = requestedKind === 'rejected_pre_call' && idTrack ? 'rejected' : requestedKind;
    // No button under the pre-call or automatic rejections: there's nothing for them to do on Moodeng.
    const noButton =
-      kind === 'rejected_pre_call' || kind === 'rejected_missed_calls' || kind === 'rejected_reschedules' || kind === 'rejected_income' || kind === 'rejected_not_yet' || kind === 'rejected_linked' || kind === 'no_new_loans' || kind === 'linked_hold';
+      kind === 'rejected_pre_call' || kind === 'rejected_missed_calls' || kind === 'rejected_reschedules' || kind === 'rejected_income' || kind === 'rejected_not_yet' || kind === 'rejected_linked' || kind === 'rejected_no_papers' || kind === 'no_new_loans' || kind === 'linked_hold' || kind === 'linked_hold_home';
    const idEvent = ID_EVENT[kind];
    if (idTrack && idEvent) await sendIdTelegram(svc, borrower.id, idEvent);
    const preKycMsg = PRE_KYC_MESSAGES[kind] && (await loadNeedsIdCheck(svc, borrower.id, borrower)) ? PRE_KYC_MESSAGES[kind] : undefined;
@@ -597,6 +617,7 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
    if (preKycMsg && PRE_KYC_EMAIL.has(kind) && borrower.email) {
       try {
          await sendEmail(borrower.email, msg.title, `${msg.body}\n\n${msg.url}`);
+         ways.push('email');
       } catch (err) {
          console.error('loanAccess: email failed for', borrower.id, err instanceof Error ? err.message : err);
       }
@@ -610,7 +631,8 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
          tag: 'loan-access',
          requireInteraction: kind === 'approved'
       });
-      await sendPushToUser(svc, borrower.id, buildPayload, { urgency: 'high' });
+      const pushed = await sendPushToUser(svc, borrower.id, buildPayload, { urgency: 'high' });
+      if ((pushed as { sent?: number } | undefined)?.sent) ways.push('push');
    } catch (err) {
       console.error('loanAccess: push failed for', borrower.id, err instanceof Error ? err.message : err);
    }
@@ -620,6 +642,7 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
       text: `${msg.title}\n${msg.body}`,
       ...(noButton ? {} : { card: { title: '👉 Next step', button: { title: ctaLabel(msg, kind), url: msg.url } } })
    });
+   if (messenger.ok) ways.push('Messenger');
    if (!messenger.ok && messenger.reason !== 'no_contact') console.log('loanAccess: messenger skipped for', borrower.id, messenger.reason);
    // Approved but Messenger couldn't tell them (outside its 24h window): the WhatsApp template.
    if (kind === 'approved' && !messenger.ok && borrower.whatsapp_contact_id && borrower.notif_whatsapp !== false) {
@@ -677,10 +700,12 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
                ]
             ]
          });
+         ways.push('Telegram');
       } catch (err) {
          console.error('loanAccess: telegram failed for', borrower.id, err instanceof Error ? err.message : err);
       }
    }
+   return { ways };
 };
 
 // ---- Decide (admin Approve / Reject) ----------------------------------------------------------
@@ -882,8 +907,22 @@ export const rejectUser = async (
    svc: SupabaseClient,
    userId: string,
    decidedBy: string,
-   opts: { strikeReason?: StrikeReason | null } = {}
-): Promise<{ ok: boolean; summary: string }> => {
+   // flipped: the database already set them to rejected, in the same transaction as its own checks
+   // (signup_no_papers_reject); only what follows a reject happens here: cards, call, message, Discord.
+   opts: { strikeReason?: StrikeReason | null; flipped?: boolean } = {}
+): Promise<{ ok: boolean; summary: string; ways?: string[] }> => {
+   if (opts.flipped) {
+      const { data: flipped, error: flippedError } = await svc
+         .from('users')
+         .select(BORROWER_COLUMNS)
+         .eq('id', userId)
+         .eq('loan_access_status', 'rejected')
+         .eq('loan_access_reject_reason', opts.strikeReason ?? '')
+         .maybeSingle();
+      if (flippedError) throw new Error(flippedError.message);
+      if (!flipped) return { ok: false, summary: 'Not rejected: nothing to tell them.' };
+      return afterReject(svc, userId, flipped as BorrowerRow, decidedBy, opts);
+   }
    const { data: pending } = await svc
       .from('loan_access_requests')
       .select('id')
@@ -918,6 +957,17 @@ export const rejectUser = async (
       };
    }
 
+   return afterReject(svc, userId, borrower as BorrowerRow, decidedBy, opts);
+};
+
+/** What follows a reject with no pending request: cards stamped, a booked call cancelled, their message, Discord. */
+const afterReject = async (
+   svc: SupabaseClient,
+   userId: string,
+   borrower: BorrowerRow,
+   decidedBy: string,
+   opts: { strikeReason?: StrikeReason | null }
+): Promise<{ ok: boolean; summary: string; ways: string[] }> => {
    await stampDecisionCards(
       svc,
       'loan_access',
@@ -935,10 +985,10 @@ export const rejectUser = async (
       callNote = '\n⚠️ Their booked call was NOT cancelled — cancel it on Cal.com.';
    }
    const preCall = await isBeforeAnyCall(svc, borrower as BorrowerRow);
-   await notifyBorrower(svc, borrower as BorrowerRow, rejectMessage(preCall, opts.strikeReason));
+   const told = await notifyBorrower(svc, borrower as BorrowerRow, rejectMessage(preCall, opts.strikeReason));
    const summary = `🚫 Rejected${opts.strikeReason ? ' automatically' : ''} ${who(borrower as BorrowerRow)} — by ${decidedBy}${callNote}`;
    await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
-   return { ok: true, summary };
+   return { ok: true, summary, ways: told.ways };
 };
 
 /**
