@@ -1,3 +1,4 @@
+import { accountsOf, currencyOf } from '@/lib/docAccounts';
 import { pesos } from '@/lib/evidence/docMeaning';
 import { isPayLine, parseScanFacts, type ScanRow, typeLabel } from '@/lib/evidence/teamView';
 
@@ -265,14 +266,18 @@ const daysBetween = (from: string | null, to: string | null): number | null => {
 function landingOf(docs: PictureDoc[], scans: ScanRow[], reads: Json, currency: string): PayLanding | null {
    const found: Array<PayLanding & { at: number }> = [];
    for (const d of docs) {
+      const at = Date.parse(d.created_at) || 0;
+      // Two accounts in one send: the pay can land in either one (the other one only in the same currency).
+      for (const a of accountsOf(d)) {
+         if (!a.doc_type || !HISTORY_TYPES.has(a.doc_type) || (a !== d && currencyOf(a.extracted) !== currencyOf(d.extracted))) continue;
+         for (const t of list(obj(a.extracted).transactions).map(obj)) {
+            const php = num(t.amount);
+            const text = str(t.description) ?? '';
+            if (php != null && php > 0 && isPayLine(text)) found.push({ php, date: str(t.date), text, paper: typeLabel(a.doc_type), named: true, at });
+         }
+      }
       if (!d.doc_type || !HISTORY_TYPES.has(d.doc_type)) continue;
       const paper = typeLabel(d.doc_type);
-      const at = Date.parse(d.created_at) || 0;
-      for (const t of list(obj(d.extracted).transactions).map(obj)) {
-         const php = num(t.amount);
-         const text = str(t.description) ?? '';
-         if (php != null && php > 0 && isPayLine(text)) found.push({ php, date: str(t.date), text, paper, named: true, at });
-      }
       const pay = obj(obj(d.metrics).pay);
       const regular = obj(list(obj(d.metrics).regular_deposits)[0]);
       const php = num(pay.amount) ?? num(regular.amount);

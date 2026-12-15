@@ -1,6 +1,6 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { otherAccounts } from './docAccounts.ts';
+import { otherAccounts, ownHistory } from './docAccounts.ts';
 import { type Extracted, salaryFlags, slipsOf } from './incomeDocs.ts';
 import { HISTORY_MAX_LINES, mergeTransactions } from './intakeHistory.ts';
 import type { Slip } from './payslipMonth.ts';
@@ -142,9 +142,12 @@ type SalaryDoc = Pick<Extracted, 'doc_type' | 'institution' | 'currency' | 'peri
    late_pay_date?: string | null;
    /** The bank or wallet a payslip says it pays into, when the reader copied one. */
    paid_to?: string | null;
-   /** A history: the day (Manila) its newest page was sent. */
+   /** A history: the day (Manila) its newest page was sent, and the exact time. */
    sent?: string | null;
+   sent_at?: string | null;
 };
+/** One history as historiesOf gives it (pages merged). */
+export type HistoryDoc = SalaryDoc;
 /** One stored read: where it came from (rows of one source + pre-screening + slot can be pages of one history). */
 export type StoredRead = { source: string; group: string; extracted: Partial<Extracted> | null; created_at?: string | null };
 
@@ -322,20 +325,20 @@ const rangeOf = (e: Extracted): [string, string] | null => {
  * one statement), merged; anything else stays apart. A merge that hits the row cap ends where its rows end. Pure.
  */
 export const historiesOf = (reads: StoredRead[]): SalaryDoc[] => {
-   const buckets = new Map<string, Array<{ e: Extracted; range: [string, string] | null; sent: string | null }>>();
+   const buckets = new Map<string, Array<{ e: Extracted; range: [string, string] | null; sent: string | null; at: string | null }>>();
    // A send with two accounts in it (docAccounts.ts): each one is a history of its own.
-   const each = reads.flatMap((r) => [r, ...otherAccounts(r.extracted).map((extracted): StoredRead => ({ ...r, extracted }))]);
+   const each = reads.flatMap((r) => [readable(r.extracted) ? { ...r, extracted: ownHistory(r.extracted) ?? r.extracted } : r, ...otherAccounts(r.extracted).map((extracted): StoredRead => ({ ...r, extracted }))]);
    for (const r of each) {
       const e = r.extracted;
       if (!readable(e) || !HISTORY_TYPES.has(e.doc_type) || !Array.isArray(e.transactions)) continue;
       const key = `${r.source}|${r.group}|${norm(e.institution)}|${(e.currency ?? 'PHP').toUpperCase()}`;
-      buckets.set(key, [...(buckets.get(key) ?? []), { e, range: rangeOf(e), sent: sentOf(r) }]);
+      buckets.set(key, [...(buckets.get(key) ?? []), { e, range: rangeOf(e), sent: sentOf(r), at: r.created_at ?? null }]);
    }
    const out: SalaryDoc[] = [];
    for (const list of buckets.values()) {
       const dated = list.filter((x) => x.range).sort((a, b) => a.range![0].localeCompare(b.range![0]));
       // Undated pages stay on their own: they can show a landing, never cover a payday.
-      for (const x of list.filter((y) => !y.range)) out.push({ ...x.e, period_start: null, period_end: null, sent: x.sent });
+      for (const x of list.filter((y) => !y.range)) out.push({ ...x.e, period_start: null, period_end: null, sent: x.sent, sent_at: x.at });
       let run: typeof dated = [];
       const flush = () => {
          if (!run.length) return;
@@ -344,7 +347,7 @@ export const historiesOf = (reads: StoredRead[]): SalaryDoc[] => {
          let end = run.reduce((m, x) => (x.range![1] > m ? x.range![1] : m), run[0].range![1]);
          if (run.length > 1 && rows.length >= HISTORY_MAX_LINES) end = dayOf(rows[rows.length - 1]?.date) ?? end;
          const sent = run.reduce<string | null>((m, x) => (x.sent && (!m || x.sent > m) ? x.sent : m), null);
-         out.push({ ...first, period_start: run[0].range![0], period_end: end, transactions: rows, sent });
+         out.push({ ...first, period_start: run[0].range![0], period_end: end, transactions: rows, sent, sent_at: run.reduce<string | null>((m, x) => (x.at && (!m || Date.parse(x.at) > Date.parse(m)) ? x.at : m), null) });
          run = [];
       };
       for (const x of dated) {

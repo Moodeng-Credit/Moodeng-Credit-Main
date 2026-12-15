@@ -1,6 +1,7 @@
 import type { AdminIncomeDocument } from '@/app/admin/adminSupabase';
 import type { EvidenceStatement } from '@/app/admin/user/evidenceInput';
 import { aiReadOf, RESEND_REASON, sameFilesAs } from '@/app/admin/user/proofSends';
+import { allRowsOf } from '@/lib/docAccounts';
 import { docMeaningOf, type DocRole, type IncomeStrength, pesos } from '@/lib/evidence/docMeaning';
 import { PAPER_KIND_LABEL, paperMonthly, paperWhyNot, type PayPaper, payPapersOf, usablePaper } from '@/lib/evidence/payPapers';
 import { type IncomePart, type IncomePartKey, type IncomeView, paperFigure } from '@/lib/evidence/teamView';
@@ -371,12 +372,11 @@ export const worryFlags = (
    doc: Pick<ProofDoc, 'flags'> & Partial<Pick<ProofDoc, 'extracted' | 'verdict'>>,
    landed: LandedPay[] = landedPays([{ flags: doc.flags, verdict: doc.verdict ?? null }])
 ) => {
-   const transactions = obj(doc.extracted).transactions;
+   const transactions = allRowsOf(doc.extracted);
    const own = landedPays([{ flags: doc.flags, verdict: doc.verdict ?? null }]);
    const payHere =
       own.some((o) => landed.some((l) => l.net === o.net && l.date === o.date)) ||
-      (Array.isArray(transactions) &&
-         transactions.map(obj).some((t) => landed.some((l) => Math.abs((num(t.amount) ?? 0) - l.net) <= 1 && t.date === l.date)));
+      transactions.some((t) => landed.some((l) => Math.abs((num(t.amount) ?? 0) - l.net) <= 1 && t.date === l.date));
    const days = (Date.parse(String(obj(doc.extracted).period_end ?? '')) - Date.parse(String(obj(doc.extracted).period_start ?? ''))) / 86_400_000;
    const longEnough = days > 45;
    return (doc.flags ?? [])

@@ -24,6 +24,7 @@ const {
    runChecks
 } = await import('./incomeDocs.ts');
 const { historiesOf } = await import('./payLanding.ts');
+const { freshMath } = await import('./savedDocMath.ts');
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -343,6 +344,112 @@ Deno.test('the pay is looked for in every account of a send', () => {
          ['PHP', 6]
       ]
    );
+});
+
+const payslip = (): Any => ({
+   ...empty,
+   doc_type: 'payslip',
+   institution: 'Sample Co',
+   currency: 'PHP',
+   period_start: '2026-11-01',
+   period_end: '2026-11-30',
+   payslip: { employer: 'Sample Co', gross_pay: 12500, total_deductions: 500, net_pay: 12000 }
+});
+const named = (doc: Any) =>
+   historiesOf([{ source: 'doc', group: 'd1', extracted: doc, created_at: '2026-12-12T01:00:00Z' }]).map((h: Any) => [
+      h.doc_type,
+      h.currency,
+      h.transactions.length,
+      h.period_start,
+      h.period_end
+   ]);
+
+Deno.test('a payslip first, then histories in the same send: the pay is still looked for in them', () => {
+   // The payslip gives the document its type; its history keeps its own name and dates.
+   const one = split([
+      { doc: payslip(), file: 0 },
+      { doc: peso(), file: 1 }
+   ]);
+   assertEquals([one.doc_type, one.payslip?.net_pay, otherAccounts(one).length], ['payslip', 12000, 0]);
+   assertEquals(named(one), [['bank_statement', 'PHP', 6, '2026-10-02', '2026-12-09']]);
+   const two = split([
+      { doc: payslip(), file: 0 },
+      { doc: peso(), file: 1 },
+      { doc: riyal(), file: 2 }
+   ]);
+   assertEquals(
+      named(two).map((h: Any) => [h[0], h[1], h[2]]),
+      [
+         ['bank_statement', 'PHP', 6],
+         ['bank_statement', 'QAR', 6]
+      ]
+   );
+   // A payslip alone has no history in it, and a history alone carries no extra mark.
+   assertEquals(named(split([{ doc: payslip(), file: 0 }])), []);
+   assert(!('history_in' in split([{ doc: peso(), file: 0 }])));
+});
+
+Deno.test('old or short: the account that is newest, and the one that goes back furthest, count', () => {
+   const ctx = (step: Any = null) => ({ pdfs: [], duplicateOf: [], kycName: null, statedMonthlyIncome: null, loan: null, step, now: Date.parse('2026-12-12') }) as Any;
+   const codes = (doc: Any, step: Any = null) => runChecks(doc, computeMetrics(doc), ctx(step)).map((f: Any) => f.code);
+   const old = { ...riyal(), period_end: '2026-08-12' };
+   const both = split([
+      { doc: old, file: 0 },
+      { doc: peso(), file: 1 }
+   ]);
+   assertEquals(both.currency, 'QAR');
+   assert(codes(old).includes('old_document') && !codes(both).includes('old_document'));
+   // Two weeks of the account with the pay, next to more than two months of the other.
+   const brief = { ...riyal(), transactions: riyal().transactions.slice(0, 1).map((t: Any) => ({ ...t, amount: 9000 })), period_start: '2026-12-01' };
+   const step = { min: 60, months: 2, maxShare: 0.5 };
+   const pair = split([
+      { doc: brief, file: 0 },
+      { doc: peso(), file: 1 }
+   ]);
+   assertEquals(pair.currency, 'QAR');
+   assert(codes(brief, step).includes('short_history') && !codes(pair, step).includes('short_history'));
+});
+
+Deno.test('the same reference twice in the second wallet is seen too', () => {
+   const ref = (t: Any, n: string) => ({ ...t, description: `${t.description} Ref No. ${n}`, source_text: `${t.description} Ref No. ${n}` });
+   const g = (copied: boolean) => {
+      const d = { ...peso(), doc_type: 'gcash_history', institution: 'GCash' };
+      d.transactions = d.transactions.map((t: Any, i: number) => ref(t, `70123456789${copied ? 10 : 10 + i}`));
+      return d;
+   };
+   const found = (copied: boolean) => {
+      const doc = split([
+         { doc: riyal(), file: 0 },
+         { doc: g(copied), file: null }
+      ]);
+      assertEquals([doc.currency, otherAccounts(doc).length], ['QAR', 1]);
+      return runChecks(doc, computeMetrics(doc), { pdfs: [], duplicateOf: [], kycName: null, statedMonthlyIncome: null, loan: null } as Any)
+         .filter((f: Any) => /ref/.test(f.code)).length;
+   };
+   assertEquals([found(true) > 0, found(false)], [true, 0]);
+});
+
+Deno.test('saved and checked again: an edit in the second account keeps its flag', () => {
+   const edited = peso();
+   for (const i of [1, 3, 5]) edited.transactions[i].amount -= 700;
+   const saved = (second: Any) => {
+      const doc = split([
+         { doc: riyal(), file: 0 },
+         { doc: second, file: 1 }
+      ]);
+      const metrics = computeMetrics(doc);
+      const flags = [
+         ...runChecks(doc, metrics, { pdfs: [], duplicateOf: [], kycName: null, statedMonthlyIncome: null, loan: null } as Any),
+         ...otherAccountFlags(doc, null)
+      ];
+      return { created_at: '2026-12-16T05:00:00Z', analyzed_at: '2026-12-16T05:00:00Z', doc_type: doc.doc_type, files: [{ mime: 'application/pdf' }], extracted: doc, metrics, flags, risk: 'red', score: 10 } as Any;
+   };
+   const row = saved(edited);
+   assert(row.flags.some((f: Any) => f.severity === 'red'));
+   const again = freshMath(row, [row]);
+   assert(again == null || again.flags.some((f: Any) => f.severity === 'red' && f.detail.startsWith('Union Bank')), JSON.stringify(again));
+   const clean = saved(peso());
+   assertEquals(freshMath(clean, [clean])?.flags.filter((f: Any) => f.severity === 'red') ?? [], []);
 });
 
 // ---- The whole check, from the files to the team's card --------------------------------------------------------------

@@ -1,4 +1,5 @@
 import { moneyText } from '@/app/admin/scorecard/incomePicture';
+import { accountsOf, currencyOf } from '@/lib/docAccounts';
 import { matchGambling, matchLender } from '@/lib/intake/interviewSignals';
 
 // Where the money goes: the outgoing lines of ONE money history (the newest with enough lines), grouped by who or
@@ -207,9 +208,12 @@ export function sortLine(text: string, own: ReadonlySet<string> = new Set()): So
 
 type OutLine = { php: number; text: string; day: number };
 
-function outLines(doc: GoesDoc): OutLine[] {
+function outLines(doc: GoesDoc, currency: string): OutLine[] {
    const out: OutLine[] = [];
-   for (const raw of list(obj(doc.extracted).transactions)) {
+   const rows = accountsOf(doc)
+      .filter((a) => currencyOf(a.extracted) === currency)
+      .flatMap((a) => list(obj(a.extracted).transactions));
+   for (const raw of rows) {
       const t = obj(raw);
       const amount = num(t.amount);
       const text = str(t.description) ?? str(t.source_text);
@@ -224,14 +228,21 @@ const usable = (d: GoesDoc) =>
    Boolean(d.doc_type && HISTORY_PAPER[d.doc_type]) && d.decision !== 'declined' && obj(d.extracted).readable !== false;
 
 /**
- * The picture, or null when no money history has enough outgoing lines. One paper only (the newest with at least
- * GOES_MIN_LINES outgoing lines), so two sends of the same month are never added together. Pure.
+ * The picture, or null when no money history has enough outgoing lines. One send only (the newest with at least
+ * GOES_MIN_LINES outgoing lines), so two sends of the same month are never added together. Two accounts in that send are
+ * added up, in one currency only: pesos when there are enough lines in pesos, else the main account's. Pure.
  */
 export function buildMoneyGoes(input: GoesInput): MoneyGoes | null {
    const docs = [...(input.docs ?? [])].filter(usable).sort((a, b) => (a.created_at < b.created_at ? 1 : -1));
-   const doc = docs.find((d) => outLines(d).length >= GOES_MIN_LINES);
-   if (!doc) return null;
-   const lines = outLines(doc);
+   const picked = docs
+      .flatMap((doc) => {
+         const all = [...new Set(accountsOf(doc).map((a) => currencyOf(a.extracted)))];
+         return [...all.filter((c) => c === 'PHP'), ...all.filter((c) => c !== 'PHP')].map((currency) => ({ doc, currency }));
+      })
+      .find((x) => outLines(x.doc, x.currency).length >= GOES_MIN_LINES);
+   if (!picked) return null;
+   const { doc } = picked;
+   const lines = outLines(doc, picked.currency);
    const outPhp = round(lines.reduce((s, l) => s + l.php, 0));
    if (outPhp <= 0) return null;
    const own = new Set(tokens(input.ownName ?? '').filter((w) => w.length > 1));
@@ -278,7 +289,7 @@ export function buildMoneyGoes(input: GoesInput): MoneyGoes | null {
       })),
       recipients,
       asks,
-      currency: input.currency ?? str(obj(doc.extracted).currency) ?? 'PHP'
+      currency: input.currency ?? picked.currency
    };
 }
 

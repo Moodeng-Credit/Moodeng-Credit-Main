@@ -191,9 +191,16 @@ export const splitAccounts = (
       .filter((u) => u.whole.payslip)
       .sort((a, b) => String(b.whole.period_end ?? '').localeCompare(String(a.whole.period_end ?? '')))[0]?.whole;
    const withPayslip = (doc: Extracted): Extracted => (newest?.payslip ? { ...doc, payslip: newest.payslip } : doc);
+   // A payslip read first gives the document its type; the history that came with it keeps its own name and dates, so
+   // the pay landing still looks in it.
+   const withHistory = (doc: Extracted, h: Extracted): Extracted =>
+      isHistory(doc)
+         ? doc
+         : { ...doc, history_in: { doc_type: h.doc_type, institution: h.institution, currency: h.currency, period_start: h.period_start, period_end: h.period_end } };
    if (groups.length < 2) {
       const all = docsOf(units);
-      return withPayslip(all.length === 1 ? all[0] : merge(all));
+      const doc = withPayslip(all.length === 1 ? all[0] : merge(all));
+      return groups.length ? withHistory(doc, groups[0].length === 1 ? groups[0][0].whole : merge(docsOf(groups[0]))) : doc;
    }
 
    const ranked = groups
@@ -207,7 +214,7 @@ export const splitAccounts = (
    const doc = withPayslip(kept.length === 1 ? kept[0] : merge(kept));
    const allPhotos = (g: Unit[]) => g.every((u) => u.photo);
    return {
-      ...doc,
+      ...withHistory(doc, main.doc),
       // The bank and the currency of the rows, also when a payslip was read first.
       institution: main.doc.institution ?? doc.institution,
       currency: main.doc.currency ?? doc.currency,
@@ -229,6 +236,10 @@ export const splitAccounts = (
       }))
    };
 };
+
+/** The history in a read: the read itself, or the rows that came in one send with a payslip (`history_in`). Pure. */
+export const ownHistory = (doc: Extracted): Extracted | null =>
+   isHistory(doc) ? doc : doc.history_in ? { ...doc, ...doc.history_in, payslip: null } : null;
 
 /** The other accounts of a read, as documents of their own (no payslip, no fields). Pure. */
 export const otherAccounts = (doc: Pick<Extracted, 'accounts'> | null | undefined): Array<Extracted & { from_photos: boolean }> =>

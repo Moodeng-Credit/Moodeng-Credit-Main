@@ -1,5 +1,6 @@
 import { moneyText } from '@/app/admin/scorecard/incomePicture';
 import { claimedIncome } from '@/app/admin/truthFunnelModel';
+import { allRowsOf } from '@/lib/docAccounts';
 import type { ClaimsEvidenceRow, ClaimsIncomeDoc, ClaimsInput, ClaimsProofRequest, ClaimsStatement } from '@/lib/evidence/claims';
 import { docMeaningOf } from '@/lib/evidence/docMeaning';
 import { PAPER_KIND_LABEL, paperMonthlyPhp, payPapersOf, usablePaper } from '@/lib/evidence/payPapers';
@@ -47,7 +48,7 @@ export function withReads<D extends EvidenceDossierPart>(
       income_docs: d.income_docs.map((x) => {
          const ex = at.get(Date.parse(x.created_at));
          if (!ex) return x;
-         const lines = Array.isArray(ex.transactions) ? ex.transactions.map(obj) : [];
+         const lines = allRowsOf(ex);
          return {
             ...x,
             currency: str(ex.currency),

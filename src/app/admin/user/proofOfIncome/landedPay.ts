@@ -2,6 +2,7 @@ import type { AdminIncomeDocument } from '@/app/admin/adminSupabase';
 import { HISTORY_TYPES } from '@/app/admin/scorecard/incomePicture';
 import { claimedIncome } from '@/app/admin/truthFunnelModel';
 import { cleanPayslip, landedPays, money, type ProofDoc, readRightIn } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
+import { accountsOf } from '@/lib/docAccounts';
 import { AGREE_SHARE, docMeaningOf, type IncomeDoc, pesos } from '@/lib/evidence/docMeaning';
 import { type IncomePart, type IncomeView, isPayLine } from '@/lib/evidence/teamView';
 
@@ -33,11 +34,7 @@ export function payrollLines(docs: LandedDoc[]): PayrollLine[] {
    const seen = new Set<string>();
    const out: PayrollLine[] = [];
    // Two accounts in one send (docAccounts.ts): the pay can land in either one.
-   const each = docs.flatMap((d) => {
-      const others = obj(d.extracted).accounts;
-      return [d, ...(Array.isArray(others) ? others : []).map((a): LandedDoc => ({ verdict: d.verdict, doc_type: str(obj(a).doc_type), extracted: a }))];
-   });
-   for (const d of each) {
+   for (const d of docs.flatMap(accountsOf)) {
       if (!d.doc_type || !HISTORY_TYPES.has(d.doc_type) || d.verdict === 'resend') continue;
       const ex = obj(d.extracted);
       if ((str(ex.currency) ?? 'PHP').toUpperCase() !== 'PHP') continue;

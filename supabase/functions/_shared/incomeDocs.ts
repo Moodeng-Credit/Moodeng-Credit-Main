@@ -120,6 +120,8 @@ export type Extracted = {
    slips?: Slip[];
    /** Other bank or wallet accounts in the same send (docAccounts.ts). Absent with one account. */
    accounts?: AccountRead[];
+   /** A payslip with a history in the same send: the history's own name and dates (the rows above are its rows). */
+   history_in?: Pick<Extracted, 'doc_type' | 'institution' | 'currency' | 'period_start' | 'period_end'>;
    /** Only next to `accounts`: the rows above were read from photos. */
    from_photos?: boolean;
    /** Only while reading: which account each photo page shows. Never saved. */
@@ -1035,15 +1037,15 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
       }
    }
    const copied = (ctx.rowMatches ?? []).filter((m) => m.share >= 0.6);
-   if (copied.length && tx.length >= 5) {
+   if (copied.length && allRows(doc).length >= 5) {
       flags.push({
          code: 'same_rows_other_account',
          severity: 'red',
          detail: `${Math.round(Math.max(...copied.map((m) => m.share)) * 100)}% of these transactions also appear in a document from ${copied.length} other account(s) — likely the same history or a reused template.`
       });
    }
-   if (doc.doc_type === 'gcash_history') {
-      const refs = gcashRefIssues(tx);
+   for (const a of [doc, ...otherAccounts(doc)].filter((x) => x.doc_type === 'gcash_history')) {
+      const refs = gcashRefIssues(a.transactions);
       if (refs.repeated.length) {
          flags.push({ code: 'gcash_ref_repeated', severity: 'red', detail: `GCash reference number repeats on different rows (${refs.repeated.slice(0, 2).join(', ')}) — real ones never do.` });
       }
@@ -1127,10 +1129,15 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
    // with 115 transactions was bounced twice as "not enough history for the amount you're asking"
    // when the borrower hadn't asked for anything.
    const monthsNeeded = ctx.step ? ctx.step.months : 2;
+   // Two accounts in one send: the one that goes back furthest, and the one that is newest, count (the main account is
+   // only the one with the most income).
+   const others = otherAccounts(doc);
+   const months = Math.max(metrics.months_covered, ...others.map((a) => computeMetrics(a).months_covered));
+   const newestEnd = [doc.period_end, ...others.map((a) => a.period_end)].filter((d): d is string => !!d).sort().pop() ?? null;
    if (!tx.length && !p?.net_pay && doc.doc_type !== 'business_permit' && doc.doc_type !== 'sss_contributions') {
       flags.push({ code: 'no_income_rows', severity: 'orange', detail: 'No transactions or pay figures could be read.' });
-   } else if (tx.length && monthsNeeded > 0 && metrics.months_covered < monthsNeeded - 0.25) {
-      const weeks = Math.round(metrics.months_covered * 4.3);
+   } else if (tx.length && monthsNeeded > 0 && months < monthsNeeded - 0.25) {
+      const weeks = Math.round(months * 4.3);
       flags.push({
          code: 'short_history',
          severity: ctx.step ? 'orange' : 'info',
@@ -1178,10 +1185,10 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
          detail: `${Math.round(metrics.largest_in.share * 100)}% of money in is one deposit [${metrics.largest_in.ref}] — could be a loan or a top-up, not income.`
       });
    }
-   if (doc.period_end) {
-      const ageDays = (now - Date.parse(doc.period_end)) / 86_400_000;
+   if (newestEnd) {
+      const ageDays = (now - Date.parse(newestEnd)) / 86_400_000;
       if (Number.isFinite(ageDays) && ageDays > 75) {
-         flags.push({ code: 'old_document', severity: 'orange', detail: `Period ends ${doc.period_end}, ${Math.round(ageDays)} days ago.` });
+         flags.push({ code: 'old_document', severity: 'orange', detail: `Period ends ${newestEnd}, ${Math.round(ageDays)} days ago.` });
       }
    }
 
@@ -4109,7 +4116,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    // the re-read hears it and it can't approve by itself. Flag and check only: its score and risk stay as saved.
    const merchants = gamblingMerchantsFrom(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === 'gambling_merchants')?.value);
    const savedGambling = ((claimed.flags ?? []) as Flag[]).find((f) => f.code === GAMBLING_FLAG) ?? null;
-   const newGambling = !savedGambling && doc && Array.isArray(doc.transactions) ? gamblingFlag(doc, merchants, [doc.holder_name, kyc?.full_name, user?.display_name]) : null;
+   const newGambling = !savedGambling && doc && Array.isArray(doc.transactions) ? gamblingInSend(doc, merchants, [doc.holder_name, kyc?.full_name, user?.display_name]) : null;
    if (newGambling) {
       const flags = [...((claimed.flags ?? []) as Flag[]), newGambling];
       const checks = [...((claimed.checks ?? []) as CheckSection[]).filter((c) => c.key !== GAMBLING_FLAG), gamblingCheck(newGambling)];
