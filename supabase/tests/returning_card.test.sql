@@ -1,9 +1,9 @@
--- Behaviour tests for 20261215200000_returning_card ("Your money now" for returning borrowers, and the papers on Emma's
+-- Behaviour tests for 20261215205000_returning_card ("Your money now" for returning borrowers, and the papers on Emma's
 -- list), on ONE throwaway database: this file's stand-ins (the \else block), then 20261124230000_about_you_card,
--- 20261214180000_about_family_size, 20261214190000_pay_card, then 20261215200000 (twice: it must be safe to re-run),
+-- 20261214180000_about_family_size, 20261214190000_pay_card, then 20261215205000 (twice: it must be safe to re-run),
 -- then this file with -v run_tests=1. Expected last line "N/N passed". Everyone here is made up.
 --   psql -v ON_ERROR_STOP=1 -f supabase/tests/returning_card.test.sql            (stand-ins)
---   psql -v ON_ERROR_STOP=1 -f <each migration above> ; again 20261215200000
+--   psql -v ON_ERROR_STOP=1 -f <each migration above> ; again 20261215205000
 --   psql -v run_tests=1 -f supabase/tests/returning_card.test.sql
 -- Run it once WITHOUT the app_private.pay_landing_for_team stand-in too (-v no_landing=1 on the stand-in step):
 -- the papers must then say landing null and the page must still load.

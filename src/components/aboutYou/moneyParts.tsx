@@ -8,7 +8,7 @@ export const digits = (text: string) => text.replace(/\D/g, '').slice(0, 7);
 export const withCommas = (text: string) => text.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
 export const chip = (on: boolean) =>
-   `min-h-12 rounded-[14px] border-2 px-3 text-[15px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff] ${chipClass(on)}`;
+   `min-h-12 rounded-[14px] border-2 px-3 py-1.5 text-[15px] leading-tight font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff] ${chipClass(on)}`;
 
 /** The question over a row: bold words and an optional grey line under them. */
 export function Label({ text, hint }: { text: string; hint?: string }) {

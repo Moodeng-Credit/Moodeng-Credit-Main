@@ -99,7 +99,7 @@ export interface DossierUser {
    pay_answers?: unknown;
    pay_answers_at?: string | null;
    /**
-    * "Your money now" (20261215200000): {from: 'loan' | 'sign_up', at, same, answers, sign_up, sign_up_at}, read by
+    * "Your money now" (20261215205000): {from: 'loan' | 'sign_up', at, same, answers, sign_up, sign_up_at}, read by
     * emmaChecklist.ts. Missing on an older server; null = never answered.
     */
    loan_checkin?: unknown;

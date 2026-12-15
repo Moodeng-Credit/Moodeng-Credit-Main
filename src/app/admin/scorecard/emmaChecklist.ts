@@ -352,7 +352,16 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
                 'gscore',
                 'GScore and what they owe',
                 `${app.used == null ? 'If yes: ' : ''}${gscore == null ? 'What is your GScore in GCash? And how much do you still owe on lending apps?' : 'How much do you still owe on lending apps?'}`,
-                [gscore != null ? `GScore ${gscore}` : app.gscore === null ? 'Said they don’t know their GScore' : null, owedText]
+                [
+                   gscore != null
+                      ? `GScore ${gscore}`
+                      : app.gscore === null
+                        ? 'Said they don’t know their GScore'
+                        : owedText
+                          ? 'GScore missing'
+                          : null,
+                   owedText
+                ]
                    .filter(Boolean)
                    .join(' · ') || 'Missing'
              );

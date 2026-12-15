@@ -159,7 +159,7 @@ describe('buildEmmaChecklist', () => {
          input(user({ loan_checkin: { from: 'sign_up', answers: signUp, sign_up: signUp } }), { evidenceRows: [] })
       );
       expect(byKey(c.answers, 'appwhy').text).toBe('Lower interest here');
-      expect(byKey(c.answers, 'gscore')).toMatchObject({ status: 'missing', text: 'owes ₱3,000 there' });
+      expect(byKey(c.answers, 'gscore')).toMatchObject({ status: 'missing', text: 'GScore missing · owes ₱3,000 there' });
    });
 
    it('rent known, bills not asked: missing, never zero', () => {

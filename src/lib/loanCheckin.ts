@@ -5,7 +5,7 @@
 //
 // Asked in full once; after each new loan only "Still the same?" plus how they'll repay. Self-reported, for the team
 // (admin scorecard): nothing here approves, rejects, grades or changes a limit.
-// Server: loan_checkin_state() / save_loan_checkin() (migration 20261215200000), which checks the same shape.
+// Server: loan_checkin_state() / save_loan_checkin() (migration 20261215205000), which checks the same shape.
 import { backupOptions, type IntakeAnswers, type Lang, OPTIONS, paybackOptions, type Text } from '@/lib/intake/cards';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
