@@ -81,7 +81,11 @@ describe('proof link: the list changed while the page was open', () => {
    const open = async () => {
       await act(async () =>
          root.render(
-            h(MemoryRouter, { initialEntries: ['/proof/tok'] }, h(Routes, null, h(Route, { path: '/proof/:token', element: h(ProofRequestPage) })))
+            h(
+               MemoryRouter,
+               { initialEntries: ['/proof/tok'] },
+               h(Routes, null, h(Route, { path: '/proof/:token', element: h(ProofRequestPage) }))
+            )
          )
       );
       await settle();

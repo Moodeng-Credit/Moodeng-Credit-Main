@@ -62,7 +62,11 @@ describe('Fund popup: info we asked for', () => {
    });
 
    it('half the papers in: names only what is still missing, and what we have', async () => {
-      api.getLoanProofAsk.mockResolvedValue({ ...open, labels: ['Payslips for the whole month'], in: ['One month of GCash or bank history'] });
+      api.getLoanProofAsk.mockResolvedValue({
+         ...open,
+         labels: ['Payslips for the whole month'],
+         in: ['One month of GCash or bank history']
+      });
       const text = await show();
       expect(text).toContain('Ana Test has not sent everything. Still missing:');
       expect([...box.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Payslips for the whole month']);

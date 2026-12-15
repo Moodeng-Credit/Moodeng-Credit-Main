@@ -307,7 +307,11 @@ Deno.test('our failure on any card (no file, no AI, not saved): marked failed, t
    ])
       for (const [way, o] of Object.entries(ways)) {
          const { deps, log } = fakeDeps(o);
-         assertEquals(await readEvidenceCard(deps, USER, { card, path }), { ok: true, readable: false, reason: 'failed' }, `${card}: ${way}`);
+         assertEquals(
+            await readEvidenceCard(deps, USER, { card, path }),
+            { ok: true, readable: false, reason: 'failed' },
+            `${card}: ${way}`
+         );
          assertEquals(log.finished, [[7, 'failed']], `${card}: ${way}`);
          assertEquals(log.removed, [], `${card}: ${way}`);
       }

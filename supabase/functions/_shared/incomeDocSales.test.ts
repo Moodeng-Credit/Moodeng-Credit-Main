@@ -6,7 +6,14 @@ import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/st
 import { analyseIncomeDocument, type Extracted, normalizeExtracted, SALES_NOTE, salesRecordPatch, verdictOf } from './incomeDocs.ts';
 
 const USER = '00000000-0000-4000-8000-0000000000e1';
-const line = (date: string, amount: number) => ({ date, description: 'sold 12 pcs', amount, balance: null, page: 1, source_text: String(amount) });
+const line = (date: string, amount: number) => ({
+   date,
+   description: 'sold 12 pcs',
+   amount,
+   balance: null,
+   page: 1,
+   source_text: String(amount)
+});
 const notebook = { readable: true, doc_type: 'other', transactions: [line('2026-12-01', 850), line('2026-12-02', 1240)] };
 const notProof = { readable: false, doc_type: 'other', unreadable_reason: 'A handwritten notebook page', transactions: [] };
 const selfie = { readable: false, doc_type: 'other', unreadable_reason: 'A selfie, no document', transactions: [] };
@@ -15,7 +22,10 @@ const doc = (raw: Record<string, unknown>): Extracted => normalizeExtracted(raw)
 Deno.test('a readable sales record from someone who sells waits for the team; nothing to score, approve or set a limit from', () => {
    const out = salesRecordPatch(doc(notebook), true);
    assert(out);
-   assertEquals([out.status, out.verdict, out.doc_type, out.score, out.risk, out.questions], ['done', 'needs_review', 'other', null, null, null]);
+   assertEquals(
+      [out.status, out.verdict, out.doc_type, out.score, out.risk, out.questions],
+      ['done', 'needs_review', 'other', null, null, null]
+   );
    assert(!('decision' in out) && !('resend_reason' in out));
    const m = out.metrics as Record<string, unknown>;
    assertEquals([m.income_in, m.total_in, m.monthly_in, m.net_pay], [null, 0, 0, null]);
@@ -36,7 +46,15 @@ const run = async (reads: unknown[], sells: boolean | null, over: { note?: strin
    const saved: Array<Record<string, unknown>> = [];
    const prompts: string[] = [];
    const rows: Record<string, unknown> = {
-      income_documents: { id: 'd1', user_id: USER, files: [{ path: `${USER}/a.png`, name: 'a.png', mime: 'image/png' }], note: over.note ?? null, status: 'pending', requested_amount: 20, requested_repay: 22 },
+      income_documents: {
+         id: 'd1',
+         user_id: USER,
+         files: [{ path: `${USER}/a.png`, name: 'a.png', mime: 'image/png' }],
+         note: over.note ?? null,
+         status: 'pending',
+         requested_amount: 20,
+         requested_repay: 22
+      },
       users: { username: 'maria', display_name: 'Maria Test', loan_access_status: 'approved', account_status: 'active' }
    };
    const chain = (table: string, data: unknown): unknown =>
@@ -57,8 +75,20 @@ const run = async (reads: unknown[], sells: boolean | null, over: { note?: strin
       });
    const svc = {
       from: (t: string) => chain(t, rows[t] ?? null),
-      rpc: (fn: string) => Promise.resolve(fn === 'papers_sells' ? (sells === null ? { data: null, error: { message: 'no such function' } } : { data: sells, error: null }) : { data: null, error: null }),
-      storage: { from: () => ({ download: () => Promise.resolve({ data: new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }), error: null }), createSignedUrl: () => Promise.resolve({ data: null }) }) },
+      rpc: (fn: string) =>
+         Promise.resolve(
+            fn === 'papers_sells'
+               ? sells === null
+                  ? { data: null, error: { message: 'no such function' } }
+                  : { data: sells, error: null }
+               : { data: null, error: null }
+         ),
+      storage: {
+         from: () => ({
+            download: () => Promise.resolve({ data: new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }), error: null }),
+            createSignedUrl: () => Promise.resolve({ data: null })
+         })
+      },
       functions: { invoke: () => Promise.resolve({ data: null, error: null }) }
    };
    const real = globalThis.fetch;
@@ -66,7 +96,11 @@ const run = async (reads: unknown[], sells: boolean | null, over: { note?: strin
       if (!String(url).includes('deepseek')) return Promise.resolve(new Response('{}', { status: 500 }));
       prompts.push(String(init?.body ?? ''));
       const next = reads.shift();
-      return Promise.resolve(next === undefined ? new Response('busy', { status: 500 }) : new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(next) }, finish_reason: 'stop' }], usage: {} })));
+      return Promise.resolve(
+         next === undefined
+            ? new Response('busy', { status: 500 })
+            : new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(next) }, finish_reason: 'stop' }], usage: {} }))
+      );
    }) as typeof fetch;
    try {
       await analyseIncomeDocument(svc as never, 'd1', 'k');

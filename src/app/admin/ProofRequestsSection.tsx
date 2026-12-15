@@ -122,7 +122,9 @@ function RequestCard({
       (!r.ai_read || (!!r.ai_read.at && !!r.submitted_at && Date.parse(r.ai_read.at) < Date.parse(r.submitted_at)));
    // Sent on the loan form while our AI was down: only a person can check these.
    const unread = r.status === 'reviewed' ? [] : (r.papers ?? []).filter((p) => p.file);
-   const openUnread = async (path: string) => window.open(await incomeDocumentUrl(path), '_blank', 'noopener');
+   const openUnread = async (path: string) => {
+      window.open(await incomeDocumentUrl(path), '_blank', 'noopener');
+   };
    const expired = r.status === 'open' && new Date(r.expires_at).getTime() < Date.now();
    const isNew = newSince !== undefined && r.submitted_at != null && Date.parse(r.submitted_at) > newSince;
    const seen = r.opened_at ? `👀 Opened ${bkk(r.opened_at)}` : '🙈 Not opened yet';

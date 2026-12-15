@@ -783,7 +783,10 @@ describe("on Emma's list", () => {
       const c = (kyc: unknown[] | undefined, holder = 'Carla Demo') => {
          const base = input({ docs: [history({ holder_name: holder })], now: NOW });
          const d = base.dossier as never as { user: object };
-         return buildEmmaChecklist({ ...base, dossier: { ...d, user: { ...d.user, username: 'cutiepie', display_name: 'Inday' }, kyc } as never });
+         return buildEmmaChecklist({
+            ...base,
+            dossier: { ...d, user: { ...d.user, username: 'cutiepie', display_name: 'Inday' }, kyc } as never
+         });
       };
       const said = (x: ReturnType<typeof buildEmmaChecklist>) => x.answers.map((a) => a.check?.text ?? '').join(' | ');
       const approved = { session_status: 'Approved', full_name: 'CARLA REYES DEMO' };
