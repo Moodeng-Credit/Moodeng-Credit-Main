@@ -82,6 +82,17 @@ select public.submit_send_link(:'tp', jsonb_build_array(jsonb_build_object('path
 reset role;
 select pg_temp.check('the paper is remembered', (select paper from public.paper_sends where user_id = :'a') = 'papers_payslips');
 
+-- Turned down: told they need to send nothing more, so the link closes and no new one is made
+update public.users set loan_access_status = 'rejected' where id = :'a';
+select pg_temp.check('turned down: no new link', public.send_link_for_user(:'a') is null);
+set role anon;
+select pg_temp.check('turned down: the link is closed, no folder', public.get_send_link(:'ta')->>'stage' = 'expired' and public.get_send_link(:'ta')->'folder' = 'null'::jsonb);
+select pg_temp.check('turned down: takes no file', not pg_temp.put(:'a' || '/link-' || :'ta' || '/no.jpg'));
+select pg_temp.check('turned down: takes no send', pg_temp.fails(format('select public.submit_send_link(%L, %L)', :'ta', jsonb_build_array(jsonb_build_object('path', :'a' || '/link-' || :'ta' || '/one.jpg'))), 'link closed'));
+reset role;
+update public.users set loan_access_status = 'approved' where id = :'a';
+select pg_temp.check('open again: the same link works again', public.send_link_for_user(:'a') = :'ta');
+
 -- Limits
 insert into public.income_documents (user_id, files) select :'b', '[]' from generate_series(1, 8);
 set role anon;
@@ -107,7 +118,7 @@ create extension pgcrypto with schema extensions;
 grant usage on schema storage, public to anon, authenticated;
 create table auth.users (id uuid primary key);
 create or replace function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-create table public.users (id uuid primary key, user_role text);
+create table public.users (id uuid primary key, user_role text, loan_access_status text);
 create table public.telegram_bot_settings (key text primary key, value text, updated_at timestamptz default now(), description text);
 create table public.income_documents (id uuid primary key default gen_random_uuid(), user_id uuid not null, files jsonb not null, note text,
   status text not null default 'pending', doc_type text, verdict text, resend_reason text, error text, created_at timestamptz not null default now());

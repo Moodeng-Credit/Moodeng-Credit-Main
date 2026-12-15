@@ -205,7 +205,9 @@ describe('moodeng.app/send/<token>', () => {
    it('an unknown link, an old link, and no internet are three different things', async () => {
       for (const [answer, says] of [
          [null, 'This link doesn’t work'],
-         [parseSendLink({ stage: 'expired', folder: null, paper: null, last: null }), 'This link is too old'],
+         [parseSendLink({ stage: 'expired', folder: null, paper: null, last: null }), 'This link is closed'],
+         // Turned down after a read we couldn't use: no "add it again" for a link that takes nothing.
+         [parseSendLink({ stage: 'expired', folder: null, paper: null, last: { sent_at: '2026-12-16T00:00:00Z', files: 1, stage: 'unclear' } }), 'This link is closed'],
          ['error', 'I can’t open this page']
       ] as const) {
          api.fetchSendLink.mockResolvedValue(answer);
