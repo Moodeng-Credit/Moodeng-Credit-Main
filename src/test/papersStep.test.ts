@@ -128,7 +128,7 @@ describe('words', () => {
       );
    });
    it('never says "safe", promises approval, or speaks of limits', () => {
-      const lines = ['short_history', 'old_history', 'half_month', 'unreadable', 'wrong_paper', 'locked_pdf'].flatMap((code) =>
+      const lines = ['short_history', 'old_history', 'half_month', 'unreadable', 'wrong_paper', 'locked_pdf', 'no_money'].flatMap((code) =>
          ['papers_history', 'papers_payslips', 'papers_bill', 'papers_gscore', 'papers_pay_lands'].flatMap((id) =>
             (['en', 'fil'] as const).map((lang) => paperFixLine({ id: id as never, code: code as never, days: 9 }, lang))
          )

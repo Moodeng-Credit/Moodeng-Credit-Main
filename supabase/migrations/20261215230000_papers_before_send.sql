@@ -11,11 +11,14 @@
 -- 4) app_private.papers_check: as in 20261215220000 with (3) for the history (the /proof link's words unchanged).
 -- 5) app_private.paper_states(user, reason) and public.my_papers(reason): each paper with a state
 --      missing | reading (a send for it is being read) | not_enough (read; code short_history, old_history,
---      half_month, unreadable, wrong_paper, locked_pdf) | waiting_team (our read failed, or took over 3 minutes) |
+--      half_month, unreadable, wrong_paper, locked_pdf, no_money) | waiting_team (our read failed, or took over 3 minutes) |
 --      done. Never team notes, reasons the team typed, scores, flags, limits or amounts.
 -- 6) app_private.papers_ask: asks on the link only what has nothing (enough) sent for it; when everything was sent from
 --    the form and some is still being read, the request is parked for a person (a 'submitted' row, no message).
 -- 7) public.evidence_card_begin: also open while papers_rule is on (the bill and GScore sends from the form).
+--
+-- 8) public.paper_passes + papers_pass_set / papers_pass_get: the team lets one person send ONE loan without the papers
+--    (paid in cash, no way to get one), for 7 days, with the reason and who did it. app_private.papers_pass reads it.
 --
 -- SECURITY DEFINER, search_path ''. Safe to run twice. Edge functions: none (check-loan-input already reads the bill
 -- and GScore; kyc-cross-check already reads income documents).
@@ -294,7 +297,7 @@ begin
                       when 'old_document' then 'old_history'
                       when 'short_history' then 'short_history'
                       when 'not_financial' then 'wrong_paper'
-                      when 'no_income' then 'wrong_paper'
+                      when 'no_income' then case when x->>'id' = 'papers_history' then 'no_money' else 'wrong_paper' end
                       else 'unreadable' end;
           if v_code = 'short_history' then v_days := app_private.paper_span_days(d.extracted, d.created_at); end if;
         elsif coalesce(d.extracted->>'readable', 'true') = 'false' then
@@ -484,3 +487,88 @@ revoke all on function public.my_papers(text) from public, anon;
 grant execute on function public.my_papers(text) to authenticated;
 revoke all on function public.evidence_card_begin(uuid, text, text) from public, anon, authenticated;
 grant execute on function public.evidence_card_begin(uuid, text, text) to service_role;
+
+-- 8) The team's "Let them send without papers" ------------------------------------------------------------------------
+create table if not exists public.paper_passes (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.users(id) on delete cascade,
+  given_by uuid,
+  reason text not null,
+  created_at timestamptz not null default now(),
+  ends_at timestamptz not null,
+  cancelled_at timestamptz
+);
+create index if not exists paper_passes_user_idx on public.paper_passes (user_id, created_at desc);
+alter table public.paper_passes enable row level security;
+revoke all on public.paper_passes from public, anon, authenticated;
+grant select on public.paper_passes to service_role;
+
+-- As 20261215220000 (the income_doc_passes setting), or a team pass: until it ends, is taken back, or a loan is funded.
+create or replace function app_private.papers_pass(p_user uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if exists (select 1 from public.paper_passes p
+             where p.user_id = p_user and p.cancelled_at is null and now() < p.ends_at
+               and not exists (select 1 from public.loans l where l.borrower_user_id = p_user and l.funded_at > p.created_at)) then
+    return true;
+  end if;
+  return exists (
+    select 1
+    from public.telegram_bot_settings s, jsonb_array_elements(s.value::jsonb) p
+    where s.key = 'income_doc_passes'
+      and p->>'user' = p_user::text
+      and now() between (p->>'from')::timestamptz and (p->>'until')::timestamptz
+      and not exists (select 1 from public.loans l where l.borrower_user_id = p_user and l.funded_at > (p->>'from')::timestamptz));
+exception when others then
+  return false;
+end;
+$$;
+
+-- Admins only. {rule_on, pass: {reason, ends_at, by} | null}: the button shows only while the rule is on.
+create or replace function public.papers_pass_get(p_user uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not private.current_user_is_admin() then raise exception 'Admins only' using errcode = '42501'; end if;
+  return jsonb_build_object('rule_on', app_private.papers_rule_on(), 'pass', (
+    select jsonb_build_object('reason', p.reason, 'ends_at', p.ends_at, 'by', (select coalesce(u.display_name, u.username) from public.users u where u.id = p.given_by))
+    from public.paper_passes p
+    where p.user_id = p_user and p.cancelled_at is null and now() < p.ends_at
+      and not exists (select 1 from public.loans l where l.borrower_user_id = p_user and l.funded_at > p.created_at)
+    order by p.created_at desc limit 1));
+end;
+$$;
+
+-- Admins only. A reason (3+ letters) gives a 7-day pass; null takes it back.
+create or replace function public.papers_pass_set(p_user uuid, p_reason text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not private.current_user_is_admin() then raise exception 'Admins only' using errcode = '42501'; end if;
+  if p_reason is not null and length(btrim(p_reason)) < 3 then raise exception 'a reason is needed'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('papers_pass:' || p_user::text, 0));
+  update public.paper_passes set cancelled_at = now() where user_id = p_user and cancelled_at is null;
+  if p_reason is not null then
+    insert into public.paper_passes (user_id, given_by, reason, ends_at)
+    values (p_user, auth.uid(), left(btrim(p_reason), 300), now() + interval '7 days');
+  end if;
+  return public.papers_pass_get(p_user);
+end;
+$$;
+revoke all on function app_private.papers_pass(uuid) from public, anon, authenticated;
+revoke all on function public.papers_pass_get(uuid) from public, anon;
+grant execute on function public.papers_pass_get(uuid) to authenticated;
+revoke all on function public.papers_pass_set(uuid, text) from public, anon;
+grant execute on function public.papers_pass_set(uuid, text) to authenticated;

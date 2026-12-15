@@ -17,7 +17,7 @@ create or replace function pg_temp.sw(p_key text, p_value text) returns void lan
 create or replace function pg_temp.reset() returns void language plpgsql as $$
 begin
   delete from public.loans; delete from public.proof_requests where token not like 'before%'; delete from public.calls;
-  delete from public.paper_sends; delete from public.income_documents; delete from public.borrower_statements; delete from public.pre_screenings;
+  delete from public.paper_passes; delete from public.paper_sends; delete from public.income_documents; delete from public.borrower_statements; delete from public.pre_screenings;
   delete from public.borrower_evidence; delete from public.pay_landings; delete from public.evidence_card_attempts; delete from storage.objects;
   delete from public.telegram_bot_settings where key = 'income_doc_passes';
   if to_regclass('public.loan_checkins') is not null then execute 'delete from public.loan_checkins'; end if;
@@ -264,6 +264,35 @@ select pg_temp.check('evidence_card_begin: still service role only',
   not has_function_privilege('authenticated', 'public.evidence_card_begin(uuid, text, text)', 'execute')
   and has_function_privilege('service_role', 'public.evidence_card_begin(uuid, text, text)', 'execute'));
 select pg_temp.reset();
+-- 8) The team's pass, and a history with no money in it --------------------------------------------------------------------
+select pg_temp.reset();
+select pg_temp.send(1, 'papers_history') as h \gset
+update public.income_documents set status = 'done', doc_type = 'gcash_history', verdict = 'resend', resend_reason = 'no_income',
+  extracted = jsonb_build_object('period_start', current_date - 29, 'period_end', current_date) where id = :'h';
+select pg_temp.check('a real history with no money coming in says so, not "wrong paper"', pg_temp.states(1) like 'papers_history:not_enough:no_money,%', pg_temp.states(1));
+select pg_temp.reset();
+select set_config('test.admin', 'off', false);
+select pg_temp.check('only an admin gives a pass', pg_temp.err(format('select public.papers_pass_set(%L, %L)', pg_temp.u(1), 'paid in cash')) = 'Admins only'
+  and pg_temp.err(format('select public.papers_pass_get(%L)', pg_temp.u(1))) = 'Admins only');
+select set_config('test.admin', 'on', false);
+select pg_temp.check('a pass needs a reason', pg_temp.err(format('select public.papers_pass_set(%L, %L)', pg_temp.u(1), '  ')) = 'a reason is needed');
+select public.papers_pass_set(pg_temp.u(1), 'paid in cash') as p \gset
+select pg_temp.check('the pass shows its reason', :'p'::jsonb->'pass'->>'reason' = 'paid in cash' and (:'p'::jsonb->>'rule_on')::boolean);
+select pg_temp.check('with a pass the form asks nothing; someone else is still asked', pg_temp.states(1) = 'off' and pg_temp.states(2) <> 'off');
+select pg_temp.check('with a pass the request is not held', pg_temp.ask_loan(pg_temp.u(1)) = 'free');
+select pg_temp.check('a pass does not touch the $60 income steps', not exists (select 1 from public.telegram_bot_settings where key = 'income_doc_passes'));
+update public.loans set funded_at = now() + interval '1 second';
+select pg_temp.check('one loan funded: the pass is used up', pg_temp.states(1) <> 'off');
+delete from public.loans;
+select public.papers_pass_set(pg_temp.u(1), null) is not null as t \gset
+select pg_temp.check('taken back: asked again', pg_temp.states(1) <> 'off');
+select public.papers_pass_set(pg_temp.u(1), 'paid in cash') is not null as t \gset
+update public.paper_passes set ends_at = now() - interval '1 minute' where cancelled_at is null;
+select pg_temp.check('7 days over: asked again', pg_temp.states(1) <> 'off');
+select pg_temp.check('paper_passes: no borrower access, RLS on', not has_table_privilege('authenticated', 'public.paper_passes', 'select')
+  and not has_function_privilege('anon', 'public.papers_pass_set(uuid, text)', 'execute')
+  and (select relrowsecurity from pg_class where oid = 'public.paper_passes'::regclass));
+select pg_temp.reset();
 select pg_temp.check('a paper that is not a form paper is refused', pg_temp.err($q$select pg_temp.send(1, 'work_id')$q$) = 'unknown paper');
 
 select case when ok then 'ok   ' else 'FAIL ' end || name || coalesce(' — ' || detail, '') from results where not ok;
@@ -273,6 +302,8 @@ select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;
 alter table public.income_documents add column if not exists files jsonb, add column if not exists note text,
   add column if not exists requested_amount numeric, add column if not exists requested_repay numeric, add column if not exists resend_reason text,
   add column if not exists password_at timestamptz, add column if not exists decision_reason text;
+create schema if not exists private;
+create or replace function private.current_user_is_admin() returns boolean language sql stable as $$ select coalesce(current_setting('test.admin', true), 'off') = 'on' $$;
 create schema if not exists storage; create schema if not exists net; create schema if not exists vault;
 create table storage.objects (bucket_id text, name text);
 create table vault.decrypted_secrets (name text, decrypted_secret text);

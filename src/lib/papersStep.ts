@@ -11,8 +11,8 @@ export const PAPER_IDS: readonly PaperId[] = ['papers_history', 'papers_payslips
 export type PaperState = 'missing' | 'reading' | 'not_enough' | 'waiting_team' | 'done';
 const STATES: readonly PaperState[] = ['missing', 'reading', 'not_enough', 'waiting_team', 'done'];
 
-export type PaperCode = 'short_history' | 'old_history' | 'half_month' | 'unreadable' | 'wrong_paper' | 'locked_pdf';
-const CODES: readonly PaperCode[] = ['short_history', 'old_history', 'half_month', 'unreadable', 'wrong_paper', 'locked_pdf'];
+export type PaperCode = 'short_history' | 'old_history' | 'half_month' | 'unreadable' | 'wrong_paper' | 'locked_pdf' | 'no_money';
+const CODES: readonly PaperCode[] = ['short_history', 'old_history', 'half_month', 'unreadable', 'wrong_paper', 'locked_pdf', 'no_money'];
 
 export type Paper = {
    id: PaperId;
@@ -179,6 +179,10 @@ export function paperFixLine(paper: Pick<Paper, 'id' | 'code' | 'days'> & { labe
          return fil ? 'Kalahati lang ito. I-send din ang isa pang payslip.' : 'This is one half. Send the other payslip too.';
       case 'locked_pdf':
          return fil ? 'Naka-lock ang PDF. I-type ang password nito.' : 'This PDF is locked. Type its password.';
+      case 'no_money':
+         return fil
+            ? 'Walang pumapasok na pera dito. I-send ang account na mas ginagamit mo.'
+            : 'No money comes in here. Send the account you use most.';
       case 'wrong_paper':
          if (paper.id === 'papers_pay_lands')
             return fil
