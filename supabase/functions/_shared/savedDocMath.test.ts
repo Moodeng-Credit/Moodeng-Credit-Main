@@ -96,3 +96,12 @@ Deno.test('withFreshMath: fixes the matching document, drops its old note; a lis
    assertEquals(withFreshMath([{ ...docs[0], at: '2026-12-01' }], rows)[0].risk, 'red');
    assertEquals(withFreshMath([...docs, ...docs], rows).length, 2);
 });
+
+Deno.test('a payslip misread once and read right in a later send is not "wrong math"; two wrong reads still are', () => {
+   const slip = (net: number) =>
+      row(doc({ doc_type: 'payslip', payslip: { employer: 'Acme', gross_pay: 30000, total_deductions: 5000, net_pay: net } }), [red('payslip_math'), red('visual_anomaly')]);
+   const misread = slip(90000);
+   assertEquals(codes(freshMath(misread, [misread, slip(25000)])), ['visual_anomaly']);
+   assertEquals(freshMath(misread, [misread, slip(90000)]), null);
+   assertEquals(freshMath(misread), null);
+});

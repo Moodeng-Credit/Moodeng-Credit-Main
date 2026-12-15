@@ -1,6 +1,7 @@
 import { withToday } from './aiToday.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
+import { checksForAi, COPY_PROMPT, type CopiedPapers, type PayHistory, paydayChecks, payslipOff, type ProofCheck, sumChecks, toCopiedPapers } from './proofChecks.ts';
 
 // Call follow-ups (George + Emma, 2026-11-30): after a call the host presses Done and we ask the
 // borrower for what is still missing, with one proof link (proof_requests), instead of the host asking,
@@ -246,7 +247,8 @@ export const pickCallFollowups = async (
 
 // ── The answers came back ────────────────────────────────────────────────────────────────────────
 
-export type FollowupRead = { lines: string[]; worry: 'none' | 'some' | 'serious' };
+/** checks = the sums and the payday match, worked out by code from the numbers the AI copied (proofChecks.ts). */
+export type FollowupRead = { lines: string[]; worry: 'none' | 'some' | 'serious'; checks?: ProofCheck[] };
 
 /** The AI's raw JSON → at most 6 short lines + a worry level. Pure. */
 export const toFollowupRead = (raw: unknown): FollowupRead | null => {
@@ -335,6 +337,47 @@ type FileRow = { item: string; path: string; name?: string; mime?: string; size?
 export type FollowupFile = { item: string; path: string; name: string; mime: string; bytes: Uint8Array<ArrayBuffer> };
 
 /**
+ * The numbers copied off the files by the AI, then checked by code: each payslip's own sum, and whether the pay is
+ * seen landing. A payslip that doesn't add up is copied a second time first. Never throws: no checks = the read as before.
+ */
+const checkPapers = async (
+   svc: SupabaseClient,
+   files: Array<{ label: string; name: string; mime: string; bytes: Uint8Array }>,
+   opts: { histories?: () => Promise<PayHistory[]>; copied?: (papers: CopiedPapers) => void }
+): Promise<ProofCheck[]> => {
+   if (!files.length || !opts.histories) return [];
+   const copy = async (some: typeof files) =>
+      toCopiedPapers(
+         await askGemini(
+            svc,
+            COPY_PROMPT,
+            some.flatMap((f, i): GeminiPart[] => [{ text: `File ${i + 1} (asked for: "${f.label}"):` }, { inlineData: { mimeType: f.mime, data: toBase64(f.bytes) } }]),
+            60_000,
+            16_000
+         )
+      );
+   try {
+      // One file it can't open fails the whole call: then the pictures alone.
+      const pictures = files.filter((f) => f.mime !== 'application/pdf');
+      let used = files;
+      const first = await copy(files).catch((err) => {
+         if (!pictures.length || pictures.length === files.length) throw err;
+         used = pictures;
+         return copy(pictures);
+      });
+      const again = first.payslips.some(payslipOff) ? await copy(used).catch(() => null) : null;
+      opts.copied?.(first);
+      if (!first.payslips.length) return [];
+      const onFile = await opts.histories().catch(() => [] as PayHistory[]);
+      const today = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+      return [...sumChecks(first.payslips, again?.payslips ?? null), ...paydayChecks(first.payslips, [...first.histories, ...onFile], today)];
+   } catch (err) {
+      console.error('call followups: sums not checked', err instanceof Error ? err.message : err);
+      return [];
+   }
+};
+
+/**
  * Read what they sent on a proof link (call follow-up or hand-written ask). Null if nothing was sent or the AI couldn't read it.
  * `opts.downloaded` (document_scans on, proofRequests.ts) is handed the files once, after they are downloaded and
  * before the read; it is called synchronously, must return at once, and anything it throws is swallowed. Without it
@@ -349,6 +392,10 @@ export const readCallFollowupAnswers = async (
       openLocked?: (path: string, bytes: Uint8Array) => Promise<Uint8Array | null>;
       /** Files nothing opened: asks them for the password, returns the line for the team. */
       stillLocked?: (files: Array<{ path: string; name: string }>) => Promise<string>;
+      /** The bank and wallet histories already on file, for the payday check. */
+      histories?: () => Promise<PayHistory[]>;
+      /** What was copied, for a dry run. */
+      copied?: (papers: CopiedPapers) => void;
    } = {}
 ): Promise<FollowupRead | null> => {
    if (!row.items?.length) return null;
@@ -402,7 +449,14 @@ export const readCallFollowupAnswers = async (
       }
    }
    const lockedLine = locked.length && opts.stillLocked ? await opts.stillLocked(locked).catch(() => '') : '';
-   const withLocked = (read: FollowupRead): FollowupRead => (lockedLine ? { ...read, worry: read.worry === 'none' ? 'some' : read.worry, lines: [...read.lines.slice(0, 6), lockedLine] } : read);
+   const checks = await checkPapers(svc, files, opts);
+   const worse = !!lockedLine || checks.some((c) => c.tone === 'warn');
+   const withLocked = (read: FollowupRead): FollowupRead => ({
+      ...read,
+      ...(worse && read.worry === 'none' ? { worry: 'some' as const } : {}),
+      ...(lockedLine ? { lines: [...read.lines.slice(0, 6), lockedLine] } : {}),
+      ...(checks.length ? { checks } : {})
+   });
    const partsFor = (sent: typeof files, alsoNotSent: string[]): GeminiPart[] => [
       {
          text: [
@@ -417,6 +471,7 @@ export const readCallFollowupAnswers = async (
                if (a.missing) return `- "${it.label}": can't send — "${(a.text ?? '').slice(0, 300)}"`;
                return `- "${it.label}": ${n} file(s)${a.text ? `, note: "${a.text.slice(0, 200)}"` : ''}`;
             }),
+            checksForAi(checks),
             alsoNotSent.length ? `FILES YOU DON'T GET (too big, unsupported or unreadable — don't judge them): ${alsoNotSent.join('; ')}` : ''
          ]
             .filter(Boolean)

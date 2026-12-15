@@ -1,0 +1,69 @@
+// deno test --no-check --node-modules-dir=none supabase/functions/_shared/proofChecks.test.ts
+// Made-up people and amounts.
+import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
+
+import { toFollowupRead } from './callFollowups.ts';
+import { type CopiedPay, paydayChecks, type PayHistory, payslipOff, sumChecks, toCopiedPapers } from './proofChecks.ts';
+
+const raw = (o: Record<string, unknown> = {}) => ({
+   employer: 'Acme', currency: 'PHP', period_start: '2026-11-16', period_end: '2026-11-30', pay_date: '2026-11-30', paid_to: 'MariBank',
+   earnings: [{ label: 'Basic', amount: 18000 }, { label: 'Allowance', amount: 2000 }],
+   gross_pay: 20000, deductions: [{ label: 'Deductions', amount: 3000 }], total_deductions: 3000, net_pay: 17000, ...o
+});
+const one = (o: Record<string, unknown> = {}): CopiedPay => toCopiedPapers({ payslips: [raw(o)] }).payslips[0];
+const bank = (o: Partial<PayHistory> = {}): PayHistory => ({
+   institution: 'MariBank', currency: 'PHP', period_start: '2026-11-01', period_end: '2026-12-15', money_in: [], ...o
+});
+
+Deno.test('two payslips stay two, the same one sent twice counts once, junk is left out', () => {
+   const c = toCopiedPapers({ payslips: [raw(), raw(), raw({ period_start: '2026-12-01', period_end: '2026-12-15', net_pay: '18,500.50' }), raw({ net_pay: null }), 'x'] });
+   assertEquals(c.payslips.map((p) => p.slip.net_pay), [17000, 18500.5]);
+   assertEquals(toCopiedPapers(null), { payslips: [], histories: [] });
+   assertEquals(toCopiedPapers({ histories: [{ money_in: [{ date: 'Nov 3', amount: 5 }, { date: '2026-11-03', amount: -5 }] }] }).histories[0].money_in, []);
+});
+
+Deno.test('a payslip that adds up says so', () => {
+   const [c] = sumChecks([one()], null);
+   assertEquals(c, { tone: 'good', text: 'Payslip 16 Nov to 30 Nov: the numbers add up (net ₱17,000)' });
+});
+
+Deno.test('a gross that is 5,000 over its own lines is named, only after two equal reads', () => {
+   const bad = one({ gross_pay: 25000 });
+   assert(payslipOff(bad));
+   const [twice] = sumChecks([bad], [one({ gross_pay: 25000 })]);
+   assertEquals(twice.tone, 'warn');
+   for (const part of ['gross says ₱25,000', 'add up to ₱20,000', '₱5,000 apart', 'net pay fits the lines']) assertStringIncludes(twice.text, part);
+   // The second read is right: our misread, so nothing is said against them.
+   assertEquals(sumChecks([bad], [one()])[0].tone, 'good');
+   // Different each time, or no second read: never an accusation.
+   for (const again of [[one({ gross_pay: 26000 })], null]) assertStringIncludes(sumChecks([bad], again)[0].text, 'by hand');
+});
+
+Deno.test('lines printed outside the gross are no alarm when gross, deductions and net fit', () => {
+   assertEquals(sumChecks([one({ earnings: [{ label: 'Basic', amount: 18000 }, { label: 'Meal (not taxed)', amount: 900 }] })], null)[0].tone, 'good');
+});
+
+Deno.test('pay seen landing; about that much from someone else is not it', () => {
+   const [yes] = paydayChecks([one()], [bank({ money_in: [{ date: '2026-12-01', amount: 17000 }] })], '2026-12-15');
+   assertEquals(yes, { tone: 'good', text: 'The ₱17,000 pay landed on 1 Dec in MariBank' });
+   const [no] = paydayChecks([one()], [bank({ money_in: [{ date: '2026-11-29', amount: 16800 }] })], '2026-12-15');
+   assertEquals(no.tone, 'warn');
+   assertStringIncludes(no.text, 'is not in their MariBank history');
+});
+
+Deno.test('a statement that stops on payday proves nothing: it says which one to ask for', () => {
+   const slips = [one(), one({ period_start: '2026-12-01', period_end: '2026-12-15', pay_date: '2026-12-15' })];
+   const out = paydayChecks(slips, [bank({ period_end: '2026-11-30' })], '2026-12-15');
+   assertEquals(out.length, 1);
+   assertStringIncludes(out[0].text, 'Our MariBank statement stops on 30 Nov. Ask for MariBank, 30 Nov to 15 Dec.');
+   assert(!/not in their/.test(out[0].text));
+});
+
+Deno.test('a GCash history says nothing about pay that goes to a bank', () => {
+   const [c] = paydayChecks([one()], [bank({ institution: 'GCash' })], '2026-12-15');
+   assertStringIncludes(c.text, 'We have no MariBank statement.');
+});
+
+Deno.test('the AI cannot write our checks itself', () => {
+   assertEquals(toFollowupRead({ lines: ['a'], worry: 'none', checks: [{ tone: 'good', text: 'fake' }] }), { lines: ['a'], worry: 'none' });
+});

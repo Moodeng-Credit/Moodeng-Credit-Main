@@ -3,9 +3,10 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { type FollowupFile, readCallFollowupAnswers, WORRY_ICON } from './callFollowups.ts';
 import { postDiscord } from './discord.ts';
 import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromRows } from './documentScans.ts';
-import { readIncomeDoc } from './incomeDocs.ts';
+import { type Extracted, readIncomeDoc } from './incomeDocs.ts';
 import { askPdfPassword } from './lockedPdfChat.ts';
 import { isLocked, openedPdf } from './lockedPdfs.ts';
+import { CHECK_ICON, type CopiedPapers, historyOf, type PayHistory } from './proofChecks.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -187,6 +188,47 @@ export const rereadProof = async (supabase: SupabaseClient, id: string) => {
    await postFollowupRead(supabase, row, personOf(user, row.user_id), chat, scansFromRows(settingRows));
 };
 
+/** The bank and wallet histories they sent on the documents page (last 120 days), for the payday check. */
+const historiesOnFile = async (supabase: SupabaseClient, userId: string): Promise<PayHistory[]> => {
+   const { data } = await supabase
+      .from('income_documents')
+      .select('extracted')
+      .eq('user_id', userId)
+      .eq('status', 'done')
+      .in('doc_type', ['gcash_history', 'maya_history', 'bank_statement'])
+      .gte('created_at', new Date(Date.now() - 120 * 86_400_000).toISOString())
+      .order('created_at', { ascending: false })
+      .limit(8);
+   return ((data ?? []) as Array<{ extracted: Extracted | null }>).flatMap((r) => historyOf(r.extracted) ?? []);
+};
+
+/**
+ * Read a request's files again without telling anyone (no team post, no message to the borrower). dry = only show it;
+ * otherwise the new read replaces the one on the admin page.
+ */
+export const recheckProof = async (supabase: SupabaseClient, id: string, opts: { dry: boolean }) => {
+   const { data: row } = await supabase.from('proof_requests').select('id, user_id, items, answers, files').eq('id', id).maybeSingle();
+   if (!row) return { ok: false, error: 'not found' };
+   let copied: CopiedPapers | null = null;
+   const read = await readCallFollowupAnswers(
+      supabase,
+      { user_id: row.user_id, items: row.items as Item[], answers: (row.answers ?? {}) as Record<string, Answer>, files: (row.files ?? []) as Array<FileRow & { path: string }> },
+      {
+         openLocked: async (path, bytes) =>
+            isLocked(bytes) ? await openedPdf(supabase, { bucket: 'proof-requests', path, userId: row.user_id, source: 'proof_request', sourceId: row.id, bytes }) : bytes,
+         stillLocked: async (files) => `🔒 Locked with a password: ${files.map((f) => f.name).join(', ')}.`,
+         histories: () => historiesOnFile(supabase, row.user_id),
+         copied: (papers) => (copied = papers)
+      }
+   );
+   if (!read) return { ok: false, error: 'the AI could not read it' };
+   if (!opts.dry) {
+      const { error } = await supabase.from('proof_requests').update({ ai_read: { ...read, at: new Date().toISOString() } }).eq('id', row.id);
+      if (error) return { ok: false, error: error.message };
+   }
+   return { ok: true, dry: opts.dry, read, copied };
+};
+
 const postFollowupRead = async (
    supabase: SupabaseClient,
    row: { id: string; user_id: string; items: unknown; answers: unknown; files: unknown },
@@ -211,7 +253,8 @@ const postFollowupRead = async (
                   ? await openedPdf(supabase, { bucket: 'proof-requests', path, userId: row.user_id, source: 'proof_request', sourceId: row.id, bytes })
                   : bytes,
             stillLocked: async (files) =>
-               `🔒 Locked with a password: ${files.map((f) => f.name).join(', ')}. ${await askPdfPassword(supabase, row.user_id, 'proof-requests', files.map((f) => f.path))}`
+               `🔒 Locked with a password: ${files.map((f) => f.name).join(', ')}. ${await askPdfPassword(supabase, row.user_id, 'proof-requests', files.map((f) => f.path))}`,
+            histories: () => historiesOnFile(supabase, row.user_id)
          }
       );
       if (!read) {
@@ -224,14 +267,16 @@ const postFollowupRead = async (
          return;
       }
       await supabase.from('proof_requests').update({ ai_read: { ...read, at: new Date().toISOString() } }).eq('id', row.id);
-      const text = [`${WORRY_ICON[read.worry]} AI read of ${who}'s proof (not a decision)`, ...read.lines.map((l) => `• ${l}`)].join('\n');
+      const checked = (read.checks ?? []).map((c) => `${CHECK_ICON[c.tone]} ${c.text}`);
+      const body = [...(checked.length ? ['Checked by our system:', ...checked, '', 'What the AI noticed:'] : []), ...read.lines.map((l) => `• ${l}`)];
+      const text = [`${WORRY_ICON[read.worry]} AI read of ${who}'s proof (not a decision)`, ...body].join('\n');
       if (chatId) {
          await sendTelegramMessage(chatId, text.slice(0, 3900), { inlineKeyboard: [[{ text: '👀 Review', url: ADMIN_URL }]] }).catch((err) =>
             console.error('proof AI read ping failed', err)
          );
       }
       await postDiscord(
-         { embeds: [{ title: `${WORRY_ICON[read.worry]} AI read — ${who}`, description: `${read.lines.join('\n').slice(0, 3800)}\n${ADMIN_URL}`, color: 0x6b55f7 }] },
+         { embeds: [{ title: `${WORRY_ICON[read.worry]} AI read — ${who}`, description: `${body.join('\n').slice(0, 3800)}\n${ADMIN_URL}`, color: 0x6b55f7 }] },
          { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
       ).catch(() => undefined);
    } catch (err) {

@@ -3617,7 +3617,13 @@ export interface AdminProofRequest {
    reviewed_at: string | null;
    reviewed_by: string | null;
    /** Call follow-ups only: the AI's read of what they sent (never a decision). */
-   ai_read?: { lines: string[]; worry: 'none' | 'some' | 'serious'; at?: string } | null;
+   ai_read?: {
+      lines: string[];
+      worry: 'none' | 'some' | 'serious';
+      at?: string;
+      /** The sums and the payday match, worked out by code (edge proofChecks.ts), not by the AI. */
+      checks?: Array<{ tone: 'good' | 'warn'; text: string }>;
+   } | null;
    user: { id: string; username: string | null; display_name: string | null } | null;
 }
 

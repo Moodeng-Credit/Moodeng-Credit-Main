@@ -35,6 +35,7 @@ import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.
 import { chatTokens, logAiUsage } from './aiUsage.ts';
 // documentScans.ts imports this file too: its names are only used inside functions here, never at load time.
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromRows } from './documentScans.ts';
+import { isTaxBlock, type Payslip, payslipAddsUp, reconcilePayslip } from './payslipMath.ts';
 import { alonePaperPages, hasUsablePaper, paperCandidatePages, papersBudgetMs, paperTeamLine, type PayPaper, payPapersInSend, usablePaper } from './incomeDocPapers.ts';
 // statementGambling.ts imports this file too (pdfText): its names are only used inside functions here, never at load time.
 import { cleanLine, gamblingMerchantsFrom, gamblingName } from './statementGambling.ts';
@@ -87,27 +88,8 @@ export type ExtractedTransaction = {
    page: number;
    source_text: string;
 };
-/**
- * A payslip's money. deduction_sections = each deductions block's subtotal as printed (Government, Other
- * Deductions, Loans…); total_deductions should be all of them. rechecked = a second read was needed
- * because the first one didn't add up (an "Other Deductions" block was missed, 2026-12-01).
- */
-export type Payslip = {
-   employer: Nullable<string>;
-   gross_pay: Nullable<number>;
-   total_deductions: Nullable<number>;
-   net_pay: Nullable<number>;
-   deduction_sections?: Array<{ label: string; amount: number }>;
-   rechecked?: boolean;
-   /**
-    * Only read when the document_scans setting is on (SCAN_NOTE); absent otherwise. deduction_lines = every single
-    * deduction line as printed (not the block subtotals); hire_date = a printed date hired (YYYY-MM-DD); ytd_gross =
-    * a printed year-to-date gross. Never used by the payslip arithmetic (payslipAddsUp / reconcilePayslip).
-    */
-   deduction_lines?: Array<{ label: string; amount: number }>;
-   hire_date?: Nullable<string>;
-   ytd_gross?: Nullable<number>;
-};
+export type { Payslip };
+export { payslipAddsUp, reconcilePayslip };
 export type Extracted = {
    readable: boolean;
    unreadable_reason: Nullable<string>;
@@ -780,7 +762,12 @@ export const salaryFlags = (doc: SalaryDoc, others: SalaryDoc[]): Flag[] => {
          : HISTORY_TYPES.has(doc.doc_type)
            ? others.filter((o) => o.doc_type === 'payslip').map((p) => [p, doc])
            : [];
-   const found = pairs.map(([p, h]) => salaryCheck(p, h)).filter((f): f is Flag => f !== null);
+   // A net pay that doesn't fit its own payslip is a misread or a wrong payslip: not finding it in the bank says nothing
+   // (2026-12-15: a net read as twice the gross was "not landed" on two good statements). Finding it still counts.
+   const trusted = (p: SalaryDoc) => payslipAddsUp(p.payslip && reconcilePayslip(p.payslip)) !== false;
+   const found = pairs
+      .map(([p, h]) => ({ p, f: salaryCheck(p, h) }))
+      .flatMap(({ p, f }) => (f && (f.code === 'salary_landed' || trusted(p)) ? [f] : []));
    // One landing anywhere is enough; otherwise report each history that should have shown it.
    const landed = found.find((f) => f.code === 'salary_landed');
    return landed ? [landed] : found.slice(0, 2);
@@ -1589,35 +1576,6 @@ const sectionsOf = (raw: unknown): Array<{ label: string; amount: number }> =>
       // A tax block printed with a minus is a refund: keep its size (reconcilePayslip works out the direction).
       .map((x) => (x.amount < 0 && isTaxBlock(x.label) ? { ...x, amount: -x.amount } : x))
       .filter((x) => Number.isFinite(x.amount) && x.amount >= 0);
-
-/** A block that is the tax itself ("Taxes", "Withholding Tax"), not deductions taken "before tax" / "after tax". Pure. */
-const isTaxBlock = (label: string) => /\b(tax|taxes|withholding|w\/?tax)\b/i.test(label) && !/\b(before|after|pre|post|non)[\s-]*tax/i.test(label);
-
-/** Gross − deductions = net within ₱1 (the payroll rounding we already allow). Null when a number is missing. Pure. */
-export const payslipAddsUp = (p: Nullable<Payslip>): boolean | null =>
-   p?.gross_pay == null || p.total_deductions == null || p.net_pay == null ? null : Math.abs(p.gross_pay - p.total_deductions - p.net_pay) <= 1;
-
-/**
- * The AI often copies only the first deductions subtotal. When the sections it listed add up and the
- * total it gave doesn't, the sections win (total = their sum).
- *
- * Some payslips (2026-12-15, a "Gross to net" pay advice) print the tax under its own heading, outside TOTAL
- * DEDUCTIONS: net = gross − deductions − tax. A tax refund is printed there with a minus and is added back. So when
- * what is missing is exactly a printed tax block, either way, the total takes it in. Anything else still doesn't
- * add up. Pure.
- */
-export const reconcilePayslip = (p: Payslip): Payslip => {
-   if (payslipAddsUp(p) !== false || !p.deduction_sections?.length) return p;
-   const sum = round2(p.deduction_sections.reduce((s, x) => s + x.amount, 0));
-   const totals = [sum];
-   if (p.total_deductions != null) {
-      for (const x of p.deduction_sections) {
-         if (x.amount > 0 && isTaxBlock(x.label)) totals.push(round2(p.total_deductions + x.amount), round2(p.total_deductions - x.amount));
-      }
-   }
-   const right = totals.find((t) => t >= 0 && payslipAddsUp({ ...p, total_deductions: t }));
-   return right === undefined ? p : { ...p, total_deductions: right };
-};
 
 // A payslip whose numbers didn't add up gets one more, payslip-only read before anyone calls it edited.
 export const PAYSLIP_RECHECK_NOTE = `

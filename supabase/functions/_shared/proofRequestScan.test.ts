@@ -167,7 +167,10 @@ Deno.test({
       assertEquals(off.result, { ok: true });
       assertEquals(off.deepseek, []);
       assertEquals(saves(off.rpcs), []);
-      assertEquals(off.gemini.length, 1);
+      // Two requests: the numbers copied for our own sums (proofChecks.ts), then the read itself.
+      assertEquals(off.gemini.length, 2);
+      assert(off.gemini[0].includes('You copy numbers from documents'));
+      assert(off.gemini[1].includes('You check documents a new borrower sent'));
       // The read was saved for the team.
       const saved = off.calls.find((c) => c.table === 'proof_requests' && c.op === 'update');
       assertEquals((saved?.payload as { ai_read: { lines: string[] } }).ai_read.lines, READ.lines);

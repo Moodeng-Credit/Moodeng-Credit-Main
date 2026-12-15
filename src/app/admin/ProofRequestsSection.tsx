@@ -154,6 +154,18 @@ function RequestCard({
                         {r.ai_read.worry === 'serious' ? '🔴' : r.ai_read.worry === 'some' ? '🟡' : '🟢'} AI read of what they sent · not a
                         decision
                      </p>
+                     {r.ai_read.checks?.length ? (
+                        <div className="mt-1.5 mb-2 rounded-lg bg-white/10 p-2">
+                           <p className="text-xs font-black text-white">Sums and payday, checked by our system</p>
+                           <ul className="mt-1 space-y-1 text-sm text-[#e4dcf0]">
+                              {r.ai_read.checks.map((c) => (
+                                 <li key={c.text}>
+                                    {c.tone === 'good' ? '✅' : '⚠️'} {c.text}
+                                 </li>
+                              ))}
+                           </ul>
+                        </div>
+                     ) : null}
                      <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-[#e4dcf0]">
                         {r.ai_read.lines.map((line) => (
                            <li key={line}>{line}</li>
