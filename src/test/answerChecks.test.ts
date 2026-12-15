@@ -400,8 +400,8 @@ describe('side income', () => {
       expect(side([both(rows)], 5000)).toEqual(UNSURE);
       // Rent paid from the second account is found there.
       const paid: Row[] = [...filler('2026-11-01', 39), ['2026-12-01', 'Transfer to Landlord Demo rent', -3500]];
-      expect(rent([both(paid)]).mark).toBe(rent([bankDoc(paid)]).mark);
-      expect(rent([both(paid)]).text).toBe(rent([bankDoc(paid)]).text);
+      expect(rent([both(paid)])).toEqual(rent([bankDoc(paid)]));
+      expect(rent([both(paid)])).not.toEqual(rent([main]));
    });
    it('green only for a platform, a company, customers or many payers', () => {
       for (const name of [
