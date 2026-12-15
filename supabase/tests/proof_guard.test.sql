@@ -1,5 +1,5 @@
 -- Behaviour tests for 20261215170000_proof_guard, on ONE throwaway LOCAL database: this file's stand-ins (the
--- \else block), then the migration (twice: it must be safe to re-run), then this file with -v run_tests=1.
+-- \else block), then the migration and 20261216101000_proof_hold_late_papers (twice: safe to re-run), then this file with -v run_tests=1.
 -- Expected last line "N/N passed". Everyone here is made up. Manila is UTC+8: 06:00Z = 14:00 there.
 
 \if :{?run_tests}
@@ -253,6 +253,15 @@ select pg_temp.reset(now() - interval '1 hour', null);
 insert into public.loans (id, borrower_user_id, loan_status, repayment_status, funded_at, created_at) values (pg_temp.u(201), pg_temp.u(1), 'Lent', 'Paid', now() - interval '5 minutes', now());
 insert into public.loans (id, borrower_user_id, loan_status, repayment_status, created_at) values (pg_temp.u(200), pg_temp.u(1), 'Requested', 'Unpaid', now());
 select pg_temp.check('funded since the ask: not parked', pg_temp.hold() = 'free');
+-- 20261216101000: papers that came after that funding hold the next request; papers that were there before it don't.
+update public.proof_requests set status = 'submitted', submitted_at = now() - interval '2 minutes';
+select app_private.sync_proof_holds();
+select pg_temp.check('papers came after the funding: the next request waits', pg_temp.hold() = 'awaiting_proof', pg_temp.hold());
+update public.proof_requests set status = 'reviewed', review = 'ok';
+select pg_temp.check('looked at: back on the board', pg_temp.hold() = 'free', pg_temp.hold());
+update public.proof_requests set status = 'submitted', submitted_at = now() - interval '7 minutes';
+select app_private.sync_proof_holds();
+select pg_temp.check('papers were there when it was funded: not parked', pg_temp.hold() = 'free', pg_temp.hold());
 select pg_temp.reset(now() - interval '1 hour', null);
 insert into public.loans (id, borrower_user_id, loan_status, repayment_status, created_at, market) values (pg_temp.u(200), pg_temp.u(1), 'Requested', 'Unpaid', now(), 'ID');
 select pg_temp.check('Indonesia: not parked', pg_temp.hold() = 'free');
