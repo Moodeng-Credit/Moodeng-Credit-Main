@@ -450,6 +450,7 @@ export default function PayRouteStep({
                      label={when === 'changes' ? copy.amountMonth : copy.amount}
                      // The box shows what will be saved.
                      onChange={(v) => setTyped(v === '' ? '' : String(Math.min(Number(v), MAX_PESOS)))}
+                     prefilled={typed === null && amountText !== ''}
                      testId="pay-route-amount"
                      value={amountText}
                   />
