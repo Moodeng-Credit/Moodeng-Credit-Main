@@ -16,6 +16,19 @@ import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, ty
 import { idLocaleOf, idResendReason, isIdTrackUser, loadIdStatus, notifyIdNextStep, sendIdTelegram } from './idTrack.ts';
 import { withToday } from './aiToday.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue, loadIncomeDefinitions, readerKeepsItsPrompt, withTeamScoringIncomeDefinitions } from './incomeDefinitions.ts';
+import {
+   type CardEvidence,
+   checkLines,
+   type HistoryOnFile,
+   honestChecks,
+   missingProof,
+   onFileLines,
+   oneAnswer,
+   payAccountGap,
+   type StatementOnFile,
+   withMoneyOut,
+   withPayAccountGap
+} from './incomeCard.ts';
 import { docMonthlyPhp, incomeLadderLine } from './incomeLadder.ts';
 import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
@@ -1391,6 +1404,46 @@ export const RESEND_TEXT: Record<ResendReason, string> = {
    no_income: 'We couldn’t see money coming in. Please send a history or statement that shows the money you receive.'
 };
 
+/** A printed field the reader kept ("account_last4"). */
+const fieldOf = (doc: Extracted, key: string) => {
+   const value = doc.fields?.find((f) => f.key === key)?.value;
+   return value == null ? null : String(value).trim() || null;
+};
+
+/** A bank / wallet history as the card names it; null for any other paper. Pure. */
+export const historyOnCard = (doc: Extracted | null, metrics: Metrics | null): HistoryOnFile | null =>
+   doc && metrics && HISTORY_TYPES.has(doc.doc_type)
+      ? {
+           name: doc.institution ?? doc.doc_type.replace(/_/g, ' '),
+           from: doc.period_start,
+           to: doc.period_end,
+           currency: (doc.currency ?? 'PHP').toUpperCase(),
+           moneyIn: Number(metrics.total_in ?? 0),
+           moneyOut: Number(metrics.total_out ?? 0),
+           lowest: metrics.lowest_balance ?? null,
+           accountLast4: fieldOf(doc, 'account_last4'),
+           deposits: (doc.transactions ?? []).filter((t) => t.amount > 0).map((t) => ({ amount: t.amount, text: t.description ?? '' }))
+        }
+      : null;
+
+/** The newest history-step sends, and whether a locked PDF in them was opened. Never throws: no lines instead. */
+const statementsOnCard = async (supabase: SupabaseClient, userId: string): Promise<StatementOnFile[]> => {
+   try {
+      const { data } = await supabase
+         .from('borrower_statements')
+         .select('source_app, date_from, date_to, unlock, problems, files_count')
+         .eq('user_id', userId)
+         .gte('created_at', new Date(Date.now() - 90 * 86_400_000).toISOString())
+         .order('created_at', { ascending: false })
+         .limit(2);
+      return ((data ?? []) as Array<{ source_app: string | null; date_from: string | null; date_to: string | null; unlock: string | null; problems: string[] | null; files_count: number | null }>)
+         .filter((r) => (r.files_count ?? 0) > 0 || r.unlock === 'failed')
+         .map((r) => ({ app: r.source_app, from: r.date_from, to: r.date_to, unlock: r.unlock, locked: (r.problems ?? []).includes('locked') }));
+   } catch {
+      return [];
+   }
+};
+
 export type CheckSection = { key: string; label: string; status: 'pass' | 'warn' | 'fail' | 'skip'; notes: string[] };
 
 // Which flag belongs to which named check. Anything that could mean a fake is in FAKE_SECTIONS.
@@ -2178,10 +2231,6 @@ export const parseRepayChance = (out: { repay_chance?: unknown; reasons?: unknow
    return { repayChance, reasons };
 };
 
-/** The team line for the AI's repay chance. Pure. */
-export const repayChanceLine = (o: Pick<AiDirection, 'repayChance' | 'reasons'>) =>
-   o.repayChance == null ? null : `🎯 Chance of repaying on time: ${o.repayChance}%${o.reasons.length ? ` — ${o.reasons.join('; ')}` : ''}`;
-
 const dayDiff = (from: string | null | undefined, to: string | null | undefined) =>
    from && to ? Math.round((Date.parse(to) - Date.parse(from)) / 86400000) : null;
 
@@ -2291,11 +2340,13 @@ export const preScreeningContext = (ps: PsRow | null | undefined) => {
    return { name_given: ps.name ?? null, job_typed: job, answers: typed, said_on_video: spoken, job_photo_showed: photo, ai_summary: ps.grade?.summary ?? null };
 };
 
-/** The opinion as it goes out in the Telegram reply and the Discord post. Pure. */
-export const opinionText = (o: AiDirection) =>
+/**
+ * The opinion as it goes out in the Telegram reply and the Discord post. `unproven` = part of the proof is still
+ * missing: its notes and questions stay, but not a "lend" next to "not proven yet". Pure.
+ */
+export const opinionText = (o: AiDirection, unproven = false) =>
    [
-      `🧠 AI opinion: ${o.direction} (${o.votes.length} reads: ${o.votes.join(', ')} · with their history)`,
-      repayChanceLine(o),
+      unproven ? '🧠 What the AI noticed' : `🧠 AI opinion: ${o.direction} (${o.votes.length} reads: ${o.votes.join(', ')} · with their history)`,
       o.note,
       ...(o.mismatches ?? []).map((m) => `🔀 Doesn't fit: ${m}`),
       ...o.ask.map((q) => `❓ ${q}`)
@@ -3594,10 +3645,40 @@ export const analyseIncomeDocument = async (
    if (badRead) metrics = { ...metrics, income_in: null };
    const score: number | null = badRead ? null : scoreOf(doc, metrics, flags);
    const scoreText = score == null ? 'no score (our read can’t be trusted)' : `score ${score}/100`;
-   const checks = buildSections(flags, {
+   // ✅ only for what the paper shows; the rest is "not shown yet" (incomeCard.ts). Display only.
+   const evidence: CardEvidence = {
+      months: metrics.months_covered ?? null,
+      paySeenLanding:
+         flags.some((f) => f.code === 'salary_landed') ||
+         (HISTORY_TYPES.has(doc.doc_type) && (metrics.pay === undefined ? metrics.regular_deposits.length > 0 : !!metrics.pay)),
+      affordCompared: !!loanCtx && !!monthlyIncomeUsd(doc, metrics),
+      halfMonth: halfHold
+   };
+   const missing = missingProof(evidence);
+   // What else is on file: their other histories (money out, the account the payslip names) and the history step.
+   const earlierHistories = ((mine ?? []) as Array<{ extracted: Extracted | null; metrics: Metrics | null; decision: string | null }>)
+      .filter((r) => r.decision !== 'declined')
+      .map((r) => historyOnCard(r.extracted, r.metrics))
+      .filter((h): h is HistoryOnFile => h !== null);
+   const ownHistory = historyOnCard(doc, metrics);
+   const histories = ownHistory ? [ownHistory, ...earlierHistories] : earlierHistories;
+   const gap = doc.payslip
+      ? payAccountGap(
+           {
+              employer: doc.payslip.employer ?? null,
+              net: doc.payslip.net_pay ?? null,
+              accountLast4: fieldOf(doc, 'account_last4'),
+              joined: fieldOf(doc, 'date_of_joining'),
+              currency: (doc.currency ?? 'PHP').toUpperCase()
+           },
+           histories
+        )
+      : null;
+   const papersLine = onFileLines(earlierHistories.slice(0, 3), await statementsOnCard(supabase, row.user_id)).join('\n');
+   const checks = withPayAccountGap(withMoneyOut(honestChecks(buildSections(flags, {
       ok: true,
       note: `${doc.transactions.length} rows read${signFix.flipped ? `, ${signFix.flipped} sign${signFix.flipped === 1 ? '' : 's'} set from the printed balance` : ''}${locked ? ' (a locked PDF was skipped)' : ''}${unsupported ? ' (a HEIC photo was skipped)' : ''}`
-   });
+   }), evidence), histories), gap);
    // Only a send with rows was checked for gambling (a payslip alone has none to check).
    if (doc.transactions.length) checks.push(gamblingCheck(gambling));
    const { verdict, reason } = verdictOf(flags, doc.doc_type);
@@ -3681,7 +3762,7 @@ export const analyseIncomeDocument = async (
       repay_reasons: aiNote?.reasons.length ? aiNote.reasons : null,
       model: MODEL
    };
-   const checkLine = checks.map((c) => `${c.status === 'pass' ? '✅' : c.status === 'warn' ? '🟠' : c.status === 'skip' ? '⚪' : '🔴'} ${c.label}`).join('\n');
+   const checkLine = checkLines(checks);
    // A resend ask still shows the team everything that was read: checks, what the document is, income, flags.
    // Gambling lines → turned down automatically (incomeDocGambling.ts: a new person is rejected; an approved
    // borrower or anyone with a funded loan gets no new loans). Before any resend ask: they are not asked for more.
@@ -3750,12 +3831,10 @@ export const analyseIncomeDocument = async (
         ? `auto (AI ${aiNote!.direction.toLowerCase()})`
         : `auto (AI lend x${aiNote?.votes.length ?? 0}, score ${score})`;
    // "Approved automatically" only when it really was (a blocked borrower, a read with rows missing: not).
-   const headline = rejectedNow
+   const conclusion = rejectedNow
       ? gamblingReject?.done === 'stopped'
          ? '🚫 No new loans, automatically: gambling'
          : '🚫 Rejected automatically: gambling'
-      : halfHold
-      ? `⏳ Waiting for the other payslip (${VERDICT_LINE[verdict]})`
       : !autoApprove
       ? VERDICT_LINE[verdict]
       : stepAuto
@@ -3765,6 +3844,9 @@ export const analyseIncomeDocument = async (
         : aiAuto
         ? `✅ Approved automatically: every check passed, AI said lend ${aiNote!.votes.length}/${aiNote!.votes.length}, score ${score} ≥ ${aiRule!.minScore}, $${askedAmount} ≤ $${aiRule!.maxUsd}`
         : VERDICT_LINE[verdict];
+   // One answer: it never says "approve" while part of the proof is missing.
+   const headline = rejectedNow ? conclusion : oneAnswer(conclusion, { looksGood: verdict === 'looks_good', decided: autoApprove, missing });
+   const unproven = missing.length > 0 && !autoApprove;
    const result = await finish(
       {
          ...patch,
@@ -3776,10 +3858,10 @@ export const analyseIncomeDocument = async (
          ...(rejectedNow ? { decision: 'declined', decided_at: new Date().toISOString(), decided_by: GAMBLING_DECIDED_BY } : {})
       },
       [
-         `${headline} · ${scoreText}${aiNote ? ` · AI: ${aiNote.direction.toLowerCase()}` : ''}`,
+         `${headline} · ${scoreText}${aiNote && !unproven ? ` · AI: ${aiNote.direction.toLowerCase()}` : ''}`,
          gamblingReject?.line ?? null,
          // What approving this does to their credit ladder (2026-11-27): said at sign-up vs what it shows.
-         incomeLadderLine(
+         halfHold ? '🪜 No tier from this yet: half a month of pay is not counted.' : incomeLadderLine(
             user?.monthly_income ?? null,
             docMonthlyPhp({
                currency: doc.currency,
@@ -3793,8 +3875,9 @@ export const analyseIncomeDocument = async (
                monthly_in: metrics.monthly_in
             })
          ),
-         aiNote ? opinionText(aiNote) : null,
+         aiNote ? opinionText(aiNote, unproven) : null,
          checkLine,
+         papersLine ? `📁 Already on file\n${papersLine}` : null,
          memo
       ]
          .filter(Boolean)
