@@ -194,7 +194,7 @@ Copy what the document says. Never guess or fill in a number that is not printed
 - doc_type is one of: gcash_history, maya_history, bank_statement, payslip, remittance, business_permit, gig_earnings (rider/driver app earnings), seller_payout (online shop income), freelance_earnings (freelance platform or PayPal/Wise/Payoneer payouts), sss_contributions, other. Use other only when it is none of these.
 - gig_earnings, seller_payout, freelance_earnings: each day, week or payout shown is one transaction with a positive amount (what they earned or were paid), dated at the end of that day or week; balance is null. institution is the app.
 - sss_contributions: put the employer and each month's contribution in fields, leave transactions empty (a contribution is not money in), and set period_start / period_end to the first and last month shown.
-- payslip is null unless it is a payslip, else {"employer", "gross_pay", "total_deductions", "net_pay", "deduction_sections"}. deduction_sections lists EVERY block of money taken out, each with its printed subtotal: [{"label": "Government Deductions", "amount": 1800}, {"label": "Other Deductions", "amount": 1000}, {"label": "Loan Deductions", "amount": 0}]. Many payslips have two or three such blocks side by side or one under another (government contributions, other deductions, loans or amortization, tax): read them all. total_deductions is ALL money taken out (the sum of every block), not the first subtotal you see. Then check: gross_pay − total_deductions = net_pay; if not, look again for a block you missed.
+- payslip is null unless it is a payslip, else {"employer", "gross_pay", "total_deductions", "net_pay", "deduction_sections", "pay_date", "paid_to"}. deduction_sections lists EVERY block of money taken out, each with its printed subtotal: [{"label": "Government Deductions", "amount": 1800}, {"label": "Other Deductions", "amount": 1000}, {"label": "Loan Deductions", "amount": 0}]. Many payslips have two or three such blocks side by side or one under another (government contributions, other deductions, loans or amortization, tax): read them all. total_deductions is ALL money taken out (the sum of every block), not the first subtotal you see. Then check: gross_pay − total_deductions = net_pay; if not, look again for a block you missed. pay_date: the pay date, payout date or date credited printed on the payslip, as YYYY-MM-DD; null when none is printed (never the period end unless it is printed as the pay date). paid_to: the name of the bank or e-wallet the pay goes into when the payslip prints it (e.g. "BDO", "GCash"), the name only, never an account number; null when not printed.
 - id_numbers: only on a payslip or SSS record, the worker's government ID numbers exactly as printed, as [{"type": "sss" | "philhealth" | "pagibig" | "tin", "value": "05-1234567-8"}]. (They are only used to check one person isn't on several accounts and are never shown or stored; the "never copy a full ID number" rule is for fields.) Empty for other documents.
 
 Reply with ONLY a json object in exactly this shape (values here are just an example):
@@ -1605,7 +1605,9 @@ const keepScanExtras = (first: Payslip, again: Payslip): Payslip => ({
    ...again,
    ...(first.deduction_lines !== undefined && again.deduction_lines === undefined ? { deduction_lines: first.deduction_lines } : {}),
    ...(first.hire_date !== undefined && again.hire_date === undefined ? { hire_date: first.hire_date } : {}),
-   ...(first.ytd_gross !== undefined && again.ytd_gross === undefined ? { ytd_gross: first.ytd_gross } : {})
+   ...(first.ytd_gross !== undefined && again.ytd_gross === undefined ? { ytd_gross: first.ytd_gross } : {}),
+   ...(first.pay_date !== undefined && again.pay_date === undefined ? { pay_date: first.pay_date } : {}),
+   ...(first.paid_to !== undefined && again.paid_to === undefined ? { paid_to: first.paid_to } : {})
 });
 
 /**
@@ -1631,6 +1633,35 @@ const scanExtrasOf = (p: Record<string, unknown>): Pick<Payslip, 'deduction_line
    ...('ytd_gross' in p ? { ytd_gross: numOrNull(p.ytd_gross) } : {})
 });
 
+/** A printed pay date: YYYY-MM-DD that is a real day between 2000 and 2100, else null (never guessed). Pure. */
+export const payDateOrNull = (v: unknown): string | null => {
+   const t = typeof v === 'string' ? v.trim() : '';
+   if (!/^\d{4}-\d{2}-\d{2}$/.test(t)) return null;
+   const d = new Date(`${t}T00:00:00Z`);
+   const y = Number(t.slice(0, 4));
+   return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === t && y >= 2000 && y <= 2100 ? t : null;
+};
+/**
+ * The bank or wallet a payslip pays into, the name only: digits, masks and account words dropped ("BDO SA ****1234"
+ * → "BDO"), at most 40 characters; null when no name is left. Pure.
+ */
+export const paidToOrNull = (v: unknown): string | null => {
+   const t = (typeof v === 'string' ? v : '')
+      .replace(/[^A-Za-z&' -]+/g, ' ')
+      .replace(/\b(savings|current|payroll|account|acct|no|number|sa|ca|atm|card|via|to)\b/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+   return /[a-z]{2}/i.test(t) && !/^(null|none|n\/?a)$/i.test(t) ? t.slice(0, 40).trim() : null;
+};
+/**
+ * The payslip's printed pay date and the bank it pays into (payLanding.ts uses both), only when the model sent the
+ * key: a read from before 2026-12-15 keeps exactly its old shape. Pure.
+ */
+const payoutOf = (p: Record<string, unknown>): Pick<Payslip, 'pay_date' | 'paid_to'> => ({
+   ...('pay_date' in p ? { pay_date: payDateOrNull(p.pay_date) } : {}),
+   ...('paid_to' in p ? { paid_to: paidToOrNull(p.paid_to) } : {})
+});
+
 const DOC_TYPES = new Set(['gcash_history', 'maya_history', 'bank_statement', 'payslip', 'remittance', 'business_permit', 'gig_earnings', 'seller_payout', 'freelance_earnings', 'sss_contributions', 'other']);
 
 /** Make whatever came back match Extracted exactly (JSON mode has no schema). Pure. */
@@ -1647,7 +1678,7 @@ export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: 
       period_end: strOrNull(raw.period_end),
       opening_balance: numOrNull(raw.opening_balance),
       closing_balance: numOrNull(raw.closing_balance),
-      payslip: p && typeof p === 'object' ? reconcilePayslip({ employer: strOrNull(p.employer), gross_pay: numOrNull(p.gross_pay), total_deductions: numOrNull(p.total_deductions), net_pay: numOrNull(p.net_pay), deduction_sections: sectionsOf(p.deduction_sections), ...(opts.scan === true ? scanExtrasOf(p) : {}) }) : null,
+      payslip: p && typeof p === 'object' ? reconcilePayslip({ employer: strOrNull(p.employer), gross_pay: numOrNull(p.gross_pay), total_deductions: numOrNull(p.total_deductions), net_pay: numOrNull(p.net_pay), deduction_sections: sectionsOf(p.deduction_sections), ...payoutOf(p), ...(opts.scan === true ? scanExtrasOf(p) : {}) }) : null,
       fields: arr<Record<string, unknown>>(raw.fields).map((f) => ({
          key: String(f.key ?? ''),
          label: String(f.label ?? f.key ?? ''),

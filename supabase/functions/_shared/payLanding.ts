@@ -131,16 +131,20 @@ export const printedDay = (v: string | null | undefined): string | null => {
 const PAY_DATE_FIELD = /\b(pay ?date|pay ?day|payout date|date paid|date credited|credit(ed)? date|payment date|release date)\b/i;
 const PAID_TO_FIELD = /\b(bank|paid to|paid via|credit(ed)? to|deposit(ed)? to|payroll account|payout account)\b/i;
 const fieldText = (f: { key?: unknown; label?: unknown }) => `${String(f.key ?? '').replace(/_/g, ' ')} ${String(f.label ?? '')}`;
-/** The payslip's printed pay date, from the reader's fields. Pure. */
-export const payDateOf = (e: Pick<Extracted, 'fields'> | null): string | null => {
+/** The payslip's printed pay date: the reader's own pay_date (2026-12-15 on), else its fields (older reads). Pure. */
+export const payDateOf = (e: (Pick<Extracted, 'fields'> & { payslip?: Extracted['payslip'] }) | null): string | null => {
+   const own = printedDay(e?.payslip?.pay_date ?? null);
+   if (own) return own;
    for (const f of e?.fields ?? []) {
       const day = PAY_DATE_FIELD.test(fieldText(f)) ? printedDay(f.value) : null;
       if (day) return day;
    }
    return null;
 };
-/** The bank or wallet the payslip pays into, from the reader's fields (a name, never an account number). Pure. */
-export const paidToOf = (e: Pick<Extracted, 'fields'> | null): string | null => {
+/** The bank or wallet the payslip pays into: the reader's own paid_to, else its fields (a name, never a number). Pure. */
+export const paidToOf = (e: (Pick<Extracted, 'fields'> & { payslip?: Extracted['payslip'] }) | null): string | null => {
+   const own = typeof e?.payslip?.paid_to === 'string' ? e.payslip.paid_to.trim() : '';
+   if (/[a-z]{2}/i.test(own)) return own.slice(0, 60);
    for (const f of e?.fields ?? []) {
       // "Payroll account name: Maya Santos" is a person, not the Maya wallet.
       if (!PAID_TO_FIELD.test(fieldText(f)) || /\b(account name|holder)\b/i.test(fieldText(f))) continue;

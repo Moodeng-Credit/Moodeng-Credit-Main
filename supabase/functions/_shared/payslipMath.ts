@@ -23,6 +23,13 @@ export type Payslip = {
    deduction_lines?: Array<{ label: string; amount: number }>;
    hire_date?: Nullable<string>;
    ytd_gross?: Nullable<number>;
+   /**
+    * Asked of every payslip read since 2026-12-15 (absent on older reads): the printed pay / payout date (YYYY-MM-DD)
+    * and the bank or e-wallet name the pay goes into (never an account number). Null = not printed. Read by
+    * payLanding.ts only; never by the payslip arithmetic.
+    */
+   pay_date?: Nullable<string>;
+   paid_to?: Nullable<string>;
 };
 
 /** A block that is the tax itself ("Taxes", "Withholding Tax"), not deductions taken "before tax" / "after tax". Pure. */
