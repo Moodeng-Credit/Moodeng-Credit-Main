@@ -30,8 +30,9 @@ const claudeError = (status: number, type: string, message: string) =>
 const run = async (o: { key?: string | null; gemini: Answer; claude?: Answer; file?: Uint8Array; mime?: string; forMs?: number; backupOnly?: boolean }) => {
    const seen = { gemini: [] as string[], claude: [] as string[] };
    const single = { select: () => single, eq: () => single, in: () => single, order: () => single, limit: () => single, maybeSingle: () => Promise.resolve({ data: null }), then: undefined };
+   const costs: unknown[] = [];
    const svc = {
-      from: () => single,
+      from: (t: string) => (t === 'ai_usage' ? { insert: (r: unknown) => Promise.resolve(costs.push(r)) } : single),
       rpc: (fn: string) => Promise.resolve({ data: fn === 'gemini_api_key' ? 'g' : (o.key ?? null), error: null }),
       storage: { from: () => ({ download: () => Promise.resolve({ data: new Blob([(o.file ?? PNG) as Uint8Array<ArrayBuffer>]) }) }) }
    };
@@ -54,7 +55,7 @@ const run = async (o: { key?: string | null; gemini: Answer; claude?: Answer; fi
          },
          { histories: () => Promise.resolve([]), forMs: o.forMs, backupOnly: o.backupOnly }
       );
-      return { read, ...seen };
+      return { read, costs, ...seen };
    } finally {
       globalThis.fetch = real;
    }
@@ -96,6 +97,7 @@ test('Gemini overloaded or out of credit: the backup reads all of it, Gemini is 
       assertEquals([r.read?.lines, r.read?.by, r.gemini.length, r.claude.length], [READ.lines, 'Claude', 1, 2]);
       const body = JSON.parse(r.claude[0]);
       assertEquals(body.model, 'claude-opus-5-5');
+      assertEquals(r.costs[0], { feature: 'proof_backup', model: 'claude-opus-5-5', input_tokens: 10, output_tokens: 20 });
       // The PNG named .jpg goes as what it is.
       assertEquals(body.messages[0].content[1].source.media_type, 'image/png');
    }

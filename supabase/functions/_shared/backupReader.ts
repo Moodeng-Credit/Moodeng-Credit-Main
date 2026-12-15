@@ -1,5 +1,4 @@
 import { withToday } from './aiToday.ts';
-import { chatTokens, logAiUsage } from './aiUsage.ts';
 
 // The second AI for proof links (George 2026-12-15): Google's was out of credit for days and overloaded for hours,
 // and papers went unread. When Gemini can't answer, Claude (Anthropic) gets the same question and the same files.
@@ -56,14 +55,17 @@ export const backupKey = async (svc: any): Promise<string | null> => {
    }
 };
 
-// Loaded only when it is needed: most calls never are.
-const claude = async (key: string) => {
-   // @ts-ignore The site's type check also sees this file and doesn't know npm: addresses. Deno does.
-   const { default: Anthropic } = await import('npm:@anthropic-ai/sdk@1.19.0');
-   return new Anthropic({ apiKey: key, maxRetries: 0 });
-};
+const claude = async (key: string) => (await import('./claudeClient.ts')).claudeClient(key);
 
-export const askBackup = async (key: string, system: string, parts: AiPart[], maxTokens: number, until: number): Promise<unknown> => {
+/** used = what it cost, in tokens; also told when the answer is of no use. */
+export const askBackup = async (
+   key: string,
+   system: string,
+   parts: AiPart[],
+   maxTokens: number,
+   until: number,
+   used: (input: number, output: number) => void = () => undefined
+): Promise<unknown> => {
    const content = toClaudeContent(parts);
    const client = await claude(key);
    const message = await client.beta.messages
@@ -81,7 +83,7 @@ export const askBackup = async (key: string, system: string, parts: AiPart[], ma
          { signal: AbortSignal.timeout(Math.max(1, until - Date.now())) }
       )
       .finalMessage();
-   logAiUsage('proof_backup', BACKUP_MODEL, chatTokens({ usage: { prompt_tokens: message.usage.input_tokens, completion_tokens: message.usage.output_tokens } }));
+   used(message.usage.input_tokens, message.usage.output_tokens);
    // Cut off or refused = not read. Never use half an answer.
    if (message.stop_reason !== 'end_turn') throw new Error(`backup reader stopped: ${message.stop_reason}`);
    return jsonIn((message.content as Array<{ type: string; text?: string }>).map((b) => (b.type === 'text' ? (b.text ?? '') : '')).join(''));

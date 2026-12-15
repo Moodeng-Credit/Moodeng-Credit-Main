@@ -1,5 +1,5 @@
 import { withToday } from './aiToday.ts';
-import { type AiPart, askBackup, BACKUP_NAME, backupKey, errorStatus } from './backupReader.ts';
+import { type AiPart, askBackup, BACKUP_MODEL, BACKUP_NAME, backupKey, errorStatus } from './backupReader.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { deepWithoutPasswords, withoutPasswords } from './pdfPasswordShape.ts';
@@ -220,6 +220,15 @@ const readersFor = async (svc: SupabaseClient, backupOnly = false): Promise<Read
 const GEMINI_SHARE = 0.45;
 const errText = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
+/** The weekly AI cost line counts it (ai_usage). Never throws. */
+const saveCost = async (svc: SupabaseClient, cost: { input: number; output: number }) => {
+   try {
+      await svc.from('ai_usage').insert({ feature: 'proof_backup', model: BACKUP_MODEL, input_tokens: cost.input, output_tokens: cost.output });
+   } catch (err) {
+      console.warn('call followups: cost not saved', errText(err));
+   }
+};
+
 /** Gemini, or the backup when Gemini can't answer. Once one of them failed, the rest of this job goes to the other. */
 const askAi = async (svc: SupabaseClient, ai: Readers, system: string, parts: AiPart[], timeoutMs: number, maxTokens: number, until: number): Promise<unknown> => {
    const gemini = async (ms: number, once: boolean) => {
@@ -243,9 +252,14 @@ const askAi = async (svc: SupabaseClient, ai: Readers, system: string, parts: Ai
       }
    }
    try {
-      const out = await askBackup(ai.key, system, parts, maxTokens, until);
-      ai.last = 'backup';
-      return out;
+      const cost = { input: 0, output: 0 };
+      try {
+         const out = await askBackup(ai.key, system, parts, maxTokens, until, (input, output) => Object.assign(cost, { input, output }));
+         ai.last = 'backup';
+         return out;
+      } finally {
+         if (cost.output) await saveCost(svc, cost);
+      }
    } catch (err) {
       if (ai.only || errorStatus(err) === 400) throw err;
       console.error(`call followups: backup failed too (${errText(err)})`);
