@@ -29,6 +29,11 @@ export type MeterFacts = {
    wrong: number;
    /** The last thing was a miss not yet put right (a required answer still missing): one zone lower. */
    pending?: boolean;
+   /**
+    * FULL LIST (sign-up switch signup_full_list): how many answers it takes to cross the zone, so every card on a longer
+    * list still moves it a step. Absent or 10 or less = the 10 answers it always took.
+    */
+   steps?: number;
 };
 export type MeterEvent = 'skip' | 'wrong' | 'silent' | 'proof' | 'answer' | null;
 
@@ -48,7 +53,10 @@ export const isMiss = (e: MeterEvent | undefined) => e === 'skip' || e === 'wron
 /** 0..1, for the bar's width only (never shown as a number). Pure. */
 export const meterFill = (f: MeterFacts): number => {
    const [lo, hi] = ZONES[meterZone(f)];
-   const along = Math.min(1, 0.35 + Math.min(f.answered, 10) * ANSWER_STEP) - (f.skips + f.wrong) * MISS_STEP;
+   const long = f.steps != null && f.steps > 10;
+   const along =
+      Math.min(1, 0.35 + Math.min(f.answered, long ? (f.steps as number) : 10) * (long ? (10 * ANSWER_STEP) / (f.steps as number) : ANSWER_STEP)) -
+      (f.skips + f.wrong) * MISS_STEP;
    return Math.round((lo + Math.max(0, Math.min(1, along)) * (hi - lo)) * 1000) / 1000;
 };
 

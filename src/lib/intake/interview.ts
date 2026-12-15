@@ -16,11 +16,14 @@ import {
    type BandId,
    bandOfPhp,
    BANDS,
+   billAsked,
+   fullList,
    history30,
    type IntakeAnswers,
    type IntakeReads,
    keptPhp,
    lowerBand,
+   netPayPhp,
    proofIsHistory,
    proofRead,
    readFor,
@@ -370,6 +373,8 @@ export const evidenceOf = (
    const bills = a.bills ? (a.bills.none ? 0 : (a.bills.amount ?? 0)) : null;
    const debts = a.debts?.has === 'yes' ? (a.debts.monthly ?? 0) : 0;
    const income = (shown?.monthly_php as number | undefined) ?? (a.band ? BANDS[a.band].mid : null);
+   // FULL LIST (rules.full_list): the costs come off the take-home pay a payslip shows, as on the team card (evaluate.ts).
+   const costsPay = netPayPhp(a, reads) ?? income;
    const apps = a.debts?.has === 'yes' && (a.debts.who ?? []).includes('app');
    const named = nameMatches(proof?.holder_name, extra.accountName);
    const age = proof?.age_months ?? null;
@@ -399,7 +404,9 @@ export const evidenceOf = (
       historyOnFile: Boolean(onFile),
       history30: history30(reads),
       historyToPerson: statementToPerson(reads),
-      hasBill: Boolean(bill?.readable) || (a.bill?.files?.length ?? 0) > 0,
+      // FULL LIST: a bill is asked only for a loan for bills or school; when it was not asked of them it counts as given
+      // (like an accepted alternative), so the interview never asks for it nor holds it against them.
+      hasBill: Boolean(bill?.readable) || (a.bill?.files?.length ?? 0) > 0 || (fullList(reads) && !billAsked(a, reads)),
       bet: hist
          ? hist.bet
          : old
@@ -418,7 +425,7 @@ export const evidenceOf = (
            : null,
       history: hist ? { stopsEarly: hist.stops_early, missing: hist.missing, short: hist.short } : null,
       betSaid: (a.g1 as BetSaid | undefined) ?? null,
-      leftOverPhp: income != null && rent != null && bills != null ? income - rent - bills - debts : null,
+      leftOverPhp: costsPay != null && rent != null && bills != null ? costsPay - rent - bills - debts : null,
       lateBill: a.late ? (a.late.v === 'no' ? 'none' : a.late.v === 'little' ? 'under2' : 'over2') : null,
       wallet: flagged && saidTop > 0 ? { inPhp: flagged.in_php, outPhp: flagged.out_php, days: flagged.days, saidTop } : null,
       ...rest,
