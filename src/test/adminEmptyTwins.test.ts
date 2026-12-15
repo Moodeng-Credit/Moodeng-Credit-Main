@@ -30,7 +30,7 @@ describe('empty second accounts in the admin search', () => {
    it('the empty account’s email or username finds the real account and says why', () => {
       for (const q of ['other-mail@example.com', 'second-acc', '@second-acc']) {
          expect(find(q).map((r) => r.id)).toEqual(['real']);
-         expect(find(q)[0].detail).toContain('also has the empty account second-acc');
+         expect(find(q)[0].detail).toMatch(/^also has the empty account second-acc · /);
       }
    });
 
