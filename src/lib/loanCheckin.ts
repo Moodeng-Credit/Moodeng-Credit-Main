@@ -248,3 +248,20 @@ export async function saveLoanCheckin(answers: CheckinAnswers, same: boolean): P
       return false;
    }
 }
+
+/**
+ * The dashboard card "A few questions about your money" (switch returning_card_home, migration 20261215260000): shown
+ * to approved borrowers who never answered, also while a loan is open (never with one past due). `known` pre-fills
+ * MoneyNowStep in full. Any failure (offline, older server) = no card.
+ */
+export async function homeCheckinCard(): Promise<{ show: boolean; known: Partial<CheckinAnswers> }> {
+   const none = { show: false, known: {} };
+   try {
+      const { data, error } = await getSupabaseBrowserClient().rpc('home_checkin_card' as never);
+      const o = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
+      if (error || o.show !== true) return none;
+      return { show: true, known: knownCheckin(o.known) };
+   } catch {
+      return none;
+   }
+}

@@ -1,0 +1,189 @@
+// deno test --no-lock -A --no-check --node-modules-dir=none supabase/functions/_shared/signupNoPapers.test.ts
+// New sign-ups who sent no papers: what is sent, what is saved, when the turn-down runs. The database decides who is
+// due (supabase/tests/signup_no_papers.test.sql); here the sweep's answer is given. Made-up people only.
+import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
+
+import { fakeSvc } from './fakeSvc.test-helper.ts';
+import { firstNameFor, type NoPapersItem, reminderText, runSignupNoPapers, type Senders } from './signupNoPapers.ts';
+
+const item = (over: Partial<NoPapersItem> = {}): NoPapersItem => ({
+   user_id: 'u1',
+   step: 'day2',
+   step_id: 's1',
+   deadline: null,
+   deadline_en: null,
+   deadline_fil: null,
+   name: 'Maria Santos',
+   username: 'maria_s',
+   locale: 'en',
+   messenger_psid: 'm1',
+   whatsapp_contact_id: null,
+   whatsapp_number: null,
+   whatsapp_verified_at: null,
+   ...over
+});
+
+type Call = { way: string; to: unknown; text?: string };
+const setup = (sweep: Record<string, unknown>, opts: { fail?: string[]; reject?: Record<string, string> } = {}) => {
+   const calls: Call[] = [];
+   const rpcCalls: Array<{ fn: string; args: unknown }> = [];
+   const svc = fakeSvc({ signup_no_papers_steps: [{ id: 's1' }, { id: 's2' }] });
+   svc.rpc = (fn: string, args?: unknown) => {
+      rpcCalls.push({ fn, args });
+      if (fn === 'signup_no_papers_sweep') return Promise.resolve({ data: sweep, error: null });
+      const user = (args as { p_user?: string })?.p_user ?? '';
+      return Promise.resolve({ data: opts.reject?.[user] ?? 'not_yet', error: null });
+   };
+   const fail = new Set(opts.fail ?? []);
+   const out: Senders = {
+      messenger: ((to: string, content: { text: string }) => {
+         calls.push({ way: 'Messenger', to, text: content.text });
+         return Promise.resolve(fail.has('Messenger') ? { ok: false, reason: 'send_failed' } : { ok: true });
+      }) as unknown as Senders['messenger'],
+      push: ((_svc: unknown, to: string, build: (l: string) => { body: string }) => {
+         calls.push({ way: 'push', to, text: build('en').body });
+         return Promise.resolve({ sent: fail.has('push') ? 0 : 1 });
+      }) as unknown as Senders['push'],
+      whatsapp: ((to: unknown, t: { params: string[] }) => {
+         calls.push({ way: 'WhatsApp', to, text: t.params[1] });
+         return Promise.resolve({ ok: !fail.has('WhatsApp') });
+      }) as unknown as Senders['whatsapp'],
+      telegram: ((to: string, text: string) => {
+         calls.push({ way: 'team', to, text });
+         return Promise.resolve({ ok: true });
+      }) as unknown as Senders['telegram'],
+      adminChat: (() => Promise.resolve('-100')) as unknown as Senders['adminChat'],
+      reject: ((_svc: unknown, userId: string, by: string, o: { strikeReason?: string; flipped?: boolean }) => {
+         calls.push({ way: 'reject', to: userId, text: `${by}|${o.strikeReason}|${o.flipped}` });
+         return Promise.resolve({ ok: true, summary: `🚫 Rejected automatically @${userId} — by ${by}` });
+      }) as unknown as Senders['reject']
+   };
+   return { svc, out, calls, rpcCalls };
+};
+
+Deno.test('the words: day 2 with their first name; day 5 with the date SQL wrote; Filipino marked for a check', () => {
+   assertEquals(reminderText(item()), 'Hi Maria! One thing left: your last 30 days of GCash or bank history. Screenshots are fine.');
+   assertEquals(
+      reminderText(item({ step: 'day5', deadline_en: 'Saturday, December 19' })),
+      "Hi Maria! We still need your GCash or bank history. Please send it by Saturday, December 19 or we'll close your application."
+   );
+   assertStringIncludes(reminderText(item({ step: 'day5', locale: 'fil', deadline_fil: 'Sabado, Disyembre 19' })), 'Sabado, Disyembre 19');
+   assertEquals(reminderText(item({ name: '🦛🦛' })).startsWith('Hi! '), true);
+   assertEquals(firstNameFor('  Ana  Cruz'), 'Ana');
+   assertEquals(firstNameFor('x'), null);
+});
+
+Deno.test('switch off: nothing is sent, nothing is written, the turn-down never runs', async () => {
+   const { svc, out, calls, rpcCalls } = setup({ on: false, items: [], rejects: [] });
+   const res = await runSignupNoPapers(svc, {}, out);
+   assertEquals(res, { ok: true, on: false, night: false, paused: false, sent: 0, rejected: 0 });
+   assertEquals(calls, []);
+   assertEquals(svc.writes, []);
+   assertEquals(
+      rpcCalls.map((c) => c.fn),
+      ['signup_no_papers_sweep']
+   );
+});
+
+Deno.test('night: nothing is sent (the sweep says night and claims nothing)', async () => {
+   const { svc, out, calls } = setup({ on: true, night: true, items: [item()], rejects: ['u9'] });
+   const res = await runSignupNoPapers(svc, {}, out);
+   assertEquals((res as { night: boolean }).night, true);
+   assertEquals(calls, []);
+   assertEquals(svc.writes, []);
+});
+
+Deno.test('dry run: who would get what and the words; sends nothing, writes nothing, never turns anyone down', async () => {
+   const { svc, out, calls, rpcCalls } = setup(
+      {
+         on: true,
+         items: [item({ step_id: null }), item({ user_id: 'u2', step: 'day5', step_id: null, deadline_en: 'Saturday, December 19' })],
+         rejects: ['u9']
+      },
+      { reject: { u9: 'rejected' } }
+   );
+   const res = (await runSignupNoPapers(svc, { dry: true }, out)) as { would: Array<{ text: string }>; would_reject: string[] };
+   assertEquals(rpcCalls, [{ fn: 'signup_no_papers_sweep', args: { p_dry: true } }]);
+   assertEquals(res.would.length, 2);
+   assertStringIncludes(res.would[1].text, 'Saturday, December 19');
+   assertEquals(res.would_reject, ['u9']);
+   assertEquals(calls, []);
+   assertEquals(svc.writes, []);
+});
+
+Deno.test('a reminder: every channel they have; saved as sent with the channels that took it', async () => {
+   const { svc, out, calls } = setup({
+      on: true,
+      items: [item({ whatsapp_contact_id: 'wa1' })],
+      rejects: []
+   });
+   const res = (await runSignupNoPapers(svc, {}, out)) as { sent: number };
+   assertEquals(res.sent, 1);
+   assertEquals(
+      calls.filter((c) => c.way !== 'team').map((c) => c.way),
+      ['Messenger', 'push', 'WhatsApp']
+   );
+   assertStringIncludes(calls[0].text ?? '', '/continue?via=no_papers');
+   assert(!(calls[2].text ?? '').includes('\n'), 'WhatsApp {{2}} is one line');
+   const w = svc.writes.find((x) => x.table === 'signup_no_papers_steps');
+   assertEquals((w?.values as { ways: string[] }).ways, ['Messenger', 'push', 'WhatsApp']);
+   assert((w?.values as { sent_at: string | null }).sent_at, 'sent_at set');
+   assertStringIncludes(calls.find((c) => c.way === 'team')?.text ?? '', '@maria_s — day 2 reminder: Messenger + push + WhatsApp');
+});
+
+Deno.test('day 5 failed on every channel: saved as NOT sent (no sent_at), so the database never turns them down for it', async () => {
+   const { svc, out, calls } = setup(
+      { on: true, items: [item({ step: 'day5', deadline_en: 'Saturday, December 19' })], rejects: [] },
+      { fail: ['Messenger', 'push', 'WhatsApp'] }
+   );
+   await runSignupNoPapers(svc, {}, out);
+   const w = svc.writes.find((x) => x.table === 'signup_no_papers_steps');
+   assertEquals(w?.values, { ways: [], sent_at: null, result: 'unreached' });
+   assertStringIncludes(calls.find((c) => c.way === 'team')?.text ?? '', '⚠️ could not reach them');
+});
+
+Deno.test('a reminder another run already claimed (no step id) is never sent', async () => {
+   const { svc, out, calls } = setup({ on: true, items: [item({ step_id: null })], rejects: [] });
+   await runSignupNoPapers(svc, {}, out);
+   assertEquals(calls, []);
+});
+
+Deno.test('turn-down: only when the database itself rejected them in its own check; then the existing reject tells them', async () => {
+   const { svc, out, calls, rpcCalls } = setup(
+      { on: true, items: [], rejects: ['u7', 'u8', 'u9'] },
+      // u7: an upload landed between the sweep and the turn-down; u8: the day 5 reminder never went out; u9: due.
+      { reject: { u7: 'sent_papers', u8: 'day5_not_delivered', u9: 'rejected' } }
+   );
+   const res = (await runSignupNoPapers(svc, {}, out)) as { rejected: number };
+   assertEquals(res.rejected, 1);
+   assertEquals(
+      rpcCalls.filter((c) => c.fn === 'signup_no_papers_reject').map((c) => (c.args as { p_user: string }).p_user),
+      ['u7', 'u8', 'u9']
+   );
+   assertEquals(
+      calls.filter((c) => c.way === 'reject'),
+      [{ way: 'reject', to: 'u9', text: 'auto: no papers sent in 7 days|no_papers|true' }]
+   );
+   const team = calls.find((c) => c.way === 'team')?.text ?? '';
+   assertStringIncludes(team, 'No papers sent in 7 days');
+   assert(!team.includes('u7') && !team.includes('u8'));
+});
+
+Deno.test('at most 10 turn-downs a run, even if the sweep listed more', async () => {
+   const ids = Array.from({ length: 14 }, (_, i) => `u${i}`);
+   const { svc, out, rpcCalls } = setup(
+      { on: true, items: [], rejects: ids },
+      { reject: Object.fromEntries(ids.map((id) => [id, 'rejected'])) }
+   );
+   const res = (await runSignupNoPapers(svc, {}, out)) as { rejected: number };
+   assertEquals(res.rejected, 10);
+   assertEquals(rpcCalls.filter((c) => c.fn === 'signup_no_papers_reject').length, 10);
+});
+
+Deno.test('a failed sweep: nothing happens', async () => {
+   const { svc, out, calls } = setup({});
+   svc.rpc = () => Promise.resolve({ data: null, error: { message: 'boom' } } as never);
+   const res = await runSignupNoPapers(svc, {}, out);
+   assertEquals(res, { ok: false, error: 'boom' });
+   assertEquals(calls, []);
+});

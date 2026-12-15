@@ -1,0 +1,221 @@
+// New sign-ups who send no papers (GAPS2.md part C, George 2026-12-15; switch signup_no_papers, default off).
+// Someone who started pre-screening, is not decided yet and sent NOT ONE money paper from anywhere is reminded on
+// day 2 and day 5 and turned down on day 7. Migration 20261215260000_signup_no_papers.sql decides everything:
+//   signup_no_papers_sweep(dry)   who is due; each reminder is claimed there once (two runs never send it twice);
+//                                 08:00-21:00 Manila only; at most 10 turn-downs listed
+//   signup_no_papers_reject(user) checks every rule again with the person locked, and only then sets them to
+//                                 rejected (reason no_papers), all in one transaction
+// This file only tells people. Reminders go out like the start nudge's (Messenger, push, WhatsApp follow-up
+// template; no text message: every text we send is a fixed message in SQL, and adding one is a new sender). A
+// reminder counts as sent only when a channel took it; the turn-down needs the day 5 one sent 24+ hours before.
+// The turn-down itself is the existing one (loanAccess.rejectUser: cards, call, their message, Discord) plus one
+// Telegram line for the team.
+//
+// Rides on loan-access action=start_nudge (hourly). Dry run: loan-access {"signup_no_papers": true, "dry": true}
+// returns who would get what and the words; sends nothing, writes nothing.
+import { whatsAppTarget } from './bookCallLink.ts';
+import { REJECT_LABEL } from './callStrikes.ts';
+import { getAdminChatId, rejectUser, SITE_URL } from './loanAccess.ts';
+import { sendPushToUser } from './pushDelivery.ts';
+import { FOLLOW_UP_TEMPLATE, sendMessengerMessage, sendWhatsAppTemplateTo } from './sendpulse.ts';
+import { sendTelegramMessage } from './telegram.ts';
+
+// deno-lint-ignore no-explicit-any
+type SupabaseClient = any;
+
+export const MAX_REJECTS_PER_RUN = 10;
+export const NO_PAPERS_URL = `${SITE_URL}/continue?via=no_papers`;
+
+export type NoPapersItem = {
+   user_id: string;
+   step: 'day2' | 'day5';
+   step_id: string | null;
+   deadline: string | null;
+   deadline_en: string | null;
+   deadline_fil: string | null;
+   name: string | null;
+   username: string | null;
+   locale: string | null;
+   messenger_psid: string | null;
+   whatsapp_contact_id: string | null;
+   whatsapp_number: string | null;
+   whatsapp_verified_at: string | null;
+};
+
+type Lang = 'en' | 'fil';
+const langOf = (locale: string | null | undefined): Lang => (locale === 'fil' ? 'fil' : 'en');
+
+/** "Maria" from "Maria Santos"; nothing that does not look like a name. Pure. */
+export const firstNameFor = (name: string | null | undefined): string | null => {
+   const raw = (name ?? '').trim().split(/\s+/)[0] ?? '';
+   return /^[\p{L}][\p{L}'-]{1,24}$/u.test(raw) ? raw : null;
+};
+
+/** The reminder, in their language. The day 5 date comes from SQL (to_char), never worked out here. Pure. */
+export const reminderText = (item: Pick<NoPapersItem, 'step' | 'name' | 'locale' | 'deadline_en' | 'deadline_fil'>): string => {
+   const lang = langOf(item.locale);
+   const first = firstNameFor(item.name);
+   const hi = first ? `Hi ${first}!` : 'Hi!';
+   if (item.step === 'day2') {
+      return lang === 'fil'
+         ? // FIL: native check
+           `${hi} Isa na lang: ang GCash o bank history mo sa huling 30 araw. Okay lang ang screenshots.`
+         : `${hi} One thing left: your last 30 days of GCash or bank history. Screenshots are fine.`;
+   }
+   return lang === 'fil'
+      ? // FIL: native check
+        `${hi} Kailangan pa namin ang GCash o bank history mo. Paki-send bago matapos ang ${item.deadline_fil}, kung hindi ay isasara namin ang application mo.`
+      : `${hi} We still need your GCash or bank history. Please send it by ${item.deadline_en} or we'll close your application.`;
+};
+
+const PUSH_TITLE: Record<NoPapersItem['step'], Record<Lang, string>> = {
+   day2: { en: 'One thing left 📎', fil: 'Isa na lang 📎' }, // FIL: native check
+   day5: { en: 'We still need your history 📎', fil: 'Kailangan pa namin ang history mo 📎' } // FIL: native check
+};
+const BUTTON: Record<Lang, string> = { en: 'Send my history', fil: 'I-send ang history' }; // FIL: native check
+
+/** The ways out, replaceable in tests. */
+export const senders = {
+   messenger: sendMessengerMessage,
+   push: sendPushToUser,
+   whatsapp: sendWhatsAppTemplateTo,
+   telegram: sendTelegramMessage,
+   adminChat: getAdminChatId,
+   reject: rejectUser
+};
+export type Senders = typeof senders;
+
+/** Every channel the start nudge uses (but text). Returns only the ones that took it. Never throws. */
+const tell = async (svc: SupabaseClient, item: NoPapersItem, out: Senders): Promise<string[]> => {
+   const lang = langOf(item.locale);
+   const text = reminderText(item);
+   const ways: string[] = [];
+   const attempt = async (name: string, run: () => Promise<boolean>) => {
+      try {
+         if (await run()) ways.push(name);
+      } catch (err) {
+         console.error(`signupNoPapers: ${name} failed`, item.user_id, err instanceof Error ? err.message : err);
+      }
+   };
+   await attempt('Messenger', async () => {
+      if (!item.messenger_psid) return false;
+      const r = await out.messenger(item.messenger_psid, {
+         text: `${text}\n\n👉 ${NO_PAPERS_URL}`,
+         card: { title: PUSH_TITLE[item.step][lang], button: { title: BUTTON[lang], url: `${NO_PAPERS_URL}&lang=${lang}` } }
+      });
+      return Boolean(r?.ok);
+   });
+   await attempt('push', async () => {
+      const r = await out.push(svc, item.user_id, () => ({
+         type: 'loan_access_decision',
+         title: PUSH_TITLE[item.step][lang],
+         body: text,
+         url: NO_PAPERS_URL,
+         tag: 'signup-no-papers'
+      }));
+      return Boolean(r && (r as { sent?: number }).sent);
+   });
+   await attempt('WhatsApp', async () => {
+      const target = whatsAppTarget({
+         whatsapp_contact_id: item.whatsapp_contact_id,
+         whatsapp_number: item.whatsapp_number,
+         whatsapp_verified_at: item.whatsapp_verified_at
+      });
+      if (!target) return false;
+      // {{2}} is one line: Meta refuses new lines there. English, as the approved template is.
+      const line = `${reminderText({ ...item, locale: 'en', name: null }).replace(/^Hi! /, '')} Open ${NO_PAPERS_URL}`;
+      const r = await out.whatsapp(target, {
+         name: FOLLOW_UP_TEMPLATE.name,
+         language: FOLLOW_UP_TEMPLATE.language,
+         params: [firstNameFor(item.name) ?? 'there', line]
+      });
+      return Boolean(r?.ok);
+   });
+   return ways;
+};
+
+const who = (item: { username?: string | null; user_id: string }) => (item.username ? `@${item.username}` : item.user_id);
+
+export const runSignupNoPapers = async (svc: SupabaseClient, opts: { dry?: boolean } = {}, out: Senders = senders) => {
+   const dry = opts.dry === true;
+   const { data, error } = await svc.rpc('signup_no_papers_sweep', { p_dry: dry });
+   if (error) {
+      console.error('signupNoPapers: sweep failed', error.message);
+      return { ok: false, error: error.message };
+   }
+   const res = (data ?? {}) as {
+      on?: boolean;
+      preview?: boolean;
+      night?: boolean;
+      paused?: boolean;
+      items?: NoPapersItem[];
+      rejects?: string[];
+      skipped?: Record<string, number>;
+   };
+   const items = res.items ?? [];
+   const rejects = (res.rejects ?? []).slice(0, MAX_REJECTS_PER_RUN);
+   if (dry) {
+      return {
+         ok: true,
+         dry: true,
+         on: res.on === true,
+         preview: res.preview === true,
+         night: res.night === true,
+         skipped: res.skipped ?? {},
+         would: items.map((i) => ({ user_id: i.user_id, username: i.username, step: i.step, deadline: i.deadline, text: reminderText(i) })),
+         would_reject: rejects
+      };
+   }
+   if (res.on !== true || res.night || res.paused)
+      return { ok: true, on: res.on === true, night: res.night === true, paused: res.paused === true, sent: 0, rejected: 0 };
+
+   const lines: string[] = [];
+   const sent: Array<{ user_id: string; step: string; ways: string[] }> = [];
+   for (const item of items) {
+      if (!item.step_id) continue;
+      const ways = await tell(svc, item, out);
+      // sent_at only when a channel took it: a day 5 reminder that reached nobody never leads to a turn-down.
+      const { error: saveError } = await svc
+         .from('signup_no_papers_steps')
+         .update({ ways, sent_at: ways.length ? new Date().toISOString() : null, result: ways.length ? 'sent' : 'unreached' })
+         .eq('id', item.step_id);
+      if (saveError) console.error('signupNoPapers: result not saved', item.step_id, saveError.message);
+      sent.push({ user_id: item.user_id, step: item.step, ways });
+      lines.push(
+         `• ${who(item)} — ${item.step === 'day2' ? 'day 2 reminder' : `day 5 reminder (send by ${item.deadline_en})`}: ${ways.length ? ways.join(' + ') : '⚠️ could not reach them'}`
+      );
+   }
+
+   const rejected: string[] = [];
+   for (const userId of rejects) {
+      const { data: verdict, error: rejectError } = await svc.rpc('signup_no_papers_reject', { p_user: userId });
+      if (rejectError || verdict !== 'rejected') {
+         if (rejectError) console.error('signupNoPapers: turn-down check failed', userId, rejectError.message);
+         continue;
+      }
+      try {
+         const result = await out.reject(svc, userId, REJECT_LABEL.no_papers, { strikeReason: 'no_papers', flipped: true });
+         rejected.push(userId);
+         lines.push(`🚫 ${result.summary}\nReason: No papers sent in 7 days (reminded on day 2 and day 5). Undo: /reopen`);
+      } catch (err) {
+         // They ARE rejected (the database did it); tell the team so a person can send the message.
+         console.error('signupNoPapers: after-reject failed', userId, err instanceof Error ? err.message : err);
+         lines.push(
+            `🚫 Rejected ${userId} — no papers sent in 7 days. ⚠️ Their message may not have gone out: please check. Undo: /reopen`
+         );
+         rejected.push(userId);
+      }
+   }
+
+   if (lines.length) {
+      const chat = await out.adminChat(svc).catch(() => null);
+      if (chat) {
+         await out
+            .telegram(chat, ['📎 New sign-ups who sent no papers:', ...lines].join('\n').slice(0, 3900), {
+               aboutUserIds: [...sent.map((s) => s.user_id), ...rejected]
+            })
+            .catch((err: unknown) => console.error('signupNoPapers: telegram failed', err instanceof Error ? err.message : err));
+      }
+   }
+   return { ok: true, on: true, sent: sent.length, rejected: rejected.length, people: sent, rejected_ids: rejected };
+};

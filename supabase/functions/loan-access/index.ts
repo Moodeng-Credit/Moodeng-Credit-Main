@@ -9,6 +9,7 @@ import { collectGateDigest, formatGateDigest } from '../_shared/gateDigest.ts';
 import { runBookCallNudges } from '../_shared/bookCallNudge.ts';
 import { runIntakeRemindLater } from '../_shared/intakeRemindLater.ts';
 import { runPrescreenStartNudges } from '../_shared/prescreenStartNudge.ts';
+import { runSignupNoPapers } from '../_shared/signupNoPapers.ts';
 import { runPaceLevel2Alerts } from '../_shared/paceTeamAlert.ts';
 import { runFeedReminders } from '../_shared/feedReminder.ts';
 import { cancelUpcomingCall } from '../_shared/callCancel.ts';
@@ -52,6 +53,9 @@ import { liveDbPingDeps, newDbPingMemory, runDbPing } from '../_shared/dbPing.ts
 //                                   (_shared/prescreenStartNudge.ts). Claimed per reminder, like book_nudge.
 //                                   The same run sends the income questions' "Remind me later" (30 days
 //                                   after a Not yet; _shared/intakeRemindLater.ts).
+//                                   And new sign-ups who sent no papers: day 2 / day 5 reminders, day 7 turn-down
+//                                   (_shared/signupNoPapers.ts; switch signup_no_papers, default off).
+//   {"signup_no_papers": true, "dry": true} (server only) — that rule alone: who would get what, sends nothing.
 //   action=id_step (borrower JWT, Indonesia track) — the app finished a step it saves itself; the
 //                                   bot says "✅ done — next: …" on Telegram (_shared/idTrack.ts).
 //   action=cancel_rejected_calls (server only) — cancels calls still booked by rejected people.
@@ -469,7 +473,19 @@ serve(async (req) => {
             console.error('start_nudge: intake remind later failed', err);
             intakeRemind = { ok: false, error: err instanceof Error ? err.message : String(err) };
          }
-         return json({ ...started, intake_remind: intakeRemind });
+         // Same hourly run: new sign-ups who sent no papers (_shared/signupNoPapers.ts). On its own as well.
+         let noPapers: unknown;
+         try {
+            noPapers = await runSignupNoPapers(svc, { dry: body.dry === true });
+         } catch (err) {
+            console.error('start_nudge: signup no papers failed', err);
+            noPapers = { ok: false, error: err instanceof Error ? err.message : String(err) };
+         }
+         return json({ ...started, intake_remind: intakeRemind, no_papers: noPapers });
+      }
+      if (body.signup_no_papers === true) {
+         if (!(await isInternalRequest(svc, req))) return json({ ok: false, error: 'unauthorized' }, 401);
+         return json(await runSignupNoPapers(svc, { dry: body.dry === true }));
       }
       if (body.action === 'id_step') return await idStep(req, svc, body);
       if (body.action === 'cancel_rejected_calls') return await cancelRejectedCalls(req, svc);

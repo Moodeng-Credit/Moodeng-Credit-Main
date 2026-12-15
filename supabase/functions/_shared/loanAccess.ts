@@ -358,6 +358,12 @@ const BORROWER_MESSAGES = {
       body: "We're sorry, we can't offer you a loan, so your application has been closed.",
       url: SITE_URL
    },
+   // A new sign-up who never sent a money paper after two reminders (signupNoPapers.ts). Words from GAPS2.md C.
+   rejected_no_papers: {
+      title: 'About your Moodeng application',
+      body: "We closed your application because we didn't get your papers. Thank you for your time.",
+      url: SITE_URL
+   },
    // A borrower we already lent to, stopped from new loans (gambling in their history, stopNewLoans). Never says
    // why. With a loan still open: it stays as it is, and they are asked to repay it.
    no_new_loans: {
@@ -443,7 +449,8 @@ const STRIKE_MESSAGE: Record<StrikeReason, BorrowerMessageKind> = {
    linked_account: 'rejected_linked',
    no_income: 'rejected_not_yet',
    // Gambling in their history: closed, and nothing about how we know (the same words as a linked account).
-   gambling: 'rejected_linked'
+   gambling: 'rejected_linked',
+   no_papers: 'rejected_no_papers'
 };
 // What the borrower is told on a reject: the strike reason, else before/after the call.
 const rejectMessage = (preCall: boolean, strikeReason?: StrikeReason | null): BorrowerMessageKind =>
@@ -584,7 +591,7 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
    const kind: BorrowerMessageKind = requestedKind === 'rejected_pre_call' && idTrack ? 'rejected' : requestedKind;
    // No button under the pre-call or automatic rejections: there's nothing for them to do on Moodeng.
    const noButton =
-      kind === 'rejected_pre_call' || kind === 'rejected_missed_calls' || kind === 'rejected_reschedules' || kind === 'rejected_income' || kind === 'rejected_not_yet' || kind === 'rejected_linked' || kind === 'no_new_loans' || kind === 'linked_hold';
+      kind === 'rejected_pre_call' || kind === 'rejected_missed_calls' || kind === 'rejected_reschedules' || kind === 'rejected_income' || kind === 'rejected_not_yet' || kind === 'rejected_linked' || kind === 'rejected_no_papers' || kind === 'no_new_loans' || kind === 'linked_hold';
    const idEvent = ID_EVENT[kind];
    if (idTrack && idEvent) await sendIdTelegram(svc, borrower.id, idEvent);
    const preKycMsg = PRE_KYC_MESSAGES[kind] && (await loadNeedsIdCheck(svc, borrower.id, borrower)) ? PRE_KYC_MESSAGES[kind] : undefined;
@@ -882,8 +889,22 @@ export const rejectUser = async (
    svc: SupabaseClient,
    userId: string,
    decidedBy: string,
-   opts: { strikeReason?: StrikeReason | null } = {}
+   // flipped: the database already set them to rejected, in the same transaction as its own checks
+   // (signup_no_papers_reject); only what follows a reject happens here: cards, call, message, Discord.
+   opts: { strikeReason?: StrikeReason | null; flipped?: boolean } = {}
 ): Promise<{ ok: boolean; summary: string }> => {
+   if (opts.flipped) {
+      const { data: flipped, error: flippedError } = await svc
+         .from('users')
+         .select(BORROWER_COLUMNS)
+         .eq('id', userId)
+         .eq('loan_access_status', 'rejected')
+         .eq('loan_access_reject_reason', opts.strikeReason ?? '')
+         .maybeSingle();
+      if (flippedError) throw new Error(flippedError.message);
+      if (!flipped) return { ok: false, summary: 'Not rejected: nothing to tell them.' };
+      return afterReject(svc, userId, flipped as BorrowerRow, decidedBy, opts);
+   }
    const { data: pending } = await svc
       .from('loan_access_requests')
       .select('id')
@@ -918,6 +939,17 @@ export const rejectUser = async (
       };
    }
 
+   return afterReject(svc, userId, borrower as BorrowerRow, decidedBy, opts);
+};
+
+/** What follows a reject with no pending request: cards stamped, a booked call cancelled, their message, Discord. */
+const afterReject = async (
+   svc: SupabaseClient,
+   userId: string,
+   borrower: BorrowerRow,
+   decidedBy: string,
+   opts: { strikeReason?: StrikeReason | null }
+): Promise<{ ok: boolean; summary: string }> => {
    await stampDecisionCards(
       svc,
       'loan_access',
