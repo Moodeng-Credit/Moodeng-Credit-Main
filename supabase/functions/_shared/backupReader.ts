@@ -58,6 +58,7 @@ export const backupKey = async (svc: any): Promise<string | null> => {
 
 // Loaded only when it is needed: most calls never are.
 const claude = async (key: string) => {
+   // @ts-ignore The site's type check also sees this file and doesn't know npm: addresses. Deno does.
    const { default: Anthropic } = await import('npm:@anthropic-ai/sdk@1.19.0');
    return new Anthropic({ apiKey: key, maxRetries: 0 });
 };
