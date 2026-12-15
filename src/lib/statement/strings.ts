@@ -21,6 +21,8 @@ export const STATEMENT_STRINGS = {
    a_n1: { en: 'From your bank, GCash, Maya or other pay app', fil: 'Galing sa bangko, GCash, Maya o ibang pay app' },
    a_n2: { en: 'A statement PDF or screenshots', fil: 'Statement PDF o mga screenshot' },
    a_n3: { en: 'This month and last month is fine', fil: 'Okay na ang ngayong buwan at last month' },
+   // NEW 2026-12-15 (not in the design's STRINGS.md; Taglish needs the native check): a quiet account still helps.
+   a_n4: { en: 'Don’t use it much? Send it anyway. It still helps us', fil: 'Bihira mo gamitin? I-send pa rin. Nakakatulong pa rin ito' },
    a_how: { en: 'I don’t know how', fil: 'Hindi ko alam kung paano' },
    a_nudge: { en: 'Need help? I can show you how.', fil: 'Kailangan ng tulong? Ituturo ko kung paano.' },
    a_show: { en: 'Show me how', fil: 'Ipakita kung paano' },
@@ -258,6 +260,22 @@ export const STATEMENT_STRINGS = {
    ad_n2: { en: 'Every page you have', fil: 'Lahat ng page na meron ka' },
    ad_btn: { en: 'Add photos', fil: 'Ilagay ang mga photo' },
    ad_got: { en: 'Got it. Thank you!', fil: 'Nakuha ko. Salamat!' },
+   // NEW 2026-12-15: little money in this account → ask once for the one they use most (machine.askSecondAccount).
+   k_quiet: { en: 'One more thing', fil: 'Isa pang bagay' },
+   q_thanks: { en: 'Thank you! This still helps us, even if you don’t use it much.', fil: 'Salamat! Nakakatulong pa rin ito, kahit bihira mo gamitin.' },
+   q_thanks_app: {
+      en: 'Thank you! Your **{app}** still helps us, even if you don’t use it much.',
+      fil: 'Salamat! Nakakatulong pa rin ang **{app}** mo, kahit bihira mo gamitin.'
+   },
+   q_ask: {
+      en: 'I don’t see much money moving here. Show me the one you use most too.',
+      fil: 'Kaunti lang ang galaw ng pera dito. Ipakita rin ang pinakagamit mo.'
+   },
+   q_n1: { en: 'Maya, your bank, or another pay app', fil: 'Maya, bangko mo, o ibang pay app' },
+   q_n2: { en: 'Where your pay or sales come in', fil: 'Kung saan pumapasok ang sweldo o benta mo' },
+   q_add: { en: 'Add another account', fil: 'Magdagdag ng isa pang account' },
+   q_only: { en: 'This is the only one I use', fil: 'Ito lang ang gamit ko' },
+   q_which: { en: 'Which one do you use most?', fil: 'Alin ang pinakagamit mo?' },
    d_all: { en: 'All set. Thank you!', fil: 'Ayos na. Salamat!' },
    d_part: { en: 'Thank you. A teammate may ask for the rest.', fil: 'Salamat. Baka hingin ng teammate ang kulang.' },
    d_person: { en: 'Thank you. A teammate will look at it.', fil: 'Salamat. Titingnan ito ng teammate.' },

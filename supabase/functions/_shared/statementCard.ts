@@ -56,6 +56,8 @@ export type CardStatement = {
    unlock_surname_match?: boolean | null;
    page_capped?: boolean | null;
    problems?: string[] | null;
+   /** Little money in this account, so we asked for a second one: the app they added, or 'none' = "the only one I use". */
+   second_account?: string | null;
    pre_screening_id?: string | null;
 };
 export type CardTier = { tier?: number | null; name?: string | null; ceiling?: number | null } | null;
@@ -107,6 +109,8 @@ export const statementCardText = (s: CardStatement, o: { who?: string | null; ti
       if (s.status === 'partial') body.push(`🟠 Partial: only ${days} of 30 days`);
       if (s.status === 'open') body.push('🟠 Not finished');
       body.push(`💰 Money in: ${peso(s.income_in_php)}`);
+      if (s.second_account === 'none') body.push('🟠 Little money here — they say it is the only account they use');
+      else if (s.second_account) body.push(`➕ Little money in the first account — they added ${statementApp(s.second_account)} too`);
       const bet = Number(s.bet_total_php) || 0;
       body.push(
          `${bet > 0 ? '🔴' : '✅'} Betting: ${peso(bet)}${bet > 0 && Number(s.bet_days) > 0 ? ` on ${s.bet_days} day${Number(s.bet_days) === 1 ? '' : 's'}` : ''}${bet > 0 ? names(s.bet_names) : ''}`
@@ -154,7 +158,7 @@ export const statementCardKeyboard = (userId: string): TelegramInlineKeyboard =>
    withProfileButton([[{ text: '👀 Open this document', url: `${adminProfileUrl(userId)}#statements` }]], userId);
 
 const COLS =
-   'id, user_id, context, status, source_app, route, alternative, files, income_in_php, date_from, date_to, days_covered, bet_total_php, bet_days, bet_names, lender_out_php, lender_names, holder_match, holder_said_mine, unlock, unlock_surname_match, page_capped, problems, pre_screening_id';
+   'id, user_id, context, status, source_app, route, alternative, files, income_in_php, date_from, date_to, days_covered, bet_total_php, bet_days, bet_names, lender_out_php, lender_names, holder_match, holder_said_mine, unlock, unlock_surname_match, page_capped, problems, second_account, pre_screening_id';
 
 export type StatementCardResult =
    | { ok: true; posted?: { chat: string; msg: number | null }; skipped?: string }

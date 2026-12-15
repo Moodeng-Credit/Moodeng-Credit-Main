@@ -50,6 +50,7 @@ import {
 } from '@/lib/statement/howto';
 import {
    afterProofCheck,
+   askSecondAccount,
    type Context,
    type DocKind,
    docKindKey,
@@ -287,6 +288,10 @@ export function useStatementStep({
    const [note, setNote] = useState<string | null>(null);
    const intakeRead = useRef<unknown>(null);
    const thatIsAll = useRef(false);
+   // A quiet account: what the reads saw so far, whether we already asked for a second account, and adding it now.
+   const seen = useRef<ReadReply['seen']>(null);
+   const quietAsked = useRef(false);
+   const [second, setSecond] = useState(false);
    const routeMark = useRef<string | null>(null);
    const sidRef = useRef<string | null>(state.open_id);
    sidRef.current = sid;
@@ -423,6 +428,7 @@ export function useStatementStep({
    const afterRead = (r: ReadReply, sent: string[]) => {
       setBusy(null);
       setCov(r.coverage);
+      seen.current = r.seen ?? null;
       if (r.intake_read) intakeRead.current = r.intake_read;
       const counted = r.files.filter((f) => f.problem === null || f.problem === 'other_name' || f.problem === 'old').map((f) => f.path);
       setPaths((p) => [...new Set([...p, ...counted])]);
@@ -551,6 +557,11 @@ export function useStatementStep({
    const send = async () => {
       const id = sidRef.current;
       if (!id || busy) return;
+      // Little money in this account: ask once for the one they use most, before anything is sent.
+      if (askSecondAccount(seen.current, quietAsked.current)) {
+         quietAsked.current = true;
+         return go('quiet');
+      }
       if (thatIsAll.current) await markStatement(id, 'that_is_all');
       setBusy('sending');
       const r = await submitStatement(id);
@@ -637,21 +648,21 @@ export function useStatementStep({
                      </button>
                   </div>
                ) : null}
-               {stale ? <Notes items={[L('l_fresh')]} /> : <Notes items={[L('a_n1'), L('a_n2'), L('a_n3')]} />}
+               {stale ? <Notes items={[L('l_fresh'), L('a_n4')]} /> : <Notes items={[L('a_n1'), L('a_n2'), L('a_n3'), L('a_n4')]} />}
             </Card>
          );
          break;
       }
       case 'which': {
-         scene = { bg: 'earn', hip: 'h-apps', view: 'talk', kick: kick30, lines: [{ text: L(more ? 'w_more' : 'w_q') }] };
+         scene = { bg: 'earn', hip: 'h-apps', view: 'talk', kick: kick30, lines: [{ text: L(more ? 'w_more' : second ? 'q_which' : 'w_q') }] };
          const ids = more ? [...MORE_LIST] : FIRST_LIST;
          card = (
             <WhichCard
-               app={app}
+               app={second ? null : app}
                ids={ids}
                lang={lang}
                more={more}
-               onPick={(id) => (id === 'other' && !more ? setMore(true) : (setApp(id), mark('source_app', id), setRouteIx(0), go('howto')))}
+               onPick={(id) => (id === 'other' && !more ? setMore(true) : (setApp(id), mark(second ? 'second_account' : 'source_app', id), setRouteIx(0), go('howto')))}
             />
          );
          break;
@@ -846,6 +857,32 @@ export function useStatementStep({
                ]}
                said={false}
             />
+         );
+         break;
+      }
+      case 'quiet': {
+         // Before Send: this account shows little. It still counts; we ask once for the one they use most.
+         scene = {
+            bg: 'earn',
+            hip: 'h-thanks',
+            view: 'talk',
+            kick: L('k_quiet'),
+            lines: [{ text: name && !second ? L('q_thanks_app', { app: name }) : L('q_thanks') }, { text: L('q_ask') }]
+         };
+         card = (
+            <Card
+               actions={busy ? null : <Main onClick={() => (setSecond(true), setMore(false), go('which'))}>{L('q_add')}</Main>}
+               links={
+                  busy ? null : (
+                     <LinkBtn onClick={() => void markStatement(sidRef.current, 'second_account', 'none').then(() => send())}>
+                        {L('q_only')}
+                     </LinkBtn>
+                  )
+               }
+               note={note}
+            >
+               <Notes items={[L('q_n1'), L('q_n2')]} />
+            </Card>
          );
          break;
       }

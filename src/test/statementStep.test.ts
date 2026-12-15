@@ -9,7 +9,7 @@ import { candidatePasswords, lastFours, MAX_CANDIDATES, squash, surnameForms, ty
 import { STATEMENT_COULD_NOT_CHECK, statementEligOf, statementForPreScreening, statementForRequest, statementReasons, statementTeamLine } from '../../supabase/functions/_shared/statementTeam';
 import { isBlankPixels } from '@/lib/statement/blank';
 import { FIRST_LIST, fileRouteOf, HOWTO, type HowToRoute, MORE_LIST, PROVIDER_IDS } from '@/lib/statement/howto';
-import { canSubmit, doneKind, gateOf, isFinished, MAX_READ_RETRIES, noCheckButtons, parseStatementState, uploadButtons, viewAfterRead, viewAfterWrongPassword } from '@/lib/statement/machine';
+import { askSecondAccount, canSubmit, doneKind, gateOf, isFinished, MAX_READ_RETRIES, isQuiet, noCheckButtons, parseStatementState, QUIET_IN_PHP, QUIET_ROWS, uploadButtons, viewAfterRead, viewAfterWrongPassword } from '@/lib/statement/machine';
 import { STATEMENT_STRINGS } from '@/lib/statement/strings';
 import { barSegments, coverageLines, dayWord, longDayWord, seenLabel } from '@/lib/statement/words';
 
@@ -301,6 +301,32 @@ const fakeSvc = (opts: { link?: { data?: unknown; error?: { message: string } | 
    }
 });
 
+describe('a quiet account: still useful, and we ask once for the one they use most', () => {
+   it('little money in, or only a few rows, is quiet', () => {
+      expect(isQuiet({ money_in: 0, rows: 40 })).toBe(true);
+      expect(isQuiet({ money_in: QUIET_IN_PHP - 1, rows: 40 })).toBe(true);
+      expect(isQuiet({ money_in: 60000, rows: QUIET_ROWS - 1 })).toBe(true);
+      expect(isQuiet({ money_in: QUIET_IN_PHP, rows: QUIET_ROWS })).toBe(false);
+   });
+   it('unknown (an older reader, a long PDF) never asks', () => {
+      expect(isQuiet(undefined)).toBe(false);
+      expect(isQuiet(null)).toBe(false);
+      expect(isQuiet({ money_in: Number.NaN, rows: 3 })).toBe(false);
+   });
+   it('asked once per statement, never again after the second account or "the only one I use"', () => {
+      expect(askSecondAccount({ money_in: 120, rows: 3 }, false)).toBe(true);
+      expect(askSecondAccount({ money_in: 120, rows: 3 }, true)).toBe(false);
+      expect(askSecondAccount({ money_in: 45000, rows: 60 }, false)).toBe(false);
+   });
+   it('the words say it still helps, in both languages', () => {
+      for (const k of ['a_n4', 'q_thanks', 'q_thanks_app', 'q_ask', 'q_add', 'q_only', 'q_which'] as const) {
+         expect(STATEMENT_STRINGS[k].en.length).toBeGreaterThan(0);
+         expect(STATEMENT_STRINGS[k].fil.length).toBeGreaterThan(0);
+      }
+      expect(STATEMENT_STRINGS.q_thanks.en).toContain('still helps us');
+   });
+});
+
 describe('the team card when the statement cannot be read', () => {
    const on = [{ key: 'statement_required', value: 'on' }];
    it('an error from statement_link_loan with the switch on: "🧾 could not check" (never a missing line), and the auto-approve input says no fresh history', async () => {
@@ -442,9 +468,9 @@ describe('the how-to table (data, not code)', () => {
 });
 
 describe('every string, in both languages', () => {
-   it('247 keys (215 + 32 for proof required), English and Taglish both filled, the same {blanks}, no banned word', () => {
+   it('257 keys (215 + 32 for proof required + 10 for a quiet account), English and Taglish both filled, the same {blanks}, no banned word', () => {
       const keys = Object.keys(STATEMENT_STRINGS) as Array<keyof typeof STATEMENT_STRINGS>;
-      expect(keys).toHaveLength(247);
+      expect(keys).toHaveLength(257);
       for (const k of keys) {
          const { en, fil } = STATEMENT_STRINGS[k];
          expect(en.trim(), k).not.toBe('');

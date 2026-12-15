@@ -116,3 +116,11 @@ Deno.test('gambling names that turn them down: listed names only, and only on th
    assertEquals(statementGamblingNames({ bet_names: [], holder_match: true }), []);
    assertEquals(statementGamblingNames({ bet_names: null, holder_match: true }), []);
 });
+
+Deno.test('a quiet account: the card says whether they added a second one or it is their only one', () => {
+   const only = statementCardText({ ...base, income_in_php: 0, second_account: 'none' }, { who: 'Test Borrower (@test-1)' });
+   assertEquals(only.includes('🟠 Little money here — they say it is the only account they use'), true);
+   const added = statementCardText({ ...base, second_account: 'maya' }, { who: 'Test Borrower (@test-1)' });
+   assertEquals(added.includes('➕ Little money in the first account — they added Maya too'), true);
+   assertEquals(statementCardText(base, { who: 'Test Borrower (@test-1)' }).includes('Little money'), false);
+});
