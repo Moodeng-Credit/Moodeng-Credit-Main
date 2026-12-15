@@ -6,6 +6,7 @@ import posthog from 'posthog-js';
 import { appWhyChips, chipsOf, MONEY_NOW_COPY, type MoneyNowCopy, recheckLines } from '@/components/aboutYou/moneyNowCopy';
 import { answersFrom, changeDraft, draftFrom, type MoneyNowDraft, screenReady } from '@/components/aboutYou/moneyNowDraft';
 import { chip, ChoiceChips, Label, Peso } from '@/components/aboutYou/moneyParts';
+import RentHow from '@/components/aboutYou/RentHow';
 
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import { OPTIONS } from '@/lib/intake/cards';
@@ -289,6 +290,7 @@ export default function MoneyNowStep({
                            value={d.rentAmt}
                         />
                      ) : null}
+                     {d.rentMode === 'pay' || d.rentMode === 'share' ? <RentHow lang={lang} look="card" /> : null}
                      <div className="flex flex-col gap-2">
                         <Peso
                            disabled={d.billsNone === true}
