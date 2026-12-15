@@ -2,7 +2,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 
 import { fakeSvc } from './fakeSvc.test-helper.ts';
 import type { Extracted } from './incomeDocs.ts';
-import { historiesOf, landedDay, payLandingBackfill, payLandingOf, payslipsOf, refreshPayLanding, type StoredRead } from './payLanding.ts';
+import { historiesOf, landedDay, payLandingBackfill, payLandingOf, payslipsOf, refreshPayLanding, refreshPayLandingAfterRead, type StoredRead } from './payLanding.ts';
 
 // Made-up documents and people only.
 const base: Extracted = {
@@ -192,4 +192,14 @@ Deno.test('a source that fails to load never throws', async () => {
       return from(t);
    };
    assertEquals(await refreshPayLanding(svc as never, 'u1', { now: NOW, dry: true }), null);
+});
+
+Deno.test('after a read: finds whose it is, saves their row; an unknown id does nothing', async () => {
+   const rows = { ...people(), borrower_statements: [{ id: 'st1', user_id: 'u1' }] };
+   const svc = fakeSvc(rows);
+   assertEquals(((await refreshPayLandingAfterRead(svc as never, 'borrower_statements', 'st1')) as { status: string }).status, 'landed');
+   assertEquals(svc.writes.map((w) => w.table), ['pay_landings']);
+   const none = fakeSvc(people());
+   assertEquals(await refreshPayLandingAfterRead(none as never, 'pre_screenings', 'nope'), null);
+   assertEquals(none.writes.length, 0);
 });

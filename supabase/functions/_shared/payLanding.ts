@@ -272,3 +272,22 @@ export const payLandingBackfill = async (svc: Svc, opts: { dry?: boolean; limit?
    }
    return { ok: true, dry, people: users.length, done: Math.min(users.length, limit), counts, not_landed: notLanded };
 };
+
+/**
+ * kyc-cross-check, after a read is finished: an income document, a finished statement, a pre-screening grade. Finds
+ * whose it is and works their row out again, all in the background: the reply is not changed or slowed. Never throws.
+ */
+export const refreshPayLandingAfterRead = (svc: Svc, table: 'income_documents' | 'borrower_statements' | 'pre_screenings', id: string): Promise<unknown> => {
+   const work = (async () => {
+      try {
+         const { data } = await svc.from(table).select('user_id').eq('id', id).maybeSingle();
+         const userId = (data as { user_id?: string | null } | null)?.user_id ?? null;
+         return userId ? await refreshPayLanding(svc, userId) : null;
+      } catch (err) {
+         console.warn('pay landing after read failed', err instanceof Error ? err.message : String(err));
+         return null;
+      }
+   })();
+   if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
+   return work;
+};
