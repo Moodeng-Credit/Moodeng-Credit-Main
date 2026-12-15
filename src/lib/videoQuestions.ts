@@ -59,13 +59,19 @@ export const clipTypeOf = (mime: string | null | undefined): { mime: string; ext
    return m in EXT ? { mime: m, ext: EXT[m] } : { mime: 'video/mp4', ext: 'mp4' };
 };
 
+/** A file name of its own. Phones from before 2022 have no randomUUID. */
+const randomName = () => crypto.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+
 type Reply = { ok?: boolean; error?: string } & Record<string, unknown>;
 const withTimeout = async <T>(work: PromiseLike<T>, ms: number): Promise<T> =>
    Promise.race([work, new Promise<never>((_, reject) => window.setTimeout(() => reject(new Error('timeout')), ms))]);
 
 const call = async (body: Record<string, unknown>, ms = 15_000): Promise<Reply | null> => {
    try {
-      const { data, error } = await withTimeout(getSupabaseBrowserClient().functions.invoke<Reply>('check-loan-input', { body }), ms);
+      const work: PromiseLike<{ data: Reply | null; error: unknown }> = getSupabaseBrowserClient().functions.invoke('check-loan-input', {
+         body
+      });
+      const { data, error } = await withTimeout(work, ms);
       return error || !data || typeof data !== 'object' ? null : data;
    } catch {
       return null;
@@ -115,12 +121,12 @@ export const sendVideoAnswer = async (
          const uid = data.session?.user.id;
          if (!uid) return { ok: false, error: 'signin' };
          const type = clipTypeOf(clip.blob.type);
-         const path = `${uid}/${q.set}/${q.n}-${crypto.randomUUID()}.${type.ext}`;
+         const path = `${uid}/${q.set}/${q.n}-${randomName()}.${type.ext}`;
          // Two minutes: a slow phone line needs about one for a full clip.
-         const { error } = await withTimeout(
-            client.storage.from('video-answers').upload(path, clip.blob, { contentType: type.mime, upsert: false }),
-            120_000
-         );
+         const work: PromiseLike<{ error: { message: string } | null }> = client.storage
+            .from('video-answers')
+            .upload(path, clip.blob, { contentType: type.mime, upsert: false });
+         const { error } = await withTimeout(work, 120_000);
          if (error) return { ok: false, error: /exceed|too large|maximum/i.test(error.message) ? 'too_big' : 'failed' };
          uploaded.current = { path };
       }

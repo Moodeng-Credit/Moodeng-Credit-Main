@@ -12,7 +12,7 @@ create or replace function pg_temp.sw(v text) returns void language sql as $$ up
 
 insert into public.users (id, loan_access_status, is_test, market) values
   (pg_temp.u(1), 'approved', false, 'PH'), (pg_temp.u(2), 'none', false, null), (pg_temp.u(3), 'approved', true, 'PH'),
-  (pg_temp.u(4), 'approved', false, 'ID'), (pg_temp.u(5), 'rejected', false, 'PH'), (pg_temp.u(9), 'none', false, 'PH');
+  (pg_temp.u(4), 'approved', false, 'ID'), (pg_temp.u(5), 'rejected', false, 'PH'), (pg_temp.u(6), 'none', false, 'PH'), (pg_temp.u(9), 'none', false, 'PH');
 insert into public.admin_users (user_id, display_name, active) values (pg_temp.u(9), 'Emma', true);
 
 select pg_temp.ck('ships switched off', (select value from public.telegram_bot_settings where key = 'video_questions'), 'off');
@@ -86,6 +86,26 @@ select pg_temp.as_user(9);
 select pg_temp.ck('skip while they are answering', public.admin_video_answers_waive(pg_temp.u(9)) ->> 'ok', 'true');
 select pg_temp.ck('the open set itself is closed', (select status from public.video_question_sets where id = (select id from s where k = 'emma')), 'waived');
 
+-- the bucket, as a signed-in person: into my own open set only, and only the team reads
+insert into s select public.video_questions_open(pg_temp.u(6), 'new', '[{"kind":"n","en":"M","fil":"N","paper":"N"}]'), 'six';
+create or replace function pg_temp.put(who int, folder int, st uuid) returns text language plpgsql as $$
+begin
+  insert into storage.objects (bucket_id, name) values ('video-answers', pg_temp.u(folder)::text || '/' || st || '/1-x.mp4');
+  return 'in';
+exception when insufficient_privilege then return 'no'; end $$;
+grant select on s to authenticated;
+set local role authenticated;
+select pg_temp.as_user(6);
+select pg_temp.ck('my own open set: the upload goes in', pg_temp.put(6, 6, (select id from s where k = 'six')), 'in');
+select pg_temp.ck('a set that is not mine: no', pg_temp.put(6, 6, (select id from s where k = 'fresh')), 'no');
+select pg_temp.ck('a borrower cannot list clips, not even their own', (select count(*)::text from storage.objects), '0');
+select pg_temp.as_user(1);
+select pg_temp.ck('someone else''s open set: no', pg_temp.put(1, 6, (select id from s where k = 'six')), 'no');
+select pg_temp.ck('my answered set: no', pg_temp.put(1, 1, (select id from s where k = 'fresh')), 'no');
+select pg_temp.as_user(9);
+select pg_temp.ck('Emma can open the clips', (select (count(*) > 0)::text from storage.objects), 'true');
+reset role;
+
 -- the tables themselves
 select pg_temp.ck('a signed-in person cannot write', (has_table_privilege('authenticated', 'public.video_answers', 'insert, update, delete') or has_table_privilege('authenticated', 'public.video_question_sets', 'insert, update, delete'))::text, 'false');
 select pg_temp.ck('signed out cannot even read', has_table_privilege('anon', 'public.video_answers', 'select')::text, 'false');
@@ -107,7 +127,8 @@ end $$;
 create schema if not exists auth;
 create schema if not exists app_private;
 create schema if not exists storage;
-grant usage on schema auth, app_private, storage, public to anon, authenticated, service_role;
+-- as live: signed-in people may not name anything in app_private themselves; the policies still work
+grant usage on schema auth, storage, public to anon, authenticated, service_role;
 create or replace function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
 create table public.users (id uuid primary key, loan_access_status text, is_test boolean, market text);
 create table public.telegram_bot_settings (key text primary key, value text);
@@ -116,6 +137,7 @@ create table public.admin_audit_logs (id uuid default gen_random_uuid(), actor_u
 create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
 create table storage.objects (id uuid default gen_random_uuid(), bucket_id text, name text);
 alter table storage.objects enable row level security;
+grant select, insert on storage.objects to authenticated;
 create or replace function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
 create or replace function app_private.is_moodeng_admin() returns boolean language sql stable security definer as $$ select exists (select 1 from public.admin_users a where a.user_id = auth.uid() and a.active) $$;
 \endif

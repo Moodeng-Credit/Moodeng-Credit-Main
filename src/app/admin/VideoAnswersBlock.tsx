@@ -22,6 +22,14 @@ const rpc = async (fn: string, args: Record<string, unknown>) => {
    return data as unknown;
 };
 
+/** A link to one clip, good for an hour. The team's sign-in is what opens it (bucket rule: admins only). */
+const openClip = async (path: string): Promise<string | null> => {
+   const { data }: { data: { signedUrl: string } | null } = await getSupabaseBrowserClient()
+      .storage.from('video-answers')
+      .createSignedUrl(path, 3600);
+   return data?.signedUrl ?? null;
+};
+
 const FIT_STYLE = {
    fits: 'bg-[#123222] text-[#7ee2a0]',
    differs: 'bg-[#3a2a10] text-[#ffd79a]',
@@ -42,14 +50,11 @@ function Clip({ answer }: { answer: TeamAnswer }) {
             onClick={() => {
                setBusy(true);
                setError(null);
-               void getSupabaseBrowserClient()
-                  .storage.from('video-answers')
-                  .createSignedUrl(answer.path as string, 3600)
-                  .then(({ data, error: failed }) => {
-                     setBusy(false);
-                     if (failed || !data) setError('Could not open this clip. Try again.');
-                     else setUrl(data.signedUrl);
-                  });
+               void openClip(answer.path as string).then((opened) => {
+                  setBusy(false);
+                  if (opened) setUrl(opened);
+                  else setError('Could not open this clip. Try again.');
+               });
             }}
             type="button"
          >
@@ -188,12 +193,10 @@ export default function VideoAnswersBlock({ userId }: { userId: string }) {
                      disabled={busy}
                      onClick={() =>
                         run(async () => {
-                           const { data: r, error: failed } = await getSupabaseBrowserClient().functions.invoke<{ ok?: boolean }>(
-                              'check-loan-input',
-                              {
+                           const { data: r, error: failed }: { data: { ok?: boolean } | null; error: unknown } =
+                              await getSupabaseBrowserClient().functions.invoke('check-loan-input', {
                                  body: { kind: 'video_q_reread', set: set.id }
-                              }
-                           );
+                              });
                            if (failed || !r?.ok) throw new Error('reread');
                         })
                      }

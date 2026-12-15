@@ -185,7 +185,7 @@ create policy "video answers: upload own open set" on storage.objects for insert
   with check (bucket_id = 'video-answers' and app_private.video_answer_folder_open((storage.foldername(name))[1], (storage.foldername(name))[2]));
 drop policy if exists "video answers: admins read" on storage.objects;
 create policy "video answers: admins read" on storage.objects for select to authenticated
-  using (bucket_id = 'video-answers' and app_private.is_moodeng_admin());
+  using (bucket_id = 'video-answers' and (select app_private.is_moodeng_admin()));
 
 -- 5) The team ----------------------------------------------------------------------------------------------------------
 -- The newest set that says something: answered, or being answered now.
