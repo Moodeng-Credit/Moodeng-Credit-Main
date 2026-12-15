@@ -51,9 +51,10 @@ export async function sendPaper(
    let last: SendReply | null = null;
    for (const file of files.slice(0, 3)) {
       if (file.size > SEND_MAX_BYTES) return { ok: false, error: 'too_big' };
-      const path = await uploadSendFile(route.card, file);
+      const purpose = route.card === 'bill' && terms.medical ? { purpose: 'medical' as const } : {};
+      const path = await uploadSendFile(route.card, file, purpose);
       if (!path) return { ok: false, error: 'failed' };
-      last = await readSendFile(route.card, path, route.card === 'bill' && terms.medical ? { purpose: 'medical' } : {});
+      last = await readSendFile(route.card, path, purpose);
       if (last.reason === 'limit') return { ok: false, error: 'limit' };
       if (last.readable) break;
    }

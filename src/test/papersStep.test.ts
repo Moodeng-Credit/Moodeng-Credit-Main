@@ -127,6 +127,35 @@ describe('words', () => {
       expect(paperFixLine({ id: 'papers_payslips', code: 'old_history', days: null }, 'en')).toBe(
          'This is too old. Send your latest payslips.'
       );
+      // Where the pay arrives: from their payday to today, never "the last 30 days" (review item 8).
+      expect(paperFixLine({ id: 'papers_pay_lands', code: 'old_history', days: null, from: '2026-11-25' }, 'en')).toBe(
+         'This stops too early. Send it from 25 Nov to today.'
+      );
+      expect(paperFixLine({ id: 'papers_pay_lands', code: 'old_history', days: null, from: '2026-12-05' }, 'fil')).toBe(
+         'Kulang ito. I-send mula 5 Dec hanggang ngayon.'
+      );
+      expect(paperFixLine({ id: 'papers_pay_lands', code: 'old_history', days: null }, 'en')).toBe(
+         'This stops too early. Send it up to today.'
+      );
+   });
+   it('the server’s payday for "where your pay arrives" (only a real date, only on that row)', () => {
+      const parsed = parseMyPapers({
+         on: true,
+         park: true,
+         papers: [
+            {
+               id: 'papers_pay_lands',
+               label: 'Where your pay arrives',
+               hint: '',
+               state: 'not_enough',
+               code: 'old_history',
+               from: '2026-11-25'
+            },
+            { id: 'papers_history', label: 'x', hint: '', state: 'missing', from: '2026-11-25' },
+            { id: 'papers_pay_lands', label: 'Where your pay arrives', hint: '', state: 'missing', from: 'yesterday' }
+         ]
+      });
+      expect(parsed?.on && parsed.papers.map((p) => p.from)).toEqual(['2026-11-25', undefined, null]);
    });
    it('never says "safe", promises approval, or speaks of limits', () => {
       const lines = ['short_history', 'old_history', 'half_month', 'unreadable', 'wrong_paper', 'locked_pdf', 'no_money'].flatMap((code) =>

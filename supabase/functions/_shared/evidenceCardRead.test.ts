@@ -101,6 +101,8 @@ const fakeDeps = (o: {
 Deno.test('the path must be the caller’s own folder, this card, a safe name', () => {
    assert(cardPathOk(USER, 'bill', BILL_PATH));
    assert(cardPathOk(USER, 'gscore', GS_PATH));
+   // The loan form's prescription upload (src/lib/evidence/cardSend.ts uploadSendFile purpose 'medical').
+   assert(cardPathOk(USER, 'bill', `${USER}/evidence/bill-med-0b6f2c1e-4a8d-4c55-9a8e-2f0d1c3b4a5e.jpg`));
    assert(!cardPathOk(OTHER, 'bill', BILL_PATH));
    assert(!cardPathOk(USER, 'gscore', BILL_PATH));
    assert(!cardPathOk(USER, 'bill', `${USER}/evidence/bill-../../x.jpg`));

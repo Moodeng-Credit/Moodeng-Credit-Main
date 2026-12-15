@@ -26,6 +26,8 @@ export type Paper = {
    doc: string | null;
    /** papers_bill for a medical reason: the prescription or hospital bill (read with the medical words). */
    kind?: 'medical';
+   /** papers_pay_lands: the first day the history must show (their payday), YYYY-MM-DD. */
+   from?: string | null;
 };
 
 /** off: the form is exactly as before (switch off, test account, Indonesia, a pass). park: the proof guard is on. */
@@ -35,6 +37,15 @@ export type MyPapers = { on: false } | { on: true; park: boolean; papers: Paper[
 export type PaperRoute = { kind: 'document' } | { kind: 'card'; card: 'bill' | 'gscore' };
 export const paperRoute = (id: PaperId): PaperRoute =>
    id === 'papers_bill' ? { kind: 'card', card: 'bill' } : id === 'papers_gscore' ? { kind: 'card', card: 'gscore' } : { kind: 'document' };
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** A server date (YYYY-MM-DD), or null. Pure. */
+const dayOf = (v: unknown): string | null => {
+   const m = typeof v === 'string' ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(v) : null;
+   return m && Number(m[2]) >= 1 && Number(m[2]) <= 12 && Number(m[3]) >= 1 && Number(m[3]) <= 31 ? (v as string) : null;
+};
+/** "25 Nov" from 2026-11-25, as the server's hint says it (to_char FMDD Mon). Pure. */
+export const dayMonthOf = (day: string): string => `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
 
 /** The server's answer, or null when it can't be read (an error: the request goes out and the backstop checks it). Pure. */
 export function parseMyPapers(raw: unknown): MyPapers | null {
@@ -61,7 +72,8 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
          code: state === 'not_enough' && (CODES as readonly string[]).includes(p.code as string) ? (p.code as PaperCode) : null,
          days: typeof p.days === 'number' && p.days > 0 && p.days < 1000 ? Math.round(p.days) : null,
          doc: typeof p.doc === 'string' && p.doc ? p.doc : null,
-         ...(p.id === 'papers_bill' && p.kind === 'medical' ? { kind: 'medical' as const } : {})
+         ...(p.id === 'papers_bill' && p.kind === 'medical' ? { kind: 'medical' as const } : {}),
+         ...(p.id === 'papers_pay_lands' ? { from: dayOf(p.from) } : {})
       });
    }
    return { on: true, park: r.park === true, papers };
@@ -173,7 +185,10 @@ export const paperText = (text: string, lang: PapersLanguage): string => {
 };
 
 /** The ONE thing to fix, in plain words, for a paper that was read but is not enough. Pure. */
-export function paperFixLine(paper: Pick<Paper, 'id' | 'code' | 'days' | 'kind'> & { label?: string }, lang: PapersLanguage): string {
+export function paperFixLine(
+   paper: Pick<Paper, 'id' | 'code' | 'days' | 'kind' | 'from'> & { label?: string },
+   lang: PapersLanguage
+): string {
    const fil = lang === 'fil';
    // Sellers and gig workers are asked for "Proof of what you earn", not payslips.
    const earnings = paper.id === 'papers_payslips' && paper.label === 'Proof of what you earn';
@@ -193,6 +208,15 @@ export function paperFixLine(paper: Pick<Paper, 'id' | 'code' | 'days' | 'kind'>
                : fil
                  ? 'Luma na ito. I-send ang pinakabagong payslips mo.'
                  : 'This is too old. Send your latest payslips.';
+         // "Where your pay arrives": it must reach from their payday to today, not the last 30 days.
+         if (paper.id === 'papers_pay_lands' && paper.from)
+            return fil
+               ? `Kulang ito. I-send mula ${dayMonthOf(paper.from)} hanggang ngayon.` // FIL: native check
+               : `This stops too early. Send it from ${dayMonthOf(paper.from)} to today.`;
+         if (paper.id === 'papers_pay_lands')
+            return fil
+               ? 'Kulang ito. I-send hanggang ngayon.' // FIL: native check
+               : 'This stops too early. Send it up to today.';
          return fil ? 'Luma na ito. I-send ang huling 30 araw.' : 'This is too old. Send the last 30 days.';
       case 'half_month':
          return fil ? 'Kalahati lang ito. I-send din ang isa pang payslip.' : 'This is one half. Send the other payslip too.';

@@ -134,6 +134,10 @@ describe('send sheet: pure parts', () => {
       expect(sendPath(USER, 'bill', 'image/jpeg', 'ab12-cd34')).toBe(`${USER}/evidence/bill-ab12-cd34.jpg`);
       expect(sendPath(USER, 'gscore', 'image/png', '../../x')).toBe(`${USER}/evidence/gscore-x.png`);
       expect(sendPath(USER, 'bill', 'application/pdf', 'id')).toBe(`${USER}/evidence/bill-id.pdf`);
+      // A prescription (purpose 'medical'): bill-med-<uuid>, the name the papers rule tells apart from a utility bill.
+      expect(sendPath(USER, 'bill', 'image/jpeg', 'med-0b6f2c1e-4a8d-4c55-9a8e-2f0d1c3b4a5e')).toBe(
+         `${USER}/evidence/bill-med-0b6f2c1e-4a8d-4c55-9a8e-2f0d1c3b4a5e.jpg`
+      );
    });
 
    it('the reply: only ok / readable / reason; anything odd is a failed try', () => {

@@ -3,7 +3,10 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 import { fakeSvc } from './fakeSvc.test-helper.ts';
 import type { Extracted } from './incomeDocs.ts';
 import {
+   bankOf,
+   coversPayday,
    historiesOf,
+   isOtherBank,
    landedDay,
    paidToOf,
    payDateOf,
@@ -444,4 +447,65 @@ Deno.test('a landed pay never shows a period end after the landing as its payday
    const p = payslipsOf([doc(printed(slip('2026-12-01', '2026-12-31', 9000), '2026-12-10', null))]);
    const withDate = payLandingOf(p, historiesOf([doc(hist('2026-12-01', '2026-12-14', [['2026-12-10', 9000]]))]));
    assertEquals([withDate.status, withDate.payday], ['landed', '2026-12-10']);
+});
+
+// 2026-12-15 (papers review items 8): one bank alias table; unknown or "None" is never another bank; the same days as SQL.
+Deno.test('banks by name: the alias table', () => {
+   const cases: Array<[string, string | null]> = [
+      ['BPI', 'BPI'], ['Bank of the Philippine Islands', 'BPI'], ['BPI Family Savings', 'BPI'],
+      ['BDO', 'BDO'], ['BDO Unibank Inc', 'BDO'], ['Banco de Oro', 'BDO'],
+      ['Metrobank', 'Metrobank'], ['Metropolitan Bank and Trust Co', 'Metrobank'],
+      ['PNB', 'PNB'], ['Philippine National Bank', 'PNB'],
+      ['RCBC', 'RCBC'], ['Rizal Commercial Banking Corp', 'RCBC'],
+      ['Landbank', 'Landbank'], ['Land Bank of the Philippines', 'Landbank'], ['LBP', 'Landbank'],
+      ['UnionBank', 'UnionBank'], ['Union Bank of the Philippines', 'UnionBank'],
+      ['Security Bank', 'Security Bank'], ['Security Bank Corporation', 'Security Bank'],
+      ['EastWest', 'EastWest'], ['East West Bank', 'EastWest'],
+      ['Chinabank', 'Chinabank'], ['China Banking Corporation', 'Chinabank'], ['China Bank Savings', 'Chinabank'],
+      ['GCash', 'GCash'], ['GXI', 'GCash'], ['G-Xchange Inc', 'GCash'],
+      ['Maya', 'Maya'], ['PayMaya', 'Maya'], ['Maya Bank Inc', 'Maya'],
+      ['None', null], ['N/A', null], ['Cash', null], ['', null], ['Sample Rural Bank', null]
+   ];
+   for (const [name, bank] of cases) assertEquals(bankOf(name), bank, name);
+   assert(isOtherBank('BDO', 'GCash'));
+   assert(!isOtherBank('BDO', 'BDO Unibank'));
+   assert(!isOtherBank('Banco de Oro', 'BDO'));
+   assert(!isOtherBank('None', 'GCash'), 'an unknown payslip bank is never another bank');
+   assert(!isOtherBank('BDO', null), 'a history with no bank name is not another bank');
+   assert(!isOtherBank('Sample Rural Bank', 'GCash'), 'a bank we do not know: not sure, so not another bank');
+});
+
+Deno.test('"None" printed as the bank: no account named, and the GCash history around payday counts', () => {
+   const e = printed(slip('2026-11-16', '2026-11-30', 9000), null, 'None');
+   assertEquals(paidToOf(e), null);
+   const s = payslipsOf([doc(e)]);
+   const r = payLandingOf(s, historiesOf([doc(hist('2026-11-01', '2026-12-12', [['2026-12-01', 500]], 'GCash'))]), '2026-12-15');
+   assertEquals(r.status, 'not_landed');
+   // "Paid to BDO" with a history whose bank is unknown: that history counts, never "another bank"
+   const bdo = payslipsOf([doc(printed(slip('2026-11-16', '2026-11-30', 9000), null, 'BDO Payroll'))]);
+   assertEquals(payLandingOf(bdo, historiesOf([doc(hist('2026-11-01', '2026-12-12', [['2026-12-01', 500]], ''))]), '2026-12-15').status, 'not_landed');
+});
+
+Deno.test('the days a history must cover: payday to payday + 7, or to today (the same as app_private.pay_lands_from)', () => {
+   // Payday 20 Nov, today 15 Dec: to 27 Nov.
+   assert(coversPayday({ start: '2026-11-01', end: '2026-11-27' }, '2026-11-20', '2026-12-15'));
+   assert(!coversPayday({ start: '2026-11-01', end: '2026-11-25' }, '2026-11-20', '2026-12-15'), 'payday + 5 is not enough');
+   assert(!coversPayday({ start: '2026-11-21', end: '2026-12-15' }, '2026-11-20', '2026-12-15'), 'starts after payday');
+   // Payday 11 Dec, today 15 Dec: to today is enough.
+   assert(coversPayday({ start: '2026-12-01', end: '2026-12-15' }, '2026-12-11', '2026-12-15'));
+   assert(!coversPayday({ start: '2026-12-01', end: '2026-12-14' }, '2026-12-11', '2026-12-15'));
+   assert(!coversPayday({ start: null, end: '2026-12-15' }, '2026-12-11', '2026-12-15'));
+   // The month end: 28 Nov + 7 = 5 Dec.
+   assert(coversPayday({ start: '2026-11-01', end: '2026-12-05' }, '2026-11-28', '2026-12-15'));
+   assert(!coversPayday({ start: '2026-11-01', end: '2026-12-04' }, '2026-11-28', '2026-12-15'));
+});
+
+Deno.test('a history to payday + 5 is unclear (never not landed), and so is one to today before payday + 7 is here', () => {
+   const s = payslipsOf([doc(slip('2026-11-16', '2026-11-30', 9000))]);
+   const short = payLandingOf(s, historiesOf([doc(hist('2026-11-01', '2026-12-05', [['2026-12-01', 500]]))]), '2026-12-15');
+   assertEquals(short.status, 'unclear');
+   assertEquals(short.detail, 'No history they sent covers a payday on their payslips.');
+   const soon = payLandingOf(s, historiesOf([doc(hist('2026-11-01', '2026-12-03', [['2026-12-01', 500]]))]), '2026-12-03');
+   assertEquals(soon.status, 'unclear');
+   assert(soon.detail.startsWith('A history covers payday 2026-11-30 to today'), soon.detail);
 });

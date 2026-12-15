@@ -17,13 +17,27 @@ export const papersRuleOn = (value: unknown): boolean =>
       .trim()
       .toLowerCase() === 'on';
 
-export type PrescreenPapers = { on?: boolean; no_account?: boolean; missing?: string[]; asked?: boolean; asked_before?: boolean };
+export type PrescreenPapers = {
+   on?: boolean;
+   no_account?: boolean;
+   missing?: string[];
+   /** Sent and waiting for a person (a team link not reviewed yet, a read still running): never asked again. 20261215250000. */
+   waiting?: string[];
+   asked?: boolean;
+   asked_before?: boolean;
+};
+const list = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && !!x) : []);
 
 /** The one line under the team card, or null when nothing needs saying (asked before: the first line is there). Pure. */
 export const papersTeamLine = (r: PrescreenPapers | null, failed = false): string | null => {
    if (failed) return '📄 Papers check did not run, so not auto-approved. Your call: ✅ or ❌ on the card.';
-   const missing = r?.missing ?? [];
-   if (!r?.on || !missing.length || r.asked_before) return null;
+   const missing = list(r?.missing);
+   const waiting = list(r?.waiting);
+   if (!r?.on || r.asked_before) return null;
+   if (!missing.length)
+      return waiting.length
+         ? `📄 Papers sent, waiting for the team: ${waiting.join(' · ')}. Not auto-approved. Your call: ✅ or ❌ on the card.`
+         : null;
    const sent = r.asked ? 'They got one link to send them.' : 'They already have an open proof link, so no second one went out.';
    return `📄 Papers missing: ${missing.join(' · ')}. Not auto-approved. ${sent} Your call: ✅ or ❌ on the card.`;
 };
@@ -47,7 +61,7 @@ export const papersStopAutoGood = async (
       console.warn('papers rule: check failed', err instanceof Error ? err.message : String(err));
       failed = true;
    }
-   const stop = failed || (!!result?.on && (result.missing ?? []).length > 0);
+   const stop = failed || (!!result?.on && (list(result.missing).length > 0 || list(result.waiting).length > 0));
    const line = papersTeamLine(result, failed);
    if (line) await send(card.chat, line, { replyToMessageId: card.msg }).catch(() => undefined);
    return stop;

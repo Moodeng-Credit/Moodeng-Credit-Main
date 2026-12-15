@@ -3,7 +3,6 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { type Extracted, salaryFlags, slipsOf } from './incomeDocs.ts';
 import { HISTORY_MAX_LINES, mergeTransactions } from './intakeHistory.ts';
 import type { Slip } from './payslipMonth.ts';
-import { sameBank } from './proofChecks.ts';
 
 // Does the pay land? (Emma's list, 2026-12-15, migration 20261215220000_papers_rule.) EVERY payslip we hold against
 // EVERY money history we hold, with the one matcher we already have (incomeDocs.salaryFlags → salaryCheck: the payslip's net pay
@@ -25,6 +24,55 @@ import { sameBank } from './proofChecks.ts';
 // payday + 7; a payslip paid to bank A with only bank B histories around payday is "unclear". "Landed" is never
 // harder: the 2% match on the period end still counts, the pay date only adds a second chance. A landed pay never
 // shows a period end after the landing as its "payday".
+
+// 2026-12-15 (papers review): banks by name through one alias table (bankOf). "Another bank" only when BOTH sides are a
+// bank we know and they differ: an unknown name, "None" or "Cash" is never another bank (then the history counts as
+// theirs). The days a history must cover: payday to payday + PAY_COVER_DAYS, or to today when that comes first (the same
+// days as app_private.pay_lands_from, 20261215250000), so a history ending payday + 5 is asked for on both sides.
+
+/** Each bank or wallet and the names it goes by (lower case, letters and digits only). */
+export const BANK_ALIASES: Record<string, readonly string[]> = {
+   BPI: ['bpi', 'bankofthephilippineislands', 'bpifamily', 'bpidirect'],
+   BDO: ['bdo', 'bancodeoro', 'bdounibank', 'bdonetworkbank'],
+   Metrobank: ['metrobank', 'metropolitanbank', 'metropolitanbankandtrust', 'mbtc'],
+   PNB: ['pnb', 'philippinenationalbank'],
+   RCBC: ['rcbc', 'rizalcommercialbanking', 'rizalcommercial', 'diskartech'],
+   Landbank: ['landbank', 'lbp', 'landbankofthephilippines'],
+   UnionBank: ['unionbank', 'unionbankofthephilippines', 'ubp'],
+   'Security Bank': ['securitybank', 'secbank'],
+   EastWest: ['eastwest', 'eastwestbank', 'ewb', 'komo'],
+   Chinabank: ['chinabank', 'chinabankingcorporation', 'chinabankingcorp', 'cbc'],
+   GCash: ['gcash', 'gxi', 'gxchange', 'globefintech', 'gsave'],
+   Maya: ['maya', 'paymaya', 'mayabank', 'mayawallet', 'mayasavings']
+};
+const NO_BANK = new Set(['none', 'na', 'nil', 'null', 'unknown', 'cash', 'notprinted', 'notstated', 'wala']);
+const plainName = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+/** The bank a name means, or null when unknown, empty, "None", "N/A" or "Cash". Pure. */
+export const bankOf = (name: string | null | undefined): string | null => {
+   const raw = String(name ?? '').toLowerCase();
+   const n = plainName(raw);
+   if (n.length < 2 || NO_BANK.has(n)) return null;
+   // A short name only as a word of its own ("BPI Savings", "BDO Unibank"); a long one anywhere ("Banco de Oro Inc").
+   const words = new Set(raw.split(/[^a-z0-9]+/).filter(Boolean));
+   for (const [bank, names] of Object.entries(BANK_ALIASES))
+      if (names.some((a) => n === a || words.has(a) || (a.length >= 6 && n.includes(a)))) return bank;
+   return null;
+};
+/** Paid into another bank: both names are banks we know, and not the same one. Pure. */
+export const isOtherBank = (paidTo: string | null | undefined, institution: string | null | undefined): boolean => {
+   const [a, b] = [bankOf(paidTo), bankOf(institution)];
+   return !!a && !!b && a !== b;
+};
+
+/** How many days after payday a history must reach (salaryCheck's own window). */
+export const PAY_COVER_DAYS = 7;
+const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+/** Does this history cover payday to payday + 7, or to today when that comes first? (pay_lands_from's rule.) Pure. */
+export const coversPayday = (range: { start: string | null; end: string | null }, payday: string, today: string): boolean => {
+   if (!range.start || !range.end) return false;
+   const to = addDays(payday, PAY_COVER_DAYS) < today ? addDays(payday, PAY_COVER_DAYS) : today;
+   return range.start <= payday && range.end >= to;
+};
 
 export type LandingStatus = 'landed' | 'not_landed' | 'no_history' | 'no_payslip' | 'unclear';
 export type Landing = {
@@ -90,7 +138,8 @@ export const paidToOf = (e: Pick<Extracted, 'fields'> | null): string | null => 
          .replace(/\b(savings|current|payroll|account|acct|no|number|sa|ca|atm|card|via|to)\b/gi, ' ')
          .replace(/\s+/g, ' ')
          .trim();
-      if (/[a-z]{2}/i.test(v)) return v.slice(0, 60);
+      // "None", "N/A", "Cash": no account named
+      if (/[a-z]{2}/i.test(v) && !NO_BANK.has(plainName(v))) return v.slice(0, 60);
    }
    return null;
 };
@@ -196,7 +245,11 @@ export const historiesOf = (reads: StoredRead[]): SalaryDoc[] => {
 export const landedDay = (detail: string) => detail.match(/landed on (\d{4}-\d{2}-\d{2})/)?.[1] ?? null;
 
 /** Every payslip against every history: landed anywhere wins; else not landed where covered; else unclear. Pure. */
-export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[]): Landing => {
+export const payLandingOf = (
+   payslips: SalaryDoc[],
+   histories: SalaryDoc[],
+   today = new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10)
+): Landing => {
    const newest = payslips[0] ?? null;
    const base = {
       payslip_net: newest?.payslip?.net_pay ?? null,
@@ -250,7 +303,7 @@ export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[]): Lan
          // Not there: only a history that covers the payday through payday + 7 (g's own rule) and, when the payslip
          // names the account it pays into, a history of that account.
          if (g?.code === 'salary_not_landed') {
-            if (slip.paid_to && !sameBank(history.institution ?? null, slip.paid_to)) otherBank ??= { slip, history };
+            if (isOtherBank(slip.paid_to, history.institution)) otherBank ??= { slip, history };
             else missed ??= { slip, history, payday: slip.pay_date ?? (slip.period_end as string) };
          }
       }
@@ -273,6 +326,11 @@ export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[]): Lan
          payday: otherBank.slip.pay_date ?? otherBank.slip.period_end ?? null,
          detail: `The payslip says it is paid to ${otherBank.slip.paid_to}; the history around payday is ${otherBank.history.institution ?? 'another account'}. Ask for their ${otherBank.slip.paid_to} history.`
       };
+   // Too soon to say: a history reaches from payday to today, and payday + 7 is still to come (pay_lands_from does not ask).
+   const soon = base.payday
+      ? histories.some((h) => coversPayday({ start: h.period_start ?? null, end: h.period_end ?? null }, base.payday as string, today))
+      : false;
+   if (soon) return { ...base, status: 'unclear', detail: `A history covers payday ${base.payday} to today; the pay is not in it yet.` };
    return { ...base, status: 'unclear', detail: 'No history they sent covers a payday on their payslips.' };
 };
 
@@ -344,7 +402,7 @@ export const refreshPayLanding = async (svc: Svc, userId: string, opts: { dry?: 
          console.warn('pay landing: not worked out, a source did not load', failed);
          return null;
       }
-      let landing = payLandingOf(payslipsOf(reads, slips), historiesOf(reads));
+      let landing = payLandingOf(payslipsOf(reads, slips), historiesOf(reads), new Date((opts.now ?? Date.now()) + 8 * 3_600_000).toISOString().slice(0, 10));
       // More sends than we read: "not there" may only mean "not in the newest ones". Never ask on that.
       if (capped && landing.status === 'not_landed') {
          landing = { ...landing, status: 'unclear', detail: `${landing.detail} (Only the newest sends were read, so not sure.)` };

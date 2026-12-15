@@ -190,14 +190,17 @@ Deno.test({
       // Gemini got exactly the same request, and the team got the same posts.
       assertEquals(on.gemini, off.gemini);
       assertEquals(on.other, off.other);
+      // The same writes, plus "where your pay arrives" worked out again after each history / payslip copy (2026-12-15,
+      // documentScans.ts landingAfterScan): only pay_landings, only with the setting on.
       assertEquals(
          on.calls
-            .filter((c) => c.op !== 'select')
+            .filter((c) => c.op !== 'select' && c.table !== 'pay_landings')
             .map((c) => [c.table, c.op, JSON.stringify({ ...(c.payload as object), ai_read: undefined })]),
          off.calls
             .filter((c) => c.op !== 'select')
             .map((c) => [c.table, c.op, JSON.stringify({ ...(c.payload as object), ai_read: undefined })])
       );
+      assert(on.calls.some((c) => c.table === 'pay_landings' && c.op !== 'select'));
       assertEquals(
          on.calls.filter((c) => c.table === 'telegram_bot_settings').length,
          off.calls.filter((c) => c.table === 'telegram_bot_settings').length,
