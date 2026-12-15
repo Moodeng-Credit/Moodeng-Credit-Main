@@ -18,7 +18,7 @@ begin
   update public.users set is_test = false, market = null, income_type = null;
   perform pg_temp.sw('papers_rule', 'on');
   perform pg_temp.sw('proof_guard', '{"on": true}');
-  perform pg_temp.sw('papers_last_check_at', '2026-01-01');   -- released long ago; section 1b has the day itself
+  delete from public.telegram_bot_settings where key = 'proof_guard_many_at';
   perform set_config('request.jwt.claim.sub', '', false);
 end $$;
 create or replace function pg_temp.as_user(n int) returns void language sql as $$
@@ -30,6 +30,7 @@ create or replace function pg_temp.ask_loan(p_user int, p_n int, p_reason text d
 begin
   insert into public.loans (id, tracking_id, borrower_user_id, loan_amount, loan_status, repayment_status, created_at, reason)
   values (pg_temp.u(p_n), 'LOAN-' || p_n, pg_temp.u(p_user), 60, 'Requested', 'Unpaid', now() - ago, p_reason);
+  update public.loans set on_hold_since = created_at where id = pg_temp.u(p_n) and on_hold_reason = 'awaiting_proof';   -- parked when it was made
   return pg_temp.held(p_n);
 end $$;
 -- A paper sent from the loan form, already read. p_extra: verdict, resend_reason, decision, decided_by, metrics, period in days.
@@ -79,109 +80,9 @@ begin execute p_sql; return 'ok'; exception when others then return sqlerrm; end
 create or replace function app_private.proof_guard_daytime(p timestamptz) returns timestamptz language sql stable set search_path = '' as $$ select p $$;
 insert into public.admin_users (user_id, display_name, active) values (pg_temp.u(9), 'George', true);
 
--- 1) Half the papers no longer stop the clock --------------------------------------------------------------------------
--- Asked for the history and the payslips 30 h ago; the history came from the website 21 h ago.
-select pg_temp.reset();
-select pg_temp.ask_loan(1, 100, 'food', '30 hours') as ignored \gset
-select pg_temp.sent_ago(1, '30 hours');
-select pg_temp.paper(1, 'papers_history', 'gcash_history', '21 hours') as ignored \gset
-select pg_temp.check('1 a paper in, another missing: the team hears once, with only the missing one', pg_temp.sweep() = 'elsewhere|papers_payslips');
-select pg_temp.sweep() as s \gset
-select pg_temp.check('1 ...then the last reminder 20 h after they sent, about the missing one', :'s' = 'last_call|papers_payslips', :'s');
-update public.proof_requests set last_call_at = now() - interval '4 hours';
-select pg_temp.check('1 ...not removed yet: 24 h from the last send, not from the ask', pg_temp.sweep() = '-' and pg_temp.held(100) = 'awaiting_proof');
-update public.income_documents set created_at = now() - interval '25 hours';
-update public.paper_sends set created_at = now() - interval '25 hours';
-select pg_temp.sweep() as s \gset
-select pg_temp.check('1 ...24 h after the last send: removed, naming the missing one', :'s' = 'remove|papers_payslips' and pg_temp.held(100) = 'gone', :'s');
--- A send 3 h ago: nobody who is busy sending is chased or removed.
-select pg_temp.reset();
-select pg_temp.ask_loan(1, 101, 'food', '30 hours') as ignored \gset
-select pg_temp.sent_ago(1, '30 hours');
-update public.proof_requests set reminded_at = now() - interval '26 hours', last_call_at = now() - interval '10 hours', last_call_ok = true;
-select pg_temp.paper(1, 'papers_history', 'gcash_history', '3 hours') as ignored \gset
-select pg_temp.sweep() as s \gset
-select pg_temp.check('1 sent 3 h ago, after the last reminder: not removed, only the team hears', :'s' = 'elsewhere|papers_payslips' and pg_temp.held(101) = 'awaiting_proof', :'s');
-select pg_temp.check('1 ...and nothing more until 4 h after that send', pg_temp.sweep() = '-');
-update public.income_documents set created_at = now() - interval '5 hours';
-select pg_temp.sweep() as s \gset
-select pg_temp.check('1 ...then the first reminder again', :'s' = 'remind|papers_payslips', :'s');
--- The bill or the GScore from the form counts as a send too.
-select pg_temp.reset();
-select pg_temp.ask_loan(1, 102, 'pay my rent', '30 hours') as ignored \gset
-select pg_temp.sent_ago(1, '30 hours');
-update public.proof_requests set reminded_at = now() - interval '26 hours', last_call_at = now() - interval '10 hours', last_call_ok = true;
-insert into public.evidence_card_attempts (user_id, card, path, readable, created_at) values (pg_temp.u(1), 'bill', 'x/evidence/bill-1.jpg', true, now() - interval '1 hour');
-select pg_temp.sweep() as s \gset
-select pg_temp.check('1 a bill sent an hour ago from the form: not removed', pg_temp.held(102) = 'awaiting_proof' and :'s' not like '%remove%', :'s');
--- Everything asked waits for the team: as before, the clock is stopped (the team's own link; the rule's own one is settled).
-select pg_temp.reset();
-insert into public.proof_requests (user_id, items, created_by, created_at, sent_at) values (pg_temp.u(1),
-  '[{"id":"cf_bank","kind":"proof","label":"GCash history"},{"id":"cf_payslips","kind":"proof","label":"Payslips"}]', 'Emma', now() - interval '30 hours', now() - interval '30 hours');
-select pg_temp.ask_loan(1, 103, 'food', '30 hours') as ignored \gset
-select pg_temp.paper(1, 'papers_history', 'gcash_history', '28 hours') as ignored \gset
-select pg_temp.paper(1, 'papers_payslips', 'coe', '28 hours', '{"verdict":"needs_review"}') as ignored \gset
-select pg_temp.sweep() as s \gset
-select pg_temp.check('1 everything in or with the team: the team hears, no reminder, no removal',
-  :'s' like 'elsewhere|%' and pg_temp.sweep() = '-' and pg_temp.held(103) = 'awaiting_proof', :'s');
--- A link the rule knows nothing about: as before, anything that came in stops it.
-select pg_temp.reset();
-insert into public.proof_requests (user_id, items, created_by, created_at, sent_at) values (pg_temp.u(1), '[{"id":"job","kind":"proof","label":"Your company ID"}]', 'Emma', now() - interval '30 hours', now() - interval '30 hours');
-select pg_temp.ask_loan(1, 104, 'food', '30 hours') as ignored \gset
-insert into public.messenger_attachments (user_id, kind, sent_at) values (pg_temp.u(1), 'image', now() - interval '28 hours');
-select pg_temp.sweep() as s \gset
-select pg_temp.as_user(9);
-select pg_temp.check('13 popup: only the team''s own questions, something came in: we cannot tell', public.proof_ask_for_loan(pg_temp.u(104))->'unsure' = '["Your company ID"]', public.proof_ask_for_loan(pg_temp.u(104))::text);
-select pg_temp.check('1 a team link with none of the papers: a photo in Messenger stops it, as before', :'s' = 'elsewhere|job' and pg_temp.sweep() = '-', :'s');
--- The papers rule off: exactly as before.
-select pg_temp.reset();
-select pg_temp.ask_loan(1, 105, 'food', '30 hours') as ignored \gset
-select pg_temp.sent_ago(1, '30 hours');
-select pg_temp.paper(1, 'papers_history', 'gcash_history', '28 hours') as ignored \gset
-select pg_temp.sw('papers_rule', 'off');
-select pg_temp.check('1 papers rule off: a send stops the clock, as before', pg_temp.sweep() like 'elsewhere|%' and pg_temp.sweep() = '-');
--- The check failing never removes anybody.
-select pg_temp.reset();
-select pg_temp.ask_loan(1, 106, 'food', '30 hours') as ignored \gset
-select pg_temp.sent_ago(1, '30 hours');
-select pg_temp.paper(1, 'papers_history', 'gcash_history', '28 hours') as ignored \gset
-update public.proof_requests set last_call_at = now() - interval '5 hours', last_call_ok = true;
-begin;
-create or replace function app_private.paper_states(p_user uuid, p_reason text) returns jsonb language plpgsql stable security definer set search_path = '' as $$ begin raise exception 'broken'; end $$;
-select pg_temp.sweep() as s \gset
-select pg_temp.held(106) as h \gset
-rollback;
-select pg_temp.check('1 the papers check breaks: the clock stops, nobody is removed', :'s' like 'elsewhere|%' and :'h' = 'awaiting_proof', :'s');
--- The Fund popup.
-select pg_temp.reset();
-select pg_temp.ask_loan(1, 107, 'food', '5 hours') as ignored \gset
-select pg_temp.sent_ago(1, '5 hours');
-select pg_temp.paper(1, 'papers_history', 'gcash_history', '2 hours') as ignored \gset
-select pg_temp.as_user(9);
-select public.proof_ask_for_loan(pg_temp.u(107)) as pop \gset
-select pg_temp.check('1 popup: names only what is missing, and what is in', :'pop'::jsonb->'labels' = '["Payslips for the whole month"]' and :'pop'::jsonb->'in' = '["One month of GCash or bank history"]'
-  and (:'pop'::jsonb->>'elsewhere')::boolean and :'pop'::jsonb->>'remove_at' is not null, :'pop');
-select pg_temp.reset();
-insert into public.proof_requests (user_id, items, created_by, created_at, sent_at) values (pg_temp.u(1),
-  '[{"id":"cf_bank","kind":"proof","label":"GCash history"},{"id":"job","kind":"proof","label":"Your company ID"}]', 'Emma', now() - interval '5 hours', now() - interval '5 hours');
-select pg_temp.ask_loan(1, 109, 'food', '5 hours') as ignored \gset
-select pg_temp.paper(1, 'papers_history', 'gcash_history', '2 hours') as ignored \gset
-select pg_temp.as_user(9);
-select public.proof_ask_for_loan(pg_temp.u(109)) as pop \gset
-select pg_temp.check('13 popup: the team''s own question is apart, nothing is called missing', :'pop'::jsonb->'in' = '["GCash history"]' and :'pop'::jsonb->'unsure' = '["Your company ID"]', :'pop');
--- Funded: the one reminder goes out about the missing one, a day after the last send.
-select pg_temp.reset();
-select pg_temp.ask_loan(1, 108, 'food', '40 hours') as ignored \gset
-select pg_temp.sent_ago(1, '40 hours');
-update public.loans set loan_status = 'Lent', funded_at = now() - interval '39 hours', lender_user_id = pg_temp.u(9), on_hold_since = null, on_hold_reason = null;
-select pg_temp.paper(1, 'papers_history', 'gcash_history', '20 hours') as ignored \gset
-select pg_temp.check('1 funded, one of two in 20 h ago: not yet', pg_temp.sweep() = '-');
-update public.income_documents set created_at = now() - interval '25 hours';
-select pg_temp.sweep() as s \gset
-select pg_temp.check('1 ...a day after the last send: one reminder, about the missing one', :'s' = 'remind_funded|papers_payslips' and pg_temp.sweep() = '-', :'s');
-
--- 1b) Who is never removed, and when the hours start again (the review) ------------------------------------------------------
--- The sweep every 15 minutes from now on for p_hours, every last reminder delivered: "action@hours from now".
+-- 1) Once anything came in, the sweep does nothing towards them -----------------------------------------------------------
+-- The sweep every 15 minutes from now on for p_hours, every last reminder delivered: "action@hours from now". The whole 48
+-- hours of every situation, next to what was live before: papers_last_check.sh compare.
 create or replace function pg_temp.steps(p_hours int) returns text language plpgsql as $$
 declare t timestamptz; i jsonb; s text := '';
 begin
@@ -197,144 +98,230 @@ end $$;
 create or replace function pg_temp.team_link(ago interval) returns void language sql as $$
   insert into public.proof_requests (user_id, items, created_by, created_at, sent_at) values (pg_temp.u(1),
     '[{"id":"cf_bank","kind":"proof","label":"GCash history"},{"id":"cf_payslips","kind":"proof","label":"Payslips"}]', 'Emma', now() - ago, now() - ago) $$;
--- Asked 50 h ago (reminded and last-called then), a good history in 40 h ago, the team told 39 h ago: what each case starts from.
-create or replace function pg_temp.parked(p_loan int) returns void language plpgsql as $$
+-- Asked 30 h ago, both reminders went out: without a send the next sweep removes the request.
+create or replace function pg_temp.due(p_loan int, p_reason text default 'food') returns void language plpgsql as $$
 begin
   perform pg_temp.reset();
-  perform pg_temp.ask_loan(1, p_loan, 'food', '50 hours');
-  perform pg_temp.sent_ago(1, '50 hours');
-  perform pg_temp.paper(1, 'papers_history', 'gcash_history', '40 hours');
-  update public.proof_requests set reminded_at = now() - interval '46 hours', last_call_at = now() - interval '41 hours', last_call_ok = true, team_told_at = now() - interval '39 hours';
+  perform pg_temp.ask_loan(1, p_loan, p_reason, '30 hours');
+  perform pg_temp.sent_ago(1, '30 hours');
+  update public.proof_requests set reminded_at = now() - interval '26 hours', last_call_at = now() - interval '10 hours', last_call_ok = true;
 end $$;
-
--- The day this goes live.
-select pg_temp.parked(1100);
-select pg_temp.sw('papers_last_check_at', now()::text);
-select pg_temp.steps(30) as s \gset
-select pg_temp.check('1b release day, the clock had stopped: the full 4 / 20 / 24 hours from now', :'s' = 'remind@4 last_call@20 remove@24' and pg_temp.held(1100) = 'gone', :'s');
-select pg_temp.check('1b the moment is kept by the file itself', (select value::timestamptz <= now() from public.telegram_bot_settings where key = 'papers_last_check_at'));
--- Nothing sent at all; and one the old rule left alone because another loan was funded anyway after the ask.
-select pg_temp.reset();
-select pg_temp.ask_loan(1, 1105, 'food', '72 hours') as ignored \gset
-select pg_temp.sent_ago(1, '72 hours');
-update public.proof_requests set reminded_at = now() - interval '68 hours', last_call_at = now() - interval '50 hours', last_call_ok = true;
-select pg_temp.sw('papers_last_check_at', now()::text);
-select pg_temp.steps(30) as s \gset
-select pg_temp.check('1b release day, nothing sent: the full 4 / 20 / 24 hours too', :'s' = 'remind@4 last_call@20 remove@24' and pg_temp.held(1105) = 'gone', :'s');
-select pg_temp.reset();
-select pg_temp.ask_loan(1, 1103, 'food', '73 hours') as ignored \gset
-select pg_temp.ask_loan(1, 1104, 'food', '72 hours') as ignored \gset
-update public.loans set loan_status = 'Lent', funded_at = now() - interval '59 hours', lender_user_id = pg_temp.u(9), on_hold_since = null, on_hold_reason = null where id = pg_temp.u(1103);
-alter table public.proof_requests disable trigger proof_request_syncs_holds;
-update public.proof_requests set reminded_at = now() - interval '68 hours', last_call_at = now() - interval '50 hours', last_call_ok = true, funded_anyway_loan = pg_temp.u(1103), funded_anyway_at = now() - interval '60 hours',
-  sent_at = now() - interval '72 hours', created_at = now() - interval '72 hours', items = (select jsonb_agg(i - 'added_at') from jsonb_array_elements(items) i);
-alter table public.proof_requests enable trigger proof_request_syncs_holds;
-select pg_temp.check('1b (asked 72 h ago, as it was)', pg_temp.held(1104) = 'awaiting_proof' and (pg_temp.link(1)).sent_at < now() - interval '71 hours');
-select pg_temp.sw('papers_last_check_at', now()::text);
-select pg_temp.steps(30) as s \gset
-select pg_temp.check('1b release day, nothing sent, another loan funded anyway: the full 4 / 20 / 24 hours too', :'s' = 'remind@4 last_call@20 remove@24' and pg_temp.held(1104) = 'gone', :'s');
-select pg_temp.parked(1101);
-select pg_temp.sw('papers_last_check_at', (now() - interval '1 minute')::text);
-select pg_temp.check('1b ...and the first sweep says nothing', pg_temp.sweep() = '-');
--- "Emergency" + a bill, saved before: the bill joins the ask at the first look, its hours start then.
-select pg_temp.reset();
-select pg_temp.ask_loan(1, 1102, 'Emergency expenses this week at home', '72 hours') as ignored \gset
-select pg_temp.sent_ago(1, '72 hours');
-update public.proof_requests set reminded_at = now() - interval '68 hours', last_call_at = now() - interval '50 hours', last_call_ok = true;
-select pg_temp.paper(1, 'papers_history', 'gcash_history', '30 hours') as ignored \gset
-select pg_temp.paper(1, 'papers_payslips', 'payslip', '30 hours', '{"metrics":{"pay_month":{"status":"full"}}}') as ignored \gset
-alter table public.loan_sick_answers disable trigger papers_after_what_happened;
-insert into public.loan_sick_answers (loan_id, user_id, what_happened) values (pg_temp.u(1102), pg_temp.u(1), 'bill');
-alter table public.loan_sick_answers enable trigger papers_after_what_happened;
-delete from public.calls;
-select pg_temp.steps(30) as s \gset
-select pg_temp.check('9r the bill is asked first, and its own 4 / 20 / 24 hours follow', :'s' = 'elsewhere@0 remind@4 last_call@20 remove@24' and pg_temp.msgs() = 1, :'s' || ' msgs ' || pg_temp.msgs());
-
--- Undecided by us: nobody is removed. Each row: what came in 28 h ago next to the good history.
-create or replace function pg_temp.undecided(p_sql text) returns text language plpgsql as $$
-declare s text;
+select pg_temp.due(100);
+select pg_temp.check('1 nothing came: removed, as before', pg_temp.sweep() = 'remove|papers_history+papers_payslips' and pg_temp.held(100) = 'gone');
+create or replace function pg_temp.after(p_sql text) returns text language plpgsql as $$
 begin
-  perform pg_temp.parked(1110);
-  update public.proof_requests set reminded_at = null, last_call_at = null, team_told_at = now();
+  perform pg_temp.due(110);
   execute p_sql;
-  s := pg_temp.steps(23);
-  return s || ' ' || pg_temp.held(1110);
+  return pg_temp.steps(30) || ' ' || pg_temp.held(110);
 end $$;
 create or replace function pg_temp.docs(p_rest text) returns text language sql as $$
-  select 'insert into public.income_documents (user_id, created_at, doc_type, status, verdict, note, metrics) values (pg_temp.u(1), now() - interval ''28 hours'', ' || p_rest || ')' $$;
-select pg_temp.check('1b on /documents, ' || n || ': waits for us, not removed', pg_temp.undecided(q) = '- awaiting_proof', pg_temp.undecided(q))
+  select 'insert into public.income_documents (user_id, created_at, doc_type, status, verdict, note, metrics) values (pg_temp.u(1), now() - interval ''10 minutes'', ' || p_rest || ')' $$;
+select pg_temp.check('1 ' || n || ': no reminder, no removal, the team hears once a day', pg_temp.after(q) = 'elsewhere@0 elsewhere@24 awaiting_proof', pg_temp.after(q))
 from (values
-  ('not read yet', pg_temp.docs($q$null, 'pending', null, null, null$q$)),
-  ('being read', pg_temp.docs($q$null, 'processing', null, null, null$q$)),
-  ('the read failed', pg_temp.docs($q$null, 'failed', null, null, null$q$)),
-  ('no AI key', pg_temp.docs($q$null, 'skipped', null, null, null$q$)),
-  ('needs_review', pg_temp.docs($q$'payslip', 'done', 'needs_review', null, '{"pay_month":{"status":"part"}}'$q$)),
-  ('a COE that looks good', pg_temp.docs($q$'coe', 'done', 'looks_good', null, null$q$)),
-  ('a payslip with no month worked out', pg_temp.docs($q$'payslip', 'done', 'looks_good', null, '{}'$q$)),
-  ('photos in Messenger', $q$insert into public.messenger_attachments (user_id, kind, sent_at) values (pg_temp.u(1), 'image', now() - interval '28 hours')$q$),
-  ('a PDF opened with their password', $q$insert into public.locked_pdfs (bucket, path, user_id, opened_at, opened_how) values ('proof-requests', 'x', pg_temp.u(1), now() - interval '28 hours', 'chat')$q$),
-  ('a history alone with no read', $q$insert into public.borrower_statements (user_id, submitted_at, status) values (pg_temp.u(1), now() - interval '28 hours', 'no_statement')$q$),
-  ('a bill we failed to read', $q$insert into public.evidence_card_attempts (user_id, card, path, failed, created_at) values (pg_temp.u(1), 'bill', 'x/evidence/bill-1.jpg', true, now() - interval '28 hours')$q$)
+  ('a good history, the payslips still missing', $q$select pg_temp.paper(1, 'papers_history', 'gcash_history', '10 minutes')$q$),
+  ('a paper sent back by the AI', pg_temp.docs($q$'payslip', 'done', 'resend', null, null$q$)),
+  ('half a month of payslips', pg_temp.docs($q$'payslip', 'done', 'looks_good', null, '{"pay_month":{"status":"part"}}'$q$)),
+  ('a paper not read yet', pg_temp.docs($q$null, 'pending', null, null, null$q$)),
+  ('the website link (moodeng.app/send)', pg_temp.docs($q$null, 'pending', null, 'Sent on the website link', null$q$)),
+  ('one upload with two kinds of paper in it', pg_temp.docs($q$'gcash_history', 'done', 'looks_good', null, '{}'$q$)),
+  ('a photo in Messenger', $q$insert into public.messenger_attachments (user_id, kind, sent_at) values (pg_temp.u(1), 'image', now() - interval '10 minutes')$q$),
+  ('a photo the sorter left out', $q$insert into public.messenger_attachments (user_id, kind, sent_at, skipped) values (pg_temp.u(1), 'image', now() - interval '10 minutes', 'not_relevant')$q$),
+  ('a video in Messenger', $q$insert into public.messenger_attachments (user_id, kind, sent_at, skipped) values (pg_temp.u(1), 'video', now() - interval '10 minutes', 'video_not_stored')$q$),
+  ('the statement step of a request', $q$insert into public.borrower_statements (user_id, submitted_at, status, context) values (pg_temp.u(1), now() - interval '10 minutes', 'alternative', 'loan_request')$q$),
+  ('a PDF opened with their password', $q$insert into public.locked_pdfs (bucket, path, user_id, opened_at, opened_how) values ('proof-requests', 'x', pg_temp.u(1), now() - interval '10 minutes', 'chat')$q$),
+  ('a bill photo nobody can read', $q$insert into public.evidence_card_attempts (user_id, card, path, readable, created_at) values (pg_temp.u(1), 'bill', 'x/evidence/bill-1.jpg', false, now() - interval '10 minutes')$q$),
+  ('a rent photo we failed to read', $q$insert into public.evidence_card_attempts (user_id, card, path, failed, created_at) values (pg_temp.u(1), 'rent', 'x/evidence/rent-1.jpg', true, now() - interval '10 minutes')$q$),
+  ('their other open link', $q$insert into public.proof_requests (user_id, items, created_by, created_at, sent_at, status, submitted_at, files)
+     values (pg_temp.u(1), '[{"id":"cf_bank","kind":"proof","label":"GCash history"}]', 'Emma', now() - interval '5 days', now() - interval '5 days', 'submitted', now() - interval '10 minutes', '[{"item":"cf_bank","path":"a"}]')$q$),
+  ('a person approved a paper sent before the ask', $q$insert into public.income_documents (user_id, created_at, doc_type, verdict, decision, decided_by, decided_at)
+     values (pg_temp.u(1), now() - interval '40 hours', 'coe', 'needs_review', 'approved', 'Emma', now() - interval '10 minutes')$q$)
 ) t(n, q);
--- Judged: the clock goes on (24 h from the last thing, long past the last reminder's 3 h).
-select pg_temp.check('1b judged, ' || n || ': the clock goes on', pg_temp.undecided(q) = 'last_call@0 remove@3 gone', pg_temp.undecided(q))
+select pg_temp.check('1 ' || n || ': not something they sent, as before', pg_temp.after(q) = 'remove@0 gone', pg_temp.after(q))
 from (values
-  ('told to send again', pg_temp.docs($q$'payslip', 'done', 'resend', null, null$q$)),
-  ('half a month that looks good', pg_temp.docs($q$'payslip', 'done', 'looks_good', null, '{"pay_month":{"status":"part"}}'$q$)),
-  ('a photo the sorter called not relevant', $q$insert into public.messenger_attachments (user_id, kind, sent_at, skipped) values (pg_temp.u(1), 'image', now() - interval '28 hours', 'not_relevant')$q$),
-  ('a Messenger photo read as a paper and sent back', pg_temp.docs($q$'other', 'done', 'resend', 'Sent on Messenger', null$q$)
-     || $q$; insert into public.messenger_attachments (user_id, kind, sent_at) values (pg_temp.u(1), 'image', now() - interval '28 hours 1 minute')$q$),
-  ('a bill we failed to read, then a good one', $q$insert into public.evidence_card_attempts (user_id, card, path, failed, readable, created_at) values
-     (pg_temp.u(1), 'bill', 'x/evidence/bill-1.jpg', true, null, now() - interval '29 hours'), (pg_temp.u(1), 'bill', 'x/evidence/bill-2.jpg', false, true, now() - interval '28 hours')$q$)
+  ('"I''m paid in cash"', $q$insert into public.paid_in_cash_says (user_id, said_at) values (pg_temp.u(1), now() - interval '10 minutes')$q$),
+  ('the AI approved a paper sent before the ask', $q$insert into public.income_documents (user_id, created_at, doc_type, verdict, decision, decided_by, decided_at)
+     values (pg_temp.u(1), now() - interval '40 hours', 'coe', 'needs_review', 'approved', 'auto (AI lend)', now() - interval '10 minutes')$q$)
 ) t(n, q);
--- An old ask, an old paper nobody decided.
-select pg_temp.reset();
-select pg_temp.team_link('20 days');
-select pg_temp.ask_loan(1, 1111, 'food', '2 days') as ignored \gset
-insert into public.income_documents (user_id, created_at, doc_type, verdict) values (pg_temp.u(1), now() - interval '16 days', 'coe', 'needs_review');
-update public.proof_requests set team_told_at = now(), expires_at = now() + interval '7 days';
-select pg_temp.steps(23) as s \gset
-select pg_temp.check('1b asked 20 days ago, a paper of 16 days ago still undecided: not removed', :'s' = '-', :'s');
+-- The link going out again by itself does not hide what came before; the team's own new link is a new ask.
+select pg_temp.due(111);
+select pg_temp.paper(1, 'papers_history', 'gcash_history', '20 hours') as ignored \gset
+update public.proof_requests set sent_at = now() - interval '19 hours';
+select pg_temp.steps(30) as s \gset
+select pg_temp.check('1 sent again by itself after they sent: still quiet', :'s' = 'elsewhere@0 elsewhere@24', :'s');
+insert into public.proof_requests (user_id, items, created_by) values (pg_temp.u(1), '[{"id":"job","kind":"proof","label":"Your company ID"}]', 'Emma');
+select pg_temp.steps(30) as s \gset
+select pg_temp.check('1 a new link of the team: its own 4 / 20 / 24 hours', :'s' = 'remind@4 last_call@20 remove@24', :'s');
 
--- The team says no, or asks again: the hours start at that moment, old reminders do not count.
-select pg_temp.parked(1120);
-select pg_temp.paper(1, 'papers_payslips', 'coe', '40 hours', '{"verdict":"needs_review"}') as doc \gset
-update public.proof_requests set created_by = 'Emma';
-select pg_temp.check('4 all in and with the team: only the team hears', pg_temp.sweep() like 'elsewhere|%' and pg_temp.sweep() = '-');
-update public.income_documents set decision = 'declined', decided_by = 'Emma', decided_at = now() where id = :'doc';
-select pg_temp.steps(30) as s \gset
-select pg_temp.check('4 declined: the full 4 / 20 / 24 hours from that moment', :'s' = 'remind@4 last_call@20 remove@24', :'s');
--- A paper that came in Messenger, declined: its photo does not hold the clock for ever.
-select pg_temp.parked(1121);
-insert into public.income_documents (user_id, created_at, doc_type, verdict, note, decision, decided_by, decided_at) values (pg_temp.u(1), now() - interval '28 hours', 'coe', 'needs_review', 'Sent on Messenger', 'declined', 'Emma', now());
-insert into public.messenger_attachments (user_id, kind, sent_at) values (pg_temp.u(1), 'image', now() - interval '28 hours 30 seconds');
-select pg_temp.sweep() as ignored \gset
-select pg_temp.steps(30) as s \gset
-select pg_temp.check('4 the same for one sent in Messenger', :'s' = 'remind@4 last_call@20 remove@24', :'s');
--- Sent on the link, the team asks again two days later.
-select pg_temp.reset();
-select pg_temp.team_link('50 hours');
-select pg_temp.ask_loan(1, 1122, 'food', '50 hours') as ignored \gset
-update public.proof_requests set reminded_at = now() - interval '46 hours', last_call_at = now() - interval '41 hours', last_call_ok = true, status = 'submitted', submitted_at = now() - interval '40 hours',
-  files = '[{"item":"cf_bank","path":"x/1.jpg"},{"item":"cf_payslips","path":"x/2.jpg"}]';
-insert into public.messenger_attachments (user_id, kind, sent_at) values (pg_temp.u(1), 'image', now() - interval '30 hours');
+-- 1b) Who starts the hours ------------------------------------------------------------------------------------------------
+-- "Ask again": from that tap, also before the message went out.
+select pg_temp.due(120);
+update public.proof_requests set status = 'submitted', submitted_at = now() - interval '9 hours', files = '[{"item":"papers_history","path":"x/1.jpg"}]';
 select pg_temp.as_user(9);
 select public.review_proof_request((pg_temp.link(1)).id, 'ask_again', 'The payslip is cut off');
 select pg_temp.steps(30) as s \gset
-select pg_temp.check('4 asked again: the full 4 / 20 / 24 hours from that tap, and what came before was looked at', :'s' = 'remind@4 last_call@20 remove@24', :'s');
+select pg_temp.check('1b asked again: the full 4 / 20 / 24 hours from that tap', :'s' = 'remind@4 last_call@20 remove@24' and pg_temp.held(120) = 'gone', :'s');
+-- ... but not while a paper they sent before it was not read yet, or is read only now.
+select pg_temp.due(121);
+insert into public.income_documents (user_id, created_at, doc_type, status) values (pg_temp.u(1), now() - interval '10 minutes', null, 'processing');
+select pg_temp.as_user(9);
+select public.review_proof_request((pg_temp.link(1)).id, 'ask_again', 'The payslip is cut off');
+update public.proof_requests set reviewed_at = now() - interval '5 minutes', sent_at = now() - interval '5 minutes';
+select pg_temp.steps(2) as s1 \gset
+update public.income_documents set status = 'done', doc_type = 'payslip', verdict = 'looks_good', analyzed_at = now();
+select pg_temp.steps(23) as s2 \gset
+select pg_temp.check('1b a paper still being read at that tap: quiet, also once it is read', :'s1' = 'elsewhere@0' and :'s2' = '-', :'s1' || ' ' || :'s2');
 
--- One look at everybody per sweep, then one per person.
+-- A person declines what they sent: asked again at once, full hours from then.
+create or replace function pg_temp.declined(p_sql text, p_by text default 'Emma') returns text language plpgsql as $$
+begin
+  perform pg_temp.due(122);
+  perform pg_temp.paper(1, 'papers_history', 'gcash_history', '9 hours');
+  execute p_sql;
+  perform pg_temp.sweep();
+  update public.income_documents set decision = 'declined', decided_by = p_by, decided_at = now() where doc_type = 'coe';
+  return pg_temp.steps(30) || ' ' || pg_temp.held(122);
+end $$;
+create or replace function pg_temp.coe(p_more text default '') returns text language sql as $$
+  select 'insert into public.income_documents (user_id, created_at, doc_type, verdict, note) values (pg_temp.u(1), now() - interval ''8 hours'', ''coe'', ''needs_review'', ''Sent on Messenger'')' || p_more $$;
+select pg_temp.check('1b ' || n || ': the full 4 / 20 / 24 hours from that moment', pg_temp.declined(q) = 'remind@4 last_call@20 remove@24 gone', pg_temp.declined(q))
+from (values
+  ('a COE from the form declined', $q$select pg_temp.paper(1, 'papers_payslips', 'coe', '8 hours', '{"verdict":"needs_review"}')$q$),
+  ('a COE on /documents declined', pg_temp.coe()),
+  ('a COE from Messenger declined', pg_temp.coe($q$; insert into public.messenger_attachments (user_id, kind, sent_at) values (pg_temp.u(1), 'image', now() - interval '8 hours 1 minute')$q$))) t(n, q);
+select pg_temp.check('1b a COE declined, ' || n || ': quiet', pg_temp.declined(pg_temp.coe(q), who) = 'elsewhere@24 awaiting_proof', pg_temp.declined(pg_temp.coe(q), who))
+from (values
+  ('a remittance waits for the team', $q$; insert into public.income_documents (user_id, created_at, doc_type, verdict) values (pg_temp.u(1), now() - interval '7 hours', 'remittance', 'needs_review')$q$, 'Emma'),
+  ('a photo in Messenger nobody looked at', $q$; insert into public.messenger_attachments (user_id, kind, sent_at) values (pg_temp.u(1), 'image', now() - interval '5 hours')$q$, 'Emma'),
+  ('another link of theirs waits', $q$; insert into public.proof_requests (user_id, items, created_by, created_at, sent_at, status, submitted_at, files)
+     values (pg_temp.u(1), '[{"id":"job","kind":"proof","label":"Work ID"}]', 'Emma', now() - interval '5 days', now() - interval '5 days', 'submitted', now() - interval '7 hours', '[{"item":"job","path":"a"}]')$q$, 'Emma'),
+  ('by the AI, not by a person', '', 'auto (gambling)')) t(n, q, who);
+-- On our own waiting link: the decline opens it, they are told once.
+select pg_temp.reset();
+select pg_temp.paper(1, 'papers_history', 'gcash_history', '40 hours') as ignored \gset
+select pg_temp.paper(1, 'papers_payslips', 'coe', '40 hours', '{"verdict":"needs_review"}') as doc \gset
+select pg_temp.ask_loan(1, 123, 'food', '39 hours') as ignored \gset
+select pg_temp.check('1b (all in and with the team: our own waiting link)', (pg_temp.link(1)).status = 'submitted' and pg_temp.msgs() = 0);
+update public.income_documents set decision = 'declined', decided_by = 'Emma', decided_at = now() where id = :'doc';
+select pg_temp.check('1b ...declined: the link opens at once, told once', (pg_temp.link(1)).status = 'open' and pg_temp.items(1) = 'papers_payslips' and pg_temp.msgs() = 1);
+select pg_temp.steps(30) as s \gset
+select pg_temp.check('1b ...and the full hours follow', :'s' = 'remind@4 last_call@20 remove@24' and pg_temp.msgs() = 1, :'s');
+-- A decline from before this file: nothing starts.
+select pg_temp.due(124);
+alter table public.income_documents disable trigger proof_after_decline;
+insert into public.income_documents (user_id, created_at, doc_type, verdict, decision, decided_by, decided_at) values (pg_temp.u(1), now() - interval '25 hours', 'coe', 'needs_review', 'declined', 'Emma', now() - interval '24 hours');
+alter table public.income_documents enable trigger proof_after_decline;
+select pg_temp.steps(20) as s \gset
+select pg_temp.check('1b declined before this went live: quiet, as it was', :'s' = 'elsewhere@0', :'s');
+-- Parked only now (it was held for a call before): the hours start when the guard parked it.
+select pg_temp.due(125);
+update public.loans set on_hold_since = now() - interval '29 hours', on_hold_reason = 'no_show';
+select pg_temp.steps(30) as s \gset
+select pg_temp.check('1b held for a call: the guard leaves it alone', :'s' = '-' and pg_temp.held(125) = 'no_show', :'s');
+update public.loans set on_hold_since = null, on_hold_reason = null;
+select pg_temp.steps(30) as s \gset
+select pg_temp.check('1b ...free again and parked for the papers: the full hours from now', :'s' = 'remind@4 last_call@20 remove@24', :'s');
+
+-- 1c) Our own change of mind asks once and never removes ---------------------------------------------------------------------
+-- (Our own waiting link that opens again: section 5.) The payday read says "not landed" when the request is on the board.
+select pg_temp.reset();
+select pg_temp.paper(1, 'papers_history', 'gcash_history', '11 hours') as ignored \gset
+select pg_temp.paper(1, 'papers_payslips', 'payslip', '11 hours', '{"metrics":{"pay_month":{"status":"full"}}}') as ignored \gset
+select pg_temp.ask_loan(1, 130, 'food', '10 hours') as h \gset
+insert into public.pay_landings (user_id, status, payday) values (pg_temp.u(1), 'not_landed', (now() at time zone 'Asia/Manila')::date - 5);
+select pg_temp.check('1c on the board, the payday read later: asked once, parked', :'h' = 'free' and pg_temp.held(130) = 'awaiting_proof' and pg_temp.items(1) = 'papers_pay_lands' and pg_temp.msgs() = 1, pg_temp.held(130));
+update public.proof_requests set sent_at = now() + interval '1 second';
+select pg_temp.steps(40) as s \gset
+select pg_temp.check('1c ...the team hears, no reminder, no removal', :'s' = 'elsewhere@0 elsewhere@24' and pg_temp.held(130) = 'awaiting_proof' and pg_temp.msgs() = 1, :'s');
+-- A paper added to the link while it is parked.
+select pg_temp.reset();
+select pg_temp.paper(1, 'papers_payslips', 'payslip', '31 hours', '{"metrics":{"pay_month":{"status":"full"}}}') as ignored \gset
+select pg_temp.ask_loan(1, 131, 'food', '30 hours') as ignored \gset
+select pg_temp.sent_ago(1, '30 hours');
+update public.proof_requests set reminded_at = now() - interval '26 hours', last_call_at = now() - interval '10 hours', last_call_ok = true;
+update public.income_documents set verdict = 'resend', resend_reason = 'blurry', metrics = '{}';
+select pg_temp.steps(30) as s \gset
+select pg_temp.check('1c a paper we had counted as in turns out not to be: asked once, never removed', :'s' = 'elsewhere@0 elsewhere@24' and pg_temp.items(1) = 'papers_history,papers_payslips' and pg_temp.msgs() = 2, :'s' || ' ' || pg_temp.msgs());
+-- The bill of "A bill that can't wait" is their own answer: a new ask with its full hours, never a last reminder at once.
+select pg_temp.due(132, 'Emergency');
+insert into public.loan_sick_answers (loan_id, user_id, what_happened) values (pg_temp.u(132), pg_temp.u(1), 'bill');
+select pg_temp.steps(30) as s \gset
+select pg_temp.check('1c a bill added to a parked request: the full 4 / 20 / 24 hours', :'s' = 'remind@4 last_call@20 remove@24' and pg_temp.msgs() = 2, :'s' || ' ' || pg_temp.msgs());
+select pg_temp.due(133, 'Emergency');
+select pg_temp.paper(1, 'papers_history', 'gcash_history', '3 hours') as ignored \gset
+insert into public.loan_sick_answers (loan_id, user_id, what_happened) values (pg_temp.u(133), pg_temp.u(1), 'bill');
+select pg_temp.steps(30) as s \gset
+select pg_temp.check('1c ...they had sent something: quiet', :'s' = 'elsewhere@0 elsewhere@24' and pg_temp.held(133) = 'awaiting_proof', :'s');
+
+-- 1d) Only a request the guard holds --------------------------------------------------------------------------------------------
+-- A funded anyway with a team link open, then B: on the board, so it is left alone (the review's finding 1).
+create or replace function pg_temp.b_after_a(p_rule text, p_pass boolean, p_items jsonb) returns text language plpgsql as $$
+begin
+  perform pg_temp.reset();
+  perform pg_temp.paper(1, 'papers_history', 'gcash_history', '5 days');
+  perform pg_temp.paper(1, 'papers_payslips', 'payslip', '5 days', '{"metrics":{"pay_month":{"status":"full"}}}');
+  perform pg_temp.sw('papers_rule', p_rule);
+  insert into public.proof_requests (user_id, items, created_by, created_at, sent_at) values (pg_temp.u(1), p_items, 'Emma', now() - interval '3 days', now() - interval '3 days');
+  perform pg_temp.ask_loan(1, 140, 'food', '2 days');
+  perform pg_temp.as_user(9);
+  perform public.fund_without_proof(pg_temp.u(140), 'Repaid two loans on time');
+  update public.loans set loan_status = 'Lent', funded_at = now() - interval '40 hours', lender_user_id = pg_temp.u(9) where id = pg_temp.u(140);
+  if p_pass then insert into public.paper_passes (user_id, given_by, reason, ends_at) values (pg_temp.u(1), pg_temp.u(9), 'No payslips at her job', now() + interval '7 days'); end if;
+  return pg_temp.ask_loan(1, 141, 'food', '1 second') || ' ' || pg_temp.steps(30) || ' ' || pg_temp.held(141);
+end $$;
+select pg_temp.check('1d loan B on the board, ' || n || ': no reminder, no removal', pg_temp.b_after_a(r, p, i) = 'free - free', pg_temp.b_after_a(r, p, i))
+from (values ('a team question', 'on', false, '[{"id":"q_1","kind":"question","label":"Who is your boss?"}]'::jsonb), ('a pass', 'on', true, '[{"id":"cf_payslips","kind":"proof","label":"Payslips"}]'),
+  ('the papers rule off', 'off', false, '[{"id":"cf_payslips","kind":"proof","label":"Payslips"}]')) t(n, r, p, i);
+
+-- "More than 5 at once, none removed": once a day.
 select pg_temp.reset();
 select public.proof_guard_sweep(false, now()) as none \gset
-select pg_temp.check('5r nobody waiting: no error, nothing blocked', :'none'::jsonb->'items' = '[]' and :'none'::jsonb->>'too_many' is null, :'none');
+select pg_temp.check('1d nobody waiting: no error, nothing blocked', :'none'::jsonb->'items' = '[]' and :'none'::jsonb->>'too_many' is null, :'none');
 insert into public.users (id) select pg_temp.u(n) from generate_series(501, 507) n on conflict do nothing;
 select count(pg_temp.ask_loan(n, 1000 + n, 'food', '50 hours')) as ignored from generate_series(501, 507) n \gset
 update public.proof_requests set sent_at = now() - interval '50 hours', created_at = now() - interval '50 hours', last_call_at = now() - interval '10 hours', last_call_ok = true;
-select public.proof_guard_sweep(true, now()) as dry \gset
-select public.proof_guard_sweep(false, now()) as many \gset
-select pg_temp.check('5r more than 5 removals: none, and the number is said', :'many'::jsonb->>'too_many' = '7' and :'many'::jsonb->'items' = '[]' and :'dry'::jsonb->>'too_many' = '7'
-  and (select count(*) from public.loans) = 7, :'many');
-select pg_temp.check('5r the rows can be asked for one person', (select count(*) = 1 and bool_and(user_id = pg_temp.u(503)) from app_private.proof_guard_rows(now(), pg_temp.u(503))));
+select public.proof_guard_sweep(true, now())->>'too_many' as dry \gset
+select string_agg(coalesce(public.proof_guard_sweep(false, now() + h * interval '1 hour')->>'too_many', '-'), ' ' order by h) as many from (values (0), (0.25), (12), (23.75), (24), (24.25), (48)) t(h) \gset
+select pg_temp.check('1d more than 5 removals: none, and the team hears once a day', :'dry' = '7' and :'many' = '7 - - - 7 - 7' and (select count(*) from public.loans) = 7, :'dry' || ' / ' || :'many');
+
+-- 1e) What the team is told -----------------------------------------------------------------------------------------------------
+select pg_temp.due(150);
+select pg_temp.paper(1, 'papers_history', 'gcash_history', '2 hours') as ignored \gset
+select public.proof_guard_sweep(true, now())->'items'->0 as i \gset
+select pg_temp.check('1e the note: what our system cannot find, apart from what we asked', :'i'::jsonb->'team_view' = '{"in":["One month of GCash or bank history"],"unsure":[],"missing":["Payslips for the whole month"]}'
+  and jsonb_array_length(:'i'::jsonb->'items') = 2, :'i');
+select pg_temp.as_user(9);
+select public.proof_ask_for_loan(pg_temp.u(150)) as pop \gset
+select pg_temp.check('1e the Fund popup: the same, and no removal date', :'pop'::jsonb->'team_view' = :'i'::jsonb->'team_view' and (:'pop'::jsonb->>'elsewhere')::boolean and :'pop'::jsonb->>'remove_at' is null
+  and jsonb_array_length(:'pop'::jsonb->'labels') = 2, :'pop');
+select pg_temp.reset();
+insert into public.proof_requests (user_id, items, created_by, created_at, sent_at) values (pg_temp.u(1),
+  '[{"id":"cf_bank","kind":"proof","label":"GCash history"},{"id":"job","kind":"proof","label":"Your company ID"}]', 'Emma', now() - interval '5 hours', now() - interval '5 hours');
+select pg_temp.ask_loan(1, 151, 'food', '5 hours') as ignored \gset
+select pg_temp.as_user(9);
+select public.proof_ask_for_loan(pg_temp.u(151)) as pop \gset
+select pg_temp.check('1e nothing came: the popup has the removal date', not (:'pop'::jsonb->>'elsewhere')::boolean and :'pop'::jsonb->>'remove_at' is not null, :'pop');
+select pg_temp.paper(1, 'papers_history', 'gcash_history', '2 hours') as ignored \gset
+select public.proof_ask_for_loan(pg_temp.u(151))->'team_view' as v \gset
+select pg_temp.check('1e the team''s own question: our system cannot tell', :'v'::jsonb = '{"in":["GCash history"],"unsure":["Your company ID"],"missing":[]}', :'v');
+-- The view breaks, or the papers rule is off: no view, and still nobody is removed.
+begin;
+create or replace function app_private.paper_states(p_user uuid, p_reason text) returns jsonb language plpgsql stable security definer set search_path = '' as $$ begin raise exception 'broken'; end $$;
+select coalesce(public.proof_ask_for_loan(pg_temp.u(151))->>'team_view', 'none') || ' ' || pg_temp.steps(30) as s \gset
+rollback;
+select pg_temp.check('1e the papers check breaks: no view, quiet', :'s' = 'none elsewhere@0 elsewhere@24', :'s');
+select pg_temp.sw('papers_rule', 'off');
+select public.proof_guard_sweep(true, now())->'items'->0 as i \gset
+select pg_temp.check('1e papers rule off: something came in, no view', :'i'::jsonb->>'action' = 'elsewhere' and :'i'::jsonb->>'team_view' is null, :'i');
+-- Funded while the link was open (no "Fund anyway"): the one reminder as before, and not once something came in.
+select pg_temp.due(152);
+update public.loans set loan_status = 'Lent', funded_at = now() - interval '29 hours', lender_user_id = pg_temp.u(9), on_hold_since = null, on_hold_reason = null;
+update public.proof_requests set reminded_at = null;
+begin;
+select pg_temp.sweep() || ' ' || pg_temp.sweep() as s \gset
+rollback;
+select pg_temp.check('1e funded: one reminder, as before', :'s' = 'remind_funded|papers_history+papers_payslips -', :'s');
+insert into public.messenger_attachments (user_id, kind, sent_at) values (pg_temp.u(1), 'video', now() - interval '20 hours');
+select pg_temp.check('1e ...not once something came in', pg_temp.sweep() = '-');
 
 -- 2) Our failed read waits for the team and is not a try -----------------------------------------------------------------
 select pg_temp.reset();
@@ -419,9 +406,8 @@ select app_private.sync_proof_holds();
 select pg_temp.check('5 ...the read says 10 days only: the link opens, the history is asked', (pg_temp.link(1)).status = 'open' and pg_temp.items(1) = 'papers_history' and pg_temp.held(150) = 'awaiting_proof' and pg_temp.links(1) = 1,
   (pg_temp.link(1)).status || ' ' || pg_temp.items(1));
 select pg_temp.check('5 ...they are told once', pg_temp.msgs() = 1, pg_temp.msgs()::text);
-select pg_temp.check('5 ...the hours start now, not 30 h ago', (pg_temp.link(1)).sent_at > now() - interval '1 minute' and pg_temp.sweep() = '-' and pg_temp.held(150) = 'awaiting_proof');
-select app_private.sync_proof_holds();
-select pg_temp.check('5 ...and not told again at the next sweep', pg_temp.msgs() = 1 and pg_temp.links(1) = 1);
+select pg_temp.steps(40) as s \gset
+select pg_temp.check('5 ...it was our read that changed: the team hears, no reminder, no removal, not told again', :'s' = 'elsewhere@0 elsewhere@24' and pg_temp.held(150) = 'awaiting_proof' and pg_temp.msgs() = 1 and pg_temp.links(1) = 1, :'s');
 -- A link they sent themselves is the team's to look at: not opened by the rule.
 select pg_temp.reset();
 select pg_temp.ask_loan(1, 151) as ignored \gset
@@ -557,15 +543,19 @@ select public.fund_without_proof(pg_temp.u(1300), 'Repaid two loans on time') is
 update public.loans set loan_status = 'Lent', funded_at = now() - interval '39 hours', lender_user_id = pg_temp.u(9), on_hold_since = null, on_hold_reason = null;
 select pg_temp.steps(30) as s \gset
 select pg_temp.check('10 funded anyway: no "please still send it" for that loan', :'s' = '-', :'s');
--- B asked after it, A funded only now: B still follows its own 4 / 20 / 24 hours.
+-- B asked while A waits: its own hours. A is funded then: B is asked once more, and never removed for that.
 select pg_temp.reset();
 select pg_temp.ask_loan(1, 1301, 'food') as ignored \gset
 select pg_temp.as_user(9);
 select public.fund_without_proof(pg_temp.u(1301), 'Repaid two loans on time') is not null as ignored \gset
 select pg_temp.ask_loan(1, 1302, 'food') as ignored \gset
-update public.loans set loan_status = 'Lent', funded_at = now() + interval '1 hour', lender_user_id = pg_temp.u(9), on_hold_since = null, on_hold_reason = null where id = pg_temp.u(1301);
+begin;
+select pg_temp.steps(30) || ' ' || pg_temp.held(1302) || ' ' || pg_temp.held(1301) as s \gset
+rollback;
+select pg_temp.check('10 ...loan B keeps its own hours, and nothing is said about A', :'s' = 'remind@4 last_call@20 remove@24 gone free', :'s');
+update public.loans set loan_status = 'Lent', funded_at = now(), lender_user_id = pg_temp.u(9), on_hold_since = null, on_hold_reason = null where id = pg_temp.u(1301);
 select pg_temp.steps(30) as s \gset
-select pg_temp.check('10 ...loan B keeps its own hours, and nothing is said about A', :'s' = 'remind@4 last_call@20 remove@24' and pg_temp.held(1302) = 'gone' and pg_temp.held(1301) = 'free', :'s' || ' ' || pg_temp.held(1302));
+select pg_temp.check('10 ...A funded while B waits: B is asked again, not removed', pg_temp.held(1302) = 'awaiting_proof' and pg_temp.msgs() = 2 and :'s' = 'elsewhere@0 elsewhere@24', :'s' || ' ' || pg_temp.msgs());
 
 -- 8) The payday moved ------------------------------------------------------------------------------------------------------
 select pg_temp.reset();

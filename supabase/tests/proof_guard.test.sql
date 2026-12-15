@@ -22,6 +22,7 @@ begin
   if p_loan is not null then
     insert into public.loans (id, tracking_id, borrower_user_id, loan_amount, loan_status, repayment_status, created_at)
     values (pg_temp.u(200), 'LOAN-T', pg_temp.u(1), 26, 'Requested', 'Unpaid', p_loan);
+    update public.loans set on_hold_since = p_loan where on_hold_reason = 'awaiting_proof';   -- parked at that time, not now
   end if;
 end $$;
 -- Run the sweep at a moment; 'remind', 'last_call,…' or '-'. A last reminder counts as delivered unless p_ok is false.
@@ -71,6 +72,7 @@ select pg_temp.check('the link still works a week after', (select status = 'open
 select pg_temp.check('nothing more after that', pg_temp.sweep('2026-12-15 06:15Z') = '-');
 insert into public.loans (id, tracking_id, borrower_user_id, loan_amount, loan_status, repayment_status, created_at)
   values (pg_temp.u(201), 'LOAN-T2', pg_temp.u(1), 26, 'Requested', 'Unpaid', '2026-12-15 07:00Z');
+update public.loans set on_hold_since = created_at where on_hold_reason = 'awaiting_proof';   -- parked at that time, not now
 select pg_temp.check('a new request starts a new clock: not removed on sight', pg_temp.sweep('2026-12-15 07:15Z') = '-');
 select pg_temp.check('...and gets its own reminder', pg_temp.sweep('2026-12-15 11:00Z') = 'remind');
 
@@ -101,7 +103,7 @@ select pg_temp.sweep('2026-12-15 02:00Z');
 update public.proof_requests set status = 'submitted', submitted_at = '2026-12-15 05:00Z';
 select pg_temp.check('sent, not reviewed: never removed', pg_temp.sweep('2026-12-15 06:00Z') = '-');
 select pg_temp.check('...the request is still there (5)', (select count(*) from public.loans) = 1);
-update public.proof_requests set status = 'open', review = 'ask_again', sent_at = '2026-12-15 06:30Z';
+update public.proof_requests set status = 'open', review = 'ask_again', reviewed_at = '2026-12-15 06:30Z', sent_at = '2026-12-15 06:30Z';
 select pg_temp.check('"Ask again" restarts the clock', pg_temp.sweep('2026-12-15 06:45Z') = '-' and pg_temp.sweep('2026-12-15 10:30Z') = 'remind');
 select pg_temp.reset('2026-12-14 06:00Z', '2026-12-14 02:00Z');
 insert into public.proof_requests (user_id, items, status, created_at, sent_at, expires_at)
@@ -151,6 +153,7 @@ insert into public.proof_requests (id, user_id, items, created_at, sent_at, expi
   select pg_temp.u(100 + n), pg_temp.u(n), '[]', '2026-12-14 06:00Z', '2026-12-14 06:00Z', '2026-12-28 06:00Z', '2026-12-15 02:00Z', true from generate_series(1, 6) n;
 insert into public.loans (id, borrower_user_id, loan_amount, loan_status, repayment_status, created_at)
   select pg_temp.u(200 + n), pg_temp.u(n), 20, 'Requested', 'Unpaid', '2026-12-14 02:00Z' from generate_series(1, 6) n;
+update public.loans set on_hold_since = created_at where on_hold_reason = 'awaiting_proof';   -- parked at that time, not now
 select pg_temp.check('6 at once: none removed, the team is told',
   (public.proof_guard_sweep(false, '2026-12-15 06:00Z')->>'too_many') = '6' and (select count(*) from public.loans) = 6);
 delete from public.loans where id = pg_temp.u(206);
@@ -279,9 +282,13 @@ select pg_temp.check('...the request is never removed', pg_temp.sweep('2026-12-1
 select pg_temp.check('...still there', (select count(*) from public.loans) = 1);
 select pg_temp.reset('2026-12-14 06:00Z', '2026-12-14 02:00Z');
 insert into public.income_documents values (pg_temp.u(1), '2026-12-14 05:00Z');
+select pg_temp.check('sent before the ask: reminded as usual', pg_temp.sweep('2026-12-14 10:00Z') = 'remind');
+select pg_temp.reset('2026-12-14 06:00Z', '2026-12-14 02:00Z');
 insert into public.messenger_attachments values (pg_temp.u(1), 'image', 'not_relevant', '2026-12-14 07:00Z');
 insert into public.borrower_statements values (pg_temp.u(1), '2026-12-14 07:00Z', 'loan_request');
-select pg_temp.check('sent before the ask, not proof, or the normal loan step: reminded as usual', pg_temp.sweep('2026-12-14 10:00Z') = 'remind');
+-- 20261216170000: anything that came in counts, also what the sorter left out and the statement step of a request.
+select pg_temp.check('a photo the sorter left out, the statement step', pg_temp.sweep('2026-12-14 10:00Z') = case when to_regprocedure('app_private.proof_came_in(uuid, uuid)') is null then 'remind' else 'elsewhere' end);
+select pg_temp.reset('2026-12-14 06:00Z', '2026-12-14 02:00Z');
 insert into public.messenger_attachments values (pg_temp.u(1), 'image', null, '2026-12-14 11:00Z');
 select pg_temp.check('a Messenger photo counts', pg_temp.sweep('2026-12-14 11:15Z') = 'elsewhere');
 select pg_temp.as_user(pg_temp.u(9));
@@ -313,7 +320,7 @@ select pg_temp.check('visitors get no link', not has_function_privilege('anon', 
 select pg_temp.check('visitors cannot read the popup', not has_function_privilege('anon', 'public.proof_ask_for_loan(uuid)', 'execute')
   and not has_function_privilege('anon', 'public.fund_without_proof(uuid, text)', 'execute'));
 
-select name, detail from results where not ok;
+select 'FAIL ' || name, detail from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;
 
 \else
@@ -337,7 +344,7 @@ create table public.loans (id uuid primary key default gen_random_uuid(), tracki
   total_repayment_amount numeric, due_date timestamptz, loan_status public.loan_status, repayment_status public.repayment_status, funded_at timestamptz,
   created_at timestamptz, is_test boolean default false, market text, on_hold_since timestamptz, on_hold_reason text);
 create table public.proof_requests (id uuid primary key default gen_random_uuid(), token text default 'tok', user_id uuid, items jsonb, status text default 'open',
-  created_by text, created_at timestamptz default now(), expires_at timestamptz, sent_at timestamptz, opened_at timestamptz, submitted_at timestamptz, review text);
+  created_by text, created_at timestamptz default now(), expires_at timestamptz, sent_at timestamptz, opened_at timestamptz, submitted_at timestamptz, review text, reviewed_at timestamptz);
 create table public.admin_audit_logs (id uuid default gen_random_uuid(), actor_user_id uuid, action text not null, target_table text, target_id uuid, target_user_id uuid,
   metadata jsonb not null, created_at timestamptz not null default now());
 create table public.calls (key text, id uuid);

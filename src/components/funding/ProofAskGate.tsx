@@ -59,12 +59,14 @@ export default function ProofAskGate({ ask, name, userId }: { ask: ReturnType<ty
       );
    }
 
-   const have = state.in ?? [];
-   const unsure = state.unsure ?? [];
-   const missing = state.labels.filter((label) => !have.includes(label) && !unsure.includes(label));
+   // Something came in: what our system finds of the papers. Its view, never a fact: one upload can hold several.
+   const seen = state.state === 'open' && state.elsewhere ? state.team_view : null;
+   const missing = seen?.missing ?? [];
+   const have = seen?.in ?? [];
+   const unsure = seen?.unsure ?? [];
    const list = (
       <ul className="mt-1 list-disc space-y-0.5 pl-5">
-         {(state.state === 'open' ? missing : state.labels).map((label, i) => (
+         {state.labels.map((label, i) => (
             <li key={`${i}-${label}`}>{label}</li>
          ))}
       </ul>
@@ -105,17 +107,13 @@ export default function ProofAskGate({ ask, name, userId }: { ask: ReturnType<ty
       <div className="space-y-md-2">
          <div className="rounded-[16px] bg-[#fff1f1] px-md-3 py-2.5 text-md-b3 text-[#b42318]" role="alert">
             <p className="text-md-b1 font-semibold">
-               ⛔{' '}
-               {!have.length && !unsure.length
-                  ? `${name} has not sent the info we asked for`
-                  : missing.length
-                    ? `${name} has not sent everything. Still missing:`
-                    : unsure.length
-                      ? `${name} sent something. Somebody has to check it first.`
-                      : `${name} sent it another way. Nobody has checked it yet.`}
+               ⛔ {state.elsewhere ? `${name} sent something. Please check it first.` : `${name} has not sent the info we asked for`}
             </p>
-            {list}
-            {have.length ? <p className="mt-1">Already in: {have.join(', ')}</p> : null}
+            {seen ? null : list}
+            {missing.length ? (
+               <p className="mt-1">Our system can’t find: {missing.join(', ')}. One upload can hold several papers, so please check.</p>
+            ) : null}
+            {have.length ? <p className="mt-1">In, or waiting for you to check: {have.join(', ')}</p> : null}
             {unsure.length ? <p className="mt-1">Our system can’t tell if this came, please look: {unsure.join(', ')}</p> : null}
             <p className="mt-1">
                Asked{state.asked_by ? ` by ${state.asked_by}` : ''} {bkk(state.asked_at)} · {state.opened_at ? 'they opened it' : 'not opened yet'}

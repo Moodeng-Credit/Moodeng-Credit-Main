@@ -21,7 +21,7 @@ update diff d set why = case
 -- What new does on its own: never after something came in, always the full hours, only a request the guard holds.
 create temp table acts as
 select l.*, (select max(e.at * 4) from sim.events e where e.s = l.s and e.at * 4 <= l.step and e.what in ('loan', 'team', 'ask_again', 'decline', 'happened', 'lift', 'fund')) as asked,
-  (select max(e.at * 4) from sim.events e where e.s = l.s and e.at * 4 <= l.step and e.what in ('paper', 'doc', 'chat', 'stmt', 'pdf', 'card', 'send', 'approve')) as sent
+  (select max(e.at * 4) from sim.events e where e.s = l.s and e.at * 4 <= l.step and e.what in ('paper', 'doc', 'web', 'chat', 'stmt', 'pdf', 'card', 'send', 'approve')) as sent
 from sim.log l where db = 'new' and action in ('remind', 'last_call', 'remove', 'remind_funded');
 create temp table bad (what text, db text, run text, s int, loan text, action text, step numeric, old_step numeric);
 insert into bad select 'not in old, or earlier than in old', db, run, s, loan, action, step, old_step from diff where why is null;
@@ -43,7 +43,7 @@ select 'to borrowers, ' || action || ': ' || string_agg(db || ' ' || n, ', ' ord
 select 'on purpose, ' || why || ': ' || count(*) || ' messages or removals, ' || count(distinct s) || ' situations' from diff where why is not null group by why order by why;
 select 'not removed any more, ' || why || ': ' || count(distinct (s, loan)) from (
   select o.s, o.loan, coalesce('after ' || (select string_agg(distinct e.what, '+' order by e.what) from sim.events e where e.s = o.s and e.at * 4 <= o.step
-    and e.what in ('paper', 'doc', 'chat', 'stmt', 'pdf', 'card', 'send', 'approve', 'ask_again', 'decline', 'landing', 'hold', 'fund_anyway', 'read', 'loan' ) and not (e.what = 'loan' and e.a = 'A')), 'NOTHING') as why
+    and e.what in ('paper', 'doc', 'web', 'chat', 'stmt', 'pdf', 'card', 'send', 'approve', 'ask_again', 'decline', 'landing', 'hold', 'fund_anyway', 'read', 'loan' ) and not (e.what = 'loan' and e.a = 'A')), 'NOTHING') as why
   from sim.log o where o.db = 'old' and o.action = 'remove' and not exists (select 1 from sim.log n where (n.db, n.run, n.s, n.loan, n.action) = ('new', o.run, o.s, o.loan, 'remove'))) x group by why order by count(*) desc, why limit 40;
 insert into bad select 'not removed any more, and nothing explains it', 'new', o.run, o.s, o.loan, o.action, o.step, null from sim.log o join sim.people p using (s)
   where o.db = 'old' and o.action = 'remove' and 'ignored' = any(p.tags) and not exists (select 1 from sim.log n where (n.db, n.run, n.s, n.loan, n.action) = ('new', o.run, o.s, o.loan, 'remove'));
@@ -63,6 +63,8 @@ create table sim.gone (id uuid, held text);
 alter table public.evidence_card_attempts add column if not exists failed boolean not null default false;
 alter table public.proof_requests add column if not exists funded_anyway_before uuid[] not null default '{}';
 
+-- A new paper waits for its read, as live (the stand-in table says "done").
+alter table public.income_documents alter column status set default 'pending';
 -- One person: 'hour what a {json}' per line.
 create function sim.add(p_name text, p_lines text, p_tags text[] default '{}', p_stamped boolean default true) returns void language plpgsql as $$
 declare v int; m text[]; l text;
@@ -137,7 +139,7 @@ create temp table ways (w text, ev text);
 insert into ways values
   ('a history on the form', 'paper papers_history {"type":"gcash_history","verdict":"looks_good"}'), ('a blurry history', 'paper papers_history {"type":"gcash_history","verdict":"resend","resend_reason":"blurry"}'),
   ('half a payslip month', 'paper papers_payslips {"type":"payslip","verdict":"looks_good","metrics":{"pay_month":{"status":"part"}}}'), ('a COE on /documents', 'doc coe {"verdict":"needs_review"}'),
-  ('a paper not read yet', 'doc - {"status":"pending"}'), ('an odd paper sent back', 'doc other {"verdict":"resend"}'), ('a photo in Messenger', 'chat image'), ('a photo the sorter left out', 'chat image {"skipped":"not_relevant"}'),
+  ('a paper not read yet', 'doc - {"status":"pending"}'), ('the website link, for the history', 'web papers_history'), ('the website link, any paper', 'web'), ('an odd paper sent back', 'doc other {"verdict":"resend"}'), ('a photo in Messenger', 'chat image'), ('a photo the sorter left out', 'chat image {"skipped":"not_relevant"}'),
   ('a file in Messenger', 'chat file'), ('a video in Messenger', 'chat video {"skipped":"video_not_stored"}'), ('the statement step', 'stmt loan_request {"status":"complete"}'), ('a history on its own', 'stmt history {"status":"partial"}'),
   ('a PDF password', 'pdf typed'), ('a bill photo', 'card bill {"readable":true}'), ('a bill photo nobody can read', 'card bill {"readable":false}'), ('a GScore we failed to read', 'card gscore {"failed":true}'), ('a rent photo', 'card rent {"readable":true}');
 create temp table kinds (k text, ev text);
@@ -160,6 +162,11 @@ select sim.add(n, l) from (values
   ('a COE declined, an older link was sent', '0 team - ' || :'team' || '; 0.25 rule_link; 0.5 loan A; 2 send team; 3 doc coe {"verdict":"needs_review"}; 12 decline'),
   ('an old paper declined, the history just came in Messenger', '0 doc other {"verdict":"needs_review"}; 1 loan A; 10 chat image; 12 decline'),
   ('declined, sent again, declined again', '0 loan A; 2 paper papers_payslips {"type":"coe","verdict":"needs_review"}; 5 decline; 8 paper papers_payslips {"type":"coe","verdict":"needs_review"}; 12 decline'),
+  ('the website link, sent back by the AI', '0 loan A; 3 web papers_payslips; 3.25 read resend'),
+  ('the website link, looks good, then silence', '0 loan A; 3 web papers_payslips; 3.25 read looks_good {"metrics":{"pay_month":{"status":"full"}}}'),
+  ('the website link, then a person declined it', '0 loan A; 3 web papers_payslips; 3.25 read needs_review; 12 decline'),
+  ('the website link, then asked again, then once more', '0 loan A; 3 web papers_payslips; 3.25 read needs_review; 12 ask_again; 30 web papers_payslips'),
+  ('the website link before the request, not enough', '0 paper papers_history {"type":"gcash_history"}; 0 web papers_payslips; 0.25 loan A; 3 read resend'),
   ('a Messenger paper declined', '0 loan A; 3 chat image; 3 doc coe {"verdict":"needs_review","note":"Sent on Messenger"}; 12 decline'),
   ('our waiting link, the payslip is not enough', '0 paper papers_history {"type":"gcash_history"}; 0 doc payslip {"status":"processing"}; 0.25 loan A; 3 read resend'),
   ('our waiting link, two requests, then not enough', '0 paper papers_history {"type":"gcash_history"}; 0 paper papers_payslips {"status":"processing"}; 0.25 loan A; 2 loan B; 3 read resend'),
@@ -192,6 +199,7 @@ select count(sim.add('A funded anyway, B 5 h later, silence, ' || k.k, k.ev || '
 create function sim.u(p_s int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0001-' || lpad(p_s::text, 12, '0'))::uuid $$;
 create function sim.l(p_s int, p_loan text) returns uuid language sql immutable as $$ select ('00000000-0000-0000-000' || case p_loan when 'A' then '2' else '3' end || '-' || lpad(p_s::text, 12, '0'))::uuid $$;
 insert into public.users (id) select sim.u(s) from sim.people;
+insert into auth.users (id) select sim.u(s) from sim.people;
 insert into public.admin_users (user_id, display_name, active) values (sim.u(0), 'Emma', true);
 -- Which of their links: the rule's, a team member's, or the newest.
 create function sim.link(p_s int, p_who text) returns uuid language sql as $$
@@ -224,6 +232,12 @@ begin
       values (v, case when e.what = 'doc' then nullif(e.a, '-') else e.b->>'type' end, coalesce(e.b->>'status', 'done'), e.b->>'verdict', e.b->>'resend_reason', coalesce(e.b->'metrics', '{}'),
         jsonb_build_object('period_start', now()::date - coalesce((e.b->>'days')::int, 45), 'period_end', now()::date), e.b->>'note', case when e.b ? 'status' then null else now() end) returning id into d;
       if e.what = 'paper' then insert into public.paper_sends (doc_id, user_id, paper) values (d, v, e.a); end if;
+    when 'web' then   -- moodeng.app/send/<token> (20261216190000_send_links): the real functions
+      declare t text := app_private.send_link_for(v, e.a, 'app');
+      begin
+        insert into storage.objects (bucket_id, name) values ('income-docs', v || '/link-' || t || '/1.jpg');
+        perform public.submit_send_link(t, jsonb_build_array(jsonb_build_object('path', v || '/link-' || t || '/1.jpg', 'name', '1.jpg')));
+      end;
     when 'read' then update public.income_documents set status = 'done', doc_type = coalesce(doc_type, 'payslip'), verdict = e.a, metrics = coalesce(e.b->'metrics', metrics), analyzed_at = now() where id = sim.doc(e.s);
     when 'decline', 'approve', 'auto_approve' then
       update public.income_documents set decision = case e.what when 'decline' then 'declined' else 'approved' end, decided_at = now(), decided_by = case e.what when 'auto_approve' then 'auto (AI lend)' else 'Emma' end where id = sim.doc(e.s);

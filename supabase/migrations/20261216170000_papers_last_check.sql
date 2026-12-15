@@ -1,10 +1,11 @@
 -- Papers before a loan request: the last check (2026-12-16). Eleven gaps a review found, all in functions that are live.
 --
---  1. The proof guard stopped its clock for ANY paper sent outside the link. Now a request is removed only when everything
---     they sent has been judged AND the papers rule still misses an asked paper. The 4 / 20 / 24 hours are about exactly
---     that paper and count from the last thing that happened: the ask, "Ask again", a paper added to the ask, their last
---     send, our read or decision of it, or (once) the moment this file went live. Anything still undecided by us, or
---     everything in: the clock is stopped, as before.
+--  1. The proof guard: once ANYTHING came in since the ask, on any way in, it does nothing towards the borrower (no reminder,
+--     no removal). It did that before for most ways in; now also for a video, the statement step, a bill, GScore or rent
+--     photo, another link, and a person's Approve. The team hears once a day what our system cannot find, as its view.
+--     Only a first ask, or a person's decline or "Ask again", starts the 4 / 20 / 24 hours; the system changing its own
+--     mind asks once and never removes. Only a request the guard itself holds is reminded or removed.
+--     "More than 5 at once, none removed" is said once a day.
 --  2. A bill, GScore or rent read that failed on OUR side waits for the team and is not one of the person's tries, until
 --     "Ask again"; the link's papers (the team's page) always show the state and the file of now.
 --  3. Someone who sells: a readable sales record (doc type "other", verdict "needs_review") waits for the team.
@@ -24,10 +25,9 @@
 -- either works with this file, and a new copy works without it.
 -- Safe to run twice. Run it in one transaction (psql -1, or the Supabase migration tool).
 -- ROLLBACK: the replaced functions are listed in section 2 with the old piece of text next to the new one: swap them back;
---   drop trigger papers_after_what_happened on public.loan_sick_answers; drop the functions of sections 1 and 3;
---   the two new columns and the setting papers_last_check_at may stay. proof_guard_rows has a second argument now: create
---   the one of 20261215170000 again and drop this one.
--- Tests: supabase/tests/papers_last_check.sh
+--   drop the triggers papers_after_what_happened (loan_sick_answers) and proof_after_decline (income_documents); drop the
+--   functions of sections 1 and 3; the new columns and the setting proof_guard_many_at may stay.
+-- Tests: supabase/tests/papers_last_check.sh; what goes to the borrower before and after it, side by side: the same with "compare".
 
 set lock_timeout = '5s';
 
@@ -36,6 +36,8 @@ set lock_timeout = '5s';
 alter table public.evidence_card_attempts add column if not exists failed boolean not null default false;
 -- (7) Loans funded anyway on this link before the one in funded_anyway_loan (a second tap must not undo the first).
 alter table public.proof_requests add column if not exists funded_anyway_before uuid[] not null default '{}';
+-- (1) A person declined a paper they sent: the hours of this ask start again here (proof_after_decline).
+alter table public.proof_requests add column if not exists declined_at timestamptz;
 
 -- (7) The team tapped "Fund anyway" for this loan: its papers are never asked again.
 create or replace function app_private.loan_funded_anyway(p_user uuid, p_loan uuid)
@@ -192,7 +194,8 @@ begin
       -- person said no, and when a paper was added; (7) not one funded anyway
       (10, 'app_private.proof_guard_rows(timestamptz)',
        E'           greatest(a.asked_at, l.created_at) as anchor\n',
-       E'           greatest(a.asked_at, l.created_at, l.on_hold_since, case when a.review = ''ask_again'' then a.reviewed_at end, a.declined_at,\n'
+       E'           greatest(a.created_at, case when a.review = ''ask_again'' then a.reviewed_at end, a.declined_at) as person_asked_at,\n'
+       || E'           greatest(a.asked_at, l.created_at, l.on_hold_since, case when a.review = ''ask_again'' then a.reviewed_at end, a.declined_at,\n'
        || E'                    (select max((i->>''added_at'')::timestamptz) from jsonb_array_elements(case when jsonb_typeof(a.items) = ''array'' then a.items else ''[]''::jsonb end) i)) as anchor\n'),
       (11, 'app_private.proof_guard_rows(timestamptz)',
        E'      and a.funded_anyway_loan is distinct from l.id\n',
@@ -203,6 +206,9 @@ begin
       (13, 'app_private.proof_guard_rows(timestamptz)',
        E'           app_private.proof_sent_elsewhere(w.user_id, w.asked_at) as elsewhere,\n',
        E'           app_private.proof_came_in(w.id, w.loan_id) as elsewhere,\n'),
+      -- the team hears once a day, also when the link went out again by itself
+      (15, 'app_private.proof_guard_rows(timestamptz)',
+       E'coalesce(w.team_told_at >= w.asked_at and ', E'coalesce(w.team_told_at >= w.person_asked_at and '),
       (14, 'app_private.proof_guard_rows(timestamptz)',
        E'    and not app_private.proof_sent_elsewhere(a.user_id, a.asked_at)\n',
        E'    and not app_private.loan_funded_anyway(a.user_id, l.id)       -- "Fund anyway": never asked about that loan again\n'

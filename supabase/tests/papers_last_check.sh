@@ -43,7 +43,7 @@ more() {
       create table if not exists public.loan_sick_answers (loan_id uuid primary key, user_id uuid, created_at timestamptz not null default now(), who text, severity text, more_costs text, payer text, what_happened text);
       alter table public.messenger_attachments add column if not exists skipped text;
       alter table public.income_documents add column if not exists decided_by text, add column if not exists note text,
-         add column if not exists analyzed_at timestamptz, add column if not exists decided_at timestamptz;"
+         add column if not exists analyzed_at timestamptz, add column if not exists decided_at timestamptz, add column if not exists decision text;"
    { echo 'set check_function_bodies = off;'; cut_fn 20261216094000 app_private.proof_sent_elsewhere; cut_fn 20261216120000 app_private.loan_what_happened; } | run
 }
 papers_db() { # every papers migration as live, checkins=1 also makes public.loan_checkins
@@ -82,7 +82,7 @@ guard_tables() {
       create function app_private.evidence_switch_on(text, uuid) returns boolean language sql as 'select false';
       create table public.pre_screenings (id uuid primary key default gen_random_uuid(), user_id uuid, created_at timestamptz default now(), intake jsonb, draft_intake jsonb, intake_reads jsonb, payslip_month jsonb);
       create schema if not exists private; create function private.current_user_is_admin() returns boolean language sql as 'select false';
-      alter table public.proof_requests add column answers jsonb not null default '{}', add column files jsonb not null default '[]', add column review_note text, add column reviewed_at timestamptz, add column reviewed_by text;
+      alter table public.proof_requests add column answers jsonb not null default '{}', add column files jsonb not null default '[]', add column review_note text, add column reviewed_by text;
       alter table public.loans add column reason text;
       alter table public.users add column income_type text;
       alter table public.borrower_statements add column status text, add column days_covered integer, add column lender_names text[] not null default '{}', add column created_at timestamptz default now(), add column date_from date, add column date_to date;
@@ -107,6 +107,11 @@ compare() {
    for r in "$@"; do for d in ${DBS:-old new release}; do (
       NEW=$([[ $d == new ]] && echo 1 || echo 0); db="papers_cmp_${$}_$d"; createdb "$db"; trap 'dropdb --if-exists --force "$db"' EXIT
       papers_db -v checkins=1; new; { cut_fn 20261106120000 public.review_proof_request; } | run
+      # The website's send links (20261216190000), after our file in "new", before it in "release".
+      run -c "do \$\$ begin create role anon; exception when duplicate_object then null; end \$\$; create table auth.users (id uuid primary key);
+         create schema if not exists extensions; create extension if not exists pgcrypto with schema extensions;
+         create or replace function extensions.gen_random_bytes(int) returns bytea language sql as 'select decode(md5(random()::text), ''hex'')'; alter table public.users add column user_role text;"
+      mig 20261216190000
       local v=(-v db="$d" -v run="$r" -v rule="${r%/*}" -v start="${r#*/} hours" -v steps=${STEPS:-192}); [[ $d == release ]] && v+=(-v release=${RELEASE:-88} -v migration="$(ls $M/20261216170000_*.sql)")
       run "${v[@]}" -f "$t"
       psql -qX -d "$db" -c "\copy sim.log to '$out/$d-${r//\//-}.csv' csv" -c "\copy sim.people to '$out/people.csv' csv" -c "\copy sim.events to '$out/events.csv' csv"

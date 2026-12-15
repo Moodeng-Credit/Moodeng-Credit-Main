@@ -13,10 +13,8 @@ import { sendTelegramMessage } from './telegram.ts';
 //   last_call       the last reminder before the request is removed
 //   remove          the request was removed; the link still works, send it and ask again
 //   remind_funded   they were funded anyway: one reminder to still send it
-//   elsewhere       they sent something on the website or in Messenger, not on the link: only the team is told
-// Half the papers do not stop the clock once we judged them (20261216170000_papers_last_check): `partly` = something came in
-// but an asked paper is still missing; `stopped` with it = someone has to look at what came in first. Then `items` is only what is missing, the hours count from what happened last, and the
-// team hears what is in, what is missing and what our system could not tell (`unsure`).
+//   elsewhere       something came in, on any way in: only the team is told, once a day, with what our system finds of the
+//                   papers (`team_view`). The borrower hears nothing and nothing is removed until a person says no.
 // Rides on kyc-cross-check: {"proof_guard": true} (every 15 min), {"proof_guard": true, "dry": true} (shows what it
 // would do, sends and changes nothing), {"proof_fund_anyway": id} (the team's post when someone funds without it).
 
@@ -38,13 +36,9 @@ export type GuardItem = {
    remove_at: string | null;
    amount: number | string | null;
    tracking_id: string | null;
-   /** Since 20261216170000; a database before that sends none of these. */
-   partly?: boolean | null;
-   /** 'elsewhere': what they sent waits for a person, so there is no reminder and no removal until someone looked. */
-   stopped?: boolean | null;
-   sent_at?: string | null;
-   in?: Array<string | null> | null;
-   unsure?: Array<string | null> | null;
+   /** 'elsewhere': what our system finds of the papers we asked for (20261216170000; an older database sends none). Its
+    *  view only: one upload can hold several papers, so it is never told as a fact, and never to the borrower. */
+   team_view?: { missing?: Array<string | null> | null; in?: Array<string | null> | null; unsure?: Array<string | null> | null } | null;
 };
 
 const money = (n: unknown) => `$${Number(n ?? 0).toFixed(2).replace(/\.00$/, '')}`;
@@ -91,25 +85,13 @@ export const borrowerText = (item: GuardItem): { title: string; body: string } |
 export const teamText = (item: GuardItem, who: string, sent: string[], now = Date.now()) => {
    const hours = Math.max(1, Math.round((now - new Date(item.asked_at).getTime()) / 3600000));
    const asked = `Asked${item.asked_by ? ` by ${item.asked_by}` : ''} ${hours}h ago · ${item.opened_at ? 'they opened it' : 'NOT opened yet'}`;
-   const partly = item.partly === true;
-   const missing = labelsOf(item).join(' · ');
-   const have = words(item.in);
-   const unsure = words(item.unsure);
    const owed = money(item.amount);
    const head = {
-      remind: partly
-         ? `⏳ ${who} sent something, but not everything. Their ${owed} request is off the board until the rest comes.`
-         : `⏳ ${who} has NOT sent their info. Their ${owed} request is off the board until it comes.`,
-      last_call: `⏳ LAST REMINDER: ${who} still has not sent ${partly ? 'everything' : 'their info'} (${owed} request).`,
-      remove: partly
-         ? `🗑 Removed ${who}'s ${owed} request: one or more papers never came.`
-         : `🗑 Removed ${who}'s ${owed} request: they never sent their info.`,
-      remind_funded: `📎 ${who} was funded (${owed}) but still has NOT sent ${partly ? 'everything' : 'their info'}.`,
-      elsewhere: partly
-         ? item.stopped === true
-            ? `📥 ${who} sent something that waits for someone to look. Our system still misses: ${missing}`
-            : `📥 ${who} sent something, but this is STILL MISSING: ${missing}`
-         : `📥 ${who} sent something on the website or in Messenger, not on their proof link. Please check if it's what we asked for.`,
+      remind: `⏳ ${who} has NOT sent their info. Their ${owed} request is off the board until it comes.`,
+      last_call: `⏳ LAST REMINDER: ${who} still has not sent their info (${owed} request).`,
+      remove: `🗑 Removed ${who}'s ${owed} request: they never sent their info.`,
+      remind_funded: `📎 ${who} was funded (${owed}) but still has NOT sent their info.`,
+      elsewhere: `📥 ${who} sent something, but not on their proof link. Please check if it's what we asked for.`,
       review_due: `👀 ${who} sent the info we asked for. Nobody has reviewed it yet.`
    }[item.action];
    const removedBy = item.remove_at ? `Removed on its own on ${clock(item.remove_at, 'Asia/Bangkok')} (Bangkok) if nothing comes.` : '';
@@ -118,30 +100,23 @@ export const teamText = (item: GuardItem, who: string, sent: string[], now = Dat
       last_call: removedBy,
       remove: 'Their link still works: they can send it and ask again.',
       remind_funded: '',
-      // Never an invitation to a blind OK: what is missing, or what to look for, comes before the button.
-      elsewhere: partly && item.stopped !== true
-         ? `We keep reminding them. ${removedBy}\nOnly tap ✅ We have what we need if the missing one is in Messenger: the tap puts the ${owed} request back on the board without it.`
-         : `Their ${owed} request stays off the board. ${partly ? 'No reminder goes out and nothing is removed until someone has looked. ' : ''}Open what they sent and look for each thing above first. All there: ✅ We have what we need. Something missing: ↩️ Ask again.`,
+      // Never an invitation to a blind OK: what to look for comes before the button.
+      elsewhere: `Their ${owed} request stays off the board. No reminder goes out and nothing is removed until someone has looked. Open what they sent and look for each thing above first. All there: ✅ We have what we need. Something missing: ↩️ Ask again.`,
       review_due: `Their ${owed} request stays off the board until you tap ✅ Looks good or ↩️ Ask again.`
    }[item.action];
    // "Sent" is all we know: Facebook can still drop a Messenger message without telling us.
    const told = item.action === 'elsewhere' || item.action === 'review_due' ? '' : sent.length ? `Borrower messaged on: ${sent.join(', ')}` : '⚠️ Could NOT reach the borrower on any channel. Message them by hand.';
-   // Sent on the link, or another way and all in: "we asked for", not "missing".
-   // What our system cannot judge has its own line below.
-   const askedFor = [...new Set([...labelsOf(item), ...have])].filter((l) => !unsure.includes(l)).join(' · ');
-   const forTeam = item.action === 'elsewhere' || item.action === 'review_due';
-   const wants = !forTeam ? `Missing: ${missing}` : partly || !askedFor ? '' : `We asked for: ${askedFor}`;
-   return [
-      head,
-      wants,
+   const missing = words(item.team_view?.missing);
+   const have = words(item.team_view?.in);
+   const unsure = words(item.team_view?.unsure);
+   const seen = [
+      missing.length ? `Our system can't find: ${missing.join(' · ')}. One upload can hold several papers, so please check.` : '',
       have.length ? `In, or waiting for you to check: ${have.join(' · ')}` : '',
-      unsure.length ? `Our system can't tell if this came, please look: ${unsure.join(' · ')}` : '',
-      item.sent_at ? `${asked} · last sent something ${Math.max(1, Math.round((now - new Date(item.sent_at).getTime()) / 3600000))}h ago` : asked,
-      told,
-      next
-   ]
-      .filter(Boolean)
-      .join('\n');
+      unsure.length ? `Our system can't tell if this came, please look: ${unsure.join(' · ')}` : ''
+   ].filter(Boolean);
+   const labels = labelsOf(item).join(' · ');
+   const wants = item.action === 'elsewhere' && seen.length ? seen : [`${item.action === 'elsewhere' || item.action === 'review_due' ? 'We asked for' : 'Missing'}: ${labels}`];
+   return [head, ...wants, asked, told, next].filter(Boolean).join('\n');
 };
 
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

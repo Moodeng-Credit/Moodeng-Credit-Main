@@ -224,19 +224,17 @@ export async function getLoanRiskVerdict(loanId: string, fresh = false): Promise
 /** Info the team asked this borrower for (proof link) that isn't settled yet. Read live, right before funding. */
 export interface ProofAsk {
    state: 'open' | 'submitted';
-   /** What we asked for; once something came in, only what is still missing. */
+   /** What we asked for. */
    labels: string[];
-   /** Asked for, and already in or waiting for the team (an older database sends none). */
-   in?: string[];
-   /** Asked for, but our system cannot tell if it came (a question of the team's own): a person looks. */
-   unsure?: string[];
+   /** What our system finds of those papers (an older database sends none). Its view, not a fact: one upload can hold several. */
+   team_view?: { missing?: string[]; in?: string[]; unsure?: string[] } | null;
    asked_by: string | null;
    asked_at: string;
    opened_at: string | null;
    submitted_at: string | null;
    /** When the request is removed on its own (null = it won't be). */
    remove_at: string | null;
-   /** Something came in another way (documents page, Messenger) and nobody checked it yet. */
+   /** Something came in since, on any way in, and nobody checked it yet: the request is not removed until someone does. */
    elsewhere?: boolean;
    fund_anyway: { reason: string; by: string | null; at: string } | null;
 }
