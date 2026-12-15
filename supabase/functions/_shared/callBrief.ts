@@ -1,7 +1,7 @@
 import { withToday } from './aiToday.ts';
 import { loadIncomeDefinitions, withTeamIncomeDefinitions } from './incomeDefinitions.ts';
 // Call brief: everything we already know about a borrower, boiled down for the host to read back in the
-// first minute of the call ("So you're an admin assistant in Binangonan, paid end of month — right?")
+// first minute of the call ("So you're an admin assistant, paid end of month — right?")
 // instead of reading the whole profile. Made once per person on demand and saved (call_briefs); the
 // host can ask for a fresh one. It is a reading aid, never a decision: nothing approves or rejects from it.
 
@@ -28,10 +28,10 @@ From the data, write what the host should say in the first minute to confirm it,
 
 Rules:
 - Use ONLY facts in the data. Never guess or fill gaps. If something is missing, put a question about it in "ask" instead.
-- "say_back": 4 to 7 short sentences, each one a fact to confirm, each ending in a check like "— is that right?" or "right?". Start with who they are (name, age, family, where they live), then work and pay, then payday, then what the loan is for. Plain spoken English, short words, no jargon. Turn income bands into words ("around $400 to $700 a month"). Money they gave in pesos or rupiah stays in that currency.
+- "say_back": 4 to 7 short sentences, each one a fact to confirm, each ending in a check like "— is that right?" or "right?". Start with who they are (name, then age, family and where they live, each only if the data states it), then work and pay, then payday, then what the loan is for. Plain spoken English, short words, no jargon. Turn income bands into words ("around $400 to $700 a month"). Money they gave in pesos or rupiah stays in that currency.
 - "ask": 2 to 4 questions for what is missing, vague, or where two sources disagree (say which two).
 - "watch": 0 to 3 short notes only the host sees: flags the AI graders or the team already raised. Empty if none.
-- "headline": one line, like "Admin assistant, 36, two kids, Binangonan — wants help with bills".
+- "headline": only their job and what the loan is for, in the form: <their job> — wants help with <what for>. No age, family or place in it: we add those ourselves from their profile.
 - Do not mention scores, AI, verdicts or internal labels in "say_back" or "ask".
 
 Reply with JSON only: {"headline": "", "say_back": [], "ask": [], "watch": []}`;
@@ -48,6 +48,8 @@ const filled = (v: unknown) => v !== null && v !== undefined && v !== '' && !(Ar
  */
 export const missingProfileFacts = (u: BriefUser): string[] =>
    [
+      ['age', filled(u.about_age)],
+      ['kids or family', filled(u.about_kids)],
       ['job', filled(u.profession) || filled(u.income_description)],
       ['pay (how much they earn)', filled(u.monthly_income)],
       ['payday', filled(u.payday_days) || filled(u.payday_type) || filled(u.payday_start)],
@@ -73,6 +75,24 @@ export const emptyProfileBrief = (u: BriefUser, hasOtherSources: boolean): CallB
       ask: ['What is your job, and how long have you been there?', 'How much do you take home a month, and when is payday?', 'Where do you live?', 'What is the loan for?'],
       watch: ['Nothing is filled in on this account. Check if they have another account with us.']
    };
+};
+
+/**
+ * The AI writes "<job> — wants help with <what>"; age, kids and town come from the profile, by code. The prompt used
+ * to show a sample line ("…, 36, two kids, <a town>"), and three people who never told us any of it got exactly that
+ * in their headline, one of them asked on the call to explain the made-up town (2026-12-15). Pure.
+ */
+export const headlineWithFacts = (headline: string, u: BriefUser): string => {
+   const kids = Number(u.about_kids);
+   const facts = [
+      filled(u.about_age) ? String(u.about_age) : null,
+      filled(u.about_kids) && Number.isFinite(kids) ? (kids === 0 ? 'no kids' : kids === 1 ? '1 kid' : `${kids} kids`) : null,
+      typeof u.location === 'string' && u.location.trim() ? u.location.trim() : null
+   ].filter(Boolean);
+   const clean = headline.trim();
+   if (!facts.length || !clean) return clean;
+   const cut = clean.indexOf(' — ');
+   return cut < 0 ? `${clean} (${facts.join(', ')})` : `${clean.slice(0, cut)}, ${facts.join(', ')}${clean.slice(cut)}`;
 };
 
 const strings = (value: unknown, max: number): string[] =>
@@ -230,7 +250,7 @@ export const makeCallBrief = async (svc: SupabaseClient, userId: string): Promis
    const body = await res.json();
    const parsed = JSON.parse(body?.choices?.[0]?.message?.content ?? '{}') as Record<string, unknown>;
    const brief: CallBrief = {
-      headline: typeof parsed.headline === 'string' ? parsed.headline.trim().slice(0, 200) : '',
+      headline: typeof parsed.headline === 'string' ? headlineWithFacts(parsed.headline, userRes.data as BriefUser).slice(0, 200) : '',
       say_back: strings(parsed.say_back, 7),
       ask: strings(parsed.ask, 4),
       watch: strings(parsed.watch, 3)
