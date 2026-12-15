@@ -1568,7 +1568,10 @@ export const reconcilePayslip = (p: Payslip): Payslip => {
 // A payslip whose numbers didn't add up gets one more, payslip-only read before anyone calls it edited.
 export const PAYSLIP_RECHECK_NOTE = `
 
-SECOND LOOK AT THIS PAYSLIP: on the first read gross pay − deductions did not equal net pay. Usually a deductions block was missed (an "Other Deductions" or "Loan Deductions" column beside or under the government one), or an Earnings row like Tardy/Late/Absent is a minus. Read the payslip's money again, slowly: gross pay, EVERY deductions block with its subtotal in deduction_sections, total_deductions = all of them, and net pay. Copy only what is printed. transactions can be empty.`;
+SECOND LOOK AT THIS PAYSLIP: on the first read gross pay − deductions did not equal net pay. Usually a deductions block was missed (an "Other Deductions" or "Loan Deductions" column beside or under the government one), or an Earnings row like Tardy/Late/Absent is a minus, or the tax is printed under its own heading ("TAXES", "TOTAL TAXES", "Withholding Tax") and is not part of the printed TOTAL DEDUCTIONS. Read the payslip's money again, slowly: gross pay, EVERY deductions block with its subtotal in deduction_sections, total_deductions = all of them, and net pay.
+- Tax under its own heading is its own entry in deduction_sections, {"label": "TAXES", "amount": this period's tax}, never counted under "before tax" or "after tax" (those are deductions taken before or after tax is worked out, not the tax). Keep a printed minus ("-1,234.56" is a tax refund: amount -1234.56). Take the Current column, never YTD or BALANCE.
+- If a summary row repeats the totals ("GROSS TO NET": total gross, total taxes, total deductions, net pay), read that row and the net pay digit by digit.
+Copy only what is printed: never change a number to make it add up; if it doesn't add up as printed, leave it so. transactions can be empty.`;
 
 /**
  * The recheck's payslip replaces the first one only if it adds up and reads the same net pay (so a
