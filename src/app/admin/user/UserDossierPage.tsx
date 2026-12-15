@@ -1424,12 +1424,12 @@ function DossierBody({ userId }: { userId: string }) {
          </div>
          <Journey d={d} />
          <div className="grid gap-5 xl:grid-cols-2">
-            <div className="min-w-0 space-y-5">
+            <div className="min-w-0 space-y-5 break-words">
                <Loans loans={d.loans} />
                <TeamSummaries d={d} />
                <Call d={d} />
             </div>
-            <div className="min-w-0 space-y-5">
+            <div className="min-w-0 space-y-5 break-words">
                <Identity d={d} media={media} mediaError={mediaError} />
                <Income d={d} onChanged={() => void load()} />
                <Approval d={d} />

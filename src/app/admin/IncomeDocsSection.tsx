@@ -329,7 +329,7 @@ export default function IncomeDocsSection({
                            {doc.checks.map((c) => (
                               <li
                                  key={c.key}
-                                 className="rounded-lg bg-white/5 px-3 py-1.5 text-sm text-[#e8e0f2]"
+                                 className="rounded-lg bg-white/5 px-3 py-1.5 [overflow-wrap:anywhere] text-sm text-[#e8e0f2]"
                                  title={c.notes.join('\n')}
                               >
                                  {CHECK_ICON[c.status]} <b>{c.label}</b>
@@ -349,9 +349,9 @@ export default function IncomeDocsSection({
                         </p>
                      ) : null}
                      {doc.status === 'done' && doc.memo ? (
-                        <p className="mt-3 whitespace-pre-line text-[15px] leading-6 text-[#e8e0f2]">{doc.memo}</p>
+                        <p className="mt-3 whitespace-pre-line [overflow-wrap:anywhere] text-[15px] leading-6 text-[#e8e0f2]">{doc.memo}</p>
                      ) : (
-                        <p className="mt-3 text-sm font-bold text-[#cfc6dd]">
+                        <p className="mt-3 [overflow-wrap:anywhere] text-sm font-bold text-[#cfc6dd]">
                            {doc.status === 'failed' ? `⚠️ ${doc.error}` : STATUS_LINE[doc.status]}
                         </p>
                      )}
