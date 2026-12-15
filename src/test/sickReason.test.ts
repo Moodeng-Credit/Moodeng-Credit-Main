@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { SickAnswersView } from '@/components/funding/SickAnswersPanel';
 
 import { filipinoScreenTranslations } from '@/i18n/screenTranslations';
+import { isHealthAnswerUrl } from '@/lib/analytics/replayMasking';
 import {
    clearSickAnswers,
    keepSickAnswers,
@@ -19,6 +20,7 @@ import {
    sickLevel,
    sickTitle
 } from '@/lib/sickReason';
+import SickStep from '@/views/dashboard/components/SickStep';
 
 import * as server from '../../supabase/functions/_shared/sickReason';
 
@@ -121,6 +123,23 @@ describe('what the team sees', () => {
       expect(view({ reason: 'Medicine for my mother', answers: bad })).toContain('Big cost still ahead');
       expect(view({ reason: 'Medicine for my mother', answers: null })).toContain('No answers');
       expect(view({ reason: 'Groceries', answers: null })).toBe('');
+   });
+});
+
+describe('never in a session recording', () => {
+   it('the calls that carry the answers are dropped, others are not', () => {
+      const base = 'https://x.supabase.co/rest/v1/rpc/';
+      for (const fn of ['save_loan_sick_answers', 'admin_loan_sick_answers', 'admin_borrower_tier_panel'])
+         expect(isHealthAnswerUrl(base + fn)).toBe(true);
+      expect(isHealthAnswerUrl(base + 'why_now_card_info')).toBe(false);
+   });
+   it('the question card and the Fund box are blocked in both recorders', () => {
+      const card = renderToStaticMarkup(createElement(SickStep, { onDone: () => undefined, onBack: () => undefined }));
+      const box = renderToStaticMarkup(createElement(SickAnswersView, { info: { reason: 'Medicine', answers: bad } }));
+      for (const html of [card, box]) {
+         expect(html).toMatch(/^<div[^>]*ph-no-capture/);
+         expect(html).toMatch(/^<div[^>]*data-clarity-mask="True"/);
+      }
    });
 });
 
