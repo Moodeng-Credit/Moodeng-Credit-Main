@@ -27,7 +27,8 @@ export type HouseholdLink = {
    requested: number;
    applying: boolean;
 };
-export type Household = { said: string | null; self: boolean; links: HouseholdLink[] };
+/** started = they began the pre-screening; an empty extra account has not. */
+export type Household = { said: string | null; self: boolean; started: boolean; links: HouseholdLink[] };
 
 /** Null when it can't be read: the messages go out without the line. Never throws. */
 export const loadHousehold = async (svc: Svc, userId: string | null | undefined): Promise<Household | null> => {
@@ -36,7 +37,7 @@ export const loadHousehold = async (svc: Svc, userId: string | null | undefined)
       const { data, error } = await svc.rpc('household_links', { p_user: userId });
       if (error) throw new Error(error.message);
       const h = data as Partial<Household> | null;
-      return { said: h?.said ?? null, self: Boolean(h?.self), links: Array.isArray(h?.links) ? h.links : [] };
+      return { said: h?.said ?? null, self: Boolean(h?.self), started: Boolean(h?.started), links: Array.isArray(h?.links) ? h.links : [] };
    } catch (err) {
       console.error('household links not read', userId, err instanceof Error ? err.message : err);
       return null;
@@ -98,9 +99,12 @@ export const householdRequestLines = (h: Household | null, shown: string[] = [])
          .map(householdLine)
    );
 
-/** What the admin chat hears about a new account: anyone they named, or who named them, and current borrowers. Pure. */
+/**
+ * What the admin chat hears about a new account: anyone they named, or who named them, and current borrowers. An empty
+ * account that named nobody is left out until they start the questions. Pure.
+ */
 export const householdNews = (h: Household | null): { key: string; line: string }[] => {
-   if (!h) return [];
+   if (!h || (!h.started && (!h.said || h.self))) return [];
    const name = unmatched(h);
    return [
       ...(name ? [{ key: `said:${name.toLowerCase()}`, line: unmatchedLine(name) }] : []),
@@ -129,7 +133,7 @@ export const tellHousehold = async (
       const lines = capped(fresh.map((n) => n.line));
       if (opts.dry) return { user: who, lines };
       await opts.send(
-         [`🏠 New account ${who} shares a home with someone on Moodeng:`, ...lines.map((l) => `• ${l.replace(/^🏠 /u, '')}`), '', `Just so you know, nothing was held. Admin: https://moodeng.app/admin?user=${u.id}`].join('\n')
+         [`🏠 Same home check: new account ${who}`, ...lines.map((l) => `• ${l.replace(/^🏠 /u, '')}`), '', `Just so you know, nothing was held. Admin: https://moodeng.app/admin?user=${u.id}`].join('\n')
       );
       const { error: markError } = await svc.from('household_alerts').upsert(fresh.map((n) => ({ user_id: u.id, other_key: n.key })));
       if (markError) console.error('household alert not marked', u.id, markError.message);

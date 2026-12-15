@@ -2,9 +2,10 @@
 -- sign-up and was on the same home internet, and nobody was told because the housemate was in good standing (the
 -- linked sweep only speaks up about bad or still-new borrowers). Informs only: holds and rejects nobody.
 --
--- household_links(user) = { said, self, links: [...] }
+-- household_links(user) = { said, self, started, links: [...] }
 --   said   what they typed in "Anyone you live with already on Moodeng?" (users.household_declared_who)
---   self   they typed their own name (it happens a lot): not a housemate
+--   self   they typed their own name (it happens a lot), in any word order: not a housemate
+--   started  they have begun the pre-screening (an empty extra account has not)
 --   links  other accounts in the home. i_said = they named that account, they_said = that account named them,
 --          via = linked_accounts (same home internet, device...), same_name = same name as them (maybe a 2nd account).
 -- A typed name only counts as an account when it is exactly the name / Facebook name / username of ONE account, or
@@ -30,7 +31,15 @@ as $$
      where u.id = p_user
         or (not coalesce(u.is_test, false) and u.user_role::text is distinct from 'lender')
   ),
-  me as (select * from people where id = p_user),
+  me as (
+    select p.*,
+           coalesce(p.said = any (p.names), false)
+           -- two or more words, every one of them in their own names: "Person New" for New Person
+           or coalesce((select count(*) >= 2 and bool_and(position(w in array_to_string(p.names, ' ')) > 0)
+                          from regexp_split_to_table(lower(btrim(p.household_declared_who)), '[^[:alnum:]]+') w
+                         where p.said is not null and char_length(w) >= 3), false) as self
+      from people p where p.id = p_user
+  ),
   others as (select * from people where id <> p_user),
   linked as (
     select (x ->> 'user_id')::uuid as other,
@@ -41,7 +50,7 @@ as $$
   i_said as (
     select o.id as other, count(*) over () as n
       from me join others o on me.said = any (o.names)
-     where char_length(me.said) >= 5 and not (me.said = any (me.names))
+     where char_length(me.said) >= 5 and not me.self
   ),
   they_said as (
     select o.id as other,
@@ -97,7 +106,8 @@ as $$
   )
   select jsonb_build_object(
     'said', (select nullif(btrim(me.household_declared_who), '') from me where me.household_declared),
-    'self', coalesce((select me.said = any (me.names) from me), false),
+    'self', coalesce((select me.self from me), false),
+    'started', exists (select 1 from public.pre_screenings ps where ps.user_id = p_user),
     'links', coalesce((
       select jsonb_agg(jsonb_build_object(
                'user_id', f.id, 'username', f.username, 'status', f.status, 'via', to_jsonb(f.via), 'bad', f.bad,

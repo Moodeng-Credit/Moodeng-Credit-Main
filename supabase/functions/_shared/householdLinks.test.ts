@@ -21,7 +21,7 @@ const link = (o: Partial<HouseholdLink> = {}): HouseholdLink => ({
    applying: false,
    ...o
 });
-const home = (links: HouseholdLink[], o: Partial<Household> = {}): Household => ({ said: null, self: false, links, ...o });
+const home = (links: HouseholdLink[], o: Partial<Household> = {}): Household => ({ said: null, self: false, started: true, links, ...o });
 
 Deno.test('line: said so, linked, with an open loan', () => {
    assertEquals(
@@ -57,6 +57,9 @@ Deno.test('request card: only people borrowing, asking or applying, and not twic
 
 Deno.test('admin chat: current borrowers and named people, not empty accounts', () => {
    assertEquals(householdNews(home([link({ user_id: 'empty' }), link({ user_id: 'borrower', funded: 1 }), link({ user_id: 'named', i_said: true })], { said: 'x' })).map((n) => n.key), ['borrower', 'named']);
+   assertEquals(householdNews(home([link({ funded: 1 })], { started: false })), []);
+   assertEquals(householdNews(home([link({ funded: 1 })], { started: false, said: 'me', self: true })), []);
+   assertEquals(householdNews(home([link({ funded: 1, i_said: true })], { started: false, said: 'first' })).length, 1);
    assertEquals(householdNews(home([], { said: 'Some Body' })).map((n) => n.key), ['said:some body']);
 });
 
@@ -88,7 +91,7 @@ Deno.test('tell: once per housemate; dry sends and marks nothing; a failed send 
    const live = fakeSvc(h);
    await tellHousehold(live, person, { send });
    assertEquals(live.marked, ['aaaaaaaa-1']);
-   assertStringIncludes(sent[0], '🏠 New account @newone');
+   assertStringIncludes(sent[0], 'new account @newone');
 
    assertEquals(await tellHousehold(fakeSvc(h, ['aaaaaaaa-1']), person, { send }), null);
    assertEquals(sent.length, 1);

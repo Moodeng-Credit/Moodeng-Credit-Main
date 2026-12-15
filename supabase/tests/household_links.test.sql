@@ -30,6 +30,14 @@ select pg_temp.ck('what they typed is kept', public.household_links(pg_temp.u(1)
 rollback to s;
 update public.users set household_declared = true, household_declared_who = 'new person' where id = pg_temp.u(1);
 select pg_temp.ck('own name is nobody', pg_temp.home(1) || (public.household_links(pg_temp.u(1)) ->> 'self'), 'true');
+update public.users set household_declared_who = 'person  NEW' where id = pg_temp.u(1);
+select pg_temp.ck('own name, other order', public.household_links(pg_temp.u(1)) ->> 'self', 'true');
+update public.users set household_declared_who = 'Other Person' where id = pg_temp.u(1);
+select pg_temp.ck('same surname is not them', public.household_links(pg_temp.u(1)) ->> 'self', 'false');
+update public.users set household_declared_who = 'person' where id = pg_temp.u(1);
+select pg_temp.ck('one word is not enough', public.household_links(pg_temp.u(1)) ->> 'self', 'false');
+select pg_temp.ck('empty account', public.household_links(pg_temp.u(1)) ->> 'started', 'false');
+update public.users set household_declared_who = 'new person' where id = pg_temp.u(1);
 update public.users set display_name = 'New Person' where id = pg_temp.u(3);
 insert into public.links values (pg_temp.u(1), pg_temp.u(3), 'same home internet');
 select pg_temp.ck('own name, linked twin: a second account, not a housemate', pg_temp.home(1), '03 sv');
