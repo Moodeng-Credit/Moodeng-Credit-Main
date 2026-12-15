@@ -147,6 +147,12 @@ test('Gemini too slow for its turn, Claude too: the read is Gemini’s alone, wi
    assertEquals([r.read?.lines, r.read?.unchecked, r.claude.length], [READ.lines, true, 1]);
 });
 
+test('Gemini busy once, then Claude hangs: the next step tries Gemini again', async () => {
+   const hang = (signal?: AbortSignal | null) => new Promise<Response>((_ok, no) => signal?.addEventListener('abort', () => no(signal.reason)));
+   const r = await run({ key: 'k', forMs: 13_000, gemini: (n, b) => (n === 1 ? down() : gemini(answerFor(b))), claude: (_n, _b, s) => hang(s) });
+   assertEquals([r.read?.lines, r.read?.by, r.claude.length], [READ.lines, undefined, 1]);
+});
+
 test('an empty copy is not "nothing wrong"', async () => {
    const r = await run({ gemini: (_n, b) => (b.includes('You copy numbers from documents') ? new Response('{}') : gemini(READ)) });
    assertEquals([r.read?.unchecked, r.read?.worry], [true, 'some']);

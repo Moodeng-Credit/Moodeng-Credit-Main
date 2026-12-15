@@ -218,6 +218,7 @@ export const sameBank = (a: string | null, b: string | null) => {
    return x.length > 1 && y.length > 1 && (x.includes(y) || y.includes(x));
 };
 
+export const MAYBE_UNREAD = "It may be in a file that wasn't read";
 /**
  * Did each payslip's net pay reach an account we can see? Says "not there" only when a statement of the account the
  * payslip names covers payday; otherwise says which statement is missing. unread = files they sent that were not read:
@@ -266,7 +267,7 @@ export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], tod
          .pop();
       const pays = group.map((m) => `${money(m.p.slip.net_pay as number, m.p.currency)} on ${shortDay(m.payday)}`).join(' and ');
       if (unread.length) {
-         out.push({ tone: 'warn', text: `We can't see yet if the pay landed (${pays}). It may be in a file that wasn't read: ${unread.join(', ')}. Open that first.` });
+         out.push({ tone: 'warn', text: `We can't see yet if the pay landed (${pays}). ${MAYBE_UNREAD}: ${unread.join(', ')}. Open that first.` });
          continue;
       }
       const last = addDays(group[group.length - 1].payday, 7);

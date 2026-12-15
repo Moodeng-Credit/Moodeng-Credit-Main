@@ -1,7 +1,7 @@
 // Made-up rows only.
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { NOT_ADDED_UP } from './callFollowups.ts';
+import { checkedLess, NOT_ADDED_UP } from './callFollowups.ts';
 import { unreadLinks } from './checkRefresh.ts';
 import { recheckProof } from './proofRequests.ts';
 
@@ -55,4 +55,12 @@ Deno.test('a re-read without any sums never replaces one that had some; it does 
    } finally {
       globalThis.fetch = real;
    }
+});
+
+Deno.test('checked less: none now, or a file left out that was in before', () => {
+   const sums = { checks: [{ tone: 'warn' as const, text: 'PHP 1,000 apart' }] };
+   const left = { checks: [{ tone: 'warn' as const, text: 'Not checked: bank.pdf. …' }] };
+   const none = { unchecked: true as const };
+   assertEquals([checkedLess(none, sums), checkedLess(left, sums), checkedLess(none, left)], [true, true, true]);
+   assertEquals([checkedLess(sums, left), checkedLess(left, left), checkedLess(sums, sums), checkedLess(none, none), checkedLess(left, none)], [false, false, false, false, false]);
 });

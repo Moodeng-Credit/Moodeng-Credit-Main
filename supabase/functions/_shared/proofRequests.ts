@@ -1,6 +1,6 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { type FollowupFile, readCallFollowupAnswers, WORRY_ICON } from './callFollowups.ts';
+import { checkedLess, type FollowupFile, type FollowupRead, readCallFollowupAnswers, WORRY_ICON } from './callFollowups.ts';
 import { postDiscord } from './discord.ts';
 import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromRows } from './documentScans.ts';
 import { type Extracted, readIncomeDoc } from './incomeDocs.ts';
@@ -238,10 +238,10 @@ export const recheckProof = async (supabase: SupabaseClient, id: string, opts: {
    );
    if (!read) return { ok: false, error: 'the AI could not read it' };
    if (!opts.dry) {
-      // A read without any of our sums never replaces one that had some.
-      const before = row.ai_read as { at?: string; unchecked?: boolean } | null;
-      const current = !!before?.at && !before.unchecked && !(Date.parse(before.at) < Date.parse(row.submitted_at ?? ''));
-      if (read.unchecked && current) return { ok: false, error: 'the numbers could not be copied, the old read stays' };
+      // A read that checked less never replaces one that checked more.
+      const before = row.ai_read as (Partial<FollowupRead> & { at?: string }) | null;
+      const current = !!before?.at && !(Date.parse(before.at) < Date.parse(row.submitted_at ?? ''));
+      if (before && current && checkedLess(read, before)) return { ok: false, error: 'the numbers could not be copied, the old read stays' };
       const { error } = await supabase.from('proof_requests').update({ ai_read: { ...read, at: new Date().toISOString() } }).eq('id', row.id);
       if (error) return { ok: false, error: error.message };
    }

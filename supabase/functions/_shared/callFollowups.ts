@@ -208,12 +208,13 @@ const askGemini = async (svc: SupabaseClient, system: string, parts: AiPart[], t
 
 /** The AIs of one job. key null = no backup set up: Gemini alone, as before. */
 /** geminiDown: 'refused' = it said no (busy, no credit); 'slow' = it ran out of time. */
-type Readers = { key: string | null; only: boolean; geminiDown: false | 'refused' | 'slow'; geminiAnswered: boolean; backupDown: boolean; last: 'gemini' | 'backup' };
+type Readers = { key: string | null; only: boolean; geminiDown: false | 'refused' | 'slow'; geminiAnswered: boolean; backupAnswered: boolean; backupDown: boolean; last: 'gemini' | 'backup' };
 const readersFor = async (svc: SupabaseClient, backupOnly = false): Promise<Readers> => ({
    key: await backupKey(svc),
    only: backupOnly,
    geminiDown: backupOnly && 'refused',
    geminiAnswered: false,
+   backupAnswered: false,
    backupDown: false,
    last: 'gemini'
 });
@@ -270,13 +271,19 @@ const askAi = async (
    try {
       const out = await askBackup(ai.key, system, parts, maxTokens, until, (input, output) => Object.assign(cost, { input, output }));
       ai.last = 'backup';
+      ai.backupAnswered = true;
       return out;
    } catch (err) {
       const status = errorStatus(err);
       const unusable = backupUnusable(status, errText(err));
-      // Both too slow for this step: the next one is Gemini's alone, with all of its time.
-      if (unusable || (status == null && ai.geminiDown === 'slow' && until - Date.now() < 10_000)) ai.backupDown = true;
+      if (unusable) ai.backupDown = true;
       if (ai.only) throw err;
+      if (status == null && until - Date.now() < 10_000) {
+         // Both too slow for this step: the next one is Gemini's alone, with all of its time.
+         if (ai.geminiDown === 'slow' && !ai.backupAnswered) ai.backupDown = true;
+         // Gemini said no a while ago, and the backup hangs: the next step tries Gemini first again.
+         else if (ai.geminiDown === 'refused') ai.geminiDown = false;
+      }
       console.error(`call followups: backup failed too (${errText(err)})`);
       // A PDF neither can open: the caller asks again without the PDFs.
       if (badFile) throw badFile;
@@ -471,6 +478,11 @@ export type FollowupFile = { item: string; path: string; name: string; mime: str
 
 /** Starts the line that names a file whose numbers couldn't be copied. */
 const LEFT_OUT = 'Not checked: ';
+/** A re-read that checked less than the read we have. Pure. */
+export const checkedLess = (now: Pick<FollowupRead, 'checks' | 'unchecked'>, before: Pick<FollowupRead, 'checks' | 'unchecked'>): boolean => {
+   const leftOut = (r: Pick<FollowupRead, 'checks'>) => !!r.checks?.some((c) => c.text.startsWith(LEFT_OUT));
+   return !before.unchecked && (!!now.unchecked || (leftOut(now) && !leftOut(before)));
+};
 export const NOT_ADDED_UP = 'The numbers were not checked this time: the AI couldn’t copy them. Add them up by hand.';
 
 /**
@@ -650,7 +662,7 @@ export const readCallFollowupAnswers = async (
                if (a.missing) return `- "${it.label}": can't send — "${withoutPasswords((a.text ?? '').slice(0, 300))}"`;
                return `- "${it.label}": ${n} file(s)${a.text ? `, note: "${withoutPasswords(a.text.slice(0, 200))}"` : ''}`;
             }),
-            checksForAi(checks.filter((c) => c.text !== NOT_ADDED_UP && !c.text.startsWith(LEFT_OUT))),
+            checksForAi(checks.filter((c) => c.text !== NOT_ADDED_UP && !c.text.startsWith(LEFT_OUT) && !c.text.includes(MAYBE_UNREAD))),
             alsoNotSent.length ? `FILES YOU DON'T GET (too big, unsupported or unreadable — don't judge them): ${alsoNotSent.join('; ')}` : ''
          ]
             .filter(Boolean)
