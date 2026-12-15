@@ -2,8 +2,25 @@
 // line for the team. Same lists and the same level rule as the app's src/lib/sickReason.ts and the checks in migration
 // 20261215120000_loan_sick_answers.sql (src/test/sickReason.test.ts compares the two copies). Pure.
 
-export type SickAnswers = { who: string; severity: string | null; more_costs: string | null; payer: string | null };
+export type SickAnswers = {
+   what_happened?: string | null;
+   who: string | null;
+   severity: string | null;
+   more_costs: string | null;
+   payer: string | null;
+};
 export type SickLevel = 'low' | 'some' | 'high';
+
+// "What happened?", asked when the reason only says "emergency" (app: WHAT_HAPPENED in src/lib/sickReason.ts).
+export const SICK_WHAT_HAPPENED: Record<string, string> = {
+   sick: 'someone is sick or hurt',
+   accident: 'an accident, or something broke',
+   death: 'a death in the family',
+   income: 'lost work or pay is late',
+   bill: "a bill that can't wait",
+   just_in_case: 'nothing yet, it is just in case',
+   other: 'something else'
+};
 
 export const SICK_WHO: Record<string, string> = {
    me: 'the borrower',
@@ -55,14 +72,23 @@ export const SICK_LEVEL_LABEL: Record<SickLevel, string> = {
 };
 
 /** "🩺 Someone is sick: their parent, in the hospital now · more costs over ₱10,000 · no one else is paying". Pure. */
-export const sickLine = (a: SickAnswers): string => {
+const sickOnlyLine = (a: SickAnswers): string => {
    if (a.who === 'nobody') return '🩺 Their reason mentions illness, but they answered that no one is sick.';
    const bits = [
-      `${SICK_WHO[a.who] ?? a.who}, ${SICK_SEVERITY[a.severity ?? ''] ?? '?'}`,
+      `${SICK_WHO[a.who ?? ''] ?? a.who}, ${SICK_SEVERITY[a.severity ?? ''] ?? '?'}`,
       SICK_COSTS[a.more_costs ?? ''] ?? '?',
       SICK_PAYER[a.payer ?? ''] ?? '?'
    ];
    return `🩺 Someone is sick: ${bits.join(' · ')}\n${SICK_LEVEL_LABEL[sickLevel(a)]}`;
+};
+
+export const sickLine = (a: SickAnswers): string => {
+   const happened = a.what_happened
+      ? `🆘 Their reason only says "emergency". What happened: ${SICK_WHAT_HAPPENED[a.what_happened] ?? a.what_happened}`
+      : null;
+   if (happened && !a.who) return happened;
+   const line = sickOnlyLine(a);
+   return happened ? `${happened}\n${line}` : line;
 };
 
 // deno-lint-ignore no-explicit-any
@@ -78,9 +104,17 @@ const CARD_POLL_MS = 750;
  * action 'sick_answers': the answers as a reply under the request's team card (waits a few seconds for the card's
  * id, then posts a line naming the request instead). Never throws: the request itself is already in.
  */
-export async function sickFollowUp(svc: Svc, loanId: string, deps: SickFollowUpDeps): Promise<{ posted: 'reply' | 'standalone' | null; reason?: string }> {
+export async function sickFollowUp(
+   svc: Svc,
+   loanId: string,
+   deps: SickFollowUpDeps
+): Promise<{ posted: 'reply' | 'standalone' | null; reason?: string }> {
    try {
-      const { data: answers } = await svc.from('loan_sick_answers').select('who, severity, more_costs, payer').eq('loan_id', loanId).maybeSingle();
+      const { data: answers } = await svc
+         .from('loan_sick_answers')
+         .select('what_happened, who, severity, more_costs, payer')
+         .eq('loan_id', loanId)
+         .maybeSingle();
       if (!answers) return { posted: null, reason: 'no answers' };
       const line = sickLine(answers as SickAnswers);
       const readCard = async () => {

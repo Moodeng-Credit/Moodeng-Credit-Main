@@ -23,7 +23,14 @@ export function useSickQuestions(enabled: boolean): boolean {
 
 /** Saves them with the request that was just created; the server posts them under the team card. Quiet on failure. */
 export const saveSickAnswers = async (loanId: string, a: SickAnswers): Promise<boolean> => {
-   const args = { p_loan_id: loanId, p_who: a.who, p_severity: a.severity, p_more_costs: a.more_costs, p_payer: a.payer };
+   const args = {
+      p_loan_id: loanId,
+      p_what_happened: a.what_happened ?? null,
+      p_who: a.who,
+      p_severity: a.severity,
+      p_more_costs: a.more_costs,
+      p_payer: a.payer
+   };
    for (let attempt = 0; attempt < 2; attempt++) {
       try {
          const { error } = await getSupabaseBrowserClient().rpc('save_loan_sick_answers' as never, args as never);
