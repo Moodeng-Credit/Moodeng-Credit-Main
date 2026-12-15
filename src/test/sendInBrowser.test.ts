@@ -13,6 +13,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SendInBrowser } from '@/components/SendInBrowser';
 
 import { PickerHelp } from '@/app/screen/PickerHelp';
+import ProofRequestPage from '@/app/proof/page';
+import { PROOF_PAGE_SAMPLE } from '@/app/proof/sample';
 import SendPage from '@/app/send/page';
 import { parseSendLink } from '@/lib/sendLink';
 
@@ -216,5 +218,31 @@ describe('moodeng.app/send/<token>', () => {
          await act(async () => root.unmount());
          root = createRoot(container);
       }
+   });
+});
+
+describe('moodeng.app/proof/<token> in Facebook’s browser', () => {
+   it('photos blocked on one card: this same link in Chrome, under that card only', async () => {
+      vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+      env.info = ANDROID;
+      await mount(
+         h(
+            MemoryRouter,
+            { initialEntries: ['/proof/tok'] },
+            h(Routes, null, h(Route, { path: '/proof/:token', element: h(ProofRequestPage, { preview: PROOF_PAGE_SAMPLE }) }))
+         )
+      );
+      const adds = Array.from(container.querySelectorAll('button')).filter((b) => /Add photo or PDF|Add more/.test(b.textContent ?? ''));
+      expect(adds.length).toBeGreaterThan(0);
+      expect(container.querySelector('[data-testid=send-in-browser]')).toBeNull();
+      await click(adds[0]);
+      await settle(1700);
+      const cards = container.querySelectorAll('[data-testid=send-in-browser]');
+      expect(cards).toHaveLength(1);
+      expect(cards[0].textContent).toContain('Add them in Chrome. No sign-in needed.');
+      expect(text()).not.toContain('Messenger');
+      await click(button('Open in Chrome'));
+      expect(env.chrome).toEqual([window.location.href]);
+      expect(env.copied).toEqual([window.location.href]);
    });
 });
