@@ -363,3 +363,14 @@ Deno.test('backfill: pages past 1000 rows, runs in batches with a cursor, a list
    assertEquals([r.ok, broken.writes.length], [false, 0]);
    assert(String(r.error).includes('denied'));
 });
+
+Deno.test('a net pay that does not fit its own payslip (a misread) never says "not landed" (salaryFlags rule)', () => {
+   const misread: Extracted = {
+      ...slip('2026-11-16', '2026-11-30', 18000),
+      payslip: { employer: 'Sample Co', gross_pay: 10000, total_deductions: 1000, net_pay: 18000 }
+   };
+   const hs = historiesOf([doc(hist('2026-11-01', '2026-12-12', [['2026-12-01', 9000]]))]);
+   assertEquals(payLandingOf(payslipsOf([doc(misread)]), hs).status, 'unclear');
+   const fits: Extracted = { ...misread, payslip: { employer: 'Sample Co', gross_pay: 10000, total_deductions: 1000, net_pay: 9000 } };
+   assertEquals(payLandingOf(payslipsOf([doc(fits)]), hs).status, 'landed');
+});

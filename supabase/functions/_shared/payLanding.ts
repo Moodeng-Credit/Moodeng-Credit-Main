@@ -1,11 +1,11 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { type Extracted, salaryCheck, slipsOf } from './incomeDocs.ts';
+import { type Extracted, salaryFlags, slipsOf } from './incomeDocs.ts';
 import { HISTORY_MAX_LINES, mergeTransactions } from './intakeHistory.ts';
 import type { Slip } from './payslipMonth.ts';
 
 // Does the pay land? (Emma's list, 2026-12-15, migration 20261215220000_papers_rule.) EVERY payslip we hold against
-// EVERY money history we hold, with the one matcher we already have (incomeDocs.salaryCheck: the payslip's net pay
+// EVERY money history we hold, with the one matcher we already have (incomeDocs.salaryFlags → salaryCheck: the payslip's net pay
 // within 2% from 3 days before the period ends to 10 days after). One row per person in public.pay_landings:
 //   landed       the pay is in a history (date + where)
 //   not_landed   a history covers the payday and the pay is not there. Cash pay is normal here: the papers rule only
@@ -50,7 +50,11 @@ const readable = (e: Partial<Extracted> | null): e is Extracted => !!e && e.read
 export const payslipsOf = (reads: StoredRead[], extraSlips: Slip[] = []): SalaryDoc[] => {
    const out: SalaryDoc[] = [];
    const seen = new Set<string>();
-   const add = (s: Slip, base: Pick<Extracted, 'institution' | 'currency' | 'payslip'> | null) => {
+   const add = (
+      s: Slip,
+      base: Pick<Extracted, 'institution' | 'currency' | 'payslip'> | null,
+      whole: Extracted['payslip'] | null = null
+   ) => {
       const end = dayOf(s.period_end);
       if (!end || !(Number(s.net_pay) > 0)) return;
       const key = `${end}|${Math.round(Number(s.net_pay))}`;
@@ -66,7 +70,9 @@ export const payslipsOf = (reads: StoredRead[], extraSlips: Slip[] = []): Salary
             employer: s.employer ?? base?.payslip?.employer ?? null,
             gross_pay: s.gross_pay ?? null,
             total_deductions: null,
-            net_pay: Number(s.net_pay)
+            net_pay: Number(s.net_pay),
+            // One payslip in the file: its own numbers, so salaryFlags can see a net that doesn't fit it (a misread).
+            ...(whole && Number(whole.net_pay) === Number(s.net_pay) ? whole : {})
          },
          transactions: []
       });
@@ -74,7 +80,8 @@ export const payslipsOf = (reads: StoredRead[], extraSlips: Slip[] = []): Salary
    for (const r of reads) {
       const e = r.extracted;
       if (!readable(e) || e.doc_type !== 'payslip') continue;
-      for (const s of slipsOf(e)) add(s, e);
+      const slips = slipsOf(e);
+      for (const s of slips) add(s, e, slips.length === 1 ? e.payslip : null);
    }
    for (const s of extraSlips) add(s, null);
    return out.sort((a, b) => String(b.period_end).localeCompare(String(a.period_end)));
@@ -157,7 +164,8 @@ export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[]): Lan
    let missed: { slip: SalaryDoc; history: SalaryDoc } | null = null;
    for (const slip of payslips) {
       for (const history of histories) {
-         const f = salaryCheck(slip, history);
+         // salaryFlags, so its rules hold here too: a net pay that doesn't fit its own payslip never says "not landed".
+         const f = salaryFlags(slip, [history])[0] ?? null;
          if (f?.code === 'salary_landed') {
             const net = slip.payslip?.net_pay ?? 0;
             const on = landedDay(f.detail);
