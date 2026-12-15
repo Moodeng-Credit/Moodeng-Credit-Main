@@ -12,6 +12,7 @@ import {
    cardReplyCode,
    type MyPapers,
    paperFixLine,
+   paperOffersCash,
    paperRoute,
    papersCanSend,
    papersPollMs,
@@ -192,5 +193,43 @@ describe('the form is kept through a reload on the papers step', () => {
       saveLoanRequestDraft('u1', draft(false));
       vi.setSystemTime(new Date('2026-12-15T03:00:00Z'));
       expect(loadLoanRequestDraft('u1')).toBeNull();
+   });
+});
+
+describe('papers gaps (20261215250000): the medical bill row and "I’m paid in cash"', () => {
+   it('the medical row keeps id papers_bill, its kind, and its Filipino words', () => {
+      const p = parseMyPapers({
+         on: true,
+         park: true,
+         papers: [
+            {
+               id: 'papers_bill',
+               label: 'The prescription or hospital bill',
+               hint: 'A photo of what this loan will pay for',
+               kind: 'medical',
+               state: 'missing'
+            },
+            { id: 'papers_history', label: 'L', hint: 'H', kind: 'medical', state: 'missing' }
+         ]
+      });
+      expect(p && p.on && p.papers[0]).toMatchObject({ id: 'papers_bill', kind: 'medical' });
+      expect(p && p.on && p.papers[1].kind).toBeUndefined();
+      expect(paperRoute('papers_bill')).toEqual({ kind: 'card', card: 'bill' });
+      expect(paperText('The prescription or hospital bill', 'fil')).toBe('Ang reseta o hospital bill');
+      expect(paperText('A photo of what this loan will pay for', 'fil')).toBe('Photo ng babayaran ng loan na ito');
+   });
+   it('a medical paper that is not one says so in its own words', () => {
+      expect(paperFixLine({ id: 'papers_bill', code: 'wrong_paper', days: null, kind: 'medical' }, 'en')).toBe(
+         'This isn’t a prescription or hospital bill. Send that.'
+      );
+      expect(paperFixLine({ id: 'papers_bill', code: 'wrong_paper', days: null }, 'en')).toBe('This isn’t a bill. Send the bill.');
+   });
+   it('the cash link: the pay row only, only while it needs something', () => {
+      expect(paperOffersCash({ id: 'papers_pay_lands', state: 'missing' })).toBe(true);
+      expect(paperOffersCash({ id: 'papers_pay_lands', state: 'not_enough' })).toBe(true);
+      for (const state of ['reading', 'waiting_team', 'done'] as const)
+         expect(paperOffersCash({ id: 'papers_pay_lands', state })).toBe(false);
+      for (const id of ['papers_history', 'papers_payslips', 'papers_bill', 'papers_gscore'] as const)
+         expect(paperOffersCash({ id, state: 'missing' })).toBe(false);
    });
 });

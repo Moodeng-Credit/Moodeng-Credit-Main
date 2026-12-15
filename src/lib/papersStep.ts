@@ -24,6 +24,8 @@ export type Paper = {
    days: number | null;
    /** locked_pdf: their own send, for the password box. */
    doc: string | null;
+   /** papers_bill for a medical reason: the prescription or hospital bill (read with the medical words). */
+   kind?: 'medical';
 };
 
 /** off: the form is exactly as before (switch off, test account, Indonesia, a pass). park: the proof guard is on. */
@@ -58,7 +60,8 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
          state,
          code: state === 'not_enough' && (CODES as readonly string[]).includes(p.code as string) ? (p.code as PaperCode) : null,
          days: typeof p.days === 'number' && p.days > 0 && p.days < 1000 ? Math.round(p.days) : null,
-         doc: typeof p.doc === 'string' && p.doc ? p.doc : null
+         doc: typeof p.doc === 'string' && p.doc ? p.doc : null,
+         ...(p.id === 'papers_bill' && p.kind === 'medical' ? { kind: 'medical' as const } : {})
       });
    }
    return { on: true, park: r.park === true, papers };
@@ -77,6 +80,10 @@ export function papersCanSend(p: MyPapers | null | undefined): boolean {
    if (!p || !p.on) return true;
    return p.papers.every((x) => x.state === 'done' || (x.state === 'waiting_team' && p.park));
 }
+
+/** "I'm paid in cash" shows on the "Where your pay arrives" row only, while it still needs something from them. Pure. */
+export const paperOffersCash = (p: Pick<Paper, 'id' | 'state'>): boolean =>
+   p.id === 'papers_pay_lands' && (p.state === 'missing' || p.state === 'not_enough');
 
 /** Keep asking the server while something is being read (or its pay landing is being worked out). Pure. */
 export const papersStillReading = (p: MyPapers | null | undefined): boolean =>
@@ -101,6 +108,7 @@ export const PAPERS_COPY = {
       uploading: 'Sending…',
       send: 'Send request',
       cantGet: 'I can’t get this',
+      paidCash: 'I’m paid in cash',
       back: 'Change my request',
       tooMany: 'Too many sends today. Try again tomorrow.',
       sendFailed: 'That didn’t send. Try again.',
@@ -122,6 +130,7 @@ export const PAPERS_COPY = {
       uploading: 'Sine-send…',
       send: 'I-send ang request',
       cantGet: 'Wala akong ganito',
+      paidCash: 'Cash ang sahod ko',
       back: 'Baguhin ang request',
       tooMany: 'Marami ka nang na-send ngayon. Subukan ulit bukas.',
       sendFailed: 'Hindi na-send. Subukan ulit.',
@@ -144,6 +153,8 @@ const FIL_TEXT: Record<string, string> = {
    'Proof of what you earn': 'Patunay ng kinikita mo',
    'Your earnings or payout screen, or your sales records for the month': 'Screen ng kita o payout mo, o sales records mo ngayong buwan',
    'The bill': 'Ang bill',
+   'The prescription or hospital bill': 'Ang reseta o hospital bill',
+   'A photo of what this loan will pay for': 'Photo ng babayaran ng loan na ito',
    'A photo of the bill this loan will pay': 'Photo ng bill na babayaran ng loan na ito',
    'Your GScore': 'Ang GScore mo',
    'A screenshot of the GScore screen in your GCash app': 'Screenshot ng GScore sa GCash app mo',
@@ -154,7 +165,7 @@ const FIL_TEXT: Record<string, string> = {
 export const paperText = (text: string, lang: PapersLanguage): string => (lang === 'fil' ? (FIL_TEXT[text] ?? text) : text);
 
 /** The ONE thing to fix, in plain words, for a paper that was read but is not enough. Pure. */
-export function paperFixLine(paper: Pick<Paper, 'id' | 'code' | 'days'> & { label?: string }, lang: PapersLanguage): string {
+export function paperFixLine(paper: Pick<Paper, 'id' | 'code' | 'days' | 'kind'> & { label?: string }, lang: PapersLanguage): string {
    const fil = lang === 'fil';
    // Sellers and gig workers are asked for "Proof of what you earn", not payslips.
    const earnings = paper.id === 'papers_payslips' && paper.label === 'Proof of what you earn';
@@ -196,6 +207,8 @@ export function paperFixLine(paper: Pick<Paper, 'id' | 'code' | 'days'> & { labe
                : 'This doesn’t show what you earn. Send your earnings or sales.';
          if (paper.id === 'papers_payslips')
             return fil ? 'Hindi ito payslip. I-send ang payslips mo.' : 'This isn’t a payslip. Send your payslips.';
+         if (paper.id === 'papers_bill' && paper.kind === 'medical')
+            return fil ? 'Hindi ito reseta o hospital bill. I-send iyon.' : 'This isn’t a prescription or hospital bill. Send that.';
          if (paper.id === 'papers_bill') return fil ? 'Hindi ito bill. I-send ang bill.' : 'This isn’t a bill. Send the bill.';
          return fil ? 'Hindi ito ang GScore mo. I-send ang screenshot nito.' : 'This isn’t your GScore. Send a screenshot of it.';
       case 'unreadable':

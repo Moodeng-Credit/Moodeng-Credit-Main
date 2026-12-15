@@ -8,6 +8,16 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 //   history, payslips, where the pay arrives → the /documents send (submit_my_paper = submit_income_document + which paper)
 //   the bill, the GScore → the evidence card read (check-loan-input evidence_card_read; its gate opens while papers_rule is on)
 
+/** "I'm paid in cash" on the "Where your pay arrives" row (say_paid_in_cash): true when the server saved it. Never throws. */
+export async function sayPaidInCash(): Promise<boolean> {
+   try {
+      const { data, error } = await getSupabaseBrowserClient().rpc('say_paid_in_cash' as never);
+      return !error && Boolean(data && typeof data === 'object' && (data as { ok?: unknown }).ok === true);
+   } catch {
+      return false;
+   }
+}
+
 /** my_papers(reason) for the signed-in borrower. Null on any error: the request may go out, the backstop checks it. */
 export async function fetchMyPapers(reason: string): Promise<MyPapers | null> {
    try {
@@ -28,7 +38,7 @@ export type PaperSendResult =
 export async function sendPaper(
    id: PaperId,
    files: File[],
-   terms: { amount?: number | null; repay?: number | null } = {}
+   terms: { amount?: number | null; repay?: number | null; medical?: boolean } = {}
 ): Promise<PaperSendResult> {
    const route = paperRoute(id);
    if (route.kind === 'document') {
@@ -43,7 +53,7 @@ export async function sendPaper(
       if (file.size > SEND_MAX_BYTES) return { ok: false, error: 'too_big' };
       const path = await uploadSendFile(route.card, file);
       if (!path) return { ok: false, error: 'failed' };
-      last = await readSendFile(route.card, path);
+      last = await readSendFile(route.card, path, route.card === 'bill' && terms.medical ? { purpose: 'medical' } : {});
       if (last.reason === 'limit') return { ok: false, error: 'limit' };
       if (last.readable) break;
    }

@@ -6,7 +6,7 @@ import posthog from 'posthog-js';
 import { ACCEPT, sendIncomeDocPassword } from '@/app/documents/incomeDocUpload';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { SEND_ACCEPT } from '@/lib/evidence/cardSend';
-import { fetchMyPapers, sendPaper } from '@/lib/papersApi';
+import { fetchMyPapers, sayPaidInCash, sendPaper } from '@/lib/papersApi';
 import {
    cardReplyCode,
    type MyPapers,
@@ -14,6 +14,7 @@ import {
    type PaperCode,
    paperFixLine,
    type PaperId,
+   paperOffersCash,
    paperRoute,
    PAPERS_COPY,
    papersCanSend,
@@ -125,7 +126,7 @@ export default function PapersStep({
       setBusy((b) => ({ ...b, [paper.id]: true }));
       setNotes((n) => ({ ...n, [paper.id]: undefined }));
       track('papers_step_send', { paper: paper.id, files: files.length });
-      const result = await sendPaper(paper.id, files, { amount, repay });
+      const result = await sendPaper(paper.id, files, { amount, repay, medical: paper.kind === 'medical' });
       if (!aliveRef.current) return;
       if (!result.ok) {
          const text =
@@ -158,6 +159,25 @@ export default function PapersStep({
       if (aliveRef.current) setBusy((b) => ({ ...b, [paper.id]: false }));
    };
 
+   // "I'm paid in cash" (where the pay arrives only): the server saves it and that row waits for the team.
+   const paidCash = async (paper: Paper) => {
+      track('papers_step_paid_cash');
+      if (preview) {
+         setPapers((prev) => ({
+            ...prev,
+            papers: prev.papers.map((p) => (p.id === paper.id ? { ...p, state: 'waiting_team' as const } : p))
+         }));
+         return;
+      }
+      setBusy((b) => ({ ...b, [paper.id]: true }));
+      setNotes((n) => ({ ...n, [paper.id]: undefined }));
+      const ok = await sayPaidInCash();
+      if (!aliveRef.current) return;
+      if (!ok) setNotes((n) => ({ ...n, [paper.id]: { kind: 'error', text: copy.sendFailed } }));
+      await refresh();
+      if (aliveRef.current) setBusy((b) => ({ ...b, [paper.id]: false }));
+   };
+
    const canSend = papersCanSend(papers) && !Object.values(busy).some(Boolean);
 
    return (
@@ -179,6 +199,7 @@ export default function PapersStep({
                   onPassword={(value) => setPasswords((p) => ({ ...p, [paper.id]: value }))}
                   onOpenPdf={() => void openPdf(paper)}
                   onPick={(event) => void pick(paper, event)}
+                  onPaidCash={() => void paidCash(paper)}
                />
             ))}
          </ul>
@@ -226,7 +247,8 @@ function PaperRow({
    password,
    onPassword,
    onOpenPdf,
-   onPick
+   onPick,
+   onPaidCash
 }: {
    paper: Paper;
    language: PapersLanguage;
@@ -237,6 +259,7 @@ function PaperRow({
    onPassword: (value: string) => void;
    onOpenPdf: () => void;
    onPick: (event: ChangeEvent<HTMLInputElement>) => void;
+   onPaidCash: () => void;
 }) {
    const copy = PAPERS_COPY[language] ?? PAPERS_COPY.en;
    const done = paper.state === 'done';
@@ -281,7 +304,7 @@ function PaperRow({
                   </p>
                ) : fixCode ? (
                   <p className="text-[14px] font-semibold leading-[19px] text-[#b4540a] dark:text-[#ffb067]" data-testid="paper-fix">
-                     {paperFixLine({ id: paper.id, code: fixCode, days: paper.days, label: paper.label }, language)}
+                     {paperFixLine({ id: paper.id, code: fixCode, days: paper.days, label: paper.label, kind: paper.kind }, language)}
                   </p>
                ) : (
                   <p className="text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">{paperText(paper.hint, language)}</p>
@@ -316,6 +339,16 @@ function PaperRow({
                {paper.state === 'not_enough' ? copy.uploadAgain : copy.upload}
                <input type="file" multiple accept={accept} className="sr-only" onChange={onPick} data-testid={`paper-input-${paper.id}`} />
             </label>
+         ) : null}
+         {canUpload && paperOffersCash(paper) ? (
+            <button
+               type="button"
+               onClick={onPaidCash}
+               className="min-h-[36px] self-center text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]"
+               data-testid="paper-paid-cash"
+            >
+               {copy.paidCash}
+            </button>
          ) : null}
       </li>
    );
