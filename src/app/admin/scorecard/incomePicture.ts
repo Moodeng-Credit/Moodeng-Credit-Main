@@ -125,10 +125,10 @@ export type PictureDoc = {
    answers?: unknown;
 };
 
-const HISTORY_TYPES = new Set(['bank_statement', 'gcash_history', 'maya_history']);
-const PAYROLL = /\b(payroll|salary|sahod|gaji)\b/i;
+export const HISTORY_TYPES = new Set(['bank_statement', 'gcash_history', 'maya_history']);
+export const PAYROLL = /\b(payroll|salary|sahod|gaji)\b/i;
 /** Money in that is borrowed, not earned: a "salary loan" or "salary advance" deposit is not pay (as LOAN_IN in _shared/incomeDocs.ts). */
-const LOAN_IN = /\b(gloan|ggives|gcredit|loan|lending|lender|disbursement|advance)\b/i;
+export const LOAN_IN = /\b(gloan|ggives|gcredit|loan|lending|lender|disbursement|advance)\b/i;
 /** A history under this many days cannot show a pay cycle (15th and 30th). */
 export const HISTORY_ENOUGH_DAYS = 30;
 /** From this share of gross, deductions with no kinds read are worth a question (docs/deductions/UNEXPLAINED.md). */
