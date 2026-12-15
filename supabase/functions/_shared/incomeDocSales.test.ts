@@ -42,7 +42,7 @@ Deno.test('not a seller, not readable, no amounts, or only money out: as before'
 });
 
 /** The whole check with a fake database and a fake AI that answers `reads` in turn. Every automatic approval is ON. */
-const run = async (reads: unknown[], sells: boolean | null, over: { note?: string } = {}) => {
+const run = async (reads: unknown[], sells: boolean | null, over: { note?: string; sameFile?: number } = {}) => {
    const saved: Array<Record<string, unknown>> = [];
    const prompts: string[] = [];
    const rows: Record<string, unknown> = {
@@ -68,7 +68,16 @@ const run = async (reads: unknown[], sells: boolean | null, over: { note?: strin
                   if (table === 'income_documents') saved.push(patch);
                   return chain(table, null);
                };
-            if (k === 'contains' || k === 'overlaps' || k === 'neq' || k === 'delete' || k === 'insert') return () => chain(table, null);
+            // The same file on other accounts: only that look (by file_hashes) finds them.
+            if (k === 'overlaps')
+               return (column: string) => {
+                  const found =
+                     column === 'file_hashes' && over.sameFile
+                        ? Array.from({ length: over.sameFile }, (_, i) => ({ user_id: `other-${i}` }))
+                        : null;
+                  return { neq: () => chain(table, found) };
+               };
+            if (k === 'contains' || k === 'neq' || k === 'delete' || k === 'insert') return () => chain(table, null);
             if (k === 'limit' || k === 'in') return () => chain(table, Array.isArray(data) ? data : null);
             return () => chain(table, data);
          }
@@ -116,6 +125,20 @@ test('end to end, a seller: the notebook the reader can read waits for the team,
    const { last, saved } = await run([notebook], true);
    assertEquals([last?.verdict, last?.status, last?.resend_reason], ['needs_review', 'done', undefined]);
    assert(saved.every((p) => !('decision' in p)));
+});
+
+test('end to end, a seller: the same notebook on another account is a fraud sign for the team, never a plain sales record', async () => {
+   for (const reads of [[notebook], [notProof, notebook]]) {
+      const { last, saved } = await run([...reads], true, { sameFile: 2 });
+      assertEquals([last?.verdict, last?.risk, last?.score], ['needs_review', 'red', null]);
+      assertEquals(
+         (last?.flags as Array<{ code: string }>).map((f) => f.code),
+         ['same_file_other_account']
+      );
+      assert(String(last?.memo).startsWith('🚨 Fraud signs: The exact same file was sent by 2 other account(s).'));
+      assertEquals((last?.checks as Array<{ key: string; status: string }>).find((c) => c.key === 'unique')?.status, 'fail');
+      assert(saved.every((p) => !('decision' in p)));
+   }
 });
 
 test('end to end, a seller: called "not proof" at first, read once more as a sales record, waits for the team', async () => {

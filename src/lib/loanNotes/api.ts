@@ -228,6 +228,8 @@ export interface ProofAsk {
    labels: string[];
    /** Asked for, and already in or waiting for the team (an older database sends none). */
    in?: string[];
+   /** Asked for, but our system cannot tell if it came (a question of the team's own): a person looks. */
+   unsure?: string[];
    asked_by: string | null;
    asked_at: string;
    opened_at: string | null;

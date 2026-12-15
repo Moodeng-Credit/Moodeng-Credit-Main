@@ -4,7 +4,7 @@ import { type PayPaper, payPapersOf } from '@/lib/evidence/payPapers';
 import { isPayLine, parseScanFacts, type ScanRow } from '@/lib/evidence/teamView';
 import { LENDER_SEED, matchGambling, matchLender } from '@/lib/intake/interviewSignals';
 
-import { sameName } from '../../../../supabase/functions/_shared/proofGaps';
+import { namesMatch, sameName } from '../../../../supabase/functions/_shared/proofGaps';
 import { hireDateOf, isCashIn, senderOf } from '../../../../supabase/functions/_shared/scanFacts';
 
 // Answer checks (George 2026-12-15): what the papers on file say about three answers on Emma's list (5 time in the
@@ -107,8 +107,16 @@ const MAX_TEXT = 200;
 /** "Today" for the team: the Bangkok day. */
 const bangkokDay = (now: number) => isoOf(now + 7 * 3_600_000);
 
-/** A name on a paper that is clearly not theirs: no word in common (masked words, "CA***A", say nothing). */
-const othersName = (name: string | null, own: string | null | undefined) => sameName(name?.replace(/\S*[*•]+\S*/g, ' '), own) === false;
+/** Whose paper it must be: the name on their approved ID check, or (none) the words of their profile. */
+export type PaperOwner = { idName: string } | string | null | undefined;
+/**
+ * A name on a paper that is clearly not theirs (masked words, "CA***A", say nothing). Against the ID name: the document
+ * reader's own rule, so a relative with the same surname is somebody else. Against the profile: no word in common.
+ */
+const othersName = (name: string | null, own: PaperOwner) => {
+   const seen = name?.replace(/\S*[*•]+\S*/g, ' ');
+   return own && typeof own === 'object' ? !namesMatch(seen, own.idName) : sameName(seen, own) === false;
+};
 
 /**
  * Every money history whose lines we can look at: income_documents, not declined, readable, in pesos, whose main run of
@@ -116,7 +124,7 @@ const othersName = (name: string | null, own: string | null | undefined) => same
  * every hole of more than 14 days, the longest run says how recent the history is (one misread date cannot make an old
  * one new), and only runs within those 90 days count. Own ones first, longest first. Pure.
  */
-export function historiesToCheck(docs: readonly CheckDoc[] | null | undefined, now: number, ownName?: string | null): History[] {
+export function historiesToCheck(docs: readonly CheckDoc[] | null | undefined, now: number, ownName?: PaperOwner): History[] {
    const today = bangkokDay(now);
    const oldest = isoOf(ms(today) - HISTORY_RECENT_DAYS * DAY);
    const out: History[] = [];
@@ -265,8 +273,8 @@ export type RentInput = {
    paper?: Json | null;
    histories: readonly History[];
    ownName?: string | null;
-   /** Every name a paper of theirs may carry (the verified ID name too). Only for whose paper it is, never for who they pay. */
-   paperName?: string | null;
+   /** Whose paper it must be (the ID name first). Only for that, never for who they pay. */
+   paperName?: PaperOwner;
    now: number;
 };
 
@@ -348,7 +356,7 @@ export function rentCheck(input: RentInput): AnswerCheck | null {
       const printed = num(paper.amount) || null;
       const day = dayOf(paper.dated_on);
       const facts = `(${str(paper.name) ?? 'no name'}, ${day ? `${dayText(day)} ${day.slice(0, 4)}` : 'no date'})`;
-      const another = sameName(str(paper.name), input.paperName ?? input.ownName) === false;
+      const another = othersName(str(paper.name), input.paperName ?? input.ownName);
       const old = day != null && input.now - ms(day) > RENT_PAPER_DAYS * DAY;
       // Nothing that says whose it is or from when: it could be anyone's.
       const bare = !str(paper.name) && !day;
@@ -423,7 +431,7 @@ export type SideInput = {
 };
 
 /** Every payslip on file that is theirs, its several slips apart. */
-const slipsOn = (docs: readonly CheckDoc[] | null | undefined, ownName?: string | null) =>
+const slipsOn = (docs: readonly CheckDoc[] | null | undefined, ownName?: PaperOwner) =>
    (docs ?? []).flatMap((d) => {
       if (d?.doc_type !== 'payslip' || d.decision === 'declined') return [];
       const e = obj(d.extracted);
@@ -438,11 +446,11 @@ const slipsOn = (docs: readonly CheckDoc[] | null | undefined, ownName?: string 
    });
 
 /** Net pay on the payslips on file, each one once (several slips on one send too). Pure. */
-export function payslipNets(docs: readonly CheckDoc[] | null | undefined, ownName?: string | null): number[] {
+export function payslipNets(docs: readonly CheckDoc[] | null | undefined, ownName?: PaperOwner): number[] {
    return [...new Set(slipsOn(docs, ownName).flatMap((s) => (s.net && s.net > 0 ? [s.net] : [])))];
 }
 /** The employers named on the payslips on file, each one once. Pure. */
-export function payslipEmployers(docs: readonly CheckDoc[] | null | undefined, ownName?: string | null): string[] {
+export function payslipEmployers(docs: readonly CheckDoc[] | null | undefined, ownName?: PaperOwner): string[] {
    return [...new Set(slipsOn(docs, ownName).flatMap((s) => (s.employer && employerKey(s.employer) ? [s.employer] : [])))];
 }
 
@@ -620,7 +628,7 @@ export type JobInput = {
    scans?: readonly ScanRow[] | null;
    /** borrower_evidence job_start:paper: a start date printed on a sign-up paper ({date, doc_type, …}). */
    paperRow?: Json | null;
-   ownName?: string | null;
+   ownName?: PaperOwner;
    now: number;
 };
 

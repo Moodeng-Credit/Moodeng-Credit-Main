@@ -515,9 +515,9 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
       try {
          const idName = d?.kyc?.find((k) => k.session_status === 'Approved' && str(k.full_name))?.full_name;
          const ownName = [str(u?.display_name), str(u?.username)].filter(Boolean).join(' ') || null;
-         // Whose paper it is: the name on an approved ID check counts too (a nickname on the profile is not another person).
-         // Not for the money in it: their middle name is a relative's surname.
-         const paperName = [ownName, str(idName)].filter(Boolean).join(' ') || null;
+         // Whose paper it is: the name on an approved ID check decides (a nickname on the profile is not another person, a
+         // relative with their surname is). Not for the money in it: their middle name is a relative's surname.
+         const paperName = str(idName) ? { idName: str(idName)! } : ownName;
          const histories = historiesToCheck(c.docs, c.now, paperName);
          const lc = obj(u?.loan_checkin);
          const saidAt = r.get('jobstart')?.src === 'at sign-up' ? lc?.sign_up_at : lc?.at;

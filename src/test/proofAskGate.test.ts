@@ -74,6 +74,23 @@ describe('Fund popup: info we asked for', () => {
       expect(text).not.toContain('Send money');
    });
 
+   it('a question our system cannot judge is apart from what is missing', async () => {
+      const mixed = { ...open, in: ['Your GScore'], unsure: ['Proof of address'], elsewhere: true };
+      api.getLoanProofAsk.mockResolvedValue({ ...mixed, labels: ['Payslips for the whole month'] });
+      expect(await show()).toContain('Our system can’t tell if this came, please look: Proof of address');
+      expect([...box.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Payslips for the whole month']);
+      act(() => root.unmount());
+      root = createRoot(box);
+      // Nothing of ours is missing: every label comes, and none of them is called missing.
+      api.getLoanProofAsk.mockResolvedValue({ ...mixed, labels: ['Your GScore', 'Proof of address'] });
+      const text = await show();
+      expect(text).toContain('Ana Test sent something. Somebody has to check it first.');
+      expect(text).toContain('please look: Proof of address');
+      expect(text).not.toContain('Still missing');
+      expect(box.querySelectorAll('li')).toHaveLength(0);
+      expect(text).not.toContain('Send money');
+   });
+
    it('all of it came another way: still stopped until someone checks', async () => {
       api.getLoanProofAsk.mockResolvedValue({ ...open, labels: ['Your GScore'], in: ['Your GScore'], elsewhere: true });
       const text = await show();

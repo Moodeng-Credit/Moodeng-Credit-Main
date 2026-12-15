@@ -779,22 +779,26 @@ describe("on Emma's list", () => {
       expect(missingText(c)).toBe(missingText(without));
       expect(without.answers.some((a) => a.check)).toBe(false);
    });
-   it('a nickname on the profile: the name on their approved ID check fits too; only a name on neither is "another name"', () => {
-      const c = (kyc: unknown[] | undefined, holder = 'Carla Demo') => {
+   it('the name on an approved ID check decides whose paper it is: a nickname is not another person, a relative is', () => {
+      const c = (kyc: unknown[] | undefined, holder = 'Carla Demo', display_name = 'Inday') => {
          const base = input({ docs: [history({ holder_name: holder })], now: NOW });
          const d = base.dossier as never as { user: object };
          return buildEmmaChecklist({
             ...base,
-            dossier: { ...d, user: { ...d.user, username: 'cutiepie', display_name: 'Inday' }, kyc } as never
+            dossier: { ...d, user: { ...d.user, username: 'cutiepie', display_name }, kyc } as never
          });
       };
       const said = (x: ReturnType<typeof buildEmmaChecklist>) => x.answers.map((a) => a.check?.text ?? '').join(' | ');
       const approved = { session_status: 'Approved', full_name: 'CARLA REYES DEMO' };
       expect(said(c([approved]))).not.toContain('another name');
       expect(said(c([approved]))).toContain('₱3,500 out on 2 Nov');
-      // The profile name still counts next to it.
-      expect(said(c([approved], 'Inday Lim'))).not.toContain('another name');
-      // Neither fits, no ID check, or one that was not approved: as before.
+      // One surname in common is a relative, as the document reader says, whatever the profile is called.
+      for (const profile of ['Inday', 'Carla Demo']) {
+         expect(said(c([approved], 'Pedro Demo', profile))).toContain('in another name (Pedro Demo)');
+         for (const own of ['DEMO, CARLA R.', 'CA***A D.', 'Carla Reyes'])
+            expect(said(c([approved], own, profile))).not.toContain('another name');
+      }
+      // The ID name does not fit; no ID check, or one that was not approved: as before.
       expect(said(c([approved], 'Pedro Sample'))).toContain('in another name (Pedro Sample)');
       expect(said(c(undefined))).toContain('in another name');
       expect(said(c([{ session_status: 'Declined', full_name: 'CARLA REYES DEMO' }]))).toContain('in another name');

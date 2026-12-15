@@ -11,6 +11,7 @@ import {
    cardPathOk,
    evidenceCardDeps,
    type EvidenceCardDeps,
+   isNoFile,
    MEDICAL_PAPER_NOTE,
    mimeOf,
    readEvidenceCard,
@@ -54,16 +55,17 @@ type Log = {
    saves: Array<{ key: string; claim: string; value: Record<string, unknown> }>;
    finished: Array<[number, boolean | 'failed']>;
    removed: string[];
+   forgotten: number[];
 };
 const fakeDeps = (o: {
    gate?: { ok: boolean; id?: number; reason?: string };
    call?: { ok: boolean; reason?: string };
-   file?: { mime: string } | null;
+   file?: { mime: string } | 'missing' | null;
    bill?: { read: IncomeProofRead; doc: Extracted | null } | null;
    gscore?: unknown;
    saveOk?: boolean;
 }): { deps: EvidenceCardDeps; log: Log } => {
-   const log: Log = { calls: [], saves: [], finished: [], removed: [] };
+   const log: Log = { calls: [], saves: [], finished: [], removed: [], forgotten: [] };
    const deps: EvidenceCardDeps = {
       begin: (u, c, p) => {
          log.calls.push(`begin:${u}:${c}:${p}`);
@@ -76,10 +78,14 @@ const fakeDeps = (o: {
       download: (p) => {
          log.calls.push(`download:${p}`);
          const f = o.file === undefined ? { mime: 'image/jpeg' } : o.file;
-         return Promise.resolve(f ? { name: 'x', mime: f.mime, bytes: new Uint8Array([1, 2, 3]) } : null);
+         return Promise.resolve(f === 'missing' ? f : f ? { name: 'x', mime: f.mime, bytes: new Uint8Array([1, 2, 3]) } : null);
       },
       remove: (p) => {
          log.removed.push(p);
+         return Promise.resolve();
+      },
+      forget: (id) => {
+         log.forgotten.push(id);
          return Promise.resolve();
       },
       readBill: (_u, _p, _f, opts) => {
@@ -315,6 +321,108 @@ Deno.test('our failure on any card (no file, no AI, not saved): marked failed, t
          assertEquals(log.finished, [[7, 'failed']], `${card}: ${way}`);
          assertEquals(log.removed, [], `${card}: ${way}`);
       }
+});
+
+Deno.test('a path nothing was uploaded to: no try used up, nobody waits for it, "it didn\'t send"', async () => {
+   const { deps, log } = fakeDeps({ file: 'missing' });
+   assertEquals(await readEvidenceCard(deps, USER, { card: 'bill', path: BILL_PATH }), { ok: false, readable: false, reason: 'failed' });
+   assertEquals([log.finished, log.forgotten, log.removed], [[], [7], []]);
+   assert(isNoFile({ message: 'Object not found' }));
+   for (const message of ['Bucket not found', 'HTTP 500 error', 'fetch failed', '', undefined])
+      assert(!isNoFile({ message }), String(message));
+});
+
+/** One card read with the REAL dependencies: a fake database, a fake storage and a fake network for the AI. */
+const realRead = async (
+   card: string,
+   o: { ai: () => Response; file?: Uint8Array<ArrayBuffer>; mime?: string; storageError?: string; purpose?: string }
+) => {
+   const wrote: unknown[] = [];
+   const chain = (table: string): unknown =>
+      new Proxy(() => undefined, {
+         get: (_t, k) => {
+            if (k === 'then') return (r: (v: unknown) => unknown) => Promise.resolve({ data: null, error: null }).then(r);
+            return (v?: unknown) => {
+               if (table === 'evidence_card_attempts' && (k === 'update' || k === 'delete')) wrote.push(k === 'delete' ? 'deleted' : v);
+               return chain(table);
+            };
+         }
+      });
+   const ext = o.mime === 'application/pdf' ? 'pdf' : 'png';
+   const svc = {
+      rpc: () => Promise.resolve({ data: { ok: true, id: 7 }, error: null }),
+      from: chain,
+      storage: {
+         from: () => ({
+            download: () =>
+               Promise.resolve(
+                  o.storageError
+                     ? { data: null, error: { message: o.storageError } }
+                     : { data: new Blob([o.file ?? new Uint8Array([137, 80, 78, 71])], { type: o.mime ?? 'image/png' }), error: null }
+               )
+         })
+      }
+   };
+   const real = globalThis.fetch;
+   globalThis.fetch = (() => new Promise((ok) => ok(o.ai()))) as never;
+   try {
+      const path = `${USER}/evidence/${card}-1b2c3d4e-0000-4000-8000-000000000009.${ext}`;
+      const reply = await readEvidenceCard(evidenceCardDeps(svc as never, 'k'), USER, {
+         card,
+         path,
+         ...(o.purpose ? { purpose: o.purpose } : {})
+      });
+      return { reply, wrote };
+   } finally {
+      globalThis.fetch = real;
+   }
+};
+const aiDown: Record<string, () => Response> = {
+   overloaded: () => new Response('overloaded', { status: 503 }),
+   'no credit': () => new Response('{"error":"Insufficient Balance"}', { status: 402 }),
+   network: () => {
+      throw new TypeError('network');
+   },
+   'no usable answer': () =>
+      new Response(JSON.stringify({ choices: [{ message: { content: 'sorry' }, finish_reason: 'stop' }], usage: {} }))
+};
+Deno.test({
+   name: 'the AI is down (the real reader, a fake network): our failure on every card, never "a bad photo"',
+   sanitizeOps: false,
+   sanitizeResources: false,
+   fn: async () => {
+      for (const [how, ai] of Object.entries(aiDown))
+         for (const [card, purpose] of [['bill'], ['bill', 'medical'], ['rent'], ['gscore']]) {
+            const { reply, wrote } = await realRead(card, { ai, purpose });
+            assertEquals(reply, { ok: true, readable: false, reason: 'failed' }, `${card} ${purpose ?? ''}: ${how}`);
+            assertEquals(wrote, [{ failed: true }], `${card} ${purpose ?? ''}: ${how}`);
+         }
+   }
+});
+Deno.test({
+   name: 'their side stays theirs with the real reader: a locked PDF, a photo the AI cannot read, no file at all',
+   sanitizeOps: false,
+   sanitizeResources: false,
+   fn: async () => {
+      const locked = new TextEncoder().encode('%PDF-1.7\ntrailer\n<< /Root 1 0 R /Encrypt 5 0 R >>\n%%EOF');
+      const pdf = await realRead('bill', { ai: aiDown.overloaded, file: locked, mime: 'application/pdf' });
+      assertEquals([pdf.reply.reason, pdf.wrote], ['unreadable', [{ readable: false }]]);
+      const blurry = () =>
+         new Response(
+            JSON.stringify({
+               choices: [
+                  { message: { content: '{"readable":false,"unreadable_reason":"Too dark","doc_type":"other"}' }, finish_reason: 'stop' }
+               ],
+               usage: {}
+            })
+         );
+      const photo = await realRead('bill', { ai: blurry });
+      assertEquals([photo.reply.reason, photo.wrote], ['unreadable', [{ readable: false }]]);
+      const none = await realRead('bill', { ai: blurry, storageError: 'Object not found' });
+      assertEquals([none.reply, none.wrote], [{ ok: false, readable: false, reason: 'failed' }, ['deleted']]);
+      const storageDown = await realRead('bill', { ai: blurry, storageError: 'HTTP 500 error' });
+      assertEquals([storageDown.reply.ok, storageDown.wrote], [true, [{ failed: true }]]);
+   }
 });
 
 Deno.test('what finish writes: failed leaves readable empty', async () => {

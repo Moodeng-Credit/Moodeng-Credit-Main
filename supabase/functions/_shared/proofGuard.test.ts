@@ -160,6 +160,14 @@ Deno.test('half the papers: the team note names the missing one, what is in, and
    assertEquals(sent.map((s) => s.to), ['team -100']);
 });
 
+Deno.test('something waits for a person while a paper is missing: no threat, no removal line, look first', () => {
+   const t = teamText(half({ stopped: true, remove_at: null }), 'Ana', []);
+   assertStringIncludes(t.split('\n')[0], '📥 Ana sent something that waits for someone to look. Our system still misses: Payslips for the whole month');
+   assertStringIncludes(t, 'No reminder goes out and nothing is removed until someone has looked.');
+   assert(!/We keep reminding|Removed on its own|undefined|null/.test(t), t);
+   assertEquals(borrowerText(half({ stopped: true })), null);
+});
+
 Deno.test('half the papers, reminded and removed: exactly the missing one, and never "they sent nothing"', () => {
    for (const action of ['remind', 'last_call', 'remove', 'remind_funded'] as const) {
       const t = teamText(half({ action }), 'Ana', ['push']);

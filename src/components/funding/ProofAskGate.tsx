@@ -60,7 +60,8 @@ export default function ProofAskGate({ ask, name, userId }: { ask: ReturnType<ty
    }
 
    const have = state.in ?? [];
-   const missing = state.labels.filter((label) => !have.includes(label));
+   const unsure = state.unsure ?? [];
+   const missing = state.labels.filter((label) => !have.includes(label) && !unsure.includes(label));
    const list = (
       <ul className="mt-1 list-disc space-y-0.5 pl-5">
          {(state.state === 'open' ? missing : state.labels).map((label, i) => (
@@ -109,10 +110,13 @@ export default function ProofAskGate({ ask, name, userId }: { ask: ReturnType<ty
                   ? `${name} has not sent the info we asked for`
                   : missing.length
                     ? `${name} has not sent everything. Still missing:`
-                    : `${name} sent it another way. Nobody has checked it yet.`}
+                    : unsure.length
+                      ? `${name} sent something. Somebody has to check it first.`
+                      : `${name} sent it another way. Nobody has checked it yet.`}
             </p>
             {list}
             {have.length ? <p className="mt-1">Already in: {have.join(', ')}</p> : null}
+            {unsure.length ? <p className="mt-1">Our system can’t tell if this came, please look: {unsure.join(', ')}</p> : null}
             <p className="mt-1">
                Asked{state.asked_by ? ` by ${state.asked_by}` : ''} {bkk(state.asked_at)} · {state.opened_at ? 'they opened it' : 'not opened yet'}
             </p>

@@ -3,12 +3,12 @@
 # (PGHOST / PGPORT / PGUSER point at it). Everyone in them is made up.
 #   papers_last_check.sh [last_check|before_send|rule|rule_checkins|guard|signup ...]   (no name = all)
 #   NEW=0            without 20261216170000 (what is live before it)
-#   TWO_ACCOUNTS=f   a copy of 20261216125000_two_accounts_papers.sql, applied before it (default: the one in migrations, if there)
+#   FIRST='a b'      only these migrations before it (default: 20261216125000 and 20261216130000, both live; '' = none)
 set -euo pipefail
 export PGOPTIONS='--client-min-messages=warning'
 cd "$(dirname "$0")/../.."
 M=supabase/migrations; T=supabase/tests; NEW=${NEW:-1}
-two=${TWO_ACCOUNTS-$(ls $M/20261216125000_two_accounts_papers.sql 2>/dev/null || true)}
+first=${FIRST-20261216125000 20261216130000}
 db=""
 run() { psql -qX -v ON_ERROR_STOP=1 -d "$db" "$@" > /dev/null; }
 mig() { for m in "$@"; do run -f "$(ls $M/"$m"_*.sql)"; done; }
@@ -23,11 +23,10 @@ helpers() {
      cut_fn 20261214200000 app_private.raise_proof_parts; } | run
 }
 new() {
-   if [[ -n "$two" ]]; then
-      # It also patches the dashboard cards (evidence_dashboard_cards), which none of these tests run.
-      { echo 'set check_function_bodies = off;'; cut_fn 20261207170000 public.evidence_dashboard_cards; } | run
-      run -f "$two"; run -f "$two"
-   fi
+   # 20261216125000 also patches the dashboard cards (evidence_dashboard_cards), which none of these tests run.
+   { echo 'set check_function_bodies = off;'; cut_fn 20261207170000 public.evidence_dashboard_cards; } | run
+   run -c 'alter table public.users add column if not exists pay_answers jsonb, add column if not exists payday_days smallint[], add column if not exists payday_days_at timestamptz'
+   for m in $first; do mig "$m" "$m"; done
    # The 7-day rule's one function it changes: loaded, never run, outside signup_no_papers.test.sql.
    if [[ $(psql -qXAt -d "$db" -c "select to_regclass('public.signup_no_papers_steps') is null") == t ]]; then
       run -c 'create table public.signup_no_papers_steps (id uuid)'
@@ -41,7 +40,8 @@ more() {
    run -c "create table if not exists public.locked_pdfs (bucket text, path text, user_id uuid, source_id uuid, tries int default 0, found_at timestamptz default now(), opened_at timestamptz, opened_how text);
       create table if not exists public.loan_sick_answers (loan_id uuid primary key, user_id uuid, created_at timestamptz not null default now(), who text, severity text, more_costs text, payer text, what_happened text);
       alter table public.messenger_attachments add column if not exists skipped text;
-      alter table public.income_documents add column if not exists decided_by text;"
+      alter table public.income_documents add column if not exists decided_by text, add column if not exists note text,
+         add column if not exists analyzed_at timestamptz, add column if not exists decided_at timestamptz;"
    { echo 'set check_function_bodies = off;'; cut_fn 20261216094000 app_private.proof_sent_elsewhere; cut_fn 20261216120000 app_private.loan_what_happened; } | run
 }
 papers_db() { # every papers migration as live, checkins=1 also makes public.loan_checkins
@@ -97,7 +97,7 @@ signup_tables() {
    { echo 'set check_function_bodies = off;'
      cut_fn 20261215270000 public.evidence_card_begin; cut_fn 20261214200000 app_private.raise_proof_parts
      for f in app_private.proof_guard_rows public.proof_guard_sweep public.proof_ask_for_loan public.fund_without_proof; do cut_fn 20261215170000 $f; done
-     for f in lending_apps_seen paper_states papers_items papers_ask papers_recheck papers_after_landing papers_check proof_hold_needed; do cut_fn 20261215250000 app_private.$f; done; cut_fn 20261215230000 public.my_papers; } | run
+     for f in lending_apps_seen paper_states papers_items papers_ask papers_settle_links papers_recheck papers_after_landing papers_check proof_hold_needed; do cut_fn 20261215250000 app_private.$f; done; cut_fn 20261215230000 public.my_papers; cut_fn 20261215250000 public.say_paid_in_cash; } | run
    run -c "alter database $db set check_function_bodies = off"
 }
 [[ $# -gt 0 ]] || set -- last_check before_send rule rule_checkins guard signup

@@ -14,8 +14,8 @@ import { sendTelegramMessage } from './telegram.ts';
 //   remove          the request was removed; the link still works, send it and ask again
 //   remind_funded   they were funded anyway: one reminder to still send it
 //   elsewhere       they sent something on the website or in Messenger, not on the link: only the team is told
-// Half the papers never stop the clock (20261216170000_papers_last_check): `partly` = something came in but an asked
-// paper is still missing. Then `items` is only what is missing, the hours count from the last send (`sent_at`), and the
+// Half the papers do not stop the clock once we judged them (20261216170000_papers_last_check): `partly` = something came in
+// but an asked paper is still missing; `stopped` with it = someone has to look at what came in first. Then `items` is only what is missing, the hours count from what happened last, and the
 // team hears what is in, what is missing and what our system could not tell (`unsure`).
 // Rides on kyc-cross-check: {"proof_guard": true} (every 15 min), {"proof_guard": true, "dry": true} (shows what it
 // would do, sends and changes nothing), {"proof_fund_anyway": id} (the team's post when someone funds without it).
@@ -40,6 +40,8 @@ export type GuardItem = {
    tracking_id: string | null;
    /** Since 20261216170000; a database before that sends none of these. */
    partly?: boolean | null;
+   /** 'elsewhere': what they sent waits for a person, so there is no reminder and no removal until someone looked. */
+   stopped?: boolean | null;
    sent_at?: string | null;
    in?: Array<string | null> | null;
    unsure?: Array<string | null> | null;
@@ -104,7 +106,9 @@ export const teamText = (item: GuardItem, who: string, sent: string[], now = Dat
          : `🗑 Removed ${who}'s ${owed} request: they never sent their info.`,
       remind_funded: `📎 ${who} was funded (${owed}) but still has NOT sent ${partly ? 'everything' : 'their info'}.`,
       elsewhere: partly
-         ? `📥 ${who} sent something, but this is STILL MISSING: ${missing}`
+         ? item.stopped === true
+            ? `📥 ${who} sent something that waits for someone to look. Our system still misses: ${missing}`
+            : `📥 ${who} sent something, but this is STILL MISSING: ${missing}`
          : `📥 ${who} sent something on the website or in Messenger, not on their proof link. Please check if it's what we asked for.`,
       review_due: `👀 ${who} sent the info we asked for. Nobody has reviewed it yet.`
    }[item.action];
@@ -115,9 +119,9 @@ export const teamText = (item: GuardItem, who: string, sent: string[], now = Dat
       remove: 'Their link still works: they can send it and ask again.',
       remind_funded: '',
       // Never an invitation to a blind OK: what is missing, or what to look for, comes before the button.
-      elsewhere: partly
+      elsewhere: partly && item.stopped !== true
          ? `We keep reminding them. ${removedBy}\nOnly tap ✅ We have what we need if the missing one is in Messenger: the tap puts the ${owed} request back on the board without it.`
-         : `Their ${owed} request stays off the board. Open what they sent and look for each thing above first. All there: ✅ We have what we need. Something missing: ↩️ Ask again.`,
+         : `Their ${owed} request stays off the board. ${partly ? 'No reminder goes out and nothing is removed until someone has looked. ' : ''}Open what they sent and look for each thing above first. All there: ✅ We have what we need. Something missing: ↩️ Ask again.`,
       review_due: `Their ${owed} request stays off the board until you tap ✅ Looks good or ↩️ Ask again.`
    }[item.action];
    // "Sent" is all we know: Facebook can still drop a Messenger message without telling us.

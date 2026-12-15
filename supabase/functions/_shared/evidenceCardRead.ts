@@ -227,7 +227,8 @@ export type CardFile = { name: string; mime: string; bytes: Uint8Array<ArrayBuff
 export type EvidenceCardDeps = {
    begin: (userId: string, card: EvidenceCard, path: string) => Promise<{ ok: boolean; id?: number; reason?: string }>;
    call: (userId: string) => Promise<{ ok: boolean; reason?: string }>;
-   download: (path: string) => Promise<CardFile | null>;
+   /** 'missing' = nothing was ever uploaded there (their side); null = we could not fetch it (ours). */
+   download: (path: string) => Promise<CardFile | 'missing' | null>;
    remove: (path: string) => Promise<void>;
    /** The sign-up bill reader (null = no key, or it failed). Keeps a document copy when that setting is on, never of a rent upload. */
    readBill: (
@@ -238,6 +239,8 @@ export type EvidenceCardDeps = {
    ) => Promise<{ read: IncomeProofRead; doc: Extracted | null } | null>;
    /** The GScore reader's raw json (null = no key, or it failed). */
    readGscore: (file: CardFile) => Promise<unknown | null>;
+   /** Forget this send: there was no file, so no try is used up and nobody waits for it. */
+   forget: (attemptId: number) => Promise<void>;
    /** 'failed' = we could not read it (AI down, download or save failed): the file waits for the team, no try is used up. */
    finish: (attemptId: number, readable: boolean | 'failed') => Promise<void>;
    save: (
@@ -280,6 +283,10 @@ export async function readEvidenceCard(deps: EvidenceCardDeps, userId: string, b
       }
       attempt = gate.id;
       const file = await deps.download(path);
+      if (file === 'missing') {
+         await deps.forget(attempt);
+         return reply(false, false, 'failed'); // the phone says "It didn't send. Try again."
+      }
       if (!file) return await ourFailure(attempt);
       if (card === 'rent') {
          const out = await deps.readBill(userId, path, file, { rent: true });
@@ -343,6 +350,10 @@ const toBase64 = (bytes: Uint8Array) => {
    return btoa(binary);
 };
 
+/** Storage says the object is not there (400 or 404 "Object not found"), not that storage or the bucket is down. Pure. */
+export const isNoFile = (error: { message?: string } | null | undefined): boolean =>
+   /^object not found$/i.test(error?.message?.trim() ?? '');
+
 /** Today in Manila (YYYY-MM-DD). */
 const manilaDay = () => new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10);
 
@@ -361,7 +372,8 @@ export function evidenceCardDeps(svc: SupabaseClient, apiKey: string | undefined
       },
       download: async (path) => {
          const file = await svc.storage.from(EVIDENCE_CARD_BUCKET).download(path);
-         if (file.error || !file.data) return null;
+         if (file.error) return isNoFile(file.error) ? 'missing' : null;
+         if (!file.data) return null;
          return {
             name: path.split('/').pop() ?? 'file',
             mime: mimeOf(file.data.type, path),
@@ -389,6 +401,8 @@ export function evidenceCardDeps(svc: SupabaseClient, apiKey: string | undefined
             ...(scans ? { scan: true } : {}),
             ...(definitions ? { definitions: true } : {})
          }).catch(() => null);
+         // The AI was down or gave nothing usable: ours, never "a bad photo".
+         if (out?.failed) return null;
          if (scans && out?.doc) {
             // A copy of the read, as the sign-up bill read keeps (origin income_doc: a document sent from the app after
             // sign-up; slot dashboard_bill tells it apart). The real name from their ID check, in the background.
@@ -432,6 +446,10 @@ export function evidenceCardDeps(svc: SupabaseClient, apiKey: string | undefined
             console.warn('gscore read failed', err instanceof Error ? err.message : err);
             return null;
          });
+      },
+      forget: async (attemptId) => {
+         const { error } = await svc.from('evidence_card_attempts').delete().eq('id', attemptId);
+         if (error) console.warn('evidence card: attempt not removed', error.message);
       },
       finish: async (attemptId, readable) => {
          // Failed: readable stays null, and a database without the failed column yet waits for the team just the same.
