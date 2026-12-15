@@ -1,7 +1,7 @@
 import { docMonthlyPhp } from './incomeLadder.ts';
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { scoreParts, payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics, gamblingFlag, gamblingCheck, GAMBLING_FLAG, opinionSystem, canAskForLoan, canAskUnlessUnread, incomeNotifyPlan, notifyIncomeDecision, dropInterestTable, needsPayPaper, asksForPayPaper, payPaperQuestion, payPaperAskOn, seenAnomalies } from './incomeDocs.ts';
+import { scoreParts, payslipAddsUp, PAYSLIP_RECHECK_NOTE, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics, gamblingFlag, gamblingCheck, GAMBLING_FLAG, opinionSystem, canAskForLoan, canAskUnlessUnread, incomeNotifyPlan, notifyIncomeDecision, dropInterestTable, needsPayPaper, asksForPayPaper, payPaperQuestion, payPaperAskOn, seenAnomalies } from './incomeDocs.ts';
 import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
 import { gamblingMerchantsFrom, gamblingName } from './statementGambling.ts';
 
@@ -522,6 +522,21 @@ Deno.test('payslip: tax printed outside total deductions is counted, a tax refun
    assertEquals(payslipAddsUp(edited), false);
    // "After tax" deductions are not the tax: a gap of that size clears nothing.
    assertEquals(payslipAddsUp(read({ gross_pay: 50000, total_deductions: 12000, net_pay: 37000, deduction_sections: blocks(4500) })), false);
+});
+
+// The second read is told about a separate tax heading; the same-net-pay guard is unchanged (made-up amounts).
+Deno.test('payslip: a second read that finds the separate tax block clears it, a changed net pay still does not', () => {
+   assert(/TAXES/.test(PAYSLIP_RECHECK_NOTE) && /never change a number to make it add up/.test(PAYSLIP_RECHECK_NOTE));
+   const read = (net_pay: number, deduction_sections: Array<{ label: string; amount: number }>) =>
+      normalizeExtracted({ doc_type: 'payslip', payslip: { employer: 'ACME Corp', gross_pay: 50000, total_deductions: 12000, net_pay, deduction_sections } }).payslip!;
+   // First read: the tax was put under "before tax", so nothing explains the gap.
+   const first = read(33500, [{ label: 'BEFORE TAX', amount: 4500 }, { label: 'AFTER TAX', amount: 7500 }]);
+   assertEquals(payslipAddsUp(first), false);
+   const blocks = [{ label: 'BEFORE TAX', amount: 3000 }, { label: 'AFTER TAX', amount: 9000 }, { label: 'TAXES', amount: 4500 }];
+   assertEquals(payslipAddsUp(pickRecheckedPayslip(first, read(33500, blocks))), true);
+   // A first read with another net pay (one digit off) keeps its flag: the second read may not swap the net pay.
+   const off = read(33400, [{ label: 'BEFORE TAX', amount: 4500 }, { label: 'AFTER TAX', amount: 7500 }]);
+   assertEquals(payslipAddsUp(pickRecheckedPayslip(off, read(33500, blocks))), false);
 });
 
 // ---- Monthly income: when a regular deposit stands in for pay (2026-12-01) ------------------------
