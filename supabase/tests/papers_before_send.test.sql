@@ -528,6 +528,61 @@ select pg_temp.check('say_paid_in_cash: borrowers only, not anon; the table is c
   and (select relrowsecurity from pg_class where oid = 'public.paid_in_cash_says'::regclass)
   and not has_function_privilege('authenticated', 'app_private.lending_apps_seen(uuid)', 'execute'));
 
+-- (3b) A pay landing we cannot settle ('unclear') is asked, with its dates.
+select pg_temp.reset();
+select pg_temp.history(1, current_date - 40, current_date - 12) as ignored \gset
+select pg_temp.payslips(1);
+create or replace function pg_temp.manila(n int) returns date language sql as $$ select (now() at time zone 'Asia/Manila')::date - n $$;
+insert into public.pay_landings (user_id, status, payslip_net, payday, checked_at) values (pg_temp.u(1), 'unclear', 9000, pg_temp.manila(10), now() - interval '1 hour');
+select pg_temp.check('unclear, payday 10 days ago, the history stops before it: asked', pg_temp.states(1) = 'papers_history:done,papers_payslips:done,papers_pay_lands:missing',
+  pg_temp.states(1));
+select pg_temp.as_user(1);
+select pg_temp.check('...the hint names the dates (form)',
+  (select x->>'hint' from jsonb_array_elements(public.my_papers('food')->'papers') x where x->>'id' = 'papers_pay_lands')
+    = 'The history of the account your pay goes into, from ' || to_char(pg_temp.manila(10), 'FMDD Mon') || ' to today',
+  (select x->>'hint' from jsonb_array_elements(public.my_papers('food')->'papers') x where x->>'id' = 'papers_pay_lands'));
+select pg_temp.check('...and the /proof link keeps "I don’t have this"',
+  (select x->>'hint' from jsonb_array_elements(app_private.papers_check(pg_temp.u(1), 'food')) x where x->>'id' = 'papers_pay_lands') like 'The history of the account your pay goes into, from % to today. Paid in cash? Tap “I don’t have this”%');
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 303) as held \gset
+select pg_temp.check('...a request is held for it (papers_ask asks it)', :'held' <> 'free'
+  and exists (select 1 from public.proof_requests r, jsonb_array_elements(r.items) i where r.created_by = 'Papers rule' and i->>'id' = 'papers_pay_lands'), :'held');
+delete from public.proof_requests; delete from public.loans;
+update public.pay_landings set payday = pg_temp.manila(2);
+select pg_temp.check('payday 2 days ago: too soon, not asked', pg_temp.states(1) = 'papers_history:done,papers_payslips:done');
+update public.pay_landings set payday = pg_temp.manila(61);
+select pg_temp.check('payday 61 days ago (an old row): not asked', pg_temp.states(1) = 'papers_history:done,papers_payslips:done');
+update public.pay_landings set payday = pg_temp.manila(60);
+select pg_temp.check('payday 60 days ago: asked', pg_temp.states(1) like '%papers_pay_lands:missing');
+update public.pay_landings set payday = pg_temp.manila(10);
+select pg_temp.as_user(1);
+select public.say_paid_in_cash()->>'ok' as cash \gset
+select pg_temp.check('"I’m paid in cash" works on this row: waiting for the team', :'cash' = 'true' and pg_temp.states(1) like '%papers_pay_lands:waiting_team');
+delete from public.paid_in_cash_says;
+-- They send a history that stops before payday + 3: too old for this one.
+select pg_temp.send(1, 'papers_pay_lands') as l \gset
+update public.income_documents set status = 'done', doc_type = 'gcash_history',
+  extracted = jsonb_build_object('period_start', pg_temp.manila(30), 'period_end', pg_temp.manila(9)) where id = :'l';
+update public.pay_landings set checked_at = now() + interval '1 second';
+select pg_temp.check('a history that stops 1 day after payday: old_history', pg_temp.states(1) like '%papers_pay_lands:not_enough:old_history', pg_temp.states(1));
+-- The right dates: no longer asked the same day, before the pay landing is worked out again.
+update public.pay_landings set checked_at = now() - interval '1 hour';
+update public.income_documents set extracted = jsonb_build_object('period_start', pg_temp.manila(30), 'period_end', pg_temp.manila(0)) where id = :'l';
+select pg_temp.check('the right dates sent: no longer asked at once', pg_temp.states(1) = 'papers_history:done,papers_payslips:done', pg_temp.states(1));
+delete from public.income_documents where id = :'l';
+insert into public.document_scans (user_id, origin, doc_type, extracted) values (pg_temp.u(1), 'statement', 'bank_statement',
+  jsonb_build_object('period_start', pg_temp.manila(20), 'period_end', pg_temp.manila(5)));
+select pg_temp.check('a statement-step read covering payday to payday + 3: not asked', pg_temp.states(1) = 'papers_history:done,papers_payslips:done');
+delete from public.document_scans;
+insert into public.borrower_statements (user_id, status, days_covered, submitted_at, date_from, date_to) values (pg_temp.u(1), 'partial', 10, now(), pg_temp.manila(15), pg_temp.manila(6));
+select pg_temp.check('a finished statement covering those days: not asked', pg_temp.states(1) = 'papers_history:done,papers_payslips:done');
+delete from public.borrower_statements;
+update public.pay_landings set status = 'no_history';
+select pg_temp.as_user(1);
+select pg_temp.check('other statuses are not asked, and "paid in cash" saves nothing',
+  pg_temp.states(1) = 'papers_history:done,papers_payslips:done' and public.say_paid_in_cash()->>'reason' = 'not_needed'
+  and not exists (select 1 from public.paid_in_cash_says));
+select pg_temp.check('pay_lands_from is not for borrowers', not has_function_privilege('authenticated', 'app_private.pay_lands_from(uuid)', 'execute'));
+
 select case when ok then 'ok   ' else 'FAIL ' end || name || coalesce(' — ' || detail, '') from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;
 \else
@@ -550,5 +605,6 @@ create function app_private.evidence_switch_on(p_key text, p_user uuid) returns 
 create table public.document_scans (id uuid primary key default gen_random_uuid(), user_id uuid, pre_screening_id uuid, origin text not null,
   slot text, paths text[] not null default '{}', doc_type text, readable boolean, extracted jsonb not null default '{}', created_at timestamptz not null default now());
 alter table public.borrower_statements add column if not exists lender_names text[] not null default '{}',
-  add column if not exists created_at timestamptz not null default now();
+  add column if not exists created_at timestamptz not null default now(),
+  add column if not exists date_from date, add column if not exists date_to date;
 \endif

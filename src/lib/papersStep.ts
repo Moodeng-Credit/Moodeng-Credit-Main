@@ -162,7 +162,15 @@ const FIL_TEXT: Record<string, string> = {
    'The history of the account your pay goes into, showing your last payday':
       'History ng account kung saan pumapasok ang sahod mo, kita ang huling sahod'
 };
-export const paperText = (text: string, lang: PapersLanguage): string => (lang === 'fil' ? (FIL_TEXT[text] ?? text) : text);
+// "…from 30 Nov to today" carries the payday, so it is matched by its words, not looked up.
+// FIL: native check
+const PAY_FROM = /^The history of the account your pay goes into, from (\d{1,2} [A-Z][a-z]{2}) to today$/;
+export const paperText = (text: string, lang: PapersLanguage): string => {
+   if (lang !== 'fil') return text;
+   const from = PAY_FROM.exec(text);
+   if (from) return `History ng account kung saan pumapasok ang sahod mo, mula ${from[1]} hanggang ngayon`;
+   return FIL_TEXT[text] ?? text;
+};
 
 /** The ONE thing to fix, in plain words, for a paper that was read but is not enough. Pure. */
 export function paperFixLine(paper: Pick<Paper, 'id' | 'code' | 'days' | 'kind'> & { label?: string }, lang: PapersLanguage): string {

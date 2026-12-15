@@ -141,6 +141,12 @@ describe('words', () => {
       expect(paperText('Something new', 'fil')).toBe('Something new');
       expect(paperText('Payslips for the whole month', 'en')).toBe('Payslips for the whole month');
    });
+   it('the pay row’s dated hint (pay landing unclear) in Filipino keeps the date', () => {
+      const en = 'The history of the account your pay goes into, from 30 Nov to today';
+      expect(paperText(en, 'fil')).toBe('History ng account kung saan pumapasok ang sahod mo, mula 30 Nov hanggang ngayon');
+      expect(paperText(en, 'en')).toBe(en);
+      expect(paperText('The history of the account your pay goes into, from 5 Dec to today', 'fil')).toContain('mula 5 Dec');
+   });
    it('a bill / GScore reply says the fix at once', () => {
       expect(cardReplyCode('not_bill')).toBe('wrong_paper');
       expect(cardReplyCode('unreadable')).toBe('unreadable');

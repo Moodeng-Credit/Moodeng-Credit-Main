@@ -24,17 +24,23 @@
 --    borrower_evidence need:loan_paper, so it never counts as their electricity bill anywhere else.
 --    The example reasons both sides are tested on: src/test/fixtures/papersBillReasons.json (emmaChecklist.ts twin).
 -- 3) Paid in cash. public.say_paid_in_cash(): the signed-in borrower says so, only while their pay landing is
---    not_landed (anything else: nothing saved). public.paid_in_cash_says keeps the time; for 90 days the "Where your pay
+--    not_landed or asked under 3b (anything else: nothing saved). public.paid_in_cash_says keeps the time; for 90 days the "Where your pay
 --    arrives" paper is waiting_team, so the request is parked for a person like every other waiting paper. History and
 --    payslips are still asked for. The team sees paid_in_cash (Manila date) in screening_papers_for_team, and
 --    medical_paper (the prescription / hospital bill read) for Emma's list.
+-- 3b) pay_landings 'unclear' was never asked. Now asked too when the newest payday is 3–60 days ago and no history
+--    covers payday to payday + 3 (app_private.pay_lands_from), with the dates in the hint ("from 30 Nov to today");
+--    "I'm paid in cash" works on it. A history sent that stops before payday + 3 = old_history. Once one covers those
+--    days the row is no longer asked, the same day (no wait for the pay landing to be worked out again).
 --
 -- SECURITY DEFINER, search_path ''. Safe to run twice. Functions replaced from their newest bodies: papers_check
 -- (20261215230000), paper_states (20261215240000), papers_reason_is_bill (20261215220000), screening_papers_for_team
--- (20261215205000). Edge functions: check-loan-input (evidenceCardRead.ts purpose 'medical').
+-- (20261215205000). Edge functions: check-loan-input (evidenceCardRead.ts purpose 'medical'),
+-- kyc-cross-check (payLanding.ts: printed pay date, the payslip's bank).
 -- ROLLBACK: re-run those four bodies from their migrations; drop function public.say_paid_in_cash(),
 --           app_private.lending_apps_seen(uuid), app_private.papers_reason_is_medical(text), app_private.paper_link_items(text),
---           app_private.paper_slips_full(uuid), app_private.paper_link_state(uuid, text); drop table public.paid_in_cash_says;
+--           app_private.paper_slips_full(uuid), app_private.paper_link_state(uuid, text),
+--           app_private.pay_lands_from(uuid); drop table public.paid_in_cash_says;
 --           papers_history_ok from 20261215230000.
 -- Tests: supabase/tests/papers_before_send.test.sql.
 
@@ -262,6 +268,44 @@ end;
 $$;
 revoke all on function app_private.paper_link_state(uuid, text) from public, anon, authenticated;
 
+-- 3b) A pay landing we cannot settle ('unclear') is asked too, with its dates -------------------------------------------
+-- pay_landings 'unclear' (no history covers a payday, or only another bank's) was never asked. Ask "where your pay
+-- arrives" when the newest payslip's payday (payLanding.ts: the printed pay date, else the period end) is 3 to 60 days
+-- ago (Manila) and no history we hold covers payday to payday + 3. An older payday (one row is from April) is not asked.
+-- Returns that payday, else null. Read-only; never throws.
+create or replace function app_private.pay_lands_from(p_user uuid)
+returns date
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_day date;
+  v_today date := (now() at time zone 'Asia/Manila')::date;
+begin
+  select l.payday into v_day from public.pay_landings l where l.user_id = p_user and l.status = 'unclear';
+  if v_day is null or v_day > v_today - 3 or v_day < v_today - 60 then return null; end if;
+  if exists (select 1 from public.income_documents d
+             where d.user_id = p_user and d.status = 'done' and d.doc_type in ('gcash_history', 'maya_history', 'bank_statement')
+               and coalesce(d.decision, '') <> 'declined'
+               and app_private.evidence_try_date(d.extracted->>'period_start') <= v_day
+               and app_private.evidence_try_date(d.extracted->>'period_end') >= v_day + 3)
+     or exists (select 1 from public.document_scans d
+                where d.user_id = p_user and coalesce(d.doc_type, d.extracted->>'doc_type') in ('gcash_history', 'maya_history', 'bank_statement')
+                  and app_private.evidence_try_date(d.extracted->>'period_start') <= v_day
+                  and app_private.evidence_try_date(d.extracted->>'period_end') >= v_day + 3)
+     or exists (select 1 from public.borrower_statements b
+                where b.user_id = p_user and b.date_from <= v_day and b.date_to >= v_day + 3) then
+    return null;
+  end if;
+  return v_day;
+exception when others then
+  return null;
+end;
+$$;
+revoke all on function app_private.pay_lands_from(uuid) from public, anon, authenticated;
+
 -- 1) Lending apps in their own history ------------------------------------------------------------------------------------
 create or replace function app_private.lending_apps_seen(p_user uuid)
 returns text[]
@@ -377,7 +421,9 @@ declare
   v_uid uuid := auth.uid();
 begin
   if v_uid is null then return jsonb_build_object('ok', false, 'reason', 'signed_out'); end if;
-  if not exists (select 1 from public.pay_landings l where l.user_id = v_uid and l.status = 'not_landed') then
+  -- Only when "where your pay arrives" is asked: the pay is not where a history shows payday, or we cannot tell (3b).
+  if not exists (select 1 from public.pay_landings l where l.user_id = v_uid and l.status = 'not_landed')
+     and app_private.pay_lands_from(v_uid) is null then
     return jsonb_build_object('ok', false, 'reason', 'not_needed');
   end if;
   insert into public.paid_in_cash_says (user_id, said_at) values (v_uid, now())
@@ -410,6 +456,7 @@ declare
   v_gscore boolean;
   v_checkin jsonb;           -- newest returning check-in (src/lib/loanCheckin.ts CheckinAnswers), when there is one
   v_landing text;
+  v_from date;
   out jsonb := '[]'::jsonb;
 begin
   -- Sent on a proof link and reviewed fine: never asked again for 90 days (the uploads are not read into the tables
@@ -541,6 +588,14 @@ begin
     out := out || jsonb_build_array(jsonb_build_object('id', 'papers_pay_lands', 'label', 'Where your pay arrives',
       'hint', 'The history of the account your pay goes into, showing your last payday. Paid in cash? Tap “I don’t have this” and tell us',
       'done', 'papers_pay_lands' = any(v_ok)));
+  elsif v_landing = 'unclear' then
+    -- (3b) no history settles it: ask for the account the pay goes into, from that payday to today
+    v_from := app_private.pay_lands_from(p_user);
+    if v_from is not null then
+      out := out || jsonb_build_array(jsonb_build_object('id', 'papers_pay_lands', 'label', 'Where your pay arrives',
+        'hint', 'The history of the account your pay goes into, from ' || to_char(v_from, 'FMDD Mon') || ' to today. Paid in cash? Tap “I don’t have this” and tell us',
+        'from', v_from, 'done', 'papers_pay_lands' = any(v_ok)));
+    end if;
   end if;
   return out;
 end;
@@ -616,6 +671,10 @@ begin
           select l.checked_at into v_landing from public.pay_landings l where l.user_id = p_user;
           if v_landing is null or v_landing < d.created_at then
             v_state := case when d.started > now() - interval '3 minutes' then 'reading' else 'waiting_team' end;
+          elsif x->>'from' is not null
+                and app_private.evidence_try_date(d.extracted->>'period_end') < (x->>'from')::date + 3 then
+            -- (3b) it stops before payday + 3: too old for this one
+            v_state := 'not_enough'; v_code := 'old_history';
           else
             v_state := 'not_enough'; v_code := 'wrong_paper';
           end if;
@@ -650,7 +709,10 @@ begin
     out := out || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(
       'id', x->>'id', 'label', x->>'label', 'kind', x->>'kind',
       -- The form has no "I don't have this" (that is the /proof link's button): its own words for this one.
-      'hint', case when x->>'id' = 'papers_pay_lands' then 'The history of the account your pay goes into, showing your last payday' else x->>'hint' end,
+      'hint', case when x->>'id' = 'papers_pay_lands' and x->>'from' is not null
+                   then 'The history of the account your pay goes into, from ' || to_char((x->>'from')::date, 'FMDD Mon') || ' to today'
+                   when x->>'id' = 'papers_pay_lands' then 'The history of the account your pay goes into, showing your last payday'
+                   else x->>'hint' end,
       'done', v_state = 'done',
       'state', v_state, 'code', v_code, 'days', v_days, 'doc', v_doc)));
   end loop;
