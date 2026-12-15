@@ -34,6 +34,14 @@ begin
   values (pg_temp.u(p_n), 'LOAN-' || p_n, p_user, 26, 'Requested', 'Unpaid', now(), p_reason);
   return coalesce((select on_hold_reason from public.loans where id = pg_temp.u(p_n)), 'free');
 end $$;
+-- A check-in row as builder A's save_loan_checkin keeps it (every key present). work: job | sell | family | none.
+create or replace function pg_temp.checkin(p_work text, p_app jsonb default '{"used": "no", "total": null, "why": null, "gscore": null}') returns jsonb language sql as $$
+  select jsonb_build_object('work', p_work,
+    'jobstart', case when p_work in ('job', 'sell') then 'gt12' end,
+    'worktime', case when p_work = 'job' then '{"type": "full", "days": 5, "hours": 8}'::jsonb end,
+    'side', '{"has": "no", "from": [], "amount": null}'::jsonb, 'rent', '{"mode": "none", "amount": null}'::jsonb,
+    'bills', '{"none": true, "amount": null}'::jsonb, 'debts', '{"has": "no", "who": [], "monthly": null, "late": null}'::jsonb,
+    'app', p_app, 'payback', 'payday', 'backup', 'wait') $$;
 -- What the rule asks of u(n) for this reason: the missing ids, in order ('-' = nothing).
 create or replace function pg_temp.missing(n int, p_reason text default 'food') returns text language sql as $$
   select coalesce(string_agg(m->>'id', ',' order by o), '-') from jsonb_array_elements(app_private.missing_papers(pg_temp.u(n), p_reason)) with ordinality t(m, o) $$;
@@ -179,7 +187,7 @@ end $$;
 
 -- 7) What they do decides the income paper -----------------------------------------------------------------------------
 select pg_temp.reset();
-select pg_temp.signup(1, '{"work": {"v": "sell"}}') as ignored \gset
+select pg_temp.signup(1, '{"work": "sell"}') as ignored \gset
 select pg_temp.check('seller: asked for what they earn', (select x->>'label' from jsonb_array_elements(app_private.missing_papers(pg_temp.u(1), 'food')) x where x->>'id' = 'papers_payslips') = 'Proof of what you earn');
 insert into public.income_documents (user_id, doc_type, extracted) values (pg_temp.u(1), 'seller_payout', '{}');
 select pg_temp.check('seller: a payout screen is enough', pg_temp.missing(1) = 'papers_history');
@@ -187,7 +195,7 @@ select pg_temp.reset();
 update public.users set income_type = 'freelance' where id = pg_temp.u(1);
 select pg_temp.check('freelance (profile): asked for what they earn', (app_private.missing_papers(pg_temp.u(1), 'food') -> 1 ->> 'label') = 'Proof of what you earn');
 select pg_temp.reset();
-select pg_temp.signup(1, '{"work": {"v": "family"}}') as ignored \gset
+select pg_temp.signup(1, '{"work": "family"}') as ignored \gset
 select pg_temp.check('family money: no pay paper, history still', pg_temp.missing(1) = 'papers_history');
 select pg_temp.reset();
 insert into public.borrower_statements (user_id, status, days_covered, submitted_at) values (pg_temp.u(1), 'complete', 30, now());
@@ -232,13 +240,43 @@ select pg_temp.signup(1, '{"debts": {"has": "yes", "who": ["app"]}, "appdebt": {
 select pg_temp.check('owes an app now: GScore asked', pg_temp.missing(1) = 'papers_gscore');
 insert into public.borrower_evidence (user_id, key, value) values (pg_temp.u(1), 'debts:gscore', '{"status": "read", "score": 640}');
 select pg_temp.check('a GScore screenshot was read: nothing', pg_temp.missing(1) = '-');
+delete from public.borrower_evidence;
+delete from public.pre_screenings;
+-- The GScore card itself is evidence ({status}, no files); its screenshot read is kept in intake_reads.gscore.
+select pg_temp.signup(1, '{"debts": {"has": "yes", "who": ["app"]}, "gscore": {"status": "read"}}', '{"gscore": {"status": "read", "readable": true, "path": "g/1.jpg", "doc_type": "gscore"}}') as ignored \gset
+select pg_temp.check('sign-up GScore screenshot read (intake_reads): nothing', pg_temp.missing(1) = '-');
 \if :{?checkins}
 select pg_temp.reset();
 select pg_temp.all_papers(1);
-insert into public.loan_checkins (user_id, answers) values (pg_temp.u(1), '{"app": {"used": "yes", "total": 0, "why": "options", "gscore": null}}');
+insert into public.loan_checkins (user_id, answers) values (pg_temp.u(1), pg_temp.checkin('job', '{"used": "yes", "total": 0, "why": "options", "gscore": null}'));
 select pg_temp.check('check-in (A): used an app, no score: GScore asked', pg_temp.missing(1) = 'papers_gscore');
-insert into public.loan_checkins (user_id, answers, created_at) values (pg_temp.u(1), '{"app": {"used": "yes", "total": 0, "why": "options", "gscore": 700}}', now() + interval '1 second');
+insert into public.loan_checkins (user_id, answers, created_at) values (pg_temp.u(1), pg_temp.checkin('job', '{"used": "yes", "total": 0, "why": "options", "gscore": 700}'), now() + interval '1 second');
 select pg_temp.check('check-in (A): newest has the score: nothing', pg_temp.missing(1) = '-');
+-- The check-in is newer than the sign-up: it wins on "used a lending app"…
+select pg_temp.reset();
+select pg_temp.all_papers(1);
+select pg_temp.signup(1, '{"work": "job", "apphist": {"used": "yes", "why": "limit", "gscore": null}}') as ignored \gset
+select pg_temp.check('sign-up said used an app, no score: asked', pg_temp.missing(1) = 'papers_gscore');
+insert into public.loan_checkins (user_id, answers, created_at) values (pg_temp.u(1), pg_temp.checkin('job', '{"used": "no", "total": null, "why": null, "gscore": null}'), now() + interval '1 second');
+select pg_temp.check('check-in says no app since: not asked', pg_temp.missing(1) = '-');
+insert into public.loan_checkins (user_id, answers, created_at) values (pg_temp.u(1),
+  pg_temp.checkin('job', '{"used": "yes", "total": 2000, "why": null, "gscore": null}') || '{"debts": {"has": "yes", "who": ["app"], "monthly": 1000, "late": "no"}}', now() + interval '2 seconds');
+select pg_temp.check('newer check-in owes an app: asked again', pg_temp.missing(1) = 'papers_gscore');
+-- …and on what they do (ahead of sign-up and users.income_type).
+select pg_temp.reset();
+select pg_temp.signup(1, '{"work": "job"}') as ignored \gset
+update public.users set income_type = 'employed' where id = pg_temp.u(1);
+insert into public.loan_checkins (user_id, answers) values (pg_temp.u(1), pg_temp.checkin('sell'));
+select pg_temp.check('sign-up job, check-in sell: asked what they earn',
+  (select x->>'label' from jsonb_array_elements(app_private.missing_papers(pg_temp.u(1), 'food')) x where x->>'id' = 'papers_payslips') = 'Proof of what you earn');
+insert into public.loan_checkins (user_id, answers, created_at) values (pg_temp.u(1), pg_temp.checkin('family'), now() + interval '1 second');
+select pg_temp.check('check-in family money: no pay paper', pg_temp.missing(1) = 'papers_history');
+select pg_temp.reset();
+select pg_temp.signup(1, '{"work": "sell"}') as ignored \gset
+update public.users set income_type = 'freelance' where id = pg_temp.u(1);
+insert into public.loan_checkins (user_id, answers) values (pg_temp.u(1), pg_temp.checkin('job'));
+select pg_temp.check('sign-up sell + freelance profile, check-in job: payslips', pg_temp.missing(1) = 'papers_history,papers_payslips'
+  and (app_private.missing_papers(pg_temp.u(1), 'food') -> 1 ->> 'label') = 'Payslips for the whole month');
 \else
 select pg_temp.check('no check-in table yet: the rule still runs', pg_temp.missing(1) = '-' and to_regclass('public.loan_checkins') is null);
 \endif
@@ -272,7 +310,7 @@ select pg_temp.check('...after 90 days it is', pg_temp.ask_loan(pg_temp.u(1), 'f
 
 -- 12) A new user's pre-screening --------------------------------------------------------------------------------------
 select pg_temp.reset();
-select pg_temp.signup(2, '{"work": {"v": "job"}, "purpose": {"v": "bills"}}') as ps \gset
+select pg_temp.signup(2, '{"work": "job", "purpose": {"v": "bills"}}') as ps \gset
 select pg_temp.check('pre-screening: missing papers listed and asked once',
   (select r->'missing' = '["One month of GCash or bank history", "Payslips for the whole month", "The bill"]'::jsonb and (r->>'asked')::boolean
    from public.papers_for_prescreen(:'ps') r));
@@ -359,7 +397,7 @@ create table public.admin_audit_logs (id uuid default gen_random_uuid(), actor_u
 create table public.calls (key text, id uuid);
 create function app_private.proof_request_call(p_key text, p_id uuid) returns void language sql as $$ insert into public.calls values (p_key, p_id) $$;
 \if :{?checkins}
-create table public.loan_checkins (user_id uuid, answers jsonb, created_at timestamptz default now());
+create table public.loan_checkins (id uuid primary key default gen_random_uuid(), user_id uuid not null, answers jsonb not null, same boolean not null default false, created_at timestamptz not null default now());
 \endif
 insert into public.users (id, username, display_name)
   select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid, 'u' || n, 'Test Person' || n from generate_series(1, 9) n;

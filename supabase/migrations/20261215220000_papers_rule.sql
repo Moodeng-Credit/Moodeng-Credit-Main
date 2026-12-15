@@ -148,7 +148,7 @@ declare
   v_since timestamptz := now() - interval '90 days';
   v_parts jsonb := app_private.raise_proof_parts(p_user);
   v_ok text[];                -- item ids of links the team reviewed as fine in the last 90 days
-  v_intake jsonb;             -- newest sign-up answers
+  v_intake jsonb;             -- newest sign-up answers (src/lib/intake/cards.ts IntakeAnswers)
   v_reads jsonb;
   v_work text;
   v_type text;
@@ -156,7 +156,7 @@ declare
   v_pay boolean;
   v_used boolean;
   v_gscore boolean;
-  v_checkin jsonb;
+  v_checkin jsonb;           -- newest returning check-in (src/lib/loanCheckin.ts CheckinAnswers), when there is one
   v_landing text;
   out jsonb := '[]'::jsonb;
 begin
@@ -169,12 +169,23 @@ begin
 
   select coalesce(p.intake, p.draft_intake), p.intake_reads into v_intake, v_reads
   from public.pre_screenings p where p.user_id = p_user order by p.created_at desc limit 1;
-  v_work := v_intake->'work'->>'v';
-  select lower(coalesce(u.income_type, '')) into v_type from public.users u where u.id = p_user;
-  v_kind := case
-    when v_work in ('family', 'student', 'none') or v_type = 'none' then 'none'
-    when v_work = 'sell' or v_type in ('freelance', 'self-employed', 'self_employed', 'business', 'gig') then 'earnings'
-    else 'payslip' end;
+  -- The returning borrower's check-in (builder A's table; may not be there yet). Every row holds all its answers.
+  if to_regclass('public.loan_checkins') is not null then
+    execute 'select c.answers from public.loan_checkins c where c.user_id = $1 order by c.created_at desc limit 1'
+      into v_checkin using p_user;
+  end if;
+  -- What they do: the check-in is newer than the sign-up, so it decides when it says (job | sell | family | none).
+  -- Sign-up keeps it as a plain string (IntakeAnswers.work: job | sell | family | student | none).
+  if v_checkin->>'work' in ('job', 'sell', 'family', 'none') then
+    v_kind := case v_checkin->>'work' when 'job' then 'payslip' when 'sell' then 'earnings' else 'none' end;
+  else
+    v_work := v_intake->>'work';
+    select lower(coalesce(u.income_type, '')) into v_type from public.users u where u.id = p_user;
+    v_kind := case
+      when v_work in ('family', 'student', 'none') or v_type = 'none' then 'none'
+      when v_work = 'sell' or v_type in ('freelance', 'self-employed', 'self_employed', 'business', 'gig') then 'earnings'
+      else 'payslip' end;
+  end if;
 
   -- (a) a month of history
   out := out || jsonb_build_array(jsonb_build_object('id', 'papers_history', 'label', 'One month of GCash or bank history',
@@ -225,19 +236,22 @@ begin
   end if;
 
   -- (d) GScore: they said they borrowed from a lending app (owe one now, or used one before) and we have no score
-  v_used := coalesce(v_intake->'apphist'->>'used' = 'yes', false)
-    or coalesce(v_intake->'debts'->>'has' = 'yes' and (v_intake->'debts'->'who') ? 'app', false);
-  v_gscore := jsonb_typeof(v_intake->'apphist'->'gscore') = 'number' or jsonb_typeof(v_intake->'appdebt'->'gscore') = 'number'
-    or app_private.evidence_intake_read(v_intake, v_reads, 'gscore') is not null
+  -- Used an app: the newer check-in decides when it answered (app.used yes | no, or owes an app now); else sign-up
+  -- (apphist.used, or debts.who has 'app').
+  if v_checkin->'app'->>'used' in ('yes', 'no') then
+    v_used := v_checkin->'app'->>'used' = 'yes'
+      or coalesce(v_checkin->'debts'->>'has' = 'yes' and (v_checkin->'debts'->'who') ? 'app', false);
+  else
+    v_used := coalesce(v_intake->'apphist'->>'used' = 'yes', false)
+      or coalesce(v_intake->'debts'->>'has' = 'yes' and (v_intake->'debts'->'who') ? 'app', false);
+  end if;
+  -- A score on file anywhere: typed (check-in app.gscore, sign-up apphist / appdebt.gscore), or a GScore screenshot
+  -- read (intake_reads.gscore, borrower_evidence debts:gscore), or a proof link reviewed fine.
+  v_gscore := jsonb_typeof(v_checkin->'app'->'gscore') = 'number'
+    or jsonb_typeof(v_intake->'apphist'->'gscore') = 'number' or jsonb_typeof(v_intake->'appdebt'->'gscore') = 'number'
+    or (v_reads->'gscore'->>'status' = 'read' and v_reads->'gscore'->'readable' = 'true'::jsonb)
     or exists (select 1 from public.borrower_evidence e where e.user_id = p_user and e.key = 'debts:gscore' and e.value->>'status' = 'read')
     or 'papers_gscore' = any(v_ok);
-  -- The returning borrower's check-in (builder A's table; may not be there yet).
-  if to_regclass('public.loan_checkins') is not null then
-    execute 'select c.answers from public.loan_checkins c where c.user_id = $1 order by c.created_at desc limit 1'
-      into v_checkin using p_user;
-    v_used := v_used or coalesce(v_checkin->'app'->>'used' = 'yes', false);
-    v_gscore := v_gscore or jsonb_typeof(v_checkin->'app'->'gscore') = 'number';
-  end if;
   if v_used then
     out := out || jsonb_build_array(jsonb_build_object('id', 'papers_gscore', 'label', 'Your GScore',
       'hint', 'A screenshot of the GScore screen in your GCash app', 'done', coalesce(v_gscore, false)));
