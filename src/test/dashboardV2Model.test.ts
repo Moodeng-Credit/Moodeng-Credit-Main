@@ -14,8 +14,7 @@ import {
    LoanSummarySection,
    MilestonesSection,
    RewardsWaitingCard,
-   UpcomingDuesSection,
-   VoucherFollowUpCard
+   UpcomingDuesSection
 } from '@/views/dashboard-v2/components/DashboardV2Sections';
 import {
    buildInviteLink,
@@ -30,7 +29,6 @@ import {
    toDashboardV2Milestones
 } from '@/views/dashboard-v2/dashboardV2Model';
 import { SAMPLE_STATES } from '@/views/dashboard-v2/sampleStates';
-import { voucherMissingMessage } from '@/views/dashboard-v2/voucherMissingMessage';
 import type { DashboardMilestone } from '@/views/dashboard/dashboardHelpers';
 
 const buildPaidLoan = (overrides: Partial<Loan>): Loan => ({
@@ -204,68 +202,6 @@ describe('dashboard v2 sample states render', () => {
       expect(render(createElement(LoanSummarySection, { model: SAMPLE_STATES.defaulted }))).toContain('3.00');
    });
 
-   it('shows how to use a sent voucher, then asks if it worked', () => {
-      const claim = SAMPLE_STATES.voucherSent.rewards.claims[0];
-      const food = render(createElement(VoucherFollowUpCard, { claim, onAnswer: () => undefined }));
-      expect(food).toContain('Your Moo-meal is here!');
-      expect(food).toContain('How to use it');
-      expect(food).toContain('Show the code at the counter. Enjoy!');
-      expect(food).toContain('Open my voucher');
-      expect(food).toContain('I got it ✅');
-
-      const grab = render(
-         createElement(VoucherFollowUpCard, { claim: { ...claim, brand: 'grabmart' as const }, onAnswer: () => undefined })
-      );
-      expect(grab).toContain('Open the Grab app and go to Mart.');
-      expect(grab).not.toContain('Show the code at the counter');
-
-      // A Giftaway eGift (gft.ph): show-the-code steps, and Grab gets a link, not a code to copy.
-      const giftaway = render(
-         createElement(VoucherFollowUpCard, { claim: { ...claim, links: ['https://gft.ph/abc'] }, onAnswer: () => undefined })
-      );
-      expect(giftaway).toContain('Burger King');
-      expect(giftaway).not.toContain('Collect the voucher');
-      const giftawayGrab = render(
-         createElement(VoucherFollowUpCard, {
-            claim: { ...claim, brand: 'grabmart' as const, links: ['https://gft.ph/g'] },
-            onAnswer: () => undefined
-         })
-      );
-      expect(giftawayGrab).toContain('Save the voucher in your Grab app on your phone.');
-      expect(giftawayGrab).toContain('Open my voucher');
-      expect(giftawayGrab).not.toContain('Show my GrabMart code');
-
-      // Once confirmed, the steps go away.
-      const enjoyed = render(
-         createElement(VoucherFollowUpCard, { claim: { ...claim, receivedAt: new Date().toISOString() }, onAnswer: () => undefined })
-      );
-      expect(enjoyed).toContain('Enjoy your Moo-meal!');
-      expect(enjoyed).not.toContain('How to use it');
-   });
-
-   it('tells them how to message us when a voucher did not arrive', () => {
-      const claim = SAMPLE_STATES.voucherSent.rewards.claims[0];
-      const missing = render(
-         createElement(VoucherFollowUpCard, { claim: { ...claim, receiptIssueAt: new Date().toISOString() }, onAnswer: () => undefined })
-      );
-      expect(missing).toContain('Didn&#x27;t get it? Message us');
-      expect(missing).toContain('Copy &amp; message us on Messenger');
-      expect(missing).toContain(`Voucher ID: ${claim.id.slice(0, 8).toUpperCase()}`);
-      expect(missing).not.toContain('href="/help"');
-
-      // Still being prepared: just a small link until they open it.
-      const cooking = render(
-         createElement(VoucherFollowUpCard, { claim: { ...claim, status: 'pending' as const }, onAnswer: () => undefined })
-      );
-      expect(cooking).toContain('Not here after a day? Message us');
-      expect(cooking).not.toContain('Copy &amp; message us');
-
-      expect(voucherMissingMessage({ ...claim, status: 'pending' as const })).toContain("hasn't arrived yet");
-      for (const phrase of ["Didn't get it? Message us", 'Copy & message us on Messenger', 'Not here after a day? Message us']) {
-         expect(screenCoverage[phrase]).toBeTruthy();
-      }
-   });
-
    it('shows every waiting reward with how to claim', () => {
       const card = render(
          createElement(RewardsWaitingCard, { claimable: SAMPLE_STATES.rewarded.rewards.claimable, onClaim: () => undefined })
@@ -282,24 +218,8 @@ describe('dashboard v2 sample states render', () => {
       expect(one).not.toContain('one at a time');
    });
 
-   it('has Filipino copy for every voucher how-to line', () => {
+   it('has Filipino copy for every how-to-claim line', () => {
       for (const phrase of [
-         'Your Moo-meal is here!',
-         'How to use it',
-         'Tap "Open my voucher" below.',
-         'Pick Jollibee, Chowking, Greenwich, Mang Inasal or Red Ribbon, then tap "Collect the voucher".',
-         'If it asks, enter your phone or email and the one-time code they send you.',
-         'Your code shows up. Tap "Send me a copy" to keep it.',
-         'Show the code at the counter. Enjoy!',
-         'Tap "Show my GrabMart code" below, then Copy.',
-         'Open the Grab app and go to Mart.',
-         'Use the code at checkout. Your email has the exact steps.',
-         'Did it work?',
-         'Tap "Open my voucher" below. It was also sent to your phone or email.',
-         'Show the code to the cashier at any Jollibee, Chowking, Mang Inasal, Greenwich, Red Ribbon, Burger King, Yoshinoya or Panda Express.',
-         'Enjoy! Use it all in one order.',
-         'Save the voucher in your Grab app on your phone.',
-         'Use it on GrabMart, GrabFood or GrabCar, all in one order.',
          'You have ₱',
          'in rewards!',
          'How to claim',

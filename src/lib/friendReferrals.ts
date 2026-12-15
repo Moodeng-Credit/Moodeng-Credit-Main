@@ -234,12 +234,6 @@ export async function submitVoucherClaim(input: {
    return String(data);
 }
 
-/** The borrower says their voucher arrived (true) or didn't (false). */
-export async function confirmVoucherReceived(claimId: string, gotIt: boolean): Promise<void> {
-   const { error } = await getSupabaseBrowserClient().rpc('confirm_voucher_received', { p_claim_id: claimId, p_got_it: gotIt });
-   if (error) throw error;
-}
-
 /** Invite codes arrive before sign-up, so the landing page parks the code until the user has an account. */
 /** Invite links are credited to an account made after the link was opened, within a week. */
 const PENDING_INVITE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
