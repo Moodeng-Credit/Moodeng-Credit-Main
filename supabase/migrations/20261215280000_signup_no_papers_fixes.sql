@@ -15,7 +15,9 @@
 --    upload code's names: <token>/interview-…, <token>/<question>-….webm|mp4|mov|wav…, or a path saved as an
 --    answer's video, audio or photo); any "doc" path in draft_answers / answers / followup_answers counts.
 -- 3/4. The turn-down is recorded as 'flipped' in SQL, 'telling' once one run claims it
---    (signup_no_papers_claim_untold) and 'told' with the channels that took it (signup_no_papers_told).
+--    (signup_no_papers_claim_untold) and 'told' with the channels that took it (signup_no_papers_told). One left at
+--    'telling' for over an hour (the run died while telling) is never resent; the team gets it once
+--    (signup_no_papers_stuck_telling).
 -- 5. Speed: byte-range lookups on storage names (~>=~ / ~<~, the text_pattern_ops index) per folder.
 -- 6. A day 5 warning delivered ONLY by WhatsApp never leads to a turn-down: the sweep lists them once
 --    (check_whatsapp) for the team to decide.
@@ -26,15 +28,16 @@
 --   a. Switch off: signup_no_papers = '{"on": false}' (read on every call).
 --   b. Optional: drop trigger signup_no_papers_status_restart on public.users and function
 --      app_private.no_papers_status_restart(); drop functions public.signup_no_papers_claim_untold(uuid),
---      public.signup_no_papers_told(uuid, text[]), app_private.no_papers_restart(uuid, text, timestamptz),
+--      public.signup_no_papers_told(uuid, text[]), public.signup_no_papers_stuck_telling(), app_private.no_papers_restart(uuid, text, timestamptz),
 --      app_private.no_papers_void_broken(jsonb, timestamptz, boolean), app_private.no_papers_json_strings(jsonb, text);
 --      then re-run 20261215260000_signup_no_papers.sql to put its function bodies back. The new columns
---      (voided_at, team_told_at) and table signup_no_papers_restarts can stay (unused) or be dropped.
+--      (voided_at, team_told_at, telling_at) and table signup_no_papers_restarts can stay (unused) or be dropped.
 --
 -- Tests: supabase/tests/signup_no_papers.test.sql.
 
 alter table public.signup_no_papers_steps add column if not exists voided_at timestamptz;
 alter table public.signup_no_papers_steps add column if not exists team_told_at timestamptz;
+alter table public.signup_no_papers_steps add column if not exists telling_at timestamptz;
 create index if not exists signup_no_papers_steps_user_idx on public.signup_no_papers_steps (user_id, step);
 create index if not exists signup_no_papers_steps_open_idx on public.signup_no_papers_steps (user_id)
   where voided_at is null and step in ('day2', 'day5');
@@ -664,7 +667,7 @@ begin
     return '[]'::jsonb;
   end if;
   with claimed as (
-    update public.signup_no_papers_steps x set result = 'telling'
+    update public.signup_no_papers_steps x set result = 'telling', telling_at = now()
      where x.step = 'reject' and x.result = 'flipped' and (p_user is null or x.user_id = p_user)
     returning x.id, x.user_id)
   select coalesce(jsonb_agg(jsonb_build_object(
@@ -694,3 +697,28 @@ as $$
 $$;
 revoke all on function public.signup_no_papers_told(uuid, text[]) from public, anon, authenticated;
 grant execute on function public.signup_no_papers_told(uuid, text[]) to service_role;
+
+-- Service role. Turn-downs a run claimed more than an hour ago and never marked 'told' (it died while telling):
+-- never sent again; listed once for the team (team_told_at).
+create or replace function public.signup_no_papers_stuck_telling()
+returns jsonb
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v jsonb;
+begin
+  with stuck as (
+    update public.signup_no_papers_steps x set team_told_at = now()
+     where x.step = 'reject' and x.result = 'telling' and x.team_told_at is null and x.telling_at < now() - interval '1 hour'
+    returning x.user_id)
+  select coalesce(jsonb_agg(jsonb_build_object('user_id', s.user_id, 'username', u.username)), '[]'::jsonb)
+    into v
+    from stuck s left join public.users u on u.id = s.user_id;
+  return v;
+end;
+$$;
+revoke all on function public.signup_no_papers_stuck_telling() from public, anon, authenticated;
+grant execute on function public.signup_no_papers_stuck_telling() to service_role;

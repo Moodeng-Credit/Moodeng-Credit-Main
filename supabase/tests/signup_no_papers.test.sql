@@ -421,6 +421,24 @@ update public.users set loan_access_status = 'approved' where id = pg_temp.u(10)
 alter table public.signup_no_papers_restarts_gone rename to signup_no_papers_restarts;
 select pg_temp.check('R1 the status trigger never fails the user''s own update', pg_temp.status(10) = 'approved');
 
+-- The status trigger under the app's own roles (no USAGE on app_private for them): the update lands, the restart
+-- is written. As the borrower (authenticated) and as the server (service_role).
+select pg_temp.reset();
+select pg_temp.person(11); select pg_temp.person(12);
+grant usage on schema public to authenticated, service_role;
+grant select, update on public.users to authenticated, service_role;
+set role authenticated;
+update public.users set loan_access_status = 'pending' where id = pg_temp.u(11);
+reset role;
+set role service_role;
+update public.users set loan_access_status = 'rejected' where id = pg_temp.u(12);
+reset role;
+revoke select, update on public.users from authenticated, service_role;
+select pg_temp.check('R1 the status trigger works for the borrower''s and the server''s own updates',
+  pg_temp.status(11) = 'pending' and pg_temp.status(12) = 'rejected'
+  and (select count(*) from public.signup_no_papers_restarts where user_id in (pg_temp.u(11), pg_temp.u(12)) and why = 'status_changed') = 2
+  and not has_schema_privilege('authenticated', 'app_private', 'usage'));
+
 -- R2) A COE (or any file) in the pre-screening folder counts; answer clips and photos do not.
 select pg_temp.reset();
 select pg_temp.on_since('20 days');
@@ -462,9 +480,17 @@ select public.signup_no_papers_told((:'c1'::jsonb -> 0 ->> 'step_id')::uuid, arr
 select pg_temp.check('R4 told, with the channels, once',
   :'t1' and :'t2'
   and (select result = 'told' and ways = array['push', 'WhatsApp'] and sent_at is not null from public.signup_no_papers_steps where id = (:'c1'::jsonb -> 0 ->> 'step_id')::uuid));
+update public.signup_no_papers_steps set result = 'telling', telling_at = now() - interval '2 hours', team_told_at = null
+ where user_id = pg_temp.u(2) and step = 'reject';
+select public.signup_no_papers_stuck_telling() as st1 \gset
+select pg_temp.check('R4 one left telling for 2 hours: listed for the team once, never claimed to resend',
+  jsonb_array_length(:'st1'::jsonb) = 1 and (:'st1'::jsonb -> 0 ->> 'username') = 'maria2'
+  and jsonb_array_length(public.signup_no_papers_stuck_telling()) = 0
+  and jsonb_array_length(public.signup_no_papers_claim_untold(null)) = 0);
 select pg_temp.check('R4 the told functions: service role only',
   not has_function_privilege('authenticated', 'public.signup_no_papers_claim_untold(uuid)', 'execute')
-  and not has_function_privilege('authenticated', 'public.signup_no_papers_told(uuid, text[])', 'execute'));
+  and not has_function_privilege('authenticated', 'public.signup_no_papers_told(uuid, text[])', 'execute')
+  and not has_function_privilege('authenticated', 'public.signup_no_papers_stuck_telling()', 'execute'));
 
 -- R6) A day 5 warning that reached them ONLY on WhatsApp never leads to a turn-down; the team hears once.
 select pg_temp.reset();

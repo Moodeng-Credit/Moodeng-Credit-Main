@@ -16,9 +16,9 @@
 // Dry run: {"action":"start_nudge","dry":true} lists who is due, sends nothing, claims nothing.
 import { isDaytimeManila } from './bookCallNudge.ts';
 import { getAdminChatId } from './loanAccess.ts';
+import { noPapersToday } from './noPapersToday.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
-import { noPapersToday } from './noPapersToday.ts';
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;

@@ -39,6 +39,7 @@ import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
 import { askOtherHalves, startPayslipRead } from './prescreenPayslip.ts';
 import { PAPERS_RULE_KEY, papersStopAutoGood } from './papersRule.ts';
+import { noPapersToday } from './noPapersToday.ts';
 import { applyPreScreeningDecision, autoDeclineForCosts, autoRejectPreScreening, GAMBLING_NOT_FIT_BY } from './preScreeningDecision.ts';
 import {
    aiMadeEvidence,
@@ -1739,9 +1740,15 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
    // 0a) ✅ with half a month of pay: asked once for the other payslip (prescreenPayslip.ts; switch off = none).
    if (borrowerDaytime(now)) out.other_half = (await askOtherHalves(svc, { dry, now })).map((x) => `${x.id}: ${x.sent ? 'asked' : (x.why ?? 'not sent')}`);
 
-   // 1) Nudge them on Messenger.
+   // 1) Nudge them on Messenger (not on a Manila day they already got a "no papers" message: signupNoPapers.ts).
    if (borrowerDaytime(now)) {
-      for (const r of rows.filter((x) => needsNudge(x, now))) {
+      const due = rows.filter((x) => needsNudge(x, now));
+      const noPapers = await noPapersToday(
+         svc,
+         due.map((x) => x.user_id).filter((v): v is string => Boolean(v)),
+         now
+      );
+      for (const r of due.filter((x) => !(x.user_id && noPapers.has(x.user_id)))) {
          if (dry) {
             out.nudged.push(r.name);
             continue;

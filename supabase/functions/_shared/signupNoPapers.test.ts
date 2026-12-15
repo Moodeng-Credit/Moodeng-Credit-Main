@@ -33,6 +33,8 @@ type Opts = {
    waVerified?: string[];
    // Channels the existing reject reaches.
    rejectWays?: string[];
+   // Claimed long ago and never told (a run died while telling).
+   stuck?: Array<{ user_id: string; username: string | null }>;
 };
 const setup = (sweep: Record<string, unknown>, opts: Opts = {}) => {
    const calls: Call[] = [];
@@ -57,6 +59,7 @@ const setup = (sweep: Record<string, unknown>, opts: Opts = {}) => {
          for (const id of ids) flipped.delete(id);
          return Promise.resolve({ data: ids.map(untold), error: null });
       }
+      if (fn === 'signup_no_papers_stuck_telling') return Promise.resolve({ data: opts.stuck ?? [], error: null });
       if (fn === 'signup_no_papers_told') {
          calls.push({
             way: 'told',
@@ -120,7 +123,7 @@ Deno.test('switch off: nothing is sent, nothing is written, the turn-down never 
    assertEquals(svc.writes, []);
    assertEquals(
       rpcCalls.map((c) => c.fn),
-      ['signup_no_papers_claim_untold', 'signup_no_papers_sweep']
+      ['signup_no_papers_claim_untold', 'signup_no_papers_stuck_telling', 'signup_no_papers_sweep']
    );
 });
 
@@ -333,5 +336,33 @@ Deno.test('warned on WhatsApp only: one line for the team, nobody turned down', 
    assertStringIncludes(
       calls.find((c) => c.way === 'team')?.text ?? '',
       '@jun_r — warned on WhatsApp only: please check WhatsApp, then decide'
+   );
+});
+
+Deno.test('reopened between the turn-down and the message: nothing is sent to them, saved with no channels', async () => {
+   const { svc, out, calls } = setup({ on: true, items: [], rejects: ['u1'] }, { reject: { u1: 'rejected' }, waVerified: ['u1'] });
+   out.reject = (() => Promise.resolve({ ok: false, summary: 'Not rejected: nothing to tell them.' })) as unknown as Senders['reject'];
+   await runSignupNoPapers(svc, {}, out);
+   assertEquals(
+      calls.filter((c) => c.way === 'WhatsApp'),
+      []
+   );
+   assertEquals(
+      calls.find((c) => c.way === 'told'),
+      { way: 'told', to: 'r-u1', text: '' }
+   );
+   assertStringIncludes(calls.find((c) => c.way === 'team')?.text ?? '', 'no longer turned down');
+});
+
+Deno.test('a run that died while telling: the team is asked to check them; nothing is sent again', async () => {
+   const { svc, out, calls } = setup({ on: true, items: [], rejects: [] }, { stuck: [{ user_id: 'u4', username: 'lito_b' }] });
+   await runSignupNoPapers(svc, {}, out);
+   assertEquals(
+      calls.filter((c) => c.way === 'reject' || c.way === 'WhatsApp'),
+      []
+   );
+   assertStringIncludes(
+      calls.find((c) => c.way === 'team')?.text ?? '',
+      '@lito_b was turned down for missing papers but may not have been told'
    );
 });

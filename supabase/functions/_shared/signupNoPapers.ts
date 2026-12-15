@@ -164,8 +164,14 @@ const tellTurnDown = async (svc: SupabaseClient, u: Untold, out: Senders): Promi
    let summary = `🚫 Rejected automatically ${who(u)}`;
    try {
       const result = await out.reject(svc, u.user_id, REJECT_LABEL.no_papers, { strikeReason: 'no_papers', flipped: true });
-      if (result?.ok) summary = result.summary;
-      ways.push(...(result?.ways ?? []));
+      if (!result?.ok) {
+         // No longer rejected for this reason (the team reopened them in between): nothing goes to them.
+         const { error } = await svc.rpc('signup_no_papers_told', { p_step: u.step_id, p_ways: [] });
+         if (error) console.error('signupNoPapers: told not saved', u.step_id, error.message);
+         return `↩️ ${who(u)} is no longer turned down for missing papers (reopened?): nothing was sent to them.`;
+      }
+      summary = result.summary;
+      ways.push(...(result.ways ?? []));
    } catch (err) {
       console.error('signupNoPapers: after-reject failed', u.user_id, err instanceof Error ? err.message : err);
    }
@@ -218,6 +224,13 @@ export const runSignupNoPapers = async (svc: SupabaseClient, opts: { dry?: boole
    if (!dry) {
       for (const u of await claimUntold(svc, null)) {
          turnLines.push(await tellTurnDown(svc, u, out));
+         told.push(u.user_id);
+      }
+      // A run that died while telling (claimed, never 'told'): never sent again; the team checks them, once.
+      const { data: stuck, error: stuckError } = await svc.rpc('signup_no_papers_stuck_telling');
+      if (stuckError) console.error('signupNoPapers: stuck check failed', stuckError.message);
+      for (const u of Array.isArray(stuck) ? (stuck as Array<{ user_id: string; username: string | null }>) : []) {
+         turnLines.push(`⚠️ ${who(u)} was turned down for missing papers but may not have been told: please check and message them.`);
          told.push(u.user_id);
       }
    }
