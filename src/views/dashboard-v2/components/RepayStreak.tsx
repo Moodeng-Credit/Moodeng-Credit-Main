@@ -26,11 +26,11 @@ import type { DashboardV2Due } from '@/views/dashboard-v2/types';
 import { StreakPandesalClaim, useStreakRewardUnit } from '@/views/pandesal/entry';
 import ShareWinButton from '@/views/shareWins/ShareWinButton';
 
-/** Under a paying step: "₱50" (vouchers) or "+15" Pandesal (contract "#2"; "+" alone while the amount is unknown). */
+/** Under a paying step: "₱50" (vouchers) or "+15" Pandesal (contract "#2"; blank while the amount is unknown). */
 const stepLabel = (php: number, step: number, unit: StreakRewardUnit) => {
    if (unit.kind === 'php') return `₱${php}`;
    const n = unit.byStep[step];
-   return n ? `+${n}` : '+';
+   return n ? `+${n}` : '';
 };
 
 // Green, not gold: the success screen already has its one gold button (Pay next loan / Borrow again).

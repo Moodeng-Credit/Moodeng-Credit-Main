@@ -120,6 +120,8 @@ export type StreakRewardUnit =
         byPandesal?: Partial<Record<number, number>>;
      };
 export const PHP_REWARD: StreakRewardUnit = { kind: 'php' };
+/** Pandesal, amounts not known yet (the read is loading or failed): "Pandesal" with no number. */
+export const PANDESAL_REWARD: StreakRewardUnit = { kind: 'pandesal', byStep: {} };
 export const streakRewardText = (php: number, step: number | null, unit: StreakRewardUnit = PHP_REWARD): string => {
    if (unit.kind === 'php') return `₱${php} food`;
    const n = step !== null ? unit.byStep[step] : undefined;
