@@ -201,6 +201,16 @@ Deno.test('a pay date inside the period never hides a missing pay', () => {
    assertEquals(landing(slipRead({ pay_date: '2026-11-05' }, nov), gcash), without);
 });
 
+Deno.test('paid 46 to 62 days after the period end: found when it is there, never the reason to ask', () => {
+   const sep = { period_start: '2026-09-16', period_end: '2026-09-30' };
+   const paid = gcashRead('2026-10-20', '2026-12-10', [['2026-11-25', 9000]]);
+   assertEquals(landing(slipRead({ pay_date: '2026-11-25' }, sep), paid)[0], 'landed');
+   // the pay is not there, or the date is a year off: exactly as without a pay date
+   const none = gcashRead('2026-10-20', '2026-12-10');
+   assertEquals(landing(slipRead({ pay_date: '2026-11-25' }, sep), none), landing(slipRead({}, sep), none));
+   assertEquals(landing(slipRead({ pay_date: '2027-11-25' }, sep), paid), landing(slipRead({}, sep), paid));
+});
+
 Deno.test('a period end one day past the month is its last day, not a lost payslip', () => {
    const paid = gcashRead('2026-11-01', '2026-12-10', [['2026-11-30', 9000]]);
    assertEquals(landing(slipRead({}, { period_end: '2026-11-31' }), paid)[0], 'landed');

@@ -137,6 +137,8 @@ export type Landing = {
 type SalaryDoc = Pick<Extracted, 'doc_type' | 'institution' | 'currency' | 'period_start' | 'period_end' | 'payslip' | 'transactions'> & {
    /** A payslip's printed pay / payout date (its own fields), when the reader copied one. */
    pay_date?: string | null;
+   /** A printed pay date too late to be trusted as the payday: the pay found there counts, its absence says nothing. */
+   late_pay_date?: string | null;
    /** The bank or wallet a payslip says it pays into, when the reader copied one. */
    paid_to?: string | null;
    /** A history: the day (Manila) its newest page was sent. */
@@ -199,6 +201,8 @@ export const PAY_DATE_LATE_DAYS = 45;
 export const PAY_DATE_AHEAD_DAYS = 15;
 /** A payslip is often sent a few days before its payday. */
 const PAY_DATE_SOON_DAYS = 7;
+/** Two months after the period end: some are paid that late. Only looked at to find the pay, never to say it is missing. */
+const PAY_DATE_VERY_LATE_DAYS = 62;
 /** With no usable first day, the period is taken as at most this long. */
 const PERIOD_DAYS = 31;
 /**
@@ -261,6 +265,14 @@ export const payslipsOf = (reads: StoredRead[], extraSlips: Slip[] = []): Salary
       seen.add(key);
       const start = dayOf(s.period_start);
       const payDate = printed?.pay_dates.map((d) => believedPayDate(d, start, end, printed.sent)).find(Boolean);
+      const late = payDate
+         ? null
+         : printed?.pay_dates.find(
+              (d) =>
+                 d > addDays(end, PAY_DATE_LATE_DAYS) &&
+                 d <= addDays(end, PAY_DATE_VERY_LATE_DAYS) &&
+                 (!printed.sent || d <= addDays(printed.sent, PAY_DATE_SOON_DAYS))
+           );
       out.push({
          doc_type: 'payslip',
          institution: base?.institution ?? null,
@@ -278,6 +290,7 @@ export const payslipsOf = (reads: StoredRead[], extraSlips: Slip[] = []): Salary
          transactions: [],
          // A file's printed pay date and bank belong to its one payslip (several payslips: not known which).
          ...(payDate ? { pay_date: payDate } : {}),
+         ...(late ? { late_pay_date: late } : {}),
          ...(printed?.paid_to ? { paid_to: printed.paid_to } : {})
       });
    };
@@ -391,7 +404,8 @@ export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[], toda
          // salaryFlags, so its rules hold here too: a net pay that doesn't fit its own payslip never says "not landed".
          const f = salaryFlags(slip, [history])[0] ?? null;
          const g = atPayDate ? (salaryFlags(atPayDate, [history])[0] ?? null) : f;
-         const hit = f?.code === 'salary_landed' ? f : g?.code === 'salary_landed' ? g : null;
+         const late = slip.late_pay_date ? (salaryFlags({ ...slip, period_end: slip.late_pay_date }, [history])[0] ?? null) : null;
+         const hit = [f, g, late].find((x) => x?.code === 'salary_landed') ?? null;
          if (hit) {
             const net = slip.payslip?.net_pay ?? 0;
             const on = landedDay(hit.detail);
