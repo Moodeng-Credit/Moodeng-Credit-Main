@@ -3542,7 +3542,9 @@ export async function decideIncomeDocument(id: string, decision: 'approved' | 'd
 
 /** A 10-minute link to one uploaded file (private bucket; admins can read it). */
 export async function incomeDocumentUrl(storagePath: string): Promise<string> {
-   const { data, error } = await getSupabaseBrowserClient().storage.from('income-docs').createSignedUrl(await openPdfCopy('income-docs', storagePath), 600);
+   // A history sent at sign-up lives with the pre-screening files (a 32-hex folder), not with the income documents.
+   const bucket = /^[0-9a-f]{32}\//.test(storagePath) ? 'pre-screenings' : 'income-docs';
+   const { data, error } = await getSupabaseBrowserClient().storage.from(bucket).createSignedUrl(await openPdfCopy(bucket, storagePath), 600);
    if (error || !data?.signedUrl) throw error ?? new Error('No link');
    return data.signedUrl;
 }
