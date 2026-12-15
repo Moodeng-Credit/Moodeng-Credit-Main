@@ -17,6 +17,12 @@
 // inside their own folder, at most 6 reads per card per day. Every file let through gets an AI read; a file refused
 // by the gate (off, or over the limit) is deleted so no upload sits there unread.
 // The reply is ONLY {ok, readable, reason}: never the GScore number, the amounts, flags or the read itself.
+// Papers rule (20261215250000): the loan form's bill row for a medical loan sends {card: 'bill', purpose: 'medical'}.
+// A prescription has no amount due or due date, so the bill rule above would always answer not_bill and the borrower
+// could never get past the row. With purpose 'medical' the read uses MEDICAL_PAPER_NOTE (no other read changes), a
+// prescription / hospital / clinic / pharmacy paper is readable as such, and it is kept as need:loan_paper — never as
+// bills:bill, so it never counts as their monthly bill (claims, raise proofs). The flag only picks the words and the
+// key: papers_check counts need:loan_paper for a medical reason only.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { keepDocumentScan, realHolderName } from './documentScans.ts';
@@ -101,13 +107,16 @@ export type BillFacts = {
  */
 export const billFacts = (
    read: Pick<IncomeProofRead, 'readable' | 'holder_name' | 'institution'> | null,
-   doc: Pick<Extracted, 'fields' | 'institution'> | null
+   doc: Pick<Extracted, 'fields' | 'institution'> | null,
+   opts: { medical?: boolean } = {}
 ): BillFacts => {
    const amount = numOf(fieldOf(doc, 'amount_due'));
    const due = fieldOf(doc, 'due_date');
    const dueDate = due && /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : null;
    const late = numOf(fieldOf(doc, 'months_late'));
-   const isBill = Boolean(read?.readable && doc && (amount != null || dueDate != null));
+   // A medical paper: a prescription (no amount) or a hospital, clinic or pharmacy paper also counts.
+   const medicalKind = opts.medical === true ? medicalPaperKind(fieldOf(doc, 'paper_kind')) : null;
+   const isBill = Boolean(read?.readable && doc && (amount != null || dueDate != null || medicalKind != null));
    return {
       readable: isBill,
       name: isBill ? ((fieldOf(doc, 'account_name') ?? read?.holder_name ?? null)?.slice(0, 80) ?? null) : null,
@@ -117,6 +126,20 @@ export const billFacts = (
       months_late: isBill && late != null ? Math.round(late) : null
    };
 };
+
+/** The medical kinds that count without an amount due (MEDICAL_PAPER_NOTE's paper_kind). Pure. */
+export const MEDICAL_PAPER_KINDS = ['prescription', 'hospital', 'clinic', 'pharmacy'] as const;
+export const medicalPaperKind = (v: string | null): (typeof MEDICAL_PAPER_KINDS)[number] | null => {
+   const k = String(v ?? '')
+      .trim()
+      .toLowerCase();
+   return (MEDICAL_PAPER_KINDS as readonly string[]).includes(k) ? (k as (typeof MEDICAL_PAPER_KINDS)[number]) : null;
+};
+
+/** The reader's extra words for a medical loan's paper (instead of the electricity-bill note). */
+export const MEDICAL_PAPER_NOTE = `
+
+THIS UPLOAD SHOWS WHAT A LOAN WILL PAY FOR, sent for a medical need, not proof of income: a doctor's prescription, a hospital or clinic bill or statement of account, a pharmacy receipt or price quote, or a lab or check-up bill. It may also be a utility bill. For this upload only the "not proof of income" rule does not apply: read it (readable true when you can read it), doc_type other, transactions empty, and put these in fields (value as plain text, numbers without commas): {"key": "paper_kind", "value": one of prescription, hospital, clinic, pharmacy, utility, other}, {"key": "amount_due", "value": the total to pay when one is printed}, {"key": "due_date", "value": the due date as YYYY-MM-DD when one is printed}, {"key": "account_name", "value": the patient's or account name}. A prescription often shows no amount: leave amount_due out, never guess one. readable false when it is none of these (a selfie, an ID, a chat, a random photo).`;
 
 /** The evidence record row for a bill read from the dashboard (written by the server only). Null when not readable. Pure. */
 export const billEvidenceValue = (path: string, f: BillFacts, readOn: string): Record<string, unknown> | null =>
@@ -144,11 +167,21 @@ export type EvidenceCardDeps = {
    download: (path: string) => Promise<CardFile | null>;
    remove: (path: string) => Promise<void>;
    /** The sign-up bill reader (null = no key, or it failed). Keeps a document copy when that setting is on. */
-   readBill: (userId: string, path: string, file: CardFile) => Promise<{ read: IncomeProofRead; doc: Extracted | null } | null>;
+   readBill: (
+      userId: string,
+      path: string,
+      file: CardFile,
+      opts?: { medical?: boolean }
+   ) => Promise<{ read: IncomeProofRead; doc: Extracted | null } | null>;
    /** The GScore reader's raw json (null = no key, or it failed). */
    readGscore: (file: CardFile) => Promise<unknown | null>;
    finish: (attemptId: number, readable: boolean) => Promise<void>;
-   save: (userId: string, claim: 'bills' | 'debts', key: 'bills:bill' | 'debts:gscore', value: Record<string, unknown>) => Promise<boolean>;
+   save: (
+      userId: string,
+      claim: 'bills' | 'debts' | 'need',
+      key: 'bills:bill' | 'debts:gscore' | 'need:loan_paper',
+      value: Record<string, unknown>
+   ) => Promise<boolean>;
    today: () => string;
 };
 
@@ -181,14 +214,22 @@ export async function readEvidenceCard(deps: EvidenceCardDeps, userId: string, b
          return reply(true, false, 'failed');
       }
       if (card === 'bill') {
-         const out = await deps.readBill(userId, path, file);
+         const medical = body.purpose === 'medical';
+         const out = medical ? await deps.readBill(userId, path, file, { medical: true }) : await deps.readBill(userId, path, file);
          if (!out) {
             await deps.finish(gate.id, false);
             return reply(true, false, 'failed');
          }
-         const facts = billFacts(out.read, out.doc);
+         const facts = billFacts(out.read, out.doc, { medical });
          const value = billEvidenceValue(path, facts, deps.today());
-         const saved = value ? await deps.save(userId, 'bills', 'bills:bill', value) : false;
+         const saved = value
+            ? medical
+               ? await deps.save(userId, 'need', 'need:loan_paper', {
+                    ...value,
+                    kind: medicalPaperKind(fieldOf(out.doc, 'paper_kind')) ?? 'other'
+                 })
+               : await deps.save(userId, 'bills', 'bills:bill', value)
+            : false;
          await deps.finish(gate.id, saved);
          if (saved) return reply(true, true, 'read');
          if (value) return reply(true, false, 'failed');
@@ -250,13 +291,12 @@ export function evidenceCardDeps(svc: SupabaseClient, apiKey: string | undefined
          const { error } = await svc.storage.from(EVIDENCE_CARD_BUCKET).remove([path]);
          if (error) console.warn('evidence card: unread file not removed', error.message);
       },
-      readBill: async (userId, path, file) => {
+      readBill: async (userId, path, file, opts) => {
          if (!apiKey) return null;
          // The same settings the sign-up bill read uses (document_scans, income_definitions).
          const { scans, definitions } = await loadIntakeSettings(svc);
          const out = await readIncomeDoc(apiKey, [file], {
-            bill: true,
-            feature: 'bill_read_dashboard',
+            ...(opts?.medical ? { note: MEDICAL_PAPER_NOTE, feature: 'loan_paper_read' } : { bill: true, feature: 'bill_read_dashboard' }),
             ...(scans ? { scan: true } : {}),
             ...(definitions ? { definitions: true } : {})
          }).catch(() => null);

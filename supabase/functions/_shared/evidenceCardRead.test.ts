@@ -5,7 +5,15 @@
 // Made-up people only.
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { billEvidenceValue, billFacts, cardPathOk, type EvidenceCardDeps, mimeOf, readEvidenceCard } from './evidenceCardRead.ts';
+import {
+   billEvidenceValue,
+   billFacts,
+   cardPathOk,
+   type EvidenceCardDeps,
+   MEDICAL_PAPER_NOTE,
+   mimeOf,
+   readEvidenceCard
+} from './evidenceCardRead.ts';
 import { EVIDENCE_CARD_KINDS } from './evidenceCardRead.ts';
 import type { Extracted, IncomeProofRead } from './incomeDocs.ts';
 import { INTERVIEW_KINDS } from './intakeInterviewWire.ts';
@@ -69,8 +77,8 @@ const fakeDeps = (o: {
          log.removed.push(p);
          return Promise.resolve();
       },
-      readBill: () => {
-         log.calls.push('readBill');
+      readBill: (_u, _p, _f, opts) => {
+         log.calls.push(opts?.medical ? 'readBill:medical' : 'readBill');
          return Promise.resolve(o.bill === undefined ? null : o.bill);
       },
       readGscore: () => {
@@ -281,4 +289,45 @@ Deno.test('the new kind is its own: no existing kind is taken over (check-loan-i
       assert(!k.startsWith('prescreen_'));
       assert(!['reason', 'profession', 'situation'].includes(k));
    }
+});
+
+Deno.test('medical paper (papers rule): a prescription with no amount is readable, kept as need:loan_paper, never as the bill', async () => {
+   const prescription = { read: proofRead({ institution: 'Sample Clinic' }), doc: billDoc([['paper_kind', 'prescription']], 'Sample Clinic') };
+   const med = fakeDeps({ bill: prescription });
+   assertEquals(await readEvidenceCard(med.deps, USER, { card: 'bill', path: BILL_PATH, purpose: 'medical' }), {
+      ok: true,
+      readable: true,
+      reason: 'read'
+   });
+   assertEquals(med.log.calls.at(-1), 'readBill:medical');
+   assertEquals(med.log.saves.length, 1);
+   assertEquals(med.log.saves[0].key, 'need:loan_paper');
+   assertEquals(med.log.saves[0].claim, 'need');
+   assertEquals(med.log.saves[0].value.kind, 'prescription');
+   assertEquals(med.log.saves[0].value.amount_due, null);
+   assertEquals(med.log.finished, [[7, true]]);
+   // Hospital bill and pharmacy receipt: readable too (with or without an amount).
+   for (const [kind, fields] of [
+      ['hospital', [['paper_kind', 'hospital'], ['amount_due', '18500']]],
+      ['pharmacy', [['paper_kind', 'Pharmacy']]]
+   ] as Array<[string, Array<[string, string]>]>) {
+      const f = fakeDeps({ bill: { read: proofRead(), doc: billDoc(fields) } });
+      assertEquals((await readEvidenceCard(f.deps, USER, { card: 'bill', path: BILL_PATH, purpose: 'medical' })).reason, 'read');
+      assertEquals(f.log.saves[0].value.kind, kind);
+   }
+   // The same prescription without the medical purpose: the electricity-bill rule, not a bill (as before).
+   const plain = fakeDeps({ bill: prescription });
+   assertEquals((await readEvidenceCard(plain.deps, USER, { card: 'bill', path: BILL_PATH })).reason, 'not_bill');
+   assertEquals(plain.log.calls.at(-1), 'readBill');
+   assertEquals(plain.log.saves, []);
+   // A random photo read as "other" with nothing on it: still not a bill.
+   const other = fakeDeps({ bill: { read: proofRead(), doc: billDoc([['paper_kind', 'other']]) } });
+   assertEquals((await readEvidenceCard(other.deps, USER, { card: 'bill', path: BILL_PATH, purpose: 'medical' })).reason, 'not_bill');
+   assertEquals(other.log.saves, []);
+   // A utility bill sent for a medical loan: readable, kept as the medical paper with kind utility.
+   const util = fakeDeps({ bill: { read: proofRead(), doc: billDoc([['paper_kind', 'utility'], ['amount_due', '900']]) } });
+   assertEquals((await readEvidenceCard(util.deps, USER, { card: 'bill', path: BILL_PATH, purpose: 'medical' })).reason, 'read');
+   assertEquals([util.log.saves[0].key, util.log.saves[0].value.kind], ['need:loan_paper', 'other']);
+   assertEquals(billFacts(proofRead(), billDoc([['paper_kind', 'prescription']])).readable, false);
+   assertEquals(MEDICAL_PAPER_NOTE.includes('prescription') && MEDICAL_PAPER_NOTE.includes('never guess'), true);
 });
