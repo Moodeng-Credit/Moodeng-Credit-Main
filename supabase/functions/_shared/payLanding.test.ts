@@ -5,6 +5,8 @@ import type { Extracted } from './incomeDocs.ts';
 import {
    historiesOf,
    landedDay,
+   paidToOf,
+   payDateOf,
    payLandingBackfill,
    payLandingOf,
    payslipsOf,
@@ -373,4 +375,71 @@ Deno.test('a net pay that does not fit its own payslip (a misread) never says "n
    assertEquals(payLandingOf(payslipsOf([doc(misread)]), hs).status, 'unclear');
    const fits: Extracted = { ...misread, payslip: { employer: 'Sample Co', gross_pay: 10000, total_deductions: 1000, net_pay: 9000 } };
    assertEquals(payLandingOf(payslipsOf([doc(fits)]), hs).status, 'landed');
+});
+
+// 2026-12-15 (papers rule gap 3c): the printed pay date and the bank the payslip names.
+const field = (key: string, label: string, value: string) => ({ key, label, value, page: 1, source_text: `${label}: ${value}` });
+const printed = (e: Extracted, payDate: string | null, bank: string | null): Extracted => ({
+   ...e,
+   fields: [
+      ...(payDate ? [field('pay_date', 'Pay Date', payDate)] : []),
+      ...(bank ? [field('bank_account', 'Bank Account', bank)] : [])
+   ]
+});
+
+Deno.test('the printed pay date and bank are read from the fields; the account number is left out', () => {
+   const e = printed(slip('2026-11-16', '2026-11-30', 9000), 'Dec 5, 2026', 'BDO Savings Account ****1234');
+   assertEquals([payDateOf(e), paidToOf(e)], ['2026-12-05', 'BDO']);
+   assertEquals(payDateOf(printed(e, '12/05/2026', null)), '2026-12-05');
+   assertEquals(payDateOf(printed(e, '5 December 2026', null)), '2026-12-05');
+   // "Payday: 15th & 30th" is not a date: no pay date, the next field is tried
+   const both: Extracted = { ...e, fields: [field('payday', 'Payday', '15th & 30th'), field('pay_date', 'Pay date', '2026-12-05')] };
+   assertEquals(payDateOf(both), '2026-12-05');
+   assertEquals([payDateOf(slip('2026-11-16', '2026-11-30', 9000)), paidToOf(slip('2026-11-16', '2026-11-30', 9000))], [null, null]);
+});
+
+Deno.test('not landed only when a history covers the PRINTED payday through payday + 7', () => {
+   // Period ends 30 Nov, paid 10 Dec. A history to 12 Dec covers the period end + 7, not the pay date + 7.
+   const s = payslipsOf([doc(printed(slip('2026-11-16', '2026-11-30', 9000), '2026-12-10', null))]);
+   const short = payLandingOf(s, historiesOf([doc(hist('2026-11-01', '2026-12-12', [['2026-12-01', 500]]))]));
+   assertEquals([short.status, short.payday], ['unclear', '2026-12-10']);
+   const long = payLandingOf(s, historiesOf([doc(hist('2026-11-01', '2026-12-18', [['2026-12-01', 500]]))]));
+   assertEquals([long.status, long.payday], ['not_landed', '2026-12-10']);
+   assert(long.detail.includes('payday 2026-12-10'), long.detail);
+});
+
+Deno.test('a payslip paid to bank A with only a bank B history: unclear, never not landed', () => {
+   const s = payslipsOf([doc(printed(slip('2026-11-16', '2026-11-30', 9000), null, 'BDO Payroll Account 001234'))]);
+   const gcash = historiesOf([doc(hist('2026-11-01', '2026-12-12', [['2026-12-01', 500]], 'GCash'))]);
+   const r = payLandingOf(s, gcash);
+   assertEquals(r.status, 'unclear');
+   assert(/paid to BDO/.test(r.detail) && /GCash/.test(r.detail), r.detail);
+   // a BDO history that covers payday and does not hold it: not landed
+   const bdo = historiesOf([doc(hist('2026-11-01', '2026-12-12', [['2026-12-01', 500]], 'BDO Unibank'), 'b')]);
+   assertEquals(payLandingOf(s, bdo).status, 'not_landed');
+   // the pay in the GCash history all the same: landed (landing is never harder)
+   const inGcash = historiesOf([doc(hist('2026-11-01', '2026-12-12', [['2026-12-01', 9000]], 'GCash'))]);
+   assertEquals(payLandingOf(s, inGcash).status, 'landed');
+});
+
+Deno.test('landed is never harder: the 2% match on the period end still counts with a printed pay date', () => {
+   // Printed pay date 20 Dec (a misread or a late payout); the pay landed 1 Dec, 1% short (a fee).
+   const s = payslipsOf([doc(printed(slip('2026-11-16', '2026-11-30', 9000), '2026-12-20', null))]);
+   const r = payLandingOf(s, historiesOf([doc(hist('2026-11-01', '2026-12-30', [['2026-12-01', 8910]]))]));
+   assertEquals([r.status, r.landed_on, r.payday], ['landed', '2026-12-01', '2026-12-20']);
+   // and the pay date alone finds a pay the period end would miss (paid 20 days after the period)
+   const late = payLandingOf(s, historiesOf([doc(hist('2026-11-01', '2026-12-30', [['2026-12-21', 8910]]))]));
+   assertEquals([late.status, late.landed_on], ['landed', '2026-12-21']);
+});
+
+Deno.test('a landed pay never shows a period end after the landing as its payday', () => {
+   // A whole-month payslip (1–31 Dec) paid inside the period, on 10 Dec, to the peso.
+   const s = payslipsOf([doc(slip('2026-12-01', '2026-12-31', 9000))]);
+   const r = payLandingOf(s, historiesOf([doc(hist('2026-12-01', '2026-12-14', [['2026-12-10', 9000]]))]));
+   assertEquals([r.status, r.landed_on, r.payday], ['landed', '2026-12-10', null]);
+   assert(!r.detail.includes('2026-12-31'), r.detail);
+   // with a printed pay date, that date is shown
+   const p = payslipsOf([doc(printed(slip('2026-12-01', '2026-12-31', 9000), '2026-12-10', null))]);
+   const withDate = payLandingOf(p, historiesOf([doc(hist('2026-12-01', '2026-12-14', [['2026-12-10', 9000]]))]));
+   assertEquals([withDate.status, withDate.payday], ['landed', '2026-12-10']);
 });

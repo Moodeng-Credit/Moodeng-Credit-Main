@@ -3,6 +3,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { type Extracted, salaryFlags, slipsOf } from './incomeDocs.ts';
 import { HISTORY_MAX_LINES, mergeTransactions } from './intakeHistory.ts';
 import type { Slip } from './payslipMonth.ts';
+import { sameBank } from './proofChecks.ts';
 
 // Does the pay land? (Emma's list, 2026-12-15, migration 20261215220000_papers_rule.) EVERY payslip we hold against
 // EVERY money history we hold, with the one matcher we already have (incomeDocs.salaryFlags → salaryCheck: the payslip's net pay
@@ -19,6 +20,11 @@ import type { Slip } from './payslipMonth.ts';
 // mergeTransactions, as the statement step does); a gap between them is never bridged, so a gap never reads as
 // "covered". A file with several payslips is split into one per payslip (slipsOf), as salaryCheck expects.
 // Writes ONLY public.pay_landings. Never approves, re-grades or messages anyone.
+// 2026-12-15 (papers rule gap 3c): the payday is the printed pay date when the payslip has one (else the period end);
+// "not landed" only when a history of the account the payslip names (any, when it names none) covers payday through
+// payday + 7; a payslip paid to bank A with only bank B histories around payday is "unclear". "Landed" is never
+// harder: the 2% match on the period end still counts, the pay date only adds a second chance. A landed pay never
+// shows a period end after the landing as its "payday".
 
 export type LandingStatus = 'landed' | 'not_landed' | 'no_history' | 'no_payslip' | 'unclear';
 export type Landing = {
@@ -31,7 +37,12 @@ export type Landing = {
    histories: number;
    detail: string;
 };
-type SalaryDoc = Pick<Extracted, 'doc_type' | 'institution' | 'currency' | 'period_start' | 'period_end' | 'payslip' | 'transactions'>;
+type SalaryDoc = Pick<Extracted, 'doc_type' | 'institution' | 'currency' | 'period_start' | 'period_end' | 'payslip' | 'transactions'> & {
+   /** A payslip's printed pay / payout date (its own fields), when the reader copied one. */
+   pay_date?: string | null;
+   /** The bank or wallet a payslip says it pays into, when the reader copied one. */
+   paid_to?: string | null;
+};
 /** One stored read: where it came from (rows of one source + pre-screening + slot can be pages of one history). */
 export type StoredRead = { source: string; group: string; extracted: Partial<Extracted> | null; created_at?: string | null };
 
@@ -43,6 +54,48 @@ const ms = (d: string) => Date.parse(d);
 const norm = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+/** A printed date as YYYY-MM-DD: 2026-11-30, 11/30/2026, Nov 30, 2026, 30 Nov 2026. Null when not sure. Pure. */
+export const printedDay = (v: string | null | undefined): string | null => {
+   const t = String(v ?? '').trim();
+   if (ISO.test(t)) return t.slice(0, 10);
+   const iso = (y: number, m: number, d: number) =>
+      y > 2000 && m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null;
+   let m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
+   if (m) return iso(Number(m[3]), Number(m[1]), Number(m[2]));
+   m = /^([A-Za-z]{3})[a-z]*\.? (\d{1,2}),? (\d{4})$/.exec(t);
+   if (m) return iso(Number(m[3]), MONTHS.indexOf(m[1].toLowerCase()) + 1, Number(m[2]));
+   m = /^(\d{1,2}) ([A-Za-z]{3})[a-z]*\.?,? (\d{4})$/.exec(t);
+   if (m) return iso(Number(m[3]), MONTHS.indexOf(m[2].toLowerCase()) + 1, Number(m[1]));
+   return null;
+};
+const PAY_DATE_FIELD = /\b(pay ?date|pay ?day|payout date|date paid|date credited|credit(ed)? date|payment date|release date)\b/i;
+const PAID_TO_FIELD = /\b(bank|paid to|paid via|credit(ed)? to|deposit(ed)? to|payroll account|payout account)\b/i;
+const fieldText = (f: { key?: unknown; label?: unknown }) => `${String(f.key ?? '').replace(/_/g, ' ')} ${String(f.label ?? '')}`;
+/** The payslip's printed pay date, from the reader's fields. Pure. */
+export const payDateOf = (e: Pick<Extracted, 'fields'> | null): string | null => {
+   for (const f of e?.fields ?? []) {
+      const day = PAY_DATE_FIELD.test(fieldText(f)) ? printedDay(f.value) : null;
+      if (day) return day;
+   }
+   return null;
+};
+/** The bank or wallet the payslip pays into, from the reader's fields (a name, never an account number). Pure. */
+export const paidToOf = (e: Pick<Extracted, 'fields'> | null): string | null => {
+   for (const f of e?.fields ?? []) {
+      if (!PAID_TO_FIELD.test(fieldText(f))) continue;
+      // "BDO Savings Account ****1234" → "BDO": the name only, so sameBank can match "BDO Unibank".
+      const v = String(f.value ?? '')
+         .replace(/[^A-Za-z ]+/g, ' ')
+         .replace(/\b(savings|current|payroll|account|acct|no|number|sa|ca|atm|card|via|to)\b/gi, ' ')
+         .replace(/\s+/g, ' ')
+         .trim();
+      if (/[a-z]{2}/i.test(v)) return v.slice(0, 60);
+   }
+   return null;
+};
+const addDays = (d: string, n: number) => new Date(ms(d) + n * DAY).toISOString().slice(0, 10);
+
 /** A read that is usable at all. */
 const readable = (e: Partial<Extracted> | null): e is Extracted => !!e && e.readable !== false && typeof e.doc_type === 'string';
 
@@ -53,7 +106,8 @@ export const payslipsOf = (reads: StoredRead[], extraSlips: Slip[] = []): Salary
    const add = (
       s: Slip,
       base: Pick<Extracted, 'institution' | 'currency' | 'payslip'> | null,
-      whole: Extracted['payslip'] | null = null
+      whole: Extracted['payslip'] | null = null,
+      printed: { pay_date: string | null; paid_to: string | null } | null = null
    ) => {
       const end = dayOf(s.period_end);
       if (!end || !(Number(s.net_pay) > 0)) return;
@@ -74,14 +128,18 @@ export const payslipsOf = (reads: StoredRead[], extraSlips: Slip[] = []): Salary
             // One payslip in the file: its own numbers, so salaryFlags can see a net that doesn't fit it (a misread).
             ...(whole && Number(whole.net_pay) === Number(s.net_pay) ? whole : {})
          },
-         transactions: []
+         transactions: [],
+         // A file's printed pay date and bank belong to its one payslip (several payslips: not known which).
+         ...(printed?.pay_date ? { pay_date: printed.pay_date } : {}),
+         ...(printed?.paid_to ? { paid_to: printed.paid_to } : {})
       });
    };
    for (const r of reads) {
       const e = r.extracted;
       if (!readable(e) || e.doc_type !== 'payslip') continue;
       const slips = slipsOf(e);
-      for (const s of slips) add(s, e, slips.length === 1 ? e.payslip : null);
+      const printed = slips.length === 1 ? { pay_date: payDateOf(e), paid_to: paidToOf(e) } : null;
+      for (const s of slips) add(s, e, slips.length === 1 ? e.payslip : null, printed);
    }
    for (const s of extraSlips) add(s, null);
    return out.sort((a, b) => String(b.period_end).localeCompare(String(a.period_end)));
@@ -143,7 +201,7 @@ export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[]): Lan
    const newest = payslips[0] ?? null;
    const base = {
       payslip_net: newest?.payslip?.net_pay ?? null,
-      payday: newest?.period_end ?? null,
+      payday: newest?.pay_date ?? newest?.period_end ?? null,
       landed_on: null,
       landed_in: null,
       payslips: payslips.length,
@@ -161,26 +219,41 @@ export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[]): Lan
          status: 'no_history',
          detail: `Payslip net ${peso(base.payslip_net ?? 0)} (payday ${base.payday}), but no money history to look in.`
       };
-   let missed: { slip: SalaryDoc; history: SalaryDoc } | null = null;
+   let missed: { slip: SalaryDoc; history: SalaryDoc; payday: string } | null = null;
+   let otherBank: { slip: SalaryDoc; history: SalaryDoc } | null = null;
    for (const slip of payslips) {
+      // The printed pay date, when there is one, is the payday the history must cover (salaryCheck anchors on period_end).
+      const atPayDate =
+         slip.pay_date && slip.pay_date !== slip.period_end
+            ? { ...slip, period_end: slip.pay_date, period_start: slip.period_start && slip.period_start <= slip.pay_date ? slip.period_start : null }
+            : null;
       for (const history of histories) {
          // salaryFlags, so its rules hold here too: a net pay that doesn't fit its own payslip never says "not landed".
          const f = salaryFlags(slip, [history])[0] ?? null;
-         if (f?.code === 'salary_landed') {
+         const g = atPayDate ? (salaryFlags(atPayDate, [history])[0] ?? null) : f;
+         const hit = f?.code === 'salary_landed' ? f : g?.code === 'salary_landed' ? g : null;
+         if (hit) {
             const net = slip.payslip?.net_pay ?? 0;
-            const on = landedDay(f.detail);
+            const on = landedDay(hit.detail);
             const where = history.institution ?? 'their history';
+            // Never a period end after the landing as "payday": the printed pay date, or only the landing day.
+            const payday = slip.pay_date ?? (slip.period_end && (!on || slip.period_end <= on) ? slip.period_end : null);
             return {
                ...base,
                status: 'landed',
                payslip_net: net,
-               payday: slip.period_end,
+               payday,
                landed_on: on,
                landed_in: history.institution ?? null,
-               detail: `Payslip net ${peso(net)} (payday ${slip.period_end}) landed${on ? ` on ${on}` : ''} in ${where}.`
+               detail: `Payslip net ${peso(net)}${payday ? ` (payday ${payday})` : ''} landed${on ? ` on ${on}` : ''} in ${where}.`
             };
          }
-         if (f?.code === 'salary_not_landed' && !missed) missed = { slip, history };
+         // Not there: only a history that covers the payday through payday + 7 (g's own rule) and, when the payslip
+         // names the account it pays into, a history of that account.
+         if (g?.code === 'salary_not_landed') {
+            if (slip.paid_to && !sameBank(history.institution ?? null, slip.paid_to)) otherBank ??= { slip, history };
+            else missed ??= { slip, history, payday: slip.pay_date ?? (slip.period_end as string) };
+         }
       }
    }
    if (missed) {
@@ -189,10 +262,17 @@ export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[]): Lan
          ...base,
          status: 'not_landed',
          payslip_net: net,
-         payday: missed.slip.period_end,
-         detail: `Payslip net ${peso(net)} (payday ${missed.slip.period_end}) is not in ${missed.history.institution ?? 'their history'} around payday. Maybe paid in cash or into another account: ask where it arrives.`
+         payday: missed.payday,
+         detail: `Payslip net ${peso(net)} (payday ${missed.payday}) is not in ${missed.history.institution ?? 'their history'} around payday. Maybe paid in cash or into another account: ask where it arrives.`
       };
    }
+   if (otherBank)
+      return {
+         ...base,
+         status: 'unclear',
+         payday: otherBank.slip.pay_date ?? otherBank.slip.period_end ?? null,
+         detail: `The payslip says it is paid to ${otherBank.slip.paid_to}; the history around payday is ${otherBank.history.institution ?? 'another account'}. Ask for their ${otherBank.slip.paid_to} history.`
+      };
    return { ...base, status: 'unclear', detail: 'No history they sent covers a payday on their payslips.' };
 };
 
