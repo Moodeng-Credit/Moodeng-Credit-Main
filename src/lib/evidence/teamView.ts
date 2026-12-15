@@ -22,6 +22,8 @@ import { docMeaningOf, type IncomeDoc, incomeProofLine, type IncomeStrength, inc
 import { CLAIM_TEAM_LABEL } from '@/lib/evidence/labels';
 import { BANDS, type IntakeAnswers, type IntakeRead, type IntakeReads, usable } from '@/lib/intake/cards';
 
+import { reconcilePayslip } from '../../../supabase/functions/_shared/payslipMath';
+
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const obj = (v: unknown): Record<string, unknown> =>
@@ -160,7 +162,15 @@ export type ScanRow = {
 /** Does a payslip's gross minus its deductions give its net (within ₱1 or 1% of gross)? null = cannot tell. Pure. */
 export function payslipAddsUp(p: ScanFactsView['payslip']): { ok: boolean; text: string } | null {
    if (!p || p.gross_pay == null || p.net_pay == null) return null;
-   const ded = p.total_deductions ?? (p.deductions.length ? p.deductions.reduce((s, d) => s + d.amount, 0) : null);
+   // Tax printed under its own heading is part of what was taken: the same sum the document checks use.
+   const total = reconcilePayslip({
+      employer: p.employer,
+      gross_pay: p.gross_pay,
+      net_pay: p.net_pay,
+      total_deductions: p.total_deductions,
+      deduction_sections: p.deductions
+   }).total_deductions;
+   const ded = total ?? (p.deductions.length ? p.deductions.reduce((s, d) => s + d.amount, 0) : null);
    if (ded == null) return null;
    const diff = Math.abs(p.gross_pay - ded - p.net_pay);
    const ok = diff <= Math.max(1, 0.01 * p.gross_pay);

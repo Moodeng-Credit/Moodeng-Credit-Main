@@ -52,6 +52,7 @@ How to pick tier_suggested:
 - No usable proof: g2 at most.
 - A 30-day bank or e-wallet statement they uploaded (statements) proves money lands in their account, but income_in_php is ALL money in over days_covered, not only their pay: count the part that looks like their own pay or sales. Betting (bet_total_php) or payments to other lenders (lender_out_php) in it are red flags.
 - The flags on income_documents come from our own reader. balance_math, running_balance, payslip_math, read_slips, rows_incomplete and read_unreliable mean the numbers AS WE READ THEM don't add up. With sent_as "photo" that is usually our misread, not the borrower: never call it fake or a red flag, say "our read of the photo doesn't add up, open the file". With sent_as "pdf" it is a real warning. Name the document you mean, and don't repeat a flag from an older document when a newer one of the same kind is clean.
+- proof_papers are papers they sent on a proof link. Its "checked" lines were worked out by our code and are correct. The ones under "warnings" are added to your flags by our system, so don't repeat them, but count them in repay_chance and verdict, and never call the pay or the papers solid or verified when a warning says otherwise.
 - When unsure between two tiers, pick the lower.
 
 How to judge repay_chance (0 to 100, chance they repay their NEXT loan on time):
@@ -159,6 +160,43 @@ export const liveLessons = async (svc: SupabaseClient): Promise<string[]> => {
  * Reads one borrower, asks the AI, saves the read. Returns the saved review (or an error string).
  * madeBy 'admin' = the panel's "Ask AI again"; 'batch' = the nightly / one-off run.
  */
+type ProofPapers = { sent: string | null; checked: string[]; warnings: string[]; seen: string[] };
+
+/** A proof request's saved read → what the review gets. Null when our checks said nothing about it. Pure. */
+export const proofPapersOf = (row: { submitted_at: string | null; ai_read: unknown }): ProofPapers | null => {
+   const read = (row.ai_read && typeof row.ai_read === 'object' ? row.ai_read : {}) as { lines?: unknown; checks?: unknown };
+   const checks = (Array.isArray(read.checks) ? read.checks : []).filter((c): c is { tone: string; text: string } => typeof c?.text === 'string');
+   if (!checks.length) return null;
+   return {
+      sent: row.submitted_at?.slice(0, 10) ?? null,
+      checked: checks.filter((c) => c.tone === 'good').map((c) => c.text),
+      warnings: checks.filter((c) => c.tone === 'warn').map((c) => c.text),
+      seen: (Array.isArray(read.lines) ? read.lines : []).filter((l): l is string => typeof l === 'string').slice(0, 6)
+   };
+};
+
+/** Our own warnings go in the flags as they are, and "lend" needs none of them open. The AI can't leave them out. Pure. */
+export const withProofWarnings = (review: BorrowerReview, papers: ProofPapers[]): BorrowerReview => {
+   const warnings = papers.flatMap((p) => p.warnings).slice(0, 4);
+   if (!warnings.length) return review;
+   return { ...review, verdict: review.verdict === 'lend' ? 'careful' : review.verdict, flags: [...warnings, ...review.flags].slice(0, 5) };
+};
+
+/** Their latest proof-link papers that the team hasn't marked "Looks good". A failed read = none. */
+const loadProofPapers = async (svc: SupabaseClient, userId: string): Promise<ProofPapers[]> => {
+   const { data, error } = await svc
+      .from('proof_requests')
+      .select('submitted_at, ai_read')
+      .eq('user_id', userId)
+      .not('ai_read', 'is', null)
+      .or('review.is.null,review.neq.ok')
+      .gte('submitted_at', new Date(Date.now() - 60 * 86_400_000).toISOString())
+      .order('submitted_at', { ascending: false })
+      .limit(2);
+   if (error) console.warn('proof papers not loaded for the review', error.message);
+   return ((data ?? []) as Array<{ submitted_at: string | null; ai_read: unknown }>).flatMap((r) => proofPapersOf(r) ?? []);
+};
+
 export const reviewBorrower = async (
    svc: SupabaseClient,
    userId: string,
@@ -179,9 +217,11 @@ export const reviewBorrower = async (
       });
    const lessons = opts.lessons ?? (await liveLessons(svc));
    const base = opts.baseRate !== undefined ? opts.baseRate : await loadBaseRate(svc);
+   const papers = await loadProofPapers(svc, userId);
    let review: BorrowerReview;
    try {
-      review = toReview(await askGemini(svc, reviewSystem(lessons, base, await definitions), input));
+      const raw = await askGemini(svc, reviewSystem(lessons, base, await definitions), papers.length ? { ...(input as object), proof_papers: papers } : input);
+      review = withProofWarnings(toReview(raw), papers);
    } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : 'ai_failed' };
    }

@@ -163,6 +163,23 @@ describe('incomeParts (the four parts, in code)', () => {
          text: 'Payslip: gross ₱18,000 − deductions ₱3,800 ≠ net ₱16,000'
       });
    });
+   it('tax printed under its own heading, outside total deductions, still adds up', () => {
+      const payslip = {
+         ...PAYSLIP_FACTS.payslip,
+         gross_pay: 30_000,
+         net_pay: 24_000,
+         total_deductions: 4_000,
+         deductions: [
+            { label: 'Deductions', amount: 4_000, kind: 'other' },
+            { label: 'TAXES', amount: 2_000, kind: 'tax_contribution' }
+         ]
+      };
+      const v = incomeParts({ scans: [scan({ facts: { ...PAYSLIP_FACTS, payslip } })] });
+      expect(v.parts.find((p) => p.key === 'adds_up')?.text).not.toContain('≠');
+      // A net that really is off is still said.
+      const off = incomeParts({ scans: [scan({ facts: { ...PAYSLIP_FACTS, payslip: { ...payslip, net_pay: 27_000 } } })] });
+      expect(off.parts.find((p) => p.key === 'adds_up')?.text).toContain('≠');
+   });
    it('a statement shows money landing but its money in is not counted as pay', () => {
       const v = incomeParts({
          statements: [{ source_app: 'gcash', status: 'complete', days_covered: 30, bet_total_php: 0, bet_names: [], holder_match: true }]

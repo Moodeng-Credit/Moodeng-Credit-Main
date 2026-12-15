@@ -34,3 +34,27 @@ Deno.test('the flag stood on a misread payslip: it goes, other flags stay, the l
    assertEquals(correctedPayFlag(row('h', hist(9000), [no, other]), misread, '2026-12-15')?.flags.map((f) => f.code), ['salary_not_checked', 'short_history']);
    assertEquals(correctedPayFlag(row('h', hist(9000), [no]), misread, '2026-12-15')?.flags.length, 1);
 });
+
+Deno.test('the card: its findings list, its named checks and "doesn\'t fit" lose the old sentence too', () => {
+   const old = "Payslip net pay 25000 (period ending 2026-11-30) doesn't show up in Bank around payday — paid in cash, or the payslip isn't theirs.";
+   const story: Flag = { code: 'story_mismatch', severity: 'orange', detail: "Doesn't fit across their answers: Payslip net pay not seen landing in Bank · Says full-time, bank shows no regular pay" };
+   const doc: RefreshDoc = {
+      ...row('a', slip(25000), [story], 'LEND (lend, lend, lend): Checked again 14 Dec: fixed. Rest'),
+      memo: `payslip\n🟠 ${old}\n🟠 ${old}\nScore 65`,
+      checks: [
+         { key: 'readable', label: 'Readable', status: 'pass', notes: [] },
+         { key: 'income', label: 'Regular income', status: 'warn', notes: [old, old] },
+         { key: 'consistent', label: 'Story fits across sources', status: 'warn', notes: ['Payslip net pay not seen landing in Bank', 'Says full-time, bank shows no regular pay'] }
+      ]
+   };
+   const r = correctedPayFlag(doc, [row('b', hist(25000))], '2026-12-15');
+   assert(r);
+   assertEquals(r.memo, 'payslip\n✅ Payslip net pay 25000 landed on 2026-11-10 in Bank\nScore 65');
+   assertEquals(r.checks?.map((c) => [c.key, c.status, c.notes.length]), [['readable', 'pass', 0], ['income', 'pass', 1], ['consistent', 'warn', 1]]);
+   assertEquals(r.flags.map((f) => f.code), ['salary_landed', 'story_mismatch']);
+   assertEquals(r.flags[1].detail, "Doesn't fit across their answers: Says full-time, bank shows no regular pay");
+   // The note already says it was checked again: not said twice.
+   assertEquals(r.ai_note, doc.ai_note);
+   // Done once, it is not picked up again.
+   assertEquals(correctedPayFlag({ ...doc, ...r }, [row('b', hist(25000))], '2026-12-16'), null);
+});
