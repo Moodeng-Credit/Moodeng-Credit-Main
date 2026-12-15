@@ -146,14 +146,15 @@ export function searchAdmin(
          kind: 'user',
          id: u.id,
          title: name ?? u.username,
+         // The reason comes first: the row cuts off what does not fit.
          detail: [
+            via ? `also has the empty account ${via.username ?? 'without a name'}` : null,
             name ? u.username : null,
             u.user_role === 'unset' ? 'no role' : u.user_role,
             u.email,
             u.wallet_address ? shortWallet(u.wallet_address) : null
          ]
             .concat(u.account_status !== 'active' ? [u.account_status] : [])
-            .concat(via ? [`also has the empty account ${via.username ?? 'without a name'}`] : [])
             .filter(Boolean)
             .join(' · ')
       };
