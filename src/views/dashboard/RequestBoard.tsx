@@ -18,6 +18,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAccount } from 'wagmi';
 
 import FamilyStep, { useFamilyCard } from '@/components/aboutYou/FamilyStep';
+import MoneyNowStep, { useMoneyNowCard } from '@/components/aboutYou/MoneyNowStep';
 import PayStep, { usePayCard } from '@/components/aboutYou/PayStep';
 import ContactLinesCard from '@/components/ContactLinesCard';
 import FilterSidebar from '@/components/filters/FilterSidebar';
@@ -1592,6 +1593,11 @@ function RequestBoard$() {
    // after the family card.
    const payCard = usePayCard(Boolean(user?.id) && isBorrower);
    const askPay = isAuthenticated && isBorrower && !askFamily && payCard.show === true;
+   // "Your money now" card (switch returning_card, default off): work, home costs, extra income, what they owe and
+   // how they'll repay, for a returning borrower; in full once, then "Still the same?" after each new loan. After the
+   // pay card; the loan form follows.
+   const moneyNow = useMoneyNowCard(Boolean(user?.id) && isBorrower);
+   const askMoney = isAuthenticated && isBorrower && !askFamily && !askPay && (moneyNow.mode === 'full' || moneyNow.mode === 'recheck');
    const loanAccessStatus = effectiveUser?.loanAccessStatus;
    const isFreshlyApproved = isBorrower && loanAccessStatus === 'approved' && !effectiveUser?.loanAccessSeenAt;
    const isLoanAccessPending = isBorrower && loanFlow !== 'open' && loanAccessStatus === 'pending';
@@ -2932,11 +2938,14 @@ function RequestBoard$() {
             <FamilyStep kidsBefore={familyCard.kids} onDone={familyCard.done} />
          ) : null}
          {showModal && askPay && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayStep onDone={payCard.done} /> : null}
+         {showModal && askMoney && !idNeedsOnboarding && !isIdOnboardingLoading ? (
+            <MoneyNowStep known={moneyNow.known} mode={moneyNow.mode === 'recheck' ? 'recheck' : 'full'} onDone={moneyNow.done} />
+         ) : null}
 
          {((isAuthenticated && isBorrower) || isGuestBorrowerTour) && (
             <>
                <LoanRequestModal
-                  isOpen={showModal && !idNeedsOnboarding && !isIdOnboardingLoading && !askFamily && !askPay}
+                  isOpen={showModal && !idNeedsOnboarding && !isIdOnboardingLoading && !askFamily && !askPay && !askMoney}
                   whyNowCard={whyNowCard.show === true}
                   whyNowQuestion={whyNowCard.question}
                   sickQuestions={sickQuestions}

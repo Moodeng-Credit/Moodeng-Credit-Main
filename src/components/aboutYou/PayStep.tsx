@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import posthog from 'posthog-js';
 
-import { chipClass, labelClass } from '@/components/aboutYou/familyParts';
+import { labelClass } from '@/components/aboutYou/familyParts';
+import { chip, Peso, YesAmount, type YesAmountValue } from '@/components/aboutYou/moneyParts';
 
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import {
@@ -103,100 +104,9 @@ export function usePayCard(enabled: boolean): { show: boolean | null; done: () =
    return { show: enabled ? show : false, done: () => setShow(false) };
 }
 
-const digits = (text: string) => text.replace(/\D/g, '').slice(0, 7);
 const toPesos = (text: string): number | null => (text === '' ? null : Math.min(Number(text), MAX_PESOS));
-const withCommas = (text: string) => text.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
 
-function Peso({
-   label,
-   hint,
-   value,
-   onChange,
-   invalid,
-   testId
-}: {
-   label: string;
-   hint?: string;
-   value: string;
-   onChange: (v: string) => void;
-   invalid?: boolean;
-   testId: string;
-}) {
-   return (
-      <label className="flex flex-col gap-2" data-testid={testId}>
-         <span className={labelClass}>
-            {label}
-            {hint ? <span className="block text-[12px] font-semibold text-[#8c7fa3]">{hint}</span> : null}
-         </span>
-         <span
-            className={`flex items-center gap-2 rounded-[14px] border-2 bg-white px-4 py-2.5 focus-within:border-[#7661f9] dark:bg-[#1b1526] ${
-               invalid ? 'border-[#c2410c]' : 'border-[#e2dcee] dark:border-[#3a2d4f]'
-            }`}
-         >
-            <span className="text-[20px] font-extrabold text-[#a99fb6]">₱</span>
-            <input
-               aria-invalid={invalid}
-               className="w-full min-w-0 bg-transparent text-[22px] font-extrabold text-[#3b2f4a] outline-none placeholder:text-[#c9bef9] dark:text-[#f5f0ff]"
-               enterKeyHint="done"
-               inputMode="numeric"
-               onChange={(event) => onChange(digits(event.target.value))}
-               placeholder="0"
-               value={withCommas(value)}
-            />
-         </span>
-      </label>
-   );
-}
-
-const chip = (on: boolean) =>
-   `min-h-12 rounded-[14px] border-2 px-3 text-[15px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff] ${chipClass(on)}`;
-
-/** A No / Yes row; Yes opens one amount. null = not answered, 0 = no. */
-function YesAmount({
-   label,
-   hint,
-   ask,
-   copy,
-   value,
-   onChange,
-   testId
-}: {
-   label: string;
-   hint?: string;
-   ask: string;
-   copy: Copy;
-   value: { yes: boolean | null; text: string };
-   onChange: (v: { yes: boolean | null; text: string }) => void;
-   testId: string;
-}) {
-   return (
-      <div className="flex flex-col gap-2" data-testid={testId}>
-         <span className={labelClass}>
-            {label}
-            {hint ? <span className="block text-[12px] font-semibold text-[#8c7fa3]">{hint}</span> : null}
-         </span>
-         <div aria-label={label} className="grid grid-cols-2 gap-2" role="radiogroup">
-            {[false, true].map((yes) => (
-               <button
-                  aria-checked={value.yes === yes}
-                  className={chip(value.yes === yes)}
-                  key={String(yes)}
-                  onClick={() => onChange({ yes, text: yes ? value.text : '' })}
-                  role="radio"
-                  type="button"
-               >
-                  {yes ? copy.yes : copy.no}
-               </button>
-            ))}
-         </div>
-         {value.yes ? (
-            <Peso label={ask} onChange={(text) => onChange({ yes: true, text })} testId={`${testId}-amount`} value={value.text} />
-         ) : null}
-      </div>
-   );
-}
-
-const amountOf = (v: { yes: boolean | null; text: string }): number | null =>
+const amountOf = (v: YesAmountValue): number | null =>
    v.yes === false ? 0 : v.yes && Number(v.text) > 0 ? toPesos(v.text) : null;
 
 /**
@@ -354,7 +264,7 @@ export default function PayStep({ onDone }: { onDone: () => void }) {
                   <>
                      <YesAmount
                         ask={copy.howMuch}
-                        copy={copy}
+                        words={copy}
                         label={copy.advance}
                         onChange={setAdvance}
                         testId="pay-advance"
@@ -362,7 +272,7 @@ export default function PayStep({ onDone }: { onDone: () => void }) {
                      />
                      <YesAmount
                         ask={copy.aMonth}
-                        copy={copy}
+                        words={copy}
                         label={copy.paluwagan}
                         onChange={setPaluwagan}
                         testId="pay-paluwagan"
@@ -370,7 +280,7 @@ export default function PayStep({ onDone }: { onDone: () => void }) {
                      />
                      <YesAmount
                         ask={copy.aMonth}
-                        copy={copy}
+                        words={copy}
                         hint={copy.remitHint}
                         label={copy.remit}
                         onChange={setRemit}
