@@ -153,7 +153,13 @@ const realDay = (d: string): string | null => {
    const at = new Date(`${d}T00:00:00Z`);
    return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === d ? d : null;
 };
-const dayOf = (d: string | null | undefined) => (typeof d === 'string' && ISO.test(d) ? realDay(d.slice(0, 10)) : null);
+/** A stored date's day. "2026-11-31" (a period end read one day too far) is that month's last day; other unreal days are null. */
+const dayOf = (d: string | null | undefined): string | null => {
+   if (typeof d !== 'string' || !ISO.test(d)) return null;
+   const day = d.slice(0, 10);
+   if (realDay(day) || !/-(29|30|31)$/.test(day) || !realDay(`${day.slice(0, 7)}-01`)) return realDay(day);
+   return new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)), 0)).toISOString().slice(0, 10);
+};
 const ms = (d: string) => Date.parse(d);
 const norm = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
@@ -162,7 +168,7 @@ const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', '
 /** A printed date as YYYY-MM-DD: 2026-11-30, 11/30/2026, Nov 30, 2026, 30 Nov 2026. Null when not sure. Pure. */
 export const printedDay = (v: string | null | undefined): string | null => {
    const t = String(v ?? '').trim();
-   if (ISO.test(t)) return dayOf(t);
+   if (ISO.test(t)) return realDay(t.slice(0, 10));
    const iso = (y: number, m: number, d: number) =>
       y > 2000 ? realDay(`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`) : null;
    let m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
@@ -189,12 +195,16 @@ export const payDateOf = (e: PrintedRead): string | null => payDatesOf(e)[0] ?? 
 
 /** A pay date this many days after the period end is still that period's pay; a later one is a misread or another date. */
 export const PAY_DATE_LATE_DAYS = 45;
-/** A pay date still to come on the day the payslip was sent is believed only this close to the period end. */
+/** A pay date more than a week ahead of the day the payslip was sent is believed only this close to the period end. */
 export const PAY_DATE_AHEAD_DAYS = 15;
+/** A payslip is often sent a few days before its payday. */
+const PAY_DATE_SOON_DAYS = 7;
+/** With no usable first day, the period is taken as at most this long. */
+const PERIOD_DAYS = 31;
 /**
- * A printed pay date we believe for this pay period: from its first day to 45 days after its last. Without a first day
- * (or with one after the last) only from the period end on. A date that had not come yet when the payslip was sent (`sent`,
- * a Manila day) only up to 15 days after the last day: "5 Jan 2027" on a 16-30 Nov payslip sent in December is a misread,
+ * A printed pay date we believe for this pay period: from its first day to 45 days after its last. Without a usable first
+ * day (none, or not before the last) from a month before the period end. A date more than a week after the payslip was sent
+ * (`sent`, a Manila day) only up to 15 days after the last day: "5 Jan 2027" on a 16-30 Nov payslip sent in December is a misread,
  * on a 16-31 Dec one it is the payday. Anything else (last year, next year, an issue date): null, and the period end is the
  * payday, as for a payslip that prints none. A year is never repaired. Pure.
  */
@@ -204,8 +214,9 @@ export const believedPayDate = (
    end: string | null,
    sent: string | null = null
 ): string | null => {
-   if (!date || !end || date < (start && start <= end ? start : end) || date > addDays(end, PAY_DATE_LATE_DAYS)) return null;
-   return sent && date > sent && date > addDays(end, PAY_DATE_AHEAD_DAYS) ? null : date;
+   if (!date || !end || date > addDays(end, PAY_DATE_LATE_DAYS)) return null;
+   if (date < (start && start < end ? start : addDays(end, -PERIOD_DAYS))) return null;
+   return sent && date > addDays(sent, PAY_DATE_SOON_DAYS) && date > addDays(end, PAY_DATE_AHEAD_DAYS) ? null : date;
 };
 
 /** The bank or wallet the payslip pays into: the reader's own paid_to, else its fields (a name, never a number). Pure. */
@@ -399,9 +410,9 @@ export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[], toda
          }
          // Not there: only a history that covers the payday through payday + 7 (g's own rule) and, when the payslip
          // names the account it pays into, a history of that account.
-         // A pay date before the period end: the period end must say so too (its own window is the later one).
+         // A pay date before the period end never decides this: the period end does, as for a payslip that prints none.
          const early = atPayDate && (slip.pay_date as string) < (slip.period_end as string);
-         if (g?.code === 'salary_not_landed' && (!early || f?.code === 'salary_not_landed')) {
+         if ((early ? f : g)?.code === 'salary_not_landed') {
             if (isOtherBank(slip.paid_to, history.institution)) otherBank ??= { slip, history };
             else missed ??= { slip, history, payday: paydayOf(slip) as string };
          }

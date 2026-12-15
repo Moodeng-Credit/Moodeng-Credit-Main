@@ -98,9 +98,11 @@ begin
     if exists (
       select 1 from storage.objects o
        where o.bucket_id = 'pre-screenings' and o.name ~>=~ (s.token || '/') and o.name ~<~ (s.token || '0')
-         and substr(o.name, length(s.token) + 2) !~ '^interview-'
-         and lower(o.name) !~ '\.(webm|mp4|m4v|mov|wav|m4a|mp3|ogg|oga|opus|aac|3gp|mkv)$'
-         and not (o.name = any(v_media))) then
+         -- intake-… is always a paper, a screen recording (.mp4) too: its read can fail after the upload.
+         and (substr(o.name, length(s.token) + 2) ~ '^intake-'
+              or (substr(o.name, length(s.token) + 2) !~ '^interview-'
+                  and lower(o.name) !~ '\.(webm|mp4|m4v|mov|wav|m4a|mp3|ogg|oga|opus|aac|3gp|mkv)$'
+                  and not (o.name = any(v_media))))) then
       return true;
     end if;
   end loop;

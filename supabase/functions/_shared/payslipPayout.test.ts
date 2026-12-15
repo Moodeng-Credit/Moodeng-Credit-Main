@@ -172,6 +172,41 @@ Deno.test('a pay date before the period end: "not landed" only when the period e
    assertEquals(landing(slipRead({ pay_date: '2026-12-14' }, period), paid).slice(0, 2), ['landed', '2026-12-14']);
 });
 
+// 2026-12-16 (third check): an honest borrower must never be held by these rules.
+Deno.test('sent the day before a late payday: the pay that came that day is the pay', () => {
+   const oct = { period_start: '2026-10-01', period_end: '2026-10-15' };
+   const slip = slipRead({ pay_date: '2026-10-31' }, oct, '2026-10-30T02:00:00Z');
+   const paid = gcashRead('2026-10-01', '2026-11-15', [['2026-10-31', 9000]], '2026-11-15T02:00:00Z');
+   assertEquals(landing(slip, paid, '2026-11-16').slice(0, 2), ['landed', '2026-10-31']);
+   // before the pay is due: nothing to say yet
+   const early = gcashRead('2026-10-01', '2026-10-30', [], '2026-10-30T02:00:00Z');
+   assertEquals(landing(slip, early, '2026-10-30')[0], 'unclear');
+});
+
+Deno.test('no first day of the period, or the same as the last: the printed pay date still finds the pay', () => {
+   const gcash = gcashRead('2026-11-01', '2026-12-10', [['2026-11-25', 9000]]);
+   for (const start of [null, '2026-11-30'])
+      assertEquals(
+         landing(slipRead({ pay_date: '2026-11-25' }, { period_start: start, period_end: '2026-11-30' }), gcash)[0],
+         'landed',
+         String(start)
+      );
+});
+
+Deno.test('a pay date inside the period never hides a missing pay', () => {
+   const nov = { period_start: '2026-11-01', period_end: '2026-11-15' };
+   const gcash = gcashRead('2026-11-08', '2026-11-30');
+   const without = landing(slipRead({}, nov), gcash);
+   assertEquals(without.slice(0, 2), ['not_landed', '2026-11-15']);
+   assertEquals(landing(slipRead({ pay_date: '2026-11-05' }, nov), gcash), without);
+});
+
+Deno.test('a period end one day past the month is its last day, not a lost payslip', () => {
+   const paid = gcashRead('2026-11-01', '2026-12-10', [['2026-11-30', 9000]]);
+   assertEquals(landing(slipRead({}, { period_end: '2026-11-31' }), paid)[0], 'landed');
+   assertEquals(payslipsOf([slipRead({}, { period_end: '2026-13-31' })]).length, payslipsOf([slipRead({}, { period_end: null })]).length);
+});
+
 Deno.test('December to January, "Jan 5" printed with no year', () => {
    const period = { period_start: '2026-12-16', period_end: '2026-12-31' };
    const of = (payslip: Record<string, unknown>, fields: unknown[] = []) =>
@@ -190,15 +225,23 @@ Deno.test('believedPayDate: the edges', () => {
    const of = (day: string, start: string | null = '2026-11-16', sent: string | null = null) =>
       believedPayDate(day, start, '2026-11-30', sent) === day;
    assertEquals([of('2026-11-16'), of('2026-11-15'), of('2027-01-14'), of('2027-01-15')], [true, false, true, false]);
-   assertEquals([of('2026-11-29', null), of('2026-11-30', null), of('2026-11-29', '2026-12-30')], [false, true, false]);
-   // still to come on the day it was sent: only up to 15 days after the period end
+   // no usable first day: a month before the period end
+   assertEquals(
+      [of('2026-11-25', null), of('2026-10-29', null), of('2026-11-29', '2026-12-30'), of('2026-11-25', '2026-11-30')],
+      [true, false, true, true]
+   );
+   // more than a week ahead of the day it was sent: only up to 15 days after the period end
    assertEquals(
       [
          of('2026-12-15', '2026-11-16', '2026-12-01'),
          of('2026-12-16', '2026-11-16', '2026-12-01'),
-         of('2026-12-16', '2026-11-16', '2026-12-16')
+         of('2026-12-16', '2026-11-16', '2026-12-16'),
+         // sent the day before payday
+         of('2026-12-16', '2026-11-16', '2026-12-15'),
+         // "5 Jan 2027" on a November payslip sent on 14 December
+         of('2027-01-05', '2026-11-16', '2026-12-14')
       ],
-      [true, false, true]
+      [true, false, true, true, false]
    );
 });
 

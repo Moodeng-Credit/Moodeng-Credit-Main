@@ -257,6 +257,23 @@ describe('rent', () => {
       expect(rent([rowsDoc(F)], { via: 'cash' })).toEqual({ mark: 'said', text: 'Rent ₱3,500 · Only what they said: paid in cash' });
       expect(rent([rowsDoc(F)], { via: 'bank' })).toEqual({ mark: 'not_seen', text: 'Rent ₱3,500 · Not seen in 43 days of GCash history' });
    });
+   it('paid by the week, two months at once, with the bills, or to a landlady named like a lender: grey', () => {
+      const bank = (rows: Row[]) =>
+         rentCheck({
+            rent: { mode: 'pay', amount: 5000 },
+            via: 'bank',
+            histories: historiesToCheck([rowsDoc([...F, ...rows])], NOW, ME),
+            ownName: ME,
+            now: NOW
+         })?.mark;
+      const to = (name: string, days: string[], php: number): Row[] => days.map((d) => [d, `Sent GCash to ${name}`, -php] as Row);
+      expect(bank([])).toBe('not_seen');
+      expect(bank(to('Lito Cruz', ['2026-11-03', '2026-11-10', '2026-11-17', '2026-11-24'], 1250))).toBe('said');
+      expect(bank(to('Lito Cruz', ['2026-11-03'], 10000))).toBe('said');
+      expect(bank(to('Lito Cruz', ['2026-11-03', '2026-12-03'], 6800))).toBe('said');
+      expect(bank([['2026-11-03', 'Rent and kuryente', -6800]])).toBe('said');
+      expect(bank(to('Tala Santos', ['2026-11-03', '2026-12-03'], 5000))).toBe('said');
+   });
    it('amber needs 31 days, 10 lines, and nothing that could be it', () => {
       const bank = (rows: Row[]) => rent([rowsDoc(rows)], { via: 'bank' })?.mark;
       expect([bank(filler('2026-11-10', 30)), bank(filler('2026-11-10', 27))]).toEqual(['not_seen', 'said']);
@@ -496,7 +513,28 @@ describe('time in the job', () => {
    });
    it('a month of rounding is fine; a few months longer is grey', () => {
       expect(job({ docs: [coe('2026-01-10')] })).toMatchObject({ mark: 'proven' });
-      expect(job({ docs: [coe('2026-02-20')] })).toMatchObject({ mark: 'not_seen' });
+      expect(job({ docs: [coe('2026-02-20')] })).toMatchObject({ mark: 'said' });
+      expect(job({ docs: [coe('2026-05-20')] })).toMatchObject({ mark: 'not_seen' });
+   });
+   it('an old certificate, one that says they left, or a "regular" date: never proven, never a warning', () => {
+      expect(job({ docs: [coe('2021-01-04', {}, { issued_on: '2023-05-10' })] })).toEqual({
+         mark: 'said',
+         text: 'Says over a year · COE from Northwind says since Jan 2021, but it is from May 2023'
+      });
+      expect(job({ docs: [coe('2021-01-04', {}, { issued_on: '2026-11-20' })] })).toMatchObject({ mark: 'proven' });
+      const left = (label: string, value: string) =>
+         job({ docs: [coe([hired('2021-01-04'), { key: 'x', label, value, page: 1, source_text: value } as Field])] });
+      expect(left('Employment status', 'Resigned')).toMatchObject({ mark: 'said' });
+      expect(left('Remarks', 'was employed until December 2022')).toMatchObject({ mark: 'said' });
+      expect(left('Employment status', 'Regular')).toMatchObject({ mark: 'proven' });
+      const regular = {
+         key: 'date_hired',
+         label: 'Date hired as regular employee',
+         value: '2026-08-01',
+         page: 1,
+         source_text: ''
+      } as Field;
+      expect(job({ docs: [coe([regular])] })).toMatchObject({ mark: 'said' });
       expect(job({ band: 'lt4', docs: [coe('2026-07-10')] })).toMatchObject({ mark: 'proven' });
       expect(job({ band: 'lt4', docs: [coe('2026-04-10')] })).toEqual({
          mark: 'said',

@@ -727,6 +727,11 @@ select pg_temp.check('a row with a file in it: counts, whatever its key', pg_tem
 select pg_temp.check('a tap and one receipt that could not be read: the try counts', pg_temp.verdict(8) = 'skip:sent_papers');
 select pg_temp.check('a medical paper, an apps recording, a start date from a paper: papers',
   pg_temp.verdict(9) = 'skip:sent_papers' and pg_temp.verdict(10) = 'skip:sent_papers' and pg_temp.verdict(11) = 'skip:sent_papers');
+insert into public.pre_screenings (user_id, token) values (pg_temp.u(12), 'tokrec') on conflict do nothing;
+insert into storage.objects (bucket_id, name) values ('pre-screenings', 'tokrec/interview-job-1.mp4');
+select pg_temp.check('an answer clip: not a paper', not app_private.no_papers_has_any(pg_temp.u(12)));
+insert into storage.objects (bucket_id, name) values ('pre-screenings', 'tokrec/intake-apps-1.mp4');
+select pg_temp.check('a screen recording whose read never ran: a paper', app_private.no_papers_has_any(pg_temp.u(12)));
 select pg_temp.check('nobody signed in can call the new function',
   not has_function_privilege('authenticated', 'app_private.no_papers_is_answer(text,jsonb)', 'execute')
   and not has_function_privilege('anon', 'app_private.no_papers_is_answer(text,jsonb)', 'execute'));

@@ -233,6 +233,14 @@ const onlyAnAccount = (name: string) => !/\d{7}/.test(name) && !wordsBesideBank(
 /** Lenders the shared list does not have, for these checks only (that list is also the interview's). */
 const LENDERS = [...LENDER_SEED, 'Mr Cash', 'Welend', 'Moodeng', 'MoneyCat', 'Cash Express', 'Vamo', 'Uploan', 'Savii', 'Zippy Peso'];
 const isLenderOrBet = (text: string) => !!matchLender(text, LENDERS) || !!matchGambling(text);
+/** Words a lender's or a betting site's own name carries, and a person's does not. */
+const LENDER_WORDS =
+   /\b(credit|loans?|lend\w*|financ\w*|cash\w*|mr|inc|corp\w*|app|ph|pay\w*|bank|wallet|later|bingo\w*|casino|bet\w*|gaming|games?|plus|peso|online)\b/i;
+/** "Sent GCash to Tala Santos": two names or more after "to", no company word among them. */
+const isPersonsName = (text: string) => {
+   const to = /\bto\s+([\p{L}.' -]+)/iu.exec(text)?.[1].trim() ?? '';
+   return to.split(/\s+/).filter((w) => /\p{L}{2}/u.test(w)).length > 1 && !LENDER_WORDS.test(to);
+};
 /** Money that came back, or never went. */
 const CAME_BACK = /\b(revers\w*|refund\w*|returned|chargeback|failed|cancel\w*|void\w*|bounced|rejected)\b/i;
 
@@ -271,9 +279,12 @@ function moneyOut(sends: readonly History[], ownName: string | null | undefined)
    const lines = [...new Map(sends.flatMap((h) => h.lines.map((l) => [sendKey(h, l), l] as const))).values()];
    const out: Out[] = [];
    for (const l of lines) {
-      if (l.amount >= 0 || isLenderOrBet(l.text)) continue;
+      if (l.amount >= 0) continue;
       const { kind, key, label } = sortLine(l.text, own);
       const named = kind === 'person' && (key.startsWith('person:9') || !onlyAnAccount(label));
+      // "Tala Santos" can be a landlady, not the lender: never followed, but never "not seen" either.
+      const unclear = isLenderOrBet(l.text);
+      if (unclear && !isPersonsName(l.text)) continue;
       const mine = kind === 'own' || (named && isOwnName(label, own));
       const rent = RENT_WORDS.test(l.text) && !OTHER_RENTAL.test(l.text) && !mine && kind !== 'shops';
       // A person who shares a name with them can be family: not followed.
@@ -281,8 +292,8 @@ function moneyOut(sends: readonly History[], ownName: string | null | undefined)
       out.push({
          date: l.date,
          php: -l.amount,
-         to: rent ? 'rent' : person ? key : null,
-         hidden: mine || kind === 'account' || kind === 'cash' || kind === 'transfer' || (kind === 'person' && !named),
+         to: unclear ? null : rent ? 'rent' : person ? key : null,
+         hidden: unclear || mine || kind === 'account' || kind === 'cash' || kind === 'transfer' || (kind === 'person' && !named),
          back: CAME_BACK.test(l.text)
       });
    }
@@ -374,6 +385,14 @@ export function rentCheck(input: RentInput): AnswerCheck | null {
       return grey(`Only what they said, but ${peso(some.php)} went out on ${dayText(some.date)}${some.back ? ' and came back' : ''}`);
    const parts = [...new Set(outs.flatMap((o) => (o.to ? [o.to] : [])))].flatMap((to) => rentPayments(outs, to, said)).pop();
    if (parts) return grey(`Only what they said, but ${peso(parts.php)} went out in two parts, the last on ${dayText(parts.date)}`);
+   // By the week, two months at once, with the bills in it: a line that says rent, or one person who got about the rent in all.
+   const worded = outs.filter((o) => o.to === 'rent' && !o.back).pop();
+   if (worded) return grey(`Only what they said, but a line says rent: ${peso(worded.php)} on ${dayText(worded.date)}`);
+   const most = [...new Set(outs.flatMap((o) => (o.to ? [o.to] : [])))]
+      .map((to) => outs.reduce((s, o) => s + (o.to === to && !o.back ? o.php : 0), 0))
+      .sort((a, b) => b - a)[0];
+   if (most >= said * RENT_MAYBE[0])
+      return grey(`Only what they said, but ${peso(most)} in all went to one person. Ask if that is the rent`);
    if (outs.reduce((s, o) => s + (o.hidden && !o.back ? o.php : 0), 0) >= said)
       return grey('Only what they said: money also goes to cash or other accounts');
    const other = notTheirs(input.histories);
@@ -604,7 +623,13 @@ export type JobInput = {
 const START_PAPER: Partial<Record<PayPaper['kind'], string>> = { coe: 'COE', contract: 'contract' };
 const END_FIELD =
    /\b(end date|date end(?:ed)?|employment end|end of (?:employment|contract|service)|last (?:working )?day|separation|resign(?:ed|ation)?|until)\b/i;
-const PERIOD_FIELD = /\b(employ\w*|service|period|tenure|contract|hired?|start\w*)\b/i;
+const PERIOD_FIELD = /\b(employ\w*|service|period|tenure|contract|hired?|start\w*|inclusive|duration|remarks?)\b/i;
+/** Printed anywhere on it: they have left. */
+const HAS_LEFT = /\b(resigned|resignation|separated|terminated|retired|end of contract|no longer (?:employed|connected|with))\b/i;
+/** A certificate issued longer ago than this says who employed them then. */
+export const COE_DAYS = 120;
+/** An answer this many months longer than the certificate could still be rounding: grey, not a warning. */
+const BAND_SHORT = 3;
 const STILL_THERE = /\b(present|current|date|now|ongoing|kasalukuyan)\b/i;
 const NO_END = /^\W*$|^(n\/?a|none|not (?:shown|stated|printed|indicated|applicable))\b/i;
 /** "… to December 2022", "was employed": an end is printed, though not as a date we can read. "to present" is none. */
@@ -612,7 +637,16 @@ const SOME_END =
    /\b(?:to|until|till|through)\s+(?:the\s+)?(?:\d|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|^\d{4}-\d{2}-\d{2}\s*[-–—]\s*[a-z\d]|\b(?:was|were) (?:formerly |previously )?(?:employed|connected|working)\b|\bformer(?:ly)?\b/i;
 const PERIOD = /(\d{4}-\d{2}-\d{2})\s*(?:to|until|through|[-–—])\s*(\d{4}-\d{2}-\d{2})/i;
 
-type Start = { date: string; end: string | null; someEnd: boolean; paper: string; coe: boolean; employer: string | null; at: number };
+type Start = {
+   date: string;
+   end: string | null;
+   someEnd: boolean;
+   issued: string | null;
+   paper: string;
+   coe: boolean;
+   employer: string | null;
+   at: number;
+};
 /** A start date on a paper, the last day it prints, and whose it is. */
 function startOn(d: CheckDoc, today: string): Start | null {
    const papers = payPapersOf(d.metrics).filter((p) => p.name_matches && START_PAPER[p.kind]);
@@ -635,17 +669,21 @@ function startOn(d: CheckDoc, today: string): Start | null {
    const ends = fields.flatMap((f) => (END_FIELD.test(f.head) && !STILL_THERE.test(f.value) ? [dayOf(f.value)] : []));
    const end = ends.find(Boolean) ?? periods[0]?.to ?? null;
    const someEnd = fields.some((f) =>
-      END_FIELD.test(f.head)
-         ? !NO_END.test(f.value) && !STILL_THERE.test(f.value) && !dayOf(f.value)
-         : PERIOD_FIELD.test(f.head) &&
-           [f.value, f.printed].some((t) => SOME_END.test(t) && !/\bto (?:the )?(?:present|date|now)\b/i.test(t))
+      HAS_LEFT.test(f.value) || HAS_LEFT.test(f.printed)
+         ? true
+         : END_FIELD.test(f.head)
+           ? !NO_END.test(f.value) && !STILL_THERE.test(f.value) && !dayOf(f.value)
+           : PERIOD_FIELD.test(f.head) &&
+             [f.value, f.printed].some((t) => SOME_END.test(t) && !/\bto (?:the )?(?:present|date|now)\b/i.test(t))
    );
    // "Start date of contract" on a certificate is the term's first day, as on a contract.
-   const term = fields.some((f) => /\bcontract\b/i.test(f.head) && f.value.startsWith(date));
+   // "Date hired as regular employee": they may have worked there before that day.
+   const term = fields.some((f) => /\b(contract|regular\w*)\b/i.test(`${f.head} ${f.printed}`) && f.value.startsWith(date));
    return {
       date,
       end,
       someEnd: someEnd && !end,
+      issued: dayOf(paper.issued_on),
       paper: START_PAPER[paper.kind] as string,
       coe: paper.kind === 'coe' && !term,
       employer: paper.employer,
@@ -668,7 +706,9 @@ function printedStart(input: JobInput, today: string): Start | null {
    if (found.length) return found[0];
    const row = input.paperRow ?? null;
    const date = row && str(row.doc_type) === 'other' ? dayOf(row.date) : null;
-   return date && date <= today ? { date, end: null, someEnd: false, paper: 'their paper', coe: false, employer: null, at: 0 } : null;
+   return date && date <= today
+      ? { date, end: null, someEnd: false, issued: null, paper: 'their paper', coe: false, employer: null, at: 0 }
+      : null;
 }
 
 /**
@@ -716,10 +756,11 @@ export function jobCheck(input: JobInput): AnswerCheck | null {
       if (start.employer && pay && !sameParty(start.employer, pay.employer))
          return grey(`${since}, but the newest payslip is from ${pay.employer}`);
       if (start.date > answered) return grey(`${since}, after they answered`);
+      if (start.issued && ms(today) - ms(start.issued) > COE_DAYS * DAY) return grey(`${since}, but it is from ${monthText(start.issued)}`);
       const months = monthsBetween(start.date, answered);
       if (months >= band.floor - BAND_SLACK && months <= band.ceil + BAND_SLACK) return { mark: 'proven', text: `Proven: ${since}` };
       // Only a COE speaks against an answer, and only clearly: a contract can be a renewal, and a few months over is rounding.
-      if (start.coe && (months < band.floor || months >= band.far)) return { mark: 'not_seen', text: `${says}, ${since}` };
+      if (start.coe && (months < band.floor - BAND_SHORT || months >= band.far)) return { mark: 'not_seen', text: `${says}, ${since}` };
       return grey(since);
    }
    // Pay from the same employer over several months: a floor only, never against a longer answer.
