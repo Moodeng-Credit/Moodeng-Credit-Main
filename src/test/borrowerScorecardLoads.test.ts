@@ -131,8 +131,10 @@ describe('call sheet: scorecard above the Truth funnel', () => {
       expect(count('table:borrower_ai_reads')).toBe(1);
       // What they said their biggest recipients are ("Who is this?"), once.
       expect(count('table:borrower_money_asks')).toBe(1);
+      // The team's "send without papers" pass (papers_rule), once.
+      expect(count('rpc:papers_pass_get')).toBe(1);
       // Nothing else is read.
-      expect(spy.reads.length).toBe(10);
+      expect(spy.reads.length).toBe(11);
    });
 
    it('shares the proof-of-income read with the list that shows the sends', async () => {

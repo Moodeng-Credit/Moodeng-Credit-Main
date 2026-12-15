@@ -10,6 +10,7 @@ import { HouseholdBlock } from '@/app/admin/scorecard/HouseholdBlock';
 import { IncomeBlock } from '@/app/admin/scorecard/IncomeBlock';
 import { readMoneyAnswers } from '@/app/admin/scorecard/moneyAsks';
 import { MoneyGoesBlock } from '@/app/admin/scorecard/MoneyGoesBlock';
+import { PapersPassBlock } from '@/app/admin/scorecard/PapersPassBlock';
 import { BOX } from '@/app/admin/scorecard/scorecardLook';
 import {
    axisPoint,
@@ -542,6 +543,7 @@ export default function BorrowerScorecard({
    return (
       <section className="rounded-2xl border border-[#2a1453] bg-[#14062b] p-4 text-white" data-testid="borrower-scorecard" ref={ref}>
          {checklist ? <EmmaChecklistBlock checklist={checklist} narrow={narrow} /> : null}
+         <PapersPassBlock key={userId} userId={userId} />
          {!card ? (
             <>
                <p className="text-base font-black">Scorecard</p>
