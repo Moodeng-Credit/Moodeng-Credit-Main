@@ -786,8 +786,11 @@ async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): 
    }
 }
 
-/** Saves ✅ Good fit by the AI (only if nobody decided first), tells them, notes it under the card. */
-async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | string; msg: number }, by: string, line: string) {
+/**
+ * Saves ✅ Good fit by the AI (only if nobody decided first), tells them, notes it under the card. 'papers' = the
+ * papers rule stopped it (they got one proof link; the team got one line): no more questions on top of that.
+ */
+async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | string; msg: number }, by: string, line: string): Promise<boolean | 'papers'> {
    // Only reached at or above the auto ✅ bar. Income questions said "Not yet" (no income): never ✅. Holds that
    // are only about the proof no longer stop it at 80+ (George 2026-12-02: "always auto approve over 80"); risk
    // holds (health, late bills or lenders, betting, nothing left, unsure, family money) still go to a person.
@@ -795,7 +798,7 @@ async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | st
    if (gate.flow && gate.result?.outcome === 'not_yet') return false;
    if (intakeBlocksAutoGood(gate) && !(gate.result && onlyProofHolds(gate.result.holds))) return false;
    // Papers rule (switch papers_rule, off = no call): papers missing → one proof link, one line under the card, no ✅.
-   if (await papersStopAutoGood(svc, row.id, await setting(svc, PAPERS_RULE_KEY), card)) return false;
+   if (await papersStopAutoGood(svc, row.id, await setting(svc, PAPERS_RULE_KEY), card)) return 'papers';
    const { data: saved } = await svc
       .from('pre_screenings')
       .update({ team_decision: 'good', team_decided_by: by, team_decided_at: new Date().toISOString(), team_reason: null })
@@ -817,6 +820,9 @@ async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | st
    }).catch(() => undefined);
    return true;
 }
+
+/** For tests only (preScreeningAsk.test.ts): the auto ✅ step with a stand-in client. */
+export const autoGoodForTests = autoGood;
 
 /**
  * Saves the outcome of the automatic check on the row (pre_screenings.auto_check), so we can count later
@@ -1489,7 +1495,13 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
          await saveAutoCheck(svc, row.id, { stage: 'answers', score: read.score!, bar: goodBar, flags });
          if (!flags.length) {
             await saveLoop(svc, row, { ...seenLoop, score: read.score! });
-            if (await autoGood(svc, row, card, `AI (${read.score}/100 after Messenger answers)`, `${read.score}/100 after their answers (needs ${goodBar}), no red flags`)) return { done: 'good' };
+            const good = await autoGood(svc, row, card, `AI (${read.score}/100 after Messenger answers)`, `${read.score}/100 after their answers (needs ${goodBar}), no red flags`);
+            if (good === true) return { done: 'good' };
+            // Papers missing: the proof link asks for them; no second round of questions, the team decides.
+            if (good === 'papers') {
+               await saveLoop(svc, row, { ...seenLoop, score: read.score!, stopped: 'papers missing' });
+               return { done: 'papers' };
+            }
          } else {
             await sendTelegramMessage(card.chat, redFlagNote(read.score!, flags, ' after their answers'), {
                replyToMessageId: card.msg,
