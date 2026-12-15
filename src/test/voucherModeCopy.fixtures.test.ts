@@ -18,11 +18,15 @@ import DesignImage from '@/views/dashboard-v2/components/DesignImage';
 import { RepayStreakCelebration } from '@/views/dashboard-v2/components/RepayStreak';
 import DashboardV2Milestones from '@/views/dashboard-v2/DashboardV2Milestones';
 import { getRewardRuleCopy } from '@/views/dashboard-v2/dashboardV2Model';
+import { PANDESAL_KEYS, PandesalApiProvider } from '@/views/pandesal/apiContext';
+import { entryFrom } from '@/views/pandesal/bakeryModel';
+import { createMockPandesalApi, makeWorld } from '@/views/pandesal/mockApi';
 
 // VOUCHERS MODE MUST STAY BYTE-IDENTICAL (follow-up "voucher-mode-copy", 2026-11-30). These fixtures were written
 // on release/tiers-data-games 944d1362c BEFORE any copy changed (the only edit then: `export` on the spin page's
 // ResultSheet / PrizeRow and Chomp's MooSpinCard so they can be rendered). Every surface the follow-up touches is
-// rendered here the way a vouchers-mode borrower sees it (no rewards read = today's words); the files under
+// rendered here the way a vouchers-mode borrower sees it (the read answered "vouchers"; since 2026-12-15 no read =
+// Pandesal words on the dashboard screens); the files under
 // src/test/fixtures/voucher-mode/ must never change. Made-up data.
 
 // The repay screens' rewards read (redux + query client in the app): the paid screen's sample data instead.
@@ -56,6 +60,14 @@ const STORE = { getState: () => ({ auth: { user: null } }), subscribe: () => () 
 const withQuery = (el: ReactElement) =>
    createElement(Provider, { store: STORE } as never, createElement(QueryClientProvider, { client: new QueryClient() }, el));
 
+/** The rewards read already answered by the (mock) server: everything off, vouchers mode. */
+const inVouchersMode = async (el: ReactElement) => {
+   const api = createMockPandesalApi(makeWorld('off'));
+   const client = new QueryClient();
+   client.setQueryData(PANDESAL_KEYS.entry, entryFrom(await api.summary(), null));
+   return createElement(QueryClientProvider, { client }, createElement(PandesalApiProvider, { api }, el));
+};
+
 afterEach(() => {
    window.history.replaceState({}, '', '/');
 });
@@ -86,7 +98,10 @@ describe('vouchers mode: dashboard reminders banner', () => {
       for (const variant of ['enable', 'blocked', 'home-screen'] as const) {
          it(`${language} ${variant}`, async () => {
             await expect(
-               html(createElement(TurnOnRemindersBanner, { language, variant, isBusy: false, onEnable: () => undefined }), language)
+               html(
+                  await inVouchersMode(createElement(TurnOnRemindersBanner, { language, variant, isBusy: false, onEnable: () => undefined })),
+                  language
+               )
             ).toMatchFileSnapshot(`${FIX}/reminders-banner.${language}.${variant}.html`);
          });
       }
@@ -143,7 +158,7 @@ describe('vouchers mode: Milestones page (streak and Prime / Apex rows)', () => 
    for (const [name, model] of Object.entries(MILESTONE_CASES)) {
       it(name, async () => {
          page.model = model;
-         await expect(html(createElement(DashboardV2Milestones))).toMatchFileSnapshot(`${FIX}/milestones.${name}.html`);
+         await expect(html(await inVouchersMode(createElement(DashboardV2Milestones)))).toMatchFileSnapshot(`${FIX}/milestones.${name}.html`);
       });
    }
 });
