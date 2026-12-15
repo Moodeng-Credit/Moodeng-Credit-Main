@@ -1,0 +1,97 @@
+// Emma's list and the papers-rule gaps (20261215250000): a lending app seen in their own history, the medical bill,
+// "I'm paid in cash", and the bill-reason twin of app_private.papers_reason_is_bill on the shared example reasons.
+// Everyone here is made up.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+import { buildEmmaChecklist, type ChecklistInput, isBillReason, isMedicalReason, missingText } from '@/app/admin/scorecard/emmaChecklist';
+
+const examples = JSON.parse(readFileSync('src/test/fixtures/papersBillReasons.json', 'utf8')) as {
+   medical: string[];
+   bill: string[];
+   not_bill: string[];
+};
+
+const papersAll = { history: true, history_days: 31, pay_paper: true, income_kind: 'payslip', bill: false, landing: null };
+const user = (signUp: Record<string, unknown>, papers: Record<string, unknown> = {}) => ({
+   id: 'u1',
+   monthly_income: null,
+   market: null,
+   payday_days: [15, 31],
+   pay_answers: { gross: 20000, net: 15000, loans: [], loan_month: 0, months_left: null, advance: 0, paluwagan: 0, remit: 0 },
+   loan_checkin: { from: 'sign_up', answers: signUp, sign_up: signUp },
+   screening_papers: { ...papersAll, ...papers }
+});
+const input = (u: Record<string, unknown>, reason = 'Groceries until payday'): ChecklistInput => ({
+   dossier: { user: u, prescreens: [{ payslip_month: { status: 'full' } }], loans: [{ reason }], call_screenings: [] } as never,
+   income: null,
+   evidenceRows: []
+});
+const byKey = (items: Array<{ key: string }>, k: string) =>
+   items.find((x) => x.key === k) as never as {
+      status: string;
+      text: string;
+      label: string;
+      ask?: string;
+      source?: string;
+      note?: { text: string; warn: boolean };
+   };
+
+describe('bill reasons: the same examples the SQL test reads', () => {
+   it('medical examples are medical bills', () => {
+      expect(examples.medical.filter((r) => !(isBillReason(r) && isMedicalReason(r)))).toEqual([]);
+   });
+   it('bill examples are bills, not medical', () => {
+      expect(examples.bill.filter((r) => !isBillReason(r) || isMedicalReason(r))).toEqual([]);
+   });
+   it('not-a-bill examples (school allowance, fare, …) are not bills', () => {
+      expect(examples.not_bill.filter((r) => isBillReason(r))).toEqual([]);
+   });
+});
+
+describe("Emma's list: lending apps seen in their history", () => {
+   it('said never, but GLoan is in their history: a warning, and q10, q11 and the GScore paper are needed', () => {
+      const signUp = { work: 'job', debts: { has: 'no', who: [] }, apphist: { used: 'no' } };
+      const c = buildEmmaChecklist(input(user(signUp, { apps_seen: ['GLoan'] })));
+      expect(byKey(c.answers, 'apps').note).toEqual({ text: 'Said never, but GLoan is in their history', warn: true });
+      expect(byKey(c.answers, 'appwhy').status).toBe('missing');
+      expect(byKey(c.answers, 'gscore').status).toBe('missing');
+      expect(byKey(c.papers, 'gscore_shot')).toMatchObject({ status: 'missing', text: 'Missing' });
+      // What is pasted to the borrower never names what we saw.
+      const text = missingText(c) as string;
+      expect(text).not.toContain('GLoan');
+      expect(text).toContain('- Please send a screenshot of your GScore in GCash.');
+   });
+   it('never asked: "GLoan and Atome seen in their history", and the rest is asked without "If yes"', () => {
+      const c = buildEmmaChecklist(input(user({ work: 'job' }, { apps_seen: ['GLoan', 'Atome'] })));
+      expect(byKey(c.answers, 'apps')).toMatchObject({ status: 'ok', text: 'GLoan and Atome seen in their history' });
+      expect(byKey(c.answers, 'appwhy').ask).toBe('Why not borrow from that lending app now?');
+      expect(byKey(c.papers, 'gscore_shot').status).toBe('missing');
+   });
+   it('said never and nothing seen: as before (not needed)', () => {
+      const signUp = { work: 'job', debts: { has: 'no', who: [] }, apphist: { used: 'no' } };
+      const c = buildEmmaChecklist(input(user(signUp, { apps_seen: [] })));
+      expect(byKey(c.answers, 'apps')).toMatchObject({ text: 'Never used one' });
+      expect(byKey(c.answers, 'apps').note).toBeUndefined();
+      expect(byKey(c.papers, 'gscore_shot').status).toBe('not_needed');
+   });
+});
+
+describe("Emma's list: paid in cash and the medical bill", () => {
+   it('says paid in cash: the payslips note is a warning with the day', () => {
+      const c = buildEmmaChecklist(input(user({ work: 'job' }, { landing: { status: 'not_landed' }, paid_in_cash: '2026-12-15' })));
+      expect(byKey(c.papers, 'payslips').note).toEqual({ text: 'Says paid in cash (15 Dec): confirm with the employer', warn: true });
+      const landed = buildEmmaChecklist(input(user({ work: 'job' }, { landing: { status: 'landed' }, paid_in_cash: '2026-12-15' })));
+      expect(byKey(landed.papers, 'payslips').note?.warn).toBe(false);
+   });
+   it('a medicine loan: the prescription or hospital bill, and an electricity bill on file is not it', () => {
+      const c = buildEmmaChecklist(input(user({ work: 'job' }, { bill: true, medical_paper: false }), 'Medicine for my mother'));
+      expect(byKey(c.papers, 'bill')).toMatchObject({
+         status: 'missing',
+         label: 'The prescription or hospital bill',
+         ask: 'Please send a photo of the prescription or hospital bill this loan is for.'
+      });
+      const done = buildEmmaChecklist(input(user({ work: 'job' }, { bill: false, medical_paper: true }), 'Medicine for my mother'));
+      expect(byKey(done.papers, 'bill')).toMatchObject({ status: 'ok', text: 'On file' });
+   });
+});

@@ -397,7 +397,8 @@ insert into public.borrower_evidence (user_id, key, value) values (pg_temp.u(1),
 select pg_temp.check('an electricity bill on file does not count for medicine', pg_temp.states(1, 'Medicine for my mother') like '%papers_bill:missing'
   and pg_temp.states(1, 'Meralco bill') like '%papers_bill:done');
 insert into public.borrower_evidence (user_id, key, value) values (pg_temp.u(1), 'need:loan_paper', '{"readable": true, "kind": "prescription"}');
-select pg_temp.check('the prescription read: done', pg_temp.states(1, 'Medicine for my mother') like '%papers_bill:done');
+select pg_temp.check('the prescription read: done (and the team sees it)', pg_temp.states(1, 'Medicine for my mother') like '%papers_bill:done'
+  and (private.screening_papers_for_team(pg_temp.u(1))->>'medical_paper')::boolean);
 delete from public.borrower_evidence where key = 'bills:bill';
 select pg_temp.check('...and the medical paper never counts as their bill for a Meralco or fee loan',
   pg_temp.states(1, 'Meralco bill') like '%papers_bill:missing' and pg_temp.states(1, 'Passport fee') like '%papers_bill:missing');

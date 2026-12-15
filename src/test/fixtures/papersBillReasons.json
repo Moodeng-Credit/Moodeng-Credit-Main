@@ -1,5 +1,5 @@
 {
-   "_comment": "Loan reasons the papers rule reads as a bill, a medical bill, or not a bill. Checked on both sides: supabase/tests/papers_before_send.test.sql (app_private.papers_reason_is_bill / _is_medical) and src/test/emmaChecklistBillReasons.test.ts (emmaChecklist.ts isBillReason). Made-up reasons.",
+   "_comment": "Loan reasons the papers rule reads as a bill, a medical bill, or not a bill. Checked on both sides: supabase/tests/papers_before_send.test.sql (app_private.papers_reason_is_bill / _is_medical) and src/test/emmaChecklistGaps.test.ts (emmaChecklist.ts isBillReason). Made-up reasons.",
    "medical": [
       "Medicine for my mother",
       "pambili ng gamot ng anak ko",

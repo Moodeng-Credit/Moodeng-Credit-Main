@@ -19,7 +19,8 @@
 -- 3) Paid in cash. public.say_paid_in_cash(): the signed-in borrower says so, only while their pay landing is
 --    not_landed (anything else: nothing saved). public.paid_in_cash_says keeps the time; for 90 days the "Where your pay
 --    arrives" paper is waiting_team, so the request is parked for a person like every other waiting paper. History and
---    payslips are still asked for. The team sees paid_in_cash (Manila date) in screening_papers_for_team.
+--    payslips are still asked for. The team sees paid_in_cash (Manila date) in screening_papers_for_team, and
+--    medical_paper (the prescription / hospital bill read) for Emma's list.
 --
 -- SECURITY DEFINER, search_path ''. Safe to run twice. Functions replaced from their newest bodies: papers_check
 -- (20261215230000), paper_states (20261215240000), papers_reason_is_bill (20261215220000), screening_papers_for_team
@@ -446,7 +447,10 @@ BEGIN
     'bill', CASE WHEN jsonb_typeof(v_parts -> 'bill') = 'boolean' THEN v_parts -> 'bill' END,
     'landing', v_landing,
     'apps_seen', coalesce(v_apps, '[]'::jsonb),
-    'paid_in_cash', v_cash);
+    'paid_in_cash', v_cash,
+    -- a medical loan's paper read in the last 90 days (need:loan_paper); never counted as their bill above
+    'medical_paper', EXISTS (SELECT 1 FROM public.borrower_evidence e WHERE e.user_id = p_user AND e.key = 'need:loan_paper'
+                               AND e.value->'readable' = 'true'::jsonb AND e.updated_at >= now() - interval '90 days'));
 END;
 $$;
 
