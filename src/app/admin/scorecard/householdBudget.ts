@@ -3,7 +3,9 @@ import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
 import { type PayAnswers, payAnswersFrom } from '@/lib/payAnswers';
 
 // The scorecard's household line (Jimmy 2026-12-14): how many people live on this person's money, what their basics
-// cost, and what the pay leaves after that. Deductions only read right next to family size: nothing left at the end
+// cost, and what the pay leaves after that. Rent, water and electricity and the debts they pay each month come off
+// the NET pay (Emma's list 2026-12-15), from what they told us ("Your money now", or sign-up); one never asked is
+// said so, never taken as zero. Deductions only read right next to family size: nothing left at the end
 // of the month is ordinary with a family to feed, and a question when nobody else lives on the money.
 //
 // That question is a flag for a person on the team to ask about. It is NOT a gambling finding: the money can also be
@@ -33,7 +35,45 @@ export const GOV_NORMAL_SHARE = 0.15;
 export const GAP_MIN_PHP = 1000;
 export const GAP_MIN_SHARE = 0.05;
 
-export type HouseholdUser = { about_kids?: string | number | null; about_others?: string | number | null; pay_answers?: unknown };
+export type HouseholdUser = {
+   about_kids?: string | number | null;
+   about_others?: string | number | null;
+   pay_answers?: unknown;
+   /** "Your money now" or sign-up answers (admin_user_dossier user.loan_checkin): rent, bills, debts. */
+   loan_checkin?: unknown;
+};
+
+/** Rent, water and electricity, and debts paid each month, as they said. null = never asked (never zero). */
+export type HomeCosts = {
+   rentPhp: number | null;
+   /** They share the rent: rentPhp is their share. */
+   rentShared: boolean;
+   /** Water and electricity; 0 when someone else pays. */
+   billsPhp: number | null;
+   /** Debts paid each month, not counting loans taken from pay (those are already off the net pay). */
+   debtsPhp: number | null;
+};
+
+const objOf = (v: unknown): Record<string, unknown> | null =>
+   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+const pesosOf = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
+
+/** Pure: rent, bills and debts from loan_checkin (the newest answer, else sign-up). A part that does not read is null. */
+export function homeCostsOf(raw: unknown): HomeCosts {
+   const lc = objOf(raw);
+   const answers = objOf(lc?.answers) ?? {};
+   const signUp = objOf(lc?.sign_up) ?? {};
+   const part = (k: string) => objOf(answers[k]) ?? objOf(signUp[k]);
+   const rent = part('rent');
+   const bills = part('bills');
+   const debts = part('debts');
+   return {
+      rentPhp: rent?.mode === 'none' ? 0 : rent?.mode === 'pay' || rent?.mode === 'share' ? pesosOf(rent.amount) : null,
+      rentShared: rent?.mode === 'share',
+      billsPhp: bills?.none === true ? 0 : bills?.none === false ? pesosOf(bills.amount) : null,
+      debtsPhp: debts?.has === 'no' ? 0 : debts?.has === 'yes' ? pesosOf(debts.monthly) : null
+   };
+}
 
 /** What the "Your pay" card says leaves their pay that nothing they told us accounts for. */
 export type PayGap = {
@@ -91,7 +131,13 @@ export type HouseholdBudget = {
    payGap: PayGap | null;
    /** people × NEEDS_PER_PERSON_PHP. */
    needsPhp: number | null;
-   /** payMonth − needsPhp − sendsPhp; can be below zero. */
+   /** Rent, water and electricity, and debts a month, as they said; null parts were never asked. */
+   costs: HomeCosts;
+   /** What was never asked of rent, bills and debts, in words ("rent and bills"); null = all known. */
+   notAsked: string | null;
+   /** payMonth − rent − bills − debts − sendsPhp; null until all three are known. Can be below zero. */
+   leftAfterBills: number | null;
+   /** payMonth − needsPhp − sendsPhp − whichever of rent, bills and debts are known; can be below zero. */
    leftAfterNeeds: number | null;
    /** Money out in the history, scaled to 30 days, without what went to their own accounts; null = no month of history. */
    outMonth: number | null;
@@ -116,6 +162,30 @@ export const slipsPerMonth = (periodDays: number | null): number | null => {
 
 const peso = (n: number) => `₱${String(round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
 
+/** "rent and bills", "debts", "rent, bills and debts"; null = all three known. */
+const notAskedText = (c: HomeCosts): string | null => {
+   const parts = [c.rentPhp == null ? 'rent' : null, c.billsPhp == null ? 'bills' : null, c.debtsPhp == null ? 'debts' : null].filter(
+      (x): x is string => x != null
+   );
+   if (!parts.length) return null;
+   return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
+};
+
+/** Each known amount taken off, in words: "₱3,000 rent, ₱1,200 water and electricity, ₱1,500 debts". Pure. */
+export function costsTakenText(c: HomeCosts): string | null {
+   const parts = [
+      c.rentPhp ? `${peso(c.rentPhp)} rent${c.rentShared ? ' (their share)' : ''}` : null,
+      c.billsPhp ? `${peso(c.billsPhp)} water and electricity` : null,
+      c.debtsPhp ? `${peso(c.debtsPhp)} debts` : null
+   ].filter(Boolean);
+   return parts.length ? parts.join(', ') : null;
+}
+
+const costsSentence = (c: HomeCosts, notAsked: string | null) => {
+   const taken = costsTakenText(c);
+   return `${taken ? `Less ${taken}. ` : ''}${notAsked ? `${notAsked.charAt(0).toUpperCase()}${notAsked.slice(1)} not asked yet. ` : ''}`;
+};
+
 /**
  * The household line, or null when there is nothing to say (family never answered and no payslip).
  * Pesos only: the basics figure is in pesos, so a paper in another currency gets the family size and no sums.
@@ -139,8 +209,12 @@ export function buildHouseholdBudget(input: {
    if (people == null && payMonth == null && kids == null) return null;
 
    const sendsPhp = pay ? pay.remit + pay.paluwagan : 0;
+   const costs = homeCostsOf(input.user?.loan_checkin);
+   const knownCosts = (costs.rentPhp ?? 0) + (costs.billsPhp ?? 0) + (costs.debtsPhp ?? 0);
+   const notAsked = notAskedText(costs);
    const needsPhp = people != null ? people * NEEDS_PER_PERSON_PHP : null;
-   const leftAfterNeeds = payMonth != null && needsPhp != null ? payMonth - needsPhp - sendsPhp : null;
+   const leftAfterBills = payMonth != null && !notAsked ? payMonth - knownCosts - sendsPhp : null;
+   const leftAfterNeeds = payMonth != null && needsPhp != null ? payMonth - needsPhp - sendsPhp - knownCosts : null;
 
    const g = input.goes && input.goes.currency === 'PHP' && (input.goes.days ?? 0) >= MONTH_MIN_DAYS ? input.goes : null;
    const kindPhp = (kind: string) => g?.kinds.find((k) => k.kind === kind)?.php ?? 0;
@@ -156,13 +230,29 @@ export function buildHouseholdBudget(input: {
          ].filter(Boolean);
          flag = {
             sparePhp: leftAfterNeeds,
-            text: `Nobody else lives on this money, yet all of it goes out: ${peso(payMonth)} pay after deductions, ${peso(outMonth)} out in a month. About ${peso(leftAfterNeeds)} is more than one person’s basics. Ask where it goes: gambling, a debt we don’t know about, or people they support.`,
+            text: `Nobody else lives on this money, yet all of it goes out: ${peso(payMonth)} pay after deductions, ${peso(outMonth)} out in a month. ${costsSentence(costs, notAsked)}About ${peso(leftAfterNeeds)} is more than one person’s basics. Ask where it goes: gambling, a debt we don’t know about, or people they support.`,
             known: known.length ? known.join(', ') : null
          };
       }
    }
 
-   return { kids, others, people, payMonth, payFrom, pay, sendsPhp, payGap: payGapOf(pay), needsPhp, leftAfterNeeds, outMonth, flag };
+   return {
+      kids,
+      others,
+      people,
+      payMonth,
+      payFrom,
+      pay,
+      sendsPhp,
+      payGap: payGapOf(pay),
+      needsPhp,
+      costs,
+      notAsked,
+      leftAfterBills,
+      leftAfterNeeds,
+      outMonth,
+      flag
+   };
 }
 
 /** "Them + 2 kids + 1 other = 4 people"; "Just them"; null until both are answered. Pure. */

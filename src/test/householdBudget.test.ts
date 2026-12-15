@@ -1,7 +1,15 @@
 // The scorecard's household line: family size, basics, what pay leaves, and the one review flag. Made-up people.
 import { describe, expect, it } from 'vitest';
 
-import { buildHouseholdBudget, householdText, NEEDS_PER_PERSON_PHP, payGapOf, slipsPerMonth } from '@/app/admin/scorecard/householdBudget';
+import {
+   buildHouseholdBudget,
+   costsTakenText,
+   homeCostsOf,
+   householdText,
+   NEEDS_PER_PERSON_PHP,
+   payGapOf,
+   slipsPerMonth
+} from '@/app/admin/scorecard/householdBudget';
 import type { IncomePicture } from '@/app/admin/scorecard/incomePicture';
 import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
 
@@ -213,5 +221,79 @@ describe('payGapOf (the hidden-loan question)', () => {
    it('does not ask about small change', () => {
       expect(payGapOf(pay(20000, 16100))).toBeNull(); // ₱900 over
       expect(payGapOf(pay(60000, 49000))).toBeNull(); // ₱2,000 over, under 5% of gross
+   });
+});
+
+describe('rent, bills and debts come off the net pay (Emma 2026-12-15)', () => {
+   const checkin = (answers: Record<string, unknown>, signUp: Record<string, unknown> | null = null) => ({
+      from: 'loan',
+      answers,
+      sign_up: signUp
+   });
+   const all = {
+      rent: { mode: 'share', amount: 2500 },
+      bills: { none: false, amount: 1200 },
+      debts: { has: 'yes', who: ['app'], monthly: 1500, late: 'no' }
+   };
+
+   it('reads each part from the newest answer, else sign-up; never asked = null, never 0', () => {
+      expect(homeCostsOf(checkin(all))).toEqual({ rentPhp: 2500, rentShared: true, billsPhp: 1200, debtsPhp: 1500 });
+      expect(homeCostsOf(checkin({ rent: { mode: 'none', amount: null } }, { bills: { none: true, amount: null } }))).toEqual({
+         rentPhp: 0,
+         rentShared: false,
+         billsPhp: 0,
+         debtsPhp: null
+      });
+      expect(homeCostsOf(null)).toEqual({ rentPhp: null, rentShared: false, billsPhp: null, debtsPhp: null });
+      expect(homeCostsOf(checkin({ rent: { mode: 'pay', amount: 'lots' } })).rentPhp).toBeNull();
+   });
+
+   it('left after bills = net pay − rent − bills − debts − money sent; every part shown', () => {
+      const pay = {
+         gross: 20000,
+         net: 15000,
+         loans: ['sss'],
+         loan_month: 1000,
+         months_left: 'lt4',
+         advance: 0,
+         paluwagan: 500,
+         remit: 1000
+      };
+      const b = buildHouseholdBudget({ user: { ...alone, pay_answers: pay, loan_checkin: checkin(all) }, income: null, goes: null });
+      // The SSS loan is already off the net pay: not taken again.
+      expect(b?.leftAfterBills).toBe(15000 - 2500 - 1200 - 1500 - 1500);
+      expect(b?.leftAfterNeeds).toBe(15000 - NEEDS_PER_PERSON_PHP - 1500 - 2500 - 1200 - 1500);
+      expect(b?.notAsked).toBeNull();
+      expect(costsTakenText(b!.costs)).toBe('₱2,500 rent (their share), ₱1,200 water and electricity, ₱1,500 debts');
+   });
+
+   it('rent or bills never asked: no "left after bills", said so; basics still take off what is known', () => {
+      const b = buildHouseholdBudget({ user: { ...alone, loan_checkin: checkin({ debts: all.debts }) }, income: income(9000), goes: null });
+      expect(b?.leftAfterBills).toBeNull();
+      expect(b?.notAsked).toBe('rent and bills');
+      expect(b?.leftAfterNeeds).toBe(18000 - NEEDS_PER_PERSON_PHP - 1500);
+      const none = buildHouseholdBudget({ user: alone, income: income(9000), goes: null });
+      expect(none?.notAsked).toBe('rent, bills and debts');
+      expect(none?.leftAfterNeeds).toBe(18000 - NEEDS_PER_PERSON_PHP);
+   });
+
+   it('the flag names what was taken off and what was never asked, and rent can stop it', () => {
+      const flagged = buildHouseholdBudget({
+         user: { ...alone, loan_checkin: checkin({ rent: { mode: 'pay', amount: 3000 } }) },
+         income: income(9000),
+         goes: goes(18500)
+      });
+      expect(flagged?.flag?.text).toContain('Less ₱3,000 rent. Bills and debts not asked yet.');
+      expect(flagged?.flag?.sparePhp).toBe(18000 - NEEDS_PER_PERSON_PHP - 3000);
+      // Rent, bills and debts that use the money up: nothing left to ask about.
+      const used = buildHouseholdBudget({
+         user: {
+            ...alone,
+            loan_checkin: checkin({ rent: { mode: 'pay', amount: 9000 }, bills: { none: false, amount: 3000 }, debts: all.debts })
+         },
+         income: income(9000),
+         goes: goes(18500)
+      });
+      expect(used?.flag).toBeNull();
    });
 });
