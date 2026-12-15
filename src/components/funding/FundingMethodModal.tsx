@@ -27,6 +27,7 @@ import {
 import IdBoardFund from '@/views/dashboard/components/IdBoardFund';
 import ProofAskGate, { useProofAsk } from '@/components/funding/ProofAskGate';
 import RiskVerdictPanel from '@/components/funding/RiskVerdictPanel';
+import SickAnswersPanel from '@/components/funding/SickAnswersPanel';
 import BorrowerTierPanel from '@/components/funding/BorrowerTierPanel';
 import { type RepaymentMilestone, formatMilestoneDay } from '@/lib/repaymentSchedule';
 import { BITREPO_VAULT_URL, type VaultStatus, drawFromVault, readVaultStatus, vaultBorrowerId } from '@/lib/web3/bitrepoVault';
@@ -694,6 +695,7 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
                ) : null}
             </div>
 
+            <SickAnswersPanel loanId={target.loanId} />
             {/* Why this tier + the AI's read; "Change tier" pins a tier with a reason. Never blocks funding. */}
             {target.borrowerUserId ? <BorrowerTierPanel userId={target.borrowerUserId} /> : null}
             {risk && risk !== 'checking' && risk !== 'error' ? <RiskVerdictPanel verdict={risk} onRerun={() => checkRisk(true)} rerunning={riskRerun} /> : null}

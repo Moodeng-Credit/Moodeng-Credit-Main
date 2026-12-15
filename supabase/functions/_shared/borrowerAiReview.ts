@@ -57,7 +57,8 @@ How to pick tier_suggested:
 How to judge repay_chance (0 to 100, chance they repay their NEXT loan on time):
 - Their own loan history with us matters most: repaid on time, late, still open past due. Two or more on-time repayments is strong. Any loan open past its due date is serious.
 - Then steady income and how well it is proven, then red flags.
-- Red flags: gambling or betting, many other loans or loan apps, borrowing to pay other loans, fake or edited documents, a story that does not add up, a loan for a sick relative.
+- Red flags: gambling or betting, many other loans or loan apps, borrowing to pay other loans, fake or edited documents, a story that does not add up, a loan for illness with big costs still to come.
+- open_request is the loan they are asking for now. When its reason is about illness, judge it by open_request.sick_person (what they answered): the flag is the cost STILL TO COME and nobody else paying, not the illness itself. No sick_person there means we have not asked: say "ask how serious it is and what it will still cost".
 - Paying back within a day or two of getting the money can mean they are cycling loans: a flag, not a reason to reject.
 
 verdict: "lend" (repay_chance 80+ and no serious flag), "careful" (60 to 79, or one flag), "hold" (under 60, a loan past due, or a serious flag).
