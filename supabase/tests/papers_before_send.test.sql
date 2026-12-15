@@ -1,7 +1,8 @@
--- Tests for 20261215230000_papers_before_send.sql. Run on a throwaway local Postgres, in this order:
+-- Tests for 20261215230000_papers_before_send.sql (and 20261215250000_papers_gaps.sql, section 9). Run on a throwaway local Postgres, in this order:
 --   1. papers_rule.test.sql (its stand-ins, the \else block), then THIS file (more stand-ins, the \else block);
 --   2. 20261215170000_proof_guard.sql, 20261215220000_papers_rule.sql, 20261102220000's submit_income_document,
---      then 20261215230000_papers_before_send.sql twice (it must be safe to re-run), 20261215240000_papers_wrong_photo.sql;
+--      then 20261215230000_papers_before_send.sql twice (it must be safe to re-run), 20261215240000_papers_wrong_photo.sql,
+--      20261215250000_papers_gaps.sql twice;
 --   3. this file with -v run_tests=1.
 -- Made-up people only.
 
@@ -19,7 +20,7 @@ begin
   delete from public.loans; delete from public.proof_requests where token not like 'before%'; delete from public.calls;
   delete from public.paper_passes; delete from public.paper_sends; delete from public.income_documents; delete from public.borrower_statements; delete from public.pre_screenings;
   delete from public.borrower_evidence; delete from public.pay_landings; delete from public.evidence_card_attempts; delete from storage.objects;
-  delete from public.telegram_bot_settings where key = 'income_doc_passes';
+  delete from public.telegram_bot_settings where key = 'income_doc_passes'; delete from public.paid_in_cash_says;
   if to_regclass('public.loan_checkins') is not null then execute 'delete from public.loan_checkins'; end if;
   update public.users set is_test = false, market = null, income_type = null;
   perform pg_temp.sw('papers_rule', 'on');
@@ -302,6 +303,151 @@ select pg_temp.check('paper_passes: no borrower access, RLS on', not has_table_p
 select pg_temp.reset();
 select pg_temp.check('a paper that is not a form paper is refused', pg_temp.err($q$select pg_temp.send(1, 'work_id')$q$) = 'unknown paper');
 
+-- 9) The three gaps (20261215250000) ------------------------------------------------------------------------------------------
+-- (a) Lending apps in their own history. A history line u(n) sent: description, printed text.
+create or replace function pg_temp.line(n int, p_desc text, p_ago interval default '1 hour') returns void language sql as $$
+  insert into public.income_documents (user_id, doc_type, extracted, created_at)
+  values (pg_temp.u(n), 'gcash_history', jsonb_build_object('period_start', current_date - 35, 'period_end', current_date - 1,
+    'transactions', jsonb_build_array(jsonb_build_object('date', current_date - 3, 'page', 1, 'amount', -500, 'balance', 100,
+      'description', p_desc, 'source_text', p_desc || ' 500.00'))), now() - p_ago) $$;
+create or replace function pg_temp.said_no(n int) returns void language plpgsql as $$
+begin
+  insert into public.pre_screenings (user_id, intake) values (pg_temp.u(n), '{"apphist": {"used": "no"}}');
+  if to_regclass('public.loan_checkins') is not null then
+    execute 'insert into public.loan_checkins (user_id, answers) values ($1, $2)' using pg_temp.u(n), '{"work": "job", "app": {"used": "no"}}'::jsonb;
+  end if;
+end $$;
+select pg_temp.reset();
+select pg_temp.payslips(1);
+select pg_temp.said_no(1);
+select pg_temp.line(1, 'Payment to Atome PH');
+select pg_temp.check('an Atome line asks for the GScore although they said no',
+  pg_temp.states(1) = 'papers_history:done,papers_payslips:done,papers_gscore:missing'
+  and app_private.lending_apps_seen(pg_temp.u(1)) = '{Atome}');
+select pg_temp.as_user(1);
+select pg_temp.check('...with the same neutral words (nothing about what we saw)',
+  (select x->>'label' || ' / ' || (x->>'hint') from jsonb_array_elements(public.my_papers('food')->'papers') x where x->>'id' = 'papers_gscore')
+  = 'Your GScore / A screenshot of the GScore screen in your GCash app');
+delete from public.income_documents where doc_type = 'gcash_history';
+select pg_temp.line(1, 'Italian Bistro, Natalia store, credit to account, Loan payment, Moodeng repayment, Cash-in');
+select pg_temp.check('"Italian", "credit to account", a bare "loan" and Moodeng are not lending apps',
+  app_private.lending_apps_seen(pg_temp.u(1)) = '{}' and pg_temp.states(1) = 'papers_history:done,papers_payslips:done');
+delete from public.income_documents where doc_type = 'gcash_history';
+select pg_temp.line(1, 'GLoan disbursement');
+select pg_temp.line(1, 'Home  Credit installment');
+select pg_temp.line(1, 'Payment to GCredit');
+select pg_temp.check('several apps, each named once, in list order (and "Home  Credit" with two spaces)',
+  app_private.lending_apps_seen(pg_temp.u(1)) = '{GLoan,GCredit,"Home Credit"}');
+delete from public.income_documents where doc_type = 'gcash_history';
+select pg_temp.line(1, 'Payment to Atome PH', '91 days');
+select pg_temp.check('a line sent 91 days ago does not count', app_private.lending_apps_seen(pg_temp.u(1)) = '{}');
+update public.income_documents set created_at = now(), decision = 'declined' where doc_type = 'gcash_history';
+select pg_temp.check('a declined history does not count', app_private.lending_apps_seen(pg_temp.u(1)) = '{}');
+insert into public.borrower_statements (user_id, status, days_covered, submitted_at, lender_names) values (pg_temp.u(1), 'complete', 30, now(), '{Tala,Zuki}');
+update public.pre_screenings set intake_reads = '{"gcash": {"history": {"bet": {"lenders": ["Digido", "loan"]}}}}' where user_id = pg_temp.u(1);
+select pg_temp.check('the statement step and sign-up read names count only when on our list',
+  app_private.lending_apps_seen(pg_temp.u(1)) = '{Tala,Digido}');
+-- Broken values: never an error, never a hold.
+select pg_temp.reset();
+select pg_temp.payslips(1);
+select pg_temp.history(1, current_date - 35, current_date - 1) as ignored \gset
+insert into public.income_documents (user_id, doc_type, extracted) values
+  (pg_temp.u(1), 'gcash_history', '{"transactions": "GLoan"}'), (pg_temp.u(1), 'gcash_history', '{"transactions": [1, null, "GLoan", {"description": 5}]}'),
+  (pg_temp.u(1), 'bank_statement', '{"transactions": {"description": "GLoan"}}');
+insert into public.pre_screenings (user_id, intake_reads) values (pg_temp.u(1), '"oops"'), (pg_temp.u(1), '{"gcash": [1], "proof": {"history": {"bet": {"lenders": {"a": 1}}}}}');
+select pg_temp.check('a broken transactions value: no error, no app, nobody held',
+  pg_temp.err($q$select app_private.lending_apps_seen(pg_temp.u(1))$q$) = 'ok'
+  and app_private.lending_apps_seen(pg_temp.u(1)) = '{}'
+  and pg_temp.states(1) = 'papers_history:done,papers_payslips:done');
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 291) as held \gset
+select pg_temp.check('...and the request goes out', :'held' = 'free');
+-- Everything in (a GScore on file too): still sendable, even with an app in the history.
+select pg_temp.reset();
+select pg_temp.payslips(1);
+insert into public.pre_screenings (user_id, intake) values (pg_temp.u(1), '{"apphist": {"used": "no", "gscore": 640}}');
+select pg_temp.line(1, 'GGives payment');
+select pg_temp.check('everything in (GScore on file): sendable', pg_temp.states(1) = 'papers_history:done,papers_payslips:done,papers_gscore:done');
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 292) as held \gset
+select pg_temp.check('...and the request goes out', :'held' = 'free');
+select pg_temp.check('team: apps_seen and no cash day', private.screening_papers_for_team(pg_temp.u(1))->'apps_seen' = '["GGives"]'::jsonb
+  and private.screening_papers_for_team(pg_temp.u(1))->'paid_in_cash' = 'null'::jsonb);
+
+-- (b) Medicine, hospital and fees. The shared examples (src/test/fixtures/papersBillReasons.json), the same list vitest reads.
+\set bill_examples `cat src/test/fixtures/papersBillReasons.json`
+create temp table bill_examples as select :'bill_examples'::jsonb as j;
+select pg_temp.check('every medical example is a medical bill',
+  (select bool_and(app_private.papers_reason_is_bill(r) and app_private.papers_reason_is_medical(r)) from bill_examples, jsonb_array_elements_text(j->'medical') r),
+  (select string_agg(r, ' | ') from bill_examples, jsonb_array_elements_text(j->'medical') r where not (app_private.papers_reason_is_bill(r) and app_private.papers_reason_is_medical(r))));
+select pg_temp.check('every bill example is a bill, not medical',
+  (select bool_and(app_private.papers_reason_is_bill(r) and not app_private.papers_reason_is_medical(r)) from bill_examples, jsonb_array_elements_text(j->'bill') r),
+  (select string_agg(r, ' | ') from bill_examples, jsonb_array_elements_text(j->'bill') r where not (app_private.papers_reason_is_bill(r) and not app_private.papers_reason_is_medical(r))));
+select pg_temp.check('no not-a-bill example is a bill (school allowance, fare, Italian…)',
+  (select not bool_or(app_private.papers_reason_is_bill(r)) from bill_examples, jsonb_array_elements_text(j->'not_bill') r),
+  (select string_agg(r, ' | ') from bill_examples, jsonb_array_elements_text(j->'not_bill') r where app_private.papers_reason_is_bill(r)));
+select pg_temp.reset();
+select pg_temp.payslips(1);
+select pg_temp.history(1, current_date - 35, current_date - 1) as ignored \gset
+select pg_temp.as_user(1);
+select pg_temp.check('a medicine loan: the prescription or hospital bill, marked medical',
+  (select x->>'label' || ' / ' || (x->>'hint') || ' / ' || (x->>'kind') from jsonb_array_elements(public.my_papers('Medicine for my mother')->'papers') x where x->>'id' = 'papers_bill')
+  = 'The prescription or hospital bill / A photo of what this loan will pay for / medical');
+select pg_temp.check('a Meralco loan: the bill as before, no kind',
+  (select x->>'label' || coalesce(x->>'kind', '') from jsonb_array_elements(public.my_papers('Meralco bill')->'papers') x where x->>'id' = 'papers_bill') = 'The bill');
+insert into public.borrower_evidence (user_id, key, value) values (pg_temp.u(1), 'bills:bill', '{"readable": true}');
+select pg_temp.check('an electricity bill on file does not count for medicine', pg_temp.states(1, 'Medicine for my mother') like '%papers_bill:missing'
+  and pg_temp.states(1, 'Meralco bill') like '%papers_bill:done');
+insert into public.borrower_evidence (user_id, key, value) values (pg_temp.u(1), 'need:loan_paper', '{"readable": true, "kind": "prescription"}');
+select pg_temp.check('the prescription read: done', pg_temp.states(1, 'Medicine for my mother') like '%papers_bill:done');
+delete from public.borrower_evidence where key = 'bills:bill';
+select pg_temp.check('...and the medical paper never counts as their bill for a Meralco or fee loan',
+  pg_temp.states(1, 'Meralco bill') like '%papers_bill:missing' and pg_temp.states(1, 'Passport fee') like '%papers_bill:missing');
+
+-- (c) Paid in cash.
+select pg_temp.reset();
+select pg_temp.payslips(1);
+select pg_temp.history(1, current_date - 35, current_date - 1) as ignored \gset
+select public.say_paid_in_cash() as tap \gset
+select pg_temp.check('signed out: refused, nothing saved', :'tap'::jsonb = '{"ok": false, "reason": "signed_out"}'::jsonb
+  and not exists (select 1 from public.paid_in_cash_says));
+select pg_temp.as_user(1);
+select public.say_paid_in_cash() as tap \gset
+select pg_temp.check('no pay landing worked out (no pay row): no effect, nothing saved', :'tap'::jsonb->>'reason' = 'not_needed'
+  and not exists (select 1 from public.paid_in_cash_says));
+insert into public.pay_landings (user_id, status, payslip_net, payday, checked_at) values (pg_temp.u(1), 'landed', 9000, '2026-11-30', now());
+select public.say_paid_in_cash() as tap \gset
+select pg_temp.check('their pay landed: no effect, nothing saved', :'tap'::jsonb->>'reason' = 'not_needed' and not exists (select 1 from public.paid_in_cash_says));
+update public.pay_landings set status = 'not_landed';
+select pg_temp.check('before the tap: the pay row is missing, not sendable', pg_temp.states(1) = 'papers_history:done,papers_payslips:done,papers_pay_lands:missing');
+select pg_temp.as_user(1);
+select public.say_paid_in_cash() as tap \gset
+select pg_temp.check('the tap: ok, saved for them only', :'tap'::jsonb = '{"ok": true}'::jsonb
+  and (select count(*) = 1 and bool_and(user_id = pg_temp.u(1)) from public.paid_in_cash_says));
+select pg_temp.check('...the pay row waits for the team', pg_temp.states(1) = 'papers_history:done,papers_payslips:done,papers_pay_lands:waiting_team');
+select pg_temp.check('...the team sees the day (Manila)', private.screening_papers_for_team(pg_temp.u(1))->>'paid_in_cash' = to_char(now() at time zone 'Asia/Manila', 'YYYY-MM-DD'));
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 293) as held \gset
+select pg_temp.check('...the request is parked for a person, no link sent', :'held' = 'awaiting_proof'
+  and (select status = 'submitted' and items->0->>'id' = 'papers_pay_lands' from public.proof_requests where created_by = 'Papers rule')
+  and not exists (select 1 from public.calls where key = 'proof_request_send'));
+update public.paid_in_cash_says set said_at = now() - interval '91 days';
+select pg_temp.check('after 90 days it no longer counts', pg_temp.states(1) like '%papers_pay_lands:missing');
+-- Never unlocks a missing history.
+select pg_temp.reset();
+select pg_temp.payslips(1);
+insert into public.pay_landings (user_id, status, payslip_net, payday, checked_at) values (pg_temp.u(1), 'not_landed', 9000, '2026-11-30', now());
+select pg_temp.as_user(1);
+select public.say_paid_in_cash() as ignored \gset
+select pg_temp.check('cash said, no history: the history is still missing, not sendable',
+  pg_temp.states(1) = 'papers_history:missing,papers_payslips:done,papers_pay_lands:waiting_team');
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 294) as held \gset
+select pg_temp.check('...the request gets a link asking for the history only', :'held' = 'awaiting_proof'
+  and (select status = 'open' and jsonb_array_length(items) = 1 and items->0->>'id' = 'papers_history' from public.proof_requests where created_by = 'Papers rule'));
+select pg_temp.check('say_paid_in_cash: borrowers only, not anon; the table is closed',
+  has_function_privilege('authenticated', 'public.say_paid_in_cash()', 'execute')
+  and not has_function_privilege('anon', 'public.say_paid_in_cash()', 'execute')
+  and not has_table_privilege('authenticated', 'public.paid_in_cash_says', 'select')
+  and (select relrowsecurity from pg_class where oid = 'public.paid_in_cash_says'::regclass)
+  and not has_function_privilege('authenticated', 'app_private.lending_apps_seen(uuid)', 'execute'));
+
 select case when ok then 'ok   ' else 'FAIL ' end || name || coalesce(' — ' || detail, '') from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;
 \else
@@ -320,4 +466,7 @@ create function net.http_post(url text, headers jsonb, body jsonb, timeout_milli
 create table public.evidence_card_attempts (id bigint generated always as identity primary key, user_id uuid not null, card text not null,
   path text not null, readable boolean, created_at timestamptz not null default now());
 create function app_private.evidence_switch_on(p_key text, p_user uuid) returns boolean language sql stable as $$ select false $$;
+-- 20261215250000: the statement step's lender names, and the stand-ins screening_papers_for_team needs.
+alter table public.borrower_statements add column if not exists lender_names text[] not null default '{}',
+  add column if not exists created_at timestamptz not null default now();
 \endif

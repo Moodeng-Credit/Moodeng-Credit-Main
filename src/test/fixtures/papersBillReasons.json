@@ -1,0 +1,42 @@
+{
+   "_comment": "Loan reasons the papers rule reads as a bill, a medical bill, or not a bill. Checked on both sides: supabase/tests/papers_before_send.test.sql (app_private.papers_reason_is_bill / _is_medical) and src/test/emmaChecklistBillReasons.test.ts (emmaChecklist.ts isBillReason). Made-up reasons.",
+   "medical": [
+      "Medicine for my mother",
+      "pambili ng gamot ng anak ko",
+      "Hospital bill of my father",
+      "My son was hospitalized last week",
+      "pang ospital ni lola",
+      "Clinic check-up for my baby",
+      "checkup and lab",
+      "Need to buy meds",
+      "Prescription from the doctor",
+      "Reseta ng doktor",
+      "Medical expenses"
+   ],
+   "bill": [
+      "Our Meralco bill this month",
+      "Pambayad sa kuryente at tubig",
+      "Rent for the apartment",
+      "Upa sa bahay",
+      "Tuition of my daughter",
+      "School fees for second semester",
+      "Enrollment of my son",
+      "To pay my son's school",
+      "school payment due Friday",
+      "Bayad sa school ng anak ko",
+      "Passport fee",
+      "Internet bill"
+   ],
+   "not_bill": [
+      "Transportation allowance for my daughter and allowance for school",
+      "Pay my transportation allowance for school",
+      "Baon for school this week",
+      "School supplies for my kids",
+      "Bus fare going to work",
+      "Food until payday",
+      "My parent needs groceries",
+      "upang may pambili ng pagkain",
+      "Capital for my sari-sari store",
+      "Italian restaurant job uniform"
+   ]
+}

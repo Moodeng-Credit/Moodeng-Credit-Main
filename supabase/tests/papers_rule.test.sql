@@ -205,10 +205,11 @@ insert into public.borrower_statements (user_id, status, days_covered, submitted
 select pg_temp.check('a 20-day statement is not a month', pg_temp.missing(1) = 'papers_history,papers_payslips');
 
 -- 8) The bill, only when the loan is for one --------------------------------------------------------------------------
+-- 'School' alone: a bill until 20261215250000_papers_gaps (from then on only paying or enrolling for school is).
 create temp table reasons (reason text, bill boolean);
 insert into reasons values
   ('Pambayad sa kuryente namin', true), ('pay our Meralco bill', true), ('Bills', true), ('bills', true), ('renta sa bahay', true),
-  ('Rent this month', true), ('tuition fee ng anak ko', true), ('School', true), ('enrollment ng kapatid', true), ('Water and internet', true),
+  ('Rent this month', true), ('tuition fee ng anak ko', true), ('School', to_regprocedure('app_private.papers_reason_is_medical(text)') is null), ('enrollment ng kapatid', true), ('Water and internet', true),
   ('food for my parent', false), ('upang makabili ng gatas', false), ('transport to work', false), ('current needs', false), ('', false), (null, false);
 select pg_temp.check('reason ' || coalesce(quote_literal(reason), 'null') || case when bill then ' is a bill' else ' is not' end,
   app_private.papers_reason_is_bill(reason) = bill) from reasons;
