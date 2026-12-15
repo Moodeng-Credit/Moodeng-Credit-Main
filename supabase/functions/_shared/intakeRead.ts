@@ -112,6 +112,14 @@ export const intakeMonthlyPhp = (read: IncomeProofRead, regular: Array<{ amount:
 };
 
 /**
+ * SIGN-UP FULL LIST (2026-12-15): a payslip's take-home (net) pay, on the same footing as intakeMonthlyPhp (one
+ * half-month payslip is half a month, never doubled). Only "left over after rent, bills, debts" reads it; the tier
+ * stays on monthly_php. Null when it is not a peso payslip or no net pay is printed. Pure.
+ */
+export const intakeNetMonthlyPhp = (read: Pick<IncomeProofRead, 'currency' | 'doc_type' | 'net_pay'>): number | null =>
+   (read.currency ?? 'PHP').toUpperCase() === 'PHP' && read.doc_type === 'payslip' && Number(read.net_pay ?? 0) > 0 ? Math.round(Number(read.net_pay)) : null;
+
+/**
  * TURNOVER IS NOT INCOME at sign-up (2026-12-13): the share of the money in that still counts. Out: their own
  * accounts, loans, reversals, and money going back and forth with the same wallet numbers (incomeDocs.notIncomeRows).
  * "In and out again within a day" stays IN here: pay received on GCash and cashed out the same day is common.
@@ -165,9 +173,12 @@ export const toIntakeRead = (
    const monthly = intakeMonthlyPhp(read, metrics.regular_deposits, metrics.pay);
    // Only when the figure IS the money in (no pay line): what is left of it after cleaning.
    const share = history && !(metrics.pay && (metrics.pay.monthly ?? 0) > 0) ? incomeShare(metrics) : 1;
+   const net = intakeNetMonthlyPhp(read);
    return {
       ...base,
       monthly_php: monthly,
+      // SIGN-UP FULL LIST: the payslip's take-home pay, for "left over" only.
+      ...(net != null ? { net_monthly_php: net } : {}),
       ...(share < 1 && monthly != null && monthly > 0 ? { clean_php: Math.round(monthly * share) } : {}),
       ...(history && walletNotable(metrics.wallet) ? { wallet: { ...metrics.wallet, interview: true } } : {}),
       // INTERVIEW hook: largest transfers in, dates covered, betting and lender repayments, all worked out in code.
@@ -247,6 +258,9 @@ export const payslipCard = (read: IntakeRead, doc: Pick<Extracted, 'doc_type' | 
       return {
          ...read,
          monthly_php: counted != null ? Math.round(counted / (month.months || 1)) : read.monthly_php,
+         // SIGN-UP FULL LIST: the month's take-home pay, added up the same way; null when a payslip shows no net (one
+         // half's net is not the month's, so "left over" then goes back to monthly_php).
+         net_monthly_php: month.net != null && month.net > 0 ? Math.round(month.net / (month.months || 1)) : null,
          period_start: start,
          period_end: end,
          period_days: days(start, end),

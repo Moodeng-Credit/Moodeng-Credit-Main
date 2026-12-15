@@ -318,6 +318,7 @@ const KNOWN_RESULT_KEYS = new Set([
    'holds',
    'flags',
    'leftOverPhp',
+   'leftOverSum',
    'callLines',
    'outcome',
    'notYetReason',
@@ -723,6 +724,9 @@ export const toDetail = (raw: unknown, people?: unknown, now = Date.now()): Inco
               .filter(Boolean)
               .join(' + ') || 'nothing to pay';
    const leftPhp = num(res.leftOverPhp);
+   // SIGN-UP FULL LIST: the sum behind it (evaluate.ts leftOverSum); with a payslip the costs come off its net pay.
+   const sum = isObj(res.leftOverSum) ? res.leftOverSum : null;
+   const offWhat = sum && num(sum.payPhp) != null ? ` · off ${sum.net === true ? 'net pay' : 'income'} ${peso(num(sum.payPhp) as number)}` : '';
    const leftTone: Tone = leftPhp == null ? '' : leftPhp <= 0 ? 'bad' : leftPhp < SMALL_LEFT ? 'warn' : '';
 
    // Sentences
@@ -814,13 +818,13 @@ export const toDetail = (raw: unknown, people?: unknown, now = Date.now()): Inco
          php: leftPhp,
          tone: leftTone,
          note:
-            leftPhp == null
+            (leftPhp == null
                ? 'not worked out'
                : leftPhp <= 0
                  ? 'nothing left each month'
                  : leftTone === 'warn'
                    ? 'not much left each month'
-                   : 'each month'
+                   : 'each month') + (leftPhp == null ? '' : offWhat)
       },
       saidVsShown,
       mismatch,
