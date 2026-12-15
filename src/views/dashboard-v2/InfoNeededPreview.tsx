@@ -9,7 +9,8 @@ const SAMPLE: InfoNeeded = {
    amount: 40,
    token: 'sample',
    items: [{ label: 'Your latest payslip', hint: 'No payslip? A certificate of employment or your job contract works too' }],
-   locked: { doc: 'sample', files: ['Bank-Transactions_2026-12.pdf'], triesLeft: 5 }
+   locked: { doc: 'sample', files: ['Bank-Transactions_2026-12.pdf'], triesLeft: 5 },
+   lockedLink: { token: 'sample', files: ['Your latest payslip'], triesLeft: 10 }
 };
 export default function InfoNeededPreview() {
    const [params] = useSearchParams();

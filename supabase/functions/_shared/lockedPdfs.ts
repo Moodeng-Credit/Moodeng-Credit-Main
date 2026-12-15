@@ -57,7 +57,7 @@ export async function noteLockedPdf(svc: SupabaseClient, f: LockedFile, password
    try {
       const row = { bucket: f.bucket, path: f.path, user_id: f.userId, source: f.source, source_id: f.sourceId ?? null };
       await svc.from('locked_pdfs').upsert(row, { onConflict: 'bucket,path', ignoreDuplicates: true });
-      if (!password) return null;
+      if (password === null) return null;
       const copy = await withoutPassword(f.bytes, password);
       const openPath = copy ? openPathOf(f.path) : null;
       const saved = copy
@@ -128,6 +128,8 @@ export async function openedPdf(svc: SupabaseClient, f: LockedFile): Promise<Uin
          const got = await svc.storage.from(f.bucket).download(row.open_path);
          if (got.data) return new Uint8Array(await got.data.arrayBuffer());
       }
+      // Only printing or copying is locked: it opens with no password at all, so there is none to ask for.
+      if (await opensWith(f.bytes, '')) return await noteLockedPdf(svc, f, '', 'standard');
       const file = { name: f.path, bytes: f.bytes };
       const rule = await unlockLockedPdfs([file], () => true, await loadPasswordAccount(svc, f.userId), 'unknown');
       let password: string | null = rule.passwords[f.path] ?? null;

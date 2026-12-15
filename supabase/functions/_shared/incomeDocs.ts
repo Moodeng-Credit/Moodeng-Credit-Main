@@ -2011,7 +2011,7 @@ export const readIncomeDoc = async (
       if (markers.aiLabel) warnings.push(`${f.name} is ${markers.aiLabel}`);
       if (markers.generator) warnings.push(`${f.name} carries a ${markers.generator} tag`);
       if (f.mime === 'application/pdf') {
-         if (readPdfInfo(f.bytes).encrypted && !opts.passwords?.[f.name] && !f.password) {
+         if (readPdfInfo(f.bytes).encrypted && !opts.passwords?.[f.name] && !f.password && !(await opensWith(f.bytes, ''))) {
             warnings.push(`${f.name} is a password-protected PDF`);
             continue;
          }
@@ -3316,7 +3316,8 @@ export const analyseIncomeDocument = async (
       uploads.push({ name: f.name ?? f.path.split('/').pop() ?? 'file', mime: mime || 'application/octet-stream', bytes });
       if (mime === 'application/pdf') {
          const info = readPdfInfo(bytes);
-         if (info.encrypted) {
+         // Only printing or copying locked: opens with no password, so it is read like any other.
+         if (info.encrypted && !(await opensWith(bytes, ''))) {
             lockedFiles.push({ name: f.name ?? f.path, mime, bytes, info });
             continue;
          }

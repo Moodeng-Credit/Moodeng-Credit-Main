@@ -6,9 +6,10 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({}) }));
 
 import InfoNeededCard from '@/components/InfoNeeded';
-import { afterRead, INFO_NEEDED_COPY, infoNeededCount, type InfoNeeded, parseInfoNeeded } from '@/lib/infoNeeded';
+import { afterRead, INFO_NEEDED_COPY, infoNeededCount, type InfoNeeded, parseInfoNeeded, parseLockedLink } from '@/lib/infoNeeded';
 
 const BOTH: InfoNeeded = {
+   lockedLink: null,
    amount: 40,
    token: 'tok',
    items: [{ label: 'Your latest payslip', hint: null }],
@@ -23,7 +24,7 @@ describe('what we still need from a borrower', () => {
       expect(infoNeededCount(parseInfoNeeded({ ...BOTH, token: null }))).toBe(1);
       expect(parseInfoNeeded({ ...BOTH, amount: '60.00' })?.amount).toBe(60);
       for (const bad of [null, 'x', [], undefined]) expect(infoNeededCount(parseInfoNeeded(bad))).toBe(0);
-      expect(parseInfoNeeded({ items: 'x', locked: {} })).toEqual({ amount: null, token: null, items: [], locked: null });
+      expect(parseInfoNeeded({ items: 'x', locked: {} })).toEqual({ amount: null, token: null, items: [], locked: null, lockedLink: null });
    });
 
    it('the card names each thing, with the link and the password box', () => {
@@ -53,14 +54,30 @@ describe('what we still need from a borrower', () => {
    });
 
    it('a new read: failures keep the screen, another person never sees it, a second locked PDF is asked', () => {
-      const a = { info: BOTH, user: 'a', pdfOpened: false };
+      const a = { info: BOTH, user: 'a', pdfOpened: false as const };
       expect(afterRead(a, { user: 'a', info: null }).info).toEqual(BOTH);
       expect(afterRead(a, undefined).info).toEqual(BOTH);
       expect(afterRead(a, { user: 'b', info: null }).info).toBeNull();
       expect(afterRead(a, { user: null, info: null })).toEqual({ info: null, user: null, pdfOpened: false });
-      const opened = { info: { ...BOTH, locked: null }, user: 'a', pdfOpened: true };
-      expect(afterRead(opened, { user: 'a', info: { ...BOTH, locked: null } }).pdfOpened).toBe(true);
+      const opened = { info: { ...BOTH, locked: null }, user: 'a', pdfOpened: 'doc' as const };
+      expect(afterRead(opened, { user: 'a', info: { ...BOTH, locked: null } }).pdfOpened).toBe('doc');
       expect(afterRead(opened, { user: 'a', info: BOTH })).toEqual({ info: BOTH, user: 'a', pdfOpened: false });
+   });
+
+   it('a locked PDF sent through a proof link has its own box, next to the other one', () => {
+      const parsed = parseInfoNeeded({ ...BOTH, token: null, items: [], locked_link: { token: 'tok', files: ['Your latest payslip'], tries_left: 10 } });
+      expect(parsed?.lockedLink).toEqual({ token: 'tok', files: ['Your latest payslip'], triesLeft: 10 });
+      expect(infoNeededCount(parsed)).toBe(2);
+      const out = html(parsed as InfoNeeded);
+      expect(out).toContain('Your latest payslip is locked');
+      expect(out.match(/type="file"/g)).toHaveLength(1);
+      expect(out.match(/ph-no-capture/g)).toHaveLength(2);
+      expect(out.match(/aria-label="PDF password"/g)).toHaveLength(2);
+      expect(parseLockedLink(null, 'tok')).toBeNull();
+      expect(parseLockedLink({ checking: true }, 'tok')).toBeNull();
+      const opened = { info: { ...BOTH, lockedLink: null }, user: 'a', pdfOpened: 'link' as const };
+      expect(afterRead(opened, { user: 'a', info: BOTH }).pdfOpened).toBe('link');
+      expect(afterRead(opened, { user: 'a', info: parsed }).pdfOpened).toBe(false);
    });
 
    it('a wrong password says how many tries are left', () => {

@@ -1,6 +1,6 @@
-import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { type ChangeEvent, type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 
-import { sendIncomeDocPassword } from '@/app/documents/incomeDocUpload';
+import { sendIncomeDocPassword, sendProofPdfPassword } from '@/app/documents/incomeDocUpload';
 import {
    afterRead,
    fetchInfoNeeded,
@@ -8,7 +8,9 @@ import {
    type InfoNeeded,
    infoNeededCount,
    type InfoNeededLanguage,
-   type InfoNeededState
+   type InfoNeededState,
+   type LockedLink,
+   sendLinkScreenshots
 } from '@/lib/infoNeeded';
 
 // "We need 2 things from you": each thing we still wait for, by name, with the button or box that sends it. The same
@@ -30,9 +32,13 @@ export function useInfoNeeded(enabled = true, preview?: InfoNeeded) {
       const read = await fetchInfoNeeded();
       if (mine === turn.current) setState((before) => afterRead(before, read));
    }, [preview]);
-   const onOpened = useCallback(() => {
+   const onOpened = useCallback((which: 'doc' | 'link') => {
       turn.current++;
-      setState((before) => ({ ...before, info: before.info ? { ...before.info, locked: null } : before.info, pdfOpened: true }));
+      setState((before) => ({
+         ...before,
+         info: before.info ? { ...before.info, [which === 'doc' ? 'locked' : 'lockedLink']: null } : before.info,
+         pdfOpened: which
+      }));
    }, []);
    useEffect(() => {
       if (!enabled || preview) return;
@@ -83,15 +89,53 @@ export function LockedPdfBox({
    locked,
    language = 'en',
    onDone,
-   onOpened
+   onOpened,
+   onShots
 }: {
-   locked: NonNullable<InfoNeeded['locked']>;
+   /** Their newest proof of income (doc), or a PDF sent through a proof link (token). */
+   locked: NonNullable<InfoNeeded['locked']> | LockedLink;
    language?: InfoNeededLanguage;
    onDone?: () => void;
-   onOpened?: () => void;
+   onOpened?: (which: 'doc' | 'link') => void;
+   /** Screenshots went out through the link (default: onDone). */
+   onShots?: () => void;
 }) {
    const copy = INFO_NEEDED_COPY[language] ?? INFO_NEEDED_COPY.en;
    const [left, setLeft] = useState(locked.triesLeft);
+   const link = 'token' in locked ? locked : null;
+   const file = locked.files.length === 1 ? locked.files[0] : null;
+   const [sending, setSending] = useState(false);
+   const [shotsFailed, setShotsFailed] = useState(false);
+   const sendShots = async (event: ChangeEvent<HTMLInputElement>) => {
+      const shots = Array.from(event.target.files ?? []);
+      event.target.value = '';
+      if (!link || !shots.length || sending) return;
+      setSending(true);
+      setShotsFailed(false);
+      const sent = await sendLinkScreenshots(link.token, shots);
+      setSending(false);
+      if (sent) (onShots ?? onDone)?.();
+      else setShotsFailed(true);
+   };
+   /** A link's screenshots go through the link itself, right here; the other PDF's go to /documents. */
+   const shotsButton = (className: string, label: string) =>
+      link ? (
+         <>
+            <label className={`${className} cursor-pointer`}>
+               {sending ? copy.sendingShots : label}
+               <input accept="image/*" className="sr-only" disabled={sending} multiple onChange={(e) => void sendShots(e)} type="file" />
+            </label>
+            {shotsFailed ? (
+               <p className="text-[14px] font-semibold text-[#c0392b] dark:text-[#f2a39b]" role="alert">
+                  {copy.shotsFailed}
+               </p>
+            ) : null}
+         </>
+      ) : (
+         <a className={className} href={SCREENSHOTS_HREF}>
+            {label}
+         </a>
+      );
    const [password, setPassword] = useState('');
    const [busy, setBusy] = useState(false);
    const [note, setNote] = useState<string | null>(null);
@@ -101,11 +145,11 @@ export function LockedPdfBox({
       if (!typed || busy) return;
       setBusy(true);
       setNote(null);
-      const reply = await sendIncomeDocPassword(locked.doc, typed);
+      const reply = await ('token' in locked ? sendProofPdfPassword(locked.token, typed) : sendIncomeDocPassword(locked.doc, typed));
       setBusy(false);
       if ('opened' in reply && reply.opened) {
          setPassword('');
-         onOpened?.();
+         onOpened?.(link ? 'link' : 'doc');
       } else if ('opened' in reply) {
          setPassword('');
          setLeft(reply.left);
@@ -118,20 +162,19 @@ export function LockedPdfBox({
       return (
          <div className={rowClass} data-testid="locked-pdf-screenshots">
             <div className="min-w-0">
-               <p className={labelClass}>📱 {copy.shots}</p>
-               <p className={hintClass}>{copy.shotsHint}</p>
+               <p className={labelClass}>📱 {link ? copy.linkShots(file) : copy.shots}</p>
+               <p className={hintClass}>{link ? copy.linkShotsHint : copy.shotsHint}</p>
             </div>
-            <a className={buttonClass} href={SCREENSHOTS_HREF}>
-               {copy.sendShots}
-            </a>
+            {shotsButton(buttonClass, copy.sendShots)}
          </div>
       );
    }
    return (
-      <form className={rowClass} data-testid="locked-pdf-box" onSubmit={(e) => void submit(e)}>
+      // Never recorded: the password is typed in plain sight (ph-no-capture: PostHog, data-clarity-mask: Clarity).
+      <form className={`ph-no-capture ${rowClass}`} data-clarity-mask="true" data-testid="locked-pdf-box" onSubmit={(e) => void submit(e)}>
          <div className="min-w-0">
             <p className={labelClass}>🔒 {copy.locked}</p>
-            <p className={hintClass}>{copy.lockedHint(locked.files.length === 1 ? locked.files[0] : null)}</p>
+            <p className={hintClass}>{copy.lockedHint(file)}</p>
          </div>
          <input
             aria-label={copy.placeholder}
@@ -157,9 +200,7 @@ export function LockedPdfBox({
          <button className={buttonClass} disabled={!password.trim() || busy} type="submit">
             {busy ? copy.opening : copy.open}
          </button>
-         <a className="text-center text-[14px] font-semibold text-[#6b55f7] underline dark:text-[#b4a6ff]" href={SCREENSHOTS_HREF}>
-            {copy.instead}
-         </a>
+         {shotsButton('text-center text-[14px] font-semibold text-[#6b55f7] underline dark:text-[#b4a6ff]', copy.instead)}
       </form>
    );
 }
@@ -174,7 +215,7 @@ export function InfoNeededRows({
    info: InfoNeeded;
    language?: InfoNeededLanguage;
    onDone?: () => void;
-   onOpened?: () => void;
+   onOpened?: (which: 'doc' | 'link') => void;
 }) {
    const copy = INFO_NEEDED_COPY[language] ?? INFO_NEEDED_COPY.en;
    return (
@@ -194,6 +235,15 @@ export function InfoNeededRows({
          ) : null}
          {info.locked ? (
             <LockedPdfBox key={info.locked.doc} language={language} locked={info.locked} onDone={onDone} onOpened={onOpened} />
+         ) : null}
+         {info.lockedLink ? (
+            <LockedPdfBox
+               key={`${info.lockedLink.token}-${info.lockedLink.files.join()}`}
+               language={language}
+               locked={info.lockedLink}
+               onDone={onDone}
+               onOpened={onOpened}
+            />
          ) : null}
       </div>
    );
