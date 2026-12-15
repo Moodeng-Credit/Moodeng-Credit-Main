@@ -339,6 +339,17 @@ Deno.test('warned on WhatsApp only: one line for the team, nobody turned down', 
    );
 });
 
+Deno.test('reminded twice: one team line, nothing sent to them, nobody turned down', async () => {
+   const { svc, out, calls } = setup({ on: true, items: [], rejects: [], reminded_twice: [{ user_id: 'u4', username: 'ana_m' }] });
+   const res = (await runSignupNoPapers(svc, {}, out)) as { reminded_twice: number; sent: number };
+   assertEquals(
+      calls.filter((c) => c.way !== 'team'),
+      []
+   );
+   assertStringIncludes(calls.find((c) => c.way === 'team')?.text ?? '', '@ana_m — reminded twice, no papers: your call');
+   assertEquals([res.reminded_twice, res.sent], [1, 0]);
+});
+
 Deno.test('reopened between the turn-down and the message: nothing is sent to them, saved with no channels', async () => {
    const { svc, out, calls } = setup({ on: true, items: [], rejects: ['u1'] }, { reject: { u1: 'rejected' }, waVerified: ['u1'] });
    out.reject = (() => Promise.resolve({ ok: false, summary: 'Not rejected: nothing to tell them.' })) as unknown as Senders['reject'];

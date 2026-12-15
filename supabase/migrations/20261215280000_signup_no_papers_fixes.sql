@@ -23,6 +23,11 @@
 --    (check_whatsapp) for the team to decide.
 -- 7. The 10-an-hour cap is counted under a lock, so two runs cannot reach 20.
 -- 9. A pre-screening the team marked good ("book your call") is not eligible: skip 'told_to_book'.
+-- 10. Never a short week: day 5 goes out only (d5 - d2) days after the day 2 reminder was delivered in this cycle,
+--     its promised date is at least (dr - d5) days after it is sent, and the turn-down only after that date. A day 2
+--     that reached no channel: no day 5, no turn-down.
+-- 11. At most 2 cycles per person since the team's last /reopen (linked_account_alerts.team_cleared_at). After that:
+--     no more messages, no turn-down; the sweep lists them once (reminded_twice) for the team.
 --
 -- ROLLBACK (nothing here is destructive; the switch stays as it is)
 --   a. Switch off: signup_no_papers = '{"on": false}' (read on every call).
@@ -38,6 +43,10 @@
 alter table public.signup_no_papers_steps add column if not exists voided_at timestamptz;
 alter table public.signup_no_papers_steps add column if not exists team_told_at timestamptz;
 alter table public.signup_no_papers_steps add column if not exists telling_at timestamptz;
+-- 'team': the person was listed for the team ("reminded twice, no papers: your call"), once per allowance.
+alter table public.signup_no_papers_steps drop constraint if exists signup_no_papers_steps_step_check;
+alter table public.signup_no_papers_steps add constraint signup_no_papers_steps_step_check
+  check (step in ('day2', 'day5', 'reject', 'team'));
 create index if not exists signup_no_papers_steps_user_idx on public.signup_no_papers_steps (user_id, step);
 create index if not exists signup_no_papers_steps_open_idx on public.signup_no_papers_steps (user_id)
   where voided_at is null and step in ('day2', 'day5');
@@ -343,6 +352,8 @@ declare
   s2 public.signup_no_papers_steps;
   s5 public.signup_no_papers_steps;
   v_skip text;
+  v_reopen timestamptz;
+  v_cycles integer;
 begin
   if p_sw is null then
     return jsonb_build_object('verdict', 'skip', 'why', 'switch_off');
@@ -407,6 +418,7 @@ begin
     return jsonb_build_object('verdict', 'wait', 'why', 'stale_warning', 'clock', v_clock);
   end if;
   if p_now >= v_clock + make_interval(days => (p_sw ->> 'dr')::int)
+     and s2.sent_at is not null
      and s5.sent_at is not null and s5.sent_at <= p_now - interval '24 hours'
      and s5.deadline is not null and v_today > s5.deadline then
     -- Delivered only by WhatsApp: their reply would be invisible to us, so a person decides.
@@ -420,8 +432,24 @@ begin
     return jsonb_build_object('verdict', 'wait', 'why', case when s5.sent_at is null then 'day5_not_delivered' else 'after_day5' end,
                               'clock', v_clock);
   end if;
+  -- At most 2 cycles per person (a cycle = a day 2 reminder claimed on its own clock), counted since the team's last
+  -- /reopen. After that: no more messages and no turn-down; the team decides (listed once).
+  select l.team_cleared_at into v_reopen from public.linked_account_alerts l where l.user_id = p_user;
+  if s2.id is null then
+    select count(distinct x.clock_at) into v_cycles from public.signup_no_papers_steps x
+     where x.user_id = p_user and x.step = 'day2' and x.claimed_at > coalesce(v_reopen, '-infinity'::timestamptz);
+    if v_cycles >= 2 then
+      return jsonb_build_object('verdict', 'wait', 'why', 'reminded_twice', 'clock', v_clock,
+        'team_told', exists (select 1 from public.signup_no_papers_steps x
+                              where x.user_id = p_user and x.step = 'team' and x.claimed_at > coalesce(v_reopen, '-infinity'::timestamptz)));
+    end if;
+  end if;
+  -- A day 2 reminder that reached no channel: no day 5 and no turn-down on this cycle.
+  if s2.id is not null and s2.sent_at is null then
+    return jsonb_build_object('verdict', 'wait', 'why', 'day2_not_delivered', 'clock', v_clock);
+  end if;
   if exists (select 1 from public.signup_no_papers_steps x
-              where x.user_id = p_user and (x.claimed_at at time zone 'Asia/Manila')::date = v_today)
+              where x.user_id = p_user and x.step <> 'team' and (x.claimed_at at time zone 'Asia/Manila')::date = v_today)
      or (u.prescreen_start_nudged_at at time zone 'Asia/Manila')::date = v_today
      or (u.id_nudged_at at time zone 'Asia/Manila')::date = v_today
      or exists (select 1 from public.pre_screenings s
@@ -433,11 +461,14 @@ begin
                                    (s.good_sms_at at time zone 'Asia/Manila')::date)) then
     return jsonb_build_object('verdict', 'wait', 'why', 'messaged_today', 'clock', v_clock);
   end if;
+  -- Never a short week: day 5 only (d5 - d2) days after the day 2 reminder was DELIVERED, and the date it promises
+  -- at least (dr - d5) days after it is sent. With 2/5/7 nobody is turned down within 5 days of a delivered day 2.
   if p_now >= v_clock + make_interval(days => (p_sw ->> 'd5')::int)
-     and s2.id is not null and s2.claimed_at <= p_now - interval '24 hours' then
+     and s2.sent_at is not null
+     and s2.sent_at <= p_now - make_interval(days => (p_sw ->> 'd5')::int - (p_sw ->> 'd2')::int) then
     return jsonb_build_object('verdict', 'day5', 'clock', v_clock,
       'deadline', greatest((v_clock + make_interval(days => (p_sw ->> 'dr')::int)) at time zone 'Asia/Manila',
-                           (p_now + interval '24 hours') at time zone 'Asia/Manila')::date);
+                           (p_now + make_interval(days => (p_sw ->> 'dr')::int - (p_sw ->> 'd5')::int)) at time zone 'Asia/Manila')::date);
   end if;
   if p_now >= v_clock + make_interval(days => (p_sw ->> 'd2')::int) and s2.id is null then
     return jsonb_build_object('verdict', 'day2', 'clock', v_clock);
@@ -511,6 +542,7 @@ declare
   v_items jsonb := '[]'::jsonb;
   v_rejects jsonb := '[]'::jsonb;
   v_check jsonb := '[]'::jsonb;
+  v_twice jsonb := '[]'::jsonb;
   v_skips jsonb := '{}'::jsonb;
   v_restarted integer := 0;
   c record;
@@ -557,6 +589,20 @@ begin
       v_skips := jsonb_set(v_skips, array[st ->> 'why'], to_jsonb(coalesce((v_skips ->> (st ->> 'why'))::int, 0) + 1));
       continue;
     end if;
+    if st ->> 'why' = 'reminded_twice' then
+      if not (st ->> 'team_told')::boolean then
+        if not p_dry then
+          v_step_id := null;
+          insert into public.signup_no_papers_steps (user_id, step, clock_at, result)
+          values (c.id, 'team', (st ->> 'clock')::timestamptz, 'listed')
+          on conflict (user_id, step, clock_at) do nothing
+          returning id into v_step_id;
+          continue when v_step_id is null;
+        end if;
+        v_twice := v_twice || jsonb_build_array(jsonb_build_object('user_id', c.id, 'username', c.username));
+      end if;
+      continue;
+    end if;
     if st ->> 'why' = 'whatsapp_only' then
       if not (st ->> 'team_told')::boolean then
         if not p_dry then
@@ -596,7 +642,7 @@ begin
   end loop;
   return jsonb_build_object('on', not v_preview, 'preview', v_preview, 'night', not app_private.no_papers_daytime(v_now),
                             'restarted', v_restarted, 'items', v_items, 'rejects', v_rejects, 'check_whatsapp', v_check,
-                            'skipped', v_skips);
+                            'reminded_twice', v_twice, 'skipped', v_skips);
 end;
 $$;
 revoke all on function public.signup_no_papers_sweep(boolean) from public, anon, authenticated;

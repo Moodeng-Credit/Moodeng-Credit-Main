@@ -17,6 +17,7 @@ export const noPapersToday = async (svc: SupabaseClient, userIds: string[], now 
          .from('signup_no_papers_steps')
          .select('user_id')
          .in('user_id', userIds)
+         .neq('step', 'team') // a team-only listing ("reminded twice") is not a message to them
          .gte('claimed_at', manilaDayStart(now));
       if (error) return new Set();
       return new Set(((data ?? []) as Array<{ user_id: string }>).map((r) => r.user_id));

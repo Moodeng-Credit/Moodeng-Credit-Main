@@ -14,7 +14,10 @@
 // Each run, in this order (20261215280000): (1) tell anyone the database turned down whom an earlier run never told
 // (signup_no_papers_claim_untold: 'flipped' → 'telling', once each); (2) today's turn-downs, each told at once, and
 // the team line for them; (3) reminders, plus "warned on WhatsApp only" people for the team to decide (a WhatsApp
-// reply is invisible to us, so a warning that reached them only there never turns anyone down). The closing message
+// reply is invisible to us, so a warning that reached them only there never turns anyone down), and people reminded
+// in 2 cycles already ("reminded twice, no papers: your call"; no 3rd cycle, no turn-down; a team /reopen resets).
+// Spacing goes by what was delivered: day 5 only 3+ days after a delivered day 2, turn-down only after a date 2+
+// days after the day 5 one (2/5/7); a day 2 that reached no channel means no day 5 and no turn-down. The closing message
 // also goes by the WhatsApp follow-up template when their WhatsApp is verified; 'told' saves the channels.
 //
 // Rides on loan-access action=start_nudge (hourly). Dry run: loan-access {"signup_no_papers": true, "dry": true}
@@ -250,11 +253,13 @@ export const runSignupNoPapers = async (svc: SupabaseClient, opts: { dry?: boole
       items?: NoPapersItem[];
       rejects?: string[];
       check_whatsapp?: Array<{ user_id: string; username: string | null }>;
+      reminded_twice?: Array<{ user_id: string; username: string | null }>;
       skipped?: Record<string, number>;
    };
    const items = res.items ?? [];
    const rejects = (res.rejects ?? []).slice(0, MAX_REJECTS_PER_RUN);
    const checkWhatsApp = res.check_whatsapp ?? [];
+   const remindedTwice = res.reminded_twice ?? [];
    if (dry) {
       return {
          ok: true,
@@ -265,7 +270,8 @@ export const runSignupNoPapers = async (svc: SupabaseClient, opts: { dry?: boole
          skipped: res.skipped ?? {},
          would: items.map((i) => ({ user_id: i.user_id, username: i.username, step: i.step, deadline: i.deadline, text: reminderText(i) })),
          would_reject: rejects,
-         check_whatsapp: checkWhatsApp
+         check_whatsapp: checkWhatsApp,
+         reminded_twice: remindedTwice
       };
    }
 
@@ -318,9 +324,14 @@ export const runSignupNoPapers = async (svc: SupabaseClient, opts: { dry?: boole
    for (const c of checkWhatsApp) {
       lines.push(`• ${who(c)} — warned on WhatsApp only: please check WhatsApp, then decide`);
    }
+   // Two cycles used (since the team's last /reopen): no more messages, no turn-down; listed once.
+   for (const c of remindedTwice) {
+      lines.push(`• ${who(c)} — reminded twice, no papers: your call`);
+   }
    await postTeam(svc, out, '📎 New sign-ups who sent no papers:', lines, [
       ...sent.map((s) => s.user_id),
-      ...checkWhatsApp.map((c) => c.user_id)
+      ...checkWhatsApp.map((c) => c.user_id),
+      ...remindedTwice.map((c) => c.user_id)
    ]);
    return {
       ok: true,
@@ -330,6 +341,7 @@ export const runSignupNoPapers = async (svc: SupabaseClient, opts: { dry?: boole
       rejected: told.length,
       people: sent,
       rejected_ids: told,
-      check_whatsapp: checkWhatsApp.length
+      check_whatsapp: checkWhatsApp.length,
+      reminded_twice: remindedTwice.length
    };
 };

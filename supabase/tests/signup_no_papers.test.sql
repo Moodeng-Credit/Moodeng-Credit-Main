@@ -259,7 +259,8 @@ update public.signup_no_papers_steps set claimed_at = now() - interval '3 days',
 select pg_temp.check('day 5, with the date from SQL: weekday and day agree',
   (select x->>'step' = 'day5'
       and x->>'deadline_en' = to_char((x->>'deadline')::date, 'FMDay, FMMonth FMDD')
-      and (x->>'deadline')::date = ((now() + interval '1 day') at time zone 'Asia/Manila')::date
+      -- clock + 7 is tomorrow, but the date is never under 2 days after the day 5 send (round 2: no short week)
+      and (x->>'deadline')::date = ((now() + interval '2 days') at time zone 'Asia/Manila')::date
       and x->>'deadline_fil' like '%, % ' || extract(day from (x->>'deadline')::date)::int
    from jsonb_array_elements(pg_temp.sweep(true)->'items') x where x->>'user_id' = pg_temp.u(1)::text));
 select pg_temp.check('a Filipino weekday is a real one', app_private.no_papers_manila_day('2026-12-18', 'fil') = 'Biyernes, Disyembre 18'
@@ -515,6 +516,72 @@ select pg_temp.on_since('20 days');
 select pg_temp.due(1);
 update public.pre_screenings set team_decision = 'good', team_decided_at = now() - interval '19 days' where user_id = pg_temp.u(1);
 select pg_temp.check('R9 told to book: skipped', pg_temp.verdict(1) = 'skip:told_to_book' and public.signup_no_papers_reject(pg_temp.u(1)) = 'told_to_book');
+
+-- R10) Never a short week: spaced by what was delivered, not only by the clock (round 2).
+select pg_temp.reset();
+select pg_temp.on_since('20 days');
+select pg_temp.person(1, '10 days');   -- a long break: their clock is 10 days old, nothing sent yet
+select pg_temp.check('R10 back after a long break: day 2 first', pg_temp.items(pg_temp.sweep(false)) = '01:day2');
+update public.signup_no_papers_steps set ways = array['Messenger'], sent_at = now(), result = 'sent' where user_id = pg_temp.u(1);
+update public.signup_no_papers_steps set claimed_at = now() - interval '2 days 23 hours', sent_at = now() - interval '2 days 23 hours' where user_id = pg_temp.u(1);
+select pg_temp.check('R10 day 2 delivered 2 days 23 hours ago: no day 5 yet (the clock alone would allow it)',
+  pg_temp.verdict(1) = 'wait:not_yet' and pg_temp.items(pg_temp.sweep(true)) = '');
+update public.signup_no_papers_steps set claimed_at = now() - interval '3 days 1 hour', sent_at = now() - interval '3 days 1 hour' where user_id = pg_temp.u(1);
+select pg_temp.sweep(false) as r10 \gset
+select pg_temp.check('R10 3 days after the delivered day 2: day 5, promising a date 2+ days after it is sent',
+  pg_temp.items(:'r10'::jsonb) = '01:day5'
+  and (:'r10'::jsonb -> 'items' -> 0 ->> 'deadline')::date = ((now() + interval '2 days') at time zone 'Asia/Manila')::date);
+update public.signup_no_papers_steps set ways = array['Messenger'], sent_at = now(), result = 'sent' where user_id = pg_temp.u(1) and step = 'day5';
+select pg_temp.check('R10 the turn-down waits for that date',
+  pg_temp.verdict(1) = 'wait:after_day5' and public.signup_no_papers_reject(pg_temp.u(1)) <> 'rejected' and pg_temp.status(1) = 'none');
+select pg_temp.check('R10 earliest turn-down (the day after the date) is 5+ days after the delivered day 2',
+  (select (d5.deadline + 1) - (d2.sent_at at time zone 'Asia/Manila')::date >= 5
+     from public.signup_no_papers_steps d2 join public.signup_no_papers_steps d5 on d5.user_id = d2.user_id and d5.step = 'day5'
+    where d2.user_id = pg_temp.u(1) and d2.step = 'day2'));
+
+-- R11) A day 2 reminder that reached no channel: no day 5, no turn-down.
+select pg_temp.reset();
+select pg_temp.on_since('20 days');
+select pg_temp.person(2, '10 days');
+insert into public.signup_no_papers_steps (user_id, step, clock_at, claimed_at, ways, sent_at, result)
+values (pg_temp.u(2), 'day2', app_private.no_papers_clock(pg_temp.u(2), app_private.no_papers_switch()), now() - interval '6 days', '{}', null, 'unreached');
+select pg_temp.check('R11 day 2 undelivered: wait, no day 5 listed, the turn-down refuses',
+  pg_temp.verdict(2) = 'wait:day2_not_delivered' and pg_temp.items(pg_temp.sweep(true)) = ''
+  and public.signup_no_papers_reject(pg_temp.u(2)) <> 'rejected' and pg_temp.status(2) = 'none');
+
+-- R12) At most 2 cycles per person; then the team line once; /reopen gives a fresh allowance.
+select pg_temp.reset();
+select pg_temp.on_since('40 days');
+select pg_temp.person(3, '30 days');
+-- Two earlier cycles (one reached nobody: it still counts), both ended by a restart.
+insert into public.signup_no_papers_steps (user_id, step, clock_at, claimed_at, ways, sent_at, result, voided_at) values
+  (pg_temp.u(3), 'day2', now() - interval '30 days', now() - interval '27 days', array['Messenger'], now() - interval '27 days', 'sent', now() - interval '20 days'),
+  (pg_temp.u(3), 'day2', now() - interval '20 days', now() - interval '17 days', '{}', null, 'unreached', now() - interval '10 days');
+insert into public.signup_no_papers_restarts (user_id, restart_at, why) values (pg_temp.u(3), now() - interval '10 days', 'test');
+select pg_temp.check('R12 two cycles used: no third day 2, wait reminded_twice',
+  pg_temp.verdict(3) = 'wait:reminded_twice' and pg_temp.items(pg_temp.sweep(true)) = '');
+select pg_temp.sweep(false) as t1 \gset
+select pg_temp.sweep(false) as t2 \gset
+select pg_temp.check('R12 the team line appears once',
+  jsonb_array_length(:'t1'::jsonb -> 'reminded_twice') = 1 and (:'t1'::jsonb -> 'reminded_twice' -> 0 ->> 'username') = 'maria3'
+  and jsonb_array_length(:'t2'::jsonb -> 'reminded_twice') = 0);
+update public.signup_no_papers_restarts set restart_at = now() - interval '5 days' where user_id = pg_temp.u(3);
+select pg_temp.sweep(false) as t3 \gset
+select pg_temp.check('R12 a later restart: still no third cycle, no second team line, no turn-down',
+  pg_temp.items(:'t3'::jsonb) = '' and jsonb_array_length(:'t3'::jsonb -> 'reminded_twice') = 0
+  and (select count(*) from public.signup_no_papers_steps where user_id = pg_temp.u(3) and step = 'day2') = 2
+  and public.signup_no_papers_reject(pg_temp.u(3)) <> 'rejected' and pg_temp.status(3) = 'none');
+insert into public.linked_account_alerts (user_id, team_cleared_at) values (pg_temp.u(3), now() - interval '3 days');
+select pg_temp.check('R12 the team''s /reopen: a fresh allowance (day 2 again)',
+  pg_temp.verdict(3) = 'day2' and pg_temp.items(pg_temp.sweep(false)) = '03:day2');
+update public.signup_no_papers_steps set claimed_at = now() - interval '3 days', sent_at = now() - interval '3 days', ways = array['Messenger']
+ where user_id = pg_temp.u(3) and step = 'day2' and voided_at is null;
+update public.signup_no_papers_restarts set restart_at = now() - interval '2 days 1 hour' where user_id = pg_temp.u(3);
+select pg_temp.check('R12 after /reopen the count starts again: 1 of 2 used, so one more cycle may start',
+  pg_temp.verdict(3) = 'day2' and pg_temp.items(pg_temp.sweep(false)) = '03:day2');
+update public.signup_no_papers_restarts set restart_at = now() - interval '1 hour' where user_id = pg_temp.u(3);
+update public.signup_no_papers_steps set claimed_at = now() - interval '2 days' where user_id = pg_temp.u(3) and claimed_at > now() - interval '1 minute';
+select pg_temp.check('R12 ...and after those 2, none again', pg_temp.verdict(3) = 'wait:reminded_twice');
 
 select case when ok then 'ok   ' else 'FAIL ' end || name || coalesce(' — ' || detail, '') from results;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;
