@@ -2,7 +2,7 @@
 // The call brief for an almost empty account: written by code, so nothing can be invented. Made-up people only.
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { emptyProfileBrief, missingProfileFacts } from './callBrief.ts';
+import { callBriefSystem, emptyProfileBrief, headlineWithFacts, missingProfileFacts } from './callBrief.ts';
 
 const blank = {
    display_name: 'Ana Cruz Test',
@@ -44,4 +44,14 @@ Deno.test('missing facts are named, filled ones are not', () => {
       'where they live',
       'what the loan is for'
    ]);
+});
+
+Deno.test('nobody real gets a sample person: the prompt has none, and age, kids and town come from the profile', () => {
+   for (const definitions of [false, true]) assert(!/Binangonan|two kids|\b36\b/i.test(callBriefSystem(definitions)));
+   const line = 'Teacher — wants help with bills';
+   assertEquals(headlineWithFacts(line, {}), line);
+   assertEquals(headlineWithFacts(line, { about_age: 29, about_kids: 1, location: 'Davao' }), 'Teacher, 29, 1 kid, Davao — wants help with bills');
+   assertEquals(headlineWithFacts(line, { about_kids: 0 }), 'Teacher, no kids — wants help with bills');
+   assertEquals(headlineWithFacts('Teacher', { about_age: 29 }), 'Teacher (29)');
+   assertEquals(missingProfileFacts({}).slice(0, 2), ['age', 'kids or family']);
 });
