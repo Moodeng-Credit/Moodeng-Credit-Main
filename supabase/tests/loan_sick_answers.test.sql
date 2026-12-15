@@ -1,7 +1,9 @@
--- Behaviour tests for migration 20261215120000_loan_sick_answers.sql, parts 1 to 4: who can save, who can read.
+-- Behaviour tests for migration 20261215120000_loan_sick_answers.sql, parts 1 to 4: who can save, who can read,
+-- and 20261216120000_loan_what_happened.sql ("What happened?").
 -- Run against a THROWAWAY Postgres database only (never production):
 --   psql -d t -f supabase/tests/loan_sick_answers.test.sql                 (stand-ins)
---   psql -d t -f <the migration up to "-- ── 5.">
+--   psql -d t -f <20261215120000 up to "-- ── 5.">
+--   psql -d t -f supabase/migrations/20261216120000_loan_what_happened.sql
 --   psql -d t -v run_tests=1 -f supabase/tests/loan_sick_answers.test.sql
 -- Expected final line: "N/N passed". Made-up data.
 
@@ -47,6 +49,20 @@ insert into results values
  ('AI facts in plain words', (app_private.open_loan_request_facts(:'u1') #>> '{sick_person,more_costs_to_come}') = 'over 10,000 pesos'),
  ('no open request: null', app_private.open_loan_request_facts(:'u2') is null),
  ('switch on', pg_temp.try(:'u1', 'select public.sick_questions_on()') = 'true');
+insert into results values
+ ('what happened: saved alone', pg_temp.try(:'u1', $q$select public.save_loan_sick_answers('11111111-0000-0000-0000-000000000003', p_what_happened => 'death')$q$) = 'true');
+insert into results values
+ ('what happened: in the admin read', (pg_temp.try(:'boss', $q$select public.admin_loan_sick_answers('11111111-0000-0000-0000-000000000003')$q$)::jsonb #>> '{answers,what_happened}') = 'death'),
+ ('what happened: not sick facts', app_private.loan_sick_facts('11111111-0000-0000-0000-000000000003') is null),
+ ('what happened: in plain words', app_private.loan_what_happened('11111111-0000-0000-0000-000000000003') = 'a death in the family'),
+ ('what happened: unknown refused', pg_temp.try(:'u1', $q$select public.save_loan_sick_answers('11111111-0000-0000-0000-000000000004', p_what_happened => 'party')$q$) like 'ERR%check constraint%'),
+ ('what happened: not sick + sick answers refused', pg_temp.try(:'u1', $q$select public.save_loan_sick_answers('11111111-0000-0000-0000-000000000004', 'me', 'better', 'none', 'family', 'bill')$q$) like 'ERR%loan_sick_answers_complete%'),
+ ('what happened: sick needs the sick answers', pg_temp.try(:'u1', $q$select public.save_loan_sick_answers('11111111-0000-0000-0000-000000000004', p_what_happened => 'sick')$q$) like 'ERR%loan_sick_answers_complete%'),
+ ('nothing at all refused', pg_temp.try(:'u1', $q$select public.save_loan_sick_answers('11111111-0000-0000-0000-000000000004')$q$) like 'ERR%loan_sick_answers_complete%'),
+ ('what happened: sick + the four', pg_temp.try(:'u1', $q$select public.save_loan_sick_answers('11111111-0000-0000-0000-000000000004', 'child', 'treated', 'under_2k', 'family', 'sick')$q$) = 'true'),
+ ('the old call (no what happened) still works', pg_temp.try(:'u1', $q$select public.save_loan_sick_answers(p_loan_id => '11111111-0000-0000-0000-000000000005', p_who => 'me', p_severity => 'better', p_more_costs => 'none', p_payer => 'family')$q$) = 'true'),
+ ('anon cannot call the new one', pg_temp.try(null, $q$select public.save_loan_sick_answers('11111111-0000-0000-0000-000000000004', p_what_happened => 'bill')$q$, 'anon') like 'ERR permission denied%'),
+ ('the old 5-argument function is gone', not exists (select 1 from pg_proc where proname = 'save_loan_sick_answers' and pronargs = 5));
 update public.telegram_bot_settings set value = 'off' where key = 'sick_questions';
 insert into results values ('switch off', pg_temp.try(:'u1', 'select public.sick_questions_on()') = 'false');
 select name as failed from results where ok is not true;
@@ -69,7 +85,10 @@ create function private.current_user_is_admin() returns boolean language sql sta
 insert into public.users values ('00000000-0000-0000-0000-000000000001'), ('00000000-0000-0000-0000-000000000002');
 insert into public.loans values
   ('11111111-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 'Requested', 20, 'Medicine for my mother', now(), now() + interval '30 days'),
-  ('11111111-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', 'Lent', 15, 'Groceries', now() - interval '60 days', now() - interval '30 days');
+  ('11111111-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000001', 'Lent', 15, 'Groceries', now() - interval '60 days', now() - interval '30 days'),
+  ('11111111-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001', 'Requested', 20, 'Emergency', now() - interval '1 day', now() + interval '30 days'),
+  ('11111111-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000001', 'Requested', 20, 'Urgent', now() - interval '2 days', now() + interval '30 days'),
+  ('11111111-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000001', 'Requested', 20, 'Medicine', now() - interval '3 days', now() + interval '30 days');
 -- Stand-ins for vault and pg_net: the call is counted, nothing is sent.
 create schema vault; create schema net;
 create table vault.decrypted_secrets (name text, decrypted_secret text);

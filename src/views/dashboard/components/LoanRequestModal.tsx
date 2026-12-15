@@ -122,7 +122,7 @@ import {
    type WhichLoanChoice,
    type WhichLoanView
 } from '@/lib/whichLoan';
-import { keepSickAnswers, keptSickAnswers, mentionsSickness, type SickAnswers } from '@/lib/sickReason';
+import { isVagueReason, keepSickAnswers, keptSickAnswers, mentionsSickness, type SickAnswers } from '@/lib/sickReason';
 import { peekPendingWhyNow, setPendingWhyNow } from '@/lib/whyNow';
 import { shouldShowWhyNow } from '@/lib/whyNowCopy';
 import { fetchUser, updateBorrowerContext, updateProfession, updateUser } from '@/store/slices/authSlice';
@@ -3135,8 +3135,10 @@ export default function LoanRequestModal({
          }
       }
 
-      // Someone is sick: ask how serious before the request goes out. Any answer goes on; only a new reason asks again.
-      if (sickQuestions && !isIdLoan && mentionsSickness(reason) && !keptSickAnswers(user.id, reason)) {
+      // Someone is sick: ask how serious before the request goes out. Only "emergency": ask what happened first.
+      // Any answer goes on; only a new reason asks again.
+      const asksSick = mentionsSickness(reason) || isVagueReason(reason);
+      if (sickQuestions && !isIdLoan && asksSick && !keptSickAnswers(user.id, reason)) {
          event.preventDefault();
          setShowBorrowerContextStep(false);
          setShowSickStep(true);
@@ -3961,7 +3963,11 @@ export default function LoanRequestModal({
                   </div>
                </div>
             ) : showSickStep ? (
-               <SickStep onDone={handleSickStepDone} onBack={() => setShowSickStep(false)} />
+               <SickStep
+                  askWhatHappened={!mentionsSickness(reason)}
+                  onBack={() => setShowSickStep(false)}
+                  onDone={handleSickStepDone}
+               />
             ) : showSocialStep ? (
                <SocialHandlesStep initial={socialHandles} onContinue={handleSocialStepContinue} onBack={() => setShowSocialStep(false)} />
             ) : showVideoCallStep ? (
