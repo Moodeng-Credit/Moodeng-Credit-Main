@@ -224,6 +224,8 @@ serve(async (req) => {
               '\nHidden from lenders. To fund it: Fund on the board → Override → write why.\n\n'
             : loan.on_hold_since && loan.on_hold_reason === 'awaiting_call'
             ? '⏸ On hold until their video call: not shown to lenders. It goes live (and lenders are pinged) when you tap ✅ Showed up.\n\n'
+            : loan.on_hold_since && loan.on_hold_reason === 'awaiting_proof'
+            ? '⏸ PARKED: they have not sent the info we asked for (or it is not reviewed yet). Not on the board. It goes up when you tap ✅ Looks good in Admin → Proof requests.\n\n'
             : loan.on_hold_since
               ? '⏸ On hold (missed their video call): not shown to lenders until they book a new call.\n\n'
               : '';

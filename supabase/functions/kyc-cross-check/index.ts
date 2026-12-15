@@ -18,6 +18,7 @@ import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
 import { applyPreScreeningDecision } from '../_shared/preScreeningDecision.ts';
 import { readCoeBackfill, readCoeFor } from '../_shared/coeSalary.ts';
 import { payPapersFor } from '../_shared/incomeDocPapers.ts';
+import { postBackOnBoard, postFundAnyway, runProofGuard } from '../_shared/proofGuard.ts';
 import { pingProofRequest, sendProofRequest } from '../_shared/proofRequests.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { streetKey } from './address.ts';
@@ -336,6 +337,9 @@ serve(async (req) => {
       income_card?: { chat?: string; message?: number };
       proof_request?: string;
       proof_request_send?: string;
+      proof_guard?: boolean;
+      proof_fund_anyway?: string;
+      proof_back_on_board?: string;
       prescreen?: string;
       prescreen_claimed?: string;
       prescreen_decided?: string;
@@ -477,6 +481,18 @@ serve(async (req) => {
       if (!UUID_RE.test(id)) return jsonResponse({ error: 'bad proof request id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(body.proof_request ? await pingProofRequest(svc, id) : await sendProofRequest(svc, id));
+   }
+   // Every 15 min: remind the borrower and the team about info that was asked for and never came, then remove the
+   // request ({"dry": true} only shows it). {"proof_fund_anyway": id} = someone funds without it. See _shared/proofGuard.ts.
+   if (body.proof_guard === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await runProofGuard(svc, { dry: body.dry === true }));
+   }
+   if (body.proof_fund_anyway || body.proof_back_on_board) {
+      const id = body.proof_fund_anyway ?? body.proof_back_on_board ?? '';
+      if (!UUID_RE.test(id)) return jsonResponse({ error: 'bad proof request id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(body.proof_fund_anyway ? await postFundAnyway(svc, id) : await postBackOnBoard(svc, id));
    }
    // Every AI question answered (save_income_doc_answer): the opinion again with the answers.
    if (body.income_answers) {

@@ -221,6 +221,37 @@ export async function getLoanRiskVerdict(loanId: string, fresh = false): Promise
    return (data.verdict ?? null) as RiskVerdict | null;
 }
 
+/** Info the team asked this borrower for (proof link) that isn't settled yet. Read live, right before funding. */
+export interface ProofAsk {
+   state: 'open' | 'submitted';
+   labels: string[];
+   asked_by: string | null;
+   asked_at: string;
+   opened_at: string | null;
+   submitted_at: string | null;
+   /** When the request is removed on its own (null = it won't be). */
+   remove_at: string | null;
+   /** Something came in another way (documents page, Messenger) and nobody checked it yet. */
+   elsewhere?: boolean;
+   fund_anyway: { reason: string; by: string | null; at: string } | null;
+}
+
+/** Null = nothing asked, or all reviewed. 'gone' = the request was removed or already funded. */
+export async function getLoanProofAsk(loanId: string): Promise<ProofAsk | 'gone' | null> {
+   const { data, error } = await getSupabaseBrowserClient().rpc('proof_ask_for_loan' as never, { p_loan: loanId } as never);
+   if (error) throw new Error(error.message || 'Could not check the info we asked for');
+   const row = data as (ProofAsk & { gone?: boolean }) | null;
+   return row?.gone ? 'gone' : row;
+}
+
+/** Fund without the info, with a reason (saved, posted to the team, and the request is no longer removed on its own). */
+export async function fundWithoutProof(loanId: string, reason: string): Promise<ProofAsk | 'gone' | null> {
+   const { data, error } = await getSupabaseBrowserClient().rpc('fund_without_proof' as never, { p_loan: loanId, p_reason: reason } as never);
+   if (error) throw new Error(error.message || 'Could not save your reason');
+   const row = data as (ProofAsk & { gone?: boolean }) | null;
+   return row?.gone ? 'gone' : row;
+}
+
 /** Override a borrower's cap for this loan, with a reason (saved and posted to the team). */
 export async function overrideLoanCap(loanId: string, reason: string): Promise<LoanCapStatus> {
    const supabase = getSupabaseBrowserClient();

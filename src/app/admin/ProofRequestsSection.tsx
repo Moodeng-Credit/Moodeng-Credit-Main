@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
    type AdminProofRequest,
    type AdminUserOption,
+   listParkedForInfo,
    listProofRequests,
    proofFileUrl,
    resendProofRequest,
@@ -81,9 +82,12 @@ function RequestCard({
    r,
    onChanged,
    newSince,
-   inSheet
+   inSheet,
+   parked
 }: {
    r: AdminProofRequest;
+   /** Their loan request is off the board until this is OK ($). */
+   parked?: number;
    onChanged: () => void;
    /** Call sheet: sent back after this time (ms) = NEW. */
    newSince?: number;
@@ -135,6 +139,11 @@ function RequestCard({
                   {r.created_by ? ` by ${r.created_by}` : ''} · {sent} · {seen}
                   {r.submitted_at ? ` · 📥 Sent back ${bkk(r.submitted_at)}` : ''}
                </p>
+               {parked !== undefined ? (
+                  <p className="mt-1 text-sm font-bold text-amber-300">
+                     ⏸ Their ${parked} request is off the board until you tap ✅ {r.status === 'submitted' ? 'Looks good' : 'We have what we need'}.
+                  </p>
+               ) : null}
                {r.message ? <p className="mt-1 text-sm italic text-[#cfc6dd]">Note: “{r.message}”</p> : null}
                {r.review === 'ask_again' && r.status === 'open' ? (
                   <p className="mt-1 text-sm font-bold text-amber-300">↩️ Asked again: “{r.review_note}”</p>
@@ -208,7 +217,7 @@ function RequestCard({
             })}
          </ol>
 
-         {r.status === 'submitted' ? (
+         {r.status === 'submitted' || (r.status === 'open' && !expired) ? (
             <div className="mt-3 space-y-2">
                {asking ? (
                   <>
@@ -246,7 +255,7 @@ function RequestCard({
                         onClick={() => void act(() => reviewProofRequest(r.id, 'ok', null))}
                         type="button"
                      >
-                        ✅ Looks good
+                        {r.status === 'submitted' ? '✅ Looks good' : '✅ We have what we need'}
                      </button>
                      <button
                         className="rounded-xl bg-[#34234f] px-4 py-2 text-base font-black text-white"
@@ -257,7 +266,10 @@ function RequestCard({
                      </button>
                   </div>
                )}
-               <p className="text-xs text-[#6f6385]">“Looks good” only closes this request — approve the loan the usual way.</p>
+               <p className="text-xs text-[#6f6385]">
+                  {r.status === 'open' ? 'For info that came another way (Messenger, the documents page). ' : ''}
+                  {parked !== undefined ? '✅ puts their loan request back on the board. It does not approve the loan.' : '✅ only closes this request — approve the loan the usual way.'}
+               </p>
             </div>
          ) : null}
          {error ? <p className="mt-2 text-sm font-bold text-red-300">{error}</p> : null}
@@ -281,6 +293,7 @@ export default function ProofRequestsSection({
    onCount
 }: { userId?: string; since?: string; newSince?: number; onCount?: (n: number) => void } = {}) {
    const [rows, setRows] = useState<AdminProofRequest[]>([]);
+   const [parked, setParked] = useState<Record<string, number>>({});
    const [loading, setLoading] = useState(true);
    const [error, setError] = useState<string | null>(null);
    const [filter, setFilter] = useState<Filter>('submitted');
@@ -290,7 +303,10 @@ export default function ProofRequestsSection({
    const load = useCallback(async () => {
       setLoading(true);
       try {
-         setRows(await listProofRequests(userId));
+         // The parked line is extra: without it the page still works.
+         const [list, parkedNow] = await Promise.all([listProofRequests(userId), listParkedForInfo().catch(() => ({}))]);
+         setRows(list);
+         setParked(parkedNow);
          setError(null);
       } catch (err) {
          setError(errorMessage(err));
@@ -378,7 +394,15 @@ export default function ProofRequestsSection({
          ) : null}
          <ul className="space-y-3">
             {shown.map((r) => (
-               <RequestCard inSheet={Boolean(since)} key={r.id} newSince={newSince} onChanged={() => void load()} r={r} />
+               <RequestCard
+                  inSheet={Boolean(since)}
+                  key={r.id}
+                  newSince={newSince}
+                  onChanged={() => void load()}
+                  // Only their newest ask decides (rows come newest first).
+                  parked={r.user && r.status !== 'reviewed' && rows.find((x) => x.user?.id === r.user?.id)?.id === r.id ? parked[r.user.id] : undefined}
+                  r={r}
+               />
             ))}
          </ul>
 

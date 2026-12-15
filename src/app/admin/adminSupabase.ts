@@ -3631,6 +3631,19 @@ export async function listProofRequests(userId?: string): Promise<AdminProofRequ
    return ((await requireOk(query)) ?? []) as unknown as AdminProofRequest[];
 }
 
+/** Loan requests kept off the board until the info comes in (on_hold_reason 'awaiting_proof'): borrower id → amount. */
+export async function listParkedForInfo(): Promise<Record<string, number>> {
+   const rows = (await requireOk(
+      getSupabaseBrowserClient()
+         .from('loans')
+         .select('borrower_user_id, loan_amount')
+         .eq('loan_status', 'Requested')
+         .eq('on_hold_reason', 'awaiting_proof')
+         .limit(200)
+   )) as Array<{ borrower_user_id: string | null; loan_amount: number | string }> | null;
+   return Object.fromEntries((rows ?? []).map((l) => [l.borrower_user_id ?? '', Number(l.loan_amount)]));
+}
+
 /** Their newest link that still works (open, not expired), so the admin can copy it again instead of making a new one. */
 export async function latestOpenProofLink(userId: string): Promise<OpenProofLink | null> {
    const rows = await requireOk(
