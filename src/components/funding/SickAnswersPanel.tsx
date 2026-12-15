@@ -26,7 +26,11 @@ export function SickAnswersView({ info }: { info: LoanSickInfo }) {
    if (!info.answers && !asksAboutIllness) return null;
    const level = info.answers ? LEVEL[sickLevel(info.answers)] : null;
    return (
-      <div className="mb-md-3 rounded-[16px] border border-[#f0f0f0] p-md-3" data-testid="sick-answers-panel">
+      <div
+         className="ph-no-capture mb-md-3 rounded-[16px] border border-[#f0f0f0] p-md-3"
+         data-clarity-mask="True"
+         data-testid="sick-answers-panel"
+      >
          <div className="flex items-center justify-between gap-2">
             <span className="text-md-b2 font-semibold text-md-heading">Someone is sick</span>
             {level && info.answers?.who !== 'nobody' ? (

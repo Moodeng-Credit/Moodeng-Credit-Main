@@ -5,6 +5,7 @@ import { GhostButton } from '@/views/dashboard/components/connectKit';
 
 // "Someone is sick": up to four one-tap questions, shown when the loan reason mentions illness (see @/lib/sickReason).
 // One question per screen, the tap goes on to the next; "No one is sick" ends it. Nothing is typed.
+// Never recorded: ph-no-capture keeps the taps and the card out of PostHog, data-clarity-mask out of Clarity.
 const EMPTY: SickAnswers = { who: '', severity: null, more_costs: null, payer: null };
 
 export default function SickStep({ onDone, onBack }: { onDone: (answers: SickAnswers) => void; onBack: () => void }) {
@@ -25,7 +26,8 @@ export default function SickStep({ onDone, onBack }: { onDone: (answers: SickAns
 
    return (
       <div
-         className="flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain px-5 py-3 text-md-b2 text-md-heading"
+         className="ph-no-capture flex min-h-0 flex-col gap-2 overflow-y-auto overscroll-contain px-5 py-3 text-md-b2 text-md-heading"
+         data-clarity-mask="True"
          data-step="sick"
          data-testid="loan-sick-step"
       >

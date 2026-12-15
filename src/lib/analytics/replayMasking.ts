@@ -12,5 +12,10 @@ export const isSensitiveReplayInput = (element?: HTMLElement | null): boolean =>
    return Boolean(element.closest('[data-ph-mask="true"], .ph-mask'));
 };
 
+// "Someone is sick" answers (@/lib/sickReason): the borrower is told only the team sees them, so the calls that carry
+// them never put a body in a recording. The card itself is blocked with `ph-no-capture` + data-clarity-mask.
+export const isHealthAnswerUrl = (url: string): boolean =>
+   /\/rest\/v1\/rpc\/(save_loan_sick_answers|admin_loan_sick_answers|admin_borrower_tier_panel)\b/.test(url);
+
 export const maskReplayInput = (text: string, element?: HTMLElement | null): string =>
    isSensitiveReplayInput(element) ? '*'.repeat(text.length) : text;
