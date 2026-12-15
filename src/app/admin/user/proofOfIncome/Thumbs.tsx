@@ -6,6 +6,23 @@ import { type AdminIncomeDocument, incomeDocumentUrl } from '@/app/admin/adminSu
 
 const TILE = 'h-24 w-20 rounded-xl border border-[#2a1453] bg-black/30 object-cover';
 
+/**
+ * Opens one file with a link made on the click. Links last 10 minutes and this page stays open for hours: a link made
+ * when the page loaded opened an error, which read as "the file is gone" (2026-12-15). Throws when no link can be made.
+ */
+export async function openIncomeFile(path: string): Promise<void> {
+   // Opened before the wait: a tab opened after it is blocked by the browser.
+   const tab = window.open('', '_blank');
+   try {
+      const url = await incomeDocumentUrl(path);
+      if (tab) tab.location.href = url;
+      else window.location.href = url;
+   } catch (err) {
+      tab?.close();
+      throw err;
+   }
+}
+
 export default function Thumbs({ files }: { files: AdminIncomeDocument['files'] }) {
    const [urls, setUrls] = useState<Record<string, string>>({});
    useEffect(() => {
@@ -29,7 +46,13 @@ export default function Thumbs({ files }: { files: AdminIncomeDocument['files'] 
             const image = (f.mime ?? '').startsWith('image/') || /\.(jpe?g|png|webp|gif)$/i.test(f.path);
             const more = i === shown.length - 1 && extra > 0;
             return (
-               <a key={f.path} href={url} target="_blank" rel="noreferrer" title="Open full size" className="relative block no-underline">
+               <button
+                  key={f.path}
+                  type="button"
+                  onClick={() => void openIncomeFile(f.path).catch(() => undefined)}
+                  title="Open full size"
+                  className="relative block"
+               >
                   {url && image ? (
                      <img src={url} alt={f.name ?? 'Proof'} loading="lazy" className={TILE} />
                   ) : (
@@ -40,7 +63,7 @@ export default function Thumbs({ files }: { files: AdminIncomeDocument['files'] 
                         +{extra}
                      </span>
                   ) : null}
-               </a>
+               </button>
             );
          })}
       </div>

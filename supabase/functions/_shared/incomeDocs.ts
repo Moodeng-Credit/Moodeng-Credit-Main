@@ -1404,9 +1404,9 @@ export const RESEND_TEXT: Record<ResendReason, string> = {
    no_income: 'We couldn’t see money coming in. Please send a history or statement that shows the money you receive.'
 };
 
-/** A printed field the reader kept ("account_last4"). */
-const fieldOf = (doc: Extracted, key: string) => {
-   const value = doc.fields?.find((f) => f.key === key)?.value;
+/** A printed field the reader kept, by any of the names it uses for it ("account_last4"). */
+const fieldOf = (doc: Extracted, ...keys: string[]) => {
+   const value = keys.map((key) => doc.fields?.find((f) => f.key === key)?.value).find((v) => v != null);
    return value == null ? null : String(value).trim() || null;
 };
 
@@ -3667,8 +3667,8 @@ export const analyseIncomeDocument = async (
            {
               employer: doc.payslip.employer ?? null,
               net: doc.payslip.net_pay ?? null,
-              accountLast4: fieldOf(doc, 'account_last4'),
-              joined: fieldOf(doc, 'date_of_joining'),
+              accountLast4: fieldOf(doc, 'account_last4', 'bank_account_last4', 'payout_account_last4'),
+              joined: fieldOf(doc, 'date_of_joining', 'hire_date', 'date_hired'),
               currency: (doc.currency ?? 'PHP').toUpperCase()
            },
            histories
