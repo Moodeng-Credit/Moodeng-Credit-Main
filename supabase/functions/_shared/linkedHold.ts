@@ -27,7 +27,7 @@ import { sendTelegramMessage } from './telegram.ts';
 
 export type HoldLink = { user_id: string; username: string | null; via: string[]; funded: number; on_time: number; late: number; overdue: boolean };
 /** Someone linked who was turned down for sending no papers. `no_papers` marks it in hold_detail (holdKindOf). */
-export type NoPapersLink = { user_id: string; username: string | null; via: string[]; no_papers: true };
+export type NoPapersLink = { user_id: string; username: string | null; via: string[]; why: string; no_papers: true };
 export type HoldMode = 'hold' | 'observe' | 'off';
 export type HoldResult = { user: string; links: string[]; done: 'held' | 'would_hold' | 'observed' };
 
@@ -71,7 +71,7 @@ export const loadNoPapersLinks = async (svc: SupabaseClient, userId: string): Pr
    const noPapers = new Set(
       ((rows ?? []) as Array<{ id: string; loan_access_reject_reason: string | null }>).filter((r) => r.loan_access_reject_reason === 'no_papers').map((r) => r.id)
    );
-   return rejected.filter((a) => noPapers.has(a.user_id)).map((a) => ({ user_id: a.user_id, username: a.username, via: a.via, no_papers: true }));
+   return rejected.filter((a) => noPapers.has(a.user_id)).map((a) => ({ user_id: a.user_id, username: a.username, via: a.via, why: 'sent no papers', no_papers: true }));
 };
 
 const nameOf = (a: { user_id: string; username: string | null }) => (a.username ? `@${a.username}` : a.user_id.slice(0, 8));
@@ -116,7 +116,12 @@ export async function holdIfLinkedToNew(svc: SupabaseClient, userId: string, opt
       if (await isIdTrackUser(svc, userId)) return null;
 
       const links = await loadHoldLinks(svc, userId, strongLoansOf(await setting(svc, 'linked_hold_strong_loans')));
-      const noPapers = await loadNoPapersLinks(svc, userId);
+      // These can't be read while a new borrower holds them anyway: hold as always, just without this line.
+      const noPapers = await loadNoPapersLinks(svc, userId).catch((err) => {
+         if (!links.length) throw err;
+         console.error('linked hold: no-papers links not read', userId, err instanceof Error ? err.message : err);
+         return [] as NoPapersLink[];
+      });
       if (!links.length && !noPapers.length) return null;
       const who = whoOf(u);
       const detail = [...links, ...noPapers];

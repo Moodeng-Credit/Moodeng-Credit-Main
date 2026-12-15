@@ -101,6 +101,7 @@ const world = (
    // deno-lint-ignore no-explicit-any
    return {
       svc: svc as any,
+      rows: base.rows as Record<string, Record<string, unknown>[]>,
       links,
       alert: () => base.rows.linked_account_alerts.find((r) => r.user_id === 'maria'),
       maria: () => base.rows.users[0] as Record<string, unknown>
@@ -278,6 +279,65 @@ Deno.test('a no-papers link is no red flag and no risk-check stop for a differen
    const same = world('no_papers', { links: [ana({ via: ['same wallet'] })] });
    assert(linkedRedFlag(await loadCountedLinks(same.svc, 'maria')));
    assertEquals(await countedRiskFacts(same.svc, 'maria', facts), facts);
+});
+
+// Ana is turned down on day 7 or later: Maria, at home, signed up 10 days ago and is no new account any more.
+const olderHousemate = (
+   o: NonNullable<Parameters<typeof world>[1]> & { step?: boolean; stepAt?: string } = {},
+   reason: string | null = 'no_papers'
+) => {
+   const w = world(reason, { ...o, me: { created_at: new Date(Date.now() - 10 * 86_400_000).toISOString(), ...o.me } });
+   const inner = w.svc.rpc;
+   const status = o.me?.loan_access_status ?? 'none';
+   w.svc.rpc = (fn: string, args?: unknown) =>
+      fn === 'linked_accounts' && (args as { p_user: string }).p_user === 'ana'
+         ? Promise.resolve({ data: [{ user_id: 'maria', username: 'maria_s', status, via: HOME, bad: false, why: '' }], error: null })
+         : inner(fn, args);
+   w.rows.signup_no_papers_steps =
+      o.step === false ? [] : [{ user_id: 'ana', step: 'reject', claimed_at: o.stepAt ?? new Date().toISOString() }];
+   return w;
+};
+
+Deno.test('a housemate who signed up long before the turn-down: held too, told once', async () => {
+   const w = olderHousemate();
+   const sent = await caught(async () => {
+      await linkedSweep(w.svc);
+      await linkedSweep(w.svc);
+   });
+   assert(w.alert()?.hold_at);
+   assertEquals([to(sent, '777').length, to(sent, '-100').length], [1, 1]);
+   assertStringIncludes(to(sent, '-100')[0], 'Same home as @ana_r, who was turned down for sending no papers.');
+});
+
+Deno.test('older housemate: a really bad link blocks and the same person is turned down, before any hold', async () => {
+   const bad = olderHousemate({ links: [ana(), ana({ user_id: 'carl', username: 'carl', why: 'loan overdue', status: 'approved' })] });
+   const r = (await linkedSweep(bad.svc, { dry: true })) as { blocked: unknown[]; held: unknown[] };
+   assertEquals([r.blocked.length, r.held.length], [1, 0]);
+   const same = olderHousemate({ links: [ana({ via: ['same Facebook'] })] });
+   await caught(() => linkedSweep(same.svc));
+   assertEquals([same.maria().loan_access_reject_reason, same.alert()?.hold_at ?? null], ['linked_account', null]);
+});
+
+Deno.test('older housemate: nothing without a recent no-papers turn-down, after a /reopen of Ana, or once approved', async () => {
+   const cases = {
+      'no turn-down': olderHousemate({ step: false }),
+      'long ago': olderHousemate({ stepAt: '2026-11-01T00:00:00Z' }),
+      gambling: olderHousemate({}, 'gambling'),
+      reopened: olderHousemate({ other: { loan_access_status: 'none', loan_access_reject_reason: null } }),
+      approved: olderHousemate({ me: { loan_access_status: 'approved' } })
+   };
+   for (const [name, w] of Object.entries(cases)) {
+      assertEquals(await caught(() => linkedSweep(w.svc)), [], name);
+      assertEquals(w.alert() ?? null, null, name);
+   }
+});
+
+Deno.test('the no-papers links cannot be read: someone behind a new borrower is still held', async () => {
+   const w = world(null, { holders: [ben] });
+   w.links.value = null;
+   const sent = await caught(() => linkedSweep(w.svc));
+   assert(w.alert()?.hold_at);
+   assertStringIncludes(to(sent, '777')[0], 'Once the first one has repaid on time');
 });
 
 Deno.test('which hold it is: only no-papers links = home; anything else = new', () => {

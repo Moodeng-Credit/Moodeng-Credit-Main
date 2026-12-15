@@ -400,6 +400,33 @@ export async function autoBlockLinked(svc: SupabaseClient, userId: string, opts:
 
 const NEW_ACCOUNT_DAYS = 3;
 
+/**
+ * Everyone linked to a person turned down for sending no papers in the last 3 days. That turn-down comes on day 7 or
+ * later, so the people at home who signed up with them are no longer new accounts and the sweep would miss them.
+ * Every sweep looks again, so a run that died or a failed read loses nobody. Never throws.
+ */
+const housematesOfNoPapers = async (svc: SupabaseClient, since: string): Promise<string[]> => {
+   const out = new Set<string>();
+   try {
+      const { data: steps, error } = await svc.from('signup_no_papers_steps').select('user_id').eq('step', 'reject').gte('claimed_at', since).limit(200);
+      if (error) throw new Error(error.message);
+      const ids = [...new Set(((steps ?? []) as Array<{ user_id: string }>).map((s) => s.user_id))];
+      if (!ids.length) return [];
+      // Still turned down for it: after a /reopen there is nothing to wait for.
+      const { data: people, error: peopleError } = await svc.from('users').select('id, loan_access_status, loan_access_reject_reason').in('id', ids);
+      if (peopleError) throw new Error(peopleError.message);
+      for (const p of (people ?? []) as Array<{ id: string; loan_access_status: string | null; loan_access_reject_reason: string | null }>) {
+         if (p.loan_access_status !== 'rejected' || p.loan_access_reject_reason !== 'no_papers') continue;
+         const { data, error: linksError } = await svc.rpc('linked_accounts', { p_user: p.id });
+         if (linksError) console.error('linked sweep: housemates not read, tried again next time', p.id, linksError.message);
+         for (const a of (Array.isArray(data) ? data : []) as LinkedAccount[]) if (a.status !== 'approved' && a.status !== 'rejected') out.add(a.user_id);
+      }
+   } catch (err) {
+      console.error('linked sweep: no-papers turn-downs not read', err instanceof Error ? err.message : err);
+   }
+   return [...out];
+};
+
 export async function linkedSweep(svc: SupabaseClient, opts: { dry?: boolean } = {}) {
    const since = new Date(Date.now() - NEW_ACCOUNT_DAYS * 86_400_000).toISOString();
    const { data: fresh, error } = await svc
@@ -466,6 +493,23 @@ export async function linkedSweep(svc: SupabaseClient, opts: { dry?: boolean } =
             console.error('linked sweep: telegram failed', err)
          );
       await svc.from('linked_account_alerts').upsert({ user_id: u.id, detail: bad });
+   }
+   // The same three checks, in the same order, for people at home with someone just turned down for no papers.
+   const seen = new Set(((fresh ?? []) as Array<{ id: string }>).map((u) => u.id));
+   for (const id of await housematesOfNoPapers(svc, since)) {
+      if (seen.has(id)) continue;
+      const auto = await autoRejectLinked(svc, id, opts);
+      if (auto) {
+         rejected.push(auto);
+         if (auto.done !== 'observed') continue;
+      }
+      const block = await autoBlockLinked(svc, id, opts);
+      if (block) {
+         blocked.push(block);
+         if (block.done === 'blocked' || block.done === 'would_block') continue;
+      }
+      const hold = await holdIfLinkedToNew(svc, id, opts);
+      if (hold) held.push(hold);
    }
    const autoBlocked = await alertAutoBlocked(svc, since, opts.dry ? null : chat, !!opts.dry);
    const holdsLifted = await releaseLinkedHolds(svc, opts);
