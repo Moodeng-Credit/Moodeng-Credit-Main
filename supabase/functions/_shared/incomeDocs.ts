@@ -726,7 +726,9 @@ const dayMs = (date: string | null) => (date && /^\d{4}-\d{2}-\d{2}/.test(date) 
 
 /**
  * Did the payslip's net pay land in a wallet or bank history around payday (3 days before the period
- * ends to 10 days after, within 2%)? Only judged when the history covers that window. Pure.
+ * ends to 10 days after, within 2%)? Some employers pay a month before it ends (on the 10th, say), so on a
+ * monthly payslip a deposit earlier in that month counts too, but only for the same amount to the peso. "Not landed"
+ * is only said when the history covers the days around the period's end. Pure.
  */
 export const salaryCheck = (payslip: SalaryDoc, history: SalaryDoc): Flag | null => {
    const net = payslip.payslip?.net_pay;
@@ -736,10 +738,17 @@ export const salaryCheck = (payslip: SalaryDoc, history: SalaryDoc): Flag | null
    const from = end - 3 * 86_400_000;
    const to = end + 10 * 86_400_000;
    const covers = dayMs(history.period_start) <= from + 3 * 86_400_000 && dayMs(history.period_end) >= end + 7 * 86_400_000;
-   const hit = history.transactions.find((t) => {
+   const start = dayMs(payslip.period_start);
+   // Monthly periods only: on a half-month payslip the start of the period is the payday of the half before.
+   const days = (end - start) / 86_400_000;
+   const early = days >= 27 && days <= 31 ? start : from;
+   const near = (t: ExtractedTransaction, since: number, until: number, slack: number) => {
       const d = dayMs(t.date);
-      return t.amount > 0 && d >= from && d <= to && Math.abs(t.amount - net) <= Math.max(net * 0.02, 1);
-   });
+      return t.amount > 0 && d >= since && d <= until && Math.abs(t.amount - net) <= slack;
+   };
+   const hit =
+      history.transactions.find((t) => near(t, from, to, Math.max(net * 0.02, 1))) ??
+      history.transactions.find((t) => near(t, early, from, 1));
    const where = history.institution ?? 'their history';
    if (hit) return { code: 'salary_landed', severity: 'info', detail: `Payslip net pay ${net} landed on ${hit.date} in ${where} ✅` };
    if (!covers) return null;
@@ -1532,12 +1541,24 @@ export const payslipAddsUp = (p: Nullable<Payslip>): boolean | null =>
 
 /**
  * The AI often copies only the first deductions subtotal. When the sections it listed add up and the
- * total it gave doesn't, the sections win (total = their sum). Pure.
+ * total it gave doesn't, the sections win (total = their sum).
+ *
+ * Some payrolls print income tax as its own block, outside "Total Deductions": the total is right and the tax
+ * comes off as well, or goes back to them in a refund month. Either way counts only when that one tax line
+ * explains the gap to the peso. Pure.
  */
+const TAX_BLOCK = /\b(tax|taxes|withholding)\b/i;
+const TAX_SIDE = /\b(before|after|pre|post|non)\W*tax/i; // "Deductions before tax" is not the tax itself
 export const reconcilePayslip = (p: Payslip): Payslip => {
    if (payslipAddsUp(p) !== false || !p.deduction_sections?.length) return p;
    const sum = round2(p.deduction_sections.reduce((s, x) => s + x.amount, 0));
-   return payslipAddsUp({ ...p, total_deductions: sum }) ? { ...p, total_deductions: sum } : p;
+   if (payslipAddsUp({ ...p, total_deductions: sum })) return { ...p, total_deductions: sum };
+   const total = p.total_deductions as number;
+   const taxes = p.deduction_sections.filter((x) => x.amount > 1 && TAX_BLOCK.test(x.label) && !TAX_SIDE.test(x.label));
+   for (const candidate of taxes.flatMap((x) => [round2(total + x.amount), round2(total - x.amount)])) {
+      if (candidate >= 0 && payslipAddsUp({ ...p, total_deductions: candidate })) return { ...p, total_deductions: candidate };
+   }
+   return p;
 };
 
 // A payslip whose numbers didn't add up gets one more, payslip-only read before anyone calls it edited.

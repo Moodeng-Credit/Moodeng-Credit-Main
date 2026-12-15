@@ -101,3 +101,19 @@ Deno.test('the same ID on another account is a red flag under Not used by anothe
    assertEquals(flags.find((f) => f.code === 'same_id_other_account')?.severity, 'red');
    assertEquals(buildSections(flags, { ok: true }).find((c) => c.key === 'unique')?.status, 'fail');
 });
+
+Deno.test('salary check: a monthly payslip paid on the 10th of that month is landed, to the peso only', () => {
+   const monthly: Extracted = { ...payslip(8000.5, '2026-10-31'), period_start: '2026-10-01' };
+   const f = salaryCheck(monthly, gcash([['2026-10-10', 8000.5]]));
+   assertEquals(f?.code, 'salary_landed');
+   assert(f?.detail.includes('2026-10-10'));
+   // History that stops before the month ends is enough when the pay is already there.
+   assertEquals(salaryCheck(monthly, gcash([['2026-10-10', 8000.5]], '2026-10-01', '2026-10-12'))?.code, 'salary_landed');
+   // Close is not enough that early, and neither is a deposit from before the period.
+   assertEquals(salaryCheck(monthly, gcash([['2026-10-10', 7900]]))?.code, 'salary_not_landed');
+   assertEquals(salaryCheck(monthly, gcash([['2026-09-30', 8000.5]], '2026-09-01'))?.code, 'salary_not_landed');
+});
+
+Deno.test('salary check: on a half-month payslip the payday before does not count as this one', () => {
+   assertEquals(salaryCheck(payslip(), gcash([['2026-10-16', 8000]]))?.code, 'salary_not_landed');
+});

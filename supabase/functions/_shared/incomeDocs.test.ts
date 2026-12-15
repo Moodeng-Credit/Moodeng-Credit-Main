@@ -1246,3 +1246,21 @@ Deno.test('balanceBreakRefs: a charge reversed three times (same two balances re
    const rows = [tx('2026-11-11', 600, 604.51), tx('2026-11-11', -119, 485.51), tx('2026-11-11', -210, 275.51), tx('2026-11-11', -142, 133.51), tx('2026-11-11', 142, 275.51), tx('2026-11-11', -142, 133.51), tx('2026-11-11', 142, 275.51)];
    assertEquals(balanceBreakRefs(rows), []);
 });
+
+Deno.test('payslip: income tax printed outside Total Deductions still adds up', () => {
+   const p = { employer: 'Sample Staffing Inc.', gross_pay: 50000, total_deductions: 10000, net_pay: 37000 };
+   const sections = [{ label: 'DEDUCTIONS BEFORE TAX', amount: 8000 }, { label: 'DEDUCTIONS AFTER TAX', amount: 1500 }, { label: 'TAXES', amount: 3000 }];
+   const fixed = reconcilePayslip({ ...p, deduction_sections: sections });
+   assertEquals(fixed.total_deductions, 13000);
+   assertEquals(payslipAddsUp(fixed), true);
+   // A refund month: the tax goes back to them.
+   assertEquals(reconcilePayslip({ ...p, net_pay: 43000, deduction_sections: sections }).total_deductions, 7000);
+});
+
+Deno.test('payslip: only the tax line itself, to the peso, can explain a gap', () => {
+   const p = { employer: 'Sample Staffing Inc.', gross_pay: 50000, total_deductions: 10000, net_pay: 37000 };
+   assertEquals(payslipAddsUp(reconcilePayslip({ ...p, deduction_sections: [{ label: 'TAXES', amount: 2900 }] })), false);
+   for (const label of ['DEDUCTIONS AFTER TAX', 'Pre-tax deductions', 'Non-tax items', 'Bonus']) {
+      assertEquals(payslipAddsUp(reconcilePayslip({ ...p, deduction_sections: [{ label, amount: 3000 }] })), false, label);
+   }
+});
