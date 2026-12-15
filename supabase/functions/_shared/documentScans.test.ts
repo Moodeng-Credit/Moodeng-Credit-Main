@@ -4,6 +4,8 @@
 // No DeepSeek, no database. Made-up people only.
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
+import { fakeSvc } from './fakeSvc.test-helper.ts';
+
 // documentScans.ts is imported BEFORE incomeDocs.ts on purpose: the two import each other (incomeDocs keeps the
 // Documents page copy), and this order is the one statementRead.ts uses. If the cycle ever broke at load time,
 // every test here would fail.
@@ -12,6 +14,7 @@ import {
    DOCUMENT_SCANS_KEY,
    GEMINI_COPY_FEATURE,
    keepDocumentScan,
+   landingAfterScan,
    loadAccountHolderName,
    realHolderName,
    scanRow,
@@ -154,6 +157,30 @@ Deno.test('keepDocumentScan: saves through the RPC with file hashes; a failure n
    } finally {
       console.warn = warn;
    }
+});
+
+Deno.test('keepDocumentScan: a history or payslip read on a team proof link works "where your pay arrives" out again', async () => {
+   const history = { readable: true, doc_type: 'bank_statement', period_start: '2026-11-01', period_end: '2026-12-10', transactions: [] } as unknown as Extracted;
+   const svc = fakeSvc({ income_documents: [], document_scans: [], borrower_statements: [], pre_screenings: [], pay_landings: [] });
+   await keepDocumentScan(svc as never, { userId: 'u1', preScreeningId: null, origin: 'proof_request', slot: 'link-1', paths: ['u1/proof/a.jpg'], doc: history });
+   assert(svc.reads.length > 0, 'the landing inputs were loaded');
+   assert(svc.writes.some((w) => w.table === 'pay_landings'), JSON.stringify(svc.writes));
+   // Other origins, other papers, unreadable reads, no user: nothing more.
+   for (const s of [
+      { origin: 'statement' as const, doc: history, userId: 'u1' },
+      { origin: 'proof_request' as const, doc: { ...history, doc_type: 'bill' } as Extracted, userId: 'u1' },
+      { origin: 'proof_request' as const, doc: { ...history, readable: false } as Extracted, userId: 'u1' },
+      { origin: 'proof_request' as const, doc: history, userId: null }
+   ]) {
+      const quiet = fakeSvc({});
+      await keepDocumentScan(quiet as never, { preScreeningId: null, paths: [], ...s });
+      assertEquals([quiet.reads.length, quiet.writes.length], [0, 0]);
+      assertEquals(landingAfterScan(s), false);
+   }
+   // A client with no table access (rpc only): saved, never an error.
+   await keepDocumentScan({ rpc: () => Promise.resolve({ data: 'id', error: null }) } as never, {
+      userId: 'u1', preScreeningId: null, origin: 'proof_request', paths: [], doc: history
+   });
 });
 
 // ── Gap: the files Gemini grades (pre-screening) ───────────────────────────────────────────────────────────────

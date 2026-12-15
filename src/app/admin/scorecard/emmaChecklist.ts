@@ -6,6 +6,7 @@ import { type ClaimsEvidenceRow, EVIDENCE_KEYS, JOB_START_BANDS, type JobStartBa
 import { type BandId, BANDS, OPTIONS } from '@/lib/intake/cards';
 import { type CheckinAnswers, checkinBackupOptions, checkinPaybackOptions } from '@/lib/loanCheckin';
 import { payAnswersFrom } from '@/lib/payAnswers';
+import { ILLNESS, SCHOOL_OR_JOB } from '@/lib/sickReason';
 
 // Emma's list (2026-12-15): the 13 answers and 4 papers the team needs for every borrower's call, each with what we
 // have in plain words, or "Missing". Sources, strongest first: the "Your pay" card, a payslip, their exact paydays, the
@@ -65,8 +66,96 @@ const ordinal = (n: number) => {
    const tail = n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th');
    return `${n}${tail}`;
 };
-/** A loan for a bill, rent or school needs the bill (the papers rule's own test of the reason). */
-const BILL_REASON = /\b(bill|bills|rent|upa|kuryente|tubig|meralco|electric|water|school|tuition|matrikula|eskwela)\b/i;
+// A loan for a bill, rent, school fees, medicine or another fee needs the bill (the papers rule's own test of the
+// reason). Twin of app_private.papers_reason_text / papers_reason_is_medical / papers_reason_is_bill
+// (20261215250000_papers_gaps.sql), word for word; both are tested on src/test/fixtures/papersBillReasons.json.
+// When it is not clear, nothing is asked:
+//  * medical = something that costs money there (medicine, a check-up, a hospital bill). "Sick", "hospital" or "doctor" on
+//    its own counts only when the reason names no job and nothing else the money is for ("food, my husband is sick").
+//  * someone who works at a hospital or clinic, or an exam for a job, is not asked for a prescription.
+//  * a processing, transfer or delivery fee is no bill, unless it is for an official paper or a school; nor is any fee
+//    of a business. "School" counts only when they pay or enrol for it, never an allowance, baon, the school bus.
+/** A hospital or clinic that is where they WORK (Tagalog too): not illness. */
+const WORK_PLACE = new RegExp(
+   [
+      String.raw`\b(?:nagtatrabaho|nagwowork|nagduduty|trabaho|works)\s+(?:ako\s+)?(?:sa|in|at)\s+(?:an?\s+|the\s+|isang\s+)?(?:hospital|ospital|clinics?|doctors?|medical)\b`,
+      String.raw`\b(?:hospital|ospital|clinics?|doctors?|medical)\s+(?:kung\s+saan|where)\s+(?:ako\s+|i\s+)?(?:nagtatrabaho|nagwowork|nagduduty|work|works|working|duty)\b`,
+      String.raw`\b(?:nurse|caregiver|med\s?tech|staff|empleyado|employee|janitor|guard|cashier)\s+(?:ako\s+)?(?:sa|in|at|of)\s+(?:an?\s+|the\s+|isang\s+)?(?:hospital|ospital|clinics?|doctors?|medical)\b`
+   ].join('|'),
+   'g'
+);
+/** An exam or certificate for a job or a requirement: not a medical bill. */
+const JOB_EXAM = /\b(?:pre-?\s?employment|new\s+job|job\s+(?:requirements?|application)|requirements?|for\s+(?:my\s+)?(?:work|job))\b/;
+const EXAM_WORDS = /\b(?:medical(?:\s+(?:certificates?|exams?|tests?))?|check-?\s?ups?|laborator(?:y|ies)|lab\s?tests?)\b/g;
+const MEDICAL_COST = new RegExp(
+   [
+      String.raw`\b(?:gamot|medicines?|medications?|medisina|meds|prescri\w+|reseta|check-?\s?ups?|laborator(?:y|ies)|lab\s?tests?|surger(?:y|ies)|operasyon|pampa-?opera\w*|dialysis|chemo\w*|confine\w*|panganganak|manganganak|nanganak|(?:give|giving|gave)\s+birth|maternity|pampagamot|pagpapagamot|magpagamot|ipagamot|na-?ospital|hospitali[sz]\w*|dental|dentists?)\b`,
+      String.raw`\b(?:hospital|ospital|clinic|doctor'?s?|doktor|medical)\s+(?:bills?|fees?|expenses?|costs?|gastos|gastusin|payment|bayarin|consultation)\b`,
+      String.raw`\b(?:pay|paying|payment|pambayad|pangbayad|bayad|bayaran|babayaran)\W+(?:\w+\W+){0,2}(?:hospital|ospital|clinic|doctors?|doktor)\b`
+   ].join('|')
+);
+const WORKS =
+   /\b(?:works?|working|nagtatrabaho|nagwowork|nagduduty|trabaho|job|duty|ojt|intern(?:ship)?|employ(?:ed|ee|er|ment)|empleyado|nurse|nars|caregiver|aide|staff|janitor|guard|cashier|secretary|technologist|technician|med\s?tech|therapist|receptionist|agent|encoder|pharmacist|midwife)\b/;
+const OTHER_NEED =
+   /\b(?:foods?|pagkain|ulam|bigas|gatas|diapers?|grocer(?:y|ies)|allowance|baon|school|eskwela|projects?|rent|rental|upa|renta|load|pamasahe|fare)\b/;
+const BUSINESS = /\b(?:puhunan|capital|negosyo|business|paninda|sell|selling|nagtitinda|nagbebenta|resell\w*)\b/;
+const BILL_WORDS = new RegExp(
+   [
+      String.raw`\b(?:bills?|bayarin|billing|electric(?:ity)?|meralco|water|internet|wifi|wi-fi|rent|rental|miscellaneous\s+fee|fees?)\b`,
+      String.raw`\b(?:pang-?|pam-?)?(?:kuryente|tubig|upa|renta|tuition|enroll?(?:ment)?|matrikula)\b`
+   ].join('|')
+);
+const NOT_A_BILL = new RegExp(
+   [
+      String.raw`\b(?:school|eskwela|paaralan)\s+(?:bus|service|van|shuttle|transpo\w*)\b`,
+      String.raw`\bwater\s+(?:refill\w*|pumps?|station|business|tank|dispenser)\b`,
+      String.raw`\binternet\s+(?:cafe|shop)\b`,
+      String.raw`\b(?:do|doing|in|as|medical)\s+billing\b`,
+      String.raw`\bbilling\s+(?:for|at|sa|job|work|agent|staff|clerk|specialist|assistant|officer)\b`
+   ].join('|'),
+   'g'
+);
+const SERVICE_FEE =
+   /\b(?:processing|transfer|delivery|shipping|transaction|remittance|cash-?\s?in|cash-?\s?out|entrance|platform|listing|convenience|handling|franchise)\s+fees?\b/g;
+const OFFICIAL = /\b(?:visa|passport|licen[sc]e|permit|nbi|psa|birth\s+certificate|documents?|papers|school|college|university|enrol\w*)\b/;
+const SCHOOL_PAID = new RegExp(
+   [
+      String.raw`\b(?:pay|payment|pambayad|pangbayad|bayad|bayaran|babayaran|enrol\w*)\b(?:\W+\w+){0,4}\W+(?:school|eskwela|paaralan)\b`,
+      String.raw`\b(?:school|eskwela|paaralan)\b(?:\W+\w+){0,2}\W+(?:payment|bayad|bayarin|enrol\w*)\b`
+   ].join('|')
+);
+/** Lower case, with the hospitals that are a school or a job and the exams for a job taken out (papers_reason_text). Pure. */
+const reasonText = (reason: string | null | undefined): string => {
+   const t = (reason ?? '').normalize('NFKC').toLowerCase().replace(SCHOOL_OR_JOB, ' ').replace(WORK_PLACE, ' ');
+   return JOB_EXAM.test(t) ? t.replace(EXAM_WORDS, ' ') : t;
+};
+/** The loan is for medicine, a doctor or a hospital: the paper is the prescription or the hospital bill. Pure. */
+export const isMedicalReason = (reason: string | null | undefined): boolean => {
+   const t = reasonText(reason);
+   if ((reason ?? '').trim().toLowerCase() === 'health') return true;
+   if (BUSINESS.test(t)) return false;
+   return MEDICAL_COST.test(t) || ((ILLNESS.test(t) || /\bdoktor\b/.test(t)) && !WORKS.test(t) && !OTHER_NEED.test(t));
+};
+/** The loan is for a bill (the papers rule asks for it). Pure. */
+export const isBillReason = (reason: string | null | undefined): boolean => {
+   let r = reasonText(reason).replace(NOT_A_BILL, ' ');
+   if (!OFFICIAL.test(r)) r = r.replace(SERVICE_FEE, ' ');
+   if (BUSINESS.test(r)) r = r.replace(/\bfees?\b/g, ' ');
+   return (
+      ['school', 'bills'].includes((reason ?? '').trim().toLowerCase()) ||
+      BILL_WORDS.test(r) ||
+      isMedicalReason(reason) ||
+      (!/\b(allowance|baon)\b/.test(r) && SCHOOL_PAID.test(r))
+   );
+};
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** '2026-12-15' → '15 Dec' (no clock). */
+const dayMonth = (iso: string | null): string | null => {
+   const m = iso ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso) : null;
+   return m && MONTHS[Number(m[2]) - 1] ? `${Number(m[3])} ${MONTHS[Number(m[2]) - 1]}` : null;
+};
+const namesText = (names: string[]) =>
+   names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
 export type ChecklistInput = {
    dossier: Pick<Dossier, 'user' | 'prescreens' | 'loans' | 'call_screenings'> | null | undefined;
@@ -325,46 +414,62 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
         ? ok('reason', 'Why the loan', purposeText, 'at sign-up')
         : missing('reason', 'Why the loan', 'What is this loan for?');
 
-   // 9 to 11. Lending apps, why not there now, GScore and what is still owed
+   // 9 to 11. Lending apps, why not there now, GScore and what is still owed. A lending app in their own history
+   // (screening_papers.apps_seen) means they did use one, whatever they said: q10, q11 and the GScore are needed.
    const app = appOf(r);
+   const seen = list(papersRaw?.apps_seen).slice(0, 6);
+   const seenText = seen.length ? `${namesText(seen)} ${seen.length === 1 ? 'is' : 'are'} in their history` : null;
+   const never = app.used === 'no' && !seen.length;
+   const askFirst = app.used == null && !seen.length;
    const gsRow = row(EVIDENCE_KEYS.gscore);
    const gsShot = gsRow?.status === 'read' ? num(gsRow.score) : null;
    const q9 =
-      app.used === 'no'
-         ? ok('apps', 'Other lending apps', 'Never used one', app.src)
-         : app.used === 'yes'
-           ? ok('apps', 'Other lending apps', app.total ? 'Yes, still owes one' : 'Yes, before', app.src)
-           : missing('apps', 'Other lending apps', 'Have you ever borrowed from a lending app?');
-   const q10 =
-      app.used === 'no'
-         ? notNeeded('appwhy', 'Why not that app', 'Never used one')
-         : app.used === 'yes' && app.why
-           ? ok('appwhy', 'Why not that app', APP_WHY[app.why] ?? app.why, app.src)
-           : missing('appwhy', 'Why not that app', `${app.used == null ? 'If yes: ' : ''}Why not borrow from that lending app now?`);
+      app.used === 'no' && seenText
+         ? {
+              ...ok('apps', 'Other lending apps', 'Said never used one', app.src),
+              note: { text: `Said never, but ${seenText}`, warn: true }
+           }
+         : app.used === 'no'
+           ? ok('apps', 'Other lending apps', 'Never used one', app.src)
+           : app.used === 'yes'
+             ? ok('apps', 'Other lending apps', app.total ? 'Yes, still owes one' : 'Yes, before', app.src)
+             : seen.length
+               ? ok('apps', 'Other lending apps', `${namesText(seen)} seen in their history`, 'their papers')
+               : missing('apps', 'Other lending apps', 'Have you ever borrowed from a lending app?');
+   const q10 = never
+      ? notNeeded('appwhy', 'Why not that app', 'Never used one')
+      : app.used === 'yes' && app.why
+        ? ok('appwhy', 'Why not that app', APP_WHY[app.why] ?? app.why, app.src)
+        : missing(
+             'appwhy',
+             'Why not that app',
+             app.used === 'no'
+                ? 'Have you borrowed from a lending app before? If yes, why not borrow from it now?'
+                : `${askFirst ? 'If yes: ' : ''}Why not borrow from that lending app now?`
+          );
    const gscore = gsShot ?? app.gscore;
    const owedText = app.total != null ? (app.total > 0 ? `owes ${php(app.total)} there` : 'paid off') : null;
-   const q11 =
-      app.used === 'no'
-         ? notNeeded('gscore', 'GScore and what they owe', 'Never used a lending app')
-         : app.used === 'yes' && gscore != null && owedText
-           ? ok('gscore', 'GScore and what they owe', `GScore ${gscore} · ${owedText}`, gsShot != null ? 'GScore screenshot' : app.src)
-           : missing(
-                'gscore',
-                'GScore and what they owe',
-                `${app.used == null ? 'If yes: ' : ''}${gscore == null ? 'What is your GScore in GCash? And how much do you still owe on lending apps?' : 'How much do you still owe on lending apps?'}`,
-                [
-                   gscore != null
-                      ? `GScore ${gscore}`
-                      : app.gscore === null
-                        ? 'Said they don’t know their GScore'
-                        : owedText
-                          ? 'GScore missing'
-                          : null,
-                   owedText
-                ]
-                   .filter(Boolean)
-                   .join(' · ') || 'Missing'
-             );
+   const q11 = never
+      ? notNeeded('gscore', 'GScore and what they owe', 'Never used a lending app')
+      : app.used === 'yes' && gscore != null && owedText
+        ? ok('gscore', 'GScore and what they owe', `GScore ${gscore} · ${owedText}`, gsShot != null ? 'GScore screenshot' : app.src)
+        : missing(
+             'gscore',
+             'GScore and what they owe',
+             `${askFirst ? 'If yes: ' : ''}${gscore == null ? 'What is your GScore in GCash? And how much do you still owe on lending apps?' : 'How much do you still owe on lending apps?'}`,
+             [
+                gscore != null
+                   ? `GScore ${gscore}`
+                   : app.gscore === null
+                     ? 'Said they don’t know their GScore'
+                     : owedText
+                       ? 'GScore missing'
+                       : null,
+                owedText
+             ]
+                .filter(Boolean)
+                .join(' · ') || 'Missing'
+          );
 
    // 12 and 13. If we can't lend; how they pay back (the words follow their work)
    const opts = { work: work ?? undefined, side: side ?? undefined } as Partial<CheckinAnswers>;
@@ -391,10 +496,24 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
    // Papers. raise_proof_parts / pay_landing_for_team via the dossier; a part not known is "not checked": never "on
    // file", and never asked for again.
    const bool = (v: unknown) => (typeof v === 'boolean' ? v : null);
+   // Where each paper stands on the borrower's own form (screening_papers_for_team papers_states, the papers rule's
+   // paper_states): sent and waiting for a person = neither "on file" nor asked again.
+   const formStates = obj(papersRaw?.papers_states);
+   const waitingFor = (k: 'history' | 'payslips' | 'bill' | 'medical') => ['waiting_team', 'reading'].includes(str(formStates?.[k]) ?? '');
+   const waiting = (key: string, lbl: string): ChecklistItem => ({
+      key,
+      label: lbl,
+      status: 'unknown',
+      text: 'Sent: waiting for the team to look'
+   });
+   // The papers rule's payslips row is the whole month already (or an agreed COE).
+   const payMonthRule = papersRaw?.pay_month_rule === true;
    const history = bool(papersRaw?.history);
    const historyDays = num(papersRaw?.history_days);
    const payPaper = bool(papersRaw?.pay_paper);
    const billOnFile = bool(papersRaw?.bill);
+   // A medical loan's paper (prescription or hospital bill, need:loan_paper): an electricity bill is not it.
+   const medicalOnFile = bool(papersRaw?.medical_paper);
    const earnings = str(papersRaw?.income_kind) === 'earnings' || work === 'sell';
    const p1Raw =
       history === true
@@ -405,74 +524,100 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
               'Please send your GCash or bank history for the last month.',
               history === false ? (historyDays ? `Only ${historyDays} days` : 'None in the last 90 days') : 'Missing'
            );
-   const p1 = history == null ? notChecked(p1Raw, 'Not checked') : p1Raw;
+   const p1 = waitingFor('history')
+      ? waiting('history', 'A month of GCash or bank history')
+      : history == null
+        ? notChecked(p1Raw, 'Not checked')
+        : p1Raw;
 
    const landing = obj(papersRaw?.landing);
    const landStatus = str(landing?.status ?? landing?.result);
    const landDate = str(landing?.landed_on ?? landing?.date_landed ?? landing?.landed_at ?? landing?.date);
+   // They tapped "I'm paid in cash" on the loan form (say_paid_in_cash, 90 days): the team confirms it.
+   const cashDay = dayMonth(str(papersRaw?.paid_in_cash));
    const landNote: ChecklistItem['note'] =
-      landStatus === 'landed'
-         ? { text: `Pay seen landing in the history${landDate ? ` on ${landDate}` : ''}`, warn: false }
-         : landStatus === 'not_landed'
-           ? { text: 'Pay not seen in the history on payday: ask where it arrives', warn: true }
-           : landStatus === 'no_history'
-             ? { text: 'No history covering a payday yet, so the pay cannot be checked', warn: false }
-             : landStatus === 'unclear'
-               ? { text: 'Could not tell if the pay lands', warn: false }
-               : undefined;
+      cashDay && landStatus !== 'landed'
+         ? { text: `Says paid in cash (${cashDay}): confirm with the employer`, warn: true }
+         : landStatus === 'landed'
+           ? { text: `Pay seen landing in the history${landDate ? ` on ${landDate}` : ''}`, warn: false }
+           : landStatus === 'not_landed'
+             ? { text: 'Pay not seen in the history on payday: ask where it arrives', warn: true }
+             : landStatus === 'no_history'
+               ? { text: 'No history covering a payday yet, so the pay cannot be checked', warn: false }
+               : landStatus === 'unclear'
+                 ? { text: 'Could not tell if the pay lands', warn: false }
+                 : undefined;
    // Emma's rule is the WHOLE month: a payslip read as a month, or payslips that add up to one. pay_paper alone is any
    // pay paper in 90 days (one half-month slip too), so a payslip person gets a tick only with a whole month shown.
-   const wholeMonth = perMonth === 1 || (d?.prescreens ?? []).some((p) => p.payslip_month?.status === 'full');
+   const wholeMonth = payMonthRule || perMonth === 1 || (d?.prescreens ?? []).some((p) => p.payslip_month?.status === 'full');
    const p2Label = earnings ? 'Earnings papers for the whole month' : 'Payslips for the whole month';
    const p2 =
       work === 'family' || work === 'none' || work === 'student'
          ? notNeeded('payslips', p2Label, `Not needed: ${lower(workWords[work] ?? work)}`)
-         : payPaper == null
-           ? { ...notChecked(missing('payslips', p2Label, ''), 'Not checked'), note: landNote }
-           : payPaper === true && (earnings || wholeMonth)
-             ? { ...ok('payslips', p2Label, 'On file'), note: landNote }
-             : {
-                  ...missing(
-                     'payslips',
-                     p2Label,
-                     earnings
-                        ? 'Please send your earnings for the whole month.'
-                        : 'Please send your payslips for the whole month (both cut-offs).',
-                     payPaper
-                        ? slip?.periodDays != null && slip.periodDays < 20
-                           ? `On file, whole month not confirmed: the one we read covers ${slip.periodDays} days`
-                           : 'On file, whole month not confirmed'
-                        : 'Missing'
-                  ),
-                  note: landNote
-               };
+         : waitingFor('payslips')
+           ? waiting('payslips', p2Label)
+           : payPaper == null
+             ? { ...notChecked(missing('payslips', p2Label, ''), 'Not checked'), note: landNote }
+             : payPaper === true && (earnings || wholeMonth)
+               ? { ...ok('payslips', p2Label, 'On file'), note: landNote }
+               : {
+                    ...missing(
+                       'payslips',
+                       p2Label,
+                       earnings
+                          ? 'Please send your earnings for the whole month.'
+                          : 'Please send your payslips for the whole month (both cut-offs).',
+                       payPaper
+                          ? slip?.periodDays != null && slip.periodDays < 20
+                             ? `On file, whole month not confirmed: the one we read covers ${slip.periodDays} days`
+                             : 'On file, whole month not confirmed'
+                          : 'Missing'
+                    ),
+                    note: landNote
+                 };
 
-   const p3 =
-      app.used === 'no'
-         ? notNeeded('gscore_shot', 'GScore screenshot', 'Not needed: never used a lending app')
-         : input.evidenceRows == null
-           ? notChecked(missing('gscore_shot', 'GScore screenshot', ''), 'Not checked')
-           : gsShot != null || gsRow?.status === 'read'
-             ? ok('gscore_shot', 'GScore screenshot', gsShot != null ? `Read: GScore ${gsShot}` : 'On file')
-             : missing(
-                  'gscore_shot',
-                  'GScore screenshot',
-                  'Please send a screenshot of your GScore in GCash.',
-                  app.used == null ? 'Missing (ask first if they used a lending app)' : 'Missing'
-               );
+   const p3 = never
+      ? notNeeded('gscore_shot', 'GScore screenshot', 'Not needed: never used a lending app')
+      : input.evidenceRows == null
+        ? notChecked(missing('gscore_shot', 'GScore screenshot', ''), 'Not checked')
+        : gsShot != null || gsRow?.status === 'read'
+          ? ok('gscore_shot', 'GScore screenshot', gsShot != null ? `Read: GScore ${gsShot}` : 'On file')
+          : missing(
+               'gscore_shot',
+               'GScore screenshot',
+               'Please send a screenshot of your GScore in GCash.',
+               askFirst ? 'Missing (ask first if they used a lending app)' : 'Missing'
+            );
 
-   const forBill = (reason ? BILL_REASON.test(reason) : false) || ['bills', 'school'].includes(str(purpose?.v) ?? '');
+   // The newest request's reason decides, as on the loan form (papers_check); before any request, the sign-up purpose
+   // read the way papers_for_prescreen reads it ("school" = school fees, "health" = medicine).
+   const purposeV = str(purpose?.v);
+   const purposeReason = [purposeV === 'school' ? 'school fees' : purposeV === 'health' ? 'medicine' : purposeV, str(purpose?.other)]
+      .filter(Boolean)
+      .join(' ');
+   const billReason = reason ?? purposeReason;
+   const forBill = isBillReason(billReason);
+   const medical = isMedicalReason(billReason);
+   const billLabel = medical ? 'The prescription or hospital bill' : 'The bill';
    const p4 = !forBill
       ? notNeeded(
            'bill',
            'The bill',
            reason || purposeText ? 'Not needed: the loan is not for a bill' : 'Not needed unless the loan is for a bill'
         )
-      : billOnFile == null
-        ? notChecked(missing('bill', 'The bill', ''), 'Not checked')
-        : billOnFile === true
-          ? ok('bill', 'The bill', 'On file')
-          : missing('bill', 'The bill', 'Please send a photo of the bill this loan is for.');
+      : waitingFor(medical ? 'medical' : 'bill')
+        ? waiting('bill', billLabel)
+        : (medical ? medicalOnFile : billOnFile) == null
+          ? notChecked(missing('bill', billLabel, ''), 'Not checked')
+          : (medical ? medicalOnFile : billOnFile) === true
+            ? ok('bill', billLabel, 'On file')
+            : missing(
+                 'bill',
+                 billLabel,
+                 medical
+                    ? 'Please send a photo of the prescription or hospital bill this loan is for.'
+                    : 'Please send a photo of the bill this loan is for.'
+              );
    const papers = [p1, p2, p3, p4];
 
    const answered = answers.filter((a) => a.status === 'ok' || a.status === 'not_needed').length;

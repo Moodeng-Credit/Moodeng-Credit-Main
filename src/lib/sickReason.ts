@@ -99,12 +99,12 @@ export const SICK_FIL: Record<string, string> = {
 
 // ── Does the reason mention illness? ──
 // Leans towards asking: a wrong hit costs one tap ("No one is sick"). Bare "ill" is left out ("Ill pay on time").
-const ILLNESS =
+export const ILLNESS =
    /\b(sick(ness)?|illness(es)?|(?:is|am|are|was|got|fell|been|very|seriously|critically|terminally)\s+ill|disease|hospital\w*|ospital|medic(?:al|ine|ines|ation|ations)\w*|meds?|surgery|surgeries|operasyon|dialysis|chemo\w*|cancer|stroke|fever|dengue|pneumonia|injur(?:y|ies|ed)|confine[dm]\w*|check-?\s?ups?|doctors?|clinics?|therapy|prescri\w+|pregnan\w+|gamot|may\s?sakit|nagkasakit)\b/i;
 // A hospital that is their school or their job is not illness. Only when the words sit together: "hospital bill for my
 // father, I will repay from my work" is still illness.
 const PLACE = '(?:hospital|ospital|clinics?|doctors?|medical)';
-const SCHOOL_OR_JOB = new RegExp(
+export const SCHOOL_OR_JOB = new RegExp(
    [
       `\\b(?:school|nursing|student)\\s+${PLACE}\\b`,
       `\\b${PLACE}\\s+(?:duty|duties|uniforms?|materials|supplies|requirements?|internship|ojt|job|work|staff|exams?|school|books?)\\b`,

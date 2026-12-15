@@ -27,7 +27,7 @@ const PAYSLIPS = {
 };
 
 const supa = vi.hoisted(() => {
-   const state = { papers: null as unknown, papersError: false, slow: false };
+   const state = { papers: null as unknown, papersError: false, slow: false, afterCash: null as unknown };
    const rpcCalls: Array<{ fn: string; args: unknown }> = [];
    const chain: unknown = new Proxy(function () {} as unknown as object, {
       get(_t, p) {
@@ -43,6 +43,11 @@ const supa = vi.hoisted(() => {
       if (fn === 'my_papers') {
          const answer = state.papersError ? { data: null, error: { message: 'boom' } } : { data: state.papers, error: null };
          return state.slow ? new Promise((r) => setTimeout(() => r(answer), 300)) : Promise.resolve(answer);
+      }
+      // "I'm paid in cash": the server saves it, and my_papers then shows that row waiting for the team.
+      if (fn === 'say_paid_in_cash') {
+         if (state.afterCash) state.papers = state.afterCash;
+         return Promise.resolve({ data: { ok: true }, error: null });
       }
       return Promise.resolve({ data: null, error: null });
    };
@@ -110,6 +115,7 @@ beforeEach(() => {
    supa.state.papers = { on: false };
    supa.state.papersError = false;
    supa.state.slow = false;
+   supa.state.afterCash = null;
    supa.rpcCalls.length = 0;
    ask.value = { dashboard: false, loanRequest: false, required: false, reason: null };
    journey.done = false;
@@ -399,6 +405,8 @@ describe('papers step: switched on', () => {
       await submit();
       expect(sendButton()?.disabled).toBe(true);
       expect(props.handleSubmit).not.toHaveBeenCalled();
+      // not for ever: they can send it again
+      expect(container.querySelector('[data-testid=paper-papers_payslips]')?.textContent).toContain('Send a new one');
    });
    it('a send being read: "Reading…", off; a read that needs a fix says the one thing', async () => {
       supa.state.papers = {
@@ -423,5 +431,81 @@ describe('papers step: switched on', () => {
       await open(modalProps({ reason }));
       await submit();
       expect(papersCallsAtSend().map((c) => (c.args as { p_reason: string }).p_reason)).toContain(reason);
+   });
+});
+
+describe('papers step: paid in cash (20261215250000)', () => {
+   const PAY_LANDS = {
+      id: 'papers_pay_lands',
+      label: 'Where your pay arrives',
+      hint: 'The history of the account your pay goes into, showing your last payday'
+   };
+   it('"I\u2019m paid in cash" only on the pay row; the tap saves it and that row waits for the team; nothing else is loosened', async () => {
+      supa.state.papers = {
+         on: true,
+         park: true,
+         papers: [
+            { ...HISTORY, done: true, state: 'done' },
+            { ...PAYSLIPS, done: false, state: 'missing' },
+            { ...PAY_LANDS, done: false, state: 'missing', cash: 'offer' }
+         ]
+      };
+      supa.state.afterCash = {
+         on: true,
+         park: true,
+         papers: [
+            { ...HISTORY, done: true, state: 'done' },
+            { ...PAYSLIPS, done: false, state: 'missing' },
+            { ...PAY_LANDS, done: false, state: 'waiting_team', cash: 'said' }
+         ]
+      };
+      const props = modalProps();
+      await open(props);
+      await submit();
+      const links = container.querySelectorAll('[data-testid=paper-paid-cash]');
+      expect(links.length).toBe(1);
+      expect(container.querySelector('[data-testid=paper-papers_pay_lands] [data-testid=paper-paid-cash]')?.textContent).toBe(
+         'I’m paid in cash'
+      );
+      await act(async () => (links[0] as HTMLButtonElement).click());
+      for (let i = 0; i < 6; i++) await settle(40);
+      expect(supa.rpcCalls.filter((c) => c.fn === 'say_paid_in_cash')).toHaveLength(1);
+      const row = container.querySelector('[data-testid=paper-papers_pay_lands]');
+      expect(row?.getAttribute('data-state')).toBe('waiting_team');
+      expect(row?.textContent).toContain('Sent. Our team will check it.');
+      expect(container.querySelector('[data-testid=paper-paid-cash]')).toBeNull();
+      // The payslips are still missing: nothing else is loosened.
+      expect(sendButton()?.disabled).toBe(true);
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
+   it('an older database (no "cash" on the row): the paper is asked, the link is not shown', async () => {
+      supa.state.papers = { on: true, park: true, papers: [{ ...PAY_LANDS, done: false, state: 'missing' }] };
+      await open(modalProps());
+      await submit();
+      expect(container.querySelector('[data-testid=paper-papers_pay_lands]')?.textContent).toContain('Add photo or PDF');
+      expect(container.querySelector('[data-testid=paper-paid-cash]')).toBeNull();
+   });
+   it('paid in cash with the proof guard off: the request can go out', async () => {
+      supa.state.papers = { on: true, park: false, papers: [{ ...PAY_LANDS, done: false, state: 'waiting_team', cash: 'said' }] };
+      const props = modalProps();
+      await open(props);
+      await submit();
+      expect(container.textContent).toContain('Sent. Our team will check it.');
+      expect(container.querySelector('[data-testid=paper-papers_pay_lands] input[type=file]')).toBeNull();
+      expect(sendButton()?.disabled).toBe(false);
+   });
+   it('no link while that row is being read, waiting, or done', async () => {
+      supa.state.papers = {
+         on: true,
+         park: true,
+         papers: [
+            { ...HISTORY, done: false, state: 'missing' },
+            { ...PAY_LANDS, done: false, state: 'reading' }
+         ]
+      };
+      await open(modalProps());
+      await submit();
+      expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
+      expect(container.querySelector('[data-testid=paper-paid-cash]')).toBeNull();
    });
 });

@@ -12,6 +12,7 @@ import {
    cardReplyCode,
    type MyPapers,
    paperFixLine,
+   paperOffersCash,
    paperRoute,
    papersCanSend,
    papersPollMs,
@@ -126,6 +127,35 @@ describe('words', () => {
       expect(paperFixLine({ id: 'papers_payslips', code: 'old_history', days: null }, 'en')).toBe(
          'This is too old. Send your latest payslips.'
       );
+      // Where the pay arrives: from their payday to today, never "the last 30 days" (review item 8).
+      expect(paperFixLine({ id: 'papers_pay_lands', code: 'old_history', days: null, from: '2026-11-25' }, 'en')).toBe(
+         'This stops too early. Send it from 25 Nov to today.'
+      );
+      expect(paperFixLine({ id: 'papers_pay_lands', code: 'old_history', days: null, from: '2026-12-05' }, 'fil')).toBe(
+         'Kulang ito. I-send mula 5 Dec hanggang ngayon.'
+      );
+      expect(paperFixLine({ id: 'papers_pay_lands', code: 'old_history', days: null }, 'en')).toBe(
+         'This stops too early. Send it up to today.'
+      );
+   });
+   it('the server’s payday for "where your pay arrives" (only a real date, only on that row)', () => {
+      const parsed = parseMyPapers({
+         on: true,
+         park: true,
+         papers: [
+            {
+               id: 'papers_pay_lands',
+               label: 'Where your pay arrives',
+               hint: '',
+               state: 'not_enough',
+               code: 'old_history',
+               from: '2026-11-25'
+            },
+            { id: 'papers_history', label: 'x', hint: '', state: 'missing', from: '2026-11-25' },
+            { id: 'papers_pay_lands', label: 'Where your pay arrives', hint: '', state: 'missing', from: 'yesterday' }
+         ]
+      });
+      expect(parsed?.on && parsed.papers.map((p) => p.from)).toEqual(['2026-11-25', undefined, null]);
    });
    it('never says "safe", promises approval, or speaks of limits', () => {
       const lines = ['short_history', 'old_history', 'half_month', 'unreadable', 'wrong_paper', 'locked_pdf', 'no_money'].flatMap((code) =>
@@ -139,6 +169,12 @@ describe('words', () => {
       expect(paperText('Payslips for the whole month', 'fil')).toBe('Payslips ng buong buwan');
       expect(paperText('Something new', 'fil')).toBe('Something new');
       expect(paperText('Payslips for the whole month', 'en')).toBe('Payslips for the whole month');
+   });
+   it('the pay row’s dated hint (pay landing unclear) in Filipino keeps the date', () => {
+      const en = 'The history of the account your pay goes into, from 30 Nov to today';
+      expect(paperText(en, 'fil')).toBe('History ng account kung saan pumapasok ang sahod mo, mula 30 Nov hanggang ngayon');
+      expect(paperText(en, 'en')).toBe(en);
+      expect(paperText('The history of the account your pay goes into, from 5 Dec to today', 'fil')).toContain('mula 5 Dec');
    });
    it('a bill / GScore reply says the fix at once', () => {
       expect(cardReplyCode('not_bill')).toBe('wrong_paper');
@@ -192,5 +228,88 @@ describe('the form is kept through a reload on the papers step', () => {
       saveLoanRequestDraft('u1', draft(false));
       vi.setSystemTime(new Date('2026-12-15T03:00:00Z'));
       expect(loadLoanRequestDraft('u1')).toBeNull();
+   });
+});
+
+describe('papers gaps (20261215250000): the medical bill row and "I’m paid in cash"', () => {
+   it('the medical row keeps id papers_bill, its kind, and its Filipino words', () => {
+      const p = parseMyPapers({
+         on: true,
+         park: true,
+         papers: [
+            {
+               id: 'papers_bill',
+               label: 'The prescription or hospital bill',
+               hint: 'A photo of what this loan will pay for',
+               kind: 'medical',
+               state: 'missing'
+            },
+            { id: 'papers_history', label: 'L', hint: 'H', kind: 'medical', state: 'missing' }
+         ]
+      });
+      expect(p && p.on && p.papers[0]).toMatchObject({ id: 'papers_bill', kind: 'medical' });
+      expect(p && p.on && p.papers[1].kind).toBeUndefined();
+      expect(paperRoute('papers_bill')).toEqual({ kind: 'card', card: 'bill' });
+      expect(paperText('The prescription or hospital bill', 'fil')).toBe('Ang reseta o hospital bill');
+      expect(paperText('A photo of what this loan will pay for', 'fil')).toBe('Photo ng babayaran ng loan na ito');
+   });
+   it('a medical paper that is not one says so in its own words', () => {
+      expect(paperFixLine({ id: 'papers_bill', code: 'wrong_paper', days: null, kind: 'medical' }, 'en')).toBe(
+         'This isn’t a prescription or hospital bill. Send that.'
+      );
+      expect(paperFixLine({ id: 'papers_bill', code: 'wrong_paper', days: null }, 'en')).toBe('This isn’t a bill. Send the bill.');
+   });
+   it('the cash link: the pay row only, only while it needs something', () => {
+      expect(paperOffersCash({ id: 'papers_pay_lands', state: 'missing', cash: 'offer' })).toBe(true);
+      expect(paperOffersCash({ id: 'papers_pay_lands', state: 'not_enough', cash: 'offer' })).toBe(true);
+      for (const state of ['reading', 'waiting_team', 'done'] as const)
+         expect(paperOffersCash({ id: 'papers_pay_lands', state, cash: 'offer' })).toBe(false);
+      for (const id of ['papers_history', 'papers_payslips', 'papers_bill', 'papers_gscore'] as const)
+         expect(paperOffersCash({ id, state: 'missing', cash: 'offer' })).toBe(false);
+   });
+   it('an older database says nothing about cash: no link (a tap would only fail)', () => {
+      const old = on([paper('papers_pay_lands', 'missing')]);
+      expect(old.on && old.papers[0].cash).toBeUndefined();
+      expect(old.on && paperOffersCash(old.papers[0])).toBe(false);
+      // only the two words we know, and only on the pay row
+      const odd = on([paper('papers_pay_lands', 'missing', { cash: true }), paper('papers_history', 'missing', { cash: 'offer' })]);
+      expect(odd.on && odd.papers.map((p) => p.cash)).toEqual([undefined, undefined]);
+   });
+   it('paid in cash with the proof guard off: the request may go, an unread file still waits', () => {
+      expect(papersCanSend(on([paper('papers_pay_lands', 'waiting_team', { cash: 'said' })], false))).toBe(true);
+      expect(papersCanSend(on([paper('papers_pay_lands', 'waiting_team')], false))).toBe(false);
+      expect(
+         papersCanSend(on([paper('papers_pay_lands', 'waiting_team', { cash: 'said' }), paper('papers_payslips', 'waiting_team')], false))
+      ).toBe(false);
+   });
+});
+
+// The app goes out before the migration (20261215250000). These are the older database's own answers to my_papers: no
+// kind, no cash, no from.
+describe('papers step: the older database', () => {
+   const OLD = {
+      on: true,
+      park: true,
+      pass: false,
+      papers: [
+         { id: 'papers_history', done: true, hint: 'h', label: 'One month of GCash or bank history', state: 'done' },
+         { id: 'papers_bill', done: false, hint: 'A photo of the bill this loan will pay', label: 'The bill', state: 'missing' },
+         { id: 'papers_pay_lands', done: false, hint: 'h', label: 'Where your pay arrives', state: 'missing' }
+      ]
+   };
+   it('reads it as before: the rows, the states, no cash link, the bill sent as a plain bill', () => {
+      const p = parseMyPapers(OLD);
+      expect(p?.on && p.papers.map((x) => [x.id, x.state, x.kind, x.cash])).toEqual([
+         ['papers_history', 'done', undefined, undefined],
+         ['papers_bill', 'missing', undefined, undefined],
+         ['papers_pay_lands', 'missing', undefined, undefined]
+      ]);
+      expect(p?.on && p.papers.some(paperOffersCash)).toBe(false);
+      expect(papersStepNeeded(p)).toBe(true);
+      expect(papersCanSend(p)).toBe(false);
+   });
+   it('a paper waiting for the team goes out as before', () => {
+      const p = parseMyPapers({ ...OLD, papers: [{ ...OLD.papers[2], state: 'waiting_team' }] });
+      expect(papersCanSend(p)).toBe(true);
    });
 });

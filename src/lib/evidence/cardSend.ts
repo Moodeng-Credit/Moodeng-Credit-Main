@@ -138,14 +138,17 @@ export const isFailedTry = (r: SendReply): boolean => !r.readable && r.reason !=
 
 // ── the calls (only ever made from the sheet, which exists only with the switch on) ─────────────────────────────
 /** Upload one file to their own folder. Null when it could not be uploaded. */
-export async function uploadSendFile(card: SendCard, file: File): Promise<string | null> {
+// A prescription or hospital bill (purpose 'medical') is named bill-med-<id>: the papers rule tells it apart from an
+// electricity bill by the name (app_private.paper_states, 20261215250000), so neither stands in for the other.
+export async function uploadSendFile(card: SendCard, file: File, opts: { purpose?: 'medical' } = {}): Promise<string | null> {
    try {
       if (file.size > SEND_MAX_BYTES) return null;
       const supabase = getSupabaseBrowserClient();
       const { data } = await supabase.auth.getUser();
       const userId = data.user?.id;
       if (!userId) return null;
-      const path = sendPath(userId, card, file.type, crypto.randomUUID());
+      const id = crypto.randomUUID();
+      const path = sendPath(userId, card, file.type, card === 'bill' && opts.purpose === 'medical' ? `med-${id}` : id);
       const { error } = await supabase.storage.from(SEND_BUCKET).upload(path, file, { contentType: file.type || undefined, upsert: false });
       return error ? null : path;
    } catch {
@@ -155,9 +158,11 @@ export async function uploadSendFile(card: SendCard, file: File): Promise<string
 
 /** The server's read of the file just sent. Waits at most 40 s. Never throws. */
 export const READ_TIMEOUT_MS = 40_000;
-export async function readSendFile(card: SendCard, path: string): Promise<SendReply> {
+export async function readSendFile(card: SendCard, path: string, opts: { purpose?: 'medical' } = {}): Promise<SendReply> {
    try {
-      const call = getSupabaseBrowserClient().functions.invoke('check-loan-input', { body: { kind: 'evidence_card_read', card, path } });
+      // purpose 'medical' (the loan form's prescription or hospital bill): read with the medical words, not the bill rule.
+      const body = { kind: 'evidence_card_read', card, path, ...(opts.purpose ? { purpose: opts.purpose } : {}) };
+      const call = getSupabaseBrowserClient().functions.invoke('check-loan-input', { body });
       const timeout = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), READ_TIMEOUT_MS));
       const result = (await Promise.race([call, timeout])) as { data?: unknown; error?: unknown } | null;
       if (!result || result.error) return SEND_FAILED;

@@ -70,3 +70,16 @@ Deno.test('on, the check fails: stopped (a person decides), and said', async () 
 Deno.test('an open link of the team: named, no second link promised', () => {
    assert(papersTeamLine({ on: true, missing: ['The bill'], asked: false })!.includes('already have an open proof link'));
 });
+
+Deno.test('on, papers sent and waiting for the team (review item 1): stopped, said, never asked again', async () => {
+   const f = fake({ on: true, missing: [], waiting: ['One month of GCash or bank history'], asked: false, asked_before: false });
+   const s = sender();
+   assertEquals(await papersStopAutoGood(f.svc as never, 'ps', 'on', card, s.send), true);
+   assertEquals(s.sent, [
+      '📄 Papers sent, waiting for the team: One month of GCash or bank history. Not auto-approved. Your call: ✅ or ❌ on the card.'
+   ]);
+   // an old server with no "waiting" key: as before
+   assertEquals(await papersStopAutoGood(fake({ on: true, missing: [] }).svc as never, 'ps', 'on', card, sender().send), false);
+   // odd values are ignored, never an error
+   assertEquals(papersTeamLine({ on: true, missing: [], waiting: 'x' as never }), null);
+});

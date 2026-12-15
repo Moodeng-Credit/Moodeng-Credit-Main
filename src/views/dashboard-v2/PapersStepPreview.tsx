@@ -5,7 +5,7 @@ import PapersStep from '@/views/dashboard/components/PapersStep';
 
 /**
  * Dev only: the loan form's papers step (papers_rule) in each state, no account and no calls.
- * ?state=missing|reading|fix|done, &lang=fil for Filipino. Made-up papers, no real person.
+ * ?state=missing|reading|fix|done|pay|cash|medical, &lang=fil for Filipino. Made-up papers, no real person.
  */
 const HISTORY = {
    id: 'papers_history',
@@ -32,7 +32,49 @@ const BILL = {
    doc: null
 } as const;
 
+const PAY_LANDS = {
+   id: 'papers_pay_lands',
+   label: 'Where your pay arrives',
+   hint: 'The history of the account your pay goes into, showing your last payday',
+   code: null,
+   days: null,
+   doc: null
+} as const;
+const MEDICAL = {
+   ...BILL,
+   label: 'The prescription or hospital bill',
+   hint: 'A photo of what this loan will pay for',
+   kind: 'medical'
+} as const;
+
 const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
+   pay: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'done' },
+         { ...PAYSLIPS, state: 'done' },
+         { ...PAY_LANDS, state: 'missing', cash: 'offer' }
+      ]
+   },
+   cash: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'done' },
+         { ...PAYSLIPS, state: 'done' },
+         { ...PAY_LANDS, state: 'waiting_team', cash: 'said' }
+      ]
+   },
+   medical: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'done' },
+         { ...PAYSLIPS, state: 'done' },
+         { ...MEDICAL, state: 'missing' }
+      ]
+   },
    missing: {
       on: true,
       park: true,
@@ -81,7 +123,7 @@ export default function PapersStepPreview() {
          <div className="mx-auto flex min-h-[760px] w-full max-w-[393px] flex-col overflow-hidden rounded-[20px] bg-white">
             <PapersStep
                language={language}
-               reason="Our Meralco bill this month"
+               reason={params.get('state') === 'medical' ? 'Medicine for my mother' : 'Our Meralco bill this month'}
                amount={60}
                repay={66}
                initial={state}

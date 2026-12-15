@@ -62,8 +62,8 @@ create or replace function pg_temp.signup(n int, p_intake jsonb, p_reads jsonb d
 select pg_temp.check('ships switched off', (select value from public.telegram_bot_settings where key = 'papers_rule') = 'off');
 select pg_temp.check('trigger sorts after the cap hold and before the proof hold',
   'zz_hold_request_over_cap' < 'zz_hold_request_papers' collate "C" and 'zz_hold_request_papers' < 'zz_hold_request_proof' collate "C");
-select pg_temp.check('trigger is BEFORE INSERT only, row level',
-  (select tgtype = (1 | 2 | 4) from pg_trigger where tgname = 'zz_hold_request_papers' and tgrelid = 'public.loans'::regclass));
+select pg_temp.check('trigger is BEFORE INSERT, row level (from 20261215250000 also before an UPDATE of the hold)',
+  (select tgtype in (1 | 2 | 4, 1 | 2 | 4 | 16) from pg_trigger where tgname = 'zz_hold_request_papers' and tgrelid = 'public.loans'::regclass));
 select pg_temp.check('one ask at a time is locked per person', pg_get_functiondef('app_private.papers_ask(uuid, text, uuid)'::regprocedure) like '%pg_advisory_xact_lock%');
 
 -- 2) Off = exactly as today ------------------------------------------------------------------------------------------
@@ -98,7 +98,8 @@ select pg_temp.check('...one ask, by the Papers rule, sent the usual way', pg_te
   and (select string_agg(i->>'id', ',') = 'papers_history,papers_payslips' and bool_and(i->>'kind' = 'proof') and bool_and(length(i->>'hint') > 10)
        from public.proof_requests p, jsonb_array_elements(p.items) i where p.created_by = 'Papers rule'));
 select pg_temp.check('...the ask keeps every paper it checked', (select jsonb_array_length(papers) = 2 and pre_screening_id is null from public.proof_requests where created_by = 'Papers rule'));
-select pg_temp.check('a second request: not asked twice, still parked', pg_temp.ask_loan(pg_temp.u(1), 'rent', 201) = 'awaiting_proof' and pg_temp.asks() = 1 and pg_temp.sends() = 1);
+-- (Not a bill: from 20261215250000 a bill reason adds the bill to the same link.)
+select pg_temp.check('a second request: not asked twice, still parked', pg_temp.ask_loan(pg_temp.u(1), 'food again', 201) = 'awaiting_proof' and pg_temp.asks() = 1 and pg_temp.sends() = 1);
 update public.proof_requests set status = 'submitted', submitted_at = now() where created_by = 'Papers rule';
 select pg_temp.check('sent, not reviewed: no new ask', pg_temp.ask_loan(pg_temp.u(1), 'food', 202) = 'awaiting_proof' and pg_temp.asks() = 1);
 select pg_temp.reset();
@@ -205,6 +206,7 @@ insert into public.borrower_statements (user_id, status, days_covered, submitted
 select pg_temp.check('a 20-day statement is not a month', pg_temp.missing(1) = 'papers_history,papers_payslips');
 
 -- 8) The bill, only when the loan is for one --------------------------------------------------------------------------
+-- 'School' alone is a bill (it is also the sign-up purpose "school", which asks for the bill: review item 5).
 create temp table reasons (reason text, bill boolean);
 insert into reasons values
   ('Pambayad sa kuryente namin', true), ('pay our Meralco bill', true), ('Bills', true), ('bills', true), ('renta sa bahay', true),
@@ -284,7 +286,8 @@ select pg_temp.check('no check-in table yet: the rule still runs', pg_temp.missi
 -- 10) Where the pay arrives, only when it did not land -----------------------------------------------------------------
 select pg_temp.reset();
 select pg_temp.all_papers(1);
-insert into public.pay_landings (user_id, status, payslip_net, payday) values (pg_temp.u(1), 'unclear', 9000, '2026-11-30');
+insert into public.pay_landings (user_id, status, payslip_net, payday) values (pg_temp.u(1), 'unclear', 9000, null);
+-- (From 20261215250000 'unclear' is asked when the payday is 3 to 60 days ago and no history covers it: no payday here.)
 select pg_temp.check('unclear: not asked', pg_temp.missing(1) = '-');
 update public.pay_landings set status = 'not_landed';
 select pg_temp.check('not landed: asked where it arrives', pg_temp.missing(1) = 'papers_pay_lands');
@@ -293,12 +296,15 @@ select pg_temp.check('...for the team: the row as json', (app_private.pay_landin
 
 -- 11) Reviewed fine = never asked again for 90 days ------------------------------------------------------------------
 select pg_temp.reset();
-insert into public.proof_requests (user_id, items, created_by, status, review, reviewed_at) values
-  (pg_temp.u(1), '[{"id":"papers_history","kind":"proof","label":"h"},{"id":"papers_payslips","kind":"proof","label":"p"}]', 'Papers rule', 'reviewed', 'ok', now() - interval '10 days');
+-- (With a file for each: from 20261215250000 an item left empty is not a paper.)
+insert into public.proof_requests (user_id, items, created_by, status, review, reviewed_at, files) values
+  (pg_temp.u(1), '[{"id":"papers_history","kind":"proof","label":"h"},{"id":"papers_payslips","kind":"proof","label":"p"}]', 'Papers rule', 'reviewed', 'ok', now() - interval '10 days',
+   '[{"item":"papers_history","path":"x/h.jpg"},{"item":"papers_payslips","path":"x/p.jpg"}]');
 select pg_temp.check('sent on the link, reviewed fine: not asked again', pg_temp.missing(1) = '-' and pg_temp.ask_loan(pg_temp.u(1)) = 'free' and pg_temp.asks() = 1);
 update public.proof_requests set reviewed_at = now() - interval '100 days' where user_id = pg_temp.u(1);
 select pg_temp.check('...but after 90 days it is', pg_temp.missing(1) = 'papers_history,papers_payslips');
-update public.proof_requests set reviewed_at = now(), items = '[{"id":"wallet","kind":"proof","label":"GCash or Maya history"}]', created_by = 'Emma' where user_id = pg_temp.u(1);
+update public.proof_requests set reviewed_at = now(), items = '[{"id":"wallet","kind":"proof","label":"GCash or Maya history"}]', created_by = 'Emma',
+  files = '[{"item":"wallet","path":"x/w.jpg"}]' where user_id = pg_temp.u(1);
 select pg_temp.check('the team''s GCash link, reviewed fine, is the history', pg_temp.missing(1) = 'papers_payslips');
 -- "Fund anyway" (proof guard): the team decided without the papers; no ask for 90 days, on any request.
 select pg_temp.reset();
@@ -394,6 +400,8 @@ create table public.proof_requests (id uuid primary key default gen_random_uuid(
   reviewed_at timestamptz, reviewed_by text);
 create table public.admin_audit_logs (id uuid default gen_random_uuid(), actor_user_id uuid, action text not null, target_table text, target_id uuid, target_user_id uuid,
   metadata jsonb not null, created_at timestamptz not null default now());
+-- the team's cap override (20261116200000): one row per request, with a written reason
+create table public.loan_cap_overrides (loan_id uuid primary key references public.loans(id) on delete cascade, reason text not null);
 create table public.calls (key text, id uuid);
 create function app_private.proof_request_call(p_key text, p_id uuid) returns void language sql as $$ insert into public.calls values (p_key, p_id) $$;
 \if :{?checkins}
