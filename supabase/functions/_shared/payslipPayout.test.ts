@@ -58,6 +58,9 @@ Deno.test('payLanding reads them first, the fields after (older reads)', () => {
    assertEquals([payDateOf(doc), paidToOf(doc)], ['2026-12-10', 'BDO']);
    const old = { ...normalizeExtracted(raw({})), fields: [{ key: 'pay_date', label: 'Pay Date', value: '2026-12-09', page: 1, source_text: '' }] } as Extracted;
    assertEquals([payDateOf(old), paidToOf(old)], ['2026-12-09', null]);
+   // "None" / "Cash" as the reader's paid_to: no account named (never "another bank")
+   for (const none of ['None', 'Cash', 'unknown'])
+      assertEquals(paidToOf({ ...doc, payslip: { ...doc.payslip!, paid_to: none } } as Extracted), null, none);
    // used by the landing: paid 10 Dec into BDO; only a GCash history around payday = unclear (not "not landed")
    const read = (e: Extracted): StoredRead => ({ source: 'doc', group: crypto.randomUUID(), extracted: e });
    const gcash = {

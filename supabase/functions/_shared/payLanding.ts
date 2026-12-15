@@ -144,7 +144,7 @@ export const payDateOf = (e: (Pick<Extracted, 'fields'> & { payslip?: Extracted[
 /** The bank or wallet the payslip pays into: the reader's own paid_to, else its fields (a name, never a number). Pure. */
 export const paidToOf = (e: (Pick<Extracted, 'fields'> & { payslip?: Extracted['payslip'] }) | null): string | null => {
    const own = typeof e?.payslip?.paid_to === 'string' ? e.payslip.paid_to.trim() : '';
-   if (/[a-z]{2}/i.test(own)) return own.slice(0, 60);
+   if (/[a-z]{2}/i.test(own) && !NO_BANK.has(plainName(own))) return own.slice(0, 60);
    for (const f of e?.fields ?? []) {
       // "Payroll account name: Maya Santos" is a person, not the Maya wallet.
       if (!PAID_TO_FIELD.test(fieldText(f)) || /\b(account name|holder)\b/i.test(fieldText(f))) continue;
