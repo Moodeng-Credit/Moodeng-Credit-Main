@@ -4,7 +4,9 @@ import { Check, FileText, ImagePlus, Loader2, Lock, MessageCircle, X } from 'luc
 import { useParams } from 'react-router-dom';
 
 import { LockedPdfBox, PdfOpenedLine, useInfoNeeded } from '@/components/InfoNeeded';
+import { SendInBrowser } from '@/components/SendInBrowser';
 
+import { usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { fetchLockedLink, type InfoNeeded, type LockedLink } from '@/lib/infoNeeded';
 import { asksWhoseName, BILL_MINE, BILL_OTHER, missingItems, nameOnBill, type ProofAnswers, type ProofItem } from '@/lib/proofRequests';
@@ -186,6 +188,11 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    const [linkOpened, setLinkOpened] = useState(false);
    const [checking, setChecking] = useState(false);
    const linkTurn = useRef(0);
+   // Facebook's own browser often won't open the photos: the way out is this same link in Chrome / Safari, never the
+   // Messenger chat (George, 2026-12-16). `pickFor` = the card whose button was tapped.
+   const picker = usePickerWatch();
+   const [pickFor, setPickFor] = useState<string | null>(null);
+   const camera = useRef<HTMLInputElement | null>(null);
    const loadLockedLink = useCallback(async () => {
       if (preview) return;
       const mine = ++linkTurn.current;
@@ -291,6 +298,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
 
    const addFiles = (item: string, list: FileList | null) => {
       if (!list?.length) return;
+      picker.setBlocked(false);
       const already = picked.filter((p) => p.item === item).length;
       const next = Array.from(list)
          .slice(0, MAX_FILES_PER_ITEM - already)
@@ -560,12 +568,27 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                     </ul>
                                  ) : null}
                                  {mine.length < MAX_FILES_PER_ITEM ? (
-                                    <label className="flex min-h-[52px] cursor-pointer items-center justify-center gap-2 rounded-[16px] border-2 border-dashed border-[#7661f9] bg-white px-4 text-[16px] font-bold text-[#6b55f7] active:scale-[0.99] dark:bg-transparent">
-                                       <ImagePlus aria-hidden="true" className="size-5" strokeWidth={2.2} />
-                                       {mine.length || earlier ? 'Add more' : 'Add photo or PDF'}
+                                    <>
+                                       <button
+                                          className="flex min-h-[52px] items-center justify-center gap-2 rounded-[16px] border-2 border-dashed border-[#7661f9] bg-white px-4 text-[16px] font-bold text-[#6b55f7] active:scale-[0.99] dark:bg-transparent"
+                                          onClick={() => {
+                                             setPickFor(item.id);
+                                             picker.setBlocked(false);
+                                             picker.open(inputs.current[item.id]);
+                                          }}
+                                          type="button"
+                                       >
+                                          {picker.checking && pickFor === item.id ? (
+                                             <Loader2 aria-hidden="true" className="size-5 animate-spin motion-reduce:animate-none" />
+                                          ) : (
+                                             <ImagePlus aria-hidden="true" className="size-5" strokeWidth={2.2} />
+                                          )}
+                                          {mine.length || earlier ? 'Add more' : 'Add photo or PDF'}
+                                       </button>
                                        <input
                                           accept={ACCEPT}
-                                          className="sr-only"
+                                          aria-label={`Add photo or PDF: ${item.label}`}
+                                          hidden
                                           multiple
                                           onChange={(e) => addFiles(item.id, e.target.files)}
                                           ref={(el) => {
@@ -573,7 +596,24 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                           }}
                                           type="file"
                                        />
-                                    </label>
+                                       {picker.blocked && pickFor === item.id ? (
+                                          <>
+                                             <SendInBrowser
+                                                address={window.location.href}
+                                                onCamera={() => camera.current?.click()}
+                                                place="proof_link"
+                                             />
+                                             <input
+                                                accept="image/*"
+                                                capture="environment"
+                                                hidden
+                                                onChange={(e) => addFiles(item.id, e.target.files)}
+                                                ref={camera}
+                                                type="file"
+                                             />
+                                          </>
+                                       ) : null}
+                                    </>
                                  ) : null}
                                  {asksWhoseName(item) ? (
                                     mine.length || earlier ? (
