@@ -7,7 +7,16 @@ import { LockedPdfBox, PdfOpenedLine, useInfoNeeded } from '@/components/InfoNee
 
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { fetchLockedLink, type InfoNeeded, type LockedLink } from '@/lib/infoNeeded';
-import { asksWhoseName, BILL_MINE, BILL_OTHER, missingItems, nameOnBill, type ProofAnswers, type ProofItem } from '@/lib/proofRequests';
+import {
+   asksWhoseName,
+   BILL_MINE,
+   BILL_OTHER,
+   linkChange,
+   missingItems,
+   nameOnBill,
+   type ProofAnswers,
+   type ProofItem
+} from '@/lib/proofRequests';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
@@ -137,6 +146,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    );
    const [sentCount, setSentCount] = useState(0);
    const [error, setError] = useState<string | null>(null);
+   const [changed, setChanged] = useState<{ en: string; fil: string } | null>(null);
    const [showMissing, setShowMissing] = useState(false);
    const inputs = useRef<Record<string, HTMLInputElement | null>>({});
    // Signed in on their own link: the password of a locked PDF is asked here too, and a request that waits is said.
@@ -309,6 +319,35 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
 
    const good = picked.filter((p) => !p.error);
 
+   /**
+    * A send the server refused: what does it ask for now? A list that changed while this page was open (a paper came in
+    * another way) is shown with the photos that still fit, and what changed is said. True = that was it.
+    */
+   const refreshed = async (): Promise<boolean> => {
+      const { data } = await getSupabaseBrowserClient().rpc('get_proof_request', { p_token: token });
+      const row = data as Request | null;
+      if (!row) return false;
+      if (row.stage === 'submitted' || row.stage === 'done') {
+         setRequest(row);
+         setStage(row.stage);
+         return true;
+      }
+      const change = row.stage === 'open' ? linkChange(items, row.items, row.on_file) : null;
+      if (!change) return false;
+      const next = {
+         ...(row.answers ?? {}),
+         ...Object.fromEntries(Object.entries(answers).filter(([id]) => change.kept.includes(id)))
+      };
+      setRequest(row);
+      setAnswers(next);
+      writeDraft(token, next);
+      setPicked((prev) => prev.filter((p) => change.kept.includes(p.item)));
+      setShowMissing(false);
+      setChanged(change);
+      setStage('open');
+      return true;
+   };
+
    const send = async () => {
       if (missing.length) {
          setShowMissing(true);
@@ -318,6 +357,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
       setStage('sending');
       setSentCount(0);
       setError(null);
+      setChanged(null);
       const supabase = getSupabaseBrowserClient();
       const files: Array<{ item: string; path: string; name: string; mime: string; size: number }> = [];
       let failed = 0;
@@ -343,6 +383,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
       }
       const { error: submitError } = await supabase.rpc('submit_proof_request', { p_token: token, p_answers: clean, p_files: files });
       if (submitError) {
+         if (await refreshed().catch(() => false)) return;
          setError(
             /closed/i.test(submitError.message)
                ? 'This link is closed. Message us on Facebook and we’ll help.'
@@ -627,6 +668,15 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                         Sent privately. Only the Moodeng team sees it, never lenders.
                      </p>
                      {error ? <p className="text-[14px] font-semibold text-[#c0392b]">{error}</p> : null}
+                     {changed ? (
+                        <div
+                           className="rounded-[16px] bg-[#fff6e5] px-4 py-3 text-[15px] leading-[21px] text-[#6a4a12] dark:bg-[#33270f] dark:text-[#f3d9a4]"
+                           role="status"
+                        >
+                           <p className="font-semibold">{changed.en}</p>
+                           <p className="mt-1 text-[14px]">{changed.fil}</p>
+                        </div>
+                     ) : null}
                      <PrimaryButton onClick={() => void send()}>
                         {missing.length ? `Send (${missing.length} left)` : papers ? 'Send now' : 'Send to the team'}
                      </PrimaryButton>
