@@ -106,7 +106,7 @@ export default function ProofAskGate({ ask, name, userId }: { ask: ReturnType<ty
          <div className="rounded-[16px] bg-[#fff1f1] px-md-3 py-2.5 text-md-b3 text-[#b42318]" role="alert">
             <p className="text-md-b1 font-semibold">
                ⛔{' '}
-               {!have.length
+               {!have.length && !unsure.length
                   ? `${name} has not sent the info we asked for`
                   : missing.length
                     ? `${name} has not sent everything. Still missing:`

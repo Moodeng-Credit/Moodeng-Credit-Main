@@ -130,6 +130,8 @@ insert into public.proof_requests (user_id, items, created_by, created_at, sent_
 select pg_temp.ask_loan(1, 104, 'food', '30 hours') as ignored \gset
 insert into public.messenger_attachments (user_id, kind, sent_at) values (pg_temp.u(1), 'image', now() - interval '28 hours');
 select pg_temp.sweep() as s \gset
+select pg_temp.as_user(9);
+select pg_temp.check('13 popup: only the team''s own questions, something came in: we cannot tell', public.proof_ask_for_loan(pg_temp.u(104))->'unsure' = '["Your company ID"]', public.proof_ask_for_loan(pg_temp.u(104))::text);
 select pg_temp.check('1 a team link with none of the papers: a photo in Messenger stops it, as before', :'s' = 'elsewhere|job' and pg_temp.sweep() = '-', :'s');
 -- The papers rule off: exactly as before.
 select pg_temp.reset();
@@ -211,7 +213,26 @@ select pg_temp.sw('papers_last_check_at', now()::text);
 select pg_temp.steps(30) as s \gset
 select pg_temp.check('1b release day, the clock had stopped: the full 4 / 20 / 24 hours from now', :'s' = 'remind@4 last_call@20 remove@24' and pg_temp.held(1100) = 'gone', :'s');
 select pg_temp.check('1b the moment is kept by the file itself', (select value::timestamptz <= now() from public.telegram_bot_settings where key = 'papers_last_check_at'));
--- Six at once on that day: none is called or removed.
+-- Nothing sent at all; and one the old rule left alone because another loan was funded anyway after the ask.
+select pg_temp.reset();
+select pg_temp.ask_loan(1, 1105, 'food', '72 hours') as ignored \gset
+select pg_temp.sent_ago(1, '72 hours');
+update public.proof_requests set reminded_at = now() - interval '68 hours', last_call_at = now() - interval '50 hours', last_call_ok = true;
+select pg_temp.sw('papers_last_check_at', now()::text);
+select pg_temp.steps(30) as s \gset
+select pg_temp.check('1b release day, nothing sent: the full 4 / 20 / 24 hours too', :'s' = 'remind@4 last_call@20 remove@24' and pg_temp.held(1105) = 'gone', :'s');
+select pg_temp.reset();
+select pg_temp.ask_loan(1, 1103, 'food', '73 hours') as ignored \gset
+select pg_temp.ask_loan(1, 1104, 'food', '72 hours') as ignored \gset
+update public.loans set loan_status = 'Lent', funded_at = now() - interval '59 hours', lender_user_id = pg_temp.u(9), on_hold_since = null, on_hold_reason = null where id = pg_temp.u(1103);
+alter table public.proof_requests disable trigger proof_request_syncs_holds;
+update public.proof_requests set reminded_at = now() - interval '68 hours', last_call_at = now() - interval '50 hours', last_call_ok = true, funded_anyway_loan = pg_temp.u(1103), funded_anyway_at = now() - interval '60 hours',
+  sent_at = now() - interval '72 hours', created_at = now() - interval '72 hours', items = (select jsonb_agg(i - 'added_at') from jsonb_array_elements(items) i);
+alter table public.proof_requests enable trigger proof_request_syncs_holds;
+select pg_temp.check('1b (asked 72 h ago, as it was)', pg_temp.held(1104) = 'awaiting_proof' and (pg_temp.link(1)).sent_at < now() - interval '71 hours');
+select pg_temp.sw('papers_last_check_at', now()::text);
+select pg_temp.steps(30) as s \gset
+select pg_temp.check('1b release day, nothing sent, another loan funded anyway: the full 4 / 20 / 24 hours too', :'s' = 'remind@4 last_call@20 remove@24' and pg_temp.held(1104) = 'gone', :'s');
 select pg_temp.parked(1101);
 select pg_temp.sw('papers_last_check_at', (now() - interval '1 minute')::text);
 select pg_temp.check('1b ...and the first sweep says nothing', pg_temp.sweep() = '-');

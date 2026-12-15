@@ -32,7 +32,11 @@ new() {
       run -c 'create table public.signup_no_papers_steps (id uuid)'
       { echo 'set check_function_bodies = off;'; cut_fn 20261215280000 app_private.no_papers_state; } | run
    fi
-   if [[ $NEW == 1 ]]; then mig 20261216170000; mig 20261216170000; fi
+   if [[ $NEW == 1 ]]; then
+      mig 20261216170000; mig 20261216170000
+      # Live for long: the day it goes live has its own tests (1b).
+      run -c "update public.telegram_bot_settings set value = '2020-01-01' where key = 'papers_last_check_at'"
+   fi
 }
 show() { psql -qXAt -d "$db" -v run_tests=1 "${@:2}" -f "$T/$1.test.sql" 2>&1 | grep -v '^|*$' | grep -E 'FAIL|ERROR|passed|^f\|' || true; }
 # The sick-answers table and the link's locked PDFs, as live has them.

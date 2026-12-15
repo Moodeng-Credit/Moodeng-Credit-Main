@@ -82,8 +82,8 @@ as $$
 $$;
 revoke all on function app_private.papers_reasons(uuid) from public, anon, authenticated;
 
--- (1) When this went live, once (a second run keeps it). People whose clock was stopped before start again from here, with
--- the full hours; nobody gets a last reminder because of the release.
+-- (1) When this went live, once (a second run keeps it). The hours of every ask older than this start again from here, in
+-- full, whatever stopped or did not stop them before: nobody gets a last reminder because of the release.
 insert into public.telegram_bot_settings (key, value) values ('papers_last_check_at', now()::text) on conflict (key) do nothing;
 
 -- (1) The ask they have to answer now: when the link was last sent, or the team's "Ask again" (the link is sent just after).
@@ -225,6 +225,8 @@ begin
     elsif jsonb_array_length(v_in) > 0 then
       v_stopped := v_stopped or jsonb_array_length(v_unsure) = 0;
       v_out := v_out || jsonb_build_object('in', v_in, 'unsure', v_unsure);
+    else
+      v_out := v_out || jsonb_build_object('unsure', v_unsure);
     end if;
   end if;
   return v_out || jsonb_build_object('stopped', v_stopped or app_private.proof_undecided(p_user, p_since));
@@ -281,7 +283,8 @@ begin
        E'p.*, app_private.proof_asked_at(p) as asked_at, app_private.proof_since(p) as since\n    from public.proof_requests p\n    where p_user is null or p.user_id = p_user\n'),
       (10, 'app_private.proof_guard_rows(timestamptz)',
        E'a.reminded_at, a.last_call_at, a.last_call_ok,\n           greatest(a.asked_at, l.created_at) as anchor\n',
-       E'a.reminded_at, a.last_call_at, a.last_call_ok, a.items, a.since,\n           greatest(a.asked_at, l.created_at, app_private.proof_items_added(a.items)) as asked_anchor\n'),
+       E'a.reminded_at, a.last_call_at, a.last_call_ok, a.items, a.since,\n           greatest(a.asked_at, l.created_at, app_private.proof_items_added(a.items),\n'
+       || E'                    (select t.value::timestamptz from public.telegram_bot_settings t where t.key = ''papers_last_check_at'')) as asked_anchor\n'),
       (11, 'app_private.proof_guard_rows(timestamptz)',
        E'      and a.funded_anyway_loan is distinct from l.id\n',
        E'      and not app_private.loan_funded_anyway(a.user_id, l.id)     -- "Fund anyway": this one loan\n'),

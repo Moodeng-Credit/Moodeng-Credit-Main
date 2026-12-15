@@ -127,7 +127,10 @@ export const teamText = (item: GuardItem, who: string, sent: string[], now = Dat
    // "Sent" is all we know: Facebook can still drop a Messenger message without telling us.
    const told = item.action === 'elsewhere' || item.action === 'review_due' ? '' : sent.length ? `Borrower messaged on: ${sent.join(', ')}` : '⚠️ Could NOT reach the borrower on any channel. Message them by hand.';
    // Sent on the link, or another way and all in: "we asked for", not "missing".
-   const wants = item.action === 'elsewhere' || item.action === 'review_due' ? (partly ? '' : `We asked for: ${[...new Set([...labelsOf(item), ...have, ...unsure])].join(' · ')}`) : `Missing: ${missing}`;
+   // What our system cannot judge has its own line below.
+   const askedFor = [...new Set([...labelsOf(item), ...have])].filter((l) => !unsure.includes(l)).join(' · ');
+   const forTeam = item.action === 'elsewhere' || item.action === 'review_due';
+   const wants = !forTeam ? `Missing: ${missing}` : partly || !askedFor ? '' : `We asked for: ${askedFor}`;
    return [
       head,
       wants,

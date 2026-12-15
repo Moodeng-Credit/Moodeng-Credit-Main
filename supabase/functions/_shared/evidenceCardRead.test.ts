@@ -418,6 +418,8 @@ Deno.test({
          );
       const photo = await realRead('bill', { ai: blurry });
       assertEquals([photo.reply.reason, photo.wrote], ['unreadable', [{ readable: false }]]);
+      const broken = await realRead('bill', { ai: blurry, file: new TextEncoder().encode('not a pdf at all'), mime: 'application/pdf' });
+      assertEquals([broken.reply.reason, broken.wrote], ['unreadable', [{ readable: false }]]);
       const none = await realRead('bill', { ai: blurry, storageError: 'Object not found' });
       assertEquals([none.reply, none.wrote], [{ ok: false, readable: false, reason: 'failed' }, ['deleted']]);
       const storageDown = await realRead('bill', { ai: blurry, storageError: 'HTTP 500 error' });

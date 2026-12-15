@@ -160,6 +160,12 @@ Deno.test('half the papers: the team note names the missing one, what is in, and
    assertEquals(sent.map((s) => s.to), ['team -100']);
 });
 
+Deno.test('only questions our system cannot judge: named once, to look at', () => {
+   const t = teamText(item({ action: 'elsewhere', remove_at: null, items: [{ label: 'Your company ID' }], unsure: ['Your company ID'] }), 'Ana', []);
+   assertStringIncludes(t, "Our system can't tell if this came, please look: Your company ID");
+   assertEquals(t.split('Your company ID').length, 2);
+});
+
 Deno.test('something waits for a person while a paper is missing: no threat, no removal line, look first', () => {
    const t = teamText(half({ stopped: true, remove_at: null }), 'Ana', []);
    assertStringIncludes(t.split('\n')[0], '📥 Ana sent something that waits for someone to look. Our system still misses: Payslips for the whole month');

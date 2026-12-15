@@ -89,6 +89,19 @@ describe('Fund popup: info we asked for', () => {
       expect(text).not.toContain('Still missing');
       expect(box.querySelectorAll('li')).toHaveLength(0);
       expect(text).not.toContain('Send money');
+      act(() => root.unmount());
+      root = createRoot(box);
+      // Only questions of the team's own.
+      api.getLoanProofAsk.mockResolvedValue({
+         ...open,
+         labels: ['Proof of address'],
+         in: [],
+         unsure: ['Proof of address'],
+         elsewhere: true
+      });
+      const own = await show();
+      expect(own).toContain('Ana Test sent something. Somebody has to check it first.');
+      expect(own).not.toContain('has not sent');
    });
 
    it('all of it came another way: still stopped until someone checks', async () => {
