@@ -31,6 +31,8 @@ export type ReadReply = {
    doc_kind?: DocKind | null;
    locked_path: string | null;
    coverage: CoverageView & { window: Range };
+   /** Money in and rows over every file so far; missing on an older reader or a long PDF (then nobody is asked). */
+   seen?: { money_in: number; rows: number } | null;
    intake_read?: unknown;
 };
 
@@ -72,6 +74,7 @@ export type View =
    | 'read'
    | 'saw'
    | 'follow'
+   | 'quiet'
    | 'done'
    | 'cant'
    | 'noshot'
@@ -135,6 +138,24 @@ export const uploadButtons = (files: number, c: Pick<CoverageView, 'complete' | 
 /** Can Send go to the server? (the server checks again). Pure. */
 export const canSubmit = (c: Pick<CoverageView, 'complete'> | null, thatIsAll: boolean, files: number) =>
    files > 0 && (Boolean(c?.complete) || thatIsAll);
+
+// ── A quiet account (2026-12-15) ─────────────────────────────────────────────────────────────────────────
+// A history that shows little (a full GCash month with ₱0 in was "All set") still helps us: it shows betting,
+// other lenders and that the account is theirs. But it is not where their money moves, so before Send we ask once
+// for the account they use most (Maya, their bank…). Its pages join the same statement. Never blocks: "This is
+// the only one I use" sends it as it is and the team card says so.
+/** Less money in than this over the days seen = a quiet account. */
+export const QUIET_IN_PHP = 5000;
+/** Fewer rows than this = a quiet account, whatever the amounts. */
+export const QUIET_ROWS = 5;
+/** Does what was read so far show little? Unknown (an older reader, a long PDF) = no. Pure. */
+export const isQuiet = (seen: ReadReply['seen']) =>
+   Boolean(seen) &&
+   Number.isFinite(seen?.money_in) &&
+   Number.isFinite(seen?.rows) &&
+   ((seen?.money_in ?? 0) < QUIET_IN_PHP || (seen?.rows ?? 0) < QUIET_ROWS);
+/** On Send: the second-account card first? Once per statement, and never for the "other proof" routes. Pure. */
+export const askSecondAccount = (seen: ReadReply['seen'], alreadyAsked: boolean) => !alreadyAsked && isQuiet(seen);
 
 /** The end card for a submit answer. Pure. */
 export const doneKind = (status: string | null | undefined): 'all' | 'part' | 'person' =>

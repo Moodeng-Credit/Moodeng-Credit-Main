@@ -76,6 +76,11 @@ export type StatementReadReply =
         doc_kind: DocKind | null;
         locked_path: string | null;
         coverage: Coverage;
+        /**
+         * What every file so far shows, last 35 days: money in and the number of rows. The phone uses it to ask for
+         * a second account when this one shows little (machine.isQuiet). Left out for a long PDF (not every row read).
+         */
+        seen?: { money_in: number; rows: number };
         intake_read?: unknown;
      };
 
@@ -403,6 +408,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       doc_kind: worst === 'wrong_doc' ? (worstFile?.docKind ?? 'other') : null,
       locked_path: results.find((x) => x.out.problem === 'locked')?.out.path ?? null,
       coverage,
+      ...(pageCapped || row.page_capped ? {} : { seen: { money_in: Math.round(Number(facts.money_in) || 0), rows: recent.length } }),
       ...(intakeRead ? { intake_read: intakeRead } : {})
    };
 }

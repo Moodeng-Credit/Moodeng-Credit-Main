@@ -111,6 +111,60 @@ afterEach(async () => {
    }
 });
 
+describe('a quiet account: it still helps, and she asks once for the one they use most', () => {
+   const full = () => cov([['2026-11-01', '2026-11-30']], [], 30);
+   it('the first card says a little-used account still helps', async () => {
+      await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 'a'.repeat(32), onDone: vi.fn() }));
+      await settle();
+      expect(container.textContent).toContain('Don’t use it much? Send it anyway. It still helps us');
+   });
+   it('little money in: Send shows the second-account card first; adding Maya joins the same statement, then it is sent', async () => {
+      await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 'a'.repeat(32), onDone: vi.fn() }));
+      await settle();
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: full(), seen: { money_in: 0, rows: 3 } }));
+      await addFiles([png()]);
+      await click(byText('Send 1 page'));
+      expect(api.submitStatement).not.toHaveBeenCalled();
+      expect(line()).toContain('still helps us, even if you don’t use it much.');
+      expect(line()).toContain('Show me the one you use most too.');
+      expect(byText('Add another account')?.hasAttribute('data-main')).toBe(true);
+      expect(byText('This is the only one I use')).toBeTruthy();
+      oneMain();
+      await click(byText('Add another account'));
+      expect(line()).toBe('Which one do you use most?');
+      await click($('.chip[data-app=maya]'));
+      await click($('[data-main]'));
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'second_account', 'maya');
+      expect(api.markStatement).not.toHaveBeenCalledWith('st-1', 'source_app', 'maya');
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: full(), seen: { money_in: 42000, rows: 61 } }));
+      await addFiles([png('m.png')]);
+      api.submitStatement.mockResolvedValueOnce({ status: 'complete', income_in_php: 42000, days_covered: 30, bet_total_php: 0, bet_name: null });
+      await click(byText('Send 2 pages'));
+      expect(api.submitStatement).toHaveBeenCalledWith('st-1');
+   });
+   it('"This is the only one I use": marked for the team, then sent as it is, never asked twice', async () => {
+      await mount(h(StatementStep, { context: 'loan_request', lang: 'en', state: STATE, onDone: vi.fn() }));
+      await settle();
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: full(), seen: { money_in: 800, rows: 12 } }));
+      await addFiles([png()]);
+      await click(byText('Send 1 page'));
+      api.submitStatement.mockResolvedValueOnce({ status: 'complete', income_in_php: 800, days_covered: 30, bet_total_php: 0, bet_name: null });
+      await click(byText('This is the only one I use'));
+      await settle(60);
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'second_account', 'none');
+      expect(api.submitStatement).toHaveBeenCalledWith('st-1');
+   });
+   it('enough money moving, or a reader that does not say: sent straight away', async () => {
+      await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 'a'.repeat(32), onDone: vi.fn() }));
+      await settle();
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: full() }));
+      await addFiles([png()]);
+      api.submitStatement.mockResolvedValueOnce({ status: 'complete', income_in_php: 0, days_covered: 30, bet_total_php: 0, bet_name: null });
+      await click(byText('Send 1 page'));
+      expect(api.submitStatement).toHaveBeenCalledWith('st-1');
+   });
+});
+
 describe('registration: knows how → two uploads → Send → one sentence → done', () => {
    it('the ask, then coverage sentences after each file, then Send, the reading card, what came in, done', async () => {
       const onDone = vi.fn();
