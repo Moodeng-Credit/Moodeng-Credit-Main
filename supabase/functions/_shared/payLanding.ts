@@ -62,7 +62,12 @@ export const payslipsOf = (reads: StoredRead[], extraSlips: Slip[] = []): Salary
          currency: base?.currency ?? 'PHP',
          period_start: dayOf(s.period_start),
          period_end: end,
-         payslip: { employer: s.employer ?? base?.payslip?.employer ?? null, gross_pay: s.gross_pay ?? null, total_deductions: null, net_pay: Number(s.net_pay) },
+         payslip: {
+            employer: s.employer ?? base?.payslip?.employer ?? null,
+            gross_pay: s.gross_pay ?? null,
+            total_deductions: null,
+            net_pay: Number(s.net_pay)
+         },
          transactions: []
       });
    };
@@ -77,7 +82,10 @@ export const payslipsOf = (reads: StoredRead[], extraSlips: Slip[] = []): Salary
 
 /** A history's own dates: its printed period, else its first and last row. */
 const rangeOf = (e: Extracted): [string, string] | null => {
-   const dates = (e.transactions ?? []).map((t) => dayOf(t.date)).filter((d): d is string => !!d).sort();
+   const dates = (e.transactions ?? [])
+      .map((t) => dayOf(t.date))
+      .filter((d): d is string => !!d)
+      .sort();
    const from = dayOf(e.period_start) ?? dates[0] ?? null;
    const to = dayOf(e.period_end) ?? dates[dates.length - 1] ?? null;
    return from && to && from <= to ? [from, to] : null;
@@ -134,8 +142,18 @@ export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[]): Lan
       payslips: payslips.length,
       histories: histories.length
    };
-   if (!newest) return { ...base, status: 'no_payslip', detail: histories.length ? 'A money history, but no payslip to compare.' : 'No payslip and no money history.' };
-   if (!histories.length) return { ...base, status: 'no_history', detail: `Payslip net ${peso(base.payslip_net ?? 0)} (payday ${base.payday}), but no money history to look in.` };
+   if (!newest)
+      return {
+         ...base,
+         status: 'no_payslip',
+         detail: histories.length ? 'A money history, but no payslip to compare.' : 'No payslip and no money history.'
+      };
+   if (!histories.length)
+      return {
+         ...base,
+         status: 'no_history',
+         detail: `Payslip net ${peso(base.payslip_net ?? 0)} (payday ${base.payday}), but no money history to look in.`
+      };
    let missed: { slip: SalaryDoc; history: SalaryDoc } | null = null;
    for (const slip of payslips) {
       for (const history of histories) {
@@ -195,14 +213,25 @@ export const loadPayLandingInputs = async (svc: Svc, userId: string, now = Date.
          .gte('created_at', since)
          .order('created_at', { ascending: false })
          .limit(80),
-      svc.from('pre_screenings').select('payslip_month').eq('user_id', userId).not('payslip_month', 'is', null).gte('created_at', since).limit(5)
+      svc
+         .from('pre_screenings')
+         .select('payslip_month')
+         .eq('user_id', userId)
+         .not('payslip_month', 'is', null)
+         .gte('created_at', since)
+         .limit(5)
    ]);
    const reads: StoredRead[] = [];
    for (const d of ((docs.error ? [] : docs.data) ?? []) as Array<{ id: string; extracted: Extracted | null; decision: string | null }>) {
       // A send the team declined (fake signs, someone else's) is not compared.
       if (d.decision !== 'declined') reads.push({ source: 'doc', group: d.id, extracted: d.extracted });
    }
-   for (const s of ((scans.error ? [] : scans.data) ?? []) as Array<{ origin: string; pre_screening_id: string | null; slot: string | null; extracted: Extracted | null }>) {
+   for (const s of ((scans.error ? [] : scans.data) ?? []) as Array<{
+      origin: string;
+      pre_screening_id: string | null;
+      slot: string | null;
+      extracted: Extracted | null;
+   }>) {
       reads.push({ source: `scan:${s.origin}`, group: `${s.pre_screening_id ?? '-'}|${s.slot ?? '-'}`, extracted: s.extracted });
    }
    const slips: Slip[] = [];
@@ -259,7 +288,14 @@ export const payLandingBackfill = async (svc: Svc, opts: { dry?: boolean; limit?
             .filter((u): u is string => !!u)
       )
    ];
-   const counts: Record<LandingStatus | 'failed', number> = { landed: 0, not_landed: 0, no_history: 0, no_payslip: 0, unclear: 0, failed: 0 };
+   const counts: Record<LandingStatus | 'failed', number> = {
+      landed: 0,
+      not_landed: 0,
+      no_history: 0,
+      no_payslip: 0,
+      unclear: 0,
+      failed: 0
+   };
    const notLanded: Array<{ user: string; detail: string }> = [];
    for (const user of users.slice(0, limit)) {
       const landing = await refreshPayLanding(svc, user, { dry, now: opts.now });
@@ -277,7 +313,11 @@ export const payLandingBackfill = async (svc: Svc, opts: { dry?: boolean; limit?
  * kyc-cross-check, after a read is finished: an income document, a finished statement, a pre-screening grade. Finds
  * whose it is and works their row out again, all in the background: the reply is not changed or slowed. Never throws.
  */
-export const refreshPayLandingAfterRead = (svc: Svc, table: 'income_documents' | 'borrower_statements' | 'pre_screenings', id: string): Promise<unknown> => {
+export const refreshPayLandingAfterRead = (
+   svc: Svc,
+   table: 'income_documents' | 'borrower_statements' | 'pre_screenings',
+   id: string
+): Promise<unknown> => {
    const work = (async () => {
       try {
          const { data } = await svc.from(table).select('user_id').eq('id', id).maybeSingle();

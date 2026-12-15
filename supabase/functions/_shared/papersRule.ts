@@ -12,7 +12,10 @@ import { sendTelegramMessage } from './telegram.ts';
 /** telegram_bot_settings key. */
 export const PAPERS_RULE_KEY = 'papers_rule';
 /** On only when the setting says on. Pure. */
-export const papersRuleOn = (value: unknown): boolean => String(value ?? '').trim().toLowerCase() === 'on';
+export const papersRuleOn = (value: unknown): boolean =>
+   String(value ?? '')
+      .trim()
+      .toLowerCase() === 'on';
 
 export type PrescreenPapers = { on?: boolean; no_account?: boolean; missing?: string[]; asked?: boolean; asked_before?: boolean };
 

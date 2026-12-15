@@ -13,7 +13,10 @@ const sender = () => {
 };
 
 Deno.test('switch: only "on" is on', () => {
-   assertEquals([papersRuleOn('on'), papersRuleOn(' ON '), papersRuleOn('off'), papersRuleOn('maybe'), papersRuleOn(null), papersRuleOn(undefined)], [true, true, false, false, false, false]);
+   assertEquals(
+      [papersRuleOn('on'), papersRuleOn(' ON '), papersRuleOn('off'), papersRuleOn('maybe'), papersRuleOn(null), papersRuleOn(undefined)],
+      [true, true, false, false, false, false]
+   );
 });
 
 Deno.test('off: no call, no line, the auto ✅ goes on as today', async () => {
@@ -30,12 +33,23 @@ Deno.test('on, papers missing: stopped, one line naming them', async () => {
    const s = sender();
    assertEquals(await papersStopAutoGood(f.svc as never, 'ps', 'on', card, s.send), true);
    assertEquals(f.calls, ['papers_for_prescreen']);
-   assertEquals(s.sent, ['📄 Papers missing: One month of GCash or bank history · The bill. Not auto-approved. They got one link to send them. Your call: ✅ or ❌ on the card.']);
+   assertEquals(s.sent, [
+      '📄 Papers missing: One month of GCash or bank history · The bill. Not auto-approved. They got one link to send them. Your call: ✅ or ❌ on the card.'
+   ]);
 });
 
 Deno.test('on, asked before for this pre-screening: still stopped, no second line', async () => {
    const s = sender();
-   assertEquals(await papersStopAutoGood(fake({ on: true, missing: ['The bill'], asked: false, asked_before: true }).svc as never, 'ps', 'on', card, s.send), true);
+   assertEquals(
+      await papersStopAutoGood(
+         fake({ on: true, missing: ['The bill'], asked: false, asked_before: true }).svc as never,
+         'ps',
+         'on',
+         card,
+         s.send
+      ),
+      true
+   );
    assertEquals(s.sent.length, 0);
 });
 

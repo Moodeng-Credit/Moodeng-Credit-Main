@@ -14,6 +14,8 @@ import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/co
 // have this" + why; a question takes a written answer. Send stays off until every card is done.
 // Files go to the private proof-requests bucket under {token}/...; submit_proof_request() saves it and
 // pings the team. No automatic checks — the team reads it in Admin → People → Proof requests.
+// A link made by the papers rule (a loan request waits for papers, migration 20261215220000) says "One more thing",
+// that the request waits and is not rejected, and ticks the papers we already have (on_file).
 
 const MAX_FILES_PER_ITEM = 6;
 const MAX_BYTES = 10 * 1024 * 1024;
@@ -29,6 +31,9 @@ type Request = {
    ask_again: string | null;
    answers: ProofAnswers;
    file_counts: Record<string, number>;
+   /** Only on a link made by the papers rule. */
+   papers_rule?: boolean;
+   on_file?: string[];
 };
 type Picked = { key: string; item: string; file: File; preview: string | null; error: string | null };
 
@@ -194,13 +199,15 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    );
 
    const card = 'flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card';
+   const papers = request?.papers_rule === true;
+   const onFile = papers ? (request?.on_file ?? []) : [];
 
    return (
       <div className="min-h-screen bg-dv2-page">
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-28">
             <header className="flex h-16 items-end justify-center pb-1">
                <h1 className="text-[24px] font-semibold leading-[1.1] tracking-[-0.48px] text-[#594d65] dark:text-[#e6def2]">
-                  Finish your application
+                  {papers ? 'One more thing' : 'Finish your application'}
                </h1>
             </header>
 
@@ -222,11 +229,42 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
             {stage === 'open' && request ? (
                <>
                   <div className={card}>
-                     <ConnectHero
-                        image={CONNECT_HIPPOS.hello}
-                        title={`Hi${request.first_name ? ` ${request.first_name}` : ''}! One last step`}
-                        subtitle="Please send proof of what you told us on the call. It takes about 2 minutes."
-                     />
+                     {papers ? (
+                        <ConnectHero
+                           image={CONNECT_HIPPOS.hello}
+                           title={`Hi${request.first_name ? ` ${request.first_name}` : ''}!`}
+                           subtitle="Your request is waiting, not rejected."
+                        />
+                     ) : (
+                        <ConnectHero
+                           image={CONNECT_HIPPOS.hello}
+                           title={`Hi${request.first_name ? ` ${request.first_name}` : ''}! One last step`}
+                           subtitle="Please send proof of what you told us on the call. It takes about 2 minutes."
+                        />
+                     )}
+                     {papers ? (
+                        // FIL: native check
+                        <p className="-mt-2 text-center text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">
+                           Naghihintay ang request mo, hindi ito rejected.
+                        </p>
+                     ) : null}
+                     {onFile.length ? (
+                        <ul className="flex flex-col gap-2">
+                           {onFile.map((label) => (
+                              <li
+                                 className="flex items-center gap-2.5 text-[15px] font-semibold text-[#3b2f4a] dark:text-[#f5f0ff]"
+                                 key={label}
+                              >
+                                 <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#4aa256] text-white">
+                                    <Check aria-hidden="true" className="size-3.5" strokeWidth={3} />
+                                 </span>
+                                 <span className="min-w-0">
+                                    {label} <span className="font-normal text-[#2f8a3c]">· we have it</span>
+                                 </span>
+                              </li>
+                           ))}
+                        </ul>
+                     ) : null}
                      {request.ask_again ? (
                         <div className="rounded-[16px] bg-[#fff6e5] px-4 py-3 text-[15px] leading-[21px] text-[#6a4a12] dark:bg-[#33270f] dark:text-[#f3d9a4]">
                            <b>We still need:</b> {request.ask_again}
@@ -399,7 +437,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      </p>
                      {error ? <p className="text-[14px] font-semibold text-[#c0392b]">{error}</p> : null}
                      <PrimaryButton onClick={() => void send()}>
-                        {missing.length ? `Send (${missing.length} left)` : 'Send to the team'}
+                        {missing.length ? `Send (${missing.length} left)` : papers ? 'Send now' : 'Send to the team'}
                      </PrimaryButton>
                   </div>
                </>
