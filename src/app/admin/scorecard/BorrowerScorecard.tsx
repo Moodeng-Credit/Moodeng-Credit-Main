@@ -4,6 +4,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { Briefcase, Dices, Rocket } from 'lucide-react';
 
+import { buildEmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
+import { EmmaChecklistBlock } from '@/app/admin/scorecard/EmmaChecklistBlock';
 import { HouseholdBlock } from '@/app/admin/scorecard/HouseholdBlock';
 import { IncomeBlock } from '@/app/admin/scorecard/IncomeBlock';
 import { readMoneyAnswers } from '@/app/admin/scorecard/moneyAsks';
@@ -504,6 +506,23 @@ export default function BorrowerScorecard({
       }
    }, [loaded, ambitionOverride, jobTimeOverride]);
 
+   // Emma's list: on top, from the same reads. Built on its own so a surprise in it never hides the card (or the
+   // other way round); null = not loaded yet, or it could not be worked out.
+   const checklist = useMemo(() => {
+      // No dossier (the read failed): nothing to list, rather than 13 false "Missing".
+      if (!loaded?.dossier) return null;
+      try {
+         return buildEmmaChecklist({
+            dossier: loaded.dossier,
+            income: card && card !== 'failed' ? card.income : null,
+            evidenceRows: loaded.evidence?.rows ?? null,
+            jobTimeOverride
+         });
+      } catch {
+         return null;
+      }
+   }, [loaded, card, jobTimeOverride]);
+
    // Save the numbers once they have been still for SAVE_DELAY_MS. Never for another person's reads, a failed read
    // or a card that failed; never the same row twice. A failed save is silent: the stored numbers stay as they were.
    useEffect(() => {
@@ -522,6 +541,7 @@ export default function BorrowerScorecard({
 
    return (
       <section className="rounded-2xl border border-[#2a1453] bg-[#14062b] p-4 text-white" data-testid="borrower-scorecard" ref={ref}>
+         {checklist ? <EmmaChecklistBlock checklist={checklist} narrow={narrow} /> : null}
          {!card ? (
             <>
                <p className="text-base font-black">Scorecard</p>

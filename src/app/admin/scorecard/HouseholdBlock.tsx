@@ -1,7 +1,14 @@
-import { type HouseholdBudget, householdMoney, householdText, NEEDS_PER_PERSON_PHP } from '@/app/admin/scorecard/householdBudget';
+import {
+   costsTakenText,
+   type HouseholdBudget,
+   householdMoney,
+   householdText,
+   NEEDS_PER_PERSON_PHP
+} from '@/app/admin/scorecard/householdBudget';
 
-// The scorecard's household line: who lives on their money, what basics cost, what the pay leaves after that, what
-// they said on the "Your pay" card, and two flags for a person to ask about (nobody else on the money yet all of it
+// The scorecard's household line: who lives on their money, what basics cost, what the pay leaves after rent, bills
+// and debts and after basics (each amount taken off named; one never asked said so), what they said on the "Your pay"
+// card, and two flags for a person to ask about (nobody else on the money yet all of it
 // goes out; pay that leaves and nothing they named explains). Drawn from householdBudget.ts; display only.
 
 const LOAN_NAME = { sss: 'SSS', pagibig: 'Pag-IBIG', company: 'Company', coop: 'Co-op' } as const;
@@ -12,9 +19,15 @@ const LEFT_TEXT = {
    unsure: 'not sure how long is left'
 } as const;
 
+const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
 export function HouseholdBlock({ household: h }: { household: HouseholdBudget }) {
    const who = householdText(h);
    const left = h.leftAfterNeeds;
+   const taken = costsTakenText(h.costs);
+   const sent = h.sendsPhp > 0 ? `${householdMoney(h.sendsPhp)} sent to family and paluwagan` : null;
+   /** "less ₱3,000 rent, ₱1,200 water and electricity, ₱500 sent to family and paluwagan" */
+   const less = [taken, sent].filter(Boolean).join(', ');
    return (
       <div className="mt-3 border-t border-[#2a1453] pt-3" data-testid="scorecard-household">
          <p className="text-[11px] font-black uppercase tracking-wide text-[#a89bb8]">Household</p>
@@ -37,6 +50,26 @@ export function HouseholdBlock({ household: h }: { household: HouseholdBudget })
                   </span>
                </li>
             ) : null}
+            {h.payMonth != null ? (
+               <li data-testid="household-left-bills">
+                  <span className="font-black">Left after bills</span>{' '}
+                  {h.leftAfterBills != null ? (
+                     <span className={h.leftAfterBills <= 0 ? 'font-black text-amber-500' : 'text-[#cfc6dd]'}>
+                        {h.leftAfterBills <= 0
+                           ? `Nothing (short by ${householdMoney(-h.leftAfterBills)})`
+                           : householdMoney(h.leftAfterBills)}
+                     </span>
+                  ) : (
+                     <span className="font-bold text-amber-500">{capital(h.notAsked ?? 'rent and bills')} not asked yet</span>
+                  )}
+                  <span className="text-[#8c7fa3]">
+                     {' '}
+                     · from {householdMoney(h.payMonth)} pay after deductions a month
+                     {h.payFrom === 'said' ? ' (as they said, no payslip)' : ''}
+                     {less ? `, less ${less}` : ''}
+                  </span>
+               </li>
+            ) : null}
             {left != null && h.payMonth != null ? (
                <li data-testid="household-left">
                   <span className="font-black">Left after basics</span>{' '}
@@ -47,7 +80,8 @@ export function HouseholdBlock({ household: h }: { household: HouseholdBudget })
                      {' '}
                      · from {householdMoney(h.payMonth)} pay after deductions a month
                      {h.payFrom === 'said' ? ' (as they said, no payslip)' : ''}
-                     {h.sendsPhp > 0 ? `, less ${householdMoney(h.sendsPhp)} sent to family and paluwagan` : ''}, before rent and bills
+                     {less ? `, less ${less}` : ''}
+                     {h.notAsked ? `, before ${h.notAsked} (not asked yet)` : ''}
                   </span>
                </li>
             ) : null}

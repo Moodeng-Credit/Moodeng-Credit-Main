@@ -1,12 +1,6 @@
 import { getLoanPastDueAt } from '@/utils/loanOverdue';
 
-import {
-   approvedByBackfill,
-   deciderText,
-   nextPart,
-   rejectedAt,
-   rejectReasonText
-} from '@/app/admin/user/personFacts';
+import { approvedByBackfill, deciderText, nextPart, rejectedAt, rejectReasonText } from '@/app/admin/user/personFacts';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // One person's whole account for Admin → Users → click a name (UserDossierPage). The data comes from
@@ -104,6 +98,13 @@ export interface DossierUser {
    /** The "Your pay" card (20261214190000), read with payAnswersFrom. Missing on an older server. */
    pay_answers?: unknown;
    pay_answers_at?: string | null;
+   /**
+    * "Your money now" (20261215205000): {from: 'loan' | 'sign_up', at, same, answers, sign_up, sign_up_at}, read by
+    * emmaChecklist.ts. Missing on an older server; null = never answered.
+    */
+   loan_checkin?: unknown;
+   /** The papers on Emma's list: {history, history_days, pay_paper, income_kind, bill, landing}. Missing on an older server. */
+   screening_papers?: unknown;
    household_pledge_at?: string | null;
    household_declared?: boolean | null;
    household_declared_who?: string | null;
