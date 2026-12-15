@@ -3621,6 +3621,8 @@ export interface AdminProofRequest {
       lines: string[];
       worry: 'none' | 'some' | 'serious';
       at?: string;
+      /** The backup AI's name when it wrote this read; not set = Gemini. */
+      by?: string;
       /** The sums and the payday match, worked out by code (edge proofChecks.ts), not by the AI. */
       checks?: Array<{ tone: 'good' | 'warn' | 'note'; text: string; ask?: string }>;
    } | null;

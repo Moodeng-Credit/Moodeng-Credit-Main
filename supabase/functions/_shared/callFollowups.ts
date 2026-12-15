@@ -1,4 +1,5 @@
 import { withToday } from './aiToday.ts';
+import { type AiPart, askBackup, BACKUP_NAME, backupKey, errorStatus } from './backupReader.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { deepWithoutPasswords, withoutPasswords } from './pdfPasswordShape.ts';
@@ -169,11 +170,9 @@ const lean = (value: unknown): unknown => {
    return typeof value === 'string' && value.length > 1200 ? `${value.slice(0, 1200)}…` : value;
 };
 
-type GeminiPart = { text: string } | { inlineData: { mimeType: string; data: string } };
-
 const BUSY_WAITS_MS = [4_000, 12_000];
-/** until = when the whole job must be done (ms): no try starts or lasts past it. */
-const askGemini = async (svc: SupabaseClient, system: string, parts: GeminiPart[], timeoutMs: number, maxTokens: number, until: number) => {
+/** until = when the whole job must be done (ms): no try starts or lasts past it. once = no second try: the backup is next. */
+const askGemini = async (svc: SupabaseClient, system: string, parts: AiPart[], timeoutMs: number, maxTokens: number, until: number, once = false) => {
    const { data: key } = await svc.rpc('gemini_api_key');
    if (typeof key !== 'string' || !key) throw new Error('no Gemini key');
    const body = JSON.stringify({
@@ -190,16 +189,72 @@ const askGemini = async (svc: SupabaseClient, system: string, parts: GeminiPart[
       });
    let res = await ask();
    // "Overloaded" passes in seconds: wait and ask again, twice.
-   for (const wait of BUSY_WAITS_MS) {
+   for (const wait of once ? [] : BUSY_WAITS_MS) {
       if (res.status !== 503 || Date.now() + wait + 10_000 > until) break;
       await res.body?.cancel().catch(() => undefined);
       await new Promise((r) => setTimeout(r, wait));
       res = await ask();
    }
-   if (!res.ok) throw new Error(`Gemini ${res.status}`);
+   if (!res.ok) {
+      // Google answers a dead key with 400 too, the same number as for a file it can't open.
+      const deadKey = res.status === 400 && /api key/i.test(await res.text().catch(() => ''));
+      throw Object.assign(new Error(`Gemini ${res.status}`), { status: deadKey ? 401 : res.status });
+   }
    const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
    const out = (json.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
+   if (!out && once) throw new Error('Gemini gave an empty answer');
    return JSON.parse(out || '{}') as unknown;
+};
+
+/** The AIs of one job. key null = no backup set up: Gemini alone, as before. */
+type Readers = { key: string | null; only: boolean; geminiDown: boolean; backupDown: boolean; last: 'gemini' | 'backup' };
+const readersFor = async (svc: SupabaseClient, backupOnly = false): Promise<Readers> => ({
+   key: await backupKey(svc),
+   only: backupOnly,
+   geminiDown: backupOnly,
+   backupDown: false,
+   last: 'gemini'
+});
+
+/** Of the time a step has, what Gemini gets when there is a backup; the rest is the backup's. */
+const GEMINI_SHARE = 0.45;
+const errText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** Gemini, or the backup when Gemini can't answer. Once one of them failed, the rest of this job goes to the other. */
+const askAi = async (svc: SupabaseClient, ai: Readers, system: string, parts: AiPart[], timeoutMs: number, maxTokens: number, until: number): Promise<unknown> => {
+   const gemini = async (ms: number, once: boolean) => {
+      const out = await askGemini(svc, system, parts, ms, maxTokens, until, once);
+      ai.last = 'gemini';
+      return out;
+   };
+   if (!ai.key) {
+      if (ai.only) throw new Error('no backup key');
+      return gemini(timeoutMs, false);
+   }
+   if (ai.backupDown) return gemini(timeoutMs, false);
+   if (!ai.geminiDown) {
+      try {
+         return await gemini(Math.min(timeoutMs, (until - Date.now()) * GEMINI_SHARE), true);
+      } catch (err) {
+         // 400 = a file it can't open. That is not Gemini being down: the caller asks again without the PDFs.
+         if (errorStatus(err) === 400) throw err;
+         ai.geminiDown = true;
+         console.warn(`call followups: ${errText(err)}, the backup reads it`);
+      }
+   }
+   try {
+      const out = await askBackup(ai.key, system, parts, maxTokens, until);
+      ai.last = 'backup';
+      return out;
+   } catch (err) {
+      if (ai.only || errorStatus(err) === 400) throw err;
+      console.error(`call followups: backup failed too (${errText(err)})`);
+      // Only an answer like "no credit" says it won't work for the rest of this job. Running out of time doesn't.
+      if (errorStatus(err) != null) ai.backupDown = true;
+      // Out of credit or a file it can't open takes no time: Gemini may be back by now.
+      if (until - Date.now() < 10_000) throw err;
+      return gemini(timeoutMs, false);
+   }
 };
 
 /** Done on the call sheet: what to ask them for. notes/redFlags = what is on screen right now. */
@@ -252,7 +307,7 @@ export const pickCallFollowups = async (
 
    let picks: AiPicks | null = null;
    try {
-      picks = toAiPicks(await askGemini(svc, pickSystem(definitions), [{ text: sections }], 25_000, 1500, Date.now() + 35_000));
+      picks = toAiPicks(await askAi(svc, await readersFor(svc), pickSystem(definitions), [{ text: sections }], 25_000, 1500, Date.now() + 35_000));
    } catch (err) {
       console.error('call followups: AI pick failed, only the bank statement + ask: lines', err instanceof Error ? err.message : err);
    }
@@ -263,7 +318,8 @@ export const pickCallFollowups = async (
 // ── The answers came back ────────────────────────────────────────────────────────────────────────
 
 /** checks = the sums and the payday match, worked out by code from the numbers the AI copied (proofChecks.ts). */
-export type FollowupRead = { lines: string[]; worry: 'none' | 'some' | 'serious'; checks?: ProofCheck[] };
+/** by = the backup AI's name when it wrote this read; not set = Gemini. */
+export type FollowupRead = { lines: string[]; worry: 'none' | 'some' | 'serious'; checks?: ProofCheck[]; by?: string };
 
 /** The AI's raw JSON → at most 6 short lines + a worry level. Pure. */
 export const toFollowupRead = (raw: unknown): (FollowupRead & { why?: string[] }) | null => {
@@ -387,6 +443,7 @@ export type FollowupFile = { item: string; path: string; name: string; mime: str
  */
 const checkPapers = async (
    svc: SupabaseClient,
+   ai: Readers,
    files: Array<{ item: string; label: string; name: string; mime: string; bytes: Uint8Array }>,
    opts: {
       /** When everything must be done (ms). */
@@ -401,10 +458,11 @@ const checkPapers = async (
    if (!files.length || !opts.histories) return [];
    const copy = async (some: typeof files) =>
       toCopiedPapers(
-         await askGemini(
+         await askAi(
             svc,
+            ai,
             COPY_PROMPT,
-            some.flatMap((f, i): GeminiPart[] => [{ text: `File ${i + 1} (asked for: "${f.label}"):` }, { inlineData: { mimeType: f.mime, data: toBase64(f.bytes) } }]),
+            some.flatMap((f, i): AiPart[] => [{ text: `File ${i + 1} (asked for: "${f.label}"):` }, { inlineData: { mimeType: f.mime, data: toBase64(f.bytes) } }]),
             60_000,
             16_000,
             opts.until
@@ -460,17 +518,20 @@ export const readCallFollowupAnswers = async (
       theirName?: () => Promise<string | null>;
       /** How long the whole read may take (ms). */
       forMs?: number;
+      /** Skip Gemini, to test the backup. */
+      backupOnly?: boolean;
    } = {}
 ): Promise<FollowupRead | null> => {
    if (!row.items?.length) return null;
    // The function is stopped at about 400 s: give up before that, so the team is told it couldn't be read.
    const forMs = opts.forMs ?? 300_000;
    const until = Date.now() + forMs;
-   const [{ data: sheet }, { data: user }, definitions] = await Promise.all([
+   const [{ data: sheet }, { data: user }, definitions, ai] = await Promise.all([
       svc.from('call_screenings').select('notes, answers').eq('user_id', row.user_id).order('updated_at', { ascending: false }).limit(1).maybeSingle(),
       svc.from('users').select('display_name, profession, monthly_income, income_description').eq('id', row.user_id).maybeSingle(),
       // The income_definitions setting (incomeDefinitions.ts).
-      loadIncomeDefinitions(svc)
+      loadIncomeDefinitions(svc),
+      readersFor(svc, opts.backupOnly)
    ]);
    const readSystem = followupReadSystem(definitions);
    const answers = row.answers ?? {};
@@ -516,15 +577,16 @@ export const readCallFollowupAnswers = async (
       }
    }
    const lockedLine = locked.length && opts.stillLocked ? await opts.stillLocked(locked).catch(() => '') : '';
-   const checks = await checkPapers(svc, files, { ...opts, until: until - forMs * 0.45, saidOn: (item) => answers[item]?.text ?? null });
+   const checks = await checkPapers(svc, ai, files, { ...opts, until: until - forMs * 0.45, saidOn: (item) => answers[item]?.text ?? null });
    const worse = !!lockedLine || checks.some((c) => c.tone === 'warn');
    const withLocked = (read: FollowupRead): FollowupRead => ({
       ...read,
       ...(worse && read.worry === 'none' ? { worry: 'some' as const } : {}),
       ...(lockedLine ? { lines: [...read.lines.slice(0, 6), lockedLine] } : {}),
-      ...(checks.length ? { checks } : {})
+      ...(checks.length ? { checks } : {}),
+      ...(ai.last === 'backup' ? { by: BACKUP_NAME } : {})
    });
-   const partsFor = (sent: typeof files, alsoNotSent: string[]): GeminiPart[] => [
+   const partsFor = (sent: typeof files, alsoNotSent: string[]): AiPart[] => [
       {
          text: [
             `WHAT THEY TOLD US: ${JSON.stringify(deepWithoutPasswords(lean(user ?? {})))}`,
@@ -544,13 +606,13 @@ export const readCallFollowupAnswers = async (
             .filter(Boolean)
             .join('\n')
       },
-      ...sent.flatMap((f): GeminiPart[] => [
+      ...sent.flatMap((f): AiPart[] => [
          { text: `File "${f.name}" for "${f.label}":` },
          { inlineData: { mimeType: f.mime, data: toBase64(f.bytes) } }
       ])
    ];
    try {
-      const read = toFollowupRead(await askGemini(svc, readSystem, partsFor(files, notSent), 90_000, 3000, until - forMs * 0.13));
+      const read = toFollowupRead(await askAi(svc, ai, readSystem, partsFor(files, notSent), 90_000, 3000, until - forMs * 0.13));
       return read ? withLocked(billNameIsNotSerious(gameTopUpsAloneAreNoWorry(read))) : null;
    } catch (err) {
       console.error('call followups: AI read failed', err instanceof Error ? err.message : err);
@@ -560,8 +622,9 @@ export const readCallFollowupAnswers = async (
    if (!pdfs.length) return null;
    try {
       const read = toFollowupRead(
-         await askGemini(
+         await askAi(
             svc,
+            ai,
             readSystem,
             partsFor(
                files.filter((f) => f.mime !== 'application/pdf'),

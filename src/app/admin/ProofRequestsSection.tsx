@@ -154,7 +154,7 @@ function RequestCard({
                   <div className="mt-2 rounded-xl bg-[#2a1453] p-2.5">
                      <p className="text-sm font-black text-white">
                         {r.ai_read.worry === 'serious' ? '🔴' : r.ai_read.worry === 'some' ? '🟡' : '🟢'} AI read of what they sent · not a
-                        decision
+                        decision{r.ai_read.by ? ` · read by ${r.ai_read.by}, our backup AI` : ''}
                      </p>
                      {r.ai_read.checks?.length ? (
                         <div className="mt-1.5 mb-2 rounded-lg bg-white/10 p-2">
