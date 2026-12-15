@@ -40,8 +40,24 @@ const oneRepeatDropped = (doc: Extracted): boolean => {
    return Math.abs(gap) > 1 && doc.transactions.some((t) => Math.abs(t.amount - gap) < 0.02);
 };
 
-/** The document's flags, risk and score with its sums checked by today's rules; null when nothing changes. Pure. */
-export const freshMath = (row: SavedDoc): FreshMath | null => {
+/**
+ * The same payslip (same gross and same deductions) read again in another send, and adding up there: the first read's
+ * net pay was a misread digit, so its sum says nothing about the paper. Pure.
+ */
+const readRightElsewhere = (row: SavedDoc, all: SavedDoc[]): boolean => {
+   const p = row.extracted?.payslip;
+   if (p?.gross_pay == null || p.total_deductions == null) return false;
+   return all.some((o) => {
+      const q = o === row ? null : o.extracted?.payslip;
+      return !!q && q.gross_pay === p.gross_pay && q.total_deductions === p.total_deductions && payslipAddsUp(reconcilePayslip(q)) === true;
+   });
+};
+
+/**
+ * The document's flags, risk and score with its sums checked by today's rules; null when nothing changes. all = the
+ * person's other documents, to spot the same payslip read right another time. Pure.
+ */
+export const freshMath = (row: SavedDoc, all: SavedDoc[] = []): FreshMath | null => {
    const saved = Array.isArray(row.flags) ? row.flags : [];
    const doc = row.extracted;
    if (!doc || !row.metrics || !Array.isArray(doc.transactions) || !saved.some((f) => MATH.has(f.code))) return null;
@@ -62,6 +78,8 @@ export const freshMath = (row: SavedDoc): FreshMath | null => {
    const slip = saved.find((f) => f.code === 'payslip_math');
    if (slip && payslipAddsUp(payslip) !== true && !math.some((f) => f.code === 'payslip_math')) math.push(slip);
 
+   if (math.some((f) => f.code === 'payslip_math') && readRightElsewhere(row, all)) math = math.filter((f) => f.code !== 'payslip_math');
+
    const codes = (flags: Flag[]) => flags.filter((f) => MATH.has(f.code)).map((f) => `${f.code}:${f.severity}`).sort().join();
    if (codes(saved) === codes(math)) return null;
    const flags = [...math, ...saved.filter((f) => !MATH.has(f.code))];
@@ -80,7 +98,7 @@ export const withFreshMath = (docs: InputDoc[], rows: SavedDoc[]): InputDoc[] =>
    if (!same) return docs;
    return docs.map((d, i) => {
       const sent = { ...d, sent_as: isPhoto(rows[i].files) ? 'photo' : 'pdf' };
-      const fresh = freshMath(rows[i]);
+      const fresh = freshMath(rows[i], rows);
       if (!fresh) return sent;
       const { note: _old, score: _score, flags: _flags, ...rest } = sent as InputDoc;
       return { ...rest, risk: fresh.risk, ...(fresh.score == null ? {} : { score: fresh.score }), ...(fresh.flags.length ? { flags: fresh.flags.map((f) => f.code) } : {}) };
