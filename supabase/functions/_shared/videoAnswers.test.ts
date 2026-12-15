@@ -1,0 +1,225 @@
+// The surprise video questions on the server: who may do what, in which order, and what happens when things fail.
+// Everyone here is made up.
+import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+
+import { type AnswerRow, clipPathOk, type ClipRead, handleVideoQuestions, type SetRow, teamCardText, toClipRead, type VideoDeps } from './videoAnswers.ts';
+
+const USER = '11111111-1111-4111-8111-111111111111';
+const OTHER = '22222222-2222-4222-8222-222222222222';
+const SET = '33333333-3333-4333-8333-333333333333';
+const READ: ClipRead = {
+   answers: true,
+   transcript: 'Galing sa kapatid ko',
+   english: 'From my brother',
+   fit: 'fits',
+   why: 'The paper shows a person, they say their brother.',
+   person_visible: true,
+   one_person: true,
+   reading: false,
+   prompted: false
+};
+
+const world = (over: Partial<VideoDeps> = {}) => {
+   const set: SetRow = { id: SET, user_id: USER, context: 'loan', status: 'open', team_card: null };
+   const rows: AnswerRow[] = [];
+   const cards: Array<{ text: string; edit: boolean }> = [];
+   const jobs: Array<Promise<unknown>> = [];
+   const files = new Set<string>();
+   let clock = Date.parse('2026-12-16T05:00:00Z');
+   let on = true;
+   const deps: VideoDeps = {
+      facts: () => Promise.resolve({ docs: [], pre: null }),
+      open: (_u, context, questions) => {
+         if (!on || set.status !== 'open') return Promise.resolve(null);
+         set.context = context;
+         if (!rows.length)
+            questions.forEach((q, i) =>
+               rows.push({
+                  set_id: SET, n: i + 1, kind: q.kind, text_en: q.text.en, text_fil: q.text.fil, paper: q.paper, shown_at: null, shown_count: 0,
+                  via: null, path: null, seconds: null, typed: null, saved_at: null, read: null, read_error: null
+               })
+            );
+         return Promise.resolve(SET);
+      },
+      set: (id) => Promise.resolve(id === SET ? { ...set } : null),
+      answers: () => Promise.resolve(rows.map((r) => ({ ...r }))),
+      patchAnswer: (_s, n, patch) => {
+         Object.assign(rows[n - 1], patch);
+         return Promise.resolve(true);
+      },
+      finish: () => {
+         if (set.status !== 'open') return Promise.resolve(false);
+         set.status = 'sent';
+         return Promise.resolve(true);
+      },
+      saveCard: (_s, card) => {
+         set.team_card = card;
+         return Promise.resolve();
+      },
+      exists: (path) => Promise.resolve(files.has(path)),
+      readClip: () => Promise.resolve(READ),
+      person: () => Promise.resolve({ name: 'Te Ster', username: 'tester', job: 'Cook' }),
+      card: (text, _u, msg) => {
+         cards.push({ text, edit: Boolean(msg) });
+         return Promise.resolve(msg ?? { chat: '-1', msg: 7 });
+      },
+      isAdmin: (u) => Promise.resolve(u === OTHER),
+      background: (w) => {
+         jobs.push(w);
+      },
+      now: () => (clock += 1000),
+      id: () => 'seed',
+      ...over
+   };
+   const call = (kind: string, body: Record<string, unknown> = {}, user = USER) => handleVideoQuestions(deps, user, { kind, ...body });
+   const clip = (n: number) => {
+      const path = `${USER}/${SET}/${n}-abc.mp4`;
+      files.add(path);
+      return path;
+   };
+   const answer = async (n: number, body: Record<string, unknown> = {}) => {
+      await call('video_q_show', { set: SET, n });
+      return call('video_q_save', { set: SET, n, path: clip(n), via: 'page', seconds: 20, voiced: 11.2, ...body });
+   };
+   return { deps, set, rows, cards, call, clip, answer, wait: () => Promise.all(jobs), off: () => (on = false), later: (ms: number) => (clock += ms) };
+};
+
+Deno.test('start to finish: three answers, one card at once, the same card again with the notes', async () => {
+   const w = world();
+   assertEquals(await w.call('video_q_start', { context: 'new' }), { ok: true, on: true, set: SET, total: 3, next: 1 });
+   assertEquals(w.set.context, 'new');
+   assertEquals(await w.answer(1), { ok: true, done: false, next: 2 });
+   assertEquals(await w.answer(2), { ok: true, done: false, next: 3 });
+   assertEquals(await w.answer(3), { ok: true, done: true });
+   await w.wait();
+   assertEquals(w.set.status, 'sent');
+   assertEquals(w.cards.map((c) => c.edit), [false, true]);
+   assert(w.cards[0].text.includes('still writing down'));
+   assert(w.cards[1].text.includes('“From my brother”'));
+   assert(w.cards[1].text.includes('✅ The paper shows a person'));
+   assert(w.cards[1].text.includes('Watch the clips and decide'));
+   assertEquals(w.set.team_card, { chat: '-1', msg: 7 });
+   // Coming back later: nothing to ask, nothing sent twice.
+   assertEquals(await w.call('video_q_start'), { ok: true, on: false });
+   assertEquals(w.cards.length, 2);
+});
+
+Deno.test('nothing on the phone says what the question is before it is shown, or what the paper says ever', async () => {
+   const w = world();
+   const start = JSON.stringify(await w.call('video_q_start'));
+   const shown = JSON.stringify(await w.call('video_q_show', { set: SET, n: 1 }));
+   const saved = JSON.stringify(await w.call('video_q_save', { set: SET, n: 1, path: w.clip(1) }));
+   for (const r of w.rows) {
+      assert(!start.includes(r.text_en) && !saved.includes(r.text_en));
+      for (const reply of [start, shown, saved]) assert(!reply.includes(r.paper));
+   }
+   assert(shown.includes(w.rows[0].text_en) && !shown.includes(w.rows[1].text_en));
+});
+
+Deno.test('only the question they are on, only their own set, only after it was shown', async () => {
+   const w = world();
+   await w.call('video_q_start');
+   assertEquals(await w.call('video_q_show', { set: SET, n: 2 }), { ok: false, error: 'not_this_one' });
+   assertEquals(await w.call('video_q_show', { set: SET, n: 1 }, OTHER), { ok: false, error: 'not_open' });
+   assertEquals(await w.call('video_q_show', { set: 'x', n: 1 }), { ok: false, error: 'not_open' });
+   assertEquals(await w.call('video_q_save', { set: SET, n: 1, path: w.clip(1) }), { ok: false, error: 'not_shown' });
+   await w.call('video_q_show', { set: SET, n: 1 });
+   assertEquals(await w.call('video_q_save', { set: SET, n: 1, path: w.clip(1) }, OTHER), { ok: false, error: 'not_open' });
+   assertEquals(await w.call('video_q_save', { set: SET, n: 1, path: `${OTHER}/${SET}/1-abc.mp4` }), { ok: false, error: 'bad_path' });
+   assertEquals(await w.call('video_q_save', { set: SET, n: 1, path: `${USER}/${SET}/1-never-uploaded.mp4` }), { ok: false, error: 'no_file' });
+   assertEquals(await w.call('video_q_save', { set: SET, n: 1, typed: 'short' }), { ok: false, error: 'too_short' });
+   assertEquals(w.rows[0].saved_at, null);
+});
+
+Deno.test('paths', () => {
+   const ok = (p: unknown, n = 1) => clipPathOk(USER, SET, n, p);
+   assert(ok(`${USER}/${SET}/1-a.webm`));
+   for (const p of [`${USER}/${SET}/2-a.webm`, `${USER}/${SET}/1-../../x.mp4`, `${USER}/${SET}/1-a.pdf`, null, 5, '']) assert(!ok(p));
+});
+
+Deno.test('a second tap or a resend keeps the first answer and moves on', async () => {
+   const w = world();
+   await w.call('video_q_start');
+   await w.answer(1);
+   const first = w.rows[0].path;
+   assertEquals(await w.call('video_q_save', { set: SET, n: 1, typed: 'Something else entirely' }), { ok: true, done: false, next: 2 });
+   assertEquals(w.rows[0].path, first);
+   assertEquals(w.rows[0].typed, null);
+});
+
+Deno.test('the AI down: the team still gets the card, told to watch; asking again fills it in', async () => {
+   let down = true;
+   const w = world({ readClip: () => (down ? Promise.reject(new Error('no_key')) : Promise.resolve(READ)) });
+   await w.call('video_q_start');
+   for (const n of [1, 2, 3]) await w.answer(n);
+   await w.wait();
+   assertEquals(w.cards.length, 2);
+   assert(w.cards[1].text.includes('could not read this clip'));
+   assertEquals(w.rows[2].read_error, 'no_key');
+   // Not for a borrower, only for the team.
+   assertEquals(await w.call('video_q_reread', { set: SET }), { ok: false, error: 'not_allowed' });
+   down = false;
+   assertEquals(await w.call('video_q_reread', { set: SET }, OTHER), { ok: true });
+   await w.wait();
+   assert(w.rows.every((r) => r.read && !r.read_error));
+   assert(w.cards[2].edit && w.cards[2].text.includes('From my brother'));
+});
+
+Deno.test('Telegram down: the borrower is done all the same, and the notes are kept', async () => {
+   const w = world({ card: () => Promise.reject(new Error('telegram')) });
+   await w.call('video_q_start');
+   for (const n of [1, 2]) await w.answer(n);
+   assertEquals(await w.answer(3), { ok: true, done: true });
+   await w.wait();
+   assertEquals(w.set.status, 'sent');
+   assert(w.rows.every((r) => r.read));
+});
+
+Deno.test('the last reply died before it could finish: the next start finishes it', async () => {
+   const w = world();
+   await w.call('video_q_start');
+   for (const n of [1, 2]) await w.answer(n);
+   Object.assign(w.rows[2], { shown_at: '2026-12-16T05:00:00Z', via: 'typed', typed: 'My salary on the 30th', saved_at: '2026-12-16T05:01:00Z' });
+   assertEquals(await w.call('video_q_start'), { ok: true, on: false });
+   await w.wait();
+   assertEquals(w.set.status, 'sent');
+   assertEquals(w.cards.length, 2);
+});
+
+Deno.test('switched off, or the database failing: the phone carries on', async () => {
+   const w = world();
+   w.off();
+   assertEquals(await w.call('video_q_start'), { ok: true, on: false });
+   const broken = world({ facts: () => Promise.reject(new Error('db')) });
+   assertEquals(await broken.call('video_q_start'), { ok: false, error: 'failed' });
+});
+
+Deno.test('what the team is told besides the answer', async () => {
+   const w = world();
+   await w.call('video_q_start');
+   await w.call('video_q_show', { set: SET, n: 1 });
+   await w.call('video_q_show', { set: SET, n: 1 });
+   w.later(8 * 60_000);
+   await w.answer(1);
+   await w.answer(2, { via: 'camera' });
+   await w.call('video_q_show', { set: SET, n: 3 });
+   await w.call('video_q_save', { set: SET, n: 3, typed: 'My salary comes on the 30th' });
+   await w.wait();
+   const text = teamCardText({ name: 'Te Ster', username: null, context: 'new', answers: w.rows, reading: false });
+   assert(text.includes('started recording 3 times'));
+   assert(text.includes('sent 8 minutes after seeing the question'));
+   assert(text.includes('camera app'));
+   assert(text.includes('typed, no video'));
+   assert(text.includes('“My salary comes on the 30th”'));
+   assert(!/reject|fraud|liar|suspicious/i.test(text));
+});
+
+Deno.test('the model reply is checked: junk is no read, no answer is never "different"', () => {
+   for (const junk of [null, 'x', [], {}, { answers: 'yes' }]) assertEquals(toClipRead(junk), null);
+   const none = toClipRead({ answers: false, english: 'I do not know', fit: 'differs', why: 'x' });
+   assertEquals(none?.fit, 'cant_tell');
+   const ok = toClipRead({ ...READ, fit: 'differs', why: 'w'.repeat(500), extra: 1 });
+   assertEquals(ok?.fit, 'differs');
+   assertEquals(ok?.why.length, 240);
+   assertEquals(toClipRead({ ...READ, fit: 'approve' })?.fit, 'cant_tell');
+});

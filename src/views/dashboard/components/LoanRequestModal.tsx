@@ -55,6 +55,7 @@ import { useMyPapersAtOpen } from '@/hooks/useMyPapers';
 import type { LoanFlow } from '@/hooks/useLoanFlow';
 import { saveMyPayday, usePaydayDue } from '@/hooks/usePaydayDue';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
+import { useVideoQuestions } from '@/hooks/useVideoQuestions';
 
 import { onlyEmailReaches, type ReminderReach, requestContactSteps } from '@/config/contactVerification';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
@@ -140,6 +141,7 @@ import ConnectStep, { LoanAccessPendingCard, LoanAccessRejectedCard } from '@/vi
 import ContactsStep from '@/views/dashboard/components/ContactsStep';
 import IncomeAskStep from '@/views/dashboard/components/IncomeAskStep';
 import PapersStep from '@/views/dashboard/components/PapersStep';
+import VideoAnswersStep from '@/views/dashboard/components/VideoAnswersStep';
 import PaydayPicker from '@/views/dashboard/components/PaydayPicker';
 import JobStep from '@/views/dashboard/components/JobStep';
 import SickStep from '@/views/dashboard/components/SickStep';
@@ -1856,6 +1858,11 @@ export default function LoanRequestModal({
    // One send past the papers check (set right before the handler runs again); each tap checks afresh.
    const papersPassRef = useRef(false);
    const papersCheckingRef = useRef(false);
+   // Surprise video questions (video_questions, 2026-12-16): three short answers on camera about their own papers,
+   // the last thing before the request goes out. Off, done, or the check failing = the form as before.
+   const videoQuestions = useVideoQuestions(isOpen && !isIdLoan ? user?.id : null);
+   const [showVideoAnswers, setShowVideoAnswers] = useState(false);
+   const videoAnswersDoneRef = useRef(false);
    // The latest check said the rule is on for them: no IncomeAskStep invitation at the send.
    const papersRuleOnRef = useRef(false);
    // $60 and up: Instagram / TikTok as more ways to reach them (asked once; "I don't use these" is saved too).
@@ -2282,6 +2289,7 @@ export default function LoanRequestModal({
                   setPapersStep(res);
                }
             });
+            videoAnswersDoneRef.current = false;
          }
          return;
       }
@@ -2298,6 +2306,8 @@ export default function LoanRequestModal({
       setPapersStep(null);
       papersPassRef.current = false;
       papersRuleOnRef.current = false;
+      setShowVideoAnswers(false);
+      videoAnswersDoneRef.current = false;
       setFrontStepDone(false);
       setTermErrors({});
       setBorrowerContext(emptyBorrowerContext);
@@ -2410,7 +2420,8 @@ export default function LoanRequestModal({
             contactsStepDone,
             videoCallStepDone,
             borrowerContextPromptSeen,
-            showPapersStep: papersStep !== null
+            // The video questions come after the papers: the same draft rule (kept for the day, nothing sent by itself).
+            showPapersStep: papersStep !== null || showVideoAnswers
          },
          referral: appliedReferral,
          borrowerContext,
@@ -2444,6 +2455,7 @@ export default function LoanRequestModal({
       videoCallStepDone,
       borrowerContextPromptSeen,
       papersStep,
+      showVideoAnswers,
       appliedReferral,
       borrowerContext,
       borrowerProfileName
@@ -3235,6 +3247,16 @@ export default function LoanRequestModal({
          return;
       }
 
+      // Surprise video questions: last, so they are asked about the papers just sent, and the request goes out right after.
+      if (videoQuestions.due && !videoAnswersDoneRef.current) {
+         event.preventDefault();
+         setShowBorrowerContextStep(false);
+         setShowContactsStep(false);
+         setShowVideoCallStep(false);
+         setShowVideoAnswers(true);
+         return;
+      }
+
       // The bio answers ride along whenever the bio was completed in this flow — the contacts and
       // video-call steps come after it, so by submit time the bio step is no longer on screen.
       handleSubmit(event, showBorrowerContextStep || borrowerContextPromptSeen ? borrowerContext : undefined);
@@ -3624,7 +3646,7 @@ export default function LoanRequestModal({
                onPointerCancel={endDismissGesture}
             >
                <div className="flex min-w-0 items-center gap-md-1 pr-3">
-                  {papersStep ? (
+                  {papersStep || showVideoAnswers ? (
                      <h2 className="sr-only">Before you send</h2>
                   ) : showPaydayFirst &&
                   !shouldShowReferralStep &&
@@ -3878,6 +3900,22 @@ export default function LoanRequestModal({
                            submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>)
                         );
                      });
+                  }}
+               />
+            ) : showVideoAnswers ? (
+               <VideoAnswersStep
+                  context="loan"
+                  language={reasonLocale === 'fil' ? 'fil' : 'en'}
+                  onBack={() => setShowVideoAnswers(false)}
+                  onDone={(answered) => {
+                     videoAnswersDoneRef.current = true;
+                     if (answered) videoQuestions.markDone();
+                     setShowVideoAnswers(false);
+                     // The papers were already checked on the way here.
+                     papersPassRef.current = true;
+                     window.requestAnimationFrame(() =>
+                        submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>)
+                     );
                   }}
                />
             ) : showIncomeAsk ? (
