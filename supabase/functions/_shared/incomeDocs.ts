@@ -1585,6 +1585,28 @@ export const pickRecheckedPayslip = (first: Payslip, again: Nullable<Payslip>): 
    return { ...first, rechecked: true };
 };
 
+/** The same amount but for one digit (52,288.64 / 52,388.64): what a misread photo looks like. Pure. */
+export const oneDigitOff = (a: Nullable<number>, b: Nullable<number>): boolean => {
+   if (a == null || b == null) return false;
+   const [x, y] = [a.toFixed(2), b.toFixed(2)];
+   return x.length === y.length && [...x].filter((c, i) => c !== y[i]).length === 1;
+};
+
+/**
+ * The recheck adds up but reads another net pay, one digit off the first: worth a third read. Pure.
+ */
+export const maybeMisreadNet = (first: Payslip, again: Nullable<Payslip>): boolean =>
+   !!again && payslipAddsUp(again) === true && oneDigitOff(first.net_pay, again.net_pay);
+
+/**
+ * The third read settles it (2026-12-15: a photo's net pay came back one digit wrong in 2 of 7 reads). It is a
+ * plain read, not told that anything was wrong, so it can't have fixed the net pay to make the sum work. Only when
+ * it adds up by itself with the recheck's gross and net pay was the first read a misread. An edited net pay is read
+ * the same way each time, so it still keeps its flag. Pure.
+ */
+export const thirdReadConfirms = (first: Payslip, again: Nullable<Payslip>, third: Nullable<Payslip>): boolean =>
+   maybeMisreadNet(first, again) && !!third && payslipAddsUp(third) === true && third.net_pay === again!.net_pay && third.gross_pay === again!.gross_pay;
+
 /**
  * The scan-only payslip keys (deduction_lines, hire_date, ytd_gross) the first read had and the recheck didn't
  * give, carried over. Adds nothing when the first read has none (setting off). Pure.
@@ -1867,6 +1889,16 @@ const extract = async (apiKey: string, files: LoadedFile[], extraSystem = '', op
       console.error('payslip recheck failed', err instanceof Error ? err.message : err);
       return null;
    });
+   if (maybeMisreadNet(doc.payslip, again?.payslip ?? null)) {
+      const third = await extractOnce(apiKey, files, extraSystem, open).catch((err) => {
+         console.error('payslip third read failed', err instanceof Error ? err.message : err);
+         return null;
+      });
+      // The whole third read: the payslip list next to it carries the right net pay too.
+      if (third?.doc_type === 'payslip' && third.payslip && thirdReadConfirms(doc.payslip, again?.payslip ?? null, third.payslip)) {
+         return { ...third, payslip: { ...third.payslip, rechecked: true } };
+      }
+   }
    return { ...doc, payslip: pickRecheckedPayslip(doc.payslip, again?.payslip ?? null) };
 };
 

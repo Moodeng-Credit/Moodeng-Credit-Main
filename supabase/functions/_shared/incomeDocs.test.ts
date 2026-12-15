@@ -1,7 +1,7 @@
 import { docMonthlyPhp } from './incomeLadder.ts';
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { scoreParts, payslipAddsUp, PAYSLIP_RECHECK_NOTE, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics, gamblingFlag, gamblingCheck, GAMBLING_FLAG, opinionSystem, canAskForLoan, canAskUnlessUnread, incomeNotifyPlan, notifyIncomeDecision, dropInterestTable, needsPayPaper, asksForPayPaper, payPaperQuestion, payPaperAskOn, seenAnomalies } from './incomeDocs.ts';
+import { scoreParts, payslipAddsUp, oneDigitOff, readIncomeDoc, PAYSLIP_RECHECK_NOTE, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics, gamblingFlag, gamblingCheck, GAMBLING_FLAG, opinionSystem, canAskForLoan, canAskUnlessUnread, incomeNotifyPlan, notifyIncomeDecision, dropInterestTable, needsPayPaper, asksForPayPaper, payPaperQuestion, payPaperAskOn, seenAnomalies } from './incomeDocs.ts';
 import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
 import { gamblingMerchantsFrom, gamblingName } from './statementGambling.ts';
 
@@ -537,6 +537,47 @@ Deno.test('payslip: a second read that finds the separate tax block clears it, a
    // A first read with another net pay (one digit off) keeps its flag: the second read may not swap the net pay.
    const off = read(33400, [{ label: 'BEFORE TAX', amount: 4500 }, { label: 'AFTER TAX', amount: 7500 }]);
    assertEquals(payslipAddsUp(pickRecheckedPayslip(off, read(33500, blocks))), false);
+});
+
+Deno.test('oneDigitOff: one digit, same length', () => {
+   assertEquals(oneDigitOff(33400, 33500), true);
+   assertEquals(oneDigitOff(33400.5, 33400.6), true);
+   assertEquals(oneDigitOff(33400, 33400), false);
+   assertEquals(oneDigitOff(33400, 43500), false);
+   assertEquals(oneDigitOff(3340, 33400), false);
+   assertEquals(oneDigitOff(null, 33400), false);
+});
+
+// The reads themselves, with the AI's answers made up: which net pay is kept, and how many reads it took.
+Deno.test('payslip photo: a net pay misread by one digit needs a third, plain read to agree', async () => {
+   const answer = (net_pay: number, tax = 4500) => ({
+      readable: true, doc_type: 'payslip', currency: 'PHP', period_start: '2026-11-01', period_end: '2026-11-30',
+      payslip: { employer: 'ACME Corp', gross_pay: 50000, total_deductions: 12000, net_pay, deduction_sections: [{ label: 'TAXES', amount: tax }] }
+   });
+   const run = async (answers: unknown[]) => {
+      const asked: string[] = [];
+      const real = globalThis.fetch;
+      globalThis.fetch = ((_url: unknown, init?: RequestInit) => {
+         const body = String(init?.body ?? '');
+         if (!body.includes('messages')) return Promise.resolve(new Response('{}'));
+         asked.push(body);
+         return Promise.resolve(new Response(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(answers[asked.length - 1]) } }] })));
+      }) as typeof fetch;
+      try {
+         const { doc } = await readIncomeDoc('key', [{ name: 'p.jpg', mime: 'image/jpeg', bytes: new Uint8Array([1]) }]);
+         return { net: doc?.payslip?.net_pay, ok: payslipAddsUp(doc?.payslip ?? null), reads: asked.length, hinted: asked.map((b) => b.includes('SECOND LOOK')) };
+      } finally {
+         globalThis.fetch = real;
+      }
+   };
+   // Right the first time: one read.
+   assertEquals(await run([answer(33500)]), { net: 33500, ok: true, reads: 1, hinted: [false] });
+   // Misread, then right twice: the third read gets no hint.
+   assertEquals(await run([answer(33400), answer(33500), answer(33500)]), { net: 33500, ok: true, reads: 3, hinted: [false, true, false] });
+   // The third read sees the first number again (an edited net pay): still doesn't add up.
+   assertEquals(await run([answer(33400), answer(33500), answer(33400)]), { net: 33400, ok: false, reads: 3, hinted: [false, true, false] });
+   // More than one digit apart: no third read, flag kept.
+   assertEquals(await run([answer(44400), answer(33500)]), { net: 44400, ok: false, reads: 2, hinted: [false, true] });
 });
 
 // ---- Monthly income: when a regular deposit stands in for pay (2026-12-01) ------------------------
