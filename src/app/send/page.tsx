@@ -130,7 +130,8 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
    const says = stage && !more ? SAYS[stage] : null;
    // After "can't read it" / "has a password" the next file is the next step, so the adding card is right there.
    const adding = !says || stage === 'unclear' || stage === 'locked';
-   const closed = phase === 'ready' && link?.stage === 'expired' && !says;
+   // Too old, or we turned them down (then /documents has the kind closing words): never ask for a file it won't take.
+   const closed = phase === 'ready' && link?.stage === 'expired' && adding;
 
    return (
       <main className="flex min-h-screen w-full justify-center bg-dv2-page px-4 py-6">
@@ -156,8 +157,8 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                   <>
                      <ConnectHero
                         image={CONNECT_HIPPOS.missed}
-                        subtitle="Open Moodeng and I’ll give you a new one."
-                        title={closed ? 'This link is too old' : 'This link doesn’t work'}
+                        subtitle="Open Moodeng to go on."
+                        title={closed ? 'This link is closed' : 'This link doesn’t work'}
                      />
                      <PrimaryButton onClick={() => window.location.assign('/documents')}>Open Moodeng</PrimaryButton>
                   </>

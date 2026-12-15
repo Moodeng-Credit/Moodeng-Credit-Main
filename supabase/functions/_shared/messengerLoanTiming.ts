@@ -317,7 +317,7 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
 
       const now = Date.now();
       const [{ data: user }, { data: contact }, { data: loans }] = await Promise.all([
-         svc.from('users').select('username, display_name, preferred_locale').eq('id', userId).maybeSingle(),
+         svc.from('users').select('username, display_name, preferred_locale, loan_access_status').eq('id', userId).maybeSingle(),
          svc.from('messenger_contacts').select('locale').eq('contact_id', contactId).maybeSingle(),
          svc
             .from('loans')
@@ -334,6 +334,8 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
       const split = Boolean(openRow?.repayment_schedule);
       // "How can I increase my limit?": how theirs grows, and send proof of income here (not Indonesia: Telegram).
       if (intent === 'limit') {
+         // Turned down: never asked for papers (closedWords.ts); a person answers.
+         if ((user as { loan_access_status?: string | null } | null)?.loan_access_status === 'rejected') return false;
          if (await isIdTrackUser(svc, userId)) return false;
          const limitRule = await loanRuleFor(svc, userId, openRow?.funded_at ?? null, now);
          if (!limitRule) return false;

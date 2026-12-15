@@ -36,7 +36,21 @@ as $$
   select coalesce((select lower(trim(value)) from public.telegram_bot_settings where key = 'website_uploads'), 'on') <> 'off';
 $$;
 
--- The borrower's live link (the same one again while it has 2 days left), or null: switch off, or a lender.
+-- Can this person still add papers? Not a lender, and not someone we turned down: they are told "you don't need to send
+-- anything more" (closedWords.ts, 2026-12-16), so no link is made for them and one they already have is closed.
+create or replace function app_private.send_link_owner_open(p_user uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.users u
+                  where u.id = p_user and u.user_role is distinct from 'lender'
+                    and u.loan_access_status is distinct from 'rejected');
+$$;
+
+-- The borrower's live link (the same one again while it has 2 days left), or null: switch off, a lender, turned down.
 create or replace function app_private.send_link_for(p_user uuid, p_paper text, p_source text)
 returns text
 language plpgsql
@@ -51,7 +65,7 @@ begin
   if p_user is null or not app_private.website_uploads_on() then
     return null;
   end if;
-  if not exists (select 1 from public.users u where u.id = p_user and u.user_role is distinct from 'lender') then
+  if not app_private.send_link_owner_open(p_user) then
     return null;
   end if;
   select l.token into v_token from public.send_links l
@@ -102,6 +116,7 @@ as $$
        and split_part(p_name, '/', 2) like 'link-%'
        and split_part(p_name, '/', 4) = ''
        and l.expires_at > now()
+       and app_private.send_link_owner_open(l.user_id)
        and (select count(*) from storage.objects o
              where o.bucket_id = 'income-docs' and o.name like l.user_id::text || '/link-' || l.token || '/%') < 40
   );
@@ -124,6 +139,7 @@ as $$
 declare
   l public.send_links;
   d public.income_documents;
+  v_open boolean;
 begin
   select * into l from public.send_links where token = p_token;
   if not found then
@@ -136,9 +152,10 @@ begin
    where x.user_id = l.user_id and x.created_at >= l.created_at
      and x.files->0->>'path' like l.user_id::text || '/link-' || l.token || '/%'
    order by x.created_at desc limit 1;
+  v_open := l.expires_at > now() and app_private.send_link_owner_open(l.user_id);
   return jsonb_build_object(
-    'stage', case when l.expires_at > now() then 'open' else 'expired' end,
-    'folder', case when l.expires_at > now() then l.user_id::text || '/link-' || l.token end,
+    'stage', case when v_open then 'open' else 'expired' end,
+    'folder', case when v_open then l.user_id::text || '/link-' || l.token end,
     'paper', l.paper,
     'last', case when d.id is null then null else jsonb_build_object(
       'sent_at', d.created_at,
@@ -169,7 +186,7 @@ declare
   v_id uuid;
 begin
   select * into l from public.send_links where token = p_token for update;
-  if not found or l.expires_at <= now() then raise exception 'link closed'; end if;
+  if not found or l.expires_at <= now() or not app_private.send_link_owner_open(l.user_id) then raise exception 'link closed'; end if;
   if jsonb_typeof(p_files) is distinct from 'array' or jsonb_array_length(p_files) not between 1 and 6 then
     raise exception 'send 1 to 6 files';
   end if;
@@ -205,6 +222,7 @@ end;
 $$;
 
 revoke all on function app_private.website_uploads_on() from public, anon, authenticated;
+revoke all on function app_private.send_link_owner_open(uuid) from public, anon, authenticated;
 revoke all on function app_private.send_link_for(uuid, text, text) from public, anon, authenticated;
 revoke all on function app_private.send_link_takes(text) from public;
 grant execute on function app_private.send_link_takes(text) to anon, authenticated;

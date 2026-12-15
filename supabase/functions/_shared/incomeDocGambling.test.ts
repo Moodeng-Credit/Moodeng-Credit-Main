@@ -136,8 +136,11 @@ Deno.test('unasked Messenger proof: no thank-you after the gambling reject', () 
    assertEquals(unaskedAckSkipped('@jimmy'), false);
 });
 
-// A stand-in that also answers stopNewLoans (users update, loans count) and records what was written.
-const stopSvc = (funded: number, owing: number) => {
+// A stand-in that also answers stopNewLoans (users update, their loans) and records what was written.
+type LoanRow = { loan_status: string; repayment_status: string };
+const PAID: LoanRow = { loan_status: 'Lent', repayment_status: 'Paid' };
+const OPEN: LoanRow = { loan_status: 'Lent', repayment_status: 'Unpaid' };
+const stopSvc = (funded: number, loans: LoanRow[] | null, borrower: Record<string, unknown> = {}) => {
    const writes: Array<{ table: string; patch: Record<string, unknown> }> = [];
    const svc = {
       writes,
@@ -154,11 +157,12 @@ const stopSvc = (funded: number, owing: number) => {
          q.maybeSingle = () =>
             Promise.resolve(
                table === 'users' && updating
-                  ? { data: { id: 'u1', username: 'maria', notif_account_activity: false, loan_access_status: 'rejected' }, error: null }
+                  ? { data: { id: 'u1', username: 'maria', notif_account_activity: false, loan_access_status: 'rejected', ...borrower }, error: null }
                   : { data: null, error: null }
             );
-         // loans: the first count is "funded ever" (rejectForGambling), the second "still owing" (stopNewLoans).
-         q.then = (resolve: (v: unknown) => unknown) => resolve({ count: writes.length ? owing : funded, error: null });
+         // loans: first the "funded ever" count (rejectForGambling), then their loans (stopNewLoans). null = unread.
+         q.then = (resolve: (v: unknown) => unknown) =>
+            resolve(!writes.length ? { count: funded, error: null } : loans ? { data: loans, error: null } : { data: null, error: { message: 'offline' } });
          return q;
       }
    };
@@ -167,7 +171,7 @@ const stopSvc = (funded: number, owing: number) => {
 };
 
 Deno.test('approved borrower with a loan: no new loans, the loan itself is not written to', async () => {
-   const svc = stopSvc(1, 1);
+   const svc = stopSvc(1, [OPEN]);
    const r = await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'approved' });
    assertEquals(r?.done, 'stopped');
    assert(r?.line.includes('No new loans'));
@@ -175,4 +179,41 @@ Deno.test('approved borrower with a loan: no new loans, the loan itself is not w
    assertEquals(svc.writes.filter((w: { table: string }) => w.table === 'users').length, 1);
    assertEquals(svc.writes[0].patch, { loan_access_status: 'rejected', loan_access_reject_reason: 'gambling' });
    assert(!svc.writes.some((w: { table: string }) => w.table === 'loans'));
+});
+
+// What they are told follows their own loans (closedWords.ts): read off the Telegram copy of the message.
+const toldAfterStop = async (funded: number, loans: LoanRow[] | null): Promise<string> => {
+   const realFetch = globalThis.fetch;
+   const bodies: string[] = [];
+   Deno.env.set('TELEGRAM_BOT_TOKEN', 'made-up');
+   globalThis.fetch = ((_url: unknown, init?: RequestInit) => {
+      bodies.push(String(init?.body ?? ''));
+      return Promise.resolve(new Response('{"ok":true,"result":{"message_id":1}}', { status: 200 }));
+   }) as typeof fetch;
+   try {
+      const svc = stopSvc(funded, loans, { chat_id: 555, notif_account_activity: true });
+      await rejectForGambling(svc, 'u1', { username: 'maria', loan_access_status: 'approved' });
+   } finally {
+      globalThis.fetch = realFetch;
+   }
+   const told = bodies.filter((b) => b.includes('555'));
+   assertEquals(told.length, 1, bodies.join('\n'));
+   return told[0];
+};
+Deno.test('gambling stop: the words follow their loans, and never say why', async () => {
+   const repaid = await toldAfterStop(1, [PAID]);
+   assert(repaid.includes('Thank you for repaying your loan'));
+   assert(repaid.includes("You don't owe us anything"));
+   assert(!repaid.includes('inline_keyboard'));
+   const owing = await toldAfterStop(2, [PAID, OPEN]);
+   assert(owing.includes('Please repay your current loan'));
+   assert(!owing.includes("don't owe"));
+   const never = await toldAfterStop(0, []);
+   assert(never.includes('Thank you for applying'));
+   assert(!never.includes('repaying'));
+   assert(!never.includes('inline_keyboard'));
+   const unread = await toldAfterStop(1, null);
+   assert(unread.includes('Please repay your current loan'));
+   assert(!unread.includes("don't owe"));
+   for (const t of [repaid, owing, never, unread]) assert(!/gambl|reject|declin/i.test(t));
 });

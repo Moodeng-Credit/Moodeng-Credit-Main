@@ -237,8 +237,9 @@ export const proofAsk = (lang: Lang, url: string | null) =>
 /** PROOF typed: their website link (photos sent here in the next 2 days still count). True when handled. */
 export async function handleProofKeyword(svc: Svc, userId: string, contactId: string, text: string): Promise<boolean> {
    if (!isProofKeyword(text)) return false;
-   const { data: user } = await svc.from('users').select('user_role, preferred_locale, market').eq('id', userId).maybeSingle();
-   if (!user || user.user_role === 'lender') return false;
+   const { data: user } = await svc.from('users').select('user_role, preferred_locale, market, loan_access_status').eq('id', userId).maybeSingle();
+   // Turned down: they were told there is nothing more to send (closedWords.ts). Their message goes to the team.
+   if (!user || user.user_role === 'lender' || user.loan_access_status === 'rejected') return false;
    await svc
       .from('users')
       .update({ messenger_photo_intake_until: new Date(Date.now() + 2 * DAY).toISOString() })

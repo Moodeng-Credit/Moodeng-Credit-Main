@@ -1,7 +1,7 @@
 // Papers go through the website, never the chat (George, 2026-12-16: "i want it to stop being sent to messenger…
 // it must be via the website"). Every bot message that asks for a paper carries the borrower's own link to
 // moodeng.app/send/<token> (migration 20261216190000_send_links): no sign-in, works in any browser, only adds files.
-// No link (switch website_uploads off, a lender, the lookup failed) → callers keep their old "send it here" words, so
+// No link (switch website_uploads off, a lender, someone we turned down, the lookup failed) → callers keep their old "send it here" words, so
 // nobody is ever asked for a paper without a place to put it.
 // What they still send in the chat is read as before (messengerPhotoIntake.ts): nothing anyone sends is lost.
 
