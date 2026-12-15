@@ -916,7 +916,9 @@ export default function DocumentsPage({
 
             {askPdfPassword ? (
                <form
-                  className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card"
+                  // Never recorded: the password is typed in plain sight (ph-no-capture: PostHog, data-clarity-mask: Clarity).
+                  className="ph-no-capture flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card"
+                  data-clarity-mask="true"
                   data-testid="pdf-password-card"
                   onSubmit={(e) => {
                      e.preventDefault();

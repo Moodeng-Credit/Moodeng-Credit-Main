@@ -10,7 +10,53 @@ export type InfoNeeded = {
    items: Array<{ label: string; hint: string | null }>;
    /** triesLeft 0 = no password tries left: ask for screenshots instead. */
    locked: { doc: string; files: string[]; triesLeft: number } | null;
+   /** A locked PDF they sent through a proof link; files = what it was asked as ("Your latest payslip"). */
+   lockedLink?: LockedLink | null;
 };
+export type LockedLink = { token: string; files: string[]; triesLeft: number };
+
+const strings = (raw: unknown) => (Array.isArray(raw) ? raw : []).filter((f): f is string => typeof f === 'string' && f !== '');
+
+/** One link's locked PDFs (proof_link_locked, or locked_link of my_info_needed). Null = none wait. Pure. */
+export function parseLockedLink(raw: unknown, token: string): LockedLink | null {
+   if (!raw || typeof raw !== 'object' || !token) return null;
+   const r = raw as { files?: unknown; tries_left?: unknown };
+   return typeof r.tries_left === 'number' ? { token, files: strings(r.files), triesLeft: r.tries_left } : null;
+}
+
+/** The /proof page, signed in or not. checking = we are still looking at what they just sent. Undefined = couldn't be read. */
+export async function fetchLockedLink(token: string): Promise<{ locked: LockedLink | null; checking: boolean } | undefined> {
+   try {
+      const { data, error } = await getSupabaseBrowserClient().rpc('proof_link_locked' as never, { p_token: token } as never);
+      if (error) return undefined;
+      return { locked: parseLockedLink(data, token), checking: (data as { checking?: unknown } | null)?.checking === true };
+   } catch {
+      return undefined;
+   }
+}
+
+const MAX_SHOTS = 10;
+const MAX_SHOT_BYTES = 10 * 1024 * 1024;
+
+/** Screenshots of a PDF that won't open, through the same link (add_proof_files). No sign-in. False = not sent. */
+export async function sendLinkScreenshots(token: string, shots: File[]): Promise<boolean> {
+   const good = shots.filter((f) => /^image\/(jpeg|png|webp|heic|heif)$/.test(f.type) && f.size <= MAX_SHOT_BYTES).slice(0, MAX_SHOTS);
+   if (!good.length || good.length < Math.min(shots.length, MAX_SHOTS)) return false;
+   try {
+      const supabase = getSupabaseBrowserClient();
+      const files: Array<{ path: string; name: string; mime: string; size: number }> = [];
+      for (const f of good) {
+         const path = `${token}/shots/${crypto.randomUUID()}-${f.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80) || 'page'}`;
+         const { error } = await supabase.storage.from('proof-requests').upload(path, f, { contentType: f.type, upsert: false });
+         if (error) return false;
+         files.push({ path, name: f.name.slice(0, 200), mime: f.type, size: f.size });
+      }
+      const { error } = await supabase.rpc('add_proof_files' as never, { p_token: token, p_files: files } as never);
+      return !error;
+   } catch {
+      return false;
+   }
+}
 
 /** The server's answer, or null when it can't be read. Pure. */
 export function parseInfoNeeded(raw: unknown): InfoNeeded | null {
@@ -19,6 +65,7 @@ export function parseInfoNeeded(raw: unknown): InfoNeeded | null {
    const amount = r.amount == null ? Number.NaN : Number(r.amount);
    const token = typeof r.token === 'string' && r.token ? r.token : null;
    const locked = r.locked && typeof r.locked === 'object' ? (r.locked as { doc?: unknown; files?: unknown; tries_left?: unknown }) : null;
+   const lockedLink = r.locked_link && typeof r.locked_link === 'object' ? (r.locked_link as { token?: unknown }) : null;
    const items = (Array.isArray(r.items) ? r.items : []).flatMap((item: unknown) => {
       const i = (item ?? {}) as { label?: unknown; hint?: unknown };
       return typeof i.label === 'string' && i.label.trim()
@@ -33,15 +80,17 @@ export function parseInfoNeeded(raw: unknown): InfoNeeded | null {
          typeof locked?.doc === 'string' && locked.doc
             ? {
                  doc: locked.doc,
-                 files: (Array.isArray(locked.files) ? locked.files : []).filter((f): f is string => typeof f === 'string' && f !== ''),
+                 files: strings(locked.files),
                  triesLeft: typeof locked.tries_left === 'number' ? locked.tries_left : 5
               }
-            : null
+            : null,
+      lockedLink: lockedLink ? parseLockedLink(lockedLink, typeof lockedLink.token === 'string' ? lockedLink.token : '') : null
    };
 }
 
 /** How many separate things we still need from them. Pure. */
-export const infoNeededCount = (info: InfoNeeded | null | undefined): number => (info ? info.items.length + (info.locked ? 1 : 0) : 0);
+export const infoNeededCount = (info: InfoNeeded | null | undefined): number =>
+   info ? info.items.length + (info.locked ? 1 : 0) + (info.lockedLink ? 1 : 0) : 0;
 
 /** One read: who is signed in (null = nobody), and what we need from them (null = it couldn't be read). */
 export type InfoNeededRead = { user: string | null; info: InfoNeeded | null };
@@ -65,8 +114,8 @@ export type InfoNeededState = {
    /** undefined = still asking; null = signed out or couldn't tell. */
    info: InfoNeeded | null | undefined;
    user: string | null;
-   /** The password just opened their PDF. */
-   pdfOpened: boolean;
+   /** The password just opened their PDF: the one on /documents, or one sent through a link. */
+   pdfOpened: false | 'doc' | 'link';
 };
 
 /** What the screen shows after a read. A failed read keeps it (they may be typing), unless someone else signed in. Pure. */
@@ -74,7 +123,12 @@ export function afterRead(before: InfoNeededState, read: InfoNeededRead | undefi
    if (!read) return { ...before, info: before.info ?? null };
    const same = read.user !== null && read.user === before.user;
    const info = read.info ?? (same ? (before.info ?? null) : null);
-   return { info, user: read.user, pdfOpened: same && before.pdfOpened && !read.info?.locked };
+   return {
+      info,
+      user: read.user,
+      pdfOpened:
+         same && before.pdfOpened && !(before.pdfOpened === 'doc' ? read.info?.locked : read.info?.lockedLink) ? before.pdfOpened : false
+   };
 }
 
 export const INFO_NEEDED_COPY = {
@@ -96,7 +150,12 @@ export const INFO_NEEDED_COPY = {
       instead: 'Send screenshots instead',
       shots: 'Screenshots of your bank or wallet history',
       shotsHint: 'Your PDF didn’t open. Show your name, the dates and the amounts.',
-      sendShots: 'Send screenshots'
+      sendShots: 'Send screenshots',
+      linkShots: (file: string | null) =>
+         file ? `Screenshots of ${file.charAt(0).toLowerCase()}${file.slice(1)}` : 'Screenshots of your PDF',
+      linkShotsHint: 'Your PDF didn’t open. Open it on your phone and take a screenshot of every page.',
+      sendingShots: 'Sending…',
+      shotsFailed: 'That didn’t send. Use up to 10 photos, then try again.'
    },
    // FIL: native check
    fil: {
@@ -119,7 +178,11 @@ export const INFO_NEEDED_COPY = {
       instead: 'Screenshots na lang ang i-send',
       shots: 'Screenshots ng bank o wallet history mo',
       shotsHint: 'Hindi nabuksan ang PDF mo. Ipakita ang pangalan mo, mga petsa at halaga.',
-      sendShots: 'I-send ang screenshots'
+      sendShots: 'I-send ang screenshots',
+      linkShots: (file: string | null) => (file ? `Screenshots: ${file}` : 'Screenshots ng PDF mo'),
+      linkShotsHint: 'Hindi nabuksan ang PDF mo. Buksan ito sa phone mo at i-screenshot ang bawat page.',
+      sendingShots: 'Sine-send…',
+      shotsFailed: 'Hindi na-send. Hanggang 10 photos lang, tapos subukan ulit.'
    }
 } as const;
 export type InfoNeededLanguage = keyof typeof INFO_NEEDED_COPY;
