@@ -2734,6 +2734,44 @@ export const paperAlonePatch = (
    };
 };
 
+// ---- A seller's own sales record -----------------------------------------------------------------
+// Someone who sells is asked for "your sales records for the month" (the papers rule). The reader types a notebook or a
+// list of orders `other`, which verdictOf sends back: a loop. It now waits for a person instead.
+
+/** The reader's extra words for a seller's send it first called "not proof" (the second read only). */
+export const SALES_NOTE = `
+
+THIS PERSON SELLS OR WORKS FOR THEMSELVES and was asked for their own sales records for the month. For this upload only, a record of what they sold is proof to look at: a notebook or ledger of daily sales, a list of orders or customers with amounts, a sales summary, a cash book, a spreadsheet or a point-of-sale report. Read it (readable true), doc_type other, and put each day, order or total that shows money they were paid for sales in transactions: amount positive, the date as YYYY-MM-DD when one is written and "" when none is, description what is written. Never guess an amount you cannot read. Everything else stays not proof (readable false, transactions empty): a selfie, an ID, a drawing or cartoon, a photo of goods or of a store with no amounts written down, a price list or menu, a chat, a receipt or bill for something they bought, a balance screen.`;
+
+/** The line the team reads first on such a row. */
+export const SALES_ALONE_NOTE = 'Their own sales record: they wrote it themselves, it does not show money landing. No score; you decide.';
+
+/**
+ * The row saved for a seller's readable sales record, or null (asked to send again, as before). Like paperAlonePatch it
+ * WAITS FOR THE TEAM: no decision, questions, score, AI opinion or income figure, so nothing approves it by itself and
+ * approving it by hand sets no limit from it. `sells` = public.papers_sells said so. Pure.
+ */
+export const salesRecordPatch = (doc: Extracted, sells: boolean): Record<string, unknown> | null => {
+   const sales = (doc.transactions ?? []).filter((t) => t.amount > 0);
+   if (!sells || !doc.readable || doc.doc_type !== 'other' || !sales.length) return null;
+   const total = Math.round(sales.reduce((sum, t) => sum + t.amount, 0)).toLocaleString('en-US');
+   const memo = `${SALES_ALONE_NOTE}\n🧾 ${sales.length} line${sales.length === 1 ? '' : 's'} with an amount, ${(doc.currency ?? 'PHP').toUpperCase()} ${total} in all as written.`;
+   return {
+      status: 'done',
+      verdict: 'needs_review',
+      doc_type: 'other',
+      extracted: doc,
+      metrics: { ...computeMetrics({ ...doc, transactions: [], payslip: null }), income_in: null },
+      flags: [],
+      risk: null,
+      score: null,
+      questions: null,
+      error: null,
+      memo,
+      checks: buildSections([], { ok: false, note: memo }).map((c) => (c.key === 'readable' ? { ...c, status: 'pass' as const } : c))
+   };
+};
+
 /** The AI's own question already asks for the pay paper: not asked twice. Pure. */
 export const asksForPayPaper = (q: Pick<BorrowerQuestion, 'en' | 'team'>): boolean =>
    /pay ?slip|certificate of employment|\bcoe\b|contract|proof of (income|employment)|business permit/i.test(`${q.en} ${q.team}`);
@@ -3676,6 +3714,25 @@ export const analyseIncomeDocument = async (
          );
          if (questions.length) await askOnMessengerIfWaiting(supabase, id);
          return result;
+      }
+      // Someone who sells: their own sales record waits for the team (salesRecordPatch). Read once more with the words for
+      // one when the first read saw no sales in it. Not a seller, any failure or no time left: exactly as before.
+      const { data: sells } = await supabase.rpc('papers_sells', { p_user: row.user_id });
+      let sales = salesRecordPatch(doc, sells === true);
+      const salesMs = papersBudgetMs(Date.now() - startedAt);
+      if (!sales && sells === true && salesMs && loaded.length) {
+         const again = await Promise.race([
+            extract(apiKey, loaded, SALES_NOTE, { passwords, batchTimeoutMs: salesMs, feature: 'sales_record_read' }).catch(() => null),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), salesMs))
+         ]);
+         if (again) sales = salesRecordPatch({ ...withoutScanExtras(again), doc_type: 'other', id_numbers: [] }, true);
+      }
+      if (sales) {
+         keepCopy();
+         return finish(
+            { ...sales, tier: step, file_hashes: hashes, row_keys: [], id_hashes: idHashes, model: MODEL },
+            `${VERDICT_LINE.needs_review}: ${sales.memo}`.slice(0, 3900)
+         );
       }
    }
    if (!doc.readable) {
