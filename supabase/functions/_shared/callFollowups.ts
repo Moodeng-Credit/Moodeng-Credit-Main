@@ -3,7 +3,7 @@ import { type AiPart, askBackup, BACKUP_MODEL, BACKUP_NAME, backupKey, backupUnu
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { deepWithoutPasswords, withoutPasswords } from './pdfPasswordShape.ts';
-import { billNotes, checksForAi, COPY_PROMPT, type CopiedPapers, type PayHistory, paydayChecks, payslipOff, type ProofCheck, sumChecks, toCopiedPapers } from './proofChecks.ts';
+import { billNotes, checksForAi, COPY_PROMPT, type CopiedPapers, MAYBE_UNREAD, type PayHistory, paydayChecks, payslipOff, type ProofCheck, sumChecks, toCopiedPapers } from './proofChecks.ts';
 
 // Call follow-ups (George + Emma, 2026-11-30): after a call the host presses Done and we ask the
 // borrower for what is still missing, with one proof link (proof_requests), instead of the host asking,

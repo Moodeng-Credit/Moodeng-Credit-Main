@@ -153,6 +153,13 @@ test('Gemini busy once, then Claude hangs: the next step tries Gemini again', as
    assertEquals([r.read?.lines, r.read?.by, r.claude.length], [READ.lines, undefined, 1]);
 });
 
+test('a payslip with its sum checked: the AI is told the result, and the read goes through', async () => {
+   const PAY = { payslips: [{ employer: 'Made-up Shop', currency: 'PHP', period_start: '2026-11-01', period_end: '2026-11-15', pay_date: '2026-11-20', paid_to: 'BPI', earnings: [{ label: 'Basic', amount: 10000 }], gross_pay: 10000, deductions: [], total_deductions: 1000, net_pay: 9000 }], histories: [], bills: [] };
+   const r = await run({ gemini: (_n, b) => gemini(b.includes('You copy numbers from documents') ? PAY : READ) });
+   assert(r.read?.checks?.some((c) => c.tone === 'good' && c.text.includes('add up')));
+   assert(r.gemini.at(-1)?.includes('ALREADY CHECKED BY OUR SYSTEM'));
+});
+
 test('an empty copy is not "nothing wrong"', async () => {
    const r = await run({ gemini: (_n, b) => (b.includes('You copy numbers from documents') ? new Response('{}') : gemini(READ)) });
    assertEquals([r.read?.unchecked, r.read?.worry], [true, 'some']);
