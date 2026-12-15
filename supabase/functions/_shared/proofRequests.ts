@@ -4,6 +4,8 @@ import { type FollowupFile, readCallFollowupAnswers, WORRY_ICON } from './callFo
 import { postDiscord } from './discord.ts';
 import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromRows } from './documentScans.ts';
 import { readIncomeDoc } from './incomeDocs.ts';
+import { askPdfPassword } from './lockedPdfChat.ts';
+import { isLocked, openedPdf } from './lockedPdfs.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -173,6 +175,18 @@ export const copyProofFiles = (
    );
 };
 
+/** A locked PDF of this request just opened: read everything they sent again, now with it. */
+export const rereadProof = async (supabase: SupabaseClient, id: string) => {
+   const [{ data: row }, { data: settingRows }] = await Promise.all([
+      supabase.from('proof_requests').select('id, user_id, items, answers, files').eq('id', id).maybeSingle(),
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', DOCUMENT_SCANS_KEY])
+   ]);
+   if (!row) return;
+   const { data: user } = await supabase.from('users').select('username, display_name').eq('id', row.user_id).maybeSingle();
+   const chat = ((settingRows ?? []) as Array<{ key: string; value: string }>).find((r) => r.key === 'kyc_alert_chat_id')?.value ?? null;
+   await postFollowupRead(supabase, row, personOf(user, row.user_id), chat, scansFromRows(settingRows));
+};
+
 const postFollowupRead = async (
    supabase: SupabaseClient,
    row: { id: string; user_id: string; items: unknown; answers: unknown; files: unknown },
@@ -190,7 +204,15 @@ const postFollowupRead = async (
             files: (row.files ?? []) as Array<FileRow & { path: string }>
          },
          // document_scans on: the files Gemini reads also get a copy (off = no hook, the read as before).
-         scans ? { downloaded: (files) => copyProofFiles(supabase, row, files) } : {}
+         {
+            ...(scans ? { downloaded: (files: FollowupFile[]) => copyProofFiles(supabase, row, files) } : {}),
+            openLocked: async (path, bytes) =>
+               isLocked(bytes)
+                  ? await openedPdf(supabase, { bucket: 'proof-requests', path, userId: row.user_id, source: 'proof_request', sourceId: row.id, bytes })
+                  : bytes,
+            stillLocked: async (files) =>
+               `🔒 Locked with a password: ${files.map((f) => f.name).join(', ')}. ${await askPdfPassword(supabase, row.user_id, 'proof-requests', files.map((f) => f.path))}`
+         }
       );
       if (!read) {
          // Never leave the team waiting for a read that isn't coming.

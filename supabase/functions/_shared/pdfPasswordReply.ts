@@ -14,6 +14,7 @@
 
 import { askForScreenshots } from './lockedPdfAsk.ts';
 import { logMessengerContact, rememberMessengerContact } from './messengerContactLog.ts';
+import { waitingPdfs } from './lockedPdfRows.ts';
 import { langOf } from './messengerIncomeDocReply.ts';
 import { HIDDEN_PAYLOAD, looksLikePasswordReply, PASSWORD_HIDDEN } from './pdfPasswordShape.ts';
 import { openMessengerTicket } from './messengerSupport.ts';
@@ -43,8 +44,10 @@ export type PasswordAsk = {
    userIds: string[];
    /** The pre-screening whose locked PDF the password is tried on (null = nothing to try it on). */
    prescreen: { id: string; name: string; card: Card; tryIt: boolean; rejected?: boolean; unlocked?: boolean } | null;
-   /** An income document was sent back as password-protected (nothing tries the password for those). */
+   /** An income document was sent back as password-protected. */
    incomeDoc: boolean;
+   /** Whose locked PDFs still wait for a password, asked or not (lockedPdfs.ts): the AI tries it on them. */
+   waitingFor?: string | null;
    /** The lookup failed: a password-shaped message is hidden anyway (never tried), rather than stored in clear. */
    unsure?: boolean;
 };
@@ -86,7 +89,8 @@ export async function findPasswordAsk(svc: Svc, contactId: string, now = Date.no
          .limit(1);
       const incomeDoc = Boolean((docs as unknown[] | null)?.length);
       if (psError || docError) console.error('pdf password gate: ask lookup failed', (psError ?? docError)?.message ?? 'error');
-      if (!asked && !incomeDoc) return psError || docError ? { ...UNSURE, userIds } : null;
+      const waiting = await waitingPdfs(svc, userIds, now);
+      if (!asked && !incomeDoc && !waiting?.length) return psError || docError || waiting === null ? { ...UNSURE, userIds } : null;
       // Tried even after a ❌ (the read still goes under the card; tryPdfPassword never messages a rejected person).
       const tryIt = !!asked && !asked.grade?.pdf_unlocked_at && now - Date.parse(asked.grade?.pdf_unlock_asked_at ?? '') < 2 * DAY;
       return {
@@ -94,7 +98,8 @@ export async function findPasswordAsk(svc: Svc, contactId: string, now = Date.no
          prescreen: asked
             ? { id: asked.id, name: asked.name, card: asked.team_card, tryIt, rejected: asked.team_decision === 'not_fit', unlocked: !!asked.grade?.pdf_unlocked_at }
             : null,
-         incomeDoc
+         incomeDoc,
+         waitingFor: waiting?.[0]?.user_id ?? null
       };
    } catch (err) {
       console.error('pdf password gate: ask lookup failed', err instanceof Error ? err.message : err);
@@ -136,7 +141,7 @@ export async function handleHiddenPasswordReply(svc: Svc, gate: PasswordGate & {
       const ps = ask.prescreen;
       // A password we can't try (income document sent back, or the 2 days are over): ask them for screenshots of
       // the PDF instead. Not after a ❌, not once it's open, not when the lookup failed.
-      const wantScreens = !ask.unsure && (ps ? !ps.tryIt && !ps.rejected && !ps.unlocked : ask.incomeDoc);
+      const wantScreens = !ask.unsure && !ask.waitingFor && (ps ? !ps.tryIt && !ps.rejected && !ps.unlocked : ask.incomeDoc);
       let askedScreens = false;
       if (wantScreens) {
          const { data: u } = await svc.from('users').select('preferred_locale, market').eq('id', ask.userIds[0]).maybeSingle();
@@ -150,11 +155,15 @@ export async function handleHiddenPasswordReply(svc: Svc, gate: PasswordGate & {
             : `${PASSWORD_HIDDEN} — ${ps.name} sent something that looks like the PDF password. We don't keep it.${askedScreens ? ' Asked them on Messenger to open the PDF and send screenshots.' : ''}`;
          await sendTelegramMessage(ps.card.chat, line, { replyToMessageId: ps.card.msg }).catch(() => undefined);
       }
-      if (ps?.tryIt) {
+      const tries = [
+         ...(ps?.tryIt ? [{ pdf_password_try: ps.id }] : []),
+         ...(ask.waitingFor ? [{ pdf_password_user: ask.waitingFor, quiet: !!ps?.tryIt }] : [])
+      ];
+      for (const what of tries) {
          const run = fetch(`${Deno.env.get('SUPABASE_URL') ?? ''}/functions/v1/kyc-cross-check`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', 'X-Admin-Token': Deno.env.get('ADMIN_API_TOKEN') ?? '' },
-            body: JSON.stringify({ pdf_password_try: ps.id, text: secret.slice(0, 500) }),
+            body: JSON.stringify({ ...what, text: secret.slice(0, 500) }),
             signal: AbortSignal.timeout(120_000)
          })
             .then(() => undefined)
@@ -162,7 +171,9 @@ export async function handleHiddenPasswordReply(svc: Svc, gate: PasswordGate & {
          if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(run);
          else await run;
       }
-      const hint = ps?.tryIt
+      const hint = ask.waitingFor
+         ? ' The AI is typing it into their locked PDF now; we don’t keep it.'
+         : ps?.tryIt
          ? ''
          : askedScreens
            ? ps

@@ -343,7 +343,13 @@ export type FollowupFile = { item: string; path: string; name: string; mime: str
 export const readCallFollowupAnswers = async (
    svc: SupabaseClient,
    row: { user_id: string; items: Item[]; answers: Record<string, Answer> | null; files: FileRow[] | null },
-   opts: { downloaded?: (files: FollowupFile[]) => void } = {}
+   opts: {
+      downloaded?: (files: FollowupFile[]) => void;
+      /** The PDF as the AI can read it: itself, or without its password (lockedPdfs.openedPdf). Null = nothing opens it. */
+      openLocked?: (path: string, bytes: Uint8Array) => Promise<Uint8Array | null>;
+      /** Files nothing opened: asks them for the password, returns the line for the team. */
+      stillLocked?: (files: Array<{ path: string; name: string }>) => Promise<string>;
+   } = {}
 ): Promise<FollowupRead | null> => {
    if (!row.items?.length) return null;
    const [{ data: sheet }, { data: user }, definitions] = await Promise.all([
@@ -359,6 +365,7 @@ export const readCallFollowupAnswers = async (
    const files: Array<{ label: string; name: string; mime: string; bytes: Uint8Array }> = [];
    const got: FollowupFile[] = [];
    const notSent: string[] = [];
+   const locked: Array<{ path: string; name: string }> = [];
    let total = 0;
    for (const f of row.files ?? []) {
       const mime = (f.mime ?? '').toLowerCase();
@@ -368,7 +375,17 @@ export const readCallFollowupAnswers = async (
          continue;
       }
       const { data: blob } = await svc.storage.from('proof-requests').download(f.path);
-      const bytes = blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+      let bytes = blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+      if (bytes && mime === 'application/pdf' && opts.openLocked) {
+         const open = await opts.openLocked(f.path, bytes);
+         if (!open) {
+            // Never sent to the AI: one locked PDF made it refuse every file.
+            locked.push({ path: f.path, name });
+            notSent.push(`${name} (for "${labelOf(f.item)}"): locked with a password`);
+            continue;
+         }
+         bytes = new Uint8Array(open);
+      }
       if (!bytes || total + bytes.length > MAX_BYTES) {
          notSent.push(`${name} (for "${labelOf(f.item)}")`);
          continue;
@@ -384,6 +401,8 @@ export const readCallFollowupAnswers = async (
          console.warn('call followups: downloaded hook failed', err instanceof Error ? err.message : String(err));
       }
    }
+   const lockedLine = locked.length && opts.stillLocked ? await opts.stillLocked(locked).catch(() => '') : '';
+   const withLocked = (read: FollowupRead): FollowupRead => (lockedLine ? { ...read, worry: read.worry === 'none' ? 'some' : read.worry, lines: [...read.lines.slice(0, 6), lockedLine] } : read);
    const partsFor = (sent: typeof files, alsoNotSent: string[]): GeminiPart[] => [
       {
          text: [
@@ -410,7 +429,7 @@ export const readCallFollowupAnswers = async (
    ];
    try {
       const read = toFollowupRead(await askGemini(svc, readSystem, partsFor(files, notSent), 90_000, 3000));
-      return read ? gameTopUpsAloneAreNoWorry(read) : null;
+      return read ? withLocked(gameTopUpsAloneAreNoWorry(read)) : null;
    } catch (err) {
       console.error('call followups: AI read failed', err instanceof Error ? err.message : err);
    }
@@ -432,13 +451,13 @@ export const readCallFollowupAnswers = async (
       );
       // Run after the "couldn't open" line is added, so an unread PDF never turns 🟢 here.
       return read
-         ? gameTopUpsAloneAreNoWorry({
+         ? withLocked(gameTopUpsAloneAreNoWorry({
               ...read,
               lines: [
                  ...read.lines,
                  `PDF the AI couldn't open (maybe password-locked): ${pdfs.map((f) => f.name).join(', ')} — open it by hand`
               ].slice(0, 7)
-           })
+           }))
          : null;
    } catch (err) {
       console.error('call followups: AI read without PDFs failed', err instanceof Error ? err.message : err);

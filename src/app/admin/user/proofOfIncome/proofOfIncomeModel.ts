@@ -434,9 +434,9 @@ const statementFiles = (files: EvidenceStatement['files']): StatementFile[] =>
    });
 
 const lockLine = (s: EvidenceStatement): string | null => {
-   if (s.unlock === 'typed') return '🔓 They gave the PDF password and we read it. We never save passwords, so the PDF still asks you for one.';
-   if (s.unlock === 'standard') return '🔓 The PDF opened with the app’s standard password. It still asks you for one.';
-   if (s.unlock === 'failed' || s.problems?.includes('locked')) return '🔒 The PDF is still locked: no password that opens it.';
+   if (s.unlock === 'typed') return '🔓 They gave the PDF password and the AI opened it. Older files can still ask you for one: we never save passwords.';
+   if (s.unlock === 'standard') return '🔓 The AI opened the PDF with the app’s standard password. Older files can still ask you for one.';
+   if (s.unlock === 'failed' || s.problems?.includes('locked')) return '🔒 The PDF is still locked. When they send the password in the chat, the AI types it in.';
    return null;
 };
 

@@ -55,6 +55,7 @@ import { withProfileButton } from './adminProfile.ts';
 import { askToUnlockPdf, isLockedPdf } from './lockedPdfAsk.ts';
 import { gamblingMerchantsFrom, gamblingNotCheckedLine, gamblingRedFlag, keepEarlierGambling, scanForGambling, type StatementGambling } from './statementGambling.ts';
 import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
+import { noteLockedPdfsLater } from './lockedPdfs.ts';
 import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine } from './pdfUnlock.ts';
 import { applyUrgency, urgencyCheck } from './preScreenUrgency.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
@@ -871,6 +872,25 @@ export async function gradePreScreening(
    // so a size trim (gradeWithGemini) drops history screens before the payslip.
    const kindOf = (f: unknown) => (f as { kind?: string }).kind;
    const allFiles = Array.isArray(row.income_files) ? row.income_files : [];
+   // Every locked PDF is remembered; an opened one gets a copy the team opens without a password (lockedPdfs.ts).
+   const noteLocked = (got: Array<{ name: string; mime: string; bytes: Uint8Array }>, rule: Record<string, string>, all: Record<string, string>) => {
+      const userId = row.user_id;
+      if (!userId) return;
+      noteLockedPdfsLater(
+         svc,
+         got.flatMap((f, i) =>
+            isLockedPdf(f)
+               ? [
+                    {
+                       file: { bucket: BUCKET, path: incomeFiles[i].path, userId, source: 'pre_screening' as const, sourceId: row.id, bytes: f.bytes },
+                       password: all[f.name] ?? null,
+                       how: all[f.name] ? (rule[f.name] ? ('standard' as const) : ('typed' as const)) : null
+                    }
+                 ]
+               : []
+         )
+      );
+   };
    const incomeFiles = [
       ...allFiles.filter((f) => !kindOf(f) || kindOf(f) === 'history'),
       ...allFiles.filter((f) => kindOf(f) === 'gcash')
@@ -959,6 +979,7 @@ export async function gradePreScreening(
          // Then the password they typed on Messenger (opts.passwords), or the read it got earlier (carried).
          const rule = files.some(isLockedPdf) ? await unlockLockedPdfs(files, isLockedPdf, await loadPasswordAccount(svc, row.user_id), 'unknown') : null;
          const unlocked = rule ? lockedPdfState(rule, opts.passwords, !!carried) : null;
+         if (unlocked) noteLocked(files, rule!.passwords, unlocked.passwords);
          if (unlocked?.locked) pdfLocked = true;
          if (unlocked) pdfUnlock = unlocked.how;
          const openFiles = files.filter((f) => !isLockedPdf(f));
@@ -1051,6 +1072,7 @@ export async function gradePreScreening(
                     ? await unlockLockedPdfs(loaded, isLockedPdf, await loadPasswordAccount(svc, row.user_id), 'unknown')
                     : null;
                  const unlocked = rule ? lockedPdfState(rule, opts.passwords, !!carried) : null;
+                 if (unlocked) noteLocked(loaded, rule!.passwords, unlocked.passwords);
                  if (unlocked?.locked) pdfLocked = true;
                  if (unlocked) pdfUnlock = unlocked.how;
                  const scanning = scanForGambling({
