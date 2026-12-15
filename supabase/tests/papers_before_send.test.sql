@@ -749,6 +749,31 @@ update public.pay_landings set checked_at = now() + interval '1 second';
 select pg_temp.check('...worked out again with it (still unclear): the link history covers payday, not asked',
   pg_temp.states(1) = 'papers_history:done,papers_payslips:done', pg_temp.states(1));
 
+-- ...no read of it at all (document_scans off, or the copy read failed): still waiting for a person, never asked
+-- again; the papers rule's "sent" link holds it, and the team ticking that link settles it (a person's decision).
+select pg_temp.reset();
+select pg_temp.payslips(1);
+select pg_temp.history(1, current_date - 35, current_date - 30, '3 days') as ignored \gset
+insert into public.pay_landings (user_id, status, payday, checked_at) values (pg_temp.u(1), 'unclear', pg_temp.manila(10), now() - interval '3 days');
+select pg_temp.link(1, 'reviewed', 'ok', array['cf_bank'], array['cf_bank'], '{}', '1 day') as ignored \gset
+select pg_temp.check('a team-link history with no read: "where your pay arrives" waits for the team',
+  pg_temp.states(1) like '%papers_pay_lands:waiting_team', pg_temp.states(1));
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 405) as held \gset
+select pg_temp.check('...the request is parked on the papers rule''s "sent" link, marked waiting', :'held' = 'awaiting_proof'
+  and (select status = 'submitted' and items @> '[{"id": "papers_pay_lands", "waiting": true}]' from public.proof_requests where created_by = 'Papers rule'), :'held');
+update public.proof_requests set status = 'reviewed', review = 'ok', reviewed_at = now() where created_by = 'Papers rule';
+select pg_temp.check('...the team ticks it: done, back on the board',
+  pg_temp.states(1) = 'papers_history:done,papers_payslips:done,papers_pay_lands:done'
+  and (select on_hold_reason from public.loans where id = pg_temp.u(405)) is null, pg_temp.states(1));
+-- (7) A team link reviewed fine with an item left empty (no file, nothing typed): not that paper.
+select pg_temp.reset();
+select pg_temp.link(1, 'reviewed', 'ok', array['cf_bank', 'cf_payslips'], array['cf_bank']) as ignored \gset
+select pg_temp.check('cf_bank with a file, cf_payslips left empty, reviewed fine: history done, payslips missing',
+  pg_temp.states(1) = 'papers_history:done,papers_payslips:missing', pg_temp.states(1));
+update public.proof_requests set created_by = 'Papers rule';
+select pg_temp.check('...the same on the papers rule''s own asking link (not a "sent" one)',
+  pg_temp.states(1) = 'papers_history:done,papers_payslips:missing', pg_temp.states(1));
+
 -- (3) Faults only when the read shows them (S9c, S9d).
 select pg_temp.reset();
 select pg_temp.history(1, current_date - 35, current_date) as ignored \gset

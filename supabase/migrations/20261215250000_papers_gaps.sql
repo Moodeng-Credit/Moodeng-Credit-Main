@@ -115,8 +115,9 @@ revoke all on function app_private.paper_link_scans(uuid) from public, anon, aut
 
 -- The papers the team reviewed as fine on a link in the last 90 days, by paper id (papers_bill_medical = the medical
 -- loan's paper, never their utility bill). An item counts with a FILE, or when they tapped "I can't get this" and the
--- team still ticked it ok (a person's decision), or when nothing at all was typed for it (the papers rule's own
--- "waiting" link: the papers came from the loan form). Typed text alone never counts. Read-only.
+-- team still ticked it ok (a person's decision), or when it is an item of the papers rule's own "waiting" link (marked
+-- waiting: the papers were sent elsewhere — the loan form, a team link — and the team looked). An item left empty on
+-- any other link is not a paper; typed text alone never counts. Read-only.
 create or replace function app_private.paper_link_ok(p_user uuid)
 returns text[]
 language sql
@@ -142,7 +143,7 @@ as $$
       and (exists (select 1 from jsonb_array_elements(case when jsonb_typeof(p.files) = 'array' then p.files else '[]'::jsonb end) f
                    where jsonb_typeof(f) = 'object' and f->>'item' = i->>'id' and coalesce(f->>'path', '') <> '')
            or ans.a->>'missing' = 'true'
-           or coalesce(btrim(ans.a->>'text'), '') = '')
+           or (p.created_by = 'Papers rule' and i->>'waiting' = 'true'))
   ) m;
 $$;
 revoke all on function app_private.paper_link_ok(uuid) from public, anon, authenticated;
@@ -982,7 +983,7 @@ begin
     into v_items
   from jsonb_array_elements(v_papers) with ordinality t(x, o) where x->>'state' in ('missing', 'not_enough');
   select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', x->>'id', 'kind', 'proof', 'label', x->>'label', 'hint', x->>'hint',
-                                                                  'paper_kind', x->>'kind')) order by o), '[]'::jsonb)
+                                                                  'paper_kind', x->>'kind', 'waiting', true)) order by o), '[]'::jsonb)
     into v_waiting
   from jsonb_array_elements(v_papers) with ordinality t(x, o) where x->>'state' in ('reading', 'waiting_team');
   if jsonb_array_length(v_items) > 0 then

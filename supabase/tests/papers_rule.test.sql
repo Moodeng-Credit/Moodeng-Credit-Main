@@ -294,12 +294,15 @@ select pg_temp.check('...for the team: the row as json', (app_private.pay_landin
 
 -- 11) Reviewed fine = never asked again for 90 days ------------------------------------------------------------------
 select pg_temp.reset();
-insert into public.proof_requests (user_id, items, created_by, status, review, reviewed_at) values
-  (pg_temp.u(1), '[{"id":"papers_history","kind":"proof","label":"h"},{"id":"papers_payslips","kind":"proof","label":"p"}]', 'Papers rule', 'reviewed', 'ok', now() - interval '10 days');
+-- (With a file for each: from 20261215250000 an item left empty is not a paper.)
+insert into public.proof_requests (user_id, items, created_by, status, review, reviewed_at, files) values
+  (pg_temp.u(1), '[{"id":"papers_history","kind":"proof","label":"h"},{"id":"papers_payslips","kind":"proof","label":"p"}]', 'Papers rule', 'reviewed', 'ok', now() - interval '10 days',
+   '[{"item":"papers_history","path":"x/h.jpg"},{"item":"papers_payslips","path":"x/p.jpg"}]');
 select pg_temp.check('sent on the link, reviewed fine: not asked again', pg_temp.missing(1) = '-' and pg_temp.ask_loan(pg_temp.u(1)) = 'free' and pg_temp.asks() = 1);
 update public.proof_requests set reviewed_at = now() - interval '100 days' where user_id = pg_temp.u(1);
 select pg_temp.check('...but after 90 days it is', pg_temp.missing(1) = 'papers_history,papers_payslips');
-update public.proof_requests set reviewed_at = now(), items = '[{"id":"wallet","kind":"proof","label":"GCash or Maya history"}]', created_by = 'Emma' where user_id = pg_temp.u(1);
+update public.proof_requests set reviewed_at = now(), items = '[{"id":"wallet","kind":"proof","label":"GCash or Maya history"}]', created_by = 'Emma',
+  files = '[{"item":"wallet","path":"x/w.jpg"}]' where user_id = pg_temp.u(1);
 select pg_temp.check('the team''s GCash link, reviewed fine, is the history', pg_temp.missing(1) = 'papers_payslips');
 -- "Fund anyway" (proof guard): the team decided without the papers; no ask for 90 days, on any request.
 select pg_temp.reset();

@@ -95,3 +95,62 @@ describe("Emma's list: paid in cash and the medical bill", () => {
       expect(byKey(done.papers, 'bill')).toMatchObject({ status: 'ok', text: 'On file' });
    });
 });
+
+describe("Emma's list: the same result as the borrower's form (papers_states, review item 9)", () => {
+   it('a paper sent and waiting for the team is neither on file nor asked again', () => {
+      const c = buildEmmaChecklist(
+         input(
+            user(
+               { work: 'job' },
+               { history: false, pay_paper: false, papers_states: { history: 'waiting_team', payslips: 'reading', bill: 'missing' } }
+            )
+         )
+      );
+      expect(byKey(c.papers, 'history')).toMatchObject({ status: 'unknown', text: 'Sent: waiting for the team to look' });
+      expect(byKey(c.papers, 'payslips')).toMatchObject({ status: 'unknown', text: 'Sent: waiting for the team to look' });
+      const text = missingText(c) ?? '';
+      expect(text).not.toContain('GCash or bank history');
+      expect(text).not.toContain('payslips');
+   });
+   it('a medicine loan: the medical row decides, not the utility bill row', () => {
+      const c = buildEmmaChecklist(
+         input(
+            user({ work: 'job' }, { bill: true, medical_paper: false, papers_states: { bill: 'done', medical: 'waiting_team' } }),
+            'Medicine for my mother'
+         )
+      );
+      expect(byKey(c.papers, 'bill')).toMatchObject({ status: 'unknown', label: 'The prescription or hospital bill' });
+   });
+   it('the papers rule says the payslips are the whole month: on file, even when our slip read is one half', () => {
+      const u = user({ work: 'job' }, { pay_paper: true, pay_month_rule: true });
+      const half: ChecklistInput = {
+         dossier: { user: u, prescreens: [], loans: [{ reason: 'Groceries' }], call_screenings: [] } as never,
+         income: null,
+         evidenceRows: []
+      };
+      expect(byKey(buildEmmaChecklist(half).papers, 'payslips').status).toBe('ok');
+      const noRule = {
+         ...half,
+         dossier: { ...half.dossier, user: user({ work: 'job' }, { pay_paper: true, pay_month_rule: false }) } as never
+      };
+      expect(byKey(buildEmmaChecklist(noRule).papers, 'payslips').status).toBe('missing');
+   });
+   it('no request yet: the sign-up purpose decides, "school" asks for the bill and "health" for the prescription', () => {
+      const noLoan = (purpose: string): ChecklistInput => ({
+         dossier: {
+            user: user({ work: 'job', purpose: { v: purpose } }, { medical_paper: false }),
+            prescreens: [{ payslip_month: { status: 'full' } }],
+            loans: [],
+            call_screenings: []
+         } as never,
+         income: null,
+         evidenceRows: []
+      });
+      expect(byKey(buildEmmaChecklist(noLoan('school')).papers, 'bill')).toMatchObject({ status: 'missing', label: 'The bill' });
+      expect(byKey(buildEmmaChecklist(noLoan('health')).papers, 'bill')).toMatchObject({
+         status: 'missing',
+         label: 'The prescription or hospital bill'
+      });
+      expect(byKey(buildEmmaChecklist(noLoan('food')).papers, 'bill').status).toBe('not_needed');
+   });
+});
