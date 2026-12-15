@@ -18,6 +18,7 @@ import { loadIncomeDefinitions } from './incomeDefinitions.ts';
 import { langOf } from './messengerIncomeDocReply.ts';
 import { payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
 import { gapDocOf, manilaToday, proofGaps, sameName } from './proofGaps.ts';
+import { sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 
 export const PRESCREEN_PAYSLIP_SWITCH = 'prescreen_payslip_month';
@@ -171,7 +172,13 @@ export async function startPayslipRead(svc: SupabaseClient, id: string, photos: 
 }
 
 /** The ask, in their language: the exact other cut-off when the dates are printed, else the general one. Pure. */
-export const otherHalfAsk = (read: Record<string, unknown> | null, month: Pick<PrescreenPayslips, 'slips'>, lang: 'en' | 'fil' | 'id', today: string) => {
+export const otherHalfAsk = (
+   read: Record<string, unknown> | null,
+   month: Pick<PrescreenPayslips, 'slips'>,
+   lang: 'en' | 'fil' | 'id',
+   today: string,
+   url: string | null = null
+) => {
    const s = month.slips[0];
    const exact =
       s && month.slips.length === 1 && s.period_start && s.period_end
@@ -183,7 +190,15 @@ export const otherHalfAsk = (read: Record<string, unknown> | null, month: Pick<P
          : null;
    const q = otherHalfQuestion(lang === 'id' ? 'Indonesia' : 'Philippines');
    const text = exact && lang !== 'id' ? (lang === 'en' ? exact.en : exact.fil) : lang === 'en' ? q.en : (q.local ?? q.en);
-   const where = {
+   const where = url
+      ? {
+           en: `Add the photo here 👉 ${url} 🦛`,
+           // FIL: native check
+           fil: `Dito mo i-add ang photo 👉 ${url} 🦛`,
+           // ID: native check
+           id: `Tambahkan fotonya di sini 👉 ${url} 🦛`
+        }[lang]
+      : {
       en: 'You can send the photo right here in this chat. 🦛',
       fil: 'Pwede mong i-send ang photo dito mismo sa chat. 🦛',
       id: 'Fotonya bisa langsung dikirim di chat ini. 🦛'
@@ -248,7 +263,7 @@ export async function askOtherHalves(svc: SupabaseClient, opts: { dry?: boolean;
             out.push({ id: r.id, sent: false, why: 'dry' });
             continue;
          }
-         const text = otherHalfAsk(r.grade?.income?.read ?? null, r.payslip_month!, langOf(u.preferred_locale, u.market), manilaToday(now));
+         const text = otherHalfAsk(r.grade?.income?.read ?? null, r.payslip_month!, langOf(u.preferred_locale, u.market), manilaToday(now), await sendLinkFor(svc, r.user_id));
          // Marked first: a second sweep never asks twice.
          const { data: claimed } = await svc
             .from('pre_screenings')

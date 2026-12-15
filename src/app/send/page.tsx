@@ -6,7 +6,7 @@ import { useParams } from 'react-router-dom';
 
 import { SendInBrowser } from '@/components/SendInBrowser';
 
-import { ACCEPT, ACCEPTED, MAX_BYTES, MAX_FILES } from '@/app/documents/incomeDocUpload';
+import { ACCEPT, ACCEPTED, MAX_BYTES } from '@/app/documents/incomeDocUpload';
 import { usePickerWatch } from '@/app/screen/PickerHelp';
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
 import { fetchSendLink, type SendLink, type SendStage, sendThroughLink } from '@/lib/sendLink';
@@ -22,6 +22,8 @@ type Phase = 'loading' | 'missing' | 'offline' | 'ready';
 export type SendPagePreview = { link: SendLink | null; picked?: string[]; sent?: boolean; blocked?: boolean };
 
 const POLL_MS = 6000;
+// A whole month of GCash screens is often more than the 6 files /documents takes (submit_send_link: 10).
+const MAX_FILES = 10;
 
 const SAYS: Record<SendStage, { image: string; title: string; subtitle: string }> = {
    checking: { image: CONNECT_HIPPOS.waiting, title: 'Got it! I’m reading it now 👀', subtitle: 'You can close this page and go back.' },
@@ -81,7 +83,8 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
       const files = Array.from(list ?? []);
       if (!files.length) return;
       picker.setBlocked(false);
-      setProblem(null);
+      // Never drop files quietly.
+      setProblem(picked.length + files.length > MAX_FILES ? 'That’s 10, the most at one time. Send these first, then add the rest.' : null);
       setPicked((had) => [
          ...had,
          ...files.slice(0, MAX_FILES - had.length).map((file) => ({

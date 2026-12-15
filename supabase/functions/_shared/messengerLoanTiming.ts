@@ -30,6 +30,7 @@ import { withFeeDiscounts } from './feeDiscountRows.ts';
 import { GEMINI_MODEL } from './geminiPreScreen.ts';
 import { isIdTrackUser } from './idTrack.ts';
 import { getAdminChatId } from './loanAccess.ts';
+import { sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
@@ -216,7 +217,7 @@ export const timingReply = (intent: Exclude<TimingIntent, 'other' | 'how'>, loan
  * "How can I increase my limit?": how their limit grows (their own rule, like timingReply's last line) and where to
  * send proof of income. Never amounts or tiers (those differ per borrower and are never told). Pure.
  */
-export const limitReply = (rule: GrowthRule, locale: Locale): string => {
+export const limitReply = (rule: GrowthRule, locale: Locale, url: string | null = null): string => {
    const fil = locale === 'fil';
    const grows =
       rule === 'old_spin'
@@ -227,7 +228,11 @@ export const limitReply = (rule: GrowthRule, locale: Locale): string => {
            ? 'Tumataas ang limit mo kapag hiniram mo ang buong limit mo at binayaran ito sa 2nd half ng loan, sa tamang oras. 🦛'
            : 'Your limit goes up when you borrow your full limit and pay it back in the 2nd half of the loan, on time. 🦛';
    // NEEDS A NATIVE SPEAKER CHECK (2026-12-02): the Tagalog lines.
-   const proof = fil
+   const proof = url
+      ? fil
+         ? `Para mas tumaas pa, i-add dito ang proof of income mo 👉 ${url}\n\nPayslip, COE, o GCash o bank history mo sa nakaraang buwan. Kami na ang magche-check.`
+         : `To go higher, add your proof of income here 👉 ${url}\n\nA payslip, COE, or your GCash or bank history for the last month. We check it automatically.`
+      : fil
       ? 'Para mas tumaas pa, ipadala dito sa chat ang proof of income mo: payslip, COE, o GCash o bank history mo sa nakaraang buwan. Pindutin ang 📷 o + sa baba at piliin ang mga photo. Kami na ang magche-check.'
       : 'To go higher, send your proof of income here in this chat: a payslip, COE, or your GCash or bank history for the last month. Tap 📷 or + below and pick the photos. We check them automatically.';
    return `${grows}\n\n${proof}`;
@@ -312,7 +317,7 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
 
       const now = Date.now();
       const [{ data: user }, { data: contact }, { data: loans }] = await Promise.all([
-         svc.from('users').select('username, display_name, preferred_locale').eq('id', userId).maybeSingle(),
+         svc.from('users').select('username, display_name, preferred_locale, loan_access_status').eq('id', userId).maybeSingle(),
          svc.from('messenger_contacts').select('locale').eq('contact_id', contactId).maybeSingle(),
          svc
             .from('loans')
@@ -329,6 +334,8 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
       const split = Boolean(openRow?.repayment_schedule);
       // "How can I increase my limit?": how theirs grows, and send proof of income here (not Indonesia: Telegram).
       if (intent === 'limit') {
+         // Turned down: never asked for papers (closedWords.ts); a person answers.
+         if ((user as { loan_access_status?: string | null } | null)?.loan_access_status === 'rejected') return false;
          if (await isIdTrackUser(svc, userId)) return false;
          const limitRule = await loanRuleFor(svc, userId, openRow?.funded_at ?? null, now);
          if (!limitRule) return false;
@@ -338,7 +345,7 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
             .from('users')
             .update({ messenger_photo_intake_until: new Date(now + 2 * DAY).toISOString() })
             .eq('id', userId);
-         const sent = await sendMessengerMessage(contactId, { text: limitReply(limitRule, limitLocale) });
+         const sent = await sendMessengerMessage(contactId, { text: limitReply(limitRule, limitLocale, await sendLinkFor(svc, userId)) });
          if (!sent.ok) console.error('messenger-loan-timing: limit reply failed', sent.reason);
          return false; // still a ticket
       }

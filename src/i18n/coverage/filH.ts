@@ -188,6 +188,7 @@ export const filipinoCoverageH: Record<string, string> = {
    'This PDF has a password 🔒': 'May password ang PDF na ito 🔒',
    'Open it on your phone and add screenshots of the pages.': 'Buksan ito sa phone mo at maglagay ng screenshots ng mga page.',
    'That didn’t go through. Check your internet and tap Send again.': 'Hindi na-send. I-check ang internet mo at i-tap ulit ang Send.',
+   'That’s 10, the most at one time. Send these first, then add the rest.': '10 na iyan, ang pinakamarami sa isang beses. I-send muna ang mga ito, tapos i-add ang iba.',
    'That’s a lot for one day! Please add the rest tomorrow.': 'Marami na iyan para sa isang araw! Bukas na ang iba.',
    '🔒 Only the Moodeng team sees your papers. Never type a PIN or password here.':
       '🔒 Ang Moodeng team lang ang nakakakita ng mga papel mo. Huwag mag-type ng PIN o password dito.'

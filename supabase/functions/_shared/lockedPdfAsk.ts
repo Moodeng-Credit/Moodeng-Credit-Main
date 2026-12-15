@@ -12,12 +12,15 @@
 // person is never messaged). A password that opens nothing → they're asked to open the PDF themselves and send
 // screenshots of every page in the chat (askForScreenshots). Their other replies in the 2 days after the ask are
 // copied under the card.
+//
+// Since 2026-12-16 the screenshots go through their website link (sendLink.ts), not the chat; `url` null = old words.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { openLockedPdf, readIncomeProof, readPdfInfo } from './incomeDocs.ts';
 import { loadIncomeDefinitions } from './incomeDefinitions.ts';
 import { type Lang, langOf } from './messengerIncomeDocReply.ts';
 import { looksLikePasswordReply } from './pdfPasswordShape.ts';
 import { sendPushToUser } from './pushDelivery.ts';
+import { sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { MESSENGER_CHAT_URL } from './whatsappFirst.ts';
@@ -37,15 +40,27 @@ export const isLockedPdf = (f: { name?: string | null; mime?: string | null; byt
 
 const firstName = (name: string) => name.trim().split(/\s+/)[0] || 'there';
 
+/** "Screenshot every page and add them here 👉 link", or in the chat when there is no link. Pure. */
+export const pagesHere = (lang: Lang, url: string | null, inChat: string) =>
+   !url
+      ? inChat
+      : {
+           en: `Open the PDF on your phone, screenshot every page and add them here 📸 👉 ${url}`,
+           // FIL: native check
+           fil: `Buksan ang PDF sa phone mo, i-screenshot ang bawat page at i-add dito 📸 👉 ${url}`,
+           // ID: native check
+           id: `Buka PDF-nya di HP-mu, screenshot setiap halaman lalu tambahkan di sini 📸 👉 ${url}`
+        }[lang];
+
 /** The Messenger message, in their language. Pure. */
-export const lockedPdfText = (name: string, lang: Lang) => {
+export const lockedPdfText = (name: string, lang: Lang, url: string | null = null) => {
    const first = firstName(name);
    if (lang === 'fil')
       return [
          `Hi ${first}! 🔒 Naka-lock ng password ang PDF na pinadala mo bilang proof of income, kaya hindi namin ito mabuksan.`,
          '',
          `1️⃣ I-reply dito ang password ng PDF 🔑`,
-         `2️⃣ Hindi mo alam ang password? Buksan ang PDF sa phone mo at i-send dito sa chat na ito ang screenshots ng bawat page 📸`,
+         `2️⃣ Hindi mo alam ang password? ${pagesHere(lang, url, 'Buksan ang PDF sa phone mo at i-send dito sa chat na ito ang screenshots ng bawat page 📸')}`,
          '',
          'Salamat! 🦛'
       ].join('\n');
@@ -54,7 +69,7 @@ export const lockedPdfText = (name: string, lang: Lang) => {
          `Hai ${first}! 🔒 PDF bukti penghasilan yang kamu kirim dikunci dengan kata sandi, jadi tidak bisa kami buka.`,
          '',
          `1️⃣ Balas di sini dengan kata sandi PDF-nya 🔑`,
-         `2️⃣ Tidak tahu kata sandinya? Buka PDF-nya di HP-mu lalu kirim screenshot setiap halaman ke chat ini 📸`,
+         `2️⃣ Tidak tahu kata sandinya? ${pagesHere(lang, url, 'Buka PDF-nya di HP-mu lalu kirim screenshot setiap halaman ke chat ini 📸')}`,
          '',
          'Terima kasih! 🦛'
       ].join('\n');
@@ -62,7 +77,7 @@ export const lockedPdfText = (name: string, lang: Lang) => {
       `Hi ${first}! 🔒 The PDF you sent as proof of income is locked with a password, so we can’t open it.`,
       '',
       `1️⃣ Reply here with the PDF’s password 🔑`,
-      `2️⃣ Don’t know the password? Open the PDF on your phone and send us screenshots of every page here in this chat 📸`,
+      `2️⃣ Don’t know the password? ${pagesHere('en', url, 'Open the PDF on your phone and send us screenshots of every page here in this chat 📸')}`,
       '',
       'Thank you! 🦛'
    ].join('\n');
@@ -75,6 +90,12 @@ export const SCREENSHOTS_TEXT: Record<Lang, string> = {
    id: 'Maaf, PDF-mu tidak bisa kami buka dengan kata sandi itu 🙏 Tolong buka PDF-nya di HP-mu lalu kirim screenshot setiap halaman ke chat ini 📸'
 };
 
+/** The same with their website link. Pure. */
+export const screenshotsText = (lang: Lang, url: string | null) =>
+   !url
+      ? SCREENSHOTS_TEXT[lang]
+      : `${{ en: 'Sorry, we couldn’t open your PDF with that password 🙏', fil: 'Pasensya, hindi namin nabuksan ang PDF mo gamit ang password na iyan 🙏', id: 'Maaf, PDF-mu tidak bisa kami buka dengan kata sandi itu 🙏' }[lang]} ${pagesHere(lang, url, '')}`;
+
 /**
  * A password typed in chat for an income document (incomeDocPassword.ts: its password box is on /documents): we
  * never tried it, so say where to type it, or send screenshots here. Pure.
@@ -84,6 +105,12 @@ export const TYPE_ON_SITE_TEXT: Record<Lang, string> = {
    fil: 'Para sa safety mo, hindi namin ginagamit ang password na pinadala sa chat 🙏 I-tap sa baba at i-type ang password ng PDF mo sa Moodeng website 🔑 Hindi mo alam? Buksan ang PDF sa phone mo at i-send dito sa chat na ito ang screenshots ng bawat page 📸',
    id: 'Demi keamananmu, kata sandi yang dikirim lewat chat tidak kami pakai 🙏 Ketuk di bawah dan ketik kata sandi PDF-mu di situs Moodeng 🔑 Tidak tahu? Buka PDF-nya di HP-mu lalu kirim screenshot setiap halaman ke chat ini 📸'
 };
+/** The same with their website link for the screenshots. Pure. */
+export const typeOnSiteText = (lang: Lang, url: string | null) => {
+   if (!url) return TYPE_ON_SITE_TEXT[lang];
+   const unknown = { en: 'Don’t know it?', fil: 'Hindi mo alam?', id: 'Tidak tahu?' }[lang];
+   return `${TYPE_ON_SITE_TEXT[lang].split(unknown)[0]}${unknown} ${pagesHere(lang, url, '')}`;
+};
 const TYPE_ON_SITE_CARD: Record<Lang, { title: string; button: string }> = {
    en: { title: 'Type the PDF’s password here 👇', button: 'Type the password' },
    fil: { title: 'Dito i-type ang password ng PDF 👇', button: 'I-type ang password' },
@@ -92,8 +119,8 @@ const TYPE_ON_SITE_CARD: Record<Lang, { title: string; button: string }> = {
 const DOCUMENTS_URL = 'https://moodeng.app/documents';
 
 /**
- * Asks them on Messenger to open the locked PDF themselves and send screenshots, and keeps their chat open so the
- * screenshots they send are read as proof of income (messengerPhotoIntake.ts). `where: 'site'` = an income
+ * Asks them on Messenger to open the locked PDF themselves and add screenshots on their website link, and keeps their
+ * chat open so any they send there instead are still read as proof of income (messengerPhotoIntake.ts). `where: 'site'` = an income
  * document: its password is typed on /documents (a button), screenshots as the other way. True if the message
  * went out. Never throws.
  */
@@ -105,10 +132,11 @@ export async function askForScreenshots(
    where: 'chat' | 'site' = 'chat'
 ): Promise<boolean> {
    try {
+      const url = await sendLinkFor(svc, userIds[0]);
       const message =
          where === 'site'
-            ? { text: TYPE_ON_SITE_TEXT[lang], card: { title: TYPE_ON_SITE_CARD[lang].title, button: { title: TYPE_ON_SITE_CARD[lang].button, url: DOCUMENTS_URL } } }
-            : { text: SCREENSHOTS_TEXT[lang] };
+            ? { text: typeOnSiteText(lang, url), card: { title: TYPE_ON_SITE_CARD[lang].title, button: { title: TYPE_ON_SITE_CARD[lang].button, url: DOCUMENTS_URL } } }
+            : { text: screenshotsText(lang, url) };
       const sent = await sendMessengerMessage(psid, message).catch(() => ({ ok: false }));
       if (!sent.ok) return false;
       if (userIds.length) {
@@ -148,7 +176,7 @@ export async function askToUnlockPdf(svc: SupabaseClient, id: string): Promise<v
 
       const { data: user } = await svc.from('users').select('messenger_psid, preferred_locale, market').eq('id', row.user_id).maybeSingle();
       const u = user as { messenger_psid: string | null; preferred_locale: string | null; market: string | null } | null;
-      const text = lockedPdfText(row.name, langOf(u?.preferred_locale, u?.market));
+      const text = lockedPdfText(row.name, langOf(u?.preferred_locale, u?.market), await sendLinkFor(svc, row.user_id));
       // Marked first, so a second grade running at the same time doesn't send it twice.
       const asked = new Date().toISOString();
       const { data: claimed } = await svc
@@ -171,7 +199,7 @@ export async function askToUnlockPdf(svc: SupabaseClient, id: string): Promise<v
       const push = await sendPushToUser(svc, row.user_id, () => ({
          type: 'loan_access_decision',
          title: 'Your PDF is locked 🔒',
-         body: 'Open Messenger: send us the password, or screenshots of the PDF.',
+         body: 'Open Messenger to see how to fix it.',
          url: MESSENGER_CHAT_URL,
          tag: 'prescreen-pdf-locked'
       })).catch(() => null);
@@ -304,7 +332,7 @@ export async function tryPdfPassword(svc: SupabaseClient, id: string, text: stri
          await note(
             asked
                ? '🔒 What they sent didn’t open the PDF — asked them on Messenger to open it and send screenshots of every page.'
-               : `🔒 What they sent didn’t open the PDF, and Messenger didn’t go through — ask them yourself:\n\n${SCREENSHOTS_TEXT[lang]}`
+               : `🔒 What they sent didn’t open the PDF, and Messenger didn’t go through — ask them yourself:\n\n${screenshotsText(lang, await sendLinkFor(svc, row.user_id))}`
          );
       }
       return { done: 'wrong_password' };
