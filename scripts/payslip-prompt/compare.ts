@@ -141,7 +141,7 @@ try {
                   {
                      note: c.docs.PAYSLIP_LIST_NOTE,
                      scan: true,
-                  ...(definitions ? { definitions: true } : {})
+                     ...(definitions ? { definitions: true } : {})
                   }
                );
                got[side].push(facts(c, out));
