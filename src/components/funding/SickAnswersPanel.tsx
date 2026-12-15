@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
 
-import { mentionsSickness, SICK_QUESTIONS, type SickAnswers, sickLevel, type SickQuestionKey, sickTitle } from '@/lib/sickReason';
+import {
+   isVagueReason,
+   mentionsSickness,
+   SICK_QUESTIONS,
+   type SickAnswers,
+   sickLevel,
+   type SickQuestionKey,
+   sickTitle,
+   WHAT_HAPPENED
+} from '@/lib/sickReason';
 import { getLoanSickInfo, type LoanSickInfo } from '@/lib/sickReasonApi';
 
 // Fund popup (George, 2026-12-15: "we should have asked how bad is it"): when the loan reason is about illness, what
@@ -23,8 +32,14 @@ const answerOf = (a: SickAnswers, key: SickQuestionKey) =>
 
 export function SickAnswersView({ info }: { info: LoanSickInfo }) {
    const asksAboutIllness = mentionsSickness(info.reason ?? '');
-   if (!info.answers && !asksAboutIllness) return null;
-   const level = info.answers ? LEVEL[sickLevel(info.answers)] : null;
+   const vague = isVagueReason(info.reason ?? '');
+   if (!info.answers && !asksAboutIllness && !vague) return null;
+   // "What happened?" was asked (the reason only said "emergency"); the four sick questions only after "sick".
+   const happened = info.answers?.what_happened
+      ? (WHAT_HAPPENED.options.find((o) => o.value === info.answers?.what_happened)?.label ?? null)
+      : null;
+   const sick = info.answers ? info.answers.who !== null : asksAboutIllness;
+   const level = info.answers && sick ? LEVEL[sickLevel(info.answers)] : null;
    return (
       <div
          className="ph-no-capture mb-md-3 rounded-[16px] border border-[#f0f0f0] p-md-3"
@@ -32,17 +47,25 @@ export function SickAnswersView({ info }: { info: LoanSickInfo }) {
          data-testid="sick-answers-panel"
       >
          <div className="flex items-center justify-between gap-2">
-            <span className="text-md-b2 font-semibold text-md-heading">Someone is sick</span>
+            <span className="text-md-b2 font-semibold text-md-heading">{sick ? 'Someone is sick' : 'Emergency'}</span>
             {level && info.answers?.who !== 'nobody' ? (
                <span className={`rounded-md-pill px-2 py-0.5 text-[12px] font-semibold ${level.className}`}>{level.label}</span>
             ) : null}
          </div>
          {info.reason ? <p className="mt-1 text-md-b3 text-md-neutral-1500">Loan reason: “{info.reason}”</p> : null}
+         {happened ? (
+            <div className="mt-md-1 flex justify-between gap-3 text-md-b3" title={WHAT_HAPPENED.title}>
+               <span className="text-md-neutral-1200">What happened</span>
+               <span className="text-right font-semibold text-md-heading">{happened}</span>
+            </div>
+         ) : null}
          {!info.answers ? (
             <p className="mt-md-1 rounded-[10px] bg-[#fff4dc] px-md-2 py-1.5 text-md-b3 text-[#8a5a00]">
-               No answers. Ask how serious it is and what it will still cost before you fund.
+               {asksAboutIllness
+                  ? 'No answers. Ask how serious it is and what it will still cost before you fund.'
+                  : 'No answers. Ask what happened before you fund.'}
             </p>
-         ) : info.answers.who === 'nobody' ? (
+         ) : !sick ? null : info.answers.who === 'nobody' ? (
             <p className="mt-md-1 text-md-b3 text-md-neutral-1500">They answered that no one is sick.</p>
          ) : (
             <dl className="mt-md-1 space-y-0.5">
