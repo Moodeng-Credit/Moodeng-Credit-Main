@@ -1089,7 +1089,7 @@ function Approval({ d }: { d: Dossier }) {
                {d.access_requests.map((r, i) => (
                   <div key={i} className="rounded-xl bg-[#14062b] p-3 text-sm">
                      <div className="flex flex-wrap items-center gap-2">
-                        <Pill tone={accessTone(r.status)}>{r.status ?? '—'}</Pill>
+                        <Pill tone={accessTone(r.status)}>{r.status ? plainCode(r.status) : '—'}</Pill>
                         <span className="font-bold text-white">{(r.kind ?? 'request').replace(/_/g, ' ')}</span>
                         {r.channel ? <span className="text-[#a89bb8]">via {r.channel}</span> : null}
                         <span className="ml-auto text-xs text-[#a89bb8]">{bkkDateTime(r.created_at)}</span>
