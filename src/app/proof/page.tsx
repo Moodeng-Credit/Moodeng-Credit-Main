@@ -258,8 +258,9 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-[#4aa256] text-white">
                                     <Check aria-hidden="true" className="size-3.5" strokeWidth={3} />
                                  </span>
-                                 <span className="min-w-0">
-                                    {label} <span className="font-normal text-[#2f8a3c]">· we have it</span>
+                                 <span className="flex min-w-0 flex-col">
+                                    {label}
+                                    <span className="text-[13px] font-normal text-[#2f8a3c]">We have this</span>
                                  </span>
                               </li>
                            ))}

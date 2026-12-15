@@ -54,3 +54,12 @@ export const PROOF_PAGE_PAPERS_SAMPLE: ProofPagePreview = {
    },
    picked: [{ item: 'papers_payslips', name: 'payslip-nov-1-15.pdf' }]
 };
+
+// The same link with everything added: the button says "Send now" (/proof-preview/papers-ready).
+export const PROOF_PAGE_PAPERS_READY_SAMPLE: ProofPagePreview = {
+   ...PROOF_PAGE_PAPERS_SAMPLE,
+   picked: [
+      { item: 'papers_payslips', name: 'payslip-nov-1-15.pdf' },
+      { item: 'papers_bill', name: 'meralco-bill.jpg' }
+   ]
+};
