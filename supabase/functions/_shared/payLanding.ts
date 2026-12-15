@@ -1,6 +1,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { otherAccounts, ownHistory } from './docAccounts.ts';
+import { savePayRouteCheck } from './payRoute.ts';
 import { type Extracted, salaryFlags, slipsOf } from './incomeDocs.ts';
 import { HISTORY_MAX_LINES, mergeTransactions } from './intakeHistory.ts';
 import type { Slip } from './payslipMonth.ts';
@@ -147,11 +148,13 @@ type SalaryDoc = Pick<Extracted, 'doc_type' | 'institution' | 'currency' | 'peri
    sent_at?: string | null;
    /** The one history in a payslip's own send: the pay found in it counts; that it isn't there says nothing. */
    beside_payslip?: boolean;
+   /** The send it came in: the same file read twice, or two accounts in one send, is still one send. */
+   send?: string | null;
 };
 /** One history as historiesOf gives it (pages merged). */
 export type HistoryDoc = SalaryDoc;
 /** One stored read: where it came from (rows of one source + pre-screening + slot can be pages of one history). */
-export type StoredRead = { source: string; group: string; extracted: Partial<Extracted> | null; created_at?: string | null };
+export type StoredRead = { source: string; group: string; extracted: Partial<Extracted> | null; created_at?: string | null; send?: string | null };
 
 const HISTORY_TYPES = new Set(['gcash_history', 'maya_history', 'bank_statement']);
 const ISO = /^\d{4}-\d{2}-\d{2}/;
@@ -327,7 +330,7 @@ const rangeOf = (e: Extracted): [string, string] | null => {
  * one statement), merged; anything else stays apart. A merge that hits the row cap ends where its rows end. Pure.
  */
 export const historiesOf = (reads: StoredRead[]): SalaryDoc[] => {
-   const buckets = new Map<string, Array<{ e: Extracted & { beside_payslip?: boolean }; range: [string, string] | null; sent: string | null; at: string | null }>>();
+   const buckets = new Map<string, Array<{ e: Extracted & { beside_payslip?: boolean }; range: [string, string] | null; sent: string | null; at: string | null; send: string | null }>>();
    // A send with two accounts in it (docAccounts.ts): each one is a history of its own.
    const each = reads.flatMap((r) => {
       const others = otherAccounts(r.extracted);
@@ -339,13 +342,13 @@ export const historiesOf = (reads: StoredRead[]): SalaryDoc[] => {
       const e = r.extracted;
       if (!readable(e) || !HISTORY_TYPES.has(e.doc_type) || !Array.isArray(e.transactions)) continue;
       const key = `${r.source}|${r.group}|${norm(e.institution)}|${(e.currency ?? 'PHP').toUpperCase()}${r.beside ? '|beside' : ''}`;
-      buckets.set(key, [...(buckets.get(key) ?? []), { e: r.beside ? { ...e, beside_payslip: true } : e, range: rangeOf(e), sent: sentOf(r), at: r.created_at ?? null }]);
+      buckets.set(key, [...(buckets.get(key) ?? []), { e: r.beside ? { ...e, beside_payslip: true } : e, range: rangeOf(e), sent: sentOf(r), at: r.created_at ?? null, send: r.send ?? null }]);
    }
    const out: SalaryDoc[] = [];
    for (const list of buckets.values()) {
       const dated = list.filter((x) => x.range).sort((a, b) => a.range![0].localeCompare(b.range![0]));
       // Undated pages stay on their own: they can show a landing, never cover a payday.
-      for (const x of list.filter((y) => !y.range)) out.push({ ...x.e, period_start: null, period_end: null, sent: x.sent, sent_at: x.at });
+      for (const x of list.filter((y) => !y.range)) out.push({ ...x.e, period_start: null, period_end: null, sent: x.sent, sent_at: x.at, send: x.send });
       let run: typeof dated = [];
       const flush = () => {
          if (!run.length) return;
@@ -354,7 +357,7 @@ export const historiesOf = (reads: StoredRead[]): SalaryDoc[] => {
          let end = run.reduce((m, x) => (x.range![1] > m ? x.range![1] : m), run[0].range![1]);
          if (run.length > 1 && rows.length >= HISTORY_MAX_LINES) end = dayOf(rows[rows.length - 1]?.date) ?? end;
          const sent = run.reduce<string | null>((m, x) => (x.sent && (!m || x.sent > m) ? x.sent : m), null);
-         out.push({ ...first, period_start: run[0].range![0], period_end: end, transactions: rows, sent, sent_at: run.reduce<string | null>((m, x) => (x.at && (!m || Date.parse(x.at) > Date.parse(m)) ? x.at : m), null) });
+         out.push({ ...first, period_start: run[0].range![0], period_end: end, transactions: rows, sent, sent_at: run.reduce<string | null>((m, x) => (x.at && (!m || Date.parse(x.at) > Date.parse(m)) ? x.at : m), null), send: run[0].send });
          run = [];
       };
       for (const x of dated) {
@@ -523,7 +526,7 @@ export const loadPayLandingInputs = async (svc: Svc, userId: string, now = Date.
       created_at: string | null;
    }>) {
       // A send the team declined (fake signs, someone else's) is not compared.
-      if (d.decision !== 'declined') reads.push({ source: 'doc', group: d.id, extracted: d.extracted, created_at: d.created_at });
+      if (d.decision !== 'declined') reads.push({ source: 'doc', group: d.id, extracted: d.extracted, created_at: d.created_at, send: d.id });
    }
    for (const s of ((scans.error ? [] : scans.data) ?? []) as Array<{
       origin: string;
@@ -536,7 +539,9 @@ export const loadPayLandingInputs = async (svc: Svc, userId: string, now = Date.
          source: `scan:${s.origin}`,
          group: `${s.pre_screening_id ?? '-'}|${s.slot ?? '-'}`,
          extracted: s.extracted,
-         created_at: s.created_at
+         created_at: s.created_at,
+         // A scan of an income document is that same send (its slot is the document's id).
+         send: s.origin === 'income_doc' ? s.slot : null
       });
    }
    const slips: Slip[] = [];
@@ -562,7 +567,11 @@ export const refreshPayLanding = async (svc: Svc, userId: string, opts: { dry?: 
          console.warn('pay landing: not worked out, a source did not load', failed);
          return null;
       }
-      let landing = payLandingOf(payslipsOf(reads, slips), historiesOf(reads), manilaDay(checkedAt));
+      const histories = historiesOf(reads);
+      let landing = payLandingOf(payslipsOf(reads, slips), histories, manilaDay(checkedAt));
+      // "How do you get paid?" against the same histories. Before the landing is saved: saving it makes the papers rule
+      // look again (trigger papers_after_landing), and it must find this answer fresh.
+      await savePayRouteCheck(svc, userId, histories, { today: manilaDay(checkedAt), checkedAt, dry: opts.dry });
       // More sends than we read: "not there" may only mean "not in the newest ones". Never ask on that.
       if (capped && landing.status === 'not_landed') {
          landing = { ...landing, status: 'unclear', detail: `${landing.detail} (Only the newest sends were read, so not sure.)` };

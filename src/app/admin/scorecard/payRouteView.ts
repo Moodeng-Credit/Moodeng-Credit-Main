@@ -1,0 +1,47 @@
+import { payRouteFrom, payRouteMonth, payRouteSaid } from '@/lib/payRoute';
+
+// "How do you get paid?" on the scorecard: what they said, and what their own history shows against it. The check is
+// worked out on the server (supabase/functions/_shared/payRoute.ts) and stored in pay_route_checks; this only words it.
+// Team only, display only: no limit, score or decision reads it. A mismatch is something to ask about, never a finding.
+
+export type PayRouteView = {
+   /** "₱18,000 on the 30th, from Sample Trading, into GCash" */
+   said: string;
+   /** What their history shows, or why it can't be said yet. */
+   seen: string;
+   tone: 'good' | 'ask' | 'plain';
+   /** Pay for a month as they said it. */
+   saidMonth: number;
+   /**
+    * Pay for a month as their history shows it, in pesos, never more than they said (a 13th month or overtime is not a
+    * normal month); null when it was not found, may not be their pay, or is everything that came in (a shop's sales).
+    */
+   seenMonth: number | null;
+};
+
+const TONE: Record<string, PayRouteView['tone']> = { matched: 'good', mismatch: 'ask', not_found: 'ask' };
+
+/** Null when they never answered (or the server is older). Pure. */
+export function payRouteViewOf(
+   user: { pay_route?: unknown; pay_route_at?: string | null; pay_route_check?: unknown } | null | undefined
+): PayRouteView | null {
+   const route = payRouteFrom(user?.pay_route);
+   if (!route) return null;
+   const raw = user?.pay_route_check;
+   const row = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+   // Worked out for an older answer: not this one's.
+   const at = (v: unknown) => (typeof v === 'string' ? Date.parse(v) : NaN);
+   const check = row && at(row.route_at) === at(user?.pay_route_at) ? row : null;
+   const base = { said: payRouteSaid(route), saidMonth: payRouteMonth(route) };
+   if (!check || typeof check.detail !== 'string' || !check.detail)
+      return { ...base, seen: 'Not checked against a history yet.', tone: 'plain', seenMonth: null };
+   const theirs = check.status === 'matched' || (check.status === 'mismatch' && check.sender_ok !== false);
+   // No single payment named = all the money in was added up (customers, family): turnover, not pay.
+   const monthly = check.seen_amount == null || route.who === 'customers' ? NaN : Math.min(Number(check.monthly), base.saidMonth);
+   return {
+      ...base,
+      seen: check.detail,
+      tone: TONE[String(check.status)] ?? 'plain',
+      seenMonth: theirs && Number.isFinite(monthly) && monthly > 0 ? Math.round(monthly) : null
+   };
+}
