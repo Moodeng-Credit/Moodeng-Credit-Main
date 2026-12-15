@@ -107,7 +107,7 @@ export default function PersonRow({ user, scores, aiRead, open, onToggleManage, 
    const name = directoryName(user);
    const usable = scores.ready && !scores.failed;
    const row: StoredScorecard | undefined = usable ? scores.stored.get(user.id) : undefined;
-   const tone = avatarTone(row?.verdict);
+   const tone = avatarTone(row);
    const money = moneyView(user);
    const numbers = showsNumbers(user);
    const who = aiRead?.who ?? whoFallback(user, Date.now());

@@ -1,8 +1,8 @@
 import type { AdminIncomeDocument } from '@/app/admin/adminSupabase';
-import { HISTORY_TYPES, LOAN_IN, PAYROLL } from '@/app/admin/scorecard/incomePicture';
+import { HISTORY_TYPES } from '@/app/admin/scorecard/incomePicture';
 import { claimedIncome } from '@/app/admin/truthFunnelModel';
 import { AGREE_SHARE, docMeaningOf, type IncomeDoc, pesos } from '@/lib/evidence/docMeaning';
-import type { IncomePart, IncomeView } from '@/lib/evidence/teamView';
+import { type IncomePart, type IncomeView, isPayLine } from '@/lib/evidence/teamView';
 
 // Two things the shared income read (teamView.ts incomeParts) cannot see, added for the "Proof of income" section only:
 //   - a deposit whose own line says payroll or salary. The read's monthly pay needs a deposit that REPEATS, so a short
@@ -36,7 +36,7 @@ export function payrollLines(docs: LandedDoc[]): PayrollLine[] {
       for (const t of (Array.isArray(ex.transactions) ? ex.transactions : []).map(obj)) {
          const php = positive(t.amount);
          const text = str(t.description) ?? '';
-         if (php == null || !PAYROLL.test(text) || LOAN_IN.test(text)) continue;
+         if (php == null || !isPayLine(text)) continue;
          const date = str(t.date);
          const key = `${date ?? text}|${php}`;
          if (seen.has(key)) continue;

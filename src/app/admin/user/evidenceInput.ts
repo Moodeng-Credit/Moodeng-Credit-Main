@@ -1,11 +1,16 @@
+import { moneyText } from '@/app/admin/scorecard/incomePicture';
+import { claimedIncome } from '@/app/admin/truthFunnelModel';
 import type { ClaimsEvidenceRow, ClaimsIncomeDoc, ClaimsInput, ClaimsProofRequest, ClaimsStatement } from '@/lib/evidence/claims';
+import { docMeaningOf } from '@/lib/evidence/docMeaning';
 import { PAPER_KIND_LABEL, paperMonthlyPhp, payPapersOf, usablePaper } from '@/lib/evidence/payPapers';
+import { isPayLine, paperFigure } from '@/lib/evidence/teamView';
 import type { IntakeAnswers, IntakeReads } from '@/lib/intake/cards';
 
 // The Evidence section's raw data (evidenceApi.ts) turned into buildClaims' input. Pure: no I/O, no clock.
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const num = (v: unknown): number | null => {
    const n = typeof v === 'string' && v.trim() ? Number(v) : v;
    return typeof n === 'number' && Number.isFinite(n) ? n : null;
@@ -16,9 +21,41 @@ export type EvidencePrescreen = { intake: unknown; draft_intake: unknown; intake
 
 /** The dossier fields this needs (admin_user_dossier). */
 export type EvidenceDossierPart = {
-   user: { is_didit: string | null; is_world_id: boolean; monthly_income?: number | string | null };
-   income_docs: Array<{ created_at: string; doc_type: string | null; metrics: Json | null }>;
+   user: { is_didit: string | null; is_world_id: boolean; monthly_income?: number | string | null; market?: string | null };
+   income_docs: Array<{
+      created_at: string;
+      doc_type: string | null;
+      metrics: Json | null;
+      verdict?: string | null;
+      risk?: string | null;
+      decision?: string | null;
+      /** From the read itself (withReads), not the dossier: its currency, and whether a line in it says payroll. */
+      currency?: string | null;
+      pay_line?: boolean;
+   }>;
 };
+
+/** The dossier's documents with what only the income_documents rows carry, matched on the instant. Pure. */
+export function withReads<D extends EvidenceDossierPart>(
+   d: D,
+   rows: Array<{ created_at: string; extracted?: unknown }> | null | undefined
+): D {
+   if (!rows?.length) return d;
+   const at = new Map(rows.map((r) => [Date.parse(r.created_at), obj(r.extracted)]));
+   return {
+      ...d,
+      income_docs: d.income_docs.map((x) => {
+         const ex = at.get(Date.parse(x.created_at));
+         if (!ex) return x;
+         const lines = Array.isArray(ex.transactions) ? ex.transactions.map(obj) : [];
+         return {
+            ...x,
+            currency: str(ex.currency),
+            pay_line: lines.some((t) => (num(t.amount) ?? 0) > 0 && isPayLine(str(t.description)))
+         };
+      })
+   };
+}
 
 /** A statement-step history as read for the page: the claims fields, plus what the account page's proof cards show. */
 export type EvidenceStatement = ClaimsStatement & {
@@ -42,9 +79,39 @@ export type EvidenceRaw = {
 
 /**
  * An income document's monthly PAY: net pay, or the pay line the reader found (incomeDocs.ts metrics). Never
- * `monthly_in` (all money in, not pay), so a history alone can never make the income line "agree".
+ * `monthly_in` (all money in, not pay), so a history alone can never make the income line "agree". A payslip for part
+ * of a month, or pay in a currency that is not `home`, has no monthly figure: `pay_text` says it as printed. A net pay
+ * on a history is a payslip sent in the same file (slipInside), never pay seen landing.
  */
-const docMonthly = (m: Json | null): number | null => num(obj(m).net_pay) ?? num(obj(obj(m).pay).monthly);
+function docPay(x: EvidenceDossierPart['income_docs'][number], home: string): Pick<ClaimsIncomeDoc, 'monthly_php' | 'pay_text'> {
+   const currency = (x.currency ?? home).toUpperCase();
+   const fig = paperFigure(x.doc_type, x.metrics);
+   const pay = fig?.kind === 'pay' ? fig : null;
+   const monthly = pay ? (pay.span ? null : pay.amount) : num(obj(obj(x.metrics).pay).monthly);
+   if (pay?.span) return { monthly_php: null, pay_text: `${moneyText(currency, pay.amount)} for ${pay.span}` };
+   if (monthly == null || !(monthly > 0) || currency === 'PHP') return { monthly_php: currency === home ? monthly : null };
+   return { monthly_php: currency === home ? monthly : null, pay_text: `${moneyText(currency, monthly)} a month` };
+}
+
+/** A payslip sent inside a history (its net pay is on the history's metrics): its own paper that says the pay. Pure. */
+function slipInside(x: EvidenceDossierPart['income_docs'][number], home: string): ClaimsIncomeDoc[] {
+   const fig = paperFigure(x.doc_type, x.metrics);
+   if (fig?.kind !== 'slip_inside' || !x.doc_type || x.doc_type === 'remittance') return [];
+   return [
+      {
+         doc_type: 'payslip',
+         label: `payslip in the ${docMeaningOf(x.doc_type).label}`,
+         readable: true,
+         // How long it is for is not on the dossier, so it is never compared with a month.
+         monthly_php: null,
+         pay_text: `${moneyText((x.currency ?? home).toUpperCase(), fig.amount)} on the payslip`,
+         set_aside: setAside(x),
+         holder_match: null,
+         created_at: x.created_at
+      }
+   ];
+}
+const setAside = (x: EvidenceDossierPart['income_docs'][number]) => x.verdict === 'resend' || x.decision === 'declined' || x.risk === 'red';
 
 /**
  * A usable pay paper found in a history send (metrics.pay_papers, lib/evidence/payPapers.ts) as its own "says" paper:
@@ -72,15 +139,19 @@ export function toClaimsInput(d: EvidenceDossierPart, raw: EvidenceRaw, opts: { 
    const sent = ps && ps.intake && typeof ps.intake === 'object' ? ps.intake : ps?.draft_intake;
    const answers = obj(sent) as IntakeAnswers;
    const reads = obj(ps?.intake_reads) as IntakeReads;
+   const home = d.user.market === 'id' ? 'IDR' : 'PHP';
    const incomeDocs: ClaimsIncomeDoc[] = d.income_docs.flatMap((x) => [
       {
          doc_type: x.doc_type,
          // A document the reader could not type is not readable; the dossier carries no name match.
          readable: Boolean(x.doc_type) && x.doc_type !== 'other',
-         monthly_php: docMonthly(x.metrics),
+         ...docPay(x, home),
+         set_aside: setAside(x),
+         pay_line: x.pay_line,
          holder_match: null,
          created_at: x.created_at
       },
+      ...slipInside(x, home),
       ...(opts.payPapers ? papersAsDocs(x) : [])
    ]);
    const proofRequests: ClaimsProofRequest[] = raw.proofRequests.map((p) => {
@@ -103,3 +174,34 @@ export function toClaimsInput(d: EvidenceDossierPart, raw: EvidenceRaw, opts: { 
 }
 
 export const profileMonthly = (d: EvidenceDossierPart): number | null => num(d.user.monthly_income);
+
+/**
+ * The income band picked on the profile (users.monthly_income holds a code like "200_400"), as words; null = none, or
+ * a plain number. Only what they said, never proof. Outside the Philippines the band is in dollars, as picked. Pure.
+ */
+export function profileBand(d: EvidenceDossierPart): string | null {
+   const claim = claimedIncome(d.user.monthly_income);
+   if (!claim || d.user.market !== 'id') return claim?.label ?? null;
+   const m = /^(?:(under)_(\d+)|(\d+)_(?:(\d+)|plus))$/.exec(String(d.user.monthly_income));
+   if (!m) return claim.label;
+   return m[1] ? `under $${m[2]}` : m[4] ? `$${m[3]}–${m[4]}` : `$${m[3]}+`;
+}
+
+/**
+ * What is on file for someone with no evidence rows and no document copies, in one line ("2 income documents, ID
+ * passed"); null = nothing at all. Pure.
+ */
+export function onFileLine(d: EvidenceDossierPart, raw: EvidenceRaw): string | null {
+   const n = (count: number, one: string) => (count ? `${count} ${one}${count === 1 ? '' : 's'}` : null);
+   const ps = raw.prescreen;
+   const sent = raw.statements.filter((s) => s.submitted_at || s.status === 'complete' || s.status === 'partial');
+   const answered = [ps?.intake, ps?.draft_intake].some((x) => Object.keys(obj(x)).length > 0);
+   const parts = [
+      n(d.income_docs.length, 'income document'),
+      n(sent.length, 'statement'),
+      n(raw.proofRequests.length, 'proof request'),
+      answered ? 'sign-up answers' : null,
+      d.user.is_didit === 'ACTIVE' || d.user.is_world_id ? 'ID passed' : null
+   ].filter(Boolean);
+   return parts.length ? parts.join(', ') : null;
+}

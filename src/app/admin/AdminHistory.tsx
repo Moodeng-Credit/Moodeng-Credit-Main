@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { type AdminHistoryEvent, getBorrowerHistory, getRecentStateChanges } from '@/app/admin/adminLiveData';
 import AdminStatusBadge from '@/app/admin/AdminStatusBadge';
+import { bkkDate, bkkDateTime } from '@/app/admin/user/userDossierModel';
 import { useAdminLive, useAdminLiveReload } from '@/app/admin/useAdminLive';
 
 // Read-only history views: the live "Recent changes" feed on the admin home and the per-borrower
@@ -19,7 +20,7 @@ function timeAgo(iso: string): string {
    if (min < 60) return `${min}m ago`;
    const h = Math.round(min / 60);
    if (h < 48) return `${h}h ago`;
-   return new Date(iso).toLocaleDateString();
+   return bkkDate(iso);
 }
 
 function EventLine({ event, showUser }: { event: AdminHistoryEvent; showUser: boolean }) {
@@ -30,10 +31,14 @@ function EventLine({ event, showUser }: { event: AdminHistoryEvent; showUser: bo
          {showUser && event.username ? <span className="font-bold text-[#c9a7ff]">@{event.username}</span> : null}
          {event.detail ? <span className="text-sm text-[#a89bb8]">{event.detail}</span> : null}
          <span className="ml-auto text-sm text-[#a89bb8]">
-            {event.actorName ? `by @${event.actorName} · ` : ''}
-            <time dateTime={event.at} title={new Date(event.at).toLocaleString()}>
-               {timeAgo(event.at)}
-            </time>
+            {event.actorName ? `by ${event.actorName} · ` : ''}
+            {event.at ? (
+               <time dateTime={event.at} title={bkkDateTime(event.at)}>
+                  {timeAgo(event.at)}
+               </time>
+            ) : (
+               'date not saved'
+            )}
          </span>
       </li>
    );
@@ -80,16 +85,16 @@ export function RecentChangesFeed({ hideTitle = false }: { hideTitle?: boolean }
    );
 }
 
-export function BorrowerTimeline({ userId }: { userId: string }) {
+export function BorrowerTimeline({ userId, linkedRejectedAt = null }: { userId: string; linkedRejectedAt?: string | null }) {
    const [events, setEvents] = useState<AdminHistoryEvent[] | null>(null);
 
    const load = useCallback(async () => {
       try {
-         setEvents(await getBorrowerHistory(userId));
+         setEvents(await getBorrowerHistory(userId, linkedRejectedAt));
       } catch {
          setEvents([]);
       }
-   }, [userId]);
+   }, [userId, linkedRejectedAt]);
 
    useEffect(() => {
       void load();

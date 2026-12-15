@@ -55,7 +55,8 @@ async function loadPrescreen(userId: string): Promise<EvidencePrescreen> {
 
 async function loadStatements(userId: string): Promise<EvidenceStatement[]> {
    const { data, error } = await db().rpc('admin_user_statements' as never, { p_user: userId } as never);
-   if (error) return [];
+   // A read that failed must never look like "no statements".
+   if (error && !missing(error)) throw new Error(error.message);
    return ((data ?? []) as Array<EvidenceStatement & { bet_names?: string[] | null }>).map((s) => ({
       id: s.id,
       income_in_php: s.income_in_php ?? null,
@@ -83,7 +84,7 @@ export async function loadEvidence(userId: string): Promise<EvidenceLoad> {
       loadScans(userId),
       loadPrescreen(userId),
       loadStatements(userId),
-      sharedProofRequests(userId).catch(() => [])
+      sharedProofRequests(userId)
    ]);
    return {
       rows,

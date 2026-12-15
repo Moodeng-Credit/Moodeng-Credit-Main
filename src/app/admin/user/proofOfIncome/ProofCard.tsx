@@ -15,6 +15,7 @@ import {
    paperLines,
    ROLE_TAG,
    roleTag,
+   slipLine,
    sourceOf,
    type StatementCardModel,
    worryFlags
@@ -138,7 +139,8 @@ export function DocCard({
    // A pay paper found among the pages of this (history) send: shown, and a second "Says the pay" chip when usable.
    // A pay paper sent alone (the send IS the paper): its own title, "Says the pay" and "No score".
    const papers = paperLines(metrics, role?.role === 'says' && doc.doc_type === 'other');
-   const paperSays = papers.some((p) => p.usable) && role?.role !== 'says';
+   const slip = slipLine(doc, metrics);
+   const paperSays = (papers.some((p) => p.usable) || slip !== null) && role?.role !== 'says';
 
    return (
       <CardFrame
@@ -158,6 +160,7 @@ export function DocCard({
          meter={<HelpMeter help={help} />}
       >
          <p className="text-sm text-[#c9c2d6]">{facts.join(' · ')}</p>
+         {slip ? <p className="text-sm font-bold text-[#d9c9f5]">{slip}</p> : null}
          {papers.map((p) => (
             <p key={p.text} className={p.usable ? 'text-sm font-bold text-[#d9c9f5]' : 'text-sm text-[#a89bb8]'}>
                {p.text}

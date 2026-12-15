@@ -254,6 +254,11 @@ const SOURCE_WORD: Record<string, string> = {
 };
 const sourceWord = (source: string): string => SOURCE_WORD[source] ?? source.replace(/_/g, ' ');
 
+/** limit_sure_events.reason of a +$1 won in the bakery game: not the old sure path. */
+const BAKERY = 'bakery';
+/** A plain raise needs no word; a +$1 that only went to the bank does (" banked"). */
+const sureKind = (kind: string): string => (kind === 'bump' ? '' : ` ${kind.replace(/_/g, ' ')}`);
+
 const claimTail = (claim: HistoryClaim | undefined): string =>
    !claim ? '' : claim.claimed_at ? ` (claimed ${bkkDay(claim.claimed_at)})` : ' (waiting to be claimed)';
 
@@ -314,8 +319,11 @@ export const earnedLines = (loan: HistoryLoan): string[] => {
       lines.push(`${eventLabel(row.kind)}${amount}${row.by ? ` by ${row.by}` : ''}${row.note ? ` (${row.note})` : ''}`);
    }
    for (const event of loan.sure) {
+      const amount = event.amount ? ` ${plus(event.amount)}` : '';
       lines.push(
-         `sure path: ${event.kind.replace(/_/g, ' ')}${event.amount ? ` ${plus(event.amount)}` : ''}${event.reason ? ` · ${event.reason}` : ''}`
+         event.reason === BAKERY
+            ? `bakery game${sureKind(event.kind)}${amount}`
+            : `sure path: ${event.kind.replace(/_/g, ' ')}${amount}${event.reason ? ` · ${event.reason}` : ''}`
       );
    }
    for (const quest of loan.pace) {
@@ -412,7 +420,12 @@ export const eventLabel = (kind: string): string => {
 /** "Raised by hand +$1 ($15 → $16) · they paid early · by emma". Without the time (shown in its own column). */
 export const eventText = (event: HistoryEvent): string => {
    const amount = event.amount != null && event.amount !== 0 ? ` ${event.amount > 0 ? '+' : '−'}${money(Math.abs(event.amount))}` : '';
-   return [`${eventLabel(event.kind)}${amount}${range(event.from_limit, event.to_limit)}`, event.note, event.by ? `by ${event.by}` : null]
+   const bakery = event.kind.startsWith('sure_') && event.note === BAKERY;
+   return [
+      `${bakery ? `Bakery game${sureKind(event.kind.slice(5))}` : eventLabel(event.kind)}${amount}${range(event.from_limit, event.to_limit)}`,
+      bakery ? null : event.note,
+      event.by ? `by ${event.by}` : null
+   ]
       .filter(Boolean)
       .join(' · ');
 };

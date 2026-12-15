@@ -6,6 +6,7 @@ import { type AdminIncomeDocument, decideIncomeDocument, incomeDocumentUrl, list
 import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
 import { redLabels } from '@/app/admin/incomeDocRedLabel';
 import { sharedIncomeDocs } from '@/app/admin/sharedLoads';
+import { claimedIncome } from '@/app/admin/truthFunnelModel';
 
 const personLabel = (p: AdminIncomeDocument['user']) =>
    p ? p.display_name?.trim() || (p.username ? `@${p.username}` : 'Unknown') : 'Deleted account';
@@ -287,7 +288,7 @@ export default function IncomeDocsSection({
                                  ? ` · $${doc.tier.min} step (${doc.tier.months ? `${doc.tier.months}+ months` : 'any recent'}${doc.tier.fresh ? ', fresh' : ''}${doc.tier.maxShare != null ? `, repay ≤${Math.round(doc.tier.maxShare * 100)}%` : ''}${doc.tier.liveCall ? ', live GCash on call' : ''}${doc.tier.autoApprove ? ', approves itself if every check passes' : ''})`
                                  : ''}
                               {doc.note ? ` · “${doc.note}”` : ''}
-                              {doc.user?.monthly_income ? ` · bio says ${doc.user.monthly_income}/month` : ''}
+                              {doc.user?.monthly_income ? ` · they said ${claimedIncome(doc.user.monthly_income)?.label ?? doc.user.monthly_income} a month` : ''}
                               {doc.decision
                                  ? ` · ${doc.decision === 'approved' ? '✅ approved' : '❌ declined'} by ${doc.decided_by ?? 'admin'}${doc.notified_at ? ' · borrower told' : ''}`
                                  : ''}
@@ -328,7 +329,7 @@ export default function IncomeDocsSection({
                            {doc.checks.map((c) => (
                               <li
                                  key={c.key}
-                                 className="rounded-lg bg-white/5 px-3 py-1.5 text-sm text-[#e8e0f2]"
+                                 className="rounded-lg bg-white/5 px-3 py-1.5 [overflow-wrap:anywhere] text-sm text-[#e8e0f2]"
                                  title={c.notes.join('\n')}
                               >
                                  {CHECK_ICON[c.status]} <b>{c.label}</b>
@@ -348,9 +349,9 @@ export default function IncomeDocsSection({
                         </p>
                      ) : null}
                      {doc.status === 'done' && doc.memo ? (
-                        <p className="mt-3 whitespace-pre-line text-[15px] leading-6 text-[#e8e0f2]">{doc.memo}</p>
+                        <p className="mt-3 whitespace-pre-line [overflow-wrap:anywhere] text-[15px] leading-6 text-[#e8e0f2]">{doc.memo}</p>
                      ) : (
-                        <p className="mt-3 text-sm font-bold text-[#cfc6dd]">
+                        <p className="mt-3 [overflow-wrap:anywhere] text-sm font-bold text-[#cfc6dd]">
                            {doc.status === 'failed' ? `⚠️ ${doc.error}` : STATUS_LINE[doc.status]}
                         </p>
                      )}

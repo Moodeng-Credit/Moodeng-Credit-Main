@@ -29,6 +29,8 @@ export type AdminStatement = {
    holder_said_mine: boolean;
    unlock: string | null;
    problems: string[];
+   /** A long PDF: not every page was read for amounts. */
+   page_capped?: boolean | null;
    loan_id: string | null;
    submitted_at: string | null;
    created_at: string;
@@ -42,16 +44,22 @@ const bkk = (iso: string) =>
 export function statementText(s: AdminStatement): string {
    const when = s.submitted_at ? bkk(s.submitted_at) : 'not sent';
    if (s.status === 'no_statement' || s.status === 'alternative')
-      return `${when} · no statement — ${s.alternative ?? 'none'}${s.loan_id ? ' · at a request' : ''}`;
+      return `${when} · no statement (${s.alternative ?? 'nothing sent instead'})${s.loan_id ? ' · at a request' : ''}`;
    const parts = [
       when,
       s.status === 'open' ? 'open' : s.status,
       s.date_from && s.date_to ? `${s.date_from} → ${s.date_to}` : 'no dates',
-      `${Math.min(30, s.days_covered ?? 0)}/30 days`,
-      `${peso(s.income_in_php)} in`,
-      `betting ${peso(s.bet_total_php)}${s.bet_days ? ` on ${s.bet_days} days` : ''}${s.bet_names?.length ? ` (${s.bet_names.slice(0, 3).join(', ')})` : ''}`,
-      `other lenders ${peso(s.lender_out_php)}${s.lender_names?.length ? ` (${s.lender_names.slice(0, 3).join(', ')})` : ''}`
+      `${Math.min(30, s.days_covered ?? 0)}/30 days`
    ];
+   // Betting and other lenders are saved as 0 until the statement is read: a 0 there would look like a clean one.
+   if (s.income_in_php == null) parts.push('money in, betting and other lenders: not read yet');
+   else
+      parts.push(
+         `${peso(s.income_in_php)} in`,
+         `betting ${peso(s.bet_total_php)}${s.bet_days ? ` on ${s.bet_days} days` : ''}${s.bet_names?.length ? ` (${s.bet_names.slice(0, 3).join(', ')})` : ''}`,
+         `other lenders ${peso(s.lender_out_php)}${s.lender_names?.length ? ` (${s.lender_names.slice(0, 3).join(', ')})` : ''}`
+      );
+   if (s.page_capped) parts.push('not all pages read');
    if (s.source_app) parts.push(s.source_app);
    if (s.unlock)
       parts.push(`🔒 ${s.unlock === 'standard' ? 'standard password' : s.unlock === 'typed' ? 'typed by borrower' : 'could not open'}`);

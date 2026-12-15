@@ -287,6 +287,14 @@ describe('must 1: no gambling', () => {
       expect(cellOf(besideClean, 'gambling').score).toBe(0);
    });
 
+   it('a history on file is never called "no money history"; still no number', () => {
+      const card = build({ incomeDocs: [doc({ doc_type: 'gcash_history', extracted: { transactions: [] } })] });
+      expect(cellOf(card, 'gambling')).toMatchObject({
+         score: null,
+         fact: 'Nothing flagged in the money history they sent, not a full check'
+      });
+   });
+
    it('a 🎰 "could not check" pre-screening line is not a finding: the number stays, the line says the check was not complete', () => {
       for (const note of [
          '🎰 Gambling check couldn’t read every screenshot: look at the history yourself',
@@ -347,7 +355,7 @@ describe('must 2: job and income held (proposed points)', () => {
       const lands = build({ dossier: dossier({ income_docs: [payslip] }), evidence: evidence({ statements: [statement()] }) });
       expect(cellOf(lands, 'job')).toMatchObject({
          score: JOB_POINTS.payLands,
-         fact: 'time in this work not known · payslip says it, pay seen landing'
+         fact: 'time in this work not known · payslip says it, money history on file'
       });
    });
 
@@ -373,7 +381,7 @@ describe('must 2: job and income held (proposed points)', () => {
             ]
          })
       });
-      expect(cellOf(card, 'job')).toMatchObject({ score: 90, fact: '14 months · payslip says it, pay seen landing' });
+      expect(cellOf(card, 'job')).toMatchObject({ score: 90, fact: '14 months · payslip says it, money history on file' });
    });
 
    it('time held: 4 to 12 months tapped = +10', () => {
@@ -391,7 +399,7 @@ describe('must 2: job and income held (proposed points)', () => {
       });
       expect(cellOf(tapped, 'job')).toMatchObject({
          score: JOB_POINTS.under4Cap,
-         fact: 'under 4 months · payslip says it, pay seen landing'
+         fact: 'under 4 months · payslip says it, money history on file'
       });
       const paper = build({
          dossier: dossier({ income_docs: [payslip] }),
@@ -400,7 +408,7 @@ describe('must 2: job and income held (proposed points)', () => {
             rows: [row('job_start', 'job_start:band', { band: 'gt12' }), row('job_start', 'job_start:paper', { months: 2 })]
          })
       });
-      expect(cellOf(paper, 'job')).toMatchObject({ score: 40, fact: '2 months, under 4 months · payslip says it, pay seen landing' });
+      expect(cellOf(paper, 'job')).toMatchObject({ score: 40, fact: '2 months, under 4 months · payslip says it, money history on file' });
    });
 });
 
@@ -457,7 +465,7 @@ describe('must 2: how long in this job, the host’s tap on the call sheet', () 
       const under = build({ dossier: sheet('lt4'), evidence: evidence({ statements: [statement()] }) });
       expect(cellOf(under, 'job')).toMatchObject({
          score: JOB_POINTS.under4Cap,
-         fact: 'under 4 months, said on the call · payslip says it, pay seen landing'
+         fact: 'under 4 months, said on the call · payslip says it, money history on file'
       });
    });
 
@@ -466,7 +474,7 @@ describe('must 2: how long in this job, the host’s tap on the call sheet', () 
          dossier: sheet('lt4'),
          evidence: evidence({ statements: [statement()], rows: [row('job_start', 'job_start:paper', { months: 14, date: '2025-10-01' })] })
       });
-      expect(cellOf(card, 'job')).toMatchObject({ score: 90, fact: '14 months · payslip says it, pay seen landing' });
+      expect(cellOf(card, 'job')).toMatchObject({ score: 90, fact: '14 months · payslip says it, money history on file' });
    });
 
    it('host’s tap and their own sign-up band agree: the host’s words', () => {
@@ -578,8 +586,8 @@ describe('AI reads (public.borrower_ai_reads): used only where nobody tapped, ne
          ...over
       });
 
-   it('the rules version went up (AI reads = 2, overdue counts once = 3, income numbers stored = 4)', () => {
-      expect(SCORECARD_RULES_VERSION).toBe(5);
+   it('the rules version went up (AI reads = 2, overdue counts once = 3, income numbers stored = 4, which paper is read = 6)', () => {
+      expect(SCORECARD_RULES_VERSION).toBe(6);
    });
 
    it('ambition: no host tap, AI read 2 = 40, labelled with the quote, and NOT a weak must', () => {
@@ -635,7 +643,7 @@ describe('AI reads (public.borrower_ai_reads): used only where nobody tapped, ne
       expect(cellOf(card, 'job')).toMatchObject({
          score: JOB_POINTS.under4Cap,
          ai: true,
-         fact: 'under 4 months, AI read from call notes · payslip says it, pay seen landing'
+         fact: 'under 4 months, AI read from call notes · payslip says it, money history on file'
       });
       expect(card.weakMusts).toEqual([]);
    });
@@ -957,7 +965,18 @@ describe('header', () => {
       expect(weakMustText(go.weakMusts)).toBe('Fails a must: gambling');
       const careful = build({ ...gambler, risk: risk([], 'careful') });
       expect(careful.showVerdict).toBe(true);
-      expect(build({ risk: risk([], 'go') }).showVerdict).toBe(true);
+   });
+
+   it('nothing known yet: a grey "Nothing yet" in place of Go; Stop and Careful always show', () => {
+      const empty = build({ risk: risk([], 'go') });
+      expect(empty).toMatchObject({ verdict: 'go', showVerdict: false, nothingYet: true });
+      expect(build({ risk: risk([], 'careful') })).toMatchObject({ showVerdict: true, nothingYet: false });
+      expect(build({ risk: risk([], 'stop') })).toMatchObject({ showVerdict: true, nothingYet: false });
+      // One answers number is enough for the Go chip.
+      expect(build({ dossier: dossier({ prescreens: [graded()] }), risk: risk([], 'go') })).toMatchObject({
+         showVerdict: true,
+         nothingYet: false
+      });
    });
 
    it('several weak musts are listed together', () => {
@@ -1049,5 +1068,114 @@ describe('withMetrics', () => {
    it('leaves metrics empty when the dossier has no copy of that send', () => {
       expect(withMetrics([send], [{ created_at: '2026-12-02T00:00:00Z', metrics: { net_pay: 1 } }])[0].metrics).toBeNull();
       expect(withMetrics([send], null)[0].metrics).toBeNull();
+   });
+});
+
+describe('real person', () => {
+   it('the chip stays grey while the ID box has no number, even with no shared accounts', () => {
+      const card = build({ dossier: dossier(), risk: risk([check('shared', 'ok')]) });
+      expect(cellOf(card, 'identity').score).toBeNull();
+      expect(cellOf(card, 'accounts').score).toBe(100);
+      expect(card.chips.find((a) => a.key === 'real_person')?.value).toBeNull();
+   });
+
+   it('ID and face 0 says why, not only "ID check ✓ · Facebook ✓"', () => {
+      const d = dossier({}, { is_didit: 'ACTIVE', messenger_verified_at: iso(20 * DAY) });
+      const card = build({ dossier: d, risk: risk([check('linked_bad', 'stop', ['Same phone as an account we turned down'])], 'stop') });
+      expect(cellOf(card, 'identity')).toMatchObject({
+         score: 0,
+         fact: 'ID check ✓ · Facebook ✓ · Same phone as an account we turned down'
+      });
+      // A check with no line of its own is named by its title.
+      expect(cellOf(build({ dossier: d, risk: risk([check('device', 'watch')], 'careful') }), 'identity').fact).toContain('Check device');
+   });
+});
+
+describe('which paper is read for the pay', () => {
+   const file = (path: string) => ({ files: [{ path, name: path, mime: 'image/jpeg', size: 1 }] });
+   // Said ₱20k-25k; at sign-up they sent a two-day wallet history.
+   const signup = (monthly_php: number) =>
+      evidence({
+         prescreen: {
+            intake: { work: 'job', band: 'b25', proof: file('p1') },
+            draft_intake: null,
+            intake_reads: {
+               proof: { path: 'p1', status: 'read', readable: true, doc_type: 'gcash_history', monthly_php, currency: 'PHP', warnings: [] }
+            }
+         }
+      });
+   const withDoc = (
+      metrics: Record<string, unknown>,
+      over: Partial<Dossier['income_docs'][number]> = {},
+      extracted: unknown = { currency: 'PHP' }
+   ) => ({
+      dossier: dossier({ income_docs: [dossierDoc({ metrics, ...over })] }),
+      incomeDocs: [doc({ metrics, extracted, ...over })]
+   });
+
+   it('the wallet history alone does not add up: 20', () => {
+      expect(cellOf(build({ evidence: signup(60) }), 'job').score).toBe(JOB_POINTS.doesNotAddUp);
+   });
+
+   it('a full-month payslip beats it', () => {
+      const card = build({ ...withDoc({ net_pay: 22_000, months_covered: 1 }), evidence: signup(60) });
+      expect(cellOf(card, 'job').score).toBe(JOB_POINTS.payLands);
+      expect(card.weakMusts).toEqual([]);
+   });
+
+   it('half a month of pay is written for its days and never compared with what they said', () => {
+      const card = build({
+         ...withDoc({ net_pay: 10_000, months_covered: 0.49, pay_month: { status: 'part', count: 1 } }),
+         evidence: signup(5_000)
+      });
+      expect(cellOf(card, 'income_proof').fact).toBe('Payslip · ₱10,000 for 15 days');
+      expect(cellOf(card, 'job').score).toBe(JOB_POINTS.payLands);
+      expect(cellOf(card, 'adds_up').score).toBeNull();
+   });
+
+   it('payslips joined into a full month stay a month, even at 27 days', () => {
+      const card = build(withDoc({ net_pay: 21_000, months_covered: 0.89, pay_month: { status: 'full', count: 2 } }));
+      expect(cellOf(card, 'income_proof').fact).toBe('Payslip · ₱21,000/month');
+   });
+
+   it('a full-month payslip far under what they said is still off: 20', () => {
+      const card = build({ ...withDoc({ net_pay: 9_000, months_covered: 1 }), evidence: signup(60) });
+      expect(cellOf(card, 'job').score).toBe(JOB_POINTS.doesNotAddUp);
+   });
+
+   it('a payslip asked to send again, or red-flagged, does not take the place of the sign-up read', () => {
+      for (const over of [{ verdict: 'resend' }, { risk: 'red' }, { decision: 'declined' }])
+         expect(
+            cellOf(build({ ...withDoc({ net_pay: 22_000, months_covered: 1 }, over as never), evidence: signup(60) }), 'job').score
+         ).toBe(JOB_POINTS.doesNotAddUp);
+   });
+
+   it('pay in another currency is written in it and not compared with pesos', () => {
+      const card = build({ ...withDoc({ net_pay: 400, months_covered: 1 }, {}, { currency: 'USD' }), evidence: signup(60) });
+      expect(cellOf(card, 'income_proof').fact).toBe('Payslip · USD 400/month');
+      expect(cellOf(card, 'job').score).toBe(JOB_POINTS.payLands);
+   });
+
+   it('a payslip inside a history is a paper that says the pay, not pay landing', () => {
+      const card = build(withDoc({ net_pay: 18_000, monthly_in: 30_000, months_covered: 1 }, { doc_type: 'gcash_history' }));
+      expect(cellOf(card, 'income_proof').fact).toBe('GCash history · a payslip in it says ₱18,000');
+      expect(cellOf(card, 'job').fact).toContain('payslip says it, money history on file');
+      expect(cellOf(card, 'adds_up').score).toBeNull();
+   });
+
+   it('"pay seen landing" only with a line named as pay; the points are the same', () => {
+      const lines = (description: string) =>
+         build(
+            withDoc(
+               { monthly_in: 20_000, months_covered: 1 },
+               { doc_type: 'gcash_history' },
+               { currency: 'PHP', transactions: [{ date: '2026-12-01', description, amount: 9_000 }] }
+            )
+         );
+      expect(cellOf(lines('TEST PAYROLL'), 'job')).toMatchObject({ score: 70, fact: 'time in this work not known · pay seen landing' });
+      expect(cellOf(lines('From a friend'), 'job')).toMatchObject({
+         score: 70,
+         fact: 'time in this work not known · money history on file'
+      });
    });
 });

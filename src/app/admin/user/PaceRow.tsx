@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react';
 import { bkkDateTime } from '@/app/admin/user/userDossierModel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-// The pace engine on /admin/user/:id (spec 6f): is it on for them, their pace level, the stored limit vs
-// what they can use right now, the last 5 quests and the last 5 game lucky tries. Read only, team only.
+// The pace engine on /admin/user/:id (spec 6f): are they held back for repaying early and at how much, the quest
+// that lifts it, the last 5 quests and the last 5 game lucky tries. Read only, team only.
 // public.admin_pace / public.admin_game_lucky_tries. Either missing (not deployed) = a quiet note.
 
 export type AdminPace = {
@@ -24,18 +24,24 @@ export type LuckyTryRow = { won: boolean; applied_usd?: number | null; banked?: 
 
 const usd = (n: number | null | undefined) => (n == null || !Number.isFinite(Number(n)) ? '—' : `$${Number(n)}`);
 
-/** "on (test list) · applies · level 2 · stored $35 → usable $26 · offer quiz (opens …)". */
+/**
+ * "Held at $19 (limit $20) because they repaid early 2 or more times in 30 days · quest: quiz, open now" / "Not held
+ * back". admin_pace sends the level, not how many repayments were early: level 2 and 3 mean at least that many
+ * (app_private.pace_rules never lets them start lower). The exact count is on the "Can borrow now" card.
+ */
 export const paceSummary = (p: AdminPace): string => {
-   const mode = p.mode === 'all' ? 'on for all' : p.mode === 'test' ? 'test list only' : 'switched off';
-   const parts = [mode, p.applies ? 'applies to them' : 'does not apply to them', `level ${p.level ?? 0}`];
    const stored = p.stored_limit == null ? null : Number(p.stored_limit);
    const usable = p.paced_limit == null ? null : Number(p.paced_limit);
-   parts.push(usable != null && stored != null && usable < stored ? `stored ${usd(stored)} → usable ${usd(usable)}` : `limit ${usd(stored)} (not paced)`);
-   if (p.quest?.id) {
-      parts.push(p.quest.available ? `quest ${p.quest.id} open` : `quest ${p.quest.id} opens ${p.quest.opens_at ? bkkDateTime(p.quest.opens_at) : 'later'}`);
+   if (usable == null || stored == null || usable >= stored) {
+      if (p.mode === 'off') return 'Not held back (this rule is switched off)';
+      return p.applies === false ? 'Not held back (this rule does not cover them)' : 'Not held back';
    }
-   if (p.first_level2_at) parts.push(`first level 2 ${bkkDateTime(p.first_level2_at)}`);
-   return parts.join(' · ');
+   const level = p.level ?? 0;
+   const times = level >= 2 ? `${level} or more times in 30 days` : 'in the last 30 days';
+   const held = `Held at ${usd(usable)} (limit ${usd(stored)}) because they repaid early ${times}`;
+   if (!p.quest?.id) return held;
+   const opens = p.quest.available ? 'open now' : `opens ${p.quest.opens_at ? bkkDateTime(p.quest.opens_at) : 'later'}`;
+   return `${held} · quest: ${p.quest.id}, ${opens}`;
 };
 
 export const questsText = (rows: AdminPace['quests_done']): string =>

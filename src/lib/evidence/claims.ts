@@ -12,6 +12,7 @@
 // Undecided rules (under 4 months in this work, gaming, betting apps on the phone) are team flags only and never
 // change any other claim. Gaming is never betting.
 import { stockNote } from '@/lib/evidence/bizStock';
+import { docMeaningOf } from '@/lib/evidence/docMeaning';
 import { BIZ_TYPES, bizNotes, PERMIT_OPTIONS } from '@/lib/intake/business';
 import {
    BANDS,
@@ -80,6 +81,12 @@ export type ClaimsIncomeDoc = {
    label?: string | null;
    readable: boolean;
    monthly_php: number | null;
+   /** The pay as printed when it is not a month in pesos ("₱9,000 for 15 days"): shown, never compared with what they said. */
+   pay_text?: string | null;
+   /** Asked to send again, declined by the team, or red-flagged: it never takes the place of a sign-up read. */
+   set_aside?: boolean;
+   /** A history with a line that says payroll or salary. */
+   pay_line?: boolean;
    holder_match: boolean | null;
    created_at: string;
 };
@@ -174,6 +181,12 @@ const readSummary = (r: IntakeRead) =>
    [docLabel(r.doc_type), typeof r.monthly_php === 'number' && r.monthly_php > 0 ? `${php(r.monthly_php)} a month` : null]
       .filter(Boolean)
       .join(' · ');
+
+/** The pay an income document states, in words; null = no figure. */
+const docPayText = (d: ClaimsIncomeDoc): string | null =>
+   d.pay_text ?? (d.monthly_php != null && d.monthly_php > 0 ? `${php(d.monthly_php)} a month` : null);
+const newestOf = (docs: ClaimsIncomeDoc[]) =>
+   docs.reduce<ClaimsIncomeDoc | null>((best, d) => (!best || d.created_at > best.created_at ? d : best), null);
 
 // Row keys and shapes written at sign-up by public.evidence_signup_save (migration 20261207120000) and, for a GScore
 // read, by the reader itself (supabase/functions/_shared/gscoreRead.ts).
@@ -339,7 +352,7 @@ export function buildClaims(input: ClaimsInput): Claim[] {
 
    // Income documents (approved borrowers' uploads): the newest readable one (ISO created_at sorts as text).
    const docs = (input.incomeDocs ?? []).filter((d) => d.readable);
-   const newestDoc = docs.reduce<ClaimsIncomeDoc | null>((best, d) => (!best || d.created_at > best.created_at ? d : best), null);
+   const newestDoc = newestOf(docs);
 
    const work = a.work;
    const jobCounts = work !== 'student' && work !== 'none';
@@ -366,9 +379,7 @@ export function buildClaims(input: ClaimsInput): Claim[] {
       jobSources.push({ kind: 'document', label: docLabel(newestDoc.doc_type), ref: newestDoc.created_at });
       jobReads.push({
          by: 'Income document reader',
-         summary: [docLabel(newestDoc.doc_type), newestDoc.monthly_php ? `${php(newestDoc.monthly_php)} a month` : null]
-            .filter(Boolean)
-            .join(' · ')
+         summary: [docLabel(newestDoc.doc_type), docPayText(newestDoc)].filter(Boolean).join(' · ')
       });
    }
    // Proof requests after a call: their item ids are free-form, so they are listed without moving the status. A
@@ -420,20 +431,37 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    // income questions).
    const saidBand = a.band ? BANDS[a.band].label.en : null;
    const seenRow = row(EVIDENCE_KEYS.seenProof);
-   const shownPhp =
-      proof && typeof proof.monthly_php === 'number' && proof.monthly_php > 0
-         ? proof.monthly_php
-         : newestDoc && typeof newestDoc.monthly_php === 'number' && newestDoc.monthly_php > 0
-           ? newestDoc.monthly_php
-           : null;
-   const payReads: ClaimRead[] =
-      shownPhp != null ? [{ by: proof ? 'Income reader' : 'Income document reader', summary: `${php(shownPhp)} a month` }] : [];
-   let payStatus: ClaimStatus = saidBand ? 'said' : 'none';
+   // An income document that states the pay (a payslip, platform earnings) beats a sign-up wallet history, which only
+   // shows money moving. One with a whole month's figure first, then one for part of a month; the newest of each.
+   const sayDocs = docs.filter((d) => !d.set_aside && docMeaningOf(d.doc_type ?? 'other').role === 'says' && docPayText(d) !== null);
+   const payDoc = newestOf(sayDocs.filter((d) => !d.pay_text)) ?? newestOf(sayDocs);
+   // One half-month payslip sent at sign-up is not a month of pay.
+   const halves = proof?.pay_halves && !proof.pay_halves.full ? proof.pay_halves : null;
+   const proofStates = Boolean(proof) && !halves && docMeaningOf(proof?.doc_type ?? 'other').role === 'says';
+   const payProof = proof && (proofStates || !payDoc) ? proof : null;
+   // No sign-up read: the newest document, or the payslip sent in the same file when the document has no pay figure.
+   const sameFile = newestDoc && !docPayText(newestDoc) ? sayDocs.find((d) => d.created_at === newestDoc.created_at) : undefined;
+   const shownDoc = payProof ? null : proof ? payDoc : (sameFile ?? newestDoc);
+   /** A whole month of pay in pesos: the only figure compared with what they said. */
+   const shownPhp = payProof
+      ? halves
+         ? null
+         : (payProof.monthly_php as number)
+      : shownDoc && !shownDoc.pay_text && (shownDoc.monthly_php ?? 0) > 0
+        ? shownDoc.monthly_php
+        : null;
+   const shownText = payProof
+      ? halves
+         ? `${php(payProof.monthly_php ?? 0)} for ${halves.got.join(' and ') || 'one cut-off'}`
+         : `${php(payProof.monthly_php ?? 0)} a month`
+      : shownDoc && docPayText(shownDoc);
+   const payReads: ClaimRead[] = shownText ? [{ by: payProof ? 'Income reader' : 'Income document reader', summary: shownText }] : [];
+   // A figure that is not a peso month is only "shown": it neither fits nor contradicts what they said.
+   let payStatus: ClaimStatus = shownText ? 'shown' : saidBand ? 'said' : 'none';
    // "This is wrong" on the read recap at sign-up: a team flag only.
    const payFlags: string[] = str(seenRow?.value.answer) === 'wrong' ? [SEEN_WRONG_FLAG] : [];
-   if (shownPhp != null) {
-      if (!saidBand) payStatus = 'shown';
-      else if (doesNotAddUp(saidLowPhp(a), shownPhp)) {
+   if (shownPhp != null && saidBand) {
+      if (doesNotAddUp(saidLowPhp(a), shownPhp)) {
          payStatus = 'off';
          payFlags.push(`Said ${saidBand}, papers show ${php(shownPhp)} a month`);
       } else payStatus = 'checked';
@@ -447,8 +475,8 @@ export function buildClaims(input: ClaimsInput): Claim[] {
          ...(saidBand ? [{ kind: 'answer' as const, label: 'Pay answer' }] : []),
          ...payFollowups.map((r) => ({ kind: 'evidence_row' as const, label: followupLine(r), ref: r.key })),
          ...(proof ? [{ kind: 'document' as const, label: docLabel(proof.doc_type), ref: proof.path }] : []),
-         ...(!proof && newestDoc && shownPhp != null
-            ? [{ kind: 'document' as const, label: docLabel(newestDoc.doc_type), ref: newestDoc.created_at }]
+         ...(shownDoc && shownText
+            ? [{ kind: 'document' as const, label: shownDoc.label ?? docLabel(shownDoc.doc_type), ref: shownDoc.created_at }]
             : [])
       ],
       reads: payReads,

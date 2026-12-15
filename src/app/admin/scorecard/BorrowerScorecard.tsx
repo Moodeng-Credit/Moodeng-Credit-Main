@@ -300,6 +300,13 @@ function Header({ card }: { card: Scorecard }) {
                   >
                      {v.text}
                   </span>
+               ) : card.nothingYet ? (
+                  <span
+                     className="rounded-full bg-[#2a1453] px-2 py-px text-[11px] font-black uppercase tracking-wide text-[#a89bb8]"
+                     data-testid="scorecard-verdict"
+                  >
+                     Nothing yet
+                  </span>
                ) : null}
             </div>
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#a89bb8]">
