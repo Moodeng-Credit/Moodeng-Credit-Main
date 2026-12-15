@@ -90,8 +90,8 @@ export type View =
    | 'blank'
    | 'name'
    | 'block'
-   | 'msgr'
-   | 'chrome'
+   | 'browser'
+   | 'reading'
    | 'nocheck'
    | 'later';
 
@@ -209,10 +209,10 @@ export const afterProofCheck = (status: ProofStatus | null): { go: boolean; line
         ? { go: false, line: 'ck_bad' }
         : { go: false, line: 'ck_none' };
 
-/** The other-ways card's options: strict drops "other proof" (never read, so never proof) for Messenger. Pure. */
+/** The other-ways card's options: strict drops "other proof" (never read, so never proof) for the send page. Pure. */
 export const noShotOptionIds = (strict: boolean, hasFileRoute: boolean): string[] => [
    ...(hasFileRoute ? ['file'] : []),
    'photo',
    'web',
-   strict ? 'msgr' : 'other'
+   strict ? 'send' : 'other'
 ];

@@ -324,7 +324,7 @@ describe('papers step: switched on', () => {
       expect(sendButton()?.disabled).toBe(true);
       await act(async () => sendButton()?.click());
       expect(props.handleSubmit).not.toHaveBeenCalled();
-      expect(container.querySelectorAll('[data-testid=papers-step] input[type=file]')).toHaveLength(2);
+      expect(container.querySelectorAll('[data-testid=papers-step] [data-testid^=paper-input-]')).toHaveLength(2);
       expect(container.textContent).toContain('I can’t get this');
    });
    it('real case: a returning borrower, 91-day wallet history on file, no pay paper, $60, says "Okay", no file: not sendable', async () => {

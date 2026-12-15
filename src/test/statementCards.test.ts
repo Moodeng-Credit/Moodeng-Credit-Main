@@ -344,15 +344,16 @@ describe('problems, kindly', () => {
       expect(api.markStatement).toHaveBeenCalledWith('st-1', 'holder_mine', null);
       expect(byText('Send 1 page')).toBeTruthy();
    });
-   it('an upload that fails (Messenger\'s browser) → Try again, Send it on Messenger, Open in Chrome', async () => {
+   it("an upload that fails (Messenger's browser) → Try again, or their send page (never the chat)", async () => {
       await mount(h(StatementStep, { context: 'loan_request', lang: 'en', state: STATE, onDone: vi.fn() }));
       await settle();
       api.uploadStatementFiles.mockResolvedValueOnce(null as never);
       await addFiles([png()]);
       expect(line()).toBe('Oh no, your pictures did not open here. Not your fault!');
       expect(byText('Try again')?.hasAttribute('data-main')).toBe(true);
-      await click(byText('Open in Chrome'));
-      expect(container.textContent).toContain('Tap “Open in Chrome” or “Open in browser”');
+      await click(byText('Send it another way'));
+      expect(line()).toBe('You have your own send page. Use it here or on another phone. No sign-in needed.');
+      expect(container.textContent).not.toMatch(/Messenger/);
    });
    it('"I can\'t do this" → "I don\'t have one" → a passbook photo → a teammate looks at it', async () => {
       const onDone = vi.fn();

@@ -134,11 +134,11 @@ const NEED_PROOF_STATE: StatementState = {
    test: false,
    proof_required: true
 };
-const PROOF_MSGR = { en: 'Can’t add a file? Send it on Messenger', fil: 'Hindi makapag-add ng file? I-send sa Messenger' } as const;
+const PROOF_OTHER = { en: 'Can’t add a file here?', fil: 'Hindi makapag-add ng file dito?' } as const;
 const PROOF_NOTE = { en: 'Your GCash history also counts as proof.', fil: 'Pwede ring proof ang GCash history mo.' } as const;
 const PROOF_UNREAD = {
-   en: 'I can’t use this as proof. Add a clearer one, or send it on Messenger.',
-   fil: 'Hindi ito pwedeng proof. Maglagay ng mas malinaw, o i-send sa Messenger.'
+   en: 'I can’t use this as proof. Add a clearer one, or a different paper.',
+   fil: 'Hindi ito pwedeng proof. Maglagay ng mas malinaw, o ibang papel.'
 } as const;
 
 /** Before the proof is read: one plain filling line. After: one segment per card. */
@@ -367,7 +367,7 @@ export default function IntakeFlow({
    /** The step's result as the GCash card's answer and read; then the cards go on from the first open one. */
    const onStatement = (r: StatementResult) => {
       if (!token) return;
-      // Proof required: readable proof came another way (Messenger). The proof card is answered as sent there.
+      // Proof required: readable proof came another way (their send page). The proof card is answered as sent there.
       if (r.status === 'proof_in') {
          const sent: UploadValue = { files: [], skipped: true };
          const had = latest.current.answers;
@@ -378,7 +378,7 @@ export default function IntakeFlow({
          if (!had.proof) saveIntakeCard(token, 'proof', sent);
          setProofIn(true);
          setMeterEvent('proof');
-         setProofMsgr(false);
+         setProofOther(false);
          setStatementGiven(true);
          setStatementAt('done');
          if (needProof) return onFinish({ notYet: false, notYetReason: null }, { answers: nextAnswers, reads: latest.current.reads });
@@ -422,12 +422,12 @@ export default function IntakeFlow({
       }
       rest();
    };
-   // HOOK proof required: the proof card's "Send it on Messenger" opens the statement step's Messenger card.
+   // HOOK proof required: the proof card's "Can't add a file here?" opens the statement step's send-page card.
    // Keyed on proof_required alone: after "I'll send a payslip instead" the statement is no longer due, but the
    // proof still is (a reload must not bring back today's skip).
    const strict = statement.state?.proof_required === true && Boolean(token);
-   const [proofMsgr, setProofMsgr] = useState(false);
-   // Readable proof reached the server another way (Messenger): from "I sent it", or asked once on a reload.
+   const [proofOther, setProofOther] = useState(false);
+   // Readable proof reached the server another way (their send page): from "I sent it", or asked once on a reload.
    const [proofIn, setProofIn] = useState(false);
    useEffect(() => {
       if (!strict || proofIn) return undefined;
@@ -1024,17 +1024,17 @@ export default function IntakeFlow({
          </div>
       );
    }
-   // HOOK proof required: the proof card's "Send it on Messenger".
-   if (proofMsgr && strict && statement.state && token)
+   // HOOK proof required: the proof card's "Can't add a file here?".
+   if (proofOther && strict && statement.state && token)
       return (
          <Suspense fallback={null}>
             <StatementStep
                answered={Object.keys(plain.answers).length}
                context="registration"
-               key="statement-msgr"
+               key="statement-send"
                lang={lang}
                onDone={onStatement}
-               startView="msgr"
+               startView="browser"
                state={statement.state}
                token={token}
             />
@@ -1166,12 +1166,12 @@ export default function IntakeFlow({
             reads={rr(reads)}
             onCommit={(value, auto) => commit(current, value, auto)}
             onSkipUpload={() =>
-               // HOOK proof required: the proof card has no skip; its link opens the Messenger way (checked there).
+               // HOOK proof required: the proof card has no skip; its link opens the send page (checked there).
                strict && current === 'proof' && !hasProof
-                  ? (setProofMisses((n) => n + 1), setMeterEvent('skip'), setProofMsgr(true))
+                  ? (setProofMisses((n) => n + 1), setMeterEvent('skip'), setProofOther(true))
                   : commit(current, { files: [], skipped: true }, false)
             }
-            skipLabel={strict && current === 'proof' && !hasProof ? PROOF_MSGR[lang] : undefined}
+            skipLabel={strict && current === 'proof' && !hasProof ? PROOF_OTHER[lang] : undefined}
             uploadNote={strict && current === 'proof' ? PROOF_NOTE[lang] : undefined}
             onUploadExtra={(files) => void onUploadExtra(files)}
             onUpload={(files) => void onUpload(current as 'proof' | 'bill' | 'gcash', files)}

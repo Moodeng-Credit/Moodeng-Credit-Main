@@ -18,7 +18,7 @@ import IntakeEnd from '@/app/screen/intake/IntakeEnd';
 import IntakeFlow, { type IntakeBoot } from '@/app/screen/intake/IntakeFlow';
 import LivePhoto, { type PhotoAnswer, type PhotoPreview } from '@/app/screen/LivePhoto';
 import MedicalBodyMap from '@/app/screen/MedicalBodyMap';
-import { expectMessengerPhotos, PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
+import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import RecordReadyCard from '@/app/screen/RecordReadyCard';
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import { aboutYouDoneHere, aboutYouDoneOnAccount } from '@/lib/aboutYou';
@@ -1091,7 +1091,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          p_videos: videos.filter((v) => watched.has(v.id)).length
       });
       if (rpcError) {
-         // HOOK proof required: no readable proof yet → the proof ask with Messenger (never an error screen).
+         // HOOK proof required: no readable proof yet → the proof ask (never an error screen).
          if (intakeBoot && token && isNoProof(rpcError)) {
             setError(null);
             setIntakeResult(null);
@@ -1222,7 +1222,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    };
 
    // No proof right now (photos blocked, nothing to send): they still finish; the card says "No proof of
-   // income sent" and they can send it later on Messenger (DOCS) — George, 2026-11-21: never block a borrower here.
+   // income sent" and they can send it later on /documents — George, 2026-11-21: never block a borrower here.
    const skipProof = () => {
       if (preview) return questions[index]?.kind === 'medical' ? setStage('question') : setStage('done');
       setError(null);
@@ -1930,7 +1930,9 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                                    : 'Add my COE'}
                            </PrimaryButton>
                         )}
-                        {coePicker.blocked && !coeFile && !busy ? <PickerHelp onCamera={() => coeCamera.current?.click()} /> : null}
+                        {coePicker.blocked && !coeFile && !busy ? (
+                           <PickerHelp onCamera={() => coeCamera.current?.click()} place="pre_screening_coe" />
+                        ) : null}
                         {busy ? null : docTip[question.id] && !coeFile ? (
                            <GhostButton onClick={keepTippedDoc}>Continue with the one I sent</GhostButton>
                         ) : (
@@ -2117,12 +2119,10 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                         {proofPicker.blocked ? (
                            <PickerHelp
                               onCamera={() => proofCamera.current?.click()}
-                              messenger
-                              onSkip={() => {
-                                 void expectMessengerPhotos();
-                                 skipProof();
-                              }}
-                              skipLabel="Continue — I’ll send it on Messenger"
+                              onSkip={skipProof}
+                              place="pre_screening"
+                              sendLink
+                              skipLabel="Continue"
                            />
                         ) : (
                            <button
