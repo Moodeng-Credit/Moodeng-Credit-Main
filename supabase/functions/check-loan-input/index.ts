@@ -6,10 +6,10 @@ import { intakeEndView } from '../_shared/intakePlacement.ts';
 import { readIntakeUpload } from '../_shared/intakeRead.ts';
 import { handleInterviewKind, INTERVIEW_KINDS } from '../_shared/intakeInterviewWire.ts'; // HOOK: income interview
 import { readStatementFiles, STATEMENT_KINDS, statementDeps } from '../_shared/statementRead.ts'; // HOOK: statement step
+import { handleVideoQuestions, VIDEO_QUESTION_KINDS, videoDeps } from '../_shared/videoAnswers.ts'; // HOOK: surprise video questions
 import { EVIDENCE_CARD_KINDS, evidenceCardDeps, readEvidenceCard } from '../_shared/evidenceCardRead.ts'; // HOOK: dashboard cards
 import { INCOME_DOC_PASSWORD_KINDS, incomeDocPasswordDeps, tryIncomeDocPassword } from '../_shared/incomeDocPassword.ts'; // HOOK: locked PDF password
 import { PROOF_PDF_PASSWORD_KINDS, proofPasswordDeps, tryProofPdfPassword } from '../_shared/proofPdfPassword.ts'; // HOOK: locked PDF on a proof link
-import { handleVideoQuestions, VIDEO_QUESTION_KINDS, videoDeps } from '../_shared/videoAnswers.ts'; // HOOK: surprise video questions
 import { coachAnswer, coachClip, coachDoc, planJob, planMoney, sendHelp } from '../_shared/prescreenV2.ts';
 import { LOAN_REASON_GUIDE } from './loanReasonGuide.ts';
 
@@ -478,14 +478,14 @@ serve(async (req) => {
          if (peek && typeof peek.kind === 'string' && INTERVIEW_KINDS.has(peek.kind)) return await handleInterview(req, peek);
          // HOOK statement step: read the files just added to the caller's open statement.
          if (peek && typeof peek.kind === 'string' && STATEMENT_KINDS.has(peek.kind)) return await handleStatement(req, peek);
+         // HOOK surprise video questions: open the set, show one question, keep one answer.
+         if (peek && typeof peek.kind === 'string' && VIDEO_QUESTION_KINDS.has(peek.kind)) return await handleVideoQ(req, peek);
          // HOOK dashboard cards: read the bill / GScore photo an approved borrower just sent.
          if (peek && typeof peek.kind === 'string' && EVIDENCE_CARD_KINDS.has(peek.kind)) return await handleEvidenceCard(req, peek);
          // HOOK locked PDF password: try what they typed on /documents on their own locked PDF.
          if (peek && typeof peek.kind === 'string' && INCOME_DOC_PASSWORD_KINDS.has(peek.kind)) return await handleIncomeDocPassword(req, peek);
          // HOOK locked PDF on a proof link: the same, with the link's token.
          if (peek && typeof peek.kind === 'string' && PROOF_PDF_PASSWORD_KINDS.has(peek.kind)) return await handleProofPdfPassword(peek);
-         // HOOK surprise video questions: open the set, show one question, keep one answer.
-         if (peek && typeof peek.kind === 'string' && VIDEO_QUESTION_KINDS.has(peek.kind)) return await handleVideoQ(req, peek);
       }
       const apiKey = Deno.env.get('DEEPSEEK_API_KEY');
       // Fail open — if the key isn't configured, never block a borrower's input.
