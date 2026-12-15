@@ -117,6 +117,7 @@ Deno.test('fund anyway: the team sees who and why', async () => {
    const { svc, out, sent } = setup([]);
    await postFundAnyway(svc, 'p1', out);
    assertStringIncludes(sent[0].text, 'George chose to fund Ana Test WITHOUT');
+   assertStringIncludes(sent[0].text, "This loan only: their next request is checked like anyone's.");
    assertStringIncludes(sent[0].text, 'Repaid two loans on time');
 });
 
@@ -131,6 +132,54 @@ Deno.test('sent another way: the team is told, the borrower is not nagged', asyn
    assertStringIncludes(sent[0].text, 'not on their proof link');
    assertStringIncludes(sent[0].text, 'stays off the board');
    assert(!sent[0].text.includes('Could NOT reach'));
+});
+
+const half = (over: Partial<GuardItem> = {}) =>
+   item({
+      action: 'elsewhere',
+      items: [{ label: 'Payslips for the whole month' }],
+      partly: true,
+      sent_at: '2026-12-14T08:00:00Z',
+      in: ['One month of GCash or bank history'],
+      unsure: ['Proof of address'],
+      ...over
+   });
+
+Deno.test('half the papers: the team note names the missing one, what is in, and never invites a blind OK', async () => {
+   const t = teamText(half(), 'Ana', [], Date.parse('2026-12-14T10:00:00Z'));
+   const lines = t.split('\n');
+   assertEquals(lines[0], '📥 Ana sent something, but this is STILL MISSING: Payslips for the whole month');
+   assertEquals(lines[1], 'In, or waiting for you to check: One month of GCash or bank history');
+   assertEquals(lines[2], "Our system can't tell if this came, please look: Proof of address");
+   assertStringIncludes(t, 'Asked by Emma 4h ago · NOT opened yet · last sent something 2h ago');
+   assertStringIncludes(t, 'We keep reminding them. Removed on its own on Tue, Dec 15, 1:00 PM (Bangkok) if nothing comes.');
+   assertStringIncludes(t, 'Only tap ✅ We have what we need if the missing one is in Messenger: the tap puts the $26 request back on the board without it.');
+   // The borrower is not messaged by this one.
+   const { svc, out, sent } = setup([half()]);
+   await runProofGuard(svc, {}, out);
+   assertEquals(sent.map((s) => s.to), ['team -100']);
+});
+
+Deno.test('half the papers, reminded and removed: exactly the missing one, and never "they sent nothing"', () => {
+   for (const action of ['remind', 'last_call', 'remove', 'remind_funded'] as const) {
+      const t = teamText(half({ action }), 'Ana', ['push']);
+      assert(!/has NOT sent their info|never sent their info|not sent their info/.test(t), t);
+      assertStringIncludes(t, 'Missing: Payslips for the whole month\n');
+      const b = borrowerText(half({ action }))!;
+      assertStringIncludes(b.body, '• Payslips for the whole month');
+      assert(!b.body.includes('GCash'));
+   }
+});
+
+Deno.test('everything came another way: what we asked for, to look for one by one, before the OK', () => {
+   const t = teamText(item({ action: 'elsewhere', remove_at: null, items: [{ label: 'Proof of work' }], in: ['Proof of work'], unsure: [] }), 'Ana', []);
+   assertStringIncludes(t, 'We asked for: Proof of work\n');
+   assert(!t.includes('Missing:'));
+   assertStringIncludes(t, 'look for each thing above first');
+   // A database from before: no new keys, nothing empty or undefined in the note.
+   const old = teamText(item({ action: 'elsewhere', remove_at: null }), 'Ana', []);
+   assertStringIncludes(old, 'We asked for: Proof of work · GCash or Maya history');
+   assert(!/undefined|null|In, or waiting|can't tell/.test(old));
 });
 
 Deno.test('sent but not reviewed: only the team is told', async () => {
