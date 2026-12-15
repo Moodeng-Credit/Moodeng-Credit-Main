@@ -94,6 +94,10 @@ const world = (over: Partial<VideoDeps> = {}) => {
       background: (w) => {
          jobs.push(w);
       },
+      pause: (ms) => {
+         clock += ms;
+         return Promise.resolve();
+      },
       now: () => (clock += 1000),
       id: () => 'seed',
       ...over

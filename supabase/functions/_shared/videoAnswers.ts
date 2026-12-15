@@ -25,6 +25,8 @@ const MAX_BYTES = 45 * 1024 * 1024;
 const READ_MS = 75_000;
 /** A read that failed is tried once more, but only this long after the first one started: the function has to end. */
 const RETRY_WITHIN_MS = 4 * 60_000;
+/** …and after a breather: "high demand" (Gemini 503) does not pass in a second. */
+const RETRY_PAUSE_MS = 60_000;
 
 export type ClipRead = {
    answers: boolean;
@@ -79,6 +81,7 @@ export type VideoDeps = {
    card(text: string, userId: string, msg: { chat: string; msg: number } | null): Promise<{ chat: string; msg: number } | null>;
    isAdmin(userId: string): Promise<boolean>;
    background(work: Promise<unknown>): void;
+   pause(ms: number): Promise<void>;
    now(): number;
    id(): string;
 };
@@ -324,11 +327,17 @@ export const complete = async (deps: VideoDeps, setId: string): Promise<void> =>
 const readAll = async (deps: VideoDeps, s: SetRow, card: SetRow['team_card']) => {
    const began = deps.now();
    const all = (await deps.answers(s.id)).map((r) => r.n);
-   for (const [i, n] of [...all, ...all].entries()) {
-      if (i >= all.length && deps.now() - began > RETRY_WITHIN_MS) break;
-      // Looked up again each time: an earlier clip's read may have finished while this loop was busy.
-      const row = (await deps.answers(s.id)).find((r) => r.n === n);
-      if (row) await readOne(deps, s, row);
+   for (const round of [1, 2]) {
+      if (round === 2) {
+         if ((await deps.answers(s.id)).every((r) => r.read)) break;
+         await deps.pause(RETRY_PAUSE_MS);
+      }
+      for (const n of all) {
+         if (round === 2 && deps.now() - began > RETRY_WITHIN_MS) break;
+         // Looked up again each time: an earlier clip's read may have finished while this loop was busy.
+         const row = (await deps.answers(s.id)).find((r) => r.n === n);
+         if (row) await readOne(deps, s, row);
+      }
    }
    try {
       const sent = await tellTeam(deps, s, false, card);
@@ -527,6 +536,7 @@ export const videoDeps = (svc: SupabaseClient): VideoDeps => ({
       const safe = work.catch((err) => console.error('video answers: background', err instanceof Error ? err.message : err));
       if (rt?.waitUntil) rt.waitUntil(safe);
    },
+   pause: (ms) => new Promise((done) => setTimeout(done, ms)),
    now: () => Date.now(),
    id: () => crypto.randomUUID()
 });

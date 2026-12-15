@@ -6,6 +6,7 @@ import {
    answerNoteLines,
    FIT_LABEL,
    parseVideoAnswers,
+   readsState,
    type TeamAnswer,
    type TeamVideoAnswers,
    videoAnswersLine
@@ -94,13 +95,13 @@ function Answer({ answer, reading }: { answer: TeamAnswer; reading: boolean }) {
                         </button>
                      ) : null}
                   </>
-               ) : answer.via !== 'typed' ? (
+               ) : reading || answer.via !== 'typed' ? (
                   <p className="text-sm text-[#cdbff0]">
-                     {answer.readError
-                        ? 'The AI could not read this clip. Please watch it.'
-                        : reading
-                          ? 'The AI is writing down what they said…'
-                          : 'No AI notes yet. Please watch it.'}
+                     {reading
+                        ? answer.via === 'typed'
+                           ? 'The AI is putting this in English…'
+                           : 'The AI is writing down what they said…'
+                        : 'The AI could not read this clip. Please watch it.'}
                   </p>
                ) : null}
             </>
@@ -119,10 +120,25 @@ function Answer({ answer, reading }: { answer: TeamAnswer; reading: boolean }) {
    );
 }
 
+const askAgain = async (set: string) => {
+   const { data, error }: { data: { ok?: boolean } | null; error: unknown } = await getSupabaseBrowserClient().functions.invoke(
+      'check-loan-input',
+      { body: { kind: 'video_q_reread', set } }
+   );
+   if (error || !data?.ok) throw new Error('reread');
+};
+/** While the AI is at it: look again this often, this many times. */
+const LOOK_EVERY_MS = 12_000;
+const LOOKS = 20;
+
 export default function VideoAnswersBlock({ userId }: { userId: string }) {
    const [data, setData] = useState<TeamVideoAnswers | null>(null);
    const [error, setError] = useState<string | null>(null);
    const [busy, setBusy] = useState(false);
+   // Asked again just now (by itself when the page opens, or with the button).
+   const [asked, setAsked] = useState(false);
+   const askedItself = useRef(false);
+   const [looks, setLooks] = useState(0);
    const box = useRef<HTMLElement>(null);
    const load = useCallback(async () => {
       try {
@@ -136,6 +152,24 @@ export default function VideoAnswersBlock({ userId }: { userId: string }) {
    useEffect(() => {
       void load();
    }, [load]);
+
+   const state = data ? readsState(data, Date.now()) : 'done';
+   const setId = data?.set?.id;
+   // The AI was too busy when the answers came in: ask it again when someone opens the page, once.
+   useEffect(() => {
+      if (state !== 'ask' || !setId || askedItself.current) return;
+      askedItself.current = true;
+      void askAgain(setId).then(
+         () => setAsked(true),
+         () => undefined
+      );
+   }, [state, setId]);
+   const reading = state !== 'done' && (state === 'reading' || asked) && looks < LOOKS;
+   useEffect(() => {
+      if (!reading) return;
+      const timer = window.setTimeout(() => void load().then(() => setLooks((n) => n + 1)), LOOK_EVERY_MS);
+      return () => window.clearTimeout(timer);
+   }, [reading, looks, load]);
 
    // From the Telegram card's "Watch the clips" link.
    const there = Boolean(data);
@@ -153,7 +187,6 @@ export default function VideoAnswersBlock({ userId }: { userId: string }) {
          .catch(() => setError('That did not work. Try again.'))
          .finally(() => setBusy(false));
    };
-   const unread = set?.status === 'sent' && answers.some((a) => a.path && !a.read);
    return (
       <section
          className="ph-no-capture space-y-3 rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5 text-white"
@@ -168,7 +201,7 @@ export default function VideoAnswersBlock({ userId }: { userId: string }) {
          {set && set.status !== 'waived' && answers.some((a) => a.savedAt) ? (
             <ol className="space-y-3">
                {answers.map((a) => (
-                  <Answer answer={a} key={a.n} reading={Boolean(unread)} />
+                  <Answer answer={a} key={a.n} reading={reading} />
                ))}
             </ol>
          ) : null}
@@ -188,17 +221,15 @@ export default function VideoAnswersBlock({ userId }: { userId: string }) {
                      {d === 'ok' ? '✅ Answers fit' : '📞 Ask on a call'}
                   </button>
                ))}
-               {unread ? (
+               {state !== 'done' && !reading ? (
                   <button
                      className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#b4a6ff] underline disabled:opacity-60"
                      disabled={busy}
                      onClick={() =>
                         run(async () => {
-                           const { data: r, error: failed }: { data: { ok?: boolean } | null; error: unknown } =
-                              await getSupabaseBrowserClient().functions.invoke('check-loan-input', {
-                                 body: { kind: 'video_q_reread', set: set.id }
-                              });
-                           if (failed || !r?.ok) throw new Error('reread');
+                           await askAgain(set.id);
+                           setLooks(0);
+                           setAsked(true);
                         })
                      }
                      type="button"

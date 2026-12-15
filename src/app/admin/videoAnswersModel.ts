@@ -114,6 +114,14 @@ export const answerNoteLines = (a: TeamAnswer): string[] => {
    return out;
 };
 
+/** The server's reads (and its one retry) are over by then: what is still missing will not come by itself. */
+const READS_OVER_MS = 6 * 60_000;
+/** reading = the AI is still at it · ask = it gave up (Gemini was busy): ask it again · done = nothing to wait for. Pure. */
+export const readsState = (d: TeamVideoAnswers, now: number): 'done' | 'reading' | 'ask' => {
+   if (d.set?.status !== 'sent' || d.answers.every((a) => !a.savedAt || a.read)) return 'done';
+   return d.set.sentAt && now - Date.parse(d.set.sentAt) < READS_OVER_MS ? 'reading' : 'ask';
+};
+
 /** The one line under the title. */
 export const videoAnswersLine = (d: TeamVideoAnswers): string => {
    const { set, answers } = d;

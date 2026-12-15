@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { answerNoteLines, parseVideoAnswers, videoAnswersLine } from '@/app/admin/videoAnswersModel';
+import { answerNoteLines, parseVideoAnswers, readsState, videoAnswersLine } from '@/app/admin/videoAnswersModel';
 import { isVideoAnswerUrl } from '@/lib/analytics/replayMasking';
 
 const raw = (set: Record<string, unknown> | null, answers: Array<Record<string, unknown>> = []) => ({ on: true, set, answers });
@@ -77,6 +77,25 @@ describe('screen recordings', () => {
       expect(team).toMatch(
          /className="ph-no-capture [^"]*" data-clarity-mask="true" id="video-answers"|ph-no-capture[\s\S]{0,200}data-clarity-mask="true"/
       );
+   });
+});
+
+describe('is the AI still reading?', () => {
+   const now = Date.parse('2026-12-16T06:00:00Z');
+   const state = (set: Record<string, unknown>, answers: Array<Record<string, unknown>>) => {
+      const d = parseVideoAnswers(raw({ id: 's', context: 'loan', ...set }, answers));
+      return d && readsState(d, now);
+   };
+   const busy = { read: null, read_error: 'gemini 503' };
+   it('just sent: reading; later and still missing: ask again; all there: done', () => {
+      expect(state({ status: 'sent', sent_at: '2026-12-16T05:58:00Z' }, [answer(), answer({ n: 2, ...busy })])).toBe('reading');
+      expect(state({ status: 'sent', sent_at: '2026-12-16T05:30:00Z' }, [answer(), answer({ n: 2, ...busy })])).toBe('ask');
+      // A typed answer needs its English too.
+      expect(
+         state({ status: 'sent', sent_at: '2026-12-16T05:30:00Z' }, [answer({ via: 'typed', path: null, typed: 'Sa sahod ko', ...busy })])
+      ).toBe('ask');
+      expect(state({ status: 'sent', sent_at: '2026-12-16T05:30:00Z' }, [answer()])).toBe('done');
+      expect(state({ status: 'open', sent_at: null }, [answer(busy)])).toBe('done');
    });
 });
 
