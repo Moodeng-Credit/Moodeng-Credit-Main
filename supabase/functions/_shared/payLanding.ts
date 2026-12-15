@@ -94,7 +94,6 @@ export const paidToOf = (e: Pick<Extracted, 'fields'> | null): string | null => 
    }
    return null;
 };
-const addDays = (d: string, n: number) => new Date(ms(d) + n * DAY).toISOString().slice(0, 10);
 
 /** A read that is usable at all. */
 const readable = (e: Partial<Extracted> | null): e is Extracted => !!e && e.readable !== false && typeof e.doc_type === 'string';
