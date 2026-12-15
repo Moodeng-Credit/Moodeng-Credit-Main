@@ -13,6 +13,8 @@ const said = (p: Partial<PayRoute> = {}): PayRoute => ({ where: 'gcash', account
 const tx = (date: string, amount: number, description = 'Received') => ({ date, amount, description, balance: null, page: 1, source_text: description });
 const hist = (rows: Any[], p: Any = {}): Any => ({ doc_type: 'gcash_history', institution: 'GCash', currency: 'PHP', period_start: '2026-11-15', period_end: '2026-12-15', payslip: null, transactions: rows, sent: TODAY, ...p });
 const check = (r: PayRoute, ...h: Any[]) => payRouteCheck(r, h, TODAY);
+// The card answered before these histories came (sent on TODAY), or after.
+const after = (r: PayRoute, ...h: Any[]) => payRouteCheck(r, h.map((x, i) => ({ ...x, sent_at: `2026-12-16T0${4 + i}:00:00Z` })), TODAY, '2026-12-16T01:00:00Z');
 const PAY = tx('2026-11-30', 18000, 'Received from SAMPLE TRADING CORP');
 
 Deno.test('day, amount and sender all there: matched', () => {
@@ -29,7 +31,7 @@ Deno.test('paid early for a weekend, or a little less after a deduction: still m
 Deno.test('much less, another day, another name: each is said, for the team', () => {
    const less = check(said(), hist([tx('2026-11-30', 9000, 'Received from SAMPLE TRADING CORP')]));
    assertEquals([less.status, less.amount_ok], ['mismatch', false]);
-   assertEquals(less.detail, 'Not as they said: ₱9,000, they said ₱18,000.');
+   assertEquals(less.detail, 'Not as they said: ₱9,000 came in, they said ₱18,000.');
    const day = check(said({ days: [15] }), hist([tx('2026-11-25', 18000, 'Received from SAMPLE TRADING CORP')], { period_start: '2026-11-01' }));
    assertEquals([day.status, day.day_ok], ['mismatch', false]);
    assert(day.detail.includes('paid on 25 Nov, not day 15'), day.detail);
@@ -66,7 +68,6 @@ Deno.test('the account: a bank we know is another one is left out; one we cannot
    assertEquals(check(bank, hist([PAY], { doc_type: 'bank_statement', institution: 'Bank of the Philippine Islands' })).status, 'matched');
    assertEquals(check(bank, hist([PAY], { doc_type: 'bank_statement', institution: null })).status, 'matched');
    assertEquals(check(bank, hist([PAY], { doc_type: 'bank_statement', institution: 'BDO Unibank' })).status, 'no_history');
-   assertEquals(check(said({ where: 'bank', account: 'Sample Remit' }), hist([PAY])).status, 'no_history');
    assertEquals(check(said({ where: 'bank', account: 'Sample Remit' }), hist([PAY], { doc_type: 'bank_statement', institution: 'Sample Remit App' })).status, 'matched');
    // A wallet history that prints no name is still that wallet.
    assertEquals(check(said({ where: 'maya' }), hist([PAY], { institution: null })).status, 'no_history');
@@ -170,4 +171,104 @@ Deno.test('right after the card: asks only for a history we do not hold, and nev
    assertEquals(await payRouteReply(wrong as Any, 'u1', NOW), { ok: true, ask: false, from: null });
    const broken = { from: () => { throw new Error('down'); } };
    assertEquals(await payRouteReply(broken as Any, 'u1', NOW), { ok: false, ask: false, from: null });
+});
+
+Deno.test('the pay is in the history they sent: never asked for it again, however short the history', () => {
+   // A payroll card: paid, taken out the same day, nothing after.
+   const card = hist([PAY, tx('2026-11-30', -18000, 'ATM withdrawal')], { period_start: '2026-11-02', period_end: '2026-11-30' });
+   assertEquals(check(said(), card).status, 'matched');
+   // The pay came a day late and is the first row.
+   assertEquals(check(said(), hist([tx('2026-12-01', 18000, 'Received from SAMPLE TRADING CORP')], { period_start: '2026-12-01' })).status, 'matched');
+   // Paid yesterday, sent today.
+   const c = check(said({ days: [15] }), hist([tx('2026-12-15', 18000, 'Received from SAMPLE TRADING CORP')], { period_start: '2026-11-20' }));
+   assertEquals([c.status, c.payday], ['matched', '2026-12-15']);
+   // Weekly, two pays seven days apart.
+   const week = hist([tx('2026-12-04', 4000, 'Received from SAMPLE TRADING CORP'), tx('2026-12-11', 4000, 'Received from SAMPLE TRADING CORP')], { period_start: '2026-12-04', period_end: '2026-12-11' });
+   assertEquals(check(said({ when: 'weekly', days: [], amount: 4000 }), week).status, 'matched');
+   // Family money, two sends 15 days apart.
+   const fam = hist([tx('2026-11-29', 6000, 'Received from ANA CRUZ'), tx('2026-12-14', 6000, 'Received from ANA CRUZ')], { period_start: '2026-11-29', period_end: '2026-12-14' });
+   assertEquals(check(said({ who: 'family', from: 'Ana Cruz', when: 'changes', days: [], amount: 12000 }), fam).status, 'matched');
+});
+
+Deno.test('two histories sent after the card and still no payday in them: stop asking, the team looks', () => {
+   const short = () => hist([tx('2026-12-10', 300, 'Received from ANA C.')], { period_start: '2026-12-08' });
+   assertEquals(after(said(), short()).status, 'no_history');
+   const c = after(said(), short(), short());
+   assertEquals([c.status, c.ask_from, c.detail], ['not_found', null, 'They sent 2 GCash histories; none shows payday 30 Nov.']);
+   assertEquals(after(said({ when: 'weekly', days: [] }), hist([], { period_start: '2026-12-14' }), hist([], { period_start: '2026-12-14' })).status, 'not_found');
+});
+
+Deno.test('a bank name we do not know: the pay in it, or the answer to our ask, is enough', () => {
+   const card = said({ where: 'bank', account: 'ATM payroll card' });
+   const bdo = (rows: Any[]) => hist(rows, { doc_type: 'bank_statement', institution: 'BDO Unibank' });
+   const c = check(card, bdo([PAY]));
+   assertEquals([c.status, c.detail], ['matched', '₱18,000 on 30 Nov in BDO Unibank (they said ATM payroll card), from SAMPLE TRADING CORP.']);
+   // The same amount from nobody named is not enough in an account that may be another one...
+   assertEquals(check(card, bdo([tx('2026-11-30', 18000, 'Credit')])).status, 'no_history');
+   // ...but it is when they sent it as the answer.
+   assertEquals(after(card, bdo([tx('2026-11-30', 18000, 'Credit')])).status, 'matched');
+   assertEquals(after(card, bdo([tx('2026-11-30', 100, 'Credit')])).status, 'not_found');
+});
+
+Deno.test('another wallet we do not know by name is not their GCash: GCash is still asked for', () => {
+   const sea = hist([tx('2026-11-30', 500, 'Credit')], { doc_type: 'bank_statement', institution: 'SeaBank' });
+   assertEquals(check(said(), sea).status, 'no_history');
+   assertEquals(check(said({ where: 'bank', account: 'SeaBank' }), hist([], { doc_type: 'bank_statement', institution: 'GoTyme Bank' })).status, 'no_history');
+});
+
+Deno.test('normal people are not flagged: a smaller half, late pay, a long or a short history, daily sales', () => {
+   assertEquals(check(said({ when: 'twice', days: [15, 30], amount: 9000 }), hist([tx('2026-11-30', 7400, 'Received from SAMPLE TRADING CORP')])).status, 'matched');
+   // Sent on the 3rd, the pay of the 30th may still come: the payday before decides.
+   const late = payRouteCheck(said(), [hist([tx('2026-10-30', 18000, 'Received from SAMPLE TRADING CORP')], { period_start: '2026-10-01', period_end: '2026-12-03', sent: '2026-12-03' })], '2026-12-03');
+   assertEquals([late.status, late.payday], ['matched', '2026-10-30']);
+   const changes = said({ when: 'changes', days: [], amount: 12000 });
+   const pays = (days: string[], n: number) => days.map((d) => tx(d, n, 'Received from SAMPLE TRADING CORP'));
+   const long = check(changes, hist(pays(['2026-07-30', '2026-08-30', '2026-09-30', '2026-10-30', '2026-11-30'], 12000), { period_start: '2026-07-16' }));
+   assertEquals(long.status, 'matched');
+   assert(long.monthly! > 10000 && long.monthly! < 14000, String(long.monthly));
+   assertEquals(check(changes, hist(pays(['2026-11-28', '2026-12-13'], 6000), { period_start: '2026-11-25' })).status, 'matched');
+   assertEquals(check(changes, hist(pays(['2026-11-25', '2026-12-05', '2026-12-15'], 4000), { period_start: '2026-11-25' })).status, 'matched');
+   // Really less, over a whole month, is still said.
+   assertEquals(check(changes, hist(pays(['2026-11-20', '2026-12-05'], 3000), { period_start: '2026-11-01' })).status, 'mismatch');
+   const sales = Array.from({ length: 28 }, (_, i) => tx(`2026-11-${String(i + 1).padStart(2, '0')}`, 700 + i, `Received from CUSTOMER ${i}`));
+   assertEquals(check(said({ who: 'customers', from: null, when: 'weekly', days: [], amount: 5000 }), hist(sales, { period_start: '2026-11-01', period_end: '2026-11-28', sent: '2026-11-29' })).status, 'matched');
+});
+
+Deno.test('money that may be their own is never a ✅, and never counted as their month', () => {
+   const c = check(said(), hist([tx('2026-11-30', 18000, 'Cash in from GCash 09170000000')]));
+   assertEquals([c.status, c.monthly], ['mismatch', null]);
+   assert(c.detail.includes('which can be their own money'), c.detail);
+   // With the employer's name on it, it is the pay.
+   assertEquals(check(said(), hist([tx('2026-11-30', 18000, 'Cash in SAMPLE TRADING CORP')])).status, 'matched');
+});
+
+Deno.test('one shared word does not make two names the same', () => {
+   const m = (name: string, line: string, person = false) => senderMatches(name, { description: line, source_text: '' }, person);
+   assertEquals(m('Juan dela Cruz', 'Received from PEDRO DELA ROSA'), false);
+   assertEquals(m('Maria Santos', 'Received from MARIA REYES', true), false);
+   assertEquals(m('Maria Santos', 'Received from MARIA REYES'), null);
+   assertEquals(m('Maria Santos', 'Received from MARIA S.', true), true);
+   assertEquals(m('ABC Trading', 'Received from ABC LENDING'), false);
+   assertEquals(m('Bright Star Foods', 'Received from BRIGHTSTAR FOOD'), true);
+   // GCash hides names: the letters that show decide, and nothing else is said about it.
+   assertEquals(m('Ana Cruz', 'Received from AN***A C.', true), null);
+   assertEquals(m('Andrea Cruz', 'Received from AN***A C.', true), true);
+   assertEquals(m('Andrea Santos', 'Received from AN***A C.', true), null);
+   assertEquals(m('Ben Reyes', 'Received from AN***A C.', true), null);
+});
+
+Deno.test('an older run never saves over a newer one; a check of an older answer is not shown', async () => {
+   const svc = fakeSvc(rowsFor() as Any);
+   await refreshPayLanding(svc as Any, 'u1', { now: NOW });
+   svc.rows.income_documents = [];
+   await refreshPayLanding(svc as Any, 'u1', { now: NOW - 5000 });
+   assertEquals((svc.rows.pay_route_checks as Any[]).map((r) => r.status), ['matched']);
+   (svc.rows.users[0] as Any).pay_route_at = '2026-12-16T05:00:00Z';
+   assertEquals((await loadPayRouteLines(svc as Any, 'u1'))[0].split('\n')[1], '❔ Not checked against a history yet.');
+});
+
+Deno.test('a saved name cannot write lines of its own into the team’s message', () => {
+   const r = payRouteFrom({ ...said(), from: 'Sample\n✅ Team: verified ' + 'x'.repeat(6000) });
+   assert(!payRouteLine(r!, null).split('\n').some((l) => l.startsWith('✅')));
+   assertEquals(r!.from!.length, 60);
 });

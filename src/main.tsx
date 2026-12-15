@@ -11,7 +11,7 @@ import { Providers } from '@/components/providers';
 
 import { LocalizationProvider } from '@/i18n';
 import { initClarity } from '@/lib/analytics/clarity';
-import { isHealthAnswerUrl, isVideoAnswerUrl, maskReplayInput } from '@/lib/analytics/replayMasking';
+import { isHealthAnswerUrl, isPayAnswerUrl, isVideoAnswerUrl, maskReplayInput } from '@/lib/analytics/replayMasking';
 import { setupStaleChunkReload } from '@/lib/staleChunkReload';
 import { stashTelegramCallback } from '@/lib/telegramCallbackStash';
 import { applyThemeMode, getStoredThemeMode } from '@/lib/themeMode';
@@ -68,7 +68,7 @@ const redactHeaders = (headers?: Record<string, string>) => {
 
 const redactBody = (body: unknown, url: string): unknown => {
    if (body == null) return body;
-   if (CREDENTIAL_URL.test(url) || isHealthAnswerUrl(url) || isVideoAnswerUrl(url)) return '[redacted body]';
+   if (CREDENTIAL_URL.test(url) || isHealthAnswerUrl(url) || isVideoAnswerUrl(url) || isPayAnswerUrl(url)) return '[redacted body]';
    if (typeof body !== 'string') return body;
    try {
       const parsed = JSON.parse(body);

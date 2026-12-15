@@ -12,7 +12,10 @@ export type PayRouteView = {
    tone: 'good' | 'ask' | 'plain';
    /** Pay for a month as they said it. */
    saidMonth: number;
-   /** Pay for a month as their history shows it, in pesos; null when it was not found or may not be their pay. */
+   /**
+    * Pay for a month as their history shows it, in pesos, never more than they said (a 13th month or overtime is not a
+    * normal month); null when it was not found, may not be their pay, or is everything that came in (a shop's sales).
+    */
    seenMonth: number | null;
 };
 
@@ -33,7 +36,8 @@ export function payRouteViewOf(
    if (!check || typeof check.detail !== 'string' || !check.detail)
       return { ...base, seen: 'Not checked against a history yet.', tone: 'plain', seenMonth: null };
    const theirs = check.status === 'matched' || (check.status === 'mismatch' && check.sender_ok !== false);
-   const monthly = Number(check.monthly);
+   // No single payment named = all the money in was added up (customers, family): turnover, not pay.
+   const monthly = check.seen_amount == null || route.who === 'customers' ? NaN : Math.min(Number(check.monthly), base.saidMonth);
    return {
       ...base,
       seen: check.detail,

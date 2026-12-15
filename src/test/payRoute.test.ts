@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 
 import { buildHouseholdBudget } from '@/app/admin/scorecard/householdBudget';
 import { payRouteViewOf } from '@/app/admin/scorecard/payRouteView';
+import { isPayAnswerUrl } from '@/lib/analytics/replayMasking';
+import { cardTurn } from '@/lib/cardTurn';
 import { paperText } from '@/lib/papersStep';
 import {
    accountName,
@@ -82,6 +84,26 @@ describe('small rules', () => {
    });
 });
 
+describe('one card at a time over the form', () => {
+   it('goes in order', () => {
+      expect(cardTurn(null, ['pay', 'route'])).toBe('pay');
+      expect(cardTurn(null, [])).toBeNull();
+   });
+   it('a card whose state arrives late never replaces the one being filled in', () => {
+      expect(cardTurn('money', ['route', 'money'])).toBe('money');
+      expect(cardTurn('route', ['pay', 'route', 'money'])).toBe('route');
+   });
+   it('when it is done the next one comes', () => expect(cardTurn('money', ['route'])).toBe('route'));
+});
+
+describe('recordings', () => {
+   const base = 'https://example.supabase.co/rest/v1/rpc/';
+   it('the calls that carry the answer never keep their body', () => {
+      for (const fn of ['save_pay_route', 'pay_route_state', 'admin_user_dossier']) expect(isPayAnswerUrl(base + fn)).toBe(true);
+      expect(isPayAnswerUrl(base + 'my_papers')).toBe(false);
+   });
+});
+
 describe('tapping paydays', () => {
    it('once a month: the day moves', () => expect(tapPayday([30], 15, 1)).toEqual([15]));
    it('twice: a third tap moves the nearest day, a second tap takes it off', () => {
@@ -121,6 +143,7 @@ describe('the scorecard line', () => {
       route_at: '2026-12-16T01:00:00Z',
       detail: '₱17,500 on 30 Nov in GCash, from SAMPLE TRADING.',
       monthly: 17500,
+      seen_amount: 17500,
       sender_ok: true
    };
    it('says what was seen, and counts it as their pay', () => {
@@ -131,6 +154,13 @@ describe('the scorecard line', () => {
          tone: 'good',
          seenMonth: 17500
       });
+   });
+   it('a 13th month does not make a normal month bigger than they said', () =>
+      expect(payRouteViewOf(user({ ...row, monthly: 54000, seen_amount: 27000 }))).toMatchObject({ seenMonth: 18000 }));
+   it('everything that came in is not their pay: a shop’s sales, or family money added up', () => {
+      const shop = { ...user({ ...row, monthly: 74143, seen_amount: null }), pay_route: { ...route, who: 'customers', from: null, when: 'changes', days: [] } };
+      expect(payRouteViewOf(shop)).toMatchObject({ tone: 'good', seenMonth: null });
+      expect(payRouteViewOf(user({ ...row, monthly: 74143, seen_amount: null }))).toMatchObject({ seenMonth: null });
    });
    it('never counts money from someone else, or a check of an older answer', () => {
       expect(payRouteViewOf(user({ ...row, status: 'mismatch', sender_ok: false }))).toMatchObject({ tone: 'ask', seenMonth: null });

@@ -5,6 +5,7 @@
 --
 -- Pieces:
 --   users.pay_route / pay_route_at          the answer as one jsonb and when it was given
+--   keep_pay_route_server_only (trigger)    the app can't write the answer into users itself
 --   pay_route_state() / save_pay_route()    show the card? / save my own answer (checked here: the phone is not trusted)
 --   public.pay_route_checks                 what their own histories show against it (written by the service role only)
 --   app_private.pay_route_from()            no history of that account yet: the payday to ask from
@@ -63,18 +64,18 @@ as $$
   with n as (
     select btrim(regexp_replace(lower(coalesce(p_name, '')), '[^[:alnum:]]+', ' ', 'g')) as s
   )
-  select length(s) between 3 and 60
-     and s ~ '[[:alpha:]]{2}'
+  select length(s) <= 60 and length(replace(s, ' ', '')) >= 2
+     and s ~ '[[:alpha:]]'
      and s !~ '^(.)\1+$'
      and not exists (
        -- Every word is one of these: there is no name in it.
        select 1 where not exists (
          select 1 from regexp_split_to_table(s, ' ') w
-         where w <> all (array['ok','okay','okey','okie','k','yes','yep','yup','no','none','nope','na','n','a','wala','oo','opo','po','sige','hindi',
-                               'me','my','mine','self','myself','ako','akin','sarili','the','ang','sa','ng','same','test','testing','asdf','abc','xxx','name',
+         where w <> all (array['ok','okay','okey','okie','k','yes','yep','yup','no','none','nope','na','n','a','ab','wala','oo','opo','po','sige','hindi','lang','naman','alam',
+                               'me','my','mine','our','ours','self','myself','ako','ko','akin','amin','atin','namin','natin','sarili','the','ang','sa','ng','same','test','testing','asdf','abc','xxx','name',
                                'company','companies','kumpanya','employer','employers','employee','boss','amo','manager','owner','hr','work','job','trabaho','office','opisina','agency',
                                'salary','sahod','sweldo','payroll','pay','cash','bank','bangko','gcash','maya','paymaya','money','pera',
-                               'family','pamilya','customer','customers','client','clients','other','others','iba','unknown','secret','private','idk','dont','know'])))
+                               'family','pamilya','customer','customers','client','clients','other','others','iba','unknown','secret','private','idk','dont','don','t','know'])))
   from n;
 $$;
 revoke all on function app_private.pay_route_name_ok(text) from public, anon, authenticated;
@@ -124,6 +125,8 @@ declare
   v_want int;
 begin
   if v_uid is null then raise exception 'sign in first' using errcode = '42501'; end if;
+  -- Switched off (or Indonesia): nothing is saved, the form goes on without the card.
+  if not app_private.pay_route_card_on() or exists (select 1 from public.users u where u.id = v_uid and u.market = 'ID') then return false; end if;
   if p_route is null or jsonb_typeof(p_route) <> 'object' or length(p_route::text) > 2000
      or v_where is null or v_where not in ('gcash', 'maya', 'bank', 'cash')
      or v_when is null or v_when not in ('once', 'twice', 'weekly', 'changes')
@@ -162,6 +165,9 @@ begin
   if v_where = 'cash' then
     insert into public.paid_in_cash_says (user_id, said_at) values (v_uid, now())
     on conflict (user_id) do update set said_at = excluded.said_at;
+  else
+    -- "I'm paid in cash", said on the papers screen before, is no longer what they say.
+    delete from public.paid_in_cash_says where user_id = v_uid;
   end if;
   return true;
 end;
@@ -171,6 +177,31 @@ revoke all on function public.pay_route_state() from public, anon;
 revoke all on function public.save_pay_route(jsonb) from public, anon;
 grant execute on function public.pay_route_state() to authenticated;
 grant execute on function public.save_pay_route(jsonb) to authenticated;
+
+-- The answer goes in through save_pay_route only: it is checked there, and it ends up in the team's messages.
+create or replace function app_private.keep_pay_route_server_only()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user in ('authenticated', 'anon') then
+    if tg_op = 'INSERT' then
+      new.pay_route := null;
+      new.pay_route_at := null;
+    else
+      new.pay_route := old.pay_route;
+      new.pay_route_at := old.pay_route_at;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function app_private.keep_pay_route_server_only() from public, anon, authenticated;
+drop trigger if exists trg_keep_pay_route_server_only on public.users;
+create trigger trg_keep_pay_route_server_only
+  before insert or update of pay_route, pay_route_at on public.users
+  for each row execute function app_private.keep_pay_route_server_only();
 
 -- The account as they named it, for the words on the papers screen: "GCash", "Maya", "BPI". Null for cash.
 create or replace function app_private.pay_route_account(p_user uuid)

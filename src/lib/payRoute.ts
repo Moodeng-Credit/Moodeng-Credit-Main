@@ -34,20 +34,20 @@ export type PayRoute = {
 // supabase/functions/_shared/payRouteNames.json.
 const NOT_A_NAME = new Set(
    (
-      'ok okay okey okie k yes yep yup no none nope na n a wala oo opo po sige hindi ' +
-      'me my mine self myself ako akin sarili the ang sa ng same test testing asdf abc xxx name ' +
+      'ok okay okey okie k yes yep yup no none nope na n a ab wala oo opo po sige hindi lang naman alam ' +
+      'me my mine our ours self myself ako ko akin amin atin namin natin sarili the ang sa ng same test testing asdf abc xxx name ' +
       'company companies kumpanya employer employers employee boss amo manager owner hr work job trabaho office opisina agency ' +
       'salary sahod sweldo payroll pay cash bank bangko gcash maya paymaya money pera ' +
-      'family pamilya customer customers client clients other others iba unknown secret private idk dont know'
+      'family pamilya customer customers client clients other others iba unknown secret private idk dont don t know'
    ).split(' ')
 );
-/** Is there a name in what they typed? "Okay" is not an answer. Pure. */
+/** Is there a name in what they typed? "Okay" is not an answer; "SM" and "J&T" are. Pure. */
 export const isPayerName = (text: string | null | undefined): boolean => {
    const s = (text ?? '')
       .toLowerCase()
       .replace(/[^\p{L}\p{N}]+/gu, ' ')
       .trim();
-   if (s.length < 3 || s.length > 60 || !/\p{L}{2}/u.test(s) || /^(.)\1+$/u.test(s)) return false;
+   if (s.replace(/ /g, '').length < 2 || s.length > 60 || !/\p{L}/u.test(s) || /^(.)\1+$/u.test(s)) return false;
    return s.split(' ').some((w) => !NOT_A_NAME.has(w));
 };
 /** A bank or app name they typed. Pure. */
@@ -124,12 +124,23 @@ export async function payRouteState(): Promise<PayRouteState> {
    }
 }
 
-/** Never throws — false when it didn't save. */
+/** The reply, or null when the line has gone quiet for this long: nobody waits on a spinner. */
+const within = <T,>(call: PromiseLike<T>, ms: number): Promise<T | null> => {
+   let timer: ReturnType<typeof setTimeout> | undefined;
+   const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), ms);
+   });
+   return Promise.race([Promise.resolve(call), late]).finally(() => clearTimeout(timer));
+};
+
+type Reply = { data: unknown; error: unknown };
+const SAVE_MS = 15_000;
+/** Never throws — false when it didn't save, or took too long to say so. */
 export async function savePayRoute(route: PayRoute): Promise<boolean> {
    if (!validPayRoute(route)) return false;
    try {
-      const { data, error } = await getSupabaseBrowserClient().rpc('save_pay_route' as never, { p_route: route } as never);
-      return !error && data === true;
+      const reply = await within<Reply>(getSupabaseBrowserClient().rpc('save_pay_route' as never, { p_route: route } as never), SAVE_MS);
+      return reply != null && !reply.error && reply.data === true;
    } catch {
       return false;
    }
@@ -142,11 +153,7 @@ const CHECK_MS = 12_000;
  */
 export async function payRouteAsksFrom(): Promise<string | null> {
    try {
-      const call = getSupabaseBrowserClient().functions.invoke('check-loan-input', { body: { kind: 'pay_route_check' } });
-      const late = new Promise<null>((resolve) => {
-         setTimeout(() => resolve(null), CHECK_MS);
-      });
-      const reply = await Promise.race([call, late]);
+      const reply = await within<Reply>(getSupabaseBrowserClient().functions.invoke('check-loan-input', { body: { kind: 'pay_route_check' } }), CHECK_MS);
       const data = reply && !reply.error ? (reply.data as { ask?: unknown; from?: unknown } | null) : null;
       return data?.ask === true && typeof data.from === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.from) ? data.from : null;
    } catch {

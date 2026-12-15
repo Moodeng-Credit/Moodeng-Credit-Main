@@ -52,6 +52,27 @@ select pg_temp.check('nothing was saved by a refused answer', (select pay_route 
 select pg_temp.check('names ok: ' || n, app_private.pay_route_name_ok(n)) from jsonb_array_elements_text(:'names'::jsonb -> 'ok') n;
 select pg_temp.check('names refused: ' || n, not app_private.pay_route_name_ok(n)) from jsonb_array_elements_text(:'names'::jsonb -> 'bad') n;
 
+-- Switched off, or Indonesia: nothing is saved
+select pg_temp.sw('off');
+select pg_temp.check('switch off: not saved', not public.save_pay_route(pg_temp.ans()) and (select pay_route is null from public.users where id = pg_temp.u(1)));
+select pg_temp.sw('on');
+select pg_temp.as_user(2);
+select pg_temp.check('Indonesia: not saved', not public.save_pay_route(pg_temp.ans()) and (select pay_route is null from public.users where id = pg_temp.u(2)));
+select pg_temp.as_user(1);
+
+-- The app can't write the answer into users itself
+grant select, insert, update on public.users to authenticated;
+set role authenticated;
+update public.users set pay_route = '{"from": "x"}', pay_route_at = now(), income_type = 'job' where id = '00000000-0000-0000-0000-000000000001';
+insert into public.users (id, username, pay_route, pay_route_at) values ('00000000-0000-0000-0000-000000000003', 'three', '{"from": "x"}', now());
+reset role;
+select pg_temp.check('the app cannot write the answer itself, the rest of its update goes on', (select pay_route is null and pay_route_at is null and income_type = 'job' from public.users where id = pg_temp.u(1))
+  and (select pay_route is null and pay_route_at is null from public.users where id = pg_temp.u(3)));
+update public.users set income_type = 'none' where id = pg_temp.u(1);
+
+-- "I'm paid in cash" was said on the papers screen; now they say a bank
+insert into public.paid_in_cash_says (user_id, said_at) values (pg_temp.u(1), now());
+
 -- Saved as they said it, only these keys
 select pg_temp.check('saved', public.save_pay_route(pg_temp.ans('{"hack": true}')));
 select pg_temp.check('the answer, cleaned', (select pay_route from public.users where id = pg_temp.u(1)) =
@@ -59,7 +80,7 @@ select pg_temp.check('the answer, cleaned', (select pay_route from public.users 
 select pg_temp.check('the due date follows this payday', (select payday_days = '{30}' and payday_days_at is not null from public.users where id = pg_temp.u(1)));
 select pg_temp.check('asked once', public.pay_route_state()->>'show' = 'false');
 select pg_temp.check('nobody else changed', (select pay_route is null from public.users where id = pg_temp.u(2)));
-select pg_temp.check('not cash: nothing said about cash', not exists (select 1 from public.paid_in_cash_says));
+select pg_temp.check('not cash: what they said about cash before is gone', not exists (select 1 from public.paid_in_cash_says));
 
 -- The paper
 select pg_temp.check('not checked yet: not asked', pg_temp.row() is null);

@@ -51,6 +51,7 @@ const COPY = {
       day: 'What day?',
       days: 'Tap your 2 paydays',
       lastDay: 'Last day',
+      dayLabel: (d: number) => `Day ${d}`,
       amount: 'How much each time?',
       amountMonth: 'How much in a normal month?',
       amountHint: 'What you actually receive.',
@@ -88,6 +89,7 @@ const COPY = {
       day: 'Anong araw?',
       days: 'I-tap ang 2 araw ng sahod mo',
       lastDay: 'Huling araw',
+      dayLabel: (d: number) => `Araw ${d}`,
       amount: 'Magkano kada sahod?',
       amountMonth: 'Magkano sa karaniwang buwan?',
       amountHint: 'Ang talagang natatanggap mo.',
@@ -178,7 +180,7 @@ function NameBox({
             type="text"
             value={value}
          />
-         {bad ? <span className="text-[13px] font-semibold text-[#c2410c]">{bad}</span> : null}
+         {bad ? <span className="text-[13px] font-semibold text-[#c2410c]" role="alert">{bad}</span> : null}
       </label>
    );
 }
@@ -214,7 +216,8 @@ export default function PayRouteStep({
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState('');
    const [failedOnce, setFailedOnce] = useState(false);
-   const [askFrom, setAskFrom] = useState<string | null>(preview?.from ?? null);
+   /** The history to show us: from which day, of the account they saved. */
+   const [ask, setAsk] = useState<{ from: string; account: string } | null>(preview?.from ? { from: preview.from, account: 'GCash' } : null);
 
    useEffect(() => {
       track('shown');
@@ -238,6 +241,8 @@ export default function PayRouteStep({
 
    const pickWhen = (w: PayWhen) => {
       setWhen(w);
+      // "Each time" means another amount now: ₱18,000 a month is not ₱18,000 a week.
+      if (w !== when) setTyped(null);
       const n = daysWanted(w);
       // The payday they gave before, when it fits; else they tap it.
       setDays((now) => (now.length === n ? now : known && known.days.length === n ? known.days : []));
@@ -282,9 +287,10 @@ export default function PayRouteStep({
       track('answered', { where: route.where, when: route.when, who: route.who });
       const day = preview ? '2026-11-30' : route.where === 'cash' ? null : await payRouteAsksFrom();
       setBusy(false);
-      if (!day || route.where === 'cash') return onDone();
+      const saved = accountName(route);
+      if (!day || !saved) return onDone();
       track('history_asked');
-      setAskFrom(day);
+      setAsk({ from: day, account: saved });
    };
 
    const send = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -293,8 +299,14 @@ export default function PayRouteStep({
       if (!files.length || preview) return;
       setBusy(true);
       setError('');
-      const result = await sendPaper('papers_pay_lands', files);
-      setBusy(false);
+      let result: Awaited<ReturnType<typeof sendPaper>>;
+      try {
+         result = await sendPaper('papers_pay_lands', files);
+      } catch {
+         result = { ok: false, error: 'failed' };
+      } finally {
+         setBusy(false);
+      }
       if (result.ok) {
          track('history_sent', { files: files.length });
          return onDone();
@@ -305,20 +317,25 @@ export default function PayRouteStep({
    };
 
    const shell = (children: ReactNode, at: number | 'show') => (
-      <div className="fixed inset-0 z-[1000] overflow-y-auto bg-dv2-page" data-step={at} data-testid="pay-route-step">
+      // Never recorded: their bank, pay and employer's name (ph-no-capture: PostHog, data-clarity-mask: Clarity).
+      <div
+         className="ph-no-capture fixed inset-0 z-[1000] overflow-y-auto bg-dv2-page"
+         data-clarity-mask="true"
+         data-step={at}
+         data-testid="pay-route-step"
+      >
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-16 pt-4">
             <div className="flex flex-col gap-5 overflow-hidden rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">{children}</div>
          </div>
       </div>
    );
 
-   if (askFrom) {
-      const name = accountName({ where: where ?? 'gcash', account }) ?? 'GCash';
+   if (ask) {
       return shell(
          <>
-            <ConnectHero image={CONNECT_HIPPOS.cashout} subtitle={copy.showSub(dayMonthOf(askFrom))} title={copy.show(name)} />
+            <ConnectHero image={CONNECT_HIPPOS.cashout} subtitle={copy.showSub(dayMonthOf(ask.from))} title={copy.show(ask.account)} />
             <p className="text-center text-[15px] font-semibold text-[#7b6b8c] dark:text-[#b9abcc]">{copy.showHint}</p>
-            {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{error}</p> : null}
+            {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]" role="alert">{error}</p> : null}
             <label
                className={`flex min-h-[54px] items-center justify-center gap-2 rounded-[16px] bg-[#6b55f7] px-5 text-[17px] font-bold text-white shadow-[0_4px_0_#4a35c9] focus-within:ring-2 focus-within:ring-[#b9aef9] active:translate-y-[4px] active:shadow-none ${
                   busy ? 'pointer-events-none opacity-70' : 'cursor-pointer'
@@ -337,8 +354,8 @@ export default function PayRouteStep({
                />
             </label>
             <button
-               className="min-h-[44px] text-center text-[14px] font-bold text-[#7b6b8c] disabled:opacity-40 dark:text-[#b9abcc]"
-               disabled={busy}
+               // Never off: a send that hangs on a weak line must not keep them here. It goes on in the background.
+               className="min-h-[44px] text-center text-[14px] font-bold text-[#7b6b8c] dark:text-[#b9abcc]"
                onClick={() => {
                   track('history_later');
                   onDone();
@@ -401,13 +418,14 @@ export default function PayRouteStep({
                   value={when}
                />
                {want > 0 ? (
-                  <div className="flex flex-col gap-2" data-testid="pay-route-days">
+                  <div aria-label={want === 2 ? copy.days : copy.day} className="flex flex-col gap-2" data-testid="pay-route-days" role="group">
                      <Label text={want === 2 ? copy.days : copy.day} />
                      <div className="grid grid-cols-7 gap-1.5">
                         {DAYS.map((d) => (
                            <button
+                              aria-label={copy.dayLabel(d)}
                               aria-pressed={days.includes(d)}
-                              className={`${chip(days.includes(d))} !min-h-[42px] !px-0`}
+                              className={`${chip(days.includes(d))} !min-h-[44px] !px-0`}
                               key={d}
                               onClick={() => tapDay(d)}
                               type="button"
@@ -417,7 +435,7 @@ export default function PayRouteStep({
                         ))}
                         <button
                            aria-pressed={days.includes(31)}
-                           className={`col-span-5 ${chip(days.includes(31))} !min-h-[42px] !px-1`}
+                           className={`col-span-5 ${chip(days.includes(31))} !min-h-[44px] !px-1`}
                            onClick={() => tapDay(31)}
                            type="button"
                         >
@@ -430,7 +448,8 @@ export default function PayRouteStep({
                   <Peso
                      hint={copy.amountHint}
                      label={when === 'changes' ? copy.amountMonth : copy.amount}
-                     onChange={setTyped}
+                     // The box shows what will be saved.
+                     onChange={(v) => setTyped(v === '' ? '' : String(Math.min(Number(v), MAX_PESOS)))}
                      testId="pay-route-amount"
                      value={amountText}
                   />
@@ -443,6 +462,8 @@ export default function PayRouteStep({
                <ChoiceChips
                   label={where === 'cash' ? copy.whoCash : copy.who}
                   onPick={(w) => {
+                     // A company's name is not a family member's.
+                     if (w !== who) setFrom('');
                      setWho(w);
                      setTried(false);
                   }}
@@ -467,13 +488,18 @@ export default function PayRouteStep({
             </>
          ) : null}
 
-         {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{error}</p> : null}
+         {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]" role="alert">{error}</p> : null}
 
          <PrimaryButton disabled={!ready || busy} onClick={() => void finish()}>
             {busy ? <Loader2 className="mx-auto size-5 animate-spin" /> : copy.next}
          </PrimaryButton>
          {step > 0 ? (
-            <button className="-mt-2 text-center text-[14px] font-bold text-[#7b6b8c]" onClick={() => go(step - 1)} type="button">
+            <button
+               className="-mt-2 min-h-[44px] text-center text-[14px] font-bold text-[#7b6b8c] disabled:opacity-40"
+               disabled={busy}
+               onClick={() => go(step - 1)}
+               type="button"
+            >
                {copy.back}
             </button>
          ) : null}

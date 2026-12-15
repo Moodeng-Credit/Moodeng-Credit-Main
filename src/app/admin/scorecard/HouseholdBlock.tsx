@@ -19,7 +19,7 @@ const LEFT_TEXT = {
    unsure: 'not sure how long is left'
 } as const;
 
-const PAY_FROM = { payslip: '', seen: ' (seen arriving in their history, no payslip)', said: ' (as they said, no payslip)' } as const;
+const PAY_FROM = { payslip: '', seen: ' (seen arriving in their history)', said: ' (as they said)' } as const;
 const ROUTE_TONE = { good: 'text-emerald-400', ask: 'font-bold text-amber-500', plain: 'text-[#8c7fa3]' } as const;
 
 const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
