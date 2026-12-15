@@ -458,11 +458,14 @@ export const readCallFollowupAnswers = async (
       copied?: (papers: CopiedPapers) => void;
       /** Their real name (ID check), to point out a bill in someone else's. */
       theirName?: () => Promise<string | null>;
+      /** How long the whole read may take (ms). */
+      forMs?: number;
    } = {}
 ): Promise<FollowupRead | null> => {
    if (!row.items?.length) return null;
    // The function is stopped at about 400 s: give up before that, so the team is told it couldn't be read.
-   const until = Date.now() + 300_000;
+   const forMs = opts.forMs ?? 300_000;
+   const until = Date.now() + forMs;
    const [{ data: sheet }, { data: user }, definitions] = await Promise.all([
       svc.from('call_screenings').select('notes, answers').eq('user_id', row.user_id).order('updated_at', { ascending: false }).limit(1).maybeSingle(),
       svc.from('users').select('display_name, profession, monthly_income, income_description').eq('id', row.user_id).maybeSingle(),
@@ -513,7 +516,7 @@ export const readCallFollowupAnswers = async (
       }
    }
    const lockedLine = locked.length && opts.stillLocked ? await opts.stillLocked(locked).catch(() => '') : '';
-   const checks = await checkPapers(svc, files, { ...opts, until: until - 120_000, saidOn: (item) => answers[item]?.text ?? null });
+   const checks = await checkPapers(svc, files, { ...opts, until: until - forMs * 0.45, saidOn: (item) => answers[item]?.text ?? null });
    const worse = !!lockedLine || checks.some((c) => c.tone === 'warn');
    const withLocked = (read: FollowupRead): FollowupRead => ({
       ...read,
@@ -547,7 +550,7 @@ export const readCallFollowupAnswers = async (
       ])
    ];
    try {
-      const read = toFollowupRead(await askGemini(svc, readSystem, partsFor(files, notSent), 90_000, 3000, until - 40_000));
+      const read = toFollowupRead(await askGemini(svc, readSystem, partsFor(files, notSent), 90_000, 3000, until - forMs * 0.13));
       return read ? withLocked(billNameIsNotSerious(gameTopUpsAloneAreNoWorry(read))) : null;
    } catch (err) {
       console.error('call followups: AI read failed', err instanceof Error ? err.message : err);

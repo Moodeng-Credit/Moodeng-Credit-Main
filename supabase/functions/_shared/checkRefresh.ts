@@ -91,11 +91,15 @@ export const correctedPayFlag = (
 
 const HISTORIES = ['gcash_history', 'maya_history', 'bank_statement'];
 
-type SentLink = { id: string; user_id: string; files: unknown; submitted_at: string; ai_read: { at?: string } | null };
-/** Not read at all, or not since they sent it again. Without files there is nothing to read (the papers came another way). Pure. */
+type SentLink = { id: string; user_id: string; files: unknown; submitted_at: string; ai_read: { at?: string; worry?: string } | null };
+/** Until then a bill in somebody else's name alone made a read red. */
+const OLD_BILL_RULE = Date.parse('2026-12-15T15:00:00Z');
+/** Not read at all, or not since they sent it again, or red under the old bill rule. Without files there is nothing to read (the papers came another way). Pure. */
 export const unreadLinks = (rows: SentLink[]): SentLink[] =>
    rows.filter(
-      (r) => Array.isArray(r.files) && r.files.length > 0 && (!r.ai_read || (!!r.ai_read.at && Date.parse(r.ai_read.at) < Date.parse(r.submitted_at)))
+      (r) => Array.isArray(r.files) && r.files.length > 0 && (!r.ai_read ||
+            (!!r.ai_read.at &&
+               (Date.parse(r.ai_read.at) < Date.parse(r.submitted_at) || (r.ai_read.worry === 'serious' && Date.parse(r.ai_read.at) < OLD_BILL_RULE))))
    );
 
 /**
@@ -125,12 +129,16 @@ const recheckProofs = async (svc: SupabaseClient, dry: boolean): Promise<Array<{
       const from = list.length > each ? (Math.floor(Date.now() / DAY) * each) % list.length : 0;
       return [...list.slice(from), ...list.slice(0, from)];
    };
+   // Each takes up to 130 s and the function is stopped at about 400 s: none starts late, the reviews come after.
+   const late = Date.now() + 120_000;
    const unread = unreadLinks((sent ?? []) as SentLink[]);
    const out: Array<{ id: string; user_id: string; ok: boolean }> = [];
-   for (const row of turn(unread, 2).slice(0, 2))
+   for (const row of turn(unread, 2).slice(0, 2)) {
+      if (Date.now() > late) break;
       out.push({ id: row.id, user_id: row.user_id, ok: dry ? true : (await recheckProof(svc, row.id, { dry: false })).ok });
+   }
    for (const row of turn((data ?? []) as Array<{ id: string; user_id: string; ai_read: { at?: string } }>, 1)) {
-      if (out.length >= 3) break;
+      if (out.length >= 3 || Date.now() > late) break;
       if (out.some((o) => o.id === row.id)) continue;
       if (!row.ai_read?.at) continue;
       const { data: newer } = await svc.from('income_documents').select('id').eq('user_id', row.user_id).eq('status', 'done').in('doc_type', HISTORIES).gt('analyzed_at', row.ai_read.at).limit(1);

@@ -216,6 +216,8 @@ const historiesOnFile = async (supabase: SupabaseClient, userId: string): Promis
  * Read a request's files again without telling anyone (no team post, no message to the borrower). dry = only show it;
  * otherwise the new read replaces the one on the admin page.
  */
+// A request without an answer is cut off at 150 s, and the read with it: a recheck must be done before that.
+const RECHECK_MS = 130_000;
 export const recheckProof = async (supabase: SupabaseClient, id: string, opts: { dry: boolean }) => {
    const { data: row } = await supabase.from('proof_requests').select('id, user_id, items, answers, files').eq('id', id).maybeSingle();
    if (!row) return { ok: false, error: 'not found' };
@@ -229,7 +231,8 @@ export const recheckProof = async (supabase: SupabaseClient, id: string, opts: {
          stillLocked: async (files) => `🔒 Locked with a password: ${files.map((f) => f.name).join(', ')}.`,
          histories: () => historiesOnFile(supabase, row.user_id),
          theirName: () => loadAccountHolderName(supabase, row.user_id),
-         copied: (papers) => (copied = papers)
+         copied: (papers) => (copied = papers),
+         forMs: RECHECK_MS
       }
    );
    if (!read) return { ok: false, error: 'the AI could not read it' };
