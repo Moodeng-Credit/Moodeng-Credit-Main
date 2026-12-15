@@ -134,11 +134,15 @@ function GScoreBox({ copy, d, set }: { copy: MoneyNowCopy; d: MoneyNowDraft; set
 export default function MoneyNowStep({
    mode,
    known,
-   onDone
+   onDone,
+   onClose
 }: {
    mode: 'full' | 'recheck';
    known: Partial<CheckinAnswers>;
-   onDone: () => void;
+   /** `saved` is false when the save failed twice and they went on anyway (the card comes back next time). */
+   onDone: (saved: boolean) => void;
+   /** Opened from the dashboard (not over the loan form): a small "Later" on the first screen closes it unsaved. */
+   onClose?: () => void;
 }) {
    const { locale } = useLocalization();
    const lang = locale === 'fil' ? 'fil' : 'en';
@@ -180,7 +184,7 @@ export default function MoneyNowStep({
          return;
       }
       if (ok) track('answered', { same, work: a.work, debts: a.debts.has, app: a.app.used, gscore: a.app.gscore != null });
-      onDone();
+      onDone(ok);
    };
 
    const back = () => {
@@ -479,6 +483,15 @@ export default function MoneyNowStep({
                         {step > 0 || canRecheck ? (
                            <button className="min-h-10 text-center text-[14px] font-bold text-[#7b6b8c]" onClick={back} type="button">
                               {copy.back}
+                           </button>
+                        ) : onClose ? (
+                           <button
+                              className="min-h-10 text-center text-[14px] font-bold text-[#7b6b8c]"
+                              data-testid="money-close"
+                              onClick={onClose}
+                              type="button"
+                           >
+                              {copy.later}
                            </button>
                         ) : null}
                      </>

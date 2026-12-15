@@ -27,18 +27,19 @@ import { intakeBlocksAutoGood, intakeWallet, loadIntakeGate, notYetLabel, PROOF_
 import { WALLET_ASK_START } from './businessWallet.ts';
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { interviewFollowupFor, interviewGateInfoFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
-import { autoBlockLinked, autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
+import { autoBlockLinked, autoRejectLinked, linkedRedFlag, loadCountedLinks } from './linkedAccounts.ts';
 import { outsideMarketFlag } from './marketCountry.ts';
 import { freetimeGamblingFlag } from './freetimeGambling.ts';
 import { gamblingNotCheckedLine, gamblingRedFlag, loadGamblingMerchants, type StatementGambling } from './statementGambling.ts';
 import { closedForGambling, loadGamblingRejectMode, rejectForGambling } from './incomeDocGambling.ts';
 import { matchGambling } from './intakeInterviewSignals.ts';
 import { holdIfLinkedToNew } from './linkedHold.ts';
-import { isOnLinkedHold } from './linkedHoldGate.ts';
+import { linkedHoldKind } from './linkedHoldGate.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
 import { askOtherHalves, startPayslipRead } from './prescreenPayslip.ts';
 import { PAPERS_RULE_KEY, papersStopAutoGood } from './papersRule.ts';
+import { noPapersToday } from './noPapersToday.ts';
 import { applyPreScreeningDecision, autoDeclineForCosts, autoRejectPreScreening, GAMBLING_NOT_FIT_BY } from './preScreeningDecision.ts';
 import {
    aiMadeEvidence,
@@ -748,7 +749,7 @@ async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): 
    // Same device / WhatsApp / Facebook / wallet / home internet as a rejected, ghosted or overdue account.
    if (row.user_id) {
       try {
-         const linked = linkedRedFlag(await loadLinkedAccounts(svc, row.user_id));
+         const linked = linkedRedFlag(await loadCountedLinks(svc, row.user_id));
          if (linked) plain.push(linked);
       } catch (err) {
          console.warn('pre-screening red flags: linked accounts failed', err instanceof Error ? err.message : err);
@@ -880,13 +881,14 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
          }).catch(() => undefined);
          return;
       }
-      // Linked to a borrower who is still new → on hold (one borrower per home): no auto ✅, the team sees why.
+      // Linked to a borrower who is still new, or to someone turned down for sending no papers → on hold (one borrower per home): no auto ✅, the team sees why.
       if (row.user_id) {
          const hold = await holdIfLinkedToNew(svc, row.user_id);
-         if (hold?.done === 'held' || (await isOnLinkedHold(svc, row.user_id))) {
+         const kind = await linkedHoldKind(svc, row.user_id);
+         if (hold?.done === 'held' || kind) {
             await sendTelegramMessage(
                card.chat,
-               '⏸️ On hold — one borrower per home: someone they are linked to is still new (details in the admin chat). Not auto-approved. Let them go: /reopen',
+               `⏸️ On hold — one borrower per home: someone they are linked to ${kind === 'home' ? 'was turned down for sending no papers' : 'is still new'} (details in the admin chat). Not auto-approved. Let them go: /reopen`,
                { replyToMessageId: card.msg }
             ).catch(() => undefined);
             return;
@@ -1739,9 +1741,15 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
    // 0a) ✅ with half a month of pay: asked once for the other payslip (prescreenPayslip.ts; switch off = none).
    if (borrowerDaytime(now)) out.other_half = (await askOtherHalves(svc, { dry, now })).map((x) => `${x.id}: ${x.sent ? 'asked' : (x.why ?? 'not sent')}`);
 
-   // 1) Nudge them on Messenger.
+   // 1) Nudge them on Messenger (not on a Manila day they already got a "no papers" message: signupNoPapers.ts).
    if (borrowerDaytime(now)) {
-      for (const r of rows.filter((x) => needsNudge(x, now))) {
+      const due = rows.filter((x) => needsNudge(x, now));
+      const noPapers = await noPapersToday(
+         svc,
+         due.map((x) => x.user_id).filter((v): v is string => Boolean(v)),
+         now
+      );
+      for (const r of due.filter((x) => !(x.user_id && noPapers.has(x.user_id)))) {
          if (dry) {
             out.nudged.push(r.name);
             continue;

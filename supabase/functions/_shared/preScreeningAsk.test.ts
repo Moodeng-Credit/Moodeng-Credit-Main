@@ -28,7 +28,7 @@ import {
    toRedFlags,
    waitingOnThem
 } from './preScreeningAsk.ts';
-import { autoGoodForTests } from './preScreeningAsk.ts';
+import { autoGoodForTests, preScreeningSweep } from './preScreeningAsk.ts';
 
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 
@@ -298,4 +298,48 @@ Deno.test('papers rule on, nothing missing: the ✅ step goes on to its write', 
       c.svc.writes.map((w) => `${w.table}:${w.op}`),
       ['pre_screenings:update']
    );
+});
+
+// ---- The follow-up nudge skips anyone who got a "no papers" message today (signupNoPapers.ts, noPapersToday.ts) -------
+Deno.test('sweep: the 6-hour follow-up nudge skips someone who got a "no papers" message today', async () => {
+   const now = Date.parse('2026-11-19T05:00:00Z'); // 13:00 Manila, daytime
+   const ps = (id: string, userId: string) => ({
+      id,
+      name: `Person ${id}`,
+      user_id: userId,
+      score: 40,
+      status: 'graded',
+      graded_at: new Date(now - 8 * 3.6e6).toISOString(),
+      team_decision: null,
+      team_card: null,
+      followup_card: null,
+      followup_sent_at: new Date(now - 7 * 3.6e6).toISOString(),
+      followup_answers: [],
+      followup_nudged_at: null,
+      team_reminded_at: null,
+      asks: null,
+      medical: null
+   });
+   const base = fakeSvc({
+      telegram_bot_settings: [],
+      users: [],
+      pre_screenings: [ps('p1', 'u1'), ps('p2', 'u2')],
+      signup_no_papers_steps: [
+         { user_id: 'u1', step: 'day5', claimed_at: new Date(now - 3600_000).toISOString() },
+         // Listed for the team only (no message to them): does not count.
+         { user_id: 'u2', step: 'team', claimed_at: new Date(now - 3600_000).toISOString() }
+      ]
+   });
+   // The real queries also use lt / or; the stand-in lets them through.
+   const svc = {
+      ...base,
+      from: (t: string) => {
+         const b = base.from(t) as Record<string, unknown>;
+         b.lt = () => b;
+         b.or = () => b;
+         return b;
+      }
+   };
+   const res = await preScreeningSweep(svc as never, { dry: true, now });
+   assertEquals(res.nudged, ['Person p2']);
 });

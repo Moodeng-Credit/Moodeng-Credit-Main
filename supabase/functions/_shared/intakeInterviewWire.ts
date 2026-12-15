@@ -28,7 +28,7 @@ import {
    videoStep,
    waitVideo
 } from './intakeInterviewServer.ts';
-import { linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
+import { linkedRedFlag, loadCountedLinks } from './linkedAccounts.ts';
 import { langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { aiMadeEvidence } from './preScreenLoop.ts';
 import { clipMimeOf, geminiSmallJson } from './prescreenV2.ts';
@@ -68,7 +68,7 @@ const extraOf = async (svc: SupabaseClient, ps: PsRow): Promise<Partial<Evidence
    const warnings = Array.isArray(ps.grade?.income?.read?.warnings)
       ? (ps.grade!.income!.read!.warnings as unknown[]).filter((w): w is string => typeof w === 'string')
       : [];
-   const linked = ps.user_id ? Boolean(linkedRedFlag(await loadLinkedAccounts(svc, ps.user_id).catch(() => []))) : false;
+   const linked = ps.user_id ? Boolean(linkedRedFlag(await loadCountedLinks(svc, ps.user_id).catch(() => []))) : false;
    return {
       aiMadeProof: Boolean(aiMadeEvidence(ps.grade as Parameters<typeof aiMadeEvidence>[0])),
       editedProof: warnings.some((w) => /\b(edited|altered|tampered|photoshop)/i.test(w)),
