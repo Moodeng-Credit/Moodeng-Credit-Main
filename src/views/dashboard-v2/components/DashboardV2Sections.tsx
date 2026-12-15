@@ -174,7 +174,7 @@ export function MilestonesSection({
    rewardModeEnabled?: boolean;
 }) {
    const voucherState = getVoucherState(model.rewards, OWN_VOUCHER, model.referralLoading).state;
-   // Food voucher or Pandesal, as the Milestones page and the due row decide it (vouchers unless the server says pandesal).
+   // Food voucher or Pandesal, as the Milestones page and the due row decide it (Pandesal unless the server says vouchers).
    const rewardUnit = useStreakRewardUnit(rewardModeEnabled);
 
    return (

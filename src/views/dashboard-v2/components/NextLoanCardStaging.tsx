@@ -1,5 +1,6 @@
 // FROZEN COPY of origin/staging's src/views/dashboard-v2/components/NextLoanCard.tsx (staging 147c78503), word for
-// word except this header and the creditTiers import (its frozen staging copy). The dashboard shows it while the
+// word except this header, the creditTiers import (its frozen staging copy) and, since 2026-12-15, the streak line's
+// reward (Pandesal, like NextLoanCard: every dashboard shows this card for a moment). The dashboard shows it while the
 // ladder gate is CLOSED (src/lib/ladderGate.ts), fed by staging's own numbers (DashboardV2), so "Your next loan"
 // reads exactly as on today's website. The gate-open card is NextLoanCard.tsx. Delete once the gate is open.
 
@@ -15,6 +16,7 @@ import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { useUsdcRate } from '@/lib/useUsdcRate';
 import { getStreakCardCopy, hasStreakToShow } from '@/views/dashboard-v2/dashboardV2Model';
 import type { DashboardV2Due } from '@/views/dashboard-v2/types';
+import { useStreakRewardUnit } from '@/views/pandesal/entry';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -158,6 +160,7 @@ export default function NextLoanCard({
    now?: number;
 }) {
    const { locale } = useLocalization();
+   const rewardUnit = useStreakRewardUnit(Boolean(streak));
    const t = COPY[locale === 'fil' ? 'fil' : 'en'];
    const phpRate = useUsdcRate('php');
    const inPhilippines = useMemo(() => isLikelyPhilippines(), []);
@@ -177,7 +180,7 @@ export default function NextLoanCard({
    const canGrow = nextLimit > limit;
    const showNext = canGrow && isFullLimit;
    const bigLimit = showNext ? nextLimit : limit;
-   const streakCopy = streak && hasStreakToShow(streak) ? getStreakCardCopy(streak, locale) : null;
+   const streakCopy = streak && hasStreakToShow(streak) ? getStreakCardCopy(streak, locale, rewardUnit) : null;
 
    // Strip proportions: funded → window start (too early), window (best), a short late tail.
    let earlyPct = 70;
@@ -345,7 +348,7 @@ export default function NextLoanCard({
 
          {streakCopy ? (
             <p className="flex items-center gap-2 border-t border-[#F1ECF7] pt-3 text-[13px] font-medium text-[#40344F] dark:border-[#2E2540] dark:text-[#D9CFEA]">
-               <span aria-hidden="true">🍗</span>
+               <span aria-hidden="true">{rewardUnit.kind === 'pandesal' ? '🥖' : '🍗'}</span>
                {streakCopy.caption}
             </p>
          ) : null}

@@ -8,7 +8,7 @@ import { QueryClient, QueryClientContext, useQuery, useQueryClient } from '@tans
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useLocalization } from '@/i18n';
-import { PHP_REWARD, type StreakRewardUnit } from '@/views/dashboard-v2/dashboardV2Model';
+import { PANDESAL_REWARD, PHP_REWARD, type StreakRewardUnit } from '@/views/dashboard-v2/dashboardV2Model';
 import { PANDESAL_KEYS, useEntryState, useOnce, usePandesalApi } from '@/views/pandesal/apiContext';
 import { PDL_ART } from '@/views/pandesal/art';
 import { chipView } from '@/views/pandesal/bakeryModel';
@@ -93,13 +93,16 @@ export const useWornOutfitWhen = (bakeryOn: boolean): { src: string; alt: string
 const wardrobeIdleClient = new QueryClient();
 
 /**
- * The repay streak's reward wording (contract "#2"): null = vouchers mode or unknown (every streak screen reads
- * exactly as before); in Pandesal mode each paying step shows its Pandesal amount (bakery_shelf().awards:
- * 1st on time, 3 and 5 in a row; "Pandesal" with no number while the amounts are not known).
+ * The repay streak's reward wording (contract "#2"): in Pandesal mode each paying step shows its Pandesal amount
+ * (bakery_shelf().awards: 1st on time, 3 and 5 in a row; "Pandesal" with no number while the amounts are not known).
+ * Vouchers ended on 2026-12-03, so while the read loads, or when it fails, the words say Pandesal too: never flash
+ * "₱50 food". Food only when the server itself says vouchers mode, or when the read is turned off (sample data).
  */
 export const useStreakRewardUnit = (enabled = true): StreakRewardUnit => {
    const entry = useEntryState(enabled);
-   if (!entry || entry.rewardsMode !== 'pandesal') return PHP_REWARD;
+   if (!enabled) return PHP_REWARD;
+   if (!entry) return PANDESAL_REWARD;
+   if (entry.rewardsMode !== 'pandesal') return PHP_REWARD;
    const a = entry.awards;
    // The shelf's numbers while the bakery is on (as before); otherwise my_pandesal().reward_amounts (voucher-mode
    // follow-up), so the amounts show with the bakery off too. Growth rewards (Milestones) only come from there.
