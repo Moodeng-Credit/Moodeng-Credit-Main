@@ -148,7 +148,8 @@ export const answerNotes = (a: AnswerRow): string[] => {
    const wait = a.shown_at && a.saved_at ? (Date.parse(a.saved_at) - Date.parse(a.shown_at)) / 1000 : 0;
    if (wait > SLOW_ANSWER_S) out.push(`sent ${Math.round(wait / 60)} minutes after seeing the question`);
    if (a.read?.person_visible === false) out.push('face not visible');
-   if (a.read?.one_person === false) out.push('someone else in the picture');
+   // Only next to their own face: with nobody in view (a dark or covered camera) the model says "not one person" too.
+   if (a.read?.person_visible === true && a.read.one_person === false) out.push('someone else in the picture');
    if (a.read?.reading) out.push('seems to read the answer out');
    if (a.read?.prompted) out.push('someone tells them what to say');
    return out;
