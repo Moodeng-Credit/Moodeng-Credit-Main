@@ -154,8 +154,10 @@ const FIL_TEXT: Record<string, string> = {
 export const paperText = (text: string, lang: PapersLanguage): string => (lang === 'fil' ? (FIL_TEXT[text] ?? text) : text);
 
 /** The ONE thing to fix, in plain words, for a paper that was read but is not enough. Pure. */
-export function paperFixLine(paper: Pick<Paper, 'id' | 'code' | 'days'>, lang: PapersLanguage): string {
+export function paperFixLine(paper: Pick<Paper, 'id' | 'code' | 'days'> & { label?: string }, lang: PapersLanguage): string {
    const fil = lang === 'fil';
+   // Sellers and gig workers are asked for "Proof of what you earn", not payslips.
+   const earnings = paper.id === 'papers_payslips' && paper.label === 'Proof of what you earn';
    switch (paper.code) {
       case 'short_history':
          if (paper.days)
@@ -164,6 +166,14 @@ export function paperFixLine(paper: Pick<Paper, 'id' | 'code' | 'days'>, lang: P
                : `This shows ${paper.days} days. Send the last 30 days.`;
          return fil ? 'Kulang ang araw nito. I-send ang huling 30 araw.' : 'This is too short. Send the last 30 days.';
       case 'old_history':
+         if (paper.id === 'papers_payslips')
+            return earnings
+               ? fil
+                  ? 'Luma na ito. I-send ang kita mo ngayong buwan.'
+                  : 'This is too old. Send this month’s earnings.'
+               : fil
+                 ? 'Luma na ito. I-send ang pinakabagong payslips mo.'
+                 : 'This is too old. Send your latest payslips.';
          return fil ? 'Luma na ito. I-send ang huling 30 araw.' : 'This is too old. Send the last 30 days.';
       case 'half_month':
          return fil ? 'Kalahati lang ito. I-send din ang isa pang payslip.' : 'This is one half. Send the other payslip too.';
@@ -176,6 +186,10 @@ export function paperFixLine(paper: Pick<Paper, 'id' | 'code' | 'days'>, lang: P
                : 'Your pay isn’t on this. Send the account it goes into.';
          if (paper.id === 'papers_history')
             return fil ? 'Hindi ito GCash o bank history. I-send iyon.' : 'This isn’t a GCash or bank history. Send that.';
+         if (paper.id === 'papers_payslips' && earnings)
+            return fil
+               ? 'Hindi nito pinapakita ang kita mo. I-send ang earnings o sales mo.'
+               : 'This doesn’t show what you earn. Send your earnings or sales.';
          if (paper.id === 'papers_payslips')
             return fil ? 'Hindi ito payslip. I-send ang payslips mo.' : 'This isn’t a payslip. Send your payslips.';
          if (paper.id === 'papers_bill') return fil ? 'Hindi ito bill. I-send ang bill.' : 'This isn’t a bill. Send the bill.';

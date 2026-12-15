@@ -281,7 +281,7 @@ function PaperRow({
                   </p>
                ) : fixCode ? (
                   <p className="text-[14px] font-semibold leading-[19px] text-[#b4540a] dark:text-[#ffb067]" data-testid="paper-fix">
-                     {paperFixLine({ id: paper.id, code: fixCode, days: paper.days }, language)}
+                     {paperFixLine({ id: paper.id, code: fixCode, days: paper.days, label: paper.label }, language)}
                   </p>
                ) : (
                   <p className="text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">{paperText(paper.hint, language)}</p>

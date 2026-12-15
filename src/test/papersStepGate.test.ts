@@ -27,7 +27,7 @@ const PAYSLIPS = {
 };
 
 const supa = vi.hoisted(() => {
-   const state = { papers: null as unknown, papersError: false };
+   const state = { papers: null as unknown, papersError: false, slow: false };
    const rpcCalls: Array<{ fn: string; args: unknown }> = [];
    const chain: unknown = new Proxy(function () {} as unknown as object, {
       get(_t, p) {
@@ -40,8 +40,10 @@ const supa = vi.hoisted(() => {
    });
    const rpc = (fn: string, args: unknown) => {
       rpcCalls.push({ fn, args });
-      if (fn === 'my_papers')
-         return Promise.resolve(state.papersError ? { data: null, error: { message: 'boom' } } : { data: state.papers, error: null });
+      if (fn === 'my_papers') {
+         const answer = state.papersError ? { data: null, error: { message: 'boom' } } : { data: state.papers, error: null };
+         return state.slow ? new Promise((r) => setTimeout(() => r(answer), 300)) : Promise.resolve(answer);
+      }
       return Promise.resolve({ data: null, error: null });
    };
    const client = new Proxy({} as Record<string, unknown>, {
@@ -107,6 +109,7 @@ beforeEach(() => {
    })) as unknown as typeof window.matchMedia;
    supa.state.papers = { on: false };
    supa.state.papersError = false;
+   supa.state.slow = false;
    supa.rpcCalls.length = 0;
    ask.value = { dashboard: false, loanRequest: false, required: false, reason: null };
    journey.done = false;
@@ -214,6 +217,82 @@ describe('the IncomeAskStep ("show your income", Not now)', () => {
       expect(container.querySelector('[data-testid=income-ask-step]')).toBeNull();
       expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
       expect(container.textContent).not.toContain('Not now');
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
+});
+
+describe('papers step: a send before the open-time answer came', () => {
+   const mountNow = async (props: ReturnType<typeof modalProps>) => {
+      await act(async () =>
+         root.render(
+            h(
+               QueryClientProvider,
+               { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
+               h(LoanRequestModal, props as never)
+            )
+         )
+      );
+      await settle(20);
+   };
+   it('switch off, answer still on its way (auto-submit, fast tap): waits for it, then goes out once', async () => {
+      supa.state.slow = true;
+      const props = modalProps();
+      await mountNow(props);
+      await submit();
+      for (let i = 0; i < 15 && !props.handleSubmit.mock.calls.length; i++) await settle(60);
+      expect(container.querySelector('[data-testid=papers-step]')).toBeNull();
+      expect(props.handleSubmit).toHaveBeenCalledTimes(1);
+   });
+   it('switch on, answer still on its way: the step, nothing sent', async () => {
+      supa.state.slow = true;
+      supa.state.papers = { on: true, park: true, papers: [{ ...PAYSLIPS, done: false, state: 'missing' }] };
+      const props = modalProps();
+      await mountNow(props);
+      await submit();
+      for (let i = 0; i < 15 && !container.querySelector('[data-testid=papers-step]'); i++) await settle(60);
+      expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
+});
+
+describe('papers step: back after a reload (draft resume)', () => {
+   const resume = {
+      flow: {
+         showReferralStep: false,
+         showBorrowerContextStep: false,
+         bioPage: 1,
+         showContactsStep: false,
+         showVideoCallStep: false,
+         contactsStepDone: false,
+         videoCallStepDone: false,
+         borrowerContextPromptSeen: false,
+         showPapersStep: true
+      },
+      referral: null,
+      borrowerContext: { incomeSetup: '', paydayWindow: '', cashGaps: [] },
+      profileName: ''
+   };
+   it('the step is there again with what the server has now; nothing is sent by itself', async () => {
+      supa.state.papers = {
+         on: true,
+         park: true,
+         papers: [
+            { ...HISTORY, done: true, state: 'done' },
+            { ...PAYSLIPS, done: false, state: 'reading' }
+         ]
+      };
+      const props = modalProps({ resume });
+      await open(props);
+      expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
+      expect(container.querySelector('[data-testid=paper-papers_payslips]')?.getAttribute('data-state')).toBe('reading');
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
+   it('everything done meanwhile: the filled-in form, not sent until they tap', async () => {
+      supa.state.papers = { on: true, park: true, papers: [{ ...HISTORY, done: true, state: 'done' }] };
+      const props = modalProps({ resume });
+      await open(props);
+      expect(container.querySelector('[data-testid=papers-step]')).toBeNull();
+      expect(container.querySelector('form')).not.toBeNull();
       expect(props.handleSubmit).not.toHaveBeenCalled();
    });
 });

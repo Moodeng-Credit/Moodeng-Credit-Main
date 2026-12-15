@@ -104,6 +104,9 @@ select pg_temp.reset();
 select pg_temp.payslips(1);
 select pg_temp.history(1, '2026-03-01', '2026-04-15') as ignored \gset
 select pg_temp.check('a history sent today that covers March: not a month', pg_temp.states(1) = 'papers_history:missing,papers_payslips:done');
+insert into public.income_documents (user_id, doc_type, extracted) values (pg_temp.u(1), 'gcash_history', '{"period_end": "2026-12-10"}'), (pg_temp.u(1), 'bank_statement', '{}');
+select pg_temp.check('a history with no start date read: no days, not a month', pg_temp.states(1) = 'papers_history:missing,papers_payslips:done'
+  and app_private.paper_days_in_window('{}'::jsonb, now()) is null);
 select pg_temp.history(1, current_date - 40, current_date - 5) as ignored \gset
 select pg_temp.check('one that covers the last weeks: done', pg_temp.states(1) = 'papers_history:done,papers_payslips:done');
 delete from public.income_documents where doc_type = 'gcash_history';
@@ -135,13 +138,21 @@ update public.income_documents set extracted = '{"period_start": "2026-02-01", "
 select pg_temp.check('a month, but long ago: old', pg_temp.states(1) like 'papers_history:not_enough:old_history,%');
 update public.income_documents set doc_type = 'payslip' where id = :'h';
 select pg_temp.check('a payslip sent as the history: wrong paper', pg_temp.states(1) like 'papers_history:not_enough:wrong_paper,%');
-update public.income_documents set doc_type = 'gcash_history', extracted = '{"readable": false}' where id = :'h';
+update public.income_documents set doc_type = 'gcash_history', verdict = 'resend', resend_reason = 'old_document', extracted = '{"period_start": "2026-01-01", "period_end": "2026-02-01"}' where id = :'h';
+select pg_temp.check('sent back by the read as old: old (not "unreadable")', pg_temp.states(1) like 'papers_history:not_enough:old_history,%');
+update public.income_documents set resend_reason = 'not_financial' where id = :'h';
+select pg_temp.check('sent back as not a money paper: wrong paper', pg_temp.states(1) like 'papers_history:not_enough:wrong_paper,%');
+update public.income_documents set resend_reason = 'scanned_pdf' where id = :'h';
+select pg_temp.check('sent back as a scan we cannot read: unreadable', pg_temp.states(1) like 'papers_history:not_enough:unreadable,%');
+update public.income_documents set verdict = 'needs_review', resend_reason = null, extracted = jsonb_build_object('period_start', current_date - 12, 'period_end', current_date - 1) where id = :'h';
+select pg_temp.check('a short history (the read says needs_review): short, with its days', pg_temp.states(1) like 'papers_history:not_enough:short_history,%');
+update public.income_documents set verdict = null, doc_type = 'gcash_history', extracted = '{"readable": false}' where id = :'h';
 select pg_temp.check('could not be read: unreadable', pg_temp.states(1) like 'papers_history:not_enough:unreadable,%');
 update public.income_documents set extracted = jsonb_build_object('period_start', current_date - 35, 'period_end', current_date - 1) where id = :'h';
 select pg_temp.check('a month: done (papers_check itself turns it)', pg_temp.states(1) like 'papers_history:done,%');
 select pg_temp.send(1, 'papers_payslips') as p \gset
-update public.income_documents set status = 'done', doc_type = 'payslip', metrics = '{"pay_month": {"status": "half"}}' where id = :'p';
-select pg_temp.check('one half of the month: half_month', pg_temp.states(1) = 'papers_history:done,papers_payslips:not_enough:half_month');
+update public.income_documents set status = 'done', doc_type = 'payslip', metrics = '{"pay_month": {"status": "part", "count": 1}}' where id = :'p';
+select pg_temp.check('one half of the month (pay_month part, as incomeDocs.ts writes it): half_month', pg_temp.states(1) = 'papers_history:done,papers_payslips:not_enough:half_month');
 update public.income_documents set metrics = '{"pay_month": {"status": "full"}}' where id = :'p';
 select pg_temp.check('the whole month: done', pg_temp.states(1) = 'papers_history:done,papers_payslips:done');
 update public.income_documents set decision = 'declined', metrics = '{}' where id = :'p';
@@ -172,6 +183,21 @@ update public.evidence_card_attempts set readable = false;
 select pg_temp.check('the bill could not be read', pg_temp.states(1, 'Meralco bill') like '%papers_bill:not_enough:unreadable');
 insert into public.borrower_evidence (user_id, key, value) values (pg_temp.u(1), 'bills:bill', '{"readable": true}');
 select pg_temp.check('the bill was read: done', pg_temp.states(1, 'Meralco bill') like '%papers_bill:done');
+
+-- Their own words on the form for "where your pay arrives" (no "I don't have this" there); the /proof link keeps its own.
+insert into public.pay_landings (user_id, status, payslip_net, payday, checked_at) values (pg_temp.u(1), 'not_landed', 9000, '2026-11-30', now());
+select pg_temp.as_user(1);
+select pg_temp.check('pay landing hint: no button the form does not have',
+  (select x->>'hint' from jsonb_array_elements(public.my_papers('food')->'papers') x where x->>'id' = 'papers_pay_lands') = 'The history of the account your pay goes into, showing your last payday'
+  and (select x->>'hint' from jsonb_array_elements(app_private.papers_check(pg_temp.u(1), 'food')) x where x->>'id' = 'papers_pay_lands') like '%I don’t have this%');
+
+-- Funded without the papers in the last 90 days ("Fund anyway"): the backstop does not ask them, nor does the form.
+select pg_temp.reset();
+insert into public.proof_requests (user_id, items, created_by, status, funded_anyway_loan, funded_anyway_at)
+  values (pg_temp.u(1), '[]', 'Papers rule', 'submitted', gen_random_uuid(), now() - interval '10 days');
+select pg_temp.check('funded anyway 10 days ago: off', pg_temp.states(1) = 'off');
+update public.proof_requests set funded_anyway_at = now() - interval '100 days' where user_id = pg_temp.u(1);
+select pg_temp.check('...100 days ago: asked again', pg_temp.states(1) = 'papers_history:missing,papers_payslips:missing');
 
 -- Nothing the team wrote reaches the borrower.
 select pg_temp.reset();

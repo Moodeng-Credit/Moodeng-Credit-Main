@@ -120,6 +120,12 @@ describe('words', () => {
       );
       expect(paperFixLine({ id: 'papers_bill', code: 'wrong_paper', days: null }, 'en')).toBe('This isn’t a bill. Send the bill.');
       expect(paperFixLine({ id: 'papers_history', code: 'locked_pdf', days: null }, 'en')).toBe('This PDF is locked. Type its password.');
+      expect(paperFixLine({ id: 'papers_payslips', code: 'wrong_paper', days: null, label: 'Proof of what you earn' }, 'en')).toBe(
+         'This doesn’t show what you earn. Send your earnings or sales.'
+      );
+      expect(paperFixLine({ id: 'papers_payslips', code: 'old_history', days: null }, 'en')).toBe(
+         'This is too old. Send your latest payslips.'
+      );
    });
    it('never says "safe", promises approval, or speaks of limits', () => {
       const lines = ['short_history', 'old_history', 'half_month', 'unreadable', 'wrong_paper', 'locked_pdf'].flatMap((code) =>

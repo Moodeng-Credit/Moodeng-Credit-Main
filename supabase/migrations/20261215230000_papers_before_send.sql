@@ -8,7 +8,7 @@
 --    read, the locked-PDF password ask) plus that note. History, payslips, where the pay arrives.
 -- 3) app_private.papers_history_ok: a document's 28 days must fall inside the last 90 days (a history sent today
 --    covering March no longer counts); statements and sign-up reads as before.
--- 4) app_private.papers_check: as in 20261215220000 with (3) for the history, and no "I don't have this" in a hint.
+-- 4) app_private.papers_check: as in 20261215220000 with (3) for the history (the /proof link's words unchanged).
 -- 5) app_private.paper_states(user, reason) and public.my_papers(reason): each paper with a state
 --      missing | reading (a send for it is being read) | not_enough (read; code short_history, old_history,
 --      half_month, unreadable, wrong_paper, locked_pdf) | waiting_team (our read failed, or took over 3 minutes) |
@@ -77,7 +77,7 @@ begin
         and d.doc_type in ('gcash_history', 'maya_history', 'bank_statement')
         and coalesce(d.decision, '') <> 'declined' and d.verdict is distinct from 'resend'
         and coalesce(d.extracted->>'readable', 'true') <> 'false'
-        and app_private.paper_days_in_window(d.extracted, d.created_at) >= 28)
+        and coalesce(app_private.paper_days_in_window(d.extracted, d.created_at), 0) >= 28)
     or exists (
       select 1 from public.borrower_statements b
       where b.user_id = p_user and b.status in ('complete', 'partial') and b.submitted_at >= v_since and coalesce(b.days_covered, 0) >= 28)
@@ -107,8 +107,10 @@ language sql
 stable
 set search_path = ''
 as $$
-  select greatest(0, (least(coalesce(app_private.evidence_try_date(p_extracted->>'period_end'), p_sent::date), current_date)
-          - greatest(app_private.evidence_try_date(p_extracted->>'period_start'), current_date - 89) + 1))::int;
+  -- No start date read = no days (greatest() would skip the null and count the whole window).
+  select case when app_private.evidence_try_date(p_extracted->>'period_start') is not null then
+    greatest(0, (least(coalesce(app_private.evidence_try_date(p_extracted->>'period_end'), p_sent::date), current_date)
+          - greatest(app_private.evidence_try_date(p_extracted->>'period_start'), current_date - 89) + 1))::int end;
 $$;
 
 -- 4) The papers (as 20261215220000, history from (3)) -------------------------------------------------------------------
@@ -236,7 +238,7 @@ begin
   select l.status into v_landing from public.pay_landings l where l.user_id = p_user;
   if v_landing = 'not_landed' then
     out := out || jsonb_build_array(jsonb_build_object('id', 'papers_pay_lands', 'label', 'Where your pay arrives',
-      'hint', 'The history of the account your pay goes into, showing your last payday',
+      'hint', 'The history of the account your pay goes into, showing your last payday. Paid in cash? Tap “I don’t have this” and tell us',
       'done', 'papers_pay_lands' = any(v_ok)));
   end if;
   return out;
@@ -285,7 +287,17 @@ begin
           v_state := 'waiting_team';
         elsif d.decision = 'declined' then
           v_state := 'not_enough'; v_code := 'wrong_paper';
-        elsif d.verdict = 'resend' or coalesce(d.extracted->>'readable', 'true') = 'false' then
+        elsif d.verdict = 'resend' then
+          -- The read's own "send again" reason (incomeDocs.ts ResendReason) as the one thing to fix.
+          v_state := 'not_enough';
+          v_code := case d.resend_reason
+                      when 'old_document' then 'old_history'
+                      when 'short_history' then 'short_history'
+                      when 'not_financial' then 'wrong_paper'
+                      when 'no_income' then 'wrong_paper'
+                      else 'unreadable' end;
+          if v_code = 'short_history' then v_days := app_private.paper_span_days(d.extracted, d.created_at); end if;
+        elsif coalesce(d.extracted->>'readable', 'true') = 'false' then
           v_state := 'not_enough'; v_code := 'unreadable';
         elsif x->>'id' in ('papers_history', 'papers_pay_lands') and d.doc_type not in ('gcash_history', 'maya_history', 'bank_statement') then
           v_state := 'not_enough'; v_code := 'wrong_paper';
@@ -301,7 +313,7 @@ begin
           else
             v_state := 'not_enough'; v_code := 'wrong_paper';
           end if;
-        elsif d.doc_type = 'payslip' and d.metrics->'pay_month'->>'status' = 'half' then
+        elsif d.doc_type = 'payslip' and d.metrics->'pay_month'->>'status' = 'part' then
           v_state := 'not_enough'; v_code := 'half_month';
         elsif d.doc_type = 'payslip' or d.doc_type in ('coe', 'salary_notice', 'contract') then
           -- Read, but the month is not worked out (or it waits on the team's look): a person decides.
@@ -324,7 +336,10 @@ begin
       end if;
     end if;
     out := out || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(
-      'id', x->>'id', 'label', x->>'label', 'hint', x->>'hint', 'done', v_state = 'done',
+      'id', x->>'id', 'label', x->>'label',
+      -- The form has no "I don't have this" (that is the /proof link's button): its own words for this one.
+      'hint', case when x->>'id' = 'papers_pay_lands' then 'The history of the account your pay goes into, showing your last payday' else x->>'hint' end,
+      'done', v_state = 'done',
       'state', v_state, 'code', v_code, 'days', v_days, 'doc', v_doc)));
   end loop;
   return out;
@@ -349,6 +364,12 @@ begin
     return jsonb_build_object('on', false);
   end if;
   if app_private.papers_pass(v_uid) then return jsonb_build_object('on', false, 'pass', true); end if;
+  -- The team funded them without the papers in the last 90 days: the backstop does not ask them (papers_ask),
+  -- so the form does not either.
+  if exists (select 1 from public.proof_requests p where p.user_id = v_uid and p.funded_anyway_loan is not null
+             and p.funded_anyway_at > now() - interval '90 days') then
+    return jsonb_build_object('on', false);
+  end if;
   return jsonb_build_object('on', true, 'pass', false,
     'park', coalesce((select s.is_on from app_private.proof_guard_settings() s), false),
     'papers', app_private.paper_states(v_uid, p_reason));
