@@ -384,7 +384,7 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
       // everything okay?" within 48h. Before the cash-out answers: an early repayer is often inside their
       // 3-day number window; a loan funded after the check-in hands the number back to cash-out.
       if (typed && (await handleCheckInReply(svc, known!.userId, contactId, typed))) return;
-      // "1"–"3" / QR / GCrypto / PDAX (or Maya): their answer to the funded message's "How will you cash out?".
+      // "1" / "2" / GCrypto / PDAX (or QR, Maya, an old menu's "3"): their answer to the funded message's "How will you cash out?".
       if (typed && (await handleCashOutMessage(svc, known!.userId, contactId, typed))) return;
       // HOOK income interview: their answer to the interview's Messenger follow-up (numbered quick replies or typed).
       if (typed && (await handleInterviewMessage(svc, known!.userId, contactId, typed))) return;
