@@ -598,6 +598,16 @@ export const netPayPhp = (a: IntakeAnswers, reads: IntakeReads): number | null =
    if (!r || r.doc_type !== 'payslip' || !(typeof r.net_monthly_php === 'number' && r.net_monthly_php > 0)) return null;
    return r.net_monthly_php + ((withAmount(extraRead(a, reads))?.monthly_php as number | undefined) ?? 0);
 };
+/**
+ * FULL LIST: the only payslip read covers one of two pay days (the other half was not sent). Half a month's pay must not
+ * be set against a month's rent and bills, so "left over" is not worked out until the month is in. Pure.
+ */
+export const halfMonthPay = (a: IntakeAnswers, reads: IntakeReads): boolean => {
+   if (!fullList(reads)) return false;
+   const r = readFor(a, reads, 'proof');
+   if (!r || r.doc_type !== 'payslip') return false;
+   return r.pay_halves ? !r.pay_halves.full : typeof r.period_days === 'number' && r.period_days <= 20;
+};
 /** What they said, as pesos: the bottom of their band (the least they claimed). */
 export const saidLowPhp = (a: IntakeAnswers): number | null => (a.band ? BANDS[a.band].lo : null);
 /** Spec 3.8: said more than 1.5× what the proof shows, or the proof shows no usable figure. */

@@ -226,6 +226,21 @@ describe('signup_full_list on: the end', () => {
       expect(evaluateIntake(walk(st, { band: 'b25' }).a, st).leftOverSum).toMatchObject({ net: false, payPhp: 30_000 });
    });
 
+   it('only half the month’s payslips: left over is not worked out, so nobody is held for "nothing left" on half a pay', () => {
+      for (const half of [{ pay_halves: { got: ['Nov 1-15'], full: false, need: 'Nov 16-30' } }, { period_days: 15 }]) {
+         const r = on({ proof: read(30_000, { net_monthly_php: 11_000, ...half }) });
+         const { a } = walk(r, { band: 'b25' });
+         const res = evaluateIntake(a, r);
+         expect(res.leftOverPhp).toBeNull();
+         expect(res.leftOverSum).toBeUndefined();
+         expect(res.holds).not.toContain('costs');
+         expect(evidenceOf(a, r).leftOverPhp).toBeNull();
+      }
+      // Both halves in: worked out again.
+      const full = on({ proof: read(30_000, { net_monthly_php: 22_000, pay_halves: { got: ['Nov 1-15', 'Nov 16-30'], full: true } }) });
+      expect(evaluateIntake(walk(full, { band: 'b25' }).a, full).leftOverPhp).toBe(10_000);
+   });
+
    it('without the rule there is no leftOverSum and the high bands never get the costs hold', () => {
       const r = { proof: read(30_000, { net_monthly_php: 1_000 }) };
       const res = evaluateIntake(

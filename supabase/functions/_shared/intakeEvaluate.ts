@@ -11,6 +11,7 @@ import {
    extraRead,
    fullList,
    type GroupId,
+   halfMonthPay,
    hasApp,
    history30,
    HOLD_RATIO,
@@ -177,8 +178,12 @@ export const incomeFor = (a: IntakeAnswers, reads: IntakeReads): number | null =
 const debtMonthly = (a: IntakeAnswers) => (a.debts?.has === 'yes' && a.debts.monthly ? a.debts.monthly : 0);
 const rentAmount = (a: IntakeAnswers) => (a.rent?.mode === 'none' ? 0 : (a.rent?.amount ?? 0));
 const billsAmount = (a: IntakeAnswers) => (a.bills?.none ? 0 : (a.bills?.amount ?? 0));
-/** What the costs come off: with the full list the take-home pay a payslip shows, else incomeFor (as before). */
-export const costsPayOf = (a: IntakeAnswers, reads: IntakeReads): number | null => netPayPhp(a, reads) ?? incomeFor(a, reads);
+/**
+ * What the costs come off: with the full list the take-home pay a payslip shows, else incomeFor (as before). Null while
+ * only half a month's payslip is in (halfMonthPay).
+ */
+export const costsPayOf = (a: IntakeAnswers, reads: IntakeReads): number | null =>
+   halfMonthPay(a, reads) ? null : (netPayPhp(a, reads) ?? incomeFor(a, reads));
 export const leftOverOf = (a: IntakeAnswers, reads: IntakeReads): number | null => {
    if (!a.rent || !a.bills) return null;
    const income = costsPayOf(a, reads);

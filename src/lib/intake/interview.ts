@@ -23,6 +23,7 @@ import {
    type IntakeReads,
    keptPhp,
    lowerBand,
+   halfMonthPay,
    netPayPhp,
    proofIsHistory,
    proofRead,
@@ -376,7 +377,7 @@ export const evidenceOf = (
    const debts = a.debts?.has === 'yes' ? (a.debts.monthly ?? 0) : 0;
    const income = (shown?.monthly_php as number | undefined) ?? (a.band ? BANDS[a.band].mid : null);
    // FULL LIST (rules.full_list): the costs come off the take-home pay a payslip shows, as on the team card (evaluate.ts).
-   const costsPay = netPayPhp(a, reads) ?? income;
+   const costsPay = halfMonthPay(a, reads) ? null : (netPayPhp(a, reads) ?? income);
    const apps = a.debts?.has === 'yes' && (a.debts.who ?? []).includes('app');
    const named = nameMatches(proof?.holder_name, extra.accountName);
    const age = proof?.age_months ?? null;
