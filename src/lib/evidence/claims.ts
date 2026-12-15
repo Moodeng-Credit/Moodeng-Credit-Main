@@ -684,6 +684,7 @@ export function buildClaims(input: ClaimsInput): Claim[] {
                     summary: [
                        rentPaperName,
                        num(rentPaper.amount) ? php(num(rentPaper.amount) as number) : null,
+                       str(rentPaper.name),
                        dayText(rentPaper.dated_on)
                     ]
                        .filter(Boolean)

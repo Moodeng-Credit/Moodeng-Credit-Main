@@ -7,6 +7,7 @@ import { appWhyChips, chipsOf, MONEY_NOW_COPY, type MoneyNowCopy, recheckLines }
 import { answersFrom, changeDraft, draftFrom, type MoneyNowDraft, screenReady } from '@/components/aboutYou/moneyNowDraft';
 import { chip, ChoiceChips, Label, Peso } from '@/components/aboutYou/moneyParts';
 import RentHow from '@/components/aboutYou/RentHow';
+import { useRentHow } from '@/components/aboutYou/useRentHow';
 
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import { OPTIONS } from '@/lib/intake/cards';
@@ -170,6 +171,9 @@ export default function MoneyNowStep({
    };
    const a = answersFrom(d);
    const ready = step >= 0 && screenReady(d, step);
+   // "How do you pay it?" under the rent: asked when this card opens, so the answer is here before the home costs screen.
+   const paysRent = d.rentMode === 'pay' || d.rentMode === 'share';
+   const rentHow = useRentHow(step >= 0, step === 1 && paysRent);
 
    const finish = async () => {
       if (!ready || busy) return;
@@ -281,7 +285,7 @@ export default function MoneyNowStep({
                         testId="money-rent"
                         value={d.rentMode}
                      />
-                     {d.rentMode === 'pay' || d.rentMode === 'share' ? (
+                     {paysRent ? (
                         <Peso
                            hint={copy.guess}
                            label={d.rentMode === 'share' ? copy.shareAmount : copy.rentAmount}
@@ -290,7 +294,7 @@ export default function MoneyNowStep({
                            value={d.rentAmt}
                         />
                      ) : null}
-                     {d.rentMode === 'pay' || d.rentMode === 'share' ? <RentHow lang={lang} look="card" /> : null}
+                     {paysRent ? <RentHow lang={lang} look="card" rent={rentHow} /> : null}
                      <div className="flex flex-col gap-2">
                         <Peso
                            disabled={d.billsNone === true}

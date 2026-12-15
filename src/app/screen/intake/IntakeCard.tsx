@@ -7,6 +7,7 @@ import { type ComponentType, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 
 import RentHow from '@/components/aboutYou/RentHow';
+import { useRentHow } from '@/components/aboutYou/useRentHow';
 
 import { AppsCard } from '@/app/screen/intake/AppsBits';
 import { BizAskCard, BizPhotoCard } from '@/app/screen/intake/BusinessBits';
@@ -174,6 +175,10 @@ export default function IntakeCard({
       onCommit(v, true);
    };
    const next = () => ok && onCommit(draft, false);
+   // "How do you pay it?" under the rent amount: asked once when the rent card opens.
+   const rentNow = (card === 'rent' ? (draft ?? {}) : {}) as { mode?: string; amount?: number | null };
+   const rentAmountIn = (rentNow.mode === 'pay' || rentNow.mode === 'share') && Boolean(rentNow.amount);
+   const rentHow = useRentHow(card === 'rent', rentAmountIn);
    const label = (list: readonly { id: string; label: { en: string; fil: string } }[], id: unknown) =>
       list.find((o) => o.id === id)?.label[lang] ?? '';
 
@@ -493,9 +498,10 @@ export default function IntakeCard({
                         : set({ mode: v.mode === 'share' ? 'pay' : 'share', amount: v.mode === 'none' ? null : (v.amount ?? null) })
                   }
                   options={OPTIONS.rentmode}
+                  tall
                   value={v.mode === 'none' || v.mode === 'share' ? v.mode : null}
                />
-               {(v.mode === 'pay' || v.mode === 'share') && v.amount ? <RentHow lang={lang} look="signup" /> : null}
+               {rentAmountIn ? <RentHow lang={lang} look="signup" rent={rentHow} /> : null}
                <NextButton lang={lang} ok={ok} onClick={next} />
             </>
          );

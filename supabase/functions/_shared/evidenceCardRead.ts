@@ -152,6 +152,32 @@ export const RENT_PAPER_NOTE = `
 
 THIS UPLOAD SHOWS THE RENT THEY PAY, not proof of income: a rent receipt (a printed or handwritten receipt, or an acknowledgement signed by the landlord) or a rental or lease agreement. For this upload only the "not proof of income" rule does not apply: read it (readable true when you can read it), doc_type other, transactions empty, and put these in fields (value as plain text, numbers without commas): {"key": "paper_kind", "value": one of receipt, agreement, other}, {"key": "rent_amount", "value": the rent for ONE month when one is printed or written, else the rent amount shown}, {"key": "paper_date", "value": the date on it as YYYY-MM-DD when one is shown}, {"key": "account_name", "value": the name of the person who rents}. Leave out what is not shown, never guess. Never copy the landlord's name, address or number. paper_kind other when it is neither (a utility bill, a shop receipt, a chat), and readable false when it is not a document at all (a selfie, an ID, a random photo).`;
 
+const RENT_AGREEMENT = /\b(lease|agreement|contract|tenancy|kasunduan|kontrata)\b/;
+const RENT_RECEIPT = /\b(receipt|resibo|acknowledge?ment)\b/;
+/** The words a rent paper's kind may be made of. Any other word (shop, loan, utility, "not a …") = not a rent paper. */
+const RENT_KIND_WORDS = new Set(
+   'a the of for rent rental rented lease leasing tenancy house room apartment boarding bedspace residential landlord tenant monthly printed handwritten signed receipt resibo acknowledgement acknowledgment agreement contract kasunduan kontrata renta upa ng sa'.split(
+      ' '
+   )
+);
+/** The reader's paper_kind: the two words asked for, or the same thing said longer ("rent receipt", "lease"). Pure. */
+export const rentPaperKind = (v: string | null): 'receipt' | 'agreement' | null => {
+   const k = String(v ?? '')
+      .toLowerCase()
+      .replace(/[^a-z]+/g, ' ')
+      .trim();
+   if (!k || !k.split(' ').every((w) => RENT_KIND_WORDS.has(w))) return null;
+   return RENT_RECEIPT.test(k) ? 'receipt' : RENT_AGREEMENT.test(k) ? 'agreement' : null;
+};
+/** An amount as the reader writes it: "3500", "₱3,500", "PHP 3,500.00", "3500.00 PHP", "3,500 / month". Pure. */
+export const rentAmount = (v: string | null): number | null => {
+   const m = /^(?:php|₱|p)?\s*(\d[\d,]*(?:\.\d+)?)\s*(?:php|₱|pesos?)?\s*(?:\/-)?\s*(?:(?:\/|per|a)\s*)?(?:month|mo|monthly)?\.?$/i.exec(
+      String(v ?? '').trim()
+   );
+   const n = m ? Number(m[1].replace(/,/g, '')) : 0;
+   return n > 0 ? n : null;
+};
+
 export type RentPaperFacts = {
    readable: boolean;
    kind: 'receipt' | 'agreement' | null;
@@ -164,15 +190,13 @@ export const rentPaperFacts = (
    read: Pick<IncomeProofRead, 'readable' | 'holder_name'> | null,
    doc: Pick<Extracted, 'fields'> | null
 ): RentPaperFacts => {
-   const k = (fieldOf(doc, 'paper_kind') ?? '').toLowerCase();
-   const kind = k === 'receipt' || k === 'agreement' ? k : null;
+   const kind = rentPaperKind(fieldOf(doc, 'paper_kind'));
    if (!read?.readable || !kind) return { readable: false, kind: null, amount: null, dated_on: null, name: null };
-   const amount = numOf(fieldOf(doc, 'rent_amount'));
    const date = fieldOf(doc, 'paper_date');
    return {
       readable: true,
       kind,
-      amount: amount != null && amount > 0 ? amount : null,
+      amount: rentAmount(fieldOf(doc, 'rent_amount')),
       dated_on: date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null,
       name: (fieldOf(doc, 'account_name') ?? read.holder_name ?? null)?.slice(0, 80) ?? null
    };
@@ -203,7 +227,7 @@ export type EvidenceCardDeps = {
    call: (userId: string) => Promise<{ ok: boolean; reason?: string }>;
    download: (path: string) => Promise<CardFile | null>;
    remove: (path: string) => Promise<void>;
-   /** The sign-up bill reader (null = no key, or it failed). Keeps a document copy when that setting is on. */
+   /** The sign-up bill reader (null = no key, or it failed). Keeps a document copy when that setting is on, never of a rent upload. */
    readBill: (
       userId: string,
       path: string,
@@ -352,7 +376,11 @@ export function evidenceCardDeps(svc: SupabaseClient, apiKey: string | undefined
       readBill: async (userId, path, file, opts) => {
          if (!apiKey) return null;
          // The same settings the sign-up bill read uses (document_scans, income_definitions).
-         const { scans, definitions } = await loadIntakeSettings(svc);
+         const { scans: scansOn, definitions } = await loadIntakeSettings(svc);
+         // The optional rent row keeps no copy: whatever is sent there (a GCash page, a payslip) would otherwise be read
+         // as their money history (payLanding.ts, app_private.pay_lands_from) and could hold a request. A rent paper's
+         // own facts are kept as bills:rent_paper.
+         const scans = scansOn && !opts?.rent;
          const out = await readIncomeDoc(apiKey, [file], {
             ...(opts?.rent
                ? { note: RENT_PAPER_NOTE, feature: 'rent_paper_read' }
@@ -382,7 +410,7 @@ export function evidenceCardDeps(svc: SupabaseClient, apiKey: string | undefined
                userId,
                preScreeningId: null,
                origin: 'income_doc',
-               slot: opts?.rent ? 'rent_paper' : 'dashboard_bill',
+               slot: 'dashboard_bill',
                paths: [path],
                doc: out.doc,
                holderName: holder,

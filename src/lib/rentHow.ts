@@ -38,15 +38,26 @@ export async function fetchRentHow(): Promise<RentHowState> {
    }
 }
 
-/** Never throws. One retry; a tap that could not be saved is simply not known to the team. */
-export async function saveRentHow(via: RentVia): Promise<boolean> {
-   for (let i = 0; i < 2; i += 1) {
-      try {
-         const { data, error } = await getSupabaseBrowserClient().rpc('save_rent_how' as never, { p_via: via } as never);
-         if (!error) return data === true;
-      } catch {
-         // once more
+let queue: Promise<unknown> = Promise.resolve();
+let newest = 0;
+/**
+ * Saves one tap; true = the server has it. One after the other, and a tap that a newer one replaced is not tried (again),
+ * so a late retry can never write over the newer answer. One retry. Never throws.
+ */
+export function saveRentHow(via: RentVia): Promise<boolean> {
+   newest += 1;
+   const mine = newest;
+   const run = queue.then(async () => {
+      for (let i = 0; i < 2 && mine === newest; i += 1) {
+         try {
+            const { data, error } = await getSupabaseBrowserClient().rpc('save_rent_how' as never, { p_via: via } as never);
+            if (!error) return data === true;
+         } catch {
+            // once more
+         }
       }
-   }
-   return false;
+      return false;
+   });
+   queue = run;
+   return run;
 }

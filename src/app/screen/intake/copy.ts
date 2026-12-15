@@ -37,7 +37,7 @@ export const CARD_COPY: Record<CardId, { title: Text; sub?: Text }> = {
    side: { title: t('Any other money coming in?', 'May iba ka pa bang kita?') },
    proof: { title: t('Show one payslip', 'Ipakita ang isang payslip') },
    rent: {
-      title: t('How much is your rent each month?', 'Magkano ang upa mo kada buwan?'),
+      title: t('How much is your rent each month?', 'Magkano ang renta mo kada buwan?'), // FIL: native check
       sub: t('Thanks. A few more so your loan fits you.', 'Salamat. Ilan pa para tama ang loan mo.')
    },
    bills: {
@@ -680,7 +680,7 @@ export const UI = {
    daysAWeek: t('Days a week', 'Ilang araw kada linggo'),
    fromWhat: t('From what?', 'Galing saan?'),
    aboutMonth: t('About how much a month?', 'Mga magkano kada buwan?'),
-   rentMonth: t('Rent each month', 'Upa kada buwan'),
+   rentMonth: t('Rent each month', 'Renta kada buwan'), // FIL: native check
    rentPart: t('Your part each month', 'Hati mo kada buwan'),
    billsMonth: t('Bills each month', 'Bills kada buwan'),
    noBills: t('No bills', 'Walang bills'),

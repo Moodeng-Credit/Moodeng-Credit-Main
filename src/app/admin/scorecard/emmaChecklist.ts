@@ -530,7 +530,8 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
                via: str(row(EVIDENCE_KEYS.rentVia)?.via),
                paper: row(EVIDENCE_KEYS.rentPaper),
                histories,
-               ownName
+               ownName,
+               now: c.now
             })
          };
       } catch {

@@ -2,6 +2,7 @@ import { sortLine } from '@/app/admin/scorecard/moneyGoes';
 import { type PayPaper, payPapersOf } from '@/lib/evidence/payPapers';
 import { isPayLine, parseScanFacts, type ScanRow } from '@/lib/evidence/teamView';
 
+import { sameName } from '../../../../supabase/functions/_shared/proofGaps';
 import { hireDateOf, isCashIn } from '../../../../supabase/functions/_shared/scanFacts';
 
 // Answer checks (George 2026-12-15): what the papers on file say about three answers on Emma's list (5 time in the
@@ -167,6 +168,9 @@ const RENT_WORDS = /\b(rent|rental|upa|renta|lease|landlord|landlady|boarding|be
 /** Where rent can go: a person, an account, an unnamed transfer, anything not known as a shop, bill, lender or theirs. */
 const RENT_KINDS = new Set(['person', 'account', 'transfer', 'other']);
 
+/** A rent paper older than this says what the rent was then: shown, never "proven". */
+export const RENT_PAPER_DAYS = 120;
+
 export type RentInput = {
    rent: { mode?: unknown; amount?: unknown } | null | undefined;
    /** "How do you pay it?" (borrower_evidence bills:rent_via): 'bank' | 'cash'. */
@@ -175,6 +179,7 @@ export type RentInput = {
    paper?: Json | null;
    histories: readonly History[];
    ownName?: string | null;
+   now: number;
 };
 
 /** The rent mark, or null when they pay no rent (or never said how much). Pure. */
@@ -184,15 +189,24 @@ export function rentCheck(input: RentInput): AnswerCheck | null {
    if ((mode !== 'pay' && mode !== 'share') || !said || said <= 0) return null;
    const head = `Rent ${peso(said)}`;
    const paper = input.paper ?? null;
+   /** A paper on file that is no proof (another name, old, no amount): said as such, unless the history shows the rent. */
+   let note: string | null = null;
    if (paper && paper.readable === true) {
-      const agreement = str(paper.kind) === 'agreement';
-      const name = agreement ? 'rental agreement' : 'rent receipt';
-      const printed = num(paper.amount);
+      const name = str(paper.kind) === 'agreement' ? 'rental agreement' : 'rent receipt';
+      const printed = num(paper.amount) || null;
+      const day = dayOf(paper.dated_on);
+      const facts = `(${str(paper.name) ?? 'no name'}, ${day ? `${dayText(day)} ${day.slice(0, 4)}` : 'no date'})`;
+      const another = sameName(str(paper.name), input.ownName) === false;
+      const old = day != null && input.now - ms(day) > RENT_PAPER_DAYS * DAY;
+      if (another || old || !printed)
+         note = `${old ? 'An old' : 'A'} ${name}${printed ? '' : ' with no amount'} is on file${another ? ', in another name' : ''} ${facts}`;
       // A paper for less than they said says otherwise. One for more does not (two months at once, or they share it).
-      if (printed && printed > 0 && printed < said * (1 - RENT_SLACK))
-         return { mark: 'not_seen', text: `Says rent ${peso(said)}, ${name} says ${peso(printed)}` };
-      const other = printed && printed > said * (1 + RENT_SLACK) ? ` for ${peso(printed)}` : '';
-      return { mark: 'proven', text: `${head} · Proven: a ${name}${other} is on file` };
+      else if (printed < said * (1 - RENT_SLACK))
+         return { mark: 'not_seen', text: `Says rent ${peso(said)}, ${name} says ${peso(printed)} ${facts}` };
+      else {
+         const other = printed > said * (1 + RENT_SLACK) ? ` for ${peso(printed)}` : '';
+         return { mark: 'proven', text: `${head} · Proven: a ${name}${other} is on file ${facts}` };
+      }
    }
    const cash = input.via === 'cash';
    /** Payments out of about that size that could be rent, in one history. */
@@ -215,6 +229,7 @@ export function rentCheck(input: RentInput): AnswerCheck | null {
          text: `${head} · Seen in history: ${several ? 'a payment of about that size' : `${peso(-last.l.amount)} out`} on ${dayText(last.l.date)}`
       };
    }
+   if (note) return { mark: 'said', text: `${head} · ${note}` };
    // Cash rent leaves no line: not finding it is what they told us, not a mismatch.
    if (cash) return { mark: 'said', text: `${head} · Only what they said: paid in cash` };
    // Something of that size is there, but not every month (or in under a month of history): neither seen nor "not seen".

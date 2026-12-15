@@ -9,12 +9,15 @@ import {
    billEvidenceValue,
    billFacts,
    cardPathOk,
+   evidenceCardDeps,
    type EvidenceCardDeps,
    MEDICAL_PAPER_NOTE,
    mimeOf,
    readEvidenceCard,
    RENT_PAPER_NOTE,
-   rentPaperFacts
+   rentAmount,
+   rentPaperFacts,
+   rentPaperKind
 } from './evidenceCardRead.ts';
 import { EVIDENCE_CARD_KINDS } from './evidenceCardRead.ts';
 import type { Extracted, IncomeProofRead } from './incomeDocs.ts';
@@ -435,4 +438,103 @@ Deno.test('rent facts: odd values are dropped, never guessed; the note never ask
    assertEquals(rentPaperFacts(proofRead({ readable: false }), billDoc([['paper_kind', 'receipt']])).readable, false);
    assertEquals(rentPaperFacts(null, null).readable, false);
    assert(RENT_PAPER_NOTE.includes("Never copy the landlord's name"));
+});
+
+Deno.test('rent: the kind and the amount as a reader really writes them; a shop receipt or a loan agreement is no rent paper', () => {
+   for (const k of ['receipt', 'Receipt', 'rent receipt', 'Rental Receipt', 'acknowledgement receipt', 'resibo ng renta'])
+      assertEquals(rentPaperKind(k), 'receipt', k);
+   for (const k of ['agreement', 'lease', 'Lease Agreement', 'rental_agreement', 'contract of lease', 'kontrata'])
+      assertEquals(rentPaperKind(k), 'agreement', k);
+   for (const k of [
+      null,
+      '',
+      'other',
+      'rent',
+      'shop receipt',
+      'sales receipt',
+      'loan agreement',
+      'employment contract',
+      'not a receipt',
+      'receipt or agreement',
+      'utility bill'
+   ])
+      assertEquals(rentPaperKind(k), null, String(k));
+   for (const v of [
+      '3500',
+      '3,500',
+      '₱3,500',
+      '₱ 3500',
+      'PHP 3,500.00',
+      '3500.00 PHP',
+      'P3,500',
+      '3500 pesos',
+      '3,500/month',
+      '3,500 per month',
+      '3,500 / mo.',
+      '₱3,500.00/-'
+   ])
+      assertEquals(rentAmount(v), 3500, v);
+   for (const v of [null, '', 'n/a', '0', '-3500', '3500 and 200', '2 months', '3500-4000', '12/02/2026'])
+      assertEquals(rentAmount(v), null, String(v));
+});
+
+/** The real readBill with a fake AI answer and a fake client: what it keeps in document_scans. */
+const keptScans = async (opts: { rent?: boolean; medical?: boolean } | undefined, doc: Record<string, unknown>) => {
+   const scans: string[] = [];
+   const chain = (data: unknown): unknown =>
+      new Proxy(() => undefined, {
+         get: (_t, k) =>
+            k === 'then' ? (r: (v: unknown) => unknown) => Promise.resolve({ data, error: null }).then(r) : () => chain(data),
+         apply: () => chain(data)
+      });
+   const svc = {
+      rpc: (fn: string, args: Record<string, unknown>) => {
+         if (fn === 'document_scan_save') scans.push(String(args.p_slot));
+         return Promise.resolve({ data: null, error: null });
+      },
+      from: (t: string) => chain(t === 'telegram_bot_settings' ? [{ key: 'document_scans', value: 'on' }] : null)
+   };
+   const real = globalThis.fetch;
+   globalThis.fetch = (() =>
+      Promise.resolve(
+         new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(doc) }, finish_reason: 'stop' }], usage: {} }), {
+            status: 200
+         })
+      )) as never;
+   try {
+      const file = { name: 'a.jpg', mime: 'image/jpeg', bytes: new Uint8Array([255, 216, 255]) };
+      const out = await evidenceCardDeps(svc as never, 'k').readBill(USER, RENT_PATH, file, opts);
+      assert(out?.doc);
+      await new Promise((r) => setTimeout(r, 50));
+   } finally {
+      globalThis.fetch = real;
+   }
+   return scans;
+};
+Deno.test({
+   name: 'rent: whatever is sent there leaves no document copy, so it is never read as their money history; a bill still does',
+   sanitizeOps: false,
+   sanitizeResources: false,
+   fn: async () => {
+      const page = {
+         readable: true,
+         doc_type: 'gcash_history',
+         institution: 'GCash',
+         currency: 'PHP',
+         holder_name: 'Maria Test Santos',
+         period_start: '2026-11-14',
+         period_end: '2026-12-13',
+         transactions: [{ date: '2026-11-20', amount: 200, direction: 'out', description: 'Load', category: 'other' }],
+         fields: [{ key: 'paper_kind', value: 'other' }]
+      };
+      assertEquals(await keptScans({ rent: true }, page), []);
+      assertEquals(
+         await keptScans(
+            { rent: true },
+            { ...page, doc_type: 'other', transactions: [], fields: [{ key: 'paper_kind', value: 'receipt' }] }
+         ),
+         []
+      );
+      assertEquals(await keptScans(undefined, page), ['dashboard_bill']);
+   }
 });

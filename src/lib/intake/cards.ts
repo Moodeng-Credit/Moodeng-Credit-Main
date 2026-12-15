@@ -364,7 +364,7 @@ export const OPTIONS = {
    billsby: [
       o('family', 'My parents or family', 'Magulang o pamilya ko'),
       o('partner', 'My partner', 'Partner ko'),
-      o('rent', 'They’re included in my rent', 'Kasama na sa upa ko'),
+      o('rent', 'They’re included in my rent', 'Kasama na sa renta ko'), // FIL: native check
       o('employer', 'My employer (I live where I work)', 'Amo ko (doon ako nakatira)'),
       o('other', 'Someone else', 'Iba')
    ],
@@ -410,7 +410,7 @@ export const OPTIONS = {
       o('other', 'Something else', 'Iba pa')
    ],
    forwho: [o('me', 'For me', 'Para sa akin'), o('family', 'For a family member', 'Para sa kapamilya')],
-   rentmode: [o('none', 'I don’t pay rent', 'Wala akong upa'), o('share', 'I share it', 'Hati kami')],
+   rentmode: [o('none', 'I don’t pay rent', 'Walang renta'), o('share', 'I share it', 'Hati kami')], // FIL: native check
    mismatch: [
       o('proof_right', 'The proof is right', 'Tama ang proof'),
       o('sales', 'That was sales, not what I keep', 'Benta iyon, hindi ang natitira sa akin'),

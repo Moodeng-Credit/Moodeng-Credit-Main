@@ -7,7 +7,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import MoneyNowStep from '@/components/aboutYou/MoneyNowStep';
-import RentHow from '@/components/aboutYou/RentHow';
+import RentHowView from '@/components/aboutYou/RentHow';
+import { useRentHow } from '@/components/aboutYou/useRentHow';
 
 import { UI } from '@/app/screen/intake/copy';
 import IntakeCard from '@/app/screen/intake/IntakeCard';
@@ -20,16 +21,25 @@ import { fetchRentHow, parseRentHow, RENT_HOW_COPY, RENT_HOW_OFF, saveRentHow } 
 const USER = '00000000-0000-4000-8000-0000000000c3';
 const supa = vi.hoisted(() => {
    const calls: Array<{ fn: string; args: unknown }> = [];
-   const state: { how: unknown; missing: boolean; saveFails: number; replies: unknown[]; uploadFails: boolean } = {
+   const state: {
+      how: unknown;
+      missing: boolean;
+      saveFails: number;
+      replies: unknown[];
+      uploadFails: boolean;
+      slow: Promise<void> | null;
+   } = {
       how: null,
       missing: false,
       saveFails: 0,
       replies: [],
-      uploadFails: false
+      uploadFails: false,
+      slow: null
    };
    const client = {
-      rpc: (fn: string, args?: unknown) => {
+      rpc: async (fn: string, args?: unknown) => {
          calls.push({ fn, args });
+         if (fn === 'rent_how' && state.slow) await state.slow;
          // An older database: the function does not exist.
          if ((fn === 'rent_how' || fn === 'save_rent_how') && state.missing)
             return Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } });
@@ -67,6 +77,10 @@ vi.mock('@/i18n/LocalizationProvider', () => ({ useLocalization: () => ({ locale
 
 let root: Root;
 let el: HTMLDivElement;
+/** The chips with their state, as a card holds it. */
+function RentHow({ lang, look, onScreen = false }: { lang: 'en' | 'fil'; look: 'card' | 'signup'; onScreen?: boolean }) {
+   return h(RentHowView, { lang, look, rent: useRentHow(true, onScreen) });
+}
 const flush = () => act(async () => new Promise((r) => setTimeout(r, 0)));
 const render = async (node: ReturnType<typeof h>) => {
    await act(async () => root.render(node));
@@ -93,7 +107,14 @@ const send = async () => {
 
 beforeEach(() => {
    supa.calls.length = 0;
-   Object.assign(supa.state, { how: { on: true, via: null, paper: false }, missing: false, saveFails: 0, replies: [], uploadFails: false });
+   Object.assign(supa.state, {
+      how: { on: true, via: null, paper: false },
+      missing: false,
+      saveFails: 0,
+      replies: [],
+      uploadFails: false,
+      slow: null
+   });
    el = document.createElement('div');
    document.body.appendChild(el);
    root = createRoot(el);
@@ -145,7 +166,7 @@ describe('the chips and the paper row', () => {
       supa.state.how = { on: true, via: 'cash', paper: true };
       await render(h(RentHow, { lang: 'en', look: 'card' }));
       expect(button('Cash')?.getAttribute('aria-checked')).toBe('true');
-      expect($('rent-paper')).toBeNull();
+      expect($('rent-paper-input')).toBeNull();
       expect($('rent-paper-done')?.textContent).toBe('Got it, thank you.');
    });
    it('"I don’t have one" closes the row and asks nothing more', async () => {
@@ -180,7 +201,7 @@ describe('the chips and the paper row', () => {
       expect($('rent-paper')?.textContent).toBe(RENT_HOW_COPY.okay.en);
       expect($('rent-paper-input')).toBeNull();
    });
-   it('today’s limit, and a file that did not go up, each in plain words', async () => {
+   it('a file that did not go up; over today’s limit (or switched off): that’s okay, never "tomorrow"', async () => {
       supa.state.how = { on: true, via: 'cash', paper: false };
       supa.state.uploadFails = true;
       await render(h(RentHow, { lang: 'en', look: 'card' }));
@@ -189,7 +210,80 @@ describe('the chips and the paper row', () => {
       supa.state.uploadFails = false;
       supa.state.replies = [{ ok: false, readable: false, reason: 'limit' }];
       await send();
-      expect($('rent-paper')?.textContent).toBe(SEND_COPY.limit.en);
+      expect($('rent-paper')?.textContent).toBe(RENT_HOW_COPY.okay.en);
+      await act(async () => root.unmount());
+      root = createRoot(el);
+      supa.state.replies = [{ ok: false, readable: false, reason: 'off' }];
+      await render(h(RentHow, { lang: 'en', look: 'card' }));
+      await send();
+      expect($('rent-paper')?.textContent).toBe(RENT_HOW_COPY.okay.en);
+   });
+   const thereAndBack = async () => {
+      await click(button('GCash or bank'));
+      expect($('rent-paper')).toBeNull();
+      await click(button('Cash'));
+   };
+   it('switching the chip never asks again: a receipt that was read, "I don’t have one", and the tries so far', async () => {
+      supa.state.replies = [{ ok: true, readable: true, reason: 'read' }];
+      await render(h(RentHow, { lang: 'en', look: 'card' }));
+      await click(button('Cash'));
+      await send();
+      await thereAndBack();
+      expect($('rent-paper-done')).not.toBeNull();
+      expect($('rent-paper-input')).toBeNull();
+      for (const end of ['none', 'tries']) {
+         await act(async () => root.unmount());
+         root = createRoot(el);
+         await render(h(RentHow, { lang: 'en', look: 'card' }));
+         await click(button('Cash'));
+         if (end === 'none') await click($('rent-paper-none'));
+         else for (let i = 0; i < 3; i += 1) await send();
+         await thereAndBack();
+         expect($('rent-paper-input'), end).toBeNull();
+      }
+   });
+   it('a save that failed twice: the same chip saves it', async () => {
+      supa.state.saveFails = 2;
+      await render(h(RentHow, { lang: 'en', look: 'card' }));
+      await click(button('Cash'));
+      expect(called('save_rent_how')).toHaveLength(2);
+      await click(button('Cash'));
+      await click(button('Cash'));
+      expect(called('save_rent_how')).toHaveLength(3);
+   });
+   it('a slow first save that fails never writes over the second tap', async () => {
+      supa.state.saveFails = 1;
+      const first = saveRentHow('cash');
+      await Promise.resolve();
+      expect(called('save_rent_how')).toHaveLength(1);
+      expect(await saveRentHow('bank')).toBe(true);
+      expect(await first).toBe(false);
+      expect(called('save_rent_how').map((c) => c.args)).toEqual([{ p_via: 'cash' }, { p_via: 'bank' }]);
+   });
+   it('said aloud, 44 px to tap, and a ring when the keyboard is on the upload', async () => {
+      supa.state.replies = [{ ok: true, readable: true, reason: 'read' }];
+      await render(h(RentHow, { lang: 'en', look: 'signup' }));
+      expect(button('Cash')?.className).toContain('min-h-[44px]');
+      await click(button('Cash'));
+      expect($('rent-paper-none')?.className).toContain('min-h-[44px]');
+      expect($('rent-paper-input')?.closest('label')?.className).toContain('focus-within:ring-2');
+      const live = $('rent-paper')?.querySelector('[role="status"]');
+      expect(live?.textContent).toBe('');
+      await send();
+      expect(live?.isConnected && live.textContent).toBe('Got it, thank you.');
+   });
+   it('an answer that comes while the spot is on the screen: no chips this time, so nothing moves under a finger', async () => {
+      let go = () => {};
+      supa.state.slow = new Promise((r) => {
+         go = r;
+      });
+      await render(h(RentHow, { lang: 'en', look: 'card', onScreen: true }));
+      await act(async () => go());
+      await flush();
+      expect($('rent-how')).toBeNull();
+      await render(h(RentHow, { lang: 'en', look: 'card', onScreen: false }));
+      expect($('rent-how')).toBeNull();
+      expect(called('rent_how')).toHaveLength(1);
    });
    it('gone on to the next question while it uploads: the file is still read', async () => {
       supa.state.how = { on: true, via: 'cash', paper: false };
@@ -198,8 +292,8 @@ describe('the chips and the paper row', () => {
       Object.defineProperty(input, 'files', { configurable: true, value: [new File(['x'], 'r.jpg', { type: 'image/jpeg' })] });
       await act(async () => {
          input.dispatchEvent(new Event('change', { bubbles: true }));
-         root.render(h('p', null, 'next'));
       });
+      await act(async () => root.render(h('p', null, 'next')));
       await flush();
       await flush();
       expect(called('invoke:check-loan-input')).toHaveLength(1);
@@ -284,9 +378,31 @@ describe('on the sign-up rent card', () => {
       await card({ mode: 'none', amount: null });
       expect($('rent-how')).toBeNull();
    });
+   const type = async (value: string) => {
+      const box = el.querySelector('#intake-rent') as HTMLInputElement;
+      await act(async () => {
+         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(box, value);
+         box.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await flush();
+   };
+   it('the answer comes after Next can be tapped: no chips, Next stays where it is', async () => {
+      let go = () => {};
+      supa.state.slow = new Promise((r) => {
+         go = r;
+      });
+      await card(undefined);
+      await type('3500');
+      expect((button(UI.next.en) as HTMLButtonElement).disabled).toBe(false);
+      await act(async () => go());
+      await flush();
+      expect($('rent-how')).toBeNull();
+   });
    it('Next does not wait for it, and the rent answer goes on in today’s shape (so the meter moves as before)', async () => {
       onCommit.mockClear();
-      await card({ mode: 'pay', amount: 3500 });
+      await card(undefined);
+      expect(called('rent_how')).toHaveLength(1);
+      await type('3500');
       expect($('rent-how')).not.toBeNull();
       await click(button('Cash'));
       const next = button(UI.next.en) as HTMLButtonElement;
