@@ -3,6 +3,7 @@ import {
    type CheckDoc,
    historiesToCheck,
    jobCheck,
+   payslipEmployers,
    payslipNets,
    rentCheck,
    sideCheck
@@ -510,8 +511,8 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
       const c = input.checks;
       if (!c?.docs) return {};
       try {
-         const histories = historiesToCheck(c.docs, c.now);
          const ownName = [str(u?.display_name), str(u?.username)].filter(Boolean).join(' ') || null;
+         const histories = historiesToCheck(c.docs, c.now, ownName);
          const lc = obj(u?.loan_checkin);
          const saidAt = r.get('jobstart')?.src === 'at sign-up' ? lc?.sign_up_at : lc?.at;
          return {
@@ -522,9 +523,17 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
                docs: c.docs,
                scans: c.scans,
                paperRow: row(EVIDENCE_KEYS.jobStartPaper),
+               ownName,
                now: c.now
             }),
-            side: sideCheck({ side, histories, work, payslipNets: payslipNets(c.docs), ownName }),
+            side: sideCheck({
+               side,
+               histories,
+               work,
+               payslipNets: payslipNets(c.docs, ownName),
+               employers: payslipEmployers(c.docs, ownName),
+               ownName
+            }),
             rent: rentCheck({
                rent,
                via: str(row(EVIDENCE_KEYS.rentVia)?.via),

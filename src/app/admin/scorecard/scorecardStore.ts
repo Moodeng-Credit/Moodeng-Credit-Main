@@ -177,6 +177,13 @@ export interface ScorecardLoads {
 export const loadsComplete = (l: ScorecardLoads, userId: string): boolean =>
    l.userId === userId && l.dossier?.user?.id === userId && l.evidence != null && l.docs != null && l.risk != null;
 
+/**
+ * True when the dossier and the papers are both this person's: only then are the papers held against their answers (the
+ * marks on Emma's list). For a moment after the page moves to someone else the last person's reads are still here. Unlike
+ * loadsComplete a failed risk check does not matter. Pure.
+ */
+export const papersAreTheirs = (l: ScorecardLoads, userId: string): boolean => l.userId === userId && l.dossier?.user?.id === userId;
+
 const settle = <T>(p: () => Promise<T>): Promise<T | null> => {
    try {
       return p().then(

@@ -30,6 +30,7 @@ import {
 } from '@/app/admin/scorecard/scorecardModel';
 import {
    loadsComplete,
+   papersAreTheirs,
    RISK_RETRY_MS,
    SAVE_DELAY_MS,
    saveScorecard,
@@ -518,12 +519,14 @@ export default function BorrowerScorecard({
             income: card && card !== 'failed' ? card.income : null,
             evidenceRows: loaded.evidence?.rows ?? null,
             jobTimeOverride,
-            checks: { docs: loaded.docs, scans: loaded.evidence?.scans ?? null, now: Date.now() }
+            checks: papersAreTheirs(loaded, userId)
+               ? { docs: loaded.docs, scans: loaded.evidence?.scans ?? null, now: Date.now() }
+               : undefined
          });
       } catch {
          return null;
       }
-   }, [loaded, card, jobTimeOverride]);
+   }, [loaded, card, jobTimeOverride, userId]);
 
    // Save the numbers once they have been still for SAVE_DELAY_MS. Never for another person's reads, a failed read
    // or a card that failed; never the same row twice. A failed save is silent: the stored numbers stay as they were.

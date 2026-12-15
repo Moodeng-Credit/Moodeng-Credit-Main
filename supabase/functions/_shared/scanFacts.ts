@@ -53,9 +53,12 @@ export const EMPTY_FACTS: ScanFacts = { top_in: [], cash_in: [], senders: [], pa
 const round2 = (n: number) => Math.round(n * 100) / 100;
 const str = (v: unknown) => (typeof v === 'string' ? v : v == null ? '' : String(v));
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+/** A date as YYYY-MM-DD, only when it is a real day between 1950 and 2100: "2024-13-45", "2024-02-31" and year 0202 are no date. */
 const isoDay = (v: unknown): string | null => {
-   const m = /^(\d{4}-\d{2}-\d{2})/.exec(str(v).trim());
-   return m ? m[1] : null;
+   const day = /^(\d{4}-\d{2}-\d{2})/.exec(str(v).trim())?.[1];
+   if (!day || day < '1950' || day >= '2101') return null;
+   const at = new Date(`${day}T00:00:00Z`);
+   return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === day ? day : null;
 };
 const isoMonth = (v: unknown): string | null => isoDay(v)?.slice(0, 7) ?? null;
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -220,17 +223,29 @@ const sssFacts = (doc: Extracted): ScanFacts['sss'] => {
 // ── Payslip ────────────────────────────────────────────────────────────────────────────────────────────────
 const HIRE_FIELD = /date\s*hired|hire\s*date|hired\s*on|date\s*of\s*(?:hire|employment)|employment\s*date|date\s*started|start\s*date|date_hired|hire_date/i;
 
+/** A label that holds the words above but is no first day at work: an end date, the certificate's own date, a project, regularisation. */
+const NOT_HIRE_FIELD = /\b(?:end(?:ed|s)?|until|certificate|issued?|project|regulari[sz]ation|regulari[sz]ed|separation|resign(?:ed|ation)?|birth)\b/i;
+const manilaToday = () => new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10);
+
 /**
  * A printed hire / start date on any document (a payslip's date hired, a certificate of employment's start date):
- * the payslip's own field first, then any field labelled like one. YYYY-MM-DD or null. Pure, never throws.
+ * the payslip's own field first, then any field labelled like one. YYYY-MM-DD or null; never an impossible day or one
+ * after `today` (the Manila day). Never throws.
  */
-export const hireDateOf = (doc: Extracted | null | undefined): string | null => {
+export const hireDateOf = (doc: Pick<Extracted, 'payslip' | 'fields'> | null | undefined, today = manilaToday()): string | null => {
    try {
       if (!doc || typeof doc !== 'object') return null;
-      const own = doc.payslip && typeof doc.payslip === 'object' ? isoDay(doc.payslip.hire_date) : null;
+      const past = (v: unknown) => {
+         const day = isoDay(v);
+         return day && day <= today ? day : null;
+      };
+      const own = doc.payslip && typeof doc.payslip === 'object' ? past(doc.payslip.hire_date) : null;
       if (own) return own;
-      const fields = Array.isArray(doc.fields) ? doc.fields : [];
-      for (const f of fields) if (HIRE_FIELD.test(`${str(f?.key)} ${str(f?.label)}`) && isoDay(f?.value)) return isoDay(f?.value);
+      for (const f of Array.isArray(doc.fields) ? doc.fields : []) {
+         const head = `${str(f?.key)} ${str(f?.label)}`;
+         const day = HIRE_FIELD.test(head) && !NOT_HIRE_FIELD.test(head.replace(/_/g, ' ')) ? past(f?.value) : null;
+         if (day) return day;
+      }
       return null;
    } catch {
       return null;
@@ -245,15 +260,13 @@ const payslipFacts = (doc: Extracted): ScanFacts['payslip'] => {
       .map((x) => ({ label: clean(str(x?.label)).slice(0, 60), amount: num(x?.amount) }))
       .filter((x): x is { label: string; amount: number } => x.amount != null && x.amount > 0)
       .map((x) => ({ label: x.label, amount: round2(x.amount), kind: deductionKind(x.label) }));
-   const fields = Array.isArray(doc.fields) ? doc.fields : [];
-   const hireField = fields.find((f) => HIRE_FIELD.test(`${str(f?.key)} ${str(f?.label)}`));
    return {
       employer: p.employer ? clean(str(p.employer)).slice(0, 80) : null,
       gross_pay: num(p.gross_pay),
       net_pay: num(p.net_pay),
       total_deductions: num(p.total_deductions),
       deductions,
-      hire_date: isoDay(p.hire_date) ?? (hireField ? isoDay(hireField.value) : null),
+      hire_date: hireDateOf(doc),
       ytd_gross: num(p.ytd_gross),
       period_start: isoDay(doc.period_start),
       period_end: isoDay(doc.period_end)

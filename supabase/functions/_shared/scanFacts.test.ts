@@ -3,7 +3,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import type { Extracted } from './incomeDocs.ts';
-import { deductionKind, EMPTY_FACTS, isCashIn, monthOfText, scanFacts, senderOf, viaOf } from './scanFacts.ts';
+import { deductionKind, EMPTY_FACTS, hireDateOf, isCashIn, monthOfText, scanFacts, senderOf, viaOf } from './scanFacts.ts';
 
 type Tx = Extracted['transactions'][number];
 const tx = (date: string, amount: number, description: string, source_text = ''): Tx => ({ date, amount, description, balance: null, page: 1, source_text });
@@ -165,6 +165,31 @@ Deno.test('payslip without lines (setting off read): the block subtotals; hire d
    ]);
    assertEquals(f.payslip?.hire_date, '2025-06-16');
    assertEquals(f.payslip?.ytd_gross, null);
+});
+
+Deno.test('a hire date that is no real past day is no date', () => {
+   const TODAY = '2026-12-15';
+   const field = (value: string, label = 'Date hired') =>
+      hireDateOf({ payslip: null, fields: [{ key: label.toLowerCase().replace(/ /g, '_'), label, value }] } as never, TODAY);
+   assertEquals(field('2024-03-04'), '2024-03-04');
+   assertEquals(field(TODAY), TODAY);
+   for (const bad of ['2024-13-45', '2024-02-31', '0202-03-04', '1900-01-01', '2026-12-16', '2099-01-01', '03/04/2024', '2 years', ''])
+      assertEquals(field(bad), null, bad);
+   // the payslip's own field is held to the same: the next believable one is read instead
+   const own = (hire_date: string) =>
+      hireDateOf({ payslip: { hire_date }, fields: [{ key: 'date_hired', label: 'Date hired', value: '2025-06-16' }] } as never, TODAY);
+   assertEquals([own('2024-03-04'), own('2024-13-45'), own('2027-01-01')], ['2024-03-04', '2025-06-16', '2025-06-16']);
+   // and a payslip's stored facts use the same rule
+   const facts = scanFacts({ doc_type: 'payslip', payslip: { hire_date: '0202-03-04' }, fields: [], transactions: [] } as never);
+   assertEquals(facts.payslip?.hire_date ?? null, null);
+});
+
+Deno.test('a date beside "hired" or "start date" that is not the first day at work is left out', () => {
+   const of = (label: string) =>
+      hireDateOf({ payslip: null, fields: [{ key: 'x', label, value: '2024-03-04' }] } as never, '2026-12-15');
+   for (const label of ['Date of Employment', 'Date Started', 'Start Date', 'Hired on']) assertEquals(of(label), '2024-03-04', label);
+   for (const label of ['Project start date', 'Regularization start date', 'Date of employment certificate', 'Employment date end', 'Hire date until'])
+      assertEquals(of(label), null, label);
 });
 
 Deno.test('deductionKind: Philippine payslip labels', () => {
