@@ -88,7 +88,8 @@ export const CHECKIN_VALID: { [K in keyof CheckinAnswers]: (a: Partial<CheckinAn
       a.side?.has === 'no'
          ? Array.isArray(a.side.from) && a.side.from.length === 0 && gone(a.side.amount)
          : a.side?.has === 'yes' && someOf(SIDE_FROM, a.side.from) && peso(a.side.amount),
-   rent: (a) => (a.rent?.mode === 'none' ? gone(a.rent.amount) : (a.rent?.mode === 'pay' || a.rent?.mode === 'share') && peso(a.rent.amount)),
+   rent: (a) =>
+      a.rent?.mode === 'none' ? gone(a.rent.amount) : (a.rent?.mode === 'pay' || a.rent?.mode === 'share') && peso(a.rent.amount),
    bills: (a) => (a.bills?.none === true ? gone(a.bills.amount) : a.bills?.none === false && peso(a.bills.amount)),
    debts: (a) =>
       a.debts?.has === 'no'
@@ -171,7 +172,16 @@ export const knownCheckin = (raw: unknown): Partial<CheckinAnswers> => {
          hours: (CHECKIN_HOURS as readonly unknown[]).includes(w.hours) ? (w.hours as number) : 0
       };
    const s = obj(o.side);
-   keep('side', s ? ({ has: s.has, from: s.has === 'yes' ? list(s.from) : [], amount: s.has === 'yes' ? num(s.amount) : null } as CheckinAnswers['side']) : null);
+   keep(
+      'side',
+      s
+         ? ({
+              has: s.has,
+              from: s.has === 'yes' ? list(s.from) : [],
+              amount: s.has === 'yes' ? num(s.amount) : null
+           } as CheckinAnswers['side'])
+         : null
+   );
    const r = obj(o.rent);
    keep('rent', r ? ({ mode: r.mode, amount: r.mode === 'none' ? null : num(r.amount) } as CheckinAnswers['rent']) : null);
    const b = obj(o.bills);
@@ -229,7 +239,10 @@ export async function loanCheckinState(): Promise<CheckinState> {
 export async function saveLoanCheckin(answers: CheckinAnswers, same: boolean): Promise<boolean> {
    if (!validCheckin(answers)) return false;
    try {
-      const { data, error } = await getSupabaseBrowserClient().rpc('save_loan_checkin' as never, { p_answers: answers, p_same: same } as never);
+      const { data, error } = await getSupabaseBrowserClient().rpc(
+         'save_loan_checkin' as never,
+         { p_answers: answers, p_same: same } as never
+      );
       return !error && data === true;
    } catch {
       return false;

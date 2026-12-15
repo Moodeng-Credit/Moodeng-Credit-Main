@@ -1,10 +1,10 @@
 import {
    CHECKIN_MAX_PESOS,
+   CHECKIN_VALID,
    type CheckinAnswers,
-   type CheckinWork,
    checkinBackupOptions,
    checkinPaybackOptions,
-   CHECKIN_VALID,
+   type CheckinWork,
    GSCORE_MAX
 } from '@/lib/loanCheckin';
 
@@ -117,7 +117,11 @@ export function answersFrom(d: MoneyNowDraft): Partial<CheckinAnswers> {
       work: d.work ?? undefined,
       jobstart: d.work === 'job' || d.work === 'sell' ? d.jobstart : null,
       worktime: job ? { type: d.wtype ?? '', days: d.days ?? 0, hours: d.hours ?? 0 } : null,
-      side: { has: d.sideHas as 'yes' | 'no', from: d.sideHas === 'yes' ? d.sideFrom : [], amount: d.sideHas === 'yes' ? pesos(d.sideAmt) : null },
+      side: {
+         has: d.sideHas as 'yes' | 'no',
+         from: d.sideHas === 'yes' ? d.sideFrom : [],
+         amount: d.sideHas === 'yes' ? pesos(d.sideAmt) : null
+      },
       rent: { mode: d.rentMode as 'none', amount: d.rentMode && d.rentMode !== 'none' ? pesos(d.rentAmt) : null },
       bills: { none: d.billsNone as boolean, amount: d.billsNone === false ? pesos(d.billsAmt) : null },
       debts: {
@@ -132,7 +136,11 @@ export function answersFrom(d: MoneyNowDraft): Partial<CheckinAnswers> {
                  used: 'yes',
                  total: pesos(d.appTotal),
                  why: d.appWhy,
-                 gscore: d.gscoreDunno ? null : d.gscore === '' ? (undefined as unknown as null) : Math.min(Number(d.gscore), GSCORE_MAX + 1)
+                 gscore: d.gscoreDunno
+                    ? null
+                    : d.gscore === ''
+                      ? (undefined as unknown as null)
+                      : Math.min(Number(d.gscore), GSCORE_MAX + 1)
               }
             : { used: usedApp as 'no', total: null, why: null, gscore: null }
    };

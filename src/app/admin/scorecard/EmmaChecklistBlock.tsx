@@ -2,7 +2,7 @@ import { useState } from 'react';
 
 import { Check, Copy, Minus, TriangleAlert } from 'lucide-react';
 
-import { type ChecklistItem, type EmmaChecklist as Checklist, missingText } from '@/app/admin/scorecard/emmaChecklist';
+import { type EmmaChecklist as Checklist, type ChecklistItem, missingText } from '@/app/admin/scorecard/emmaChecklist';
 
 // Emma's list at the top of the scorecard (call sheet and user page): the 13 answers and the papers, each ✓ with the
 // answer in plain words, or "Missing" in amber; "Copy missing questions" puts the missing ones on the clipboard as
@@ -16,7 +16,11 @@ function Item({ item }: { item: ChecklistItem }) {
          <Icon aria-hidden="true" className={`mt-px size-3.5 shrink-0 ${tone}`} />
          <span className="min-w-0 break-words">
             <span className="font-black">{item.label}</span>{' '}
-            <span className={item.status === 'missing' ? 'font-bold text-amber-500' : item.status === 'ok' ? 'text-[#cfc6dd]' : 'text-[#8c7fa3]'}>
+            <span
+               className={
+                  item.status === 'missing' ? 'font-bold text-amber-500' : item.status === 'ok' ? 'text-[#cfc6dd]' : 'text-[#8c7fa3]'
+               }
+            >
                {item.text}
             </span>
             {item.source ? <span className="text-[#8c7fa3]"> · {item.source}</span> : null}

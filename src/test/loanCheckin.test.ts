@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 
 import { recheckLines } from '@/components/aboutYou/moneyNowCopy';
 import { answersFrom, changeDraft, draftFrom, EMPTY_DRAFT, screenReady } from '@/components/aboutYou/moneyNowDraft';
+
 import {
    CHECKIN_VALID,
    type CheckinAnswers,
@@ -83,9 +84,16 @@ describe('repay and backup chips', () => {
    it('every chip the screen offers is a valid answer, for each work and extra income', () => {
       for (const work of ['job', 'sell', 'family', 'none'] as const)
          for (const side of [JOB.side, FAMILY.side]) {
-            const base = { ...JOB, work, side, ...(work === 'job' ? {} : { worktime: null }), ...(work === 'job' || work === 'sell' ? {} : { jobstart: null }) };
+            const base = {
+               ...JOB,
+               work,
+               side,
+               ...(work === 'job' ? {} : { worktime: null }),
+               ...(work === 'job' || work === 'sell' ? {} : { jobstart: null })
+            };
             for (const p of checkinPaybackOptions(base))
-               for (const b of checkinBackupOptions(base)) expect(validCheckin({ ...base, payback: p.id, backup: b.id }), `${work} ${side.has} ${p.id} ${b.id}`).toBe(true);
+               for (const b of checkinBackupOptions(base))
+                  expect(validCheckin({ ...base, payback: p.id, backup: b.id }), `${work} ${side.has} ${p.id} ${b.id}`).toBe(true);
          }
    });
 });
@@ -115,9 +123,24 @@ describe('knownCheckin', () => {
    });
    it('sign-up apphist: used, why and GScore; what is owed there is appdebt, else 0', () => {
       const debts = { has: 'no', who: [], monthly: null, late: null };
-      expect(knownCheckin({ debts, apphist: { used: 'yes', why: 'interest', gscore: 540 } }).app).toEqual({ used: 'yes', total: 0, why: 'interest', gscore: 540 });
-      expect(knownCheckin({ debts, apphist: { used: 'yes', why: 'no', gscore: null } }).app).toEqual({ used: 'yes', total: 0, why: 'no', gscore: null });
-      expect(knownCheckin({ debts, apphist: { used: 'no', why: null, gscore: null } }).app).toEqual({ used: 'no', total: null, why: null, gscore: null });
+      expect(knownCheckin({ debts, apphist: { used: 'yes', why: 'interest', gscore: 540 } }).app).toEqual({
+         used: 'yes',
+         total: 0,
+         why: 'interest',
+         gscore: 540
+      });
+      expect(knownCheckin({ debts, apphist: { used: 'yes', why: 'no', gscore: null } }).app).toEqual({
+         used: 'yes',
+         total: 0,
+         why: 'no',
+         gscore: null
+      });
+      expect(knownCheckin({ debts, apphist: { used: 'no', why: null, gscore: null } }).app).toEqual({
+         used: 'no',
+         total: null,
+         why: null,
+         gscore: null
+      });
    });
    it('sign-up appdebt (owes an app now): used is yes; an older one with no GScore leaves it to ask', () => {
       const debts = { has: 'yes', who: ['app'], monthly: 900, late: 'no' };
@@ -126,7 +149,12 @@ describe('knownCheckin', () => {
       expect(k.app && 'gscore' in k.app).toBe(false);
       expect(CHECKIN_VALID.app(k)).toBe(false);
       // The rich list's "lower interest here" is not ours: why is asked again, the rest is kept.
-      expect(knownCheckin({ debts, appdebt: { total: 3000, why: 'lower', gscore: 700 } }).app).toEqual({ used: 'yes', total: 3000, why: null, gscore: 700 });
+      expect(knownCheckin({ debts, appdebt: { total: 3000, why: 'lower', gscore: 700 } }).app).toEqual({
+         used: 'yes',
+         total: 3000,
+         why: null,
+         gscore: 700
+      });
       expect(knownCheckin({ debts, appdebt: { total: 3000, why: 'limit', gscore: null } }).app?.gscore).toBeNull();
    });
    it('a "never used one" next to a lending-app debt is dropped', () => {
@@ -205,6 +233,12 @@ describe('recheckLines', () => {
       expect(en[3].text).toBe('₱1,500 a month · A lending app, 5-6 or a private lender · On time');
       expect(en[4].text).toBe('Owe ₱4,000 · GScore 610');
       const fil = recheckLines(FAMILY, 'fil');
-      expect(fil.map((l) => l.text)).toEqual(['May nagpapadala', 'Walang upa · May ibang nagbabayad ng bills', 'Wala', 'Wala', 'Hindi pa nakagamit']);
+      expect(fil.map((l) => l.text)).toEqual([
+         'May nagpapadala',
+         'Walang upa · May ibang nagbabayad ng bills',
+         'Wala',
+         'Wala',
+         'Hindi pa nakagamit'
+      ]);
    });
 });

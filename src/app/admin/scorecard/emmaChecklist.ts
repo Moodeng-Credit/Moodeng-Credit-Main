@@ -3,8 +3,8 @@ import type { IncomePicture } from '@/app/admin/scorecard/incomePicture';
 import { profileBand } from '@/app/admin/user/evidenceInput';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
 import { type ClaimsEvidenceRow, EVIDENCE_KEYS, JOB_START_BANDS, type JobStartBand } from '@/lib/evidence/claims';
-import { BANDS, type BandId, OPTIONS } from '@/lib/intake/cards';
-import { checkinBackupOptions, checkinPaybackOptions, type CheckinAnswers } from '@/lib/loanCheckin';
+import { type BandId, BANDS, OPTIONS } from '@/lib/intake/cards';
+import { type CheckinAnswers, checkinBackupOptions, checkinPaybackOptions } from '@/lib/loanCheckin';
 import { payAnswersFrom } from '@/lib/payAnswers';
 
 // Emma's list (2026-12-15): the 13 answers and 4 papers the team needs for every borrower's call, each with what we
@@ -91,23 +91,48 @@ function readAnswers(raw: unknown) {
 /** Lending apps, from either shape: used, why not there now, GScore (undefined = never asked), still owed there. */
 function appOf(r: ReturnType<typeof readAnswers>) {
    const app = obj(r.answers.app);
-   if (app) return { used: str(app.used), why: str(app.why), gscore: 'gscore' in app ? num(app.gscore) : undefined, total: num(app.total), src: 'before a loan' };
+   if (app)
+      return {
+         used: str(app.used),
+         why: str(app.why),
+         gscore: 'gscore' in app ? num(app.gscore) : undefined,
+         total: num(app.total),
+         src: 'before a loan'
+      };
    const s = r.fromLoan ? r.signUp : r.answers;
    const debts = obj(s.debts);
    const debt = obj(s.appdebt);
    const hist = obj(s.apphist);
    const owes = debts?.has === 'yes' && list(debts.who).includes('app');
    if (owes)
-      return { used: 'yes', why: str(debt?.why), gscore: debt && 'gscore' in debt ? num(debt.gscore) : undefined, total: num(debt?.total), src: 'at sign-up' };
+      return {
+         used: 'yes',
+         why: str(debt?.why),
+         gscore: debt && 'gscore' in debt ? num(debt.gscore) : undefined,
+         total: num(debt?.total),
+         src: 'at sign-up'
+      };
    if (hist) {
       const used = str(hist.used);
-      return { used, why: str(hist.why), gscore: 'gscore' in hist ? num(hist.gscore) : undefined, total: used === 'yes' ? (num(debt?.total) ?? 0) : null, src: 'at sign-up' };
+      return {
+         used,
+         why: str(hist.why),
+         gscore: 'gscore' in hist ? num(hist.gscore) : undefined,
+         total: used === 'yes' ? (num(debt?.total) ?? 0) : null,
+         src: 'at sign-up'
+      };
    }
    return { used: null, why: null, gscore: undefined, total: null, src: '' };
 }
 
 const ok = (key: string, lbl: string, text: string, source?: string): ChecklistItem => ({ key, label: lbl, status: 'ok', text, source });
-const missing = (key: string, lbl: string, ask: string, text = 'Missing'): ChecklistItem => ({ key, label: lbl, status: 'missing', text, ask });
+const missing = (key: string, lbl: string, ask: string, text = 'Missing'): ChecklistItem => ({
+   key,
+   label: lbl,
+   status: 'missing',
+   text,
+   ask
+});
 const notNeeded = (key: string, lbl: string, text: string): ChecklistItem => ({ key, label: lbl, status: 'not_needed', text });
 
 /** Pure: the 13 answers and the papers, each with what we have. */
@@ -231,7 +256,14 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
            ? ok(
                 'side',
                 'Side income',
-                [`${php(num(side.amount) as number)} a month`, list(side.from).map((f) => label(OPTIONS.sidefrom, f)).join(', ')].filter(Boolean).join(' · '),
+                [
+                   `${php(num(side.amount) as number)} a month`,
+                   list(side.from)
+                      .map((f) => label(OPTIONS.sidefrom, f))
+                      .join(', ')
+                ]
+                   .filter(Boolean)
+                   .join(' · '),
                 r.get('side')?.src
              )
            : otherIncome
@@ -318,7 +350,12 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
       ? ok('backup', 'If not funded', checkinBackupOptions(opts).find((o) => o.id === backup.v)?.label.en ?? String(backup.v), backup.src)
       : missing('backup', 'If not funded', 'If we can’t lend now, what will you do?');
    const q13 = payback
-      ? ok('payback', 'How they pay back', checkinPaybackOptions(opts).find((o) => o.id === payback.v)?.label.en ?? String(payback.v), payback.src)
+      ? ok(
+           'payback',
+           'How they pay back',
+           checkinPaybackOptions(opts).find((o) => o.id === payback.v)?.label.en ?? String(payback.v),
+           payback.src
+        )
       : missing('payback', 'How they pay back', 'How will you pay this loan back?');
 
    const answers = [q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13];
@@ -360,14 +397,20 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
          ? notNeeded('payslips', p2Label, `Not needed: ${lower(workWords[work] ?? work)}`)
          : payPaper === true
            ? {
-                ...ok('payslips', p2Label, halfSlip ? `On file · the one we read covers ${slip.periodDays} days: check both halves` : 'On file'),
+                ...ok(
+                   'payslips',
+                   p2Label,
+                   halfSlip ? `On file · the one we read covers ${slip.periodDays} days: check both halves` : 'On file'
+                ),
                 note: landNote
              }
            : {
                 ...missing(
                    'payslips',
                    p2Label,
-                   earnings ? 'Please send your earnings for the whole month.' : 'Please send your payslips for the whole month (both cut-offs).'
+                   earnings
+                      ? 'Please send your earnings for the whole month.'
+                      : 'Please send your payslips for the whole month (both cut-offs).'
                 ),
                 note: landNote
              };
@@ -386,7 +429,11 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
 
    const forBill = (reason ? BILL_REASON.test(reason) : false) || ['bills', 'school'].includes(str(purpose?.v) ?? '');
    const p4 = !forBill
-      ? notNeeded('bill', 'The bill', reason || purposeText ? 'Not needed: the loan is not for a bill' : 'Not needed unless the loan is for a bill')
+      ? notNeeded(
+           'bill',
+           'The bill',
+           reason || purposeText ? 'Not needed: the loan is not for a bill' : 'Not needed unless the loan is for a bill'
+        )
       : billOnFile === true
         ? ok('bill', 'The bill', 'On file')
         : missing('bill', 'The bill', 'Please send a photo of the bill this loan is for.');

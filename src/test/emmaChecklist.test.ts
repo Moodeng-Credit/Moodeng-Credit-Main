@@ -39,7 +39,8 @@ const input = (u: Record<string, unknown>, more: Partial<ChecklistInput> = {}): 
    evidenceRows: [{ claim: 'debts', key: 'debts:gscore', value: { status: 'read', score: 640 }, source: 'x' }] as never,
    ...more
 });
-const byKey = (items: Array<{ key: string }>, k: string) => items.find((x) => x.key === k) as never as { status: string; text: string; source?: string; note?: { text: string; warn: boolean } };
+const byKey = (items: Array<{ key: string }>, k: string) =>
+   items.find((x) => x.key === k) as never as { status: string; text: string; source?: string; note?: { text: string; warn: boolean } };
 
 describe('buildEmmaChecklist', () => {
    it('everything answered: 13 of 13, the bill not needed', () => {
@@ -58,7 +59,9 @@ describe('buildEmmaChecklist', () => {
    });
 
    it('nothing known: every answer missing, never counted', () => {
-      const c = buildEmmaChecklist(input(user({ pay_answers: null, payday_days: null, loan_checkin: null, screening_papers: null }), { evidenceRows: [] }));
+      const c = buildEmmaChecklist(
+         input(user({ pay_answers: null, payday_days: null, loan_checkin: null, screening_papers: null }), { evidenceRows: [] })
+      );
       const d = c as never as { answers: Array<{ status: string }> };
       // The newest loan reason is the one thing on file.
       expect(d.answers.filter((a) => a.status === 'missing')).toHaveLength(12);
@@ -96,7 +99,9 @@ describe('buildEmmaChecklist', () => {
 
    it('never used a lending app: why and GScore count as answered, the GScore paper is not needed', () => {
       const signUp = { work: 'family', debts: { has: 'no', who: [] }, apphist: { used: 'no', why: null, gscore: null } };
-      const c = buildEmmaChecklist(input(user({ loan_checkin: { from: 'sign_up', answers: signUp, sign_up: signUp } }), { evidenceRows: [] }));
+      const c = buildEmmaChecklist(
+         input(user({ loan_checkin: { from: 'sign_up', answers: signUp, sign_up: signUp } }), { evidenceRows: [] })
+      );
       expect(byKey(c.answers, 'apps').text).toBe('Never used one');
       expect(byKey(c.answers, 'appwhy').status).toBe('not_needed');
       expect(byKey(c.answers, 'gscore').status).toBe('not_needed');
@@ -108,43 +113,75 @@ describe('buildEmmaChecklist', () => {
    });
 
    it('"I don\'t know my GScore" is not a GScore', () => {
-      const c = buildEmmaChecklist(input(user({ loan_checkin: { from: 'loan', answers: { ...checkin, app: { ...checkin.app, gscore: null } } } }), { evidenceRows: [] }));
-      expect(byKey(c.answers, 'gscore')).toMatchObject({ status: 'missing', text: 'Said they don’t know their GScore · owes ₱4,000 there' });
+      const c = buildEmmaChecklist(
+         input(user({ loan_checkin: { from: 'loan', answers: { ...checkin, app: { ...checkin.app, gscore: null } } } }), {
+            evidenceRows: []
+         })
+      );
+      expect(byKey(c.answers, 'gscore')).toMatchObject({
+         status: 'missing',
+         text: 'Said they don’t know their GScore · owes ₱4,000 there'
+      });
       expect(byKey(c.papers, 'gscore_shot').status).toBe('missing');
    });
 
    it('an old sign-up appdebt with no GScore asked: missing, not "don\'t know"', () => {
       const signUp = { work: 'job', debts: { has: 'yes', who: ['app'], monthly: 900, late: 'no' }, appdebt: { total: 3000, why: 'lower' } };
-      const c = buildEmmaChecklist(input(user({ loan_checkin: { from: 'sign_up', answers: signUp, sign_up: signUp } }), { evidenceRows: [] }));
+      const c = buildEmmaChecklist(
+         input(user({ loan_checkin: { from: 'sign_up', answers: signUp, sign_up: signUp } }), { evidenceRows: [] })
+      );
       expect(byKey(c.answers, 'appwhy').text).toBe('Lower interest here');
       expect(byKey(c.answers, 'gscore')).toMatchObject({ status: 'missing', text: 'owes ₱3,000 there' });
    });
 
    it('rent known, bills not asked: missing, never zero', () => {
-      const c = buildEmmaChecklist(input(user({ loan_checkin: { from: 'sign_up', answers: { work: 'job', rent: { mode: 'none', amount: null } } } })));
+      const c = buildEmmaChecklist(
+         input(user({ loan_checkin: { from: 'sign_up', answers: { work: 'job', rent: { mode: 'none', amount: null } } } }))
+      );
       expect(byKey(c.answers, 'home')).toMatchObject({ status: 'missing', text: 'No rent · water and electricity missing' });
    });
 
    it('a loan for a bill needs the bill; the reason from sign-up when no request has one', () => {
-      const c = buildEmmaChecklist(input(user(), { dossier: { user: user(), prescreens: [], loans: [{ reason: 'Meralco bill' }], call_screenings: [] } as never }));
+      const c = buildEmmaChecklist(
+         input(user(), { dossier: { user: user(), prescreens: [], loans: [{ reason: 'Meralco bill' }], call_screenings: [] } as never })
+      );
       expect(byKey(c.papers, 'bill').status).toBe('missing');
       expect(c.header).toContain('3 of 4 papers');
       const signUp = { work: 'job', purpose: { v: 'school' } };
-      const s = buildEmmaChecklist(input(user({ loan_checkin: { from: 'sign_up', answers: signUp, sign_up: signUp }, screening_papers: { ...papersAll, bill: true } }), { dossier: { user: user({ loan_checkin: { from: 'sign_up', answers: signUp, sign_up: signUp }, screening_papers: { ...papersAll, bill: true } }), prescreens: [], loans: [], call_screenings: [] } as never }));
+      const s = buildEmmaChecklist(
+         input(
+            user({ loan_checkin: { from: 'sign_up', answers: signUp, sign_up: signUp }, screening_papers: { ...papersAll, bill: true } }),
+            {
+               dossier: {
+                  user: user({
+                     loan_checkin: { from: 'sign_up', answers: signUp, sign_up: signUp },
+                     screening_papers: { ...papersAll, bill: true }
+                  }),
+                  prescreens: [],
+                  loans: [],
+                  call_screenings: []
+               } as never
+            }
+         )
+      );
       expect(byKey(s.answers, 'reason')).toMatchObject({ text: 'School', source: 'at sign-up' });
       expect(byKey(s.papers, 'bill').status).toBe('ok');
    });
 
    it('the call sheet tap answers time in the job when nothing else does', () => {
       const signUp = { work: 'job' };
-      const c = buildEmmaChecklist(input(user({ loan_checkin: { from: 'sign_up', answers: signUp, sign_up: signUp } }), { jobTimeOverride: '4to12' }));
+      const c = buildEmmaChecklist(
+         input(user({ loan_checkin: { from: 'sign_up', answers: signUp, sign_up: signUp } }), { jobTimeOverride: '4to12' })
+      );
       expect(byKey(c.answers, 'jobstart')).toMatchObject({ status: 'ok', text: '4 to 12 months', source: 'from the call' });
    });
 
    it('does the pay land: a warning under the payslips when it was not seen', () => {
       const c = buildEmmaChecklist(input(user({ screening_papers: { ...papersAll, landing: { status: 'not_landed' } } })));
       expect(byKey(c.papers, 'payslips').note).toEqual({ text: 'Pay not seen in the history on payday: ask where it arrives', warn: true });
-      const l = buildEmmaChecklist(input(user({ screening_papers: { ...papersAll, landing: { status: 'landed', landed_on: '2026-11-30' } } })));
+      const l = buildEmmaChecklist(
+         input(user({ screening_papers: { ...papersAll, landing: { status: 'landed', landed_on: '2026-11-30' } } }))
+      );
       expect(byKey(l.papers, 'payslips').note?.warn).toBe(false);
    });
 
@@ -156,9 +193,20 @@ describe('buildEmmaChecklist', () => {
 
    it('sign-up answers fill what the check-in does not have', () => {
       const c = buildEmmaChecklist(
-         input(user({ payday_days: null, loan_checkin: { from: 'loan', answers: checkin, sign_up: { payday: 'd1530', purpose: { v: 'food' } } } }), {
-            dossier: { user: user({ payday_days: null, loan_checkin: { from: 'loan', answers: checkin, sign_up: { payday: 'd1530' } } }), prescreens: [], loans: [], call_screenings: [] } as never
-         })
+         input(
+            user({
+               payday_days: null,
+               loan_checkin: { from: 'loan', answers: checkin, sign_up: { payday: 'd1530', purpose: { v: 'food' } } }
+            }),
+            {
+               dossier: {
+                  user: user({ payday_days: null, loan_checkin: { from: 'loan', answers: checkin, sign_up: { payday: 'd1530' } } }),
+                  prescreens: [],
+                  loans: [],
+                  call_screenings: []
+               } as never
+            }
+         )
       );
       expect(byKey(c.answers, 'payday')).toMatchObject({ text: '15th and 30th', source: 'at sign-up' });
    });

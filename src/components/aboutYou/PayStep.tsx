@@ -106,8 +106,7 @@ export function usePayCard(enabled: boolean): { show: boolean | null; done: () =
 
 const toPesos = (text: string): number | null => (text === '' ? null : Math.min(Number(text), MAX_PESOS));
 
-const amountOf = (v: YesAmountValue): number | null =>
-   v.yes === false ? 0 : v.yes && Number(v.text) > 0 ? toPesos(v.text) : null;
+const amountOf = (v: YesAmountValue): number | null => (v.yes === false ? 0 : v.yes && Number(v.text) > 0 ? toPesos(v.text) : null);
 
 /**
  * "Your pay" — three short screens over the loan request form, once per person: pay and what lands; loans taken

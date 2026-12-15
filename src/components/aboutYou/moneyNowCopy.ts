@@ -180,7 +180,11 @@ export function recheckLines(a: CheckinAnswers, lang: Lang): Array<{ key: keyof 
    const side = a.side.has === 'yes' ? [copy.aMonthShort(peso(a.side.amount ?? 0)), words(OPTIONS.sidefrom, a.side.from)] : [copy.none];
    const owe =
       a.debts.has === 'yes'
-         ? [copy.aMonthShort(peso(a.debts.monthly ?? 0)), words(OPTIONS.owe, a.debts.who), a.debts.late === 'yes' ? copy.isLate : copy.onTime]
+         ? [
+              copy.aMonthShort(peso(a.debts.monthly ?? 0)),
+              words(OPTIONS.owe, a.debts.who),
+              a.debts.late === 'yes' ? copy.isLate : copy.onTime
+           ]
          : [copy.none];
    const app = a.app.used === 'yes' ? [copy.owedThere(peso(a.app.total ?? 0)), copy.gscoreLine(a.app.gscore)] : [copy.neverUsed];
    const join = (parts: Array<string | null | undefined>) => parts.filter(Boolean).join(' · ');

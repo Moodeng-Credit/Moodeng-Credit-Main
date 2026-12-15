@@ -1,12 +1,6 @@
 import { getLoanPastDueAt } from '@/utils/loanOverdue';
 
-import {
-   approvedByBackfill,
-   deciderText,
-   nextPart,
-   rejectedAt,
-   rejectReasonText
-} from '@/app/admin/user/personFacts';
+import { approvedByBackfill, deciderText, nextPart, rejectedAt, rejectReasonText } from '@/app/admin/user/personFacts';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // One person's whole account for Admin → Users → click a name (UserDossierPage). The data comes from

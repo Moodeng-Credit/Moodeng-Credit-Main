@@ -149,7 +149,9 @@ export function YesAmount({
                </button>
             ))}
          </div>
-         {value.yes ? <Peso label={ask} onChange={(text) => onChange({ yes: true, text })} testId={`${testId}-amount`} value={value.text} /> : null}
+         {value.yes ? (
+            <Peso label={ask} onChange={(text) => onChange({ yes: true, text })} testId={`${testId}-amount`} value={value.text} />
+         ) : null}
       </div>
    );
 }

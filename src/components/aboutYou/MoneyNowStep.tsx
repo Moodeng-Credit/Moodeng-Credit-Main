@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import posthog from 'posthog-js';
 
-import { chip, ChoiceChips, Label, Peso } from '@/components/aboutYou/moneyParts';
 import { appWhyChips, chipsOf, MONEY_NOW_COPY, type MoneyNowCopy, recheckLines } from '@/components/aboutYou/moneyNowCopy';
 import { answersFrom, changeDraft, draftFrom, type MoneyNowDraft, screenReady } from '@/components/aboutYou/moneyNowDraft';
+import { chip, ChoiceChips, Label, Peso } from '@/components/aboutYou/moneyParts';
 
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import { OPTIONS } from '@/lib/intake/cards';
@@ -203,7 +203,11 @@ export default function MoneyNowStep({
                {step === -1 ? (
                   <ul className="flex flex-col gap-2" data-testid="money-recheck">
                      {recheckLines(known as CheckinAnswers, lang).map((l) => (
-                        <li className="rounded-[14px] border-2 border-[#e2dcee] px-4 py-2.5 dark:border-[#3a2d4f]" data-line={l.key} key={l.key}>
+                        <li
+                           className="rounded-[14px] border-2 border-[#e2dcee] px-4 py-2.5 dark:border-[#3a2d4f]"
+                           data-line={l.key}
+                           key={l.key}
+                        >
                            <span className="block text-[12px] font-bold uppercase tracking-wide text-[#8c7fa3]">{l.label}</span>
                            <span className="block text-[15px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{l.text}</span>
                         </li>
@@ -325,7 +329,13 @@ export default function MoneyNowStep({
                               testId="money-side-from"
                               value={d.sideFrom}
                            />
-                           <Peso hint={copy.guess} label={copy.aMonth} onChange={(sideAmt) => set({ sideAmt })} testId="money-side-amount" value={d.sideAmt} />
+                           <Peso
+                              hint={copy.guess}
+                              label={copy.aMonth}
+                              onChange={(sideAmt) => set({ sideAmt })}
+                              testId="money-side-amount"
+                              value={d.sideAmt}
+                           />
                         </>
                      ) : null}
                   </>
@@ -354,7 +364,13 @@ export default function MoneyNowStep({
                               testId="money-owe-who"
                               value={d.debtsWho}
                            />
-                           <Peso hint={copy.guess} label={copy.oweMonth} onChange={(debtsAmt) => set({ debtsAmt })} testId="money-owe-amount" value={d.debtsAmt} />
+                           <Peso
+                              hint={copy.guess}
+                              label={copy.oweMonth}
+                              onChange={(debtsAmt) => set({ debtsAmt })}
+                              testId="money-owe-amount"
+                              value={d.debtsAmt}
+                           />
                            <ChoiceChips
                               label={copy.late}
                               onPick={(late) => set({ late })}
@@ -374,7 +390,10 @@ export default function MoneyNowStep({
                            <ChoiceChips
                               label={copy.appUsed}
                               onPick={(appUsed) =>
-                                 set({ appUsed, ...(appUsed === 'no' ? { appTotal: '', appWhy: null, gscore: '', gscoreDunno: false } : {}) })
+                                 set({
+                                    appUsed,
+                                    ...(appUsed === 'no' ? { appTotal: '', appWhy: null, gscore: '', gscoreDunno: false } : {})
+                                 })
                               }
                               options={[
                                  { id: 'no' as const, text: copy.neverApp },
