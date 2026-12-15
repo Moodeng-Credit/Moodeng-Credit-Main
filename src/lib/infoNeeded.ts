@@ -1,0 +1,96 @@
+import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+
+// What a borrower still has to send, for their own screens: the items on their open proof link and the password of
+// a locked PDF (my_info_needed, migration 20261216090000). Shown by InfoNeeded on their request, home and /proof.
+
+export type InfoNeeded = {
+   /** Their request that waits off the board for this. */
+   amount: number | null;
+   token: string | null;
+   items: Array<{ label: string; hint: string | null }>;
+   locked: { doc: string; files: string[] } | null;
+};
+
+/** The server's answer, or null when it can't be read. Pure. */
+export function parseInfoNeeded(raw: unknown): InfoNeeded | null {
+   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+   const r = raw as Record<string, unknown>;
+   const amount = r.amount == null ? Number.NaN : Number(r.amount);
+   const token = typeof r.token === 'string' && r.token ? r.token : null;
+   const locked = r.locked && typeof r.locked === 'object' ? (r.locked as { doc?: unknown; files?: unknown }) : null;
+   const items = (Array.isArray(r.items) ? r.items : []).flatMap((item: unknown) => {
+      const i = (item ?? {}) as { label?: unknown; hint?: unknown };
+      return typeof i.label === 'string' && i.label.trim()
+         ? [{ label: i.label.trim(), hint: typeof i.hint === 'string' && i.hint.trim() ? i.hint.trim() : null }]
+         : [];
+   });
+   return {
+      amount: Number.isFinite(amount) && amount > 0 ? amount : null,
+      token,
+      items: token ? items : [],
+      locked:
+         typeof locked?.doc === 'string' && locked.doc
+            ? {
+                 doc: locked.doc,
+                 files: (Array.isArray(locked.files) ? locked.files : []).filter((f): f is string => typeof f === 'string' && f !== '')
+              }
+            : null
+   };
+}
+
+/** How many separate things we still need from them. Pure. */
+export const infoNeededCount = (info: InfoNeeded | null | undefined): number => (info ? info.items.length + (info.locked ? 1 : 0) : 0);
+
+/** For the signed-in borrower. Null when signed out or on any error. */
+export async function fetchInfoNeeded(): Promise<InfoNeeded | null> {
+   try {
+      const supabase = getSupabaseBrowserClient();
+      const { data: auth } = await supabase.auth.getSession();
+      if (!auth.session) return null;
+      const { data, error } = await supabase.rpc('my_info_needed' as never);
+      return error ? null : parseInfoNeeded(data);
+   } catch {
+      return null;
+   }
+}
+
+export const INFO_NEEDED_COPY = {
+   en: {
+      title: (n: number) => (n === 1 ? 'We need 1 thing from you' : `We need ${n} things from you`),
+      waiting: (amount: number | null) => (amount ? `Your $${amount} request waits until you send this.` : ''),
+      send: 'Send',
+      locked: 'Your PDF password',
+      lockedHint: (file: string | null) =>
+         file ? `${file} is locked. Type its password and we’ll open it.` : 'Your PDF is locked. Type its password and we’ll open it.',
+      placeholder: 'PDF password',
+      open: 'Open my PDF',
+      opening: 'Opening…',
+      wrong: (left: number) =>
+         left > 0 ? `That didn’t open it. ${left} ${left === 1 ? 'try' : 'tries'} left.` : 'That didn’t open it. Send screenshots instead.',
+      failed: 'We couldn’t check it. Please try again.',
+      opened: 'Opened. We’re reading it now.',
+      privacy: 'Used once to open this file. We never save it.',
+      instead: 'Send screenshots instead'
+   },
+   // FIL: native check
+   fil: {
+      title: (n: number) => (n === 1 ? 'May 1 bagay kaming kailangan sa iyo' : `May ${n} bagay kaming kailangan sa iyo`),
+      waiting: (amount: number | null) => (amount ? `Naghihintay ang $${amount} request mo hanggang ma-send mo ito.` : ''),
+      send: 'I-send',
+      locked: 'Password ng PDF mo',
+      lockedHint: (file: string | null) =>
+         file
+            ? `Naka-lock ang ${file}. I-type ang password para mabuksan namin.`
+            : 'Naka-lock ang PDF mo. I-type ang password para mabuksan namin.',
+      placeholder: 'Password ng PDF',
+      open: 'Buksan ang PDF ko',
+      opening: 'Binubuksan…',
+      wrong: (left: number) =>
+         left > 0 ? `Hindi nabuksan. ${left} subok pa ang natitira.` : 'Hindi nabuksan. Screenshots na lang ang i-send.',
+      failed: 'Hindi namin ma-check. Subukan ulit.',
+      opened: 'Nabuksan na. Binabasa na namin.',
+      privacy: 'Isang beses lang gagamitin para buksan ang file. Hindi namin ito sine-save.',
+      instead: 'Screenshots na lang ang i-send'
+   }
+} as const;
+export type InfoNeededLanguage = keyof typeof INFO_NEEDED_COPY;
