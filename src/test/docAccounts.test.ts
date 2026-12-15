@@ -43,6 +43,22 @@ describe('two accounts in one send', () => {
       const few = { ...send({ transactions: gcash.slice(0, 2) }) };
       expect(buildMoneyGoes({ docs: [{ ...few, extracted: { ...few.extracted, currency: 'QAR' } }] })).toMatchObject({ currency: 'QAR', outPhp: 15000 });
    });
+   it('money moved between their own two accounts is not spent twice', () => {
+      const moved = (cashIn: object[], text = 'InstaPay transfer to GCash') => ({
+         ...send({}),
+         extracted: {
+            currency: 'PHP',
+            transactions: [row('TEST PAYROLL', 18000, '2026-11-15'), row(text, -12015, '2026-11-16'), ...[1, 2, 3, 4].map((n) => row('QR Ph payment to Store', -10 * n))],
+            accounts: [{ doc_type: 'gcash_history', currency: 'PHP', transactions: [...cashIn, ...[1, 2, 3].map(() => row('QR Ph payment to Store', -4000))] }]
+         }
+      });
+      const kinds = (d: ReturnType<typeof moved>) => Object.fromEntries((buildMoneyGoes({ docs: [d] })?.kinds ?? []).map((k) => [k.kind, k.php]));
+      expect(kinds(moved([row('Cash in from UnionBank', 12000, '2026-11-16')]))).toEqual({ own: 12015, shops: 12100 });
+      // Not seen arriving (another day, another amount): still money that went to an account.
+      expect(kinds(moved([row('Cash in from UnionBank', 12000, '2026-11-25')]))).toEqual({ account: 12015, shops: 12100 });
+      // A person's name is a person, whatever came in that day.
+      expect(kinds(moved([row('Received', 12000, '2026-11-16')], 'Transfer to Testa Sample'))).toEqual({ person: 12015, shops: 12100 });
+   });
    it('a payroll line in the second account counts as pay seen landing', () => {
       expect(buildIncomePicture({ docs: [send({})], scans: [], intakeReads: null })?.landing).toMatchObject({ php: 9000, paper: 'GCash history', named: true });
       const d = { user: { is_didit: null, is_world_id: false }, income_docs: [{ created_at: '2026-12-01T00:00:00.000Z', doc_type: 'bank_statement', metrics: null }] };

@@ -21,9 +21,11 @@ const {
    mergeExtracted,
    monthlyIncomeUsd,
    otherAccountFlags,
+   reviewWithAnswers,
    runChecks
 } = await import('./incomeDocs.ts');
-const { historiesOf } = await import('./payLanding.ts');
+const { historiesOf, payLandingOf, payslipsOf } = await import('./payLanding.ts');
+const { correctedPayFlag } = await import('./checkRefresh.ts');
 const { freshMath } = await import('./savedDocMath.ts');
 
 // deno-lint-ignore no-explicit-any
@@ -452,6 +454,40 @@ Deno.test('saved and checked again: an edit in the second account keeps its flag
    assertEquals(freshMath(clean, [clean])?.flags.filter((f: Any) => f.severity === 'red') ?? [], []);
 });
 
+Deno.test('a payslip and one history in one send: the pay found there counts, its absence asks nothing new', () => {
+   const landing = (history: Any, net = 12000) => {
+      const doc = split([
+         { doc: { ...payslip(), payslip: { employer: 'Sample Co', gross_pay: net + 500, total_deductions: 500, net_pay: net } }, file: 0 },
+         { doc: history, file: 1 }
+      ]);
+      const reads = [{ source: 'doc', group: 'd1', extracted: doc, created_at: '2026-12-12T01:00:00Z' }];
+      return payLandingOf(payslipsOf(reads), historiesOf(reads), '2026-12-12');
+   };
+   const found = landing(peso());
+   assertEquals([found.status, found.landed_on, found.histories], ['landed', '2026-11-13', 1]);
+   const not = landing(peso(), 9999);
+   assertEquals([not.status, not.histories], ['no_history', 0]);
+   // The same two papers in two sends: "not there" is said, as always.
+   const reads = [
+      { source: 'doc', group: 'd1', extracted: split([{ doc: { ...payslip(), payslip: { employer: 'Sample Co', gross_pay: 10499, total_deductions: 500, net_pay: 9999 } }, file: 0 }]), created_at: '2026-12-12T01:00:00Z' },
+      { source: 'doc', group: 'd2', extracted: split([{ doc: peso(), file: 0 }]), created_at: '2026-12-12T01:00:00Z' }
+   ];
+   assert(['not_landed', 'unclear'].includes(payLandingOf(payslipsOf(reads), historiesOf(reads), '2026-12-12').status));
+});
+
+Deno.test('an old "pay not seen" note is corrected when the pay is in the second account', () => {
+   const slipDoc = split([{ doc: payslip(), file: 0 }]);
+   const note: Any = { code: 'salary_not_landed', severity: 'orange', detail: "Payslip net pay ₱12,000 doesn't show up in GCash." };
+   const two = split([
+      { doc: riyal(), file: 0 },
+      { doc: { ...peso(), transactions: [...peso().transactions, ...rows(0, 1, [['2026-11-30', 12000, 'Payroll credit']])] }, file: 1 }
+   ]);
+   assertEquals([two.currency, otherAccounts(two).length], ['QAR', 1]);
+   const row = (id: string, extracted: Any, flags: Any[] = []): Any => ({ id, user_id: U, flags, ai_note: null, extracted });
+   const fixed = correctedPayFlag(row('a', slipDoc, [note]), [row('b', two)], '2026-12-15');
+   assertEquals(fixed?.flags[0].code, 'salary_landed');
+});
+
 // ---- The whole check, from the files to the team's card --------------------------------------------------------------
 const U = '00000000-0000-4000-8000-000000000001';
 const D1 = '00000000-0000-4000-8000-0000000000d1';
@@ -492,7 +528,7 @@ const table = (store: Record<string, Any[]>, name: string) => {
    );
    return b;
 };
-const check = async (names: string[], auto = false) => {
+const check = async (names: string[], auto = false, answered = false) => {
    const store: Record<string, Any[]> = {
       users: [
          {
@@ -529,6 +565,7 @@ const check = async (names: string[], auto = false) => {
       ]
    };
    const prompts: string[] = [];
+   const opinions: string[] = [];
    const real = globalThis.fetch;
    globalThis.fetch = ((u: Any, i: Any) => {
       const body = String(i?.body ?? '');
@@ -543,6 +580,7 @@ const check = async (names: string[], auto = false) => {
          mismatches: [],
          questions: []
       };
+      if (body.includes('their_answers_to_our_questions')) opinions.push(body);
       if (body.includes('You read proof-of-income documents')) {
          prompts.push(body);
          const [r, p, g] = [
@@ -584,10 +622,20 @@ const check = async (names: string[], auto = false) => {
    try {
       await analyseIncomeDocument(svc, D1, 'key');
       await new Promise((r) => setTimeout(r, 200));
+      if (answered) {
+         // Undecided, one question asked and answered.
+         Object.assign(store.income_documents[0], {
+            decision: null,
+            decided_by: null,
+            questions: [{ id: 'q1', en: 'Is this pay every month?', fil: 'Is this pay every month?', type: 'text' }],
+            answers: [{ id: 'q1', a: 'Yes, every month' }]
+         });
+         await reviewWithAnswers(svc, D1, 'key');
+      }
    } finally {
       globalThis.fetch = real;
    }
-   return { row: store.income_documents[0], prompts };
+   return { row: store.income_documents[0], prompts, opinions };
 };
 
 Deno.test({
@@ -611,6 +659,20 @@ Deno.test({
       assertEquals(row.row_keys.length, 13);
       assertEquals(row.decision, null); // never by itself
       assert(!JSON.stringify(row).includes('page_accounts'));
+   }
+});
+
+Deno.test({
+   name: 'their answers to our questions never approve a two-account send; one account still can',
+   sanitizeOps: false,
+   sanitizeResources: false,
+   fn: async () => {
+      const two = await check(['riyal.pdf', 'peso.pdf'], true, true);
+      assertEquals([two.row.extracted.accounts.length, two.row.decision], [1, null]);
+      assert(two.opinions.length > 0 && two.opinions.every((b) => b.includes('other_accounts_in_this_send')));
+      const one = await check(['riyal.pdf'], true, true);
+      assertEquals([one.row.decision, one.row.decided_by], ['approved', 'auto (AI lend, with their answers)']);
+      assert(one.opinions.every((b) => !b.includes('other_accounts_in_this_send')));
    }
 });
 

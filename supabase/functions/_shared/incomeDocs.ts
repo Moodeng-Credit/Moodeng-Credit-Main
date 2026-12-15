@@ -4166,6 +4166,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
          pay: payPicture(doc, metrics, amount != null ? { total_repayment: repay ?? amount } : null),
          document: { type: doc.doc_type, institution: doc.institution, period: [doc.period_start, doc.period_end], currency: doc.currency },
          metrics,
+         ...(otherAccounts(doc).length ? { other_accounts_in_this_send: otherAccounts(doc).map(accountForOpinion) } : {}),
          checks: claimed.flags,
          score: claimed.score,
          their_answers_to_our_questions: pairs.map(({ question, answer }) => ({ question, answer })),
@@ -4196,6 +4197,8 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       canAsk &&
       // Gambling lines never approve by themselves (riskOf below is red too, for a flag saved with the first read).
       !gambling &&
+      // Two accounts in one send are for the team, with their answers too (as on the first read).
+      !otherAccounts(doc).length &&
       !readIncomplete(claimed.flags as Flag[] | null) &&
       // Half a month still waiting: a typed answer never approves it, the other payslip (or the team) does.
       !((claimed.flags ?? []) as Flag[]).some((f) => f.code === HALF_MONTH_FLAG) &&

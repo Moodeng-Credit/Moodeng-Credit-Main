@@ -206,21 +206,38 @@ export function sortLine(text: string, own: ReadonlySet<string> = new Set()): So
    return { kind: 'other', key: 'other', label: GOES_LABEL.other };
 }
 
-type OutLine = { php: number; text: string; day: number };
+type OutLine = { php: number; text: string; day: number; moved?: boolean };
+
+/** A transfer fee on top of the amount (InstaPay ₱10 to ₱25), and the days it can take to arrive. */
+const FEE_PHP = 30;
+const ARRIVES_DAYS = 2;
+/** Lines that can be a move between their own accounts; a person, a lender, a shop or a bill never is. */
+const CAN_BE_MOVED: ReadonlySet<GoesKind> = new Set(['account', 'own', 'transfer', 'other']);
+const dayAt = (date: string | null) => (date && /^\d{4}-\d{2}-\d{2}/.test(date) ? Date.parse(`${date.slice(0, 10)}T00:00:00Z`) : NaN);
 
 function outLines(doc: GoesDoc, currency: string): OutLine[] {
    const out: OutLine[] = [];
-   const rows = accountsOf(doc)
+   const accounts = accountsOf(doc)
       .filter((a) => currencyOf(a.extracted) === currency)
-      .flatMap((a) => list(obj(a.extracted).transactions));
-   for (const raw of rows) {
-      const t = obj(raw);
-      const amount = num(t.amount);
-      const text = str(t.description) ?? str(t.source_text);
-      if (amount == null || amount >= 0 || !text) continue;
-      const date = str(t.date);
-      out.push({ php: -amount, text, day: date && /^\d{4}-\d{2}-\d{2}/.test(date) ? Date.parse(`${date.slice(0, 10)}T00:00:00Z`) : NaN });
-   }
+      .map((a) => list(obj(a.extracted).transactions).map(obj));
+   // Money in, per account: what arrives there from another account of this send was only moved, not spent.
+   const came = accounts.map((rows) => rows.map((t) => ({ amount: num(t.amount) ?? 0, day: dayAt(str(t.date)), used: false })).filter((t) => t.amount > 0));
+   accounts.forEach((rows, i) => {
+      for (const t of rows) {
+         const amount = num(t.amount);
+         const text = str(t.description) ?? str(t.source_text);
+         if (amount == null || amount >= 0 || !text) continue;
+         const day = dayAt(str(t.date));
+         const there = CAN_BE_MOVED.has(sortLine(text).kind)
+            ? came
+                 .filter((_, j) => j !== i)
+                 .flat()
+                 .find((c) => !c.used && -amount >= c.amount && -amount - c.amount <= FEE_PHP && c.day >= day && c.day - day <= ARRIVES_DAYS * 86_400_000)
+            : undefined;
+         if (there) there.used = true;
+         out.push({ php: -amount, text, day, ...(there ? { moved: true } : {}) });
+      }
+   });
    return out;
 }
 
@@ -250,7 +267,7 @@ export function buildMoneyGoes(input: GoesInput): MoneyGoes | null {
    const byKind = new Map<GoesKind, number>();
    const byKey = new Map<string, { kind: GoesKind; label: string; php: number; times: number }>();
    for (const l of lines) {
-      const s = sortLine(l.text, own);
+      const s: Sorted = l.moved ? { kind: 'own', key: 'own', label: GOES_LABEL.own } : sortLine(l.text, own);
       byKind.set(s.kind, (byKind.get(s.kind) ?? 0) + l.php);
       const row = byKey.get(s.key) ?? { kind: s.kind, label: s.label, php: 0, times: 0 };
       row.php += l.php;
