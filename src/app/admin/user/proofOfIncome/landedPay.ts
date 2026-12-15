@@ -134,6 +134,8 @@ export function withPayslipLanding(view: IncomeView, docs: ProofDoc[]): IncomeVi
    const found = landedPays(docs);
    if (!found.length) return view;
    if (docs.some((d) => d.verdict !== 'resend' && d.flags?.some((f) => f.code === 'payslip_math') && !readRightIn(d, docs))) return view;
+   // A sum that is off in another read (the sign-up cards) has no send here that explains it.
+   if (addsUp?.text.startsWith('Payslip:') && !docs.some((d) => readRightIn(d, docs))) return view;
    const where = [...new Set(found.map((f) => f.where))];
    const each = found.map((f) => `${pesos(f.net)} on ${dayMonth(f.date)}${where.length > 1 ? ` in ${f.where}` : ''}`).join(' and ');
    const text = `The take-home pay on the payslip${found.length > 1 ? 's' : ''} landed${where.length === 1 ? ` in ${where[0]}` : ''}: ${each}`;

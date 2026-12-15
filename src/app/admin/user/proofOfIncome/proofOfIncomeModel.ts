@@ -310,6 +310,12 @@ export function readRightIn<D extends Pick<ProofDoc, 'id' | 'doc_type' | 'flags'
    );
 }
 
+/** The warnings of a payslip that was read wrong, without the ones about the wrong take-home pay. Others stay. Pure. */
+export const withoutMisread = <F extends { code: string; detail: string }>(doc: Pick<ProofDoc, 'extracted'>, flags: F[]): F[] => {
+   const net = num(obj(obj(doc.extracted).payslip).net_pay);
+   return flags.filter((f) => f.code !== 'payslip_math' && !(net != null && f.detail.replace(/,/g, '').includes(String(net))));
+};
+
 /**
  * Red flags first, then orange; info flags are not shown. "No regular pay" is left out on a history where their
  * payslip's pay was found landing (`landed`, landedPays): the two lines said the opposite of each other. Pure.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { type LandedDoc, payrollLines, withPayrollLanding, withPayslipLanding, withProfileBand } from '@/app/admin/user/proofOfIncome/landedPay';
-import { landedPays, missingAsks, type ProofDoc, readRightIn, steps, strengthPill, worryFlags } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
+import { landedPays, missingAsks, type ProofDoc, readRightIn, steps, strengthPill, withoutMisread, worryFlags } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import { incomeParts, type IncomeView } from '@/lib/evidence/teamView';
 
 // Invented names and figures only.
@@ -118,6 +118,17 @@ describe('withPayslipLanding', () => {
       expect(readRightIn(wrong, [wrong, slip('r', 18_500)])?.id).toBe('r');
       expect(readRightIn(wrong, [wrong, slip('r', 18_400, [BAD])])).toBeNull();
       expect(readRightIn(slip('r', 18_500), [wrong])).toBeNull();
+   });
+   it('only the warnings about the wrong number go; the others stay', () => {
+      const wrong = slip('w', 185_000.5, [BAD]);
+      const anomaly = flag('visual_anomaly', 'orange', 'Net pay 185,000.50 does not fit');
+      const covered = flag('visual_anomaly', 'orange', 'Amounts are covered');
+      expect(withoutMisread(wrong, [BAD, anomaly, covered])).toEqual([covered]);
+   });
+   it('a sum that is off in another read stays the thing to look at', () => {
+      const v = base(40_000, 18_500);
+      const off = { ...v, parts: v.parts.map((p) => (p.key === 'adds_up' ? { ...p, text: 'Payslip: the sum is off' } : p)) };
+      expect(withPayslipLanding(off, [doc('a', { flags: [LANDED] })])).toBe(off);
    });
    it('nothing landed: the view is untouched', () => {
       const v = base(40_000, 18_500);

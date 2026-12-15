@@ -210,7 +210,7 @@ export const sumChecks = (payslips: CopiedPay[], again: CopiedPay[] | null): Pro
    });
 
 const plain = (s: string | null) => (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
-const sameBank = (a: string | null, b: string | null) => {
+export const sameBank = (a: string | null, b: string | null) => {
    const [x, y] = [plain(a), plain(b)];
    return x.length > 1 && y.length > 1 && (x.includes(y) || y.includes(x));
 };

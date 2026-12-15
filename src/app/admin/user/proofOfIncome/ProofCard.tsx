@@ -20,6 +20,7 @@ import {
    slipLine,
    sourceOf,
    type StatementCardModel,
+   withoutMisread,
    worryFlags
 } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import Thumbs, { openIncomeFile } from '@/app/admin/user/proofOfIncome/Thumbs';
@@ -136,10 +137,10 @@ export function DocCard({
    const [open, setOpen] = useState(false);
    const help = helpOf(doc, metrics);
    const role = roleTag(doc, metrics);
-   // Read wrong here and right in another send: what the AI said about the wrong number is not shown.
+   // Read wrong here and right in another send: what was said about the wrong number is not shown.
    const right = readRightIn(doc, all);
    const ai = right ? null : aiSplitOf(doc);
-   const flags = right ? [] : worryFlags(doc, landed);
+   const flags = right ? withoutMisread(doc, worryFlags(doc, landed)) : worryFlags(doc, landed);
    const ask = right ? null : aiAskOf(doc);
    const contact = contactOf(doc);
    const loan = loanForSend(doc, loans);

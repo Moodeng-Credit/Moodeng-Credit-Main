@@ -300,25 +300,25 @@ export const gameTopUpsAloneAreNoWorry = (read: FollowupRead): FollowupRead => {
    return { ...read, worry: 'none' };
 };
 
-const BILL_LINE = /\b(bill|bills|proof of address|meralco|electric(ity)?|water|internet|utility)\b/i;
-const SERIOUS_WORDS = new RegExp(
-   [
-      BETTING_WORDS.source,
-      String.raw`edited|editing|fake|tamper|alter|photoshop|forged|mismatched font|crop|screenshot of a screenshot`,
-      String.raw`different (person|name)|another (person|name)|someone else|other person|not (the )?(borrower|applicant|same)|does(n['’]t| not) match|mismatch`
-   ].join('|'),
-   'i'
-);
+const BILL_LINE = /\b(bills?|proof of address|meralco)\b/i;
+const PAY_OR_ID = /\b(pay ?slips?|statements?|history|ids?|passport|licen[cs]e|coe|certificate|contract|salary)\b/i;
+const OTHER_NAME =
+   /different (person|name)|another (person|name)|other person|someone else|in the name of|under the name|belongs to|addressed to|not (the |in the )?(borrower|applicant|same|their)|does(n['’]t| not) match|mismatch/i;
+const NAME_OK = /\b(name )?match(es|ed)?\b(?! by)|\bsame name\b/i;
+const EDITED = /\b(edit(ed|ing)?|fake|tamper\w*|alter\w*|photoshop\w*|forged?|font|cropp?\w*|screenshot of a screenshot)\b/i;
 /**
  * A bill in another name is normal here (family, a landlord), and it alone made three of four reads 🔴 (2026-12-15).
- * 🔴 stays only when a line that is not about a bill gives a serious reason; else 🟡. Lines never change. Pure.
+ * 🔴 turns 🟡 only when a line about the bill, and nothing but the bill, says it is in another name, and no other line
+ * talks of betting, editing or another name. Anything unclear stays 🔴. Lines never change. Pure.
  */
-export const billNameIsNotSerious = (read: FollowupRead): FollowupRead =>
-   read.worry !== 'serious' ||
-   !read.lines.some((l) => BILL_LINE.test(l)) ||
-   read.lines.some((l) => (!BILL_LINE.test(l) || BETTING_WORDS.test(l) || /\b(edited|editing|fake|tamper\w*|alter\w*|forged)\b/i.test(l)) && SERIOUS_WORDS.test(l))
-      ? read
-      : { ...read, worry: 'some' };
+export const billNameIsNotSerious = (read: FollowupRead): FollowupRead => {
+   if (read.worry !== 'serious') return read;
+   const aboutBill = (l: string) => BILL_LINE.test(l) && !PAY_OR_ID.test(l) && OTHER_NAME.test(l) && !EDITED.test(l) && !BETTING_WORDS.test(l);
+   const serious = (l: string) =>
+      BETTING_WORDS.test(l) || EDITED.test(l) || OTHER_NAME.test(l) || (/\bnames?\b/i.test(l) && !NAME_OK.test(l));
+   const rest = read.lines.filter((l) => !aboutBill(l));
+   return rest.length < read.lines.length && !rest.some(serious) ? { ...read, worry: 'some' } : read;
+};
 
 const READ_PROMPT = `You check documents a new borrower sent to Moodeng Credit (small USDC loans in the Philippines) after a video call. You help the loan officer; you never approve or reject.
 
