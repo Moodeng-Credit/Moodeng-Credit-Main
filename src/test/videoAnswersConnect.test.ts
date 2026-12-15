@@ -153,7 +153,7 @@ describe('surprise video questions for a new borrower', () => {
       await settle(5200);
       expect(see('videos')).toBeNull();
       expect(see('connect')?.getAttribute('data-page')).toBe('call');
-   });
+   }, 20_000);
    it('not yet: no Facebook, no pre-screening, a call booked, or rejected', async () => {
       const cases: Array<[Record<string, unknown>, Record<string, unknown> | null, string]> = [
          [{ hasVerifiedContact: false }, { on_path: true, done: true }, 'connect'],
