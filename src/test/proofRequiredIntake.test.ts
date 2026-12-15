@@ -1,7 +1,7 @@
 // Proof required × the income questions (IntakeFlow, the statement step stubbed): no path finishes without
-// proof. The proof card's skip becomes "Send it on Messenger" (the step's Messenger card, checked by the
+// proof. The proof card's skip becomes "Can’t add a file here?" (the step's send-page card, checked by the
 // server); a proof that can't be read is not taken; a refused send (needProof) asks only for the proof, firm;
-// proof that came on Messenger answers the proof card. Switch off: the proof card's skip as today.
+// proof that came through the send page answers the proof card. Switch off: the proof card's skip as today.
 import { act, createElement as h, type ReactElement } from 'react';
 
 import { createRoot, type Root } from 'react-dom/client';
@@ -98,7 +98,7 @@ describe('proof required at the income cards', () => {
       expect(step.props.at(-1)?.payslipExit).toBe(true);
    });
 
-   it('then the proof card: no skip — "Send it on Messenger" opens the step\'s Messenger card; the meter is shown', async () => {
+   it('then the proof card: no skip — "Can’t add a file here?" opens the step\'s send-page card; the meter is shown', async () => {
       step.result = { status: 'no_statement', statementId: 's', paths: [], intakeRead: null };
       await mount(flow());
       await settle();
@@ -109,18 +109,18 @@ describe('proof required at the income cards', () => {
       expect(container.querySelector('[data-testid=chances-meter]')?.getAttribute('data-zone')).toBe('low');
       expect(byText('Can’t add a file right now?')).toBeUndefined();
       const before = step.props.length;
-      await click(byText('Can’t add a file? Send it on Messenger'));
+      await click(byText('Can’t add a file here?'));
       expect(files.saveIntakeCard).not.toHaveBeenCalledWith(T, 'proof', { files: [], skipped: true });
       expect(step.props.length).toBeGreaterThan(before);
-      expect(step.props.at(-1)?.startView).toBe('msgr');
-      // Readable proof came on Messenger: the proof card is answered as sent there, the cards go on.
+      expect(step.props.at(-1)?.startView).toBe('browser');
+      // Readable proof came through the send page: the proof card is answered as sent there, the cards go on.
       step.result = { status: 'proof_in', statementId: 's', paths: [], intakeRead: null };
       await click(container.querySelector('[data-testid=stub-statement]') as HTMLElement);
       expect(files.saveIntakeCard).toHaveBeenCalledWith(T, 'proof', { files: [], skipped: true });
       expect(container.textContent).not.toContain('Show one payslip');
    });
 
-   it("Messenger proof already in (a reload): the proof card is not forced — its skip is today's again", async () => {
+   it("proof already in another way (a reload): the proof card is not forced — its skip is today's again", async () => {
       gate.proof = 'readable';
       step.result = { status: 'no_statement', statementId: 's', paths: [], intakeRead: null };
       await mount(flow());
@@ -137,7 +137,7 @@ describe('proof required at the income cards', () => {
       await settle(450);
       expect(step.props.length).toBe(0);
       expect(container.textContent).toContain('Show one payslip');
-      expect(byText('Can’t add a file? Send it on Messenger')).toBeTruthy();
+      expect(byText('Can’t add a file here?')).toBeTruthy();
       expect(byText('Can’t add a file right now?')).toBeUndefined();
    });
 
@@ -264,7 +264,7 @@ describe('proof required at the income cards', () => {
          input.dispatchEvent(new Event('change', { bubbles: true }));
       });
       await settle(120);
-      expect(container.textContent).toContain('I can’t use this as proof. Add a clearer one, or send it on Messenger.');
+      expect(container.textContent).toContain('I can’t use this as proof. Add a clearer one, or a different paper.');
       expect(files.saveIntakeCard).toHaveBeenCalledWith(T, 'proof', null);
       expect(byText('Next')).toBeUndefined();
       expect(container.textContent).toContain('Show one payslip');

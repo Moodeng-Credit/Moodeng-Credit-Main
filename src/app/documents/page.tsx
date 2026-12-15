@@ -5,6 +5,8 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { fetchIncomeDocFacts, useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
 
+import { type ClosedAccount, fetchClosedAccount } from '@/app/documents/closedAccount';
+import { ClosedCard } from '@/app/documents/ClosedCard';
 import { DocExample } from '@/app/documents/DocExample';
 import {
    askFor,
@@ -53,6 +55,8 @@ import { GoldButton } from '@/views/indonesia/ui';
 //              to us on Messenger (opens Meta's 24h window so the bot / team can reach them there)
 //   approved   / declined (with the team's reason) — what they see when they come back, and what the
 //              push / Messenger / Telegram message opens
+//   closed     we can't lend to them (loan access rejected): a kind, final answer and nothing to send, instead of
+//              any of the above, wherever their last send stands (ClosedCard)
 // Files go to the private income-docs bucket; submit_income_document() records the send and pings the
 // team. Borrowers never see scores or flags — only the stage and, if declined, the team's reason.
 
@@ -63,7 +67,7 @@ const CHECKING_MAX_MS = 150_000;
 // What they type to the Page so Messenger lets us write back (messengerIncomeDocReply.ts).
 const DOCS_WORD = 'DOCS';
 
-export type DocumentsPhase = 'loading' | 'pick' | 'sending' | 'checking' | 'resend' | 'in_review' | 'approved' | 'declined';
+export type DocumentsPhase = 'loading' | 'pick' | 'sending' | 'checking' | 'resend' | 'in_review' | 'approved' | 'declined' | 'closed';
 
 // What to fix, by the reason code the checks return (incomeDocs.ts RESEND_TEXT says the same).
 const RESEND_FIX: Record<string, string> = {
@@ -124,9 +128,12 @@ export default function DocumentsPage({
       questions?: IncomeDocQuestion[];
       /** With back=loan and phase in_review: the "doesn't show enough" card. */
       weak?: boolean;
+      /** With phase closed. */
+      closed?: ClosedAccount;
    };
 } = {}) {
    const [phase, setPhase] = useState<DocumentsPhase>(preview?.phase ?? 'loading');
+   const [closed, setClosed] = useState<ClosedAccount | null>(preview?.closed ?? null);
    const [picked, setPicked] = useState<Picked[]>([]);
    const [note, setNote] = useState('');
    const [noteOpen, setNoteOpen] = useState(false);
@@ -237,8 +244,16 @@ export default function DocumentsPage({
       if (kinds.length <= 1) setEarnId(null);
    };
 
+   // Turned down → the closed card, whatever their last send says (a declined or in-review send would ask them for
+   // more, or promise a reply). Asked again each time a status is shown: the read itself can be what closed it.
    const showStatus = useCallback(
-      (status: Status) => {
+      async (status: Status, closedCheck: Promise<ClosedAccount | null> = fetchClosedAccount()) => {
+         const turnedDown = await closedCheck;
+         if (turnedDown) {
+            setClosed(turnedDown);
+            setPhase('closed');
+            return;
+         }
          const direct = sendDirect && (!status || status.questions.length === 0) ? sendDirect : null;
          if (direct) {
             setEarnId(direct.earn);
@@ -268,7 +283,8 @@ export default function DocumentsPage({
    // Where is their latest send? (Skipped in design previews.)
    useEffect(() => {
       if (preview) return;
-      void fetchIncomeDocStatus().then(showStatus);
+      const closedCheck = fetchClosedAccount();
+      void fetchIncomeDocStatus().then((status) => showStatus(status, closedCheck));
    }, [preview, showStatus]);
 
    // While the AI reads: tick "Reading" → "Checking" for the feel of progress, and move on to
@@ -281,11 +297,13 @@ export default function DocumentsPage({
          const status = await fetchIncomeDocStatus();
          if (status && status.stage !== 'checking') {
             setCheckingStep(3);
-            window.setTimeout(() => showStatus(status), 900);
+            window.setTimeout(() => void showStatus(status), 900);
             window.clearInterval(poll);
          } else if (Date.now() - startedAt > CHECKING_MAX_MS) {
-            setPhase('in_review');
             window.clearInterval(poll);
+            const turnedDown = await fetchClosedAccount();
+            setClosed(turnedDown);
+            setPhase(turnedDown ? 'closed' : 'in_review');
          }
       }, POLL_MS);
       return () => {
@@ -326,8 +344,8 @@ export default function DocumentsPage({
    );
    const openPicker = () => picker.open(inputRef.current);
 
-   // Photos blocked → they send it on Messenger (PickerHelp countdown). The server files Messenger photos as
-   // their proof (messengerPhotoIntake.ts, within ~3 min), so keep checking and move on once it lands.
+   // Photos blocked → they add it in Chrome / Safari on their send page (SendInBrowser). It becomes the same kind of
+   // send as from here, so keep checking and move on once it lands.
    useEffect(() => {
       if (!picker.blocked || phase !== 'pick' || preview) return;
       const since = Date.now();
@@ -337,7 +355,7 @@ export default function DocumentsPage({
             window.clearInterval(poll);
             picker.setBlocked(false);
             setSentThisVisit(true);
-            showStatus(status);
+            void showStatus(status);
          }
       }, 10_000);
       const stop = window.setTimeout(() => window.clearInterval(poll), 30 * 60_000);
@@ -430,7 +448,7 @@ export default function DocumentsPage({
          setPdfWrongLeft(reply.left);
       } else if (reply.gone) {
          // Already opened or decided somewhere else: show where it is now.
-         void fetchIncomeDocStatus().then(showStatus);
+         void fetchIncomeDocStatus().then((status) => showStatus(status));
       } else {
          setPdfFailed(true);
       }
@@ -476,13 +494,15 @@ export default function DocumentsPage({
                   <ChevronLeft className="h-6 w-6" strokeWidth={2} />
                </Link>
                <h1 className="text-[24px] font-semibold leading-[1.1] tracking-[-0.48px] text-[#594d65] dark:text-[#e6def2]">
-                  Proof of income
+                  {phase === 'closed' ? 'Your account' : 'Proof of income'}
                </h1>
             </header>
 
             {phase === 'loading' ? (
                <div className="mt-4 h-[220px] animate-pulse rounded-[16px] bg-[#ece9f1] dark:bg-dv2-card" aria-busy="true" />
             ) : null}
+
+            {phase === 'closed' && closed ? <ClosedCard closed={closed} /> : null}
 
             {phase === 'pick' && !earn ? (
                <div className="flex flex-col gap-3 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
@@ -601,7 +621,9 @@ export default function DocumentsPage({
                      }}
                      type="file"
                   />
-                  {picker.blocked && !good.length ? <PickerHelp onCamera={() => cameraRef.current?.click()} messenger /> : null}
+                  {picker.blocked && !good.length ? (
+                     <PickerHelp onCamera={() => cameraRef.current?.click()} place="documents" sendLink waiting />
+                  ) : null}
 
                   {picked.some((p) => p.warn) ? (
                      <p className="text-[14px] font-semibold leading-[19px] text-[#8a5a00] dark:text-[#f5c542]">
@@ -767,7 +789,9 @@ export default function DocumentsPage({
                            )}
                            <span className="truncate">{answerPhoto ? answerPhoto.name : 'Add screenshot'}</span>
                         </button>
-                        {answerPicker.blocked && !answerPhoto ? <PickerHelp onCamera={() => answerCameraRef.current?.click()} /> : null}
+                        {answerPicker.blocked && !answerPhoto ? (
+                           <PickerHelp onCamera={() => answerCameraRef.current?.click()} place="documents_answer" />
+                        ) : null}
                      </>
                   ) : (
                      <textarea
@@ -1014,14 +1038,17 @@ export function DocumentsPreview() {
       : undefined;
    // &phase=checking|in_review|approved (with &back=loan for the loan form's last step) shows the later screens.
    const phaseParam = params.get('phase');
+   // &phase=closed&closed=repaid|owing|applied|unknown (&later=1: closed only for now).
+   const closed = phaseParam === 'closed' ? ((params.get('closed') as ClosedAccount['kind'] | null) ?? 'applied') : null;
    // &phase=weak&back=loan: the "doesn't show enough" card a weak send gets from the loan form.
    const weak = phaseParam === 'weak';
-   const phase: DocumentsPhase =
-      phaseParam === 'checking' || phaseParam === 'in_review' || phaseParam === 'approved' || phaseParam === 'resend'
-         ? phaseParam
-         : weak
-           ? 'in_review'
-           : 'pick';
+   const phase: DocumentsPhase = closed
+      ? 'closed'
+      : phaseParam === 'checking' || phaseParam === 'in_review' || phaseParam === 'approved' || phaseParam === 'resend'
+        ? phaseParam
+        : weak
+          ? 'in_review'
+          : 'pick';
    return (
       <DocumentsPage
          preview={{
@@ -1030,6 +1057,9 @@ export function DocumentsPreview() {
             ...(phase === 'resend' ? { reason: params.get('reason') ?? 'unreadable' } : {}),
             ...(params.has('left') ? { wrongLeft: Number(params.get('left')) } : {}),
             ...(weak ? { weak: true } : {}),
+            ...(closed
+               ? { closed: { kind: closed, retryAt: params.has('later') ? new Date(Date.now() + 30 * 86_400_000).toISOString() : null } }
+               : {}),
             earn: (params.get('earn') as EarnId | null) ?? undefined,
             kind: params.get('kind') ?? undefined,
             step,

@@ -121,7 +121,3 @@ export const uploadInterviewClip = async (token: string, video: string, clip: Bl
    );
    return res && !res.error ? path : null;
 };
-
-/** 3.10 addendum 2: the page could not record; they will send a short video on Messenger for the question on screen. */
-export const waitMessengerVideo = async (token: string): Promise<boolean> =>
-   Boolean((await invoke<{ ok?: boolean }>({ kind: 'prescreen_interview_wait_video', token }, 8000))?.ok);

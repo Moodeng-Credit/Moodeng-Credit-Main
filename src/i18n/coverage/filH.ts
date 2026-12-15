@@ -151,5 +151,44 @@ export const filipinoCoverageH: Record<string, string> = {
    'This post’s lucky try has ended.': 'Tapos na ang lucky try ng post na ito.',
    // "3 things to know before your call" (switch call_lesson, src/views/onboarding/CallLessonStep.tsx). NEEDS A NATIVE CHECK.
    // ('Skip for now' and 'Close' already have Filipino.)
-   'Before your call': 'Bago ang call mo'
+   'Before your call': 'Bago ang call mo',
+   // Papers go through the website, never the Messenger chat (SendInBrowser, /send/<token>, 2026-12-16). NEEDS A NATIVE CHECK.
+   // ('Open in Chrome' and 'Skip for now' already have Filipino.)
+   'Photos don’t open here 🙈': 'Hindi bumubukas ang photos dito 🙈',
+   'Can’t add it here?': 'Hindi mailagay dito?',
+   'Add them in Chrome. No sign-in needed.': 'Ilagay sa Chrome. Hindi na kailangang mag-sign in.',
+   'Add them in Safari. No sign-in needed.': 'Ilagay sa Safari. Hindi na kailangang mag-sign in.',
+   'Open this page in Chrome.': 'Buksan ang page na ito sa Chrome.',
+   'Open this page in Safari.': 'Buksan ang page na ito sa Safari.',
+   'Use your own send page, here or on another phone. No sign-in needed.':
+      'Gamitin ang sarili mong send page, dito o sa ibang phone. Hindi na kailangang mag-sign in.',
+   'Open in Safari': 'Buksan sa Safari',
+   'Open my send page': 'Buksan ang send page ko',
+   'Copy my link': 'Kopyahin ang link ko',
+   'Link copied ✓': 'Nakopya ang link ✓',
+   '⏳ Waiting for your file. Then this page goes on by itself.': '⏳ Hinihintay ang file mo. Tapos kusang tutuloy ang page na ito.',
+   '📷 Or take a photo of it': '📷 O kunan ito ng litrato',
+   'One moment…': 'Sandali lang…',
+   'I can’t open this page': 'Hindi ko mabuksan ang page na ito',
+   'Check your internet, then try again.': 'I-check ang internet mo, tapos subukan ulit.',
+   'This link is closed': 'Sarado na ang link na ito',
+   'This link doesn’t work': 'Hindi gumagana ang link na ito',
+   'Open Moodeng to go on.': 'Buksan ang Moodeng para magpatuloy.',
+   'Open Moodeng': 'Buksan ang Moodeng',
+   'Add your papers here 📄': 'Ilagay ang mga papel mo dito 📄',
+   'A photo, screenshot or PDF. Like your payslip or GCash history.': 'Litrato, screenshot o PDF. Tulad ng payslip o GCash history mo.',
+   'Choose photos or files': 'Pumili ng photos o files',
+   'Add another one': 'Magdagdag pa ng isa',
+   'Add another paper': 'Magdagdag ng ibang papel',
+   'Got it! I’m reading it now 👀': 'Nakuha ko! Binabasa ko na 👀',
+   'Got it, thank you! 💜': 'Nakuha ko, salamat! 💜',
+   'You can close this page and go back.': 'Pwede mo nang isara ito at bumalik.',
+   'I can’t read this one 🥺': 'Hindi ko ito mabasa 🥺',
+   'Add a clearer photo, or a different paper.': 'Maglagay ng mas malinaw na litrato, o ibang papel.',
+   'This PDF has a password 🔒': 'May password ang PDF na ito 🔒',
+   'Open it on your phone and add screenshots of the pages.': 'Buksan ito sa phone mo at maglagay ng screenshots ng mga page.',
+   'That didn’t go through. Check your internet and tap Send again.': 'Hindi na-send. I-check ang internet mo at i-tap ulit ang Send.',
+   'That’s a lot for one day! Please add the rest tomorrow.': 'Marami na iyan para sa isang araw! Bukas na ang iba.',
+   '🔒 Only the Moodeng team sees your papers. Never type a PIN or password here.':
+      '🔒 Ang Moodeng team lang ang nakakakita ng mga papel mo. Huwag mag-type ng PIN o password dito.'
 };

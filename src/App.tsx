@@ -96,6 +96,8 @@ import ResetPassword from '@/app/reset-password/page';
 import RoleSelection from '@/app/role-selection/page';
 import type { PhotoPreview } from '@/app/screen/LivePhoto';
 import PreScreeningPage, { type ScreenStage } from '@/app/screen/page';
+import SendPage from '@/app/send/page';
+import { SEND_PAGE_SAMPLES } from '@/app/send/sample';
 import SignOutPage from '@/app/sign-out/page';
 import SignUp from '@/app/signup/page';
 import Simple from '@/app/simple/page';
@@ -717,6 +719,13 @@ export default function App() {
                }
             />
             {showPreviewRoutes ? <Route path="/spin-preview" element={<SpinPage sample={SPIN_PREVIEW_STATE} />} /> : null}
+            {/* Public: add papers with no sign-in, from Chrome / Safari or the Messenger chat's link (moodeng.app/send/TOKEN). */}
+            <Route path="/send/:token" element={<SendPage />} />
+            {showPreviewRoutes
+               ? Object.entries(SEND_PAGE_SAMPLES).map(([name, sample]) => (
+                    <Route element={<SendPage key={name} preview={sample} />} key={name} path={`/send-preview/${name}`} />
+                 ))
+               : null}
             {/* Public: the proof link the team sends a new applicant after their call (moodeng.app/proof/TOKEN). */}
             <Route path="/proof/:token" element={<ProofRequestPage />} />
             {showPreviewRoutes ? <Route path="/proof-preview" element={<ProofRequestPage preview={PROOF_PAGE_SAMPLE} />} /> : null}

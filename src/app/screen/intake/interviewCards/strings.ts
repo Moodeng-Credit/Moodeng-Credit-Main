@@ -93,15 +93,6 @@ export const CARD_STRINGS = {
    vRecAgain: { en: 'Record again', fil: 'Mag-record ulit' },
    vTypePh: { en: 'Type your answer here', fil: 'I-type ang sagot mo dito' },
    // 3.10 addendum 2: when it cannot record here
-   vMessenger: {
-      en: 'Can’t record here? Send a short video to Moodeng on Messenger',
-      fil: 'Hindi maka-record dito? Mag-send ng maikling video kay Moodeng sa Messenger'
-   },
-   vMessengerWait: {
-      en: 'Send the video in our Messenger chat. I’ll be here when you come back.',
-      fil: 'I-send ang video sa Messenger chat namin. Nandito lang ako pagbalik mo.'
-   },
-   vMessengerBack: { en: 'I sent it', fil: 'Na-send ko na' },
    vChrome: { en: 'Open in Chrome to record', fil: 'Buksan sa Chrome para mag-record' },
    vPlay: { en: 'Your video, to watch before you send it', fil: 'Ang video mo, panoorin bago i-send' },
    // The existing PickerHelp box, in video words, on the video card.

@@ -3,7 +3,10 @@ import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'reac
 import { Check, Clock3, Loader2, Upload } from 'lucide-react';
 import posthog from 'posthog-js';
 
+import { SendInBrowser } from '@/components/SendInBrowser';
+
 import { ACCEPT, sendIncomeDocPassword } from '@/app/documents/incomeDocUpload';
+import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { SEND_ACCEPT } from '@/lib/evidence/cardSend';
 import { fetchMyPapers, sayPaidInCash, sendPaper } from '@/lib/papersApi';
@@ -29,6 +32,8 @@ import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/co
 // before the request goes out, while some paper is not done. One row per paper: a tick, or one upload button;
 // what they sent shows "Reading…" then a tick, or the one thing to fix. "Send request" stays off until every
 // paper is done (or was sent and waits for the team). No skip; nothing typed counts. Logic: @/lib/papersStep.
+// Photos don't open in Facebook's browser: that row offers Chrome / Safari (their send page, made for that paper) or the
+// camera, and the list is looked at again by itself while they are away.
 
 const track = (event: string, props: Record<string, unknown> = {}) => {
    try {
@@ -106,6 +111,19 @@ export default function PapersStep({
    useEffect(() => {
       void refresh();
    }, [refresh]);
+
+   // A paper is being sent from Chrome / Safari: look when they come back, and every few seconds here.
+   const [away, setAway] = useState(false);
+   useEffect(() => {
+      if (!away || preview) return;
+      const look = () => document.visibilityState === 'visible' && void refresh();
+      const timer = window.setInterval(look, 6000);
+      document.addEventListener('visibilitychange', look);
+      return () => {
+         window.clearInterval(timer);
+         document.removeEventListener('visibilitychange', look);
+      };
+   }, [away, preview, refresh]);
 
    // Gentle polling while something is being read; stops when the step closes.
    const reading = papersStillReading(papers) || Object.values(busy).some(Boolean);
@@ -199,6 +217,7 @@ export default function PapersStep({
                   onPassword={(value) => setPasswords((p) => ({ ...p, [paper.id]: value }))}
                   onOpenPdf={() => void openPdf(paper)}
                   onPick={(event) => void pick(paper, event)}
+                  onAway={() => setAway(true)}
                   onPaidCash={() => void paidCash(paper)}
                />
             ))}
@@ -248,6 +267,7 @@ function PaperRow({
    onPassword,
    onOpenPdf,
    onPick,
+   onAway,
    onPaidCash
 }: {
    paper: Paper;
@@ -259,6 +279,7 @@ function PaperRow({
    onPassword: (value: string) => void;
    onOpenPdf: () => void;
    onPick: (event: ChangeEvent<HTMLInputElement>) => void;
+   onAway: () => void;
    onPaidCash: () => void;
 }) {
    const copy = PAPERS_COPY[language] ?? PAPERS_COPY.en;
@@ -271,6 +292,13 @@ function PaperRow({
    // With the proof guard off a send we could not read holds the request back, so they can send it again.
    const heldBack = paper.state === 'waiting_team' && !park && paper.cash !== 'said';
    const canUpload = !done && !reading && (paper.state !== 'waiting_team' || heldBack);
+   const picker = usePickerWatch();
+   const input = useRef<HTMLInputElement>(null);
+   const camera = useRef<HTMLInputElement>(null);
+   const onFiles = (event: ChangeEvent<HTMLInputElement>) => {
+      picker.setBlocked(false);
+      onPick(event);
+   };
 
    return (
       <li
@@ -342,11 +370,27 @@ function PaperRow({
             </div>
          ) : null}
          {canUpload ? (
-            <label className="flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#b9aef9] text-[15px] font-bold text-[#6b55f7] dark:border-[#4a3d80]">
-               <Upload aria-hidden="true" size={16} />
-               {paper.state === 'missing' ? copy.upload : copy.uploadAgain}
-               <input type="file" multiple accept={accept} className="sr-only" onChange={onPick} data-testid={`paper-input-${paper.id}`} />
-            </label>
+            <>
+               <button
+                  className="flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#b9aef9] text-[15px] font-bold text-[#6b55f7] dark:border-[#4a3d80]"
+                  onClick={() => picker.open(input.current)}
+                  type="button"
+               >
+                  {picker.checking ? (
+                     <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" size={16} />
+                  ) : (
+                     <Upload aria-hidden="true" size={16} />
+                  )}
+                  {paper.state === 'missing' ? copy.upload : copy.uploadAgain}
+               </button>
+               <input accept={accept} data-testid={`paper-input-${paper.id}`} hidden multiple onChange={onFiles} ref={input} type="file" />
+               <input accept="image/*" capture="environment" hidden onChange={onFiles} ref={camera} type="file" />
+               {!picker.blocked ? null : route.kind === 'document' ? (
+                  <SendInBrowser onCamera={() => camera.current?.click()} onOpened={onAway} paper={paper.id} place="loan_papers" waiting />
+               ) : (
+                  <PickerHelp onCamera={() => camera.current?.click()} place="loan_papers_card" />
+               )}
+            </>
          ) : null}
          {canUpload && paperOffersCash(paper) ? (
             <button

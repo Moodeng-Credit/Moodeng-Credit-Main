@@ -34,7 +34,6 @@ import {
    HistoryCard,
    LandedDoc,
    LaterCard,
-   MessengerWaitCard,
    ReadingCard,
    ReadingProp,
    ResumeCard,
@@ -82,8 +81,7 @@ import {
    readSavedVideo,
    saveStep,
    startInterview,
-   uploadInterviewClip,
-   waitMessengerVideo
+   uploadInterviewClip
 } from '@/lib/intake/interviewApi';
 import { afterCards, phoneSteps, PHOTO_CARD, resumeState } from '@/lib/intake/interviewUi';
 import { REACT_MS, type TurnLine } from '@/lib/intake/typewriter';
@@ -164,7 +162,6 @@ export default function InterviewFlow({
    const [photo, setPhoto] = useState<Photo>({ phase: 'ask' });
    const photoRef = useRef<Photo['phase']>('ask');
    photoRef.current = photo.phase;
-   const [mvWait, setMvWait] = useState(false);
    // A follow-up answered by video ("Answer by video").
    const [byVideo, setByVideo] = useState(false);
    const replyDone = useRef<(() => void) | null>(null);
@@ -262,7 +259,6 @@ export default function InterviewFlow({
       setWording(null);
       setStage({});
       setPhoto({ phase: 'ask' });
-      setMvWait(false);
       setByVideo(false);
       trackPrescreenStep(`interview:${q.id}`, { level: q.level, n: q.progress.n });
       if (q.kind === 'follow' && q.contra !== 'said_vs_shown' && !q.last) {
@@ -394,13 +390,6 @@ export default function InterviewFlow({
          trackPrescreenStep('interview:video_fallback', { which: 'type', q: ask.id });
          return answer(ask, { kind: 'text', text: o.text });
       }
-      if (o.kind === 'messenger') {
-         trackPrescreenStep('interview:video_fallback', { which: 'messenger', q: ask.id });
-         // The link itself opens the chat (MessengerLink, the existing helper's routes); this marks the wait.
-         void waitMessengerVideo(token);
-         setMvWait(true);
-         return undefined;
-      }
       attempts.current[ask.id] = o.attempts;
       setBusy(true);
       const path = await uploadInterviewClip(token, ask.video ?? ask.contra ?? 'answer', o.clip.blob);
@@ -411,18 +400,6 @@ export default function InterviewFlow({
       // An upload that failed counts as a recording that did not work: the card then offers the other ways.
       return answer(ask, { kind: 'video', read: null, retakes: o.retakes }, { videoPath: path });
    };
-   // Back from Messenger: their video is picked up with the saved steps.
-   const backFromMessenger = async () => {
-      setBusy(true);
-      const before = state?.asked ?? 0;
-      const r = await boot(false);
-      setBusy(false);
-      if (r && r.state.asked > before) {
-         trackPrescreenStep('interview:video_fallback', { which: 'messenger', worked: true });
-         setMvWait(false);
-      } else setNote(L('checking'));
-   };
-
    // ── the help rounds ("Almost there") ──
    const turn = async (input: { item: string; result: 'given' | 'cant' | 'later' }) => {
       setBusy(true);
@@ -569,7 +546,6 @@ export default function InterviewFlow({
             <VideoCard
                {...base}
                maxSeconds={30}
-               messenger={false}
                onOut={(o) =>
                   void (async () => {
                      if (o.kind === 'type') {
@@ -692,13 +668,12 @@ export default function InterviewFlow({
                   }
                ]
             };
-      } else if ((q.kind === 'video' || byVideo) && !mvWait) {
+      } else if (q.kind === 'video' || byVideo) {
          scene = { ...look, view: 'talk', kick: kickOf(q, lang), lines: linesOf(q, text, lang) };
          content = (
             <VideoCard
                {...base}
                maxSeconds={q.maxSeconds ?? 45}
-               messenger
                onOut={(o) => void onVideo(q, o)}
                question={text}
                show={q.video === 'v_show'}
@@ -707,15 +682,6 @@ export default function InterviewFlow({
                used={attempts.current[q.id] ?? 0}
                // A silent answer is not taken (proof required switch, the same rollback).
                voiceGate={statementGate.state?.proof_required === true}
-            />
-         );
-      } else if (mvWait) {
-         scene = { ...look, view: 'talk', kick: kickOf(q, lang), lines: [{ text: L('vMessengerWait') }] };
-         content = (
-            <MessengerWaitCard
-               {...base}
-               onBack={() => void backFromMessenger()}
-               onType={() => (setMvWait(false), trackPrescreenStep('interview:video_fallback', { which: 'type_after_messenger', q: q.id }))}
             />
          );
       } else {
