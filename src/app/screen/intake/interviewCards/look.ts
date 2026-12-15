@@ -118,13 +118,13 @@ export const dateWords = (ymd: string | null | undefined, lang: ILang) => {
 };
 
 /** Which video fallback is offered, in the approved order (3.10 addendum 2), after a recording that did not work. */
-export const videoFallbacks = (o: { attemptsLeft: number; messenger: boolean; chromeHelp: boolean; typeAllowed: boolean }) =>
+export const videoFallbacks = (o: { attemptsLeft: number; cameraApp: boolean; chromeHelp: boolean; typeAllowed: boolean }) =>
    [
       o.attemptsLeft > 0 ? 'again' : null,
-      o.messenger ? 'messenger' : null,
+      o.cameraApp ? 'camera_app' : null,
       o.chromeHelp ? 'chrome' : null,
       o.typeAllowed ? 'type' : null
-   ].filter((x): x is 'again' | 'messenger' | 'chrome' | 'type' => x !== null);
+   ].filter((x): x is 'again' | 'camera_app' | 'chrome' | 'type' => x !== null);
 
 /** "What would help next time", worded on the card from the server's item keys (never its sentence). */
 const WOULD: Record<string, CardKey> = { history: 'nn1', bill: 'nn2', proof: 'nnProof', late_bill: 'nnLate', lending_app: 'nnApp', fact: 'nnFact' };

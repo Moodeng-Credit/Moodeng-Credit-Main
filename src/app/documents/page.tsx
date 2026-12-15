@@ -326,8 +326,8 @@ export default function DocumentsPage({
    );
    const openPicker = () => picker.open(inputRef.current);
 
-   // Photos blocked → they send it on Messenger (PickerHelp countdown). The server files Messenger photos as
-   // their proof (messengerPhotoIntake.ts, within ~3 min), so keep checking and move on once it lands.
+   // Photos blocked → they add it in Chrome / Safari on their send page (SendInBrowser). It becomes the same kind of
+   // send as from here, so keep checking and move on once it lands.
    useEffect(() => {
       if (!picker.blocked || phase !== 'pick' || preview) return;
       const since = Date.now();
@@ -601,7 +601,9 @@ export default function DocumentsPage({
                      }}
                      type="file"
                   />
-                  {picker.blocked && !good.length ? <PickerHelp onCamera={() => cameraRef.current?.click()} messenger /> : null}
+                  {picker.blocked && !good.length ? (
+                     <PickerHelp onCamera={() => cameraRef.current?.click()} place="documents" sendLink waiting />
+                  ) : null}
 
                   {picked.some((p) => p.warn) ? (
                      <p className="text-[14px] font-semibold leading-[19px] text-[#8a5a00] dark:text-[#f5c542]">
@@ -767,7 +769,9 @@ export default function DocumentsPage({
                            )}
                            <span className="truncate">{answerPhoto ? answerPhoto.name : 'Add screenshot'}</span>
                         </button>
-                        {answerPicker.blocked && !answerPhoto ? <PickerHelp onCamera={() => answerCameraRef.current?.click()} /> : null}
+                        {answerPicker.blocked && !answerPhoto ? (
+                           <PickerHelp onCamera={() => answerCameraRef.current?.click()} place="documents_answer" />
+                        ) : null}
                      </>
                   ) : (
                      <textarea

@@ -1,0 +1,123 @@
+-- Tests for 20261216190000_send_links.sql. Run with supabase/tests/send_links.sh (a throwaway local Postgres).
+-- Made-up people only.
+\set ON_ERROR_STOP 1
+\if :{?run_tests}
+create temp table results (name text, ok boolean, detail text);
+grant all on results to public;
+create or replace function pg_temp.check(p_name text, p_ok boolean, p_detail text default null) returns void language sql as $$
+  insert into results values (p_name, coalesce(p_ok, false), p_detail) $$;
+create or replace function pg_temp.fails(p_sql text, p_like text) returns boolean language plpgsql as $$
+begin
+  execute p_sql; return false;
+exception when others then return sqlerrm like p_like; end $$;
+create or replace function pg_temp.put(p_name text) returns boolean language plpgsql as $$
+begin
+  insert into storage.objects (bucket_id, name) values ('income-docs', p_name); return true;
+exception when insufficient_privilege then return false; end $$;
+
+\set a '00000000-0000-0000-0000-00000000000a'
+\set b '00000000-0000-0000-0000-00000000000b'
+\set l '00000000-0000-0000-0000-00000000000c'
+insert into auth.users values (:'a'), (:'b'), (:'l');
+insert into public.users (id, user_role) values (:'a', 'borrower'), (:'b', null), (:'l', 'lender');
+
+-- Making a link
+select set_config('request.jwt.claim.sub', :'a', false);
+select public.my_send_link() as ta \gset
+select pg_temp.check('a borrower gets a link', length(:'ta') = 24);
+select pg_temp.check('asking again gives the same link', public.my_send_link() = :'ta');
+select public.my_send_link('papers_payslips') as tp \gset
+select pg_temp.check('a paper has its own link', :'tp' <> :'ta');
+select pg_temp.check('an unknown paper is any paper', public.my_send_link('drop table') = :'ta');
+select set_config('request.jwt.claim.sub', :'l', false);
+select pg_temp.check('a lender gets none', public.my_send_link() is null);
+select set_config('request.jwt.claim.sub', '', false);
+select pg_temp.check('signed out gets none', public.my_send_link() is null);
+select pg_temp.check('the bot gets the same link for them', public.send_link_for_user(:'a') = :'ta');
+select public.send_link_for_user(:'b') as tb \gset
+update public.telegram_bot_settings set value = 'off' where key = 'website_uploads';
+select pg_temp.check('switch off: no link', public.send_link_for_user(:'a') is null);
+select pg_temp.check('switch off: a link already sent still works', public.get_send_link(:'ta')->>'stage' = 'open');
+update public.telegram_bot_settings set value = 'on' where key = 'website_uploads';
+
+-- Who may call what
+select pg_temp.check('anon cannot make links', not has_function_privilege('anon', 'public.my_send_link(text)', 'execute'));
+select pg_temp.check('a borrower cannot make links for others', not has_function_privilege('authenticated', 'public.send_link_for_user(uuid)', 'execute')
+  and not has_function_privilege('anon', 'public.send_link_for_user(uuid)', 'execute'));
+select pg_temp.check('the table is closed', not has_table_privilege('anon', 'public.send_links', 'select') and not has_table_privilege('authenticated', 'public.send_links', 'select'));
+
+-- The page, signed out
+set role anon;
+select pg_temp.check('a wrong link is nothing', public.get_send_link('nope') is null);
+select pg_temp.check('the page says open and where files go', public.get_send_link(:'ta')->>'folder' = :'a' || '/link-' || :'ta' and public.get_send_link(:'ta')->'last' = 'null'::jsonb);
+select pg_temp.check('a file goes into the link''s folder', pg_temp.put(:'a' || '/link-' || :'ta' || '/one.jpg'));
+select pg_temp.check('not into the person''s own folder', not pg_temp.put(:'a' || '/one.jpg'));
+select pg_temp.check('not into someone else''s', not pg_temp.put(:'b' || '/link-' || :'ta' || '/one.jpg'));
+select pg_temp.check('not with a made-up token', not pg_temp.put(:'a' || '/link-000000000000000000000000/one.jpg'));
+select pg_temp.check('not deeper', not pg_temp.put(:'a' || '/link-' || :'ta' || '/x/one.jpg'));
+select pg_temp.check('a file never uploaded is refused', pg_temp.fails(format('select public.submit_send_link(%L, %L)', :'ta', jsonb_build_array(jsonb_build_object('path', :'a' || '/link-' || :'ta' || '/ghost.jpg'))), 'file not found'));
+select pg_temp.check('another folder is refused', pg_temp.fails(format('select public.submit_send_link(%L, %L)', :'tb', jsonb_build_array(jsonb_build_object('path', :'a' || '/link-' || :'ta' || '/one.jpg'))), 'file not found'));
+select pg_temp.check('no files is refused', pg_temp.fails(format('select public.submit_send_link(%L, %L)', :'ta', '[]'), 'send 1 to 6 files'));
+select pg_temp.check('null files is refused', pg_temp.fails(format('select public.submit_send_link(%L, null)', :'ta'), 'send 1 to 6 files'));
+select public.submit_send_link(:'ta', jsonb_build_array(jsonb_build_object('path', :'a' || '/link-' || :'ta' || '/one.jpg', 'name', 'one.jpg', 'mime', 'image/jpeg', 'size', '12')));
+select pg_temp.check('then it says checking', public.get_send_link(:'ta')->'last'->>'stage' = 'checking' and public.get_send_link(:'ta')->'last'->>'files' = '1');
+select pg_temp.check('another link of theirs does not show it', public.get_send_link(:'tp')->'last' = 'null'::jsonb);
+reset role;
+select pg_temp.check('it is the owner''s income document', (select count(*) from public.income_documents where user_id = :'a' and note = 'Sent on the website link' and files->0->>'size' = '12') = 1);
+select pg_temp.check('the check was started', (select count(*) from net.calls where body ? 'income_doc') = 1);
+
+update public.income_documents set status = 'done', verdict = 'looks_good', doc_type = 'payslip';
+select pg_temp.check('read: got', public.get_send_link(:'ta')->'last'->>'stage' = 'got');
+update public.income_documents set status = 'failed', verdict = 'resend', resend_reason = 'not_financial';
+select pg_temp.check('not a paper: unclear', public.get_send_link(:'ta')->'last'->>'stage' = 'unclear');
+update public.income_documents set resend_reason = 'password_protected';
+select pg_temp.check('locked', public.get_send_link(:'ta')->'last'->>'stage' = 'locked');
+update public.income_documents set resend_reason = null, verdict = 'needs_review';
+select pg_temp.check('our reader failed: got (a person looks)', public.get_send_link(:'ta')->'last'->>'stage' = 'got');
+
+-- Which paper it is for
+set role anon;
+select pg_temp.put(:'a' || '/link-' || :'tp' || '/pay.pdf');
+select public.submit_send_link(:'tp', jsonb_build_array(jsonb_build_object('path', :'a' || '/link-' || :'tp' || '/pay.pdf', 'size', 'x')));
+reset role;
+select pg_temp.check('the paper is remembered', (select paper from public.paper_sends where user_id = :'a') = 'papers_payslips');
+
+-- Limits
+insert into public.income_documents (user_id, files) select :'b', '[]' from generate_series(1, 8);
+set role anon;
+select pg_temp.put(:'b' || '/link-' || :'tb' || '/one.jpg');
+select pg_temp.check('8 sends a day at most', pg_temp.fails(format('select public.submit_send_link(%L, %L)', :'tb', jsonb_build_array(jsonb_build_object('path', :'b' || '/link-' || :'tb' || '/one.jpg'))), 'too many sends today'));
+select count(pg_temp.put(:'b' || '/link-' || :'tb' || '/f' || n || '.jpg')) from generate_series(1, 39) n;
+select pg_temp.check('40 files a link at most', not pg_temp.put(:'b' || '/link-' || :'tb' || '/f41.jpg'));
+reset role;
+update public.send_links set expires_at = now() - interval '1 minute' where token = :'ta';
+set role anon;
+select pg_temp.check('an old link says expired and gives no folder', public.get_send_link(:'ta')->>'stage' = 'expired' and public.get_send_link(:'ta')->'folder' = 'null'::jsonb);
+select pg_temp.check('an old link takes no file', not pg_temp.put(:'a' || '/link-' || :'ta' || '/late.jpg'));
+select pg_temp.check('an old link takes no send', pg_temp.fails(format('select public.submit_send_link(%L, %L)', :'ta', jsonb_build_array(jsonb_build_object('path', :'a' || '/link-' || :'ta' || '/one.jpg'))), 'link closed'));
+reset role;
+select pg_temp.check('a new link is made after the old one ends', public.send_link_for_user(:'a') <> :'ta');
+
+select (case when ok then 'ok   ' else 'FAIL ' end) || name || coalesce(' · ' || detail, '') from results;
+do $$ begin if exists (select 1 from results where not ok) then raise exception 'send_links: some checks failed'; end if; end $$;
+\else
+create role anon; create role authenticated; create role service_role;
+create schema auth; create schema storage; create schema app_private; create schema extensions; create schema vault; create schema net;
+create extension pgcrypto with schema extensions;
+grant usage on schema storage, public to anon, authenticated;
+create table auth.users (id uuid primary key);
+create or replace function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+create table public.users (id uuid primary key, user_role text);
+create table public.telegram_bot_settings (key text primary key, value text, updated_at timestamptz default now(), description text);
+create table public.income_documents (id uuid primary key default gen_random_uuid(), user_id uuid not null, files jsonb not null, note text,
+  status text not null default 'pending', doc_type text, verdict text, resend_reason text, error text, created_at timestamptz not null default now());
+create table public.paper_sends (doc_id uuid primary key, user_id uuid, paper text, created_at timestamptz default now());
+create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text);
+alter table storage.objects enable row level security;
+grant insert on storage.objects to anon, authenticated;
+create table vault.decrypted_secrets (name text, decrypted_secret text);
+insert into vault.decrypted_secrets values ('SUPABASE_PROJECT_URL', 'http://x'), ('ADMIN_API_TOKEN', 't');
+create table net.calls (url text, body jsonb);
+create or replace function net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds integer) returns bigint language sql as $$
+  insert into net.calls values (url, body); select 1::bigint $$;
+\endif

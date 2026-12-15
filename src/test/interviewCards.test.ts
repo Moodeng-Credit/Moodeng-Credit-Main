@@ -113,16 +113,16 @@ describe('the design mapping', () => {
       const one = resumeItems(ev({ hasProof: true, hasHistory: true, hasBill: true }), { history: true, bill: true }, true, 'en');
       expect([one.left, one.line]).toEqual([1, 'Welcome back! **1** thing left.']);
    });
-   it('video fallbacks in the approved order: try again → Messenger → Chrome help → type', () => {
-      expect(videoFallbacks({ attemptsLeft: 1, messenger: true, chromeHelp: true, typeAllowed: true })).toEqual([
+   it('video fallbacks in the approved order: try again → the phone’s camera app → Chrome help → type', () => {
+      expect(videoFallbacks({ attemptsLeft: 1, cameraApp: true, chromeHelp: true, typeAllowed: true })).toEqual([
          'again',
-         'messenger',
+         'camera_app',
          'chrome',
          'type'
       ]);
       // Past the retake limit: no "Try again", the other ways stay.
-      expect(videoFallbacks({ attemptsLeft: 0, messenger: true, chromeHelp: true, typeAllowed: true })).toEqual([
-         'messenger',
+      expect(videoFallbacks({ attemptsLeft: 0, cameraApp: true, chromeHelp: true, typeAllowed: true })).toEqual([
+         'camera_app',
          'chrome',
          'type'
       ]);
