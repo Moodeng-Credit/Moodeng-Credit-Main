@@ -38,6 +38,7 @@ import { isOnLinkedHold } from './linkedHoldGate.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
 import { askOtherHalves, startPayslipRead } from './prescreenPayslip.ts';
+import { PAPERS_RULE_KEY, papersStopAutoGood } from './papersRule.ts';
 import { applyPreScreeningDecision, autoDeclineForCosts, autoRejectPreScreening, GAMBLING_NOT_FIT_BY } from './preScreeningDecision.ts';
 import {
    aiMadeEvidence,
@@ -793,6 +794,8 @@ async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | st
    const gate = await loadIntakeGate(svc, row.id);
    if (gate.flow && gate.result?.outcome === 'not_yet') return false;
    if (intakeBlocksAutoGood(gate) && !(gate.result && onlyProofHolds(gate.result.holds))) return false;
+   // Papers rule (switch papers_rule, off = no call): papers missing → one proof link, one line under the card, no ✅.
+   if (await papersStopAutoGood(svc, row.id, await setting(svc, PAPERS_RULE_KEY), card)) return false;
    const { data: saved } = await svc
       .from('pre_screenings')
       .update({ team_decision: 'good', team_decided_by: by, team_decided_at: new Date().toISOString(), team_reason: null })
