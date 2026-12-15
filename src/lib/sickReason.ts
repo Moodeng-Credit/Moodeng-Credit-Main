@@ -7,7 +7,17 @@
 // src/test/sickReason.test.ts compares the copies.
 
 export type SickQuestionKey = 'who' | 'severity' | 'more_costs' | 'payer';
-export type SickAnswers = { who: string; severity: string | null; more_costs: string | null; payer: string | null };
+/**
+ * what_happened: asked first when the reason is only "emergency" / "urgent" / "unexpected" (isVagueReason). "Someone is
+ * sick or hurt" goes on to the four sick questions; any other answer ends it, and who stays null.
+ */
+export type SickAnswers = {
+   what_happened?: string | null;
+   who: string | null;
+   severity: string | null;
+   more_costs: string | null;
+   payer: string | null;
+};
 export type SickLevel = 'low' | 'some' | 'high';
 
 export const SICK_SUBTITLE = 'Only the Moodeng team sees this.';
@@ -63,6 +73,20 @@ export const SICK_QUESTIONS: ReadonlyArray<{
    }
 ];
 
+// "What happened?" (George, 2026-12-15): 13 funded loans said only "emergency", "urgent" or "unexpected". One tap.
+export const WHAT_HAPPENED = {
+   title: 'What happened?',
+   options: [
+      { value: 'sick', label: 'Someone is sick or hurt' },
+      { value: 'accident', label: 'An accident, or something broke' },
+      { value: 'death', label: 'A death in the family' },
+      { value: 'income', label: 'I lost work or my pay is late' },
+      { value: 'bill', label: "A bill that can't wait" },
+      { value: 'just_in_case', label: "Nothing yet, it's just in case" },
+      { value: 'other', label: 'Something else' }
+   ]
+} as const;
+
 /** The question's title; "How are you now?" when they are the one who is sick. Pure. */
 export const sickTitle = (key: SickQuestionKey, who: string | null): string =>
    key === 'severity' && who === 'me' ? 'How are you now?' : (SICK_QUESTIONS.find((q) => q.key === key)?.title ?? '');
@@ -94,13 +118,21 @@ export const SICK_FIL: Record<string, string> = {
    'My family': 'Pamilya ko',
    'Insurance or PhilHealth': 'Insurance o PhilHealth',
    'Government or charity': 'Gobyerno o charity',
-   'No one, just me': 'Wala, ako lang'
+   'No one, just me': 'Wala, ako lang',
+   'What happened?': 'Ano ang nangyari?',
+   'Someone is sick or hurt': 'May nagkasakit o nasaktan',
+   'An accident, or something broke': 'Aksidente, o may nasira',
+   'A death in the family': 'May namatay sa pamilya',
+   'I lost work or my pay is late': 'Nawalan ako ng trabaho o late ang sahod',
+   "A bill that can't wait": 'Bayarin na hindi na makapaghintay',
+   "Nothing yet, it's just in case": 'Wala pa, para lang may handa',
+   'Something else': 'Iba pa'
 };
 
 // ── Does the reason mention illness? ──
 // Leans towards asking: a wrong hit costs one tap ("No one is sick"). Bare "ill" is left out ("Ill pay on time").
 export const ILLNESS =
-   /\b(sick(ness)?|illness(es)?|(?:is|am|are|was|got|fell|been|very|seriously|critically|terminally)\s+ill|disease|hospital\w*|ospital|medic(?:al|ine|ines|ation|ations)\w*|meds?|surgery|surgeries|operasyon|dialysis|chemo\w*|cancer|stroke|fever|dengue|pneumonia|injur(?:y|ies|ed)|confine[dm]\w*|check-?\s?ups?|doctors?|clinics?|therapy|prescri\w+|pregnan\w+|gamot|may\s?sakit|nagkasakit)\b/i;
+   /\b(sick(ness)?|illness(es)?|(?:is|am|are|was|got|fell|been|very|seriously|critically|terminally)\s+ill|disease|hospital\w*|ospital|medic(?:al|ine|ines|ation|ations)\w*|meds?|surgery|surgeries|operasyon|dialysis|lab(?:oratory)?\s+(?:tests?|exams?|results?|works?|requests?)|blood\s?(?:works?|tests?|chem\w*|extractions?|transfusions?)|x-?rays?|ultrasounds?|ct\s?scans?|mri|ecg|vaccin\w*|dental|dentists?|maternity|giving\s+birth|(?:pa|ma)nganganak|nanganak|chemo\w*|cancer|stroke|fever|dengue|pneumonia|injur(?:y|ies|ed)|confine[dm]\w*|check-?\s?ups?|doctors?|clinics?|therapy|prescri\w+|pregnan\w+|gamot|may\s?sakit|nagkasakit)\b/i;
 // A hospital that is their school or their job is not illness. Only when the words sit together: "hospital bill for my
 // father, I will repay from my work" is still illness.
 const PLACE = '(?:hospital|ospital|clinics?|doctors?|medical)';
@@ -116,6 +148,19 @@ export const SCHOOL_OR_JOB = new RegExp(
 /** True when the reason is about somebody's health. School or a job in a hospital does not count. Pure. */
 export const mentionsSickness = (reason: string): boolean => ILLNESS.test((reason ?? '').normalize('NFKC').replace(SCHOOL_OR_JOB, ' '));
 
+// ── Is the reason only "emergency"? ──
+// Asked when the reason says emergency / urgent / unexpected and does not say what it is. Illness has its own
+// questions; a named cause (an accident, a typhoon, a funeral, rent) is detail enough. Leans towards asking: one tap.
+const EMERGENCY = /\b(emergenc\w*|urgent\w*|unexpected\w*|unforeseen|biglaan\w*|(?:ka)?gipit\w*)\b/i;
+const NAMED_CAUSE =
+   /\b(accident\w*|aksidente|typhoon|bagyo|flood\w*|baha|fire|sunog|funeral|burial|wake|burol|lamay|died|death|passed\s+away|namatay|repairs?|broken|nasira|sira|stolen|robbed|nanakaw|tuition|rent|evict\w*|laid\s+off|lost\s+my\s+job)\b/i;
+
+/** True when the reason gives "emergency" (or urgent, unexpected) and nothing about what it is. Pure. */
+export const isVagueReason = (reason: string): boolean => {
+   const r = (reason ?? '').normalize('NFKC');
+   return EMERGENCY.test(r) && !NAMED_CAUSE.test(r) && !mentionsSickness(r);
+};
+
 /** Same rule as the server's sickLevel: what matters is the cost still to come. Pure. */
 export const sickLevel = (a: SickAnswers): SickLevel => {
    if (a.who === 'nobody') return 'low';
@@ -130,6 +175,7 @@ export const sickLevel = (a: SickAnswers): SickLevel => {
 /** The next question to ask, or null when they are done ("No one is sick" ends it). Pure. */
 export const nextSickQuestion = (a: Partial<SickAnswers>): SickQuestionKey | null => {
    if (a.who === 'nobody') return null;
+   if (a.what_happened && a.what_happened !== 'sick') return null;
    return SICK_QUESTIONS.find((q) => !a[q.key])?.key ?? null;
 };
 

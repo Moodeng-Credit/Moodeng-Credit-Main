@@ -1,22 +1,51 @@
 import { useState } from 'react';
 
-import { nextSickQuestion, SICK_QUESTIONS, SICK_SUBTITLE, type SickAnswers, type SickQuestionKey, sickTitle } from '@/lib/sickReason';
+import {
+   nextSickQuestion,
+   SICK_QUESTIONS,
+   SICK_SUBTITLE,
+   type SickAnswers,
+   type SickQuestionKey,
+   sickTitle,
+   WHAT_HAPPENED
+} from '@/lib/sickReason';
 import { GhostButton } from '@/views/dashboard/components/connectKit';
 
 // "Someone is sick": up to four one-tap questions, shown when the loan reason mentions illness (see @/lib/sickReason).
 // One question per screen, the tap goes on to the next; "No one is sick" ends it. Nothing is typed.
+// askWhatHappened (the reason is only "emergency"): "What happened?" first; "Someone is sick or hurt" goes on to the
+// four questions, any other answer ends it.
 // Never recorded: ph-no-capture keeps the taps and the card out of PostHog, data-clarity-mask out of Clarity.
 const EMPTY: SickAnswers = { who: '', severity: null, more_costs: null, payer: null };
 
-export default function SickStep({ onDone, onBack }: { onDone: (answers: SickAnswers) => void; onBack: () => void }) {
+type StepKey = SickQuestionKey | 'what_happened';
+
+export default function SickStep({
+   onDone,
+   onBack,
+   askWhatHappened = false
+}: {
+   onDone: (answers: SickAnswers) => void;
+   onBack: () => void;
+   askWhatHappened?: boolean;
+}) {
    const [answers, setAnswers] = useState<SickAnswers>(EMPTY);
-   const [at, setAt] = useState<SickQuestionKey>('who');
+   const [at, setAt] = useState<StepKey>(askWhatHappened ? 'what_happened' : 'who');
    const index = SICK_QUESTIONS.findIndex((q) => q.key === at);
-   const question = SICK_QUESTIONS[index];
-   const title = sickTitle(at, answers.who);
+   const question = at === 'what_happened' ? WHAT_HAPPENED : SICK_QUESTIONS[index];
+   const title = at === 'what_happened' ? WHAT_HAPPENED.title : sickTitle(at, answers.who);
+   const chosen = at === 'what_happened' ? answers.what_happened : answers[at];
 
    const pick = (value: string) => {
-      const next: SickAnswers = at === 'who' && value === 'nobody' ? { ...EMPTY, who: value } : { ...answers, [at]: value };
+      if (at === 'what_happened') {
+         const next: SickAnswers = { ...EMPTY, who: null, what_happened: value };
+         setAnswers(next);
+         if (value === 'sick') setAt('who');
+         else onDone(next);
+         return;
+      }
+      const base = askWhatHappened ? { what_happened: 'sick' } : {};
+      const next: SickAnswers = at === 'who' && value === 'nobody' ? { ...EMPTY, ...base, who: value } : { ...answers, [at]: value };
       setAnswers(next);
       // Went back and changed one: carry on with the question after it, not the first empty one.
       const after = value === 'nobody' ? null : (SICK_QUESTIONS[index + 1]?.key ?? null);
@@ -37,7 +66,7 @@ export default function SickStep({ onDone, onBack }: { onDone: (answers: SickAns
          </div>
          <div aria-label={title} className="flex flex-col gap-1.5" key={at} role="radiogroup">
             {question.options.map((o) => {
-               const on = answers[at] === o.value;
+               const on = chosen === o.value;
                return (
                   <button
                      aria-checked={on}
@@ -56,7 +85,15 @@ export default function SickStep({ onDone, onBack }: { onDone: (answers: SickAns
                );
             })}
          </div>
-         <GhostButton onClick={() => (index === 0 ? onBack() : setAt(SICK_QUESTIONS[index - 1].key))}>Back</GhostButton>
+         <GhostButton
+            onClick={() =>
+               at === 'what_happened' || (index === 0 && !askWhatHappened)
+                  ? onBack()
+                  : setAt(index === 0 ? 'what_happened' : SICK_QUESTIONS[index - 1].key)
+            }
+         >
+            Back
+         </GhostButton>
       </div>
    );
 }
