@@ -1606,8 +1606,9 @@ const keepScanExtras = (first: Payslip, again: Payslip): Payslip => ({
    ...(first.deduction_lines !== undefined && again.deduction_lines === undefined ? { deduction_lines: first.deduction_lines } : {}),
    ...(first.hire_date !== undefined && again.hire_date === undefined ? { hire_date: first.hire_date } : {}),
    ...(first.ytd_gross !== undefined && again.ytd_gross === undefined ? { ytd_gross: first.ytd_gross } : {}),
-   ...(first.pay_date !== undefined && again.pay_date === undefined ? { pay_date: first.pay_date } : {}),
-   ...(first.paid_to !== undefined && again.paid_to === undefined ? { paid_to: first.paid_to } : {})
+   // Null too: the second look asks for the money only, and a pay date or bank it did not copy is not "not printed".
+   ...(first.pay_date !== undefined && again.pay_date == null ? { pay_date: first.pay_date } : {}),
+   ...(first.paid_to !== undefined && again.paid_to == null ? { paid_to: first.paid_to } : {})
 });
 
 /**
