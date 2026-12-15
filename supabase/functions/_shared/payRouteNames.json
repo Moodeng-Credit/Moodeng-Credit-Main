@@ -1,0 +1,4 @@
+{
+   "ok": ["Sample Trading Corp", "ABC Trading", "Juan dela Cruz", "7-Eleven", "BPO One", "SM Store", "The Sample Company Inc", "Agency Uno", "Ñora Reyes", "JTI"],
+   "bad": ["", "ok", "Okay", "OKAY!!", "okay po", "yes", "my company", "the employer", "HR", "wala", "n/a", "aaaa", "123456", "ab", "my boss", "same", "bank", "GCash", "customers", "none.", "---"]
+}

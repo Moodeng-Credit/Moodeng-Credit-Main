@@ -72,7 +72,7 @@ const TOO_LONG = 'document too long to read in one pass';
 // Rough rates for the affordability checks only; close enough to compare sizes.
 // The Gulf currencies and the Hong Kong dollar are pegged: many borrowers work there and are paid in them. A currency
 // that is not here is "not compared": never read as pesos.
-const PER_USD: Record<string, number> = { USD: 1, PHP: 57, IDR: 16300, THB: 33, QAR: 3.64, SAR: 3.75, AED: 3.67, OMR: 0.385, BHD: 0.376, KWD: 0.307, HKD: 7.8 };
+export const PER_USD: Record<string, number> = { USD: 1, PHP: 57, IDR: 16300, THB: 33, QAR: 3.64, SAR: 3.75, AED: 3.67, OMR: 0.385, BHD: 0.376, KWD: 0.307, HKD: 7.8 };
 /** What the borrower types as their income is in one of these, so only these are held against it. */
 const STATED_IN = new Set(['PHP', 'IDR', 'THB']);
 

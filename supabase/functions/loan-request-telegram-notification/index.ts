@@ -12,6 +12,7 @@ import { statementForRequest } from '../_shared/statementTeam.ts'; // HOOK: stat
 import { readSwitches, rememberRequestCard, repeatRequestLines, whyNowFollowUp } from '../_shared/repeatAutoEligibleLoad.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { loadPaydayGap } from '../_shared/paydayGap.ts';
+import { loadPayRouteLines } from '../_shared/payRoute.ts';
 import { tier1RequestNote } from '../_shared/incomeLadder.ts';
 import { buildTelegramLoanRequestMessage } from '../_shared/telegramLoanNotifications.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
@@ -280,7 +281,9 @@ serve(async (req) => {
          await loadHousehold(supabase, loan.borrower_user_id),
          (fundingLinks ?? []).map((l) => l.user_id)
       );
-      const adminMessage = composeAdminMessage(linksNote + tier1RequestNote(tierInfo) + softCapNote, income?.line, [...homeLines, ...autoLines, ...(statement.line ? [statement.line] : [])], message);
+      // 💰 "How do you get paid?": what they said and what their history shows (team copy only). Nothing until they answer.
+      const payLines = await loadPayRouteLines(supabase, loan.borrower_user_id);
+      const adminMessage = composeAdminMessage(linksNote + tier1RequestNote(tierInfo) + softCapNote, income?.line, [...homeLines, ...payLines, ...autoLines, ...(statement.line ? [statement.line] : [])], message);
 
       if (dryRun) {
          return new Response(JSON.stringify({ message, adminMessage, loanUrl }), {

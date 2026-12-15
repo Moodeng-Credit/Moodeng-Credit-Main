@@ -1,6 +1,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { otherAccounts, ownHistory } from './docAccounts.ts';
+import { savePayRouteCheck } from './payRoute.ts';
 import { type Extracted, salaryFlags, slipsOf } from './incomeDocs.ts';
 import { HISTORY_MAX_LINES, mergeTransactions } from './intakeHistory.ts';
 import type { Slip } from './payslipMonth.ts';
@@ -562,7 +563,11 @@ export const refreshPayLanding = async (svc: Svc, userId: string, opts: { dry?: 
          console.warn('pay landing: not worked out, a source did not load', failed);
          return null;
       }
-      let landing = payLandingOf(payslipsOf(reads, slips), historiesOf(reads), manilaDay(checkedAt));
+      const histories = historiesOf(reads);
+      let landing = payLandingOf(payslipsOf(reads, slips), histories, manilaDay(checkedAt));
+      // "How do you get paid?" against the same histories. Before the landing is saved: saving it makes the papers rule
+      // look again (trigger papers_after_landing), and it must find this answer fresh.
+      await savePayRouteCheck(svc, userId, histories, { today: manilaDay(checkedAt), checkedAt, dry: opts.dry });
       // More sends than we read: "not there" may only mean "not in the newest ones". Never ask on that.
       if (capped && landing.status === 'not_landed') {
          landing = { ...landing, status: 'unclear', detail: `${landing.detail} (Only the newest sends were read, so not sure.)` };
