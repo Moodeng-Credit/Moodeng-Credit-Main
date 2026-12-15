@@ -8,6 +8,7 @@ import { makeStatementPdf } from './statementPdf.test-helper.ts';
 for (const [k, v] of Object.entries({ SUPABASE_URL: 'https://stub.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'k', TELEGRAM_API_TOKEN: 't', SENDPULSE_API_KEY: 'sp' })) Deno.env.set(k, v);
 const { chatPasswords, isLocked, openedPdf, openPathOf, openStoredPdfs, withoutPassword } = await import('./lockedPdfs.ts');
 const { askPdfPassword, tryChatPassword } = await import('./lockedPdfChat.ts');
+const { proofPasswordDeps, tryProofPdfPassword } = await import('./proofPdfPassword.ts');
 
 const PW = 'Zq7canary1990';
 const U = '00000000-0000-4000-8000-000000000001';
@@ -174,4 +175,25 @@ Deno.test('files sent before this existed: opened from the chat, the proof link 
    );
    assertEquals(await openStoredPdfs(svc, U), { locked: 2, opened: 2, proofs: [P] });
    assertEquals(await openStoredPdfs(svc, U), { locked: 2, opened: 0, proofs: [] });
+});
+
+Deno.test('typed on the website: the real locked PDF opens with the link alone, read again, the password goes nowhere', async () => {
+   const token = 'b'.repeat(32);
+   const files = { [`proof-requests/${PATH}`]: makeStatementPdf(LINES, PW) };
+   const tables = { users: [person], proof_requests: [{ id: P, user_id: U, status: 'submitted', token }] } as Record<string, Any[]>;
+   const { svc, log } = fake(tables, files);
+   const f = { bucket: 'proof-requests' as const, path: PATH, userId: U, source: 'proof_request' as const, sourceId: P, bytes: files[`proof-requests/${PATH}`] };
+   assertEquals(await openedPdf(svc, f), null);
+   const again: string[] = [];
+   const deps = { ...proofPasswordDeps(svc), reread: (id: string) => void again.push(id) };
+   const go = (password: string, t = token) => tryProofPdfPassword(deps, { token: t, password });
+   assertEquals(await go(PW, 'c'.repeat(32)), { ok: false, error: 'not_waiting' });
+   assertEquals(await go('wrong1234'), { ok: true, opened: false, left: 9 });
+   assertEquals(await go(PW), { ok: true, opened: true });
+   assertEquals(await go(PW), { ok: false, error: 'not_waiting' });
+   assertEquals(again, [P]);
+   assertEquals([tables.locked_pdfs[0].opened_how, tables.locked_pdfs[0].open_path], ['typed', 'tok/wallet/history.open.pdf']);
+   const copy = await openedPdf(svc, f);
+   assert(copy && !isLocked(copy));
+   assert(!log.join('\n').includes(PW) && !log.join('\n').includes('wrong1234'));
 });
