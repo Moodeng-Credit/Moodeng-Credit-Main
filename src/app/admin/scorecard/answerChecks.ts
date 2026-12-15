@@ -605,9 +605,13 @@ const END_FIELD =
    /\b(end date|date end(?:ed)?|employment end|end of (?:employment|contract|service)|last (?:working )?day|separation|resign(?:ed|ation)?|until)\b/i;
 const PERIOD_FIELD = /\b(employ\w*|service|period|tenure|contract|hired?|start\w*)\b/i;
 const STILL_THERE = /\b(present|current|date|now|ongoing|kasalukuyan)\b/i;
+const NO_END = /^\W*$|^(n\/?a|none|not (?:shown|stated|printed|indicated|applicable))\b/i;
+/** "… to December 2022", "was employed": an end is printed, though not as a date we can read. "to present" is none. */
+const SOME_END =
+   /\b(?:to|until|till|through)\s+(?:the\s+)?(?:\d|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)|^\d{4}-\d{2}-\d{2}\s*[-–—]\s*[a-z\d]|\b(?:was|were) (?:formerly |previously )?(?:employed|connected|working)\b|\bformer(?:ly)?\b/i;
 const PERIOD = /(\d{4}-\d{2}-\d{2})\s*(?:to|until|through|[-–—])\s*(\d{4}-\d{2}-\d{2})/i;
 
-type Start = { date: string; end: string | null; paper: string; coe: boolean; employer: string | null; at: number };
+type Start = { date: string; end: string | null; someEnd: boolean; paper: string; coe: boolean; employer: string | null; at: number };
 /** A start date on a paper, the last day it prints, and whose it is. */
 function startOn(d: CheckDoc, today: string): Start | null {
    const papers = payPapersOf(d.metrics).filter((p) => p.name_matches && START_PAPER[p.kind]);
@@ -616,7 +620,11 @@ function startOn(d: CheckDoc, today: string): Start | null {
    const e = d.extracted as Parameters<typeof hireDateOf>[0];
    const fields = list(obj(d.extracted).fields)
       .map(obj)
-      .map((f) => ({ head: `${f.key ?? ''} ${f.label ?? ''}`.replace(/_/g, ' '), value: str(f.value) ?? '' }));
+      .map((f) => ({
+         head: `${f.key ?? ''} ${f.label ?? ''}`.replace(/_/g, ' '),
+         value: str(f.value) ?? '',
+         printed: str(f.source_text) ?? ''
+      }));
    const periods = fields.flatMap((f) => {
       const m = PERIOD_FIELD.test(f.head) ? PERIOD.exec(f.value) : null;
       return m && dayOf(m[1]) && dayOf(m[2]) ? [{ from: m[1], to: m[2] }] : [];
@@ -625,11 +633,18 @@ function startOn(d: CheckDoc, today: string): Start | null {
    if (!date) return null;
    const ends = fields.flatMap((f) => (END_FIELD.test(f.head) && !STILL_THERE.test(f.value) ? [dayOf(f.value)] : []));
    const end = ends.find(Boolean) ?? periods[0]?.to ?? null;
+   const someEnd = fields.some((f) =>
+      END_FIELD.test(f.head)
+         ? !NO_END.test(f.value) && !STILL_THERE.test(f.value) && !dayOf(f.value)
+         : PERIOD_FIELD.test(f.head) &&
+           [f.value, f.printed].some((t) => SOME_END.test(t) && !/\bto (?:the )?(?:present|date|now)\b/i.test(t))
+   );
    // "Start date of contract" on a certificate is the term's first day, as on a contract.
    const term = fields.some((f) => /\bcontract\b/i.test(f.head) && f.value.startsWith(date));
    return {
       date,
       end,
+      someEnd: someEnd && !end,
       paper: START_PAPER[paper.kind] as string,
       coe: paper.kind === 'coe' && !term,
       employer: paper.employer,
@@ -652,7 +667,7 @@ function printedStart(input: JobInput, today: string): Start | null {
    if (found.length) return found[0];
    const row = input.paperRow ?? null;
    const date = row && str(row.doc_type) === 'other' ? dayOf(row.date) : null;
-   return date && date <= today ? { date, end: null, paper: 'their paper', coe: false, employer: null, at: 0 } : null;
+   return date && date <= today ? { date, end: null, someEnd: false, paper: 'their paper', coe: false, employer: null, at: 0 } : null;
 }
 
 /**
@@ -696,6 +711,7 @@ export function jobCheck(input: JobInput): AnswerCheck | null {
       const since = `${name} says since ${monthText(start.date)}`;
       const grey = (why: string): AnswerCheck => ({ mark: 'said', text: `${says} · ${why}` });
       if (start.end && start.end < today) return grey(`${name} says ${monthText(start.date)} to ${monthText(start.end)}, so it has ended`);
+      if (start.someEnd) return grey(`${since}, and may have ended: look at the paper`);
       if (start.employer && pay && !sameParty(start.employer, pay.employer))
          return grey(`${since}, but the newest payslip is from ${pay.employer}`);
       if (start.date > answered) return grey(`${since}, after they answered`);

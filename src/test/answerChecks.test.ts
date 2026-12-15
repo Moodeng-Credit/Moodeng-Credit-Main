@@ -518,6 +518,25 @@ describe('time in the job', () => {
       expect(old([hired('2019-01-07 to 2022-12-31', 'Employment period')])).toEqual({ mark: 'said', text });
       for (const value of ['present', 'Up to the present', 'current'])
          expect(old([hired('2019-01-07'), hired(value, 'End date')])).toMatchObject({ mark: 'proven' });
+      // an end we cannot read as a date is still an end: look at the paper
+      const unsure = {
+         mark: 'said',
+         text: 'Says over a year · COE from Old Co says since Jan 2019, and may have ended: look at the paper'
+      };
+      const printed = (source_text: string) => old([{ ...hired('2019-01-07'), source_text } as Field]);
+      expect(old([hired('2019-01-07'), hired('Dec 2022', 'End date')])).toEqual(unsure);
+      expect(old([hired('2019-01-07 to Dec 2022')])).toEqual(unsure);
+      expect(printed('was employed with us from January 7, 2019 to December 31, 2022')).toEqual(unsure);
+      expect(printed('This certifies that she was employed as a cashier')).toEqual(unsure);
+      for (const text of [
+         'has been employed since January 7, 2019 to present',
+         'employed from January 7, 2019 up to the present',
+         'Date hired: 01/07/2019'
+      ])
+         expect(printed(text), text).toMatchObject({ mark: 'proven' });
+      expect(old([hired('2019-01-07'), hired('N/A', 'End date')])).toMatchObject({ mark: 'proven' });
+      // nothing on the paper says it ended: the employer's name is in the mark for the team to judge
+      expect(old([hired('2019-01-01')])).toEqual({ mark: 'proven', text: 'Proven: COE from Old Co says since Jan 2019' });
    });
    it('a COE from another employer than the newest payslip is grey', () => {
       expect(job({ docs: [coe('2019-01-07', {}, { employer: 'Old Company' }), slip('Southwind Trading', '2026-11-30')] })).toEqual({
