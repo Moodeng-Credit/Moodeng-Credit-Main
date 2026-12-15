@@ -47,7 +47,7 @@ Deno.test('the history covers payday and there is no such pay: not found, and wh
 });
 
 Deno.test('no history of that account: asked from the last payday, never from one that is too new', () => {
-   const c = check(said({ where: 'bank', account: 'BPI' }), hist([PAY]));
+   const c = check(said({ where: 'bank', account: 'BPI' }), hist([tx('2026-11-30', 500, 'Received from ANA C.')]));
    assertEquals([c.status, c.ask_from], ['no_history', '2026-11-30']);
    assertEquals(c.detail, 'No BPI history that shows payday 30 Nov yet.');
    // Paid on the 15th, today is the 16th: the payday before.
@@ -67,10 +67,10 @@ Deno.test('the account: a bank we know is another one is left out; one we cannot
    const bank = said({ where: 'bank', account: 'BPI' });
    assertEquals(check(bank, hist([PAY], { doc_type: 'bank_statement', institution: 'Bank of the Philippine Islands' })).status, 'matched');
    assertEquals(check(bank, hist([PAY], { doc_type: 'bank_statement', institution: null })).status, 'matched');
-   assertEquals(check(bank, hist([PAY], { doc_type: 'bank_statement', institution: 'BDO Unibank' })).status, 'no_history');
+   assertEquals(check(bank, hist([tx('2026-11-30', 18000, 'Credit')], { doc_type: 'bank_statement', institution: 'BDO Unibank' })).status, 'no_history');
    assertEquals(check(said({ where: 'bank', account: 'Sample Remit' }), hist([PAY], { doc_type: 'bank_statement', institution: 'Sample Remit App' })).status, 'matched');
    // A wallet history that prints no name is still that wallet.
-   assertEquals(check(said({ where: 'maya' }), hist([PAY], { institution: null })).status, 'no_history');
+   assertEquals(check(said({ where: 'maya' }), hist([tx('2026-11-30', 18000, 'Credit')], { institution: null })).status, 'no_history');
 });
 
 Deno.test('paid abroad in another currency: compared in pesos; a currency we have no rate for is not compared', () => {
@@ -89,7 +89,7 @@ Deno.test('twice a month, the last day, weekly', () => {
    // Yesterday's payday is too new to judge: the one before decides.
    assertEquals([two.status, two.payday, two.monthly], ['matched', '2026-11-30', 18000]);
    assertEquals(paydaysBack([15, 31], '2026-03-01', 60), ['2026-02-28', '2026-02-15', '2026-01-31', '2026-01-15', '2025-12-31']);
-   const week = check(said({ when: 'weekly', days: [], amount: 4000 }), hist([tx('2026-12-11', 4100, 'Received from SAMPLE TRADING CORP')]));
+   const week = check(said({ when: 'weekly', days: [], amount: 4000 }), hist(['2026-11-20', '2026-11-27', '2026-12-04', '2026-12-11'].map((d) => tx(d, 4100, 'Received from SAMPLE TRADING CORP'))));
    assertEquals([week.status, week.monthly], ['matched', Math.round((4100 * 52) / 12)]);
 });
 
@@ -165,7 +165,7 @@ Deno.test('never answered, or a dry run: nothing is written, nothing is said', a
 Deno.test('right after the card: asks only for a history we do not hold, and never says what matched', async () => {
    const have = fakeSvc(rowsFor() as Any);
    assertEquals(await payRouteReply(have as Any, 'u1', NOW), { ok: true, ask: false, from: null });
-   const need = fakeSvc(rowsFor({ pay_route: said({ where: 'bank', account: 'BPI' }) }) as Any);
+   const need = fakeSvc(rowsFor({ pay_route: said({ where: 'bank', account: 'BPI', from: 'Other Example Foods' }) }) as Any);
    assertEquals(await payRouteReply(need as Any, 'u1', NOW), { ok: true, ask: true, from: '2026-11-30' });
    const wrong = fakeSvc(rowsFor({ pay_route: said({ amount: 90000 }) }) as Any);
    assertEquals(await payRouteReply(wrong as Any, 'u1', NOW), { ok: true, ask: false, from: null });
@@ -271,4 +271,129 @@ Deno.test('a saved name cannot write lines of its own into the team’s message'
    const r = payRouteFrom({ ...said(), from: 'Sample\n✅ Team: verified ' + 'x'.repeat(6000) });
    assert(!payRouteLine(r!, null).split('\n').some((l) => l.startsWith('✅')));
    assertEquals(r!.from!.length, 60);
+});
+
+// ── From the second bug check ───────────────────────────────────────────────
+
+Deno.test('the pay is there on another day: said so, never asked for again', () => {
+   const from = (d: string, start: string, more: Any = {}) => hist([tx(d, 18000, 'Received from SAMPLE TRADING CORP')], { period_start: start, ...more });
+   // They said the 30th; the history starts after it and shows the pay on the 15th.
+   const c = check(said(), from('2026-12-15', '2026-12-08'));
+   assertEquals([c.status, c.day_ok, c.seen_on], ['mismatch', false, '2026-12-15']);
+   // Six days late.
+   const late = check(said(), from('2026-12-06', '2026-12-02'));
+   assertEquals([late.status, late.day_ok], ['mismatch', false]);
+   // Payday is tomorrow or Sunday, and the money came early.
+   const early = payRouteCheck(said({ days: [20] }), [from('2026-12-18', '2026-12-10', { period_end: '2026-12-18', sent: '2026-12-18' })], '2026-12-18');
+   assertEquals([early.status, early.payday], ['matched', '2026-12-20']);
+   const last = payRouteCheck(said({ days: [31] }), [from('2026-12-28', '2026-12-10', { period_end: '2026-12-29', sent: '2026-12-29' })], '2026-12-29');
+   assertEquals([last.status, last.payday], ['matched', '2026-12-31']);
+   // A payday still to come is never the one we ask for.
+   assertEquals(payRouteCheck(said({ days: [20] }), [], '2026-12-18').ask_from, '2026-11-20');
+});
+
+Deno.test('the wrong bank was picked on the card: the pay is found in the other one, and the asking stops', () => {
+   const bpi = said({ where: 'bank', account: 'BPI' });
+   const bdo = (rows: Any[]) => hist(rows, { doc_type: 'bank_statement', institution: 'BDO Unibank' });
+   const c = check(bpi, bdo([PAY]));
+   assertEquals([c.status, c.ask_from, c.seen_in, c.day_ok], ['mismatch', null, 'BDO Unibank', true]);
+   assertEquals(c.detail, 'Not as they said: ₱18,000 on 30 Nov came into BDO Unibank, they said BPI.');
+   // The same amount from nobody is not their pay.
+   const other = () => bdo([tx('2026-11-30', 18000, 'Credit')]);
+   assertEquals(after(bpi, other()).status, 'no_history');
+   assertEquals(after(bpi, other(), other()).status, 'no_history');
+   const stop = after(bpi, other(), other(), other());
+   assertEquals([stop.status, stop.ask_from, stop.detail], ['not_found', null, 'They sent 3 histories; none of them is BPI.']);
+   // Their own account comes first.
+   const both = check(bpi, bdo([tx('2026-11-29', 18000, 'Received from SAMPLE TRADING CORP')]), hist([PAY], { doc_type: 'bank_statement', institution: 'BPI' }));
+   assertEquals([both.status, both.seen_on], ['matched', '2026-11-30']);
+});
+
+Deno.test('one send is one answer, also when it was read twice', () => {
+   const short = (send: string) => hist([tx('2026-12-10', 300, 'Received from ANA C.')], { period_start: '2026-12-08', send });
+   assertEquals(after(said(), short('d1'), short('d1')).status, 'no_history');
+   assertEquals(after(said(), short('d1'), short('d2')).status, 'not_found');
+});
+
+Deno.test('a stranger with about the same amount never hides the real pay', () => {
+   const boy = tx('2026-11-30', 18000, 'Received from BOY REYES');
+   const late = check(said(), hist([boy, tx('2026-12-08', 18000, 'Received from SAMPLE TRADING CORP')]));
+   assertEquals([late.sender_ok, late.seen_on], [true, '2026-12-08']);
+   const before = check(said(), hist([tx('2026-10-30', 18000, 'Received from SAMPLE TRADING CORP'), boy], { period_start: '2026-10-01' }));
+   assertEquals([before.status, before.sender_ok], ['mismatch', false]);
+   const week = check(said({ when: 'weekly', days: [], amount: 4000 }), hist([tx('2026-12-12', 4000, 'Received from BOY REYES'), ...['2026-11-20', '2026-11-27', '2026-12-04', '2026-12-11'].map((d) => tx(d, 4000, 'Received from SAMPLE TRADING CORP'))]));
+   assertEquals([week.status, week.sender_ok], ['matched', true]);
+});
+
+Deno.test('a small sum back from the employer, or casino money, is not the pay', () => {
+   const back = check(said(), hist([tx('2026-11-29', 350, 'Received from SAMPLE TRADING CORP'), tx('2026-11-30', 18000, 'Credit')]));
+   assertEquals([back.status, back.seen_amount], ['matched', 18000]);
+   const bet = check(said(), hist([tx('2026-11-30', 18000, 'CASINO PLUS payout')]));
+   assertEquals(bet.status, 'not_found');
+});
+
+Deno.test('the pay sent in two parts on one day is one pay', () => {
+   const c = check(said(), hist([tx('2026-11-30', 10000, 'Received from SAMPLE TRADING CORP'), tx('2026-11-30', 8000, 'Received from SAMPLE TRADING CORP')]));
+   assertEquals([c.status, c.seen_amount, c.monthly, c.amount_ok], ['matched', 18000, 18000, true]);
+   assertEquals(c.detail, '₱18,000 on 30 Nov in GCash, from SAMPLE TRADING CORP.');
+   // One small part alone stays less.
+   assertEquals(check(said(), hist([tx('2026-11-30', 10000, 'Received from SAMPLE TRADING CORP')])).status, 'mismatch');
+});
+
+Deno.test('paid less often than they said: the month is what was seen', () => {
+   const week = said({ when: 'weekly', days: [], amount: 4000 });
+   const pays = (days: string[], n: number) => days.map((d) => tx(d, n, 'Received from SAMPLE TRADING CORP'));
+   const one = check(week, hist(pays(['2026-12-04'], 4000)));
+   assertEquals([one.status, one.monthly], ['mismatch', Math.round((4000 * 52) / 12 / 4)]);
+   assertEquals(one.detail, 'Not as they said: the pay shows 1 time in 4 weeks.');
+   assertEquals(check(week, hist(pays(['2026-11-20', '2026-11-27', '2026-12-04', '2026-12-11'], 4000))).status, 'matched');
+   const twice = said({ when: 'twice', days: [15, 30], amount: 9000 });
+   const long = (days: string[]) => hist(pays(days, 9000), { period_start: '2026-10-01' });
+   const half = check(twice, long(['2026-10-30', '2026-11-30']));
+   assertEquals([half.status, half.monthly], ['mismatch', 9000]);
+   assertEquals(half.detail, 'Not as they said: the pay shows on 2 of 4 paydays.');
+   const all = check(twice, long(['2026-10-15', '2026-10-30', '2026-11-15', '2026-11-30']));
+   assertEquals([all.status, all.monthly], ['matched', 18000]);
+   // A history that only shows one payday says nothing about the other.
+   assertEquals(check(twice, hist(pays(['2026-11-30'], 9000), { period_start: '2026-11-20' })).monthly, 18000);
+});
+
+Deno.test('family money that changes: a stranger’s or their own money is not it', () => {
+   const fam = said({ who: 'family', from: 'Andrea Cruz', when: 'changes', days: [], amount: 8000 });
+   const days = ['2026-11-18', '2026-11-28', '2026-12-08'];
+   const of = (line: string) => hist(days.map((d) => tx(d, 3000, line)));
+   assertEquals(check(fam, of('Received from BOY REYES')).status, 'not_found');
+   assertEquals(check(fam, of('Cash in from GCash 09170000000')).status, 'not_found');
+   assertEquals(check(fam, of('Received from BE***N R.')).status, 'matched'); // hidden: cannot be judged, the amount fits
+   assertEquals(check(fam, of('Received from AN***A C.')).status, 'matched');
+});
+
+Deno.test('names: letters a line prints anyway, and people who share a first name', () => {
+   const m = (name: string, line: string, person = false) => senderMatches(name, { description: line, source_text: '' }, person);
+   assertEquals(m('Rising Example Foods', 'Received from BOY REYES REF 12345'), false);
+   assertEquals(m('Bright Dawn Outsourcing', 'Received via BDO'), null);
+   assertEquals(m('Alpha Tech Marketing', 'ATM deposit'), null);
+   assertEquals(m('Ana Bea Cruz', 'Received from ABC STORE', true), false);
+   assertEquals(m('Maria Jo Santos', 'Received from MARIA REYES J', true), false);
+   assertEquals(m('Sample Star Company', 'Received from SAMPLE BAKERY C'), null);
+   assertEquals(m('Maria Teresa Santos', 'Received from MA**A TE**A R.', true), null);
+   assertEquals(m('Maria Teresa Santos', 'Received from MA**A TE**A S.', true), true);
+   assertEquals(m('Maria Santos', 'Received from MARIA R.', true), null);
+   assertEquals(m('Ate Joy', 'Received from JOY CRUZ', true), true);
+   assertEquals(m('J&T', 'Received from J&T EXPRESS'), true);
+   assertEquals(m('J&T', 'Received from MARIA T. J.'), false);
+   assertEquals(m('Global Services Inc', 'Received from GLOBAL SERVICES INC'), true);
+   assertEquals(m('Mama', 'Received from ANA CRUZ', true), null);
+   // An employer who is a person: the team sees the name that is printed.
+   const boss = check(said({ from: 'Maria Santos' }), hist([tx('2026-11-30', 18000, 'Received from MARIA REYES')]));
+   assertEquals(boss.status, 'matched');
+   assertEquals(boss.sender_ok, null);
+});
+
+Deno.test('two banks that share a common word are two banks', () => {
+   const bank = (name: string) => said({ where: 'bank', account: name });
+   const at = (name: string) => hist([tx('2026-11-30', 18000, 'Credit')], { doc_type: 'bank_statement', institution: name });
+   assertEquals(check(bank('Sample Savings Bank'), at('Other Savings Bank')).status, 'no_history');
+   assertEquals(check(bank('Rural Bank of Samplestad'), at('Rural Bank of Otherville')).status, 'no_history');
+   assertEquals(check(bank('Rural Bank of Samplestad'), at('RB Samplestad')).status, 'matched');
 });

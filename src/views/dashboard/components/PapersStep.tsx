@@ -312,7 +312,10 @@ function PaperRow({
                      )}
                   </p>
                ) : (
-                  <p className="text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">{paperText(paper.hint, language)}</p>
+                  // The pay line can name their bank: never in a recording.
+                  <p className={`text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc] ${paper.id === 'papers_pay_lands' ? 'ph-no-capture' : ''}`}>
+                     {paperText(paper.hint, language)}
+                  </p>
                )}
                {note?.kind === 'error' ? <p className="mt-1 text-[14px] font-semibold text-[#c0392b]">{note.text}</p> : null}
             </div>

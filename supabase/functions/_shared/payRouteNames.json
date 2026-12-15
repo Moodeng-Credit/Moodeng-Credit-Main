@@ -1,4 +1,4 @@
 {
-   "ok": ["Sample Trading Corp", "ABC Trading", "Juan dela Cruz", "7-Eleven", "BPO One", "SM Store", "The Sample Company Inc", "Agency Uno", "Ñora Reyes", "JTI", "SM", "HP", "3M", "J&T", "S&R", "Jo", "Jenny Ko", "Our Lady Clinic"],
-   "bad": ["", "ok", "Okay", "OKAY!!", "okay po", "yes", "my company", "the employer", "HR", "wala", "n/a", "aaaa", "123456", "ab", "my boss", "same", "bank", "GCash", "customers", "none.", "---", "kumpanya ko", "amo ko", "company ko", "our company", "okay lang", "wala naman", "hindi ko alam", "don't know", "don’t know", "k", "7"]
+   "ok": ["Sample Trading Corp", "ABC Trading", "Juan dela Cruz", "7-Eleven", "BPO One", "SM Store", "The Sample Company Inc", "Agency Uno", "Ñora Reyes", "JTI", "SM", "HP", "3M", "J&T", "S&R", "Jo", "Jenny Ko", "Our Lady Clinic", "Ate Joy", "Mama Sita", "Papa Johns", "Tito Cruz", "Son Kim"],
+   "bad": ["", "ok", "Okay", "OKAY!!", "okay po", "yes", "my company", "the employer", "HR", "wala", "n/a", "aaaa", "123456", "ab", "my boss", "same", "bank", "GCash", "customers", "none.", "---", "kumpanya ko", "amo ko", "company ko", "our company", "okay lang", "wala naman", "hindi ko alam", "don't know", "don’t know", "k", "7", "My mother", "Mama", "Nanay ko", "Asawa ko", "husband", "my sister", "Tita", "kapatid ko", "my mother in law"]
 }

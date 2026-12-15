@@ -54,7 +54,7 @@ export function HouseholdBlock({ household: h }: { household: HouseholdBudget })
                </li>
             ) : null}
             {h.route ? (
-               <li data-testid="household-route">
+               <li className="ph-no-capture" data-testid="household-route">
                   <span className="font-black">How they get paid</span> <span className="text-[#cfc6dd]">{h.route.said}</span>
                   <span className={`mt-0.5 block ${ROUTE_TONE[h.route.tone]}`}>{h.route.seen}</span>
                </li>

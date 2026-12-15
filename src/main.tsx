@@ -52,7 +52,7 @@ const SENSITIVE_HEADERS = new Set([
 ]);
 
 // JSON body keys whose values are secrets/PII — redact wherever they appear.
-const SENSITIVE_BODY_KEY = /(password|token|secret|api[-_]?key|refresh_token|access_token|otp|code|private[-_]?key|seed|mnemonic|ssn|email|phone)/i;
+const SENSITIVE_BODY_KEY = /(password|token|secret|api[-_]?key|refresh_token|access_token|otp|code|private[-_]?key|seed|mnemonic|ssn|email|phone|pay_route)/i;
 
 // URL fragments for endpoints whose bodies are all-credential — drop the body wholesale.
 const CREDENTIAL_URL = /\/auth\/v1\/(token|signup|verify|recover|otp|user)|\/functions\/v1\/(withdraw|repay|lend|fund)/i;

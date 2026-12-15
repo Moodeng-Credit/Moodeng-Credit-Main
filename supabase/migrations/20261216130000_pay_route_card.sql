@@ -75,7 +75,9 @@ as $$
                                'me','my','mine','our','ours','self','myself','ako','ko','akin','amin','atin','namin','natin','sarili','the','ang','sa','ng','same','test','testing','asdf','abc','xxx','name',
                                'company','companies','kumpanya','employer','employers','employee','boss','amo','manager','owner','hr','work','job','trabaho','office','opisina','agency',
                                'salary','sahod','sweldo','payroll','pay','cash','bank','bangko','gcash','maya','paymaya','money','pera',
-                               'family','pamilya','customer','customers','client','clients','other','others','iba','unknown','secret','private','idk','dont','don','t','know'])))
+                               'family','pamilya','customer','customers','client','clients','other','others','iba','unknown','secret','private','idk','dont','don','t','know',
+                               'mother','mom','mommy','mama','mum','nanay','inay','ina','father','dad','daddy','papa','tatay','itay','ama','parent','parents','magulang','brother','sister','bro','sis','kuya','ate','kapatid','husband','wife','asawa','hubby','misis','mister',
+                               'partner','spouse','boyfriend','girlfriend','bf','gf','jowa','son','daughter','anak','child','children','aunt','auntie','tita','uncle','tito','cousin','pinsan','lola','lolo','grandmother','grandfather','grandma','grandpa','relative','relatives','kamag','friend','kaibigan','in','law'])))
   from n;
 $$;
 revoke all on function app_private.pay_route_name_ok(text) from public, anon, authenticated;
