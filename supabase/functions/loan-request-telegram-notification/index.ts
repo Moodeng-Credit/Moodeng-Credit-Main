@@ -12,7 +12,7 @@ import { statementForRequest } from '../_shared/statementTeam.ts'; // HOOK: stat
 import { readSwitches, rememberRequestCard, repeatRequestLines, whyNowFollowUp } from '../_shared/repeatAutoEligibleLoad.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { loadPaydayGap } from '../_shared/paydayGap.ts';
-import { loadPayRouteLines } from '../_shared/payRoute.ts';
+import { loadPayRouteLines } from '../_shared/payRouteLine.ts';
 import { tier1RequestNote } from '../_shared/incomeLadder.ts';
 import { buildTelegramLoanRequestMessage } from '../_shared/telegramLoanNotifications.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';

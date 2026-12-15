@@ -4,7 +4,8 @@ import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.t
 
 import { fakeSvc } from './fakeSvc.test-helper.ts';
 import { refreshPayLanding } from './payLanding.ts';
-import { loadPayRouteLines, paydaysBack, type PayRoute, payRouteCheck, payRouteFrom, payRouteLine, payRouteReply, payRouteSaid, senderMatches } from './payRoute.ts';
+import { paydaysBack, payRouteCheck, payRouteReply, senderMatches } from './payRoute.ts';
+import { loadPayRouteLines, type PayRoute, payRouteFrom, payRouteLine, payRouteSaid } from './payRouteLine.ts';
 
 // deno-lint-ignore no-explicit-any
 type Any = any;

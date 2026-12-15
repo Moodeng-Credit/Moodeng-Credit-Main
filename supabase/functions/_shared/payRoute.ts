@@ -10,49 +10,16 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { computeMetrics, type Extracted, type ExtractedTransaction, notIncomeRows, PER_USD } from './incomeDocs.ts';
-import { bankOf, coversPayday, type HistoryDoc, isOtherBank, refreshPayLanding } from './payLanding.ts';
+import { bankOf, coversPayday, type HistoryDoc, refreshPayLanding } from './payLanding.ts';
 import { matchGambling } from './intakeInterviewSignals.ts';
+import { num, type PayRoute, type PayRouteCheck, payRouteFrom, where } from './payRouteLine.ts';
 import { isCashIn, senderOf } from './scanFacts.ts';
-
-export type PayRoute = {
-   where: 'gcash' | 'maya' | 'bank' | 'cash';
-   /** The bank or app by name when where = bank. */
-   account: string | null;
-   when: 'once' | 'twice' | 'weekly' | 'changes';
-   /** Days of the month; 31 = the last day. Empty for weekly and changes. */
-   days: number[];
-   /** Pesos each time they are paid; for "changes", in a normal month. */
-   amount: number;
-   who: 'employer' | 'customers' | 'family';
-   from: string | null;
-};
-export type PayRouteCheck = {
-   status: 'matched' | 'mismatch' | 'not_found' | 'no_history' | 'cash';
-   /** The payday that was looked at. */
-   payday: string | null;
-   /** no_history: the first day the history must show. */
-   ask_from: string | null;
-   /** The pay that was seen, as printed. */
-   seen_amount: number | null;
-   seen_currency: string | null;
-   seen_on: string | null;
-   seen_sender: string | null;
-   seen_in: string | null;
-   /** The pay seen, in pesos a month (for what is left after bills). */
-   monthly: number | null;
-   day_ok: boolean | null;
-   amount_ok: boolean | null;
-   /** null = the history does not say who sent it. */
-   sender_ok: boolean | null;
-   detail: string;
-};
 
 const DAY = 86_400_000;
 const ISO = /^\d{4}-\d{2}-\d{2}/;
 const ms = (day: string) => Date.parse(`${day}T00:00:00Z`);
 const addDays = (day: string, n: number) => new Date(ms(day) + n * DAY).toISOString().slice(0, 10);
 const dayOf = (v: string | null | undefined) => (v && ISO.test(v) ? v.slice(0, 10) : null);
-const num = (n: number) => Math.round(n).toLocaleString('en-US');
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dayMonth = (day: string) => `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
 
@@ -173,7 +140,6 @@ const moneyIn = (h: HistoryDoc): Row[] => {
       return t.amount > 0 && day && !not.has(`T${i + 1}`) ? [{ t, h, day, php: phpOf(t.amount, h.currency) }] : [];
    });
 };
-const where = (r: PayRoute) => (r.where === 'gcash' ? 'GCash' : r.where === 'maya' ? 'Maya' : r.where === 'bank' ? (r.account ?? 'their bank') : 'cash');
 const printed = (r: Row) => `${(r.h.currency ?? 'PHP').toUpperCase() === 'PHP' ? '₱' : `${r.h.currency} `}${num(r.t.amount)}`;
 const perMonth: Record<PayRoute['when'], number> = { once: 1, twice: 2, weekly: 52 / 12, changes: 1 };
 
@@ -201,14 +167,6 @@ const ENOUGH_ASKED = 2;
 /** The same for histories of any account: they may have picked the wrong bank on the card, which does not come back. */
 const ENOUGH_SENT = 3;
 const sendsIn = (list: HistoryDoc[]) => new Set(list.map((h, i) => h.send ?? h.sent_at ?? `#${i}`)).size;
-
-/** What they said, in one line for the team. Pure. */
-export const payRouteSaid = (r: PayRoute): string => {
-   const ord = (d: number) => (d === 31 ? 'the last day' : `the ${d}${d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th'}`);
-   const when = r.when === 'weekly' ? 'every week' : r.when === 'changes' ? 'a month, days change' : `on ${r.days.map(ord).join(' and ')}`;
-   const who = r.who === 'customers' ? 'from customers' : `from ${r.from}${r.who === 'family' ? ' (family)' : ''}`;
-   return `₱${num(r.amount)} ${when}, ${who}, into ${where(r)}`;
-};
 
 const NONE = { payday: null, ask_from: null, seen_amount: null, seen_currency: null, seen_on: null, seen_sender: null, seen_in: null, monthly: null, day_ok: null, amount_ok: null, sender_ok: null };
 type Judged = { x: Row; sender: boolean | null; amount: boolean | null; own: boolean; worth: number; isPay: boolean; weak: boolean; off: number };
@@ -447,18 +405,6 @@ export const payRouteCheck = (r: PayRoute, histories: HistoryDoc[], today: strin
    };
 };
 
-/** A saved answer, or null when it is missing or not one. Pure. */
-export const payRouteFrom = (v: unknown): PayRoute | null => {
-   const o = v && typeof v === 'object' && !Array.isArray(v) ? (v as Partial<PayRoute>) : null;
-   if (!o || !['gcash', 'maya', 'bank', 'cash'].includes(o.where as string) || !['once', 'twice', 'weekly', 'changes'].includes(o.when as string)) return null;
-   if (!['employer', 'customers', 'family'].includes(o.who as string) || !Number.isFinite(o.amount) || (o.amount as number) <= 0 || !Array.isArray(o.days)) return null;
-   const days = o.days.filter((d) => Number.isInteger(d) && d >= 1 && d <= 31);
-   if ((o.when === 'once' && days.length !== 1) || (o.when === 'twice' && days.length !== 2)) return null;
-   // One line each, as short as the card allows: these go into a team message.
-   const line = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '') || null;
-   return { where: o.where!, account: line(o.account, 40), when: o.when!, days, amount: o.amount!, who: o.who!, from: line(o.from, 60) };
-};
-
 type Svc = Pick<SupabaseClient, 'from'>;
 /** Work it out from these histories and save it, when they answered the card. Never throws. */
 export const savePayRouteCheck = async (svc: Svc, userId: string, histories: HistoryDoc[], o: { today: string; checkedAt: string; dry?: boolean }): Promise<PayRouteCheck | null> => {
@@ -504,29 +450,5 @@ export const payRouteReply = async (svc: Svc, userId: string, now = Date.now()):
    } catch (err) {
       console.warn('pay route reply failed', err instanceof Error ? err.message : String(err));
       return no;
-   }
-};
-
-const ICON: Record<PayRouteCheck['status'], string> = { matched: '✅', mismatch: '⚠️', not_found: '⚠️', no_history: '❔', cash: '💵' };
-/** The team's line on a loan request: what they said, and what their history shows. Pure. */
-export const payRouteLine = (route: PayRoute, check: Pick<PayRouteCheck, 'status' | 'detail'> | null): string =>
-   `💰 Pay: ${payRouteSaid(route)}\n${check ? `${ICON[check.status]} ${check.detail}` : '❔ Not checked against a history yet.'}`;
-
-/** The same, loaded for one person. Nothing when they never answered, or on any failure. */
-export const loadPayRouteLines = async (svc: Svc, userId: string | null | undefined): Promise<string[]> => {
-   if (!userId) return [];
-   try {
-      const [u, c] = await Promise.all([
-         svc.from('users').select('pay_route, pay_route_at').eq('id', userId).maybeSingle(),
-         svc.from('pay_route_checks').select('status, detail, route_at').eq('user_id', userId).maybeSingle()
-      ]);
-      const user = u.error ? null : (u.data as { pay_route?: unknown; pay_route_at?: string | null } | null);
-      const route = payRouteFrom(user?.pay_route);
-      const check = c.error ? null : (c.data as (Pick<PayRouteCheck, 'status' | 'detail'> & { route_at: string | null }) | null);
-      // A check of an older answer says nothing about this one.
-      const fresh = check && Date.parse(check.route_at ?? '') === Date.parse(user?.pay_route_at ?? '') ? check : null;
-      return route ? [payRouteLine(route, fresh)] : [];
-   } catch {
-      return [];
    }
 };
