@@ -157,8 +157,9 @@ function RequestCard({
                ) : null}
                {notRead ? (
                   <p className="mt-2 rounded-xl bg-amber-400/15 p-2.5 text-sm font-bold text-amber-200">
-                     ⚠️ The AI hasn’t read {r.ai_read ? 'the newest papers' : 'these papers'}. Open them and check by hand. Our system tries again every
-                     morning at 8:00.
+                     ⚠️ The AI hasn’t read {r.ai_read ? 'the newest papers' : 'these papers'}. Open them and check by hand.
+                     {/* The daily re-read (checkRefresh.ts) stops after 21 days. */}
+                     {Date.now() - Date.parse(r.submitted_at ?? '') < 21 * 86_400_000 ? ' Our system keeps trying, two a morning.' : ''}
                   </p>
                ) : null}
                {r.ai_read?.lines?.length ? (

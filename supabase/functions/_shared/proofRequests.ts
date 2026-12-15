@@ -238,7 +238,7 @@ export const recheckProof = async (supabase: SupabaseClient, id: string, opts: {
    );
    if (!read) return { ok: false, error: 'the AI could not read it' };
    if (!opts.dry) {
-      // A read without our sums never replaces one that had them.
+      // A read without any of our sums never replaces one that had some.
       const before = row.ai_read as { at?: string; unchecked?: boolean } | null;
       const current = !!before?.at && !before.unchecked && !(Date.parse(before.at) < Date.parse(row.submitted_at ?? ''));
       if (read.unchecked && current) return { ok: false, error: 'the numbers could not be copied, the old read stays' };

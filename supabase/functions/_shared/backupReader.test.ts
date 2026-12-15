@@ -9,7 +9,7 @@ const PDF = new TextEncoder().encode('%PDF-1.4 made up');
 const COPY = { payslips: [], histories: [], bills: [] };
 const READ = { lines: ['A payslip of a made-up shop'], worry: 'none', why: [] };
 
-type Answer = (n: number, body: string) => Response | Promise<Response>;
+type Answer = (n: number, body: string, signal?: AbortSignal | null) => Response | Promise<Response>;
 const gemini = (out: unknown) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(out) }] } }] }));
 /** Right answer for either question. */
 const answerFor = (body: string) => (body.includes('You copy numbers from documents') ? COPY : READ);
@@ -40,8 +40,8 @@ const run = async (o: { key?: string | null; gemini: Answer; claude?: Answer; fi
    globalThis.fetch = ((url: string | URL | Request, init: RequestInit) => {
       const u = String(url instanceof Request ? url.url : url);
       const body = String(init?.body ?? '');
-      if (u.includes('generativelanguage')) return Promise.resolve(o.gemini(seen.gemini.push(body), body));
-      if (u.includes('anthropic.com')) return Promise.resolve((o.claude ?? (() => claudeError(500, 'api_error', 'x')))(seen.claude.push(body), body));
+      if (u.includes('generativelanguage')) return Promise.resolve(o.gemini(seen.gemini.push(body), body, init?.signal));
+      if (u.includes('anthropic.com')) return Promise.resolve((o.claude ?? (() => claudeError(500, 'api_error', 'x')))(seen.claude.push(body), body, init?.signal));
       return Promise.resolve(new Response('{}'));
    }) as typeof fetch;
    try {
@@ -114,7 +114,7 @@ test('a dead Google key counts as down; a file Gemini can’t open does not', as
    // Neither opens it: the read comes from Gemini without it, and says so.
    const closed = await run({ ...two, photoToo: true, gemini: (_n, b) => noPdf(b), claude: () => claudeError(400, 'invalid_request_error', 'bad pdf') });
    assert(closed.read?.lines.at(-1)?.includes("couldn't open"));
-   assertEquals([closed.read?.unchecked, closed.read?.checks?.[0].text.startsWith('Not checked: a.jpg')], [true, true]);
+   assertEquals([closed.read?.unchecked, closed.read?.checks?.[0].text.startsWith('Not checked: a.jpg')], [undefined, true]);
 });
 
 test('a busy moment of Claude is not the end of it', async () => {
@@ -127,6 +127,29 @@ test('Claude says 400 (a photo too big, a spending limit): Gemini is asked again
       const r = await run({ key: 'k', gemini: (n, b) => (n === 1 ? down() : gemini(answerFor(b))), claude: () => claudeError(400, 'invalid_request_error', message) });
       assertEquals([r.read?.lines, r.read?.by, r.read?.unchecked], [READ.lines, undefined, undefined]);
    }
+});
+
+test('Claude says wait (429): no sleeping, Gemini is asked again and used from then on', async () => {
+   const t0 = Date.now();
+   const limited = () => new Response(JSON.stringify({ type: 'error', error: { type: 'rate_limit_error', message: 'slow down' } }), { status: 429, headers: { 'content-type': 'application/json', 'retry-after': '120' } });
+   const r = await run({ key: 'k', gemini: (n, b) => (n === 1 ? down() : gemini(answerFor(b))), claude: limited });
+   assertEquals([r.read?.lines, r.read?.unchecked, r.claude.length, r.gemini.length, Date.now() - t0 < 3000], [READ.lines, undefined, 1, 3, true]);
+});
+
+test('a photo too big for Claude is not blamed on the PDF', async () => {
+   const r = await run({ key: 'k', file: PDF, mime: 'application/pdf', photoToo: true, gemini: (n, b) => (n === 1 ? down() : gemini(answerFor(b))), claude: () => claudeError(400, 'invalid_request_error', 'image exceeds 10 MB') });
+   assertEquals([r.read?.lines, r.read?.checks], [READ.lines, undefined]);
+});
+
+test('Gemini too slow for its turn, Claude too: the read is Gemini’s alone, with all of its time', async () => {
+   const wait = (out: () => Response, ms: number, signal?: AbortSignal | null) => new Promise<Response>((ok, no) => (setTimeout(() => ok(out()), ms), signal?.addEventListener('abort', () => no(signal.reason))));
+   const r = await run({ key: 'k', forMs: 13_000, gemini: (n, b, s) => (n === 1 ? wait(() => gemini(COPY), 9000, s) : gemini(answerFor(b))), claude: (_n, b, s) => wait(() => claude(answerFor(b)), 9000, s) });
+   assertEquals([r.read?.lines, r.read?.unchecked, r.claude.length], [READ.lines, true, 1]);
+});
+
+test('an empty copy is not "nothing wrong"', async () => {
+   const r = await run({ gemini: (_n, b) => (b.includes('You copy numbers from documents') ? new Response('{}') : gemini(READ)) });
+   assertEquals([r.read?.unchecked, r.read?.worry], [true, 'some']);
 });
 
 test('the backup has no credit: Gemini is asked again, the old way', async () => {

@@ -220,9 +220,10 @@ export const sameBank = (a: string | null, b: string | null) => {
 
 /**
  * Did each payslip's net pay reach an account we can see? Says "not there" only when a statement of the account the
- * payslip names covers payday; otherwise says which statement is missing. Pure.
+ * payslip names covers payday; otherwise says which statement is missing. unread = files they sent that were not read:
+ * the missing statement may be one of them, so nothing is asked for. Pure.
  */
-export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], today: string): ProofCheck[] => {
+export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], today: string, unread: string[] = []): ProofCheck[] => {
    const out: ProofCheck[] = [];
    const missing: Array<{ p: CopiedPay; payday: string }> = [];
    for (const p of payslips) {
@@ -264,6 +265,10 @@ export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], tod
          .sort()
          .pop();
       const pays = group.map((m) => `${money(m.p.slip.net_pay as number, m.p.currency)} on ${shortDay(m.payday)}`).join(' and ');
+      if (unread.length) {
+         out.push({ tone: 'warn', text: `We can't see yet if the pay landed (${pays}). It may be in a file that wasn't read: ${unread.join(', ')}. Open that first.` });
+         continue;
+      }
       const last = addDays(group[group.length - 1].payday, 7);
       const until = last > today ? today : last;
       const range = until > group[0].payday ? `${shortDay(group[0].payday)} to ${shortDay(until)}` : `from ${shortDay(group[0].payday)}`;

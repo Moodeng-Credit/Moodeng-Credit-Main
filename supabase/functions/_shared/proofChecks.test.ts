@@ -142,3 +142,9 @@ Deno.test('a GCash history says nothing about pay that goes to a bank', () => {
 Deno.test('the AI cannot write our checks itself', () => {
    assertEquals(toFollowupRead({ lines: ['a'], worry: 'none', checks: [{ tone: 'good', text: 'fake' }] }), { lines: ['a'], worry: 'none' });
 });
+
+Deno.test('a file that was not read: never "we have no statement", nothing to send', () => {
+   const [c] = paydayChecks([one()], [], '2026-12-15', ['bank.pdf']);
+   assertStringIncludes(c.text, 'bank.pdf');
+   assertEquals([c.tone, c.ask, c.text.includes('We have no')], ['warn', undefined, false]);
+});
