@@ -561,8 +561,8 @@ export function sideCheck(input: SideInput): AnswerCheck | null {
    if (split.some((s) => !s.rows || (long.includes(s.h) && !noJob && !s.rows.some(found)))) return unsure;
    if (!enoughForAmber(input.histories)) return grey('Only what they said');
    // Never amber (2026-12-16): we don't ask how side money is paid, and cash or another account never shows here.
-   if (most >= said * SIDE_NONE_SHARE) return grey(`${head}, history shows at most ${peso(most)} a month`);
-   return grey(`${head}, not seen in the history`);
+   if (most >= said * SIDE_NONE_SHARE) return { mark: 'said', text: `${head}, history shows at most ${peso(most)} a month` };
+   return { mark: 'said', text: `${head}, not seen in the history` };
 }
 
 // ── 5. Time in the job ─────────────────────────────────────────────────────────────────────────────────────
