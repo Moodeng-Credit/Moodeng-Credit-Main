@@ -43,17 +43,38 @@ export function parseInfoNeeded(raw: unknown): InfoNeeded | null {
 /** How many separate things we still need from them. Pure. */
 export const infoNeededCount = (info: InfoNeeded | null | undefined): number => (info ? info.items.length + (info.locked ? 1 : 0) : 0);
 
-/** For the signed-in borrower. Null when signed out or on any error. */
-export async function fetchInfoNeeded(): Promise<InfoNeeded | null> {
+/** One read: who is signed in (null = nobody), and what we need from them (null = it couldn't be read). */
+export type InfoNeededRead = { user: string | null; info: InfoNeeded | null };
+
+/** For the signed-in borrower. Never throws; undefined = we couldn't even tell who is signed in. */
+export async function fetchInfoNeeded(): Promise<InfoNeededRead | undefined> {
+   let user: string | null = null;
    try {
       const supabase = getSupabaseBrowserClient();
       const { data: auth } = await supabase.auth.getSession();
-      if (!auth.session) return null;
+      user = auth.session?.user.id ?? null;
+      if (!user) return { user: null, info: null };
       const { data, error } = await supabase.rpc('my_info_needed' as never);
-      return error ? null : parseInfoNeeded(data);
+      return { user, info: error ? null : parseInfoNeeded(data) };
    } catch {
-      return null;
+      return user ? { user, info: null } : undefined;
    }
+}
+
+export type InfoNeededState = {
+   /** undefined = still asking; null = signed out or couldn't tell. */
+   info: InfoNeeded | null | undefined;
+   user: string | null;
+   /** The password just opened their PDF. */
+   pdfOpened: boolean;
+};
+
+/** What the screen shows after a read. A failed read keeps it (they may be typing), unless someone else signed in. Pure. */
+export function afterRead(before: InfoNeededState, read: InfoNeededRead | undefined): InfoNeededState {
+   if (!read) return { ...before, info: before.info ?? null };
+   const same = read.user !== null && read.user === before.user;
+   const info = read.info ?? (same ? (before.info ?? null) : null);
+   return { info, user: read.user, pdfOpened: same && before.pdfOpened && !read.info?.locked };
 }
 
 export const INFO_NEEDED_COPY = {

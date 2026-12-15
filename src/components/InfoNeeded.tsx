@@ -1,47 +1,63 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 
 import { sendIncomeDocPassword } from '@/app/documents/incomeDocUpload';
-import { fetchInfoNeeded, INFO_NEEDED_COPY, type InfoNeeded, infoNeededCount, type InfoNeededLanguage } from '@/lib/infoNeeded';
+import {
+   afterRead,
+   fetchInfoNeeded,
+   INFO_NEEDED_COPY,
+   type InfoNeeded,
+   infoNeededCount,
+   type InfoNeededLanguage,
+   type InfoNeededState
+} from '@/lib/infoNeeded';
 
 // "We need 2 things from you": each thing we still wait for, by name, with the button or box that sends it. The same
 // block on their parked request (ParkedForInfo), the home screen and the /proof link (George, 2026-12-15).
 
-/** undefined = still asking; null = signed out or couldn't tell. */
+// After a password opens their PDF it is read again (about a minute). Another locked PDF in the same send, with its own
+// password, is asked for then, so keep looking for a while.
+const REREAD_EVERY_MS = 10_000;
+const REREAD_TIMES = 18;
+
+/** What we need from the signed-in borrower, kept fresh while the screen is open. */
 export function useInfoNeeded(enabled = true, preview?: InfoNeeded) {
-   const [info, setInfo] = useState<InfoNeeded | null | undefined>(preview);
-   // The password just opened their PDF: it is no longer asked for, and the screen says it worked.
-   const [pdfOpened, setPdfOpened] = useState(false);
-   // A read that failed keeps what is on screen (they may be typing); one that still waits for a password wins.
-   const take = useCallback((value: InfoNeeded | null) => {
-      setInfo((before) => value ?? before ?? null);
-      if (value?.locked) setPdfOpened(false);
-   }, []);
+   const [state, setState] = useState<InfoNeededState>({ info: preview, user: null, pdfOpened: false });
+   // Only the newest read counts: a slow older one must not bring back a box they already answered.
+   const turn = useRef(0);
    const refresh = useCallback(async () => {
-      if (!preview) take(await fetchInfoNeeded());
-   }, [preview, take]);
+      if (preview) return;
+      const mine = ++turn.current;
+      const read = await fetchInfoNeeded();
+      if (mine === turn.current) setState((before) => afterRead(before, read));
+   }, [preview]);
    const onOpened = useCallback(() => {
-      setPdfOpened(true);
-      setInfo((before) => (before ? { ...before, locked: null } : before));
+      turn.current++;
+      setState((before) => ({ ...before, info: before.info ? { ...before.info, locked: null } : before.info, pdfOpened: true }));
    }, []);
    useEffect(() => {
       if (!enabled || preview) return;
-      let live = true;
-      const load = () =>
-         void fetchInfoNeeded().then((value) => {
-            if (live) take(value);
-         });
-      load();
+      void refresh();
       // Back from sending it in another tab or app: the card catches up.
       const onShow = () => {
-         if (document.visibilityState === 'visible') load();
+         if (document.visibilityState === 'visible') void refresh();
       };
       document.addEventListener('visibilitychange', onShow);
       return () => {
-         live = false;
+         turn.current++;
          document.removeEventListener('visibilitychange', onShow);
       };
-   }, [enabled, preview, take]);
-   return { info, refresh, pdfOpened, onOpened };
+   }, [enabled, preview, refresh]);
+   const { pdfOpened } = state;
+   useEffect(() => {
+      if (!pdfOpened || preview) return;
+      let times = 0;
+      const timer = window.setInterval(() => {
+         if (++times >= REREAD_TIMES) window.clearInterval(timer);
+         void refresh();
+      }, REREAD_EVERY_MS);
+      return () => window.clearInterval(timer);
+   }, [pdfOpened, preview, refresh]);
+   return { ...state, refresh, onOpened };
 }
 
 const rowClass = 'flex flex-col gap-3 rounded-[16px] bg-[#f8f1ff] px-4 py-3.5 dark:bg-[#221a31]';

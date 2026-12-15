@@ -93,15 +93,17 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    const [showMissing, setShowMissing] = useState(false);
    const inputs = useRef<Record<string, HTMLInputElement | null>>({});
    // Signed in on their own link: the password of a locked PDF is asked here too, and a request that waits is said.
-   const { info, refresh, pdfOpened, onOpened } = useInfoNeeded(
+   const { info, user, refresh, pdfOpened, onOpened } = useInfoNeeded(
       !preview,
       preview ? (preview.info ?? { amount: null, token: null, items: [], locked: null }) : undefined
    );
    const isOwnLink = Boolean(preview) || info?.token === token;
-   const [ownLink, setOwnLink] = useState(false);
+   // Remembered per person: the token is no longer listed once it's sent, and someone else may sign in meanwhile.
+   const [ownedBy, setOwnedBy] = useState<string | null>(null);
    useEffect(() => {
-      if (isOwnLink) setOwnLink(true);
-   }, [isOwnLink]);
+      if (isOwnLink) setOwnedBy(user);
+   }, [isOwnLink, user]);
+   const ownLink = isOwnLink || (user !== null && ownedBy === user);
    const waits = ownLink && info?.amount != null;
    const lockedBox =
       ownLink && info?.locked ? (
