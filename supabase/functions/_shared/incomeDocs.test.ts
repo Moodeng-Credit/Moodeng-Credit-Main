@@ -502,6 +502,28 @@ Deno.test('payslip: every deductions block counts, recheck only keeps the same n
    assertEquals(n.payslip?.total_deductions, 2800);
 });
 
+// A "Gross to net" pay advice prints the tax outside TOTAL DEDUCTIONS (2026-12-15). Made-up amounts.
+Deno.test('payslip: tax printed outside total deductions is counted, a tax refund is added back', () => {
+   const read = (payslip: Record<string, unknown>) => normalizeExtracted({ doc_type: 'payslip', payslip: { employer: 'ACME Corp', ...payslip } }).payslip!;
+   const blocks = (tax: number | string, label = 'TAXES') => [{ label: 'DEDUCTIONS BEFORE TAX', amount: 3000 }, { label: 'DEDUCTIONS AFTER TAX', amount: 1000 }, { label, amount: tax }];
+   // 50,000 − 12,000 − 4,500 tax = 33,500 (the blocks themselves don't sum to the printed total).
+   const taxed = read({ gross_pay: 50000, total_deductions: 12000, net_pay: 33500, deduction_sections: blocks(4500) });
+   assertEquals(taxed.total_deductions, 16500);
+   assertEquals(payslipAddsUp(taxed), true);
+   // 50,000 − 12,000 + 2,500 refund = 40,500, whether the minus was read or lost.
+   for (const tax of [-2500, '-2,500.00', 2500]) {
+      const refund = read({ gross_pay: 50000, total_deductions: 12000, net_pay: 40500, deduction_sections: blocks(tax, 'Withholding Tax') });
+      assertEquals(refund.total_deductions, 9500);
+      assertEquals(payslipAddsUp(refund), true);
+   }
+   // Off by anything but the printed tax: still doesn't add up, the printed total stays.
+   const edited = read({ gross_pay: 50000, total_deductions: 12000, net_pay: 39500, deduction_sections: blocks(4500) });
+   assertEquals(edited.total_deductions, 12000);
+   assertEquals(payslipAddsUp(edited), false);
+   // "After tax" deductions are not the tax: a gap of that size clears nothing.
+   assertEquals(payslipAddsUp(read({ gross_pay: 50000, total_deductions: 12000, net_pay: 37000, deduction_sections: blocks(4500) })), false);
+});
+
 // ---- Monthly income: when a regular deposit stands in for pay (2026-12-01) ------------------------
 // A ~29-day GCash history (Oct 31 → Nov 28) touches two calendar months, so a ₱1,000 transfer seen twice
 // was "regular" and became a store owner's income (~$17/month against ~₱40k/month in). Synthetic rows only.

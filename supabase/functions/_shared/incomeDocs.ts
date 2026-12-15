@@ -726,7 +726,10 @@ const dayMs = (date: string | null) => (date && /^\d{4}-\d{2}-\d{2}/.test(date) 
 
 /**
  * Did the payslip's net pay land in a wallet or bank history around payday (3 days before the period
- * ends to 10 days after, within 2%)? Only judged when the history covers that window. Pure.
+ * ends to 10 days after, within 2%)? Some employers pay inside the period (a Nov 1–30 payslip paid on Nov 10):
+ * a deposit from the period's start on counts too, but only for the same amount to the peso, so an ordinary
+ * transfer of about that size doesn't pass as pay. "Not landed" is only said when the history covers the days
+ * around the period's end. Pure.
  */
 export const salaryCheck = (payslip: SalaryDoc, history: SalaryDoc): Flag | null => {
    const net = payslip.payslip?.net_pay;
@@ -735,10 +738,15 @@ export const salaryCheck = (payslip: SalaryDoc, history: SalaryDoc): Flag | null
    if (payslip.currency && history.currency && payslip.currency.toUpperCase() !== history.currency.toUpperCase()) return null;
    const from = end - 3 * 86_400_000;
    const to = end + 10 * 86_400_000;
+   const start = dayMs(payslip.period_start);
+   // At most a month back: one file can hold several months' payslips.
+   const early = Number.isFinite(start) && start <= end ? Math.max(start, end - 31 * 86_400_000) : from;
    const covers = dayMs(history.period_start) <= from + 3 * 86_400_000 && dayMs(history.period_end) >= end + 7 * 86_400_000;
    const hit = history.transactions.find((t) => {
       const d = dayMs(t.date);
-      return t.amount > 0 && d >= from && d <= to && Math.abs(t.amount - net) <= Math.max(net * 0.02, 1);
+      if (!(t.amount > 0) || !(d <= to)) return false;
+      const off = Math.abs(t.amount - net);
+      return (d >= from && off <= Math.max(net * 0.02, 1)) || (d >= early && off <= 1);
    });
    const where = history.institution ?? 'their history';
    if (hit) return { code: 'salary_landed', severity: 'info', detail: `Payslip net pay ${net} landed on ${hit.date} in ${where} ✅` };
@@ -1524,7 +1532,12 @@ const strOrNull = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() 
 const sectionsOf = (raw: unknown): Array<{ label: string; amount: number }> =>
    arr<Record<string, unknown>>(raw)
       .map((x) => ({ label: String(x?.label ?? '').slice(0, 60), amount: numOrNull(x?.amount) ?? NaN }))
+      // A tax block printed with a minus is a refund: keep its size (reconcilePayslip works out the direction).
+      .map((x) => (x.amount < 0 && isTaxBlock(x.label) ? { ...x, amount: -x.amount } : x))
       .filter((x) => Number.isFinite(x.amount) && x.amount >= 0);
+
+/** A block that is the tax itself ("Taxes", "Withholding Tax"), not deductions taken "before tax" / "after tax". Pure. */
+const isTaxBlock = (label: string) => /\b(tax|taxes|withholding|w\/?tax)\b/i.test(label) && !/\b(before|after|pre|post|non)[\s-]*tax/i.test(label);
 
 /** Gross − deductions = net within ₱1 (the payroll rounding we already allow). Null when a number is missing. Pure. */
 export const payslipAddsUp = (p: Nullable<Payslip>): boolean | null =>
@@ -1532,12 +1545,24 @@ export const payslipAddsUp = (p: Nullable<Payslip>): boolean | null =>
 
 /**
  * The AI often copies only the first deductions subtotal. When the sections it listed add up and the
- * total it gave doesn't, the sections win (total = their sum). Pure.
+ * total it gave doesn't, the sections win (total = their sum).
+ *
+ * Some payslips (2026-12-15, a "Gross to net" pay advice) print the tax under its own heading, outside TOTAL
+ * DEDUCTIONS: net = gross − deductions − tax. A tax refund is printed there with a minus and is added back. So when
+ * what is missing is exactly a printed tax block, either way, the total takes it in. Anything else still doesn't
+ * add up. Pure.
  */
 export const reconcilePayslip = (p: Payslip): Payslip => {
    if (payslipAddsUp(p) !== false || !p.deduction_sections?.length) return p;
    const sum = round2(p.deduction_sections.reduce((s, x) => s + x.amount, 0));
-   return payslipAddsUp({ ...p, total_deductions: sum }) ? { ...p, total_deductions: sum } : p;
+   const totals = [sum];
+   if (p.total_deductions != null) {
+      for (const x of p.deduction_sections) {
+         if (x.amount > 0 && isTaxBlock(x.label)) totals.push(round2(p.total_deductions + x.amount), round2(p.total_deductions - x.amount));
+      }
+   }
+   const right = totals.find((t) => t >= 0 && payslipAddsUp({ ...p, total_deductions: t }));
+   return right === undefined ? p : { ...p, total_deductions: right };
 };
 
 // A payslip whose numbers didn't add up gets one more, payslip-only read before anyone calls it edited.
