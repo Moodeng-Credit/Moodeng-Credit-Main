@@ -21,11 +21,13 @@ import {
    bandOfPhp,
    BANDS,
    CARD_IDS,
+   fullList,
    type IntakeAnswers,
    type IntakeReads,
    isCardId,
    OPTIONS,
    paybackOptions,
+   SAVED_CARD_IDS,
    visibleCards
 } from '@/lib/intake/cards';
 import { HOLD_LABEL } from '@/lib/intake/evaluate';
@@ -483,6 +485,10 @@ const filesCount = (v: unknown) => {
    const n = Array.isArray(v.files) ? v.files.length : 0;
    return `${n} file${n === 1 ? '' : 's'} sent`;
 };
+/** FULL LIST: hours a day as the chip said it (4 = "4 or less", 12 = "12 or more"). */
+const hoursText = (n: number) => (n === 4 ? '4 hours or less' : n === 12 ? '12 hours or more' : `${n} hours`);
+/** FULL LIST: the GScore they gave (a number, or "I don't know"); nothing when the card did not ask it. */
+const gscoreText = (x: Obj) => (!('gscore' in x) ? '' : num(x.gscore) != null ? ` · GScore ${num(x.gscore)}` : x.gscore === null ? ' · GScore: doesn’t know' : '');
 const yesNoLate = (v: unknown) => (v === 'yes' ? 'a payment is late' : v === 'no' ? 'on time' : plain(v));
 
 /** One answer as plain words. Unknown shapes come back as plain text. */
@@ -501,7 +507,13 @@ export const answerValue = (card: string, v: unknown, a: IntakeAnswers, appCard:
          case 'payday':
             return optionLabel(OPTIONS.payday, v);
          case 'worktime':
-            return `${optionLabel(OPTIONS.worktime, x.type)}${num(x.days) != null ? ` · ${num(x.days)} days a week` : ''}`;
+            return `${optionLabel(OPTIONS.worktime, x.type)}${num(x.days) != null ? ` · ${num(x.days)} days a week` : ''}${num(x.hours) != null ? ` · ${hoursText(num(x.hours) as number)} a day` : ''}`;
+         // FULL LIST (signup_full_list): how long in this job, lending apps used before.
+         case 'jobstart':
+            return optionLabel(OPTIONS.jobstart, v);
+         case 'apphist':
+            if (x.used === 'no') return 'Never borrowed from a lending app';
+            return `Borrowed from a lending app before · why not there now: ${optionLabel(OPTIONS.apphistwhy, x.why)}${gscoreText(x)}`;
          case 'sales':
             return num(v) != null ? `${peso(num(v) as number)} a month in sales` : plain(v);
          case 'band':
@@ -542,7 +554,7 @@ export const answerValue = (card: string, v: unknown, a: IntakeAnswers, appCard:
                   : appCard === 'standard'
                     ? OPTIONS.appwhy
                     : [...OPTIONS.appwhyRich, ...OPTIONS.appwhy];
-            return `Still owes ${num(x.total) != null ? peso(num(x.total) as number) : '—'} in total · ${appCard === 'rich' ? 'why add Moodeng' : 'why not borrow there again'}: ${optionLabel(list, x.why)}`;
+            return `Still owes ${num(x.total) != null ? peso(num(x.total) as number) : '—'} in total · ${appCard === 'rich' ? 'why add Moodeng' : 'why not borrow there again'}: ${optionLabel(list, x.why)}${gscoreText(x)}`;
          }
          case 'g1':
             return optionLabel(OPTIONS.g1, v);
@@ -571,6 +583,8 @@ export const answerValue = (card: string, v: unknown, a: IntakeAnswers, appCard:
 };
 
 const titleOf = (card: string, a: IntakeAnswers, reads: IntakeReads, appCard: string | null): string => {
+   // FULL LIST: "How long in this job?" is a saved answer too (its plain title, no ** marks).
+   if (card === 'jobstart') return a.work === 'sell' ? 'How long have you sold?' : 'How long in this job?';
    if (!isCardId(card)) return card;
    if (card === 'appdebt' && appCard) return appCard === 'rich' ? UI.appTitleRich.en : CARD_COPY.appdebt.title.en;
    try {
@@ -604,7 +618,9 @@ export const answerLines = (intake: unknown, readsRaw: unknown, appCard: string 
    const reads = asReads(readsRaw);
    const route = routeCards(a, reads);
    const keys = Object.keys(a);
-   const order = [...CARD_IDS.filter((c) => keys.includes(c)), ...keys.filter((k) => !isCardId(k))];
+   // FULL LIST: in the order they were asked then (with "How long in this job?", the bill after the loan's reason).
+   const ids: readonly string[] = fullList(reads) ? SAVED_CARD_IDS : CARD_IDS;
+   const order = [...ids.filter((c) => keys.includes(c)), ...keys.filter((k) => !ids.includes(k))];
    return order
       .filter((card) => (a as Obj)[card] !== undefined && (a as Obj)[card] !== null)
       .map((card) => {

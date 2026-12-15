@@ -10,7 +10,7 @@ import { AppsCard } from '@/app/screen/intake/AppsBits';
 import { BizAskCard, BizPhotoCard } from '@/app/screen/intake/BusinessBits';
 import { EVIDENCE, PROOF_COPY, UI } from '@/app/screen/intake/copy';
 import { boldText, GscoreCard, type GscoreStep, HowToSteps, LANDS_ICONS, SeenRecap } from '@/app/screen/intake/EvidenceBits';
-import { Chips, Fold, OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
+import { Chips, Fold, GscoreBox, OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
 import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
 import type { AppsOs, AppsStep } from '@/lib/intake/apps';
 import { bizAskFor, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from '@/lib/intake/business';
@@ -19,8 +19,10 @@ import {
    backupOptions,
    cardById,
    type CardId,
+   fullList,
    type IntakeAnswers,
    type IntakeRead,
+   type IntakeReads,
    type Lang,
    MAX_FILES,
    OPTIONS,
@@ -59,6 +61,8 @@ type Props = {
    onAddMore?: (files: File[]) => void;
    /** EVIDENCE (switch evidence_signup): the new cards' parts. Absent = today's card, exactly. */
    evidence?: EvidenceParts;
+   /** The rules stamped on the pre-screening (FULL LIST: hours a day, the GScore). Absent = as without the full list. */
+   reads?: IntakeReads;
 };
 
 export type EvidenceParts = {
@@ -116,6 +120,14 @@ export const proofStepOf = (p: {
    return p.seen ? 'seen' : null;
 };
 
+/** FULL LIST: set or clear the GScore on an answer (undefined = not answered yet: the key goes, so Next waits). */
+const withGscore = <T extends object>(v: T, g: number | null | undefined): T & { gscore?: number | null } => {
+   const out: T & { gscore?: number | null } = { ...v };
+   if (g === undefined) delete out.gscore;
+   else out.gscore = g;
+   return out;
+};
+
 const NextButton = ({ ok, lang, onClick }: { ok: boolean; lang: Lang; onClick: () => void }) => (
    <PrimaryButton disabled={!ok} onClick={onClick}>
       {UI.next[lang]}
@@ -136,7 +148,8 @@ export default function IntakeCard({
    uploadNote,
    payHalves,
    onAddMore,
-   evidence
+   evidence,
+   reads
 }: Props) {
    const def = cardById(card)!;
    // The working value of this card (saved on Next or on a one-tap pick).
@@ -145,7 +158,9 @@ export default function IntakeCard({
    const fileRef = useRef<HTMLInputElement>(null);
    // The picker adds to this card's files (the other cut-off) instead of replacing them.
    const adding = useRef(false);
-   const ok = def.valid(draft, answers);
+   const ok = def.valid(draft, answers, reads);
+   // FULL LIST (rules.full_list stamped at the start): a few cards ask a little more.
+   const full = fullList(reads);
    const set = (v: unknown) => setDraft(v);
    // An answer that opens more fields: keep it and fold the options away.
    const openWith = (v: unknown) => {
@@ -381,7 +396,7 @@ export default function IntakeCard({
 
    switch (card) {
       case 'worktime': {
-         const v = (draft ?? {}) as { type?: string; days?: number | null };
+         const v = (draft ?? {}) as { type?: string; days?: number | null; hours?: number | null };
          const open = Boolean(v.type) && folded;
          return (
             <>
@@ -392,7 +407,7 @@ export default function IntakeCard({
                   options={
                      <OptionList
                         lang={lang}
-                        onPick={(id) => openWith({ type: id, days: v.days ?? null })}
+                        onPick={(id) => openWith({ type: id, days: v.days ?? null, ...(full ? { hours: v.hours ?? null } : {}) })}
                         options={OPTIONS.worktime}
                         value={v.type}
                      />
@@ -406,6 +421,15 @@ export default function IntakeCard({
                      options={[1, 2, 3, 4, 5, 6, 7].map((n) => ({ id: String(n), label: { en: String(n), fil: String(n) } }))}
                      value={v.days ? String(v.days) : null}
                   />
+                  {full ? (
+                     <Chips
+                        label={UI.hoursADay}
+                        lang={lang}
+                        onChange={(h) => set({ ...v, hours: Number(h) })}
+                        options={OPTIONS.hours}
+                        value={v.hours ? String(v.hours) : null}
+                     />
+                  ) : null}
                </Fold>
                <NextButton lang={lang} ok={ok} onClick={next} />
             </>
@@ -683,7 +707,7 @@ export default function IntakeCard({
          );
       }
       case 'appdebt': {
-         const v = (draft ?? {}) as { total?: number | null; why?: string | null };
+         const v = (draft ?? {}) as { total?: number | null; why?: string | null; gscore?: number | null };
          return (
             <>
                <PesoBox id="intake-apptotal" label={UI.appTotal} lang={lang} onChange={(n) => set({ ...v, total: n })} value={v.total} />
@@ -694,7 +718,45 @@ export default function IntakeCard({
                   options={appWhyOptions(answers)}
                   value={v.why}
                />
+               {full ? <GscoreBox id="intake-appgscore" lang={lang} onChange={(g) => set(withGscore(v, g))} value={v.gscore} /> : null}
                <NextButton lang={lang} ok={ok} onClick={next} />
+            </>
+         );
+      }
+      case 'apphist': {
+         // FULL LIST: lending apps used before (people who do not owe one now). "No" goes on at once.
+         const v = (draft ?? {}) as { used?: string; why?: string | null; gscore?: number | null };
+         const open = v.used === 'yes' && folded;
+         return (
+            <>
+               <Fold
+                  lang={lang}
+                  onChange={() => setFolded(false)}
+                  open={open}
+                  options={
+                     <OptionList
+                        lang={lang}
+                        onPick={(id) =>
+                           id === 'no'
+                              ? pick({ used: 'no', why: null, gscore: null })
+                              : openWith(withGscore({ used: 'yes', why: v.used === 'yes' ? (v.why ?? null) : null }, v.used === 'yes' ? v.gscore : undefined))
+                        }
+                        options={OPTIONS.apphist}
+                        value={v.used}
+                     />
+                  }
+                  picked={label(OPTIONS.apphist, 'yes')}
+               >
+                  <Chips
+                     label={UI.appNowWhy}
+                     lang={lang}
+                     onChange={(w) => set({ ...v, why: w as string })}
+                     options={OPTIONS.apphistwhy}
+                     value={v.why}
+                  />
+                  <GscoreBox id="intake-histgscore" lang={lang} onChange={(g) => set(withGscore(v, g))} value={v.gscore} />
+               </Fold>
+               {v.used === 'yes' ? <NextButton lang={lang} ok={ok} onClick={next} /> : null}
             </>
          );
       }
@@ -747,7 +809,7 @@ export default function IntakeCard({
       default: {
          // One-tap choices (work, family, payday, band, betting, who they support, payback, backup).
          const options =
-            card === 'payback' ? paybackOptions(answers) : card === 'backup' ? backupOptions(answers) : (def.options?.(answers) ?? []);
+            card === 'payback' ? paybackOptions(answers, reads) : card === 'backup' ? backupOptions(answers) : (def.options?.(answers, reads) ?? []);
          return (
             <OptionList
                // EVIDENCE: logos on "Where does your pay land?" (a card only asked with the switch on).

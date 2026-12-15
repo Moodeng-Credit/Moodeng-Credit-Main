@@ -50,13 +50,16 @@ import {
    type IntakeAnswers,
    type IntakeRead,
    type IntakeReads,
+   evidenceOnly,
+   fullList,
    isBusinessCard,
    isEvidenceCard,
    MAX_FILES,
    notYetReason,
    readFor,
    type UploadValue,
-   visibleAnswers
+   visibleAnswers,
+   visibleCards
 } from '@/lib/intake/cards';
 import { BIZ_MAX_VIDEO_BYTES, BIZ_PHOTO_CARDS, BIZ_VIDEO_TYPES, bizPhotoFor, type BizSlotCard } from '@/lib/intake/business';
 import {
@@ -198,6 +201,9 @@ const askReadOf = (id: CardId, value: unknown, reads: IntakeReads): { card: AskC
    if (id === 'mismatch' && m?.v === 'other_account') return pick('extra', m.files);
    return null;
 };
+
+/** FULL LIST: how many saved cards are on their route now (the meter's steps). */
+const savedCardsOf = (answers: IntakeAnswers, reads: IntakeReads) => visibleCards(answers, reads).filter((c) => !evidenceOnly(c.id, reads)).length;
 
 /**
  * EVIDENCE: the evidence card answers this phone kept for this link, only the ones that are still valid answers. The
@@ -499,7 +505,7 @@ export default function IntakeFlow({
             if (token) saveIntakeCard(token, 'billsby', null);
          }
          // A "pay it back" answer that no longer fits their answers is cleared.
-         if (next.payback && !cardById('payback')!.valid(next.payback, next)) {
+         if (next.payback && !cardById('payback')!.valid(next.payback, next, latest.current.reads)) {
             delete next.payback;
             if (token) saveIntakeCard(token, 'payback', null);
          }
@@ -514,7 +520,16 @@ export default function IntakeFlow({
          }
          setAnswers(next);
          // EVIDENCE: the new cards go to the evidence record (and this phone), never to the saved answers.
-         if (isEvidenceCard(id)) {
+         // FULL LIST (rules.full_list): "How long in this job?" is a saved answer, and still goes to the evidence record
+         // when evidence_signup is on too (asked once, kept in both).
+         if (!evidenceOnly(id, latest.current.reads) && isEvidenceCard(id)) {
+            if (token) saveIntakeCard(token, id, value);
+            const row = evRef.current ? evidenceRowOf(id, value) : null;
+            if (row) {
+               saveEvidence(row.key, row.value);
+               writeEvidenceCache(token, evidenceAnswersOf(next));
+            }
+         } else if (isEvidenceCard(id)) {
             if (isBusinessCard(id)) {
                const row = businessRowOf(id, value, next);
                if (row) saveBusiness(row.key, row.value);
@@ -876,7 +891,9 @@ export default function IntakeFlow({
       minDays: statement.state?.min_days ?? 28,
       skips: proofMisses + (answers.gcash && (answers.gcash as UploadValue).skipped && !hasProof ? 1 : 0),
       wrong: 0,
-      pending: isMiss(meterEvent)
+      pending: isMiss(meterEvent),
+      // FULL LIST: every card on the longer list moves the meter a step (absent without it: 10 answers, as before).
+      ...(fullList(reads) ? { steps: savedCardsOf(answers, rr(reads)) } : {})
    };
    const meter = strict ? (
       <Suspense fallback={null}>
@@ -1150,6 +1167,7 @@ export default function IntakeFlow({
             answers={answers}
             card={current}
             lang={lang}
+            reads={rr(reads)}
             onCommit={(value, auto) => commit(current, value, auto)}
             onSkipUpload={() =>
                // HOOK proof required: the proof card has no skip; its link opens the Messenger way (checked there).

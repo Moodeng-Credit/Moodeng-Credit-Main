@@ -175,6 +175,34 @@ export function PesoBox({
    );
 }
 
+/**
+ * FULL LIST (switch signup_full_list): the GScore box and an "I don't know" chip. value: a number = typed, null = "I don't
+ * know", undefined = not answered yet (an emptied box goes back to not answered, never to "I don't know").
+ */
+export function GscoreBox({
+   id,
+   value,
+   lang,
+   onChange
+}: {
+   id: string;
+   value: number | null | undefined;
+   lang: Lang;
+   onChange: (v: number | null | undefined) => void;
+}) {
+   return (
+      <div className="flex flex-col gap-1">
+         <PesoBox id={id} label={UI.gscore} lang={lang} onChange={(n) => onChange(n ?? undefined)} prefix={false} value={value ?? null} />
+         <Chips
+            lang={lang}
+            onChange={() => onChange(value === null ? undefined : null)}
+            options={[{ id: 'dunno', label: UI.dontKnow }]}
+            value={value === null ? 'dunno' : null}
+         />
+      </div>
+   );
+}
+
 /** A short typed answer ("Who?", "What for?"), 60 characters at most (EVIDENCE follow-ups: `max` 80). */
 export function ShortText({
    id,
