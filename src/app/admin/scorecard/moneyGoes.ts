@@ -99,6 +99,7 @@ const HISTORY_PAPER: Record<string, string> = {
 
 const BANKS =
    /\b(mari\s?bank|go\s?tyme|bpi|bdo|union\s?bank|union|metro\s?bank|mbtc|land\s?bank|pnb|philippine national bank|philippine|rcbc|security bank|china\s?bank|east\s?west|sea\s?bank|tonik|cimb|maya|paymaya|gcash|komo|own\s?bank|uno|diskartech|coins|psbank|aub|robinsons bank|bank)\b/i;
+const ALL_BANKS = new RegExp(BANKS.source, 'gi');
 /** Words that go with a bank's name and name nobody. */
 const BANK_WORDS = /\b(bank|banking|account|acct|savings?|of|the|islands?|philippines?|national|digital|inc|corp|corporation)\b/gi;
 const OWN = /\b(goal\s?save|gsave|my\s?savings?|savings?|time deposit|to my|own account|self)\b/i;
@@ -149,6 +150,9 @@ function personOn(text: string): string | null {
    }
    return null;
 }
+
+/** The words of a name besides the bank's ("MariBank Carla Demo" → carla, demo); [] when only a bank is named. Pure. */
+export const wordsBesideBank = (name: string): string[] => tokens(name.replace(ALL_BANKS, ' ').replace(BANK_WORDS, ' '));
 
 /** One name for a person however the statement spells them: first and last word ("piolo costales"). */
 const personKey = (name: string) => {

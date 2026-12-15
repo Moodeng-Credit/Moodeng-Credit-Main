@@ -10,15 +10,17 @@ import { EVIDENCE, UI } from '@/app/screen/intake/copy';
 import type { HelpLanguage, HelpText } from '@/lib/evidence/helpCards';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-export type SendCard = 'bill' | 'gscore';
-export const SEND_CARDS: readonly SendCard[] = ['bill', 'gscore'];
+// 'rent' (switch rent_how): the optional rent receipt or agreement (src/components/aboutYou/RentHow.tsx), the same way.
+export type SendCard = 'bill' | 'gscore' | 'rent';
+export const SEND_CARDS: readonly SendCard[] = ['bill', 'gscore', 'rent'];
 export const SEND_BUCKET = 'income-docs';
 export const SEND_MAX_TRIES = 3;
 export const SEND_MAX_BYTES = 10 * 1024 * 1024;
 /** What the file picker offers: pictures (and a PDF bill). */
 export const SEND_ACCEPT: Record<SendCard, string> = {
    bill: 'image/jpeg,image/png,image/webp,application/pdf',
-   gscore: 'image/jpeg,image/png,image/webp'
+   gscore: 'image/jpeg,image/png,image/webp',
+   rent: 'image/jpeg,image/png,image/webp,application/pdf'
 };
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'application/pdf': 'pdf' };
 
@@ -31,6 +33,7 @@ export type SendReason =
    | 'unreadable'
    | 'not_bill'
    | 'not_gscore'
+   | 'not_rent'
    | 'failed'
    | 'call'
    | 'limit'
@@ -46,6 +49,7 @@ const REASONS: readonly SendReason[] = [
    'unreadable',
    'not_bill',
    'not_gscore',
+   'not_rent',
    'failed',
    'call',
    'limit',
@@ -90,6 +94,10 @@ export const SEND_COPY = {
       gscore: t(
          'I can’t read it. Try again with the whole GScore page in the screenshot.',
          'Hindi ko ito mabasa. Subukan ulit, kita dapat ang buong GScore page sa screenshot.' // FIL: native check
+      ),
+      rent: t(
+         'I can’t read it. Try again with the whole page in the photo.',
+         'Hindi ko ito mabasa. Subukan ulit, kita dapat ang buong page sa photo.' // FIL: native check
       )
    } satisfies Record<SendCard, HelpText>,
    /** Over the server's limit for today (6 reads per card). */
@@ -127,7 +135,7 @@ export function sendView(card: SendCard, tries: number, last: SendReply | null, 
    if (tries >= SEND_MAX_TRIES) {
       return card === 'gscore'
          ? { stage: 'stuck', line: SEND_COPY.callLine[lang], action: 'call' }
-         : { stage: 'stuck', line: SEND_COPY.retry.bill[lang], action: 'not_now' };
+         : { stage: 'stuck', line: SEND_COPY.retry[card][lang], action: 'not_now' };
    }
    if (tries > 0) return { stage: 'retry', line: SEND_COPY.retry[card][lang], action: 'pick' };
    return { stage: 'ready', line: null, action: 'pick' };

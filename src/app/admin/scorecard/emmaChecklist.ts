@@ -1,8 +1,19 @@
+import {
+   type AnswerCheck,
+   type CheckDoc,
+   historiesToCheck,
+   jobCheck,
+   payslipEmployers,
+   payslipNets,
+   rentCheck,
+   sideCheck
+} from '@/app/admin/scorecard/answerChecks';
 import { householdMoney as php, slipsPerMonth } from '@/app/admin/scorecard/householdBudget';
 import type { IncomePicture } from '@/app/admin/scorecard/incomePicture';
 import { profileBand } from '@/app/admin/user/evidenceInput';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
 import { type ClaimsEvidenceRow, EVIDENCE_KEYS, JOB_START_BANDS, type JobStartBand } from '@/lib/evidence/claims';
+import type { ScanRow } from '@/lib/evidence/teamView';
 import { type BandId, BANDS, OPTIONS } from '@/lib/intake/cards';
 import { type CheckinAnswers, checkinBackupOptions, checkinPaybackOptions } from '@/lib/loanCheckin';
 import { payAnswersFrom } from '@/lib/payAnswers';
@@ -27,6 +38,8 @@ export type ChecklistItem = {
    source?: string;
    /** For a paper: a second line (does the pay land in the history). */
    note?: { text: string; warn: boolean };
+   /** For time in the job, side income and rent: what the papers on file say about the answer (answerChecks.ts). */
+   check?: AnswerCheck;
    /** Missing: the question or request to paste in chat, in plain English. */
    ask?: string;
 };
@@ -163,6 +176,8 @@ export type ChecklistInput = {
    evidenceRows?: readonly ClaimsEvidenceRow[] | null;
    /** The call sheet's live "How long in this job?" tap: undefined = what was saved, null = cleared. */
    jobTimeOverride?: JobStartBand | null;
+   /** What the answers are checked against (answerChecks.ts). Left out or docs null (not loaded) = no marks at all. */
+   checks?: { docs: readonly CheckDoc[] | null; scans?: readonly ScanRow[] | null; now: number } | null;
 };
 
 /** What the borrower told us, from loan_checkin: the newest answer here (check-in shape) and their sign-up answers. */
@@ -487,11 +502,69 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
         )
       : missing('payback', 'How they pay back', 'How will you pay this loan back?');
 
+   // What the papers on file say about 5, 6 and 7 (answerChecks.ts): a mark under an answer we have, nothing else. No
+   // status, count, header or question to paste changes with it, and a surprise in it never takes the list down.
+   const marks = answerMarks();
+   const checked = (item: ChecklistItem, check: AnswerCheck | null | undefined): ChecklistItem =>
+      check && item.status === 'ok' ? { ...item, check } : item;
+   function answerMarks(): { job?: AnswerCheck | null; side?: AnswerCheck | null; rent?: AnswerCheck | null } {
+      const c = input.checks;
+      if (!c?.docs) return {};
+      try {
+         const ownName = [str(u?.display_name), str(u?.username)].filter(Boolean).join(' ') || null;
+         const histories = historiesToCheck(c.docs, c.now, ownName);
+         const lc = obj(u?.loan_checkin);
+         const saidAt = r.get('jobstart')?.src === 'at sign-up' ? lc?.sign_up_at : lc?.at;
+         return {
+            job: jobCheck({
+               band: said5 ?? ev5 ?? callTap,
+               work,
+               answeredAt: said5 ? str(saidAt) : null,
+               docs: c.docs,
+               scans: c.scans,
+               paperRow: row(EVIDENCE_KEYS.jobStartPaper),
+               ownName,
+               now: c.now
+            }),
+            side: sideCheck({
+               side,
+               histories,
+               work,
+               payslipNets: payslipNets(c.docs, ownName),
+               employers: payslipEmployers(c.docs, ownName),
+               ownName
+            }),
+            rent: rentCheck({
+               rent,
+               via: str(row(EVIDENCE_KEYS.rentVia)?.via),
+               paper: row(EVIDENCE_KEYS.rentPaper),
+               histories,
+               ownName,
+               now: c.now
+            })
+         };
+      } catch {
+         return {};
+      }
+   }
+
    // An older server sends no loan_checkin at all: what it would answer cannot be checked, so it is not asked either.
    const checkinAbsent = !u || !('loan_checkin' in u);
-   const answers = [q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13].map((a) =>
-      a.status === 'missing' && checkinAbsent ? notChecked(a, 'Not checked (answers not loaded)') : a
-   );
+   const answers = [
+      q1,
+      q2,
+      q3,
+      q4,
+      checked(q5, marks.job),
+      checked(q6, marks.side),
+      checked(q7, marks.rent),
+      q8,
+      q9,
+      q10,
+      q11,
+      q12,
+      q13
+   ].map((a) => (a.status === 'missing' && checkinAbsent ? notChecked(a, 'Not checked (answers not loaded)') : a));
 
    // Papers. raise_proof_parts / pay_landing_for_team via the dossier; a part not known is "not checked": never "on
    // file", and never asked for again.

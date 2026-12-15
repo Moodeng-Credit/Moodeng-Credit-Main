@@ -201,7 +201,11 @@ export const EVIDENCE_KEYS = {
    /** "This is wrong" on the recap after the statement step (a GCash history): its own row, never the proof's. */
    seenGcash: 'seen:gcash',
    /** A start date printed on a read paper, written by the server (never the phone): {date, months, card, path, doc_type}. */
-   jobStartPaper: 'job_start:paper'
+   jobStartPaper: 'job_start:paper',
+   /** "How do you pay it?" under the rent (public.save_rent_how): {via: 'bank' | 'cash', at}. */
+   rentVia: 'bills:rent_via',
+   /** A rent receipt or agreement the server read (evidenceCardRead.ts card 'rent'): {readable, kind, amount, dated_on, path, …}. */
+   rentPaper: 'bills:rent_paper'
 } as const;
 // The sign-up apps screen recording (migration 20261207180000): apps:recording is written by the server's reader only
 // (supabase/functions/_shared/appsRead.ts: {via, status, quality, banks_wallets, lending, betting, games, other_count,
@@ -640,13 +644,18 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    const dashBillPath = dashBill ? str(dashBill.path) : null;
    const dashBillAmount = dashBill ? num(dashBill.amount_due) : null;
    const dashBillDue = dashBill ? dayText(dashBill.due_date) : null;
+   // A rent receipt or agreement (bills:rent_paper, server-written): the team can open it; the status stays the bill's.
+   const rentPaperRow = row(EVIDENCE_KEYS.rentPaper);
+   const rentPaper = rentPaperRow && rentPaperRow.value.readable === true ? rentPaperRow.value : null;
+   const rentPaperName = rentPaper?.kind === 'agreement' ? 'rental agreement' : 'rent receipt';
    const bills = claim('bills', true, {
       status: usable(billRead) || dashBill ? 'shown' : a.rent || a.bills ? 'said' : 'none',
       said: billsSaid,
       sources: [
          ...(a.rent || a.bills ? [{ kind: 'answer' as const, label: 'Rent and bills answers' }] : []),
          ...(usable(billRead) && billRead ? [{ kind: 'document' as const, label: docLabel(billRead.doc_type), ref: billRead.path }] : []),
-         ...(dashBill ? [{ kind: 'document' as const, label: 'bill', ref: dashBillPath }] : [])
+         ...(dashBill ? [{ kind: 'document' as const, label: 'bill', ref: dashBillPath }] : []),
+         ...(rentPaper ? [{ kind: 'document' as const, label: rentPaperName, ref: str(rentPaper.path) }] : [])
       ],
       reads: [
          ...(usable(billRead) && billRead && typeof billRead.amount_due === 'number'
@@ -665,6 +674,21 @@ export function buildClaims(input: ClaimsInput): Claim[] {
                        ]
                           .filter(Boolean)
                           .join(' · ') || 'bill read'
+                 }
+              ]
+            : []),
+         ...(rentPaper
+            ? [
+                 {
+                    by: 'Rent paper reader',
+                    summary: [
+                       rentPaperName,
+                       num(rentPaper.amount) ? php(num(rentPaper.amount) as number) : null,
+                       str(rentPaper.name),
+                       dayText(rentPaper.dated_on)
+                    ]
+                       .filter(Boolean)
+                       .join(' · ')
                  }
               ]
             : [])

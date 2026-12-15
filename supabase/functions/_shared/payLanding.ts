@@ -24,6 +24,11 @@ import type { Slip } from './payslipMonth.ts';
 // payday + 7; a payslip paid to bank A with only bank B histories around payday is "unclear". "Landed" is never
 // harder: the 2% match on the period end still counts, the pay date only adds a second chance. A landed pay never
 // shows a period end after the landing as its "payday".
+// 2026-12-16 (Opus check): the printed pay date is believed only from the period's first day to PAY_DATE_LATE_DAYS after its
+// last (believedPayDate, for the reader's own pay_date and for a date in its fields); a misread year fell outside the
+// 3 to 60 days pay_lands_from asks for, so that borrower was never asked. A pay date BEFORE the period end never moves the
+// payday earlier: "not landed" needs the period end to say so too. "Paid to" is a bank only when the text is a bank's name
+// (paidBankOf), not a person or employer whose name contains one.
 
 // 2026-12-15 (papers review): banks by name through one alias table (bankOf). "Another bank" only when BOTH sides are a
 // bank we know and they differ: an unknown name, "None" or "Cash" is never another bank (then the history counts as
@@ -31,7 +36,7 @@ import type { Slip } from './payslipMonth.ts';
 
 /** Each bank or wallet and the names it goes by (lower case, letters and digits only). */
 export const BANK_ALIASES: Record<string, readonly string[]> = {
-   BPI: ['bpi', 'bankofthephilippineislands', 'bpifamily', 'bpidirect'],
+   BPI: ['bpi', 'bankofthephilippineislands', 'bankofthephilislands', 'bpifamily', 'bpidirect'],
    BDO: ['bdo', 'bancodeoro', 'bdounibank', 'bdonetworkbank'],
    Metrobank: ['metrobank', 'metropolitanbank', 'metropolitanbankandtrust', 'mbtc'],
    PNB: ['pnb', 'philippinenationalbank'],
@@ -57,9 +62,44 @@ export const bankOf = (name: string | null | undefined): string | null => {
       if (names.some((a) => n === a || words.has(a) || (a.length >= 6 && n.includes(a)))) return bank;
    return null;
 };
-/** Paid into another bank: both names are banks we know, and not the same one. Pure. */
+/** Words that go with a bank's name and name nobody else. */
+const BANK_FILLER = new Set(
+   `bank banks banking unibank universal commercial savings saving current payroll account accounts acct atm card sa ca no number
+   corp corporation inc incorporated co company trust and the of philippines philippine phils phil ph islands network digital
+   mobile wallet ewallet e app mynt xchange fintech globe smart by via to thru through transfer deposit credit credited direct online`.split(
+      /\s+/
+   )
+);
+/**
+ * The bank a payslip's "paid to" names: only when the whole text is one bank or wallet we know, give or take the words that
+ * go with it ("BDO Unibank, Inc.", "GCash (Mynt)", "BPI Makati Branch"). "Maya Santos", "Maya's Kitchen" and "CBC Manpower
+ * Services" are a person and employers; "BDO / GCash" names two: null, as for a bank we do not know. Pure.
+ */
+export const paidBankOf = (name: string | null | undefined): string | null => {
+   const words = String(name ?? '')
+      .toLowerCase()
+      .replace(/\b[a-z]+\s+branch\b/g, ' ')
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w && !/\d/.test(w) && !/^x+$/.test(w));
+   const found = new Set<string>();
+   for (let i = 0; i < words.length; ) {
+      let took = 0;
+      for (let n = Math.min(6, words.length - i); n > 0 && !took; n--) {
+         const run = words.slice(i, i + n).join('');
+         const bank = Object.entries(BANK_ALIASES).find(([, names]) => names.includes(run))?.[0];
+         if (bank) {
+            found.add(bank);
+            took = n;
+         }
+      }
+      if (!took && !BANK_FILLER.has(words[i])) return null;
+      i += took || 1;
+   }
+   return found.size === 1 ? [...found][0] : null;
+};
+/** Paid into another bank: the payslip names one bank we know, the history is of one we know, and they differ. Pure. */
 export const isOtherBank = (paidTo: string | null | undefined, institution: string | null | undefined): boolean => {
-   const [a, b] = [bankOf(paidTo), bankOf(institution)];
+   const [a, b] = [paidBankOf(paidTo), bankOf(institution)];
    return !!a && !!b && a !== b;
 };
 
@@ -97,6 +137,8 @@ export type Landing = {
 type SalaryDoc = Pick<Extracted, 'doc_type' | 'institution' | 'currency' | 'period_start' | 'period_end' | 'payslip' | 'transactions'> & {
    /** A payslip's printed pay / payout date (its own fields), when the reader copied one. */
    pay_date?: string | null;
+   /** A printed pay date too late to be trusted as the payday: the pay found there counts, its absence says nothing. */
+   late_pay_date?: string | null;
    /** The bank or wallet a payslip says it pays into, when the reader copied one. */
    paid_to?: string | null;
    /** A history: the day (Manila) its newest page was sent. */
@@ -108,7 +150,18 @@ export type StoredRead = { source: string; group: string; extracted: Partial<Ext
 const HISTORY_TYPES = new Set(['gcash_history', 'maya_history', 'bank_statement']);
 const ISO = /^\d{4}-\d{2}-\d{2}/;
 const DAY = 86_400_000;
-const dayOf = (d: string | null | undefined) => (d && ISO.test(d) ? d.slice(0, 10) : null);
+/** YYYY-MM-DD when it is a real day ("2026-99-99" and "2026-02-30" are not), else null. */
+const realDay = (d: string): string | null => {
+   const at = new Date(`${d}T00:00:00Z`);
+   return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === d ? d : null;
+};
+/** A stored date's day. "2026-11-31" (a period end read one day too far) is that month's last day; other unreal days are null. */
+const dayOf = (d: string | null | undefined): string | null => {
+   if (typeof d !== 'string' || !ISO.test(d)) return null;
+   const day = d.slice(0, 10);
+   if (realDay(day) || !/-(29|30|31)$/.test(day) || !realDay(`${day.slice(0, 7)}-01`)) return realDay(day);
+   return new Date(Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)), 0)).toISOString().slice(0, 10);
+};
 const ms = (d: string) => Date.parse(d);
 const norm = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
@@ -117,9 +170,9 @@ const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', '
 /** A printed date as YYYY-MM-DD: 2026-11-30, 11/30/2026, Nov 30, 2026, 30 Nov 2026. Null when not sure. Pure. */
 export const printedDay = (v: string | null | undefined): string | null => {
    const t = String(v ?? '').trim();
-   if (ISO.test(t)) return t.slice(0, 10);
+   if (ISO.test(t)) return realDay(t.slice(0, 10));
    const iso = (y: number, m: number, d: number) =>
-      y > 2000 && m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}` : null;
+      y > 2000 ? realDay(`${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`) : null;
    let m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
    if (m) return iso(Number(m[3]), Number(m[1]), Number(m[2]));
    m = /^([A-Za-z]{3})[a-z]*\.? (\d{1,2}),? (\d{4})$/.exec(t);
@@ -131,20 +184,53 @@ export const printedDay = (v: string | null | undefined): string | null => {
 const PAY_DATE_FIELD = /\b(pay ?date|pay ?day|payout date|date paid|date credited|credit(ed)? date|payment date|release date)\b/i;
 const PAID_TO_FIELD = /\b(bank|paid to|paid via|credit(ed)? to|deposit(ed)? to|payroll account|payout account)\b/i;
 const fieldText = (f: { key?: unknown; label?: unknown }) => `${String(f.key ?? '').replace(/_/g, ' ')} ${String(f.label ?? '')}`;
-/** The payslip's printed pay date, from the reader's fields. Pure. */
-export const payDateOf = (e: Pick<Extracted, 'fields'> | null): string | null => {
-   for (const f of e?.fields ?? []) {
-      const day = PAY_DATE_FIELD.test(fieldText(f)) ? printedDay(f.value) : null;
-      if (day) return day;
-   }
-   return null;
+type PrintedRead = (Pick<Extracted, 'fields'> & { payslip?: Extracted['payslip'] }) | null;
+/** The read's fields, odd stored ones (null, a string) left out. */
+const fieldsOf = (e: PrintedRead) => (Array.isArray(e?.fields) ? e.fields : []).filter((f) => f && typeof f === 'object');
+/** Every pay date printed on the payslip: the reader's own pay_date (2026-12-15 on) first, then its fields (older reads). Pure. */
+const payDatesOf = (e: PrintedRead): string[] =>
+   [e?.payslip?.pay_date, ...fieldsOf(e).map((f) => (PAY_DATE_FIELD.test(fieldText(f)) ? f.value : null))]
+      .map((v) => printedDay(typeof v === 'string' ? v : null))
+      .filter((d): d is string => !!d);
+/** The payslip's first printed pay date, as read. Pure. */
+export const payDateOf = (e: PrintedRead): string | null => payDatesOf(e)[0] ?? null;
+
+/** A pay date this many days after the period end is still that period's pay; a later one is a misread or another date. */
+export const PAY_DATE_LATE_DAYS = 45;
+/** A pay date more than a week ahead of the day the payslip was sent is believed only this close to the period end. */
+export const PAY_DATE_AHEAD_DAYS = 15;
+/** A payslip is often sent a few days before its payday. */
+const PAY_DATE_SOON_DAYS = 7;
+/** Two months after the period end: some are paid that late. Only looked at to find the pay, never to say it is missing. */
+const PAY_DATE_VERY_LATE_DAYS = 62;
+/** With no usable first day, the period is taken as at most this long. */
+const PERIOD_DAYS = 31;
+/**
+ * A printed pay date we believe for this pay period: from its first day to 45 days after its last. Without a usable first
+ * day (none, or not before the last) from a month before the period end. A date more than a week after the payslip was sent
+ * (`sent`, a Manila day) only up to 15 days after the last day: "5 Jan 2027" on a 16-30 Nov payslip sent in December is a misread,
+ * on a 16-31 Dec one it is the payday. Anything else (last year, next year, an issue date): null, and the period end is the
+ * payday, as for a payslip that prints none. A year is never repaired. Pure.
+ */
+export const believedPayDate = (
+   date: string | null,
+   start: string | null,
+   end: string | null,
+   sent: string | null = null
+): string | null => {
+   if (!date || !end || date > addDays(end, PAY_DATE_LATE_DAYS)) return null;
+   if (date < (start && start < end ? start : addDays(end, -PERIOD_DAYS))) return null;
+   return sent && date > addDays(sent, PAY_DATE_SOON_DAYS) && date > addDays(end, PAY_DATE_AHEAD_DAYS) ? null : date;
 };
-/** The bank or wallet the payslip pays into, from the reader's fields (a name, never an account number). Pure. */
-export const paidToOf = (e: Pick<Extracted, 'fields'> | null): string | null => {
-   for (const f of e?.fields ?? []) {
+
+/** The bank or wallet the payslip pays into: the reader's own paid_to, else its fields (a name, never a number). Pure. */
+export const paidToOf = (e: PrintedRead): string | null => {
+   const own = typeof e?.payslip?.paid_to === 'string' ? e.payslip.paid_to.trim() : '';
+   if (/[a-z]{2}/i.test(own) && !NO_BANK.has(plainName(own))) return own.slice(0, 60);
+   for (const f of fieldsOf(e)) {
       // "Payroll account name: Maya Santos" is a person, not the Maya wallet.
       if (!PAID_TO_FIELD.test(fieldText(f)) || /\b(account name|holder)\b/i.test(fieldText(f))) continue;
-      // "BDO Savings Account ****1234" → "BDO": the name only, so sameBank can match "BDO Unibank".
+      // "BDO Savings Account ****1234" → "BDO": the name only, so bankOf can match "BDO Unibank".
       const v = String(f.value ?? '')
          .replace(/[^A-Za-z ]+/g, ' ')
          .replace(/\b(savings|current|payroll|account|acct|no|number|sa|ca|atm|card|via|to)\b/gi, ' ')
@@ -159,6 +245,9 @@ export const paidToOf = (e: Pick<Extracted, 'fields'> | null): string | null => 
 /** A read that is usable at all. */
 const readable = (e: Partial<Extracted> | null): e is Extracted => !!e && e.readable !== false && typeof e.doc_type === 'string';
 
+/** The Manila day a read was sent, or null. */
+const sentOf = (r: StoredRead): string | null => (r.created_at && ISO.test(r.created_at) ? manilaDay(r.created_at) : null);
+
 /** Every payslip, one per pay period, newest first; the same period and pay counted once. Pure. */
 export const payslipsOf = (reads: StoredRead[], extraSlips: Slip[] = []): SalaryDoc[] => {
    const out: SalaryDoc[] = [];
@@ -167,18 +256,28 @@ export const payslipsOf = (reads: StoredRead[], extraSlips: Slip[] = []): Salary
       s: Slip,
       base: Pick<Extracted, 'institution' | 'currency' | 'payslip'> | null,
       whole: Extracted['payslip'] | null = null,
-      printed: { pay_date: string | null; paid_to: string | null } | null = null
+      printed: { pay_dates: string[]; paid_to: string | null; sent: string | null } | null = null
    ) => {
       const end = dayOf(s.period_end);
       if (!end || !(Number(s.net_pay) > 0)) return;
       const key = `${end}|${Math.round(Number(s.net_pay))}`;
       if (seen.has(key)) return;
       seen.add(key);
+      const start = dayOf(s.period_start);
+      const payDate = printed?.pay_dates.map((d) => believedPayDate(d, start, end, printed.sent)).find(Boolean);
+      const late = payDate
+         ? null
+         : printed?.pay_dates.find(
+              (d) =>
+                 d > addDays(end, PAY_DATE_LATE_DAYS) &&
+                 d <= addDays(end, PAY_DATE_VERY_LATE_DAYS) &&
+                 (!printed.sent || d <= addDays(printed.sent, PAY_DATE_SOON_DAYS))
+           );
       out.push({
          doc_type: 'payslip',
          institution: base?.institution ?? null,
          currency: base?.currency ?? 'PHP',
-         period_start: dayOf(s.period_start),
+         period_start: start,
          period_end: end,
          payslip: {
             employer: s.employer ?? base?.payslip?.employer ?? null,
@@ -190,7 +289,8 @@ export const payslipsOf = (reads: StoredRead[], extraSlips: Slip[] = []): Salary
          },
          transactions: [],
          // A file's printed pay date and bank belong to its one payslip (several payslips: not known which).
-         ...(printed?.pay_date ? { pay_date: printed.pay_date } : {}),
+         ...(payDate ? { pay_date: payDate } : {}),
+         ...(late ? { late_pay_date: late } : {}),
          ...(printed?.paid_to ? { paid_to: printed.paid_to } : {})
       });
    };
@@ -198,7 +298,7 @@ export const payslipsOf = (reads: StoredRead[], extraSlips: Slip[] = []): Salary
       const e = r.extracted;
       if (!readable(e) || e.doc_type !== 'payslip') continue;
       const slips = slipsOf(e);
-      const printed = slips.length === 1 ? { pay_date: payDateOf(e), paid_to: paidToOf(e) } : null;
+      const printed = slips.length === 1 ? { pay_dates: payDatesOf(e), paid_to: paidToOf(e), sent: sentOf(r) } : null;
       for (const s of slips) add(s, e, slips.length === 1 ? e.payslip : null, printed);
    }
    for (const s of extraSlips) add(s, null);
@@ -226,10 +326,7 @@ export const historiesOf = (reads: StoredRead[]): SalaryDoc[] => {
       const e = r.extracted;
       if (!readable(e) || !HISTORY_TYPES.has(e.doc_type) || !Array.isArray(e.transactions)) continue;
       const key = `${r.source}|${r.group}|${norm(e.institution)}|${(e.currency ?? 'PHP').toUpperCase()}`;
-      buckets.set(key, [
-         ...(buckets.get(key) ?? []),
-         { e, range: rangeOf(e), sent: r.created_at && ISO.test(r.created_at) ? manilaDay(r.created_at) : null }
-      ]);
+      buckets.set(key, [...(buckets.get(key) ?? []), { e, range: rangeOf(e), sent: sentOf(r) }]);
    }
    const out: SalaryDoc[] = [];
    for (const list of buckets.values()) {
@@ -260,12 +357,20 @@ export const historiesOf = (reads: StoredRead[]): SalaryDoc[] => {
 /** The day salaryCheck saw the pay land ("…landed on 2026-11-30 in GCash ✅"). Pure. */
 export const landedDay = (detail: string) => detail.match(/landed on (\d{4}-\d{2}-\d{2})/)?.[1] ?? null;
 
+/**
+ * The payday a history must cover: the printed pay date when it is after the period end, else the period end. A pay date
+ * inside the period (paid early, or a printing date) never moves it earlier: a history to the 15th says nothing yet about
+ * a 1-15 payslip that prints the 5th. Pure.
+ */
+const paydayOf = (slip: SalaryDoc | null): string | null =>
+   slip?.pay_date && (!slip.period_end || slip.pay_date > slip.period_end) ? slip.pay_date : (slip?.period_end ?? null);
+
 /** Every payslip against every history: landed anywhere wins; else not landed where covered; else unclear. Pure. */
 export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[], today = manilaDay(Date.now())): Landing => {
    const newest = payslips[0] ?? null;
    const base = {
       payslip_net: newest?.payslip?.net_pay ?? null,
-      payday: newest?.pay_date ?? newest?.period_end ?? null,
+      payday: paydayOf(newest),
       landed_on: null,
       landed_in: null,
       payslips: payslips.length,
@@ -299,7 +404,8 @@ export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[], toda
          // salaryFlags, so its rules hold here too: a net pay that doesn't fit its own payslip never says "not landed".
          const f = salaryFlags(slip, [history])[0] ?? null;
          const g = atPayDate ? (salaryFlags(atPayDate, [history])[0] ?? null) : f;
-         const hit = f?.code === 'salary_landed' ? f : g?.code === 'salary_landed' ? g : null;
+         const late = slip.late_pay_date ? (salaryFlags({ ...slip, period_end: slip.late_pay_date }, [history])[0] ?? null) : null;
+         const hit = [f, g, late].find((x) => x?.code === 'salary_landed') ?? null;
          if (hit) {
             const net = slip.payslip?.net_pay ?? 0;
             const on = landedDay(hit.detail);
@@ -318,9 +424,11 @@ export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[], toda
          }
          // Not there: only a history that covers the payday through payday + 7 (g's own rule) and, when the payslip
          // names the account it pays into, a history of that account.
-         if (g?.code === 'salary_not_landed') {
+         // A pay date before the period end never decides this: the period end does, as for a payslip that prints none.
+         const early = atPayDate && (slip.pay_date as string) < (slip.period_end as string);
+         if ((early ? f : g)?.code === 'salary_not_landed') {
             if (isOtherBank(slip.paid_to, history.institution)) otherBank ??= { slip, history };
-            else missed ??= { slip, history, payday: slip.pay_date ?? (slip.period_end as string) };
+            else missed ??= { slip, history, payday: paydayOf(slip) as string };
          }
       }
    }
@@ -339,7 +447,7 @@ export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[], toda
       return {
          ...base,
          status: 'unclear',
-         payday: otherBank.slip.pay_date ?? otherBank.slip.period_end ?? null,
+         payday: paydayOf(otherBank.slip),
          detail: `The payslip says it is paid to ${otherBank.slip.paid_to}; the history around payday is ${otherBank.history.institution ?? 'another account'}. Ask for their ${otherBank.slip.paid_to} history.`
       };
    // A history covers the payday as far as it goes (coversPayday), and the pay is not in it: not sure, and not asked again.

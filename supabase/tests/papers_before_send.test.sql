@@ -1253,6 +1253,41 @@ alter table public.loans enable trigger user;
 select app_private.sync_proof_holds() as ignored \gset
 select pg_temp.check('11.14 a dead request is never asked for papers', pg_temp.links() = 0 and pg_temp.msgs() = 0, pg_temp.links()::text);
 
+-- 12) "How do you pay it?" under the rent (20261215270000_answer_checks.sql; left out when that file is not loaded): the
+-- tap, the receipt's tries and a receipt that was read are for the team only. They never stand for a paper, never free
+-- or change a held request, and never send anything.
+select to_regprocedure('public.save_rent_how(text)') is not null as rent_how \gset
+\if :rent_how
+-- The rest of the real table's columns, which nothing above needs.
+alter table public.borrower_evidence add column if not exists claim text, add column if not exists source text,
+  add column if not exists updated_at timestamptz not null default now();
+create unique index if not exists borrower_evidence_user_key on public.borrower_evidence (user_id, key);
+insert into public.telegram_bot_settings (key, value) values ('rent_how', 'on') on conflict (key) do update set value = 'on';
+select pg_temp.reset();
+select pg_temp.history(1, current_date - 35, current_date - 1) as ignored \gset
+select pg_temp.payslips(1);
+select pg_temp.ask_loan(pg_temp.u(1), 'pay my rent', 760) as held \gset
+select pg_temp.went_out();
+select pg_temp.as_user(1);
+select pg_temp.all_held(1) || ' links ' || pg_temp.links() || ' messages ' || pg_temp.msgs() || ' ' || public.my_papers('pay my rent')::text as before \gset
+select public.save_rent_how('cash') as said \gset
+select public.evidence_card_begin(pg_temp.u(1), 'rent', pg_temp.u(1)::text || '/evidence/rent-a1.jpg') ->> 'ok' as sent \gset
+select app_private.sync_proof_holds() as ignored \gset
+select pg_temp.all_held(1) || ' links ' || pg_temp.links() || ' messages ' || pg_temp.msgs() || ' ' || public.my_papers('pay my rent')::text as trying \gset
+update public.evidence_card_attempts set readable = true where card = 'rent';
+insert into public.borrower_evidence (user_id, claim, key, value, source)
+  values (pg_temp.u(1), 'bills', 'bills:rent_paper', '{"status": "read", "readable": true, "kind": "receipt", "amount": 3500}', 'dashboard');
+select app_private.sync_proof_holds() as ignored \gset
+select pg_temp.all_held(1) || ' links ' || pg_temp.links() || ' messages ' || pg_temp.msgs() || ' ' || public.my_papers('pay my rent')::text as after \gset
+select pg_temp.check('12 a held rent request: the tap, a receipt being read and a receipt read change nothing', :'said' = 't' and :'sent' = 'true'
+  and :'held' = 'awaiting_proof' and :'before' = :'trying' and :'before' = :'after', :'before' || ' => ' || :'after');
+-- ...and a receipt nobody could read never reads as a bad bill.
+update public.evidence_card_attempts set readable = false where card = 'rent';
+select public.my_papers('pay my rent')::text as bad \gset
+select pg_temp.check('12 an unreadable receipt is not an unreadable bill', :'before' like '%' || :'bad', :'bad');
+update public.telegram_bot_settings set value = 'off' where key = 'rent_how';
+\endif
+
 -- Speed: my_papers on a person with 8 histories of 500 lines, others' 20 000 links and 50 000 reads (the reviewer's).
 select pg_temp.reset();
 insert into public.document_scans (user_id, origin, slot, paths, doc_type, readable, extracted, created_at)

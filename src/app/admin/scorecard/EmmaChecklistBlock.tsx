@@ -2,11 +2,20 @@ import { useState } from 'react';
 
 import { Check, CircleHelp, Copy, Minus, TriangleAlert } from 'lucide-react';
 
+import type { AnswerMark } from '@/app/admin/scorecard/answerChecks';
 import { type EmmaChecklist as Checklist, type ChecklistItem, missingText } from '@/app/admin/scorecard/emmaChecklist';
 
 // Emma's list at the top of the scorecard (call sheet and user page): the 13 answers and the papers, each ✓ with the
 // answer in plain words, or "Missing" in amber; "Copy missing questions" puts the missing ones on the clipboard as
 // plain text to paste in chat. Drawn from emmaChecklist.ts; display only.
+
+/** Green: a paper or the history says it. Amber: a month of history on file and it is not there. Grey: only their word. */
+const MARK_TONE: Record<AnswerMark, string> = {
+   proven: 'text-emerald-500',
+   seen: 'text-emerald-500',
+   not_seen: 'font-bold text-amber-500',
+   said: 'text-[#8c7fa3]'
+};
 
 function Item({ item }: { item: ChecklistItem }) {
    const Icon = item.status === 'ok' ? Check : item.status === 'missing' ? TriangleAlert : item.status === 'unknown' ? CircleHelp : Minus;
@@ -27,6 +36,11 @@ function Item({ item }: { item: ChecklistItem }) {
             {item.note ? (
                <span className={`block ${item.note.warn ? 'font-bold text-amber-500' : 'text-[#8c7fa3]'}`} data-testid="emma-landing">
                   {item.note.text}
+               </span>
+            ) : null}
+            {item.check ? (
+               <span className={`block ${MARK_TONE[item.check.mark]}`} data-mark={item.check.mark} data-testid="emma-check">
+                  {item.check.text}
                </span>
             ) : null}
          </span>

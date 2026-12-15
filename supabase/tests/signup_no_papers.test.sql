@@ -2,7 +2,7 @@
 -- Run on a throwaway local Postgres, in this order:
 --   1. this file (the stand-ins, the \else block);
 --   2. 20261215205000_returning_card.sql, then 20261215260000_signup_no_papers.sql and 20261215280000_signup_no_papers_fixes.sql,
---      each twice (they must be safe to re-run);
+--      and 20261216115000_no_papers_answers_dont_count.sql, each twice (they must be safe to re-run);
 --   3. this file with -v run_tests=1.
 -- Made-up people only.
 
@@ -685,6 +685,57 @@ select pg_temp.check('R17 held: neither reminded nor turned down', pg_temp.items
   and public.signup_no_papers_reject(pg_temp.u(2)) = 'linked_hold' and pg_temp.status(2) = 'none');
 update public.linked_account_alerts set hold_released_at = now(), team_cleared_at = now();
 select pg_temp.check('R17 let go by the team: a fresh clock', pg_temp.verdict(1) = 'wait:not_yet' and pg_temp.verdict(2) = 'wait:not_yet');
+
+-- Answers are not papers (20261216115000): skipped when that file is not applied ------------------------------------------
+select to_regprocedure('app_private.no_papers_is_answer(text,jsonb)') is not null as answers_file \gset
+\if :answers_file
+select pg_temp.reset();
+select pg_temp.on_since('20 days');
+select pg_temp.due(n) from generate_series(1, 12) n;
+insert into public.borrower_evidence (user_id, key, value) values
+  (pg_temp.u(1), 'bills:rent_via', '{"via": "cash", "at": "2026-12-16T01:00:00Z"}'),
+  (pg_temp.u(1), 'job_start:band', '{"band": "gt12"}'),
+  (pg_temp.u(1), 'pay_lands:where', '{"where": "gcash"}'),
+  (pg_temp.u(1), 'debts:gcredit', '{"used": "no"}'),
+  (pg_temp.u(1), 'debts:gscore', '{"status": "cant", "shown_in_call_needed": true}'),
+  (pg_temp.u(1), 'seen:proof', '{"wrong": true}'),
+  (pg_temp.u(1), 'seen:gcash', '{"wrong": true}'),
+  (pg_temp.u(1), 'apps:call', '{"status": "call", "shown_in_call_needed": true}'),
+  (pg_temp.u(1), 'business:type', '{"type": "food"}'),
+  (pg_temp.u(1), 'business:permit', '{"permit": "none"}'),
+  (pg_temp.u(1), 'business:ask:plates', '{"n": 40}'),
+  (pg_temp.u(1), 'business:call:0', '{"status": "skip", "shown_in_call_needed": true}'),
+  (pg_temp.u(2), 'debts:gscore', '{"status": "call", "shown_in_call_needed": true}'),
+  (pg_temp.u(3), 'debts:gscore', '{"status": "read", "score": 512}'),
+  (pg_temp.u(4), 'bills:rent_paper', '{"readable": true, "path": "x/evidence/rent-a.jpg"}'),
+  (pg_temp.u(5), 'business:photo:0', '{"matches_ask": true}'),
+  (pg_temp.u(6), 'something:new', '{}'),
+  (pg_temp.u(7), 'seen:proof', '{"path": "x/a.jpg"}'),
+  (pg_temp.u(8), 'bills:rent_via', '{"via": "cash"}'),
+  (pg_temp.u(9), 'need:loan_paper', '{"kind": "prescription"}'),
+  (pg_temp.u(10), 'apps:recording', '{"status": "read"}'),
+  (pg_temp.u(11), 'job_start:paper', '{"date": "2025-01-01"}');
+insert into public.evidence_card_attempts (user_id, card, path, readable) values (pg_temp.u(8), 'rent', 'x', false);
+select pg_temp.check('every kind of answer with no file, together: not a paper', not app_private.no_papers_has_any(pg_temp.u(1)));
+select pg_temp.check('... and the same as someone who gave no answer', pg_temp.verdict(1) = pg_temp.verdict(12), pg_temp.verdict(1) || ' / ' || pg_temp.verdict(12));
+select pg_temp.check('GScore "in the call": not a paper', not app_private.no_papers_has_any(pg_temp.u(2)));
+select pg_temp.check('a GScore that was read: a paper', pg_temp.verdict(3) = 'skip:sent_papers');
+select pg_temp.check('a rent receipt that was read: a paper', pg_temp.verdict(4) = 'skip:sent_papers');
+select pg_temp.check('a business photo: a paper', pg_temp.verdict(5) = 'skip:sent_papers');
+select pg_temp.check('a key this rule does not know: counts (safe side)', pg_temp.verdict(6) = 'skip:sent_papers');
+select pg_temp.check('a row with a file in it: counts, whatever its key', pg_temp.verdict(7) = 'skip:sent_papers');
+select pg_temp.check('a tap and one receipt that could not be read: the try counts', pg_temp.verdict(8) = 'skip:sent_papers');
+select pg_temp.check('a medical paper, an apps recording, a start date from a paper: papers',
+  pg_temp.verdict(9) = 'skip:sent_papers' and pg_temp.verdict(10) = 'skip:sent_papers' and pg_temp.verdict(11) = 'skip:sent_papers');
+insert into public.pre_screenings (user_id, token) values (pg_temp.u(12), 'tokrec') on conflict do nothing;
+insert into storage.objects (bucket_id, name) values ('pre-screenings', 'tokrec/interview-job-1.mp4');
+select pg_temp.check('an answer clip: not a paper', not app_private.no_papers_has_any(pg_temp.u(12)));
+insert into storage.objects (bucket_id, name) values ('pre-screenings', 'tokrec/intake-apps-1.mp4');
+select pg_temp.check('a screen recording whose read never ran: a paper', app_private.no_papers_has_any(pg_temp.u(12)));
+select pg_temp.check('nobody signed in can call the new function',
+  not has_function_privilege('authenticated', 'app_private.no_papers_is_answer(text,jsonb)', 'execute')
+  and not has_function_privilege('anon', 'app_private.no_papers_is_answer(text,jsonb)', 'execute'));
+\endif
 
 select case when ok then 'ok   ' else 'FAIL ' end || name || coalesce(' — ' || detail, '') from results;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;
