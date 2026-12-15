@@ -688,7 +688,6 @@ function Income({ d, onChanged }: { d: Dossier; onChanged: () => void }) {
                   <span className="text-sm font-black text-white">📄 {doc.doc_type ?? 'Proof of income'}</span>
                   {doc.verdict ? <Pill tone={doc.verdict === 'looks_good' ? 'good' : 'warn'}>{doc.verdict.replace(/_/g, ' ')}</Pill> : null}
                   {doc.decision ? <Pill tone={doc.decision === 'approved' ? 'good' : 'bad'}>team: {doc.decision}</Pill> : null}
-                  {doc.repay_chance != null ? <Pill>repay chance {doc.repay_chance}%</Pill> : null}
                   <span className="ml-auto text-xs text-[#a89bb8]">{bkkDate(doc.created_at)}</span>
                </div>
                {doc.ai_note ? <p className="mt-2 text-sm text-[#d9c9f5]">{doc.ai_note}</p> : null}

@@ -178,7 +178,6 @@ export function buildIncomeDocEvents(docs: Row[]): AdminHistoryEvent[] {
          typeof d.score === 'number' ? `${d.score}/100` : null,
          red.fraud ? '🚨 fraud signs' : null,
          red.gambling ? '🎰 gambling' : null,
-         typeof d.repay_chance === 'number' ? `🎯 ${d.repay_chance}% repay` : null,
          str(d.ai_note) ? `🤖 ${str(d.ai_note)}` : null
       ].filter(Boolean);
       if (created)
