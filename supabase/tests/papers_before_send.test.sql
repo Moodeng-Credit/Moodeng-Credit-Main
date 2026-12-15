@@ -192,13 +192,13 @@ select pg_temp.check('pay landing hint: no button the form does not have',
   (select x->>'hint' from jsonb_array_elements(public.my_papers('food')->'papers') x where x->>'id' = 'papers_pay_lands') = 'The history of the account your pay goes into, showing your last payday'
   and (select x->>'hint' from jsonb_array_elements(app_private.papers_check(pg_temp.u(1), 'food')) x where x->>'id' = 'papers_pay_lands') like '%I don’t have this%');
 
--- Funded without the papers in the last 90 days ("Fund anyway"): the backstop does not ask them, nor does the form.
+-- Funded without the papers ("Fund anyway"): for that one loan only (20261216170000; it was 90 days for every request).
 select pg_temp.reset();
 insert into public.proof_requests (user_id, items, created_by, status, funded_anyway_loan, funded_anyway_at)
   values (pg_temp.u(1), '[]', 'Papers rule', 'submitted', gen_random_uuid(), now() - interval '10 days');
-select pg_temp.check('funded anyway 10 days ago: off', pg_temp.states(1) = 'off');
+select pg_temp.check('another loan was funded anyway 10 days ago: the form asks', pg_temp.states(1) = 'papers_history:missing,papers_payslips:missing');
 update public.proof_requests set funded_anyway_at = now() - interval '100 days' where user_id = pg_temp.u(1);
-select pg_temp.check('...100 days ago: asked again', pg_temp.states(1) = 'papers_history:missing,papers_payslips:missing');
+select pg_temp.check('...100 days ago: the same', pg_temp.states(1) = 'papers_history:missing,papers_payslips:missing');
 
 -- Nothing the team wrote reaches the borrower.
 select pg_temp.reset();
@@ -1152,12 +1152,12 @@ begin
                 case when random() < 0.6 then now() - random() * 9 * interval '1 day' end,
                 now() + (floor(random() * 6) - 2) * interval '1 day', case when random() < 0.1 then l.id end);
     end loop;
-    select p.funded_anyway_loan is not null into anyway from public.proof_requests p where p.user_id = pg_temp.u(5)
-      order by coalesce(p.sent_at, p.created_at) desc, p.created_at desc limit 1;
+    -- 20261216170000: "Fund anyway" on an older link frees the loan too (the body on live looked at the newest link only).
+    select coalesce(bool_or(p.funded_anyway_loan = l.id), false) into anyway from public.proof_requests p where p.user_id = pg_temp.u(5);
     a := app_private.papers_link_parks(pg_temp.u(5)); b := app_private.proof_hold_needed(l); c := app_private.proof_hold_needed_live(l);
     held := held + b::int;
     -- "Fund anyway" is about one request, so only the proof guard looks at it.
-    if b is distinct from c or (a is distinct from b and not coalesce(anyway, false)) then bad := bad + 1;
+    if (anyway and b) or (not anyway and (b is distinct from c or a is distinct from b)) then bad := bad + 1;
       example := coalesce(example, format('parks %s, guard %s, live %s: %s', a, b, c, (select jsonb_agg(to_jsonb(p) - 'items' - 'token') from public.proof_requests p where p.user_id = pg_temp.u(5))));
     end if;
   end loop;

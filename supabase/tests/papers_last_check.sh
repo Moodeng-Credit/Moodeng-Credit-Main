@@ -1,0 +1,107 @@
+#!/bin/bash
+# Runs the papers SQL tests with 20261216170000_papers_last_check on top, on a throwaway local Postgres
+# (PGHOST / PGPORT / PGUSER point at it). Everyone in them is made up.
+#   papers_last_check.sh [last_check|before_send|rule|rule_checkins|guard|signup ...]   (no name = all)
+#   NEW=0            without 20261216170000 (what is live before it)
+#   TWO_ACCOUNTS=f   a copy of 20261216125000_two_accounts_papers.sql, applied before it (default: the one in migrations, if there)
+set -euo pipefail
+export PGOPTIONS='--client-min-messages=warning'
+cd "$(dirname "$0")/../.."
+M=supabase/migrations; T=supabase/tests; NEW=${NEW:-1}
+two=${TWO_ACCOUNTS-$(ls $M/20261216125000_two_accounts_papers.sql 2>/dev/null || true)}
+db=""
+run() { psql -qX -v ON_ERROR_STOP=1 -d "$db" "$@" > /dev/null; }
+mig() { for m in "$@"; do run -f "$(ls $M/"$m"_*.sql)"; done; }
+# cut_fn <migration> <function>: one function exactly as it is in its own migration
+cut_fn() { awk -v f="create or replace function $2(" 'index(tolower($0), f) == 1 { on = 1; tag = "" } on { print; if (tag == "" && match($0, /\$[a-z]*\$/)) { tag = substr($0, RSTART, RLENGTH); next } if (tag != "" && index($0, tag) == 1) { exit } }' $M/"$1"_*.sql; }
+helpers() {
+   { echo 'set check_function_bodies = off;'
+     cut_fn 20261129100000 app_private.safe_num; echo ';'
+     cut_fn 20261203190000 app_private.counted_pay; echo ';'
+     cut_fn 20261203220000 app_private.payslip_month_php; echo ';'
+     for f in evidence_try_date evidence_intake_read evidence_read_days; do cut_fn 20261207170000 app_private.$f; echo ';'; done
+     cut_fn 20261214200000 app_private.raise_proof_parts; } | run
+}
+new() {
+   if [[ -n "$two" ]]; then
+      # It also patches the dashboard cards (evidence_dashboard_cards), which none of these tests run.
+      { echo 'set check_function_bodies = off;'; cut_fn 20261207170000 public.evidence_dashboard_cards; } | run
+      run -f "$two"; run -f "$two"
+   fi
+   # The 7-day rule's one function it changes: loaded, never run, outside signup_no_papers.test.sql.
+   if [[ $(psql -qXAt -d "$db" -c "select to_regclass('public.signup_no_papers_steps') is null") == t ]]; then
+      run -c 'create table public.signup_no_papers_steps (id uuid)'
+      { echo 'set check_function_bodies = off;'; cut_fn 20261215280000 app_private.no_papers_state; } | run
+   fi
+   if [[ $NEW == 1 ]]; then mig 20261216170000; mig 20261216170000; fi
+}
+show() { psql -qXAt -d "$db" -v run_tests=1 "${@:2}" -f "$T/$1.test.sql" 2>&1 | grep -v '^|*$' | grep -E 'FAIL|ERROR|passed|^f\|' || true; }
+# The sick-answers table and the link's locked PDFs, as live has them.
+more() {
+   run -c "create table if not exists public.locked_pdfs (bucket text, path text, user_id uuid, source_id uuid, tries int default 0, found_at timestamptz default now(), opened_at timestamptz, opened_how text);
+      create table if not exists public.loan_sick_answers (loan_id uuid primary key, user_id uuid, created_at timestamptz not null default now(), who text, severity text, more_costs text, payer text, what_happened text);
+      alter table public.messenger_attachments add column if not exists skipped text;
+      alter table public.income_documents add column if not exists decided_by text;"
+   { echo 'set check_function_bodies = off;'; cut_fn 20261216094000 app_private.proof_sent_elsewhere; cut_fn 20261216120000 app_private.loan_what_happened; } | run
+}
+papers_db() { # every papers migration as live, checkins=1 also makes public.loan_checkins
+   run "$@" -f $T/papers_rule.test.sql; run -f $T/papers_before_send.test.sql
+   run -c 'create schema if not exists private'
+   helpers
+   { cut_fn 20261106120000 public.get_proof_request; cut_fn 20261102220000 public.submit_income_document; } | run
+   run -v before=1 -f $T/papers_rule.test.sql
+   mig 20261215170000 20261215220000 20261215220000 20261215230000 20261215230000 20261215240000 20261216101000 20261215250000 20261215250000
+   more; mig 20261215270000
+}
+one() {
+   case $1 in
+      last_check) papers_db -v checkins=1; new
+         { cut_fn 20261106120000 public.review_proof_request; } | run
+         show papers_last_check ;;
+      before_send) papers_db; new; show papers_before_send ;;
+      rule) papers_db; new; show papers_rule ;;
+      rule_checkins) papers_db -v checkins=1; new; show papers_rule -v checkins=1 ;;
+      guard) # the guard alone first, then with the papers rule on top of its small stand-ins
+         run -f $T/proof_guard.test.sql; mig 20261215170000 20261215170000 20261216101000; show proof_guard
+         dropdb "$db"; createdb "$db"; run -f $T/proof_guard.test.sql; guard_tables; mig 20261215170000 20261215220000 20261215230000 20261215240000 20261216101000 20261215250000; more
+         { echo 'set check_function_bodies = off;'; cut_fn 20261215270000 public.evidence_card_begin; } | run
+         new; show proof_guard ;;
+      signup) run -f $T/signup_no_papers.test.sql
+         mig 20261215205000 20261215260000 20261215260000 20261215280000 20261215280000 20261216115000 20261216115000
+         signup_tables; new; show signup_no_papers ;;
+   esac
+}
+# What the papers rule touches, next to proof_guard.test.sql's few tables.
+guard_tables() {
+   run -c "alter table public.income_documents add column id uuid primary key default gen_random_uuid(), add column status text default 'done', add column doc_type text,
+         add column extracted jsonb, add column metrics jsonb, add column decision text, add column verdict text, add column password_at timestamptz, add column resend_reason text;
+      create table public.evidence_card_attempts (id bigint generated always as identity primary key, user_id uuid not null, card text not null, path text not null, readable boolean, created_at timestamptz not null default now());
+      create table public.borrower_evidence (user_id uuid, key text, value jsonb, updated_at timestamptz default now());
+      create function app_private.evidence_switch_on(text, uuid) returns boolean language sql as 'select false';
+      create table public.pre_screenings (id uuid primary key default gen_random_uuid(), user_id uuid, created_at timestamptz default now(), intake jsonb, draft_intake jsonb, intake_reads jsonb, payslip_month jsonb);
+      create schema if not exists private; create function private.current_user_is_admin() returns boolean language sql as 'select false';
+      alter table public.proof_requests add column answers jsonb not null default '{}', add column files jsonb not null default '[]', add column review_note text, add column reviewed_at timestamptz, add column reviewed_by text;
+      alter table public.loans add column reason text;
+      alter table public.users add column income_type text;
+      alter table public.borrower_statements add column status text, add column days_covered integer, add column lender_names text[] not null default '{}', add column created_at timestamptz default now(), add column date_from date, add column date_to date;
+      create table public.loan_cap_overrides (loan_id uuid primary key, reason text);"
+   sed -n '/^create table public.document_scans/,/;$/p' $T/papers_before_send.test.sql | run
+   helpers
+}
+# signup_no_papers.test.sql has none of the papers functions: the ones 20261216170000 changes are loaded as they are, never run there.
+signup_tables() {
+   run -c "alter table public.proof_requests add column review text, add column created_by text, add column answers jsonb, add column sent_at timestamptz, add column submitted_at timestamptz,
+         add column funded_anyway_loan uuid, add column funded_anyway_at timestamptz, add column funded_anyway_by text, add column funded_anyway_reason text;
+      create table public.pay_landings (user_id uuid primary key, status text, payday date);"
+   more
+   { echo 'set check_function_bodies = off;'
+     cut_fn 20261215270000 public.evidence_card_begin; cut_fn 20261214200000 app_private.raise_proof_parts
+     for f in app_private.proof_guard_rows public.proof_guard_sweep public.proof_ask_for_loan public.fund_without_proof; do cut_fn 20261215170000 $f; done
+     for f in lending_apps_seen paper_states papers_items papers_ask papers_recheck papers_after_landing papers_check proof_hold_needed; do cut_fn 20261215250000 app_private.$f; done; cut_fn 20261215230000 public.my_papers; } | run
+   run -c "alter database $db set check_function_bodies = off"
+}
+[[ $# -gt 0 ]] || set -- last_check before_send rule rule_checkins guard signup
+for s in "$@"; do
+   db="papers_last_$$"; createdb "$db"; trap 'dropdb --if-exists "$db"' EXIT
+   echo "== $s"; one "$s"; dropdb "$db"
+done
