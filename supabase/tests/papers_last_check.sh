@@ -2,6 +2,8 @@
 # Runs the papers SQL tests with 20261216170000_papers_last_check on top, on a throwaway local Postgres
 # (PGHOST / PGPORT / PGUSER point at it). Everyone in them is made up.
 #   papers_last_check.sh [last_check|before_send|rule|rule_checkins|guard|signup ...]   (no name = all)
+#   papers_last_check.sh compare [on/9 on/17 off/9 ...]   the same people without and with it, every 15 minutes for 48 hours:
+#                    papers_last_check_compare.test.sql (papers rule on or off / hour of the day it starts)
 #   NEW=0            without 20261216170000 (what is live before it)
 #   FIRST='a b'      only these migrations before it (default: 20261216125000 and 20261216130000, both live; '' = none)
 set -euo pipefail
@@ -32,11 +34,7 @@ new() {
       run -c 'create table public.signup_no_papers_steps (id uuid)'
       { echo 'set check_function_bodies = off;'; cut_fn 20261215280000 app_private.no_papers_state; } | run
    fi
-   if [[ $NEW == 1 ]]; then
-      mig 20261216170000; mig 20261216170000
-      # Live for long: the day it goes live has its own tests (1b).
-      run -c "update public.telegram_bot_settings set value = '2020-01-01' where key = 'papers_last_check_at'"
-   fi
+   if [[ $NEW == 1 ]]; then mig 20261216170000; mig 20261216170000; fi
 }
 show() { psql -qXAt -d "$db" -v run_tests=1 "${@:2}" -f "$T/$1.test.sql" 2>&1 | grep -v '^|*$' | grep -E 'FAIL|ERROR|passed|^f\|' || true; }
 # The sick-answers table and the link's locked PDFs, as live has them.
@@ -104,6 +102,23 @@ signup_tables() {
      for f in lending_apps_seen paper_states papers_items papers_ask papers_settle_links papers_recheck papers_after_landing papers_check proof_hold_needed; do cut_fn 20261215250000 app_private.$f; done; cut_fn 20261215230000 public.my_papers; cut_fn 20261215250000 public.say_paid_in_cash; } | run
    run -c "alter database $db set check_function_bodies = off"
 }
+compare() {
+   local t=$T/papers_last_check_compare.test.sql out; out=$(mktemp -d)
+   for r in "$@"; do for d in ${DBS:-old new release}; do (
+      NEW=$([[ $d == new ]] && echo 1 || echo 0); db="papers_cmp_${$}_$d"; createdb "$db"; trap 'dropdb --if-exists --force "$db"' EXIT
+      papers_db -v checkins=1; new; { cut_fn 20261106120000 public.review_proof_request; } | run
+      local v=(-v db="$d" -v run="$r" -v rule="${r%/*}" -v start="${r#*/} hours" -v steps=${STEPS:-192}); [[ $d == release ]] && v+=(-v release=${RELEASE:-88} -v migration="$(ls $M/20261216170000_*.sql)")
+      run "${v[@]}" -f "$t"
+      psql -qX -d "$db" -c "\copy sim.log to '$out/$d-${r//\//-}.csv' csv" -c "\copy sim.people to '$out/people.csv' csv" -c "\copy sim.events to '$out/events.csv' csv"
+      [[ -z ${HOLD:-} ]] || trap - EXIT; echo "ran $d $r" ) & done; wait; done
+   db="papers_cmp_$$"; createdb "$db"; trap 'dropdb --if-exists "$db"' EXIT
+   run -c 'create schema sim; create table sim.people (s int, name text, tags text[], stamped boolean); create table sim.events (id int, s int, at numeric, what text, a text, b jsonb); create table sim.log (db text, run text, s int, loan text, action text, step numeric, held text)'
+   run -c "\copy sim.people from '$out/people.csv' csv" -c "\copy sim.events from '$out/events.csv' csv"
+   for f in "$out"/{old,new,release}-*.csv; do run -c "\copy sim.log from '$f' csv"; done
+   psql -qXAt -d "$db" -v verdict=1 -f "$t"
+   [[ -n ${KEEP:-} ]] && cp "$out"/*.csv "$KEEP"/; rm -r "$out"; dropdb "$db"
+}
+if [[ ${1:-} == compare ]]; then shift; [[ $# -gt 0 ]] || set -- on/9 on/17 off/9; compare "$@"; exit; fi
 [[ $# -gt 0 ]] || set -- last_check before_send rule rule_checkins guard signup
 for s in "$@"; do
    db="papers_last_$$"; createdb "$db"; trap 'dropdb --if-exists "$db"' EXIT

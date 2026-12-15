@@ -82,160 +82,75 @@ as $$
 $$;
 revoke all on function app_private.papers_reasons(uuid) from public, anon, authenticated;
 
--- (1) When this went live, once (a second run keeps it). The hours of every ask older than this start again from here, in
--- full, whatever stopped or did not stop them before: nobody gets a last reminder because of the release.
-insert into public.telegram_bot_settings (key, value) values ('papers_last_check_at', now()::text) on conflict (key) do nothing;
-
--- (1) The ask they have to answer now: when the link was last sent, or the team's "Ask again" (the link is sent just after).
-create or replace function app_private.proof_asked_at(p public.proof_requests)
-returns timestamptz
-language sql
-immutable
-set search_path = ''
-as $$
-  select greatest(coalesce(p.sent_at, p.created_at), case when p.review = 'ask_again' then p.reviewed_at end);
-$$;
-revoke all on function app_private.proof_asked_at(public.proof_requests) from public, anon, authenticated;
-
--- (1) What they sent from here on is an answer to it. The rule's own link is sent again by itself when a paper is added:
--- what came before that still counts. "Ask again" = the team looked at everything before it.
-create or replace function app_private.proof_since(p public.proof_requests)
-returns timestamptz
-language sql
-immutable
-set search_path = ''
-as $$
-  select greatest(case when p.created_by = 'Papers rule' then p.created_at else coalesce(p.sent_at, p.created_at) end,
-                  case when p.review = 'ask_again' then p.reviewed_at end);
-$$;
-revoke all on function app_private.proof_since(public.proof_requests) from public, anon, authenticated;
-
--- (1) The last time a paper was added to an ask they already had: its hours start then.
-create or replace function app_private.proof_items_added(p_items jsonb)
-returns timestamptz
-language sql
-stable
-set search_path = ''
-as $$
-  select max((i->>'added_at')::timestamptz) from jsonb_array_elements(case when jsonb_typeof(p_items) = 'array' then p_items else '[]'::jsonb end) i;
-$$;
-revoke all on function app_private.proof_items_added(jsonb) from public, anon, authenticated;
-
--- (1) Is anything they sent since then still undecided by us? Then nobody is removed, whatever else is missing.
---   a paper (on /documents, the loan form or Messenger) with no decision that is not read, that we could not read, or that
---   is left to a person. Judged = told to send again, or a kind the papers rule works out by itself: a history, or a
---   payslip whose month is known. Anything else (a COE, a remittance) is a person's.
---   a photo or file in Messenger that did not become such a paper within minutes ("Ask again" on the link is the look)
---   a history sent on its own that has no read; a PDF on the link opened with their password
---   a bill, GScore or rent we could not read, until a later one of that sort was read
-create or replace function app_private.proof_undecided(p_user uuid, p_since timestamptz)
+-- (1) Did anything come in from them since the ask? Then the sweep does nothing towards them: no reminder, no removal. We do
+-- not ask what it was: one photo can hold three papers, so "it is not what we asked" is for a person to say.
+-- The ask = when this link first asked for this request. It starts again only when a person says "Ask again" or declines a
+-- paper; the link going out again by itself (a paper added, a link that ran out) does not hide what came before.
+--   anything on /documents, in Messenger, a history, a PDF password, a bill / GScore / rent photo, a send on any link
+--   a person's Approve, or "Looks good" on another link
+--   after a person's no: what we had not read or decided yet when they said it
+--   our own change of mind: a paper we had counted as in, or the payday read later, is asked once and never removes anybody.
+--     (Not that: a paper asked because they made one more request, or the bill of "A bill that can't wait" they never sent.)
+-- "I'm paid in cash" is an answer, not a paper: it has its own way to the team.
+create or replace function app_private.proof_came_in(p_link uuid, p_loan uuid)
 returns boolean
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select exists (select 1 from public.income_documents d
-                 where d.user_id = p_user and greatest(d.created_at, d.password_at) > p_since
-                   and d.decision is null and d.verdict is distinct from 'resend'
-                   and (d.status <> 'done' or d.verdict = 'needs_review'
-                        or not (coalesce(d.doc_type, '') in ('gcash_history', 'maya_history', 'bank_statement')
-                                or (d.doc_type = 'payslip' and coalesce(d.metrics->'pay_month'->>'status', '') in ('full', 'part')))))
-      or exists (select 1 from public.messenger_attachments m
-                 where m.user_id = p_user and coalesce(m.sent_at, m.created_at) > p_since and m.kind in ('image', 'file')
-                   and m.skipped is distinct from 'not_relevant'
-                   and not exists (select 1 from public.income_documents d
-                                   where d.user_id = p_user and d.note like 'Sent on Messenger%'
-                                     and d.created_at between coalesce(m.sent_at, m.created_at) - interval '5 minutes'
-                                                          and coalesce(m.sent_at, m.created_at) + interval '5 minutes'))
-      or exists (select 1 from public.borrower_statements b
-                 where b.user_id = p_user and b.submitted_at > p_since and b.context is distinct from 'loan_request'
-                   and coalesce(b.status, '') not in ('complete', 'partial'))
-      or exists (select 1 from public.locked_pdfs k
-                 where k.user_id = p_user and k.bucket = 'proof-requests' and k.opened_at > p_since and k.opened_how in ('typed', 'chat'))
-      or exists (select 1 from public.evidence_card_attempts e
-                 where e.user_id = p_user and e.created_at > p_since and (e.failed or e.readable is null)
-                   and not exists (select 1 from public.evidence_card_attempts n
-                                   where n.user_id = p_user and n.card = e.card and n.created_at > e.created_at and not n.failed and n.readable));
+  select exists (
+    select 1
+    from (select p.*, l.created_at as loan_at, l.on_hold_since as held_at, greatest(case when p.review = 'ask_again' then p.reviewed_at end, p.declined_at) as no_at
+          from public.proof_requests p join public.loans l on l.id = p_loan where p.id = p_link) k
+    cross join lateral (select greatest(least(coalesce(k.sent_at, k.created_at), greatest(k.created_at, k.loan_at)), k.no_at) as at) since
+    where app_private.proof_sent_elsewhere(k.user_id, since.at)
+       or exists (select 1 from public.messenger_attachments m where m.user_id = k.user_id and coalesce(m.sent_at, m.created_at) > since.at)
+       or exists (select 1 from public.borrower_statements b where b.user_id = k.user_id and b.submitted_at > since.at)
+       or exists (select 1 from public.evidence_card_attempts e where e.user_id = k.user_id and e.created_at > since.at)
+       or exists (select 1 from public.proof_requests q where q.user_id = k.user_id
+                  and (q.submitted_at > since.at
+                       or (q.id <> k.id and q.review = 'ok' and q.reviewed_at > since.at and coalesce(q.reviewed_by, '') not like 'Papers %')))
+       or exists (select 1 from public.income_documents d where d.user_id = k.user_id
+                  and (d.password_at > since.at
+                       or (d.decision = 'approved' and d.decided_at > since.at and coalesce(d.decided_by, 'auto') not like 'auto%')
+                       or (d.created_at > k.no_at - interval '14 days'
+                           and (d.analyzed_at > k.no_at or (d.decision is null and (d.status <> 'done' or d.verdict = 'needs_review'))))))
+       or exists (select 1 from jsonb_array_elements(case when jsonb_typeof(k.items) = 'array' then k.items else '[]'::jsonb end) i
+                  where (i->>'added_at')::timestamptz > greatest(k.held_at, k.no_at)
+                    and not exists (select 1 from public.loans x where x.borrower_user_id = k.user_id and x.on_hold_since = (i->>'added_at')::timestamptz)
+                    and not (i->>'id' = 'papers_bill' and k.papers @> '[{"id": "papers_bill", "state": "missing"}]'
+                             and exists (select 1 from public.loan_sick_answers s where s.loan_id = p_loan and s.what_happened = 'bill')))
+       or (k.no_at is null and k.held_at > k.loan_at and k.items @> '[{"id": "papers_pay_lands"}]' and k.items->1 is null));
 $$;
-revoke all on function app_private.proof_undecided(uuid, timestamptz) from public, anon, authenticated;
+revoke all on function app_private.proof_came_in(uuid, uuid) from public, anon, authenticated;
 
--- (1) What happened since the ask, and what that leaves. Null = nothing. Else
---   {at: the hours count from here at the earliest, sent: their last send (none: only a decision of ours),
---    stopped: no reminder, no removal, missing: [items of the link that the papers rule still misses],
---    in: [labels we have or that wait for the team], unsure: [labels the papers rule knows nothing about: the team looks]}
--- The papers rule off, a pass, or a link with none of its papers: stopped when something came in another way, as before.
--- Any error here: stopped, never a removal. Read-only.
-create or replace function app_private.proof_guard_sent(p_user uuid, p_items jsonb, p_since timestamptz)
+-- (1) For the team only: what our system finds of the papers on a link, as labels. {missing, in (or waiting for a person),
+-- unsure (the papers rule knows nothing about it)}. Null: the papers rule is off, a pass, or an error. Decides nothing.
+create or replace function app_private.proof_team_view(p_user uuid, p_items jsonb)
 returns jsonb
 language plpgsql
 stable
 security definer
 set search_path = ''
 as $$
-declare
-  v_sent timestamptz;
-  v_at timestamptz;
-  v_stopped boolean;
-  v_missing jsonb;
-  v_in jsonb;
-  v_unsure jsonb;
-  v_out jsonb;
 begin
-  -- Good or not, on any way in: all that proof_sent_elsewhere looks at, the bill and GScore sends, "I'm paid in cash".
-  select max(t.at) into v_sent from (
-    select greatest(d.created_at, d.password_at) as at from public.income_documents d where d.user_id = p_user
-    union all
-    select coalesce(m.sent_at, m.created_at) from public.messenger_attachments m
-    where m.user_id = p_user and m.kind in ('image', 'file') and m.skipped is distinct from 'not_relevant'
-    union all
-    select b.submitted_at from public.borrower_statements b where b.user_id = p_user and b.context is distinct from 'loan_request'
-    union all
-    select k.opened_at from public.locked_pdfs k
-    where k.user_id = p_user and k.bucket = 'proof-requests' and k.opened_how in ('typed', 'chat')
-    union all
-    select e.created_at from public.evidence_card_attempts e where e.user_id = p_user
-    union all
-    select c.said_at from public.paid_in_cash_says c where c.user_id = p_user) t
-  where t.at > p_since;
-  -- Our read of it, and the team's decision on any paper (also one sent before the ask): they know only then.
-  select max(t.at) into v_at from (
-    select case when d.created_at > p_since then d.analyzed_at end as at from public.income_documents d where d.user_id = p_user
-    union all
-    select d.decided_at from public.income_documents d where d.user_id = p_user) t
-  where t.at > p_since;
-  if v_sent is null then
-    return case when v_at is not null then jsonb_build_object('at', v_at, 'stopped', false) end;
-  end if;
-  v_at := greatest(v_sent, v_at, (select t.value::timestamptz from public.telegram_bot_settings t where t.key = 'papers_last_check_at'));
-  v_out := jsonb_build_object('at', v_at, 'sent', v_sent);
-  v_stopped := app_private.proof_sent_elsewhere(p_user, p_since);
-  if app_private.papers_rule_on() and jsonb_typeof(p_items) = 'array' and not app_private.papers_pass(p_user) then
-    select coalesce(jsonb_agg(i.item order by i.o) filter (where s.state in ('missing', 'not_enough')), '[]'::jsonb),
-           coalesce(jsonb_agg(i.item->'label' order by i.o) filter (where s.state in ('done', 'reading', 'waiting_team')), '[]'::jsonb),
-           coalesce(jsonb_agg(i.item->'label' order by i.o) filter (where s.state is null), '[]'::jsonb)
-      into v_missing, v_in, v_unsure
+  if not app_private.papers_rule_on() or app_private.papers_pass(p_user) then return null; end if;
+  return (
+    select jsonb_build_object(
+      'missing', coalesce(jsonb_agg(i.item->'label' order by i.o) filter (where s.state in ('missing', 'not_enough')), '[]'::jsonb),
+      'in', coalesce(jsonb_agg(i.item->'label' order by i.o) filter (where s.state in ('done', 'reading', 'waiting_team')), '[]'::jsonb),
+      'unsure', coalesce(jsonb_agg(i.item->'label' order by i.o) filter (where s.state is null), '[]'::jsonb))
     from jsonb_array_elements(p_items) with ordinality i(item, o)
     left join (select app_private.paper_of_item(x) as paper, min(x->>'state') as state
                from jsonb_array_elements(app_private.paper_states(p_user, app_private.papers_reasons(p_user))) x group by 1) s
-      on s.paper = app_private.paper_of_item(i.item);
-    if jsonb_array_length(v_missing) > 0 then
-      v_stopped := false;
-      v_out := v_out || jsonb_build_object('missing', v_missing, 'in', v_in, 'unsure', v_unsure);
-    elsif jsonb_array_length(v_in) > 0 then
-      v_stopped := v_stopped or jsonb_array_length(v_unsure) = 0;
-      v_out := v_out || jsonb_build_object('in', v_in, 'unsure', v_unsure);
-    else
-      v_out := v_out || jsonb_build_object('unsure', v_unsure);
-    end if;
-  end if;
-  return v_out || jsonb_build_object('stopped', v_stopped or app_private.proof_undecided(p_user, p_since));
+      on s.paper = app_private.paper_of_item(i.item));
 exception when others then
-  raise warning 'proof_guard_sent(%): %', p_user, sqlerrm;
-  return jsonb_build_object('at', v_at, 'sent', v_sent, 'stopped', true);
+  raise warning 'proof_team_view(%): %', p_user, sqlerrm;
+  return null;
 end;
 $$;
-revoke all on function app_private.proof_guard_sent(uuid, jsonb, timestamptz) from public, anon, authenticated;
+revoke all on function app_private.proof_team_view(uuid, jsonb) from public, anon, authenticated;
 
 -- (2) When the team last tapped "Ask again" on a link with this paper: what was sent for it before was looked at.
 create or replace function app_private.paper_asked_again(p_user uuid, p_paper jsonb)
@@ -273,94 +188,54 @@ declare
   v_was text;
 begin
   for r in select * from (values
-      -- (1) the sweep's rows: what was sent since the ask, the clock from the last thing that happened, (7) and the one loan.
-      -- It can be asked for one person now, and hands on what it found (sent): everything is worked out once.
-      (1, 'app_private.proof_guard_rows(timestamptz)',
-       E'proof_guard_rows(p_now timestamp with time zone)', E'proof_guard_rows(p_now timestamp with time zone, p_user uuid DEFAULT NULL::uuid)'),
-      (2, 'app_private.proof_guard_rows(timestamptz)', E', action text)\n', E', action text, sent jsonb)\n'),
-      (3, 'app_private.proof_guard_rows(timestamptz)',
-       E'p.*, coalesce(p.sent_at, p.created_at) as asked_at\n    from public.proof_requests p\n',
-       E'p.*, app_private.proof_asked_at(p) as asked_at, app_private.proof_since(p) as since\n    from public.proof_requests p\n    where p_user is null or p.user_id = p_user\n'),
+      -- (1) the sweep's rows: only a request the guard itself holds; the hours also start again when it was parked, when a
+      -- person said no, and when a paper was added; (7) not one funded anyway
       (10, 'app_private.proof_guard_rows(timestamptz)',
-       E'a.reminded_at, a.last_call_at, a.last_call_ok,\n           greatest(a.asked_at, l.created_at) as anchor\n',
-       E'a.reminded_at, a.last_call_at, a.last_call_ok, a.items, a.since,\n           greatest(a.asked_at, l.created_at, app_private.proof_items_added(a.items),\n'
-       || E'                    (select t.value::timestamptz from public.telegram_bot_settings t where t.key = ''papers_last_check_at'')) as asked_anchor\n'),
+       E'           greatest(a.asked_at, l.created_at) as anchor\n',
+       E'           greatest(a.asked_at, l.created_at, l.on_hold_since, case when a.review = ''ask_again'' then a.reviewed_at end, a.declined_at,\n'
+       || E'                    (select max((i->>''added_at'')::timestamptz) from jsonb_array_elements(case when jsonb_typeof(a.items) = ''array'' then a.items else ''[]''::jsonb end) i)) as anchor\n'),
       (11, 'app_private.proof_guard_rows(timestamptz)',
        E'      and a.funded_anyway_loan is distinct from l.id\n',
        E'      and not app_private.loan_funded_anyway(a.user_id, l.id)     -- "Fund anyway": this one loan\n'),
       (12, 'app_private.proof_guard_rows(timestamptz)',
-       E'where f.borrower_user_id = a.user_id and f.funded_at > a.asked_at)\n',
-       E'where f.borrower_user_id = a.user_id and f.funded_at > a.asked_at\n'
-       || E'                        and not app_private.loan_funded_anyway(a.user_id, f.id))   -- that one says nothing about this request\n'),
+       E'      and l.on_hold_reason is distinct from ''team_hidden''         -- pulled quietly: they are not messaged\n',
+       E'      and l.on_hold_reason = ''awaiting_proof''                     -- parked by the guard: not on the board, not held for a call\n'),
       (13, 'app_private.proof_guard_rows(timestamptz)',
-       E'  timed as (\n    select w.*,\n           app_private.proof_sent_elsewhere(w.user_id, w.asked_at) as elsewhere,\n',
-       E'  -- Something came in since the ask. Any of it undecided, or everything asked in: stopped (elsewhere). All of it judged\n'
-       || E'  -- and an asked paper still missing (partly): the hours start again at the last thing that happened.\n'
-       || E'  sent as materialized (\n'
-       || E'    select w.*, g.v as sent, coalesce((g.v->>''stopped'')::boolean, false) as elsewhere, g.v ? ''missing'' as partly, (g.v->>''sent'')::timestamptz as last_sent,\n'
-       || E'           greatest(w.asked_anchor, (g.v->>''at'')::timestamptz) as anchor\n'
-       || E'    from waiting w\n'
-       || E'    cross join lateral (select app_private.proof_guard_sent(w.user_id, w.items, w.since) as v offset 0) g\n'
-       || E'  ),\n  timed as (\n    select w.*,\n'),
+       E'           app_private.proof_sent_elsewhere(w.user_id, w.asked_at) as elsewhere,\n',
+       E'           app_private.proof_came_in(w.id, w.loan_id) as elsewhere,\n'),
       (14, 'app_private.proof_guard_rows(timestamptz)',
-       E'    from waiting w cross join s\n',
-       E'    from sent w cross join s\n'),
-      (15, 'app_private.proof_guard_rows(timestamptz)',
-       E'           when d.elsewhere then case when not d.elsewhere_told then ''elsewhere'' end\n',
-       E'           when d.elsewhere then case when not d.elsewhere_told then ''elsewhere'' end\n'
-       || E'           -- one note to the team about what came in and what is still missing, then the reminders go on\n'
-       || E'           when d.partly and not d.elsewhere_told and d.last_sent > greatest(d.asked_at, d.team_told_at) then ''elsewhere''\n'),
-      (16, 'app_private.proof_guard_rows(timestamptz)',
-       E'then ''remind''\n         end\n',
-       E'then ''remind''\n         end, d.sent\n'),
-      (17, 'app_private.proof_guard_rows(timestamptz)',
-       E'               and p_now >= app_private.proof_guard_daytime(a.asked_at + s.remove_h * interval ''1 hour'')\n              then ''remind_funded'' end\n',
-       E'               and p_now >= app_private.proof_guard_daytime(greatest(a.asked_at, (g.v->>''at'')::timestamptz) + s.remove_h * interval ''1 hour'')\n              then ''remind_funded'' end, g.v\n'),
-      (18, 'app_private.proof_guard_rows(timestamptz)',
-       E'l.funded_at > a.asked_at and l.repayment_status::text <> ''Paid''\n  where',
-       E'l.funded_at > a.asked_at and l.repayment_status::text <> ''Paid''\n'
-       || E'    and not app_private.loan_funded_anyway(a.user_id, l.id)       -- "Fund anyway": never asked about that loan again\n'
-       || E'  cross join lateral (select app_private.proof_guard_sent(a.user_id, a.items, a.since) as v offset 0) g\n  where'),
-      (19, 'app_private.proof_guard_rows(timestamptz)',
        E'    and not app_private.proof_sent_elsewhere(a.user_id, a.asked_at)\n',
-       E'    and not coalesce((g.v->>''stopped'')::boolean, false)\n'),
-      (20, 'app_private.proof_guard_rows(timestamptz)',
-       E'              then ''review_due'' end\n', E'              then ''review_due'' end, null::jsonb\n'),
+       E'    and not app_private.loan_funded_anyway(a.user_id, l.id)       -- "Fund anyway": never asked about that loan again\n'
+       || E'    and not app_private.proof_came_in(a.id, l.id)\n'),
 
-      -- (1) the sweep: the rows once, then each person alone under the lock; it hands on only what is still missing
+      -- (1) the sweep: what our system finds goes to the team with "something came in"; the removal looks at the hold once
+      -- more; "more than 5 at once" is said once a day
+      (20, 'public.proof_guard_sweep(boolean, timestamptz)',
+       E'l.lender_user_id is null and l.funded_at is null\n          returning',
+       E'l.lender_user_id is null and l.funded_at is null\n            and l.on_hold_reason = ''awaiting_proof''\n          returning'),
       (21, 'public.proof_guard_sweep(boolean, timestamptz)',
-       E'  select count(*) into n_remove from app_private.proof_guard_rows(p_now) g where g.action = ''remove'';\n  blocked := n_remove > 5;\n\n'
-       || E'  for r in select * from app_private.proof_guard_rows(p_now) g where g.action is not null order by g.proof_id loop\n',
-       E'  for r in select g.*, count(*) filter (where g.action = ''remove'') over () as removals\n'
-       || E'           from app_private.proof_guard_rows(p_now) g where g.action is not null order by g.proof_id loop\n'
-       || E'    n_remove := r.removals;\n    blocked := n_remove > 5;\n'),
-      (22, 'public.proof_guard_sweep(boolean, timestamptz)',
-       E'      select * into still from app_private.proof_guard_rows(p_now) g\n'
-       || E'      where g.proof_id = r.proof_id and g.loan_id = r.loan_id and g.action = r.action;\n      if not found then continue; end if;\n',
-       E'      select * into still from app_private.proof_guard_rows(p_now, r.user_id) g\n'
-       || E'      where g.proof_id = r.proof_id and g.loan_id = r.loan_id and g.action = r.action;\n      if not found then continue; end if;\n      r.sent := still.sent;\n'),
-      (23, 'public.proof_guard_sweep(boolean, timestamptz)',
        E'      ''items'', pr.items, ''asked_by''',
-       E'      ''items'', coalesce(r.sent->''missing'', pr.items), ''sent_at'', r.sent->>''sent'', ''partly'', coalesce(r.sent ? ''missing'', false),\n'
-       || E'      ''stopped'', coalesce((r.sent->>''stopped'')::boolean, false), ''in'', r.sent->''in'', ''unsure'', r.sent->''unsure'', ''asked_by'''),
+       E'      ''items'', pr.items, ''team_view'', case when r.action = ''elsewhere'' then app_private.proof_team_view(r.user_id, pr.items) end, ''asked_by'''),
+      (22, 'public.proof_guard_sweep(boolean, timestamptz)',
+       E'  return jsonb_build_object(''on'', true, ''items'', out, ''too_many''',
+       E'  if blocked and not p_dry then\n'
+       || E'    insert into public.telegram_bot_settings as t (key, value) values (''proof_guard_many_at'', p_now::text)\n'
+       || E'    on conflict (key) do update set value = excluded.value where t.value::timestamptz <= p_now - interval ''24 hours'';\n'
+       || E'    blocked := found;\n  end if;\n'
+       || E'  return jsonb_build_object(''on'', true, ''items'', out, ''too_many'''),
 
-      -- (1) the Fund popup names only what is missing; (7) this loan's own "Fund anyway" counts, also on an older link
-      (30, 'public.proof_ask_for_loan(uuid)',
-       E'  rm timestamptz;\nbegin\n',
-       E'  rm timestamptz;\n  v_sent jsonb;\nbegin\n'),
+      -- (1) the Fund popup says the same; (7) this loan's own "Fund anyway" counts, also on an older link
       (31, 'public.proof_ask_for_loan(uuid)',
        E'  where p.user_id = ln.borrower_user_id\n  order by coalesce(',
        E'  where p.user_id = ln.borrower_user_id\n  order by (p.funded_anyway_loan is not distinct from p_loan) desc, coalesce('),
       (32, 'public.proof_ask_for_loan(uuid)',
        E'(pr.status = ''open'' and pr.expires_at <= now()) then return null; end if;\n',
        E'(pr.status = ''open'' and pr.expires_at <= now())\n'
-       || E'     or (pr.funded_anyway_loan is distinct from p_loan and app_private.loan_funded_anyway(ln.borrower_user_id, p_loan)) then return null; end if;\n'
-       || E'  if pr.status = ''open'' then v_sent := app_private.proof_guard_sent(pr.user_id, pr.items, app_private.proof_since(pr)); end if;\n'),
+       || E'     or (pr.funded_anyway_loan is distinct from p_loan and app_private.loan_funded_anyway(ln.borrower_user_id, p_loan)) then return null; end if;\n'),
       (33, 'public.proof_ask_for_loan(uuid)',
-       E'from jsonb_array_elements(pr.items) i),\n',
-       E'from jsonb_array_elements(coalesce(v_sent->''missing'', pr.items)) i),\n    ''in'', coalesce(v_sent->''in'', ''[]''::jsonb),\n    ''unsure'', coalesce(v_sent->''unsure'', ''[]''::jsonb),\n'),
-      (34, 'public.proof_ask_for_loan(uuid)',
-       E'from app_private.proof_guard_rows(now()) g where', E'from app_private.proof_guard_rows(now(), pr.user_id) g where'),
+       E'    ''elsewhere'', pr.status = ''open'' and app_private.proof_sent_elsewhere(pr.user_id, coalesce(pr.sent_at, pr.created_at)),\n',
+       E'    ''elsewhere'', pr.status = ''open'' and app_private.proof_came_in(pr.id, p_loan),\n'
+       || E'    ''team_view'', case when pr.status = ''open'' then app_private.proof_team_view(pr.user_id, pr.items) end,\n'),
 
       -- (7) "Fund anyway" again on the same link: the loan before it stays free
       (40, 'public.fund_without_proof(uuid, text)',
@@ -508,8 +383,7 @@ begin
     if v_fn is distinct from r.fn then
       if v_def is distinct from v_was then execute v_def; end if;
       v_fn := r.fn;
-      -- (proof_guard_rows got its second argument in the first run)
-      v_was := pg_get_functiondef(coalesce(to_regprocedure(r.fn), to_regprocedure(replace(r.fn, 'rows(timestamptz)', 'rows(timestamptz, uuid)'))));
+      v_was := pg_get_functiondef(to_regprocedure(r.fn));
       if v_was is null then raise exception 'papers_last_check: no function %', r.fn; end if;
       v_def := v_was;
     end if;
@@ -522,8 +396,6 @@ begin
   if v_def is distinct from v_was then execute v_def; end if;
 end;
 $do$;
-drop function if exists app_private.proof_guard_rows(timestamptz);
-revoke all on function app_private.proof_guard_rows(timestamptz, uuid) from public, anon, authenticated;
 
 -- 3) New ------------------------------------------------------------------------------------------------------------------
 -- (6) "What happened?" is saved just after the request: "a bill" then asks for the bill. Never stops the save.
@@ -573,3 +445,45 @@ end;
 $$;
 revoke all on function public.papers_sells(uuid) from public, anon, authenticated;
 grant execute on function public.papers_sells(uuid) to service_role;
+
+-- (1) A person declined a paper they sent: it is asked again at once, and the 4 / 20 / 24 hours start at that moment, in full
+-- (proof_requests.declined_at). Not while something else of theirs waits: a photo in Messenger nobody turned into a paper, a
+-- link they sent, another paper being read or with the team. Never stops the save.
+create or replace function app_private.proof_after_decline()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  n public.proof_requests;
+begin
+  begin
+    if new.decision is distinct from 'declined' or coalesce(new.decided_by, 'auto') like 'auto%' then return new; end if;
+    if tg_op = 'UPDATE' then
+      if old.decision is not distinct from 'declined' then return new; end if;
+    end if;
+    select * into n from public.proof_requests p where p.user_id = new.user_id
+    order by coalesce(p.sent_at, p.created_at) desc, p.created_at desc limit 1;
+    if n.id is null or n.status = 'reviewed'
+       or exists (select 1 from public.proof_requests q where q.user_id = new.user_id and q.status = 'submitted' and coalesce(q.files, '[]'::jsonb) <> '[]'::jsonb)
+       or exists (select 1 from jsonb_array_elements(app_private.paper_states(new.user_id, app_private.papers_reasons(new.user_id))) x
+                  where x->>'state' in ('reading', 'waiting_team'))
+       or exists (select 1 from public.messenger_attachments m
+                  where m.user_id = new.user_id and coalesce(m.sent_at, m.created_at) > greatest(n.created_at, n.reviewed_at, n.declined_at)
+                    and not exists (select 1 from public.income_documents d where d.user_id = new.user_id
+                                    and d.created_at between coalesce(m.sent_at, m.created_at) - interval '5 minutes' and coalesce(m.sent_at, m.created_at) + interval '5 minutes')) then
+      return new;
+    end if;
+    update public.proof_requests p set declined_at = now() where p.id = n.id;
+    perform app_private.sync_proof_holds(new.user_id);
+  exception when others then
+    raise warning 'proof_after_decline(%): %', new.id, sqlerrm;
+  end;
+  return new;
+end;
+$$;
+revoke all on function app_private.proof_after_decline() from public, anon, authenticated;
+drop trigger if exists proof_after_decline on public.income_documents;
+create trigger proof_after_decline after insert or update of decision on public.income_documents
+  for each row execute function app_private.proof_after_decline();
