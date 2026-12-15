@@ -83,7 +83,7 @@ export const askBackup = async (key: string, system: string, parts: AiPart[], ma
    logAiUsage('proof_backup', BACKUP_MODEL, chatTokens({ usage: { prompt_tokens: message.usage.input_tokens, completion_tokens: message.usage.output_tokens } }));
    // Cut off or refused = not read. Never use half an answer.
    if (message.stop_reason !== 'end_turn') throw new Error(`backup reader stopped: ${message.stop_reason}`);
-   return jsonIn(message.content.map((b) => (b.type === 'text' ? b.text : '')).join(''));
+   return jsonIn((message.content as Array<{ type: string; text?: string }>).map((b) => (b.type === 'text' ? (b.text ?? '') : '')).join(''));
 };
 
 /** One tiny question, to know the key works and has credit. */
