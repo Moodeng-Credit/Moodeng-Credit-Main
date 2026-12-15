@@ -201,7 +201,11 @@ export const EVIDENCE_KEYS = {
    /** "This is wrong" on the recap after the statement step (a GCash history): its own row, never the proof's. */
    seenGcash: 'seen:gcash',
    /** A start date printed on a read paper, written by the server (never the phone): {date, months, card, path, doc_type}. */
-   jobStartPaper: 'job_start:paper'
+   jobStartPaper: 'job_start:paper',
+   /** "How do you pay it?" under the rent (public.save_rent_how): {via: 'bank' | 'cash', at}. */
+   rentVia: 'bills:rent_via',
+   /** A rent receipt or agreement the server read (evidenceCardRead.ts card 'rent'): {readable, kind, amount, dated_on, path, …}. */
+   rentPaper: 'bills:rent_paper'
 } as const;
 // The sign-up apps screen recording (migration 20261207180000): apps:recording is written by the server's reader only
 // (supabase/functions/_shared/appsRead.ts: {via, status, quality, banks_wallets, lending, betting, games, other_count,
@@ -536,7 +540,11 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    const bizSaid = (bizType ? optLabel(BIZ_TYPES, bizType) : null) ?? (work === 'sell' && !bizRow ? optLabel(OPTIONS.work, 'sell') : null);
    // What they said they make a month: sales when they sell, else the side income amount.
    const bizSaidPhp =
-      work === 'sell' && typeof a.sales === 'number' ? a.sales : sideNamed(a, reads) && typeof a.side?.amount === 'number' ? a.side.amount : null;
+      work === 'sell' && typeof a.sales === 'number'
+         ? a.sales
+         : sideNamed(a, reads) && typeof a.side?.amount === 'number'
+           ? a.side.amount
+           : null;
    const bizNoteList = bizType
       ? [
            ...bizNotes({

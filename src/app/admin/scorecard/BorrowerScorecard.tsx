@@ -517,7 +517,8 @@ export default function BorrowerScorecard({
             dossier: loaded.dossier,
             income: card && card !== 'failed' ? card.income : null,
             evidenceRows: loaded.evidence?.rows ?? null,
-            jobTimeOverride
+            jobTimeOverride,
+            checks: { docs: loaded.docs, scans: loaded.evidence?.scans ?? null, now: Date.now() }
          });
       } catch {
          return null;

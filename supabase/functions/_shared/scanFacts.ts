@@ -7,7 +7,21 @@
 //   senders / months_with_pay / sss / payslip.hire_date / ytd_gross   the "held this job 4+ months" cross-check
 // Pure: no I/O, deterministic, never throws (odd input gives empty facts). Money as numbers, dates YYYY-MM-DD.
 // Server-only; nothing here decides, scores or changes what a borrower sees.
-import type { Extracted } from './incomeDocs.ts';
+import type { Payslip } from './payslipMath.ts';
+
+/**
+ * The parts of a read (incomeDocs.ts Extracted) the facts are worked out from. Written out here, not imported, so the
+ * admin page can use isCashIn / hireDateOf without type-checking the server-only files incomeDocs.ts pulls in.
+ */
+type Extracted = {
+   doc_type: string;
+   holder_name: string | null;
+   period_start: string | null;
+   period_end: string | null;
+   payslip: Payslip | null;
+   fields: Array<{ key: string; label: string; value: string }>;
+   transactions: Array<{ date: string; description: string; amount: number; source_text: string }>;
+};
 
 export type DeductionKind = 'tax_contribution' | 'loan_advance' | 'other';
 export type ScanFacts = {
