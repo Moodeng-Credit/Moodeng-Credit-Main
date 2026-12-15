@@ -219,7 +219,7 @@ const historiesOnFile = async (supabase: SupabaseClient, userId: string): Promis
 // A request without an answer is cut off at 150 s, and the read with it: a recheck must be done before that.
 const RECHECK_MS = 130_000;
 export const recheckProof = async (supabase: SupabaseClient, id: string, opts: { dry: boolean; backupOnly?: boolean }) => {
-   const { data: row } = await supabase.from('proof_requests').select('id, user_id, items, answers, files').eq('id', id).maybeSingle();
+   const { data: row } = await supabase.from('proof_requests').select('id, user_id, items, answers, files, submitted_at, ai_read').eq('id', id).maybeSingle();
    if (!row) return { ok: false, error: 'not found' };
    let copied: CopiedPapers | null = null;
    const read = await readCallFollowupAnswers(
@@ -238,6 +238,10 @@ export const recheckProof = async (supabase: SupabaseClient, id: string, opts: {
    );
    if (!read) return { ok: false, error: 'the AI could not read it' };
    if (!opts.dry) {
+      // A read without our sums never replaces one that had them.
+      const before = row.ai_read as { at?: string; unchecked?: boolean } | null;
+      const current = !!before?.at && !before.unchecked && !(Date.parse(before.at) < Date.parse(row.submitted_at ?? ''));
+      if (read.unchecked && current) return { ok: false, error: 'the numbers could not be copied, the old read stays' };
       const { error } = await supabase.from('proof_requests').update({ ai_read: { ...read, at: new Date().toISOString() } }).eq('id', row.id);
       if (error) return { ok: false, error: error.message };
    }

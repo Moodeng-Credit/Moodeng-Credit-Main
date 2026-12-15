@@ -332,8 +332,8 @@ export const pickCallFollowups = async (
 // ── The answers came back ────────────────────────────────────────────────────────────────────────
 
 /** checks = the sums and the payday match, worked out by code from the numbers the AI copied (proofChecks.ts). */
-/** by = the backup AI's name when it wrote this read; not set = Gemini. */
-export type FollowupRead = { lines: string[]; worry: 'none' | 'some' | 'serious'; checks?: ProofCheck[]; by?: string };
+/** by = the backup AI's name when it wrote this read; not set = Gemini. unchecked = the numbers couldn't be copied, so nothing was added up. */
+export type FollowupRead = { lines: string[]; worry: 'none' | 'some' | 'serious'; checks?: ProofCheck[]; by?: string; unchecked?: true };
 
 /** The AI's raw JSON → at most 6 short lines + a worry level. Pure. */
 export const toFollowupRead = (raw: unknown): (FollowupRead & { why?: string[] }) | null => {
@@ -451,9 +451,12 @@ type FileRow = { item: string; path: string; name?: string; mime?: string; size?
 /** One file as downloaded for the read: the item it answers, its storage path, its bytes. */
 export type FollowupFile = { item: string; path: string; name: string; mime: string; bytes: Uint8Array<ArrayBuffer> };
 
+export const NOT_ADDED_UP = 'The numbers were not checked this time: the AI couldn’t copy them. Add them up by hand.';
+
 /**
  * The numbers copied off the files by the AI, then checked by code: each payslip's own sum, and whether the pay is
- * seen landing. A payslip that doesn't add up is copied a second time first. Never throws: no checks = the read as before.
+ * seen landing. A payslip that doesn't add up is copied a second time first. Never throws. Null = the numbers couldn't be
+ * copied: the team is told, because a read without our sums looks the same as one where nothing was wrong.
  */
 const checkPapers = async (
    svc: SupabaseClient,
@@ -468,7 +471,7 @@ const checkPapers = async (
       /** What they wrote under this paper (the asked item's id). */
       saidOn?: (item: string) => string | null;
    }
-): Promise<ProofCheck[]> => {
+): Promise<ProofCheck[] | null> => {
    if (!files.length || !opts.histories) return [];
    const copy = async (some: typeof files) =>
       toCopiedPapers(
@@ -505,7 +508,7 @@ const checkPapers = async (
       return [...sumChecks(first.payslips, again?.payslips ?? null), ...paydayChecks(first.payslips, [...first.histories, ...onFile], today), ...notes];
    } catch (err) {
       console.error('call followups: sums not checked', err instanceof Error ? err.message : err);
-      return [];
+      return null;
    }
 };
 
@@ -591,14 +594,16 @@ export const readCallFollowupAnswers = async (
       }
    }
    const lockedLine = locked.length && opts.stillLocked ? await opts.stillLocked(locked).catch(() => '') : '';
-   const checks = await checkPapers(svc, ai, files, { ...opts, until: until - forMs * 0.45, saidOn: (item) => answers[item]?.text ?? null });
+   const checked = await checkPapers(svc, ai, files, { ...opts, until: until - forMs * 0.45, saidOn: (item) => answers[item]?.text ?? null });
+   const checks = checked ?? [{ tone: 'warn' as const, text: NOT_ADDED_UP }];
    const worse = !!lockedLine || checks.some((c) => c.tone === 'warn');
    const withLocked = (read: FollowupRead): FollowupRead => ({
       ...read,
       ...(worse && read.worry === 'none' ? { worry: 'some' as const } : {}),
       ...(lockedLine ? { lines: [...read.lines.slice(0, 6), lockedLine] } : {}),
       ...(checks.length ? { checks } : {}),
-      ...(ai.last === 'backup' ? { by: BACKUP_NAME } : {})
+      ...(ai.last === 'backup' ? { by: BACKUP_NAME } : {}),
+      ...(checked ? {} : { unchecked: true as const })
    });
    const partsFor = (sent: typeof files, alsoNotSent: string[]): AiPart[] => [
       {
@@ -614,7 +619,7 @@ export const readCallFollowupAnswers = async (
                if (a.missing) return `- "${it.label}": can't send — "${withoutPasswords((a.text ?? '').slice(0, 300))}"`;
                return `- "${it.label}": ${n} file(s)${a.text ? `, note: "${withoutPasswords(a.text.slice(0, 200))}"` : ''}`;
             }),
-            checksForAi(checks),
+            checksForAi(checked ?? []),
             alsoNotSent.length ? `FILES YOU DON'T GET (too big, unsupported or unreadable — don't judge them): ${alsoNotSent.join('; ')}` : ''
          ]
             .filter(Boolean)

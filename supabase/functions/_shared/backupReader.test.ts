@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertRejects, assertThrows } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { jsonIn, realType, toClaudeContent } from './backupReader.ts';
-import { readCallFollowupAnswers } from './callFollowups.ts';
+import { NOT_ADDED_UP, readCallFollowupAnswers } from './callFollowups.ts';
 import { backupAnswer, BACKUP_EMPTY_TEXT, checkBackupCredit } from './geminiCredit.ts';
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0]);
@@ -118,11 +118,17 @@ test('the backup has no credit: Gemini is asked again, the old way', async () =>
       claude: () => claudeError(402, 'billing_error', 'no credit')
    });
    assertEquals([r.read?.lines, r.read?.by, r.claude.length], [READ.lines, undefined, 1]);
+   assertEquals(r.read?.unchecked, undefined);
 });
 
 test('half an answer is no answer', async () => {
    const r = await run({ key: 'k', backupOnly: true, gemini: () => gemini(READ), claude: () => claude(READ, 'max_tokens') });
    assertEquals([r.read, r.gemini.length], [null, 0]);
+});
+
+test('the numbers can’t be copied but the read came: yellow, and it says so', async () => {
+   const r = await run({ gemini: (_n, b) => (b.includes('You copy numbers from documents') ? new Response('', { status: 500 }) : gemini(READ)) });
+   assertEquals([r.read?.unchecked, r.read?.worry, r.read?.checks?.[0].text], [true, 'some', NOT_ADDED_UP]);
 });
 
 test('both down: no read, so the team is told', async () => {

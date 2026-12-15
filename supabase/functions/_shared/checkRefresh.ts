@@ -91,13 +91,13 @@ export const correctedPayFlag = (
 
 const HISTORIES = ['gcash_history', 'maya_history', 'bank_statement'];
 
-type SentLink = { id: string; user_id: string; files: unknown; submitted_at: string; ai_read: { at?: string; worry?: string } | null };
+type SentLink = { id: string; user_id: string; files: unknown; submitted_at: string; ai_read: { at?: string; worry?: string; unchecked?: boolean } | null };
 /** Until then a bill in somebody else's name alone made a read red. */
 const OLD_BILL_RULE = Date.parse('2026-12-15T15:00:00Z');
-/** Not read at all, or not since they sent it again, or red under the old bill rule. Without files there is nothing to read (the papers came another way). Pure. */
+/** Not read at all, or not since they sent it again, or read without our sums, or red under the old bill rule. Without files there is nothing to read (the papers came another way). Pure. */
 export const unreadLinks = (rows: SentLink[]): SentLink[] =>
    rows.filter(
-      (r) => Array.isArray(r.files) && r.files.length > 0 && (!r.ai_read ||
+      (r) => Array.isArray(r.files) && r.files.length > 0 && (!r.ai_read || r.ai_read.unchecked === true ||
             (!!r.ai_read.at &&
                (Date.parse(r.ai_read.at) < Date.parse(r.submitted_at) || (r.ai_read.worry === 'serious' && Date.parse(r.ai_read.at) < OLD_BILL_RULE))))
    );
