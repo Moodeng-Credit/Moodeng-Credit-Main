@@ -19,6 +19,8 @@ export interface SearchableUser {
    wallet_address: string | null;
    user_role: string;
    account_status: string;
+   /** Their empty second accounts, left out of the list (emptyTwins.ts): searching for one finds this person. */
+   hiddenAccounts?: Array<{ username: string | null; find: string[] }>;
 }
 
 export interface SearchableRequest {
@@ -115,6 +117,8 @@ function rankedBy<T>(items: T[], rankOf: (item: T) => number, limit: number): T[
       .map((entry) => entry.item);
 }
 
+const ownFields = (u: SearchableUser) => [u.username, u.display_name, u.facebook_name, u.email, u.wallet_address, u.id];
+
 export function searchAdmin(
    rawQuery: string,
    sources: { pages: SearchablePage[]; users: SearchableUser[]; requests: SearchableRequest[] }
@@ -132,10 +136,12 @@ export function searchAdmin(
    const users = ranked(
       sources.users,
       query,
-      (u) => [u.username, u.display_name, u.facebook_name, u.email, u.wallet_address, u.id],
+      (u) => [...ownFields(u), ...(u.hiddenAccounts ?? []).flatMap((h) => h.find)],
       LIMITS.user
    ).map<AdminSearchResult>((u) => {
       const name = u.display_name?.trim() || u.facebook_name?.trim() || null;
+      // Found only through the empty account: say why this person came up.
+      const via = score(query, ownFields(u)) === -1 ? u.hiddenAccounts?.find((h) => score(query, h.find) !== -1) : undefined;
       return {
          kind: 'user',
          id: u.id,
@@ -147,6 +153,7 @@ export function searchAdmin(
             u.wallet_address ? shortWallet(u.wallet_address) : null
          ]
             .concat(u.account_status !== 'active' ? [u.account_status] : [])
+            .concat(via ? [`also has the empty account ${via.username ?? 'without a name'}`] : [])
             .filter(Boolean)
             .join(' · ')
       };
