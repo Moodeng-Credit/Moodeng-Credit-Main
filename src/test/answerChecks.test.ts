@@ -799,6 +799,23 @@ describe("on Emma's list", () => {
       expect(said(c(undefined))).toContain('in another name');
       expect(said(c([{ session_status: 'Declined', full_name: 'CARLA REYES DEMO' }]))).toContain('in another name');
    });
+   it('the name on the ID only says whose paper it is: money to a relative with the middle name is read as before', () => {
+      // Someone else's surname is the borrower's middle name (a mother's side): the rent goes to them every month.
+      const rows: Row[] = [
+         ...filler('2026-09-25', 75),
+         ['2026-10-02', 'Sent money to Lito Reyes', -3500],
+         ['2026-11-02', 'Sent money to Lito Reyes', -3500],
+         ['2026-12-02', 'Sent money to Lito Reyes', -3500]
+      ];
+      const rent = (kyc?: unknown[]) => {
+         const base = input({ docs: [rowsDoc(rows)], now: NOW });
+         return buildEmmaChecklist({ ...base, dossier: { ...(base.dossier as object), kyc } as never }).answers.find(
+            (a) => a.key === 'home'
+         )?.check;
+      };
+      expect(rent()?.mark).toBe('seen');
+      expect(rent([{ session_status: 'Approved', full_name: 'CARLA REYES DEMO' }])).toEqual(rent());
+   });
    it('a question not answered has no mark; documents that did not load give none', () => {
       const c = buildEmmaChecklist(input({ docs: [history()], now: NOW }, { work: 'job' }));
       expect(c.answers.some((a) => a.check)).toBe(false);

@@ -265,6 +265,8 @@ export type RentInput = {
    paper?: Json | null;
    histories: readonly History[];
    ownName?: string | null;
+   /** Every name a paper of theirs may carry (the verified ID name too). Only for whose paper it is, never for who they pay. */
+   paperName?: string | null;
    now: number;
 };
 
@@ -346,7 +348,7 @@ export function rentCheck(input: RentInput): AnswerCheck | null {
       const printed = num(paper.amount) || null;
       const day = dayOf(paper.dated_on);
       const facts = `(${str(paper.name) ?? 'no name'}, ${day ? `${dayText(day)} ${day.slice(0, 4)}` : 'no date'})`;
-      const another = sameName(str(paper.name), input.ownName) === false;
+      const another = sameName(str(paper.name), input.paperName ?? input.ownName) === false;
       const old = day != null && input.now - ms(day) > RENT_PAPER_DAYS * DAY;
       // Nothing that says whose it is or from when: it could be anyone's.
       const bare = !str(paper.name) && !day;

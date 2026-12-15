@@ -513,11 +513,12 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
       const c = input.checks;
       if (!c?.docs) return {};
       try {
-         // Their names, the one on an approved ID check too (a nickname on the profile is not another person). A paper is
-         // "in another name" only when it shares no word with any of them.
          const idName = d?.kyc?.find((k) => k.session_status === 'Approved' && str(k.full_name))?.full_name;
-         const ownName = [str(u?.display_name), str(u?.username), str(idName)].filter(Boolean).join(' ') || null;
-         const histories = historiesToCheck(c.docs, c.now, ownName);
+         const ownName = [str(u?.display_name), str(u?.username)].filter(Boolean).join(' ') || null;
+         // Whose paper it is: the name on an approved ID check counts too (a nickname on the profile is not another person).
+         // Not for the money in it: their middle name is a relative's surname.
+         const paperName = [ownName, str(idName)].filter(Boolean).join(' ') || null;
+         const histories = historiesToCheck(c.docs, c.now, paperName);
          const lc = obj(u?.loan_checkin);
          const saidAt = r.get('jobstart')?.src === 'at sign-up' ? lc?.sign_up_at : lc?.at;
          return {
@@ -528,15 +529,15 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
                docs: c.docs,
                scans: c.scans,
                paperRow: row(EVIDENCE_KEYS.jobStartPaper),
-               ownName,
+               ownName: paperName,
                now: c.now
             }),
             side: sideCheck({
                side,
                histories,
                work,
-               payslipNets: payslipNets(c.docs, ownName),
-               employers: payslipEmployers(c.docs, ownName),
+               payslipNets: payslipNets(c.docs, paperName),
+               employers: payslipEmployers(c.docs, paperName),
                ownName
             }),
             rent: rentCheck({
@@ -545,6 +546,7 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
                paper: row(EVIDENCE_KEYS.rentPaper),
                histories,
                ownName,
+               paperName,
                now: c.now
             })
          };
