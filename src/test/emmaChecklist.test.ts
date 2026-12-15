@@ -34,7 +34,12 @@ const user = (over: Record<string, unknown> = {}) => ({
    ...over
 });
 const input = (u: Record<string, unknown>, more: Partial<ChecklistInput> = {}): ChecklistInput => ({
-   dossier: { user: u, prescreens: [], loans: [{ reason: 'Groceries until payday' }], call_screenings: [] } as never,
+   dossier: {
+      user: u,
+      prescreens: [{ payslip_month: { status: 'full' } }],
+      loans: [{ reason: 'Groceries until payday' }],
+      call_screenings: []
+   } as never,
    income: null,
    evidenceRows: [{ claim: 'debts', key: 'debts:gscore', value: { status: 'read', score: 640 }, source: 'x' }] as never,
    ...more
@@ -65,11 +70,13 @@ describe('buildEmmaChecklist', () => {
       const d = c as never as { answers: Array<{ status: string }> };
       // The newest loan reason is the one thing on file.
       expect(d.answers.filter((a) => a.status === 'missing')).toHaveLength(12);
-      expect(c.header).toBe("Emma's list: 1 of 13 answers, 0 of 3 papers");
+      // The papers check sent nothing: not checked, so neither on file nor asked for.
+      expect(c.header).toBe("Emma's list: 1 of 13 answers, 0 of 3 papers (2 not checked)");
       const text = missingText(c) as string;
       expect(text).toContain('1. How much is your pay in a month, before and after deductions?');
       expect(text).toContain('If yes: Why not borrow from that lending app now?');
-      expect(text).toContain('- Please send your GCash or bank history for the last month.');
+      expect(text).not.toContain('history');
+      expect(text).toContain('- Please send a screenshot of your GScore in GCash.');
       expect(byKey(c.papers, 'gscore_shot').text).toBe('Missing (ask first if they used a lending app)');
    });
 
@@ -84,9 +91,30 @@ describe('buildEmmaChecklist', () => {
 
    it('a half-month payslip is not called a month', () => {
       const income = { payslip: { net: 7000, gross: 8000, periodDays: 15 }, currency: 'PHP' } as unknown as IncomePicture;
-      const c = buildEmmaChecklist(input(user({ pay_answers: null }), { income }));
+      const c = buildEmmaChecklist(
+         input(user({ pay_answers: null }), {
+            income,
+            dossier: { user: user({ pay_answers: null }), prescreens: [], loans: [], call_screenings: [] } as never
+         })
+      );
       expect(byKey(c.answers, 'pay').text).toBe('₱7,000 after deductions per payslip (15 days)');
-      expect(byKey(c.papers, 'payslips').text).toBe('On file · the one we read covers 15 days: check both halves');
+      expect(byKey(c.papers, 'payslips')).toMatchObject({
+         status: 'missing',
+         text: 'On file, whole month not confirmed: the one we read covers 15 days'
+      });
+      // Payslips that add up to a month (the pre-screening's payslip_month) do get the tick.
+      const full = buildEmmaChecklist(
+         input(user({ pay_answers: null }), {
+            income,
+            dossier: {
+               user: user({ pay_answers: null }),
+               prescreens: [{ payslip_month: { status: 'full' } }],
+               loans: [],
+               call_screenings: []
+            } as never
+         })
+      );
+      expect(byKey(full.papers, 'payslips').status).toBe('ok');
    });
 
    it('sign-up worktime without hours: days shown, hours missing', () => {
@@ -143,7 +171,14 @@ describe('buildEmmaChecklist', () => {
 
    it('a loan for a bill needs the bill; the reason from sign-up when no request has one', () => {
       const c = buildEmmaChecklist(
-         input(user(), { dossier: { user: user(), prescreens: [], loans: [{ reason: 'Meralco bill' }], call_screenings: [] } as never })
+         input(user(), {
+            dossier: {
+               user: user(),
+               prescreens: [{ payslip_month: { status: 'full' } }],
+               loans: [{ reason: 'Meralco bill' }],
+               call_screenings: []
+            } as never
+         })
       );
       expect(byKey(c.papers, 'bill').status).toBe('missing');
       expect(c.header).toContain('3 of 4 papers');
@@ -185,10 +220,32 @@ describe('buildEmmaChecklist', () => {
       expect(byKey(l.papers, 'payslips').note?.warn).toBe(false);
    });
 
-   it('papers not known (an older server) are missing, never on file', () => {
+   it('papers not known (an older server, a failed check) are not checked: never on file, never asked', () => {
       const c = buildEmmaChecklist(input(user({ screening_papers: undefined })));
-      expect(byKey(c.papers, 'history').status).toBe('missing');
-      expect(byKey(c.papers, 'payslips').status).toBe('missing');
+      expect(byKey(c.papers, 'history')).toMatchObject({ status: 'unknown', text: 'Not checked' });
+      expect(byKey(c.papers, 'payslips').status).toBe('unknown');
+      expect(c.papersHave).toBe(1);
+      expect(c.header).toBe("Emma's list: 13 of 13 answers, 1 of 3 papers (2 not checked)");
+      expect(missingText(c)).toBeNull();
+      const noEvidence = buildEmmaChecklist(input(user(), { evidenceRows: null }));
+      expect(byKey(noEvidence.papers, 'gscore_shot').status).toBe('unknown');
+   });
+
+   it('answers not loaded (no loan_checkin key: an older server) are not checked, not missing', () => {
+      const u = user();
+      delete (u as Record<string, unknown>).loan_checkin;
+      const c = buildEmmaChecklist(input(u));
+      expect(byKey(c.answers, 'side')).toMatchObject({ status: 'unknown', text: 'Not checked (answers not loaded)' });
+      // What other reads give is still shown.
+      expect(byKey(c.answers, 'pay').status).toBe('ok');
+      expect(byKey(c.answers, 'reason').status).toBe('ok');
+      expect(missingText(c) ?? '').not.toContain('extra income');
+   });
+
+   it('hours from the end chips read as the chip words', () => {
+      const answers = { ...checkin, worktime: { type: 'full', days: 6, hours: 12 } };
+      const c = buildEmmaChecklist(input(user({ loan_checkin: { from: 'loan', answers } })));
+      expect(byKey(c.answers, 'hours').text).toBe('6 days a week, 12 hours or more a day');
    });
 
    it('sign-up answers fill what the check-in does not have', () => {

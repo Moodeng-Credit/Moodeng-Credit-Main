@@ -232,6 +232,8 @@ describe('recheckLines', () => {
       expect(en[1].text).toBe('Rent ₱2,500 (shared) · Water and electricity ₱1,200');
       expect(en[3].text).toBe('₱1,500 a month · A lending app, 5-6 or a private lender · On time');
       expect(en[4].text).toBe('Owe ₱4,000 · GScore 610');
+      expect(recheckLines({ ...JOB, worktime: { type: 'part', days: 3, hours: 4 } }, 'en')[0].text).toContain('3 days, 4 hrs or less');
+      expect(recheckLines({ ...JOB, worktime: { type: 'part', days: 3, hours: 12 } }, 'fil')[0].text).toContain('12 oras pataas');
       const fil = recheckLines(FAMILY, 'fil');
       expect(fil.map((l) => l.text)).toEqual([
          'May nagpapadala',

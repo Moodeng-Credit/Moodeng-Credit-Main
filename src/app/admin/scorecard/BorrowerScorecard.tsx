@@ -509,7 +509,8 @@ export default function BorrowerScorecard({
    // Emma's list: on top, from the same reads. Built on its own so a surprise in it never hides the card (or the
    // other way round); null = not loaded yet, or it could not be worked out.
    const checklist = useMemo(() => {
-      if (!loaded) return null;
+      // No dossier (the read failed): nothing to list, rather than 13 false "Missing".
+      if (!loaded?.dossier) return null;
       try {
          return buildEmmaChecklist({
             dossier: loaded.dossier,

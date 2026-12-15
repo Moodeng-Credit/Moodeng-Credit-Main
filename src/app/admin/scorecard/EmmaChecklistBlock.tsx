@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { Check, Copy, Minus, TriangleAlert } from 'lucide-react';
+import { Check, CircleHelp, Copy, Minus, TriangleAlert } from 'lucide-react';
 
 import { type EmmaChecklist as Checklist, type ChecklistItem, missingText } from '@/app/admin/scorecard/emmaChecklist';
 
@@ -9,7 +9,7 @@ import { type EmmaChecklist as Checklist, type ChecklistItem, missingText } from
 // plain text to paste in chat. Drawn from emmaChecklist.ts; display only.
 
 function Item({ item }: { item: ChecklistItem }) {
-   const Icon = item.status === 'ok' ? Check : item.status === 'missing' ? TriangleAlert : Minus;
+   const Icon = item.status === 'ok' ? Check : item.status === 'missing' ? TriangleAlert : item.status === 'unknown' ? CircleHelp : Minus;
    const tone = item.status === 'ok' ? 'text-emerald-500' : item.status === 'missing' ? 'text-amber-500' : 'text-[#8c7fa3]';
    return (
       <li className="flex items-start gap-1.5 text-xs" data-item={item.key} data-status={item.status}>

@@ -13,7 +13,8 @@ import { payAnswersFrom } from '@/lib/payAnswers';
 // the first profile (labelled so). A range (a pay band) counts as answered but reads as a range. An unknown is never
 // counted as answered; "I don't know my GScore" is not a GScore. Team only, display only. Pure: no I/O, no clock.
 
-export type ChecklistStatus = 'ok' | 'missing' | 'not_needed';
+/** unknown = not checked: the read it rests on is missing (an older server, a failed check), so it is neither held nor asked. */
+export type ChecklistStatus = 'ok' | 'missing' | 'not_needed' | 'unknown';
 export type ChecklistItem = {
    key: string;
    /** The question or paper, as the team says it. */
@@ -36,6 +37,8 @@ export type EmmaChecklist = {
    /** Papers we have, of the papers they need (a paper they do not need is left out of both numbers). */
    papersHave: number;
    papersNeeded: number;
+   /** Answers and papers that could not be checked (counted as neither held nor missing). */
+   unknown: number;
    header: string;
 };
 
@@ -126,6 +129,13 @@ function appOf(r: ReturnType<typeof readAnswers>) {
 }
 
 const ok = (key: string, lbl: string, text: string, source?: string): ChecklistItem => ({ key, label: lbl, status: 'ok', text, source });
+const notChecked = (item: ChecklistItem, why: string): ChecklistItem => ({
+   ...item,
+   status: 'unknown',
+   text: why,
+   ask: undefined,
+   source: undefined
+});
 const missing = (key: string, lbl: string, ask: string, text = 'Missing'): ChecklistItem => ({
    key,
    label: lbl,
@@ -221,7 +231,12 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
       : !job
         ? notNeeded('hours', 'Days and hours', `Not a job: ${lower(workWords[work] ?? work)}`)
         : daysText && wtHours
-          ? ok('hours', 'Days and hours', `${daysText}, ${wtHours} hours a day`, workSrc)
+          ? ok(
+               'hours',
+               'Days and hours',
+               `${daysText}, ${wtHours <= 4 ? '4 hours or less' : wtHours >= 12 ? '12 hours or more' : `${wtHours} hours`} a day`,
+               workSrc
+            )
           : missing(
                'hours',
                'Days and hours',
@@ -358,16 +373,21 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
         )
       : missing('payback', 'How they pay back', 'How will you pay this loan back?');
 
-   const answers = [q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13];
+   // An older server sends no loan_checkin at all: what it would answer cannot be checked, so it is not asked either.
+   const checkinAbsent = !u || !('loan_checkin' in u);
+   const answers = [q1, q2, q3, q4, q5, q6, q7, q8, q9, q10, q11, q12, q13].map((a) =>
+      a.status === 'missing' && checkinAbsent ? notChecked(a, 'Not checked (answers not loaded)') : a
+   );
 
-   // Papers. raise_proof_parts / pay_landing_for_team via the dossier; a part not known is "missing", never "on file".
+   // Papers. raise_proof_parts / pay_landing_for_team via the dossier; a part not known is "not checked": never "on
+   // file", and never asked for again.
    const bool = (v: unknown) => (typeof v === 'boolean' ? v : null);
    const history = bool(papersRaw?.history);
    const historyDays = num(papersRaw?.history_days);
    const payPaper = bool(papersRaw?.pay_paper);
    const billOnFile = bool(papersRaw?.bill);
    const earnings = str(papersRaw?.income_kind) === 'earnings' || work === 'sell';
-   const p1 =
+   const p1Raw =
       history === true
          ? ok('history', 'A month of GCash or bank history', historyDays ? `${historyDays} days on file` : 'On file')
          : missing(
@@ -376,6 +396,7 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
               'Please send your GCash or bank history for the last month.',
               history === false ? (historyDays ? `Only ${historyDays} days` : 'None in the last 90 days') : 'Missing'
            );
+   const p1 = history == null ? notChecked(p1Raw, 'Not checked') : p1Raw;
 
    const landing = obj(papersRaw?.landing);
    const landStatus = str(landing?.status ?? landing?.result);
@@ -390,42 +411,46 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
              : landStatus === 'unclear'
                ? { text: 'Could not tell if the pay lands', warn: false }
                : undefined;
-   const halfSlip = slip && slip.periodDays != null && slip.periodDays < 20;
+   // Emma's rule is the WHOLE month: a payslip read as a month, or payslips that add up to one. pay_paper alone is any
+   // pay paper in 90 days (one half-month slip too), so a payslip person gets a tick only with a whole month shown.
+   const wholeMonth = perMonth === 1 || (d?.prescreens ?? []).some((p) => p.payslip_month?.status === 'full');
    const p2Label = earnings ? 'Earnings papers for the whole month' : 'Payslips for the whole month';
    const p2 =
       work === 'family' || work === 'none' || work === 'student'
          ? notNeeded('payslips', p2Label, `Not needed: ${lower(workWords[work] ?? work)}`)
-         : payPaper === true
-           ? {
-                ...ok(
-                   'payslips',
-                   p2Label,
-                   halfSlip ? `On file · the one we read covers ${slip.periodDays} days: check both halves` : 'On file'
-                ),
-                note: landNote
-             }
-           : {
-                ...missing(
-                   'payslips',
-                   p2Label,
-                   earnings
-                      ? 'Please send your earnings for the whole month.'
-                      : 'Please send your payslips for the whole month (both cut-offs).'
-                ),
-                note: landNote
-             };
+         : payPaper == null
+           ? { ...notChecked(missing('payslips', p2Label, ''), 'Not checked'), note: landNote }
+           : payPaper === true && (earnings || wholeMonth)
+             ? { ...ok('payslips', p2Label, 'On file'), note: landNote }
+             : {
+                  ...missing(
+                     'payslips',
+                     p2Label,
+                     earnings
+                        ? 'Please send your earnings for the whole month.'
+                        : 'Please send your payslips for the whole month (both cut-offs).',
+                     payPaper
+                        ? slip?.periodDays != null && slip.periodDays < 20
+                           ? `On file, whole month not confirmed: the one we read covers ${slip.periodDays} days`
+                           : 'On file, whole month not confirmed'
+                        : 'Missing'
+                  ),
+                  note: landNote
+               };
 
    const p3 =
       app.used === 'no'
          ? notNeeded('gscore_shot', 'GScore screenshot', 'Not needed: never used a lending app')
-         : gsShot != null || gsRow?.status === 'read'
-           ? ok('gscore_shot', 'GScore screenshot', gsShot != null ? `Read: GScore ${gsShot}` : 'On file')
-           : missing(
-                'gscore_shot',
-                'GScore screenshot',
-                'Please send a screenshot of your GScore in GCash.',
-                app.used == null ? 'Missing (ask first if they used a lending app)' : 'Missing'
-             );
+         : input.evidenceRows == null
+           ? notChecked(missing('gscore_shot', 'GScore screenshot', ''), 'Not checked')
+           : gsShot != null || gsRow?.status === 'read'
+             ? ok('gscore_shot', 'GScore screenshot', gsShot != null ? `Read: GScore ${gsShot}` : 'On file')
+             : missing(
+                  'gscore_shot',
+                  'GScore screenshot',
+                  'Please send a screenshot of your GScore in GCash.',
+                  app.used == null ? 'Missing (ask first if they used a lending app)' : 'Missing'
+               );
 
    const forBill = (reason ? BILL_REASON.test(reason) : false) || ['bills', 'school'].includes(str(purpose?.v) ?? '');
    const p4 = !forBill
@@ -434,21 +459,27 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
            'The bill',
            reason || purposeText ? 'Not needed: the loan is not for a bill' : 'Not needed unless the loan is for a bill'
         )
-      : billOnFile === true
-        ? ok('bill', 'The bill', 'On file')
-        : missing('bill', 'The bill', 'Please send a photo of the bill this loan is for.');
+      : billOnFile == null
+        ? notChecked(missing('bill', 'The bill', ''), 'Not checked')
+        : billOnFile === true
+          ? ok('bill', 'The bill', 'On file')
+          : missing('bill', 'The bill', 'Please send a photo of the bill this loan is for.');
    const papers = [p1, p2, p3, p4];
 
-   const answered = answers.filter((a) => a.status !== 'missing').length;
+   const answered = answers.filter((a) => a.status === 'ok' || a.status === 'not_needed').length;
    const needed = papers.filter((p) => p.status !== 'not_needed');
    const papersHave = needed.filter((p) => p.status === 'ok').length;
+   const unknown = [...answers, ...papers].filter((x) => x.status === 'unknown').length;
    return {
       answers,
       papers,
       answered,
       papersHave,
       papersNeeded: needed.length,
-      header: `Emma's list: ${answered} of ${answers.length} answers, ${papersHave} of ${needed.length} paper${needed.length === 1 ? '' : 's'}`
+      unknown,
+      header: `Emma's list: ${answered} of ${answers.length} answers, ${papersHave} of ${needed.length} paper${needed.length === 1 ? '' : 's'}${
+         unknown ? ` (${unknown} not checked)` : ''
+      }`
    };
 }
 
