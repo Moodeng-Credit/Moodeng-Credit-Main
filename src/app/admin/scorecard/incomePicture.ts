@@ -1,6 +1,8 @@
 import { pesos } from '@/lib/evidence/docMeaning';
 import { isPayLine, parseScanFacts, type ScanRow, typeLabel } from '@/lib/evidence/teamView';
 
+import { reconcilePayslip } from '../../../../supabase/functions/_shared/payslipMath';
+
 // The scorecard's income picture (docs/deductions/README.md): what one person's papers say about their pay, read
 // across every paper we hold, not one. A payslip's gross pay split by kind of deduction, the pay seen landing in a
 // money history, how many days of history we hold, and what is still missing. Team only and display only: no stored
@@ -153,12 +155,20 @@ function slipFromDoc(doc: PictureDoc): SlipRead | null {
    const lines = cleanLines(p.deduction_lines);
    const from = str(ex.period_start);
    const to = str(ex.period_end);
+   // The same sum the document checks use: tax printed under its own heading is part of what was taken.
+   const pay = reconcilePayslip({
+      employer: str(p.employer),
+      gross_pay: num(p.gross_pay),
+      net_pay: num(p.net_pay),
+      total_deductions: num(p.total_deductions),
+      deduction_sections: cleanLines(p.deduction_sections)
+   });
    return {
       at: Date.parse(doc.created_at) || 0,
-      employer: str(p.employer),
-      gross: num(p.gross_pay),
-      net: num(p.net_pay),
-      total: num(p.total_deductions),
+      employer: pay.employer,
+      gross: pay.gross_pay,
+      net: pay.net_pay,
+      total: pay.total_deductions,
       period: to ?? from,
       periodDays: slipDays(from, to),
       lines: lines.length ? lines : cleanLines(p.deduction_sections)

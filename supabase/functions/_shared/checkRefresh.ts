@@ -1,7 +1,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { reviewBorrower } from './borrowerAiReview.ts';
-import { type Extracted, type Flag, salaryFlags } from './incomeDocs.ts';
+import { buildSections, type CheckSection, type Extracted, type Flag, salaryFlags } from './incomeDocs.ts';
 import { recheckProof } from './proofRequests.ts';
 
 // Saved notes that went wrong later (2026-12-15).
@@ -18,15 +18,35 @@ const NOT_LANDED = 'salary_not_landed';
 const DAY = 86_400_000;
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-export type RefreshDoc = { id: string; user_id: string; flags: Flag[] | null; ai_note: string | null; extracted: Extracted | null };
+export type RefreshDoc = {
+   id: string;
+   user_id: string;
+   flags: Flag[] | null;
+   ai_note: string | null;
+   extracted: Extracted | null;
+   /** The card's list of findings and its named checks: both repeat each flag's sentence. */
+   memo?: string | null;
+   checks?: CheckSection[] | null;
+};
+
+/** salaryCheck's sentence for "not landed", as the memo, the checks and the flags keep it. */
+const STALE = /^(?:🟠 )?Payslip net pay .* doesn['’]t show up in /;
+/** The same thing in the AI's own words, in its list of what doesn't fit. */
+const STALE_STORY = /\bpay\b.*\b(?:not|isn['’]t|never)\b.*\bland/i;
+const STORY = "Doesn't fit across their answers: ";
 
 /**
  * A document's flags and note once its "pay not seen" flag is proven wrong; null = leave it alone. The correction goes
  * right after the AI's verdict ("LEND (…): "), in front of the older words it corrects. Pure.
  */
-export const correctedPayFlag = (doc: RefreshDoc, others: RefreshDoc[], today: string): { flags: Flag[]; ai_note: string | null } | null => {
+export const correctedPayFlag = (
+   doc: RefreshDoc,
+   others: RefreshDoc[],
+   today: string
+): { flags: Flag[]; ai_note: string | null; memo?: string; checks?: CheckSection[] } | null => {
    const saved = Array.isArray(doc.flags) ? doc.flags : [];
-   if (!saved.some((f) => f.code === NOT_LANDED) || !doc.extracted || !Array.isArray(doc.extracted.transactions)) return null;
+   const said = saved.some((f) => f.code === NOT_LANDED) || (doc.memo ?? '').split('\n').some((l) => STALE.test(l));
+   if (!said || !doc.extracted || !Array.isArray(doc.extracted.transactions)) return null;
    const papers = others.map((o) => o.extracted).filter((e): e is Extracted => !!e && Array.isArray(e.transactions));
    const now = salaryFlags(doc.extracted, papers);
    if (now.some((f) => f.code === NOT_LANDED)) return null;
@@ -36,12 +56,37 @@ export const correctedPayFlag = (doc: RefreshDoc, others: RefreshDoc[], today: s
       severity: 'info',
       detail: 'An earlier note said the pay doesn’t show up in the bank. That can’t be said: the papers we have don’t show it either way.'
    };
-   const flags = [flag, ...saved.filter((f) => f.code !== NOT_LANDED && f.code !== flag.code)];
+   // "Doesn't fit across their answers" keeps its other points; only this one goes, and only when the pay was found.
+   const fits = (f: Flag): Flag[] => {
+      if (!landed || f.code !== 'story_mismatch' || !f.detail.startsWith(STORY)) return [f];
+      const left = f.detail.slice(STORY.length).split(' · ').filter((s) => !STALE_STORY.test(s));
+      return left.length ? [{ ...f, detail: STORY + left.join(' · ') }] : [];
+   };
+   const flags = [flag, ...saved.filter((f) => f.code !== NOT_LANDED && f.code !== flag.code).flatMap(fits)];
+   const icon = landed ? '✅' : 'ℹ️';
+   const line = `${icon} ${flag.detail.replace(/ ✅$/, '')}`;
+   let put = false;
+   const memo = doc.memo?.split('\n').flatMap((l) => (!STALE.test(l) ? [l] : put ? [] : ((put = true), [line]))).join('\n');
+   const fresh = buildSections(flags, { ok: true }).find((c) => c.key === 'income');
+   const checks = Array.isArray(doc.checks)
+      ? doc.checks.map((c): CheckSection => {
+           if (c.key === 'income' && c.notes.some((n) => STALE.test(n))) {
+              const rest = c.notes.filter((n) => !STALE.test(n));
+              return { ...c, status: c.status === 'warn' && !rest.length && fresh ? fresh.status : c.status, notes: [...rest, flag.detail] };
+           }
+           if (landed && c.key === 'consistent' && c.notes.some((n) => STALE_STORY.test(n))) {
+              const rest = c.notes.filter((n) => !STALE_STORY.test(n));
+              return { ...c, status: rest.length ? c.status : 'pass', notes: rest };
+           }
+           return c;
+        })
+      : undefined;
    const on = `${Number(today.slice(8, 10))} ${MONTHS[Number(today.slice(5, 7)) - 1]}`;
    const fix = `Checked again ${on}: ${landed ? landed.detail : 'we can’t tell yet if the pay landed.'} (the rest was written before this)`;
    const note = doc.ai_note?.trim() ?? '';
    const head = /^[A-Z ]+\([a-z, ]+\):\s*/.exec(note)?.[0] ?? '';
-   return { flags, ai_note: note ? `${head}${fix} ${note.slice(head.length)}` : null };
+   const ai_note = !note ? null : note.slice(head.length).startsWith('Checked again ') ? note : `${head}${fix} ${note.slice(head.length)}`;
+   return { flags, ai_note, ...(memo != null ? { memo } : {}), ...(checks ? { checks } : {}) };
 };
 
 const HISTORIES = ['gcash_history', 'maya_history', 'bank_statement'];
@@ -73,19 +118,20 @@ const recheckProofs = async (svc: SupabaseClient, dry: boolean): Promise<Array<{
 /** users = people whose Fund review is written again as well (besides those whose papers changed). dry = only show it. */
 export const refreshChecks = async (svc: SupabaseClient, opts: { dry: boolean; users: string[] }) => {
    const since = new Date(Date.now() - 120 * DAY).toISOString();
-   const cols = 'id, user_id, flags, ai_note, extracted';
-   const { data: wrong, error } = await svc
-      .from('income_documents')
-      .select(cols)
-      .eq('status', 'done')
-      .contains('flags', JSON.stringify([{ code: NOT_LANDED }]))
-      .gte('created_at', since)
-      .limit(40);
+   const cols = 'id, user_id, flags, ai_note, extracted, memo, checks';
+   const saved = () => svc.from('income_documents').select(cols).eq('status', 'done').gte('created_at', since);
+   // The flag, or only its sentence left on the card.
+   const [flagged, worded] = await Promise.all([
+      saved().contains('flags', JSON.stringify([{ code: NOT_LANDED }])).limit(40),
+      saved().like('memo', "%Payslip net pay %doesn't show up in %").limit(40)
+   ]);
+   const error = flagged.error ?? worded.error;
    if (error) return { ok: false, error: error.message };
+   const wrong = [...new Map([...(flagged.data ?? []), ...(worded.data ?? [])].map((d) => [(d as RefreshDoc).id, d as RefreshDoc])).values()];
    const today = new Date(Date.now() + 7 * 3_600_000).toISOString().slice(0, 10);
-   const changed: Array<{ id: string; user_id: string; before: string[]; after: string[]; note: string | null }> = [];
+   const changed: Array<{ id: string; user_id: string; before: string[]; after: string[]; note: string | null; memo: string | null; checks: CheckSection[] | null }> = [];
    const failed: string[] = [];
-   for (const doc of (wrong ?? []) as RefreshDoc[]) {
+   for (const doc of wrong) {
       const { data: others, error: othersError } = await svc
          .from('income_documents')
          .select(cols)
@@ -108,7 +154,7 @@ export const refreshChecks = async (svc: SupabaseClient, opts: { dry: boolean; u
             continue;
          }
       }
-      changed.push({ id: doc.id, user_id: doc.user_id, before: (doc.flags ?? []).map((f) => f.code), after: fixed.flags.map((f) => f.code), note: fixed.ai_note });
+      changed.push({ id: doc.id, user_id: doc.user_id, before: (doc.flags ?? []).map((f) => f.code), after: fixed.flags.map((f) => f.code), note: fixed.ai_note, memo: fixed.memo?.split('\n').find((l) => l.includes('landed on')) ?? null, checks: fixed.checks?.filter((c) => c.key === 'income' || c.key === 'consistent') ?? null });
    }
    const proofs = await recheckProofs(svc, opts.dry);
    // Only people who can borrow have a Fund review to put right.
@@ -122,5 +168,5 @@ export const refreshChecks = async (svc: SupabaseClient, opts: { dry: boolean; u
          reviews.push(r.ok ? { user_id: id, ok: true, summary: r.review.summary } : { user_id: id, ok: false, error: r.error });
       }
    }
-   return { ok: true, dry: opts.dry, looked_at: (wrong ?? []).length, changed, failed, proofs, people, reviews };
+   return { ok: true, dry: opts.dry, looked_at: wrong.length, changed, failed, proofs, people, reviews };
 };
