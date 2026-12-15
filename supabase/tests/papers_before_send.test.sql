@@ -1,7 +1,7 @@
 -- Tests for 20261215230000_papers_before_send.sql. Run on a throwaway local Postgres, in this order:
 --   1. papers_rule.test.sql (its stand-ins, the \else block), then THIS file (more stand-ins, the \else block);
 --   2. 20261215170000_proof_guard.sql, 20261215220000_papers_rule.sql, 20261102220000's submit_income_document,
---      then 20261215230000_papers_before_send.sql twice (it must be safe to re-run);
+--      then 20261215230000_papers_before_send.sql twice (it must be safe to re-run), 20261215240000_papers_wrong_photo.sql;
 --   3. this file with -v run_tests=1.
 -- Made-up people only.
 
@@ -270,6 +270,13 @@ select pg_temp.send(1, 'papers_history') as h \gset
 update public.income_documents set status = 'done', doc_type = 'gcash_history', verdict = 'resend', resend_reason = 'no_income',
   extracted = jsonb_build_object('period_start', current_date - 29, 'period_end', current_date) where id = :'h';
 select pg_temp.check('a real history with no money coming in says so, not "wrong paper"', pg_temp.states(1) like 'papers_history:not_enough:no_money,%', pg_temp.states(1));
+-- A random photo is saved as failed + resend (not_financial): it must not let the request go out.
+select pg_temp.reset();
+select pg_temp.send(1, 'papers_history') as h \gset
+update public.income_documents set status = 'failed', doc_type = 'other', verdict = 'resend', resend_reason = 'not_financial' where id = :'h';
+select pg_temp.check('a random photo: wrong paper, never "our team will check it"', pg_temp.states(1) like 'papers_history:not_enough:wrong_paper,%', pg_temp.states(1));
+update public.income_documents set doc_type = null, verdict = 'needs_review', resend_reason = null where id = :'h';
+select pg_temp.check('our own failed read still waits for the team', pg_temp.states(1) like 'papers_history:waiting_team,%', pg_temp.states(1));
 select pg_temp.reset();
 select set_config('test.admin', 'off', false);
 select pg_temp.check('only an admin gives a pass', pg_temp.err(format('select public.papers_pass_set(%L, %L)', pg_temp.u(1), 'paid in cash')) = 'Admins only'
