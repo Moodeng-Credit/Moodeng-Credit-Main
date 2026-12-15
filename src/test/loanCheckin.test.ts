@@ -237,7 +237,7 @@ describe('recheckLines', () => {
       const fil = recheckLines(FAMILY, 'fil');
       expect(fil.map((l) => l.text)).toEqual([
          'May nagpapadala',
-         'Walang upa · May ibang nagbabayad ng bills',
+         'Walang renta · May ibang nagbabayad ng bills',
          'Wala',
          'Wala',
          'Hindi pa nakagamit'

@@ -16,8 +16,8 @@ const optionClass = (on: boolean) =>
          ? 'border-[#7661f9] bg-[#f4f1fb] text-[#3b2f4a] dark:bg-[#2a2140] dark:text-[#f5f0ff]'
          : 'border-[#e2dcee] bg-white text-[#594d65] dark:border-[#3a2d4f] dark:bg-[#1b1526] dark:text-[#d9cfe8]'
    }`;
-const chipClass = (on: boolean) =>
-   `rounded-full border-2 px-3.5 text-[14px] font-semibold transition active:scale-[0.97] ${
+const chipClass = (on: boolean, tall: boolean) =>
+   `${tall ? 'min-h-[44px]' : 'min-h-[40px]'} rounded-full border-2 px-3.5 text-[14px] font-semibold transition active:scale-[0.97] ${
       on
          ? 'border-[#6b55f7] bg-[#f3ecff] text-[#3b2f4a] dark:bg-[#2a1740] dark:text-[#f5f0ff]'
          : 'border-[#e2dcee] bg-white text-[#594d65] dark:border-[#3a2d4f] dark:bg-[#1b1526] dark:text-[#d9cfe8]'
@@ -82,7 +82,7 @@ export function Chips({
    lang: Lang;
    onChange: (next: string | string[]) => void;
    multi?: boolean;
-   /** 44 px chips (the rent card). */
+   /** 44 px chips (the rent card with "How do you pay it?" on). */
    tall?: boolean;
    label?: Text;
 }) {
@@ -94,7 +94,7 @@ export function Chips({
             {options.map((o) => (
                <button
                   aria-pressed={picked(o.id)}
-                  className={`${chipClass(picked(o.id))} ${tall ? 'min-h-[44px]' : 'min-h-[40px]'}`}
+                  className={chipClass(picked(o.id), tall)}
                   key={o.id}
                   onClick={() => {
                      if (!multi) return onChange(o.id);

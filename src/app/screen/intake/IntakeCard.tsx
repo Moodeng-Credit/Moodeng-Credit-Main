@@ -498,7 +498,7 @@ export default function IntakeCard({
                         : set({ mode: v.mode === 'share' ? 'pay' : 'share', amount: v.mode === 'none' ? null : (v.amount ?? null) })
                   }
                   options={OPTIONS.rentmode}
-                  tall
+                  tall={rentHow.how.on}
                   value={v.mode === 'none' || v.mode === 'share' ? v.mode : null}
                />
                {rentAmountIn ? <RentHow lang={lang} look="signup" rent={rentHow} /> : null}
