@@ -494,7 +494,10 @@ begin
        and not coalesce(x.is_test, false)
        and coalesce(x.market, 'PH') <> 'ID'
        and exists (select 1 from public.pre_screenings s where s.user_id = x.id)
-     order by x.created_at
+       -- Cheap skips first (the full check below decides; these only keep the 2000 for people it could apply to).
+       and not exists (select 1 from public.loans l where l.borrower_user_id = x.id)
+       and not exists (select 1 from public.income_documents d where d.user_id = x.id)
+     order by x.created_at desc
      limit 2000
   loop
     st := app_private.no_papers_state(c.id, v_sw, v_now);

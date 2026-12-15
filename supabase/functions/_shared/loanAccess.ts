@@ -456,6 +456,11 @@ const STRIKE_MESSAGE: Record<StrikeReason, BorrowerMessageKind> = {
 const rejectMessage = (preCall: boolean, strikeReason?: StrikeReason | null): BorrowerMessageKind =>
    strikeReason ? STRIKE_MESSAGE[strikeReason] : preCall ? 'rejected_pre_call' : 'rejected';
 type BorrowerMessage = { title: string; body: string; url: string };
+/** What a turned-down borrower is told (before any pre-KYC swap): for tests of the automatic reasons. */
+export const rejectedMessageFor = (preCall: boolean, strikeReason?: StrikeReason | null) => {
+   const kind = rejectMessage(preCall, strikeReason);
+   return { kind, message: BORROWER_MESSAGES[kind], preKycSwap: Boolean(PRE_KYC_MESSAGES[kind]) };
+};
 
 // Pre-KYC gate: the borrower isn't ID-verified yet, so approval unlocks ID verification (not the
 // loan), and anything that sends them back sends them to book again on /onboarding/connect.

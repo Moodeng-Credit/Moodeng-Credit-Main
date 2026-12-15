@@ -187,3 +187,35 @@ Deno.test('a failed sweep: nothing happens', async () => {
    assertEquals(res, { ok: false, error: 'boom' });
    assertEquals(calls, []);
 });
+
+Deno.test(
+   'the real reject: the borrower gets the spec sentence, no button, before or after a call, never swapped for the pre-ID text',
+   async () => {
+      const { rejectedMessageFor } = await import('./loanAccess.ts');
+      for (const preCall of [true, false]) {
+         const r = rejectedMessageFor(preCall, 'no_papers');
+         assertEquals(r.kind, 'rejected_no_papers');
+         assertEquals(r.message.body, "We closed your application because we didn't get your papers. Thank you for your time.");
+         assertEquals(r.preKycSwap, false);
+      }
+      const src = await Deno.readTextFile(new URL('./loanAccess.ts', import.meta.url));
+      assertStringIncludes(src, "kind === 'rejected_no_papers'"); // in notifyBorrower's no-button list
+   }
+);
+
+Deno.test('the real reject in flipped mode: tells nobody unless the database set THIS reason itself', async () => {
+   const { rejectUser } = await import('./loanAccess.ts');
+   for (const user of [
+      { id: 'u1', loan_access_status: 'pending', loan_access_reject_reason: null },
+      { id: 'u1', loan_access_status: 'rejected', loan_access_reject_reason: 'missed_calls' }
+   ]) {
+      const svc = fakeSvc({ users: [user], loan_access_requests: [] });
+      const res = await rejectUser(svc as never, 'u1', 'auto', { strikeReason: 'no_papers', flipped: true });
+      assertEquals(res.ok, false);
+      assertEquals(svc.writes, []);
+      assertEquals(
+         svc.reads.some((r) => r.includes('loan_access_requests')),
+         false
+      );
+   }
+});

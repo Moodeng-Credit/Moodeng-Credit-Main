@@ -170,22 +170,7 @@ export const runSignupNoPapers = async (svc: SupabaseClient, opts: { dry?: boole
       return { ok: true, on: res.on === true, night: res.night === true, paused: res.paused === true, sent: 0, rejected: 0 };
 
    const lines: string[] = [];
-   const sent: Array<{ user_id: string; step: string; ways: string[] }> = [];
-   for (const item of items) {
-      if (!item.step_id) continue;
-      const ways = await tell(svc, item, out);
-      // sent_at only when a channel took it: a day 5 reminder that reached nobody never leads to a turn-down.
-      const { error: saveError } = await svc
-         .from('signup_no_papers_steps')
-         .update({ ways, sent_at: ways.length ? new Date().toISOString() : null, result: ways.length ? 'sent' : 'unreached' })
-         .eq('id', item.step_id);
-      if (saveError) console.error('signupNoPapers: result not saved', item.step_id, saveError.message);
-      sent.push({ user_id: item.user_id, step: item.step, ways });
-      lines.push(
-         `• ${who(item)} — ${item.step === 'day2' ? 'day 2 reminder' : `day 5 reminder (send by ${item.deadline_en})`}: ${ways.length ? ways.join(' + ') : '⚠️ could not reach them'}`
-      );
-   }
-
+   // Turn-downs first: one the database already made is never left untold because the reminders ran long.
    const rejected: string[] = [];
    for (const userId of rejects) {
       const { data: verdict, error: rejectError } = await svc.rpc('signup_no_papers_reject', { p_user: userId });
@@ -205,6 +190,22 @@ export const runSignupNoPapers = async (svc: SupabaseClient, opts: { dry?: boole
          );
          rejected.push(userId);
       }
+   }
+
+   const sent: Array<{ user_id: string; step: string; ways: string[] }> = [];
+   for (const item of items) {
+      if (!item.step_id) continue;
+      const ways = await tell(svc, item, out);
+      // sent_at only when a channel took it: a day 5 reminder that reached nobody never leads to a turn-down.
+      const { error: saveError } = await svc
+         .from('signup_no_papers_steps')
+         .update({ ways, sent_at: ways.length ? new Date().toISOString() : null, result: ways.length ? 'sent' : 'unreached' })
+         .eq('id', item.step_id);
+      if (saveError) console.error('signupNoPapers: result not saved', item.step_id, saveError.message);
+      sent.push({ user_id: item.user_id, step: item.step, ways });
+      lines.push(
+         `• ${who(item)} — ${item.step === 'day2' ? 'day 2 reminder' : `day 5 reminder (send by ${item.deadline_en})`}: ${ways.length ? ways.join(' + ') : '⚠️ could not reach them'}`
+      );
    }
 
    if (lines.length) {
