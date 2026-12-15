@@ -6,6 +6,7 @@ import { type AdminIncomeDocument, decideIncomeDocument, incomeDocumentUrl, list
 import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
 import { redLabels } from '@/app/admin/incomeDocRedLabel';
 import { sharedIncomeDocs } from '@/app/admin/sharedLoads';
+import { claimedIncome } from '@/app/admin/truthFunnelModel';
 
 const personLabel = (p: AdminIncomeDocument['user']) =>
    p ? p.display_name?.trim() || (p.username ? `@${p.username}` : 'Unknown') : 'Deleted account';
@@ -279,7 +280,7 @@ export default function IncomeDocsSection({
                                  ? ` · $${doc.tier.min} step (${doc.tier.months ? `${doc.tier.months}+ months` : 'any recent'}${doc.tier.fresh ? ', fresh' : ''}${doc.tier.maxShare != null ? `, repay ≤${Math.round(doc.tier.maxShare * 100)}%` : ''}${doc.tier.liveCall ? ', live GCash on call' : ''}${doc.tier.autoApprove ? ', approves itself if every check passes' : ''})`
                                  : ''}
                               {doc.note ? ` · “${doc.note}”` : ''}
-                              {doc.user?.monthly_income ? ` · bio says ${doc.user.monthly_income}/month` : ''}
+                              {doc.user?.monthly_income ? ` · they said ${claimedIncome(doc.user.monthly_income)?.label ?? doc.user.monthly_income} a month` : ''}
                               {doc.decision
                                  ? ` · ${doc.decision === 'approved' ? '✅ approved' : '❌ declined'} by ${doc.decided_by ?? 'admin'}${doc.notified_at ? ' · borrower told' : ''}`
                                  : ''}

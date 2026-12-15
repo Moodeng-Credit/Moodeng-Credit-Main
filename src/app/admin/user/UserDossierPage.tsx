@@ -8,12 +8,14 @@ import { Bar, BarChart, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAx
 
 import { BorrowerTimeline } from '@/app/admin/AdminHistory';
 import { type AdminCallFace, approveAdminUser, incomeDocumentUrl, rejectAdminUser } from '@/app/admin/adminSupabase';
+import CanBorrowCard from '@/app/admin/user/CanBorrowCard';
 import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import ProofHistory from '@/app/admin/ProofHistory';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
 import { JOB_TIME_LABEL, jobTimeBand } from '@/app/admin/scorecard/scorecardModel';
 import TruthFunnel from '@/app/admin/TruthFunnel';
+import { claimedIncome } from '@/app/admin/truthFunnelModel';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
 import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
 import EvidenceSection from '@/app/admin/user/EvidenceSection';
@@ -38,7 +40,26 @@ import LimitGrowthRow from '@/app/admin/user/LimitGrowthRow';
 import LimitHistoryPanel from '@/app/admin/user/LimitHistoryPanel';
 import PaceRow from '@/app/admin/user/PaceRow';
 import RiskVerdictsPanel from '@/app/admin/user/RiskVerdictsPanel';
+import RepaymentCalendar from '@/app/admin/user/repayments/RepaymentCalendar';
+import { SamePersonBanner } from '@/app/admin/user/SamePersonBanner';
 import StatementsRow from '@/app/admin/user/StatementsRow';
+import {
+   approvedByBackfill,
+   bestKyc,
+   callMinutes,
+   deciderText,
+   jobText,
+   kycConflict,
+   linkedPeople,
+   nextPart,
+   nextPartText,
+   paydayText,
+   payslipText,
+   rejectReasonText,
+   type SummaryGroup,
+   teamPostGroup,
+   verifiedConflict
+} from '@/app/admin/user/personFacts';
 import IncomeCheckUserRow from '@/app/admin/incomeCheck/IncomeCheckUserRow';
 import {
    aboutVsId,
@@ -47,6 +68,7 @@ import {
    CHECK_IN_ADMIN_LABEL,
    bkkDateTime,
    daysEarly,
+   dueDay,
    facebookLinks,
    type DiditSessionMedia,
    type Dossier,
@@ -165,6 +187,12 @@ const moneyBand = (v: unknown): string | null => {
    if (plus) return `$${plus[1]}+ / month`;
    const n = Number(t);
    return Number.isFinite(n) ? `$${n.toLocaleString()} / month` : t;
+};
+
+/** What they said they earn, in pesos like the rest of the page (the bands were made from peso amounts). */
+const saidIncome = (v: unknown) => {
+   const band = claimedIncome(v);
+   return band ? `${band.label} a month` : moneyBand(v);
 };
 
 const riskTone = (band: string | null): 'good' | 'warn' | 'bad' | 'default' => {
@@ -294,7 +322,8 @@ function WalletChip({ address }: { address: string }) {
 
 function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | null; face?: AdminCallFace; onChanged: () => void }) {
    const u = d.user;
-   const kyc = d.kyc[0];
+   const kyc = bestKyc(d.kyc);
+   const overdue = loanStats(d.loans).overdue;
    const sheetName = d.call_screenings[0]?.answers?.fullName;
    const realName = kyc?.full_name ?? (typeof sheetName === 'string' ? sheetName : null);
    const verified = u.is_didit === 'ACTIVE' || u.is_world_id;
@@ -317,7 +346,11 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
               ok: Boolean(u.whatsapp_verified_at)
            }
          : null,
-      u.viber_number ? { label: `Viber ${u.viber_number}` } : null,
+      u.viber_number ? { label: `${u.viber_verified_at ? '✅ ' : ''}Viber ${u.viber_number}` } : null,
+      // The number they signed in with: for many people the only phone we have.
+      u.phone && u.phone.replace(/\D/g, '') !== u.whatsapp_number?.replace(/\D/g, '')
+         ? { label: `✅ Phone +${u.phone.replace(/\D/g, '')}`, title: 'The phone they signed in with' }
+         : null,
       u.telegram_username
          ? { label: `Telegram @${u.telegram_username.replace(/^@/, '')}`, href: `https://t.me/${u.telegram_username.replace(/^@/, '')}` }
          : null,
@@ -335,7 +368,7 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
             ) : (
                <FaceThumb face={face} name={u.display_name || u.username} size="lg" />
             )}
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-full sm:basis-0">
                <h1 className="break-words text-3xl font-black text-white">{realName || u.display_name || u.username}</h1>
                <p className="mt-1 text-base text-[#a89bb8]">
                   @{u.username} · joined {bkkDate(u.created_at)}
@@ -345,7 +378,9 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
                <div className="mt-3 flex flex-wrap gap-2">
                   <Pill tone={accessTone(u.loan_access_status)}>
                      {u.loan_access_status === 'approved'
-                        ? `Approved ${bkkDate(u.loan_access_approved_at)}`
+                        ? approvedByBackfill(u.loan_access_approved_at)
+                           ? 'Approved before Sep 25, 2026'
+                           : `Approved ${bkkDate(u.loan_access_approved_at)}`
                         : u.loan_access_status === 'none'
                           ? 'Not approved yet'
                           : (u.loan_access_status ?? 'no access')}
@@ -354,6 +389,7 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
                   <Pill tone={verified ? 'good' : 'warn'}>
                      {verified ? (u.is_world_id ? 'World ID verified' : 'Didit verified') : 'ID not verified'}
                   </Pill>
+                  {overdue ? <Pill tone="bad">Overdue now</Pill> : null}
                   {u.current_risk_band ? (
                      <Pill tone={riskTone(u.current_risk_band) === 'default' ? 'warn' : riskTone(u.current_risk_band)}>
                         {u.current_risk_band} risk
@@ -397,7 +433,7 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
                   </div>
                ) : null}
             </div>
-            <div className="flex flex-col gap-2">
+            <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:flex-col">
                <a
                   href={`/user/${encodeURIComponent(u.username)}`}
                   className="rounded-2xl bg-[#34234f] px-4 py-2 text-center text-sm font-black text-white no-underline"
@@ -440,10 +476,12 @@ function Journey({ d }: { d: Dossier }) {
                            ? s.label === 'Rejected'
                               ? 'bg-red-500 text-white'
                               : 'bg-[#8336f0] text-white'
-                           : 'border border-[#3d1f6e] bg-[#120429] text-[#6f6385]'
+                           : s.missed
+                             ? 'bg-red-500 text-white'
+                             : 'border border-[#3d1f6e] bg-[#120429] text-[#6f6385]'
                      }`}
                   >
-                     {s.done ? (s.label === 'Rejected' ? '✕' : '✓') : i + 1}
+                     {s.done ? (s.label === 'Rejected' ? '✕' : '✓') : s.missed ? '✕' : i + 1}
                   </span>
                   <p className={`mt-2 text-sm font-black ${s.done ? 'text-white' : 'text-[#6f6385]'}`}>{s.label}</p>
                   <p className="text-xs text-[#a89bb8]">{s.at ? bkkDate(s.at) : s.done ? '' : '—'}</p>
@@ -512,10 +550,10 @@ function Loans({ loans }: { loans: DossierLoan[] }) {
                   <tr>
                      <th className="py-2 pr-3">Funded</th>
                      <th className="pr-3">Amount</th>
+                     <th className="pr-3">Result</th>
                      <th className="pr-3">To repay</th>
                      <th className="pr-3">Due</th>
                      <th className="pr-3">Repaid</th>
-                     <th className="pr-3">Result</th>
                      <th>Reason</th>
                   </tr>
                </thead>
@@ -524,16 +562,15 @@ function Loans({ loans }: { loans: DossierLoan[] }) {
                      const o = loanOutcome(l);
                      const early = daysEarly(l);
                      return (
-                        <tr key={l.id} className="border-t border-[#2a1453] align-top">
-                           <td className="py-2 pr-3 text-[#d9c9f5]">{bkkDate(l.funded_at ?? l.created_at)}</td>
-                           <td className="pr-3 font-black text-white">{usd(l.amount)}</td>
-                           <td className="pr-3 text-[#d9c9f5]">
-                              {usd(l.total)}
-                              {l.two_part ? <span className="ml-1 text-xs text-[#c9a7ff]">2 parts</span> : null}
-                           </td>
-                           <td className="pr-3 text-[#d9c9f5]">{bkkDate(l.due_date)}</td>
-                           <td className="pr-3 text-[#d9c9f5]">
-                              {l.repaid_at ? bkkDateTime(l.repaid_at) : Number(l.repaid ?? 0) > 0 ? `${usd(l.repaid)} so far` : '—'}
+                        <tr key={l.id} className="border-t border-[#2a1453] align-top [&>td]:py-2">
+                           <td className="py-2 pr-3 text-[#d9c9f5]">{l.funded_at ? bkkDate(l.funded_at) : 'Not funded'}</td>
+                           <td className="pr-3 font-black text-white">
+                              {usd(l.amount)}
+                              {l.is_test ? (
+                                 <span className="block text-xs font-bold text-[#c9a7ff]" title="Marked as a test loan: not in the totals above">
+                                    test, not counted
+                                 </span>
+                              ) : null}
                            </td>
                            <td className={`pr-3 font-black ${OUTCOME[o].text}`}>
                               {OUTCOME[o].label}
@@ -542,6 +579,27 @@ function Loans({ loans }: { loans: DossierLoan[] }) {
                                     {early > 0 ? `${early}d early` : `${-early}d late`}
                                  </span>
                               ) : null}
+                           </td>
+                           <td className="pr-3 text-[#d9c9f5]">
+                              {usd(l.total)}
+                              {l.two_part ? <span className="ml-1 text-xs text-[#c9a7ff]">{l.schedule?.length ?? 2} parts</span> : null}
+                           </td>
+                           <td className="pr-3 text-[#d9c9f5]">
+                              {dueDay(l.due_date)}
+                              {!l.repaid_at && !l.refunded_at && l.loan_status !== 'Requested' && nextPart(l) ? (
+                                 <span className={`block text-xs font-bold ${o === 'overdue' ? 'text-red-300' : 'text-[#c9a7ff]'}`}>{nextPartText(l)}</span>
+                              ) : null}
+                           </td>
+                           <td className="pr-3 text-[#d9c9f5]">
+                              {l.refunded_at
+                                 ? `Refunded ${bkkDate(l.refunded_at)}`
+                                 : l.repaid_at
+                                   ? bkkDateTime(l.repaid_at)
+                                   : l.repayment_status === 'Paid'
+                                     ? 'Paid, date not saved'
+                                     : Number(l.repaid ?? 0) > 0
+                                       ? `${usd(l.repaid)} so far`
+                                       : '—'}
                            </td>
                            <td className="max-w-[260px] text-xs text-[#a89bb8]">{l.reason ?? ''}</td>
                         </tr>
@@ -574,8 +632,11 @@ function AboutVsIdRow({ d }: { d: Dossier }) {
 
 function Identity({ d, media, mediaError }: { d: Dossier; media: DiditSessionMedia[] | null; mediaError: string | null }) {
    const u = d.user;
-   const kyc = d.kyc[0];
-   const latest = media?.find((m) => !m.error) ?? null;
+   const kyc = bestKyc(d.kyc);
+   const conflicts = [kycConflict(d.kyc), verifiedConflict(u, d.kyc)].filter(Boolean);
+   // The check that holds the ID, not a later retry that expired.
+   const good = media?.filter((m) => !m.error) ?? [];
+   const latest = good.find((m) => m.status === 'Approved' && m.documentType) ?? good.find((m) => m.status === 'Approved') ?? good[0] ?? null;
    // One of each kind (ID front, back, selfie…) from the newest check; repeat checks would show the same shots again.
    const photos = (media?.flatMap((m) => m.photos) ?? []).filter((p, i, all) => all.findIndex((q) => q.label === p.label) === i);
    const checks = media?.filter((m) => !m.error).length ?? 0;
@@ -588,7 +649,12 @@ function Identity({ d, media, mediaError }: { d: Dossier; media: DiditSessionMed
          right={latest?.status ? <Pill tone={latest.status === 'Approved' ? 'good' : 'warn'}>{latest.status}</Pill> : null}
       >
          {!kyc && !media?.length && u.is_didit !== 'ACTIVE' && !u.is_world_id ? <Empty>Not verified yet.</Empty> : null}
-         <Row label="Verified with">
+         {conflicts.map((c) => (
+            <div className="mb-2 rounded-xl bg-amber-950/40 p-3 text-sm text-amber-200" key={c}>
+               ⚠️ {c}
+            </div>
+         ))}
+         <Row label={u.is_didit === 'ACTIVE' || u.is_world_id ? 'Verified with' : 'Checked with'}>
             {[
                u.is_world_id ? 'World ID' : null,
                u.is_didit === 'ACTIVE' ? 'Didit' : null,
@@ -613,7 +679,8 @@ function Identity({ d, media, mediaError }: { d: Dossier; media: DiditSessionMed
          <Row label="Gender">{kyc?.gender}</Row>
          <Row label="Looks like">{photoEstimateText(d.photo_estimate)}</Row>
          <AboutVsIdRow d={d} />
-         <Row label="Address on ID">{kyc?.formatted_address}</Row>
+         <Row label="Address on ID">{kyc?.formatted_address || kyc?.address}</Row>
+         <Row label="Marital status">{kyc?.marital_status && !/^unknown$/i.test(kyc.marital_status) ? kyc.marital_status.toLowerCase() : null}</Row>
          <Row label="Face match">{latest?.faceMatchScore != null ? `${Math.round(latest.faceMatchScore)}%` : null}</Row>
          <Row label="Liveness">{latest?.livenessScore != null ? `${Math.round(latest.livenessScore)}%` : u.liveness_status}</Row>
          <Row label="Didit status">
@@ -626,12 +693,19 @@ function Identity({ d, media, mediaError }: { d: Dossier; media: DiditSessionMed
                  ? bkkDateTime(u.didit_submitted_at)
                  : null}
          </Row>
-         <Row label="Cash-out face">{u.wallet_face_status}</Row>
+         <Row label="Cash-out face">{u.wallet_face_status === 'CONSUMED' ? 'Passed and used' : u.wallet_face_status}</Row>
          {d.kyc_declines.length ? (
             <Row label="Declines">
                {d.kyc_declines.map((k) => `${k.kind ?? 'declined'} ${bkkDate(k.declined_at)}${k.voided_at ? ' (voided)' : ''}`).join(' · ')}
             </Row>
-         ) : null}
+         ) : (
+            <Row label="Declines">
+               {d.kyc
+                  .filter((k) => k.session_status === 'Declined')
+                  .map((k) => `declined ${bkkDate(k.session_created_at)}`)
+                  .join(' · ') || null}
+            </Row>
+         )}
          {[...new Set([...warnings, ...(latest?.warnings ?? [])])].length ? (
             <div className="mt-2 rounded-xl bg-amber-950/40 p-3 text-sm text-amber-200">
                ⚠️ {[...new Set([...warnings, ...(latest?.warnings ?? [])])].join(' · ')}
@@ -656,45 +730,46 @@ function Income({ d, onChanged }: { d: Dossier; onChanged: () => void }) {
    const u = d.user;
    // Reload the ids when a document is added or decided.
    const docIdAt = useIncomeDocIds(u.id, d.income_docs.length);
-   const payday =
-      u.payday_type || u.payday_start
-         ? `${u.payday_type ?? ''}${u.payday_start ? ` · day ${u.payday_start}${u.payday_end && u.payday_end !== u.payday_start ? `–${u.payday_end}` : ''}` : ''}`
-         : null;
-   const empty = !u.profession && !u.monthly_income && !u.income_type && !d.income_docs.length && !u.about_age;
+   const job = jobText(d);
+   const payday = paydayText(d);
+   const payslips = payslipText(d);
+   const empty = !job && !payday && !payslips && !u.monthly_income && !u.income_type && !d.income_docs.length && !u.about_age;
    return (
       <Card title="💼 Work & income">
          {empty ? <Empty>Nothing filled in yet.</Empty> : null}
-         <Row label="Job">
-            {[...new Set([u.profession, d.call_screenings[0]?.answers?.role as string | undefined].filter(Boolean))].join(' · ') || null}
-         </Row>
+         <Row label="Job">{job}</Row>
          <Row label="Income type">{u.income_type}</Row>
-         <Row label="Monthly income">{moneyBand(u.monthly_income)}</Row>
+         <Row label="Pay, they said">{saidIncome(u.monthly_income)}</Row>
+         <Row label="Pay, payslips show">{payslips}</Row>
          <Row label="Monthly costs">{moneyBand(u.monthly_expenses)}</Row>
          <Row label="Other income">{u.other_income}</Row>
          <Row label="Payday">{payday}</Row>
          <Row label="About them">{u.income_description}</Row>
          <Row label="Age / kids">
             {u.about_age || u.about_kids
-               ? `${u.about_age ?? '?'} · ${u.about_kids ?? '?'} kids${u.about_others != null ? ` · ${u.about_others} other${Number(u.about_others) === 1 ? '' : 's'} on their money` : ''}${u.about_gender ? ` · ${u.about_gender}` : ''}`
+               ? `${u.about_age ?? '?'} · ${Number(u.about_kids) >= 5 ? '5+' : (u.about_kids ?? '?')} kid${Number(u.about_kids) === 1 ? '' : 's'}${u.about_others != null ? ` · ${u.about_others} other${Number(u.about_others) === 1 ? '' : 's'} on their money` : ''}${u.about_gender ? ` · ${u.about_gender}` : ''}`
                : null}
          </Row>
          <Row label="Lives with someone on Moodeng">
             {u.household_pledge_at ? (u.household_declared ? u.household_declared_who || 'Yes' : 'No') : null}
          </Row>
-         <Row label="Lives in">{u.location}</Row>
+         <Row label="Lives in">{u.location || [bestKyc(d.kyc)?.city, bestKyc(d.kyc)?.province].filter(Boolean).join(', ') || null}</Row>
          {d.income_docs.map((doc, i) => (
             <div key={i} className="mt-3 rounded-2xl border border-[#2a1453] bg-[#14062b] p-3">
                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-black text-white">📄 {doc.doc_type ?? 'Proof of income'}</span>
+                  <span className="text-sm font-black text-white">📄 {(doc.doc_type ?? 'Proof of income').replace(/_/g, ' ')}</span>
+                  {doc.risk === 'red' ? <Pill tone="bad">high risk</Pill> : null}
                   {doc.verdict ? <Pill tone={doc.verdict === 'looks_good' ? 'good' : 'warn'}>{doc.verdict.replace(/_/g, ' ')}</Pill> : null}
-                  {doc.decision ? <Pill tone={doc.decision === 'approved' ? 'good' : 'bad'}>team: {doc.decision}</Pill> : null}
+                  {doc.decision ? <Pill tone={doc.decision === 'approved' ? 'good' : 'bad'}>
+                        {deciderText(doc.decided_by)}: {doc.decision}
+                     </Pill> : null}
                   {doc.repay_chance != null ? <Pill>repay chance {doc.repay_chance}%</Pill> : null}
                   <span className="ml-auto text-xs text-[#a89bb8]">{bkkDate(doc.created_at)}</span>
                </div>
                {doc.ai_note ? <p className="mt-2 text-sm text-[#d9c9f5]">{doc.ai_note}</p> : null}
                {doc.memo ? <p className="mt-1 whitespace-pre-wrap text-xs text-[#a89bb8]">{doc.memo}</p> : null}
                <List items={doc.repay_reasons} />
-               {doc.decision_reason ? <p className="mt-1 text-xs text-[#a89bb8]">Team: {doc.decision_reason}</p> : null}
+               {doc.decision_reason ? <p className="mt-1 text-xs text-[#a89bb8]">Why: {doc.decision_reason}</p> : null}
                {!doc.decision && u.loan_access_status !== 'rejected' && docIdAt(doc.created_at) ? (
                   <IncomeDocDecide docId={docIdAt(doc.created_at) as string} onChanged={onChanged} />
                ) : null}
@@ -706,22 +781,13 @@ function Income({ d, onChanged }: { d: Dossier; onChanged: () => void }) {
 
 // What the team was told is long: every Telegram post about the person plus the AI's reads. It is
 // sorted into a few tabs, each with one line saying what it is, and every entry opens on a tap.
-type SummaryGroup = 'ai' | 'screen' | 'calls' | 'alerts' | 'other';
 const SUMMARY_TABS: Array<{ id: SummaryGroup; label: string; about: string }> = [
-   { id: 'ai', label: '✨ AI reads', about: 'What our AI concluded from their pre-screening answers, their call and the booking chat. Start here.' },
+   { id: 'ai', label: '✨ AI reads', about: 'What our AI concluded from their pre-screening answers and the booking chat. Start here.' },
    { id: 'screen', label: '🎥 Pre-screening and proof', about: 'What the team was sent when they answered the pre-screening questions or sent proof of income.' },
    { id: 'calls', label: '📞 Calls', about: 'Their call: booked, moved, confirmed, and how it ended.' },
    { id: 'alerts', label: '🚨 Alerts', about: 'Risk alerts and links to other accounts.' },
    { id: 'other', label: 'Everything else', about: 'Other team posts about them, like connecting WhatsApp or Messenger.' }
 ];
-// Which tab a team Telegram post belongs under, from its first line.
-const teamPostGroup = (title: string): SummaryGroup => {
-   if (/pre-?screen|good fit|proof|income|payslip|document/i.test(title)) return 'screen';
-   if (/call|showed up|no-?show|booked|can borrow|approved|rejected/i.test(title)) return 'calls';
-   if (/alert|risk|linked|flag/i.test(title)) return 'alerts';
-   return 'other';
-};
-
 function TeamSummaries({ d }: { d: Dossier }) {
    const [picked, setPicked] = useState<SummaryGroup | null>(null);
    const [openKey, setOpenKey] = useState<string | null>(null);
@@ -730,15 +796,15 @@ function TeamSummaries({ d }: { d: Dossier }) {
       items.push({
          key: `ps-${p.created_at}`,
          group: 'ai',
-         title: `🎥 Pre-screening · ${p.score ?? p.overall ?? '–'} pts${p.repay_chance != null ? ` · repay chance ${p.repay_chance}%` : ''}`,
+         title: `🎥 Pre-screening · ${p.status === 'open' ? 'started, not finished' : p.score == null && p.overall == null ? 'not graded yet' : `${p.score ?? p.overall} pts`}${p.repay_chance != null ? ` · repay chance ${p.repay_chance}%` : ''}`,
          at: p.created_at,
          body: (
             <>
                <div className="flex flex-wrap gap-2">
-                  {p.verdict ? <Pill tone={p.verdict === 'good' ? 'good' : 'warn'}>AI: {p.verdict}</Pill> : null}
+                  {p.verdict ? <Pill tone={p.verdict === 'good' ? 'good' : 'warn'}>AI read: {p.verdict}</Pill> : null}
                   {p.team_decision ? (
                      <Pill tone={p.team_decision === 'good' ? 'good' : 'bad'}>
-                        team: {p.team_decision}
+                        Decided by {deciderText(p.team_decided_by)}: {p.team_decision === 'not_fit' ? 'not a fit' : p.team_decision}
                         {p.team_decided_at ? ` ${bkkDate(p.team_decided_at)}` : ''}
                      </Pill>
                   ) : null}
@@ -746,7 +812,7 @@ function TeamSummaries({ d }: { d: Dossier }) {
                {p.summary ? <p className="mt-2 text-sm text-[#d9c9f5]">{p.summary}</p> : null}
                <List items={p.repay_reasons} />
                <List items={p.flags} />
-               {p.team_reason ? <p className="mt-1 text-xs text-[#a89bb8]">Team: {p.team_reason}</p> : null}
+               {p.team_reason ? <p className="mt-1 text-xs text-[#a89bb8]">Why: {p.team_reason}</p> : null}
             </>
          )
       });
@@ -806,13 +872,37 @@ function TeamSummaries({ d }: { d: Dossier }) {
       });
    }
    if (d.linked_alert) {
-      const detail = typeof d.linked_alert.detail === 'string' ? d.linked_alert.detail : JSON.stringify(d.linked_alert.detail, null, 1);
+      const l = d.linked_alert;
+      const people = [...linkedPeople(l.detail), ...linkedPeople(l.hold_detail)].filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i);
+      const held = l.hold_at && !l.hold_released_at;
       items.push({
          key: 'linked',
          group: 'alerts',
-         title: `🔗 Linked accounts${d.linked_alert.auto_rejected_at ? ' · auto-rejected' : ''}${d.linked_alert.team_cleared_at ? ' · cleared by team' : ''}`,
-         at: d.linked_alert.alerted_at,
-         body: <pre className="whitespace-pre-wrap break-words text-xs text-[#d9c9f5]">{detail}</pre>
+         title: `🔗 Linked accounts${l.auto_rejected_at ? ' · auto-rejected' : ''}${held ? ' · on hold' : ''}${l.team_cleared_at ? ' · cleared by team' : ''}`,
+         at: l.alerted_at,
+         body: (
+            <>
+               {people.map((p) => (
+                  <p className="text-sm text-[#d9c9f5]" key={p.id}>
+                     <Link to={`/admin/user/${p.id}`} className="font-black text-[#c9a7ff] underline">
+                        {p.name}
+                     </Link>{' '}
+                     {p.text}
+                  </p>
+               ))}
+               {!people.length ? (
+                  <p className="text-sm text-[#d9c9f5]">
+                     {typeof l.detail === 'string' ? l.detail : 'The alert did not save which account it was about.'}
+                  </p>
+               ) : null}
+               {l.hold_at ? (
+                  <p className="mt-1 text-sm text-[#a89bb8]">
+                     On hold since {bkkDateTime(l.hold_at)}
+                     {l.hold_released_at ? `, released ${bkkDateTime(l.hold_released_at)}` : ', still on hold'}
+                  </p>
+               ) : null}
+            </>
+         )
       });
    }
    for (const b of d.bot_answers) {
@@ -908,17 +998,19 @@ function Call({ d }: { d: Dossier }) {
    const u = d.user;
    const [showTranscript, setShowTranscript] = useState(false);
    const transcript = d.call_transcripts.find((t) => t.transcript)?.transcript ?? null;
+   const missed = d.no_shows.filter((n) => n.kind !== 'attended');
+   const released = d.call_events.filter((e) => e.kind === 'unconfirmed');
+   const booked = d.call_events.filter((e) => e.kind === 'booked');
    const hadCall = u.video_call_starts_at || d.call_screenings.length || d.call_events.length || d.no_shows.length;
-   const minutes =
-      u.video_call_joined_at && u.video_call_left_at
-         ? Math.round((new Date(u.video_call_left_at).getTime() - new Date(u.video_call_joined_at).getTime()) / 60000)
-         : null;
+   const minutes = callMinutes(u);
    return (
       <Card
          title="📞 Call & call sheet"
          right={
             u.video_call_outcome ? (
                <Pill tone={u.video_call_outcome === 'attended' ? 'good' : 'bad'}>{u.video_call_outcome.replace('_', ' ')}</Pill>
+            ) : d.call_screenings.length ? (
+               <Pill tone="warn">Outcome not marked</Pill>
             ) : null
          }
       >
@@ -926,8 +1018,14 @@ function Call({ d }: { d: Dossier }) {
          <Row label="Call time">{u.video_call_starts_at ? bkkDateTime(u.video_call_starts_at) : null}</Row>
          <Row label="Host">{u.video_call_host}</Row>
          <Row label="On the call">{minutes != null ? `${minutes} min (joined ${bkkDateTime(u.video_call_joined_at)})` : null}</Row>
+         <Row label="Booked">
+            {!u.video_call_starts_at && booked.length ? booked.map((e) => `for ${bkkDateTime(e.call_at ?? e.recorded_at)}`).join(' · ') : null}
+         </Row>
+         <Row label="Never confirmed">
+            {released.length ? released.map((e) => `slot released ${bkkDate(e.recorded_at)}`).join(' · ') : null}
+         </Row>
          <Row label="No-shows">
-            {d.no_shows.length ? d.no_shows.map((n) => `${bkkDate(n.recorded_at)}${n.active ? '' : ' (cleared)'}`).join(' · ') : null}
+            {missed.length ? missed.map((n) => `${bkkDate(n.recorded_at)}${n.active ? '' : ' (cleared)'}`).join(' · ') : null}
          </Row>
          <Row label="Moved">
             {d.call_events.some((e) => e.kind === 'moved' || e.kind === 'team_moved')
@@ -973,9 +1071,9 @@ function Approval({ d }: { d: Dossier }) {
    return (
       <Card title="✅ Approval">
          <Row label="Status">{u.loan_access_status}</Row>
-         <Row label="Approved">{u.loan_access_approved_at ? bkkDateTime(u.loan_access_approved_at) : null}</Row>
-         <Row label="Reject reason">{u.loan_access_reject_reason}</Row>
-         <Row label="Credit limit">{u.cs != null ? `${usd(u.cs)}${u.credit_progression_paused ? ' (paused)' : ''}` : null}</Row>
+         <Row label={u.loan_access_status === 'approved' ? 'Approved' : 'Was approved'}>{approvedByBackfill(u.loan_access_approved_at) ? 'before Sep 25, 2026 (real date not saved)' : u.loan_access_approved_at ? bkkDateTime(u.loan_access_approved_at) : null}</Row>
+         <Row label="Reject reason">{rejectReasonText(u.loan_access_reject_reason)}</Row>
+         <Row label={u.loan_access_status === 'approved' ? 'Credit limit' : 'Starting limit if approved'}>{u.cs != null ? `${usd(u.cs)}${u.credit_progression_paused ? ' (paused)' : ''}` : null}</Row>
          <LadderRow userId={u.id} joinedAt={u.created_at} />
          <LimitGrowthRow userId={u.id} paused={u.credit_progression_paused} />
          <GrowthHoldsPanel userId={u.id} />
@@ -984,7 +1082,7 @@ function Approval({ d }: { d: Dossier }) {
          <BaseLessonsRow userId={u.id} />
          <PrivacyConsentRow userId={u.id} />
          <StatementsRow userId={u.id} />
-         <Row label="Loan cap">{d.loan_cap ? `${usd(d.loan_cap.cap_usd)}${d.loan_cap.note ? ` — ${d.loan_cap.note}` : ''}` : null}</Row>
+         <Row label="Loan cap">{d.loan_cap ? `${usd(d.loan_cap.cap_usd)}${d.loan_cap.soft ? ' (only a warning, holds nothing)' : ''}${d.loan_cap.note ? ` — ${d.loan_cap.note}` : ''}` : null}</Row>
          <Row label="Requests blocked">{u.loan_requests_blocked ? 'Yes' : null}</Row>
          {d.access_requests.length ? (
             <div className="mt-2 space-y-2">
@@ -992,7 +1090,7 @@ function Approval({ d }: { d: Dossier }) {
                   <div key={i} className="rounded-xl bg-[#14062b] p-3 text-sm">
                      <div className="flex flex-wrap items-center gap-2">
                         <Pill tone={accessTone(r.status)}>{r.status ?? '—'}</Pill>
-                        <span className="font-bold text-white">{r.kind ?? 'request'}</span>
+                        <span className="font-bold text-white">{(r.kind ?? 'request').replace(/_/g, ' ')}</span>
                         {r.channel ? <span className="text-[#a89bb8]">via {r.channel}</span> : null}
                         <span className="ml-auto text-xs text-[#a89bb8]">{bkkDateTime(r.created_at)}</span>
                      </div>
@@ -1000,7 +1098,7 @@ function Approval({ d }: { d: Dossier }) {
                      {r.decided_at ? (
                         <p className="mt-1 text-xs text-[#a89bb8]">
                            Decided {bkkDateTime(r.decided_at)}
-                           {r.decided_by ? ` by ${r.decided_by}` : ''}
+                           {r.decided_by ? `, ${deciderText(r.decided_by)}` : ''}
                         </p>
                      ) : null}
                   </div>
@@ -1013,13 +1111,15 @@ function Approval({ d }: { d: Dossier }) {
 
 function Risk({ d }: { d: Dossier }) {
    const u = d.user;
+   const stats = loanStats(d.loans);
    const points = d.risk_scores.map((r) => ({ at: bkkDate(r.at), score: r.score }));
    return (
       <Card title="🛡️ Risk">
          <Row label="Risk score">
             {u.current_risk_score != null ? `${u.current_risk_score}${u.current_risk_band ? ` (${u.current_risk_band})` : ''}` : null}
          </Row>
-         <Row label="Credit metrics">{`CS ${u.cs ?? 0} · MAL ${u.mal ?? 0} · NAL ${u.nal ?? 0}`}</Row>
+         <Row label="Overdue">{stats.overdue ? `${stats.overdue} loan${stats.overdue === 1 ? '' : 's'} overdue now. The score above does not count this well.` : null}</Row>
+         <Row label="Open loans">{`${stats.open + stats.overdue} of ${u.mal ?? 0} allowed at once`}</Row>
          {points.length > 1 ? (
             <div className="my-2 h-28">
                <ResponsiveContainer width="100%" height="100%">
@@ -1033,7 +1133,7 @@ function Risk({ d }: { d: Dossier }) {
             </div>
          ) : null}
          <Row label="Admin restriction">
-            {d.restriction ? `${d.restriction.status}${d.restriction.admin_note ? ` — ${d.restriction.admin_note}` : ''}` : null}
+            {d.restriction ? `${d.restriction.status}${d.restriction.admin_note ? ` — ${d.restriction.admin_note}` : ''}` : u.account_status === 'blocked' ? 'Blocked, no reason saved' : null}
          </Row>
          <Row label="Ghosted">{u.ghosted_at ? bkkDateTime(u.ghosted_at) : null}</Row>
          <Row label="Blocked for good">{u.blocked_for_good_at ? bkkDateTime(u.blocked_for_good_at) : null}</Row>
@@ -1058,7 +1158,7 @@ function Activity({ d }: { d: Dossier }) {
       <Card title="📱 Activity & devices">
          <Row label="Sign-ins">{`${a.sign_ins}${a.last_sign_in ? ` · last ${bkkDateTime(a.last_sign_in)}` : ''}`}</Row>
          <Row label="Days active">{`${a.days_seen}${a.last_seen ? ` · last seen ${bkkDateTime(a.last_seen)}` : ''}`}</Row>
-         <Row label="Devices / IPs">{`${a.devices} devices · ${a.ips} IPs${a.push_devices ? ` · ${a.push_devices} with push` : ''}`}</Row>
+         <Row label="Devices / IPs">{`${a.devices === 0 && a.ips > 0 ? 'devices not recorded' : `${a.devices} device${a.devices === 1 ? '' : 's'}`} · ${a.ips} IPs${a.push_devices ? ` · ${a.push_devices} with push` : ''}`}</Row>
          <Row label="Places">
             {a.places
                .filter((p) => p.city)
@@ -1068,7 +1168,7 @@ function Activity({ d }: { d: Dossier }) {
          <Row label="Messenger">
             {a.messenger_messages ? `${a.messenger_messages} messages · last ${bkkDate(a.messenger_last_seen)}` : null}
          </Row>
-         <Row label="Repay reminders">{a.reminders_sent || null}</Row>
+         <Row label="Messenger repay reminders">{a.reminders_sent || null}</Row>
          <CashoutCheckinRows userId={u.id} />
          <Row label="Signed up from">
             {[u.signup_source, u.signup_campaign, u.signup_browser, u.signup_os].filter(Boolean).join(' · ') || null}
@@ -1127,6 +1227,12 @@ function Rewards({ d }: { d: Dossier }) {
                   @{ref.invited_by.username}
                   {ref.invited_by.code ? ` (${ref.invited_by.code})` : ''}
                </Link>
+            ) : ref.redeemed?.owner_id ? (
+               <Link to={`/admin/user/${ref.redeemed.owner_id}`} className="text-[#c9a7ff] underline">
+                  @{ref.redeemed.username} ({ref.redeemed.code})
+               </Link>
+            ) : ref.redeemed?.code ? (
+               `Code ${ref.redeemed.code}`
             ) : null}
          </Row>
          <Row label="Their code">{ref.own_code}</Row>
@@ -1152,7 +1258,7 @@ function Rewards({ d }: { d: Dossier }) {
          </Row>
          <Row label="Spins">{r.spins || null}</Row>
          <Row label="Trust points">{r.trust_points ?? null}</Row>
-         {!ref.invited_by && !ref.own_code && !ref.invited.length && !r.vouchers.length && !r.spins ? <Empty>Nothing yet.</Empty> : null}
+         {!ref.invited_by && !ref.redeemed && !ref.own_code && !ref.invited.length && !r.vouchers.length && !r.spins ? <Empty>Nothing yet.</Empty> : null}
       </Card>
    );
 }
@@ -1281,7 +1387,10 @@ function DossierBody({ userId }: { userId: string }) {
    const faceStrip = face ? { ...face, proof: face.proof?.filter((p) => p.label === 'Pre-screen proof') } : face;
    return (
       <div className="space-y-5">
+         <SamePersonBanner userId={userId} loans={stats.count} status={u.loan_access_status} />
          <Header d={d} selfie={selfie} face={face} onChanged={() => void load()} />
+         <CanBorrowCard userId={userId} />
+         {stats.count ? <RepaymentCalendar loans={d.loans} paydayDays={u.payday_days} /> : null}
          <div className="mx-auto w-full max-w-2xl space-y-5">
             <BorrowerScorecard dossier={d} evidenceLoad={evidenceLoad} userId={userId} />
             <TruthFunnel dossier={d} userId={userId} />
@@ -1297,10 +1406,14 @@ function DossierBody({ userId }: { userId: string }) {
          ) : null}
          {/* Proof-of-income sends, statements and Messenger income pictures; other Messenger things in their own section under it. */}
          <ProofOfIncomeSection dossier={d} evidenceLoad={evidenceLoad} userId={userId} />
-         <CallBriefCard userId={userId} auto={false} />
+         <CallBriefCard
+            userId={userId}
+            auto={false}
+            newestDataAt={[...d.loans.map((l) => l.created_at), ...d.income_docs.map((i) => i.created_at)].sort().at(-1) ?? null}
+         />
          <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-            <Kpi label="Credit limit" value={usd(u.cs)} note={d.loan_cap ? `cap ${usd(d.loan_cap.cap_usd)}` : undefined} />
-            <Kpi label="Borrowed" value={usd(stats.borrowed)} note={`${stats.count} loans · biggest ${usd(stats.biggest)}`} />
+            <Kpi label="Credit limit" value={u.loan_access_status === 'approved' ? usd(u.cs) : 'Not approved'} note={d.loan_cap ? `cap ${usd(d.loan_cap.cap_usd)}` : undefined} />
+            <Kpi label="Borrowed" value={usd(stats.borrowed)} note={`${stats.count} loan${stats.count === 1 ? '' : 's'} · biggest ${usd(stats.biggest)}`} />
             <Kpi label="Repaid" value={usd(stats.repaid)} tone={stats.repaid > 0 ? 'good' : 'default'} />
             <Kpi
                label="Owes now"
@@ -1311,12 +1424,12 @@ function DossierBody({ userId }: { userId: string }) {
          </div>
          <Journey d={d} />
          <div className="grid gap-5 xl:grid-cols-2">
-            <div className="space-y-5">
+            <div className="min-w-0 space-y-5">
                <Loans loans={d.loans} />
                <TeamSummaries d={d} />
                <Call d={d} />
             </div>
-            <div className="space-y-5">
+            <div className="min-w-0 space-y-5">
                <Identity d={d} media={media} mediaError={mediaError} />
                <Income d={d} onChanged={() => void load()} />
                <Approval d={d} />
@@ -1332,7 +1445,7 @@ function DossierBody({ userId }: { userId: string }) {
             <h2 className="mb-2 text-lg font-black text-white">📸 Photos & proof they sent</h2>
             <ProofHistory userId={userId} />
          </section>
-         <BorrowerTimeline userId={userId} />
+         <BorrowerTimeline userId={userId} linkedRejectedAt={d.linked_alert?.auto_rejected_at ?? null} />
       </div>
    );
 }

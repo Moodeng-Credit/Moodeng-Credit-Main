@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { type AdminCallBrief, getAdminCallBrief } from '@/app/admin/adminSupabase';
 import CallOpenItems from '@/app/admin/CallOpenItems';
+import { bkkDateTime } from '@/app/admin/user/userDossierModel';
 
 // The call brief: what we already know about the borrower, as lines the host can say back to confirm
 // ("So you're an admin assistant, paid end of month — right?"), plus what to ask and what to watch.
@@ -15,10 +16,13 @@ interface CallBriefCardProps {
    auto?: boolean;
    // White call-sheet look instead of the dark admin look.
    light?: boolean;
+   /** When they last borrowed or sent a paper: a brief written before that says so. */
+   newestDataAt?: string | null;
 }
 
-export default function CallBriefCard({ userId, auto = true, light = false }: CallBriefCardProps) {
+export default function CallBriefCard({ userId, auto = true, light = false, newestDataAt = null }: CallBriefCardProps) {
    const [brief, setBrief] = useState<AdminCallBrief | null>(null);
+   const [writtenAt, setWrittenAt] = useState('');
    const [state, setState] = useState<'loading' | 'ready' | 'none' | 'error'>('loading');
    const [error, setError] = useState('');
 
@@ -28,6 +32,7 @@ export default function CallBriefCard({ userId, auto = true, light = false }: Ca
          try {
             const result = await getAdminCallBrief(userId, mode);
             setBrief(result?.brief ?? null);
+            setWrittenAt(result?.createdAt ?? '');
             setState(result ? 'ready' : 'none');
          } catch (err) {
             setError(err instanceof Error ? err.message : 'Could not write the brief.');
@@ -72,6 +77,14 @@ export default function CallBriefCard({ userId, auto = true, light = false }: Ca
                </button>
             ) : null}
          </div>
+         {state === 'ready' && writtenAt ? (
+            <p className={`mt-1 text-xs ${tone.dim}`} data-testid="call-brief-written">
+               Written by AI {bkkDateTime(writtenAt)}
+               {newestDataAt && Date.parse(newestDataAt) > Date.parse(writtenAt)
+                  ? '. Older than their latest loan or paper: press New brief first.'
+                  : ''}
+            </p>
+         ) : null}
          {state === 'loading' ? <p className={`mt-2 text-sm ${tone.dim}`}>Reading what they told us…</p> : null}
          {state === 'none' ? (
             <button type="button" onClick={() => void run('make')} className={`mt-2 ${button}`}>
