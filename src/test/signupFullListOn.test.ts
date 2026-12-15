@@ -59,7 +59,7 @@ const POOL: IntakeAnswers = {
    debts: { has: 'yes', who: ['family'], monthly: 3_000, late: 'no' },
    apphist: { used: 'yes', why: 'interest', gscore: 640 },
    gcash: file('intake-gcash-1.jpg'),
-   g1: 'none',
+   g1: 'low',
    g2: 'no',
    people: 'few',
    purpose: { v: 'food' },
@@ -75,6 +75,7 @@ const walk = (reads: IntakeReads, over: IntakeAnswers = {}): { a: IntakeAnswers;
       const open = firstOpenCard(a as IntakeAnswers, reads);
       if (!open) break;
       if (pool[open.id] === undefined) throw new Error(`no answer for ${open.id}`);
+      if (order.includes(open.id)) throw new Error(`${open.id} is still open after its answer`);
       a[open.id] = pool[open.id];
       order.push(open.id);
    }
@@ -118,7 +119,8 @@ describe('signup_full_list on: the cards', () => {
          const { order } = walk(r, { band: 'b25', purpose: { v } });
          expect(order.indexOf('bill')).toBe(order.indexOf('purpose') + 1);
       }
-      for (const v of ['food', 'health', 'loan'] as const) expect(walk(r, { band: 'b25', purpose: { v } }).order).not.toContain('bill');
+      for (const purpose of [{ v: 'food' }, { v: 'health', forWho: 'me' }, { v: 'loan' }] as IntakeAnswers['purpose'][])
+         expect(walk(r, { band: 'b25', purpose }).order).not.toContain('bill');
       // The lowest band too: no bill for food with the rule (today it is always asked there).
       const low = on({ proof: read(8_000) });
       expect(walk(low, { band: 'u10' }).order).not.toContain('bill');

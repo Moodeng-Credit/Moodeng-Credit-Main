@@ -493,7 +493,7 @@ const gscoreText = (x: Obj) => (!('gscore' in x) ? '' : num(x.gscore) != null ? 
 const yesNoLate = (v: unknown) => (v === 'yes' ? 'a payment is late' : v === 'no' ? 'on time' : plain(v));
 
 /** One answer as plain words. Unknown shapes come back as plain text. */
-export const answerValue = (card: string, v: unknown, a: IntakeAnswers, appCard: string | null): string => {
+export const answerValue = (card: string, v: unknown, a: IntakeAnswers, appCard: string | null, reads: IntakeReads = {}): string => {
    try {
       const x = isObj(v) ? v : ({} as Obj);
       switch (card) {
@@ -572,7 +572,7 @@ export const answerValue = (card: string, v: unknown, a: IntakeAnswers, appCard:
                .filter(Boolean)
                .join(' · ');
          case 'payback':
-            return optionLabel(paybackOptions(a), v);
+            return optionLabel(paybackOptions(a, reads), v);
          case 'backup':
             return optionLabel(backupOptions(a), v);
          default:
@@ -625,7 +625,7 @@ export const answerLines = (intake: unknown, readsRaw: unknown, appCard: string 
    return order
       .filter((card) => (a as Obj)[card] !== undefined && (a as Obj)[card] !== null)
       .map((card) => {
-         const line: AnswerLine = { card, title: titleOf(card, a, reads, appCard), value: answerValue(card, (a as Obj)[card], a, appCard) };
+         const line: AnswerLine = { card, title: titleOf(card, a, reads, appCard), value: answerValue(card, (a as Obj)[card], a, appCard, reads) };
          if (card === 'appdebt')
             line.note =
                appCard === 'rich'
