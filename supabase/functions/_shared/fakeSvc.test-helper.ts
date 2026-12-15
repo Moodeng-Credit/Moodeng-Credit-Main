@@ -22,6 +22,7 @@ export const fakeSvc = (rows: Record<string, Row[]>, rpcs: Record<string, unknow
          const filters: string[] = [];
          let order: { col: string; asc: boolean } | null = null;
          let limit: number | null = null;
+         let offset = 0;
          let op: 'select' | 'update' | 'insert' | 'upsert' = 'select';
          let values: unknown = null;
          const run = () => {
@@ -45,7 +46,7 @@ export const fakeSvc = (rows: Record<string, Row[]>, rpcs: Record<string, unknow
                   (a, b) => (String(a[col]) < String(b[col]) ? -1 : String(a[col]) > String(b[col]) ? 1 : 0) * (asc ? 1 : -1)
                );
             }
-            if (limit != null) out = out.slice(0, limit);
+            if (limit != null) out = out.slice(offset, offset + limit);
             return { data: out, error: null };
          };
          const b: Record<string, unknown> = {
@@ -59,6 +60,7 @@ export const fakeSvc = (rows: Record<string, Row[]>, rpcs: Record<string, unknow
             not: (c: string, _o: string, _v: unknown) => (preds.push((r) => r[c] != null), b),
             order: (col: string, o?: { ascending?: boolean }) => ((order = { col, asc: o?.ascending !== false }), b),
             limit: (n: number) => ((limit = n), b),
+            range: (from: number, to: number) => ((offset = from), (limit = to - from + 1), b),
             insert: (v: unknown) => ((op = 'insert'), (values = v), b),
             upsert: (v: unknown) => ((op = 'upsert'), (values = v), b),
             update: (v: unknown) => ((op = 'update'), (values = v), b),

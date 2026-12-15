@@ -29,3 +29,37 @@ export const PROOF_PAGE_SAMPLE: ProofPagePreview = {
    },
    picked: [{ item: 'visa', name: 'visa-page.pdf' }]
 };
+
+// A link made by the papers rule (a loan request waits for papers): /proof-preview/papers.
+export const PROOF_PAGE_PAPERS_SAMPLE: ProofPagePreview = {
+   stage: 'open',
+   request: {
+      first_name: 'Ana',
+      message: null,
+      stage: 'open',
+      ask_again: null,
+      file_counts: {},
+      answers: {},
+      papers_rule: true,
+      on_file: ['One month of GCash or bank history'],
+      items: [
+         {
+            id: 'papers_payslips',
+            kind: 'proof',
+            label: 'Payslips for the whole month',
+            hint: 'Paid twice a month? Send both payslips. A COE with your pay also works'
+         },
+         { id: 'papers_bill', kind: 'proof', label: 'The bill', hint: 'A photo of the bill this loan will pay' }
+      ]
+   },
+   picked: [{ item: 'papers_payslips', name: 'payslip-nov-1-15.pdf' }]
+};
+
+// The same link with everything added: the button says "Send now" (/proof-preview/papers-ready).
+export const PROOF_PAGE_PAPERS_READY_SAMPLE: ProofPagePreview = {
+   ...PROOF_PAGE_PAPERS_SAMPLE,
+   picked: [
+      { item: 'papers_payslips', name: 'payslip-nov-1-15.pdf' },
+      { item: 'papers_bill', name: 'meralco-bill.jpg' }
+   ]
+};

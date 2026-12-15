@@ -25,8 +25,11 @@ type Item = { id: string; kind: 'proof' | 'question'; label: string; hint?: stri
 type Answer = { text?: string; missing?: boolean };
 type FileRow = { item: string };
 
+/** Who asks for the papers on a new loan request (migration 20261215220000_papers_rule). */
+export const PAPERS_RULE = 'Papers rule';
+
 /** What the applicant is told when the link goes out (first time or "Ask again"). Pure. */
-export const sendMessage = (items: Item[], askAgainNote: string | null) => {
+export const sendMessage = (items: Item[], askAgainNote: string | null, createdBy: string | null = null) => {
    const proofs = items.filter((i) => i.kind === 'proof').length;
    const questions = items.length - proofs;
    const what = [
@@ -35,6 +38,13 @@ export const sendMessage = (items: Item[], askAgainNote: string | null) => {
    ]
       .filter(Boolean)
       .join(' and ');
+   // The papers rule: a loan request waits for these. Not a call follow-up, and never "rejected".
+   if (!askAgainNote && createdBy === PAPERS_RULE) {
+      return {
+         title: 'One more thing for your loan 📎',
+         body: `Your request is waiting, not rejected. Please send: ${items.map((i) => i.label).join(', ')}. It takes about 2 minutes, no sign-in needed.`
+      };
+   }
    return askAgainNote
       ? { title: 'We need a bit more from you', body: `${askAgainNote} Tap below to add it — it only takes a minute.` }
       : {
@@ -60,7 +70,7 @@ const personOf = (user: { username?: string | null; display_name?: string | null
 export const sendProofRequest = async (supabase: SupabaseClient, id: string) => {
    const { data: row } = await supabase
       .from('proof_requests')
-      .select('id, token, user_id, items, status, review, review_note')
+      .select('id, token, user_id, items, status, review, review_note, created_by')
       .eq('id', id)
       .maybeSingle();
    if (!row || row.status !== 'open') return { ok: false, error: 'not open' };
@@ -69,7 +79,7 @@ export const sendProofRequest = async (supabase: SupabaseClient, id: string) => 
       .select('id, chat_id, notif_account_activity, messenger_psid')
       .eq('id', row.user_id)
       .maybeSingle();
-   const msg = sendMessage(row.items as Item[], row.review === 'ask_again' ? row.review_note : null);
+   const msg = sendMessage(row.items as Item[], row.review === 'ask_again' ? row.review_note : null, row.created_by ?? null);
    const url = proofLink(row.token);
    const button = 'Send my proof';
    const sent: string[] = [];

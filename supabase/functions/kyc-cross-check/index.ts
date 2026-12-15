@@ -20,6 +20,7 @@ import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
 import { applyPreScreeningDecision } from '../_shared/preScreeningDecision.ts';
 import { readCoeBackfill, readCoeFor } from '../_shared/coeSalary.ts';
 import { payPapersFor } from '../_shared/incomeDocPapers.ts';
+import { payLandingBackfill, refreshPayLandingAfterRead } from '../_shared/payLanding.ts';
 import { postBackOnBoard, postFundAnyway, runProofGuard } from '../_shared/proofGuard.ts';
 import { pingProofRequest, recheckProof, sendProofRequest, rereadProof } from '../_shared/proofRequests.ts';
 import { refreshChecks } from '../_shared/checkRefresh.ts';
@@ -347,6 +348,8 @@ serve(async (req) => {
       refresh_checks?: boolean;
       proof_fund_anyway?: string;
       proof_back_on_board?: string;
+      pay_landing_backfill?: boolean;
+      after?: string;
       prescreen?: string;
       prescreen_claimed?: string;
       prescreen_decided?: string;
@@ -488,7 +491,10 @@ serve(async (req) => {
          const applied = await applyPreScreeningDecision(svc, id);
          return jsonResponse({ ...told, decision: applied.summary });
       }
-      return jsonResponse(await gradePreScreening(svc, id, Deno.env.get('DEEPSEEK_API_KEY'), { quiet: body.quiet === true }));
+      const graded = await gradePreScreening(svc, id, Deno.env.get('DEEPSEEK_API_KEY'), { quiet: body.quiet === true });
+      // Their papers were just read: does the pay land? In the background; the reply is unchanged.
+      void refreshPayLandingAfterRead(svc, 'pre_screenings', id);
+      return jsonResponse(graded);
    }
 
    // Proof of income rides on this function (edge function cap): submit_income_document() sends
@@ -497,6 +503,20 @@ serve(async (req) => {
       if (!UUID_RE.test(body.income_decision)) return jsonResponse({ error: 'bad income_decision id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await notifyIncomeDecision(svc, body.income_decision, body.income_card));
+   }
+   // Does the pay land (_shared/payLanding.ts): {"pay_landing_backfill": true} works it out for everyone with a payslip or
+   // a history from the last 120 days, "limit" people a run (default 300; "after" = the last run's "next"). DRY unless
+   // "dry": false, which writes ONLY public.pay_landings:
+   // nothing is re-graded, approved or sent.
+   if (body.pay_landing_backfill === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(
+         await payLandingBackfill(svc, {
+            dry: body.dry !== false,
+            limit: typeof body.limit === 'number' ? body.limit : undefined,
+            after: typeof body.after === 'string' ? body.after : undefined
+         })
+      );
    }
    // Proof requests ride here too: {"proof_request": id} = tell the team it came in,
    // {"proof_request_send": id} = send the link to the applicant. See _shared/proofRequests.ts.
@@ -566,7 +586,9 @@ serve(async (req) => {
    if (body.statement_card) {
       if (!UUID_RE.test(body.statement_card)) return jsonResponse({ error: 'bad statement_card id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
-      return jsonResponse(await postStatementCard(svc, body.statement_card));
+      const posted = await postStatementCard(svc, body.statement_card);
+      void refreshPayLandingAfterRead(svc, 'borrower_statements', body.statement_card);
+      return jsonResponse(posted);
    }
    if (body.income_doc) {
       if (!UUID_RE.test(body.income_doc)) return jsonResponse({ error: 'bad income_doc id' }, 400);
@@ -574,6 +596,7 @@ serve(async (req) => {
       const result = await analyseIncomeDocument(svc, body.income_doc, Deno.env.get('DEEPSEEK_API_KEY'));
       // Photos sent on Messenger without being asked: "got your proof" only once the read kept them as proof.
       await ackUnaskedProof(svc, body.income_doc);
+      void refreshPayLandingAfterRead(svc, 'income_documents', body.income_doc);
       return jsonResponse(result);
    }
 
