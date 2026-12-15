@@ -1,0 +1,195 @@
+import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
+
+import { fakeSvc } from './fakeSvc.test-helper.ts';
+import type { Extracted } from './incomeDocs.ts';
+import { historiesOf, landedDay, payLandingBackfill, payLandingOf, payslipsOf, refreshPayLanding, type StoredRead } from './payLanding.ts';
+
+// Made-up documents and people only.
+const base: Extracted = {
+   readable: true,
+   unreadable_reason: null,
+   doc_type: 'payslip',
+   holder_name: 'Test Person',
+   institution: null,
+   currency: 'PHP',
+   period_start: null,
+   period_end: null,
+   opening_balance: null,
+   closing_balance: null,
+   payslip: null,
+   fields: [],
+   transactions: [],
+   visual_anomalies: []
+};
+const slip = (start: string, end: string, net: number): Extracted => ({
+   ...base,
+   period_start: start,
+   period_end: end,
+   payslip: { employer: 'Sample Co', gross_pay: net + 1000, total_deductions: 1000, net_pay: net }
+});
+const tx = (date: string, amount: number, time?: string) => ({ date, description: 'Received', amount, balance: null, page: 1, source_text: time ? `${time} Received` : '' });
+const hist = (start: string, end: string, rows: Array<[string, number]>, institution = 'GCash'): Extracted => ({
+   ...base,
+   doc_type: 'gcash_history',
+   institution,
+   period_start: start,
+   period_end: end,
+   transactions: rows.map(([d, a]) => tx(d, a))
+});
+const doc = (e: Extracted, id: string = crypto.randomUUID()): StoredRead => ({ source: 'doc', group: id, extracted: e });
+const page = (e: Extracted, group = 'ps1|-'): StoredRead => ({ source: 'scan:statement', group, extracted: e });
+
+Deno.test('landed: the payslip net is in the history around payday', () => {
+   const r = payLandingOf(payslipsOf([doc(slip('2026-11-16', '2026-11-30', 9000))]), historiesOf([doc(hist('2026-11-01', '2026-12-10', [['2026-12-01', 9000]]))]));
+   assertEquals([r.status, r.payslip_net, r.payday, r.landed_on, r.landed_in], ['landed', 9000, '2026-11-30', '2026-12-01', 'GCash']);
+});
+
+Deno.test('not landed: a history covers the payday and the pay is not there; worded kindly', () => {
+   const r = payLandingOf(payslipsOf([doc(slip('2026-11-16', '2026-11-30', 9000))]), historiesOf([doc(hist('2026-11-01', '2026-12-12', [['2026-12-01', 500]]))]));
+   assertEquals(r.status, 'not_landed');
+   assert(/cash or into another account/.test(r.detail));
+   assert(!/fake|isn.t theirs|not theirs/i.test(r.detail), r.detail);
+});
+
+Deno.test('unclear: the history stops before payday; no history / no payslip', () => {
+   const s = payslipsOf([doc(slip('2026-11-16', '2026-11-30', 9000))]);
+   assertEquals(payLandingOf(s, historiesOf([doc(hist('2026-11-01', '2026-11-20', [['2026-11-05', 300]]))])).status, 'unclear');
+   assertEquals(payLandingOf(s, []).status, 'no_history');
+   assertEquals(payLandingOf([], historiesOf([doc(hist('2026-11-01', '2026-12-12', []))])).status, 'no_payslip');
+});
+
+Deno.test('every payslip against every history: one landing anywhere is enough', () => {
+   const slips = payslipsOf([doc(slip('2026-11-16', '2026-11-30', 9000)), doc(slip('2026-11-01', '2026-11-15', 8800))]);
+   const hs = historiesOf([doc(hist('2026-11-01', '2026-12-12', [['2026-12-01', 1]]), 'a'), doc(hist('2026-11-01', '2026-11-25', [['2026-11-15', 8800]], 'BPI'), 'b')]);
+   const r = payLandingOf(slips, hs);
+   assertEquals([r.status, r.payday, r.landed_in], ['landed', '2026-11-15', 'BPI']);
+});
+
+Deno.test('one file with several payslips is split, one per pay period (slips)', () => {
+   const two: Extracted = {
+      ...slip('2026-11-16', '2026-11-30', 9000),
+      slips: [
+         { period_start: '2026-11-01', period_end: '2026-11-15', gross_pay: 9500, net_pay: 8500, employer: 'Sample Co', frequency: null },
+         { period_start: '2026-11-16', period_end: '2026-11-30', gross_pay: 9500, net_pay: 9000, employer: 'Sample Co', frequency: null }
+      ]
+   };
+   const slips = payslipsOf([doc(two)]);
+   assertEquals(slips.map((s) => [s.period_end, s.payslip?.net_pay]), [['2026-11-30', 9000], ['2026-11-15', 8500]]);
+   // Only the first half is in a history that stops on the 20th: landed, by its own payday.
+   assertEquals(payLandingOf(slips, historiesOf([doc(hist('2026-11-01', '2026-11-20', [['2026-11-15', 8500]]))])).payday, '2026-11-15');
+   // The same payslip sent twice counts once; pre-screening slips are added.
+   assertEquals(payslipsOf([doc(two), doc(two)], [{ period_start: '2026-10-16', period_end: '2026-10-31', gross_pay: 1, net_pay: 7000, employer: null, frequency: null }]).length, 3);
+});
+
+Deno.test('statement pages that touch are one history; a gap is never bridged into "covered"', () => {
+   const p1 = hist('2026-11-01', '2026-11-20', [['2026-11-03', 100]]);
+   const p2 = hist('2026-11-21', '2026-12-12', [['2026-12-05', 100]]);
+   const merged = historiesOf([page(p1), page(p2)]);
+   assertEquals(merged.length, 1);
+   assertEquals([merged[0].period_start, merged[0].period_end, merged[0].transactions.length], ['2026-11-01', '2026-12-12', 2]);
+   const s = payslipsOf([doc(slip('2026-11-16', '2026-11-30', 9000))]);
+   assertEquals(payLandingOf(s, merged).status, 'not_landed');
+   // Pages with a gap (Nov 1-20, then Dec 5-12): the payday (Nov 30) is not covered by either: unclear, not "not landed".
+   const gap = historiesOf([page(p1), page(hist('2026-12-05', '2026-12-12', [['2026-12-06', 100]]))]);
+   assertEquals(gap.length, 2);
+   assertEquals(payLandingOf(s, gap).status, 'unclear');
+   // Another pre-screening's pages, or another app, are never merged.
+   assertEquals(historiesOf([page(p1), page(p2, 'ps2|-')]).length, 2);
+   assertEquals(historiesOf([page(p1), page({ ...p2, institution: 'Maya' })]).length, 2);
+   // Overlapping screenshots: the same row counted once.
+   const a = hist('2026-11-01', '2026-11-20', []);
+   a.transactions = [tx('2026-11-10', 500, '2:45 PM')];
+   const b = hist('2026-11-10', '2026-11-30', []);
+   b.transactions = [{ ...tx('2026-11-10', 500, '2:45 PM'), description: 'Cash in' }];
+   assertEquals(historiesOf([page(a), page(b)])[0].transactions.length, 1);
+});
+
+Deno.test('unreadable and non-history reads are left out; undated pages never cover', () => {
+   assertEquals(historiesOf([doc({ ...hist('2026-11-01', '2026-12-12', []), readable: false }), doc({ ...hist('2026-11-01', '2026-12-12', []), doc_type: 'remittance' })]).length, 0);
+   const undated = historiesOf([doc(hist('', '', []))]);
+   assertEquals(undated[0].period_end, null);
+   assertEquals(payLandingOf(payslipsOf([doc(slip('2026-11-16', '2026-11-30', 9000))]), undated).status, 'unclear');
+});
+
+Deno.test('landedDay reads the date out of salaryCheck', () => {
+   assertEquals(landedDay('Payslip net pay 9000 landed on 2026-12-01 in GCash ✅'), '2026-12-01');
+   assertEquals(landedDay('nothing'), null);
+});
+
+// ---- The run: reads, and writes ONLY pay_landings ----------------------------------------------------------------
+const NOW = Date.parse('2026-12-15T00:00:00Z');
+const people = () => ({
+   income_documents: [
+      { id: 'd1', user_id: 'u1', status: 'done', doc_type: 'payslip', created_at: '2026-12-01T00:00:00Z', decision: null, extracted: slip('2026-11-16', '2026-11-30', 9000) },
+      { id: 'd2', user_id: 'u1', status: 'done', doc_type: 'gcash_history', created_at: '2026-12-10T00:00:00Z', decision: null, extracted: hist('2026-11-01', '2026-12-12', [['2026-12-01', 9000]]) },
+      { id: 'd3', user_id: 'u2', status: 'done', doc_type: 'payslip', created_at: '2026-12-01T00:00:00Z', decision: 'declined', extracted: slip('2026-11-16', '2026-11-30', 9000) }
+   ],
+   document_scans: [
+      { id: 's1', user_id: 'u2', origin: 'statement', pre_screening_id: 'p2', slot: null, doc_type: 'gcash_history', created_at: '2026-12-10T00:00:00Z', extracted: hist('2026-11-01', '2026-12-12', [['2026-12-02', 50]]) }
+   ],
+   pre_screenings: [{ user_id: 'u2', created_at: '2026-12-01T00:00:00Z', payslip_month: { agreed: true, slips: [{ period_start: '2026-11-16', period_end: '2026-11-30', gross_pay: 9000, net_pay: 8000, employer: null, frequency: null }] } }],
+   pay_landings: [] as Array<Record<string, unknown>>
+});
+const noOutside = () => {
+   const real = globalThis.fetch;
+   let calls = 0;
+   globalThis.fetch = (() => {
+      calls += 1;
+      return Promise.reject(new Error('no network in this test'));
+   }) as typeof fetch;
+   return { calls: () => calls, restore: () => (globalThis.fetch = real) };
+};
+
+Deno.test('one person: worked out from what we hold, saved to pay_landings only', async () => {
+   const net = noOutside();
+   const rpcs: string[] = [];
+   const svc = fakeSvc(people());
+   svc.rpc = (fn) => (rpcs.push(fn), Promise.resolve({ data: null, error: null }));
+   const r = await refreshPayLanding(svc as never, 'u1', { now: NOW });
+   net.restore();
+   assertEquals(r?.status, 'landed');
+   assertEquals(svc.writes.map((w) => [w.table, w.op]), [['pay_landings', 'upsert']]);
+   assertEquals((svc.writes[0].values as { user_id: string; status: string }).status, 'landed');
+   assertEquals([rpcs.length, net.calls()], [0, 0]);
+});
+
+Deno.test('a declined payslip is not compared; pre-screening payslips are', async () => {
+   const svc = fakeSvc(people());
+   const r = await refreshPayLanding(svc as never, 'u2', { now: NOW, dry: true });
+   assertEquals([r?.status, r?.payslip_net], ['not_landed', 8000]);
+   assertEquals(svc.writes.length, 0);
+});
+
+Deno.test('backfill: dry (the default) writes nothing, calls nothing, messages nobody', async () => {
+   const net = noOutside();
+   const rpcs: string[] = [];
+   const svc = fakeSvc(people());
+   svc.rpc = (fn) => (rpcs.push(fn), Promise.resolve({ data: null, error: null }));
+   const r = await payLandingBackfill(svc as never, { now: NOW });
+   net.restore();
+   assertEquals([r.dry, r.people, r.counts.landed, r.counts.not_landed], [true, 2, 1, 1]);
+   assertEquals([svc.writes.length, rpcs.length, net.calls()], [0, 0, 0]);
+   assert(svc.reads.every((t) => ['income_documents', 'document_scans', 'pre_screenings'].includes(t)), svc.reads.join(','));
+});
+
+Deno.test('backfill: dry false writes pay_landings and nothing else', async () => {
+   const net = noOutside();
+   const rpcs: string[] = [];
+   const svc = fakeSvc(people());
+   svc.rpc = (fn) => (rpcs.push(fn), Promise.resolve({ data: null, error: null }));
+   const r = await payLandingBackfill(svc as never, { now: NOW, dry: false });
+   net.restore();
+   assertEquals(r.done, 2);
+   assertEquals([...new Set(svc.writes.map((w) => `${w.table}:${w.op}`))], ['pay_landings:upsert']);
+   assertEquals([svc.writes.length, rpcs.length, net.calls()], [2, 0, 0]);
+});
+
+Deno.test('a source that fails to load never throws', async () => {
+   const svc = fakeSvc(people());
+   const from = svc.from;
+   svc.from = (t: string) => {
+      if (t === 'document_scans') throw new Error('boom');
+      return from(t);
+   };
+   assertEquals(await refreshPayLanding(svc as never, 'u1', { now: NOW, dry: true }), null);
+});

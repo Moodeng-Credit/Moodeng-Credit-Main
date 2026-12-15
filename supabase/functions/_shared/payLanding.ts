@@ -1,0 +1,274 @@
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+import { type Extracted, salaryCheck, slipsOf } from './incomeDocs.ts';
+import { HISTORY_MAX_LINES, mergeTransactions } from './intakeHistory.ts';
+import type { Slip } from './payslipMonth.ts';
+
+// Does the pay land? (Emma's list, 2026-12-15, migration 20261215220000_papers_rule.) EVERY payslip we hold against
+// EVERY money history we hold, with the one matcher we already have (incomeDocs.salaryCheck: the payslip's net pay
+// within 2% from 3 days before the period ends to 10 days after). One row per person in public.pay_landings:
+//   landed       the pay is in a history (date + where)
+//   not_landed   a history covers the payday and the pay is not there. Cash pay is normal here: the papers rule only
+//                asks "where your pay arrives". Never "fake", never a minus by itself.
+//   no_history / no_payslip
+//   unclear      histories, but none covers a payday (or the currencies differ)
+// Sources: income_documents.extracted (the Documents page, Messenger, the raise cards) and document_scans.extracted
+// (sign-up cards, the statement step, the pre-screening grade, proof links; saved while document_scans is on), plus the
+// payslips added up at pre-screening (pre_screenings.payslip_month.slips). The statement step saves one scan row per
+// file, with no statement id: rows of the same source and institution whose dates touch are one history (merged with
+// mergeTransactions, as the statement step does); a gap between them is never bridged, so a gap never reads as
+// "covered". A file with several payslips is split into one per payslip (slipsOf), as salaryCheck expects.
+// Writes ONLY public.pay_landings. Never approves, re-grades or messages anyone.
+
+export type LandingStatus = 'landed' | 'not_landed' | 'no_history' | 'no_payslip' | 'unclear';
+export type Landing = {
+   status: LandingStatus;
+   payslip_net: number | null;
+   payday: string | null;
+   landed_on: string | null;
+   landed_in: string | null;
+   payslips: number;
+   histories: number;
+   detail: string;
+};
+type SalaryDoc = Pick<Extracted, 'doc_type' | 'institution' | 'currency' | 'period_start' | 'period_end' | 'payslip' | 'transactions'>;
+/** One stored read: where it came from (rows of one source + pre-screening + slot can be pages of one history). */
+export type StoredRead = { source: string; group: string; extracted: Partial<Extracted> | null; created_at?: string | null };
+
+const HISTORY_TYPES = new Set(['gcash_history', 'maya_history', 'bank_statement']);
+const ISO = /^\d{4}-\d{2}-\d{2}/;
+const DAY = 86_400_000;
+const dayOf = (d: string | null | undefined) => (d && ISO.test(d) ? d.slice(0, 10) : null);
+const ms = (d: string) => Date.parse(d);
+const norm = (s: string | null | undefined) => (s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
+
+/** A read that is usable at all. */
+const readable = (e: Partial<Extracted> | null): e is Extracted => !!e && e.readable !== false && typeof e.doc_type === 'string';
+
+/** Every payslip, one per pay period, newest first; the same period and pay counted once. Pure. */
+export const payslipsOf = (reads: StoredRead[], extraSlips: Slip[] = []): SalaryDoc[] => {
+   const out: SalaryDoc[] = [];
+   const seen = new Set<string>();
+   const add = (s: Slip, base: Pick<Extracted, 'institution' | 'currency' | 'payslip'> | null) => {
+      const end = dayOf(s.period_end);
+      if (!end || !(Number(s.net_pay) > 0)) return;
+      const key = `${end}|${Math.round(Number(s.net_pay))}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      out.push({
+         doc_type: 'payslip',
+         institution: base?.institution ?? null,
+         currency: base?.currency ?? 'PHP',
+         period_start: dayOf(s.period_start),
+         period_end: end,
+         payslip: { employer: s.employer ?? base?.payslip?.employer ?? null, gross_pay: s.gross_pay ?? null, total_deductions: null, net_pay: Number(s.net_pay) },
+         transactions: []
+      });
+   };
+   for (const r of reads) {
+      const e = r.extracted;
+      if (!readable(e) || e.doc_type !== 'payslip') continue;
+      for (const s of slipsOf(e)) add(s, e);
+   }
+   for (const s of extraSlips) add(s, null);
+   return out.sort((a, b) => String(b.period_end).localeCompare(String(a.period_end)));
+};
+
+/** A history's own dates: its printed period, else its first and last row. */
+const rangeOf = (e: Extracted): [string, string] | null => {
+   const dates = (e.transactions ?? []).map((t) => dayOf(t.date)).filter((d): d is string => !!d).sort();
+   const from = dayOf(e.period_start) ?? dates[0] ?? null;
+   const to = dayOf(e.period_end) ?? dates[dates.length - 1] ?? null;
+   return from && to && from <= to ? [from, to] : null;
+};
+
+/**
+ * The histories: reads of one source + group + institution whose dates touch or overlap are one history (pages of
+ * one statement), merged; anything else stays apart. A merge that hits the row cap ends where its rows end. Pure.
+ */
+export const historiesOf = (reads: StoredRead[]): SalaryDoc[] => {
+   const buckets = new Map<string, Array<{ e: Extracted; range: [string, string] | null }>>();
+   for (const r of reads) {
+      const e = r.extracted;
+      if (!readable(e) || !HISTORY_TYPES.has(e.doc_type) || !Array.isArray(e.transactions)) continue;
+      const key = `${r.source}|${r.group}|${norm(e.institution)}|${(e.currency ?? 'PHP').toUpperCase()}`;
+      buckets.set(key, [...(buckets.get(key) ?? []), { e, range: rangeOf(e) }]);
+   }
+   const out: SalaryDoc[] = [];
+   for (const list of buckets.values()) {
+      const dated = list.filter((x) => x.range).sort((a, b) => a.range![0].localeCompare(b.range![0]));
+      // Undated pages stay on their own: they can show a landing, never cover a payday.
+      for (const x of list.filter((y) => !y.range)) out.push({ ...x.e, period_start: null, period_end: null });
+      let run: typeof dated = [];
+      const flush = () => {
+         if (!run.length) return;
+         const first = run[0].e;
+         const rows = run.length > 1 ? mergeTransactions(run.map((x) => x.e)) : first.transactions;
+         let end = run.reduce((m, x) => (x.range![1] > m ? x.range![1] : m), run[0].range![1]);
+         if (run.length > 1 && rows.length >= HISTORY_MAX_LINES) end = dayOf(rows[rows.length - 1]?.date) ?? end;
+         out.push({ ...first, period_start: run[0].range![0], period_end: end, transactions: rows });
+         run = [];
+      };
+      for (const x of dated) {
+         const runEnd = run.length ? run.reduce((m, y) => (y.range![1] > m ? y.range![1] : m), run[0].range![1]) : null;
+         if (runEnd && ms(x.range![0]) > ms(runEnd) + DAY) flush();
+         run.push(x);
+      }
+      flush();
+   }
+   return out;
+};
+
+/** The day salaryCheck saw the pay land ("…landed on 2026-11-30 in GCash ✅"). Pure. */
+export const landedDay = (detail: string) => detail.match(/landed on (\d{4}-\d{2}-\d{2})/)?.[1] ?? null;
+
+/** Every payslip against every history: landed anywhere wins; else not landed where covered; else unclear. Pure. */
+export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[]): Landing => {
+   const newest = payslips[0] ?? null;
+   const base = {
+      payslip_net: newest?.payslip?.net_pay ?? null,
+      payday: newest?.period_end ?? null,
+      landed_on: null,
+      landed_in: null,
+      payslips: payslips.length,
+      histories: histories.length
+   };
+   if (!newest) return { ...base, status: 'no_payslip', detail: histories.length ? 'A money history, but no payslip to compare.' : 'No payslip and no money history.' };
+   if (!histories.length) return { ...base, status: 'no_history', detail: `Payslip net ${peso(base.payslip_net ?? 0)} (payday ${base.payday}), but no money history to look in.` };
+   let missed: { slip: SalaryDoc; history: SalaryDoc } | null = null;
+   for (const slip of payslips) {
+      for (const history of histories) {
+         const f = salaryCheck(slip, history);
+         if (f?.code === 'salary_landed') {
+            const net = slip.payslip?.net_pay ?? 0;
+            const on = landedDay(f.detail);
+            const where = history.institution ?? 'their history';
+            return {
+               ...base,
+               status: 'landed',
+               payslip_net: net,
+               payday: slip.period_end,
+               landed_on: on,
+               landed_in: history.institution ?? null,
+               detail: `Payslip net ${peso(net)} (payday ${slip.period_end}) landed${on ? ` on ${on}` : ''} in ${where}.`
+            };
+         }
+         if (f?.code === 'salary_not_landed' && !missed) missed = { slip, history };
+      }
+   }
+   if (missed) {
+      const net = missed.slip.payslip?.net_pay ?? 0;
+      return {
+         ...base,
+         status: 'not_landed',
+         payslip_net: net,
+         payday: missed.slip.period_end,
+         detail: `Payslip net ${peso(net)} (payday ${missed.slip.period_end}) is not in ${missed.history.institution ?? 'their history'} around payday. Maybe paid in cash or into another account: ask where it arrives.`
+      };
+   }
+   return { ...base, status: 'unclear', detail: 'No history they sent covers a payday on their payslips.' };
+};
+
+const SINCE_DAYS = 120;
+type Svc = Pick<SupabaseClient, 'from'>;
+
+/** What we hold for one person (reads only; a source that fails to load counts as empty). */
+export const loadPayLandingInputs = async (svc: Svc, userId: string, now = Date.now()) => {
+   const since = new Date(now - SINCE_DAYS * DAY).toISOString();
+   const types = ['payslip', ...HISTORY_TYPES];
+   const [docs, scans, pre] = await Promise.all([
+      svc
+         .from('income_documents')
+         .select('id, extracted, created_at, decision')
+         .eq('user_id', userId)
+         .eq('status', 'done')
+         .in('doc_type', types)
+         .gte('created_at', since)
+         .order('created_at', { ascending: false })
+         .limit(30),
+      svc
+         .from('document_scans')
+         .select('id, origin, pre_screening_id, slot, extracted, created_at')
+         .eq('user_id', userId)
+         .in('doc_type', types)
+         .gte('created_at', since)
+         .order('created_at', { ascending: false })
+         .limit(80),
+      svc.from('pre_screenings').select('payslip_month').eq('user_id', userId).not('payslip_month', 'is', null).gte('created_at', since).limit(5)
+   ]);
+   const reads: StoredRead[] = [];
+   for (const d of ((docs.error ? [] : docs.data) ?? []) as Array<{ id: string; extracted: Extracted | null; decision: string | null }>) {
+      // A send the team declined (fake signs, someone else's) is not compared.
+      if (d.decision !== 'declined') reads.push({ source: 'doc', group: d.id, extracted: d.extracted });
+   }
+   for (const s of ((scans.error ? [] : scans.data) ?? []) as Array<{ origin: string; pre_screening_id: string | null; slot: string | null; extracted: Extracted | null }>) {
+      reads.push({ source: `scan:${s.origin}`, group: `${s.pre_screening_id ?? '-'}|${s.slot ?? '-'}`, extracted: s.extracted });
+   }
+   const slips: Slip[] = [];
+   for (const p of ((pre.error ? [] : pre.data) ?? []) as Array<{ payslip_month: { agreed?: boolean; slips?: Slip[] } | null }>) {
+      if (p.payslip_month?.agreed && Array.isArray(p.payslip_month.slips)) slips.push(...p.payslip_month.slips);
+   }
+   return { reads, slips };
+};
+
+/** Work it out for one person; save it unless dry. Never throws. */
+export const refreshPayLanding = async (svc: Svc, userId: string, opts: { dry?: boolean; now?: number } = {}) => {
+   try {
+      const { reads, slips } = await loadPayLandingInputs(svc, userId, opts.now);
+      const landing = payLandingOf(payslipsOf(reads, slips), historiesOf(reads));
+      if (!opts.dry) {
+         const { error } = await svc
+            .from('pay_landings')
+            .upsert({ user_id: userId, ...landing, checked_at: new Date(opts.now ?? Date.now()).toISOString() }, { onConflict: 'user_id' });
+         if (error) console.warn('pay landing: not saved', error.message);
+      }
+      return landing;
+   } catch (err) {
+      console.warn('pay landing failed', err instanceof Error ? err.message : String(err));
+      return null;
+   }
+};
+
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
+/** After a read is finished (kyc-cross-check): in the background, never in the way of the reply. */
+export const refreshPayLandingLater = (svc: Svc, userId: string | null | undefined): Promise<unknown> => {
+   if (!userId) return Promise.resolve(null);
+   const work = refreshPayLanding(svc, userId);
+   if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
+   return work;
+};
+
+/**
+ * Everyone with a payslip or a history sent in the last 120 days. Dry (the default) = works it out and returns the
+ * counts, writes nothing; dry false = writes pay_landings only. Nothing else, ever.
+ */
+export const payLandingBackfill = async (svc: Svc, opts: { dry?: boolean; limit?: number; now?: number } = {}) => {
+   const dry = opts.dry !== false;
+   const limit = Math.min(Math.max(1, Math.floor(opts.limit ?? 300)), 2000);
+   const since = new Date((opts.now ?? Date.now()) - SINCE_DAYS * DAY).toISOString();
+   const types = ['payslip', ...HISTORY_TYPES];
+   const [docs, scans] = await Promise.all([
+      svc.from('income_documents').select('user_id').eq('status', 'done').in('doc_type', types).gte('created_at', since).limit(5000),
+      svc.from('document_scans').select('user_id').in('doc_type', types).gte('created_at', since).not('user_id', 'is', null).limit(5000)
+   ]);
+   const users = [
+      ...new Set(
+         [...((docs.data ?? []) as Array<{ user_id: string | null }>), ...((scans.data ?? []) as Array<{ user_id: string | null }>)]
+            .map((r) => r.user_id)
+            .filter((u): u is string => !!u)
+      )
+   ];
+   const counts: Record<LandingStatus | 'failed', number> = { landed: 0, not_landed: 0, no_history: 0, no_payslip: 0, unclear: 0, failed: 0 };
+   const notLanded: Array<{ user: string; detail: string }> = [];
+   for (const user of users.slice(0, limit)) {
+      const landing = await refreshPayLanding(svc, user, { dry, now: opts.now });
+      if (!landing) {
+         counts.failed += 1;
+         continue;
+      }
+      counts[landing.status] += 1;
+      if (landing.status === 'not_landed' && notLanded.length < 30) notLanded.push({ user, detail: landing.detail });
+   }
+   return { ok: true, dry, people: users.length, done: Math.min(users.length, limit), counts, not_landed: notLanded };
+};
