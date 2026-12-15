@@ -6,13 +6,13 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({}) }));
 
 import InfoNeededCard from '@/components/InfoNeeded';
-import { INFO_NEEDED_COPY, infoNeededCount, type InfoNeeded, parseInfoNeeded } from '@/lib/infoNeeded';
+import { afterRead, INFO_NEEDED_COPY, infoNeededCount, type InfoNeeded, parseInfoNeeded } from '@/lib/infoNeeded';
 
 const BOTH: InfoNeeded = {
    amount: 40,
    token: 'tok',
    items: [{ label: 'Your latest payslip', hint: null }],
-   locked: { doc: 'd1', files: ['bank.pdf'] }
+   locked: { doc: 'd1', files: ['bank.pdf'], triesLeft: 5 }
 };
 const html = (preview: InfoNeeded) => renderToStaticMarkup(createElement(InfoNeededCard, { preview }));
 
@@ -41,6 +41,26 @@ describe('what we still need from a borrower', () => {
       expect(pdfOnly).not.toContain('/proof/');
       expect(pdfOnly).not.toContain('request');
       expect(html({ amount: 40, token: null, items: [], locked: null })).toBe('');
+   });
+
+   it('no password tries left: screenshots are asked for, still counted as needed', () => {
+      const parsed = parseInfoNeeded({ ...BOTH, locked: { doc: 'd1', files: [], tries_left: 0 } });
+      expect(parsed?.locked?.triesLeft).toBe(0);
+      expect(infoNeededCount(parsed)).toBe(2);
+      const out = html(parsed as InfoNeeded);
+      expect(out).toContain('/documents?again=1&amp;send=bank_statement');
+      expect(out).not.toContain('aria-label="PDF password"');
+   });
+
+   it('a new read: failures keep the screen, another person never sees it, a second locked PDF is asked', () => {
+      const a = { info: BOTH, user: 'a', pdfOpened: false };
+      expect(afterRead(a, { user: 'a', info: null }).info).toEqual(BOTH);
+      expect(afterRead(a, undefined).info).toEqual(BOTH);
+      expect(afterRead(a, { user: 'b', info: null }).info).toBeNull();
+      expect(afterRead(a, { user: null, info: null })).toEqual({ info: null, user: null, pdfOpened: false });
+      const opened = { info: { ...BOTH, locked: null }, user: 'a', pdfOpened: true };
+      expect(afterRead(opened, { user: 'a', info: { ...BOTH, locked: null } }).pdfOpened).toBe(true);
+      expect(afterRead(opened, { user: 'a', info: BOTH })).toEqual({ info: BOTH, user: 'a', pdfOpened: false });
    });
 
    it('a wrong password says how many tries are left', () => {

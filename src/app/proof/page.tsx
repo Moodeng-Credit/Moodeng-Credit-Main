@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Check, FileText, ImagePlus, Loader2, Lock, MessageCircle, X } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 
-import { LockedPdfBox, useInfoNeeded } from '@/components/InfoNeeded';
+import { LockedPdfBox, PdfOpenedLine, useInfoNeeded } from '@/components/InfoNeeded';
 
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import type { InfoNeeded } from '@/lib/infoNeeded';
@@ -40,7 +40,13 @@ type Request = {
 };
 type Picked = { key: string; item: string; file: File; preview: string | null; error: string | null };
 
-export type ProofPagePreview = { stage: Stage; request?: Request; picked?: Array<{ item: string; name: string }>; info?: InfoNeeded };
+export type ProofPagePreview = {
+   stage: Stage;
+   request?: Request;
+   picked?: Array<{ item: string; name: string }>;
+   info?: InfoNeeded;
+   pdfLocked?: boolean;
+};
 
 const facebookHref = () =>
    typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
@@ -133,22 +139,67 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    const [showMissing, setShowMissing] = useState(false);
    const inputs = useRef<Record<string, HTMLInputElement | null>>({});
    // Signed in on their own link: the password of a locked PDF is asked here too, and a request that waits is said.
-   const { info, refresh } = useInfoNeeded(
+   const { info, user, refresh, pdfOpened, onOpened } = useInfoNeeded(
       !preview,
       preview ? (preview.info ?? { amount: null, token: null, items: [], locked: null }) : undefined
    );
    const isOwnLink = Boolean(preview) || info?.token === token;
-   const [ownLink, setOwnLink] = useState(false);
+   // Remembered per person: the token is no longer listed once it's sent, and someone else may sign in meanwhile.
+   const [ownedBy, setOwnedBy] = useState<string | null>(null);
    useEffect(() => {
-      if (isOwnLink) setOwnLink(true);
-   }, [isOwnLink]);
+      if (isOwnLink) setOwnedBy(user);
+   }, [isOwnLink, user]);
+   const ownLink = isOwnLink || (user !== null && ownedBy === user);
    const waits = ownLink && info?.amount != null;
    const lockedBox =
       ownLink && info?.locked ? (
          <section className="rounded-[20px] bg-white p-3 dark:bg-dv2-card">
-            <LockedPdfBox key={info.locked.doc} locked={info.locked} onDone={() => void refresh()} />
+            <LockedPdfBox key={info.locked.doc} locked={info.locked} onDone={() => void refresh()} onOpened={onOpened} />
          </section>
       ) : null;
+   // Not signed in here (the email's link), or back after sending: say the PDF is locked and where to type its password.
+   const [pdfLocked, setPdfLocked] = useState(Boolean(preview?.pdfLocked));
+   useEffect(() => {
+      if (preview) return;
+      let cancelled = false;
+      const load = () =>
+         void getSupabaseBrowserClient()
+            .rpc('proof_link_pdf_locked' as never, { p_token: token } as never)
+            .then((reply: { data: unknown; error: unknown }) => {
+               if (!cancelled && !reply.error) setPdfLocked(reply.data === true);
+            });
+      load();
+      // Back from typing it on /documents in another tab: stop asking.
+      const onShow = () => {
+         if (document.visibilityState === 'visible') load();
+      };
+      document.addEventListener('visibilitychange', onShow);
+      return () => {
+         cancelled = true;
+         document.removeEventListener('visibilitychange', onShow);
+      };
+   }, [preview, token]);
+   const openedLine = pdfOpened ? <PdfOpenedLine /> : null;
+   const lockedAsk =
+      lockedBox ??
+      (pdfLocked && (preview || !ownLink) ? (
+         <section className="flex flex-col gap-3 rounded-[20px] bg-white p-5 dark:bg-dv2-card" data-testid="locked-pdf-link">
+            <div>
+               <p className="text-[17px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">🔒 Your PDF is locked</p>
+               <p className="mt-1 text-[15px] leading-[20px] text-[#6b5c7c] dark:text-[#b9abcc]">
+                  Type its password, or send screenshots instead.
+               </p>
+            </div>
+            <a
+               className="flex min-h-[46px] items-center justify-center rounded-[14px] bg-[#6b55f7] px-4 text-[16px] font-bold text-white"
+               href="/documents"
+               rel="noreferrer"
+               target="_blank"
+            >
+               Open my PDF
+            </a>
+         </section>
+      ) : null);
 
    useEffect(() => {
       if (preview) return;
@@ -506,7 +557,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      );
                   })}
 
-                  {lockedBox}
+                  {openedLine}
+                  {lockedAsk}
 
                   <div className={card}>
                      <p className="flex items-start gap-2 text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#b9abcc]">
@@ -537,7 +589,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                </div>
             ) : null}
 
-            {stage === 'submitted' || stage === 'done' ? lockedBox : null}
+            {stage === 'submitted' || stage === 'done' ? openedLine : null}
+            {stage === 'submitted' || stage === 'done' ? lockedAsk : null}
             {stage === 'submitted' || stage === 'done' ? (
                <div className={card}>
                   <ConnectHero
@@ -546,8 +599,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      subtitle={
                         stage === 'done'
                            ? 'The team has checked what you sent.'
-                           : lockedBox
-                             ? 'We still need your PDF password. Type it above.'
+                           : lockedAsk
+                             ? 'We still need your locked PDF, above.'
                              : 'The team will look at it and message you on Facebook. You don’t need to do anything else.'
                      }
                   />
