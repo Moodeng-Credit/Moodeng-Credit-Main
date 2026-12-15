@@ -42,6 +42,7 @@ import { testAccountRow } from './testAccount.ts';
 import { idApprovalBlock, type IdEvent, isIdTrackUser, sendIdTelegram } from './idTrack.ts';
 import { ladderGateOf } from './adminCreditLevel.ts';
 import { autoRejectForStrikes, loadCallStrikes, REJECT_LABEL, type StrikeReason, strikeVerdict } from './callStrikes.ts';
+import { CLOSED_WORDS, closedBody, closedKindOf, type ClosedLoan } from './closedWords.ts';
 import { HOME_HOLD_BODY, HOME_HOLD_TITLE, isOnLinkedHold } from './linkedHoldGate.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -354,8 +355,8 @@ const BORROWER_MESSAGES = {
    },
    // Same person as an account we already turned down. Says nothing about how we know.
    rejected_linked: {
-      title: 'About your Moodeng application',
-      body: "We're sorry, we can't offer you a loan, so your application has been closed.",
+      title: CLOSED_WORDS.applied.title,
+      body: closedBody('applied'),
       url: SITE_URL
    },
    // A new sign-up who never sent a money paper after two reminders (signupNoPapers.ts). Words from GAPS2.md C.
@@ -364,16 +365,22 @@ const BORROWER_MESSAGES = {
       body: "We closed your application because we didn't get your papers. Thank you for your time.",
       url: SITE_URL
    },
-   // A borrower we already lent to, stopped from new loans (gambling in their history, stopNewLoans). Never says
-   // why. With a loan still open: it stays as it is, and they are asked to repay it.
+   // Someone we already approved or lent to, stopped from new loans (gambling in their history, stopNewLoans).
+   // Never says why. Which one is picked from their loans (closedWords.ts): repaid everything, still owing
+   // (asked to repay it), or approved but never borrowed.
    no_new_loans: {
-      title: 'About your Moodeng account',
-      body: "We're sorry, we can't offer you a new loan.",
+      title: CLOSED_WORDS.repaid.title,
+      body: closedBody('repaid'),
+      url: SITE_URL
+   },
+   no_new_loans_never_borrowed: {
+      title: CLOSED_WORDS.applied.title,
+      body: closedBody('applied'),
       url: SITE_URL
    },
    no_new_loans_owing: {
-      title: 'About your Moodeng account',
-      body: "We're sorry, we can't offer you a new loan. Your current loan stays the same: please repay it by its due date.",
+      title: CLOSED_WORDS.owing.title,
+      body: closedBody('owing'),
       url: `${SITE_URL}/repay`
    },
    // One new borrower per home (linkedHold.ts): someone they live with is still new. Never names who.
@@ -604,7 +611,7 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
    const kind: BorrowerMessageKind = requestedKind === 'rejected_pre_call' && idTrack ? 'rejected' : requestedKind;
    // No button under the pre-call or automatic rejections: there's nothing for them to do on Moodeng.
    const noButton =
-      kind === 'rejected_pre_call' || kind === 'rejected_missed_calls' || kind === 'rejected_reschedules' || kind === 'rejected_income' || kind === 'rejected_not_yet' || kind === 'rejected_linked' || kind === 'rejected_no_papers' || kind === 'no_new_loans' || kind === 'linked_hold' || kind === 'linked_hold_home';
+      kind === 'rejected_pre_call' || kind === 'rejected_missed_calls' || kind === 'rejected_reschedules' || kind === 'rejected_income' || kind === 'rejected_not_yet' || kind === 'rejected_linked' || kind === 'rejected_no_papers' || kind === 'no_new_loans' || kind === 'no_new_loans_never_borrowed' || kind === 'linked_hold' || kind === 'linked_hold_home';
    const idEvent = ID_EVENT[kind];
    if (idTrack && idEvent) await sendIdTelegram(svc, borrower.id, idEvent);
    const preKycMsg = PRE_KYC_MESSAGES[kind] && (await loadNeedsIdCheck(svc, borrower.id, borrower)) ? PRE_KYC_MESSAGES[kind] : undefined;
@@ -1013,17 +1020,15 @@ export const stopNewLoans = async (
       .maybeSingle();
    if (error) throw new Error(error.message);
    if (!borrower) return { ok: false, summary: 'Already rejected, or not found: nothing changed.', owing: false };
-   // Unread loans: say the careful thing (the message that asks them to repay).
-   const { count, error: loansError } = await svc
+   const { data: loans, error: loansError } = await svc
       .from('loans')
-      .select('id', { count: 'exact', head: true })
+      .select('loan_status, repayment_status, refunded_at, offplatform_settled_at')
       .eq('borrower_user_id', userId)
-      .eq('loan_status', 'Lent')
-      .neq('repayment_status', 'Paid')
-      .is('refunded_at', null)
-      .is('offplatform_settled_at', null);
-   const owing = loansError ? true : (count ?? 0) > 0;
-   await notifyBorrower(svc, borrower as BorrowerRow, owing ? 'no_new_loans_owing' : 'no_new_loans');
+      .eq('loan_status', 'Lent');
+   // Unread loans: say the careful thing (the message that asks them to repay).
+   const closed = loansError ? 'owing' : closedKindOf((loans ?? []) as ClosedLoan[]);
+   const owing = closed === 'owing';
+   await notifyBorrower(svc, borrower as BorrowerRow, owing ? 'no_new_loans_owing' : closed === 'repaid' ? 'no_new_loans' : 'no_new_loans_never_borrowed');
    const summary = `🚫 No new loans (automatic) for ${who(borrower as BorrowerRow)} — by ${decidedBy}${owing ? '. They still have a loan to repay.' : ''}`;
    await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
    return { ok: true, summary, owing };
