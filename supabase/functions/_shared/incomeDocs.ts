@@ -3390,9 +3390,12 @@ export const analyseIncomeDocument = async (
       checks: buildSections(fileFakeFlags, { ok: false, note })
    });
 
-   if (!loaded.length) {
+   // One locked PDF is enough to ask, also next to files we can read (George, 2026-12-15: a bank PDF was skipped, the
+   // rest scored 85, nobody asked her for the password and her request went out). /documents shows the password box;
+   // once it opens, the whole send is read together (incomeDocPassword.ts). Until then it opens no loan request.
+   if (locked || !loaded.length) {
       const reason: ResendReason = locked ? 'password_protected' : 'unsupported_file';
-      const note = locked ? 'password-protected PDF' : 'file type the AI can’t open (HEIC?)';
+      const note = locked ? `password-protected PDF${loaded.length ? ' (the other files are read once it is opened)' : ''}` : 'file type the AI can’t open (HEIC?)';
       if (fileWarnings) return finish({ ...unreadablePatch(note), verdict: 'needs_review' }, `${VERDICT_LINE.needs_review}: ${note}\n${fileWarnings}`);
       return askResend(unreadablePatch(note), reason, note);
    }
