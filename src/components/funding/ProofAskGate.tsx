@@ -59,9 +59,11 @@ export default function ProofAskGate({ ask, name, userId }: { ask: ReturnType<ty
       );
    }
 
+   const have = state.in ?? [];
+   const missing = state.labels.filter((label) => !have.includes(label));
    const list = (
       <ul className="mt-1 list-disc space-y-0.5 pl-5">
-         {state.labels.map((label, i) => (
+         {(state.state === 'open' ? missing : state.labels).map((label, i) => (
             <li key={`${i}-${label}`}>{label}</li>
          ))}
       </ul>
@@ -101,8 +103,16 @@ export default function ProofAskGate({ ask, name, userId }: { ask: ReturnType<ty
    return (
       <div className="space-y-md-2">
          <div className="rounded-[16px] bg-[#fff1f1] px-md-3 py-2.5 text-md-b3 text-[#b42318]" role="alert">
-            <p className="text-md-b1 font-semibold">⛔ {name} has not sent the info we asked for</p>
+            <p className="text-md-b1 font-semibold">
+               ⛔{' '}
+               {!have.length
+                  ? `${name} has not sent the info we asked for`
+                  : missing.length
+                    ? `${name} has not sent everything. Still missing:`
+                    : `${name} sent it another way. Nobody has checked it yet.`}
+            </p>
             {list}
+            {have.length ? <p className="mt-1">Already in: {have.join(', ')}</p> : null}
             <p className="mt-1">
                Asked{state.asked_by ? ` by ${state.asked_by}` : ''} {bkk(state.asked_at)} · {state.opened_at ? 'they opened it' : 'not opened yet'}
             </p>
@@ -142,7 +152,7 @@ export default function ProofAskGate({ ask, name, userId }: { ask: ReturnType<ty
                <button type="button" onClick={submit} disabled={busy || reason.trim().length < 10} className={primaryButton}>
                   {busy ? 'Saving…' : 'Fund without the info'}
                </button>
-               <p className="text-center text-md-b3 text-md-neutral-1200">Your reason goes to the team.</p>
+               <p className="text-center text-md-b3 text-md-neutral-1200">Your reason goes to the team. This loan only.</p>
             </>
          ) : (
             <button type="button" onClick={() => setOpen(true)} className="w-full text-center text-md-b3 font-semibold text-md-neutral-1500 underline">

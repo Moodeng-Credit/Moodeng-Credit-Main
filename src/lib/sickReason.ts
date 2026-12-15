@@ -18,6 +18,12 @@ export type SickAnswers = {
    more_costs: string | null;
    payer: string | null;
 };
+/**
+ * What the loan is for, as the papers rule reads it: their words, plus "a bill that can't wait" when they tapped that on
+ * "What happened?". Only "Emergency" never names the bill. Twin of app_private.papers_loan_reason (20261216170000). Pure.
+ */
+export const papersReason = (reason: string, answers: Pick<SickAnswers, 'what_happened'> | null | undefined): string =>
+   answers?.what_happened === 'bill' ? `${reason} / a bill that can't wait` : reason;
 export type SickLevel = 'low' | 'some' | 'high';
 
 export const SICK_SUBTITLE = 'Only the Moodeng team sees this.';

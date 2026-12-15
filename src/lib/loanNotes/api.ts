@@ -224,7 +224,10 @@ export async function getLoanRiskVerdict(loanId: string, fresh = false): Promise
 /** Info the team asked this borrower for (proof link) that isn't settled yet. Read live, right before funding. */
 export interface ProofAsk {
    state: 'open' | 'submitted';
+   /** What we asked for; once something came in, only what is still missing. */
    labels: string[];
+   /** Asked for, and already in or waiting for the team (an older database sends none). */
+   in?: string[];
    asked_by: string | null;
    asked_at: string;
    opened_at: string | null;
@@ -244,7 +247,7 @@ export async function getLoanProofAsk(loanId: string): Promise<ProofAsk | 'gone'
    return row?.gone ? 'gone' : row;
 }
 
-/** Fund without the info, with a reason (saved, posted to the team, and the request is no longer removed on its own). */
+/** Fund THIS loan without the info, with a reason (saved, posted to the team, and the request is no longer removed on its own). */
 export async function fundWithoutProof(loanId: string, reason: string): Promise<ProofAsk | 'gone' | null> {
    const { data, error } = await getSupabaseBrowserClient().rpc('fund_without_proof' as never, { p_loan: loanId, p_reason: reason } as never);
    if (error) throw new Error(error.message || 'Could not save your reason');

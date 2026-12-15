@@ -61,6 +61,23 @@ describe('Fund popup: info we asked for', () => {
       expect(text).not.toContain('Send money');
    });
 
+   it('half the papers in: names only what is still missing, and what we have', async () => {
+      api.getLoanProofAsk.mockResolvedValue({ ...open, labels: ['Payslips for the whole month'], in: ['One month of GCash or bank history'] });
+      const text = await show();
+      expect(text).toContain('Ana Test has not sent everything. Still missing:');
+      expect([...box.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Payslips for the whole month']);
+      expect(text).toContain('Already in: One month of GCash or bank history');
+      expect(text).not.toContain('Send money');
+   });
+
+   it('all of it came another way: still stopped until someone checks', async () => {
+      api.getLoanProofAsk.mockResolvedValue({ ...open, labels: ['Your GScore'], in: ['Your GScore'], elsewhere: true });
+      const text = await show();
+      expect(text).toContain('Ana Test sent it another way. Nobody has checked it yet.');
+      expect(box.querySelectorAll('li')).toHaveLength(0);
+      expect(text).not.toContain('Send money');
+   });
+
    it('opens up only after a real reason is saved', async () => {
       api.getLoanProofAsk.mockResolvedValue(open);
       api.fundWithoutProof.mockResolvedValue({ ...open, fund_anyway: { reason: 'Repaid two loans on time', by: 'George', at: '' } });

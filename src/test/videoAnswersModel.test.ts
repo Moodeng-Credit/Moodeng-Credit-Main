@@ -115,7 +115,7 @@ describe('where borrowers meet it', () => {
          return i;
       };
       const gate = at('if (videoQuestions.due && !videoAnswersDoneRef.current) {');
-      expect(gate).toBeGreaterThan(at('void fetchMyPapers(reason).then((res) => {\n               papersCheckingRef'));
+      expect(gate).toBeGreaterThan(at('void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason))).then((res) => {\n               papersCheckingRef'));
       expect(gate).toBeGreaterThan(at('setIncomeGate(gate);'));
       expect(gate).toBeLessThan(at('handleSubmit(event, showBorrowerContextStep || borrowerContextPromptSeen'));
       // The papers are checked once per send: coming back from the videos must not land on the papers step again.

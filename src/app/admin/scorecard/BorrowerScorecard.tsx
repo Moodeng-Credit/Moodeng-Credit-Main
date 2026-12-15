@@ -42,6 +42,8 @@ import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi'
 import type { Dossier, LoanOutcome } from '@/app/admin/user/userDossierModel';
 import type { JobStartBand } from '@/lib/evidence/claims';
 import type { WhoAnswer } from '@/lib/moneyGoes/whoIsThis';
+import { isVagueReason } from '@/lib/sickReason';
+import { getLoanSickInfo } from '@/lib/sickReasonApi';
 
 // The borrower scorecard (call sheet, above the Truth funnel; Admin → Users → a person, above the Truth funnel):
 // each part of a borrower as a number 0-100 with one colour rule, the three musts on top and a small polygon. Team
@@ -489,6 +491,22 @@ export default function BorrowerScorecard({
       };
    }, [userId]);
 
+   // "Emergency" alone does not say it is for a bill; what they tapped on "What happened?" does. Optional, as above.
+   const newest = loaded?.dossier?.loans?.find((l) => l.reason?.trim());
+   const vagueLoan = loaded?.userId === userId && newest && isVagueReason(newest.reason ?? '') ? newest.id : null;
+   const [happened, setHappened] = useState<{ loan: string; what: string | null } | null>(null);
+   useEffect(() => {
+      if (!vagueLoan) return undefined;
+      let live = true;
+      void settle(getLoanSickInfo(vagueLoan)).then((info) => {
+         if (live) setHappened({ loan: vagueLoan, what: info?.answers?.what_happened ?? null });
+      });
+      return () => {
+         live = false;
+      };
+   }, [vagueLoan]);
+   const whatHappened = vagueLoan && happened?.loan === vagueLoan ? happened.what : null;
+
    const card = useMemo(() => {
       if (!loaded) return null;
       // A surprise in one person's data must never take the call sheet or the user page down with it.
@@ -519,6 +537,7 @@ export default function BorrowerScorecard({
             income: card && card !== 'failed' ? card.income : null,
             evidenceRows: loaded.evidence?.rows ?? null,
             jobTimeOverride,
+            whatHappened,
             checks: papersAreTheirs(loaded, userId)
                ? { docs: loaded.docs, scans: loaded.evidence?.scans ?? null, now: Date.now() }
                : undefined
@@ -526,7 +545,7 @@ export default function BorrowerScorecard({
       } catch {
          return null;
       }
-   }, [loaded, card, jobTimeOverride, userId]);
+   }, [loaded, card, jobTimeOverride, whatHappened, userId]);
 
    // Save the numbers once they have been still for SAVE_DELAY_MS. Never for another person's reads, a failed read
    // or a card that failed; never the same row twice. A failed save is silent: the stored numbers stay as they were.
