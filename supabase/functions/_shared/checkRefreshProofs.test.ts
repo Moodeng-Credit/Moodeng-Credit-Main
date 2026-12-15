@@ -1,0 +1,18 @@
+// Made-up rows only.
+import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
+
+import { unreadLinks } from './checkRefresh.ts';
+
+const row = (id: string, files: unknown, ai_read: { at?: string } | null) => ({ id, user_id: 'u', files, submitted_at: '2026-12-10T10:00:00Z', ai_read });
+
+Deno.test('links to catch up: never read, or sent again since; not the ones without files', () => {
+   const rows = [
+      row('never', [{ path: 'a' }], null),
+      row('no files (papers came with the loan form)', [], null),
+      row('null files', null, null),
+      row('read', [{ path: 'a' }], { at: '2026-12-10T10:02:00Z' }),
+      row('sent again', [{ path: 'a' }], { at: '2026-12-09T10:02:00Z' }),
+      row('old read without a time', [{ path: 'a' }], {})
+   ];
+   assertEquals(unreadLinks(rows).map((r) => r.id), ['never', 'sent again']);
+});

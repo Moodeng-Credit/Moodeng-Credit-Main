@@ -4,7 +4,7 @@
 // Every locked PDF a borrower sends gets a row in public.locked_pdfs, wherever it came in. Three things then open it,
 // in this order, with nobody on the team typing anything:
 //   1. the provider's published rule from their own account (pdfUnlock.ts)
-//   2. a password they already sent us in the Messenger chat in the last days
+//   2. a password they already sent us in the Messenger chat in the last days, or told us on the call (the host's notes)
 //   3. a password they send in the chat later, asked or not (pdfPasswordReply.ts → {"pdf_password_user"})
 // Once open, a copy WITHOUT a password is saved next to the original (open_path), so the team opens it with one tap.
 // The original is never changed: the fake-document checks read its own details.
@@ -15,7 +15,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { readPdfInfo } from './incomeDocs.ts';
 import { passwordGuesses } from './lockedPdfAsk.ts';
 import type { LockedRow, PdfBucket, PdfSource } from './lockedPdfRows.ts';
-import { looksLikePasswordReply } from './pdfPasswordShape.ts';
+import { looksLikePasswordReply, passwordsIn } from './pdfPasswordShape.ts';
 import { loadPasswordAccount, opensWith, unlockLockedPdfs } from './pdfUnlock.ts';
 
 const DAY = 86_400_000;
@@ -106,9 +106,19 @@ export async function chatPasswords(svc: SupabaseClient, userId: string, now = D
    }
 }
 
+/** Passwords they told us on a call, from the host's notes (memory only). Never throws. */
+export async function callNotePasswords(svc: SupabaseClient, userId: string): Promise<string[]> {
+   try {
+      const { data } = await svc.from('call_screenings').select('notes').eq('user_id', userId).order('updated_at', { ascending: false }).limit(2);
+      return [...new Set(((data ?? []) as Array<{ notes: string | null }>).flatMap((r) => passwordsIn(r.notes)))].slice(0, 16);
+   } catch {
+      return [];
+   }
+}
+
 /**
  * A locked PDF about to be read: its open copy if there is one, else opened with the published rule, else with a
- * password they sent in the chat. Returns the pages without a password, or null (it is then remembered as waiting).
+ * password they sent in the chat or told us on the call. Returns the pages without a password, or null (it is then remembered as waiting).
  */
 export async function openedPdf(svc: SupabaseClient, f: LockedFile): Promise<Uint8Array | null> {
    try {
@@ -123,7 +133,7 @@ export async function openedPdf(svc: SupabaseClient, f: LockedFile): Promise<Uin
       let password: string | null = rule.passwords[f.path] ?? null;
       let how: OpenedHow | null = password ? 'standard' : null;
       if (!password) {
-         password = await firstThatOpens(f.bytes, await chatPasswords(svc, f.userId));
+         password = await firstThatOpens(f.bytes, [...(await chatPasswords(svc, f.userId)), ...(await callNotePasswords(svc, f.userId))]);
          if (password) how = 'chat';
       }
       return await noteLockedPdf(svc, f, password, how);

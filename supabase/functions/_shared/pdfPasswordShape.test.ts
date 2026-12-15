@@ -1,5 +1,5 @@
-import { assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
-import { looksLikePasswordReply, PASSWORD_HIDDEN } from './pdfPasswordShape.ts';
+import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
+import { deepWithoutPasswords, looksLikePasswordReply, PASSWORD_HIDDEN, passwordsIn, withoutPasswords } from './pdfPasswordShape.ts';
 
 // The SAME list is in supabase/tests/hide_pdf_passwords.test.sql (app_private.pdf_password_like): keep them equal.
 // Made-up examples only.
@@ -69,4 +69,104 @@ Deno.test('looksLikePasswordReply: the shared examples', () => {
 Deno.test('the placeholder itself never looks like a password (a second scrub changes nothing)', () => {
    assertEquals(looksLikePasswordReply(PASSWORD_HIDDEN), false);
    assertEquals(looksLikePasswordReply(`${PASSWORD_HIDDEN} It was for their locked PDF; we don’t keep it.`), false);
+});
+
+Deno.test('a password inside a longer note is hidden, and found to try on the file', () => {
+   for (const [text, hidden, found] of [
+      ['Password is JUAN1990', 'Password is 🔒 (hidden)', 'JUAN1990'],
+      ['password of payslip is cruz0412, works in Cebu', 'password of payslip is 🔒 (hidden), works in Cebu', 'cruz0412'],
+      ['Password:MARIA2001.', 'Password:🔒 (hidden).', 'MARIA2001'],
+      ['pass word: delacruz', 'pass word: 🔒 (hidden)', 'delacruz']
+   ]) {
+      assertEquals(withoutPasswords(text), hidden);
+      assert(passwordsIn(text).includes(found), text);
+   }
+});
+
+Deno.test('every way a host writes it down', () => {
+   for (const [text, found] of [
+      ['pw:JUAN1990', 'JUAN1990'],
+      ['pwd:juan1990', 'juan1990'],
+      ['passwd=abc12345', 'abc12345'],
+      ['password- JUAN1990', 'JUAN1990'],
+      ['password(JUAN1990)', 'JUAN1990'],
+      ['Password/JUAN1990', 'JUAN1990'],
+      ['**Password:** JUAN1990', 'JUAN1990'],
+      ['JUAN1990 is the password', 'JUAN1990'],
+      ['PDF opens with JUAN1990 (password)', 'JUAN1990'],
+      ['password niya delacruz', 'delacruz'],
+      ['PWD is JUAN1990, works at Acme', 'JUAN1990'],
+      ['Password for the payslip is delacruz. Paid on the 15th', 'delacruz'],
+      ['password: DELACRUZ 1234', 'DELACRUZ1234'],
+      ['Password is Juan@2020!', 'Juan@2020!'],
+      ['Nurse. Password is 01011990', '01011990'],
+      ['GCash PDF password: DE GUZMAN 4821. Nurse', 'DEGUZMAN4821'],
+      ['password: DELA CRUZ 1234', 'DELACRUZ1234'],
+      ['password DELA CRUZ 1234', 'DELACRUZ1234'],
+      ['Password is 104522', '104522'],
+      ['Password: 041290', '041290'],
+      ['passcode 482155', '482155'],
+      ['Passwordnya budi1990', 'budi1990'],
+      ['Kata sandinya adalah budi1990', 'budi1990'],
+      ['Kata sandi: rahasia', 'rahasia'],
+      ['passwords: REYES4821 and SANTOS1234', 'SANTOS1234'],
+      ['passwords: REYES4821, SANTOS1234', 'REYES4821'],
+      ['juan1990 ang password', 'juan1990'],
+      ['password: maria-1990', 'maria-1990']
+   ]) {
+      const out = withoutPasswords(text);
+      assert(out.includes('🔒 (hidden)') && !out.includes(found) && !/1234|4821|CRUZ|GUZMAN/.test(out), `${text} → ${out}`);
+      assert(passwordsIn(text).includes(found), `${text}: ${passwordsIn(text)}`);
+   }
+});
+
+Deno.test('what else the note says stays: pay, paydays, employer, people', () => {
+   for (const [text, want] of [
+      ['Password is JUAN1990. Salary: 25,000 net', 'Password is 🔒 (hidden). Salary: 25,000 net'],
+      ['Password: JUAN1990 Employer: Accenture Manila', 'Password: 🔒 (hidden) Employer: Accenture Manila'],
+      ['password is delacruz, salary is 25k monthly', 'password is 🔒 (hidden), salary is 25k monthly']
+   ])
+      assertEquals(withoutPasswords(text), want);
+});
+
+Deno.test('ordinary notes are not touched', () => {
+   for (const text of [
+      'GCash password needed. Paid every 15th and 30th.',
+      'Statement has a password. Salary ₱25k, paid 15th.',
+      'Password needed for the Nov2026 payslip, paid 15th, 25k',
+      'PDF is password protected. She is married: two kids',
+      'Mother is PWD, gets 1000/month',
+      'PWD ID is expired',
+      'Sandi is employed at SM',
+      'Did not pass the call. Employer: Jollibee',
+      'slip1.pdf password needed',
+      'PWD: mother',
+      'PWD: Maria Santos',
+      'PWD = disability, gets 1,000',
+      'PWD: pension 6000',
+      'Sandi: friend',
+      'Pass: Nurse at Makati Med',
+      'Boarding pass: Manila',
+      'password needed, pay 12k-15k',
+      'password needed, 20k-25k on the 15th-30th payday',
+      'password needed, 8am-5pm shift, Oct-Nov2026, 13th-month',
+      'password needed for payslip2, company is Web3Labs',
+      'password needed, juan1990@example.com',
+      '@juan1990 password needed',
+      'juan1990 password needed',
+      'password was changed',
+      'Password: requested',
+      'password is written on the payslip',
+      'password: nasa chat',
+      '🔒 Locked with a password: payslip-nov.pdf, bill.pdf.',
+      'Password of Acme 2026 payslip not given',
+      'password-protected, pw/pwd not sent',
+      'The statement is password protected',
+      'Password was wrong, ask again',
+      'Earns 15,000 a month, paid on the 15th',
+      'He passed the call. Works at Acme since 2019',
+      'Passport number on file'
+   ])
+      assertEquals([withoutPasswords(text), passwordsIn(text)], [text, []]);
+   assertEquals(deepWithoutPasswords({ a: ['Password is JUAN1990'], n: 5, z: null }), { a: ['Password is 🔒 (hidden)'], n: 5, z: null });
 });

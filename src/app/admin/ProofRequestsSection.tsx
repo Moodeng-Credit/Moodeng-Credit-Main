@@ -13,7 +13,7 @@ import {
 } from '@/app/admin/adminSupabase';
 import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
 import UserPicker from '@/app/admin/UserPicker';
-import { proofLink } from '@/lib/proofRequests';
+import { askAgainNote, proofLink } from '@/lib/proofRequests';
 
 // Admin → People → Proof requests: every link sent to a new applicant after their call. "To review"
 // shows what they answered and uploaded, item by item; "Looks good" closes it, "Ask again" opens the
@@ -112,6 +112,8 @@ function RequestCard({
          setBusy(false);
       }
    };
+   // What our checks say is still open, as the words to send them.
+   const suggested = askAgainNote(r.ai_read?.checks);
    const expired = r.status === 'open' && new Date(r.expires_at).getTime() < Date.now();
    const isNew = newSince !== undefined && r.submitted_at != null && Date.parse(r.submitted_at) > newSince;
    const seen = r.opened_at ? `👀 Opened ${bkk(r.opened_at)}` : '🙈 Not opened yet';
@@ -156,11 +158,11 @@ function RequestCard({
                      </p>
                      {r.ai_read.checks?.length ? (
                         <div className="mt-1.5 mb-2 rounded-lg bg-white/10 p-2">
-                           <p className="text-xs font-black text-white">Sums and payday, checked by our system</p>
+                           <p className="text-xs font-black text-white">Checked by our system</p>
                            <ul className="mt-1 space-y-1 text-sm text-[#e4dcf0]">
                               {r.ai_read.checks.map((c) => (
                                  <li key={c.text}>
-                                    {c.tone === 'good' ? '✅' : '⚠️'} {c.text}
+                                    {c.tone === 'good' ? '✅' : c.tone === 'note' ? 'ℹ️' : '⚠️'} {c.text}
                                  </li>
                               ))}
                            </ul>
@@ -238,9 +240,12 @@ function RequestCard({
                         maxLength={500}
                         onChange={(e) => setNote(e.target.value)}
                         placeholder="What's still missing? They see this, e.g. The payslip is cut off — please send the whole page with your name."
-                        rows={2}
+                        rows={note.length > 160 ? 7 : 2}
                         value={note}
                      />
+                     {suggested && note === suggested ? (
+                        <p className="text-sm text-[#a89bb8]">Written from the checks above. Change anything, then send.</p>
+                     ) : null}
                      <div className="flex gap-2">
                         <button
                            className="rounded-xl bg-amber-500 px-4 py-2 text-base font-black text-black disabled:opacity-50"
@@ -271,10 +276,13 @@ function RequestCard({
                      </button>
                      <button
                         className="rounded-xl bg-[#34234f] px-4 py-2 text-base font-black text-white"
-                        onClick={() => setAsking(true)}
+                        onClick={() => {
+                           setNote((n) => n || suggested);
+                           setAsking(true);
+                        }}
                         type="button"
                      >
-                        ↩️ Ask again
+                        ↩️ {suggested ? 'Ask for what’s missing' : 'Ask again'}
                      </button>
                   </div>
                )}

@@ -4,6 +4,7 @@ import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { loadIncomeDefinitions, withTeamIncomeDefinitions } from './incomeDefinitions.ts';
+import { deepWithoutPasswords } from './pdfPasswordShape.ts';
 
 // AI borrower review (George, 2026-12-01): one read per borrower of everything we know (income proof,
 // what they said, the tier they are in, every loan and how it was repaid), giving
@@ -220,7 +221,7 @@ export const reviewBorrower = async (
    const papers = await loadProofPapers(svc, userId);
    let review: BorrowerReview;
    try {
-      const raw = await askGemini(svc, reviewSystem(lessons, base, await definitions), papers.length ? { ...(input as object), proof_papers: papers } : input);
+      const raw = await askGemini(svc, reviewSystem(lessons, base, await definitions), deepWithoutPasswords(papers.length ? { ...(input as object), proof_papers: papers } : input));
       review = withProofWarnings(toReview(raw), papers);
    } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : 'ai_failed' };

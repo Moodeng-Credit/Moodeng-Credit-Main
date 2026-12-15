@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { missingItems, openProofLinkStatus, type ProofItem, proofLinkMessage } from '@/lib/proofRequests';
+import { askAgainNote, asksWhoseName, BILL_MINE, BILL_OTHER, missingItems, nameOnBill, openProofLinkStatus, type ProofItem, proofLinkMessage } from '@/lib/proofRequests';
 
 const items: ProofItem[] = [
    { id: 'visa', kind: 'proof', label: 'Visa' },
@@ -50,5 +50,37 @@ describe('open link status line', () => {
             opened_at: '2026-11-17T12:30:00Z'
          })
       ).toBe('Made Nov 17, 10:00 AM · sent on messenger, push · opened Nov 17, 7:30 PM · works until Dec 1, 10:00 AM');
+   });
+});
+
+describe('whose name is on a bill', () => {
+   const bill: ProofItem = { id: 'papers_bill', kind: 'proof', label: 'The bill' };
+   const one = { papers_bill: 1 };
+   it('a bill waits until they say whose name is on it', () => {
+      expect(missingItems([bill], {}, one)).toHaveLength(1);
+      expect(missingItems([bill], { papers_bill: { text: BILL_MINE } }, one)).toEqual([]);
+      expect(missingItems([bill], { papers_bill: { text: BILL_OTHER } }, one)).toHaveLength(1);
+      expect(missingItems([bill], { papers_bill: { text: `${BILL_OTHER}Maria Cruz, my mother` } }, one)).toEqual([]);
+   });
+   it('only bills and proofs of address ask', () => {
+      expect(asksWhoseName({ id: 'x', kind: 'proof', label: 'Proof of address' })).toBe(true);
+      for (const label of ['Hospital bills', 'Latest electric and water bills', 'Billing statement'])
+         expect(asksWhoseName({ id: 'x', kind: 'proof', label })).toBe(true);
+      expect(asksWhoseName({ id: 'x', kind: 'proof', label: 'Your latest payslip' })).toBe(false);
+      expect(asksWhoseName({ id: 'x', kind: 'question', label: 'Which bill is it?' })).toBe(false);
+   });
+   it('reads back what they typed, spaces and all', () => {
+      expect(nameOnBill(`${BILL_OTHER}Maria `)).toEqual({ whose: 'other', who: 'Maria ' });
+      expect(nameOnBill('an old note')).toEqual({ whose: null, who: '' });
+   });
+});
+
+describe('askAgainNote', () => {
+   it('one question stands alone, more are numbered, and it always fits', () => {
+      expect(askAgainNote([{ ask: 'Send A.' }, {}])).toBe('Send A.');
+      expect(askAgainNote([{ ask: 'Send A.' }, { ask: 'Who is B?' }, { ask: 'Send A.' }])).toBe('1. Send A.\n2. Who is B?');
+      expect(askAgainNote([{ ask: 'x'.repeat(300) }, { ask: 'y'.repeat(300) }]).length).toBeLessThanOrEqual(500);
+      expect(askAgainNote([{ ask: 'A?' }, { ask: 'y'.repeat(600) }, { ask: 'B?' }])).toBe('1. A?\n2. B?');
+      expect(askAgainNote(undefined)).toBe('');
    });
 });

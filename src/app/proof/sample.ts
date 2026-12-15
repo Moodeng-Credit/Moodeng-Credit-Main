@@ -61,7 +61,8 @@ export const PROOF_PAGE_PAPERS_READY_SAMPLE: ProofPagePreview = {
    picked: [
       { item: 'papers_payslips', name: 'payslip-nov-1-15.pdf' },
       { item: 'papers_bill', name: 'meralco-bill.jpg' }
-   ]
+   ],
+   request: { ...PROOF_PAGE_PAPERS_SAMPLE.request!, answers: { papers_bill: { text: 'Name on it: Maria Cruz, my mother' } } }
 };
 
 /** Their own link, signed in, with a request that waits and a locked PDF. */

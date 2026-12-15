@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 
 import { Check, FileText, ImagePlus, Loader2, Lock, MessageCircle, X } from 'lucide-react';
 import { useParams } from 'react-router-dom';
@@ -7,7 +7,7 @@ import { LockedPdfBox, useInfoNeeded } from '@/components/InfoNeeded';
 
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import type { InfoNeeded } from '@/lib/infoNeeded';
-import { missingItems, type ProofAnswers, type ProofItem } from '@/lib/proofRequests';
+import { asksWhoseName, BILL_MINE, BILL_OTHER, missingItems, nameOnBill, type ProofAnswers, type ProofItem } from '@/lib/proofRequests';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
@@ -67,6 +67,52 @@ const writeDraft = (token: string, answers: ProofAnswers | null) => {
 
 const fieldClass =
    'w-full rounded-[12px] border-2 border-[#e2dcee] bg-white px-3 py-2.5 text-[16px] text-[#3b2f4a] placeholder:text-[#b3a9c2] focus:border-[#7661f9] focus:outline-none dark:border-[#3a2d4f] dark:bg-[#1b1526] dark:text-[#f5f0ff]';
+
+/** Under a bill: is it their own name on it, and if not, whose? A bill in a parent's or landlord's name is fine. */
+function WhoseName({ text, onChange }: { text: string | undefined; onChange: (text: string) => void }) {
+   const inputId = useId();
+   const { whose, who } = nameOnBill(text);
+   const choice = (picked: boolean) =>
+      `min-h-[48px] flex-1 rounded-[14px] border-2 px-3 text-[16px] font-bold ${
+         picked
+            ? 'border-[#6b55f7] bg-[#f3ecff] text-[#6b55f7] dark:bg-[#2a2140] dark:text-[#b4a6ff]'
+            : 'border-[#e2dcee] bg-white text-[#594d65] dark:border-[#3a2d4f] dark:bg-transparent dark:text-[#d9cfe8]'
+      }`;
+   return (
+      <div className="flex flex-col gap-2.5">
+         <p className="text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">Is your name on it?</p>
+         <div className="flex gap-2">
+            <button aria-pressed={whose === 'mine'} className={choice(whose === 'mine')} onClick={() => onChange(BILL_MINE)} type="button">
+               Yes
+            </button>
+            <button
+               aria-pressed={whose === 'other'}
+               className={choice(whose === 'other')}
+               onClick={() => onChange(`${BILL_OTHER}${who}`)}
+               type="button"
+            >
+               No
+            </button>
+         </div>
+         {whose === 'other' ? (
+            <>
+               <label className="text-[15px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]" htmlFor={inputId}>
+                  Whose name, and how are you related?
+               </label>
+               <input
+                  className={fieldClass}
+                  id={inputId}
+                  maxLength={200}
+                  onChange={(e) => onChange(`${BILL_OTHER}${e.target.value}`)}
+                  placeholder="Maria Cruz, my mother"
+                  value={who}
+               />
+               <p className="text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">That’s okay. Family or landlord is fine.</p>
+            </>
+         ) : null}
+      </div>
+   );
+}
 
 export default function ProofRequestPage({ preview }: { preview?: ProofPagePreview } = {}) {
    const { token = '' } = useParams();
@@ -287,7 +333,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                         </ul>
                      ) : null}
                      {request.ask_again ? (
-                        <div className="rounded-[16px] bg-[#fff6e5] px-4 py-3 text-[15px] leading-[21px] text-[#6a4a12] dark:bg-[#33270f] dark:text-[#f3d9a4]">
+                        <div className="whitespace-pre-line rounded-[16px] bg-[#fff6e5] px-4 py-3 text-[15px] leading-[21px] text-[#6a4a12] dark:bg-[#33270f] dark:text-[#f3d9a4]">
                            <b>We still need:</b> {request.ask_again}
                         </div>
                      ) : request.message ? (
@@ -358,7 +404,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                  />
                                  <button
                                     className="self-start text-[14px] font-semibold text-[#6b55f7] underline dark:text-[#b4a6ff]"
-                                    onClick={() => setAnswer(item.id, { missing: false })}
+                                    // A bill's answer is whose name is on it, never a reason (and the other way round).
+                                    onClick={() => setAnswer(item.id, asksWhoseName(item) ? { missing: false, text: '' } : { missing: false })}
                                     type="button"
                                  >
                                     I can send it after all
@@ -419,18 +466,24 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                        />
                                     </label>
                                  ) : null}
-                                 <input
-                                    aria-label={`Anything to add about ${item.label}`}
-                                    className={fieldClass}
-                                    maxLength={1000}
-                                    onChange={(e) => setAnswer(item.id, { text: e.target.value })}
-                                    placeholder="Anything to add? (optional)"
-                                    value={a.text ?? ''}
-                                 />
+                                 {asksWhoseName(item) ? (
+                                    mine.length || earlier ? (
+                                       <WhoseName onChange={(text) => setAnswer(item.id, { text })} text={a.text} />
+                                    ) : null
+                                 ) : (
+                                    <input
+                                       aria-label={`Anything to add about ${item.label}`}
+                                       className={fieldClass}
+                                       maxLength={1000}
+                                       onChange={(e) => setAnswer(item.id, { text: e.target.value })}
+                                       placeholder="Anything to add? (optional)"
+                                       value={a.text ?? ''}
+                                    />
+                                 )}
                                  {mine.length || earlier ? null : (
                                     <button
                                        className="self-start text-[14px] font-semibold text-[#7b6b8c] underline dark:text-[#b9abcc]"
-                                       onClick={() => setAnswer(item.id, { missing: true })}
+                                       onClick={() => setAnswer(item.id, asksWhoseName(item) ? { missing: true, text: '' } : { missing: true })}
                                        type="button"
                                     >
                                        I don’t have this
@@ -444,7 +497,9 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                     ? 'Please answer this one.'
                                     : a.missing
                                       ? 'Please tell us why.'
-                                      : 'Add a photo or PDF, or tap “I don’t have this”.'}
+                                      : fileCounts[item.id] > 0
+                                        ? 'Tell us whose name is on it.'
+                                        : 'Add a photo or PDF, or tap “I don’t have this”.'}
                               </p>
                            ) : null}
                         </section>

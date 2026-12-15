@@ -9,10 +9,11 @@ import { incomeViewOf } from '@/app/admin/scorecard/scorecardModel';
 import { sharedIncomeDocs } from '@/app/admin/sharedLoads';
 import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
 import { type EvidenceStatement, withReads } from '@/app/admin/user/evidenceInput';
-import { withPayrollLanding, withProfileBand } from '@/app/admin/user/proofOfIncome/landedPay';
+import { withPayrollLanding, withPayslipLanding, withProfileBand } from '@/app/admin/user/proofOfIncome/landedPay';
 import { IncomePictures, OtherMessengerSection } from '@/app/admin/user/proofOfIncome/MessengerPictures';
 import { DocCard, StatementCard } from '@/app/admin/user/proofOfIncome/ProofCard';
 import {
+   landedPays,
    landsDays,
    type MessengerFile,
    metricsById,
@@ -125,6 +126,7 @@ export function ProofOfIncomeView({ view, evidenceError, docs, docsError, dossie
    const statementCards = useMemo(() => readStatements(statements).map(statementCard), [statements]);
    const asks = view ? missingAsks(view.parts, view.strength, { landsDays: landsDays(dossierDocs, read) }) : null;
    const cards = useMemo(() => proofCards(docs ?? []), [docs]);
+   const landed = useMemo(() => landedPays(docs ?? []), [docs]);
    const metrics = useMemo(() => metricsById(docs ?? [], dossierDocs), [docs, dossierDocs]);
    // Sends and statements together, newest first.
    const items = [
@@ -180,6 +182,8 @@ export function ProofOfIncomeView({ view, evidenceError, docs, docsError, dossie
                   <DocCard
                      key={item.card.doc.id}
                      again={item.card.again}
+                     all={docs ?? []}
+                     landed={landed}
                      doc={item.card.doc}
                      loans={loans}
                      metrics={metrics.get(item.card.doc.id) ?? null}
@@ -260,7 +264,7 @@ export default function ProofOfIncomeSection({
    );
    // The profile's income band, and a deposit named payroll on a history too short for a repeating one (landedPay.ts).
    const fullView = useMemo(
-      () => (view ? withPayrollLanding(withProfileBand(view, dossier.user.monthly_income), docs ?? []) : null),
+      () => (view ? withPayslipLanding(withPayrollLanding(withProfileBand(view, dossier.user.monthly_income), docs ?? []), docs ?? []) : null),
       [view, docs, dossier.user.monthly_income]
    );
    const messenger = useMemo(

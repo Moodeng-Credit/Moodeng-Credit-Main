@@ -3622,7 +3622,7 @@ export interface AdminProofRequest {
       worry: 'none' | 'some' | 'serious';
       at?: string;
       /** The sums and the payday match, worked out by code (edge proofChecks.ts), not by the AI. */
-      checks?: Array<{ tone: 'good' | 'warn'; text: string }>;
+      checks?: Array<{ tone: 'good' | 'warn' | 'note'; text: string; ask?: string }>;
    } | null;
    user: { id: string; username: string | null; display_name: string | null } | null;
 }
