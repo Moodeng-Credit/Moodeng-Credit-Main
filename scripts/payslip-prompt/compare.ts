@@ -5,8 +5,10 @@
 //   deno run -A --no-lock --no-check --node-modules-dir=none scripts/payslip-prompt/compare.ts /tmp/slips --dry          (what would run; no AI call)
 //   DEEPSEEK_API_KEY=… deno run -A --no-lock --no-check --node-modules-dir=none scripts/payslip-prompt/compare.ts /tmp/slips --runs 3
 //
-//   --old <ref>   the code to compare with (default origin/staging; after the merge, name the commit before it)
-//   --runs <n>    reads per file and prompt (default 3: the AI does not answer the same every time)
+//   --old <ref>     the code to compare with (default 1bf48e835: staging just before this change)
+//   --runs <n>      reads per file and prompt (default 3: the AI does not answer the same every time)
+//   --definitions   with the income definitions at the end of both prompts, as live reads have them while the
+//                   setting income_definitions is on
 // A folder without expected.json works too (your own files): the two reads are printed side by side, nothing is judged.
 // It only reads: the files go to the reader's AI (DeepSeek), as a real upload does. Nothing is saved anywhere, and it
 // drops the Supabase keys from its own environment first, so the AI-cost log cannot write either.
@@ -19,9 +21,10 @@ const flag = (name: string, fallback: string) => {
    const i = args.indexOf(name);
    return i < 0 ? fallback : (args.splice(i, 2)[1] ?? fallback);
 };
-const ref = flag('--old', 'origin/staging');
+const ref = flag('--old', '1bf48e835');
 const runs = Math.max(1, Number(flag('--runs', '3')) || 3);
 const dry = args.includes('--dry');
+const definitions = args.includes('--definitions');
 const folder = args.find((a) => !a.startsWith('--'));
 if (!folder) throw new Error('Say which folder of files to read.');
 const key = Deno.env.get('DEEPSEEK_API_KEY') ?? '';
@@ -137,7 +140,8 @@ try {
                   [{ name: f, mime: MIME[extname(f).toLowerCase()], bytes: new Uint8Array(bytes) }],
                   {
                      note: c.docs.PAYSLIP_LIST_NOTE,
-                     scan: true
+                     scan: true,
+                  ...(definitions ? { definitions: true } : {})
                   }
                );
                got[side].push(facts(c, out));

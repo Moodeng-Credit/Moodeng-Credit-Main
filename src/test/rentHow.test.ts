@@ -229,7 +229,8 @@ const TODAY: CheckinAnswers = {
 
 describe('on "Your money now"', () => {
    it('an answer saved in today’s shape is still whole: every part is kept as it was', () => {
-      const { payback: _p, backup: _b, ...kept } = TODAY;
+      // (How they'll repay and their backup plan are asked again each time, as today.)
+      const kept = Object.fromEntries(Object.entries(TODAY).filter(([k]) => k !== 'payback' && k !== 'backup'));
       expect(knownCheckin(JSON.parse(JSON.stringify(TODAY)))).toMatchObject(kept);
    });
    const toHome = async () => {
