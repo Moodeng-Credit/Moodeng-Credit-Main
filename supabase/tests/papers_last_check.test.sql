@@ -206,6 +206,7 @@ select pg_temp.try($q$insert into public.evidence_card_attempts (user_id, card, 
 select pg_temp.ask_loan(1, 120, 'pay my rent') as h \gset
 select pg_temp.check('2 the request waits for a person, the borrower is not messaged', :'h' = 'awaiting_proof' and (pg_temp.link(1)).status = 'submitted' and pg_temp.items(1) = 'papers_bill' and pg_temp.msgs() = 0,
   :'h' || ' ' || pg_temp.items(1) || ' ' || pg_temp.msgs());
+select pg_temp.check('2 ...the team can open the file from that link', (pg_temp.link(1)).papers @> '[{"id":"papers_bill","file":"x/evidence/bill-1.jpg"}]', (pg_temp.link(1)).papers::text);
 select pg_temp.as_user(9);
 select public.review_proof_request((pg_temp.link(1)).id, 'ok');
 select pg_temp.check('2 ...a person says it looks good: free, and stays free', pg_temp.held(120) = 'free');
