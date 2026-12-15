@@ -4,7 +4,6 @@ import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { loadIncomeDefinitions, withTeamIncomeDefinitions } from './incomeDefinitions.ts';
-import { freshReviewInput } from './savedDocMath.ts';
 
 // AI borrower review (George, 2026-12-01): one read per borrower of everything we know (income proof,
 // what they said, the tier they are in, every loan and how it was repaid), giving
@@ -170,7 +169,13 @@ export const reviewBorrower = async (
    if (error) return { ok: false, error: error.message };
    if (!stored) return { ok: false, error: 'not_found' };
    // Documents keep the flags they were graded with: their sums are checked again with today's rules (savedDocMath.ts).
-   const input = await freshReviewInput(svc, userId, stored);
+   // Loaded only here: it brings the whole document reader, which admin-fund-loan must not need to send a loan.
+   const input = await import('./savedDocMath.ts')
+      .then((m) => m.freshReviewInput(svc, userId, stored))
+      .catch((err) => {
+         console.warn('saved documents not checked again', err instanceof Error ? err.message : err);
+         return stored;
+      });
    const lessons = opts.lessons ?? (await liveLessons(svc));
    const base = opts.baseRate !== undefined ? opts.baseRate : await loadBaseRate(svc);
    let review: BorrowerReview;
