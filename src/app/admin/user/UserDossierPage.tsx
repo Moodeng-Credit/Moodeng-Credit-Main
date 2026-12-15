@@ -15,6 +15,7 @@ import ProofHistory from '@/app/admin/ProofHistory';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
 import { JOB_TIME_LABEL, jobTimeBand } from '@/app/admin/scorecard/scorecardModel';
 import TruthFunnel from '@/app/admin/TruthFunnel';
+import VideoAnswersBlock from '@/app/admin/VideoAnswersBlock';
 import { claimedIncome } from '@/app/admin/truthFunnelModel';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
 import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
@@ -1393,6 +1394,7 @@ function DossierBody({ userId }: { userId: string }) {
          {stats.count ? <RepaymentCalendar loans={d.loans} paydayDays={u.payday_days} /> : null}
          <div className="mx-auto w-full max-w-2xl space-y-5">
             <BorrowerScorecard dossier={d} evidenceLoad={evidenceLoad} userId={userId} />
+            <VideoAnswersBlock userId={userId} />
             <TruthFunnel dossier={d} userId={userId} />
          </div>
          <EvidenceSection dossier={d} evidenceLoad={evidenceLoad} userId={userId} />

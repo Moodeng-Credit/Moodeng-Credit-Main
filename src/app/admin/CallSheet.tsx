@@ -33,6 +33,7 @@ import IndonesiaContactCard from '@/app/admin/IndonesiaContactCard';
 import CallFollowupsPanel from '@/app/admin/CallFollowupsPanel';
 import CallSentBack from '@/app/admin/CallSentBack';
 import TruthFunnel from '@/app/admin/TruthFunnel';
+import VideoAnswersBlock from '@/app/admin/VideoAnswersBlock';
 import ProofHistory from '@/app/admin/ProofHistory';
 import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
@@ -886,6 +887,8 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                      jobTimeOverride={profile ? (answers.jobTime ?? null) : undefined}
                      userId={row.userId}
                   />
+                  {/* Three surprise questions about their own papers, answered on camera before the call. */}
+                  <VideoAnswersBlock userId={row.userId} />
                   {/* What they told us vs each check of it, down to paying back. */}
                   <TruthFunnel userId={row.userId} />
                   {/* What they sent since the call (asked-for proof + proof of income), open on top. */}

@@ -142,6 +142,7 @@ import CreditLineLenderPage from '@/views/creditline/CreditLineLenderPage';
 import RepaidCreditLinePage from '@/views/creditline/RepaidCreditLinePage';
 import DashboardV2 from '@/views/dashboard-v2/DashboardV2';
 import DashboardV2Milestones from '@/views/dashboard-v2/DashboardV2Milestones';
+import VideoAnswersPreview from '@/views/dashboard-v2/VideoAnswersPreview';
 import { DashboardV2InviteLanding } from '@/views/dashboard-v2/DashboardV2Rewards';
 import IncomeAskPreview from '@/views/dashboard-v2/IncomeAskPreview';
 import InfoNeededPreview from '@/views/dashboard-v2/InfoNeededPreview';
@@ -555,6 +556,7 @@ export default function App() {
             {import.meta.env.DEV ? <Route path="/loan-request-preview" element={<LoanRequestPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/whatsapp-reminders-preview" element={<WhatsAppRemindersPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/next-loan-preview" element={<NextLoanPreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/video-answers-preview" element={<VideoAnswersPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/income-ask-preview" element={<IncomeAskPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/info-needed-preview" element={<InfoNeededPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/papers-step-preview" element={<PapersStepPreview />} /> : null}
