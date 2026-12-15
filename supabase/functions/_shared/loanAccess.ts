@@ -590,7 +590,9 @@ export const approvalGateClosed = async (svc: SupabaseClient): Promise<boolean> 
 /** "your first loan" → "your first $10 loan" (their own amount), for the approved message. */
 export const withFirstLoanAmount = (body: string, usd: number) => body.replace('your first loan', () => `your first $${usd} loan`);
 
-export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow, requestedKind: BorrowerMessageKind) => {
+/** Tells the borrower; answers the channels that took it (push, Messenger, Telegram, email). */
+export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow, requestedKind: BorrowerMessageKind): Promise<{ ways: string[] }> => {
+   const ways: string[] = [];
    const idTrack = await isIdTrackUser(svc, borrower.id);
    // The other-lenders list is Philippine apps: Indonesia-track people keep the plain closed message.
    const kind: BorrowerMessageKind = requestedKind === 'rejected_pre_call' && idTrack ? 'rejected' : requestedKind;
@@ -609,6 +611,7 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
    if (preKycMsg && PRE_KYC_EMAIL.has(kind) && borrower.email) {
       try {
          await sendEmail(borrower.email, msg.title, `${msg.body}\n\n${msg.url}`);
+         ways.push('email');
       } catch (err) {
          console.error('loanAccess: email failed for', borrower.id, err instanceof Error ? err.message : err);
       }
@@ -622,7 +625,8 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
          tag: 'loan-access',
          requireInteraction: kind === 'approved'
       });
-      await sendPushToUser(svc, borrower.id, buildPayload, { urgency: 'high' });
+      const pushed = await sendPushToUser(svc, borrower.id, buildPayload, { urgency: 'high' });
+      if ((pushed as { sent?: number } | undefined)?.sent) ways.push('push');
    } catch (err) {
       console.error('loanAccess: push failed for', borrower.id, err instanceof Error ? err.message : err);
    }
@@ -632,6 +636,7 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
       text: `${msg.title}\n${msg.body}`,
       ...(noButton ? {} : { card: { title: '👉 Next step', button: { title: ctaLabel(msg, kind), url: msg.url } } })
    });
+   if (messenger.ok) ways.push('Messenger');
    if (!messenger.ok && messenger.reason !== 'no_contact') console.log('loanAccess: messenger skipped for', borrower.id, messenger.reason);
    // Approved but Messenger couldn't tell them (outside its 24h window): the WhatsApp template.
    if (kind === 'approved' && !messenger.ok && borrower.whatsapp_contact_id && borrower.notif_whatsapp !== false) {
@@ -689,10 +694,12 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
                ]
             ]
          });
+         ways.push('Telegram');
       } catch (err) {
          console.error('loanAccess: telegram failed for', borrower.id, err instanceof Error ? err.message : err);
       }
    }
+   return { ways };
 };
 
 // ---- Decide (admin Approve / Reject) ----------------------------------------------------------
@@ -897,7 +904,7 @@ export const rejectUser = async (
    // flipped: the database already set them to rejected, in the same transaction as its own checks
    // (signup_no_papers_reject); only what follows a reject happens here: cards, call, message, Discord.
    opts: { strikeReason?: StrikeReason | null; flipped?: boolean } = {}
-): Promise<{ ok: boolean; summary: string }> => {
+): Promise<{ ok: boolean; summary: string; ways?: string[] }> => {
    if (opts.flipped) {
       const { data: flipped, error: flippedError } = await svc
          .from('users')
@@ -954,7 +961,7 @@ const afterReject = async (
    borrower: BorrowerRow,
    decidedBy: string,
    opts: { strikeReason?: StrikeReason | null }
-): Promise<{ ok: boolean; summary: string }> => {
+): Promise<{ ok: boolean; summary: string; ways: string[] }> => {
    await stampDecisionCards(
       svc,
       'loan_access',
@@ -972,10 +979,10 @@ const afterReject = async (
       callNote = '\n⚠️ Their booked call was NOT cancelled — cancel it on Cal.com.';
    }
    const preCall = await isBeforeAnyCall(svc, borrower as BorrowerRow);
-   await notifyBorrower(svc, borrower as BorrowerRow, rejectMessage(preCall, opts.strikeReason));
+   const told = await notifyBorrower(svc, borrower as BorrowerRow, rejectMessage(preCall, opts.strikeReason));
    const summary = `🚫 Rejected${opts.strikeReason ? ' automatically' : ''} ${who(borrower as BorrowerRow)} — by ${decidedBy}${callNote}`;
    await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
-   return { ok: true, summary };
+   return { ok: true, summary, ways: told.ways };
 };
 
 /**

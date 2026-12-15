@@ -1,7 +1,8 @@
 -- Tests for 20261215260000_signup_no_papers.sql (and the "does not ask again" part of 20261215205000_returning_card.sql).
 -- Run on a throwaway local Postgres, in this order:
 --   1. this file (the stand-ins, the \else block);
---   2. 20261215205000_returning_card.sql, then 20261215260000_signup_no_papers.sql twice (it must be safe to re-run);
+--   2. 20261215205000_returning_card.sql, then 20261215260000_signup_no_papers.sql and 20261215280000_signup_no_papers_fixes.sql,
+--      each twice (they must be safe to re-run);
 --   3. this file with -v run_tests=1.
 -- Made-up people only.
 
@@ -76,7 +77,7 @@ end $$;
 select pg_temp.reset();
 select pg_temp.due(1);
 select pg_temp.check('switch off: nobody is due, nothing is claimed, the turn-down says off',
-  pg_temp.verdict(1) = 'skip:switch_off' and pg_temp.sweep(false) = '{"on": false, "items": [], "rejects": []}'::jsonb
+  pg_temp.verdict(1) = 'skip:switch_off' and pg_temp.sweep(false) = '{"on": false, "items": [], "rejects": [], "check_whatsapp": []}'::jsonb
   and public.signup_no_papers_reject(pg_temp.u(1)) = 'off' and pg_temp.status(1) = 'none'
   and (select count(*) from public.signup_no_papers_steps) = 2);
 update public.telegram_bot_settings set value = '{"on": true, "remind_days": [2, 5], "reject_days": 7, "on_since": "2020-01-01T00:00:00Z"}' where key = 'signup_no_papers';
@@ -107,7 +108,7 @@ select pg_temp.check('due: the sweep lists them for the turn-down', pg_temp.verd
 select public.signup_no_papers_reject(pg_temp.u(1)) as r \gset
 select pg_temp.check('...and the turn-down goes through: rejected, reason no_papers, recorded',
   :'r' = 'rejected' and pg_temp.status(1) = 'rejected:no_papers'
-  and (select count(*) from public.signup_no_papers_steps where step = 'reject' and result = 'rejected') = 1);
+  and (select count(*) from public.signup_no_papers_steps where step = 'reject' and result = 'flipped') = 1);
 select pg_temp.check('...never twice', public.signup_no_papers_reject(pg_temp.u(1)) = 'decided' and pg_temp.verdict(1) = 'skip:decided');
 
 -- 3) Papers, from anywhere, readable or not: never turned down ----------------------------------------------------------
@@ -152,7 +153,7 @@ insert into public.messenger_inbound (mid, psid, created_at) values ('mid-000003
 insert into public.messenger_meta_links (user_id, meta_psid) values (pg_temp.u(3), '99999');
 insert into public.linked_account_alerts (user_id, team_cleared_at) values (pg_temp.u(4), now() - interval '1 day');
 select pg_temp.check('wrote to us yesterday (Messenger): not turned down, the old reminders no longer count',
-  pg_temp.verdict(1) = 'wait:not_yet' and public.signup_no_papers_reject(pg_temp.u(1)) = 'not_yet' and pg_temp.status(1) = 'none');
+  pg_temp.verdict(1) = 'wait:not_yet' and public.signup_no_papers_reject(pg_temp.u(1)) = 'not_yet' and pg_temp.status(1) like 'none%');
 select pg_temp.check('answered a question yesterday: not turned down', pg_temp.verdict(2) = 'wait:not_yet');
 select pg_temp.check('wrote through our own Messenger app yesterday: not turned down', pg_temp.verdict(3) = 'wait:not_yet');
 select pg_temp.check('the team''s /reopen yesterday: not turned down', pg_temp.verdict(4) = 'wait:not_yet');
@@ -338,6 +339,157 @@ select pg_temp.check('...and the loan form does not ask again', public.loan_chec
 select set_config('request.jwt.claim.sub', '', false);
 select pg_temp.check('signed out: no card', public.home_checkin_card() = '{"show": false}'::jsonb);
 
+
+-- ══ Fixes after review (20261215280000) ═══════════════════════════════════════════════════════════════════════
+-- R1) A warning only counts while they stayed eligible without a break.
+select pg_temp.reset();
+select pg_temp.on_since('60 days');
+select pg_temp.due(n) from generate_series(1, 11) n;
+select public.signup_no_papers_reject(pg_temp.u(n)) from generate_series(1, 10) n;
+update public.signup_no_papers_steps set claimed_at = now() - interval '31 days' where step = 'reject';
+-- "For now" ran out: the retry job puts them back to none (nothing else written).
+update public.users set loan_access_status = 'none' where id in (select pg_temp.u(n) from generate_series(1, 10) n);
+update public.users set created_at = now() - interval '400 days' where id = pg_temp.u(11);
+select pg_temp.check('R1 turned down by this rule, back to none: a fresh clock, not turned down again',
+  pg_temp.verdict(1) = 'wait:not_yet' and public.signup_no_papers_reject(pg_temp.u(1)) = 'not_yet' and pg_temp.status(1) like 'none%');
+select pg_temp.check('R1 ...and they never fill the 10-a-run list: the one really due is listed',
+  pg_temp.rejects(pg_temp.sweep(true)) = '11' and pg_temp.verdict(11) = 'reject');
+update public.signup_no_papers_restarts set restart_at = now() - interval '3 days' where user_id = pg_temp.u(1);
+select pg_temp.sweep(false) as r1 \gset
+select pg_temp.check('R1 ...two days on, a fresh day 2 reminder (no unique-key clash)',
+  pg_temp.items(:'r1'::jsonb) like '%01:day2%');
+
+select pg_temp.reset();
+select pg_temp.on_since('60 days');
+select pg_temp.person(5, '60 days');
+select pg_temp.reminded(5, '36 days');
+update public.users set loan_access_status = 'rejected', loan_access_reject_reason = null where id = pg_temp.u(5);
+update public.users set loan_access_status = 'none' where id = pg_temp.u(5);
+select pg_temp.check('R1 the team turned them down, "For now" ran out: the old day 5 no longer counts',
+  pg_temp.verdict(5) = 'wait:not_yet' and public.signup_no_papers_reject(pg_temp.u(5)) = 'not_yet' and pg_temp.status(5) = 'none');
+select pg_temp.check('R1 ...and the old reminders are void', (select count(*) from public.signup_no_papers_steps where user_id = pg_temp.u(5) and voided_at is null) = 0);
+
+select pg_temp.reset();
+select pg_temp.on_since('20 days');
+select pg_temp.due(3);
+select pg_temp.check('R1 before a pause: due', pg_temp.verdict(3) = 'reject');
+update public.telegram_bot_settings set value = (value::jsonb || jsonb_build_object('paused_until', now() + interval '3 days'))::text where key = 'signup_no_papers';
+select pg_temp.check('R1 paused: nobody', pg_temp.verdict(3) = 'skip:new_users_paused');
+update public.telegram_bot_settings set value = (value::jsonb - 'paused_until')::text where key = 'signup_no_papers';
+select pg_temp.check('R1 pause removed early: the clock restarts, not turned down',
+  pg_temp.verdict(3) = 'wait:not_yet' and public.signup_no_papers_reject(pg_temp.u(3)) = 'not_yet');
+update public.telegram_bot_settings set value = (value::jsonb || '{"pause_changed_at": "2020-01-01T00:00:00Z"}')::text where key = 'signup_no_papers';
+select pg_temp.check('R1 a typed pause_changed_at is never kept',
+  (select (value::jsonb->>'pause_changed_at')::timestamptz > now() - interval '1 minute' from public.telegram_bot_settings where key = 'signup_no_papers'));
+
+select pg_temp.reset();
+select pg_temp.on_since('30 days');
+select pg_temp.person(6, '30 days');
+select pg_temp.reminded(6, '9 days');
+insert into public.call_events (user_id, kind, recorded_at, call_at) values (pg_temp.u(6), 'booked', now() - interval '8 days', now() - interval '7 days 1 hour');
+update public.users set video_call_starts_at = now() - interval '7 days 1 hour' where id = pg_temp.u(6);
+select pg_temp.check('R1 7 days after a booked call: a fresh cycle, not turned down',
+  pg_temp.verdict(6) = 'day2' and public.signup_no_papers_reject(pg_temp.u(6)) = 'day2');
+
+-- A skip with no time of its own (our read failed for a while): the run voids the cycle.
+select pg_temp.reset();
+select pg_temp.on_since('20 days');
+select pg_temp.due(7); select pg_temp.due(8);
+update public.pre_screenings set status = 'failed' where user_id in (pg_temp.u(7), pg_temp.u(8));
+select pg_temp.daytime(false);
+select pg_temp.sweep(false) as night \gset
+select pg_temp.daytime(true);
+update public.pre_screenings set status = 'open' where user_id in (pg_temp.u(7), pg_temp.u(8));
+select pg_temp.check('R1 a break seen by a run (even at night) voids the cycle: not turned down after',
+  (:'night'::jsonb ->> 'restarted')::int = 2 and pg_temp.verdict(7) = 'wait:not_yet' and public.signup_no_papers_reject(pg_temp.u(8)) = 'not_yet');
+select pg_temp.check('R1 ...why is saved', (select why from public.signup_no_papers_restarts where user_id = pg_temp.u(7)) = 'skip:waiting_on_team');
+
+select pg_temp.reset();
+select pg_temp.on_since('20 days');
+select pg_temp.due(9);
+update public.signup_no_papers_steps set deadline = (now() at time zone 'Asia/Manila')::date - 4 where user_id = pg_temp.u(9) and step = 'day5';
+select pg_temp.check('R1 backstop: a day 5 deadline 4 days gone does not count', pg_temp.verdict(9) = 'wait:stale_warning'
+  and public.signup_no_papers_reject(pg_temp.u(9)) = 'stale_warning');
+select pg_temp.sweep(false);
+select pg_temp.check('R1 ...the run starts the cycle again', pg_temp.verdict(9) = 'wait:not_yet'
+  and (select why from public.signup_no_papers_restarts where user_id = pg_temp.u(9)) = 'stale_warning');
+
+select pg_temp.reset();
+select pg_temp.person(10);
+alter table public.signup_no_papers_restarts rename to signup_no_papers_restarts_gone;
+update public.users set loan_access_status = 'approved' where id = pg_temp.u(10);
+alter table public.signup_no_papers_restarts_gone rename to signup_no_papers_restarts;
+select pg_temp.check('R1 the status trigger never fails the user''s own update', pg_temp.status(10) = 'approved');
+
+-- R2) A COE (or any file) in the pre-screening folder counts; answer clips and photos do not.
+select pg_temp.reset();
+select pg_temp.on_since('20 days');
+select pg_temp.due(n) from generate_series(1, 7) n;
+update public.pre_screenings set draft_answers = '{"coe": {"q": "coe", "doc": "tok1/coe-1111.pdf"}}' where user_id = pg_temp.u(1);
+update public.pre_screenings set answers = '[{"q": "coe", "doc": "tok2/coe-2222.pdf"}]' where user_id = pg_temp.u(2);
+insert into storage.objects (bucket_id, name) values ('pre-screenings', 'tok3/coe-3333.jpg');
+insert into storage.objects (bucket_id, name) values ('pre-screenings', 'tok4/work_q1-aaaa.webm'), ('pre-screenings', 'tok4/work_q1-aaaa.wav'),
+  ('pre-screenings', 'tok4/interview-job-bbbb.mp4'), ('pre-screenings', 'tok4/selfie-cccc.jpg');
+update public.pre_screenings set draft_answers = '{"selfie": {"q": "selfie", "photo": "tok4/selfie-cccc.jpg"}}' where user_id = pg_temp.u(4);
+insert into storage.objects (bucket_id, name) values ('pre-screenings', 'tok5/job_photo1-dddd.jpg');
+update public.pre_screenings set followup_answers = '[{"q": "f1", "doc": "tok6/f1-eeee.pdf"}]' where user_id = pg_temp.u(6);
+insert into storage.objects (bucket_id, name) values ('pre-screenings', 'tok70/coe-ffff.pdf');
+select pg_temp.check('R2 a draft COE answer counts', pg_temp.verdict(1) = 'skip:sent_papers' and public.signup_no_papers_reject(pg_temp.u(1)) = 'sent_papers');
+select pg_temp.check('R2 a sent COE answer counts', pg_temp.verdict(2) = 'skip:sent_papers');
+select pg_temp.check('R2 a COE file alone in the folder counts', pg_temp.verdict(3) = 'skip:sent_papers');
+select pg_temp.check('R2 answer video, audio, interview clip and a saved selfie do not', pg_temp.verdict(4) = 'reject');
+select pg_temp.check('R2 a photo not saved as an answer counts (safe side)', pg_temp.verdict(5) = 'skip:sent_papers');
+select pg_temp.check('R2 a document follow-up answer counts', pg_temp.verdict(6) = 'skip:sent_papers');
+select pg_temp.check('R2 another token''s folder (tok70 vs tok7) is not theirs', pg_temp.verdict(7) = 'reject');
+
+-- R4) The turn-down is told once: flipped → telling (one claim) → told.
+select pg_temp.reset();
+select pg_temp.on_since('20 days');
+select pg_temp.due(1); select pg_temp.due(2);
+select public.signup_no_papers_reject(pg_temp.u(1)), public.signup_no_papers_reject(pg_temp.u(2));
+select pg_temp.check('R4 saved as flipped', (select count(*) from public.signup_no_papers_steps where step = 'reject' and result = 'flipped') = 2);
+select public.signup_no_papers_claim_untold(pg_temp.u(1)) as c1 \gset
+select pg_temp.check('R4 one claim for one person, with what we need to tell them',
+  jsonb_array_length(:'c1'::jsonb) = 1 and (:'c1'::jsonb -> 0 ->> 'username') = 'maria1'
+  and jsonb_array_length(public.signup_no_papers_claim_untold(pg_temp.u(1))) = 0);
+select pg_temp.daytime(false);
+select pg_temp.check('R4 never at night', jsonb_array_length(public.signup_no_papers_claim_untold(null)) = 0);
+select pg_temp.daytime(true);
+select pg_temp.check('R4 a later run picks up the one left untold, once',
+  jsonb_array_length(public.signup_no_papers_claim_untold(null)) = 1 and jsonb_array_length(public.signup_no_papers_claim_untold(null)) = 0);
+select public.signup_no_papers_told((:'c1'::jsonb -> 0 ->> 'step_id')::uuid, array['push', 'WhatsApp']) as t1 \gset
+select public.signup_no_papers_told((:'c1'::jsonb -> 0 ->> 'step_id')::uuid, array['push']) is null as t2 \gset
+select pg_temp.check('R4 told, with the channels, once',
+  :'t1' and :'t2'
+  and (select result = 'told' and ways = array['push', 'WhatsApp'] and sent_at is not null from public.signup_no_papers_steps where id = (:'c1'::jsonb -> 0 ->> 'step_id')::uuid));
+select pg_temp.check('R4 the told functions: service role only',
+  not has_function_privilege('authenticated', 'public.signup_no_papers_claim_untold(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'public.signup_no_papers_told(uuid, text[])', 'execute'));
+
+-- R6) A day 5 warning that reached them ONLY on WhatsApp never leads to a turn-down; the team hears once.
+select pg_temp.reset();
+select pg_temp.on_since('20 days');
+select pg_temp.person(1, '20 days'); select pg_temp.reminded(1, '30 hours', array['WhatsApp']);
+select pg_temp.person(2, '20 days'); select pg_temp.reminded(2, '30 hours', array['WhatsApp', 'push']);
+select pg_temp.check('R6 WhatsApp only: wait, and the turn-down refuses', pg_temp.verdict(1) = 'wait:whatsapp_only'
+  and public.signup_no_papers_reject(pg_temp.u(1)) = 'whatsapp_only' and pg_temp.status(1) = 'none');
+select pg_temp.check('R6 WhatsApp and push: due', pg_temp.verdict(2) = 'reject');
+select pg_temp.sweep(false) as w1 \gset
+select pg_temp.check('R6 the team is told once',
+  jsonb_array_length(:'w1'::jsonb -> 'check_whatsapp') = 1 and (:'w1'::jsonb -> 'check_whatsapp' -> 0 ->> 'username') = 'maria1'
+  and jsonb_array_length(pg_temp.sweep(false) -> 'check_whatsapp') = 0);
+
+-- R7) The cap is counted under a lock (the two-session race is in supabase/tests/signup_no_papers_cap_race.sh).
+select pg_temp.check('R7 the turn-down takes the lock',
+  (select prosrc like '%pg_advisory_xact_lock(hashtext(''signup_no_papers_reject''))%' from pg_proc where proname = 'signup_no_papers_reject'));
+
+-- R9) The team marked the pre-screening good (book your call): not this rule's.
+select pg_temp.reset();
+select pg_temp.on_since('20 days');
+select pg_temp.due(1);
+update public.pre_screenings set team_decision = 'good', team_decided_at = now() - interval '19 days' where user_id = pg_temp.u(1);
+select pg_temp.check('R9 told to book: skipped', pg_temp.verdict(1) = 'skip:told_to_book' and public.signup_no_papers_reject(pg_temp.u(1)) = 'told_to_book');
+
 select case when ok then 'ok   ' else 'FAIL ' end || name || coalesce(' — ' || detail, '') from results;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;
 \else
@@ -363,7 +515,8 @@ create table public.pre_screenings (id uuid primary key default gen_random_uuid(
   name text not null default 'x', status text not null default 'open', created_at timestamptz not null default now(), sent_at timestamptz, claimed_at timestamptz,
   draft_at timestamptz, intake_at timestamptz, team_decision text, followup_sent_at timestamptz, followup_nudged_at timestamptz, book_nudged_at timestamptz,
   intake_reminded_at timestamptz, good_sms_at timestamptz, income_files jsonb not null default '[]', draft_docs jsonb, intake_reads jsonb, payslip_month jsonb,
-  coe_read jsonb, draft_intake jsonb not null default '{}', intake jsonb);
+  coe_read jsonb, draft_intake jsonb not null default '{}', intake jsonb, draft_answers jsonb not null default '{}',
+  answers jsonb not null default '[]', followup_answers jsonb not null default '[]', team_decided_at timestamptz);
 create table public.income_documents (id uuid primary key default gen_random_uuid(), user_id uuid, status text default 'done', verdict text, created_at timestamptz default now());
 create table public.borrower_statements (id uuid primary key default gen_random_uuid(), user_id uuid, status text);
 create table public.borrower_evidence (id uuid primary key default gen_random_uuid(), user_id uuid not null, key text not null, value jsonb not null default '{}');
@@ -385,6 +538,7 @@ create table public.linked_account_alerts (user_id uuid primary key, alerted_at 
   hold_at timestamptz, hold_released_at timestamptz);
 create table public.loan_access_requests (id uuid primary key default gen_random_uuid(), user_id uuid not null, channel text not null,
   kind text not null default 'approval', status text not null default 'pending', created_at timestamptz not null default now(), decided_at timestamptz);
-create table public.call_events (id uuid primary key default gen_random_uuid(), user_id uuid not null, kind text not null, recorded_at timestamptz not null default now());
+create table public.call_events (id uuid primary key default gen_random_uuid(), user_id uuid not null, kind text not null, call_at timestamptz,
+  recorded_at timestamptz not null default now());
 create table storage.objects (bucket_id text, name text);
 \endif

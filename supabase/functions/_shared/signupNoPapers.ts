@@ -11,6 +11,12 @@
 // The turn-down itself is the existing one (loanAccess.rejectUser: cards, call, their message, Discord) plus one
 // Telegram line for the team.
 //
+// Each run, in this order (20261215280000): (1) tell anyone the database turned down whom an earlier run never told
+// (signup_no_papers_claim_untold: 'flipped' → 'telling', once each); (2) today's turn-downs, each told at once, and
+// the team line for them; (3) reminders, plus "warned on WhatsApp only" people for the team to decide (a WhatsApp
+// reply is invisible to us, so a warning that reached them only there never turns anyone down). The closing message
+// also goes by the WhatsApp follow-up template when their WhatsApp is verified; 'told' saves the channels.
+//
 // Rides on loan-access action=start_nudge (hourly). Dry run: loan-access {"signup_no_papers": true, "dry": true}
 // returns who would get what and the words; sends nothing, writes nothing.
 import { whatsAppTarget } from './bookCallLink.ts';
@@ -136,24 +142,106 @@ const tell = async (svc: SupabaseClient, item: NoPapersItem, out: Senders): Prom
 
 const who = (item: { username?: string | null; user_id: string }) => (item.username ? `@${item.username}` : item.user_id);
 
+export const CLOSING_TEXT = "We closed your application because we didn't get your papers. Thank you for your time.";
+
+type Untold = {
+   step_id: string;
+   user_id: string;
+   username: string | null;
+   name: string | null;
+   whatsapp_contact_id: string | null;
+   whatsapp_number: string | null;
+   whatsapp_verified_at: string | null;
+};
+
+/**
+ * Tells one person the database already turned down and this run claimed ('telling'): the existing reject
+ * (push, Messenger, Telegram, email, cards, call, Discord), plus the WhatsApp follow-up template when their
+ * WhatsApp is verified. Saves 'told' with the channels that took it. Returns the team line. Never throws.
+ */
+const tellTurnDown = async (svc: SupabaseClient, u: Untold, out: Senders): Promise<string> => {
+   const ways: string[] = [];
+   let summary = `🚫 Rejected automatically ${who(u)}`;
+   try {
+      const result = await out.reject(svc, u.user_id, REJECT_LABEL.no_papers, { strikeReason: 'no_papers', flipped: true });
+      if (result?.ok) summary = result.summary;
+      ways.push(...(result?.ways ?? []));
+   } catch (err) {
+      console.error('signupNoPapers: after-reject failed', u.user_id, err instanceof Error ? err.message : err);
+   }
+   if (u.whatsapp_verified_at) {
+      try {
+         const target = whatsAppTarget(u);
+         const r = target
+            ? await out.whatsapp(target, {
+                 name: FOLLOW_UP_TEMPLATE.name,
+                 language: FOLLOW_UP_TEMPLATE.language,
+                 params: [firstNameFor(u.name) ?? 'there', CLOSING_TEXT]
+              })
+            : null;
+         if (r?.ok) ways.push('WhatsApp');
+      } catch (err) {
+         console.error('signupNoPapers: closing WhatsApp failed', u.user_id, err instanceof Error ? err.message : err);
+      }
+   }
+   const { error } = await svc.rpc('signup_no_papers_told', { p_step: u.step_id, p_ways: ways });
+   if (error) console.error('signupNoPapers: told not saved', u.step_id, error.message);
+   return `${summary}\nReason: No papers sent in 7 days (reminded on day 2 and day 5). Told: ${
+      ways.length ? ways.join(' + ') : '⚠️ could not reach them'
+   }. Undo: /reopen`;
+};
+
+const claimUntold = async (svc: SupabaseClient, userId: string | null): Promise<Untold[]> => {
+   const { data, error } = await svc.rpc('signup_no_papers_claim_untold', { p_user: userId });
+   if (error) {
+      console.error('signupNoPapers: claim failed', error.message);
+      return [];
+   }
+   return Array.isArray(data) ? (data as Untold[]) : [];
+};
+
+const postTeam = async (svc: SupabaseClient, out: Senders, title: string, lines: string[], about: string[]) => {
+   if (!lines.length) return;
+   const chat = await out.adminChat(svc).catch(() => null);
+   if (!chat) return;
+   await out
+      .telegram(chat, [title, ...lines].join('\n').slice(0, 3900), { aboutUserIds: about })
+      .catch((err: unknown) => console.error('signupNoPapers: telegram failed', err instanceof Error ? err.message : err));
+};
+
 export const runSignupNoPapers = async (svc: SupabaseClient, opts: { dry?: boolean } = {}, out: Senders = senders) => {
    const dry = opts.dry === true;
+
+   // 1. Anyone the database turned down whom an earlier run never told (it died in between): once each.
+   const turnLines: string[] = [];
+   const told: string[] = [];
+   if (!dry) {
+      for (const u of await claimUntold(svc, null)) {
+         turnLines.push(await tellTurnDown(svc, u, out));
+         told.push(u.user_id);
+      }
+   }
+
    const { data, error } = await svc.rpc('signup_no_papers_sweep', { p_dry: dry });
    if (error) {
       console.error('signupNoPapers: sweep failed', error.message);
-      return { ok: false, error: error.message };
+      await postTeam(svc, out, '📎 New sign-ups who sent no papers: turned down', turnLines, told);
+      return { ok: false, error: error.message, rejected: told.length };
    }
    const res = (data ?? {}) as {
       on?: boolean;
       preview?: boolean;
       night?: boolean;
       paused?: boolean;
+      restarted?: number;
       items?: NoPapersItem[];
       rejects?: string[];
+      check_whatsapp?: Array<{ user_id: string; username: string | null }>;
       skipped?: Record<string, number>;
    };
    const items = res.items ?? [];
    const rejects = (res.rejects ?? []).slice(0, MAX_REJECTS_PER_RUN);
+   const checkWhatsApp = res.check_whatsapp ?? [];
    if (dry) {
       return {
          ok: true,
@@ -163,35 +251,41 @@ export const runSignupNoPapers = async (svc: SupabaseClient, opts: { dry?: boole
          night: res.night === true,
          skipped: res.skipped ?? {},
          would: items.map((i) => ({ user_id: i.user_id, username: i.username, step: i.step, deadline: i.deadline, text: reminderText(i) })),
-         would_reject: rejects
+         would_reject: rejects,
+         check_whatsapp: checkWhatsApp
       };
    }
-   if (res.on !== true || res.night || res.paused)
-      return { ok: true, on: res.on === true, night: res.night === true, paused: res.paused === true, sent: 0, rejected: 0 };
 
-   const lines: string[] = [];
-   // Turn-downs first: one the database already made is never left untold because the reminders ran long.
-   const rejected: string[] = [];
-   for (const userId of rejects) {
-      const { data: verdict, error: rejectError } = await svc.rpc('signup_no_papers_reject', { p_user: userId });
-      if (rejectError || verdict !== 'rejected') {
-         if (rejectError) console.error('signupNoPapers: turn-down check failed', userId, rejectError.message);
-         continue;
-      }
-      try {
-         const result = await out.reject(svc, userId, REJECT_LABEL.no_papers, { strikeReason: 'no_papers', flipped: true });
-         rejected.push(userId);
-         lines.push(`🚫 ${result.summary}\nReason: No papers sent in 7 days (reminded on day 2 and day 5). Undo: /reopen`);
-      } catch (err) {
-         // They ARE rejected (the database did it); tell the team so a person can send the message.
-         console.error('signupNoPapers: after-reject failed', userId, err instanceof Error ? err.message : err);
-         lines.push(
-            `🚫 Rejected ${userId} — no papers sent in 7 days. ⚠️ Their message may not have gone out: please check. Undo: /reopen`
-         );
-         rejected.push(userId);
+   // 2. Today's turn-downs: the database decides and flips; then this run claims and tells each one.
+   if (res.on === true && !res.night && !res.paused) {
+      for (const userId of rejects) {
+         const { data: verdict, error: rejectError } = await svc.rpc('signup_no_papers_reject', { p_user: userId });
+         if (rejectError || verdict !== 'rejected') {
+            if (rejectError) console.error('signupNoPapers: turn-down check failed', userId, rejectError.message);
+            continue;
+         }
+         for (const u of await claimUntold(svc, userId)) {
+            turnLines.push(await tellTurnDown(svc, u, out));
+            told.push(u.user_id);
+         }
       }
    }
+   // The team hears about turn-downs straight away, before any reminder goes out.
+   await postTeam(svc, out, '📎 New sign-ups who sent no papers: turned down', turnLines, told);
 
+   if (res.on !== true || res.night || res.paused)
+      return {
+         ok: true,
+         on: res.on === true,
+         night: res.night === true,
+         paused: res.paused === true,
+         restarted: res.restarted ?? 0,
+         sent: 0,
+         rejected: told.length
+      };
+
+   // 3. Reminders.
+   const lines: string[] = [];
    const sent: Array<{ user_id: string; step: string; ways: string[] }> = [];
    for (const item of items) {
       if (!item.step_id) continue;
@@ -207,16 +301,22 @@ export const runSignupNoPapers = async (svc: SupabaseClient, opts: { dry?: boole
          `• ${who(item)} — ${item.step === 'day2' ? 'day 2 reminder' : `day 5 reminder (send by ${item.deadline_en})`}: ${ways.length ? ways.join(' + ') : '⚠️ could not reach them'}`
       );
    }
-
-   if (lines.length) {
-      const chat = await out.adminChat(svc).catch(() => null);
-      if (chat) {
-         await out
-            .telegram(chat, ['📎 New sign-ups who sent no papers:', ...lines].join('\n').slice(0, 3900), {
-               aboutUserIds: [...sent.map((s) => s.user_id), ...rejected]
-            })
-            .catch((err: unknown) => console.error('signupNoPapers: telegram failed', err instanceof Error ? err.message : err));
-      }
+   // A day 5 warning that reached them only on WhatsApp: we cannot see their reply, so a person decides.
+   for (const c of checkWhatsApp) {
+      lines.push(`• ${who(c)} — warned on WhatsApp only: please check WhatsApp, then decide`);
    }
-   return { ok: true, on: true, sent: sent.length, rejected: rejected.length, people: sent, rejected_ids: rejected };
+   await postTeam(svc, out, '📎 New sign-ups who sent no papers:', lines, [
+      ...sent.map((s) => s.user_id),
+      ...checkWhatsApp.map((c) => c.user_id)
+   ]);
+   return {
+      ok: true,
+      on: true,
+      restarted: res.restarted ?? 0,
+      sent: sent.length,
+      rejected: told.length,
+      people: sent,
+      rejected_ids: told,
+      check_whatsapp: checkWhatsApp.length
+   };
 };

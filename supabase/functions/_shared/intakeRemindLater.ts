@@ -18,6 +18,7 @@ import { isDaytimeManila } from './bookCallNudge.ts';
 import { getAdminChatId } from './loanAccess.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
+import { noPapersToday } from './noPapersToday.ts';
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
@@ -116,7 +117,10 @@ export const runIntakeRemindLater = async (svc: SupabaseClient, now = Date.now()
    }
 
    const done: Array<{ id: string; userId: string | null; username: string | null; outcome: RemindOutcome }> = [];
+   // Not on a day they already got a "no papers" message (signupNoPapers.ts): left for the next run.
+   const noPapers = await noPapersToday(svc, ids, now);
    for (const r of due) {
+      if (r.user_id && noPapers.has(r.user_id)) continue;
       // Claim it first, so two runs never send the same reminder twice. A send that fails is not tried again.
       const { data: claimed } = await svc
          .from('pre_screenings')
