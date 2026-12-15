@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 import { Wallet } from 'lucide-react';
 
-import { type AdminIncomeDocument, incomeDocumentUrl } from '@/app/admin/adminSupabase';
+import type { AdminIncomeDocument } from '@/app/admin/adminSupabase';
 import {
    aiSplitOf,
    bkkShort,
@@ -20,7 +20,7 @@ import {
    type StatementCardModel,
    worryFlags
 } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
-import Thumbs from '@/app/admin/user/proofOfIncome/Thumbs';
+import Thumbs, { openIncomeFile } from '@/app/admin/user/proofOfIncome/Thumbs';
 import { aiAskOf, contactOf, loanForSend, type ProofLoan } from '@/app/admin/user/proofSends';
 import { usd } from '@/app/admin/user/userDossierModel';
 import { docMeaningOf, type DocRole } from '@/lib/evidence/docMeaning';
@@ -234,22 +234,13 @@ export function DocCard({
    );
 }
 
-/** One file of a history: the link is made on the click (it lasts 10 minutes, and this page stays open for hours). */
+/** One file of a history. */
 function OpenFile({ path, label }: { path: string; label: string }) {
    const [failed, setFailed] = useState(false);
-   const open = async () => {
-      // Opened before the wait: a tab opened after it is blocked by the browser.
-      const tab = window.open('', '_blank');
-      try {
-         const url = await incomeDocumentUrl(path);
-         if (tab) tab.location.href = url;
-         else window.location.href = url;
-         setFailed(false);
-      } catch {
-         tab?.close();
-         setFailed(true);
-      }
-   };
+   const open = () =>
+      openIncomeFile(path)
+         .then(() => setFailed(false))
+         .catch(() => setFailed(true));
    return (
       <button type="button" onClick={() => void open()} className="rounded-xl bg-[#34234f] px-3 py-1.5 text-sm font-black text-white">
          {failed ? 'Could not open. Try again' : label}

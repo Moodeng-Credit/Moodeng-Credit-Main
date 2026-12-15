@@ -58,7 +58,7 @@ export const checkLines = (checks: Check[]) =>
    checks
       .map((c) => {
          const icon = c.status === 'pass' ? '✅' : c.status === 'warn' ? '🟠' : c.status === 'skip' ? '⚪' : '🔴';
-         return `${icon} ${c.label}${(c.status === 'skip' || (c.status === 'warn' && (c.key === 'income' || c.key === 'afford'))) && c.notes[0] ? `: ${c.notes[0].replace(/^Not /, 'not ')}` : ''}`;
+         return `${icon} ${c.label}${(c.status === 'skip' || (c.status === 'warn' && c.key === 'income')) && c.notes[0] ? `: ${c.notes[0].replace(/^Not /, 'not ')}` : ''}`;
       })
       .join('\n');
 
@@ -99,7 +99,10 @@ export const onFileLines = (histories: HistoryOnFile[], statements: StatementOnF
    })
 ];
 
-/** Almost nothing stays in the account: what is left for a repayment is the next deposit, not savings. */
+/**
+ * Almost nothing stays in the account. Said, never a warning: money passes straight through most wallets (30 of 48
+ * histories in Nov-Dec 2026), so it only means the history does not show spare money.
+ */
 const SPENT_SHARE = 0.95;
 
 /** "Can afford" also looks at money going out. A problem already found is never softened. Pure. */
@@ -112,8 +115,8 @@ export const withMoneyOut = <T extends Check>(checks: T[], histories: HistoryOnF
       return tight
          ? {
               ...c,
-              status: 'warn',
-              notes: [`${tight.name}: ${amount(tight.currency, tight.moneyOut)} of ${amount(tight.currency, tight.moneyIn)} went out again, almost nothing is left over`, ...c.notes]
+              status: 'skip',
+              notes: [`Not shown yet: ${tight.name} shows ${amount(tight.currency, tight.moneyOut)} of ${amount(tight.currency, tight.moneyIn)} going out again`, ...c.notes]
            }
          : c;
    });
