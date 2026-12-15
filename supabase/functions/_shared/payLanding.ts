@@ -189,6 +189,8 @@ export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[]): Lan
 };
 
 const SINCE_DAYS = 120;
+const DOCS_CAP = 30;
+const SCANS_CAP = 80;
 type Svc = Pick<SupabaseClient, 'from'>;
 
 /** What we hold for one person (reads only; a source that fails to load counts as empty). */
@@ -204,7 +206,7 @@ export const loadPayLandingInputs = async (svc: Svc, userId: string, now = Date.
          .in('doc_type', types)
          .gte('created_at', since)
          .order('created_at', { ascending: false })
-         .limit(30),
+         .limit(DOCS_CAP),
       svc
          .from('document_scans')
          .select('id, origin, pre_screening_id, slot, extracted, created_at')
@@ -212,7 +214,7 @@ export const loadPayLandingInputs = async (svc: Svc, userId: string, now = Date.
          .in('doc_type', types)
          .gte('created_at', since)
          .order('created_at', { ascending: false })
-         .limit(80),
+         .limit(SCANS_CAP),
       svc
          .from('pre_screenings')
          .select('payslip_month')
@@ -238,14 +240,27 @@ export const loadPayLandingInputs = async (svc: Svc, userId: string, now = Date.
    for (const p of ((pre.error ? [] : pre.data) ?? []) as Array<{ payslip_month: { agreed?: boolean; slips?: Slip[] } | null }>) {
       if (p.payslip_month?.agreed && Array.isArray(p.payslip_month.slips)) slips.push(...p.payslip_month.slips);
    }
-   return { reads, slips };
+   // A source that did not load, or more sends than we read: a "not there" could be wrong (see refreshPayLanding).
+   const failed = [docs, scans, pre].find((r) => r.error)?.error?.message ?? null;
+   const capped = (docs.data?.length ?? 0) >= DOCS_CAP || (scans.data?.length ?? 0) >= SCANS_CAP;
+   return { reads, slips, failed, capped };
 };
 
 /** Work it out for one person; save it unless dry. Never throws. */
 export const refreshPayLanding = async (svc: Svc, userId: string, opts: { dry?: boolean; now?: number } = {}) => {
    try {
-      const { reads, slips } = await loadPayLandingInputs(svc, userId, opts.now);
-      const landing = payLandingOf(payslipsOf(reads, slips), historiesOf(reads));
+      const { reads, slips, failed, capped } = await loadPayLandingInputs(svc, userId, opts.now);
+      // Half the papers is worse than none: the history where the pay landed may be the one that did not load. Keep
+      // what is saved and try again on the next read.
+      if (failed) {
+         console.warn('pay landing: not worked out, a source did not load', failed);
+         return null;
+      }
+      let landing = payLandingOf(payslipsOf(reads, slips), historiesOf(reads));
+      // More sends than we read: "not there" may only mean "not in the newest ones". Never ask on that.
+      if (capped && landing.status === 'not_landed') {
+         landing = { ...landing, status: 'unclear', detail: `${landing.detail} (Only the newest sends were read, so not sure.)` };
+      }
       if (!opts.dry) {
          const { error } = await svc
             .from('pay_landings')
@@ -268,26 +283,59 @@ export const refreshPayLandingLater = (svc: Svc, userId: string | null | undefin
    return work;
 };
 
+/** Every user id in one table, page by page (the API answers at most 1000 rows a call). */
+const allUsers = async (
+   page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>
+): Promise<{ users: string[]; error: string | null }> => {
+   const users: string[] = [];
+   for (let from = 0; from < 200_000; from += PAGE) {
+      const { data, error } = await page(from, from + PAGE - 1);
+      if (error) return { users, error: error.message };
+      const rows = (data ?? []) as Array<{ user_id: string | null }>;
+      for (const r of rows) if (r.user_id) users.push(r.user_id);
+      if (rows.length < PAGE) break;
+   }
+   return { users, error: null };
+};
+const PAGE = 1000;
+
 /**
- * Everyone with a payslip or a history sent in the last 120 days. Dry (the default) = works it out and returns the
- * counts, writes nothing; dry false = writes pay_landings only. Nothing else, ever.
+ * Everyone with a payslip or a history sent in the last 120 days, in user id order, `limit` people a run (default
+ * 300); `after` = the `next` of the run before. Dry (the default) = works it out and returns the counts, writes
+ * nothing; dry false = writes pay_landings only. Nothing else, ever.
  */
-export const payLandingBackfill = async (svc: Svc, opts: { dry?: boolean; limit?: number; now?: number } = {}) => {
+export const payLandingBackfill = async (svc: Svc, opts: { dry?: boolean; limit?: number; after?: string; now?: number } = {}) => {
    const dry = opts.dry !== false;
    const limit = Math.min(Math.max(1, Math.floor(opts.limit ?? 300)), 2000);
    const since = new Date((opts.now ?? Date.now()) - SINCE_DAYS * DAY).toISOString();
    const types = ['payslip', ...HISTORY_TYPES];
    const [docs, scans] = await Promise.all([
-      svc.from('income_documents').select('user_id').eq('status', 'done').in('doc_type', types).gte('created_at', since).limit(5000),
-      svc.from('document_scans').select('user_id').in('doc_type', types).gte('created_at', since).not('user_id', 'is', null).limit(5000)
-   ]);
-   const users = [
-      ...new Set(
-         [...((docs.data ?? []) as Array<{ user_id: string | null }>), ...((scans.data ?? []) as Array<{ user_id: string | null }>)]
-            .map((r) => r.user_id)
-            .filter((u): u is string => !!u)
+      allUsers((a, b) =>
+         svc
+            .from('income_documents')
+            .select('user_id')
+            .eq('status', 'done')
+            .in('doc_type', types)
+            .gte('created_at', since)
+            .order('id')
+            .range(a, b)
+      ),
+      allUsers((a, b) =>
+         svc
+            .from('document_scans')
+            .select('user_id')
+            .in('doc_type', types)
+            .gte('created_at', since)
+            .not('user_id', 'is', null)
+            .order('id')
+            .range(a, b)
       )
-   ];
+   ]);
+   const listError = docs.error ?? scans.error;
+   if (listError) return { ok: false, dry, error: `could not list people: ${listError}` };
+   const everyone = [...new Set([...docs.users, ...scans.users])].sort();
+   const todo = everyone.filter((u) => !opts.after || u > opts.after);
+   const batch = todo.slice(0, limit);
    const counts: Record<LandingStatus | 'failed', number> = {
       landed: 0,
       not_landed: 0,
@@ -297,7 +345,7 @@ export const payLandingBackfill = async (svc: Svc, opts: { dry?: boolean; limit?
       failed: 0
    };
    const notLanded: Array<{ user: string; detail: string }> = [];
-   for (const user of users.slice(0, limit)) {
+   for (const user of batch) {
       const landing = await refreshPayLanding(svc, user, { dry, now: opts.now });
       if (!landing) {
          counts.failed += 1;
@@ -306,7 +354,17 @@ export const payLandingBackfill = async (svc: Svc, opts: { dry?: boolean; limit?
       counts[landing.status] += 1;
       if (landing.status === 'not_landed' && notLanded.length < 30) notLanded.push({ user, detail: landing.detail });
    }
-   return { ok: true, dry, people: users.length, done: Math.min(users.length, limit), counts, not_landed: notLanded };
+   const more = todo.length > batch.length;
+   return {
+      ok: true,
+      dry,
+      people: everyone.length,
+      done: batch.length,
+      more,
+      next: more ? batch[batch.length - 1] : null,
+      counts,
+      not_landed: notLanded
+   };
 };
 
 /**

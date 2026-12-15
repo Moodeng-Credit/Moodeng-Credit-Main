@@ -299,3 +299,67 @@ Deno.test('after a read: finds whose it is, saves their row; an unknown id does 
    assertEquals(await refreshPayLandingAfterRead(none as never, 'pre_screenings', 'nope'), null);
    assertEquals(none.writes.length, 0);
 });
+
+Deno.test('a source that answers with an error: nothing saved, the old row kept', async () => {
+   const svc = fakeSvc(people());
+   const from = svc.from;
+   svc.from = (t: string) => {
+      const b = from(t) as Record<string, unknown>;
+      if (t !== 'document_scans') return b;
+      const then = b.then as (res: (v: unknown) => unknown) => unknown;
+      b.then = (res: (v: unknown) => unknown) => then((v: unknown) => res({ ...(v as object), data: null, error: { message: 'timeout' } }));
+      return b;
+   };
+   assertEquals(await refreshPayLanding(svc as never, 'u1', { now: NOW }), null);
+   assertEquals(svc.writes.length, 0);
+});
+
+Deno.test('more sends than we read: "not landed" becomes unclear (never asked on half the papers)', async () => {
+   const rows = people();
+   for (let i = 0; i < 80; i += 1) {
+      rows.document_scans.push({
+         id: `x${i}`,
+         user_id: 'u2',
+         origin: 'intake_card',
+         pre_screening_id: 'p9',
+         slot: 'other',
+         doc_type: 'payslip',
+         created_at: '2026-11-01T00:00:00Z',
+         extracted: { ...base, readable: false }
+      });
+   }
+   const r = await refreshPayLanding(fakeSvc(rows) as never, 'u2', { now: NOW, dry: true });
+   assertEquals(r?.status, 'unclear');
+   assert(r!.detail.includes('not sure'));
+});
+
+Deno.test('backfill: pages past 1000 rows, runs in batches with a cursor, a list error is said', async () => {
+   const rows = people();
+   for (let i = 0; i < 1500; i += 1) {
+      rows.document_scans.push({
+         id: `p${String(i).padStart(4, '0')}`,
+         user_id: `v${String(i % 1200).padStart(4, '0')}`,
+         origin: 'statement',
+         pre_screening_id: null,
+         slot: null,
+         doc_type: 'gcash_history',
+         created_at: '2026-12-10T00:00:00Z',
+         extracted: null
+      });
+   }
+   const first = await payLandingBackfill(fakeSvc(rows) as never, { now: NOW, limit: 700 });
+   assertEquals([first.ok, first.people, first.done, first.more], [true, 1202, 700, true]);
+   const second = await payLandingBackfill(fakeSvc(rows) as never, { now: NOW, limit: 700, after: first.next! });
+   assertEquals([second.done, second.more, second.next], [502, false, null]);
+   const broken = fakeSvc(people());
+   const from = broken.from;
+   broken.from = (t: string) => {
+      const b = from(t) as Record<string, unknown>;
+      if (t !== 'income_documents') return b;
+      b.then = (res: (v: unknown) => unknown) => Promise.resolve(res({ data: null, error: { message: 'denied' } }));
+      return b;
+   };
+   const r = await payLandingBackfill(broken as never, { now: NOW });
+   assertEquals([r.ok, broken.writes.length], [false, 0]);
+   assert(String(r.error).includes('denied'));
+});

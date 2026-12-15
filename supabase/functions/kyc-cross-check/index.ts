@@ -349,6 +349,7 @@ serve(async (req) => {
       proof_fund_anyway?: string;
       proof_back_on_board?: string;
       pay_landing_backfill?: boolean;
+      after?: string;
       prescreen?: string;
       prescreen_claimed?: string;
       prescreen_decided?: string;
@@ -504,11 +505,18 @@ serve(async (req) => {
       return jsonResponse(await notifyIncomeDecision(svc, body.income_decision, body.income_card));
    }
    // Does the pay land (_shared/payLanding.ts): {"pay_landing_backfill": true} works it out for everyone with a payslip or
-   // a history from the last 120 days. DRY unless "dry": false ("limit", default 300), which writes ONLY public.pay_landings:
+   // a history from the last 120 days, "limit" people a run (default 300; "after" = the last run's "next"). DRY unless
+   // "dry": false, which writes ONLY public.pay_landings:
    // nothing is re-graded, approved or sent.
    if (body.pay_landing_backfill === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
-      return jsonResponse(await payLandingBackfill(svc, { dry: body.dry !== false, limit: typeof body.limit === 'number' ? body.limit : undefined }));
+      return jsonResponse(
+         await payLandingBackfill(svc, {
+            dry: body.dry !== false,
+            limit: typeof body.limit === 'number' ? body.limit : undefined,
+            after: typeof body.after === 'string' ? body.after : undefined
+         })
+      );
    }
    // Proof requests ride here too: {"proof_request": id} = tell the team it came in,
    // {"proof_request_send": id} = send the link to the applicant. See _shared/proofRequests.ts.
