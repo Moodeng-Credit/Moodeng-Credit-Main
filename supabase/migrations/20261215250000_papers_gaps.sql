@@ -1,6 +1,13 @@
 -- Papers rule: three gaps (George, 2026-12-15). papers_rule (off | on) is unchanged; everyone it does not touch here
 -- sees exactly what they saw before.
 --
+-- 0) Papers sent on a TEAM proof link count. Reviewed fine (90 days) with a file: cf_bank / cf_payslips / cf_bills /
+--    cf_gscore are those papers done (as wallet already was). Link reads (document_scans origin proof_request) count
+--    under the income_documents rules: a history = 28 of its days inside the last 90; payslips = a whole month, two
+--    halves in one file or across sends (link + /documents). Sent on a link nobody reviewed yet, with a FILE for it:
+--    waiting_team (or the one thing its read shows to fix), never "missing" — so the form, papers_ask and
+--    papers_for_prescreen do not ask for it again. Typed text alone never counts.
+--
 -- 1) Lending apps in their own history. app_private.lending_apps_seen(user): the lending app names (GLoan, Atome,
 --    Home Credit, …; whole words, named apps only, never a bare "loan" or "credit", never Moodeng) found in the last 90
 --    days of history lines they sent (income_documents.extracted.transactions: description + source_text, done, not
@@ -26,8 +33,234 @@
 -- (20261215230000), paper_states (20261215240000), papers_reason_is_bill (20261215220000), screening_papers_for_team
 -- (20261215205000). Edge functions: check-loan-input (evidenceCardRead.ts purpose 'medical').
 -- ROLLBACK: re-run those four bodies from their migrations; drop function public.say_paid_in_cash(),
---           app_private.lending_apps_seen(uuid), app_private.papers_reason_is_medical(text); drop table public.paid_in_cash_says.
+--           app_private.lending_apps_seen(uuid), app_private.papers_reason_is_medical(text), app_private.paper_link_items(text),
+--           app_private.paper_slips_full(uuid), app_private.paper_link_state(uuid, text); drop table public.paid_in_cash_says;
+--           papers_history_ok from 20261215230000.
 -- Tests: supabase/tests/papers_before_send.test.sql.
+
+-- 0) Papers sent on a TEAM proof link count ----------------------------------------------------------------------------
+-- The team's links ask with their own item ids (callFollowups.ts FOLLOWUP_MENU cf_bank / cf_payslips / cf_bills /
+-- cf_gscore; src/lib/proofRequests.ts presets wallet, work, …; the papers rule's own papers_*). A file is in
+-- proof_requests.files [{item, path, …}]; with document_scans on, its AI read is document_scans origin 'proof_request',
+-- slot = the link's id, paths = that item's files. Typed answers never count as a paper (the bill's "My name is on it"
+-- is text, not a file).
+
+-- The item ids that stand for each paper on a link. 'work' (proof of the job) counts for the payslips only through its
+-- read (a payslip), never as reviewed.
+create or replace function app_private.paper_link_items(p_paper text)
+returns text[]
+language sql
+immutable
+set search_path = ''
+as $$
+  select case p_paper
+    when 'papers_history' then array['papers_history', 'cf_bank', 'wallet']
+    when 'papers_payslips' then array['papers_payslips', 'cf_payslips', 'work']
+    when 'papers_bill' then array['papers_bill', 'cf_bills']
+    when 'papers_gscore' then array['papers_gscore', 'cf_gscore']
+    when 'papers_pay_lands' then array['papers_pay_lands'] end;
+$$;
+revoke all on function app_private.paper_link_items(text) from public, anon, authenticated;
+
+-- A month of history inside the last 90 days (as 20261215230000), plus a history read from a link's files under the
+-- same rule (28 of its days inside the last 90). A link the team sent back ("ask again") does not count.
+create or replace function app_private.papers_history_ok(p_user uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_since timestamptz := now() - interval '90 days';
+begin
+  return exists (
+      select 1 from public.income_documents d
+      where d.user_id = p_user and d.status = 'done' and d.created_at >= v_since
+        and d.doc_type in ('gcash_history', 'maya_history', 'bank_statement')
+        and coalesce(d.decision, '') <> 'declined' and d.verdict is distinct from 'resend'
+        and coalesce(d.extracted->>'readable', 'true') <> 'false'
+        and coalesce(app_private.paper_days_in_window(d.extracted, d.created_at), 0) >= 28)
+    or exists (
+      select 1 from public.borrower_statements b
+      where b.user_id = p_user and b.status in ('complete', 'partial') and b.submitted_at >= v_since and coalesce(b.days_covered, 0) >= 28)
+    or exists (
+      select 1 from public.pre_screenings p
+      cross join lateral (select app_private.evidence_intake_read(coalesce(p.intake, p.draft_intake), p.intake_reads, 'gcash') as read) r
+      where p.user_id = p_user and p.created_at >= v_since and r.read is not null and app_private.evidence_read_days(r.read) >= 28)
+    or exists (
+      select 1 from public.document_scans d
+      where d.user_id = p_user and d.origin = 'proof_request' and d.created_at >= v_since
+        and coalesce(d.doc_type, d.extracted->>'doc_type') in ('gcash_history', 'maya_history', 'bank_statement')
+        and coalesce(d.readable, true) and coalesce(d.extracted->>'readable', 'true') <> 'false'
+        and not exists (select 1 from public.proof_requests r where r.id::text = d.slot and r.review = 'ask_again')
+        and coalesce(app_private.paper_days_in_window(d.extracted, d.created_at), 0) >= 28);
+exception when others then
+  return false;
+end;
+$$;
+revoke all on function app_private.papers_history_ok(uuid) from public, anon, authenticated;
+
+-- A whole month of payslips when a link's read is part of it: the payslips read from link files plus their other
+-- payslip sends (income_documents) in the last 90 days, added up the way payslipMonth.ts payMonth does (newest first,
+-- back to back, the same payslip once, two pay-date-only slips 12–18 days apart = two halves; 27+ days = a month).
+-- Only when a link payslip read exists: everyone else keeps their income_documents pay_month as before. Never throws.
+create or replace function app_private.paper_slips_full(p_user uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  r record;
+  n int := 0;
+  v_end date[] := '{}';
+  v_days numeric[] := '{}';
+  v_emp text[] := '{}';
+  v_keys text[] := '{}';
+  v_key text;
+  v_d numeric;
+  v_used int[];
+  v_total numeric;
+  v_last int;
+  v_step numeric;
+  v_gap numeric;
+  i int;
+begin
+  if not exists (select 1 from public.document_scans d where d.user_id = p_user and d.origin = 'proof_request'
+                   and d.created_at >= now() - interval '90 days' and coalesce(d.doc_type, d.extracted->>'doc_type') = 'payslip') then
+    return false;
+  end if;
+  for r in
+    with docs as (
+      select d.extracted x from public.document_scans d
+      where d.user_id = p_user and d.origin = 'proof_request' and d.created_at >= now() - interval '90 days'
+        and coalesce(d.doc_type, d.extracted->>'doc_type') = 'payslip' and coalesce(d.readable, true)
+        and coalesce(d.extracted->>'readable', 'true') <> 'false'
+        and not exists (select 1 from public.proof_requests q where q.id::text = d.slot and q.review = 'ask_again')
+      union all
+      select i.extracted from public.income_documents i
+      where i.user_id = p_user and i.status = 'done' and i.doc_type = 'payslip' and i.created_at >= now() - interval '90 days'
+        and coalesce(i.decision, '') <> 'declined' and i.verdict is distinct from 'resend'
+        and coalesce(i.extracted->>'readable', 'true') <> 'false'
+    ), slips as (
+      -- slipsOf: the list, else the single payslip
+      select sl from docs, jsonb_array_elements(case when jsonb_typeof(x->'slips') = 'array' then x->'slips' else '[]'::jsonb end) sl
+      where upper(coalesce(x->>'currency', 'PHP')) = 'PHP' and jsonb_typeof(sl) = 'object'
+      union all
+      select jsonb_build_object('period_start', x->>'period_start', 'period_end', x->>'period_end', 'gross_pay', x->'payslip'->'gross_pay',
+                                'net_pay', x->'payslip'->'net_pay', 'employer', x->'payslip'->>'employer')
+      from docs
+      where upper(coalesce(x->>'currency', 'PHP')) = 'PHP' and jsonb_typeof(x->'payslip') = 'object'
+        and (jsonb_typeof(x->'slips') is distinct from 'array' or jsonb_array_length(x->'slips') = 0)
+    )
+    select app_private.evidence_try_date(sl->>'period_start') as s, app_private.evidence_try_date(sl->>'period_end') as e,
+           app_private.safe_num(sl->>'gross_pay') as g, app_private.safe_num(sl->>'net_pay') as nt,
+           lower(regexp_replace(regexp_replace(coalesce(sl->>'employer', ''), '\m(inc|corp|corporation|co|company|ltd|opc)\M', '', 'gi'), '[^a-zA-Z0-9]', '', 'g')) as emp,
+           sl->>'frequency' as fr
+    from slips
+    where coalesce(app_private.safe_num(sl->>'gross_pay'), 0) > 0 or coalesce(app_private.safe_num(sl->>'net_pay'), 0) > 0
+    order by app_private.evidence_try_date(sl->>'period_end') desc nulls last
+  loop
+    v_key := coalesce(r.e::text, r.s::text, '') || '|' || coalesce(r.nt::text, '') || '|' || coalesce(r.g::text, '');
+    continue when v_key = any(v_keys);
+    v_keys := v_keys || v_key;
+    n := n + 1;
+    v_end := v_end || r.e;
+    v_d := case when r.s is not null and r.e is not null and r.e > r.s then (r.e - r.s) + 1
+                else case r.fr when 'monthly' then 30 when 'semi_monthly' then 15 when 'biweekly' then 14 when 'weekly' then 7 end end;
+    v_days := v_days || v_d;
+    v_emp := v_emp || r.emp;
+  end loop;
+  if n = 0 then return false; end if;
+  -- Two pay-date-only slips 12–18 days apart (same employer) are the two halves of a month.
+  for i in 1 .. n - 1 loop
+    v_gap := v_end[i] - v_end[i + 1];
+    if v_days[i] is null and v_days[i + 1] is null and v_gap between 12 and 18
+       and (v_emp[i] = '' or v_emp[i + 1] = '' or strpos(v_emp[i], v_emp[i + 1]) > 0 or strpos(v_emp[i + 1], v_emp[i]) > 0) then
+      v_days[i] := 15; v_days[i + 1] := 15;
+    end if;
+  end loop;
+  if v_days[1] is null then return false; end if;
+  v_used := array[1];
+  v_total := v_days[1];
+  for i in 2 .. n loop
+    exit when v_total >= 27;
+    v_last := v_used[array_length(v_used, 1)];
+    continue when v_days[i] is null or v_days[v_last] is null
+      or not (v_emp[1] = '' or v_emp[i] = '' or strpos(v_emp[1], v_emp[i]) > 0 or strpos(v_emp[i], v_emp[1]) > 0);
+    v_step := v_end[v_last] - v_end[i];
+    continue when v_step is null or abs(v_step - v_days[v_last]) > 4;
+    v_used := v_used || i;
+    v_total := v_total + v_days[i];
+  end loop;
+  return v_total >= 27;
+exception when others then
+  return false;
+end;
+$$;
+revoke all on function app_private.paper_slips_full(uuid) from public, anon, authenticated;
+
+-- A paper sent on a link nobody reviewed yet (status submitted, last 90 days) with a FILE for it: {state, code, days}.
+-- waiting_team, unless its read clearly shows the one thing to fix (a history too short or too old; one half of the
+-- month's payslips). Null when no such file. Read-only; never throws.
+create or replace function app_private.paper_link_state(p_user uuid, p_paper text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_items text[] := app_private.paper_link_items(p_paper);
+  v_pr uuid;
+  v_paths text[];
+  v_span int;
+  v_any_full boolean;
+begin
+  if v_items is null then return null; end if;
+  select p.id, array_agg(f->>'path') into v_pr, v_paths
+  from public.proof_requests p
+  cross join lateral jsonb_array_elements(case when jsonb_typeof(p.files) = 'array' then p.files else '[]'::jsonb end) f
+  where p.user_id = p_user and p.status = 'submitted' and coalesce(p.submitted_at, p.created_at) >= now() - interval '90 days'
+    and jsonb_typeof(f) = 'object' and f->>'item' = any(v_items) and coalesce(f->>'path', '') <> ''
+    -- 'work' (proof of the job) is a payslip send only when it was read as one
+    and (f->>'item' <> 'work' or exists (select 1 from public.document_scans d where d.origin = 'proof_request' and d.slot = p.id::text
+                                          and (f->>'path') = any(d.paths) and coalesce(d.doc_type, d.extracted->>'doc_type') = 'payslip'))
+  group by p.id, p.submitted_at, p.created_at
+  order by coalesce(p.submitted_at, p.created_at) desc
+  limit 1;
+  if v_pr is null then return null; end if;
+  if p_paper = 'papers_history' then
+    -- Read as a history with dates, none of them 28 days inside the last 90 (else it is done already).
+    select max(app_private.paper_span_days(d.extracted, d.created_at)) into v_span
+    from public.document_scans d
+    where d.origin = 'proof_request' and d.slot = v_pr::text and d.paths && v_paths
+      and coalesce(d.doc_type, d.extracted->>'doc_type') in ('gcash_history', 'maya_history', 'bank_statement')
+      and app_private.evidence_try_date(d.extracted->>'period_start') is not null;
+    if v_span is not null then
+      return jsonb_build_object('state', 'not_enough', 'code', case when v_span >= 28 then 'old_history' else 'short_history' end,
+                                'days', case when v_span < 28 then v_span end);
+    end if;
+  elsif p_paper = 'papers_payslips' then
+    -- Read as payslips with their days printed, and they do not make a month (else it is done already): one half.
+    if exists (select 1 from public.document_scans d
+               cross join lateral jsonb_array_elements(case when jsonb_typeof(d.extracted->'slips') = 'array' and jsonb_array_length(d.extracted->'slips') > 0
+                                                            then d.extracted->'slips'
+                                                            else jsonb_build_array(jsonb_build_object('period_start', d.extracted->>'period_start', 'period_end', d.extracted->>'period_end')) end) sl
+               where d.origin = 'proof_request' and d.slot = v_pr::text and d.paths && v_paths
+                 and coalesce(d.doc_type, d.extracted->>'doc_type') = 'payslip'
+                 and app_private.evidence_try_date(sl->>'period_start') is not null and app_private.evidence_try_date(sl->>'period_end') is not null) then
+      return jsonb_build_object('state', 'not_enough', 'code', 'half_month');
+    end if;
+  end if;
+  return jsonb_build_object('state', 'waiting_team');
+exception when others then
+  return null;
+end;
+$$;
+revoke all on function app_private.paper_link_state(uuid, text) from public, anon, authenticated;
 
 -- 1) Lending apps in their own history ------------------------------------------------------------------------------------
 create or replace function app_private.lending_apps_seen(p_user uuid)
@@ -185,6 +418,17 @@ begin
   from public.proof_requests p, jsonb_array_elements(case when jsonb_typeof(p.items) = 'array' then p.items else '[]'::jsonb end) i
   where p.user_id = p_user and p.status = 'reviewed' and p.review = 'ok' and coalesce(p.reviewed_at, p.created_at) >= v_since;
   if 'wallet' = any(v_ok) then v_ok := v_ok || 'papers_history'::text; end if;
+  -- The team's own links (cf_bank, cf_payslips, cf_bills, cf_gscore), reviewed fine, with a FILE for that item: the
+  -- paper is done. 'work' never counts this way (it does not show the whole month): its read does, below.
+  v_ok := v_ok || coalesce((
+    select array_agg(distinct case i->>'id' when 'cf_bank' then 'papers_history' when 'cf_payslips' then 'papers_payslips'
+                                            when 'cf_bills' then 'papers_bill' when 'cf_gscore' then 'papers_gscore' end)
+    from public.proof_requests p
+    cross join lateral jsonb_array_elements(case when jsonb_typeof(p.items) = 'array' then p.items else '[]'::jsonb end) i
+    where p.user_id = p_user and p.status = 'reviewed' and p.review = 'ok' and coalesce(p.reviewed_at, p.created_at) >= v_since
+      and i->>'id' in ('cf_bank', 'cf_payslips', 'cf_bills', 'cf_gscore')
+      and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(p.files) = 'array' then p.files else '[]'::jsonb end) f
+                  where jsonb_typeof(f) = 'object' and f->>'item' = i->>'id' and coalesce(f->>'path', '') <> '')), '{}');
 
   select coalesce(p.intake, p.draft_intake), p.intake_reads into v_intake, v_reads
   from public.pre_screenings p where p.user_id = p_user order by p.created_at desc limit 1;
@@ -214,6 +458,8 @@ begin
   -- (b) what they earn: the whole month of payslips (or an agreed COE) for a job, earnings papers otherwise
   if v_kind = 'payslip' then
     v_pay := 'papers_payslips' = any(v_ok)
+      -- payslips read from a link's files, alone or with their other payslips (two halves across sends)
+      or app_private.paper_slips_full(p_user)
       or exists (
         select 1 from public.income_documents d
         where d.user_id = p_user and d.status = 'done' and d.created_at >= v_since
@@ -319,10 +565,11 @@ declare
   v_days int;
   v_doc uuid;
   v_landing timestamptz;
+  v_link jsonb;
   out jsonb := '[]'::jsonb;
 begin
   for x in select * from jsonb_array_elements(app_private.papers_check(p_user, p_reason)) loop
-    v_state := 'missing'; v_code := null; v_days := null; v_doc := null;
+    v_state := 'missing'; v_code := null; v_days := null; v_doc := null; v_link := null;
     if (x->>'done')::boolean then
       v_state := 'done';
     elsif x->>'id' = 'papers_pay_lands' and exists (select 1 from public.paid_in_cash_says c
@@ -381,6 +628,7 @@ begin
           v_state := 'not_enough'; v_code := 'wrong_paper';
         end if;
       end if;
+      if v_state = 'missing' then v_link := app_private.paper_link_state(p_user, x->>'id'); end if;
     elsif x->>'id' in ('papers_bill', 'papers_gscore') then
       select e.readable, e.created_at into a from public.evidence_card_attempts e
       where e.user_id = p_user and e.card = case when x->>'id' = 'papers_bill' then 'bill' else 'gscore' end
@@ -393,6 +641,11 @@ begin
           v_state := 'not_enough'; v_code := 'unreadable';
         end if;
       end if;
+      if v_state = 'missing' then v_link := app_private.paper_link_state(p_user, x->>'id'); end if;
+    end if;
+    -- Sent on a team link nobody has reviewed yet (a file, not typed text): never "missing" again.
+    if v_link is not null then
+      v_state := v_link->>'state'; v_code := v_link->>'code'; v_days := (v_link->>'days')::int;
     end if;
     out := out || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(
       'id', x->>'id', 'label', x->>'label', 'kind', x->>'kind',

@@ -20,7 +20,7 @@ begin
   delete from public.loans; delete from public.proof_requests where token not like 'before%'; delete from public.calls;
   delete from public.paper_passes; delete from public.paper_sends; delete from public.income_documents; delete from public.borrower_statements; delete from public.pre_screenings;
   delete from public.borrower_evidence; delete from public.pay_landings; delete from public.evidence_card_attempts; delete from storage.objects;
-  delete from public.telegram_bot_settings where key = 'income_doc_passes'; delete from public.paid_in_cash_says;
+  delete from public.telegram_bot_settings where key = 'income_doc_passes'; delete from public.paid_in_cash_says; delete from public.document_scans;
   if to_regclass('public.loan_checkins') is not null then execute 'delete from public.loan_checkins'; end if;
   update public.users set is_test = false, market = null, income_type = null;
   perform pg_temp.sw('papers_rule', 'on');
@@ -304,6 +304,85 @@ select pg_temp.reset();
 select pg_temp.check('a paper that is not a form paper is refused', pg_temp.err($q$select pg_temp.send(1, 'work_id')$q$) = 'unknown paper');
 
 -- 9) The three gaps (20261215250000) ------------------------------------------------------------------------------------------
+-- (0) Papers sent on a TEAM proof link. A link for u(n): status, review, items, the items with a FILE, typed answers.
+create or replace function pg_temp.link(n int, p_status text, p_review text, p_items text[], p_files text[], p_answers jsonb default '{}',
+                                        p_ago interval default '2 days') returns uuid language sql as $$
+  insert into public.proof_requests (user_id, items, created_by, status, review, answers, files, created_at, submitted_at, reviewed_at)
+  values (pg_temp.u(n), (select jsonb_agg(jsonb_build_object('id', i, 'kind', 'proof', 'label', i)) from unnest(p_items) i), 'Emma', p_status,
+          p_review, p_answers,
+          coalesce((select jsonb_agg(jsonb_build_object('item', f, 'path', pg_temp.u(n)::text || '/proof/' || f || '-1.jpg', 'name', 'x.jpg')) from unnest(p_files) f), '[]'),
+          now() - p_ago, now() - p_ago, case when p_status = 'reviewed' then now() - p_ago end)
+  returning id $$;
+-- The AI read of one item's file on that link.
+create or replace function pg_temp.scan(n int, p_link uuid, p_item text, p_type text, p_extracted jsonb) returns void language sql as $$
+  insert into public.document_scans (user_id, origin, slot, paths, doc_type, readable, extracted)
+  values (pg_temp.u(n), 'proof_request', p_link::text, array[pg_temp.u(n)::text || '/proof/' || p_item || '-1.jpg'], p_type, true, p_extracted) $$;
+create or replace function pg_temp.slip(p_start date, p_end date, p_net numeric default 9000) returns jsonb language sql as $$
+  select jsonb_build_object('doc_type', 'payslip', 'period_start', p_start, 'period_end', p_end,
+    'payslip', jsonb_build_object('employer', 'Sample Foods Inc', 'gross_pay', p_net + 1000, 'net_pay', p_net)) $$;
+select pg_temp.reset();
+insert into public.pre_screenings (user_id, intake) values (pg_temp.u(1), '{"work": "job", "apphist": {"used": "yes"}}');
+select pg_temp.link(1, 'reviewed', 'ok', array['cf_bank', 'cf_payslips', 'cf_bills', 'cf_gscore'], array['cf_bank', 'cf_payslips', 'cf_bills', 'cf_gscore']) as ignored \gset
+select pg_temp.check('team link cf_bank / cf_payslips / cf_bills / cf_gscore reviewed fine, files sent: all done',
+  pg_temp.states(1, 'Meralco bill') = 'papers_history:done,papers_payslips:done,papers_bill:done,papers_gscore:done',
+  pg_temp.states(1, 'Meralco bill'));
+select pg_temp.ask_loan(pg_temp.u(1), 'Meralco bill', 301) as held \gset
+select pg_temp.check('...the request goes out, no new link', :'held' = 'free' and not exists (select 1 from public.proof_requests where created_by = 'Papers rule'));
+select pg_temp.reset();
+select pg_temp.link(1, 'reviewed', 'ok', array['cf_bank', 'cf_payslips'], array['cf_bank'], '{"cf_payslips": {"text": "I will send next week"}}') as ignored \gset
+select pg_temp.check('reviewed fine, but payslips only typed (no file): payslips still missing',
+  pg_temp.states(1) = 'papers_history:done,papers_payslips:missing');
+select pg_temp.reset();
+select pg_temp.link(1, 'reviewed', 'ok', array['work'], array['work']) as ignored \gset
+select pg_temp.check('"work" reviewed fine is not the whole month by itself', pg_temp.states(1) = 'papers_history:missing,papers_payslips:missing');
+-- Sent, nobody reviewed yet.
+select pg_temp.reset();
+select pg_temp.payslips(1);
+select pg_temp.link(1, 'submitted', null, array['cf_bank', 'cf_bills'], array['cf_bank'], '{"cf_bills": {"text": "My name is on it"}}') as l \gset
+select pg_temp.check('unreviewed link with a history file: waiting for the team, never missing', pg_temp.states(1, 'Meralco bill') like 'papers_history:waiting_team,%');
+select pg_temp.check('...the bill with only "My name is on it" typed and no file: still missing', pg_temp.states(1, 'Meralco bill') like '%papers_bill:missing');
+select pg_temp.as_user(1);
+select pg_temp.check('...for a food loan the form can send (it will wait for the team)', not exists (
+  select 1 from jsonb_array_elements(public.my_papers('food')->'papers') x where x->>'state' not in ('done', 'waiting_team')));
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 302) as held \gset
+select pg_temp.check('...a request (food) is parked on that link, no second link', :'held' = 'awaiting_proof'
+  and not exists (select 1 from public.proof_requests where created_by = 'Papers rule'));
+select pg_temp.scan(1, :'l'::uuid, 'cf_bank', 'gcash_history', jsonb_build_object('period_start', current_date - 12, 'period_end', current_date - 1)) as ignored \gset
+select pg_temp.check('...its read shows 12 days: the one thing to fix', pg_temp.states(1) like 'papers_history:not_enough:short_history,%');
+update public.document_scans set extracted = jsonb_build_object('period_start', current_date - 35, 'period_end', current_date - 1);
+select pg_temp.check('...35 days read: the history is done', pg_temp.states(1) = 'papers_history:done,papers_payslips:done');
+update public.proof_requests set status = 'reviewed', review = 'ask_again' where id = :'l';
+select pg_temp.check('...a link the team sent back does not count', pg_temp.states(1) = 'papers_history:missing,papers_payslips:done');
+-- Payslips on a link.
+select pg_temp.reset();
+select pg_temp.history(1, current_date - 35, current_date - 1) as ignored \gset
+select pg_temp.link(1, 'submitted', null, array['cf_payslips'], array['cf_payslips']) as l \gset
+select pg_temp.scan(1, :'l'::uuid, 'cf_payslips', 'payslip', pg_temp.slip('2026-11-16', '2026-12-15')) as ignored \gset
+select pg_temp.check('real case: one payslip 16 Nov to 15 Dec on an unreviewed link: payslips done', pg_temp.states(1) = 'papers_history:done,papers_payslips:done');
+update public.document_scans set extracted = pg_temp.slip('2026-12-01', '2026-12-15');
+select pg_temp.check('one half on the link: the other half asked', pg_temp.states(1) = 'papers_history:done,papers_payslips:not_enough:half_month');
+insert into public.income_documents (user_id, doc_type, extracted, metrics) values (pg_temp.u(1), 'payslip', pg_temp.slip('2026-11-16', '2026-11-30'), '{"pay_month": {"status": "part"}}');
+select pg_temp.check('the other half sent on /documents: together a month', pg_temp.states(1) = 'papers_history:done,papers_payslips:done');
+delete from public.income_documents where doc_type = 'payslip';
+update public.document_scans set extracted = jsonb_build_object('doc_type', 'payslip', 'slips', jsonb_build_array(
+  jsonb_build_object('period_start', '2026-12-01', 'period_end', '2026-12-15', 'net_pay', 9000, 'employer', 'Sample Foods'),
+  jsonb_build_object('period_start', '2026-11-16', 'period_end', '2026-11-30', 'net_pay', 9000, 'employer', 'Sample Foods')));
+select pg_temp.check('two halves in one file: a month', pg_temp.states(1) = 'papers_history:done,papers_payslips:done');
+delete from public.document_scans;
+delete from public.proof_requests where id = :'l';
+select pg_temp.link(1, 'submitted', null, array['work'], array['work']) as l \gset
+select pg_temp.check('"work" with no read yet: not a payslip send (missing)', pg_temp.states(1) = 'papers_history:done,papers_payslips:missing');
+select pg_temp.scan(1, :'l'::uuid, 'work', 'payslip', pg_temp.slip('2026-12-01', '2026-12-15')) as ignored \gset
+insert into public.document_scans (user_id, origin, slot, paths, doc_type, readable, extracted)
+  values (pg_temp.u(1), 'proof_request', :'l', array['elsewhere'], 'payslip', true, pg_temp.slip('2026-11-16', '2026-11-30'));
+select pg_temp.check('two halves across two scans (one read from "work"): a month', pg_temp.states(1) = 'papers_history:done,papers_payslips:done');
+-- The sign-up path follows the same result.
+select pg_temp.reset();
+insert into public.pre_screenings (id, user_id, intake) values (pg_temp.u(901), pg_temp.u(1), '{"work": "job"}');
+select pg_temp.link(1, 'reviewed', 'ok', array['cf_bank'], array['cf_bank']) as ignored \gset
+select pg_temp.link(1, 'reviewed', 'ok', array['cf_payslips'], array['cf_payslips'], '{}', '3 days') as ignored \gset
+select pg_temp.check('pre-screening: nothing missing when the team link has both', public.papers_for_prescreen(pg_temp.u(901))->'missing' = '[]'::jsonb);
+
 -- (a) Lending apps in their own history. A history line u(n) sent: description, printed text.
 create or replace function pg_temp.line(n int, p_desc text, p_ago interval default '1 hour') returns void language sql as $$
   insert into public.income_documents (user_id, doc_type, extracted, created_at)
@@ -467,7 +546,9 @@ create function net.http_post(url text, headers jsonb, body jsonb, timeout_milli
 create table public.evidence_card_attempts (id bigint generated always as identity primary key, user_id uuid not null, card text not null,
   path text not null, readable boolean, created_at timestamptz not null default now());
 create function app_private.evidence_switch_on(p_key text, p_user uuid) returns boolean language sql stable as $$ select false $$;
--- 20261215250000: the statement step's lender names, and the stand-ins screening_papers_for_team needs.
+-- 20261215250000: the statement step's lender names, the AI reads of link files (document_scans).
+create table public.document_scans (id uuid primary key default gen_random_uuid(), user_id uuid, pre_screening_id uuid, origin text not null,
+  slot text, paths text[] not null default '{}', doc_type text, readable boolean, extracted jsonb not null default '{}', created_at timestamptz not null default now());
 alter table public.borrower_statements add column if not exists lender_names text[] not null default '{}',
   add column if not exists created_at timestamptz not null default now();
 \endif
