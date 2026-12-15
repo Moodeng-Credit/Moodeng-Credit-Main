@@ -287,6 +287,14 @@ describe('must 1: no gambling', () => {
       expect(cellOf(besideClean, 'gambling').score).toBe(0);
    });
 
+   it('a history on file is never called "no money history"; still no number', () => {
+      const card = build({ incomeDocs: [doc({ doc_type: 'gcash_history', extracted: { transactions: [] } })] });
+      expect(cellOf(card, 'gambling')).toMatchObject({
+         score: null,
+         fact: 'Nothing flagged in the money history they sent, not a full check'
+      });
+   });
+
    it('a 🎰 "could not check" pre-screening line is not a finding: the number stays, the line says the check was not complete', () => {
       for (const note of [
          '🎰 Gambling check couldn’t read every screenshot: look at the history yourself',

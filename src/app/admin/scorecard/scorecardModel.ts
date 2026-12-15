@@ -1,7 +1,7 @@
 import type { AdminRiskCheck, AdminRiskChecks } from '@/app/admin/adminSupabase';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
 import { buildHouseholdBudget, type HouseholdBudget } from '@/app/admin/scorecard/householdBudget';
-import { buildIncomePicture, type IncomePicture, moneyText } from '@/app/admin/scorecard/incomePicture';
+import { buildIncomePicture, HISTORY_TYPES, type IncomePicture, moneyText } from '@/app/admin/scorecard/incomePicture';
 import { buildMoneyGoes, type MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
 import { pickIncomeDoc, truthFunnel } from '@/app/admin/truthFunnelModel';
 import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
@@ -342,7 +342,11 @@ function gamblingCell(d: Dossier | null, claims: Claim[], docs: ScorecardIncomeD
    // Betting apps seen on the phone: a team flag only (claims.ts), never moves the number.
    const appsFlag = claimOf(claims, 'apps')?.flags.find((f) => f.startsWith('Betting app on phone:'));
    const apps = appsFlag ? `betting app on phone: ${appsFlag.slice('Betting app on phone:'.length).trim()}` : null;
-   const fact = [best?.fact ?? 'No money history read yet', unread, apps].filter(Boolean).join(' · ');
+   // A history sent as proof of income has no number here: a clean read leaves no mark, and older ones were read before
+   // the gambling check. Never "no money history" when one is on file.
+   const held = (docs ?? []).some((x) => !!x.doc_type && HISTORY_TYPES.has(x.doc_type) && !!x.extracted);
+   const none = held ? 'Nothing flagged in the money history they sent, not a full check' : 'No money history read yet';
+   const fact = [best?.fact ?? none, unread, apps].filter(Boolean).join(' · ');
    return cell('gambling', 'No gambling', 'musts', best?.score ?? null, fact);
 }
 
