@@ -159,7 +159,7 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
    const slip = input.income?.payslip ?? null;
    const perMonth = slip ? slipsPerMonth(slip.periodDays) : null;
    const band = str(r.get('band')?.v) as BandId | null;
-   const profile = d ? profileBand(d as Parameters<typeof profileBand>[0]) : null;
+   const profile = d ? profileBand(d as unknown as Parameters<typeof profileBand>[0]) : null;
    const q1 = pay
       ? ok('pay', 'Monthly pay', `${php(pay.gross)} pay, ${php(pay.net)} received`, 'their pay card')
       : slip && (input.income?.currency ?? 'PHP') === 'PHP'

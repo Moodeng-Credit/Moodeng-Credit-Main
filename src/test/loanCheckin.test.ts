@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { recheckLines } from '@/components/aboutYou/moneyNowCopy';
-import { answersFrom, changeDraft, draftFrom, EMPTY_DRAFT, screenReady } from '@/components/aboutYou/moneyNowDraft';
+import { answersFrom, changeDraft, draftFrom, EMPTY_DRAFT, type MoneyNowDraft, screenReady } from '@/components/aboutYou/moneyNowDraft';
 
 import {
    CHECKIN_VALID,
@@ -211,7 +211,7 @@ describe('the screens (draft)', () => {
       expect(screenReady(changeDraft(d, { gscore: '1200' }), 3)).toBe(false);
    });
    it('changing work clears the parts that no longer apply', () => {
-      let d = { ...draftFrom(JOB), payback: 'payday', backup: 'wait' };
+      let d: MoneyNowDraft = { ...draftFrom(JOB), payback: 'payday', backup: 'wait' };
       d = changeDraft(d, { work: 'none' });
       expect([d.jobstart, d.wtype, d.days, d.hours, d.payback, d.backup]).toEqual([null, null, null, null, null, null]);
       const fam = changeDraft({ ...draftFrom(JOB), payback: 'family' }, { work: 'family' });
