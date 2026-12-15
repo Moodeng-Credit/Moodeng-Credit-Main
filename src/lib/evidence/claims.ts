@@ -540,11 +540,7 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    const bizSaid = (bizType ? optLabel(BIZ_TYPES, bizType) : null) ?? (work === 'sell' && !bizRow ? optLabel(OPTIONS.work, 'sell') : null);
    // What they said they make a month: sales when they sell, else the side income amount.
    const bizSaidPhp =
-      work === 'sell' && typeof a.sales === 'number'
-         ? a.sales
-         : sideNamed(a, reads) && typeof a.side?.amount === 'number'
-           ? a.side.amount
-           : null;
+      work === 'sell' && typeof a.sales === 'number' ? a.sales : sideNamed(a, reads) && typeof a.side?.amount === 'number' ? a.side.amount : null;
    const bizNoteList = bizType
       ? [
            ...bizNotes({

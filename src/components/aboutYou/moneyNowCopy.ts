@@ -90,11 +90,11 @@ export const MONEY_NOW_COPY = {
       hours: 'Ilang oras kada araw?',
       hoursLow: '4 pababa',
       hoursHigh: '12 pataas',
-      rent: 'Nagbabayad ka ba ng upa?',
-      rentOpt: { pay: 'Oo', share: 'Kahati sa upa', none: 'Walang upa' },
-      rentAmount: 'Upa kada buwan',
+      rent: 'Nagrerenta ka ba?',
+      rentOpt: { pay: 'Oo', share: 'May kahati sa renta', none: 'Walang upa' },
+      rentAmount: 'Renta kada buwan',
       shareAmount: 'Ang hati mo kada buwan',
-      guess: 'Kahit taya lang.',
+      guess: 'Kahit tantya lang.',
       bills: 'Tubig at kuryente kada buwan',
       billsNone: 'May ibang nagbabayad',
       side: 'May extra income ka ba?',
@@ -110,7 +110,7 @@ export const MONEY_NOW_COPY = {
       isLate: 'May delay',
       appUsed: 'Nakagamit ka na ba ng lending app?',
       appAbout: 'Tungkol sa lending app',
-      appTotal: 'Magkano pa ang utang mo doon, lahat?',
+      appTotal: 'Magkano pa utang mo doon lahat-lahat?',
       appTotalHint: '0 kung bayad na.',
       appWhy: 'Bakit hindi doon umutang ngayon?',
       appWhyOpt: {
@@ -119,7 +119,7 @@ export const MONEY_NOW_COPY = {
          no: 'Hindi sila pumayag',
          late: 'May delay ako sa kanila',
          options: 'Gusto ko ng ibang option',
-         rather: 'Ayokong sabihin'
+         rather: 'Huwag na lang'
       },
       gscore: 'GScore mo sa GCash',
       gscoreHint: '0 hanggang 1,000',

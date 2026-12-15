@@ -148,7 +148,7 @@ export const paidToOf = (e: (Pick<Extracted, 'fields'> & { payslip?: Extracted['
    for (const f of e?.fields ?? []) {
       // "Payroll account name: Maya Santos" is a person, not the Maya wallet.
       if (!PAID_TO_FIELD.test(fieldText(f)) || /\b(account name|holder)\b/i.test(fieldText(f))) continue;
-      // "BDO Savings Account ****1234" → "BDO": the name only, so sameBank can match "BDO Unibank".
+      // "BDO Savings Account ****1234" → "BDO": the name only, so bankOf can match "BDO Unibank".
       const v = String(f.value ?? '')
          .replace(/[^A-Za-z ]+/g, ' ')
          .replace(/\b(savings|current|payroll|account|acct|no|number|sa|ca|atm|card|via|to)\b/gi, ' ')

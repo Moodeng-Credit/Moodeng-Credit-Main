@@ -136,9 +136,9 @@ export const PAPERS_COPY = {
    // FIL: native check
    fil: {
       title: 'Bago mo i-send',
-      subtitle: 'I-send ang mga ito para matuloy ang request mo.',
-      have: 'Nasa amin na ito',
-      reading: 'Binabasa…',
+      subtitle: 'I-send ito para matuloy ang request mo.',
+      have: 'Meron na kami nito',
+      reading: 'Chine-check…',
       waiting: 'Na-send na. Titingnan ito ng team namin.',
       waitingHold: 'Na-send na. Titingnan muna ito ng team namin.',
       upload: 'Mag-add ng photo o PDF',

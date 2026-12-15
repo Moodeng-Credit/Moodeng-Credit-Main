@@ -393,8 +393,20 @@ Deno.test('a rent receipt: its own card and key, never the bill on file; the rep
 });
 
 Deno.test('rent: a utility bill, an unreadable photo, no AI = nothing kept, a try that counts; a bill path is refused', async () => {
-   const bill = fakeDeps({ bill: { read: proofRead(), doc: billDoc([['paper_kind', 'other'], ['amount_due', '900']]) } });
-   assertEquals(await readEvidenceCard(bill.deps, USER, { card: 'rent', path: RENT_PATH }), { ok: true, readable: false, reason: 'not_rent' });
+   const bill = fakeDeps({
+      bill: {
+         read: proofRead(),
+         doc: billDoc([
+            ['paper_kind', 'other'],
+            ['amount_due', '900']
+         ])
+      }
+   });
+   assertEquals(await readEvidenceCard(bill.deps, USER, { card: 'rent', path: RENT_PATH }), {
+      ok: true,
+      readable: false,
+      reason: 'not_rent'
+   });
    assertEquals(bill.log.saves, []);
    assertEquals(bill.log.finished, [[7, false]]);
    const blurry = fakeDeps({ bill: { read: proofRead({ readable: false }), doc: null } });
@@ -410,7 +422,14 @@ Deno.test('rent: a utility bill, an unreadable photo, no AI = nothing kept, a tr
 });
 
 Deno.test('rent facts: odd values are dropped, never guessed; the note never asks for the landlord', () => {
-   const f = rentPaperFacts(proofRead(), billDoc([['paper_kind', 'agreement'], ['rent_amount', 'n/a'], ['paper_date', 'May 2026']]));
+   const f = rentPaperFacts(
+      proofRead(),
+      billDoc([
+         ['paper_kind', 'agreement'],
+         ['rent_amount', 'n/a'],
+         ['paper_date', 'May 2026']
+      ])
+   );
    assertEquals(f, { readable: true, kind: 'agreement', amount: null, dated_on: null, name: 'Maria Test Santos' });
    assertEquals(rentPaperFacts(proofRead(), billDoc([])).readable, false);
    assertEquals(rentPaperFacts(proofRead({ readable: false }), billDoc([['paper_kind', 'receipt']])).readable, false);

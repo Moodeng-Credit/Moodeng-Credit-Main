@@ -742,12 +742,7 @@ export default function IntakeCard({
                         onPick={(id) =>
                            id === 'no'
                               ? pick({ used: 'no', why: null, gscore: null })
-                              : openWith(
-                                   withGscore(
-                                      { used: 'yes', why: v.used === 'yes' ? (v.why ?? null) : null },
-                                      v.used === 'yes' ? v.gscore : undefined
-                                   )
-                                )
+                              : openWith(withGscore({ used: 'yes', why: v.used === 'yes' ? (v.why ?? null) : null }, v.used === 'yes' ? v.gscore : undefined))
                         }
                         options={OPTIONS.apphist}
                         value={v.used}
@@ -817,11 +812,7 @@ export default function IntakeCard({
       default: {
          // One-tap choices (work, family, payday, band, betting, who they support, payback, backup).
          const options =
-            card === 'payback'
-               ? paybackOptions(answers, reads)
-               : card === 'backup'
-                 ? backupOptions(answers)
-                 : (def.options?.(answers, reads) ?? []);
+            card === 'payback' ? paybackOptions(answers, reads) : card === 'backup' ? backupOptions(answers) : (def.options?.(answers, reads) ?? []);
          return (
             <OptionList
                // EVIDENCE: logos on "Where does your pay land?" (a card only asked with the switch on).

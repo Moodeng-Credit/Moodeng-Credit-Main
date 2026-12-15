@@ -11,6 +11,7 @@ const FILE = new URL('../../../src/test/fixtures/answerCheckHistory.json', impor
 Deno.test('the answer-check history fixture holds what the proof-of-income card really stores', () => {
    const fixture = JSON.parse(Deno.readTextFileSync(FILE)) as { extracted: Extracted; metrics: unknown };
    const metrics = JSON.parse(JSON.stringify(computeMetrics(fixture.extracted)));
-   if (Deno.env.get('UPDATE_FIXTURE') === '1') Deno.writeTextFileSync(FILE, `${JSON.stringify({ extracted: fixture.extracted, metrics }, null, 3)}\n`);
+   if (Deno.env.get('UPDATE_FIXTURE') === '1')
+      Deno.writeTextFileSync(FILE, `${JSON.stringify({ extracted: fixture.extracted, metrics }, null, 3)}\n`);
    else assertEquals(fixture.metrics, metrics);
 });

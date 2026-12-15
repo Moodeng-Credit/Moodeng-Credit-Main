@@ -14,7 +14,8 @@ const OPTIONS = (['bank', 'cash'] as const).map((id) => ({ id, label: RENT_HOW_C
 /**
  * "How do you pay it?" under the rent amount (switch rent_how, default off): GCash or bank, or cash. Cash opens one row
  * to add a rent receipt or agreement. All optional: no button waits for it. `look` picks the chips of the screen it is
- * on (the loan form's card, or sign-up), so it looks like the questions around it; nothing shows until the server says the switch is on.
+ * on ("Your money now", or sign-up), so it looks like the questions around it. Nothing shows until the server says the
+ * switch is on (an older database has no such call: nothing shows).
  */
 export default function RentHow({ lang, look }: { lang: Lang; look: 'card' | 'signup' }) {
    const [how, setHow] = useState<RentHowState | null>(null);
@@ -73,12 +74,13 @@ function RentPaperRow({ lang, sent }: { lang: Lang; sent: boolean }) {
       setLine(null);
       setStage('sending');
       const path = await uploadSendFile('rent', file);
-      if (!live.current) return;
       if (!path) {
+         if (!live.current) return;
          setLine(RENT_HOW_COPY.failed[lang]);
          return setStage('ready');
       }
-      setStage('reading');
+      // They may have gone on to the next question by now: the file is there, so it is read all the same.
+      if (live.current) setStage('reading');
       const reply: SendReply = await readSendFile('rent', path);
       if (!live.current) return;
       if (reply.readable) return setStage('done');

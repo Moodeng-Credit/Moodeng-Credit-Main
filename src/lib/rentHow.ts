@@ -14,7 +14,7 @@ export const RENT_HOW_COPY = {
    ask: t('How do you pay it?', 'Paano mo binabayaran?'), // FIL: native check
    bank: t('GCash or bank', 'GCash o bank'), // FIL: native check
    cash: t('Cash', 'Cash'), // FIL: native check
-   add: t('Add a rent receipt or agreement', 'Maglagay ng resibo o kontrata ng upa'), // FIL: native check
+   add: t('Add a rent receipt or agreement', 'Mag-add ng resibo o kontrata ng renta'), // FIL: native check
    none: t('I don’t have one', 'Wala ako nito'), // FIL: native check
    got: t('Got it, thank you.', 'Nakuha ko na, salamat.'), // FIL: native check
    okay: t('That’s okay. You can go on.', 'Okay lang. Puwede ka nang magpatuloy.'), // FIL: native check
