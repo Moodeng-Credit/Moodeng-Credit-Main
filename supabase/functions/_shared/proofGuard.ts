@@ -238,3 +238,29 @@ export const postFundAnyway = async (supabase: SupabaseClient, id: string, out: 
    );
    return { ok: true };
 };
+
+/** Papers they sent wait for a person (20261215250000_papers_gaps): the request is off the board until someone looks. */
+export const postPapersWaiting = async (supabase: SupabaseClient, id: string, out: Senders = senders) => {
+   const { data: row } = await supabase.from('proof_requests').select('id, user_id, items, status').eq('id', id).maybeSingle();
+   if (!row || row.status !== 'submitted') return { ok: false, error: 'not waiting' };
+   const items = (row.items ?? []) as Array<{ id?: string; label?: string }>;
+   const [{ data: user }, { data: cash }] = await Promise.all([
+      supabase.from('users').select('username, display_name').eq('id', row.user_id).maybeSingle(),
+      supabase.from('paid_in_cash_says').select('said_at').eq('user_id', row.user_id).maybeSingle()
+   ]);
+   const saidCash = !!cash && items.some((i) => i.id === 'papers_pay_lands');
+   await tellTeam(
+      supabase,
+      [
+         `👀 ${personOf(user, row.user_id)}'s papers need a look. No loan request of theirs goes on the board before that.`,
+         `Papers: ${items
+            .map((i) => i.label?.trim())
+            .filter(Boolean)
+            .join(' · ')}`,
+         ...(saidCash ? ['They say they are paid in cash.'] : []),
+         'Tap ✅ Looks good, or ↩️ Ask again.'
+      ].join('\n'),
+      out
+   );
+   return { ok: true };
+};

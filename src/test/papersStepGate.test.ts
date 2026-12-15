@@ -405,6 +405,8 @@ describe('papers step: switched on', () => {
       await submit();
       expect(sendButton()?.disabled).toBe(true);
       expect(props.handleSubmit).not.toHaveBeenCalled();
+      // not for ever: they can send it again
+      expect(container.querySelector('[data-testid=paper-papers_payslips]')?.textContent).toContain('Send a new one');
    });
    it('a send being read: "Reading…", off; a read that needs a fix says the one thing', async () => {
       supa.state.papers = {
@@ -445,7 +447,7 @@ describe('papers step: paid in cash (20261215250000)', () => {
          papers: [
             { ...HISTORY, done: true, state: 'done' },
             { ...PAYSLIPS, done: false, state: 'missing' },
-            { ...PAY_LANDS, done: false, state: 'missing' }
+            { ...PAY_LANDS, done: false, state: 'missing', cash: 'offer' }
          ]
       };
       supa.state.afterCash = {
@@ -454,7 +456,7 @@ describe('papers step: paid in cash (20261215250000)', () => {
          papers: [
             { ...HISTORY, done: true, state: 'done' },
             { ...PAYSLIPS, done: false, state: 'missing' },
-            { ...PAY_LANDS, done: false, state: 'waiting_team' }
+            { ...PAY_LANDS, done: false, state: 'waiting_team', cash: 'said' }
          ]
       };
       const props = modalProps();
@@ -475,6 +477,22 @@ describe('papers step: paid in cash (20261215250000)', () => {
       // The payslips are still missing: nothing else is loosened.
       expect(sendButton()?.disabled).toBe(true);
       expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
+   it('an older database (no "cash" on the row): the paper is asked, the link is not shown', async () => {
+      supa.state.papers = { on: true, park: true, papers: [{ ...PAY_LANDS, done: false, state: 'missing' }] };
+      await open(modalProps());
+      await submit();
+      expect(container.querySelector('[data-testid=paper-papers_pay_lands]')?.textContent).toContain('Add photo or PDF');
+      expect(container.querySelector('[data-testid=paper-paid-cash]')).toBeNull();
+   });
+   it('paid in cash with the proof guard off: the request can go out', async () => {
+      supa.state.papers = { on: true, park: false, papers: [{ ...PAY_LANDS, done: false, state: 'waiting_team', cash: 'said' }] };
+      const props = modalProps();
+      await open(props);
+      await submit();
+      expect(container.textContent).toContain('Sent. Our team will check it.');
+      expect(container.querySelector('[data-testid=paper-papers_pay_lands] input[type=file]')).toBeNull();
+      expect(sendButton()?.disabled).toBe(false);
    });
    it('no link while that row is being read, waiting, or done', async () => {
       supa.state.papers = {

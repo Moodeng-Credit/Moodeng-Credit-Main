@@ -17,9 +17,10 @@
 --    papers_check asks for the GScore when that list is not empty, even if they said "no" (same words; they are not
 --    told what we saw). The team sees apps_seen (private.screening_papers_for_team).
 -- 2) Medicine, hospital and other fees are a bill. papers_reason_is_bill: + medicine, hospital, clinic, prescription,
---    fees (not fare), …; the school bus / service and a water refilling business or pump are not bills; "school" counts
---    when they pay / enrol for it (never an allowance or baon) and as the sign-up purpose "school". papers_reason_is_medical
---    (sickReason.ts ILLNESS + papers words + purpose "health"; never someone who WORKS at a hospital or clinic) picks the
+--    fees (not fare), …; the school bus / service, a business and a processing or delivery fee are not bills; "school"
+--    counts when they pay / enrol for it (never an allowance or baon) and as the sign-up purpose "school".
+--    papers_reason_is_medical (words for something that costs money there, or illness with nothing else asked for, or
+--    purpose "health"; never someone who WORKS at a hospital or clinic; when it is not clear, not asked) picks the
 --    medical ones: that row is "The prescription or hospital bill", read with the medical words (check-loan-input
 --    evidence_card_read, purpose 'medical') and kept as borrower_evidence need:loan_paper. The app names that upload
 --    <uid>/evidence/bill-med-<id>, so the electricity bill and the prescription never stand in for each other.
@@ -30,8 +31,8 @@
 --    payslips are still asked for. The team sees paid_in_cash (Manila date) in screening_papers_for_team, and
 --    medical_paper (the prescription / hospital bill read) for Emma's list.
 -- 3b) pay_landings 'unclear' was never asked. Now asked too when the newest payday is 3–60 days ago and no history
---    covers payday to payday + 7, or to today when that comes first (app_private.pay_lands_from; the same days as
---    payLanding.ts coversPayday), with the dates in the hint ("from 30 Nov to today"); "I'm paid in cash" works on it.
+--    covers payday to payday + 7, or to the day it was sent when that comes first, less 3 quiet days (pay_history_covers,
+--    twin of payLanding.ts coversPayday; shared cases payCoverCases.json), with the dates in the hint ("from 30 Nov to today"); "I'm paid in cash" works on it.
 --    A history sent that stops before those days = old_history ("Send it from 30 Nov to today"). A new history — on the
 --    form or on a team link — waits ("being read" / waiting_team) until the landing is worked out again with it
 --    (kyc-cross-check, and documentScans.ts after a proof-link read), then the row goes or turns not_landed. A payslip
@@ -43,8 +44,7 @@
 --    proof_hold_needed parks only on the NEWEST link: a missing paper behind an older unreviewed link went out free.
 --    Now papers_ask stands down only when the guard really parks on the newest link (app_private.papers_link_parks);
 --    otherwise it opens a link for what is missing, or a "sent" link holding the waiting papers (nothing asked of the
---    borrower), and the request is parked on it. When the team reviews a link while a request is parked, the papers
---    rule looks again first (trigger papers_reask_after_review). papers_for_prescreen returns "waiting" too.
+--    borrower), and the request is parked on it. papers_for_prescreen returns "waiting" too.
 --  * Faults are named only when the read shows them (a send after "ask again" is waiting_team until read; a payslip
 --    is one half only when recent, in pesos and dated). remittance and the team's p_… items with a file wait for the
 --    team (never asked blindly, never "done"); typed text alone is never a paper, except "I can't get this" ticked ok.
@@ -53,19 +53,42 @@
 --  * Emma's list reads history, payslips and bill from paper_states, as the form does (papers_states).
 --  * Every `exception when others` here says why in the database log (raise warning, function name + SQLERRM).
 --
+-- Third pass (second independent review, 2026-12-15; still not applied):
+--  * One open link per person: an open one is used again and gets the papers it lacks; they are told only about papers
+--    they were not told about (proof_requests.told_papers, items added_at). The rule's own link closes by itself when the
+--    papers came in another way; a link that only waits for a person posts to the team at once ('papers_waiting').
+--  * A hold lifted by itself (call, missed call, cap, a link reviewed or run out) is looked at again before the request
+--    is free; a person's decision (ticked ok, also on a link nothing was sent on; "Fund anyway"; a pass; a cap override)
+--    never is. Section 5b.
+--  * A send we could not read waits for the team for 14 days (a fault we can name: 1 day). A medical paper sent by an
+--    app from before this file (a plain bill-…) waits for the team for a day.
+--  * The link rule of the proof guard lives in one place, proof_link_holds, with the decisions of 20261216101000.
+--
+-- ORDER: edge functions first (kyc-cross-check must know 'papers_waiting' and the new landing words), then the app, then
+-- this file. On live 20261216101000_proof_hold_late_papers.sql is already there; its number is higher, but this file
+-- starts from its proof_hold_needed. (Run by number instead, 20261216101000 puts its own body back: same decisions.)
+--
 -- SECURITY DEFINER, search_path ''. Safe to run twice. Functions replaced from their newest bodies: papers_check
 -- (20261215230000), paper_states (20261215240000), papers_reason_is_bill (20261215220000), screening_papers_for_team
 -- (20261215205000), papers_ask (20261215230000), papers_for_prescreen (20261215220000), papers_history_ok
--- (20261215230000). Edge functions: check-loan-input (evidenceCardRead.ts purpose 'medical'), kyc-cross-check and the
--- functions that bundle documentScans.ts / payLanding.ts (pay landing after a proof-link read, bank names), the
+-- (20261215230000), hold_request_papers (20261215220000), sync_proof_holds (20261215170000), proof_hold_needed
+-- (20261216101000), papers_pass_set (20261215230000). Edge functions: check-loan-input (evidenceCardRead.ts purpose
+-- 'medical'), kyc-cross-check and the functions that bundle documentScans.ts / payLanding.ts (pay landing after a
+-- proof-link read, bank names, the days a history covers), proofRequests.ts (only the added papers are named), the
 -- pre-screening functions that bundle papersRule.ts ("waiting").
--- ROLLBACK: re-run those seven bodies from their migrations; drop trigger papers_reask_after_review on
---           public.proof_requests; drop function app_private.papers_reask_after_review(), public.say_paid_in_cash(),
+-- ROLLBACK: drop trigger papers_after_landing on public.pay_landings; drop trigger zz_hold_request_papers on public.loans;
+--           create trigger zz_hold_request_papers before insert on public.loans for each row execute function
+--           app_private.hold_request_papers(); re-run those eleven bodies from their migrations; then drop function
+--           app_private.papers_after_landing(), app_private.papers_recheck(public.loans),
+--           app_private.papers_settle_links(uuid, text), app_private.papers_items(jsonb, text[], boolean),
+--           app_private.papers_own_link(public.proof_requests), app_private.papers_link_parks(uuid),
+--           app_private.proof_link_holds(public.proof_requests, uuid), public.say_paid_in_cash(),
 --           app_private.lending_apps_seen(uuid), app_private.papers_reason_is_medical(text),
 --           app_private.papers_reason_text(text), app_private.paper_link_items(text), app_private.paper_link_scans(uuid),
---           app_private.paper_link_ok(uuid), app_private.paper_slips_full(uuid),
---           app_private.paper_link_state(uuid, text, boolean), app_private.papers_link_parks(uuid),
---           app_private.pay_lands_from(uuid); drop table public.paid_in_cash_says.
+--           app_private.paper_of_item(jsonb), app_private.paper_link_ok(uuid), app_private.paper_slips_full(uuid),
+--           app_private.paper_link_state(uuid, text, boolean), app_private.pay_lands_from(uuid),
+--           app_private.pay_history_covers(date, date, date, date); drop table public.paid_in_cash_says;
+--           alter table public.proof_requests drop column told_papers.
 -- Tests: supabase/tests/papers_before_send.test.sql (and papers_rule.test.sql).
 
 -- 0) Papers sent on a TEAM proof link count ----------------------------------------------------------------------------
@@ -113,11 +136,32 @@ as $$
 $$;
 revoke all on function app_private.paper_link_scans(uuid) from public, anon, authenticated;
 
--- The papers the team reviewed as fine on a link in the last 90 days, by paper id (papers_bill_medical = the medical
--- loan's paper, never their utility bill). An item counts with a FILE, or when they tapped "I can't get this" and the
--- team still ticked it ok (a person's decision), or when it is an item of the papers rule's own "waiting" link (marked
--- waiting: the papers were sent elsewhere — the loan form, a team link — and the team looked). An item left empty on
--- any other link is not a paper; typed text alone never counts. Read-only.
+-- The paper one link item stands for (papers_bill_medical = the medical loan's paper, never their utility bill), or
+-- null when it is not one of the papers.
+create or replace function app_private.paper_of_item(i jsonb)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+           when i->>'id' in ('papers_history', 'cf_bank', 'wallet') then 'papers_history'
+           when i->>'id' in ('papers_payslips', 'cf_payslips') then 'papers_payslips'
+           when i->>'id' = 'papers_bill' and (i->>'paper_kind' = 'medical' or i->>'kind' = 'medical'
+                                              or i->>'label' = 'The prescription or hospital bill') then 'papers_bill_medical'
+           when i->>'id' in ('papers_bill', 'cf_bills') then 'papers_bill'
+           when i->>'id' in ('papers_gscore', 'cf_gscore') then 'papers_gscore'
+           when i->>'id' = 'papers_pay_lands' then 'papers_pay_lands' end;
+$$;
+revoke all on function app_private.paper_of_item(jsonb) from public, anon, authenticated;
+
+-- The papers the team reviewed as fine on a link in the last 90 days, by paper id. An item counts
+--   * with a FILE, or when they tapped "I can't get this" and the team still ticked it ok (a person's decision);
+--   * on a link that was not sent in since it was last asked: the team tapped "We have what we need" (it came in the
+--     chat, on the call…). That is a person's decision about every paper on that link. Never when the papers rule
+--     closed the link by itself (reviewed_by 'Papers rule' / 'Papers pass');
+--   * marked waiting (papers_ask, papers_settle_links: it was sent elsewhere and the team looked).
+-- An item left empty on a link they did send in is not a paper; typed text alone never counts. Read-only.
 create or replace function app_private.paper_link_ok(p_user uuid)
 returns text[]
 language sql
@@ -127,23 +171,18 @@ set search_path = ''
 as $$
   select coalesce(array_agg(distinct m.paper) filter (where m.paper is not null), '{}')
   from (
-    select case
-             when i->>'id' in ('papers_history', 'cf_bank', 'wallet') then 'papers_history'
-             when i->>'id' in ('papers_payslips', 'cf_payslips') then 'papers_payslips'
-             when i->>'id' = 'papers_bill' and (i->>'paper_kind' = 'medical' or i->>'label' = 'The prescription or hospital bill') then 'papers_bill_medical'
-             when i->>'id' in ('papers_bill', 'cf_bills') then 'papers_bill'
-             when i->>'id' in ('papers_gscore', 'cf_gscore') then 'papers_gscore'
-             when i->>'id' = 'papers_pay_lands' then 'papers_pay_lands' end as paper
+    select app_private.paper_of_item(i) as paper
     from public.proof_requests p
     cross join lateral jsonb_array_elements(case when jsonb_typeof(p.items) = 'array' then p.items else '[]'::jsonb end) i
     cross join lateral (select case when jsonb_typeof(p.answers) = 'object' and jsonb_typeof(p.answers->(i->>'id')) = 'object'
                                     then p.answers->(i->>'id') end as a) ans
     where p.user_id = p_user and p.status = 'reviewed' and p.review = 'ok' and coalesce(p.reviewed_at, p.created_at) >= now() - interval '90 days'
-      and jsonb_typeof(i) = 'object'
+      and coalesce(p.reviewed_by, '') not in ('Papers rule', 'Papers pass') and jsonb_typeof(i) = 'object'
       and (exists (select 1 from jsonb_array_elements(case when jsonb_typeof(p.files) = 'array' then p.files else '[]'::jsonb end) f
                    where jsonb_typeof(f) = 'object' and f->>'item' = i->>'id' and coalesce(f->>'path', '') <> '')
            or ans.a->>'missing' = 'true'
-           or (p.created_by = 'Papers rule' and i->>'waiting' = 'true'))
+           or i->>'waiting' = 'true'
+           or coalesce(p.submitted_at, '-infinity'::timestamptz) < coalesce(p.sent_at, p.created_at))
   ) m;
 $$;
 revoke all on function app_private.paper_link_ok(uuid) from public, anon, authenticated;
@@ -316,7 +355,7 @@ declare
 begin
   if v_own is null then return null; end if;
   for f in
-    select p.id, p.status, p.review, p.reviewed_at, x->>'item' as item, x->>'path' as path,
+    select p.id, p.status, p.review, p.reviewed_at, coalesce(p.submitted_at, p.created_at) as sent, x->>'item' as item, x->>'path' as path,
            (select i from jsonb_array_elements(case when jsonb_typeof(p.items) = 'array' then p.items else '[]'::jsonb end) i
             where jsonb_typeof(i) = 'object' and i->>'id' = x->>'item' limit 1) as spec
     from public.proof_requests p
@@ -352,7 +391,7 @@ begin
           and app_private.evidence_try_date(d.extracted->>'period_start') is not null;
         if v_span is not null then
           return jsonb_build_object('state', 'not_enough', 'code', case when v_span >= 28 then 'old_history' else 'short_history' end,
-                                    'days', case when v_span < 28 then v_span end);
+                                    'days', case when v_span < 28 then v_span end, 'sent', f.sent);
         end if;
       elsif p_paper = 'papers_payslips' then
         select count(*) as n,
@@ -370,12 +409,21 @@ begin
           and (f.review is distinct from 'ask_again' or d.created_at > coalesce(f.reviewed_at, '-infinity'::timestamptz))
           and coalesce(d.doc_type, d.extracted->>'doc_type') = 'payslip';
         if q.n > 0 and q.foreign_pay = 0 and q.undated = 0 and q.newest >= v_today - 75 and q.days < 27 then
-          return jsonb_build_object('state', 'not_enough', 'code', 'half_month');
+          return jsonb_build_object('state', 'not_enough', 'code', 'half_month', 'sent', f.sent);
         end if;
       end if;
     end if;
-    return jsonb_build_object('state', 'waiting_team');
+    return jsonb_build_object('state', 'waiting_team', 'sent', f.sent);
   end loop;
+  -- "I can't get this" on a link nobody has looked at yet: a person decides, so not asked again either.
+  select coalesce(p.submitted_at, p.created_at) as sent into f
+  from public.proof_requests p
+  cross join lateral jsonb_array_elements(case when jsonb_typeof(p.items) = 'array' then p.items else '[]'::jsonb end) i
+  where p.user_id = p_user and p.status = 'submitted' and coalesce(p.submitted_at, p.created_at) >= now() - interval '90 days'
+    and app_private.paper_of_item(i) = case when p_paper = 'papers_bill' and p_medical then 'papers_bill_medical' else p_paper end
+    and jsonb_typeof(p.answers) = 'object' and p.answers->(i->>'id')->>'missing' = 'true'
+  order by coalesce(p.submitted_at, p.created_at) desc limit 1;
+  if found then return jsonb_build_object('state', 'waiting_team', 'sent', f.sent); end if;
   return null;
 exception when others then
   raise warning 'paper_link_state(%, %): %', p_user, p_paper, sqlerrm;
@@ -387,14 +435,32 @@ revoke all on function app_private.paper_link_state(uuid, text, boolean) from pu
 -- 3b) A pay landing we cannot settle ('unclear') is asked too, with its dates -------------------------------------------
 -- pay_landings 'unclear' (no history covers a payday, or only another bank's) was never asked. Ask "where your pay
 -- arrives" when the newest payslip's payday (payLanding.ts: the printed pay date, else the period end) is 3 to 60 days
--- ago (Manila) and no history we hold covers it: from payday to payday + 7, or to today when that is earlier
--- (payLanding.ts PAY_COVER_DAYS / coversPayday, the same days: a history that ends between the two can never be
--- "covered" here and "not covered" there). An older payday (one row is from April) is not asked.
--- Only histories the pay landing has already looked at count (created before pay_landings.checked_at): a new one is
--- "being read" until kyc-cross-check works the landing out again, so a covering history without the pay never frees
--- the request in between. When the payslip names the bank it is paid to and only other banks' histories cover payday
--- (payLanding.ts says so in detail: "The payslip says it is paid to …"), the coverage does not count: asked.
--- Returns that payday, else null. Read-only; never throws.
+-- ago (Manila) and no history we hold covers it. An older payday (one row is from April) is not asked.
+--
+-- Does a history cover a payday? Twin of payLanding.ts coversPayday; both are tested on
+-- supabase/functions/_shared/payCoverCases.json. It must start by payday and reach payday + 7, or the day it was SENT
+-- when that came first, less 3 days: a history's last day is its last transaction, and many people have none on the
+-- day they take the screenshots. The day it was sent, not today: a history that was enough today is enough tomorrow.
+-- Sent within 2 days of payday = too early to show anything (the paper is asked from payday + 3).
+create or replace function app_private.pay_history_covers(p_start date, p_end date, p_payday date, p_sent date)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(p_start <= p_payday
+                  and (p_end >= p_payday + 7
+                       or (p_sent >= p_payday + 3 and p_end >= greatest(p_payday, least(p_payday + 7, p_sent) - 3))), false);
+$$;
+revoke all on function app_private.pay_history_covers(date, date, date, date) from public, anon, authenticated;
+
+-- The payday to ask from, else null. Only histories the pay landing has already looked at count (created before
+-- pay_landings.checked_at): a new one is "being read" until kyc-cross-check works the landing out again, so a covering
+-- history without the pay never frees the request in between. Pages of one history (document_scans of one origin +
+-- pre-screening + slot + bank + currency whose dates touch) are one history, as payLanding.ts historiesOf merges them;
+-- and when payLanding.ts itself said a history covers it (detail "A history covers payday …"), it does. When the
+-- payslip names the bank it is paid to and only other banks' histories cover payday (detail "The payslip says it is
+-- paid to …"), the coverage does not count: asked. Read-only; never throws.
 create or replace function app_private.pay_lands_from(p_user uuid)
 returns date
 language plpgsql
@@ -405,29 +471,40 @@ as $$
 declare
   v_day date;
   v_checked timestamptz;
-  v_other_bank boolean;
+  v_detail text;
   v_today date := (now() at time zone 'Asia/Manila')::date;
-  v_to date;
 begin
-  select l.payday, l.checked_at, coalesce(l.detail, '') like 'The payslip says it is paid to %'
-    into v_day, v_checked, v_other_bank
+  select l.payday, l.checked_at, coalesce(l.detail, '') into v_day, v_checked, v_detail
   from public.pay_landings l where l.user_id = p_user and l.status = 'unclear';
   if v_day is null or v_day > v_today - 3 or v_day < v_today - 60 then return null; end if;
-  if v_other_bank then return v_day; end if;
-  v_to := least(v_day + 7, v_today);
-  if exists (select 1 from public.income_documents d
-             where d.user_id = p_user and d.status = 'done' and d.doc_type in ('gcash_history', 'maya_history', 'bank_statement')
-               and coalesce(d.decision, '') <> 'declined' and d.created_at <= v_checked
-               and app_private.evidence_try_date(d.extracted->>'period_start') <= v_day
-               and app_private.evidence_try_date(d.extracted->>'period_end') >= v_to)
-     or exists (select 1 from public.document_scans d
-                where d.user_id = p_user and coalesce(d.doc_type, d.extracted->>'doc_type') in ('gcash_history', 'maya_history', 'bank_statement')
-                  and d.created_at <= v_checked
-                  and app_private.evidence_try_date(d.extracted->>'period_start') <= v_day
-                  and app_private.evidence_try_date(d.extracted->>'period_end') >= v_to)
-     or exists (select 1 from public.borrower_statements b
-                where b.user_id = p_user and coalesce(b.submitted_at, b.created_at) <= v_checked
-                  and b.date_from <= v_day and b.date_to >= v_to) then
+  if v_detail like 'The payslip says it is paid to %' then return v_day; end if;
+  if v_detail like 'A history covers payday ' || v_day::text || ' %' then return null; end if;
+  if exists (
+    with pages as (
+      select 'doc ' || d.id::text as grp, d.extracted as x, d.created_at as sent
+      from public.income_documents d
+      where d.user_id = p_user and d.status = 'done' and d.doc_type in ('gcash_history', 'maya_history', 'bank_statement')
+        and coalesce(d.decision, '') <> 'declined' and d.created_at <= v_checked
+      union all
+      select concat_ws('|', d.origin, coalesce(d.pre_screening_id::text, '-'), coalesce(d.slot, '-'),
+                       lower(regexp_replace(coalesce(d.extracted->>'institution', ''), '[^a-zA-Z0-9]', '', 'g')),
+                       upper(coalesce(d.extracted->>'currency', 'PHP'))), d.extracted, d.created_at
+      from public.document_scans d
+      where d.user_id = p_user and coalesce(d.doc_type, d.extracted->>'doc_type') in ('gcash_history', 'maya_history', 'bank_statement')
+        and d.created_at <= v_checked
+      union all
+      select concat_ws(' ', 'statement', b.date_from, b.date_to), jsonb_build_object('period_start', b.date_from, 'period_end', b.date_to), coalesce(b.submitted_at, b.created_at)
+      from public.borrower_statements b where b.user_id = p_user and coalesce(b.submitted_at, b.created_at) <= v_checked
+    ), dated as (
+      select grp, app_private.evidence_try_date(x->>'period_start') as s, app_private.evidence_try_date(x->>'period_end') as e, sent from pages
+    ), edges as (
+      select *, s > max(e) over (partition by grp order by s, e rows between unbounded preceding and 1 preceding) + 1 as gap
+      from dated where s is not null and e is not null
+    ), runs as (
+      select *, count(*) filter (where gap) over (partition by grp order by s, e rows unbounded preceding) as run from edges
+    )
+    select 1 from runs group by grp, run
+    having app_private.pay_history_covers(min(s), max(e), v_day, (max(sent) at time zone 'Asia/Manila')::date)) then
     return null;
   end if;
   return v_day;
@@ -439,10 +516,13 @@ $$;
 revoke all on function app_private.pay_lands_from(uuid) from public, anon, authenticated;
 
 -- 1) Lending apps in their own history ------------------------------------------------------------------------------------
--- Named lending apps only, whole words, one history line at a time. A few names are also ordinary words or other
--- businesses (a person called Tala, the Tonik bank, OLP, a shop called Sloan, Mabilis Cash Padala): those count only
--- when the same line also says loan, lending, repayment, credit or utang. The statement step's and the sign-up read's
--- lender names keep no lines, so for them those few names never count. When unsure, no match.
+-- Named lending apps only, whole words, one history line at a time. A name that is also a person, a bank or a shop
+-- counts only with a loan word right next to it ("Tala loan"), never because the line says "loan" somewhere ("Sent to
+-- Tala S. - loan repayment", "Ana S. Loan"). Ruled out by what follows: "Maya credit memo", "Una cash in", "Atome L."
+-- (a person), "Moca Moca cafe", "Ok Peso store", "Mabilis Cash Padala". The statement step's and the sign-up read's
+-- lender names keep no lines, so for them those names never count. When unsure, no match.
+-- Fast (my_papers is polled): each history's lines are joined once and only the lines that could name an app are
+-- looked at one by one.
 create or replace function app_private.lending_apps_seen(p_user uuid)
 returns text[]
 language plpgsql
@@ -452,68 +532,62 @@ set search_path = ''
 as $$
 declare
   out text[] := '{}';
-  v_any boolean;
 begin
-  -- Any app name anywhere in their lines? (One test over all of them together.)
-  select coalesce(lower(string_agg(concat_ws(' ', e->>'description', e->>'source_text'), ' | '))
-                  ~ '\m(g[-_./\s]*loan|g[-_./\s]*credit|g[-_./\s]*gives|tala|bill[-_./\s]*ease|juan[-_./\s]*hand|cashalo|atome|home[-_./\s]*credit|spay[-_./\s]*later|shopee[-_./\s]*pay[-_./\s]*later|s[-_./\s]*loan|shopee[-_./\s]*loan|laz[-_./\s]*pay[-_./\s]*later|lazada[-_./\s]*pay[-_./\s]*later|digido|moca[-_./\s]*moca|peso[-_./\s]*loan|online[-_./\s]+loans[-_./\s]+pilipinas|olp|tonik|maya[-_./\s]+easy[-_./\s]+credit|maya[-_./\s]+credit|una[-_./\s]*cash|finbro|tendo[-_./\s]*pay|skyro|plentina|ok[-_./\s]*peso|mabilis[-_./\s]*cash|kviku)\M', false)
-    into v_any
-  from public.income_documents d
-  cross join lateral jsonb_array_elements(case when jsonb_typeof(d.extracted->'transactions') = 'array'
-                                               then d.extracted->'transactions' else '[]'::jsonb end) e
-  where d.user_id = p_user and d.status = 'done' and d.created_at >= now() - interval '90 days'
-    and d.doc_type in ('gcash_history', 'maya_history', 'bank_statement')
-    and coalesce(d.decision, '') <> 'declined' and jsonb_typeof(e) = 'object';
   with lines as (
-    -- the lines of the histories they sent (a broken transactions value is skipped, never an error)
-    -- (one look at all their lines first: most people name no app, and then no line is looked at one by one)
-    select x.t, true as has_context
+    -- the lines of the histories they sent (a broken transactions value is skipped, never an error). A dot stays a word
+    -- of its own, so "Ana S. Loan" is never "s loan".
+    select distinct regexp_replace(regexp_replace(m[1], '\.', ' . ', 'g'), '[_/\s]+', ' ', 'g') as t, true as has_context
     from (
-      select regexp_replace(lower(concat_ws(' ', e->>'description', e->>'source_text')), '[-_./\s]+', ' ', 'g') as t
+      select lower(string_agg(concat_ws(' | ', e->>'description', e->>'source_text'), E'\n')) as x
       from public.income_documents d
       cross join lateral jsonb_array_elements(case when jsonb_typeof(d.extracted->'transactions') = 'array'
                                                    then d.extracted->'transactions' else '[]'::jsonb end) e
-      where v_any and d.user_id = p_user and d.status = 'done' and d.created_at >= now() - interval '90 days'
+      where d.user_id = p_user and d.status = 'done' and d.created_at >= now() - interval '90 days'
         and d.doc_type in ('gcash_history', 'maya_history', 'bank_statement')
-        and coalesce(d.decision, '') <> 'declined' and jsonb_typeof(e) = 'object') x
-    where x.t ~ '\m(g ?loan|g ?credit|g ?gives|tala|bill ?ease|juan ?hand|cashalo|atome|home ?credit|spay ?later|shopee ?pay ?later|s ?loan|shopee ?loan|laz ?pay ?later|lazada ?pay ?later|digido|moca ?moca|peso ?loan|online loans pilipinas|olp|tonik|maya easy credit|maya credit|una ?cash|finbro|tendo ?pay|skyro|plentina|ok ?peso|mabilis ?cash|kviku)\M'
+        and coalesce(d.decision, '') <> 'declined' and jsonb_typeof(e) = 'object'
+      group by d.id) q
+    cross join lateral regexp_matches(q.x, '([^\n]*(?:g[-_/ ]*loan|g[-_/ ]*credit|g[-_/ ]*gives|tala|bill[-_/ ]*ease|juan[-_/ ]*hand|cashalo|atome|home[-_/ ]*credit|pay[-_/ ]*later|s[-_/ ]*loan|shopee[-_/ ]*loan|digido|moca|peso[-_/ ]*loan|pilipinas|olp|tonik|maya[-_/ ]+(?:easy[-_/ ]+)?credit|una[-_/ ]*cash|finbro|tendo|skyro|plentina|ok[-_/ ]*peso|mabilis|kviku)[^\n]*)', 'g') m
     union all
     -- the statement step's lender names (it keeps no lines)
-    select regexp_replace(lower(n), '[-_./\s]+', ' ', 'g'), false
+    select regexp_replace(lower(n), '[_./\s]+', ' ', 'g'), false
     from public.borrower_statements s, unnest(s.lender_names) n
     where s.user_id = p_user and coalesce(s.submitted_at, s.created_at) >= now() - interval '90 days'
     union all
     -- the sign-up history read's lender names (it keeps no lines either)
-    select regexp_replace(lower(n #>> '{}'), '[-_./\s]+', ' ', 'g'), false
+    select regexp_replace(lower(n #>> '{}'), '[_./\s]+', ' ', 'g'), false
     from public.pre_screenings p
     cross join lateral jsonb_each(case when jsonb_typeof(p.intake_reads) = 'object' then p.intake_reads else '{}'::jsonb end) r(card, v)
     cross join lateral jsonb_array_elements(case when jsonb_typeof(r.v->'history'->'bet'->'lenders') = 'array'
                                                  then r.v->'history'->'bet'->'lenders' else '[]'::jsonb end) n
     where p.user_id = p_user and p.created_at >= now() - interval '90 days' and jsonb_typeof(n) = 'string'
-  ), apps(o, name, pat, needs_loan_word) as (
+  ), apps(o, name, pat, needs_line) as (
     values
-      (1, 'GLoan', '\mg ?loan\M', false), (2, 'GCredit', '\mg ?credit\M', false), (3, 'GGives', '\mg ?gives\M', false),
-      (4, 'Tala', '\mtala\M', true), (5, 'BillEase', '\mbill ?ease\M', false), (6, 'JuanHand', '\mjuan ?hand\M', false),
-      (7, 'Cashalo', '\mcashalo\M', false), (8, 'Atome', '\matome\M', false), (9, 'Home Credit', '\mhome ?credit\M', false),
-      (10, 'SPayLater', '\m(spay ?later|shopee ?pay ?later)\M', false), (11, 'SLoan', '\m(s ?loan|shopee ?loan)\M', true),
-      (12, 'LazPayLater', '\m(laz ?pay ?later|lazada ?pay ?later)\M', false), (13, 'Digido', '\mdigido\M', false),
-      (14, 'MocaMoca', '\mmoca ?moca\M', false), (15, 'PesoLoan', '\mpeso ?loan\M', false),
-      (16, 'OLP', '\monline loans pilipinas\M', false), (16, 'OLP', '\molp\M', true),
-      (17, 'Tonik', '\mtonik\M', true), (18, 'Maya Easy Credit', '\mmaya easy credit\M', false), (19, 'Maya Credit', '\mmaya credit\M', false),
-      (20, 'UnaCash', '\muna ?cash\M', false), (21, 'Finbro', '\mfinbro\M', false), (22, 'TendoPay', '\mtendo ?pay\M', false),
-      (23, 'Skyro', '\mskyro\M', false), (24, 'Plentina', '\mplentina\M', false), (25, 'OKPeso', '\mok ?peso\M', false),
-      (26, 'Mabilis Cash', '\mmabilis ?cash\M', true), (27, 'Kviku', '\mkviku\M', false)
+      -- "g loan" in two words only at the start or after a payment word: "Ana G loan" is a person
+      (1, 'GLoan', '\mg-?loan\M|(^|\| |\m(to|for|from|via|payment|pay|paid|gcash|your) )g loan\M', false),
+      (2, 'GCredit', '\mg-?credit\M|(^|\| |\m(to|for|from|via|payment|pay|paid|gcash|your) )g credit\M', false),
+      (3, 'GGives', '\mg-?gives\M|\mg gives\M', false),
+      (4, 'Tala', '\mtala (ph |philippines |app |financing |lending )?(loans?|lending|financing|repayment|utang|installment)\M|\m(loans?|repayment)( payment| repayment)? tala\M(?! ([a-z]|\.))', true),
+      (5, 'BillEase', '\mbill[- ]?ease\M', false), (6, 'JuanHand', '\mjuan[- ]?hand\M', false),
+      (7, 'Cashalo', '\mcashalo\M', false), (8, 'Atome', '\matome\M(?! [a-z]( |$|\|))', false), (9, 'Home Credit', '\mhome[- ]?credit\M', false),
+      (10, 'SPayLater', '\m(spay[- ]?later|shopee[- ]?pay[- ]?later)\M', false),
+      (11, 'SLoan', '\mshopee (pay )?s?[- ]?loans?\M|\ms-?loan (payment|repayment|disbursement|installment|loans?)\M|\m(payment|repayment|pay|paid|spay)( for)? s-?loan\M(?! [a-z])', true),
+      (12, 'LazPayLater', '\m(laz[- ]?pay[- ]?later|lazada[- ]?pay[- ]?later)\M', false), (13, 'Digido', '\mdigido\M', false),
+      (14, 'MocaMoca', '\mmoca[- ]?moca\M(?! (cafe|coffee|kape|milk\w*|tea|resto\w*|restaurant|shop|store|bakery|food))', false),
+      (15, 'PesoLoan', '(?<![0-9] )(?<![0-9])\mpeso[- ]?loan\M', false),
+      (16, 'OLP', '\monline loans pilipinas\M', false), (16, 'OLP', '\molp (loans?|lending|payment|repayment)\M|\mloans?( payment| repayment)? olp\M', true),
+      (17, 'Tonik', '\mtonik (quick |shop |flex |big )?(loans?|installment)\M|\mloans?( payment| repayment)? tonik\M', true),
+      (18, 'Maya Easy Credit', '\mmaya easy credit\M', false),
+      (19, 'Maya Credit', '\mmaya credit\M(?! (memo\w*|advice|note|adj\w*|transfer|from|to)\M)', false),
+      (20, 'UnaCash', '\muna[- ]?cash\M(?![- ](in|out)\M)', false), (21, 'Finbro', '\mfinbro\M', false), (22, 'TendoPay', '\mtendo[- ]?pay\M', false),
+      (23, 'Skyro', '\mskyro\M', false), (24, 'Plentina', '\mplentina\M', false),
+      (25, 'OKPeso', '\mok[- ]?peso\M(?! (store|shop|mart|grocery|sari|tindahan))', false),
+      (26, 'Mabilis Cash', '\mmabilis[- ]?cash (app )?(loans?|lending|repayment|payment)\M|\mloans?( payment| repayment)? mabilis[- ]?cash\M(?! padala)', true),
+      (27, 'Kviku', '\mkviku\M', false)
   )
   select coalesce(array_agg(m.name order by m.o), '{}') into out
   from (select distinct on (a.name) a.name, a.o from apps a
-  where exists (
-    select 1 from lines l
-    where l.t ~ a.pat
-      and (not a.needs_loan_word
-           or (l.has_context
-               -- the loan word must be its own word, not the app's name ("sloan", "s loan", "online loans")
-               and regexp_replace(l.t, a.pat, ' ', 'g') ~ '\m(loans?|lending|lender|repayment|repay|credit|utang|installment|hulog|financing)\M')))
-  order by a.name, a.o) m;
+        where exists (select 1 from lines l where l.t ~ a.pat and (l.has_context or not a.needs_line))
+        order by a.name, a.o) m;
   return out;
 exception when others then
   raise warning 'lending_apps_seen(%): %', p_user, sqlerrm;
@@ -523,29 +597,33 @@ $$;
 revoke all on function app_private.lending_apps_seen(uuid) from public, anon, authenticated;
 
 -- 2) Medicine, hospital and fees ------------------------------------------------------------------------------------------
--- Twins: src/app/admin/scorecard/emmaChecklist.ts isMedicalReason / isBillReason (src/lib/sickReason.ts ILLNESS and
--- SCHOOL_OR_JOB are the shared word lists). Shared examples, both sides tested: src/test/fixtures/papersBillReasons.json.
--- The text both rules read: lower case, with a hospital or clinic that is their school or their job taken out
--- (sickReason.ts SCHOOL_OR_JOB, plus the Tagalog "kung saan ako nagtatrabaho" / "nagtatrabaho sa ospital").
+-- Twins, word for word: src/app/admin/scorecard/emmaChecklist.ts isMedicalReason / isBillReason (the illness words and the
+-- school-or-job rule are src/lib/sickReason.ts ILLNESS and SCHOOL_OR_JOB). Shared examples, both sides tested:
+-- src/test/fixtures/papersBillReasons.json. When it is not clear, nothing is asked.
+-- The text both rules read: lower case, with a hospital or clinic that is their school or their job taken out, and the
+-- medical exam or certificate for a job.
 create or replace function app_private.papers_reason_text(p_reason text)
 returns text
 language sql
 immutable
 set search_path = ''
 as $$
-  select regexp_replace(lower(coalesce(p_reason, '')),
-    '\y(school|nursing|student)\s+(hospital|ospital|clinics?|doctors?|medical)\y'
-    || '|\y(hospital|ospital|clinics?|doctors?|medical)\s+(duty|duties|uniforms?|materials|supplies|requirements?|internship|ojt|job|work|staff|exams?|school|books?)\y'
-    || '|\y(work|working|job|duty|ojt|internship)\s+(in|at|for|as)\s+(an?\s+|the\s+|our\s+|my\s+)?(hospital|ospital|clinics?|doctors?|medical)\y'
-    || '|\y(nagtatrabaho|nagwowork|nagduduty|trabaho|works)\s+(ako\s+)?(sa|in|at)\s+(an?\s+|the\s+|isang\s+)?(hospital|ospital|clinics?|doctors?|medical)\y'
-    || '|\y(hospital|ospital|clinics?|doctors?|medical)\s+(kung\s+saan|where)\s+(ako\s+|i\s+)?(nagtatrabaho|nagwowork|nagduduty|work|works|working|duty)\y'
-    || '|\y(nurse|caregiver|med\s?tech|staff|empleyado|employee|janitor|guard|cashier)\s+(ako\s+)?(sa|in|at|of)\s+(an?\s+|the\s+|isang\s+)?(hospital|ospital|clinics?|doctors?|medical)\y',
-    ' ', 'g');
+  select case when t.r ~ ('\y(?:pre-?\s?employment|new\s+job|job\s+(?:requirements?|application)|requirements?|for\s+(?:my\s+)?(?:work|job))\y')
+              then regexp_replace(t.r, '\y(?:medical(?:\s+(?:certificates?|exams?|tests?))?|check-?\s?ups?|laborator(?:y|ies)|lab\s?tests?)\y', ' ', 'g') else t.r end
+  from (select regexp_replace(lower(coalesce(p_reason, '')),
+    '\y(?:school|nursing|student)\s+(?:hospital|ospital|clinics?|doctors?|medical)\y'
+    || '|\y(?:hospital|ospital|clinics?|doctors?|medical)\s+(?:duty|duties|uniforms?|materials|supplies|requirements?|internship|ojt|job|work|staff|exams?|school|books?)\y'
+    || '|\y(?:work|working|job|duty|ojt|internship)\s+(?:in|at|for|as)\s+(?:an?\s+|the\s+|our\s+|my\s+)?(?:hospital|ospital|clinics?|doctors?|medical)\y'
+    || '|\y(?:nagtatrabaho|nagwowork|nagduduty|trabaho|works)\s+(?:ako\s+)?(?:sa|in|at)\s+(?:an?\s+|the\s+|isang\s+)?(?:hospital|ospital|clinics?|doctors?|medical)\y'
+    || '|\y(?:hospital|ospital|clinics?|doctors?|medical)\s+(?:kung\s+saan|where)\s+(?:ako\s+|i\s+)?(?:nagtatrabaho|nagwowork|nagduduty|work|works|working|duty)\y'
+    || '|\y(?:nurse|caregiver|med\s?tech|staff|empleyado|employee|janitor|guard|cashier)\s+(?:ako\s+)?(?:sa|in|at|of)\s+(?:an?\s+|the\s+|isang\s+)?(?:hospital|ospital|clinics?|doctors?|medical)\y',
+    ' ', 'g') as r) t;
 $$;
 revoke all on function app_private.papers_reason_text(text) from public, anon, authenticated;
 
--- The medical reasons: the paper is the prescription or the hospital bill. sickReason.ts ILLNESS, plus the papers words
--- (laboratory, pampagamot, medisina, confine, panganganak, dental, doktor, reseta …), plus the sign-up purpose "health".
+-- The medical reasons: the paper is the prescription or the hospital bill. Something that costs money there (medicine, a
+-- check-up, a hospital bill), or the sign-up purpose "health". "Sick", "hospital" or "doctor" on its own counts only when
+-- the reason names no job and nothing else the money is for. A business is never one.
 create or replace function app_private.papers_reason_is_medical(p_reason text)
 returns boolean
 language sql
@@ -554,36 +632,50 @@ set search_path = ''
 as $$
   select coalesce(
     btrim(lower(p_reason)) = 'health'
-    or app_private.papers_reason_text(p_reason) ~ ('\y(sick(ness)?|illness(es)?|(is|am|are|was|got|fell|been|very|seriously|critically|terminally)\s+ill|disease|hospital\w*|ospital|medic(al|ine|ines|ation|ations)\w*|meds?|surgery|surgeries|operasyon|dialysis|chemo\w*|cancer|stroke|fever|dengue|pneumonia|injur(y|ies|ed)|confine[dm]\w*|check-?\s?ups?|doctors?|clinics?|therapy|prescri\w+|pregnan\w+|gamot|may\s?sakit|nagkasakit)\y')
-    or app_private.papers_reason_text(p_reason) ~ ('\y(laborator(y|ies)|lab\s?tests?|pampagamot|pagpapagamot|magpagamot|ipagamot|medisina|confine|panganganak|manganganak|give\s+birth|giving\s+birth|maternity|doktor|dental|dentist|pampa-?opera\w*|reseta)\y'),
-    false);
+    or (t.r !~ ('\y(?:puhunan|capital|negosyo|business|paninda|sell|selling|nagtitinda|nagbebenta|resell\w*)\y')
+        and (t.r ~ ('\y(?:gamot|medicines?|medications?|medisina|meds|prescri\w+|reseta|check-?\s?ups?|laborator(?:y|ies)|lab\s?tests?|surger(?:y|ies)|operasyon|pampa-?opera\w*|dialysis|chemo\w*|confine\w*|panganganak|manganganak|nanganak|(?:give|giving|gave)\s+birth|maternity|pampagamot|pagpapagamot|magpagamot|ipagamot|na-?ospital|hospitali[sz]\w*|dental|dentists?)\y'
+    || '|\y(?:hospital|ospital|clinic|doctor''?s?|doktor|medical)\s+(?:bills?|fees?|expenses?|costs?|gastos|gastusin|payment|bayarin|consultation)\y'
+    || '|\y(?:pay|paying|payment|pambayad|pangbayad|bayad|bayaran|babayaran)\W+(?:\w+\W+){0,2}(?:hospital|ospital|clinic|doctors?|doktor)\y')
+             or (t.r ~ ('\y(?:sick(?:ness)?|illness(?:es)?|(?:is|am|are|was|got|fell|been|very|seriously|critically|terminally)\s+ill|disease|hospital\w*|ospital|medic(?:al|ine|ines|ation|ations)\w*|meds?|surgery|surgeries|operasyon|dialysis|chemo\w*|cancer|stroke|fever|dengue|pneumonia|injur(?:y|ies|ed)|confine[dm]\w*|check-?\s?ups?|doctors?|clinics?|therapy|prescri\w+|pregnan\w+|gamot|may\s?sakit|nagkasakit|doktor)\y')
+                 and t.r !~ ('\y(?:works?|working|nagtatrabaho|nagwowork|nagduduty|trabaho|job|duty|ojt|intern(?:ship)?|employ(?:ed|ee|er|ment)|empleyado|nurse|nars|caregiver|aide|staff|janitor|guard|cashier|secretary|technologist|technician|med\s?tech|therapist|receptionist|agent|encoder|pharmacist|midwife)\y')
+                 and t.r !~ ('\y(?:foods?|pagkain|ulam|bigas|gatas|diapers?|grocer(?:y|ies)|allowance|baon|school|eskwela|projects?|rent|rental|upa|renta|load|pamasahe|fare)\y')))),
+    false)
+  from (select app_private.papers_reason_text(p_reason) as r) t;
 $$;
 revoke all on function app_private.papers_reason_is_medical(text) from public, anon, authenticated;
 
 -- Is the loan FOR a bill, rent, school fees, medicine or another fee? loans.reason is free text (English / Taglish).
--- Whole words only, so "parent" is not rent and "upang" is not upa. "School" counts only when they pay or enrol for it
--- ("pay my son's school", "school payment"), never an allowance or baon, and never the school bus or school service
--- (fare is not a fee); a water refilling business or a water pump is not the water bill. The sign-up purposes
--- "school" and "bills" on their own are a bill.
+-- Whole words only, so "parent" is not rent and "upang" is not upa. "School" counts only when they pay or enrol for it,
+-- never an allowance or baon, and never the school bus or service. Not a bill either: a water refilling business, an
+-- internet cafe, a billing job, a processing / transfer / delivery fee (unless for an official paper or a school), any
+-- fee of a business. The sign-up purposes "school" and "bills" on their own are a bill.
 create or replace function app_private.papers_reason_is_bill(p_reason text)
 returns boolean
 language sql
 immutable
 set search_path = ''
 as $$
-  with t as (
+  with a as (
     select regexp_replace(app_private.papers_reason_text(p_reason),
-             '\y(school|eskwela|paaralan)\s+(bus|service|van|shuttle|transpo\w*)\y|\ywater\s+(refill\w*|pumps?|station|business|tank|dispenser)\y',
-             ' ', 'g') as r
+    '\y(?:school|eskwela|paaralan)\s+(?:bus|service|van|shuttle|transpo\w*)\y'
+    || '|\ywater\s+(?:refill\w*|pumps?|station|business|tank|dispenser)\y'
+    || '|\yinternet\s+(?:cafe|shop)\y'
+    || '|\y(?:do|doing|in|as|medical)\s+billing\y'
+    || '|\ybilling\s+(?:for|at|sa|job|work|agent|staff|clerk|specialist|assistant|officer)\y',
+    ' ', 'g') as r
+  ), b as (
+    select case when a.r ~ '\y(?:visa|passport|licen[sc]e|permit|nbi|psa|birth\s+certificate|documents?|papers|school|college|university|enrol\w*)\y' then a.r
+                else regexp_replace(a.r, '\y(?:processing|transfer|delivery|shipping|transaction|remittance|cash-?\s?in|cash-?\s?out|entrance|platform|listing|convenience|handling|franchise)\s+fees?\y', ' ', 'g') end as r from a
+  ), t as (
+    select case when b.r ~ '\y(?:puhunan|capital|negosyo|business|paninda|sell|selling|nagtitinda|nagbebenta|resell\w*)\y' then regexp_replace(b.r, '\yfees?\y', ' ', 'g') else b.r end as r from b
   )
   select coalesce(
     btrim(lower(p_reason)) in ('school', 'bills')
-    or t.r ~ ('\y(bills?|bayarin|billing|electric(ity)?|kuryente|meralco|water|tubig|internet|wifi|wi-fi|'
-              || 'rent|rental|upa|renta|tuition|enroll?(ment)?|matrikula|miscellaneous fee|fees?)\y')
+    or t.r ~ ('\y(?:bills?|bayarin|billing|electric(?:ity)?|meralco|water|internet|wifi|wi-fi|rent|rental|miscellaneous\s+fee|fees?)\y'
+    || '|\y(?:pang-?|pam-?)?(?:kuryente|tubig|upa|renta|tuition|enroll?(?:ment)?|matrikula)\y')
     or app_private.papers_reason_is_medical(p_reason)
-    or (t.r !~ '\y(allowance|baon)\y'
-        and (t.r ~ '\y(pay|payment|pambayad|bayad|bayaran|babayaran|enrol\w*)\y(\W+\w+){0,4}\W+(school|eskwela|paaralan)\y'
-             or t.r ~ '\y(school|eskwela|paaralan)\y(\W+\w+){0,2}\W+(payment|bayad|bayarin|enrol\w*)\y')),
+    or (t.r !~ '\y(allowance|baon)\y' and t.r ~ ('\y(?:pay|payment|pambayad|pangbayad|bayad|bayaran|babayaran|enrol\w*)\y(?:\W+\w+){0,4}\W+(?:school|eskwela|paaralan)\y'
+    || '|\y(?:school|eskwela|paaralan)\y(?:\W+\w+){0,2}\W+(?:payment|bayad|bayarin|enrol\w*)\y')),
     false)
   from t;
 $$;
@@ -780,6 +872,10 @@ $$;
 revoke all on function app_private.papers_check(uuid, text) from public, anon, authenticated;
 
 -- 5) Each paper and where it stands (as 20261215240000, plus paid in cash and the row's kind) ---------------------------
+-- A send with a fault we can name counts for a day, then the paper is missing again. A send that failed, was never read
+-- or needs a person stays waiting_team for 14 days: they did their part, so it is not asked again tomorrow.
+-- 'cash' on the pay row: 'offer' = this database takes "I'm paid in cash" (say_paid_in_cash), so the form shows the button
+-- (never on an older database); 'said' = they said it, and the form lets the request go even with the proof guard off.
 create or replace function app_private.paper_states(p_user uuid, p_reason text)
 returns jsonb
 language plpgsql
@@ -797,25 +893,29 @@ declare
   v_doc uuid;
   v_landing timestamptz;
   v_link jsonb;
+  v_medical boolean;
+  v_sent timestamptz;
+  v_cash text;
   out jsonb := '[]'::jsonb;
 begin
   for x in select * from jsonb_array_elements(app_private.papers_check(p_user, p_reason)) loop
-    v_state := 'missing'; v_code := null; v_days := null; v_doc := null; v_link := null;
+    v_medical := x->>'kind' is not distinct from 'medical';
+    v_state := 'missing'; v_code := null; v_days := null; v_doc := null; v_link := null; v_sent := null; v_cash := null;
     if (x->>'done')::boolean then
       v_state := 'done';
     elsif x->>'id' = 'papers_pay_lands' and exists (select 1 from public.paid_in_cash_says c
                                                    where c.user_id = p_user and c.said_at > now() - interval '90 days') then
       -- They said they are paid in cash (say_paid_in_cash): a person checks it with the employer. Only this paper.
-      v_state := 'waiting_team';
+      v_state := 'waiting_team'; v_cash := 'said';
     elsif x->>'id' in ('papers_history', 'papers_payslips', 'papers_pay_lands') then
       select i.id, i.status, i.doc_type, i.verdict, i.resend_reason, i.decision, i.extracted, i.metrics, i.created_at,
-             greatest(i.created_at, coalesce(i.password_at, i.created_at)) as started
+             greatest(i.created_at, coalesce(i.password_at, i.created_at)) as started, s.created_at as sent_at
         into d
       from public.paper_sends s join public.income_documents i on i.id = s.doc_id
-      where s.user_id = p_user and s.paper = x->>'id' and s.created_at > now() - interval '1 day'
+      where s.user_id = p_user and s.paper = x->>'id' and s.created_at > now() - interval '14 days'
       order by s.created_at desc limit 1;
       if found then
-        v_doc := d.id;
+        v_doc := d.id; v_sent := d.sent_at;
         if d.verdict = 'resend' and d.resend_reason = 'password_protected' and d.decision is null then
           v_state := 'not_enough'; v_code := 'locked_pdf';
         elsif d.status in ('pending', 'processing') then
@@ -848,9 +948,9 @@ begin
           if v_landing is null or v_landing < d.created_at then
             v_state := case when d.started > now() - interval '3 minutes' then 'reading' else 'waiting_team' end;
           elsif x->>'from' is not null
-                and app_private.evidence_try_date(d.extracted->>'period_end')
-                    < least((x->>'from')::date + 7, (now() at time zone 'Asia/Manila')::date) then
-            -- (3b) it stops before payday + 7 (or today): too old for this one (pay_lands_from's own days)
+                and not app_private.pay_history_covers(app_private.evidence_try_date(d.extracted->>'period_start'),
+                      app_private.evidence_try_date(d.extracted->>'period_end'), (x->>'from')::date, (d.created_at at time zone 'Asia/Manila')::date) then
+            -- (3b) it does not reach from that payday to the day it was sent: the fix line says the dates
             v_state := 'not_enough'; v_code := 'old_history';
           else
             v_state := 'not_enough'; v_code := 'wrong_paper';
@@ -863,8 +963,12 @@ begin
         else
           v_state := 'not_enough'; v_code := 'wrong_paper';
         end if;
+        -- A fault named more than a day ago: the paper is simply missing again.
+        if v_state <> 'waiting_team' and d.sent_at <= now() - interval '1 day' then
+          v_state := 'missing'; v_code := null; v_days := null; v_doc := null;
+        end if;
       end if;
-      if v_state = 'missing' then v_link := app_private.paper_link_state(p_user, x->>'id'); end if;
+      if v_state in ('missing', 'not_enough') then v_link := app_private.paper_link_state(p_user, x->>'id'); end if;
       -- (item 2 of the review) Where the pay arrives: a history sent on a team link after the landing was last worked
       -- out, or read since, waits until kyc-cross-check works it out again with it (payLanding.ts, documentScans.ts).
       if x->>'id' = 'papers_pay_lands' and v_state = 'missing' and v_link is null then
@@ -886,22 +990,36 @@ begin
       -- stand in for each other, not even while one is being read.
       select e.readable, e.created_at into a from public.evidence_card_attempts e
       where e.user_id = p_user and e.card = case when x->>'id' = 'papers_bill' then 'bill' else 'gscore' end
-        and e.created_at > now() - interval '1 day'
-        and (x->>'id' <> 'papers_bill' or (e.path ~ '/evidence/bill-med-') = (x->>'kind' is not distinct from 'medical'))
+        and e.created_at > now() - interval '14 days'
+        and (x->>'id' <> 'papers_bill' or (e.path ~ '/evidence/bill-med-') = v_medical)
       order by e.created_at desc limit 1;
       if found then
+        v_sent := a.created_at;
         if a.readable is null or a.readable then
           v_state := case when a.created_at > now() - interval '3 minutes' then 'reading' else 'waiting_team' end;
-        else
+        elsif a.created_at > now() - interval '1 day' then
           v_state := 'not_enough'; v_code := 'unreadable';
         end if;
       end if;
-      if v_state = 'missing' then
-        v_link := app_private.paper_link_state(p_user, x->>'id', x->>'kind' is not distinct from 'medical');
+      -- An app from before this migration sends the prescription as a plain bill-…, read with the utility words: a
+      -- person looks at it. Without this the medical paper would be missing for ever on an old app.
+      if v_medical and v_state = 'missing' then
+        select e.readable, e.created_at into a from public.evidence_card_attempts e
+        where e.user_id = p_user and e.card = 'bill' and e.path !~ '/evidence/bill-med-' and e.created_at > now() - interval '1 day'
+        order by e.created_at desc limit 1;
+        if found then
+          v_state := case when a.readable is null and a.created_at > now() - interval '3 minutes' then 'reading' else 'waiting_team' end;
+        end if;
+      end if;
+      if v_state in ('missing', 'not_enough') then
+        v_link := app_private.paper_link_state(p_user, x->>'id', v_medical);
       end if;
     end if;
-    -- Sent on a team link nobody has reviewed yet (a file, not typed text): never "missing" again.
+    -- Sent on a link nobody has reviewed yet (a file, not typed text): never "missing" again. Next to a faulty send on
+    -- the form, the newer of the two counts.
+    if v_state = 'not_enough' and (v_link->>'sent')::timestamptz <= v_sent then v_link := null; end if;
     if v_link is not null then
+      v_doc := null;
       v_state := v_link->>'state'; v_code := v_link->>'code'; v_days := (v_link->>'days')::int;
     end if;
     out := out || jsonb_build_array(jsonb_strip_nulls(jsonb_build_object(
@@ -914,7 +1032,8 @@ begin
       'done', v_state = 'done',
       'state', v_state, 'code', v_code, 'days', v_days, 'doc', v_doc,
       -- (3b) the payday asked from: the form's fix line says "Send it from 30 Nov to today"
-      'from', x->>'from')));
+      'from', x->>'from',
+      'cash', case when x->>'id' = 'papers_pay_lands' and v_state in ('missing', 'not_enough') then 'offer' else v_cash end)));
   end loop;
   return out;
 end;
@@ -922,31 +1041,121 @@ $$;
 revoke all on function app_private.paper_states(uuid, text) from public, anon, authenticated;
 
 
--- 5b) The ask, the hold and the form agree (review item 1) ---------------------------------------------------------------
--- The proof guard parks a request on the NEWEST link only (proof_hold_needed: open and not expired, or sent and not
--- reviewed; and nobody funded them since it was sent). papers_ask used to stand down when ANY link was sent and not
--- reviewed, so an older unreviewed link next to a newer reviewed one let a request out with a paper missing (and "paid
--- in cash" the same). Now papers_ask stands down only when the guard will really park on the newest link; otherwise it
--- makes its own link (missing papers asked; only waiting ones = a link already "sent", so the team looks), which is then
--- the newest, and the request is parked on it. Same rule as proof_hold_needed, for a request that is not there yet.
-create or replace function app_private.papers_link_parks(p_user uuid)
+-- 5b) The ask, the hold and the form agree ------------------------------------------------------------------------------
+-- One rule everywhere: no request goes on the board with a paper missing or waiting, unless a person decided it.
+--   papers_ask         one open link per person. An open link they have is reused (the missing papers are added to it
+--                      and it becomes the newest); a new one only when there is none. Told only about papers added.
+--   papers_settle_links the rule's own unanswered link is closed when the papers came in another way, or when the team
+--                      gave a pass; when all that is left waits for a person, it turns into a "sent" link (the team looks).
+--   papers_recheck     both of them for one request. Called for a new request, a hold lifted by itself (call, cap: the
+--                      loans trigger), a link reviewed or expired (sync_proof_holds) and a pay landing that changed.
+--   A person's decision wins and is never checked again: a pass, "Fund anyway", a ticked-ok paper (paper_link_ok), and
+--   a cap override (loan_cap_overrides, a written reason for that request).
+
+-- The papers this link already told them about: one that came in, was taken off and is needed again goes back on the link
+-- without a second message.
+alter table public.proof_requests add column if not exists told_papers text[] not null default '{}';
+
+-- Does this link hold its borrower's requests? Open and not run out, or sent and not reviewed, and not settled by a loan
+-- funded since. A funded loan settles an ask only if the papers were there when it was funded (20261216101000): papers
+-- sent later hold the next request until the team looks. The ONE copy of that rule: proof_hold_needed (a request that
+-- is there) and papers_link_parks (one that is not there yet) both read it.
+create or replace function app_private.proof_link_holds(p_link public.proof_requests, p_user uuid)
 returns boolean
 language sql
 stable
 security definer
 set search_path = ''
 as $$
-  select exists (
-    select 1 from (
-      select p.status, p.expires_at, p.sent_at, p.created_at from public.proof_requests p
-      where p.user_id = p_user
-      order by coalesce(p.sent_at, p.created_at) desc, p.created_at desc limit 1) n
-    where (n.status = 'submitted' or (n.status = 'open' and n.expires_at > now()))
-      and not exists (select 1 from public.loans f where f.borrower_user_id = p_user and f.funded_at > coalesce(n.sent_at, n.created_at)));
+  select p_link.id is not null
+    and p_link.status <> 'reviewed' and not (p_link.status = 'open' and p_link.expires_at <= now())
+    and not exists (select 1 from public.loans f
+                    where f.borrower_user_id = p_user
+                      and f.funded_at > case when p_link.status = 'submitted' then greatest(p_link.submitted_at, p_link.sent_at, p_link.created_at)
+                                             else coalesce(p_link.sent_at, p_link.created_at) end);
+$$;
+revoke all on function app_private.proof_link_holds(public.proof_requests, uuid) from public, anon, authenticated;
+
+-- As 20261216101000, and it decides exactly the same: only the link part moved to proof_link_holds.
+create or replace function app_private.proof_hold_needed(p_loan public.loans)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  pr public.proof_requests;
+begin
+  if p_loan.loan_status is distinct from 'Requested' or p_loan.lender_user_id is not null or p_loan.funded_at is not null
+     or p_loan.borrower_user_id is null or coalesce(p_loan.is_test, false) or p_loan.market is not distinct from 'ID'
+     or not (select s.is_on from app_private.proof_guard_settings() s) then
+    return false;
+  end if;
+  if exists (select 1 from public.users u where u.id = p_loan.borrower_user_id and (coalesce(u.is_test, false) or u.market is not distinct from 'ID')) then
+    return false;
+  end if;
+  select * into pr from public.proof_requests p
+  where p.user_id = p_loan.borrower_user_id
+  order by coalesce(p.sent_at, p.created_at) desc, p.created_at desc limit 1;
+  if not found or pr.funded_anyway_loan is not distinct from p_loan.id then
+    return false;
+  end if;
+  return app_private.proof_link_holds(pr, p_loan.borrower_user_id);
+end;
+$$;
+revoke all on function app_private.proof_hold_needed(public.loans) from public, anon, authenticated;
+
+-- Would the proof guard park a request on their newest link?
+create or replace function app_private.papers_link_parks(p_user uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  n public.proof_requests;
+begin
+  select * into n from public.proof_requests p
+  where p.user_id = p_user
+  order by coalesce(p.sent_at, p.created_at) desc, p.created_at desc limit 1;
+  return app_private.proof_link_holds(n, p_user);
+end;
 $$;
 revoke all on function app_private.papers_link_parks(uuid) from public, anon, authenticated;
 
--- The backstop's one ask (as 20261215230000; it stands down only when the newest link parks the request).
+-- A link the papers rule made, that they did not answer and no person touched: the rule may change or close it. (Open, or
+-- its own "sent" link that only holds waiting papers.) A link with files, "ask again", or a team item is a person's.
+create or replace function app_private.papers_own_link(p public.proof_requests)
+returns boolean
+language sql
+immutable
+set search_path = ''
+as $$
+  select p.created_by is not distinct from 'Papers rule' and p.review is null and p.status in ('open', 'submitted')
+    and coalesce(p.files, '[]'::jsonb) = '[]'::jsonb and coalesce(p.answers, '{}'::jsonb) = '{}'::jsonb
+    and jsonb_typeof(p.items) = 'array'
+    and not exists (select 1 from jsonb_array_elements(case when jsonb_typeof(p.items) = 'array' then p.items else '[]'::jsonb end) i
+                    where coalesce(i->>'id', '') not like 'papers\_%' or (p.status = 'submitted' and i->>'waiting' is distinct from 'true'));
+$$;
+revoke all on function app_private.papers_own_link(public.proof_requests) from public, anon, authenticated;
+
+create or replace function app_private.papers_items(p_papers jsonb, p_states text[], p_waiting boolean default false)
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  -- The medical row keeps its kind, so a ticked-ok link counts for that paper only (paper_link_ok).
+  select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', x->>'id', 'kind', 'proof', 'label', x->>'label', 'hint', x->>'hint',
+                                                                  'paper_kind', x->>'kind', 'waiting', case when p_waiting then true end)) order by o), '[]'::jsonb)
+  from jsonb_array_elements(p_papers) with ordinality t(x, o) where x->>'state' = any(p_states);
+$$;
+revoke all on function app_private.papers_items(jsonb, text[], boolean) from public, anon, authenticated;
+
+-- The one ask (as 20261215230000; now it reuses an open link, and stands down only while a person has a sent link to look
+-- at). Returns the link the papers are on, or null when nothing was asked.
 create or replace function app_private.papers_ask(p_user uuid, p_reason text, p_pre_screening uuid default null)
 returns uuid
 language plpgsql
@@ -957,14 +1166,23 @@ declare
   v_papers jsonb;
   v_items jsonb;
   v_waiting jsonb;
+  v_keep jsonb;
+  v_new jsonb;
+  v_told text[];
+  v_parks boolean;
+  v_own boolean;
   v_id uuid;
+  n public.proof_requests;   -- their newest link
+  t public.proof_requests;   -- the open link to use again
 begin
   -- Two requests at the same moment must not make two asks.
   perform pg_advisory_xact_lock(hashtextextended('papers_rule:' || p_user::text, 0));
-  -- Their newest link is not answered, or answered and nobody reviewed it yet: the proof guard parks on that one.
-  if app_private.papers_link_parks(p_user) then
-    return null;
-  end if;
+  select * into n from public.proof_requests p where p.user_id = p_user
+  order by coalesce(p.sent_at, p.created_at) desc, p.created_at desc limit 1;
+  v_parks := app_private.papers_link_parks(p_user);
+  -- The request already waits on their newest link, and that one is a person's: sent and not looked at yet, or the
+  -- team's own ask. The papers are looked at again when it is reviewed (no second message next to the team's).
+  if v_parks and (n.status = 'submitted' or not app_private.papers_own_link(n)) then return null; end if;
   if p_pre_screening is not null and exists (select 1 from public.proof_requests p where p.pre_screening_id = p_pre_screening) then
     return null;
   end if;
@@ -973,43 +1191,261 @@ begin
              and p.funded_anyway_at > now() - interval '90 days') then
     return null;
   end if;
-  -- Each paper with its state (app_private.paper_states): one with nothing sent for it (or a send that is not
-  -- enough) is asked on the link; one that was sent and a person has to look at is NOT asked again: the request is
-  -- parked for a person instead, with no message to them. The medical row keeps its kind, so a ticked-ok link
-  -- counts for that paper only (paper_link_ok).
+  -- Each paper with its state: one with nothing sent for it (or a send that is not enough) is asked; one that was sent
+  -- and a person has to look at is NOT asked again: the request waits for a person, with no message to them.
   v_papers := app_private.paper_states(p_user, p_reason);
-  select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', x->>'id', 'kind', 'proof', 'label', x->>'label', 'hint', x->>'hint',
-                                                                  'paper_kind', x->>'kind')) order by o), '[]'::jsonb)
-    into v_items
-  from jsonb_array_elements(v_papers) with ordinality t(x, o) where x->>'state' in ('missing', 'not_enough');
-  select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object('id', x->>'id', 'kind', 'proof', 'label', x->>'label', 'hint', x->>'hint',
-                                                                  'paper_kind', x->>'kind', 'waiting', true)) order by o), '[]'::jsonb)
-    into v_waiting
-  from jsonb_array_elements(v_papers) with ordinality t(x, o) where x->>'state' in ('reading', 'waiting_team');
+  v_items := app_private.papers_items(v_papers, array['missing', 'not_enough']);
+  v_waiting := app_private.papers_items(v_papers, array['reading', 'waiting_team'], true);
+
   if jsonb_array_length(v_items) > 0 then
-    insert into public.proof_requests (user_id, items, created_by, papers, pre_screening_id)
-    values (p_user, v_items, 'Papers rule', v_papers, p_pre_screening)
+    -- Never a second link next to an open one. The newest open link; or, while their request waits on it, the newest
+    -- link that ran out with one of these papers on it: opened again, so they are not told about the same paper twice.
+    select p.id into v_id from public.proof_requests p
+    where p.user_id = p_user
+      and ((p.status = 'open' and p.expires_at > now())
+           -- the rule's own "sent" link (only waiting papers on it) whose papers turned out not to be enough: open again
+           or (p.status = 'submitted' and app_private.papers_own_link(p))
+           or (p.status = 'open' and p.id = n.id
+               and exists (select 1 from jsonb_array_elements(p.items) i cross join jsonb_array_elements(v_items) x
+                           where app_private.paper_of_item(i) = app_private.paper_of_item(x))
+               and exists (select 1 from public.loans l where l.borrower_user_id = p_user and l.loan_status = 'Requested' and l.on_hold_reason = 'awaiting_proof')))
+    -- Two open ones (the team made one next to the rule's): the one that already asks for most of these papers.
+    order by (select count(*) from jsonb_array_elements(v_items) x
+              where exists (select 1 from jsonb_array_elements(p.items) i where app_private.paper_of_item(i) = app_private.paper_of_item(x))) desc,
+             coalesce(p.sent_at, p.created_at) desc, p.created_at desc limit 1;
+    if v_id is not null then
+      select * into t from public.proof_requests p where p.id = v_id for update skip locked;
+      if not found then return null; end if;                        -- they are sending it right now: the next look settles it
+      v_own := app_private.papers_own_link(t);
+      -- The papers it lacks, by paper (cf_bank on a team link is the history). On the rule's own link a paper that came
+      -- in since is taken off, so they are not stopped by something we have.
+      select t.told_papers || coalesce(array_agg(app_private.paper_of_item(i)) filter (where app_private.paper_of_item(i) is not null and i->>'waiting' is distinct from 'true'), '{}') into v_told
+      from jsonb_array_elements(t.items) i;
+      t.items := (select coalesce(jsonb_agg(i - 'waiting' order by o), '[]'::jsonb) from jsonb_array_elements(t.items) with ordinality a(i, o));
+      select coalesce(jsonb_agg(case when app_private.paper_of_item(x) = any(v_told) then x else x || jsonb_build_object('added_at', now()) end order by o), '[]'::jsonb)
+        into v_new
+      from jsonb_array_elements(v_items) with ordinality a(x, o)
+      where not exists (select 1 from jsonb_array_elements(t.items) i where app_private.paper_of_item(i) = app_private.paper_of_item(x));
+      select coalesce(jsonb_agg(case when app_private.paper_of_item(i) is null or app_private.paper_of_item(i) = any(v_told) then i
+                                     else i || jsonb_build_object('added_at', now()) end order by o), '[]'::jsonb) into v_keep
+      from jsonb_array_elements(t.items) with ordinality a(i, o)
+      where (not v_own
+             or exists (select 1 from jsonb_array_elements(v_items) x where app_private.paper_of_item(x) = app_private.paper_of_item(i)))
+        -- one item per id: the bill of an earlier request gives way to the prescription of this one
+        and not exists (select 1 from jsonb_array_elements(v_new) x where x->>'id' = i->>'id');
+      v_items := v_keep || v_new;
+      if v_items is distinct from t.items or not v_parks or t.expires_at <= now() then
+        update public.proof_requests p
+        set items = v_items, papers = v_papers, status = 'open', submitted_at = case when t.status = 'open' then p.submitted_at end,
+            told_papers = array(select distinct unnest(v_told || array(select app_private.paper_of_item(x) from jsonb_array_elements(v_items) x
+                                                                       where app_private.paper_of_item(x) is not null))),
+            pre_screening_id = coalesce(p.pre_screening_id, p_pre_screening),
+            sent_at = case when v_parks then p.sent_at else now() end,
+            expires_at = greatest(p.expires_at, now() + interval '7 days')
+        where p.id = t.id;
+      end if;
+      -- Told only about what is new (proofRequests.ts names the items added since it was last sent).
+      if exists (select 1 from jsonb_array_elements(v_items) x where not app_private.paper_of_item(x) = any(v_told)) then perform app_private.proof_request_call('proof_request_send', t.id); end if;
+      return t.id;
+    end if;
+    insert into public.proof_requests (user_id, items, created_by, papers, pre_screening_id, told_papers)
+    values (p_user, v_items, 'Papers rule', v_papers, p_pre_screening, array(select app_private.paper_of_item(x) from jsonb_array_elements(v_items) x))
     returning id into v_id;
     perform app_private.proof_request_call('proof_request_send', v_id);
     return v_id;
   end if;
-  if jsonb_array_length(v_waiting) = 0 then return null; end if;
+
+  if jsonb_array_length(v_waiting) = 0 or v_parks then return null; end if;
   -- Everything not done was sent (the loan form, a team link, "paid in cash"); a person looks. "Submitted" = the proof
-  -- guard parks the request (awaiting_proof) and reminds the team to look; nothing is sent to them.
+  -- guard parks the request (awaiting_proof); the team is told now, nothing is sent to them.
   insert into public.proof_requests (user_id, items, created_by, papers, pre_screening_id, status, submitted_at, sent_at)
   values (p_user, v_waiting, 'Papers rule', v_papers, p_pre_screening, 'submitted', now(), now())
   returning id into v_id;
+  perform app_private.proof_request_call('papers_waiting', v_id);
   return v_id;
 end;
 $$;
 revoke all on function app_private.papers_ask(uuid, text, uuid) from public, anon, authenticated;
 
--- A link reviewed while a request waits on it: the guard would put the request back on the board, even when that link
--- was about something else and a paper is still missing or still waits for a look. Before the guard runs (triggers
--- run in name order: papers_… before proof_request_syncs_holds), the papers rule asks again the same way as for a new
--- request; a new link is then the newest and the request stays parked. Nothing missing = nothing made, and the guard
--- puts the request back as before. Errors never stop a review (raise warning).
-create or replace function app_private.papers_reask_after_review()
+-- The rule's own links nobody has to answer any more. reviewed_by 'Papers rule' / 'Papers pass' = closed by itself: it
+-- proves nothing about a paper (paper_link_ok).
+create or replace function app_private.papers_settle_links(p_user uuid, p_reason text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_pass boolean;
+  v_papers jsonb;
+  v_waiting jsonb := '[]'::jsonb;
+  v_first boolean := true;
+  r public.proof_requests;
+begin
+  v_pass := app_private.papers_pass(p_user);
+  if not exists (select 1 from public.proof_requests p where p.user_id = p_user and p.status in ('open', 'submitted')
+                 and (app_private.papers_own_link(p) or (v_pass and p.created_by = 'Papers rule'))) then
+    return;
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('papers_rule:' || p_user::text, 0));
+  if not v_pass then
+    v_papers := app_private.paper_states(p_user, p_reason);
+    -- Something to ask for, or a read that finishes in a moment: nothing to settle yet.
+    if exists (select 1 from jsonb_array_elements(v_papers) x where x->>'state' in ('missing', 'not_enough', 'reading')) then return; end if;
+    v_waiting := app_private.papers_items(v_papers, array['waiting_team'], true);
+  end if;
+  for r in
+    select * from public.proof_requests p
+    where p.user_id = p_user and p.status in ('open', 'submitted')
+      -- With a pass the papers are not needed at all: the rule's link closes even when they sent something on it.
+      and (app_private.papers_own_link(p) or (v_pass and p.created_by = 'Papers rule'))
+    order by coalesce(p.sent_at, p.created_at) desc, p.created_at desc
+    for update skip locked
+  loop
+    if v_first and jsonb_array_length(v_waiting) > 0 then
+      v_first := false;
+      if r.status = 'open' then
+        update public.proof_requests p
+        set items = v_waiting, papers = v_papers, status = 'submitted', submitted_at = now(),
+            sent_at = case when app_private.papers_link_parks(p_user) then p.sent_at else now() end
+        where p.id = r.id;
+        perform app_private.proof_request_call('papers_waiting', r.id);
+      elsif r.items is distinct from v_waiting then
+        update public.proof_requests p set items = v_waiting, papers = v_papers where p.id = r.id;
+      end if;
+      continue;
+    end if;
+    update public.proof_requests p
+    set status = 'reviewed', review = 'ok', reviewed_at = now(), reviewed_by = case when v_pass then 'Papers pass' else 'Papers rule' end,
+        papers = coalesce(v_papers, p.papers)
+    where p.id = r.id;
+  end loop;
+end;
+$$;
+revoke all on function app_private.papers_settle_links(uuid, text) from public, anon, authenticated;
+
+-- One request: settle the rule's own links, then ask for what is missing. Does nothing when a person decided (see
+-- above), when a switch is off, or for someone turned down. The caller catches errors.
+create or replace function app_private.papers_recheck(p_loan public.loans)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if not app_private.papers_rule_on() or not (select s.is_on from app_private.proof_guard_settings() s) then return; end if;
+  if p_loan.loan_status is distinct from 'Requested' or p_loan.lender_user_id is not null or p_loan.funded_at is not null
+     or p_loan.borrower_user_id is null or coalesce(p_loan.is_test, false) or p_loan.market is not distinct from 'ID' then
+    return;
+  end if;
+  if not exists (select 1 from public.users u where u.id = p_loan.borrower_user_id and not coalesce(u.is_test, false)
+                 and u.market is distinct from 'ID' and coalesce(u.loan_access_status::text, '') <> 'rejected') then
+    return;
+  end if;
+  if exists (select 1 from public.proof_requests p where p.user_id = p_loan.borrower_user_id and p.funded_anyway_loan = p_loan.id)
+     or exists (select 1 from public.loan_cap_overrides o where o.loan_id = p_loan.id) then
+    return;
+  end if;
+  perform app_private.papers_settle_links(p_loan.borrower_user_id, p_loan.reason);
+  if app_private.papers_pass(p_loan.borrower_user_id) then return; end if;
+  perform app_private.papers_ask(p_loan.borrower_user_id, p_loan.reason, null);
+end;
+$$;
+revoke all on function app_private.papers_recheck(public.loans) from public, anon, authenticated;
+
+-- A new request, or one whose other hold (call, no-show, cap…) was just lifted (as 20261215220000, which only looked at
+-- new ones: a request held for something else came free without its papers). Named to run before zz_hold_request_proof,
+-- which then parks it on the link. An awaiting_proof hold is lifted by sync_proof_holds, which looks first.
+create or replace function app_private.hold_request_papers()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  begin
+    if new.on_hold_since is null
+       and (tg_op = 'INSERT' or (old.on_hold_since is not null and old.on_hold_reason is distinct from 'awaiting_proof')) then
+      perform app_private.papers_recheck(new);
+    end if;
+  exception when others then
+    -- Never stop someone from asking for a loan because of this. The savepoint drops a half-made ask with it.
+    raise warning 'hold_request_papers(%): %', new.id, sqlerrm;
+  end;
+  return new;
+end;
+$$;
+revoke all on function app_private.hold_request_papers() from public, anon, authenticated;
+drop trigger if exists zz_hold_request_papers on public.loans;
+create trigger zz_hold_request_papers before insert or update of on_hold_since on public.loans
+  for each row execute function app_private.hold_request_papers();
+
+-- Park or put back one person's waiting requests (as 20261215170000). New: a parked request is looked at again before it
+-- goes back (a link reviewed, or run out), so it never comes free with a paper missing; and it does come free when the
+-- papers came in another way. Runs on every link change and in the 15-minute sweep.
+create or replace function app_private.sync_proof_holds(p_user uuid default null)
+returns uuid[]
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  l public.loans;
+  needed boolean;
+  rejected boolean;
+  starts timestamptz;
+  missed boolean;
+  back uuid[] := '{}';
+begin
+  for l in
+    select * from public.loans x
+    where x.loan_status = 'Requested' and x.lender_user_id is null and x.funded_at is null
+      and (p_user is null or x.borrower_user_id = p_user)
+      and (x.on_hold_since is null or x.on_hold_reason = 'awaiting_proof')
+  loop
+    if l.on_hold_reason = 'awaiting_proof' then
+      begin
+        perform app_private.papers_recheck(l);
+      exception when others then
+        raise warning 'sync_proof_holds(%): %', l.id, sqlerrm;
+      end;
+      -- Closing a link above runs this again for them (proof_request_syncs_holds): it may be back on the board already.
+      select * into l from public.loans x where x.id = l.id and x.loan_status = 'Requested' and x.on_hold_reason = 'awaiting_proof';
+      if not found then continue; end if;
+    end if;
+    needed := app_private.proof_hold_needed(l);
+    if needed and l.on_hold_since is null then
+      update public.loans set on_hold_since = now(), on_hold_reason = 'awaiting_proof' where id = l.id and on_hold_since is null;
+    elsif not needed and l.on_hold_reason = 'awaiting_proof' then
+      select coalesce(u.loan_access_status::text, '') = 'rejected', u.video_call_starts_at into rejected, starts
+      from public.users u where u.id = l.borrower_user_id;
+      if rejected then continue; end if;                           -- turned down: never back on the board
+      -- A missed call is its own hold (same rule as hold_requests_on_call_change): parking for info may have covered it.
+      select v.kind = 'no_show' and v.recorded_at > coalesce(
+               (select max(f.funded_at) from public.loans f where f.borrower_user_id = l.borrower_user_id), '-infinity'::timestamptz)
+        into missed
+      from public.video_call_no_shows v
+      where v.user_id = l.borrower_user_id and v.active order by v.recorded_at desc limit 1;
+      if not coalesce(missed, false) then
+        update public.loans set on_hold_since = null, on_hold_reason = null where id = l.id and on_hold_reason = 'awaiting_proof';
+        back := back || l.id;
+      elsif starts > now() then                                    -- they booked again: shown, and held if they cancel
+        update public.loans set on_hold_since = null, on_hold_reason = 'rebooked' where id = l.id and on_hold_reason = 'awaiting_proof';
+        back := back || l.id;
+      else
+        update public.loans set on_hold_since = now(), on_hold_reason = 'no_show' where id = l.id and on_hold_reason = 'awaiting_proof';
+      end if;
+    end if;
+  end loop;
+  return back;
+end;
+$$;
+revoke all on function app_private.sync_proof_holds(uuid) from public, anon, authenticated;
+
+-- The pay landing was worked out again (kyc-cross-check, after a read). Now landed: a request that waited for it comes
+-- back at once. Now not there, or we cannot tell: a request already on the board is looked at again — but not when a
+-- person said "Looks good" on a link since that request was made: they decided.
+create or replace function app_private.papers_after_landing()
 returns trigger
 language plpgsql
 security definer
@@ -1019,28 +1455,64 @@ declare
   l public.loans;
 begin
   begin
-    if new.status = 'reviewed' and old.status is distinct from 'reviewed' and app_private.papers_rule_on()
-       and (select s.is_on from app_private.proof_guard_settings() s) then
-      select * into l from public.loans x
-      where x.borrower_user_id = new.user_id and x.loan_status = 'Requested' and x.lender_user_id is null and x.funded_at is null
-        and x.on_hold_reason = 'awaiting_proof' and not coalesce(x.is_test, false) and x.market is distinct from 'ID'
-      order by x.created_at desc limit 1;
-      if found and new.funded_anyway_loan is distinct from l.id
-         and exists (select 1 from public.users u where u.id = new.user_id and not coalesce(u.is_test, false) and u.market is distinct from 'ID')
-         and not app_private.papers_pass(new.user_id) then
-        perform app_private.papers_ask(new.user_id, l.reason, null);
-      end if;
+    if not app_private.papers_rule_on() then return new; end if;
+    if new.status in ('not_landed', 'unclear') and (tg_op = 'INSERT' or old.status is distinct from new.status) then
+      for l in select * from public.loans x
+               where x.borrower_user_id = new.user_id and x.loan_status = 'Requested' and x.on_hold_since is null
+                 and not exists (select 1 from public.proof_requests p
+                                 where p.user_id = new.user_id and p.status = 'reviewed' and p.review = 'ok' and p.reviewed_at >= x.created_at
+                                   and coalesce(p.reviewed_by, '') not in ('Papers rule', 'Papers pass')) loop
+        perform app_private.papers_recheck(l);
+      end loop;
     end if;
+    perform app_private.sync_proof_holds(new.user_id);
   exception when others then
-    raise warning 'papers_reask_after_review(%): %', new.id, sqlerrm;
+    raise warning 'papers_after_landing(%): %', new.user_id, sqlerrm;
   end;
   return new;
 end;
 $$;
-revoke all on function app_private.papers_reask_after_review() from public, anon, authenticated;
-drop trigger if exists papers_reask_after_review on public.proof_requests;
-create trigger papers_reask_after_review after update of status on public.proof_requests
-  for each row execute function app_private.papers_reask_after_review();
+revoke all on function app_private.papers_after_landing() from public, anon, authenticated;
+drop trigger if exists papers_after_landing on public.pay_landings;
+create trigger papers_after_landing after insert or update on public.pay_landings
+  for each row execute function app_private.papers_after_landing();
+
+-- The team's pass (as 20261215230000). Given: the rule's own link closes and the request it held comes back now. Taken
+-- back: the papers are asked for again, on a request still waiting for money too.
+create or replace function public.papers_pass_set(p_user uuid, p_reason text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_had boolean;
+  l public.loans;
+begin
+  if not private.current_user_is_admin() then raise exception 'Admins only' using errcode = '42501'; end if;
+  if p_reason is not null and length(btrim(p_reason)) < 3 then raise exception 'a reason is needed'; end if;
+  perform pg_advisory_xact_lock(hashtextextended('papers_pass:' || p_user::text, 0));
+  v_had := app_private.papers_pass(p_user);
+  update public.paper_passes set cancelled_at = now() where user_id = p_user and cancelled_at is null;
+  if p_reason is not null then
+    insert into public.paper_passes (user_id, given_by, reason, ends_at)
+    values (p_user, auth.uid(), left(btrim(p_reason), 300), now() + interval '7 days');
+  end if;
+  begin
+    if p_reason is null and v_had then
+      for l in select * from public.loans x where x.borrower_user_id = p_user and x.loan_status = 'Requested' and x.on_hold_since is null loop
+        perform app_private.papers_recheck(l);
+      end loop;
+    end if;
+    perform app_private.sync_proof_holds(p_user);
+  exception when others then
+    raise warning 'papers_pass_set(%): %', p_user, sqlerrm;
+  end;
+  return public.papers_pass_get(p_user);
+end;
+$$;
+revoke all on function public.papers_pass_set(uuid, text) from public, anon;
+grant execute on function public.papers_pass_set(uuid, text) to authenticated;
 
 -- A new user's pre-screening, before an auto ✅ (as 20261215220000). The sign-up purpose is a choice: "school" is
 -- school fees, "health" the doctor or medicine, so both get their paper asked (review item 5). A paper that was sent
@@ -1069,7 +1541,7 @@ begin
     return jsonb_build_object('on', true, 'missing', '[]'::jsonb);
   end if;
   v_reason := concat_ws(' ',
-    case v_intake->'purpose'->>'v' when 'school' then 'school fees' when 'health' then 'medical' else v_intake->'purpose'->>'v' end,
+    case v_intake->'purpose'->>'v' when 'school' then 'school fees' when 'health' then 'medicine' else v_intake->'purpose'->>'v' end,
     v_intake->'purpose'->>'other');
   v_states := app_private.paper_states(v_user, v_reason);
   select coalesce(jsonb_agg(x->'label' order by o) filter (where x->>'state' in ('missing', 'not_enough')), '[]'::jsonb),

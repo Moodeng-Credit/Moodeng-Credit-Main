@@ -2,6 +2,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 
 import { fakeSvc } from './fakeSvc.test-helper.ts';
 import type { Extracted } from './incomeDocs.ts';
+import payCoverCases from './payCoverCases.json' with { type: 'json' };
 import {
    bankOf,
    coversPayday,
@@ -242,9 +243,15 @@ Deno.test('one person: worked out from what we hold, saved to pay_landings only'
    assertEquals(r?.status, 'landed');
    assertEquals(
       svc.writes.map((w) => [w.table, w.op]),
-      [['pay_landings', 'upsert']]
+      [
+         ['pay_landings', 'update'],
+         ['pay_landings', 'upsert']
+      ]
    );
-   assertEquals((svc.writes[0].values as { user_id: string; status: string }).status, 'landed');
+   assertEquals(
+      svc.rows.pay_landings.map((r) => [r.user_id, r.status]),
+      [['u1', 'landed']]
+   );
    assertEquals([rpcs.length, net.calls()], [0, 0]);
 });
 
@@ -278,8 +285,8 @@ Deno.test('backfill: dry false writes pay_landings and nothing else', async () =
    const r = await payLandingBackfill(svc as never, { now: NOW, dry: false });
    net.restore();
    assertEquals(r.done, 2);
-   assertEquals([...new Set(svc.writes.map((w) => `${w.table}:${w.op}`))], ['pay_landings:upsert']);
-   assertEquals([svc.writes.length, rpcs.length, net.calls()], [2, 0, 0]);
+   assertEquals([...new Set(svc.writes.map((w) => `${w.table}:${w.op}`))], ['pay_landings:update', 'pay_landings:upsert']);
+   assertEquals([svc.rows.pay_landings.length, rpcs.length, net.calls()], [2, 0, 0]);
 });
 
 Deno.test('a source that fails to load never throws', async () => {
@@ -296,10 +303,7 @@ Deno.test('after a read: finds whose it is, saves their row; an unknown id does 
    const rows = { ...people(), borrower_statements: [{ id: 'st1', user_id: 'u1' }] };
    const svc = fakeSvc(rows);
    assertEquals(((await refreshPayLandingAfterRead(svc as never, 'borrower_statements', 'st1')) as { status: string }).status, 'landed');
-   assertEquals(
-      svc.writes.map((w) => w.table),
-      ['pay_landings']
-   );
+   assertEquals([...new Set(svc.writes.map((w) => w.table))], ['pay_landings']);
    const none = fakeSvc(people());
    assertEquals(await refreshPayLandingAfterRead(none as never, 'pre_screenings', 'nope'), null);
    assertEquals(none.writes.length, 0);
@@ -384,10 +388,7 @@ Deno.test('a net pay that does not fit its own payslip (a misread) never says "n
 const field = (key: string, label: string, value: string) => ({ key, label, value, page: 1, source_text: `${label}: ${value}` });
 const printed = (e: Extracted, payDate: string | null, bank: string | null): Extracted => ({
    ...e,
-   fields: [
-      ...(payDate ? [field('pay_date', 'Pay Date', payDate)] : []),
-      ...(bank ? [field('bank_account', 'Bank Account', bank)] : [])
-   ]
+   fields: [...(payDate ? [field('pay_date', 'Pay Date', payDate)] : []), ...(bank ? [field('bank_account', 'Bank Account', bank)] : [])]
 });
 
 Deno.test('the printed pay date and bank are read from the fields; the account number is left out', () => {
@@ -452,19 +453,41 @@ Deno.test('a landed pay never shows a period end after the landing as its payday
 // 2026-12-15 (papers review items 8): one bank alias table; unknown or "None" is never another bank; the same days as SQL.
 Deno.test('banks by name: the alias table', () => {
    const cases: Array<[string, string | null]> = [
-      ['BPI', 'BPI'], ['Bank of the Philippine Islands', 'BPI'], ['BPI Family Savings', 'BPI'],
-      ['BDO', 'BDO'], ['BDO Unibank Inc', 'BDO'], ['Banco de Oro', 'BDO'],
-      ['Metrobank', 'Metrobank'], ['Metropolitan Bank and Trust Co', 'Metrobank'],
-      ['PNB', 'PNB'], ['Philippine National Bank', 'PNB'],
-      ['RCBC', 'RCBC'], ['Rizal Commercial Banking Corp', 'RCBC'],
-      ['Landbank', 'Landbank'], ['Land Bank of the Philippines', 'Landbank'], ['LBP', 'Landbank'],
-      ['UnionBank', 'UnionBank'], ['Union Bank of the Philippines', 'UnionBank'],
-      ['Security Bank', 'Security Bank'], ['Security Bank Corporation', 'Security Bank'],
-      ['EastWest', 'EastWest'], ['East West Bank', 'EastWest'],
-      ['Chinabank', 'Chinabank'], ['China Banking Corporation', 'Chinabank'], ['China Bank Savings', 'Chinabank'],
-      ['GCash', 'GCash'], ['GXI', 'GCash'], ['G-Xchange Inc', 'GCash'],
-      ['Maya', 'Maya'], ['PayMaya', 'Maya'], ['Maya Bank Inc', 'Maya'],
-      ['None', null], ['N/A', null], ['Cash', null], ['', null], ['Sample Rural Bank', null]
+      ['BPI', 'BPI'],
+      ['Bank of the Philippine Islands', 'BPI'],
+      ['BPI Family Savings', 'BPI'],
+      ['BDO', 'BDO'],
+      ['BDO Unibank Inc', 'BDO'],
+      ['Banco de Oro', 'BDO'],
+      ['Metrobank', 'Metrobank'],
+      ['Metropolitan Bank and Trust Co', 'Metrobank'],
+      ['PNB', 'PNB'],
+      ['Philippine National Bank', 'PNB'],
+      ['RCBC', 'RCBC'],
+      ['Rizal Commercial Banking Corp', 'RCBC'],
+      ['Landbank', 'Landbank'],
+      ['Land Bank of the Philippines', 'Landbank'],
+      ['LBP', 'Landbank'],
+      ['UnionBank', 'UnionBank'],
+      ['Union Bank of the Philippines', 'UnionBank'],
+      ['Security Bank', 'Security Bank'],
+      ['Security Bank Corporation', 'Security Bank'],
+      ['EastWest', 'EastWest'],
+      ['East West Bank', 'EastWest'],
+      ['Chinabank', 'Chinabank'],
+      ['China Banking Corporation', 'Chinabank'],
+      ['China Bank Savings', 'Chinabank'],
+      ['GCash', 'GCash'],
+      ['GXI', 'GCash'],
+      ['G-Xchange Inc', 'GCash'],
+      ['Maya', 'Maya'],
+      ['PayMaya', 'Maya'],
+      ['Maya Bank Inc', 'Maya'],
+      ['None', null],
+      ['N/A', null],
+      ['Cash', null],
+      ['', null],
+      ['Sample Rural Bank', null]
    ];
    for (const [name, bank] of cases) assertEquals(bankOf(name), bank, name);
    assert(isOtherBank('BDO', 'GCash'));
@@ -475,6 +498,15 @@ Deno.test('banks by name: the alias table', () => {
    assert(!isOtherBank('Sample Rural Bank', 'GCash'), 'a bank we do not know: not sure, so not another bank');
 });
 
+Deno.test('the account holder is a person, never a bank: "Payroll account name: Maya Santos"', () => {
+   const e: Extracted = {
+      ...slip('2026-11-16', '2026-11-30', 9000),
+      fields: [field('payroll_account_name', 'Payroll Account Name', 'Maya Santos')]
+   };
+   assertEquals(paidToOf(e), null);
+   assertEquals(paidToOf({ ...e, fields: [...e.fields, field('bank', 'Bank', 'BPI')] }), 'BPI');
+});
+
 Deno.test('"None" printed as the bank: no account named, and the GCash history around payday counts', () => {
    const e = printed(slip('2026-11-16', '2026-11-30', 9000), null, 'None');
    assertEquals(paidToOf(e), null);
@@ -483,29 +515,75 @@ Deno.test('"None" printed as the bank: no account named, and the GCash history a
    assertEquals(r.status, 'not_landed');
    // "Paid to BDO" with a history whose bank is unknown: that history counts, never "another bank"
    const bdo = payslipsOf([doc(printed(slip('2026-11-16', '2026-11-30', 9000), null, 'BDO Payroll'))]);
-   assertEquals(payLandingOf(bdo, historiesOf([doc(hist('2026-11-01', '2026-12-12', [['2026-12-01', 500]], ''))]), '2026-12-15').status, 'not_landed');
+   assertEquals(
+      payLandingOf(bdo, historiesOf([doc(hist('2026-11-01', '2026-12-12', [['2026-12-01', 500]], ''))]), '2026-12-15').status,
+      'not_landed'
+   );
 });
 
-Deno.test('the days a history must cover: payday to payday + 7, or to today (the same as app_private.pay_lands_from)', () => {
-   // Payday 20 Nov, today 15 Dec: to 27 Nov.
-   assert(coversPayday({ start: '2026-11-01', end: '2026-11-27' }, '2026-11-20', '2026-12-15'));
-   assert(!coversPayday({ start: '2026-11-01', end: '2026-11-25' }, '2026-11-20', '2026-12-15'), 'payday + 5 is not enough');
-   assert(!coversPayday({ start: '2026-11-21', end: '2026-12-15' }, '2026-11-20', '2026-12-15'), 'starts after payday');
-   // Payday 11 Dec, today 15 Dec: to today is enough.
-   assert(coversPayday({ start: '2026-12-01', end: '2026-12-15' }, '2026-12-11', '2026-12-15'));
-   assert(!coversPayday({ start: '2026-12-01', end: '2026-12-14' }, '2026-12-11', '2026-12-15'));
-   assert(!coversPayday({ start: null, end: '2026-12-15' }, '2026-12-11', '2026-12-15'));
-   // The month end: 28 Nov + 7 = 5 Dec.
-   assert(coversPayday({ start: '2026-11-01', end: '2026-12-05' }, '2026-11-28', '2026-12-15'));
-   assert(!coversPayday({ start: '2026-11-01', end: '2026-12-04' }, '2026-11-28', '2026-12-15'));
+Deno.test('the days a history must cover: the same cases as app_private.pay_history_covers (papers_before_send.test.sql)', () => {
+   for (const c of payCoverCases) assertEquals(coversPayday({ start: c.start, end: c.end }, c.payday, c.sent), c.covers, c.case);
 });
 
-Deno.test('a history to payday + 5 is unclear (never not landed), and so is one to today before payday + 7 is here', () => {
+Deno.test('a history ending a few days before it was sent covers the payday, today and every day after', () => {
    const s = payslipsOf([doc(slip('2026-11-16', '2026-11-30', 9000))]);
-   const short = payLandingOf(s, historiesOf([doc(hist('2026-11-01', '2026-12-05', [['2026-12-01', 500]]))]), '2026-12-15');
-   assertEquals(short.status, 'unclear');
-   assertEquals(short.detail, 'No history they sent covers a payday on their payslips.');
-   const soon = payLandingOf(s, historiesOf([doc(hist('2026-11-01', '2026-12-03', [['2026-12-01', 500]]))]), '2026-12-03');
-   assertEquals(soon.status, 'unclear');
-   assert(soon.detail.startsWith('A history covers payday 2026-11-30 to today'), soon.detail);
+   const sent = (e: Extracted, at: string): StoredRead => ({ ...doc(e), created_at: at });
+   const ask = 'No history they sent covers a payday on their payslips.';
+   // Sent 5 December with a last transaction on the 3rd: enough that day, and still enough ten days later.
+   const h = historiesOf([sent(hist('2026-11-01', '2026-12-03', [['2026-12-01', 500]]), '2026-12-05T02:00:00Z')]);
+   for (const today of ['2026-12-05', '2026-12-06', '2026-12-15']) {
+      const r = payLandingOf(s, h, today);
+      assertEquals(r.status, 'unclear');
+      // app_private.pay_lands_from reads these words: keep them
+      assert(r.detail.startsWith('A history covers payday 2026-11-30 '), r.detail);
+   }
+   // The same file sent on the 15th: 12 quiet days say nothing about the payday.
+   assertEquals(
+      payLandingOf(s, historiesOf([sent(hist('2026-11-01', '2026-12-03', []), '2026-12-15T02:00:00Z')]), '2026-12-15').detail,
+      ask
+   );
+   // 5 December 00:30 in Manila is still the 4th in UTC: the Manila day counts.
+   assertEquals(historiesOf([sent(hist('2026-11-01', '2026-12-03', []), '2026-12-04T16:30:00Z')])[0].sent, '2026-12-05');
+   // Pages merged into one history: the newest page's day.
+   const two = historiesOf([
+      { ...page(hist('2026-11-01', '2026-11-20', [])), created_at: '2026-12-04T02:00:00Z' },
+      { ...page(hist('2026-11-21', '2026-12-03', [])), created_at: '2026-12-05T02:00:00Z' }
+   ]);
+   assertEquals([two.length, two[0].sent], [1, '2026-12-05']);
+});
+
+Deno.test('two reads at once: the one that started first never saves over the one that started later', async () => {
+   const rows = people();
+   const history = rows.income_documents.splice(1, 1)[0];
+   const svc = fakeSvc(rows);
+   const from = svc.from;
+   let release = () => {};
+   const wait = new Promise<void>((res) => (release = res));
+   // The first run loads the payslip only, then is slow.
+   const slow = {
+      from: (t: string) => {
+         const b = from(t) as Record<string, unknown>;
+         if (t !== 'document_scans') return b;
+         const then = b.then as (res: (v: unknown) => unknown) => Promise<unknown>;
+         b.then = (res: (v: unknown) => unknown) => then((v) => v).then((v) => wait.then(() => res(v)));
+         return b;
+      }
+   };
+   const first = refreshPayLanding(slow as never, 'u1', { now: NOW });
+   await new Promise((res) => setTimeout(res, 5));
+   rows.income_documents.push(history);
+   const second = await refreshPayLanding(svc as never, 'u1', { now: NOW + 1000 });
+   release();
+   assertEquals([(await first)?.status, second?.status], ['no_history', 'landed']);
+   assertEquals(
+      rows.pay_landings.map((r) => [r.status, r.checked_at]),
+      [['landed', new Date(NOW + 1000).toISOString()]]
+   );
+   // A later run does change it.
+   rows.income_documents.pop();
+   await refreshPayLanding(svc as never, 'u1', { now: NOW + 2000 });
+   assertEquals(
+      rows.pay_landings.map((r) => r.status),
+      ['no_history']
+   );
 });

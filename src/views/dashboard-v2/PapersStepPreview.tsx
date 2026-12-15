@@ -54,7 +54,7 @@ const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
       papers: [
          { ...HISTORY, state: 'done' },
          { ...PAYSLIPS, state: 'done' },
-         { ...PAY_LANDS, state: 'missing' }
+         { ...PAY_LANDS, state: 'missing', cash: 'offer' }
       ]
    },
    cash: {
@@ -63,7 +63,7 @@ const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
       papers: [
          { ...HISTORY, state: 'done' },
          { ...PAYSLIPS, state: 'done' },
-         { ...PAY_LANDS, state: 'waiting_team' }
+         { ...PAY_LANDS, state: 'waiting_team', cash: 'said' }
       ]
    },
    medical: {

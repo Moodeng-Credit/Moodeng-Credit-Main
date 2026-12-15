@@ -21,7 +21,7 @@ import { applyPreScreeningDecision } from '../_shared/preScreeningDecision.ts';
 import { readCoeBackfill, readCoeFor } from '../_shared/coeSalary.ts';
 import { payPapersFor } from '../_shared/incomeDocPapers.ts';
 import { payLandingBackfill, refreshPayLandingAfterRead } from '../_shared/payLanding.ts';
-import { postBackOnBoard, postFundAnyway, runProofGuard } from '../_shared/proofGuard.ts';
+import { postBackOnBoard, postFundAnyway, postPapersWaiting, runProofGuard } from '../_shared/proofGuard.ts';
 import { pingProofRequest, recheckProof, sendProofRequest, rereadProof } from '../_shared/proofRequests.ts';
 import { refreshChecks } from '../_shared/checkRefresh.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
@@ -350,6 +350,7 @@ serve(async (req) => {
       refresh_checks?: boolean;
       proof_fund_anyway?: string;
       proof_back_on_board?: string;
+      papers_waiting?: string;
       pay_landing_backfill?: boolean;
       after?: string;
       prescreen?: string;
@@ -551,6 +552,12 @@ serve(async (req) => {
       if (!UUID_RE.test(id)) return jsonResponse({ error: 'bad proof request id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(body.proof_fund_anyway ? await postFundAnyway(svc, id) : await postBackOnBoard(svc, id));
+   }
+   // {"papers_waiting": id}: papers they sent wait for a person to look (called by app_private.papers_ask).
+   if (body.papers_waiting) {
+      if (!UUID_RE.test(body.papers_waiting)) return jsonResponse({ error: 'bad proof request id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await postPapersWaiting(svc, body.papers_waiting));
    }
    // Every AI question answered (save_income_doc_answer): the opinion again with the answers.
    if (body.income_answers) {

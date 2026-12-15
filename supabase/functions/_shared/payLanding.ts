@@ -27,8 +27,7 @@ import type { Slip } from './payslipMonth.ts';
 
 // 2026-12-15 (papers review): banks by name through one alias table (bankOf). "Another bank" only when BOTH sides are a
 // bank we know and they differ: an unknown name, "None" or "Cash" is never another bank (then the history counts as
-// theirs). The days a history must cover: payday to payday + PAY_COVER_DAYS, or to today when that comes first (the same
-// days as app_private.pay_lands_from, 20261215250000), so a history ending payday + 5 is asked for on both sides.
+// theirs). The days a history must cover: coversPayday, the same rule as app_private.pay_history_covers (20261215250000).
 
 /** Each bank or wallet and the names it goes by (lower case, letters and digits only). */
 export const BANK_ALIASES: Record<string, readonly string[]> = {
@@ -66,12 +65,22 @@ export const isOtherBank = (paidTo: string | null | undefined, institution: stri
 
 /** How many days after payday a history must reach (salaryCheck's own window). */
 export const PAY_COVER_DAYS = 7;
+/** A history's last day is its last transaction; many people have none on the day they take the screenshots. */
+export const QUIET_DAYS = 3;
 const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
-/** Does this history cover payday to payday + 7, or to today when that comes first? (pay_lands_from's rule.) Pure. */
-export const coversPayday = (range: { start: string | null; end: string | null }, payday: string, today: string): boolean => {
-   if (!range.start || !range.end) return false;
-   const to = addDays(payday, PAY_COVER_DAYS) < today ? addDays(payday, PAY_COVER_DAYS) : today;
-   return range.start <= payday && range.end >= to;
+const manilaDay = (at: string | number) => new Date(new Date(at).getTime() + 8 * 3_600_000).toISOString().slice(0, 10);
+/**
+ * Does this history cover the payday? It starts by payday and reaches payday + 7, or, when it was sent at least 3 days
+ * after payday, its last transaction is at most QUIET_DAYS before payday + 7 or before the day it was SENT, whichever
+ * came first. The day it was sent, never today: a history that was enough today is enough tomorrow. Twin of
+ * app_private.pay_history_covers; both are tested on payCoverCases.json. Pure.
+ */
+export const coversPayday = (range: { start: string | null; end: string | null }, payday: string, sent: string): boolean => {
+   if (!range.start || !range.end || range.start > payday) return false;
+   const full = addDays(payday, PAY_COVER_DAYS);
+   if (range.end >= full) return true;
+   const from = addDays(sent < full ? sent : full, -QUIET_DAYS);
+   return sent >= addDays(payday, QUIET_DAYS) && range.end >= (from > payday ? from : payday);
 };
 
 export type LandingStatus = 'landed' | 'not_landed' | 'no_history' | 'no_payslip' | 'unclear';
@@ -90,6 +99,8 @@ type SalaryDoc = Pick<Extracted, 'doc_type' | 'institution' | 'currency' | 'peri
    pay_date?: string | null;
    /** The bank or wallet a payslip says it pays into, when the reader copied one. */
    paid_to?: string | null;
+   /** A history: the day (Manila) its newest page was sent. */
+   sent?: string | null;
 };
 /** One stored read: where it came from (rows of one source + pre-screening + slot can be pages of one history). */
 export type StoredRead = { source: string; group: string; extracted: Partial<Extracted> | null; created_at?: string | null };
@@ -131,7 +142,8 @@ export const payDateOf = (e: Pick<Extracted, 'fields'> | null): string | null =>
 /** The bank or wallet the payslip pays into, from the reader's fields (a name, never an account number). Pure. */
 export const paidToOf = (e: Pick<Extracted, 'fields'> | null): string | null => {
    for (const f of e?.fields ?? []) {
-      if (!PAID_TO_FIELD.test(fieldText(f))) continue;
+      // "Payroll account name: Maya Santos" is a person, not the Maya wallet.
+      if (!PAID_TO_FIELD.test(fieldText(f)) || /\b(account name|holder)\b/i.test(fieldText(f))) continue;
       // "BDO Savings Account ****1234" → "BDO": the name only, so sameBank can match "BDO Unibank".
       const v = String(f.value ?? '')
          .replace(/[^A-Za-z ]+/g, ' ')
@@ -209,18 +221,21 @@ const rangeOf = (e: Extracted): [string, string] | null => {
  * one statement), merged; anything else stays apart. A merge that hits the row cap ends where its rows end. Pure.
  */
 export const historiesOf = (reads: StoredRead[]): SalaryDoc[] => {
-   const buckets = new Map<string, Array<{ e: Extracted; range: [string, string] | null }>>();
+   const buckets = new Map<string, Array<{ e: Extracted; range: [string, string] | null; sent: string | null }>>();
    for (const r of reads) {
       const e = r.extracted;
       if (!readable(e) || !HISTORY_TYPES.has(e.doc_type) || !Array.isArray(e.transactions)) continue;
       const key = `${r.source}|${r.group}|${norm(e.institution)}|${(e.currency ?? 'PHP').toUpperCase()}`;
-      buckets.set(key, [...(buckets.get(key) ?? []), { e, range: rangeOf(e) }]);
+      buckets.set(key, [
+         ...(buckets.get(key) ?? []),
+         { e, range: rangeOf(e), sent: r.created_at && ISO.test(r.created_at) ? manilaDay(r.created_at) : null }
+      ]);
    }
    const out: SalaryDoc[] = [];
    for (const list of buckets.values()) {
       const dated = list.filter((x) => x.range).sort((a, b) => a.range![0].localeCompare(b.range![0]));
       // Undated pages stay on their own: they can show a landing, never cover a payday.
-      for (const x of list.filter((y) => !y.range)) out.push({ ...x.e, period_start: null, period_end: null });
+      for (const x of list.filter((y) => !y.range)) out.push({ ...x.e, period_start: null, period_end: null, sent: x.sent });
       let run: typeof dated = [];
       const flush = () => {
          if (!run.length) return;
@@ -228,7 +243,8 @@ export const historiesOf = (reads: StoredRead[]): SalaryDoc[] => {
          const rows = run.length > 1 ? mergeTransactions(run.map((x) => x.e)) : first.transactions;
          let end = run.reduce((m, x) => (x.range![1] > m ? x.range![1] : m), run[0].range![1]);
          if (run.length > 1 && rows.length >= HISTORY_MAX_LINES) end = dayOf(rows[rows.length - 1]?.date) ?? end;
-         out.push({ ...first, period_start: run[0].range![0], period_end: end, transactions: rows });
+         const sent = run.reduce<string | null>((m, x) => (x.sent && (!m || x.sent > m) ? x.sent : m), null);
+         out.push({ ...first, period_start: run[0].range![0], period_end: end, transactions: rows, sent });
          run = [];
       };
       for (const x of dated) {
@@ -245,11 +261,7 @@ export const historiesOf = (reads: StoredRead[]): SalaryDoc[] => {
 export const landedDay = (detail: string) => detail.match(/landed on (\d{4}-\d{2}-\d{2})/)?.[1] ?? null;
 
 /** Every payslip against every history: landed anywhere wins; else not landed where covered; else unclear. Pure. */
-export const payLandingOf = (
-   payslips: SalaryDoc[],
-   histories: SalaryDoc[],
-   today = new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10)
-): Landing => {
+export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[], today = manilaDay(Date.now())): Landing => {
    const newest = payslips[0] ?? null;
    const base = {
       payslip_net: newest?.payslip?.net_pay ?? null,
@@ -277,7 +289,11 @@ export const payLandingOf = (
       // The printed pay date, when there is one, is the payday the history must cover (salaryCheck anchors on period_end).
       const atPayDate =
          slip.pay_date && slip.pay_date !== slip.period_end
-            ? { ...slip, period_end: slip.pay_date, period_start: slip.period_start && slip.period_start <= slip.pay_date ? slip.period_start : null }
+            ? {
+                 ...slip,
+                 period_end: slip.pay_date,
+                 period_start: slip.period_start && slip.period_start <= slip.pay_date ? slip.period_start : null
+              }
             : null;
       for (const history of histories) {
          // salaryFlags, so its rules hold here too: a net pay that doesn't fit its own payslip never says "not landed".
@@ -326,11 +342,15 @@ export const payLandingOf = (
          payday: otherBank.slip.pay_date ?? otherBank.slip.period_end ?? null,
          detail: `The payslip says it is paid to ${otherBank.slip.paid_to}; the history around payday is ${otherBank.history.institution ?? 'another account'}. Ask for their ${otherBank.slip.paid_to} history.`
       };
-   // Too soon to say: a history reaches from payday to today, and payday + 7 is still to come (pay_lands_from does not ask).
-   const soon = base.payday
-      ? histories.some((h) => coversPayday({ start: h.period_start ?? null, end: h.period_end ?? null }, base.payday as string, today))
+   // A history covers the payday as far as it goes (coversPayday), and the pay is not in it: not sure, and not asked again.
+   // The words "A history covers payday <date> " are read by app_private.pay_lands_from (20261215250000): keep them.
+   const covered = base.payday
+      ? histories.some((h) =>
+           coversPayday({ start: h.period_start ?? null, end: h.period_end ?? null }, base.payday as string, h.sent ?? today)
+        )
       : false;
-   if (soon) return { ...base, status: 'unclear', detail: `A history covers payday ${base.payday} to today; the pay is not in it yet.` };
+   if (covered)
+      return { ...base, status: 'unclear', detail: `A history covers payday ${base.payday} as far as it goes; the pay is not in it yet.` };
    return { ...base, status: 'unclear', detail: 'No history they sent covers a payday on their payslips.' };
 };
 
@@ -370,17 +390,28 @@ export const loadPayLandingInputs = async (svc: Svc, userId: string, now = Date.
          .limit(5)
    ]);
    const reads: StoredRead[] = [];
-   for (const d of ((docs.error ? [] : docs.data) ?? []) as Array<{ id: string; extracted: Extracted | null; decision: string | null }>) {
+   for (const d of ((docs.error ? [] : docs.data) ?? []) as Array<{
+      id: string;
+      extracted: Extracted | null;
+      decision: string | null;
+      created_at: string | null;
+   }>) {
       // A send the team declined (fake signs, someone else's) is not compared.
-      if (d.decision !== 'declined') reads.push({ source: 'doc', group: d.id, extracted: d.extracted });
+      if (d.decision !== 'declined') reads.push({ source: 'doc', group: d.id, extracted: d.extracted, created_at: d.created_at });
    }
    for (const s of ((scans.error ? [] : scans.data) ?? []) as Array<{
       origin: string;
       pre_screening_id: string | null;
       slot: string | null;
       extracted: Extracted | null;
+      created_at: string | null;
    }>) {
-      reads.push({ source: `scan:${s.origin}`, group: `${s.pre_screening_id ?? '-'}|${s.slot ?? '-'}`, extracted: s.extracted });
+      reads.push({
+         source: `scan:${s.origin}`,
+         group: `${s.pre_screening_id ?? '-'}|${s.slot ?? '-'}`,
+         extracted: s.extracted,
+         created_at: s.created_at
+      });
    }
    const slips: Slip[] = [];
    for (const p of ((pre.error ? [] : pre.data) ?? []) as Array<{ payslip_month: { agreed?: boolean; slips?: Slip[] } | null }>) {
@@ -395,6 +426,9 @@ export const loadPayLandingInputs = async (svc: Svc, userId: string, now = Date.
 /** Work it out for one person; save it unless dry. Never throws. */
 export const refreshPayLanding = async (svc: Svc, userId: string, opts: { dry?: boolean; now?: number } = {}) => {
    try {
+      // The time BEFORE the papers are loaded: a run that started earlier never saves over one that started later (two
+      // sends read at the same time), and a paper that came in while we were loading still counts as not looked at.
+      const checkedAt = new Date(opts.now ?? Date.now()).toISOString();
       const { reads, slips, failed, capped } = await loadPayLandingInputs(svc, userId, opts.now);
       // Half the papers is worse than none: the history where the pay landed may be the one that did not load. Keep
       // what is saved and try again on the next read.
@@ -402,15 +436,19 @@ export const refreshPayLanding = async (svc: Svc, userId: string, opts: { dry?: 
          console.warn('pay landing: not worked out, a source did not load', failed);
          return null;
       }
-      let landing = payLandingOf(payslipsOf(reads, slips), historiesOf(reads), new Date((opts.now ?? Date.now()) + 8 * 3_600_000).toISOString().slice(0, 10));
+      let landing = payLandingOf(payslipsOf(reads, slips), historiesOf(reads), manilaDay(checkedAt));
       // More sends than we read: "not there" may only mean "not in the newest ones". Never ask on that.
       if (capped && landing.status === 'not_landed') {
          landing = { ...landing, status: 'unclear', detail: `${landing.detail} (Only the newest sends were read, so not sure.)` };
       }
       if (!opts.dry) {
-         const { error } = await svc
-            .from('pay_landings')
-            .upsert({ user_id: userId, ...landing, checked_at: new Date(opts.now ?? Date.now()).toISOString() }, { onConflict: 'user_id' });
+         const row = { ...landing, checked_at: checkedAt };
+         const changed = await svc.from('pay_landings').update(row).eq('user_id', userId).lte('checked_at', checkedAt).select('user_id');
+         // No row yet, or a newer one: insert only when there is none.
+         const { error } =
+            changed.error || changed.data?.length
+               ? changed
+               : await svc.from('pay_landings').upsert({ user_id: userId, ...row }, { onConflict: 'user_id', ignoreDuplicates: true });
          if (error) console.warn('pay landing: not saved', error.message);
       }
       return landing;

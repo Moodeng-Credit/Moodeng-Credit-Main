@@ -2,7 +2,7 @@
 // What the borrower and the team are told when info was asked for and never came. Made-up people only.
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { borrowerText, emailHtml, type GuardItem, postBackOnBoard, postFundAnyway, runProofGuard, type Senders, teamText } from './proofGuard.ts';
+import { borrowerText, emailHtml, type GuardItem, postBackOnBoard, postFundAnyway, postPapersWaiting, runProofGuard, type Senders, teamText } from './proofGuard.ts';
 
 const item = (over: Partial<GuardItem> = {}): GuardItem => ({
    action: 'remind',
@@ -145,4 +145,39 @@ Deno.test('reviewed OK: the team hears the request is back on the board', async 
    await postBackOnBoard(svc, 'p1', out);
    assertStringIncludes(sent[0].text, "Ana Test's info is OK");
    assertStringIncludes(sent[0].text, 'back on the board');
+});
+
+Deno.test('papers that wait for a person: the team is told at once, the borrower is not', async () => {
+   const { svc, out, sent } = setup([]);
+   const from = svc.from;
+   const link = (over: Record<string, unknown>, cash: boolean) => {
+      svc.from = (t: string) => {
+         const row =
+            t === 'proof_requests'
+               ? { id: 'p1', user_id: 'u1', status: 'submitted', items: [{ id: 'papers_pay_lands', label: 'Where your pay arrives' }], ...over }
+               : t === 'paid_in_cash_says'
+                 ? cash
+                    ? { said_at: '2026-12-15T00:00:00Z' }
+                    : null
+                 : undefined;
+         return row === undefined ? from(t) : { select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: row }) }) }) };
+      };
+   };
+   link({}, true);
+   assertEquals((await postPapersWaiting(svc, 'p1', out)).ok, true);
+   assertEquals(sent.map((s) => s.to), ['team -100']);
+   assertStringIncludes(sent[0].text, "Ana Test's papers need a look");
+   assertStringIncludes(sent[0].text, 'Papers: Where your pay arrives');
+   assertStringIncludes(sent[0].text, 'paid in cash');
+   link({}, false);
+   await postPapersWaiting(svc, 'p1', out);
+   assert(!sent[1].text.includes('cash'));
+   // "paid in cash" only goes with the paper it is about
+   link({ items: [{ id: 'papers_history', label: 'One month of GCash or bank history' }] }, true);
+   await postPapersWaiting(svc, 'p1', out);
+   assert(!sent[2].text.includes('cash'));
+   // reviewed or opened again in the meantime: nothing to say
+   link({ status: 'open' }, true);
+   assertEquals((await postPapersWaiting(svc, 'p1', out)).ok, false);
+   assertEquals(sent.length, 3);
 });

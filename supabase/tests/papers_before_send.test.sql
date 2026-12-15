@@ -2,7 +2,7 @@
 --   1. papers_rule.test.sql (its stand-ins, the \else block), then THIS file (more stand-ins, the \else block);
 --   2. 20261215170000_proof_guard.sql, 20261215220000_papers_rule.sql, 20261102220000's submit_income_document,
 --      then 20261215230000_papers_before_send.sql twice (it must be safe to re-run), 20261215240000_papers_wrong_photo.sql,
---      20261215250000_papers_gaps.sql twice;
+--      20261216101000_proof_hold_late_papers.sql (on live first), 20261215250000_papers_gaps.sql twice;
 --   3. this file with -v run_tests=1.
 -- Made-up people only.
 
@@ -581,8 +581,14 @@ update public.pay_landings set payday = pg_temp.manila(60);
 select pg_temp.check('payday 60 days ago: asked', pg_temp.states(1) like '%papers_pay_lands:missing');
 update public.pay_landings set payday = pg_temp.manila(10);
 select pg_temp.as_user(1);
+create or replace function pg_temp.cash(n int) returns text language plpgsql as $$ begin
+  perform pg_temp.as_user(n);
+  return (select coalesce(x->>'cash', '-') from jsonb_array_elements(public.my_papers('food')->'papers') x where x->>'id' = 'papers_pay_lands'); end $$;
+select pg_temp.check('the form may show "I’m paid in cash": cash = offer, on the pay row only', pg_temp.cash(1) = 'offer'
+  and not exists (select 1 from jsonb_array_elements(public.my_papers('food')->'papers') x where x ? 'cash' and x->>'id' <> 'papers_pay_lands'), pg_temp.cash(1));
 select public.say_paid_in_cash()->>'ok' as cash \gset
 select pg_temp.check('"I’m paid in cash" works on this row: waiting for the team', :'cash' = 'true' and pg_temp.states(1) like '%papers_pay_lands:waiting_team');
+select pg_temp.check('...and cash = said', pg_temp.cash(1) = 'said', pg_temp.cash(1));
 delete from public.paid_in_cash_says;
 -- They send a history that stops before payday + 7: too old for this one.
 select pg_temp.send(1, 'papers_pay_lands') as l \gset
@@ -606,9 +612,11 @@ update public.pay_landings set status = 'unclear';
 delete from public.income_documents where id = :'l';
 insert into public.document_scans (user_id, origin, doc_type, extracted, created_at) values (pg_temp.u(1), 'statement', 'bank_statement',
   jsonb_build_object('period_start', pg_temp.manila(20), 'period_end', pg_temp.manila(5)), now() - interval '1 hour');
--- (review item 8) The same days as payLanding.ts: payday to payday + 7. A history ending payday + 5 is not enough here
--- either, so it can never fall between the two.
-select pg_temp.check('a statement-step read ending payday + 5: still asked', pg_temp.states(1) like '%papers_pay_lands:missing', pg_temp.states(1));
+-- (second review) Its last transaction may be up to 3 days before payday + 7 (payCoverCases.json, the same rule as
+-- payLanding.ts): payday + 4 is enough, payday + 3 is not.
+select pg_temp.check('a statement-step read ending payday + 5: covered', pg_temp.states(1) = 'papers_history:done,papers_payslips:done', pg_temp.states(1));
+update public.document_scans set extracted = jsonb_build_object('period_start', pg_temp.manila(20), 'period_end', pg_temp.manila(7));
+select pg_temp.check('a statement-step read ending payday + 3, sent 10 days after payday: still asked', pg_temp.states(1) like '%papers_pay_lands:missing', pg_temp.states(1));
 update public.document_scans set extracted = jsonb_build_object('period_start', pg_temp.manila(20), 'period_end', pg_temp.manila(3));
 select pg_temp.check('a statement-step read covering payday to payday + 7: not asked', pg_temp.states(1) = 'papers_history:done,papers_payslips:done');
 update public.pay_landings set payday = pg_temp.manila(4);
@@ -814,8 +822,9 @@ select pg_temp.history(1, current_date - 35, current_date) as ignored \gset
 update public.users set income_type = 'none' where id = pg_temp.u(1);
 insert into public.evidence_card_attempts (user_id, card, path, readable, created_at) values (pg_temp.u(1), 'bill', pg_temp.u(1)::text || '/evidence/bill-a1.jpg', true, now() - interval '10 minutes');
 insert into public.borrower_evidence (user_id, key, value) values (pg_temp.u(1), 'bills:bill', '{"status": "read", "readable": true}');
-select pg_temp.check('an electricity bill read 10 minutes ago, then "gamot ni lola": the prescription is missing',
-  pg_temp.states(1, 'gamot ni lola') = 'papers_history:done,papers_bill:missing', pg_temp.states(1, 'gamot ni lola'));
+-- (An old app sends a prescription as a plain bill- too, so for a day the team looks: 11.3. It is never "done".)
+select pg_temp.check('an electricity bill read 10 minutes ago, then "gamot ni lola": not done, the team looks',
+  pg_temp.states(1, 'gamot ni lola') = 'papers_history:done,papers_bill:waiting_team', pg_temp.states(1, 'gamot ni lola'));
 select pg_temp.check('...and for a Meralco bill loan it is done', pg_temp.states(1, 'Meralco bill') = 'papers_history:done,papers_bill:done');
 delete from public.evidence_card_attempts; delete from public.borrower_evidence;
 insert into public.evidence_card_attempts (user_id, card, path, readable, created_at) values (pg_temp.u(1), 'bill', pg_temp.u(1)::text || '/evidence/bill-med-a1.jpg', null, now() - interval '1 minute');
@@ -856,6 +865,323 @@ select pg_temp.check('Emma''s list: history done, payslips waiting for the team 
   (:'team'::jsonb)->'history' = 'true' and (:'team'::jsonb)->'pay_paper' = 'false'
   and (:'team'::jsonb)->'papers_states' @> '{"history": "done", "payslips": "waiting_team", "bill": "missing", "medical": "missing"}', :'team');
 
+-- 11) The second review (2026-12-15) ---------------------------------------------------------------------------------------
+-- What the admin buttons and the sweep do here: the same writes as review_proof_request and fund_without_proof.
+create or replace function pg_temp.ok(p_id uuid) returns void language sql as $$
+  update public.proof_requests set status = 'reviewed', review = 'ok', reviewed_at = now(), reviewed_by = 'Emma' where id = p_id $$;
+create or replace function pg_temp.held(p_n int) returns text language sql as $$
+  select coalesce(on_hold_reason, 'free') from public.loans where id = pg_temp.u(p_n) $$;
+create or replace function pg_temp.msgs() returns bigint language sql as $$ select count(*) from public.calls where key = 'proof_request_send' $$;
+create or replace function pg_temp.links() returns bigint language sql as $$ select count(*) from public.proof_requests where token not like 'before%' $$;
+create or replace function pg_temp.newest() returns uuid language sql as $$
+  select id from public.proof_requests where user_id = pg_temp.u(1) order by coalesce(sent_at, created_at) desc, created_at desc limit 1 $$;
+create or replace function pg_temp.items(p_id uuid) returns text language sql as $$
+  select string_agg(i->>'id', ',' order by i->>'id') from public.proof_requests p, jsonb_array_elements(p.items) i where p.id = p_id $$;
+-- What kyc-cross-check does once the message went out.
+create or replace function pg_temp.went_out() returns void language sql as $$
+  update public.proof_requests set sent_at = now() where sent_at is null and status = 'open' and token not like 'before%' $$;
+
+-- 11.1) "We have what we need" on a link nothing was sent on: a person's decision. It settles what the link asked for.
+select pg_temp.reset();
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 700) as held \gset
+select pg_temp.went_out();
+select pg_temp.ok(pg_temp.newest());
+select pg_temp.check('11.1 "We have what we need" on a link never sent in: the request is free, no new link, one message in all',
+  :'held' = 'awaiting_proof' and pg_temp.held(700) = 'free' and pg_temp.links() = 1 and pg_temp.msgs() = 1,
+  pg_temp.held(700) || ' links ' || pg_temp.links() || ' messages ' || pg_temp.msgs());
+select app_private.sync_proof_holds();
+select pg_temp.check('11.1 ...and it stays free in the next sweep', pg_temp.held(700) = 'free' and pg_temp.links() = 1 and pg_temp.msgs() = 1);
+select pg_temp.check('11.1 ...the papers it asked for are done', pg_temp.states(1) = 'papers_history:done,papers_payslips:done', pg_temp.states(1));
+-- The same tap on a link they DID answer, with one item left as typed text: that one is not settled by it.
+select pg_temp.reset();
+select pg_temp.link(1, 'reviewed', 'ok', array['papers_history', 'papers_payslips'], array['papers_history'], '{"papers_payslips": {"text": "next week"}}') as ignored \gset
+select pg_temp.check('11.1 ok on an answered link: an item with only typed text is still asked', pg_temp.states(1) = 'papers_history:done,papers_payslips:missing', pg_temp.states(1));
+-- Closed by the rule itself ("Papers rule", "Papers pass"): proves nothing.
+select pg_temp.reset();
+insert into public.proof_requests (user_id, items, created_by, status, review, reviewed_at, reviewed_by)
+  values (pg_temp.u(1), '[{"id": "papers_history", "kind": "proof", "label": "h"}]', 'Papers rule', 'reviewed', 'ok', now(), 'Papers pass');
+select pg_temp.check('11.1 a link the rule closed itself settles nothing', pg_temp.states(1) like 'papers_history:missing,%');
+
+-- 11.2) Never a second link next to an open one, never the same paper asked twice.
+select pg_temp.reset();
+select pg_temp.history(1, current_date - 35, current_date - 1) as ignored \gset
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 701) as held \gset
+select pg_temp.went_out();
+select pg_temp.newest() as first \gset
+-- The team asks something else and says that one is fine: the older link (payslips) is still open.
+select pg_temp.link(1, 'open', null, array['address'], array[]::text[], '{}', '0 seconds') as team \gset
+select pg_temp.ok(:'team');
+select pg_temp.check('11.2 a newer team link reviewed, an older one still open: that one is used again, no message',
+  pg_temp.held(701) = 'awaiting_proof' and pg_temp.links() = 2 and pg_temp.msgs() = 1 and pg_temp.newest() = :'first'::uuid and pg_temp.items(:'first') = 'papers_payslips',
+  pg_temp.held(701) || ' links ' || pg_temp.links() || ' messages ' || pg_temp.msgs());
+select pg_temp.payslips(1);
+select app_private.sync_proof_holds();
+select pg_temp.check('11.2 ...the papers are all in: free, whichever link they used, and the link is closed',
+  pg_temp.held(701) = 'free' and (select status = 'reviewed' and reviewed_by = 'Papers rule' from public.proof_requests where id = :'first'), pg_temp.held(701));
+-- A paper the open link lacks is added to it, and only that one is new to them.
+select pg_temp.reset();
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 702) as held \gset
+select pg_temp.went_out();
+select pg_temp.newest() as first \gset
+delete from public.loans;
+select pg_temp.ask_loan(pg_temp.u(1), 'pay my rent', 703) as held \gset
+select pg_temp.check('11.2 the next request needs the bill too: added to the same link, one message for it',
+  :'held' = 'awaiting_proof' and pg_temp.links() = 1 and pg_temp.msgs() = 2 and pg_temp.items(:'first') = 'papers_bill,papers_history,papers_payslips'
+  and (select string_agg(i->>'id', ',') = 'papers_bill' from public.proof_requests p, jsonb_array_elements(p.items) i where i ? 'added_at'), pg_temp.items(:'first'));
+select pg_temp.went_out();
+select app_private.sync_proof_holds();
+select app_private.sync_proof_holds();
+select pg_temp.check('11.2 ...the sweep says nothing more', pg_temp.links() = 1 and pg_temp.msgs() = 2);
+-- It ran out while the request waits on it: opened again without a word.
+update public.proof_requests set expires_at = now() - interval '1 second' where id = :'first';
+select app_private.sync_proof_holds();
+select pg_temp.check('11.2 a link that ran out under a waiting request: opened again, not told twice',
+  pg_temp.held(703) = 'awaiting_proof' and pg_temp.links() = 1 and pg_temp.msgs() = 2 and (select expires_at > now() from public.proof_requests where id = :'first'),
+  pg_temp.held(703) || ' links ' || pg_temp.links() || ' messages ' || pg_temp.msgs());
+
+-- The guard's clock starts again with the link: a request parked on an old link is reminded first, never removed at once.
+create or replace function pg_temp.guard(p_at timestamptz) returns text language sql as $$
+  select coalesce(string_agg(x->>'action', ',' order by x->>'action'), '-') from jsonb_array_elements(public.proof_guard_sweep(true, p_at)->'items') x $$;
+create or replace function pg_temp.noon(p_days int) returns timestamptz language sql as $$
+  select ((now() at time zone 'Asia/Manila')::date + p_days + time '12:00') at time zone 'Asia/Manila' $$;
+create or replace function pg_temp.old_link(p_expires interval) returns uuid language sql as $$
+  insert into public.proof_requests (user_id, items, created_by, created_at, sent_at, expires_at, reminded_at, last_call_at, last_call_ok)
+  values (pg_temp.u(1), '[{"id": "papers_history", "kind": "proof", "label": "h"}, {"id": "papers_payslips", "kind": "proof", "label": "p"}]', 'Papers rule',
+          now() - interval '3 days', now() - interval '3 days', now() + p_expires, now() - interval '2 days', now() - interval '2 days', true) returning id $$;
+select pg_temp.reset();
+select pg_temp.old_link('5 days') as first \gset
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 704) as held \gset
+select pg_temp.check('11.2 clock: a new request on an old open link, every reminder already used: not removed, reminded first',
+  :'held' = 'awaiting_proof' and pg_temp.links() = 1 and pg_temp.guard(now()) !~ 'remove' and pg_temp.guard(pg_temp.noon(2)) = 'last_call',
+  pg_temp.guard(now()) || ' then ' || pg_temp.guard(pg_temp.noon(2)));
+-- The same with the newest link a reviewed team link, so the old one is made the newest.
+select pg_temp.reset();
+select pg_temp.old_link('5 days') as first \gset
+select pg_temp.link(1, 'reviewed', 'ok', array['address'], array['address'], '{}', '1 day') as ignored \gset
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 705) as held \gset
+select pg_temp.check('11.2 clock: an older open link made the newest: not removed, reminded first',
+  :'held' = 'awaiting_proof' and pg_temp.newest() = :'first'::uuid and pg_temp.guard(now()) !~ 'remove' and pg_temp.guard(pg_temp.noon(2)) = 'last_call',
+  pg_temp.guard(now()) || ' then ' || pg_temp.guard(pg_temp.noon(2)));
+-- And a link that ran out under a request two days old, its last reminder sent: opened again with a fresh day.
+select pg_temp.reset();
+select pg_temp.old_link('5 days') as first \gset
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 706) as held \gset
+update public.loans set created_at = now() - interval '2 days', on_hold_since = now() - interval '2 days';
+update public.proof_requests set last_call_at = now() - interval '1 day', last_call_ok = true, expires_at = now() - interval '1 second' where id = :'first';
+select app_private.sync_proof_holds();
+select pg_temp.check('11.2 clock: a link that ran out, opened again: not removed, reminded first',
+  pg_temp.held(706) = 'awaiting_proof' and pg_temp.links() = 1 and pg_temp.guard(now()) !~ 'remove' and pg_temp.guard(pg_temp.noon(2)) = 'last_call',
+  pg_temp.guard(now()) || ' then ' || pg_temp.guard(pg_temp.noon(2)));
+
+-- 11.3) An app from before this migration sends the prescription as a plain bill-….
+select pg_temp.reset();
+select pg_temp.history(1, current_date - 35, current_date) as ignored \gset
+update public.users set income_type = 'none' where id = pg_temp.u(1);
+insert into public.evidence_card_attempts (user_id, card, path, readable, created_at) values (pg_temp.u(1), 'bill', pg_temp.u(1)::text || '/evidence/bill-a1.jpg', false, now() - interval '23 hours');
+select pg_temp.check('11.3 a plain bill- send from the last day: the prescription waits for the team',
+  pg_temp.states(1, 'gamot ni lola') = 'papers_history:done,papers_bill:waiting_team', pg_temp.states(1, 'gamot ni lola'));
+update public.evidence_card_attempts set created_at = now() - interval '25 hours';
+select pg_temp.check('11.3 ...after a day it is asked', pg_temp.states(1, 'gamot ni lola') = 'papers_history:done,papers_bill:missing', pg_temp.states(1, 'gamot ni lola'));
+
+-- 11.4) The days a history must cover: the same cases as payLanding.test.ts.
+\set cover_cases `cat supabase/functions/_shared/payCoverCases.json`
+select pg_temp.check('11.4 every shared case (payCoverCases.json)', count(*) >= 15 and bool_and(app_private.pay_history_covers((c->>'start')::date, (c->>'end')::date, (c->>'payday')::date, (c->>'sent')::date) = (c->>'covers')::boolean),
+  string_agg(c->>'case', ' | ') filter (where app_private.pay_history_covers((c->>'start')::date, (c->>'end')::date, (c->>'payday')::date, (c->>'sent')::date) <> (c->>'covers')::boolean))
+from jsonb_array_elements(:'cover_cases'::jsonb) c;
+-- Passed today = passed every day after: the day it was sent counts, not today.
+select pg_temp.reset();
+select pg_temp.payslips(1);
+select pg_temp.history(1, pg_temp.manila(45), pg_temp.manila(11), '10 days') as ignored \gset
+insert into public.pay_landings (user_id, status, payslip_net, payday, checked_at) values (pg_temp.u(1), 'unclear', 9000, pg_temp.manila(13), now() - interval '9 days');
+select pg_temp.check('11.4 payday 13 days ago, a history sent 3 days after it with a last transaction the day before: still enough today',
+  pg_temp.states(1) not like '%papers_pay_lands%', pg_temp.states(1));
+update public.pay_landings set detail = 'No history they sent covers a payday on their payslips.';
+update public.income_documents set created_at = now() - interval '1 day' where doc_type = 'gcash_history';
+update public.pay_landings set checked_at = now();
+select pg_temp.check('11.4 the same file sent yesterday, 12 days after payday: not enough', pg_temp.states(1) like '%papers_pay_lands%', pg_temp.states(1));
+update public.pay_landings set detail = 'A history covers payday ' || payday || ' as far as it goes; the pay is not in it yet.';
+select pg_temp.check('11.4 payLanding.ts says one covers it: not asked', pg_temp.states(1) not like '%papers_pay_lands%', pg_temp.states(1));
+-- Two pages of one history, each too short on its own.
+select pg_temp.reset();
+select pg_temp.payslips(1);
+select pg_temp.history(1, pg_temp.manila(60), pg_temp.manila(20), '15 days') as ignored \gset
+insert into public.pay_landings (user_id, status, payslip_net, payday, checked_at) values (pg_temp.u(1), 'unclear', 9000, pg_temp.manila(10), now());
+insert into public.document_scans (user_id, origin, slot, doc_type, extracted, created_at)
+select pg_temp.u(1), 'statement', 's1', 'gcash_history', jsonb_build_object('institution', 'GCash', 'currency', 'PHP', 'period_start', pg_temp.manila(a), 'period_end', pg_temp.manila(b)), now() - interval '1 hour'
+from (values (20, 8), (7, 1)) v(a, b);
+select pg_temp.check('11.4 two pages that touch are one history', pg_temp.states(1) not like '%papers_pay_lands%', pg_temp.states(1));
+update public.document_scans set extracted = extracted || jsonb_build_object('period_start', pg_temp.manila(4)) where extracted->>'period_end' = pg_temp.manila(1)::text;
+select pg_temp.check('11.4 ...with a gap between them they are not', pg_temp.states(1) like '%papers_pay_lands%', pg_temp.states(1));
+
+-- 11.6) A hold lifted for another reason: looked at again when it happens by itself, never when a person decided.
+-- The real call trigger (20261003030000), so this catches a change there too.
+alter table public.users add column if not exists video_call_outcome text;
+create or replace function public.get_loan_flow() returns text language sql as $$ select 'open' $$;
+create or replace function private.announce_loan_request(p_loan uuid, p_now boolean) returns void language sql as $$ select $$;
+\set call_change `sed -n '/^create or replace function app_private.hold_requests_on_call_change/,/^\$\$;/p' supabase/migrations/20261003030000_review_round_5.sql`
+:call_change
+drop trigger if exists hold_requests_on_call_change on public.users;
+create trigger hold_requests_on_call_change after update on public.users for each row execute function app_private.hold_requests_on_call_change();
+-- A request held for `p_hold`, made while the papers rule was off, so nothing was asked yet.
+create or replace function pg_temp.held_for(p_n int, p_hold text) returns void language plpgsql as $$
+begin
+  perform pg_temp.sw('papers_rule', 'off');
+  perform pg_temp.ask_loan(pg_temp.u(1), 'food', p_n);
+  update public.loans set on_hold_since = now(), on_hold_reason = p_hold where id = pg_temp.u(p_n);
+  perform pg_temp.sw('papers_rule', 'on');
+end $$;
+select pg_temp.reset(); delete from public.video_call_no_shows;
+select pg_temp.held_for(710, 'awaiting_call');
+update public.users set video_call_outcome = 'attended' where id = pg_temp.u(1);
+select pg_temp.check('11.6 they came to the call (automatic): parked on the papers, asked once', pg_temp.held(710) = 'awaiting_proof' and pg_temp.links() = 1 and pg_temp.msgs() = 1, pg_temp.held(710));
+update public.users set video_call_outcome = null, video_call_starts_at = null where id = pg_temp.u(1);
+select pg_temp.reset(); delete from public.video_call_no_shows;
+select pg_temp.held_for(711, 'no_show');
+update public.users set video_call_starts_at = now() + interval '1 day' where id = pg_temp.u(1);
+select pg_temp.check('11.6 booked again after a no-show (automatic): parked on the papers', pg_temp.held(711) = 'awaiting_proof' and pg_temp.links() = 1, pg_temp.held(711));
+update public.users set video_call_starts_at = null where id = pg_temp.u(1);
+delete from public.video_call_no_shows;
+select pg_temp.reset();
+select pg_temp.history(1, current_date - 35, current_date - 1) as ignored \gset
+select pg_temp.payslips(1);
+select pg_temp.held_for(712, 'awaiting_call');
+update public.users set video_call_outcome = 'attended' where id = pg_temp.u(1);
+select pg_temp.check('11.6 the same with every paper in: free, nothing asked', pg_temp.held(712) = 'free' and pg_temp.links() = 0, pg_temp.held(712));
+update public.users set video_call_outcome = null where id = pg_temp.u(1);
+select pg_temp.reset(); delete from public.video_call_no_shows;
+select pg_temp.held_for(713, 'over_cap');
+update public.loans set on_hold_since = null, on_hold_reason = null where id = pg_temp.u(713);
+select pg_temp.check('11.6 a hold lifted with no decision written down: looked at, parked', pg_temp.held(713) = 'awaiting_proof', pg_temp.held(713));
+-- sync_proof_holds: an expired team link, a reviewed team link.
+select pg_temp.reset();
+select pg_temp.link(1, 'open', null, array['address'], array[]::text[], '{}', '0 seconds') as team \gset
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 714) as held \gset
+select pg_temp.check('11.6 parked on the team''s own ask: no second message next to it', :'held' = 'awaiting_proof' and pg_temp.msgs() = 0 and pg_temp.links() = 1);
+update public.proof_requests set expires_at = now() - interval '1 second' where id = :'team';
+select app_private.sync_proof_holds();
+select pg_temp.check('11.6 the team''s link ran out (automatic): still parked, now on the papers',
+  pg_temp.held(714) = 'awaiting_proof' and pg_temp.msgs() = 1 and pg_temp.items(pg_temp.newest()) = 'papers_history,papers_payslips', pg_temp.held(714));
+-- Decisions: each frees the request and it is never parked again.
+select pg_temp.ok(pg_temp.newest());
+select app_private.sync_proof_holds();
+select pg_temp.check('11.6 a person ticks ok: free, and stays free', pg_temp.held(714) = 'free' and pg_temp.msgs() = 1, pg_temp.held(714));
+select pg_temp.reset();
+select pg_temp.held_for(715, 'over_cap');
+insert into public.loan_cap_overrides (loan_id, reason) values (pg_temp.u(715), 'Repaid five loans on time');
+update public.loans set on_hold_since = null, on_hold_reason = null where id = pg_temp.u(715);
+select app_private.sync_proof_holds();
+select pg_temp.check('11.6 the team frees it over the cap, with a reason: free, nothing asked', pg_temp.held(715) = 'free' and pg_temp.links() = 0, pg_temp.held(715));
+select pg_temp.reset();
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 716) as held \gset
+update public.proof_requests set funded_anyway_loan = pg_temp.u(716), funded_anyway_at = now(), funded_anyway_by = 'Emma', funded_anyway_reason = 'x' where id = pg_temp.newest();
+select app_private.sync_proof_holds();
+select app_private.sync_proof_holds();
+select pg_temp.check('11.6 "Fund anyway": free, and stays free', :'held' = 'awaiting_proof' and pg_temp.held(716) = 'free' and pg_temp.msgs() = 1, pg_temp.held(716));
+update public.loans set loan_status = 'Lent', funded_at = now(), lender_user_id = pg_temp.u(9), on_hold_since = null, on_hold_reason = null where id = pg_temp.u(716);
+select pg_temp.check('11.6 funding it: no hold, nothing asked', pg_temp.held(716) = 'free' and pg_temp.msgs() = 1);
+select pg_temp.reset();
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 717) as held \gset
+insert into public.admin_users select pg_temp.u(9), 'Emma', true where not exists (select 1 from public.admin_users where user_id = pg_temp.u(9));
+select pg_temp.as_user(9); select set_config('test.admin', 'on', false) as ignored \gset
+select public.papers_pass_set(pg_temp.u(1), 'paid in cash, seen on the call') as ignored \gset
+select pg_temp.check('11.6 a pass: free at once, the rule''s link closed', :'held' = 'awaiting_proof' and pg_temp.held(717) = 'free'
+  and not exists (select 1 from public.proof_requests where status in ('open', 'submitted') and token not like 'before%'), pg_temp.held(717));
+select app_private.sync_proof_holds();
+select pg_temp.check('11.6 ...and it stays free', pg_temp.held(717) = 'free' and pg_temp.msgs() = 1);
+select set_config('test.admin', 'off', false) as ignored \gset
+
+-- 11.8) A send nobody could read waits for the team for 14 days; a fault we can name counts for a day.
+select pg_temp.reset();
+select pg_temp.history(1, current_date - 35, current_date - 1) as ignored \gset
+select pg_temp.send(1, 'papers_payslips') as d \gset
+update public.income_documents set status = 'failed', created_at = now() - interval '13 days' where id = :'d';
+update public.paper_sends set created_at = now() - interval '13 days';
+select pg_temp.check('11.8 our read failed 13 days ago: still waiting for the team', pg_temp.states(1) = 'papers_history:done,papers_payslips:waiting_team', pg_temp.states(1));
+update public.paper_sends set created_at = now() - interval '15 days';
+select pg_temp.check('11.8 ...after 14 days it is asked', pg_temp.states(1) = 'papers_history:done,papers_payslips:missing', pg_temp.states(1));
+update public.paper_sends set created_at = now() - interval '2 days';
+update public.income_documents set status = 'done', doc_type = 'other' where id = :'d';
+select pg_temp.check('11.8 a wrong paper from 2 days ago: asked', pg_temp.states(1) = 'papers_history:done,papers_payslips:missing', pg_temp.states(1));
+
+-- 11.10) A waiting link tells the team at once, once, and never the borrower.
+select pg_temp.reset();
+select pg_temp.history(1, current_date - 35, current_date - 1) as ignored \gset
+select pg_temp.send(1, 'papers_payslips') as d \gset
+update public.income_documents set status = 'failed' where id = :'d';
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 720) as held \gset
+select app_private.sync_proof_holds();
+select pg_temp.check('11.10 a waiting link: the team is told once, the borrower is not',
+  :'held' = 'awaiting_proof' and (select count(*) from public.calls where key = 'papers_waiting') = 1 and pg_temp.msgs() = 0);
+-- App names: the reviewer's false ones, and the real ones next to them.
+select pg_temp.reset();
+create or replace function pg_temp.apps(p_line text) returns text language plpgsql as $$
+begin
+  delete from public.income_documents;
+  insert into public.income_documents (user_id, doc_type, extracted) values (pg_temp.u(1), 'gcash_history',
+    jsonb_build_object('transactions', jsonb_build_array(jsonb_build_object('description', p_line, 'source_text', p_line))));
+  return coalesce(array_to_string(app_private.lending_apps_seen(pg_temp.u(1)), ','), '');
+end $$;
+select pg_temp.check('11.10 not an app: ' || x, pg_temp.apps(x) = '', pg_temp.apps(x))
+from unnest(array['MAYA CREDIT MEMO', 'Una cash in', 'Sent to Tala S. - loan repayment', 'Ana S. Loan', 'Atome L.', 'Moca Moca cafe', 'Ok Peso store', 'Mabilis Cash Padala']) x;
+select pg_temp.check('11.10 an app: ' || x, pg_temp.apps(x) <> '', pg_temp.apps(x))
+from unnest(array['GLoan payment', 'Tala loan', 'Atome payment', 'Maya Easy Credit', 'SLoan payment', 'Una Cash loan']) x;
+
+-- 11.11) The link rule is the proof guard's own (proof_link_holds). Over 3000 random people: papers_link_parks says what
+-- proof_hold_needed says, and proof_hold_needed says what the body on live (20261216101000) says.
+\set live_body `sed -n '/^create or replace function app_private.proof_hold_needed/,/^\$\$;/p' supabase/migrations/20261216101000_proof_hold_late_papers.sql | sed 's/proof_hold_needed/proof_hold_needed_live/'`
+:live_body
+select pg_temp.reset();
+create or replace function pg_temp.compare(p_runs int) returns text language plpgsql as $$
+declare i int; k int; l public.loans; a boolean; b boolean; c boolean; held int := 0; bad int := 0; anyway boolean; example text;
+begin
+  perform setseed(0.42);
+  alter table public.proof_requests disable trigger user; alter table public.loans disable trigger user;
+  for i in 1..p_runs loop
+    delete from public.proof_requests where user_id = pg_temp.u(5); delete from public.loans where borrower_user_id = pg_temp.u(5);
+    insert into public.loans (id, borrower_user_id, loan_amount, loan_status, repayment_status, created_at, reason)
+      values (pg_temp.u(900), pg_temp.u(5), 26, 'Requested', 'Unpaid', now(), 'food') returning * into l;
+    for k in 1..floor(random() * 3)::int loop
+      insert into public.loans (borrower_user_id, loan_amount, loan_status, repayment_status, created_at, funded_at, reason)
+        values (pg_temp.u(5), 26, 'Lent', 'Paid', now() - interval '9 days', case when random() < 0.9 then now() - random() * 9 * interval '1 day' end, 'food');
+    end loop;
+    anyway := false;
+    for k in 1..floor(random() * 4)::int loop
+      insert into public.proof_requests (user_id, items, created_by, status, created_at, sent_at, submitted_at, expires_at, funded_anyway_loan)
+        values (pg_temp.u(5), '[]', 'Emma', (array['open', 'submitted', 'reviewed', 'cancelled'])[1 + floor(random() * 4)], now() - random() * 9 * interval '1 day',
+                case when random() < 0.7 then now() - random() * 9 * interval '1 day' end,
+                case when random() < 0.6 then now() - random() * 9 * interval '1 day' end,
+                now() + (floor(random() * 6) - 2) * interval '1 day', case when random() < 0.1 then l.id end);
+    end loop;
+    select p.funded_anyway_loan is not null into anyway from public.proof_requests p where p.user_id = pg_temp.u(5)
+      order by coalesce(p.sent_at, p.created_at) desc, p.created_at desc limit 1;
+    a := app_private.papers_link_parks(pg_temp.u(5)); b := app_private.proof_hold_needed(l); c := app_private.proof_hold_needed_live(l);
+    held := held + b::int;
+    -- "Fund anyway" is about one request, so only the proof guard looks at it.
+    if b is distinct from c or (a is distinct from b and not coalesce(anyway, false)) then bad := bad + 1;
+      example := coalesce(example, format('parks %s, guard %s, live %s: %s', a, b, c, (select jsonb_agg(to_jsonb(p) - 'items' - 'token') from public.proof_requests p where p.user_id = pg_temp.u(5))));
+    end if;
+  end loop;
+  alter table public.proof_requests enable trigger user; alter table public.loans enable trigger user;
+  return bad || ' differ, ' || held || ' held of ' || p_runs || coalesce(': ' || example, '');
+end $$;
+select pg_temp.compare(3000) as cmp \gset
+select pg_temp.check('11.11 papers_link_parks = proof_hold_needed = the body on live, 3000 random people', :'cmp' like '0 differ, %' and split_part(split_part(:'cmp', ', ', 2), ' ', 1)::int between 300 and 2700, :'cmp');
+
+-- 11.12) Asked, funded without the papers, papers sent later, then a new request: held for the team, never asked again.
+select pg_temp.reset();
+select pg_temp.history(1, current_date - 35, current_date - 1) as ignored \gset
+insert into public.loans (id, borrower_user_id, loan_amount, loan_status, repayment_status, created_at, funded_at, reason)
+  values (pg_temp.u(730), pg_temp.u(1), 26, 'Lent', 'Paid', now() - interval '12 days', now() - interval '10 days', 'food');
+insert into public.proof_requests (user_id, items, created_by, status, created_at, sent_at, submitted_at, files)
+  values (pg_temp.u(1), '[{"id": "cf_payslips", "kind": "proof", "label": "Payslips"}]', 'Emma', 'submitted', now() - interval '11 days', now() - interval '11 days', now() - interval '3 days',
+          jsonb_build_array(jsonb_build_object('item', 'cf_payslips', 'path', pg_temp.u(1)::text || '/proof/cf_payslips-1.jpg')));
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 731) as held \gset
+select pg_temp.check('11.12 funded without them, sent later, a new request: held', :'held' = 'awaiting_proof', :'held');
+select pg_temp.check('11.12 ...the papers wait for the team, nothing asked again', pg_temp.states(1) = 'papers_history:done,papers_payslips:waiting_team'
+  and pg_temp.msgs() = 0 and pg_temp.links() = 1, pg_temp.states(1) || ' links ' || pg_temp.links() || ' messages ' || pg_temp.msgs());
+select pg_temp.ok(pg_temp.newest());
+select pg_temp.check('11.12 ...the team ticks ok: free', pg_temp.held(731) = 'free', pg_temp.held(731));
+
 -- Speed: my_papers on a person with 8 histories of 500 lines, others' 20 000 links and 50 000 reads (the reviewer's).
 select pg_temp.reset();
 insert into public.document_scans (user_id, origin, slot, paths, doc_type, readable, extracted, created_at)
@@ -879,6 +1205,16 @@ select public.my_papers('food') is not null as warm \gset
 select public.my_papers('food') is not null as warm \gset
 select (extract(epoch from clock_timestamp() - :'t0'::timestamptz) * 1000 / 3)::int as ms \gset
 select pg_temp.check('my_papers under 30 ms on the reviewer''s data', :ms < 30, :ms || ' ms');
+-- The same with a lending app's name in every history.
+update public.income_documents set extracted = jsonb_set(extracted, '{transactions,7,description}', '"GLoan payment"');
+analyze public.income_documents;
+select public.my_papers('food') is not null as warm \gset
+select clock_timestamp() as t0 \gset
+select public.my_papers('food') is not null as warm \gset
+select public.my_papers('food') is not null as warm \gset
+select public.my_papers('food') is not null as warm \gset
+select (extract(epoch from clock_timestamp() - :'t0'::timestamptz) * 1000 / 3)::int as ms \gset
+select pg_temp.check('my_papers under 30 ms with an app name in each history', :ms < 30 and app_private.lending_apps_seen(pg_temp.u(1)) = array['GLoan'], :ms || ' ms');
 delete from public.document_scans; delete from public.proof_requests where token not like 'before%'; delete from public.income_documents;
 
 select case when ok then 'ok   ' else 'FAIL ' end || name || coalesce(' — ' || detail, '') from results where not ok;

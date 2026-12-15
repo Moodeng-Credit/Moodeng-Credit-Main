@@ -136,9 +136,9 @@ describe("Emma's list: the same result as the borrower's form (papers_states, re
       expect(byKey(buildEmmaChecklist(noRule).papers, 'payslips').status).toBe('missing');
    });
    it('no request yet: the sign-up purpose decides, "school" asks for the bill and "health" for the prescription', () => {
-      const noLoan = (purpose: string): ChecklistInput => ({
+      const noLoan = (purpose: string, other?: string): ChecklistInput => ({
          dossier: {
-            user: user({ work: 'job', purpose: { v: purpose } }, { medical_paper: false }),
+            user: user({ work: 'job', purpose: { v: purpose, other } }, { medical_paper: false }),
             prescreens: [{ payslip_month: { status: 'full' } }],
             loans: [],
             call_screenings: []
@@ -152,5 +152,26 @@ describe("Emma's list: the same result as the borrower's form (papers_states, re
          label: 'The prescription or hospital bill'
       });
       expect(byKey(buildEmmaChecklist(noLoan('food')).papers, 'bill').status).toBe('not_needed');
+      // the same word as papers_for_prescreen ("medicine"), so more words next to it change nothing on either side
+      expect(byKey(buildEmmaChecklist(noLoan('health', 'and food')).papers, 'bill').label).toBe('The prescription or hospital bill');
+   });
+});
+
+// The app goes out before the migration: screening_papers without apps_seen, paid_in_cash, medical_paper, papers_states
+// and pay_month_rule.
+describe("Emma's list on the older database", () => {
+   it('what it cannot know is "not checked", never missing and never asked; the rest as before', () => {
+      const c = buildEmmaChecklist(
+         input(user({ work: 'job', debts: { has: 'no', who: [] }, apphist: { used: 'no' } }), 'Medicine for my mother')
+      );
+      expect(byKey(c.papers, 'bill')).toMatchObject({ status: 'unknown', text: 'Not checked' });
+      expect(byKey(c.papers, 'history')).toMatchObject({ status: 'ok', text: '31 days on file' });
+      expect(byKey(c.papers, 'payslips').status).toBe('ok');
+      expect(byKey(c.papers, 'payslips').note).toBeUndefined();
+      expect(byKey(c.papers, 'gscore_shot').status).toBe('not_needed');
+      expect(byKey(c.answers, 'apps').note).toBeUndefined();
+      expect(missingText(c) ?? '').not.toMatch(/prescription|GScore/);
+      const bill = buildEmmaChecklist(input(user({ work: 'job' }, { bill: true }), 'Meralco bill'));
+      expect(byKey(bill.papers, 'bill')).toMatchObject({ status: 'ok', label: 'The bill' });
    });
 });

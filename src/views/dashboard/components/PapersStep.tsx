@@ -165,7 +165,7 @@ export default function PapersStep({
       if (preview) {
          setPapers((prev) => ({
             ...prev,
-            papers: prev.papers.map((p) => (p.id === paper.id ? { ...p, state: 'waiting_team' as const } : p))
+            papers: prev.papers.map((p) => (p.id === paper.id ? { ...p, state: 'waiting_team' as const, cash: 'said' as const } : p))
          }));
          return;
       }
@@ -268,7 +268,9 @@ function PaperRow({
    // A fresh bill / GScore reply says the exact fix before the server's list catches up.
    const fixCode: PaperCode | null = paper.state === 'not_enough' ? (note?.kind === 'fix' ? note.code : paper.code) : null;
    const reading = busy || paper.state === 'reading';
-   const canUpload = !done && !reading && paper.state !== 'waiting_team';
+   // With the proof guard off a send we could not read holds the request back, so they can send it again.
+   const heldBack = paper.state === 'waiting_team' && !park && paper.cash !== 'said';
+   const canUpload = !done && !reading && (paper.state !== 'waiting_team' || heldBack);
 
    return (
       <li
@@ -300,7 +302,7 @@ function PaperRow({
                ) : paper.state === 'waiting_team' ? (
                   <p className="flex items-center gap-1.5 text-[14px] text-[#7b6b8c] dark:text-[#b9abcc]">
                      <Clock3 aria-hidden="true" size={14} />
-                     {park ? copy.waiting : copy.waitingHold}
+                     {heldBack ? copy.waitingHold : copy.waiting}
                   </p>
                ) : fixCode ? (
                   <p className="text-[14px] font-semibold leading-[19px] text-[#b4540a] dark:text-[#ffb067]" data-testid="paper-fix">
@@ -339,7 +341,7 @@ function PaperRow({
          {canUpload ? (
             <label className="flex min-h-[44px] cursor-pointer items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#b9aef9] text-[15px] font-bold text-[#6b55f7] dark:border-[#4a3d80]">
                <Upload aria-hidden="true" size={16} />
-               {paper.state === 'not_enough' ? copy.uploadAgain : copy.upload}
+               {paper.state === 'missing' ? copy.upload : copy.uploadAgain}
                <input type="file" multiple accept={accept} className="sr-only" onChange={onPick} data-testid={`paper-input-${paper.id}`} />
             </label>
          ) : null}

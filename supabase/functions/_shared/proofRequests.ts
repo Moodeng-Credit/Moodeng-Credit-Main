@@ -21,12 +21,23 @@ import { sendTelegramMessage } from './telegram.ts';
 const ADMIN_URL = 'https://moodeng.app/admin/proof-requests';
 export const proofLink = (token: string) => `https://moodeng.app/proof/${token}`;
 
-type Item = { id: string; kind: 'proof' | 'question'; label: string; hint?: string | null };
+type Item = {
+   id: string;
+   kind: 'proof' | 'question';
+   label: string;
+   hint?: string | null;
+   /** When the papers rule put it on a link that was already out (20261215250000_papers_gaps). */
+   added_at?: string | null;
+};
 type Answer = { text?: string; missing?: boolean };
 type FileRow = { item: string };
 
 /** Who asks for the papers on a new loan request (migration 20261215220000_papers_rule). */
 export const PAPERS_RULE = 'Papers rule';
+
+/** What the papers rule added to a link after it was last sent: they were told about the rest already. Pure. */
+export const addedSince = (items: Item[], sentAt: string | null | undefined): Item[] =>
+   sentAt ? items.filter((i) => i.added_at && Date.parse(i.added_at) >= Date.parse(sentAt)) : [];
 
 /** What the applicant is told when the link goes out (first time or "Ask again"). Pure. */
 export const sendMessage = (items: Item[], askAgainNote: string | null, createdBy: string | null = null) => {
@@ -70,7 +81,7 @@ const personOf = (user: { username?: string | null; display_name?: string | null
 export const sendProofRequest = async (supabase: SupabaseClient, id: string) => {
    const { data: row } = await supabase
       .from('proof_requests')
-      .select('id, token, user_id, items, status, review, review_note, created_by')
+      .select('id, token, user_id, items, status, review, review_note, created_by, sent_at')
       .eq('id', id)
       .maybeSingle();
    if (!row || row.status !== 'open') return { ok: false, error: 'not open' };
@@ -79,7 +90,10 @@ export const sendProofRequest = async (supabase: SupabaseClient, id: string) => 
       .select('id, chat_id, notif_account_activity, messenger_psid')
       .eq('id', row.user_id)
       .maybeSingle();
-   const msg = sendMessage(row.items as Item[], row.review === 'ask_again' ? row.review_note : null, row.created_by ?? null);
+   const added = addedSince(row.items as Item[], row.sent_at);
+   const msg = added.length
+      ? sendMessage(added, null, PAPERS_RULE)
+      : sendMessage(row.items as Item[], row.review === 'ask_again' ? row.review_note : null, row.created_by ?? null);
    const url = proofLink(row.token);
    const button = 'Send my proof';
    const sent: string[] = [];

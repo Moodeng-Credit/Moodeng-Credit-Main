@@ -68,46 +68,84 @@ const ordinal = (n: number) => {
 };
 // A loan for a bill, rent, school fees, medicine or another fee needs the bill (the papers rule's own test of the
 // reason). Twin of app_private.papers_reason_text / papers_reason_is_medical / papers_reason_is_bill
-// (20261215250000_papers_gaps.sql); both are tested on src/test/fixtures/papersBillReasons.json. The medical words are
-// the sick-person questions' own list (sickReason.ts ILLNESS, with its school-or-job rule) plus the papers words.
-// "School" counts only when they pay or enrol for it, never an allowance, baon, the school bus or service; fare is not
-// a fee; a water refilling business or a water pump is not the water bill.
-const PLACE = '(?:hospital|ospital|clinics?|doctors?|medical)';
+// (20261215250000_papers_gaps.sql), word for word; both are tested on src/test/fixtures/papersBillReasons.json.
+// When it is not clear, nothing is asked:
+//  * medical = something that costs money there (medicine, a check-up, a hospital bill). "Sick", "hospital" or "doctor" on
+//    its own counts only when the reason names no job and nothing else the money is for ("food, my husband is sick").
+//  * someone who works at a hospital or clinic, or an exam for a job, is not asked for a prescription.
+//  * a processing, transfer or delivery fee is no bill, unless it is for an official paper or a school; nor is any fee
+//    of a business. "School" counts only when they pay or enrol for it, never an allowance, baon, the school bus.
 /** A hospital or clinic that is where they WORK (Tagalog too): not illness. */
 const WORK_PLACE = new RegExp(
    [
-      `\\b(?:nagtatrabaho|nagwowork|nagduduty|trabaho|works)\\s+(?:ako\\s+)?(?:sa|in|at)\\s+(?:an?\\s+|the\\s+|isang\\s+)?${PLACE}\\b`,
-      `\\b${PLACE}\\s+(?:kung\\s+saan|where)\\s+(?:ako\\s+|i\\s+)?(?:nagtatrabaho|nagwowork|nagduduty|work|works|working|duty)\\b`,
-      `\\b(?:nurse|caregiver|med\\s?tech|staff|empleyado|employee|janitor|guard|cashier)\\s+(?:ako\\s+)?(?:sa|in|at|of)\\s+(?:an?\\s+|the\\s+|isang\\s+)?${PLACE}\\b`
+      String.raw`\b(?:nagtatrabaho|nagwowork|nagduduty|trabaho|works)\s+(?:ako\s+)?(?:sa|in|at)\s+(?:an?\s+|the\s+|isang\s+)?(?:hospital|ospital|clinics?|doctors?|medical)\b`,
+      String.raw`\b(?:hospital|ospital|clinics?|doctors?|medical)\s+(?:kung\s+saan|where)\s+(?:ako\s+|i\s+)?(?:nagtatrabaho|nagwowork|nagduduty|work|works|working|duty)\b`,
+      String.raw`\b(?:nurse|caregiver|med\s?tech|staff|empleyado|employee|janitor|guard|cashier)\s+(?:ako\s+)?(?:sa|in|at|of)\s+(?:an?\s+|the\s+|isang\s+)?(?:hospital|ospital|clinics?|doctors?|medical)\b`
    ].join('|'),
    'g'
 );
-const MEDICAL_EXTRA =
-   /\b(laborator(?:y|ies)|lab\s?tests?|pampagamot|pagpapagamot|magpagamot|ipagamot|medisina|confine|panganganak|manganganak|give\s+birth|giving\s+birth|maternity|doktor|dental|dentist|pampa-?opera\w*|reseta)\b/;
-const BILL_WORDS =
-   /\b(bills?|bayarin|billing|electric(ity)?|kuryente|meralco|water|tubig|internet|wifi|wi-fi|rent|rental|upa|renta|tuition|enroll?(ment)?|matrikula|miscellaneous fee|fees?)\b/;
-const NOT_A_BILL =
-   /\b(school|eskwela|paaralan)\s+(bus|service|van|shuttle|transpo\w*)\b|\bwater\s+(refill\w*|pumps?|station|business|tank|dispenser)\b/g;
-const SCHOOL_PAID = [
-   /\b(pay|payment|pambayad|bayad|bayaran|babayaran|enrol\w*)\b(\W+\w+){0,4}\W+(school|eskwela|paaralan)\b/,
-   /\b(school|eskwela|paaralan)\b(\W+\w+){0,2}\W+(payment|bayad|bayarin|enrol\w*)\b/
-];
-/** Lower case, the school-or-job hospitals taken out (papers_reason_text). Pure. */
-const reasonText = (reason: string | null | undefined): string =>
-   (reason ?? '').normalize('NFKC').toLowerCase().replace(SCHOOL_OR_JOB, ' ').replace(WORK_PLACE, ' ');
+/** An exam or certificate for a job or a requirement: not a medical bill. */
+const JOB_EXAM = /\b(?:pre-?\s?employment|new\s+job|job\s+(?:requirements?|application)|requirements?|for\s+(?:my\s+)?(?:work|job))\b/;
+const EXAM_WORDS = /\b(?:medical(?:\s+(?:certificates?|exams?|tests?))?|check-?\s?ups?|laborator(?:y|ies)|lab\s?tests?)\b/g;
+const MEDICAL_COST = new RegExp(
+   [
+      String.raw`\b(?:gamot|medicines?|medications?|medisina|meds|prescri\w+|reseta|check-?\s?ups?|laborator(?:y|ies)|lab\s?tests?|surger(?:y|ies)|operasyon|pampa-?opera\w*|dialysis|chemo\w*|confine\w*|panganganak|manganganak|nanganak|(?:give|giving|gave)\s+birth|maternity|pampagamot|pagpapagamot|magpagamot|ipagamot|na-?ospital|hospitali[sz]\w*|dental|dentists?)\b`,
+      String.raw`\b(?:hospital|ospital|clinic|doctor'?s?|doktor|medical)\s+(?:bills?|fees?|expenses?|costs?|gastos|gastusin|payment|bayarin|consultation)\b`,
+      String.raw`\b(?:pay|paying|payment|pambayad|pangbayad|bayad|bayaran|babayaran)\W+(?:\w+\W+){0,2}(?:hospital|ospital|clinic|doctors?|doktor)\b`
+   ].join('|')
+);
+const WORKS =
+   /\b(?:works?|working|nagtatrabaho|nagwowork|nagduduty|trabaho|job|duty|ojt|intern(?:ship)?|employ(?:ed|ee|er|ment)|empleyado|nurse|nars|caregiver|aide|staff|janitor|guard|cashier|secretary|technologist|technician|med\s?tech|therapist|receptionist|agent|encoder|pharmacist|midwife)\b/;
+const OTHER_NEED =
+   /\b(?:foods?|pagkain|ulam|bigas|gatas|diapers?|grocer(?:y|ies)|allowance|baon|school|eskwela|projects?|rent|rental|upa|renta|load|pamasahe|fare)\b/;
+const BUSINESS = /\b(?:puhunan|capital|negosyo|business|paninda|sell|selling|nagtitinda|nagbebenta|resell\w*)\b/;
+const BILL_WORDS = new RegExp(
+   [
+      String.raw`\b(?:bills?|bayarin|billing|electric(?:ity)?|meralco|water|internet|wifi|wi-fi|rent|rental|miscellaneous\s+fee|fees?)\b`,
+      String.raw`\b(?:pang-?|pam-?)?(?:kuryente|tubig|upa|renta|tuition|enroll?(?:ment)?|matrikula)\b`
+   ].join('|')
+);
+const NOT_A_BILL = new RegExp(
+   [
+      String.raw`\b(?:school|eskwela|paaralan)\s+(?:bus|service|van|shuttle|transpo\w*)\b`,
+      String.raw`\bwater\s+(?:refill\w*|pumps?|station|business|tank|dispenser)\b`,
+      String.raw`\binternet\s+(?:cafe|shop)\b`,
+      String.raw`\b(?:do|doing|in|as|medical)\s+billing\b`,
+      String.raw`\bbilling\s+(?:for|at|sa|job|work|agent|staff|clerk|specialist|assistant|officer)\b`
+   ].join('|'),
+   'g'
+);
+const SERVICE_FEE =
+   /\b(?:processing|transfer|delivery|shipping|transaction|remittance|cash-?\s?in|cash-?\s?out|entrance|platform|listing|convenience|handling|franchise)\s+fees?\b/g;
+const OFFICIAL = /\b(?:visa|passport|licen[sc]e|permit|nbi|psa|birth\s+certificate|documents?|papers|school|college|university|enrol\w*)\b/;
+const SCHOOL_PAID = new RegExp(
+   [
+      String.raw`\b(?:pay|payment|pambayad|pangbayad|bayad|bayaran|babayaran|enrol\w*)\b(?:\W+\w+){0,4}\W+(?:school|eskwela|paaralan)\b`,
+      String.raw`\b(?:school|eskwela|paaralan)\b(?:\W+\w+){0,2}\W+(?:payment|bayad|bayarin|enrol\w*)\b`
+   ].join('|')
+);
+/** Lower case, with the hospitals that are a school or a job and the exams for a job taken out (papers_reason_text). Pure. */
+const reasonText = (reason: string | null | undefined): string => {
+   const t = (reason ?? '').normalize('NFKC').toLowerCase().replace(SCHOOL_OR_JOB, ' ').replace(WORK_PLACE, ' ');
+   return JOB_EXAM.test(t) ? t.replace(EXAM_WORDS, ' ') : t;
+};
 /** The loan is for medicine, a doctor or a hospital: the paper is the prescription or the hospital bill. Pure. */
 export const isMedicalReason = (reason: string | null | undefined): boolean => {
    const t = reasonText(reason);
-   return (reason ?? '').trim().toLowerCase() === 'health' || ILLNESS.test(t) || MEDICAL_EXTRA.test(t);
+   if ((reason ?? '').trim().toLowerCase() === 'health') return true;
+   if (BUSINESS.test(t)) return false;
+   return MEDICAL_COST.test(t) || ((ILLNESS.test(t) || /\bdoktor\b/.test(t)) && !WORKS.test(t) && !OTHER_NEED.test(t));
 };
 /** The loan is for a bill (the papers rule asks for it). Pure. */
 export const isBillReason = (reason: string | null | undefined): boolean => {
-   const r = reasonText(reason).replace(NOT_A_BILL, ' ');
+   let r = reasonText(reason).replace(NOT_A_BILL, ' ');
+   if (!OFFICIAL.test(r)) r = r.replace(SERVICE_FEE, ' ');
+   if (BUSINESS.test(r)) r = r.replace(/\bfees?\b/g, ' ');
    return (
       ['school', 'bills'].includes((reason ?? '').trim().toLowerCase()) ||
       BILL_WORDS.test(r) ||
       isMedicalReason(reason) ||
-      (!/\b(allowance|baon)\b/.test(r) && SCHOOL_PAID.some((re) => re.test(r)))
+      (!/\b(allowance|baon)\b/.test(r) && SCHOOL_PAID.test(r))
    );
 };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -552,9 +590,9 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
             );
 
    // The newest request's reason decides, as on the loan form (papers_check); before any request, the sign-up purpose
-   // read the way papers_for_prescreen reads it ("school" = school fees, "health" = medical).
+   // read the way papers_for_prescreen reads it ("school" = school fees, "health" = medicine).
    const purposeV = str(purpose?.v);
-   const purposeReason = [purposeV === 'school' ? 'school fees' : purposeV === 'health' ? 'medical' : purposeV, str(purpose?.other)]
+   const purposeReason = [purposeV === 'school' ? 'school fees' : purposeV === 'health' ? 'medicine' : purposeV, str(purpose?.other)]
       .filter(Boolean)
       .join(' ');
    const billReason = reason ?? purposeReason;

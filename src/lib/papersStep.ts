@@ -28,6 +28,8 @@ export type Paper = {
    kind?: 'medical';
    /** papers_pay_lands: the first day the history must show (their payday), YYYY-MM-DD. */
    from?: string | null;
+   /** papers_pay_lands: offer = "I'm paid in cash" may be tapped (an older database never says so) · said = they said it. */
+   cash?: 'offer' | 'said';
 };
 
 /** off: the form is exactly as before (switch off, test account, Indonesia, a pass). park: the proof guard is on. */
@@ -73,7 +75,8 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
          days: typeof p.days === 'number' && p.days > 0 && p.days < 1000 ? Math.round(p.days) : null,
          doc: typeof p.doc === 'string' && p.doc ? p.doc : null,
          ...(p.id === 'papers_bill' && p.kind === 'medical' ? { kind: 'medical' as const } : {}),
-         ...(p.id === 'papers_pay_lands' ? { from: dayOf(p.from) } : {})
+         ...(p.id === 'papers_pay_lands' ? { from: dayOf(p.from) } : {}),
+         ...(p.id === 'papers_pay_lands' && (p.cash === 'offer' || p.cash === 'said') ? { cash: p.cash } : {})
       });
    }
    return { on: true, park: r.park === true, papers };
@@ -85,17 +88,18 @@ export const papersStepNeeded = (p: MyPapers | null | undefined): boolean => Boo
 /**
  * May the request go out now? Every paper done; or every paper not done was SENT and our read failed or took
  * over 3 minutes (waiting_team) while the proof guard is on, so a person looks at it before it reaches the board.
+ * With the guard off only "I'm paid in cash" goes (they have nothing to send); another waiting paper can be sent again.
  * Nothing typed counts: only the server's states. Unknown (null) = yes: the papers check itself failed, and the
  * trigger + proof guard handle it. Pure.
  */
 export function papersCanSend(p: MyPapers | null | undefined): boolean {
    if (!p || !p.on) return true;
-   return p.papers.every((x) => x.state === 'done' || (x.state === 'waiting_team' && p.park));
+   return p.papers.every((x) => x.state === 'done' || (x.state === 'waiting_team' && (p.park || x.cash === 'said')));
 }
 
-/** "I'm paid in cash" shows on the "Where your pay arrives" row only, while it still needs something from them. Pure. */
-export const paperOffersCash = (p: Pick<Paper, 'id' | 'state'>): boolean =>
-   p.id === 'papers_pay_lands' && (p.state === 'missing' || p.state === 'not_enough');
+/** "I'm paid in cash" shows on the "Where your pay arrives" row only, while it still needs something, and the database takes it. Pure. */
+export const paperOffersCash = (p: Pick<Paper, 'id' | 'state' | 'cash'>): boolean =>
+   p.id === 'papers_pay_lands' && p.cash === 'offer' && (p.state === 'missing' || p.state === 'not_enough');
 
 /** Keep asking the server while something is being read (or its pay landing is being worked out). Pure. */
 export const papersStillReading = (p: MyPapers | null | undefined): boolean =>
