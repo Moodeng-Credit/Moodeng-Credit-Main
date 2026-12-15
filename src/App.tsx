@@ -144,6 +144,7 @@ import DashboardV2 from '@/views/dashboard-v2/DashboardV2';
 import DashboardV2Milestones from '@/views/dashboard-v2/DashboardV2Milestones';
 import { DashboardV2InviteLanding } from '@/views/dashboard-v2/DashboardV2Rewards';
 import IncomeAskPreview from '@/views/dashboard-v2/IncomeAskPreview';
+import PapersStepPreview from '@/views/dashboard-v2/PapersStepPreview';
 import NextLoanPreview from '@/views/dashboard-v2/NextLoanPreview';
 import { PreviewParamsRoute } from '@/views/dashboard-v2/previewParams';
 import LoanRequestPreview from '@/views/dashboard/LoanRequestPreview';
@@ -554,6 +555,7 @@ export default function App() {
             {import.meta.env.DEV ? <Route path="/whatsapp-reminders-preview" element={<WhatsAppRemindersPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/next-loan-preview" element={<NextLoanPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/income-ask-preview" element={<IncomeAskPreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/papers-step-preview" element={<PapersStepPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/history-preview" element={<TransactionDetail />} /> : null}
 
             {/* Verification */}

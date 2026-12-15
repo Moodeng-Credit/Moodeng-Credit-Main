@@ -1,0 +1,88 @@
+import { useSearchParams } from 'react-router-dom';
+
+import type { MyPapers } from '@/lib/papersStep';
+import PapersStep from '@/views/dashboard/components/PapersStep';
+
+/**
+ * Dev only: the loan form's papers step (papers_rule) in each state, no account and no calls.
+ * ?state=missing|reading|fix|done, &lang=fil for Filipino. Made-up papers, no real person.
+ */
+const HISTORY = {
+   id: 'papers_history',
+   label: 'One month of GCash or bank history',
+   hint: 'Screenshots or a PDF of the last 30 days, with the dates showing',
+   code: null,
+   days: null,
+   doc: null
+} as const;
+const PAYSLIPS = {
+   id: 'papers_payslips',
+   label: 'Payslips for the whole month',
+   hint: 'Paid twice a month? Send both payslips. A COE with your pay also works',
+   code: null,
+   days: null,
+   doc: null
+} as const;
+const BILL = { id: 'papers_bill', label: 'The bill', hint: 'A photo of the bill this loan will pay', code: null, days: null, doc: null } as const;
+
+const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
+   missing: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'missing' },
+         { ...PAYSLIPS, state: 'missing' },
+         { ...BILL, state: 'missing' }
+      ]
+   },
+   reading: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'done' },
+         { ...PAYSLIPS, state: 'reading' },
+         { ...BILL, state: 'missing' }
+      ]
+   },
+   fix: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'not_enough', code: 'short_history', days: 12 },
+         { ...PAYSLIPS, state: 'not_enough', code: 'half_month' },
+         { ...BILL, state: 'done' }
+      ]
+   },
+   done: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'done' },
+         { ...PAYSLIPS, state: 'done' },
+         { ...BILL, state: 'done' }
+      ]
+   }
+};
+
+export default function PapersStepPreview() {
+   const [params] = useSearchParams();
+   const state = STATES[params.get('state') ?? 'missing'] ?? STATES.missing;
+   const language = params.get('lang') === 'fil' ? 'fil' : 'en';
+   const noop = () => undefined;
+   return (
+      <div className="dashboard-v2 flex min-h-screen flex-col bg-[#F3EEFB] py-6">
+         <div className="mx-auto flex min-h-[760px] w-full max-w-[393px] flex-col overflow-hidden rounded-[20px] bg-white">
+            <PapersStep
+               language={language}
+               reason="Our Meralco bill this month"
+               amount={60}
+               repay={66}
+               initial={state}
+               onSend={noop}
+               onBack={noop}
+               preview
+            />
+         </div>
+      </div>
+   );
+}
