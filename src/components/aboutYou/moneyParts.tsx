@@ -28,6 +28,7 @@ export function Peso({
    onChange,
    invalid,
    disabled,
+   prefilled,
    testId
 }: {
    label?: string;
@@ -36,6 +37,8 @@ export function Peso({
    onChange: (v: string) => void;
    invalid?: boolean;
    disabled?: boolean;
+   /** We filled it in: the first tap selects the number, so typing replaces it and is not added after it. */
+   prefilled?: boolean;
    testId: string;
 }) {
    return (
@@ -58,6 +61,7 @@ export function Peso({
                // A box low on the screen: keep it (and the button under it) above the phone's keyboard.
                onFocus={(event) => {
                   const el = event.currentTarget;
+                  if (prefilled) setTimeout(() => el.select(), 0); // after the tap has placed its cursor
                   setTimeout(() => el.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 300);
                }}
                placeholder="0"

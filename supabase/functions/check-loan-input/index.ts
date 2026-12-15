@@ -10,6 +10,7 @@ import { handleVideoQuestions, VIDEO_QUESTION_KINDS, videoDeps } from '../_share
 import { EVIDENCE_CARD_KINDS, evidenceCardDeps, readEvidenceCard } from '../_shared/evidenceCardRead.ts'; // HOOK: dashboard cards
 import { INCOME_DOC_PASSWORD_KINDS, incomeDocPasswordDeps, tryIncomeDocPassword } from '../_shared/incomeDocPassword.ts'; // HOOK: locked PDF password
 import { PROOF_PDF_PASSWORD_KINDS, proofPasswordDeps, tryProofPdfPassword } from '../_shared/proofPdfPassword.ts'; // HOOK: locked PDF on a proof link
+import { PAY_ROUTE_KINDS, payRouteReply } from '../_shared/payRoute.ts'; // HOOK: "How do you get paid?" card
 import { coachAnswer, coachClip, coachDoc, planJob, planMoney, sendHelp } from '../_shared/prescreenV2.ts';
 import { LOAN_REASON_GUIDE } from './loanReasonGuide.ts';
 
@@ -446,6 +447,17 @@ const handleIncomeDocPassword = async (req: Request, body: Record<string, unknow
    return jsonResponse(await tryIncomeDocPassword(incomeDocPasswordDeps(createClient(url, key), Deno.env.get('DEEPSEEK_API_KEY')), userId, body));
 };
 
+// HOOK "How do you get paid?" (_shared/payRoute.ts): after the card is saved, does the caller still owe us that
+// account's history? Only yes / no and the first day it must show.
+const handlePayRoute = async (req: Request) => {
+   const userId = callerUserId(req);
+   if (!userId) return jsonResponse({ ok: false, ask: false, from: null }, 401);
+   const url = Deno.env.get('SUPABASE_URL');
+   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+   if (!url || !key) return jsonResponse({ ok: false, ask: false, from: null }, 500);
+   return jsonResponse(await payRouteReply(createClient(url, key), userId));
+};
+
 // The link's token is the key (no sign-in), as for the files sent through it.
 const handleProofPdfPassword = async (body: Record<string, unknown>) => {
    const url = Deno.env.get('SUPABASE_URL');
@@ -484,6 +496,8 @@ serve(async (req) => {
          if (peek && typeof peek.kind === 'string' && EVIDENCE_CARD_KINDS.has(peek.kind)) return await handleEvidenceCard(req, peek);
          // HOOK locked PDF password: try what they typed on /documents on their own locked PDF.
          if (peek && typeof peek.kind === 'string' && INCOME_DOC_PASSWORD_KINDS.has(peek.kind)) return await handleIncomeDocPassword(req, peek);
+         // HOOK "How do you get paid?": the card was just saved, look in the histories we already hold.
+         if (peek && typeof peek.kind === 'string' && PAY_ROUTE_KINDS.has(peek.kind)) return await handlePayRoute(req);
          // HOOK locked PDF on a proof link: the same, with the link's token.
          if (peek && typeof peek.kind === 'string' && PROOF_PDF_PASSWORD_KINDS.has(peek.kind)) return await handleProofPdfPassword(peek);
       }

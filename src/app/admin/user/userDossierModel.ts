@@ -98,6 +98,10 @@ export interface DossierUser {
    /** The "Your pay" card (20261214190000), read with payAnswersFrom. Missing on an older server. */
    pay_answers?: unknown;
    pay_answers_at?: string | null;
+   /** The "How do you get paid?" card (20261216130000) and what their own histories show against it, read by payRouteView.ts. Missing on an older server. */
+   pay_route?: unknown;
+   pay_route_at?: string | null;
+   pay_route_check?: unknown;
    /**
     * "Your money now" (20261215205000): {from: 'loan' | 'sign_up', at, same, answers, sign_up, sign_up_at}, read by
     * emmaChecklist.ts. Missing on an older server; null = never answered.

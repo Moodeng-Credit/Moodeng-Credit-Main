@@ -22,5 +22,62 @@ export const isHealthAnswerUrl = (url: string): boolean =>
 export const isVideoAnswerUrl = (url: string): boolean =>
    /\/functions\/v1\/check-loan-input\b|\/rest\/v1\/rpc\/admin_video_answers\b|\/storage\/v1\/object\/(?:upload\/)?sign\/video-answers\//.test(url);
 
+// "How do you get paid?" (@/lib/payRoute): the bank, the amount and the employer's or a family member's name. The card is
+// blocked with `ph-no-capture` too; these are the calls that carry the answer. my_papers names their bank.
+// A `users` row carries it as well: `pay_route` is one of the keys redactBody blanks.
+export const isPayAnswerUrl = (url: string): boolean =>
+   /\/rest\/v1\/rpc\/(save_pay_route|pay_route_state|my_papers|admin_user_dossier)\b/.test(url);
+
 export const maskReplayInput = (text: string, element?: HTMLElement | null): string =>
    isSensitiveReplayInput(element) ? '*'.repeat(text.length) : text;
+
+// Headers that carry credentials — never let these into a replay.
+const SENSITIVE_HEADERS = new Set([
+   'authorization',
+   'cookie',
+   'set-cookie',
+   'apikey',
+   'x-api-key',
+   'x-client-info',
+   'x-supabase-auth'
+]);
+
+// JSON body keys whose values are secrets/PII — redact wherever they appear. pay_route, pay_route_at and
+// pay_route_check travel with every `users` row.
+const SENSITIVE_BODY_KEY = /(password|token|secret|api[-_]?key|refresh_token|access_token|otp|code|private[-_]?key|seed|mnemonic|ssn|email|phone|pay_route)/i;
+
+// URL fragments for endpoints whose bodies are all-credential — drop the body wholesale.
+const CREDENTIAL_URL = /\/auth\/v1\/(token|signup|verify|recover|otp|user)|\/functions\/v1\/(withdraw|repay|lend|fund)/i;
+
+export const redactHeaders = (headers?: Record<string, string>) => {
+   if (!headers) return headers;
+   const out: Record<string, string> = {};
+   for (const [key, value] of Object.entries(headers)) {
+      out[key] = SENSITIVE_HEADERS.has(key.toLowerCase()) ? '[redacted]' : value;
+   }
+   return out;
+};
+
+export const redactBody = (body: unknown, url: string): unknown => {
+   if (body == null) return body;
+   if (CREDENTIAL_URL.test(url) || isHealthAnswerUrl(url) || isVideoAnswerUrl(url) || isPayAnswerUrl(url)) return '[redacted body]';
+   if (typeof body !== 'string') return body;
+   try {
+      const parsed = JSON.parse(body);
+      const walk = (node: unknown): unknown => {
+         if (Array.isArray(node)) return node.map(walk);
+         if (node && typeof node === 'object') {
+            const obj: Record<string, unknown> = {};
+            for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+               obj[k] = SENSITIVE_BODY_KEY.test(k) ? '[redacted]' : walk(v);
+            }
+            return obj;
+         }
+         return node;
+      };
+      return JSON.stringify(walk(parsed));
+   } catch {
+      // Not JSON — if it smells like a credential payload, drop it rather than leak it.
+      return SENSITIVE_BODY_KEY.test(body) ? '[redacted body]' : body;
+   }
+};

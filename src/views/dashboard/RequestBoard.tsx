@@ -19,6 +19,7 @@ import { useAccount } from 'wagmi';
 
 import FamilyStep, { useFamilyCard } from '@/components/aboutYou/FamilyStep';
 import MoneyNowStep, { useMoneyNowCard } from '@/components/aboutYou/MoneyNowStep';
+import PayRouteStep, { usePayRouteCard } from '@/components/aboutYou/PayRouteStep';
 import PayStep, { usePayCard } from '@/components/aboutYou/PayStep';
 import ContactLinesCard from '@/components/ContactLinesCard';
 import FilterSidebar from '@/components/filters/FilterSidebar';
@@ -52,6 +53,7 @@ import { STARTING_CREDIT_LIMIT } from '@/config/creditTiers';
 import { logoImageSrc } from '@/config/navigationConfig';
 import { useLocalization } from '@/i18n';
 import type { BorrowerContextProfileData } from '@/lib/borrowerContextFit';
+import { cardTurn } from '@/lib/cardTurn';
 import { getBorrowerActiveLoanCount, getBorrowerUsedCreditAmount, isRequestBoardLoanVisible } from '@/lib/borrowerCreditUsage';
 import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
@@ -1588,16 +1590,28 @@ function RequestBoard$() {
    // "Your family" card (switch family_card, default off): a borrower who never said who else lives on their
    // money answers once, over the request form, the first time they open it.
    const familyCard = useFamilyCard(Boolean(user?.id) && isBorrower);
-   const askFamily = isAuthenticated && isBorrower && familyCard.show === true;
    // "Your pay" card (switch pay_card, default off): pay, loans taken from it and other money out, asked once,
    // after the family card.
    const payCard = usePayCard(Boolean(user?.id) && isBorrower);
-   const askPay = isAuthenticated && isBorrower && !askFamily && payCard.show === true;
+   // "How do you get paid?" card (switch pay_route_card, default off): where the pay arrives, which day and how much, who
+   // sends it, then that account's history. Once, right after the pay card.
+   const payRouteCard = usePayRouteCard(Boolean(user?.id) && isBorrower);
    // "Your money now" card (switch returning_card, default off): work, home costs, extra income, what they owe and
    // how they'll repay, for a returning borrower; in full once, then "Still the same?" after each new loan. After the
    // pay card; the loan form follows.
    const moneyNow = useMoneyNowCard(Boolean(user?.id) && isBorrower);
-   const askMoney = isAuthenticated && isBorrower && !askFamily && !askPay && (moneyNow.mode === 'full' || moneyNow.mode === 'recheck');
+   // One card at a time, in this order. The one on screen finishes first: each card's state loads on its own, and a late
+   // one must not wipe out what they are typing.
+   const cardsWanted = [
+      familyCard.show === true ? 'family' : null,
+      payCard.show === true ? 'pay' : null,
+      payRouteCard.show === true ? 'route' : null,
+      moneyNow.mode === 'full' || moneyNow.mode === 'recheck' ? 'money' : null
+   ].filter((c): c is 'family' | 'pay' | 'route' | 'money' => c !== null);
+   const [cardOnScreen, setCardOnScreen] = useState<'family' | 'pay' | 'route' | 'money' | null>(null);
+   const card = cardTurn(cardOnScreen, isAuthenticated && isBorrower ? cardsWanted : []);
+   const nowOnScreen = showModal ? card : null;
+   if (nowOnScreen !== cardOnScreen) setCardOnScreen(nowOnScreen);
    const loanAccessStatus = effectiveUser?.loanAccessStatus;
    const isFreshlyApproved = isBorrower && loanAccessStatus === 'approved' && !effectiveUser?.loanAccessSeenAt;
    const isLoanAccessPending = isBorrower && loanFlow !== 'open' && loanAccessStatus === 'pending';
@@ -2934,18 +2948,19 @@ function RequestBoard$() {
             </div>
          )}
 
-         {showModal && askFamily && !idNeedsOnboarding && !isIdOnboardingLoading ? (
+         {showModal && card === 'family' && !idNeedsOnboarding && !isIdOnboardingLoading ? (
             <FamilyStep kidsBefore={familyCard.kids} onDone={familyCard.done} />
          ) : null}
-         {showModal && askPay && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayStep onDone={payCard.done} /> : null}
-         {showModal && askMoney && !idNeedsOnboarding && !isIdOnboardingLoading ? (
+         {showModal && card === 'pay' && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayStep onDone={payCard.done} /> : null}
+         {showModal && card === 'route' && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayRouteStep onDone={payRouteCard.done} /> : null}
+         {showModal && card === 'money' && !idNeedsOnboarding && !isIdOnboardingLoading ? (
             <MoneyNowStep known={moneyNow.known} mode={moneyNow.mode === 'recheck' ? 'recheck' : 'full'} onDone={moneyNow.done} />
          ) : null}
 
          {((isAuthenticated && isBorrower) || isGuestBorrowerTour) && (
             <>
                <LoanRequestModal
-                  isOpen={showModal && !idNeedsOnboarding && !isIdOnboardingLoading && !askFamily && !askPay && !askMoney}
+                  isOpen={showModal && !idNeedsOnboarding && !isIdOnboardingLoading && card === null}
                   whyNowCard={whyNowCard.show === true}
                   whyNowQuestion={whyNowCard.question}
                   sickQuestions={sickQuestions}

@@ -272,7 +272,7 @@ Deno.test('backfill: dry (the default) writes nothing, calls nothing, messages n
    assertEquals([r.dry, r.people, r.counts.landed, r.counts.not_landed], [true, 2, 1, 1]);
    assertEquals([svc.writes.length, rpcs.length, net.calls()], [0, 0, 0]);
    assert(
-      svc.reads.every((t) => ['income_documents', 'document_scans', 'pre_screenings'].includes(t)),
+      svc.reads.every((t) => ['income_documents', 'document_scans', 'pre_screenings', 'users'].includes(t)),
       svc.reads.join(',')
    );
 });
