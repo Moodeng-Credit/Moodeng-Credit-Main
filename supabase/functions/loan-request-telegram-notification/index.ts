@@ -4,6 +4,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { adminUserUrl } from '../_shared/adminCards.ts';
 import { capStatus } from '../_shared/loanCap.ts';
 import { fundingLinksNote, loadFundingLinks } from '../_shared/fundingLinks.ts';
+import { householdRequestLines, loadHousehold } from '../_shared/householdLinks.ts';
 import { riskVerdictText, runRiskVerdict } from '../_shared/riskVerdict.ts';
 import { sickFollowUp } from '../_shared/sickReason.ts';
 import { composeAdminMessage } from '../_shared/repeatAutoEligible.ts';
@@ -272,8 +273,14 @@ serve(async (req) => {
       // request. Not asked (switch off, test list, Indonesia) → no line. No fresh one (an old app) → said, never blocked.
       const statement = await statementForRequest(supabase, loan.borrower_user_id, dryRun ? null : loan.id);
       // Final check: other accounts on the same WhatsApp / Facebook / phone / cash-out address (mule case 12-01).
-      const linksNote = loan.borrower_user_id ? fundingLinksNote(await loadFundingLinks(supabase, loan.borrower_user_id)) : '';
-      const adminMessage = composeAdminMessage(linksNote + tier1RequestNote(tierInfo) + softCapNote, income?.line, statement.line ? [...autoLines, statement.line] : autoLines, message);
+      const fundingLinks = loan.borrower_user_id ? await loadFundingLinks(supabase, loan.borrower_user_id) : [];
+      const linksNote = fundingLinksNote(fundingLinks);
+      // 🏠 Someone else in their home has an open loan, a request or an application (team copy only).
+      const homeLines = householdRequestLines(
+         await loadHousehold(supabase, loan.borrower_user_id),
+         (fundingLinks ?? []).map((l) => l.user_id)
+      );
+      const adminMessage = composeAdminMessage(linksNote + tier1RequestNote(tierInfo) + softCapNote, income?.line, [...homeLines, ...autoLines, ...(statement.line ? [statement.line] : [])], message);
 
       if (dryRun) {
          return new Response(JSON.stringify({ message, adminMessage, loanUrl }), {

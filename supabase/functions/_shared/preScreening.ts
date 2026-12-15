@@ -28,6 +28,7 @@ import { intakeCardLines, intakeWallet, intakeWalletLines, placeIntake } from '.
 import { walletLines } from './businessWallet.ts';
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { statementForPreScreening } from './statementTeam.ts'; // HOOK: statement step
+import { householdCardLines, loadHousehold } from './householdLinks.ts';
 import { incomeCheckRow } from './incomeCheckLink.ts';
 import { startPayslipRead } from './prescreenPayslip.ts';
 import {
@@ -1285,6 +1286,8 @@ export async function gradePreScreening(
          [
             scoreLine({ score: grade.overall, verdict: grade.verdict }, grade.unheard),
             row.ref_code ? `From affiliate link: ${row.ref_code}` : 'No affiliate code on the link',
+            // Who else in their home is on Moodeng. High up: a long card is cut at the end.
+            ...householdCardLines(await loadHousehold(svc, row.user_id)),
             videosLine(row),
             grade.summary || null,
             grade.repay_chance != null
@@ -1339,6 +1342,7 @@ export async function notifyPreScreeningClaimed(svc: SupabaseClient, id: string)
          `Account: ${who}`,
          scoreLine(row, row.grade?.unheard ?? 0),
          row.ref_code ? `From affiliate link: ${row.ref_code}` : null,
+         ...householdCardLines(await loadHousehold(svc, row.user_id)),
          row.team_decision === 'good'
             ? `✅ Team said good fit (${row.team_decided_by ?? 'team'})`
             : row.team_decision === 'not_fit'
