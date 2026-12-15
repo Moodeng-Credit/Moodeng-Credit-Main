@@ -1,0 +1,125 @@
+// What admin_video_answers sends back, checked, and the lines the team reads. Pure (src/test/videoAnswersModel.test.ts).
+
+export type Fit = 'fits' | 'differs' | 'cant_tell';
+export type TeamAnswer = {
+   n: number;
+   question: string;
+   paper: string;
+   via: 'page' | 'camera' | 'typed' | null;
+   path: string | null;
+   seconds: number | null;
+   typed: string | null;
+   shownAt: string | null;
+   shownCount: number;
+   savedAt: string | null;
+   readError: string | null;
+   read: {
+      transcript: string;
+      english: string;
+      fit: Fit;
+      why: string;
+      personVisible: boolean | null;
+      onePerson: boolean | null;
+      reading: boolean;
+      prompted: boolean;
+   } | null;
+};
+export type TeamVideoAnswers = {
+   on: boolean;
+   set: {
+      id: string;
+      context: 'new' | 'loan';
+      status: 'open' | 'sent' | 'waived';
+      sentAt: string | null;
+      decision: 'ok' | 'call' | null;
+      decidedBy: string | null;
+   } | null;
+   answers: TeamAnswer[];
+};
+
+export const FIT_LABEL: Record<Fit, string> = { fits: 'Fits the paper', differs: 'Different from the paper', cant_tell: 'Cannot compare' };
+
+const rec = (v: unknown): Record<string, unknown> | null =>
+   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+const str = (v: unknown) => (typeof v === 'string' ? v : null);
+const num = (v: unknown) => (typeof v === 'number' ? v : null);
+const bool = (v: unknown) => (typeof v === 'boolean' ? v : null);
+
+const toAnswer = (raw: unknown): TeamAnswer | null => {
+   const a = rec(raw);
+   if (!a || typeof a.n !== 'number') return null;
+   const r = rec(a.read);
+   return {
+      n: a.n,
+      question: str(a.question) ?? '',
+      paper: str(a.paper) ?? '',
+      via: a.via === 'page' || a.via === 'camera' || a.via === 'typed' ? a.via : null,
+      path: str(a.path),
+      seconds: num(a.seconds),
+      typed: str(a.typed),
+      shownAt: str(a.shown_at),
+      shownCount: num(a.shown_count) ?? 0,
+      savedAt: str(a.saved_at),
+      readError: str(a.read_error),
+      read: r
+         ? {
+              transcript: str(r.transcript) ?? '',
+              english: str(r.english) ?? '',
+              fit: r.fit === 'fits' || r.fit === 'differs' ? r.fit : 'cant_tell',
+              why: str(r.why) ?? '',
+              personVisible: bool(r.person_visible),
+              onePerson: bool(r.one_person),
+              reading: r.reading === true,
+              prompted: r.prompted === true
+           }
+         : null
+   };
+};
+
+export const parseVideoAnswers = (raw: unknown): TeamVideoAnswers | null => {
+   const r = rec(raw);
+   if (!r || typeof r.on !== 'boolean') return null;
+   const s = rec(r.set);
+   return {
+      on: r.on,
+      set:
+         s && typeof s.id === 'string'
+            ? {
+                 id: s.id,
+                 context: s.context === 'new' ? 'new' : 'loan',
+                 status: s.status === 'sent' || s.status === 'waived' ? s.status : 'open',
+                 sentAt: str(s.sent_at),
+                 decision: s.decision === 'ok' || s.decision === 'call' ? s.decision : null,
+                 decidedBy: str(s.decided_by)
+              }
+            : null,
+      answers: (Array.isArray(r.answers) ? r.answers : []).map(toAnswer).filter((a): a is TeamAnswer => Boolean(a))
+   };
+};
+
+/** Minutes between seeing the question and sending the answer that make it worth a line (videoAnswers.ts SLOW_ANSWER_S). */
+const SLOW_MINUTES = 5;
+/** What stands out about one answer. Facts only, the same ones the Telegram card carries (videoAnswers.ts answerNotes). */
+export const answerNoteLines = (a: TeamAnswer): string[] => {
+   const out: string[] = [];
+   if (a.via === 'typed') out.push('Typed, no video');
+   if (a.via === 'camera') out.push('Filmed with the phone’s camera app, so they saw the question first');
+   if (a.via === 'page' && a.shownCount > 2) out.push(`Started recording ${a.shownCount} times`);
+   const minutes = a.shownAt && a.savedAt ? (Date.parse(a.savedAt) - Date.parse(a.shownAt)) / 60_000 : 0;
+   if (minutes > SLOW_MINUTES) out.push(`Sent ${Math.round(minutes)} minutes after seeing the question`);
+   if (a.read?.personVisible === false) out.push('Face not visible');
+   if (a.read?.onePerson === false) out.push('Someone else in the picture');
+   if (a.read?.reading) out.push('Seems to read the answer out');
+   if (a.read?.prompted) out.push('Someone tells them what to say');
+   return out;
+};
+
+/** The one line under the title. */
+export const videoAnswersLine = (d: TeamVideoAnswers): string => {
+   const { set, answers } = d;
+   if (!set) return 'Not asked yet. They get three questions with their next step in the app.';
+   if (set.status === 'waived') return `Skipped${set.decidedBy ? ` by ${set.decidedBy}` : ''}. They are not asked for videos.`;
+   if (set.status === 'open') return `Started: ${answers.filter((a) => a.savedAt).length} of ${answers.length} answered.`;
+   if (set.decision) return `${set.decision === 'ok' ? 'Answers fit' : 'Ask on a call'}${set.decidedBy ? `, says ${set.decidedBy}` : ''}.`;
+   return 'All answered. Watch them, then say what you think.';
+};

@@ -1,0 +1,346 @@
+// Surprise video questions (George, 2026-12-16): three short questions a borrower answers on camera, taken from
+// the papers they sent us, so someone who used another person's papers cannot prepare. This file only CHOOSES the
+// questions (pure, no I/O); videoAnswers.ts stores them, shows them one by one and has the clips read.
+//
+// Rules the wording follows:
+// - Neutral. It never says or hints that something is wrong, and it never tells them what we think the answer is
+//   (the sender's name, the employer, the deduction lines stay on the team's side as `paper`).
+// - Only facts we can trust: a paper whose numbers did not add up, or that mixes two accounts or currencies, is
+//   not used at all. A wrong read must never turn into a question that makes an honest person look confused.
+// - Always three questions. People with few readable papers (paid in cash, for example) get the two that need no
+//   paper: a normal working day, and how this loan gets paid back.
+
+export type Bi = { en: string; fil: string };
+export type VideoQuestionKind = 'slip_deductions' | 'slip_first_spent' | 'employer' | 'money_in' | 'money_out' | 'workday' | 'payback' | 'busy_day';
+export type VideoQuestion = {
+   kind: VideoQuestionKind;
+   /** What they see once the camera runs. */
+   text: Bi;
+   /** What the paper says: for the team and for the AI that compares. Never sent to the borrower's phone. */
+   paper: string;
+};
+
+/** The parts of one income_documents row this file looks at. Everything is optional: old rows miss fields. */
+export type PaperDoc = {
+   doc_type?: string | null;
+   created_at?: string | null;
+   flags?: unknown;
+   extracted?: {
+      readable?: boolean;
+      currency?: string | null;
+      payslip?: {
+         employer?: string | null;
+         gross_pay?: number | null;
+         total_deductions?: number | null;
+         net_pay?: number | null;
+         deduction_sections?: Array<{ label: string; amount: number }>;
+         deduction_lines?: Array<{ label: string; amount: number }>;
+      } | null;
+      period_start?: string | null;
+      period_end?: string | null;
+      transactions?: Array<{ date?: string; description?: string; amount?: number }>;
+      /** More than one account in one file (the two-accounts read): not used here, see usable(). */
+      accounts?: unknown;
+   } | null;
+};
+/** The parts of a pre_screenings row this file looks at (a new borrower's papers are read there). */
+export type PreScreenFacts = {
+   intake_reads?: Record<string, unknown> | null;
+   payslip_month?: {
+      slips?: Array<{ net_pay?: number | null; gross_pay?: number | null; employer?: string | null; period_end?: string | null }>;
+   } | null;
+   grade?: { income?: { read?: Record<string, unknown> | null } | null } | null;
+} | null;
+
+/** Warnings that mean "we may have read the numbers wrong" (or the paper itself is in doubt): nothing from it is asked. */
+export const UNTRUSTED_FLAGS: ReadonlySet<string> = new Set([
+   'running_balance',
+   'balance_math',
+   'payslip_math',
+   'read_unreliable',
+   'rows_incomplete',
+   'read_slips',
+   'name_mismatch',
+   'same_file_other_account'
+]);
+/** Not older than this: nobody remembers a transfer from three months ago, honest or not. */
+export const FRESH_DAYS = 60;
+/** Smaller amounts are easily forgotten. */
+export const MIN_AMOUNT = 1000;
+/** A deduction worth asking about: at least this share of the pay before deductions, and this many pesos. */
+export const MIN_DEDUCTION_SHARE = 0.03;
+export const MIN_DEDUCTION = 300;
+
+// Money that is not a story: their own money moving, loans (ours included: PDAX), reversals.
+const OWN_OR_LOAN =
+   /\b(reversal|reversed|refund(ed)?|chargeback|returned|gloan|ggives|gcredit|loan|lending|lender|disbursement|cash ?advance|pdax|goalsave|gsave|savings?|interest|own account|paid amount due|cash[- ]?in|cashin|atm|withdrawal|balance|fee)\b|transfer from [\d*•.# ]+ to [\d*•.# ]+/i;
+
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+const rec = (v: unknown): Record<string, unknown> | null =>
+   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+
+export const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const MONTHS_FIL = ['Enero', 'Pebrero', 'Marso', 'Abril', 'Mayo', 'Hunyo', 'Hulyo', 'Agosto', 'Setyembre', 'Oktubre', 'Nobyembre', 'Disyembre'];
+/** "2026-12-03" → "3 December" / "Disyembre 3"; null when it is not a real date. */
+export const dayOf = (ymd: unknown): Bi | null => {
+   const m = typeof ymd === 'string' ? /^(\d{4})-(\d{2})-(\d{2})/.exec(ymd) : null;
+   if (!m) return null;
+   const t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+   const d = new Date(t);
+   if (d.getUTCMonth() !== Number(m[2]) - 1) return null;
+   return { en: `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`, fil: `${MONTHS_FIL[d.getUTCMonth()]} ${d.getUTCDate()}` };
+};
+const ageDays = (ymd: unknown, now: number): number | null => {
+   const t = typeof ymd === 'string' ? Date.parse(ymd.slice(0, 10)) : NaN;
+   return Number.isFinite(t) ? (now - t) / 86_400_000 : null;
+};
+
+const hasUntrustedFlag = (flags: unknown) =>
+   Array.isArray(flags) && flags.some((f) => UNTRUSTED_FLAGS.has(String(rec(f)?.code ?? '')) && rec(f)?.severity !== 'info');
+/** Pesos only: an amount in another currency would be asked about with the wrong sign in front of it. */
+const isPeso = (currency: unknown) => currency == null || /^(php|₱|peso|pesos)$/i.test(String(currency).trim());
+
+/** A read we can ask about. */
+export const usable = (d: PaperDoc): boolean =>
+   Boolean(d.extracted) &&
+   d.extracted?.readable !== false &&
+   !hasUntrustedFlag(d.flags) &&
+   isPeso(d.extracted?.currency) &&
+   !(Array.isArray(d.extracted?.accounts) && d.extracted.accounts.length > 1);
+
+export type Row = { date: string; amount: number; text: string };
+type SlipFact = {
+   employer: string | null;
+   gross: number | null;
+   net: number | null;
+   deductions: number | null;
+   lines: Array<{ label: string; amount: number }>;
+   end: string | null;
+};
+
+const slipsOf = (docs: PaperDoc[], pre: PreScreenFacts): SlipFact[] => {
+   const out: SlipFact[] = [];
+   for (const d of docs.filter(usable)) {
+      const p = d.extracted?.payslip;
+      if (!p) continue;
+      const lines = (p.deduction_lines?.length ? p.deduction_lines : (p.deduction_sections ?? [])).filter((l) => num(l?.amount) && str(l?.label));
+      out.push({
+         employer: str(p.employer),
+         gross: num(p.gross_pay),
+         net: num(p.net_pay),
+         deductions: num(p.total_deductions),
+         lines,
+         end: str(d.extracted?.period_end)
+      });
+   }
+   const read = rec(pre?.grade?.income?.read);
+   if (read && isPeso(read.currency) && !(Array.isArray(read.warnings) && read.warnings.length)) {
+      if (num(read.net_pay) || num(read.gross_pay))
+         out.push({
+            employer: str(read.employer),
+            gross: num(read.gross_pay),
+            net: num(read.net_pay),
+            deductions: num(read.total_deductions),
+            lines: [],
+            end: str(read.period_end)
+         });
+   }
+   for (const s of pre?.payslip_month?.slips ?? []) {
+      const gross = num(s.gross_pay);
+      const net = num(s.net_pay);
+      out.push({
+         employer: str(s.employer),
+         gross,
+         net,
+         deductions: gross != null && net != null && gross > net ? gross - net : null,
+         lines: [],
+         end: str(s.period_end)
+      });
+   }
+   return out;
+};
+
+/** Money rows we can ask about, newest papers first, the same row seen on two papers counted once. */
+export const rowsOf = (docs: PaperDoc[], pre: PreScreenFacts, now: number): Row[] => {
+   const rows: Row[] = [];
+   for (const d of docs.filter(usable))
+      for (const t of d.extracted?.transactions ?? []) rows.push({ date: String(t.date ?? ''), amount: num(t.amount) ?? 0, text: str(t.description) ?? '' });
+   for (const r of Object.values(pre?.intake_reads ?? {})) {
+      const read = rec(r);
+      const history = rec(read?.history);
+      if (!read || !history || !isPeso(read.currency) || read.readable === false) continue;
+      if (Array.isArray(read.warnings) && read.warnings.length) continue;
+      for (const x of Array.isArray(history.largest_in) ? history.largest_in : []) {
+         const row = rec(x);
+         rows.push({ date: String(row?.date ?? ''), amount: num(row?.php) ?? 0, text: str(row?.text) ?? '' });
+      }
+   }
+   const seen = new Set<string>();
+   return rows.filter((r) => {
+      const age = ageDays(r.date, now);
+      if (!dayOf(r.date) || age == null || age < 0 || age > FRESH_DAYS) return false;
+      if (Math.abs(r.amount) < MIN_AMOUNT || OWN_OR_LOAN.test(r.text)) return false;
+      const key = `${r.date}|${r.amount}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+   });
+};
+
+/** A small repeatable shuffle, so two people with the same kind of papers do not get the same three in the same order. */
+export const seeded = (seed: string) => {
+   let h = 2166136261;
+   for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619);
+   return () => {
+      h = Math.imul(h ^ (h >>> 15), 2246822507);
+      h = Math.imul(h ^ (h >>> 13), 3266489909);
+      h ^= h >>> 16;
+      return (h >>> 0) / 4294967296;
+   };
+};
+const shuffle = <T>(list: T[], rnd: () => number): T[] => {
+   const a = [...list];
+   for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(rnd() * (i + 1));
+      [a[i], a[j]] = [a[j], a[i]];
+   }
+   return a;
+};
+
+const slipQuestions = (slips: SlipFact[]): VideoQuestion[] => {
+   const out: VideoQuestion[] = [];
+   const cut = slips.find(
+      (s) => s.gross && s.net && s.deductions && s.deductions >= MIN_DEDUCTION && s.deductions >= s.gross * MIN_DEDUCTION_SHARE && s.gross > s.net
+   );
+   if (cut?.gross && cut.net && cut.deductions)
+      out.push({
+         kind: 'slip_deductions',
+         text: {
+            en: `Your payslip says ${peso(cut.gross)} before deductions and ${peso(cut.net)} take-home. What was taken off, and why?`,
+            // FIL: native check
+            fil: `Sabi sa payslip mo, ${peso(cut.gross)} bago ang kaltas at ${peso(cut.net)} ang naiuwi mo. Ano ang mga kinaltas, at bakit?`
+         },
+         paper: `Payslip: ${peso(cut.gross)} before deductions, ${peso(cut.net)} take-home, ${peso(cut.deductions)} taken off${
+            cut.lines.length
+               ? ` (${cut.lines
+                    .slice(0, 8)
+                    .map((l) => `${l.label} ${peso(l.amount)}`)
+                    .join(', ')})`
+               : ''
+         }.`
+      });
+   const spent = slips.find((s) => s.net && s.net >= MIN_AMOUNT);
+   if (spent?.net) {
+      const end = dayOf(spent.end);
+      out.push({
+         kind: 'slip_first_spent',
+         text: {
+            en: `Your last payslip says ${peso(spent.net)} take-home. What did you pay first with it?`,
+            // FIL: native check
+            fil: `Sabi sa huling payslip mo, ${peso(spent.net)} ang naiuwi mo. Ano ang una mong binayaran?`
+         },
+         paper: `Payslip: ${peso(spent.net)} take-home${end ? `, pay period up to ${end.en}` : ''}. Compare with what left the account after payday.`
+      });
+   }
+   const boss = slips.find((s) => s.employer);
+   if (boss?.employer)
+      out.push({
+         kind: 'employer',
+         text: {
+            en: 'Which company is on your payslip, and what do you do there on a normal day?',
+            // FIL: native check
+            fil: 'Anong kumpanya ang nasa payslip mo, at ano ang ginagawa mo doon sa karaniwang araw?'
+         },
+         paper: `Payslip: employer ${boss.employer}.`
+      });
+   return out;
+};
+
+const moneyQuestions = (rows: Row[], rnd: () => number): { in: VideoQuestion | null; out: VideoQuestion | null } => {
+   // One of the three biggest, not always the biggest: the biggest is the one they would prepare for.
+   const pick = (list: Row[]) => {
+      const top = [...list].sort((a, b) => Math.abs(b.amount) - Math.abs(a.amount)).slice(0, 3);
+      return top.length ? top[Math.floor(rnd() * top.length)] : null;
+   };
+   const i = pick(rows.filter((r) => r.amount > 0));
+   const o = pick(rows.filter((r) => r.amount < 0));
+   const at = (r: Row) => dayOf(r.date) as Bi;
+   return {
+      in: i
+         ? {
+              kind: 'money_in',
+              text: {
+                 en: `On ${at(i).en}, ${peso(i.amount)} came into your account. Who sent it, and what was it for?`,
+                 // FIL: native check
+                 fil: `Noong ${at(i).fil}, may pumasok na ${peso(i.amount)} sa account mo. Sino ang nagpadala, at para saan ito?`
+              },
+              paper: `History: ${at(i).en}, +${peso(i.amount)}, “${i.text.slice(0, 160)}”.`
+           }
+         : null,
+      out: o
+         ? {
+              kind: 'money_out',
+              text: {
+                 en: `On ${at(o).en}, ${peso(-o.amount)} left your account. What was it for?`,
+                 // FIL: native check
+                 fil: `Noong ${at(o).fil}, may lumabas na ${peso(-o.amount)} sa account mo. Para saan ito?`
+              },
+              paper: `History: ${at(o).en}, −${peso(-o.amount)}, “${o.text.slice(0, 160)}”.`
+           }
+         : null
+   };
+};
+
+/** The ones that need no paper. */
+const PLAIN: VideoQuestion[] = [
+   {
+      kind: 'workday',
+      text: {
+         en: 'Tell us about your last working day. What time did you start, and what did you do?',
+         // FIL: native check
+         fil: 'Ikuwento ang huling araw mo sa trabaho. Anong oras ka nagsimula, at ano ang mga ginawa mo?'
+      },
+      paper: 'No paper for this one. Compare with the job they told us.'
+   },
+   {
+      kind: 'payback',
+      text: {
+         en: 'Which money will you use to pay this loan back, and what day does it arrive?',
+         // FIL: native check
+         fil: 'Anong pera ang gagamitin mo pambayad sa loan na ito, at anong araw ito dumarating?'
+      },
+      paper: 'No paper for this one. Compare with their payday and their usual money in.'
+   },
+   {
+      kind: 'busy_day',
+      text: {
+         en: 'What was your best day at work this month? What happened, and how much did you earn?',
+         // FIL: native check
+         fil: 'Ano ang pinakamagandang araw mo sa trabaho ngayong buwan? Ano ang nangyari, at magkano ang kinita mo?'
+      },
+      paper: 'No paper for this one. Compare with the job and pay they told us.'
+   }
+];
+
+export const QUESTIONS = 3;
+
+/**
+ * The three questions for one person, easiest to talk about last. `seed` (the set's id) makes the choice repeatable
+ * in tests; a person gets one set, saved, so a reload never draws new questions.
+ */
+export const pickVideoQuestions = (input: { docs: PaperDoc[]; pre?: PreScreenFacts; seed: string; now: number }): VideoQuestion[] => {
+   const rnd = seeded(input.seed);
+   const pre = input.pre ?? null;
+   const money = moneyQuestions(rowsOf(input.docs, pre, input.now), rnd);
+   const slip = shuffle(slipQuestions(slipsOf(input.docs, pre)), rnd);
+   // One about money in, one about the payslip, then whatever else the papers give; at most two about the payslip.
+   const fromPapers = [money.in, slip[0], money.out, slip[1]].filter((q): q is VideoQuestion => Boolean(q)).slice(0, QUESTIONS);
+   // Nobody is asked about their working day twice in other words.
+   const plain = PLAIN.filter((q) => !(q.kind !== 'payback' && fromPapers.some((f) => f.kind === 'employer')));
+   return [...shuffle(fromPapers, rnd), ...plain].slice(0, QUESTIONS);
+};
+
+/** How many of the questions come from their papers (0 = only the plain ones). */
+export const paperCount = (list: Array<{ kind: string }>) => list.filter((q) => !PLAIN.some((p) => p.kind === q.kind)).length;

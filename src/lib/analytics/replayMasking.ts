@@ -17,5 +17,10 @@ export const isSensitiveReplayInput = (element?: HTMLElement | null): boolean =>
 export const isHealthAnswerUrl = (url: string): boolean =>
    /\/rest\/v1\/rpc\/(save_loan_sick_answers|admin_loan_sick_answers|admin_borrower_tier_panel)\b/.test(url);
 
+// Surprise video questions (@/lib/videoQuestions): the question, a typed answer, what the paper says and the links to the
+// clips. Only the team sees them, so their calls never put a body in a recording either.
+export const isVideoAnswerUrl = (url: string): boolean =>
+   /\/functions\/v1\/check-loan-input\b|\/rest\/v1\/rpc\/admin_video_answers\b|\/storage\/v1\/object\/(?:upload\/)?sign\/video-answers\//.test(url);
+
 export const maskReplayInput = (text: string, element?: HTMLElement | null): string =>
    isSensitiveReplayInput(element) ? '*'.repeat(text.length) : text;
