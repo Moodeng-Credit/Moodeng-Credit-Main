@@ -52,7 +52,7 @@ const billDoc = (fields: Array<[string, string]>, institution: string | null = '
 type Log = {
    calls: string[];
    saves: Array<{ key: string; claim: string; value: Record<string, unknown> }>;
-   finished: Array<[number, boolean]>;
+   finished: Array<[number, boolean | 'failed']>;
    removed: string[];
 };
 const fakeDeps = (o: {
@@ -208,7 +208,8 @@ Deno.test('bill that is not a bill, or unreadable: no record, a try that counts'
       readable: false,
       reason: 'failed'
    });
-   assertEquals(noAi.log.finished, [[7, false]]);
+   assertEquals(blurry.log.finished, [[7, false]]);
+   assertEquals(noAi.log.finished, [[7, 'failed']]);
 });
 
 Deno.test('GScore read: the same debts:gscore row sign-up writes; the number never comes back', async () => {
@@ -282,10 +283,49 @@ Deno.test('"Show it to us in your call": GScore only, written by the server (ref
    assertEquals(bill.log.calls, []);
 });
 
-Deno.test('never throws: a dependency that breaks = a failed try', async () => {
-   const { deps } = fakeDeps({});
+Deno.test('never throws: a dependency that breaks = our failure, not a bad photo', async () => {
+   const { deps, log } = fakeDeps({});
    deps.download = () => Promise.reject(new Error('boom'));
    assertEquals(await readEvidenceCard(deps, USER, { card: 'bill', path: BILL_PATH }), { ok: true, readable: false, reason: 'failed' });
+   assertEquals(log.finished, [[7, 'failed']]);
+   // Even marking it breaks: still an answer.
+   deps.finish = () => Promise.reject(new Error('boom'));
+   assertEquals((await readEvidenceCard(deps, USER, { card: 'bill', path: BILL_PATH })).reason, 'failed');
+});
+
+Deno.test('our failure on any card (no file, no AI, not saved): marked failed, the file kept, never a bad photo', async () => {
+   const bill = billDoc([
+      ['amount_due', '900'],
+      ['paper_kind', 'receipt']
+   ]);
+   const good = { file: { mime: 'image/png' }, bill: { read: proofRead(), doc: bill }, gscore: { is_gscore_screen: true, score: 600 } };
+   const ways = { 'no file': { ...good, file: null }, 'no AI': { file: { mime: 'image/png' } }, 'not saved': { ...good, saveOk: false } };
+   for (const [card, path] of [
+      ['bill', BILL_PATH],
+      ['gscore', GS_PATH],
+      ['rent', `${USER}/evidence/rent-1b2c3d4e-0000-4000-8000-000000000009.jpg`]
+   ])
+      for (const [way, o] of Object.entries(ways)) {
+         const { deps, log } = fakeDeps(o);
+         assertEquals(await readEvidenceCard(deps, USER, { card, path }), { ok: true, readable: false, reason: 'failed' }, `${card}: ${way}`);
+         assertEquals(log.finished, [[7, 'failed']], `${card}: ${way}`);
+         assertEquals(log.removed, [], `${card}: ${way}`);
+      }
+});
+
+Deno.test('what finish writes: failed leaves readable empty', async () => {
+   const patches: unknown[] = [];
+   const svc = {
+      from: () => ({
+         update: (patch: unknown) => {
+            patches.push(patch);
+            return { eq: () => Promise.resolve({ error: null }) };
+         }
+      })
+   };
+   const deps = evidenceCardDeps(svc as never, undefined);
+   for (const how of [true, false, 'failed'] as const) await deps.finish(1, how);
+   assertEquals(patches, [{ readable: true }, { readable: false }, { failed: true }]);
 });
 
 Deno.test('the new kind is its own: no existing kind is taken over (check-loan-input dispatch)', () => {

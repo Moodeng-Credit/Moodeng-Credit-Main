@@ -16,6 +16,8 @@
 // The gate (public.evidence_card_begin, migration 20261207183000): switch on for them, not the Indonesia track, the path
 // inside their own folder, at most 6 reads per card per day. Every file let through gets an AI read; a file refused
 // by the gate (off, or over the limit) is deleted so no upload sits there unread.
+// Our own failure (AI down, no key, download or save failed) is not a bad photo: the attempt is marked failed, the file
+// stays for the team and it uses up no try (20261216170000_papers_last_check.sql).
 // The reply is ONLY {ok, readable, reason}: never the GScore number, the amounts, flags or the read itself.
 // Papers rule (20261215250000): the loan form's bill row for a medical loan sends {card: 'bill', purpose: 'medical'}.
 // A prescription has no amount due or due date, so the bill rule above would always answer not_bill and the borrower
@@ -236,7 +238,8 @@ export type EvidenceCardDeps = {
    ) => Promise<{ read: IncomeProofRead; doc: Extracted | null } | null>;
    /** The GScore reader's raw json (null = no key, or it failed). */
    readGscore: (file: CardFile) => Promise<unknown | null>;
-   finish: (attemptId: number, readable: boolean) => Promise<void>;
+   /** 'failed' = we could not read it (AI down, download or save failed): the file waits for the team, no try is used up. */
+   finish: (attemptId: number, readable: boolean | 'failed') => Promise<void>;
    save: (
       userId: string,
       claim: 'bills' | 'debts' | 'need',
@@ -252,6 +255,12 @@ const gateReason = (r: string | undefined): EvidenceCardReason => (r && KNOWN_GA
 
 /** One dashboard card read. Never throws. */
 export async function readEvidenceCard(deps: EvidenceCardDeps, userId: string, body: Record<string, unknown>): Promise<EvidenceCardReply> {
+   let attempt: number | null = null;
+   /** Our side broke: kept for the team, never a bad photo (app_private.paper_states waiting_team). */
+   const ourFailure = async (id: number) => {
+      await deps.finish(id, 'failed');
+      return reply(true, false, 'failed');
+   };
    try {
       const card = body.card;
       if (card !== 'bill' && card !== 'gscore' && card !== 'rent') return reply(false, false, 'bad_request');
@@ -269,17 +278,12 @@ export async function readEvidenceCard(deps: EvidenceCardDeps, userId: string, b
          if (gate.reason === 'limit' || gate.reason === 'off') await deps.remove(path);
          return reply(false, false, gateReason(gate.reason));
       }
+      attempt = gate.id;
       const file = await deps.download(path);
-      if (!file) {
-         await deps.finish(gate.id, false);
-         return reply(true, false, 'failed');
-      }
+      if (!file) return await ourFailure(attempt);
       if (card === 'rent') {
          const out = await deps.readBill(userId, path, file, { rent: true });
-         if (!out) {
-            await deps.finish(gate.id, false);
-            return reply(true, false, 'failed');
-         }
+         if (!out) return await ourFailure(attempt);
          const facts = rentPaperFacts(out.read, out.doc);
          const saved = facts.readable
             ? await deps.save(userId, 'bills', 'bills:rent_paper', {
@@ -290,18 +294,15 @@ export async function readEvidenceCard(deps: EvidenceCardDeps, userId: string, b
                  model: READER_MODEL
               })
             : false;
-         await deps.finish(gate.id, saved);
+         if (facts.readable && !saved) return await ourFailure(attempt);
+         await deps.finish(attempt, saved);
          if (saved) return reply(true, true, 'read');
-         if (facts.readable) return reply(true, false, 'failed');
          return reply(true, false, out.read.readable ? 'not_rent' : 'unreadable');
       }
       if (card === 'bill') {
          const medical = body.purpose === 'medical';
          const out = medical ? await deps.readBill(userId, path, file, { medical: true }) : await deps.readBill(userId, path, file);
-         if (!out) {
-            await deps.finish(gate.id, false);
-            return reply(true, false, 'failed');
-         }
+         if (!out) return await ourFailure(attempt);
          const facts = billFacts(out.read, out.doc, { medical });
          const value = billEvidenceValue(path, facts, deps.today());
          const saved = value
@@ -312,28 +313,26 @@ export async function readEvidenceCard(deps: EvidenceCardDeps, userId: string, b
                  })
                : await deps.save(userId, 'bills', 'bills:bill', value)
             : false;
-         await deps.finish(gate.id, saved);
+         if (value && !saved) return await ourFailure(attempt);
+         await deps.finish(attempt, saved);
          if (saved) return reply(true, true, 'read');
-         if (value) return reply(true, false, 'failed');
          return reply(true, false, out.read.readable ? 'not_bill' : 'unreadable');
       }
       // GScore: a picture only.
       if (!GSCORE_IMAGE_TYPES.has(file.mime)) {
-         await deps.finish(gate.id, false);
+         await deps.finish(attempt, false);
          return reply(true, false, 'not_gscore');
       }
       const raw = await deps.readGscore(file);
-      if (raw == null) {
-         await deps.finish(gate.id, false);
-         return reply(true, false, 'failed');
-      }
+      if (raw == null) return await ourFailure(attempt);
       const value = gscoreEvidenceValue(normalizeGscore(raw));
       const saved = value ? await deps.save(userId, 'debts', 'debts:gscore', value) : false;
-      await deps.finish(gate.id, saved);
-      if (saved) return reply(true, true, 'read');
-      return reply(true, false, value ? 'failed' : 'not_gscore');
+      if (value && !saved) return await ourFailure(attempt);
+      await deps.finish(attempt, saved);
+      return saved ? reply(true, true, 'read') : reply(true, false, 'not_gscore');
    } catch (err) {
       console.warn('evidence card read failed', err instanceof Error ? err.message : String(err));
+      if (attempt !== null) await deps.finish(attempt, 'failed').catch(() => undefined);
       return reply(true, false, 'failed');
    }
 }
@@ -435,7 +434,9 @@ export function evidenceCardDeps(svc: SupabaseClient, apiKey: string | undefined
          });
       },
       finish: async (attemptId, readable) => {
-         const { error } = await svc.from('evidence_card_attempts').update({ readable }).eq('id', attemptId);
+         // Failed: readable stays null, and a database without the failed column yet waits for the team just the same.
+         const patch = readable === 'failed' ? { failed: true } : { readable };
+         const { error } = await svc.from('evidence_card_attempts').update(patch).eq('id', attemptId);
          if (error) console.warn('evidence card: attempt not updated', error.message);
       },
       save: async (userId, claim, key, value) => {
