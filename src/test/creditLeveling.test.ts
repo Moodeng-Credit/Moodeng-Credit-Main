@@ -55,6 +55,10 @@ vi.mock('@/hooks/useIncomeDocRequirement', () => ({
 vi.mock('@/hooks/useIncomeAsk', () => ({
    useIncomeAsk: () => ({ dashboard: false, loanRequest: false, reason: 'signed_out' })
 }));
+// Surprise video questions (video_questions switch): none due in these tests (it fetches through React Query).
+vi.mock('@/hooks/useVideoQuestions', () => ({
+   useVideoQuestions: () => ({ due: false, isLoading: false, markDone: () => undefined })
+}));
 vi.mock('@/hooks/usePushNotifications', () => ({
    usePushNotifications: () => ({
       isSupported: false,

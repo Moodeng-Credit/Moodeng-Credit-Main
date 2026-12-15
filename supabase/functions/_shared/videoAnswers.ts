@@ -16,7 +16,7 @@ import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
 import { preScreeningChat } from './preScreening.ts';
 import { geminiSmallJson } from './prescreenV2.ts';
 import { callTelegramApi } from './telegram.ts';
-import { type PaperDoc, type PreScreenFacts, pickVideoQuestions, type VideoQuestion } from './videoQuestions.ts';
+import { type LastLoan, type PaperDoc, pickVideoQuestions, type PreScreenFacts, type VideoQuestion } from './videoQuestions.ts';
 
 export const VIDEO_QUESTION_KINDS: ReadonlySet<string> = new Set(['video_q_start', 'video_q_show', 'video_q_save', 'video_q_reread']);
 export const VIDEO_BUCKET = 'video-answers';
@@ -62,7 +62,7 @@ export type SetRow = {
 
 /** Everything that touches the outside, so the rules below can be tested with stand-ins. */
 export type VideoDeps = {
-   facts(userId: string): Promise<{ docs: PaperDoc[]; pre: PreScreenFacts }>;
+   facts(userId: string): Promise<{ docs: PaperDoc[]; pre: PreScreenFacts; loan?: LastLoan }>;
    open(userId: string, context: 'new' | 'loan', questions: VideoQuestion[]): Promise<string | null>;
    set(id: string): Promise<SetRow | null>;
    answers(setId: string): Promise<AnswerRow[]>;
@@ -93,7 +93,7 @@ Reply with ONLY this JSON:
 - english: the same in plain English, complete, at most 700 characters. Keep names and amounts exactly as said.
 - fit: compare what they say with the paper.
   "fits" = it can be true if the paper is true. Rounded amounts, a forgotten detail, a nickname, or a company name said differently still fit. Bank rows often show only a bank name, initials or a code instead of a person: that is normal, not a difference.
-  "differs" = they say something that cannot be true if the paper is true (another employer, a very different amount, a different kind of money).
+  "differs" = they say something that cannot be true if the paper is true (another employer, a very different amount, a different kind of money, a different use of the loan).
   "cant_tell" = the paper does not say, they did not answer, or it is too vague to compare.
 - why: one short plain English sentence for the team: what matches, or exactly what is different (give both sides). No opinion about the person, no advice.
 - person_visible: their face can be seen while they talk. one_person: nobody else is in the picture.
@@ -156,7 +156,10 @@ export const teamCardText = (input: {
    reading: boolean;
 }): string => {
    const who = input.username ? `${input.name} (@${input.username})` : input.name;
-   const lines = [`🎥 Video answers: ${who}`, input.context === 'new' ? 'New borrower, before their call' : 'Existing borrower, with a loan request'];
+   const lines = [
+      `🎥 Video answers: ${who}`,
+      input.context === 'new' ? 'New borrower, before their call' : 'Existing borrower, with a loan request'
+   ];
    for (const a of input.answers) {
       lines.push('', `${a.n}. ${a.text_en}`);
       const said = a.via === 'typed' ? a.typed : a.read?.english;
@@ -168,7 +171,10 @@ export const teamCardText = (input: {
       const notes = answerNotes(a);
       if (notes.length) lines.push(`👀 ${notes.join(', ')}`);
    }
-   lines.push('', input.reading ? '⏳ The AI is still writing down what they said.' : 'The AI only takes notes. Watch the clips and decide.');
+   lines.push(
+      '',
+      input.reading ? '⏳ The AI is still writing down what they said.' : 'The AI only takes notes. Watch the clips and decide.'
+   );
    return lines.join('\n');
 };
 
@@ -184,8 +190,8 @@ export const clipPathOk = (userId: string, setId: string, n: number, path: unkno
    typeof path === 'string' && path.length < 200 && !path.includes('..') && path.startsWith(`${userId}/${setId}/${n}-`) && EXT.test(path);
 
 const start = async (deps: VideoDeps, userId: string, context: 'new' | 'loan'): Promise<Reply> => {
-   const { docs, pre } = await deps.facts(userId);
-   const setId = await deps.open(userId, context, pickVideoQuestions({ docs, pre, seed: deps.id(), now: deps.now() }));
+   const { docs, pre, loan } = await deps.facts(userId);
+   const setId = await deps.open(userId, context, pickVideoQuestions({ docs, pre, loan, seed: deps.id(), now: deps.now() }));
    // Switched off, already done, or waived: nothing to ask.
    if (!setId) return { ok: true, on: false };
    const rows = await deps.answers(setId);
@@ -346,7 +352,13 @@ export const handleVideoQuestions = async (deps: VideoDeps, userId: string, body
 
 // ── the real thing ─────────────────────────────────────────────────────────────────────────────────────
 
-const MIME: Record<string, string> = { mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', '3gp': 'video/3gpp' };
+const MIME: Record<string, string> = {
+   mp4: 'video/mp4',
+   m4v: 'video/mp4',
+   webm: 'video/webm',
+   mov: 'video/quicktime',
+   '3gp': 'video/3gpp'
+};
 const ANSWER_FIELDS =
    'set_id, n, kind, text_en, text_fil, paper, shown_at, shown_count, via, path, seconds, typed, saved_at, read, read_error';
 const b64 = (bytes: Uint8Array) => {
@@ -361,7 +373,7 @@ const must = <T>(r: { data: T; error: { message: string } | null }): T => {
 
 export const videoDeps = (svc: SupabaseClient): VideoDeps => ({
    facts: async (userId) => {
-      const [docs, pre] = await Promise.all([
+      const [docs, pre, loan] = await Promise.all([
          svc
             .from('income_documents')
             .select('doc_type, created_at, flags, extracted')
@@ -371,16 +383,26 @@ export const videoDeps = (svc: SupabaseClient): VideoDeps => ({
             .limit(12),
          svc
             .from('pre_screenings')
-            .select('intake_reads, payslip_month, grade')
+            .select('intake_reads, payslip_month')
             .eq('user_id', userId)
             .eq('status', 'graded')
             .order('created_at', { ascending: false })
             .limit(1)
+            .maybeSingle(),
+         svc
+            .from('loans')
+            .select('loan_amount, reason, funded_at')
+            .eq('borrower_user_id', userId)
+            .not('funded_at', 'is', null)
+            .is('refunded_at', null)
+            .order('funded_at', { ascending: false })
+            .limit(1)
             .maybeSingle()
       ]);
       // A paper we cannot load only means fewer paper questions.
-      if (docs.error || pre.error) console.warn('video answers: facts', docs.error?.message, pre.error?.message);
-      return { docs: (docs.data ?? []) as PaperDoc[], pre: (pre.data ?? null) as PreScreenFacts };
+      if (docs.error || pre.error || loan.error)
+         console.warn('video answers: facts', docs.error?.message, pre.error?.message, loan.error?.message);
+      return { docs: (docs.data ?? []) as PaperDoc[], pre: (pre.data ?? null) as PreScreenFacts, loan: (loan.data ?? null) as LastLoan };
    },
    open: async (userId, context, questions) =>
       must(
@@ -391,8 +413,11 @@ export const videoDeps = (svc: SupabaseClient): VideoDeps => ({
          })
       ) as string | null,
    set: async (id) =>
-      must(await svc.from('video_question_sets').select('id, user_id, context, status, team_card').eq('id', id).maybeSingle()) as SetRow | null,
-   answers: async (setId) => (must(await svc.from('video_answers').select(ANSWER_FIELDS).eq('set_id', setId).order('n')) ?? []) as AnswerRow[],
+      must(
+         await svc.from('video_question_sets').select('id, user_id, context, status, team_card').eq('id', id).maybeSingle()
+      ) as SetRow | null,
+   answers: async (setId) =>
+      (must(await svc.from('video_answers').select(ANSWER_FIELDS).eq('set_id', setId).order('n')) ?? []) as AnswerRow[],
    patchAnswer: async (setId, n, patch) => {
       const { error } = await svc.from('video_answers').update(patch).eq('set_id', setId).eq('n', n);
       if (error) console.error('video answers: not saved', error.message);
@@ -436,20 +461,37 @@ export const videoDeps = (svc: SupabaseClient): VideoDeps => ({
                  { mime, data: b64(bytes) },
                  { lowMedia: true, feature: 'video_answer' }
               )
-            : await readVideoWithGemini(key.trim(), { mime, bytes }, `${CLIP_SYSTEM}\n\nThis one:\n${JSON.stringify(ask)}`, 'video_answer', READ_MS);
+            : await readVideoWithGemini(
+                 key.trim(),
+                 { mime, bytes },
+                 `${CLIP_SYSTEM}\n\nThis one:\n${JSON.stringify(ask)}`,
+                 'video_answer',
+                 READ_MS
+              );
       const read = toClipRead(raw);
       if (!read) throw new Error('unclear_reply');
       return read;
    },
    person: async (userId) => {
       const { data } = await svc.from('users').select('display_name, facebook_name, username, profession').eq('id', userId).maybeSingle();
-      const u = data as { display_name?: string | null; facebook_name?: string | null; username?: string | null; profession?: string | null } | null;
-      return { name: u?.display_name || u?.facebook_name || u?.username || 'A borrower', username: u?.username ?? null, job: u?.profession ?? null };
+      const u = data as {
+         display_name?: string | null;
+         facebook_name?: string | null;
+         username?: string | null;
+         profession?: string | null;
+      } | null;
+      return {
+         name: u?.display_name || u?.facebook_name || u?.username || 'A borrower',
+         username: u?.username ?? null,
+         job: u?.profession ?? null
+      };
    },
    card: async (body, userId, msg) => {
       const chat = msg?.chat ?? (await preScreeningChat(svc));
       if (!chat) return null;
-      const reply_markup = { inline_keyboard: [[{ text: '▶️ Watch the clips', url: `https://moodeng.app/admin/user/${userId}#video-answers` }]] };
+      const reply_markup = {
+         inline_keyboard: [[{ text: '▶️ Watch the clips', url: `https://moodeng.app/admin/user/${userId}#video-answers` }]]
+      };
       const payload = { chat_id: chat, text: body.slice(0, 3900), disable_web_page_preview: true, reply_markup };
       if (msg) {
          await callTelegramApi('editMessageText', { ...payload, message_id: msg.msg }, { aboutUserIds: [userId] });
