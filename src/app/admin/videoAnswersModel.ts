@@ -108,7 +108,8 @@ export const answerNoteLines = (a: TeamAnswer): string[] => {
    const minutes = a.shownAt && a.savedAt ? (Date.parse(a.savedAt) - Date.parse(a.shownAt)) / 60_000 : 0;
    if (minutes > SLOW_MINUTES) out.push(`Sent ${Math.round(minutes)} minutes after seeing the question`);
    if (a.read?.personVisible === false) out.push('Face not visible');
-   if (a.read?.onePerson === false) out.push('Someone else in the picture');
+   // Only next to their own face: with nobody in view (a dark or covered camera) the AI says "not one person" too.
+   if (a.read?.personVisible === true && a.read.onePerson === false) out.push('Someone else in the picture');
    if (a.read?.reading) out.push('Seems to read the answer out');
    if (a.read?.prompted) out.push('Someone tells them what to say');
    return out;

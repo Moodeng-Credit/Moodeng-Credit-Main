@@ -54,6 +54,12 @@ describe('the team view', () => {
          'Sent 12 minutes after seeing the question'
       ]);
       expect(notes({ via: 'typed', path: null, read: null })).toEqual(['Typed, no video']);
+      const seen = (person_visible: boolean | null, one_person: boolean | null) =>
+         notes({ read: { ...answer().read, person_visible, one_person } });
+      expect(seen(true, false)).toEqual(['Someone else in the picture']);
+      // A dark or covered camera: nobody is in view, so nobody else is either.
+      expect(seen(false, false)).toEqual(['Face not visible']);
+      expect(seen(null, null)).toEqual([]);
    });
 });
 

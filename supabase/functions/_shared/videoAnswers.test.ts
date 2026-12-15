@@ -3,6 +3,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
 import {
+   answerNotes,
    type AnswerRow,
    clipPathOk,
    type ClipRead,
@@ -307,6 +308,10 @@ Deno.test('what the team is told besides the answer', async () => {
    });
    assert(unread.includes('“My salary comes on the 30th”'));
    assert(!/reject|fraud|liar|suspicious/i.test(text));
+   const seen = (person_visible: boolean, one_person: boolean) =>
+      answerNotes({ ...w.rows[1], via: 'page', shown_count: 1, shown_at: null, read: { ...READ, person_visible, one_person } });
+   assertEquals(seen(true, false), ['someone else in the picture']);
+   assertEquals(seen(false, false), ['face not visible']);
 });
 
 Deno.test('the model reply is checked: junk is no read, no answer is never "different"', () => {
