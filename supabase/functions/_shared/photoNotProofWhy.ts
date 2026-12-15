@@ -75,6 +75,22 @@ const SEND: Record<Lang, (app: string) => string> = {
    id: (app) => `buka ${app} → Riwayat transaksi → screenshot semua halaman 30 hari terakhir. Kirim screenshot-nya di sini.`
 };
 
+// The same without "send them here": their website link follows on its own line (sendLink.ts).
+const TAKE: Record<Lang, (app: string) => string> = {
+   en: (app) => `open ${app} → Transactions → screenshot every page for the last 30 days.`,
+   // FIL: native check
+   fil: (app) => `buksan ang ${app} → Transactions → i-screenshot ang bawat page ng huling 30 araw.`,
+   // ID: native check
+   id: (app) => `buka ${app} → Riwayat transaksi → screenshot semua halaman 30 hari terakhir.`
+};
+const ADD_HERE: Record<Lang, (url: string) => string> = {
+   en: (url) => `Add it here, not in this chat:\n${url}`,
+   // FIL: native check
+   fil: (url) => `Dito mo i-add, hindi sa chat:\n${url}`,
+   // ID: native check
+   id: (url) => `Tambahkan di sini, bukan di chat:\n${url}`
+};
+
 const TEXT: Record<Lang, (o: { files: number; what: string; send: string }) => string> = {
    en: ({ files, what, send }) =>
       `We checked your ${files === 1 ? 'photo' : `${files} photos`} 🦛 ${what} We can’t see your income from ${files === 1 ? 'it' : 'them'}.\n\nPlease send this instead 👉 ${send}`,
@@ -87,13 +103,16 @@ const TEXT: Record<Lang, (o: { files: number; what: string; send: string }) => s
 
 /**
  * The whole reply: what we saw, then the one thing to send. `lesson`: a live wording lesson for exactly this kind
- * of photo (uploadLessons.ts, already checked there) replaces both lines; the frame around them never changes. Pure.
+ * of photo (uploadLessons.ts, already checked there) replaces both lines; the frame around them never changes.
+ * `url`: their website link, where it goes (none = in the chat, as before). Pure.
  */
 export const photoWhyReply = (
    lang: Lang,
-   o: { kind: DocKind; files: number; institution?: string | null; market?: string | null; lesson?: { what: Record<Lang, string>; send: Record<Lang, string> } | null }
+   o: { kind: DocKind; files: number; institution?: string | null; market?: string | null; lesson?: { what: Record<Lang, string>; send: Record<Lang, string> } | null; url?: string | null }
 ): string => {
    const app = walletOf(lang, o.institution, o.market);
    const files = Math.max(1, o.files);
-   return TEXT[lang]({ files, what: o.lesson?.what[lang] ?? WHAT[lang][o.kind](files > 1, app), send: o.lesson?.send[lang] ?? SEND[lang](app) });
+   const send = o.lesson?.send[lang] ?? (o.url ? TAKE : SEND)[lang](app);
+   const text = TEXT[lang]({ files, what: o.lesson?.what[lang] ?? WHAT[lang][o.kind](files > 1, app), send });
+   return o.url ? `${text}\n\n${ADD_HERE[lang](o.url)}` : text;
 };

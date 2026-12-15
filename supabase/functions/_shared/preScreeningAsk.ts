@@ -71,6 +71,7 @@ import {
    TEAM_ONLY_FLAG
 } from './prescreenV2.ts';
 import { sendPushToUser } from './pushDelivery.ts';
+import { sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { callTelegramApi, sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 import { MESSENGER_CHAT_URL } from './whatsappFirst.ts';
@@ -210,14 +211,30 @@ const THANKS_PARTIAL: Record<Lang, string> = {
 
 // Round 2+: makes plain that we can't go on without these (George 2026-11-29: "we make clear they need to answer").
 const INTRO_AGAIN: Record<Lang, (first: string) => string> = {
-   en: (f) => `Hi ${f}, thanks! 🙏 To continue we still need the things below. Without them we can't go ahead — please reply here (photos are OK):`,
-   fil: (f) => `Hi ${f}, salamat! 🙏 Para makapagpatuloy, kailangan pa namin ang mga nasa baba. Kung wala ang mga ito, hindi kami makakapagpatuloy — reply ka lang dito (pwede ang photos):`,
-   id: (f) => `Hai ${f}, terima kasih! 🙏 Untuk lanjut, kami masih butuh yang di bawah ini. Tanpa ini kami tidak bisa lanjut — balas di sini ya (foto boleh):`
+   en: (f) => `Hi ${f}, thanks! 🙏 To continue we still need the things below. Without them we can't go ahead — please reply here:`,
+   fil: (f) => `Hi ${f}, salamat! 🙏 Para makapagpatuloy, kailangan pa namin ang mga nasa baba. Kung wala ang mga ito, hindi kami makakapagpatuloy — reply ka lang dito:`,
+   id: (f) => `Hai ${f}, terima kasih! 🙏 Untuk lanjut, kami masih butuh yang di bawah ini. Tanpa ini kami tidak bisa lanjut — balas di sini ya:`
 };
 
+// Where photos go: typed answers stay in the chat, anything with a picture goes on their website link (George,
+// 2026-12-16). What they add there counts as an answer of this round (migration 20261216200000).
+const PHOTOS_GO: Record<Lang, (url: string) => string> = {
+   en: (url) => `📸 Photos and screenshots: add them here, not in this chat 👉 ${url}`,
+   // FIL: native check
+   fil: (url) => `📸 Photos at screenshots: dito mo i-add, hindi sa chat 👉 ${url}`,
+   // ID: native check
+   id: (url) => `📸 Foto dan screenshot: tambahkan di sini, bukan di chat 👉 ${url}`
+};
+const PHOTOS_OK: Record<Lang, string> = { en: '📸 Photos are OK too.', fil: '📸 Pwede rin ang photos.', id: '📸 Foto juga boleh.' };
+
 /** The Messenger message, in their language. Round 2+ says plainly that the answers are needed. Pure. */
-export const messengerText = (name: string, qs: FollowupQuestion[], lang: Lang, round = 1) =>
-   [(round > 1 ? INTRO_AGAIN : INTRO)[lang](firstName(name)), '', ...qs.map((q, i) => `${i + 1}. ${lang !== 'en' && q.local ? q.local : q.en}`)].join('\n');
+export const messengerText = (name: string, qs: FollowupQuestion[], lang: Lang, round = 1, url: string | null = null) =>
+   [
+      (round > 1 ? INTRO_AGAIN : INTRO)[lang](firstName(name)),
+      '',
+      ...qs.map((q, i) => `${i + 1}. ${lang !== 'en' && q.local ? q.local : q.en}`),
+      ...(url ? ['', PHOTOS_GO[lang](url)] : round > 1 ? ['', PHOTOS_OK[lang]] : [])
+   ].join('\n');
 
 // ---- AI ---------------------------------------------------------------------------------------
 
@@ -522,7 +539,7 @@ async function sendFollowup(
    round = 1
 ): Promise<{ ok: boolean; why: string; text: string; pushed: boolean }> {
    const m = await messengerOf(svc, row.user_id);
-   const text = messengerText(row.name, questions, langOf(m?.preferred_locale, m?.market), round);
+   const text = messengerText(row.name, questions, langOf(m?.preferred_locale, m?.market), round, await sendLinkFor(svc, row.user_id));
    const sent = await sendMessengerMessage(m?.messenger_psid, { text }).catch(() => ({ ok: false, reason: 'error' }));
    if (!sent.ok) return { ok: false, why: (sent as { reason?: string }).reason ?? 'failed', text, pushed: false };
    // The team asking again restarts the loop on this row (it may have stopped: team stepped in, red flag…).

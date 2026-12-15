@@ -9,6 +9,7 @@ import { sendEmail } from './email.ts';
 import { CANNOT_REQUEST_LINE, incomeDocKeyboard, incomeDocLinkRows, incomeDocUrl, postIncomeDocDiscordCard, reachLine } from './incomeDocCards.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { askOnMessengerIfWaiting, langOf } from './messengerIncomeDocReply.ts';
+import { sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { photoKindOf, photoWhyReply, tellsWhy } from './photoNotProofWhy.ts';
 import { lessonFor, loadWordingLessons, logRefusal } from './uploadLessons.ts';
@@ -3096,7 +3097,7 @@ const replyPhotoWhy = async (
    const says = tellsWhy(why.reason);
    const lesson = says ? lessonFor(why.reason, await loadWordingLessons(supabase)) : null;
    const text = says
-      ? photoWhyReply(lang, { kind: photoKindOf(why.reason), files: why.files, institution: why.institution, market: u.market, lesson })
+      ? photoWhyReply(lang, { kind: photoKindOf(why.reason), files: why.files, institution: why.institution, market: u.market, lesson, url: await sendLinkFor(supabase, userId) })
       : PHOTO_NOT_PROOF_REPLY[lang];
    const sent = await sendMessengerMessage(u.messenger_psid, { text });
    if (!sent.ok) {

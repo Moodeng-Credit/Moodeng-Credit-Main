@@ -1,8 +1,9 @@
 // Proof of income sent as photos in the Messenger chat (George, 2026-11-21: "if they can't upload … send it
 // via Messenger … can our system pick it up automatically, input it into our system and update the cards").
 //
-// Messenger's in-app browser on Android often can't open the photo picker, so the pre-screening and /documents
-// pages offer "send it in our Messenger chat". Messenger's webhook carries each photo's URL (fbcdn, it
+// Since 2026-12-16 (George: "i want it to stop being sent to messenger") nothing asks for papers in the chat any
+// more: the pages open Chrome / Safari instead and the bot gives their website link (sendLink.ts). What people still
+// send here is read exactly as before, and the reply says where the next one goes. Messenger's webhook carries each photo's URL (fbcdn, it
 // expires), so we download it right away into income-docs/<user>/messenger-*.jpg and create an income
 // document exactly like a /documents upload: the usual AI read, the team card, the borrower's answers.
 //
@@ -29,6 +30,7 @@
 // check starts ~40 s after the first one.
 import { gifToPng, isGif } from './gifToPng.ts';
 import { langOf, questionsOpen } from './messengerIncomeDocReply.ts';
+import { nextTimeLine, sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -63,9 +65,9 @@ type Lang = 'en' | 'fil' | 'id';
 // Their pre-screening is still open and waits for this proof (2026-12-01, proof required): a link back.
 const CONTINUE_LINK = 'https://moodeng.app/continue?via=bot';
 const BACK_TO_APP: Record<Lang, string> = {
-   en: `Then go back to Moodeng and tap “I sent it” to continue 👉 ${CONTINUE_LINK}`,
-   fil: `Bumalik sa Moodeng at i-tap ang “Na-send ko na” para tumuloy 👉 ${CONTINUE_LINK}`,
-   id: `Lalu kembali ke Moodeng dan tekan “Sudah saya kirim” untuk lanjut 👉 ${CONTINUE_LINK}`
+   en: `Then go back to Moodeng to continue 👉 ${CONTINUE_LINK}`,
+   fil: `Bumalik sa Moodeng para tumuloy 👉 ${CONTINUE_LINK}`,
+   id: `Lalu kembali ke Moodeng untuk lanjut 👉 ${CONTINUE_LINK}`
 };
 /**
  * Proof required at registration (migration 20261202070000): statement_required on AND proof_required not off.
@@ -80,9 +82,12 @@ const proofRequiredOn = async (svc: Svc): Promise<boolean> => {
    return proofRequiredFrom(data as Array<{ key: string; value: string | null }> | null);
 };
 
-/** The reply to their photos; `waiting`: their pre-screening is open and waits for proof (adds the way back). Pure. */
-export const photoReply = (lang: Lang, n: number, kind: 'photo' | 'file', waiting: boolean) =>
-   waiting ? `${REPLY[lang](n, kind)}\n\n${BACK_TO_APP[lang]}` : REPLY[lang](n, kind);
+/**
+ * The reply to their photos; `waiting`: their pre-screening is open and waits for proof (adds the way back, one link
+ * only); otherwise `url`, their website link, says where the next paper goes. Pure.
+ */
+export const photoReply = (lang: Lang, n: number, kind: 'photo' | 'file', waiting: boolean, url: string | null = null) =>
+   [REPLY[lang](n, kind), waiting ? BACK_TO_APP[lang] : url ? nextTimeLine(lang, url) : null].filter(Boolean).join('\n\n');
 
 const REPLY: Record<Lang, (n: number, kind?: 'photo' | 'file') => string> = {
    en: (n, kind = 'photo') =>
@@ -217,7 +222,19 @@ const PROOF_ASK: Record<Lang, string> = {
    id: 'Oke, kirim bukti penghasilanmu di sini 📎 Tekan 📷 atau + di bawah dan pilih fotonya (slip gaji, riwayat e-wallet, rekening koran…). Kami cek otomatis 🦛'
 };
 
-/** PROOF typed: expect their photos for 2 days and tell them how to send one. True when handled. */
+/** PROOF typed, with their website link: the paper goes there, not in the chat. Pure. */
+export const proofAsk = (lang: Lang, url: string | null) =>
+   !url
+      ? PROOF_ASK[lang]
+      : {
+           en: `Great! Add your proof of income here 👉 ${url}\n\nA payslip, GCash history or bank statement. We check it automatically 🦛`,
+           // FIL: native check
+           fil: `Sige! Dito mo i-add ang proof of income mo 👉 ${url}\n\nPayslip, GCash history o bank statement. Kami na ang magche-check 🦛`,
+           // ID: native check
+           id: `Oke! Tambahkan bukti penghasilanmu di sini 👉 ${url}\n\nSlip gaji, riwayat e-wallet atau rekening koran. Kami cek otomatis 🦛`
+        }[lang];
+
+/** PROOF typed: their website link (photos sent here in the next 2 days still count). True when handled. */
 export async function handleProofKeyword(svc: Svc, userId: string, contactId: string, text: string): Promise<boolean> {
    if (!isProofKeyword(text)) return false;
    const { data: user } = await svc.from('users').select('user_role, preferred_locale, market').eq('id', userId).maybeSingle();
@@ -226,7 +243,7 @@ export async function handleProofKeyword(svc: Svc, userId: string, contactId: st
       .from('users')
       .update({ messenger_photo_intake_until: new Date(Date.now() + 2 * DAY).toISOString() })
       .eq('id', userId);
-   const sent = await sendMessengerMessage(contactId, { text: PROOF_ASK[langOf(user.preferred_locale, user.market) as Lang] });
+   const sent = await sendMessengerMessage(contactId, { text: proofAsk(langOf(user.preferred_locale, user.market) as Lang, await sendLinkFor(svc, userId)) });
    if (!sent.ok) console.error('messenger photo intake: PROOF reply failed', sent.reason);
    return true;
 }
@@ -364,7 +381,7 @@ export async function intakeMessengerPhotos(
       .gte('created_at', new Date(Date.now() - 7 * DAY).toISOString())
       .limit(1)
       .maybeSingle();
-   const sent = await sendMessengerMessage(contactId, { text: photoReply(lang, total, kind, Boolean(open)) });
+   const sent = await sendMessengerMessage(contactId, { text: photoReply(lang, total, kind, Boolean(open), open ? null : await sendLinkFor(svc, userId)) });
    if (!sent.ok) console.error('messenger photo intake: reply failed', sent.reason);
 
    // No team post here: the check posts under their pre-screening card once the AI has seen it, and a photo
