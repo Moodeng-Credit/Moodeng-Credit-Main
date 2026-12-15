@@ -485,6 +485,11 @@ export const readCallFollowupAnswers = async (
       const mime = (f.mime ?? '').toLowerCase();
       const name = f.name ?? f.path.split('/').pop() ?? 'file';
       if (files.length >= MAX_FILES || !READABLE.test(mime) || (f.size ?? 0) > MAX_BYTES - total) {
+         // Over the limits it isn't read, but a locked PDF must still be found: else nobody asks for its password.
+         if (mime === 'application/pdf' && opts.openLocked) {
+            const { data } = await svc.storage.from('proof-requests').download(f.path);
+            if (data && !(await opts.openLocked(f.path, new Uint8Array(await data.arrayBuffer())))) locked.push({ path: f.path, name });
+         }
          notSent.push(`${name} (for "${labelOf(f.item)}")`);
          continue;
       }

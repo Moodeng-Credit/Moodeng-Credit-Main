@@ -181,21 +181,19 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
       };
    }, [preview, token]);
    // A PDF sent through this very link that nothing opens: its password box, no sign-in needed. The server finds out
-   // a few seconds after the send, so keep looking for a minute after it, and again when they come back.
+   // a few seconds after the send, so keep looking while it says so, and again when they come back.
    const [lockedLink, setLockedLink] = useState<LockedLink | null>(preview?.lockedLink ?? null);
    const [linkOpened, setLinkOpened] = useState(false);
-   const [sentPdf, setSentPdf] = useState(false);
+   const [checking, setChecking] = useState(false);
    const linkTurn = useRef(0);
    const loadLockedLink = useCallback(async () => {
       if (preview) return;
       const mine = ++linkTurn.current;
       const found = await fetchLockedLink(token);
       if (mine !== linkTurn.current || found === undefined) return;
-      setLockedLink(found);
-      if (found) {
-         setLinkOpened(false);
-         setSentPdf(false);
-      }
+      setLockedLink(found.locked);
+      setChecking(found.checking);
+      if (found.locked) setLinkOpened(false);
    }, [preview, token]);
    useEffect(() => {
       void loadLockedLink();
@@ -208,21 +206,23 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
          document.removeEventListener('visibilitychange', onShow);
       };
    }, [loadLockedLink]);
+   // The server says when it has looked at the files (2 minutes at most), so a reload keeps looking too.
    useEffect(() => {
-      if (!sentPdf) return;
-      let times = 0;
-      const timer = window.setInterval(() => {
-         if (++times > 15) setSentPdf(false);
-         else void loadLockedLink();
-      }, 4000);
+      if (!checking || preview) return;
+      const timer = window.setInterval(() => void loadLockedLink(), 4000);
       return () => window.clearInterval(timer);
-   }, [sentPdf, loadLockedLink]);
+   }, [checking, preview, loadLockedLink]);
    const linkAsk = lockedLink ? (
       <section className="rounded-[20px] bg-white p-3 dark:bg-dv2-card">
          <LockedPdfBox
             key={lockedLink.files.join()}
             locked={lockedLink}
             onDone={() => void loadLockedLink()}
+            onShots={() => {
+               setLockedLink(null);
+               setStage('submitted');
+               void loadLockedLink();
+            }}
             onOpened={() => {
                setLockedLink(null);
                setLinkOpened(true);
@@ -352,7 +352,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
          return;
       }
       writeDraft(token, null);
-      setSentPdf(files.some((f) => f.mime === 'application/pdf'));
+      setChecking(files.some((f) => f.mime === 'application/pdf'));
+      void loadLockedLink();
       setLinkOpened(false);
       setPicked([]);
       setStage('submitted');
@@ -662,7 +663,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                            ? 'The team has checked what you sent.'
                            : lockedAsk || linkAsk
                              ? 'We still need your locked PDF, above.'
-                             : sentPdf
+                             : checking
                                ? 'Checking your PDF. Stay here for a minute.'
                                : 'The team will look at it and message you on Facebook. You don’t need to do anything else.'
                      }

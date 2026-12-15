@@ -11,7 +11,8 @@ const setup = (rows: LockedRow[], keys: Record<string, string>, over: Partial<Pr
       waiting: async () => rows,
       download: async (r) => new TextEncoder().encode(r.path),
       opens: async (bytes, pw) => keys[new TextDecoder().decode(bytes)] === pw,
-      setTries: async (r, n) => void log.push(`${r.path}=${n}`),
+      claimTry: async (r) => (log.push(`try ${r.path}`), true),
+      giveBack: async (r) => void log.push(`back ${r.path}`),
       saveOpen: async (r) => (log.push(`open ${r.path}`), 'saved'),
       reread: (id) => void log.push(`reread ${id}`),
       ...over
@@ -22,17 +23,17 @@ const setup = (rows: LockedRow[], keys: Record<string, string>, over: Partial<Pr
 Deno.test('right password: saved open, read again, no try used', async () => {
    const t = setup([row('a')], { a: 'pw' });
    assertEquals(await t.go(' pw '), { ok: true, opened: true });
-   assertEquals(t.log, ['open a', 'reread r1']);
+   assertEquals(t.log, ['try a', 'open a', 'reread r1']);
 });
 Deno.test('wrong password: one try, and how many are left', async () => {
    const t = setup([row('a', 3)], { a: 'pw' });
    assertEquals(await t.go('no'), { ok: true, opened: false, left: MAX_CHAT_TRIES - 4 });
-   assertEquals(t.log, ['a=4']);
+   assertEquals(t.log, ['try a']);
 });
-Deno.test('two files, two passwords: the second keeps waiting', async () => {
+Deno.test('two files, two passwords: the other keeps waiting and loses no try', async () => {
    const t = setup([row('a'), row('b')], { a: 'pw', b: 'other' });
-   assertEquals(await t.go('pw'), { ok: true, opened: true });
-   assertEquals(t.log, ['open a', 'reread r1']);
+   assertEquals(await t.go('other'), { ok: true, opened: true });
+   assertEquals(t.log, ['try a', 'try b', 'open b', 'back a', 'reread r1']);
 });
 Deno.test('no tries left: never tried, screenshots', async () => {
    const t = setup([row('a', MAX_CHAT_TRIES)], { a: 'pw' });
@@ -42,9 +43,13 @@ Deno.test('no tries left: never tried, screenshots', async () => {
 Deno.test('opens but cannot be copied: screenshots; not saved: try again', async () => {
    const a = setup([row('a')], { a: 'pw' }, { saveOpen: async () => 'no_copy' });
    assertEquals(await a.go('pw'), { ok: true, opened: false, left: 0 });
-   assertEquals(a.log, [`a=${MAX_CHAT_TRIES}`]);
+   assertEquals(a.log, ['try a']);
    const b = setup([row('a')], { a: 'pw' }, { saveOpen: async () => 'failed' });
    assertEquals(await b.go('pw'), { ok: false, error: 'failed' });
+   assertEquals(b.log, ['try a', 'back a']);
+   // Two calls at once: the one that did not get the try tests nothing.
+   const c = setup([row('a')], { a: 'pw' }, { claimTry: async () => false });
+   assertEquals(await c.go('pw'), { ok: false, error: 'failed' });
 });
 Deno.test('file not fetched, nothing waiting, bad input, a lookup that fails', async () => {
    assertEquals(await setup([row('a')], {}, { download: async () => null }).go('pw'), { ok: false, error: 'failed' });

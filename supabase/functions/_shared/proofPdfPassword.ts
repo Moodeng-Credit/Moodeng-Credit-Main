@@ -24,7 +24,9 @@ export type ProofPasswordDeps = {
    waiting: (token: string) => Promise<LockedRow[]>;
    download: (row: LockedRow) => Promise<Uint8Array | null>;
    opens: (bytes: Uint8Array, password: string) => Promise<boolean>;
-   setTries: (row: LockedRow, tries: number) => Promise<void>;
+   /** Use up one try. False = another call just did, or it is open by now. */
+   claimTry: (row: LockedRow) => Promise<boolean>;
+   giveBack: (row: LockedRow) => Promise<void>;
    /** Save the copy without a password. 'no_copy' = the file opens but can't be copied; 'failed' = try again. */
    saveOpen: (row: LockedRow, bytes: Uint8Array, password: string) => Promise<'saved' | 'no_copy' | 'failed'>;
    /** Read the request again for the team, in the background. */
@@ -43,23 +45,25 @@ export async function tryProofPdfPassword(deps: ProofPasswordDeps, body: Record<
       let opened: string | null = null;
       let tried = 0;
       let left = 0;
+      const wrong: LockedRow[] = [];
       for (const row of open) {
          const bytes = await deps.download(row);
-         if (!bytes) continue;
-         if (await deps.opens(bytes, password)) {
-            const saved = await deps.saveOpen(row, bytes, password);
-            if (saved === 'saved') opened = row.source_id;
-            if (saved === 'failed') continue;
+         // The try is taken before the password is tested, so many calls at once can't get more than the 10.
+         if (!bytes || !(await deps.claimTry(row))) continue;
+         if (!(await deps.opens(bytes, password))) {
             tried++;
-            // Right password, but the pages can't be copied out: only screenshots will do.
-            if (saved === 'no_copy') await deps.setTries(row, MAX_CHAT_TRIES);
+            left = Math.max(left, MAX_CHAT_TRIES - row.tries - 1);
+            wrong.push(row);
             continue;
          }
-         tried++;
-         left = Math.max(left, MAX_CHAT_TRIES - row.tries - 1);
-         // Another file of theirs may have opened with it: that is not a wrong password for this one.
-         if (!opened) await deps.setTries(row, row.tries + 1);
+         const saved = await deps.saveOpen(row, bytes, password);
+         if (saved === 'saved') opened = row.source_id;
+         if (saved === 'failed') await deps.giveBack(row);
+         // 'no_copy': the right password, but the pages can't be copied out. Screenshots, now; the try stays used.
+         else tried++;
       }
+      // It opened another file of theirs: not a wrong password for these.
+      if (opened) for (const row of wrong) await deps.giveBack(row);
       if (opened) {
          deps.reread(opened);
          return { ok: true, opened: true };
@@ -99,8 +103,19 @@ export const proofPasswordDeps = (svc: SupabaseClient): ProofPasswordDeps => ({
       return data ? new Uint8Array(await data.arrayBuffer()) : null;
    },
    opens: opensWith,
-   setTries: async (row, tries) => {
-      await svc.from('locked_pdfs').update({ tries }).eq('bucket', row.bucket).eq('path', row.path);
+   claimTry: async (row) => {
+      const { data } = await svc
+         .from('locked_pdfs')
+         .update({ tries: row.tries + 1 })
+         .eq('bucket', row.bucket)
+         .eq('path', row.path)
+         .eq('tries', row.tries)
+         .is('opened_at', null)
+         .select('path');
+      return Array.isArray(data) && data.length > 0;
+   },
+   giveBack: async (row) => {
+      await svc.from('locked_pdfs').update({ tries: row.tries }).eq('bucket', row.bucket).eq('path', row.path).eq('tries', row.tries + 1);
    },
    saveOpen: async (row, bytes, password) => {
       const copy = await noteLockedPdf(

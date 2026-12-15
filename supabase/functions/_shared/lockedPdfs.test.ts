@@ -197,3 +197,11 @@ Deno.test('typed on the website: the real locked PDF opens with the link alone, 
    assert(copy && !isLocked(copy));
    assert(!log.join('\n').includes(PW) && !log.join('\n').includes('wrong1234'));
 });
+
+Deno.test('only printing is locked: opens with no password, so nobody is asked for one', async () => {
+   const bytes = makeStatementPdf(LINES, '');
+   assert(isLocked(bytes));
+   const { svc } = fake({ users: [person] }, {});
+   const open = await openedPdf(svc, { bucket: 'proof-requests', path: PATH, userId: U, source: 'proof_request', sourceId: P, bytes });
+   assert(open && !isLocked(open));
+});

@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({}) }));
 
 import InfoNeededCard from '@/components/InfoNeeded';
-import { afterRead, INFO_NEEDED_COPY, infoNeededCount, type InfoNeeded, parseInfoNeeded, parseLockedLink, screenshotsHref } from '@/lib/infoNeeded';
+import { afterRead, INFO_NEEDED_COPY, infoNeededCount, type InfoNeeded, parseInfoNeeded, parseLockedLink } from '@/lib/infoNeeded';
 
 const BOTH: InfoNeeded = {
    lockedLink: null,
@@ -70,11 +70,11 @@ describe('what we still need from a borrower', () => {
       expect(infoNeededCount(parsed)).toBe(2);
       const out = html(parsed as InfoNeeded);
       expect(out).toContain('Your latest payslip is locked');
-      expect(out).toContain('/documents?again=1&amp;send=payslip');
+      expect(out.match(/type="file"/g)).toHaveLength(1);
+      expect(out.match(/ph-no-capture/g)).toHaveLength(2);
       expect(out.match(/aria-label="PDF password"/g)).toHaveLength(2);
       expect(parseLockedLink(null, 'tok')).toBeNull();
-      expect(screenshotsHref(['Your work visa or permit abroad'])).toBe('/documents?again=1');
-      expect(screenshotsHref(['GCash or Maya history'])).toContain('bank_statement');
+      expect(parseLockedLink({ checking: true }, 'tok')).toBeNull();
       const opened = { info: { ...BOTH, lockedLink: null }, user: 'a', pdfOpened: 'link' as const };
       expect(afterRead(opened, { user: 'a', info: BOTH }).pdfOpened).toBe('link');
       expect(afterRead(opened, { user: 'a', info: parsed }).pdfOpened).toBe(false);

@@ -21,26 +21,42 @@ const strings = (raw: unknown) => (Array.isArray(raw) ? raw : []).filter((f): f 
 export function parseLockedLink(raw: unknown, token: string): LockedLink | null {
    if (!raw || typeof raw !== 'object' || !token) return null;
    const r = raw as { files?: unknown; tries_left?: unknown };
-   return { token, files: strings(r.files), triesLeft: typeof r.tries_left === 'number' ? r.tries_left : 1 };
+   return typeof r.tries_left === 'number' ? { token, files: strings(r.files), triesLeft: r.tries_left } : null;
 }
 
-/** The /proof page, signed in or not. Undefined = couldn't be read. */
-export async function fetchLockedLink(token: string): Promise<LockedLink | null | undefined> {
+/** The /proof page, signed in or not. checking = we are still looking at what they just sent. Undefined = couldn't be read. */
+export async function fetchLockedLink(token: string): Promise<{ locked: LockedLink | null; checking: boolean } | undefined> {
    try {
       const { data, error } = await getSupabaseBrowserClient().rpc('proof_link_locked' as never, { p_token: token } as never);
-      return error ? undefined : parseLockedLink(data, token);
+      if (error) return undefined;
+      return { locked: parseLockedLink(data, token), checking: (data as { checking?: unknown } | null)?.checking === true };
    } catch {
       return undefined;
    }
 }
 
-/** Where screenshots of a locked link PDF go: the upload screen for that sort of paper. Pure. */
-export const screenshotsHref = (files: string[]) =>
-   /histor|gcash|maya|bank|remittance/i.test(files.join(' '))
-      ? '/documents?again=1&send=bank_statement'
-      : /payslip|your company/i.test(files.join(' '))
-        ? '/documents?again=1&send=payslip'
-        : '/documents?again=1';
+const MAX_SHOTS = 10;
+const MAX_SHOT_BYTES = 10 * 1024 * 1024;
+
+/** Screenshots of a PDF that won't open, through the same link (add_proof_files). No sign-in. False = not sent. */
+export async function sendLinkScreenshots(token: string, shots: File[]): Promise<boolean> {
+   const good = shots.filter((f) => /^image\/(jpeg|png|webp|heic|heif)$/.test(f.type) && f.size <= MAX_SHOT_BYTES).slice(0, MAX_SHOTS);
+   if (!good.length || good.length < Math.min(shots.length, MAX_SHOTS)) return false;
+   try {
+      const supabase = getSupabaseBrowserClient();
+      const files: Array<{ path: string; name: string; mime: string; size: number }> = [];
+      for (const f of good) {
+         const path = `${token}/shots/${crypto.randomUUID()}-${f.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-80) || 'page'}`;
+         const { error } = await supabase.storage.from('proof-requests').upload(path, f, { contentType: f.type, upsert: false });
+         if (error) return false;
+         files.push({ path, name: f.name.slice(0, 200), mime: f.type, size: f.size });
+      }
+      const { error } = await supabase.rpc('add_proof_files' as never, { p_token: token, p_files: files } as never);
+      return !error;
+   } catch {
+      return false;
+   }
+}
 
 /** The server's answer, or null when it can't be read. Pure. */
 export function parseInfoNeeded(raw: unknown): InfoNeeded | null {
@@ -137,7 +153,9 @@ export const INFO_NEEDED_COPY = {
       sendShots: 'Send screenshots',
       linkShots: (file: string | null) =>
          file ? `Screenshots of ${file.charAt(0).toLowerCase()}${file.slice(1)}` : 'Screenshots of your PDF',
-      linkShotsHint: 'Your PDF didn’t open. Open it on your phone and take a screenshot of every page.'
+      linkShotsHint: 'Your PDF didn’t open. Open it on your phone and take a screenshot of every page.',
+      sendingShots: 'Sending…',
+      shotsFailed: 'That didn’t send. Use up to 10 photos, then try again.'
    },
    // FIL: native check
    fil: {
@@ -162,7 +180,9 @@ export const INFO_NEEDED_COPY = {
       shotsHint: 'Hindi nabuksan ang PDF mo. Ipakita ang pangalan mo, mga petsa at halaga.',
       sendShots: 'I-send ang screenshots',
       linkShots: (file: string | null) => (file ? `Screenshots: ${file}` : 'Screenshots ng PDF mo'),
-      linkShotsHint: 'Hindi nabuksan ang PDF mo. Buksan ito sa phone mo at i-screenshot ang bawat page.'
+      linkShotsHint: 'Hindi nabuksan ang PDF mo. Buksan ito sa phone mo at i-screenshot ang bawat page.',
+      sendingShots: 'Sine-send…',
+      shotsFailed: 'Hindi na-send. Hanggang 10 photos lang, tapos subukan ulit.'
    }
 } as const;
 export type InfoNeededLanguage = keyof typeof INFO_NEEDED_COPY;
