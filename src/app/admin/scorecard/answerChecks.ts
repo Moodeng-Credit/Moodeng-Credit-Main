@@ -1,4 +1,5 @@
 import { sortLine, wordsBesideBank } from '@/app/admin/scorecard/moneyGoes';
+import { accountsOf } from '@/lib/docAccounts';
 import { type PayPaper, payPapersOf } from '@/lib/evidence/payPapers';
 import { isPayLine, parseScanFacts, type ScanRow } from '@/lib/evidence/teamView';
 import { LENDER_SEED, matchGambling, matchLender } from '@/lib/intake/interviewSignals';
@@ -119,8 +120,9 @@ export function historiesToCheck(docs: readonly CheckDoc[] | null | undefined, n
    const today = bangkokDay(now);
    const oldest = isoOf(ms(today) - HISTORY_RECENT_DAYS * DAY);
    const out: History[] = [];
-   for (const d of docs ?? []) {
-      if (!d?.doc_type || !HISTORY_TYPES.has(d.doc_type) || d.decision === 'declined') continue;
+   // Two accounts in one send are two histories; the send's metrics are its main account's, so the other has none.
+   for (const d of (docs ?? []).flatMap((x) => (x ? accountsOf(x).map((a) => (a === x ? a : { ...a, metrics: null })) : []))) {
+      if (!d.doc_type || !HISTORY_TYPES.has(d.doc_type) || d.decision === 'declined') continue;
       const e = obj(d.extracted);
       if (e.readable === false || (str(e.currency) ?? 'PHP').toUpperCase() !== 'PHP') continue;
       const lines: Line[] = list(e.transactions)

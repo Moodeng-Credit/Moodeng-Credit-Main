@@ -1,5 +1,6 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { otherAccounts, ownHistory } from './docAccounts.ts';
 import { type Extracted, salaryFlags, slipsOf } from './incomeDocs.ts';
 import { HISTORY_MAX_LINES, mergeTransactions } from './intakeHistory.ts';
 import type { Slip } from './payslipMonth.ts';
@@ -141,9 +142,14 @@ type SalaryDoc = Pick<Extracted, 'doc_type' | 'institution' | 'currency' | 'peri
    late_pay_date?: string | null;
    /** The bank or wallet a payslip says it pays into, when the reader copied one. */
    paid_to?: string | null;
-   /** A history: the day (Manila) its newest page was sent. */
+   /** A history: the day (Manila) its newest page was sent, and the exact time. */
    sent?: string | null;
+   sent_at?: string | null;
+   /** The one history in a payslip's own send: the pay found in it counts; that it isn't there says nothing. */
+   beside_payslip?: boolean;
 };
+/** One history as historiesOf gives it (pages merged). */
+export type HistoryDoc = SalaryDoc;
 /** One stored read: where it came from (rows of one source + pre-screening + slot can be pages of one history). */
 export type StoredRead = { source: string; group: string; extracted: Partial<Extracted> | null; created_at?: string | null };
 
@@ -321,18 +327,25 @@ const rangeOf = (e: Extracted): [string, string] | null => {
  * one statement), merged; anything else stays apart. A merge that hits the row cap ends where its rows end. Pure.
  */
 export const historiesOf = (reads: StoredRead[]): SalaryDoc[] => {
-   const buckets = new Map<string, Array<{ e: Extracted; range: [string, string] | null; sent: string | null }>>();
-   for (const r of reads) {
+   const buckets = new Map<string, Array<{ e: Extracted & { beside_payslip?: boolean }; range: [string, string] | null; sent: string | null; at: string | null }>>();
+   // A send with two accounts in it (docAccounts.ts): each one is a history of its own.
+   const each = reads.flatMap((r) => {
+      const others = otherAccounts(r.extracted);
+      const own = readable(r.extracted) ? ownHistory(r.extracted) : null;
+      const beside = !!own && own !== r.extracted && !others.length;
+      return [{ ...r, extracted: own ?? r.extracted, beside }, ...others.map((extracted) => ({ ...r, extracted, beside: false }))];
+   });
+   for (const r of each) {
       const e = r.extracted;
       if (!readable(e) || !HISTORY_TYPES.has(e.doc_type) || !Array.isArray(e.transactions)) continue;
-      const key = `${r.source}|${r.group}|${norm(e.institution)}|${(e.currency ?? 'PHP').toUpperCase()}`;
-      buckets.set(key, [...(buckets.get(key) ?? []), { e, range: rangeOf(e), sent: sentOf(r) }]);
+      const key = `${r.source}|${r.group}|${norm(e.institution)}|${(e.currency ?? 'PHP').toUpperCase()}${r.beside ? '|beside' : ''}`;
+      buckets.set(key, [...(buckets.get(key) ?? []), { e: r.beside ? { ...e, beside_payslip: true } : e, range: rangeOf(e), sent: sentOf(r), at: r.created_at ?? null }]);
    }
    const out: SalaryDoc[] = [];
    for (const list of buckets.values()) {
       const dated = list.filter((x) => x.range).sort((a, b) => a.range![0].localeCompare(b.range![0]));
       // Undated pages stay on their own: they can show a landing, never cover a payday.
-      for (const x of list.filter((y) => !y.range)) out.push({ ...x.e, period_start: null, period_end: null, sent: x.sent });
+      for (const x of list.filter((y) => !y.range)) out.push({ ...x.e, period_start: null, period_end: null, sent: x.sent, sent_at: x.at });
       let run: typeof dated = [];
       const flush = () => {
          if (!run.length) return;
@@ -341,7 +354,7 @@ export const historiesOf = (reads: StoredRead[]): SalaryDoc[] => {
          let end = run.reduce((m, x) => (x.range![1] > m ? x.range![1] : m), run[0].range![1]);
          if (run.length > 1 && rows.length >= HISTORY_MAX_LINES) end = dayOf(rows[rows.length - 1]?.date) ?? end;
          const sent = run.reduce<string | null>((m, x) => (x.sent && (!m || x.sent > m) ? x.sent : m), null);
-         out.push({ ...first, period_start: run[0].range![0], period_end: end, transactions: rows, sent });
+         out.push({ ...first, period_start: run[0].range![0], period_end: end, transactions: rows, sent, sent_at: run.reduce<string | null>((m, x) => (x.at && (!m || Date.parse(x.at) > Date.parse(m)) ? x.at : m), null) });
          run = [];
       };
       for (const x of dated) {
@@ -366,8 +379,11 @@ const paydayOf = (slip: SalaryDoc | null): string | null =>
    slip?.pay_date && (!slip.period_end || slip.pay_date > slip.period_end) ? slip.pay_date : (slip?.period_end ?? null);
 
 /** Every payslip against every history: landed anywhere wins; else not landed where covered; else unclear. Pure. */
-export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[], today = manilaDay(Date.now())): Landing => {
+export const payLandingOf = (payslips: SalaryDoc[], all: SalaryDoc[], today = manilaDay(Date.now())): Landing => {
    const newest = payslips[0] ?? null;
+   // A payslip and one history in one send was "no history" before accounts were read apart (2026-12-16). It can only help:
+   // the pay found there is landed, anything else is as if the history were not there.
+   const histories = all.filter((h) => !h.beside_payslip);
    const base = {
       payslip_net: newest?.payslip?.net_pay ?? null,
       payday: paydayOf(newest),
@@ -382,12 +398,6 @@ export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[], toda
          status: 'no_payslip',
          detail: histories.length ? 'A money history, but no payslip to compare.' : 'No payslip and no money history.'
       };
-   if (!histories.length)
-      return {
-         ...base,
-         status: 'no_history',
-         detail: `Payslip net ${peso(base.payslip_net ?? 0)} (payday ${base.payday}), but no money history to look in.`
-      };
    let missed: { slip: SalaryDoc; history: SalaryDoc; payday: string } | null = null;
    let otherBank: { slip: SalaryDoc; history: SalaryDoc } | null = null;
    for (const slip of payslips) {
@@ -400,7 +410,7 @@ export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[], toda
                  period_start: slip.period_start && slip.period_start <= slip.pay_date ? slip.period_start : null
               }
             : null;
-      for (const history of histories) {
+      for (const history of all) {
          // salaryFlags, so its rules hold here too: a net pay that doesn't fit its own payslip never says "not landed".
          const f = salaryFlags(slip, [history])[0] ?? null;
          const g = atPayDate ? (salaryFlags(atPayDate, [history])[0] ?? null) : f;
@@ -414,6 +424,7 @@ export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[], toda
             const payday = slip.pay_date ?? (slip.period_end && (!on || slip.period_end <= on) ? slip.period_end : null);
             return {
                ...base,
+               histories: all.length,
                status: 'landed',
                payslip_net: net,
                payday,
@@ -422,6 +433,7 @@ export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[], toda
                detail: `Payslip net ${peso(net)}${payday ? ` (payday ${payday})` : ''} landed${on ? ` on ${on}` : ''} in ${where}.`
             };
          }
+         if (history.beside_payslip) continue;
          // Not there: only a history that covers the payday through payday + 7 (g's own rule) and, when the payslip
          // names the account it pays into, a history of that account.
          // A pay date before the period end never decides this: the period end does, as for a payslip that prints none.
@@ -432,6 +444,12 @@ export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[], toda
          }
       }
    }
+   if (!histories.length)
+      return {
+         ...base,
+         status: 'no_history',
+         detail: `Payslip net ${peso(base.payslip_net ?? 0)} (payday ${base.payday}), but no money history to look in.`
+      };
    if (missed) {
       const net = missed.slip.payslip?.net_pay ?? 0;
       return {

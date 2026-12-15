@@ -1,6 +1,6 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { dropInterestTable, type Extracted, type Flag, type Metrics, reconcilePayslip, payslipAddsUp, riskOf, runChecks, scoreOf } from './incomeDocs.ts';
+import { dropInterestTable, type Extracted, type Flag, type Metrics, otherAccountFlags, reconcilePayslip, payslipAddsUp, riskOf, runChecks, scoreOf } from './incomeDocs.ts';
 
 // Saved income documents, their sums checked again with today's rules (2026-12-15).
 //
@@ -72,8 +72,11 @@ export const freshMath = (row: SavedDoc, all: SavedDoc[] = []): FreshMath | null
       kycName: null,
       statedMonthlyIncome: null,
       loan: null,
-      photoRead: isPhoto(row.files)
+      // Two accounts in one send: the main one says itself whether it was read from photos.
+      photoRead: doc.from_photos ?? isPhoto(row.files)
    }).filter((f) => MATH.has(f.code));
+   // The other accounts' own balances (docAccounts.ts), or an edited second account would lose its flag here.
+   math = [...math, ...otherAccountFlags(now, null).filter((f) => MATH.has(f.code))];
    const readAt = Date.parse(row.analyzed_at ?? row.created_at);
    if (readAt < REPEAT_ROWS_FIXED_AT && oneRepeatDropped(now)) math = math.filter((f) => f.code !== 'balance_math');
    // A payslip flag goes only when the numbers are all there and add up, never because one is missing.

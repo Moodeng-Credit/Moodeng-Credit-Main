@@ -3,6 +3,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { checkedLess, type FollowupFile, type FollowupRead, readCallFollowupAnswers, WORRY_ICON } from './callFollowups.ts';
 import { postDiscord } from './discord.ts';
 import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromRows } from './documentScans.ts';
+import { otherAccounts } from './docAccounts.ts';
 import { type Extracted, readIncomeDoc } from './incomeDocs.ts';
 import { askPdfPassword } from './lockedPdfChat.ts';
 import { isLocked, openedPdf } from './lockedPdfs.ts';
@@ -223,7 +224,7 @@ const historiesOnFile = async (supabase: SupabaseClient, userId: string): Promis
       .gte('created_at', new Date(Date.now() - 120 * 86_400_000).toISOString())
       .order('created_at', { ascending: false })
       .limit(8);
-   return ((data ?? []) as Array<{ extracted: Extracted | null }>).flatMap((r) => historyOf(r.extracted) ?? []);
+   return ((data ?? []) as Array<{ extracted: Extracted | null }>).flatMap((r) => [r.extracted, ...otherAccounts(r.extracted)].flatMap((e) => historyOf(e) ?? []));
 };
 
 /**

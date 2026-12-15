@@ -380,6 +380,29 @@ describe('side income', () => {
          expect(of(name), name).toEqual(NONE);
       expect(of('halves of another size, net on the payslip', {}, [slip(9000)])).toEqual(NONE);
    });
+   it('two accounts in one send: the second one is looked through too, never "not seen" without it', () => {
+      const c = cases.cases.find((x) => x.name === 'nothing but pay')!;
+      const main = docOf(c.name);
+      const second = { doc_type: 'bank_statement', institution: 'BDO', readable: true, currency: 'PHP', holder_name: ME };
+      const both = (rows: Row[]): CheckDoc => ({
+         ...main,
+         extracted: {
+            ...(main.extracted as object),
+            accounts: [{ ...second, transactions: rows.map(([date, description, amount]) => ({ date, description, amount })) }]
+         }
+      });
+      expect(side([both([])], 5000)).toEqual(NONE);
+      const rows: Row[] = [...filler('2026-11-01', 39), ['2026-11-20', 'Payout from Grab', 5000]];
+      expect(historiesToCheck([both(rows)], NOW, ME).map((h) => [h.paper, h.main])).toEqual([
+         ['GCash history', true],
+         ['bank statement', true]
+      ]);
+      expect(side([both(rows)], 5000)).toEqual(UNSURE);
+      // Rent paid from the second account is found there.
+      const paid: Row[] = [...filler('2026-11-01', 39), ['2026-12-01', 'Transfer to Landlord Demo rent', -3500]];
+      expect(rent([both(paid)])).toEqual(rent([bankDoc(paid)]));
+      expect(rent([both(paid)])).not.toEqual(rent([main]));
+   });
    it('green only for a platform, a company, customers or many payers', () => {
       for (const name of [
          'a platform',

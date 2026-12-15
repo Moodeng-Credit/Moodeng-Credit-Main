@@ -1,6 +1,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { reviewBorrower } from './borrowerAiReview.ts';
+import { otherAccounts } from './docAccounts.ts';
 import { buildSections, type CheckSection, type Extracted, type Flag, salaryFlags } from './incomeDocs.ts';
 import { recheckProof } from './proofRequests.ts';
 
@@ -47,7 +48,11 @@ export const correctedPayFlag = (
    const saved = Array.isArray(doc.flags) ? doc.flags : [];
    const said = saved.some((f) => f.code === NOT_LANDED) || (doc.memo ?? '').split('\n').some((l) => STALE.test(l));
    if (!said || !doc.extracted || !Array.isArray(doc.extracted.transactions)) return null;
-   const papers = others.map((o) => o.extracted).filter((e): e is Extracted => !!e && Array.isArray(e.transactions));
+   // Two accounts in one send (docAccounts.ts): the pay may be in the second one.
+   const papers = [
+      ...otherAccounts(doc.extracted),
+      ...others.flatMap((o) => [o.extracted, ...otherAccounts(o.extracted)]).filter((e): e is Extracted => !!e && Array.isArray(e.transactions))
+   ];
    const now = salaryFlags(doc.extracted, papers);
    if (now.some((f) => f.code === NOT_LANDED)) return null;
    const landed = now.find((f) => f.code === 'salary_landed');

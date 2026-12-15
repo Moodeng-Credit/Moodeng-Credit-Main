@@ -3463,7 +3463,13 @@ export interface AdminIncomeDocument {
    repay_chance?: number | null;
    repay_reasons?: string[] | null;
    flags: AdminIncomeDocFlag[];
-   extracted: { currency?: string | null; transactions?: AdminIncomeDocRow[] } | null;
+   extracted: {
+      institution?: string | null;
+      currency?: string | null;
+      transactions?: AdminIncomeDocRow[];
+      /** Other bank or wallet accounts in the same send, each read on its own (docAccounts.ts). */
+      accounts?: Array<{ institution?: string | null; currency?: string | null; transactions?: AdminIncomeDocRow[] }>;
+   } | null;
    error: string | null;
    created_at: string;
    decision: 'approved' | 'declined' | null;

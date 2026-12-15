@@ -9,6 +9,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { ackUnaskedProof, analyseIncomeDocument, readPdfInfo } from './incomeDocs.ts';
+import { refreshPayLandingAfterRead } from './payLanding.ts';
 import { opensWith } from './pdfUnlock.ts';
 
 export const INCOME_DOC_PASSWORD_KINDS = new Set(['income_doc_password']);
@@ -121,8 +122,9 @@ export const incomeDocPasswordDeps = (svc: SupabaseClient, apiKey: string | null
       return Array.isArray(data) && data.length > 0;
    },
    read: (docId, password) => {
-      // The same two steps kyc-cross-check {"income_doc"} runs. A read that dies must not leave the row "pending"
-      // (nothing sweeps those): it goes to the team as "couldn't read it".
+      // The same steps kyc-cross-check {"income_doc"} runs; the last one looks for their pay in the history that just
+      // opened (without it the papers rule went on asking for the history they had sent, found 2026-12-16). A read that
+      // dies must not leave the row "pending" (nothing sweeps those): it goes to the team as "couldn't read it".
       const run = analyseIncomeDocument(svc, docId, apiKey, { typedPassword: password })
          .then(() => ackUnaskedProof(svc, docId))
          .then(() => undefined)
@@ -133,7 +135,9 @@ export const incomeDocPasswordDeps = (svc: SupabaseClient, apiKey: string | null
                .update({ status: 'failed', verdict: 'needs_review', error: 'read failed after the borrower typed the PDF password', analyzed_at: new Date().toISOString() })
                .eq('id', docId)
                .eq('status', 'pending');
-         });
+         })
+         .then(() => refreshPayLandingAfterRead(svc, 'income_documents', docId))
+         .then(() => undefined);
       if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(run);
    }
 });
