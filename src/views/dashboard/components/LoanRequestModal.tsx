@@ -118,6 +118,7 @@ import {
    type WhichLoanChoice,
    type WhichLoanView
 } from '@/lib/whichLoan';
+import { keepSickAnswers, keptSickAnswers, mentionsSickness, type SickAnswers } from '@/lib/sickReason';
 import { peekPendingWhyNow, setPendingWhyNow } from '@/lib/whyNow';
 import { shouldShowWhyNow } from '@/lib/whyNowCopy';
 import { fetchUser, updateBorrowerContext, updateProfession, updateUser } from '@/store/slices/authSlice';
@@ -137,6 +138,7 @@ import ContactsStep from '@/views/dashboard/components/ContactsStep';
 import IncomeAskStep from '@/views/dashboard/components/IncomeAskStep';
 import PaydayPicker from '@/views/dashboard/components/PaydayPicker';
 import JobStep from '@/views/dashboard/components/JobStep';
+import SickStep from '@/views/dashboard/components/SickStep';
 import { SocialHandlesStep } from '@/views/dashboard/components/SocialHandlesStep';
 import VideoCallStep from '@/views/dashboard/components/VideoCallStep';
 import WhichLoanCard from '@/views/dashboard/components/WhichLoanCard';
@@ -212,6 +214,8 @@ interface LoanRequestModalProps {
    whyNowCard?: boolean;
    /** Data first: the one rotating quick question the server picked for this request (null = none). */
    whyNowQuestion?: QuickQuestion | null;
+   /** Switch sick_questions: ask how serious it is when the reason mentions illness. Default false: never asked. */
+   sickQuestions?: boolean;
    /**
     * Indonesia track (users.market = 'ID'): the server's loan rules. When set the form shows $5/$10
     * chips, 7/14-day terms and capped repayment chips, and skips the referral, bio, contacts, video
@@ -1703,6 +1707,7 @@ export default function LoanRequestModal({
    onBackdropPress,
    whyNowCard = false,
    whyNowQuestion = null,
+   sickQuestions = false,
    idLoanRules = null,
    repayIdr = '',
    setRepayIdr = noopSetString,
@@ -1843,6 +1848,9 @@ export default function LoanRequestModal({
    // $60 and up: Instagram / TikTok as more ways to reach them (asked once; "I don't use these" is saved too).
    const [showSocialStep, setShowSocialStep] = useState(false);
    const [socialStepDone, setSocialStepDone] = useState(false);
+   // Their reason mentions illness: who, how serious, more costs, who else pays (@/lib/sickReason). Asked after the
+   // terms; the answers wait on the phone with this exact reason until the request is created (RequestBoard saves them).
+   const [showSickStep, setShowSickStep] = useState(false);
    // "Why now?" (switch why_now_card, default off): one card before the terms for a re-request within 48h
    // of repaying. The server decides (why_now_card_state); off / loading / error = not shown, modal unchanged.
    const [whyNowAnswered, setWhyNowAnswered] = useState(false);
@@ -2227,6 +2235,7 @@ export default function LoanRequestModal({
       wasOpenRef.current = true;
       // A popup left up when the form last closed must not greet them on the next open.
       setReturnNudge(null);
+      setShowSickStep(false);
 
       // Resuming after a reload (typically back from the Messenger hop, which reloaded our app in
       // the same tab): drop the borrower exactly where they were instead of resetting to step 1.
@@ -3084,6 +3093,14 @@ export default function LoanRequestModal({
          }
       }
 
+      // Someone is sick: ask how serious before the request goes out. Any answer goes on; only a new reason asks again.
+      if (sickQuestions && !isIdLoan && mentionsSickness(reason) && !keptSickAnswers(user.id, reason)) {
+         event.preventDefault();
+         setShowBorrowerContextStep(false);
+         setShowSickStep(true);
+         return;
+      }
+
       // Instagram / TikTok from $60. Only when we know they have neither (a failed lookup never blocks the loan).
       if (
          !isIdLoan &&
@@ -3268,6 +3285,12 @@ export default function LoanRequestModal({
       } finally {
          isBioSubmittingRef.current = false;
       }
+   };
+
+   const handleSickStepDone = (answers: SickAnswers) => {
+      keepSickAnswers(user.id, reason, answers);
+      setShowSickStep(false);
+      handleLoanFormSubmit({ preventDefault: () => {} } as React.FormEvent<HTMLFormElement>);
    };
 
    const handleSocialStepContinue = (saved: SocialHandles) => {
@@ -3582,6 +3605,8 @@ export default function LoanRequestModal({
                   ) : showWhyNowStep && !showVideoCallStep && !showSocialStep && !showJobStep && !showContactsStep ? (
                      // The card carries its own "Why now?" title.
                      <h2 className="sr-only">Why now?</h2>
+                  ) : showSickStep ? (
+                     <h2 className="text-[22px] font-[590] leading-[26px] tracking-[-0.44px] text-md-heading">A few quick questions</h2>
                   ) : showVideoCallStep ? (
                      <h2 className="text-[22px] font-[590] leading-[26px] tracking-[-0.44px] text-md-heading">Schedule a video call</h2>
                   ) : showBorrowerContextStep ? (
@@ -3818,6 +3843,8 @@ export default function LoanRequestModal({
                      <GhostButton onClick={() => setIncomeGate(null)}>Change the amount</GhostButton>
                   </div>
                </div>
+            ) : showSickStep ? (
+               <SickStep onDone={handleSickStepDone} onBack={() => setShowSickStep(false)} />
             ) : showSocialStep ? (
                <SocialHandlesStep initial={socialHandles} onContinue={handleSocialStepContinue} onBack={() => setShowSocialStep(false)} />
             ) : showVideoCallStep ? (

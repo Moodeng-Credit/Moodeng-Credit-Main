@@ -5,6 +5,7 @@ import { adminUserUrl } from '../_shared/adminCards.ts';
 import { capStatus } from '../_shared/loanCap.ts';
 import { fundingLinksNote, loadFundingLinks } from '../_shared/fundingLinks.ts';
 import { riskVerdictText, runRiskVerdict } from '../_shared/riskVerdict.ts';
+import { sickFollowUp } from '../_shared/sickReason.ts';
 import { composeAdminMessage } from '../_shared/repeatAutoEligible.ts';
 import { statementForRequest } from '../_shared/statementTeam.ts'; // HOOK: statement step
 import { readSwitches, rememberRequestCard, repeatRequestLines, whyNowFollowUp } from '../_shared/repeatAutoEligibleLoad.ts';
@@ -132,6 +133,17 @@ serve(async (req) => {
          const result = await whyNowFollowUp(supabase, loanId, {
             send: (chatId, text, replyTo) => sendTelegramMessage(chatId, text, replyTo ? { replyToMessageId: replyTo } : {}),
             cap: (id) => capStatus(supabase, id)
+         });
+         return new Response(JSON.stringify(result), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
+      // Their answers to "someone is sick" (save_loan_sick_answers): one line under the request's team card. Team only.
+      if (action === 'sick_answers') {
+         if (!loanId) {
+            return new Response(JSON.stringify({ error: 'loanId is required' }), { status: 400, headers: corsHeaders });
+         }
+         const result = await sickFollowUp(supabase, loanId, {
+            send: (chatId, text, replyTo) => sendTelegramMessage(chatId, text, replyTo ? { replyToMessageId: replyTo } : {})
          });
          return new Response(JSON.stringify(result), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       }

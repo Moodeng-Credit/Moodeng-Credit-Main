@@ -94,6 +94,8 @@ import { recheckFeeDiscountBeforeSubmit } from '@/lib/feeDiscountApi';
 import { buildPaydaySplit, splitFitsPaydays } from '@/lib/paydayDates';
 import { canSplitRepayment } from '@/lib/repaymentSchedule';
 import { createLoan, deleteLoan, fetchLoanRequestRepostStatus, fetchLoans, getLenderRepaidCount } from '@/store/slices/loanSlice';
+import { clearSickAnswers, keptSickAnswers } from '@/lib/sickReason';
+import { saveSickAnswers, useSickQuestions } from '@/lib/sickReasonApi';
 import { saveWhyNowAnswer, takePendingWhyNow, useWhyNowCard } from '@/lib/whyNow';
 import type { AppDispatch, RootState } from '@/store/store';
 import type { User } from '@/types/authTypes';
@@ -1580,6 +1582,8 @@ function RequestBoard$() {
    // "Why now?" card in the request form (switch why_now_card, default off): asked once when the board
    // loads for a signed-in borrower, so the form opens on the right first screen with no flash.
    const whyNowCard = useWhyNowCard(Boolean(user?.id) && isBorrower);
+   // A loan reason about illness: ask how serious it is (switch sick_questions).
+   const sickQuestions = useSickQuestions(Boolean(user?.id) && isBorrower);
    // "Your family" card (switch family_card, default off): a borrower who never said who else lives on their
    // money answers once, over the request form, the first time they open it.
    const familyCard = useFamilyCard(Boolean(user?.id) && isBorrower);
@@ -2022,6 +2026,10 @@ function RequestBoard$() {
          // Their "Why now?" answer (only when that card showed): saved straight away; the server posts it as a reply under the team card.
          const whyNow = takePendingWhyNow();
          if (whyNow) void saveWhyNowAnswer(createdLoan.id, whyNow);
+         // Someone is sick: their answers, saved apart from the request (it is readable by everyone). Team only.
+         const sick = user?.id ? keptSickAnswers(user.id, loanData.reason ?? '') : null;
+         if (sick) void saveSickAnswers(createdLoan.id, sick);
+         clearSickAnswers();
          cancelTeamDraft();
          // Fire-and-forget: attach the captured signals so the fraud engine can
          // vet co-location / shared-device before the request is ever funded.
@@ -2931,6 +2939,7 @@ function RequestBoard$() {
                   isOpen={showModal && !idNeedsOnboarding && !isIdOnboardingLoading && !askFamily && !askPay}
                   whyNowCard={whyNowCard.show === true}
                   whyNowQuestion={whyNowCard.question}
+                  sickQuestions={sickQuestions}
                   idLoanRules={isGuestBorrowerTour ? null : idLoanRules}
                   repayIdr={repayIdr}
                   setRepayIdr={setRepayIdr}
