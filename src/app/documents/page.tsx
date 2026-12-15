@@ -1041,10 +1041,10 @@ export function DocumentsPreview() {
    const phase: DocumentsPhase = closed
       ? 'closed'
       : phaseParam === 'checking' || phaseParam === 'in_review' || phaseParam === 'approved' || phaseParam === 'resend'
-         ? phaseParam
-         : weak
-           ? 'in_review'
-           : 'pick';
+        ? phaseParam
+        : weak
+          ? 'in_review'
+          : 'pick';
    return (
       <DocumentsPage
          preview={{
