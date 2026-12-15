@@ -9,7 +9,7 @@ import { sendEmail } from './email.ts';
 import { CANNOT_REQUEST_LINE, incomeDocKeyboard, incomeDocLinkRows, incomeDocUrl, postIncomeDocDiscordCard, reachLine } from './incomeDocCards.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { askOnMessengerIfWaiting, langOf } from './messengerIncomeDocReply.ts';
-import { sendLinkFor } from './sendLink.ts';
+import { nextTimeLine, sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { photoKindOf, photoWhyReply, tellsWhy } from './photoNotProofWhy.ts';
 import { lessonFor, loadWordingLessons, logRefusal } from './uploadLessons.ts';
@@ -3138,7 +3138,10 @@ export const ackUnaskedProof = async (supabase: SupabaseClient, id: string) => {
       if (unaskedAckSkipped(doc.decided_by)) return false;
       const { data: u } = await supabase.from('users').select('messenger_psid, preferred_locale, market').eq('id', doc.user_id).maybeSingle();
       if (!u?.messenger_psid) return false;
-      const sent = await sendMessengerMessage(u.messenger_psid, { text: UNASKED_PROOF_ACK[langOf(u.preferred_locale, u.market)] });
+      const lang = langOf(u.preferred_locale, u.market);
+      // …and where the next one goes: their website link, not the chat (sendLink.ts).
+      const url = await sendLinkFor(supabase, doc.user_id);
+      const sent = await sendMessengerMessage(u.messenger_psid, { text: [UNASKED_PROOF_ACK[lang], ...(url ? [nextTimeLine(lang, url)] : [])].join('\n\n') });
       if (!sent.ok) {
          console.error('unasked proof ack failed', sent.reason);
          return false;
