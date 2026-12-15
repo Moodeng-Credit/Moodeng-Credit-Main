@@ -2,7 +2,7 @@
 -- Run on a throwaway local Postgres, in this order:
 --   1. this file (the stand-ins, the \else block);
 --   2. 20261215205000_returning_card.sql, then 20261215260000_signup_no_papers.sql and 20261215280000_signup_no_papers_fixes.sql,
---      and 20261216120000_no_papers_answers_dont_count.sql, each twice (they must be safe to re-run);
+--      and 20261216115000_no_papers_answers_dont_count.sql, each twice (they must be safe to re-run);
 --   3. this file with -v run_tests=1.
 -- Made-up people only.
 
@@ -686,7 +686,7 @@ select pg_temp.check('R17 held: neither reminded nor turned down', pg_temp.items
 update public.linked_account_alerts set hold_released_at = now(), team_cleared_at = now();
 select pg_temp.check('R17 let go by the team: a fresh clock', pg_temp.verdict(1) = 'wait:not_yet' and pg_temp.verdict(2) = 'wait:not_yet');
 
--- Answers are not papers (20261216120000): skipped when that file is not applied ------------------------------------------
+-- Answers are not papers (20261216115000): skipped when that file is not applied ------------------------------------------
 select to_regprocedure('app_private.no_papers_is_answer(text,jsonb)') is not null as answers_file \gset
 \if :answers_file
 select pg_temp.reset();
