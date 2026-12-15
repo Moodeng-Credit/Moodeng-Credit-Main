@@ -23,7 +23,14 @@ const PAYSLIPS = {
    days: null,
    doc: null
 } as const;
-const BILL = { id: 'papers_bill', label: 'The bill', hint: 'A photo of the bill this loan will pay', code: null, days: null, doc: null } as const;
+const BILL = {
+   id: 'papers_bill',
+   label: 'The bill',
+   hint: 'A photo of the bill this loan will pay',
+   code: null,
+   days: null,
+   doc: null
+} as const;
 
 const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
    missing: {
