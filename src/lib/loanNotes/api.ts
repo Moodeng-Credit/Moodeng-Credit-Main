@@ -221,6 +221,32 @@ export async function getLoanRiskVerdict(loanId: string, fresh = false): Promise
    return (data.verdict ?? null) as RiskVerdict | null;
 }
 
+/** The risk check's STOP as a funding gate (admin-fund-loan risk_stop_status; switch risk_stop_gate, default off). */
+export interface LoanRiskStopStatus {
+   /** The switch. Off: the Fund window keeps its tick and nothing is blocked. */
+   gate: boolean;
+   stop: boolean;
+   reds: Array<{ key: string; title: string }>;
+   checkedAt: string | null;
+   /** A written reason that covers every red check of the newest verdict. */
+   override: { reason: string; at: string; by: string | null } | null;
+}
+
+export async function getLoanRiskStop(loanId: string): Promise<LoanRiskStopStatus> {
+   const supabase = getSupabaseBrowserClient();
+   const { data, error } = await supabase.functions.invoke('admin-fund-loan', { body: { action: 'risk_stop_status', loanId } });
+   if (error || !data || data.error) throw new Error(data?.error || error?.message || 'Could not check the STOP gate');
+   return data as LoanRiskStopStatus;
+}
+
+/** Fund a STOP anyway, with a reason (saved, posted to the team, and the request goes back on the lender board). */
+export async function overrideLoanRiskStop(loanId: string, reason: string): Promise<LoanRiskStopStatus> {
+   const supabase = getSupabaseBrowserClient();
+   const { data, error } = await supabase.functions.invoke('admin-fund-loan', { body: { action: 'risk_stop_override', loanId, reason } });
+   if (error || !data?.ok) throw new Error(data?.error || error?.message || 'Override failed');
+   return data.status as LoanRiskStopStatus;
+}
+
 /** Override a borrower's cap for this loan, with a reason (saved and posted to the team). */
 export async function overrideLoanCap(loanId: string, reason: string): Promise<LoanCapStatus> {
    const supabase = getSupabaseBrowserClient();

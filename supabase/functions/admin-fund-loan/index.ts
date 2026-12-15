@@ -11,6 +11,7 @@ import { recordVaultDraw, vaultBridgeStatus, vaultDrawQuote } from '../_shared/i
 import { decodeUsdcTransfers, RPC_URL, rpcCall } from '../_shared/usdcTransfer.ts'
 import { reviewBorrower } from '../_shared/borrowerAiReview.ts'
 import { runRiskVerdict } from '../_shared/riskVerdict.ts'
+import { overrideRiskStop, releaseStaleRiskHold, riskStopBlock, riskStopStatus } from '../_shared/riskStop.ts'
 
 // BitRepo originator vault on Base (OriginatorVault). Moodeng's lending wallet draws loans from it straight to
 // the borrower; this route checks the draw on-chain before recording it.
@@ -156,6 +157,20 @@ serve(async (req) => {
       const res = await overrideCap(supabase, loanId, callerId, body.reason)
       return json(res, res.ok ? 200 : 400)
     }
+    // The risk check's STOP as a gate (_shared/riskStop.ts, switch risk_stop_gate, default off): the Fund modal
+    // asks first, and with the switch on a STOP needs an override with a written reason before any money moves.
+    if (body?.action === 'risk_stop_status' || body?.action === 'risk_stop_override') {
+      const loanId = typeof body.loanId === 'string' ? body.loanId : ''
+      if (!loanId) return json({ error: 'Missing loanId' }, 400)
+      if (body.action === 'risk_stop_status') {
+        const status = await riskStopStatus(supabase, loanId)
+        // A hold never outlives its reason: a clean re-run, or the switch turned off, puts the request back.
+        await releaseStaleRiskHold(supabase, loanId, status).catch((e: Error) => console.error(`admin-fund-loan: risk hold release failed for ${loanId}: ${e.message}`))
+        return json(status)
+      }
+      const res = await overrideRiskStop(supabase, loanId, callerId, body.reason)
+      return json(res, res.ok ? 200 : 400)
+    }
     // Final check before funding (_shared/fundingLinks.ts): other accounts on the same WhatsApp / Facebook /
     // phone / wallet / cash-out address / ID. The Fund modal shows them and asks for a tick.
     if (body?.action === 'linked_status') {
@@ -199,6 +214,9 @@ serve(async (req) => {
       if (loanId) {
         const blocked = capBlock(await capStatus(supabase, loanId))
         if (blocked) return json({ error: blocked }, 409)
+        // The same for a STOP with no written reason (switch off: never blocks).
+        const stopped = riskStopBlock(await riskStopStatus(supabase, loanId))
+        if (stopped) return json({ error: stopped }, 409)
       }
     }
 

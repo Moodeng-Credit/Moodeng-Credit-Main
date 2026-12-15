@@ -16,11 +16,14 @@ import { ensureUsdcAllowance, getLoanManagerService } from '@/lib/web3/loanManag
 import {
    type FundingLink,
    type LoanCapStatus,
+   type LoanRiskStopStatus,
    type RiskVerdict,
    getLoanCapStatus,
    getLoanFundingLinks,
+   getLoanRiskStop,
    getLoanRiskVerdict,
    overrideLoanCap,
+   overrideLoanRiskStop,
    recordAdminFunding,
    usdcToBaseUnits
 } from '@/lib/loanNotes/api';
@@ -158,6 +161,32 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
    const [risk, setRisk] = useState<RiskVerdict | null | 'checking' | 'error'>('checking');
    const [riskOk, setRiskOk] = useState(false);
    const [riskRerun, setRiskRerun] = useState(false);
+   // Switch risk_stop_gate on: a STOP needs a written reason (saved, sent to the team) instead of the tick. Off
+   // (gate false): the tick stays, exactly as before. Still loading or failed: neither, so a failed lookup can
+   // never bring the tick back.
+   const [stopGate, setStopGate] = useState<LoanRiskStopStatus | 'checking' | 'error'>('checking');
+   const stopOverride = stopGate !== 'checking' && stopGate !== 'error' && stopGate.gate ? stopGate.override : null;
+   const [stopReason, setStopReason] = useState('');
+   const [stopBusy, setStopBusy] = useState(false);
+   const [stopError, setStopError] = useState<string | null>(null);
+   const checkStopGate = () => {
+      setStopGate('checking');
+      getLoanRiskStop(target.loanId)
+         .then(setStopGate)
+         .catch(() => setStopGate('error'));
+   };
+   const submitStopOverride = async () => {
+      setStopBusy(true);
+      setStopError(null);
+      try {
+         setStopGate(await overrideLoanRiskStop(target.loanId, stopReason.trim()));
+         showToast(TOAST_TYPES.SUCCESS, 'STOP overridden', 'Saved and sent to the team. You can fund it now.');
+      } catch (err) {
+         setStopError(err instanceof Error ? err.message : 'Override failed');
+      } finally {
+         setStopBusy(false);
+      }
+   };
    const checkRisk = (fresh = false) => {
       if (fresh) setRiskRerun(true);
       else setRisk('checking');
@@ -165,6 +194,8 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
          .then((v) => {
             setRisk(v);
             setRiskOk(false);
+            // After the verdict: the gate reads the same saved check.
+            checkStopGate();
          })
          .catch(() => setRisk((prev) => (fresh && prev && prev !== 'checking' ? prev : 'error')))
          .finally(() => setRiskRerun(false));
@@ -538,7 +569,7 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
                I checked, continue
             </button>
          </div>
-      ) : risk.verdict === 'stop' ? (
+      ) : risk.verdict === 'stop' && stopOverride ? null : risk.verdict === 'stop' ? (
          <div className="space-y-md-2">
             <div className="rounded-[16px] bg-[#fff1f1] px-md-3 py-2.5">
                <p className="text-md-b1 font-semibold text-[#b42318]">🔴 The risk check says STOP</p>
@@ -555,9 +586,39 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
                </ul>
                <p className="mt-1 text-md-b3 text-[#b42318]">The team is told if you fund it anyway.</p>
             </div>
-            <button type="button" onClick={() => setRiskOk(true)} className={primaryButton}>
-               I checked the red lines, fund anyway
-            </button>
+            {stopGate === 'checking' ? (
+               <p className="rounded-[16px] bg-[#faf8fc] px-md-3 py-2.5 text-md-b3 text-md-neutral-1500">Checking what a STOP needs…</p>
+            ) : stopGate === 'error' ? (
+               <>
+                  <p className="rounded-[16px] bg-[#fff1f1] px-md-3 py-2.5 text-md-b3 text-[#b42318]">Couldn’t check what a STOP needs.</p>
+                  <button type="button" onClick={checkStopGate} className={primaryButton}>
+                     Try again
+                  </button>
+               </>
+            ) : stopGate.gate ? (
+               <>
+                  <label className="block text-md-b2 font-semibold text-md-heading" htmlFor="stop-override-reason">
+                     Why fund it anyway?
+                  </label>
+                  <textarea
+                     id="stop-override-reason"
+                     value={stopReason}
+                     onChange={(e) => setStopReason(e.target.value)}
+                     rows={3}
+                     placeholder="e.g. Checked the shared address on the call: it is her sister, who has repaid"
+                     className={fieldClass}
+                  />
+                  {stopError ? <p className="rounded-[16px] bg-[#fff1f1] px-md-3 py-2.5 text-md-b3 text-[#b42318]">{stopError}</p> : null}
+                  <button type="button" onClick={submitStopOverride} disabled={stopBusy || stopReason.trim().length < 10} className={primaryButton}>
+                     {stopBusy ? 'Saving…' : 'Override STOP'}
+                  </button>
+                  <p className="text-center text-md-b3 text-md-neutral-1200">Your reason is saved on the loan and sent to the team.</p>
+               </>
+            ) : (
+               <button type="button" onClick={() => setRiskOk(true)} className={primaryButton}>
+                  I checked the red lines, fund anyway
+               </button>
+            )}
          </div>
       ) : null;
    const capGate: ReactNode =
@@ -698,6 +759,9 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
             {linkGate ?? riskGate ?? capGate ?? (
             <>
             {capOverrideNote}
+            {risk && risk !== 'checking' && risk !== 'error' && risk.verdict === 'stop' && stopOverride ? (
+               <p className="rounded-[16px] bg-[#fff1f1] px-md-3 py-2.5 text-md-b3 text-[#b42318]">STOP overridden: {stopOverride.reason}</p>
+            ) : null}
             {/* Indonesia: the vault's USDC is bridged to BNB Chain and sent to the borrower's Walt. */}
             {isIndo ? (
                <div className="space-y-md-2">

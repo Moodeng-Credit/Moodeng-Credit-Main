@@ -47,6 +47,15 @@ export const isRequestPastItsDueDay = (loan: Partial<Pick<Loan, 'dueDate' | 'due
 export const SILENT_TEAM_HOLD = 'team_hidden';
 
 /**
+ * on_hold_reason for a request whose risk check said STOP (switch risk_stop_gate): hidden from lenders, shown
+ * to the funding team so they can write why and fund it, and silent for its borrower like SILENT_TEAM_HOLD.
+ */
+export const RISK_STOP_HOLD = 'risk_stop';
+
+/** Holds the borrower is never told about: they see a normal request. */
+export const isSilentHold = (reason?: string | null) => reason === SILENT_TEAM_HOLD || reason === RISK_STOP_HOLD;
+
+/**
  * Shown on the request board: not expired, not on hold, and its due day not yet over. A request on
  * hold (the borrower missed their video call) or past its due day is hidden from everyone but its
  * borrower, who can still see it (and delete it to post a new one).
@@ -59,8 +68,9 @@ export const isRequestBoardLoanVisible = (
 ) => {
    if (isExpiredUnfundedRequest(loan, now)) return false;
    if (Boolean(viewerUserId) && loan.borrowerUser === viewerUserId) return true;
-   // Over the borrower's cap: hidden from lenders, but the team sees it so they can Override and fund.
-   const heldForTeam = viewerIsFundingAdmin && loan.onHoldReason === 'over_cap';
+   // Over the borrower's cap, or a risk-check STOP: hidden from lenders, but the team sees it so they can
+   // Override and fund.
+   const heldForTeam = viewerIsFundingAdmin && (loan.onHoldReason === 'over_cap' || loan.onHoldReason === RISK_STOP_HOLD);
    return (!loan.onHoldSince || heldForTeam) && !isRequestPastItsDueDay(loan, now);
 };
 
