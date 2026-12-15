@@ -30,8 +30,10 @@
 --    medical_paper (the prescription / hospital bill read) for Emma's list.
 -- 3b) pay_landings 'unclear' was never asked. Now asked too when the newest payday is 3–60 days ago and no history
 --    covers payday to payday + 3 (app_private.pay_lands_from), with the dates in the hint ("from 30 Nov to today");
---    "I'm paid in cash" works on it. A history sent that stops before payday + 3 = old_history. Once one covers those
---    days the row is no longer asked, the same day (no wait for the pay landing to be worked out again).
+--    "I'm paid in cash" works on it. A history sent that stops before payday + 3 = old_history. A new history waits
+--    ("being read") until kyc-cross-check works the landing out again (seconds after the read), then the row goes or
+--    turns not_landed the same day. A payslip paid to bank A with only bank B histories (payLanding.ts 'unclear') is
+--    asked even though B covers the days.
 --
 -- SECURITY DEFINER, search_path ''. Safe to run twice. Functions replaced from their newest bodies: papers_check
 -- (20261215230000), paper_states (20261215240000), papers_reason_is_bill (20261215220000), screening_papers_for_team
@@ -189,6 +191,8 @@ begin
     end if;
   end loop;
   if v_days[1] is null then return false; end if;
+  -- The newest payslip at most 75 days old (incomeDocs.ts old_document): an old month is not this month's pay.
+  if v_end[1] is null or v_end[1] < (now() at time zone 'Asia/Manila')::date - 75 then return false; end if;
   v_used := array[1];
   v_total := v_days[1];
   for i in 2 .. n loop
@@ -272,6 +276,10 @@ revoke all on function app_private.paper_link_state(uuid, text) from public, ano
 -- pay_landings 'unclear' (no history covers a payday, or only another bank's) was never asked. Ask "where your pay
 -- arrives" when the newest payslip's payday (payLanding.ts: the printed pay date, else the period end) is 3 to 60 days
 -- ago (Manila) and no history we hold covers payday to payday + 3. An older payday (one row is from April) is not asked.
+-- Only histories the pay landing has already looked at count (created before pay_landings.checked_at): a new one is
+-- "being read" until kyc-cross-check works the landing out again, so a covering history without the pay never frees
+-- the request in between. When the payslip names the bank it is paid to and only other banks' histories cover payday
+-- (payLanding.ts says so in detail: "The payslip says it is paid to …"), the coverage does not count: asked.
 -- Returns that payday, else null. Read-only; never throws.
 create or replace function app_private.pay_lands_from(p_user uuid)
 returns date
@@ -282,21 +290,28 @@ set search_path = ''
 as $$
 declare
   v_day date;
+  v_checked timestamptz;
+  v_other_bank boolean;
   v_today date := (now() at time zone 'Asia/Manila')::date;
 begin
-  select l.payday into v_day from public.pay_landings l where l.user_id = p_user and l.status = 'unclear';
+  select l.payday, l.checked_at, coalesce(l.detail, '') like 'The payslip says it is paid to %'
+    into v_day, v_checked, v_other_bank
+  from public.pay_landings l where l.user_id = p_user and l.status = 'unclear';
   if v_day is null or v_day > v_today - 3 or v_day < v_today - 60 then return null; end if;
+  if v_other_bank then return v_day; end if;
   if exists (select 1 from public.income_documents d
              where d.user_id = p_user and d.status = 'done' and d.doc_type in ('gcash_history', 'maya_history', 'bank_statement')
-               and coalesce(d.decision, '') <> 'declined'
+               and coalesce(d.decision, '') <> 'declined' and d.created_at <= v_checked
                and app_private.evidence_try_date(d.extracted->>'period_start') <= v_day
                and app_private.evidence_try_date(d.extracted->>'period_end') >= v_day + 3)
      or exists (select 1 from public.document_scans d
                 where d.user_id = p_user and coalesce(d.doc_type, d.extracted->>'doc_type') in ('gcash_history', 'maya_history', 'bank_statement')
+                  and d.created_at <= v_checked
                   and app_private.evidence_try_date(d.extracted->>'period_start') <= v_day
                   and app_private.evidence_try_date(d.extracted->>'period_end') >= v_day + 3)
      or exists (select 1 from public.borrower_statements b
-                where b.user_id = p_user and b.date_from <= v_day and b.date_to >= v_day + 3) then
+                where b.user_id = p_user and coalesce(b.submitted_at, b.created_at) <= v_checked
+                  and b.date_from <= v_day and b.date_to >= v_day + 3) then
     return null;
   end if;
   return v_day;

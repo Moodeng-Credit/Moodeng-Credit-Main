@@ -265,6 +265,7 @@ export const payLandingOf = (payslips: SalaryDoc[], histories: SalaryDoc[]): Lan
          detail: `Payslip net ${peso(net)} (payday ${missed.payday}) is not in ${missed.history.institution ?? 'their history'} around payday. Maybe paid in cash or into another account: ask where it arrives.`
       };
    }
+   // The words "The payslip says it is paid to" are read by app_private.pay_lands_from (20261215250000): keep them.
    if (otherBank)
       return {
          ...base,

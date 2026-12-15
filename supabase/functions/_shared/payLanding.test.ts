@@ -414,6 +414,8 @@ Deno.test('a payslip paid to bank A with only a bank B history: unclear, never n
    const r = payLandingOf(s, gcash);
    assertEquals(r.status, 'unclear');
    assert(/paid to BDO/.test(r.detail) && /GCash/.test(r.detail), r.detail);
+   // app_private.pay_lands_from reads these words to ask for the BDO history: keep them
+   assert(r.detail.startsWith('The payslip says it is paid to '), r.detail);
    // a BDO history that covers payday and does not hold it: not landed
    const bdo = historiesOf([doc(hist('2026-11-01', '2026-12-12', [['2026-12-01', 500]], 'BDO Unibank'), 'b')]);
    assertEquals(payLandingOf(s, bdo).status, 'not_landed');

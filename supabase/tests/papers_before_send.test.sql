@@ -368,6 +368,11 @@ update public.document_scans set extracted = jsonb_build_object('doc_type', 'pay
   jsonb_build_object('period_start', '2026-12-01', 'period_end', '2026-12-15', 'net_pay', 9000, 'employer', 'Sample Foods'),
   jsonb_build_object('period_start', '2026-11-16', 'period_end', '2026-11-30', 'net_pay', 9000, 'employer', 'Sample Foods')));
 select pg_temp.check('two halves in one file: a month', pg_temp.states(1) = 'papers_history:done,papers_payslips:done');
+update public.document_scans set extracted = pg_temp.slip(current_date - 110, current_date - 80);
+select pg_temp.check('a whole month ending 80 days ago (too old): not this month’s pay', pg_temp.states(1) like 'papers_history:done,papers_payslips:%'
+  and pg_temp.states(1) <> 'papers_history:done,papers_payslips:done', pg_temp.states(1));
+update public.document_scans set extracted = pg_temp.slip(current_date - 70, current_date - 41);
+select pg_temp.check('...ending 41 days ago: still counts', pg_temp.states(1) = 'papers_history:done,papers_payslips:done', pg_temp.states(1));
 delete from public.document_scans;
 delete from public.proof_requests where id = :'l';
 select pg_temp.link(1, 'submitted', null, array['work'], array['work']) as l \gset
@@ -564,19 +569,33 @@ update public.income_documents set status = 'done', doc_type = 'gcash_history',
   extracted = jsonb_build_object('period_start', pg_temp.manila(30), 'period_end', pg_temp.manila(9)) where id = :'l';
 update public.pay_landings set checked_at = now() + interval '1 second';
 select pg_temp.check('a history that stops 1 day after payday: old_history', pg_temp.states(1) like '%papers_pay_lands:not_enough:old_history', pg_temp.states(1));
--- The right dates: no longer asked the same day, before the pay landing is worked out again.
+-- The right dates: being read until the pay landing is worked out again (never free in between), then gone.
 update public.pay_landings set checked_at = now() - interval '1 hour';
-update public.income_documents set extracted = jsonb_build_object('period_start', pg_temp.manila(30), 'period_end', pg_temp.manila(0)) where id = :'l';
-select pg_temp.check('the right dates sent: no longer asked at once', pg_temp.states(1) = 'papers_history:done,papers_payslips:done', pg_temp.states(1));
+update public.income_documents set extracted = jsonb_build_object('period_start', pg_temp.manila(30), 'period_end', pg_temp.manila(0)),
+  created_at = now() - interval '1 minute' where id = :'l';
+select pg_temp.check('the right dates sent, landing not worked out again yet: being read, not free', pg_temp.states(1) like '%papers_pay_lands:reading', pg_temp.states(1));
+select pg_temp.ask_loan(pg_temp.u(1), 'food', 304) as held \gset
+select pg_temp.check('...a request then waits (not let out on a history that may not hold the pay)', :'held' <> 'free', :'held');
+delete from public.proof_requests; delete from public.loans;
+update public.pay_landings set checked_at = now();
+select pg_temp.check('...worked out again, still unclear (no pay to see by +3): no longer asked, the same day', pg_temp.states(1) = 'papers_history:done,papers_payslips:done', pg_temp.states(1));
+update public.pay_landings set status = 'not_landed';
+select pg_temp.check('...worked out again as not landed: asked as before', pg_temp.states(1) like '%papers_pay_lands:not_enough:wrong_paper', pg_temp.states(1));
+update public.pay_landings set status = 'unclear';
 delete from public.income_documents where id = :'l';
-insert into public.document_scans (user_id, origin, doc_type, extracted) values (pg_temp.u(1), 'statement', 'bank_statement',
-  jsonb_build_object('period_start', pg_temp.manila(20), 'period_end', pg_temp.manila(5)));
+insert into public.document_scans (user_id, origin, doc_type, extracted, created_at) values (pg_temp.u(1), 'statement', 'bank_statement',
+  jsonb_build_object('period_start', pg_temp.manila(20), 'period_end', pg_temp.manila(5)), now() - interval '1 hour');
 select pg_temp.check('a statement-step read covering payday to payday + 3: not asked', pg_temp.states(1) = 'papers_history:done,papers_payslips:done');
 delete from public.document_scans;
-insert into public.borrower_statements (user_id, status, days_covered, submitted_at, date_from, date_to) values (pg_temp.u(1), 'partial', 10, now(), pg_temp.manila(15), pg_temp.manila(6));
+insert into public.borrower_statements (user_id, status, days_covered, submitted_at, date_from, date_to) values (pg_temp.u(1), 'partial', 10, now() - interval '1 hour', pg_temp.manila(15), pg_temp.manila(6));
 select pg_temp.check('a finished statement covering those days: not asked', pg_temp.states(1) = 'papers_history:done,papers_payslips:done');
 delete from public.borrower_statements;
-update public.pay_landings set status = 'no_history';
+-- Bank A payslip, only a bank B history covers payday (payLanding.ts says unclear): asked, not let through.
+select pg_temp.history(1, pg_temp.manila(30), pg_temp.manila(1), '2 hours') as ignored \gset
+select pg_temp.check('a covering history without the bank named: not asked', pg_temp.states(1) = 'papers_history:done,papers_payslips:done');
+update public.pay_landings set detail = 'The payslip says it is paid to BDO; the history around payday is GCash. Ask for their BDO history.';
+select pg_temp.check('payslip paid to BDO, only a GCash history covers payday: asked', pg_temp.states(1) like '%papers_pay_lands:missing', pg_temp.states(1));
+update public.pay_landings set status = 'no_history', detail = null;
 select pg_temp.as_user(1);
 select pg_temp.check('other statuses are not asked, and "paid in cash" saves nothing',
   pg_temp.states(1) = 'papers_history:done,papers_payslips:done' and public.say_paid_in_cash()->>'reason' = 'not_needed'
