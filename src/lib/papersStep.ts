@@ -181,8 +181,13 @@ const FIL_TEXT: Record<string, string> = {
 // "…from 30 Nov to today" carries the payday, so it is matched by its words, not looked up.
 // FIL: native check
 const PAY_FROM = /^The history of the account your pay goes into, from (\d{1,2} [A-Z][a-z]{2}) to today$/;
+// The account they named on the "How do you get paid?" card: "The history of your BPI, from 30 Nov to today".
+// FIL: native check
+const YOUR_PAY_FROM = /^The history of your (.{2,40}), from (\d{1,2} [A-Z][a-z]{2}) to today$/;
 export const paperText = (text: string, lang: PapersLanguage): string => {
    if (lang !== 'fil') return text;
+   const yours = YOUR_PAY_FROM.exec(text);
+   if (yours) return `History ng ${yours[1]} mo, mula ${yours[2]} hanggang ngayon`;
    const from = PAY_FROM.exec(text);
    if (from) return `History ng account kung saan pumapasok ang sahod mo, mula ${from[1]} hanggang ngayon`;
    return FIL_TEXT[text] ?? text;

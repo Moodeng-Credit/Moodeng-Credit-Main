@@ -1,0 +1,483 @@
+import { type ChangeEvent, type ReactNode, useEffect, useState } from 'react';
+
+import { Loader2, Upload } from 'lucide-react';
+import posthog from 'posthog-js';
+
+import { chip, ChoiceChips, Label, Peso } from '@/components/aboutYou/moneyParts';
+
+import { ACCEPT } from '@/app/documents/incomeDocUpload';
+import { useLocalization } from '@/i18n/LocalizationProvider';
+import { sendPaper } from '@/lib/papersApi';
+import { dayMonthOf } from '@/lib/papersStep';
+import { MAX_PESOS } from '@/lib/payAnswers';
+import {
+   accountName,
+   amountFromMonth,
+   daysWanted,
+   isAccountName,
+   isPayerName,
+   PAY_BANKS,
+   PAY_WHEN,
+   PAY_WHERE,
+   PAY_WHO,
+   type PayRoute,
+   payRouteAsksFrom,
+   type PayRouteState,
+   payRouteState,
+   type PayWhen,
+   type PayWhere,
+   type PayWho,
+   savePayRoute,
+   tapPayday,
+   validPayRoute
+} from '@/lib/payRoute';
+import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
+
+// English and Filipino only (Philippines only); other languages read the English.
+// FIL: NEEDS A NATIVE SPEAKER CHECK.
+const COPY = {
+   en: {
+      title: 'How do you get paid?',
+      steps: ['Where it arrives', 'Day and amount', 'Who sends it'],
+      where: 'Where does your pay arrive?',
+      whereHint: 'The first place it lands.',
+      places: { gcash: 'GCash', maya: 'Maya', bank: 'Bank', cash: 'Cash' },
+      bank: 'Which bank?',
+      otherBank: 'Another one',
+      bankName: 'Name of the bank or app',
+      bankBad: 'Type its real name.',
+      when: 'How often?',
+      often: { once: 'Once a month', twice: 'Twice a month', weekly: 'Every week', changes: 'It changes' },
+      day: 'What day?',
+      days: 'Tap your 2 paydays',
+      lastDay: 'Last day',
+      amount: 'How much each time?',
+      amountMonth: 'How much in a normal month?',
+      amountHint: 'What you actually receive.',
+      who: 'Who sends it?',
+      whoCash: 'Who pays you?',
+      people: { employer: 'My employer', customers: 'My customers', family: 'My family' },
+      name: 'Name of the company or person',
+      nameHint: 'As it shows in your history or payslip.',
+      nameBad: 'Type the real name. “Okay” or “my company” won’t work.',
+      next: 'Continue',
+      back: 'Back',
+      error: 'Couldn’t save. Try again.',
+      show: (account: string) => `Show us your ${account}`,
+      showSub: (day: string) => `From ${day} to today, with your pay on it.`,
+      showHint: 'Screenshots or a PDF. The dates must show.',
+      upload: 'Add photos or PDF',
+      sending: 'Sending…',
+      later: 'I’ll send it later',
+      tooMany: 'Too many sends today. Try again tomorrow.',
+      tooBig: 'That file is too big. Send one under 10 MB.',
+      failed: 'That didn’t send. Try again.'
+   },
+   fil: {
+      title: 'Paano ka sinasahuran?',
+      steps: ['Saan pumapasok', 'Araw at halaga', 'Sino ang nagpapadala'],
+      where: 'Saan pumapasok ang sahod mo?',
+      whereHint: 'Kung saan ito unang dumarating.',
+      places: { gcash: 'GCash', maya: 'Maya', bank: 'Bangko', cash: 'Cash' },
+      bank: 'Anong bangko?',
+      otherBank: 'Iba pa',
+      bankName: 'Pangalan ng bangko o app',
+      bankBad: 'I-type ang totoong pangalan nito.',
+      when: 'Gaano kadalas?',
+      often: { once: 'Isang beses sa buwan', twice: 'Dalawang beses sa buwan', weekly: 'Linggo-linggo', changes: 'Paiba-iba' },
+      day: 'Anong araw?',
+      days: 'I-tap ang 2 araw ng sahod mo',
+      lastDay: 'Huling araw',
+      amount: 'Magkano kada sahod?',
+      amountMonth: 'Magkano sa karaniwang buwan?',
+      amountHint: 'Ang talagang natatanggap mo.',
+      who: 'Sino ang nagpapadala?',
+      whoCash: 'Sino ang nagbabayad sa’yo?',
+      people: { employer: 'Amo o kumpanya', customers: 'Mga customer', family: 'Pamilya' },
+      name: 'Pangalan ng kumpanya o tao',
+      nameHint: 'Kung ano ang nakasulat sa history o payslip mo.',
+      nameBad: 'I-type ang totoong pangalan. Hindi puwede ang “okay” o “kumpanya ko”.',
+      next: 'Tuloy',
+      back: 'Bumalik',
+      error: 'Hindi na-save. Subukan ulit.',
+      show: (account: string) => `Ipakita ang ${account} mo`,
+      showSub: (day: string) => `Mula ${day} hanggang ngayon, kita ang sahod mo.`,
+      showHint: 'Screenshots o PDF. Dapat kita ang mga petsa.',
+      upload: 'Mag-add ng photos o PDF',
+      sending: 'Sine-send…',
+      later: 'Mamaya ko na i-send',
+      tooMany: 'Marami ka nang na-send ngayon. Subukan ulit bukas.',
+      tooBig: 'Masyadong malaki ang file. Mag-send ng below 10 MB.',
+      failed: 'Hindi na-send. Subukan ulit.'
+   }
+};
+type Copy = (typeof COPY)['en'];
+
+const track = (action: string, extra?: Record<string, unknown>) => {
+   try {
+      posthog.capture('pay_route_step', { action, ...extra });
+   } catch {
+      // Analytics must never block the step.
+   }
+};
+
+/** Should the card show for this signed-in borrower? (switch pay_route_card, default off; once per person.) null = not known yet. */
+export function usePayRouteCard(enabled: boolean): { show: boolean | null; done: () => void } {
+   const [show, setShow] = useState<boolean | null>(null);
+   useEffect(() => {
+      if (!enabled) return;
+      let live = true;
+      void payRouteState().then((s) => {
+         if (live) setShow(s.show);
+      });
+      return () => {
+         live = false;
+      };
+   }, [enabled]);
+   return { show: enabled ? show : false, done: () => setShow(false) };
+}
+
+const DAYS = Array.from({ length: 30 }, (_, i) => i + 1);
+const OTHER = 'other';
+
+/** A typed name: plain text, 16px so a phone does not zoom in. */
+function NameBox({
+   label,
+   hint,
+   value,
+   onChange,
+   bad,
+   testId,
+   maxLength
+}: {
+   label: string;
+   hint?: string;
+   value: string;
+   onChange: (v: string) => void;
+   bad?: string | null;
+   testId: string;
+   maxLength: number;
+}) {
+   return (
+      <label className="flex flex-col gap-2" data-testid={testId}>
+         <Label hint={hint} text={label} />
+         <input
+            aria-invalid={Boolean(bad)}
+            autoCapitalize="words"
+            autoComplete="off"
+            className={`min-h-[52px] w-full rounded-[14px] border-2 bg-white px-4 text-[18px] font-bold text-[#3b2f4a] outline-none focus:border-[#7661f9] dark:bg-[#1b1526] dark:text-[#f5f0ff] ${
+               bad ? 'border-[#c2410c]' : 'border-[#e2dcee] dark:border-[#3a2d4f]'
+            }`}
+            enterKeyHint="done"
+            maxLength={maxLength}
+            onChange={(e) => onChange(e.target.value)}
+            onFocus={(event) => {
+               const el = event.currentTarget;
+               setTimeout(() => el.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 300);
+            }}
+            type="text"
+            value={value}
+         />
+         {bad ? <span className="text-[13px] font-semibold text-[#c2410c]">{bad}</span> : null}
+      </label>
+   );
+}
+
+/**
+ * "How do you get paid?" — three short screens over the loan request form, once per person: where the pay arrives;
+ * which day and how much; who sends it. Saved, then the server looks in the histories it holds: when none shows that
+ * account on their payday, one more screen asks for it. "I'll send it later" goes on to the form, where the papers
+ * step still asks. A failed save shows one retry, then lets them go on (the card comes back next time).
+ */
+export default function PayRouteStep({
+   onDone,
+   preview
+}: {
+   onDone: () => void;
+   /** Dev preview: no calls. `from` = open on the last screen for this payday. */
+   preview?: { state: PayRouteState; from: string | null; lang: 'en' | 'fil' };
+}) {
+   const { locale } = useLocalization();
+   const copy: Copy = (preview?.lang ?? locale) === 'fil' ? COPY.fil : COPY.en;
+   const [step, setStep] = useState(0);
+   const [known, setKnown] = useState<PayRouteState | null>(preview?.state ?? null);
+   const [where, setWhere] = useState<PayWhere | null>(null);
+   const [bank, setBank] = useState<string | null>(null);
+   const [bankText, setBankText] = useState('');
+   const [when, setWhen] = useState<PayWhen | null>(null);
+   const [days, setDays] = useState<number[]>([]);
+   /** null = not touched: what they said lands in a month is filled in. */
+   const [typed, setTyped] = useState<string | null>(null);
+   const [who, setWho] = useState<PayWho | null>(null);
+   const [from, setFrom] = useState('');
+   const [tried, setTried] = useState(false);
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState('');
+   const [failedOnce, setFailedOnce] = useState(false);
+   const [askFrom, setAskFrom] = useState<string | null>(preview?.from ?? null);
+
+   useEffect(() => {
+      track('shown');
+      // Asked again here: the "Your pay" card may have been answered a moment ago.
+      if (!preview) void payRouteState().then(setKnown);
+      // Once per showing.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
+
+   const want = daysWanted(when);
+   const amountText = typed ?? amountFromMonth(known?.net ?? null, when);
+   const amount = amountText === '' ? 0 : Math.min(Number(amountText), MAX_PESOS);
+   const account = where === 'bank' ? (bank === OTHER ? bankText.trim() : bank) : null;
+   const bankBad = where === 'bank' && bank === OTHER && !isAccountName(bankText);
+   const nameBad = who != null && who !== 'customers' && !isPayerName(from);
+   const ready = [
+      where != null && (where !== 'bank' || (bank != null && (bank !== OTHER || bankText.trim().length > 0))),
+      when != null && days.length === want && amount > 0,
+      who != null && (who === 'customers' || from.trim().length > 0)
+   ][step];
+
+   const pickWhen = (w: PayWhen) => {
+      setWhen(w);
+      const n = daysWanted(w);
+      // The payday they gave before, when it fits; else they tap it.
+      setDays((now) => (now.length === n ? now : known && known.days.length === n ? known.days : []));
+   };
+   const tapDay = (d: number) => setDays((now) => tapPayday(now, d, want));
+
+   const go = (to: number) => {
+      setTried(false);
+      setError('');
+      setStep(to);
+   };
+
+   const finish = async () => {
+      if (!ready || busy) return;
+      if ((step === 0 && bankBad) || (step === 2 && nameBad)) {
+         setTried(true);
+         track('name_refused', { step });
+         return;
+      }
+      if (step < 2) return go(step + 1);
+      const route: Partial<PayRoute> = {
+         where: where ?? undefined,
+         account,
+         when: when ?? undefined,
+         days,
+         amount,
+         who: who ?? undefined,
+         from: who === 'customers' ? null : from.trim().replace(/\s+/g, ' ')
+      };
+      if (!validPayRoute(route)) return setError(copy.error);
+      setBusy(true);
+      const ok = preview ? true : await savePayRoute(route);
+      if (!ok) {
+         setBusy(false);
+         if (failedOnce) return onDone();
+         setFailedOnce(true);
+         setError(copy.error);
+         track('save_failed');
+         return;
+      }
+      // Never the name, the amount or the bank they typed.
+      track('answered', { where: route.where, when: route.when, who: route.who });
+      const day = preview ? '2026-11-30' : route.where === 'cash' ? null : await payRouteAsksFrom();
+      setBusy(false);
+      if (!day || route.where === 'cash') return onDone();
+      track('history_asked');
+      setAskFrom(day);
+   };
+
+   const send = async (event: ChangeEvent<HTMLInputElement>) => {
+      const files = Array.from(event.target.files ?? []);
+      event.target.value = '';
+      if (!files.length || preview) return;
+      setBusy(true);
+      setError('');
+      const result = await sendPaper('papers_pay_lands', files);
+      setBusy(false);
+      if (result.ok) {
+         track('history_sent', { files: files.length });
+         return onDone();
+      }
+      setError(
+         result.error === 'too_many' || result.error === 'limit' ? copy.tooMany : result.error === 'too_big' ? copy.tooBig : copy.failed
+      );
+   };
+
+   const shell = (children: ReactNode, at: number | 'show') => (
+      <div className="fixed inset-0 z-[1000] overflow-y-auto bg-dv2-page" data-step={at} data-testid="pay-route-step">
+         <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-16 pt-4">
+            <div className="flex flex-col gap-5 overflow-hidden rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">{children}</div>
+         </div>
+      </div>
+   );
+
+   if (askFrom) {
+      const name = accountName({ where: where ?? 'gcash', account }) ?? 'GCash';
+      return shell(
+         <>
+            <ConnectHero image={CONNECT_HIPPOS.cashout} subtitle={copy.showSub(dayMonthOf(askFrom))} title={copy.show(name)} />
+            <p className="text-center text-[15px] font-semibold text-[#7b6b8c] dark:text-[#b9abcc]">{copy.showHint}</p>
+            {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{error}</p> : null}
+            <label
+               className={`flex min-h-[54px] items-center justify-center gap-2 rounded-[16px] bg-[#6b55f7] px-5 text-[17px] font-bold text-white shadow-[0_4px_0_#4a35c9] focus-within:ring-2 focus-within:ring-[#b9aef9] active:translate-y-[4px] active:shadow-none ${
+                  busy ? 'pointer-events-none opacity-70' : 'cursor-pointer'
+               }`}
+            >
+               {busy ? <Loader2 aria-hidden="true" className="animate-spin" size={18} /> : <Upload aria-hidden="true" size={18} />}
+               {busy ? copy.sending : copy.upload}
+               <input
+                  accept={ACCEPT}
+                  className="sr-only"
+                  data-testid="pay-route-file"
+                  disabled={busy}
+                  multiple
+                  onChange={(e) => void send(e)}
+                  type="file"
+               />
+            </label>
+            <button
+               className="min-h-[44px] text-center text-[14px] font-bold text-[#7b6b8c] disabled:opacity-40 dark:text-[#b9abcc]"
+               disabled={busy}
+               onClick={() => {
+                  track('history_later');
+                  onDone();
+               }}
+               type="button"
+            >
+               {copy.later}
+            </button>
+         </>,
+         'show'
+      );
+   }
+
+   return shell(
+      <>
+         <ConnectHero image={CONNECT_HIPPOS.cashout} subtitle={`${step + 1}/3 · ${copy.steps[step]}`} title={copy.title} />
+
+         {step === 0 ? (
+            <>
+               <ChoiceChips
+                  hint={copy.whereHint}
+                  label={copy.where}
+                  onPick={(w) => {
+                     setWhere(w);
+                     setTried(false);
+                  }}
+                  options={PAY_WHERE.map((id) => ({ id, text: copy.places[id] }))}
+                  testId="pay-route-where"
+                  value={where}
+               />
+               {where === 'bank' ? (
+                  <ChoiceChips
+                     label={copy.bank}
+                     onPick={setBank}
+                     options={[...PAY_BANKS.map((b) => ({ id: b as string, text: b })), { id: OTHER, text: copy.otherBank }]}
+                     testId="pay-route-bank"
+                     value={bank}
+                  />
+               ) : null}
+               {where === 'bank' && bank === OTHER ? (
+                  <NameBox
+                     bad={tried && bankBad ? copy.bankBad : null}
+                     label={copy.bankName}
+                     maxLength={40}
+                     onChange={setBankText}
+                     testId="pay-route-bank-name"
+                     value={bankText}
+                  />
+               ) : null}
+            </>
+         ) : null}
+
+         {step === 1 ? (
+            <>
+               <ChoiceChips
+                  label={copy.when}
+                  onPick={pickWhen}
+                  options={PAY_WHEN.map((id) => ({ id, text: copy.often[id] }))}
+                  testId="pay-route-when"
+                  value={when}
+               />
+               {want > 0 ? (
+                  <div className="flex flex-col gap-2" data-testid="pay-route-days">
+                     <Label text={want === 2 ? copy.days : copy.day} />
+                     <div className="grid grid-cols-7 gap-1.5">
+                        {DAYS.map((d) => (
+                           <button
+                              aria-pressed={days.includes(d)}
+                              className={`${chip(days.includes(d))} !min-h-[42px] !px-0`}
+                              key={d}
+                              onClick={() => tapDay(d)}
+                              type="button"
+                           >
+                              {d}
+                           </button>
+                        ))}
+                        <button
+                           aria-pressed={days.includes(31)}
+                           className={`col-span-5 ${chip(days.includes(31))} !min-h-[42px] !px-1`}
+                           onClick={() => tapDay(31)}
+                           type="button"
+                        >
+                           {copy.lastDay}
+                        </button>
+                     </div>
+                  </div>
+               ) : null}
+               {when ? (
+                  <Peso
+                     hint={copy.amountHint}
+                     label={when === 'changes' ? copy.amountMonth : copy.amount}
+                     onChange={setTyped}
+                     testId="pay-route-amount"
+                     value={amountText}
+                  />
+               ) : null}
+            </>
+         ) : null}
+
+         {step === 2 ? (
+            <>
+               <ChoiceChips
+                  label={where === 'cash' ? copy.whoCash : copy.who}
+                  onPick={(w) => {
+                     setWho(w);
+                     setTried(false);
+                  }}
+                  options={PAY_WHO.map((id) => ({ id, text: copy.people[id] }))}
+                  testId="pay-route-who"
+                  value={who}
+               />
+               {who === 'employer' || who === 'family' ? (
+                  <NameBox
+                     bad={tried && nameBad ? copy.nameBad : null}
+                     hint={where === 'cash' ? undefined : copy.nameHint}
+                     label={copy.name}
+                     maxLength={60}
+                     onChange={(v) => {
+                        setFrom(v);
+                        setTried(false);
+                     }}
+                     testId="pay-route-name"
+                     value={from}
+                  />
+               ) : null}
+            </>
+         ) : null}
+
+         {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{error}</p> : null}
+
+         <PrimaryButton disabled={!ready || busy} onClick={() => void finish()}>
+            {busy ? <Loader2 className="mx-auto size-5 animate-spin" /> : copy.next}
+         </PrimaryButton>
+         {step > 0 ? (
+            <button className="-mt-2 text-center text-[14px] font-bold text-[#7b6b8c]" onClick={() => go(step - 1)} type="button">
+               {copy.back}
+            </button>
+         ) : null}
+      </>,
+      step
+   );
+}

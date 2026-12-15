@@ -129,6 +129,7 @@ Deno.test('a saved answer is read back; anything else is nothing', () => {
 Deno.test('the team’s words', () => {
    assertEquals(payRouteSaid(said({ when: 'twice', days: [15, 31], where: 'bank', account: 'BPI' })), '₱18,000 on the 15th and the last day, from Sample Trading Corp, into BPI');
    assertEquals(payRouteSaid(said({ who: 'customers', from: null, when: 'changes', days: [] })), '₱18,000 a month, days change, from customers, into GCash');
+   assertEquals(payRouteSaid(said({ days: [1], who: 'family', from: 'Ana Cruz' })), '₱18,000 on the 1st, from Ana Cruz (family), into GCash');
    assertEquals(payRouteLine(said(), null), '💰 Pay: ₱18,000 on the 30th, from Sample Trading Corp, into GCash\n❔ Not checked against a history yet.');
 });
 

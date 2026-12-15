@@ -1,5 +1,6 @@
 import type { IncomePicture } from '@/app/admin/scorecard/incomePicture';
 import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
+import { type PayRouteView, payRouteViewOf } from '@/app/admin/scorecard/payRouteView';
 import { type PayAnswers, payAnswersFrom } from '@/lib/payAnswers';
 
 // The scorecard's household line (Jimmy 2026-12-14): how many people live on this person's money, what their basics
@@ -41,6 +42,10 @@ export type HouseholdUser = {
    pay_answers?: unknown;
    /** "Your money now" or sign-up answers (admin_user_dossier user.loan_checkin): rent, bills, debts. */
    loan_checkin?: unknown;
+   /** The "How do you get paid?" card and the check of it (payRouteView.ts). */
+   pay_route?: unknown;
+   pay_route_at?: string | null;
+   pay_route_check?: unknown;
 };
 
 /** Rent, water and electricity, and debts paid each month, as they said. null = never asked (never zero). */
@@ -119,10 +124,12 @@ export type HouseholdBudget = {
    others: number | null;
    /** Them plus kids plus others; null until both are answered. */
    people: number | null;
-   /** Pay after deductions for a month: from the payslip (a half-month payslip counts twice), else what they said they receive; null = neither. */
+   /** Pay after deductions for a month: from the payslip (a half-month payslip counts twice), else the pay seen arriving in their own history, else what they said they receive; null = none. */
    payMonth: number | null;
    /** Where payMonth comes from. */
-   payFrom: 'payslip' | 'said' | null;
+   payFrom: 'payslip' | 'seen' | 'said' | null;
+   /** "How do you get paid?": what they said and what their history shows; null = not answered. */
+   route: PayRouteView | null;
    /** The "Your pay" card, as they answered it; null = not answered. */
    pay: PayAnswers | null;
    /** Money sent to family plus paluwagan, a month, as they said; 0 when none or not answered. */
@@ -204,8 +211,10 @@ export function buildHouseholdBudget(input: {
    const perMonth = slip ? slipsPerMonth(slip.periodDays) : null;
    const slipMonth = slip && php && perMonth != null && slip.net > 0 ? round(slip.net * perMonth) : null;
    const pay = payAnswersFrom(input.user?.pay_answers);
-   const payMonth = slipMonth ?? pay?.net ?? null;
-   const payFrom = slipMonth != null ? 'payslip' : pay ? 'said' : null;
+   const route = payRouteViewOf(input.user);
+   const seenMonth = route?.seenMonth ?? null;
+   const payMonth = slipMonth ?? seenMonth ?? pay?.net ?? route?.saidMonth ?? null;
+   const payFrom = slipMonth != null ? 'payslip' : seenMonth != null ? 'seen' : payMonth != null ? 'said' : null;
    if (people == null && payMonth == null && kids == null) return null;
 
    const sendsPhp = pay ? pay.remit + pay.paluwagan : 0;
@@ -242,6 +251,7 @@ export function buildHouseholdBudget(input: {
       people,
       payMonth,
       payFrom,
+      route,
       pay,
       sendsPhp,
       payGap: payGapOf(pay),

@@ -19,6 +19,7 @@ import { useAccount } from 'wagmi';
 
 import FamilyStep, { useFamilyCard } from '@/components/aboutYou/FamilyStep';
 import MoneyNowStep, { useMoneyNowCard } from '@/components/aboutYou/MoneyNowStep';
+import PayRouteStep, { usePayRouteCard } from '@/components/aboutYou/PayRouteStep';
 import PayStep, { usePayCard } from '@/components/aboutYou/PayStep';
 import ContactLinesCard from '@/components/ContactLinesCard';
 import FilterSidebar from '@/components/filters/FilterSidebar';
@@ -1593,11 +1594,15 @@ function RequestBoard$() {
    // after the family card.
    const payCard = usePayCard(Boolean(user?.id) && isBorrower);
    const askPay = isAuthenticated && isBorrower && !askFamily && payCard.show === true;
+   // "How do you get paid?" card (switch pay_route_card, default off): where the pay arrives, which day and how much, who
+   // sends it, then that account's history. Once, right after the pay card.
+   const payRouteCard = usePayRouteCard(Boolean(user?.id) && isBorrower);
+   const askRoute = isAuthenticated && isBorrower && !askFamily && !askPay && payRouteCard.show === true;
    // "Your money now" card (switch returning_card, default off): work, home costs, extra income, what they owe and
    // how they'll repay, for a returning borrower; in full once, then "Still the same?" after each new loan. After the
    // pay card; the loan form follows.
    const moneyNow = useMoneyNowCard(Boolean(user?.id) && isBorrower);
-   const askMoney = isAuthenticated && isBorrower && !askFamily && !askPay && (moneyNow.mode === 'full' || moneyNow.mode === 'recheck');
+   const askMoney = isAuthenticated && isBorrower && !askFamily && !askPay && !askRoute && (moneyNow.mode === 'full' || moneyNow.mode === 'recheck');
    const loanAccessStatus = effectiveUser?.loanAccessStatus;
    const isFreshlyApproved = isBorrower && loanAccessStatus === 'approved' && !effectiveUser?.loanAccessSeenAt;
    const isLoanAccessPending = isBorrower && loanFlow !== 'open' && loanAccessStatus === 'pending';
@@ -2938,6 +2943,7 @@ function RequestBoard$() {
             <FamilyStep kidsBefore={familyCard.kids} onDone={familyCard.done} />
          ) : null}
          {showModal && askPay && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayStep onDone={payCard.done} /> : null}
+         {showModal && askRoute && !idNeedsOnboarding && !isIdOnboardingLoading ? <PayRouteStep onDone={payRouteCard.done} /> : null}
          {showModal && askMoney && !idNeedsOnboarding && !isIdOnboardingLoading ? (
             <MoneyNowStep known={moneyNow.known} mode={moneyNow.mode === 'recheck' ? 'recheck' : 'full'} onDone={moneyNow.done} />
          ) : null}
@@ -2945,7 +2951,7 @@ function RequestBoard$() {
          {((isAuthenticated && isBorrower) || isGuestBorrowerTour) && (
             <>
                <LoanRequestModal
-                  isOpen={showModal && !idNeedsOnboarding && !isIdOnboardingLoading && !askFamily && !askPay && !askMoney}
+                  isOpen={showModal && !idNeedsOnboarding && !isIdOnboardingLoading && !askFamily && !askPay && !askRoute && !askMoney}
                   whyNowCard={whyNowCard.show === true}
                   whyNowQuestion={whyNowCard.question}
                   sickQuestions={sickQuestions}

@@ -19,6 +19,9 @@ const LEFT_TEXT = {
    unsure: 'not sure how long is left'
 } as const;
 
+const PAY_FROM = { payslip: '', seen: ' (seen arriving in their history, no payslip)', said: ' (as they said, no payslip)' } as const;
+const ROUTE_TONE = { good: 'text-emerald-400', ask: 'font-bold text-amber-500', plain: 'text-[#8c7fa3]' } as const;
+
 const capital = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 export function HouseholdBlock({ household: h }: { household: HouseholdBudget }) {
@@ -50,6 +53,12 @@ export function HouseholdBlock({ household: h }: { household: HouseholdBudget })
                   </span>
                </li>
             ) : null}
+            {h.route ? (
+               <li data-testid="household-route">
+                  <span className="font-black">How they get paid</span> <span className="text-[#cfc6dd]">{h.route.said}</span>
+                  <span className={`mt-0.5 block ${ROUTE_TONE[h.route.tone]}`}>{h.route.seen}</span>
+               </li>
+            ) : null}
             {h.payMonth != null ? (
                <li data-testid="household-left-bills">
                   <span className="font-black">Left after bills</span>{' '}
@@ -65,7 +74,7 @@ export function HouseholdBlock({ household: h }: { household: HouseholdBudget })
                   <span className="text-[#8c7fa3]">
                      {' '}
                      · from {householdMoney(h.payMonth)} pay after deductions a month
-                     {h.payFrom === 'said' ? ' (as they said, no payslip)' : ''}
+                     {PAY_FROM[h.payFrom ?? 'payslip']}
                      {less ? `, less ${less}` : ''}
                   </span>
                </li>
@@ -79,7 +88,7 @@ export function HouseholdBlock({ household: h }: { household: HouseholdBudget })
                   <span className="text-[#8c7fa3]">
                      {' '}
                      · from {householdMoney(h.payMonth)} pay after deductions a month
-                     {h.payFrom === 'said' ? ' (as they said, no payslip)' : ''}
+                     {PAY_FROM[h.payFrom ?? 'payslip']}
                      {less ? `, less ${less}` : ''}
                      {h.notAsked ? `, before ${h.notAsked} (not asked yet)` : ''}
                   </span>
