@@ -9,6 +9,7 @@ import CallSentBack from '@/app/admin/CallSentBack';
 
 const admin = vi.hoisted(() => ({
    listProofRequests: vi.fn(),
+   listParkedForInfo: vi.fn(async () => ({})),
    listIncomeDocumentsForUser: vi.fn(),
    listIncomeDocuments: vi.fn(async () => []),
    proofFileUrl: vi.fn(async () => 'https://example.test/f.jpg'),
