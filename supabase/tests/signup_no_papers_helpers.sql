@@ -44,15 +44,21 @@ create or replace function pg_temp.verdict(n int) returns text language sql as $
 create or replace function pg_temp.reminded(n int, ago interval, ways text[] default array['Messenger']) returns void language plpgsql as $$
 declare v_clock timestamptz := app_private.no_papers_clock(pg_temp.u(n), app_private.no_papers_switch());
 begin
-  insert into public.signup_no_papers_steps (user_id, step, clock_at, claimed_at, ways, sent_at)
-  values (pg_temp.u(n), 'day2', v_clock, now() - ago - interval '3 days', array['Messenger'], now() - ago - interval '3 days');
-  insert into public.signup_no_papers_steps (user_id, step, clock_at, claimed_at, deadline, ways, sent_at)
+  insert into public.signup_no_papers_steps (user_id, step, clock_at, claimed_at, ways, sent_at, result)
+  values (pg_temp.u(n), 'day2', v_clock, now() - ago - interval '3 days', array['Messenger'], now() - ago - interval '3 days', 'sent');
+  insert into public.signup_no_papers_steps (user_id, step, clock_at, claimed_at, deadline, ways, sent_at, result)
   values (pg_temp.u(n), 'day5', v_clock, now() - ago, ((now() at time zone 'Asia/Manila')::date - 1), ways,
-          case when cardinality(ways) > 0 then now() - ago end);
+          case when cardinality(ways) > 0 then now() - ago end, case when cardinality(ways) > 0 then 'sent' else 'unreached' end);
 end $$;
 create or replace function pg_temp.status(n int) returns text language sql as $$
   select loan_access_status || coalesce(':' || loan_access_reject_reason, '') from public.users where id = pg_temp.u(n) $$;
-create or replace function pg_temp.sweep(p_dry boolean) returns jsonb language sql as $$ select public.signup_no_papers_sweep(p_dry) $$;
+-- One run as the server makes it (signupNoPapers.ts): the void step first, then the sweep. Dry: the sweep alone.
+create or replace function pg_temp.sweep(p_dry boolean) returns jsonb language plpgsql as $$
+declare n integer := 0;
+begin
+  if not p_dry then n := public.signup_no_papers_void(); end if;
+  return public.signup_no_papers_sweep(p_dry) || case when n > 0 then jsonb_build_object('restarted', n) else '{}' end;
+end $$;
 create or replace function pg_temp.items(r jsonb) returns text language sql as $$
   select coalesce(string_agg(right(x->>'user_id', 2) || ':' || (x->>'step'), ',' order by x->>'user_id'), '') from jsonb_array_elements(r->'items') x $$;
 create or replace function pg_temp.rejects(r jsonb) returns text language sql as $$

@@ -247,7 +247,7 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
             (l) =>
                `${who(l.username)} — ${strs(l.via).join(', ')}, ${Number(l.on_time) || 0} on time of ${Number(l.funded) || 0}${l.overdue ? ', OVERDUE' : ''}`
          );
-      if (onHold) lines.unshift('on hold until that borrower has 2 on-time loans');
+      if (onHold) lines.unshift(fresh.length ? 'on hold until that borrower has 2 on-time loans' : 'on hold: one borrower per home');
       out.push({ key: 'linked_new', title: 'Same home as a new borrower', status: fresh.length || onHold ? 'watch' : 'ok', lines });
    }
 
@@ -583,6 +583,13 @@ const nameWords = async (svc: Svc, userId: string): Promise<string[]> => {
    ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
 };
 
+/**
+ * The facts without links that say nothing about this person: a different person in their home turned down for sending
+ * no papers (linkedAccounts.ts countedRiskFacts). Loaded only when needed: this file stays light for its other readers.
+ */
+export const countedFacts = async (svc: Svc, userId: string, facts: Facts): Promise<Facts> =>
+   arr(facts.linked_bad).length ? (await import('./linkedAccounts.ts')).countedRiskFacts(svc, userId, facts) : facts;
+
 export const runRiskVerdict = async (
    svc: Svc,
    userId: string,
@@ -592,8 +599,9 @@ export const runRiskVerdict = async (
    const settings = opts.mode ? { mode: opts.mode, definitions: await loadIncomeDefinitions(svc) } : await riskSettings(svc);
    const mode = settings.mode;
    if (mode === 'off') return null;
-   const { data: facts, error } = await svc.rpc('risk_check_input_for', { p_user: userId });
+   const { data: raw, error } = await svc.rpc('risk_check_input_for', { p_user: userId });
    if (error) throw new Error(`risk_check_input_for: ${error.message}`);
+   const facts = raw ? await countedFacts(svc, userId, raw as Facts) : raw;
    if (!facts || (facts as Facts).account?.is_test) return null;
    const checks = riskChecks(facts as Facts);
    const rule = ruleVerdict(checks);

@@ -27,20 +27,28 @@
 --     its promised date is at least (dr - d5) days after it is sent, and the turn-down only after that date. A day 2
 --     that reached no channel: no day 5, no turn-down.
 -- 11. At most 2 cycles per person since the team's last /reopen (linked_account_alerts.team_cleared_at). After that:
---     no more messages, no turn-down; the sweep lists them once (reminded_twice) for the team.
+--     no more messages, no turn-down; the sweep lists them once (reminded_twice) for the team. A cycle counts only
+--     when its day 2 reminder was delivered, or tried on every channel and failed, and WE did not end it (a pause,
+--     the switch off and on, a run that died): signup_no_papers_steps.void_why.
+-- 12. A reminder claimed over an hour ago with no result and no channel saved (the run died): the cycle starts again.
+-- 13. The open cycles are checked in their own short call, signup_no_papers_void(), before the sweep. A status change
+--     only ADDS a row to signup_no_papers_restarts (no row is ever updated there), so it never waits for a run.
+-- 14. Never a second message from us on one Manila day: that holds for the turn-down too (it waits a day).
 --
 -- ROLLBACK (nothing here is destructive; the switch stays as it is)
 --   a. Switch off: signup_no_papers = '{"on": false}' (read on every call).
 --   b. Optional: drop trigger signup_no_papers_status_restart on public.users and function
---      app_private.no_papers_status_restart(); drop functions public.signup_no_papers_claim_untold(uuid),
+--      app_private.no_papers_status_restart(); drop functions public.signup_no_papers_void(), public.signup_no_papers_claim_untold(uuid),
 --      public.signup_no_papers_told(uuid, text[]), public.signup_no_papers_stuck_telling(), app_private.no_papers_restart(uuid, text, timestamptz),
---      app_private.no_papers_void_broken(jsonb, timestamptz, boolean), app_private.no_papers_json_strings(jsonb, text);
+--      app_private.no_papers_void_broken(jsonb, timestamptz, boolean), app_private.no_papers_messaged_today(uuid, timestamptz), app_private.no_papers_json_strings(jsonb, text);
 --      then re-run 20261215260000_signup_no_papers.sql to put its function bodies back. The new columns
---      (voided_at, team_told_at, telling_at) and table signup_no_papers_restarts can stay (unused) or be dropped.
+--      (voided_at, void_why, team_told_at, telling_at) and table signup_no_papers_restarts can stay (unused) or be dropped.
 --
 -- Tests: supabase/tests/signup_no_papers.test.sql.
 
 alter table public.signup_no_papers_steps add column if not exists voided_at timestamptz;
+-- Why a reminder stopped counting. 'paused', 'switch' and 'lost' (a run died) = ended by us: not one of their 2 cycles.
+alter table public.signup_no_papers_steps add column if not exists void_why text;
 alter table public.signup_no_papers_steps add column if not exists team_told_at timestamptz;
 alter table public.signup_no_papers_steps add column if not exists telling_at timestamptz;
 -- 'team': the person was listed for the team ("reminded twice, no papers: your call"), once per allowance.
@@ -51,17 +59,31 @@ create index if not exists signup_no_papers_steps_user_idx on public.signup_no_p
 create index if not exists signup_no_papers_steps_open_idx on public.signup_no_papers_steps (user_id)
   where voided_at is null and step in ('day2', 'day5');
 
--- When each person's clock last restarted, and why (the latest wins).
-create table if not exists public.signup_no_papers_restarts (
-  user_id uuid primary key references public.users(id) on delete cascade,
-  restart_at timestamptz not null,
-  why text
-);
+-- Every time a person's clock restarted, and why (the latest counts). Rows are only ever added, never changed, so two
+-- writers never wait for each other. The foreign key needs a lock on public.users: never wait long for it.
+do $ddl$
+declare
+  v_before text := current_setting('lock_timeout');
+begin
+  set local lock_timeout = '5s';
+  if current_setting('lock_timeout') <> '5s' then
+    raise exception 'lock_timeout is not in force (%), refusing to run DDL', current_setting('lock_timeout');
+  end if;
+  create table if not exists public.signup_no_papers_restarts (
+    id bigint generated always as identity primary key,
+    user_id uuid not null references public.users(id) on delete cascade,
+    restart_at timestamptz not null,
+    why text
+  );
+  perform set_config('lock_timeout', v_before, true);
+end
+$ddl$;
+create index if not exists signup_no_papers_restarts_user_idx on public.signup_no_papers_restarts (user_id, restart_at desc);
 alter table public.signup_no_papers_restarts enable row level security;
 revoke all on public.signup_no_papers_restarts from public, anon, authenticated;
 grant select on public.signup_no_papers_restarts to service_role;
 comment on table public.signup_no_papers_restarts is
-  'New sign-ups who sent no papers: the last time a person''s clock restarted (a break in eligibility). Server only.';
+  'New sign-ups who sent no papers: each time a person''s clock restarted (a break in eligibility). Rows are only added. Server only.';
 
 -- Restart one person's clock at p_at and void their open reminders (not a cycle that ended in a turn-down).
 create or replace function app_private.no_papers_restart(p_user uuid, p_why text, p_at timestamptz default now())
@@ -72,13 +94,9 @@ security definer
 set search_path = ''
 as $$
 begin
-  insert into public.signup_no_papers_restarts as r (user_id, restart_at, why)
-  values (p_user, p_at, left(p_why, 80))
-  on conflict (user_id) do update
-    set restart_at = greatest(r.restart_at, excluded.restart_at),
-        why = case when excluded.restart_at >= r.restart_at then excluded.why else r.why end;
+  insert into public.signup_no_papers_restarts (user_id, restart_at, why) values (p_user, p_at, left(p_why, 80));
   update public.signup_no_papers_steps x
-     set voided_at = p_at
+     set voided_at = p_at, void_why = left(p_why, 80)
    where x.user_id = p_user and x.step in ('day2', 'day5') and x.voided_at is null
      and not exists (select 1 from public.signup_no_papers_steps j
                       where j.user_id = x.user_id and j.step = 'reject' and j.clock_at = x.clock_at);
@@ -86,31 +104,46 @@ end;
 $$;
 revoke all on function app_private.no_papers_restart(uuid, text, timestamptz) from public, anon, authenticated;
 
--- Any change of status, block or ghost restarts their clock. Never fails the user's own update.
+-- Any change of status, block or ghost restarts their clock. Only adds one row (a moved clock makes the old reminders
+-- stop counting at once; the next run marks them void), so it never waits for a run. Never fails the user's own
+-- update, and gives up after 0.2 s should the whole table be locked.
 create or replace function app_private.no_papers_status_restart()
 returns trigger
 language plpgsql
 security definer
 set search_path = ''
+set lock_timeout = '200ms'
 as $$
 begin
   begin
-    perform app_private.no_papers_restart(new.id, 'status_changed', now());
+    insert into public.signup_no_papers_restarts (user_id, restart_at, why) values (new.id, now(), 'status_changed');
   exception when others then
-    null;
+    raise warning 'signup_no_papers: restart not saved for %: %', new.id, sqlerrm;
   end;
   return null;
 end;
 $$;
 revoke all on function app_private.no_papers_status_restart() from public, anon, authenticated;
-drop trigger if exists signup_no_papers_status_restart on public.users;
-create trigger signup_no_papers_status_restart
-  after update of loan_access_status, blocked_for_good_at, ghosted_at on public.users
-  for each row
-  when (old.loan_access_status is distinct from new.loan_access_status
-        or old.blocked_for_good_at is distinct from new.blocked_for_good_at
-        or old.ghosted_at is distinct from new.ghosted_at)
-  execute function app_private.no_papers_status_restart();
+-- The trigger needs a lock on public.users: wait at most 5 seconds for it, as 20261129200000 does (run again if it fails).
+do $ddl$
+declare
+  v_before text := current_setting('lock_timeout');
+begin
+  set local lock_timeout = '5s';
+  if current_setting('lock_timeout') <> '5s' then
+    raise exception 'lock_timeout is not in force (%), refusing to run DDL', current_setting('lock_timeout');
+  end if;
+  drop trigger if exists signup_no_papers_status_restart on public.users;
+  create trigger signup_no_papers_status_restart
+    after update of loan_access_status, blocked_for_good_at, ghosted_at on public.users
+    for each row
+    when (old.loan_access_status is distinct from new.loan_access_status
+          or old.blocked_for_good_at is distinct from new.blocked_for_good_at
+          or old.ghosted_at is distinct from new.ghosted_at)
+    execute function app_private.no_papers_status_restart();
+  perform set_config('lock_timeout', v_before, true);
+end
+$ddl$;
 
 -- The switch stamp, now also pause_changed_at: stamped whenever paused_until is set, moved or removed (a typed one
 -- is never trusted), so ending a pause early restarts everyone's clock.
@@ -308,7 +341,7 @@ begin
     (p_sw ->> 'on_since')::timestamptz,
     (p_sw ->> 'pause_changed_at')::timestamptz,
     case when (p_sw ->> 'paused_until')::timestamptz <= v_now then (p_sw ->> 'paused_until')::timestamptz end,
-    (select r.restart_at from public.signup_no_papers_restarts r where r.user_id = p_user),
+    (select max(r.restart_at) from public.signup_no_papers_restarts r where r.user_id = p_user),
     u.messenger_verified_at,
     u.whatsapp_verified_at,
     case when u.video_call_starts_at <= v_now then u.video_call_starts_at end,
@@ -336,6 +369,31 @@ begin
 end;
 $$;
 revoke all on function app_private.no_papers_clock(uuid, jsonb) from public, anon, authenticated;
+
+-- Did they already get one of our nudges on this Manila day?
+create or replace function app_private.no_papers_messaged_today(p_user uuid, p_now timestamptz)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select exists (select 1 from public.signup_no_papers_steps x
+                  where x.user_id = p_user and x.step <> 'team'
+                    and (x.claimed_at at time zone 'Asia/Manila')::date = (p_now at time zone 'Asia/Manila')::date)
+      or exists (select 1 from public.users u
+                  where u.id = p_user
+                    and (p_now at time zone 'Asia/Manila')::date in ((u.prescreen_start_nudged_at at time zone 'Asia/Manila')::date,
+                                                                    (u.id_nudged_at at time zone 'Asia/Manila')::date))
+      or exists (select 1 from public.pre_screenings s
+                  where s.user_id = p_user
+                    and (p_now at time zone 'Asia/Manila')::date in ((s.book_nudged_at at time zone 'Asia/Manila')::date,
+                                                                    (s.followup_nudged_at at time zone 'Asia/Manila')::date,
+                                                                    (s.followup_sent_at at time zone 'Asia/Manila')::date,
+                                                                    (s.intake_reminded_at at time zone 'Asia/Manila')::date,
+                                                                    (s.good_sms_at at time zone 'Asia/Manila')::date));
+$$;
+revoke all on function app_private.no_papers_messaged_today(uuid, timestamptz) from public, anon, authenticated;
 
 -- One person, now: {verdict: skip | wait | day2 | day5 | reject, why, clock, deadline}. Any error = skip.
 create or replace function app_private.no_papers_state(p_user uuid, p_sw jsonb, p_now timestamptz default now())
@@ -413,6 +471,12 @@ begin
   select * into s5 from public.signup_no_papers_steps x
    where x.user_id = p_user and x.step = 'day5' and x.clock_at = v_clock and x.voided_at is null;
 
+  -- Claimed over an hour ago, no result and no channel saved: that run died, so nobody knows. The run starts the cycle
+  -- again (its day 2 comes 2+ days later), and it is not one of their 2 cycles.
+  if (s2.id is not null and s2.result is null and s2.sent_at is null and s2.claimed_at < p_now - interval '1 hour')
+     or (s5.id is not null and s5.result is null and s5.sent_at is null and s5.claimed_at < p_now - interval '1 hour') then
+    return jsonb_build_object('verdict', 'wait', 'why', 'claim_lost', 'clock', v_clock);
+  end if;
   -- Backstop: a warning whose date passed more than 3 days ago no longer counts (the run restarts the cycle).
   if s5.id is not null and s5.deadline < v_today - 3 then
     return jsonb_build_object('verdict', 'wait', 'why', 'stale_warning', 'clock', v_clock);
@@ -426,18 +490,24 @@ begin
       return jsonb_build_object('verdict', 'wait', 'why', 'whatsapp_only', 'clock', v_clock, 'step_id', s5.id,
                                 'team_told', s5.team_told_at is not null);
     end if;
+    -- One message from us a day, the turn-down included: it waits for the next day.
+    if app_private.no_papers_messaged_today(p_user, p_now) then
+      return jsonb_build_object('verdict', 'wait', 'why', 'messaged_today', 'clock', v_clock);
+    end if;
     return jsonb_build_object('verdict', 'reject', 'clock', v_clock, 'deadline', s5.deadline);
   end if;
   if s5.id is not null then
     return jsonb_build_object('verdict', 'wait', 'why', case when s5.sent_at is null then 'day5_not_delivered' else 'after_day5' end,
                               'clock', v_clock);
   end if;
-  -- At most 2 cycles per person (a cycle = a day 2 reminder claimed on its own clock), counted since the team's last
-  -- /reopen. After that: no more messages and no turn-down; the team decides (listed once).
+  -- At most 2 cycles per person, counted since the team's last /reopen: a day 2 reminder that was delivered, or tried
+  -- on every channel and failed, on its own clock. Not counted: a cycle we ended ourselves (pause, switch, a dead run). After that: no more messages and no turn-down; the team decides (listed once).
   select l.team_cleared_at into v_reopen from public.linked_account_alerts l where l.user_id = p_user;
   if s2.id is null then
     select count(distinct x.clock_at) into v_cycles from public.signup_no_papers_steps x
-     where x.user_id = p_user and x.step = 'day2' and x.claimed_at > coalesce(v_reopen, '-infinity'::timestamptz);
+     where x.user_id = p_user and x.step = 'day2' and x.claimed_at > coalesce(v_reopen, '-infinity'::timestamptz)
+       and (x.sent_at is not null or x.result = 'unreached')
+       and coalesce(x.void_why, '') not in ('paused', 'switch', 'lost');
     if v_cycles >= 2 then
       return jsonb_build_object('verdict', 'wait', 'why', 'reminded_twice', 'clock', v_clock,
         'team_told', exists (select 1 from public.signup_no_papers_steps x
@@ -448,17 +518,7 @@ begin
   if s2.id is not null and s2.sent_at is null then
     return jsonb_build_object('verdict', 'wait', 'why', 'day2_not_delivered', 'clock', v_clock);
   end if;
-  if exists (select 1 from public.signup_no_papers_steps x
-              where x.user_id = p_user and x.step <> 'team' and (x.claimed_at at time zone 'Asia/Manila')::date = v_today)
-     or (u.prescreen_start_nudged_at at time zone 'Asia/Manila')::date = v_today
-     or (u.id_nudged_at at time zone 'Asia/Manila')::date = v_today
-     or exists (select 1 from public.pre_screenings s
-                 where s.user_id = p_user
-                   and v_today in ((s.book_nudged_at at time zone 'Asia/Manila')::date,
-                                   (s.followup_nudged_at at time zone 'Asia/Manila')::date,
-                                   (s.followup_sent_at at time zone 'Asia/Manila')::date,
-                                   (s.intake_reminded_at at time zone 'Asia/Manila')::date,
-                                   (s.good_sms_at at time zone 'Asia/Manila')::date)) then
+  if app_private.no_papers_messaged_today(p_user, p_now) then
     return jsonb_build_object('verdict', 'wait', 'why', 'messaged_today', 'clock', v_clock);
   end if;
   -- Never a short week: day 5 only (d5 - d2) days after the day 2 reminder was DELIVERED, and the date it promises
@@ -512,11 +572,20 @@ begin
     if st ->> 'verdict' = 'skip' then
       perform app_private.no_papers_restart(c.user_id, 'skip:' || coalesce(st ->> 'why', '?'), p_now);
       n := n + 1;
+    elsif st ->> 'why' = 'claim_lost' then
+      perform app_private.no_papers_restart(c.user_id, 'lost', p_now);
+      n := n + 1;
     elsif st ->> 'why' = 'stale_warning' then
       perform app_private.no_papers_restart(c.user_id, 'stale_warning', p_now);
       n := n + 1;
     elsif (st ->> 'clock')::timestamptz is distinct from c.clock_at then
-      update public.signup_no_papers_steps x set voided_at = p_now
+      update public.signup_no_papers_steps x
+         set voided_at = p_now,
+             void_why = case (st ->> 'clock')::timestamptz
+                          when (p_sw ->> 'on_since')::timestamptz then 'switch'
+                          when (p_sw ->> 'pause_changed_at')::timestamptz then 'paused'
+                          when (p_sw ->> 'paused_until')::timestamptz then 'paused'
+                          else 'clock_moved' end
        where x.user_id = c.user_id and x.step in ('day2', 'day5') and x.voided_at is null
          and x.clock_at is distinct from (st ->> 'clock')::timestamptz;
     end if;
@@ -526,8 +595,29 @@ end;
 $$;
 revoke all on function app_private.no_papers_void_broken(jsonb, timestamptz, boolean) from public, anon, authenticated;
 
--- Service role. {on, night, paused, preview, restarted, items: [...], rejects: [user ids, at most 10],
--- check_whatsapp: [{user_id, username}]}. Not dry: open cycles are checked first (also at night / paused).
+-- Service role. Step 1 of a run, in its own short call (also at night and while paused): starts again every open cycle
+-- that a break, a pause or a dead run ended. Answers how many. Off: 0.
+create or replace function public.signup_no_papers_void()
+returns integer
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_sw jsonb := app_private.no_papers_switch();
+begin
+  if v_sw is null then
+    return 0;
+  end if;
+  return app_private.no_papers_void_broken(v_sw, now(), coalesce((v_sw ->> 'paused_until')::timestamptz > now(), false));
+end;
+$$;
+revoke all on function public.signup_no_papers_void() from public, anon, authenticated;
+grant execute on function public.signup_no_papers_void() to service_role;
+
+-- Service role. Step 2, after signup_no_papers_void() has committed. {on, night, paused, preview, items: [...],
+-- rejects: [user ids, at most 10], check_whatsapp / reminded_twice: [{user_id, username}]}.
 create or replace function public.signup_no_papers_sweep(p_dry boolean default true)
 returns jsonb
 language plpgsql
@@ -544,7 +634,6 @@ declare
   v_check jsonb := '[]'::jsonb;
   v_twice jsonb := '[]'::jsonb;
   v_skips jsonb := '{}'::jsonb;
-  v_restarted integer := 0;
   c record;
   st jsonb;
   v_step_id uuid;
@@ -559,13 +648,12 @@ begin
     v_sw := jsonb_build_object('on_since', null, 'd2', 2, 'd5', 5, 'dr', 7, 'paused_until', null);
   end if;
   if not p_dry then
-    v_restarted := app_private.no_papers_void_broken(v_sw, v_now, coalesce((v_sw ->> 'paused_until')::timestamptz > v_now, false));
     if not app_private.no_papers_daytime(v_now) then
-      return jsonb_build_object('on', true, 'night', true, 'restarted', v_restarted,
+      return jsonb_build_object('on', true, 'night', true,
                                 'items', '[]'::jsonb, 'rejects', '[]'::jsonb, 'check_whatsapp', '[]'::jsonb);
     end if;
     if (v_sw ->> 'paused_until')::timestamptz > v_now then
-      return jsonb_build_object('on', true, 'paused', true, 'restarted', v_restarted,
+      return jsonb_build_object('on', true, 'paused', true,
                                 'items', '[]'::jsonb, 'rejects', '[]'::jsonb, 'check_whatsapp', '[]'::jsonb);
     end if;
   end if;
@@ -641,7 +729,7 @@ begin
       'whatsapp_verified_at', c.whatsapp_verified_at));
   end loop;
   return jsonb_build_object('on', not v_preview, 'preview', v_preview, 'night', not app_private.no_papers_daytime(v_now),
-                            'restarted', v_restarted, 'items', v_items, 'rejects', v_rejects, 'check_whatsapp', v_check,
+                            'items', v_items, 'rejects', v_rejects, 'check_whatsapp', v_check,
                             'reminded_twice', v_twice, 'skipped', v_skips);
 end;
 $$;

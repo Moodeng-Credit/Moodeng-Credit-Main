@@ -25,6 +25,7 @@ const item = (over: Partial<NoPapersItem> = {}): NoPapersItem => ({
 
 type Call = { way: string; to: unknown; text?: string };
 type Opts = {
+   voidFails?: boolean;
    fail?: string[];
    reject?: Record<string, string>;
    // Turn-downs an earlier run flipped and never told.
@@ -52,6 +53,8 @@ const setup = (sweep: Record<string, unknown>, opts: Opts = {}) => {
    });
    svc.rpc = (fn: string, args?: unknown) => {
       rpcCalls.push({ fn, args });
+      if (fn === 'signup_no_papers_void')
+         return Promise.resolve(opts.voidFails ? { data: null, error: { message: 'boom' } } : { data: 2, error: null });
       if (fn === 'signup_no_papers_sweep') return Promise.resolve({ data: sweep, error: null });
       const user = (args as { p_user?: string | null })?.p_user ?? null;
       if (fn === 'signup_no_papers_claim_untold') {
@@ -118,12 +121,12 @@ Deno.test('the words: day 2 with their first name; day 5 with the date SQL wrote
 Deno.test('switch off: nothing is sent, nothing is written, the turn-down never runs', async () => {
    const { svc, out, calls, rpcCalls } = setup({ on: false, items: [], rejects: [] });
    const res = await runSignupNoPapers(svc, {}, out);
-   assertEquals(res, { ok: true, on: false, night: false, paused: false, restarted: 0, sent: 0, rejected: 0 });
+   assertEquals(res, { ok: true, on: false, night: false, paused: false, restarted: 2, sent: 0, rejected: 0 });
    assertEquals(calls, []);
    assertEquals(svc.writes, []);
    assertEquals(
       rpcCalls.map((c) => c.fn),
-      ['signup_no_papers_claim_untold', 'signup_no_papers_stuck_telling', 'signup_no_papers_sweep']
+      ['signup_no_papers_claim_untold', 'signup_no_papers_stuck_telling', 'signup_no_papers_void', 'signup_no_papers_sweep']
    );
 });
 
@@ -168,9 +171,18 @@ Deno.test('a reminder: every channel they have; saved as sent with the channels 
    );
    assertStringIncludes(calls[0].text ?? '', '/continue?via=no_papers');
    assert(!(calls[2].text ?? '').includes('\n'), 'WhatsApp {{2}} is one line');
-   const w = svc.writes.find((x) => x.table === 'signup_no_papers_steps');
-   assertEquals((w?.values as { ways: string[] }).ways, ['Messenger', 'push', 'WhatsApp']);
-   assert((w?.values as { sent_at: string | null }).sent_at, 'sent_at set');
+   // Saved after every channel that took it (a run that dies half-way has saved it), then the result.
+   const saves = svc.writes
+      .filter((x) => x.table === 'signup_no_papers_steps')
+      .map((x) => x.values as { ways?: string[]; sent_at?: string | null; result?: string });
+   assertEquals(
+      saves.map((x) => x.result ?? x.ways),
+      [['Messenger'], ['Messenger', 'push'], ['Messenger', 'push', 'WhatsApp'], 'sent']
+   );
+   assert(
+      saves.slice(0, 3).every((x) => x.sent_at),
+      'sent_at set with the first channel'
+   );
    assertStringIncludes(calls.find((c) => c.way === 'team')?.text ?? '', '@maria_s — day 2 reminder: Messenger + push + WhatsApp');
 });
 
@@ -376,4 +388,28 @@ Deno.test('a run that died while telling: the team is asked to check them; nothi
       calls.find((c) => c.way === 'team')?.text ?? '',
       '@lito_b was turned down for missing papers but may not have been told'
    );
+});
+
+Deno.test('the run dies after Messenger took it: that is already saved, so it is never sent again', async () => {
+   const { svc, out } = setup({ on: true, items: [item()], rejects: [] });
+   let atPush: unknown = null;
+   const row = () => (svc.rows.signup_no_papers_steps as Array<Record<string, unknown>>)[0];
+   const dying = {
+      ...out,
+      push: (() => {
+         atPush = { ways: row().ways, sent: Boolean(row().sent_at), result: row().result ?? null };
+         return Promise.resolve({ sent: 0 });
+      }) as unknown as Senders['push']
+   };
+   await runSignupNoPapers(svc, {}, dying);
+   assertEquals(atPush, { ways: ['Messenger'], sent: true, result: null });
+});
+
+Deno.test('the void step failed: no sweep, nothing sent, nobody turned down', async () => {
+   const { svc, out, calls, rpcCalls } = setup(
+      { on: true, items: [item()], rejects: ['u9'] },
+      { voidFails: true, reject: { u9: 'rejected' } }
+   );
+   const res = (await runSignupNoPapers(svc, {}, out)) as { ok: boolean };
+   assertEquals([res.ok, calls.length, rpcCalls.some((c) => c.fn === 'signup_no_papers_sweep')], [false, 0, false]);
 });

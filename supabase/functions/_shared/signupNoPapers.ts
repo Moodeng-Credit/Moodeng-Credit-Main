@@ -1,6 +1,7 @@
 // New sign-ups who send no papers (GAPS2.md part C, George 2026-12-15; switch signup_no_papers, default off).
 // Someone who started pre-screening, is not decided yet and sent NOT ONE money paper from anywhere is reminded on
 // day 2 and day 5 and turned down on day 7. Migration 20261215260000_signup_no_papers.sql decides everything:
+//   signup_no_papers_void()       first, in its own short call: cycles that a break, a pause or a dead run ended start again
 //   signup_no_papers_sweep(dry)   who is due; each reminder is claimed there once (two runs never send it twice);
 //                                 08:00-21:00 Manila only; at most 10 turn-downs listed
 //   signup_no_papers_reject(user) checks every rule again with the person locked, and only then sets them to
@@ -11,7 +12,7 @@
 // The turn-down itself is the existing one (loanAccess.rejectUser: cards, call, their message, Discord) plus one
 // Telegram line for the team.
 //
-// Each run, in this order (20261215280000): (1) tell anyone the database turned down whom an earlier run never told
+// Each run, in this order (20261215280000), with the void step between (1) and (2): (1) tell anyone the database turned down whom an earlier run never told
 // (signup_no_papers_claim_untold: 'flipped' → 'telling', once each); (2) today's turn-downs, each told at once, and
 // the team line for them; (3) reminders, plus "warned on WhatsApp only" people for the team to decide (a WhatsApp
 // reply is invisible to us, so a warning that reached them only there never turns anyone down), and people reminded
@@ -94,14 +95,19 @@ export const senders = {
 };
 export type Senders = typeof senders;
 
-/** Every channel the start nudge uses (but text). Returns only the ones that took it. Never throws. */
-const tell = async (svc: SupabaseClient, item: NoPapersItem, out: Senders): Promise<string[]> => {
+/**
+ * Every channel the start nudge uses (but text). Returns only the ones that took it. `took` runs right after each one
+ * that did, before the next channel: a run that dies half-way has saved that they were reached. Never throws.
+ */
+const tell = async (svc: SupabaseClient, item: NoPapersItem, out: Senders, took: (ways: string[]) => Promise<void>): Promise<string[]> => {
    const lang = langOf(item.locale);
    const text = reminderText(item);
    const ways: string[] = [];
    const attempt = async (name: string, run: () => Promise<boolean>) => {
       try {
-         if (await run()) ways.push(name);
+         if (!(await run())) return;
+         ways.push(name);
+         await took([...ways]);
       } catch (err) {
          console.error(`signupNoPapers: ${name} failed`, item.user_id, err instanceof Error ? err.message : err);
       }
@@ -238,6 +244,19 @@ export const runSignupNoPapers = async (svc: SupabaseClient, opts: { dry?: boole
       }
    }
 
+   // Open cycles first, in their own short call (it commits before the sweep): a break, a pause or a run that died
+   // starts the cycle again. If it fails, nothing is decided on old warnings: no sweep.
+   let restarted = 0;
+   if (!dry) {
+      const { data: n, error: voidError } = await svc.rpc('signup_no_papers_void');
+      if (voidError) {
+         console.error('signupNoPapers: void step failed', voidError.message);
+         await postTeam(svc, out, '📎 New sign-ups who sent no papers: turned down', turnLines, told);
+         return { ok: false, error: voidError.message, rejected: told.length };
+      }
+      restarted = typeof n === 'number' ? n : 0;
+   }
+
    const { data, error } = await svc.rpc('signup_no_papers_sweep', { p_dry: dry });
    if (error) {
       console.error('signupNoPapers: sweep failed', error.message);
@@ -249,7 +268,6 @@ export const runSignupNoPapers = async (svc: SupabaseClient, opts: { dry?: boole
       preview?: boolean;
       night?: boolean;
       paused?: boolean;
-      restarted?: number;
       items?: NoPapersItem[];
       rejects?: string[];
       check_whatsapp?: Array<{ user_id: string; username: string | null }>;
@@ -298,7 +316,7 @@ export const runSignupNoPapers = async (svc: SupabaseClient, opts: { dry?: boole
          on: res.on === true,
          night: res.night === true,
          paused: res.paused === true,
-         restarted: res.restarted ?? 0,
+         restarted,
          sent: 0,
          rejected: told.length
       };
@@ -308,13 +326,14 @@ export const runSignupNoPapers = async (svc: SupabaseClient, opts: { dry?: boole
    const sent: Array<{ user_id: string; step: string; ways: string[] }> = [];
    for (const item of items) {
       if (!item.step_id) continue;
-      const ways = await tell(svc, item, out);
-      // sent_at only when a channel took it: a day 5 reminder that reached nobody never leads to a turn-down.
-      const { error: saveError } = await svc
-         .from('signup_no_papers_steps')
-         .update({ ways, sent_at: ways.length ? new Date().toISOString() : null, result: ways.length ? 'sent' : 'unreached' })
-         .eq('id', item.step_id);
-      if (saveError) console.error('signupNoPapers: result not saved', item.step_id, saveError.message);
+      const save = async (values: Record<string, unknown>) => {
+         const { error: saveError } = await svc.from('signup_no_papers_steps').update(values).eq('id', item.step_id);
+         if (saveError) console.error('signupNoPapers: result not saved', item.step_id, saveError.message);
+      };
+      // sent_at only when a channel took it, saved at once: a day 5 reminder that reached nobody never leads to a
+      // turn-down, and one that did is never sent again because this run died before the end.
+      const ways = await tell(svc, item, out, (now) => save({ ways: now, sent_at: new Date().toISOString() }));
+      await save(ways.length ? { result: 'sent' } : { ways, sent_at: null, result: 'unreached' });
       sent.push({ user_id: item.user_id, step: item.step, ways });
       lines.push(
          `• ${who(item)} — ${item.step === 'day2' ? 'day 2 reminder' : `day 5 reminder (send by ${item.deadline_en})`}: ${ways.length ? ways.join(' + ') : '⚠️ could not reach them'}`
@@ -336,7 +355,7 @@ export const runSignupNoPapers = async (svc: SupabaseClient, opts: { dry?: boole
    return {
       ok: true,
       on: true,
-      restarted: res.restarted ?? 0,
+      restarted,
       sent: sent.length,
       rejected: told.length,
       people: sent,

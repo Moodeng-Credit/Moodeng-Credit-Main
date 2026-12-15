@@ -53,15 +53,21 @@ create or replace function pg_temp.verdict(n int) returns text language sql as $
 create or replace function pg_temp.reminded(n int, ago interval, ways text[] default array['Messenger']) returns void language plpgsql as $$
 declare v_clock timestamptz := app_private.no_papers_clock(pg_temp.u(n), app_private.no_papers_switch());
 begin
-  insert into public.signup_no_papers_steps (user_id, step, clock_at, claimed_at, ways, sent_at)
-  values (pg_temp.u(n), 'day2', v_clock, now() - ago - interval '3 days', array['Messenger'], now() - ago - interval '3 days');
-  insert into public.signup_no_papers_steps (user_id, step, clock_at, claimed_at, deadline, ways, sent_at)
+  insert into public.signup_no_papers_steps (user_id, step, clock_at, claimed_at, ways, sent_at, result)
+  values (pg_temp.u(n), 'day2', v_clock, now() - ago - interval '3 days', array['Messenger'], now() - ago - interval '3 days', 'sent');
+  insert into public.signup_no_papers_steps (user_id, step, clock_at, claimed_at, deadline, ways, sent_at, result)
   values (pg_temp.u(n), 'day5', v_clock, now() - ago, ((now() at time zone 'Asia/Manila')::date - 1), ways,
-          case when cardinality(ways) > 0 then now() - ago end);
+          case when cardinality(ways) > 0 then now() - ago end, case when cardinality(ways) > 0 then 'sent' else 'unreached' end);
 end $$;
 create or replace function pg_temp.status(n int) returns text language sql as $$
   select loan_access_status || coalesce(':' || loan_access_reject_reason, '') from public.users where id = pg_temp.u(n) $$;
-create or replace function pg_temp.sweep(p_dry boolean) returns jsonb language sql as $$ select public.signup_no_papers_sweep(p_dry) $$;
+-- One run as the server makes it (signupNoPapers.ts): the void step first, then the sweep. Dry: the sweep alone.
+create or replace function pg_temp.sweep(p_dry boolean) returns jsonb language plpgsql as $$
+declare n integer := 0;
+begin
+  if not p_dry then n := public.signup_no_papers_void(); end if;
+  return public.signup_no_papers_sweep(p_dry) || case when n > 0 then jsonb_build_object('restarted', n) else '{}' end;
+end $$;
 create or replace function pg_temp.items(r jsonb) returns text language sql as $$
   select coalesce(string_agg(right(x->>'user_id', 2) || ':' || (x->>'step'), ',' order by x->>'user_id'), '') from jsonb_array_elements(r->'items') x $$;
 create or replace function pg_temp.rejects(r jsonb) returns text language sql as $$
@@ -368,7 +374,8 @@ update public.users set loan_access_status = 'rejected', loan_access_reject_reas
 update public.users set loan_access_status = 'none' where id = pg_temp.u(5);
 select pg_temp.check('R1 the team turned them down, "For now" ran out: the old day 5 no longer counts',
   pg_temp.verdict(5) = 'wait:not_yet' and public.signup_no_papers_reject(pg_temp.u(5)) = 'not_yet' and pg_temp.status(5) = 'none');
-select pg_temp.check('R1 ...and the old reminders are void', (select count(*) from public.signup_no_papers_steps where user_id = pg_temp.u(5) and voided_at is null) = 0);
+select pg_temp.sweep(false);
+select pg_temp.check('R1 ...and the next run marks the old reminders void', (select count(*) from public.signup_no_papers_steps where user_id = pg_temp.u(5) and voided_at is null) = 0);
 
 select pg_temp.reset();
 select pg_temp.on_since('20 days');
@@ -580,8 +587,104 @@ update public.signup_no_papers_restarts set restart_at = now() - interval '2 day
 select pg_temp.check('R12 after /reopen the count starts again: 1 of 2 used, so one more cycle may start',
   pg_temp.verdict(3) = 'day2' and pg_temp.items(pg_temp.sweep(false)) = '03:day2');
 update public.signup_no_papers_restarts set restart_at = now() - interval '1 hour' where user_id = pg_temp.u(3);
-update public.signup_no_papers_steps set claimed_at = now() - interval '2 days' where user_id = pg_temp.u(3) and claimed_at > now() - interval '1 minute';
+update public.signup_no_papers_steps set claimed_at = now() - interval '2 days', result = 'unreached' where user_id = pg_temp.u(3) and claimed_at > now() - interval '1 minute' and step = 'day2';
 select pg_temp.check('R12 ...and after those 2, none again', pg_temp.verdict(3) = 'wait:reminded_twice');
+
+-- R13) A run that died: a reminder claimed over an hour ago with no result and no channel saved.
+select pg_temp.reset();
+select pg_temp.on_since('20 days');
+select pg_temp.person(1, '10 days'); select pg_temp.person(2, '10 days'); select pg_temp.person(3, '10 days');
+select pg_temp.check('R13 three day 2 reminders claimed', pg_temp.items(pg_temp.sweep(false)) = '01:day2,02:day2,03:day2');
+update public.signup_no_papers_steps set claimed_at = now() - interval '50 minutes' where user_id = pg_temp.u(1);
+update public.signup_no_papers_steps set claimed_at = now() - interval '70 minutes' where user_id <> pg_temp.u(1);
+-- Person 3: Messenger took it and that was saved, then the run died before the end.
+update public.signup_no_papers_steps set ways = array['Messenger'], sent_at = now() - interval '70 minutes' where user_id = pg_temp.u(3);
+select pg_temp.check('R13 found: only the one over an hour old that nobody knows about',
+  pg_temp.verdict(2) = 'wait:claim_lost' and pg_temp.verdict(1) <> 'wait:claim_lost' and pg_temp.verdict(3) <> 'wait:claim_lost');
+select pg_temp.sweep(false) as r13 \gset
+select pg_temp.check('R13 its cycle starts again, with no second message now; the others stay',
+  (:'r13'::jsonb ->> 'restarted')::int = 1 and pg_temp.items(:'r13'::jsonb) = '' and pg_temp.verdict(2) in ('wait:not_yet', 'wait:messaged_today')
+  and (select void_why from public.signup_no_papers_steps where user_id = pg_temp.u(2)) = 'lost'
+  and (select count(*) from public.signup_no_papers_steps where user_id in (pg_temp.u(1), pg_temp.u(3)) and voided_at is not null) = 0);
+-- Two more dead runs, 3 days apart each: still a first cycle.
+update public.signup_no_papers_restarts set restart_at = now() - interval '6 days'; update public.signup_no_papers_steps set claimed_at = claimed_at - interval '8 days' where user_id = pg_temp.u(2);
+insert into public.signup_no_papers_steps (user_id, step, clock_at, claimed_at) values (pg_temp.u(2), 'day2', app_private.no_papers_clock(pg_temp.u(2), app_private.no_papers_switch()), now() - interval '4 days');
+select pg_temp.sweep(false);
+update public.signup_no_papers_restarts set restart_at = now() - interval '3 days' where why = 'lost' and restart_at > now() - interval '1 minute';
+select pg_temp.check('R13 crashes use up none of the 2 cycles', pg_temp.verdict(2) = 'day2'
+  and (select count(*) from public.signup_no_papers_steps where user_id = pg_temp.u(2) and void_why = 'lost') = 2);
+
+-- R13b) The same for a day 5 claim: the whole cycle starts again and does not count.
+select pg_temp.reset();
+select pg_temp.on_since('20 days');
+select pg_temp.person(4, '10 days'); select pg_temp.reminded(4, '2 hours');
+update public.signup_no_papers_steps set ways = null, sent_at = null, result = null, deadline = current_date + 2 where step = 'day5';
+select pg_temp.sweep(false) as r13b \gset
+select pg_temp.check('R13 a lost day 5: starts again, never turned down on it', (:'r13b'::jsonb ->> 'restarted')::int = 1 and pg_temp.verdict(4) in ('wait:not_yet', 'wait:messaged_today')
+  and (select count(*) from public.signup_no_papers_steps where user_id = pg_temp.u(4) and void_why = 'lost') = 2);
+
+-- R14) The sweep itself locks nothing a status change needs (two sessions: signup_no_papers_approve_race.sh), and the
+-- trigger only adds a row.
+select pg_temp.reset();
+select pg_temp.on_since('20 days');
+select pg_temp.due(5);
+update public.pre_screenings set status = 'failed' where user_id = pg_temp.u(5);
+select public.signup_no_papers_sweep(false);
+select pg_temp.check('R14 the sweep alone restarts nobody', (select count(*) from public.signup_no_papers_restarts) = 0);
+select public.signup_no_papers_void() as r14 \gset
+select pg_temp.check('R14 the void step does', :'r14' = '1' and (select count(*) from public.signup_no_papers_restarts) = 1);
+update public.users set loan_access_status = 'pending' where id = pg_temp.u(5);
+update public.users set loan_access_status = 'none' where id = pg_temp.u(5);
+select pg_temp.check('R14 each status change adds a row, none is changed', (select count(*) from public.signup_no_papers_restarts where user_id = pg_temp.u(5)) = 3);
+select pg_temp.check('R14 the trigger gives up after 0.2 s at most', (select proconfig::text like '%lock_timeout=200ms%' from pg_proc where proname = 'no_papers_status_restart'));
+select pg_temp.check('R14 the void step: service role only', has_function_privilege('service_role', 'public.signup_no_papers_void()', 'execute')
+  and not has_function_privilege('authenticated', 'public.signup_no_papers_void()', 'execute') and not has_function_privilege('anon', 'public.signup_no_papers_void()', 'execute'));
+
+-- R15) One message a day, the turn-down included.
+select pg_temp.reset();
+select pg_temp.on_since('20 days');
+select pg_temp.due(1); select pg_temp.due(2);
+update public.users set prescreen_start_nudged_at = now() where id = pg_temp.u(1);
+update public.pre_screenings set book_nudged_at = now() where user_id = pg_temp.u(2);
+select pg_temp.check('R15 nudged today: the turn-down waits', pg_temp.verdict(1) = 'wait:messaged_today' and pg_temp.verdict(2) = 'wait:messaged_today'
+  and pg_temp.rejects(pg_temp.sweep(true)) = '' and public.signup_no_papers_reject(pg_temp.u(1)) = 'messaged_today' and pg_temp.status(1) = 'none');
+update public.users set prescreen_start_nudged_at = now() - interval '1 day' where id = pg_temp.u(1);
+select pg_temp.check('R15 ...the next day it goes through', pg_temp.verdict(1) = 'reject' and public.signup_no_papers_reject(pg_temp.u(1)) = 'rejected');
+
+-- R16) A pause, or the switch off and on, uses up none of the 2 cycles.
+select pg_temp.reset();
+select pg_temp.on_since('40 days');
+select pg_temp.person(1, '30 days');
+insert into public.signup_no_papers_steps (user_id, step, clock_at, claimed_at, ways, sent_at, result) values
+  (pg_temp.u(1), 'day2', (select created_at from public.pre_screenings where user_id = pg_temp.u(1)), now() - interval '28 days', '{Messenger}', now() - interval '28 days', 'sent');
+update public.telegram_bot_settings set value = (value::jsonb || jsonb_build_object('paused_until', now() + interval '3 days'))::text where key = 'signup_no_papers';
+select pg_temp.sweep(false);
+select pg_temp.check('R16 a pause ends the cycle, as ours', (select void_why from public.signup_no_papers_steps) = 'paused');
+select pg_temp.on_since('20 days');
+delete from public.signup_no_papers_restarts;
+insert into public.signup_no_papers_steps (user_id, step, clock_at, claimed_at, ways, sent_at, result)
+  select pg_temp.u(1), 'day2', app_private.no_papers_clock(pg_temp.u(1), app_private.no_papers_switch()), now() - interval '17 days', '{Messenger}', now() - interval '17 days', 'sent';
+update public.telegram_bot_settings set value = '{"on": false}' where key = 'signup_no_papers';
+update public.telegram_bot_settings set value = '{"on": true, "remind_days": [2, 5], "reject_days": 7}' where key = 'signup_no_papers';
+select pg_temp.sweep(false);
+select pg_temp.check('R16 the switch off and on ends it, as ours', (select array_agg(void_why order by claimed_at) from public.signup_no_papers_steps) = '{paused,switch}');
+select pg_temp.on_since('3 days');
+select pg_temp.check('R16 both delivered, both ended by us: none of the 2 cycles used, day 2 again', pg_temp.verdict(1) = 'day2');
+update public.signup_no_papers_steps set void_why = 'clock_moved';
+select pg_temp.check('R16 the same two ended by their own message: both count', pg_temp.verdict(1) = 'wait:reminded_twice');
+update public.signup_no_papers_steps set sent_at = null, ways = null, result = null where void_why = 'clock_moved' and claimed_at < now() - interval '20 days';
+select pg_temp.check('R16 a day 2 never sent nor tried does not count', pg_temp.verdict(1) = 'day2');
+
+-- R17) On the one-borrower-per-home hold: no reminder, no turn-down, even with everything else due; /reopen gives a fresh clock.
+select pg_temp.reset();
+select pg_temp.on_since('20 days');
+select pg_temp.person(1, '10 days'); select pg_temp.due(2);
+insert into public.linked_account_alerts (user_id, hold_at) values (pg_temp.u(1), now() - interval '9 days'), (pg_temp.u(2), now() - interval '1 hour');
+select pg_temp.sweep(false) as r17 \gset
+select pg_temp.check('R17 held: neither reminded nor turned down', pg_temp.items(:'r17'::jsonb) = '' and pg_temp.rejects(:'r17'::jsonb) = ''
+  and public.signup_no_papers_reject(pg_temp.u(2)) = 'linked_hold' and pg_temp.status(2) = 'none');
+update public.linked_account_alerts set hold_released_at = now(), team_cleared_at = now();
+select pg_temp.check('R17 let go by the team: a fresh clock', pg_temp.verdict(1) = 'wait:not_yet' and pg_temp.verdict(2) = 'wait:not_yet');
 
 select case when ok then 'ok   ' else 'FAIL ' end || name || coalesce(' — ' || detail, '') from results;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;

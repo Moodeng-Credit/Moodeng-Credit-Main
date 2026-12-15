@@ -11,6 +11,7 @@ const supa = vi.hoisted(() => {
       usersRow: { video_call_scheduled_at: null as string | null, video_call_starts_at: null as string | null },
       slots: [] as string[],
       recommended: [] as string[],
+      onHold: null as string | null,
       bookResult: { ok: true, start: '' } as { ok: boolean; start?: string; error?: string }
    };
    return {
@@ -18,6 +19,8 @@ const supa = vi.hoisted(() => {
       maybeSingle: vi.fn(async () => ({ data: state.usersRow })),
       invoke: vi.fn(async (_fn: string, opts: { body?: { action?: string; start?: string } }) => {
          const action = opts?.body?.action;
+         if (action === 'slots' && state.onHold)
+            return { data: { ok: false, error: 'on_hold', hold: state.onHold, slots: [] }, error: null };
          if (action === 'slots') return { data: { slots: state.slots, recommended: state.recommended }, error: null };
          if (action === 'book') return { data: state.bookResult, error: null };
          return { data: null, error: null };
@@ -37,7 +40,8 @@ const { default: VideoCallStep } = await import('@/views/dashboard/components/Vi
 const allButtons = (c: HTMLElement) => Array.from(c.querySelectorAll('button'));
 const continueButton = (c: HTMLElement) =>
    allButtons(c).find((b) => /^(Continue|Book a time|Pick a time)/.test(b.textContent?.trim() ?? '')) as HTMLButtonElement;
-const timeButtons = (c: HTMLElement) => allButtons(c).filter((b) => !/^(Continue|Book a time|Pick a time|Booking paused|Back|Try again)/.test(b.textContent?.trim() ?? ''));
+const timeButtons = (c: HTMLElement) =>
+   allButtons(c).filter((b) => !/^(Continue|Book a time|Pick a time|Booking paused|Back|Try again)/.test(b.textContent?.trim() ?? ''));
 
 describe('VideoCallStep — free round-robin anonymous booking', () => {
    let container: HTMLDivElement;
@@ -48,6 +52,7 @@ describe('VideoCallStep — free round-robin anonymous booking', () => {
       supa.state.usersRow = { video_call_scheduled_at: null, video_call_starts_at: null };
       supa.state.slots = ['2026-10-01T09:00:00.000Z', '2026-10-01T09:30:00.000Z'];
       supa.state.recommended = [];
+      supa.state.onHold = null;
       supa.state.bookResult = { ok: true, start: '2026-10-01T09:00:00.000Z' };
       supa.invoke.mockClear();
       onContinue = vi.fn();
@@ -77,6 +82,20 @@ describe('VideoCallStep — free round-robin anonymous booking', () => {
          });
       }
    };
+
+   it('on hold: the words match why (someone in their home already applied, or a borrower who is still new)', async () => {
+      supa.state.onHold = 'home';
+      await render();
+      expect(container.textContent).toContain('someone in your home already applied. Our team will check and message you.');
+      expect(container.textContent).not.toContain('repaid on time');
+      expect(timeButtons(container).filter((b) => b.textContent !== 'Not yet').length).toBe(0);
+   });
+
+   it('on hold behind a new borrower: the same words as before', async () => {
+      supa.state.onHold = 'new';
+      await render();
+      expect(container.textContent).toContain("Once the first one has repaid on time, we'll message you to book your call.");
+   });
 
    it('shows the "Before your call" checklist first, times only after "I\'ll be ready"', async () => {
       await render({ skipReady: true });
@@ -112,20 +131,23 @@ describe('VideoCallStep — free round-robin anonymous booking', () => {
       expect(bookCall).toBeTruthy();
       expect((bookCall?.[1] as { body?: { start?: string } })?.body?.start).toBe('2026-10-01T09:00:00.000Z');
       expect(continueButton(container).disabled).toBe(false);
-      expect(container.textContent).toContain("booked with George or Emma");
+      expect(container.textContent).toContain('booked with George or Emma');
    });
 
    it('enables Continue on load for a borrower already booked', async () => {
       supa.state.usersRow = { video_call_scheduled_at: '2026-09-01T09:00:00Z', video_call_starts_at: '2026-09-01T09:00:00Z' };
       await render();
       expect(continueButton(container).disabled).toBe(false);
-      expect(container.textContent).toContain("booked with George or Emma");
+      expect(container.textContent).toContain('booked with George or Emma');
    });
 
    it('explains the one-week pause (and offers no times) after two missed calls', async () => {
-      supa.invoke.mockImplementationOnce(async () => ({ data: { ok: false, error: 'cooldown', until: '2026-10-02T00:00:00.000Z', slots: [] }, error: null }));
+      supa.invoke.mockImplementationOnce(async () => ({
+         data: { ok: false, error: 'cooldown', until: '2026-10-02T00:00:00.000Z', slots: [] },
+         error: null
+      }));
       await render();
-      expect(container.textContent).toContain("missed two calls");
+      expect(container.textContent).toContain('missed two calls');
       expect(container.textContent).toContain('You can pick a new time from');
       expect(timeButtons(container)).toHaveLength(0);
       const paused = Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Booking paused');
