@@ -37,18 +37,23 @@ const noEnd = (s: string) => s.trim().replace(/\.+$/, '');
 
 // The gap sentence itself shows once, on step 4 and in Still missing; the header only names the problem.
 const NEARLY_NOTE = 'paper and money landing do not agree yet';
+const NOT_COMPARED_NOTE = 'paper and money landing not compared yet';
+const NOT_SAID_NOTE = 'paper and money landing agree, but they have not said what they earn';
 
 /** The one word for where the proof stands, and a short note. Proven only when the numbers part agrees too. Pure. */
-export function strengthPill(view: Pick<IncomeView, 'parts' | 'strength'>): Pill {
+export function strengthPill(view: Pick<IncomeView, 'parts' | 'strength' | 'docs'>): Pill {
    const { strength } = view;
    const addsUp = partOf(view.parts, 'adds_up');
    switch (strength.level) {
       case 'agrees':
+         // Proof needs all three: said, a paper and the money landing (George's rule above).
+         if (!strength.gap && addsUp?.ok !== false && !partOf(view.parts, 'stated')?.ok)
+            return { level: 'nearly', word: 'Nearly', note: NOT_SAID_NOTE, tone: 'warn' };
          return !strength.gap && addsUp?.ok !== false
             ? { level: 'proven', word: 'Proven', note: 'paper and money landing agree', tone: 'good' }
             : { level: 'nearly', word: 'Nearly', note: noEnd(strength.gap ?? addsUp?.text ?? ''), tone: 'warn' };
       case 'says_and_lands':
-         return { level: 'nearly', word: 'Nearly', note: NEARLY_NOTE, tone: 'warn' };
+         return { level: 'nearly', word: 'Nearly', note: compared(view) ? NEARLY_NOTE : NOT_COMPARED_NOTE, tone: 'warn' };
       case 'says_only':
          return { level: 'paper_only', word: 'Paper only', note: 'not seen landing yet', tone: 'warn' };
       case 'lands_only':
