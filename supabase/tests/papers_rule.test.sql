@@ -262,6 +262,13 @@ update public.proof_requests set reviewed_at = now() - interval '100 days' where
 select pg_temp.check('...but after 90 days it is', pg_temp.missing(1) = 'papers_history,papers_payslips');
 update public.proof_requests set reviewed_at = now(), items = '[{"id":"wallet","kind":"proof","label":"GCash or Maya history"}]', created_by = 'Emma' where user_id = pg_temp.u(1);
 select pg_temp.check('the team''s GCash link, reviewed fine, is the history', pg_temp.missing(1) = 'papers_payslips');
+-- "Fund anyway" (proof guard): the team decided without the papers; no ask for 90 days, on any request.
+select pg_temp.reset();
+insert into public.proof_requests (user_id, items, created_by, status, expires_at, funded_anyway_loan, funded_anyway_at) values
+  (pg_temp.u(1), '[{"id":"papers_history","kind":"proof","label":"h"}]', 'Papers rule', 'open', now() - interval '1 day', gen_random_uuid(), now() - interval '20 days');
+select pg_temp.check('funded anyway (link since expired): the next request is not asked', pg_temp.ask_loan(pg_temp.u(1)) = 'free' and pg_temp.asks() = 1);
+update public.proof_requests set funded_anyway_at = now() - interval '100 days' where user_id = pg_temp.u(1);
+select pg_temp.check('...after 90 days it is', pg_temp.ask_loan(pg_temp.u(1), 'food', 201) = 'awaiting_proof' and pg_temp.asks() = 2);
 
 -- 12) A new user's pre-screening --------------------------------------------------------------------------------------
 select pg_temp.reset();

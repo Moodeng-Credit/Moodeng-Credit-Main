@@ -291,6 +291,11 @@ begin
   if p_pre_screening is not null and exists (select 1 from public.proof_requests p where p.pre_screening_id = p_pre_screening) then
     return null;
   end if;
+  -- The team funded them without the papers ("Fund anyway") in the last 90 days: they decided, so not asked again.
+  if exists (select 1 from public.proof_requests p where p.user_id = p_user and p.funded_anyway_loan is not null
+             and p.funded_anyway_at > now() - interval '90 days') then
+    return null;
+  end if;
   v_papers := app_private.papers_check(p_user, p_reason);
   select coalesce(jsonb_agg(jsonb_build_object('id', x->>'id', 'kind', 'proof', 'label', x->>'label', 'hint', x->>'hint') order by o), '[]'::jsonb)
     into v_items
