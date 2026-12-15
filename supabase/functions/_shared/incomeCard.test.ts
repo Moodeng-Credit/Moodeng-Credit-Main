@@ -56,10 +56,10 @@ const bank: HistoryOnFile = {
 };
 const slip: PayslipOnCard = { employer: 'SAMPLECO SOLUTIONS INC', net: 31700, accountLast4: '1234', joined: '24 Feb 2025', currency: 'PHP' };
 
-Deno.test('money going out counts: spent it all = a warning, no history = not shown', () => {
+Deno.test('money going out counts: spent it all or no history = not shown', () => {
    const afford = (h: HistoryOnFile[]) => withMoneyOut(honestChecks(clean(), fullProof), h).find((c) => c.key === 'afford');
-   assertEquals(afford([bank])?.status, 'warn');
-   assertStringIncludes(afford([bank])?.notes[0] ?? '', '₱52,800 of ₱53,000 went out again');
+   assertEquals(afford([bank])?.status, 'skip');
+   assertStringIncludes(afford([bank])?.notes[0] ?? '', '₱52,800 of ₱53,000 going out again');
    assertEquals(afford([])?.status, 'skip');
    assertEquals(afford([{ ...bank, moneyOut: 30000 }])?.status, 'pass');
 });
