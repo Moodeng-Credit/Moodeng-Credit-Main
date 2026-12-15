@@ -536,7 +536,7 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    const bizSaid = (bizType ? optLabel(BIZ_TYPES, bizType) : null) ?? (work === 'sell' && !bizRow ? optLabel(OPTIONS.work, 'sell') : null);
    // What they said they make a month: sales when they sell, else the side income amount.
    const bizSaidPhp =
-      work === 'sell' && typeof a.sales === 'number' ? a.sales : sideNamed(a) && typeof a.side?.amount === 'number' ? a.side.amount : null;
+      work === 'sell' && typeof a.sales === 'number' ? a.sales : sideNamed(a, reads) && typeof a.side?.amount === 'number' ? a.side.amount : null;
    const bizNoteList = bizType
       ? [
            ...bizNotes({
@@ -615,7 +615,8 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    });
 
    // side_income: informational.
-   const side = sideNamed(a) ? a.side : undefined;
+   // Sign-up full list (rules.full_list): side income is asked in every band.
+   const side = sideNamed(a, reads) ? a.side : undefined;
    const sideSaid = side
       ? [
            (side.from ?? []).map((f) => optLabel(OPTIONS.sidefrom, f) ?? f).join(', ') || null,

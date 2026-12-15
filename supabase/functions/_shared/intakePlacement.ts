@@ -253,6 +253,16 @@ export const intakeWalletLines = (w: ReturnType<typeof intakeWallet>): string[] 
    ...(w.check ? [w.check.line] : [])
 ];
 
+/**
+ * "Left over" for the team. With the sign-up full list (leftOverSum present) the line names the sum, so the team sees
+ * what came off what: "net pay ₱18,000 − rent ₱4,000 − bills ₱2,500 − debts ₱1,000 = ₱10,500". Without it, as before.
+ */
+const leftOverLine = (r: IntakeResult): string => {
+   const s = r.leftOverSum;
+   if (!s) return `🧮 Left over after rent, bills, debts: ${peso(r.leftOverPhp as number)}`;
+   return `🧮 Left over: ${s.net ? 'net pay' : 'income'} ${peso(s.payPhp)} − rent ${peso(s.rentPhp)} − bills ${peso(s.billsPhp)} − debts ${peso(s.debtsPhp)} = ${peso(r.leftOverPhp as number)}`;
+};
+
 /** The team card's compact block (tier, left over, holds / flags, the first call lines). Pure. */
 export const intakeCardLines = (r: IntakeResult | null, cleanPhp: number | null = null): string[] => {
    if (!r) return [];
@@ -267,7 +277,7 @@ export const intakeCardLines = (r: IntakeResult | null, cleanPhp: number | null 
       `💰 Income questions: said ${said} · proof ${shown} · counts as ${tier} → ${r.group ? TIER_NAME[r.group] : '—'}${r.start ? ` (first loan $${r.start})` : ''}`,
       ...(r.tier1 ? [tier1Line(r, null) as string] : []),
       ...(r.mismatch ? [mismatchLine(r.mismatch)] : []),
-      ...(r.leftOverPhp != null ? [`🧮 Left over after rent, bills, debts: ${peso(r.leftOverPhp)}`] : []),
+      ...(r.leftOverPhp != null ? [leftOverLine(r)] : []),
       r.holds.length
          ? `⏸ A person decides: ${r.holds.map((h) => HOLD_LABEL[h as HoldCode] ?? h).join('; ')}`
          : '✅ No holds from the income questions',
