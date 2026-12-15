@@ -127,7 +127,7 @@ const passwordSpots = (words: string[]): number[] => {
 export const withoutPasswords = (text: string): string => {
    if (!/pass|pwd|\bpw\b|sandi/i.test(text)) return text;
    const bits = text.split(/(\s+)/);
-   const at = bits.map((b, i) => (i % 2 === 0 ? i : -1)).filter((i) => i >= 0 && bits[i] !== '');
+   const at = bits.map((_, i) => (i % 2 === 0 ? i : -1)).filter((i) => i >= 0 && bits[i] !== '');
    const spots = passwordSpots(at.map((i) => bits[i]));
    for (const s of spots) {
       const w = bits[at[s]];
