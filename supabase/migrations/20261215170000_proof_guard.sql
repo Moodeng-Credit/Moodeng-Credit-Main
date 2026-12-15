@@ -155,6 +155,9 @@ as $$
 declare
   l public.loans;
   needed boolean;
+  rejected boolean;
+  starts timestamptz;
+  missed boolean;
   back uuid[] := '{}';
 begin
   for l in
@@ -167,8 +170,24 @@ begin
     if needed and l.on_hold_since is null then
       update public.loans set on_hold_since = now(), on_hold_reason = 'awaiting_proof' where id = l.id and on_hold_since is null;
     elsif not needed and l.on_hold_reason = 'awaiting_proof' then
-      update public.loans set on_hold_since = null, on_hold_reason = null where id = l.id and on_hold_reason = 'awaiting_proof';
-      back := back || l.id;
+      select coalesce(u.loan_access_status::text, '') = 'rejected', u.video_call_starts_at into rejected, starts
+      from public.users u where u.id = l.borrower_user_id;
+      if rejected then continue; end if;                           -- turned down: never back on the board
+      -- A missed call is its own hold (same rule as hold_requests_on_call_change): parking for info may have covered it.
+      select v.kind = 'no_show' and v.recorded_at > coalesce(
+               (select max(f.funded_at) from public.loans f where f.borrower_user_id = l.borrower_user_id), '-infinity'::timestamptz)
+        into missed
+      from public.video_call_no_shows v
+      where v.user_id = l.borrower_user_id and v.active order by v.recorded_at desc limit 1;
+      if not coalesce(missed, false) then
+        update public.loans set on_hold_since = null, on_hold_reason = null where id = l.id and on_hold_reason = 'awaiting_proof';
+        back := back || l.id;
+      elsif starts > now() then                                    -- they booked again: shown, and held if they cancel
+        update public.loans set on_hold_since = null, on_hold_reason = 'rebooked' where id = l.id and on_hold_reason = 'awaiting_proof';
+        back := back || l.id;
+      else
+        update public.loans set on_hold_since = now(), on_hold_reason = 'no_show' where id = l.id and on_hold_reason = 'awaiting_proof';
+      end if;
     end if;
   end loop;
   return back;
@@ -482,21 +501,3 @@ revoke all on function public.proof_ask_for_loan(uuid) from public, anon;
 grant execute on function public.proof_ask_for_loan(uuid) to authenticated;
 revoke all on function public.fund_without_proof(uuid, text) from public, anon;
 grant execute on function public.fund_without_proof(uuid, text) to authenticated;
-
--- Every 15 minutes. With the switch off the sweep returns at once and nothing is sent.
-do $$
-begin
-  if exists (select 1 from pg_extension where extname = 'pg_cron') then
-    perform cron.schedule('proof-guard-15min', '9-59/15 * * * *', $job$
-      select net.http_post(
-        url := (select decrypted_secret from vault.decrypted_secrets where name = 'SUPABASE_PROJECT_URL' limit 1) || '/functions/v1/kyc-cross-check',
-        headers := jsonb_build_object(
-          'Content-Type', 'application/json',
-          'X-Admin-Token', (select decrypted_secret from vault.decrypted_secrets where name = 'ADMIN_API_TOKEN' limit 1)
-        ),
-        body := '{"proof_guard": true}'::jsonb,
-        timeout_milliseconds := 30000
-      );
-    $job$);
-  end if;
-end $$;

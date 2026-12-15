@@ -13,7 +13,8 @@ create or replace function pg_temp.u(n int) returns uuid language sql immutable 
 create or replace function pg_temp.reset(p_asked timestamptz, p_loan timestamptz default null) returns void language plpgsql as $$
 begin
   delete from public.proof_requests; delete from public.loans; delete from public.admin_audit_logs; delete from public.calls;
-  delete from public.income_documents; delete from public.messenger_attachments; delete from public.borrower_statements;
+  delete from public.income_documents; delete from public.messenger_attachments; delete from public.borrower_statements; delete from public.video_call_no_shows;
+  update public.users set video_call_starts_at = null;
   update public.users set is_test = false, loan_access_status = 'approved';
   update public.telegram_bot_settings set value = '{"on": true, "remind_h": 4, "last_h": 20, "remove_h": 24}' where key = 'proof_guard';
   insert into public.proof_requests (id, user_id, items, created_by, created_at, sent_at, expires_at)
@@ -226,6 +227,28 @@ select pg_temp.park();
 update public.loans set on_hold_reason = 'awaiting_call';
 update public.loans set on_hold_since = null, on_hold_reason = null;
 select pg_temp.check('call done, info still missing: parked for the info', pg_temp.hold() = 'awaiting_proof');
+-- They missed a call, booked again ('rebooked' lifts that hold), and the info is still missing
+select pg_temp.park();
+insert into public.video_call_no_shows values (pg_temp.u(1), 'no_show');
+update public.users set video_call_starts_at = now() + interval '1 day';
+update public.loans set on_hold_reason = 'no_show';
+update public.loans set on_hold_since = null, on_hold_reason = 'rebooked';
+select pg_temp.check('booked again, info missing: parked', pg_temp.hold() = 'awaiting_proof');
+update public.proof_requests set status = 'reviewed';
+select pg_temp.check('info OK: back as "rebooked", so a cancelled call still holds it', pg_temp.hold() = 'rebooked (not held)', pg_temp.hold());
+select pg_temp.park();
+insert into public.video_call_no_shows values (pg_temp.u(1), 'no_show');
+update public.proof_requests set status = 'reviewed';
+select pg_temp.check('info OK but they missed the call: held for the call', pg_temp.hold() = 'no_show', pg_temp.hold());
+select pg_temp.check('...and nobody is told it is back', not exists (select 1 from public.calls where key = 'proof_back_on_board'));
+select pg_temp.park();
+update public.users set loan_access_status = 'rejected';
+update public.proof_requests set expires_at = now() - interval '1 minute';
+select pg_temp.check('turned down: never back on the board', pg_temp.hold() = 'awaiting_proof');
+-- Funding clears the hold and lends in one update: it must not be parked again halfway
+select pg_temp.park();
+update public.loans set loan_status = 'Lent', funded_at = now(), on_hold_since = null, on_hold_reason = null;
+select pg_temp.check('funding a parked request sticks', pg_temp.hold() = 'free' and (select loan_status = 'Lent' from public.loans));
 select pg_temp.reset(now() - interval '1 hour', null);
 insert into public.loans (id, borrower_user_id, loan_status, repayment_status, funded_at, created_at) values (pg_temp.u(201), pg_temp.u(1), 'Lent', 'Paid', now() - interval '5 minutes', now());
 insert into public.loans (id, borrower_user_id, loan_status, repayment_status, created_at) values (pg_temp.u(200), pg_temp.u(1), 'Requested', 'Unpaid', now());
@@ -293,7 +316,8 @@ do $$ begin create role service_role; exception when duplicate_object then null;
 create type public.loan_status as enum ('Requested', 'Lent');
 create type public.repayment_status as enum ('Unpaid', 'Partial', 'Paid');
 create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-create table public.users (id uuid primary key, username text, is_test boolean default false, loan_access_status text, market text);
+create table public.users (id uuid primary key, username text, is_test boolean default false, loan_access_status text, market text, video_call_starts_at timestamptz);
+create table public.video_call_no_shows (user_id uuid, kind text, recorded_at timestamptz default now(), active boolean default true);
 create table public.income_documents (user_id uuid, created_at timestamptz);
 create table public.messenger_attachments (user_id uuid, kind text, skipped text, sent_at timestamptz, created_at timestamptz default now());
 create table public.borrower_statements (user_id uuid, submitted_at timestamptz, context text);
