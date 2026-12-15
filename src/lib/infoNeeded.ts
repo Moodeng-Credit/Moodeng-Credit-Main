@@ -8,7 +8,8 @@ export type InfoNeeded = {
    amount: number | null;
    token: string | null;
    items: Array<{ label: string; hint: string | null }>;
-   locked: { doc: string; files: string[] } | null;
+   /** triesLeft 0 = no password tries left: ask for screenshots instead. */
+   locked: { doc: string; files: string[]; triesLeft: number } | null;
 };
 
 /** The server's answer, or null when it can't be read. Pure. */
@@ -17,7 +18,7 @@ export function parseInfoNeeded(raw: unknown): InfoNeeded | null {
    const r = raw as Record<string, unknown>;
    const amount = r.amount == null ? Number.NaN : Number(r.amount);
    const token = typeof r.token === 'string' && r.token ? r.token : null;
-   const locked = r.locked && typeof r.locked === 'object' ? (r.locked as { doc?: unknown; files?: unknown }) : null;
+   const locked = r.locked && typeof r.locked === 'object' ? (r.locked as { doc?: unknown; files?: unknown; tries_left?: unknown }) : null;
    const items = (Array.isArray(r.items) ? r.items : []).flatMap((item: unknown) => {
       const i = (item ?? {}) as { label?: unknown; hint?: unknown };
       return typeof i.label === 'string' && i.label.trim()
@@ -32,7 +33,8 @@ export function parseInfoNeeded(raw: unknown): InfoNeeded | null {
          typeof locked?.doc === 'string' && locked.doc
             ? {
                  doc: locked.doc,
-                 files: (Array.isArray(locked.files) ? locked.files : []).filter((f): f is string => typeof f === 'string' && f !== '')
+                 files: (Array.isArray(locked.files) ? locked.files : []).filter((f): f is string => typeof f === 'string' && f !== ''),
+                 triesLeft: typeof locked.tries_left === 'number' ? locked.tries_left : 5
               }
             : null
    };
@@ -70,7 +72,10 @@ export const INFO_NEEDED_COPY = {
       failed: 'We couldn’t check it. Please try again.',
       opened: 'Opened. We’re reading it now.',
       privacy: 'Used once to open this file. We never save it.',
-      instead: 'Send screenshots instead'
+      instead: 'Send screenshots instead',
+      shots: 'Screenshots of your bank or wallet history',
+      shotsHint: 'Your PDF didn’t open. Show your name, the dates and the amounts.',
+      sendShots: 'Send screenshots'
    },
    // FIL: native check
    fil: {
@@ -90,7 +95,10 @@ export const INFO_NEEDED_COPY = {
       failed: 'Hindi namin ma-check. Subukan ulit.',
       opened: 'Nabuksan na. Binabasa na namin.',
       privacy: 'Isang beses lang gagamitin para buksan ang file. Hindi namin ito sine-save.',
-      instead: 'Screenshots na lang ang i-send'
+      instead: 'Screenshots na lang ang i-send',
+      shots: 'Screenshots ng bank o wallet history mo',
+      shotsHint: 'Hindi nabuksan ang PDF mo. Ipakita ang pangalan mo, mga petsa at halaga.',
+      sendShots: 'I-send ang screenshots'
    }
 } as const;
 export type InfoNeededLanguage = keyof typeof INFO_NEEDED_COPY;

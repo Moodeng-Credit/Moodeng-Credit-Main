@@ -9,15 +9,26 @@ import { fetchInfoNeeded, INFO_NEEDED_COPY, type InfoNeeded, infoNeededCount, ty
 /** undefined = still asking; null = signed out or couldn't tell. */
 export function useInfoNeeded(enabled = true, preview?: InfoNeeded) {
    const [info, setInfo] = useState<InfoNeeded | null | undefined>(preview);
+   // The password just opened their PDF: it is no longer asked for, and the screen says it worked.
+   const [pdfOpened, setPdfOpened] = useState(false);
+   // A read that failed keeps what is on screen (they may be typing); one that still waits for a password wins.
+   const take = useCallback((value: InfoNeeded | null) => {
+      setInfo((before) => value ?? before ?? null);
+      if (value?.locked) setPdfOpened(false);
+   }, []);
    const refresh = useCallback(async () => {
-      if (!preview) setInfo(await fetchInfoNeeded());
-   }, [preview]);
+      if (!preview) take(await fetchInfoNeeded());
+   }, [preview, take]);
+   const onOpened = useCallback(() => {
+      setPdfOpened(true);
+      setInfo((before) => (before ? { ...before, locked: null } : before));
+   }, []);
    useEffect(() => {
       if (!enabled || preview) return;
       let live = true;
       const load = () =>
          void fetchInfoNeeded().then((value) => {
-            if (live) setInfo(value);
+            if (live) take(value);
          });
       load();
       // Back from sending it in another tab or app: the card catches up.
@@ -29,8 +40,8 @@ export function useInfoNeeded(enabled = true, preview?: InfoNeeded) {
          live = false;
          document.removeEventListener('visibilitychange', onShow);
       };
-   }, [enabled, preview]);
-   return { info, refresh };
+   }, [enabled, preview, take]);
+   return { info, refresh, pdfOpened, onOpened };
 }
 
 const rowClass = 'flex flex-col gap-3 rounded-[16px] bg-[#f8f1ff] px-4 py-3.5 dark:bg-[#221a31]';
@@ -39,20 +50,34 @@ const hintClass = 'mt-0.5 break-words text-[14px] leading-[19px] text-[#6b5c7c] 
 const buttonClass =
    'flex min-h-[46px] items-center justify-center rounded-[14px] bg-[#6b55f7] px-4 text-[16px] font-bold text-white transition-transform duration-150 active:scale-[0.98] disabled:opacity-50';
 
+/** Straight to the upload screen (a plain ?again=1 lands on the password card again). */
+const SCREENSHOTS_HREF = '/documents?again=1&send=bank_statement';
+
+export function PdfOpenedLine({ language = 'en' }: { language?: InfoNeededLanguage }) {
+   const copy = INFO_NEEDED_COPY[language] ?? INFO_NEEDED_COPY.en;
+   return (
+      <p className={`${rowClass} text-[15px] font-semibold text-[#2f8a3c] dark:text-[#8fd39b]`} role="status">
+         ✓ {copy.opened}
+      </p>
+   );
+}
+
 /** The locked PDF's password box. The password goes only to the opener: never stored, never shown to the team. */
 export function LockedPdfBox({
    locked,
    language = 'en',
-   onDone
+   onDone,
+   onOpened
 }: {
    locked: NonNullable<InfoNeeded['locked']>;
    language?: InfoNeededLanguage;
    onDone?: () => void;
+   onOpened?: () => void;
 }) {
    const copy = INFO_NEEDED_COPY[language] ?? INFO_NEEDED_COPY.en;
+   const [left, setLeft] = useState(locked.triesLeft);
    const [password, setPassword] = useState('');
    const [busy, setBusy] = useState(false);
-   const [opened, setOpened] = useState(false);
    const [note, setNote] = useState<string | null>(null);
    const submit = async (event: FormEvent) => {
       event.preventDefault();
@@ -64,18 +89,26 @@ export function LockedPdfBox({
       setBusy(false);
       if ('opened' in reply && reply.opened) {
          setPassword('');
-         setOpened(true);
+         onOpened?.();
       } else if ('opened' in reply) {
          setPassword('');
+         setLeft(reply.left);
          setNote(copy.wrong(reply.left));
       } else if (reply.gone) onDone?.();
       else setNote(copy.failed);
    };
-   if (opened) {
+   // Every try used up: the PDF still can't be read, so screenshots are the way.
+   if (left <= 0 || locked.triesLeft <= 0) {
       return (
-         <p className={`${rowClass} text-[15px] font-semibold text-[#2f8a3c] dark:text-[#8fd39b]`} role="status">
-            ✓ {copy.opened}
-         </p>
+         <div className={rowClass} data-testid="locked-pdf-screenshots">
+            <div className="min-w-0">
+               <p className={labelClass}>📱 {copy.shots}</p>
+               <p className={hintClass}>{copy.shotsHint}</p>
+            </div>
+            <a className={buttonClass} href={SCREENSHOTS_HREF}>
+               {copy.sendShots}
+            </a>
+         </div>
       );
    }
    return (
@@ -108,7 +141,7 @@ export function LockedPdfBox({
          <button className={buttonClass} disabled={!password.trim() || busy} type="submit">
             {busy ? copy.opening : copy.open}
          </button>
-         <a className="text-center text-[14px] font-semibold text-[#6b55f7] underline dark:text-[#b4a6ff]" href="/documents?again=1&send=bank_statement">
+         <a className="text-center text-[14px] font-semibold text-[#6b55f7] underline dark:text-[#b4a6ff]" href={SCREENSHOTS_HREF}>
             {copy.instead}
          </a>
       </form>
@@ -119,11 +152,13 @@ export function LockedPdfBox({
 export function InfoNeededRows({
    info,
    language = 'en',
-   onDone
+   onDone,
+   onOpened
 }: {
    info: InfoNeeded;
    language?: InfoNeededLanguage;
    onDone?: () => void;
+   onOpened?: () => void;
 }) {
    const copy = INFO_NEEDED_COPY[language] ?? INFO_NEEDED_COPY.en;
    return (
@@ -141,16 +176,24 @@ export function InfoNeededRows({
                </a>
             </div>
          ) : null}
-         {info.locked ? <LockedPdfBox key={info.locked.doc} language={language} locked={info.locked} onDone={onDone} /> : null}
+         {info.locked ? (
+            <LockedPdfBox key={info.locked.doc} language={language} locked={info.locked} onDone={onDone} onOpened={onOpened} />
+         ) : null}
       </div>
    );
 }
 
 /** The home screen's card. Renders nothing when we need nothing. */
 export default function InfoNeededCard({ language = 'en', preview }: { language?: InfoNeededLanguage; preview?: InfoNeeded }) {
-   const { info, refresh } = useInfoNeeded(true, preview);
+   const { info, refresh, pdfOpened, onOpened } = useInfoNeeded(true, preview);
    const count = infoNeededCount(info);
-   if (!info || !count) return null;
+   if (!info || !count) {
+      return pdfOpened ? (
+         <section className="mx-5">
+            <PdfOpenedLine language={language} />
+         </section>
+      ) : null;
+   }
    const copy = INFO_NEEDED_COPY[language] ?? INFO_NEEDED_COPY.en;
    return (
       <section
@@ -162,7 +205,8 @@ export default function InfoNeededCard({ language = 'en', preview }: { language?
             <p className="text-[19px] font-semibold leading-[24px] text-[#040033] dark:text-[#F0EAFF]">{copy.title(count)}</p>
             {info.amount ? <p className="mt-0.5 text-[14px] text-[#70617F] dark:text-[#A89BB8]">{copy.waiting(info.amount)}</p> : null}
          </div>
-         <InfoNeededRows info={info} language={language} onDone={() => void refresh()} />
+         {pdfOpened ? <PdfOpenedLine language={language} /> : null}
+         <InfoNeededRows info={info} language={language} onDone={() => void refresh()} onOpened={onOpened} />
       </section>
    );
 }

@@ -76,7 +76,7 @@ export const PROOF_PAGE_LOCKED_SAMPLE: ProofPagePreview = {
       answers: {},
       items: [{ id: 'work', kind: 'proof', label: 'Your latest payslip', hint: 'No payslip? A certificate of employment or your job contract works too' }]
    },
-   info: { amount: 40, token: 'sample', items: [], locked: { doc: 'sample', files: ['Bank-Transactions_2026-12.pdf'] } }
+   info: { amount: 40, token: 'sample', items: [], locked: { doc: 'sample', files: ['Bank-Transactions_2026-12.pdf'], triesLeft: 5 } }
 };
 
 /** The same link opened from the email without signing in, after sending the payslip. */

@@ -12,7 +12,7 @@ const BOTH: InfoNeeded = {
    amount: 40,
    token: 'tok',
    items: [{ label: 'Your latest payslip', hint: null }],
-   locked: { doc: 'd1', files: ['bank.pdf'] }
+   locked: { doc: 'd1', files: ['bank.pdf'], triesLeft: 5 }
 };
 const html = (preview: InfoNeeded) => renderToStaticMarkup(createElement(InfoNeededCard, { preview }));
 
@@ -41,6 +41,15 @@ describe('what we still need from a borrower', () => {
       expect(pdfOnly).not.toContain('/proof/');
       expect(pdfOnly).not.toContain('request');
       expect(html({ amount: 40, token: null, items: [], locked: null })).toBe('');
+   });
+
+   it('no password tries left: screenshots are asked for, still counted as needed', () => {
+      const parsed = parseInfoNeeded({ ...BOTH, locked: { doc: 'd1', files: [], tries_left: 0 } });
+      expect(parsed?.locked?.triesLeft).toBe(0);
+      expect(infoNeededCount(parsed)).toBe(2);
+      const out = html(parsed as InfoNeeded);
+      expect(out).toContain('/documents?again=1&amp;send=bank_statement');
+      expect(out).not.toContain('aria-label="PDF password"');
    });
 
    it('a wrong password says how many tries are left', () => {
