@@ -1,5 +1,5 @@
 import { pesos } from '@/lib/evidence/docMeaning';
-import { parseScanFacts, type ScanRow, typeLabel } from '@/lib/evidence/teamView';
+import { isPayLine, parseScanFacts, type ScanRow, typeLabel } from '@/lib/evidence/teamView';
 
 // The scorecard's income picture (docs/deductions/README.md): what one person's papers say about their pay, read
 // across every paper we hold, not one. A payslip's gross pay split by kind of deduction, the pay seen landing in a
@@ -126,9 +126,6 @@ export type PictureDoc = {
 };
 
 const HISTORY_TYPES = new Set(['bank_statement', 'gcash_history', 'maya_history']);
-const PAYROLL = /\b(payroll|salary|sahod|gaji)\b/i;
-/** Money in that is borrowed, not earned: a "salary loan" or "salary advance" deposit is not pay (as LOAN_IN in _shared/incomeDocs.ts). */
-const LOAN_IN = /\b(gloan|ggives|gcredit|loan|lending|lender|disbursement|advance)\b/i;
 /** A history under this many days cannot show a pay cycle (15th and 30th). */
 export const HISTORY_ENOUGH_DAYS = 30;
 /** From this share of gross, deductions with no kinds read are worth a question (docs/deductions/UNEXPLAINED.md). */
@@ -255,7 +252,7 @@ const daysBetween = (from: string | null, to: string | null): number | null => {
    return days > 366 ? null : days;
 };
 
-function landingOf(docs: PictureDoc[], scans: ScanRow[]): PayLanding | null {
+function landingOf(docs: PictureDoc[], scans: ScanRow[], reads: Json, currency: string): PayLanding | null {
    const found: Array<PayLanding & { at: number }> = [];
    for (const d of docs) {
       if (!d.doc_type || !HISTORY_TYPES.has(d.doc_type)) continue;
@@ -264,8 +261,7 @@ function landingOf(docs: PictureDoc[], scans: ScanRow[]): PayLanding | null {
       for (const t of list(obj(d.extracted).transactions).map(obj)) {
          const php = num(t.amount);
          const text = str(t.description) ?? '';
-         if (php != null && php > 0 && PAYROLL.test(text) && !LOAN_IN.test(text))
-            found.push({ php, date: str(t.date), text, paper, named: true, at });
+         if (php != null && php > 0 && isPayLine(text)) found.push({ php, date: str(t.date), text, paper, named: true, at });
       }
       const pay = obj(obj(d.metrics).pay);
       const regular = obj(list(obj(d.metrics).regular_deposits)[0]);
@@ -282,6 +278,18 @@ function landingOf(docs: PictureDoc[], scans: ScanRow[]): PayLanding | null {
    }
    for (const s of scans) {
       const f = parseScanFacts(s.facts);
+      // A history's biggest deposits: one that says payroll is named pay, like a line in an income document.
+      if (s.doc_type && HISTORY_TYPES.has(s.doc_type) && s.readable !== false)
+         for (const t of f.top_in)
+            if (t.text && isPayLine(t.text))
+               found.push({
+                  php: t.php,
+                  date: t.date,
+                  text: t.text,
+                  paper: typeLabel(s.doc_type),
+                  named: true,
+                  at: Date.parse(s.created_at) || 0
+               });
       if (!f.pay_sender) continue;
       const top = f.top_in.find((t) => t.sender === f.pay_sender);
       if (top)
@@ -293,6 +301,18 @@ function landingOf(docs: PictureDoc[], scans: ScanRow[]): PayLanding | null {
             named: false,
             at: Date.parse(s.created_at) || 0
          });
+   }
+   // The histories sent at sign-up: the read keeps its biggest deposits.
+   for (const slot of ['proof', 'gcash', 'extra']) {
+      const r = obj(reads[slot]);
+      const type = str(r.doc_type);
+      if (r.readable !== true || !type || !HISTORY_TYPES.has(type) || (str(r.currency) ?? currency) !== currency) continue;
+      for (const t of list(obj(r.history).largest_in).map(obj)) {
+         const php = num(t.php);
+         const text = str(t.text);
+         if (php != null && php > 0 && isPayLine(text))
+            found.push({ php, date: str(t.date), text: text as string, paper: typeLabel(type), named: true, at: 0 });
+      }
    }
    // A line that says payroll first, then the bigger amount, then the newer paper.
    found.sort((a, b) => Number(b.named) - Number(a.named) || b.php - a.php || b.at - a.at);
@@ -338,6 +358,8 @@ export type PictureInput = {
    /** document_scans rows (evidenceApi.ts loadScans); null = could not load. */
    scans: ScanRow[] | null;
    statements?: Array<{ days_covered?: number | null; source_app?: string | null }> | null;
+   /** The sign-up reads (pre_screenings.intake_reads), for the pay lines in a history sent there. */
+   intakeReads?: unknown;
    /** The currency when no paper names one (a payslip known only from scan facts): 'IDR' for Indonesia. Default PHP. */
    currency?: string | null;
 };
@@ -352,7 +374,7 @@ export function buildIncomePicture(input: PictureInput): IncomePicture | null {
 
    const reads = [...docs.map(slipFromDoc), ...scans.map(slipFromScan)].filter((s): s is SlipRead => s !== null);
    const { payslip, unreadable } = bestPayslip(reads);
-   const landing = landingOf(docs, scans);
+   const landing = landingOf(docs, scans, obj(input.intakeReads), currency);
    const history = historyOf(docs, input.statements ?? []);
    const agree = payslip && landing ? Math.abs(payslip.net - landing.php) <= Math.max(50, payslip.net * 0.02) || null : null;
 

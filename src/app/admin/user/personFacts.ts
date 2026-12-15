@@ -106,6 +106,9 @@ const REJECT_REASON: Record<string, string> = {
    too_many_reschedules: 'moved the call too many times',
    income_costs: 'income and costs'
 };
+/** "QR_NOT_DETECTED" and "critical_band" as words. */
+export const plainCode = (v: string) => (/^[A-Za-z]+(_[A-Za-z]+)+$/.test(v) ? v.replace(/_/g, ' ').toLowerCase() : v);
+
 export const rejectReasonText = (r: string | null | undefined) => (r ? (REJECT_REASON[r] ?? r.replace(/_/g, ' ')) : null);
 
 /** When they were rejected: half of them have no date on the request, but it is saved somewhere else. */

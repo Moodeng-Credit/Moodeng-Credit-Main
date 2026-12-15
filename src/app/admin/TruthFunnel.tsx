@@ -3,8 +3,9 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import type { AdminProofRequest, AdminRiskCheck, AdminRiskChecks } from '@/app/admin/adminSupabase';
-import { sharedDossier, sharedProofRequests, sharedRiskChecks } from '@/app/admin/sharedLoads';
+import { sharedDossier, sharedIncomeDocs, sharedProofRequests, sharedRiskChecks } from '@/app/admin/sharedLoads';
 import { otherChecks, truthFunnel, type TruthStatus, truthSummary } from '@/app/admin/truthFunnelModel';
+import { withReads } from '@/app/admin/user/evidenceInput';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
 
 // The truth funnel: what they told us on top, each check of it below, down to paying us back. One bar per
@@ -47,6 +48,8 @@ export default function TruthFunnel({ userId, dossier }: { userId: string; dossi
    const [requests, setRequests] = useState<AdminProofRequest[] | null>(null);
    // undefined = still loading; null = the risk check couldn't run (the funnel falls back to its own reading).
    const [risk, setRisk] = useState<AdminRiskChecks | null | undefined>(undefined);
+   // Only for the currency of each paper: until it is in (or if it fails), no amount is shown.
+   const [docs, setDocs] = useState<Awaited<ReturnType<typeof sharedIncomeDocs>> | null>(null);
    const [error, setError] = useState<string | null>(null);
    const [open, setOpen] = useState<string | null>(null);
    const d = dossier ?? loaded;
@@ -54,6 +57,7 @@ export default function TruthFunnel({ userId, dossier }: { userId: string; dossi
    useEffect(() => {
       let cancelled = false;
       setError(null);
+      setDocs(null);
       // Shared with the borrower scorecard next to it (sharedLoads.ts): one read of each per open.
       if (dossier === undefined) {
          sharedDossier(userId)
@@ -63,6 +67,9 @@ export default function TruthFunnel({ userId, dossier }: { userId: string; dossi
       sharedProofRequests(userId)
          .then((x) => !cancelled && setRequests(x))
          .catch(() => !cancelled && setRequests([]));
+      sharedIncomeDocs(userId)
+         .then((x) => !cancelled && setDocs(x))
+         .catch(() => undefined);
       sharedRiskChecks(userId)
          .then((x) => !cancelled && setRisk(x))
          .catch(() => !cancelled && setRisk(null));
@@ -72,8 +79,8 @@ export default function TruthFunnel({ userId, dossier }: { userId: string; dossi
    }, [userId, dossier]);
 
    const steps = useMemo(
-      () => (d && requests && risk !== undefined ? truthFunnel(d, requests, Date.now(), risk?.checks) : null),
-      [d, requests, risk]
+      () => (d && requests && risk !== undefined ? truthFunnel(withReads(d, docs), requests, Date.now(), risk?.checks) : null),
+      [d, requests, risk, docs]
    );
    const sum = steps ? truthSummary(steps) : null;
    const extra = otherChecks(risk?.checks);

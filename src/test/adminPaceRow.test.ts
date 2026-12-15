@@ -5,22 +5,27 @@ import { luckyText, paceSummary, questsText } from '@/app/admin/user/PaceRow';
 // The team's Pace row on /admin/user/:id (spec 6f). Team only. Made-up numbers.
 
 describe('admin Pace row', () => {
-   it('off / not applying: says so, no paced number', () => {
+   it('not held back: says so, and why when the rule is off or not for them', () => {
+      expect(paceSummary({ mode: 'all', applies: true, level: 0, stored_limit: 35, paced_limit: 35 })).toBe('Not held back');
+      // A level alone holds nothing: their last loan was already the whole limit.
+      expect(paceSummary({ mode: 'all', applies: true, level: 2, stored_limit: 35, paced_limit: 35 })).toBe('Not held back');
       expect(paceSummary({ mode: 'off', applies: false, level: 0, stored_limit: 35, paced_limit: 35 })).toBe(
-         'switched off · does not apply to them · level 0 · limit $35 (not paced)'
+         'Not held back (this rule is switched off)'
       );
+      expect(paceSummary({ mode: 'all', applies: false, level: 0, stored_limit: 35, paced_limit: 35 })).toBe(
+         'Not held back (this rule does not cover them)'
+      );
+      expect(paceSummary({})).toBe('Not held back');
    });
-   it('paced: stored vs usable, the quest, first level 2', () => {
-      const text = paceSummary({
-         mode: 'test',
-         applies: true,
-         level: 2,
-         stored_limit: 35,
-         paced_limit: 26,
-         quest: { id: 'quiz', available: true },
-         first_level2_at: '2026-12-01T05:00:00Z'
-      });
-      expect(text).toContain('test list only · applies to them · level 2 · stored $35 → usable $26 · quest quiz open · first level 2 ');
+   it('held: how much, why in plain words, and the quest', () => {
+      const held = { mode: 'all', applies: true, level: 2, stored_limit: 20, paced_limit: 19 };
+      expect(paceSummary(held)).toBe('Held at $19 (limit $20) because they repaid early 2 or more times in 30 days');
+      expect(paceSummary({ ...held, quest: { id: 'quiz', available: true } })).toContain(' · quest: quiz, open now');
+      expect(paceSummary({ ...held, quest: { id: 'quiz', available: false, opens_at: '2026-12-18T03:00:00Z' } })).toMatch(
+         /quest: quiz, opens Dec 18, 2026, 10:00/
+      );
+      expect(paceSummary({ ...held, level: 1 })).toBe('Held at $19 (limit $20) because they repaid early in the last 30 days');
+      expect(paceSummary(held)).not.toMatch(/level|paced|stored|—/);
    });
    it('last 5 quests and lucky tries', () => {
       const q = Array.from({ length: 7 }, (_, i) => ({ quest: 'chomp3', level: 1, bump: 2, limit_from: 25 + i, limit_to: 27 + i, created_at: '2026-12-01T05:00:00Z' }));

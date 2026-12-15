@@ -109,7 +109,7 @@ export const tierLabel = (id: LadderGroupId, said?: { tier?: number | null; name
 
 /**
  * A tier in plain words, read from the one tier table:
- * "Tier 2 · STARTER (₱10,000 to ₱14,000): starts $10, cap $25, at most +$3 in 30 days, step +$1, spin up to +$1".
+ * "Tier 2 · STARTER (₱10,000 to ₱14,000): starts $10, cap $25, at most +$3 in 30 days, step up to +$2, spin up to +$2".
  * Tier 1 has no numbers at all (never "$null").
  */
 export const tierText = (id: LadderGroupId, said?: { tier?: number | null; name?: string | null } | null): string => {
@@ -192,10 +192,15 @@ export const monthText = (l: Ladder): string | null => {
    return `${usd(used)} of ${usd(cap)} used, ${usd(left)} left${used > cap ? ' (over: no more this month)' : ''}`;
 };
 
-/** "on-time repayments 4 (a sure +$1 every 3) · 1 banked +$1". Null when they are not on the tier rules. */
+/**
+ * "on-time repayments 4, counted since Dec 8 (…) · 1 banked +$1". Null when they are not on the tier rules. The count
+ * is not every repayment: only loans funded from LADDER5_FROM, for the full limit and held 7 days or more
+ * (app_private.sure_repaid_at).
+ */
 export const sureText = (l: Ladder): string | null => {
    if (l.month_cap == null && !count(l.repaid_count) && !count(l.banked)) return null;
-   const parts = [`on-time repayments ${count(l.repaid_count)} (a sure +$1 every ${count(l.repay_every) || 3})`];
+   const every = count(l.repay_every) || 3;
+   const parts = [`on-time repayments ${count(l.repaid_count)}, counted since Dec 8 (full limit, held 7+ days; a sure +$1 every ${every})`];
    const banked = count(l.banked);
    parts.push(banked > 0 ? `${banked} banked +$1${banked === 1 ? '' : 's'} waiting for room` : 'nothing banked');
    return parts.join(' · ');

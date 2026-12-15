@@ -55,6 +55,7 @@ import {
    nextPartText,
    paydayText,
    payslipText,
+   plainCode,
    rejectReasonText,
    type SummaryGroup,
    teamPostGroup,
@@ -708,7 +709,7 @@ function Identity({ d, media, mediaError }: { d: Dossier; media: DiditSessionMed
          )}
          {[...new Set([...warnings, ...(latest?.warnings ?? [])])].length ? (
             <div className="mt-2 rounded-xl bg-amber-950/40 p-3 text-sm text-amber-200">
-               ⚠️ {[...new Set([...warnings, ...(latest?.warnings ?? [])])].join(' · ')}
+               ⚠️ {[...new Set([...warnings, ...(latest?.warnings ?? [])])].map(plainCode).join(' · ')}
             </div>
          ) : null}
          {media == null ? <p className="mt-3 text-sm text-[#a89bb8]">Loading Didit photos…</p> : null}
@@ -866,7 +867,7 @@ function TeamSummaries({ d }: { d: Dossier }) {
       items.push({
          key: `ra-${a.created_at}`,
          group: 'alerts',
-         title: `🚨 Risk alert · ${a.severity ?? ''} ${a.signal ?? ''}`,
+         title: `🚨 Risk alert · ${a.severity ?? ''} · ${plainCode(a.signal ?? '')}`,
          at: a.created_at,
          body: <p className="text-sm text-[#d9c9f5]">{a.message}</p>
       });
@@ -1174,7 +1175,7 @@ function Activity({ d }: { d: Dossier }) {
             {[u.signup_source, u.signup_campaign, u.signup_browser, u.signup_os].filter(Boolean).join(' · ') || null}
          </Row>
          <Row label="Wallet">
-            {u.wallet_address ? `${u.wallet_address.slice(0, 6)}…${u.wallet_address.slice(-4)} · ${u.wallet_provider ?? ''}` : null}
+            {u.wallet_address ? `${u.wallet_address.slice(0, 6)}…${u.wallet_address.slice(-4)} · ${plainCode(u.wallet_provider ?? '')}` : null}
          </Row>
          <Row label="Lent to others">{d.lent_count ? `${d.lent_count} loans` : null}</Row>
       </Card>

@@ -289,3 +289,34 @@ describe('edges', () => {
       expect(moneyText('IDR', 2500000)).toBe('IDR 2,500,000');
    });
 });
+
+describe('pay landing in a history sent at sign-up', () => {
+   const read = (text: string, over: Record<string, unknown> = {}) => ({
+      proof: {
+         readable: true,
+         status: 'read',
+         doc_type: 'gcash_history',
+         currency: 'PHP',
+         history: { largest_in: [{ php: 9_000, date: '2026-11-15', text }] },
+         ...over
+      }
+   });
+   const landing = (intakeReads: unknown, scans: ScanRow[] = []) => buildIncomePicture({ docs: [], scans, intakeReads })?.landing;
+   it('a payroll line counts; a salary loan, another currency or a payslip does not', () => {
+      expect(landing(read('TEST PAYROLL'))).toEqual({
+         php: 9_000,
+         date: '2026-11-15',
+         text: 'TEST PAYROLL',
+         paper: 'GCash history',
+         named: true
+      });
+      expect(landing(read('SALARY LOAN'))).toBeNull();
+      expect(landing(read('TEST PAYROLL', { currency: 'IDR' }))).toBeNull();
+      expect(landing(read('TEST PAYROLL', { doc_type: 'payslip' }))).toBeNull();
+      expect(landing(undefined)).toBeNull();
+   });
+   it('the same from the scan of a history', () => {
+      const facts = { top_in: [{ php: 9_500, date: '2026-11-30', sender: null, text: 'SALARY NOV' }] };
+      expect(landing(undefined, [{ ...scan(facts), doc_type: 'bank_statement' }])).toMatchObject({ php: 9_500, named: true });
+   });
+});

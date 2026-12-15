@@ -105,8 +105,14 @@ export function ambitionIsAi(row: StoredScorecard | undefined, ai: AiRead | unde
    return ai?.ambition != null && row?.ambition != null && row.ambition === ai.ambition * 20;
 }
 
-/** The avatar's tint comes from the stored verdict. */
-export const avatarTone = (verdict: Verdict | null | undefined): 'go' | 'careful' | 'stop' | 'none' => verdict ?? 'none';
+/** With none of these known, "go" only means nothing bad was found yet (scorecardModel nothingYet). */
+const KNOWS_SOMETHING: CellKey[] = ['gambling', 'job', 'ambition', 'income_proof', 'adds_up', 'answers', 'call'];
+/** The avatar's tint comes from the stored verdict; an empty account is never green. */
+export const avatarTone = (row: StoredScorecard | undefined): 'go' | 'careful' | 'stop' | 'none' => {
+   const verdict: Verdict | null | undefined = row?.verdict;
+   if (verdict === 'go' && !KNOWS_SOMETHING.some((k) => typeof row?.[k] === 'number')) return 'none';
+   return verdict ?? 'none';
+};
 
 /** The coloured dots for the other eight numbers: only the ones that have a value, in card order. Pure. */
 export function otherDots(row: StoredScorecard | undefined): Array<{ key: CellKey; value: number; title: string }> {

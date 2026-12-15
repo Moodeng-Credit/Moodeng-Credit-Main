@@ -11,6 +11,7 @@ import {
    nextPartText,
    paydayText,
    payslipText,
+   plainCode,
    rejectedAt,
    teamPostGroup,
    verifiedConflict
@@ -88,6 +89,10 @@ describe('decisions', () => {
          '2026-11-09T00:00:00Z'
       );
       expect(rejectedAt(dossier())).toBeNull();
+   });
+   it('raw codes read as words, normal text is left alone', () => {
+      expect(plainCode('QR_NOT_DETECTED')).toBe('qr not detected');
+      expect(plainCode('ID name differs from A_b account')).toBe('ID name differs from A_b account');
    });
    it('knows the bulk approval date', () => {
       expect(approvedByBackfill('2026-09-24T17:07:08.123+00:00')).toBe(true);

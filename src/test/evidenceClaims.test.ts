@@ -678,3 +678,36 @@ describe('labels', () => {
       expect(CLAIM_BORROWER_LABEL.betting).toEqual({ en: 'A month of history', fil: 'Isang buwang history' });
    });
 });
+
+describe('pay: an income document that states it beats a sign-up wallet history', () => {
+   const answers = { work: 'job', band: 'b25', proof: file('g1') } as IntakeAnswers;
+   const wallet = { proof: read('g1', { doc_type: 'gcash_history', monthly_php: 60 }) };
+   const slip = { doc_type: 'payslip', readable: true, monthly_php: 22_000, holder_match: null, created_at: '2026-11-20' };
+   const pay = (input: ClaimsInput) => buildClaims(input).find((c) => c.id === 'pay') as Claim;
+
+   it('the payslip is compared, not the wallet', () => {
+      expect(pay({ answers, reads: wallet }).status).toBe('off');
+      const c = pay({ answers, reads: wallet, incomeDocs: [slip] });
+      expect(c.status).toBe('checked');
+      expect(c.reads[0].summary).toBe('₱22,000 a month');
+   });
+   it('part of a month is shown, never checked and never off; a whole month is picked before it', () => {
+      const half = { ...slip, monthly_php: null, pay_text: '₱10,000 for 15 days', created_at: '2026-11-30' };
+      const c = pay({ answers, reads: wallet, incomeDocs: [half] });
+      expect(c).toMatchObject({ status: 'shown', flags: [] });
+      expect(c.reads[0].summary).toBe('₱10,000 for 15 days');
+      expect(pay({ answers, reads: wallet, incomeDocs: [half, slip] }).status).toBe('checked');
+   });
+   it('a later history does not beat it, and a sign-up payslip keeps its place', () => {
+      const later = { ...slip, doc_type: 'gcash_history', monthly_php: 100, created_at: '2026-12-01' };
+      expect(pay({ answers, reads: wallet, incomeDocs: [slip, later] }).status).toBe('checked');
+      expect(pay({ answers, reads: wallet, incomeDocs: [later] }).status).toBe('off');
+      const own = { proof: read('g1', { monthly_php: 21_000 }) };
+      expect(pay({ answers, reads: own, incomeDocs: [{ ...slip, monthly_php: 5_000 }] }).reads[0].summary).toBe('₱21,000 a month');
+   });
+   it('one half-month payslip from sign-up is not a month', () => {
+      const halves = { proof: read('g1', { monthly_php: 10_000, pay_halves: { got: ['Nov 1–15'], full: false, need: 'Nov 16–30' } }) };
+      expect(pay({ answers, reads: halves })).toMatchObject({ status: 'shown', flags: [] });
+      expect(pay({ answers, reads: halves }).reads[0].summary).toBe('₱10,000 for Nov 1–15');
+   });
+});

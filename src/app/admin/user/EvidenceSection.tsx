@@ -2,8 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { sharedIncomeDocs } from '@/app/admin/sharedLoads';
 import { evidenceFileUrl, type EvidenceLoad, loadEvidence } from '@/app/admin/user/evidenceApi';
-import { type EvidenceDossierPart, profileMonthly, toClaimsInput } from '@/app/admin/user/evidenceInput';
+import {
+   type EvidenceDossierPart,
+   onFileLine,
+   profileBand,
+   profileMonthly,
+   toClaimsInput,
+   withReads
+} from '@/app/admin/user/evidenceInput';
 import { buildClaims, type Claim, type ClaimStatus, FOLLOWUP_KEY } from '@/lib/evidence/claims';
 import { pesos } from '@/lib/evidence/docMeaning';
 import { CLAIM_STATUS_LABEL } from '@/lib/evidence/labels';
@@ -256,7 +264,8 @@ function Body({ d, data }: { d: EvidenceDossierPart; data: EvidenceLoad }) {
          scans: data.scans,
          incomeDocs: input.incomeDocs,
          statements: data.statements,
-         profileMonthly: profileMonthly(d)
+         profileMonthly: profileMonthly(d),
+         profileBand: profileBand(d)
       });
    }, [d, data]);
    // A claim that does not apply and has nothing on file is left out of the table.
@@ -321,7 +330,12 @@ export default function EvidenceSection({
    const ref = useRef<HTMLElement | null>(null);
    const [visible, setVisible] = useState(false);
    const [data, setData] = useState<EvidenceLoad | null>(null);
+   // What only the income_documents rows carry: each paper's currency and its pay lines.
+   const [docs, setDocs] = useState<Awaited<ReturnType<typeof sharedIncomeDocs>> | null>(null);
+   const [docsFailed, setDocsFailed] = useState(false);
    const [error, setError] = useState<string | null>(null);
+
+   const hasDocs = dossier.income_docs.length > 0;
 
    // Load only once the section is on screen.
    useEffect(() => {
@@ -351,9 +365,24 @@ export default function EvidenceSection({
          live = false;
       };
    }, [userId, visible, evidenceLoad]);
+   // Started with the page, not on screen, so it joins the read the scorecard already has running.
+   useEffect(() => {
+      let live = true;
+      setDocs(null);
+      setDocsFailed(false);
+      if (hasDocs)
+         sharedIncomeDocs(userId)
+            .then((rows) => live && setDocs(rows))
+            .catch(() => live && setDocsFailed(true));
+      return () => {
+         live = false;
+      };
+   }, [userId, hasDocs, evidenceLoad]);
+   const d = useMemo(() => withReads(dossier, docs), [dossier, docs]);
 
-   // Everyone before the evidence switches has no record: one quiet line, not an empty table.
+   // Everyone before the evidence switches has no record: one quiet line with what is on file, not an empty table.
    const empty = data !== null && data.rows.length === 0 && data.scans.length === 0;
+   const onFile = empty && data ? onFileLine(dossier, data) : null;
    return (
       <section className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5" id="evidence" ref={ref}>
          {error ? (
@@ -366,10 +395,16 @@ export default function EvidenceSection({
             </p>
          ) : empty ? (
             <p className="text-sm text-[#6f6385]">
-               <span className="font-black text-white">Evidence</span> · No evidence record yet
+               <span className="font-black text-white">Evidence</span> ·{' '}
+               {onFile ? `No claims recorded. On file: ${onFile}.` : 'No evidence record yet'}
             </p>
          ) : (
-            <Body d={dossier} data={data} />
+            <>
+               {docsFailed ? (
+                  <p className="mb-2 text-xs text-amber-300">The income documents did not load: an amount may be in another currency.</p>
+               ) : null}
+               <Body d={d} data={data} />
+            </>
          )}
       </section>
    );

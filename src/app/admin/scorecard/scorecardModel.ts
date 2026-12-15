@@ -1,15 +1,14 @@
 import type { AdminRiskCheck, AdminRiskChecks } from '@/app/admin/adminSupabase';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
 import { buildHouseholdBudget, type HouseholdBudget } from '@/app/admin/scorecard/householdBudget';
-import { buildIncomePicture, type IncomePicture } from '@/app/admin/scorecard/incomePicture';
+import { buildIncomePicture, type IncomePicture, moneyText } from '@/app/admin/scorecard/incomePicture';
 import { buildMoneyGoes, type MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
 import { pickIncomeDoc, truthFunnel } from '@/app/admin/truthFunnelModel';
 import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
-import { profileMonthly, toClaimsInput } from '@/app/admin/user/evidenceInput';
+import { profileBand, profileMonthly, toClaimsInput, withReads } from '@/app/admin/user/evidenceInput';
 import { bkkDate, type Dossier, type LoanOutcome, loanOutcome, loanStats } from '@/app/admin/user/userDossierModel';
 import { buildClaims, type Claim, type ClaimsEvidenceRow, EVIDENCE_KEYS, JOB_START_BANDS, type JobStartBand } from '@/lib/evidence/claims';
-import { pesos } from '@/lib/evidence/docMeaning';
-import { incomeParts, type IncomeView, parseScanFacts, payslipAddsUp, typeLabel } from '@/lib/evidence/teamView';
+import { incomeParts, type IncomeView, paperFigure, parseScanFacts, payslipAddsUp, typeLabel } from '@/lib/evidence/teamView';
 
 // The borrower scorecard (call sheet + Admin → Users → a person): every part of a borrower as a number 0-100 with one
 // colour rule, the owner's three musts on top (no gambling, job and income held, ambition), and a small polygon.
@@ -27,8 +26,12 @@ import { incomeParts, type IncomeView, parseScanFacts, payslipAddsUp, typeLabel 
  * whenever a rule that changes a number changes, so every stored row counts as out of date and is worked out again.
  * 4 (2026-12-14): no number changed; rows now also store the income numbers (borrower_scorecards.income) for Compare.
  * 5 (2026-12-14): no number changed; a save now also stores the "Who is this?" questions (borrower_money_asks).
+ * 6 (2026-12-15): no points changed, but which paper is read did, so "job" and "adds_up" can move: an income document
+ *   that states the pay beats a sign-up wallet history; pay for part of a month, or not in pesos, is not compared with
+ *   what they said; a payslip found in a history is a paper that says the pay, never pay landing. The stored income
+ *   numbers can move too: payroll lines in sign-up histories count as pay landing.
  */
-export const SCORECARD_RULES_VERSION = 5;
+export const SCORECARD_RULES_VERSION = 6;
 
 export type Band = 'good' | 'check' | 'weak' | 'none';
 
@@ -189,8 +192,10 @@ export interface Scorecard {
    funded: boolean;
    /** The live risk-check verdict (same response the Truth funnel reads); null = risk checks unavailable. */
    verdict: Verdict | null;
-   /** Show the verdict chip: never "Go" next to a weak must. */
+   /** Show the verdict chip: never "Go" next to a weak must, nor with nothing known yet (nothingYet). */
    showVerdict: boolean;
+   /** The verdict is Go only because nothing is known: no must, money, answers or call number. A grey chip says so. */
+   nothingYet: boolean;
    /** The musts scoring under 50, as the chip names them (WEAK_NAME). A cell resting on an AI read never counts. */
    weakMusts: string[];
    musts: ScoreCell[];
@@ -250,10 +255,11 @@ const EMPTY_EVIDENCE: EvidenceLoad = { rows: [], scans: [], prescreen: null, sta
 /** The evidence record read the way the Evidence section reads it (claims + the four income parts). Pure. */
 function evidenceViews(
    d: Dossier | null,
-   evidence: EvidenceLoad | null
+   evidence: EvidenceLoad | null,
+   incomeDocs: ScorecardIncomeDoc[] | null
 ): { claims: Claim[]; income: IncomeView; rows: ClaimsEvidenceRow[] } {
    const ev = evidence ?? EMPTY_EVIDENCE;
-   const part = d ?? { user: { is_didit: null, is_world_id: false, monthly_income: null }, income_docs: [] };
+   const part = d ? withReads(d, incomeDocs) : { user: { is_didit: null, is_world_id: false, monthly_income: null }, income_docs: [] };
    const input = toClaimsInput(part, ev);
    const claims = buildClaims({ ...input, now: ev.loadedAt ?? null });
    return { claims, income: incomeViewFrom(part, ev, input), rows: ev.rows };
@@ -266,7 +272,8 @@ function incomeViewFrom(part: Parameters<typeof toClaimsInput>[0], ev: EvidenceL
       scans: ev.scans,
       incomeDocs: input.incomeDocs,
       statements: ev.statements,
-      profileMonthly: profileMonthly(part)
+      profileMonthly: profileMonthly(part),
+      profileBand: profileBand(part)
    });
 }
 
@@ -400,13 +407,16 @@ function jobCell(
    rows: ClaimsEvidenceRow[],
    hostTap: JobStartBand | null,
    profileSaid: boolean,
-   aiRead: AiRead | null | undefined
+   aiRead: AiRead | null | undefined,
+   picture: IncomePicture | null
 ): ScoreCell {
    const part = (k: string) => income.parts.find((p) => p.key === k);
    const stated = Boolean(part('stated')?.ok) || profileSaid;
    const says = Boolean(part('says')?.ok);
    const lands = Boolean(part('lands')?.ok);
    const saysText = income.strength.says.map((t) => lowerFirst(typeLabel(t))).join(' and ');
+   // Wording only, from the same deposit the income block shows: a history on file is not yet pay seen landing.
+   const landed = picture?.landing?.named || picture?.agree ? 'pay seen landing' : 'money history on file';
    let base: number | null = null;
    let how = '';
    if (claimOf(claims, 'pay')?.status === 'off') {
@@ -414,7 +424,7 @@ function jobCell(
       how = 'what they said and the papers do not add up';
    } else if (lands) {
       base = JOB_POINTS.payLands;
-      how = says ? `${saysText} says it, pay seen landing` : 'pay seen landing';
+      how = says ? `${saysText} says it, ${landed}` : landed;
    } else if (says) {
       base = JOB_POINTS.paperSays;
       how = `${saysText} says it`;
@@ -460,21 +470,32 @@ function ambitionCell(d: Dossier | null, override: number | null | undefined, ai
 }
 
 // ── Money ──────────────────────────────────────────────────────────────────────────────────────────────────
+/**
+ * A paper's pay in words: "₱22,000/month", "₱9,000 for 15 days" (a payslip under a month, never as a month), or the
+ * payslip found inside a history. "All money in" only counts as monthly when the paper shows about a month or more.
+ */
+function paperPayText(doc: ScorecardIncomeDoc, currency: string): string | null {
+   const f = paperFigure(doc.doc_type, doc.metrics);
+   const pay = f?.kind === 'pay' ? null : num(obj(obj(doc.metrics).pay).monthly);
+   if (pay != null && pay > 0) return `${moneyText(currency, pay)}/month`;
+   if (!f) return null;
+   if (f.kind === 'slip_inside') return `a payslip in it says ${moneyText(currency, f.amount)}`;
+   if (f.span) return f.kind === 'pay' ? `${moneyText(currency, f.amount)} for ${f.span}` : null;
+   return `${moneyText(currency, f.amount)}/month`;
+}
+
 function incomeProofCell(d: Dossier | null, docs: ScorecardIncomeDoc[] | null): ScoreCell {
    const label = 'Income proof';
    const all: ScorecardIncomeDoc[] = docs ?? d?.income_docs ?? [];
    if (!all.length) return cell('income_proof', label, 'money', null, 'No income document yet');
    const doc = pickIncomeDoc(all);
    if (!doc) return cell('income_proof', label, 'money', null, `${plural(all.length, 'send')}, all asked to send again`);
-   const m = obj(doc.metrics);
-   // "All money in, times the months" is only a monthly figure when the paper shows about a month or more.
-   const monthsShown = num(m.months_covered);
-   const monthly = num(m.net_pay) ?? num(obj(m.pay).monthly) ?? (monthsShown != null && monthsShown < 0.9 ? null : num(m.monthly_in));
+   // The paper's own currency; when it was not read, pesos (Indonesia: no amount).
+   const currency = str(obj(doc.extracted).currency)?.toUpperCase() ?? (d?.user.market === 'id' ? null : 'PHP');
    const fact = [
       typeLabel(doc.doc_type),
       doc.decision ? `team ${doc.decision}` : null,
-      // Pesos only: Indonesia's documents are in rupiah.
-      monthly != null && monthly > 0 && d?.user.market !== 'id' ? `${pesos(monthly)}/month` : null,
+      currency ? paperPayText(doc, currency) : null,
       doc.score == null ? 'not scored yet' : null
    ]
       .filter(Boolean)
@@ -560,7 +581,10 @@ function identityCell(d: Dossier | null, risk: AdminRiskChecks | null, now: numb
    if (!d) return cell('identity', label, 'person', null, 'Not checked yet');
    // The Truth funnel's real-person layer, coloured by the same risk checks (it needs no proof requests).
    const step = truthFunnel(d, [], now, risk?.checks).find((s) => s.key === 'identity');
-   return cell('identity', label, 'person', step ? (STEP_SCORE[step.status] ?? null) : null, step?.evidence ?? 'Not checked yet');
+   if (!step) return cell('identity', label, 'person', null, 'Not checked yet');
+   // With the reason: a 0 next to "ID check ✓" comes from a risk check, not from the ID.
+   const fact = [step.evidence, ...(step.reasons ?? []).map(stripEmoji)].join(' · ');
+   return cell('identity', label, 'person', STEP_SCORE[step.status] ?? null, fact);
 }
 
 export const ACCOUNT_CHECKS = ['shared', 'linked_bad', 'linked_new', 'mule', 'device'];
@@ -671,6 +695,7 @@ function incomePictureOf(d: Dossier | null, evidence: EvidenceLoad | null, incom
          docs: incomeDocs ?? (d ? d.income_docs : null),
          scans: evidence ? evidence.scans : null,
          statements: evidence?.statements ?? null,
+         intakeReads: evidence?.prescreen?.intake_reads,
          currency: d?.user.market === 'id' ? 'IDR' : null
       });
    } catch {
@@ -693,13 +718,14 @@ function moneyGoesOf(d: Dossier | null, incomeDocs: ScorecardIncomeDoc[] | null)
 
 export function buildScorecard(input: ScorecardInput): Scorecard {
    const { dossier: d, evidence, incomeDocs, risk, now } = input;
-   const { claims, income, rows } = evidenceViews(d, evidence);
+   const { claims, income, rows } = evidenceViews(d, evidence, incomeDocs);
+   const incomePicture = incomePictureOf(d, evidence, incomeDocs);
 
    // The host's "How long in this job?" tap: the open sheet's live one, else the newest saved sheet's.
    const hostTap = jobTimeBand(input.jobTimeOverride !== undefined ? input.jobTimeOverride : obj(d?.call_screenings?.[0]?.answers).jobTime);
    const musts = [
       gamblingCell(d, claims, incomeDocs),
-      jobCell(claims, income, rows, hostTap, profileIncomeSaid(d), input.aiRead),
+      jobCell(claims, income, rows, hostTap, profileIncomeSaid(d), input.aiRead, incomePicture),
       ambitionCell(d, input.ambitionOverride, input.aiRead)
    ];
    const money = [incomeProofCell(d, incomeDocs), addsUpCell(income, evidence)];
@@ -714,6 +740,8 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
       .filter((c) => (c.ai ? c.weakWithoutAi === true : c.score != null && c.score < 50))
       .map((c) => WEAK_NAME[c.key] ?? c.label);
    const verdict = risk?.rule_verdict ?? null;
+   // No bad line is not the same as good: with nothing known, "Go" would read as a pass. Stop and careful always show.
+   const nothingYet = verdict === 'go' && [...musts, ...money, ...answers].every((c) => c.score == null);
 
    const u = d?.user;
    const jobTitle = str(u?.profession) ?? str(obj(d?.call_screenings?.[0]?.answers).role);
@@ -721,7 +749,6 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
    const loans = d ? loanStats(d.loans, now).count : 0;
    const line = [jobTitle, joined ? `joined ${joined}` : null, d ? plural(loans, 'loan') : null].filter(Boolean).join(' · ');
 
-   const incomePicture = incomePictureOf(d, evidence, incomeDocs);
    const goes = moneyGoesOf(d, incomeDocs);
 
    return {
@@ -730,7 +757,8 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
       who: str(input.aiRead?.who),
       funded: (d?.loans ?? []).some((l) => !l.is_test && l.loan_status !== 'Requested'),
       verdict,
-      showVerdict: verdict != null && !(verdict === 'go' && weakMusts.length > 0),
+      showVerdict: verdict != null && !(verdict === 'go' && weakMusts.length > 0) && !nothingYet,
+      nothingYet,
       weakMusts,
       musts,
       groups: [
@@ -748,9 +776,10 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
          { key: 'answers', label: 'Answers', value: get('answers') },
          { key: 'repays', label: 'Repayment', value: get('repays') }
       ],
+      // Nobody is a "real person" until the ID box has a number: no shared accounts alone proves nothing.
       chips: [
          { key: 'gambling', label: 'No gambling', value: get('gambling') },
-         { key: 'real_person', label: 'Real person', value: lowerOf(get('identity'), get('accounts')) }
+         { key: 'real_person', label: 'Real person', value: get('identity') == null ? null : lowerOf(get('identity'), get('accounts')) }
       ],
       income: incomePicture,
       goes,

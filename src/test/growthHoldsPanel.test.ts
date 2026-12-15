@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseGrowthHolds, rerunBlockedBy } from '@/app/admin/user/GrowthHoldsPanel';
+import { holdsFor, parseGrowthHolds, rerunBlockedBy } from '@/app/admin/user/GrowthHoldsPanel';
 
 // Made-up ids only.
 describe('admin held-growth list (public.admin_growth_holds)', () => {
@@ -17,6 +17,16 @@ describe('admin held-growth list (public.admin_growth_holds)', () => {
       expect(parsed?.holds.map((hold) => hold.loan_id)).toEqual(['l1', 'l3']);
       expect(parsed?.backfill_done_at).toBeNull();
       expect(parseGrowthHolds(null)).toBeNull();
+   });
+   it("a person's page lists and re-runs only that person's loans; without a person, everyone's", () => {
+      const holds = [
+         { loan_id: 'l1', user_id: 'u1' },
+         { loan_id: 'l2', user_id: 'u2' },
+         { loan_id: 'l3', user_id: 'u1' }
+      ];
+      expect(holdsFor(holds, 'u1').map((hold) => hold.loan_id)).toEqual(['l1', 'l3']);
+      expect(holdsFor(holds, 'u9')).toEqual([]);
+      expect(holdsFor(holds)).toHaveLength(3);
    });
    it('offers "Re-run all" only once the deploy order is complete: stamp, then backfill', () => {
       expect(rerunBlockedBy({ deployed_at: null, backfill_done_at: null })).toContain('not switched on yet');

@@ -18,7 +18,7 @@ import {
    EVIDENCE_KEYS,
    FOLLOWUP_KEY
 } from '@/lib/evidence/claims';
-import { type IncomeDoc, incomeProofLine, type IncomeStrength, incomeStrength, pesos } from '@/lib/evidence/docMeaning';
+import { docMeaningOf, type IncomeDoc, incomeProofLine, type IncomeStrength, incomeStrength, pesos } from '@/lib/evidence/docMeaning';
 import { CLAIM_TEAM_LABEL } from '@/lib/evidence/labels';
 import { BANDS, type IntakeAnswers, type IntakeRead, type IntakeReads, usable } from '@/lib/intake/cards';
 
@@ -168,9 +168,61 @@ export function payslipAddsUp(p: ScanFactsView['payslip']): { ok: boolean; text:
    return { ok, text: `Payslip: ${sum}` };
 }
 
+// ── How long a paper's figure is for ────────────────────────────────────────────────────────────────────────
+const DAYS_A_MONTH = 30.4;
+/** A paper covering less than this share of a month never has its figure written or compared as a month. */
+export const WHOLE_MONTH_SHARE = 0.9;
+
+/**
+ * How long a paper covers when it is less than a month ("15 days"), from income_documents.metrics; null = about a
+ * month or more, or not known. Payslips already added up to a whole month (pay_month full) are a month. The reader
+ * never saves less than a quarter of a month, so that reads "up to 7 days". Pure.
+ */
+export function partMonth(metrics: unknown): string | null {
+   const m = obj(metrics);
+   const joined = obj(m.pay_month).status;
+   if (joined === 'full') return null;
+   const months = num(m.months_covered);
+   if (months != null && months > 0 && months < WHOLE_MONTH_SHARE)
+      return months <= 0.25 ? 'up to 7 days' : `${Math.round(months * DAYS_A_MONTH)} days`;
+   return joined === 'part' ? 'less than a month' : null;
+}
+
+/**
+ * The one figure a paper shows. pay = its own take-home pay; slip_inside = the pay on a payslip found in a history
+ * send (how long it is for is not known); money_in = all money in. `span` = null for a month, else how long it is for.
+ */
+export type PaperFigure = { amount: number; kind: 'pay' | 'slip_inside' | 'money_in'; span: string | null };
+
+/** The figure on an income document, never a short paper scaled up to a month (monthly_in is). null = none. Pure. */
+export function paperFigure(docType: string | null | undefined, metrics: unknown): PaperFigure | null {
+   const m = obj(metrics);
+   const net = num(m.net_pay) ?? 0;
+   const span = partMonth(m);
+   if (docMeaningOf(docType ?? 'other').role === 'lands') {
+      const slip = net > 0 ? net : (num(m.gross_pay) ?? 0);
+      if (slip > 0) return { amount: slip, kind: 'slip_inside', span: null };
+   } else if (net > 0) return { amount: net, kind: 'pay', span };
+   const moneyIn = num(span ? m.total_in : m.monthly_in) ?? 0;
+   return moneyIn > 0 ? { amount: moneyIn, kind: 'money_in', span } : null;
+}
+
+const PAYROLL = /\b(payroll|salary|sahod|gaji)\b/i;
+/** Money in that is borrowed, not earned: a "salary loan" or "salary advance" deposit is not pay (as LOAN_IN in _shared/incomeDocs.ts). */
+const LOAN_IN = /\b(gloan|ggives|gcredit|loan|lending|lender|disbursement|advance)\b/i;
+/** A money-in line that itself says payroll or salary (and is not a loan). Pure. */
+export const isPayLine = (text: string | null | undefined): boolean => !!text && PAYROLL.test(text) && !LOAN_IN.test(text);
+
 // ── Income: the four parts ──────────────────────────────────────────────────────────────────────────────────
 export type IncomePartKey = 'stated' | 'says' | 'lands' | 'adds_up';
-export type IncomePart = { key: IncomePartKey; label: string; ok: boolean; text: string };
+export type IncomePart = {
+   key: IncomePartKey;
+   label: string;
+   ok: boolean;
+   text: string;
+   /** On `lands` only: a line named as pay was found (or the amounts agree), not just a history on file. */
+   payFound?: boolean;
+};
 export type IncomeView = { line: string; parts: IncomePart[]; strength: IncomeStrength; docs: IncomeDoc[] };
 
 const PART_LABEL: Record<IncomePartKey, string> = {
@@ -180,6 +232,8 @@ const PART_LABEL: Record<IncomePartKey, string> = {
    adds_up: 'Numbers add up'
 };
 
+/** A history where pay can land (a remittance is family support, not pay). */
+const landsPay = (type: string) => type !== 'remittance' && docMeaningOf(type).role === 'lands';
 const STATEMENT_TYPE = (app: string | null) => (app === 'gcash' ? 'gcash_history' : app === 'maya' ? 'maya_history' : 'bank_statement');
 
 /** A read's monthly pay, only when it really is a month of PAY (a half-month payslip or "all money in" is not). */
@@ -199,6 +253,8 @@ export type IncomeInput = {
    statements?: ClaimsStatement[] | null;
    /** The profile's monthly income figure, when there are no income-question answers. */
    profileMonthly?: number | null;
+   /** The income band picked on the profile, as a label ("₱12k–23k"), when there is no figure. Only what they said. */
+   profileBand?: string | null;
 };
 
 /**
@@ -216,12 +272,16 @@ export function incomeParts(input: IncomeInput): IncomeView {
    const docs: IncomeDoc[] = [];
    const halfOnly: string[] = [];
    const readPaths = new Set<string>();
+   // A line named as pay seen in any history. Wording only.
+   let payFound = false;
    for (const slot of ['proof', 'gcash', 'extra'] as const) {
       const r = reads[slot];
       if (!r || !usable(r) || !r.doc_type) continue;
       readPaths.add(r.path);
       const facts = factsByPath.get(r.path);
       if (r.pay_halves && !r.pay_halves.full) halfOnly.push(r.pay_halves.need ? `waiting for ${r.pay_halves.need}` : 'one cut-off');
+      if (landsPay(r.doc_type) && (r.pay_source === 'pay_line' || (r.history?.largest_in ?? []).some((t) => isPayLine(t.text))))
+         payFound = true;
       docs.push({
          type: r.doc_type,
          monthly_php: readMonthly(r),
@@ -232,8 +292,10 @@ export function incomeParts(input: IncomeInput): IncomeView {
    // Scans not tied to a read above still tell which kind of paper is on file (no monthly figure: a scan's payslip
    // figures are per cut-off).
    for (const s of scans) {
-      if (!s.doc_type || s.readable === false || (s.paths ?? []).some((p) => readPaths.has(p))) continue;
+      if (!s.doc_type || s.readable === false) continue;
       const f = parseScanFacts(s.facts);
+      if (landsPay(s.doc_type) && f.top_in.some((t) => isPayLine(t.text))) payFound = true;
+      if ((s.paths ?? []).some((p) => readPaths.has(p))) continue;
       docs.push({ type: s.doc_type, monthly_php: null, employer: f.payslip?.employer ?? null, sender: f.pay_sender });
    }
    // A paper with its own wording (a pay paper found in a history send: "salary notice") is named so in the parts.
@@ -242,6 +304,7 @@ export function incomeParts(input: IncomeInput): IncomeView {
       if (d.readable && d.doc_type) {
          const doc: IncomeDoc = { type: d.doc_type, monthly_php: d.monthly_php };
          if (d.label) labelOf.set(doc, d.label);
+         if (landsPay(d.doc_type) && d.pay_line) payFound = true;
          docs.push(doc);
       }
    // A statement's money in is ALL money in, not pay: it shows money landing, not how much of it is pay.
@@ -250,13 +313,16 @@ export function incomeParts(input: IncomeInput): IncomeView {
 
    const strength = incomeStrength(docs);
    const line = incomeProofLine(strength);
+   if (strength.level === 'agrees') payFound = true;
 
    const band = a.band ? BANDS[a.band] : null;
    const stated = band
       ? `${band.label.en} a month`
       : input.profileMonthly && input.profileMonthly > 0
         ? `${pesos(input.profileMonthly)} a month`
-        : null;
+        : input.profileBand
+          ? `${input.profileBand} a month (only what they said)`
+          : null;
 
    const payslipFacts = scans.map((s) => parseScanFacts(s.facts).payslip).filter((p) => p != null);
    const sums = payslipFacts.map(payslipAddsUp).filter((x): x is { ok: boolean; text: string } => x !== null);
@@ -295,8 +361,9 @@ export function incomeParts(input: IncomeInput): IncomeView {
          key: 'lands',
          label: PART_LABEL.lands,
          ok: payLands.length > 0,
+         payFound,
          text: payLands.length
-            ? payLands.map(typeLabel).join(', ')
+            ? `${payLands.map(typeLabel).join(', ')}${payFound ? '' : ', no line named as pay'}`
             : strength.lands.length
               ? 'Only a remittance (family support, not pay)'
               : 'Not yet seen landing in an account'

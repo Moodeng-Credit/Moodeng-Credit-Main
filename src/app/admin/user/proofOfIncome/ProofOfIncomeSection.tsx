@@ -8,7 +8,7 @@ import type { AdminIncomeDocument } from '@/app/admin/adminSupabase';
 import { incomeViewOf } from '@/app/admin/scorecard/scorecardModel';
 import { sharedIncomeDocs } from '@/app/admin/sharedLoads';
 import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
-import type { EvidenceStatement } from '@/app/admin/user/evidenceInput';
+import { type EvidenceStatement, withReads } from '@/app/admin/user/evidenceInput';
 import { IncomePictures, OtherMessengerSection } from '@/app/admin/user/proofOfIncome/MessengerPictures';
 import { DocCard, StatementCard } from '@/app/admin/user/proofOfIncome/ProofCard';
 import {
@@ -207,6 +207,7 @@ export default function ProofOfIncomeSection({
    const [docs, setDocs] = useState<AdminIncomeDocument[] | null>(null);
    const [docsError, setDocsError] = useState<string | null>(null);
    const [files, setFiles] = useState<MessengerFile[] | null>(null);
+   const [filesFailed, setFilesFailed] = useState(false);
 
    useEffect(() => {
       let live = true;
@@ -225,16 +226,19 @@ export default function ProofOfIncomeSection({
       setDocs(null);
       setDocsError(null);
       setFiles(null);
+      setFilesFailed(false);
       sharedIncomeDocs(userId)
          .then((rows) => live && setDocs(rows))
          .catch((err: unknown) => live && setDocsError(err instanceof Error ? err.message : 'Could not load proof.'));
       void getSupabaseBrowserClient()
          .functions.invoke('admin-messenger', { body: { action: 'messenger_files', userId } })
-         .then(({ data }) => {
+         .then(({ data, error }: { data: unknown; error: unknown }) => {
+            // invoke does not throw on a failed call: it hands the error back.
+            if (error) throw error;
             // Files whose link could not be made are left out (as before); skipped videos have no file and stay.
             if (live) setFiles(((data as { files?: MessengerFile[] } | null)?.files ?? []).filter((f) => f.url || f.kind === 'video'));
          })
-         .catch(() => live && setFiles([]));
+         .catch(() => live && setFilesFailed(true));
       return () => {
          live = false;
       };
@@ -245,11 +249,11 @@ export default function ProofOfIncomeSection({
    const view = useMemo(
       () =>
          evidence
-            ? incomeViewOf(dossier, evidence, { payPapers: true })
+            ? incomeViewOf(withReads(dossier, docs), evidence, { payPapers: true })
             : evidenceError || !evidenceLoad
-              ? incomeViewOf(dossier, null, { payPapers: true })
+              ? incomeViewOf(withReads(dossier, docs), null, { payPapers: true })
               : null,
-      [dossier, evidence, evidenceError, evidenceLoad]
+      [dossier, docs, evidence, evidenceError, evidenceLoad]
    );
    const messenger = useMemo(
       () =>
@@ -275,6 +279,7 @@ export default function ProofOfIncomeSection({
             statements={evidence?.statements ?? []}
             view={view}
          />
+         {filesFailed ? <p className="text-sm text-red-300">Could not load their Messenger pictures.</p> : null}
          {messenger ? <OtherMessengerSection items={messenger.other} summary={messenger.otherSummary} /> : null}
       </>
    );

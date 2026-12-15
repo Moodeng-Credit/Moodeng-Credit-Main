@@ -53,7 +53,7 @@ export default function LimitGrowthRow({ userId, paused: initialPaused }: { user
          <div className="flex gap-3">
             <span className="w-36 shrink-0 text-[#a89bb8]">Limit growth</span>
             <span className="min-w-0 flex-1 break-words font-bold text-white">
-               {paused ? 'Paused — their limit does not grow when they repay' : 'Growing normally'}
+               {paused ? 'Paused by us: their limit does not grow when they repay' : 'Not paused by us'}
                {saved ? <span className="ml-2 text-xs font-normal text-green-300">Saved</span> : null}
             </span>
          </div>

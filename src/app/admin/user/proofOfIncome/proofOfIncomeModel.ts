@@ -3,7 +3,7 @@ import type { EvidenceStatement } from '@/app/admin/user/evidenceInput';
 import { aiReadOf, RESEND_REASON, sameFilesAs } from '@/app/admin/user/proofSends';
 import { docMeaningOf, type DocRole, type IncomeStrength, pesos } from '@/lib/evidence/docMeaning';
 import { PAPER_KIND_LABEL, paperMonthly, paperWhyNot, type PayPaper, payPapersOf, usablePaper } from '@/lib/evidence/payPapers';
-import type { IncomePart, IncomePartKey, IncomeView } from '@/lib/evidence/teamView';
+import { type IncomePart, type IncomePartKey, type IncomeView, paperFigure } from '@/lib/evidence/teamView';
 
 // The account page's "Proof of income" section (ProofOfIncomeSection.tsx), worked out in code. George's rule
 // (2026-12-07): a payslip alone is not proof. Proof = what they SAID + a PAPER that says the pay + the MONEY seen
@@ -75,6 +75,9 @@ export const STEP_NAME: Record<IncomePartKey, string> = {
    adds_up: 'The numbers agree'
 };
 
+/** Step 3 when a history is on file but no line in it is named as pay. */
+export const LANDS_NO_PAY_LINE = 'Money history on file';
+
 /** Both amounts are known, so "the numbers agree" was really compared (not just waiting for a figure). */
 function compared(view: Pick<IncomeView, 'docs' | 'strength'>): boolean {
    const said = view.docs.some((d) => docMeaningOf(d.type).role === 'says' && (num(d.monthly_php) ?? 0) > 0);
@@ -98,7 +101,8 @@ export function steps(view: Pick<IncomeView, 'parts' | 'docs' | 'strength'>): St
          status = off ? 'off' : 'todo';
          if (!says || !lands) text = 'Needs a paper and the money landing first';
       }
-      return { key, name: STEP_NAME[key], status, text: noEnd(text) };
+      const name = key === 'lands' && ok && part?.payFound === false ? LANDS_NO_PAY_LINE : STEP_NAME[key];
+      return { key, name, status, text: noEnd(text) };
    });
 }
 
@@ -364,6 +368,24 @@ export function paperLines(metrics: Json | null, alone = false): PaperLine[] {
          text: `Also in this send: ${kind}${p.employer ? ` from ${p.employer}` : ''}: ${paperPay(p)}, page ${p.page}.`
       };
    });
+}
+
+/**
+ * A payslip sent inside a history (the reader's own payslip read, with a history's doc_type): its own line on the
+ * card, and it says the pay. Its net pay is never pay seen landing. null = none. Pure.
+ */
+export function slipLine(doc: Pick<ProofDoc, 'doc_type' | 'extracted'>, metrics: Json | null): string | null {
+   const fig = paperFigure(doc.doc_type, metrics);
+   const slip = obj(obj(doc.extracted).payslip);
+   const net = num(slip.net_pay) ?? 0;
+   const gross = num(slip.gross_pay) ?? 0;
+   const printed = net > 0 ? net : gross;
+   if (!doc.doc_type || doc.doc_type === 'remittance' || docMeaningOf(doc.doc_type).role !== 'lands') return null;
+   const amount = fig?.kind === 'slip_inside' ? fig.amount : printed;
+   if (!(amount > 0)) return null;
+   const employer = typeof slip.employer === 'string' && slip.employer.trim() ? ` from ${slip.employer.trim()}` : '';
+   const grossOnly = num(obj(metrics).net_pay) == null && net <= 0;
+   return `Also in this send: payslip${employer}: ${money(amount, doc.extracted?.currency)} ${grossOnly ? 'gross pay' : 'take-home pay'}.`;
 }
 
 export type ProofCardModel<D extends ProofDoc = ProofDoc> = { doc: D; again: D[] };

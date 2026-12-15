@@ -4,9 +4,10 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // Limit growth that was due but HELD (public.loan_growth_holds, still open): paused, not approved, an error,
 // or repaid while the new growth functions were not switched on yet (deploy). public.admin_growth_holds
-// lists them oldest first, with where the deploy stands. "Re-run all" runs the growth step for each loan in
-// that order (edge function admin-call-approvals { action: 'rerun_growth', loanId }): safe to press twice, a
-// loan grows at most once, and each loan answers with what happened. Shown only when something is held.
+// lists them oldest first, with where the deploy stands. With a userId (a person's page) only that person's loans
+// are listed and re-run; without one, everyone's. "Re-run" runs the growth step for each loan listed, in that
+// order (edge function admin-call-approvals { action: 'rerun_growth', loanId }): safe to press twice, a loan
+// grows at most once, and each loan answers with what happened. Shown only when something listed is held.
 
 type Hold = { loan_id: string; user_id: string; reason: string; detail: string | null; created_at: string };
 type Holds = { deployed_at: string | null; backfill_done_at: string | null; holds: Hold[] };
@@ -41,6 +42,10 @@ export const parseGrowthHolds = (res: unknown): Holds | null => {
    };
 };
 
+/** The holds this panel lists and re-runs: one person's when a user id is given, else everyone's. */
+export const holdsFor = <T extends { user_id: string }>(holds: T[], userId?: string): T[] =>
+   userId ? holds.filter((hold) => hold.user_id === userId) : holds;
+
 /** Why "Re-run all" is not offered yet, or null when it is (the deploy order: stamp, then backfill). */
 export const rerunBlockedBy = (holds: Pick<Holds, 'deployed_at' | 'backfill_done_at'>): string | null =>
    !holds.deployed_at
@@ -63,15 +68,17 @@ export default function GrowthHoldsPanel({ userId }: { userId?: string }) {
       void load();
    }, [load]);
 
-   if (!data || data.holds.length === 0) return null;
-   const mine = userId ? data.holds.filter((hold) => hold.user_id === userId).length : 0;
+   const holds = data ? holdsFor(data.holds, userId) : [];
+   if (!data || holds.length === 0) return null;
+   const loans = `${holds.length} held ${holds.length === 1 ? 'loan' : 'loans'}`;
+   const whose = userId ? 'of this borrower' : 'of all borrowers';
    const blocked = rerunBlockedBy(data);
 
    const rerunAll = async () => {
-      if (!window.confirm(`Re-run growth for ${data.holds.length} held loan(s), oldest first?`)) return;
+      if (!window.confirm(`Re-run growth for ${loans} ${whose}, oldest first?`)) return;
       setBusy(true);
       const out: string[] = [];
-      for (const hold of data.holds) {
+      for (const hold of holds) {
          const { data: res, error } = await getSupabaseBrowserClient().functions.invoke('admin-call-approvals', {
             body: { action: 'rerun_growth', loanId: hold.loan_id }
          });
@@ -89,16 +96,15 @@ export default function GrowthHoldsPanel({ userId }: { userId?: string }) {
             <span className="w-36 shrink-0 text-[#a89bb8]">Held growth</span>
             <span className="min-w-0 flex-1 break-words text-white">
                <span className="font-bold">
-                  {data.holds.length} loan(s) waiting{userId ? ` (${mine} of this borrower)` : ''}
+                  {loans} {whose}, the raise is waiting
                </span>
                <ul className="mt-1 text-xs text-[#d8cfe6]">
-                  {data.holds.slice(0, 8).map((hold) => (
+                  {holds.slice(0, 8).map((hold) => (
                      <li key={hold.loan_id}>
                         {hold.loan_id.slice(0, 8)} · {REASON[hold.reason] ?? hold.reason}
-                        {hold.user_id === userId ? ' · this borrower' : ''}
                      </li>
                   ))}
-                  {data.holds.length > 8 ? <li>… and {data.holds.length - 8} more</li> : null}
+                  {holds.length > 8 ? <li>… and {holds.length - 8} more</li> : null}
                </ul>
                {blocked ? (
                   <span className="mt-1 block text-xs text-amber-300">{blocked}</span>
@@ -109,7 +115,7 @@ export default function GrowthHoldsPanel({ userId }: { userId?: string }) {
                      onClick={() => void rerunAll()}
                      type="button"
                   >
-                     {busy ? 'Re-running…' : 'Re-run all'}
+                     {busy ? 'Re-running…' : userId ? `Re-run ${loans} ${whose}` : 'Re-run all'}
                   </button>
                )}
                {lines.length ? (

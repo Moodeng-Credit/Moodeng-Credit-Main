@@ -154,6 +154,14 @@ describe('call sheet: scorecard above the Truth funnel', () => {
    });
 });
 
+describe('nothing known yet', () => {
+   it('a Go verdict on an empty account is a grey "Nothing yet" chip', async () => {
+      act(() => root.render(h(BorrowerScorecard, { userId: USER })));
+      await settle();
+      expect(host.querySelector('[data-testid="scorecard-verdict"]')?.textContent).toBe('Nothing yet');
+   });
+});
+
 describe('call sheet: the risk check fails on first load', () => {
    it('the scorecard asks once more after 3 seconds; the Truth funnel keeps its one read', async () => {
       vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });

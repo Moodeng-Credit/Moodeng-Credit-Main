@@ -3,7 +3,15 @@
 import { describe, expect, it } from 'vitest';
 
 import type { AdminRiskCheck } from '@/app/admin/adminSupabase';
-import { claimedIncome, otherChecks, truthFunnel, type TruthStep, truthSummary, worstOf } from '@/app/admin/truthFunnelModel';
+import {
+   claimedIncome,
+   NO_PROOF_LINE,
+   otherChecks,
+   truthFunnel,
+   type TruthStep,
+   truthSummary,
+   worstOf
+} from '@/app/admin/truthFunnelModel';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
 
 const NOW = Date.parse('2026-12-02T12:00:00.000Z');
@@ -128,6 +136,7 @@ describe('truthFunnel', () => {
          income_docs: [
             {
                created_at: '2026-11-22T00:00:00Z',
+               currency: 'PHP',
                verdict: 'looks_good',
                score: 82,
                risk: 'green',
@@ -145,6 +154,7 @@ describe('truthFunnel', () => {
          income_docs: [
             {
                created_at: '2026-11-22T00:00:00Z',
+               currency: 'PHP',
                verdict: 'looks_good',
                score: 82,
                risk: 'green',
@@ -303,5 +313,72 @@ describe('truthFunnel with the risk check (same 12 checks as the call post and F
       expect(worstOf([check('a', 'ok'), check('b', 'watch')])).toBe('check');
       expect(worstOf([check('a', 'none'), check('b', 'ok')])).toBe('proven');
       expect(worstOf([check('a', 'none')])).toBe('none');
+   });
+});
+
+describe('income papers: how long and which currency', () => {
+   const paper = (metrics: Record<string, unknown>, over: Record<string, unknown> = {}, user: Partial<Dossier['user']> = {}) =>
+      step(
+         truthFunnel(
+            dossier(
+               {
+                  income_docs: [
+                     {
+                        created_at: '2026-11-22T00:00:00Z',
+                        doc_type: 'payslip',
+                        verdict: 'looks_good',
+                        score: 82,
+                        risk: 'green',
+                        decision: null,
+                        currency: 'PHP',
+                        metrics,
+                        ...over
+                     } as never
+                  ]
+               },
+               user
+            ),
+            [],
+            NOW
+         ),
+         'income'
+      );
+   it('half a month is written for its days and not compared', () => {
+      const s = paper({ net_pay: 5_000, months_covered: 0.49 });
+      expect(s.evidence).toBe('1 send · AI: looks good · 82/100 · shows ~₱5k for 15 days');
+      expect(s.status).toBe('proven');
+   });
+   it('a few days of money in are never "/mo"', () => {
+      const s = paper({ total_in: 4_000, monthly_in: 16_000, months_covered: 0.25 }, { doc_type: 'gcash_history' });
+      expect(s.evidence).toContain('shows ~₱4k coming in for up to 7 days');
+      expect(s.evidence).not.toContain('/mo');
+   });
+   it('another currency is written as it is and not compared', () => {
+      expect(paper({ net_pay: 2_500_000, months_covered: 1 }, { currency: 'IDR' }, { market: 'id' }).evidence).toContain(
+         'shows IDR 2,500,000/mo'
+      );
+      const usd = paper({ net_pay: 300, months_covered: 1 }, { currency: 'USD' });
+      expect(usd.evidence).toContain('shows USD 300/mo');
+      expect(usd.evidence).not.toContain('vs said');
+      expect(usd.status).toBe('proven');
+   });
+   it('currency not loaded yet: no amount', () => {
+      expect(paper({ net_pay: 15_000 }, { currency: undefined }).evidence).toBe('1 send · AI: looks good · 82/100');
+   });
+});
+
+describe('no papers, and no-shows kept only as rows', () => {
+   const incomeCheck = (lines: string[]): AdminRiskCheck => ({ key: 'income', title: 'Income', status: 'watch', lines });
+   it('no papers at all stays grey, with no amber reason; any other line still shows', () => {
+      const none = step(truthFunnel(dossier(), [], NOW, [incomeCheck([NO_PROOF_LINE])]), 'income');
+      expect(none.status).toBe('none');
+      expect(none.reasons ?? []).toEqual([]);
+      expect(step(truthFunnel(dossier(), [], NOW, [incomeCheck([NO_PROOF_LINE, 'test line'])]), 'income').status).toBe('check');
+   });
+   it('an active no_show row is a no-show; an attended or old row is not', () => {
+      const call = (no_shows: unknown[]) => step(truthFunnel(dossier({ no_shows } as never), [], NOW), 'call');
+      expect(call([{ kind: 'no_show', active: true }])).toMatchObject({ status: 'flag', evidence: 'No-show' });
+      expect(call([{ kind: 'no_show', active: false }]).status).toBe('none');
+      expect(call([{ kind: 'attended', active: true }])).toMatchObject({ status: 'proven', evidence: 'Showed up' });
    });
 });

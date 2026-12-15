@@ -23,6 +23,9 @@ export type BaseLessonsSummary = {
 const bkk = (iso: string) =>
    new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
+/** Kinds saved in the same table that are not the lesson or its practice games. */
+const NOT_LESSONS = ['repay_reminder', 'cashout_tick'];
+
 export function baseLessonsText(s: BaseLessonsSummary): string {
    if (!s.attempts && !s.lesson_passed_at && !s.pinball_done_at && !s.basket_done_at) return s.switch_on ? 'not seen yet' : 'switch off for them';
    const parts: string[] = [];
@@ -30,11 +33,14 @@ export function baseLessonsText(s: BaseLessonsSummary): string {
    if (s.check_tries) parts.push(`${s.check_tries} ${s.check_tries === 1 ? 'try' : 'tries'}`);
    parts.push(`pinball ${s.pinball_done_at ? '✓' : '–'}`);
    parts.push(`basket ${s.basket_done_at ? '✓' : '–'}`);
+   // lesson_wrong_answers is the lesson alone; wrong_networks also counts the practice games.
+   if (s.lesson_wrong_answers) parts.push(`${s.lesson_wrong_answers} wrong in the lesson`);
    const wrong = Object.entries(s.wrong_networks ?? {});
-   parts.push(wrong.length ? `wrong: ${wrong.map(([n, c]) => `${n} ×${c}`).join(', ')}` : 'no wrong picks');
-   const skipped = Object.entries(s.abandoned ?? {});
+   parts.push(wrong.length ? `wrong, lesson and games: ${wrong.map(([n, c]) => `${n} ×${c}`).join(', ')}` : 'no wrong picks');
+   const skipped = Object.entries(s.abandoned ?? {}).filter(([kind]) => !NOT_LESSONS.includes(kind));
    if (skipped.length) parts.push(`skipped: ${skipped.map(([k, c]) => `${k} ×${c}`).join(', ')}`);
-   if (s.walked_away) parts.push(`left mid-way ×${s.walked_away}`);
+   // Not split by kind in the data: reminders and cash-out ticks are in this number too.
+   if (s.walked_away) parts.push(`left a lesson, game or reminder mid-way ×${s.walked_away}`);
    if (s.tap_version) parts.push(`tap version ×${s.tap_version}`);
    if (s.replays) parts.push(`played for fun ×${s.replays}`);
    return parts.join(' · ');

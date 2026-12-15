@@ -9,7 +9,9 @@ import {
    incomeParts,
    isStoragePath,
    modelsByPath,
+   paperFigure,
    parseScanFacts,
+   partMonth,
    pathsOf,
    payslipAddsUp,
    type ScanRow,
@@ -166,11 +168,49 @@ describe('incomeParts (the four parts, in code)', () => {
          statements: [{ source_app: 'gcash', status: 'complete', days_covered: 30, bet_total_php: 0, bet_names: [], holder_match: true }]
       });
       expect(v.docs).toEqual([{ type: 'gcash_history', monthly_php: null }]);
-      expect(v.parts.find((p) => p.key === 'lands')).toMatchObject({ ok: true, text: 'GCash history' });
+      expect(v.parts.find((p) => p.key === 'lands')).toMatchObject({
+         ok: true,
+         payFound: false,
+         text: 'GCash history, no line named as pay'
+      });
+   });
+   it('a line named as pay (not a salary loan) makes it pay found', () => {
+      const lands = (text: string) =>
+         incomeParts({
+            scans: [scan({ doc_type: 'gcash_history', facts: { top_in: [{ php: 9_000, date: '2026-11-15', sender: null, text }] } })]
+         }).parts.find((p) => p.key === 'lands');
+      expect(lands('TEST PAYROLL')).toMatchObject({ ok: true, payFound: true, text: 'GCash history' });
+      expect(lands('SALARY LOAN')).toMatchObject({ ok: true, payFound: false });
+   });
+   it('a profile income band counts as said, and only as said', () => {
+      const v = incomeParts({ profileBand: '₱12k–23k' });
+      expect(v.parts[0]).toMatchObject({ ok: true, text: '₱12k–23k a month (only what they said)' });
+      expect(v.parts.slice(1).every((p) => !p.ok)).toBe(true);
+      expect(v.strength.level).toBe('none');
    });
    it('a remittance alone is not pay landing', () => {
       const v = incomeParts({ scans: [scan({ doc_type: 'remittance', facts: {} })] });
       expect(v.parts.find((p) => p.key === 'lands')).toMatchObject({ ok: false, text: 'Only a remittance (family support, not pay)' });
+   });
+});
+
+describe('partMonth and paperFigure', () => {
+   it('under 0.9 of a month is its days; a joined full month is a month', () => {
+      expect(partMonth({ months_covered: 0.49 })).toBe('15 days');
+      expect(partMonth({ months_covered: 0.25 })).toBe('up to 7 days');
+      expect(partMonth({ months_covered: 0.9 })).toBeNull();
+      expect(partMonth({ months_covered: 0.89, pay_month: { status: 'full', count: 2 } })).toBeNull();
+      expect(partMonth({ months_covered: 1, pay_month: { status: 'part', count: 1 } })).toBe('less than a month');
+      expect(partMonth(null)).toBeNull();
+   });
+   it('a short history shows its real money in, never the amount scaled up to a month', () => {
+      expect(paperFigure('gcash_history', { total_in: 5_000, monthly_in: 20_000, months_covered: 0.25 })).toEqual({
+         amount: 5_000,
+         kind: 'money_in',
+         span: 'up to 7 days'
+      });
+      expect(paperFigure('gcash_history', { monthly_in: 20_000, months_covered: 0.25 })).toBeNull();
+      expect(paperFigure('gcash_history', { net_pay: 18_000, monthly_in: 20_000, months_covered: 1 })?.kind).toBe('slip_inside');
    });
 });
 

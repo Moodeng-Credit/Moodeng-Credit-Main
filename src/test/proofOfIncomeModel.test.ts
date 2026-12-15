@@ -6,6 +6,7 @@ import {
    docTitle,
    factsOf,
    helpOf,
+   LANDS_NO_PAY_LINE,
    landsDays,
    type MessengerFile,
    metricsById,
@@ -14,6 +15,7 @@ import {
    type ProofDoc,
    readAbove,
    roleTag,
+   slipLine,
    sortMessengerFiles,
    sourceOf,
    splitAiRead,
@@ -84,7 +86,15 @@ describe('steps', () => {
          ])
       );
       expect(s.map((x) => x.status)).toEqual(['done', 'done', 'done', 'off']);
-      expect(s.map((x) => x.name)).toEqual(['They said what they earn', 'A paper says the pay', 'Pay seen landing', 'The numbers agree']);
+      expect(s.map((x) => x.name)).toEqual(['They said what they earn', 'A paper says the pay', LANDS_NO_PAY_LINE, 'The numbers agree']);
+      // The amounts agree: that is the pay landing.
+      const agree = steps(
+         view([
+            { doc_type: 'payslip', monthly_php: 20_000 },
+            { doc_type: 'gcash_history', monthly_php: 19_000 }
+         ])
+      );
+      expect(agree[2]).toMatchObject({ status: 'done', name: 'Pay seen landing' });
    });
    it('numbers wait (todo, not off) while a side is missing or an amount is unknown', () => {
       expect(steps(view([{ doc_type: 'payslip', monthly_php: 19_700 }]))[3]).toMatchObject({
@@ -335,5 +345,23 @@ describe('Messenger files', () => {
       expect(s.otherSummary).toBe(
          '2 app screenshots · 2 not sorted yet · 1 repayment receipt · 1 bill or document · 1 ID · 1 file · 1 video (not saved)'
       );
+   });
+});
+
+describe('slipLine (a payslip inside a history send)', () => {
+   const history = (payslip: unknown, doc_type = 'bank_statement') =>
+      ({ doc_type, extracted: { currency: 'PHP', payslip } }) as unknown as Parameters<typeof slipLine>[0];
+   it('is its own line, with the employer when read', () => {
+      expect(slipLine(history({ employer: 'Sample Foods', net_pay: 18_000 }), { net_pay: 18_000 })).toBe(
+         'Also in this send: payslip from Sample Foods: ₱18,000 take-home pay.'
+      );
+      expect(slipLine(history({ gross_pay: 20_000 }), { net_pay: null, gross_pay: 20_000 })).toBe(
+         'Also in this send: payslip: ₱20,000 gross pay.'
+      );
+   });
+   it('nothing for a history without one, a payslip send, or a remittance', () => {
+      expect(slipLine(history(null), { monthly_in: 20_000 })).toBeNull();
+      expect(slipLine(history({ net_pay: 18_000 }, 'payslip'), { net_pay: 18_000 })).toBeNull();
+      expect(slipLine(history({ net_pay: 18_000 }, 'remittance'), { net_pay: 18_000 })).toBeNull();
    });
 });
