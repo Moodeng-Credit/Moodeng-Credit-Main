@@ -1,0 +1,520 @@
+// deno test --no-check --allow-env --allow-read supabase/functions/_shared/docAccounts.test.ts
+// Two accounts in one send are never read as one history (George, 2026-12-16). Made-up people, banks and amounts only.
+import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
+
+import { makeStatementPdf } from './statementPdf.test-helper.ts';
+
+for (const [k, v] of Object.entries({
+   SUPABASE_URL: 'https://stub.supabase.test',
+   SUPABASE_SERVICE_ROLE_KEY: 'k',
+   TELEGRAM_API_TOKEN: 't',
+   SENDPULSE_API_KEY: 'sp'
+}))
+   Deno.env.set(k, v);
+const { accountsLine, allRows, otherAccounts, pageGroups, pagesInSend, splitAccounts, splitByPage } = await import('./docAccounts.ts');
+const {
+   analyseIncomeDocument,
+   balanceBreakRefs,
+   balanceFlags,
+   computeMetrics,
+   gamblingInSend,
+   mergeExtracted,
+   monthlyIncomeUsd,
+   otherAccountFlags,
+   runChecks
+} = await import('./incomeDocs.ts');
+const { historiesOf } = await import('./payLanding.ts');
+
+// deno-lint-ignore no-explicit-any
+type Any = any;
+const empty: Any = {
+   readable: true,
+   unreadable_reason: null,
+   doc_type: 'bank_statement',
+   holder_name: 'Ana Cruz',
+   institution: null,
+   currency: null,
+   period_start: null,
+   period_end: null,
+   opening_balance: null,
+   closing_balance: null,
+   payslip: null,
+   fields: [],
+   transactions: [],
+   visual_anomalies: [],
+   id_numbers: [],
+   slips: []
+};
+/** Rows with a running balance that follows: [day, amount, words]. */
+const rows = (start: number, page: number, list: Array<[string, number, string]>) => {
+   let balance = start;
+   return list.map(([date, amount, description]) => {
+      balance = Math.round((balance + amount) * 100) / 100;
+      return { date, description, amount, balance, page, source_text: description };
+   });
+};
+const riyal = (): Any => ({
+   ...empty,
+   institution: 'Test Riyal Wallet',
+   currency: 'QAR',
+   period_start: '2026-10-01',
+   period_end: '2026-12-10',
+   transactions: rows(100, 1, [
+      ['2026-10-12', 3000, 'Salary Sample Trading WLL'],
+      ['2026-10-14', -1500, 'Transfer out'],
+      ['2026-10-20', -900, 'Shop'],
+      ['2026-11-12', 3000, 'Salary Sample Trading WLL'],
+      ['2026-11-15', -2000, 'Transfer out'],
+      ['2026-12-10', 3000, 'Salary Sample Trading WLL']
+   ])
+});
+const peso = (): Any => ({
+   ...empty,
+   institution: 'Union Bank of the Philippines',
+   currency: 'PHP',
+   period_start: '2026-10-02',
+   period_end: '2026-12-09',
+   transactions: rows(500, 2, [
+      ['2026-10-13', 21000, 'Transfer in'],
+      ['2026-10-15', -8000, 'Transfer out'],
+      ['2026-11-13', 12000, 'Transfer in'],
+      ['2026-11-16', -9000, 'Bills'],
+      ['2026-12-01', 4000, 'Transfer in'],
+      ['2026-12-09', -1000, 'Transfer out']
+   ])
+});
+const income = (d: Any) => monthlyIncomeUsd(d, computeMetrics(d));
+const split = (parts: Any[]) => splitAccounts(parts, mergeExtracted, income);
+
+Deno.test('the old way made the breaks: both accounts mixed by date do not add up, each one alone does', () => {
+   const mixed = mergeExtracted([riyal(), peso()]);
+   assert(balanceBreakRefs(mixed.transactions).length > 2, 'this is the false red');
+   assertEquals(balanceFlags(riyal(), false), []);
+   assertEquals(balanceFlags(peso(), false), []);
+});
+
+Deno.test('two PDFs, two currencies: each one its own, the one with the pay is the main one', () => {
+   const doc = split([
+      { doc: peso(), file: 0 },
+      { doc: riyal(), file: 1 }
+   ]);
+   assertEquals([doc.institution, doc.currency, doc.transactions.length], ['Test Riyal Wallet', 'QAR', 6]);
+   assertEquals(
+      otherAccounts(doc).map((a: Any) => [a.currency, a.transactions.length, a.from_photos]),
+      [['PHP', 6, false]]
+   );
+   const flags = [
+      ...runChecks(doc, computeMetrics(doc), {
+         pdfs: [],
+         duplicateOf: [],
+         kycName: null,
+         statedMonthlyIncome: 41000,
+         loan: null,
+         now: Date.parse('2026-12-12')
+      } as Any),
+      ...otherAccountFlags(doc, null)
+   ];
+   assertEquals(
+      flags.filter((f: Any) => f.severity === 'red'),
+      []
+   );
+   // "₱41,000 a month" is never held against an amount in riyals.
+   assert(!flags.some((f: Any) => f.code === 'income_below_stated'));
+   assert(accountsLine(doc)!.includes('2 accounts in this send') && accountsLine(doc)!.includes('Test Riyal Wallet (QAR), 6 rows'));
+});
+
+Deno.test('a real edit in the SECOND account is still red, and named', () => {
+   const edited = peso();
+   for (const i of [1, 3, 5]) edited.transactions[i].amount -= 700;
+   const doc = split([
+      { doc: riyal(), file: 0 },
+      { doc: edited, file: 1 }
+   ]);
+   const red = otherAccountFlags(doc, null).filter((f: Any) => f.severity === 'red');
+   assert(red.length >= 1 && red[0].detail.startsWith('Union Bank of the Philippines (PHP): '));
+});
+
+Deno.test('someone else’s name on the second account is said', () => {
+   const doc = split([
+      { doc: riyal(), file: 0 },
+      { doc: { ...peso(), holder_name: 'Boy Reyes' }, file: 1 }
+   ]);
+   assert(otherAccountFlags(doc, 'Ana Cruz').some((f: Any) => /name/.test(f.code) && f.detail.includes('PHP')));
+   assert(
+      !otherAccountFlags(
+         split([
+            { doc: riyal(), file: 0 },
+            { doc: peso(), file: 1 }
+         ]),
+         'Ana Cruz'
+      ).some((f: Any) => /name/.test(f.code))
+   );
+});
+
+Deno.test('gambling in the second account counts like gambling in the first', () => {
+   const bad = peso();
+   bad.transactions[3].description = 'Payment to BingoPlus';
+   const doc = split([
+      { doc: riyal(), file: 0 },
+      { doc: bad, file: 1 }
+   ]);
+   const f = gamblingInSend(doc, ['BingoPlus'], ['Ana Cruz']);
+   assertEquals([f?.severity, f?.code], ['red', 'gambling']);
+   assert(f!.detail.includes('Union Bank of the Philippines'));
+   assertEquals(
+      gamblingInSend(
+         split([
+            { doc: riyal(), file: 0 },
+            { doc: peso(), file: 1 }
+         ]),
+         ['BingoPlus'],
+         []
+      ),
+      null
+   );
+});
+
+Deno.test('one account in several files or screenshots is the same merge as always', () => {
+   const h = peso();
+   const a = { ...h, transactions: h.transactions.slice(0, 3) };
+   const b = { ...h, institution: 'UnionBank', transactions: h.transactions.slice(3) };
+   assertEquals(
+      split([
+         { doc: a, file: 0 },
+         { doc: b, file: 1 }
+      ]),
+      mergeExtracted([a, b])
+   );
+   assertEquals(
+      split([
+         { doc: a, file: null },
+         { doc: b, file: null }
+      ]),
+      mergeExtracted([a, b])
+   );
+   // Later pages that print no bank or currency stay with their own file, also next to another account.
+   const bare = { ...b, institution: null, currency: null, holder_name: null };
+   const doc = split([
+      { doc: riyal(), file: 0 },
+      { doc: a, file: 1 },
+      { doc: bare, file: 1 }
+   ]);
+   assertEquals([doc.transactions.length, otherAccounts(doc).map((x: Any) => x.transactions.length)], [6, [6]]);
+   // A screenshot that prints nothing joins the screenshots, not a PDF of another bank.
+   const g = { ...peso(), doc_type: 'gcash_history', institution: 'GCash' };
+   const d2 = split([
+      { doc: riyal(), file: 0 },
+      { doc: { ...g, transactions: g.transactions.slice(0, 3) }, file: null },
+      { doc: { ...bare, transactions: g.transactions.slice(3) }, file: null }
+   ]);
+   assertEquals(
+      otherAccounts(d2).map((x: Any) => [x.currency, x.transactions.length, x.from_photos]),
+      [['PHP', 6, true]]
+   );
+});
+
+Deno.test('two PDFs of one bank: one account, unless two account numbers are printed', () => {
+   const with4 = (n: string) => ({ ...peso(), fields: [{ key: 'account_last4', label: 'Account', value: n, page: 1, source_text: '' }] });
+   assertEquals(
+      otherAccounts(
+         split([
+            { doc: with4('1111'), file: 0 },
+            { doc: with4('1111'), file: 1 }
+         ])
+      ).length,
+      0
+   );
+   assertEquals(
+      otherAccounts(
+         split([
+            { doc: with4('1111'), file: 0 },
+            { doc: with4('2222'), file: 1 }
+         ])
+      ).length,
+      1
+   );
+});
+
+Deno.test('screenshots of two wallets read together: split by the page each row is on, no row lost', () => {
+   const g = rows(10, 1, [
+      ['2026-12-01', 100, 'a'],
+      ['2026-12-02', -50, 'b']
+   ]);
+   const m = rows(900, 2, [
+      ['2026-12-01', 500, 'c'],
+      ['2026-12-03', -20, 'd']
+   ]);
+   const read = {
+      ...empty,
+      doc_type: 'gcash_history',
+      institution: 'GCash',
+      currency: 'PHP',
+      opening_balance: 10,
+      closing_balance: 1380,
+      transactions: [...g, ...m, { ...g[0], page: 9, description: 'stray' }],
+      page_accounts: [
+         { page: 1, institution: 'GCash', currency: 'PHP', holder_name: null },
+         { page: 2, institution: 'Maya', currency: 'PHP', holder_name: null }
+      ]
+   };
+   const two = splitByPage(read);
+   assertEquals(
+      two.map((d: Any) => [d.doc_type, d.transactions.length, d.opening_balance]),
+      [
+         ['gcash_history', 3, null],
+         ['maya_history', 2, null]
+      ]
+   );
+   const doc = split([{ doc: read, file: null }]);
+   assertEquals(allRows(doc).length, 5);
+   assertEquals(doc.from_photos, true);
+   assert(!('page_accounts' in doc));
+   // Every page the same wallet: nothing is split.
+   assertEquals(splitByPage({ ...read, page_accounts: read.page_accounts.map((p: Any) => ({ ...p, institution: 'GCash' })) }).length, 1);
+});
+
+Deno.test('a misread photo of the second account never takes the score away from the first', () => {
+   const photo = { ...peso(), doc_type: 'gcash_history', institution: 'GCash' };
+   for (const i of [1, 2, 4, 5]) photo.transactions[i].balance += 333 * (i + 1);
+   const doc = split([
+      { doc: riyal(), file: 0 },
+      { doc: photo, file: null }
+   ]);
+   const f = otherAccountFlags(doc, null);
+   assert(f.some((x: Any) => x.code === 'read_slips') && !f.some((x: Any) => x.code === 'read_unreliable' || x.severity === 'red'));
+});
+
+Deno.test('two half-month payslips in two PDFs stay two payslips; the newest is the payslip', () => {
+   const slip = (from: string, to: string, net: number) => ({
+      ...empty,
+      doc_type: 'payslip',
+      institution: 'Sample Co',
+      currency: 'PHP',
+      period_start: from,
+      period_end: to,
+      payslip: { employer: 'Sample Co', gross_pay: net + 500, total_deductions: 500, net_pay: net }
+   });
+   const doc = split([
+      { doc: slip('2026-11-01', '2026-11-15', 9000), file: 0 },
+      { doc: slip('2026-11-16', '2026-11-30', 9500), file: 1 }
+   ]);
+   assertEquals([doc.slips?.map((s: Any) => s.net_pay), doc.payslip?.net_pay, doc.doc_type], [[9000, 9500], 9500, 'payslip']);
+   // A peso payslip next to two histories: the peso account is the main one.
+   const three = split([
+      { doc: slip('2026-11-01', '2026-11-30', 12000), file: 0 },
+      { doc: riyal(), file: 1 },
+      { doc: peso(), file: 2 }
+   ]);
+   assertEquals([three.doc_type, three.currency, three.payslip?.net_pay, three.transactions.length], ['payslip', 'PHP', 12000, 6]);
+   assertEquals(
+      otherAccounts(three).map((a: Any) => a.currency),
+      ['QAR']
+   );
+});
+
+Deno.test('pages: PDFs alone, photos together; the model’s own numbering is put back', () => {
+   const p = (file: number, pdf: boolean, at: number) => ({ file, pdf, at });
+   assertEquals(
+      pageGroups([p(0, true, 0), p(0, true, 1), p(1, false, 2), p(2, true, 3), p(3, false, 4)]).map((g: Any) => g.map((x: Any) => x.at)),
+      [[0, 1], [2, 4], [3]]
+   );
+   const on = (...pages: number[]) => ({
+      ...empty,
+      transactions: pages.map((page) => ({ ...rows(0, page, [['2026-12-01', 1, 'x']])[0] }))
+   });
+   const back = (d: Any, from: number, n: number) => pagesInSend(d, from, n).transactions.map((t: Any) => t.page);
+   assertEquals(back(on(2, 3), 1, 3), [2, 3]); // already the send's numbers
+   assertEquals(back(on(1, 2), 1, 3), [2, 3]); // counted from 1 again
+   assertEquals(back(on(1, 2), 0, 2), [1, 2]);
+});
+
+Deno.test('the pay is looked for in every account of a send', () => {
+   const doc = split([
+      { doc: riyal(), file: 0 },
+      { doc: peso(), file: 1 }
+   ]);
+   assertEquals(
+      historiesOf([{ source: 'doc', group: 'd1', extracted: doc, created_at: '2026-12-12T01:00:00Z' }]).map((h: Any) => [
+         h.currency,
+         h.transactions.length
+      ]),
+      [
+         ['QAR', 6],
+         ['PHP', 6]
+      ]
+   );
+});
+
+// ---- The whole check, from the files to the team's card --------------------------------------------------------------
+const U = '00000000-0000-4000-8000-000000000001';
+const D1 = '00000000-0000-4000-8000-0000000000d1';
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7, 7]);
+const FILES: Record<string, Uint8Array> = {
+   [`${U}/riyal.pdf`]: makeStatementPdf(['Test Riyal Wallet statement of account, currency QAR', 'Salary 3,000.00']),
+   [`${U}/peso.pdf`]: makeStatementPdf(['Union Bank of the Philippines statement, currency PHP', 'Transfer in 21,000.00']),
+   [`${U}/g.png`]: PNG
+};
+const table = (store: Record<string, Any[]>, name: string) => {
+   const tests: Array<(r: Any) => boolean> = [];
+   let patch: Any = null;
+   let one = false;
+   const known: Any = {
+      update: (p: Any) => (patch = p),
+      eq: (k: string, v: unknown) => tests.push((r) => r[k] === v),
+      neq: (k: string, v: unknown) => tests.push((r) => r[k] !== v),
+      in: (k: string, v: unknown[]) => tests.push((r) => v.includes(r[k])),
+      contains: (k: string, v: string[]) => tests.push((r) => v.every((x) => (r[k] ?? []).includes(x))),
+      maybeSingle: () => (one = true)
+   };
+   const run = () => {
+      const hit = (store[name] ??= []).filter((r) => tests.every((t) => t(r)));
+      if (patch) for (const r of hit) Object.assign(r, patch);
+      return one ? (hit[0] ?? null) : hit;
+   };
+   const b: Any = new Proxy(
+      {},
+      {
+         get: (_t, prop: string) =>
+            prop === 'then'
+               ? (ok: Any, bad: Any) =>
+                    Promise.resolve()
+                       .then(() => ({ data: run(), error: null }))
+                       .then(ok, bad)
+               : (...a: Any[]) => (known[prop]?.(...a), b)
+      }
+   );
+   return b;
+};
+const check = async (names: string[], auto = false) => {
+   const store: Record<string, Any[]> = {
+      users: [
+         {
+            id: U,
+            username: 'ana',
+            display_name: 'Ana Cruz',
+            market: 'PH',
+            loan_access_status: 'approved',
+            account_status: 'active',
+            monthly_income: '41k+'
+         }
+      ],
+      telegram_bot_settings: [
+         { key: 'kyc_alert_chat_id', value: '-1' },
+         ...(auto
+            ? [
+                 { key: 'income_doc_tiers', value: JSON.stringify([{ min: 0, months: 0, maxShare: 0.9, autoApprove: true }]) },
+                 { key: 'income_doc_auto_lean_lend', value: 'on' }
+              ]
+            : [])
+      ],
+      income_documents: [
+         {
+            id: D1,
+            user_id: U,
+            status: 'pending',
+            note: null,
+            decision: null,
+            requested_amount: 40,
+            requested_repay: 44,
+            created_at: new Date().toISOString(),
+            files: names.map((p) => ({ path: `${U}/${p}`, name: p, mime: /pdf$/.test(p) ? 'application/pdf' : 'image/png' }))
+         }
+      ]
+   };
+   const prompts: string[] = [];
+   const real = globalThis.fetch;
+   globalThis.fetch = ((u: Any, i: Any) => {
+      const body = String(i?.body ?? '');
+      if (!String(u?.url ?? u).includes('deepseek')) return Promise.resolve(new Response('{"ok":true,"result":{"message_id":1}}'));
+      let answer: Any = {
+         direction: 'LEND',
+         verdict: 'lend',
+         note: 'Pay comes in.',
+         ask: [],
+         repay_chance: 80,
+         reasons: [],
+         mismatches: [],
+         questions: []
+      };
+      if (body.includes('You read proof-of-income documents')) {
+         prompts.push(body);
+         const [r, p, g] = [
+            body.includes('Test Riyal Wallet'),
+            body.includes('Union Bank of the Philippines statement'),
+            body.includes('g.png')
+         ];
+         // What the live reader did with all three at once: one list by date, one currency.
+         answer =
+            Number(r) + Number(p) + Number(g) > 1
+               ? mergeExtracted([riyal(), peso()])
+               : r
+                 ? riyal()
+                 : p
+                   ? peso()
+                   : {
+                        ...empty,
+                        doc_type: 'gcash_history',
+                        institution: 'GCash',
+                        currency: 'PHP',
+                        transactions: rows(5, 3, [['2026-12-08', 700, 'Received']])
+                     };
+      }
+      return Promise.resolve(
+         new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answer) }, finish_reason: 'stop' }] }))
+      );
+   }) as Any;
+   const svc: Any = {
+      from: (n: string) => table(store, n),
+      rpc: () => Promise.resolve({ data: null, error: null }),
+      auth: { admin: { getUserById: () => Promise.resolve({ data: { user: null } }) } },
+      storage: {
+         from: () => ({
+            download: (p: string) => Promise.resolve({ data: new Blob([new Uint8Array(FILES[p])]), error: null }),
+            createSignedUrl: () => Promise.resolve({ data: null, error: null })
+         })
+      }
+   };
+   try {
+      await analyseIncomeDocument(svc, D1, 'key');
+      await new Promise((r) => setTimeout(r, 200));
+   } finally {
+      globalThis.fetch = real;
+   }
+   return { row: store.income_documents[0], prompts };
+};
+
+Deno.test({
+   name: 'the whole check on three files from three accounts: no false "edited", every account kept, a person decides',
+   sanitizeOps: false,
+   sanitizeResources: false,
+   fn: async () => {
+      const { row, prompts } = await check(['riyal.pdf', 'peso.pdf', 'g.png'], true);
+      assertEquals(prompts.length, 3); // no read ever saw two files
+      assertEquals(row.status, 'done');
+      assertEquals(
+         [row.extracted.currency, row.extracted.accounts.map((a: Any) => a.institution).sort()],
+         ['QAR', ['GCash', 'Union Bank of the Philippines']]
+      );
+      assertEquals(
+         row.flags.filter((f: Any) => ['running_balance', 'balance_math'].includes(f.code)),
+         []
+      );
+      assert(row.risk !== 'red' && row.score > 30, `${row.risk} ${row.score}`);
+      assert(row.memo.includes('3 accounts in this send'));
+      assertEquals(row.row_keys.length, 13);
+      assertEquals(row.decision, null); // never by itself
+      assert(!JSON.stringify(row).includes('page_accounts'));
+   }
+});
+
+Deno.test({
+   name: 'one file: read exactly as before, with the prompt as it was',
+   sanitizeOps: false,
+   sanitizeResources: false,
+   fn: async () => {
+      const { row, prompts } = await check(['riyal.pdf']);
+      assertEquals(prompts.length, 1);
+      assert(!prompts[0].includes('page_accounts') && prompts[0].includes('Read these 1 page(s) as one person'));
+      assert(!('accounts' in row.extracted) && !('from_photos' in row.extracted));
+   }
+});

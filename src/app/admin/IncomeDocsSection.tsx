@@ -30,7 +30,9 @@ const VERDICT_BADGE: Record<string, { label: string; className: string }> = {
 const CHECK_ICON: Record<string, string> = { pass: '✅', warn: '🟠', fail: '🔴', skip: '⚪' };
 /** "Looks good" may not stand next to a part of the proof that is still missing. */
 const verdictBadge = (doc: AdminIncomeDocument) =>
-   doc.verdict === 'looks_good' && !doc.decision && doc.checks?.some((c) => c.status === 'skip' && (c.key === 'income' || c.key === 'recent'))
+   doc.verdict === 'looks_good' &&
+   !doc.decision &&
+   doc.checks?.some((c) => c.status === 'skip' && (c.key === 'income' || c.key === 'recent'))
       ? { label: '⏳ Not proven yet', className: 'bg-amber-500 text-black' }
       : doc.verdict
         ? VERDICT_BADGE[doc.verdict]
@@ -184,7 +186,10 @@ export default function IncomeDocsSection({
       ? Number.isNaN(sinceMs)
          ? docs
          : docs.filter((d) => Date.parse(d.created_at) >= sinceMs)
-      : [...(focused ? [focused] : []), ...(showReviewed ? docs : docs.filter((d) => !d.decision && !rejectedAccount(d))).filter((d) => d !== focused)];
+      : [
+           ...(focused ? [focused] : []),
+           ...(showReviewed ? docs : docs.filter((d) => !d.decision && !rejectedAccount(d))).filter((d) => d !== focused)
+        ];
 
    useEffect(() => {
       if (!loading) onCount?.(shown.length);
@@ -252,8 +257,9 @@ export default function IncomeDocsSection({
 
          <ul className="space-y-3">
             {shown.map((doc) => {
-               const rows = doc.extracted?.transactions ?? [];
-               const currency = doc.extracted?.currency ?? 'PHP';
+               // Two accounts in one send: each has its own table, its own currency and its own T1, T2…
+               const accounts = [doc.extracted, ...(doc.extracted?.accounts ?? [])].flatMap((a) => (a?.transactions?.length ? [a] : []));
+               const rowCount = accounts.reduce((n, a) => n + (a.transactions?.length ?? 0), 0);
                return (
                   <li
                      key={doc.id}
@@ -282,26 +288,32 @@ export default function IncomeDocsSection({
                            </p>
                            <p className="text-sm font-medium text-[#a89bb8]">
                               {(doc.doc_type ?? 'document').replace(/_/g, ' ')} · sent {bkk(doc.created_at)}
-                              {doc.note?.startsWith('Sent on Messenger') ? (doc.note.endsWith('unasked') ? ' 💬 (sent unasked)' : ' 💬') : ''}
+                              {doc.note?.startsWith('Sent on Messenger')
+                                 ? doc.note.endsWith('unasked')
+                                    ? ' 💬 (sent unasked)'
+                                    : ' 💬'
+                                 : ''}
                               {doc.requested_amount ? ` · asking $${Number(doc.requested_amount)}` : ''}
                               {doc.tier
                                  ? ` · $${doc.tier.min} step (${doc.tier.months ? `${doc.tier.months}+ months` : 'any recent'}${doc.tier.fresh ? ', fresh' : ''}${doc.tier.maxShare != null ? `, repay ≤${Math.round(doc.tier.maxShare * 100)}%` : ''}${doc.tier.liveCall ? ', live GCash on call' : ''}${doc.tier.autoApprove ? ', approves itself if every check passes' : ''})`
                                  : ''}
                               {doc.note ? ` · “${doc.note}”` : ''}
-                              {doc.user?.monthly_income ? ` · they said ${claimedIncome(doc.user.monthly_income)?.label ?? doc.user.monthly_income} a month` : ''}
+                              {doc.user?.monthly_income
+                                 ? ` · they said ${claimedIncome(doc.user.monthly_income)?.label ?? doc.user.monthly_income} a month`
+                                 : ''}
                               {doc.decision
                                  ? ` · ${doc.decision === 'approved' ? '✅ approved' : '❌ declined'} by ${doc.decided_by ?? 'admin'}${doc.notified_at ? ' · borrower told' : ''}`
                                  : ''}
                            </p>
                         </div>
                         <div className="flex flex-wrap gap-2">
-                           {rows.length ? (
+                           {rowCount ? (
                               <button
                                  type="button"
                                  onClick={() => setOpenRows((cur) => (cur === doc.id ? null : doc.id))}
                                  className="rounded-xl bg-[#241044] px-3 py-1.5 text-sm font-black text-[#cfc6dd]"
                               >
-                                 {openRows === doc.id ? 'Hide rows' : `Rows (${rows.length})`}
+                                 {openRows === doc.id ? 'Hide rows' : `Rows (${rowCount})`}
                               </button>
                            ) : null}
                            <button
@@ -425,41 +437,53 @@ export default function IncomeDocsSection({
 
                      {openRows === doc.id ? (
                         <div className="mt-3 overflow-x-auto">
-                           <table className="w-full min-w-[560px] text-left text-sm">
-                              <thead className="text-[#a89bb8]">
-                                 <tr>
-                                    <th className="py-1 pr-2">#</th>
-                                    <th className="py-1 pr-2">Date</th>
-                                    <th className="py-1 pr-2">Description</th>
-                                    <th className="py-1 pr-2 text-right">Amount</th>
-                                    <th className="py-1 pr-2 text-right">Balance</th>
-                                    <th className="py-1">Read from (page)</th>
-                                 </tr>
-                              </thead>
-                              <tbody>
-                                 {rows.map((row, i) => (
-                                    // Rows are a fixed list read once from the file; position is their id ([T4]).
-                                    // eslint-disable-next-line react/no-array-index-key
-                                    <tr key={i} className="border-t border-[#3a2d4f] text-[#e8e0f2]">
-                                       <td className="py-1 pr-2 font-mono text-[#a89bb8]">T{i + 1}</td>
-                                       <td className="whitespace-nowrap py-1 pr-2">{row.date}</td>
-                                       <td className="py-1 pr-2">{row.description}</td>
-                                       <td
-                                          className={`py-1 pr-2 text-right font-mono ${row.amount > 0 ? 'text-emerald-300' : 'text-[#cfc6dd]'}`}
-                                       >
-                                          {row.amount > 0 ? '+' : ''}
-                                          {row.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })} {currency}
-                                       </td>
-                                       <td className="py-1 pr-2 text-right font-mono">
-                                          {row.balance?.toLocaleString('en-US', { maximumFractionDigits: 2 }) ?? '—'}
-                                       </td>
-                                       <td className="py-1 font-mono text-xs text-[#a89bb8]">
-                                          “{row.source_text}” (p{row.page})
-                                       </td>
-                                    </tr>
-                                 ))}
-                              </tbody>
-                           </table>
+                           {accounts.map((account, n) => (
+                              // A fixed list read once from the files; position is the account's id.
+                              // eslint-disable-next-line react/no-array-index-key
+                              <div key={n} className={n ? 'mt-5' : undefined}>
+                                 {accounts.length > 1 ? (
+                                    <p className="mb-1 text-sm font-black text-white">
+                                       {account.institution ?? `Account ${n + 1}`} ({account.currency ?? 'currency not printed'})
+                                    </p>
+                                 ) : null}
+                                 <table className="w-full min-w-[560px] text-left text-sm">
+                                    <thead className="text-[#a89bb8]">
+                                       <tr>
+                                          <th className="py-1 pr-2">#</th>
+                                          <th className="py-1 pr-2">Date</th>
+                                          <th className="py-1 pr-2">Description</th>
+                                          <th className="py-1 pr-2 text-right">Amount</th>
+                                          <th className="py-1 pr-2 text-right">Balance</th>
+                                          <th className="py-1">Read from (page)</th>
+                                       </tr>
+                                    </thead>
+                                    <tbody>
+                                       {(account.transactions ?? []).map((row, i) => (
+                                          // Rows are a fixed list read once from the file; position is their id ([T4]).
+                                          // eslint-disable-next-line react/no-array-index-key
+                                          <tr key={i} className="border-t border-[#3a2d4f] text-[#e8e0f2]">
+                                             <td className="py-1 pr-2 font-mono text-[#a89bb8]">T{i + 1}</td>
+                                             <td className="whitespace-nowrap py-1 pr-2">{row.date}</td>
+                                             <td className="py-1 pr-2">{row.description}</td>
+                                             <td
+                                                className={`py-1 pr-2 text-right font-mono ${row.amount > 0 ? 'text-emerald-300' : 'text-[#cfc6dd]'}`}
+                                             >
+                                                {row.amount > 0 ? '+' : ''}
+                                                {row.amount.toLocaleString('en-US', { maximumFractionDigits: 2 })}{' '}
+                                                {account.currency ?? 'PHP'}
+                                             </td>
+                                             <td className="py-1 pr-2 text-right font-mono">
+                                                {row.balance?.toLocaleString('en-US', { maximumFractionDigits: 2 }) ?? '—'}
+                                             </td>
+                                             <td className="py-1 font-mono text-xs text-[#a89bb8]">
+                                                “{row.source_text}” (p{row.page})
+                                             </td>
+                                          </tr>
+                                       ))}
+                                    </tbody>
+                                 </table>
+                              </div>
+                           ))}
                         </div>
                      ) : null}
                   </li>

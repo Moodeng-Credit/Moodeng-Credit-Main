@@ -32,7 +32,12 @@ const dayMonth = (iso: string | null): string | null => {
 export function payrollLines(docs: LandedDoc[]): PayrollLine[] {
    const seen = new Set<string>();
    const out: PayrollLine[] = [];
-   for (const d of docs) {
+   // Two accounts in one send (docAccounts.ts): the pay can land in either one.
+   const each = docs.flatMap((d) => {
+      const others = obj(d.extracted).accounts;
+      return [d, ...(Array.isArray(others) ? others : []).map((a): LandedDoc => ({ verdict: d.verdict, doc_type: str(obj(a).doc_type), extracted: a }))];
+   });
+   for (const d of each) {
       if (!d.doc_type || !HISTORY_TYPES.has(d.doc_type) || d.verdict === 'resend') continue;
       const ex = obj(d.extracted);
       if ((str(ex.currency) ?? 'PHP').toUpperCase() !== 'PHP') continue;

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { otherAccounts } from './docAccounts.ts';
 import { type Extracted, salaryFlags, slipsOf } from './incomeDocs.ts';
 import { HISTORY_MAX_LINES, mergeTransactions } from './intakeHistory.ts';
 import type { Slip } from './payslipMonth.ts';
@@ -322,7 +323,9 @@ const rangeOf = (e: Extracted): [string, string] | null => {
  */
 export const historiesOf = (reads: StoredRead[]): SalaryDoc[] => {
    const buckets = new Map<string, Array<{ e: Extracted; range: [string, string] | null; sent: string | null }>>();
-   for (const r of reads) {
+   // A send with two accounts in it (docAccounts.ts): each one is a history of its own.
+   const each = reads.flatMap((r) => [r, ...otherAccounts(r.extracted).map((extracted): StoredRead => ({ ...r, extracted }))]);
+   for (const r of each) {
       const e = r.extracted;
       if (!readable(e) || !HISTORY_TYPES.has(e.doc_type) || !Array.isArray(e.transactions)) continue;
       const key = `${r.source}|${r.group}|${norm(e.institution)}|${(e.currency ?? 'PHP').toUpperCase()}`;
