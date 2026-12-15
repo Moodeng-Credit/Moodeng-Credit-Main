@@ -57,7 +57,7 @@ export const customItemId = (kind: ProofItemKind) => `${kind === 'proof' ? 'p' :
 
 /** A bill or proof of address: we ask whose name is on it. Pure. */
 export const asksWhoseName = (item: ProofItem) =>
-   item.kind === 'proof' && (['address', 'cf_bills', 'papers_bill'].includes(item.id) || /\bbill\b|proof of address/i.test(item.label));
+   item.kind === 'proof' && (['address', 'cf_bills', 'papers_bill'].includes(item.id) || /\bbill(s|ing)?\b|proof of address/i.test(item.label));
 /** Saved as the note under the bill; the team's check reads these words (edge proofChecks.ts billNotes). */
 export const BILL_MINE = 'My name is on it';
 export const BILL_OTHER = 'Name on it: ';
@@ -116,11 +116,7 @@ export const openProofLinkStatus = (r: OpenProofLink) =>
  */
 export const askAgainNote = (checks: Array<{ ask?: string }> | null | undefined, max = 500): string => {
    const asks = [...new Set((checks ?? []).map((c) => c.ask?.trim()).filter((a): a is string => Boolean(a)))];
-   const many = asks.length > 1;
-   let out = '';
-   asks.forEach((ask, i) => {
-      const next = `${out}${out ? '\n' : ''}${many ? `${i + 1}. ` : ''}${ask}`;
-      if (next.length <= max) out = next;
-   });
-   return out;
+   const note = (some: string[]) => (some.length > 1 ? some.map((ask, i) => `${i + 1}. ${ask}`).join('\n') : (some[0] ?? ''));
+   // Numbered after choosing: one that doesn't fit never leaves a hole in the numbers.
+   return note(asks.reduce<string[]>((kept, ask) => (note([...kept, ask]).length <= max ? [...kept, ask] : kept), []));
 };

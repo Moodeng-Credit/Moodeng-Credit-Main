@@ -41,15 +41,17 @@ const oneRepeatDropped = (doc: Extracted): boolean => {
 };
 
 /**
- * The same payslip (same gross and same deductions) read again in another send, and adding up there: the first read's
+ * The same payslip (same pay period, gross and deductions) read again in another send, and adding up there: the first read's
  * net pay was a misread digit, so its sum says nothing about the paper. Pure.
  */
 const readRightElsewhere = (row: SavedDoc, all: SavedDoc[]): boolean => {
    const p = row.extracted?.payslip;
-   if (p?.gross_pay == null || p.total_deductions == null) return false;
+   const { period_start: from, period_end: to } = row.extracted ?? {};
+   // Fixed pay has the same gross and deductions every time: only the same period is the same payslip (a file with several may start earlier).
+   if (p?.gross_pay == null || p.total_deductions == null || !from || !to) return false;
    return all.some((o) => {
       const q = o === row ? null : o.extracted?.payslip;
-      return !!q && q.gross_pay === p.gross_pay && q.total_deductions === p.total_deductions && payslipAddsUp(reconcilePayslip(q)) === true;
+      return !!q && o.extracted?.period_end === to && (o.extracted?.period_start ?? '') >= from && q.gross_pay === p.gross_pay && q.total_deductions === p.total_deductions && payslipAddsUp(reconcilePayslip(q)) === true;
    });
 };
 

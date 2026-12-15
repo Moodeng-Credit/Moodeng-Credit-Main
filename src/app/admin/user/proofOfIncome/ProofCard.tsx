@@ -13,6 +13,7 @@ import {
    type HelpLevel,
    helpOf,
    type LandedPay,
+   misreadLine,
    paperLines,
    readRightIn,
    ROLE_TAG,
@@ -189,7 +190,7 @@ export function DocCard({
          ) : null}
          {right ? (
             <p className="text-sm text-[#a89bb8]">
-               The AI misread a number on this one. The same payslip sent {bkkShort(right.created_at)} was read right and adds up: use that one.
+               {misreadLine(doc, right)}
             </p>
          ) : null}
          {ai || flags.length ? (

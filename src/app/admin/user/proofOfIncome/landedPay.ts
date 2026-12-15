@@ -1,7 +1,7 @@
 import type { AdminIncomeDocument } from '@/app/admin/adminSupabase';
 import { HISTORY_TYPES } from '@/app/admin/scorecard/incomePicture';
 import { claimedIncome } from '@/app/admin/truthFunnelModel';
-import { landedPays, type ProofDoc, readRightIn } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
+import { cleanPayslip, landedPays, money, type ProofDoc, readRightIn } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import { AGREE_SHARE, docMeaningOf, type IncomeDoc, pesos } from '@/lib/evidence/docMeaning';
 import { type IncomePart, type IncomeView, isPayLine } from '@/lib/evidence/teamView';
 
@@ -124,20 +124,55 @@ export function withPayrollLanding(view: IncomeView, docs: LandedDoc[]): IncomeV
    };
 }
 
+const DAY = 86_400_000;
+/** What a payslip's pay comes to in a month (before and after deductions), from its own pay period; [] when that is not known. Pure. */
+function monthlyOf(doc: ProofDoc): number[] {
+   const ex = obj(doc.extracted);
+   const slip = obj(ex.payslip);
+   const days = (Date.parse(str(ex.period_end) ?? '') - Date.parse(str(ex.period_start) ?? '')) / DAY + 1;
+   const times = days >= 5 && days <= 9 ? 52 / 12 : days >= 12 && days <= 17 ? 2 : days >= 26 && days <= 32 ? 1 : null;
+   return times === null ? [] : [positive(slip.gross_pay), positive(slip.net_pay)].filter((n): n is number => n !== null).map((n) => n * times);
+}
+
 /**
  * Step 4 from the payslip itself: its take-home pay was found in their history around payday, so the paper and the
- * money do agree. A payslip whose sum is off, and that was not read right in another send, stays the thing to look at. Pure.
+ * money do agree. Only from the NEWEST payslip, with no red flag on it, and only when nothing else disagrees: a sum
+ * that is off (and was not read right in another send), a pay that was looked for and not found, or another paper
+ * that states a different monthly pay. Any of those leaves the view as it was. Pure.
  */
 export function withPayslipLanding(view: IncomeView, docs: ProofDoc[]): IncomeView {
    const addsUp = view.parts.find((p) => p.key === 'adds_up');
    if (addsUp?.ok || !['says_and_lands', 'agrees'].includes(view.strength.level)) return view;
-   const found = landedPays(docs);
-   if (!found.length) return view;
-   if (docs.some((d) => d.verdict !== 'resend' && d.flags?.some((f) => f.code === 'payslip_math') && !readRightIn(d, docs))) return view;
+   const misread = docs.filter((d) => readRightIn(d, docs));
+   const slips = docs
+      .filter((d) => d.doc_type === 'payslip' && d.verdict !== 'resend' && d.decision !== 'declined' && !misread.includes(d) && positive(obj(obj(d.extracted).payslip).net_pay))
+      .sort((a, b) => (str(obj(b.extracted).period_end) ?? b.created_at).localeCompare(str(obj(a.extracted).period_end) ?? a.created_at));
+   const newest = slips[0];
+   if (!newest || !cleanPayslip(newest)) return view;
    // A sum that is off in another read (the sign-up cards) has no send here that explains it.
-   if (addsUp?.text.startsWith('Payslip:') && !docs.some((d) => readRightIn(d, docs))) return view;
+   if (slips.some((d) => d.flags?.some((f) => f.code === 'payslip_math')) || (addsUp?.text.startsWith('Payslip:') && !misread.length)) return view;
+
+   const netOf = (d: ProofDoc) => positive(obj(obj(d.extracted).payslip).net_pay) ?? 0;
+   const wrongNets = misread.map(netOf);
+   const notFound = docs
+      .filter((d) => d.verdict !== 'resend' && d.decision !== 'declined')
+      .flatMap((d) => (d.flags ?? []).filter((f) => f.code === 'salary_not_landed'))
+      .some((f) => !wrongNets.includes(Number(/net pay ([\d.]+)/.exec(f.detail)?.[1] ?? NaN)));
+   if (notFound) return view;
+
+   const found = landedPays(docs).filter((f) => slips.some((d) => cleanPayslip(d) && Math.abs(netOf(d) - f.net) <= 1));
+   if (!found.some((f) => Math.abs(netOf(newest) - f.net) <= 1)) return view;
+
+   const others = view.docs
+      .filter((d) => docMeaningOf(d.type).role === 'says' && d.type !== 'payslip')
+      .map((d) => positive(d.monthly_php))
+      .filter((n): n is number => n !== null);
+   const pay = monthlyOf(newest);
+   if (others.some((said) => !pay.some((n) => Math.abs(n - said) <= AGREE_SHARE * said))) return view;
+
+   const currency = str(obj(newest.extracted).currency);
    const where = [...new Set(found.map((f) => f.where))];
-   const each = found.map((f) => `${pesos(f.net)} on ${dayMonth(f.date)}${where.length > 1 ? ` in ${f.where}` : ''}`).join(' and ');
+   const each = found.map((f) => `${money(f.net, currency)} on ${dayMonth(f.date)}${where.length > 1 ? ` in ${f.where}` : ''}`).join(' and ');
    const text = `The take-home pay on the payslip${found.length > 1 ? 's' : ''} landed${where.length === 1 ? ` in ${where[0]}` : ''}: ${each}`;
    return { ...view, strength: { ...view.strength, level: 'agrees', gap: null }, parts: replacePart(view.parts, 'adds_up', { ok: true, text }) };
 }

@@ -15,6 +15,7 @@ import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, loadIncomeDefinitions, withTeamScoringIncomeDefinitions } from './incomeDefinitions.ts';
+import { deepWithoutPasswords } from './pdfPasswordShape.ts';
 import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -506,10 +507,10 @@ export const aiInput = (checks: RiskCheck[], f: Facts, names: string[] = []) => 
          ['username', 'user_id', 'name', 'other', 'booked_for'].includes(k) ? undefined : typeof v === 'string' ? scrub(v) : v
       )
    );
-   return {
+   return deepWithoutPasswords({
       checklist: checks.map((c) => ({ check: c.title, status: c.status, found: c.lines.map(scrub) })),
       facts
-   };
+   });
 };
 
 /** The risk check's system prompt; income_definitions on adds the definitions and TEAM_PROOF_LINE. Off = RISK_SYSTEM. Pure. */

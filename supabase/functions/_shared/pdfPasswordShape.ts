@@ -78,42 +78,100 @@ export const looksLikePasswordReply = (text: string | null | undefined): boolean
 export const PASSWORD_IN_TEXT = '🔒 (hidden)';
 const NOT_A_PASSWORD = new Set([
    'wrong', 'correct', 'incorrect', 'needed', 'required', 'missing', 'unknown', 'different', 'same', 'still', 'already', 'sent', 'protected',
-   'hidden', 'given', 'asked', 'with', 'from', 'that', 'there', 'their', 'theirs', 'working', 'locked', 'never', 'none', 'pending', 'invalid'
+   'hidden', 'given', 'asked', 'with', 'from', 'that', 'there', 'their', 'theirs', 'working', 'locked', 'never', 'none', 'pending', 'invalid',
+   'expired', 'birthday', 'birthdate', 'surname', 'lastname', 'last', 'first', 'name', 'typed', 'shared', 'below', 'above', 'attached', 'saved'
 ]);
-/** Quotes off, ends kept (":" after a word says the password follows). */
-const strip2 = (w: string) => w.replace(/["'“”‘’`)\]}>.,!?]+$/g, '');
-const PASSWORD_WORD = /^(?:pass(?:words?|codes?|wd)|pwd|pw|sandi)$/i;
-const CONNECTOR = /^(?:[:=–-]+|is|ay|was|adalah)$/i;
+// Plain words for it. "PWD" is also a person with disability, "Sandi" a first name, "pass" a verb: those three need more.
+const PASSWORD_WORD = /^pass(?:words?|codes?|wd)$/i;
+const WEAK_WORD = /^(?:pwd|pw|sandi|pass)$/i;
+/** "Password:JUAN1990", "pw=…", "password(JUAN1990)" in one go: what comes before the password, and the rest. */
+const GLUED = /^([*_"'“‘([]*(?:pass(?:words?|codes?|wd)?|pwd|pw|sandi)[*_"'”’]*([:=/(–-])[*_"'“‘(]*)(.{4,64})$/i;
+const CONNECTOR = /^(?:[:=–—-]+|is|ay|was|adalah)$/i;
+/** Words that may stand between "password" and its "is" or ":" ("password for the payslip is …"). */
+const BETWEEN = new Set(['for', 'of', 'to', 'sa', 'pdf', 'file', 'gcash', 'maya', 'bank', 'statement', 'payslip', 'payslips', 'his', 'her', 'their', 'mine', 'a']);
 /** How many words after "password" are looked at. */
 const PASSWORD_REACH = 8;
 
-/** Where the passwords are in a longer text: the indexes of its words (split on spaces). Pure. */
+/** A word without the marks around it ("**Password:**" → "Password"). */
+const bareOf = (w: string) => strip(w.replace(/^[*_]+|[*_]+$/g, '')).replace(/^[*_]+|[*_:=–—-]+$/g, '');
+const endsSentence = (w: string) => /[.!?;][)"'”’*_]*$/.test(w);
+/** Letters and digits together that are no password: "15th", "₱25k", "100php", "6months", "Nov2026", "slip1.pdf". */
+const PLAIN_FACT =
+   /^(?:\d{1,2}[a-z]{1,7}|[₱$]?[\d.,]+(?:k|m|php|pesos?|usdc?|idr)?|(?:php|usd|idr|rp|p)[\d.,]+k?|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*[-./]?(?:\d{1,2}|20[2-4]\d)|.*\.(?:pdf|jpe?g|png|docx?))$/i;
+const clearPassword = (raw: string) => {
+   const w = bareOf(raw);
+   if (w.length < 4 || w.length > 64 || /[/\\]|:\/\//.test(w)) return false;
+   if (/^\d{8}$/.test(w)) return true;
+   return strongShape(w) && !PLAIN_FACT.test(w) && !/^(\+?63|0)9\d{9}$/.test(w.replace(/[-.]/g, ''));
+};
+
+/** The password in a one-go word, or null ("password-protected", "pw/pwd" and "password:needed" have none). */
+const gluedPassword = (w: string): { before: string; rest: string } | null => {
+   const m = GLUED.exec(w);
+   if (!m) return null;
+   const bare = bareOf(m[3]);
+   const l = bare.toLowerCase();
+   const ok = m[2] === ':' || m[2] === '=' ? bare.length >= 4 && !STOP.has(l) && !NOT_A_PASSWORD.has(l) : clearPassword(m[3]);
+   return ok ? { before: m[1], rest: m[3] } : null;
+};
+
+/**
+ * Where the passwords are in a longer text: the indexes of its words (split on spaces). Looks on in the same sentence
+ * only and stops at the first one found, so a payday or a name later in the note stays. Pure.
+ */
 const passwordSpots = (words: string[]): number[] => {
-   const low = words.map((w) => strip(w).toLowerCase().replace(/[:=]+$/, ''));
+   const low = words.map((w) => bareOf(w).toLowerCase());
    const spots = new Set<number>();
+   const add = (j: number) => {
+      spots.add(j);
+      // "DELACRUZ 1234": the four digits belong to it.
+      if (!endsSentence(words[j]) && /^\p{L}+$/u.test(bareOf(words[j])) && /^\d{4}$/.test(bareOf(words[j + 1] ?? ''))) spots.add(j + 1);
+   };
    words.forEach((w, i) => {
-      // "Password:JUAN1990" in one go.
-      const glued = /^["'“(]?pass(?:word|code)?s?[:=](.{4,64})$/i.exec(w);
-      if (glued) spots.add(i);
+      if (gluedPassword(w)) {
+         spots.add(i);
+         return;
+      }
       const two = low[i] === 'pass' && /^(?:words?|codes?)$/.test(low[i + 1] ?? '');
-      if (!PASSWORD_WORD.test(low[i]) && !two && low[i] !== 'pass') return;
-      let said = /[:=]$/.test(strip2(w)) || (two && /[:=]$/.test(strip2(words[i + 1])));
-      for (let j = i + (two ? 2 : 1); j < Math.min(words.length, i + 1 + PASSWORD_REACH); j++) {
-         const bare = strip(words[j]);
-         if (CONNECTOR.test(words[j]) || CONNECTOR.test(bare)) {
-            said = true;
+      const weak = !two && WEAK_WORD.test(low[i]);
+      if (!two && !weak && !PASSWORD_WORD.test(low[i])) return;
+      const at = two ? i + 1 : i;
+      // Before it: "JUAN1990 is the password", "opens with JUAN1990 (password)".
+      for (let j = i - 1; j >= Math.max(0, i - 4) && !/[.!?;,]$/.test(words[j]); j--) {
+         if (clearPassword(words[j])) {
+            add(j);
+            break;
+         }
+         if (!FILLER.has(low[j]) && !CONNECTOR.test(words[j])) break;
+      }
+      // "password:" or "**password** -": the very next word is it, whatever it looks like.
+      let said = /[:=–—-][*_"'”’)]*$/.test(words[at]);
+      if (!said && endsSentence(words[at])) return;
+      // next = nothing else was said yet: a plain word counts only here, a clear password shape in the whole sentence.
+      let next = true;
+      for (let j = at + 1; j < Math.min(words.length, at + 1 + PASSWORD_REACH); j++) {
+         const l = low[j];
+         if (CONNECTOR.test(words[j])) {
+            // "PWD is …" and "Sandi is …" are about a person.
+            if (next && !(/^(?:pwd|pw|sandi)$/.test(low[i]) && /^(?:is|ay|was)$/i.test(words[j]))) said = true;
             continue;
          }
-         const l = low[j];
-         if (FILLER.has(l)) continue;
-         const clear = strongShape(bare) && bare.length >= 4;
-         const word = said && bare.length >= 4 && !STOP.has(l) && !NOT_A_PASSWORD.has(l);
-         if (clear || word) {
-            spots.add(j);
-            // "DELACRUZ 1234": the four digits belong to it.
-            if (/^\d{4}$/.test(strip(words[j + 1] ?? ''))) spots.add(j + 1);
+         if (clearPassword(words[j]) && (next || !weak)) {
+            add(j);
+            break;
          }
-         said = /[:=]$/.test(strip2(words[j]));
+         if (FILLER.has(l)) {
+            // "password niya delacruz": a bare name that ends the sentence.
+            const last = j + 2 === words.length || endsSentence(words[j + 1] ?? '');
+            if (next && !weak && /^(?:niya|nya|ko)$/.test(l) && j + 1 < words.length && last) said = true;
+         } else if (next && said && l.length >= 4 && !/\d/.test(l) && !STOP.has(l) && !NOT_A_PASSWORD.has(l)) {
+            add(j);
+            break;
+         } else if (said || !BETWEEN.has(l)) {
+            if (weak) break;
+            next = false;
+         }
+         if (endsSentence(words[j])) break;
       }
    });
    return [...spots].sort((a, b) => a - b);
@@ -131,8 +189,7 @@ export const withoutPasswords = (text: string): string => {
    const spots = passwordSpots(at.map((i) => bits[i]));
    for (const s of spots) {
       const w = bits[at[s]];
-      const glued = /^(["'“(]?pass(?:word|code)?s?[:=])/i.exec(w);
-      bits[at[s]] = `${glued ? glued[1] : ''}${PASSWORD_IN_TEXT}${/[.,;!?)]$/.exec(w)?.[0] ?? ''}`;
+      bits[at[s]] = `${gluedPassword(w)?.before ?? ''}${PASSWORD_IN_TEXT}${/[.,;!?)]$/.exec(w)?.[0] ?? ''}`;
    }
    return spots.length ? bits.join('') : text;
 };
@@ -141,8 +198,14 @@ export const withoutPasswords = (text: string): string => {
 export const deepWithoutPasswords = <T>(value: T): T => {
    if (typeof value === 'string') return withoutPasswords(value) as T;
    if (Array.isArray(value)) return value.map((v) => deepWithoutPasswords(v)) as T;
-   if (value && typeof value === 'object')
-      return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, deepWithoutPasswords(v)])) as T;
+   if (value && typeof value === 'object') {
+      const o = value as Record<string, unknown>;
+      // {question: "What is the PDF password?", answer: "JUAN1990"}: the answer alone doesn't say what it is.
+      const asked = ['question', 'label', 'q'].some((k) => typeof o[k] === 'string' && /password|passcode|sandi/i.test(o[k] as string));
+      return Object.fromEntries(
+         Object.entries(o).map(([k, v]) => [k, asked && typeof v === 'string' && looksLikePasswordReply(v) ? PASSWORD_IN_TEXT : deepWithoutPasswords(v)])
+      ) as T;
+   }
    return value;
 };
 
@@ -152,9 +215,9 @@ export const passwordsIn = (text: string | null | undefined): string[] => {
    const spots = passwordSpots(words);
    const out: string[] = [];
    for (const i of spots) {
-      const raw = words[i].replace(/^["'“(]?pass(?:word|code)?s?[:=]/i, '');
-      out.push(strip(raw), raw);
-      if (spots.includes(i + 1)) out.push(`${strip(raw)}${strip(words[i + 1])}`, `${strip(raw)} ${strip(words[i + 1])}`);
+      const raw = gluedPassword(words[i])?.rest ?? words[i];
+      out.push(bareOf(raw), strip(raw), raw);
+      if (spots.includes(i + 1)) out.push(`${bareOf(raw)}${bareOf(words[i + 1])}`, `${bareOf(raw)} ${bareOf(words[i + 1])}`);
    }
    return [...new Set(out)].filter((w) => w.length >= 4 && w.length <= 64).slice(0, 12);
 };

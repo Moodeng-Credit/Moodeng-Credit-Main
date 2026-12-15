@@ -79,13 +79,51 @@ Deno.test("a bill in someone else's name: pointed out with who it is, or the que
    assertEquals(asked.tone, 'note');
    assertStringIncludes(asked.text, 'maybe family');
    assertEquals(asked.ask, 'Your electric bill has the name REYES, MARIA C. on it. Who is that, and how are you related?');
-   const [told] = billNotes(bills, 'Juan Santos Reyes', (f) => (f === 2 ? 'Name on it: Maria Reyes, my mother' : null));
+   const [told] = billNotes(bills, 'Juan Santos Reyes', (f) => ({ item: 'b', said: f === 2 ? 'Name on it: Maria Reyes, my mother' : null }));
    assertEquals(told.ask, undefined);
    assertStringIncludes(told.text, 'They say: “Maria Reyes, my mother”');
-   assertStringIncludes(billNotes(bills, 'Juan Santos Reyes', () => 'My name is on it')[0].text, 'They said it is their own name');
+   assertStringIncludes(billNotes(bills, 'Juan Santos Reyes', () => ({ item: 'b', said: 'My name is on it' }))[0].text, 'They said it is their own name');
    // Their own name, in any order; and no name on file to compare with.
    assertEquals(billNotes([{ kind: 'bill', name: 'Reyes, Juan S.', file: 1 }], 'Juan Santos Reyes', () => null), []);
    assertEquals(billNotes(bills, null, () => null), []);
+});
+
+const under = (item: string, said: string | null = null) => () => ({ item, said });
+const billOf = (name: string, file = 1) => ({ kind: 'electric bill', name, file });
+
+Deno.test('Filipino names: one surname however it is written; a brother or mother is not them', () => {
+   for (const [bill, theirs] of [
+      ['JUAN DELACRUZ', 'Juan Dela Cruz'], ['DELA CRUZ, JUAN S.', 'Juan Santos Dela Cruz'], ['Juan De La Cruz Jr.', 'Juan Dela Cruz'],
+      ['ANA UY', 'Ana Uy'], ['Miguel Santos', 'Juan Miguel Santos'], ['Juan Reyes', 'REYES, JUAN']
+   ])
+      assertEquals(billNotes([billOf(bill)], theirs, under('b')), [], bill);
+   for (const [bill, theirs] of [
+      ['Maria Dela Cruz', 'Juan Dela Cruz'], ['Pedro De Los Santos', 'Ana De Los Santos'], ['Ana Santos Reyes', 'Juan Santos Reyes'], ['Ben Uy', 'Ana Uy']
+   ])
+      assertEquals(billNotes([billOf(bill)], theirs, under('b')).length, 1, bill);
+});
+
+Deno.test('what they wrote goes with the right bill', () => {
+   // Two other names under one item: the answer is about the one it names, the other is asked.
+   const two = [billOf('Maria Cruz', 1), billOf('Pedro Lim', 2)];
+   const [a, b] = billNotes(two, 'Juan Reyes', under('b', 'Name on it: Maria Cruz, my mother'));
+   assertStringIncludes(a.text, 'They say: “Maria Cruz, my mother”');
+   assertStringIncludes(b.ask ?? '', 'Pedro Lim');
+   // Answered without the name: enough for the only bill there.
+   assertEquals(billNotes([two[0]], 'Juan Reyes', under('b', 'Name on it: my mother'))[0].ask, undefined);
+   // An older free note that names the person counts; one that doesn't is quoted, and still asked.
+   assertStringIncludes(billNotes([two[0]], 'Juan Reyes', under('b', 'This is my mom Maria Cruz, she was admitted'))[0].text, 'They say: “This is my mom');
+   const [plain] = billNotes([two[0]], 'Juan Reyes', under('b', 'Paid last week'));
+   assertStringIncludes(plain.text, 'They wrote: “Paid last week”');
+   assertStringIncludes(plain.ask ?? '', 'Who is that');
+   // They say it is someone else's although the names look alike: shown.
+   assertStringIncludes(billNotes([billOf('Juan Reyes')], 'Juan Reyes', under('b', 'Name on it: Juan Reyes, my father'))[0].text, 'my father');
+});
+
+Deno.test('a payday still to come is no question yet', () => {
+   const [c] = paydayChecks([one({ pay_date: '2026-12-20' })], [], '2026-12-15');
+   assertEquals([c.tone, c.ask], ['note', undefined]);
+   assertStringIncludes(c.text, '20 Dec, still to come');
 });
 
 Deno.test('a GCash history says nothing about pay that goes to a bank', () => {

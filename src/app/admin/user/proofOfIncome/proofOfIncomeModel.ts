@@ -171,7 +171,7 @@ export type ProofDoc = Pick<
    | 'flags'
    | 'files'
    | 'file_hashes'
-> & { extracted?: AdminIncomeDocument['extracted'] };
+> & { extracted?: AdminIncomeDocument['extracted']; decision?: AdminIncomeDocument['decision'] };
 
 const reading = (status: string | null | undefined) => status === 'pending' || status === 'processing';
 
@@ -276,59 +276,114 @@ export function splitAiRead(text: string | null | undefined): AiSplit | null {
 /** The AI read for a card, already split. Pure. */
 export const aiSplitOf = (doc: Parameters<typeof aiReadOf>[0]): AiSplit | null => splitAiRead(aiReadOf(doc));
 
-/** A payslip's take-home pay found in one of their histories (the reader's salary_landed flag), each one once, oldest first. */
+const hasFlag = (doc: Pick<ProofDoc, 'flags'>, code: string) => (doc.flags ?? []).some((f) => f.code === code);
+const slipOf = (doc: { extracted?: ProofDoc['extracted'] }) => obj(obj(doc.extracted).payslip);
+
+/** A payslip nothing serious was found on: not sent back, not declined by the team, no red flag. Pure. */
+export const cleanPayslip = (doc: Pick<ProofDoc, 'doc_type' | 'verdict' | 'decision' | 'flags'>): boolean =>
+   doc.doc_type === 'payslip' && doc.verdict !== 'resend' && doc.decision !== 'declined' && !(doc.flags ?? []).some((f) => f.severity === 'red');
+
+type LandedFrom = Pick<ProofDoc, 'flags' | 'verdict'> & Partial<Pick<ProofDoc, 'doc_type' | 'decision' | 'extracted'>>;
+/**
+ * A payslip's take-home pay found in one of their histories (the reader's salary_landed flag), each one once, oldest
+ * first. Not when the only payslips with that pay are ones with a red flag (another person's name), sent back or declined.
+ */
 export type LandedPay = { net: number; date: string; where: string };
-export function landedPays(docs: Array<Pick<ProofDoc, 'flags' | 'verdict'>>): LandedPay[] {
+export function landedPays(docs: LandedFrom[]): LandedPay[] {
    const out = new Map<string, LandedPay>();
    for (const d of docs) {
       if (d.verdict === 'resend') continue;
       for (const f of d.flags ?? []) {
          const m = f.code === 'salary_landed' ? /net pay ([\d.]+) landed on (\d{4}-\d{2}-\d{2}) in (.+?)\s*✅?$/.exec(f.detail) : null;
-         if (m && Number(m[1]) > 0) out.set(`${m[1]}|${m[2]}`, { net: Number(m[1]), date: m[2], where: m[3].replace(/\s*\(.*$/, '') });
+         if (!m || !(Number(m[1]) > 0)) continue;
+         const net = Number(m[1]);
+         const slips = docs.filter((s) => s.doc_type === 'payslip' && Math.abs((num(slipOf(s).net_pay) ?? 0) - net) <= 1);
+         if (slips.length && !slips.some((s) => cleanPayslip({ doc_type: 'payslip', verdict: s.verdict, decision: s.decision, flags: s.flags }))) continue;
+         out.set(`${m[1]}|${m[2]}`, { net, date: m[2], where: m[3].replace(/\s*\(.*$/, '') });
       }
    }
    return [...out.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
 
-const hasFlag = (doc: Pick<ProofDoc, 'flags'>, code: string) => (doc.flags ?? []).some((f) => f.code === code);
-
 /**
- * A payslip whose sum didn't work because the AI misread a number: another send of the same payslip (same total pay,
- * same deductions) was read and does add up. That send, else null. Shown only: the row keeps its flags. Pure.
+ * A payslip whose sum didn't work, most likely because the AI misread a number: another send of the SAME payslip (same
+ * last day of the pay period, same total pay, same deductions) was read and does add up. Fixed pay repeats every payday,
+ * so the period must be known and the same; a file with several payslips may start earlier. That send, else null.
+ * Shown only: the row keeps its flags. Pure.
  */
-export function readRightIn<D extends Pick<ProofDoc, 'id' | 'doc_type' | 'flags' | 'extracted' | 'created_at'>>(doc: D, docs: D[]): D | null {
+export function readRightIn<D extends Pick<ProofDoc, 'id' | 'doc_type' | 'flags' | 'extracted' | 'created_at' | 'verdict' | 'decision'>>(doc: D, docs: D[]): D | null {
    if (doc.doc_type !== 'payslip' || !hasFlag(doc, 'payslip_math')) return null;
-   const slipOf = (d: D) => obj(obj(d.extracted).payslip);
-   const gross = num(slipOf(doc).gross_pay);
-   const deductions = num(slipOf(doc).total_deductions);
-   if (gross == null || deductions == null) return null;
+   const read = (d: D) => ({
+      from: String(obj(d.extracted).period_start ?? ''),
+      to: String(obj(d.extracted).period_end ?? ''),
+      gross: num(slipOf(d).gross_pay),
+      off: num(slipOf(d).total_deductions),
+      net: num(slipOf(d).net_pay)
+   });
+   const mine = read(doc);
+   if (!mine.from || !mine.to || mine.gross == null || mine.off == null) return null;
    return (
       docs.find((o) => {
-         const s = slipOf(o);
-         return o.id !== doc.id && num(s.gross_pay) === gross && num(s.total_deductions) === deductions && num(s.net_pay) != null && !hasFlag(o, 'payslip_math');
+         const r = read(o);
+         return (
+            o.id !== doc.id && cleanPayslip(o) && r.net != null && r.gross === mine.gross && r.off === mine.off && r.to === mine.to && r.from >= mine.from && r.from <= r.to
+         );
       }) ?? null
    );
 }
 
-/** The warnings of a payslip that was read wrong, without the ones about the wrong take-home pay. Others stay. Pure. */
-export const withoutMisread = <F extends { code: string; detail: string }>(doc: Pick<ProofDoc, 'extracted'>, flags: F[]): F[] => {
-   const net = num(obj(obj(doc.extracted).payslip).net_pay);
-   return flags.filter((f) => f.code !== 'payslip_math' && !(net != null && f.detail.replace(/,/g, '').includes(String(net))));
+const netOf = (doc: Pick<ProofDoc, 'extracted'>) => num(slipOf(doc).net_pay);
+/** What the team reads on a payslip that was read right in another send. A changed copy looks the same to us, so it says what to look at. Pure. */
+export const misreadLine = (doc: Pick<ProofDoc, 'extracted'>, right: Pick<ProofDoc, 'extracted' | 'created_at'>): string => {
+   const cur = String(obj(right.extracted).currency ?? 'PHP');
+   const [read, good] = [netOf(doc), netOf(right)];
+   if (read == null || good == null) return `The same payslip sent ${bkkShort(right.created_at)} adds up: use that one.`;
+   return `The AI read ${money(read, cur)} take-home pay here. The same payslip sent ${bkkShort(right.created_at)} says ${money(good, cur)} and adds up: use that one. If this photo really shows ${money(read, cur)}, it was changed.`;
 };
 
+/** Signs that a paper was changed, or is not theirs: shown whatever else was misread. */
+const ALWAYS_SHOWN = new Set(['visual_anomaly', 'edited_image', 'made_in_editor', 'edited_after_creation', 'name_mismatch', 'name_mismatch_after_id']);
+/** "Net pay … does not reconcile with …": the sum again, in the AI's words. With a sign of editing in it, it stays. */
+const ABOUT_THE_SUM = /reconcile|add up|minus|\bsum\b|does(?: not|n['’]t) (?:match|equal)/i;
+const LOOKS_CHANGED = /font|edit|alter|modif|paste|overlay|overlaid|tamper|align|blurr|cover|different (?:size|colou?r)/i;
+/** The warnings of a payslip that was read wrong, without its sum and the notes about the wrong take-home pay. Others stay. Pure. */
+export const withoutMisread = <F extends { code: string; detail: string }>(doc: Pick<ProofDoc, 'extracted'>, flags: F[]): F[] => {
+   const net = num(slipOf(doc).net_pay);
+   return flags.filter(
+      (f) =>
+         f.code !== 'payslip_math' &&
+         (!(net != null && f.detail.replace(/,/g, '').includes(String(net))) ||
+            (ALWAYS_SHOWN.has(f.code) && (f.code !== 'visual_anomaly' || LOOKS_CHANGED.test(f.detail) || !ABOUT_THE_SUM.test(f.detail))))
+   );
+};
+
+const STORY = "Doesn't fit across their answers: ";
+const NO_PAY_SHOWN = /shows no regular pay\.?$/i;
 /**
  * Red flags first, then orange; info flags are not shown. "No regular pay" is left out on a history where their
- * payslip's pay was found landing (`landed`, landedPays): the two lines said the opposite of each other. Pure.
+ * payslip's pay was found landing (`landed`, landedPays): the two lines said the opposite of each other. The other
+ * points of the same line stay. Pure.
  */
-export const worryFlags = (doc: Pick<ProofDoc, 'flags'> & { extracted?: ProofDoc['extracted'] }, landed: LandedPay[] = []) => {
+export const worryFlags = (
+   doc: Pick<ProofDoc, 'flags'> & Partial<Pick<ProofDoc, 'extracted' | 'verdict'>>,
+   landed: LandedPay[] = landedPays([{ flags: doc.flags, verdict: doc.verdict ?? null }])
+) => {
    const transactions = obj(doc.extracted).transactions;
+   const own = landedPays([{ flags: doc.flags, verdict: doc.verdict ?? null }]);
    const payHere =
-      hasFlag(doc, 'salary_landed') ||
+      own.some((o) => landed.some((l) => l.net === o.net && l.date === o.date)) ||
       (Array.isArray(transactions) &&
          transactions.map(obj).some((t) => landed.some((l) => Math.abs((num(t.amount) ?? 0) - l.net) <= 1 && t.date === l.date)));
    return (doc.flags ?? [])
       .filter((f) => f.severity === 'red' || f.severity === 'orange')
-      .filter((f) => !payHere || !(f.code === 'no_regular_income' || (f.code === 'story_mismatch' && /shows no regular pay\.?$/i.test(f.detail))))
+      .flatMap((f) => {
+         if (!payHere) return [f];
+         if (f.code === 'no_regular_income') return [];
+         if (f.code !== 'story_mismatch' || !f.detail.startsWith(STORY)) return [f];
+         const points = f.detail.slice(STORY.length).split(' · ');
+         const left = points.filter((p) => !NO_PAY_SHOWN.test(p.trim()));
+         return left.length === points.length ? [f] : left.length ? [{ ...f, detail: STORY + left.join(' · ') }] : [];
+      })
       .sort((a, b) => (a.severity === b.severity ? 0 : a.severity === 'red' ? -1 : 1));
 };
 
@@ -336,7 +391,7 @@ export const worryFlags = (doc: Pick<ProofDoc, 'flags'> & { extracted?: ProofDoc
 export const sourceOf = (files: ProofDoc['files']): 'Messenger' | 'website' | null =>
    !files?.length ? null : files.some((f) => /(^|\/)messenger-/.test(f.path)) ? 'Messenger' : 'website';
 
-const money = (n: number, currency: string | null | undefined) => {
+export const money = (n: number, currency: string | null | undefined) => {
    const cur = (currency ?? 'PHP').toUpperCase();
    return cur === 'PHP' ? pesos(n) : `${cur} ${Math.round(n).toLocaleString('en-US')}`;
 };

@@ -404,7 +404,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                  />
                                  <button
                                     className="self-start text-[14px] font-semibold text-[#6b55f7] underline dark:text-[#b4a6ff]"
-                                    onClick={() => setAnswer(item.id, { missing: false })}
+                                    // A bill's answer is whose name is on it, never a reason (and the other way round).
+                                    onClick={() => setAnswer(item.id, asksWhoseName(item) ? { missing: false, text: '' } : { missing: false })}
                                     type="button"
                                  >
                                     I can send it after all
@@ -482,7 +483,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                  {mine.length || earlier ? null : (
                                     <button
                                        className="self-start text-[14px] font-semibold text-[#7b6b8c] underline dark:text-[#b9abcc]"
-                                       onClick={() => setAnswer(item.id, { missing: true })}
+                                       onClick={() => setAnswer(item.id, asksWhoseName(item) ? { missing: true, text: '' } : { missing: true })}
                                        type="button"
                                     >
                                        I don’t have this
@@ -496,9 +497,9 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                     ? 'Please answer this one.'
                                     : a.missing
                                       ? 'Please tell us why.'
-                                      : mine.length || earlier
+                                      : fileCounts[item.id] > 0
                                         ? 'Tell us whose name is on it.'
-                                      : 'Add a photo or PDF, or tap “I don’t have this”.'}
+                                        : 'Add a photo or PDF, or tap “I don’t have this”.'}
                               </p>
                            ) : null}
                         </section>

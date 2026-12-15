@@ -226,6 +226,10 @@ export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], tod
       const payday = p.pay_date ?? p.period_end;
       const net = p.slip.net_pay as number;
       if (!payday) continue;
+      if (payday > today) {
+         out.push({ tone: 'note', text: `The ${money(net, p.currency)} payday is ${shortDay(payday)}, still to come: whether it landed can be checked after that` });
+         continue;
+      }
       const mine = histories.filter((h) => h.currency === p.currency);
       const from = p.period_start && p.period_start < addDays(payday, -3) ? p.period_start : addDays(payday, -3);
       const hit = mine
@@ -274,13 +278,16 @@ export const paydayChecks = (payslips: CopiedPay[], histories: PayHistory[], tod
    return out;
 };
 
+/** The words of a name: "Juan S. Dela Cruz Jr." → juan, delacruz. One surname however it is written; initials don't count. */
 const nameWords = (s: string) =>
    s
       .toLowerCase()
       .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[̀-ͯ]/g, '')
+      .replace(/\b(mr|mrs|ms|dr|engr|atty|jr|sr|ii|iii|iv)\b\.?/g, ' ')
+      .replace(/\b(?:de\s+la|de\s+los|de\s+las|dela|delos|delas|del|de|san|santa|sta|sto|santo)\b\.?\s+(?=[a-z]{2})/g, (p) => p.replace(/[^a-z]/g, ''))
       .split(/[^a-z]+/)
-      .filter((w) => w.length > 2);
+      .filter((w) => w.length > 1);
 
 /** What the proof page saves under a bill when they say their own name is on it (src/lib/proofRequests.ts BILL_MINE). */
 const BILL_MINE = 'My name is on it';
@@ -289,31 +296,52 @@ const BILL_OTHER = 'Name on it: ';
 
 /**
  * Bills in someone else's name. Normal here (a parent, a partner, a landlord), so it is only pointed out, with what they
- * told us about that person, or the question to ask. `saidOf` = what they wrote under the paper in file n. Pure.
+ * told us about that person, or the question to ask. `saidOf` = the asked item file n belongs to, and what they wrote
+ * under it. Pure.
  */
-export const billNotes = (bills: CopiedBill[], theirName: string | null, saidOf: (file: number | null) => string | null): ProofCheck[] => {
-   const mine = new Set(nameWords(theirName ?? ''));
+export const billNotes = (
+   bills: CopiedBill[],
+   theirName: string | null,
+   saidOf: (file: number | null) => { item: string; said: string | null } | null
+): ProofCheck[] => {
+   // "CRUZ, JUAN" → the first name leads.
+   const own = nameWords((theirName ?? '').replace(/^([^,]+),\s*(.+)$/, '$2 $1'));
+   const mine = new Set(own);
    if (mine.size < 2) return [];
    const seen = new Set<string>();
-   return bills.flatMap((b): ProofCheck[] => {
+   const found = bills.flatMap((b) => {
       const words = [...new Set(nameWords(b.name))];
+      if (!words.length) return [];
       const shared = words.filter((w) => mine.has(w)).length;
-      // Two words of the name in common (or all there is) = theirs.
-      if (!words.length || shared >= Math.min(2, words.length)) return [];
-      const key = words.sort().join(' ');
+      // Theirs: two words in common and their first name is one of them, or every printed word is in their name.
+      // A brother or sister shares both surnames, so those alone are not enough.
+      const theirs = shared === words.length || (shared >= 2 && words.includes(own[0]));
+      const on = saidOf(b.file);
+      const said = on?.said?.trim() ?? '';
+      const other = said.startsWith(BILL_OTHER.trim());
+      if (theirs && !other) return [];
+      const key = [...words].sort().join(' ');
       if (seen.has(key)) return [];
       seen.add(key);
-      const said = saidOf(b.file)?.trim() ?? '';
-      const told = said.startsWith(BILL_OTHER) ? said.slice(BILL_OTHER.length).trim() : '';
-      const head = `The ${b.kind} has someone else's name on it: ${b.name}${shared ? ' (one name is the same as theirs, so maybe family)' : ''}.`;
-      if (told) return [{ tone: 'note', text: `${head} They say: “${told.slice(0, 120)}”` }];
-      return [
-         {
-            tone: 'note',
-            text: `${head} ${said.startsWith(BILL_MINE) ? 'They said it is their own name: ask them.' : 'They have not told us who that is.'}`,
-            ask: `Your ${b.kind} has the name ${b.name} on it. Who is that, and how are you related?`
-         }
-      ];
+      return [{ b, words, shared, theirs, item: on?.item ?? null, said, other }];
+   });
+   return found.flatMap(({ b, words, shared, theirs, item, said, other }): ProofCheck[] => {
+      const told = (other ? said.slice(BILL_OTHER.trim().length) : said.startsWith(BILL_MINE) ? '' : said).trim();
+      // One answer per paper asked for: with two other names under it, it is about the one it names.
+      const named = nameWords(told).some((w) => words.includes(w) && !mine.has(w)) || nameWords(told).filter((w) => words.includes(w)).length > 1;
+      const alone = found.filter((f) => f.item === item).length === 1;
+      const head = theirs
+         ? `The ${b.kind} has the name ${b.name} on it.`
+         : `The ${b.kind} has someone else's name on it: ${b.name}${shared ? ' (one name is the same as theirs, so maybe family)' : ''}.`;
+      if (told && (named || (other && alone))) return [{ tone: 'note', text: `${head} They say: “${told.slice(0, 120)}”` }];
+      if (theirs) return [];
+      const ask = `Your ${b.kind} has the name ${b.name} on it. Who is that, and how are you related?`;
+      const answer = said.startsWith(BILL_MINE)
+         ? 'They said it is their own name: ask them.'
+         : told
+           ? `They have not said who that is. They wrote: “${told.slice(0, 120)}”`
+           : 'They have not told us who that is.';
+      return [{ tone: 'note', text: `${head} ${answer}`, ask }];
    });
 };
 

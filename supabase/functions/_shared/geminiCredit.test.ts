@@ -44,10 +44,10 @@ Deno.test('asks once an hour; a post that failed is tried again', async () => {
          send: (_c, t) => (ok ? Promise.resolve(sent.push(t)) : Promise.reject(new Error('down')))
       });
    assertEquals((await run(T, false)).posted, false);
-   assertEquals(svc.rows.gemini_credit_state, undefined);
-   assertEquals((await run(T)).posted, true);
-   assertEquals((await run(later(0.25))).answer, 'not_yet');
-   assertEquals((await run(later(1))).posted, false);
+   assert(!svc.rows.gemini_credit_state.includes('empty'));
+   assertEquals((await run(later(1))).posted, true);
+   assertEquals((await run(later(1.25))).answer, 'not_yet');
+   assertEquals((await run(later(2))).posted, false);
    assertEquals(sent.length, 1);
    assert(svc.rows.gemini_credit_state.includes('empty'));
 });

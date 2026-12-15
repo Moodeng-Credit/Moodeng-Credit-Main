@@ -93,7 +93,8 @@ const HISTORIES = ['gcash_history', 'maya_history', 'bank_statement'];
 
 /**
  * Proof links whose papers had a warning and whose owner sent a bank or wallet history after that read ("ask for the
- * statement" is out of date once it is here). The papers are read again quietly. At most 5 a run. Returns whose changed.
+ * statement" is out of date once it is here). The papers are read again quietly. At most 3 a run (each is heavy on the function's CPU limit). Returns whose changed.
+ * First the links the AI never read (it was busy or out of credit when they were sent), from the last 3 weeks, at most 2.
  */
 const recheckProofs = async (svc: SupabaseClient, dry: boolean): Promise<Array<{ id: string; user_id: string; ok: boolean }>> => {
    const { data } = await svc
@@ -104,9 +105,23 @@ const recheckProofs = async (svc: SupabaseClient, dry: boolean): Promise<Array<{
       .gte('submitted_at', new Date(Date.now() - 60 * DAY).toISOString())
       .order('submitted_at', { ascending: false })
       .limit(40);
+   const { data: unread } = await svc
+      .from('proof_requests')
+      .select('id, user_id')
+      .eq('status', 'submitted')
+      .is('ai_read', null)
+      .gte('submitted_at', new Date(Date.now() - 21 * DAY).toISOString())
+      .lte('submitted_at', new Date(Date.now() - 3_600_000).toISOString())
+      .order('submitted_at', { ascending: false })
+      .limit(20);
    const out: Array<{ id: string; user_id: string; ok: boolean }> = [];
+   // Another two each day: a pair that can't be read never keeps the others waiting.
+   const all = (unread ?? []) as Array<{ id: string; user_id: string }>;
+   const from = all.length > 2 ? (Math.floor(Date.now() / DAY) * 2) % all.length : 0;
+   for (const row of [...all.slice(from), ...all.slice(0, from)].slice(0, 2))
+      out.push({ id: row.id, user_id: row.user_id, ok: dry ? true : (await recheckProof(svc, row.id, { dry: false })).ok });
    for (const row of (data ?? []) as Array<{ id: string; user_id: string; ai_read: { at?: string } }>) {
-      if (out.length >= 5) break;
+      if (out.length >= 3) break;
       if (!row.ai_read?.at) continue;
       const { data: newer } = await svc.from('income_documents').select('id').eq('user_id', row.user_id).eq('status', 'done').in('doc_type', HISTORIES).gt('analyzed_at', row.ai_read.at).limit(1);
       if (!newer?.length) continue;

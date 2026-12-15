@@ -64,6 +64,8 @@ describe('whose name is on a bill', () => {
    });
    it('only bills and proofs of address ask', () => {
       expect(asksWhoseName({ id: 'x', kind: 'proof', label: 'Proof of address' })).toBe(true);
+      for (const label of ['Hospital bills', 'Latest electric and water bills', 'Billing statement'])
+         expect(asksWhoseName({ id: 'x', kind: 'proof', label })).toBe(true);
       expect(asksWhoseName({ id: 'x', kind: 'proof', label: 'Your latest payslip' })).toBe(false);
       expect(asksWhoseName({ id: 'x', kind: 'question', label: 'Which bill is it?' })).toBe(false);
    });
@@ -78,6 +80,7 @@ describe('askAgainNote', () => {
       expect(askAgainNote([{ ask: 'Send A.' }, {}])).toBe('Send A.');
       expect(askAgainNote([{ ask: 'Send A.' }, { ask: 'Who is B?' }, { ask: 'Send A.' }])).toBe('1. Send A.\n2. Who is B?');
       expect(askAgainNote([{ ask: 'x'.repeat(300) }, { ask: 'y'.repeat(300) }]).length).toBeLessThanOrEqual(500);
+      expect(askAgainNote([{ ask: 'A?' }, { ask: 'y'.repeat(600) }, { ask: 'B?' }])).toBe('1. A?\n2. B?');
       expect(askAgainNote(undefined)).toBe('');
    });
 });

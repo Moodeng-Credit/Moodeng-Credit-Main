@@ -65,8 +65,13 @@ const askTiny = async (key: string): Promise<CreditAnswer> => {
             generationConfig: { maxOutputTokens: 16, thinkingConfig: { thinkingLevel: 'low' } }
          })
       });
-      return creditAnswer(res.status, res.ok ? '' : await res.text().catch(() => ''));
-   } catch {
+      const body = res.ok ? '' : await res.text().catch(() => '');
+      const answer = creditAnswer(res.status, body);
+      // So a refused question (our mistake) is told apart from an overloaded Gemini in the function log.
+      if (answer === 'unknown') console.warn(`gemini credit: no answer, ${res.status} ${body.replace(/\s+/g, ' ').slice(0, 200)}`);
+      return answer;
+   } catch (err) {
+      console.warn('gemini credit: no answer', err instanceof Error ? err.message : err);
       return 'unknown';
    }
 };
@@ -88,18 +93,25 @@ export const checkGeminiCredit = async (
       const { next, post } = creditStep(before, answer, now);
       if (opts.dry) return { answer, posted: false };
       const chatId = setting('kyc_alert_chat_id').trim();
+      const save = (state: CreditState) =>
+         svc.from('telegram_bot_settings').upsert({ key: GEMINI_CREDIT_KEY, value: JSON.stringify(state) }, { onConflict: 'key' });
+      // Saved before posting: a save that fails must not mean the same post every 15 minutes.
+      const { error } = await save(next);
+      if (error) {
+         console.error('gemini credit: not saved', error.message);
+         return { answer, posted: false };
+      }
       let posted = false;
       if (post && chatId) {
          try {
             await (opts.send ?? sendTelegramMessage)(chatId, post);
             posted = true;
          } catch (err) {
-            // Not posted: keep the old state, so the next check tries again.
+            // Not posted: put the old state back, so the next hour tries again.
             console.error('gemini credit: post failed', err instanceof Error ? err.message : err);
-            return { answer, posted: false };
+            await save({ ...(before ?? { state: 'ok' }), checked_at: next.checked_at });
          }
       }
-      await svc.from('telegram_bot_settings').upsert({ key: GEMINI_CREDIT_KEY, value: JSON.stringify(next) }, { onConflict: 'key' });
       return { answer, posted };
    } catch (err) {
       console.error('gemini credit check failed', err instanceof Error ? err.message : err);

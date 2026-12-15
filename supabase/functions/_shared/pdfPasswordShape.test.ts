@@ -83,8 +83,51 @@ Deno.test('a password inside a longer note is hidden, and found to try on the fi
    }
 });
 
+Deno.test('every way a host writes it down', () => {
+   for (const [text, found] of [
+      ['pw:JUAN1990', 'JUAN1990'],
+      ['pwd:juan1990', 'juan1990'],
+      ['passwd=abc12345', 'abc12345'],
+      ['password- JUAN1990', 'JUAN1990'],
+      ['password(JUAN1990)', 'JUAN1990'],
+      ['Password/JUAN1990', 'JUAN1990'],
+      ['**Password:** JUAN1990', 'JUAN1990'],
+      ['JUAN1990 is the password', 'JUAN1990'],
+      ['PDF opens with JUAN1990 (password)', 'JUAN1990'],
+      ['password niya delacruz', 'delacruz'],
+      ['PWD is JUAN1990, works at Acme', 'JUAN1990'],
+      ['Password for the payslip is delacruz. Paid on the 15th', 'delacruz'],
+      ['password: DELACRUZ 1234', 'DELACRUZ1234'],
+      ['Password is Juan@2020!', 'Juan@2020!'],
+      ['Nurse. Password is 01011990', '01011990']
+   ]) {
+      const out = withoutPasswords(text);
+      assert(out.includes('🔒 (hidden)') && !out.includes(found) && !/1234/.test(out), `${text} → ${out}`);
+      assert(passwordsIn(text).includes(found), `${text}: ${passwordsIn(text)}`);
+   }
+});
+
+Deno.test('what else the note says stays: pay, paydays, employer, people', () => {
+   for (const [text, want] of [
+      ['Password is JUAN1990. Salary: 25,000 net', 'Password is 🔒 (hidden). Salary: 25,000 net'],
+      ['Password: JUAN1990 Employer: Accenture Manila', 'Password: 🔒 (hidden) Employer: Accenture Manila'],
+      ['password is delacruz, salary is 25k monthly', 'password is 🔒 (hidden), salary is 25k monthly']
+   ])
+      assertEquals(withoutPasswords(text), want);
+});
+
 Deno.test('ordinary notes are not touched', () => {
    for (const text of [
+      'GCash password needed. Paid every 15th and 30th.',
+      'Statement has a password. Salary ₱25k, paid 15th.',
+      'Password needed for the Nov2026 payslip, paid 15th, 25k',
+      'PDF is password protected. She is married: two kids',
+      'Mother is PWD, gets 1000/month',
+      'PWD ID is expired',
+      'Sandi is employed at SM',
+      'Did not pass the call. Employer: Jollibee',
+      'slip1.pdf password needed',
+      'password-protected, pw/pwd not sent',
       'The statement is password protected',
       'Password was wrong, ask again',
       'Earns 15,000 a month, paid on the 15th',
