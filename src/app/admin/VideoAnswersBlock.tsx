@@ -76,8 +76,9 @@ function Answer({ answer, reading }: { answer: TeamAnswer; reading: boolean }) {
          {answer.savedAt ? (
             <>
                <Clip answer={answer} />
-               {answer.typed ? <p className="text-sm text-[#e8dfff]">💬 “{answer.typed}”</p> : null}
-               {answer.read ? (
+               {/* Typed: their words until the AI has put them in English. */}
+               {answer.typed && !answer.read?.english ? <p className="text-sm text-[#e8dfff]">💬 “{answer.typed}”</p> : null}
+               {answer.read && (answer.read.english || answer.via !== 'typed') ? (
                   <>
                      <p className="text-sm text-[#e8dfff]">
                         💬{' '}

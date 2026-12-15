@@ -2,7 +2,16 @@
 // Everyone here is made up.
 import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import { type AnswerRow, clipPathOk, type ClipRead, handleVideoQuestions, type SetRow, teamCardText, toClipRead, type VideoDeps } from './videoAnswers.ts';
+import {
+   type AnswerRow,
+   clipPathOk,
+   type ClipRead,
+   handleVideoQuestions,
+   type SetRow,
+   teamCardText,
+   toClipRead,
+   type VideoDeps
+} from './videoAnswers.ts';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -35,8 +44,21 @@ const world = (over: Partial<VideoDeps> = {}) => {
          if (!rows.length)
             questions.forEach((q, i) =>
                rows.push({
-                  set_id: SET, n: i + 1, kind: q.kind, text_en: q.text.en, text_fil: q.text.fil, paper: q.paper, shown_at: null, shown_count: 0,
-                  via: null, path: null, seconds: null, typed: null, saved_at: null, read: null, read_error: null
+                  set_id: SET,
+                  n: i + 1,
+                  kind: q.kind,
+                  text_en: q.text.en,
+                  text_fil: q.text.fil,
+                  paper: q.paper,
+                  shown_at: null,
+                  shown_count: 0,
+                  via: null,
+                  path: null,
+                  seconds: null,
+                  typed: null,
+                  saved_at: null,
+                  read: null,
+                  read_error: null
                })
             );
          return Promise.resolve(SET);
@@ -57,7 +79,12 @@ const world = (over: Partial<VideoDeps> = {}) => {
          return Promise.resolve();
       },
       exists: (path) => Promise.resolve(files.has(path)),
-      readClip: () => Promise.resolve(READ),
+      readClip: (row) =>
+         Promise.resolve(
+            row.via === 'typed'
+               ? { ...READ, english: `EN: ${row.typed}`, transcript: row.typed ?? '', person_visible: null, one_person: null }
+               : READ
+         ),
       person: () => Promise.resolve({ name: 'Te Ster', username: 'tester', job: 'Cook' }),
       card: (text, _u, msg) => {
          cards.push({ text, edit: Boolean(msg) });
@@ -81,7 +108,18 @@ const world = (over: Partial<VideoDeps> = {}) => {
       await call('video_q_show', { set: SET, n });
       return call('video_q_save', { set: SET, n, path: clip(n), via: 'page', seconds: 20, voiced: 11.2, ...body });
    };
-   return { deps, set, rows, cards, call, clip, answer, wait: () => Promise.all(jobs), off: () => (on = false), later: (ms: number) => (clock += ms) };
+   return {
+      deps,
+      set,
+      rows,
+      cards,
+      call,
+      clip,
+      answer,
+      wait: () => Promise.all(jobs),
+      off: () => (on = false),
+      later: (ms: number) => (clock += ms)
+   };
 };
 
 Deno.test('start to finish: three answers, one card at once, the same card again with the notes', async () => {
@@ -93,7 +131,10 @@ Deno.test('start to finish: three answers, one card at once, the same card again
    assertEquals(await w.answer(3), { ok: true, done: true });
    await w.wait();
    assertEquals(w.set.status, 'sent');
-   assertEquals(w.cards.map((c) => c.edit), [false, true]);
+   assertEquals(
+      w.cards.map((c) => c.edit),
+      [false, true]
+   );
    assert(w.cards[0].text.includes('still writing down'));
    assert(w.cards[1].text.includes('“From my brother”'));
    assert(w.cards[1].text.includes('✅ The paper shows a person'));
@@ -126,7 +167,10 @@ Deno.test('only the question they are on, only their own set, only after it was 
    await w.call('video_q_show', { set: SET, n: 1 });
    assertEquals(await w.call('video_q_save', { set: SET, n: 1, path: w.clip(1) }, OTHER), { ok: false, error: 'not_open' });
    assertEquals(await w.call('video_q_save', { set: SET, n: 1, path: `${OTHER}/${SET}/1-abc.mp4` }), { ok: false, error: 'bad_path' });
-   assertEquals(await w.call('video_q_save', { set: SET, n: 1, path: `${USER}/${SET}/1-never-uploaded.mp4` }), { ok: false, error: 'no_file' });
+   assertEquals(await w.call('video_q_save', { set: SET, n: 1, path: `${USER}/${SET}/1-never-uploaded.mp4` }), {
+      ok: false,
+      error: 'no_file'
+   });
    assertEquals(await w.call('video_q_save', { set: SET, n: 1, typed: 'short' }), { ok: false, error: 'too_short' });
    assertEquals(w.rows[0].saved_at, null);
 });
@@ -165,6 +209,39 @@ Deno.test('the AI down: the team still gets the card, told to watch; asking agai
    assert(w.cards[2].edit && w.cards[2].text.includes('From my brother'));
 });
 
+Deno.test('a read that fails once is tried again; a late failure never spoils a good read', async () => {
+   const tries: Record<number, number> = {};
+   const w = world({
+      readClip: (row) => {
+         tries[row.n] = (tries[row.n] ?? 0) + 1;
+         return row.n === 3 && tries[3] === 1 ? Promise.reject(new Error('Signal timed out.')) : Promise.resolve(READ);
+      }
+   });
+   await w.call('video_q_start');
+   for (const n of [1, 2, 3]) await w.answer(n);
+   await w.wait();
+   assertEquals(tries[3], 2);
+   assert(w.rows.every((r) => r.read && !r.read_error));
+
+   // The first clip's own read only fails after the one at the end has succeeded.
+   let fail: () => void = () => undefined;
+   let first = true;
+   const late = world({
+      readClip: (row) => {
+         if (row.n !== 1 || !first) return Promise.resolve(READ);
+         first = false;
+         return new Promise((_, reject) => (fail = () => reject(new Error('Signal timed out.'))));
+      }
+   });
+   await late.call('video_q_start');
+   for (const n of [1, 2, 3]) await late.answer(n);
+   await new Promise((r) => setTimeout(r, 20));
+   assert(late.rows[0].read);
+   fail();
+   await late.wait();
+   assert(late.rows[0].read && !late.rows[0].read_error);
+});
+
 Deno.test('Telegram down: the borrower is done all the same, and the notes are kept', async () => {
    const w = world({ card: () => Promise.reject(new Error('telegram')) });
    await w.call('video_q_start');
@@ -179,7 +256,12 @@ Deno.test('the last reply died before it could finish: the next start finishes i
    const w = world();
    await w.call('video_q_start');
    for (const n of [1, 2]) await w.answer(n);
-   Object.assign(w.rows[2], { shown_at: '2026-12-16T05:00:00Z', via: 'typed', typed: 'My salary on the 30th', saved_at: '2026-12-16T05:01:00Z' });
+   Object.assign(w.rows[2], {
+      shown_at: '2026-12-16T05:00:00Z',
+      via: 'typed',
+      typed: 'My salary on the 30th',
+      saved_at: '2026-12-16T05:01:00Z'
+   });
    assertEquals(await w.call('video_q_start'), { ok: true, on: false });
    await w.wait();
    assertEquals(w.set.status, 'sent');
@@ -210,7 +292,16 @@ Deno.test('what the team is told besides the answer', async () => {
    assert(text.includes('sent 8 minutes after seeing the question'));
    assert(text.includes('camera app'));
    assert(text.includes('typed, no video'));
-   assert(text.includes('“My salary comes on the 30th”'));
+   // Typed in Filipino or English: the team reads it in English.
+   assert(text.includes('“EN: My salary comes on the 30th”'));
+   const unread = teamCardText({
+      name: 'Te Ster',
+      username: null,
+      context: 'new',
+      answers: w.rows.map((r) => ({ ...r, read: null })),
+      reading: false
+   });
+   assert(unread.includes('“My salary comes on the 30th”'));
    assert(!/reject|fraud|liar|suspicious/i.test(text));
 });
 
