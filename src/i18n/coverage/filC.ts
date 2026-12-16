@@ -185,7 +185,6 @@ export const filipinoCoverageC: Record<string, string> = {
    unlocked: 'na-unlock na',
    'View repayment history': 'Tingnan ang history ng bayad',
    'Choose a loan and enter an amount.': 'Pumili ng loan at ilagay ang halaga.',
-   'Watch how to repay': 'Panoorin kung paano magbayad',
    'Not yet paid': 'Hindi pa bayad',
    'Add funds to repay': 'Magdagdag ng pondo para makabayad',
    'You have': 'Mayroon kang',

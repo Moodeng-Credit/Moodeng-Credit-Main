@@ -474,7 +474,6 @@ export const vietnameseCoverageC: Record<string, string> = {
    'View repayment history': 'Xem lịch sử trả nợ',
    'Go back': 'Quay lại',
    'Choose a loan and enter an amount.': 'Chọn một khoản vay và nhập số tiền.',
-   'Watch how to repay': 'Xem cách trả nợ',
    'Pick a loan': 'Chọn khoản vay',
    'Active loan': 'Khoản vay đang hoạt động',
    Remaining: 'Còn lại',

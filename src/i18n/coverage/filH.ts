@@ -25,7 +25,6 @@ export const filipinoCoverageH: Record<string, string> = {
    'Borrow again right after': 'Puwede ka ulit humiram agad',
    'USDC in your wallet': 'USDC sa wallet mo',
    'Stuck? Chat with us': 'Na-stuck? I-chat kami',
-   'Watch how': 'Panoorin kung paano',
    '← Back': '← Bumalik',
    'Waiting for your USDC': 'Hinihintay ang USDC mo',
    'Shows here by itself.': 'Kusang lalabas dito.',

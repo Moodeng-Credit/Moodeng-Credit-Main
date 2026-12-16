@@ -580,7 +580,6 @@ export const indonesianCoverageC: Record<string, string> = {
    'Repay next loan': 'Bayar pinjaman berikutnya',
    'View repayment history': 'Lihat riwayat pembayaran kembali',
    'Choose a loan and enter an amount.': 'Pilih pinjaman dan masukkan jumlahnya.',
-   'Watch how to repay': 'Tonton cara membayar kembali',
    'Pick a loan': 'Pilih pinjaman',
    'Active loan': 'Pinjaman aktif',
    Remaining: 'Sisa',

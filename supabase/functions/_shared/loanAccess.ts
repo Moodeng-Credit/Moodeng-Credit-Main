@@ -509,22 +509,19 @@ const PRE_KYC_MESSAGES: Partial<Record<BorrowerMessageKind, BorrowerMessage>> = 
 // window, and the call can be days after they connected).
 const PRE_KYC_EMAIL: ReadonlySet<BorrowerMessageKind> = new Set(['approved', 'no_show']);
 
-// Sent on Messenger after the approval message: one card, three buttons (was a wall of links).
+// Sent on Messenger after the approval message: one card (was a wall of links).
+// No Coins.ph videos: it is gone (George, 2026-12-16). There is no newer repay video yet.
 export const APPROVED_VIDEOS_CARD: MessengerCard = {
-   title: '📺 3 one-minute videos',
-   subtitle: 'Before your first loan: start, cash out, repay.',
+   title: '📺 2 short videos',
+   subtitle: 'Before your first loan: start, cash out.',
    button: { title: '▶️ Get started', url: 'https://www.youtube.com/shorts/G4hibvp-T9g' },
-   moreButtons: [
-      { title: '▶️ Cash out', url: 'https://www.youtube.com/watch?v=SMasdjEpDkg' },
-      { title: '▶️ Repay', url: 'https://www.youtube.com/watch?v=Eu9JzDMOSmw' }
-   ]
+   moreButtons: [{ title: '▶️ Cash out (PDAX)', url: 'https://www.youtube.com/shorts/IyObBHW3Sbg' }]
 };
 // Titles from Moodeng Credit's YouTube channel (kept for the email/Telegram text versions).
 export const APPROVED_VIDEOS_TEXT =
-   '📺 3 quick videos before your first loan:\n\n' +
+   '📺 2 quick videos before your first loan:\n\n' +
    '1️⃣ How to get started on Moodeng (6 simple steps)\nhttps://www.youtube.com/shorts/G4hibvp-T9g\n\n' +
-   '2️⃣ How to cash out your loan via Coins.ph\nhttps://www.youtube.com/watch?v=SMasdjEpDkg\n\n' +
-   '3️⃣ How to repay your loan in 1 minute (Coins.ph)\nhttps://www.youtube.com/watch?v=Eu9JzDMOSmw\n\n' +
+   '2️⃣ How to cash out your loan via PDAX\nhttps://www.youtube.com/shorts/IyObBHW3Sbg\n\n' +
    'Questions? Just reply here 🦛';
 
 // The button under the message: same wording on Messenger and Telegram.
@@ -677,10 +674,10 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
       }));
       if (!steps.ok) console.log('loanAccess: facebook steps not sent for', borrower.id, steps.reason);
    }
-   // Approved: the how-to videos right after, so they know how to get started, cash out and repay
+   // Approved: the how-to videos right after, so they know how to get started and cash out
    // before their first loan (George, 2026-10-13).
    if (kind === 'approved' && messenger.ok) {
-      const videos = await sendMessengerMessage(borrower.messenger_psid, { text: '📺 Watch these first (1 min each) 👇', card: APPROVED_VIDEOS_CARD });
+      const videos = await sendMessengerMessage(borrower.messenger_psid, { text: '📺 Watch these first (1 min or less) 👇', card: APPROVED_VIDEOS_CARD });
       if (!videos.ok) console.log('loanAccess: approval videos skipped for', borrower.id, videos.reason);
    }
 
