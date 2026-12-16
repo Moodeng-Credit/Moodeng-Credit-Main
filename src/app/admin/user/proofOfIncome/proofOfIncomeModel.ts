@@ -6,6 +6,8 @@ import { docMeaningOf, pesos } from '@/lib/evidence/docMeaning';
 import { PAPER_KIND_LABEL, paperMonthly, paperWhyNot, type PayPaper, payPapersOf, usablePaper } from '@/lib/evidence/payPapers';
 import { paperFigure } from '@/lib/evidence/teamView';
 
+import { bettingNotes, bettingView } from '../../../../../supabase/functions/_shared/photoGambling';
+
 // What one income paper is, in plain words: its title, its facts, how far it goes toward proving the income, and which of
 // the AI's flags still stand. Read by "Files they sent" (../files/) and the evidence card. George's rule (2026-12-07): a
 // payslip alone is not proof. Nothing is decided here. Pure: no I/O, no clock, no React.
@@ -431,7 +433,10 @@ export function statementCard(s: EvidenceStatement): StatementCardModel {
    const facts = [plural(days, 'day')];
    if (s.income_in_php != null) facts.push(`${pesos(s.income_in_php)} in (all money, not only pay)`);
    // Only when some was found: "betting ₱0" next to a history another read found betting in says the wrong thing.
+   // Photos nobody could check for it are said too (photoGambling.ts).
+   const bet = bettingNotes(bettingView(s));
    if (s.bet_total_php) facts.push(`betting ${pesos(s.bet_total_php)}`);
+   facts.push(...[bet.instead, ...bet.more].filter((x): x is string => Boolean(x)));
    let help: Help;
    if (s.status === 'complete' && days >= FULL_MONTH_DAYS) help = { level: 'strong', word: 'Strong', filled: 3, score: null, reason: null };
    else if (days >= 14) help = { level: 'some', word: 'Some help', filled: 2, score: null, reason: `only ${plural(days, 'day')}` };

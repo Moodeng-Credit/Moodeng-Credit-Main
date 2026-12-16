@@ -50,6 +50,11 @@ describe('limit rows on the person page', () => {
    it('statements: money not read is never ₱0, and a long file says not every page was read', () => {
       expect(statementText(statement())).toContain('₱12,000 in');
       expect(statementText(statement())).not.toContain('not all pages read');
+      // Photos that nobody could check for gambling never read "betting ₱0".
+      const photo = (ok: boolean) => statementText(statement({ files: [{ path: 'u/1.jpg', mime: 'image/jpeg', gambling: { ok } }] }));
+      expect(photo(true)).toContain('betting ₱0');
+      expect(photo(false)).not.toContain('betting ₱0');
+      expect(photo(false)).toContain('the photo couldn’t be checked for gambling');
       const unread = statementText(statement({ income_in_php: null, page_capped: true }));
       expect(unread).toContain('money in, betting and other lenders: not read yet');
       expect(unread).toContain('not all pages read');

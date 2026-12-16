@@ -13,6 +13,11 @@
 //     merged rows (intakeHistory.historyFacts: money in, betting, other lenders, gaps).
 //   - The reply says what she can see and what is still missing (statementCoverage.ts) so the card can say
 //     "I can see 12 Nov to 28 Nov. I still need 1 Nov to 11 Nov."
+//   - Every photo in it (a screenshot, a photo of a screen, a scanned PDF) is also read line by line for betting, the
+//     same Gemini read pre-screening uses (statementGambling.checkPhotosForGambling, next to the read above): the
+//     amount reader misses names on photos. What it found, or that it could not check, is kept on the file
+//     (files[].gambling, photoGambling.ts). A listed name joins bet_names. The borrower is never told about it, and a
+//     check that failed never makes their file "unreadable": the team is told instead.
 //   - At registration the same read is saved as the income questions' GCash history read (intake_save_read
 //     'gcash'), so the interviewer asks its own follow-up once and the server's grading sees it.
 //   - EVIDENCE read-then-ask (switch evidence_signup, Philippines only, an open sign-up pre-screening): that saved read
@@ -28,12 +33,14 @@ import { type DocKind, docKindOf } from './docKind.ts';
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, type ScanInput, scansOnValue } from './documentScans.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue } from './incomeDefinitions.ts';
 import { type Extracted, type IncomeProofRead, namesMatch, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
+import { geminiKeyOf } from './incomeDocPapers.ts';
 import { evidenceSignupOn } from './gscoreRead.ts';
 import { asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions } from './intakeHistory.ts';
 import { loadIntakeSettings, toIntakeRead } from './intakeRead.ts';
 import { addDays, coverageOf, type Coverage, fileRange, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, type Range, thinStatement } from './statementCoverage.ts';
-import { gamblingInLines, pdfLines, scannedPdfNames } from './statementGambling.ts';
+import type { PhotoMark } from './photoGambling.ts';
+import { checkPhotosForGambling, gamblingInLines, pdfLines, type PhotoCheck, photoMark, scannedPdfNames } from './statementGambling.ts';
 import { noteLockedPdfsLater } from './lockedPdfs.ts';
 import { passwordCandidates, providerOf, typedMatchesSurname } from './statementPasswords.ts';
 import { scanFacts } from './scanFacts.ts';
@@ -63,13 +70,22 @@ Many bank apps group the rows under a date line ("NOV 23") instead of printing a
 
 export type Problem = 'wrong_doc' | 'unreadable' | 'other_name' | 'locked' | 'old' | 'upload_failed';
 const PRIORITY: Problem[] = ['locked', 'upload_failed', 'wrong_doc', 'unreadable', 'other_name', 'old'];
-export type StatementRowLite = { id: string; user_id: string; status: string; context: string; pre_screening_id: string | null; source_app: string | null; files: Array<{ path: string; mime?: string; from?: string | null; to?: string | null; problem?: string | null }>; bet_names?: string[] | null; page_capped?: boolean | null };
-export type FileOut = { path: string; mime: string; pages: number | null; from: string | null; to: string | null; problem: Problem | null };
+export type StatementRowLite = { id: string; user_id: string; status: string; context: string; pre_screening_id: string | null; source_app: string | null; files: Array<{ path: string; mime?: string; from?: string | null; to?: string | null; problem?: string | null; gambling?: PhotoMark | null }>; bet_names?: string[] | null; page_capped?: boolean | null };
+export type FileOut = {
+   path: string;
+   mime: string;
+   pages: number | null;
+   from: string | null;
+   to: string | null;
+   problem: Problem | null;
+   /** A photo's gambling read (photoGambling.ts). Saved for the team; never in the reply to the borrower. */
+   gambling?: PhotoMark;
+};
 export type StatementReadReply =
    | { ok: false; error: string }
    | {
         ok: true;
-        files: Array<FileOut & { doc_word?: string | null; doc_kind?: DocKind | null }>;
+        files: Array<Omit<FileOut, 'gambling'> & { doc_word?: string | null; doc_kind?: DocKind | null }>;
         problem: Problem | null;
         doc_word: string | null;
         /** What a wrong document was (home screen, receipt, QR, ID…); null when not a wrong document. */
@@ -121,7 +137,12 @@ export type StatementDeps = {
     * gambling names from an AI read of every page photo (the text check above finds nothing in a scan). Null = not
     * a scan. `unread` = some pages could not be read: the file is then asked for again. Absent = not checked.
     */
-   scanNames?: (bytes: Uint8Array<ArrayBuffer>, ownNames: string[]) => Promise<{ names: string[]; unread: boolean } | null>;
+   scanNames?: (bytes: Uint8Array<ArrayBuffer>, ownNames: string[]) => Promise<{ names: string[]; ai?: string[]; unread: boolean } | null>;
+   /**
+    * Any other photo (an image, or a scanned PDF the check above does not take): every line read by Gemini for betting.
+    * Null = not a photo (a PDF with text). ok: false = it could not be checked. Absent = not checked.
+    */
+   photoGambling?: (file: { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }, password: string | null, ownNames: string[]) => Promise<PhotoCheck | null>;
    /** document_scans setting (documentScans.ts). Absent = off. */
    scansOn?: () => Promise<boolean>;
    /** Keep the reader's full output of one file (background; never throws, never awaited). */
@@ -284,12 +305,19 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          }
          const file = { name: `file-${i + 1}${base.mime === 'application/pdf' ? '.pdf' : ''}`, mime: base.mime, bytes: got.bytes };
          // A scan longer than the reader's page photos: every page photo is read for the listed names, next to the read.
-         const scanning =
-            base.mime === 'application/pdf' && password === null && (base.pages ?? 0) > STATEMENT_SCAN_PAGES
-               ? (deps.scanNames?.(got.bytes, account.names) ?? Promise.resolve(null)).catch(() => null)
-               : Promise.resolve(null);
+         const longScan = base.mime === 'application/pdf' && password === null && (base.pages ?? 0) > STATEMENT_SCAN_PAGES;
+         const scanning = longScan ? (deps.scanNames?.(got.bytes, account.names) ?? Promise.resolve(null)).catch(() => null) : Promise.resolve(null);
+         // Every other photo: the line-by-line betting read, next to the read. It never throws; if it ever did, the
+         // photo is one nobody checked.
+         const checking: Promise<PhotoCheck | null> =
+            longScan || !deps.photoGambling
+               ? Promise.resolve(null)
+               : deps.photoGambling(file, password, account.names).catch(() => ({ files: 1, ok: false, lines: 0, listed: [], ai: [], error: 'failed' }));
          const r = await (scan ? deps.read(file, password, { scan: true }) : deps.read(file, password)).catch(() => null);
          const scanned = await scanning;
+         const photo = await checking;
+         if (scanned) base.gambling = { ok: !scanned.unread, ...(scanned.names.length ? { names: scanned.names.slice(0, 5) } : {}), ...(scanned.ai?.length ? { ai: scanned.ai.slice(0, 3) } : {}) };
+         else if (photo) base.gambling = photoMark(photo, 0);
          if (scanned && (!scanned.unread || scanned.names.length)) {
             pageCapped = true;
             longPdfNames.push(...scanned.names);
@@ -313,6 +341,8 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          // Pages of a long scan nobody could read (and no listed name in the ones read): not passed quietly, asked for again.
          if (!r || (scanned?.unread && !scanned.names.length)) return { out: { ...base, problem: 'unreadable' as Problem }, rows: [], docWord: null, docKind: null, read: null };
          const c = classifyRead(r, { accountNames: account.names });
+         // Rows on the photo but not one line in the betting read: that read saw nothing, so it is not a check.
+         if (photo) base.gambling = photoMark(photo, c.rows.length);
          const range = c.problem === 'wrong_doc' || c.problem === 'unreadable' ? null : fileRange({ start: r.read.period_start, end: r.read.period_end }, c.rows.map((t) => t.date), today);
          const problem: Problem | null = c.problem ?? (isOld(range, today) ? 'old' : null);
          return { out: { ...base, from: range?.from ?? null, to: range?.to ?? null, problem }, rows: c.rows, docWord: c.docWord, docKind: c.docKind ?? null, read: r, undated: c.undated === true };
@@ -337,6 +367,11 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    const holders = results.map((x) => x.out.problem === 'other_name' ? false : x.read?.read.holder_name ? true : null);
    const anyPdf = results.some((x) => x.out.mime === 'application/pdf');
    const firstRead = results.find((x) => x.read?.read.readable)?.read ?? null;
+   // Listed names printed on the photos, this call's and the earlier ones' (a file read again counts as read now). Not
+   // from a file that is not a history at all: that one is for the team to look at (photoGambling.bettingView).
+   const photoNames = [...row.files.filter((f) => !paths.includes(f.path)), ...results.map((x) => x.out)]
+      .filter((f) => f.problem !== 'wrong_doc')
+      .flatMap((f) => (Array.isArray(f.gambling?.names) ? f.gambling.names : []));
    const summary: Record<string, unknown> = {
       days_covered: coverage.days,
       income_in_php: facts.money_in,
@@ -346,7 +381,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       bet_total_php: Math.round(facts.bet.total),
       bet_days: facts.bet.days,
       // A long PDF's names stay through later calls (the rows of its unread pages are not in the draft).
-      bet_names: [...new Set([...facts.bet.names, ...longPdfNames, ...(pageCapped || row.page_capped ? (row.bet_names ?? []) : [])])].slice(0, 8),
+      bet_names: [...new Set([...facts.bet.names, ...longPdfNames, ...photoNames, ...(pageCapped || row.page_capped ? (row.bet_names ?? []) : [])])].slice(0, 8),
       bet_hold: facts.bet.hold,
       lender_out_php: Math.round(facts.bet.lenderOut),
       lender_names: facts.bet.lenders.slice(0, 8),
@@ -403,7 +438,8 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    const worstFile = worst ? results.find((x) => x.out.problem === worst) : null;
    return {
       ok: true,
-      files: results.map((x) => ({ ...x.out, doc_word: x.docWord, doc_kind: x.docKind })),
+      // Without the betting marks: the borrower is never told what was looked for.
+      files: results.map(({ out: { gambling: _marks, ...out }, docWord, docKind }) => ({ ...out, doc_word: docWord, doc_kind: docKind })),
       problem: worst,
       doc_word: worstFile?.docWord ?? null,
       doc_kind: worst === 'wrong_doc' ? (worstFile?.docKind ?? 'other') : null,
@@ -452,6 +488,14 @@ const intakeSettingsOf = (svc: SupabaseClient) => {
       got = loadIntakeSettings(svc);
       intakeSettingsBy.set(svc, got);
    }
+   return got;
+};
+
+/** The Gemini key, asked for once per client (a call can hold 6 photos). Null = none: the photos are then not checked. */
+const geminiKeys = new WeakMap<SupabaseClient, Promise<string | null>>();
+const geminiKeyOnce = (svc: SupabaseClient) => {
+   const got = geminiKeys.get(svc) ?? geminiKeyOf(svc);
+   geminiKeys.set(svc, got);
    return got;
 };
 
@@ -527,9 +571,19 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
       return [...new Set(gamblingInLines(lines, merchants, ownNames).map((h) => h.name))];
    },
    scanNames: async (bytes, ownNames) => {
-      const [{ data: keyData }, settings] = await Promise.all([svc.rpc('gemini_api_key'), intakeSettingsOf(svc)]);
-      const geminiKey = typeof keyData === 'string' && keyData.trim() ? keyData.trim() : null;
+      const [geminiKey, settings] = await Promise.all([geminiKeyOnce(svc), intakeSettingsOf(svc)]);
       return scannedPdfNames({ bytes, geminiKey, merchants: settings.lists.merchants, ownNames });
+   },
+   photoGambling: async (file, password, ownNames) => {
+      const [geminiKey, settings] = await Promise.all([geminiKeyOnce(svc), intakeSettingsOf(svc)]);
+      return checkPhotosForGambling({
+         files: [file],
+         passwords: password ? { [file.name]: password } : null,
+         geminiKey,
+         merchants: settings.lists.merchants,
+         ownNames,
+         feature: 'statement_gambling'
+      });
    },
    asksOn: async (userId, preScreeningId) => {
       const { evidenceSignup } = await intakeSettingsOf(svc);

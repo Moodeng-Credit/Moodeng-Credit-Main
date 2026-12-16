@@ -167,6 +167,11 @@ Deno.test('statements: the newest finished one decides, an unfinished newer one 
    assertStringIncludes(c.lines[0], 'not finished');
    // A worry in the statement adds to a doc check that was ok, never lowers a stop.
    assertEquals(byKey({ ...clean, statements: [{ ...gcashStatement, lender_out_php: 300 }] }).income.status, 'watch');
+   // Photos nobody could check for gambling, or a listed name with no amount: never "betting ₱0" (2026-12-16).
+   const open = byKey({ ...clean, statements: [{ ...gcashStatement, gambling_photos: 2, gambling_unchecked: 2 }] }).income;
+   assertEquals([open.status, /betting ₱0/.test(open.lines.join(' ')), /2 of 2 photos couldn’t be checked for gambling/.test(open.lines.join(' '))], ['watch', false, true]);
+   const named = byKey({ ...clean, statements: [{ ...gcashStatement, bet_names: ['ArionPlay'] }] }).income;
+   assertEquals([named.status, /betting found: ArionPlay/.test(named.lines.join(' '))], ['watch', true]);
    assertEquals(
       byKey({ ...clean, income_documents: [{ verdict: 'needs_review', score: 30, flags: ['edited_image'] }], statements: [gcashStatement] })
          .income.status,

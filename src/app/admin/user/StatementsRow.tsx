@@ -4,6 +4,8 @@ import { incomeDocumentUrl } from '@/app/admin/adminSupabase';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
+import { bettingNotes, bettingView, type MarkedFile } from '../../../../supabase/functions/_shared/photoGambling';
+
 // "Statements" on /admin/user/:id (statement step, spec 3.11 update): every 30-day history the borrower gave,
 // newest first: date range, days covered, money in, betting, other lenders, how a locked file was opened, and
 // the files (10-minute links: loan-request files live in income-docs, registration files in pre-screenings).
@@ -16,7 +18,7 @@ export type AdminStatement = {
    source_app: string | null;
    route: string | null;
    alternative: string | null;
-   files: Array<{ path: string; from?: string | null; to?: string | null; problem?: string | null }>;
+   files: Array<MarkedFile & { path: string; from?: string | null; to?: string | null }>;
    income_in_php: number | null;
    date_from: string | null;
    date_to: string | null;
@@ -54,12 +56,17 @@ export function statementText(s: AdminStatement): string {
    ];
    // Betting and other lenders are saved as 0 until the statement is read: a 0 there would look like a clean one.
    if (s.income_in_php == null) parts.push('money in, betting and other lenders: not read yet');
-   else
+   else {
+      // "betting ₱0" only when every photo was checked line by line (photoGambling.ts).
+      const bet = bettingNotes(bettingView(s));
       parts.push(
          `${peso(s.income_in_php)} in`,
-         `betting ${peso(s.bet_total_php)}${s.bet_days ? ` on ${s.bet_days} days` : ''}${s.bet_names?.length ? ` (${s.bet_names.slice(0, 3).join(', ')})` : ''}`,
+         bet.instead ??
+            `betting ${peso(s.bet_total_php)}${s.bet_days ? ` on ${s.bet_days} days` : ''}${s.bet_names?.length ? ` (${s.bet_names.slice(0, 3).join(', ')})` : ''}`,
+         ...bet.more,
          `other lenders ${peso(s.lender_out_php)}${s.lender_names?.length ? ` (${s.lender_names.slice(0, 3).join(', ')})` : ''}`
       );
+   }
    if (s.page_capped) parts.push('not all pages read');
    if (s.source_app) parts.push(s.source_app);
    if (s.unlock)

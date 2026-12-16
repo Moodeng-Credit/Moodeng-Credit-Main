@@ -8,7 +8,16 @@ import { pickIncomeDoc, truthFunnel } from '@/app/admin/truthFunnelModel';
 import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
 import { profileBand, profileMonthly, toClaimsInput, withReads } from '@/app/admin/user/evidenceInput';
 import { bkkDate, type Dossier, type LoanOutcome, loanOutcome, loanStats } from '@/app/admin/user/userDossierModel';
-import { buildClaims, type Claim, type ClaimsEvidenceRow, EVIDENCE_KEYS, JOB_START_BANDS, type JobStartBand } from '@/lib/evidence/claims';
+import {
+   buildClaims,
+   type Claim,
+   type ClaimsEvidenceRow,
+   EVIDENCE_KEYS,
+   JOB_START_BANDS,
+   type JobStartBand,
+   MAYBE_BETTING,
+   PHOTOS_NOT_CHECKED
+} from '@/lib/evidence/claims';
 import { incomeParts, type IncomeView, paperFigure, parseScanFacts, payslipAddsUp, typeLabel } from '@/lib/evidence/teamView';
 
 // The borrower scorecard: every part of a borrower as a number 0-100 with one colour rule, the owner's three musts on
@@ -318,11 +327,19 @@ export const GAMBLING_UNREAD = 'the gambling check could not read every file';
 function gamblingCell(d: Dossier | null, claims: Claim[], docs: ScorecardIncomeDoc[] | null): ScoreCell {
    const sources: Source[] = [];
    const betting = claimOf(claims, 'betting');
+   const flagOf = (code: string) =>
+      (docs ?? []).flatMap((x) => (Array.isArray(x.flags) ? x.flags.map(obj) : [])).find((f) => f.code === code && f.severity === 'orange');
+   // Photos nobody could check for gambling, in a statement or in proof of income (incomeDocPhotos.ts).
+   const open = betting?.flags.find((f) => PHOTOS_NOT_CHECKED.test(f)) ?? str(flagOf('gambling_not_checked')?.detail);
+   const maybe = betting?.flags.find((f) => f.startsWith(MAYBE_BETTING)) ?? str(flagOf('gambling_maybe')?.detail);
    if (betting?.status === 'off') sources.push({ score: 0, fact: betting.flags[0] ?? 'Betting in their money history' });
    else if (betting?.status === 'checked') sources.push({ score: 100, fact: 'None found in a month or more of money history' });
-   else if (betting?.status === 'shown') sources.push({ score: 75, fact: 'None found, but under a month of history read' });
+   // A short history with unchecked photos gives no number: "none found" there would look like a clean one.
+   else if (betting?.status === 'shown' && !open) sources.push({ score: 75, fact: 'None found, but under a month of history read' });
    const doc = docGambling(docs);
    if (doc) sources.push(doc);
+   // Only the AI calls it betting: a question, as for the other 🎰 lines below.
+   if (maybe) sources.push({ score: 50, fact: stripEmoji(maybe) });
    // The LOWEST source wins (the first one on a tie).
    let best = sources.reduce<Source | null>((low, s) => (!low || s.score < low.score ? s : low), null);
    // 🎰 lines on the newest graded pre-screening that has any (statementGambling.ts, freetimeGambling.ts):
@@ -336,7 +353,7 @@ function gamblingCell(d: Dossier | null, claims: Claim[], docs: ScorecardIncomeD
          .filter(isGraded)
          .map((p) => (p.flags ?? []).filter((f): f is string => typeof f === 'string' && f.trimStart().startsWith('🎰')))
          .find((fs) => fs.length > 0) ?? [];
-   let unread: string | null = null;
+   let unread: string | null = open ? GAMBLING_UNREAD : null;
    for (const raw of lines) {
       const text = stripEmoji(raw);
       if (/^gambling in their statement/i.test(text)) {
@@ -353,8 +370,13 @@ function gamblingCell(d: Dossier | null, claims: Claim[], docs: ScorecardIncomeD
    // A history sent as proof of income has no number here: a clean read leaves no mark, and older ones were read before
    // the gambling check. Never "no money history" when one is on file.
    const held = (docs ?? []).some((x) => !!x.doc_type && HISTORY_TYPES.has(x.doc_type) && !!x.extracted);
-   const none = held ? 'Nothing flagged in the money history they sent, not a full check' : 'No money history read yet';
-   const fact = [best?.fact ?? none, unread, apps].filter(Boolean).join(' · ');
+   const none = open
+      ? stripEmoji(open)
+      : held
+        ? 'Nothing flagged in the money history they sent, not a full check'
+        : 'No money history read yet';
+   // Said once: without a number the line is already about the photos.
+   const fact = [best?.fact ?? none, open && !best ? null : unread, apps].filter(Boolean).join(' · ');
    return cell('gambling', 'No gambling', 'musts', best?.score ?? null, fact);
 }
 

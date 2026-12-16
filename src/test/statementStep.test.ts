@@ -386,6 +386,26 @@ describe('the team line and the auto-approve input', () => {
       expect(statementReasons(statementEligOf({ status: 'complete', bet_hold: true, bet_total_php: 4000, lender_out_php: 900 }, true))).toEqual(['betting over the line in their history', 'repays other lenders']);
       expect(statementReasons(statementEligOf({ status: 'complete', bet_total_php: 0, lender_out_php: 0 }, true))).toEqual([]);
    });
+   it('photos: never "betting ₱0" when one was not checked for gambling, and it is a reason not to auto-approve', () => {
+      const row = (gambling: { ok: boolean; ai?: string[] } | undefined, over = {}) => ({
+         status: 'complete',
+         days_covered: 30,
+         bet_total_php: 0,
+         lender_out_php: 0,
+         files: [{ path: 'u/a.jpg', mime: 'image/jpeg', gambling }],
+         ...over
+      });
+      expect(statementTeamLine(row({ ok: true }), true)).toContain('betting ₱0');
+      expect(statementReasons(statementEligOf(row({ ok: true }), true))).toEqual([]);
+      for (const mark of [{ ok: false }, undefined]) {
+         expect(statementTeamLine(row(mark), true)).toContain('the photo couldn’t be checked for gambling');
+         expect(statementTeamLine(row(mark), true)).not.toContain('betting ₱0');
+         expect(statementReasons(statementEligOf(row(mark), true))).toEqual(['photos not checked for gambling']);
+      }
+      expect(statementTeamLine(row({ ok: true }, { bet_names: ['ArionPlay'] }), true)).toContain('betting found: ArionPlay (amount not read)');
+      expect(statementReasons(statementEligOf(row({ ok: true }, { bet_names: ['ArionPlay'] }), true))).toEqual(['betting in their history']);
+      expect(statementReasons(statementEligOf(row({ ok: true, ai: ['New Site'] }), true))).toEqual(['maybe betting in their history']);
+   });
    it('repeatAutoEligible: without the statement input the verdict is exactly as before; with one it adds its reason', () => {
       const now = Date.parse('2026-11-30T03:00:00Z');
       const base: EligInput = {

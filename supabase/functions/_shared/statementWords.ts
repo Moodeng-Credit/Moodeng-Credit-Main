@@ -1,5 +1,6 @@
 // Small words for a 30-day statement (public.borrower_statements) in team text: the app's name, pesos and a short
-// date. Pure, no imports: riskVerdict.ts (check 8) and statementCard.ts (the Pre Screening card) both use it.
+// date. Pure: riskVerdict.ts (check 8) and statementCard.ts (the Pre Screening card) both use it.
+import { type BettingFacts, bettingFound, bettingView } from './photoGambling.ts';
 
 const APPS: Record<string, string> = {
    gcash: 'GCash',
@@ -32,10 +33,9 @@ export const statementApp = (sourceApp: string | null | undefined): string => {
 export const peso = (n: unknown) => `₱${Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US')}`;
 
 /** The fields both readers use (risk_check_input 'statements' or a public.borrower_statements row). */
-export type StatementFacts = {
+export type StatementFacts = BettingFacts & {
    status?: string | null;
    income_in_php?: number | null;
-   bet_total_php?: number | null;
    lender_out_php?: number | null;
    holder_match?: boolean | null;
    unlock?: string | null;
@@ -44,8 +44,8 @@ export type StatementFacts = {
 
 /**
  * What the team should look at in one statement; [] = a complete statement with money in, no other name, no
- * betting, no other lenders, opened. The step's own UX notes (problems like no_screenshot / picker_blocked) never
- * count. Pure.
+ * betting (and every photo checked for it), no other lenders, opened. The step's own UX notes (problems like
+ * no_screenshot / picker_blocked) never count. Pure.
  */
 export const statementWorries = (s: StatementFacts): string[] => {
    if (s.status === 'open') return ['not finished'];
@@ -56,7 +56,10 @@ export const statementWorries = (s: StatementFacts): string[] => {
    if (s.status === 'partial') out.push('partial');
    if (s.unlock === 'failed') out.push('could not open');
    if (!(Number(s.income_in_php) > 0)) out.push('no money in');
-   if (Number(s.bet_total_php) > 0) out.push('betting');
+   const bet = bettingView(s);
+   if (bettingFound(bet)) out.push('betting');
+   if (bet.maybe.length) out.push('maybe betting');
+   if (bet.unchecked) out.push('photos not checked for gambling');
    if (Number(s.lender_out_php) > 0) out.push('other lenders');
    if (s.holder_match === false) out.push('other name on it');
    return out;

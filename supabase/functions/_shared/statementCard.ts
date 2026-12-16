@@ -9,7 +9,7 @@
 //
 //   GCash · Nov 7 → Dec 6 (30/30 days)
 //   💰 Money in: ₱18,240
-//   ✅ Betting: ₱0
+//   ✅ Betting: ₱0          (⚪ Betting: 2 of 3 photos couldn’t be checked for gambling — photoGambling.ts)
 //   ✅ Other lenders: ₱0
 //   🔒 Opened with the standard password
 //   ⚪ No name on the file to check
@@ -26,6 +26,7 @@
 import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
 import { rejectForGambling } from './incomeDocGambling.ts';
 import { GAMBLING_GENERIC } from './intakeInterviewSignals.ts';
+import { bettingFound, bettingView, type MarkedFile, notCheckedWords } from './photoGambling.ts';
 import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
@@ -40,7 +41,7 @@ export type CardStatement = {
    source_app?: string | null;
    route?: string | null;
    alternative?: string | null;
-   files?: Array<{ path?: string; mime?: string | null; pages?: number | null }> | null;
+   files?: Array<MarkedFile & { pages?: number | null }> | null;
    income_in_php?: number | null;
    date_from?: string | null;
    date_to?: string | null;
@@ -111,10 +112,15 @@ export const statementCardText = (s: CardStatement, o: { who?: string | null; ti
       body.push(`💰 Money in: ${peso(s.income_in_php)}`);
       if (s.second_account === 'none') body.push('🟠 Little money here — they say it is the only account they use');
       else if (s.second_account) body.push(`➕ Little money in the first account — they added ${statementApp(s.second_account)} too`);
-      const bet = Number(s.bet_total_php) || 0;
-      body.push(
-         `${bet > 0 ? '🔴' : '✅'} Betting: ${peso(bet)}${bet > 0 && Number(s.bet_days) > 0 ? ` on ${s.bet_days} day${Number(s.bet_days) === 1 ? '' : 's'}` : ''}${bet > 0 ? names(s.bet_names) : ''}`
-      );
+      // "✅ ₱0" only when nothing was found AND every photo was read line by line (photoGambling.ts).
+      const seen = bettingView(s);
+      const bet = seen.total;
+      const open = notCheckedWords(seen);
+      if (bet > 0) body.push(`🔴 Betting: ${peso(bet)}${Number(s.bet_days) > 0 ? ` on ${s.bet_days} day${Number(s.bet_days) === 1 ? '' : 's'}` : ''}${names(seen.names)}`);
+      else if (seen.names.length) body.push(`🔴 Betting: found${names(seen.names)}, amount not read`);
+      else if (!open) body.push(`✅ Betting: ${peso(0)}`);
+      if (open) body.push(bettingFound(seen) ? `⚪ ${open}` : `⚪ Betting: ${open}. Please look at ${seen.unchecked > 1 ? 'them' : 'it'}`);
+      if (seen.maybe.length) body.push(`🎰 May be betting, please look: ${seen.maybe.slice(0, 3).join(', ')}`);
       const lend = Number(s.lender_out_php) || 0;
       body.push(`${lend > 0 ? '🟠' : '✅'} Other lenders: ${peso(lend)}${lend > 0 ? names(s.lender_names) : ''}`);
    }
@@ -144,8 +150,10 @@ export const statementCardText = (s: CardStatement, o: { who?: string | null; ti
 /**
  * The betting names in a finished statement that turn the borrower down automatically (George 2026-12-13: the same
  * rule as a proof of income, incomeDocGambling.ts). bet_names are the team's listed names found in the money going
- * out (intakeHistory.historyFacts). Not counted: a generic word alone ("bet", "casino": it can be a shop or a
- * surname, the team looks), and a statement with another person's name on it (it may not be their money). Pure.
+ * out (intakeHistory.historyFacts) or printed on a photo of the history (the Gemini line read, statementRead.ts). A
+ * name only the AI calls betting is never in bet_names. Not counted: a generic word alone ("bet", "casino": it can be
+ * a shop or a surname, the team looks), and a statement with another person's name on it (it may not be their money).
+ * Pure.
  */
 export const statementGamblingNames = (s: Pick<CardStatement, 'bet_names' | 'holder_match'>): string[] => {
    if (s.holder_match === false) return [];

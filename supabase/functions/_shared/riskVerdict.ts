@@ -16,6 +16,7 @@ import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, loadIncomeDefinitions, withTeamScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
+import { bettingNotes, bettingView } from './photoGambling.ts';
 import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -117,7 +118,8 @@ const STRONG_SHARED = /WhatsApp|Facebook|cash-out|payout|wallet|ID check/i;
 
 /**
  * One statement (risk_check_input 'statements', from public.borrower_statements) as a check-8 line:
- * "GCash statement (Dec 6): ₱18,240 in over 30 days · betting ₱0 · other lenders ₱0". Pure.
+ * "GCash statement (Dec 6): ₱18,240 in over 30 days · betting ₱0 · other lenders ₱0". Photos that were not read line by
+ * line for betting say so in place of the ₱0 (photoGambling.ts). Pure.
  */
 export const statementProofLine = (s: Facts): string => {
    const head = `${statementApp(s.source_app)} statement${shortDate(s.at) ? ` (${shortDate(s.at)})` : ''}`;
@@ -128,9 +130,11 @@ export const statementProofLine = (s: Facts): string => {
    if (s.status === 'open') return `${head}: not finished`;
    const days = Math.min(30, Math.max(0, Number(s.days_covered) || 0));
    const bet = Number(s.bet_total_php) || 0;
+   const notes = bettingNotes(bettingView(s));
    const parts = [
       `${peso(s.income_in_php)} in over ${days} day${days === 1 ? '' : 's'}`,
-      `betting ${peso(bet)}${bet > 0 && Number(s.bet_days) > 0 ? ` on ${plural(Number(s.bet_days), 'day')}` : ''}`,
+      notes.instead ?? `betting ${peso(bet)}${bet > 0 && Number(s.bet_days) > 0 ? ` on ${plural(Number(s.bet_days), 'day')}` : ''}`,
+      ...notes.more,
       `other lenders ${peso(s.lender_out_php)}`
    ];
    if (s.status === 'partial') parts.push('partial');
@@ -140,7 +144,7 @@ export const statementProofLine = (s: Facts): string => {
 };
 
 /**
- * ok = a complete statement with money in, no other name, no betting, no other lenders. Anything else = watch
+ * ok = a complete statement with money in, no other name, no betting (photos checked), no other lenders. Anything else = watch
  * (statementWorries: partial, betting, other lenders, other name, could not open, nothing in, not finished, no
  * statement). Pure.
  */
@@ -459,7 +463,7 @@ Your job: read it all and tell the team, in plain short English, whether this bo
 
 Mule signs (serious): the same WhatsApp, Facebook, cash-out address, wallet or ID as another account; cash-out going to the same place as another borrower; a linked account that was rejected or is overdue. Same home internet alone is weak (families, neighbours). Same phone/browser fingerprint alone is weak (same-model iPhones match). A cash-out address shared with many borrowers is usually an exchange's deposit address (PDAX, Coins.ph): weak on its own, which is why it is marked watch. A shared IP subnet or an IP shared with a lender is weak too. Checks marked watch are things to ask about, not proof.
 Income signs: fake or edited documents, someone else's document, a name or story that does not fit, salary that never lands, gambling, other loan apps.
-A 30-day bank or e-wallet statement the borrower uploaded (facts.statements) is proof that money lands in their account: income_in_php is ALL money in over days_covered (not only pay); betting (bet_total_php) or payments to other lenders (lender_out_php) in it are worries.
+A 30-day bank or e-wallet statement the borrower uploaded (facts.statements) is proof that money lands in their account: income_in_php is ALL money in over days_covered (not only pay); betting (bet_total_php) or payments to other lenders (lender_out_php) in it are worries. gambling_unchecked above 0 means that many of its photos could not be checked for gambling: then no betting found is not known to be clean, so never call it clean.
 
 verdict: "go" (nothing serious), "careful" (something to check on the call or before funding), "stop" (looks like a mule, a second account, fake proof, or a loan past due).
 summary: at most 35 words for the team. worries: up to 3 short specific worries (or none). ask_on_call: up to 3 short questions the caller should ask to clear the worries (or none).

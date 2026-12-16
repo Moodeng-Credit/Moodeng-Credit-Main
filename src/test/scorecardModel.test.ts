@@ -309,6 +309,31 @@ describe('must 1: no gambling', () => {
       }
    });
 
+   it('photos nobody could check for gambling: no number, never "None", in a statement or in proof of income', () => {
+      const photos = (ok: boolean) => [{ path: 'u/1.jpg', mime: 'image/jpeg', gambling: { ok } }];
+      expect(cellOf(build({ evidence: evidence({ statements: [statement({ files: photos(true) })] }) }), 'gambling').score).toBe(100);
+      expect(cellOf(build({ evidence: evidence({ statements: [statement({ files: photos(false) })] }) }), 'gambling')).toMatchObject({
+         score: null,
+         fact: 'The photo couldn’t be checked for gambling on gcash statement'
+      });
+      const flag = { code: 'gambling_not_checked', severity: 'orange', detail: 'The photos couldn’t be checked for gambling.' };
+      const sent = doc({ doc_type: 'gcash_history', extracted: { transactions: [] }, flags: [flag] });
+      expect(cellOf(build({ incomeDocs: [sent] }), 'gambling')).toMatchObject({ score: null, fact: flag.detail });
+      // Beside another history that was read clean the number stays, and the line says the check was not complete.
+      expect(cellOf(build({ incomeDocs: [sent], evidence: evidence({ statements: [statement()] }) }), 'gambling')).toMatchObject({
+         score: 100,
+         fact: 'None found in a month or more of money history · the gambling check could not read every file'
+      });
+   });
+
+   it('a name only the AI calls betting is a question (50), not a finding', () => {
+      const flag = { code: 'gambling_maybe', severity: 'orange', detail: '🎰 May be betting, not on our list: New Site. Please look at the photos.' };
+      expect(cellOf(build({ incomeDocs: [doc({ flags: [flag] })] }), 'gambling')).toMatchObject({
+         score: 50,
+         fact: 'May be betting, not on our list: New Site. Please look at the photos.'
+      });
+   });
+
    it('a 🎰 line on a pre-screening that is not graded yet does not count', () => {
       const card = build({
          dossier: dossier({ prescreens: [graded({ status: 'sent', flags: ['🎰 Betting / game money in their answers: x'] })] })
