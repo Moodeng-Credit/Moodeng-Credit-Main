@@ -65,6 +65,10 @@ const PLAIN: Record<string, string> = {
    payslip_half_month: 'Only half a month of pay'
 };
 
+/** "2026-03-01 to 2026-05-31" → "Mar 1 to May 31". Pure. */
+const plainDates = (text: string) =>
+   text.replace(/\b(20\d\d-\d\d-\d\d) to (20\d\d-\d\d-\d\d)\b/g, (all, from, to) => dateRange(from, to) ?? all);
+
 /** A check's sentence without row numbers, long decimals or computer dates. Pure. */
 export const plainDetail = (f: Flag): string => {
    if (PLAIN[f.code]) return PLAIN[f.code];
@@ -149,7 +153,7 @@ export const incomePost = (input: IncomePostInput): TeamCard => {
          .split('\n')
          .filter(Boolean)
          .slice(0, 2)
-         .map((value) => ({ label: 'Already on file', value: short(value, 170) }))
+         .map((value) => ({ label: 'Already on file', value: short(plainDates(value), 170) }))
    ].filter((f): f is { label: string; value: string } => Boolean(f.value));
    const lean = leaning(patch.ai_note);
    return {

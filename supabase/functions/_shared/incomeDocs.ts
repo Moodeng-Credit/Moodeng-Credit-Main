@@ -35,7 +35,7 @@ import {
    withMoneyOut,
    withPayAccountGap
 } from './incomeCard.ts';
-import { docMonthlyPhp, incomeLadderLine } from './incomeLadder.ts';
+import { docMonthlyPhp, incomeLadderLine, saidIncome } from './incomeLadder.ts';
 import { namesMatch } from './proofGaps.ts';
 import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
@@ -3311,7 +3311,7 @@ export const analyseIncomeDocument = async (
    const resendLink = `${DOCUMENTS_URL}${askedAmount != null ? `?back=loan&amount=${askedAmount}${askedRepay ? `&repay=${askedRepay}` : ''}` : ''}`;
    const resendRow: TelegramInlineKeyboard[number] = [{ text: '📋 Copy resend link for them', copy_text: { text: resendLink } }];
    const idName = kyc?.full_name?.trim();
-   const whoLine = [user?.username ? `@${user.username}` : null, idName && idName !== who ? `ID name: ${idName}` : null, user?.monthly_income ? `bio says ${user.monthly_income}/month` : null]
+   const whoLine = [user?.username ? `@${user.username}` : null, idName && idName !== who ? `ID name: ${idName}` : null, saidIncome(user?.monthly_income) ? `says they earn ${saidIncome(user?.monthly_income)} a month` : null]
       .filter(Boolean)
       .join(' · ');
    // Affiliate link + pre-screening (journey v2: this send is their AI check before onboarding).

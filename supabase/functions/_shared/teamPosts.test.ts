@@ -1,5 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import { buttonsAsLinks, discordWebhookUrl, editDiscordMessage, linkButtonRow, postDiscord, renderDiscordStamped } from './discord.ts';
+import { saidIncome } from './incomeLadder.ts';
 import { answersPost, incomePost, leaning, plainDetail } from './incomePost.ts';
 import { aiNotesOf, namesDiffer, preScreenCard, type PreScreenCardInput } from './preScreenCard.ts';
 import { dateRange, money, safeCard, short, type TeamCard, toDiscord, toTelegram } from './teamCard.ts';
@@ -242,6 +243,12 @@ Deno.test('proof of income: its own currency, no row numbers, the AI’s eye kep
    assertEquals(c.checks, ['The balance printed on the paper doesn’t add up on some lines', '70% of money in is one deposit, could be a loan.']);
    assertEquals(c.aiNotes, ['Doesn’t fit across their answers: x']);
    assertEquals(c.tone, 'bad');
+});
+
+Deno.test('proof of income: the saved income answer and the dates on file are in words', () => {
+   assertEquals(['700_plus', '200_400', '25k_plus', 'odd', null].map(saidIncome), ['₱41k+', '₱12k–23k', '₱25k+', null, null]);
+   const c = incomePost({ who: 'Ana', url: 'u', patch: slip, waiting: true, onFile: '🏦 Example Bank (2026-03-01 to 2026-05-31): ₱1,000 in', buttons });
+   assertEquals(factOf(c, 'Already on file'), '🏦 Example Bank (Mar 1 to May 31): ₱1,000 in');
 });
 
 Deno.test('proof of income: sentences are cleaned of long decimals and computer dates', () => {
