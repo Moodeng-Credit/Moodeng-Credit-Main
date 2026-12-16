@@ -58,6 +58,7 @@ type Setup = {
    weakMusts?: string[];
    verdict?: Scorecard['verdict'];
    landed?: LandedPay[];
+   fromSelf?: boolean;
    accounts?: { score: number | null; fact: string };
    bills?: BillPhoto[];
 };
@@ -87,7 +88,13 @@ const view = (x: Setup = {}) => {
       billPhotos: x.bills ?? [],
       last5: []
    } as unknown as Scorecard;
-   const v = buildEvidenceCard(card, x.papers === undefined && x.answers === undefined ? null : list(x.papers, x.answers), user, x.landed);
+   const v = buildEvidenceCard(
+      card,
+      x.papers === undefined && x.answers === undefined ? null : list(x.papers, x.answers),
+      user,
+      x.landed,
+      x.fromSelf
+   );
    return { ...v, row: (k: EvidenceKey) => v.rows.find((r) => r.key === k) as (typeof v.rows)[number] };
 };
 
@@ -115,6 +122,20 @@ describe('a person we know nothing about', () => {
 });
 
 describe('payslip and the pay landing', () => {
+   it('money that came in under their own name is not called pay that landed', () => {
+      const user = { payday_days: [30], screening_papers: { landing: { status: 'landed', landed_on: '2026-11-30' } } };
+      const pic = income({ payslip: slip(), landing: landing(8000), agree: true });
+      for (const picture of [pic, income({ payslip: slip() })]) {
+         const own = view({ user, income: picture, fromSelf: true });
+         expect(own.row('landing')).toMatchObject({
+            state: 'partly',
+            fact: 'The payslip’s amount came in on 30 Nov, under their own name'
+         });
+         expect(own.row('payday')).toMatchObject({ state: 'covered', fact: 'Says the 30th. That amount came in on 30 Nov' });
+         expect(JSON.stringify(own.rows)).not.toMatch(/pay landed/i);
+         expect(view({ user, income: picture }).row('landing').state).toBe('covered');
+      }
+   });
    it('a payslip alone says the pay, and the landing row says it is not seen', () => {
       const v = view({ income: income({ payslip: slip() }), papers: [paper('payslips', 'ok')] });
       expect(v.row('payslip')).toMatchObject({ state: 'covered' });
@@ -196,7 +217,9 @@ describe('how they get paid, and the payday', () => {
       const row = (over: Record<string, unknown> | null, c = check) =>
          view({ user: { ...routed(c), screening_papers: over && { landing: { ...paid, ...over } } } as never }).row('route');
       expect(row({})).toMatchObject({ state: 'ask', word: 'Does not match' });
-      expect(JSON.stringify(row({}))).toContain('Not ₱8,000: the payslip’s pay, ₱4,000, landed on 30 Nov in Sample Bank.');
+      expect(JSON.stringify(row({}))).toContain(
+         'Not ₱8,000: the payslip’s pay, ₱4,000, landed on 30 Nov in Sample Bank. Who sent it is not checked.'
+      );
       // Close to what they typed: still no all-clear, nobody checked who sent it.
       expect(row({ payslip_net: 7900 })).toMatchObject({ state: 'partly', word: 'Partly' });
       expect(JSON.stringify(row({ payslip_net: 7900 }))).toContain('Who sent it is not checked.');

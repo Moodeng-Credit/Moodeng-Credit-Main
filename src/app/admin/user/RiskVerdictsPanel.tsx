@@ -13,7 +13,7 @@ import {
 import { Pill, StatusIcon } from '@/app/admin/user/pageParts';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-import { foundSince } from '../../../../supabase/functions/_shared/payLanded';
+import { ownLook } from '../../../../supabase/functions/_shared/payLanded';
 
 // "Pre-funding AI check" on /admin/user/:id (2026-12-06): the risk checks _shared/riskVerdict.ts ran before the
 // call, before funding and by hand (public.risk_verdicts, read through public.admin_risk_verdicts). The newest
@@ -25,12 +25,12 @@ function VerdictBody({ row, landing }: { row: RiskVerdictRow; landing: unknown }
    const checks = sortedChecks(row.checks);
    const flagged = checks.filter((c) => c.status === 'stop' || c.status === 'watch');
    const rest = checks.filter((c) => c.status !== 'stop' && c.status !== 'watch');
-   // A check is saved as it was on the day: what turned up later is said under it, never written into it.
-   const found = foundSince([row.ai?.summary, ...(row.ai?.worries ?? []), ...checks.flatMap((c) => c.lines)], landing);
+   // A check is saved as it was on the day: our own look is said under it, never written into it.
+   const found = ownLook([row.ai?.summary, ...(row.ai?.worries ?? []), ...checks.flatMap((c) => c.lines)], landing);
    return (
       <div className="space-y-2 px-3 py-2.5">
          {row.ai?.summary ? <p className="text-sm text-[#cfc6dd]">{row.ai.summary}</p> : null}
-         {found ? <p className="text-sm font-semibold text-white">{found}</p> : null}
+         {found ? <p className="text-sm text-[#cfc6dd]">{found}</p> : null}
          {row.ai?.worries.length ? (
             <div>
                <p className="text-[13px] font-semibold text-[#a89bb8]">Worries</p>

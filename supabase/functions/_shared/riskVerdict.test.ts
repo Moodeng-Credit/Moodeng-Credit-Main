@@ -51,7 +51,7 @@ Deno.test('pay that landed is said once: never next to "not landed", and no stat
    assertStringIncludes(was.income.lines.join('|'), 'salary not landed');
    assertEquals(now.income.lines.slice(1), [
       'doesn’t fit: story mismatch',
-      'pay seen landing: the payslip’s ₱8,100, landed on 30 Nov in Sample Bank (one paper on its own did not show it)'
+      'pay seen landing: the payslip’s ₱8,100, landed on 30 Nov in Sample Bank (one paper on its own did not show it). Who sent it is not checked.'
    ]);
    assert(!now.ai_review.lines.join('|').includes('not seen landing'));
    assertStringIncludes(now.ai_review.lines.join('|'), 'Repaid very early.');

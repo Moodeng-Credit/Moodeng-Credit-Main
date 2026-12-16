@@ -82,6 +82,9 @@ describe('buildHouseholdBudget', () => {
       expect(b?.flag?.sparePhp).toBe(15000);
       expect(b?.flag?.text).toContain('₱18,000 pay after deductions');
       expect(b?.flag?.text).toContain('Ask where it goes');
+      // The sentence is a sum: the pay is everything named after it, added up.
+      const [pay, , ...rest] = [...(b?.flag?.text ?? '').matchAll(/₱([\d,]+)/g)].map((m) => Number(m[1].replace(/,/g, '')));
+      expect(rest.reduce((a, n) => a + n, 0)).toBe(pay);
       expect(b?.flag?.known).toBe('₱2,000 of it went to lenders');
    });
 
@@ -286,7 +289,9 @@ describe('rent, bills and debts come off the net pay (Emma 2026-12-15)', () => {
          income: income(9000),
          goes: goes(18500)
       });
-      expect(flagged?.flag?.text).toContain('Less ₱3,000 rent. Bills and debts not asked yet.');
+      expect(flagged?.flag?.text).toContain(
+         'After ₱3,000 rent and ₱3,000 for one person’s basics (our estimate), about ₱12,000 of the pay is not explained. Bills and debts not asked yet.'
+      );
       expect(flagged?.flag?.sparePhp).toBe(18000 - NEEDS_PER_PERSON_PHP - 3000);
       // Rent, bills and debts that use the money up: nothing left to ask about.
       const used = buildHouseholdBudget({

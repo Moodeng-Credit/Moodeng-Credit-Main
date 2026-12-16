@@ -1,4 +1,4 @@
-// A saved risk check keeps its old words. When the pay was found later, the panels say so under them. Everything is made up.
+// A saved risk check keeps its own words. When our own look found the pay, the panels say so under them. Everything is made up.
 import { createElement as h } from 'react';
 
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -8,12 +8,12 @@ import { payLandingOf } from '@/app/admin/scorecard/payRouteView';
 import type { RiskVerdictRow } from '@/app/admin/user/limitHistoryModel';
 import { RiskVerdictsView } from '@/app/admin/user/RiskVerdictsPanel';
 
-import { foundSince, saysNotLanded } from '../../supabase/functions/_shared/payLanded';
+import { ownLook, saysNotLanded } from '../../supabase/functions/_shared/payLanded';
 
 const landing = { status: 'landed', payslip_net: 8100, landed_on: '2026-11-30', landed_in: 'Sample Bank' };
-const FOUND = 'Found since then: the payslip’s pay, ₱8,100, landed on 30 Nov in Sample Bank.';
+const FOUND = 'Our own look: the payslip’s pay, ₱8,100, landed on 30 Nov in Sample Bank. Who sent it is not checked.';
 
-describe('what a saved check said about pay that was found later', () => {
+describe('a saved check that says the pay is not landing', () => {
    it('knows the AI’s ways of saying the pay does not arrive, and nothing else', () => {
       for (const t of [
          'Income not seen landing in account statements.',
@@ -22,20 +22,26 @@ describe('what a saved check said about pay that was found later', () => {
          'The pay doesn’t land in this account.'
       ])
          expect(saysNotLanded(t), t).toBe(true);
-      for (const t of ['Pay seen landing on 30 Nov.', 'No payslip on file.', 'Repaid very early.', ''])
+      for (const t of [
+         'Pays no rent, the landlord is family.',
+         'Pay seen landing on 30 Nov.',
+         'No payslip on file.',
+         'Repaid very early.',
+         ''
+      ])
          expect(saysNotLanded(t), t).toBe(false);
    });
    it('adds the line only when the pay was really found', () => {
       const old = ['Repaid early.', 'Income not seen landing in account statements.'];
-      expect(foundSince(old, landing)).toBe(FOUND);
-      for (const none of [null, undefined, {}, { ...landing, status: 'not_landed' }]) expect(foundSince(old, none)).toBeNull();
-      expect(foundSince([null, undefined, 'Repaid early.'], landing)).toBeNull();
+      expect(ownLook(old, landing)).toBe(FOUND);
+      for (const none of [null, undefined, {}, { ...landing, status: 'not_landed' }]) expect(ownLook(old, none)).toBeNull();
+      expect(ownLook([null, undefined, 'Repaid early.'], landing)).toBeNull();
    });
    it('reads it from the person’s own papers', () => {
       expect(payLandingOf({ screening_papers: { landing } })).toBe(landing);
       for (const user of [null, {}, { screening_papers: null }, { screening_papers: 'x' }]) expect(payLandingOf(user) ?? null).toBeNull();
    });
-   it('the saved words stay, with what was found under them', () => {
+   it('the saved words stay, with our own look under them', () => {
       const row = {
          id: 'r1',
          verdict: 'careful',
@@ -52,6 +58,6 @@ describe('what a saved check said about pay that was found later', () => {
       const html = (l: unknown) => renderToStaticMarkup(h(RiskVerdictsView, { rows: [row], landing: l }));
       expect(html(landing)).toContain('Their salary is not seen landing.');
       expect(html(landing)).toContain(FOUND);
-      expect(html(null)).not.toContain('Found since');
+      expect(html(null)).not.toContain('Our own look');
    });
 });

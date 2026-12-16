@@ -13,6 +13,9 @@ const amount = (v: unknown): number | null => {
 };
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
 
+/** The look compares the amount and the day, never the sender: whoever says the pay landed says this too. */
+export const SENDER_NOT_CHECKED = 'Who sent it is not checked.';
+
 /** The payslip's pay that was found in a history; null when it was not. Pure. */
 export const payLandedOf = (row: unknown): { net: number; on: string; text: string } | null => {
    const r = obj(row);
@@ -44,20 +47,25 @@ export const landedInstead = (route: unknown, check: unknown, landing: unknown):
    // Close to what they typed, and still not found: the day or the sender they gave is what did not fit. Never an all-clear.
    return {
       text: far
-         ? `Not ${peso(r.amount)}: the payslip’s pay, ${found.text}.`
-         : `The payslip’s pay, ${found.text}. Who sent it is not checked.`,
+         ? `Not ${peso(r.amount)}: the payslip’s pay, ${found.text}. ${SENDER_NOT_CHECKED}`
+         : `The payslip’s pay, ${found.text}. ${SENDER_NOT_CHECKED}`,
       far
    };
 };
 
-/** An AI's own words for pay that does not arrive: wrong once the pay was found. Pure. */
+/** An AI's own words for pay that does not arrive. Pure. */
 export const saysNotLanded = (text: string): boolean =>
-   /\b(?:pay|payslip|salary|income|wages?|sahod)\b.*\b(?:not|never|no|isn['’]t|doesn['’]t)\b.*\bland/i.test(text);
+   /\b(?:pay|payslip|salary|income|wages?|sahod)\b.*\b(?:not|never|no|isn['’]t|doesn['’]t)\b.*\bland(?:s|ed|ing)?\b/i.test(text);
 
-/** The line under a saved read that still says the pay is not seen landing. Null when it does not, or nothing landed. Pure. */
-export const foundSince = (texts: readonly (string | null | undefined)[], landing: unknown): string | null => {
+/**
+ * The line under a saved read that says the pay is not seen landing, when our own look over all their papers did find the
+ * amount. Beside the AI's words, never instead of them: the AI may have meant the sender. Null when there is none. Pure.
+ */
+export const ownLook = (texts: readonly (string | null | undefined)[], landing: unknown): string | null => {
    const found = payLandedOf(landing);
-   return found && texts.some((t) => t && saysNotLanded(t)) ? `Found since then: the payslip’s pay, ${found.text}.` : null;
+   return found && texts.some((t) => t && saysNotLanded(t))
+      ? `Our own look: the payslip’s pay, ${found.text}. ${SENDER_NOT_CHECKED}`
+      : null;
 };
 
 /** Payslips older than this say nothing about their pay today. */

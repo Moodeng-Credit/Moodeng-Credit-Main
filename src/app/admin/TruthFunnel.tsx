@@ -12,7 +12,7 @@ import { withReads } from '@/app/admin/user/evidenceInput';
 import { CARD, StatusIcon } from '@/app/admin/user/pageParts';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
 
-import { foundSince } from '../../../supabase/functions/_shared/payLanded';
+import { ownLook } from '../../../supabase/functions/_shared/payLanded';
 
 // The truth funnel: what they told us first, then each check of it, down to paying us back, each one harder to fake
 // than the last. Red and yellow come from the same 12 risk checks as the call post and the Fund window; a step opens to
@@ -37,10 +37,10 @@ const plain = (t: string) =>
       .replace(/\p{Extended_Pictographic}\uFE0F?\s*/gu, '')
       .trim();
 
-/** Under a saved read that still says the pay is not seen landing: what was found since. */
-function Since({ texts, landing }: { texts: ReadonlyArray<string | null | undefined>; landing: unknown }) {
-   const found = foundSince(texts, landing);
-   return found ? <span className="mt-0.5 block text-[13px] font-semibold leading-snug text-white">{found}</span> : null;
+/** Under a saved read that says the pay is not seen landing: what our own look found. */
+function OwnLook({ texts, landing }: { texts: ReadonlyArray<string | null | undefined>; landing: unknown }) {
+   const found = ownLook(texts, landing);
+   return found ? <span className="mt-0.5 block text-[13px] leading-snug text-[#cfc6dd]">{found}</span> : null;
 }
 
 function CheckList({ checks, landing }: { checks: AdminRiskCheck[]; landing: unknown }) {
@@ -52,7 +52,7 @@ function CheckList({ checks, landing }: { checks: AdminRiskCheck[]; landing: unk
                <span className="min-w-0">
                   <span className="font-semibold text-white">{c.title}</span>
                   {c.lines.length ? <span className="block text-[#cfc6dd]">{c.lines.map(plain).join('. ')}</span> : null}
-                  <Since landing={landing} texts={c.lines} />
+                  <OwnLook landing={landing} texts={c.lines} />
                </span>
             </li>
          ))}
@@ -199,7 +199,7 @@ export default function TruthFunnel({ userId, dossier }: { userId: string; dossi
                   Last shown to the team: {VERDICT[last.verdict]}, {STAGE[last.stage] ?? last.stage}, {bkk(last.created_at)}
                </p>
                {last.ai?.summary ? <p className="mt-0.5 text-[#cfc6dd]">{last.ai.summary}</p> : null}
-               <Since landing={landing} texts={[last.ai?.summary]} />
+               <OwnLook landing={landing} texts={[last.ai?.summary]} />
             </div>
          ) : null}
       </section>

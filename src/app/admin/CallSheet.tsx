@@ -56,6 +56,11 @@ const money = (n: number) => `$${n.toFixed(n % 1 ? 2 : 0)}`;
 const label = (v: string | null | undefined) => (v ? v.replace(/_/g, ' ') : '—');
 const income = (v: string | null) => (v ? (v.endsWith('_plus') ? `$${v.replace('_plus', '+')}` : `$${v.replace('_', '–')}`) : '—');
 const AUTOSAVE_MS = 1200;
+/** Zoom can miss a join (another link, another account). When the team marked them as showed up, the line says both. */
+const attendanceSaid = (row: Pick<AdminCallApprovalRow, 'attendance' | 'outcome'>) =>
+   row.attendance && row.outcome === 'attended' && !row.attendance.startsWith('✅')
+      ? `${row.attendance.replace(/\.$/, '')} (the team marked them as showed up)`
+      : row.attendance;
 
 const RISK_TONE: Record<string, string> = {
    low: 'bg-[#e7f6ec] text-[#17663a]',
@@ -758,7 +763,7 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                              })
                            : 'No call booked',
                         row.host ? `with ${row.host}` : null,
-                        row.attendance,
+                        attendanceSaid(row),
                         sheetUsername && sheetUsername !== name ? `@${sheetUsername}` : null,
                         sheetFacebook ? `Facebook: ${sheetFacebook}` : null
                      ]
