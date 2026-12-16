@@ -497,3 +497,6 @@ export const sortedChecks = (checks: RiskVerdictRow['checks']): RiskVerdictRow['
    const rank: Record<CheckStatus, number> = { stop: 0, watch: 1, none: 2, ok: 3 };
    return [...checks].sort((a, b) => rank[a.status] - rank[b.status]);
 };
+
+/** A check's lines as one text: some end with a full stop of their own. Pure. */
+export const joinLines = (lines: readonly string[]): string => lines.map((l) => l.trim().replace(/\.+$/, '')).join('. ');

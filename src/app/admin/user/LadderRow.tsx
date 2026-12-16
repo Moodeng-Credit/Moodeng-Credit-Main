@@ -341,8 +341,11 @@ export default function LadderRow({ userId, joinedAt }: { userId: string; joined
             <div data-testid="ladder-details">
                {month ? <Detail label="Last 30 days">{month}</Detail> : null}
                {sure ? <Detail label="Sure path">{sure}</Detail> : null}
-               <Detail label="Income shown">
-                  {ladder.has_proof ? 'yes (approved document or AI-read evidence, not expired)' : 'no proof on file'}
+               {/* Not "nothing was sent": the papers they sent have their own rows on this page. */}
+               <Detail label="Proof for the limit">
+                  {ladder.has_proof
+                     ? 'yes (approved document or AI-read evidence, not expired)'
+                     : 'none counted yet (a paper counts once it is approved, or the AI reads it as clean)'}
                </Detail>
                {ladder.group ? (
                   <Detail label="Claims">

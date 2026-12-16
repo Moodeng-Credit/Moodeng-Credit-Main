@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import {
    bkkShort,
    isMissingFunction,
+   joinLines,
    money,
    parseRiskVerdicts,
    type RiskVerdictRow,
@@ -59,7 +60,7 @@ function VerdictBody({ row, landing }: { row: RiskVerdictRow; landing: unknown }
                      <StatusIcon status={c.status} />
                      <span className="min-w-0">
                         <span className="font-semibold text-white">{c.title}</span>
-                        {c.lines.length ? <span className="block text-[13px] text-[#cfc6dd]">{c.lines.join('. ')}</span> : null}
+                        {c.lines.length ? <span className="block text-[13px] text-[#cfc6dd]">{joinLines(c.lines)}</span> : null}
                      </span>
                   </li>
                ))}
