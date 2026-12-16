@@ -399,7 +399,8 @@ export function buildEvidenceCard(
          ALSO.flatMap(({ key, label }) => {
             const c = cellOf(key);
             if (!c) return [];
-            const b = band(c.score);
+            // One shared phone or account still scores 80: too much for a green tick, whatever the number says.
+            const b = key === 'accounts' && c.score != null && c.score < 100 ? 'check' : band(c.score);
             return [
                { key, label, state: b === 'good' ? 'good' : b === 'none' ? 'none' : 'look', fact: plainFact(c.fact) } satisfies AlsoRow
             ];

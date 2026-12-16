@@ -9,8 +9,6 @@ html.admin-figma .bg-\[\#0052FF\].text-white,
 html.admin-figma .bg-\[\#0052FF\] .text-white,
 html.admin-figma .bg-\[\#0866ff\].text-white,
 html.admin-figma .bg-\[\#0866ff\] .text-white,
-html.admin-figma .bg-\[\#0b5cff\].text-white,
-html.admin-figma .bg-\[\#0b5cff\] .text-white,
 html.admin-figma .bg-\[\#16a34a\].text-white,
 html.admin-figma .bg-\[\#16a34a\] .text-white,
 html.admin-figma .bg-\[\#1b1c1d\].text-white,
@@ -130,7 +128,6 @@ html.admin-figma .decoration-\[\#4a3a66\] { text-decoration-color: #c9bdf0; }
 html.admin-figma .divide-\[\#2a1453\] > * + * { border-color: #e7e1f4; }
 html.admin-figma .divide-\[\#2a1453\]\/70 > * + * { border-color: #e7e1f4; }
 html.admin-figma .text-\[\#6b55f7\] { color: #6d3cff; }
-html.admin-figma .text-\[\#6c5ce7\] { color: #6d3cff; }
 html.admin-figma .text-\[\#7ee2a1\] { color: #0f7a4d; }
 html.admin-figma .text-\[\#7fb4ff\] { color: #1f5fbf; }
 html.admin-figma .text-\[\#7fd68b\] { color: #0f7a4d; }
