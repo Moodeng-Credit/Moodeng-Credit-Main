@@ -4,7 +4,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { alertDeepSeekFailure } from '../_shared/deepseekAlert.ts';
 import { intakeEndView } from '../_shared/intakePlacement.ts';
 import { readIntakeUpload } from '../_shared/intakeRead.ts';
-import { handleInterviewKind, INTERVIEW_KINDS } from '../_shared/intakeInterviewWire.ts'; // HOOK: income interview
+import { handleInterviewKind, hearCheckOn, INTERVIEW_KINDS } from '../_shared/intakeInterviewWire.ts'; // HOOK: income interview
 import { readStatementFiles, STATEMENT_KINDS, statementDeps } from '../_shared/statementRead.ts'; // HOOK: statement step
 import { handleVideoQuestions, VIDEO_QUESTION_KINDS, videoDeps } from '../_shared/videoAnswers.ts'; // HOOK: surprise video questions
 import { EVIDENCE_CARD_KINDS, evidenceCardDeps, readEvidenceCard } from '../_shared/evidenceCardRead.ts'; // HOOK: dashboard cards
@@ -368,7 +368,8 @@ const handlePrescreen = async (req: Request, body: Record<string, unknown>) => {
             token,
             typeof body.q === 'string' ? body.q : '',
             typeof body.path === 'string' ? body.path : '',
-            locale
+            locale,
+            body.hears === true && (await hearCheckOn(svc).catch(() => false))
          )
       );
    }

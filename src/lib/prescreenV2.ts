@@ -119,20 +119,45 @@ export const docHint = async (token: string, q: string, path: string, locale: st
 /**
  * The AI's look and listen at an answer they just recorded (prescreen_clip): one warm sentence on what
  * would help (face not visible, hard to hear, didn't answer), or '' (fine, too big, or the AI was slow).
- * Advice only — they can always use the clip.
+ * Advice only — they can always use the clip. `unheard` = it made out no words at all: the page asks again.
  */
-export const clipHint = async (token: string, q: string, path: string, locale: string): Promise<string> => {
+export const clipHint = async (token: string, q: string, path: string, locale: string): Promise<{ hint: string; unheard: boolean }> => {
    try {
       const call = getSupabaseBrowserClient().functions.invoke('check-loan-input', {
-         body: { kind: 'prescreen_clip', token, q, path, locale: ['fil', 'id'].includes(locale) ? locale : 'en' }
+         body: { kind: 'prescreen_clip', token, q, path, hears: true, locale: ['fil', 'id'].includes(locale) ? locale : 'en' }
       });
       const timeout = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 11000));
-      const result = (await Promise.race([call, timeout])) as { data?: { ok?: boolean; hint?: string } | null } | null;
+      const result = (await Promise.race([call, timeout])) as {
+         data?: { ok?: boolean; hint?: string; heard?: boolean } | null;
+      } | null;
       const verdict = result?.data;
-      return verdict?.ok === false && typeof verdict.hint === 'string' ? verdict.hint.slice(0, 220) : '';
+      return {
+         hint: verdict?.ok === false && typeof verdict.hint === 'string' ? verdict.hint.slice(0, 220) : '',
+         unheard: verdict?.heard === false
+      };
    } catch {
-      return '';
+      return { hint: '', unheard: false };
    }
+};
+
+/** Our AI made out no words in their recording: once = record again, twice = type it. The interview says the same (strings.ts). */
+export const unheardText = (times: number, locale: string): string => {
+   const [again, type] =
+      locale === 'fil'
+         ? [
+              'Hindi kita narinig. Patayin ang TV, ilapit ang phone at mag-record ulit.',
+              'Hindi pa rin kita marinig. Okay lang! I-type na lang ang sagot mo.'
+           ]
+         : locale === 'id'
+           ? [
+                'Suaramu tidak terdengar. Matikan TV, dekatkan HP, lalu rekam lagi.',
+                'Suaramu masih tidak terdengar. Tidak apa-apa! Ketik saja jawabanmu.'
+             ]
+           : [
+                'I couldn’t hear you. Turn off the TV, hold the phone close and record again.',
+                'I still can’t hear you. No problem! Type your answer.'
+             ];
+   return times > 1 ? type : again;
 };
 
 export type SendProblem = 'missing_answer' | 'file_not_found' | 'bad_docs' | 'network' | 'other';
