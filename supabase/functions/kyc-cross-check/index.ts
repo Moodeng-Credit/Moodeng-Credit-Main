@@ -25,6 +25,7 @@ import { postBackOnBoard, postFundAnyway, postPapersWaiting, runProofGuard } fro
 import { pingProofRequest, recheckProof, sendProofRequest, rereadProof } from '../_shared/proofRequests.ts';
 import { refreshChecks } from '../_shared/checkRefresh.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
+import { regradeWithMain, videoRetry } from '../_shared/videoRetry.ts';
 import { streetKey } from './address.ts';
 
 // KYC cross-check. Pulls every Didit KYC session (declined attempts too), stores the identity Didit
@@ -358,6 +359,8 @@ serve(async (req) => {
       prescreen_decided?: string;
       prescreen_weekly?: boolean;
       prescreen_sweep?: boolean;
+      video_retry?: boolean;
+      prescreen_main_retry?: string;
       proof_gaps?: string;
       prescreen_daily?: boolean;
       prescreen_followup_read?: string;
@@ -455,6 +458,17 @@ serve(async (req) => {
    if (body.prescreen_sweep === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await preScreeningSweep(svc, { dry: body.dry === true }));
+   }
+   // Videos our AI could not read, tried again (_shared/videoRetry.ts; the sweep above starts it). {"dry": true} = say
+   // what it would do. "prescreen_main_retry": one pre-screening the backup AI graded, read by the main AI.
+   if (body.video_retry === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await videoRetry(svc, { dry: body.dry === true }));
+   }
+   if (typeof body.prescreen_main_retry === 'string') {
+      if (!UUID_RE.test(body.prescreen_main_retry)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await regradeWithMain(svc, body.prescreen_main_retry));
    }
    // The salary on a COE the grader scored 9+, for the credit ladder (_shared/coeSalary.ts):
    // {"coe_read": "<pre-screening id>"} or {"coe_read": "all", "limit": 20}. DRY unless "dry": false

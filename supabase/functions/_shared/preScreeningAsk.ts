@@ -1729,6 +1729,8 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
    // What the AI left unfinished (grade killed half-way, card never posted): grade it again.
    const { preScreenCatchUp } = await import('./preScreenCatchUp.ts');
    const caughtUp = await preScreenCatchUp(svc, { dry, now });
+   // Videos our AI could not read, and people the backup AI graded: tried again in their own call (videoRetry.ts).
+   if (!dry) (await import('./videoRetry.ts')).startVideoRetry();
    const out = {
       caught_up: caughtUp,
       nudged: [] as string[],

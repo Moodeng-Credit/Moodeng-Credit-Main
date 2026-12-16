@@ -821,7 +821,8 @@ export async function gradePreScreening(
    svc: SupabaseClient,
    id: string,
    apiKey: string | undefined,
-   opts: { quiet?: boolean; passwords?: Record<string, string> } = {}
+   // mainOnly: read again by the main AI after the backup graded it (videoRetry.ts). When that fails nothing is saved.
+   opts: { quiet?: boolean; passwords?: Record<string, string>; mainOnly?: boolean } = {}
 ) {
    const { data, error } = await svc.from('pre_screenings').select('*').eq('id', id).maybeSingle();
    const row = data as Row | null;
@@ -1010,6 +1011,7 @@ export async function gradePreScreening(
          if (failing != null) await alertGeminiFailure('pre-screening', failing);
       }
    }
+   if (!gemini && opts.mainOnly) return { ok: false, error: 'main AI failed', problems };
    if (gemini) {
       // Graded by Gemini above.
    } else if (!apiKey) problems.push('DEEPSEEK_API_KEY not set');
@@ -1197,6 +1199,7 @@ export async function gradePreScreening(
       gambling: gamblingNow
    };
    const failed = grade.overall == null;
+   if (failed && opts.mainOnly) return { ok: false, error: 'main AI gave no score', problems };
    await svc
       .from('pre_screenings')
       .update({

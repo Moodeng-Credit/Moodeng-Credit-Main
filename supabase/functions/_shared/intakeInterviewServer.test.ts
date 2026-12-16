@@ -165,7 +165,7 @@ const deps = (w: World): Deps => ({
          source: 'ai' as const,
          why: null
       }),
-   readVideo: () => Promise.resolve(w.video),
+   readVideo: () => Promise.resolve({ read: w.video, fail: w.video ? null : 'down' }),
    sendMessenger: (psid, content) => {
       if (w.sendOk) w.sent.push({ psid, ...content });
       return Promise.resolve({ ok: w.sendOk, reason: w.sendOk ? undefined : 'window_closed' });

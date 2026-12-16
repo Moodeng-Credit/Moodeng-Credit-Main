@@ -8,7 +8,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { type Evidence, type InterviewState } from './intakeInterview.ts';
 import { loadIncomeDefinitions } from './incomeDefinitions.ts';
-import { classifyAnswer, readVideoAnswer, writeFollowUp } from './intakeInterviewAi.ts';
+import { classifyAnswer, tryVideoAnswer, writeFollowUp } from './intakeInterviewAi.ts';
 import { type Bar, type Decision, toBars } from './intakeInterviewDecide.ts';
 import {
    classifyStep,
@@ -226,10 +226,13 @@ export const realDeps = (svc: SupabaseClient): Deps => {
       readVideo: async (path, input) => {
          const mime = clipMimeOf(path);
          const { data: key } = await svc.rpc('gemini_api_key');
-         if (!mime || typeof key !== 'string' || !key.trim()) return null;
+         if (!mime) return { read: null, fail: 'file' };
+         if (typeof key !== 'string' || !key.trim()) return { read: null, fail: 'down' };
          const { data: blob, error } = await svc.storage.from('pre-screenings').download(path);
-         if (error || !blob || blob.size > MAX_VIDEO_BYTES) return null;
-         return readVideoAnswer(
+         // A download that fails can be a hiccup of ours (12-16: a file that was there all along).
+         if (error || !blob) return { read: null, fail: 'reply' };
+         if (blob.size > MAX_VIDEO_BYTES) return { read: null, fail: 'file' };
+         return tryVideoAnswer(
             key.trim(),
             { ...input, file: { mime, data: base64Of(new Uint8Array(await blob.arrayBuffer())) } },
             geminiSmallJson,
