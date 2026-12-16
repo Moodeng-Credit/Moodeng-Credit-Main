@@ -83,12 +83,15 @@ export const keptAnswers = (before: KeptGrade, questions: ReadonlyArray<{ id: st
    };
 };
 
+/** "Only part of the month shown, ask for the whole month", "covers two days", "not readable": a new paper can make it untrue. */
+const PAPER_GAP = /month|\bhalf\b|\bdays?\b|\bweeks?\b|\bcovers?\b|\bshown\b|\bask for\b|\bmissing\b|readable|\bfiles?\b|screenshot|upload|submitted|provided/i;
 /**
- * What the AI noted about their answers the first time and does not say now. Not what it said about the papers: that is
- * read again. `notesOf` = preScreenCard.aiNotesOf, which drops paper notes and repeats (two that say the same give one). Pure.
+ * What the AI noted about their answers the first time and does not say now. Not what it said about the papers, or what
+ * was missing from them: that is read again, and an old "ask for the whole month" would be asked of somebody who has sent
+ * it. `notesOf` = preScreenCard.aiNotesOf, which drops paper notes and repeats (two that say the same give one). Pure.
  */
 export const keptNotes = (before: readonly string[] | null | undefined, now: readonly string[] | null | undefined, notesOf: (flags: string[]) => string[]): string[] =>
-   (before ?? []).filter((f) => notesOf([f]).length === 1 && !(now ?? []).some((g) => notesOf([g]).length === 1 && notesOf([g, f]).length === 1));
+   (before ?? []).filter((f) => !PAPER_GAP.test(f) && notesOf([f]).length === 1 && !(now ?? []).some((g) => notesOf([g]).length === 1 && notesOf([g, f]).length === 1));
 
 const MIN = 60_000;
 const DAY = 86_400_000;

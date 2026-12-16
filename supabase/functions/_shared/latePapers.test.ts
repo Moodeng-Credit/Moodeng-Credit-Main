@@ -36,7 +36,7 @@ const firstGrade = {
       { q: 'health', transcript: 'none', score: null, note: '' }
    ],
    income: { files: 1, read: read({ months_covered: 0.5 }), score: 4, note: 'Half a month only.' },
-   flags: ['He looks at somebody next to him while talking', 'income proof covers only a few days'],
+   flags: ['He looks at somebody next to him while talking', 'income proof covers only a few days', 'only part of the month shown — ask for the whole month'],
    graded_by: 'gemini-test',
    medical: { has_problem: false, severity: 'none', consistent: true },
    gambling: { count: 2, names: [{ name: 'BingoPlus', count: 2 }], lines: [], checked: { pdfs: 0, images: 1, lines: 9, skipped: 0 } }
@@ -417,6 +417,10 @@ Deno.test('the pieces', () => {
    assertEquals(keptAnswers({ ...firstGrade, overall: null } as never, questions), null);
    assertEquals(keptAnswers(firstGrade as never, [...questions, { id: 'new' }]), null);
    assertEquals(keptNotes(['Looks at somebody next to him', '🎥 intro: reading', 'payslip says 9000'], ['He looks at somebody next to him often'], aiNotesOf), []);
+   // What the new paper may have solved is never carried over: it would be asked of them again.
+   for (const gap of ['only part of the month shown — ask for the whole month', 'only half-month pay shown — ask for the other half', 'covers only two days', 'Income proof not readable', 'no proof of income provided'])
+      assertEquals(keptNotes([gap], [], aiNotesOf), [], gap);
+   assertEquals(keptNotes(['pays other lending apps now', 'Purpose is vague'], [], aiNotesOf), ['pays other lending apps now', 'Purpose is vague']);
    const a: LatePapers = { files: [{ path: 'x', ok: false }], scored: [] };
    const b: LatePapers = { files: [{ path: 'x', ok: true }], scored: [] };
    assertEquals(withLateFlag([latePapersFlag(a)!, 'other'], a, b), ['other']);
