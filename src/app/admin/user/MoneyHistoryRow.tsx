@@ -1,5 +1,6 @@
 import { useState } from 'react';
 
+import { ChevronDown } from 'lucide-react';
 import { useSelector } from 'react-redux';
 
 import { useMoneyHistoryContext, useMoneyLedger, useWrongNetworkCheck } from '@/hooks/useMoneyHistory';
@@ -55,7 +56,6 @@ function MoneyList({ context }: { context: MoneyHistoryContext }) {
                      >
                         <div className="min-w-0">
                            <p className="font-bold text-white">
-                              {isIn ? '↓ ' : '↑ '}
                               {copy.label(label)}
                               {label.kind !== 'other' ? (
                                  <span className="font-normal text-[#a89bb8]"> · {shortAddress(row.other)}</span>
@@ -69,7 +69,7 @@ function MoneyList({ context }: { context: MoneyHistoryContext }) {
                               </a>
                            </p>
                         </div>
-                        <span className={`shrink-0 font-black ${isIn ? 'text-emerald-300' : 'text-white'}`}>
+                        <span className={`shrink-0 font-bold ${isIn ? 'text-emerald-300' : 'text-white'}`}>
                            {isIn ? '+' : '−'}
                            {formatUsd(row.amount)}
                         </span>
@@ -107,7 +107,7 @@ function MoneyList({ context }: { context: MoneyHistoryContext }) {
                {check.verdict.kind === 'found'
                   ? check.verdict.items.map((f) => (
                        <p key={f.name}>
-                          ⚠️ {findingAmount(f)} arrived on {f.name} ({formatManila(f.at)}), not Base. Tx {shortAddress(f.hash)}
+                          {findingAmount(f)} arrived on {f.name} ({formatManila(f.at)}), not Base. Tx {shortAddress(f.hash)}
                        </p>
                     ))
                   : check.verdict.kind === 'none'
@@ -125,9 +125,15 @@ export function MoneyHistoryRow({ userId }: { userId: string }) {
    const { context, isLoading } = useMoneyHistoryContext(open ? (adminId ?? 'admin') : null, userId);
 
    return (
-      <section className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] px-5 py-4" data-testid="admin-money-history">
-         <button type="button" onClick={() => setOpen((v) => !v)} className="text-left text-sm font-black text-white">
-            💸 Money in and out {open ? '▾' : '▸'}
+      <section className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] px-5 py-4" data-testid="admin-money-history">
+         <button
+            aria-expanded={open}
+            className="flex w-full items-center justify-between gap-2 rounded text-left text-[15px] font-bold text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#6b55f7]"
+            onClick={() => setOpen((v) => !v)}
+            type="button"
+         >
+            Money in and out
+            <ChevronDown aria-hidden="true" className={`size-4 text-[#a89bb8] transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
          </button>
          {open ? (
             <div className="mt-3">

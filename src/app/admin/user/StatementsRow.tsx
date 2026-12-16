@@ -63,8 +63,8 @@ export function statementText(s: AdminStatement): string {
    if (s.page_capped) parts.push('not all pages read');
    if (s.source_app) parts.push(s.source_app);
    if (s.unlock)
-      parts.push(`🔒 ${s.unlock === 'standard' ? 'standard password' : s.unlock === 'typed' ? 'typed by borrower' : 'could not open'}`);
-   if (s.holder_match === false) parts.push(s.holder_said_mine ? '⚠️ other name (says it is theirs)' : '⚠️ other name');
+      parts.push(`${s.unlock === 'standard' ? 'standard password' : s.unlock === 'typed' ? 'typed by borrower' : 'could not open'}`);
+   if (s.holder_match === false) parts.push(s.holder_said_mine ? 'in another name (says it is theirs)' : 'in another name');
    if (s.problems?.length) parts.push(`hit: ${s.problems.join(', ')}`);
    return parts.join(' · ');
 }
@@ -108,7 +108,7 @@ export default function StatementsRow({ userId }: { userId: string }) {
       <div className="flex gap-3 border-b border-[#2a1453] py-2 text-sm last:border-b-0" id="statements">
          <span className="w-36 shrink-0 text-[#a89bb8]">Statements</span>
          <span className="min-w-0 flex-1 break-words font-bold text-white">
-            {error ? `⚠️ ${error}` : rows === null ? '…' : rows.length === 0 ? 'none' : null}
+            {error ? `${error}` : rows === null ? '…' : rows.length === 0 ? 'none' : null}
             {rows?.map((s) => (
                <span className="block" key={s.id}>
                   {statementText(s)}

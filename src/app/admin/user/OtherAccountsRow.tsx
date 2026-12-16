@@ -6,7 +6,7 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // "Other account: …" — accounts the same person made, tied by an identifier BOTH accounts proved (same Messenger,
 // WhatsApp, sign-in phone or ID; admin_other_accounts, migration 20261201110000). Each account's page links the
-// other. Device / home internet / wallet links stay in 🔗 Linked accounts. Nothing shows when there are none.
+// other. Device / home internet / wallet links stay in Linked accounts. Nothing shows when there are none.
 
 export interface OtherAccountRow {
    user_id: string;
@@ -60,10 +60,10 @@ export function OtherAccountsRow({ userId }: { userId: string }) {
    }, [userId]);
    if (!rows.length) return null;
    return (
-      <section className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] px-5 py-4" data-testid="admin-other-accounts">
+      <section className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] px-5 py-4" data-testid="admin-other-accounts">
          {rows.map((r) => (
             <p key={r.user_id} className="text-sm text-[#e6dcf5]">
-               <span className="font-black">👥 Other account: </span>
+               <span className="font-semibold text-white">Other account: </span>
                <Link to={`/admin/user/${r.user_id}`} className="font-bold text-[#c9a7ff] underline underline-offset-4">
                   {otherAccountSummary(r)}
                </Link>

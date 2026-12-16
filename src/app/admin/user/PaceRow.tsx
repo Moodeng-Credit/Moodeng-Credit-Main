@@ -83,7 +83,7 @@ export default function PaceRow({ userId }: { userId: string }) {
       void (async () => {
          const { data, error } = await client.rpc('admin_pace' as never, { p_user: userId } as never);
          if (gone) return;
-         if (error) setNote(isMissing(error) ? 'not deployed yet' : `⚠️ ${error.message}`);
+         if (error) setNote(isMissing(error) ? 'not deployed yet' : `${error.message}`);
          else setPace((data ?? {}) as AdminPace);
       })();
       void (async () => {

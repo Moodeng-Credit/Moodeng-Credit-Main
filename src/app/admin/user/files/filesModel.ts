@@ -3,6 +3,7 @@ import type { EvidenceStatement } from '@/app/admin/user/evidenceInput';
 import {
    docTitle,
    factsOf,
+   type HelpLevel,
    helpOf,
    type MessengerFile,
    paperLines,
@@ -216,7 +217,7 @@ function finish(d: Draft, checks: Map<string, LabelCheck>): SentItem {
       why = 'differs';
       whyText =
          readAs === 'other'
-            ? `Labelled ${inner(labelName(d.label))}, but the AI could not say what this is`
+            ? `Labelled ${inner(labelName(d.label))}, but the AI did not recognise it`
             : `Labelled ${inner(labelName(d.label))}, read as ${inner(labelName(readAs))}`;
    } else if (state === 'failed') {
       why = 'unread';
@@ -226,7 +227,7 @@ function finish(d: Draft, checks: Map<string, LabelCheck>): SentItem {
       whyText = 'Named by what they sent it as. No AI checked it';
    } else if (!label || label === 'other') {
       why = 'unknown';
-      whyText = state === 'not_read' ? 'No AI looked at this yet' : 'The AI could not say what this is';
+      whyText = state === 'not_read' ? 'No AI looked at this yet' : 'The AI only said it is not an income paper';
    } else if (state === 'not_read') {
       why = 'not_checked';
       whyText = d.sentAs === label ? 'Named by what they sent it as. No AI read it' : 'Sorted from the picture only. No AI read it';
@@ -309,6 +310,12 @@ function byRead<F extends { path: string }>(
    }
    return [...out.values()];
 }
+/** How far it goes toward proving the income (helpOf); an older score had another meaning, so it gets no word. */
+const HELP: Partial<Record<HelpLevel, string>> = {
+   strong: 'Strong proof of income',
+   some: 'Some help as proof of income',
+   little: 'Little help as proof of income'
+};
 const stateOf = (scan: ScanRow | undefined): Draft['state'] => (!scan ? 'not_read' : scan.readable === false ? 'failed' : 'read');
 
 const SCAN_PLACE: Record<string, string> = {
@@ -369,7 +376,11 @@ export function filesTheySent(input: FilesInput): FilesView {
          state: reading ? 'reading' : failed ? 'failed' : 'read',
          facts: [
             ...factsOf(doc, m),
-            ...(help.reason ? [`Could not be used: ${help.reason}`] : []),
+            ...(help.level === 'unusable'
+               ? [`Could not be used as proof of income${help.reason ? `: ${help.reason}` : ''}`]
+               : HELP[help.level]
+                 ? [HELP[help.level] as string]
+                 : []),
             ...[slipLine(doc, m)].filter((x): x is string => x !== null),
             ...paperLines(m, coe).map((p) => p.text)
          ],
@@ -411,7 +422,7 @@ export function filesTheySent(input: FilesInput): FilesView {
             readAs: part.scan?.doc_type ?? null,
             by: part.scan?.model ?? null,
             state: part.scan ? stateOf(part.scan) : read ? 'read' : 'not_read',
-            facts: read ? [card.title, ...card.facts] : [],
+            facts: read ? [card.facts.join(', '), HELP[card.help.level] ?? '', card.lock ?? ''].filter(Boolean) : [],
             docId: null
          });
    }
@@ -496,7 +507,7 @@ export function filesTheySent(input: FilesInput): FilesView {
          by: null,
          state: sorted ? 'read' : 'not_read',
          how: video ? 'Not read by an AI' : label ? 'Sorted by the AI from the picture' : 'Not sorted yet',
-         facts: video && !f.url ? ['The video itself is not saved here'] : [],
+         facts: f.url ? [] : [`The ${video ? 'video' : 'file'} itself is not saved here`],
          docId: null
       });
    }

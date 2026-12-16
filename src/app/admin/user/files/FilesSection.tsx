@@ -7,7 +7,15 @@ import { Check, ChevronDown, FileText, FileVideo, ImageOff, TriangleAlert, Undo2
 import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
 import { FileDetails } from '@/app/admin/user/files/FileDetails';
 import { type FilesLoad, loadFiles, photoLinks, saveLabelCheck } from '@/app/admin/user/files/filesApi';
-import { filesTheySent, LABEL_CHOICES, labelName, type SentFile, type SentItem, shownLabel } from '@/app/admin/user/files/filesModel';
+import {
+   filesTheySent,
+   LABEL_CHOICES,
+   type LabelCheck,
+   labelName,
+   type SentFile,
+   type SentItem,
+   shownLabel
+} from '@/app/admin/user/files/filesModel';
 import FileViewer from '@/app/admin/user/files/FileViewer';
 import { bkkDateTime } from '@/app/admin/user/userDossierModel';
 
@@ -180,12 +188,12 @@ function Entry({
    const doc = item.docId ? load.input.docs.find((d) => d.id === item.docId) : undefined;
    return (
       <li className="border-t border-[#2a1453] py-4" data-label={item.label ?? 'none'} data-testid="sent-file" data-why={item.why ?? ''}>
-         <div className="flex gap-4">
-            <div className={`flex shrink-0 gap-2 ${narrow ? '' : 'w-[9.5rem]'}`}>
+         <div className="flex items-start gap-4">
+            <div className={`flex shrink-0 gap-2 ${narrow ? '' : 'sm:w-[9.5rem]'}`}>
                {shown.map((f, i) => (
                   <button
                      aria-label={`Open ${item.name}${item.files.length > 1 ? `, page ${i + 1} of ${item.files.length}` : ''}`}
-                     className="relative rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6b55f7]"
+                     className={`relative rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6b55f7] ${i > 0 ? 'hidden sm:block' : ''}`}
                      key={f.path}
                      onClick={() => onOpen(item, i)}
                      type="button"
@@ -199,7 +207,7 @@ function Entry({
                   </button>
                ))}
             </div>
-            <div className={narrow ? 'min-w-0 flex-1 space-y-2' : 'flex min-w-0 flex-1 gap-6'}>
+            <div className={`min-w-0 flex-1 space-y-2 ${narrow ? '' : 'lg:flex lg:gap-6 lg:space-y-0'}`}>
                <div className="min-w-0 flex-1 space-y-1">
                   <p className="text-[15px] font-bold leading-snug text-white">
                      {item.name}
@@ -216,13 +224,13 @@ function Entry({
                      </button>
                   ) : null}
                </div>
-               <div className={narrow ? '' : 'w-60 shrink-0'}>
+               <div className={narrow ? '' : 'shrink-0 lg:w-60'}>
                   <LabelAsk item={item} onMark={onMark} />
                </div>
             </div>
          </div>
          {more && doc ? (
-            <div className={narrow ? 'mt-3' : 'ml-[10.5rem] mt-3'}>
+            <div className={narrow ? 'mt-3' : 'mt-3 sm:ml-[10.5rem]'}>
                <FileDetails doc={doc} input={load.input} onChanged={onChanged} userId={userId} />
             </div>
          ) : null}
@@ -250,17 +258,24 @@ export default function FilesSection({
    const [load, setLoad] = useState<FilesLoad | null>(null);
    const [urls, setUrls] = useState<Record<string, string>>({});
    const [only, setOnly] = useState<'all' | 'check'>('all');
+   // The marks the list is laid out by: those from when it was loaded or last filtered, so a row stays put once marked.
+   const [placedBy, setPlacedBy] = useState<LabelCheck[]>([]);
    const [open, setOpen] = useState<{ key: string; file: number } | null>(null);
 
    useEffect(() => {
       let live = true;
-      void loadFiles(userId, evidenceLoad).then((l) => live && setLoad(l));
+      void loadFiles(userId, evidenceLoad).then((l) => {
+         if (!live) return;
+         setLoad(l);
+         setPlacedBy(l.input.checks);
+      });
       return () => {
          live = false;
       };
    }, [userId, evidenceLoad, reloadKey]);
 
    const view = useMemo(() => (load ? filesTheySent(load.input) : null), [load]);
+   const placed = useMemo(() => (load ? filesTheySent({ ...load.input, checks: placedBy }) : null), [load, placedBy]);
    const paths = view?.items.flatMap((i) => i.files.map((f) => f.path)).join('\n');
    useEffect(() => {
       if (!view) return;
@@ -283,7 +298,7 @@ export default function FilesSection({
       [userId]
    );
 
-   if (!load || !view)
+   if (!load || !view || !placed)
       return (
          <section aria-busy="true" aria-label="Files they sent">
             <h2 className="text-lg font-bold text-white">Files they sent</h2>
@@ -298,8 +313,9 @@ export default function FilesSection({
          </section>
       );
 
-   const groups = view.groups
-      .map((g) => ({ ...g, items: only === 'check' ? g.items.filter((i) => i.why) : g.items }))
+   const now = new Map(view.items.map((i) => [i.key, i]));
+   const groups = placed.groups
+      .map((g) => ({ ...g, items: (only === 'check' ? g.items.filter((i) => i.why) : g.items).map((i) => now.get(i.key) ?? i) }))
       .filter((g) => g.items.length);
    // The viewer walks the list as it is drawn.
    const order = groups.flatMap((g) => g.items);
@@ -330,7 +346,10 @@ export default function FilesSection({
                         aria-pressed={only === id}
                         className={`min-h-8 rounded-md px-3 text-[13px] font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6b55f7] ${only === id ? 'bg-[#34234f] text-white' : 'text-[#a89bb8] hover:text-white'}`}
                         key={id}
-                        onClick={() => setOnly(id)}
+                        onClick={() => {
+                           setOnly(id);
+                           setPlacedBy(load.input.checks);
+                        }}
                         type="button"
                      >
                         {text}

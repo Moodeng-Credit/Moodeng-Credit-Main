@@ -8,6 +8,7 @@ import { MoneyGoesBlock } from '@/app/admin/scorecard/MoneyGoesBlock';
 import { MoneyLeftBlock } from '@/app/admin/scorecard/MoneyLeftBlock';
 import { PayslipSplit } from '@/app/admin/scorecard/PayslipSplit';
 import { type Scorecard, WEAK_MUST_TITLE, weakMustText } from '@/app/admin/scorecard/scorecardModel';
+import type { LandedPay } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import type { DossierUser, LoanOutcome } from '@/app/admin/user/userDossierModel';
 import type { WhoAnswer } from '@/lib/moneyGoes/whoIsThis';
 
@@ -119,7 +120,8 @@ export function EvidenceCardBody({
    checklist,
    user,
    narrow = false,
-   said
+   said,
+   landed
 }: {
    card: Scorecard;
    checklist: EmmaChecklist | null;
@@ -127,8 +129,10 @@ export function EvidenceCardBody({
    narrow?: boolean;
    /** What the borrower said each asked-about recipient is (moneyAsks.ts), by question key. */
    said?: ReadonlyMap<string, WhoAnswer>;
+   /** Payslip pays found in their histories (landedPays). */
+   landed?: LandedPay[];
 }) {
-   const view = buildEvidenceCard(card, checklist, user);
+   const view = buildEvidenceCard(card, checklist, user, landed);
    const weak = weakMustText(view.weakMusts);
    const v = card.verdict && view.showVerdict ? VERDICT[card.verdict] : null;
    const detailOf = (r: EvidenceRow): { label: string; body: ReactNode } | undefined => {

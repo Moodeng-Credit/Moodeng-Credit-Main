@@ -19,6 +19,7 @@ import {
 } from '@/app/admin/scorecard/scorecardStore';
 import { sharedAiRead, sharedDossier, sharedIncomeDocs, sharedRiskChecks } from '@/app/admin/sharedLoads';
 import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
+import { landedPays } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
 import type { JobStartBand } from '@/lib/evidence/claims';
 import type { WhoAnswer } from '@/lib/moneyGoes/whoIsThis';
@@ -160,6 +161,8 @@ export default function BorrowerScorecard({
       }
    }, [loaded, card, jobTimeOverride, userId]);
 
+   const landed = useMemo(() => landedPays((loaded?.docs ?? []) as Parameters<typeof landedPays>[0]), [loaded]);
+
    // Save the numbers once they have been still for SAVE_DELAY_MS. Never for another person's reads, a failed read
    // or a card that failed; never the same row twice. A failed save is silent: the stored numbers stay as they were.
    useEffect(() => {
@@ -177,7 +180,7 @@ export default function BorrowerScorecard({
    }, [loaded, card, userId]);
 
    return (
-      <section className="rounded-2xl border border-[#2a1453] bg-[#14062b] p-4 text-white" data-testid="borrower-scorecard" ref={ref}>
+      <section className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5 text-white" data-testid="borrower-scorecard" ref={ref}>
          {!card ? (
             <>
                <p className="text-lg font-bold">What is covered</p>
@@ -191,7 +194,7 @@ export default function BorrowerScorecard({
                </p>
             </>
          ) : (
-            <EvidenceCardBody card={card} checklist={checklist} narrow={narrow} said={said} user={loaded?.dossier?.user} />
+            <EvidenceCardBody card={card} checklist={checklist} landed={landed} narrow={narrow} said={said} user={loaded?.dossier?.user} />
          )}
          {checklist ? <EmmaChecklistBlock checklist={checklist} narrow={narrow} /> : null}
          <PapersPassBlock key={userId} userId={userId} />

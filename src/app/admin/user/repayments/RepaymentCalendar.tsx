@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
    addMonths,
    bkkDay,
@@ -24,7 +25,7 @@ import {
 } from '@/app/admin/user/repayments/repaymentCalendarModel';
 import { usd } from '@/app/admin/user/userDossierModel';
 
-// "📅 How they repay" on the admin person page: one sentence, a bar per loan, then a month calendar.
+// "How they repay" on the admin person page: one sentence, a bar per loan, then a month calendar.
 // Every mark has a word or a sign as well as a color. All the thinking is in repaymentCalendarModel.ts.
 
 /** Same colors as OUTCOME on the person page; grey = paid, but the date was not saved. */
@@ -84,7 +85,7 @@ function LoanBar({ row, scale, today }: { row: RepayRow; scale: RepayScale; toda
          ) : null}
          {row.heldDays != null ? (
             <span
-               className={`absolute top-[3px] flex h-[18px] min-w-[18px] -translate-x-1/2 items-center justify-center rounded-full px-0.5 text-xs font-black leading-none text-black ${TONE[tone].fill}`}
+               className={`absolute top-[3px] flex h-[18px] min-w-[18px] -translate-x-1/2 items-center justify-center rounded-full px-0.5 text-xs font-bold leading-none text-black ${TONE[tone].fill}`}
                style={{ left: at(row.heldDays) }}
             >
                {row.heldDays > scale.days ? '»' : TONE[tone].sign}
@@ -107,13 +108,13 @@ function LoanRow({ row, scale, today, wide }: { row: RepayRow; scale: RepayScale
                   : 'grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3'
             }
          >
-            <span className="text-base font-black text-white">{row.amount == null ? 'Loan' : usd(row.amount)}</span>
+            <span className="text-base font-bold text-white">{row.amount == null ? 'Loan' : usd(row.amount)}</span>
             <div title={dates} className={wide ? '' : 'order-last col-span-2'}>
                <LoanBar row={row} scale={scale} today={today} />
             </div>
             <span className={`text-sm leading-tight ${wide ? '' : 'text-right'}`}>
-               <span className={`font-black ${TONE[tone].text}`}>{label}</span>
-               {row.veryEarly ? <span className="font-black text-white">, very early</span> : null}
+               <span className={`font-bold ${TONE[tone].text}`}>{label}</span>
+               {row.veryEarly ? <span className="font-bold text-white">, very early</span> : null}
                {detail ? <span className="block text-xs font-bold text-[#c9bde0]">{detail}</span> : null}
             </span>
          </div>
@@ -161,7 +162,7 @@ function Bars({ rows, today, wide }: { rows: RepayRow[]; today: string; wide: bo
             <button
                type="button"
                onClick={() => setAll((v) => !v)}
-               className="mt-2 rounded-xl border border-[#3d1f6e] bg-[#241044] px-3 py-1.5 text-sm font-bold text-[#d9c9f5] hover:border-[#8336f0]"
+               className="mt-2 rounded-xl border border-[#3d1f6e] bg-[#241044] px-3 py-1.5 text-sm font-bold text-[#cfc6dd] hover:border-[#8336f0]"
             >
                {all ? 'Show fewer loans' : `Show all ${rows.length} loans`}
             </button>
@@ -176,7 +177,7 @@ function DayCell({ cell }: { cell: RepayCell }) {
       <td className={`h-14 border border-[#2a1453] p-0.5 align-top ${tint} ${cell.today ? 'ring-2 ring-inset ring-[#8336f0]' : ''}`}>
          <span className="sr-only">{cell.name}</span>
          <span className="flex items-center justify-between px-0.5 text-[11px] leading-4" aria-hidden="true">
-            <span className={cell.today ? 'font-black text-white' : 'text-[#a89bb8]'} title={cell.today ? 'Today' : undefined}>
+            <span className={cell.today ? 'font-bold text-white' : 'text-[#a89bb8]'} title={cell.today ? 'Today' : undefined}>
                {cell.n}
             </span>
             {cell.payday ? <span title="Their payday" className="h-2 w-2 rounded-full bg-[#f5c542]" /> : null}
@@ -187,7 +188,7 @@ function DayCell({ cell }: { cell: RepayCell }) {
                   <li
                      key={e.key}
                      title={e.detail}
-                     className={`rounded border text-center text-[10px] font-black leading-[13px] tracking-tight ${MARK[e.mark]}`}
+                     className={`rounded border text-center text-[10px] font-bold leading-[13px] tracking-tight ${MARK[e.mark]}`}
                   >
                      <span aria-hidden="true">{e.label}</span>
                      <span className="sr-only">{e.detail}</span>
@@ -202,7 +203,7 @@ function DayCell({ cell }: { cell: RepayCell }) {
 function Month({ month }: { month: RepayMonth }) {
    return (
       <table className="w-full min-w-0 table-fixed border-collapse self-start">
-         <caption className="pb-1 text-left text-sm font-black text-white">{month.title}</caption>
+         <caption className="pb-1 text-left text-sm font-bold text-white">{month.title}</caption>
          <thead>
             <tr>
                {WEEKDAYS.map((d) => (
@@ -227,7 +228,7 @@ function Legend({ marks, pastDue, payday }: { marks: Set<RepayMark>; pastDue: bo
    const chip = (mark: RepayMark, label: string, text: string) =>
       marks.has(mark) ? (
          <span key={mark} className="inline-flex items-center gap-1.5">
-            <span className={`rounded border px-1 text-[10px] font-black leading-[13px] ${MARK[mark]}`}>{label}</span>
+            <span className={`rounded border px-1 text-[10px] font-bold leading-[13px] ${MARK[mark]}`}>{label}</span>
             {text}
          </span>
       ) : null;
@@ -265,11 +266,11 @@ function Calendar({ rows, paydayDays, now, wide }: { rows: RepayRow[]; paydayDay
    const shown = months.map((m) => repayMonth(cal, m));
    if (!shown.length) return null;
    const button =
-      'rounded-xl border border-[#3d1f6e] bg-[#241044] px-3 py-1.5 text-sm font-bold text-[#d9c9f5] hover:border-[#8336f0] disabled:opacity-40';
+      'rounded-xl border border-[#3d1f6e] bg-[#241044] px-3 py-1.5 text-sm font-bold text-[#cfc6dd] hover:border-[#8336f0] disabled:opacity-40';
    return (
       <div className="mt-5">
          <div className="mb-2 flex items-center justify-between gap-3">
-            <h3 className="text-sm font-black text-white">Day by day</h3>
+            <h3 className="text-sm font-bold text-white">Day by day</h3>
             <div className="flex gap-2">
                <button
                   type="button"
@@ -278,7 +279,7 @@ function Calendar({ rows, paydayDays, now, wide }: { rows: RepayRow[]; paydayDay
                   onClick={() => setStart(addMonths(months[0], -1))}
                   className={button}
                >
-                  ←
+                  <ChevronLeft aria-hidden="true" className="mx-auto size-4" />
                </button>
                <button
                   type="button"
@@ -287,7 +288,7 @@ function Calendar({ rows, paydayDays, now, wide }: { rows: RepayRow[]; paydayDay
                   onClick={() => setStart(addMonths(months[0], 1))}
                   className={button}
                >
-                  →
+                  <ChevronRight aria-hidden="true" className="mx-auto size-4" />
                </button>
             </div>
          </div>
@@ -320,8 +321,8 @@ export default function RepaymentCalendar({ loans, paydayDays, now }: { loans: R
       return () => seen.disconnect();
    }, []);
    return (
-      <section ref={box} className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5">
-         <h2 className="mb-2 text-lg font-black text-white">📅 How they repay</h2>
+      <section ref={box} className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5">
+         <h2 className="mb-2 text-lg font-bold text-white">How they repay</h2>
          <p className={rows.length ? 'text-base font-bold text-white' : 'text-sm text-[#a89bb8]'}>{repaySummary(rows, today)}</p>
          {rows.length ? (
             <>

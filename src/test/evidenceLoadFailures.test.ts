@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { loadEvidence } from '@/app/admin/user/evidenceApi';
 import EvidenceSection from '@/app/admin/user/EvidenceSection';
-import ProofOfIncomeSection from '@/app/admin/user/proofOfIncome/ProofOfIncomeSection';
+import FilesSection from '@/app/admin/user/files/FilesSection';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
 
 const USER = '00000000-0000-4000-8000-000000000002';
@@ -125,15 +125,17 @@ describe('Evidence section, income documents not loaded', () => {
    });
 });
 
-describe('Messenger pictures', () => {
-   it('a failed read says so; an empty one does not', async () => {
+describe('Files they sent', () => {
+   it('a place that could not be read is named; an empty one is not', async () => {
       reply.messenger = { data: null, error: { message: 'function error' } };
-      act(() => root.render(h(ProofOfIncomeSection, { key: 'a', userId: USER, dossier: dossier(null) })));
+      act(() => root.render(h(FilesSection, { key: 'a', userId: USER })));
       await settle();
-      expect(host.textContent).toContain('Could not load their Messenger pictures.');
+      expect(host.textContent).toContain('Could not load: Messenger files.');
+      expect(host.textContent).not.toContain('Nothing sent yet');
       reply.messenger = { data: { files: [] }, error: null };
-      act(() => root.render(h(ProofOfIncomeSection, { key: 'b', userId: USER, dossier: dossier(null) })));
+      act(() => root.render(h(FilesSection, { key: 'b', userId: USER })));
       await settle();
       expect(host.textContent).not.toContain('Could not load');
+      expect(host.textContent).toContain('Nothing sent yet');
    });
 });
