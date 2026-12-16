@@ -226,6 +226,8 @@ export interface ProofAsk {
    state: 'open' | 'submitted';
    /** What we asked for. */
    labels: string[];
+   /** ... but nothing new from them: our system asked for one more paper by itself. */
+   ours?: boolean;
    /** What our system finds of those papers (an older database sends none). Its view, not a fact: one upload can hold several. */
    team_view?: { missing?: string[]; in?: string[]; unsure?: string[] } | null;
    asked_by: string | null;

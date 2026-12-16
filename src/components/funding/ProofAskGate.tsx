@@ -59,7 +59,7 @@ export default function ProofAskGate({ ask, name, userId }: { ask: ReturnType<ty
       );
    }
 
-   // Something came in: what our system finds of the papers. Its view, never a fact: one upload can hold several.
+   // Something came in (or our system asked for one more paper by itself): what it finds of the papers. Its view, never a fact: one upload can hold several.
    const seen = state.state === 'open' && state.elsewhere ? state.team_view : null;
    const missing = seen?.missing ?? [];
    const have = seen?.in ?? [];
@@ -107,11 +107,16 @@ export default function ProofAskGate({ ask, name, userId }: { ask: ReturnType<ty
       <div className="space-y-md-2">
          <div className="rounded-[16px] bg-[#fff1f1] px-md-3 py-2.5 text-md-b3 text-[#b42318]" role="alert">
             <p className="text-md-b1 font-semibold">
-               ⛔ {state.elsewhere ? `${name} sent something. Please check it first.` : `${name} has not sent the info we asked for`}
+               ⛔{' '}
+               {!state.elsewhere
+                  ? `${name} has not sent the info we asked for`
+                  : state.ours
+                    ? `Our system asked ${name} for one more paper by itself. Nothing new came in yet.`
+                    : `${name} sent something. Please check it first.`}
             </p>
             {seen ? null : list}
             {missing.length ? (
-               <p className="mt-1">Our system can’t find: {missing.join(', ')}. One upload can hold several papers, so please check.</p>
+               <p className="mt-1">Our system can’t find: {missing.join(', ')}.{state.ours ? '' : ' One upload can hold several papers, so please check.'}</p>
             ) : null}
             {have.length ? <p className="mt-1">In, or waiting for you to check: {have.join(', ')}</p> : null}
             {unsure.length ? <p className="mt-1">Our system can’t tell if this came, please look: {unsure.join(', ')}</p> : null}
@@ -120,9 +125,9 @@ export default function ProofAskGate({ ask, name, userId }: { ask: ReturnType<ty
             </p>
             {state.elsewhere ? (
                <p className="mt-1 font-semibold">
-                  They sent something on the website or in Messenger.{' '}
+                  {state.ours ? '' : 'Something came in since we asked. '}
                   <a href="/admin/proof-requests" target="_blank" rel="noreferrer" className="underline">
-                     Check if it is what we asked for
+                     {state.ours ? 'See what we asked for' : 'Check if it is what we asked for'}
                   </a>
                </p>
             ) : null}

@@ -53,6 +53,7 @@ select 'to borrowers, ' || action || ': ' || string_agg(db || ' ' || n, ', ' ord
 select distinct on (p.s) 'asked more often than in old: ' || p.name || ' (' || x.o || ' -> ' || x.n || ')' from (
   select s, run, count(*) filter (where db = 'new') as n, count(*) filter (where db = 'old') as o from sim.log where action = 'ask' group by 1, 2) x join sim.people p using (s) where x.n > x.o order by p.s;
 select 'on purpose, ' || why || ': ' || count(*) || ' messages or removals, ' || count(distinct s) || ' situations' from diff where why is not null group by why order by why;
+select '  ' || left(why, 1) || ') ' || p.name || ': ' || string_agg(distinct d.action || coalesce(' ' || nullif(d.loan, 'A'), ''), ', ') from diff d join sim.people p using (s) where why is not null group by why, p.s, p.name order by why, p.s;
 select 'not removed any more, ' || why || ': ' || count(distinct (s, loan)) from (
   select o.s, o.loan, coalesce('after ' || (select string_agg(distinct e.what, '+' order by e.what) from sim.events e where e.s = o.s and e.at * 4 <= o.step
     and e.what in ('paper', 'doc', 'web', 'chat', 'stmt', 'pdf', 'card', 'send', 'approve', 'ask_again', 'decline', 'landing', 'hold', 'lift', 'happened', 'fund_anyway', 'read', 'loan') and not (e.what = 'loan' and e.a = 'A')), 'NOTHING') as why

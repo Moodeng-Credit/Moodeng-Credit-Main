@@ -13,15 +13,15 @@ import { sendTelegramMessage } from './telegram.ts';
 //   last_call       the last reminder before the request is removed
 //   remove          the request was removed; the link still works, send it and ask again
 //   remind_funded   they were funded anyway: one reminder to still send it
-//   elsewhere       something came in, on any way in: only the team is told, once a day, with what our system finds of the
-//                   papers (`team_view`). The borrower hears nothing and nothing is removed until a person says no.
+//   elsewhere       something came in, on any way in, or our system asked for one more paper by itself (`ours`): only the team
+//                   is told, once a day, with what our system finds of the papers (`team_view`). The borrower hears nothing and nothing is removed until a person says no.
 // Rides on kyc-cross-check: {"proof_guard": true} (every 15 min), {"proof_guard": true, "dry": true} (shows what it
 // would do, sends and changes nothing), {"proof_fund_anyway": id} (the team's post when someone funds without it).
 
 const ADMIN_URL = 'https://moodeng.app/admin/proof-requests';
 const BUTTON = 'Send my info';
 
-/** 'elsewhere' (something came in, but not on the link) and 'review_due' (sent, not reviewed) are for the team only. */
+/** 'elsewhere' (something came in, or our system asked for more by itself) and 'review_due' (sent, not reviewed) are for the team only. */
 export type GuardAction = 'remind' | 'last_call' | 'remove' | 'remind_funded' | 'elsewhere' | 'review_due';
 export type GuardItem = {
    action: GuardAction;
@@ -39,6 +39,8 @@ export type GuardItem = {
    /** 'elsewhere': what our system finds of the papers we asked for (20261216170000; an older database sends none). Its
     *  view only: one upload can hold several papers, so it is never told as a fact, and never to the borrower. */
    team_view?: { missing?: Array<string | null> | null; in?: Array<string | null> | null; unsure?: Array<string | null> | null } | null;
+   /** 'elsewhere' without anything new from them: our system asked for one more paper by itself. */
+   ours?: boolean | null;
 };
 
 const money = (n: unknown) => `$${Number(n ?? 0).toFixed(2).replace(/\.00$/, '')}`;
@@ -91,7 +93,9 @@ export const teamText = (item: GuardItem, who: string, sent: string[], now = Dat
       last_call: `⏳ LAST REMINDER: ${who} still has not sent their info (${owed} request).`,
       remove: `🗑 Removed ${who}'s ${owed} request: they never sent their info.`,
       remind_funded: `📎 ${who} was funded (${owed}) but still has NOT sent their info.`,
-      elsewhere: `📥 ${who} sent something, but not on their proof link. Please check if it's what we asked for.`,
+      elsewhere: item.ours
+         ? `📎 Our system asked ${who} for one more paper by itself. Nothing new came in since.`
+         : `📥 ${who} sent something. Please check if it's what we asked for.`,
       review_due: `👀 ${who} sent the info we asked for. Nobody has reviewed it yet.`
    }[item.action];
    const removedBy = item.remove_at ? `Removed on its own on ${clock(item.remove_at, 'Asia/Bangkok')} (Bangkok) if nothing comes.` : '';
@@ -101,7 +105,9 @@ export const teamText = (item: GuardItem, who: string, sent: string[], now = Dat
       remove: 'Their link still works: they can send it and ask again.',
       remind_funded: '',
       // Never an invitation to a blind OK: what to look for comes before the button.
-      elsewhere: `Their ${owed} request stays off the board. No reminder goes out and nothing is removed until someone has looked. Open what they sent and look for each thing above first. All there: ✅ We have what we need. Something missing: ↩️ Ask again.`,
+      elsewhere: item.ours
+         ? `Their ${owed} request stays off the board. No reminder goes out and nothing is removed until someone decides: ✅ We have what we need, or ↩️ Ask again (that starts the usual reminders).`
+         : `Their ${owed} request stays off the board. No reminder goes out and nothing is removed until someone has looked. Open what they sent and look for each thing above first. All there: ✅ We have what we need. Something missing: ↩️ Ask again.`,
       review_due: `Their ${owed} request stays off the board until you tap ✅ Looks good or ↩️ Ask again.`
    }[item.action];
    // "Sent" is all we know: Facebook can still drop a Messenger message without telling us.
@@ -110,7 +116,7 @@ export const teamText = (item: GuardItem, who: string, sent: string[], now = Dat
    const have = words(item.team_view?.in);
    const unsure = words(item.team_view?.unsure);
    const seen = [
-      missing.length ? `Our system can't find: ${missing.join(' · ')}. One upload can hold several papers, so please check.` : '',
+      missing.length ? `Our system can't find: ${missing.join(' · ')}.${item.ours ? '' : ' One upload can hold several papers, so please check.'}` : '',
       have.length ? `In, or waiting for you to check: ${have.join(' · ')}` : '',
       unsure.length ? `Our system can't tell if this came, please look: ${unsure.join(' · ')}` : ''
    ].filter(Boolean);

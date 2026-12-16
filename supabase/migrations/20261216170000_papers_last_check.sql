@@ -96,7 +96,8 @@ revoke all on function app_private.papers_reasons(uuid) from public, anon, authe
 --     (Not that: a paper asked because they made one more request, or a bill they never sent any photo of, asked because they
 --     changed what the loan is for or tapped "A bill that can't wait".)
 -- "I'm paid in cash" is an answer, not a paper: it has its own way to the team.
-create or replace function app_private.proof_came_in(p_link uuid, p_loan uuid)
+-- p_sent: only what came from them or from a person, for the words the team reads.
+create or replace function app_private.proof_came_in(p_link uuid, p_loan uuid, p_sent boolean default false)
 returns boolean
 language sql
 stable
@@ -123,14 +124,14 @@ as $$
                        or (d.decision = 'approved' and d.decided_at > since.at and coalesce(d.decided_by, 'auto') not like 'auto%')
                        or (d.created_at > k.no_at - interval '14 days'
                            and (d.analyzed_at > k.no_at or (d.decision is null and (d.status <> 'done' or d.verdict = 'needs_review'))))))
-       or exists (select 1 from jsonb_array_elements(case when jsonb_typeof(k.items) = 'array' then k.items else '[]'::jsonb end) i
+       or not p_sent and exists (select 1 from jsonb_array_elements(case when jsonb_typeof(k.items) = 'array' then k.items else '[]'::jsonb end) i
                   where (i->>'added_at')::timestamptz > greatest(k.held_at, k.no_at)
                     and not exists (select 1 from public.loans x where x.borrower_user_id = k.user_id and x.on_hold_since = (i->>'added_at')::timestamptz)
                     and not (i->>'id' = 'papers_bill' and k.papers @> '[{"id": "papers_bill", "state": "missing"}]'
                              and not exists (select 1 from public.evidence_card_attempts e where e.user_id = k.user_id and e.card = 'bill' and e.created_at > now() - interval '30 days')))
-       or (k.no_at is null and k.held_at > k.loan_at and k.items @> '[{"id": "papers_pay_lands"}]' and k.items->1 is null));
+       or (not p_sent and k.no_at is null and k.held_at > k.loan_at and k.items @> '[{"id": "papers_pay_lands"}]' and k.items->1 is null));
 $$;
-revoke all on function app_private.proof_came_in(uuid, uuid) from public, anon, authenticated;
+revoke all on function app_private.proof_came_in(uuid, uuid, boolean) from public, anon, authenticated;
 
 -- (1) For the team only: what our system finds of the papers on a link, as labels. {missing, in (or waiting for a person),
 -- unsure (the papers rule knows nothing about it)}. Null: the papers rule is off, a pass, or an error. Decides nothing.
@@ -226,7 +227,8 @@ begin
        E'l.lender_user_id is null and l.funded_at is null\n            and l.on_hold_reason = ''awaiting_proof''\n          returning'),
       (21, 'public.proof_guard_sweep(boolean, timestamptz)',
        E'      ''items'', pr.items, ''asked_by''',
-       E'      ''items'', pr.items, ''team_view'', case when r.action = ''elsewhere'' then app_private.proof_team_view(r.user_id, pr.items) end, ''asked_by'''),
+       E'      ''items'', pr.items, ''team_view'', case when r.action = ''elsewhere'' then app_private.proof_team_view(r.user_id, pr.items) end,\n'
+       || E'      ''ours'', r.action = ''elsewhere'' and not app_private.proof_came_in(r.proof_id, r.loan_id, true), ''asked_by'''),
       (22, 'public.proof_guard_sweep(boolean, timestamptz)',
        E'  return jsonb_build_object(''on'', true, ''items'', out, ''too_many''',
        E'  if blocked and not p_dry then\n'
@@ -246,7 +248,8 @@ begin
       (33, 'public.proof_ask_for_loan(uuid)',
        E'    ''elsewhere'', pr.status = ''open'' and app_private.proof_sent_elsewhere(pr.user_id, coalesce(pr.sent_at, pr.created_at)),\n',
        E'    ''elsewhere'', pr.status = ''open'' and app_private.proof_came_in(pr.id, p_loan),\n'
-       || E'    ''team_view'', case when pr.status = ''open'' then app_private.proof_team_view(pr.user_id, pr.items) end,\n'),
+       || E'    ''team_view'', case when pr.status = ''open'' then app_private.proof_team_view(pr.user_id, pr.items) end,\n'
+       || E'    ''ours'', pr.status = ''open'' and app_private.proof_came_in(pr.id, p_loan) and not app_private.proof_came_in(pr.id, p_loan, true),\n'),
 
       -- (7) "Fund anyway" again on the same link: the loan before it stays free
       (40, 'public.fund_without_proof(uuid, text)',

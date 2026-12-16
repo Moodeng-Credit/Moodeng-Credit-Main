@@ -236,6 +236,9 @@ select pg_temp.paper(1, 'papers_payslips', 'payslip', '11 hours', '{"metrics":{"
 select pg_temp.ask_loan(1, 130, 'food', '10 hours') as h \gset
 insert into public.pay_landings (user_id, status, payday) values (pg_temp.u(1), 'not_landed', (now() at time zone 'Asia/Manila')::date - 5);
 select pg_temp.check('1c on the board, the payday read later: asked once, parked', :'h' = 'free' and pg_temp.held(130) = 'awaiting_proof' and pg_temp.items(1) = 'papers_pay_lands' and pg_temp.msgs() = 1, pg_temp.held(130));
+select public.proof_guard_sweep(true, now())->'items'->0 as i \gset
+select pg_temp.as_user(9);
+select pg_temp.check('1c ...and the team is not told that they sent something', (:'i'::jsonb->>'ours')::boolean and (public.proof_ask_for_loan(pg_temp.u(130))->>'ours')::boolean, :'i');
 update public.proof_requests set sent_at = now() + interval '1 second';
 select pg_temp.steps(40) as s \gset
 select pg_temp.check('1c ...the team hears, no reminder, no removal', :'s' = 'elsewhere@0 elsewhere@24' and pg_temp.held(130) = 'awaiting_proof' and pg_temp.msgs() = 1, :'s');
@@ -320,6 +323,7 @@ select pg_temp.check('1e the note: what our system cannot find, apart from what 
   and jsonb_array_length(:'i'::jsonb->'items') = 2, :'i');
 select pg_temp.as_user(9);
 select public.proof_ask_for_loan(pg_temp.u(150)) as pop \gset
+select pg_temp.check('1e ...they did send something', :'i'::jsonb->>'ours' = 'false' and :'pop'::jsonb->>'ours' = 'false');
 select pg_temp.check('1e the Fund popup: the same, and no removal date', :'pop'::jsonb->'team_view' = :'i'::jsonb->'team_view' and (:'pop'::jsonb->>'elsewhere')::boolean and :'pop'::jsonb->>'remove_at' is null
   and jsonb_array_length(:'pop'::jsonb->'labels') = 2, :'pop');
 select pg_temp.reset();
