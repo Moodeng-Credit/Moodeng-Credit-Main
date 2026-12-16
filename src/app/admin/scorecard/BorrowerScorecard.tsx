@@ -6,6 +6,8 @@ import { buildEmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import { EmmaChecklistBlock } from '@/app/admin/scorecard/EmmaChecklistBlock';
 import { EvidenceCardBody } from '@/app/admin/scorecard/EvidenceCard';
 import { readMoneyAnswers } from '@/app/admin/scorecard/moneyAsks';
+import { NotAddingUpBlock } from '@/app/admin/scorecard/NotAddingUpBlock';
+import { doubtInput, videoInput } from '@/app/admin/scorecard/notAddingUpInput';
 import type { TeamPaperNote } from '@/app/admin/scorecard/paperNotes';
 import { PapersPassBlock } from '@/app/admin/scorecard/PapersPassBlock';
 import { buildScorecard, withMetrics } from '@/app/admin/scorecard/scorecardModel';
@@ -26,6 +28,9 @@ import type { JobStartBand } from '@/lib/evidence/claims';
 import type { WhoAnswer } from '@/lib/moneyGoes/whoIsThis';
 import { isVagueReason } from '@/lib/sickReason';
 import { getLoanSickInfo } from '@/lib/sickReasonApi';
+import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+
+import { type DoubtInput, notAddingUp } from '../../../../supabase/functions/_shared/notAddingUp';
 
 // What the team has on a borrower (call sheet, top left; Admin → Users → a person): the evidence card, then Emma's list
 // of answers. Team only. It also works out the 11 numbers the Users tab sorts by (scorecardModel.ts) and saves them, but
@@ -138,6 +143,22 @@ export default function BorrowerScorecard({
       };
    }, [userId]);
 
+   // Their surprise video answers, for "What doesn't add up" only: null = not loaded, and the box says so.
+   const [video, setVideo] = useState<{ userId: string; answers: DoubtInput['video'] } | null>(null);
+   useEffect(() => {
+      let live = true;
+      void settle(
+         Promise.resolve(getSupabaseBrowserClient().rpc('admin_video_answers' as never, { p_user_id: userId } as never)).then(
+            ({ data, error }: { data: unknown; error: unknown }) => (error ? null : videoInput(data))
+         )
+      ).then((answers) => {
+         if (live) setVideo({ userId, answers });
+      });
+      return () => {
+         live = false;
+      };
+   }, [userId]);
+
    // "Emergency" alone does not say it is for a bill; what they tapped on "What happened?" does. Optional, as above.
    const newest = loaded?.dossier?.loans?.find((l) => l.reason?.trim());
    const vagueLoan = loaded?.userId === userId && newest && isVagueReason(newest.reason ?? '') ? newest.id : null;
@@ -194,6 +215,17 @@ export default function BorrowerScorecard({
       }
    }, [loaded, card, jobTimeOverride, whatHappened, userId]);
 
+   // What they said against their own papers, on top. Waits for the video answers, so no line jumps in late; built on its
+   // own, so a surprise in it never hides the card.
+   const doubts = useMemo(() => {
+      if (!loaded || !papersAreTheirs(loaded, userId) || video?.userId !== userId) return null;
+      try {
+         return notAddingUp(doubtInput(loaded, video.answers, paperNotes, Date.now()));
+      } catch {
+         return null;
+      }
+   }, [loaded, video, paperNotes, userId]);
+
    const landed = useMemo(() => landedPays((loaded?.docs ?? []) as Parameters<typeof landedPays>[0]), [loaded]);
 
    // Save the numbers once they have been still for SAVE_DELAY_MS. Never for another person's reads, a failed read
@@ -214,6 +246,7 @@ export default function BorrowerScorecard({
 
    return (
       <section className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5 text-white" data-testid="borrower-scorecard" ref={ref}>
+         {doubts ? <NotAddingUpBlock doubts={doubts} narrow={narrow} /> : null}
          {!card ? (
             <>
                <p className="text-lg font-bold">What is covered</p>

@@ -11,6 +11,7 @@ import { composeAdminMessage } from '../_shared/repeatAutoEligible.ts';
 import { statementForRequest } from '../_shared/statementTeam.ts'; // HOOK: statement step
 import { readSwitches, rememberRequestCard, repeatRequestLines, whyNowFollowUp } from '../_shared/repeatAutoEligibleLoad.ts';
 import { postDiscord } from '../_shared/discord.ts';
+import { loadDoubtLines } from '../_shared/notAddingUpLoad.ts';
 import { loadPaydayGap } from '../_shared/paydayGap.ts';
 import { loadPayRouteLines } from '../_shared/payRouteLine.ts';
 import { tier1RequestNote } from '../_shared/incomeLadder.ts';
@@ -283,7 +284,13 @@ serve(async (req) => {
       );
       // 💰 "How do you get paid?": what they said and what their history shows (team copy only). Nothing until they answer.
       const payLines = await loadPayRouteLines(supabase, loan.borrower_user_id);
-      const adminMessage = composeAdminMessage(linksNote + tier1RequestNote(tierInfo) + softCapNote, income?.line, [...homeLines, ...payLines, ...autoLines, ...(statement.line ? [statement.line] : [])], message);
+      const teamCopy = (extra: string[]) =>
+         composeAdminMessage(linksNote + tier1RequestNote(tierInfo) + softCapNote, income?.line, [...homeLines, ...payLines, ...autoLines, ...(statement.line ? [statement.line] : []), ...extra], message);
+      // 🔎 What they said against their own papers: the same lines as the box on their profile (notAddingUp.ts). Left out
+      // when the post would get too long for Telegram (4,096): the request itself must always go out.
+      const doubts = await loadDoubtLines(supabase, loan.borrower_user_id);
+      const doubtsFit = doubts.length > 0 && teamCopy(doubts).length <= 3900;
+      const adminMessage = teamCopy(doubtsFit ? doubts : []);
 
       if (dryRun) {
          return new Response(JSON.stringify({ message, adminMessage, loanUrl }), {
@@ -298,7 +305,10 @@ serve(async (req) => {
       const adminChatId = await getSetting(supabase, 'kyc_alert_chat_id');
       if (adminChatId) {
          const sent = await sendTelegramMessage(adminChatId, adminMessage, {
-            inlineKeyboard: [[{ text: 'View request', url: loanUrl }, ...(income?.doc ? [{ text: '📄 Income proof', url: INCOME_DOCS_URL }] : [])]]
+            inlineKeyboard: [
+               [{ text: 'View request', url: loanUrl }, ...(income?.doc ? [{ text: '📄 Income proof', url: INCOME_DOCS_URL }] : [])],
+               ...(doubts.length && loan.borrower_user_id ? [[{ text: '🔎 See the papers on their profile', url: adminUserUrl(loan.borrower_user_id, borrower?.username) }]] : [])
+            ]
          }).catch((err) => console.error('loan-request admin Telegram failed:', err instanceof Error ? err.message : err));
          // Why-now on: keep the card's id so the answer can be posted as a reply under it.
          if (switches?.whyNow && sent) await rememberRequestCard(supabase, loan.id, adminChatId, sent);

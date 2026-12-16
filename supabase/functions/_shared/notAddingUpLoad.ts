@@ -1,0 +1,132 @@
+// The "What doesn't add up" lines for the team's post about a loan request: the same comparison as the box on the profile
+// (notAddingUp.ts), read here with the service role. Kept apart so the page never pulls in a server import.
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+import { type DoubtInput, doubtPostLines, notAddingUp } from './notAddingUp.ts';
+
+type Svc = Pick<SupabaseClient, 'from'>;
+type Json = Record<string, unknown>;
+const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+
+/** A read that failed is null ("not loaded"), never an empty list. */
+const rows = async (what: string, q: PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<Json[] | null> => {
+   try {
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      return (Array.isArray(data) ? data : data ? [data] : []) as Json[];
+   } catch (err) {
+      console.error('not adding up:', what, err instanceof Error ? err.message : err);
+      return null;
+   }
+};
+
+export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now()): Promise<DoubtInput> {
+   const [kyc, evidence, docs, scans, form, pre, user, calls, ai, sets, notes] = await Promise.all([
+      rows(
+         'id name',
+         svc
+            .from('kyc_identities')
+            .select('full_name')
+            .eq('user_id', userId)
+            .eq('session_status', 'Approved')
+            .not('full_name', 'is', null)
+            .order('session_created_at', { ascending: false })
+            .limit(1)
+      ),
+      rows('evidence', svc.from('borrower_evidence').select('key, value').eq('user_id', userId).eq('key', 'bills:bill').limit(1)),
+      rows(
+         'papers',
+         svc
+            .from('income_documents')
+            .select('doc_type, created_at, decision, files, extracted')
+            .eq('user_id', userId)
+            .order('created_at', { ascending: false })
+            .limit(12)
+      ),
+      rows(
+         'reads',
+         svc
+            .from('document_scans')
+            .select('doc_type, created_at, origin, paths, facts')
+            .eq('user_id', userId)
+            .eq('doc_type', 'payslip')
+            .order('created_at', { ascending: false })
+            .limit(20)
+      ),
+      rows(
+         'loan form',
+         svc.from('loan_checkins').select('answers, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(1)
+      ),
+      rows(
+         'sign-up',
+         svc.from('pre_screenings').select('intake, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(1)
+      ),
+      rows('your pay', svc.from('users').select('pay_answers').eq('id', userId).limit(1)),
+      rows(
+         'calls',
+         svc
+            .from('call_screenings')
+            .select('call_starts_at, created_at, answers, notes')
+            .eq('user_id', userId)
+            .order('created_at', { ascending: false })
+            .limit(3)
+      ),
+      rows('job quote', svc.from('borrower_ai_reads').select('job_time_quote, job_time_from').eq('user_id', userId).limit(1)),
+      rows(
+         'video',
+         svc.from('video_question_sets').select('id, decision').eq('user_id', userId).order('created_at', { ascending: false }).limit(1)
+      ),
+      rows(
+         'bill note',
+         svc
+            .from('paper_notes')
+            .select('note, updated_at')
+            .eq('user_id', userId)
+            .eq('paper', 'papers_bill')
+            .order('updated_at', { ascending: false })
+            .limit(1)
+      )
+   ]);
+   const set = sets?.[0];
+   const answers = set
+      ? await rows('video answers', svc.from('video_answers').select('n, kind, paper, path, read').eq('set_id', set.id).order('n'))
+      : [];
+   const signUp = pre?.[0];
+   return {
+      now,
+      idName: str(kyc?.[0]?.full_name),
+      evidence: evidence as DoubtInput['evidence'],
+      docs: docs as DoubtInput['docs'],
+      scans: scans as DoubtInput['scans'],
+      loanForm: form === null ? null : form[0] ? { at: str(form[0].created_at), answers: form[0].answers } : undefined,
+      signUp:
+         pre === null
+            ? null
+            : signUp && Object.keys(obj(signUp.intake)).length
+              ? { at: str(signUp.created_at), answers: signUp.intake }
+              : undefined,
+      payAnswers: user?.[0]?.pay_answers,
+      calls: calls as DoubtInput['calls'],
+      jobQuote: ai?.[0] ? { quote: str(ai[0].job_time_quote), from: str(ai[0].job_time_from) } : null,
+      prescreenAt: str(signUp?.created_at),
+      video:
+         sets === null || answers === null
+            ? null
+            : set
+              ? { decision: str(set.decision), answers: answers as unknown as NonNullable<DoubtInput['video']>['answers'] }
+              : undefined,
+      billNote: str(notes?.[0]?.note)
+   };
+}
+
+/** The lines for the post; none when nothing was found or on any failure: the request's post must always go out. */
+export const loadDoubtLines = async (svc: Svc, userId: string | null | undefined): Promise<string[]> => {
+   if (!userId) return [];
+   try {
+      return doubtPostLines(notAddingUp(await loadDoubtInput(svc, userId)));
+   } catch (err) {
+      console.error('not adding up: no lines', err instanceof Error ? err.message : err);
+      return [];
+   }
+};
