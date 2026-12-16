@@ -154,7 +154,7 @@ const callNote = (input: DoubtInput, fits: (sentence: string) => boolean): strin
    const part = found
       .split(/[,;]\s+(?:(?:while|and|but)\s+)?/)
       .map((x) => x.trim())
-      .find(fits);
+      .find((x) => x.length >= 30 && fits(x));
    return `the call note (${last.day}) says ${quoted(part ?? found, 150)}`;
 };
 const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);

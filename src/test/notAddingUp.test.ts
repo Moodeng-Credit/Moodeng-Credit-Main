@@ -163,6 +163,12 @@ describe('the payslip', () => {
          'says “Rent of 1K is deducted from the salary by the company”.'
       );
    });
+   it('keeps the whole sentence when the part alone would not say what it is about', () => {
+      const calls = [{ created_at: '2026-11-30T13:00:00Z', notes: 'Rents for 1K a month, deducted from the salary.' }];
+      expect(notAddingUp({ ...base, calls, scans: [slip([['Other Company Liability', 1531]])] }).lines[0].text).toContain(
+         'says “Rents for 1K a month, deducted from the salary”.'
+      );
+   });
    it('a printed total that leaves the tax out does not make the lines untrusted', () => {
       const scans = [
          slip(

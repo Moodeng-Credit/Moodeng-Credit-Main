@@ -1,10 +1,9 @@
 // The "What doesn't add up" lines for the team's post about a loan request: the same comparison as the box on the profile
 // (notAddingUp.ts), read here with the service role. Kept apart so the page never pulls in a server import.
-import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
-
 import { type DoubtInput, doubtPostLines, notAddingUp } from './notAddingUp.ts';
 
-type Svc = Pick<SupabaseClient, 'from'>;
+// deno-lint-ignore no-explicit-any
+type Svc = any;
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
