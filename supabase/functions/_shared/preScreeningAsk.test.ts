@@ -26,9 +26,10 @@ import {
    teamDaytime,
    toAnswerRead,
    toRedFlags,
+   unheardIntroFlag,
    waitingOnThem
 } from './preScreeningAsk.ts';
-import { autoGoodForTests, preScreeningSweep } from './preScreeningAsk.ts';
+import { autoGoodForTests, preScreeningSweep, redFlagsForTests, rowFieldsForTests } from './preScreeningAsk.ts';
 
 const ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 
@@ -342,4 +343,29 @@ Deno.test('sweep: the 6-hour follow-up nudge skips someone who got a "no papers"
    };
    const res = await preScreeningSweep(svc as never, { dry: true, now });
    assertEquals(res.nudged, ['Person p2']);
+});
+
+Deno.test('intro typed after "I couldn\'t hear you": a person watches the video before any ✅', () => {
+   const typed = { q: 'intro', text: 'I am a cashier, 30 years old.', video: 'tok/intro-1.mp4' };
+   assertEquals(unheardIntroFlag([{ q: 'purpose', text: 'bills' }, typed]), 'we could not hear their intro video, so they typed it: watch it first');
+   // A recorded intro, a typed one (camera blocked: the selfie covers it), another question, nothing: no flag.
+   assertEquals(unheardIntroFlag([{ ...typed, text: null }]), null);
+   assertEquals(unheardIntroFlag([{ ...typed, video: null }]), null);
+   assertEquals(unheardIntroFlag([{ ...typed, q: 'job_video' }]), null);
+   assertEquals(unheardIntroFlag(null), null);
+});
+
+Deno.test('that flag is really in the red flags the auto ✅ reads (and the row it reads has the answers)', async () => {
+   assertEquals(rowFieldsForTests.split(', ').includes('answers'), true);
+   const base = { id: PS, name: 'Test Person', user_id: null, questions: [], asks: null, grade: { score: 90, flags: [] }, score: 90 };
+   const real = globalThis.fetch;
+   globalThis.fetch = (() => Promise.reject(new Error('offline'))) as typeof fetch;
+   try {
+      const flagsFor = async (answers: unknown) =>
+         (await redFlagsForTests(fakeSvc({}) as never, { ...base, answers } as never)).filter((f) => f.includes('intro video'));
+      assertEquals((await flagsFor([{ q: 'intro', text: 'I am a cashier.', video: 'tok/intro-1.mp4' }])).length, 1);
+      assertEquals((await flagsFor([{ q: 'intro', text: null, video: 'tok/intro-1.mp4' }])).length, 0);
+   } finally {
+      globalThis.fetch = real;
+   }
 });

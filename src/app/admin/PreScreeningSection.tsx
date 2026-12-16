@@ -381,6 +381,11 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                                        <span className="text-[#a89bb8]">Not heard.</span>
                                     )}
                                  </p>
+                                 {answer?.text && answer.video ? (
+                                    <p className="mt-1 text-sm text-[#ffd479]">
+                                       🔇 Our AI could not hear their video, so they typed. Watch it before you decide.
+                                    </p>
+                                 ) : null}
                                  {answer?.first && answer.first !== answer.text ? (
                                     <p className="mt-1 text-sm text-[#cfc6dd]">
                                        ✍️ First try: “{answer.first}” <span className="text-[#a89bb8]">· hint: {answer.coach}</span>

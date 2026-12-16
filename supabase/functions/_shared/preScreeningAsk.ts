@@ -105,6 +105,7 @@ type Row = {
    status: string;
    user_id: string | null;
    questions: Array<{ id: string; text: string }> | null;
+   answers?: unknown;
    asks?: Record<string, unknown> | null;
    grade: {
       summary?: string;
@@ -131,7 +132,7 @@ type Row = {
 };
 
 const ROW_FIELDS =
-   'id, name, status, user_id, questions, asks, grade, score, team_decision, followup_draft, followup_questions, followup_sent_at, followup_card, followup_answers';
+   'id, name, status, user_id, questions, answers, asks, grade, score, team_decision, followup_draft, followup_questions, followup_sent_at, followup_card, followup_answers';
 const ANSWER_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_QUESTIONS = 3;
 const nameOf = (from?: TgUser) =>
@@ -762,11 +763,24 @@ export const toRedFlags = (raw: unknown): string[] => {
       .filter((f): f is string => !!f);
 };
 
+/**
+ * We could not hear the intro twice, so they typed it (George 2026-12-16, the page's "I couldn't hear you"). The grader
+ * reads the typed words and never opens that video, and no selfie was asked: a person watches it before any ✅. Pure.
+ */
+export const unheardIntroFlag = (answers: unknown): string | null => {
+   const a = (Array.isArray(answers) ? answers : []).find((x) => (x as { q?: unknown } | null)?.q === 'intro') as
+      | { text?: string | null; video?: string | null }
+      | undefined;
+   return a?.text?.trim() && a.video ? 'we could not hear their intro video, so they typed it: watch it first' : null;
+};
+
 /** Every red flag on this one. When the AI check fails it says so: that counts as a flag (fail closed). */
 async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): Promise<string[]> {
    // The income_definitions setting (incomeDefinitions.ts), read next to the checks below.
    const definitions = loadIncomeDefinitions(svc);
    const plain = plainRedFlags(row.grade, { questions: row.questions, asks: row.asks });
+   const unheard = unheardIntroFlag(row.answers);
+   if (unheard) plain.push(unheard);
    // Same device / WhatsApp / Facebook / wallet / home internet as a rejected, ghosted or overdue account.
    if (row.user_id) {
       try {
@@ -845,6 +859,8 @@ async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | st
 
 /** For tests only (preScreeningAsk.test.ts): the auto ✅ step with a stand-in client. */
 export const autoGoodForTests = autoGood;
+export const redFlagsForTests = redFlags;
+export const rowFieldsForTests = ROW_FIELDS;
 
 /**
  * Saves the outcome of the automatic check on the row (pre_screenings.auto_check), so we can count later
