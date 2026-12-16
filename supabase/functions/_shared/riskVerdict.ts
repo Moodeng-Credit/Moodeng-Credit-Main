@@ -20,6 +20,7 @@ import {
    loadIncomeDefinitions,
    withTeamScoringIncomeDefinitions
 } from './incomeDefinitions.ts';
+import { countedRiskFacts } from './linkedRead.ts';
 import { withSender } from './notAddingUpLoad.ts';
 import { payLandedOf, saysNotLanded } from './payLanded.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
@@ -614,10 +615,10 @@ const nameWords = async (svc: Svc, userId: string): Promise<string[]> => {
 
 /**
  * The facts without links that say nothing about this person: a different person in their home turned down for sending
- * no papers (linkedAccounts.ts countedRiskFacts). Loaded only when needed: this file stays light for its other readers.
+ * no papers (linkedRead.ts countedRiskFacts).
  */
 export const countedFacts = async (svc: Svc, userId: string, facts: Facts): Promise<Facts> =>
-   arr(facts.linked_bad).length ? (await import('./linkedAccounts.ts')).countedRiskFacts(svc, userId, facts) : facts;
+   arr(facts.linked_bad).length ? await countedRiskFacts(svc, userId, facts) : facts;
 
 /**
  * The payslip's own pay, looked for in all their histories (payLanding.ts), and whether it came in under their own name.
