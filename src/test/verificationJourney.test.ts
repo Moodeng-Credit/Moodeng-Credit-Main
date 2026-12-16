@@ -83,6 +83,13 @@ describe('getJourney — pre-screening path (affiliate link): Facebook → answe
       });
    });
 
+   it('turned down: thanked, and "yet" only when they can ask again', () => {
+      const u = { ...base, walletAddress: WALLET, loanAccessStatus: 'rejected' } as const;
+      const said = (j: unknown) => JSON.stringify(j);
+      expect(said(getJourney(u, true))).toContain("Thank you for applying. We can't offer you a loan.");
+      expect(said(getJourney({ ...u, loanAccessRetryAt: '2027-01-15T00:00:00Z' }, true))).toContain("We can't offer you a loan yet.");
+   });
+
    it('rejected: no pre-screening nudge', () => {
       expect(getJourney({ ...base, hasVerifiedContact: true, loanAccessStatus: 'rejected' }, true, null, false, path()).stage).not.toBe('prescreen');
    });
