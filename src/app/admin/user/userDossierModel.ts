@@ -565,6 +565,17 @@ export function journey(d: Dossier): JourneyStep[] {
    ];
 }
 
+/** When they last borrowed or sent a paper: an AI text written before that is out of date. Pure. */
+export const newestDataAt = (d: {
+   loans: ReadonlyArray<{ created_at: string | null }>;
+   income_docs: ReadonlyArray<{ created_at: string | null }>;
+}): string | null =>
+   [...d.loans, ...d.income_docs]
+      .map((x) => x.created_at)
+      .filter((x): x is string => Boolean(x))
+      .sort((a, b) => Date.parse(a) - Date.parse(b))
+      .at(-1) ?? null;
+
 export const bkkDate = (iso: string | null | undefined) =>
    iso ? new Date(iso).toLocaleDateString('en-US', { timeZone: 'Asia/Bangkok', month: 'short', day: 'numeric', year: 'numeric' }) : '—';
 

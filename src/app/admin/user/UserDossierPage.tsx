@@ -84,6 +84,7 @@ import {
    type LoanOutcome,
    loanOutcome,
    loanStats,
+   newestDataAt,
    photoEstimateText,
    quickAdminLine,
    REPAY_SOURCE_ADMIN_LABEL,
@@ -1482,11 +1483,7 @@ function DossierBody({ userId }: { userId: string }) {
                <InterviewVideosBlock userId={userId} />
                <VideoAnswersBlock userId={userId} />
                <TruthFunnel dossier={d} userId={userId} />
-               <CallBriefCard
-                  userId={userId}
-                  auto={false}
-                  newestDataAt={[...d.loans.map((l) => l.created_at), ...d.income_docs.map((i) => i.created_at)].sort().at(-1) ?? null}
-               />
+               <CallBriefCard userId={userId} auto={false} newestDataAt={newestDataAt(d)} />
                <OtherAccountsRow userId={userId} />
                <MoneyHistoryRow userId={userId} />
             </div>
