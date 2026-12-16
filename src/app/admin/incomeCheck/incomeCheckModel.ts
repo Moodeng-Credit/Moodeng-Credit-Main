@@ -347,6 +347,7 @@ const KNOWN_READ_KEYS = new Set([
    'doc_type',
    'monthly_php',
    'period_days',
+   'shown_days',
    'currency',
    'warnings',
    'monthly_in',
@@ -396,7 +397,8 @@ export const readLines = (
       } else if (readable) {
          lines.push(currency && currency.toUpperCase() !== 'PHP' ? `Amount is in ${currency}: not turned into pesos` : 'No monthly figure');
       }
-      if (!half && typeof r.period_days === 'number') lines.push(`Covers ${r.period_days} days`);
+      const covers = num(r.shown_days) ?? num(r.period_days);
+      if (!half && covers != null) lines.push(`Covers ${covers} days`);
       const moneyIn = num(r.monthly_in);
       if (moneyIn != null && moneyIn !== monthly) lines.push(`Money in: ${peso(moneyIn)} a month`);
       if (isObj(r.betting) && num(r.betting.count)) {

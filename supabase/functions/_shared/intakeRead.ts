@@ -21,6 +21,7 @@ import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
 import type { IntakeRead } from './intakeCards.ts';
 import { payMonth } from './payslipMonth.ts';
 import { paydayPayAll } from './paydayPay.ts';
+import { photoGaps, unseenDays } from './photoGaps.ts';
 import { hireDateOf, scanFacts } from './scanFacts.ts';
 import { bankInOf, cutoffLabel, day, longestGapOf, manilaToday, otherCutoff } from './proofGaps.ts';
 import { ageMonths, DEFAULT_LISTS, HISTORY_CHUNK_FILES, HISTORY_MAX_FILES, historyFacts, type Lists, mergeTransactions, toList } from './intakeHistory.ts'; // INTERVIEW hook
@@ -174,15 +175,21 @@ export const toIntakeRead = (
    // Only when the figure IS the money in (no pay line): what is left of it after cleaning.
    const share = history && !(metrics.pay && (metrics.pay.monthly ?? 0) > 0) ? incomeShare(metrics) : 1;
    const net = intakeNetMonthlyPhp(read);
+   const facts = history && doc.transactions.length ? historyFacts(doc, ctx.lists ?? DEFAULT_LISTS, card === 'gcash' ? null : monthly, today) : null;
+   // Days between two photos that no photo shows are not days of history (photoGaps.ts).
+   const from = [base.period_start, facts?.from].filter((d): d is string => Boolean(d)).sort()[0];
+   const to = [base.period_end, facts?.to].filter((d): d is string => Boolean(d)).sort().pop();
+   const unseen = history && from && to ? unseenDays(doc.unseen, from, to) : 0;
    return {
       ...base,
+      ...(unseen > 0 ? { shown_days: Math.max(0, (days(from as string, to as string) ?? 0) - unseen) } : {}),
       monthly_php: monthly,
       // SIGN-UP FULL LIST: the payslip's take-home pay, for "left over" only.
       ...(net != null ? { net_monthly_php: net } : {}),
       ...(share < 1 && monthly != null && monthly > 0 ? { clean_php: Math.round(monthly * share) } : {}),
       ...(history && walletNotable(metrics.wallet) ? { wallet: { ...metrics.wallet, interview: true } } : {}),
       // INTERVIEW hook: largest transfers in, dates covered, betting and lender repayments, all worked out in code.
-      ...(history && doc.transactions.length ? { history: historyFacts(doc, ctx.lists ?? DEFAULT_LISTS, card === 'gcash' ? null : monthly, today) } : {}),
+      ...(facts ? { history: facts } : {}),
       // WHAT'S MISSING (proofGaps.ts): which bank accounts the money came from, and the longest silent stretch.
       ...(history && doc.transactions.length
          ? {
@@ -362,7 +369,11 @@ export async function readIntakeUpload(
             )
          ).filter((o): o is NonNullable<typeof o> => Boolean(o));
          const out = outs.find((o) => o.read.readable) ?? outs[0] ?? null;
-         const doc = out?.doc && outs.length > 1 ? { ...out.doc, transactions: mergeTransactions(outs.flatMap((o) => (o.doc ? [o.doc] : []))) } : (out?.doc ?? null);
+         const docs = outs.flatMap((o) => (o.doc ? [o.doc] : []));
+         // Each chunk counts its pages from 1: the stretches no photo shows are looked for across all of them. Not next
+         // to a PDF, whose own dates are not known apart here.
+         const gaps = docs.length > 1 && !all.some((x) => x.mime === 'application/pdf') ? photoGaps(docs.flatMap((d, i) => d.transactions.map((t) => ({ ...t, page: i * 100 + t.page })))) : [];
+         const doc = out?.doc && outs.length > 1 ? { ...out.doc, unseen: gaps, transactions: mergeTransactions(docs) } : (out?.doc ?? null);
          read = out ? toIntakeRead(card as 'proof' | 'bill' | 'gcash' | 'extra', path, out.read, doc, { lists }) : failed(path, 'failed');
          // A payslip: which cut-offs came, which one is still needed, and the month's pay once both are in.
          if (card === 'proof' && out) read = payslipCard(read, doc);

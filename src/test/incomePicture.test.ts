@@ -226,6 +226,14 @@ describe('no payslip: a payroll line in a short history', () => {
       expect(pic?.missing.map((m) => m.key)).toEqual(['payslip']);
    });
 
+   it('the days between two photos that no photo shows are not history held', () => {
+      const gap = history([], {}, ['2026-11-10', '2026-12-10']);
+      (gap.extracted as Record<string, unknown>).unseen = [{ from: '2026-11-12', to: '2026-12-06' }];
+      const pic = buildIncomePicture({ docs: [gap], scans: [] });
+      expect(pic?.history).toEqual({ days: 6, paper: 'Bank statement' });
+      expect(pic?.missing.map((m) => m.key)).toContain('history_long');
+   });
+
    it('a window from a misread year is not believed', () => {
       const pic = buildIncomePicture({ docs: [history([], {}, ['2025-11-28', '2026-12-02'])], scans: [] });
       expect(pic?.history).toBeNull();

@@ -3,6 +3,7 @@ import { pesos } from '@/lib/evidence/docMeaning';
 import { isPayLine, parseScanFacts, type ScanRow, typeLabel } from '@/lib/evidence/teamView';
 
 import { reconcilePayslip } from '../../../../supabase/functions/_shared/payslipMath';
+import { unseenDays } from '../../../../supabase/functions/_shared/photoGaps';
 
 // The scorecard's income picture (docs/deductions/README.md): what one person's papers say about their pay, read
 // across every paper we hold, not one. A payslip's gross pay split by kind of deduction, the pay seen landing in a
@@ -254,13 +255,14 @@ function bestPayslip(reads: SlipRead[]): { payslip: PayslipPicture | null; unrea
    return { payslip: good[0]?.pic ?? null, unreadable: reads.length > 0 && good.length === 0 };
 }
 
-const daysBetween = (from: string | null, to: string | null): number | null => {
+/** First day to last, without the days between two photos that no photo shows (photoGaps.ts). */
+const daysBetween = (from: string | null, to: string | null, unseen?: unknown): number | null => {
    const a = from ? Date.parse(from) : NaN;
    const b = to ? Date.parse(to) : NaN;
    if (!Number.isFinite(a) || !Number.isFinite(b) || b < a) return null;
-   const days = Math.round((b - a) / 86_400_000) + 1;
+   const days = Math.round((b - a) / 86_400_000) + 1 - unseenDays(unseen, from as string, to as string);
    // A misread year gives a window of a year or more from one screenshot: not believed.
-   return days > 366 ? null : days;
+   return days < 1 || days > 366 ? null : days;
 };
 
 function landingOf(docs: PictureDoc[], scans: ScanRow[], reads: Json, currency: string): PayLanding | null {
@@ -343,7 +345,7 @@ function historyOf(
    for (const d of docs) {
       if (!d.doc_type || !HISTORY_TYPES.has(d.doc_type)) continue;
       const ex = obj(d.extracted);
-      const days = daysBetween(str(ex.period_start), str(ex.period_end));
+      const days = daysBetween(str(ex.period_start), str(ex.period_end), ex.unseen);
       if (days != null) found.push({ days, paper: typeLabel(d.doc_type) });
    }
    for (const s of statements) {

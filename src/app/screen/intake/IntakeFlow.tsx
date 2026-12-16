@@ -883,7 +883,7 @@ export default function IntakeFlow({
    const meterFacts: MeterFacts = {
       answered: Object.keys(plain.answers).length,
       proof: hasProof,
-      days: reads.gcash?.statement === true ? Math.max(0, Number(reads.gcash?.period_days) || 0) : 0,
+      days: reads.gcash?.statement === true ? Math.max(0, Number(reads.gcash?.shown_days ?? reads.gcash?.period_days) || 0) : 0,
       minDays: statement.state?.min_days ?? 28,
       skips: proofMisses + (answers.gcash && (answers.gcash as UploadValue).skipped && !hasProof ? 1 : 0),
       wrong: 0,

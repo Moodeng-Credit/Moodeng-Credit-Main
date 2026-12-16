@@ -159,6 +159,18 @@ Deno.test('a 2-file statement with a gap: what she sees and what is still missin
    assertEquals(state.saved[1].summary.income_in_php, 17 * 400 + 5 * 300 + 8 * 100);
 });
 
+Deno.test('registration: a photo from last year next to a new one is not a year of history', async () => {
+   const [old, recent] = [`${TOKEN}/intake-gcash-1.png`, `${TOKEN}/intake-gcash-2.png`];
+   const { deps, state } = world({
+      files: { [old]: img('OLD'), [recent]: img('NEW') },
+      reads: { OLD: doc({ transactions: [tx('2025-11-02', 100, 'Received'), tx('2025-11-04', 100, 'Received')] }), NEW: doc({ transactions: days(24, 30, (d) => [tx(d, 300, 'Received')]) }) },
+      row: { context: 'registration', pre_screening_id: 'ps-1' }
+   });
+   assert((await readStatementFiles(deps, UID, { statement_id: SID, paths: [old, recent] })).ok);
+   const read = state.intake[state.intake.length - 1].read as { shown_days?: number };
+   assertEquals([state.saved[0].summary.days_covered, read.shown_days], [7, 7]);
+});
+
 Deno.test('overlapping screenshots: the same rows are counted once', async () => {
    const rows = days(1, 30, (d) => [tx(d, 100, 'Received')]);
    const { deps, state } = world({ files: { [P('a.png')]: img('A'), [P('b.png')]: img('B') }, reads: { A: doc({ transactions: rows.slice(0, 20) }), B: doc({ transactions: rows.slice(10) }) } });

@@ -111,6 +111,12 @@ export type IntakeRead = {
    doc_type: string | null;
    monthly_php: number | null;
    period_days: number | null;
+   /**
+    * A history: the days its files really show, when that is not period_days (first date to last). Two photos a year
+    * apart do not show a year: the days between them that no photo shows are left out. A statement-step read always has
+    * it (borrower_statements.days_covered). Absent = nothing is left out; historyDays() reads it.
+    */
+   shown_days?: number;
    currency: string | null;
    warnings: string[];
    // WHAT'S MISSING (supabase/functions/_shared/proofGaps.ts): the facts it asks from. Absent on older reads.
@@ -658,6 +664,9 @@ export const billAsked = (a: IntakeAnswers, r: IntakeReads) =>
    fullList(r) ? moneyAsked(a) && (a.purpose?.v === 'bills' || a.purpose?.v === 'school') : shortRoute(a, r);
 /** How many days a bank / e-wallet history must cover to count as "the last 30 days" (dates of its first and last line). */
 export const HISTORY_MIN_DAYS = 28;
+/** How many days a history shows: what its files really show when that was worked out, else its first to last date. Pure. */
+export const historyDays = (r: Pick<IntakeRead, 'shown_days' | 'period_days' | 'history'>): number =>
+   r.shown_days ?? Math.max(r.history?.span_days ?? 0, r.period_days ?? 0);
 /**
  * Spec "3.11 update": the income proof is itself a bank / e-wallet history of about a month that shows the
  * income, so one upload serves as both the proof and the 30-day history.
@@ -665,7 +674,7 @@ export const HISTORY_MIN_DAYS = 28;
 export const proofIsHistory = (a: IntakeAnswers, reads: IntakeReads) => {
    const r = readFor(a, reads, 'proof');
    if (!usable(r) || !r || r.doc_type === 'payslip' || !(typeof r.monthly_php === 'number' && r.monthly_php > 0)) return false;
-   return Math.max(r.history?.span_days ?? 0, r.period_days ?? 0) >= HISTORY_MIN_DAYS;
+   return historyDays(r) >= HISTORY_MIN_DAYS;
 };
 /**
  * Who shows the 30-day history and is asked about the betting it shows. With the statement rule (history30):
