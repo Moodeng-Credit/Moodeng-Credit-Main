@@ -7,7 +7,7 @@ import { EmmaChecklistBlock } from '@/app/admin/scorecard/EmmaChecklistBlock';
 import { EvidenceCardBody } from '@/app/admin/scorecard/EvidenceCard';
 import { readMoneyAnswers } from '@/app/admin/scorecard/moneyAsks';
 import { NotAddingUpBlock } from '@/app/admin/scorecard/NotAddingUpBlock';
-import { doubtInput, videoInput } from '@/app/admin/scorecard/notAddingUpInput';
+import { doubtInput, videoInput, withJobDoubt } from '@/app/admin/scorecard/notAddingUpInput';
 import type { TeamPaperNote } from '@/app/admin/scorecard/paperNotes';
 import { PapersPassBlock } from '@/app/admin/scorecard/PapersPassBlock';
 import { buildScorecard, withMetrics } from '@/app/admin/scorecard/scorecardModel';
@@ -191,7 +191,7 @@ export default function BorrowerScorecard({
 
    // Emma's list: on top, from the same reads. Built on its own so a surprise in it never hides the card (or the
    // other way round); null = not loaded yet, or it could not be worked out.
-   const checklist = useMemo(() => {
+   const answered = useMemo(() => {
       // No dossier (the read failed): nothing to list, rather than 13 false "Missing".
       if (!loaded?.dossier) return null;
       try {
@@ -220,6 +220,8 @@ export default function BorrowerScorecard({
          return null;
       }
    }, [loaded, video, paperNotes, userId]);
+
+   const checklist = useMemo(() => withJobDoubt(answered, doubts), [answered, doubts]);
 
    const landed = useMemo(() => landedPays((loaded?.docs ?? []) as Parameters<typeof landedPays>[0]), [loaded]);
 

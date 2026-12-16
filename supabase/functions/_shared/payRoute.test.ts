@@ -135,6 +135,16 @@ Deno.test('the team’s words', () => {
    assertEquals(payRouteLine(said(), null), '💰 Pay: ₱18,000 on the 30th, from Sample Trading Corp, into GCash\n❔ Not checked against a history yet.');
 });
 
+Deno.test('the payslip’s pay landed: the post never says no pay was seen', () => {
+   const none = { status: 'not_found' as const, detail: 'No pay like that in it.', payday: '2026-11-30' };
+   const landing = { status: 'landed', payslip_net: 9000, landed_on: '2026-11-28', landed_in: 'GCash' };
+   const line = (r: PayRoute, l: unknown) => payRouteLine(r, none, l).split('\n')[1];
+   assertEquals(line(said(), landing), '⚠️ Not ₱18,000: the payslip’s pay, ₱9,000, landed on 28 Nov in GCash.');
+   assertEquals(line(said({ amount: 9200 }), landing), '❔ The payslip’s pay, ₱9,000, landed on 28 Nov in GCash. Who sent it is not checked.');
+   for (const l of [null, { ...landing, status: 'not_landed' }, { ...landing, landed_on: '2026-10-31' }]) assertEquals(line(said(), l), '⚠️ No pay like that in it.');
+   assertEquals(line(said({ who: 'customers' }), landing), '⚠️ No pay like that in it.');
+});
+
 const rowsFor = (over: Any = {}) => ({
    users: [{ id: 'u1', pay_route: said(), pay_route_at: '2026-12-16T01:00:00Z', ...over }],
    income_documents: [{ id: 'd1', user_id: 'u1', status: 'done', doc_type: 'gcash_history', decision: null, created_at: '2026-12-16T02:00:00Z',

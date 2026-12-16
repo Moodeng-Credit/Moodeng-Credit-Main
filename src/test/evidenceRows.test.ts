@@ -190,6 +190,19 @@ describe('how they get paid, and the payday', () => {
       expect(v.row('route')).toMatchObject({ state: 'ask', word: 'Does not match' });
       expect(v.row('payday').state).toBe('covered');
    });
+   it('the payslip’s pay did land: the row says so, never "not seen", because they typed another amount', () => {
+      const check = { status: 'not_found', payday: '2026-11-30', day_ok: null, amount_ok: null, sender_ok: null };
+      const paid = { status: 'landed', payslip_net: 4000, landed_on: '2026-11-30', landed_in: 'Sample Bank' };
+      const row = (over: Record<string, unknown> | null, c = check) =>
+         view({ user: { ...routed(c), screening_papers: over && { landing: { ...paid, ...over } } } as never }).row('route');
+      expect(row({})).toMatchObject({ state: 'ask', word: 'Does not match' });
+      expect(JSON.stringify(row({}))).toContain('Not ₱8,000: the payslip’s pay, ₱4,000, landed on 30 Nov in Sample Bank.');
+      // Close to what they typed: still no all-clear, nobody checked who sent it.
+      expect(row({ payslip_net: 7900 })).toMatchObject({ state: 'partly', word: 'Partly' });
+      expect(JSON.stringify(row({ payslip_net: 7900 }))).toContain('Who sent it is not checked.');
+      // Nothing landed, or only before the payday the check looked at: the check's own words stay.
+      for (const r of [row(null), row({ status: 'not_landed' }), row({ landed_on: '2026-10-30' })]) expect(r.word).toBe('Not seen');
+   });
    it('said, and not checked yet', () => {
       const v = view({ user: routed(null) });
       expect(v.row('route')).toMatchObject({ state: 'partly', word: 'Said only' });

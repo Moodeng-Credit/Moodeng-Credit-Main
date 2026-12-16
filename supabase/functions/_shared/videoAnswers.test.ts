@@ -5,7 +5,6 @@ import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.t
 import {
    answerNotes,
    type AnswerRow,
-   checkedFit,
    clipPathOk,
    type ClipRead,
    handleVideoQuestions,
@@ -14,6 +13,7 @@ import {
    toClipRead,
    type VideoDeps
 } from './videoAnswers.ts';
+import { fairFit } from './videoQuestions.ts';
 
 const USER = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
@@ -202,16 +202,28 @@ Deno.test('"fits" against a payslip we only know the total of is said as not che
       kind: 'slip_deductions',
       paper: 'Payslip: ₱9,000 before deductions, ₱8,000 take-home, ₱1,000 taken off (Total Deductions ₱1,000).'
    };
-   const read = checkedFit(total, READ);
+   const read = fairFit(total, READ, []);
    assertEquals([read.fit, read.english], ['cant_tell', READ.english]);
    assert(read.why.includes('not checked'));
    // What the AI found different stays; so does a check against the lines, and every other question.
-   assertEquals(checkedFit(total, { ...READ, fit: 'differs' }).fit, 'differs');
+   assertEquals(fairFit(total, { ...READ, fit: 'differs' }, []).fit, 'differs');
    assertEquals(
-      checkedFit({ ...total, paper: 'Payslip: ₱9,000 before deductions, ₱8,000 take-home, ₱1,000 taken off (SSS ₱1,000).' }, READ).fit,
+      fairFit({ ...total, paper: 'Payslip: ₱9,000 before deductions, ₱8,000 take-home, ₱1,000 taken off (SSS ₱1,000).' }, READ, []).fit,
       'fits'
    );
-   assertEquals(checkedFit({ kind: 'money_in', paper: 'History: 25 November, +₱9,000.' }, READ).fit, 'fits');
+   assertEquals(fairFit({ kind: 'money_in', paper: 'History: 25 November, +₱9,000.' }, READ, []).fit, 'fits');
+});
+
+Deno.test('"my employer sent it" about money under their own name is said as not checked', () => {
+   const q = { kind: 'money_in', paper: 'History: 30 November, +₱8,000, “Andres Demo Reyes — Transfer”.' };
+   const said = (english: string) => ({ ...READ, english });
+   const mine = ['Andres Demo Reyes', 'Andy R'];
+   assertEquals(fairFit(q, said('It is my salary, my employer sent it.'), mine).fit, 'cant_tell');
+   // They say themselves that they moved it, somebody else's name, a payroll line, or no name known: the AI's read stays.
+   assertEquals(fairFit(q, said('I moved my salary from my other account.'), mine).fit, 'fits');
+   assertEquals(fairFit(q, said('My employer sent it.'), ['Lorna Sample Cruz', null]).fit, 'fits');
+   assertEquals(fairFit({ ...q, paper: 'History: 30 November, +₱8,000, “PAYROLL Andres Demo Reyes”.' }, said('My employer.'), mine).fit, 'fits');
+   assertEquals(fairFit(q, said('My employer sent it.'), []).fit, 'fits');
 });
 
 Deno.test('the AI down: the team still gets the card, told to watch; asking again fills it in', async () => {

@@ -47,6 +47,8 @@ export type HouseholdUser = {
    pay_route?: unknown;
    pay_route_at?: string | null;
    pay_route_check?: unknown;
+   /** The papers the server counted; here only its look for the payslip's pay (payRouteView.ts). */
+   screening_papers?: unknown;
 };
 
 /** Rent, water and electricity, and debts paid each month, as they said. null = never asked (never zero). */
@@ -96,21 +98,23 @@ export type PayGap = {
 };
 
 /**
- * The hidden-loan check on their own numbers: take-home well below gross minus normal government deductions and the
- * loans they named. null = no answer, or nothing big enough to ask about. A question for the team, never a finding. Pure.
+ * The hidden-loan check: take-home well below gross minus normal government deductions and the loans they named. On a
+ * month of payslips when we hold one (what they type is often a guess), else on their own numbers. null = no answer, or
+ * nothing big enough to ask about. A question for the team, never a finding. Pure.
  */
-export function payGapOf(pay: PayAnswers | null): PayGap | null {
+export function payGapOf(pay: PayAnswers | null, slips: { gross: number; net: number } | null = null): PayGap | null {
    if (!pay) return null;
-   const takenPhp = pay.gross - pay.net;
+   const { gross, net } = slips ?? pay;
+   const takenPhp = gross - net;
    const namedPhp = pay.loan_month + pay.advance;
-   const gapPhp = Math.round(takenPhp - pay.gross * GOV_NORMAL_SHARE - namedPhp);
-   if (gapPhp < Math.max(GAP_MIN_PHP, pay.gross * GAP_MIN_SHARE)) return null;
+   const gapPhp = Math.round(takenPhp - gross * GOV_NORMAL_SHARE - namedPhp);
+   if (gapPhp < Math.max(GAP_MIN_PHP, gross * GAP_MIN_SHARE)) return null;
    const named = namedPhp > 0 ? ` and the ${peso(namedPhp)} in loans and advances they named` : '';
    return {
       takenPhp,
       namedPhp,
       gapPhp,
-      text: `About ${peso(gapPhp)} a month leaves their pay that government deductions${named} do not explain (${peso(pay.gross)} pay, ${peso(pay.net)} received). Most often this is a loan they did not mention. Ask what it is.`
+      text: `About ${peso(gapPhp)} a month leaves their pay that government deductions${named} do not explain (${peso(gross)} pay, ${peso(net)} received${slips ? ' on the payslips' : ''}). Most often this is a loan they did not mention. Ask what it is.`
    };
 }
 
@@ -128,7 +132,7 @@ export type HouseholdBudget = {
    others: number | null;
    /** Them plus kids plus others; null until both are answered. */
    people: number | null;
-   /** Pay after deductions for a month: from the payslip (a half-month payslip counts twice), else the pay seen arriving in their own history, else what they said they receive; null = none. */
+   /** Pay after deductions for a month: from the payslip (a half-month payslip counts twice), else their payslips added up to a month, else the pay seen arriving in their own history, else what they said they receive; null = none. */
    payMonth: number | null;
    /** Where payMonth comes from. */
    payFrom: 'payslip' | 'seen' | 'said' | null;
@@ -219,6 +223,8 @@ export function buildHouseholdBudget(input: {
    goes: MoneyGoes | null;
    /** The bill photos on file (billPhotosOf); none = only what they typed. */
    bills?: BillPhoto[];
+   /** One month of their payslips added up (payLanded.ts), for when the newest payslip's own days make none. */
+   payslipMonth?: { gross: number; net: number } | null;
 }): HouseholdBudget | null {
    const kids = count(input.user?.about_kids);
    const others = count(input.user?.about_others);
@@ -231,8 +237,10 @@ export function buildHouseholdBudget(input: {
    const pay = payAnswersFrom(input.user?.pay_answers);
    const route = payRouteViewOf(input.user);
    const seenMonth = route?.seenMonth ?? null;
-   const payMonth = slipMonth ?? seenMonth ?? pay?.net ?? route?.saidMonth ?? null;
-   const payFrom = slipMonth != null ? 'payslip' : seenMonth != null ? 'seen' : payMonth != null ? 'said' : null;
+   const slips = php ? (input.payslipMonth ?? null) : null;
+   const paperMonth = slipMonth ?? (slips ? round(slips.net) : null);
+   const payMonth = paperMonth ?? seenMonth ?? pay?.net ?? route?.saidMonth ?? null;
+   const payFrom = paperMonth != null ? 'payslip' : seenMonth != null ? 'seen' : payMonth != null ? 'said' : null;
    if (people == null && payMonth == null && kids == null) return null;
 
    const sendsPhp = pay ? pay.remit + pay.paluwagan : 0;
@@ -282,7 +290,7 @@ export function buildHouseholdBudget(input: {
       route,
       pay,
       sendsPhp,
-      payGap: payGapOf(pay),
+      payGap: payGapOf(pay, slips),
       needsPhp,
       costs,
       billsUsed,

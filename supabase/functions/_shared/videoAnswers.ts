@@ -17,8 +17,8 @@ import { preScreeningChat } from './preScreening.ts';
 import { geminiSmallJson } from './prescreenV2.ts';
 import { callTelegramApi } from './telegram.ts';
 import {
+   fairFit,
    type LastLoan,
-   onlyTotalRead,
    type PaperDoc,
    pickVideoQuestions,
    type PreScreenFacts,
@@ -84,7 +84,13 @@ export type VideoDeps = {
    saveCard(setId: string, card: { chat: string; msg: number }): Promise<void>;
    exists(path: string): Promise<boolean>;
    readClip(row: AnswerRow, about: string): Promise<ClipRead>;
-   person(userId: string): Promise<{ name: string; username: string | null; job: string | null }>;
+   person(userId: string): Promise<{
+      name: string;
+      username: string | null;
+      job: string | null;
+      /** Every name they gave, to know their own name on a bank line. */
+      names?: Array<string | null | undefined>;
+   }>;
    /** Sends (or, with msg, rewrites) the team card. Returns the message. */
    card(text: string, userId: string, msg: { chat: string; msg: number } | null): Promise<{ chat: string; msg: number } | null>;
    isAdmin(userId: string): Promise<boolean>;
@@ -286,18 +292,13 @@ const save = async (deps: VideoDeps, userId: string, body: Record<string, unknow
 
 const aboutJob = (p: { job: string | null }) => p.job ?? 'not told';
 
-/** "Fits" against a payslip we only know the total of was never a check: said as not checked. Pure. */
-export const checkedFit = (row: Pick<AnswerRow, 'kind' | 'paper'>, read: ClipRead): ClipRead =>
-   read.fit === 'fits' && onlyTotalRead(row)
-      ? { ...read, fit: 'cant_tell', why: 'Only the total taken off the payslip was read, so what they say it is for was not checked.' }
-      : read;
-
 /** One clip read and saved. Never throws. */
 const readOne = async (deps: VideoDeps, s: SetRow, row: AnswerRow): Promise<void> => {
    if (row.read || !row.saved_at) return;
    const at = () => new Date(deps.now()).toISOString();
    try {
-      const read = checkedFit(row, await deps.readClip(row, aboutJob(await deps.person(s.user_id))));
+      const person = await deps.person(s.user_id);
+      const read = fairFit(row, await deps.readClip(row, aboutJob(person)), person.names ?? [person.name]);
       await deps.patchAnswer(s.id, row.n, { read, read_at: at(), read_error: null });
    } catch (err) {
       const why = err instanceof Error ? err.message : String(err);
@@ -529,7 +530,17 @@ export const videoDeps = (svc: SupabaseClient): VideoDeps => ({
       return read;
    },
    person: async (userId) => {
-      const { data } = await svc.from('users').select('display_name, facebook_name, username, profession').eq('id', userId).maybeSingle();
+      const [{ data }, { data: ids }] = await Promise.all([
+         svc.from('users').select('display_name, facebook_name, username, profession').eq('id', userId).maybeSingle(),
+         // The name on their ID is the one a bank prints; the profile's is often a nickname.
+         svc
+            .from('kyc_identities')
+            .select('full_name')
+            .eq('user_id', userId)
+            .eq('session_status', 'Approved')
+            .not('full_name', 'is', null)
+            .limit(3)
+      ]);
       const u = data as {
          display_name?: string | null;
          facebook_name?: string | null;
@@ -539,7 +550,8 @@ export const videoDeps = (svc: SupabaseClient): VideoDeps => ({
       return {
          name: u?.display_name || u?.facebook_name || u?.username || 'A borrower',
          username: u?.username ?? null,
-         job: u?.profession ?? null
+         job: u?.profession ?? null,
+         names: [...((ids ?? []) as Array<{ full_name: string | null }>).map((k) => k.full_name), u?.display_name, u?.facebook_name]
       };
    },
    card: async (body, userId, msg) => {

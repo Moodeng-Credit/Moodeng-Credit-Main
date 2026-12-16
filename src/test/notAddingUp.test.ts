@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
+import type { EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
+import { withJobDoubt } from '@/app/admin/scorecard/notAddingUpInput';
+
 import { deductionType } from '../../supabase/functions/_shared/deductionType';
 import {
    couldBeTheirs,
@@ -423,6 +426,33 @@ describe('time at work', () => {
    });
 });
 
+describe('the "Time in the job" row under the box', () => {
+   const calls = [{ created_at: '2026-11-30T13:00:00Z', notes: 'Working at Sample Corp for 4 months.' }];
+   const doubts = notAddingUp({ ...base, loanForm: form({ jobstart: 'gt12' }), calls });
+   const list = (check?: { mark: string; text: string }) =>
+      ({
+         answers: [
+            { key: 'pay', status: 'ok', text: 'x' },
+            { key: 'jobstart', status: 'ok', text: 'Over a year', ...(check && { check }) }
+         ]
+      }) as unknown as EmmaChecklist;
+   const row = (c: EmmaChecklist | null) => c?.answers[1].check;
+
+   it('says the other side too, never "only what they said"', () => {
+      const said = { mark: 'said', text: 'Says over a year · Only what they said' };
+      const check = { mark: 'not_seen', text: 'Says over a year, but the call note (30 Nov) says “Working at Sample Corp for 4 months”' };
+      expect(row(withJobDoubt(list(said), doubts))).toEqual(check);
+      expect(row(withJobDoubt(list(), doubts))?.text).toContain('Says over a year, but the call note');
+   });
+   it('leaves a row a paper answers, and a row with nothing against it', () => {
+      const proven = { mark: 'proven', text: 'Says over a year · Payslip: hired in 2024' };
+      expect(row(withJobDoubt(list(proven), doubts))).toEqual(proven);
+      const same = list();
+      expect(withJobDoubt(same, notAddingUp(base))).toBe(same);
+      expect(withJobDoubt(null, doubts)).toBeNull();
+   });
+});
+
 describe('rent', () => {
    const calls = [{ created_at: '2026-11-30T13:00:00Z', notes: 'Rents an apartment for 3K a month. Nice person.' }];
    it('"no rent" next to a call note that says they rent', () => {
@@ -433,6 +463,92 @@ describe('rent', () => {
       expect(keys({ ...base, loanForm: form({ rent: { mode: 'none' } }), calls: [{ ...calls[0], notes: 'No rent, 3 kids.' }] })).toEqual(
          []
       );
+   });
+});
+
+describe('the pay itself', () => {
+   const route = { who: 'employer', when: 'twice', days: [15, 30], amount: 20000, from: 'Sample Trading' };
+   const told = { gross: 20000, net: 10000 };
+   const month = { at: '2026-12-01T00:00:00Z', month: { status: 'full', gross: 19600, net: 16000, months: 1 } };
+   const landing = { status: 'landed', payslip_net: 8000, landed_on: '2026-11-30', landed_in: 'Sample Bank' };
+   const own: [string, number, string, number] = ['2026-11-30', 7990, 'Andres Demo Reyes — Transfer', 2];
+   const said = (english: string) => ({
+      answers: [
+         clip(1, 'money_in', { answers: true, english, fit: 'fits' }, 'History: 30 November, +₱7,990, “Andres Demo Reyes — Transfer”.')
+      ]
+   });
+
+   it('what they typed next to what the payslips say, and the likely mix-up', () => {
+      const [line, ...rest] = notAddingUp({ ...base, payRoute: route, payAnswers: told, payslipMonth: month, landing }).lines;
+      expect(rest).toEqual([]);
+      expect(line).toMatchObject({ key: 'pay_amount', label: 'Pay' });
+      expect(line.text).toBe(
+         'They typed ₱20,000 each payday, but the payslip shows ₱8,000. They said ₱10,000 a month is left after deductions, but the payslips add up to ₱16,000.'
+      );
+      expect(line.ask).toBe('Ask how much arrives each payday. ₱20,000 looks like their whole month before deductions.');
+   });
+   it('a rounded amount is the same pay, and is said to fit', () => {
+      const input = {
+         ...base,
+         payRoute: { ...route, amount: 8500 },
+         payAnswers: { gross: 20000, net: 15000 },
+         payslipMonth: month,
+         landing
+      };
+      expect(notAddingUp(input)).toEqual({ lines: [], clear: ['pay'], unread: [] });
+   });
+   it('one payslip alone cannot call a smaller amount wrong: it can be for a whole month', () => {
+      expect(keys({ ...base, payRoute: { ...route, amount: 4000 }, landing })).toEqual([]);
+      expect(keys({ ...base, payRoute: route, landing })).toEqual(['pay_amount']);
+   });
+   it('says nothing on an old payslip, pay that changes, customers, or an incomplete month', () => {
+      const old = { ...month, at: '2026-06-01T00:00:00Z' };
+      const part = { ...month, month: { ...month.month, status: 'part' } };
+      for (const over of [
+         { payRoute: route, payAnswers: told, payslipMonth: old },
+         { payRoute: route, payAnswers: told, payslipMonth: part },
+         { payRoute: { ...route, when: 'changes' }, payslipMonth: month },
+         { payRoute: { ...route, who: 'customers' }, payslipMonth: month }
+      ])
+         expect(notAddingUp({ ...base, ...over })).toEqual({ lines: [], clear: [], unread: [] });
+   });
+   it('the pay that landed came in under their own name: the video answer is put next to it, with the photo', () => {
+      const docs = [history([own])];
+      const [line] = notAddingUp({ ...base, docs, landing, video: said('It is my salary, my employer sent it.') }).lines;
+      expect(line.text).toBe(
+         'On video they said “It is my salary, my employer sent it”, but the ₱7,990 on 30 Nov came in under their own name, “Andres Demo Reyes”.'
+      );
+      expect(line).toMatchObject({ key: 'pay_from_self', file: { path: 'u/two.png', label: 'Open the history' } });
+      const [quiet] = notAddingUp({ ...base, docs, landing, video: said('I moved my salary from my other account.') }).lines;
+      expect(quiet.text).toBe(
+         'The ₱7,990 on 30 Nov that matches the payslip came in under their own name, “Andres Demo Reyes”, not the employer’s.'
+      );
+   });
+   it('a payroll line that prints the worker’s name, another sender, or two matches is no question', () => {
+      const row = (text: string): [string, number, string] => ['2026-11-30', 7990, text];
+      for (const rows of [
+         [row('PAYROLL CREDIT ANDRES DEMO REYES')],
+         [row('Sample Trading Corp')],
+         [row('Andres Demo Reyes'), row('Sample Trading Corp')],
+         [row('A*** D*** R****')]
+      ])
+         expect(notAddingUp({ ...base, docs: [history(rows)], landing })).toEqual({ lines: [], clear: ['pay'], unread: [] });
+   });
+});
+
+describe('the name on a bill, next to a call note about the family', () => {
+   const bill = { key: 'bills:bill', value: { readable: true, name: 'Lorna Sample Cruz', biller: 'Converge ICT' } };
+   it('is one line with the sentence that may explain it, and never a second line that reads it as a clash', () => {
+      const calls = [{ created_at: '2026-11-30T13:00:00Z', notes: 'Siblings also help with the wifi, and the food is free.' }];
+      const { lines } = notAddingUp({ ...base, evidence: [bill], calls });
+      expect(lines).toHaveLength(1);
+      expect(lines[0].text).toContain('not theirs. The call note (30 Nov) says “Siblings also help with the wifi');
+      expect(lines[0].ask).toBe('Ask if that is who it is.');
+   });
+   it('comes after everything that really clashes', () => {
+      const calls = [{ created_at: '2026-11-30T13:00:00Z', notes: 'Rents an apartment for 3K a month.' }];
+      const rentAnswer = form({ rent: { mode: 'none' } });
+      expect(keys({ ...base, evidence: [bill], calls, loanForm: rentAnswer })).toEqual(['rent_note', 'bill_name']);
    });
 });
 
@@ -459,8 +575,9 @@ describe('the video answers', () => {
 
 describe('what could not be loaded, and the post', () => {
    it('is listed as not loaded, never as fine', () => {
-      const d = notAddingUp({ ...base, evidence: null, docs: null, scans: null, loanForm: null, signUp: null, calls: null, video: null });
-      expect(d).toEqual({ lines: [], clear: [], unread: ['payslip', 'debts', 'job', 'video', 'rent', 'bill'] });
+      const down = { evidence: null, docs: null, scans: null, loanForm: null, signUp: null, calls: null, video: null, landing: null };
+      const d = notAddingUp({ ...base, ...down });
+      expect(d).toEqual({ lines: [], clear: [], unread: ['pay', 'payslip', 'debts', 'job', 'video', 'rent', 'bill'] });
    });
    it('odd data gives no line and no error', () => {
       const odd = {

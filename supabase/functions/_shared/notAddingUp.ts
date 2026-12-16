@@ -11,6 +11,8 @@
 // Pure: no I/O, no clock. Odd data gives no line, never an error.
 import { deductionType } from './deductionType.ts';
 import { matchLender } from './intakeInterviewSignals.ts';
+import { nameWords, ownNameOnLine, saysEmployerSent } from './ownName.ts';
+import { monthOfPayslips, payLandedOf } from './payLanded.ts';
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
@@ -72,8 +74,14 @@ export type DoubtInput = {
    /** "Your money now": the newest answers on the loan form, and the sign-up answers; `undefined` = never answered. */
    loanForm: { at: string | null; answers: unknown } | null | undefined;
    signUp: { at: string | null; answers: unknown } | null | undefined;
-   /** users.pay_answers ("Your pay"). */
+   /** users.pay_answers ("Your pay"): pay before and after deductions, a month. */
    payAnswers?: unknown;
+   /** users.pay_route ("How do you get paid?"): the amount each payday and who sends it. */
+   payRoute?: unknown;
+   /** pay_landings: the payslip's own pay, looked for in their histories. */
+   landing?: unknown;
+   /** pre_screenings.payslip_month, their payslips added up, and when they sent them. */
+   payslipMonth?: { at: string | null; month: unknown } | null;
    /** call_screenings, newest first. */
    calls: ReadonlyArray<{ call_starts_at?: string | null; created_at: string; answers?: unknown; notes?: string | null }> | null;
    /** borrower_ai_reads: only the sentence it found, never its own band. */
@@ -93,8 +101,9 @@ export type DoubtInput = {
 };
 
 // ── what comes out ─────────────────────────────────────────────────────────────────────────────────────────
-export type DoubtTopic = 'payslip' | 'debts' | 'job' | 'video' | 'rent' | 'bill';
+export type DoubtTopic = 'pay' | 'payslip' | 'debts' | 'job' | 'video' | 'rent' | 'bill';
 export const DOUBT_LABEL: Record<DoubtTopic, string> = {
+   pay: 'Pay',
    payslip: 'Payslip',
    debts: 'Debts',
    job: 'Time at work',
@@ -104,6 +113,7 @@ export const DOUBT_LABEL: Record<DoubtTopic, string> = {
 };
 /** What was compared, as the quiet line under the box names it. */
 export const COMPARED_LABEL: Record<DoubtTopic, string> = {
+   pay: 'pay',
    payslip: 'payslip deductions',
    debts: 'debts',
    job: 'time at work',
@@ -124,6 +134,8 @@ export type Doubt = {
    file: DoubtFile | null;
    /** The comparison itself is an AI's read (video answers only). */
    ai?: boolean;
+   /** The other side alone ("the call note (30 Nov) says “…”"), for a row that already says what they told us. */
+   other?: string;
 };
 const ALL_FILES: DoubtFile = { kind: 'files', path: '', origin: null, label: 'See their files' };
 /** The one picture a line came from. Several in one send: which of them is not known, so never a guess. */
@@ -170,16 +182,6 @@ const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // ── names ──────────────────────────────────────────────────────────────────────────────────────────────────
 const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-const MASK = /[*•●]|x{3,}/;
-/** A name's words; a masked one ("NI*** PA****") keeps only the letters before the mask. */
-const nameWords = (name: string) =>
-   plain(name)
-      .split(/[\s,.]+/)
-      .flatMap((w) => {
-         const masked = MASK.test(w);
-         const letters = (masked ? w.split(MASK)[0] : w).replace(/[^a-z]/g, '');
-         return letters.length > (masked ? 0 : 1) ? [{ letters, masked }] : [];
-      });
 /**
  * Two words in common, or the only word of a one-word name (the paper reader's own rule, proofGaps.ts namesMatch), and a
  * masked word counts when its letters fit: a hidden name is never called somebody else's. True when either is missing.
@@ -204,6 +206,9 @@ const UTILITY: ReadonlyArray<[RegExp, RegExp]> = [
    [/water|maynilad/i, /\bwater\b/i]
 ];
 const PAID_FOR = /\b(paid by|covered by|shouldered|provided by|free|included)\b/i;
+const RELATIVE =
+   /\b(siblings?|brothers?|sisters?|kuya|ate|kapatid|parents?|mother|mom|mama|nanay|father|dad|papa|tatay|family|husband|wife|asawa|partner|relatives?|aunt|uncle|tita|tito|cousins?)\b/i;
+const CHIPS_IN = /\b(help\w*|pays?|paid|paying|shares?|sharing|shoulder\w*|splits?|covers?|in charge|takes? care)\b/i;
 
 function bill(input: DoubtInput): Found {
    if (!input.evidence) return unread;
@@ -212,6 +217,10 @@ function bill(input: DoubtInput): Found {
    const path = str(v.path);
    const file: DoubtFile | null = path ? { kind: 'paper', path, origin: null, label: 'Open the bill' } : null;
    const lines: Doubt[] = [];
+   const biller = str(v.biller);
+   const words = biller ? UTILITY.find(([sells]) => sells.test(biller))?.[1] : undefined;
+   // "Siblings also help with the wifi": whose name is on it, and who pays it, are then both explained.
+   const relative = words ? callNote(input, (s) => words.test(s) && RELATIVE.test(s) && CHIPS_IN.test(s)) : null;
    // One word ("House", "Residential") is the kind of account, or half a name: not somebody else.
    const name = str(v.name);
    const theirs = !!name && !!input.idName && couldBeTheirs(name, input.idName);
@@ -223,14 +232,12 @@ function bill(input: DoubtInput): Found {
          key: 'bill_name',
          topic: 'bill',
          label: DOUBT_LABEL.bill,
-         text: `It is in the name of ${cut(name, 60)}, not theirs.${family}${note ? ` They wrote: ${quoted(note, 120)}.` : ''}`,
-         ask: note ? 'Check that this explains it.' : 'Ask who that is to them.',
+         text: `It is in the name of ${cut(name, 60)}, not theirs.${family}${note ? ` They wrote: ${quoted(note, 120)}.` : relative ? ` ${upper(relative)}.` : ''}`,
+         ask: note ? 'Check that this explains it.' : relative ? 'Ask if that is who it is.' : 'Ask who that is to them.',
          file
       });
    }
-   const biller = str(v.biller);
-   const words = biller ? UTILITY.find(([sells]) => sells.test(biller))?.[1] : undefined;
-   const paidFor = words ? callNote(input, (s) => words.test(s) && PAID_FOR.test(s)) : null;
+   const paidFor = words && !relative ? callNote(input, (s) => words.test(s) && PAID_FOR.test(s)) : null;
    if (biller && paidFor)
       lines.push({
          key: 'bill_paid_for',
@@ -434,45 +441,51 @@ export const lenderOn = (text: string): { key: string; name: string; known: bool
 };
 
 const HISTORY = new Set(['bank_statement', 'gcash_history', 'maya_history']);
-type Paid = { name: string; known: boolean; php: number; at: number; file: DoubtFile | null };
-
-/** What left their own accounts for a lender lately, the same payment on two papers counted once. */
-function paidLenders(input: DoubtInput): { seen: boolean; groups: Paid[][] } {
-   const by = new Map<string, Map<string, Paid>>();
-   let seen = false;
+/** Every peso line of their own histories, with the picture it is on. Somebody else's history says nothing about them. */
+function historyRows(input: DoubtInput): Array<{ text: string; amount: number; at: number; file: DoubtFile | null }> {
+   const out: ReturnType<typeof historyRows> = [];
    for (const d of input.docs ?? []) {
       const main = obj(d.extracted);
       if (d.decision === 'declined' || main.readable === false) continue;
       const files = list(d.files).map(obj);
       for (const account of [{ ...main, doc_type: d.doc_type ?? main.doc_type }, ...list(main.accounts).map(obj)] as Json[]) {
          const holder = str(account.holder_name) ?? str(main.holder_name);
-         if (!HISTORY.has(String(account.doc_type ?? '')) || !/^php$/i.test(str(account.currency) ?? 'PHP')) continue;
-         // Somebody else's history says nothing about their debts.
+         if (!HISTORY.has(String(account.doc_type ?? '')) || !inPesos(account)) continue;
          if (holder && input.idName && !couldBeTheirs(holder, input.idName)) continue;
          for (const row of list(account.transactions).map(obj)) {
             const amount = num(row.amount);
             const at = printedDay(row.date);
-            if (amount == null || amount >= 0 || at == null || at > input.now || input.now - at > PAID_DAYS * DAY) continue;
-            seen = true;
-            const lender = lenderOn(str(row.description) ?? str(row.source_text) ?? '');
-            if (!lender) continue;
+            if (amount == null || at == null) continue;
             // One photo a page. A PDF among them has pages of its own, so then the page does not say which file.
             const page = num(row.page);
             const photos = files.every((f) => !/\.pdf$/i.test(str(f.path) ?? ''));
             const paths = files.length > 1 && photos && page && files[page - 1] ? [files[page - 1].path] : files.map((f) => f.path);
-            const group = by.get(lender.key) ?? new Map<string, Paid>();
-            const once = `${at}|${Math.round(-amount)}`;
-            if (!group.has(once))
-               group.set(once, {
-                  name: lender.name,
-                  known: lender.known,
-                  php: -amount,
-                  at,
-                  file: theFile(paths, null, 'Open the history')
-               });
-            by.set(lender.key, group);
+            out.push({
+               text: str(row.description) ?? str(row.source_text) ?? '',
+               amount,
+               at,
+               file: theFile(paths, null, 'Open the history')
+            });
          }
       }
+   }
+   return out;
+}
+type Paid = { name: string; known: boolean; php: number; at: number; file: DoubtFile | null };
+
+/** What left their own accounts for a lender lately, the same payment on two papers counted once. */
+function paidLenders(input: DoubtInput): { seen: boolean; groups: Paid[][] } {
+   const by = new Map<string, Map<string, Paid>>();
+   let seen = false;
+   for (const { text, amount, at, file } of historyRows(input)) {
+      if (amount >= 0 || at > input.now || input.now - at > PAID_DAYS * DAY) continue;
+      seen = true;
+      const lender = lenderOn(text);
+      if (!lender) continue;
+      const group = by.get(lender.key) ?? new Map<string, Paid>();
+      const once = `${at}|${Math.round(-amount)}`;
+      if (!group.has(once)) group.set(once, { name: lender.name, known: lender.known, php: -amount, at, file });
+      by.set(lender.key, group);
    }
    const total = (g: Paid[]) => g.reduce((n, p) => n + p.php, 0);
    const groups = [...by.values()].map((g) => [...g.values()].sort((a, b) => a.at - b.at));
@@ -700,7 +713,8 @@ function job(input: DoubtInput): Found {
       label: DOUBT_LABEL.job,
       text: `${upper(off[0].text)}, but ${off[1].text}.`,
       ask: off[1] === paper ? 'Ask what they did before that date.' : 'Ask for the start date.',
-      file: off[1].file
+      file: off[1].file,
+      other: off[1].text
    });
 }
 
@@ -755,8 +769,87 @@ function video(input: DoubtInput): Found {
    );
 }
 
+// ── 7. the pay itself ──────────────────────────────────────────────────────────────────────────────────────
+/** What they typed and what the payslips say are the same pay within this: a share of the payslip's, and pesos. */
+const PAY_SHARE = 0.25;
+const PAY_SLACK_PHP = 1000;
+const payFar = (said: number, paper: number) => Math.abs(said - paper) > Math.max(PAY_SLACK_PHP, paper * PAY_SHARE);
+
+/** The amounts they typed, next to their payslips. Each part only when the payslips can answer it. */
+function payAmounts(input: DoubtInput): { compared: boolean; line: Doubt | null } {
+   const route = obj(input.payRoute);
+   const told = obj(input.payAnswers);
+   const times = route.who === 'employer' ? { once: 1, twice: 2 }[String(route.when)] : undefined;
+   const typed = times ? num(route.amount) : null;
+   const kept = num(told.net);
+   const month = input.market === 'ID' ? null : monthOfPayslips(input.payslipMonth?.month, input.payslipMonth?.at, input.now);
+   const monthNet = month?.net ?? null;
+   const one = payLandedOf(input.landing)?.net ?? null;
+   // One payslip can be for half a month: more than it, twice a month, is too much whichever it is; less says nothing.
+   const paper = times && monthNet != null ? monthNet / times : times === 2 && one != null && typed != null && typed > one ? one : null;
+   const shown = paper != null && one != null && !payFar(one, paper) ? one : paper;
+   const eachOff = typed != null && paper != null && payFar(typed, paper);
+   const monthOff = kept != null && monthNet != null && payFar(kept, monthNet);
+   const compared = (typed != null && paper != null) || (kept != null && monthNet != null);
+   if (!eachOff && !monthOff) return { compared, line: null };
+   const parts = [
+      eachOff ? `They typed ${peso(typed)} each payday, but the payslip shows ${peso(shown as number)}.` : null,
+      monthOff ? `They said ${peso(kept)} a month is left after deductions, but the payslips add up to ${peso(monthNet)}.` : null
+   ].filter(Boolean);
+   const gross = num(told.gross) ?? month?.gross ?? null;
+   const whole = eachOff && times === 2 && gross != null && Math.abs(typed - gross) <= gross * 0.05;
+   return {
+      compared,
+      line: {
+         key: 'pay_amount',
+         topic: 'pay',
+         label: DOUBT_LABEL.pay,
+         text: parts.join(' '),
+         ask: `Ask how much arrives each payday.${whole ? ` ${peso(typed)} looks like their whole month before deductions.` : ''}`,
+         file: slipsOf(input)[0]?.file ?? ALL_FILES
+      }
+   };
+}
+
+/** The pay that landed came in under their own name: it was moved from another account, which we have not seen. */
+function payFromSelf(input: DoubtInput): { compared: boolean; line: Doubt | null } {
+   const landed = payLandedOf(input.landing);
+   const day = landed ? printedDay(landed.on) : null;
+   if (!landed || day == null || !input.idName || input.now - day > PAID_DAYS * DAY) return { compared: false, line: null };
+   const rows = historyRows(input).filter((r) => r.at === day && r.amount > 0 && Math.abs(r.amount - landed.net) <= landed.net * 0.02);
+   // The same amount under another name too: which one is the pay is not known.
+   if (!rows.length) return { compared: false, line: null };
+   if (!rows.every((r) => ownNameOnLine(r.text, [input.idName]))) return { compared: true, line: null };
+   const [row] = rows;
+   const money = `${peso(row.amount)} on ${dayText(day, input.now)}`;
+   const name = quoted(row.text.replace(/\s*[—–-]*\s*\btransfer(?:red)?\s*$/i, ''), 60);
+   const heard = videoOn(input, 'money_in');
+   const said = heard && heard.paper.includes(peso(row.amount)) && saysEmployerSent(heard.said) ? heard.said : null;
+   return {
+      compared: true,
+      line: {
+         key: 'pay_from_self',
+         topic: 'pay',
+         label: DOUBT_LABEL.pay,
+         text: said
+            ? `On video they said ${quoted(said, 110)}, but the ${money} came in under their own name, ${name}.`
+            : `The ${money} that matches the payslip came in under their own name, ${name}, not the employer’s.`,
+         ask: 'Ask which account the pay goes into first, and for its history.',
+         file: row.file
+      }
+   };
+}
+
+function pay(input: DoubtInput): Found {
+   const typed = num(obj(input.payRoute).amount) != null || num(obj(input.payAnswers).net) != null;
+   if (input.landing === null || (typed && input.payslipMonth === null) || !input.docs) return unread;
+   const parts = [payAmounts(input), payFromSelf(input)];
+   return parts.some((p) => p.compared) ? done(...parts.map((p) => p.line)) : nothing;
+}
+
 // ── all of it ──────────────────────────────────────────────────────────────────────────────────────────────
 const CHECKS: ReadonlyArray<[DoubtTopic, (input: DoubtInput) => Found]> = [
+   ['pay', pay],
    ['payslip', payslip],
    ['debts', debts],
    ['job', job],
@@ -764,6 +857,8 @@ const CHECKS: ReadonlyArray<[DoubtTopic, (input: DoubtInput) => Found]> = [
    ['rent', rent],
    ['bill', bill]
 ];
+
+const NOTES = new Set(['payslip_total_only', 'bill_name']);
 
 /** Everything that doesn't add up for one person, most useful first. A surprise in one check never costs the others. Pure. */
 export function notAddingUp(input: DoubtInput): Doubts {
@@ -779,6 +874,9 @@ export function notAddingUp(input: DoubtInput): Doubts {
       if (found.state === 'unread') out.unread.push(topic);
       else if (found.state === 'done' && !found.lines.length) out.clear.push(topic);
    }
+   // Not a difference, only something nobody could check or a plain note: after the real ones.
+   const last = (l: Doubt) => (NOTES.has(l.key) ? 1 : 0);
+   out.lines.sort((a, b) => last(a) - last(b));
    // The same deductions seen twice: the payslip line already says it.
    if (out.lines.some((l) => l.topic === 'payslip')) {
       const slip = input.video?.answers.find((a) => a.kind === 'slip_deductions')?.n;

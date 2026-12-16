@@ -2,13 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { sharedVideoAnswers } from '@/app/admin/sharedLoads';
+import { ownNamesOf } from '@/app/admin/scorecard/notAddingUpInput';
+import { sharedDossier, sharedVideoAnswers } from '@/app/admin/sharedLoads';
 import { BUTTON } from '@/app/admin/user/pageParts';
 import {
    answerNoteLines,
    FIT_LABEL,
+   needsOwnName,
    parseVideoAnswers,
    readsState,
+   shownFit,
    type TeamAnswer,
    type TeamVideoAnswers,
    videoAnswersLine
@@ -32,8 +35,9 @@ const FIT_STYLE = {
    cant_tell: 'text-[#a89bb8]'
 } as const;
 
-function Answer({ answer, reading }: { answer: TeamAnswer; reading: boolean }) {
+function Answer({ answer, reading, names }: { answer: TeamAnswer; reading: boolean; names: Array<string | null> | null }) {
    const [original, setOriginal] = useState(false);
+   const fit = names || answer.kind !== 'money_in' ? shownFit(answer, names ?? []) : null;
    const notes = answerNoteLines(answer);
    return (
       <li className="space-y-2 border-t border-[#2a1453] pt-3">
@@ -74,10 +78,10 @@ function Answer({ answer, reading }: { answer: TeamAnswer; reading: boolean }) {
             <p className="text-sm text-[#a89bb8]">Not answered yet.</p>
          )}
          <p className="text-[13px] leading-snug text-[#a89bb8]">{answer.paper}</p>
-         {answer.read ? (
-            <p className={`text-[13px] font-semibold leading-snug ${FIT_STYLE[answer.read.fit]}`}>
-               {FIT_LABEL[answer.read.fit]}
-               {answer.read.why ? `: ${answer.read.why}` : ''}
+         {fit ? (
+            <p className={`text-[13px] font-semibold leading-snug ${FIT_STYLE[fit.fit]}`}>
+               {FIT_LABEL[fit.fit]}
+               {fit.why ? `: ${fit.why}` : ''}
             </p>
          ) : null}
          {notes.length ? <p className="text-[13px] leading-snug text-amber-300">{notes.join('. ')}</p> : null}
@@ -117,6 +121,24 @@ export default function VideoAnswersBlock({ userId }: { userId: string }) {
    useEffect(() => {
       void load();
    }, [load]);
+
+   // Their own names, only when an answer about money that came in needs them. Not loaded: that answer is judged without.
+   const [names, setNames] = useState<{ userId: string; list: Array<string | null> } | null>(null);
+   const needNames = needsOwnName(data);
+   useEffect(() => {
+      if (!needNames) return undefined;
+      let gone = false;
+      void sharedDossier(userId)
+         .then(ownNamesOf)
+         .catch(() => [])
+         .then((list) => {
+            if (!gone) setNames({ userId, list });
+         });
+      return () => {
+         gone = true;
+      };
+   }, [needNames, userId]);
+   const ownNames = !needNames ? [] : names?.userId === userId ? names.list : null;
 
    const state = data ? readsState(data, Date.now()) : 'done';
    const setId = data?.set?.id;
@@ -166,7 +188,7 @@ export default function VideoAnswersBlock({ userId }: { userId: string }) {
          {set && set.status !== 'waived' && answers.some((a) => a.savedAt) ? (
             <ol className="space-y-3">
                {answers.map((a) => (
-                  <Answer answer={a} key={a.n} reading={reading} />
+                  <Answer answer={a} key={a.n} names={ownNames} reading={reading} />
                ))}
             </ol>
          ) : null}

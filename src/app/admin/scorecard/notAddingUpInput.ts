@@ -1,7 +1,8 @@
+import type { EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import type { TeamPaperNote } from '@/app/admin/scorecard/paperNotes';
 import type { ScorecardLoads } from '@/app/admin/scorecard/scorecardStore';
 
-import type { DoubtInput } from '../../../../supabase/functions/_shared/notAddingUp';
+import type { DoubtInput, Doubts } from '../../../../supabase/functions/_shared/notAddingUp';
 
 // The profile's own reads, put in the shape notAddingUp.ts compares. The team's post builds the same shape from the
 // database (_shared/notAddingUpLoad.ts), so the box and the post say the same thing. Pure.
@@ -34,12 +35,37 @@ function moneyNow(user: { loan_checkin?: unknown } | undefined): Pick<DoubtInput
    return { loanForm: lc.from === 'loan' ? { at: str(lc.at), answers: lc.answers } : undefined, signUp };
 }
 
+/**
+ * Their time in the job, with what the box found against it: the row never says "only what they said" under a line that
+ * has the other side. A row a paper already answers keeps the paper's words. Pure.
+ */
+export function withJobDoubt(checklist: EmmaChecklist | null, doubts: Doubts | null): EmmaChecklist | null {
+   const other = doubts?.lines.find((l) => l.key === 'job_time')?.other;
+   if (!checklist || !other) return checklist;
+   return {
+      ...checklist,
+      answers: checklist.answers.map((a) =>
+         a.key === 'jobstart' && a.status === 'ok' && (!a.check || a.check.mark === 'said')
+            ? {
+                 ...a,
+                 check: { mark: 'not_seen', text: `${a.check?.text.split(' · ')[0] ?? `Says ${a.text.toLowerCase()}`}, but ${other}` }
+              }
+            : a
+      )
+   };
+}
+
+/** The names they go by: the one on their approved ID check, and the ones on the profile. */
+export const ownNamesOf = (d: ScorecardLoads['dossier']): Array<string | null> => [idNameOf(d), str(d?.user?.display_name)];
+const idNameOf = (d: ScorecardLoads['dossier']) => str(d?.kyc?.find((k) => k.session_status === 'Approved' && str(k.full_name))?.full_name);
+
 export function doubtInput(loaded: ScorecardLoads, video: DoubtInput['video'], notes: readonly TeamPaperNote[], now: number): DoubtInput {
    const { dossier: d, evidence, docs, aiRead } = loaded;
+   const added = d?.prescreens?.find((p) => p.payslip_month);
    return {
       now,
       market: str(d?.user?.market),
-      idName: str(d?.kyc?.find((k) => k.session_status === 'Approved' && str(k.full_name))?.full_name),
+      idName: idNameOf(d),
       evidence: evidence?.rows ?? null,
       docs:
          docs?.map((x) => ({
@@ -52,6 +78,10 @@ export function doubtInput(loaded: ScorecardLoads, video: DoubtInput['video'], n
       scans: evidence?.scans ?? null,
       ...moneyNow(d?.user),
       payAnswers: d?.user?.pay_answers,
+      payRoute: d?.user?.pay_route,
+      // An older server sends no papers at all: not known, which is not the same as no landing.
+      landing: d?.user && 'screening_papers' in d.user ? (obj(d.user.screening_papers).landing ?? undefined) : null,
+      payslipMonth: d ? (added ? { at: added.created_at, month: added.payslip_month } : undefined) : null,
       calls: d ? [...(d.call_screenings ?? [])].sort((a, b) => b.created_at.localeCompare(a.created_at)) : null,
       jobQuote: aiRead ? { quote: aiRead.job_time_quote, from: aiRead.job_time_from } : null,
       prescreenAt:

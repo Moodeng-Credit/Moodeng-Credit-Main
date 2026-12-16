@@ -2,6 +2,8 @@
 // (which reads the histories) so the loan-request function only carries this much.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { landedInstead } from './payLanded.ts';
+
 export type PayRoute = {
    where: 'gcash' | 'maya' | 'bank' | 'cash';
    /** The bank or app by name when where = bank. */
@@ -60,24 +62,35 @@ export const payRouteFrom = (v: unknown): PayRoute | null => {
 
 type Svc = Pick<SupabaseClient, 'from'>;
 const ICON: Record<PayRouteCheck['status'], string> = { matched: '✅', mismatch: '⚠️', not_found: '⚠️', no_history: '❔', cash: '💵' };
-/** The team's line on a loan request: what they said, and what their history shows. Pure. */
-export const payRouteLine = (route: PayRoute, check: Pick<PayRouteCheck, 'status' | 'detail'> | null): string =>
-   `💰 Pay: ${payRouteSaid(route)}\n${check ? `${ICON[check.status]} ${check.detail}` : '❔ Not checked against a history yet.'}`;
+/**
+ * The team's line on a loan request: what they said, and what their history shows. `landing` = their pay_landings row: pay
+ * that check found is never called missing here because they typed another amount. Pure.
+ */
+export const payRouteLine = (
+   route: PayRoute,
+   check: (Pick<PayRouteCheck, 'status' | 'detail'> & { payday?: string | null }) | null,
+   landing: unknown = null
+): string => {
+   const instead = landedInstead(route, check, landing);
+   const seen = instead ? `${instead.far ? '⚠️' : '❔'} ${instead.text}` : check ? `${ICON[check.status]} ${check.detail}` : '❔ Not checked against a history yet.';
+   return `💰 Pay: ${payRouteSaid(route)}\n${seen}`;
+};
 
 /** The same, loaded for one person. Nothing when they never answered, or on any failure. */
 export const loadPayRouteLines = async (svc: Svc, userId: string | null | undefined): Promise<string[]> => {
    if (!userId) return [];
    try {
-      const [u, c] = await Promise.all([
+      const [u, c, l] = await Promise.all([
          svc.from('users').select('pay_route, pay_route_at').eq('id', userId).maybeSingle(),
-         svc.from('pay_route_checks').select('status, detail, route_at').eq('user_id', userId).maybeSingle()
+         svc.from('pay_route_checks').select('status, detail, payday, route_at').eq('user_id', userId).maybeSingle(),
+         svc.from('pay_landings').select('status, payslip_net, landed_on, landed_in').eq('user_id', userId).maybeSingle()
       ]);
       const user = u.error ? null : (u.data as { pay_route?: unknown; pay_route_at?: string | null } | null);
       const route = payRouteFrom(user?.pay_route);
-      const check = c.error ? null : (c.data as (Pick<PayRouteCheck, 'status' | 'detail'> & { route_at: string | null }) | null);
+      const check = c.error ? null : (c.data as (Pick<PayRouteCheck, 'status' | 'detail' | 'payday'> & { route_at: string | null }) | null);
       // A check of an older answer says nothing about this one.
       const fresh = check && Date.parse(check.route_at ?? '') === Date.parse(user?.pay_route_at ?? '') ? check : null;
-      return route ? [payRouteLine(route, fresh)] : [];
+      return route ? [payRouteLine(route, fresh, l.error ? null : l.data)] : [];
    } catch {
       return [];
    }

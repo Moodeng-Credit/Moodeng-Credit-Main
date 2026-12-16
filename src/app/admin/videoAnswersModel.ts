@@ -1,8 +1,10 @@
 // What admin_video_answers sends back, checked, and the lines the team reads. Pure (src/test/videoAnswersModel.test.ts).
+import { fairFit, type Fit } from '../../../supabase/functions/_shared/videoQuestions';
 
-export type Fit = 'fits' | 'differs' | 'cant_tell';
+export type { Fit };
 export type TeamAnswer = {
    n: number;
+   kind: string;
    question: string;
    paper: string;
    via: 'page' | 'camera' | 'typed' | null;
@@ -51,6 +53,7 @@ const toAnswer = (raw: unknown): TeamAnswer | null => {
    const r = rec(a.read);
    return {
       n: a.n,
+      kind: str(a.kind) ?? '',
       question: str(a.question) ?? '',
       paper: str(a.paper) ?? '',
       via: a.via === 'page' || a.via === 'camera' || a.via === 'typed' ? a.via : null,
@@ -96,6 +99,16 @@ export const parseVideoAnswers = (raw: unknown): TeamVideoAnswers | null => {
       answers: (Array.isArray(r.answers) ? r.answers : []).map(toAnswer).filter((a): a is TeamAnswer => Boolean(a))
    };
 };
+
+/**
+ * The AI's comparison as the team may read it: an answer read before the code's own check (fairFit) is held to it here,
+ * so the clips never say "fits" next to a "What doesn't add up" line that says it was not checked. Pure.
+ */
+export const shownFit = (a: TeamAnswer, ownNames: readonly (string | null)[]): { fit: Fit; why: string } | null =>
+   a.read ? fairFit(a, a.read, ownNames) : null;
+/** Whose name is on the money decides this one: wait for their name before saying it fits. Pure. */
+export const needsOwnName = (d: TeamVideoAnswers | null): boolean =>
+   !!d?.answers.some((a) => a.kind === 'money_in' && a.read?.fit === 'fits');
 
 /** Minutes between seeing the question and sending the answer that make it worth a line (videoAnswers.ts SLOW_ANSWER_S). */
 const SLOW_MINUTES = 5;

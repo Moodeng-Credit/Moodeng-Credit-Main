@@ -79,6 +79,8 @@ export type GoesDoc = {
    verdict?: string | null;
    decision?: string | null;
    extracted?: unknown;
+   /** What was sent: only photos overlap. Not known = nothing is taken for a copy. */
+   files?: unknown;
 };
 export type GoesInput = { docs: readonly GoesDoc[] | null; ownName?: string | null; currency?: string | null };
 
@@ -215,13 +217,45 @@ const ARRIVES_DAYS = 2;
 const CAN_BE_MOVED: ReadonlySet<GoesKind> = new Set(['account', 'own', 'transfer', 'other']);
 const dayAt = (date: string | null) => (date && /^\d{4}-\d{2}-\d{2}/.test(date) ? Date.parse(`${date.slice(0, 10)}T00:00:00Z`) : NaN);
 
+/**
+ * Photos of one history overlap, so the last lines of one are the first of the next: the same day, amount and words on
+ * another photo is the same payment (the reader's own rule, incomeDocs.ts mergeExtracted). Without the marks between the
+ * words: two photos can be read as "Joy — Transfer" and "Joy Transfer". Twice on one photo is two payments. Pure.
+ */
+export function onceAcrossPhotos(rows: Json[]): Json[] {
+   const kept = new Map<string, number>();
+   const here = new Map<string, number>();
+   return rows.filter((t) => {
+      const words = (str(t.description) ?? str(t.source_text) ?? '')
+         .toLowerCase()
+         .replace(/[^\p{L}\p{N}*]+/gu, ' ')
+         .trim();
+      if (num(t.page) == null) return true;
+      const key = `${str(t.date)}|${num(t.amount)}|${num(t.balance) ?? words}`;
+      const onPage = `${num(t.page)}|${key}`;
+      const n = (here.get(onPage) ?? 0) + 1;
+      here.set(onPage, n);
+      if (n <= (kept.get(key) ?? 0)) return false;
+      kept.set(key, n);
+      return true;
+   });
+}
+
+const photosOnly = (doc: GoesDoc) => {
+   const files = list(doc.files).map((f) => str(obj(f).path));
+   return files.length > 1 && files.every((p) => p != null && !/\.pdf$/i.test(p));
+};
+
 function outLines(doc: GoesDoc, currency: string): OutLine[] {
    const out: OutLine[] = [];
    const accounts = accountsOf(doc)
       .filter((a) => currencyOf(a.extracted) === currency)
-      .map((a) => list(obj(a.extracted).transactions).map(obj));
+      .map((a) => list(obj(a.extracted).transactions).map(obj))
+      .map((rows) => (photosOnly(doc) ? onceAcrossPhotos(rows) : rows));
    // Money in, per account: what arrives there from another account of this send was only moved, not spent.
-   const came = accounts.map((rows) => rows.map((t) => ({ amount: num(t.amount) ?? 0, day: dayAt(str(t.date)), used: false })).filter((t) => t.amount > 0));
+   const came = accounts.map((rows) =>
+      rows.map((t) => ({ amount: num(t.amount) ?? 0, day: dayAt(str(t.date)), used: false })).filter((t) => t.amount > 0)
+   );
    accounts.forEach((rows, i) => {
       for (const t of rows) {
          const amount = num(t.amount);
@@ -232,7 +266,14 @@ function outLines(doc: GoesDoc, currency: string): OutLine[] {
             ? came
                  .filter((_, j) => j !== i)
                  .flat()
-                 .find((c) => !c.used && -amount >= c.amount && -amount - c.amount <= FEE_PHP && c.day >= day && c.day - day <= ARRIVES_DAYS * 86_400_000)
+                 .find(
+                    (c) =>
+                       !c.used &&
+                       -amount >= c.amount &&
+                       -amount - c.amount <= FEE_PHP &&
+                       c.day >= day &&
+                       c.day - day <= ARRIVES_DAYS * 86_400_000
+                 )
             : undefined;
          if (there) there.used = true;
          out.push({ php: -amount, text, day, ...(there ? { moved: true } : {}) });
