@@ -18,6 +18,7 @@ import { nextQuestion, type VideoRead } from './intakeInterview.ts';
 import type { VideoTry } from './intakeInterviewAi.ts';
 import { aiMissed, lateOf, type LateRead, type Loaded, replay, type StepRow } from './intakeInterviewServer.ts';
 import { realDeps, supabaseStore } from './intakeInterviewWire.ts';
+import { type LatePapers, latePapersFlag } from './latePapers.ts';
 import { type LeftOut, leftOutFlag } from './leftOutPhotos.ts';
 import { geminiSmallJson } from './prescreenV2.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
@@ -208,7 +209,7 @@ const tellTeam = async (deps: RetryDeps, w: Waiting): Promise<boolean> => {
 const CLOSED = (u: { loan_access_status?: string | null; blocked_for_good_at?: string | null } | undefined) =>
    u?.loan_access_status === 'rejected' || Boolean(u?.blocked_for_good_at);
 
-const closedUsers = async (svc: SupabaseClient, ids: string[]): Promise<Set<string>> => {
+export const closedUsers = async (svc: SupabaseClient, ids: string[]): Promise<Set<string>> => {
    if (!ids.length) return new Set();
    const { data } = await svc.from('users').select('id, loan_access_status, blocked_for_good_at').in('id', ids);
    return new Set(
@@ -321,6 +322,7 @@ type GradeBits = {
       answers?: Array<{ q: string; transcript?: string | null; photo_check?: { note?: string | null } | null }>;
       gambling?: { count?: number; names?: Array<{ name: string; count: number }> } | null;
       left_out_photos?: LeftOut | null;
+      late_papers?: LatePapers | null;
       medical?: { severity?: string | null; ungraded?: boolean; consistent?: boolean | null } | null;
       flags?: string[];
    } | null;
@@ -332,6 +334,7 @@ export const regradedText = (name: string, before: number | null, after: GradeBi
    const photos = answers.flatMap((a) => (a.photo_check?.note?.trim() ? [a.photo_check.note.trim()] : []));
    const gambling = after.grade?.gambling?.names ?? [];
    const leftOut = leftOutFlag(after.grade?.left_out_photos);
+   const late = latePapersFlag(after.grade?.late_papers);
    // The sweep's own rule (autoDeclineDue, preScreeningAsk.ts): said here, so it never comes as a surprise.
    const med = after.grade?.medical;
    const declines = med?.severity === 'high' && !med.ungraded && med.consistent !== false;
@@ -345,6 +348,7 @@ export const regradedText = (name: string, before: number | null, after: GradeBi
                  .join(', ')}`
            ]
          : []),
+      ...(late ? [late] : []),
       ...(leftOut ? [leftOut] : []),
       ...(declines ? ['🏥 High medical costs: turned down by itself in 2 hours unless you decide first.'] : []),
       ...(intro ? [`🎥 Intro: “${intro.slice(0, 220)}”`] : []),
@@ -381,7 +385,7 @@ export async function regradeWithMain(svc: SupabaseClient, id: string, now = Dat
    return done;
 }
 
-const callSelf = (body: Record<string, unknown>) => {
+export const callSelf = (body: Record<string, unknown>) => {
    const base = Deno.env.get('SUPABASE_URL') ?? '';
    const run = fetch(`${base}/functions/v1/kyc-cross-check`, {
       method: 'POST',
@@ -397,7 +401,7 @@ const callSelf = (body: Record<string, unknown>) => {
 export const startVideoRetry = () => callSelf({ video_retry: true });
 
 /** Is the main AI answering? One tiny question, so a pre-screening's try is never spent on an outage. */
-const mainAiUp = async (svc: SupabaseClient): Promise<boolean> => {
+export const mainAiUp = async (svc: SupabaseClient): Promise<boolean> => {
    try {
       const { data: key } = await svc.rpc('gemini_api_key');
       if (typeof key !== 'string' || !key.trim()) return false;

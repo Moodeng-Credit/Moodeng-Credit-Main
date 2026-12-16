@@ -31,6 +31,7 @@ import { autoBlockLinked, autoRejectLinked, linkedRedFlag, loadCountedLinks } fr
 import { outsideMarketFlag } from './marketCountry.ts';
 import { freetimeGamblingFlag } from './freetimeGambling.ts';
 import { gamblingNotCheckedLine, gamblingRedFlag, loadGamblingMerchants, type StatementGambling } from './statementGambling.ts';
+import { type LatePapers, latePapersFlag, latePapersOf, unreadPaperFlag } from './latePapers.ts';
 import { type LeftOut, leftOutFlag } from './leftOutPhotos.ts';
 import { closedForGambling, loadGamblingRejectMode, rejectForGambling } from './incomeDocGambling.ts';
 import { matchGambling } from './intakeInterviewSignals.ts';
@@ -130,10 +131,11 @@ type Row = {
    followup_sent_at: string | null;
    followup_card: { chat: number | string; msg: number } | null;
    followup_answers: FollowupAnswer[] | null;
+   income_files?: unknown;
 };
 
 const ROW_FIELDS =
-   'id, name, status, user_id, questions, answers, asks, grade, score, team_decision, followup_draft, followup_questions, followup_sent_at, followup_card, followup_answers';
+   'id, name, status, user_id, questions, answers, asks, grade, score, team_decision, followup_draft, followup_questions, followup_sent_at, followup_card, followup_answers, income_files';
 const ANSWER_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_QUESTIONS = 3;
 const nameOf = (from?: TgUser) =>
@@ -317,7 +319,9 @@ export const gradeWarnings = (grade: { flags?: unknown } | null | undefined): st
    // 🎰 on a photo they left out: for the team only. These lines become questions to the borrower; that one never does
    // (it still stops the automatic ✅: plainRedFlags).
    const leftOut = leftOutFlag((grade as { left_out_photos?: LeftOut | null } | null | undefined)?.left_out_photos);
-   return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG) && f !== leftOut))];
+   // The same for a paper they sent after applying (latePapers.ts).
+   const late = latePapersFlag((grade as { late_papers?: LatePapers | null } | null | undefined)?.late_papers);
+   return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG) && f !== leftOut && f !== late))];
 };
 
 async function geminiJson(
@@ -653,6 +657,9 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    // On a photo they sent during sign-up and then left out (leftOutPhotos.ts): the team looks, never an automatic ❌.
    const leftOut = leftOutFlag((grade as { left_out_photos?: LeftOut | null } | null)?.left_out_photos);
    if (leftOut) out.push(leftOut);
+   // On a paper they sent after applying (latePapers.ts): the same, the team looks.
+   const late = latePapersFlag((grade as { late_papers?: LatePapers | null } | null)?.late_papers);
+   if (late) out.push(late);
    if (job) out.push(...jobRedFlags(job.questions as Parameters<typeof jobRedFlags>[0], job.asks as Parameters<typeof jobRedFlags>[1]));
    const permit = job
       ? permitProblem(job.questions as Parameters<typeof permitProblem>[0], grade?.answers as Parameters<typeof permitProblem>[1])
@@ -671,6 +678,8 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    const warnings = ((grade?.income?.read as { warnings?: unknown } | null)?.warnings ?? []) as unknown[];
    if (warnings.some((w) => typeof w === 'string' && /labelled as AI-made|carries an? .+ tag/i.test(w)))
       out.push('document tagged as AI-made');
+   // Turned down before it gets here, except with papers they sent after applying (autoDecideOrAsk): then a person looks.
+   if ((grade?.income?.read as { ai_made?: unknown } | null | undefined)?.ai_made === true) out.push('proof of income looks made by an AI tool');
    return out;
 };
 
@@ -788,6 +797,8 @@ async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): 
    const plain = plainRedFlags(row.grade, { questions: row.questions, asks: row.asks });
    const unheard = unheardIntroFlag(row.answers);
    if (unheard) plain.push(unheard);
+   const unread = unreadPaperFlag(row.income_files, row.grade as { late_papers?: LatePapers | null } | null);
+   if (unread) plain.push(unread);
    // Same device / WhatsApp / Facebook / wallet / home internet as a rejected, ghosted or overdue account.
    if (row.user_id) {
       try {
@@ -942,7 +953,9 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
       // Listed gambling names in the history they sent → turned down, whatever the score (George 2026-12-13).
       if (await gamblingNotFit(svc, row, card)) return;
       // Plainly AI-made proof (most AI reads agree, or the file has an AI tag) → ❌ (George 2026-11-29).
-      const fake = aiMadeEvidence(row.grade);
+      // Papers sent after applying never turn anyone down by themselves, and the read covers all papers together: then
+      // only their job photos count here, and the proof is a line on the card for a person.
+      const fake = aiMadeEvidence(latePapersOf(row.income_files).length && row.grade ? { ...row.grade, income: null } : row.grade);
       const rejectMode = autoRejectMode(await setting(svc, 'prescreen_auto_reject'));
       if (fake && rejectMode !== 'off' && (await autoRejectPreScreening(svc, row, card, fake, rejectMode))) return;
       const { data: askSetting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'prescreen_auto_ask_below').maybeSingle();
@@ -1763,6 +1776,7 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
       auto_declined: [] as string[],
       loop: [] as string[],
       other_half: [] as string[],
+      late_papers: [] as string[],
       skipped_night: false
    };
    const { data } = await svc
@@ -1784,6 +1798,9 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
       if (!dry) await autoDeclineForCosts(svc, r, why).catch((err) => console.error('prescreen sweep: auto-decline failed', r.id, err));
    }
    const rows = dry ? all : all.filter((x) => !autoDeclineDue(x, now));
+
+   // 0c) Papers they sent after applying: checked for gambling and added to the score, each in its own call (latePapersRead.ts).
+   out.late_papers = await (await import('./latePapersRead.ts')).startLatePapers(svc, { dry, now });
 
    // 0a) ✅ with half a month of pay: asked once for the other payslip (prescreenPayslip.ts; switch off = none).
    if (borrowerDaytime(now)) out.other_half = (await askOtherHalves(svc, { dry, now })).map((x) => `${x.id}: ${x.sent ? 'asked' : (x.why ?? 'not sent')}`);

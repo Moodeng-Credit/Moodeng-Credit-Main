@@ -19,7 +19,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { postDiscord } from './discord.ts';
 import { readCoeFor } from './coeSalary.ts';
-import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiResult, gradeWithGemini, LYING_CAP, lyingDown, settingCut } from './geminiPreScreen.ts';
+import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiAnswer, type GeminiResult, gradeWithGemini, LYING_CAP, lyingDown, MAX_INLINE_BYTES, settingCut } from './geminiPreScreen.ts';
 import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
 import { type Extracted, type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
 import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, scansOnValue } from './documentScans.ts';
@@ -52,12 +52,13 @@ import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, ty
 import { withToday } from './aiToday.ts';
 import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
 import { facebookLink, type FacebookPerson } from './teamFacebook.ts';
-import { preScreenCard, type PreScreenCardRow } from './preScreenCard.ts';
+import { aiNotesOf, preScreenCard, type PreScreenCardRow } from './preScreenCard.ts';
 import { safeCard, type TeamCard, toDiscord, toTelegram } from './teamCard.ts';
 import { askToUnlockPdf, isLockedPdf } from './lockedPdfAsk.ts';
 import { gamblingMerchantsFrom, gamblingNotCheckedLine, gamblingRedFlag, keepEarlierGambling, scanForGambling, type StatementGambling } from './statementGambling.ts';
 import { type LeftOut, leftOutFlag } from './leftOutPhotos.ts';
-import { checkLeftOutPhotos } from './leftOutRead.ts';
+import { checkLatePapers, checkLeftOutPhotos } from './leftOutRead.ts';
+import { keptAnswers, keptNotes, type LatePapers, latePapersFlag, latePapersOf } from './latePapers.ts';
 import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
 import { noteLockedPdfsLater } from './lockedPdfs.ts';
 import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine } from './pdfUnlock.ts';
@@ -208,6 +209,8 @@ export type PreScreenGrade = {
    gambling?: StatementGambling | null;
    /** Photos sent during the sign-up questions and then replaced or left out, checked for gambling (leftOutPhotos.ts). */
    left_out_photos?: LeftOut | null;
+   /** Papers sent after Send: their gambling marks, and which of them the score has read (latePapers.ts). */
+   late_papers?: LatePapers | null;
 };
 
 /**
@@ -269,6 +272,7 @@ type Row = {
    verdict: PreScreenVerdict | null;
    user_id: string | null;
    created_at: string | null;
+   graded_at?: string | null;
    team_decision?: 'good' | 'not_fit' | null;
    team_decided_by?: string | null;
 };
@@ -828,8 +832,13 @@ export async function gradePreScreening(
    id: string,
    apiKey: string | undefined,
    // mainOnly: read again by the main AI after the backup graded it (videoRetry.ts). When that fails nothing is saved.
-   opts: { quiet?: boolean; passwords?: Record<string, string>; mainOnly?: boolean } = {}
+   // late: only for papers sent after Send (latePapersRead.ts; `marks` = their gambling check, done just before). Always
+   // quiet and main AI only. Their answers, the medical read and graded_at stay as they were, and it is saved only when
+   // nobody decided and nothing else graded it meanwhile. dry = work it out and return it, change nothing anywhere.
+   opts: { quiet?: boolean; passwords?: Record<string, string>; mainOnly?: boolean; late?: { marks: LatePapers['files']; dry?: boolean } } = {}
 ) {
+   const late = opts.late;
+   if (late) opts = { ...opts, quiet: true, mainOnly: true };
    const { data, error } = await svc.from('pre_screenings').select('*').eq('id', id).maybeSingle();
    const row = data as Row | null;
    if (error || !row) return { ok: false, error: 'not found' };
@@ -846,7 +855,7 @@ export async function gradePreScreening(
    // Every locked PDF is remembered; an opened one gets a copy the team opens without a password (lockedPdfs.ts).
    const noteLocked = (got: Array<{ name: string; mime: string; bytes: Uint8Array }>, rule: Record<string, string>, all: Record<string, string>) => {
       const userId = row.user_id;
-      if (!userId) return;
+      if (!userId || late?.dry) return;
       noteLockedPdfsLater(
          svc,
          got.flatMap((f, i) =>
@@ -867,6 +876,14 @@ export async function gradePreScreening(
       ...allFiles.filter((f) => kindOf(f) === 'gcash')
    ];
 
+   // Papers sent after Send: checked for gambling apart from the rest, so a find there never turns anyone down by itself.
+   const latePapers = latePapersOf(allFiles);
+   const latePaths = new Set(latePapers.map((f) => f.path));
+   /** Papers the AI was not given: they did not fit next to the videos. */
+   let notRead: string[] = [];
+   // The answers as they were graded (null = all is graded again, as before).
+   const kept = late ? keptAnswers(row.grade, row.questions) : null;
+
    let incomeRead: IncomeProofRead | null = null;
    // Every line of their history checked for gambling (statementGambling.ts); runs next to the grade.
    let gambling: StatementGambling | null = null;
@@ -875,7 +892,7 @@ export async function gradePreScreening(
    const merchants = settings.then((s) => s.merchants);
    // document_scans on: the DeepSeek reads below also keep their full output (documentScans.ts), in the background.
    const keepScan = (doc: Extracted | null, paths: string[], bytes: Uint8Array[]) => {
-      if (!doc) return;
+      if (!doc || late?.dry) return;
       keepDocumentScan(svc, { userId: row.user_id ?? null, preScreeningId: row.id, origin: 'prescreen_grade', slot: null, paths, doc, holderName: row.name ?? null, bytes });
    };
    let pdfLocked = false;
@@ -902,6 +919,19 @@ export async function gradePreScreening(
          before: row.grade?.left_out_photos
       })
    );
+   const lateRead = late
+      ? Promise.resolve(late.marks)
+      : merchants.then((list) =>
+           checkLatePapers(svc, {
+              files: latePapers,
+              userId: row.user_id,
+              geminiKey,
+              merchants: list,
+              ownNames: [row.name, ...otherNames],
+              before: row.grade?.late_papers?.files,
+              passwords: opts.passwords
+           })
+        );
    if (geminiKey) {
       try {
          const download = async (path: string) => {
@@ -909,7 +939,7 @@ export async function gradePreScreening(
             if (file.error || !file.data) throw new Error(`download failed: ${path.split('/').pop()}`);
             return { mime: file.data.type, bytes: new Uint8Array(await file.data.arrayBuffer()) };
          };
-         const [answers, files, examples] = await Promise.all([
+         const [loadedAnswers, files, examples] = await Promise.all([
             Promise.all(
                row.questions.map(async (q) => {
                   const a = row.answers.find((x) => x.q === q.id);
@@ -955,6 +985,13 @@ export async function gradePreScreening(
             ),
             loadTeamExamples(svc, row.id).catch(() => [] as TeamExample[])
          ]);
+         // Too big to send together: the papers are what is new, so the videos go as the words already heard in them.
+         const size = (x?: { bytes: Uint8Array } | null) => x?.bytes.length ?? 0;
+         const total = [...files.map(size), ...(loadedAnswers as GeminiAnswer[]).map((a) => size(a.video) + size(a.audio) + size(a.photo) + size(a.doc))].reduce((x, y) => x + y, 0);
+         const answers: GeminiAnswer[] =
+            kept && total > MAX_INLINE_BYTES
+               ? (loadedAnswers as GeminiAnswer[]).map((a) => (a.video || a.audio ? { ...a, video: null, audio: null, text: kept.transcripts[a.q] } : a))
+               : loadedAnswers;
          // Locked PDFs never go to Gemini (#1918: one made it refuse the whole grade, 400, which dropped the
          // pre-screening to the backup grader that can't look at job photos). First the published-rule passwords
          // (pdfUnlock.ts, memory only): an opened file is read from its text by the DeepSeek reader; only a file
@@ -987,16 +1024,19 @@ export async function gradePreScreening(
                  )
                : null;
          const lockedRead = pdfRead?.readable ? pdfRead : unlocked && carried ? carried : (pdfRead ?? null);
-         const scanning = scanForGambling({
-            files,
-            passwords: unlocked?.passwords ?? null,
-            geminiKey,
-            merchants: await merchants,
-            ownNames: [row.name, ...otherNames]
-         }).catch(() => null);
+         // late: what they sent at Send was checked then and stays as it was found.
+         const scanning = late
+            ? Promise.resolve(row.grade?.gambling ?? null)
+            : scanForGambling({
+                 files: files.filter((_, i) => !latePaths.has(incomeFiles[i].path)),
+                 passwords: unlocked?.passwords ?? null,
+                 geminiKey,
+                 merchants: await merchants,
+                 ownNames: [row.name, ...otherNames]
+              }).catch(() => null);
          // document_scans on: Gemini gives back only its summary of the open files, so one extra DeepSeek read of them
          // is started for the copy alone (copyGeminiGraded). Background: the grade never waits for it or uses it.
-         copyGeminiGraded({ scans, apiKey, files: openFiles }, readIncomeDoc, (doc) =>
+         copyGeminiGraded({ scans: scans && !late?.dry, apiKey, files: openFiles }, readIncomeDoc, (doc) =>
             keepScan(doc, incomeFiles.filter((_, i) => openFiles.includes(files[i])).map((f) => f.path), openFiles.map((f) => f.bytes))
          );
          gemini = await gradeWithGemini(geminiKey, {
@@ -1010,6 +1050,8 @@ export async function gradePreScreening(
             lockedPdfRead: lockedRead?.readable ? lockedPdfFacts(lockedRead) : null,
             ...(definitions ? { incomeDefinitions: true } : {})
          });
+         notRead = incomeFiles.filter((_, i) => openFiles.indexOf(files[i]) >= gemini!.papersRead).map((f) => f.path);
+         if (kept) gemini = { ...gemini, transcripts: kept.transcripts, seen: kept.seen as GeminiResult['seen'], photoSeen: kept.photoSeen as GeminiResult['photoSeen'] };
          Object.assign(transcripts, gemini.transcripts);
          gambling = await scanning;
          incomeRead = gemini.income?.readable ? gemini.income : (lockedRead ?? gemini.income);
@@ -1018,7 +1060,10 @@ export async function gradePreScreening(
             incomeRead = { ...(await readIncomeProof('', files)), problem: 'password-protected PDF' };
          }
          if (incomeRead && !incomeRead.readable && incomeRead.problem) problems.push(`income proof: ${incomeRead.problem}`);
-         modelOut = combineReads(gemini.reads);
+         // late: a read that gave the papers no points is left out of their average, never counted as 0.
+         const scored = (r: GeminiResult['reads'][number]) => (r.income as { score?: unknown } | null)?.score != null;
+         modelOut = combineReads(late ? gemini.reads.map((r) => ({ ...r, ...(kept ? { answers: [] } : {}), income: scored(r) ? r.income : null })) : gemini.reads);
+         if (kept && modelOut) modelOut = { ...modelOut, answers: kept.answers };
       } catch (err) {
          // DeepSeek takes over below; say why on the row.
          const why = err instanceof Error ? err.message : String(err);
@@ -1026,10 +1071,16 @@ export async function gradePreScreening(
          gemini = null;
          // Out of credits / a bad key / the quota used up: tell the team at once (the backup cannot look at photos).
          const failing = geminiFailureStatus(why);
-         if (failing != null) await alertGeminiFailure('pre-screening', failing);
+         if (failing != null && !late?.dry) await alertGeminiFailure('pre-screening', failing);
       }
    }
    if (!gemini && opts.mainOnly) return { ok: false, error: 'main AI failed', problems };
+   // Never say a paper is in the score when it is not, and never swap a good read of their papers for a failed one.
+   if (late) {
+      if (notRead.length) return { ok: false, error: 'the papers are too big to read together', problems };
+      if (row.grade?.income?.read?.readable && !incomeRead?.readable) return { ok: false, error: 'the papers could not be read this time', problems };
+      if (incomeRead?.readable && (modelOut?.income as { score?: unknown } | null | undefined)?.score == null) return { ok: false, error: 'no score for the papers', problems };
+   }
    if (gemini) {
       // Graded by Gemini above.
    } else if (!apiKey) problems.push('DEEPSEEK_API_KEY not set');
@@ -1060,7 +1111,7 @@ export async function gradePreScreening(
                  if (unlocked?.locked) pdfLocked = true;
                  if (unlocked) pdfUnlock = unlocked.how;
                  const scanning = scanForGambling({
-                    files: loaded,
+                    files: loaded.filter((_, i) => !latePaths.has(incomeFiles[i].path)),
                     passwords: unlocked?.passwords ?? null,
                     geminiKey,
                     merchants: await merchants,
@@ -1141,7 +1192,10 @@ export async function gradePreScreening(
    // Medical: the AI's read (Gemini, else DeepSeek); their own "future / ongoing" choice is high either way.
    const medQ = row.questions.find((q) => q.kind === 'medical');
    const medAnswer = medQ ? answerOf(medQ.id) : undefined;
-   const medical: MedicalRead | null = medQ
+   // late: the read they were graded with. A new one here could be turned down within the hour on the old clock.
+   const medical: MedicalRead | null = late
+      ? (row.grade?.medical ?? null)
+      : medQ
       ? (worstMedical([
            gemini?.medical ?? toMedical((modelOut as { medical?: unknown } | null)?.medical),
            medAnswer?.choice === 'future' || medAnswer?.choice === 'ongoing' ? medicalFromAnswer(medAnswer.text, medAnswer.choice) : null
@@ -1191,19 +1245,29 @@ export async function gradePreScreening(
    // A re-grade that can't open the locked PDF again keeps what the earlier check found in it.
    const gamblingNow = keepEarlierGambling(gambling, row.grade?.gambling);
    const leftOut = await leftOutRead;
+   const lateMarks = await lateRead;
+   const lateNow: LatePapers | null = latePapers.length ? { files: lateMarks, scored: latePapers.map((f) => f.path).filter((x) => !notRead.includes(x)) } : null;
+   // What the AI noted about their answers the first time is kept, also when it does not say it again this time.
+   const earlierNotes = kept
+      ? [
+           ...(row.grade?.flags ?? []).filter((f) => f.startsWith('🤔') && !/disagreed on: proof of income —/.test(f)),
+           ...keptNotes(row.grade?.flags, built.flags, aiNotesOf)
+        ]
+      : [];
    const grade: PreScreenGrade = {
       ...built,
       overall,
       verdict: verdictFor(overall),
       answers,
       flags: [
-         ...[gamblingRedFlag(gamblingNow), gamblingNotCheckedLine(gamblingNow), leftOutFlag(leftOut)].filter((f): f is string => !!f),
+         ...[gamblingRedFlag(gamblingNow), gamblingNotCheckedLine(gamblingNow), latePapersFlag(lateNow), leftOutFlag(leftOut)].filter((f): f is string => !!f),
          ...(lying ? ['🛌 Lying down in the video — counts as a reject; your call (not auto-rejected)'] : []),
          ...(urgency ? [`🚨 Urgency: ${urgency.reasons.join(', ')} — score cut hard, not auto-approved; your call`] : []),
          ...(cut.points ? [`🎥 −${cut.points} for how they recorded: ${cut.reasons.join(', ')}`] : []),
          ...v2Flags,
          ...cameraFlags,
-         ...(built.flags ?? [])
+         ...(built.flags ?? []),
+         ...earlierNotes
       ].slice(0, 12),
       graded_by: gemini ? GEMINI_MODEL : 'deepseek',
       ...(gemini ? { setting_cut: cut.points ? cut : null, lying_down: lying } : {}),
@@ -1216,11 +1280,30 @@ export async function gradePreScreening(
          ? { pdf_unlocked_at: row.grade.pdf_unlocked_at, pdf_unlock_asked_at: row.grade.pdf_unlock_asked_at ?? null, pdf_locked: pdfLocked }
          : {}),
       gambling: gamblingNow,
-      ...(leftOut ? { left_out_photos: leftOut } : {})
+      ...(leftOut ? { left_out_photos: leftOut } : {}),
+      ...(lateNow ? { late_papers: lateNow } : {})
    };
    const failed = grade.overall == null;
    if (failed && opts.mainOnly) return { ok: false, error: 'main AI gave no score', problems };
-   await svc
+   if (late) {
+      if (late.dry) return { ok: true, dry: true, score: grade.overall, verdict: grade.verdict, grade, problems };
+      const { data: saved, error: saveError } = await svc
+         .from('pre_screenings')
+         .update({
+            grade,
+            score: grade.overall,
+            repay_chance: grade.repay_chance ?? null,
+            verdict: grade.verdict,
+            grade_error: problems.length ? problems.join(' | ').slice(0, 500) : null
+         })
+         .eq('id', id)
+         .eq('status', 'graded')
+         .eq('graded_at', row.graded_at ?? '')
+         .is('team_decision', null)
+         .select('id')
+         .maybeSingle();
+      if (!saved) return { ok: false, changed: true, error: saveError?.message ?? 'decided or graded meanwhile', problems };
+   } else await svc
       .from('pre_screenings')
       .update({
          status: failed ? 'failed' : 'graded',
@@ -1234,7 +1317,8 @@ export async function gradePreScreening(
       .eq('id', id);
    // Income questions (only rows that asked them): the server's own end, from the saved answers and reads.
    // Fallback for a proof card whose own read failed (readFromGrade needs that card, so history-only rows get none).
-   const intakeResult = await placeIntake(svc, row as unknown as Parameters<typeof placeIntake>[1], grade.income?.read ?? null);
+   // late: their proven income can change the end and the first limit; what they filled in on their profile since stays.
+   const intakeResult = await placeIntake(svc, row as unknown as Parameters<typeof placeIntake>[1], grade.income?.read ?? null, late ? ['monthly_income'] : undefined);
 
    if (!opts.quiet) {
       const wallet = intakeWallet(
