@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 
-import { Pill, StatusIcon } from '@/app/admin/user/pageParts';
 import {
    bkkShort,
    isMissingFunction,
@@ -11,6 +10,7 @@ import {
    STAGE_WORD,
    VERDICT
 } from '@/app/admin/user/limitHistoryModel';
+import { Pill, StatusIcon } from '@/app/admin/user/pageParts';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // "Pre-funding AI check" on /admin/user/:id (2026-12-06): the risk checks _shared/riskVerdict.ts ran before the

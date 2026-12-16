@@ -9,22 +9,17 @@ import { Bar, BarChart, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAx
 
 import { BorrowerTimeline } from '@/app/admin/AdminHistory';
 import { type AdminCallFace, approveAdminUser, incomeDocumentUrl, rejectAdminUser } from '@/app/admin/adminSupabase';
-import CanBorrowCard from '@/app/admin/user/CanBorrowCard';
 import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
+import IncomeCheckUserRow from '@/app/admin/incomeCheck/IncomeCheckUserRow';
 import ProofHistory from '@/app/admin/ProofHistory';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
 import { JOB_TIME_LABEL, jobTimeBand } from '@/app/admin/scorecard/scorecardModel';
 import TruthFunnel from '@/app/admin/TruthFunnel';
-import VideoAnswersBlock from '@/app/admin/VideoAnswersBlock';
 import { claimedIncome } from '@/app/admin/truthFunnelModel';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
-import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
-import EvidenceSection from '@/app/admin/user/EvidenceSection';
 import BaseLessonsRow from '@/app/admin/user/BaseLessonsRow';
-import { BUTTON, CARD, Card, Empty, LINK, List, Pill, Row } from '@/app/admin/user/pageParts';
-import PrivacyConsentRow from '@/app/admin/user/PrivacyConsentRow';
-import FilesSection from '@/app/admin/user/files/FilesSection';
+import CanBorrowCard from '@/app/admin/user/CanBorrowCard';
 import {
    ANSWER_TEXT,
    type CashoutCheckin,
@@ -33,18 +28,18 @@ import {
    loadCashoutCheckins,
    summarizeCheckins
 } from '@/app/admin/user/cashoutCheckins';
+import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
+import EvidenceSection from '@/app/admin/user/EvidenceSection';
+import FilesSection from '@/app/admin/user/files/FilesSection';
+import GrowthHoldsPanel from '@/app/admin/user/GrowthHoldsPanel';
 import LadderRow from '@/app/admin/user/LadderRow';
+import LimitGrowthRow from '@/app/admin/user/LimitGrowthRow';
+import LimitHistoryPanel from '@/app/admin/user/LimitHistoryPanel';
 import { MoneyHistoryRow } from '@/app/admin/user/MoneyHistoryRow';
 import MoveMessengerButton from '@/app/admin/user/MoveMessengerButton';
 import { OtherAccountsRow } from '@/app/admin/user/OtherAccountsRow';
-import GrowthHoldsPanel from '@/app/admin/user/GrowthHoldsPanel';
-import LimitGrowthRow from '@/app/admin/user/LimitGrowthRow';
-import LimitHistoryPanel from '@/app/admin/user/LimitHistoryPanel';
 import PaceRow from '@/app/admin/user/PaceRow';
-import RiskVerdictsPanel from '@/app/admin/user/RiskVerdictsPanel';
-import RepaymentCalendar from '@/app/admin/user/repayments/RepaymentCalendar';
-import { SamePersonBanner } from '@/app/admin/user/SamePersonBanner';
-import StatementsRow from '@/app/admin/user/StatementsRow';
+import { BUTTON, CARD, Card, Empty, LINK, List, Pill, Row } from '@/app/admin/user/pageParts';
 import {
    approvedByBackfill,
    bestKyc,
@@ -63,32 +58,37 @@ import {
    teamPostGroup,
    verifiedConflict
 } from '@/app/admin/user/personFacts';
-import IncomeCheckUserRow from '@/app/admin/incomeCheck/IncomeCheckUserRow';
+import PrivacyConsentRow from '@/app/admin/user/PrivacyConsentRow';
+import RepaymentCalendar from '@/app/admin/user/repayments/RepaymentCalendar';
+import RiskVerdictsPanel from '@/app/admin/user/RiskVerdictsPanel';
+import { SamePersonBanner } from '@/app/admin/user/SamePersonBanner';
+import StatementsRow from '@/app/admin/user/StatementsRow';
 import {
    aboutVsId,
    type AutoSignals,
    bkkDate,
-   CHECK_IN_ADMIN_LABEL,
    bkkDateTime,
+   CHECK_IN_ADMIN_LABEL,
    daysEarly,
-   dueDay,
-   facebookLinks,
    type DiditSessionMedia,
    type Dossier,
    type DossierLoan,
+   dueDay,
+   facebookLinks,
    journey,
+   loadAutoSignals,
    loadDiditMedia,
    loadDossier,
    type LoanOutcome,
    loanOutcome,
    loanStats,
-   loadAutoSignals,
+   photoEstimateText,
    quickAdminLine,
    REPAY_SOURCE_ADMIN_LABEL,
-   photoEstimateText,
    usd,
    WHY_NOW_ADMIN_LABEL
 } from '@/app/admin/user/userDossierModel';
+import VideoAnswersBlock from '@/app/admin/VideoAnswersBlock';
 
 // Admin → Users → click a name: one person's whole account on one page, like a bank's customer view.
 // Approve / Reject are here (same as the Telegram buttons); the other actions (ban, watchlist, 2FA,
@@ -153,7 +153,17 @@ function Photo({ label, url }: { label: string; url: string }) {
 // Approve / Reject for someone not decided yet. Same code path as Telegram's buttons, so the borrower
 // gets the usual message and a booked call is cancelled on reject. Rejected is final and an approved
 // borrower can't be rejected from here, so decided people get no buttons.
-function AccessButtons({ userId, name, status, onChanged }: { userId: string; name: string; status: string | null; onChanged: () => void }) {
+function AccessButtons({
+   userId,
+   name,
+   status,
+   onChanged
+}: {
+   userId: string;
+   name: string;
+   status: string | null;
+   onChanged: () => void;
+}) {
    const [busy, setBusy] = useState(false);
    const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
    const decided = status === 'approved' || status === 'rejected';
@@ -198,7 +208,9 @@ function AccessButtons({ userId, name, status, onChanged }: { userId: string; na
                </button>
             </>
          ) : null}
-         {note ? <p className={`max-w-[14rem] text-[13px] font-semibold ${note.ok ? 'text-emerald-300' : 'text-amber-300'}`}>{note.text}</p> : null}
+         {note ? (
+            <p className={`max-w-[14rem] text-[13px] font-semibold ${note.ok ? 'text-emerald-300' : 'text-amber-300'}`}>{note.text}</p>
+         ) : null}
       </>
    );
 }
@@ -220,7 +232,11 @@ function CopyText({ text, title, className = '' }: { text: string; title: string
          type="button"
       >
          <span className="min-w-0 break-all">{text}</span>
-         <Icon aria-label={copied ? 'Copied' : 'Copy'} className={`size-3.5 shrink-0 ${copied ? 'text-emerald-300' : 'text-[#a89bb8]'}`} role="img" />
+         <Icon
+            aria-label={copied ? 'Copied' : 'Copy'}
+            className={`size-3.5 shrink-0 ${copied ? 'text-emerald-300' : 'text-[#a89bb8]'}`}
+            role="img"
+         />
       </button>
    );
 }
@@ -251,7 +267,11 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
               label: 'Facebook',
               value: u.facebook_name ?? 'Profile',
               href: fb.main ?? undefined,
-              title: fb.profile ? 'Open their Facebook profile' : fb.chat ? 'Open their Messenger chat in SendPulse' : 'Search Facebook for this name',
+              title: fb.profile
+                 ? 'Open their Facebook profile'
+                 : fb.chat
+                   ? 'Open their Messenger chat in SendPulse'
+                   : 'Search Facebook for this name',
               ok: Boolean(u.messenger_verified_at)
            }
          : null,
@@ -269,9 +289,15 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
          ? { label: 'Phone', value: `+${u.phone.replace(/\D/g, '')}`, title: 'The phone they signed in with', ok: true }
          : null,
       u.telegram_username
-         ? { label: 'Telegram', value: `@${u.telegram_username.replace(/^@/, '')}`, href: `https://t.me/${u.telegram_username.replace(/^@/, '')}` }
+         ? {
+              label: 'Telegram',
+              value: `@${u.telegram_username.replace(/^@/, '')}`,
+              href: `https://t.me/${u.telegram_username.replace(/^@/, '')}`
+           }
          : null,
-      u.instagram_handle ? { label: 'Instagram', value: `@${u.instagram_handle}`, href: `https://instagram.com/${u.instagram_handle}` } : null,
+      u.instagram_handle
+         ? { label: 'Instagram', value: `@${u.instagram_handle}`, href: `https://instagram.com/${u.instagram_handle}` }
+         : null,
       u.tiktok_handle ? { label: 'TikTok', value: `@${u.tiktok_handle}`, href: `https://tiktok.com/@${u.tiktok_handle}` } : null
    ].filter(Boolean) as Contact[];
 
@@ -325,7 +351,12 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
                </div>
             </div>
             <div className="flex w-full flex-wrap gap-2 sm:w-auto sm:max-w-[22rem] sm:justify-end">
-               <AccessButtons userId={u.id} name={realName || u.display_name || u.username} status={u.loan_access_status} onChanged={onChanged} />
+               <AccessButtons
+                  userId={u.id}
+                  name={realName || u.display_name || u.username}
+                  status={u.loan_access_status}
+                  onChanged={onChanged}
+               />
                <Link className={BUTTON} to={`/admin/calls?sheet=${u.id}`}>
                   <ClipboardList aria-hidden="true" className="size-4 text-[#a89bb8]" /> Call sheet
                </Link>
@@ -363,7 +394,13 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
                         )}
                         {c.ok ? <BadgeCheck aria-label="Confirmed" className="size-4 shrink-0 text-emerald-300" role="img" /> : null}
                         {c.label === 'Facebook' && fb.search && fb.main !== fb.search ? (
-                           <a className={`${LINK} ml-1`} href={fb.search} rel="noreferrer" target="_blank" title="Search Facebook for their name">
+                           <a
+                              className={`${LINK} ml-1`}
+                              href={fb.search}
+                              rel="noreferrer"
+                              target="_blank"
+                              title="Search Facebook for their name"
+                           >
                               Search
                            </a>
                         ) : null}
@@ -537,7 +574,10 @@ function Loans({ d }: { d: Dossier }) {
                            <td className="pr-3 font-bold text-white">
                               {usd(l.amount)}
                               {l.is_test ? (
-                                 <span className="block text-xs font-bold text-[#c9a7ff]" title="Marked as a test loan: not in the totals above">
+                                 <span
+                                    className="block text-xs font-bold text-[#c9a7ff]"
+                                    title="Marked as a test loan: not in the totals above"
+                                 >
                                     test, not counted
                                  </span>
                               ) : null}
@@ -557,7 +597,9 @@ function Loans({ d }: { d: Dossier }) {
                            <td className="pr-3 text-[#cfc6dd]">
                               {dueDay(l.due_date)}
                               {!l.repaid_at && !l.refunded_at && l.loan_status !== 'Requested' && nextPart(l) ? (
-                                 <span className={`block text-xs font-bold ${o === 'overdue' ? 'text-red-300' : 'text-[#c9a7ff]'}`}>{nextPartText(l)}</span>
+                                 <span className={`block text-xs font-bold ${o === 'overdue' ? 'text-red-300' : 'text-[#c9a7ff]'}`}>
+                                    {nextPartText(l)}
+                                 </span>
                               ) : null}
                            </td>
                            <td className="pr-3 text-[#cfc6dd]">
@@ -615,7 +657,8 @@ function Identity({ d, media, mediaError }: { d: Dossier; media: DiditSessionMed
    const conflicts = [kycConflict(d.kyc), verifiedConflict(u, d.kyc)].filter(Boolean);
    // The check that holds the ID, not a later retry that expired.
    const good = media?.filter((m) => !m.error) ?? [];
-   const latest = good.find((m) => m.status === 'Approved' && m.documentType) ?? good.find((m) => m.status === 'Approved') ?? good[0] ?? null;
+   const latest =
+      good.find((m) => m.status === 'Approved' && m.documentType) ?? good.find((m) => m.status === 'Approved') ?? good[0] ?? null;
    // One of each kind (ID front, back, selfie…) from the newest check; repeat checks would show the same shots again.
    const photos = (media?.flatMap((m) => m.photos) ?? []).filter((p, i, all) => all.findIndex((q) => q.label === p.label) === i);
    const checks = media?.filter((m) => !m.error).length ?? 0;
@@ -657,7 +700,9 @@ function Identity({ d, media, mediaError }: { d: Dossier; media: DiditSessionMed
          <Row label="Looks like">{photoEstimateText(d.photo_estimate)}</Row>
          <AboutVsIdRow d={d} />
          <Row label="Address on ID">{kyc?.formatted_address || kyc?.address}</Row>
-         <Row label="Marital status">{kyc?.marital_status && !/^unknown$/i.test(kyc.marital_status) ? kyc.marital_status.toLowerCase() : null}</Row>
+         <Row label="Marital status">
+            {kyc?.marital_status && !/^unknown$/i.test(kyc.marital_status) ? kyc.marital_status.toLowerCase() : null}
+         </Row>
          <Row label="Face match">{latest?.faceMatchScore != null ? `${Math.round(latest.faceMatchScore)}%` : null}</Row>
          <Row label="Liveness">{latest?.livenessScore != null ? `${Math.round(latest.livenessScore)}%` : u.liveness_status}</Row>
          <Row label="Didit status">
@@ -736,7 +781,11 @@ function Income({ d }: { d: Dossier }) {
 // sorted into a few tabs, each with one line saying what it is, and every entry opens on a tap.
 const SUMMARY_TABS: Array<{ id: SummaryGroup; label: string; about: string }> = [
    { id: 'ai', label: 'AI reads', about: 'What our AI concluded from their pre-screening answers and the booking chat. Start here.' },
-   { id: 'screen', label: 'Pre-screening and proof', about: 'What the team was sent when they answered the pre-screening questions or sent proof of income.' },
+   {
+      id: 'screen',
+      label: 'Pre-screening and proof',
+      about: 'What the team was sent when they answered the pre-screening questions or sent proof of income.'
+   },
    { id: 'calls', label: 'Calls', about: 'Their call: booked, moved, confirmed, and how it ended.' },
    { id: 'alerts', label: 'Alerts', about: 'Risk alerts and links to other accounts.' },
    { id: 'other', label: 'Everything else', about: 'Other team posts about them, like connecting WhatsApp or Messenger.' }
@@ -828,7 +877,9 @@ function TeamSummaries({ d }: { d: Dossier }) {
    }
    if (d.linked_alert) {
       const l = d.linked_alert;
-      const people = [...linkedPeople(l.detail), ...linkedPeople(l.hold_detail)].filter((p, i, all) => all.findIndex((q) => q.id === p.id) === i);
+      const people = [...linkedPeople(l.detail), ...linkedPeople(l.hold_detail)].filter(
+         (p, i, all) => all.findIndex((q) => q.id === p.id) === i
+      );
       const held = l.hold_at && !l.hold_released_at;
       items.push({
          key: 'linked',
@@ -910,7 +961,11 @@ function TeamSummaries({ d }: { d: Dossier }) {
                               onClick={() => setOpenKey(isOpen ? '' : it.key)}
                               className="flex w-full items-center justify-between gap-3 rounded py-2.5 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#6b55f7]"
                            >
-                              <span className={`min-w-0 text-sm font-semibold text-white first-letter:uppercase ${isOpen ? 'break-words' : 'truncate'}`}>{it.title}</span>
+                              <span
+                                 className={`min-w-0 text-sm font-semibold text-white first-letter:uppercase ${isOpen ? 'break-words' : 'truncate'}`}
+                              >
+                                 {it.title}
+                              </span>
                               <span className="flex shrink-0 items-center gap-1.5 text-[13px] text-[#a89bb8]">
                                  {bkkDate(it.at)}
                                  <ChevronDown
@@ -979,7 +1034,9 @@ function Call({ d }: { d: Dossier }) {
          <Row label="Host">{u.video_call_host}</Row>
          <Row label="On the call">{minutes != null ? `${minutes} min (joined ${bkkDateTime(u.video_call_joined_at)})` : null}</Row>
          <Row label="Booked">
-            {!u.video_call_starts_at && booked.length ? booked.map((e) => `for ${bkkDateTime(e.call_at ?? e.recorded_at)}`).join(' · ') : null}
+            {!u.video_call_starts_at && booked.length
+               ? booked.map((e) => `for ${bkkDateTime(e.call_at ?? e.recorded_at)}`).join(' · ')
+               : null}
          </Row>
          <Row label="Never confirmed">
             {released.length ? released.map((e) => `slot released ${bkkDate(e.recorded_at)}`).join(' · ') : null}
@@ -1031,9 +1088,17 @@ function Approval({ d }: { d: Dossier }) {
    return (
       <Card title="Approval and limits">
          <Row label="Status">{u.loan_access_status}</Row>
-         <Row label={u.loan_access_status === 'approved' ? 'Approved' : 'Was approved'}>{approvedByBackfill(u.loan_access_approved_at) ? 'before Sep 25, 2026 (real date not saved)' : u.loan_access_approved_at ? bkkDateTime(u.loan_access_approved_at) : null}</Row>
+         <Row label={u.loan_access_status === 'approved' ? 'Approved' : 'Was approved'}>
+            {approvedByBackfill(u.loan_access_approved_at)
+               ? 'before Sep 25, 2026 (real date not saved)'
+               : u.loan_access_approved_at
+                 ? bkkDateTime(u.loan_access_approved_at)
+                 : null}
+         </Row>
          <Row label="Reject reason">{rejectReasonText(u.loan_access_reject_reason)}</Row>
-         <Row label={u.loan_access_status === 'approved' ? 'Credit limit' : 'Starting limit if approved'}>{u.cs != null ? `${usd(u.cs)}${u.credit_progression_paused ? ' (paused)' : ''}` : null}</Row>
+         <Row label={u.loan_access_status === 'approved' ? 'Credit limit' : 'Starting limit if approved'}>
+            {u.cs != null ? `${usd(u.cs)}${u.credit_progression_paused ? ' (paused)' : ''}` : null}
+         </Row>
          <LadderRow userId={u.id} joinedAt={u.created_at} />
          <LimitGrowthRow userId={u.id} paused={u.credit_progression_paused} />
          <GrowthHoldsPanel userId={u.id} />
@@ -1042,7 +1107,11 @@ function Approval({ d }: { d: Dossier }) {
          <BaseLessonsRow userId={u.id} />
          <PrivacyConsentRow userId={u.id} />
          <StatementsRow userId={u.id} />
-         <Row label="Loan cap">{d.loan_cap ? `${usd(d.loan_cap.cap_usd)}${d.loan_cap.soft ? ' (only a warning, holds nothing)' : ''}${d.loan_cap.note ? `: ${d.loan_cap.note}` : ''}` : null}</Row>
+         <Row label="Loan cap">
+            {d.loan_cap
+               ? `${usd(d.loan_cap.cap_usd)}${d.loan_cap.soft ? ' (only a warning, holds nothing)' : ''}${d.loan_cap.note ? `: ${d.loan_cap.note}` : ''}`
+               : null}
+         </Row>
          <Row label="Requests blocked">{u.loan_requests_blocked ? 'Yes' : null}</Row>
          {d.access_requests.length ? (
             <div className="mt-2 space-y-2">
@@ -1078,7 +1147,11 @@ function Risk({ d }: { d: Dossier }) {
          <Row label="Risk score">
             {u.current_risk_score != null ? `${u.current_risk_score}${u.current_risk_band ? ` (${u.current_risk_band})` : ''}` : null}
          </Row>
-         <Row label="Overdue">{stats.overdue ? `${stats.overdue} loan${stats.overdue === 1 ? '' : 's'} overdue now. The score above does not count this well.` : null}</Row>
+         <Row label="Overdue">
+            {stats.overdue
+               ? `${stats.overdue} loan${stats.overdue === 1 ? '' : 's'} overdue now. The score above does not count this well.`
+               : null}
+         </Row>
          <Row label="Open loans">{`${stats.open + stats.overdue} of ${u.mal ?? 0} allowed at once`}</Row>
          {points.length > 1 ? (
             <div className="my-2 h-28">
@@ -1093,7 +1166,11 @@ function Risk({ d }: { d: Dossier }) {
             </div>
          ) : null}
          <Row label="Admin restriction">
-            {d.restriction ? `${d.restriction.status}${d.restriction.admin_note ? `: ${d.restriction.admin_note}` : ''}` : u.account_status === 'blocked' ? 'Blocked, no reason saved' : null}
+            {d.restriction
+               ? `${d.restriction.status}${d.restriction.admin_note ? `: ${d.restriction.admin_note}` : ''}`
+               : u.account_status === 'blocked'
+                 ? 'Blocked, no reason saved'
+                 : null}
          </Row>
          <Row label="Ghosted">{u.ghosted_at ? bkkDateTime(u.ghosted_at) : null}</Row>
          <Row label="Blocked for good">{u.blocked_for_good_at ? bkkDateTime(u.blocked_for_good_at) : null}</Row>
@@ -1134,7 +1211,9 @@ function Activity({ d }: { d: Dossier }) {
             {[u.signup_source, u.signup_campaign, u.signup_browser, u.signup_os].filter(Boolean).join(' · ') || null}
          </Row>
          <Row label="Wallet">
-            {u.wallet_address ? `${u.wallet_address.slice(0, 6)}…${u.wallet_address.slice(-4)} · ${plainCode(u.wallet_provider ?? '')}` : null}
+            {u.wallet_address
+               ? `${u.wallet_address.slice(0, 6)}…${u.wallet_address.slice(-4)} · ${plainCode(u.wallet_provider ?? '')}`
+               : null}
          </Row>
          <Row label="Lent to others">{d.lent_count ? `${d.lent_count} loans` : null}</Row>
       </Card>
@@ -1218,7 +1297,15 @@ function Rewards({ d }: { d: Dossier }) {
          </Row>
          <Row label="Spins">{r.spins || null}</Row>
          <Row label="Trust points">{r.trust_points ?? null}</Row>
-         {!ref.invited_by && !ref.redeemed && !ref.own_code && !ref.invited.length && !r.vouchers.length && !r.spins && r.trust_points == null ? <Empty>Nothing yet.</Empty> : null}
+         {!ref.invited_by &&
+         !ref.redeemed &&
+         !ref.own_code &&
+         !ref.invited.length &&
+         !r.vouchers.length &&
+         !r.spins &&
+         r.trust_points == null ? (
+            <Empty>Nothing yet.</Empty>
+         ) : null}
       </Card>
    );
 }
@@ -1241,7 +1328,10 @@ function RepeatSignals({ userId }: { userId: string }) {
             <div className="mb-3">
                <p className="mb-1 text-[13px] font-semibold text-[#a89bb8]">Would auto-approve (last 5)</p>
                {s.verdicts.map((v) => (
-                  <div className="flex flex-wrap items-center gap-2 border-b border-[#2a1453] py-1.5 text-sm last:border-b-0" key={v.loan_id}>
+                  <div
+                     className="flex flex-wrap items-center gap-2 border-b border-[#2a1453] py-1.5 text-sm last:border-b-0"
+                     key={v.loan_id}
+                  >
                      <span className="w-32 shrink-0 text-[#a89bb8]">{bkkDateTime(v.created_at)}</span>
                      <Pill tone={v.eligible ? 'good' : 'warn'}>{v.eligible ? 'yes' : 'no'}</Pill>
                      <span className="min-w-0 flex-1 text-[#cfc6dd]">{v.reasons.join('; ')}</span>
@@ -1285,7 +1375,11 @@ function RepeatSignals({ userId }: { userId: string }) {
                <p className="mb-1 text-[13px] font-semibold text-[#a89bb8]">Early repay: where the money came from</p>
                {s.repay_sources.map((r) => (
                   <Row key={r.loan_id} label={bkkDateTime(r.created_at)}>
-                     {r.source === 'borrowed_elsewhere' ? <Pill tone="warn">{REPAY_SOURCE_ADMIN_LABEL[r.source]}</Pill> : (REPAY_SOURCE_ADMIN_LABEL[r.source] ?? r.source)}
+                     {r.source === 'borrowed_elsewhere' ? (
+                        <Pill tone="warn">{REPAY_SOURCE_ADMIN_LABEL[r.source]}</Pill>
+                     ) : (
+                        (REPAY_SOURCE_ADMIN_LABEL[r.source] ?? r.source)
+                     )}
                   </Row>
                ))}
             </div>
@@ -1295,7 +1389,7 @@ function RepeatSignals({ userId }: { userId: string }) {
                <p className="mb-1 text-[13px] font-semibold text-[#a89bb8]">Check-ins</p>
                {s.check_ins.map((c) => (
                   <Row key={c.sent_at} label={bkkDateTime(c.sent_at)}>
-                     {c.answer ? CHECK_IN_ADMIN_LABEL[c.answer] ?? String(c.answer) : 'No answer yet'}
+                     {c.answer ? (CHECK_IN_ADMIN_LABEL[c.answer] ?? String(c.answer)) : 'No answer yet'}
                   </Row>
                ))}
             </div>
@@ -1452,7 +1546,10 @@ const PAGE_LINKS = [
 /** The parts of this long page, always one tap away. */
 function PageLinks() {
    return (
-      <nav aria-label="On this page" className="sticky top-0 z-20 -mx-4 overflow-x-auto border-b border-[#2a1453] bg-[#120429] px-4 sm:-mx-8 sm:px-8">
+      <nav
+         aria-label="On this page"
+         className="sticky top-0 z-20 -mx-4 overflow-x-auto border-b border-[#2a1453] bg-[#120429] px-4 sm:-mx-8 sm:px-8"
+      >
          <ul className="flex gap-1 py-1.5">
             {PAGE_LINKS.map(([id, label]) => (
                <li key={id}>
