@@ -33,6 +33,7 @@ The full list the checks use is longer. It is made of two parts, added together:
 | Where                 | What is read                                                                        | File                                                  |
 | --------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | Pre-screening         | every line of the e-wallet / bank history (PDF text, and an AI read of screenshots) | `_shared/statementGambling.ts`                        |
+| Photos left out       | photos sent during the sign-up questions and then replaced or left out              | `_shared/leftOutRead.ts`, `_shared/leftOutPhotos.ts`  |
 | Proof of income       | every row of the document, and an AI read of every photo of a money history         | `_shared/incomeDocs.ts`, `_shared/incomeDocPhotos.ts` |
 | 30-day money history  | every row, and an AI read of every photo                                            | `_shared/statementRead.ts`                            |
 | Apps screen recording | app names on the phone                                                              | `_shared/appsRead.ts`                                 |
@@ -71,7 +72,21 @@ not enough: on 2026-12-13 it saved "betting ₱0" for screenshots that showed a 
 - A payslip photo is not held up by a failed check. If betting lines are seen on one, the team is asked to look.
 - Photos sent before 2026-12-16 were not read this way, so old photo statements say "couldn't be checked".
 - What it costs: about 1 to 2 US cents a photo. In `ai_usage` it is `statement_gambling` and `income_gambling`
-  (pre-screening is `prescreen_gambling`).
+  (pre-screening is `prescreen_gambling`, photos left out are `leftout_gambling`).
+
+## Photos they sent and then left out
+
+During the sign-up questions a photo can be replaced, or its card skipped afterwards. Only the last answer goes into the
+final send, so until 2026-12-16 the earlier photo was never checked. Now the pre-screening grade also reads it, line by line.
+
+- A find is a 🎰 line for the team and no automatic ✅. **It is never an automatic turn-down**, also for a listed name:
+  the photo may be somebody else's account, sent by mistake. A person opens it and decides.
+- A photo that can't be read says "couldn't be checked for gambling", and there is no automatic ✅.
+- The photo is in "Files they sent" on the person page, marked "They sent this during sign-up, then left it out".
+- The borrower is told nothing, and the line is never turned into a question to them.
+- Not read: bills, a second copy of a photo they did send, a PDF with a password (they were asked for another copy), and
+  photos of someone who never pressed send (nobody decides on them). The newest 8 are read; more than that is said.
+- The result is saved apart from the main find: `pre_screenings.grade.left_out_photos`.
 
 ## What stays with the team
 
@@ -80,6 +95,7 @@ These stay a 🎰 flag for the team (no automatic ✅, no automatic reject):
 - a line only the AI called betting (a site not on the list)
 - the free-time answers ("I play casino games")
 - a history that couldn't be checked
+- any gambling on a photo they sent during sign-up and then left out, also a listed name
 - betting apps in the apps screen recording
 - a money history with another person's name on it, or with only a generic word ("bet", "casino")
 - the income interview's betting total (it holds them above one fifth of proven income or on 8+ days in 30)

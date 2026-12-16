@@ -31,6 +31,7 @@ import { autoBlockLinked, autoRejectLinked, linkedRedFlag, loadCountedLinks } fr
 import { outsideMarketFlag } from './marketCountry.ts';
 import { freetimeGamblingFlag } from './freetimeGambling.ts';
 import { gamblingNotCheckedLine, gamblingRedFlag, loadGamblingMerchants, type StatementGambling } from './statementGambling.ts';
+import { type LeftOut, leftOutFlag } from './leftOutPhotos.ts';
 import { closedForGambling, loadGamblingRejectMode, rejectForGambling } from './incomeDocGambling.ts';
 import { matchGambling } from './intakeInterviewSignals.ts';
 import { holdIfLinkedToNew } from './linkedHold.ts';
@@ -313,7 +314,10 @@ export const gradeWarnings = (grade: { flags?: unknown } | null | undefined): st
    const list = Array.isArray(grade?.flags) ? (grade!.flags as unknown[]) : [];
    // 👪 sign-up card vs later story: a note for the team, never a reason to hold or ask (George 2026-11-25).
    const warnings = list.filter((f): f is string => typeof f === 'string' && !!f.trim()).map((f) => f.trim());
-   return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG)))];
+   // 🎰 on a photo they left out: for the team only. These lines become questions to the borrower; that one never does
+   // (it still stops the automatic ✅: plainRedFlags).
+   const leftOut = leftOutFlag((grade as { left_out_photos?: LeftOut | null } | null | undefined)?.left_out_photos);
+   return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG) && f !== leftOut))];
 };
 
 async function geminiJson(
@@ -646,6 +650,9 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    const g = (grade as { gambling?: StatementGambling | null } | null)?.gambling;
    const gambling = gamblingRedFlag(g) ?? gamblingNotCheckedLine(g);
    if (gambling) out.push(gambling);
+   // On a photo they sent during sign-up and then left out (leftOutPhotos.ts): the team looks, never an automatic ❌.
+   const leftOut = leftOutFlag((grade as { left_out_photos?: LeftOut | null } | null)?.left_out_photos);
+   if (leftOut) out.push(leftOut);
    if (job) out.push(...jobRedFlags(job.questions as Parameters<typeof jobRedFlags>[0], job.asks as Parameters<typeof jobRedFlags>[1]));
    const permit = job
       ? permitProblem(job.questions as Parameters<typeof permitProblem>[0], grade?.answers as Parameters<typeof permitProblem>[1])

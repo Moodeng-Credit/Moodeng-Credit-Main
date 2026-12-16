@@ -274,6 +274,8 @@ export type PrescreenFiles = {
    answers: Array<{ q: string; photo?: string | null; doc?: string | null; uploaded_at?: string | null }> | null;
    questions: Array<{ id: string; text: string }> | null;
    intake_reads: Record<string, { path?: string | null; doc_type?: string | null; readable?: boolean | null } | null> | null;
+   /** Photos they sent during the questions and then left out, with their gambling mark (supabase _shared/leftOutPhotos.ts). */
+   left_out?: { files?: Array<{ path: string; ok?: boolean; names?: string[]; ai?: string[]; locked?: boolean }> } | null;
 };
 export type FilesInput = {
    docs: AdminIncomeDocument[];
@@ -474,6 +476,18 @@ export function filesTheySent(input: FilesInput): FilesView {
          null,
          []
       );
+      // Sent, then replaced or left out: not in the final send, so each one says so, with what the gambling check saw.
+      for (const f of p.left_out?.files ?? []) {
+         const seen = [...(f.names ?? []), ...(f.ai ?? [])];
+         add([{ path: f.path }], /\/intake-proof-/.test(f.path) ? 'income_paper' : 'money_history', null, [
+            'They sent this during sign-up, then left it out',
+            ...(seen.length
+               ? [`${f.names?.length ? 'Gambling on it' : 'May be betting'}: ${seen.slice(0, 4).join(', ')}`]
+               : f.ok || f.locked
+                 ? []
+                 : ['Couldn’t be checked for gambling'])
+         ]);
+      }
       for (const a of p.answers ?? []) {
          const q = p.questions?.find((x) => x.id === a.q)?.text;
          const asked = q ? [`Asked: ${q}`] : [];

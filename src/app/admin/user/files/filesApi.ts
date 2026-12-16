@@ -25,7 +25,7 @@ async function loadScanLabels(userId: string): Promise<ScanRow[]> {
 async function loadPrescreenFiles(userId: string): Promise<PrescreenFiles[]> {
    const { data, error } = await db()
       .from('pre_screenings')
-      .select('id, created_at, files_removed_at, income_files, answers, questions, intake_reads')
+      .select('id, created_at, files_removed_at, income_files, answers, questions, intake_reads, left_out:grade->left_out_photos')
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(10);

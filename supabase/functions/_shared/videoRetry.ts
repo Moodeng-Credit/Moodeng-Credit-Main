@@ -18,6 +18,7 @@ import { nextQuestion, type VideoRead } from './intakeInterview.ts';
 import type { VideoTry } from './intakeInterviewAi.ts';
 import { aiMissed, lateOf, type LateRead, type Loaded, replay, type StepRow } from './intakeInterviewServer.ts';
 import { realDeps, supabaseStore } from './intakeInterviewWire.ts';
+import { type LeftOut, leftOutFlag } from './leftOutPhotos.ts';
 import { geminiSmallJson } from './prescreenV2.ts';
 import { sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
@@ -319,6 +320,7 @@ type GradeBits = {
    grade: {
       answers?: Array<{ q: string; transcript?: string | null; photo_check?: { note?: string | null } | null }>;
       gambling?: { count?: number; names?: Array<{ name: string; count: number }> } | null;
+      left_out_photos?: LeftOut | null;
       medical?: { severity?: string | null; ungraded?: boolean; consistent?: boolean | null } | null;
       flags?: string[];
    } | null;
@@ -329,6 +331,7 @@ export const regradedText = (name: string, before: number | null, after: GradeBi
    const intro = answers.find((a) => a.q === 'intro')?.transcript?.trim();
    const photos = answers.flatMap((a) => (a.photo_check?.note?.trim() ? [a.photo_check.note.trim()] : []));
    const gambling = after.grade?.gambling?.names ?? [];
+   const leftOut = leftOutFlag(after.grade?.left_out_photos);
    // The sweep's own rule (autoDeclineDue, preScreeningAsk.ts): said here, so it never comes as a surprise.
    const med = after.grade?.medical;
    const declines = med?.severity === 'high' && !med.ungraded && med.consistent !== false;
@@ -342,6 +345,7 @@ export const regradedText = (name: string, before: number | null, after: GradeBi
                  .join(', ')}`
            ]
          : []),
+      ...(leftOut ? [leftOut] : []),
       ...(declines ? ['🏥 High medical costs: turned down by itself in 2 hours unless you decide first.'] : []),
       ...(intro ? [`🎥 Intro: “${intro.slice(0, 220)}”`] : []),
       ...photos.slice(0, 2).map((p) => `📸 ${p.slice(0, 160)}`),
