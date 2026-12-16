@@ -611,6 +611,13 @@ const nameWords = async (svc: Svc, userId: string): Promise<string[]> => {
 export const countedFacts = async (svc: Svc, userId: string, facts: Facts): Promise<Facts> =>
    arr(facts.linked_bad).length ? (await import('./linkedAccounts.ts')).countedRiskFacts(svc, userId, facts) : facts;
 
+/** The payslip's own pay, looked for in all their histories (payLanding.ts). Not loaded: the check goes on without it. */
+export const withPayLanding = async (svc: Svc, userId: string, facts: Facts): Promise<Facts> => {
+   const { data, error } = await svc.from('pay_landings').select('status, payslip_net, landed_on, landed_in').eq('user_id', userId).maybeSingle();
+   if (!error && data) facts.pay_landing = data;
+   return facts;
+};
+
 export const runRiskVerdict = async (
    svc: Svc,
    userId: string,
@@ -624,10 +631,7 @@ export const runRiskVerdict = async (
    if (error) throw new Error(`risk_check_input_for: ${error.message}`);
    const facts = raw ? await countedFacts(svc, userId, raw as Facts) : raw;
    if (!facts || (facts as Facts).account?.is_test) return null;
-   // The payslip's own pay, looked for in all their histories (payLanding.ts). Not loaded: the check goes on without it.
-   const landing = await svc.from('pay_landings').select('status, payslip_net, landed_on, landed_in').eq('user_id', userId).maybeSingle();
-   if (!landing.error && landing.data) (facts as Facts).pay_landing = landing.data;
-   const checks = riskChecks(facts as Facts);
+   const checks = riskChecks(await withPayLanding(svc, userId, facts as Facts));
    const rule = ruleVerdict(checks);
    let ai: RiskAi | null = null;
    let aiError: string | undefined;

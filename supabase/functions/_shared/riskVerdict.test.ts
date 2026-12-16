@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { aiInput, finalVerdict, riskChecks, type RiskVerdict, riskVerdictText, ruleVerdict, toRiskAi } from './riskVerdict.ts';
+import { aiInput, finalVerdict, riskChecks, riskVerdictText, ruleVerdict, toRiskAi, type RiskVerdict, withPayLanding } from './riskVerdict.ts';
 
 // Shapes copied from public.risk_check_input_for on 2026-12-02, names and ids made up.
 const clean = {
@@ -339,4 +339,19 @@ Deno.test('mule: a ready sentence from SQL prints as is (underscores in a userna
    assertEquals(c.mule.status, 'watch');
    assertEquals(c.mule.lines[0], line);
    assertEquals(c.mule.lines[1], 'some new alert');
+});
+
+Deno.test('the pay look is read for this person, and a failed read changes nothing', async () => {
+   const asked: string[] = [];
+   const svc = (data: unknown, error: unknown) =>
+      ({
+         from: (t: string) => ({
+            select: () => ({ eq: (_: string, id: string) => (asked.push(`${t} ${id}`), { maybeSingle: () => Promise.resolve({ data, error }) }) })
+         })
+         // deno-lint-ignore no-explicit-any
+      }) as any;
+   const row = { status: 'landed', payslip_net: 8100, landed_on: '2026-11-30', landed_in: 'Sample Bank' };
+   assertEquals(await withPayLanding(svc(row, null), 'u1', { a: 1 }), { a: 1, pay_landing: row });
+   for (const [d, e] of [[null, null], [null, { message: 'down' }]]) assertEquals(await withPayLanding(svc(d, e), 'u1', { a: 1 }), { a: 1 });
+   assertEquals(asked, ['pay_landings u1', 'pay_landings u1', 'pay_landings u1']);
 });
