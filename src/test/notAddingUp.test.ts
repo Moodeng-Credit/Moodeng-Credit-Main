@@ -109,14 +109,14 @@ describe('the payslip', () => {
          scans: [
             slip([
                ['SSS', 69],
-               ['Other Company Liability', 1531]
+               ['Other Company Charge', 1440]
             ])
          ],
          video: heard('Government deductions and tax.')
       }).lines;
       expect(line.key).toBe('payslip_unexplained');
       expect(line.text).toBe(
-         'On video they said “Government deductions and tax”, but ₱1,531 of the ₱1,600 taken off is “Other Company Liability”.'
+         'On video they said “Government deductions and tax”, but ₱1,440 of the ₱1,600 taken off is “Other Company Charge”.'
       );
       expect(line.file?.path).toBe('u/slip.jpg');
    });
@@ -146,34 +146,37 @@ describe('the payslip', () => {
       const calls = [
          {
             created_at: '2026-11-30T13:00:00Z',
-            notes: 'Good call. Rent of 1K is deducted from the salary by the company. 22,000 after deductions.'
+            notes: 'Good call. Rent of 3K is deducted from the salary by the company. 22,000 after deductions.'
          }
       ];
-      const [line] = notAddingUp({ ...base, calls, scans: [slip([['Other Company Liability', 1531]])] }).lines;
+      const [line] = notAddingUp({ ...base, calls, scans: [slip([['Other Company Charge', 1440]])] }).lines;
       expect(line.text).toBe(
-         '₱1,531 of the ₱1,600 taken off is “Other Company Liability”. The call note (30 Nov) says “Rent of 1K is deducted from the salary by the company”.'
+         '₱1,440 of the ₱1,600 taken off is “Other Company Charge”. The call note (30 Nov) says “Rent of 3K is deducted from the salary by the company”.'
       );
       expect(line.ask).toBe('Ask if that is it.');
    });
    it('quotes only the part of a long note that says it', () => {
       const calls = [
-         { created_at: '2026-11-30T13:00:00Z', notes: 'Rent of 1K is deducted from the salary by the company, while wifi is paid by them' }
+         { created_at: '2026-11-30T13:00:00Z', notes: 'Rent of 3K is deducted from the salary by the company, while wifi is paid by them' }
       ];
-      expect(notAddingUp({ ...base, calls, scans: [slip([['Other Company Liability', 1531]])] }).lines[0].text).toContain(
-         'says “Rent of 1K is deducted from the salary by the company”.'
+      expect(notAddingUp({ ...base, calls, scans: [slip([['Other Company Charge', 1440]])] }).lines[0].text).toContain(
+         'says “Rent of 3K is deducted from the salary by the company”.'
       );
    });
    it('keeps the whole sentence when the part alone would not say what it is about', () => {
-      const calls = [{ created_at: '2026-11-30T13:00:00Z', notes: 'Rents for 1K a month, deducted from the salary.' }];
-      expect(notAddingUp({ ...base, calls, scans: [slip([['Other Company Liability', 1531]])] }).lines[0].text).toContain(
-         'says “Rents for 1K a month, deducted from the salary”.'
+      const calls = [{ created_at: '2026-11-30T13:00:00Z', notes: 'Rents for 3K a month, deducted from the salary.' }];
+      expect(notAddingUp({ ...base, calls, scans: [slip([['Other Company Charge', 1440]])] }).lines[0].text).toContain(
+         'says “Rents for 3K a month, deducted from the salary”.'
       );
+   });
+   it('compares no amounts for Indonesia: a photo does not say its currency', () => {
+      expect(keys({ ...base, market: 'ID', scans: [slip([['Other Company Charge', 1440]])] })).toEqual([]);
    });
    it('never calls other money pesos', () => {
       const docs = [
          { doc_type: 'bank_statement', created_at: '2026-12-10T02:00:00Z', files: [], decision: null, extracted: { currency: 'QAR' } }
       ];
-      expect(keys({ ...base, docs, scans: [slip([['Other Company Liability', 1531]])] })).toEqual([]);
+      expect(keys({ ...base, docs, scans: [slip([['Other Company Charge', 1440]])] })).toEqual([]);
    });
    it('a printed total that leaves the tax out does not make the lines untrusted', () => {
       const scans = [
@@ -211,7 +214,7 @@ describe('the payslip', () => {
    it('does not say the same twice when the video answer differs too', () => {
       const input = {
          ...base,
-         scans: [slip([['Other Company Liability', 1531]])],
+         scans: [slip([['Other Company Charge', 1440]])],
          video: { answers: [clip(2, 'slip_deductions', { answers: true, english: 'Only tax', fit: 'differs', why: 'Says tax only.' })] }
       };
       expect(keys(input)).toEqual(['payslip_unexplained']);
@@ -233,13 +236,13 @@ describe('"no debts"', () => {
          loanForm: none,
          docs: [
             history([
-               ['2026-11-10', -1510, 'QPAY — Bill - Finance', 1],
-               ['2026-11-25', -1510, 'QPAY Bill - Finance', 2]
+               ['2026-11-10', -1280, 'QPAY — Bill - Finance', 1],
+               ['2026-11-25', -1280, 'QPAY Bill - Finance', 2]
             ]),
-            history([['2026-11-10', -1510, 'QPAY Bill - Finance Ref No. 123456789']])
+            history([['2026-11-10', -1280, 'QPAY Bill - Finance Ref No. 123456789']])
          ]
       }).lines;
-      expect(line.text).toBe('They say they owe nobody, but “QPAY Bill - Finance” took ₱1,510 on 10 Nov and again on 25 Nov.');
+      expect(line.text).toBe('They say they owe nobody, but “QPAY Bill - Finance” took ₱1,280 on 10 Nov and again on 25 Nov.');
       expect(line.ask).toBe('Ask if it is a loan, and how much is left.');
       expect(line.file?.path).toBe('u/two.png');
    });
@@ -312,10 +315,10 @@ describe('time at work', () => {
       const [line] = notAddingUp({
          ...base,
          loanForm: form({ jobstart: 'gt12' }),
-         calls: call('Nice call. They have been working for Sample Corp for 4 months. Paid twice a month.')
+         calls: call('Nice call. They have been working for Sample Corp for 5 months. Paid twice a month.')
       }).lines;
       expect(line.text).toBe(
-         'On the loan form (16 Dec) they said over a year, but the call note (30 Nov) says “They have been working for Sample Corp for 4 months”.'
+         'On the loan form (16 Dec) they said over a year, but the call note (30 Nov) says “They have been working for Sample Corp for 5 months”.'
       );
       expect(line.ask).toBe('Ask for the start date.');
    });
@@ -340,8 +343,8 @@ describe('time at work', () => {
          prescreenAt: '2026-12-13T04:00:00Z',
          jobQuote: { quote: 'I moved to Sample Corp for about a year', from: 'pre-screening' }
       };
-      expect(notAddingUp({ ...pre, scans: [slip([], { hire_date: '2026-08-24' })] }).lines[0].text).toBe(
-         'In pre-screening (13 Dec) they said “I moved to Sample Corp for about a year”, but the payslip says they were hired on 24 Aug.'
+      expect(notAddingUp({ ...pre, scans: [slip([], { hire_date: '2026-07-06' })] }).lines[0].text).toBe(
+         'In pre-screening (13 Dec) they said “I moved to Sample Corp for about a year”, but the payslip says they were hired on 6 Jul.'
       );
       expect(notAddingUp({ ...pre, scans: [slip([], { hire_date: '2025-12-02' })] }).clear).toEqual(['job']);
    });
@@ -382,10 +385,10 @@ describe('time at work', () => {
 });
 
 describe('rent', () => {
-   const calls = [{ created_at: '2026-11-30T13:00:00Z', notes: 'Rents an apartment for 1K a month. Nice person.' }];
+   const calls = [{ created_at: '2026-11-30T13:00:00Z', notes: 'Rents an apartment for 3K a month. Nice person.' }];
    it('"no rent" next to a call note that says they rent', () => {
       expect(notAddingUp({ ...base, loanForm: form({ rent: { mode: 'none' } }), calls }).lines[0].text).toBe(
-         'They say they pay no rent, but the call note (30 Nov) says “Rents an apartment for 1K a month”.'
+         'They say they pay no rent, but the call note (30 Nov) says “Rents an apartment for 3K a month”.'
       );
       expect(keys({ ...base, loanForm: form({ rent: { mode: 'pay', amount: 1000 } }), calls })).toEqual([]);
       expect(keys({ ...base, loanForm: form({ rent: { mode: 'none' } }), calls: [{ ...calls[0], notes: 'No rent, 3 kids.' }] })).toEqual(

@@ -47,6 +47,8 @@ const time = (v: unknown): number | null => {
 /** `null` on any part = it could not be loaded; an empty list = loaded, nothing there. */
 export type DoubtInput = {
    now: number;
+   /** users.market: 'ID' = Indonesia, where no amount is in pesos. */
+   market?: string | null;
    /** The name on their approved ID check. */
    idName: string | null;
    /** borrower_evidence rows. */
@@ -273,7 +275,7 @@ const inPesos = (x: Json): boolean => /^php$/i.test(str(x.currency) ?? 'PHP');
  * money leaves the photos out too. */
 function slipsOf(input: DoubtInput): Slip[] {
    const out: Slip[] = [];
-   const pesos = (input.docs ?? []).every((d) => inPesos(obj(d.extracted)));
+   const pesos = input.market !== 'ID' && (input.docs ?? []).every((d) => inPesos(obj(d.extracted)));
    for (const s of pesos ? (input.scans ?? []) : []) {
       const p = obj(obj(s.facts).payslip);
       if (!Object.keys(p).length) continue;

@@ -38,6 +38,7 @@ export function doubtInput(loaded: ScorecardLoads, video: DoubtInput['video'], n
    const { dossier: d, evidence, docs, aiRead } = loaded;
    return {
       now,
+      market: str(d?.user?.market),
       idName: str(d?.kyc?.find((k) => k.session_status === 'Approved' && str(k.full_name))?.full_name),
       evidence: evidence?.rows ?? null,
       docs:

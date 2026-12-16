@@ -20,7 +20,7 @@ import {
    type ScorecardLoads,
    toStoredRow
 } from '@/app/admin/scorecard/scorecardStore';
-import { sharedAiRead, sharedDossier, sharedIncomeDocs, sharedRiskChecks } from '@/app/admin/sharedLoads';
+import { sharedAiRead, sharedDossier, sharedIncomeDocs, sharedRiskChecks, sharedVideoAnswers } from '@/app/admin/sharedLoads';
 import { type EvidenceLoad, loadPaperNotes, sharedEvidence } from '@/app/admin/user/evidenceApi';
 import { landedPays } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
@@ -28,7 +28,6 @@ import type { JobStartBand } from '@/lib/evidence/claims';
 import type { WhoAnswer } from '@/lib/moneyGoes/whoIsThis';
 import { isVagueReason } from '@/lib/sickReason';
 import { getLoanSickInfo } from '@/lib/sickReasonApi';
-import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 import { type DoubtInput, notAddingUp } from '../../../../supabase/functions/_shared/notAddingUp';
 
@@ -147,11 +146,7 @@ export default function BorrowerScorecard({
    const [video, setVideo] = useState<{ userId: string; answers: DoubtInput['video'] } | null>(null);
    useEffect(() => {
       let live = true;
-      void settle(
-         Promise.resolve(getSupabaseBrowserClient().rpc('admin_video_answers' as never, { p_user_id: userId } as never)).then(
-            ({ data, error }: { data: unknown; error: unknown }) => (error ? null : videoInput(data))
-         )
-      ).then((answers) => {
+      void settle(sharedVideoAnswers(userId).then(videoInput)).then((answers) => {
          if (live) setVideo({ userId, answers });
       });
       return () => {

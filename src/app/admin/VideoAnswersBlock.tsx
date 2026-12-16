@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { Play } from 'lucide-react';
 
+import { sharedVideoAnswers } from '@/app/admin/sharedLoads';
 import { BUTTON } from '@/app/admin/user/pageParts';
 import {
    answerNoteLines,
@@ -144,7 +145,7 @@ export default function VideoAnswersBlock({ userId }: { userId: string }) {
    const box = useRef<HTMLElement>(null);
    const load = useCallback(async () => {
       try {
-         setData(parseVideoAnswers(await rpc('admin_video_answers', { p_user_id: userId })));
+         setData(parseVideoAnswers(await sharedVideoAnswers(userId)));
          setError(null);
       } catch {
          // The table is not there yet, or the line dropped: no block, the rest of the page is fine.

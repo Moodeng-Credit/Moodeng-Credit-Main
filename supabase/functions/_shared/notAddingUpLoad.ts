@@ -61,7 +61,7 @@ export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now())
          'sign-up',
          svc.from('pre_screenings').select('intake, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(1)
       ),
-      rows('your pay', svc.from('users').select('pay_answers').eq('id', userId).limit(1)),
+      rows('your pay', svc.from('users').select('pay_answers, market').eq('id', userId).limit(1)),
       rows(
          'calls',
          svc
@@ -94,6 +94,7 @@ export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now())
    const signUp = pre?.[0];
    return {
       now,
+      market: str(user?.[0]?.market),
       idName: str(kyc?.[0]?.full_name),
       evidence: evidence as DoubtInput['evidence'],
       docs: docs as DoubtInput['docs'],

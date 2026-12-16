@@ -8,6 +8,7 @@ import {
 } from '@/app/admin/adminSupabase';
 import { type AiRead, readAiRead } from '@/app/admin/scorecard/aiReads';
 import { type Dossier, loadDossier } from '@/app/admin/user/userDossierModel';
+import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // One read per screen open, shared. The call sheet and the user page show the Truth funnel and the borrower
 // scorecard side by side; both need the same dossier, risk checks and proof requests, and the scorecard reads the
@@ -38,6 +39,17 @@ export const sharedProofRequests = (userId: string): Promise<AdminProofRequest[]
 
 export const sharedIncomeDocs = (userId: string): Promise<AdminIncomeDocument[]> =>
    shareInFlight(`income_docs:${userId}`, () => listIncomeDocumentsForUser(userId));
+
+/** Their surprise video answers as the database sends them (admin_video_answers): the clips' block and "What doesn't add up". */
+export const sharedVideoAnswers = (userId: string): Promise<unknown> =>
+   shareInFlight(`video_answers:${userId}`, async () => {
+      const { data, error }: { data: unknown; error: { message: string } | null } = await getSupabaseBrowserClient().rpc(
+         'admin_video_answers' as never,
+         { p_user_id: userId } as never
+      );
+      if (error) throw new Error(error.message);
+      return data;
+   });
 
 /** The person's AI read (public.borrower_ai_reads) for the scorecard: null when there is none or it failed. */
 export const sharedAiRead = (userId: string): Promise<AiRead | null> => shareInFlight(`ai_read:${userId}`, () => readAiRead(userId));
