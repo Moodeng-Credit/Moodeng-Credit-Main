@@ -1548,7 +1548,7 @@ function PageLinks() {
    return (
       <nav
          aria-label="On this page"
-         className="sticky top-0 z-20 -mx-4 overflow-x-auto border-b border-[#2a1453] bg-[#120429] px-4 sm:-mx-8 sm:px-8"
+         className="sticky top-0 z-20 mx-[calc(50%-50vw)] overflow-x-auto border-b border-[#2a1453] bg-[#120429] px-[calc(50vw-50%)]"
       >
          <ul className="flex gap-1 py-1.5">
             {PAGE_LINKS.map(([id, label]) => (
@@ -1602,7 +1602,7 @@ export default function UserDossierPage() {
    const { userId = '' } = useParams<{ userId: string }>();
    return (
       <AdminLiveProvider>
-         <main className="min-h-screen bg-[#120429] px-4 py-6 text-white sm:px-8">
+         <main className="min-h-screen overflow-x-clip bg-[#120429] px-4 py-6 text-white sm:px-8">
             <div className="mx-auto max-w-[1400px]">
                <Link to="/admin/users" className={`${LINK} mb-4`}>
                   <ArrowLeft aria-hidden="true" className="size-4" /> All users

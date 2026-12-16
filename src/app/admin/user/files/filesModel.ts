@@ -224,7 +224,10 @@ function finish(d: Draft, checks: Map<string, LabelCheck>): SentItem {
       whyText = 'The AI could not read this';
    } else if (named) {
       why = 'not_checked';
-      whyText = 'Named by what they sent it as. No AI checked it';
+      whyText =
+         state === 'read'
+            ? 'Named by what they sent it as. The AI read it but did not say what it is'
+            : 'Named by what they sent it as. No AI checked it';
    } else if (!label || label === 'other') {
       why = 'unknown';
       whyText = state === 'not_read' ? 'No AI looked at this yet' : 'The AI only said it is not an income paper';

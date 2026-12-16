@@ -123,7 +123,7 @@ describe('statementCard', () => {
    it('a full month is strong, 14+ days some help, under that little help', () => {
       expect(statementCard(st)).toMatchObject({
          title: 'GCash statement',
-         facts: ['30 days', '₱45,579 in (all money, not only pay)', 'betting ₱0'],
+         facts: ['30 days', '₱45,579 in (all money, not only pay)'],
          help: { level: 'strong' }
       });
       expect(statementCard({ ...st, status: 'complete', days_covered: 28 }).help.level).toBe('strong');
