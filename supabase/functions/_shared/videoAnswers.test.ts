@@ -5,6 +5,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.t
 import {
    answerNotes,
    type AnswerRow,
+   checkedFit,
    clipPathOk,
    type ClipRead,
    handleVideoQuestions,
@@ -194,6 +195,23 @@ Deno.test('a second tap or a resend keeps the first answer and moves on', async 
    assertEquals(await w.call('video_q_save', { set: SET, n: 1, typed: 'Something else entirely' }), { ok: true, done: false, next: 2 });
    assertEquals(w.rows[0].path, first);
    assertEquals(w.rows[0].typed, null);
+});
+
+Deno.test('"fits" against a payslip we only know the total of is said as not checked', () => {
+   const total = {
+      kind: 'slip_deductions',
+      paper: 'Payslip: ₱9,000 before deductions, ₱8,000 take-home, ₱1,000 taken off (Total Deductions ₱1,000).'
+   };
+   const read = checkedFit(total, READ);
+   assertEquals([read.fit, read.english], ['cant_tell', READ.english]);
+   assert(read.why.includes('not checked'));
+   // What the AI found different stays; so does a check against the lines, and every other question.
+   assertEquals(checkedFit(total, { ...READ, fit: 'differs' }).fit, 'differs');
+   assertEquals(
+      checkedFit({ ...total, paper: 'Payslip: ₱9,000 before deductions, ₱8,000 take-home, ₱1,000 taken off (SSS ₱1,000).' }, READ).fit,
+      'fits'
+   );
+   assertEquals(checkedFit({ kind: 'money_in', paper: 'History: 25 November, +₱9,000.' }, READ).fit, 'fits');
 });
 
 Deno.test('the AI down: the team still gets the card, told to watch; asking again fills it in', async () => {
