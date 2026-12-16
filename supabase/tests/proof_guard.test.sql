@@ -287,7 +287,7 @@ select pg_temp.reset('2026-12-14 06:00Z', '2026-12-14 02:00Z');
 insert into public.messenger_attachments values (pg_temp.u(1), 'image', 'not_relevant', '2026-12-14 07:00Z');
 insert into public.borrower_statements values (pg_temp.u(1), '2026-12-14 07:00Z', 'loan_request');
 -- 20261216170000: anything that came in counts, also what the sorter left out and the statement step of a request.
-select pg_temp.check('a photo the sorter left out, the statement step', pg_temp.sweep('2026-12-14 10:00Z') = case when to_regprocedure('app_private.proof_came_in(uuid, uuid)') is null then 'remind' else 'elsewhere' end);
+select pg_temp.check('a photo the sorter left out, the statement step', pg_temp.sweep('2026-12-14 10:00Z') = case when to_regproc('app_private.proof_came_in') is null then 'remind' else 'elsewhere' end);
 select pg_temp.reset('2026-12-14 06:00Z', '2026-12-14 02:00Z');
 insert into public.messenger_attachments values (pg_temp.u(1), 'image', null, '2026-12-14 11:00Z');
 select pg_temp.check('a Messenger photo counts', pg_temp.sweep('2026-12-14 11:15Z') = 'elsewhere');
