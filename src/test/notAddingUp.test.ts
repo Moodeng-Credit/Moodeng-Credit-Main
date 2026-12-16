@@ -556,7 +556,10 @@ describe('the pay itself', () => {
          [row('PAYROLL CREDIT ANDRES DEMO REYES')],
          [row('Sample Trading Corp')],
          [row('Andres Demo Reyes'), row('Sample Trading Corp')],
-         [row('A*** D*** R****')]
+         [row('A*** D*** R****')],
+         // A brother or a family shop shares two of the names.
+         [row('Jo Demo Reyes')],
+         [row('Demo Reyes Trading')]
       ])
          expect(notAddingUp({ ...base, docs: [history(rows)], landing })).toEqual({ lines: [], clear: ['pay'], unread: [] });
    });

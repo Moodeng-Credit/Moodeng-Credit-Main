@@ -15,7 +15,6 @@ import IncomeCheckUserRow from '@/app/admin/incomeCheck/IncomeCheckUserRow';
 import InterviewVideosBlock from '@/app/admin/InterviewVideosBlock';
 import ProofHistory from '@/app/admin/ProofHistory';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
-import { payLandingOf } from '@/app/admin/scorecard/payRouteView';
 import { JOB_TIME_LABEL, jobTimeBand } from '@/app/admin/scorecard/scorecardModel';
 import TruthFunnel from '@/app/admin/TruthFunnel';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
@@ -1512,7 +1511,7 @@ function DossierBody({ userId }: { userId: string }) {
             </div>
             <div className="min-w-0 space-y-5">
                <Risk d={d} />
-               <RiskVerdictsPanel landing={payLandingOf(d.user)} userId={userId} />
+               <RiskVerdictsPanel dossier={d} userId={userId} />
             </div>
          </div>
 

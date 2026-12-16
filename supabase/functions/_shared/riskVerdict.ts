@@ -20,7 +20,8 @@ import {
    loadIncomeDefinitions,
    withTeamScoringIncomeDefinitions
 } from './incomeDefinitions.ts';
-import { payLandedOf, saysNotLanded, SENDER_NOT_CHECKED } from './payLanded.ts';
+import { withSender } from './notAddingUpLoad.ts';
+import { payLandedOf, saysNotLanded } from './payLanded.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
 import { bettingNotes, bettingView } from './photoGambling.ts';
 import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
@@ -347,7 +348,7 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
          }
          if (landed)
             lines.push(
-               `pay seen landing: the payslip’s ${landed.text}${missed ? ' (one paper on its own did not show it)' : ''}. ${SENDER_NOT_CHECKED}`
+               `pay seen landing: the payslip’s ${landed.text}${missed ? ' (one paper on its own did not show it)' : ''}. ${landed.sender}`
             );
          if (declined && status === 'ok') status = 'watch';
          if (latest.risk === 'red' && status === 'ok') status = 'watch';
@@ -486,7 +487,7 @@ Your job: read it all and tell the team, in plain short English, whether this bo
 
 Mule signs (serious): the same WhatsApp, Facebook, cash-out address, wallet or ID as another account; cash-out going to the same place as another borrower; a linked account that was rejected or is overdue. Same home internet alone is weak (families, neighbours). Same phone/browser fingerprint alone is weak (same-model iPhones match). A cash-out address shared with many borrowers is usually an exchange's deposit address (PDAX, Coins.ph): weak on its own, which is why it is marked watch. A shared IP subnet or an IP shared with a lender is weak too. Checks marked watch are things to ask about, not proof.
 Income signs: fake or edited documents, someone else's document, a name or story that does not fit, salary that never lands, gambling, other loan apps.
-A line "pay seen landing" in the checklist is our own code's match of the payslip with a money history, made over all their papers: the amount did come in on that day, so never say the salary is not seen landing, whatever an older note on one paper says. Who sent it was not checked, so never say the employer paid it either.
+A line "pay seen landing" in the checklist is our own code's match of the payslip with a money history, made over all their papers: the amount did come in on that day, so never say the salary is not seen landing, whatever an older note on one paper says. The same line says what is known of the sender: "Who sent it is not checked", or "It came in under their own name" (they moved it in from another account, so the team asks which one: a question, not proof of anything wrong). Never say the employer paid it.
 A 30-day bank or e-wallet statement the borrower uploaded (facts.statements) is proof that money lands in their account: income_in_php is ALL money in over days_covered (not only pay); betting (bet_total_php) or payments to other lenders (lender_out_php) in it are worries. gambling_unchecked above 0 means that many of its photos could not be checked for gambling: then no betting found is not known to be clean, so never call it clean.
 
 verdict: "go" (nothing serious), "careful" (something to check on the call or before funding), "stop" (looks like a mule, a second account, fake proof, or a loan past due).
@@ -618,10 +619,13 @@ const nameWords = async (svc: Svc, userId: string): Promise<string[]> => {
 export const countedFacts = async (svc: Svc, userId: string, facts: Facts): Promise<Facts> =>
    arr(facts.linked_bad).length ? (await import('./linkedAccounts.ts')).countedRiskFacts(svc, userId, facts) : facts;
 
-/** The payslip's own pay, looked for in all their histories (payLanding.ts). Not loaded: the check goes on without it. */
+/**
+ * The payslip's own pay, looked for in all their histories (payLanding.ts), and whether it came in under their own name.
+ * Not loaded: the check goes on without it.
+ */
 export const withPayLanding = async (svc: Svc, userId: string, facts: Facts): Promise<Facts> => {
    const { data, error } = await svc.from('pay_landings').select('status, payslip_net, landed_on, landed_in').eq('user_id', userId).maybeSingle();
-   if (!error && data) facts.pay_landing = data;
+   if (!error && data) facts.pay_landing = await withSender(svc, userId, data);
    return facts;
 };
 

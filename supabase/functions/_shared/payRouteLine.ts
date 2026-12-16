@@ -90,7 +90,10 @@ export const loadPayRouteLines = async (svc: Svc, userId: string | null | undefi
       const check = c.error ? null : (c.data as (Pick<PayRouteCheck, 'status' | 'detail' | 'payday'> & { route_at: string | null }) | null);
       // A check of an older answer says nothing about this one.
       const fresh = check && Date.parse(check.route_at ?? '') === Date.parse(user?.pay_route_at ?? '') ? check : null;
-      return route ? [payRouteLine(route, fresh, l.error ? null : l.data)] : [];
+      if (!route) return [];
+      // Loaded only when needed: this file stays light for its other readers.
+      const landing = l.error || !l.data ? null : await (await import('./notAddingUpLoad.ts')).withSender(svc, userId, l.data);
+      return [payRouteLine(route, fresh, landing)];
    } catch {
       return [];
    }

@@ -12,7 +12,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { computeMetrics, type Extracted, type ExtractedTransaction, notIncomeRows, PER_USD } from './incomeDocs.ts';
 import { bankOf, coversPayday, type HistoryDoc, refreshPayLanding } from './payLanding.ts';
 import { matchGambling } from './intakeInterviewSignals.ts';
-import { ownNameNote } from './payLanded.ts';
+import { LINE_WORDS, onlyTheirName } from './ownName.ts';
 import { num, type PayRoute, type PayRouteCheck, payRouteFrom, where } from './payRouteLine.ts';
 import { isCashIn, senderOf } from './scanFacts.ts';
 
@@ -79,8 +79,6 @@ const hiddenNames = (text: string): Array<{ parts: Array<[string, string]>; init
    }));
 /** Letters a statement line prints anyway: never a company's initials ("Ref No", "ATM deposit"). A bank's name neither. */
 const NOT_INITIALS = new Set('ref atm pos trn txn tax fee net php usd pin otp app web sms'.split(' '));
-/** Words beside a name on a line: nobody's name. */
-const LINE_WORDS = new Set('via from to instapay pesonet ref reference no number account acct transfer transferred mobile app online received sent money gcash maya paymaya bank'.split(' '));
 /**
  * Is the sender they named in this line of the history? true, false (another name is printed) or null (no name, or one
  * we can't judge). person = they named a person: one shared first name is then not enough ("Maria Santos", "MARIA
@@ -128,36 +126,12 @@ export const senderMatches = (said: string | null, t: Pick<ExtractedTransaction,
    return false;
 };
 
-/** Words a bank prints around a name on a transfer, and the small words of names. */
-const TRANSFER_WORDS = new Set(
-   'fund funds credit credited incoming inward deposit payment receive remittance bancnet interbank wallet on at by de del dela la las los jr sr ii iii iv mr mrs ms'.split(' ')
-);
-/** One letter more, less or other ("Andrs", "Andres"): a reader's or a bank's slip. */
-const oneLetterOff = (a: string, b: string): boolean => {
-   if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 1) return false;
-   let i = 0;
-   while (i < a.length && a[i] === b[i]) i++;
-   let j = 0;
-   while (j < Math.min(a.length, b.length) - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
-   return Math.max(a.length, b.length) - i - j <= 1;
-};
-/**
- * Does this line name the borrower, and nobody else? Every name on it is one of theirs, down to an initial: a brother,
- * a sister or a mother shares the middle and last name ("Jo Santos Reyes" is not Andres Santos Reyes). One slip of a
- * letter is allowed beside three whole words. Never from hidden letters. Pure.
- */
-const namesOnlyThem = (line: string, name: string | null | undefined): boolean => {
-   if (!name || /[a-z][*•●]|[*•●][a-z]/i.test(line)) return false;
-   const own = words(name).filter((w) => w.length > 1 && !TRANSFER_WORDS.has(w));
-   const printed = [...new Set(words(line))].filter((w) => /^[a-z]+$/.test(w) && !/^x+$/.test(w) && !LINE_WORDS.has(w) && !TRANSFER_WORDS.has(w) && !PAY_WORD.test(w) && !bankOf(w));
-   const whole = printed.filter((w) => own.includes(w)).length;
-   const rest = printed.filter((w) => !own.includes(w) && !(w.length === 1 && own.some((o) => o.startsWith(w))));
-   return whole >= 2 && (!rest.length || (rest.length === 1 && whole >= 3 && own.some((w) => oneLetterOff(w, rest[0]))));
-};
 const lineOf = (t: Pick<ExtractedTransaction, 'description' | 'source_text'>) => t.description?.trim() || t.source_text || '';
 /** Did the borrower send this money themselves? A payroll line prints the worker's name, so there it says nothing. Pure. */
 export const underOwnName = (t: Pick<ExtractedTransaction, 'description' | 'source_text'>, name: string | null | undefined): boolean =>
-   !PAY_WORD.test(textOf(t)) && namesOnlyThem(lineOf(t), name);
+   !PAY_WORD.test(textOf(t)) && onlyTheirName(lineOf(t), name);
+/** Money in from the borrower themselves around payday: a question for the team, never their pay. */
+const ownNameNote = (money: string, day: string): string => `${money} came in under their own name on ${day}: ask which account it came from`;
 
 type Row = { t: ExtractedTransaction; h: HistoryDoc; php: number | null; day: string };
 const phpOf = (amount: number, currency: string | null | undefined): number | null => {
@@ -276,7 +250,7 @@ export const payRouteCheck = (r: PayRoute, histories: HistoryDoc[], today: strin
    const senderOk = (x: Row): boolean | null => {
       const ok = senderMatches(r.from, x.t, r.who === 'family');
       // "PAYROLL Andres Reyes" is paid to them, not by them.
-      return ok === false && payWord(x) && namesOnlyThem(lineOf(x.t), nameOn(x)) ? null : ok;
+      return ok === false && payWord(x) && onlyTheirName(lineOf(x.t), nameOn(x)) ? null : ok;
    };
    const tolerance = r.when === 'once' ? 0.15 : 0.25;
    const fromSelf = (x: Row) => underOwnName(x.t, nameOn(x));
