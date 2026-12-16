@@ -73,6 +73,7 @@ import {
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
+import { stampPreScreenPost } from './teamPostStamp.ts';
 import { callTelegramApi, sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 import { MESSENGER_CHAT_URL } from './whatsappFirst.ts';
 
@@ -713,6 +714,7 @@ async function gamblingNotFit(svc: SupabaseClient, row: Row, card: { chat: numbe
             return false;
          }
          await close();
+         await stampPreScreenPost(svc, row.id, 'not_fit', GAMBLING_NOT_FIT_BY, null, reason);
          await sendTelegramMessage(
             card.chat,
             `🤖 Not a fit, automatically: ${reason}. No account yet; they’ll be turned down if they sign up.`,
@@ -733,6 +735,7 @@ async function gamblingNotFit(svc: SupabaseClient, row: Row, card: { chat: numbe
       if (!closedForGambling(result)) return false;
       // Already acted on (rejectUser / stopNewLoans): stamped so the decision step doesn't run a second reject.
       await close();
+      await stampPreScreenPost(svc, row.id, 'not_fit', GAMBLING_NOT_FIT_BY, null, reason);
       await svc
          .from('pre_screenings')
          .update({ team_rejected_at: new Date().toISOString() })
@@ -883,6 +886,7 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
             })
             .eq('id', row.id)
             .is('team_decision', null);
+         await stampPreScreenPost(svc, row.id, 'not_fit', 'auto: same person as a rejected account');
          await sendTelegramMessage(
             card.chat,
             '🤖 Auto-rejected — same person as an account we already turned down (details in the admin chat). Wrong? /reopen',

@@ -13,6 +13,7 @@ import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { autoNotFitRows, NOT_FIT_REASONS, preScreeningConfirmRows, preScreeningDecisionRows } from './preScreening.ts';
 import { BOOK_CALL_URL, goodFitMessengerText, sendBookCallWhatsApp } from './bookCallLink.ts';
+import { stampPreScreenPost } from './teamPostStamp.ts';
 import { callTelegramApi, sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
 type Decision = 'good' | 'not_fit';
@@ -86,11 +87,19 @@ export async function applyPreScreeningDecision(
    if (!UUID.test(id)) return { ok: false, summary: 'bad id' };
    const { data } = await svc
       .from('pre_screenings')
-      .select('id, name, user_id, team_decision, team_decided_by, team_rejected_at')
+      .select('id, name, user_id, team_decision, team_decided_by, team_decided_at, team_reason, team_rejected_at')
       .eq('id', id)
       .maybeSingle();
-   const row = data as { user_id: string | null; team_decision: Decision | null; team_decided_by: string | null; team_rejected_at: string | null } | null;
+   const row = data as {
+      user_id: string | null;
+      team_decision: Decision | null;
+      team_decided_by: string | null;
+      team_decided_at: string | null;
+      team_reason: string | null;
+      team_rejected_at: string | null;
+   } | null;
    if (!row?.team_decision) return { ok: false, summary: 'no decision' };
+   await stampPreScreenPost(svc, id, row.team_decision, row.team_decided_by, row.team_decided_at, row.team_reason);
    if (row.team_decision === 'good') {
       if (!row.user_id) return { ok: true, summary: 'Marked good fit — shows on their call card when they sign up.' };
       const told = await tellGoodFit(svc, row.user_id);
