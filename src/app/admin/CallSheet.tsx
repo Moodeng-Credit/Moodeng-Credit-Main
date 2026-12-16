@@ -33,6 +33,7 @@ import {
    type ScreeningAnswers
 } from '@/app/admin/callSheetData';
 import IndonesiaContactCard from '@/app/admin/IndonesiaContactCard';
+import InterviewVideosBlock from '@/app/admin/InterviewVideosBlock';
 import ProofHistory from '@/app/admin/ProofHistory';
 import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
@@ -836,6 +837,8 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                         <FaceStrip face={face} light />
                      </section>
                   ) : null}
+                  {/* What they recorded in the pre-screening, question by question. Hidden when there is nothing. */}
+                  <InterviewVideosBlock userId={row.userId} />
                   {/* Three surprise questions about their own papers, answered on camera before the call. */}
                   <VideoAnswersBlock userId={row.userId} />
                   {/* What they told us vs each check of it, down to paying back. */}
