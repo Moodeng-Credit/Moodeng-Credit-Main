@@ -111,7 +111,8 @@ export const COMPARED_LABEL: Record<DoubtTopic, string> = {
    rent: 'rent',
    bill: 'the name on the bill'
 };
-export type DoubtFile = { kind: 'paper' | 'clip'; path: string; origin: string | null; label: string };
+/** 'files' = the list of everything they sent, when we cannot say which picture it is. */
+export type DoubtFile = { kind: 'paper' | 'clip' | 'files'; path: string; origin: string | null; label: string };
 export type Doubt = {
    key: string;
    topic: DoubtTopic;
@@ -123,6 +124,12 @@ export type Doubt = {
    file: DoubtFile | null;
    /** The comparison itself is an AI's read (video answers only). */
    ai?: boolean;
+};
+const ALL_FILES: DoubtFile = { kind: 'files', path: '', origin: null, label: 'See their files' };
+/** The one picture a line came from. Several in one send: which of them is not known, so never a guess. */
+const theFile = (paths: readonly unknown[], origin: string | null, label: string): DoubtFile => {
+   const path = paths.length === 1 ? str(paths[0]) : null;
+   return path ? { kind: 'paper', path, origin, label } : ALL_FILES;
 };
 export type Doubts = {
    lines: Doubt[];
@@ -279,13 +286,12 @@ function slipsOf(input: DoubtInput): Slip[] {
    for (const s of pesos ? (input.scans ?? []) : []) {
       const p = obj(obj(s.facts).payslip);
       if (!Object.keys(p).length) continue;
-      const path = (s.paths ?? [])[0];
       out.push(
          slipOf(
             p,
             p.deductions,
             printedDay(p.period_end) ?? time(s.created_at) ?? 0,
-            path ? { kind: 'paper', path, origin: s.origin ?? null, label: 'Open the payslip' } : null
+            theFile(s.paths ?? [], s.origin ?? null, 'Open the payslip')
          )
       );
    }
@@ -293,14 +299,17 @@ function slipsOf(input: DoubtInput): Slip[] {
       const x = obj(d.extracted);
       const p = obj(x.payslip);
       if (!Object.keys(p).length || x.readable === false || d.decision === 'declined' || !inPesos(x)) continue;
-      const path = str(obj(list(d.files)[0]).path);
       const lines = list(p.deduction_lines).length ? p.deduction_lines : p.deduction_sections;
       out.push(
          slipOf(
             p,
             lines,
             printedDay(x.period_end) ?? time(d.created_at) ?? 0,
-            path ? { kind: 'paper', path, origin: null, label: 'Open the payslip' } : null
+            theFile(
+               list(d.files).map((f) => obj(f).path),
+               null,
+               'Open the payslip'
+            )
          )
       );
    }
@@ -379,7 +388,7 @@ function payslip(input: DoubtInput): Found {
          label: DOUBT_LABEL.payslip,
          text: `On video they said ${quoted(heard.said, 110)}. Not checked: only the total taken off (${total}) was read, not the lines.${told ? ` ${upper(told)}.` : ''}`,
          ask: 'Compare it with the lines on the payslip.',
-         file: slips[0]?.file ?? null
+         file: slips[0]?.file ?? ALL_FILES
       });
    return nothing;
 }
@@ -447,9 +456,10 @@ function paidLenders(input: DoubtInput): { seen: boolean; groups: Paid[][] } {
             seen = true;
             const lender = lenderOn(str(row.description) ?? str(row.source_text) ?? '');
             if (!lender) continue;
-            // One photo a page; a PDF is one file.
+            // One photo a page. A PDF among them has pages of its own, so then the page does not say which file.
             const page = num(row.page);
-            const path = str((files.length > 1 && page ? files[page - 1] : null)?.path) ?? str(files[0]?.path);
+            const photos = files.every((f) => !/\.pdf$/i.test(str(f.path) ?? ''));
+            const paths = files.length > 1 && photos && page && files[page - 1] ? [files[page - 1].path] : files.map((f) => f.path);
             const group = by.get(lender.key) ?? new Map<string, Paid>();
             const once = `${at}|${Math.round(-amount)}`;
             if (!group.has(once))
@@ -458,7 +468,7 @@ function paidLenders(input: DoubtInput): { seen: boolean; groups: Paid[][] } {
                   known: lender.known,
                   php: -amount,
                   at,
-                  file: path ? { kind: 'paper', path, origin: null, label: 'Open the history' } : null
+                  file: theFile(paths, null, 'Open the history')
                });
             by.set(lender.key, group);
          }
@@ -629,13 +639,12 @@ function hiredOn(input: DoubtInput): Told | null {
       })
       .sort((a, b) => b.s.created_at.localeCompare(a.s.created_at))[0];
    if (!slip) return null;
-   const path = (slip.s.paths ?? [])[0];
    const months = (input.now - slip.day) / MONTH;
    return {
       at: input.now,
       range: { min: months, max: months },
       text: `the payslip says they were hired on ${dayText(slip.day, input.now)}`,
-      file: path ? { kind: 'paper', path, origin: slip.s.origin ?? null, label: 'Open the payslip' } : null
+      file: theFile(slip.s.paths ?? [], slip.s.origin ?? null, 'Open the payslip')
    };
 }
 
