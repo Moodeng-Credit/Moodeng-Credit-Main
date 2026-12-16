@@ -77,6 +77,7 @@ export function doubtInput(loaded: ScorecardLoads, video: DoubtInput['video'], n
          })) ?? null,
       scans: evidence?.scans ?? null,
       ...moneyNow(d?.user),
+      monthlyIncome: d?.user?.monthly_income,
       payAnswers: d?.user?.pay_answers,
       payRoute: d?.user?.pay_route,
       // An older server sends no papers at all: not known, which is not the same as no landing.

@@ -41,6 +41,16 @@ describe('a saved check that says the pay is not landing', () => {
       expect(payLandingOf({ screening_papers: { landing } })).toBe(landing);
       for (const user of [null, {}, { screening_papers: null }, { screening_papers: 'x' }]) expect(payLandingOf(user) ?? null).toBeNull();
    });
+   it('a check for a request that is gone says so, and that the next one gets its own', () => {
+      const row = { id: 'r1', verdict: 'careful', stage: 'pre_fund', loan_id: '11111111-aaaa', checks: [], ai: null };
+      const html = (over: object) =>
+         renderToStaticMarkup(
+            h(RiskVerdictsView, { rows: [{ ...row, loan_amount: null, tracking_id: null, ...over } as unknown as RiskVerdictRow] })
+         );
+      expect(html({})).toContain('Old check: that request is gone. Their next request gets a new check by itself.');
+      expect(html({})).not.toContain('11111111');
+      for (const there of [{ loan_amount: 20, tracking_id: 'ABC123' }, { loan_id: null }]) expect(html(there)).not.toContain('gone');
+   });
    it('the saved words stay, with our own look under them', () => {
       const row = {
          id: 'r1',

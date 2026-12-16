@@ -6,7 +6,8 @@ import { type AdminIncomeDocument, decideIncomeDocument, incomeDocumentUrl, list
 import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
 import { redLabels } from '@/app/admin/incomeDocRedLabel';
 import { sharedIncomeDocs } from '@/app/admin/sharedLoads';
-import { claimedIncome } from '@/app/admin/truthFunnelModel';
+
+import { claimedIncome, isPlacedBand } from '../../../supabase/functions/_shared/saidPay';
 
 const personLabel = (p: AdminIncomeDocument['user']) =>
    p ? p.display_name?.trim() || (p.username ? `@${p.username}` : 'Unknown') : 'Deleted account';
@@ -299,7 +300,9 @@ export default function IncomeDocsSection({
                                  : ''}
                               {doc.note ? ` · “${doc.note}”` : ''}
                               {doc.user?.monthly_income
-                                 ? ` · they said ${claimedIncome(doc.user.monthly_income)?.label ?? doc.user.monthly_income} a month`
+                                 ? isPlacedBand(doc.user.monthly_income)
+                                    ? ` · we placed them at ${claimedIncome(doc.user.monthly_income)?.label} a month`
+                                    : ` · they said ${claimedIncome(doc.user.monthly_income)?.label ?? doc.user.monthly_income} a month`
                                  : ''}
                               {doc.decision
                                  ? ` · ${doc.decision === 'approved' ? '✅ approved' : '❌ declined'} by ${doc.decided_by ?? 'admin'}${doc.notified_at ? ' · borrower told' : ''}`

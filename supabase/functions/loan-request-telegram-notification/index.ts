@@ -212,7 +212,8 @@ serve(async (req) => {
          return new Response(JSON.stringify({ error: 'Loan not found' }), { status: 404, headers: corsHeaders });
       }
 
-      if (loan.loan_status !== 'Requested') {
+      // A dry run sends nothing, so it may also build the post of a past loan: how the team reads the whole card between requests.
+      if (loan.loan_status !== 'Requested' && !dryRun) {
          return new Response(JSON.stringify({ message: 'Loan is not an active request.' }), { status: 200, headers: corsHeaders });
       }
 

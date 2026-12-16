@@ -487,6 +487,32 @@ describe('the pay itself', () => {
       );
       expect(line.ask).toBe('Ask how much arrives each payday. ₱20,000 looks like their whole month before deductions.');
    });
+   it('what they said at sign-up is one more story next to the amounts they typed', () => {
+      const input = { ...base, payRoute: route, payAnswers: told, payslipMonth: month, landing, signUp: form({ band: 'u10' }) };
+      const [line, ...rest] = notAddingUp(input).lines;
+      expect(rest).toEqual([]);
+      expect(line.text).toBe(
+         'They typed ₱20,000 each payday, but the payslip shows ₱8,000. They said ₱10,000 a month is left after deductions, but the payslips add up to ₱16,000. At sign-up they said under ₱10k a month.'
+      );
+      // Whole in the team's post too, which cuts a line at 240.
+      expect(doubtPostLines(notAddingUp(input))[0]).toContain('At sign-up they said under ₱10k a month.');
+   });
+   it('said far more than a month of payslips: a line by itself; said less is none', () => {
+      const at = (monthlyIncome: string, answers?: Record<string, unknown>) =>
+         notAddingUp({ ...base, payslipMonth: month, monthlyIncome, signUp: answers ? form(answers) : undefined });
+      const [line] = at('10_14k', { band: 'b25' }).lines;
+      expect(line).toMatchObject({
+         key: 'pay_amount',
+         text: 'At sign-up they said ₱25k+ a month, but the payslips add up to ₱16,000 after deductions.',
+         ask: 'Ask how much they really take home in a month.'
+      });
+      // Less than the payslips, about the same, or the pay before deductions: nothing to ask.
+      expect(at('under_200')).toEqual({ lines: [], clear: ['pay'], unread: [] });
+      expect(at('10_14k', { band: 'b20' })).toEqual({ lines: [], clear: ['pay'], unread: [] });
+      // Only our own band, or the sign-up answers did not load: what they said is not known.
+      expect(at('25k_plus')).toEqual({ lines: [], clear: [], unread: [] });
+      expect(keys({ ...base, payslipMonth: month, monthlyIncome: '700_plus', signUp: null })).toEqual([]);
+   });
    it('a rounded amount is the same pay, and is said to fit', () => {
       const input = {
          ...base,

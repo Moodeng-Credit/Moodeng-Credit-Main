@@ -510,7 +510,7 @@ function paperPayText(doc: ScorecardIncomeDoc, currency: string): string | null 
    if (!f) return null;
    if (f.kind === 'slip_inside') return `a payslip in it says ${moneyText(currency, f.amount)}`;
    if (f.span) return f.kind === 'pay' ? `${moneyText(currency, f.amount)} for ${f.span}` : null;
-   return `${moneyText(currency, f.amount)}/month`;
+   return f.kind === 'pay' ? `${moneyText(currency, f.amount)}/month` : `${moneyText(currency, f.amount)} a month coming in, not only pay`;
 }
 
 function incomeProofCell(d: Dossier | null, docs: ScorecardIncomeDoc[] | null): ScoreCell {

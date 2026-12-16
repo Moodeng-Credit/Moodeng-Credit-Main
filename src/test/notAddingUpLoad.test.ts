@@ -73,7 +73,7 @@ describe('the lines for the team’s post', () => {
       const route = { who: 'employer', when: 'twice', days: [15, 30], amount: 20000 };
       const landing = { status: 'landed', payslip_net: 8000, landed_on: '2026-11-30', landed_in: 'Sample Bank' };
       const paid = {
-         users: ok({ pay_route: route, pay_answers: null, market: 'PH' }),
+         users: ok({ pay_route: route, pay_answers: null, market: 'PH', monthly_income: 'under_200' }),
          // The newest sign-up has no payslips yet: the one before it does.
          pre_screenings: ok(
             { intake: {}, created_at: 'x', payslip_month: null },
@@ -82,7 +82,7 @@ describe('the lines for the team’s post', () => {
          pay_landings: ok(landing)
       };
       const input = await loadDoubtInput(svc(paid).client, 'u1');
-      expect([input.payRoute, input.landing, input.payslipMonth?.month]).toEqual([route, landing, month]);
+      expect([input.payRoute, input.landing, input.payslipMonth?.month, input.monthlyIncome]).toEqual([route, landing, month, 'under_200']);
       expect((await loadDoubtLines(svc(paid).client, 'u1'))[0]).toContain(
          '• Pay: They typed ₱20,000 each payday, but the payslip shows ₱8,000.'
       );

@@ -18,7 +18,6 @@ import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
 import { payLandingOf } from '@/app/admin/scorecard/payRouteView';
 import { JOB_TIME_LABEL, jobTimeBand } from '@/app/admin/scorecard/scorecardModel';
 import TruthFunnel from '@/app/admin/TruthFunnel';
-import { claimedIncome } from '@/app/admin/truthFunnelModel';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
 import BaseLessonsRow from '@/app/admin/user/BaseLessonsRow';
 import CanBorrowCard from '@/app/admin/user/CanBorrowCard';
@@ -93,6 +92,8 @@ import {
 } from '@/app/admin/user/userDossierModel';
 import VideoAnswersBlock from '@/app/admin/VideoAnswersBlock';
 
+import { saidPayText } from '../../../../supabase/functions/_shared/saidPay';
+
 // Admin → Users → click a name: one person's whole account on one page, like a bank's customer view.
 // Approve / Reject are here (same as the Telegram buttons); the other actions (ban, watchlist, 2FA,
 // notices) stay on the Users list under "Manage".
@@ -126,10 +127,10 @@ const moneyBand = (v: unknown): string | null => {
    return Number.isFinite(n) ? `$${n.toLocaleString()} / month` : t;
 };
 
-/** What they said they earn, in pesos like the rest of the page (the bands were made from peso amounts). */
-const saidIncome = (v: unknown) => {
-   const band = claimedIncome(v);
-   return band ? `${band.label} a month` : moneyBand(v);
+/** What they said they earn, in pesos like the rest of the page: their sign-up answer, else their profile (saidPay.ts). */
+const saidIncome = (u: Dossier['user']) => {
+   const signUp = (u.loan_checkin as { sign_up?: unknown } | null | undefined)?.sign_up;
+   return saidPayText(u.monthly_income, signUp) ?? moneyBand(u.monthly_income);
 };
 
 const riskTone = (band: string | null): 'good' | 'warn' | 'bad' | 'default' => {
@@ -761,7 +762,7 @@ function Income({ d }: { d: Dossier }) {
          {empty ? <Empty>Nothing filled in yet.</Empty> : null}
          <Row label="Job">{job}</Row>
          <Row label="Income type">{u.income_type}</Row>
-         <Row label="Pay, they said">{saidIncome(u.monthly_income)}</Row>
+         <Row label="Pay, they said">{saidIncome(u)}</Row>
          <Row label="Pay, payslips show">{payslips}</Row>
          <Row label="Monthly costs">{moneyBand(u.monthly_expenses)}</Row>
          <Row label="Other income">{u.other_income}</Row>

@@ -40,6 +40,15 @@ Deno.test('a clean borrower: every check in order, GO', () => {
    assertEquals(ruleVerdict(checks), 'go');
 });
 
+Deno.test('a history says money coming in, a payslip says pay: never one figure for both', () => {
+   const history = { ...clean.income_documents[0], type: 'bank_statement', monthly_php: 24000 };
+   assertStringIncludes(byKey(clean).income.lines[0], ', payslip shows ~₱16,216/month');
+   const both = byKey({ ...clean, income_documents: [history, clean.income_documents[0]] }).income.lines[0];
+   assertStringIncludes(both, ', payslip shows ~₱16,216/month, ~₱24,000/month coming in (can be more than pay)');
+   const none = byKey({ ...clean, income_documents: [{ ...history, monthly_php: null }] }).income.lines[0];
+   assert(!none.includes('/month'));
+});
+
 Deno.test('pay that landed is said once: never next to "not landed", and no status changes', () => {
    const landing = { status: 'landed', payslip_net: '8100', landed_on: '2026-11-30', landed_in: 'Sample Bank' };
    const papers = [{ ...clean.income_documents[0], flags: ['salary_not_landed', 'story_mismatch'] }];

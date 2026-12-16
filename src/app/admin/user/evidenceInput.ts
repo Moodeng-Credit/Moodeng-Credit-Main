@@ -1,5 +1,4 @@
 import { moneyText } from '@/app/admin/scorecard/incomePicture';
-import { claimedIncome } from '@/app/admin/truthFunnelModel';
 import { allRowsOf } from '@/lib/docAccounts';
 import type { ClaimsEvidenceRow, ClaimsIncomeDoc, ClaimsInput, ClaimsProofRequest, ClaimsStatement } from '@/lib/evidence/claims';
 import { docMeaningOf } from '@/lib/evidence/docMeaning';
@@ -8,6 +7,7 @@ import { isPayLine, paperFigure } from '@/lib/evidence/teamView';
 import type { IntakeAnswers, IntakeReads } from '@/lib/intake/cards';
 
 import type { MarkedFile } from '../../../../supabase/functions/_shared/photoGambling';
+import { saidPay } from '../../../../supabase/functions/_shared/saidPay';
 
 // The Evidence section's raw data (evidenceApi.ts) turned into buildClaims' input. Pure: no I/O, no clock.
 
@@ -24,7 +24,13 @@ export type EvidencePrescreen = { intake: unknown; draft_intake: unknown; intake
 
 /** The dossier fields this needs (admin_user_dossier). */
 export type EvidenceDossierPart = {
-   user: { is_didit: string | null; is_world_id: boolean; monthly_income?: number | string | null; market?: string | null };
+   user: {
+      is_didit: string | null;
+      is_world_id: boolean;
+      monthly_income?: number | string | null;
+      market?: string | null;
+      loan_checkin?: unknown;
+   };
    income_docs: Array<{
       created_at: string;
       doc_type: string | null;
@@ -179,12 +185,13 @@ export function toClaimsInput(d: EvidenceDossierPart, raw: EvidenceRaw, opts: { 
 export const profileMonthly = (d: EvidenceDossierPart): number | null => num(d.user.monthly_income);
 
 /**
- * The income band picked on the profile (users.monthly_income holds a code like "200_400"), as words; null = none, or
- * a plain number. Only what they said, never proof. Outside the Philippines the band is in dollars, as picked. Pure.
+ * The income band they said, as words: their sign-up answer, else the one picked on the profile (users.monthly_income
+ * holds a code like "200_400"); null = none, a plain number, or only the band we placed them in (saidPay.ts). Only what
+ * they said, never proof. Outside the Philippines the band is in dollars, as picked. Pure.
  */
 export function profileBand(d: EvidenceDossierPart): string | null {
-   const claim = claimedIncome(d.user.monthly_income);
-   if (!claim || d.user.market !== 'id') return claim?.label ?? null;
+   const claim = saidPay(d.user.monthly_income, obj(d.user.loan_checkin).sign_up);
+   if (!claim || d.user.market !== 'id' || claim.from === 'sign_up') return claim?.label ?? null;
    const m = /^(?:(under)_(\d+)|(\d+)_(?:(\d+)|plus))$/.exec(String(d.user.monthly_income));
    if (!m) return claim.label;
    return m[1] ? `under $${m[2]}` : m[4] ? `$${m[3]}–${m[4]}` : `$${m[3]}+`;

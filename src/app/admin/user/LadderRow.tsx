@@ -166,7 +166,7 @@ export const ladderText = (l: Ladder, joinedAt?: string | null, now: number = Da
    }
    const extra =
       (l.source === 'income_proof' || l.source === 'ai_evidence') && l.monthly_php
-         ? ` · shows ₱${Math.round(l.monthly_php).toLocaleString('en-US')}/month${l.proof_until ? `, counts until ${l.proof_until}` : ''}${
+         ? ` · counted as ₱${Math.round(l.monthly_php).toLocaleString('en-US')}/month${l.proof_until ? `, counts until ${l.proof_until}` : ''}${
               l.source === 'ai_evidence' && l.evidence ? ` · ${EVIDENCE[l.evidence] ?? l.evidence}` : ''
            }${
               l.source === 'ai_evidence' && l.review_for && LADDER_GROUPS[l.review_for]

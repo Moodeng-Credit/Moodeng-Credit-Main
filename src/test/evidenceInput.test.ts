@@ -38,7 +38,9 @@ describe('onFileLine', () => {
 describe('profileBand', () => {
    it('a band code as words; a number or nothing is no band', () => {
       expect(profileBand(part({}, { monthly_income: '700_plus' }))).toBe('₱41k+');
-      expect(profileBand(part({}, { monthly_income: '25k_plus' }))).toBe('₱25k+');
+      // A band we placed them in is not their word; their sign-up answer is.
+      expect(profileBand(part({}, { monthly_income: '10_14k' }))).toBeNull();
+      expect(profileBand(part({}, { monthly_income: '10_14k', loan_checkin: { sign_up: { band: 'b25' } } }))).toBe('₱25k+');
       expect(profileBand(part({}, { monthly_income: 25_000 }))).toBeNull();
       expect(profileBand(part())).toBeNull();
    });

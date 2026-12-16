@@ -47,6 +47,8 @@ import { newestDataAt } from '@/app/admin/user/userDossierModel';
 import VideoAnswersBlock from '@/app/admin/VideoAnswersBlock';
 import { JOB_START_BANDS, type JobStartBand } from '@/lib/evidence/claims';
 
+import { saidPayText } from '../../../supabase/functions/_shared/saidPay';
+
 // Admin → Call approvals → Call sheet: everything the host needs on a borrower's onboarding call in
 // one place — who they are (bio, checks, loans), the screening questions to fill in while talking
 // (the old Fillout "Screening Questions" form, now saved to the borrower), and the host's notes. The
@@ -54,7 +56,15 @@ import { JOB_START_BANDS, type JobStartBand } from '@/lib/evidence/claims';
 
 const money = (n: number) => `$${n.toFixed(n % 1 ? 2 : 0)}`;
 const label = (v: string | null | undefined) => (v ? v.replace(/_/g, ' ') : '—');
-const income = (v: string | null) => (v ? (v.endsWith('_plus') ? `$${v.replace('_plus', '+')}` : `$${v.replace('_', '–')}`) : '—');
+/** A dollar band's code in words: "150_300" → "$150–300". */
+const dollars = (v: string | null) =>
+   !v
+      ? '—'
+      : v.endsWith('_plus')
+        ? `$${v.replace('_plus', '+')}`
+        : v.startsWith('under_')
+          ? `Under $${v.slice(6)}`
+          : `$${v.replace('_', '–')}`;
 const AUTOSAVE_MS = 1200;
 /** Zoom can miss a join (another link, another account). When the team marked them as showed up, the line says both. */
 const attendanceSaid = (row: Pick<AdminCallApprovalRow, 'attendance' | 'outcome'>) =>
@@ -258,7 +268,7 @@ function FormCheckBar({
 }
 
 // What they filled in themselves. ID, repayment and papers are on the evidence card; liveness is not, so it stays here.
-function ProfileCard({ profile }: { profile: CallSheetProfile }) {
+function ProfileCard({ profile, signUp }: { profile: CallSheetProfile; signUp: unknown }) {
    const latest = profile.loans[0];
    const facts: Array<[string, React.ReactNode]> = [
       [
@@ -282,8 +292,8 @@ function ProfileCard({ profile }: { profile: CallSheetProfile }) {
          )
       ],
       ['Job', `${profile.profession ?? 'Not given'}${profile.incomeType ? ` (${label(profile.incomeType)})` : ''}`],
-      ['Income a month', income(profile.monthlyIncome)],
-      ['Costs a month', income(profile.monthlyExpenses)],
+      ['Pay, they said', saidPayText(profile.monthlyIncome, signUp) ?? dollars(profile.monthlyIncome)],
+      ['Costs a month', dollars(profile.monthlyExpenses)],
       ['Gaps', profile.gapReasons.length ? profile.gapReasons.map(label).join(', ') : null],
       [
          'Joined',
@@ -514,6 +524,8 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
    const [sendingFbSteps, setSendingFbSteps] = useState(false);
    const [rejectNote, setRejectNote] = useState('');
    const [referralMsg, setReferralMsg] = useState<{ ok: boolean; text: string } | null>(null);
+   /** Their sign-up answers, from the same dossier the scorecard reads: what they said they earn (saidPay.ts). */
+   const [signUp, setSignUp] = useState<unknown>(null);
    const savingRef = useRef(false);
    const questionsRef = useRef<HTMLDivElement>(null);
    const idRef = useRef<string | null>(null);
@@ -523,8 +535,13 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
       void loadCallTranscript(row.userId).then((t) => !cancelled && setTranscript(t));
       void loadBotAnswers(row.userId).then((b) => !cancelled && setBotAnswers(b));
       setNewestAt(null);
+      setSignUp(null);
       sharedDossier(row.userId)
-         .then((d) => !cancelled && setNewestAt(d ? newestDataAt(d) : null))
+         .then((d) => {
+            if (cancelled) return;
+            setNewestAt(d ? newestDataAt(d) : null);
+            setSignUp((d?.user.loan_checkin as { sign_up?: unknown } | null | undefined)?.sign_up ?? null);
+         })
          .catch(() => undefined);
       loadCallSheet(row.userId, row.callStartsAt)
          .then(({ profile: p, screening: s }) => {
@@ -859,7 +876,7 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                   {profile ? (
                      <>
                         <Fold startOpen title="What they filled in">
-                           <ProfileCard profile={profile} />
+                           <ProfileCard profile={profile} signUp={signUp} />
                            <div className="mt-2 empty:hidden">
                               <SocialHandlesLine userId={row.userId} />
                            </div>
