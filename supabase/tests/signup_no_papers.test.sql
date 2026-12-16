@@ -500,17 +500,23 @@ select pg_temp.check('R4 the told functions: service role only',
   and not has_function_privilege('authenticated', 'public.signup_no_papers_told(uuid, text[])', 'execute')
   and not has_function_privilege('authenticated', 'public.signup_no_papers_stuck_telling()', 'execute'));
 
--- R6) A day 5 warning that reached them ONLY on WhatsApp never leads to a turn-down; the team hears once.
+-- R6) A day 5 warning that went out on WhatsApp or email AT ALL, alone or with others, never leads to a turn-down
+--     (20261216170000: they may have answered where we cannot see it); the team hears once.
 select pg_temp.reset();
 select pg_temp.on_since('20 days');
 select pg_temp.person(1, '20 days'); select pg_temp.reminded(1, '30 hours', array['WhatsApp']);
 select pg_temp.person(2, '20 days'); select pg_temp.reminded(2, '30 hours', array['WhatsApp', 'push']);
+select pg_temp.person(3, '20 days'); select pg_temp.reminded(3, '30 hours', array['Messenger', 'email']);
+select pg_temp.person(4, '20 days'); select pg_temp.reminded(4, '30 hours', array['Messenger', 'push']);
 select pg_temp.check('R6 WhatsApp only: wait, and the turn-down refuses', pg_temp.verdict(1) = 'wait:whatsapp_only'
   and public.signup_no_papers_reject(pg_temp.u(1)) = 'whatsapp_only' and pg_temp.status(1) = 'none');
-select pg_temp.check('R6 WhatsApp and push: due', pg_temp.verdict(2) = 'reject');
+select pg_temp.check('R6 WhatsApp and push: a person decides too', pg_temp.verdict(2) = 'wait:whatsapp_only'
+  and public.signup_no_papers_reject(pg_temp.u(2)) = 'whatsapp_only' and pg_temp.status(2) = 'none', pg_temp.verdict(2));
+select pg_temp.check('R6 Messenger and email: a person decides', pg_temp.verdict(3) = 'wait:whatsapp_only', pg_temp.verdict(3));
+select pg_temp.check('R6 Messenger and push: due', pg_temp.verdict(4) = 'reject', pg_temp.verdict(4));
 select pg_temp.sweep(false) as w1 \gset
 select pg_temp.check('R6 the team is told once',
-  jsonb_array_length(:'w1'::jsonb -> 'check_whatsapp') = 1 and (:'w1'::jsonb -> 'check_whatsapp' -> 0 ->> 'username') = 'maria1'
+  (select string_agg(x ->> 'username', ',' order by x ->> 'username') from jsonb_array_elements(:'w1'::jsonb -> 'check_whatsapp') x) = 'maria1,maria2,maria3'
   and jsonb_array_length(pg_temp.sweep(false) -> 'check_whatsapp') = 0);
 
 -- R7) The cap is counted under a lock (the two-session race is in supabase/tests/signup_no_papers_cap_race.sh).

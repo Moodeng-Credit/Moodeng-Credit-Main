@@ -218,6 +218,19 @@ describe('the chips and the paper row', () => {
       await send();
       expect($('rent-paper')?.textContent).toBe(RENT_HOW_COPY.okay.en);
    });
+   it('our reader was down: we have it, so nothing more is asked; a read that never came back is not a try', async () => {
+      supa.state.how = { on: true, via: 'cash', paper: false };
+      const lost = { ok: false, readable: false, reason: 'failed' };
+      supa.state.replies = [lost, lost, lost, lost, { ok: true, readable: false, reason: 'failed' }];
+      await render(h(RentHow, { lang: 'en', look: 'card' }));
+      for (let i = 0; i < 4; i += 1) {
+         await send();
+         expect($('rent-paper')?.textContent).toContain(RENT_HOW_COPY.failed.en);
+         expect($('rent-paper-input')).not.toBeNull();
+      }
+      await send();
+      expect($('rent-paper-done')?.textContent).toContain(RENT_HOW_COPY.got.en);
+   });
    const thereAndBack = async () => {
       await click(button('GCash or bank'));
       expect($('rent-paper')).toBeNull();

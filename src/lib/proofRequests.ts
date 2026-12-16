@@ -2,6 +2,8 @@
 // work at their company, their work visa abroad, a couple of written answers) with one link,
 // moodeng.app/proof/<token>. See the proof_requests migration. Shared by the page and the admin.
 
+import { paperText } from '@/lib/papersStep';
+
 export type ProofItemKind = 'proof' | 'question';
 export type ProofItem = { id: string; kind: ProofItemKind; label: string; hint?: string | null };
 export type ProofAnswer = { text?: string; missing?: boolean };
@@ -80,6 +82,34 @@ export const missingItems = (items: ProofItem[], answers: ProofAnswers, fileCoun
       const { whose, who } = nameOnBill(a.text);
       return whose === null || (whose === 'other' && !who.trim());
    });
+
+/** The same thing is asked: a row that now asks for another paper (a bill, then a prescription) is not the same. */
+const sameAsk = (a: ProofItem, b: ProofItem) => a.id === b.id && a.kind === b.kind && a.label === b.label;
+export type LinkChange = { kept: string[]; en: string; fil: string };
+/**
+ * The link's list changed while the page was open (a paper came in another way, or the request changed): the rows whose
+ * files still fit, and what changed in few words. Null = the same list, so a send that failed was something else. Pure.
+ */
+export const linkChange = (was: ProofItem[], now: ProofItem[], onFile: string[] = []): LinkChange | null => {
+   const gone = was.filter((i) => !now.some((j) => sameAsk(i, j))).map((i) => i.label);
+   const added = now.filter((i) => !was.some((j) => sameAsk(i, j))).map((i) => i.label);
+   if (!gone.length && !added.length) return null;
+   const have = gone.filter((l) => onFile.includes(l));
+   const dropped = gone.filter((l) => !onFile.includes(l));
+   const say = (lead: string, labels: string[], fil = false) =>
+      labels.length ? [`${lead}: ${labels.map((l) => (fil ? paperText(l, 'fil') : l)).join(', ')}.`] : [];
+   return {
+      kept: was.filter((i) => now.some((j) => sameAsk(i, j))).map((i) => i.id),
+      en: ['This list changed.', ...say('We have', have), ...say('Not needed now', dropped), ...say('Please add', added)].join(' '),
+      // FIL: native check
+      fil: [
+         'Nagbago ang listahan.',
+         ...say('Meron na kami', have, true),
+         ...say('Hindi na kailangan', dropped, true),
+         ...say('Paki-add', added, true)
+      ].join(' ')
+   };
+};
 
 export const proofLink = (token: string) => `https://moodeng.app/proof/${token}`;
 

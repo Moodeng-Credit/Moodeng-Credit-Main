@@ -17,7 +17,7 @@ import type { ScanRow } from '@/lib/evidence/teamView';
 import { type BandId, BANDS, OPTIONS } from '@/lib/intake/cards';
 import { type CheckinAnswers, checkinBackupOptions, checkinPaybackOptions } from '@/lib/loanCheckin';
 import { payAnswersFrom } from '@/lib/payAnswers';
-import { ILLNESS, SCHOOL_OR_JOB } from '@/lib/sickReason';
+import { ILLNESS, papersReason, SCHOOL_OR_JOB } from '@/lib/sickReason';
 
 // Emma's list (2026-12-15): the 13 answers and 4 papers the team needs for every borrower's call, each with what we
 // have in plain words, or "Missing". Sources, strongest first: the "Your pay" card, a payslip, their exact paydays, the
@@ -171,7 +171,9 @@ const namesText = (names: string[]) =>
    names.length <= 1 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
 
 export type ChecklistInput = {
-   dossier: Pick<Dossier, 'user' | 'prescreens' | 'loans' | 'call_screenings'> | null | undefined;
+   dossier: (Pick<Dossier, 'user' | 'prescreens' | 'loans' | 'call_screenings'> & Partial<Pick<Dossier, 'kyc'>>) | null | undefined;
+   /** What they tapped on "What happened?" when their newest request only says "Emergency" (loan_sick_answers). */
+   whatHappened?: string | null;
    income: IncomePicture | null | undefined;
    evidenceRows?: readonly ClaimsEvidenceRow[] | null;
    /** The call sheet's live "How long in this job?" tap: undefined = what was saved, null = cleared. */
@@ -511,8 +513,12 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
       const c = input.checks;
       if (!c?.docs) return {};
       try {
+         const idName = d?.kyc?.find((k) => k.session_status === 'Approved' && str(k.full_name))?.full_name;
          const ownName = [str(u?.display_name), str(u?.username)].filter(Boolean).join(' ') || null;
-         const histories = historiesToCheck(c.docs, c.now, ownName);
+         // Whose paper it is: the name on an approved ID check decides (a nickname on the profile is not another person, a
+         // relative with their surname is). Not for the money in it: their middle name is a relative's surname.
+         const paperName = str(idName) ? { idName: str(idName)! } : ownName;
+         const histories = historiesToCheck(c.docs, c.now, paperName);
          const lc = obj(u?.loan_checkin);
          const saidAt = r.get('jobstart')?.src === 'at sign-up' ? lc?.sign_up_at : lc?.at;
          return {
@@ -523,15 +529,15 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
                docs: c.docs,
                scans: c.scans,
                paperRow: row(EVIDENCE_KEYS.jobStartPaper),
-               ownName,
+               ownName: paperName,
                now: c.now
             }),
             side: sideCheck({
                side,
                histories,
                work,
-               payslipNets: payslipNets(c.docs, ownName),
-               employers: payslipEmployers(c.docs, ownName),
+               payslipNets: payslipNets(c.docs, paperName),
+               employers: payslipEmployers(c.docs, paperName),
                ownName
             }),
             rent: rentCheck({
@@ -540,6 +546,7 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
                paper: row(EVIDENCE_KEYS.rentPaper),
                histories,
                ownName,
+               paperName,
                now: c.now
             })
          };
@@ -668,7 +675,7 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
    const purposeReason = [purposeV === 'school' ? 'school fees' : purposeV === 'health' ? 'medicine' : purposeV, str(purpose?.other)]
       .filter(Boolean)
       .join(' ');
-   const billReason = reason ?? purposeReason;
+   const billReason = reason ? papersReason(reason, { what_happened: input.whatHappened }) : purposeReason;
    const forBill = isBillReason(billReason);
    const medical = isMedicalReason(billReason);
    const billLabel = medical ? 'The prescription or hospital bill' : 'The bill';

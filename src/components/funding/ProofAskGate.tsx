@@ -59,6 +59,11 @@ export default function ProofAskGate({ ask, name, userId }: { ask: ReturnType<ty
       );
    }
 
+   // Something came in (or our system asked for one more paper by itself): what it finds of the papers. Its view, never a fact: one upload can hold several.
+   const seen = state.state === 'open' && state.elsewhere ? state.team_view : null;
+   const missing = seen?.missing ?? [];
+   const have = seen?.in ?? [];
+   const unsure = seen?.unsure ?? [];
    const list = (
       <ul className="mt-1 list-disc space-y-0.5 pl-5">
          {state.labels.map((label, i) => (
@@ -101,16 +106,28 @@ export default function ProofAskGate({ ask, name, userId }: { ask: ReturnType<ty
    return (
       <div className="space-y-md-2">
          <div className="rounded-[16px] bg-[#fff1f1] px-md-3 py-2.5 text-md-b3 text-[#b42318]" role="alert">
-            <p className="text-md-b1 font-semibold">⛔ {name} has not sent the info we asked for</p>
-            {list}
+            <p className="text-md-b1 font-semibold">
+               ⛔{' '}
+               {!state.elsewhere
+                  ? `${name} has not sent the info we asked for`
+                  : state.ours
+                    ? `Our system asked ${name} for one more paper by itself. Nothing new came in yet.`
+                    : `${name} sent something. Please check it first.`}
+            </p>
+            {seen ? null : list}
+            {missing.length ? (
+               <p className="mt-1">Our system can’t find: {missing.join(', ')}.{state.ours ? '' : ' One upload can hold several papers, so please check.'}</p>
+            ) : null}
+            {have.length ? <p className="mt-1">In, or waiting for you to check: {have.join(', ')}</p> : null}
+            {unsure.length ? <p className="mt-1">Our system can’t tell if this came, please look: {unsure.join(', ')}</p> : null}
             <p className="mt-1">
                Asked{state.asked_by ? ` by ${state.asked_by}` : ''} {bkk(state.asked_at)} · {state.opened_at ? 'they opened it' : 'not opened yet'}
             </p>
             {state.elsewhere ? (
                <p className="mt-1 font-semibold">
-                  They sent something on the website or in Messenger.{' '}
+                  {state.ours ? '' : 'Something came in since we asked. '}
                   <a href="/admin/proof-requests" target="_blank" rel="noreferrer" className="underline">
-                     Check if it is what we asked for
+                     {state.ours ? 'See what we asked for' : 'Check if it is what we asked for'}
                   </a>
                </p>
             ) : null}
@@ -142,7 +159,7 @@ export default function ProofAskGate({ ask, name, userId }: { ask: ReturnType<ty
                <button type="button" onClick={submit} disabled={busy || reason.trim().length < 10} className={primaryButton}>
                   {busy ? 'Saving…' : 'Fund without the info'}
                </button>
-               <p className="text-center text-md-b3 text-md-neutral-1200">Your reason goes to the team.</p>
+               <p className="text-center text-md-b3 text-md-neutral-1200">Your reason goes to the team. This loan only.</p>
             </>
          ) : (
             <button type="button" onClick={() => setOpen(true)} className="w-full text-center text-md-b3 font-semibold text-md-neutral-1500 underline">

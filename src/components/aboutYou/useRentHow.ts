@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 
-import { readSendFile, SEND_COPY, SEND_MAX_TRIES, uploadSendFile } from '@/lib/evidence/cardSend';
+import { isOurFailure, readSendFile, SEND_COPY, SEND_MAX_TRIES, uploadSendFile } from '@/lib/evidence/cardSend';
 import { fetchRentHow, RENT_HOW_COPY, RENT_HOW_OFF, type RentHowState, type RentVia, saveRentHow } from '@/lib/rentHow';
 
 type Text = { en: string; fil: string };
@@ -74,7 +74,10 @@ export function useRentHow(ask: boolean, onScreen: boolean): RentHowControl {
       // They may have gone on to the next question by now: the file is there, so it is read all the same.
       setPaper((p) => ({ ...p, stage: 'reading' }));
       const reply = await readSendFile('rent', path);
-      if (reply.readable) return setPaper((p) => ({ ...p, stage: 'done' }));
+      // Read, or the server has it and our reader broke: either way nothing more is asked of them.
+      if (reply.readable || (reply.ok && isOurFailure(reply))) return setPaper((p) => ({ ...p, stage: 'done' }));
+      // It never arrived, or took too long: not a try.
+      if (isOurFailure(reply)) return setPaper((p) => ({ ...p, stage: 'ready', line: RENT_HOW_COPY.failed }));
       setPaper((p) => {
          // Over the daily limit, or switched off meanwhile: no more tries. It is optional, so nobody is sent away.
          const tries = reply.reason === 'limit' || reply.reason === 'off' ? SEND_MAX_TRIES : p.tries + 1;

@@ -117,6 +117,7 @@ Deno.test('fund anyway: the team sees who and why', async () => {
    const { svc, out, sent } = setup([]);
    await postFundAnyway(svc, 'p1', out);
    assertStringIncludes(sent[0].text, 'George chose to fund Ana Test WITHOUT');
+   assertStringIncludes(sent[0].text, "This loan only: their next request is checked like anyone's.");
    assertStringIncludes(sent[0].text, 'Repaid two loans on time');
 });
 
@@ -128,9 +129,45 @@ Deno.test('sent another way: the team is told, the borrower is not nagged', asyn
    const { svc, out, sent } = setup([item({ action: 'elsewhere', remove_at: null })]);
    await runProofGuard(svc, {}, out);
    assertEquals(sent.map((s) => s.to), ['team -100']);
-   assertStringIncludes(sent[0].text, 'not on their proof link');
+   assertStringIncludes(sent[0].text, 'sent something. Please check');
    assertStringIncludes(sent[0].text, 'stays off the board');
    assert(!sent[0].text.includes('Could NOT reach'));
+});
+
+const view = { missing: ['Payslips for the whole month'], in: ['One month of GCash or bank history'], unsure: ['Proof of address'] };
+
+Deno.test('something came in: what our system finds is its view, never a fact, and never an invitation to a blind OK', async () => {
+   const one = item({ action: 'elsewhere', remove_at: null, team_view: view });
+   const t = teamText(one, 'Ana', []);
+   assertStringIncludes(t, "Our system can't find: Payslips for the whole month. One upload can hold several papers, so please check.");
+   assertStringIncludes(t, 'In, or waiting for you to check: One month of GCash or bank history');
+   assertStringIncludes(t, "Our system can't tell if this came, please look: Proof of address");
+   assertStringIncludes(t, 'No reminder goes out and nothing is removed until someone has looked.');
+   assertStringIncludes(t, 'look for each thing above first');
+   assert(!/Missing:|MISSING|We keep reminding|Removed on its own|undefined|null/.test(t), t);
+   // The borrower hears nothing.
+   assertEquals(borrowerText(one), null);
+   const { svc, out, sent } = setup([one]);
+   await runProofGuard(svc, {}, out);
+   assertEquals(sent.map((s) => s.to), ['team -100']);
+});
+
+Deno.test('our system asked for one more paper by itself: never told as "they sent something"', () => {
+   const one = item({ action: 'elsewhere', remove_at: null, ours: true, team_view: { missing: ['Where your pay arrives'], in: [], unsure: [] } });
+   const t = teamText(one, 'Ana', []);
+   assertStringIncludes(t, 'Our system asked Ana for one more paper by itself. Nothing new came in since.');
+   assertStringIncludes(t, "Our system can't find: Where your pay arrives.\n");
+   assertStringIncludes(t, 'nothing is removed until someone decides');
+   assert(!/sent something|what they sent|One upload/.test(t), t);
+   assertEquals(borrowerText(one), null);
+});
+
+Deno.test('something came in and our system has no view: what we asked for, to look for', () => {
+   for (const team_view of [undefined, null, { missing: [], in: [], unsure: [] }]) {
+      const t = teamText(item({ action: 'elsewhere', remove_at: null, team_view }), 'Ana', []);
+      assertStringIncludes(t, 'We asked for: Proof of work · GCash or Maya history');
+      assert(!/undefined|null|In, or waiting|can't/.test(t), t);
+   }
 });
 
 Deno.test('sent but not reviewed: only the team is told', async () => {

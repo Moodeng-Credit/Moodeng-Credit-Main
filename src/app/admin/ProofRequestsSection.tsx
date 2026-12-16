@@ -5,6 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 import {
    type AdminProofRequest,
    type AdminUserOption,
+   incomeDocumentUrl,
    listParkedForInfo,
    listProofRequests,
    proofFileUrl,
@@ -119,6 +120,11 @@ function RequestCard({
       r.status === 'submitted' &&
       (r.files?.length ?? 0) > 0 &&
       (!r.ai_read || (!!r.ai_read.at && !!r.submitted_at && Date.parse(r.ai_read.at) < Date.parse(r.submitted_at)));
+   // Sent on the loan form while our AI was down: only a person can check these.
+   const unread = r.status === 'reviewed' ? [] : (r.papers ?? []).filter((p) => p.file);
+   const openUnread = async (path: string) => {
+      window.open(await incomeDocumentUrl(path), '_blank', 'noopener');
+   };
    const expired = r.status === 'open' && new Date(r.expires_at).getTime() < Date.now();
    const isNew = newSince !== undefined && r.submitted_at != null && Date.parse(r.submitted_at) > newSince;
    const seen = r.opened_at ? `👀 Opened ${bkk(r.opened_at)}` : '🙈 Not opened yet';
@@ -212,6 +218,23 @@ function RequestCard({
                ) : null}
             </div>
          </div>
+
+         {unread.map((p) => (
+            <div
+               className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-400/15 p-3"
+               data-testid="unread-paper"
+               key={p.id}
+            >
+               <p className="text-base font-bold text-amber-200">⚠️ {p.label ?? 'A paper'}: our AI could not read it. Please check it.</p>
+               <button
+                  className="rounded-xl bg-[#34234f] px-3 py-1.5 text-sm font-black text-white"
+                  onClick={() => void act(() => openUnread(p.file as string))}
+                  type="button"
+               >
+                  Open it
+               </button>
+            </div>
+         ))}
 
          <ol className="mt-3 space-y-3">
             {r.items.map((item, i) => {

@@ -122,7 +122,7 @@ import {
    type WhichLoanChoice,
    type WhichLoanView
 } from '@/lib/whichLoan';
-import { isVagueReason, keepSickAnswers, keptSickAnswers, mentionsSickness, type SickAnswers } from '@/lib/sickReason';
+import { isVagueReason, keepSickAnswers, keptSickAnswers, mentionsSickness, papersReason, type SickAnswers } from '@/lib/sickReason';
 import { peekPendingWhyNow, setPendingWhyNow } from '@/lib/whyNow';
 import { shouldShowWhyNow } from '@/lib/whyNowCopy';
 import { fetchUser, updateBorrowerContext, updateProfession, updateUser } from '@/store/slices/authSlice';
@@ -2283,7 +2283,7 @@ export default function LoanRequestModal({
          // Back on the papers step (reload from the photo picker, or later that day): show it again with
          // what the server has now. Nothing is sent by itself; they tap "Send request".
          if (resume.flow.showPapersStep && !isIdLoan) {
-            void fetchMyPapers(reason).then((res) => {
+            void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason))).then((res) => {
                if (res && res.on && papersStepNeeded(res)) {
                   papersRuleOnRef.current = true;
                   setPapersStep(res);
@@ -3207,7 +3207,7 @@ export default function LoanRequestModal({
             event.preventDefault();
             if (papersCheckingRef.current) return;
             papersCheckingRef.current = true;
-            void fetchMyPapers(reason).then((res) => {
+            void fetchMyPapers(papersReason(reason, keptSickAnswers(user.id, reason))).then((res) => {
                papersCheckingRef.current = false;
                papersRuleOnRef.current = res?.on === true;
                if (res && res.on && papersStepNeeded(res)) {
@@ -3886,7 +3886,7 @@ export default function LoanRequestModal({
             ) : papersStep ? (
                <PapersStep
                   language={reasonLocale === 'fil' ? 'fil' : 'en'}
-                  reason={reason}
+                  reason={papersReason(reason, keptSickAnswers(user.id, reason))}
                   amount={Number(loanAmount) || null}
                   repay={Number(totalRepaymentAmount) || null}
                   initial={papersStep}
