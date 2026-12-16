@@ -169,6 +169,12 @@ describe('the payslip', () => {
          'says “Rents for 1K a month, deducted from the salary”.'
       );
    });
+   it('never calls other money pesos', () => {
+      const docs = [
+         { doc_type: 'bank_statement', created_at: '2026-12-10T02:00:00Z', files: [], decision: null, extracted: { currency: 'QAR' } }
+      ];
+      expect(keys({ ...base, docs, scans: [slip([['Other Company Liability', 1531]])] })).toEqual([]);
+   });
    it('a printed total that leaves the tax out does not make the lines untrusted', () => {
       const scans = [
          slip(

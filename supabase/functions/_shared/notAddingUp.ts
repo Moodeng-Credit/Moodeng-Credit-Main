@@ -267,10 +267,14 @@ const slipOf = (p: Json, rawLines: unknown, at: number, file: DoubtFile | null):
    return { at, gross, taken, lines, file };
 };
 
-/** Every payslip read we hold, newest first. */
+const inPesos = (x: Json): boolean => /^php$/i.test(str(x.currency) ?? 'PHP');
+
+/** Every payslip read we hold, newest first. Pesos only: a photo's read does not say its currency, so one paper in other
+ * money leaves the photos out too. */
 function slipsOf(input: DoubtInput): Slip[] {
    const out: Slip[] = [];
-   for (const s of input.scans ?? []) {
+   const pesos = (input.docs ?? []).every((d) => inPesos(obj(d.extracted)));
+   for (const s of pesos ? (input.scans ?? []) : []) {
       const p = obj(obj(s.facts).payslip);
       if (!Object.keys(p).length) continue;
       const path = (s.paths ?? [])[0];
@@ -286,7 +290,7 @@ function slipsOf(input: DoubtInput): Slip[] {
    for (const d of input.docs ?? []) {
       const x = obj(d.extracted);
       const p = obj(x.payslip);
-      if (!Object.keys(p).length || x.readable === false || d.decision === 'declined') continue;
+      if (!Object.keys(p).length || x.readable === false || d.decision === 'declined' || !inPesos(x)) continue;
       const path = str(obj(list(d.files)[0]).path);
       const lines = list(p.deduction_lines).length ? p.deduction_lines : p.deduction_sections;
       out.push(
