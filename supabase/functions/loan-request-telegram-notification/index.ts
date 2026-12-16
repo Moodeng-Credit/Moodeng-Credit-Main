@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { adminUserUrl } from '../_shared/adminCards.ts';
+import { withProfileButton } from '../_shared/adminProfile.ts';
 import { capStatus } from '../_shared/loanCap.ts';
 import { fundingLinksNote, loadFundingLinks } from '../_shared/fundingLinks.ts';
 import { householdRequestLines, loadHousehold } from '../_shared/householdLinks.ts';
@@ -289,8 +290,7 @@ serve(async (req) => {
       // 🔎 What they said against their own papers: the same lines as the box on their profile (notAddingUp.ts). Left out
       // when the post would get too long for Telegram (4,096): the request itself must always go out.
       const doubts = await loadDoubtLines(supabase, loan.borrower_user_id);
-      const doubtsFit = doubts.length > 0 && teamCopy(doubts).length <= 3900;
-      const adminMessage = teamCopy(doubtsFit ? doubts : []);
+      const adminMessage = teamCopy(teamCopy(doubts).length <= 3900 ? doubts : []);
 
       if (dryRun) {
          return new Response(JSON.stringify({ message, adminMessage, loanUrl }), {
@@ -305,10 +305,11 @@ serve(async (req) => {
       const adminChatId = await getSetting(supabase, 'kyc_alert_chat_id');
       if (adminChatId) {
          const sent = await sendTelegramMessage(adminChatId, adminMessage, {
-            inlineKeyboard: [
-               [{ text: 'View request', url: loanUrl }, ...(income?.doc ? [{ text: '📄 Income proof', url: INCOME_DOCS_URL }] : [])],
-               ...(doubts.length && loan.borrower_user_id ? [[{ text: '🔎 See the papers on their profile', url: adminUserUrl(loan.borrower_user_id, borrower?.username) }]] : [])
-            ]
+            // 👤 Open profile: where each "doesn't add up" line opens the paper it came from.
+            inlineKeyboard: withProfileButton(
+               [[{ text: 'View request', url: loanUrl }, ...(income?.doc ? [{ text: '📄 Income proof', url: INCOME_DOCS_URL }] : [])]],
+               loan.borrower_user_id
+            )
          }).catch((err) => console.error('loan-request admin Telegram failed:', err instanceof Error ? err.message : err));
          // Why-now on: keep the card's id so the answer can be posted as a reply under it.
          if (switches?.whyNow && sent) await rememberRequestCard(supabase, loan.id, adminChatId, sent);
