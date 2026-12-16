@@ -53,7 +53,7 @@ describe('what a recording may carry of a request', () => {
    });
 
    it('the calls that carry the answer, or name their bank, have no body at all', () => {
-      for (const fn of ['save_pay_route', 'pay_route_state', 'my_papers', 'admin_user_dossier']) expect(redactBody(JSON.stringify({ p_route: route }), `${rest}rpc/${fn}`)).toBe('[redacted body]');
+      for (const fn of ['save_pay_route', 'pay_route_state', 'my_papers', 'save_paper_note', 'my_paper_notes', 'admin_paper_notes', 'admin_user_dossier']) expect(redactBody(JSON.stringify({ p_route: route }), `${rest}rpc/${fn}`)).toBe('[redacted body]');
       expect(redactBody('{"ok":true}', 'https://example.test/functions/v1/check-loan-input')).toBe('[redacted body]');
    });
 

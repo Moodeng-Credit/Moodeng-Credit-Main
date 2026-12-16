@@ -24,9 +24,10 @@ export const isVideoAnswerUrl = (url: string): boolean =>
 
 // "How do you get paid?" (@/lib/payRoute): the bank, the amount and the employer's or a family member's name. The card is
 // blocked with `ph-no-capture` too; these are the calls that carry the answer. my_papers names their bank.
+// The notes they write next to a paper (save_paper_note) are for the team only, so they go with them.
 // A `users` row carries it as well: `pay_route` is one of the keys redactBody blanks.
 export const isPayAnswerUrl = (url: string): boolean =>
-   /\/rest\/v1\/rpc\/(save_pay_route|pay_route_state|my_papers|admin_user_dossier)\b/.test(url);
+   /\/rest\/v1\/rpc\/(save_pay_route|pay_route_state|my_papers|save_paper_note|my_paper_notes|admin_paper_notes|admin_user_dossier)\b/.test(url);
 
 export const maskReplayInput = (text: string, element?: HTMLElement | null): string =>
    isSensitiveReplayInput(element) ? '*'.repeat(text.length) : text;

@@ -1,3 +1,4 @@
+import type { BillPhoto } from '@/app/admin/scorecard/billPhoto';
 import type { ChecklistItem, EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import { householdMoney } from '@/app/admin/scorecard/householdBudget';
 import { HEAVY_SHARE, HISTORY_ENOUGH_DAYS, type IncomePicture, moneyText } from '@/app/admin/scorecard/incomePicture';
@@ -254,8 +255,27 @@ function paydayRow(card: Scorecard, user: DossierUser | null | undefined, answer
    );
 }
 
+const BILL_NAME: Record<BillPhoto['kind'], string> = {
+   electricity: 'Electricity bill',
+   water: 'Water bill',
+   internet: 'Internet or phone bill',
+   medical: 'Prescription or hospital bill',
+   other: 'Bill'
+};
+/** "Electricity bill (Sample Electric): ₱1,800, due 20 Dec". Pure. */
+export function billPhotoText(b: BillPhoto): string {
+   const name = `${BILL_NAME[b.kind]}${b.from === 'sign_up' ? ' from sign-up' : ''}${b.biller ? ` (${b.biller})` : ''}`;
+   const facts = [
+      b.amountPhp == null ? 'no amount read' : b.amountPhp === 0 ? 'shows ₱0 to pay' : householdMoney(b.amountPhp),
+      dayMonth(b.dueDate) ? `due ${dayMonth(b.dueDate)}` : null,
+      b.monthsLate ? `${plural(b.monthsLate, 'month')} overdue, so not one month’s cost` : null
+   ];
+   return `${name}: ${join(facts, ', ')}`;
+}
+
 function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistItem | null): EvidenceRow {
    const c = card.household?.costs ?? null;
+   const photos = (card.household?.bills ?? []).map(billPhotoText).join('. ') || undefined;
    const said = join(
       [
          c?.rentPhp != null
@@ -274,16 +294,17 @@ function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistI
    const saidLine = said ? `Says ${said}` : null;
    const seen = home?.check && (home.check.mark === 'seen' || home.check.mark === 'proven') ? home.check.text : undefined;
    const notSeen = home?.check?.mark === 'not_seen' ? home.check.text : undefined;
-   if (paper?.status === 'ok')
-      return row('bills', LABEL.bills, 'covered', join(['The bill is on file', saidLine], '. '), { more: seen ?? notSeen });
+   const more = join([photos, seen ?? notSeen], '. ') || undefined;
+   // Two figures we hold: the bill in the photo, and what they typed for water and electricity together.
+   if (card.household?.billOver)
+      return row('bills', LABEL.bills, 'ask', `${saidLine}, but the ${card.household.billsUsed.photo} bill alone is more`, { more });
+   if (paper?.status === 'ok') return row('bills', LABEL.bills, 'covered', join(['The bill is on file', saidLine], '. '), { more });
    if (paper?.status === 'missing')
-      return row('bills', LABEL.bills, 'missing', join(['The loan is for a bill, and the bill is not on file', saidLine], '. '), {
-         more: seen ?? notSeen
-      });
+      return row('bills', LABEL.bills, 'missing', join(['The loan is for a bill, and the bill is not on file', saidLine], '. '), { more });
    if (paper?.status === 'unknown' && !said && /^Sent/.test(paper.text)) return unjudged('bills', LABEL.bills, paper);
-   if (said && seen) return row('bills', LABEL.bills, 'partly', saidLine as string, { word: 'Seen paid', more: seen });
-   if (said) return row('bills', LABEL.bills, 'partly', saidLine as string, { word: 'Said only', more: notSeen });
-   return row('bills', LABEL.bills, 'not_asked', 'What they pay for rent, water and electricity');
+   if (said && seen) return row('bills', LABEL.bills, 'partly', saidLine as string, { word: 'Seen paid', more });
+   if (said) return row('bills', LABEL.bills, 'partly', saidLine as string, { word: photos ? WORD.partly : 'Said only', more });
+   return row('bills', LABEL.bills, 'not_asked', 'What they pay for rent, water and electricity', { more });
 }
 
 function gamblingRow(c: ScoreCell | undefined, card: Scorecard, history: EvidenceRow): EvidenceRow {

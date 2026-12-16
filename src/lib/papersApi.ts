@@ -1,6 +1,6 @@
 import { MAX_BYTES, MAX_FILES, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
 import { readSendFile, SEND_MAX_BYTES, type SendReply, uploadSendFile } from '@/lib/evidence/cardSend';
-import { type MyPapers, type PaperId, paperRoute, parseMyPapers } from '@/lib/papersStep';
+import { type MyPapers, type PaperId, paperRoute, parseMyPapers, parsePaperNotes } from '@/lib/papersStep';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // The loan form's papers step talking to the server (pure logic: @/lib/papersStep). Every send goes through a
@@ -25,6 +25,26 @@ export async function fetchMyPapers(reason: string): Promise<MyPapers | null> {
       return error ? null : parseMyPapers(data);
    } catch {
       return null;
+   }
+}
+
+/** The notes they can still change (my_paper_notes), by paper. Nothing on any error: the box just starts empty. */
+export async function fetchPaperNotes(): Promise<Partial<Record<PaperId, string>>> {
+   try {
+      const { data, error } = await getSupabaseBrowserClient().rpc('my_paper_notes' as never);
+      return error ? {} : parsePaperNotes(data);
+   } catch {
+      return {};
+   }
+}
+
+/** Save the note next to one paper ('' takes it back). For the team to read; it never makes a paper done. Never throws. */
+export async function savePaperNote(id: PaperId, note: string): Promise<boolean> {
+   try {
+      const { data, error } = await getSupabaseBrowserClient().rpc('save_paper_note' as never, { p_paper: id, p_note: note } as never);
+      return !error && Boolean(data && typeof data === 'object' && (data as { ok?: unknown }).ok === true);
+   } catch {
+      return false;
    }
 }
 

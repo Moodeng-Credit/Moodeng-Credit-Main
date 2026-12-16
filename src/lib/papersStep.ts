@@ -35,6 +35,21 @@ export type Paper = {
 /** off: the form is exactly as before (switch off, test account, Indonesia, a pass). park: the proof guard is on. */
 export type MyPapers = { on: false } | { on: true; park: boolean; papers: Paper[] };
 
+/** The longest note next to a paper (public.save_paper_note keeps the same). */
+export const PAPER_NOTE_MAX = 300;
+/** my_paper_notes' answer: known papers with words in them, nothing else. Pure. */
+export function parsePaperNotes(raw: unknown): Partial<Record<PaperId, string>> {
+   const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+   const out: Partial<Record<PaperId, string>> = {};
+   for (const id of PAPER_IDS) {
+      const note = r[id];
+      if (typeof note === 'string' && note.trim()) out[id] = note.trim().slice(0, PAPER_NOTE_MAX);
+   }
+   return out;
+}
+/** A note explains a paper, so its box is offered once something was sent (never in place of the paper). Pure. */
+export const paperTakesNote = (paper: Pick<Paper, 'state'>): boolean => paper.state !== 'missing';
+
 /** The papers each send goes through: the /documents read (income_documents) or the bill / GScore read. */
 export type PaperRoute = { kind: 'document' } | { kind: 'card'; card: 'bill' | 'gscore' };
 export const paperRoute = (id: PaperId): PaperRoute =>
@@ -131,6 +146,11 @@ export const PAPERS_COPY = {
       tooBig: 'That file is too big. Send one under 10 MB.',
       password: 'PDF password',
       openPdf: 'Open',
+      addNote: 'Add a note',
+      editNote: 'Change',
+      saveNote: 'Save',
+      noteLabel: 'A note for our team',
+      noteExample: 'Example: My pay was late this month',
       wrongPassword: (left: number) => (left > 0 ? `Wrong password. ${left} tries left.` : 'Wrong password. Send a new file.')
    },
    // FIL: native check
@@ -153,6 +173,11 @@ export const PAPERS_COPY = {
       tooBig: 'Masyadong malaki ang file. Mag-send ng below 10 MB.',
       password: 'Password ng PDF',
       openPdf: 'Buksan',
+      addNote: 'Mag-add ng note',
+      editNote: 'Baguhin',
+      saveNote: 'I-save',
+      noteLabel: 'Note para sa team namin',
+      noteExample: 'Halimbawa: Na-late ang sahod ko ngayong buwan',
       wrongPassword: (left: number) =>
          left > 0 ? `Mali ang password. ${left} pa ang natitira.` : 'Mali ang password. Mag-send ng bagong file.'
    }

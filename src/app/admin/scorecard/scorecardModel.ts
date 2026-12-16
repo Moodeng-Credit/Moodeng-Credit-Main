@@ -1,5 +1,6 @@
 import type { AdminRiskCheck, AdminRiskChecks } from '@/app/admin/adminSupabase';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
+import { billPhotosOf } from '@/app/admin/scorecard/billPhoto';
 import { buildHouseholdBudget, type HouseholdBudget } from '@/app/admin/scorecard/householdBudget';
 import { buildIncomePicture, HISTORY_TYPES, type IncomePicture, moneyText } from '@/app/admin/scorecard/incomePicture';
 import { buildMoneyGoes, type MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
@@ -758,7 +759,12 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
       seen: { n: cells.filter((c) => c.score != null).length, m: cells.length },
       income: incomePicture,
       goes,
-      household: buildHouseholdBudget({ user: u, income: incomePicture, goes }),
+      household: buildHouseholdBudget({
+         user: u,
+         income: incomePicture,
+         goes,
+         bills: billPhotosOf(evidence?.rows, evidence?.prescreen?.intake_reads, now)
+      }),
       last5: lastFive(d, now)
    };
 }

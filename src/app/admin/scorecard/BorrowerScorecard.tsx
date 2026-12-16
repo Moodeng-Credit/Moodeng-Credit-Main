@@ -6,6 +6,7 @@ import { buildEmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import { EmmaChecklistBlock } from '@/app/admin/scorecard/EmmaChecklistBlock';
 import { EvidenceCardBody } from '@/app/admin/scorecard/EvidenceCard';
 import { readMoneyAnswers } from '@/app/admin/scorecard/moneyAsks';
+import type { TeamPaperNote } from '@/app/admin/scorecard/paperNotes';
 import { PapersPassBlock } from '@/app/admin/scorecard/PapersPassBlock';
 import { buildScorecard, withMetrics } from '@/app/admin/scorecard/scorecardModel';
 import {
@@ -18,7 +19,7 @@ import {
    toStoredRow
 } from '@/app/admin/scorecard/scorecardStore';
 import { sharedAiRead, sharedDossier, sharedIncomeDocs, sharedRiskChecks } from '@/app/admin/sharedLoads';
-import { type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
+import { type EvidenceLoad, loadPaperNotes, sharedEvidence } from '@/app/admin/user/evidenceApi';
 import { landedPays } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
 import type { JobStartBand } from '@/lib/evidence/claims';
@@ -124,6 +125,19 @@ export default function BorrowerScorecard({
       };
    }, [userId]);
 
+   // What they wrote next to their papers: optional, as above.
+   const [paperNotes, setPaperNotes] = useState<TeamPaperNote[]>([]);
+   useEffect(() => {
+      let live = true;
+      setPaperNotes([]);
+      void settle(loadPaperNotes(userId)).then((notes) => {
+         if (live && notes) setPaperNotes(notes);
+      });
+      return () => {
+         live = false;
+      };
+   }, [userId]);
+
    // "Emergency" alone does not say it is for a bill; what they tapped on "What happened?" does. Optional, as above.
    const newest = loaded?.dossier?.loans?.find((l) => l.reason?.trim());
    const vagueLoan = loaded?.userId === userId && newest && isVagueReason(newest.reason ?? '') ? newest.id : null;
@@ -213,7 +227,15 @@ export default function BorrowerScorecard({
                </p>
             </>
          ) : (
-            <EvidenceCardBody card={card} checklist={checklist} landed={landed} narrow={narrow} said={said} user={loaded?.dossier?.user} />
+            <EvidenceCardBody
+               card={card}
+               checklist={checklist}
+               landed={landed}
+               narrow={narrow}
+               notes={paperNotes}
+               said={said}
+               user={loaded?.dossier?.user}
+            />
          )}
          {checklist ? <EmmaChecklistBlock checklist={checklist} narrow={narrow} /> : null}
          <PapersPassBlock key={userId} userId={userId} />

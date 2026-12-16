@@ -1,7 +1,7 @@
 import { type HouseholdBudget, householdMoney, householdText, NEEDS_PER_PERSON_PHP } from '@/app/admin/scorecard/householdBudget';
 
 // Opened under the evidence card's "Money left each month" row: the sum itself, one line for each amount, with where
-// that amount comes from (a payslip, their history, or only their word). Then who lives on the money, and the two
+// that amount comes from (a payslip, their history, a bill photo, or only their word). Then who lives on the money, and the two
 // questions the sums raise for a person to ask. Drawn from householdBudget.ts; display only.
 
 const LOAN_NAME = { sss: 'SSS', pagibig: 'Pag-IBIG', company: 'company', coop: 'co-op' } as const;
@@ -20,16 +20,21 @@ const amount = (n: number) => (n < 0 ? `−${householdMoney(-n)}` : householdMon
 function linesOf(h: HouseholdBudget): Line[] {
    if (h.payMonth == null) return [];
    const { rentPhp, rentShared, billsPhp, debtsPhp } = h.costs;
-   const cost = (key: string, label: string, php: number | null): Line => ({
+   const cost = (key: string, label: string, php: number | null, from = 'they say'): Line => ({
       key,
       label,
       php: php == null ? null : -php,
-      from: php == null ? 'not asked yet' : 'they say'
+      from: php == null ? 'not asked yet' : from
    });
+   // The photo's amount counts only where it is more than they typed; then both are said.
+   const billsFrom = h.billsUsed.photo
+      ? `${h.billsUsed.photo} bill photo, ${billsPhp == null ? 'the rest not asked yet' : `they say ${householdMoney(billsPhp)}`}`
+      : undefined;
    const lines: Line[] = [
       { key: 'pay', label: 'Pay after deductions', php: h.payMonth, from: PAY_FROM[h.payFrom ?? 'said'] },
       cost('rent', rentShared ? 'Rent, their share' : 'Rent', rentPhp),
-      cost('bills', 'Water and electricity', billsPhp),
+      cost('bills', 'Water and electricity', h.billsUsed.php, billsFrom),
+      ...(h.internetPhp != null ? [cost('internet', 'Internet or phone', h.internetPhp, 'bill photo')] : []),
       cost('debts', 'Debts', debtsPhp)
    ];
    if (h.sendsPhp > 0) lines.push(cost('sends', 'Family and paluwagan', h.sendsPhp));

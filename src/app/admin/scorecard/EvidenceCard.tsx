@@ -3,9 +3,10 @@ import { type ReactNode, useId, useState } from 'react';
 import { ChevronDown, Circle, CircleCheck, CircleDot, CircleHelp, Clock3, Minus, OctagonAlert, TriangleAlert } from 'lucide-react';
 
 import type { EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
-import { type AlsoRow, buildEvidenceCard, type EvidenceRow, type EvidenceState } from '@/app/admin/scorecard/evidenceRows';
+import { type AlsoRow, buildEvidenceCard, dayMonth, type EvidenceRow, type EvidenceState } from '@/app/admin/scorecard/evidenceRows';
 import { MoneyGoesBlock } from '@/app/admin/scorecard/MoneyGoesBlock';
 import { MoneyLeftBlock } from '@/app/admin/scorecard/MoneyLeftBlock';
+import { noteAbout, notesForRow, type TeamPaperNote } from '@/app/admin/scorecard/paperNotes';
 import { PayslipSplit } from '@/app/admin/scorecard/PayslipSplit';
 import { type Scorecard, WEAK_MUST_TITLE, weakMustText } from '@/app/admin/scorecard/scorecardModel';
 import type { LandedPay } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
@@ -45,15 +46,30 @@ const OUTCOME: Record<LoanOutcome, { box: string; word: string }> = {
    requested: { box: 'border border-dashed border-[#4a3a66]', word: 'requested' }
 };
 
+/** Their own words about a paper, on the day they wrote them. */
+function TheirNote({ n, about }: { n: TeamPaperNote; about?: boolean }) {
+   return (
+      <p className="mt-0.5 break-words text-[13px] leading-snug text-white" data-testid="evidence-note">
+         <span className="text-[#a89bb8]">
+            Their note{about ? ` on the ${noteAbout(n)}` : ''}
+            {dayMonth(n.at) ? `, ${dayMonth(n.at)}` : ''}:
+         </span>{' '}
+         “{n.note}”
+      </p>
+   );
+}
+
 function Row({
    r,
    narrow,
    detail,
+   notes,
    startOpen = false
 }: {
    r: EvidenceRow;
    narrow: boolean;
    detail?: { label: string; body: ReactNode };
+   notes?: TeamPaperNote[];
    startOpen?: boolean;
 }) {
    const [open, setOpen] = useState(startOpen);
@@ -74,6 +90,9 @@ function Row({
             <div className={`min-w-0 break-words text-[13px] leading-snug ${narrow ? 'mt-0.5 pl-6' : ''}`}>
                <p className="text-white">{r.fact}</p>
                {r.more ? <p className={`mt-0.5 ${r.state === 'ask' || r.state === 'found' ? tone : 'text-[#a89bb8]'}`}>{r.more}</p> : null}
+               {notes?.map((n) => (
+                  <TheirNote key={n.paper} n={n} />
+               ))}
                {detail ? (
                   <button
                      aria-controls={id}
@@ -121,7 +140,8 @@ export function EvidenceCardBody({
    user,
    narrow = false,
    said,
-   landed
+   landed,
+   notes
 }: {
    card: Scorecard;
    checklist: EmmaChecklist | null;
@@ -131,6 +151,8 @@ export function EvidenceCardBody({
    said?: ReadonlyMap<string, WhoAnswer>;
    /** Payslip pays found in their histories (landedPays). */
    landed?: LandedPay[];
+   /** What they wrote next to their papers on the loan form. */
+   notes?: TeamPaperNote[];
 }) {
    const view = buildEvidenceCard(card, checklist, user, landed);
    const weak = weakMustText(view.weakMusts);
@@ -182,9 +204,12 @@ export function EvidenceCardBody({
          </div>
          <ul className="mt-3 border-b border-[#2a1453]">
             {view.rows.map((r) => (
-               <Row detail={detailOf(r)} key={r.key} narrow={narrow} r={r} startOpen={r.key === 'left'} />
+               <Row detail={detailOf(r)} key={r.key} narrow={narrow} notes={notesForRow(notes, r.key)} r={r} startOpen={r.key === 'left'} />
             ))}
          </ul>
+         {notesForRow(notes, null).map((n) => (
+            <TheirNote about key={n.paper} n={n} />
+         ))}
          <h3 className="mt-4 text-sm font-bold text-white">Also checked</h3>
          <ul className="mt-1.5 space-y-1.5">
             {view.also.map((a) => {
