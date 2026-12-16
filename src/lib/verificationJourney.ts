@@ -56,6 +56,7 @@ type JourneyUser = Pick<
    | 'diditIdStatus'
    | 'diditSubmittedAt'
    | 'loanAccessStatus'
+   | 'loanAccessRetryAt'
    | 'hasVerifiedContact'
    | 'incomeType'
    | 'walletAddress'
@@ -124,7 +125,14 @@ export function getJourney(
       }
       // Rejected is final: no "book your call" nudge — the connect screen shows the goodbye card.
       if (user.loanAccessStatus === 'rejected') {
-         return onboardingStage('book_call', 3, 'See details', 'About your application', "Sorry, we can't offer you a loan right now.", 'connect');
+         return onboardingStage(
+            'book_call',
+            3,
+            'See details',
+            'About your application',
+            user.loanAccessRetryAt ? "Thank you for applying. We can't offer you a loan yet." : "Thank you for applying. We can't offer you a loan.",
+            'connect'
+         );
       }
       if (!user.hasVerifiedContact) {
          return onboardingStage(
