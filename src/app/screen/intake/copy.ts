@@ -662,6 +662,8 @@ export const UI = {
    checking: t('Checking…', 'Tinitingnan…'),
    uploading: t('Sending…', 'Ipinapadala…'),
    gotIt: t('Got it', 'Natanggap'),
+   // One more file did not go through: the ones sent before are kept.
+   stillHere: t('What you sent before is still here', 'Nandito pa ang naipadala mo kanina'),
    addAnother: t('Send a different one', 'Magpadala ng iba'),
    // A payslip card (server intakeRead.ts payslipCard: the AI reads each payslip's dates): which half came, which half is next.
    gotPayslip: (got: string[]) => t(`Got your payslip: ${got.join(' + ')}`, `Natanggap ang payslip mo: ${got.join(' + ')}`),

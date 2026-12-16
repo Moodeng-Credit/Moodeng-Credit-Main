@@ -286,6 +286,16 @@ export const payslipCard = (read: IntakeRead, doc: Pick<Extracted, 'doc_type' | 
    return { ...read, pay_halves: { got, full: false, need: other ? cutoffLabel(other.from, other.to) : '' } };
 };
 
+type PapersRow = { status: string; team_decision: string | null };
+/**
+ * Still taking papers? Not sent yet, or sent and not decided: the interview and its help rounds ask for papers after
+ * Send too (the same rule as app_private.pre_screening_takes_papers, which checks the upload and the save). Pure.
+ */
+export const takesPapers = (r: PapersRow): boolean =>
+   r.status === 'open' || ((r.status === 'sent' || r.status === 'graded') && !r.team_decision);
+/** What the interview can ask for after Send. */
+const LATE_CARDS = new Set(['proof', 'bill', 'gcash', 'extra']);
+
 export async function readIntakeUpload(
    svc: SupabaseClient,
    userId: string,
@@ -317,13 +327,12 @@ export async function readIntakeUpload(
    const path = list[0];
    const { data } = await svc
       .from('pre_screenings')
-      .select('id, intake_flow')
+      .select('id, intake_flow, status, team_decision')
       .eq('token', token)
       .eq('user_id', userId)
-      .eq('status', 'open')
       .maybeSingle();
-   const row = data as { id: string; intake_flow: boolean } | null;
-   if (!row?.intake_flow) return { ok: false, error: 'not_found' };
+   const row = data as ({ id: string; intake_flow: boolean } & PapersRow) | null;
+   if (!row?.intake_flow || !takesPapers(row) || (row.status !== 'open' && !LATE_CARDS.has(card))) return { ok: false, error: 'not_found' };
    if (card === 'gscore') return readGscoreUpload(svc, userId, row.id, path, apiKey);
    if (isBizPhotoCard(card)) return readBusinessUpload(svc, userId, row.id, card, path, apiKey);
    if (isAppsCard(card)) return readAppsUpload(svc, userId, row.id, card, list);

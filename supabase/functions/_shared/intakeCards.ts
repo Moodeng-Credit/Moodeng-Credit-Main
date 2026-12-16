@@ -476,7 +476,7 @@ const gscoreOk = (x: Record<string, unknown> | null | undefined) =>
 /** FULL LIST: hours a day (1–24). */
 const hoursOk = (v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 24;
 const shortText = (v: unknown) => typeof v === 'string' && v.trim().length > 0 && v.length <= 60;
-/** Files per upload card (6 in all, like the rest of pre-screening). */
+/** Files per upload card. Send takes them all, + 2 from another account: 12 (pre_screening_submit, migration 20261217020000). */
 // INTERVIEW (3.11): a 30-day history is several scrolling screenshots (was 2; the database takes 6 from migration 20261130100000).
 export const MAX_FILES: Record<'proof' | 'bill' | 'gcash', number> = { proof: 3, bill: 1, gcash: 6 };
 const uploadOk = (card: 'proof' | 'bill' | 'gcash') => (v: unknown) => {

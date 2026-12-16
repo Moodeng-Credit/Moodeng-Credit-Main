@@ -37,7 +37,7 @@ import { geminiKeyOf } from './incomeDocPapers.ts';
 import { evidenceSignupOn } from './gscoreRead.ts';
 import { asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions } from './intakeHistory.ts';
-import { loadIntakeSettings, toIntakeRead } from './intakeRead.ts';
+import { loadIntakeSettings, takesPapers, toIntakeRead } from './intakeRead.ts';
 import { addDays, coverageOf, type Coverage, fileRange, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, type Range, thinStatement } from './statementCoverage.ts';
 import type { PhotoMark } from './photoGambling.ts';
 import { checkPhotosForGambling, gamblingInLines, pdfLines, type PhotoCheck, photoMark, scannedPdfNames } from './statementGambling.ts';
@@ -507,8 +507,11 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
       return (data as StatementRowLite | null) ?? null;
    },
    openPreScreening: async (userId) => {
-      const { data } = await svc.from('pre_screenings').select('id, token').eq('user_id', userId).eq('status', 'open').order('created_at', { ascending: false }).limit(1).maybeSingle();
-      return (data as { id: string; token: string } | null) ?? null;
+      // After Send too, until the team decides: the interview still asks for the history then (intakeRead.takesPapers).
+      const { data } = await svc.from('pre_screenings').select('id, token, status, team_decision').eq('user_id', userId).order('created_at', { ascending: false }).limit(5);
+      const rows = (data ?? []) as Array<{ id: string; token: string; status: string; team_decision: string | null }>;
+      const row = rows.find(takesPapers);
+      return row ? { id: row.id, token: row.token } : null;
    },
    download: async (bucket, path) => {
       const file = await svc.storage.from(bucket).download(path);

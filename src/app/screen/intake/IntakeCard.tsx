@@ -115,12 +115,14 @@ export const proofStepOf = (p: {
    seen: EvidenceParts['seen'];
 }): 'seen' | 'half' | null => {
    const busy = p.uploadState === 'uploading' || p.uploadState === 'checking';
-   const have = p.uploadState === 'done' || Boolean(p.value?.files?.length && p.uploadState !== 'error');
+   // Files already sent count, also right after one more that did not go through.
+   const have = p.uploadState === 'done' || Boolean(p.value?.files?.length);
    const h = p.payHalves;
    const need = h && !h.full && h.need != null && (p.value?.files?.length ?? 0) < MAX_FILES.proof ? h.need : null;
    if (!have || busy) return null;
    if (need != null) return 'half';
-   return p.seen ? 'seen' : null;
+   // One more file did not go through: never "is this right?" again about the paper they may just have called wrong.
+   return p.seen && p.uploadState !== 'error' ? 'seen' : null;
 };
 
 /** FULL LIST: set or clear the GScore on an answer (undefined = not answered yet: the key goes, so Next waits). */
@@ -253,7 +255,8 @@ export default function IntakeCard({
       const proof = PROOF_COPY[which];
       const value = answers[card] as UploadValue | undefined;
       const busy = uploadState === 'uploading' || uploadState === 'checking';
-      const have = uploadState === 'done' || Boolean(value?.files?.length && uploadState !== 'error');
+      // Files already sent stay on the card, also right after one more that did not go through (never the skip link then).
+      const have = uploadState === 'done' || Boolean(value?.files?.length);
       // A payslip: the halves that came, and the one still to send (asked only while the card has room for it).
       const halves = card === 'proof' ? payHalves : null;
       const need = halves && !halves.full && halves.need != null && (value?.files?.length ?? 0) < MAX_FILES.proof ? halves.need : null;
@@ -326,7 +329,7 @@ export default function IntakeCard({
                   className="flex items-center justify-center gap-2 rounded-[16px] bg-[#eefaf0] px-4 py-3 text-[15px] font-bold text-[#2f7a3a] dark:bg-[#15291a] dark:text-[#8fe0a0]"
                   role="status"
                >
-                  {halves?.got.length ? (halves.full ? UI.gotMonth(halves.got) : UI.gotPayslip(halves.got))[lang] : UI.gotIt[lang]} ✓
+                  {halves?.got.length ? (halves.full ? UI.gotMonth(halves.got) : UI.gotPayslip(halves.got))[lang] : (uploadState === 'error' ? UI.stillHere : UI.gotIt)[lang]} ✓
                </div>
             ) : null}
             {have && !busy && halfLine && need && halves ? (

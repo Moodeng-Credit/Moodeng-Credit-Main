@@ -655,6 +655,20 @@ Deno.test('statementDeps.asksOn: off asks the database nothing more; Indonesia, 
    assertEquals(await statementDeps(fakeDb({ settings: { evidence_signup: 'test', evidence_signup_test_user_ids: UID }, market: null, ps: open }).svc, undefined).asksOn!(UID, 'ps-1'), true);
 });
 
+Deno.test('statementDeps.openPreScreening: not sent yet, or sent and not decided (the interview asks for the history then too); else none', async () => {
+   const find = (rows: Array<Record<string, unknown>>) => {
+      const b = { select: () => b, eq: () => b, order: () => b, limit: () => Promise.resolve({ data: rows, error: null }) };
+      return statementDeps({ from: () => b } as unknown as Parameters<typeof statementDeps>[0], undefined).openPreScreening(UID);
+   };
+   const row = (id: string, status: string, team_decision: string | null = null) => ({ id, token: id.repeat(8), status, team_decision });
+   assertEquals(await find([row('a', 'open')]), { id: 'a', token: 'aaaaaaaa' });
+   assertEquals(await find([row('b', 'sent')]), { id: 'b', token: 'bbbbbbbb' });
+   assertEquals(await find([row('c', 'graded')]), { id: 'c', token: 'cccccccc' });
+   assertEquals(await find([row('d', 'graded', 'good')]), null);
+   assertEquals(await find([row('e', 'failed')]), null);
+   assertEquals(await find([]), null);
+});
+
 Deno.test('statement step, Indonesia / no open pre-screening: asksOn says no → no asks', async () => {
    const { deps, state } = world({
       files: { [G(1)]: img('ONE') },
