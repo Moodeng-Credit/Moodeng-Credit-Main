@@ -23,6 +23,12 @@ export type PayRouteView = {
    landedInstead?: boolean;
 };
 
+/** The server's look for the payslip's pay in their histories (pay_landings), as the person page carries it. Pure. */
+export const payLandingOf = (user: { screening_papers?: unknown } | null | undefined): unknown => {
+   const papers = user?.screening_papers;
+   return papers && typeof papers === 'object' ? (papers as Record<string, unknown>).landing : null;
+};
+
 type RouteUser = { pay_route?: unknown; pay_route_at?: string | null; pay_route_check?: unknown; screening_papers?: unknown };
 
 const TONE: Record<string, PayRouteView['tone']> = { matched: 'good', mismatch: 'ask', not_found: 'ask' };
@@ -39,9 +45,7 @@ export function payRouteViewOf(user: RouteUser | null | undefined): PayRouteView
    const base = { said: payRouteSaid(route), saidMonth: payRouteMonth(route) };
    if (!check || typeof check.detail !== 'string' || !check.detail)
       return { ...base, seen: 'Not checked against a history yet.', tone: 'plain', seenMonth: null };
-   const papers = user?.screening_papers;
-   const landing = papers && typeof papers === 'object' ? (papers as Record<string, unknown>).landing : null;
-   const instead = landedInstead(route, check, landing);
+   const instead = landedInstead(route, check, payLandingOf(user));
    if (instead) return { ...base, seen: instead.text, tone: instead.far ? 'ask' : 'plain', seenMonth: null, landedInstead: true };
    const theirs = check.status === 'matched' || (check.status === 'mismatch' && check.sender_ok !== false);
    // No single payment named = all the money in was added up (customers, family): turnover, not pay.

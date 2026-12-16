@@ -20,7 +20,7 @@ import {
    loadIncomeDefinitions,
    withTeamScoringIncomeDefinitions
 } from './incomeDefinitions.ts';
-import { payLandedOf } from './payLanded.ts';
+import { payLandedOf, saysNotLanded } from './payLanded.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
 import { bettingNotes, bettingView } from './photoGambling.ts';
 import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
@@ -78,8 +78,6 @@ const FAKE_DOC_FLAGS = new Set([
    'same_id_other_account',
    'gcash_ref_repeated'
 ]);
-/** An AI's own words for pay that does not arrive: an older read, wrong once the pay was found. */
-const SAID_NOT_LANDED = /\b(?:pay|payslip|salary|income|wages?|sahod)\b.*\b(?:not|never|no|isn['’]t|doesn['’]t)\b.*\bland/i;
 const STORY_DOC_FLAGS = new Set([
    'name_mismatch',
    'name_mismatch_after_id',
@@ -445,7 +443,7 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
             lines: [
                `${r.verdict ?? '?'}${r.repay_chance ? `, repay chance ${r.repay_chance}%` : ''} (${r.at})`,
                ...strs(r.flags)
-                  .filter((x) => !(payLandedOf(f.pay_landing) && SAID_NOT_LANDED.test(x)))
+                  .filter((x) => !(payLandedOf(f.pay_landing) && saysNotLanded(x)))
                   .slice(0, 2)
             ]
          });

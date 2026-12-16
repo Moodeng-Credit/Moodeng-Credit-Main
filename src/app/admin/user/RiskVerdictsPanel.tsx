@@ -13,19 +13,24 @@ import {
 import { Pill, StatusIcon } from '@/app/admin/user/pageParts';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
+import { foundSince } from '../../../../supabase/functions/_shared/payLanded';
+
 // "Pre-funding AI check" on /admin/user/:id (2026-12-06): the risk checks _shared/riskVerdict.ts ran before the
 // call, before funding and by hand (public.risk_verdicts, read through public.admin_risk_verdicts). The newest
 // opens by itself, older ones on a tap. Advisory only, as in the Fund window. Hidden while the function is not
 // deployed (PGRST202).
 
-function VerdictBody({ row }: { row: RiskVerdictRow }) {
+function VerdictBody({ row, landing }: { row: RiskVerdictRow; landing: unknown }) {
    const [showOk, setShowOk] = useState(false);
    const checks = sortedChecks(row.checks);
    const flagged = checks.filter((c) => c.status === 'stop' || c.status === 'watch');
    const rest = checks.filter((c) => c.status !== 'stop' && c.status !== 'watch');
+   // A check is saved as it was on the day: what turned up later is said under it, never written into it.
+   const found = foundSince([row.ai?.summary, ...(row.ai?.worries ?? []), ...checks.flatMap((c) => c.lines)], landing);
    return (
       <div className="space-y-2 px-3 py-2.5">
          {row.ai?.summary ? <p className="text-sm text-[#cfc6dd]">{row.ai.summary}</p> : null}
+         {found ? <p className="text-sm font-semibold text-white">{found}</p> : null}
          {row.ai?.worries.length ? (
             <div>
                <p className="text-[13px] font-semibold text-[#a89bb8]">Worries</p>
@@ -76,7 +81,7 @@ function VerdictBody({ row }: { row: RiskVerdictRow }) {
    );
 }
 
-export function RiskVerdictsView({ rows }: { rows: RiskVerdictRow[] }) {
+export function RiskVerdictsView({ rows, landing = null }: { rows: RiskVerdictRow[]; landing?: unknown }) {
    // The newest starts open; '' = the reader closed everything.
    const [openId, setOpenId] = useState<string | null>(null);
    const open = openId === '' ? null : (openId ?? rows[0]?.id ?? null);
@@ -115,7 +120,7 @@ export function RiskVerdictsView({ rows }: { rows: RiskVerdictRow[] }) {
                      </button>
                      {isOpen ? (
                         <div className="border-t border-[#2a1453]">
-                           <VerdictBody row={row} />
+                           <VerdictBody landing={landing} row={row} />
                         </div>
                      ) : null}
                   </div>
@@ -126,7 +131,8 @@ export function RiskVerdictsView({ rows }: { rows: RiskVerdictRow[] }) {
    );
 }
 
-export default function RiskVerdictsPanel({ userId }: { userId: string }) {
+/** `landing` = the server's look for the payslip's pay (pay_landings), from the page's own read. */
+export default function RiskVerdictsPanel({ userId, landing = null }: { userId: string; landing?: unknown }) {
    const [rows, setRows] = useState<RiskVerdictRow[] | null>(null);
    const [error, setError] = useState<string | null>(null);
    const [hidden, setHidden] = useState(false);
@@ -158,5 +164,5 @@ export default function RiskVerdictsPanel({ userId }: { userId: string }) {
       );
    }
    if (!rows) return null;
-   return <RiskVerdictsView rows={rows} />;
+   return <RiskVerdictsView landing={landing} rows={rows} />;
 }

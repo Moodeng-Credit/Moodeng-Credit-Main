@@ -50,6 +50,16 @@ export const landedInstead = (route: unknown, check: unknown, landing: unknown):
    };
 };
 
+/** An AI's own words for pay that does not arrive: wrong once the pay was found. Pure. */
+export const saysNotLanded = (text: string): boolean =>
+   /\b(?:pay|payslip|salary|income|wages?|sahod)\b.*\b(?:not|never|no|isn['’]t|doesn['’]t)\b.*\bland/i.test(text);
+
+/** The line under a saved read that still says the pay is not seen landing. Null when it does not, or nothing landed. Pure. */
+export const foundSince = (texts: readonly (string | null | undefined)[], landing: unknown): string | null => {
+   const found = payLandedOf(landing);
+   return found && texts.some((t) => t && saysNotLanded(t)) ? `Found since then: the payslip’s pay, ${found.text}.` : null;
+};
+
 /** Payslips older than this say nothing about their pay today. */
 const MONTH_FRESH_DAYS = 120;
 /**
