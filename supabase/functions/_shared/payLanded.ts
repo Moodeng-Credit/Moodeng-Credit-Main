@@ -21,7 +21,7 @@ export const SENDER_NOT_CHECKED = 'Who sent it is not checked.';
  * What the pay card's check adds when money came in from the borrower themselves around payday (payRoute.ts writes it,
  * landedInstead reads it back, so both stay one sentence). Pure.
  */
-export const ownNameNote = (money: string, day: string): string => `${money} came in under their own name on ${day}: ask which account it came from.`;
+export const ownNameNote = (money: string, day: string): string => `${money} came in under their own name on ${day}: ask which account it came from`;
 /** Is the check's own-name money this landed pay: the same day and the same money? Pure. */
 const landedFromSelf = (detail: unknown, found: { net: number; on: string }): boolean => {
    const m = /₱([\d,]+) came in under their own name on (\d{1,2} [A-Z][a-z]{2}):/.exec(typeof detail === 'string' ? detail : '');

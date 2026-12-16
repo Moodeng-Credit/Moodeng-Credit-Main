@@ -178,6 +178,24 @@ Deno.test('not the pay they described, but money from their own name around payd
    for (const l of [{ ...landing, landed_on: '2026-11-21' }, { ...landing, payslip_net: 9900 }]) assert(seen(l).endsWith('Who sent it is not checked.'), seen(l));
 });
 
+Deno.test('the right amount on the right day, but sent by themselves: never a green tick', () => {
+   const card = said({ where: 'bank', account: 'BPI', when: 'twice', days: [5, 20], amount: 8150, from: 'Sample Outsourcing' });
+   const of = (r: PayRoute, ...rows: Any[]) => payRouteCheck(r, [hist(rows, { doc_type: 'bank_statement', institution: 'BPI', period_start: '2026-11-01', period_end: '2026-11-30' })], TODAY, null, 'Andres Demo Santos Reyes');
+   const self = [tx('2026-11-05', 8600, 'Andres Demo Santos Reyes — Transfer'), tx('2026-11-20', 8140, 'Andres Demo Santos Reyes — Transfer')];
+   for (const r of [card, { ...card, when: 'once' as const, days: [20] }, { ...card, when: 'weekly' as const, days: [] }]) {
+      const c = of(r, ...self);
+      assertEquals([c.status, c.monthly], ['mismatch', null], r.when);
+      assert(c.detail.includes('₱8,140 came in under their own name on 20 Nov: ask which account it came from'), c.detail);
+      assert(!c.detail.includes('..'), c.detail);
+   }
+   // The employer's own line on that day is the pay, whatever else they moved.
+   assertEquals(of(card, ...self, tx('2026-11-05', 8600, 'Sample Outsourcing'), tx('2026-11-20', 8150, 'Sample Outsourcing')).status, 'matched');
+   // "PAYROLL Andres Reyes" is paid to them, not by them: no sender is named, so no warning about one.
+   const payroll = of(card, tx('2026-11-05', 8150, 'PAYROLL Andres Demo Santos Reyes'), tx('2026-11-20', 8150, 'PAYROLL Andres Demo Santos Reyes'));
+   assertEquals([payroll.status, payroll.sender_ok, payroll.monthly], ['matched', null, 16300]);
+   assertEquals(of(card, tx('2026-11-20', 8150, 'PAYROLL Boy Cruz')).sender_ok, false);
+});
+
 const rowsFor = (over: Any = {}) => ({
    users: [{ id: 'u1', pay_route: said(), pay_route_at: '2026-12-16T01:00:00Z', ...over }],
    income_documents: [{ id: 'd1', user_id: 'u1', status: 'done', doc_type: 'gcash_history', decision: null, created_at: '2026-12-16T02:00:00Z',
