@@ -3,6 +3,9 @@ import { moneyText } from '@/app/admin/scorecard/incomePicture';
 import { aboutVsId, type Dossier, loanStats } from '@/app/admin/user/userDossierModel';
 import { type PaperFigure, paperFigure } from '@/lib/evidence/teamView';
 
+import { monthOfPayslips } from '../../../supabase/functions/_shared/payLanded';
+import { saidPay } from '../../../supabase/functions/_shared/saidPay';
+
 // The truth funnel (call sheet + Admin → Users → a person): what a borrower TOLD us at the top, then each
 // benchmark that checks it, weakest to strongest, down to the only one that can't be faked — paying us
 // back. Every layer says what we actually have and colours it: proven, to check, red flag, or nothing yet.
@@ -53,22 +56,13 @@ export interface TruthSummary {
    none: number;
 }
 
+const obj = (v: unknown): Record<string, unknown> =>
+   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+
 type ProofRequestLite = Pick<AdminProofRequest, 'status' | 'created_at' | 'submitted_at' | 'review' | 'ai_read'>;
 
-/** What they said they earn, as pesos a month (low end, high end or null). Bands from the bio + intake forms. */
-const CLAIM_PHP: Record<string, { lo: number; hi: number | null; label: string }> = {
-   under_200: { lo: 0, hi: 12_000, label: 'under ₱12k' },
-   '200_400': { lo: 12_000, hi: 23_000, label: '₱12k–23k' },
-   '400_700': { lo: 23_000, hi: 41_000, label: '₱23k–41k' },
-   '700_plus': { lo: 41_000, hi: null, label: '₱41k+' },
-   under_10k: { lo: 0, hi: 10_000, label: 'under ₱10k' },
-   '10_14k': { lo: 10_000, hi: 14_000, label: '₱10k–14k' },
-   '14_20k': { lo: 14_000, hi: 20_000, label: '₱14k–20k' },
-   '20_25k': { lo: 20_000, hi: 25_000, label: '₱20k–25k' },
-   '25k_plus': { lo: 25_000, hi: null, label: '₱25k+' }
-};
-
-export const claimedIncome = (v: unknown) => (v == null ? null : (CLAIM_PHP[String(v)] ?? null));
+/** Their own pay answer: the sign-up questions first, else their profile (saidPay.ts), never the band we placed them in. */
+const saidOf = (u: Dossier['user']) => saidPay(u.monthly_income, obj(u.loan_checkin).sign_up);
 
 const php = (n: number) => `₱${n >= 1000 ? `${Math.round(n / 1000)}k` : Math.round(n)}`;
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-US', { timeZone: 'Asia/Bangkok', month: 'short', day: 'numeric' });
@@ -76,7 +70,7 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
 function said(d: Dossier): TruthStep {
    const u = d.user;
-   const claim = claimedIncome(u.monthly_income);
+   const claim = saidOf(u);
    const why = d.access_requests.find((r) => r.reason?.trim())?.reason?.trim();
    const parts = [
       u.profession?.trim(),
@@ -138,16 +132,23 @@ export function pickIncomeDoc<T extends { verdict: string | null; decision: stri
 
 /**
  * What a paper shows, in words: a month as "/mo", anything shorter as money over its days (never scaled up to a
- * month), in the paper's own currency. Pure.
+ * month), in the paper's own currency. A history's money in is all money, so it is never written as their pay. Pure.
  */
 function shownText(f: PaperFigure, currency: string): string {
    const amount = currency === 'PHP' ? `~${php(f.amount)}` : moneyText(currency, f.amount);
    if (f.kind === 'slip_inside') return `a payslip in it says ${amount}`;
-   if (!f.span) return `shows ${amount}/mo`;
+   if (!f.span) return f.kind === 'pay' ? `shows ${amount}/mo` : `shows ${amount} a month coming in (all money, not only pay)`;
    return f.kind === 'pay' ? `shows ${amount} for ${f.span}` : `shows ${amount} coming in for ${f.span}`;
 }
 
-function income(d: Dossier): TruthStep {
+/** A month of their payslips added up, after deductions: the same figure "Money left" uses. */
+function slipsMonth(d: Dossier, now: number): { net: number } | null {
+   if (d.user.market === 'id') return null;
+   const sent = d.prescreens.find((p) => p.payslip_month);
+   return sent ? monthOfPayslips(sent.payslip_month, sent.created_at, now) : null;
+}
+
+function income(d: Dossier, now: number): TruthStep {
    const base = { key: 'income' as const, icon: '💵', label: 'Income papers' };
    const docs = d.income_docs;
    if (!docs.length) return { ...base, status: 'none', evidence: 'No payslip or statement' };
@@ -172,13 +173,16 @@ function income(d: Dossier): TruthStep {
    ];
    // What the paper shows, in its own currency. That is not on the dossier: evidenceInput.ts withReads adds it, and
    // until then no amount is written. Their claim (in pesos) is only compared with a whole month in pesos.
-   const claim = claimedIncome(d.user.monthly_income);
+   const claim = saidOf(d.user);
    const read = (doc as { currency?: string | null }).currency;
    const currency = read ? read.toUpperCase() : read === null && d.user.market !== 'id' ? 'PHP' : null;
    const shown = paperFigure(doc.doc_type, doc.metrics);
    if (shown && currency) {
       const month = currency === 'PHP' && !shown.span && shown.kind !== 'slip_inside';
-      bits.push(`${shownText(shown, currency)}${claim && month ? ` vs said ${claim.label}` : ''}`);
+      // Only pay is put next to the pay they said; all the money that came in is a different thing.
+      const slips = shown.kind === 'pay' ? null : slipsMonth(d, now);
+      bits.push(`${shownText(shown, currency)}${claim && month && shown.kind === 'pay' ? ` vs said ${claim.label}` : ''}`);
+      if (slips) bits.push(`payslips add up to ${moneyText('PHP', slips.net)} a month${claim ? ` vs said ${claim.label}` : ''}`);
       if (claim && month && claim.lo > 0 && shown.amount < claim.lo * 0.5 && status === 'proven') {
          status = 'check';
          bits.push('well under what they said');
@@ -269,7 +273,7 @@ export const NO_PROOF_LINE = 'no proof of income anywhere yet';
  * takes its colour from the checks under it; `extra` gets the checks no layer claims.
  */
 export function truthFunnel(d: Dossier, requests: ProofRequestLite[], now = Date.now(), risk?: AdminRiskCheck[] | null): TruthStep[] {
-   const steps = [said(d), prescreen(d), identity(d, now), income(d), call(d, now), asked(requests), repaid(d, now)];
+   const steps = [said(d), prescreen(d), identity(d, now), income(d, now), call(d, now), asked(requests), repaid(d, now)];
    if (!risk?.length) return steps;
    return steps.map((step) => {
       const keys = LAYER_CHECKS[step.key];

@@ -318,13 +318,20 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
          const approved = docs.filter((d) => d.team_decision === 'approved').length;
          const latest = docs[0];
          const chances = docs.map((d) => Number(d.repay_chance)).filter((n) => Number.isFinite(n) && n > 0);
-         const monthly = docs.map((d) => Number(d.monthly_php)).filter((n) => Number.isFinite(n) && n > 0);
+         // A payslip's figure is pay; a history's is all the money that came in, unless the reader found the pay in it.
+         const top = (paper: boolean) =>
+            Math.max(0, ...docs.filter((d) => (d.type === 'payslip') === paper).map((d) => Number(d.monthly_php)).filter(Number.isFinite));
+         const perMonth = (n: number) => `~₱${Math.round(n).toLocaleString('en-US')}/month`;
+         const shown = [
+            top(true) > 0 ? `payslip shows ${perMonth(top(true))}` : null,
+            top(false) > 0 ? `${perMonth(top(false))} coming in (can be more than pay)` : null
+         ].filter(Boolean);
          lines.push(
             `${plural(docs.length, 'send')}: latest ${latest.type ?? 'doc'} ${latest.verdict ?? ''} score ${latest.score ?? '?'}` +
                (approved ? `, ${approved} team-approved` : '') +
                (declined ? `, ${declined} declined` : '') +
                (chances.length ? `, AI repay chance ~${Math.round(chances.reduce((a, b) => a + b, 0) / chances.length)}%` : '') +
-               (monthly.length ? `, shows ~₱${Math.round(Math.max(...monthly)).toLocaleString('en-US')}/month` : '')
+               shown.map((x) => `, ${x}`).join('')
          );
          if (fake.length) {
             status = 'stop';

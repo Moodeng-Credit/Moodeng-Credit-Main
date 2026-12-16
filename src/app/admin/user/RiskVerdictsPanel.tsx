@@ -21,6 +21,9 @@ import { ownLook } from '../../../../supabase/functions/_shared/payLanded';
 // opens by itself, older ones on a tap. Advisory only, as in the Fund window. Hidden while the function is not
 // deployed (PGRST202).
 
+/** The check was made for a request, and that request is no longer in their loans (deleted or removed). */
+const requestGone = (row: RiskVerdictRow) => Boolean(row.loan_id) && row.loan_amount == null && row.tracking_id == null;
+
 function VerdictBody({ row, landing }: { row: RiskVerdictRow; landing: unknown }) {
    const [showOk, setShowOk] = useState(false);
    const checks = sortedChecks(row.checks);
@@ -30,6 +33,11 @@ function VerdictBody({ row, landing }: { row: RiskVerdictRow; landing: unknown }
    const found = ownLook([row.ai?.summary, ...(row.ai?.worries ?? []), ...checks.flatMap((c) => c.lines)], landing);
    return (
       <div className="space-y-2 px-3 py-2.5">
+         {requestGone(row) ? (
+            <p className="text-sm font-semibold text-white">
+               Old check: that request is gone. Their next request gets a new check by itself.
+            </p>
+         ) : null}
          {row.ai?.summary ? <p className="text-sm text-[#cfc6dd]">{row.ai.summary}</p> : null}
          {found ? <p className="text-sm text-[#cfc6dd]">{found}</p> : null}
          {row.ai?.worries.length ? (
@@ -110,7 +118,9 @@ export function RiskVerdictsView({ rows, landing = null }: { rows: RiskVerdictRo
                            <span className="text-sm font-bold text-white">{STAGE_WORD[row.stage] ?? row.stage}</span>
                            {row.loan_id ? (
                               <span className="text-xs text-[#a89bb8]">
-                                 loan {row.loan_amount != null ? money(row.loan_amount) : ''} {row.tracking_id ?? row.loan_id.slice(0, 8)}
+                                 {requestGone(row)
+                                    ? 'request gone'
+                                    : `loan ${row.loan_amount != null ? money(row.loan_amount) : ''} ${row.tracking_id ?? row.loan_id.slice(0, 8)}`}
                               </span>
                            ) : null}
                         </span>

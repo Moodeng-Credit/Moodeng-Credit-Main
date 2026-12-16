@@ -13,6 +13,7 @@ import { deductionType } from './deductionType.ts';
 import { matchLender } from './intakeInterviewSignals.ts';
 import { nameWords, ownNameOnLine, saysEmployerSent } from './ownName.ts';
 import { monthOfPayslips, payLandedOf } from './payLanded.ts';
+import { saidPay } from './saidPay.ts';
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
@@ -74,6 +75,8 @@ export type DoubtInput = {
    /** "Your money now": the newest answers on the loan form, and the sign-up answers; `undefined` = never answered. */
    loanForm: { at: string | null; answers: unknown } | null | undefined;
    signUp: { at: string | null; answers: unknown } | null | undefined;
+   /** users.monthly_income: the band they tapped on their profile, or the one we placed them in (saidPay.ts tells which). */
+   monthlyIncome?: unknown;
    /** users.pay_answers ("Your pay"): pay before and after deductions, a month. */
    payAnswers?: unknown;
    /** users.pay_route ("How do you get paid?"): the amount each payday and who sends it. */
@@ -775,6 +778,21 @@ const PAY_SHARE = 0.25;
 const PAY_SLACK_PHP = 1000;
 const payFar = (said: number, paper: number) => Math.abs(said - paper) > Math.max(PAY_SLACK_PHP, paper * PAY_SHARE);
 
+/**
+ * What they said they earn when they signed up, next to a month of their payslips. A band is only off when it is far from
+ * the pay before AND after deductions: nobody asked them which one they meant. Pure.
+ */
+function signUpPay(input: DoubtInput, month: { gross: number; net: number } | null) {
+   if (!month || input.signUp === null) return null;
+   const said = saidPay(input.monthlyIncome, input.signUp?.answers);
+   if (!said) return null;
+   return {
+      words: `${said.from === 'sign_up' ? 'At sign-up they said' : 'On their profile they picked'} ${said.label} a month`,
+      more: said.lo > month.gross && payFar(said.lo, month.gross),
+      less: said.hi != null && said.hi < month.net && payFar(said.hi, month.net)
+   };
+}
+
 /** The amounts they typed, next to their payslips. Each part only when the payslips can answer it. */
 function payAmounts(input: DoubtInput): { compared: boolean; line: Doubt | null } {
    const route = obj(input.payRoute);
@@ -790,11 +808,15 @@ function payAmounts(input: DoubtInput): { compared: boolean; line: Doubt | null 
    const shown = paper != null && one != null && !payFar(one, paper) ? one : paper;
    const eachOff = typed != null && paper != null && payFar(typed, paper);
    const monthOff = kept != null && monthNet != null && payFar(kept, monthNet);
-   const compared = (typed != null && paper != null) || (kept != null && monthNet != null);
-   if (!eachOff && !monthOff) return { compared, line: null };
+   const first = signUpPay(input, month);
+   const compared = (typed != null && paper != null) || (kept != null && monthNet != null) || first != null;
+   // Saying less than the payslips show is no worry by itself; next to another amount that is off, it is one more story.
+   const firstOff = first != null && (first.more || (first.less && (eachOff || monthOff)));
+   if (!eachOff && !monthOff && !firstOff) return { compared, line: null };
    const parts = [
       eachOff ? `They typed ${peso(typed)} each payday, but the payslip shows ${peso(shown as number)}.` : null,
-      monthOff ? `They said ${peso(kept)} a month is left after deductions, but the payslips add up to ${peso(monthNet)}.` : null
+      monthOff ? `They said ${peso(kept)} a month is left after deductions, but the payslips add up to ${peso(monthNet)}.` : null,
+      firstOff ? `${first.words}${monthOff ? '' : `, but the payslips add up to ${peso(monthNet as number)} after deductions`}.` : null
    ].filter(Boolean);
    const gross = num(told.gross) ?? month?.gross ?? null;
    const whole = eachOff && times === 2 && gross != null && Math.abs(typed - gross) <= gross * 0.05;
@@ -805,7 +827,7 @@ function payAmounts(input: DoubtInput): { compared: boolean; line: Doubt | null 
          topic: 'pay',
          label: DOUBT_LABEL.pay,
          text: parts.join(' '),
-         ask: `Ask how much arrives each payday.${whole ? ` ${peso(typed)} looks like their whole month before deductions.` : ''}`,
+         ask: `${eachOff || monthOff ? 'Ask how much arrives each payday.' : 'Ask how much they really take home in a month.'}${whole ? ` ${peso(typed)} looks like their whole month before deductions.` : ''}`,
          file: slipsOf(input)[0]?.file ?? ALL_FILES
       }
    };
@@ -841,7 +863,10 @@ function payFromSelf(input: DoubtInput): { compared: boolean; line: Doubt | null
 }
 
 function pay(input: DoubtInput): Found {
-   const typed = num(obj(input.payRoute).amount) != null || num(obj(input.payAnswers).net) != null;
+   const typed =
+      num(obj(input.payRoute).amount) != null ||
+      num(obj(input.payAnswers).net) != null ||
+      saidPay(input.monthlyIncome, input.signUp?.answers) != null;
    if (input.landing === null || (typed && input.payslipMonth === null) || !input.docs) return unread;
    const parts = [payAmounts(input), payFromSelf(input)];
    return parts.some((p) => p.compared) ? done(...parts.map((p) => p.line)) : nothing;

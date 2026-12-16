@@ -66,7 +66,7 @@ export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now())
             .order('created_at', { ascending: false })
             .limit(5)
       ),
-      rows('your pay', svc.from('users').select('pay_answers, pay_route, market').eq('id', userId).limit(1)),
+      rows('your pay', svc.from('users').select('pay_answers, pay_route, market, monthly_income').eq('id', userId).limit(1)),
       rows(
          'calls',
          svc
@@ -113,6 +113,7 @@ export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now())
             : signUp && Object.keys(obj(signUp.intake)).length
               ? { at: str(signUp.created_at), answers: signUp.intake }
               : undefined,
+      monthlyIncome: user?.[0]?.monthly_income,
       payAnswers: user?.[0]?.pay_answers,
       payRoute: user?.[0]?.pay_route,
       landing: landings === null ? null : landings[0],
