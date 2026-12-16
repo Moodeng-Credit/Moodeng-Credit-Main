@@ -488,10 +488,15 @@
    display: flex;
    flex-wrap: wrap;
    justify-content: center;
-   column-gap: 28px;
+   column-gap: 20px;
 }
 .ivx .lnkrow > button {
    width: auto;
+   padding-inline: 0;
+}
+.ivx .lnkrow.two > button {
+   min-height: 40px;
+   margin-block: 0;
 }
 .ivx .lnkrow > .go {
    flex: 1 0 100%;
