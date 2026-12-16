@@ -448,6 +448,9 @@ export type RiskVerdictRow = {
    by: string | null;
 };
 
+/** Said over a saved check whose request is no longer in their loans (deleted or removed): its words are from that day. */
+export const OLD_CHECK = 'Old check: that request is gone. Their next request gets a new check by itself.';
+
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string' && x !== '') : []);
 
 export const parseRiskVerdicts = (res: unknown): RiskVerdictRow[] =>

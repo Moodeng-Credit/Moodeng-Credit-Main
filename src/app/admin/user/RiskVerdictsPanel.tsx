@@ -5,6 +5,7 @@ import {
    isMissingFunction,
    joinLines,
    money,
+   OLD_CHECK,
    parseRiskVerdicts,
    type RiskVerdictRow,
    sortedChecks,
@@ -34,9 +35,7 @@ function VerdictBody({ row, landing }: { row: RiskVerdictRow; landing: unknown }
    return (
       <div className="space-y-2 px-3 py-2.5">
          {requestGone(row) ? (
-            <p className="text-sm font-semibold text-white">
-               Old check: that request is gone. Their next request gets a new check by itself.
-            </p>
+            <p className="text-sm font-semibold text-white">{OLD_CHECK}</p>
          ) : null}
          {row.ai?.summary ? <p className="text-sm text-[#cfc6dd]">{row.ai.summary}</p> : null}
          {found ? <p className="text-sm text-[#cfc6dd]">{found}</p> : null}

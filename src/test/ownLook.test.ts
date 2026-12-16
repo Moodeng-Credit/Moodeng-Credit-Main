@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { payLandingOf } from '@/app/admin/scorecard/payRouteView';
+import { LastCheck } from '@/app/admin/TruthFunnel';
 import type { RiskVerdictRow } from '@/app/admin/user/limitHistoryModel';
 import { RiskVerdictsView } from '@/app/admin/user/RiskVerdictsPanel';
 
@@ -50,6 +51,23 @@ describe('a saved check that says the pay is not landing', () => {
       expect(html({})).toContain('Old check: that request is gone. Their next request gets a new check by itself.');
       expect(html({})).not.toContain('11111111');
       for (const there of [{ loan_amount: 20, tracking_id: 'ABC123' }, { loan_id: null }]) expect(html(there)).not.toContain('gone');
+   });
+   it('the same in the Truth funnel: only when the request is really missing from their loans', () => {
+      const last = {
+         stage: 'pre_fund' as const,
+         verdict: 'careful' as const,
+         rule_verdict: 'careful',
+         ai: { summary: 'Payslip salary is not seen landing in the statement.' },
+         created_at: '2026-12-01T00:00:00Z'
+      };
+      const html = (loanId: string | null | undefined, loans: { id: string }[] | null) =>
+         renderToStaticMarkup(h(LastCheck, { last: { ...last, loan_id: loanId }, loans, landing }));
+      const gone = html('loan-b', [{ id: 'loan-a' }]);
+      expect(gone).toContain('Old check: that request is gone.');
+      expect(gone).toContain(FOUND);
+      // Still there, a check before the call, an older server, loans not loaded: nothing is said about it.
+      for (const there of [html('loan-a', [{ id: 'loan-a' }]), html(null, []), html(undefined, []), html('loan-b', null)])
+         expect(there).not.toContain('Old check');
    });
    it('the saved words stay, with our own look under them', () => {
       const row = {

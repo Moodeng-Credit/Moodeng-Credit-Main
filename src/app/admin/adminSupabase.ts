@@ -3301,6 +3301,8 @@ export interface AdminRiskChecks {
    /** The last verdict posted to the team (call post, request card or Fund window). */
    last: {
       stage: 'pre_call' | 'pre_fund' | 'manual';
+      /** The request it was made for. Missing on an older server. */
+      loan_id?: string | null;
       verdict: 'go' | 'careful' | 'stop';
       rule_verdict: string;
       ai: { summary?: string; worries?: string[]; ask_on_call?: string[]; error?: string } | null;
