@@ -56,6 +56,8 @@ import { preScreenCard, type PreScreenCardRow } from './preScreenCard.ts';
 import { safeCard, type TeamCard, toDiscord, toTelegram } from './teamCard.ts';
 import { askToUnlockPdf, isLockedPdf } from './lockedPdfAsk.ts';
 import { gamblingMerchantsFrom, gamblingNotCheckedLine, gamblingRedFlag, keepEarlierGambling, scanForGambling, type StatementGambling } from './statementGambling.ts';
+import { type LeftOut, leftOutFlag } from './leftOutPhotos.ts';
+import { checkLeftOutPhotos } from './leftOutRead.ts';
 import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
 import { noteLockedPdfsLater } from './lockedPdfs.ts';
 import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine } from './pdfUnlock.ts';
@@ -204,6 +206,8 @@ export type PreScreenGrade = {
    pdf_unlocked_at?: string | null;
    /** Gambling lines in their history, checked line by line (statementGambling.ts): a red flag, never auto ✅. */
    gambling?: StatementGambling | null;
+   /** Photos sent during the sign-up questions and then replaced or left out, checked for gambling (leftOutPhotos.ts). */
+   left_out_photos?: LeftOut | null;
 };
 
 /**
@@ -250,6 +254,8 @@ export const lockedPdfFacts = (r: IncomeProofRead) => ({
 
 type Row = {
    id: string;
+   /** Their upload folder in storage. */
+   token?: string | null;
    name: string;
    ref_code: string | null;
    status: string;
@@ -884,6 +890,18 @@ export async function gradePreScreening(
       (r) => (typeof r.data === 'string' && r.data.trim() ? r.data.trim() : null),
       () => null
    );
+   // Photos they sent during the questions and then replaced or left out: read next to the grade, on their own.
+   const leftOutRead = merchants.then((list) =>
+      checkLeftOutPhotos(svc, {
+         id: row.id,
+         token: row.token,
+         sent: allFiles.map((f) => f.path),
+         geminiKey,
+         merchants: list,
+         ownNames: [row.name, ...otherNames],
+         before: row.grade?.left_out_photos
+      })
+   );
    if (geminiKey) {
       try {
          const download = async (path: string) => {
@@ -1172,13 +1190,14 @@ export async function gradePreScreening(
    const overall = capForPermit(applyUrgency(afterLying, urgency), permit);
    // A re-grade that can't open the locked PDF again keeps what the earlier check found in it.
    const gamblingNow = keepEarlierGambling(gambling, row.grade?.gambling);
+   const leftOut = await leftOutRead;
    const grade: PreScreenGrade = {
       ...built,
       overall,
       verdict: verdictFor(overall),
       answers,
       flags: [
-         ...[gamblingRedFlag(gamblingNow), gamblingNotCheckedLine(gamblingNow)].filter((f): f is string => !!f),
+         ...[gamblingRedFlag(gamblingNow), gamblingNotCheckedLine(gamblingNow), leftOutFlag(leftOut)].filter((f): f is string => !!f),
          ...(lying ? ['🛌 Lying down in the video — counts as a reject; your call (not auto-rejected)'] : []),
          ...(urgency ? [`🚨 Urgency: ${urgency.reasons.join(', ')} — score cut hard, not auto-approved; your call`] : []),
          ...(cut.points ? [`🎥 −${cut.points} for how they recorded: ${cut.reasons.join(', ')}`] : []),
@@ -1196,7 +1215,8 @@ export async function gradePreScreening(
       ...(row.grade?.pdf_unlocked_at
          ? { pdf_unlocked_at: row.grade.pdf_unlocked_at, pdf_unlock_asked_at: row.grade.pdf_unlock_asked_at ?? null, pdf_locked: pdfLocked }
          : {}),
-      gambling: gamblingNow
+      gambling: gamblingNow,
+      ...(leftOut ? { left_out_photos: leftOut } : {})
    };
    const failed = grade.overall == null;
    if (failed && opts.mainOnly) return { ok: false, error: 'main AI gave no score', problems };

@@ -122,6 +122,14 @@ describe('each file once', () => {
       expect(one({ scans: [scan(['u1/c.jpg'], 'other', { slot: 'dashboard_bill' })] })).toMatchObject({ name: 'Bill', group: 'bill' });
    });
 
+   it('a photo they sent and then left out says so, with what the gambling check saw, and is listed once', () => {
+      const left = (f: object) => one({ prescreens: [prescreen({ left_out: { files: [{ path: 'tok/intake-gcash-1.jpg', ok: true, ...f }] } })], scans: [scan(['tok/intake-gcash-1.jpg'], 'gcash_history', { origin: 'intake_card' })] });
+      expect(left({ names: ['BingoPlus'] })).toMatchObject({ name: 'GCash history', group: 'history', facts: ['They sent this during sign-up, then left it out', 'Gambling on it: BingoPlus'] });
+      expect(left({ ai: ['Test Lucky Site'] }).facts).toContain('May be betting: Test Lucky Site');
+      expect(left({ ok: false }).facts).toContain('Couldn’t be checked for gambling');
+      expect(left({}).facts).toEqual(['They sent this during sign-up, then left it out']);
+   });
+
    it('sign-up files take the read of their card', () => {
       const x = one({ prescreens: [prescreen({ income_files: [{ path: 'tok/g.jpg', kind: 'gcash' }], intake_reads: { gcash: { path: 'tok/g.jpg', doc_type: 'gcash_history', readable: true } } })] });
       expect(x).toMatchObject({ name: 'GCash history', place: 'Sign-up questions', why: null });

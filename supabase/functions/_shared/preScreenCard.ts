@@ -10,6 +10,7 @@
 // Nothing here decides anything: the saved grade, its flags and every auto rule are untouched. Pure.
 import { BANDS, type BandId, type IntakeAnswers, type IntakeRead, OPTIONS } from './intakeCards.ts';
 import { HOLD_LABEL, type HoldCode, PROOF_ONLY_HOLDS } from './intakeEvaluate.ts';
+import { type LeftOut, leftOutWords } from './leftOutPhotos.ts';
 import { sameName, strongName } from './proofGaps.ts';
 import { dateRange, money, short, type TeamCard } from './teamCard.ts';
 
@@ -44,6 +45,7 @@ export type PreScreenCardRow = {
       income?: { files?: number; read?: ProofRead | null } | null;
       medical?: { severity?: string; has_problem?: boolean | null; condition?: string | null; who?: string | null; ungraded?: boolean; consistent?: boolean | null } | null;
       gambling?: { count?: number; names?: Array<{ name: string; count: number }>; error?: string | null; checked?: { unread_scans?: number; skipped?: number } } | null;
+      left_out_photos?: LeftOut | null;
       pdf_locked?: boolean;
       /** How a locked PDF was opened (never the password). */
       pdf_unlock_line?: string | null;
@@ -295,6 +297,7 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
    ].filter((x): x is string => Boolean(x));
    const checks = [
       ...red,
+      leftOutWords(g?.left_out_photos),
       input.notYet ? `The income questions ended in “not yet”: ${input.notYet}` : null,
       namesCheck(row),
       readsDisagree(row),
