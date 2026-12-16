@@ -37,7 +37,7 @@ describe('pre-screening videos on the person page', () => {
       ]);
    });
 
-   it('tells nothing said from a wrong answer, and leaves a good answer or an unread clip alone', () => {
+   it('tells no words heard from a wrong answer, and leaves a good answer or an unread clip alone', () => {
       const v = parseInterviewVideos([
          row(1, 'video:v_work', 1, { read: read(false, '', 'They did not speak.\nA TV plays loudly.') }),
          row(2, 'video:v_work', 2, { read: read(false, 'Hello po', 'They only say hello.') }),
@@ -47,7 +47,7 @@ describe('pre-screening videos on the person page', () => {
       expect(v.clips.map(clipState)).toEqual(['silent', 'no_answer', null, null]);
       expect(v.clips[2].read).toMatchObject({ said: 'They are paid every day.', note: 'Speaks softly.' });
       expect(interviewVideosLine(v)).toBe(
-         '4 videos from their pre-screening, 1 with nothing said and 1 that does not answer the question.'
+         '4 videos from their pre-screening, 1 where we heard no words and 1 that does not answer the question.'
       );
    });
 
