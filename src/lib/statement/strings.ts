@@ -18,11 +18,16 @@ export const STATEMENT_STRINGS = {
    k_30: { en: 'Your last 30 days', fil: 'Huling 30 araw mo' },
    a_why: { en: 'This helps us say yes faster. Everyone does this.', fil: 'Para mas mabilis kaming maka-oo. Ginagawa ito ng lahat.' },
    a_q: { en: 'Show me your money in and out, last **30** days.', fil: 'Ipakita ang perang pumasok at lumabas, huling **30** araw.' },
-   a_n1: { en: 'From your bank, GCash, Maya or other pay app', fil: 'Galing sa bangko, GCash, Maya o ibang pay app' },
+   // One line each since 2026-12-16: the picture above them needs the room on a small phone.
+   a_n1: { en: 'From GCash, Maya, your bank or pay app', fil: 'Galing sa GCash, Maya, bangko o pay app' },
    a_n2: { en: 'A statement PDF or screenshots', fil: 'Statement PDF o mga screenshot' },
    a_n3: { en: 'This month and last month is fine', fil: 'Okay na ang ngayong buwan at last month' },
    // NEW 2026-12-15 (not in the design's STRINGS.md; Taglish needs the native check): a quiet account still helps.
-   a_n4: { en: 'Don’t use it much? Send it anyway. It still helps us', fil: 'Bihira mo gamitin? I-send pa rin. Nakakatulong pa rin ito' },
+   a_n4: { en: 'Don’t use it much? It still helps us', fil: 'Bihira mo gamitin? Makakatulong pa rin' },
+   // NEW 2026-12-16 (Taglish needs the native check): the drawn "this, not that" (ListNotReceipt).
+   eg_list: { en: 'The whole list', fil: 'Buong listahan' },
+   eg_receipt: { en: 'Not one receipt', fil: 'Hindi isang resibo' },
+   eg_both: { en: 'Send the whole list of payments, not one receipt', fil: 'I-send ang buong listahan ng payments, hindi isang resibo' },
    a_how: { en: 'I don’t know how', fil: 'Hindi ko alam kung paano' },
    a_nudge: { en: 'Need help? I can show you how.', fil: 'Kailangan ng tulong? Ituturo ko kung paano.' },
    a_show: { en: 'Show me how', fil: 'Ipakita kung paano' },

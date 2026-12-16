@@ -116,7 +116,7 @@ describe('a quiet account: it still helps, and she asks once for the one they us
    it('the first card says a little-used account still helps', async () => {
       await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 'a'.repeat(32), onDone: vi.fn() }));
       await settle();
-      expect(container.textContent).toContain('Don’t use it much? Send it anyway. It still helps us');
+      expect(container.textContent).toContain('Don’t use it much? It still helps us');
    });
    it('little money in: Send shows the second-account card first; adding Maya joins the same statement, then it is sent', async () => {
       await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 'a'.repeat(32), onDone: vi.fn() }));
@@ -171,7 +171,7 @@ describe('registration: knows how → two uploads → Send → one sentence → 
       await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 'a'.repeat(32), onDone }));
       await settle();
       expect(line()).toContain('This helps us say yes faster. Everyone does this.');
-      expect(container.textContent).toContain('From your bank, GCash, Maya or other pay app');
+      expect(container.textContent).toContain('From GCash, Maya, your bank or pay app');
       expect(container.textContent).toContain('This month and last month is fine');
       expect(byText('Add your pages')?.hasAttribute('data-main')).toBe(true);
       expect(byText('I don’t know how')).toBeTruthy();

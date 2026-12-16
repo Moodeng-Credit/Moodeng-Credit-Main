@@ -305,6 +305,10 @@ describe('strict: the same card changes in place', () => {
       await addFiles([png()]);
       expect(line()).toBe('This is not good. Without proof, your chances drop a lot.');
       expect(pose()).toContain('h-disappointed');
+      // The second wrong photo: the button shows them how now; adding is the link.
+      expect(byText('Show me how')?.getAttribute('data-main')).toBe('1');
+      expect(byText('I know how. Add the right one')).toBeTruthy();
+      expect(byText('Add your pages')).toBeUndefined();
       expect($('[data-testid=wrong-sent]')?.textContent).toBe('This isn’t your transaction list.');
       expect(byText('Send it another way')).toBeTruthy();
       const f2 = fill();
@@ -316,7 +320,8 @@ describe('strict: the same card changes in place', () => {
          'I can’t send your application without income proof (or your GCash history). Add it here, or send it another way.'
       );
       expect(pose()).toContain('h-serious');
-      expect(byText('Add proof')?.getAttribute('data-main')).toBe('1');
+      expect(byText('Show me how')?.getAttribute('data-main')).toBe('1');
+      expect(byText('I know how. Add the right one')).toBeTruthy();
       expect(byText('Send it another way')).toBeTruthy();
       expect(fill()).toBeLessThanOrEqual(f2);
       expect(zone()).toBe('low');
@@ -327,6 +332,49 @@ describe('strict: the same card changes in place', () => {
       expect(zone()).toBe('good');
       expect($('.cm-why')?.textContent).toBe('I can read it: your chances went up!');
       expect($('[data-testid=wrong-sent]')).toBeNull();
+   });
+
+   it('one receipt, twice: the picture says the whole list, then "Show me how" opens the steps without the firm words', async () => {
+      await mount(step({ ...STATE, source_hint: 'gcash' }));
+      await settle();
+      // Said before they pick anything.
+      expect($('[data-testid=list-not-receipt]')?.getAttribute('aria-label')).toBe('Send the whole list of payments, not one receipt');
+      for (let i = 0; i < 2; i += 1) {
+         api.readStatement.mockResolvedValueOnce(wrong('receipt'));
+         await addFiles([png()]);
+         expect($('[data-testid=wrong-sent]')?.textContent).toBe('This is one receipt. I need the Transactions list.');
+         expect($('[data-testid=list-not-receipt]')).toBeTruthy();
+      }
+      await click(byText('Show me how'));
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'howto', 'wrong_doc');
+      expect(line()).toBe('Here is how to get it from GCash.');
+      expect($('[data-testid=wrong-sent]')).toBeNull();
+      // A third one, from the steps: firm again, and the button there stays "Add".
+      api.readStatement.mockResolvedValueOnce(wrong('receipt'));
+      await addFiles([png()]);
+      expect($('[data-testid=interview-scene]')?.getAttribute('data-card')).toBe('st-howto');
+      expect(pose()).toContain('h-serious');
+      expect(byText('Add proof')?.getAttribute('data-main')).toBe('1');
+   });
+
+   it('a list and a receipt picked together: the thumbnail is the receipt, not the good page', async () => {
+      const made: string[] = [];
+      const [was, wasRevoke] = [URL.createObjectURL, URL.revokeObjectURL];
+      URL.createObjectURL = ((f: File) => (made.push(f.name), `blob:${f.name}`)) as typeof URL.createObjectURL;
+      URL.revokeObjectURL = () => undefined;
+      await mount(step({ ...STATE, source_hint: 'gcash' }));
+      await settle();
+      api.readStatement.mockResolvedValueOnce({
+         ...wrong('receipt'),
+         files: [
+            { path: 'u/statement-0.png', from: '2026-11-01', to: '2026-11-30', problem: null },
+            { path: 'u/statement-1.png', from: null, to: null, problem: 'wrong_doc' }
+         ]
+      });
+      await addFiles([png('list.png'), png('receipt.png')]);
+      expect($('[data-testid=wrong-sent] img')?.getAttribute('src')).toBe('blob:receipt.png');
+      expect(made).toEqual(['receipt.png']);
+      [URL.createObjectURL, URL.revokeObjectURL] = [was, wasRevoke];
    });
 
    it('"I can\'t do this" → "I don\'t have one": no exit; the ask card again, sad, "Everyone with GCash has this"', async () => {

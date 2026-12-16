@@ -20,6 +20,7 @@ import { cloneElement, isValidElement, type ReactElement, type ReactNode, useCal
 import { useSendInBrowser } from '@/components/SendInBrowser';
 import '@/components/statement/statement.css';
 import ChancesMeter from '@/components/statement/ChancesMeter';
+import ListNotReceipt from '@/components/statement/ListNotReceipt';
 
 import { fetchIncomeDocStatus, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
 import { AskCard, Body, DropCard, Footer, LinkBtn, Main, ReadingCard, ReadingProp } from '@/app/screen/intake/interviewCards/cards';
@@ -269,7 +270,8 @@ export function useStatementStep({
    const [proofIn, setProofIn] = useState(false);
    const [ck, setCk] = useState<null | 'ck_none' | 'ck_bad'>(null);
    const pickFrom = useRef<View>(first);
-   const lastImage = useRef<File | null>(null);
+   // The pictures of the last add, by the path they went to: the thumbnail shows the one that was wrong.
+   const lastImages = useRef(new Map<string, File>());
    const [app, setApp] = useState<ProviderId | null>(isProviderId(state.source_hint) ? state.source_hint : null);
    const [sid, setSid] = useState<string | null>(state.open_id);
    const [cov, setCov] = useState<(CoverageView & { window: { from: string; to: string } }) | null>(null);
@@ -358,6 +360,8 @@ export function useStatementStep({
    };
    const openHowTo = (how: 'asked' | 'idle_60s' | 'wrong_doc') => {
       mark('howto', how);
+      // They asked for help: the steps, not the last firm words again (the next wrong photo brings those back).
+      setMissOn(false);
       setRouteIx(0);
       go(app ? 'howto' : 'which');
    };
@@ -372,7 +376,6 @@ export function useStatementStep({
       if (busy) return;
       if (PICK_FROM.has(viewRef.current)) pickFrom.current = viewRef.current;
       const files = picked.filter((f) => DOC_TYPES.has(f.type) && f.size <= MAX_BYTES).slice(0, 6);
-      lastImage.current = files.find((f) => f.type.startsWith('image/')) ?? null;
       if (!files.length) return (mark('problem', 'unreadable'), go('blur'));
       if (view === 'altdrop') return void addAlternative(files);
       // A blocked screenshot comes out blank: say so before anything is sent.
@@ -395,6 +398,7 @@ export function useStatementStep({
          mark('problem', 'upload_failed');
          return go('block');
       }
+      lastImages.current = new Map(sent.flatMap((path, i) => (files[i]?.type.startsWith('image/') ? [[path, files[i]] as const] : [])));
       if (routeMark.current) mark('route', routeMark.current);
       if (files.some((f) => f.type === 'application/pdf')) setBusy('unlocking');
       const r = await readStatement(id, sent);
@@ -454,9 +458,10 @@ export function useStatementStep({
       if (strict && next === 'wrong') {
          // The same card again: her firmer words, their picture and what it was, the meter down.
          setDocKind(r.doc_kind ?? null);
+         const wrongOne = lastImages.current.get(r.files.find((f) => f.problem === 'wrong_doc')?.path ?? '');
          setThumb((prev) => {
             if (prev && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(prev);
-            return lastImage.current && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(lastImage.current) : null;
+            return wrongOne && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(wrongOne) : null;
          });
          miss('wrong');
          return go(pickFrom.current);
@@ -675,7 +680,7 @@ export function useStatementStep({
                   </>
                }
                links={
-                  <>
+                  <div className="lnkrow">
                      {nudge ? (
                         <button className="go quiet rise" onClick={() => openHowTo('idle_60s')} type="button">
                            {L('a_show')}
@@ -686,7 +691,7 @@ export function useStatementStep({
                         <LinkBtn onClick={() => openHowTo('asked')}>{L('a_how')}</LinkBtn>
                      )}
                      <LinkBtn onClick={() => go('cant')}>{L('cant_link')}</LinkBtn>
-                  </>
+                  </div>
                }
             >
                {stale && app && state.last_at ? (
@@ -698,7 +703,11 @@ export function useStatementStep({
                      </button>
                   </div>
                ) : null}
-               {stale ? <Notes items={[L('l_fresh'), L('a_n4')]} /> : <Notes items={[L('a_n1'), L('a_n2'), L('a_n3'), L('a_n4')]} />}
+               {/* After a wrong photo the picture alone; after "I don't have one" the words alone ("send it anyway"). */}
+               {strict && missOn && missKind === 'skip' ? null : <ListNotReceipt lang={lang} />}
+               {strict && missOn && missKind === 'wrong' ? null : (
+                  <Notes items={stale ? [L('l_fresh'), L('a_n4')] : [L('a_n1'), L('a_n2'), L('a_n3'), L('a_n4')]} />
+               )}
             </Card>
          );
          break;
@@ -1138,6 +1147,7 @@ export function useStatementStep({
                actions={<Main onClick={() => openHowTo('wrong_doc')}>{L('a_show')}</Main>}
                links={<LinkBtn onClick={pick.open}>{L('p_wrong_link')}</LinkBtn>}
             >
+               <ListNotReceipt lang={lang} />
                {pick.el}
             </Card>
          );
@@ -1293,18 +1303,25 @@ export function useStatementStep({
       const where = view !== 'howto' ? <LinkBtn onClick={() => openHowTo('asked')}>{L('x_where', { app: appName })}</LinkBtn> : null;
       const other = <LinkBtn onClick={() => go('browser')}>{L('x_send')}</LinkBtn>;
       const cant = <LinkBtn onClick={() => go('cant')}>{L('cant_link')}</LinkBtn>;
+      // The second wrong photo: they do not know where the list is, so the button shows them (12-16: 12 tries, the
+      // steps never opened). On the steps themselves it stays "Add".
+      const lost = missKind === 'wrong' && esc.level > 1 && view !== 'howto';
       card = cloneElement(card, {
          actions: (
             <>
-               <Main onClick={pick.open}>{esc.level === 3 ? L('x_add') : L('h_add')}</Main>
+               {lost ? (
+                  <Main onClick={() => openHowTo('wrong_doc')}>{L('a_show')}</Main>
+               ) : (
+                  <Main onClick={pick.open}>{esc.level === 3 ? L('x_add') : L('h_add')}</Main>
+               )}
                {pick.el}
             </>
          ),
          links: (
             <>
                {/* 1: where + "I can't do this"; 2: "I can't do this" + another way; 3: another way + where. */}
-               {esc.level === 1 ? where : esc.level === 2 ? cant : other}
-               {esc.level === 1 ? cant : esc.level === 2 ? other : where}
+               {lost ? <LinkBtn onClick={pick.open}>{L('p_wrong_link')}</LinkBtn> : esc.level === 1 ? where : esc.level === 2 ? cant : other}
+               {esc.level === 1 ? cant : lost || esc.level === 2 ? other : where}
                {payslipExit && missKind === 'skip' ? <LinkBtn onClick={payslipInstead}>{L('x_payslip')}</LinkBtn> : null}
             </>
          ),

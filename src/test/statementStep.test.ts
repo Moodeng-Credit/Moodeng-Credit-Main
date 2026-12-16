@@ -488,9 +488,9 @@ describe('the how-to table (data, not code)', () => {
 });
 
 describe('every string, in both languages', () => {
-   it('257 keys (215 + 32 for proof required + 10 for a quiet account), English and Taglish both filled, the same {blanks}, no banned word', () => {
+   it('260 keys (215 + 32 for proof required + 10 for a quiet account + 3 for the list / receipt picture), English and Taglish both filled, the same {blanks}, no banned word', () => {
       const keys = Object.keys(STATEMENT_STRINGS) as Array<keyof typeof STATEMENT_STRINGS>;
-      expect(keys).toHaveLength(257);
+      expect(keys).toHaveLength(260);
       for (const k of keys) {
          const { en, fil } = STATEMENT_STRINGS[k];
          expect(en.trim(), k).not.toBe('');
