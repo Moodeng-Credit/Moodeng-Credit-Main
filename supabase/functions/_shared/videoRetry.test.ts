@@ -65,11 +65,12 @@ type Person = {
    closed?: boolean;
 };
 /** Everything the retry touches, in memory. `reads` answers by file name; `clock` moves with each read. */
-const world = (people: Person[], reads: (path: string, n: number) => VideoTry, msPerRead = 13_000) => {
+const world = (people: Person[], reads: (path: string, n: number) => VideoTry, msPerRead = 13_000, up = true) => {
    let now = NOW;
    let n = 0;
    const posts: Array<{ msg: number; text: string; buttons: number }> = [];
    const asked: string[] = [];
+   const net = { telegram: true, pings: 0 };
    const deps: RetryDeps = {
       now: () => now,
       waiting: () =>
@@ -124,12 +125,14 @@ const world = (people: Person[], reads: (path: string, n: number) => VideoTry, m
          return Promise.resolve(true);
       },
       videoUrl: (path) => Promise.resolve(`https://example.test/${path}`),
+      aiUp: () => ((net.pings += 1), Promise.resolve(up)),
       tell: (card, text, buttons) => {
+         if (!net.telegram) return Promise.resolve(false);
          posts.push({ msg: card.msg, text, buttons: buttons.flat().length });
          return Promise.resolve(true);
       }
    };
-   return { deps, posts, asked, reset: () => (now = NOW) };
+   return { deps, posts, asked, net, reset: () => (now = NOW) };
 };
 const ok: VideoTry = { read: READ, fail: null };
 const lateAt = (p: Person, i: number) => p.steps[i].server?.late as LateRead | undefined;
@@ -207,6 +210,36 @@ Deno.test('a bad file: given up at once when refused, after three tries when the
    );
 });
 
+Deno.test('every video refused because of us (a bad key, the model gone): no try is used up, and the run stops', async () => {
+   const p: Person = { id: 'a', name: 'Ana', steps: [1, 2, 3, 4].map((i) => step(i)) };
+   const w = world([p], () => ({ read: null, fail: 'reply' }), 1_000, false);
+   for (let i = 0; i < 10; i += 1) {
+      w.reset();
+      assertEquals((await retryVideos(w.deps)).down, true);
+   }
+   // Two videos and one test question per run, nothing counted.
+   assertEquals([w.asked.length, w.net.pings, p.steps.map((_, i) => lateAt(p, i)?.tries)], [20, 10, [0, 0, 0, 0]]);
+   // Our AI works and reads another one: then it IS the file, with no test question.
+   const q: Person = { id: 'b', name: 'Ben', steps: [step(1), step(2)] };
+   const ok2 = world([q], (path) => (path.endsWith('-2.mp4') ? { read: null, fail: 'reply' } : ok));
+   await retryVideos(ok2.deps);
+   assertEquals([lateAt(q, 1)?.tries, ok2.net.pings], [1, 0]);
+});
+
+Deno.test('a post that did not go out is sent by the next run; an old unread one never holds it back', async () => {
+   const p: Person = { id: 'a', name: 'Ana', steps: [step(1), step(2, { created_at: ago(8 * 24 * H) })] };
+   const w = world([p], () => ok);
+   w.net.telegram = false;
+   assertEquals([(await retryVideos(w.deps)).told, w.posts.length], [[], 0]);
+   w.net.telegram = true;
+   w.reset();
+   assertEquals([(await retryVideos(w.deps)).told, w.posts.length, w.asked.length], [['Ana'], 1, 1]);
+   assert(w.posts[0].text.includes('1 more could not be read at all'));
+   w.reset();
+   await retryVideos(w.deps);
+   assertEquals(w.posts.length, 1);
+});
+
 Deno.test('left alone: decided, closed account, too old, past the retake limit, already read, no video', async () => {
    const base = (x: Partial<Waiting>): Waiting => ({
       id: 'x',
@@ -253,9 +286,10 @@ Deno.test('a run is short: at most six videos and none started late; nobody is t
    const open: Person = { id: 'c', name: 'Cy', steps: [step(1)], card: null };
    const o = world([open], () => ok);
    assertEquals([(await retryVideos(o.deps)).read.length, o.posts.length], [1, 0]);
-   // dry: says who, reads nothing.
+   // dry: says who and which question, reads nothing.
    const d = world([{ id: 'd', name: 'Di', steps: [step(1)] }], () => ok);
-   assertEquals([(await retryVideos(d.deps, { dry: true })).read, d.asked.length], [['Di #1'], 0]);
+   const dry = await retryVideos(d.deps, { dry: true });
+   assertEquals([dry.read.length, dry.read[0].startsWith('Di #1: '), d.asked.length, d.posts.length], [1, true, 0, 0]);
 });
 
 Deno.test('the interview replays exactly the same before and after a late read', () => {
@@ -316,7 +350,10 @@ Deno.test('why a read failed, and a quick busy gets one more try inside the same
       [new Error('gemini 402: credits depleted'), 'down'],
       [new Error('gemini 503: busy'), 'down'],
       [new Error('gemini 429: slow down'), 'down'],
-      [new Error('gemini 400: Unable to process input'), 'file'],
+      [new Error('gemini 400: Unable to process input'), 'reply'],
+      [new Error('gemini 400: API key not valid. Please pass a valid API key.'), 'down'],
+      [new Error('gemini 400: API key expired. Please renew the API key.'), 'down'],
+      [new Error('gemini 404: models/x is not found'), 'down'],
       [new DOMException('Signal timed out.', 'TimeoutError'), 'down'],
       [new SyntaxError('Unexpected end of JSON input'), 'reply']
    ];
@@ -335,7 +372,7 @@ Deno.test('why a read failed, and a quick busy gets one more try inside the same
    assertEquals(await run(new Error('gemini 503: busy'), null), [2, 'vendor', null]);
    assertEquals(await run(new Error('gemini 503: busy'), new Error('gemini 503: busy')), [2, null, 'down']);
    assertEquals(await run(new Error('gemini 402: no credit')), [1, null, 'down']);
-   assertEquals(await run(new Error('gemini 400: bad')), [1, null, 'file']);
+   assertEquals(await run(new Error('gemini 400: bad')), [1, null, 'reply']);
    assertEquals(await tryVideoAnswer(null, input, () => Promise.resolve(good)), { read: null, fail: 'down' });
 });
 

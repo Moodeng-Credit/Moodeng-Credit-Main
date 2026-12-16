@@ -287,9 +287,9 @@ export type GeminiCall = (
 /**
  * Why a recording was not read (2026-12-16: 37 were saved as a bare null while Google had no credit, then was busy,
  * and nobody could tell that from a bad recording). Never the borrower's fault unless 'file'.
- *   down  = our AI: busy, too slow, no credit, no key → tried again later (videoRetry.ts)
- *   file  = this file cannot be read (gone, too big, a type or content Gemini refuses)
- *   reply = it answered, but not with something we can use
+ *   down  = our AI: busy, too slow, no credit, no or a bad key, the model gone → tried again later (videoRetry.ts)
+ *   file  = OUR check says this file can never be read (too big, a wrong type)
+ *   reply = it was refused, did not download, or the answer was no use: the file, or us. videoRetry.ts finds out which.
  *   limit = this person's reads are used up (interview_ai_take)
  */
 export type VideoFail = 'down' | 'file' | 'reply' | 'limit';
@@ -298,7 +298,8 @@ export type VideoTry = { read: VideoRead | null; fail: VideoFail | null };
 export const videoFailOf = (err: unknown): VideoFail => {
    const message = err instanceof Error ? err.message : String(err);
    const status = Number(/\bgemini (\d{3})\b/.exec(message)?.[1] ?? 0);
-   if (status >= 400 && status < 500 && ![401, 402, 403, 408, 429].includes(status)) return 'file';
+   // Google says 400 for a bad or expired key and 404 for a model that is gone: ours, not the recording's.
+   if (status >= 400 && status < 500 && ![401, 402, 403, 404, 408, 429].includes(status) && !/api.?key/i.test(message)) return 'reply';
    return err instanceof SyntaxError ? 'reply' : 'down';
 };
 /** A failure this fast leaves time for a second try inside VIDEO_READ_MS: the phone waits 35 s for the answer. */

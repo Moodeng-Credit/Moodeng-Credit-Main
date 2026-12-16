@@ -10,7 +10,8 @@
 //      and hears nothing. When all of a person's are done, the team gets ONE post under their card.
 //   2. a pre-screening the backup AI graded → graded once more by the main AI, quietly: no message to them, no
 //      automatic ✅ or ❌, one post under the card with the old and the new score.
-// Our AI being down uses up no try: two in a row and the run stops, the next one starts over.
+// Our AI being down uses up no try: two in a row and the run stops, the next one starts over. A refused video counts
+// only when our AI works (a read in the same run, or a tiny test question): an account problem never uses up the queue.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { nextQuestion, type VideoRead } from './intakeInterview.ts';
@@ -109,6 +110,8 @@ export type RetryDeps = {
    /** Saves the late read of one step; false when the step changed meanwhile (never overwrites a read). */
    save(id: string, step: StepRow, late: LateRead): Promise<boolean>;
    videoUrl(path: string): Promise<string | null>;
+   /** Is the main AI answering at all? One tiny question. */
+   aiUp(): Promise<boolean>;
    tell(card: Card, text: string, buttons: TelegramInlineKeyboard): Promise<boolean>;
 };
 export type RetryResult = { waiting: number; read: string[]; failed: string[]; told: string[]; down: boolean };
@@ -119,9 +122,20 @@ export async function retryVideos(deps: RetryDeps, opts: { dry?: boolean } = {})
    const rows = await deps.waiting(new Date(started - RETRY_DAYS * DAY).toISOString());
    const due = inOrder(rows.filter((w) => isDue(w, started)));
    const out: RetryResult = { waiting: due.length, read: [], failed: [], told: [], down: false };
-   if (opts.dry) return { ...out, read: due.slice(0, PER_RUN).map((w) => `${w.name} #${w.seq}`) };
+   if (opts.dry) {
+      // What it would ask, so a replay that no longer lands on the question shows here first.
+      for (const w of due.slice(0, PER_RUN)) {
+         const l = await deps.load(w.id);
+         const step = l?.steps.find((s) => s.channel === 'app' && s.seq === w.seq);
+         out.read.push(`${w.name} #${w.seq}: ${l && step ? askedIn(l, step).question.slice(0, 80) : 'no step'}`);
+      }
+      return out;
+   }
    let down = 0;
-   const touched = new Set<string>();
+   // Does our AI work right now? Known after one read; else asked once, only when a video was refused.
+   let up: boolean | null = null;
+   // Also who was read before but whose post did not go out.
+   const touched = new Set(rows.filter((w) => !w.decided && !w.closed && w.card && lateOf(w)?.read && !lateOf(w)?.told).map((w) => w.id));
    for (const w of due.slice(0, PER_RUN)) {
       if (deps.now() - started > RUN_MS) break;
       try {
@@ -134,10 +148,13 @@ export async function retryVideos(deps: RetryDeps, opts: { dry?: boolean } = {})
          const tries = lateOf(step)?.tries ?? 0;
          if (got.read) {
             down = 0;
-            if (!(await deps.save(w.id, step, { tries, at, read: got.read, question: asked.question }))) continue;
+            up = true;
+            // No card yet: the card will show this read itself, so no extra post later.
+            const late: LateRead = { tries, at, read: got.read, question: asked.question, ...(w.card ? {} : { told: at }) };
+            if (!(await deps.save(w.id, step, late))) continue;
             out.read.push(`${w.name} #${w.seq}`);
             touched.add(w.id);
-         } else if (got.fail === 'down') {
+         } else if (got.fail === 'down' || (got.fail !== 'file' && !(up ??= await deps.aiUp()))) {
             down += 1;
             out.down = true;
             await deps.save(w.id, step, { tries, at });
@@ -169,7 +186,8 @@ const tellTeam = async (deps: RetryDeps, w: Waiting): Promise<boolean> => {
    const l = await deps.load(w.id);
    if (!l || l.ps.team_decision) return false;
    const mine = l.steps.filter((s) => s.channel === 'app' && aiMissed(s));
-   if (mine.some((s) => !lateOf(s)?.read && !lateOf(s)?.gave_up)) return false;
+   // One that is too old to be tried again never holds back the others.
+   if (mine.some((s) => !lateOf(s)?.read && !lateOf(s)?.gave_up && deps.now() - Date.parse(s.created_at) < RETRY_DAYS * DAY)) return false;
    const fresh = mine.filter((s) => lateOf(s)?.read && !lateOf(s)?.told);
    if (!fresh.length) return false;
    const lines = await Promise.all(
@@ -179,8 +197,7 @@ const tellTeam = async (deps: RetryDeps, w: Waiting): Promise<boolean> => {
          url: await deps.videoUrl(s.video_path!).catch(() => null)
       }))
    );
-   if (!(await deps.tell(w.card, lateText(w.name, lines, mine.filter((s) => lateOf(s)?.gave_up).length), videoButtons(lines))))
-      return false;
+   if (!(await deps.tell(w.card, lateText(w.name, lines, mine.filter((s) => !lateOf(s)?.read).length), videoButtons(lines)))) return false;
    const told = new Date(deps.now()).toISOString();
    for (const s of fresh) await deps.save(w.id, s, { ...lateOf(s)!, told });
    return true;
@@ -251,6 +268,7 @@ export const realRetryDeps = (svc: SupabaseClient): RetryDeps => {
          return Boolean(data?.length);
       },
       videoUrl: (path) => deps.videoUrl(path),
+      aiUp: () => mainAiUp(svc),
       tell: async (card, text, buttons) =>
          Boolean(
             await sendTelegramMessage(card.chat, text, {
@@ -348,7 +366,7 @@ export async function regradeWithMain(svc: SupabaseClient, id: string, now = Dat
       .maybeSingle();
    if (!claimed) return { ok: false, error: 'taken' };
    const { gradePreScreening } = await import('./preScreening.ts');
-   const done = await gradePreScreening(svc, id, undefined, { quiet: true, mainOnly: true });
+   const done = await gradePreScreening(svc, id, Deno.env.get('DEEPSEEK_API_KEY'), { quiet: true, mainOnly: true });
    if (!done.ok) return done;
    const { data: after } = await svc.from('pre_screenings').select('score, grade, team_decision').eq('id', id).maybeSingle();
    const a = after as (GradeBits & { team_decision: string | null }) | null;

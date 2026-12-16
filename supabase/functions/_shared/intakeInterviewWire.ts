@@ -229,7 +229,7 @@ export const realDeps = (svc: SupabaseClient): Deps => {
          if (!mime) return { read: null, fail: 'file' };
          if (typeof key !== 'string' || !key.trim()) return { read: null, fail: 'down' };
          const { data: blob, error } = await svc.storage.from('pre-screenings').download(path);
-         // A download that fails can be a hiccup of ours (12-16: a file that was there all along): not the file's fault yet.
+         // A download that fails can be a hiccup of ours (12-16: a file that was there all along).
          if (error || !blob) return { read: null, fail: 'reply' };
          if (blob.size > MAX_VIDEO_BYTES) return { read: null, fail: 'file' };
          return tryVideoAnswer(
