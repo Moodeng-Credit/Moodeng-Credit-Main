@@ -172,7 +172,7 @@ describe('registration: knows how → two uploads → Send → one sentence → 
       await settle();
       expect(line()).toContain('This helps us say yes faster. Everyone does this.');
       expect(container.textContent).toContain('From GCash, Maya, your bank or pay app');
-      expect(container.textContent).toContain('This month and last month is fine');
+      expect(container.textContent).toContain('A statement PDF or screenshots');
       expect(byText('Add your pages')?.hasAttribute('data-main')).toBe(true);
       expect(byText('I don’t know how')).toBeTruthy();
       expect(byText('I can’t do this')).toBeTruthy();

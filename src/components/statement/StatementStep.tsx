@@ -703,10 +703,10 @@ export function useStatementStep({
                      </button>
                   </div>
                ) : null}
-               {/* After a wrong photo the picture alone; after "I don't have one" the words alone ("send it anyway"). */}
+               {/* After a wrong photo the picture alone; after "I don't have one" the words alone ("it still helps us"). */}
                {strict && missOn && missKind === 'skip' ? null : <ListNotReceipt lang={lang} />}
                {strict && missOn && missKind === 'wrong' ? null : (
-                  <Notes items={stale ? [L('l_fresh'), L('a_n4')] : [L('a_n1'), L('a_n2'), L('a_n3'), L('a_n4')]} />
+                  <Notes items={stale ? [L('l_fresh'), L('a_n4')] : [L('a_n1'), L('a_n2'), L('a_n4')]} />
                )}
             </Card>
          );
@@ -1318,12 +1318,12 @@ export function useStatementStep({
             </>
          ),
          links: (
-            <>
+            <div className={missKind === 'wrong' ? 'lnkrow two' : undefined}>
                {/* 1: where + "I can't do this"; 2: "I can't do this" + another way; 3: another way + where. */}
                {lost ? <LinkBtn onClick={pick.open}>{L('p_wrong_link')}</LinkBtn> : esc.level === 1 ? where : esc.level === 2 ? cant : other}
                {esc.level === 1 ? cant : lost || esc.level === 2 ? other : where}
                {payslipExit && missKind === 'skip' ? <LinkBtn onClick={payslipInstead}>{L('x_payslip')}</LinkBtn> : null}
-            </>
+            </div>
          ),
          children: (
             <>
