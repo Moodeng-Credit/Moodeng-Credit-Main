@@ -62,17 +62,7 @@ export const gamblingWord = (score: number | null | undefined): string | null =>
 export const boxText = (key: CellKey, score: number): string => (key === 'gambling' ? (gamblingWord(score) ?? '') : String(score));
 
 export type CellKey =
-   | 'gambling'
-   | 'job'
-   | 'ambition'
-   | 'income_proof'
-   | 'adds_up'
-   | 'answers'
-   | 'call'
-   | 'identity'
-   | 'accounts'
-   | 'fraud'
-   | 'repays';
+   'gambling' | 'job' | 'ambition' | 'income_proof' | 'adds_up' | 'answers' | 'call' | 'identity' | 'accounts' | 'fraud' | 'repays';
 export type CellGroup = 'musts' | 'money' | 'answers' | 'person' | 'record';
 
 export interface ScoreCell {
@@ -787,7 +777,13 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
       seen: { n: cells.filter((c) => c.score != null).length, m: cells.length },
       income: incomePicture,
       goes,
-      household: buildHouseholdBudget({ user: u, income: incomePicture, goes, bills: billPhotos }),
+      household: buildHouseholdBudget({
+         user: u,
+         income: incomePicture,
+         goes,
+         bills: billPhotos,
+         payslipMonth: d?.prescreens?.find((p) => p.payslip_month)?.payslip_month
+      }),
       billPhotos,
       last5: lastFive(d, now)
    };

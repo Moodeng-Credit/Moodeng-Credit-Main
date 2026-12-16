@@ -68,6 +68,28 @@ describe('the lines for the team’s post', () => {
       ).toEqual([]);
       quiet.mockRestore();
    });
+   it('reads the pay card, the payslips added up and the pay that landed', async () => {
+      const month = { status: 'full', gross: 19600, net: 16000 };
+      const route = { who: 'employer', when: 'twice', days: [15, 30], amount: 20000 };
+      const landing = { status: 'landed', payslip_net: 8000, landed_on: '2026-11-30', landed_in: 'Sample Bank' };
+      const paid = {
+         users: ok({ pay_route: route, pay_answers: null, market: 'PH' }),
+         // The newest sign-up has no payslips yet: the one before it does.
+         pre_screenings: ok(
+            { intake: {}, created_at: 'x', payslip_month: null },
+            { created_at: new Date().toISOString(), payslip_month: month }
+         ),
+         pay_landings: ok(landing)
+      };
+      const input = await loadDoubtInput(svc(paid).client, 'u1');
+      expect([input.payRoute, input.landing, input.payslipMonth?.month]).toEqual([route, landing, month]);
+      expect((await loadDoubtLines(svc(paid).client, 'u1'))[0]).toContain(
+         '• Pay: They typed ₱20,000 each payday, but the payslip shows ₱8,000.'
+      );
+      const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      expect((await loadDoubtInput(svc({ ...paid, pay_landings: 'throws' }).client, 'u1')).landing).toBeNull();
+      quiet.mockRestore();
+   });
    it('asks for the video answers only when there is a set', async () => {
       const none = svc(people);
       await loadDoubtInput(none.client, 'u1');

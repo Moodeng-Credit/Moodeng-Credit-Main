@@ -2,7 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { answerNoteLines, parseVideoAnswers, readsState, videoAnswersLine } from '@/app/admin/videoAnswersModel';
+import { answerNoteLines, needsOwnName, parseVideoAnswers, readsState, shownFit, videoAnswersLine } from '@/app/admin/videoAnswersModel';
 import { isVideoAnswerUrl } from '@/lib/analytics/replayMasking';
 
 const raw = (set: Record<string, unknown> | null, answers: Array<Record<string, unknown>> = []) => ({ on: true, set, answers });
@@ -35,6 +35,22 @@ describe('the team view', () => {
       const d = parseVideoAnswers(raw({ id: 's', status: 'sent' }, [answer({ read: { fit: 'approve' } }), { n: 'x' } as never]));
       expect(d?.answers).toHaveLength(1);
       expect(d?.answers[0].read?.fit).toBe('cant_tell');
+   });
+   it('an old "fits" the paper never showed is said as not checked', () => {
+      const d = (over: Record<string, unknown>) => parseVideoAnswers(raw({ id: 's', status: 'sent' }, [answer(over)]))!;
+      const read = { answers: true, transcript: 'x', english: 'My employer sent my salary', fit: 'fits', why: 'It fits.' };
+      const mine = d({ kind: 'money_in', paper: 'History: 3 December, +₱8,000, “Andres Demo Reyes — Transfer”.', read });
+      expect(needsOwnName(mine)).toBe(true);
+      // Their profile says "Andy Reyes"; the bank prints the name on their ID.
+      expect(shownFit(mine.answers[0], ['Andres Demo Reyes', 'Andy Reyes'])).toMatchObject({ fit: 'cant_tell' });
+      expect(shownFit(mine.answers[0], ['Lorna Sample Cruz'])).toMatchObject({ fit: 'fits', why: 'It fits.' });
+      const total = d({
+         kind: 'slip_deductions',
+         paper: 'Payslip: ₱9,000 before deductions, ₱8,000 take-home, ₱1,000 taken off (Total Deductions ₱1,000).',
+         read
+      });
+      expect(needsOwnName(total)).toBe(false);
+      expect(shownFit(total.answers[0], [])?.why).toContain('Only the total');
    });
    it('says where they are', () => {
       const line = (s: Record<string, unknown> | null, a: Array<Record<string, unknown>> = []) =>

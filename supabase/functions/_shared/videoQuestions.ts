@@ -11,6 +11,7 @@
 // - Always three questions. Someone who borrowed before can be asked what the last loan went on. People with few
 //   readable papers (paid in cash, for example) get some that need no paper, drawn by chance, so friends do not all
 //   get the same three.
+import { ownNameOnLine, saysEmployerSent } from './ownName.ts';
 
 export type Bi = { en: string; fil: string };
 export type VideoQuestionKind =
@@ -294,6 +295,31 @@ export const onlyTotalRead = (q: { kind: string; paper?: string | null }): boole
    return (
       !inside || inside === ONLY_TOTAL_READ || inside.split(/(?<=₱[\d,]+), /).every((l) => ONLY_A_TOTAL.test(l.replace(/₱[\d,]+\s*$/, '')))
    );
+};
+
+export type Fit = 'fits' | 'differs' | 'cant_tell';
+/**
+ * "Fits" only where the paper really shows it, decided in code, whatever the AI said. Also used on answers read before
+ * this rule, when the team opens them. Not checked:
+ * - what was taken off a payslip we only know the total of;
+ * - "my employer sent it", about money that came in under their own name (George 2026-12-16: it was marked as fitting).
+ * Pure.
+ */
+export const fairFit = <R extends { fit: Fit; why: string; english: string }>(
+   q: { kind: string; paper?: string | null },
+   read: R,
+   ownNames: readonly (string | null | undefined)[]
+): R => {
+   if (read.fit !== 'fits') return read;
+   if (onlyTotalRead(q))
+      return {
+         ...read,
+         fit: 'cant_tell',
+         why: 'Only the total taken off the payslip was read, so what they say it is for was not checked.'
+      };
+   if (q.kind === 'money_in' && saysEmployerSent(read.english) && ownNameOnLine(/“(.*)”/.exec(q.paper ?? '')?.[1] ?? '', ownNames))
+      return { ...read, fit: 'cant_tell', why: 'The history shows their own name on this money, so it does not show that an employer sent it.' };
+   return read;
 };
 
 const slipQuestions = (slips: SlipFact[], now: number): VideoQuestion[] => {

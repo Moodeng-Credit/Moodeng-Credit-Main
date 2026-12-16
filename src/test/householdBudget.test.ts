@@ -298,3 +298,22 @@ describe('rent, bills and debts come off the net pay (Emma 2026-12-15)', () => {
       expect(used?.flag).toBeNull();
    });
 });
+
+describe('their payslips added up to a month', () => {
+   const typed = { gross: 25000, net: 13000, loans: [], loan_month: 0, months_left: null, advance: 0, paluwagan: 0, remit: 0 };
+   const payslipMonth = { status: 'full', gross: 24000, net: 19000 };
+   const user = { ...alone, pay_answers: typed };
+   it('is the month when the newest payslip’s own days make none, before what they typed', () => {
+      const b = buildHouseholdBudget({ user, income: income(9000, 17), goes: null, payslipMonth });
+      expect([b?.payMonth, b?.payFrom]).toEqual([19000, 'payslip']);
+      expect(buildHouseholdBudget({ user, income: income(9000, 15), goes: null, payslipMonth })?.payMonth).toBe(18000);
+      expect(
+         buildHouseholdBudget({ user, income: income(9000, 17), goes: null, payslipMonth: { ...payslipMonth, status: 'part' } })?.payMonth
+      ).toBe(13000);
+   });
+   it('decides the missing-money question too, and says which numbers it used', () => {
+      expect(payGapOf(typed)?.text).toContain('(₱25,000 pay, ₱13,000 received)');
+      expect(payGapOf(typed, { gross: 24000, net: 21000 })).toBeNull();
+      expect(payGapOf(typed, { gross: 24000, net: 15000 })?.text).toContain('(₱24,000 pay, ₱15,000 received on the payslips)');
+   });
+});

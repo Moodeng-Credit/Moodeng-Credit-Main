@@ -40,6 +40,16 @@ Deno.test('a clean borrower: every check in order, GO', () => {
    assertEquals(ruleVerdict(checks), 'go');
 });
 
+Deno.test('pay that landed is said on the income check, and changes no status', () => {
+   const landing = { status: 'landed', payslip_net: 8100, landed_on: '2026-11-30', landed_in: 'Sample Bank' };
+   const papers = [{ ...clean.income_documents[0], flags: ['salary_not_landed'] }];
+   const was = byKey({ ...clean, income_documents: papers }).income;
+   const now = byKey({ ...clean, income_documents: papers, pay_landing: landing }).income;
+   assertEquals(now.status, was.status);
+   assertStringIncludes(now.lines.join('|'), 'pay seen landing: the payslip’s ₱8,100, landed on 30 Nov in Sample Bank');
+   assert(!byKey({ ...clean, pay_landing: { ...landing, status: 'not_landed' } }).income.lines.join('|').includes('pay seen landing'));
+});
+
 Deno.test('mule: same cash-out address as an approved borrower + shared wallet = STOP', () => {
    const c = byKey({
       ...clean,

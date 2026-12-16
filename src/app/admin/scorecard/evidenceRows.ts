@@ -220,7 +220,7 @@ function routeRow(card: Scorecard, user: DossierUser | null | undefined): Eviden
    if (route.tone === 'good') return row('route', LABEL.route, 'covered', route.said, { more: route.seen });
    if (route.tone === 'ask')
       return row('route', LABEL.route, 'ask', route.said, {
-         word: parts?.status === 'not_found' ? 'Not seen' : WORD.ask,
+         word: parts?.status === 'not_found' && !route.landedInstead ? 'Not seen' : WORD.ask,
          more: route.seen
       });
    return row('route', LABEL.route, 'partly', route.said, { word: 'Said only', more: route.seen });

@@ -15,6 +15,7 @@ import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, loadIncomeDefinitions, withTeamScoringIncomeDefinitions } from './incomeDefinitions.ts';
+import { payLandedOf } from './payLanded.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
 import { bettingNotes, bettingView } from './photoGambling.ts';
 import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
@@ -330,6 +331,9 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
          }
          if (declined && status === 'ok') status = 'watch';
          if (latest.risk === 'red' && status === 'ok') status = 'watch';
+         // Each paper was graded on its own; this look was over all of them together.
+         const landed = payLandedOf(f.pay_landing);
+         if (landed) lines.push(`pay seen landing: the payslip’s ${landed.text}`);
       }
       for (const r of reads.slice(0, 2)) {
          const worry = strs(r.worry).concat(typeof r.worry === 'string' ? [r.worry] : []);
@@ -463,6 +467,7 @@ Your job: read it all and tell the team, in plain short English, whether this bo
 
 Mule signs (serious): the same WhatsApp, Facebook, cash-out address, wallet or ID as another account; cash-out going to the same place as another borrower; a linked account that was rejected or is overdue. Same home internet alone is weak (families, neighbours). Same phone/browser fingerprint alone is weak (same-model iPhones match). A cash-out address shared with many borrowers is usually an exchange's deposit address (PDAX, Coins.ph): weak on its own, which is why it is marked watch. A shared IP subnet or an IP shared with a lender is weak too. Checks marked watch are things to ask about, not proof.
 Income signs: fake or edited documents, someone else's document, a name or story that does not fit, salary that never lands, gambling, other loan apps.
+A line "pay seen landing" in the checklist is our own code's match of the payslip with a money history, made over all their papers: the pay did land, so never say the salary is not seen landing, whatever an older note on one paper says.
 A 30-day bank or e-wallet statement the borrower uploaded (facts.statements) is proof that money lands in their account: income_in_php is ALL money in over days_covered (not only pay); betting (bet_total_php) or payments to other lenders (lender_out_php) in it are worries. gambling_unchecked above 0 means that many of its photos could not be checked for gambling: then no betting found is not known to be clean, so never call it clean.
 
 verdict: "go" (nothing serious), "careful" (something to check on the call or before funding), "stop" (looks like a mule, a second account, fake proof, or a loan past due).
@@ -607,6 +612,9 @@ export const runRiskVerdict = async (
    if (error) throw new Error(`risk_check_input_for: ${error.message}`);
    const facts = raw ? await countedFacts(svc, userId, raw as Facts) : raw;
    if (!facts || (facts as Facts).account?.is_test) return null;
+   // The payslip's own pay, looked for in all their histories (payLanding.ts). Not loaded: the check goes on without it.
+   const landing = await svc.from('pay_landings').select('status, payslip_net, landed_on, landed_in').eq('user_id', userId).maybeSingle();
+   if (!landing.error && landing.data) (facts as Facts).pay_landing = landing.data;
    const checks = riskChecks(facts as Facts);
    const rule = ruleVerdict(checks);
    let ai: RiskAi | null = null;

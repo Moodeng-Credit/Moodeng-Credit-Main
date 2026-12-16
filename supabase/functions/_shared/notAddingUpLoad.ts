@@ -21,7 +21,7 @@ const rows = async (what: string, q: PromiseLike<{ data: unknown; error: { messa
 };
 
 export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now()): Promise<DoubtInput> {
-   const [kyc, evidence, docs, scans, form, pre, user, calls, ai, sets, notes] = await Promise.all([
+   const [kyc, evidence, docs, scans, form, pre, user, calls, ai, sets, notes, landings] = await Promise.all([
       rows(
          'id name',
          svc
@@ -59,9 +59,14 @@ export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now())
       ),
       rows(
          'sign-up',
-         svc.from('pre_screenings').select('intake, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(1)
+         svc
+            .from('pre_screenings')
+            .select('intake, created_at, payslip_month')
+            .eq('user_id', userId)
+            .order('created_at', { ascending: false })
+            .limit(5)
       ),
-      rows('your pay', svc.from('users').select('pay_answers, market').eq('id', userId).limit(1)),
+      rows('your pay', svc.from('users').select('pay_answers, pay_route, market').eq('id', userId).limit(1)),
       rows(
          'calls',
          svc
@@ -85,13 +90,15 @@ export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now())
             .eq('paper', 'papers_bill')
             .order('updated_at', { ascending: false })
             .limit(1)
-      )
+      ),
+      rows('pay landing', svc.from('pay_landings').select('status, payslip_net, landed_on, landed_in').eq('user_id', userId).limit(1))
    ]);
    const set = sets?.[0];
    const answers = set
       ? await rows('video answers', svc.from('video_answers').select('n, kind, paper, path, read').eq('set_id', set.id).order('n'))
       : [];
    const signUp = pre?.[0];
+   const added = pre?.find((p) => p.payslip_month);
    return {
       now,
       market: str(user?.[0]?.market),
@@ -107,6 +114,9 @@ export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now())
               ? { at: str(signUp.created_at), answers: signUp.intake }
               : undefined,
       payAnswers: user?.[0]?.pay_answers,
+      payRoute: user?.[0]?.pay_route,
+      landing: landings === null ? null : landings[0],
+      payslipMonth: pre === null ? null : added ? { at: str(added.created_at), month: added.payslip_month } : undefined,
       calls: calls as DoubtInput['calls'],
       jobQuote: ai?.[0] ? { quote: str(ai[0].job_time_quote), from: str(ai[0].job_time_from) } : null,
       prescreenAt: str(signUp?.created_at),
