@@ -7,6 +7,7 @@ import { act, createElement as h, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import IntakeCard, { type EvidenceParts } from '@/app/screen/intake/IntakeCard';
 import IntakeFlow from '@/app/screen/intake/IntakeFlow';
 import type { IntakeAnswers } from '@/lib/intake/cards';
 
@@ -354,5 +355,42 @@ describe('papers already sent stay', () => {
       await click(container.querySelector('[data-testid=stub-statement]') as HTMLElement);
       expect(files.saveIntakeCard).toHaveBeenCalledWith(T, 'gcash', gcash);
       expect(files.saveIntakeCard).not.toHaveBeenCalledWith(T, 'gcash', { files: [], skipped: true });
+   });
+   // The read-then-ask steps on (evidence_signup): "Here is what I see", and the half-month payslip.
+   const proofCard = (evidence: EvidenceParts, more: Record<string, unknown> = {}) =>
+      h(IntakeCard, {
+         answers: { ...UP_TO_PROOF, proof: { files: [{ path: `${T}/intake-proof-0.png`, name: 'slip.png', mime: 'image/png', size: 1 }] } },
+         card: 'proof',
+         evidence,
+         lang: 'en',
+         onAddMore: vi.fn(),
+         onCommit: vi.fn(),
+         onSkipUpload: vi.fn(),
+         onUpload: vi.fn(),
+         uploadError: 'Couldn’t send.',
+         uploadState: 'error',
+         ...more
+      } as unknown as Parameters<typeof IntakeCard>[0]);
+   const seen = { facts: { kind: 'payslip', from: null, to: null, moneyIn: null, pay: 18_000 }, onOk: vi.fn(), onWrong: vi.fn(() => true) };
+   const exact = { steps: [], bullets: [], button: 'Send the screenshots', link: 'Another app', onLink: vi.fn() } as unknown as EvidenceParts['exact'];
+   it('"This is wrong", then the new one fails to send: the error and the earlier file, not "is this right?" again, and no try is used', async () => {
+      await mount(proofCard({ exact, seen, half: true } as EvidenceParts));
+      expect(container.textContent).toContain('Couldn’t send.');
+      expect(container.textContent).toContain('What you sent before is still here ✓');
+      expect(byText('Next')).toBeDefined();
+      expect(byText('Send a different one')).toBeDefined();
+      expect(container.querySelector('[data-testid=evidence-seen]')).toBeNull();
+      await click(byText('Send a different one'));
+      expect(seen.onWrong).not.toHaveBeenCalled();
+      // The same card without the error still asks.
+      await mount(proofCard({ exact, seen, half: true } as EvidenceParts, { uploadState: 'done', uploadError: null }));
+      expect(container.querySelector('[data-testid=evidence-seen]')).not.toBeNull();
+   });
+   it('half a month, then the other half fails to send: the error, and it still asks for the other half', async () => {
+      await mount(proofCard({ exact, seen, half: true } as EvidenceParts, { payHalves: { got: ['Nov 1–15'], full: false, need: 'Nov 16–30' } }));
+      expect(container.textContent).toContain('Couldn’t send.');
+      expect(container.querySelector('[data-testid=proof-gap]')?.textContent).toContain('Nov 16–30');
+      expect(byText('Send the other half')).toBeDefined();
+      expect(byText('Can’t add a file right now?')).toBeUndefined();
    });
 });

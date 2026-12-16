@@ -105,6 +105,11 @@ begin
     update public.pre_screenings
        set intake = v_now, draft_intake = coalesce(draft_intake, '{}'::jsonb) || jsonb_build_object(p_card, p_value), income_files = v_docs, draft_at = now()
      where id = s.id;
+    -- Its read came before this save: now it counts.
+    v_read := s.intake_reads->'late'->(case p_card when 'mismatch' then 'extra' else p_card end);
+    if exists (select 1 from jsonb_array_elements(p_value->'files') f where f->>'path' = v_read->>'path') then
+      perform public.intake_save_read(s.id, case p_card when 'mismatch' then 'extra' else p_card end, v_read);
+    end if;
     return jsonb_build_object('status', 'saved');
   end if;
   if not s.intake_flow then return jsonb_build_object('status', 'off'); end if;
@@ -143,21 +148,29 @@ declare
   v_slot text;
   -- The answer a paper's read belongs to ("another account" is answered on the mismatch card).
   v_card text := case when p_card in ('proof', 'bill', 'gcash') then p_card when p_card = 'extra' then 'mismatch' end;
+  p public.pre_screenings;
 begin
   if p_card not in ('proof', 'bill', 'gcash', 'extra', 'gscore', 'biz0', 'biz1', 'biz2', 'biz3', 'bizp', 'bizc', 'apps', 'appsshots')
      or jsonb_typeof(p_read) <> 'object' or length(p_read::text) > 8000 then
     raise exception 'bad_read';
   end if;
-  -- After Send, a paper our AI can't read never takes the place of one it could.
-  if v_card is not null
-     and not (coalesce(p_read->>'status', '') = 'read' and coalesce(p_read->'readable', 'false'::jsonb) = 'true'::jsonb)
-     and exists (select 1 from public.pre_screenings p
-                  where p.id = p_id and p.intake_flow and p.status <> 'open'
-                    and app_private.late_paper_read(coalesce(p.intake, p.draft_intake), p.intake_reads, v_card) is not null) then
-    return true;
+  -- After Send, with a paper on this card our AI could read: it stays until a new one is on the card AND could be read.
+  if v_card is not null then
+    select * into p from public.pre_screenings where id = p_id for update;
+    if p.intake_flow and p.status <> 'open' and app_private.late_paper_read(coalesce(p.intake, p.draft_intake), p.intake_reads, v_card) is not null then
+      if not (coalesce(p_read->>'status', '') = 'read' and coalesce(p_read->'readable', 'false'::jsonb) = 'true'::jsonb) then return true; end if;
+      -- Read before the phone saved the card: kept aside (intake_reads.late) until it does (pre_screening_intake_save).
+      if not exists (select 1 from (select jsonb_path_query(p.intake->v_card, '$.files[*].path') union all select jsonb_path_query(p.draft_intake->v_card, '$.files[*].path')) f(x)
+                      where f.x = p_read->'path') then
+        update public.pre_screenings
+           set intake_reads = intake_reads || jsonb_build_object('late', coalesce(intake_reads->'late', '{}'::jsonb) || jsonb_build_object(p_card, p_read))
+         where id = p_id;
+        return true;
+      end if;
+    end if;
   end if;
   update public.pre_screenings
-     set intake_reads = coalesce(intake_reads, '{}'::jsonb) || jsonb_build_object(p_card, p_read),
+     set intake_reads = (coalesce(intake_reads, '{}'::jsonb) #- array['late', p_card]) || jsonb_build_object(p_card, p_read),
          -- After Send: the new files are the card's answer once their read is in (pre_screening_intake_save).
          intake = case when status <> 'open' and v_card is not null and intake is not null
                         and exists (select 1 from jsonb_path_query(draft_intake->v_card, '$.files[*]') f where f->>'path' = p_read->>'path')

@@ -129,9 +129,18 @@ select pg_temp.check('another account: the good read stays too', (pg_temp.row(6)
 -- The 30-day history step: its read is saved before the card.
 select pg_temp.files(6, 'gcash', 7, 8);
 select public.intake_save_read(pg_temp.u(6), 'gcash', pg_temp.read(6, 'gcash-7', true));
+select pg_temp.check('read, but the phone never saved the card: the history they had still counts',
+  app_private.evidence_intake_read((pg_temp.row(6)).intake, (pg_temp.row(6)).intake_reads, 'gcash')->>'path' like '%gcash-3.jpg');
+select pg_temp.check('the new read waits', (pg_temp.row(6)).intake_reads->'late'->'gcash'->>'path' like '%gcash-7.jpg');
 select public.pre_screening_intake_save(pg_temp.t(6), 'gcash', pg_temp.files(6, 'gcash', 7, 8));
 select pg_temp.check('read first, card after: it counts', app_private.evidence_intake_read((pg_temp.row(6)).intake, (pg_temp.row(6)).intake_reads, 'gcash')->>'path' like '%gcash-7.jpg'
   and pg_temp.names((pg_temp.row(6)).intake->'gcash'->'files') = 'gcash-7,gcash-8');
+select pg_temp.check('nothing waits any more', not coalesce((pg_temp.row(6)).intake_reads->'late' ? 'gcash', false));
+select pg_temp.files(6, 'extra', 5, 5);
+select public.intake_save_read(pg_temp.u(6), 'extra', pg_temp.read(6, 'extra-5', true));
+select pg_temp.check('another account waits too', (pg_temp.row(6)).intake_reads->'extra'->>'path' like '%extra-1.jpg');
+select public.pre_screening_intake_save(pg_temp.t(6), 'mismatch', '{"v": "other_account"}'::jsonb || pg_temp.files(6, 'extra', 5, 5));
+select pg_temp.check('and counts once saved', (pg_temp.row(6)).intake_reads->'extra'->>'path' like '%extra-5.jpg' and pg_temp.names((pg_temp.row(6)).intake->'mismatch'->'files') = 'extra-5');
 select pg_temp.check('before Send nothing is copied to the sent answers', (pg_temp.row(7)).intake is null);
 select pg_temp.check('before Send the newest read is kept, as before', (pg_temp.row(7)).intake_reads->'gcash'->>'readable' = 'false');
 

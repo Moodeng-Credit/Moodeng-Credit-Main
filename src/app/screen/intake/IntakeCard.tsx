@@ -121,7 +121,8 @@ export const proofStepOf = (p: {
    const need = h && !h.full && h.need != null && (p.value?.files?.length ?? 0) < MAX_FILES.proof ? h.need : null;
    if (!have || busy) return null;
    if (need != null) return 'half';
-   return p.seen ? 'seen' : null;
+   // One more file did not go through: never "is this right?" again about the paper they may just have called wrong.
+   return p.seen && p.uploadState !== 'error' ? 'seen' : null;
 };
 
 /** FULL LIST: set or clear the GScore on an answer (undefined = not answered yet: the key goes, so Next waits). */
