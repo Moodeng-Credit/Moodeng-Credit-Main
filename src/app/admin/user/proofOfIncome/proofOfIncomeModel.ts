@@ -430,7 +430,8 @@ export function statementCard(s: EvidenceStatement): StatementCardModel {
    const days = Math.max(0, Math.round(s.days_covered ?? 0));
    const facts = [plural(days, 'day')];
    if (s.income_in_php != null) facts.push(`${pesos(s.income_in_php)} in (all money, not only pay)`);
-   facts.push(`betting ${pesos(s.bet_total_php ?? 0)}`);
+   // Only when some was found: "betting ₱0" next to a history another read found betting in says the wrong thing.
+   if (s.bet_total_php) facts.push(`betting ${pesos(s.bet_total_php)}`);
    let help: Help;
    if (s.status === 'complete' && days >= FULL_MONTH_DAYS) help = { level: 'strong', word: 'Strong', filled: 3, score: null, reason: null };
    else if (days >= 14) help = { level: 'some', word: 'Some help', filled: 2, score: null, reason: `only ${plural(days, 'day')}` };

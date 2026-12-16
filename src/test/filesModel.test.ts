@@ -74,11 +74,12 @@ describe('what a file is labelled', () => {
       expect(one({ docs: [doc('a', { verdict: 'resend', resend_reason: 'old_document' })] })).toMatchObject({ name: 'Payslip', why: null });
    });
 
-   it('the reader has no word for a bill: it is named by what they sent it as, and says no AI checked', () => {
+   it('the reader has no word for a bill: it is named by what they sent it as, and says the AI did not name it', () => {
       const files = [{ item: 'cf_bills', path: 'u1/bill.jpg', name: 'bill.jpg', mime: 'image/jpeg' }] as AdminProofRequest['files'];
       const x = one({ proofs: [proof(files)], scans: [scan(['u1/bill.jpg'], 'other', { origin: 'proof_request' })] });
       expect(x).toMatchObject({ name: 'Bill', group: 'bill', why: 'not_checked', facts: ['Asked for: Your electric bill'] });
-      expect(x.whyText).toContain('No AI checked it');
+      expect(x).toMatchObject({ how: 'Read by DeepSeek', whyText: 'Named by what they sent it as. The AI read it but did not say what it is' });
+      expect(one({ proofs: [proof(files)] }).whyText).toBe('Named by what they sent it as. No AI checked it');
    });
 
    it('sent as a bill, read as a payslip: check it', () => {

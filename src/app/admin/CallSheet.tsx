@@ -709,7 +709,7 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
            : status === 'dirty'
              ? 'Editing…'
              : screening?.updatedAt
-               ? `Saved ${new Date(screening.updatedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`
+               ? `Saved ${when(screening.updatedAt)}`
                : 'Not saved yet';
 
    const hasFace = Boolean(face && (face.avatar || face.clip || face.photos.length || face.proof?.length));
@@ -741,7 +741,13 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                   <p className="truncate text-[13px] text-[#6b6280]">
                      {[
                         row.callStartsAt
-                           ? new Date(row.callStartsAt).toLocaleString(undefined, { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+                           ? new Date(row.callStartsAt).toLocaleString(undefined, {
+                                weekday: 'short',
+                                month: 'short',
+                                day: 'numeric',
+                                hour: 'numeric',
+                                minute: '2-digit'
+                             })
                            : 'No call booked',
                         row.host ? `with ${row.host}` : null,
                         row.attendance,
