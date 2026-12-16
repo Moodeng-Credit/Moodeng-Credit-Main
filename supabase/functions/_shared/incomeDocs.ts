@@ -42,9 +42,11 @@ import { chatTokens, logAiUsage } from './aiUsage.ts';
 // documentScans.ts imports this file too: its names are only used inside functions here, never at load time.
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromRows } from './documentScans.ts';
 import { isTaxBlock, type Payslip, payslipAddsUp, reconcilePayslip } from './payslipMath.ts';
-import { alonePaperPages, hasUsablePaper, paperCandidatePages, papersBudgetMs, paperTeamLine, type PayPaper, payPapersInSend, usablePaper } from './incomeDocPapers.ts';
+import { alonePaperPages, geminiKeyOf, hasUsablePaper, paperCandidatePages, papersBudgetMs, paperTeamLine, type PayPaper, payPapersInSend, usablePaper } from './incomeDocPapers.ts';
 // statementGambling.ts imports this file too (pdfText): its names are only used inside functions here, never at load time.
-import { cleanLine, gamblingMerchantsFrom, gamblingName } from './statementGambling.ts';
+import { checkPhotosForGambling, cleanLine, gamblingMerchantsFrom, gamblingName, type PhotoCheck } from './statementGambling.ts';
+// The photos of a history, read line by line for betting (2026-12-16): what the read means for the send.
+import { GAMBLING_HOLD_FLAGS, gamblingHeld, photoFindings, PHOTOS_OPEN_LINE, photosLeftUnchecked, within, withPhotoNotes } from './incomeDocPhotos.ts';
 // incomeDocGambling.ts → loanAccess.ts: only called inside functions here, never at load time.
 import { closedForGambling, GAMBLING_DECIDED_BY, rejectForGambling } from './incomeDocGambling.ts';
 import { walletLines, walletNotable, walletParty, type WalletRead, walletRead } from './businessWallet.ts';
@@ -1256,7 +1258,7 @@ export const scoreParts = (doc: Extracted, metrics: Metrics, all: Flag[]): { par
    // spots in one picture) takes 5 more, not 10 each.
    const kinds = new Map<string, { severity: Flag['severity']; times: number }>();
    for (const f of flags) {
-      if (f.code === 'repayment_vs_income' || MISSING_PART.has(f.code) || (f.severity !== 'red' && f.severity !== 'orange')) continue;
+      if (f.code === 'repayment_vs_income' || MISSING_PART.has(f.code) || GAMBLING_HOLD_FLAGS.has(f.code) || (f.severity !== 'red' && f.severity !== 'orange')) continue;
       const k = kinds.get(f.code);
       if (k) {
          k.times++;
@@ -1416,6 +1418,9 @@ const accountForOpinion = (a: Extracted) => {
    const m = computeMetrics(a);
    return { institution: a.institution, currency: a.currency, period: [a.period_start, a.period_end], rows: m.transaction_count, in_per_month: m.monthly_in, real_income_per_month: m.income_in, out_per_month: m.monthly_out };
 };
+/** Is this send a money history, so its photos are checked for betting too? A payslip alone is not. Pure. */
+const countsForGambling = (doc: Extracted | null): boolean =>
+   !!doc && (HISTORY_TYPES.has(doc.doc_type) || (Array.isArray(doc.transactions) && allRows(doc).length > 0));
 /** The team's named check for it (only on a send with rows: a payslip alone wasn't checked). Pure. */
 export const gamblingCheck = (flag: Flag | null): CheckSection => ({
    key: GAMBLING_FLAG,
@@ -1488,7 +1493,14 @@ const statementsOnCard = async (supabase: SupabaseClient, userId: string): Promi
    }
 };
 
-export type CheckSection = { key: string; label: string; status: 'pass' | 'warn' | 'fail' | 'skip'; notes: string[] };
+export type CheckSection = {
+   key: string;
+   label: string;
+   status: 'pass' | 'warn' | 'fail' | 'skip';
+   notes: string[];
+   /** The "No gambling" check only: were the history's photos read line by line for betting? Absent = none, or not asked. */
+   photos?: 'checked' | 'not_checked';
+};
 
 // Which flag belongs to which named check. Anything that could mean a fake is in FAKE_SECTIONS.
 const SECTIONS: Array<{ key: string; label: string; codes: string[] }> = [
@@ -3535,6 +3547,8 @@ export const analyseIncomeDocument = async (
    const facts: FileFacts[] = [];
    let locked = false;
    let unsupported = false;
+   // Photos the amount reader can't open (HEIC): the gambling read can.
+   const otherPhotos: LoadedFile[] = [];
    // Locked PDFs wait here for the published-rule passwords (pdfUnlock.ts) before anyone is asked.
    const lockedFiles: Array<LoadedFile & { info: PdfInfo }> = [];
    // Each file's storage path, for the copy (document_scans).
@@ -3558,6 +3572,7 @@ export const analyseIncomeDocument = async (
          pdfs.push(info);
       } else if (!IMAGE_TYPES.has(mime)) {
          unsupported = true; // HEIC etc.
+         if (/^image\//i.test(mime || (f.mime ?? ''))) otherPhotos.push({ name: f.name ?? f.path, mime: mime || (f.mime ?? ''), bytes });
          continue;
       }
       loaded.push({ name: f.name ?? f.path, mime, bytes });
@@ -3635,6 +3650,19 @@ export const analyseIncomeDocument = async (
       return askResend(unreadablePatch(note), reason, note);
    }
 
+   // The photos in this send, read line by line for betting by Gemini, as pre-screening does (the amount reader misses
+   // names on photos). Never throws; null = no photos. What it means for the send: incomeDocPhotos.photoFindings.
+   const checkPhotos = async (): Promise<PhotoCheck | null> =>
+      checkPhotosForGambling({
+         files: [...loaded, ...otherPhotos],
+         passwords,
+         geminiKey: await geminiKeyOf(supabase),
+         merchants,
+         ownNames: [kyc?.full_name, user?.display_name],
+         feature: 'income_gambling'
+      });
+   const photoRows = (d: Extracted) => ({ redCode: GAMBLING_FLAG, history: countsForGambling(d), rowsFromPhotos: loaded.every((f) => IMAGE_TYPES.has(f.mime)) ? allRows(d).length : 0 });
+
    // The same file(s) they already sent: don't read it again (the AI can read the same PDF two ways)
    // and never bounce them a second time. The earlier read is copied, and if they had been asked to
    // resend, sending the same file back means they're stuck — it waits for the team.
@@ -3660,23 +3688,41 @@ export const analyseIncomeDocument = async (
       const { created_at: _c, verdict: _v, resend_reason: _r, ...copied } = prev;
       // A read from before the gambling check: check its rows now (no AI), so the copy can't hide it from the team.
       const prevDoc = prev.extracted as Extracted | null;
-      const prevFlags = (prev.flags ?? []) as Flag[];
-      const lateGambling =
+      let prevFlags = (prev.flags ?? []) as Flag[];
+      const prevChecks = (prev.checks ?? []) as CheckSection[];
+      const lateRows =
          prevDoc && Array.isArray(prevDoc.transactions) && !prevFlags.some((f) => f.code === GAMBLING_FLAG)
             ? gamblingInSend(prevDoc, merchants, [prevDoc.holder_name, kyc?.full_name, user?.display_name])
             : null;
+      // The same for its photos: read from before they were checked line by line, or a check that failed, is done now.
+      const latePhotos =
+         prevDoc && countsForGambling(prevDoc) && !prevFlags.some((f) => f.code === GAMBLING_FLAG) && photosLeftUnchecked(files, prevChecks, GAMBLING_FLAG)
+            ? photoFindings(lateRows, await checkPhotos(), photoRows(prevDoc))
+            : null;
+      if (latePhotos?.photos) {
+         // What the earlier photo check said (a failed one) goes; what this one says takes its place.
+         const old = prevFlags.filter((f) => GAMBLING_HOLD_FLAGS.has(f.code)).map((f) => f.detail);
+         prevFlags = [...prevFlags.filter((f) => !GAMBLING_HOLD_FLAGS.has(f.code)), ...latePhotos.hold];
+         prev.memo = [...(prev.memo ?? '').split('\n').filter((l) => !old.some((d) => l.includes(d))), ...latePhotos.hold.map((f) => `🟠 ${f.detail}`)].join('\n');
+         Object.assign(copied, {
+            flags: prevFlags,
+            checks: [...prevChecks.filter((c) => c.key !== GAMBLING_FLAG), withPhotoNotes(gamblingCheck(latePhotos.red), latePhotos)],
+            risk: riskOf(prevFlags),
+            memo: prev.memo
+         });
+      }
+      const lateGambling = latePhotos ? latePhotos.red : lateRows;
       if (lateGambling) {
          const flags2 = [...prevFlags, lateGambling];
-         const prevChecks = (prev.checks ?? []) as CheckSection[];
          Object.assign(copied, {
             flags: flags2,
             risk: riskOf(flags2),
             score: prev.score == null || !prev.metrics ? prev.score : scoreOf(prevDoc as Extracted, prev.metrics as Metrics, flags2),
-            checks: [...prevChecks.filter((c) => c.key !== GAMBLING_FLAG), gamblingCheck(lateGambling)],
+            checks: [...prevChecks.filter((c) => c.key !== GAMBLING_FLAG), latePhotos ? withPhotoNotes(gamblingCheck(lateGambling), latePhotos) : gamblingCheck(lateGambling)],
             memo: `${prev.memo ?? ''}\n🔴 ${lateGambling.detail}`
          });
       }
-      const copiedVerdict: Verdict = lateGambling && verdict === 'looks_good' ? 'needs_review' : verdict;
+      const copiedVerdict: Verdict = (lateGambling || gamblingHeld(prevFlags)) && verdict === 'looks_good' ? 'needs_review' : verdict;
       // Gambling, found now or with the first read: the automatic reject (incomeDocGambling.ts). Rejected → this
       // copy is declined, whatever the first one's decision was.
       const copiedGambling = lateGambling ?? prevFlags.find((f) => f.code === GAMBLING_FLAG) ?? null;
@@ -3689,6 +3735,8 @@ export const analyseIncomeDocument = async (
    }
 
    // 2–5. Read, work out, check, score, note.
+   // The photos' betting read runs next to the read (72 s at most): which kind of paper this is, is only known after it.
+   const photosRead = checkPhotos();
    let doc: Extracted;
    // The reader's whole output (with the scan-only payslip keys when document_scans is on), for the copy only.
    let full: Extracted;
@@ -3886,9 +3934,14 @@ export const analyseIncomeDocument = async (
       });
    }
    flags.push(...otherAccountFlags(doc, kyc?.full_name ?? null));
-   // Gambling lines in the rows read: red, so it never approves by itself (also guarded below by name).
-   const gambling = gamblingInSend(doc, merchants, [doc.holder_name, kyc?.full_name, user?.display_name]);
+   // Gambling lines in the rows read, or on the photos: red, so it never approves by itself (also guarded below by name).
+   // A history waits for its photo read. Anything else (a payslip) only for a moment: nothing in it depends on it.
+   const photoSeen = countsForGambling(doc) ? await photosRead : await within(photosRead, 8_000);
+   const gamblingSeen = photoFindings(gamblingInSend(doc, merchants, [doc.holder_name, kyc?.full_name, user?.display_name]), photoSeen, photoRows(doc));
+   const gambling = gamblingSeen.red;
    if (gambling) flags.push(gambling);
+   // Only the AI calls it betting, or the photos could not be checked: for the team, no automatic approval.
+   flags.push(...gamblingSeen.hold);
    const monthLine = month?.status === 'full' && month.count > 1 ? `\n🗓️ ${month.count} payslips added up: they cover a whole month. Gross ${month.gross ?? 'not read'}, net ${month.net ?? 'not read'}.` : '';
    const memo = buildMemo(doc, metrics, flags) + monthLine;
    const risk = riskOf(flags);
@@ -3934,7 +3987,7 @@ export const analyseIncomeDocument = async (
       note: `${allRows(doc).length} rows read${others.length ? ` from ${others.length + 1} accounts` : ''}${signFix.flipped ? `, ${signFix.flipped} sign${signFix.flipped === 1 ? '' : 's'} set from the printed balance` : ''}${locked ? ' (a locked PDF was skipped)' : ''}${unsupported ? ' (a HEIC photo was skipped)' : ''}`
    }), evidence), histories), gap);
    // Only a send with rows was checked for gambling (a payslip alone has none to check).
-   if (allRows(doc).length) checks.push(gamblingCheck(gambling));
+   if (allRows(doc).length || gamblingSeen.photos) checks.push(withPhotoNotes(gamblingCheck(gambling), gamblingSeen));
    const { verdict, reason } = verdictOf(flags, doc.doc_type);
 
    // A pay paper sent with the history (a salary notice next to GCash screenshots, incomeDocPapers.ts): the pages of an
@@ -4040,7 +4093,8 @@ export const analyseIncomeDocument = async (
    // Never with gambling lines (red already stops all three; named here so no later change can let it through).
    // Never for someone who can't post a loan request (rejected / blocked): it waits for the team, who are told so.
    // Never with two accounts in one send: the figures are one account's, so a person looks at them together.
-   const autoApprove = canAsk && !halfHold && !gambling && !others.length && !readIncomplete(flags) && (stepAuto || aiAuto);
+   // Never when the photos could not be checked for gambling, or may show some (incomeDocPhotos.ts): a person looks.
+   const autoApprove = canAsk && !halfHold && !gambling && !gamblingHeld(flags) && !others.length && !readIncomplete(flags) && (stepAuto || aiAuto);
    // The AI's questions, worded for the borrower: they answer on /documents or on Messenger (DOCS), and
    // the answers go back into the opinion (reviewWithAnswers). Not when it approved itself, and not on
    // fraud signs (those are the team's to raise).
@@ -4189,7 +4243,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       .is('answers_reviewed_at', null)
       // Undecided, or approved by itself (a team decision closes the questions).
       .or('decision.is.null,decided_by.like.auto*')
-      .select('id, user_id, questions, answers, extracted, metrics, flags, checks, score, ai_note, requested_amount, requested_repay, created_at, decision, verdict')
+      .select('id, user_id, files, questions, answers, extracted, metrics, flags, checks, score, ai_note, requested_amount, requested_repay, created_at, decision, verdict')
       .maybeSingle();
    if (!claimed) return { ok: true, skipped: 'already reviewed or decided' };
    const questions = (claimed.questions ?? []) as BorrowerQuestion[];
@@ -4241,6 +4295,11 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       claimed.checks = checks;
    }
    const gambling = savedGambling ?? newGambling;
+   // A history whose photos were never read line by line for betting, or that may show some (incomeDocPhotos.ts).
+   const photosOpen =
+      gamblingHeld(claimed.flags as Flag[] | null) ||
+      (countsForGambling(doc) && photosLeftUnchecked(claimed.files as Array<{ path?: string; name?: string; mime?: string }> | null, claimed.checks as CheckSection[] | null, GAMBLING_FLAG));
+   const photosLine = photosOpen && !gambling && claimed.decision == null ? PHOTOS_OPEN_LINE : null;
    // Found only now (a send read before the check): the automatic reject (incomeDocGambling.ts). A flag saved
    // with the first read already ran it then.
    const gamblingReject = newGambling && canAsk ? await rejectForGambling(supabase, claimed.user_id, user) : null;
@@ -4313,6 +4372,8 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       canAsk &&
       // Gambling lines never approve by themselves (riskOf below is red too, for a flag saved with the first read).
       !gambling &&
+      // Nor with photos nobody checked for it: the team looks first.
+      !photosOpen &&
       // Two accounts in one send are for the team, with their answers too (as on the first read).
       !otherAccounts(doc).length &&
       !readIncomplete(claimed.flags as Flag[] | null) &&
@@ -4340,6 +4401,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    const text = [
       canAsk ? null : BLOCKED_LINE,
       approvedNow ? `✅ Approved automatically: AI said ${ai!.direction} with their answers` : null,
+      photosLine ? `⚪ ${photosLine}` : null,
       newGambling ? `🔴 ${newGambling.detail}` : null,
       gamblingReject?.line ?? null,
       answersText(who, pairs, ai),
@@ -4361,7 +4423,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
             pairs,
             aiNote: ai?.direction ?? null,
             approved: approvedNow,
-            checks: [newGambling?.detail, gamblingReject?.line, source?.flag?.detail].filter((x): x is string => Boolean(x)),
+            checks: [newGambling?.detail, gamblingReject?.line, photosLine, source?.flag?.detail].filter((x): x is string => Boolean(x)),
             buttons: incomePostButtons(id, claimed.user_id, !approvedNow && claimed.decision == null)
          })
       ),

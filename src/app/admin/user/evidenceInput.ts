@@ -7,6 +7,8 @@ import { PAPER_KIND_LABEL, paperMonthlyPhp, payPapersOf, usablePaper } from '@/l
 import { isPayLine, paperFigure } from '@/lib/evidence/teamView';
 import type { IntakeAnswers, IntakeReads } from '@/lib/intake/cards';
 
+import type { MarkedFile } from '../../../../supabase/functions/_shared/photoGambling';
+
 // The Evidence section's raw data (evidenceApi.ts) turned into buildClaims' input. Pure: no I/O, no clock.
 
 type Json = Record<string, unknown>;
@@ -59,14 +61,14 @@ export function withReads<D extends EvidenceDossierPart>(
 }
 
 /** A statement-step history as read for the page: the claims fields, plus what the account page's proof cards show. */
-export type EvidenceStatement = ClaimsStatement & {
+export type EvidenceStatement = Omit<ClaimsStatement, 'files'> & {
    id?: string;
    /** All money in over the history (not only pay). */
    income_in_php?: number | null;
    submitted_at?: string | null;
    created_at?: string | null;
    /** The files themselves (income-docs bucket), and how a locked PDF was opened: 'typed' = with their password. */
-   files?: Array<{ path: string; mime?: string | null; from?: string | null; to?: string | null }>;
+   files?: Array<MarkedFile & { path: string; from?: string | null; to?: string | null }>;
    unlock?: string | null;
    problems?: string[] | null;
 };

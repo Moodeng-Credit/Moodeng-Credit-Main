@@ -30,13 +30,14 @@ The full list the checks use is longer. It is made of two parts, added together:
 
 ## Where the names are checked
 
-| Where                 | What is read                                                                        | File                                                |
-| --------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------- |
-| Pre-screening         | every line of the e-wallet / bank history (PDF text, and an AI read of screenshots) | `_shared/statementGambling.ts`                      |
-| Proof of income       | every row of the document                                                           | `_shared/incomeDocs.ts` (`gamblingFlag`)            |
-| Apps screen recording | app names on the phone                                                              | `_shared/appsRead.ts`                               |
-| Income interview      | the history lines the borrower sends                                                | `_shared/intakeInterviewSignals.ts` (`bettingRead`) |
-| Free-time questions   | what they say they do and earn from                                                 | `_shared/freetimeGambling.ts`                       |
+| Where                 | What is read                                                                        | File                                                  |
+| --------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Pre-screening         | every line of the e-wallet / bank history (PDF text, and an AI read of screenshots) | `_shared/statementGambling.ts`                        |
+| Proof of income       | every row of the document, and an AI read of every photo of a money history         | `_shared/incomeDocs.ts`, `_shared/incomeDocPhotos.ts` |
+| 30-day money history  | every row, and an AI read of every photo                                            | `_shared/statementRead.ts`                            |
+| Apps screen recording | app names on the phone                                                              | `_shared/appsRead.ts`                                 |
+| Income interview      | the history lines the borrower sends                                                | `_shared/intakeInterviewSignals.ts` (`bettingRead`)   |
+| Free-time questions   | what they say they do and earn from                                                 | `_shared/freetimeGambling.ts`                         |
 
 ## What a find does
 
@@ -54,6 +55,25 @@ before a loan request turns them down automatically
 - Undo: `/reopen @user`.
 - Switch: `telegram_bot_settings.income_doc_gambling_reject` = `reject` (default), `observe` or `off`.
 - Only a find made now counts. Nobody already in is looked at again by this rule.
+
+## Photos
+
+Screenshots, photos of a screen and scanned PDFs are read twice, side by side: once for the amounts (DeepSeek) and once
+line by line for betting (Gemini, `checkPhotosForGambling` in `_shared/statementGambling.ts`). The amount read alone is
+not enough: on 2026-12-13 it saved "betting ₱0" for screenshots that showed a listed site on 11 lines.
+
+- "Betting: ₱0" and "No gambling ✅" are only said when every photo was read line by line.
+- If that read fails (Gemini down or out of credit, an empty answer), the team reads "couldn't be checked for gambling"
+  on the card and on the person page, and the proof does not approve itself. The borrower is told nothing and is not
+  asked to send the photo again.
+- A listed name on a photo follows the rule above. A name only the AI calls betting, or a general word alone
+  ("casino"), is for the team: no automatic reject, no automatic approval.
+- A payslip photo is not held up by a failed check. If betting lines are seen on one, the team is asked to look.
+- Photos sent before 2026-12-16 were not read this way, so old photo statements say "couldn't be checked".
+- What it costs: about 1 to 2 US cents a photo. In `ai_usage` it is `statement_gambling` and `income_gambling`
+  (pre-screening is `prescreen_gambling`).
+
+## What stays with the team
 
 These stay a 🎰 flag for the team (no automatic ✅, no automatic reject):
 
@@ -74,9 +94,10 @@ time, also has the text of every page checked for the listed names, with no AI a
 A scanned PDF is photos of pages: it has no text to search. The AI reads its page photos for the listed names
 instead (up to 40 pages).
 
-- Pre-screening and proof of income: the page photos are read like screenshots. If they can't be taken out of
-  the file, or the scan is longer than the limit, the card says "A scanned PDF couldn't be fully checked for
-  gambling" and there is no automatic ✅.
+- Pre-screening: the page photos are read like screenshots. If they can't be taken out of the file, or the scan is
+  longer than the limit, the card says "A scanned PDF couldn't be fully checked for gambling" and there is no
+  automatic ✅.
+- Proof of income: the same since 2026-12-16 (before that only the rows the amount reader copied were checked).
 - Money history: the amount reader sees the first 6 page photos only. A longer scan has every page photo read for
   the listed names. If some pages can't be read and no listed name was found, the file counts as unreadable and
   the borrower is asked to send it again.

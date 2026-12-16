@@ -2,6 +2,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 import {
    aiLineHits,
    benchScore,
+   checkPhotosForGambling,
    chunk,
    cleanLine,
    gamblingInLines,
@@ -10,6 +11,7 @@ import {
    gamblingNotCheckedLine,
    gamblingRedFlag,
    keepEarlierGambling,
+   photoMark,
    salvageLines,
    scanForGambling,
    scannedPdfNames,
@@ -220,4 +222,63 @@ Deno.test('scannedPdfNames: listed names from every page photo; a PDF with text 
    assertEquals((await scannedPdfNames({ bytes: scannedPdf(9), geminiKey: null, merchants: GAMBLING_SEED }))?.unread, true);
    assertEquals((await scannedPdfNames({ bytes: scannedPdf(2, false), geminiKey: 'k', merchants: GAMBLING_SEED }))?.unread, true);
    assertEquals(await scannedPdfNames({ bytes: new TextEncoder().encode('not a pdf'), geminiKey: 'k', merchants: GAMBLING_SEED }), null);
+});
+
+// ── Photos outside pre-screening (2026-12-16): the statement step and proof of income ──────────────────────────
+const shot = (name: string, mime = 'image/jpeg') => ({ name, mime, bytes: new Uint8Array([1, 2, 3]) as Uint8Array<ArrayBuffer> });
+const photoOpts = { geminiKey: 'k', merchants: GAMBLING_SEED, feature: 'statement_gambling' };
+/** Gemini stubbed with one raw answer for every read. */
+const answering = async <T>(answer: () => Response, run: () => Promise<T>): Promise<T> => {
+   const real = globalThis.fetch;
+   globalThis.fetch = (() => Promise.resolve(answer())) as typeof fetch;
+   try {
+      return await run();
+   } finally {
+      globalThis.fetch = real;
+   }
+};
+const reply = (text: string) => () => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text }] } }] }), { status: 200 });
+const copied = (...lines: Array<[string, string?]>) => reply(JSON.stringify({ lines: lines.map(([text, name]) => ({ text, betting: Boolean(name), name: name ?? null })) }));
+
+Deno.test('photo check, found: listed names apart from names only the AI calls betting', async () => {
+   const c = await answering(copied(['Payment to ArionPlay 100.00', 'ArionPlay'], ['Cash out from ARIONPLAY 50.00'], ['Payment to Test Lucky Site 20.00', 'Test Lucky Site'], ['Payment to Test Grocery 80.00']), () =>
+      checkPhotosForGambling({ ...photoOpts, files: [shot('a.jpg')] })
+   );
+   assertEquals([c?.ok, c?.files, c?.lines, c?.listed, c?.ai], [true, 1, 4, [{ name: 'ArionPlay', count: 2 }], ['Test Lucky Site']]);
+   assertEquals(photoMark(c!, 4), { ok: true, names: ['ArionPlay'], ai: ['Test Lucky Site'] });
+});
+
+Deno.test('photo check, clean: read and nothing found', async () => {
+   const c = await answering(copied(['Payment to Test Grocery 80.00']), () => checkPhotosForGambling({ ...photoOpts, files: [shot('a.jpg')] }));
+   assertEquals(photoMark(c!, 1), { ok: true });
+});
+
+Deno.test('photo check, failed read: out of credit, an empty reply, no key or a file type it cannot open is never "clean"', async () => {
+   const files = [shot('a.jpg')];
+   const down = await answering(() => new Response('{"error":{"code":402}}', { status: 402 }), () => checkPhotosForGambling({ ...photoOpts, files }));
+   const empty = await answering(reply(''), () => checkPhotosForGambling({ ...photoOpts, files }));
+   const noKey = await checkPhotosForGambling({ ...photoOpts, geminiKey: null, files });
+   const gif = await checkPhotosForGambling({ ...photoOpts, files: [shot('a.gif', 'image/gif')] });
+   for (const c of [down, empty, noKey, gif]) assertEquals([c?.ok, photoMark(c!, 0)], [false, { ok: false }]);
+   // It answered, but with no line at all for a photo the other reader found rows on.
+   const blind = await answering(copied(), () => checkPhotosForGambling({ ...photoOpts, files }));
+   assertEquals([photoMark(blind!, 0), photoMark(blind!, 12)], [{ ok: true }, { ok: false }]);
+});
+
+Deno.test('photo check: one of two reads failing keeps what the other found, and is not "checked"', async () => {
+   let n = 0;
+   const c = await answering(
+      () => (++n === 1 ? copied(['Payment to ArionPlay 100.00', 'ArionPlay'])() : new Response('busy', { status: 503 })),
+      () => checkPhotosForGambling({ ...photoOpts, files: [shot('a.jpg'), shot('b.jpg'), shot('c.jpg')] })
+   );
+   assertEquals([c?.ok, c?.listed.map((l) => l.name)], [false, ['ArionPlay']]);
+});
+
+Deno.test('photo check: a scanned PDF is photos; a send with no photos is not read at all', async () => {
+   let c: Awaited<ReturnType<typeof checkPhotosForGambling>> = null;
+   const calls = await withGemini(['Payment to BINGO PLUS'], async () => {
+      c = await checkPhotosForGambling({ ...photoOpts, files: [{ name: 'scan.pdf', mime: 'application/pdf', bytes: scannedPdf(2) as Uint8Array<ArrayBuffer> }] });
+   });
+   assertEquals([calls, (c as unknown as { listed: Array<{ name: string }> }).listed.map((l) => l.name)], [1, ['BingoPlus']]);
+   assertEquals(await checkPhotosForGambling({ ...photoOpts, files: [{ name: 'x.csv', mime: 'text/csv', bytes: new Uint8Array([1]) as Uint8Array<ArrayBuffer> }] }), null);
 });

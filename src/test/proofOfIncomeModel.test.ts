@@ -131,6 +131,14 @@ describe('statementCard', () => {
       expect(statementCard({ ...st, status: 'partial', days_covered: 13 }).help).toMatchObject({ level: 'little', reason: 'only 13 days' });
       expect(statementCard({ ...st, source_app: null }).title).toBe('Bank statement');
    });
+   it('says when a photo could not be checked for gambling, and a listed name found without an amount', () => {
+      const photo = (gambling: { ok: boolean; names?: string[] }) => [{ path: 'u/1.jpg', mime: 'image/jpeg', gambling }];
+      expect(statementCard({ ...st, files: photo({ ok: true }) }).facts).toHaveLength(2);
+      expect(statementCard({ ...st, files: photo({ ok: false }) }).facts).toContain('the photo couldn’t be checked for gambling');
+      expect(statementCard({ ...st, bet_names: ['ArionPlay'], files: photo({ ok: true, names: ['ArionPlay'] }) }).facts).toContain(
+         'betting found: ArionPlay (amount not read)'
+      );
+   });
    it('names each file so it can be opened, and says if a locked PDF was', () => {
       const card = statementCard({
          ...st,

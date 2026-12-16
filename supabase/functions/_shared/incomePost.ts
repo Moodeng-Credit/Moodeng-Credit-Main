@@ -118,9 +118,11 @@ export const incomePost = (input: IncomePostInput): TeamCard => {
    const code = all.filter((f) => !AI_FLAGS.has(f.code));
    const fraud = all.some((f) => f.severity === 'red' && f.code !== 'gambling');
    const order = ['red', 'orange', 'info'];
+   // Betting, or photos nobody could check for it (incomeDocPhotos.ts), is never the line that falls off the end.
+   const betting = (f: Flag) => (f.code.startsWith('gambling') ? 0 : 1);
    const checks = code
       .filter((f) => f.severity === 'red' || f.severity === 'orange' || SAID_INFO.has(f.code))
-      .sort((a, b) => order.indexOf(a.severity) - order.indexOf(b.severity))
+      .sort((a, b) => order.indexOf(a.severity) - order.indexOf(b.severity) || betting(a) - betting(b))
       .map(plainDetail);
    const landed = code.find((f) => f.code === 'salary_landed');
    const resend = patch.verdict === 'resend';

@@ -124,3 +124,23 @@ Deno.test('a quiet account: the card says whether they added a second one or it 
    assertEquals(added.includes('➕ Little money in the first account — they added Maya too'), true);
    assertEquals(statementCardText(base, { who: 'Test Borrower (@test-1)' }).includes('Little money'), false);
 });
+
+Deno.test('photos: ✅ Betting: ₱0 only when every one was read line by line', () => {
+   const shots = (...marks: Array<{ ok: boolean; names?: string[]; ai?: string[] } | undefined>) => marks.map((gambling, i) => ({ path: `${USER}/s${i}.jpg`, mime: 'image/jpeg', gambling }));
+   const card = (over: Partial<CardStatement>) => statementCardText({ ...base, ...over }, { who: 'Test Borrower' });
+   assertStringIncludes(card({ files: shots({ ok: true }, { ok: true }) }), '✅ Betting: ₱0');
+
+   const failed = card({ files: shots({ ok: true }, { ok: false }, undefined) });
+   assertStringIncludes(failed, '⚪ Betting: 2 of 3 photos couldn’t be checked for gambling');
+   assertEquals(/✅ Betting|Nothing to worry about/.test(failed), false);
+
+   const found = card({ files: shots({ ok: true, names: ['ArionPlay'] }), bet_names: ['ArionPlay'] });
+   assertStringIncludes(found, '🔴 Betting: found (ArionPlay), amount not read');
+   assertEquals(/✅ Betting|Nothing to worry about/.test(found), false);
+
+   const maybe = card({ files: shots({ ok: true, ai: ['New Site'] }) });
+   assertStringIncludes(maybe, 'please look: New Site');
+   assertEquals(/Nothing to worry about/.test(maybe), false);
+   // A name only the AI calls betting turns nobody down.
+   assertEquals(statementGamblingNames({ bet_names: [], holder_match: null }), []);
+});

@@ -7,14 +7,16 @@
 //   🧾 could not check   (the switch is on but the statement could not be read: never a missing line)
 //   suffixes: · 🔒 opened with the standard password | · 🔒 password typed by borrower | · 🔒 could not open
 //             · ⚠️ other name on it   · photo of a screen
+//   "betting ₱0" is only said when every photo was read line by line for betting; else "2 of 3 photos couldn’t be
+//   checked for gambling" stands in its place (photoGambling.ts).
 // Pure functions first (vitest imports this file); the loaders take any Supabase client.
+import { type BettingFacts, bettingNotes, bettingView, type MarkedFile } from './photoGambling.ts';
 
-export type StatementRow = {
+export type StatementRow = BettingFacts & {
    id?: string;
    status: 'open' | 'complete' | 'partial' | 'no_statement' | 'alternative' | string;
    income_in_php?: number | null;
    days_covered?: number | null;
-   bet_total_php?: number | null;
    bet_days?: number | null;
    bet_hold?: boolean | null;
    lender_out_php?: number | null;
@@ -48,8 +50,9 @@ export const statementTeamLine = (row: StatementRow | null, fresh: boolean): str
       return `🧾 no statement — ${ALT_WORDS[row.alternative ?? 'none'] ?? 'none'}`;
    }
    const head = row.status === 'complete' ? '🧾 30 days' : row.status === 'partial' ? '🧾 partial' : '🧾 not finished';
-   const bet = `betting ${peso(row.bet_total_php)}${(row.bet_days ?? 0) > 0 ? ` on ${row.bet_days} days` : ''}`;
-   const parts = [`${head}: ${peso(row.income_in_php)} in`, `${Math.min(30, row.days_covered ?? 0)}/30 days`, bet, `other lenders ${peso(row.lender_out_php)}`];
+   const notes = bettingNotes(bettingView(row));
+   const bet = notes.instead ?? `betting ${peso(row.bet_total_php)}${(row.bet_days ?? 0) > 0 ? ` on ${row.bet_days} days` : ''}`;
+   const parts = [`${head}: ${peso(row.income_in_php)} in`, `${Math.min(30, row.days_covered ?? 0)}/30 days`, bet, ...notes.more, `other lenders ${peso(row.lender_out_php)}`];
    const suffix: string[] = [];
    if (row.unlock === 'standard') suffix.push('🔒 opened with the standard password');
    else if (row.unlock === 'typed') suffix.push(row.unlock_surname_match === false ? '🔒 password typed by borrower (not their surname)' : '🔒 password typed by borrower');
@@ -61,21 +64,39 @@ export const statementTeamLine = (row: StatementRow | null, fresh: boolean): str
 };
 
 /** The statement's part of the would-auto-approve check (repeatAutoEligible). Null = switch off: not evaluated. Pure. */
-export type StatementElig = { fresh: boolean; status: string | null; betHold: boolean; betTotal: number; lenderOut: number };
-export const statementEligOf = (row: StatementRow | null, fresh: boolean): StatementElig => ({
-   fresh: Boolean(row) && fresh,
-   status: row?.status ?? null,
-   betHold: Boolean(row?.bet_hold),
-   betTotal: Math.max(0, Number(row?.bet_total_php) || 0),
-   lenderOut: Math.max(0, Number(row?.lender_out_php) || 0)
-});
+export type StatementElig = {
+   fresh: boolean;
+   status: string | null;
+   betHold: boolean;
+   betTotal: number;
+   lenderOut: number;
+   /** A listed name with no amount, a name only the AI calls betting, photos nobody checked. Left out when none. */
+   betFound?: boolean;
+   betMaybe?: boolean;
+   betUnchecked?: boolean;
+};
+export const statementEligOf = (row: StatementRow | null, fresh: boolean): StatementElig => {
+   const bet = bettingView(row ?? {});
+   return {
+      fresh: Boolean(row) && fresh,
+      status: row?.status ?? null,
+      betHold: Boolean(row?.bet_hold),
+      betTotal: Math.max(0, Number(row?.bet_total_php) || 0),
+      lenderOut: Math.max(0, Number(row?.lender_out_php) || 0),
+      ...(!bet.total && bet.names.length ? { betFound: true } : {}),
+      ...(bet.maybe.length ? { betMaybe: true } : {}),
+      ...(bet.unchecked ? { betUnchecked: true } : {})
+   };
+};
 /** The reasons it adds (never a reject; a person decides). Pure. */
 export const statementReasons = (s: StatementElig | null | undefined): string[] => {
    if (!s) return [];
    if (!s.fresh || s.status !== 'complete') return [s.fresh && s.status === 'partial' ? 'only a partial 30-day history' : 'no fresh 30-day history'];
    const out: string[] = [];
    if (s.betHold) out.push('betting over the line in their history');
-   else if (s.betTotal > 0) out.push('betting in their history');
+   else if (s.betTotal > 0 || s.betFound) out.push('betting in their history');
+   if (s.betMaybe) out.push('maybe betting in their history');
+   if (s.betUnchecked) out.push('photos not checked for gambling');
    if (s.lenderOut > 0) out.push('repays other lenders');
    return out;
 };
@@ -124,6 +145,23 @@ export const statementSwitchOnFor = async (svc: Svc, userId: string | null): Pro
 };
 
 /**
+ * The photos' marks for a statement that came without its files (statement_link_loan leaves them out). When they can't
+ * be read, a statement that is not a file counts as photos nobody checked: never a "₱0" on a guess. Never throws.
+ */
+const withPhotoMarks = async (svc: Svc, row: StatementRow | null): Promise<StatementRow | null> => {
+   if (!row?.id || Array.isArray(row.files) || (row.status !== 'complete' && row.status !== 'partial')) return row;
+   try {
+      const { data, error } = await svc.from('borrower_statements').select('files').eq('id', row.id).maybeSingle();
+      const files = (data as { files?: MarkedFile[] } | null)?.files;
+      if (!error && Array.isArray(files)) return { ...row, files };
+      console.error('statement: photo marks could not be read', error?.message ?? 'no files');
+   } catch (err) {
+      console.error('statement: photo marks could not be read', err instanceof Error ? err.message : String(err));
+   }
+   return row.route === 'file' ? row : { ...row, gambling_unchecked: 1 };
+};
+
+/**
  * For one loan request: link the borrower's fresh statement to it and return the team line + the eligibility
  * input. Not required (switch off, not on the test list, Indonesia) → no line, nothing changes. When the
  * database could not answer (an error, or an answer that is not the expected shape) and the switch is on for
@@ -140,7 +178,7 @@ export const statementForRequest = async (svc: Svc, userId: string | null, loanI
       if (error) return await couldNot(error.message ?? String(error));
       if (!data || typeof data !== 'object' || typeof (data as { required?: unknown }).required !== 'boolean') return await couldNot('unexpected answer');
       if (data.required !== true) return NONE;
-      const row = (data.statement ?? null) as StatementRow | null;
+      const row = await withPhotoMarks(svc, (data.statement ?? null) as StatementRow | null);
       const fresh = data.fresh === true;
       return { required: true, fresh, row, line: statementTeamLine(row, fresh), elig: statementEligOf(row, fresh) };
    } catch (err) {
@@ -156,7 +194,7 @@ export const statementForPreScreening = async (svc: Svc, preScreeningId: string)
       if (v !== 'on' && v !== 'test') return null;
       const { data, error } = await svc
          .from('borrower_statements')
-         .select('status, income_in_php, days_covered, bet_total_php, bet_days, bet_hold, lender_out_php, holder_match, holder_said_mine, unlock, unlock_surname_match, route, alternative, page_capped, submitted_at, problems')
+         .select('status, income_in_php, days_covered, bet_total_php, bet_days, bet_names, bet_hold, files, lender_out_php, holder_match, holder_said_mine, unlock, unlock_surname_match, route, alternative, page_capped, submitted_at, problems')
          .eq('pre_screening_id', preScreeningId)
          .neq('status', 'open')
          .order('submitted_at', { ascending: false })

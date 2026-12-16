@@ -540,6 +540,26 @@ describe('betting', () => {
       expect(c.status).toBe('off');
       expect(c.flags[0]).toContain('₱2,500');
    });
+   it('photos nobody could check for gambling: shown, not checked, and the line says so', () => {
+      const shots = (...oks: Array<boolean | undefined>) =>
+         oks.map((ok, i) => ({ path: `u/${i}.jpg`, mime: 'image/jpeg', ...(ok === undefined ? {} : { gambling: { ok } }) }));
+      expect(get({ statements: [statement({ files: shots(true, true) })] }, 'betting')).toMatchObject({ status: 'checked', flags: [] });
+      expect(get({ statements: [statement({ files: shots(true, false, undefined) })] }, 'betting')).toMatchObject({
+         status: 'shown',
+         flags: ['2 of 3 photos couldn’t be checked for gambling on gcash statement']
+      });
+   });
+   it('a listed name on a photo is off without an amount; a name only the AI calls betting is only a line', () => {
+      const photo = (gambling: { ok: boolean; names?: string[]; ai?: string[] }) => [{ path: 'u/1.jpg', mime: 'image/jpeg', gambling }];
+      expect(get({ statements: [statement({ bet_names: ['ArionPlay'], files: photo({ ok: true, names: ['ArionPlay'] }) })] }, 'betting')).toMatchObject({
+         status: 'off',
+         flags: ['Betting on gcash statement: amount not read (ArionPlay)']
+      });
+      expect(get({ statements: [statement({ files: photo({ ok: true, ai: ['New Site'] }) })] }, 'betting')).toMatchObject({
+         status: 'checked',
+         flags: ['May be betting on gcash statement, please look: New Site']
+      });
+   });
    it('betting on a statement is off, with the names', () => {
       const c = get({ statements: [statement({ bet_total_php: 900, bet_names: ['SampleBet', 'OtherBet'] })] }, 'betting');
       expect(c.status).toBe('off');

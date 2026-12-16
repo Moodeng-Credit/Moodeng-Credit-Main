@@ -36,6 +36,8 @@ import {
 } from '@/lib/intake/cards';
 import { FOLLOWUP_OPTIONS, SOMETHING_ELSE } from '@/lib/intake/followups';
 
+import { bettingFound, bettingView, type MarkedFile, notCheckedWords } from '../../../supabase/functions/_shared/photoGambling';
+
 export const CLAIM_IDS = [
    'identity',
    'job',
@@ -98,6 +100,8 @@ export type ClaimsStatement = {
    bet_total_php: number | null;
    bet_names: string[];
    holder_match: boolean | null;
+   /** With each photo's gambling mark (photoGambling.ts). Absent = nothing is said about the photos. */
+   files?: Array<MarkedFile & { path: string }>;
 };
 export type ClaimsProofRequest = { status: string; item_ids: string[]; worry: 'none' | 'some' | 'serious' | null };
 export type ClaimsEvidenceRow = { claim: ClaimId; key: string; value: Record<string, unknown>; source: string };
@@ -164,6 +168,10 @@ const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFi
 const obj = (v: unknown): Record<string, unknown> =>
    v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 const docLabel = (t: string | null | undefined) => (t ? t.replace(/_/g, ' ') : 'document');
+/** Start of the betting claim's line for a name only the AI calls betting; "… checked for gambling" = photos not checked. */
+export const MAYBE_BETTING = 'May be betting';
+export const PHOTOS_NOT_CHECKED = /couldn[’']t be checked for gambling/;
+const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 /** A statement step that ended with a file read (complete, or partial = fewer days than asked). */
 const statementRead = (s: ClaimsStatement) => s.status === 'complete' || s.status === 'partial';
 const rowSource = (r: ClaimsEvidenceRow): ClaimSource => ({ kind: 'evidence_row', label: r.key, ref: r.source });
@@ -762,16 +770,24 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    })();
    // A month = at least HISTORY_MIN_DAYS of dates (the same test as the income questions). Less = shown, not checked.
    const readIsMonth = historyRead !== undefined && historyDays(historyRead) >= HISTORY_MIN_DAYS;
-   const fullStatement = statements.some((s) => s.status === 'complete' && (s.days_covered == null || s.days_covered >= HISTORY_MIN_DAYS));
+   const fullStatement = statements.some((s) => s.status === 'complete' && !bettingView(s).unchecked && (s.days_covered == null || s.days_covered >= HISTORY_MIN_DAYS));
    const found = bettingRead(a, reads);
-   const betStatements = statements.filter((s) => (s.bet_total_php ?? 0) > 0);
+   // A listed name counts without an amount too: it can be printed on a photo whose amount was not read.
+   const betStatements = statements.filter((s) => bettingFound(bettingView(s)));
    const betFlags = [
       ...(found ? [`Betting in money history: ${php(found.total_php)} (${found.count} time${found.count === 1 ? '' : 's'})`] : []),
       ...betStatements.map(
          (s) =>
-            `Betting on ${s.source_app ?? 'a'} statement: ${php(s.bet_total_php as number)}${s.bet_names.length ? ` (${s.bet_names.join(', ')})` : ''}`
+            `Betting on ${s.source_app ?? 'a'} statement: ${s.bet_total_php ? php(s.bet_total_php) : 'amount not read'}${s.bet_names.length ? ` (${s.bet_names.join(', ')})` : ''}`
       )
    ];
+   // Not a finding, but not clean either: names only the AI calls betting, and photos nobody could check for it.
+   const openFlags = statements.flatMap((s) => {
+      const v = bettingView(s);
+      const on = `on ${s.source_app ?? 'a'} statement`;
+      const words = notCheckedWords(v);
+      return [...(v.maybe.length ? [`${MAYBE_BETTING} ${on}, please look: ${v.maybe.slice(0, 3).join(', ')}`] : []), ...(words ? [`${capital(words)} ${on}`] : [])];
+   });
    const anyHistory = Boolean(historyRead) || historyStatements.length > 0;
    const bettingStatus: ClaimStatus = betFlags.length ? 'off' : readIsMonth || fullStatement ? 'checked' : anyHistory ? 'shown' : 'none';
    const betting = claim('betting', true, {
@@ -783,7 +799,7 @@ export function buildClaims(input: ClaimsInput): Claim[] {
       reads: historyRead?.history
          ? [{ by: 'History reader', summary: `${historyRead.shown_days ?? historyRead.history.span_days} days, ${historyRead.history.lines} lines` }]
          : [],
-      flags: betFlags
+      flags: [...betFlags, ...openFlags]
    });
 
    // gaming: informational, its own count, from evidence rows only. A row the system wrote (an AI read) = shown.
