@@ -9,6 +9,7 @@ import { payLandingOf } from '@/app/admin/scorecard/payRouteView';
 import { sharedDossier, sharedIncomeDocs, sharedProofRequests, sharedRiskChecks } from '@/app/admin/sharedLoads';
 import { otherChecks, truthFunnel, type TruthStatus, truthSummary } from '@/app/admin/truthFunnelModel';
 import { withReads } from '@/app/admin/user/evidenceInput';
+import { joinLines } from '@/app/admin/user/limitHistoryModel';
 import { CARD, StatusIcon } from '@/app/admin/user/pageParts';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
 
@@ -51,7 +52,7 @@ function CheckList({ checks, landing }: { checks: AdminRiskCheck[]; landing: unk
                <StatusIcon status={c.status} />
                <span className="min-w-0">
                   <span className="font-semibold text-white">{c.title}</span>
-                  {c.lines.length ? <span className="block text-[#cfc6dd]">{c.lines.map(plain).join('. ')}</span> : null}
+                  {c.lines.length ? <span className="block text-[#cfc6dd]">{joinLines(c.lines.map(plain))}</span> : null}
                   <OwnLook landing={landing} texts={c.lines} />
                </span>
             </li>
@@ -143,7 +144,7 @@ export default function TruthFunnel({ userId, dossier }: { userId: string; dossi
                              <span className="block break-words text-[13px] leading-snug text-[#cfc6dd]">{plain(s.evidence)}</span>
                              {s.reasons?.length && !expanded ? (
                                 <span className={`block break-words text-[13px] leading-snug ${tone}`}>
-                                   {s.reasons.slice(0, 2).map(plain).join('. ')}
+                                   {joinLines(s.reasons.slice(0, 2).map(plain))}
                                    {s.reasons.length > 2 ? `, and ${s.reasons.length - 2} more` : ''}
                                 </span>
                              ) : null}
