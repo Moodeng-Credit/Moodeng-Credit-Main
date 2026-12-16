@@ -152,7 +152,7 @@ create function app_private.payslip_month_php(p_month jsonb) returns numeric lan
 create function app_private.evidence_try_date(p text) returns date language plpgsql immutable as $$
 begin return p::date; exception when others then return null; end $$;
 create function app_private.evidence_read_days(p_read jsonb) returns numeric language sql immutable as $$
-  select greatest(coalesce((p_read -> 'history' ->> 'span_days')::numeric, 0), coalesce((p_read ->> 'period_days')::numeric, 0)) $$;
+  select coalesce((p_read ->> 'shown_days')::numeric, greatest(coalesce((p_read -> 'history' ->> 'span_days')::numeric, 0), coalesce((p_read ->> 'period_days')::numeric, 0))) $$;
 create function app_private.evidence_switch_on(p_key text, p_user uuid) returns boolean language sql stable as $$
   select coalesce((select s.value from public.telegram_bot_settings s where s.key = p_key), '') = 'on' $$;
 \endif

@@ -379,7 +379,8 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       // TOO THIN (2026-12-13): a few days, or a history that ended weeks ago, is not a month of income: it stays the
       // history (betting, lenders) but never stands in for the income proof (cards.statementCandidate).
       const thin = base.history ? thinStatement(base.history.span_days, base.history.to, today) : null;
-      const read = { ...base, statement: true as const, ...(thin ? { thin } : {}) };
+      // The days the files really show, not first date to last (an old photo next to a new one is not a year of history).
+      const read = { ...base, statement: true as const, shown_days: coverage.days, ...(thin ? { thin } : {}) };
       intakeRead = read;
       // EVIDENCE read-then-ask: the GCash card's questions, from the merged rows of every file so far (built here, once
       // per save of the whole read, never per file): the same ask ids (gcash:s0…) the phone, the answer and the team

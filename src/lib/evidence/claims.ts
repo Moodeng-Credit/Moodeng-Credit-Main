@@ -21,6 +21,7 @@ import {
    doesNotAddUp,
    history30,
    HISTORY_MIN_DAYS,
+   historyDays,
    type IntakeAnswers,
    type IntakeRead,
    type IntakeReads,
@@ -760,8 +761,7 @@ export function buildClaims(input: ClaimsInput): Claim[] {
       return usable(main) ? main : usable(gcashRead) ? gcashRead : undefined;
    })();
    // A month = at least HISTORY_MIN_DAYS of dates (the same test as the income questions). Less = shown, not checked.
-   const readIsMonth =
-      Boolean(historyRead) && Math.max(historyRead?.history?.span_days ?? 0, historyRead?.period_days ?? 0) >= HISTORY_MIN_DAYS;
+   const readIsMonth = historyRead !== undefined && historyDays(historyRead) >= HISTORY_MIN_DAYS;
    const fullStatement = statements.some((s) => s.status === 'complete' && (s.days_covered == null || s.days_covered >= HISTORY_MIN_DAYS));
    const found = bettingRead(a, reads);
    const betStatements = statements.filter((s) => (s.bet_total_php ?? 0) > 0);
@@ -781,7 +781,7 @@ export function buildClaims(input: ClaimsInput): Claim[] {
          ...historyStatements.map((s) => ({ kind: 'statement' as const, label: `${s.source_app ?? 'unknown app'} statement` }))
       ],
       reads: historyRead?.history
-         ? [{ by: 'History reader', summary: `${historyRead.history.span_days} days, ${historyRead.history.lines} lines` }]
+         ? [{ by: 'History reader', summary: `${historyRead.shown_days ?? historyRead.history.span_days} days, ${historyRead.history.lines} lines` }]
          : [],
       flags: betFlags
    });

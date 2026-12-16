@@ -558,6 +558,13 @@ describe('betting', () => {
          get({ answers: { work: 'job', gcash: file('g1') }, reads: { gcash: { ...noHistory, period_days: 30 } } }, 'betting').status
       ).toBe('checked');
    });
+   it('an old photo next to a new one is not a month: the days really shown decide', () => {
+      const gap = read('g1', { doc_type: 'gcash_history', monthly_php: null, statement: true, period_days: 401, shown_days: 7, history: history() });
+      const c = get({ answers: { work: 'job', gcash: file('g1') }, reads: { gcash: gap } }, 'betting');
+      expect(c.status).toBe('shown');
+      expect(JSON.stringify(c)).not.toContain('a month or more');
+      expect(JSON.stringify(c)).toContain('7 days');
+   });
    it('no history: nothing yet', () => {
       expect(get({ answers: JOB }, 'betting').status).toBe('none');
       expect(get({ statements: [statement({ status: 'open' })] }, 'betting').status).toBe('none');

@@ -50,6 +50,8 @@ import { closedForGambling, GAMBLING_DECIDED_BY, rejectForGambling } from './inc
 import { walletLines, walletNotable, walletParty, type WalletRead, walletRead } from './businessWallet.ts';
 // docAccounts.ts imports this file too: its names are only used inside functions here, never at load time.
 import { type AccountRead, ACCOUNTS_NOTE, accountLabel, accountsLine, allRows, otherAccounts, type PageAccount, pageGroups, pagesInSend, type ReadPart, splitAccounts } from './docAccounts.ts';
+import { datesOf, photoGaps, unseenDays } from './photoGaps.ts';
+import type { Range } from './statementCoverage.ts';
 
 // Proof of income sent from moodeng.app/documents (see the income_documents migration).
 //   0. ping     Telegram admin chat + Discord #kyc right away: who sent what, open it in Admin
@@ -128,6 +130,8 @@ export type Extracted = {
    accounts?: AccountRead[];
    /** A payslip with a history in the same send: the history's own name and dates (the rows above are its rows). */
    history_in?: Pick<Extracted, 'doc_type' | 'institution' | 'currency' | 'period_start' | 'period_end'>;
+   /** The stretches between two photos that no photo shows (photoGaps.ts): not days of history. Absent = none. */
+   unseen?: Range[];
    /** Only next to `accounts`: the rows above were read from photos. */
    from_photos?: boolean;
    /** Only while reading: which account each photo page shows. Never saved. */
@@ -1976,6 +1980,16 @@ const extract = async (apiKey: string, files: LoadedFile[], extraSystem = '', op
    return { ...doc, payslip: pickRecheckedPayslip(doc.payslip, again?.payslip ?? null) };
 };
 
+/** A history with the stretches its photos leave out, each account on its own (photoGaps.ts). None = the same read. Pure. */
+export const withUnseen = (doc: Extracted, dates?: ReadonlyMap<number, Range>): Extracted => {
+   const mark = <T extends Pick<Extracted, 'doc_type' | 'transactions'>>(d: T): T => {
+      const unseen = HISTORY_TYPES.has(d.doc_type) ? photoGaps(d.transactions, dates) : [];
+      return unseen.length ? { ...d, unseen } : d;
+   };
+   const main = mark(doc);
+   return main.accounts?.length ? { ...main, accounts: main.accounts.map(mark) } : main;
+};
+
 const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
    // One entry per page (a screenshot, a PDF page's text, a scanned page's photo), each already
    // labelled with its page number across the whole send.
@@ -2063,12 +2077,16 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    if (!open.splitAccounts || files.length < 2) {
       const { docs, whole } = await readRun(0, pages.map((p) => p.parts), extraSystem);
       if (!docs.length) throw new Error('no page could be read in time');
-      return whole ? docs[0] : mergeExtracted(docs);
+      const doc = whole ? docs[0] : mergeExtracted(docs);
+      // Read together with a PDF, the PDF's own dates are not known apart: nothing is taken off.
+      return pages.some((p) => p.pdf) ? doc : withUnseen(doc);
    }
    // Two accounts in one send must never be read as one history (docAccounts.ts): every PDF on its own, the photos
    // together in runs of neighbouring pages (the reader says which account each photo shows).
    const numbered = pages.map((p, i) => ({ ...p, at: i }));
    const photoNote = numbered.filter((p) => !p.pdf).length > 1 ? ACCOUNTS_NOTE : '';
+   // The dates of every page read as a file of its own: a PDF, or a photo with no photo next to it.
+   const dates = new Map<number, Range>();
    const reads = await Promise.all(
       pageGroups(numbered).flatMap((group) => {
          const runs: Array<typeof group> = [];
@@ -2079,16 +2097,23 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
          }
          return runs.map(async (run): Promise<ReadPart[]> => {
             const { docs } = await readRun(run[0].at, run.map((p) => p.parts), extraSystem + (run[0].pdf ? '' : photoNote));
+            if (run[0].pdf || run.length === 1) {
+               const range = datesOf(docs);
+               if (range) for (const p of run) dates.set(p.at + 1, range);
+            }
             return docs.map((doc) => ({ doc, file: run[0].pdf ? run[0].file : null }));
          });
       })
    );
    const parts = reads.flat();
    if (!parts.length) throw new Error('no page could be read in time');
-   return splitAccounts(
-      parts,
-      (docs) => dropInterestTable(mergeExtracted(docs)),
-      (d) => monthlyIncomeUsd(d, computeMetrics(d))
+   return withUnseen(
+      splitAccounts(
+         parts,
+         (docs) => dropInterestTable(mergeExtracted(docs)),
+         (d) => monthlyIncomeUsd(d, computeMetrics(d))
+      ),
+      dates
    );
 };
 
@@ -2660,12 +2685,13 @@ const isoDayNumber = (v: string | null | undefined): number | null => {
 /**
  * A month of money history is already on file, by the raise's own bar (app_private.raise_proof_parts): an income
  * document read as a history in the last 90 days, not sent back and not declined, whose period covers 28 days or more
- * (period_start to period_end, or to the day it was sent; no start date read = not a month), or a submitted statement
+ * (period_start to period_end, or to the day it was sent, without the days no photo shows; no start date read = not a
+ * month), or a submitted statement
  * of 28 days or more. The sign-up GCash read is not looked at here: someone whose only month is that read is asked. Pure.
  */
 export const historyOnFile = (
    docs:
-      | Array<{ doc_type?: string | null; verdict?: string | null; decision?: string | null; period_start?: string | null; period_end?: string | null; created_at?: string | null }>
+      | Array<{ doc_type?: string | null; verdict?: string | null; decision?: string | null; period_start?: string | null; period_end?: string | null; unseen?: unknown; created_at?: string | null }>
       | null
       | undefined,
    statements: Array<{ days_covered?: number | null }> | null | undefined
@@ -2674,7 +2700,9 @@ export const historyOnFile = (
       if (!HISTORY_TYPES.has(d.doc_type as Extracted['doc_type']) || d.verdict === 'resend' || d.decision === 'declined') return false;
       const start = isoDayNumber(d.period_start);
       const end = isoDayNumber(d.period_end) ?? isoDayNumber(d.created_at);
-      return start != null && end != null && end - start + 1 >= HISTORY_MONTH_DAYS;
+      if (start == null || end == null) return false;
+      const iso = (n: number) => new Date(n * 86_400_000).toISOString().slice(0, 10);
+      return end - start + 1 - unseenDays(d.unseen, iso(start), iso(end)) >= HISTORY_MONTH_DAYS;
    }) || (statements ?? []).some((s) => (s.days_covered ?? 0) >= HISTORY_MONTH_DAYS);
 
 /**
@@ -3727,7 +3755,7 @@ export const analyseIncomeDocument = async (
             try {
                const since = new Date(Date.now() - 90 * 86_400_000).toISOString();
                const [histories, statements] = await Promise.all([
-                  supabase.from('income_documents').select('doc_type, verdict, decision, created_at, period_start:extracted->>period_start, period_end:extracted->>period_end').eq('user_id', row.user_id).neq('id', id).eq('status', 'done').gte('created_at', since).limit(30),
+                  supabase.from('income_documents').select('doc_type, verdict, decision, created_at, period_start:extracted->>period_start, period_end:extracted->>period_end, unseen:extracted->unseen').eq('user_id', row.user_id).neq('id', id).eq('status', 'done').gte('created_at', since).limit(30),
                   supabase.from('borrower_statements').select('days_covered').eq('user_id', row.user_id).in('status', ['complete', 'partial']).gte('submitted_at', since).limit(10)
                ]);
                if (!histories.error && !statements.error && !historyOnFile(histories.data, statements.data)) questions = [historyQuestion(countryOf(user?.market, doc.currency))];
