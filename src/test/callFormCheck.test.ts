@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
 import { currentVerdict, type FormCheck as SheetFormCheck, tallyCheck } from '@/app/admin/callFormCheck';
+import { EXCHANGES as SHEET_EXCHANGES } from '@/app/admin/callSheetData';
 
-import { buildFormCheck, canonicalExchanges, describeMismatches } from '../../supabase/functions/_shared/callFormCheck';
+import { buildFormCheck, canonicalExchanges, describeMismatches, EXCHANGES } from '../../supabase/functions/_shared/callFormCheck';
 
 const host = {
    fullName: 'Maria Santos',
    role: 'Sari-sari store owner',
    loanUse: 'Buy stock for my store',
    referral: '',
-   exchanges: ['Coins.ph'],
+   exchanges: ['PDAX'],
    showedCashInOut: true,
    informedTerms: true,
    addedEmma: false
@@ -21,7 +22,7 @@ const aiReply = {
       role: 'runs a small sari-sari store',
       loanUse: 'pay my rent this month',
       referral: 'friend Joy sent me the link',
-      exchanges: ['coins ph', 'GCash'],
+      exchanges: ['pdax', 'GCash'],
       showedCashInOut: true,
       informedTerms: false,
       addedEmma: true
@@ -49,9 +50,15 @@ describe('buildFormCheck (edge)', () => {
    });
 
    it('maps exchange names onto the sheet chips and spots extras', () => {
-      expect(check.fields.exchanges.ai).toEqual(['Coins.ph', 'GCash (GCrypto)']);
+      expect(check.fields.exchanges.ai).toEqual(['PDAX', 'GCash (GCrypto)']);
       expect(check.fields.exchanges.verdict).toBe('differs');
       expect(canonicalExchanges(['PayMaya', 'binance', 'some wallet'])).toEqual(['Maya', 'Binance', 'Other']);
+   });
+
+   it('Coins.ph is gone: not a chip, and a borrower who names it counts as Other', () => {
+      expect(SHEET_EXCHANGES).toEqual(EXCHANGES);
+      expect(SHEET_EXCHANGES.join(' ')).not.toMatch(/coins/i);
+      expect(canonicalExchanges(['Coins.ph', 'coins ph'])).toEqual(['Other']);
    });
 
    it('keeps the host answers we sent, not the model echo, and counts mismatches', () => {
@@ -77,7 +84,7 @@ describe('currentVerdict (call sheet) agrees with the edge, then follows host ed
    });
 
    it('re-grades boxes and exchanges, and marks edited text as stale', () => {
-      const edited = { ...host, informedTerms: false, exchanges: ['Coins.ph', 'GCash (GCrypto)'], loanUse: 'Rent' };
+      const edited = { ...host, informedTerms: false, exchanges: ['PDAX', 'GCash (GCrypto)'], loanUse: 'Rent' };
       expect(currentVerdict('informedTerms', check.fields.informedTerms, edited)).toBe('not_discussed');
       expect(currentVerdict('exchanges', check.fields.exchanges, edited)).toBe('match');
       expect(currentVerdict('loanUse', check.fields.loanUse, edited)).toBe('stale');
