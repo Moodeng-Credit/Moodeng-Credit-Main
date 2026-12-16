@@ -16,7 +16,15 @@ import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
 import { preScreeningChat } from './preScreening.ts';
 import { geminiSmallJson } from './prescreenV2.ts';
 import { callTelegramApi } from './telegram.ts';
-import { type LastLoan, type PaperDoc, pickVideoQuestions, type PreScreenFacts, type VideoQuestion } from './videoQuestions.ts';
+import {
+   type LastLoan,
+   onlyTotalRead,
+   type PaperDoc,
+   pickVideoQuestions,
+   type PreScreenFacts,
+   type SlipScan,
+   type VideoQuestion
+} from './videoQuestions.ts';
 
 export const VIDEO_QUESTION_KINDS: ReadonlySet<string> = new Set(['video_q_start', 'video_q_show', 'video_q_save', 'video_q_reread']);
 export const VIDEO_BUCKET = 'video-answers';
@@ -66,7 +74,7 @@ export type SetRow = {
 
 /** Everything that touches the outside, so the rules below can be tested with stand-ins. */
 export type VideoDeps = {
-   facts(userId: string): Promise<{ docs: PaperDoc[]; pre: PreScreenFacts; loan?: LastLoan }>;
+   facts(userId: string): Promise<{ docs: PaperDoc[]; pre: PreScreenFacts; loan?: LastLoan; scans?: SlipScan[] }>;
    open(userId: string, context: 'new' | 'loan', questions: VideoQuestion[]): Promise<string | null>;
    set(id: string): Promise<SetRow | null>;
    answers(setId: string): Promise<AnswerRow[]>;
@@ -105,6 +113,7 @@ Reply with ONLY this JSON:
 - reading: they are clearly reading the answer out from something. prompted: someone else tells them what to say.
 
 Rules:
+- When the paper lists what was taken off a payslip line by line, go through every line. A forgotten small line still fits. If most of the money is in a line they did not name, that is "differs": say which line and how much in why. "Government deductions and tax" covers SSS, PhilHealth, Pag-IBIG and withholding tax, not a company charge or a loan.
 - Only what is really said. Never guess a name, an amount or a date that you did not hear.
 - Being shy, slow, laughing or searching for words is normal. Never count it against them.
 - If you get "typed_answer" instead of a video, they typed it: transcript is that text, english is the same in plain English, and person_visible and one_person are null.
@@ -197,8 +206,8 @@ export const clipPathOk = (userId: string, setId: string, n: number, path: unkno
    typeof path === 'string' && path.length < 200 && !path.includes('..') && path.startsWith(`${userId}/${setId}/${n}-`) && EXT.test(path);
 
 const start = async (deps: VideoDeps, userId: string, context: 'new' | 'loan'): Promise<Reply> => {
-   const { docs, pre, loan } = await deps.facts(userId);
-   const setId = await deps.open(userId, context, pickVideoQuestions({ docs, pre, loan, seed: deps.id(), now: deps.now() }));
+   const { docs, pre, loan, scans } = await deps.facts(userId);
+   const setId = await deps.open(userId, context, pickVideoQuestions({ docs, pre, loan, scans, seed: deps.id(), now: deps.now() }));
    // Switched off, already done, or waived: nothing to ask.
    if (!setId) return { ok: true, on: false };
    const rows = await deps.answers(setId);
@@ -277,12 +286,18 @@ const save = async (deps: VideoDeps, userId: string, body: Record<string, unknow
 
 const aboutJob = (p: { job: string | null }) => p.job ?? 'not told';
 
+/** "Fits" against a payslip we only know the total of was never a check: said as not checked. Pure. */
+export const checkedFit = (row: Pick<AnswerRow, 'kind' | 'paper'>, read: ClipRead): ClipRead =>
+   read.fit === 'fits' && onlyTotalRead(row)
+      ? { ...read, fit: 'cant_tell', why: 'Only the total taken off the payslip was read, so what they say it is for was not checked.' }
+      : read;
+
 /** One clip read and saved. Never throws. */
 const readOne = async (deps: VideoDeps, s: SetRow, row: AnswerRow): Promise<void> => {
    if (row.read || !row.saved_at) return;
    const at = () => new Date(deps.now()).toISOString();
    try {
-      const read = await deps.readClip(row, aboutJob(await deps.person(s.user_id)));
+      const read = checkedFit(row, await deps.readClip(row, aboutJob(await deps.person(s.user_id))));
       await deps.patchAnswer(s.id, row.n, { read, read_at: at(), read_error: null });
    } catch (err) {
       const why = err instanceof Error ? err.message : String(err);
@@ -392,7 +407,7 @@ const must = <T>(r: { data: T; error: { message: string } | null }): T => {
 
 export const videoDeps = (svc: SupabaseClient): VideoDeps => ({
    facts: async (userId) => {
-      const [docs, pre, loan] = await Promise.all([
+      const [docs, pre, loan, scans] = await Promise.all([
          svc
             .from('income_documents')
             .select('doc_type, created_at, flags, extracted')
@@ -416,12 +431,25 @@ export const videoDeps = (svc: SupabaseClient): VideoDeps => ({
             .is('refunded_at', null)
             .order('funded_at', { ascending: false })
             .limit(1)
-            .maybeSingle()
+            .maybeSingle(),
+         // The photos' own reads: the payslip line by line.
+         svc
+            .from('document_scans')
+            .select('facts')
+            .eq('user_id', userId)
+            .eq('doc_type', 'payslip')
+            .order('created_at', { ascending: false })
+            .limit(12)
       ]);
       // A paper we cannot load only means fewer paper questions.
-      if (docs.error || pre.error || loan.error)
-         console.warn('video answers: facts', docs.error?.message, pre.error?.message, loan.error?.message);
-      return { docs: (docs.data ?? []) as PaperDoc[], pre: (pre.data ?? null) as PreScreenFacts, loan: (loan.data ?? null) as LastLoan };
+      if (docs.error || pre.error || loan.error || scans.error)
+         console.warn('video answers: facts', docs.error?.message, pre.error?.message, loan.error?.message, scans.error?.message);
+      return {
+         docs: (docs.data ?? []) as PaperDoc[],
+         pre: (pre.data ?? null) as PreScreenFacts,
+         loan: (loan.data ?? null) as LastLoan,
+         scans: (scans.data ?? []) as SlipScan[]
+      };
    },
    open: async (userId, context, questions) =>
       must(
