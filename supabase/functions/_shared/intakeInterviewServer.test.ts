@@ -2,7 +2,8 @@ import { assert, assertEquals } from 'jsr:@std/assert@1';
 
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { type AiRead, type InterviewState, type VideoRead } from './intakeInterview.ts';
-import { type Decision, DEFAULT_BARS } from './intakeInterviewDecide.ts';
+import { noWords } from './intakeInterviewAi.ts';
+import { COULDNT_RECORD, type Decision, DEFAULT_BARS } from './intakeInterviewDecide.ts';
 import {
    classifyStep,
    type Deps,
@@ -14,6 +15,7 @@ import {
    type Loaded,
    messengerQuestion,
    type MessengerState,
+   NOT_HEARD_VIDEO,
    placeInterview,
    publicRead,
    replay,
@@ -28,6 +30,7 @@ import { MESSENGER_VIDEO_WAIT_MS, messengerVideo, messengerVideoStrings, waitVid
 // ── help rounds, end to end through the server turn ─────────────────────────────────────────────────
 import { helpNudge as nudge, helpTurn as turn } from './intakeInterviewServer.ts';
 import { hasBannedWord } from './intakeInterviewSignals.ts';
+import { hearCheckOn } from './intakeInterviewWire.ts';
 
 const T0 = Date.UTC(2026, 10, 30, 3);
 const TOKEN = 'a'.repeat(32);
@@ -1009,3 +1012,81 @@ Deno.test(
       for (const t of messengerVideoStrings()) assertEquals(hasBannedWord(t), null);
    }
 );
+
+// ── "I couldn't hear you, record again" (2026-12-16) ──
+const LOW_ANSWERS: IntakeAnswers = { ...ANSWERS, band: 'b10', gcash: file('gcash'), bill: file('bill') };
+const lowWorld = () => world({}, LOW_ANSWERS, { proof: read('proof', 12_000) });
+const SILENT: VideoRead = { ...VIDEO, answers: false, transcript: '', english: 'No speech can be heard.', seconds: 0, work: null, pattern: null };
+const clip = (w: World, seq: number, qid = 'video:v_work', x: Partial<StepRow> = {}) =>
+   appStep(w, seq, qid, { kind: qid.split(':')[0], video_path: `${TOKEN}/interview-${qid.split(':')[1]}-${seq}.mp4`, retakes: 0, ...x });
+
+Deno.test('no words heard: marks are not words, digits are, and an answered question was heard', () => {
+   const no = (transcript: string, answers = false) => noWords({ transcript, answers });
+   for (const t of ['', '  ', '...', '[unclear]', '[unclear] (TV in the background) …', '(silence)']) assertEquals([t, no(t)], [t, true]);
+   for (const t of ['oo', 'po.', '15, 30. 16,000.', '[unclear] sari-sari store', 'ñ']) assertEquals([t, no(t)], [t, false]);
+   // A real answer whose transcript came back empty: the AI says it answered, so it was heard.
+   assertEquals(no('', true), false);
+});
+
+Deno.test('a recording with no words is marked only for a phone that asks again, and only on a video question', async () => {
+   const w = lowWorld();
+   clip(w, 1);
+   w.video = SILENT;
+   const out = await videoStep(store(w), deps(w), 'u1', TOKEN, 1, true);
+   assertEquals([out.ok, out.read?.heard, out.read?.transcript, out.read?.english], [true, false, '', '']);
+   assertEquals((w.l.steps[0].server as { read: VideoRead }).read.heard, false);
+   // Asked again for the same one: the saved read, not another call.
+   assertEquals((await videoStep(store(w), deps(w), 'u1', TOKEN, 1, true)).read?.heard, false);
+   assertEquals(w.budgets.video, 13);
+   // A page opened before this change (or the switch off): taken as before, no mark.
+   const old = lowWorld();
+   clip(old, 1);
+   old.video = SILENT;
+   assertEquals((await videoStep(store(old), deps(old), 'u1', TOKEN, 1)).read?.heard, undefined);
+   // Words that miss the question: heard.
+   const off = lowWorld();
+   clip(off, 1);
+   off.video = { ...SILENT, transcript: 'Hello po, good morning.' };
+   assertEquals((await videoStep(store(off), deps(off), 'u1', TOKEN, 1, true)).read?.heard, undefined);
+   // A follow-up answered by video has its own tap answers: no mark.
+   const f = world({}, { ...ANSWERS, work: 'sell', band: 'b20', sales: 22_000, gcash: file('gcash'), bill: file('bill') }, {});
+   clip(f, 1, 'follow:sales_vs_keep');
+   f.video = SILENT;
+   assertEquals((await videoStep(store(f), deps(f), 'u1', TOKEN, 1, true)).read?.heard, undefined);
+});
+
+Deno.test('not heard twice, then typed: server and phone agree, the team is told to listen, nothing says "couldn’t record"', async () => {
+   const w = lowWorld();
+   w.video = SILENT;
+   clip(w, 1);
+   await videoStep(store(w), deps(w), 'u1', TOKEN, 1, true);
+   clip(w, 2);
+   assertEquals((await videoStep(store(w), deps(w), 'u1', TOKEN, 2, true)).read?.heard, false);
+   // A recording past those two is not read; only typing is asked.
+   const third = structuredClone(w.l);
+   clip(w, 3);
+   assertEquals(await videoStep(store(w), deps(w), 'u1', TOKEN, 3, true), { ok: false, error: 'not_asked' });
+   w.l.steps = third.steps;
+   appStep(w, 3, 'video:v_work', { kind: 'video', raw: 'cashier sa grocery, sahod kinsenas' });
+   // The next one typed at once (this phone's microphone does not work here).
+   appStep(w, 4, 'video:v_pay', { kind: 'video', raw: 'sahod tuwing kinsenas, 6000 kada sahod' });
+   const server = replay(w.l);
+   const phone = replay({
+      ...w.l,
+      steps: w.l.steps.map((s) => ({ ...s, server: s.server ? { read: publicRead((s.server as { read: VideoRead }).read) } : null }))
+   });
+   assertEquals([server.skipped, phone.skipped], [0, 0]);
+   assertEquals(phone.state.vids, server.state.vids);
+   assertEquals(server.state.vids.v_work?.done, true);
+   const d = (await placeInterview(store(w), 'ps1'))!.decision;
+   assertEquals([d.route, d.personWhy.includes(NOT_HEARD_VIDEO), d.personWhy.includes(COULDNT_RECORD)], ['person', true, false]);
+   assert(d.flags.includes('not_heard_video') && !d.flags.includes('couldnt_record'));
+});
+
+Deno.test('the switch: on unless video_hear_check says off', async () => {
+   const svc = (value: string | null) =>
+      ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: value === null ? null : { value } }) }) }) }) }) as unknown as Parameters<
+         typeof hearCheckOn
+      >[0];
+   assertEquals(await Promise.all([null, 'on', '"on"', 'off', '"off"', ' OFF '].map((v) => hearCheckOn(svc(v)))), [true, true, true, false, false, false]);
+});

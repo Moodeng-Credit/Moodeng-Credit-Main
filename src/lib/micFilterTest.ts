@@ -64,8 +64,27 @@ export const currentMicGroup = (): MicGroup | null => {
    return pickGroup(store, Math.random());
 };
 
+// They recorded and our AI made out no words (2026-12-16: one phone recorded 5 muffled answers in a row with the
+// noise filter on). The next recordings on this page use the OTHER setting: the same one would likely muffle her again.
+let swapped = false;
+/** Record with the other filter setting from now on (this page only). Safe to call again. */
+export const swapMicFilter = () => {
+   swapped = true;
+};
+/**
+ * The microphone for this recording: its settings, the filter it uses, and its test group. A swapped recording is
+ * in no group (null), so it never counts in the 50/50 test. Synchronous: safe inside a tap.
+ */
+export const micForRecording = (): { audio: MediaTrackConstraints; filter: MicGroup; group: MicGroup | null } => {
+   const group = currentMicGroup();
+   const usual: MicGroup = group ?? 'filter_on';
+   const filter: MicGroup = !swapped ? usual : usual === 'filter_on' ? 'filter_off' : 'filter_on';
+   return { audio: micConstraintsFor(filter), filter, group: swapped ? null : group };
+};
+
 /** For tests only. */
 export const __setMicFilterTest = (on: boolean) => {
    testOn = on;
    asked = true;
+   swapped = false;
 };

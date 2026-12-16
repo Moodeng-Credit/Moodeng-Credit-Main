@@ -273,6 +273,14 @@ export const toVideoRead = (raw: unknown, optionIds: readonly string[] = []): Vi
    };
 };
 
+/**
+ * Our AI listened and made out no words: a muffled voice, a loud TV, nobody talking (8 of the first 61 talking
+ * answers, 3 people, 2026-12-16). Marks like "[unclear]" are not words; digits are ("15, 30. 16,000." was a real
+ * answer). A read that answers the question was heard, whatever its transcript says. Pure.
+ */
+export const noWords = (r: Pick<VideoRead, 'answers' | 'transcript'>): boolean =>
+   !r.answers && !/[\p{L}\p{N}]/u.test(r.transcript.replace(/\[[^\]]*\]|\([^)]*\)/g, ''));
+
 export const VIDEO_READ_MS = 25_000;
 /** The Gemini call, injectable (tests pass a stand-in; the server passes prescreenV2.geminiSmallJson). */
 export type GeminiCall = (
