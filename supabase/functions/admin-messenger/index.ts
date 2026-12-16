@@ -379,7 +379,7 @@ serve(async (req) => {
    }
 
    // Facebook's own id for confirmed people our own app can't find (_shared/psidFill.ts). Reads it off their
-   // SendPulse contact, checks it against Meta's copy of the chat, and saves it only with confirm: true.
+   // SendPulse contact (gone there: by exact name at Meta, slow, so few at a time), checks it against Meta's copy of the chat, and saves it only with confirm: true.
    // Body { userIds, confirm? }. Returns the checks, never the ids. An id already on file is only checked
    // (same: does SendPulse agree with it?), never changed. Sends nothing.
    if (body.action === 'psid_fill') {
@@ -396,12 +396,14 @@ serve(async (req) => {
          }
          const contact = await getMessengerContact(u.messenger_psid);
          const raw = String((contact as { channel_data?: { id?: unknown } } | null)?.channel_data?.id ?? '').trim();
-         const psid = isMetaPsid(raw) ? raw : null;
          const known = await psidForUser(svc, u.id, u.messenger_psid);
          if (known) {
-            results.push({ userId: u.id, outcome: 'already_known', contactRead: Boolean(contact), same: psid === known });
+            results.push({ userId: u.id, outcome: 'already_known', contactRead: Boolean(contact), same: raw === known });
             continue;
          }
+         // SendPulse no longer has the contact: the one chat at Meta with their exact name (40 pages of 100).
+         const from = isMetaPsid(raw) ? 'contact' : 'name';
+         const psid = isMetaPsid(raw) ? raw : !contact && u.facebook_name?.trim() ? await findPsidByName(svc, u.facebook_name, 40) : null;
          const [convo, { data: logged, error: loggedError }, { data: links, error: linksError }] = await Promise.all([
             psid ? readPageConversation(svc, psid, 500) : Promise.resolve(null),
             svc.from('messenger_contact_events').select('occurred_at').eq('contact_id', u.messenger_psid).eq('kind', 'message').order('occurred_at', { ascending: false }).limit(100),
@@ -421,6 +423,7 @@ serve(async (req) => {
          const heldByOther = Boolean(holdersError) || ((holders ?? []) as Array<{ messenger_psid: string | null }>).some((h) => h.messenger_psid !== u.messenger_psid);
          const decision = decidePsidFill({
             psid,
+            from,
             names: [u.facebook_name, messengerDisplayName(contact)],
             convo,
             loggedAt: ((logged ?? []) as Array<{ occurred_at: string }>).map((e) => e.occurred_at),
@@ -432,7 +435,7 @@ serve(async (req) => {
             if (saveError) console.error('[admin-messenger] psid_fill save failed', saveError.message);
             saved = !saveError;
          }
-         results.push({ userId: u.id, ...decision, contactRead: Boolean(contact), messagesAtMeta: convo?.messages.length ?? 0, saved });
+         results.push({ userId: u.id, ...decision, from, contactRead: Boolean(contact), messagesAtMeta: convo?.messages.length ?? 0, saved });
       }
       return json({ ok: true, dryRun: body.confirm !== true, results });
    }

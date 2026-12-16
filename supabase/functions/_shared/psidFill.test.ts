@@ -9,7 +9,7 @@ const convo = (name: string | null, at: string[], fromPerson = true): PageConver
    complete: true,
    messages: at.map((t, i) => ({ mid: `m${i}`, at: t, fromPerson, text: null }))
 });
-const base = { psid: PSID, names: ['Ana Cruz'], loggedAt: [], heldByOther: false };
+const base = { psid: PSID, from: 'contact' as const, names: ['Ana Cruz'], loggedAt: [], heldByOther: false };
 
 Deno.test('same name on Meta: saved, whatever the case or spacing', () => {
    assertEquals(decidePsidFill({ ...base, convo: convo(' ana  CRUZ ', []) }), { outcome: 'save', nameMatches: true, timesMatched: 0 });
@@ -46,4 +46,11 @@ Deno.test('no usable id, or no chat at Meta', () => {
 
 Deno.test('two logged messages never count one Meta message twice', () => {
    assertEquals(matchedTimes(['2026-10-10T05:45:27Z', '2026-10-10T05:45:30Z'], convo('x', ['2026-10-10T05:45:28Z'])), 1);
+});
+
+Deno.test('id found by name only: the name alone is not enough, a message at that minute is', () => {
+   const c = convo('Ana Cruz', ['2026-10-10T05:45:27Z']);
+   assertEquals(decidePsidFill({ ...base, from: 'name', convo: c }).outcome, 'not_proven');
+   assertEquals(decidePsidFill({ ...base, from: 'name', loggedAt: ['2026-10-12T05:45:27Z'], convo: c }).outcome, 'not_proven');
+   assertEquals(decidePsidFill({ ...base, from: 'name', loggedAt: ['2026-10-10T05:46:00Z'], convo: c }).outcome, 'save');
 });

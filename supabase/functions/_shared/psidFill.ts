@@ -3,14 +3,18 @@
 // our app became the Page's default (2026-12-14). SendPulse keeps the PSID on the contact (channel_data.id).
 // It is saved only when Meta's own copy of that person's chat agrees it is them: a wrong id would send one
 // borrower's messages to another, and the one-Facebook-one-account rule reads these rows too.
+// When SendPulse no longer has the contact, the id comes from Meta's list of chats by exact, unique name; a name
+// alone is never proof, so then a message must match too.
 // Pure. Used by admin-messenger, action 'psid_fill'.
 
 import { isMetaPsid } from './metaInbound.ts';
 import { type PageConversation, SAME_MESSAGE_MS } from './metaConversation.ts';
 
 export type PsidFillFacts = {
-   /** channel_data.id of the SendPulse contact on file */
+   /** channel_data.id of the SendPulse contact on file, or the one chat at Meta with their exact name */
    psid: string | null;
+   /** Where that id came from */
+   from: 'contact' | 'name';
    /** Names we hold for them: on the account, and on the SendPulse contact */
    names: Array<string | null | undefined>;
    /** Meta's own thread for that PSID, or null when Meta has none */
@@ -42,7 +46,8 @@ export const matchedTimes = (loggedAt: string[], convo: PageConversation): numbe
 
 /**
  * Save only when Meta's thread for this id shows their name or a message at the minute we logged one (people
- * rename themselves on Facebook, so either is enough: the id itself already came from their own contact).
+ * rename themselves on Facebook, so either is enough when the id came from their own contact). An id found by
+ * name needs the message: two people can share a name.
  */
 export const decidePsidFill = (f: PsidFillFacts): PsidFillDecision => {
    const none = { nameMatches: false, timesMatched: 0 };
@@ -52,5 +57,6 @@ export const decidePsidFill = (f: PsidFillFacts): PsidFillDecision => {
    const nameMatches = Boolean(metaName) && f.names.some((n) => tidy(n) === metaName);
    const timesMatched = matchedTimes(f.loggedAt, f.convo);
    if (f.heldByOther) return { outcome: 'held_by_other', nameMatches, timesMatched };
-   return { outcome: nameMatches || timesMatched > 0 ? 'save' : 'not_proven', nameMatches, timesMatched };
+   const proven = timesMatched > 0 || (f.from === 'contact' && nameMatches);
+   return { outcome: proven ? 'save' : 'not_proven', nameMatches, timesMatched };
 };
