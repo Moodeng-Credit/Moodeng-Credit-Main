@@ -306,7 +306,7 @@ serve(async (req) => {
             svc.rpc('risk_check_input_for', { p_user: body.userId }),
             svc
                .from('risk_verdicts')
-               .select('stage, verdict, rule_verdict, ai, created_at')
+               .select('stage, loan_id, verdict, rule_verdict, ai, created_at')
                .eq('user_id', body.userId)
                .order('created_at', { ascending: false })
                .limit(1)

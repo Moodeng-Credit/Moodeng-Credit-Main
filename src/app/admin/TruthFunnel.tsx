@@ -9,7 +9,7 @@ import { payLandingOf } from '@/app/admin/scorecard/payRouteView';
 import { sharedDossier, sharedIncomeDocs, sharedProofRequests, sharedRiskChecks } from '@/app/admin/sharedLoads';
 import { otherChecks, truthFunnel, type TruthStatus, truthSummary } from '@/app/admin/truthFunnelModel';
 import { withReads } from '@/app/admin/user/evidenceInput';
-import { joinLines } from '@/app/admin/user/limitHistoryModel';
+import { joinLines, OLD_CHECK } from '@/app/admin/user/limitHistoryModel';
 import { CARD, StatusIcon } from '@/app/admin/user/pageParts';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
 
@@ -58,6 +58,29 @@ function CheckList({ checks, landing }: { checks: AdminRiskCheck[]; landing: unk
             </li>
          ))}
       </ul>
+   );
+}
+
+/** The last verdict the team was shown, in its own words. The page has all their loans, so a missing one is really gone. */
+export function LastCheck({
+   last,
+   loans,
+   landing
+}: {
+   last: NonNullable<AdminRiskChecks['last']>;
+   loans: ReadonlyArray<{ id: string }> | null | undefined;
+   landing: unknown;
+}) {
+   const gone = Boolean(last.loan_id && loans && !loans.some((l) => l.id === last.loan_id));
+   return (
+      <div className="mt-3 border-t border-[#2a1453] pt-3 text-[13px]" data-testid="truth-funnel-last">
+         <p className="font-semibold">
+            Last shown to the team: {VERDICT[last.verdict]}, {STAGE[last.stage] ?? last.stage}, {bkk(last.created_at)}
+         </p>
+         {gone ? <p className="mt-0.5 font-semibold text-white">{OLD_CHECK}</p> : null}
+         {last.ai?.summary ? <p className="mt-0.5 text-[#cfc6dd]">{last.ai.summary}</p> : null}
+         <OwnLook landing={landing} texts={[last.ai?.summary]} />
+      </div>
    );
 }
 
@@ -194,15 +217,7 @@ export default function TruthFunnel({ userId, dossier }: { userId: string; dossi
                <CheckList checks={extra} landing={landing} />
             </div>
          ) : null}
-         {steps && last ? (
-            <div className="mt-3 border-t border-[#2a1453] pt-3 text-[13px]" data-testid="truth-funnel-last">
-               <p className="font-semibold">
-                  Last shown to the team: {VERDICT[last.verdict]}, {STAGE[last.stage] ?? last.stage}, {bkk(last.created_at)}
-               </p>
-               {last.ai?.summary ? <p className="mt-0.5 text-[#cfc6dd]">{last.ai.summary}</p> : null}
-               <OwnLook landing={landing} texts={[last.ai?.summary]} />
-            </div>
-         ) : null}
+         {steps && last ? <LastCheck landing={landing} last={last} loans={d?.loans} /> : null}
       </section>
    );
 }
