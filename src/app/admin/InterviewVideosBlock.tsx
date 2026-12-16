@@ -35,7 +35,7 @@ function ClipRow({ clip, n }: { clip: InterviewClip; n: number }) {
          ) : (
             <p className="text-sm text-[#a89bb8]">This video has been deleted.</p>
          )}
-         {state ? <Pill tone="warn">{state === 'silent' ? 'Said nothing' : 'Does not answer the question'}</Pill> : null}
+         {state ? <Pill tone="warn">{state === 'silent' ? 'No words heard' : 'Does not answer the question'}</Pill> : null}
          {read ? (
             <>
                {read.said && !read.silent ? <p className="text-sm text-white">{original ? `“${read.transcript}”` : read.said}</p> : null}

@@ -58,7 +58,8 @@ export const parseInterviewVideos = (raw: unknown): InterviewVideos => {
    };
 };
 
-/** The state shown next to one clip, or null when there is nothing to point out. Pure. */
+/** The state shown next to one clip, or null when there is nothing to point out. Pure.
+ *  'silent' = our AI heard no words. Not the same as "they said nothing": a muffled voice reads the same way. */
 export const clipState = (c: InterviewClip): 'silent' | 'no_answer' | null =>
    !c.read || c.read.answers ? null : c.read.silent ? 'silent' : 'no_answer';
 
@@ -69,7 +70,7 @@ export const interviewVideosLine = (v: InterviewVideos): string => {
    const silent = recorded.filter((c) => clipState(c) === 'silent').length;
    const missed = recorded.filter((c) => clipState(c) === 'no_answer').length;
    const bad = [
-      silent ? `${silent} with nothing said` : '',
+      silent ? `${silent} where we heard no words` : '',
       missed ? `${missed} that ${missed === 1 ? 'does' : 'do'} not answer the question` : ''
    ].filter(Boolean);
    return `${count(recorded.length, 'video', 'videos')} from their pre-screening${bad.length ? `, ${bad.join(' and ')}` : ''}.`;
