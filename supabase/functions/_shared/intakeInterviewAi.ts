@@ -284,36 +284,77 @@ export type GeminiCall = (
    opts?: { lowMedia?: boolean; feature?: string }
 ) => Promise<unknown>;
 
-/** One recorded answer → a VideoRead, or null (Gemini down, too slow, or a reply that fails the check). Never throws. */
-export const readVideoAnswer = async (
+/**
+ * Why a recording was not read (2026-12-16: 37 were saved as a bare null while Google had no credit, then was busy,
+ * and nobody could tell that from a bad recording). Never the borrower's fault unless 'file'.
+ *   down  = our AI: busy, too slow, no credit, no key → tried again later (videoRetry.ts)
+ *   file  = this file cannot be read (gone, too big, a type or content Gemini refuses)
+ *   reply = it answered, but not with something we can use
+ *   limit = this person's reads are used up (interview_ai_take)
+ */
+export type VideoFail = 'down' | 'file' | 'reply' | 'limit';
+export type VideoTry = { read: VideoRead | null; fail: VideoFail | null };
+/** What an error from the call means. Pure. */
+export const videoFailOf = (err: unknown): VideoFail => {
+   const message = err instanceof Error ? err.message : String(err);
+   const status = Number(/\bgemini (\d{3})\b/.exec(message)?.[1] ?? 0);
+   if (status >= 400 && status < 500 && ![401, 402, 403, 408, 429].includes(status)) return 'file';
+   return err instanceof SyntaxError ? 'reply' : 'down';
+};
+/** A failure this fast leaves time for a second try inside VIDEO_READ_MS: the phone waits 35 s for the answer. */
+const QUICK_FAIL_MS = 8_000;
+const SECOND_TRY_WAIT_MS = 1_000;
+// No credit or a bad key: asking again a second later changes nothing.
+const NEEDS_A_PERSON = /\bgemini 40[123]\b/;
+
+type VideoInput = {
+   kind: 'answer' | 'show';
+   question: string;
+   work: string | null;
+   options: Array<{ id: string; label: string }>;
+   file: { mime: string; data: string };
+   /** How long it may take; default VIDEO_READ_MS (a phone is waiting). */
+   maxMs?: number;
+};
+/** One recorded answer → its VideoRead, or why there is none. A quick "busy" is tried once more. Never throws. */
+export const tryVideoAnswer = async (
    key: string | null,
-   input: {
-      kind: 'answer' | 'show';
-      question: string;
-      work: string | null;
-      options: Array<{ id: string; label: string }>;
-      file: { mime: string; data: string };
-   },
+   input: VideoInput,
    call: GeminiCall,
    now?: number,
    definitions = false
-): Promise<VideoRead | null> => {
-   if (!key) return null;
-   try {
-      const raw = await call(
-         key,
-         withToday(videoSystem(input.kind, definitions), now),
-         { question: input.question.slice(0, 300), ...(input.kind === 'show' ? { stated_work: input.work } : { options: input.options }) },
-         VIDEO_READ_MS,
-         input.file,
-         { lowMedia: input.kind !== 'show', feature: 'interview_video' }
-      );
-      return toVideoRead(
-         raw,
-         input.options.map((o) => o.id)
-      );
-   } catch (err) {
-      console.warn('interview video: gemini failed', err instanceof Error ? err.message : err);
-      return null;
+): Promise<VideoTry> => {
+   if (!key) return { read: null, fail: 'down' };
+   const started = Date.now();
+   for (let tries = 1; ; tries += 1) {
+      try {
+         const raw = await call(
+            key,
+            withToday(videoSystem(input.kind, definitions), now),
+            { question: input.question.slice(0, 300), ...(input.kind === 'show' ? { stated_work: input.work } : { options: input.options }) },
+            (input.maxMs ?? VIDEO_READ_MS) - (Date.now() - started),
+            input.file,
+            { lowMedia: input.kind !== 'show', feature: 'interview_video' }
+         );
+         const read = toVideoRead(
+            raw,
+            input.options.map((o) => o.id)
+         );
+         return { read, fail: read ? null : 'reply' };
+      } catch (err) {
+         const message = err instanceof Error ? err.message : String(err);
+         console.warn('interview video: gemini failed', message);
+         const fail = videoFailOf(err);
+         if (fail !== 'down' || tries > 1 || NEEDS_A_PERSON.test(message) || Date.now() - started > QUICK_FAIL_MS) return { read: null, fail };
+         await new Promise((r) => setTimeout(r, SECOND_TRY_WAIT_MS));
+      }
    }
 };
+/** The same, when only the read matters. */
+export const readVideoAnswer = async (
+   key: string | null,
+   input: VideoInput,
+   call: GeminiCall,
+   now?: number,
+   definitions = false
+): Promise<VideoRead | null> => (await tryVideoAnswer(key, input, call, now, definitions)).read;
