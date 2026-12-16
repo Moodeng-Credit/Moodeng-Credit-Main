@@ -307,3 +307,52 @@ describe('switch off (proof_required false): the proof card as today', () => {
       expect(files.saveIntakeCard).toHaveBeenCalledWith(T, 'proof', { files: [], skipped: true });
    });
 });
+
+// George 2026-12-17: three payslips were on the card, one more upload timed out, the card showed only the skip link, and
+// the skip replaced the payslips with "no file".
+describe('papers already sent stay', () => {
+   const pick = async (name: string) => {
+      const input = container.querySelector('input[type=file]') as HTMLInputElement;
+      await act(async () => {
+         Object.defineProperty(input, 'files', { value: [new File(['x'], name, { type: 'image/png' })], configurable: true });
+         input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await settle(150);
+   };
+   const GOOD = { path: `${T}/intake-proof-0.png`, status: 'read', readable: true, doc_type: 'gcash_history', monthly_php: 18_000, period_days: 30, currency: 'PHP', warnings: [] };
+   it('one more upload that fails: the card says so, keeps the good file, shows no skip link, and Next goes on with it', async () => {
+      gate.state = { ...STRICT, required: false, stale: false, proof_required: false };
+      files.readIntakeCard.mockResolvedValue(GOOD);
+      await mount(flow());
+      await settle(450);
+      await pick('slip.png');
+      expect(container.textContent).toContain('Got it ✓');
+      files.uploadIntakeFiles.mockResolvedValueOnce(null);
+      await pick('again.png');
+      expect(container.textContent).toContain('Couldn’t send. Check your connection and try again.');
+      expect(container.textContent).toContain('What you sent before is still here ✓');
+      expect(byText('Can’t add a file right now?')).toBeUndefined();
+      await click(byText('Next'));
+      expect(files.saveIntakeCard).toHaveBeenLastCalledWith(T, 'proof', { files: [expect.objectContaining({ name: 'slip.png' })] });
+      expect(files.saveIntakeCard).not.toHaveBeenCalledWith(T, 'proof', { files: [], skipped: true });
+   });
+   it('a first upload that fails: nothing to keep, so the skip link is there as before', async () => {
+      gate.state = { ...STRICT, required: false, stale: false, proof_required: false };
+      files.uploadIntakeFiles.mockResolvedValueOnce(null);
+      await mount(flow());
+      await settle(450);
+      await pick('slip.png');
+      expect(container.textContent).not.toContain('What you sent before is still here');
+      await click(byText('Can’t add a file right now?'));
+      expect(files.saveIntakeCard).toHaveBeenCalledWith(T, 'proof', { files: [], skipped: true });
+   });
+   it('"no history" at the statement step keeps a history already on the card', async () => {
+      const gcash = { files: [{ path: `${T}/intake-gcash-0.png`, name: 'h.png', mime: 'image/png', size: 1 }] };
+      step.result = { status: 'no_statement', statementId: 's', paths: [], intakeRead: null };
+      await mount(flow({}, { ...UP_TO_PROOF, gcash } as unknown as IntakeAnswers));
+      await settle();
+      await click(container.querySelector('[data-testid=stub-statement]') as HTMLElement);
+      expect(files.saveIntakeCard).toHaveBeenCalledWith(T, 'gcash', gcash);
+      expect(files.saveIntakeCard).not.toHaveBeenCalledWith(T, 'gcash', { files: [], skipped: true });
+   });
+});

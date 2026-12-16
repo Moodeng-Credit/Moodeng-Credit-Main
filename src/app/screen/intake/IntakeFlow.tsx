@@ -227,6 +227,9 @@ type Asking = {
    pics?: IntakePicture[];
 };
 
+/** The card's answer when it holds files already sent, else null: a skip never takes those away (the server keeps them too). */
+const withFiles = (v: unknown): UploadValue | null => ((v as UploadValue | null | undefined)?.files?.length ? (v as UploadValue) : null);
+
 export default function IntakeFlow({
    token,
    boot,
@@ -385,8 +388,10 @@ export default function IntakeFlow({
          dispatch({ type: 'resume', answers: nextAnswers, reads: rr(latest.current.reads) });
          return;
       }
-      const value: UploadValue = r.paths.length ? { files: r.paths.slice(0, 6).map(asUploadFile) } : { files: [], skipped: true };
-      const read = (r.intakeRead as IntakeRead | null) ?? (r.paths.length ? null : STATEMENT_NONE_READ);
+      // No history now, but one is already on the card: it stays (a skip never takes away files).
+      const kept = r.paths.length ? null : withFiles(latest.current.answers.gcash);
+      const value: UploadValue = r.paths.length ? { files: r.paths.slice(0, 6).map(asUploadFile) } : (kept ?? { files: [], skipped: true });
+      const read = (r.intakeRead as IntakeRead | null) ?? (r.paths.length || kept ? null : STATEMENT_NONE_READ);
       const nextAnswers: IntakeAnswers = { ...latest.current.answers, gcash: value };
       const nextReads: IntakeReads = read ? { ...latest.current.reads, gcash: read } : latest.current.reads;
       setAnswers(nextAnswers);
@@ -1169,7 +1174,7 @@ export default function IntakeFlow({
                // HOOK proof required: the proof card has no skip; its link opens the send page (checked there).
                strict && current === 'proof' && !hasProof
                   ? (setProofMisses((n) => n + 1), setMeterEvent('skip'), setProofOther(true))
-                  : commit(current, { files: [], skipped: true }, false)
+                  : commit(current, withFiles(answers[current]) ?? { files: [], skipped: true }, false)
             }
             skipLabel={strict && current === 'proof' && !hasProof ? PROOF_OTHER[lang] : undefined}
             uploadNote={strict && current === 'proof' ? PROOF_NOTE[lang] : undefined}

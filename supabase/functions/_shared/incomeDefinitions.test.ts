@@ -263,7 +263,7 @@ Deno.test('intake card read: the setting rides the existing settings query; off 
       const svc = {
          from: (t: string) => {
             tables.push(t);
-            if (t === 'pre_screenings') return chain({ data: { id: '20000000-0000-4000-8000-000000000009', intake_flow: true, name: null }, error: null });
+            if (t === 'pre_screenings') return chain({ data: { id: '20000000-0000-4000-8000-000000000009', status: 'open', intake_flow: true, name: null }, error: null });
             if (t === 'telegram_bot_settings') return chain({ data: rows, error: null });
             throw new Error(`unexpected table ${t}`);
          },

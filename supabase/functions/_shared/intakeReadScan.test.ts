@@ -55,7 +55,7 @@ const fakeSvc = (setting: string | null, names: { kyc?: string | null; typed?: s
    const svc = {
       from: (table: string) => {
          tables.push(table);
-         if (table === 'pre_screenings') return chain({ data: { id: PS_ID, intake_flow: true, name: names.typed ?? null }, error: null });
+         if (table === 'pre_screenings') return chain({ data: { id: PS_ID, status: 'open', intake_flow: true, name: names.typed ?? null }, error: null });
          if (table === 'telegram_bot_settings') return chain({ data: setting === null ? [] : [{ key: 'document_scans', value: setting }], error: null });
          if (table === 'kyc_identities') return chain({ data: names.kyc ? { full_name: names.kyc } : null, error: null });
          throw new Error(`unexpected table ${table}`);
