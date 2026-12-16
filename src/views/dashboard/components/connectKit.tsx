@@ -4,6 +4,8 @@ import { Check, Lock } from 'lucide-react';
 
 import { useReplayClass } from '@/components/motion/TapDelight';
 
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+import type { LocaleCode } from '@/i18n/translations';
 import { playSuccess } from '@/lib/uiSounds';
 
 // Visual kit for the Connect → Approve → Apply screens, taken from the Milestone_9.23 Figma
@@ -80,15 +82,21 @@ export function ConnectHero({
 // upcoming = grey. All CSS (connect-trail-* in globals.css), off for reduced motion.
 const TRAIL_START_S = 0.15;
 const TRAIL_STEP_S = 0.42;
+// Step names that stay in short English, like the names around them. The page translation is written for sentences:
+// in Taglish "Answer" is "Sagutin ang" ("Answer 5 quick questions"), wrong and too wide for a step.
+const KEEP_ENGLISH: Partial<Record<LocaleCode, string[]>> = { fil: ['Answer', 'Done'] };
 
 export function StepTrail({ steps, current }: { steps: string[]; current: number }) {
+   const locale = useOptionalLocalization()?.locale ?? 'en';
+   // Seven steps on the smallest phones (under 360 px): smaller names and a slightly wider bar, so they never touch.
+   const many = steps.length > 5;
    const at = (index: number) => `${(TRAIL_START_S + index * TRAIL_STEP_S).toFixed(2)}s`;
    return (
       <ol
          aria-label={
             current >= steps.length ? `All ${steps.length} steps done` : `Step ${current + 1} of ${steps.length}: ${steps[current]}`
          }
-         className="flex w-full items-start justify-between"
+         className={`flex w-full items-start justify-between ${many ? 'max-[359px]:-mx-2 max-[359px]:w-[calc(100%+16px)]' : ''}`}
       >
          {steps.map((label, index) => {
             const done = index < current;
@@ -130,8 +138,11 @@ export function StepTrail({ steps, current }: { steps: string[]; current: number
                         index + 1
                      )}
                   </span>
+                  {/* As wide as its own step: a long name (other languages) goes on two lines, never over the next one. */}
                   <span
-                     className={`truncate text-[11px] font-semibold leading-[14px] ${now ? 'text-[#6b55f7] dark:text-[#b4a6ff]' : done ? 'text-[#594d65] dark:text-[#d9cfe8]' : 'text-[#b3a9bf] dark:text-[#6f6280]'}`}
+                     key={locale} // a new language starts from the English name again
+                     className={`w-full text-balance px-px text-center font-semibold leading-[14px] ${many ? 'text-[11px] max-[359px]:text-[10px] max-[359px]:tracking-tight' : 'text-[11px]'} ${now ? 'text-[#6b55f7] dark:text-[#b4a6ff]' : done ? 'text-[#594d65] dark:text-[#d9cfe8]' : 'text-[#b3a9bf] dark:text-[#6f6280]'}`}
+                     data-i18n-skip={KEEP_ENGLISH[locale]?.includes(label) ? '' : undefined}
                   >
                      {label}
                   </span>
