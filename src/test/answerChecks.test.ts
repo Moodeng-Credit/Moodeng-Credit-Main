@@ -798,7 +798,7 @@ describe("on Emma's list", () => {
       );
       expect(html).toContain('data-mark="seen" data-testid="emma-check"');
       expect(html).toContain('Rent ₱3,500 · Seen in history: ₱3,500 out on 2 Nov');
-      expect(html).toMatch(/text-\[#8c7fa3\]" data-mark="said"/);
+      expect(html).toMatch(/text-\[#a89bb8\]" data-mark="said"/);
       expect(html).not.toContain('Lito');
       const low = buildEmmaChecklist(
          input({ docs: [history()], now: NOW }, { ...answers, side: { has: 'yes', from: ['ride'], amount: 20000 } })
@@ -810,6 +810,6 @@ describe("on Emma's list", () => {
             checklist: JSON.parse(JSON.stringify(low).replaceAll('"mark":"said"', '"mark":"not_seen"')) as typeof low
          })
       );
-      expect(amber).toMatch(/text-amber-500" data-mark="not_seen"/);
+      expect(amber).toMatch(/text-amber-300" data-mark="not_seen"/);
    });
 });
