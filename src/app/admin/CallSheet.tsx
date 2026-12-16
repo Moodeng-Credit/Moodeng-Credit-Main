@@ -41,6 +41,7 @@ import { AMBITION_LABEL, JOB_TIME_LABEL } from '@/app/admin/scorecard/scorecardM
 import SocialHandlesLine from '@/app/admin/SocialHandlesLine';
 import TruthFunnel from '@/app/admin/TruthFunnel';
 import FilesSection from '@/app/admin/user/files/FilesSection';
+import { CARD } from '@/app/admin/user/pageParts';
 import VideoAnswersBlock from '@/app/admin/VideoAnswersBlock';
 import { JOB_START_BANDS, type JobStartBand } from '@/lib/evidence/claims';
 
@@ -530,7 +531,9 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
    }, [row.userId, row.callStartsAt]);
 
    useEffect(() => {
-      const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !askingProof && !followingUp && onClose();
+      // Esc closes what is on top first: with one of their files open, it closes the file, never the sheet under it.
+      const onKey = (e: KeyboardEvent) =>
+         e.key === 'Escape' && !askingProof && !followingUp && !document.querySelector('dialog[open]') && onClose();
       window.addEventListener('keydown', onKey);
       return () => window.removeEventListener('keydown', onKey);
    }, [onClose, askingProof, followingUp]);
@@ -810,8 +813,6 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                   aria-label="About them"
                   className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-92px)] lg:overflow-y-auto lg:pr-1"
                >
-                  {/* What they sent since the call (asked-for proof + proof of income). Hidden when there is nothing. */}
-                  <CallSentBack callStartsAt={row.callStartsAt} userId={row.userId} />
                   <CallBriefCard light userId={row.userId} />
                   {/* Papers, pay landing, paydays, bills, gambling and what is left. Shares its reads with the funnel. */}
                   <BorrowerScorecard
@@ -819,7 +820,9 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                      jobTimeOverride={profile ? (answers.jobTime ?? null) : undefined}
                      userId={row.userId}
                   />
-                  <div className="rounded-2xl border border-[#e7e1f4] bg-white p-5">
+                  {/* What they sent since the call (asked-for proof + proof of income). Hidden when there is nothing. */}
+                  <CallSentBack callStartsAt={row.callStartsAt} userId={row.userId} />
+                  <div className={CARD}>
                      <FilesSection narrow userId={row.userId} />
                   </div>
                   {hasFace ? (
