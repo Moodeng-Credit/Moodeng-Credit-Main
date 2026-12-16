@@ -242,6 +242,7 @@ describe('rent, bills and debts come off the net pay (Emma 2026-12-15)', () => {
          rentPhp: 0,
          rentShared: false,
          billsPhp: 0,
+         billsWithNet: true,
          debtsPhp: null
       });
       expect(homeCostsOf(null)).toEqual({ rentPhp: null, rentShared: false, billsPhp: null, debtsPhp: null });

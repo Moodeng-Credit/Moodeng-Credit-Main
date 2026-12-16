@@ -1,6 +1,6 @@
 import type { BillPhoto } from '@/app/admin/scorecard/billPhoto';
 import type { ChecklistItem, EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
-import { householdMoney } from '@/app/admin/scorecard/householdBudget';
+import { billsWords, householdMoney } from '@/app/admin/scorecard/householdBudget';
 import { HEAVY_SHARE, HISTORY_ENOUGH_DAYS, type IncomePicture, moneyText } from '@/app/admin/scorecard/incomePicture';
 import { payRoutePartsOf } from '@/app/admin/scorecard/payRouteView';
 import { band, type CellKey, GAMBLING_UNREAD, type Scorecard, type ScoreCell } from '@/app/admin/scorecard/scorecardModel';
@@ -268,7 +268,8 @@ export function billPhotoText(b: BillPhoto): string {
    const facts = [
       b.amountPhp == null ? 'no amount read' : b.amountPhp === 0 ? 'shows ₱0 to pay' : householdMoney(b.amountPhp),
       dayMonth(b.dueDate) ? `due ${dayMonth(b.dueDate)}` : null,
-      b.monthsLate ? `${plural(b.monthsLate, 'month')} overdue, so not one month’s cost` : null
+      b.monthsLate ? `${plural(b.monthsLate, 'month')} overdue, so not one month’s cost` : null,
+      b.oldRead ? `sent ${dayMonth(b.oldRead)}, too old to count` : null
    ];
    return `${name}: ${join(facts, ', ')}`;
 }
@@ -285,8 +286,10 @@ function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistI
             : null,
          c?.billsPhp != null
             ? c.billsPhp > 0
-               ? `${householdMoney(c.billsPhp)} water and electricity`
-               : 'no water or electricity to pay'
+               ? `${householdMoney(c.billsPhp)} ${billsWords(c)}`
+               : c.billsWithNet
+                 ? 'no bills to pay'
+                 : 'no water or electricity to pay'
             : null
       ],
       ', '
@@ -301,11 +304,18 @@ function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistI
    // A paper this loan needs and does not have comes first; the two figures are still said next to it.
    if (over && paper?.status !== 'missing') return row('bills', LABEL.bills, 'ask', over, { more });
    if (paper?.status === 'ok') return row('bills', LABEL.bills, 'covered', join(['The bill is on file', saidLine], '. '), { more });
-   if (paper?.status === 'missing')
-      return row('bills', LABEL.bills, 'missing', join(['The loan is for a bill, and the bill is not on file', over ?? saidLine], '. '), {
-         more
+   if (paper?.status === 'missing') {
+      // The bill in hand is another one, or too old: never read as the one that is missing.
+      const other = photos ? `Not the paper this loan needs: ${photos}` : undefined;
+      const which = /hospital/i.test(paper.label)
+         ? 'The prescription or hospital bill is not on file'
+         : 'The bill this loan is for is not on file';
+      return row('bills', LABEL.bills, 'missing', join([which, over ?? saidLine], '. '), {
+         more: join([other, seen ?? notSeen], '. ') || undefined
       });
-   if (paper?.status === 'unknown' && !said && /^Sent/.test(paper.text)) return unjudged('bills', LABEL.bills, paper, photos);
+   }
+   if (paper?.status === 'unknown' && !said && /^Sent/.test(paper.text))
+      return unjudged('bills', LABEL.bills, paper, photos && `The one before it: ${photos}`);
    if (said && seen) return row('bills', LABEL.bills, 'partly', saidLine as string, { word: 'Seen paid', more });
    if (said) return row('bills', LABEL.bills, 'partly', saidLine as string, { word: photos ? WORD.partly : 'Said only', more });
    return row('bills', LABEL.bills, 'not_asked', 'What they pay for rent, water and electricity', { more });

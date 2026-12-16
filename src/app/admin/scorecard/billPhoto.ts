@@ -30,6 +30,8 @@ export type BillPhoto = {
    /** The amount is one month's cost: an amount, nothing overdue, a fresh read, and a kind we know. */
    monthly: boolean;
    from: 'sent' | 'sign_up';
+   /** Set when it was read longer ago than a bill counts for: the day it was read. */
+   oldRead?: string | null;
 };
 
 const obj = (v: unknown): Record<string, unknown> | null =>
@@ -41,18 +43,19 @@ const day = (v: unknown): string | null => (typeof v === 'string' && /^\d{4}-\d{
 // The loan form's "bill" can be for school, rent or a loan too, so a name counts only when it is a utility's own name.
 // Not sure = 'other': shown, never added up.
 const NOT_A_UTILITY =
-   /school|academ|colleg|universit|learning|montessori|christian|church|apartment|apts?\b|residen|rental|condo|dorm|boarding|hotel|resort|\binn\b|hospital|clinic|medical|pharma|insurance|assurance|savings|loan|lending|credit|financ|\bbank|padala|remit|pawn|\bmart\b|[a-rt-z]mart\b|store|\bshop|mall\b|mac center|appliance|hardware|electronics|suppl(?:y|ies) store|refilling|station|fitness|gym\b|travel|\blife\b|trading|\bauto\b|cent(?:er|re)\b/i;
+   /school|academ|colleg|universit|learning|montessori|christian|church|apartment|apts?\b|residen|rental|condo|dorm|boarding|hotel|resort|\binn\b|hospital|clinic|medical|pharma|insurance|assurance|savings|loan|lending|credit|financ|\bbank|padala|remit|pawn|\bmart\b|[a-rt-z]mart\b|store|\bshop|mall\b|mac center|appliance|hardware|electronics|suppl(?:y|ies) store|refilling|station|fitness|gym\b|travel|\blife\b|trading|multi-?\s?purpose|employees|realty|bikes?\b|motors?\b|contractor|\bauto\b|cent(?:er|re)\b/i;
 const INTERNET =
-   /\b(converge|pldt|cignal|dito tele\w*|globe (?:telecom\w*|at home|postpaid|broadband|g?fib\w*|home)|smart (?:communications?|postpaid|bro|telecom\w*)|sky ?(?:cable|broadband|fib(?:er|re)|internet)|telecom\w*|telephone|broadband|internet|cable ?(?:tv|vision|television))\b|^\s*(?:globe|smart|dito|sky|gomo)\s*$/i;
+   /\b(converge|pldt|cignal|streamtech|starlink|bayantel|eastern communications|royal cable|dito tele\w*|globe (?:telecom\w*|at home|postpaid|broadband|g?fib\w*|home)|smart (?:communications?|postpaid|bro|telecom\w*)|sky ?(?:cable|broadband|fib(?:er|re)|internet)|telecom\w*|telephone|broadband|internet|cable ?(?:tv|vision|television))\b|^\s*(?:globe|smart|dito|sky|gomo)\s*$/i;
 const WATER =
-   /\b(maynilad|mcwd|manila water|prime ?water|(?:laguna|clark|subic|boracay|cebu|davao|iloilo) ?water|water ?works|water (?:district|services?|utilit\w+|system|concession\w*|company|corp\w*|co))\b/i;
+   /\b(maynilad|mcwd|baciwa|manila water|prime ?water|(?:laguna|clark|subic|boracay|cebu|davao|iloilo) ?water|water ?works|water (?:district|utilit\w+|system|concession\w*|company|corp\w*|co))\b/i;
 // Electric cooperatives print a short name. Most end in -elco (PELCO, ISELCO, CAGELCO); the rest are listed.
 const ELECTRICITY =
-   /\b(electric|electricity|meralco|enerzone|decorp|[a-z]+elco|batelec|moelci|inec|(?:light|electric) (?:and|&) power|power (?:and|&) light|(?:davao|cotabato|bohol) light|cepalco|sfelapco|lueco|more power|veco|moresco|cebeco|casureco|canoreco|soreco|aleco|ileco|ceneco|noceco|noneco|negreco|vresco|noreco|boheco|bileco|leyeco|soleco|ormeco|omeco|paleco|fleco|iseco|anteco|neeco|presco|beneco|abreco|mopreco|socoteco|dasureco|daneco|doreco|aneco|surneco|surseco|fibeco|buseco|laneco|zaneco|zamsureco)\b/i;
+   /\b(electric|electricity|meralco|enerzone|decorp|[a-z]+elco|batelec|moelci|inec|(?:light|electric) (?:and|&) power|power (?:and|&) light|(?:davao|cotabato|bohol) light|cepalco|sfelapco|lueco|more power|veco|moresco|cebeco|casureco|canoreco|soreco|aleco|ileco|ceneco|noceco|noneco|negreco|vresco|noreco|boheco|bileco|leyeco|soleco|ormeco|omeco|paleco|zameco|lasureco|suleco|nordeco|apec|albay power|negros power|fleco|iseco|anteco|neeco|presco|beneco|abreco|mopreco|socoteco|dasureco|daneco|doreco|aneco|surneco|surseco|fibeco|buseco|laneco|zaneco|zamsureco)\b/i;
 
 /** Which bill it is, from the company printed on it. Pure. */
 export function billKindOf(biller: string | null | undefined): BillKind {
-   const b = biller ?? '';
+   // "Meralco Business Center", "Meralco Residential": the company's own words, not a shop or a home
+   const b = (biller ?? '').replace(/\b(?:business cent(?:er|re)|residential)\b/gi, ' ').trim();
    if (NOT_A_UTILITY.test(b)) return 'other';
    if (INTERNET.test(b)) return 'internet';
    if (WATER.test(b)) return 'water';
@@ -76,7 +79,8 @@ function photoOf(v: Record<string, unknown>, kind: BillKind, from: BillPhoto['fr
       dueDate: day(v.due_date),
       monthsLate,
       monthly: KNOWN.has(kind) && amountPhp != null && amountPhp > 0 && monthsLate === 0 && age != null && age <= BILL_FRESH_DAYS,
-      from
+      from,
+      ...(age != null && age > BILL_FRESH_DAYS ? { oldRead: readOn } : {})
    };
 }
 

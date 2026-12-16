@@ -38,18 +38,43 @@ export async function fetchPaperNotes(): Promise<Partial<Record<PaperId, string>
    }
 }
 
-/** Save the note next to one paper ('' takes it back). For the team to read; it never makes a paper done. Never throws. */
-export async function savePaperNote(id: PaperId, note: string): Promise<boolean> {
+/** The signed-in account, from this phone's own session. null = none, or it did not answer. */
+export async function sessionUserId(): Promise<string | null> {
+   try {
+      return (await getSupabaseBrowserClient().auth.getSession()).data.session?.user?.id ?? null;
+   } catch {
+      return null;
+   }
+}
+
+const NOTE_TRY_MS = 12_000;
+const NOTE_AGAIN_MS = 1500;
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * Save the note next to one paper ('' takes it back), for the account `who` that wrote it. For the team to read; it
+ * never makes a paper done. Two tries with a short wait between them (a note saved on the way out has nobody left to
+ * try again), each with a time limit. Never throws.
+ */
+export async function savePaperNote(id: PaperId, note: string, who: string | null): Promise<boolean> {
    const once = async () => {
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), NOTE_TRY_MS);
       try {
-         const { data, error } = await getSupabaseBrowserClient().rpc('save_paper_note' as never, { p_paper: id, p_note: note } as never);
+         if (who == null || (await sessionUserId()) !== who) return false;
+         const { data, error } = await getSupabaseBrowserClient()
+            .rpc('save_paper_note' as never, { p_paper: id, p_note: note } as never)
+            .abortSignal(stop.signal);
          return !error && Boolean(data && typeof data === 'object' && (data as { ok?: unknown }).ok === true);
       } catch {
          return false;
+      } finally {
+         clearTimeout(timer);
       }
    };
-   // Once more for a dropped connection: a note saved on the way out has nobody left to try again.
-   return (await once()) || once();
+   if (await once()) return true;
+   await pause(NOTE_AGAIN_MS);
+   return once();
 }
 
 export type PaperSendResult =

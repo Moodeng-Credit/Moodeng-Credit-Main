@@ -42,6 +42,9 @@ describe('billKindOf', () => {
          'MORE Power',
          'VECO',
          'CEPALCO',
+         'ZAMECO II',
+         'Negros Power',
+         'Meralco Business Center',
          'Bohol Light Company',
          'Angeles Electric Corporation'
       ];
@@ -87,6 +90,12 @@ describe('billKindOf', () => {
          'Jericho Dental',
          'Electric Fan Center',
          'Delco Auto',
+         'NWOW Electric Bikes',
+         'Toyo Electric Motors',
+         'Electric Works Contractor',
+         'Anteco Realty',
+         'PLDT Employees Multi-Purpose Cooperative',
+         'Crystal Clear Water Services',
          'Puregold Mart',
          'Eco Homes'
       ];
@@ -120,6 +129,35 @@ describe('the sum', () => {
          leftAfterBills: null,
          leftAfterNeeds: 15000 - 3000 - 3000 - 1800
       });
+   });
+   it('the sign-up answer has internet in it: that bill is never taken off a second time', () => {
+      const at = (amount: number, over: Record<string, unknown>) =>
+         buildHouseholdBudget({
+            user: {
+               ...said(null),
+               loan_checkin: {
+                  sign_up: { bills: { none: false, amount } },
+                  answers: { rent: { mode: 'pay', amount: 3000 }, debts: { has: 'no' } }
+               }
+            },
+            income: null,
+            goes: null,
+            bills: photos(over)
+         });
+      const net = { biller: 'Converge ICT Solutions Inc.', amount_due: 1500 };
+      expect(at(2500, net)).toMatchObject({
+         billsUsed: { php: 2500, photo: null },
+         internetPhp: null,
+         billOver: false,
+         leftAfterBills: 9500
+      });
+      expect(at(500, net)).toMatchObject({
+         billsUsed: { php: 1500, photo: 'internet' },
+         internetPhp: null,
+         billOver: true,
+         leftAfterBills: 10500
+      });
+      expect(at(500, {})).toMatchObject({ billsUsed: { php: 1800, photo: 'electricity' }, internetPhp: null, leftAfterBills: 10200 });
    });
    it('internet is a cost of its own, next to what they typed', () => {
       expect(sum(5000, { biller: 'Converge ICT Solutions Inc.', amount_due: 1082.04 })).toMatchObject({

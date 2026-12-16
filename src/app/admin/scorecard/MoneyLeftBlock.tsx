@@ -1,4 +1,10 @@
-import { type HouseholdBudget, householdMoney, householdText, NEEDS_PER_PERSON_PHP } from '@/app/admin/scorecard/householdBudget';
+import {
+   billsWords,
+   type HouseholdBudget,
+   householdMoney,
+   householdText,
+   NEEDS_PER_PERSON_PHP
+} from '@/app/admin/scorecard/householdBudget';
 
 // Opened under the evidence card's "Money left each month" row: the sum itself, one line for each amount, with where
 // that amount comes from (a payslip, their history, a bill
@@ -33,7 +39,7 @@ function linesOf(h: HouseholdBudget): Line[] {
    const lines: Line[] = [
       { key: 'pay', label: 'Pay after deductions', php: h.payMonth, from: PAY_FROM[h.payFrom ?? 'said'] },
       cost('rent', rentShared ? 'Rent, their share' : 'Rent', rentPhp),
-      cost('bills', 'Water and electricity', h.billsUsed.php, billsFrom),
+      cost('bills', billsWords(h.costs).replace(/^w/, 'W'), h.billsUsed.php, billsFrom),
       ...(h.internetPhp != null ? [cost('internet', 'Internet or phone', h.internetPhp, 'bill photo')] : []),
       cost('debts', 'Debts', debtsPhp)
    ];

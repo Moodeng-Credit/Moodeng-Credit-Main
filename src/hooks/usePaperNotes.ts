@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { fetchPaperNotes, savePaperNote } from '@/lib/papersApi';
+import { dropUnsent, notesSettled, pendingNote, queueNote, unsentNotes } from '@/lib/paperNotesQueue';
+import { fetchPaperNotes } from '@/lib/papersApi';
 import { PAPER_IDS, type PaperId } from '@/lib/papersStep';
 
 /** The note next to a paper: what is saved, and what is being typed (null = the box is closed). */
@@ -14,8 +15,7 @@ type Words = Partial<Record<PaperId, NoteState>>;
 /**
  * The notes next to the papers (PapersStep). What they type is never lost quietly: it is saved by "Save", and also when
  * the box loses the keyboard, when the page is hidden (picking a photo can reload it) and when the step closes in any
- * way. Saves of one paper go one after the other, so an older text can never land on a newer one. None of it holds the
- * request back.
+ * way. The saving itself is in paperNotesQueue.ts. None of it holds the request back.
  */
 export function usePaperNotes(preview: boolean, onSaved: (id: PaperId, removed: boolean) => void) {
    const told = useRef(onSaved);
@@ -25,7 +25,6 @@ export function usePaperNotes(preview: boolean, onSaved: (id: PaperId, removed: 
    const [ready, setReady] = useState(preview);
    const now = useRef<Words>({});
    const alive = useRef(true);
-   const sending = useRef<Partial<Record<PaperId, { text: string; done: Promise<boolean> }>>>({});
 
    const put = useCallback((id: PaperId, change: (n: NoteState) => NoteState) => {
       now.current = { ...now.current, [id]: change(now.current[id] ?? NO_NOTE) };
@@ -33,21 +32,14 @@ export function usePaperNotes(preview: boolean, onSaved: (id: PaperId, removed: 
    }, []);
 
    const send = useCallback(
-      (id: PaperId, text: string): Promise<boolean> => {
-         const before = sending.current[id];
-         if (before?.text === text) return before.done;
-         const done: Promise<boolean> = (before?.done ?? Promise.resolve(true))
-            .then(() => preview || savePaperNote(id, text))
-            .then((ok) => {
-               if (sending.current[id]?.done === done) delete sending.current[id];
-               if (ok) {
-                  told.current(id, !text);
-                  put(id, (n) => ({ ...n, saved: text }));
-               }
-               return ok;
-            });
-         sending.current[id] = { text, done };
-         return done;
+      async (id: PaperId, text: string): Promise<boolean> => {
+         const fresh = pendingNote(id) !== text;
+         const ok = preview || (await queueNote(id, text));
+         if (ok) {
+            if (fresh) told.current(id, !text);
+            put(id, (n) => ({ ...n, saved: text }));
+         }
+         return ok;
       },
       [preview, put]
    );
@@ -58,7 +50,7 @@ export function usePaperNotes(preview: boolean, onSaved: (id: PaperId, removed: 
          const n = now.current[id];
          if (!n || n.draft === null) return;
          const text = n.draft.trim();
-         if (text === (sending.current[id]?.text ?? n.saved)) return;
+         if (text === (pendingNote(id) ?? n.saved)) return;
          void send(id, text).then((ok) => put(id, (x) => ({ ...x, failed: !ok && x.draft !== null })));
       },
       [put, send]
@@ -72,7 +64,9 @@ export function usePaperNotes(preview: boolean, onSaved: (id: PaperId, removed: 
          if (!n || n.draft === null || n.busy) return;
          const text = n.draft.trim();
          put(id, (x) => ({ ...x, busy: true, failed: false }));
-         const ok = text === n.saved && !sending.current[id] ? true : await send(id, text);
+         let ok = text === n.saved && pendingNote(id) === undefined ? true : await send(id, text);
+         // Changed and changed back while it saved: other words are on their way, so these go once more, last.
+         while (ok && (now.current[id]?.draft ?? '').trim() === text && (pendingNote(id) ?? text) !== text) ok = await send(id, text);
          put(id, (x) => {
             if (!ok) return { ...x, busy: false, failed: true };
             return (x.draft ?? '').trim() === text ? { saved: text, draft: null } : { ...x, busy: false };
@@ -81,23 +75,35 @@ export function usePaperNotes(preview: boolean, onSaved: (id: PaperId, removed: 
       [put, send]
    );
 
-   const type = useCallback((id: PaperId, draft: string) => put(id, (n) => ({ ...n, draft, failed: false })), [put]);
+   const type = useCallback(
+      (id: PaperId, draft: string) => {
+         dropUnsent(id);
+         put(id, (n) => ({ ...n, draft, failed: false }));
+      },
+      [put]
+   );
 
    // What they wrote here earlier today, after a reload or "Change my request".
    useEffect(() => {
       if (preview) return undefined;
       let here = true;
       const timer = window.setTimeout(() => here && setReady(true), READY_MS);
-      void fetchPaperNotes().then((saved) => {
+      const load = async () => {
+         // A save still on its way from before goes first, so what comes back is the newest.
+         await notesSettled();
+         const [saved, unsent] = [await fetchPaperNotes(), await unsentNotes()];
          if (!here) return;
          for (const id of Object.keys(saved) as PaperId[])
             put(id, (n) => {
                // Saved here meanwhile: that is the newer one. Typed but not saved: what they type stays.
-               if (n.saved || sending.current[id]) return n;
+               if (n.saved || pendingNote(id) !== undefined) return n;
                return { ...n, saved: saved[id] ?? '', draft: n.draft === '' ? (saved[id] ?? '') : n.draft };
             });
+         // Could not be saved when they left: back in its box, saying so.
+         for (const [id, text] of unsent) put(id, (n) => (n.draft === null ? { ...n, draft: text, failed: true } : n));
          setReady(true);
-      });
+      };
+      void load();
       return () => {
          here = false;
          window.clearTimeout(timer);

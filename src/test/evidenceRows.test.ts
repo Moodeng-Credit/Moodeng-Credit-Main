@@ -264,8 +264,17 @@ describe('rent and bills', () => {
    it('a missing paper is never hidden by the two figures that do not agree', () => {
       const r = view({ user: person({ none: false, amount: 1000 }), papers: [paper('bill', 'missing')], bills: [photo()] }).row('bills');
       expect(r).toMatchObject({ state: 'missing', word: 'Missing' });
-      expect(r.fact).toContain('the bill is not on file');
-      expect(r.fact).toContain('the electricity bill alone is more');
+      expect(r.fact).toBe(
+         'The bill this loan is for is not on file. Says ₱3,000 rent, ₱1,000 water and electricity, but the electricity bill alone is more'
+      );
+      expect(r.more).toBe('Not the paper this loan needs: Electricity bill (Sample Electric): ₱2,450, due 22 Dec');
+      const medical = { ...paper('bill', 'missing'), label: 'The prescription or hospital bill' };
+      expect(view({ user: {}, papers: [medical], bills: [photo()] }).row('bills').fact).toBe(
+         'The prescription or hospital bill is not on file'
+      );
+      expect(view({ user: {}, bills: [photo({ oldRead: '2026-09-07', monthly: false })] }).row('bills').more).toContain(
+         'sent 7 Sep, too old to count'
+      );
    });
    it('the amount shows with no pay and no family on file, and while a new send waits', () => {
       const more = 'Electricity bill (Sample Electric): ₱2,450, due 22 Dec';
@@ -275,7 +284,7 @@ describe('rent and bills', () => {
       });
       expect(
          JSON.stringify(view({ user: {}, papers: [paper('bill', 'unknown', 'Sent, waiting')], bills: [photo()] }).row('bills'))
-      ).toContain('₱2,450');
+      ).toContain('The one before it: Electricity bill (Sample Electric): ₱2,450');
    });
    it('a bill that cannot count is still shown, and changes no state', () => {
       const r = view({ user: person({ none: false, amount: 100 }), bills: [photo({ kind: 'other', biller: null, monthly: false })] }).row(

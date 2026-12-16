@@ -58,6 +58,8 @@ export type HomeCosts = {
    billsPhp: number | null;
    /** Debts paid each month, not counting loans taken from pay (those are already off the net pay). */
    debtsPhp: number | null;
+   /** The bills amount is the sign-up answer, which asked for internet and phone too (the later question does not). */
+   billsWithNet?: boolean;
 };
 
 const objOf = (v: unknown): Record<string, unknown> | null =>
@@ -77,6 +79,7 @@ export function homeCostsOf(raw: unknown): HomeCosts {
       rentPhp: rent?.mode === 'none' ? 0 : rent?.mode === 'pay' || rent?.mode === 'share' ? pesosOf(rent.amount) : null,
       rentShared: rent?.mode === 'share',
       billsPhp: bills?.none === true ? 0 : bills?.none === false ? pesosOf(bills.amount) : null,
+      ...(bills && !objOf(answers.bills) ? { billsWithNet: true } : {}),
       debtsPhp: debts?.has === 'no' ? 0 : debts?.has === 'yes' ? pesosOf(debts.monthly) : null
    };
 }
@@ -187,11 +190,14 @@ const notAskedText = (c: HomeCosts, oneBill = false): string | null => {
    return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}`;
 };
 
+/** What the bills amount they typed is for. Pure. */
+export const billsWords = (c: HomeCosts): string => (c.billsWithNet ? 'water, electricity and internet' : 'water and electricity');
+
 /** Each known amount taken off, in words: "₱3,000 rent, ₱1,200 water and electricity, ₱1,500 debts". Pure. */
 export function costsTakenText(c: HomeCosts, internetPhp: number | null = null, only: BillKind | null = null): string | null {
    const parts = [
       c.rentPhp ? `${peso(c.rentPhp)} rent${c.rentShared ? ' (their share)' : ''}` : null,
-      c.billsPhp ? `${peso(c.billsPhp)} ${only ?? 'water and electricity'}` : null,
+      c.billsPhp ? `${peso(c.billsPhp)} ${only ?? billsWords(c)}` : null,
       internetPhp ? `${peso(internetPhp)} internet` : null,
       c.debtsPhp ? `${peso(c.debtsPhp)} debts` : null
    ].filter(Boolean);
@@ -232,10 +238,14 @@ export function buildHouseholdBudget(input: {
    const sendsPhp = pay ? pay.remit + pay.paluwagan : 0;
    const costs = homeCostsOf(input.user?.loan_checkin);
    const month = billMonthOf(input.bills ?? []);
-   // The photo is one bill; what they typed is for water and electricity together. So the higher of the two.
-   const photoWins = month.utilityPhp != null && month.utilityPhp > (costs.billsPhp ?? 0);
-   const billsUsed = { php: photoWins ? month.utilityPhp : costs.billsPhp, photo: photoWins ? month.utility : null };
-   const internetPhp = month.internetPhp;
+   // The photo is one bill; what they typed is for water and electricity together. So the higher of the two. The sign-up
+   // answer has internet and phone in it already: that bill is then one of the same amount, never taken off again.
+   const inSame = costs.billsWithNet === true && costs.billsPhp != null && month.utilityPhp == null;
+   const photoPhp = inSame ? month.internetPhp : month.utilityPhp;
+   const photoKind: BillKind | null = inSame ? (month.internetPhp == null ? null : 'internet') : month.utility;
+   const photoWins = photoPhp != null && photoPhp > (costs.billsPhp ?? 0);
+   const billsUsed = { php: photoWins ? photoPhp : costs.billsPhp, photo: photoWins ? photoKind : null };
+   const internetPhp = costs.billsWithNet === true && costs.billsPhp != null ? null : month.internetPhp;
    const knownCosts = (costs.rentPhp ?? 0) + (billsUsed.php ?? 0) + (internetPhp ?? 0) + (costs.debtsPhp ?? 0);
    // One bill in hand is not all of them: what is still to ask is the rest.
    const notAsked = notAskedText(costs, photoWins);
@@ -257,7 +267,7 @@ export function buildHouseholdBudget(input: {
          ].filter(Boolean);
          flag = {
             sparePhp: leftAfterNeeds,
-            text: `Nobody else lives on this money, yet all of it goes out: ${peso(payMonth)} pay after deductions, ${peso(outMonth)} out in a month. ${costsSentence({ ...costs, billsPhp: billsUsed.php }, notAsked, internetPhp, photoWins && costs.billsPhp == null ? month.utility : null)}About ${peso(leftAfterNeeds)} is more than one person’s basics. Ask where it goes: gambling, a debt we don’t know about, or people they support.`,
+            text: `Nobody else lives on this money, yet all of it goes out: ${peso(payMonth)} pay after deductions, ${peso(outMonth)} out in a month. ${costsSentence({ ...costs, billsPhp: billsUsed.php }, notAsked, internetPhp, photoWins && costs.billsPhp == null ? photoKind : null)}About ${peso(leftAfterNeeds)} is more than one person’s basics. Ask where it goes: gambling, a debt we don’t know about, or people they support.`,
             known: known.length ? known.join(', ') : null
          };
       }
@@ -277,7 +287,7 @@ export function buildHouseholdBudget(input: {
       costs,
       billsUsed,
       internetPhp,
-      billOver: billOverSaid(month.utilityPhp, costs.billsPhp),
+      billOver: billOverSaid(photoPhp, costs.billsPhp),
       notAsked,
       leftAfterBills,
       leftAfterNeeds,

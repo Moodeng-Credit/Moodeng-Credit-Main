@@ -5,11 +5,13 @@ import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { resetNotesQueue } from '@/lib/paperNotesQueue';
 import type { MyPapers } from '@/lib/papersStep';
 import PapersStep from '@/views/dashboard/components/PapersStep';
 
 type Answer = (ok: boolean) => void;
 const api = vi.hoisted(() => ({
+   who: 'ana' as string | null,
    saves: [] as Array<{ id: string; note: string; answer: (ok: boolean) => void }>,
    notes: null as null | ((v: Record<string, string>) => void)
 }));
@@ -17,6 +19,7 @@ vi.mock('@/lib/papersApi', () => ({
    fetchMyPapers: async () => null,
    sayPaidInCash: async () => true,
    sendPaper: async () => ({ ok: true }),
+   sessionUserId: async () => api.who,
    fetchPaperNotes: () => new Promise((r) => (api.notes = r)),
    savePaperNote: (id: string, note: string) => new Promise<boolean>((answer) => api.saves.push({ id, note, answer: answer as Answer }))
 }));
@@ -53,6 +56,8 @@ const notesIn = async (v: Record<string, string> = {}) => {
 const open = async () => tap($('[data-testid="paper-add-note-papers_payslips"]') as HTMLElement);
 
 beforeEach(async () => {
+   resetNotesQueue();
+   api.who = 'ana';
    api.saves = [];
    api.notes = null;
    onSend.mockClear();
@@ -170,6 +175,65 @@ describe('the note next to a paper', () => {
       expect(api.saves).toMatchObject([{ note: '' }]);
       await answer(0);
       expect($('[data-testid="paper-add-note-papers_payslips"]')).not.toBeNull();
+   });
+
+   const reopen = async () => {
+      await act(async () => root.render(null));
+      await act(async () =>
+         root.render(h(PapersStep, { language: 'en', reason: 'food', amount: 15, repay: 16.5, initial, onSend, onBack: vi.fn() }))
+      );
+      await flush();
+   };
+   it('closed and opened again while a save hangs: the newer words still go last', async () => {
+      await notesIn();
+      await open();
+      await type('Old');
+      api.notes = null;
+      await reopen();
+      expect(api.saves.map((x) => x.note)).toEqual(['Old']);
+      // the saved notes are asked for only once that save is done
+      expect(api.notes).toBeNull();
+      await answer(0);
+      await notesIn({ papers_payslips: 'Old' });
+      await tap(button('Change'));
+      await type('New');
+      await tap(button('Save'));
+      await flush();
+      expect(api.saves.map((x) => x.note)).toEqual(['Old', 'New']);
+   });
+   it('could not be saved after they left: back in its box when they return, and only for the same account', async () => {
+      await notesIn();
+      await open();
+      await type('My pay was late');
+      await reopen();
+      await answer(0, false);
+      await notesIn();
+      expect(box().value).toBe('My pay was late');
+      expect(host.textContent).toContain('That didn’t send');
+      await act(async () => root.render(null));
+      await answer(1, false);
+      api.who = 'ben';
+      await reopen();
+      await notesIn();
+      expect(box()).toBeNull();
+      expect(host.textContent).not.toContain('My pay was late');
+   });
+   it('changed and changed back during one slow save: what is on the screen is what is saved', async () => {
+      await notesIn();
+      await open();
+      await type('A');
+      await tap(button('Save'));
+      await type('B');
+      await act(async () => {
+         box().focus();
+         box().blur();
+      });
+      await type('A');
+      await answer(0);
+      await answer(1);
+      await answer(2);
+      expect(api.saves.map((x) => x.note)).toEqual(['A', 'B', 'A']);
+      expect(host.textContent).toContain('“A”');
    });
 
    it('never in a recording', async () => {
