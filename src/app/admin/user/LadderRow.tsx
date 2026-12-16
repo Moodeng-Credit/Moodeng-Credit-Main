@@ -263,7 +263,7 @@ const GROUP_IDS: LadderGroupId[] = ['g1', 'g2', 'g3', 'g4', 'g5'];
 const Detail = ({ label, children }: { label: string; children: ReactNode }) => (
    <div className="mt-1 flex gap-3 text-xs">
       <span className="w-36 shrink-0 text-[#a89bb8]">{label}</span>
-      <span className="min-w-0 flex-1 break-words text-[#d9c9f5]">{children}</span>
+      <span className="min-w-0 flex-1 break-words text-[#cfc6dd]">{children}</span>
    </div>
 );
 
@@ -334,7 +334,7 @@ export default function LadderRow({ userId, joinedAt }: { userId: string; joined
          <div className="flex gap-3">
             <span className="w-36 shrink-0 text-[#a89bb8]">Ladder</span>
             <span className="min-w-0 flex-1 break-words font-bold text-white">
-               {ladder ? ladderText(ladder, joinedAt) : error ? `⚠️ ${error}` : '…'}
+               {ladder ? ladderText(ladder, joinedAt) : error ? `${error}` : '…'}
             </span>
          </div>
          {ladder ? (
@@ -377,7 +377,7 @@ export default function LadderRow({ userId, joinedAt }: { userId: string; joined
                               type="button"
                               disabled={isSaving || !passNote.trim()}
                               onClick={() => void setPass(false)}
-                              className="rounded-lg bg-[#34234f] px-3 py-1 font-bold text-[#d9c9f5] disabled:opacity-50"
+                              className="rounded-lg bg-[#34234f] px-3 py-1 font-bold text-[#cfc6dd] disabled:opacity-50"
                            >
                               Take back
                            </button>
@@ -425,7 +425,7 @@ export default function LadderRow({ userId, joinedAt }: { userId: string; joined
                value={note}
                onChange={(event) => setNote(event.target.value)}
                placeholder="Why (optional)"
-               className="min-w-0 flex-1 rounded-lg border border-[#2a1453] bg-[#14062b] px-2 py-1 text-white"
+               className="min-w-0 flex-1 basis-40 rounded-lg border border-[#2a1453] bg-[#14062b] px-2 py-1 text-white"
             />
             <button
                type="button"
@@ -440,13 +440,13 @@ export default function LadderRow({ userId, joinedAt }: { userId: string; joined
                   type="button"
                   disabled={isSaving}
                   onClick={() => void save(null)}
-                  className="rounded-lg bg-[#34234f] px-3 py-1 font-bold text-[#d9c9f5]"
+                  className="rounded-lg bg-[#34234f] px-3 py-1 font-bold text-[#cfc6dd]"
                >
                   Clear (use their income)
                </button>
             ) : null}
          </div>
-         {error && ladder ? <p className="mt-1 pl-[9.75rem] text-xs text-red-300">⚠️ {error}</p> : null}
+         {error && ladder ? <p className="mt-1 pl-[9.75rem] text-xs text-red-300">{error}</p> : null}
       </div>
    );
 }

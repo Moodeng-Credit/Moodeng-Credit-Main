@@ -16,8 +16,6 @@ html.admin-figma .bg-\[\#0052FF\].text-white,
 html.admin-figma .bg-\[\#0052FF\] .text-white,
 html.admin-figma .bg-\[\#0866ff\].text-white,
 html.admin-figma .bg-\[\#0866ff\] .text-white,
-html.admin-figma .bg-\[\#0b5cff\].text-white,
-html.admin-figma .bg-\[\#0b5cff\] .text-white,
 html.admin-figma .bg-\[\#16a34a\].text-white,
 html.admin-figma .bg-\[\#16a34a\] .text-white,
 html.admin-figma .bg-\[\#1b1c1d\].text-white,
@@ -131,9 +129,6 @@ html.admin-figma .bg-\[\#120626\] {
 html.admin-figma .bg-\[\#12062a\] {
    background-color: #ffffff;
 }
-html.admin-figma .bg-\[\#123222\] {
-   background-color: #e4f7ee;
-}
 html.admin-figma .bg-\[\#14062b\] {
    background-color: #ffffff;
 }
@@ -218,9 +213,6 @@ html.admin-figma .bg-\[\#3a2560\] {
 html.admin-figma .bg-\[\#3a2a0c\] {
    background-color: #fff3d6;
 }
-html.admin-figma .bg-\[\#3a2a10\] {
-   background-color: #fff3d6;
-}
 html.admin-figma .bg-\[\#3a2d4f\] {
    background-color: #efeafb;
 }
@@ -302,12 +294,6 @@ html.admin-figma .divide-\[\#2a1453\]\/70 > * + * {
 html.admin-figma .text-\[\#6b55f7\] {
    color: #6d3cff;
 }
-html.admin-figma .text-\[\#6c5ce7\] {
-   color: #6d3cff;
-}
-html.admin-figma .text-\[\#7ee2a0\] {
-   color: #0f7a4d;
-}
 html.admin-figma .text-\[\#7ee2a1\] {
    color: #0f7a4d;
 }
@@ -335,9 +321,6 @@ html.admin-figma .text-\[\#b4a6ff\] {
 html.admin-figma .text-\[\#b4ffc8\] {
    color: #0f7a4d;
 }
-html.admin-figma .text-\[\#b69cff\] {
-   color: #6d3cff;
-}
 html.admin-figma .text-\[\#b98cff\] {
    color: #6d3cff;
 }
@@ -345,9 +328,6 @@ html.admin-figma .text-\[\#b99cff\] {
    color: #6d3cff;
 }
 html.admin-figma .text-\[\#b9a9d0\] {
-   color: #4a4360;
-}
-html.admin-figma .text-\[\#bdb0dc\] {
    color: #4a4360;
 }
 html.admin-figma .text-\[\#c4b5fd\] {
@@ -376,12 +356,6 @@ html.admin-figma .text-\[\#c9bde0\] {
 }
 html.admin-figma .text-\[\#c9bfd6\] {
    color: #4a4360;
-}
-html.admin-figma .text-\[\#c9c2d6\] {
-   color: #4a4360;
-}
-html.admin-figma .text-\[\#cdbff0\] {
-   color: #6d3cff;
 }
 html.admin-figma .text-\[\#cfc6dd\] {
    color: #4a4360;
@@ -419,9 +393,6 @@ html.admin-figma .text-\[\#e7e0f2\] {
 html.admin-figma .text-\[\#e8defa\] {
    color: #6d3cff;
 }
-html.admin-figma .text-\[\#e8dfff\] {
-   color: #6d3cff;
-}
 html.admin-figma .text-\[\#e8e0f2\] {
    color: #2a2340;
 }
@@ -452,9 +423,6 @@ html.admin-figma .text-\[\#ff8080\] {
 html.admin-figma .text-\[\#ff9c9c\] {
    color: #c0312b;
 }
-html.admin-figma .text-\[\#ff9d9d\] {
-   color: #c0312b;
-}
 html.admin-figma .text-\[\#ffb4b4\] {
    color: #c0312b;
 }
@@ -462,9 +430,6 @@ html.admin-figma .text-\[\#ffcf6b\] {
    color: #9a5b00;
 }
 html.admin-figma .text-\[\#ffd27a\] {
-   color: #9a5b00;
-}
-html.admin-figma .text-\[\#ffd79a\] {
    color: #9a5b00;
 }
 html.admin-figma .hover\:bg-\[\#1c0a3a\]:hover {
@@ -482,9 +447,6 @@ html.admin-figma .hover\:bg-\[\#2a1453\]:hover {
 html.admin-figma .hover\:bg-\[\#2a1453\]\/40:hover {
    background-color: #efeafb;
 }
-html.admin-figma .hover\:bg-\[\#2e1557\]:hover {
-   background-color: #efeafb;
-}
 html.admin-figma .hover\:bg-\[\#341a63\]:hover {
    background-color: #efeafb;
 }
@@ -497,13 +459,7 @@ html.admin-figma .hover\:text-\[\#6b55f7\]:hover {
 html.admin-figma .placeholder\:text-\[\#a89bb8\]::placeholder {
    color: #6f6888;
 }
-html.admin-figma .placeholder\:text-\[\#b3b3b3\]::placeholder {
-   color: #4a4360;
-}
 html.admin-figma .from-\[\#20093f\] {
-   --tw-gradient-from: #efe9ff var(--tw-gradient-from-position);
-}
-html.admin-figma .from-\[\#2a1060\] {
    --tw-gradient-from: #efe9ff var(--tw-gradient-from-position);
 }
 html.admin-figma .from-\[\#2a1a05\] {
@@ -635,14 +591,8 @@ html.admin-figma .bg-rose-900\/50 {
 html.admin-figma .bg-sky-900\/50 {
    background-color: #e3f3fc;
 }
-html.admin-figma .bg-sky-900\/60 {
-   background-color: #e3f3fc;
-}
 html.admin-figma .bg-yellow-900\/50 {
    background-color: #fff6d1;
-}
-html.admin-figma .border-amber-700 {
-   border-color: #f1d28a;
 }
 html.admin-figma .border-amber-700\/60 {
    border-color: #f1d28a;
@@ -748,9 +698,6 @@ html.admin-figma .text-red-400 {
 }
 html.admin-figma .text-rose-300 {
    color: #be123c;
-}
-html.admin-figma .text-sky-200 {
-   color: #0b6fa8;
 }
 html.admin-figma .text-sky-300 {
    color: #0b6fa8;

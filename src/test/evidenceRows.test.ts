@@ -6,6 +6,7 @@ import { buildEvidenceCard, dayMonth, type EvidenceKey, paydayFits } from '@/app
 import { buildHouseholdBudget } from '@/app/admin/scorecard/householdBudget';
 import type { IncomePicture } from '@/app/admin/scorecard/incomePicture';
 import { GAMBLING_UNREAD, type Scorecard } from '@/app/admin/scorecard/scorecardModel';
+import type { LandedPay } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import type { DossierUser } from '@/app/admin/user/userDossierModel';
 
 const income = (over: Partial<IncomePicture> = {}): IncomePicture => ({
@@ -55,6 +56,8 @@ type Setup = {
    gambling?: { score: number | null; fact: string };
    weakMusts?: string[];
    verdict?: Scorecard['verdict'];
+   landed?: LandedPay[];
+   accounts?: { score: number | null; fact: string };
 };
 const view = (x: Setup = {}) => {
    const user = (x.user ?? {}) as unknown as DossierUser;
@@ -73,14 +76,15 @@ const view = (x: Setup = {}) => {
             fact: x.gambling?.fact ?? 'No money history read yet'
          },
          { key: 'ambition', label: 'Ambition', group: 'musts', score: 100, fact: 'Host said 5 of 5' },
-         { key: 'identity', label: '', group: 'person', score: 100, fact: 'ID check ✓ · Facebook ✓' }
+         { key: 'identity', label: '', group: 'person', score: 100, fact: 'ID check ✓ · Facebook ✓' },
+         ...(x.accounts ? [{ key: 'accounts', label: '', group: 'person', ...x.accounts }] : [])
       ],
       income: pic,
       goes: null,
       household: buildHouseholdBudget({ user, income: pic, goes: null }),
       last5: []
    } as unknown as Scorecard;
-   const v = buildEvidenceCard(card, x.papers === undefined && x.answers === undefined ? null : list(x.papers, x.answers), user);
+   const v = buildEvidenceCard(card, x.papers === undefined && x.answers === undefined ? null : list(x.papers, x.answers), user, x.landed);
    return { ...v, row: (k: EvidenceKey) => v.rows.find((r) => r.key === k) as (typeof v.rows)[number] };
 };
 
@@ -133,6 +137,16 @@ describe('payslip and the pay landing', () => {
          'landing'
       );
       expect(r.state).toBe('ask');
+   });
+   it('pay the reader matched to a history line counts, and the line nearest to today is named', () => {
+      const landed = [
+         { net: 8000, date: '2026-11-15', where: 'GCash history' },
+         { net: 8000, date: '2026-11-30', where: 'GCash history' }
+      ];
+      expect(view({ income: income({ payslip: slip() }), landed }).row('landing')).toMatchObject({
+         state: 'covered',
+         fact: 'The payslip’s ₱8,000 landed on 30 Nov in GCash history'
+      });
    });
    it('heavy deductions with no lines are pointed out', () => {
       const pic = income({ payslip: { ...slip(6000, 10000), detail: 'total' } });
@@ -278,6 +292,14 @@ describe('what else is on the card', () => {
       expect(job('Over a year')).toMatchObject({ state: 'none', fact: 'Over a year. Only what they said' });
       expect(job('Over a year', { mark: 'proven', text: 'Proven: since March 2025' })).toMatchObject({ state: 'good' });
       expect(job('Under 4 months')).toMatchObject({ state: 'look' });
+   });
+   it('one shared phone is worth a look, though it still scores 80', () => {
+      const other = (score: number | null, fact = 'Same phone as one other account') =>
+         view({ accounts: { score, fact } }).also.find((a) => a.key === 'accounts')?.state;
+      expect(other(80)).toBe('look');
+      expect(other(0)).toBe('look');
+      expect(other(100, 'Nothing shared with another account')).toBe('good');
+      expect(other(null, 'Not checked yet')).toBe('none');
    });
    it('words instead of ticks', () => {
       expect(view().also.find((a) => a.key === 'identity')?.fact).toBe('ID check done · Facebook confirmed');

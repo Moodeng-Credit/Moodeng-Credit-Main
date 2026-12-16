@@ -33,10 +33,10 @@ export default function CallSentBack({ userId, callStartsAt }: { userId: string;
 
    return (
       <section
-         className={`space-y-5 rounded-2xl border-2 border-[#6b55f7] bg-[#14062b] p-4 text-white ${empty ? 'hidden' : ''}`}
+         className={`space-y-5 rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5 text-white ${empty ? 'hidden' : ''}`}
          data-testid="call-sent-back"
       >
-         <p className="text-base font-black text-white">📥 {view.fallback ? 'Sent in the last 3 days' : 'Since the call'} · newest first</p>
+         <h2 className="text-lg font-bold text-white">{view.fallback ? 'Sent in the last 3 days' : 'Sent since the call'}</h2>
          <ProofRequestsSection newSince={newSince} onCount={onRequests} since={since} userId={userId} />
          <IncomeDocsSection newSince={newSince} onCount={onDocs} since={since} userId={userId} />
       </section>

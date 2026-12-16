@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { Play } from 'lucide-react';
+
+import { BUTTON } from '@/app/admin/user/pageParts';
 import {
    answerNoteLines,
    FIT_LABEL,
@@ -32,9 +35,9 @@ const openClip = async (path: string): Promise<string | null> => {
 };
 
 const FIT_STYLE = {
-   fits: 'bg-[#123222] text-[#7ee2a0]',
-   differs: 'bg-[#3a2a10] text-[#ffd79a]',
-   cant_tell: 'bg-[#2a1453] text-[#cdbff0]'
+   fits: 'text-emerald-300',
+   differs: 'text-amber-300',
+   cant_tell: 'text-[#a89bb8]'
 } as const;
 
 function Clip({ answer }: { answer: TeamAnswer }) {
@@ -46,7 +49,7 @@ function Clip({ answer }: { answer: TeamAnswer }) {
    return (
       <div>
          <button
-            className="rounded-xl bg-[#6b55f7] px-4 py-2.5 text-sm font-bold text-white hover:brightness-110 disabled:opacity-60"
+            className={BUTTON}
             disabled={busy}
             onClick={() => {
                setBusy(true);
@@ -59,9 +62,9 @@ function Clip({ answer }: { answer: TeamAnswer }) {
             }}
             type="button"
          >
-            ▶️ Watch{answer.seconds ? ` (${answer.seconds}s)` : ''}
+            <Play aria-hidden="true" className="size-4" /> Watch{answer.seconds ? ` (${answer.seconds}s)` : ''}
          </button>
-         {error ? <p className="mt-1 text-xs text-[#ff9d9d]">{error}</p> : null}
+         {error ? <p className="mt-1 text-[13px] text-red-300">{error}</p> : null}
       </div>
    );
 }
@@ -70,7 +73,7 @@ function Answer({ answer, reading }: { answer: TeamAnswer; reading: boolean }) {
    const [original, setOriginal] = useState(false);
    const notes = answerNoteLines(answer);
    return (
-      <li className="space-y-2 rounded-2xl border border-[#2a1453] bg-[#14062b] p-4">
+      <li className="space-y-2 border-t border-[#2a1453] pt-3">
          <p className="text-sm font-bold text-white">
             {answer.n}. {answer.question}
          </p>
@@ -78,16 +81,15 @@ function Answer({ answer, reading }: { answer: TeamAnswer; reading: boolean }) {
             <>
                <Clip answer={answer} />
                {/* Typed: their words until the AI has put them in English. */}
-               {answer.typed && !answer.read?.english ? <p className="text-sm text-[#e8dfff]">💬 “{answer.typed}”</p> : null}
+               {answer.typed && !answer.read?.english ? <p className="text-sm text-white">“{answer.typed}”</p> : null}
                {answer.read && (answer.read.english || answer.via !== 'typed') ? (
                   <>
-                     <p className="text-sm text-[#e8dfff]">
-                        💬{' '}
+                     <p className="text-sm text-white">
                         {answer.read.english ? `“${original ? answer.read.transcript : answer.read.english}”` : 'Nothing could be heard.'}
                      </p>
                      {answer.read.english && answer.read.transcript && answer.read.transcript !== answer.read.english ? (
                         <button
-                           className="text-xs font-semibold text-[#b4a6ff] underline"
+                           className="text-[13px] font-semibold text-[#c9a7ff] hover:underline"
                            onClick={() => setOriginal((v) => !v)}
                            type="button"
                         >
@@ -96,7 +98,7 @@ function Answer({ answer, reading }: { answer: TeamAnswer; reading: boolean }) {
                      ) : null}
                   </>
                ) : reading || answer.via !== 'typed' ? (
-                  <p className="text-sm text-[#cdbff0]">
+                  <p className="text-sm text-[#a89bb8]">
                      {reading
                         ? answer.via === 'typed'
                            ? 'The AI is putting this in English…'
@@ -106,16 +108,16 @@ function Answer({ answer, reading }: { answer: TeamAnswer; reading: boolean }) {
                ) : null}
             </>
          ) : (
-            <p className="text-sm text-[#cdbff0]">Not answered yet.</p>
+            <p className="text-sm text-[#a89bb8]">Not answered yet.</p>
          )}
-         <p className="text-xs leading-5 text-[#bdb0dc]">📄 {answer.paper}</p>
+         <p className="text-[13px] leading-snug text-[#a89bb8]">{answer.paper}</p>
          {answer.read ? (
-            <p className={`inline-block rounded-lg px-2.5 py-1 text-xs font-semibold ${FIT_STYLE[answer.read.fit]}`}>
+            <p className={`text-[13px] font-semibold leading-snug ${FIT_STYLE[answer.read.fit]}`}>
                {FIT_LABEL[answer.read.fit]}
                {answer.read.why ? `: ${answer.read.why}` : ''}
             </p>
          ) : null}
-         {notes.length ? <p className="text-xs text-[#ffd79a]">👀 {notes.join(' · ')}</p> : null}
+         {notes.length ? <p className="text-[13px] leading-snug text-amber-300">{notes.join('. ')}</p> : null}
       </li>
    );
 }
@@ -189,14 +191,14 @@ export default function VideoAnswersBlock({ userId }: { userId: string }) {
    };
    return (
       <section
-         className="ph-no-capture space-y-3 rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5 text-white"
+         className="ph-no-capture space-y-3 rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5 text-white"
          data-clarity-mask="true"
          id="video-answers"
          ref={box}
       >
          <div>
-            <h2 className="text-base font-black">🎥 Video answers</h2>
-            <p className="text-sm text-[#cdbff0]">{videoAnswersLine(data)}</p>
+            <h2 className="text-lg font-bold">Video answers</h2>
+            <p className="text-sm text-[#a89bb8]">{videoAnswersLine(data)}</p>
          </div>
          {set && set.status !== 'waived' && answers.some((a) => a.savedAt) ? (
             <ol className="space-y-3">
@@ -210,20 +212,18 @@ export default function VideoAnswersBlock({ userId }: { userId: string }) {
                {(['ok', 'call'] as const).map((d) => (
                   <button
                      aria-pressed={set.decision === d}
-                     className={`rounded-xl px-4 py-2.5 text-sm font-bold disabled:opacity-60 ${
-                        set.decision === d ? 'bg-[#6b55f7] text-white' : 'bg-[#2a1453] text-[#e8dfff] hover:brightness-125'
-                     }`}
+                     className={`${BUTTON} ${set.decision === d ? 'border-[#6b55f7] bg-[#6b55f7] text-white hover:bg-[#6b55f7]' : ''}`}
                      disabled={busy}
                      key={d}
                      onClick={() => run(() => rpc('admin_video_answers_decide', { p_set: set.id, p_decision: d }))}
                      type="button"
                   >
-                     {d === 'ok' ? '✅ Answers fit' : '📞 Ask on a call'}
+                     {d === 'ok' ? 'Answers fit' : 'Ask on a call'}
                   </button>
                ))}
                {state !== 'done' && !reading ? (
                   <button
-                     className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#b4a6ff] underline disabled:opacity-60"
+                     className="rounded-xl px-3 py-2.5 text-sm font-semibold text-[#c9a7ff] hover:underline disabled:opacity-60"
                      disabled={busy}
                      onClick={() =>
                         run(async () => {
@@ -240,10 +240,10 @@ export default function VideoAnswersBlock({ userId }: { userId: string }) {
             </div>
          ) : null}
          {set?.status === 'sent' ? (
-            <p className="text-xs text-[#bdb0dc]">This is a note for the team. It does not approve or reject anyone.</p>
+            <p className="text-[13px] text-[#a89bb8]">This is a note for the team. It does not approve or reject anyone.</p>
          ) : data.on && set?.status !== 'waived' ? (
             <button
-               className="text-sm font-semibold text-[#b4a6ff] underline disabled:opacity-60"
+               className="text-sm font-semibold text-[#c9a7ff] hover:underline disabled:opacity-60"
                disabled={busy}
                onClick={() => run(() => rpc('admin_video_answers_waive', { p_user_id: userId }))}
                type="button"
@@ -251,7 +251,7 @@ export default function VideoAnswersBlock({ userId }: { userId: string }) {
                Skip the videos for this person
             </button>
          ) : null}
-         {error ? <p className="text-xs text-[#ff9d9d]">{error}</p> : null}
+         {error ? <p className="text-[13px] text-red-300">{error}</p> : null}
       </section>
    );
 }
