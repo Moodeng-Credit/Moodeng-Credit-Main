@@ -24,7 +24,7 @@ import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
 import { type Extracted, type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
 import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, scansOnValue } from './documentScans.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
-import { intakeCardLines, intakeWallet, intakeWalletLines, placeIntake } from './intakePlacement.ts';
+import { intakeWallet, intakeWalletLines, notYetLabel, placeIntake } from './intakePlacement.ts';
 import { walletLines } from './businessWallet.ts';
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { statementForPreScreening } from './statementTeam.ts'; // HOOK: statement step
@@ -34,13 +34,11 @@ import { startPayslipRead } from './prescreenPayslip.ts';
 import {
    MEDICAL_PROMPT,
    medicalFromAnswer,
-   medicalLine,
    type MedicalRead,
    jobRedFlags,
    medicalRedFlag,
    noIncomeLine,
    type PhotoCheck,
-   photoLine,
    type PhotoMeta,
    photoWarnings,
    toMedical,
@@ -52,7 +50,10 @@ import {
 } from './prescreenV2.ts';
 import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, type TelegramUpload } from './telegram.ts';
 import { withToday } from './aiToday.ts';
-import { withProfileButton } from './adminProfile.ts';
+import { adminProfileUrl, withProfileButton } from './adminProfile.ts';
+import { facebookLink, type FacebookPerson } from './teamFacebook.ts';
+import { preScreenCard, type PreScreenCardRow } from './preScreenCard.ts';
+import { safeCard, type TeamCard, toDiscord, toTelegram } from './teamCard.ts';
 import { askToUnlockPdf, isLockedPdf } from './lockedPdfAsk.ts';
 import { gamblingMerchantsFrom, gamblingNotCheckedLine, gamblingRedFlag, keepEarlierGambling, scanForGambling, type StatementGambling } from './statementGambling.ts';
 import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
@@ -274,7 +275,6 @@ const clamp = (n: unknown, min: number, max: number): number | null => {
 export const verdictFor = (overall: number | null): PreScreenVerdict | null =>
    overall == null ? null : overall >= 70 ? 'good' : overall >= 45 ? 'ok' : 'weak';
 
-export const VERDICT_LABEL: Record<PreScreenVerdict, string> = { good: '🟢 Good', ok: '🟡 OK', weak: '🔴 Weak' };
 
 /**
  * Turns the model's JSON into a grade. The overall score is worked out here (the average of the
@@ -646,78 +646,40 @@ export const preScreeningChat = async (svc: SupabaseClient) => {
 };
 const teamChat = preScreeningChat;
 
-// No videos on the link (videos_watched 0, nothing to watch): no line at all.
-const videosLine = (row: Pick<Row, 'video_watched' | 'videos_watched'>) =>
-   row.videos_watched === 0 && row.video_watched
-      ? null
-      : row.videos_watched != null
-        ? row.video_watched
-           ? `Watched all ${row.videos_watched} videos to the end`
-           : `⚠️ Watched ${row.videos_watched} video${row.videos_watched === 1 ? '' : 's'} to the end`
-        : row.video_watched
-          ? 'Watched the video to the end'
-          : '⚠️ Did not finish the video';
-
-/** " · gross 37,242 − deductions 31,634 (85%)" for a payslip, so "says ₱33k" reads against the right number. Pure. */
-export const payslipBit = (r: Pick<IncomeProofRead, 'gross_pay' | 'total_deductions'>) => {
-   if (!r.gross_pay || r.gross_pay <= 0 || r.total_deductions == null) return '';
-   const n = (x: number) => Math.round(x).toLocaleString('en-US');
-   return ` · gross ${n(r.gross_pay)} − deductions ${n(r.total_deductions)} (${Math.round((r.total_deductions / r.gross_pay) * 100)}%)`;
-};
-
-// `wallet` (intakeWallet): a business / pass-through wallet's "$ a month" is turnover, so the one figure shown for it is
-// what is left after cleaning (the same one as on the 💰 line), or the turnover named as turnover.
-const incomeLine = (income: GradedIncome | null, wallet: { wallet: unknown; cleanPhp: number | null } | null = null) => {
-   if (!income) return '📄 No proof of income sent';
-   const r = income.read;
-   const flagged = Boolean(wallet?.wallet);
-   const perMonth =
-      r?.monthly_income_usd == null
-         ? ''
-         : flagged && wallet?.cleanPhp != null
-           ? ` · ₱${wallet.cleanPhp.toLocaleString('en-US')}/month after cleaning`
-           : ` · ~$${Math.round(r.monthly_income_usd)}/month${flagged ? ' in (turnover, not income)' : ''}`;
-   const what =
-      r?.readable && r.doc_type
-         ? `${r.doc_type.replace(/_/g, ' ')}${r.holder_name ? ` · ${r.holder_name}` : ''}${perMonth}${r.months_covered != null ? ` · ${r.months_covered} mo` : ''}${payslipBit(r)}`
-         : 'not read';
-   return `📄 Proof of income (${income.files} file${income.files === 1 ? '' : 's'}): ${income.score != null ? `${income.score}/10 · ` : ''}${what}${income.note ? `\n   ${income.note}` : ''}`;
-};
-
-const scoreLine = (row: Pick<Row, 'score' | 'verdict'>, unheard = 0) =>
-   row.verdict && row.score != null
-      ? `${VERDICT_LABEL[row.verdict]} · ${row.score}/100${unheard ? ` · ${unheard} answer${unheard === 1 ? '' : 's'} not heard (watch)` : ''}`
-      : '⚪ Not graded — watch the clips';
-
 // Telegram's limit is 4096 characters; a refused card means no ✅/❌ and no auto-decide, so trim instead.
 const CARD_MAX = 4000;
 export const fitCard = (text: string) => (text.length > CARD_MAX ? `${text.slice(0, CARD_MAX - 1)}…` : text);
 
+/** "@user · Facebook: Name" and the link to their Facebook or Messenger chat; nulls before sign-up. Never throws. */
+async function accountOf(svc: SupabaseClient, userId: string | null): Promise<{ label: string | null; chatUrl: string | null }> {
+   if (!userId) return { label: null, chatUrl: null };
+   const { data } = await svc.from('users').select('id, username, email, facebook_name, facebook_profile_url, messenger_psid').eq('id', userId).maybeSingle();
+   const u = data as FacebookPerson | null;
+   const label = [u?.username ? `@${u.username}` : u?.email, u?.facebook_name ? `Facebook: ${u.facebook_name}` : null].filter(Boolean).join(' · ');
+   return { label: label || null, chatUrl: u ? facebookLink(u) : null };
+}
+
+const cardUrl = (id: string) => `${ADMIN_URL}?screen=${id}`;
+/** The Discord post's buttons: each opens a page (Telegram has its own ✅ / ❌ keyboard). Pure. */
+const cardButtons = (id: string, userId: string | null, chatUrl: string | null, decide: boolean) => [
+   { text: decide ? '▶️ Watch and decide' : '▶️ Watch the answers', url: cardUrl(id) },
+   ...(userId ? [{ text: '👤 Profile', url: adminProfileUrl(userId) }] : []),
+   ...(chatUrl ? [{ text: '💬 Facebook', url: chatUrl }] : [])
+];
+
 async function tellTeam(
    svc: SupabaseClient,
-   title: string,
-   lines: string[],
+   post: TeamCard,
    id: string,
    decide = false,
-   accountId: string | null = null,
    // v2 job photos / COE: posted as a reply to the card so the team sees them in the chat.
    files: TelegramUpload[] = [],
    // The income questions were asked: a link to the admin Income check page.
    intake = false,
    // Whose 👤 Open profile button the card gets (their account; none before sign-up).
-   profileUserId: string | null = accountId
+   profileUserId: string | null = null
 ) {
-   const url = `${ADMIN_URL}?screen=${id}`;
-   // Done after sign-up (the normal path since 2026-11-18): say whose account it is.
-   if (accountId) {
-      const { data: acct } = await svc.from('users').select('username, display_name, facebook_name').eq('id', accountId).maybeSingle();
-      const a = acct as { username?: string | null; display_name?: string | null; facebook_name?: string | null } | null;
-      const label = [a?.username ? `@${a.username}` : null, a?.facebook_name ? `Facebook: ${a.facebook_name}` : null]
-         .filter(Boolean)
-         .join(' · ');
-      if (label) lines = [`Account: ${label}`, ...lines];
-   }
-   const text = fitCard([title, ...lines].filter(Boolean).join('\n'));
+   const text = fitCard(toTelegram(post));
    const chat = await teamChat(svc);
    let card: { chat: string; msg: number } | null = null;
    if (chat) {
@@ -732,10 +694,11 @@ async function tellTeam(
       if (sent?.message_id) card = { chat, msg: sent.message_id };
       if (card && files.length) await sendTelegramFiles(chat, files, { replyToMessageId: card.msg }).catch(() => 0);
    }
-   await postDiscord(
-      { embeds: [{ title, description: `${lines.filter(Boolean).join('\n')}\n${url}`, color: 0x6b55f7 }] },
-      { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
-   ).catch(() => undefined);
+   // Remembered while it waits for a decision: applyPreScreeningDecision then writes the outcome on the post.
+   await postDiscord(toDiscord(post), {
+      prefer: ['DISCORD_KYC_WEBHOOK_URL'],
+      ...(decide ? { ref: { svc, kind: 'prescreen', refId: id } } : {})
+   }).catch(() => undefined);
    // 50+ and no red flags → ✅ on its own; under 50 → the AI asks more on Messenger (preScreeningAsk.ts).
    if (decide && card) {
       // Where the ⏰ team reminder and the AI's notes reply (preScreeningSweep).
@@ -1251,69 +1214,33 @@ export async function gradePreScreening(
    const intakeResult = await placeIntake(svc, row as unknown as Parameters<typeof placeIntake>[1], grade.income?.read ?? null);
 
    if (!opts.quiet) {
-      let n = 0;
-      let photoN = 0;
-      const perAnswer = row.questions.map((q, i) => {
-         const a = grade.answers[i];
-         const ans = answerOf(q.id);
-         if (q.kind === 'medical') return medicalLine(grade.medical, ans?.text ?? null);
-         if (q.kind === 'photo') return photoLine(++photoN, q.text, a.photo ?? null, a.score, a.photo_check);
-         if (q.kind === 'doc') {
-            const label = q.id === 'coe' ? 'Certificate of employment' : q.text;
-            return ans?.doc
-               ? `📄 ${label}: ${a.score != null ? `${a.score}/10 · ` : ''}${a.note || 'sent — open it'}`
-               : `📄 ${label}: skipped (optional)`;
-         }
-         if (q.kind === 'job')
-            return `💼 Job: “${(a.transcript ?? ans?.text ?? '').slice(0, 80)}”${a.score != null ? ` · ${a.score}/10` : ''}`;
-         n += 1;
-         const coached =
-            ans?.first && ans.first !== ans.text
-               ? `\n   ✍️ Improved after a hint (first: “${ans.first.slice(0, 80)}${ans.first.length > 80 ? '…' : ''}”)`
-               : ans?.coach
-                 ? '\n   ✍️ Got a hint, kept their answer'
-                 : '';
-         return `${n}. ${q.text}\n   ${a.score != null ? `${a.score}/10` : '—'}${a.transcript ? ` · “${a.transcript.slice(0, 160)}${a.transcript.length > 160 ? '…' : ''}”` : ' · not heard'}${a.seen?.note ? `\n   🎥 ${a.seen.note}` : ''}${coached}`;
-      });
       const wallet = intakeWallet(
          (row as unknown as { intake?: IntakeAnswers | null }).intake,
          (row as unknown as { intake_reads?: IntakeReads | null }).intake_reads,
          grade.income?.read
       );
-      await tellTeam(
-         svc,
-         `🎥 Pre-screening — ${row.name}`,
-         [
-            scoreLine({ score: grade.overall, verdict: grade.verdict }, grade.unheard),
-            row.ref_code ? `From affiliate link: ${row.ref_code}` : 'No affiliate code on the link',
-            // Who else in their home is on Moodeng. High up: a long card is cut at the end.
-            ...householdCardLines(await loadHousehold(svc, row.user_id)),
-            videosLine(row),
-            grade.summary || null,
-            grade.repay_chance != null
-               ? `🎯 Chance of repaying a first loan on time: ${grade.repay_chance}%${grade.repay_reasons?.length ? ` — ${grade.repay_reasons.join('; ')}` : ''}`
-               : null,
-            ...perAnswer,
-            incomeLine(grade.income ?? null, wallet),
-            // How a locked proof-of-income PDF was opened (never the password); nothing when none was locked.
-            grade.pdf_unlock_line ?? null,
-            ...intakeCardLines(intakeResult, wallet.cleanPhp),
-            // Business / pass-through wallet: what it looks like and what they said against it (businessWallet.ts).
-            ...(intakeResult ? intakeWalletLines(wallet) : walletLines(grade.income?.read?.wallet)),
-            // What exactly is missing from their proof (proofGaps.ts) — what the AI will ask for, if it asks.
-            ...(await missingLines(svc, row, grade)),
-            // HOOK statement step: the 30-day history line (switch off or none given → nothing).
-            await statementForPreScreening(svc, id),
-            // 🩺 / 📸 flags are already on their own lines above.
-            ...(grade.flags ?? []).filter((f) => !/^(🩺|📸 job photo)/u.test(f)).map((f) => `⚠️ ${f}`),
-            row.user_id ? null : 'No account yet — we will say so here when they sign up.'
-         ].filter((l): l is string => Boolean(l)),
-         id,
-         true,
-         row.user_id,
-         await jobFiles(svc, row),
-         Boolean(intakeResult)
-      );
+      const account = await accountOf(svc, row.user_id);
+      const buttons = cardButtons(id, row.user_id, account.chatUrl, true);
+      const input = {
+         row: { ...row, grade } as unknown as PreScreenCardRow,
+         url: cardUrl(id),
+         account: account.label,
+         refCode: row.ref_code,
+         holds: intakeResult?.holds ?? [],
+         notYet: intakeResult?.outcome === 'not_yet' ? notYetLabel(intakeResult.notYetReason) : null,
+         firstLoan: intakeResult?.start ?? null,
+         // Who else in their home is on Moodeng.
+         home: householdCardLines(await loadHousehold(svc, row.user_id)),
+         // Business / pass-through wallet: what it looks like and what they said against it (businessWallet.ts).
+         wallet: intakeResult ? intakeWalletLines(wallet) : walletLines(grade.income?.read?.wallet),
+         // What exactly is missing from their proof (proofGaps.ts).
+         missing: await missingLines(svc, row, grade),
+         // HOOK statement step: the 30-day history line (switch off or none given → nothing).
+         statement: await statementForPreScreening(svc, id),
+         buttons
+      };
+      const post = safeCard(() => preScreenCard(input), { title: `🎥 Pre-screening: ${row.name}`, url: cardUrl(id), buttons });
+      await tellTeam(svc, post, id, true, await jobFiles(svc, row), Boolean(intakeResult), row.user_id);
       // Locked PDF: ask them for the password or the unlocked file (once; under the card just posted).
       if (pdfLocked) await askToUnlockPdf(svc, id);
    }
@@ -1330,29 +1257,34 @@ export async function notifyPreScreeningClaimed(svc: SupabaseClient, id: string)
    const { data } = await svc.from('pre_screenings').select('*').eq('id', id).maybeSingle();
    const row = data as Row | null;
    if (!row?.user_id) return { ok: false, error: 'not claimed' };
-   const { data: user } = await svc.from('users').select('username, email, created_at').eq('id', row.user_id).maybeSingle();
-   const u = user as { username?: string | null; email?: string | null; created_at?: string | null } | null;
-   const who = u?.username ? `@${u.username}` : (u?.email ?? 'an account');
+   const { data: user } = await svc.from('users').select('created_at').eq('id', row.user_id).maybeSingle();
+   const u = user as { created_at?: string | null } | null;
    // An account older than the pre-screening didn't "sign up" from it (an affiliate trying their own link).
    const isNew = !u?.created_at || !row.created_at || new Date(u.created_at).getTime() > new Date(row.created_at).getTime() - 3_600_000;
+   const account = await accountOf(svc, row.user_id);
+   const decided =
+      row.team_decision === 'good'
+         ? `✅ Good fit (${row.team_decided_by ?? 'team'})`
+         : row.team_decision === 'not_fit'
+           ? `❌ Not a fit (${row.team_decided_by ?? 'team'}), turning the account down`
+           : null;
    await tellTeam(
       svc,
-      isNew ? `✅ Pre-screened person signed up — ${row.name}` : `ℹ️ An existing account did the pre-screening — ${row.name}`,
-      [
-         `Account: ${who}`,
-         scoreLine(row, row.grade?.unheard ?? 0),
-         row.ref_code ? `From affiliate link: ${row.ref_code}` : null,
-         ...householdCardLines(await loadHousehold(svc, row.user_id)),
-         row.team_decision === 'good'
-            ? `✅ Team said good fit (${row.team_decided_by ?? 'team'})`
-            : row.team_decision === 'not_fit'
-              ? `❌ Team said not a fit (${row.team_decided_by ?? 'team'}) — turning the account down`
-              : null,
-         row.grade?.summary || null
-      ].filter((l): l is string => Boolean(l)),
+      {
+         title: isNew ? `✅ Pre-screened person signed up: ${row.name}` : `ℹ️ An existing account did the pre-screening: ${row.name}`,
+         url: cardUrl(id),
+         tone: row.team_decision === 'not_fit' ? 'bad' : row.team_decision === 'good' ? 'good' : 'plain',
+         facts: [
+            { label: 'Account', value: account.label ?? 'an account' },
+            ...householdCardLines(await loadHousehold(svc, row.user_id)).map((value) => ({ label: 'Home', value: value.replace(/^🏠\s*/u, '') })),
+            { label: 'Decision', value: decided ?? 'Nobody has decided yet' }
+         ],
+         checks: [],
+         footer: [row.score != null ? `AI score ${row.score}/100` : null, row.ref_code ? `Affiliate link: ${row.ref_code}` : null].filter(Boolean).join(' · '),
+         buttons: cardButtons(id, row.user_id, account.chatUrl, !row.team_decision)
+      },
       id,
       !row.team_decision,
-      null,
       [],
       false,
       row.user_id

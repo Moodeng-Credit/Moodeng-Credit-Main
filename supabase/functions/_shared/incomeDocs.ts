@@ -4,6 +4,10 @@ import { chatPasswords, noteLockedPdfsLater } from './lockedPdfs.ts';
 import { loadPasswordAccount, opensWith, unlockLockedPdfs, unlockTeamLine, withTypedPassword } from './pdfUnlock.ts';
 
 import { postDiscord } from './discord.ts';
+import { adminProfileUrl } from './adminProfile.ts';
+import { answersPost, incomePost } from './incomePost.ts';
+import { stampIncomePost } from './teamPostStamp.ts';
+import { safeCard, type TeamCard, toDiscord } from './teamCard.ts';
 import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
 import { sendEmail } from './email.ts';
 import { CANNOT_REQUEST_LINE, incomeDocKeyboard, incomeDocLinkRows, incomeDocUrl, postIncomeDocDiscordCard, reachLine } from './incomeDocCards.ts';
@@ -3026,14 +3030,30 @@ export const recheckIncomeNamesAfterId = async (supabase: SupabaseClient, userId
 Checked now that Didit is done. Nothing was blocked — look before funding.`;
          if (chat?.value) await sendTelegramMessage(chat.value, text, { inlineKeyboard: incomeDocKeyboard(docId, true, userId) }).catch(() => undefined);
          await postDiscord(
-            { embeds: [{ title: `🪪 Name doesn't match ID — ${who}`, url: incomeDocUrl(docId), description: `${text}
-${incomeDocUrl(docId)}`, color: 0xe74c3c }] },
+            toDiscord({
+               title: `🪪 Name doesn't match their ID: ${who}`,
+               url: incomeDocUrl(docId),
+               tone: 'bad',
+               facts: [
+                  { label: 'On the proof of income', value: holder },
+                  { label: 'On their ID', value: kycName }
+               ],
+               checks: [],
+               footer: 'Nothing was blocked. Look before funding.',
+               buttons: incomePostButtons(docId, userId, false)
+            }),
             { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
          ).catch(() => undefined);
       }
    }
    return { updated, mismatches: mismatches.length };
 };
+
+/** The Discord posts' buttons: each opens a page. Pure. */
+const incomePostButtons = (docId: string, userId: string, decide: boolean) => [
+   { text: decide ? '👀 Open and decide' : '👀 Open the paper', url: incomeDocUrl(docId) },
+   { text: '👤 Profile', url: adminProfileUrl(userId) }
+];
 
 /** The team post after they answered. Pure. */
 export const answersText = (who: string, pairs: ReturnType<typeof pairAnswers>, ai: AiDirection | null) =>
@@ -3324,10 +3344,10 @@ export const analyseIncomeDocument = async (
             console.error('income doc ping failed', err);
          }
       }
-      await postDiscord({ embeds: [{ title: `📄 Proof of income — ${who}`, description: `${ping.split('\n').slice(1).join('\n')}\n${docUrl}`, color: 0x6b55f7 }] }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }).catch(() => undefined);
       await sendFiles();
    };
    if (!fromMessenger) await announce();
+   // Discord hears once, with the result: a short post with buttons (incomePost.ts). Telegram keeps its full text.
    // The result (read OK, couldn't read, resend asked…) goes to both places the ping went.
    // One that waits for the team carries 👀 Check + ✅ Approve / ❌ Reject on Telegram and, when the
    // Discord bot is set up, on Discord too (incomeDocCards.ts). Otherwise Discord gets a webhook post
@@ -3347,7 +3367,7 @@ export const analyseIncomeDocument = async (
       .limit(1)
       .maybeSingle();
    const psCard = psRow?.team_card as { chat?: number | string; msg?: number } | null;
-   const reply = async (text: string, waiting = false, decide = waiting) => {
+   const reply = async (text: string, post: TeamCard, waiting = false, decide = waiting) => {
       await announce();
       if (psCard?.chat && psCard.msg && String(psCard.chat) !== String(chat?.value)) {
          const head = fromMessenger ? `📄 Proof of income sent on Messenger (${files.length} file${files.length === 1 ? '' : 's'}) — result` : '📄 Proof of income result';
@@ -3360,35 +3380,47 @@ export const analyseIncomeDocument = async (
             console.error('income doc result failed', err)
          );
       }
-      const decisionEmbed = { title: `⚠️ Needs your decision — ${who}`, url: docUrl, description: text.slice(0, 3800), color: 0xf39c12 };
-      if (waiting && (await postIncomeDocDiscordCard(supabase, id, decisionEmbed))) return;
-      await postDiscord(
-         {
-            embeds: [
-               waiting
-                  ? {
-                       title: `⚠️ Needs your decision — ${who}`,
-                       url: docUrl,
-                       description: `${text.slice(0, 3800)}\n\n👀 Check, then ✅ Approve or ❌ Decline: ${docUrl}`,
-                       color: 0xf39c12
-                    }
-                  : { title: `📄 Result — ${who}`, description: `${text.slice(0, 3900)}\n${docUrl}`, color: 0x6b55f7 }
-            ]
-         },
-         { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
-      ).catch(() => undefined);
+      const payload = toDiscord(post);
+      if (waiting && (await postIncomeDocDiscordCard(supabase, id, payload.embeds![0]))) return;
+      // Remembered while it waits: notifyIncomeDecision writes the outcome on it.
+      await postDiscord(payload, {
+         prefer: ['DISCORD_KYC_WEBHOOK_URL'],
+         ...(waiting ? { ref: { svc: supabase, kind: 'income_doc', refId: id } } : {})
+      }).catch(() => undefined);
    };
 
    // How a locked PDF was opened ("🔒 opened with the standard password"), added to the team's reply. No password.
    let unlockLine: string | null = null;
-   const finish = async (patch: Record<string, unknown>, replyText?: string) => {
+   const finish = async (patch: Record<string, unknown>, replyText?: string, more: { missing?: string[]; onFile?: string | null } = {}) => {
       await supabase.from('income_documents').update({ ...patch, analyzed_at: new Date().toISOString() }).eq('id', id);
       if (replyText && unlockLine) replyText = `${replyText}\n${unlockLine}`;
       if (replyText && !canAsk) replyText = `${patch.verdict === 'resend' ? `🚫 ${CANNOT_REQUEST_LINE}` : BLOCKED_LINE}\n${replyText}`;
       // Not a resend ask and not approved by itself → it waits for the team's Approve / Reject.
       // ... nor one closed by the automatic gambling reject (the borrower was rejected: nothing left to decide).
       const closed = patch.decision === 'approved' || patch.decided_by === GAMBLING_DECIDED_BY;
-      if (replyText) await reply(replyText, patch.verdict !== 'resend' && !closed, !closed);
+      const waiting = patch.verdict !== 'resend' && !closed;
+      if (replyText) {
+         const buttons = incomePostButtons(id, row.user_id, waiting);
+         const post = safeCard(
+            () =>
+               incomePost({
+                  who,
+                  url: docUrl,
+                  account: whoLine || null,
+                  loan: loanLine,
+                  patch,
+                  waiting,
+                  gamblingClosed: patch.decided_by === GAMBLING_DECIDED_BY,
+                  blocked: !canAsk,
+                  resendText: patch.verdict === 'resend' ? RESEND_TEXT[patch.resend_reason as ResendReason] : null,
+                  ...more,
+                  onFile: [unlockLine, more.onFile].filter(Boolean).join('\n') || null,
+                  buttons
+               }),
+            { title: `📄 Proof of income: ${who}`, url: docUrl, buttons }
+         );
+         await reply(replyText, post, waiting, !closed);
+      }
       // Indonesia track: "✅ Bukti penghasilan selesai — langkah berikutnya: …" on Telegram, unless
       // they're asked to resend it or it approved itself (those get their own message).
       if (patch.verdict !== 'resend' && !closed) await notifyIdNextStep(supabase, row.user_id, 'income');
@@ -3426,10 +3458,6 @@ export const analyseIncomeDocument = async (
          if (fraudChat?.value) {
             await sendTelegramMessage(fraudChat.value, alert, { inlineKeyboard: [...incomeDocLinkRows(id, row.user_id), resendRow] }).catch(() => undefined);
          }
-         await postDiscord(
-            { embeds: [{ title: `🚨 Possible fraud — ${who}`, description: `${alert.split('\n').slice(1).join('\n')}\n${docUrl}`, color: 0xe74c3c }] },
-            { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
-         ).catch(() => undefined);
       }
       return result;
    };
@@ -4082,7 +4110,8 @@ export const analyseIncomeDocument = async (
       ]
          .filter(Boolean)
          .join('\n\n')
-         .slice(0, 3900)
+         .slice(0, 3900),
+      { missing: autoApprove || rejectedNow ? [] : missing, onFile: papersLine || null }
    );
    if (autoApprove) await notifyIncomeDecision(supabase, id);
    // They already sent DOCS on Messenger while this was being read: the bot asks the first question there.
@@ -4297,7 +4326,17 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       );
    }
    await postDiscord(
-      { embeds: [{ title: `💬 Answers — ${who}`, url: incomeDocUrl(id), description: `${text.slice(0, 3800)}\n${incomeDocUrl(id)}`, color: 0x6b55f7 }] },
+      toDiscord(
+         answersPost({
+            who,
+            url: incomeDocUrl(id),
+            pairs,
+            aiNote: ai?.direction ?? null,
+            approved: approvedNow,
+            checks: [newGambling?.detail, gamblingReject?.line, source?.flag?.detail].filter((x): x is string => Boolean(x)),
+            buttons: incomePostButtons(id, claimed.user_id, !approvedNow && claimed.decision == null)
+         })
+      ),
       { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
    ).catch(() => undefined);
    return { ok: true, direction: ai?.direction ?? null, approved: approvedNow };
@@ -4376,9 +4415,11 @@ const CARD_TITLE = { resend: 'When you have it, tap below 👇', declined: 'Send
  * reached them — so a push-only send is visible and someone can message them by hand.
  */
 export const notifyIncomeDecision = async (supabase: SupabaseClient, id: string, card?: { chat?: string; message?: number }) => {
-   const { data: row } = await supabase.from('income_documents').select('id, user_id, decision, decision_reason, verdict, resend_reason, loan_id').eq('id', id).maybeSingle();
+   const { data: row } = await supabase.from('income_documents').select('id, user_id, decision, decision_reason, decided_by, decided_at, verdict, resend_reason, loan_id').eq('id', id).maybeSingle();
    const kind: 'approved' | 'declined' | 'resend' | null = row?.decision ?? (row?.verdict === 'resend' ? 'resend' : null);
    if (!row || !kind) return { ok: false, error: 'nothing to tell' };
+   // The Discord post that was waiting says how it ended (also when the borrower is not told).
+   await stampIncomePost(supabase, id, kind, row.decided_by ?? null, row.decided_at, kind === 'declined' ? row.decision_reason : null);
    const { data: user, error: userError } = await supabase
       .from('users')
       .select('id, chat_id, notif_account_activity, messenger_psid, email, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at')
