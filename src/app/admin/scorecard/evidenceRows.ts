@@ -168,13 +168,16 @@ function historyRow(paper: ChecklistItem | null, income: IncomePicture | null): 
    return row('history', LABEL.history, 'missing', paper?.text && paper.text !== 'Missing' ? paper.text : 'None on file');
 }
 
-/** The server's own look for the payslip's pay in the histories (screening_papers.landing). */
+/**
+ * The server's own look for the payslip's pay in the histories (screening_papers.landing). `fromSelf`: that money came in
+ * under their own name (notAddingUpInput.ts withSender).
+ */
 const serverLanding = (user: DossierUser | null | undefined) => {
    const l = obj(obj(user?.screening_papers)?.landing);
-   return { status: str(l?.status ?? l?.result), on: str(l?.landed_on ?? l?.landed_at ?? l?.date) };
+   return { status: str(l?.status ?? l?.result), on: str(l?.landed_on ?? l?.landed_at ?? l?.date), fromSelf: l?.from_self === true };
 };
 
-function landingRow(card: Scorecard, user: DossierUser | null | undefined, landed: LandedPay[], fromSelf: boolean): EvidenceRow {
+function landingRow(card: Scorecard, user: DossierUser | null | undefined, landed: LandedPay[]): EvidenceRow {
    const income = card.income;
    const money = (n: number) => moneyText(income?.currency ?? 'PHP', n);
    const l = income?.landing ?? null;
@@ -182,7 +185,7 @@ function landingRow(card: Scorecard, user: DossierUser | null | undefined, lande
    const server = serverLanding(user);
    const seen = l ? join([`${money(l.php)}${dayMonth(l.date) ? ` on ${dayMonth(l.date)}` : ''}`, l.paper]) : null;
    // The amount is there, but they moved it in themselves: not yet pay landing from an employer.
-   if (fromSelf && server.status === 'landed') {
+   if (server.fromSelf && server.status === 'landed') {
       const on = dayMonth(server.on);
       return row('landing', LABEL.landing, 'partly', `The payslip’s amount came in${on ? ` on ${on}` : ''}, under their own name`);
    }
@@ -235,8 +238,7 @@ function paydayRow(
    card: Scorecard,
    user: DossierUser | null | undefined,
    answer: ChecklistItem | null,
-   matched: LandedPay[],
-   fromSelf: boolean
+   matched: LandedPay[]
 ): EvidenceRow {
    const days = cleanPaydays(user?.payday_days);
    const route = payRouteFrom(user?.pay_route);
@@ -253,7 +255,7 @@ function paydayRow(
       (server.status === 'not_landed' ? null : (matched.at(-1)?.date ?? null)) ??
       (l && (l.named || card.income?.agree) ? l.date : null);
    const on = dayMonth(landed);
-   const came = fromSelf ? 'That amount came in' : 'Pay landed';
+   const came = server.fromSelf ? 'That amount came in' : 'Pay landed';
    const fits = parts?.day ?? (said.length && landed && on ? paydayFits(said, landed) : null);
    if (fits === true)
       return row('payday', LABEL.payday, 'covered', `${saidText}. ${came}${on ? ` on ${on}` : ' on those days'}`, { word: 'Matches' });
@@ -262,7 +264,7 @@ function paydayRow(
          'payday',
          LABEL.payday,
          'ask',
-         `${saidText}, but ${fromSelf ? 'that amount came in' : 'the pay landed'}${on ? ` on ${on}` : ' on another day'}`
+         `${saidText}, but ${server.fromSelf ? 'that amount came in' : 'the pay landed'}${on ? ` on ${on}` : ' on another day'}`
       );
    return row(
       'payday',
@@ -420,15 +422,13 @@ const plainFact = (s: string) =>
 
 /**
  * Pure: the card's rows, from what the scorecard and Emma's list already worked out. `checklist` null = it could not be
- * worked out. `landed`: payslip pays the reader found in their histories (landedPays), oldest first. `fromSelf`: the box
- * above found that this money came in under their own name.
+ * worked out. `landed`: payslip pays the reader found in their histories (landedPays), oldest first.
  */
 export function buildEvidenceCard(
    card: Scorecard,
    checklist: EmmaChecklist | null,
    user: DossierUser | null | undefined,
-   landed: LandedPay[] = [],
-   fromSelf = false
+   landed: LandedPay[] = []
 ): EvidenceCardView {
    const paper = (k: string) => checklist?.papers.find((p) => p.key === k) ?? null;
    const answer = (k: string) => checklist?.answers.find((a) => a.key === k) ?? null;
@@ -437,9 +437,9 @@ export function buildEvidenceCard(
    const rows = [
       payslipRow(paper('payslips'), card.income),
       history,
-      landingRow(card, user, landed, fromSelf),
+      landingRow(card, user, landed),
       routeRow(card, user),
-      paydayRow(card, user, answer('payday'), landed, fromSelf),
+      paydayRow(card, user, answer('payday'), landed),
       billsRow(card, paper('bill'), answer('home')),
       gamblingRow(cellOf('gambling'), card, history),
       leftRow(card)

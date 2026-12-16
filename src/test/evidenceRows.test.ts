@@ -58,7 +58,6 @@ type Setup = {
    weakMusts?: string[];
    verdict?: Scorecard['verdict'];
    landed?: LandedPay[];
-   fromSelf?: boolean;
    accounts?: { score: number | null; fact: string };
    bills?: BillPhoto[];
 };
@@ -92,8 +91,7 @@ const view = (x: Setup = {}) => {
       card,
       x.papers === undefined && x.answers === undefined ? null : list(x.papers, x.answers),
       user,
-      x.landed,
-      x.fromSelf
+      x.landed
    );
    return { ...v, row: (k: EvidenceKey) => v.rows.find((r) => r.key === k) as (typeof v.rows)[number] };
 };
@@ -124,9 +122,10 @@ describe('a person we know nothing about', () => {
 describe('payslip and the pay landing', () => {
    it('money that came in under their own name is not called pay that landed', () => {
       const user = { payday_days: [30], screening_papers: { landing: { status: 'landed', landed_on: '2026-11-30' } } };
+      const self = { ...user, screening_papers: { landing: { ...user.screening_papers.landing, from_self: true } } };
       const pic = income({ payslip: slip(), landing: landing(8000), agree: true });
       for (const picture of [pic, income({ payslip: slip() })]) {
-         const own = view({ user, income: picture, fromSelf: true });
+         const own = view({ user: self, income: picture });
          expect(own.row('landing')).toMatchObject({
             state: 'partly',
             fact: 'The payslip’s amount came in on 30 Nov, under their own name'

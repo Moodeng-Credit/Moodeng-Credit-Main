@@ -260,7 +260,6 @@ export default function BorrowerScorecard({
             <EvidenceCardBody
                card={card}
                checklist={checklist}
-               fromSelf={doubts?.lines.some((l) => l.key === 'pay_from_self') ?? false}
                landed={landed}
                narrow={narrow}
                notes={paperNotes}

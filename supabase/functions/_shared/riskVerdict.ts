@@ -20,6 +20,7 @@ import {
    loadIncomeDefinitions,
    withTeamScoringIncomeDefinitions
 } from './incomeDefinitions.ts';
+import { withSender } from './notAddingUpLoad.ts';
 import { payLandedOf, saysNotLanded } from './payLanded.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
 import { bettingNotes, bettingView } from './photoGambling.ts';
@@ -624,7 +625,7 @@ export const countedFacts = async (svc: Svc, userId: string, facts: Facts): Prom
  */
 export const withPayLanding = async (svc: Svc, userId: string, facts: Facts): Promise<Facts> => {
    const { data, error } = await svc.from('pay_landings').select('status, payslip_net, landed_on, landed_in').eq('user_id', userId).maybeSingle();
-   if (!error && data) facts.pay_landing = payLandedOf(data) ? await (await import('./notAddingUpLoad.ts')).withSender(svc, userId, data) : data;
+   if (!error && data) facts.pay_landing = await withSender(svc, userId, data);
    return facts;
 };
 
