@@ -12,6 +12,7 @@ import { type AdminCallFace, approveAdminUser, incomeDocumentUrl, rejectAdminUse
 import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import IncomeCheckUserRow from '@/app/admin/incomeCheck/IncomeCheckUserRow';
+import InterviewVideosBlock from '@/app/admin/InterviewVideosBlock';
 import ProofHistory from '@/app/admin/ProofHistory';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
 import { JOB_TIME_LABEL, jobTimeBand } from '@/app/admin/scorecard/scorecardModel';
@@ -1477,6 +1478,7 @@ function DossierBody({ userId }: { userId: string }) {
                      <FaceStrip face={faceStrip} />
                   </Card>
                ) : null}
+               <InterviewVideosBlock userId={userId} />
                <VideoAnswersBlock userId={userId} />
                <TruthFunnel dossier={d} userId={userId} />
                <CallBriefCard
