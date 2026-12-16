@@ -3,6 +3,7 @@ import { householdMoney } from '@/app/admin/scorecard/householdBudget';
 import { HEAVY_SHARE, HISTORY_ENOUGH_DAYS, type IncomePicture, moneyText } from '@/app/admin/scorecard/incomePicture';
 import { payRoutePartsOf } from '@/app/admin/scorecard/payRouteView';
 import { band, type CellKey, GAMBLING_UNREAD, type Scorecard, type ScoreCell } from '@/app/admin/scorecard/scorecardModel';
+import type { LandedPay } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import type { DossierUser } from '@/app/admin/user/userDossierModel';
 import { cleanPaydays, paydaysBetween } from '@/lib/paydayDates';
 import { payRouteFrom } from '@/lib/payRoute';
@@ -172,7 +173,7 @@ const serverLanding = (user: DossierUser | null | undefined) => {
    return { status: str(l?.status ?? l?.result), on: str(l?.landed_on ?? l?.landed_at ?? l?.date) };
 };
 
-function landingRow(card: Scorecard, user: DossierUser | null | undefined): EvidenceRow {
+function landingRow(card: Scorecard, user: DossierUser | null | undefined, landed: LandedPay[]): EvidenceRow {
    const income = card.income;
    const money = (n: number) => moneyText(income?.currency ?? 'PHP', n);
    const l = income?.landing ?? null;
@@ -186,6 +187,15 @@ function landingRow(card: Scorecard, user: DossierUser | null | undefined): Evid
       return row('landing', LABEL.landing, 'ask', 'The payslip’s pay is not in the history on payday. Ask where it arrives', {
          more: seen ? `Seen instead: ${seen}` : undefined
       });
+   // The reader matched a payslip's own pay to one line of a history.
+   const matched = landed.at(-1);
+   if (matched)
+      return row(
+         'landing',
+         LABEL.landing,
+         'covered',
+         `The payslip’s ${money(matched.net)} landed${dayMonth(matched.date) ? ` on ${dayMonth(matched.date)}` : ''} in ${matched.where}`
+      );
    if (obj(user?.screening_papers)?.paid_in_cash)
       return row('landing', LABEL.landing, 'partly', 'They say they are paid in cash. Confirm with the employer');
    if (l && !l.named) return row('landing', LABEL.landing, 'partly', `${seen}. The line does not say it is pay`);
@@ -215,7 +225,7 @@ function routeRow(card: Scorecard, user: DossierUser | null | undefined): Eviden
    return row('route', LABEL.route, 'partly', route.said, { word: 'Said only', more: route.seen });
 }
 
-function paydayRow(card: Scorecard, user: DossierUser | null | undefined, answer: ChecklistItem | null): EvidenceRow {
+function paydayRow(card: Scorecard, user: DossierUser | null | undefined, answer: ChecklistItem | null, matched: LandedPay[]): EvidenceRow {
    const days = cleanPaydays(user?.payday_days);
    const route = payRouteFrom(user?.pay_route);
    const said = route?.days.length ? route.days : days;
@@ -226,7 +236,10 @@ function paydayRow(card: Scorecard, user: DossierUser | null | undefined, answer
    const server = serverLanding(user);
    // A deposit only counts as their pay when something says so: its own words, the payslip, or the server's match.
    const landed =
-      parts?.seenOn ?? (server.status === 'landed' ? server.on : null) ?? (l && (l.named || card.income?.agree) ? l.date : null);
+      parts?.seenOn ??
+      (server.status === 'landed' ? server.on : null) ??
+      (server.status === 'not_landed' ? null : (matched.at(-1)?.date ?? null)) ??
+      (l && (l.named || card.income?.agree) ? l.date : null);
    const on = dayMonth(landed);
    const fits = parts?.day ?? (said.length && landed && on ? paydayFits(said, landed) : null);
    if (fits === true)
@@ -352,11 +365,15 @@ const plainFact = (s: string) =>
       .replace(/Facebook ✓/g, 'Facebook confirmed')
       .replace(/ ✓/g, ' done');
 
-/** Pure: the card's rows, from what the scorecard and Emma's list already worked out. `checklist` null = it could not be worked out. */
+/**
+ * Pure: the card's rows, from what the scorecard and Emma's list already worked out. `checklist` null = it could not be
+ * worked out. `landed`: payslip pays the reader found in their histories (landedPays), oldest first.
+ */
 export function buildEvidenceCard(
    card: Scorecard,
    checklist: EmmaChecklist | null,
-   user: DossierUser | null | undefined
+   user: DossierUser | null | undefined,
+   landed: LandedPay[] = []
 ): EvidenceCardView {
    const paper = (k: string) => checklist?.papers.find((p) => p.key === k) ?? null;
    const answer = (k: string) => checklist?.answers.find((a) => a.key === k) ?? null;
@@ -365,9 +382,9 @@ export function buildEvidenceCard(
    const rows = [
       payslipRow(paper('payslips'), card.income),
       history,
-      landingRow(card, user),
+      landingRow(card, user, landed),
       routeRow(card, user),
-      paydayRow(card, user, answer('payday')),
+      paydayRow(card, user, answer('payday'), landed),
       billsRow(card, paper('bill'), answer('home')),
       gamblingRow(cellOf('gambling'), card, history),
       leftRow(card)
@@ -382,7 +399,8 @@ export function buildEvidenceCard(
          ALSO.flatMap(({ key, label }) => {
             const c = cellOf(key);
             if (!c) return [];
-            const b = band(c.score);
+            // One shared phone or account still scores 80: too much for a green tick, whatever the number says.
+            const b = key === 'accounts' && c.score != null && c.score < 100 ? 'check' : band(c.score);
             return [
                { key, label, state: b === 'good' ? 'good' : b === 'none' ? 'none' : 'look', fact: plainFact(c.fact) } satisfies AlsoRow
             ];

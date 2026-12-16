@@ -241,9 +241,9 @@ async function attachNames(events: AdminHistoryEvent[]): Promise<AdminHistoryEve
 }
 
 const INCOME_VERDICT: Record<string, string> = {
-   looks_good: '✅ looks good',
-   needs_review: '⚠️ needs review',
-   resend: '↩️ asked to resend'
+   looks_good: 'looks good',
+   needs_review: 'needs review',
+   resend: 'asked to resend'
 };
 
 /** Proof-of-income sends (page or Messenger) and the team's decision on each, with the AI's read. Team only. */
@@ -255,13 +255,13 @@ export function buildIncomeDocEvents(docs: Row[]): AdminHistoryEvent[] {
       const created = str(d.created_at);
       const viaMessenger = typeof d.note === 'string' && d.note.startsWith('Sent on Messenger');
       const parts = [
-         viaMessenger ? '💬 via Messenger' : str(d.note),
+         viaMessenger ? 'via Messenger' : str(d.note),
          str(d.doc_type)?.replace(/_/g, ' ') ?? null,
          str(d.verdict) ? (INCOME_VERDICT[String(d.verdict)] ?? String(d.verdict)) : null,
          typeof d.score === 'number' ? `${d.score}/100` : null,
-         red.fraud ? '🚨 fraud signs' : null,
-         red.gambling ? '🎰 gambling' : null,
-         str(d.ai_note) ? `🤖 ${str(d.ai_note)}` : null
+         red.fraud ? 'fraud signs' : null,
+         red.gambling ? 'gambling' : null,
+         str(d.ai_note)
       ].filter(Boolean);
       if (created)
          events.push({

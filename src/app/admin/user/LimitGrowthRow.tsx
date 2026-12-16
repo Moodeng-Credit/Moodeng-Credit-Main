@@ -90,7 +90,7 @@ export default function LimitGrowthRow({ userId, paused: initialPaused }: { user
                      setNote('');
                      setError(null);
                   }}
-                  className="rounded-lg bg-[#34234f] px-3 py-1 font-bold text-[#d9c9f5]"
+                  className="rounded-lg bg-[#34234f] px-3 py-1 font-bold text-[#cfc6dd]"
                >
                   Cancel
                </button>
@@ -103,13 +103,13 @@ export default function LimitGrowthRow({ userId, paused: initialPaused }: { user
                      setIsOpen(true);
                      setSaved(false);
                   }}
-                  className="rounded-lg bg-[#34234f] px-3 py-1 font-bold text-[#d9c9f5]"
+                  className="rounded-lg bg-[#34234f] px-3 py-1 font-bold text-[#cfc6dd]"
                >
                   {paused ? 'Let it grow again' : 'Pause growth'}
                </button>
             </div>
          )}
-         {error ? <p className="mt-1 pl-[9.75rem] text-xs text-red-300">⚠️ {error}</p> : null}
+         {error ? <p className="mt-1 pl-[9.75rem] text-xs text-red-300">{error}</p> : null}
       </div>
    );
 }

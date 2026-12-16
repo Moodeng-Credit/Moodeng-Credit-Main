@@ -1,5 +1,8 @@
 import { useState } from 'react';
 
+import { ArrowLeftRight } from 'lucide-react';
+
+import { BUTTON } from '@/app/admin/user/pageParts';
 import { bkkDateTime } from '@/app/admin/user/userDossierModel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -114,9 +117,9 @@ export default function MoveMessengerButton({
             type="button"
             onClick={() => void show()}
             title="They lost their Facebook and write from a new one: link the new Messenger thread"
-            className="rounded-xl border border-dashed border-[#6b4fa3] bg-transparent px-3 py-1.5 text-sm font-bold text-[#d9c9f5] hover:border-[#8336f0]"
+            className={BUTTON}
          >
-            🔁 Move Messenger
+            <ArrowLeftRight aria-hidden="true" className="size-4 text-[#a89bb8]" /> Move Messenger
          </button>
       );
    }
@@ -125,7 +128,7 @@ export default function MoveMessengerButton({
    return (
       <div className="mt-2 w-full rounded-2xl border border-[#3d1f6e] bg-[#1c0a3a] p-4">
          <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm font-black text-white">Which Messenger thread is theirs now?</p>
+            <p className="text-sm font-bold text-white">Which Messenger thread is theirs now?</p>
             <button type="button" onClick={() => setOpen(false)} className="ml-auto text-sm font-bold text-[#a89bb8]">
                Cancel
             </button>
@@ -160,7 +163,7 @@ export default function MoveMessengerButton({
                         <p className="text-xs text-[#a89bb8]">
                            {row.message_count} messages · first {bkkDateTime(row.first_seen_at)} · last {bkkDateTime(row.last_seen_at)}
                         </p>
-                        {row.last_text ? <p className="mt-1 break-words text-xs text-[#d9c9f5]">“{row.last_text}”</p> : null}
+                        {row.last_text ? <p className="mt-1 break-words text-xs text-[#cfc6dd]">“{row.last_text}”</p> : null}
                         <a
                            href={`https://login.sendpulse.com/chatbots/chats?contact_id=${encodeURIComponent(row.contact_id)}&channel=messenger`}
                            target="_blank"
@@ -174,7 +177,7 @@ export default function MoveMessengerButton({
                         type="button"
                         disabled={busy}
                         onClick={() => void move(row)}
-                        className="shrink-0 rounded-lg bg-[#8336f0] px-3 py-1.5 text-xs font-black text-white disabled:opacity-50"
+                        className="shrink-0 rounded-lg bg-[#8336f0] px-3 py-1.5 text-xs font-bold text-white disabled:opacity-50"
                      >
                         {busy ? 'Moving…' : 'Use this one'}
                      </button>
