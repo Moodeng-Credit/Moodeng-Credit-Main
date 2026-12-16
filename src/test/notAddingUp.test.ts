@@ -209,7 +209,35 @@ describe('the payslip', () => {
       const [line] = notAddingUp({ ...base, video: heard('Government deductions and tax.') }).lines;
       expect(line.key).toBe('payslip_total_only');
       expect(line.text).toContain('only the total taken off (₱1,600) was read');
-      expect(line.file).toBeNull();
+      expect(line.file?.kind).toBe('files');
+   });
+   it('opens the payslip only when it is the one picture in that send, and never guesses between several', () => {
+      const sent = (...paths: string[]) =>
+         notAddingUp({
+            ...base,
+            docs: [
+               {
+                  doc_type: 'bank_statement',
+                  created_at: '2026-12-10T02:00:00Z',
+                  files: paths.map((path) => ({ path })),
+                  extracted: {
+                     currency: 'PHP',
+                     period_end: '2026-11-30',
+                     payslip: { gross_pay: 10000, net_pay: 8400, total_deductions: 1600 }
+                  }
+               }
+            ],
+            video: heard('Government deductions and tax.')
+         }).lines[0].file;
+      expect(sent('u/slip.jpg')).toEqual({ kind: 'paper', path: 'u/slip.jpg', origin: null, label: 'Open the payslip' });
+      expect(sent('u/bank.jpg', 'u/slip.jpg')).toEqual({ kind: 'files', path: '', origin: null, label: 'See their files' });
+      expect(
+         notAddingUp({
+            ...base,
+            scans: [{ ...slip([['Other Company Charge', 1440]]), paths: ['u/a.jpg', 'u/b.jpg'] }],
+            video: heard('Only tax.')
+         }).lines[0].file?.kind
+      ).toBe('files');
    });
    it('does not say the same twice when the video answer differs too', () => {
       const input = {
@@ -245,6 +273,17 @@ describe('"no debts"', () => {
       expect(line.text).toBe('They say they owe nobody, but “QPAY Bill - Finance” took ₱1,280 on 10 Nov and again on 25 Nov.');
       expect(line.ask).toBe('Ask if it is a loan, and how much is left.');
       expect(line.file?.path).toBe('u/two.png');
+   });
+   it('does not take a page number inside a PDF for a photo number', () => {
+      const rows: Array<[string, number, string, number?]> = [
+         ['2026-11-10', -1280, 'QPAY Bill - Finance', 2],
+         ['2026-11-25', -1280, 'QPAY Bill - Finance', 2]
+      ];
+      const opened = (...paths: string[]) =>
+         notAddingUp({ ...base, loanForm: none, docs: [{ ...history(rows), files: paths.map((path) => ({ path })) }] }).lines[0].file;
+      expect(opened('u/one.pdf', 'u/two.png')?.kind).toBe('files');
+      expect(opened('u/one.pdf')?.path).toBe('u/one.pdf');
+      expect(opened('u/one.png', 'u/two.png')?.path).toBe('u/two.png');
    });
    it('names a lender we know', () => {
       const [line] = notAddingUp({

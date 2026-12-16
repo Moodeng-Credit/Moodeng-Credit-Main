@@ -55,12 +55,12 @@ function Line({ d, narrow }: { d: Doubt; narrow: boolean }) {
             </p>
             <p className="mt-0.5 text-[#cfc6dd]">
                {d.ask}{' '}
-               {d.file ? (
-                  <OpenFile file={d.file} />
-               ) : d.topic === 'payslip' ? (
+               {d.file?.kind === 'files' ? (
                   <a className={LINK} href="#files-title">
-                     See their files
+                     {d.file.label}
                   </a>
+               ) : d.file ? (
+                  <OpenFile file={d.file} />
                ) : null}
             </p>
          </div>
