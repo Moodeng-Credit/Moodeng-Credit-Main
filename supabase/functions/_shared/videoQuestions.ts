@@ -63,6 +63,9 @@ export type PreScreenFacts = {
       slips?: Array<{ net_pay?: number | null; gross_pay?: number | null; employer?: string | null; period_end?: string | null }>;
    } | null;
 } | null;
+/** Every read of one photo (document_scans.facts): it has the payslip line by line, where the paper's own read often only
+ * has the total. */
+export type SlipScan = { facts?: unknown };
 /** Their last loan that was paid out, for "what did you spend it on?". */
 export type LastLoan = { loan_amount?: number | string | null; reason?: string | null; funded_at?: string | null } | null;
 
@@ -160,11 +163,31 @@ const slipAddsUp = (s: SlipFact): boolean => {
    return Math.abs(s.gross - s.deductions - s.net) <= Math.max(20, s.gross * 0.01);
 };
 
+/** A "line" that is only the sum: "Total Deductions", "Deductions". */
+const ONLY_A_TOTAL = /^\W*(total|all)?\W*deductions?\W*(total)?\W*$/i;
+const near = (a: number | null, b: number | null) => a != null && b != null && Math.abs(a - b) <= 1;
+
+/** The same payslip in the photo reads (same pay before deductions, same take-home), when its lines come to what was taken off. */
+const linesFromScan = (s: SlipFact, scans: SlipScan[]): SlipFact['lines'] | null => {
+   for (const scan of scans) {
+      const p = rec(rec(scan?.facts)?.payslip);
+      if (!p || !near(s.gross, num(p.gross_pay)) || !near(s.net, num(p.net_pay))) continue;
+      const lines = (Array.isArray(p.deductions) ? p.deductions : []).flatMap((x) => {
+         const label = str(rec(x)?.label);
+         const amount = num(rec(x)?.amount);
+         return label && amount && amount > 0 && !ONLY_A_TOTAL.test(label) ? [{ label, amount }] : [];
+      });
+      const sum = lines.reduce((n, l) => n + l.amount, 0);
+      if (lines.length && near(sum, (s.gross ?? 0) - (s.net ?? 0))) return lines;
+   }
+   return null;
+};
+
 /**
  * One entry per payslip, newest first. The pre-screening also keeps a "net_pay" for the whole upload, which is several
  * slips added together: it is NOT used, no paper of theirs shows that number.
  */
-const slipsOf = (docs: PaperDoc[], pre: PreScreenFacts, now: number): SlipFact[] => {
+const slipsOf = (docs: PaperDoc[], pre: PreScreenFacts, now: number, scans: SlipScan[] = []): SlipFact[] => {
    const out: SlipFact[] = [];
    for (const d of docs.filter(usable)) {
       const p = d.extracted?.payslip;
@@ -193,6 +216,8 @@ const slipsOf = (docs: PaperDoc[], pre: PreScreenFacts, now: number): SlipFact[]
          end: str(s.period_end)
       });
    }
+   // Only the total was read: take the lines from the photo's read of the same payslip.
+   for (const s of out) if (!s.lines.some((l) => !ONLY_A_TOTAL.test(l.label))) s.lines = linesFromScan(s, scans) ?? s.lines;
    const age = (s: SlipFact) => ageDays(s.end, now) ?? Infinity;
    return out.filter((s) => slipAddsUp(s) && age(s) <= FRESH_SLIP_DAYS).sort((a, b) => age(a) - age(b));
 };
@@ -246,6 +271,31 @@ const shuffle = <T>(list: T[], rnd: () => number): T[] => {
    return a;
 };
 
+const ONLY_TOTAL_READ = 'only the total was read, not the lines';
+/** What was taken off, biggest first (the biggest is the one worth asking about), or that only the total was read. */
+const takenOff = (lines: SlipFact['lines']): string => {
+   const real = lines.filter((l) => !ONLY_A_TOTAL.test(l.label)).sort((a, b) => b.amount - a.amount);
+   return ` (${
+      real.length
+         ? real
+              .slice(0, 8)
+              .map((l) => `${l.label} ${peso(l.amount)}`)
+              .join(', ')
+         : ONLY_TOTAL_READ
+   })`;
+};
+/**
+ * "What was taken off, and why?" when the paper we compare with only has the total: nothing they say about the lines can
+ * be checked. Reads the saved paper line, older ones too ("₱1,600 taken off (Total Deductions ₱1,600)."). Pure.
+ */
+export const onlyTotalRead = (q: { kind: string; paper?: string | null }): boolean => {
+   if (q.kind !== 'slip_deductions') return false;
+   const inside = /taken off \((.*)\)\.?\s*$/.exec(q.paper ?? '')?.[1];
+   return (
+      !inside || inside === ONLY_TOTAL_READ || inside.split(/(?<=₱[\d,]+), /).every((l) => ONLY_A_TOTAL.test(l.replace(/₱[\d,]+\s*$/, '')))
+   );
+};
+
 const slipQuestions = (slips: SlipFact[], now: number): VideoQuestion[] => {
    const out: VideoQuestion[] = [];
    const cut = slips.find(
@@ -265,14 +315,7 @@ const slipQuestions = (slips: SlipFact[], now: number): VideoQuestion[] => {
             // FIL: native check
             fil: `Sabi sa isang payslip mo,${peso(cut.gross)} bago ang kaltas at ${peso(cut.net)} ang naiuwi mo. Ano ang mga kinaltas, at bakit?`
          },
-         paper: `Payslip: ${peso(cut.gross)} before deductions, ${peso(cut.net)} take-home, ${peso(cut.deductions)} taken off${
-            cut.lines.length
-               ? ` (${cut.lines
-                    .slice(0, 8)
-                    .map((l) => `${l.label} ${peso(l.amount)}`)
-                    .join(', ')})`
-               : ''
-         }.`
+         paper: `Payslip: ${peso(cut.gross)} before deductions, ${peso(cut.net)} take-home, ${peso(cut.deductions)} taken off${takenOff(cut.lines)}.`
       });
    const spent = slips.find((s) => s.net && s.net >= MIN_AMOUNT && (ageDays(s.end, now) ?? Infinity) <= FRESH_PAYDAY_DAYS);
    if (spent?.net) {
@@ -417,13 +460,14 @@ export const pickVideoQuestions = (input: {
    docs: PaperDoc[];
    pre?: PreScreenFacts;
    loan?: LastLoan;
+   scans?: SlipScan[];
    seed: string;
    now: number;
 }): VideoQuestion[] => {
    const rnd = seeded(input.seed);
    const pre = input.pre ?? null;
    const money = moneyQuestions(rowsOf(input.docs, pre, input.now), rnd);
-   const slip = shuffle(slipQuestions(slipsOf(input.docs, pre, input.now), input.now), rnd);
+   const slip = shuffle(slipQuestions(slipsOf(input.docs, pre, input.now, input.scans), input.now), rnd);
    // One about money in, one about the payslip, then whatever else we hold; at most two about the payslip.
    const onFile = [money.in, slip[0], money.out, loanQuestion(input.loan ?? null, input.now), slip[1]]
       .filter((q): q is VideoQuestion => Boolean(q))

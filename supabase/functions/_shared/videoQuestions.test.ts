@@ -4,11 +4,13 @@ import { assert, assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.t
 import {
    dayOf,
    type LastLoan,
+   onlyTotalRead,
    paperCount,
    type PaperDoc,
    pickVideoQuestions,
    type PreScreenFacts,
    rowsOf,
+   type SlipScan,
    usable
 } from './videoQuestions.ts';
 
@@ -205,6 +207,77 @@ Deno.test('a new borrower: the pre-screening read is used, history, payslip and 
    assertEquals(paperCount(qs), 3);
    const cut = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].flatMap((s) => pick([], pre, s)).find((q) => q.kind === 'slip_deductions');
    assertEquals(cut?.text.en, 'One of your payslips says ₱8,444 before deductions and ₱7,376 take-home. What was taken off, and why?');
+});
+
+// ── the payslip line by line ────────────────────────────────────────────────────────────────────────────
+const total = { deduction_lines: undefined, deduction_sections: [{ label: 'Total Deductions', amount: 3500 }] };
+const scan = (deductions: Array<[string, number]>, over: Record<string, unknown> = {}): SlipScan => ({
+   facts: { payslip: { gross_pay: 20000, net_pay: 16500, deductions: deductions.map(([label, amount]) => ({ label, amount })), ...over } }
+});
+const takenOff = (docs: PaperDoc[], scans: SlipScan[], pre: PreScreenFacts = null) =>
+   ['a', 'b', 'c', 'd', 'e', 'f', 'g']
+      .flatMap((seed) => pickVideoQuestions({ docs, pre, scans, seed, now: NOW }))
+      .find((q) => q.kind === 'slip_deductions');
+
+Deno.test('only the total was read: the lines come from the photo of the same payslip, biggest first', () => {
+   const q = takenOff(
+      [slip(total)],
+      [
+         scan([
+            ['SSS', 900],
+            ['Company store', 2600]
+         ])
+      ]
+   );
+   assertEquals(q?.paper, 'Payslip: ₱20,000 before deductions, ₱16,500 take-home, ₱3,500 taken off (Company store ₱2,600, SSS ₱900).');
+   assert(!onlyTotalRead(q!));
+   // The question itself still gives nothing away.
+   assert(!q?.text.en.includes('Company store'));
+});
+
+Deno.test('lines that are another payslip, or do not come to what was taken off, are not used', () => {
+   const none = 'Payslip: ₱20,000 before deductions, ₱16,500 take-home, ₱3,500 taken off (only the total was read, not the lines).';
+   assertEquals(
+      takenOff(
+         [slip(total)],
+         [
+            scan(
+               [
+                  ['SSS', 900],
+                  ['Company store', 2600]
+               ],
+               { net_pay: 15000 }
+            )
+         ]
+      )?.paper,
+      none
+   );
+   assertEquals(
+      takenOff(
+         [slip(total)],
+         [
+            scan([
+               ['SSS', 900],
+               ['SSS', 900],
+               ['Company store', 2600]
+            ])
+         ]
+      )?.paper,
+      none
+   );
+   assertEquals(takenOff([slip(total)], [scan([['Total Deductions', 3500]]), { facts: 'x' }, {}])?.paper, none);
+   assert(onlyTotalRead(takenOff([slip(total)], [])!));
+   // Lines the paper already has are kept.
+   assert(takenOff([slip()], [scan([['Other', 3500]])])?.paper.includes('Cash advance ₱2,600, SSS ₱900'));
+});
+
+Deno.test('a paper line with only the total is known for what it is, older ones too', () => {
+   const q = (paper: string, kind = 'slip_deductions') => onlyTotalRead({ kind, paper });
+   assert(q('Payslip: ₱9,000 before deductions, ₱8,000 take-home, ₱1,000 taken off (Total Deductions ₱1,000).'));
+   assert(q('Payslip: ₱9,000 before deductions, ₱8,000 take-home, ₱1,000 taken off.'));
+   assert(!q('Payslip: ₱9,000 before deductions, ₱8,000 take-home, ₱1,000 taken off (SSS ₱400, Other Deductions ₱600).'));
+   assert(!q('Payslip: ₱9,000 before deductions, ₱8,000 take-home, ₱1,000 taken off (Loan (store, weekly) ₱1,000).'));
+   assert(!q('History: 25 November, +₱9,000.', 'money_in'));
 });
 
 Deno.test('a doubtful pre-screening read is left alone', () => {
