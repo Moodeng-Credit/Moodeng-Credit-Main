@@ -1,4 +1,4 @@
-import { type ChangeEvent, type ReactNode, useEffect, useState } from 'react';
+import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Loader2, Upload } from 'lucide-react';
 import posthog from 'posthog-js';
@@ -22,6 +22,7 @@ import {
    PAY_WHO,
    type PayRoute,
    payRouteAsksFrom,
+   payRouteMonth,
    type PayRouteState,
    payRouteState,
    type PayWhen,
@@ -31,7 +32,7 @@ import {
    tapPayday,
    validPayRoute
 } from '@/lib/payRoute';
-import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
+import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // English and Filipino only (Philippines only); other languages read the English.
 // FIL: NEEDS A NATIVE SPEAKER CHECK.
@@ -55,6 +56,13 @@ const COPY = {
       amount: 'How much each time?',
       amountMonth: 'How much in a normal month?',
       amountHint: 'What you actually receive.',
+      amountOne: 'Just one payday, not the whole month.',
+      month: {
+         twice: (each: string, month: string) => `${each} each time = ${month} a month. Right?`,
+         weekly: (each: string, month: string) => `${each} every week = about ${month} a month. Right?`
+      },
+      monthYes: 'Yes, that’s right',
+      monthNo: 'No, change it',
       who: 'Who sends it?',
       whoCash: 'Who pays you?',
       people: { employer: 'My employer', customers: 'My customers', family: 'My family' },
@@ -93,6 +101,13 @@ const COPY = {
       amount: 'Magkano kada sahod?',
       amountMonth: 'Magkano sa karaniwang buwan?',
       amountHint: 'Ang talagang natatanggap mo.',
+      amountOne: 'Isang sahod lang, hindi ang buong buwan.',
+      month: {
+         twice: (each: string, month: string) => `${each} kada sahod = ${month} sa isang buwan. Tama ba?`,
+         weekly: (each: string, month: string) => `${each} kada linggo = mga ${month} sa isang buwan. Tama ba?`
+      },
+      monthYes: 'Oo, tama',
+      monthNo: 'Hindi, babaguhin ko',
       who: 'Sino ang nagpapadala?',
       whoCash: 'Sino ang nagbabayad sa’yo?',
       people: { employer: 'Amo o kumpanya', customers: 'Mga customer', family: 'Pamilya' },
@@ -141,6 +156,7 @@ export function usePayRouteCard(enabled: boolean): { show: boolean | null; done:
 
 const DAYS = Array.from({ length: 30 }, (_, i) => i + 1);
 const OTHER = 'other';
+const peso = (n: number) => `₱${n.toLocaleString('en-US')}`;
 
 /** A typed name: plain text, 16px so a phone does not zoom in. */
 function NameBox({
@@ -187,9 +203,10 @@ function NameBox({
 
 /**
  * "How do you get paid?" — three short screens over the loan request form, once per person: where the pay arrives;
- * which day and how much; who sends it. Saved, then the server looks in the histories it holds: when none shows that
- * account on their payday, one more screen asks for it. "I'll send it later" goes on to the form, where the papers
- * step still asks. A failed save shows one retry, then lets them go on (the card comes back next time).
+ * which day and how much (paid twice a month or weekly: asked back as a month, because some type their whole month); who
+ * sends it. Saved, then the server looks in the histories it holds: when none shows that account on their payday, one
+ * more screen asks for it. "I'll send it later" goes on to the form, where the papers step still asks. A failed save
+ * shows one retry, then lets them go on (the card comes back next time).
  */
 export default function PayRouteStep({
    onDone,
@@ -210,6 +227,11 @@ export default function PayRouteStep({
    const [days, setDays] = useState<number[]>([]);
    /** null = not touched: what they said lands in a month is filled in. */
    const [typed, setTyped] = useState<string | null>(null);
+   /** "₱20,000 each time = ₱40,000 a month. Right?": on screen now; the answer they said yes to; said no, so type it again. */
+   const [askMonth, setAskMonth] = useState(false);
+   const [sure, setSure] = useState('');
+   const [again, setAgain] = useState(false);
+   const amountBox = useRef<HTMLDivElement>(null);
    const [who, setWho] = useState<PayWho | null>(null);
    const [from, setFrom] = useState('');
    const [tried, setTried] = useState(false);
@@ -227,6 +249,11 @@ export default function PayRouteStep({
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, []);
 
+   // Back from "No, change it": the box is under the days, off a small screen.
+   useEffect(() => {
+      if (again && !askMonth) amountBox.current?.scrollIntoView?.({ block: 'center' });
+   }, [again, askMonth]);
+
    const want = daysWanted(when);
    const amountText = typed ?? amountFromMonth(known?.net ?? null, when);
    const amount = amountText === '' ? 0 : Math.min(Number(amountText), MAX_PESOS);
@@ -242,7 +269,10 @@ export default function PayRouteStep({
    const pickWhen = (w: PayWhen) => {
       setWhen(w);
       // "Each time" means another amount now: ₱18,000 a month is not ₱18,000 a week.
-      if (w !== when) setTyped(null);
+      if (w !== when) {
+         setTyped(null);
+         setAgain(false);
+      }
       const n = daysWanted(w);
       // The payday they gave before, when it fits; else they tap it.
       setDays((now) => (now.length === n ? now : known && known.days.length === n ? known.days : []));
@@ -260,6 +290,12 @@ export default function PayRouteStep({
       if ((step === 0 && bankBad) || (step === 2 && nameBad)) {
          setTried(true);
          track('name_refused', { step });
+         return;
+      }
+      // Paid more than once a month: the amount is easily typed for the whole month (a borrower did, 2026-12-16).
+      if (step === 1 && (when === 'twice' || when === 'weekly') && sure !== `${when} ${amount}`) {
+         setAskMonth(true);
+         track('month_asked', { when });
          return;
       }
       if (step < 2) return go(step + 1);
@@ -316,7 +352,7 @@ export default function PayRouteStep({
       );
    };
 
-   const shell = (children: ReactNode, at: number | 'show') => (
+   const shell = (children: ReactNode, at: number | 'month' | 'show') => (
       // Never recorded: their bank, pay and employer's name (ph-no-capture: PostHog, data-clarity-mask: Clarity).
       <div
          className="ph-no-capture fixed inset-0 z-[1000] overflow-y-auto bg-dv2-page"
@@ -366,6 +402,39 @@ export default function PayRouteStep({
             </button>
          </>,
          'show'
+      );
+   }
+
+   if (askMonth && (when === 'twice' || when === 'weekly')) {
+      return shell(
+         <>
+            <ConnectHero
+               image={CONNECT_HIPPOS.cashout}
+               subtitle={`2/3 · ${copy.steps[1]}`}
+               title={copy.month[when](peso(amount), peso(payRouteMonth({ when, amount })))}
+            />
+            <PrimaryButton
+               onClick={() => {
+                  track('month_right', { when });
+                  setSure(`${when} ${amount}`);
+                  setAskMonth(false);
+                  go(2);
+               }}
+            >
+               {copy.monthYes}
+            </PrimaryButton>
+            <GhostButton
+               onClick={() => {
+                  track('month_changed', { when });
+                  setTyped('');
+                  setAgain(true);
+                  setAskMonth(false);
+               }}
+            >
+               {copy.monthNo}
+            </GhostButton>
+         </>,
+         'month'
       );
    }
 
@@ -445,15 +514,17 @@ export default function PayRouteStep({
                   </div>
                ) : null}
                {when ? (
-                  <Peso
-                     hint={copy.amountHint}
-                     label={when === 'changes' ? copy.amountMonth : copy.amount}
-                     // The box shows what will be saved.
-                     onChange={(v) => setTyped(v === '' ? '' : String(Math.min(Number(v), MAX_PESOS)))}
-                     prefilled={typed === null && amountText !== ''}
-                     testId="pay-route-amount"
-                     value={amountText}
-                  />
+                  <div ref={amountBox}>
+                     <Peso
+                        hint={again ? copy.amountOne : copy.amountHint}
+                        label={when === 'changes' ? copy.amountMonth : copy.amount}
+                        // The box shows what will be saved.
+                        onChange={(v) => setTyped(v === '' ? '' : String(Math.min(Number(v), MAX_PESOS)))}
+                        prefilled={typed === null && amountText !== ''}
+                        testId="pay-route-amount"
+                        value={amountText}
+                     />
+                  </div>
                ) : null}
             </>
          ) : null}

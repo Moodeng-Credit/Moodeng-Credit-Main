@@ -4,7 +4,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.t
 
 import { fakeSvc } from './fakeSvc.test-helper.ts';
 import { refreshPayLanding } from './payLanding.ts';
-import { paydaysBack, payRouteCheck, payRouteReply, senderMatches } from './payRoute.ts';
+import { paydaysBack, payRouteCheck, payRouteReply, senderMatches, underOwnName } from './payRoute.ts';
 import { loadPayRouteLines, type PayRoute, payRouteFrom, payRouteLine, payRouteSaid } from './payRouteLine.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -145,6 +145,39 @@ Deno.test('the payslip’s pay landed: the post never says no pay was seen', () 
    assertEquals(line(said({ who: 'customers' }), landing), '⚠️ No pay like that in it.');
 });
 
+Deno.test('only the borrower’s own name is their own: never a brother, a hidden name or a payroll line', () => {
+   const own = (description: string, name: string | null = 'Andres Demo Santos Reyes') => underOwnName({ description, source_text: description }, name);
+   for (const line of ['Andres Demo Santos Reyes — Transfer', 'Transfer from REYES, ANDRES SANTOS', 'InstaPay credit BPI Andres Reyes', 'Andrs Demo Santos Reyes — Transfer', 'ANDRÉS REYES', 'Andres D. Reyes', 'REYES, ANDRES DEMO SANTOS JR', 'Transfer from Andres Reyes xxxx1234'])
+      assertEquals(own(line), true, line);
+   for (const line of ['Ana Santos Reyes — Transfer', 'Jo Santos Reyes', 'M. Santos Reyes', 'Maria Santos Reyes', 'Andres', 'Andrea Santos Reyes', 'Andres Cruz', 'An***s R. — Transfer', 'PAYROLL Andres Demo Santos Reyes', 'Transfer', 'Sample Reyes Santos Trading', ''])
+      assertEquals(own(line), false, line);
+   assertEquals(own('Andres Demo Santos Reyes', null), false);
+});
+
+Deno.test('not the pay they described, but money from their own name around payday: said, never counted', () => {
+   const twice = said({ where: 'bank', account: 'BPI', when: 'twice', days: [5, 20], amount: 22000, from: 'Sample Outsourcing' });
+   const rows = [tx('2026-11-05', 8600, 'Andres Demo Santos Reyes — Transfer'), tx('2026-11-05', 1500, 'Jo***n D. — Transfer'), tx('2026-11-20', 8140, 'Andrs Demo Santos Reyes — Transfer'), tx('2026-11-20', 15, 'Andres Demo Santos Reyes — Transfer'), tx('2026-11-20', 5, 'Promo credit')];
+   const bank = (p: Any = {}, list: Any[] = rows) => hist(list, { doc_type: 'bank_statement', institution: 'BPI', period_start: '2026-11-01', period_end: '2026-11-30', holder_name: 'ANDRES DEMO SANTOS REYES', ...p });
+   const c = check(twice, bank());
+   assertEquals(c.detail, 'BPI history covers payday 20 Nov: no pay like that in it. ₱8,140 came in under their own name on 20 Nov: ask which account it came from.');
+   // Words only: no row of the team's page may take it for their pay.
+   assertEquals([c.status, c.seen_amount, c.seen_on, c.seen_sender, c.monthly, c.day_ok, c.amount_ok, c.sender_ok], ['not_found', null, null, null, null, null, null, null]);
+   // The ID's name decides; the name on the history only when there is none.
+   const none = 'BPI history covers payday 20 Nov: no pay like that in it.';
+   assertEquals(payRouteCheck(twice, [bank({ holder_name: null })], TODAY).detail, none);
+   assertEquals(payRouteCheck(twice, [bank({ holder_name: null })], TODAY, null, 'Andres Demo Santos Reyes').detail, c.detail);
+   assertEquals(payRouteCheck(twice, [bank()], TODAY, null, 'Ana Santos Reyes').detail, none);
+   // Pocket money is not worth a line.
+   assertEquals(check(twice, bank({}, rows.filter((t) => t.amount !== 8140))).detail, none);
+   // Their payslip's pay is that same money: one statement, with whose name it came under.
+   const landing = { status: 'landed', payslip_net: 8150, landed_on: '2026-11-20', landed_in: 'BPI' };
+   const seen = (l: unknown) => payRouteLine(twice, c, l).split('\n')[1];
+   assertEquals(seen(landing), '⚠️ Not ₱22,000: the payslip’s pay, ₱8,150, landed on 20 Nov in BPI. It came in under their own name.');
+   assertEquals(seen(null), `⚠️ ${c.detail}`);
+   // Another day or another amount: whose name that was is not known.
+   for (const l of [{ ...landing, landed_on: '2026-11-21' }, { ...landing, payslip_net: 9900 }]) assert(seen(l).endsWith('Who sent it is not checked.'), seen(l));
+});
+
 const rowsFor = (over: Any = {}) => ({
    users: [{ id: 'u1', pay_route: said(), pay_route_at: '2026-12-16T01:00:00Z', ...over }],
    income_documents: [{ id: 'd1', user_id: 'u1', status: 'done', doc_type: 'gcash_history', decision: null, created_at: '2026-12-16T02:00:00Z',
@@ -152,6 +185,19 @@ const rowsFor = (over: Any = {}) => ({
    document_scans: [], pre_screenings: [], pay_landings: [], pay_route_checks: []
 });
 const NOW = Date.parse('2026-12-16T03:00:00Z');
+
+Deno.test('the name on their ID is used, only when the check passed', async () => {
+   const own = hist([tx('2026-11-30', 9000, 'Transfer from ANDRES REYES')]);
+   const seen = async (session_status: string) => {
+      const rows: Any = { ...rowsFor(), kyc_identities: [{ user_id: 'u1', session_status, full_name: 'Andres Demo Reyes', session_created_at: '2026-12-01T00:00:00Z' }] };
+      rows.income_documents[0].extracted = { ...rows.income_documents[0].extracted, ...own };
+      const svc = fakeSvc(rows);
+      await refreshPayLanding(svc as Any, 'u1', { now: NOW });
+      return String((svc.rows.pay_route_checks[0] as Any).detail);
+   };
+   assert((await seen('Approved')).includes('₱9,000 came in under their own name on 30 Nov'), await seen('Approved'));
+   assert(!(await seen('Declined')).includes('own name'));
+});
 
 Deno.test('after a read: the check is saved before the landing, for this answer', async () => {
    const svc = fakeSvc(rowsFor() as Any);

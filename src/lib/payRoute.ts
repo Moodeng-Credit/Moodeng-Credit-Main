@@ -104,7 +104,7 @@ export const payRouteSaid = (r: PayRoute): string => {
    return `₱${r.amount.toLocaleString('en-US')} ${when}, ${who}, into ${accountName(r) ?? 'cash'}`;
 };
 /** Their pay for a month, from what they said. Pure. */
-export const payRouteMonth = (r: PayRoute): number =>
+export const payRouteMonth = (r: Pick<PayRoute, 'when' | 'amount'>): number =>
    Math.round(r.when === 'twice' ? r.amount * 2 : r.when === 'weekly' ? (r.amount * 52) / 12 : r.amount);
 
 /** What they said lands in a month as the amount each time: only for once a month, where it is the same number. Pure. */
