@@ -1,0 +1,442 @@
+import { describe, expect, it } from 'vitest';
+
+import { deductionType } from '../../supabase/functions/_shared/deductionType';
+import {
+   couldBeTheirs,
+   type DoubtInput,
+   doubtPostLines,
+   jobSentence,
+   lenderOn,
+   monthsSaid,
+   notAddingUp
+} from '../../supabase/functions/_shared/notAddingUp';
+
+// Invented people only.
+const NOW = Date.parse('2026-12-16T09:00:00+08:00');
+const base: DoubtInput = {
+   now: NOW,
+   idName: 'Andres Demo Reyes',
+   evidence: [],
+   docs: [],
+   scans: [],
+   loanForm: undefined,
+   signUp: undefined,
+   calls: [],
+   video: undefined
+};
+const form = (answers: Record<string, unknown>) => ({ at: '2026-12-16T02:00:00Z', answers });
+const history = (rows: Array<[string, number, string, number?]>, over: Record<string, unknown> = {}) => ({
+   doc_type: 'bank_statement',
+   created_at: '2026-12-16T02:00:00Z',
+   files: [{ path: 'u/one.png' }, { path: 'u/two.png' }],
+   extracted: {
+      holder_name: 'ANDRES D REYES',
+      currency: 'PHP',
+      transactions: rows.map(([date, amount, description, page]) => ({ date, amount, description, page })),
+      ...over
+   }
+});
+const slip = (deductions: Array<[string, number]>, over: Record<string, unknown> = {}) => ({
+   doc_type: 'payslip',
+   created_at: '2026-12-10T02:00:00Z',
+   origin: 'income_doc',
+   paths: ['u/slip.jpg'],
+   facts: {
+      payslip: {
+         gross_pay: 10000,
+         net_pay: 8400,
+         total_deductions: 1600,
+         period_end: '2026-11-30',
+         deductions: deductions.map(([label, amount]) => ({ label, amount })),
+         ...over
+      }
+   }
+});
+const clip = (n: number, kind: string, read: Record<string, unknown>, paper = '') => ({ n, kind, paper, path: `u/set/${n}-a.mp4`, read });
+const keys = (input: DoubtInput) => notAddingUp(input).lines.map((l) => l.key);
+
+describe('the name on the bill', () => {
+   const bill = (value: Record<string, unknown>) => ({
+      ...base,
+      evidence: [{ key: 'bills:bill', value: { readable: true, path: 'u/evidence/bill.jpg', ...value } }]
+   });
+
+   it('names the other person, asks who it is and opens the bill', () => {
+      const [line] = notAddingUp(bill({ name: 'Lorna Sample Cruz' })).lines;
+      expect(line.text).toBe('It is in the name of Lorna Sample Cruz, not theirs.');
+      expect(line.ask).toBe('Ask who that is to them.');
+      expect(line.file).toEqual({ kind: 'paper', path: 'u/evidence/bill.jpg', origin: null, label: 'Open the bill' });
+   });
+   it('says when the last name is the same, and shows what they wrote themselves', () => {
+      const [line] = notAddingUp({ ...bill({ name: 'LORNA SAMPLE REYES' }), billNote: 'My mother pays the light bill' }).lines;
+      expect(line.text).toContain('Same last name as theirs.');
+      expect(line.text).toContain('My mother pays the light bill');
+      expect(line.ask).toBe('Check that this explains it.');
+   });
+   it('stays quiet for their own name, however it is printed', () => {
+      for (const name of ['REYES, ANDRES D.', 'Andrés Reyes', 'AN**** RE***', 'A***** D*** R****', 'Reyes'])
+         expect(notAddingUp(bill({ name })), name).toEqual({ lines: [], clear: ['bill'], unread: [] });
+   });
+   it('a masked name that cannot be theirs is still somebody else', () => {
+      expect(couldBeTheirs('LO*** CR**', 'Andres Demo Reyes')).toBe(false);
+   });
+   it('one word is no name: "House" is the kind of account', () => {
+      expect(notAddingUp(bill({ name: 'House' }))).toEqual({ lines: [], clear: [], unread: [] });
+   });
+   it('a bill for something the call note says is paid for them', () => {
+      const calls = [{ created_at: '2026-11-30T13:00:00Z', notes: 'Works in Cebu. The wifi and water are paid by the company.' }];
+      const lines = notAddingUp({ ...bill({ name: 'Andres Reyes', biller: 'Converge ICT' }), calls }).lines;
+      expect(lines.map((l) => l.text)).toEqual([
+         'They sent a bill from Converge ICT, but the call note (30 Nov) says “The wifi and water are paid by the company”.'
+      ]);
+      expect(keys({ ...bill({ name: 'Andres Reyes', biller: 'Sample Electric' }), calls })).toEqual([]);
+   });
+   it('compares nothing without a name on both sides, or on a bill that could not be read', () => {
+      expect(notAddingUp(bill({ name: null })).clear).toEqual([]);
+      expect(notAddingUp({ ...bill({ name: 'Lorna Cruz' }), idName: null }).lines).toEqual([]);
+      expect(notAddingUp(bill({ name: 'Lorna Cruz', readable: false })).lines).toEqual([]);
+   });
+});
+
+describe('the payslip', () => {
+   const heard = (english: string, paper = 'Payslip: ₱10,000 before deductions, ₱8,400 take-home, ₱1,600 taken off.') => ({
+      answers: [clip(2, 'slip_deductions', { answers: true, english, fit: 'fits', why: 'ok' }, paper)]
+   });
+
+   it('puts what they said next to a deduction nobody can name', () => {
+      const [line] = notAddingUp({
+         ...base,
+         scans: [
+            slip([
+               ['SSS', 69],
+               ['Other Company Charge', 1440]
+            ])
+         ],
+         video: heard('Government deductions and tax.')
+      }).lines;
+      expect(line.key).toBe('payslip_unexplained');
+      expect(line.text).toBe(
+         'On video they said “Government deductions and tax”, but ₱1,440 of the ₱1,600 taken off is “Other Company Charge”.'
+      );
+      expect(line.file?.path).toBe('u/slip.jpg');
+   });
+   it('is quiet when they named it, when it is small, or when every line has a kind', () => {
+      const scans = [
+         slip([
+            ['Uniform Plan XYZ', 100],
+            ['Bayanihan Plan', 1400]
+         ])
+      ];
+      expect(keys({ ...base, scans })).toEqual(['payslip_unexplained']);
+      expect(keys({ ...base, scans, video: heard('That is my Bayanihan plan and the uniform') })).toEqual([]);
+      expect(keys({ ...base, scans: [slip([['Bayanihan Plan', 250]])] })).toEqual([]);
+      expect(
+         notAddingUp({
+            ...base,
+            scans: [
+               slip([
+                  ['SSS', 900],
+                  ['Withholding Tax', 700]
+               ])
+            ]
+         }).clear
+      ).toEqual(['payslip']);
+   });
+   it('puts the call note next to it when the host wrote what is taken from the pay', () => {
+      const calls = [
+         {
+            created_at: '2026-11-30T13:00:00Z',
+            notes: 'Good call. Rent of 3K is deducted from the salary by the company. 22,000 after deductions.'
+         }
+      ];
+      const [line] = notAddingUp({ ...base, calls, scans: [slip([['Other Company Charge', 1440]])] }).lines;
+      expect(line.text).toBe(
+         '₱1,440 of the ₱1,600 taken off is “Other Company Charge”. The call note (30 Nov) says “Rent of 3K is deducted from the salary by the company”.'
+      );
+      expect(line.ask).toBe('Ask if that is it.');
+   });
+   it('quotes only the part of a long note that says it', () => {
+      const calls = [
+         { created_at: '2026-11-30T13:00:00Z', notes: 'Rent of 3K is deducted from the salary by the company, while wifi is paid by them' }
+      ];
+      expect(notAddingUp({ ...base, calls, scans: [slip([['Other Company Charge', 1440]])] }).lines[0].text).toContain(
+         'says “Rent of 3K is deducted from the salary by the company”.'
+      );
+   });
+   it('keeps the whole sentence when the part alone would not say what it is about', () => {
+      const calls = [{ created_at: '2026-11-30T13:00:00Z', notes: 'Rents for 3K a month, deducted from the salary.' }];
+      expect(notAddingUp({ ...base, calls, scans: [slip([['Other Company Charge', 1440]])] }).lines[0].text).toContain(
+         'says “Rents for 3K a month, deducted from the salary”.'
+      );
+   });
+   it('compares no amounts for Indonesia: a photo does not say its currency', () => {
+      expect(keys({ ...base, market: 'ID', scans: [slip([['Other Company Charge', 1440]])] })).toEqual([]);
+   });
+   it('never calls other money pesos', () => {
+      const docs = [
+         { doc_type: 'bank_statement', created_at: '2026-12-10T02:00:00Z', files: [], decision: null, extracted: { currency: 'QAR' } }
+      ];
+      expect(keys({ ...base, docs, scans: [slip([['Other Company Charge', 1440]])] })).toEqual([]);
+   });
+   it('a printed total that leaves the tax out does not make the lines untrusted', () => {
+      const scans = [
+         slip(
+            [
+               ['SSS', 1000],
+               ['Sample Canteen', 900],
+               ['Withholding tax', 2000]
+            ],
+            { gross_pay: 20000, net_pay: 16100, total_deductions: 1900 }
+         )
+      ];
+      expect(notAddingUp({ ...base, scans }).lines.map((l) => l.key)).toEqual([]);
+      expect(notAddingUp({ ...base, scans }).clear).toEqual(['payslip']);
+   });
+   it('trusts no lines that come to more than was taken', () => {
+      expect(
+         notAddingUp({
+            ...base,
+            scans: [
+               slip([
+                  ['Plan A', 1600],
+                  ['Plan A', 1600]
+               ])
+            ]
+         }).lines
+      ).toEqual([]);
+   });
+   it('says an answer was not checked when only the total was read', () => {
+      const [line] = notAddingUp({ ...base, video: heard('Government deductions and tax.') }).lines;
+      expect(line.key).toBe('payslip_total_only');
+      expect(line.text).toContain('only the total taken off (₱1,600) was read');
+      expect(line.file).toBeNull();
+   });
+   it('does not say the same twice when the video answer differs too', () => {
+      const input = {
+         ...base,
+         scans: [slip([['Other Company Charge', 1440]])],
+         video: { answers: [clip(2, 'slip_deductions', { answers: true, english: 'Only tax', fit: 'differs', why: 'Says tax only.' })] }
+      };
+      expect(keys(input)).toEqual(['payslip_unexplained']);
+   });
+   it('knows the labels real payslips print', () => {
+      expect(deductionType('Pag-ibig MP Ln')).toBe('loans');
+      expect(deductionType('Social Security System')).toBe('government');
+      expect(deductionType('Total Deductions')).toBeNull();
+      expect(deductionType('Example Cooperative Deduction')).toBe('unexplained');
+   });
+});
+
+describe('"no debts"', () => {
+   const none = form({ debts: { has: 'no', who: [] } });
+
+   it('shows a lender paid twice, counted once across two papers, and opens the right photo', () => {
+      const [line] = notAddingUp({
+         ...base,
+         loanForm: none,
+         docs: [
+            history([
+               ['2026-11-10', -1280, 'QPAY — Bill - Finance', 1],
+               ['2026-11-25', -1280, 'QPAY Bill - Finance', 2]
+            ]),
+            history([['2026-11-10', -1280, 'QPAY Bill - Finance Ref No. 123456789']])
+         ]
+      }).lines;
+      expect(line.text).toBe('They say they owe nobody, but “QPAY Bill - Finance” took ₱1,280 on 10 Nov and again on 25 Nov.');
+      expect(line.ask).toBe('Ask if it is a loan, and how much is left.');
+      expect(line.file?.path).toBe('u/two.png');
+   });
+   it('names a lender we know', () => {
+      const [line] = notAddingUp({
+         ...base,
+         loanForm: none,
+         docs: [history([['2026-12-05', -546, 'GLoan Auto Repayment with Reference No. GL000000']])]
+      }).lines;
+      expect(line.text).toBe('They say they owe nobody, but GLoan took ₱546 on 5 Dec.');
+      expect(line.ask).toBe('Ask if it is paid off.');
+   });
+   it('never takes a person, a bank, an insurance or money that came back for a lender', () => {
+      for (const text of [
+         'Lendel Sample Cruz Transfer',
+         'Transfer to Tala Sample',
+         'Sent GCash to Tonik',
+         'Payment to Sample Life Finance Insurance',
+         'GLoan reversal',
+         'Meralco'
+      ])
+         expect(lenderOn(text), text).toBeNull();
+      expect(lenderOn('Payment to Tala')?.name).toBe('Tala');
+      expect(lenderOn('Tonik loan payment')?.known).toBe(true);
+   });
+   it('ignores old payments, money coming in and somebody else’s history', () => {
+      const quiet = (docs: DoubtInput['docs']) => expect(keys({ ...base, loanForm: none, docs })).toEqual([]);
+      quiet([history([['2026-08-01', -546, 'GLoan Auto Repayment']])]);
+      quiet([history([['2026-12-01', 546, 'GLoan']])]);
+      quiet([history([['2026-12-01', -546, 'GLoan Auto Repayment']], { holder_name: 'LORNA SAMPLE CRUZ' })]);
+   });
+   it('looks in the second account of one send too', () => {
+      const second = {
+         doc_type: 'gcash_history',
+         currency: 'PHP',
+         transactions: [{ date: '2026-12-02', amount: -300, description: 'Payment to Sample Lending' }]
+      };
+      expect(keys({ ...base, loanForm: none, docs: [history([], { accounts: [second] })] })).toEqual(['debts_paid']);
+   });
+   it('shows loans on the payslip, unless they told us about them', () => {
+      const scans = [
+         slip([
+            ['SSS Loan', 900],
+            ['Coop Loan', 700]
+         ])
+      ];
+      expect(notAddingUp({ ...base, loanForm: none, scans }).lines[0].text).toBe(
+         'They say they owe nobody, but the payslip takes ₱900 for “SSS Loan” and ₱700 for “Coop Loan”.'
+      );
+      expect(keys({ ...base, loanForm: none, scans, payAnswers: { loans: ['sss', 'coop'] } })).toEqual([]);
+   });
+   it('says when they owed someone at sign-up', () => {
+      const signUp = { at: '2026-11-01T02:00:00Z', answers: { debts: { has: 'yes', who: ['app'], monthly: 900 } } };
+      expect(notAddingUp({ ...base, loanForm: none, signUp }).lines[0].text).toBe(
+         'They say they owe nobody now. At sign-up they owed a lending app, ₱900 a month.'
+      );
+   });
+   it('a debt they told us about is nothing to hold against them', () => {
+      const docs = [history([['2026-12-05', -546, 'GLoan Auto Repayment']])];
+      expect(keys({ ...base, loanForm: form({ debts: { has: 'yes', who: ['app'] } }), docs })).toEqual([]);
+   });
+});
+
+describe('time at work', () => {
+   const call = (notes: string, at = '2026-11-30T13:00:00Z', answers: unknown = {}) => [
+      { created_at: at, call_starts_at: at, notes, answers }
+   ];
+
+   it('puts the call note next to the answer on the loan form', () => {
+      const [line] = notAddingUp({
+         ...base,
+         loanForm: form({ jobstart: 'gt12' }),
+         calls: call('Nice call. They have been working for Sample Corp for 5 months. Paid twice a month.')
+      }).lines;
+      expect(line.text).toBe(
+         'On the loan form (16 Dec) they said over a year, but the call note (30 Nov) says “They have been working for Sample Corp for 5 months”.'
+      );
+      expect(line.ask).toBe('Ask for the start date.');
+   });
+   it('lets time pass, and allows for rounding', () => {
+      const says = (band: string, note: string, at?: string) =>
+         keys({ ...base, loanForm: form({ jobstart: band }), calls: call(note, at) });
+      expect(says('gt12', 'Working for 1 year.')).toEqual([]);
+      expect(says('gt12', 'Working there for almost a year.')).toEqual([]);
+      expect(says('gt12', 'Working there for 10 months.')).toEqual([]);
+      expect(says('4to12', 'Working there for 2 months.', '2026-09-01T03:00:00Z')).toEqual([]);
+      expect(says('lt4', 'Working there for 3 years.')).toEqual(['job_time']);
+      expect(says('4to12', 'Working there for 11 years.')).toEqual(['job_time']);
+   });
+   it('uses the start date on the payslip first, and opens it', () => {
+      const [line] = notAddingUp({ ...base, loanForm: form({ jobstart: 'gt12' }), scans: [slip([], { hire_date: '2026-08-03' })] }).lines;
+      expect(line.text).toContain('the payslip says they were hired on 3 Aug.');
+      expect(line.file?.label).toBe('Open the payslip');
+   });
+   it('holds what they said in pre-screening against the printed date', () => {
+      const pre = {
+         ...base,
+         prescreenAt: '2026-12-13T04:00:00Z',
+         jobQuote: { quote: 'I moved to Sample Corp for about a year', from: 'pre-screening' }
+      };
+      expect(notAddingUp({ ...pre, scans: [slip([], { hire_date: '2026-07-06' })] }).lines[0].text).toBe(
+         'In pre-screening (13 Dec) they said “I moved to Sample Corp for about a year”, but the payslip says they were hired on 6 Jul.'
+      );
+      expect(notAddingUp({ ...pre, scans: [slip([], { hire_date: '2025-12-02' })] }).clear).toEqual(['job']);
+   });
+   it('uses the host’s tap on the call', () => {
+      expect(keys({ ...base, loanForm: form({ jobstart: 'gt12' }), calls: call('', undefined, { jobTime: 'lt4' }) })).toEqual(['job_time']);
+   });
+   it('compares sign-up with the call too, and says nothing with one side only', () => {
+      const signUp = { at: '2026-11-20T03:00:00Z', answers: { jobstart: 'gt12' } };
+      expect(notAddingUp({ ...base, signUp, calls: call('Just started the job, 2 months.') }).lines[0].text).toContain(
+         'but at sign-up (20 Nov) they said'
+      );
+      expect(notAddingUp({ ...base, signUp })).toEqual({ lines: [], clear: [], unread: [] });
+   });
+   it('reads the ways people say it', () => {
+      const at = Date.parse('2026-12-01T00:00:00Z');
+      const r = (s: string) => {
+         const x = monthsSaid(s, at);
+         return x ? [Math.round(x.min), x.max === Infinity ? 'more' : Math.round(x.max)] : null;
+      };
+      expect(r('for 4 months')).toEqual([4, 5]);
+      expect(r('4-5 months')).toEqual([4, 6]);
+      expect(r('employed 1 and a half year')).toEqual([18, 19]);
+      expect(r('almost 2 years')).toEqual([18, 24]);
+      expect(r('more than 2 years')).toEqual([24, 'more']);
+      expect(r('for two months')).toEqual([2, 3]);
+      expect(r('33 years old. 9 years.')).toEqual([108, 119]);
+      expect(r('51 year old, at Sample Corp for almost 2 years')).toEqual([18, 24]);
+      expect(r('Call center agent since June 2026')).toEqual([5, 6]);
+      expect(r('Just newly hired on November 18, 2026.')).toEqual([0, 1]);
+      expect(r('Chef here since February 2022')?.[0]).toBeGreaterThan(50);
+      expect(r('33 years old')).toBeNull();
+      expect(r('paid on the 15th and 30th')).toBeNull();
+   });
+   it('takes only a sentence about this job from the notes', () => {
+      expect(jobSentence('Married for 5 years. Loan for 4 months. Previously worked 2 years at Sample.')).toBeNull();
+      expect(jobSentence('Good call.\nHas been an agent for 8 months. Rent due.')).toBe('Has been an agent for 8 months.');
+   });
+});
+
+describe('rent', () => {
+   const calls = [{ created_at: '2026-11-30T13:00:00Z', notes: 'Rents an apartment for 3K a month. Nice person.' }];
+   it('"no rent" next to a call note that says they rent', () => {
+      expect(notAddingUp({ ...base, loanForm: form({ rent: { mode: 'none' } }), calls }).lines[0].text).toBe(
+         'They say they pay no rent, but the call note (30 Nov) says “Rents an apartment for 3K a month”.'
+      );
+      expect(keys({ ...base, loanForm: form({ rent: { mode: 'pay', amount: 1000 } }), calls })).toEqual([]);
+      expect(keys({ ...base, loanForm: form({ rent: { mode: 'none' } }), calls: [{ ...calls[0], notes: 'No rent, 3 kids.' }] })).toEqual(
+         []
+      );
+   });
+});
+
+describe('the video answers', () => {
+   const answers = [
+      clip(1, 'money_in', { answers: true, english: 'My pay', fit: 'fits', why: 'It fits.' }),
+      clip(3, 'money_out', {
+         answers: true,
+         english: 'My pay',
+         fit: 'differs',
+         why: 'They said it was pay, but the paper shows a transfer to a person.'
+      })
+   ];
+
+   it('shows the one that differs, as the AI’s read, with its clip', () => {
+      const [line, ...rest] = notAddingUp({ ...base, video: { answers } }).lines;
+      expect(rest).toEqual([]);
+      expect(line).toMatchObject({ label: 'Video answer 3', ai: true, file: { kind: 'clip', path: 'u/set/3-a.mp4' } });
+   });
+   it('is settled once a person watched them and said they fit', () => {
+      expect(notAddingUp({ ...base, video: { decision: 'ok', answers } })).toEqual({ lines: [], clear: ['video'], unread: [] });
+   });
+});
+
+describe('what could not be loaded, and the post', () => {
+   it('is listed as not loaded, never as fine', () => {
+      const d = notAddingUp({ ...base, evidence: null, docs: null, scans: null, loanForm: null, signUp: null, calls: null, video: null });
+      expect(d).toEqual({ lines: [], clear: [], unread: ['payslip', 'debts', 'job', 'video', 'rent', 'bill'] });
+   });
+   it('odd data gives no line and no error', () => {
+      const odd = {
+         ...base,
+         evidence: [{ key: 'bills:bill', value: 7 }],
+         docs: [{ doc_type: null, created_at: 'x', files: 'no', extracted: [] }],
+         scans: [{ doc_type: null, created_at: '', facts: 'x' }]
+      };
+      expect(notAddingUp(odd as unknown as DoubtInput).lines).toEqual([]);
+   });
+   it('adds nothing to the post when nothing was found, and the same words when something was', () => {
+      expect(doubtPostLines(notAddingUp(base))).toEqual([]);
+      const d = notAddingUp({ ...base, evidence: [{ key: 'bills:bill', value: { readable: true, name: 'Lorna Sample Cruz' } }] });
+      expect(doubtPostLines(d)).toEqual([
+         '🔎 What doesn’t add up\n• Bill: It is in the name of Lorna Sample Cruz, not theirs. Ask who that is to them.'
+      ]);
+   });
+});

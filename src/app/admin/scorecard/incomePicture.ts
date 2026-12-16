@@ -2,6 +2,7 @@ import { accountsOf, currencyOf } from '@/lib/docAccounts';
 import { pesos } from '@/lib/evidence/docMeaning';
 import { isPayLine, parseScanFacts, type ScanRow, typeLabel } from '@/lib/evidence/teamView';
 
+import { deductionType, type DeductionType } from '../../../../supabase/functions/_shared/deductionType';
 import { reconcilePayslip } from '../../../../supabase/functions/_shared/payslipMath';
 import { unseenDays } from '../../../../supabase/functions/_shared/photoGaps';
 
@@ -11,7 +12,7 @@ import { unseenDays } from '../../../../supabase/functions/_shared/photoGaps';
 // number, rule, limit or decision reads it. Built from reads the card already makes (income_documents and the
 // document_scans facts): no extra database read. Pure: no I/O, no clock, no React.
 
-export type DeductionType = 'government' | 'loans' | 'attendance' | 'company' | 'unexplained';
+export { deductionType, type DeductionType };
 export type BarKey = DeductionType | 'left';
 
 export const BAR_LABEL: Record<BarKey, string> = {
@@ -25,34 +26,6 @@ export const BAR_LABEL: Record<BarKey, string> = {
 
 /** The bar's order, left to right: what is taken first, what is left last. */
 export const BAR_ORDER: readonly BarKey[] = ['government', 'loans', 'attendance', 'company', 'unexplained', 'left'];
-
-// Loans first: "SSS Loan" and "Pag-IBIG Loan" are loans, not contributions (same order as _shared/scanFacts.ts).
-const LOAN =
-   /\bloans?\b|\bsal(?:ary)?\.?\s*loan|\bcalamity\b|\bcash\s*adv(?:ance)?\.?|\badvances?\b|(?:^|[^a-z])c\.?\s?\/?\s?a\.?(?:$|[^a-z])|\bvale\b|\bamorti[sz]ation\b|\bamort\.?(?:$|[^a-z])|\bmpl\b|\butang\b|\bpautang\b/i;
-const ATTENDANCE =
-   /\blate\b|\btard(?:y|iness)\b|\bunder\s?time\b|\babsen(?:t|ce|ces)\b|\bawol\b|\bl\.?w\.?o\.?p\b|(?:^|[^a-z])lop(?:$|[^a-z])|\bleave without pay\b/i;
-const SAVINGS = /\bmp2\b|\bsavings?\b|\bshare\b|\bprovident\b/i;
-const GOVERNMENT =
-   /\bsss\b|\bgsis\b|\bphil\s*health\b|\bphic\b|\bpag[\s-]?ibig\b|\bhdmf\b|\bwithholding\b|\bw[\s/-]?tax\b|\bwht\b|\btax(?:es)?\b|\bbir\b|\bcontributions?\b|\bpremiums?\b|\bgovernment\b|\bgov'?t\b|\bstatutory\b|\bmandatory\b/i;
-/** What an employer takes for itself or its plans. Any other label we do not know is "not explained": it may be a lender. */
-const COMPANY =
-   /\bmeals?\b|\bcanteen\b|\bfood\b|\buniforms?\b|\bid\b|\btools?\b|\bhmo\b|\binsurance\b|\bunion\b|\bdues\b|\bparking\b|\bshuttle\b/i;
-/** A printed total read as a line, or the one block that IS the total. */
-const TOTAL = /\btotal\b|^deductions?(?:\s*\(.*\))?$/i;
-/** Pay, sometimes read as a deduction block. */
-const NOT_A_DEDUCTION = /\bde\s?minimis\b|\ballowances?\b/i;
-
-/** A deduction line's kind, by its label; null = not a deduction line at all (a total, or pay). Pure. */
-export function deductionType(label: string): DeductionType | null {
-   const s = label.trim();
-   if (!s || TOTAL.test(s) || NOT_A_DEDUCTION.test(s)) return null;
-   if (LOAN.test(s)) return 'loans';
-   if (ATTENDANCE.test(s)) return 'attendance';
-   if (SAVINGS.test(s)) return 'company';
-   if (GOVERNMENT.test(s)) return 'government';
-   if (COMPANY.test(s)) return 'company';
-   return 'unexplained';
-}
 
 /** Money as text: pesos, or a plain number after the code for another currency. Pure. */
 export const moneyText = (currency: string, n: number): string =>

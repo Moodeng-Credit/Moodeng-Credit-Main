@@ -142,6 +142,8 @@ export interface ScorecardIncomeDoc {
    metrics: Record<string, unknown> | null;
    /** The reader's output, questions and answers: read only by the income picture (incomePicture.ts). */
    extracted?: unknown;
+   /** What they uploaded: only opens the paper a "What doesn't add up" line came from (notAddingUpInput.ts). */
+   files?: unknown;
    questions?: unknown;
    answers?: unknown;
 }
@@ -172,6 +174,7 @@ export function withMetrics(
       doc_type: r.doc_type,
       metrics: metricsAt.get(at(r.created_at)) ?? null,
       extracted: r.extracted,
+      files: r.files,
       questions: r.questions,
       answers: r.answers
    }));
