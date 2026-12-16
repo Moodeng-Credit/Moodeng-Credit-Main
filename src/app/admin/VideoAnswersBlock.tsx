@@ -2,8 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { Play } from 'lucide-react';
-
 import { sharedVideoAnswers } from '@/app/admin/sharedLoads';
 import { BUTTON } from '@/app/admin/user/pageParts';
 import {
@@ -15,6 +13,7 @@ import {
    type TeamVideoAnswers,
    videoAnswersLine
 } from '@/app/admin/videoAnswersModel';
+import WatchClip from '@/app/admin/WatchClip';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // The surprise video questions, for the team (switch video_questions): each clip next to its question, what the
@@ -27,48 +26,11 @@ const rpc = async (fn: string, args: Record<string, unknown>) => {
    return data as unknown;
 };
 
-/** A link to one clip, good for an hour. The team's sign-in is what opens it (bucket rule: admins only). */
-const openClip = async (path: string): Promise<string | null> => {
-   const { data }: { data: { signedUrl: string } | null } = await getSupabaseBrowserClient()
-      .storage.from('video-answers')
-      .createSignedUrl(path, 3600);
-   return data?.signedUrl ?? null;
-};
-
 const FIT_STYLE = {
    fits: 'text-emerald-300',
    differs: 'text-amber-300',
    cant_tell: 'text-[#a89bb8]'
 } as const;
-
-function Clip({ answer }: { answer: TeamAnswer }) {
-   const [url, setUrl] = useState<string | null>(null);
-   const [error, setError] = useState<string | null>(null);
-   const [busy, setBusy] = useState(false);
-   if (!answer.path) return null;
-   if (url) return <video autoPlay className="max-h-[380px] w-full rounded-xl bg-black object-contain" controls playsInline src={url} />;
-   return (
-      <div>
-         <button
-            className={BUTTON}
-            disabled={busy}
-            onClick={() => {
-               setBusy(true);
-               setError(null);
-               void openClip(answer.path as string).then((opened) => {
-                  setBusy(false);
-                  if (opened) setUrl(opened);
-                  else setError('Could not open this clip. Try again.');
-               });
-            }}
-            type="button"
-         >
-            <Play aria-hidden="true" className="size-4" /> Watch{answer.seconds ? ` (${answer.seconds}s)` : ''}
-         </button>
-         {error ? <p className="mt-1 text-[13px] text-red-300">{error}</p> : null}
-      </div>
-   );
-}
 
 function Answer({ answer, reading }: { answer: TeamAnswer; reading: boolean }) {
    const [original, setOriginal] = useState(false);
@@ -80,7 +42,7 @@ function Answer({ answer, reading }: { answer: TeamAnswer; reading: boolean }) {
          </p>
          {answer.savedAt ? (
             <>
-               <Clip answer={answer} />
+               {answer.path ? <WatchClip bucket="video-answers" path={answer.path} seconds={answer.seconds} /> : null}
                {/* Typed: their words until the AI has put them in English. */}
                {answer.typed && !answer.read?.english ? <p className="text-sm text-white">“{answer.typed}”</p> : null}
                {answer.read && (answer.read.english || answer.via !== 'typed') ? (
