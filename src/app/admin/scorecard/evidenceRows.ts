@@ -296,8 +296,12 @@ function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistI
    const notSeen = home?.check?.mark === 'not_seen' ? home.check.text : undefined;
    const more = join([photos, seen ?? notSeen], '. ') || undefined;
    // Two figures we hold: the bill in the photo, and what they typed for water and electricity together.
-   if (card.household?.billOver)
-      return row('bills', LABEL.bills, 'ask', `${saidLine}, but the ${card.household.billsUsed.photo} bill alone is more`, { more });
+   if (card.household?.billOver) {
+      const bill = `${card.household.billsUsed.photo} bill`;
+      return row('bills', LABEL.bills, 'ask', `${saidLine}, but ${c?.billsPhp ? `the ${bill} alone is more` : `they sent the ${bill}`}`, {
+         more
+      });
+   }
    if (paper?.status === 'ok') return row('bills', LABEL.bills, 'covered', join(['The bill is on file', saidLine], '. '), { more });
    if (paper?.status === 'missing')
       return row('bills', LABEL.bills, 'missing', join(['The loan is for a bill, and the bill is not on file', saidLine], '. '), { more });

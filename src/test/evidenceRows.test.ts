@@ -1,6 +1,7 @@
 // The evidence card's rows: is each thing covered, and how good is it. Every person, employer and amount is invented.
 import { describe, expect, it } from 'vitest';
 
+import type { BillPhoto } from '@/app/admin/scorecard/billPhoto';
 import type { ChecklistItem, EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import { buildEvidenceCard, dayMonth, type EvidenceKey, paydayFits } from '@/app/admin/scorecard/evidenceRows';
 import { buildHouseholdBudget } from '@/app/admin/scorecard/householdBudget';
@@ -58,6 +59,7 @@ type Setup = {
    verdict?: Scorecard['verdict'];
    landed?: LandedPay[];
    accounts?: { score: number | null; fact: string };
+   bills?: BillPhoto[];
 };
 const view = (x: Setup = {}) => {
    const user = (x.user ?? {}) as unknown as DossierUser;
@@ -81,7 +83,7 @@ const view = (x: Setup = {}) => {
       ],
       income: pic,
       goes: null,
-      household: buildHouseholdBudget({ user, income: pic, goes: null }),
+      household: buildHouseholdBudget({ user, income: pic, goes: null, bills: x.bills }),
       last5: []
    } as unknown as Scorecard;
    const v = buildEvidenceCard(card, x.papers === undefined && x.answers === undefined ? null : list(x.papers, x.answers), user, x.landed);
@@ -230,6 +232,40 @@ describe('rent and bills', () => {
       expect(view({ user, answers: [home] }).row('bills').word).toBe('Seen paid');
       expect(view({ user, papers: [paper('bill', 'ok')] }).row('bills').state).toBe('covered');
       expect(view({ user, papers: [paper('bill', 'missing')] }).row('bills').state).toBe('missing');
+   });
+   const photo = (over: Partial<BillPhoto> = {}): BillPhoto => ({
+      kind: 'electricity',
+      biller: 'Sample Electric',
+      amountPhp: 2450,
+      dueDate: '2026-12-22',
+      monthsLate: 0,
+      monthly: true,
+      from: 'sent',
+      ...over
+   });
+   const person = (bills: unknown) => ({ about_kids: 0, about_others: 0, loan_checkin: { answers: { ...checkin.answers, bills } } });
+   it('the bill photo says its amount; clearly more than they typed is something to ask about', () => {
+      const papers = [paper('bill', 'ok')];
+      expect(view({ user: person({ none: false, amount: 1000 }), papers, bills: [photo()] }).row('bills')).toMatchObject({
+         state: 'ask',
+         word: 'Does not match',
+         fact: 'Says ₱3,000 rent, ₱1,000 water and electricity, but the electricity bill alone is more',
+         more: 'Electricity bill (Sample Electric): ₱2,450, due 22 Dec'
+      });
+      expect(view({ user: person({ none: true }), papers, bills: [photo()] }).row('bills').fact).toBe(
+         'Says ₱3,000 rent, no water or electricity to pay, but they sent the electricity bill'
+      );
+      expect(view({ user: person({ none: false, amount: 5000 }), papers, bills: [photo()] }).row('bills')).toMatchObject({
+         state: 'covered',
+         more: 'Electricity bill (Sample Electric): ₱2,450, due 22 Dec'
+      });
+   });
+   it('a bill that cannot count is still shown, and changes no state', () => {
+      const r = view({ user: person({ none: false, amount: 100 }), bills: [photo({ kind: 'other', biller: null, monthly: false })] }).row(
+         'bills'
+      );
+      expect(r).toMatchObject({ state: 'partly', more: 'Bill: ₱2,450, due 22 Dec' });
+      expect(view({ bills: [photo()] }).row('bills').state).toBe('not_asked');
    });
 });
 
