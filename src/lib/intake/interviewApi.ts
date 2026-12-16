@@ -70,7 +70,8 @@ export const classifySaved = async (token: string, seq: number): Promise<AiRead>
    (await invoke<{ ok?: boolean; ai?: AiRead }>({ kind: 'prescreen_interview_read', token, seq }, 9000))?.ai ?? { failed: true };
 /** The read of the recorded answer just saved. Null = it could not be processed ("Type it instead" then shows). */
 export const readSavedVideo = async (token: string, seq: number): Promise<VideoRead | null> =>
-   (await invoke<{ ok?: boolean; read?: VideoRead | null }>({ kind: 'prescreen_interview_video', token, seq }, 35_000))?.read ?? null;
+   (await invoke<{ ok?: boolean; read?: VideoRead | null }>({ kind: 'prescreen_interview_video', token, seq, hears: true }, 35_000))
+      ?.read ?? null;
 /** The wording of the follow-up now on screen (the rule-written one stays when this is slow). */
 export const followWording = async (token: string, locale: string) =>
    invoke<{ ok?: boolean; question?: string; options?: Array<{ id: string; label: string }> }>(

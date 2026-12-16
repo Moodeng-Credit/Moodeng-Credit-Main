@@ -124,6 +124,8 @@ export const SHOW_SECONDS = 30;
 /** What Gemini read from one recorded answer (the server validates the shape; intakeInterviewAi.ts). */
 export type VideoRead = {
    answers: boolean;
+   /** false = our AI made out no words at all (muffled, a loud TV, nobody talking). Set by the server; missing = not checked. */
+   heard?: boolean;
    lang: string;
    seconds: number;
    transcript: string;
@@ -235,7 +237,8 @@ export type StepLog = {
 export type InterviewState = {
    v: 1;
    facts: Record<FactId, FactState>;
-   vids: Partial<Record<VideoId, { tries: number; done: boolean; ok: boolean; failed: boolean }>>;
+   /** unheard: recordings we heard no words in; typeOnly: not recorded again, the answer is typed. */
+   vids: Partial<Record<VideoId, { tries: number; done: boolean; ok: boolean; failed: boolean; unheard?: number; typeOnly?: boolean }>>;
    contras: Partial<Record<ContraId, { tries: number; status: 'open' | 'resolved' | 'unresolved'; line: string; answer: string | null }>>;
    story: {
       saidMonthly: number | null;
@@ -901,9 +904,13 @@ const factNeeded = (s: InterviewState, ev: Evidence, f: FactId): boolean => {
    if (f === 'proof_own') return ev.hasProof && ev.readable && !(ev.own === true && ev.recent === true);
    return true;
 };
+/** Two recordings of one answer with no words heard: this phone's microphone does not work here, so typing is offered at once. */
+export const micFails = (s: InterviewState): boolean => Object.values(s.vids).some((st) => (st?.unheard ?? 0) >= MAX_VIDEO_TRIES);
 const videoDue = (s: InterviewState, ev: Evidence, v: VideoId): boolean => {
    const lim = limitsOf(s, ev);
    const st = s.vids[v];
+   // Only typing is left for this one: no recording, so the limits on recordings do not count.
+   if (st?.typeOnly && !st.done) return lim.base.includes(v);
    if (st?.done || (st?.tries ?? 0) >= MAX_VIDEO_TRIES || s.videos >= lim.videoCeiling) return false;
    if (v === 'v_show') return lim.show && !earlyStop(s, ev);
    return lim.base.includes(v);
@@ -1013,12 +1020,13 @@ const videoAsk = (s: InterviewState, v: VideoId, lang: ILang): Omit<Ask, 'progre
       photo: null,
       level: Math.min(2, tries + 1) as 1 | 2,
       mode: 'video',
-      text: VIDEO_COPY[v][Math.min(1, tries)][lang],
+      // Not heard: the same question again (the simpler wording is for an answer that missed it).
+      text: VIDEO_COPY[v][Math.min(1, Math.max(0, tries - (st?.unheard ?? 0)))][lang],
       sub: v === 'v_show' ? UI_COPY.show[lang] : UI_COPY.video[lang],
       options: [],
-      // "Type instead" only after a recording that could not be made or processed.
-      allowType: Boolean(st?.failed) && v !== 'v_show',
-      allowVideo: true,
+      // "Type instead" only after a recording that could not be made, processed or heard.
+      allowType: (Boolean(st?.failed) || micFails(s)) && v !== 'v_show',
+      allowVideo: !st?.typeOnly,
       allowPhoto: false,
       maxSeconds: v === 'v_show' ? SHOW_SECONDS : VIDEO_SECONDS,
       last: false,
@@ -1648,12 +1656,20 @@ export const applyAnswer = (state: InterviewState, ev: Evidence, raw: RawAnswer,
          log.lang = answer.read.lang;
          log.how = 'video';
          absorb(s, ev, answer.read);
+         if (answer.read.heard === false) {
+            log.parsed = 'not heard';
+            bumpVideo(s, v, false, true, true);
+            return s;
+         }
          log.parsed = answer.read.answers ? 'answers' : 'does not answer';
          bumpVideo(s, v, answer.read.answers, false);
          return s;
       }
-      if (answer.kind === 'text' && state.vids[v]?.failed) {
-         // Typed after a failed recording: read with the parsers, tagged typed.
+      // Not heard, then a recording that did not get here (saved with no words, NOT_RECORDED): nothing was typed yet.
+      const was = state.vids[v];
+      const lost = answer.kind === 'text' && !answer.text.trim() && Boolean(was?.unheard) && !was?.typeOnly;
+      if (answer.kind === 'text' && !lost && (was?.failed || (micFails(state) && v !== 'v_show'))) {
+         // Typed after a failed recording (or on a phone we cannot hear): read with the parsers, tagged typed.
          s.video.typed += 1;
          log.typedFallback = true;
          flag(s, 'typed_instead_of_video');
@@ -1685,6 +1701,8 @@ export const applyAnswer = (state: InterviewState, ev: Evidence, raw: RawAnswer,
          log.how = got ? 'parser' : 'not_given';
          log.parsed = got ? 'typed' : null;
          bumpVideo(s, v, got, false);
+         // Typed once is enough, also on a phone we cannot hear: what is still open is asked with taps.
+         (s.vids[v] as { done: boolean }).done = true;
          return s;
       }
       // Anything else on a video card (a tap is not offered): counts as a recording that did not work.
@@ -1853,14 +1871,22 @@ export const applyAnswer = (state: InterviewState, ev: Evidence, raw: RawAnswer,
    return s;
 };
 
-function bumpVideo(s: InterviewState, v: VideoId, ok: boolean, failed: boolean) {
+function bumpVideo(s: InterviewState, v: VideoId, ok: boolean, failed: boolean, unheard = false) {
    const st = s.vids[v] ?? { tries: 0, done: false, ok: false, failed: false };
+   // Asked to type it: whatever came, this question is over (nobody is kept on it).
+   const typed = Boolean(st.typeOnly);
+   const noMic = micFails(s);
    st.tries += 1;
    st.failed = failed;
+   if (unheard) st.unheard = (st.unheard ?? 0) + 1;
    if (ok) {
       st.done = true;
       st.ok = true;
-   } else if (st.tries >= MAX_VIDEO_TRIES) st.done = true;
+   } else if (typed) st.done = true;
+   // The last recording (or the first on a phone we cannot hear) had no words, or the second could not be made or
+   // read after one with no words: they type it. The show-me video has no typed way.
+   else if (failed && st.unheard && v !== 'v_show' && (noMic || st.tries >= MAX_VIDEO_TRIES)) st.typeOnly = true;
+   else if (st.tries >= MAX_VIDEO_TRIES) st.done = true;
    s.vids[v] = st;
    if (v === 'v_show' && ok && s.contras.show_mismatch?.status === 'open')
       s.contras.show_mismatch.status = s.story.showMatches === false ? 'unresolved' : 'resolved';

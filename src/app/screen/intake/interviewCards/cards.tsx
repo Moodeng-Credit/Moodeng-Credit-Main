@@ -307,8 +307,14 @@ export function VideoCard({
    typeAllowed,
    stage,
    onOut,
-   voiceGate = false
+   voiceGate = false,
+   notHeard = null,
+   typeFirst = false
 }: Base & {
+   /** Our AI made out no words in their last recording: 'again' = record once more (typing comes after that), 'type' = only typing is left. */
+   notHeard?: 'again' | 'type' | null;
+   /** "Type instead" shows before any recording (a phone we could not hear, twice). */
+   typeFirst?: boolean;
    /** Don't take a silent answer (proof required switch; never on the short show-me video). */
    voiceGate?: boolean;
    question: string;
@@ -401,10 +407,20 @@ export function VideoCard({
    };
 
    if (!said && rec.phase === 'ready') return <Body />;
-   if (typing) return <TypeBox busy={busy} lang={lang} onSend={(text) => onOut({ kind: 'type', text })} placeholder={L('vTypePh')} />;
+   if (typing || notHeard === 'type') return <TypeBox busy={busy} lang={lang} onSend={(text) => onOut({ kind: 'type', text })} placeholder={L('vTypePh')} />;
 
+   const again = notHeard === 'again';
    const caption =
-      rec.phase === 'rec' ? (early ? L('recMore') : rec.seconds >= MIN_SECONDS ? L('recStop') : L('recKeep')) : L('recTap');
+      rec.phase === 'rec'
+         ? early
+            ? L('recMore')
+            : rec.seconds >= MIN_SECONDS
+              ? L('recStop')
+              : L('recKeep')
+         : L(again ? 'vRecAgain' : 'recTap');
+   // The other way while ready: after a recording that did not work. Not yet on "I couldn't hear you", unless no
+   // recording is left (never a card with nothing to tap).
+   const typeLink = typeFirst || (typeAllowed && used > 0 && (!again || left <= 0));
    const fallbacks = videoFallbacks({
       attemptsLeft: left,
       cameraApp: !chrome,
@@ -440,12 +456,12 @@ export function VideoCard({
             ) : null}
             {rec.phase === 'ready' ? (
                <div className="note sun rise" style={rise(2)}>
-                  <i aria-hidden="true">☀</i>
-                  <span>{L('vTip')}</span>
+                  <i aria-hidden="true">{again ? '🔇' : '☀'}</i>
+                  <span>{L(again ? 'vUnheardTip' : 'vTip')}</span>
                </div>
             ) : null}
             {/* The last recording did not work (the engine allows typing now): the other way stays on screen. */}
-            {rec.phase === 'ready' && typeAllowed && used > 0 ? <LinkBtn onClick={() => setTyping(true)}>{L('vType')}</LinkBtn> : null}
+            {rec.phase === 'ready' && typeLink ? <LinkBtn onClick={() => setTyping(true)}>{L('vType')}</LinkBtn> : null}
             {sending ? (
                <>
                   <div className="meter rise">

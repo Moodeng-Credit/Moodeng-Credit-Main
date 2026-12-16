@@ -50,13 +50,14 @@ import {
    kickOf,
    linesOf,
    lookOf,
+   notHeardOf,
    optionsOf,
    replyOf,
    resumeItems,
    wouldWords
 } from '@/app/screen/intake/interviewCards/look';
 import Scene, { type SceneProps } from '@/app/screen/intake/interviewCards/Scene';
-import { CARD_STRINGS, type CardKey, fill } from '@/app/screen/intake/interviewCards/strings';
+import { CARD_STRINGS, type CardKey, fill, MAX_ATTEMPTS } from '@/app/screen/intake/interviewCards/strings';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { readIntakeCard, saveIntakeCard, uploadIntakeFiles } from '@/lib/intake/api';
 import { type IntakeAnswers, type IntakeReads, MAX_FILES } from '@/lib/intake/cards';
@@ -85,6 +86,7 @@ import {
 } from '@/lib/intake/interviewApi';
 import { afterCards, phoneSteps, PHOTO_CARD, resumeState } from '@/lib/intake/interviewUi';
 import { REACT_MS, type TurnLine } from '@/lib/intake/typewriter';
+import { swapMicFilter } from '@/lib/micFilterTest';
 import type { StatementState } from '@/lib/statement/machine';
 import { readsHaveProof } from '@/lib/statement/meter';
 import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
@@ -168,6 +170,8 @@ export default function InterviewFlow({
    // What was added during the interview (a history, a bill): a second start (back from Messenger) keeps it.
    const live = useRef<{ answers: IntakeAnswers; reads: IntakeReads } | null>(null);
    const attempts = useRef<Record<string, number>>({});
+   // The noise filter setting of the recording being sent (measured with "no words heard").
+   const filter = useRef<string | null>(null);
    const shownAt = useRef(performance.now());
    const finished = useRef(false);
 
@@ -202,6 +206,10 @@ export default function InterviewFlow({
    }, [boot]);
 
    const q = useMemo(() => (state ? nextQuestion(state, ev, lang) : null), [state, ev, lang]);
+   // No words heard in a recording (now, or before a reload): this phone records with the other noise filter setting.
+   useEffect(() => {
+      if (state && Object.values(state.vids).some((v) => v?.unheard)) swapMicFilter();
+   }, [state]);
    // HOOK statement step: the GCash history question, when statement_required asks this borrower (else unchanged).
    const statementGate = useStatementGate('registration', true);
    const [silentMisses, setSilentMisses] = useState(0);
@@ -292,7 +300,9 @@ export default function InterviewFlow({
       // HOTFIX 2026-12-01: the question is the one asked (under `ev`, the evidence on screen); what the answer
       // added (a photo, "could not give one") is `evidence` and counts from the next question on.
       const evidence = extra.evidence ?? ev;
-      const talk = ask.kind === 'photo' ? Promise.resolve() : sayReply(replyOf(ask, extra.picked ?? null, lang));
+      // A recording: she listens while this shows, so never "Got it" for an answer she may not have heard.
+      const says = ask.kind === 'video' && extra.videoPath ? L('vListen') : replyOf(ask, extra.picked ?? null, lang);
+      const talk = ask.kind === 'photo' ? Promise.resolve() : sayReply(says);
       const work = (async () => {
          let cur = state;
          // Words after a refused camera: the refusal is saved first as the failed recording (phoneSteps).
@@ -322,6 +332,17 @@ export default function InterviewFlow({
          return cur;
       })();
       const [next] = await Promise.all([work, talk]);
+      if (ask.kind === 'video' && ask.video && extra.videoPath) {
+         const had = state.vids[ask.video]?.unheard ?? 0;
+         const now = next.vids[ask.video]?.unheard ?? 0;
+         if (now > had) trackPrescreenStep('interview:video_unheard', { q: ask.id, tries: now, filter: filter.current });
+         else if (had)
+            trackPrescreenStep('interview:video_unheard_again', {
+               q: ask.id,
+               heard: Boolean(next.vids[ask.video]?.ok),
+               filter: filter.current
+            });
+      }
       if (extra.evidence) setEv(extra.evidence);
       setUndo(
          raw.kind === 'option' || (raw.kind === 'text' && !next.last?.typedFallback && next.last?.how !== 'ai' && next.ai === state.ai)
@@ -391,6 +412,7 @@ export default function InterviewFlow({
          return answer(ask, { kind: 'text', text: o.text });
       }
       attempts.current[ask.id] = o.attempts;
+      filter.current = o.clip.filter ?? null;
       setBusy(true);
       const path = await uploadInterviewClip(token, ask.video ?? ask.contra ?? 'answer', o.clip.blob);
       setBusy(false);
@@ -669,17 +691,29 @@ export default function InterviewFlow({
                ]
             };
       } else if (q.kind === 'video' || byVideo) {
-         scene = { ...look, view: 'talk', kick: kickOf(q, lang), lines: linesOf(q, text, lang) };
+         const notHeard = notHeardOf(q, state);
+         // Asked again after a recording that went through: exactly one more, also after a reload or a retake (they
+         // used to come back to a record button that was off).
+         const again = q.kind === 'video' && q.allowVideo && q.level > 1 && (notHeard === 'again' || !q.allowType);
+         scene = {
+            ...look,
+            hip: notHeard === 'again' ? 'h-sad' : look.hip,
+            view: 'talk',
+            kick: kickOf(q, lang),
+            lines: linesOf(q, text, lang, notHeard)
+         };
          content = (
             <VideoCard
                {...base}
                maxSeconds={q.maxSeconds ?? 45}
+               notHeard={notHeard}
                onOut={(o) => void onVideo(q, o)}
                question={text}
                show={q.video === 'v_show'}
                stage={setStage}
                typeAllowed={q.kind === 'video' ? q.allowType : true}
-               used={attempts.current[q.id] ?? 0}
+               typeFirst={q.kind === 'video' && q.allowType && !notHeard}
+               used={again ? MAX_ATTEMPTS - 1 : (attempts.current[q.id] ?? 0)}
                // A silent answer is not taken (proof required switch, the same rollback).
                voiceGate={statementGate.state?.proof_required === true}
             />
