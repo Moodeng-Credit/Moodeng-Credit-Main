@@ -1,5 +1,6 @@
 import { incomeDocumentUrl, proofFileUrl } from '@/app/admin/adminSupabase';
 import { intakeFileUrl } from '@/app/admin/incomeCheck/incomeCheckApi';
+import { type TeamPaperNote, teamPaperNotes } from '@/app/admin/scorecard/paperNotes';
 import { sharedProofRequests, shareInFlight } from '@/app/admin/sharedLoads';
 import type { EvidencePrescreen, EvidenceRaw, EvidenceStatement } from '@/app/admin/user/evidenceInput';
 import type { ClaimsEvidenceRow } from '@/lib/evidence/claims';
@@ -72,6 +73,13 @@ async function loadStatements(userId: string): Promise<EvidenceStatement[]> {
       bet_names: Array.isArray(s.bet_names) ? s.bet_names : [],
       holder_match: s.holder_match ?? null
    }));
+}
+
+/** What they wrote next to their papers on the loan form (admin_paper_notes), newest first. */
+export async function loadPaperNotes(userId: string): Promise<TeamPaperNote[]> {
+   const { data, error } = await db().rpc('admin_paper_notes' as never, { p_user_id: userId } as never);
+   if (error) throw new Error((error as { message: string }).message);
+   return teamPaperNotes(data);
 }
 
 /** loadedAt: when the rows were read (a server read still pending 10 minutes later is shown as failed). */

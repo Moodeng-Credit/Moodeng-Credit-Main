@@ -1,0 +1,130 @@
+import type { ClaimsEvidenceRow } from '@/lib/evidence/claims';
+
+// What the bill photo says, for the evidence card's "Rent and bills" row and the money-left sum (George 2026-12-16:
+// "the amount from the bill photo"). The server already reads it (evidenceCardRead.ts, kept as bills:bill); nothing is
+// read again here.
+//
+// One photo is ONE bill, so it is shown as a fact and only goes into the sum when that is fair:
+//   water or electricity   stands in for the "water and electricity" amount they typed only when it is higher than it.
+//   internet or phone      the question never asked about it, so it is a line of its own.
+//   anything else          (rent, school, a hospital, a biller we do not know) is shown, never added up.
+// Never in the sum: ₱0 or no amount printed (no amount is not "costs nothing"), an overdue bill (it holds older months
+// too), and a read older than the papers rule keeps a bill for.
+// Team only, display only: no stored number, rule, limit or decision reads it. Pure: no I/O, no clock.
+
+/** As long as the papers rule counts a bill (app_private.papers_check). */
+export const BILL_FRESH_DAYS = 90;
+/** Higher than what they typed by this much is something to ask about; under it, bills simply go up and down. */
+export const BILL_OVER_MIN_PHP = 300;
+export const BILL_OVER_SHARE = 0.25;
+
+export type BillKind = 'electricity' | 'water' | 'internet' | 'medical' | 'other';
+export type BillPhoto = {
+   kind: BillKind;
+   biller: string | null;
+   /** Whole pesos; 0 = the bill shows nothing to pay; null = no amount was read. */
+   amountPhp: number | null;
+   /** YYYY-MM-DD. */
+   dueDate: string | null;
+   monthsLate: number | null;
+   /** The amount is one month's cost: an amount, nothing overdue, a fresh read, and a kind we know. */
+   monthly: boolean;
+   from: 'sent' | 'sign_up';
+   /** Set when it was read longer ago than a bill counts for: the day it was read. */
+   oldRead?: string | null;
+};
+
+const obj = (v: unknown): Record<string, unknown> | null =>
+   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : null;
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
+const day = (v: unknown): string | null => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
+
+// The loan form's "bill" can be for school, rent or a loan too, so a name counts only when it is a utility's own name.
+// Not sure = 'other': shown, never added up.
+const NOT_A_UTILITY =
+   /school|academ|colleg|universit|learning|montessori|christian|church|apartment|apts?\b|residen|rental|condo|dorm|boarding|hotel|resort|\binn\b|hospital|clinic|medical|pharma|insurance|assurance|savings|loan|lending|credit|financ|\bbank|padala|remit|pawn|\bmart\b|[a-rt-z]mart\b|store|\bshop|mall\b|mac center|appliance|hardware|electronics|suppl(?:y|ies) store|refilling|station|fitness|gym\b|travel|\blife\b|trading|multi-?\s?purpose|employees|realty|bikes?\b|motors?\b|contractor|\bauto\b|cent(?:er|re)\b/i;
+const INTERNET =
+   /\b(converge|pldt|cignal|streamtech|starlink|bayantel|eastern communications|royal cable|dito tele\w*|globe (?:telecom\w*|at home|postpaid|broadband|g?fib\w*|home)|smart (?:communications?|postpaid|bro|telecom\w*)|sky ?(?:cable|broadband|fib(?:er|re)|internet)|telecom\w*|telephone|broadband|internet|cable ?(?:tv|vision|television))\b|^\s*(?:globe|smart|dito|sky|gomo)\s*$/i;
+const WATER =
+   /\b(maynilad|mcwd|baciwa|manila water|prime ?water|(?:laguna|clark|subic|boracay|cebu|davao|iloilo) ?water|water ?works|water (?:district|utilit\w+|system|concession\w*|company|corp\w*|co))\b/i;
+// Electric cooperatives print a short name. Most end in -elco (PELCO, ISELCO, CAGELCO); the rest are listed.
+const ELECTRICITY =
+   /\b(electric|electricity|meralco|enerzone|decorp|[a-z]+elco|batelec|moelci|inec|(?:light|electric) (?:and|&) power|power (?:and|&) light|(?:davao|cotabato|bohol) light|cepalco|sfelapco|lueco|more power|veco|moresco|cebeco|casureco|canoreco|soreco|aleco|ileco|ceneco|noceco|noneco|negreco|vresco|noreco|boheco|bileco|leyeco|soleco|ormeco|omeco|paleco|zameco|lasureco|suleco|nordeco|apec|albay power|negros power|fleco|iseco|anteco|neeco|presco|beneco|abreco|mopreco|socoteco|dasureco|daneco|doreco|aneco|surneco|surseco|fibeco|buseco|laneco|zaneco|zamsureco)\b/i;
+
+/** Which bill it is, from the company printed on it. Pure. */
+export function billKindOf(biller: string | null | undefined): BillKind {
+   // "Meralco Business Center", "Meralco Residential": the company's own words, not a shop or a home
+   const b = (biller ?? '').replace(/\b(?:business cent(?:er|re)|residential)\b/gi, ' ').trim();
+   if (NOT_A_UTILITY.test(b)) return 'other';
+   if (INTERNET.test(b)) return 'internet';
+   if (WATER.test(b)) return 'water';
+   if (ELECTRICITY.test(b)) return 'electricity';
+   return 'other';
+}
+
+const KNOWN: ReadonlySet<BillKind> = new Set(['electricity', 'water', 'internet']);
+
+function photoOf(v: Record<string, unknown>, kind: BillKind, from: BillPhoto['from'], now: number): BillPhoto {
+   const due = num(v.amount_due);
+   // whole pesos, as every other amount in the sum; under half a peso is nothing to pay
+   const amountPhp = due == null ? null : Math.round(due);
+   const monthsLate = num(v.months_late);
+   const readOn = day(v.read_on);
+   const age = readOn ? (now - Date.parse(`${readOn}T00:00:00Z`)) / 86_400_000 : null;
+   return {
+      kind,
+      biller: str(v.biller),
+      amountPhp,
+      dueDate: day(v.due_date),
+      monthsLate,
+      monthly: KNOWN.has(kind) && amountPhp != null && amountPhp > 0 && monthsLate === 0 && age != null && age <= BILL_FRESH_DAYS,
+      from,
+      ...(age != null && age > BILL_FRESH_DAYS ? { oldRead: readOn } : {})
+   };
+}
+
+/**
+ * The bill photos on file: the one sent on the loan form or the dashboard (bills:bill), a medical loan's paper
+ * (need:loan_paper), and, when neither is there, the one from sign-up (it does not say which company, so it is only
+ * ever shown). Pure.
+ */
+export function billPhotosOf(
+   rows: ReadonlyArray<Pick<ClaimsEvidenceRow, 'key' | 'value'>> | null | undefined,
+   intakeReads: unknown,
+   now: number
+): BillPhoto[] {
+   const read = (key: string) => {
+      const v = obj(rows?.find((r) => r.key === key)?.value);
+      return v?.readable === true ? v : null;
+   };
+   const out: BillPhoto[] = [];
+   const bill = read('bills:bill');
+   if (bill) out.push(photoOf(bill, billKindOf(str(bill.biller)), 'sent', now));
+   const medical = read('need:loan_paper');
+   if (medical) {
+      // A utility bill can be sent for a medical loan as well (kind 'other'): then it goes by its company. Never added up.
+      const known = typeof medical.kind === 'string' && medical.kind !== 'other';
+      out.push({ ...photoOf(medical, known ? 'medical' : billKindOf(str(medical.biller)), 'sent', now), monthly: false });
+   }
+   if (!out.length) {
+      const v = obj(obj(intakeReads)?.bill);
+      if (v?.readable === true && (num(v.amount_due) != null || day(v.due_date))) out.push(photoOf(v, 'other', 'sign_up', now));
+   }
+   return out;
+}
+
+/** What the photos put into a month's costs: null = nothing that is fair to add. Pure. */
+export function billMonthOf(photos: readonly BillPhoto[]): {
+   utilityPhp: number | null;
+   utility: BillKind | null;
+   internetPhp: number | null;
+} {
+   const utility = photos.find((p) => p.monthly && (p.kind === 'electricity' || p.kind === 'water'));
+   const internet = photos.find((p) => p.monthly && p.kind === 'internet');
+   return { utilityPhp: utility?.amountPhp ?? null, utility: utility?.kind ?? null, internetPhp: internet?.amountPhp ?? null };
+}
+
+/** Clearly more than they typed for water and electricity together (0 = they said they pay none). Pure. */
+export const billOverSaid = (photoPhp: number | null, saidPhp: number | null): boolean =>
+   photoPhp != null && saidPhp != null && photoPhp - saidPhp >= Math.max(BILL_OVER_MIN_PHP, saidPhp * BILL_OVER_SHARE);

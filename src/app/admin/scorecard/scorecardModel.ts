@@ -1,5 +1,6 @@
 import type { AdminRiskCheck, AdminRiskChecks } from '@/app/admin/adminSupabase';
 import type { AiRead } from '@/app/admin/scorecard/aiReads';
+import { type BillPhoto, billPhotosOf } from '@/app/admin/scorecard/billPhoto';
 import { buildHouseholdBudget, type HouseholdBudget } from '@/app/admin/scorecard/householdBudget';
 import { buildIncomePicture, HISTORY_TYPES, type IncomePicture, moneyText } from '@/app/admin/scorecard/incomePicture';
 import { buildMoneyGoes, type MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
@@ -214,6 +215,8 @@ export interface Scorecard {
    goes: MoneyGoes | null;
    /** Who lives on their money and what pay leaves after basics (householdBudget.ts); null = nothing to say. */
    household: HouseholdBudget | null;
+   /** The bill photos on file, shown on the evidence card whether or not a sum can be made (billPhoto.ts). */
+   billPhotos: BillPhoto[];
    /** The last 5 loans, newest last; outcome null = an empty slot. */
    last5: LastLoan[];
 }
@@ -737,6 +740,7 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
    const line = [jobTitle, joined ? `joined ${joined}` : null, d ? plural(loans, 'loan') : null].filter(Boolean).join(' · ');
 
    const goes = moneyGoesOf(d, incomeDocs);
+   const billPhotos = billPhotosOf(evidence?.rows, evidence?.prescreen?.intake_reads, now);
 
    return {
       name: str(u?.display_name) ?? str(u?.username) ?? 'Unknown',
@@ -758,7 +762,8 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
       seen: { n: cells.filter((c) => c.score != null).length, m: cells.length },
       income: incomePicture,
       goes,
-      household: buildHouseholdBudget({ user: u, income: incomePicture, goes }),
+      household: buildHouseholdBudget({ user: u, income: incomePicture, goes, bills: billPhotos }),
+      billPhotos,
       last5: lastFive(d, now)
    };
 }

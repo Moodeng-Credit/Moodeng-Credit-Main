@@ -5,6 +5,8 @@ import posthog from 'posthog-js';
 
 import { SendInBrowser } from '@/components/SendInBrowser';
 
+import { NO_NOTE, type NoteState, usePaperNotes } from '@/hooks/usePaperNotes';
+
 import { ACCEPT, sendIncomeDocPassword } from '@/app/documents/incomeDocUpload';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
@@ -14,6 +16,7 @@ import {
    cardReplyCode,
    type MyPapers,
    type Paper,
+   PAPER_NOTE_MAX,
    type PaperCode,
    paperFixLine,
    type PaperId,
@@ -24,6 +27,7 @@ import {
    type PapersLanguage,
    papersPollMs,
    papersStillReading,
+   paperTakesNote,
    paperText
 } from '@/lib/papersStep';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -34,6 +38,9 @@ import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/co
 // paper is done (or was sent and waits for the team). No skip; nothing typed counts. Logic: @/lib/papersStep.
 // Photos don't open in Facebook's browser: that row offers Chrome / Safari (their send page, made for that paper) or the
 // camera, and the list is looked at again by itself while they are away.
+// Next to a paper they sent they can write a note for the team ("My pay was late this month"). It is optional, never
+// holds the request back and never makes a paper done; one still open when they leave is saved on the way
+// (usePaperNotes.ts).
 
 const track = (event: string, props: Record<string, unknown> = {}) => {
    try {
@@ -78,6 +85,7 @@ export default function PapersStep({
    const [busy, setBusy] = useState<Partial<Record<PaperId, boolean>>>({});
    const [notes, setNotes] = useState<Partial<Record<PaperId, RowNote>>>({});
    const [passwords, setPasswords] = useState<Partial<Record<PaperId, string>>>({});
+   const written = usePaperNotes(preview, (id, removed) => track('papers_step_note', { paper: id, removed }));
    const readingSinceRef = useRef<number | null>(null);
    const aliveRef = useRef(true);
 
@@ -219,6 +227,11 @@ export default function PapersStep({
                   onPick={(event) => void pick(paper, event)}
                   onAway={() => setAway(true)}
                   onPaidCash={() => void paidCash(paper)}
+                  words={written.words[paper.id] ?? NO_NOTE}
+                  canNote={written.ready}
+                  onWords={(draft) => written.type(paper.id, draft)}
+                  onKeepWords={() => written.keep(paper.id)}
+                  onSaveWords={() => void written.save(paper.id)}
                />
             ))}
          </ul>
@@ -268,7 +281,12 @@ function PaperRow({
    onOpenPdf,
    onPick,
    onAway,
-   onPaidCash
+   onPaidCash,
+   words,
+   canNote,
+   onWords,
+   onKeepWords,
+   onSaveWords
 }: {
    paper: Paper;
    language: PapersLanguage;
@@ -281,6 +299,12 @@ function PaperRow({
    onPick: (event: ChangeEvent<HTMLInputElement>) => void;
    onAway: () => void;
    onPaidCash: () => void;
+   words: NoteState;
+   /** The saved notes are in, so the box can be offered. */
+   canNote: boolean;
+   onWords: (draft: string) => void;
+   onKeepWords: () => void;
+   onSaveWords: () => void;
 }) {
    const copy = PAPERS_COPY[language] ?? PAPERS_COPY.en;
    const done = paper.state === 'done';
@@ -341,7 +365,9 @@ function PaperRow({
                   </p>
                ) : (
                   // The pay line can name their bank: never in a recording.
-                  <p className={`text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc] ${paper.id === 'papers_pay_lands' ? 'ph-no-capture' : ''}`}>
+                  <p
+                     className={`text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc] ${paper.id === 'papers_pay_lands' ? 'ph-no-capture' : ''}`}
+                  >
                      {paperText(paper.hint, language)}
                   </p>
                )}
@@ -402,6 +428,79 @@ function PaperRow({
                {copy.paidCash}
             </button>
          ) : null}
+         {(canNote && paperTakesNote(paper)) || words.saved || words.draft !== null ? (
+            <PaperNote language={language} onLeave={onKeepWords} onSave={onSaveWords} onType={onWords} paper={paper.id} words={words} />
+         ) : null}
       </li>
+   );
+}
+
+/** "Add a note" under a paper: closed it is one small link; what they wrote stays in view. Never in a recording. */
+function PaperNote({
+   paper,
+   language,
+   words,
+   onType,
+   onLeave,
+   onSave
+}: {
+   paper: PaperId;
+   language: PapersLanguage;
+   words: NoteState;
+   onType: (draft: string) => void;
+   onLeave: () => void;
+   onSave: () => void;
+}) {
+   const copy = PAPERS_COPY[language] ?? PAPERS_COPY.en;
+   const box = useRef<HTMLTextAreaElement>(null);
+   const open = words.draft !== null;
+   const tapped = useRef(false);
+   useEffect(() => {
+      if (open && tapped.current) box.current?.focus();
+      tapped.current = false;
+   }, [open]);
+   const start = () => {
+      tapped.current = true;
+      onType(words.saved);
+   };
+   const link = 'text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]';
+
+   if (!open)
+      return words.saved ? (
+         <div className="ph-no-capture flex items-center gap-3 pl-9" data-clarity-mask="true" data-testid={`paper-note-${paper}`}>
+            <p className="min-w-0 flex-1 break-words text-[14px] leading-[19px] text-[#3b2f4a] dark:text-[#f5f0ff]">“{words.saved}”</p>
+            <button className={`min-h-[44px] shrink-0 ${link}`} onClick={start} type="button">
+               {copy.editNote}
+            </button>
+         </div>
+      ) : (
+         <button className={`min-h-[36px] self-start pl-9 ${link}`} data-testid={`paper-add-note-${paper}`} onClick={start} type="button">
+            {copy.addNote}
+         </button>
+      );
+   return (
+      <div className="ph-no-capture flex flex-col gap-2" data-clarity-mask="true" data-testid={`paper-note-${paper}`}>
+         <textarea
+            aria-label={copy.noteLabel}
+            className="min-h-[64px] w-full resize-none rounded-[12px] border-2 border-[#e5ddf0] bg-white px-3 py-2 text-[16px] leading-[21px] text-[#3b2f4a] placeholder:text-[#8a7c9c] dark:border-[#3a2d4f] dark:bg-[#171024] dark:text-[#f5f0ff] dark:placeholder:text-[#a99cbb]"
+            data-ph-mask="true"
+            maxLength={PAPER_NOTE_MAX}
+            onBlur={onLeave}
+            onChange={(e) => onType(e.target.value)}
+            placeholder={copy.noteExample}
+            ref={box}
+            rows={2}
+            value={words.draft ?? ''}
+         />
+         {words.failed ? <p className="text-[14px] font-semibold text-[#c0392b]">{copy.sendFailed}</p> : null}
+         <button
+            className="min-h-[44px] self-end rounded-[12px] border-2 border-[#6b55f7] px-5 text-[15px] font-bold text-[#6b55f7] disabled:opacity-40 dark:text-[#b4a6ff]"
+            disabled={words.busy}
+            onClick={onSave}
+            type="button"
+         >
+            {copy.saveNote}
+         </button>
+      </div>
    );
 }
