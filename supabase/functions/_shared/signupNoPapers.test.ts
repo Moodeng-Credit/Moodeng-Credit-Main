@@ -338,7 +338,7 @@ Deno.test('a turn-down the reject helper fails on: still saved as told (no chann
    assertStringIncludes(calls.find((c) => c.way === 'team')?.text ?? '', '⚠️ could not reach them');
 });
 
-Deno.test('warned on WhatsApp only: one line for the team, nobody turned down', async () => {
+Deno.test('warned on WhatsApp at all: one line for the team, nobody turned down', async () => {
    const { svc, out, calls } = setup({ on: true, items: [], rejects: [], check_whatsapp: [{ user_id: 'u3', username: 'jun_r' }] });
    await runSignupNoPapers(svc, {}, out);
    assertEquals(
@@ -347,7 +347,7 @@ Deno.test('warned on WhatsApp only: one line for the team, nobody turned down', 
    );
    assertStringIncludes(
       calls.find((c) => c.way === 'team')?.text ?? '',
-      '@jun_r — warned on WhatsApp only: please check WhatsApp, then decide'
+      '@jun_r — warned on WhatsApp (maybe elsewhere too): please check WhatsApp, then decide'
    );
 });
 

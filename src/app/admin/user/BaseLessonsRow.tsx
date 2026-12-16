@@ -31,8 +31,8 @@ export function baseLessonsText(s: BaseLessonsSummary): string {
    const parts: string[] = [];
    parts.push(s.lesson_passed_at ? `passed ${bkk(s.lesson_passed_at)}` : 'lesson not passed');
    if (s.check_tries) parts.push(`${s.check_tries} ${s.check_tries === 1 ? 'try' : 'tries'}`);
-   parts.push(`pinball ${s.pinball_done_at ? '✓' : '–'}`);
-   parts.push(`basket ${s.basket_done_at ? '✓' : '–'}`);
+   parts.push(`pinball ${s.pinball_done_at ? 'done' : 'not yet'}`);
+   parts.push(`basket ${s.basket_done_at ? 'done' : 'not yet'}`);
    // lesson_wrong_answers is the lesson alone; wrong_networks also counts the practice games.
    if (s.lesson_wrong_answers) parts.push(`${s.lesson_wrong_answers} wrong in the lesson`);
    const wrong = Object.entries(s.wrong_networks ?? {});
@@ -65,7 +65,7 @@ export default function BaseLessonsRow({ userId }: { userId: string }) {
    return (
       <div className="flex gap-3 border-b border-[#2a1453] py-2 text-sm last:border-b-0">
          <span className="w-36 shrink-0 text-[#a89bb8]">Base lessons</span>
-         <span className="min-w-0 flex-1 break-words font-bold text-white">{summary ? baseLessonsText(summary) : error ? `⚠️ ${error}` : '…'}</span>
+         <span className="min-w-0 flex-1 break-words font-bold text-white">{summary ? baseLessonsText(summary) : error ? `${error}` : '…'}</span>
       </div>
    );
 }

@@ -61,6 +61,45 @@ describe('Fund popup: info we asked for', () => {
       expect(text).not.toContain('Send money');
    });
 
+   it('something came in: what our system finds, as its view, and still stopped', async () => {
+      api.getLoanProofAsk.mockResolvedValue({
+         ...open,
+         elsewhere: true,
+         remove_at: null,
+         team_view: { missing: ['Payslips for the whole month'], in: ['One month of GCash or bank history'], unsure: ['Proof of address'] }
+      });
+      const text = await show();
+      expect(text).toContain('Ana Test sent something. Please check it first.');
+      expect(text).toContain('Our system can’t find: Payslips for the whole month. One upload can hold several papers, so please check.');
+      expect(text).toContain('In, or waiting for you to check: One month of GCash or bank history');
+      expect(text).toContain('Our system can’t tell if this came, please look: Proof of address');
+      expect(text).not.toMatch(/missing|has not sent|removed on its own/i);
+      expect(text).not.toContain('Send money');
+   });
+
+   it('our system asked for one more paper by itself: not told as "sent something"', async () => {
+      api.getLoanProofAsk.mockResolvedValue({
+         ...open,
+         elsewhere: true,
+         ours: true,
+         remove_at: null,
+         team_view: { missing: ['Where your pay arrives'], in: [], unsure: [] }
+      });
+      const text = await show();
+      expect(text).toContain('Our system asked Ana Test for one more paper by itself. Nothing new came in yet.');
+      expect(text).toContain('Our system can’t find: Where your pay arrives.');
+      expect(text).not.toMatch(/sent something|One upload/);
+      expect(text).not.toContain('Send money');
+   });
+
+   it('something came in and our system has no view: what we asked for, to look for', async () => {
+      api.getLoanProofAsk.mockResolvedValue({ ...open, elsewhere: true, remove_at: null, team_view: null });
+      const text = await show();
+      expect(text).toContain('Ana Test sent something. Please check it first.');
+      expect([...box.querySelectorAll('li')].map((li) => li.textContent)).toEqual(open.labels);
+      expect(text).not.toContain('Send money');
+   });
+
    it('opens up only after a real reason is saved', async () => {
       api.getLoanProofAsk.mockResolvedValue(open);
       api.fundWithoutProof.mockResolvedValue({ ...open, fund_anyway: { reason: 'Repaid two loans on time', by: 'George', at: '' } });

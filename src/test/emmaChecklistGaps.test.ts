@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { buildEmmaChecklist, type ChecklistInput, isBillReason, isMedicalReason, missingText } from '@/app/admin/scorecard/emmaChecklist';
+import { papersReason, WHAT_HAPPENED } from '@/lib/sickReason';
 
 const examples = JSON.parse(readFileSync('src/test/fixtures/papersBillReasons.json', 'utf8')) as {
    medical: string[];
@@ -46,6 +47,24 @@ describe('bill reasons: the same examples the SQL test reads', () => {
    });
    it('not-a-bill examples (school allowance, fare, …) are not bills', () => {
       expect(examples.not_bill.filter((r) => isBillReason(r))).toEqual([]);
+   });
+});
+
+describe('"Emergency" and what they tapped on "What happened?"', () => {
+   const bill = (what?: string | null, reason = 'Emergency') =>
+      byKey(buildEmmaChecklist({ ...input(user({ work: 'job' }), reason), whatHappened: what }).papers, 'bill');
+   it('"A bill that can\u2019t wait" is a bill loan; any other tap, or none, is not', () => {
+      expect(WHAT_HAPPENED.options.find((o) => o.value === 'bill')?.label).toMatch(/bill that can/i);
+      expect(bill('bill')).toMatchObject({ status: 'missing', ask: 'Please send a photo of the bill this loan is for.' });
+      for (const what of ['income', 'sick', 'death', null, undefined]) expect(bill(what).status, String(what)).toBe('not_needed');
+   });
+   it('the same words as the database adds', () => {
+      const sql = readFileSync('supabase/migrations/20261216170000_papers_last_check.sql', 'utf8').replaceAll("''", "'");
+      expect(papersReason('Emergency', { what_happened: 'bill' })).toBe("Emergency / a bill that can't wait");
+      expect(sql).toContain("concat_ws(' / ', p_reason,");
+      expect(sql).toContain("select 'a bill that can't wait' from public.loan_sick_answers");
+      expect(isBillReason(papersReason('Emergency', { what_happened: 'bill' }))).toBe(true);
+      expect(papersReason('Emergency', null)).toBe('Emergency');
    });
 });
 

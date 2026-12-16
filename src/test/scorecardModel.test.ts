@@ -1,5 +1,5 @@
-// Borrower scorecard: every number's rule, the "not seen yet" (null, never 0) cases, the colour bands, the polygon
-// helper and the weak-must chip. Every person, app and amount here is invented. The evidence goes through the real
+// Borrower scorecard: every number's rule, the "not seen yet" (null, never 0) cases, the colour bands
+// and the weak-must chip. Every person, app and amount here is invented. The evidence goes through the real
 // buildClaims / incomeParts, so a change in their wording breaks these tests instead of the card.
 import { describe, expect, it } from 'vitest';
 
@@ -8,18 +8,15 @@ import type { AiRead } from '@/app/admin/scorecard/aiReads';
 import {
    ACCOUNT_CHECKS,
    agoText,
-   axisPoint,
    band,
    buildScorecard,
    type CellKey,
    JOB_POINTS,
    lastFive,
-   polygonPoints,
    type Scorecard,
    SCORECARD_RULES_VERSION,
    type ScorecardIncomeDoc,
    type ScorecardInput,
-   seenText,
    shortQuote,
    stripEmoji,
    weakMustText,
@@ -193,11 +190,9 @@ describe('a brand-new sign-up with nothing', () => {
       const card = build({ risk: null });
       expect(card.cells.map((c) => [c.key, c.score])).toEqual(card.cells.map((c) => [c.key, null]));
       expect(card.seen).toEqual({ n: 0, m: 11 });
-      expect(seenText(card.seen)).toBe('0 of 11 numbers seen');
       expect(card.verdict).toBeNull();
       expect(card.showVerdict).toBe(false);
       expect(card.weakMusts).toEqual([]);
-      expect(card.axes.every((a) => a.value === null)).toBe(true);
       expect(card.last5.map((x) => x.outcome)).toEqual([null, null, null, null, null]);
       expect(cellOf(card, 'gambling').fact).toBe('No money history read yet');
       expect(cellOf(card, 'job').fact).toBe('No job or income given yet');
@@ -926,35 +921,6 @@ describe('track record', () => {
    });
 });
 
-describe('polygon', () => {
-   it('axisPoint: the first axis straight up, then clockwise', () => {
-      expect(axisPoint(0, 4, 100, 100, 50)).toEqual({ x: 100, y: 50 });
-      expect(axisPoint(1, 4, 100, 100, 50)).toEqual({ x: 150, y: 100 });
-      expect(axisPoint(2, 4, 100, 100, 50)).toEqual({ x: 100, y: 150 });
-      expect(axisPoint(3, 4, 100, 100, 50)).toEqual({ x: 50, y: 100 });
-   });
-
-   it('polygonPoints: each value along its axis, nulls skipped (not drawn at 0)', () => {
-      expect(polygonPoints([100, 50, null, 0], 100, 100, 50)).toEqual([
-         { i: 0, x: 100, y: 50 },
-         { i: 1, x: 125, y: 100 },
-         { i: 3, x: 100, y: 100 }
-      ]);
-      expect(polygonPoints([null, null], 0, 0, 10)).toEqual([]);
-   });
-
-   it('five axes in order; no gambling and a real person are chips; Real person = the lower of ID and other accounts', () => {
-      const d = dossier({}, { is_didit: 'ACTIVE', messenger_verified_at: iso(DAY) });
-      const card = build({ dossier: d, risk: risk([check('shared', 'watch', ['Same home internet'])]) });
-      expect(card.axes.map((a) => a.label)).toEqual(['Income proof', 'Job held', 'Ambition', 'Answers', 'Repayment']);
-      expect(card.chips.map((a) => a.label)).toEqual(['No gambling', 'Real person']);
-      // identity: the shared watch makes the funnel's layer "check" (60); accounts 80 → the lower, 60.
-      expect(card.chips.find((a) => a.key === 'real_person')?.value).toBe(60);
-      const idOnly = build({ dossier: d, risk: null });
-      expect(idOnly.chips.find((a) => a.key === 'real_person')?.value).toBe(100);
-   });
-});
-
 describe('header', () => {
    it('a weak must hides "Go" (card only); Careful and Stop still show beside it', () => {
       const gambler = { evidence: evidence({ statements: [statement({ bet_total_php: 900, bet_names: ['TestBingo'] })] }) };
@@ -1028,7 +994,7 @@ describe('header', () => {
       // Everything but "story adds up" (a payslip and a statement can't be compared: no pay figure on the statement)
       // and "repays" (no loans yet).
       expect(card.cells.filter((c) => c.score === null).map((c) => c.key)).toEqual(['adds_up', 'repays']);
-      expect(seenText(card.seen)).toBe('9 of 11 numbers seen');
+      expect(card.seen).toEqual({ n: 9, m: 11 });
    });
 });
 
@@ -1072,11 +1038,10 @@ describe('withMetrics', () => {
 });
 
 describe('real person', () => {
-   it('the chip stays grey while the ID box has no number, even with no shared accounts', () => {
+   it('ID and face stays empty with no ID check, even with no shared accounts', () => {
       const card = build({ dossier: dossier(), risk: risk([check('shared', 'ok')]) });
       expect(cellOf(card, 'identity').score).toBeNull();
       expect(cellOf(card, 'accounts').score).toBe(100);
-      expect(card.chips.find((a) => a.key === 'real_person')?.value).toBeNull();
    });
 
    it('ID and face 0 says why, not only "ID check ✓ · Facebook ✓"', () => {

@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type * as JourneyModule from '@/hooks/useVerificationJourney';
 
+import { clearSickAnswers, keepSickAnswers } from '@/lib/sickReason';
 import LoanRequestModal from '@/views/dashboard/components/LoanRequestModal';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -431,6 +432,18 @@ describe('papers step: switched on', () => {
       await open(modalProps({ reason }));
       await submit();
       expect(papersCallsAtSend().map((c) => (c.args as { p_reason: string }).p_reason)).toContain(reason);
+   });
+   it('"Emergency" + "A bill that can\u2019t wait": the check hears it is for a bill', async () => {
+      supa.state.papers = { on: true, park: true, papers: [{ ...HISTORY, done: true, state: 'done' }] };
+      const reason = 'Emergency at home this month, due before my payday';
+      keepSickAnswers('u-test', reason, { what_happened: 'bill', who: null, severity: null, more_costs: null, payer: null });
+      try {
+         await open(modalProps({ reason }));
+         await submit();
+         expect(papersCallsAtSend().map((c) => (c.args as { p_reason: string }).p_reason)).toContain(`${reason} / a bill that can't wait`);
+      } finally {
+         clearSickAnswers();
+      }
    });
 });
 

@@ -76,7 +76,6 @@ function fakeCard(scores: Partial<Record<CellKey, number | null>>, extra: Partia
       groups: [],
       cells,
       seen: { n: cells.filter((c) => c.score != null).length, m: cells.length },
-      axes: [],
       last5: [],
       ...extra
    };

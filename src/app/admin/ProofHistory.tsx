@@ -12,7 +12,7 @@ import ProofRequestsSection from '@/app/admin/ProofRequestsSection';
 export default function ProofHistory({ userId }: { userId: string }) {
    return (
       <div className="space-y-5 rounded-2xl border border-[#2a1453] bg-[#14062b] p-4 text-white">
-         <p className="text-base font-black text-white">🗂️ Proof history · team only</p>
+         <p className="text-base font-bold text-white">Everything they sent, with the AI’s full read</p>
          <IncomeDocsSection userId={userId} />
          <PreScreeningSection userId={userId} />
          <ProofRequestsSection userId={userId} />

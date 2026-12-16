@@ -62,7 +62,7 @@ const REASONS: readonly SendReason[] = [
 ];
 export const SEND_FAILED: SendReply = Object.freeze({ ok: false, readable: false, reason: 'failed' }) as SendReply;
 
-/** The server's answer → a reply. Anything unexpected = failed (a try that did not work). Pure. */
+/** The server's answer → a reply. Anything unexpected = failed (our side, not a bad photo). Pure. */
 export function parseSendReply(raw: unknown): SendReply {
    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return SEND_FAILED;
    const r = raw as Record<string, unknown>;
@@ -100,6 +100,10 @@ export const SEND_COPY = {
          'Hindi ko ito mabasa. Subukan ulit, kita dapat ang buong page sa photo.' // FIL: native check
       )
    } satisfies Record<SendCard, HelpText>,
+   /** We have the file but our reader was down: never a bad photo, never a try used up. */
+   kept: t('Sent. Our team will check it.', 'Na-send na. Titingnan ito ng team namin.'), // FIL: native check
+   /** It never got to us (no signal, or it took too long): not a try either. */
+   notSent: t('It didn’t send. Try again.', 'Hindi naipadala. Subukan ulit.'), // FIL: native check
    /** Over the server's limit for today (6 reads per card). */
    limit: t(
       'That’s all the tries for today. Try again tomorrow.',
@@ -112,7 +116,7 @@ export const SEND_COPY = {
    reading: UI.checking
 } as const;
 
-export type SendStage = 'ready' | 'busy' | 'retry' | 'stuck' | 'limit';
+export type SendStage = 'ready' | 'busy' | 'retry' | 'stuck' | 'limit' | 'kept';
 
 export type SendView = {
    stage: SendStage;
@@ -128,10 +132,16 @@ export type SendView = {
  * - retry: 1–2 tries that could not be read → the kind line, pick again.
  * - stuck: 3 tries → bill: "Not now"; GScore: "Show it to us in your call" + "Okay, in the call".
  * - limit: the server's daily limit → a line and Close.
+ * - kept: our reader broke, the file waits for the team → a line and Close.
  */
 export function sendView(card: SendCard, tries: number, last: SendReply | null, lang: HelpLanguage, busy = false): SendView {
    if (busy) return { stage: 'busy', line: null, action: null };
    if (last?.reason === 'limit') return { stage: 'limit', line: SEND_COPY.limit[lang], action: 'close' };
+   if (last && isOurFailure(last)) {
+      return last.ok
+         ? { stage: 'kept', line: SEND_COPY.kept[lang], action: 'close' }
+         : { stage: 'retry', line: SEND_COPY.notSent[lang], action: 'pick' };
+   }
    if (tries >= SEND_MAX_TRIES) {
       return card === 'gscore'
          ? { stage: 'stuck', line: SEND_COPY.callLine[lang], action: 'call' }
@@ -141,8 +151,10 @@ export function sendView(card: SendCard, tries: number, last: SendReply | null, 
    return { stage: 'ready', line: null, action: 'pick' };
 }
 
-/** A reply that counts as a try that could not be read (not the daily limit, not a sign-in problem). Pure. */
-export const isFailedTry = (r: SendReply): boolean => !r.readable && r.reason !== 'limit';
+/** It broke on our side or on the way: ok = the server has the file and the team looks at it, else it never arrived. Pure. */
+export const isOurFailure = (r: SendReply): boolean => !r.readable && r.reason === 'failed';
+/** A reply that counts as a try that could not be read (not the daily limit, not our own failure). Pure. */
+export const isFailedTry = (r: SendReply): boolean => !r.readable && r.reason !== 'limit' && !isOurFailure(r);
 
 // ── the calls (only ever made from the sheet, which exists only with the switch on) ─────────────────────────────
 /** Upload one file to their own folder. Null when it could not be uploaded. */

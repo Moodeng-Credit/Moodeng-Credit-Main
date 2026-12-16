@@ -1,0 +1,317 @@
+// The evidence card's rows: is each thing covered, and how good is it. Every person, employer and amount is invented.
+import { describe, expect, it } from 'vitest';
+
+import type { ChecklistItem, EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
+import { buildEvidenceCard, dayMonth, type EvidenceKey, paydayFits } from '@/app/admin/scorecard/evidenceRows';
+import { buildHouseholdBudget } from '@/app/admin/scorecard/householdBudget';
+import type { IncomePicture } from '@/app/admin/scorecard/incomePicture';
+import { GAMBLING_UNREAD, type Scorecard } from '@/app/admin/scorecard/scorecardModel';
+import type { LandedPay } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
+import type { DossierUser } from '@/app/admin/user/userDossierModel';
+
+const income = (over: Partial<IncomePicture> = {}): IncomePicture => ({
+   payslip: null,
+   payslipUnreadable: false,
+   landing: null,
+   history: null,
+   agree: null,
+   missing: [],
+   currency: 'PHP',
+   ...over
+});
+const slip = (net = 8000, gross = 9500): NonNullable<IncomePicture['payslip']> => ({
+   employer: 'Sample Trading',
+   period: '2026-11-30',
+   periodDays: 15,
+   gross,
+   net,
+   taken: (gross - net) / gross,
+   bar: [],
+   detail: 'lines',
+   lenders: []
+});
+const landing = (php: number, named = true, date = '2026-11-30') => ({ php, date, text: 'Test line', paper: 'GCash history', named });
+
+const paper = (key: string, status: ChecklistItem['status'], text = status === 'missing' ? 'Missing' : 'On file'): ChecklistItem => ({
+   key,
+   label: key === 'payslips' ? 'Payslips for the whole month' : key,
+   status,
+   text
+});
+const list = (papers: ChecklistItem[] = [], answers: ChecklistItem[] = []): EmmaChecklist => ({
+   answers,
+   papers,
+   answered: 0,
+   papersHave: 0,
+   papersNeeded: 0,
+   unknown: 0,
+   header: ''
+});
+
+type Setup = {
+   income?: IncomePicture | null;
+   user?: Record<string, unknown>;
+   papers?: ChecklistItem[];
+   answers?: ChecklistItem[];
+   gambling?: { score: number | null; fact: string };
+   weakMusts?: string[];
+   verdict?: Scorecard['verdict'];
+   landed?: LandedPay[];
+   accounts?: { score: number | null; fact: string };
+};
+const view = (x: Setup = {}) => {
+   const user = (x.user ?? {}) as unknown as DossierUser;
+   const pic = x.income === undefined ? income() : x.income;
+   const card = {
+      name: 'Test',
+      verdict: x.verdict ?? null,
+      nothingYet: false,
+      weakMusts: x.weakMusts ?? [],
+      cells: [
+         {
+            key: 'gambling',
+            label: '',
+            group: 'musts',
+            score: x.gambling?.score ?? null,
+            fact: x.gambling?.fact ?? 'No money history read yet'
+         },
+         { key: 'ambition', label: 'Ambition', group: 'musts', score: 100, fact: 'Host said 5 of 5' },
+         { key: 'identity', label: '', group: 'person', score: 100, fact: 'ID check ✓ · Facebook ✓' },
+         ...(x.accounts ? [{ key: 'accounts', label: '', group: 'person', ...x.accounts }] : [])
+      ],
+      income: pic,
+      goes: null,
+      household: buildHouseholdBudget({ user, income: pic, goes: null }),
+      last5: []
+   } as unknown as Scorecard;
+   const v = buildEvidenceCard(card, x.papers === undefined && x.answers === undefined ? null : list(x.papers, x.answers), user, x.landed);
+   return { ...v, row: (k: EvidenceKey) => v.rows.find((r) => r.key === k) as (typeof v.rows)[number] };
+};
+
+const ROUTE = { where: 'gcash', account: null, when: 'once', days: [30], amount: 8000, who: 'employer', from: 'Sample Trading' };
+const AT = '2026-12-10T00:00:00.000Z';
+const routed = (check: Record<string, unknown> | null) => ({
+   pay_route: ROUTE,
+   pay_route_at: AT,
+   pay_route_check: check ? { route_at: AT, detail: 'Test detail.', ...check } : null
+});
+
+describe('a person we know nothing about', () => {
+   const v = view();
+   it('covers nothing, and what we never asked is not called missing', () => {
+      expect(v.covered).toBe(0);
+      expect(v.total).toBe(8);
+      expect(v.row('payslip').state).toBe('missing');
+      expect(v.row('history').state).toBe('missing');
+      for (const k of ['route', 'payday', 'bills'] as const) expect(v.row(k)).toMatchObject({ state: 'not_asked', word: 'Not asked' });
+   });
+   it('has no warning colour and no all-clear anywhere', () => {
+      expect(v.rows.some((r) => r.state === 'ask' || r.state === 'found' || r.state === 'covered')).toBe(false);
+      expect(v.row('gambling')).toMatchObject({ word: 'Not checked' });
+   });
+});
+
+describe('payslip and the pay landing', () => {
+   it('a payslip alone says the pay, and the landing row says it is not seen', () => {
+      const v = view({ income: income({ payslip: slip() }), papers: [paper('payslips', 'ok')] });
+      expect(v.row('payslip')).toMatchObject({ state: 'covered' });
+      expect(v.row('payslip').fact).toContain('₱9,500 gross, ₱8,000 received');
+      expect(v.row('landing')).toMatchObject({ state: 'missing', fact: 'A payslip says the pay. No history to see it land in' });
+   });
+   it('a half-month payslip is partly, and says the month is not shown', () => {
+      const v = view({ income: income({ payslip: slip() }), papers: [paper('payslips', 'missing', 'On file, whole month not confirmed')] });
+      expect(v.row('payslip')).toMatchObject({ state: 'partly', more: 'Not yet the whole month' });
+   });
+   it('the same amount landing is covered', () => {
+      const pic = income({ payslip: slip(), landing: landing(8000), agree: true, history: { days: 35, paper: 'GCash history' } });
+      expect(view({ income: pic }).row('landing')).toMatchObject({ state: 'covered' });
+   });
+   it('a different deposit is partly, never a warning: it may not be the same pay', () => {
+      const pic = income({ payslip: slip(), landing: landing(5000), history: { days: 35, paper: 'GCash history' } });
+      const r = view({ income: pic }).row('landing');
+      expect(r.state).toBe('partly');
+      expect(r.fact).toContain('The payslip says ₱8,000');
+   });
+   it('only the server’s own look on payday says the pay is not there', () => {
+      const r = view({ income: income({ payslip: slip() }), user: { screening_papers: { landing: { status: 'not_landed' } } } }).row(
+         'landing'
+      );
+      expect(r.state).toBe('ask');
+   });
+   it('pay the reader matched to a history line counts, and the line nearest to today is named', () => {
+      const landed = [
+         { net: 8000, date: '2026-11-15', where: 'GCash history' },
+         { net: 8000, date: '2026-11-30', where: 'GCash history' }
+      ];
+      expect(view({ income: income({ payslip: slip() }), landed }).row('landing')).toMatchObject({
+         state: 'covered',
+         fact: 'The payslip’s ₱8,000 landed on 30 Nov in GCash history'
+      });
+   });
+   it('heavy deductions with no lines are pointed out', () => {
+      const pic = income({ payslip: { ...slip(6000, 10000), detail: 'total' } });
+      expect(view({ income: pic, papers: [paper('payslips', 'ok')] }).row('payslip').more).toContain('40% is taken');
+   });
+});
+
+describe('history', () => {
+   it('a month is covered, a week is partly', () => {
+      expect(
+         view({
+            income: income({ history: { days: 35, paper: 'GCash history' } }),
+            papers: [paper('history', 'ok', '35 days on file')]
+         }).row('history')
+      ).toMatchObject({
+         state: 'covered',
+         fact: '35 days · GCash history'
+      });
+      expect(view({ income: income({ history: { days: 7, paper: 'BPI statement' } }) }).row('history')).toMatchObject({ state: 'partly' });
+   });
+   it('sent and waiting for a person is neither covered nor missing', () => {
+      expect(view({ papers: [paper('history', 'unknown', 'Sent: waiting for the team to look')] }).row('history')).toMatchObject({
+         state: 'waiting',
+         word: 'Waiting'
+      });
+   });
+});
+
+describe('how they get paid, and the payday', () => {
+   it('said and matched in the history', () => {
+      const v = view({ user: routed({ status: 'matched', day_ok: true, amount_ok: true, sender_ok: true, seen_on: '2026-11-28' }) });
+      expect(v.row('route')).toMatchObject({ state: 'covered', more: 'Test detail.' });
+      expect(v.row('route').fact).toContain('into GCash');
+      expect(v.row('payday')).toMatchObject({ state: 'covered', word: 'Matches', fact: 'Says the 30th. Pay landed on 28 Nov' });
+   });
+   it('the amount is off: the pay card does not match, the payday still does', () => {
+      const v = view({ user: routed({ status: 'mismatch', day_ok: true, amount_ok: false, sender_ok: true, seen_on: '2026-11-30' }) });
+      expect(v.row('route')).toMatchObject({ state: 'ask', word: 'Does not match' });
+      expect(v.row('payday').state).toBe('covered');
+   });
+   it('said, and not checked yet', () => {
+      const v = view({ user: routed(null) });
+      expect(v.row('route')).toMatchObject({ state: 'partly', word: 'Said only' });
+      expect(v.row('payday')).toMatchObject({ state: 'partly', word: 'Said only' });
+   });
+   it('a check made of an older answer is not this answer’s', () => {
+      const user = { ...routed({ status: 'mismatch', day_ok: false, seen_on: '2026-11-12' }), pay_route_at: '2026-12-11T00:00:00.000Z' };
+      expect(view({ user }).row('payday').word).toBe('Said only');
+   });
+   it('no pay card: the days they gave are held against a deposit that says it is pay', () => {
+      const pic = (date: string, named = true) =>
+         income({ landing: landing(8000, named, date), history: { days: 35, paper: 'GCash history' } });
+      const user = { payday_days: [15, 30] };
+      expect(view({ user, income: pic('2026-11-13') }).row('payday').word).toBe('Matches');
+      expect(view({ user, income: pic('2026-11-22') }).row('payday')).toMatchObject({
+         state: 'ask',
+         fact: 'Says the 15th and 30th, but the pay landed on 22 Nov'
+      });
+      // A deposit nothing names as pay is not their payday.
+      expect(view({ user, income: pic('2026-11-22', false) }).row('payday').state).toBe('partly');
+   });
+   it('early for a weekend and a few days late both fit; the last day means the last day', () => {
+      expect(paydayFits([15], '2026-11-11')).toBe(true);
+      expect(paydayFits([15], '2026-11-20')).toBe(true);
+      expect(paydayFits([15], '2026-11-10')).toBe(false);
+      expect(paydayFits([15], '2026-11-21')).toBe(false);
+      expect(paydayFits([31], '2026-11-30')).toBe(true);
+      expect(paydayFits([30], '2026-03-02')).toBe(true);
+   });
+});
+
+describe('rent and bills', () => {
+   const checkin = { answers: { rent: { mode: 'pay', amount: 3000 }, bills: { none: false, amount: 1200 }, debts: { has: 'no' } } };
+   it('their word is said only; rent seen leaving says so; the bill on file covers it', () => {
+      const user = { about_kids: 0, about_others: 0, loan_checkin: checkin };
+      expect(view({ user, papers: [paper('bill', 'not_needed')] }).row('bills')).toMatchObject({
+         word: 'Said only',
+         fact: 'Says ₱3,000 rent, ₱1,200 water and electricity'
+      });
+      const home = { ...paper('home', 'ok'), check: { mark: 'seen' as const, text: 'Seen in history: ₱3,000 out on 1 Dec' } };
+      expect(view({ user, answers: [home] }).row('bills').word).toBe('Seen paid');
+      expect(view({ user, papers: [paper('bill', 'ok')] }).row('bills').state).toBe('covered');
+      expect(view({ user, papers: [paper('bill', 'missing')] }).row('bills').state).toBe('missing');
+   });
+});
+
+describe('gambling', () => {
+   const month = income({ history: { days: 35, paper: 'GCash history' } });
+   const g = (score: number | null, fact: string) => view({ income: month, gambling: { score, fact } }).row('gambling');
+   it('found, none found, and none found yet are three different things', () => {
+      expect(g(0, 'Betting: ₱900')).toMatchObject({ state: 'found', word: 'Found' });
+      expect(g(100, 'None found in a month or more of money history')).toMatchObject({ state: 'covered', word: 'None found' });
+      expect(g(75, 'None found, but under a month of history read')).toMatchObject({ state: 'partly', word: 'None found yet' });
+   });
+   it('a history that was not fully checked is never an all-clear', () => {
+      expect(g(null, 'Nothing flagged in the money history they sent, not a full check')).toMatchObject({
+         state: 'partly',
+         word: 'Not fully checked'
+      });
+      expect(g(100, `None found in a month or more of money history · ${GAMBLING_UNREAD}`).state).toBe('partly');
+   });
+});
+
+describe('money left each month', () => {
+   const costs = (rent: number) => ({
+      about_kids: 0,
+      about_others: 0,
+      loan_checkin: { answers: { rent: { mode: 'pay', amount: rent }, bills: { none: true }, debts: { has: 'no' } } }
+   });
+   it('worked out from the payslip, twice a month', () => {
+      const r = view({ user: costs(3000), income: income({ payslip: slip() }) }).row('left');
+      expect(r).toMatchObject({ state: 'covered', word: 'Worked out' });
+      expect(r.fact).toBe('₱13,000 of ₱16,000 a month (on the payslip), after rent, bills and debts');
+   });
+   it('nothing left is something to ask about', () => {
+      expect(view({ user: costs(16000), income: income({ payslip: slip() }) }).row('left')).toMatchObject({
+         state: 'ask',
+         word: 'Nothing left'
+      });
+   });
+   it('costs never asked are named, never taken as zero', () => {
+      const r = view({ user: { about_kids: 0, about_others: 0 }, income: income({ payslip: slip() }) }).row('left');
+      expect(r).toMatchObject({ state: 'partly' });
+      expect(r.fact).toContain('Not asked yet: rent, bills and debts');
+   });
+   it('pay that is only their word is said only', () => {
+      const r = view({ user: { ...costs(3000), ...routed(null) } }).row('left');
+      expect(r).toMatchObject({ state: 'partly', word: 'Said only' });
+   });
+});
+
+describe('what else is on the card', () => {
+   it('never shows ambition, and a low ambition never hides Go', () => {
+      const v = view({ weakMusts: ['ambition'], verdict: 'go' });
+      expect(v.also.map((a) => a.key)).not.toContain('ambition');
+      expect(v.weakMusts).toEqual([]);
+      expect(v.showVerdict).toBe(true);
+      expect(view({ weakMusts: ['gambling', 'ambition'], verdict: 'go' })).toMatchObject({ weakMusts: ['gambling'], showVerdict: false });
+   });
+   it('time in the job: their word is not proof, a paper is, and under 4 months is worth a look', () => {
+      const job = (text: string, check?: ChecklistItem['check']) =>
+         view({ answers: [{ ...paper('jobstart', 'ok', text), check }] }).also.find((a) => a.key === 'job');
+      expect(job('Over a year')).toMatchObject({ state: 'none', fact: 'Over a year. Only what they said' });
+      expect(job('Over a year', { mark: 'proven', text: 'Proven: since March 2025' })).toMatchObject({ state: 'good' });
+      expect(job('Under 4 months')).toMatchObject({ state: 'look' });
+   });
+   it('one shared phone is worth a look, though it still scores 80', () => {
+      const other = (score: number | null, fact = 'Same phone as one other account') =>
+         view({ accounts: { score, fact } }).also.find((a) => a.key === 'accounts')?.state;
+      expect(other(80)).toBe('look');
+      expect(other(0)).toBe('look');
+      expect(other(100, 'Nothing shared with another account')).toBe('good');
+      expect(other(null, 'Not checked yet')).toBe('none');
+   });
+   it('words instead of ticks', () => {
+      expect(view().also.find((a) => a.key === 'identity')?.fact).toBe('ID check done · Facebook confirmed');
+   });
+   it('a paper they do not need is left out of the count', () => {
+      const v = view({ papers: [paper('payslips', 'not_needed', 'Not needed: family sends money')] });
+      expect(v.total).toBe(7);
+      expect(v.row('payslip')).toMatchObject({ state: 'not_needed', fact: 'family sends money' });
+   });
+   it('day and month', () => {
+      expect(dayMonth('2026-11-30')).toBe('30 Nov');
+      expect(dayMonth('soon')).toBeNull();
+      expect(dayMonth(null)).toBeNull();
+   });
+});

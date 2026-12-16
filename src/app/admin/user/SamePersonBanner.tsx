@@ -71,17 +71,17 @@ export function SamePersonBanner({ userId, loans, status }: { userId: string; lo
             return (
                <section
                   key={r.user_id}
-                  className={`flex flex-wrap items-center justify-between gap-3 rounded-3xl border p-5 ${
+                  className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-5 ${
                      t.goThere ? 'border-amber-500/50 bg-amber-950/40' : 'border-[#2a1453] bg-[#1c0a3a]'
                   }`}
                >
                   <div className="min-w-0 flex-1">
-                     <p className={`text-base font-black ${t.goThere ? 'text-amber-200' : 'text-white'}`}>👥 {t.title}</p>
-                     <p className={`mt-1 text-sm ${t.goThere ? 'text-amber-200' : 'text-[#d9c9f5]'}`}>{t.body}</p>
+                     <p className={`text-base font-bold ${t.goThere ? 'text-amber-200' : 'text-white'}`}>{t.title}</p>
+                     <p className={`mt-1 text-sm ${t.goThere ? 'text-amber-200' : 'text-[#cfc6dd]'}`}>{t.body}</p>
                   </div>
                   <Link
                      to={`/admin/user/${r.user_id}`}
-                     className={`rounded-2xl px-4 py-2 text-sm font-black text-white no-underline ${t.goThere ? 'bg-[#8336f0]' : 'bg-[#34234f]'}`}
+                     className={`rounded-2xl px-4 py-2 text-sm font-bold text-white no-underline ${t.goThere ? 'bg-[#8336f0]' : 'bg-[#34234f]'}`}
                   >
                      Open @{r.username ?? r.user_id.slice(0, 8)}
                   </Link>

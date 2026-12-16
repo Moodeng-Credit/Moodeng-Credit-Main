@@ -36,6 +36,7 @@ import {
    withPayAccountGap
 } from './incomeCard.ts';
 import { docMonthlyPhp, incomeLadderLine } from './incomeLadder.ts';
+import { namesMatch } from './proofGaps.ts';
 import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
 // documentScans.ts imports this file too: its names are only used inside functions here, never at load time.
@@ -437,16 +438,6 @@ export const computeMetrics = (doc: Extracted): Metrics => {
    };
 };
 
-const nameTokens = (name: string | null | undefined) =>
-   new Set(
-      (name ?? '')
-         .toLowerCase()
-         .normalize('NFD')
-         .replace(/[̀-ͯ]/g, '')
-         .split(/[^a-z]+/)
-         .filter((t) => t.length > 1)
-   );
-
 /**
  * A business permit is in the BUSINESS's name ("Royal Excellence Lifestyle Corporation"), which can never match
  * a person's ID, so "someone else's document" (red, score capped at 30) was wrong by construction (2026-12-12).
@@ -499,14 +490,12 @@ export const statementNumber = (tx: Array<{ description: string }>): string | nu
    return n >= rows * 0.9 ? best : null;
 };
 
-/** True when two names share at least two words (or the only word of a one-word name). */
-export const namesMatch = (a: string | null | undefined, b: string | null | undefined) => {
-   const x = nameTokens(a);
-   const y = nameTokens(b);
-   if (!x.size || !y.size) return true;
-   const shared = [...x].filter((t) => y.has(t)).length;
-   return shared >= Math.min(2, x.size, y.size);
-};
+export { namesMatch };
+const sameFileFlag = (others: number): Flag => ({
+   code: 'same_file_other_account',
+   severity: 'red',
+   detail: `The exact same file was sent by ${others} other account(s).`
+});
 
 export type PdfInfo = { encrypted: boolean; producer: string | null; creator: string | null; created: string | null; modified: string | null };
 
@@ -997,7 +986,7 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
 
    // --- Edits -------------------------------------------------------------------------------------
    if (ctx.duplicateOf.length) {
-      flags.push({ code: 'same_file_other_account', severity: 'red', detail: `The exact same file was sent by ${ctx.duplicateOf.length} other account(s).` });
+      flags.push(sameFileFlag(ctx.duplicateOf.length));
    }
    flags.push(...balanceFlags(doc, ctx.photoRead === true));
    const p = doc.payslip;
@@ -2143,12 +2132,15 @@ export const readIncomeProof = async (
    opts: { definitions?: boolean } = {}
 ): Promise<IncomeProofRead> => (await readIncomeDoc(apiKey, files, opts.definitions === true ? { definitions: true } : {})).read;
 
-/** readIncomeProof plus the rows it read (the income questions work out betting and senders from them). */
+/**
+ * readIncomeProof plus the rows it read (the income questions work out betting and senders from them). `failed`: the read
+ * broke on our side (AI down, no credit, no answer), not their file; a PDF with nothing in it to read is their file.
+ */
 export const readIncomeDoc = async (
    apiKey: string,
    files: Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer>; password?: string }>,
    opts: { bill?: boolean; note?: string; scan?: boolean } & PdfOpen = {}
-): Promise<{ read: IncomeProofRead; doc: Extracted | null }> => {
+): Promise<{ read: IncomeProofRead; doc: Extracted | null; failed?: true }> => {
    const warnings: string[] = [];
    const loaded: LoadedFile[] = [];
    for (const f of files) {
@@ -2199,7 +2191,8 @@ export const readIncomeDoc = async (
          ...(opts.definitions === true ? { definitions: true } : {})
       });
    } catch (err) {
-      return { read: empty(err instanceof Error ? err.message.slice(0, 200) : String(err)), doc: null };
+      const why = err instanceof Error ? err.message : String(err);
+      return { read: empty(why.slice(0, 200)), doc: null, ...(/is a scanned PDF with no text/.test(why) ? {} : { failed: true as const }) };
    }
    if (!doc.readable) return { read: empty(doc.unreadable_reason ?? 'could not read it'), doc };
    const metrics = computeMetrics(doc);
@@ -2736,6 +2729,46 @@ export const paperAlonePatch = (
       error: null,
       memo,
       checks
+   };
+};
+
+// ---- A seller's own sales record -----------------------------------------------------------------
+// Someone who sells is asked for "your sales records for the month" (the papers rule). The reader types a notebook or a
+// list of orders `other`, which verdictOf sends back: a loop. It now waits for a person instead.
+
+/** The reader's extra words for a seller's send it first called "not proof" (the second read only). */
+export const SALES_NOTE = `
+
+THIS PERSON SELLS OR WORKS FOR THEMSELVES and was asked for their own sales records for the month. For this upload only, a record of what they sold is proof to look at: a notebook or ledger of daily sales, a list of orders or customers with amounts, a sales summary, a cash book, a spreadsheet or a point-of-sale report. Read it (readable true), doc_type other, and put each day, order or total that shows money they were paid for sales in transactions: amount positive, the date as YYYY-MM-DD when one is written and "" when none is, description what is written. Never guess an amount you cannot read. Everything else stays not proof (readable false, transactions empty): a selfie, an ID, a drawing or cartoon, a photo of goods or of a store with no amounts written down, a price list or menu, a chat, a receipt or bill for something they bought, a balance screen.`;
+
+/** The line the team reads first on such a row. */
+export const SALES_ALONE_NOTE = 'Their own sales record: they wrote it themselves, it does not show money landing. No score; you decide.';
+
+/**
+ * The row saved for a seller's readable sales record, or null (asked to send again, as before). Like paperAlonePatch it
+ * WAITS FOR THE TEAM: no decision, questions, score, AI opinion or income figure, so nothing approves it by itself and
+ * approving it by hand sets no limit from it. `sells` = public.papers_sells said so. `sameFile` = how many other accounts
+ * sent this very file: red, and the first thing the team reads. Pure.
+ */
+export const salesRecordPatch = (doc: Extracted, sells: boolean, sameFile = 0): Record<string, unknown> | null => {
+   const sales = (doc.transactions ?? []).filter((t) => t.amount > 0);
+   if (!sells || !doc.readable || doc.doc_type !== 'other' || !sales.length) return null;
+   const total = Math.round(sales.reduce((sum, t) => sum + t.amount, 0)).toLocaleString('en-US');
+   const flags = sameFile > 0 ? [sameFileFlag(sameFile)] : [];
+   const memo = `${flags.map((f) => `🚨 Fraud signs: ${f.detail}\n`).join('')}${SALES_ALONE_NOTE}\n🧾 ${sales.length} line${sales.length === 1 ? '' : 's'} with an amount, ${(doc.currency ?? 'PHP').toUpperCase()} ${total} in all as written.`;
+   return {
+      status: 'done',
+      verdict: 'needs_review',
+      doc_type: 'other',
+      extracted: doc,
+      metrics: { ...computeMetrics({ ...doc, transactions: [], payslip: null }), income_in: null },
+      flags,
+      risk: flags.length ? 'red' : null,
+      score: null,
+      questions: null,
+      error: null,
+      memo,
+      checks: buildSections(flags, { ok: false, note: memo }).map((c) => (c.key === 'readable' ? { ...c, status: 'pass' as const } : c))
    };
 };
 
@@ -3708,6 +3741,28 @@ export const analyseIncomeDocument = async (
          );
          if (questions.length) await askOnMessengerIfWaiting(supabase, id);
          return result;
+      }
+      // Someone who sells: their own sales record waits for the team (salesRecordPatch). Read once more with the words for
+      // one when the first read saw no sales in it. Not a seller, any failure or no time left: exactly as before.
+      const { data: sells } = await supabase.rpc('papers_sells', { p_user: row.user_id });
+      let sales = salesRecordPatch(doc, sells === true);
+      const salesMs = papersBudgetMs(Date.now() - startedAt);
+      if (!sales && sells === true && salesMs && loaded.length) {
+         const again = await Promise.race([
+            extract(apiKey, loaded, SALES_NOTE, { passwords, batchTimeoutMs: salesMs, feature: 'sales_record_read' }).catch(() => null),
+            new Promise<null>((resolve) => setTimeout(() => resolve(null), salesMs))
+         ]);
+         if (again) sales = salesRecordPatch({ ...withoutScanExtras(again), doc_type: 'other', id_numbers: [] }, true);
+      }
+      if (sales) {
+         // The same file on another account: it waits for the team as a fraud sign, never as a plain sales record.
+         const { data: others } = await supabase.from('income_documents').select('user_id').overlaps('file_hashes', hashes).neq('user_id', row.user_id);
+         if (others?.length) sales = salesRecordPatch(sales.extracted as Extracted, true, others.length) ?? sales;
+         keepCopy();
+         return finish(
+            { ...sales, tier: step, file_hashes: hashes, row_keys: [], id_hashes: idHashes, model: MODEL },
+            `${VERDICT_LINE.needs_review}: ${sales.memo}`.slice(0, 3900)
+         );
       }
    }
    if (!doc.readable) {

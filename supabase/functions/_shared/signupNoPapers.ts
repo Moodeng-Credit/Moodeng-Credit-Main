@@ -14,8 +14,8 @@
 //
 // Each run, in this order (20261215280000), with the void step between (1) and (2): (1) tell anyone the database turned down whom an earlier run never told
 // (signup_no_papers_claim_untold: 'flipped' → 'telling', once each); (2) today's turn-downs, each told at once, and
-// the team line for them; (3) reminders, plus "warned on WhatsApp only" people for the team to decide (a WhatsApp
-// reply is invisible to us, so a warning that reached them only there never turns anyone down), and people reminded
+// the team line for them; (3) reminders, plus people whose warning went out on WhatsApp (or email) at all, for the team to decide (a WhatsApp
+// or email reply is invisible to us, so such a warning never turns anyone down, also when it reached another channel too), and people reminded
 // in 2 cycles already ("reminded twice, no papers: your call"; no 3rd cycle, no turn-down; a team /reopen resets).
 // Spacing goes by what was delivered: day 5 only 3+ days after a delivered day 2, turn-down only after a date 2+
 // days after the day 5 one (2/5/7); a day 2 that reached no channel means no day 5 and no turn-down. The closing message
@@ -339,9 +339,9 @@ export const runSignupNoPapers = async (svc: SupabaseClient, opts: { dry?: boole
          `• ${who(item)} — ${item.step === 'day2' ? 'day 2 reminder' : `day 5 reminder (send by ${item.deadline_en})`}: ${ways.length ? ways.join(' + ') : '⚠️ could not reach them'}`
       );
    }
-   // A day 5 warning that reached them only on WhatsApp: we cannot see their reply, so a person decides.
+   // A day 5 warning that went out on WhatsApp (or email), alone or with others: we cannot see their reply, so a person decides.
    for (const c of checkWhatsApp) {
-      lines.push(`• ${who(c)} — warned on WhatsApp only: please check WhatsApp, then decide`);
+      lines.push(`• ${who(c)} — warned on WhatsApp (maybe elsewhere too): please check WhatsApp, then decide`);
    }
    // Two cycles used (since the team's last /reopen): no more messages, no turn-down; listed once.
    for (const c of remindedTwice) {

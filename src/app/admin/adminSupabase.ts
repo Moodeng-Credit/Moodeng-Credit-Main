@@ -3534,14 +3534,6 @@ export async function listSentBackSince(userIds: string[], since: string): Promi
    ];
 }
 
-/** Id and send time of each proof-of-income send from one borrower: lets their page decide a document it shows. */
-export async function listIncomeDocIdsForUser(userId: string): Promise<Array<{ id: string; created_at: string }>> {
-   const data = await requireOk(
-      getSupabaseBrowserClient().from('income_documents').select('id, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(50)
-   );
-   return (data ?? []) as Array<{ id: string; created_at: string }>;
-}
-
 export async function decideIncomeDocument(id: string, decision: 'approved' | 'declined', reason: string | null): Promise<void> {
    await requireOk(getSupabaseBrowserClient().rpc('decide_income_document', { p_id: id, p_decision: decision, p_reason: reason }));
 }
@@ -3632,11 +3624,13 @@ export interface AdminProofRequest {
       /** The sums and the payday match, worked out by code (edge proofChecks.ts), not by the AI. */
       checks?: Array<{ tone: 'good' | 'warn' | 'note'; text: string; ask?: string }>;
    } | null;
+   /** Links of the papers rule: every paper checked. `file` (income-docs) = sent on the loan form, our AI could not read it. */
+   papers?: Array<{ id: string; label?: string; file?: string | null }> | null;
    user: { id: string; username: string | null; display_name: string | null } | null;
 }
 
 const PROOF_REQUEST_SELECT =
-   'id, token, items, message, status, answers, files, created_by, created_at, expires_at, sent_at, sent_via, opened_at, submitted_at, submit_count, review, review_note, reviewed_at, reviewed_by, ai_read, user:users!proof_requests_user_id_fkey(id, username, display_name)';
+   'id, token, items, message, status, answers, files, created_by, created_at, expires_at, sent_at, sent_via, opened_at, submitted_at, submit_count, review, review_note, reviewed_at, reviewed_by, ai_read, papers, user:users!proof_requests_user_id_fkey(id, username, display_name)';
 
 export async function listProofRequests(userId?: string): Promise<AdminProofRequest[]> {
    let query = getSupabaseBrowserClient()

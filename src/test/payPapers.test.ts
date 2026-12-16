@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { buildScorecard, incomeViewOf } from '@/app/admin/scorecard/scorecardModel';
 import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
 import { toClaimsInput } from '@/app/admin/user/evidenceInput';
-import { alonePaperOf, docTitle, helpOf, paperLines, roleTag, steps } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
+import { alonePaperOf, docTitle, helpOf, paperLines } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
 import { buildClaims } from '@/lib/evidence/claims';
 import { paperMonthly, paperMonthlyPhp, paperWhyNot, type PayPaper, payPapersOf, usablePaper } from '@/lib/evidence/payPapers';
@@ -113,7 +113,6 @@ describe('a pay paper sent alone (the send IS the paper)', () => {
    it('is named by its kind, says the pay, and has no score (never "Being read…")', () => {
       expect(alonePaperOf(row, metrics)?.kind).toBe('coe');
       expect(docTitle(row, metrics)).toBe('Certificate of employment');
-      expect(roleTag(row, metrics)).toEqual({ role: 'says', text: 'Says the pay' });
       expect(helpOf(row, metrics)).toEqual({ level: 'paper', word: 'No score', filled: 0, score: null, reason: null });
       expect(paperLines(metrics, true)).toEqual([
          {
@@ -132,7 +131,6 @@ describe('a pay paper sent alone (the send IS the paper)', () => {
       expect(alonePaperOf({ ...row, status: 'processing' }, metrics)).toBeNull();
       expect(docTitle(row)).toBe('Not an income paper');
       expect(docTitle(row, null)).toBe('Not an income paper');
-      expect(roleTag(row)?.role).toBe('none');
       expect(helpOf(row).level).toBe('reading');
       expect(helpOf({ ...row, verdict: 'resend', resend_reason: 'not_financial' }, metrics).level).toBe('unusable');
       // A history with a paper inside keeps its own title and score.
@@ -163,7 +161,7 @@ describe('evidenceInput: a history send with a pay paper', () => {
       expect(v.parts.find((p) => p.key === 'lands')?.ok).toBe(true);
       expect(v.docs).toContainEqual({ type: 'coe', monthly_php: 23_456 });
       // ₱23,456 said vs ₱22,900 landing: within 25%, so they agree.
-      expect(steps(v).find((s) => s.key === 'adds_up')?.status).toBe('done');
+      expect(v.parts.find((p) => p.key === 'adds_up')?.ok).toBe(true);
    });
    it('a paper that is not usable: lands only', () => {
       const v = partsOf([historyDoc({ ...HISTORY_METRICS, pay_papers: [paper({ agreed: false })] })]);
@@ -228,13 +226,13 @@ const dossierWith = (metrics: Record<string, unknown>): Dossier =>
    }) as unknown as Dossier;
 const ev: EvidenceLoad = { rows: [], scans: [], prescreen: null, statements: [], proofRequests: [], loadedAt: NOW };
 
-describe('scorecard vs proof section', () => {
+describe('scorecard vs the claims table', () => {
    it('the scorecard is the same with or without pay_papers', () => {
       const card = (metrics: Record<string, unknown>) =>
          buildScorecard({ dossier: dossierWith(metrics), evidence: ev, incomeDocs: null, risk: null, now: NOW });
       expect(card({ ...HISTORY_METRICS, pay_papers: [paper()] })).toEqual(card(HISTORY_METRICS));
    });
-   it('the proof section counts the paper', () => {
+   it('the claims table counts the paper', () => {
       const d = dossierWith({ ...HISTORY_METRICS, pay_papers: [paper()] });
       expect(incomeViewOf(d, ev).strength.says).toEqual([]);
       expect(incomeViewOf(d, ev, { payPapers: true }).strength.says).toEqual(['coe']);

@@ -33,9 +33,9 @@ export function LimitHistoryView({ data }: { data: LimitHistory }) {
    const now = data.now;
 
    return (
-      <section className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5" data-testid="limit-history">
+      <section className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5" data-testid="limit-history">
          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-lg font-black text-white">📈 Limit history</h2>
+            <h2 className="text-lg font-bold text-white">Limit history</h2>
             {now ? (
                <span className="text-xs text-[#a89bb8]">
                   Now <span className="font-bold text-white">{money(now.effective_limit)}</span>
@@ -50,12 +50,12 @@ export function LimitHistoryView({ data }: { data: LimitHistory }) {
             <div className="overflow-x-auto">
                <table className="w-full text-left text-sm">
                   <thead>
-                     <tr className="border-b border-[#2a1453] text-xs uppercase tracking-wide text-[#a89bb8]">
-                        <th className="py-1.5 pr-3 font-black">Funded → repaid</th>
-                        <th className="py-1.5 pr-3 font-black">Loan</th>
-                        <th className="py-1.5 pr-3 font-black">Held</th>
-                        <th className="py-1.5 pr-3 font-black">Paid</th>
-                        <th className="py-1.5 font-black">Earned</th>
+                     <tr className="border-b border-[#2a1453] text-xs text-[#a89bb8]">
+                        <th className="py-1.5 pr-3 font-bold">Funded, then repaid</th>
+                        <th className="py-1.5 pr-3 font-bold">Loan</th>
+                        <th className="py-1.5 pr-3 font-bold">Held</th>
+                        <th className="py-1.5 pr-3 font-bold">Paid</th>
+                        <th className="py-1.5 font-bold">Earned</th>
                      </tr>
                   </thead>
                   <tbody>
@@ -69,7 +69,6 @@ export function LimitHistoryView({ data }: { data: LimitHistory }) {
                               <td className="whitespace-nowrap py-2 pr-3 text-white">
                                  {bkkShort(loan.funded_at)}
                                  <span className="block text-xs text-[#a89bb8]">
-                                    →{' '}
                                     {loan.refunded_at
                                        ? `refunded ${bkkShort(loan.refunded_at)}`
                                        : loan.repaid_at
@@ -87,7 +86,7 @@ export function LimitHistoryView({ data }: { data: LimitHistory }) {
                               </td>
                               <td className="whitespace-nowrap py-2 pr-3 text-white">{heldText(loan.held_hours)}</td>
                               <td className={`whitespace-nowrap py-2 pr-3 font-bold ${TONE[mark.tone]}`}>
-                                 {mark.icon} {mark.label}
+                                 <span className="inline-block first-letter:uppercase">{mark.label}</span>
                               </td>
                               <td className="py-2 text-white">
                                  {earned.length ? (
@@ -99,12 +98,12 @@ export function LimitHistoryView({ data }: { data: LimitHistory }) {
                                        ))}
                                     </ul>
                                  ) : (
-                                    <span className="text-[#d9c9f5]">{why ?? 'nothing'}</span>
+                                    <span className="text-[#cfc6dd]">{why ?? 'nothing'}</span>
                                  )}
                                  {holds.length ? (
                                     <ul className="mt-0.5 text-xs text-amber-300">
                                        {holds.map((line) => (
-                                          <li key={line}>⏸ {line}</li>
+                                          <li key={line}>On hold: {line}</li>
                                        ))}
                                     </ul>
                                  ) : null}
@@ -119,12 +118,12 @@ export function LimitHistoryView({ data }: { data: LimitHistory }) {
             <p className="text-sm text-[#a89bb8]">No funded loans yet.</p>
          )}
          {data.loans.length > LOANS_SHOWN ? (
-            <button type="button" onClick={() => setAllLoans((v) => !v)} className="mt-2 text-sm font-black text-[#c9a7ff] underline">
+            <button type="button" onClick={() => setAllLoans((v) => !v)} className="mt-2 text-sm font-bold text-[#c9a7ff] underline">
                {allLoans ? 'Show fewer loans' : `Show all ${data.loans.length} loans`}
             </button>
          ) : null}
 
-         <h3 className="mb-1 mt-4 text-xs font-black uppercase tracking-wide text-[#a89bb8]">Other limit changes</h3>
+         <h3 className="mb-1 mt-4 text-[13px] font-semibold text-[#a89bb8]">Other limit changes</h3>
          {data.events.length ? (
             <ul className="text-sm">
                {events.map((event) => (
@@ -141,7 +140,7 @@ export function LimitHistoryView({ data }: { data: LimitHistory }) {
             <p className="text-sm text-[#a89bb8]">None saved.</p>
          )}
          {data.events.length > EVENTS_SHOWN ? (
-            <button type="button" onClick={() => setAllEvents((v) => !v)} className="mt-2 text-sm font-black text-[#c9a7ff] underline">
+            <button type="button" onClick={() => setAllEvents((v) => !v)} className="mt-2 text-sm font-bold text-[#c9a7ff] underline">
                {allEvents ? 'Show fewer' : `Show all ${data.events.length}`}
             </button>
          ) : null}
@@ -178,8 +177,8 @@ export default function LimitHistoryPanel({ userId }: { userId: string }) {
    if (hidden) return null;
    if (error) {
       return (
-         <section className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5 text-sm text-red-300">
-            📈 Limit history: ⚠️ {error}
+         <section className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5 text-sm text-red-300">
+            Limit history did not load: {error}
          </section>
       );
    }
