@@ -4,6 +4,7 @@
 #   papers_last_check.sh [last_check|before_send|rule|rule_checkins|guard|signup ...]   (no name = all)
 #   papers_last_check.sh compare [on/9 on/17 off/9 ...]   the same people without and with it, every 15 minutes for 48 hours:
 #                    papers_last_check_compare.test.sql (papers rule on or off / hour of the day it starts)
+#                    ONLY='a word' = only the situations with that in their name; DBS='old new'; KEEP=dir for the logs
 #   NEW=0            without 20261216170000 (what is live before it)
 #   FIRST='a b'      only these migrations before it (default: 20261216125000 and 20261216130000, both live; '' = none)
 set -euo pipefail
@@ -114,13 +115,14 @@ compare() {
          alter table public.pre_screenings add column followup_sent_at timestamptz, add column followup_card jsonb, add column team_decision text, add column asks jsonb, add column followup_answers jsonb;"
       mig 20261216190000 20261216200000
       local v=(-v db="$d" -v run="$r" -v rule="${r%/*}" -v start="${r#*/} hours" -v steps=${STEPS:-192}); [[ $d == release ]] && v+=(-v release=${RELEASE:-88} -v migration="$(ls $M/20261216170000_*.sql)")
+      [[ -z ${ONLY:-} ]] || v+=(-v only="$ONLY")
       run "${v[@]}" -f "$t"
       psql -qX -d "$db" -c "\copy sim.log to '$out/$d-${r//\//-}.csv' csv" -c "\copy sim.people to '$out/people.csv' csv" -c "\copy sim.events to '$out/events.csv' csv"
       [[ -z ${HOLD:-} ]] || trap - EXIT; echo "ran $d $r" ) & done; wait; done
    db="papers_cmp_$$"; createdb "$db"; trap 'dropdb --if-exists "$db"' EXIT
    run -c 'create schema sim; create table sim.people (s int, name text, tags text[], stamped boolean); create table sim.events (id int, s int, at numeric, what text, a text, b jsonb); create table sim.log (db text, run text, s int, loan text, action text, step numeric, held text)'
    run -c "\copy sim.people from '$out/people.csv' csv" -c "\copy sim.events from '$out/events.csv' csv"
-   for f in "$out"/{old,new,release}-*.csv; do run -c "\copy sim.log from '$f' csv"; done
+   for f in "$out"/{old,new,release}-*.csv; do [[ ! -e $f ]] || run -c "\copy sim.log from '$f' csv"; done
    [[ -z ${KEEP:-} ]] || { mkdir -p "$KEEP"; cp "$out"/*.csv "$KEEP"/; }
    psql -qXAt -d "$db" -v verdict=1 -f "$t" > "$out/verdict"; cat "$out/verdict"
    tail -1 "$out/verdict" | grep -q '^ok: 0 ' && ok=0 || ok=1

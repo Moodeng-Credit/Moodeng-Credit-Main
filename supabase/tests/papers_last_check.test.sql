@@ -259,6 +259,28 @@ insert into public.loan_sick_answers (loan_id, user_id, what_happened) values (p
 select pg_temp.steps(30) as s \gset
 select pg_temp.check('1c ...they had sent something: quiet', :'s' = 'elsewhere@0 elsewhere@24' and pg_temp.held(133) = 'awaiting_proof', :'s');
 
+-- A photo of it came with the request, and our read says later that nobody can read it: asked once, quiet, also when that
+-- photo is days old.
+select pg_temp.reset();
+select pg_temp.paper(1, 'papers_history', 'gcash_history', '1 hour') as ignored \gset
+select pg_temp.paper(1, 'papers_payslips', 'payslip', '1 hour', '{"metrics":{"pay_month":{"status":"full"}}}') as ignored \gset
+insert into public.evidence_card_attempts (user_id, card, path, readable, created_at) values (pg_temp.u(1), 'bill', 'x/evidence/bill-1.jpg', null, now() - interval '1 minute');
+select pg_temp.ask_loan(1, 134, 'Emergency') as ignored \gset
+insert into public.loan_sick_answers (loan_id, user_id, what_happened) values (pg_temp.u(134), pg_temp.u(1), 'bill');
+update public.evidence_card_attempts set readable = false;
+select app_private.sync_proof_holds();
+update public.evidence_card_attempts set created_at = now() - interval '2 days';
+update public.loans set created_at = now() - interval '47 hours';
+select app_private.sync_proof_holds();
+select pg_temp.steps(30) as s \gset
+select pg_temp.check('1c ...a bad photo of the bill, sent before: asked, never removed', pg_temp.items(1) = 'papers_bill' and :'s' = 'elsewhere@0 elsewhere@24' and pg_temp.held(134) = 'awaiting_proof', :'s' || ' ' || pg_temp.items(1));
+-- They change what the loan is for while it waits: the bill is theirs to send, with its full hours, as before.
+select pg_temp.due(135);
+update public.loans set reason = 'pay my rent';
+select app_private.sync_proof_holds();
+select pg_temp.steps(30) as s \gset
+select pg_temp.check('1c ...the reason changed to a bill: the full hours from then', :'s' = 'remind@4 last_call@20 remove@24', :'s');
+
 -- 1d) Only a request the guard holds --------------------------------------------------------------------------------------------
 -- A funded anyway with a team link open, then B: on the board, so it is left alone (the review's finding 1).
 create or replace function pg_temp.b_after_a(p_rule text, p_pass boolean, p_items jsonb) returns text language plpgsql as $$

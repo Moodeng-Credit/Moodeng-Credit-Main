@@ -92,7 +92,8 @@ revoke all on function app_private.papers_reasons(uuid) from public, anon, authe
 --   a person's Approve, or "Looks good" on another link
 --   after a person's no: what we had not read or decided yet when they said it
 --   our own change of mind: a paper we had counted as in, or the payday read later, is asked once and never removes anybody.
---     (Not that: a paper asked because they made one more request, or the bill of "A bill that can't wait" they never sent.)
+--     (Not that: a paper asked because they made one more request, or a bill they never sent any photo of, asked because they
+--     changed what the loan is for or tapped "A bill that can't wait".)
 -- "I'm paid in cash" is an answer, not a paper: it has its own way to the team.
 create or replace function app_private.proof_came_in(p_link uuid, p_loan uuid)
 returns boolean
@@ -125,7 +126,7 @@ as $$
                   where (i->>'added_at')::timestamptz > greatest(k.held_at, k.no_at)
                     and not exists (select 1 from public.loans x where x.borrower_user_id = k.user_id and x.on_hold_since = (i->>'added_at')::timestamptz)
                     and not (i->>'id' = 'papers_bill' and k.papers @> '[{"id": "papers_bill", "state": "missing"}]'
-                             and exists (select 1 from public.loan_sick_answers s where s.user_id = k.user_id and s.what_happened = 'bill' and s.created_at > now() - interval '7 days')))
+                             and not exists (select 1 from public.evidence_card_attempts e where e.user_id = k.user_id and e.card = 'bill' and e.created_at > now() - interval '30 days')))
        or (k.no_at is null and k.held_at > k.loan_at and k.items @> '[{"id": "papers_pay_lands"}]' and k.items->1 is null));
 $$;
 revoke all on function app_private.proof_came_in(uuid, uuid) from public, anon, authenticated;

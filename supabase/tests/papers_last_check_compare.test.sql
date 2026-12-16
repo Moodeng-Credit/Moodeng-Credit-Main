@@ -20,7 +20,8 @@ alter table diff add column why text;
 update diff d set why = case
   when exists (select 1 from sim.events e where e.s = d.s and e.what = 'decline' and e.at * 4 <= d.step) then '1 a person declined a paper: full hours from then'
   when d.loan = 'B' and exists (select 1 from sim.events e where e.s = d.s and e.what = 'fund_anyway' and e.at * 4 <= d.step) then '2 loan B, after "Fund anyway" on loan A'
-  when exists (select 1 from sim.events e where e.s = d.s and e.what = 'happened' and e.a = 'bill' and e.at * 4 <= d.step) then '3 "A bill that can''t wait": the bill is asked' end;
+  when exists (select 1 from sim.events e where e.s = d.s and e.what = 'happened' and e.a = 'bill' and e.at * 4 <= d.step) then '3 "A bill that can''t wait": the bill is asked'
+  when exists (select 1 from sim.events e where e.s = d.s and e.what = 'lift' and e.at * 4 <= d.step) then '4 held for a call, then parked by the guard: full hours from then' end;
 -- What new does on its own: never after something came in, always the full hours, only a request the guard holds.
 create temp table acts as
 select l.*, (select max(e.at * 4) from sim.events e where e.s = l.s and e.at * 4 <= l.step and e.what in ('loan', 'team', 'ask_again', 'decline', 'happened', 'lift', 'fund')) as asked,
@@ -49,7 +50,7 @@ select 'asked more often than in old: ' || p.name || ' (' || x.o || ' -> ' || x.
 select 'on purpose, ' || why || ': ' || count(*) || ' messages or removals, ' || count(distinct s) || ' situations' from diff where why is not null group by why order by why;
 select 'not removed any more, ' || why || ': ' || count(distinct (s, loan)) from (
   select o.s, o.loan, coalesce('after ' || (select string_agg(distinct e.what, '+' order by e.what) from sim.events e where e.s = o.s and e.at * 4 <= o.step
-    and e.what in ('paper', 'doc', 'web', 'chat', 'stmt', 'pdf', 'card', 'send', 'approve', 'ask_again', 'decline', 'landing', 'hold', 'fund_anyway', 'read', 'loan' ) and not (e.what = 'loan' and e.a = 'A')), 'NOTHING') as why
+    and e.what in ('paper', 'doc', 'web', 'chat', 'stmt', 'pdf', 'card', 'send', 'approve', 'ask_again', 'decline', 'landing', 'hold', 'lift', 'happened', 'fund_anyway', 'read', 'loan') and not (e.what = 'loan' and e.a = 'A')), 'NOTHING') as why
   from sim.log o where o.db = 'old' and o.action = 'remove' and not exists (select 1 from sim.log n where (n.db, n.run, n.s, n.loan, n.action) = ('new', o.run, o.s, o.loan, 'remove'))) x group by why order by count(*) desc, why limit 40;
 insert into bad select 'not removed any more, and nothing explains it', 'new', o.run, o.s, o.loan, o.action, o.step, null from sim.log o join sim.people p using (s)
   where o.db = 'old' and o.action = 'remove' and 'ignored' = any(p.tags) and not exists (select 1 from sim.log n where (n.db, n.run, n.s, n.loan, n.action) = ('new', o.run, o.s, o.loan, 'remove'));
@@ -63,7 +64,7 @@ create schema sim;
 create table sim.people (s int primary key, name text, tags text[], stamped boolean not null default true);
 create table sim.events (id int generated always as identity primary key, s int, at numeric, what text, a text, b jsonb not null default '{}');
 create table sim.log (db text, run text, s int, loan text, action text, step numeric, held text);
-create table sim.now (off interval, start interval);
+create table sim.now (off interval, start interval, last timestamptz);
 create table sim.gone (id uuid, held text);
 -- Both databases take the same situations: the two columns that only the migration makes.
 alter table public.evidence_card_attempts add column if not exists failed boolean not null default false;
@@ -200,6 +201,10 @@ select sim.add(n, l) from (values
 select count(sim.add('A funded anyway, B ' || b || ' h later, ' || k.k || ', ' || coalesce(w.w, 'silence'), k.ev || '; 2 fund_anyway A; 4 fund A; ' || (4 + b) || ' loan B' || coalesce('; ' || (6 + b) || ' ' || w.ev, '')))
   from kinds k cross join (values (1), (10)) t(b) left join ways w on w.w in ('a history on the form', 'a photo in Messenger', 'a video in Messenger') where k.k <> 'two requests';
 select count(sim.add('A funded anyway, B 5 h later, silence, ' || k.k, k.ev || '; 2 fund_anyway A; 4 fund A; 9 loan B')) from kinds k where k.k <> 'two requests';
+\if :{?only}
+delete from sim.events where s not in (select s from sim.people where name ~ :'only');
+delete from sim.people where name !~ :'only';
+\endif
 
 -- 2) Their 48 hours ----------------------------------------------------------------------------------------------------------
 create function sim.u(p_s int) returns uuid language sql immutable as $$ select ('00000000-0000-0000-0001-' || lpad(p_s::text, 12, '0'))::uuid $$;
@@ -225,7 +230,7 @@ begin
     when 'lift' then update public.loans set on_hold_since = null, on_hold_reason = null where id = sim.l(e.s, e.a);
     when 'edit' then update public.loans set reason = e.b->>'reason' where id = sim.l(e.s, e.a);
     when 'fund' then update public.loans set loan_status = 'Lent', funded_at = now(), lender_user_id = sim.u(0), on_hold_since = null, on_hold_reason = null where id = sim.l(e.s, e.a);
-    when 'fund_anyway' then if exists (select 1 from public.loans where id = sim.l(e.s, e.a)) then perform public.fund_without_proof(sim.l(e.s, e.a), 'Repaid two loans on time'); end if;
+    when 'fund_anyway' then if exists (select 1 from public.loans where id = sim.l(e.s, e.a)) and sim.link(e.s, '-') is not null then perform public.fund_without_proof(sim.l(e.s, e.a), 'Repaid two loans on time'); end if;
     when 'team' then insert into public.proof_requests (user_id, items, created_by) values (v, e.b->'items', case when coalesce(e.a, '-') = '-' then 'Emma' else e.a end);
       insert into public.calls select 'proof_request_send', sim.link(e.s, '-');
     when 'rule_link' then insert into public.proof_requests (user_id, items, created_by, told_papers) values (v, '[{"id":"papers_history","kind":"proof","label":"One month of GCash or bank history"},{"id":"papers_payslips","kind":"proof","label":"Payslips for the whole month"}]', 'Papers rule', '{papers_history,papers_payslips}');
@@ -263,17 +268,20 @@ end $$;
 create or replace function app_private.proof_guard_daytime(p timestamptz) returns timestamptz language sql stable set search_path = '' as $$
   select case when extract(hour from v) < 8 then date_trunc('day', v) + interval '8 hours' when extract(hour from v) >= 21 then date_trunc('day', v) + interval '32 hours' else v end - off
   from (select off, p + off as v from (select (select n.off from sim.now n) as off) x) y $$;
+-- 15 minutes less what the step took, and 2 seconds more, so that nothing comes a step late for being a moment short.
 create function sim.back() returns void language plpgsql as $$
-declare t record;
+declare t record; v_by interval := (select interval '15 minutes 2 seconds' - (now() - n.last) from sim.now n);
 begin
+  update sim.now set last = now();
+  if v_by is null then return; end if;
   set local session_replication_role = replica;
-  for t in select c.table_name, string_agg(format('%1$I = %1$I - interval ''15 minutes''', c.column_name), ', ') as cols
+  for t in select c.table_name, string_agg(format('%1$I = %1$I - %2$L::interval', c.column_name, v_by), ', ') as cols
            from information_schema.columns c where c.table_schema = 'public' and c.data_type = 'timestamp with time zone'
              and c.table_name in ('loans', 'proof_requests', 'income_documents', 'messenger_attachments', 'borrower_statements', 'evidence_card_attempts', 'locked_pdfs', 'paper_sends', 'paper_passes',
                                   'borrower_evidence', 'pay_landings', 'paid_in_cash_says', 'loan_sick_answers') group by 1 loop
     execute format('update public.%I set %s', t.table_name, t.cols);
   end loop;
-  update public.proof_requests p set items = (select jsonb_agg(case when i ? 'added_at' then i || jsonb_build_object('added_at', (i->>'added_at')::timestamptz - interval '15 minutes') else i end order by o)
+  update public.proof_requests p set items = (select jsonb_agg(case when i ? 'added_at' then i || jsonb_build_object('added_at', (i->>'added_at')::timestamptz - v_by) else i end order by o)
                                               from jsonb_array_elements(p.items) with ordinality x(i, o)) where p.items::text like '%added_at%';
 end $$;
 -- proofRequests.ts: the message went out, so the link has its moment.
@@ -287,6 +295,7 @@ create procedure sim.run(p_db text, p_run text, p_from int, p_to int) language p
 declare e sim.events; v jsonb;
 begin
   for k in p_from..p_to loop
+    perform sim.back(); commit;
     for e in select * from sim.events where at * 4 = k order by id loop
       begin perform sim.act(e); exception when others then insert into sim.log values (p_db, p_run, e.s, e.a, 'error ' || e.what || ': ' || sqlerrm, k); end;
     end loop;
@@ -300,7 +309,6 @@ begin
     update public.proof_requests set last_call_ok = true where last_call_at = now();
     commit;
     perform sim.sent(p_db, p_run, k); commit;
-    perform sim.back(); commit;
   end loop;
 end $$;
 create function sim.removed() returns trigger language plpgsql as $$ begin insert into sim.gone values (old.id, coalesce(old.on_hold_reason, 'free')); return old; end $$;
@@ -308,13 +316,21 @@ create trigger sim_removed before delete on public.loans for each row execute fu
 -- "More than 5 at once: none" has its own test; here everybody is in one sweep.
 do $$ begin execute replace(pg_get_functiondef('public.proof_guard_sweep(boolean,timestamptz)'::regprocedure), 'n_remove > 5', 'n_remove > 100000'); end $$;
 insert into public.telegram_bot_settings (key, value) values ('papers_rule', :'rule'), ('proof_guard', '{"on": true}') on conflict (key) do update set value = excluded.value;
-insert into sim.now values (interval '0', :'start'::interval);
+insert into sim.now values (interval '0', :'start'::interval, null);
 analyze;
+-- In pieces of 4 hours, cleaned up in between (every row is rewritten at every step). No JIT: it costs more than it gives here.
+set jit = off;
+create table sim.todo (n int, q text);
+insert into sim.todo select k * 2, format('call sim.run(%L, %L, %s, %s)', :'db', :'run', k * 16, least(k * 16 + 15, :steps)) from generate_series(0, :steps / 16) k;
+insert into sim.todo select n + 1, 'vacuum analyze' from sim.todo;
 \if :{?release}
-call sim.run(:'db', :'run', 0, :release - 1);
+-- The release falls in the middle of one piece.
+update sim.todo set q = format('call sim.run(%L, %L, %s, %s)', :'db', :'run', n * 8, :release - 1) where n = :release / 16 * 2;
+select q from sim.todo where n <= :release / 16 * 2 order by n \gexec
 \i :migration
-call sim.run(:'db', :'run', :release, :steps);
+call sim.run(:'db', :'run', :release, :release / 16 * 16 + 15);
+select q from sim.todo where n > :release / 16 * 2 order by n \gexec
 \else
-call sim.run(:'db', :'run', 0, :steps);
+select q from sim.todo order by n \gexec
 \endif
 \endif
