@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { Check, CircleCheck, CirclePlay, Ear, ExternalLink, Paperclip, TriangleAlert, Video } from 'lucide-react';
+import { Check, CircleCheck, Ear, ExternalLink, Paperclip, TriangleAlert, Video } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { type AdminCallApprovalRow, recheckAdminCallForm, rejectAdminUser, sendAdminCallFacebookSteps } from '@/app/admin/adminSupabase';
@@ -17,7 +17,6 @@ import {
    type CallScreening,
    type CallSheetProfile,
    type CallTranscript,
-   CASH_VIDEOS,
    EXCHANGES,
    influencerFor,
    INFLUENCERS,
@@ -1005,20 +1004,7 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                                  onToggle={() => set('showedCashInOut', !answers.showedCashInOut)}
                                  title="Showed how to cash out and repay"
                               >
-                                 <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-                                    {CASH_VIDEOS.map((v) => (
-                                       <a
-                                          className={`inline-flex items-center gap-1.5 no-underline ${TEXT_LINK}`}
-                                          href={v.url}
-                                          key={v.url}
-                                          rel="noreferrer"
-                                          target="_blank"
-                                       >
-                                          <CirclePlay aria-hidden="true" className="size-4" /> {v.label}
-                                       </a>
-                                    ))}
-                                 </p>
-                                 {checkLine('showedCashInOut')}
+                                 {formCheck ? checkLine('showedCashInOut') : null}
                               </Tick>
                               <Tick
                                  on={Boolean(answers.informedTerms)}

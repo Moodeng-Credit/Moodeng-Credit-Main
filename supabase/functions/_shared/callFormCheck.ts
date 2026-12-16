@@ -41,7 +41,7 @@ export const FIELD_LABELS: Record<FormField, string> = {
 };
 
 // Same list as the call sheet's exchange chips (src/app/admin/callSheetData.ts EXCHANGES).
-export const EXCHANGES = ['Coins.ph', 'PDAX', 'GCash (GCrypto)', 'Maya', 'Binance', 'Bybit', 'OKX', 'Tokocrypto', 'Other'];
+export const EXCHANGES = ['PDAX', 'GCash (GCrypto)', 'Maya', 'Binance', 'Bybit', 'OKX', 'Tokocrypto', 'Other'];
 
 export type Verdict = 'match' | 'differs' | 'ai_only' | 'not_in_call' | 'not_discussed';
 export type HostAnswers = Partial<Record<TextField, string>> & { exchanges?: string[] } & Partial<Record<BoxField, boolean>>;
@@ -64,13 +64,11 @@ export const canonicalExchanges = (names: unknown): string[] => {
       if (!n) continue;
       const hit =
          EXCHANGES.find((ex) => ex !== 'Other' && ex.toLowerCase().replace(/\s+/g, '') === n) ??
-         (n.includes('coins')
-            ? 'Coins.ph'
-            : n.includes('gcash') || n.includes('gcrypto')
-              ? 'GCash (GCrypto)'
-              : n.includes('maya') || n.includes('paymaya')
-                ? 'Maya'
-                : null) ??
+         (n.includes('gcash') || n.includes('gcrypto')
+            ? 'GCash (GCrypto)'
+            : n.includes('maya') || n.includes('paymaya')
+              ? 'Maya'
+              : null) ??
          EXCHANGES.find((ex) => ex !== 'Other' && n.includes(ex.toLowerCase().split(/[ .(]/)[0])) ??
          'Other';
       out.add(hit);
@@ -144,8 +142,8 @@ const SYSTEM_PROMPT = `You check the onboarding-call form for Moodeng Credit (sm
    - facebookUrl, tiktokUrl: only if a link or handle is actually said
    - referral: how they found Moodeng / who referred them
    - loanUse: how they'd use a loan today, in their words
-   - exchanges: crypto exchanges or e-wallets they use (e.g. Coins.ph, GCash, Maya, Binance, PDAX, Tokocrypto)
-   - showedCashInOut: true only if the host walked them through cashing out or repaying (e.g. the Coins.ph steps or videos)
+   - exchanges: crypto exchanges or e-wallets they use (e.g. GCash, Maya, Binance, PDAX, Tokocrypto)
+   - showedCashInOut: true only if the host walked them through cashing out or repaying (e.g. the GCash or PDAX steps)
    - informedTerms: true only if the host explained the repayment terms AND that a default is flagged and means a permanent ban across affiliated platforms
    - addedEmma: true only if adding "Emma Moodeng" and/or "Voices Against Unfair Loan" on Facebook came up and was done or agreed
 2. For each text field where the host wrote an answer and the call also answers it, say whether they mean the same thing (same_meaning true/false). Different wording, spelling or language (Tagalog, Bahasa, English) with the same meaning is true.

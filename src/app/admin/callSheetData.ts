@@ -55,14 +55,8 @@ export async function linkReferral(userId: string, code: string): Promise<string
    return data as unknown as string;
 }
 
-export const EXCHANGES = ['Coins.ph', 'PDAX', 'GCash (GCrypto)', 'Maya', 'Binance', 'Bybit', 'OKX', 'Tokocrypto', 'Other'];
-
-// The two how-to videos the host walks through on the call (the same ones the Fillout form embedded;
-// titles checked on YouTube 2026-10-13).
-export const CASH_VIDEOS = [
-   { label: 'Cash out via Coins.ph', url: 'https://www.youtube.com/watch?v=SMasdjEpDkg' },
-   { label: 'Repay your loan in 1 minute (Coins.ph)', url: 'https://www.youtube.com/watch?v=Eu9JzDMOSmw' }
-];
+// No Coins.ph: it is gone (George, 2026-12-06).
+export const EXCHANGES = ['PDAX', 'GCash (GCrypto)', 'Maya', 'Binance', 'Bybit', 'OKX', 'Tokocrypto', 'Other'];
 
 export interface CallScreening {
    id: string | null;
