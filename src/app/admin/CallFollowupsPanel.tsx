@@ -14,11 +14,11 @@ import { type OpenProofLink, openProofLinkStatus } from '@/lib/proofRequests';
 // itself. When they send it back, the AI reads it and posts to the KYC chat (see callFollowups.ts).
 
 const FROM_LABEL: Record<CallFollowupSuggestion['from'], string> = {
-   always: 'always',
+   always: 'Asked every time',
    ai: 'AI',
-   guess: 'AI down',
-   host: 'your ask:',
-   skipped: 'your skip:'
+   guess: 'AI is down',
+   host: 'Your ask line',
+   skipped: 'Your skip line'
 };
 
 export default function CallFollowupsPanel({

@@ -183,7 +183,6 @@ html.admin-figma .hover\:bg-\[\#341a63\]:hover { background-color: #efeafb; }
 html.admin-figma .hover\:bg-\[\#3d1f6e\]:hover { background-color: #efeafb; }
 html.admin-figma .hover\:text-\[\#6b55f7\]:hover { color: #6d3cff; }
 html.admin-figma .placeholder\:text-\[\#a89bb8\]::placeholder { color: #6f6888; }
-html.admin-figma .placeholder\:text-\[\#b3b3b3\]::placeholder { color: #4a4360; }
 html.admin-figma .from-\[\#20093f\] { --tw-gradient-from: #efe9ff var(--tw-gradient-from-position); }
 html.admin-figma .from-\[\#2a1a05\] { --tw-gradient-from: #efe9ff var(--tw-gradient-from-position); }
 html.admin-figma .to-\[\#150730\] { --tw-gradient-to: #ffffff var(--tw-gradient-to-position); }
