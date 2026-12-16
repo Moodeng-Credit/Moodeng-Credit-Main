@@ -803,7 +803,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
            }
          : {}
    );
-   // Our AI made out no words in this answer's recording: once = record again (with the other noise filter), twice =
+   // Our AI made out no words in the intro: once = record again (with the other noise filter), twice =
    // type it. `answer` = the last recording, kept with what they type so the team can listen.
    const [unheard, setUnheard] = useState<Record<string, { times: number; answer: UploadedAnswer }>>(
       preview?.unheard ? { intro: { times: preview.unheard, answer: { q: 'intro', video: null, audio: null, seconds: 0 } } } : {}
@@ -1522,7 +1522,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       if (clip.mic) trackPrescreenStep('mic_test', { group: clip.mic, video: answer.video, audio: answer.audio, seconds: answer.seconds });
       // First take of this answer: the AI looks and listens once and, if it can't be used (face not
       // visible, hard to hear, didn't answer), says kindly what would help. Never blocks, never twice.
-      // No words at all: they record again with the other noise filter, and that one is listened to as well;
+      // No words at all in the intro: they record again with the other noise filter, and that one is listened to as well;
       // still no words = they type it. Our AI down or slow = they go on, as before.
       if (v2 && token && !clipTip[question.id]) {
          const before = unheard[question.id]?.times ?? 0;

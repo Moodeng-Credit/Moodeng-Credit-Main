@@ -1138,7 +1138,8 @@ export const clipMimeOf = (path: string) => CLIP_TYPES[(path.split('.').pop() ??
  * check-loan-input {"kind":"prescreen_clip"}: Gemini watches/listens to an answer they just recorded
  * (low media resolution, ~$0.002) and says, kindly, what would help when it can't be used. Once per
  * question (the page asks once); the page always lets them go on. Fails open in ~9 s.
- * `hears` (the page can ask again, and the switch is on): {heard: false} too when it made out no words.
+ * `hears` (the page can ask again, and the switch is on): {heard: false} too when it made out no words. The intro
+ * only: a quiet "show us your work" video is fine, it must never end in typing.
  */
 export async function coachClip(
    svc: SupabaseClient,
@@ -1156,18 +1157,19 @@ export async function coachClip(
    if (!row || !q || !isClip || !mime || !path.startsWith(`${token}/`) || path.includes('..')) return { ok: true, hint: '', skipped: 'not_found' };
    const key = await geminiKey(svc).catch(() => null);
    if (!key) return { ok: true, hint: '', skipped: 'no_key' };
+   const listen = hears && qid === 'intro';
    try {
       const { data: blob, error } = await svc.storage.from('pre-screenings').download(path);
       if (error || !blob || blob.size > CLIP_COACH_MAX_BYTES) return { ok: true, hint: '', skipped: 'no_file' };
       const raw = await geminiSmallJson(
          key,
-         clipCoachSystem(locale, hears),
+         clipCoachSystem(locale, listen),
          { question: q.text, hint: q.hint ?? null, what_a_good_answer_has: q.good ?? null, has_video: mime.startsWith('video/') },
          CLIP_COACH_MS,
          { mime, data: base64Of(new Uint8Array(await blob.arrayBuffer())) },
          { lowMedia: true, feature: 'prescreen_clip_tip' }
       );
-      return { ...toCoach(raw), ...(hears && clipUnheard(raw) ? { heard: false as const } : {}) };
+      return { ...toCoach(raw), ...(listen && clipUnheard(raw) ? { heard: false as const } : {}) };
    } catch (err) {
       console.warn('prescreen_clip: gemini failed', err instanceof Error ? err.message : err);
       return { ok: true, hint: '', skipped: 'ai_error' };

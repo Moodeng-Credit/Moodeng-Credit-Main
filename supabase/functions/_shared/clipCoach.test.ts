@@ -42,7 +42,16 @@ Deno.test('the words are asked for only when the page can ask again', () => {
 
 Deno.test('coachClip: {heard: false} only for a page that says "hears"; anything else as before', async () => {
    const token = 'a'.repeat(32);
-   const row = { id: 'p1', user_id: 'u1', status: 'open', questions: [{ id: 'intro', text: 'Introduce yourself in English.' }], asks: null };
+   const row = {
+      id: 'p1',
+      user_id: 'u1',
+      status: 'open',
+      questions: [
+         { id: 'intro', text: 'Introduce yourself in English.' },
+         { id: 'job_video', text: 'Show us your work' }
+      ],
+      asks: null
+   };
    const query: Record<string, unknown> = {};
    for (const k of ['select', 'eq', 'limit', 'order']) query[k] = () => query;
    query.maybeSingle = () => Promise.resolve({ data: row, error: null });
@@ -57,14 +66,25 @@ Deno.test('coachClip: {heard: false} only for a page that says "hears"; anything
    globalThis.fetch = ((_url: unknown, init?: { body?: string }) => {
       if (init?.body?.includes('systemInstruction')) sent = init.body;
       return Promise.resolve(
-         new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"ok":false,"words":"","hint":"A quieter spot would help."}' }] } }] }))
+         new Response(
+            JSON.stringify({
+               candidates: [{ content: { parts: [{ text: '{"ok":false,"words":"","hint":"A quieter spot would help."}' }] } }]
+            })
+         )
       );
    }) as typeof fetch;
    try {
       const path = `${token}/intro-1.mp4`;
-      assertEquals(await coachClip(svc, 'u1', token, 'intro', path, 'en', true), { ok: false, hint: 'A quieter spot would help.', heard: false });
+      assertEquals(await coachClip(svc, 'u1', token, 'intro', path, 'en', true), {
+         ok: false,
+         hint: 'A quieter spot would help.',
+         heard: false
+      });
       assert(sent.includes('exactly as said'));
       assertEquals(await coachClip(svc, 'u1', token, 'intro', path, 'en'), { ok: false, hint: 'A quieter spot would help.' });
+      assertEquals(sent.includes('exactly as said'), false);
+      // The intro only: a quiet work video gets the usual tip, never "I couldn't hear you".
+      assertEquals((await coachClip(svc, 'u1', token, 'job_video', `${token}/job_video-1.mp4`, 'en', true)).heard, undefined);
       assertEquals(sent.includes('exactly as said'), false);
       // Our AI down: they go on.
       globalThis.fetch = (() => Promise.resolve(new Response('no', { status: 503 }))) as typeof fetch;

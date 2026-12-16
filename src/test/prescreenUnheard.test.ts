@@ -248,6 +248,11 @@ describe('"I couldn’t hear you" on the pre-screening page', () => {
       expect(await clipHint(TOKEN, 'intro', 'p.mp4', 'en')).toEqual({ hint: 'We can’t quite see your face yet.', unheard: false });
       expect(await clipHint(TOKEN, 'intro', 'p.mp4', 'en')).toEqual({ hint: '', unheard: false });
    });
+   it('only the intro: a quiet "show us your work" video never ends in typing', async () => {
+      server.invoke.mockResolvedValue(UNHEARD);
+      expect(await clipHint(TOKEN, 'job_video', 'p.mp4', 'en')).toEqual({ hint: 'It’s a bit hard to hear you.', unheard: false });
+      expect((server.invoke.mock.calls[0][1] as { body: object }).body).not.toHaveProperty('hears');
+   });
    it('the same words in their language', () => {
       for (const l of ['en', 'fil', 'id']) expect(unheardText(1, l)).not.toBe(unheardText(2, l));
       expect(unheardText(1, 'fil')).toBe('Hindi kita narinig. Patayin ang TV, ilapit ang phone at mag-record ulit.');

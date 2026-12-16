@@ -119,12 +119,19 @@ export const docHint = async (token: string, q: string, path: string, locale: st
 /**
  * The AI's look and listen at an answer they just recorded (prescreen_clip): one warm sentence on what
  * would help (face not visible, hard to hear, didn't answer), or '' (fine, too big, or the AI was slow).
- * Advice only — they can always use the clip. `unheard` = it made out no words at all: the page asks again.
+ * Advice only — they can always use the clip. `unheard` (the intro only) = it made out no words at all: the page asks again.
  */
 export const clipHint = async (token: string, q: string, path: string, locale: string): Promise<{ hint: string; unheard: boolean }> => {
    try {
       const call = getSupabaseBrowserClient().functions.invoke('check-loan-input', {
-         body: { kind: 'prescreen_clip', token, q, path, hears: true, locale: ['fil', 'id'].includes(locale) ? locale : 'en' }
+         body: {
+            kind: 'prescreen_clip',
+            token,
+            q,
+            path,
+            ...(q === 'intro' ? { hears: true } : {}),
+            locale: ['fil', 'id'].includes(locale) ? locale : 'en'
+         }
       });
       const timeout = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 11000));
       const result = (await Promise.race([call, timeout])) as {
@@ -133,7 +140,7 @@ export const clipHint = async (token: string, q: string, path: string, locale: s
       const verdict = result?.data;
       return {
          hint: verdict?.ok === false && typeof verdict.hint === 'string' ? verdict.hint.slice(0, 220) : '',
-         unheard: verdict?.heard === false
+         unheard: q === 'intro' && verdict?.heard === false
       };
    } catch {
       return { hint: '', unheard: false };
