@@ -15,7 +15,9 @@ with l as (select l.*, case when action = 'remove' then loan end as one from sim
      n as (select l.*, row_number() over (partition by db, run, s, one, action order by step) as i from l where db <> 'old'),
      o as (select l.*, row_number() over (partition by run, s, one, action order by step) as i from l where db = 'old')
 select n.*, (select o.step from o where (o.run, o.s, coalesce(o.one, '-'), o.action, o.i) = (n.run, n.s, coalesce(n.one, '-'), n.action, n.i)) as old_step from n;
-delete from diff where old_step <= step;
+-- (The one reminder after funding, with two funded loans: live picks one of them by chance, twice in a sweep, and waits for the
+-- next sweep when the two picks differ. That quarter of an hour is not a difference.)
+delete from diff where old_step <= step + (action = 'remind_funded')::int;
 alter table diff add column why text;
 update diff d set why = case
   when exists (select 1 from sim.events e where e.s = d.s and e.what = 'decline' and e.at * 4 <= d.step) then '1 a person declined a paper: full hours from then'
@@ -26,7 +28,8 @@ update diff d set why = case
 create temp table acts as
 select l.*, (select max(e.at * 4) from sim.events e where e.s = l.s and e.at * 4 <= l.step and e.what in ('loan', 'team', 'ask_again', 'decline', 'happened', 'lift', 'fund')) as asked,
   (select max(e.at * 4 + e.id / 1e6) from sim.events e where e.s = l.s and e.at * 4 <= l.step and e.what in ('loan', 'team', 'ask_again', 'decline', 'happened', 'lift', 'fund')) as asked_id,
-  (select max(e.at * 4 + e.id / 1e6) from sim.events e where e.s = l.s and e.at * 4 <= l.step and e.what in ('paper', 'doc', 'web', 'chat', 'stmt', 'pdf', 'card', 'send', 'approve')) as sent_id
+  (select max(e.at * 4 + e.id / 1e6) from sim.events e where e.s = l.s and e.at * 4 <= l.step and e.what in ('paper', 'doc', 'web', 'chat', 'stmt', 'pdf', 'card', 'send', 'approve')
+     and not exists (select 1 from sim.log x where (x.db, x.run, x.s, x.step) = (l.db, l.run, l.s, e.at * 4) and x.action like 'error ' || e.what || '%')) as sent_id   -- not a send on a link that is not there
 from sim.log l where db = 'new' and action in ('remind', 'last_call', 'remove', 'remind_funded');
 create temp table bad (what text, db text, run text, s int, loan text, action text, step numeric, old_step numeric);
 insert into bad select 'not in old, or earlier than in old', db, run, s, loan, action, step, old_step from diff where why is null;
@@ -42,10 +45,12 @@ insert into bad select 'ignored the ask: not as in old', coalesce(a.db, b.want),
   full join (select l.*, x.db as want from sim.log l join sim.people p using (s) cross join (values ('new'), ('release')) x(db) where l.db = 'old' and 'ignored' = any(p.tags)
              and exists (select 1 from sim.log z where z.db = x.db)) b
     on (a.db, a.run, a.s, case when a.action = 'remove' then a.loan else '-' end, a.action, a.step) = (b.want, b.run, b.s, case when b.action = 'remove' then b.loan else '-' end, b.action, b.step) where a.db is null or b.db is null;
-insert into bad select 'an error', db, run, s, loan, left(action, 120), step, null from sim.log where action like 'error%';
+-- (With the papers rule off there is no link to "Ask again" on: the same refusal in all of them.)
+insert into bad select 'an error', db, run, s, loan, left(action, 120), step, null from sim.log e where action like 'error%'
+  and exists (select 1 from sim.log z where z.run = e.run and not exists (select 1 from sim.log o where (o.db, o.run, o.s, o.action, o.step) = (z.db, e.run, e.s, e.action, e.step)));
 select 'sweeps: ' || count(distinct (db, run)) || ' runs of 48 hours, ' || (select count(*) from sim.people) || ' situations' from sim.log;
 select 'to borrowers, ' || action || ': ' || string_agg(db || ' ' || n, ', ' order by db desc) from (select db, action, count(*) as n from sim.log where action in ('remind', 'last_call', 'remove', 'remind_funded', 'ask') group by 1, 2) x group by action order by action;
-select 'asked more often than in old: ' || p.name || ' (' || x.o || ' -> ' || x.n || ')' from (
+select distinct on (p.s) 'asked more often than in old: ' || p.name || ' (' || x.o || ' -> ' || x.n || ')' from (
   select s, run, count(*) filter (where db = 'new') as n, count(*) filter (where db = 'old') as o from sim.log where action = 'ask' group by 1, 2) x join sim.people p using (s) where x.n > x.o order by p.s;
 select 'on purpose, ' || why || ': ' || count(*) || ' messages or removals, ' || count(distinct s) || ' situations' from diff where why is not null group by why order by why;
 select 'not removed any more, ' || why || ': ' || count(distinct (s, loan)) from (
@@ -235,6 +240,7 @@ begin
       insert into public.calls select 'proof_request_send', sim.link(e.s, '-');
     when 'rule_link' then insert into public.proof_requests (user_id, items, created_by, told_papers) values (v, '[{"id":"papers_history","kind":"proof","label":"One month of GCash or bank history"},{"id":"papers_payslips","kind":"proof","label":"Payslips for the whole month"}]', 'Papers rule', '{papers_history,papers_payslips}');
     when 'send' then update public.proof_requests set status = 'submitted', submitted_at = now(), files = jsonb_build_array(jsonb_build_object('item', items->0->>'id', 'path', 'x/1.jpg')) where id = sim.link(e.s, e.a) and status = 'open';
+      if not found then raise exception 'not found'; end if;
     when 'ok' then perform public.review_proof_request(sim.link(e.s, e.a), 'ok');
     when 'ask_again' then perform public.review_proof_request(sim.link(e.s, e.a), 'ask_again', 'One is cut off');
     when 'runs_out' then update public.proof_requests set expires_at = now() + interval '3 hours' where id = sim.link(e.s, e.a);

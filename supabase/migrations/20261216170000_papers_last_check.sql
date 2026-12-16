@@ -18,11 +18,11 @@
 -- (10 and 11 are app code only.)
 --
 -- Every live function is changed in place: its body as it is now, with one exact piece of text replaced, so whatever
--- 20261216125000_two_accounts_papers.sql, 20261216130000_pay_route_card.sql or another file changed in it stays. A piece that is not there exactly once
--- stops this file with an error, and nothing is changed.
+-- 20261216125000_two_accounts_papers.sql, 20261216130000_pay_route_card.sql or another file changed in it stays. A piece
+-- that is not there exactly once stops this file with an error, and nothing is changed.
 --
--- ORDER: this file after 20261216125000 and 20261216130000. The app and the edge functions may go before or after it: an old copy of
--- either works with this file, and a new copy works without it.
+-- ORDER: after 20261216125000 and 20261216130000; before or after 20261216190000_send_links.sql. The app and the edge
+-- functions may go before or after it: an old copy of either works with this file, and a new copy works without it.
 -- Safe to run twice. Run it in one transaction (psql -1, or the Supabase migration tool).
 -- ROLLBACK: the replaced functions are listed in section 2 with the old piece of text next to the new one: swap them back;
 --   drop the triggers papers_after_what_happened (loan_sick_answers) and proof_after_decline (income_documents); drop the
@@ -86,8 +86,9 @@ revoke all on function app_private.papers_reasons(uuid) from public, anon, authe
 
 -- (1) Did anything come in from them since the ask? Then the sweep does nothing towards them: no reminder, no removal. We do
 -- not ask what it was: one photo can hold three papers, so "it is not what we asked" is for a person to say.
--- With two requests waiting, what came in for one counts for both. The ask = when this link first asked for the request. It starts again only when a person says "Ask again" or declines a
--- paper; the link going out again by itself (a paper added, a link that ran out) does not hide what came before.
+-- With two requests waiting, what came in for one counts for both. The ask = when this link first asked for the request. It
+-- starts again only when a person says "Ask again" or declines a paper; the link going out again by itself (a paper added, a
+-- link that ran out) does not hide what came before.
 --   anything on /documents, in Messenger, a history, a PDF password, a bill / GScore / rent photo, a send on any link
 --   a person's Approve, or "Looks good" on another link
 --   after a person's no: what we had not read or decided yet when they said it
