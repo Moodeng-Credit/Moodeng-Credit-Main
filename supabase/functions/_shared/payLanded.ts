@@ -14,28 +14,22 @@ const amount = (v: unknown): number | null => {
 const dayText = (day: string) => `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
 
-/** The look compares the amount and the day, never the sender: whoever says the pay landed says this too. */
-export const SENDER_NOT_CHECKED = 'Who sent it is not checked.';
-
 /**
- * What the pay card's check adds when money came in from the borrower themselves around payday (payRoute.ts writes it,
- * landedInstead reads it back, so both stay one sentence). Pure.
+ * The look itself compares the amount and the day, never the sender: whoever says the pay landed says this too, or the other
+ * one when the line it came in on names the borrower (`from_self` on the row: landedFromSelf in notAddingUp.ts).
  */
-export const ownNameNote = (money: string, day: string): string => `${money} came in under their own name on ${day}: ask which account it came from`;
-/** Is the check's own-name money this landed pay: the same day and the same money? Pure. */
-const landedFromSelf = (detail: unknown, found: { net: number; on: string }): boolean => {
-   const m = /₱([\d,]+) came in under their own name on (\d{1,2} [A-Z][a-z]{2}):/.exec(typeof detail === 'string' ? detail : '');
-   return !!m && m[2] === dayText(found.on) && Math.abs(Number(m[1].replace(/,/g, '')) - found.net) <= found.net * 0.02;
-};
+const SENDER_NOT_CHECKED = 'Who sent it is not checked.';
+const CAME_FROM_SELF = 'It came in under their own name.';
 
-/** The payslip's pay that was found in a history; null when it was not. Pure. */
-export const payLandedOf = (row: unknown): { net: number; on: string; text: string } | null => {
+/** The payslip's pay that was found in a history, and what is known of the sender; null when it was not. Pure. */
+export const payLandedOf = (row: unknown): { net: number; on: string; text: string; sender: string } | null => {
    const r = obj(row);
    const net = amount(r.payslip_net);
    const on = typeof r.landed_on === 'string' ? r.landed_on.slice(0, 10) : '';
    if (r.status !== 'landed' || net == null || !DAY.test(on)) return null;
    const where = typeof r.landed_in === 'string' && r.landed_in.trim() ? ` in ${r.landed_in.trim().slice(0, 60)}` : '';
-   return { net, on, text: `${peso(net)}, landed on ${dayText(on)}${where}` };
+   const sender = r.from_self === true ? CAME_FROM_SELF : SENDER_NOT_CHECKED;
+   return { net, on, text: `${peso(net)}, landed on ${dayText(on)}${where}`, sender };
 };
 
 /** Two amounts of one payday this far apart are not the same pay: the pay card's own margin (payRoute.ts). */
@@ -56,12 +50,11 @@ export const landedInstead = (route: unknown, check: unknown, landing: unknown):
    const payday = typeof c.payday === 'string' ? Date.parse(`${c.payday.slice(0, 10)}T00:00:00Z`) : NaN;
    if (Number.isFinite(payday) && Date.parse(`${found.on}T00:00:00Z`) < payday - EARLY_DAYS * 86_400_000) return null;
    const far = isFar(r.amount, found.net);
-   const sender = landedFromSelf(c.detail, found) ? 'It came in under their own name.' : SENDER_NOT_CHECKED;
    // Close to what they typed, and still not found: the day or the sender they gave is what did not fit. Never an all-clear.
    return {
       text: far
-         ? `Not ${peso(r.amount)}: the payslip’s pay, ${found.text}. ${sender}`
-         : `The payslip’s pay, ${found.text}. ${sender}`,
+         ? `Not ${peso(r.amount)}: the payslip’s pay, ${found.text}. ${found.sender}`
+         : `The payslip’s pay, ${found.text}. ${found.sender}`,
       far
    };
 };
@@ -77,7 +70,7 @@ export const saysNotLanded = (text: string): boolean =>
 export const ownLook = (texts: readonly (string | null | undefined)[], landing: unknown): string | null => {
    const found = payLandedOf(landing);
    return found && texts.some((t) => t && saysNotLanded(t))
-      ? `Our own look: the payslip’s pay, ${found.text}. ${SENDER_NOT_CHECKED}`
+      ? `Our own look: the payslip’s pay, ${found.text}. ${found.sender}`
       : null;
 };
 

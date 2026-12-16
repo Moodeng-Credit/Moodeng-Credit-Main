@@ -445,7 +445,7 @@ export const lenderOn = (text: string): { key: string; name: string; known: bool
 
 const HISTORY = new Set(['bank_statement', 'gcash_history', 'maya_history']);
 /** Every peso line of their own histories, with the picture it is on. Somebody else's history says nothing about them. */
-function historyRows(input: DoubtInput): Array<{ text: string; amount: number; at: number; file: DoubtFile | null }> {
+function historyRows(input: Pick<DoubtInput, 'docs' | 'idName'>): Array<{ text: string; amount: number; at: number; file: DoubtFile | null }> {
    const out: ReturnType<typeof historyRows> = [];
    for (const d of input.docs ?? []) {
       const main = obj(d.extracted);
@@ -833,15 +833,29 @@ function payAmounts(input: DoubtInput): { compared: boolean; line: Doubt | null 
    };
 }
 
-/** The pay that landed came in under their own name: it was moved from another account, which we have not seen. */
-function payFromSelf(input: DoubtInput): { compared: boolean; line: Doubt | null } {
+type LandedInput = Pick<DoubtInput, 'docs' | 'idName' | 'landing'>;
+/** The lines in their histories that are the payslip's landed pay: that day and that money. */
+const landedRows = (input: LandedInput): ReturnType<typeof historyRows> => {
    const landed = payLandedOf(input.landing);
    const day = landed ? printedDay(landed.on) : null;
-   if (!landed || day == null || !input.idName || input.now - day > PAID_DAYS * DAY) return { compared: false, line: null };
-   const rows = historyRows(input).filter((r) => r.at === day && r.amount > 0 && Math.abs(r.amount - landed.net) <= landed.net * 0.02);
-   // The same amount under another name too: which one is the pay is not known.
-   if (!rows.length) return { compared: false, line: null };
-   if (!rows.every((r) => ownNameOnLine(r.text, [input.idName]))) return { compared: true, line: null };
+   if (!landed || day == null || !input.idName) return [];
+   return historyRows(input).filter((r) => r.at === day && r.amount > 0 && Math.abs(r.amount - landed.net) <= landed.net * 0.02);
+};
+/**
+ * Did the landed pay come in under the borrower's own name? No when it can't be told: no ID name, no such line, or the same
+ * amount under another name too (which one is the pay is not known). Whoever words the landing asks this. Pure.
+ */
+export const landedFromSelf = (input: LandedInput): boolean => {
+   const rows = landedRows(input);
+   return rows.length > 0 && rows.every((r) => ownNameOnLine(r.text, [input.idName]));
+};
+
+/** The pay that landed came in under their own name: it was moved from another account, which we have not seen. */
+function payFromSelf(input: DoubtInput): { compared: boolean; line: Doubt | null } {
+   const rows = landedRows(input);
+   const day = rows[0]?.at;
+   if (day == null || input.now - day > PAID_DAYS * DAY) return { compared: false, line: null };
+   if (!landedFromSelf(input)) return { compared: true, line: null };
    const [row] = rows;
    const money = `${peso(row.amount)} on ${dayText(day, input.now)}`;
    const name = quoted(row.text.replace(/\s*[—–-]*\s*\btransfer(?:red)?\s*$/i, ''), 60);

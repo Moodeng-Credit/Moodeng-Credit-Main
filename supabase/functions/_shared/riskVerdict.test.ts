@@ -1,5 +1,8 @@
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
+import { fakeSvc } from './fakeSvc.test-helper.ts';
+import { loadDoubtLines } from './notAddingUpLoad.ts';
+import { loadPayRouteLines } from './payRouteLine.ts';
 import { aiInput, finalVerdict, riskChecks, riskVerdictText, ruleVerdict, toRiskAi, type RiskVerdict, withPayLanding } from './riskVerdict.ts';
 
 // Shapes copied from public.risk_check_input_for on 2026-12-02, names and ids made up.
@@ -360,7 +363,66 @@ Deno.test('the pay look is read for this person, and a failed read changes nothi
          // deno-lint-ignore no-explicit-any
       }) as any;
    const row = { status: 'landed', payslip_net: 8100, landed_on: '2026-11-30', landed_in: 'Sample Bank' };
-   assertEquals(await withPayLanding(svc(row, null), 'u1', { a: 1 }), { a: 1, pay_landing: row });
+   const none = { ...row, status: 'not_landed' };
+   assertEquals(await withPayLanding(svc(none, null), 'u1', { a: 1 }), { a: 1, pay_landing: none });
    for (const [d, e] of [[null, null], [null, { message: 'down' }]]) assertEquals(await withPayLanding(svc(d, e), 'u1', { a: 1 }), { a: 1 });
    assertEquals(asked, ['pay_landings u1', 'pay_landings u1', 'pay_landings u1']);
+});
+
+Deno.test('pay that came in under their own name: the pay line, the 🔎 line and the risk check say the same', async () => {
+   // deno-lint-ignore no-explicit-any
+   type Any = any;
+   const OWN = 'It came in under their own name.';
+   const NOT = 'Who sent it is not checked.';
+   const day = new Date(Date.now() - 20 * 86_400_000).toISOString().slice(0, 10);
+   const world = (lines: string[], idName: string | null = 'Andres Demo Santos Reyes', decision: string | null = null) => {
+      const at = '2026-12-16T01:00:00Z';
+      const transactions = lines.map((description) => ({ date: day, amount: 8140, description, source_text: description, page: 1 }));
+      return fakeSvc({
+         users: [{ id: 'u1', pay_route: { where: 'bank', account: 'BPI', when: 'twice', days: [5, 20], amount: 22000, who: 'employer', from: 'Sample Trading' }, pay_route_at: at }],
+         // Saved before the sender was looked at: its own words say nothing about a name.
+         pay_route_checks: [{ user_id: 'u1', status: 'not_found', detail: 'BPI history covers payday: no pay like that in it.', payday: day, route_at: at }],
+         pay_landings: [{ user_id: 'u1', status: 'landed', payslip_net: 8150, landed_on: day, landed_in: 'BPI' }],
+         kyc_identities: idName ? [{ user_id: 'u1', session_status: 'Approved', full_name: idName, session_created_at: at }] : [],
+         income_documents: [{ user_id: 'u1', doc_type: 'bank_statement', decision, created_at: at, files: [{ path: 'u1/a.png' }], extracted: { readable: true, currency: 'PHP', transactions } }]
+      } as Any) as Any;
+   };
+   const all = async (svc: Any) => {
+      const facts = await withPayLanding(svc, 'u1', { ...clean });
+      const risk = byKey(facts).income;
+      return { pay: (await loadPayRouteLines(svc, 'u1')).join(), doubts: (await loadDoubtLines(svc, 'u1')).join(), risk: risk.lines.join(' | '), status: risk.status, sent: JSON.stringify(aiInput(riskChecks(facts), facts)) };
+   };
+   // One letter off, as a bank prints it.
+   const own = await all(world(['Andrs Demo Santos Reyes — Transfer']));
+   assert(own.pay.endsWith(OWN), own.pay);
+   assertStringIncludes(own.doubts, 'came in under their own name');
+   assert(own.risk.endsWith(OWN), own.risk);
+   assert(!`${own.pay}${own.risk}${own.sent}`.includes(NOT));
+   // The words only: no status moves, and the printed name never goes to the AI.
+   assertEquals(own.status, byKey({ ...clean }).income.status);
+   assert(!/andrs|santos/i.test(own.sent), own.sent);
+   // A brother, a hidden name, an employer, two senders of that amount, a payslip line, no ID name, a paper turned down.
+   for (const w of [
+      world(['Jo Santos Reyes — Transfer']),
+      world(['AN***S R. — Transfer']),
+      world(['Sample Trading Corp']),
+      world(['Andres Demo Santos Reyes', 'Sample Trading Corp']),
+      world(['PAYROLL Andres Demo Santos Reyes']),
+      world([]),
+      world(['Andres Demo Santos Reyes'], null),
+      world(['Andres Demo Santos Reyes'], undefined, 'declined')
+   ]) {
+      const x = await all(w);
+      assert(x.pay.endsWith(NOT), x.pay);
+      assert(x.risk.endsWith(NOT), x.risk);
+      assert(!x.doubts.includes('own name'), x.doubts);
+   }
+   // Their papers could not be read: said as not checked, and the check still runs.
+   const down = world(['Andres Demo Santos Reyes']);
+   const from = down.from.bind(down);
+   down.from = (t: string) => {
+      if (t === 'income_documents') throw new Error('down');
+      return from(t);
+   };
+   assert(byKey(await withPayLanding(down, 'u1', { ...clean })).income.lines.join().endsWith(NOT));
 });

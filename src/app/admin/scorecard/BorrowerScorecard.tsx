@@ -7,7 +7,7 @@ import { EmmaChecklistBlock } from '@/app/admin/scorecard/EmmaChecklistBlock';
 import { EvidenceCardBody } from '@/app/admin/scorecard/EvidenceCard';
 import { readMoneyAnswers } from '@/app/admin/scorecard/moneyAsks';
 import { NotAddingUpBlock } from '@/app/admin/scorecard/NotAddingUpBlock';
-import { doubtInput, videoInput, withJobDoubt } from '@/app/admin/scorecard/notAddingUpInput';
+import { doubtInput, videoInput, withJobDoubt, withSender } from '@/app/admin/scorecard/notAddingUpInput';
 import type { TeamPaperNote } from '@/app/admin/scorecard/paperNotes';
 import { PapersPassBlock } from '@/app/admin/scorecard/PapersPassBlock';
 import { buildScorecard, withMetrics } from '@/app/admin/scorecard/scorecardModel';
@@ -91,7 +91,7 @@ export default function BorrowerScorecard({
          settle(sharedAiRead(userId))
       ]).then(([d, evidence, docs, risk, aiRead]) => {
          if (!live) return;
-         setLoaded({ userId, dossier: d, evidence, docs: docs ? withMetrics(docs, d?.income_docs) : null, risk, aiRead });
+         setLoaded({ userId, dossier: withSender(d, docs), evidence, docs: docs ? withMetrics(docs, d?.income_docs) : null, risk, aiRead });
          if (risk) return;
          // The risk check failed: ask once more in 3 seconds. Only this card's read; the Truth funnel next to it
          // keeps what it got. On success the card shows Go / Stop and saves, by the usual rule.

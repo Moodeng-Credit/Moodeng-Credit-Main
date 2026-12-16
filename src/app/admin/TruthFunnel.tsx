@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Circle, CircleCheck, MessageSquareText, OctagonAlert, TriangleAlert } from 'lucide-react';
 
 import type { AdminProofRequest, AdminRiskCheck, AdminRiskChecks } from '@/app/admin/adminSupabase';
+import { withSender } from '@/app/admin/scorecard/notAddingUpInput';
 import { payLandingOf } from '@/app/admin/scorecard/payRouteView';
 import { sharedDossier, sharedIncomeDocs, sharedProofRequests, sharedRiskChecks } from '@/app/admin/sharedLoads';
 import { otherChecks, truthFunnel, type TruthStatus, truthSummary } from '@/app/admin/truthFunnelModel';
@@ -126,7 +127,7 @@ export default function TruthFunnel({ userId, dossier }: { userId: string; dossi
    const sum = steps ? truthSummary(steps) : null;
    const extra = otherChecks(risk?.checks);
    const last = risk?.last;
-   const landing = payLandingOf(d?.user);
+   const landing = useMemo(() => payLandingOf(withSender(d, docs)?.user), [d, docs]);
 
    return (
       <section className={`${CARD} text-white`} data-testid="truth-funnel">

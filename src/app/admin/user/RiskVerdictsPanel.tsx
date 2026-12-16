@@ -1,5 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
+import { withSender } from '@/app/admin/scorecard/notAddingUpInput';
+import { payLandingOf } from '@/app/admin/scorecard/payRouteView';
+import { sharedIncomeDocs } from '@/app/admin/sharedLoads';
 import {
    bkkShort,
    isMissingFunction,
@@ -13,9 +16,10 @@ import {
    VERDICT
 } from '@/app/admin/user/limitHistoryModel';
 import { Pill, StatusIcon } from '@/app/admin/user/pageParts';
+import type { Dossier } from '@/app/admin/user/userDossierModel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-import { ownLook } from '../../../../supabase/functions/_shared/payLanded';
+import { ownLook, payLandedOf } from '../../../../supabase/functions/_shared/payLanded';
 
 // "Pre-funding AI check" on /admin/user/:id (2026-12-06): the risk checks _shared/riskVerdict.ts ran before the
 // call, before funding and by hand (public.risk_verdicts, read through public.admin_risk_verdicts). The newest
@@ -141,8 +145,8 @@ export function RiskVerdictsView({ rows, landing = null }: { rows: RiskVerdictRo
    );
 }
 
-/** `landing` = the server's look for the payslip's pay (pay_landings), from the page's own read. */
-export default function RiskVerdictsPanel({ userId, landing = null }: { userId: string; landing?: unknown }) {
+/** The page's dossier has the server's look for the payslip's pay (pay_landings); their papers say whose name it came under. */
+export default function RiskVerdictsPanel({ userId, dossier }: { userId: string; dossier: Dossier }) {
    const [rows, setRows] = useState<RiskVerdictRow[] | null>(null);
    const [error, setError] = useState<string | null>(null);
    const [hidden, setHidden] = useState(false);
@@ -164,6 +168,21 @@ export default function RiskVerdictsPanel({ userId, landing = null }: { userId: 
          live = false;
       };
    }, [userId]);
+
+   const [docs, setDocs] = useState<Awaited<ReturnType<typeof sharedIncomeDocs>> | null>(null);
+   const landed = payLandedOf(payLandingOf(dossier.user)) !== null;
+   useEffect(() => {
+      if (!landed) return undefined;
+      let live = true;
+      // Shared with the scorecard on the same page (sharedLoads.ts). Not loaded: "not checked", as before.
+      sharedIncomeDocs(userId)
+         .then((x) => live && setDocs(x))
+         .catch(() => undefined);
+      return () => {
+         live = false;
+      };
+   }, [userId, landed]);
+   const landing = useMemo(() => payLandingOf(withSender(dossier, docs)?.user), [dossier, docs]);
 
    if (hidden) return null;
    if (error) {

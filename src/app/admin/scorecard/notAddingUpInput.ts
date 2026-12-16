@@ -2,7 +2,7 @@ import type { EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import type { TeamPaperNote } from '@/app/admin/scorecard/paperNotes';
 import type { ScorecardLoads } from '@/app/admin/scorecard/scorecardStore';
 
-import type { DoubtInput, Doubts } from '../../../../supabase/functions/_shared/notAddingUp';
+import { type DoubtInput, type Doubts, landedFromSelf } from '../../../../supabase/functions/_shared/notAddingUp';
 
 // The profile's own reads, put in the shape notAddingUp.ts compares. The team's post builds the same shape from the
 // database (_shared/notAddingUpLoad.ts), so the box and the post say the same thing. Pure.
@@ -58,6 +58,16 @@ export function withJobDoubt(checklist: EmmaChecklist | null, doubts: Doubts | n
 /** The names they go by: the one on their approved ID check, and the ones on the profile. */
 export const ownNamesOf = (d: ScorecardLoads['dossier']): Array<string | null> => [idNameOf(d), str(d?.user?.display_name)];
 const idNameOf = (d: ScorecardLoads['dossier']) => str(d?.kyc?.find((k) => k.session_status === 'Approved' && str(k.full_name))?.full_name);
+
+/**
+ * The dossier with `from_self` on its pay landing when that pay came in under their own name, as the server does for the
+ * team's post (_shared/notAddingUpLoad.ts withSender): every line that words the landing then words the sender the same. Pure.
+ */
+export function withSender<D extends ScorecardLoads['dossier']>(d: D, docs: DoubtInput['docs'] | undefined): D {
+   const papers = obj(d?.user?.screening_papers);
+   if (!d || !docs?.length || !landedFromSelf({ docs, idName: idNameOf(d), landing: papers.landing })) return d;
+   return { ...d, user: { ...d.user, screening_papers: { ...papers, landing: { ...obj(papers.landing), from_self: true } } } };
+}
 
 export function doubtInput(loaded: ScorecardLoads, video: DoubtInput['video'], notes: readonly TeamPaperNote[], now: number): DoubtInput {
    const { dossier: d, evidence, docs, aiRead } = loaded;

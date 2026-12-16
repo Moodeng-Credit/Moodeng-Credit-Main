@@ -4,7 +4,8 @@ import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { payLandingOf } from '@/app/admin/scorecard/payRouteView';
+import { withSender } from '@/app/admin/scorecard/notAddingUpInput';
+import { payLandingOf, payRouteViewOf } from '@/app/admin/scorecard/payRouteView';
 import { LastCheck } from '@/app/admin/TruthFunnel';
 import type { RiskVerdictRow } from '@/app/admin/user/limitHistoryModel';
 import { RiskVerdictsView } from '@/app/admin/user/RiskVerdictsPanel';
@@ -87,5 +88,47 @@ describe('a saved check that says the pay is not landing', () => {
       expect(html(landing)).toContain('Their salary is not seen landing.');
       expect(html(landing)).toContain(FOUND);
       expect(html(null)).not.toContain('Our own look');
+   });
+   it('words the sender as the "What doesn’t add up" box does, on every line about that pay', () => {
+      const at = '2026-12-16T01:00:00Z';
+      const route = { where: 'bank', account: 'Sample Bank', when: 'twice', days: [15, 30], amount: 22000, who: 'employer', from: 'Sample Trading' };
+      const person = (name: string | null) =>
+         ({
+            kyc: [{ session_status: 'Approved', full_name: name }],
+            user: {
+               pay_route: route,
+               pay_route_at: at,
+               pay_route_check: { status: 'not_found', detail: 'No pay like that in it.', payday: '2026-11-30', route_at: at },
+               screening_papers: { history_days: 31, landing }
+            }
+         }) as unknown as Parameters<typeof withSender>[0];
+      const docs = (description: string) => [
+         {
+            doc_type: 'bank_statement',
+            created_at: at,
+            decision: null,
+            files: [{ path: 'u/a.png' }],
+            extracted: { readable: true, currency: 'PHP', transactions: [{ date: '2026-11-30', amount: 8100, description, page: 1 }] }
+         }
+      ];
+      const words = (d: Parameters<typeof withSender>[0]) => [
+         ownLook(['Income not seen landing.'], payLandingOf(d?.user)),
+         payRouteViewOf(d?.user as never)?.seen
+      ];
+      const andres = person('Andres Demo Santos Reyes');
+      for (const t of words(withSender(andres, docs('Andres Demo Santos Reyes — Transfer'))))
+         expect(t).toMatch(/landed on 30 Nov in Sample Bank\. It came in under their own name\.$/);
+      // The rest of the papers stay; a brother, no ID name, papers not in yet: the dossier as it came.
+      expect(withSender(andres, docs('Andres Reyes'))?.user.screening_papers).toMatchObject({ history_days: 31, landing });
+      for (const [d, list] of [
+         [andres, docs('Jo Santos Reyes — Transfer')],
+         [person(null), docs('Andres Reyes')],
+         [andres, null],
+         [andres, []]
+      ] as const) {
+         expect(withSender(d, list as never)).toBe(d);
+         for (const t of words(d)) expect(t).toMatch(/Who sent it is not checked\.$/);
+      }
+      expect(withSender(null, docs('Andres Reyes'))).toBeNull();
    });
 });

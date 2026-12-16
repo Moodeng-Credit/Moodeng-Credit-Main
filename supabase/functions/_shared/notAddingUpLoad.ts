@@ -1,6 +1,7 @@
 // The "What doesn't add up" lines for the team's post about a loan request: the same comparison as the box on the profile
 // (notAddingUp.ts), read here with the service role. Kept apart so the page never pulls in a server import.
-import { type DoubtInput, doubtPostLines, notAddingUp } from './notAddingUp.ts';
+import { type DoubtInput, doubtPostLines, landedFromSelf, notAddingUp } from './notAddingUp.ts';
+import { payLandedOf } from './payLanded.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -20,29 +21,52 @@ const rows = async (what: string, q: PromiseLike<{ data: unknown; error: { messa
    }
 };
 
+/** The name on their approved ID check, and their newest papers. */
+const idNameRows = (svc: Svc, userId: string) =>
+   rows(
+      'id name',
+      svc
+         .from('kyc_identities')
+         .select('full_name')
+         .eq('user_id', userId)
+         .eq('session_status', 'Approved')
+         .not('full_name', 'is', null)
+         .order('session_created_at', { ascending: false })
+         .limit(1)
+   );
+const paperRows = (svc: Svc, userId: string) =>
+   rows(
+      'papers',
+      svc
+         .from('income_documents')
+         .select('doc_type, created_at, decision, files, extracted')
+         .eq('user_id', userId)
+         .order('created_at', { ascending: false })
+         .limit(12)
+   );
+
+/**
+ * A pay_landings row, with `from_self` when that pay came in under their own name: the same answer as the "What doesn't add
+ * up" line, so the risk check and the pay line word the sender the same way. Only a yes is written; on any failure the row
+ * comes back as it was ("not checked"). A yes or no, never the name: the risk check's facts go to an AI.
+ */
+export const withSender = async (svc: Svc, userId: string, landing: unknown): Promise<unknown> => {
+   if (!payLandedOf(landing)) return landing;
+   try {
+      const [kyc, docs] = await Promise.all([idNameRows(svc, userId), paperRows(svc, userId)]);
+      const self = landedFromSelf({ docs: docs as DoubtInput['docs'], idName: str(kyc?.[0]?.full_name), landing });
+      return self ? { ...obj(landing), from_self: true } : landing;
+   } catch (err) {
+      console.error('landing sender:', err instanceof Error ? err.message : err);
+      return landing;
+   }
+};
+
 export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now()): Promise<DoubtInput> {
    const [kyc, evidence, docs, scans, form, pre, user, calls, ai, sets, notes, landings] = await Promise.all([
-      rows(
-         'id name',
-         svc
-            .from('kyc_identities')
-            .select('full_name')
-            .eq('user_id', userId)
-            .eq('session_status', 'Approved')
-            .not('full_name', 'is', null)
-            .order('session_created_at', { ascending: false })
-            .limit(1)
-      ),
+      idNameRows(svc, userId),
       rows('evidence', svc.from('borrower_evidence').select('key, value').eq('user_id', userId).eq('key', 'bills:bill').limit(1)),
-      rows(
-         'papers',
-         svc
-            .from('income_documents')
-            .select('doc_type, created_at, decision, files, extracted')
-            .eq('user_id', userId)
-            .order('created_at', { ascending: false })
-            .limit(12)
-      ),
+      paperRows(svc, userId),
       rows(
          'reads',
          svc

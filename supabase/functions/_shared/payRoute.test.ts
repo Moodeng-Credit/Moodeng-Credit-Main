@@ -149,9 +149,11 @@ Deno.test('only the borrower’s own name is their own: never a brother, a hidde
    const own = (description: string, name: string | null = 'Andres Demo Santos Reyes') => underOwnName({ description, source_text: description }, name);
    for (const line of ['Andres Demo Santos Reyes — Transfer', 'Transfer from REYES, ANDRES SANTOS', 'InstaPay credit BPI Andres Reyes', 'Andrs Demo Santos Reyes — Transfer', 'ANDRÉS REYES', 'Andres D. Reyes', 'REYES, ANDRES DEMO SANTOS JR', 'Transfer from Andres Reyes xxxx1234'])
       assertEquals(own(line), true, line);
-   for (const line of ['Ana Santos Reyes — Transfer', 'Jo Santos Reyes', 'M. Santos Reyes', 'Maria Santos Reyes', 'Andres', 'Andrea Santos Reyes', 'Andres Cruz', 'An***s R. — Transfer', 'PAYROLL Andres Demo Santos Reyes', 'Transfer', 'Sample Reyes Santos Trading', ''])
+   for (const line of ['Ana Santos Reyes — Transfer', 'Jo Santos Reyes', 'M. Santos Reyes', 'Maria Santos Reyes', 'Andres', 'Andrea Santos Reyes', 'Mrs Santos Reyes', 'A. Santos Reyes', 'Maya Santos Reyes', 'Transfer from Santos Reyes Trading', 'Andres Cruz', 'An***s R. — Transfer', 'PAYROLL Andres Demo Santos Reyes', 'Transfer', 'Sample Reyes Santos Trading', ''])
       assertEquals(own(line), false, line);
    assertEquals(own('Andres Demo Santos Reyes', null), false);
+   // "Ma." is Maria, as on many IDs; a wallet's name is nobody's, unless it is theirs.
+   assertEquals([own('MARIA LUZ CRUZ', 'Ma. Luz Cruz'), own('Ma. Ana Cruz', 'Ma. Luz Cruz'), own('Maya Santos Reyes', 'Maya Santos Reyes'), own('Maya credit Andres Reyes')], [true, false, true, true]);
 });
 
 Deno.test('not the pay they described, but money from their own name around payday: said, never counted', () => {
@@ -172,10 +174,9 @@ Deno.test('not the pay they described, but money from their own name around payd
    // Their payslip's pay is that same money: one statement, with whose name it came under.
    const landing = { status: 'landed', payslip_net: 8150, landed_on: '2026-11-20', landed_in: 'BPI' };
    const seen = (l: unknown) => payRouteLine(twice, c, l).split('\n')[1];
-   assertEquals(seen(landing), '⚠️ Not ₱22,000: the payslip’s pay, ₱8,150, landed on 20 Nov in BPI. It came in under their own name.');
+   assertEquals(seen({ ...landing, from_self: true }), '⚠️ Not ₱22,000: the payslip’s pay, ₱8,150, landed on 20 Nov in BPI. It came in under their own name.');
+   assertEquals(seen(landing), '⚠️ Not ₱22,000: the payslip’s pay, ₱8,150, landed on 20 Nov in BPI. Who sent it is not checked.');
    assertEquals(seen(null), `⚠️ ${c.detail}`);
-   // Another day or another amount: whose name that was is not known.
-   for (const l of [{ ...landing, landed_on: '2026-11-21' }, { ...landing, payslip_net: 9900 }]) assert(seen(l).endsWith('Who sent it is not checked.'), seen(l));
 });
 
 Deno.test('the right amount on the right day, but sent by themselves: never a green tick', () => {
