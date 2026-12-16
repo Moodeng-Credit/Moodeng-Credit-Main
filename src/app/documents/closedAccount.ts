@@ -1,9 +1,27 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-import { type ClosedKind, closedKindOf, type ClosedLoan } from '../../../supabase/functions/_shared/closedWords';
+import { CLOSED_WORDS, type ClosedKind, closedKindOf, type ClosedLoan } from '../../../supabase/functions/_shared/closedWords';
 
 /** We can't lend to them: which words fit, and the day they can ask again when the team closed it only for now. */
 export type ClosedAccount = { kind: ClosedKind; retryAt: string | null };
+
+/** The words on every closed card: the title, the answer under it, and what (if anything) is left to do. Pure. */
+export const closedText = ({ kind, retryAt }: ClosedAccount): { title: string; answer: string; next: string; owing: boolean } => {
+   const owing = kind === 'owing';
+   const retryMs = retryAt ? Date.parse(retryAt) : NaN;
+   if (Number.isNaN(retryMs)) {
+      const { title, lines } = CLOSED_WORDS[kind];
+      return { title, answer: lines[0], next: lines[1], owing };
+   }
+   // Closed only for now: the day they can ask again, and no final-sounding words.
+   const day = new Date(retryMs).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+   return {
+      title: "We can't offer you a loan yet",
+      answer: `You can ask again from ${day}.`,
+      next: owing ? 'Please repay your current loan by its due date.' : "You don't need to send anything until then.",
+      owing
+   };
+};
 
 /**
  * Is this borrower turned down? Read fresh (not from the signed-in user in memory), because the check of what

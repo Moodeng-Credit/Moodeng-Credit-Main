@@ -28,6 +28,8 @@ import { useIdTrackStatus } from '@/views/indonesia/idFlow';
 import CallLessonStep from '@/views/onboarding/CallLessonStep';
 import VideoAnswersStep from '@/views/dashboard/components/VideoAnswersStep';
 
+import type { ClosedKind } from '../../../supabase/functions/_shared/closedWords';
+
 // /onboarding/connect — the pre-KYC gate (src/hooks/usePreKycGate.ts). After the wallet, a new
 // borrower connects Messenger, fills in their bio (work, payday, income — shown to the team on the
 // Telegram card), says what the loan is for and books the 15-min intro call; an admin
@@ -76,7 +78,7 @@ export default function ConnectBeforeKyc() {
          : previewPendingView === 'review'
            ? new Date(Date.now() - 2 * 3600000).toISOString()
            : undefined;
-   // Dev preview: ?view=rejected (for good) and ?view=rejected-for-now (with a retry day).
+   // Dev preview: ?view=rejected (for good; &closed=repaid|owing|applied|unknown) and ?view=rejected-for-now (with a retry day).
    const previewView = isPreview ? new URLSearchParams(location.search).get('view') : null;
    const isRejected = isPreview ? previewView === 'rejected' || previewView === 'rejected-for-now' : user?.loanAccessStatus === 'rejected';
 
@@ -235,7 +237,11 @@ export default function ConnectBeforeKyc() {
          ) : isPreview && new URLSearchParams(location.search).get('view') === 'about' ? (
             <OnboardingBio onBack={() => undefined} onDone={() => undefined} user={user} />
          ) : isRejected ? (
-            <LoanAccessRejectedCard onClose={() => navigate('/request-board')} retryAt={previewView === 'rejected-for-now' ? new Date(Date.now() + 30 * 86400000).toISOString() : user.loanAccessRetryAt} />
+            <LoanAccessRejectedCard
+               onClose={() => navigate('/request-board')}
+               previewKind={isPreview ? ((searchParams.get('closed') as ClosedKind | null) ?? 'applied') : undefined}
+               retryAt={previewView === 'rejected-for-now' ? new Date(Date.now() + 30 * 86400000).toISOString() : user.loanAccessRetryAt}
+            />
          ) : isPending ? (
             <LoanAccessPendingCard
                closeLabel="Look around meanwhile"

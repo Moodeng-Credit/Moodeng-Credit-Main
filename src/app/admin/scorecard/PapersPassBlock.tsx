@@ -51,13 +51,14 @@ export function PapersPassBlock({ userId }: { userId: string }) {
    };
 
    if (!state?.rule_on) return null;
-   const small = 'rounded-lg border border-[#4a3a66] px-2 py-1 text-[11px] font-black text-[#cfc6dd] hover:border-[#8c7fa3] disabled:opacity-40';
+   const small =
+      'rounded-lg border border-[#4a3a66] px-2.5 py-1.5 text-[13px] font-semibold text-white hover:border-[#8c7fa3] disabled:opacity-40';
    return (
-      <div className="mb-3 border-b border-[#2a1453] pb-3 text-xs" data-testid="papers-pass">
+      <div className="mt-4 border-t border-[#2a1453] pt-4 text-[13px]" data-testid="papers-pass">
          {state.pass ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
                <p className="min-w-0 break-words">
-                  <span className="font-black">Can send without papers</span>{' '}
+                  <span className="font-bold">Can send without papers</span>{' '}
                   <span className="text-[#cfc6dd]">
                      until {day(state.pass.ends_at)}, one loan. {state.pass.reason}
                      {state.pass.by ? ` · ${state.pass.by}` : ''}
@@ -71,7 +72,7 @@ export function PapersPassBlock({ userId }: { userId: string }) {
             <div className="flex flex-wrap items-center gap-2">
                <input
                   aria-label="Why can't they get the paper?"
-                  className="min-w-0 flex-1 rounded-lg border border-[#4a3a66] bg-transparent px-2 py-1.5 text-xs"
+                  className="min-w-0 flex-1 rounded-lg border border-[#4a3a66] bg-transparent px-2 py-1.5 text-[13px]"
                   maxLength={300}
                   onChange={(e) => setReason(e.target.value)}
                   placeholder="Why can't they get the paper? e.g. paid in cash"
@@ -89,7 +90,7 @@ export function PapersPassBlock({ userId }: { userId: string }) {
                Let them send without papers
             </button>
          )}
-         {failed ? <p className="mt-1 font-bold text-amber-500">Could not save. Try again.</p> : null}
+         {failed ? <p className="mt-1 font-bold text-amber-300">Could not save. Try again.</p> : null}
       </div>
    );
 }

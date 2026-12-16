@@ -10,15 +10,16 @@ import { bkkDate, type Dossier, type LoanOutcome, loanOutcome, loanStats } from 
 import { buildClaims, type Claim, type ClaimsEvidenceRow, EVIDENCE_KEYS, JOB_START_BANDS, type JobStartBand } from '@/lib/evidence/claims';
 import { incomeParts, type IncomeView, paperFigure, parseScanFacts, payslipAddsUp, typeLabel } from '@/lib/evidence/teamView';
 
-// The borrower scorecard (call sheet + Admin → Users → a person): every part of a borrower as a number 0-100 with one
-// colour rule, the owner's three musts on top (no gambling, job and income held, ambition), and a small polygon.
+// The borrower scorecard: every part of a borrower as a number 0-100 with one colour rule, the owner's three musts on
+// top (no gambling, job and income held, ambition). The Users tab shows and sorts by the numbers. The call sheet and the
+// person page do not draw them: their evidence card (evidenceRows.ts) words the facts behind them instead.
 // Team only: never shown to a borrower, and nothing (no rule, limit or decision) reads it. The numbers (not the
 // facts) are saved to public.borrower_scorecards by the admin browser so the Users tab can sort by them
 // (scorecardStore.ts); these rules stay the only place they are worked out.
 //
 // Every number comes from data the admin already loads: the dossier (admin_user_dossier), the evidence record
 // (evidenceApi.ts → claims.ts / teamView.ts), the income_documents rows and the live risk checks. `null` means
-// "not seen yet": never zero, drawn grey, left out of the polygon. Higher is always better. Pure: no I/O, no clock
+// "not seen yet": never zero, drawn grey. Higher is always better. Pure: no I/O, no clock
 // (the caller passes `now`), no React.
 
 /**
@@ -51,7 +52,17 @@ export const gamblingWord = (score: number | null | undefined): string | null =>
 export const boxText = (key: CellKey, score: number): string => (key === 'gambling' ? (gamblingWord(score) ?? '') : String(score));
 
 export type CellKey =
-   'gambling' | 'job' | 'ambition' | 'income_proof' | 'adds_up' | 'answers' | 'call' | 'identity' | 'accounts' | 'fraud' | 'repays';
+   | 'gambling'
+   | 'job'
+   | 'ambition'
+   | 'income_proof'
+   | 'adds_up'
+   | 'answers'
+   | 'call'
+   | 'identity'
+   | 'accounts'
+   | 'fraud'
+   | 'repays';
 export type CellGroup = 'musts' | 'money' | 'answers' | 'person' | 'record';
 
 export interface ScoreCell {
@@ -176,12 +187,6 @@ export interface ScorecardInput {
 
 export type Verdict = 'go' | 'careful' | 'stop';
 
-export interface ScorecardAxis {
-   key: string;
-   label: string;
-   value: number | null;
-}
-
 export interface Scorecard {
    name: string;
    /** Job title · joined … · N loans. */
@@ -203,9 +208,6 @@ export interface Scorecard {
    /** All scored cells, musts first. */
    cells: ScoreCell[];
    seen: { n: number; m: number };
-   axes: ScorecardAxis[];
-   /** Passed or not, shown as small chips beside the shape (not drawn on it): no gambling, a real person. */
-   chips: ScorecardAxis[];
    /** Their pay, deductions and what is missing (incomePicture.ts); null = nothing about income could be loaded. */
    income: IncomePicture | null;
    /** Where their money goes, from one money history (moneyGoes.ts); null = no history with enough outgoing lines. */
@@ -307,6 +309,9 @@ function docGambling(docs: ScorecardIncomeDoc[] | null): Source | null {
    return null;
 }
 
+/** In the gambling line when a file could not be read: none found there is not an all-clear. */
+export const GAMBLING_UNREAD = 'the gambling check could not read every file';
+
 function gamblingCell(d: Dossier | null, claims: Claim[], docs: ScorecardIncomeDoc[] | null): ScoreCell {
    const sources: Source[] = [];
    const betting = claimOf(claims, 'betting');
@@ -334,7 +339,7 @@ function gamblingCell(d: Dossier | null, claims: Claim[], docs: ScorecardIncomeD
       if (/^gambling in their statement/i.test(text)) {
          if (!best || best.score > 0) best = { score: 0, fact: text };
       } else if (/couldn[’']t/i.test(text)) {
-         unread = 'the gambling check could not read every file';
+         unread = GAMBLING_UNREAD;
       } else if (!best || best.score > 50) {
          best = { score: 50, fact: text };
       }
@@ -653,24 +658,6 @@ export function lastFive(d: Dossier | null, now: number): LastLoan[] {
    return [...loans, ...Array.from({ length: 5 - loans.length }, (_, i) => ({ key: `empty-${i}`, outcome: null }))];
 }
 
-// ── Polygon ────────────────────────────────────────────────────────────────────────────────────────────────
-const round2 = (n: number) => Math.round(n * 100) / 100 + 0; // + 0 turns -0 into 0
-
-/** Where axis `i` of `n` points: the first straight up, then clockwise. Pure. */
-export function axisPoint(i: number, n: number, cx: number, cy: number, r: number): { x: number; y: number } {
-   const a = -Math.PI / 2 + (2 * Math.PI * i) / n;
-   return { x: round2(cx + r * Math.cos(a)), y: round2(cy + r * Math.sin(a)) };
-}
-
-/** The shape's corners: one per non-null value (0-100 along its axis), in axis order. Nulls are skipped. Pure. */
-export function polygonPoints(values: Array<number | null>, cx: number, cy: number, r: number): Array<{ i: number; x: number; y: number }> {
-   return values.flatMap((v, i) =>
-      v == null ? [] : [{ i, ...axisPoint(i, values.length, cx, cy, (r * Math.max(0, Math.min(100, v))) / 100) }]
-   );
-}
-
-const lowerOf = (a: number | null, b: number | null) => (a == null ? b : b == null ? a : Math.min(a, b));
-
 // ── The card ───────────────────────────────────────────────────────────────────────────────────────────────
 export const GROUP_LABEL: Record<Exclude<CellGroup, 'musts'>, string> = {
    money: 'Money',
@@ -688,9 +675,6 @@ export const weakMustText = (labels: string[]): string | null =>
 
 /** The chip's tooltip. */
 export const WEAK_MUST_TITLE = 'One of the three things every borrower must have scored under 50.';
-
-/** "7 of 11 numbers seen". Pure. */
-export const seenText = (seen: { n: number; m: number }): string => `${seen.n} of ${seen.m} numbers seen`;
 
 /** The income picture, never throwing: a surprise in one paper leaves the block out, not the card or its saved numbers. */
 function incomePictureOf(d: Dossier | null, evidence: EvidenceLoad | null, incomeDocs: ScorecardIncomeDoc[] | null): IncomePicture | null {
@@ -737,7 +721,6 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
    const person = [identityCell(d, risk, now), accountsCell(risk), fraudCell(d)];
    const record = [repaysCell(d, now)];
    const cells = [...musts, ...money, ...answers, ...person, ...record];
-   const get = (k: CellKey) => cells.find((c) => c.key === k)?.score ?? null;
 
    // Only people's own taps, papers and money history can fail a must: never a number resting on an AI read.
    const weakMusts = musts
@@ -773,18 +756,6 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
       ],
       cells,
       seen: { n: cells.filter((c) => c.score != null).length, m: cells.length },
-      axes: [
-         { key: 'income_proof', label: 'Income proof', value: get('income_proof') },
-         { key: 'job', label: 'Job held', value: get('job') },
-         { key: 'ambition', label: 'Ambition', value: get('ambition') },
-         { key: 'answers', label: 'Answers', value: get('answers') },
-         { key: 'repays', label: 'Repayment', value: get('repays') }
-      ],
-      // Nobody is a "real person" until the ID box has a number: no shared accounts alone proves nothing.
-      chips: [
-         { key: 'gambling', label: 'No gambling', value: get('gambling') },
-         { key: 'real_person', label: 'Real person', value: get('identity') == null ? null : lowerOf(get('identity'), get('accounts')) }
-      ],
       income: incomePicture,
       goes,
       household: buildHouseholdBudget({ user: u, income: incomePicture, goes }),

@@ -45,3 +45,34 @@ export function payRouteViewOf(
       seenMonth: theirs && Number.isFinite(monthly) && monthly > 0 ? Math.round(monthly) : null
    };
 }
+
+/** The three things the server compared, one by one: the day, the amount and who sent it. null = could not be compared. */
+export type PayRouteParts = {
+   status: string;
+   day: boolean | null;
+   amount: boolean | null;
+   sender: boolean | null;
+   seenOn: string | null;
+   seenIn: string | null;
+};
+
+/** Null when they never answered, or no check has been made of this answer. Pure. */
+export function payRoutePartsOf(
+   user: { pay_route?: unknown; pay_route_at?: string | null; pay_route_check?: unknown } | null | undefined
+): PayRouteParts | null {
+   if (!payRouteFrom(user?.pay_route)) return null;
+   const raw = user?.pay_route_check;
+   const row = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+   const at = (v: unknown) => (typeof v === 'string' ? Date.parse(v) : NaN);
+   if (!row || at(row.route_at) !== at(user?.pay_route_at)) return null;
+   const yes = (v: unknown) => (typeof v === 'boolean' ? v : null);
+   const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+   return {
+      status: text(row.status) ?? '',
+      day: yes(row.day_ok),
+      amount: yes(row.amount_ok),
+      sender: yes(row.sender_ok),
+      seenOn: text(row.seen_on),
+      seenIn: text(row.seen_in)
+   };
+}
