@@ -86,7 +86,7 @@ revoke all on function app_private.papers_reasons(uuid) from public, anon, authe
 
 -- (1) Did anything come in from them since the ask? Then the sweep does nothing towards them: no reminder, no removal. We do
 -- not ask what it was: one photo can hold three papers, so "it is not what we asked" is for a person to say.
--- The ask = when this link first asked for this request. It starts again only when a person says "Ask again" or declines a
+-- With two requests waiting, what came in for one counts for both. The ask = when this link first asked for the request. It starts again only when a person says "Ask again" or declines a
 -- paper; the link going out again by itself (a paper added, a link that ran out) does not hide what came before.
 --   anything on /documents, in Messenger, a history, a PDF password, a bill / GScore / rent photo, a send on any link
 --   a person's Approve, or "Looks good" on another link
@@ -104,7 +104,10 @@ as $$
   select exists (
     select 1
     from (select p.*, l.created_at as loan_at, l.on_hold_since as held_at, greatest(case when p.review = 'ask_again' then p.reviewed_at end, p.declined_at) as no_at
-          from public.proof_requests p join public.loans l on l.id = p_loan where p.id = p_link) k
+          from public.proof_requests p
+          join public.loans l on l.id = p_loan or (l.borrower_user_id = p.user_id and l.loan_status = 'Requested'
+                                                   and l.on_hold_reason = 'awaiting_proof' and l.created_at > now() - interval '7 days')
+          where p.id = p_link) k
     cross join lateral (select greatest(least(coalesce(k.sent_at, k.created_at), greatest(k.created_at, k.loan_at)), k.no_at) as at) since
     where app_private.proof_sent_elsewhere(k.user_id, since.at)
        or exists (select 1 from public.messenger_attachments m where m.user_id = k.user_id and coalesce(m.sent_at, m.created_at) > since.at)
@@ -122,7 +125,7 @@ as $$
                   where (i->>'added_at')::timestamptz > greatest(k.held_at, k.no_at)
                     and not exists (select 1 from public.loans x where x.borrower_user_id = k.user_id and x.on_hold_since = (i->>'added_at')::timestamptz)
                     and not (i->>'id' = 'papers_bill' and k.papers @> '[{"id": "papers_bill", "state": "missing"}]'
-                             and exists (select 1 from public.loan_sick_answers s where s.loan_id = p_loan and s.what_happened = 'bill')))
+                             and exists (select 1 from public.loan_sick_answers s where s.user_id = k.user_id and s.what_happened = 'bill' and s.created_at > now() - interval '7 days')))
        or (k.no_at is null and k.held_at > k.loan_at and k.items @> '[{"id": "papers_pay_lands"}]' and k.items->1 is null));
 $$;
 revoke all on function app_private.proof_came_in(uuid, uuid) from public, anon, authenticated;

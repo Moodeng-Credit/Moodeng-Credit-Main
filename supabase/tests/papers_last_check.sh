@@ -107,11 +107,12 @@ compare() {
    for r in "$@"; do for d in ${DBS:-old new release}; do (
       NEW=$([[ $d == new ]] && echo 1 || echo 0); db="papers_cmp_${$}_$d"; createdb "$db"; trap 'dropdb --if-exists --force "$db"' EXIT
       papers_db -v checkins=1; new; { cut_fn 20261106120000 public.review_proof_request; } | run
-      # The website's send links (20261216190000), after our file in "new", before it in "release".
+      # The website's send links (20261216190000, 20261216200000), after our file in "new", before it in "release".
       run -c "do \$\$ begin create role anon; exception when duplicate_object then null; end \$\$; create table auth.users (id uuid primary key);
          create schema if not exists extensions; create extension if not exists pgcrypto with schema extensions;
-         create or replace function extensions.gen_random_bytes(int) returns bytea language sql as 'select decode(md5(random()::text), ''hex'')'; alter table public.users add column user_role text;"
-      mig 20261216190000
+         create or replace function extensions.gen_random_bytes(int) returns bytea language sql as 'select decode(md5(random()::text), ''hex'')'; alter table public.users add column user_role text;
+         alter table public.pre_screenings add column followup_sent_at timestamptz, add column followup_card jsonb, add column team_decision text, add column asks jsonb, add column followup_answers jsonb;"
+      mig 20261216190000 20261216200000
       local v=(-v db="$d" -v run="$r" -v rule="${r%/*}" -v start="${r#*/} hours" -v steps=${STEPS:-192}); [[ $d == release ]] && v+=(-v release=${RELEASE:-88} -v migration="$(ls $M/20261216170000_*.sql)")
       run "${v[@]}" -f "$t"
       psql -qX -d "$db" -c "\copy sim.log to '$out/$d-${r//\//-}.csv' csv" -c "\copy sim.people to '$out/people.csv' csv" -c "\copy sim.events to '$out/events.csv' csv"
@@ -120,8 +121,10 @@ compare() {
    run -c 'create schema sim; create table sim.people (s int, name text, tags text[], stamped boolean); create table sim.events (id int, s int, at numeric, what text, a text, b jsonb); create table sim.log (db text, run text, s int, loan text, action text, step numeric, held text)'
    run -c "\copy sim.people from '$out/people.csv' csv" -c "\copy sim.events from '$out/events.csv' csv"
    for f in "$out"/{old,new,release}-*.csv; do run -c "\copy sim.log from '$f' csv"; done
-   psql -qXAt -d "$db" -v verdict=1 -f "$t"
-   [[ -n ${KEEP:-} ]] && cp "$out"/*.csv "$KEEP"/; rm -r "$out"; dropdb "$db"
+   [[ -z ${KEEP:-} ]] || { mkdir -p "$KEEP"; cp "$out"/*.csv "$KEEP"/; }
+   psql -qXAt -d "$db" -v verdict=1 -f "$t" > "$out/verdict"; cat "$out/verdict"
+   tail -1 "$out/verdict" | grep -q '^ok: 0 ' && ok=0 || ok=1
+   rm -r "$out"; dropdb "$db"; return $ok
 }
 if [[ ${1:-} == compare ]]; then shift; [[ $# -gt 0 ]] || set -- on/9 on/17 off/9; compare "$@"; exit; fi
 [[ $# -gt 0 ]] || set -- last_check before_send rule rule_checkins guard signup

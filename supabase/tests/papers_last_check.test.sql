@@ -142,6 +142,13 @@ from (values
   ('the AI approved a paper sent before the ask', $q$insert into public.income_documents (user_id, created_at, doc_type, verdict, decision, decided_by, decided_at)
      values (pg_temp.u(1), now() - interval '40 hours', 'coe', 'needs_review', 'approved', 'auto (AI lend)', now() - interval '10 minutes')$q$)
 ) t(n, q);
+-- They sent something, then make a second request: the link goes out again for its bill, and neither is removed.
+select pg_temp.due(112);
+select pg_temp.paper(1, 'papers_payslips', 'coe', '20 hours', '{"verdict":"needs_review"}') as ignored \gset
+select pg_temp.ask_loan(1, 113, 'pay my rent', '12 hours') as h \gset
+update public.proof_requests set sent_at = now() - interval '12 hours';
+select pg_temp.steps(30) as s \gset
+select pg_temp.check('1 a COE waits for us, then one more request: both are quiet', :'h' = 'awaiting_proof' and :'s' = 'elsewhere@0 elsewhere@24' and pg_temp.held(112) = 'awaiting_proof' and pg_temp.held(113) = 'awaiting_proof', :'s');
 -- The link going out again by itself does not hide what came before; the team's own new link is a new ask.
 select pg_temp.due(111);
 select pg_temp.paper(1, 'papers_history', 'gcash_history', '20 hours') as ignored \gset

@@ -6,12 +6,15 @@
 -- minutes, and after each step every moment in the database is moved 15 minutes back, so that now() is true for every
 -- function. The edge function's part is played here: a link that was sent gets its sent_at, a last reminder is delivered.
 \set ON_ERROR_STOP 1
+set timezone = 'Asia/Manila';
 \if :{?verdict}
 -- 3) The verdict -----------------------------------------------------------------------------------------------------------
 create temp table diff as
-with n as (select l.*, row_number() over (partition by run, s, loan, action order by step) as i from sim.log l where db <> 'old' and action in ('remind', 'last_call', 'remove', 'remind_funded')),
-     o as (select l.*, row_number() over (partition by run, s, loan, action order by step) as i from sim.log l where db = 'old' and action in ('remind', 'last_call', 'remove', 'remind_funded'))
-select n.*, (select o.step from o where (o.run, o.s, o.loan, o.action, o.i) = (n.run, n.s, n.loan, n.action, n.i)) as old_step from n;
+-- A reminder is one message for a person, whichever of their requests it names; a removal is of one request.
+with l as (select l.*, case when action = 'remove' then loan end as one from sim.log l where action in ('remind', 'last_call', 'remove', 'remind_funded')),
+     n as (select l.*, row_number() over (partition by db, run, s, one, action order by step) as i from l where db <> 'old'),
+     o as (select l.*, row_number() over (partition by run, s, one, action order by step) as i from l where db = 'old')
+select n.*, (select o.step from o where (o.run, o.s, coalesce(o.one, '-'), o.action, o.i) = (n.run, n.s, coalesce(n.one, '-'), n.action, n.i)) as old_step from n;
 delete from diff where old_step <= step;
 alter table diff add column why text;
 update diff d set why = case
@@ -21,25 +24,28 @@ update diff d set why = case
 -- What new does on its own: never after something came in, always the full hours, only a request the guard holds.
 create temp table acts as
 select l.*, (select max(e.at * 4) from sim.events e where e.s = l.s and e.at * 4 <= l.step and e.what in ('loan', 'team', 'ask_again', 'decline', 'happened', 'lift', 'fund')) as asked,
-  (select max(e.at * 4) from sim.events e where e.s = l.s and e.at * 4 <= l.step and e.what in ('paper', 'doc', 'web', 'chat', 'stmt', 'pdf', 'card', 'send', 'approve')) as sent
+  (select max(e.at * 4 + e.id / 1e6) from sim.events e where e.s = l.s and e.at * 4 <= l.step and e.what in ('loan', 'team', 'ask_again', 'decline', 'happened', 'lift', 'fund')) as asked_id,
+  (select max(e.at * 4 + e.id / 1e6) from sim.events e where e.s = l.s and e.at * 4 <= l.step and e.what in ('paper', 'doc', 'web', 'chat', 'stmt', 'pdf', 'card', 'send', 'approve')) as sent_id
 from sim.log l where db = 'new' and action in ('remind', 'last_call', 'remove', 'remind_funded');
 create temp table bad (what text, db text, run text, s int, loan text, action text, step numeric, old_step numeric);
 insert into bad select 'not in old, or earlier than in old', db, run, s, loan, action, step, old_step from diff where why is null;
-insert into bad select 'something came in since the last ask', db, run, s, loan, action, step, null from acts where sent >= asked and action <> 'remind_funded';
+insert into bad select 'something came in since the last ask', db, run, s, loan, action, step, null from acts where sent_id > asked_id and action <> 'remind_funded';
 insert into bad select 'removed before the full 24 hours', db, run, s, loan, action, step, null from acts where action = 'remove' and step - asked < 96;
 insert into bad select 'removed without a reminder and a last reminder 3 h before', db, run, s, loan, action, step, null from acts r where action = 'remove'
-  and not (exists (select 1 from acts x where (x.run, x.s, x.loan) = (r.run, r.s, r.loan) and x.action = 'remind' and x.step between r.asked and r.step)
-       and exists (select 1 from acts x where (x.run, x.s, x.loan) = (r.run, r.s, r.loan) and x.action = 'last_call' and x.step between r.asked and r.step - 12));
+  and not (exists (select 1 from acts x where (x.run, x.s) = (r.run, r.s) and x.action = 'remind' and x.step between r.asked and r.step)
+       and exists (select 1 from acts x where (x.run, x.s) = (r.run, r.s) and x.action = 'last_call' and x.step between r.asked and r.step - 12));
 insert into bad select 'a request the guard does not hold', db, run, s, loan, action, step, null from acts where action <> 'remind_funded' and held is distinct from 'awaiting_proof';
 -- Someone who sends nothing, and nobody says no: exactly as before.
-insert into bad select 'ignored the ask: not as in old', coalesce(a.db, b.db), coalesce(a.run, b.run), coalesce(a.s, b.s), coalesce(a.loan, b.loan), coalesce(a.action, b.action), a.step, b.step
+insert into bad select 'ignored the ask: not as in old', coalesce(a.db, b.want), coalesce(a.run, b.run), coalesce(a.s, b.s), coalesce(a.loan, b.loan), coalesce(a.action, b.action), a.step, b.step
   from (select l.* from sim.log l join sim.people p using (s) where db <> 'old' and 'ignored' = any(p.tags)) a
   full join (select l.*, x.db as want from sim.log l join sim.people p using (s) cross join (values ('new'), ('release')) x(db) where l.db = 'old' and 'ignored' = any(p.tags)
              and exists (select 1 from sim.log z where z.db = x.db)) b
-    on (a.db, a.run, a.s, a.loan, a.action, a.step) = (b.want, b.run, b.s, b.loan, b.action, b.step) where a.db is null or b.db is null;
+    on (a.db, a.run, a.s, case when a.action = 'remove' then a.loan else '-' end, a.action, a.step) = (b.want, b.run, b.s, case when b.action = 'remove' then b.loan else '-' end, b.action, b.step) where a.db is null or b.db is null;
 insert into bad select 'an error', db, run, s, loan, left(action, 120), step, null from sim.log where action like 'error%';
 select 'sweeps: ' || count(distinct (db, run)) || ' runs of 48 hours, ' || (select count(*) from sim.people) || ' situations' from sim.log;
 select 'to borrowers, ' || action || ': ' || string_agg(db || ' ' || n, ', ' order by db desc) from (select db, action, count(*) as n from sim.log where action in ('remind', 'last_call', 'remove', 'remind_funded', 'ask') group by 1, 2) x group by action order by action;
+select 'asked more often than in old: ' || p.name || ' (' || x.o || ' -> ' || x.n || ')' from (
+  select s, run, count(*) filter (where db = 'new') as n, count(*) filter (where db = 'old') as o from sim.log where action = 'ask' group by 1, 2) x join sim.people p using (s) where x.n > x.o order by p.s;
 select 'on purpose, ' || why || ': ' || count(*) || ' messages or removals, ' || count(distinct s) || ' situations' from diff where why is not null group by why order by why;
 select 'not removed any more, ' || why || ': ' || count(distinct (s, loan)) from (
   select o.s, o.loan, coalesce('after ' || (select string_agg(distinct e.what, '+' order by e.what) from sim.events e where e.s = o.s and e.at * 4 <= o.step
@@ -134,7 +140,7 @@ select sim.add(n, l) from (values
   ('t7 C nothing sent, asked again', '0 loan A; 22 ask_again'),
   ('t8 one upload holds the history and both payslips', '0 loan A; 2 doc gcash_history {"verdict":"looks_good","days":60}')) v(n, l);
 
--- 1c) The mix. Every way in, at four moments, on each kind of link.
+-- 1c) The mix. Every way in, at three moments, on each kind of link.
 create temp table ways (w text, ev text);
 insert into ways values
   ('a history on the form', 'paper papers_history {"type":"gcash_history","verdict":"looks_good"}'), ('a blurry history', 'paper papers_history {"type":"gcash_history","verdict":"resend","resend_reason":"blurry"}'),
