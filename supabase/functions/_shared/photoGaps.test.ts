@@ -1,6 +1,6 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 
-import { type Extracted, historyOnFile, withUnseen } from './incomeDocs.ts';
+import { type Extracted, historyOnFile, readIncomeDoc, withUnseen } from './incomeDocs.ts';
 import { datesOf, type GapRow, photoGaps, unseenDays } from './photoGaps.ts';
 import { toIntakeRead } from './intakeRead.ts';
 import { historyDays } from './intakeCards.ts';
@@ -97,4 +97,62 @@ Deno.test('a sign-up history with a hole: shown_days, and only then', () => {
    const whole = read(withUnseen(history([tx('2026-11-01', 1), tx('2026-11-30', 1)])));
    assertEquals('shown_days' in whole, false);
    assertEquals(historyDays(whole), 30);
+});
+
+// A small text PDF, one line per page (made up).
+const manyPagePdf = (pageLines: string[]): Uint8Array<ArrayBuffer> => {
+   const objs: string[] = [];
+   const add = (body: string) => objs.push(body);
+   add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+   const contents = pageLines.map((line) => {
+      const stream = `BT /F1 9 Tf 40 780 Td (${line}) Tj ET`;
+      return add(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+   });
+   const pagesId = objs.length + pageLines.length + 1;
+   const kids = contents.map((c) => add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 612 842] /Contents ${c} 0 R /Resources << /Font << /F1 1 0 R >> >> >>`));
+   add(`<< /Type /Pages /Count ${kids.length} /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] >>`);
+   const catalog = add(`<< /Type /Catalog /Pages ${pagesId} 0 R >>`);
+   let out = '%PDF-1.4\n';
+   const offsets: number[] = [];
+   objs.forEach((o, i) => {
+      offsets.push(out.length);
+      out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+   });
+   const xref = out.length;
+   out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
+   out += `trailer\n<< /Size ${objs.length + 1} /Root ${catalog} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+   return new TextEncoder().encode(out) as Uint8Array<ArrayBuffer>;
+};
+
+Deno.test({
+   name: 'the whole reader, a PDF next to photos: the pages of the PDF count its printed dates, only the photos can leave a hole',
+   sanitizeOps: false,
+   sanitizeResources: false,
+   fn: async () => {
+      // The PDF covers all of November with two rows, one per page, 17 quiet days apart. Two photos follow: Dec 2, Dec 20.
+      const pdf = manyPagePdf(['TESTPDF GCash transaction history 2026-11-02 Received 500.00', 'TESTPDF GCash transaction history 2026-11-20 Received 500.00']);
+      const photo = (n: number) => new Uint8Array([0x89, 0x50, 0x4e, 0x47, n]) as Uint8Array<ArrayBuffer>;
+      const real = globalThis.fetch;
+      globalThis.fetch = ((_u: unknown, i?: RequestInit) => {
+         const inPdf = String(i?.body ?? '').includes('TESTPDF');
+         const answer = inPdf
+            ? { ...history([tx('2026-11-02', 1), tx('2026-11-20', 2)]), period_start: '2026-11-01', period_end: '2026-11-30' }
+            : history([tx('2026-12-02', 1), tx('2026-12-20', 2)]); // pages counted from 1 again
+         return Promise.resolve(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(answer) }, finish_reason: 'stop' }] })));
+      }) as typeof fetch;
+      try {
+         const files = [
+            { name: 'nov.pdf', mime: 'application/pdf', bytes: pdf },
+            { name: 'a.png', mime: 'image/png', bytes: photo(1) },
+            { name: 'b.png', mime: 'image/png', bytes: photo(2) }
+         ];
+         const { doc } = await readIncomeDoc('key', files, { splitAccounts: true });
+         const gaps = [doc?.unseen, ...(doc?.accounts ?? []).map((a) => a.unseen)].filter(Boolean);
+         assertEquals(gaps, [[{ from: '2026-12-03', to: '2026-12-19' }]]);
+         // Read together without the split: the PDF's dates are not known apart, nothing is taken off.
+         assertEquals((await readIncomeDoc('key', files)).doc?.unseen, undefined);
+      } finally {
+         globalThis.fetch = real;
+      }
+   }
 });
