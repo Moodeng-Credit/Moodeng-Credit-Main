@@ -63,6 +63,15 @@ const setting = async (svc: SupabaseClient, key: string): Promise<unknown> => {
    }
 };
 
+/**
+ * "I couldn't hear you, record again" (George, 2026-12-16), the interview's videos and the intro: on unless
+ * telegram_bot_settings 'video_hear_check' is 'off'. Off = a recording with no words is taken, as before.
+ */
+export const hearCheckOn = async (svc: SupabaseClient): Promise<boolean> => {
+   const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'video_hear_check').maybeSingle();
+   return String((data as { value?: string | null } | null)?.value ?? '').replace(/"/g, '').trim().toLowerCase() !== 'off';
+};
+
 /** What the existing checks already stored about this person (read, never re-run here except the linked-accounts lookup). */
 const extraOf = async (svc: SupabaseClient, ps: PsRow): Promise<Partial<Evidence>> => {
    const warnings = Array.isArray(ps.grade?.income?.read?.warnings)
@@ -322,7 +331,8 @@ export const handleInterviewKind = async (svc: SupabaseClient, userId: string, b
    const store = supabaseStore(svc);
    const deps = realDeps(svc);
    if (body.kind === 'prescreen_interview_read') return classifyStep(store, deps, userId, token, seq);
-   if (body.kind === 'prescreen_interview_video') return videoStep(store, deps, userId, token, seq);
+   if (body.kind === 'prescreen_interview_video')
+      return videoStep(store, deps, userId, token, seq, body.hears === true && (await hearCheckOn(svc)));
    if (body.kind === 'prescreen_interview_follow') return followWording(store, deps, userId, token, body.locale === 'fil' ? 'fil' : 'en');
    if (body.kind === 'prescreen_interview_wait_video') return waitVideo(store, deps, userId, token);
    if (body.kind === 'prescreen_interview_help') {
