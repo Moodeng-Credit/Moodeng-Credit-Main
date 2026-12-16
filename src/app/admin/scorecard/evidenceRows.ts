@@ -223,7 +223,7 @@ function routeRow(card: Scorecard, user: DossierUser | null | undefined): Eviden
          word: parts?.status === 'not_found' && !route.landedInstead ? 'Not seen' : WORD.ask,
          more: route.seen
       });
-   return row('route', LABEL.route, 'partly', route.said, { word: 'Said only', more: route.seen });
+   return row('route', LABEL.route, 'partly', route.said, { word: route.landedInstead ? WORD.partly : 'Said only', more: route.seen });
 }
 
 function paydayRow(card: Scorecard, user: DossierUser | null | undefined, answer: ChecklistItem | null, matched: LandedPay[]): EvidenceRow {

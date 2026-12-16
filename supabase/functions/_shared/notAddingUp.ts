@@ -12,7 +12,7 @@
 import { deductionType } from './deductionType.ts';
 import { matchLender } from './intakeInterviewSignals.ts';
 import { nameWords, ownNameOnLine, saysEmployerSent } from './ownName.ts';
-import { payLandedOf } from './payLanded.ts';
+import { monthOfPayslips, payLandedOf } from './payLanded.ts';
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
@@ -782,10 +782,8 @@ function payAmounts(input: DoubtInput): { compared: boolean; line: Doubt | null 
    const times = route.who === 'employer' ? { once: 1, twice: 2 }[String(route.when)] : undefined;
    const typed = times ? num(route.amount) : null;
    const kept = num(told.net);
-   const month = obj(input.payslipMonth?.month);
-   const sentAt = time(input.payslipMonth?.at);
-   const fresh = sentAt != null && input.now - sentAt <= SLIP_DAYS * DAY && month.status === 'full';
-   const monthNet = fresh && input.market !== 'ID' ? num(month.net) : null;
+   const month = input.market === 'ID' ? null : monthOfPayslips(input.payslipMonth?.month, input.payslipMonth?.at, input.now);
+   const monthNet = month?.net ?? null;
    const one = payLandedOf(input.landing)?.net ?? null;
    // One payslip can be for half a month: more than it, twice a month, is too much whichever it is; less says nothing.
    const paper = times && monthNet != null ? monthNet / times : times === 2 && one != null && typed != null && typed > one ? one : null;
@@ -798,7 +796,7 @@ function payAmounts(input: DoubtInput): { compared: boolean; line: Doubt | null 
       eachOff ? `They typed ${peso(typed)} each payday, but the payslip shows ${peso(shown as number)}.` : null,
       monthOff ? `They said ${peso(kept)} a month is left after deductions, but the payslips add up to ${peso(monthNet)}.` : null
    ].filter(Boolean);
-   const gross = num(told.gross) ?? num(month.gross);
+   const gross = num(told.gross) ?? month?.gross ?? null;
    const whole = eachOff && times === 2 && gross != null && Math.abs(typed - gross) <= gross * 0.05;
    return {
       compared,

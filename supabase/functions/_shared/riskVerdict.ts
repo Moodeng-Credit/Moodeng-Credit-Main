@@ -14,7 +14,12 @@
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
-import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, loadIncomeDefinitions, withTeamScoringIncomeDefinitions } from './incomeDefinitions.ts';
+import {
+   INCOME_DEFINITIONS_KEY,
+   incomeDefinitionsFromRows,
+   loadIncomeDefinitions,
+   withTeamScoringIncomeDefinitions
+} from './incomeDefinitions.ts';
 import { payLandedOf } from './payLanded.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
 import { bettingNotes, bettingView } from './photoGambling.ts';
@@ -73,6 +78,8 @@ const FAKE_DOC_FLAGS = new Set([
    'same_id_other_account',
    'gcash_ref_repeated'
 ]);
+/** An AI's own words for pay that does not arrive: an older read, wrong once the pay was found. */
+const SAID_NOT_LANDED = /\b(?:pay|payslip|salary|income|wages?|sahod)\b.*\b(?:not|never|no|isn['’]t|doesn['’]t)\b.*\bland/i;
 const STORY_DOC_FLAGS = new Set([
    'name_mismatch',
    'name_mismatch_after_id',
@@ -325,15 +332,17 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
             status = 'stop';
             lines.push(`fake / someone else’s signs: ${fake.join(', ').replace(/_/g, ' ')}`);
          }
+         // Each paper was graded on its own; the look for the pay was over all of them together, so its answer is the one said.
+         const landed = payLandedOf(f.pay_landing);
+         const missed = landed != null && story.includes('salary_not_landed');
          if (story.length) {
             if (status === 'ok') status = 'watch';
-            lines.push(`doesn’t fit: ${story.join(', ').replace(/_/g, ' ')}`);
+            const said = story.filter((x) => !(missed && x === 'salary_not_landed'));
+            if (said.length) lines.push(`doesn’t fit: ${said.join(', ').replace(/_/g, ' ')}`);
          }
+         if (landed) lines.push(`pay seen landing: the payslip’s ${landed.text}${missed ? ' (one paper on its own did not show it)' : ''}`);
          if (declined && status === 'ok') status = 'watch';
          if (latest.risk === 'red' && status === 'ok') status = 'watch';
-         // Each paper was graded on its own; this look was over all of them together.
-         const landed = payLandedOf(f.pay_landing);
-         if (landed) lines.push(`pay seen landing: the payslip’s ${landed.text}`);
       }
       for (const r of reads.slice(0, 2)) {
          const worry = strs(r.worry).concat(typeof r.worry === 'string' ? [r.worry] : []);
@@ -435,7 +444,9 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
             status: r.verdict === 'hold' ? 'watch' : 'ok',
             lines: [
                `${r.verdict ?? '?'}${r.repay_chance ? `, repay chance ${r.repay_chance}%` : ''} (${r.at})`,
-               ...strs(r.flags).slice(0, 2)
+               ...strs(r.flags)
+                  .filter((x) => !(payLandedOf(f.pay_landing) && SAID_NOT_LANDED.test(x)))
+                  .slice(0, 2)
             ]
          });
    }

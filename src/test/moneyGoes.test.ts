@@ -29,6 +29,13 @@ describe('photos of one history that overlap', () => {
          [2, -90]
       ]);
    });
+   it('only in a send of photos: the pages of a PDF do not overlap', () => {
+      const transactions = [1, 2, 3, 4].flatMap((p) => [row(p, 'Testa Sample'), row(p, `Store ${p}`, -100)]);
+      const send = (files: unknown) => buildMoneyGoes({ docs: [doc([], { files, extracted: { currency: 'PHP', transactions } })] })?.outPhp;
+      expect(send([{ path: 'a.png' }, { path: 'b.jpg' }, { path: 'c.png' }, { path: 'd.png' }])).toBe(900);
+      expect(send([{ path: 'a.pdf' }])).toBe(2400);
+      expect(send(undefined)).toBe(2400);
+   });
    it('twice on one photo is two payments, and lines without a page are left alone', () => {
       expect(onceAcrossPhotos([row(1, 'Testa'), row(1, 'Testa'), row(2, 'Testa'), row(2, 'Testa')])).toHaveLength(2);
       expect(onceAcrossPhotos([row(null, 'Testa'), row(null, 'Testa')])).toHaveLength(2);

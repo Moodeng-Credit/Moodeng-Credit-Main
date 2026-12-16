@@ -13,6 +13,8 @@ import {
 import type { IncomePicture } from '@/app/admin/scorecard/incomePicture';
 import type { MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
 
+import { monthOfPayslips } from '../../supabase/functions/_shared/payLanded';
+
 const income = (net: number | null, periodDays: number | null = 15, currency = 'PHP'): IncomePicture =>
    ({
       payslip:
@@ -301,19 +303,28 @@ describe('rent, bills and debts come off the net pay (Emma 2026-12-15)', () => {
 
 describe('their payslips added up to a month', () => {
    const typed = { gross: 25000, net: 13000, loans: [], loan_month: 0, months_left: null, advance: 0, paluwagan: 0, remit: 0 };
-   const payslipMonth = { status: 'full', gross: 24000, net: 19000 };
+   const payslipMonth = { gross: 24000, net: 19000 };
    const user = { ...alone, pay_answers: typed };
    it('is the month when the newest payslip’s own days make none, before what they typed', () => {
       const b = buildHouseholdBudget({ user, income: income(9000, 17), goes: null, payslipMonth });
       expect([b?.payMonth, b?.payFrom]).toEqual([19000, 'payslip']);
       expect(buildHouseholdBudget({ user, income: income(9000, 15), goes: null, payslipMonth })?.payMonth).toBe(18000);
-      expect(
-         buildHouseholdBudget({ user, income: income(9000, 17), goes: null, payslipMonth: { ...payslipMonth, status: 'part' } })?.payMonth
-      ).toBe(13000);
+      expect(buildHouseholdBudget({ user, income: income(9000, 17), goes: null, payslipMonth: null })?.payMonth).toBe(13000);
    });
    it('decides the missing-money question too, and says which numbers it used', () => {
       expect(payGapOf(typed)?.text).toContain('(₱25,000 pay, ₱13,000 received)');
       expect(payGapOf(typed, { gross: 24000, net: 21000 })).toBeNull();
       expect(payGapOf(typed, { gross: 24000, net: 15000 })?.text).toContain('(₱24,000 pay, ₱15,000 received on the payslips)');
+   });
+   it('is one month whatever the payslips cover, and nothing when they are old or cover less', () => {
+      const now = Date.parse('2026-12-16T00:00:00Z');
+      const of = (over: Record<string, unknown>, at = '2026-12-01T00:00:00Z') =>
+         monthOfPayslips({ status: 'full', gross: 24000, net: 19000, months: 1, ...over }, at, now);
+      expect(of({})).toEqual(payslipMonth);
+      // Two 14-day payslips count as a month; a payslip for two months is halved.
+      expect(of({ months: 0.92 })).toEqual(payslipMonth);
+      expect(of({ months: 2 })).toEqual({ gross: 12000, net: 9500 });
+      for (const no of [of({ status: 'part' }), of({ net: null }), of({}, '2026-07-01T00:00:00Z'), monthOfPayslips(null, null, now)])
+         expect(no).toBeNull();
    });
 });

@@ -40,14 +40,23 @@ Deno.test('a clean borrower: every check in order, GO', () => {
    assertEquals(ruleVerdict(checks), 'go');
 });
 
-Deno.test('pay that landed is said on the income check, and changes no status', () => {
-   const landing = { status: 'landed', payslip_net: 8100, landed_on: '2026-11-30', landed_in: 'Sample Bank' };
-   const papers = [{ ...clean.income_documents[0], flags: ['salary_not_landed'] }];
-   const was = byKey({ ...clean, income_documents: papers }).income;
-   const now = byKey({ ...clean, income_documents: papers, pay_landing: landing }).income;
-   assertEquals(now.status, was.status);
-   assertStringIncludes(now.lines.join('|'), 'pay seen landing: the payslip’s ₱8,100, landed on 30 Nov in Sample Bank');
-   assert(!byKey({ ...clean, pay_landing: { ...landing, status: 'not_landed' } }).income.lines.join('|').includes('pay seen landing'));
+Deno.test('pay that landed is said once: never next to "not landed", and no status changes', () => {
+   const landing = { status: 'landed', payslip_net: '8100', landed_on: '2026-11-30', landed_in: 'Sample Bank' };
+   const papers = [{ ...clean.income_documents[0], flags: ['salary_not_landed', 'story_mismatch'] }];
+   const ai_review = { ...clean.ai_review, flags: ['Income not seen landing in account statements.', 'Repaid very early.'] };
+   const facts = { ...clean, income_documents: papers, ai_review };
+   const was = byKey(facts);
+   const now = byKey({ ...facts, pay_landing: landing });
+   assertEquals([now.income.status, now.ai_review.status], [was.income.status, was.ai_review.status]);
+   assertStringIncludes(was.income.lines.join('|'), 'salary not landed');
+   assertEquals(now.income.lines.slice(1), [
+      'doesn’t fit: story mismatch',
+      'pay seen landing: the payslip’s ₱8,100, landed on 30 Nov in Sample Bank (one paper on its own did not show it)'
+   ]);
+   assert(!now.ai_review.lines.join('|').includes('not seen landing'));
+   assertStringIncludes(now.ai_review.lines.join('|'), 'Repaid very early.');
+   // Not found, or nothing to look in: every line stays as it was.
+   assertEquals(byKey({ ...facts, pay_landing: { ...landing, status: 'not_landed' } }), was);
 });
 
 Deno.test('mule: same cash-out address as an approved borrower + shared wallet = STOP', () => {

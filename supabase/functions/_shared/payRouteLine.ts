@@ -72,7 +72,7 @@ export const payRouteLine = (
    landing: unknown = null
 ): string => {
    const instead = landedInstead(route, check, landing);
-   const seen = instead ? `${instead.far ? '⚠️' : '✅'} ${instead.text}` : check ? `${ICON[check.status]} ${check.detail}` : '❔ Not checked against a history yet.';
+   const seen = instead ? `${instead.far ? '⚠️' : '❔'} ${instead.text}` : check ? `${ICON[check.status]} ${check.detail}` : '❔ Not checked against a history yet.';
    return `💰 Pay: ${payRouteSaid(route)}\n${seen}`;
 };
 

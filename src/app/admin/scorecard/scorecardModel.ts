@@ -20,6 +20,8 @@ import {
 } from '@/lib/evidence/claims';
 import { incomeParts, type IncomeView, paperFigure, parseScanFacts, payslipAddsUp, typeLabel } from '@/lib/evidence/teamView';
 
+import { monthOfPayslips } from '../../../../supabase/functions/_shared/payLanded';
+
 // The borrower scorecard: every part of a borrower as a number 0-100 with one colour rule, the owner's three musts on
 // top (no gambling, job and income held, ambition). The Users tab shows and sorts by the numbers. The call sheet and the
 // person page do not draw them: their evidence card (evidenceRows.ts) words the facts behind them instead.
@@ -755,6 +757,7 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
    const line = [jobTitle, joined ? `joined ${joined}` : null, d ? plural(loans, 'loan') : null].filter(Boolean).join(' · ');
 
    const goes = moneyGoesOf(d, incomeDocs);
+   const slipMonth = d?.prescreens?.find((p) => p.payslip_month);
    const billPhotos = billPhotosOf(evidence?.rows, evidence?.prescreen?.intake_reads, now);
 
    return {
@@ -782,7 +785,7 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
          income: incomePicture,
          goes,
          bills: billPhotos,
-         payslipMonth: d?.prescreens?.find((p) => p.payslip_month)?.payslip_month
+         payslipMonth: monthOfPayslips(slipMonth?.payslip_month, slipMonth?.created_at, now)
       }),
       billPhotos,
       last5: lastFive(d, now)

@@ -42,7 +42,7 @@ export function payRouteViewOf(user: RouteUser | null | undefined): PayRouteView
    const papers = user?.screening_papers;
    const landing = papers && typeof papers === 'object' ? (papers as Record<string, unknown>).landing : null;
    const instead = landedInstead(route, check, landing);
-   if (instead) return { ...base, seen: instead.text, tone: instead.far ? 'ask' : 'good', seenMonth: null, landedInstead: true };
+   if (instead) return { ...base, seen: instead.text, tone: instead.far ? 'ask' : 'plain', seenMonth: null, landedInstead: true };
    const theirs = check.status === 'matched' || (check.status === 'mismatch' && check.sender_ok !== false);
    // No single payment named = all the money in was added up (customers, family): turnover, not pay.
    const monthly = check.seen_amount == null || route.who === 'customers' ? NaN : Math.min(Number(check.monthly), base.saidMonth);

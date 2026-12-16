@@ -6,12 +6,17 @@ const obj = (v: unknown): Record<string, unknown> =>
    v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** A peso amount; a database can send it as text. */
+const amount = (v: unknown): number | null => {
+   const n = typeof v === 'string' && v.trim() ? Number(v) : v;
+   return typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : null;
+};
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
 
 /** The payslip's pay that was found in a history; null when it was not. Pure. */
 export const payLandedOf = (row: unknown): { net: number; on: string; text: string } | null => {
    const r = obj(row);
-   const net = typeof r.payslip_net === 'number' && r.payslip_net > 0 ? r.payslip_net : null;
+   const net = amount(r.payslip_net);
    const on = typeof r.landed_on === 'string' ? r.landed_on.slice(0, 10) : '';
    if (r.status !== 'landed' || net == null || !DAY.test(on)) return null;
    const where = typeof r.landed_in === 'string' && r.landed_in.trim() ? ` in ${r.landed_in.trim().slice(0, 60)}` : '';
@@ -36,5 +41,30 @@ export const landedInstead = (route: unknown, check: unknown, landing: unknown):
    const payday = typeof c.payday === 'string' ? Date.parse(`${c.payday.slice(0, 10)}T00:00:00Z`) : NaN;
    if (Number.isFinite(payday) && Date.parse(`${found.on}T00:00:00Z`) < payday - EARLY_DAYS * 86_400_000) return null;
    const far = isFar(r.amount, found.net);
-   return { text: `${far ? `Not ${peso(r.amount)}: the` : 'The'} payslip’s pay, ${found.text}.`, far };
+   // Close to what they typed, and still not found: the day or the sender they gave is what did not fit. Never an all-clear.
+   return {
+      text: far
+         ? `Not ${peso(r.amount)}: the payslip’s pay, ${found.text}.`
+         : `The payslip’s pay, ${found.text}. Who sent it is not checked.`,
+      far
+   };
+};
+
+/** Payslips older than this say nothing about their pay today. */
+const MONTH_FRESH_DAYS = 120;
+/**
+ * One month of pay from their payslips added up (pre_screenings.payslip_month, sent on `at`): null when they cover less
+ * than a month, or are old. The saved figures are totals over `months`, which is not always one. Pure.
+ */
+export const monthOfPayslips = (month: unknown, at: unknown, now: number): { gross: number; net: number } | null => {
+   const m = obj(month);
+   const sent = typeof at === 'string' ? Date.parse(at) : NaN;
+   const gross = amount(m.gross);
+   const net = amount(m.net);
+   if (m.status !== 'full' || gross == null || net == null || net > gross) return null;
+   if (!Number.isFinite(sent) || now - sent > MONTH_FRESH_DAYS * 86_400_000) return null;
+   // Two 14-day payslips are a month of pay; only a longer stretch is brought back to one.
+   const months = amount(m.months) ?? 1;
+   const by = months > 1.2 ? months : 1;
+   return { gross: gross / by, net: net / by };
 };

@@ -79,6 +79,8 @@ export type GoesDoc = {
    verdict?: string | null;
    decision?: string | null;
    extracted?: unknown;
+   /** What was sent: only photos overlap. Not known = nothing is taken for a copy. */
+   files?: unknown;
 };
 export type GoesInput = { docs: readonly GoesDoc[] | null; ownName?: string | null; currency?: string | null };
 
@@ -239,11 +241,17 @@ export function onceAcrossPhotos(rows: Json[]): Json[] {
    });
 }
 
+const photosOnly = (doc: GoesDoc) => {
+   const files = list(doc.files).map((f) => str(obj(f).path));
+   return files.length > 1 && files.every((p) => p != null && !/\.pdf$/i.test(p));
+};
+
 function outLines(doc: GoesDoc, currency: string): OutLine[] {
    const out: OutLine[] = [];
    const accounts = accountsOf(doc)
       .filter((a) => currencyOf(a.extracted) === currency)
-      .map((a) => onceAcrossPhotos(list(obj(a.extracted).transactions).map(obj)));
+      .map((a) => list(obj(a.extracted).transactions).map(obj))
+      .map((rows) => (photosOnly(doc) ? onceAcrossPhotos(rows) : rows));
    // Money in, per account: what arrives there from another account of this send was only moved, not spent.
    const came = accounts.map((rows) =>
       rows.map((t) => ({ amount: num(t.amount) ?? 0, day: dayAt(str(t.date)), used: false })).filter((t) => t.amount > 0)

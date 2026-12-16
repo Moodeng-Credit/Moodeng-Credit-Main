@@ -51,9 +51,6 @@ export type HouseholdUser = {
    screening_papers?: unknown;
 };
 
-/** Their payslips added up (pre_screenings.payslip_month). Only "full" is a month. */
-export type PayslipMonth = { gross: number | null; net: number | null; status: string | null };
-
 /** Rent, water and electricity, and debts paid each month, as they said. null = never asked (never zero). */
 export type HomeCosts = {
    rentPhp: number | null;
@@ -226,8 +223,8 @@ export function buildHouseholdBudget(input: {
    goes: MoneyGoes | null;
    /** The bill photos on file (billPhotosOf); none = only what they typed. */
    bills?: BillPhoto[];
-   /** Their payslips added up: the month when the newest payslip's own days make none. */
-   payslipMonth?: PayslipMonth | null;
+   /** One month of their payslips added up (payLanded.ts), for when the newest payslip's own days make none. */
+   payslipMonth?: { gross: number; net: number } | null;
 }): HouseholdBudget | null {
    const kids = count(input.user?.about_kids);
    const others = count(input.user?.about_others);
@@ -240,8 +237,7 @@ export function buildHouseholdBudget(input: {
    const pay = payAnswersFrom(input.user?.pay_answers);
    const route = payRouteViewOf(input.user);
    const seenMonth = route?.seenMonth ?? null;
-   const m = input.payslipMonth;
-   const slips = php && m?.status === 'full' && m.net && m.net > 0 && m.gross && m.gross >= m.net ? { gross: m.gross, net: m.net } : null;
+   const slips = php ? (input.payslipMonth ?? null) : null;
    const paperMonth = slipMonth ?? (slips ? round(slips.net) : null);
    const payMonth = paperMonth ?? seenMonth ?? pay?.net ?? route?.saidMonth ?? null;
    const payFrom = paperMonth != null ? 'payslip' : seenMonth != null ? 'seen' : payMonth != null ? 'said' : null;
