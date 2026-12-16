@@ -5,11 +5,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, Circle, CircleCheck, MessageSquareText, OctagonAlert, TriangleAlert } from 'lucide-react';
 
 import type { AdminProofRequest, AdminRiskCheck, AdminRiskChecks } from '@/app/admin/adminSupabase';
+import { payLandingOf } from '@/app/admin/scorecard/payRouteView';
 import { sharedDossier, sharedIncomeDocs, sharedProofRequests, sharedRiskChecks } from '@/app/admin/sharedLoads';
 import { otherChecks, truthFunnel, type TruthStatus, truthSummary } from '@/app/admin/truthFunnelModel';
 import { withReads } from '@/app/admin/user/evidenceInput';
 import { CARD, StatusIcon } from '@/app/admin/user/pageParts';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
+
+import { ownLook } from '../../../supabase/functions/_shared/payLanded';
 
 // The truth funnel: what they told us first, then each check of it, down to paying us back, each one harder to fake
 // than the last. Red and yellow come from the same 12 risk checks as the call post and the Fund window; a step opens to
@@ -34,7 +37,13 @@ const plain = (t: string) =>
       .replace(/\p{Extended_Pictographic}\uFE0F?\s*/gu, '')
       .trim();
 
-function CheckList({ checks }: { checks: AdminRiskCheck[] }) {
+/** Under a saved read that says the pay is not seen landing: what our own look found. */
+function OwnLook({ texts, landing }: { texts: ReadonlyArray<string | null | undefined>; landing: unknown }) {
+   const found = ownLook(texts, landing);
+   return found ? <span className="mt-0.5 block text-[13px] leading-snug text-[#cfc6dd]">{found}</span> : null;
+}
+
+function CheckList({ checks, landing }: { checks: AdminRiskCheck[]; landing: unknown }) {
    return (
       <ul className="mt-2 space-y-1.5">
          {checks.map((c) => (
@@ -43,6 +52,7 @@ function CheckList({ checks }: { checks: AdminRiskCheck[] }) {
                <span className="min-w-0">
                   <span className="font-semibold text-white">{c.title}</span>
                   {c.lines.length ? <span className="block text-[#cfc6dd]">{c.lines.map(plain).join('. ')}</span> : null}
+                  <OwnLook landing={landing} texts={c.lines} />
                </span>
             </li>
          ))}
@@ -92,6 +102,7 @@ export default function TruthFunnel({ userId, dossier }: { userId: string; dossi
    const sum = steps ? truthSummary(steps) : null;
    const extra = otherChecks(risk?.checks);
    const last = risk?.last;
+   const landing = payLandingOf(d?.user);
 
    return (
       <section className={`${CARD} text-white`} data-testid="truth-funnel">
@@ -161,7 +172,7 @@ export default function TruthFunnel({ userId, dossier }: { userId: string; dossi
                           )}
                           {expanded && s.sources ? (
                              <div className="pb-3 pl-6">
-                                <CheckList checks={s.sources} />
+                                <CheckList checks={s.sources} landing={landing} />
                              </div>
                           ) : null}
                        </li>
@@ -179,7 +190,7 @@ export default function TruthFunnel({ userId, dossier }: { userId: string; dossi
          {steps && extra.length ? (
             <div className="border-t border-[#2a1453] pt-3">
                <p className="text-sm font-bold">Also checked</p>
-               <CheckList checks={extra} />
+               <CheckList checks={extra} landing={landing} />
             </div>
          ) : null}
          {steps && last ? (
@@ -188,6 +199,7 @@ export default function TruthFunnel({ userId, dossier }: { userId: string; dossi
                   Last shown to the team: {VERDICT[last.verdict]}, {STAGE[last.stage] ?? last.stage}, {bkk(last.created_at)}
                </p>
                {last.ai?.summary ? <p className="mt-0.5 text-[#cfc6dd]">{last.ai.summary}</p> : null}
+               <OwnLook landing={landing} texts={[last.ai?.summary]} />
             </div>
          ) : null}
       </section>

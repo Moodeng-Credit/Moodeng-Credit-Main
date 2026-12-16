@@ -145,6 +145,7 @@ export function EvidenceCardBody({
    narrow = false,
    said,
    landed,
+   fromSelf = false,
    notes
 }: {
    card: Scorecard;
@@ -155,10 +156,12 @@ export function EvidenceCardBody({
    said?: ReadonlyMap<string, WhoAnswer>;
    /** Payslip pays found in their histories (landedPays). */
    landed?: LandedPay[];
+   /** The box above found that this money came in under their own name. */
+   fromSelf?: boolean;
    /** What they wrote next to their papers on the loan form. */
    notes?: TeamPaperNote[];
 }) {
-   const view = buildEvidenceCard(card, checklist, user, landed);
+   const view = buildEvidenceCard(card, checklist, user, landed, fromSelf);
    const weak = weakMustText(view.weakMusts);
    const v = card.verdict && view.showVerdict ? VERDICT[card.verdict] : null;
    const detailOf = (r: EvidenceRow): { label: string; body: ReactNode } | undefined => {

@@ -15,6 +15,7 @@ import IncomeCheckUserRow from '@/app/admin/incomeCheck/IncomeCheckUserRow';
 import InterviewVideosBlock from '@/app/admin/InterviewVideosBlock';
 import ProofHistory from '@/app/admin/ProofHistory';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
+import { payLandingOf } from '@/app/admin/scorecard/payRouteView';
 import { JOB_TIME_LABEL, jobTimeBand } from '@/app/admin/scorecard/scorecardModel';
 import TruthFunnel from '@/app/admin/TruthFunnel';
 import { claimedIncome } from '@/app/admin/truthFunnelModel';
@@ -83,6 +84,7 @@ import {
    type LoanOutcome,
    loanOutcome,
    loanStats,
+   newestDataAt,
    photoEstimateText,
    quickAdminLine,
    REPAY_SOURCE_ADMIN_LABEL,
@@ -1481,11 +1483,7 @@ function DossierBody({ userId }: { userId: string }) {
                <InterviewVideosBlock userId={userId} />
                <VideoAnswersBlock userId={userId} />
                <TruthFunnel dossier={d} userId={userId} />
-               <CallBriefCard
-                  userId={userId}
-                  auto={false}
-                  newestDataAt={[...d.loans.map((l) => l.created_at), ...d.income_docs.map((i) => i.created_at)].sort().at(-1) ?? null}
-               />
+               <CallBriefCard userId={userId} auto={false} newestDataAt={newestDataAt(d)} />
                <OtherAccountsRow userId={userId} />
                <MoneyHistoryRow userId={userId} />
             </div>
@@ -1513,7 +1511,7 @@ function DossierBody({ userId }: { userId: string }) {
             </div>
             <div className="min-w-0 space-y-5">
                <Risk d={d} />
-               <RiskVerdictsPanel userId={userId} />
+               <RiskVerdictsPanel landing={payLandingOf(d.user)} userId={userId} />
             </div>
          </div>
 

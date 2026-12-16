@@ -38,10 +38,12 @@ import ProofHistory from '@/app/admin/ProofHistory';
 import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
 import { AMBITION_LABEL, JOB_TIME_LABEL } from '@/app/admin/scorecard/scorecardModel';
+import { sharedDossier } from '@/app/admin/sharedLoads';
 import SocialHandlesLine from '@/app/admin/SocialHandlesLine';
 import TruthFunnel from '@/app/admin/TruthFunnel';
 import FilesSection from '@/app/admin/user/files/FilesSection';
 import { CARD } from '@/app/admin/user/pageParts';
+import { newestDataAt } from '@/app/admin/user/userDossierModel';
 import VideoAnswersBlock from '@/app/admin/VideoAnswersBlock';
 import { JOB_START_BANDS, type JobStartBand } from '@/lib/evidence/claims';
 
@@ -54,6 +56,11 @@ const money = (n: number) => `$${n.toFixed(n % 1 ? 2 : 0)}`;
 const label = (v: string | null | undefined) => (v ? v.replace(/_/g, ' ') : '—');
 const income = (v: string | null) => (v ? (v.endsWith('_plus') ? `$${v.replace('_plus', '+')}` : `$${v.replace('_', '–')}`) : '—');
 const AUTOSAVE_MS = 1200;
+/** Zoom can miss a join (another link, another account). When the team marked them as showed up, the line says both. */
+const attendanceSaid = (row: Pick<AdminCallApprovalRow, 'attendance' | 'outcome'>) =>
+   row.attendance && row.outcome === 'attended' && !row.attendance.startsWith('✅')
+      ? `${row.attendance.replace(/\.$/, '')} (the team marked them as showed up)`
+      : row.attendance;
 
 const RISK_TONE: Record<string, string> = {
    low: 'bg-[#e7f6ec] text-[#17663a]',
@@ -497,6 +504,8 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
    const [status, setStatus] = useState<'idle' | 'dirty' | 'saving' | 'saved'>('idle');
    const [transcript, setTranscript] = useState<CallTranscript | null>(null);
    const [botAnswers, setBotAnswers] = useState<BotAnswers[]>([]);
+   // A brief written before their latest loan or paper says so, as on the person page.
+   const [newestAt, setNewestAt] = useState<string | null>(null);
    const [rechecking, setRechecking] = useState(false);
    const [askingProof, setAskingProof] = useState(false);
    // Done → "Ask them for these?" (call follow-ups: Emma's fixed asks + the host's ask: lines).
@@ -513,6 +522,10 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
       let cancelled = false;
       void loadCallTranscript(row.userId).then((t) => !cancelled && setTranscript(t));
       void loadBotAnswers(row.userId).then((b) => !cancelled && setBotAnswers(b));
+      setNewestAt(null);
+      sharedDossier(row.userId)
+         .then((d) => !cancelled && setNewestAt(d ? newestDataAt(d) : null))
+         .catch(() => undefined);
       loadCallSheet(row.userId, row.callStartsAt)
          .then(({ profile: p, screening: s }) => {
             if (cancelled) return;
@@ -750,7 +763,7 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                              })
                            : 'No call booked',
                         row.host ? `with ${row.host}` : null,
-                        row.attendance,
+                        attendanceSaid(row),
                         sheetUsername && sheetUsername !== name ? `@${sheetUsername}` : null,
                         sheetFacebook ? `Facebook: ${sheetFacebook}` : null
                      ]
@@ -819,7 +832,7 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                   aria-label="About them"
                   className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-[76px] lg:max-h-[calc(100vh-92px)] lg:overflow-y-auto lg:pr-1"
                >
-                  <CallBriefCard light userId={row.userId} />
+                  <CallBriefCard light newestDataAt={newestAt} userId={row.userId} />
                   {/* Papers, pay landing, paydays, bills, gambling and what is left. Shares its reads with the funnel. */}
                   <BorrowerScorecard
                      ambitionOverride={profile ? (answers.ambition ?? null) : undefined}

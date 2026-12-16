@@ -208,9 +208,20 @@ export function costsTakenText(c: HomeCosts, internetPhp: number | null = null, 
    return parts.length ? parts.join(', ') : null;
 }
 
-const costsSentence = (c: HomeCosts, notAsked: string | null, internetPhp: number | null, only: BillKind | null) => {
-   const taken = costsTakenText(c, internetPhp, only);
-   return `${taken ? `Less ${taken}. ` : ''}${notAsked ? `${notAsked.charAt(0).toUpperCase()}${notAsked.slice(1)} not asked yet. ` : ''}`;
+/** "After ₱5,000 rent and ₱3,000 for one person's basics, about ₱9,000 of the pay is not explained. Rent not asked yet. " */
+const spareSentence = (
+   sparePhp: number,
+   sendsPhp: number,
+   c: HomeCosts,
+   notAsked: string | null,
+   internetPhp: number | null,
+   only: BillKind | null
+) => {
+   const taken = [costsTakenText(c, internetPhp, only), sendsPhp ? `${peso(sendsPhp)} for family or a paluwagan` : null]
+      .filter(Boolean)
+      .join(', ');
+   const basics = `${peso(NEEDS_PER_PERSON_PHP)} for one person’s basics (our estimate)`;
+   return `After ${taken ? `${taken} and ` : ''}${basics}, about ${peso(sparePhp)} of the pay is not explained. ${notAsked ? `${notAsked.charAt(0).toUpperCase()}${notAsked.slice(1)} not asked yet. ` : ''}`;
 };
 
 /**
@@ -275,7 +286,7 @@ export function buildHouseholdBudget(input: {
          ].filter(Boolean);
          flag = {
             sparePhp: leftAfterNeeds,
-            text: `Nobody else lives on this money, yet all of it goes out: ${peso(payMonth)} pay after deductions, ${peso(outMonth)} out in a month. ${costsSentence({ ...costs, billsPhp: billsUsed.php }, notAsked, internetPhp, photoWins && costs.billsPhp == null ? photoKind : null)}About ${peso(leftAfterNeeds)} is more than one person’s basics. Ask where it goes: gambling, a debt we don’t know about, or people they support.`,
+            text: `Nobody else lives on this money, yet all of it goes out: ${peso(payMonth)} pay after deductions, ${peso(outMonth)} out in a month. ${spareSentence(leftAfterNeeds, sendsPhp, { ...costs, billsPhp: billsUsed.php }, notAsked, internetPhp, photoWins && costs.billsPhp == null ? photoKind : null)}Ask where it goes: gambling, a debt we don’t know about, or people they support.`,
             known: known.length ? known.join(', ') : null
          };
       }
