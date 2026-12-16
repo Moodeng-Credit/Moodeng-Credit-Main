@@ -16,7 +16,7 @@ export { GEMINI_MODEL };
 const URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const GEMINI_READS = 3;
 // Inline request limit is 20 MB (base64 grows files by a third).
-const MAX_INLINE_BYTES = 14 * 1024 * 1024;
+export const MAX_INLINE_BYTES = 14 * 1024 * 1024;
 
 export type GeminiQuestion = { id: string; text: string; good?: string; kind?: string; alt?: string };
 type Inline = { mime: string; bytes: Uint8Array };
@@ -71,6 +71,8 @@ export type GeminiResult = {
    /** v2 medical question: the most severe of the reads (null = not asked / no read had it). */
    medical: MedicalRead | null;
    income: IncomeProofRead | null;
+   /** How many of the proof files it was given, from the start of the list: the rest did not fit (fitIncomeFiles). */
+   papersRead: number;
    reads: Array<{ summary?: unknown; answers?: unknown; income?: unknown; flags?: unknown; repay_chance?: unknown; reasons?: unknown }>;
 };
 
@@ -455,6 +457,7 @@ export async function gradeWithGemini(
       photoSeen,
       medical,
       income,
+      papersRead: input.incomeFiles.length,
       reads: reads.map((r) => ({
          summary: r.summary,
          flags: r.flags,

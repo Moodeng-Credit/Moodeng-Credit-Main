@@ -145,14 +145,18 @@ export async function intakeEndView(
 export async function placeIntake(
    svc: SupabaseClient,
    row: IntakeRow,
-   gradeRead: IncomeProofRead | null | undefined
+   gradeRead: IncomeProofRead | null | undefined,
+   /** Only these profile fields are written (not given = all the answers fill). */
+   only?: readonly string[]
 ): Promise<IntakeResult | null> {
    if (!row.intake_flow) return null;
    try {
       // Sent with nothing saved (should not happen): evaluates as unfinished, so a person decides.
       const answers = row.intake ?? {};
       const result = evaluateIntake(answers, serverReads(answers, row.intake_reads, gradeRead));
-      const { data, error } = await svc.rpc('intake_place', { p_id: row.id, p_result: result, p_profile: intakeProfile(answers, result) });
+      const all = intakeProfile(answers, result);
+      const profile = only ? Object.fromEntries(Object.entries(all).filter(([k]) => only.includes(k))) : all;
+      const { data, error } = await svc.rpc('intake_place', { p_id: row.id, p_result: result, p_profile: profile });
       if (error) console.error('intake placement failed', error.message);
       const skipped = (data as { skipped?: string[] } | null)?.skipped;
       if (skipped?.length) console.warn('intake placement skipped', skipped.join(', '));

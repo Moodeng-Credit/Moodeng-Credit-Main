@@ -34,6 +34,7 @@ The full list the checks use is longer. It is made of two parts, added together:
 | --------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------- |
 | Pre-screening         | every line of the e-wallet / bank history (PDF text, and an AI read of screenshots) | `_shared/statementGambling.ts`                        |
 | Photos left out       | photos sent during the sign-up questions and then replaced or left out              | `_shared/leftOutRead.ts`, `_shared/leftOutPhotos.ts`  |
+| Papers sent later     | papers sent for the pre-screening after it was sent                                 | `_shared/latePapersRead.ts`, `_shared/latePapers.ts`  |
 | Proof of income       | every row of the document, and an AI read of every photo of a money history         | `_shared/incomeDocs.ts`, `_shared/incomeDocPhotos.ts` |
 | 30-day money history  | every row, and an AI read of every photo                                            | `_shared/statementRead.ts`                            |
 | Apps screen recording | app names on the phone                                                              | `_shared/appsRead.ts`                                 |
@@ -72,7 +73,8 @@ not enough: on 2026-12-13 it saved "betting ₱0" for screenshots that showed a 
 - A payslip photo is not held up by a failed check. If betting lines are seen on one, the team is asked to look.
 - Photos sent before 2026-12-16 were not read this way, so old photo statements say "couldn't be checked".
 - What it costs: about 1 to 2 US cents a photo. In `ai_usage` it is `statement_gambling` and `income_gambling`
-  (pre-screening is `prescreen_gambling`, photos left out are `leftout_gambling`).
+  (pre-screening is `prescreen_gambling`, photos left out are `leftout_gambling`, papers sent later are
+  `late_gambling`).
 
 ## Photos they sent and then left out
 
@@ -88,6 +90,20 @@ final send, so until 2026-12-16 the earlier photo was never checked. Now the pre
   photos of someone who never pressed send (nobody decides on them). The newest 8 are read; more than that is said.
 - The result is saved apart from the main find: `pre_screenings.grade.left_out_photos`.
 
+## Papers they send after applying
+
+Since 2026-12-17 papers sent after the pre-screening was sent are kept until somebody decides. The grade ran before they
+came in, so the 30-minute sweep (`prescreen_sweep`) reads them, ten minutes after the last one.
+
+- Each paper is read line by line for gambling. A find is a 🎰 line for the team and no automatic ✅. **It is never an
+  automatic turn-down**, also for a listed name. It is saved apart from the main find: `pre_screenings.grade.late_papers`.
+- Their proof of income is graded again with all their papers, and the 0-100 score follows. Their answers keep their
+  points. The medical read and the 2-hour medical clock (`graded_at`) do not change. Nobody is approved, turned down or
+  messaged. The team gets one reply under the card.
+- While questions are out on Messenger only the gambling check runs. The score waits until they are done.
+- Until it is read there is no automatic ✅. After three tries that did not work the team is asked to open the papers.
+- By hand: `kyc-cross-check {"prescreen_late": "<id>", "dry": true}` works it out and changes nothing.
+
 ## What stays with the team
 
 These stay a 🎰 flag for the team (no automatic ✅, no automatic reject):
@@ -96,6 +112,7 @@ These stay a 🎰 flag for the team (no automatic ✅, no automatic reject):
 - the free-time answers ("I play casino games")
 - a history that couldn't be checked
 - any gambling on a photo they sent during sign-up and then left out, also a listed name
+- any gambling on a paper they sent after applying, also a listed name
 - betting apps in the apps screen recording
 - a money history with another person's name on it, or with only a generic word ("bet", "casino")
 - the income interview's betting total (it holds them above one fifth of proven income or on 8+ days in 30)
