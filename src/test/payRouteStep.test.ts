@@ -123,10 +123,63 @@ describe('the "How do you get paid?" card', () => {
       expect(field('pay-route-amount').value).toBe('');
       await type('pay-route-amount', '9999999');
       expect(field('pay-route-amount').value).toBe('2,000,000');
-      for (const t of ['Continue', 'My employer']) await tap(t);
+      for (const t of ['Continue', 'Yes, that’s right', 'My employer']) await tap(t);
       await type('pay-route-name', 'Sample Trading');
       await tap('My family');
       expect(field('pay-route-name').value).toBe('');
+   });
+
+   const toTwice = async () => {
+      for (const t of ['Bank', 'BPI', 'Continue', 'Twice a month', '5', '20']) await tap(t);
+      await type('pay-route-amount', '20000');
+      await tap('Continue');
+   };
+   const onScreen = () => box.querySelector('[data-testid="pay-route-step"]')!.getAttribute('data-step');
+
+   it('paid twice a month: asks it back as a month; "No" asks the amount again, and what is saved is the new one', async () => {
+      await toTwice();
+      expect(box.textContent).toContain('₱20,000 each time = ₱40,000 a month. Right?');
+      expect(fake.saved).toEqual([]);
+      await tap('No, change it');
+      expect(onScreen()).toBe('1');
+      expect(field('pay-route-amount').value).toBe('');
+      expect(button('Continue').disabled).toBe(true);
+      expect(box.textContent).toContain('Just one payday, not the whole month.');
+      // The days stay: only the amount was wrong.
+      expect([...box.querySelectorAll('[aria-pressed="true"]')].map((b) => b.textContent)).toEqual(['5', '20']);
+      await type('pay-route-amount', '8000');
+      await tap('Continue');
+      expect(box.textContent).toContain('₱8,000 each time = ₱16,000 a month. Right?');
+      for (const t of ['Yes, that’s right', 'My employer']) await tap(t);
+      await type('pay-route-name', 'Sample Trading');
+      await tap('Continue');
+      expect(fake.saved).toEqual([{ where: 'bank', account: 'BPI', when: 'twice', days: [5, 20], amount: 8000, who: 'employer', from: 'Sample Trading' }]);
+   });
+
+   it('asks once per answer: not again after Back, but again for another amount or another "how often"', async () => {
+      await toTwice();
+      await tap('Yes, that’s right');
+      expect(onScreen()).toBe('2');
+      for (const t of ['Back', 'Continue']) await tap(t);
+      expect(onScreen()).toBe('2');
+      await tap('Back');
+      await type('pay-route-amount', '12000');
+      await tap('Continue');
+      expect(onScreen()).toBe('month');
+      for (const t of ['Yes, that’s right', 'Back', 'Every week']) await tap(t);
+      await type('pay-route-amount', '3000');
+      await tap('Continue');
+      expect(box.textContent).toContain('₱3,000 every week = about ₱13,000 a month. Right?');
+   });
+
+   it('once a month, or "it changes": the amount is the month already, so nothing is asked back', async () => {
+      await toAmount();
+      await tap('Continue');
+      expect(onScreen()).toBe('2');
+      for (const t of ['Back', 'It changes']) await tap(t);
+      await type('pay-route-amount', '18000');
+      await tap('Continue');
+      expect(onScreen()).toBe('2');
    });
 
    it('is never recorded', () => {

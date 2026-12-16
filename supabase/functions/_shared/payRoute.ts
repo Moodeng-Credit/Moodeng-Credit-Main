@@ -12,6 +12,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { computeMetrics, type Extracted, type ExtractedTransaction, notIncomeRows, PER_USD } from './incomeDocs.ts';
 import { bankOf, coversPayday, type HistoryDoc, refreshPayLanding } from './payLanding.ts';
 import { matchGambling } from './intakeInterviewSignals.ts';
+import { ownNameNote } from './payLanded.ts';
 import { num, type PayRoute, type PayRouteCheck, payRouteFrom, where } from './payRouteLine.ts';
 import { isCashIn, senderOf } from './scanFacts.ts';
 
@@ -127,6 +128,37 @@ export const senderMatches = (said: string | null, t: Pick<ExtractedTransaction,
    return false;
 };
 
+/** Words a bank prints around a name on a transfer, and the small words of names. */
+const TRANSFER_WORDS = new Set(
+   'fund funds credit credited incoming inward deposit payment receive remittance bancnet interbank wallet on at by de del dela la las los jr sr ii iii iv mr mrs ms'.split(' ')
+);
+/** One letter more, less or other ("Andrs", "Andres"): a reader's or a bank's slip. */
+const oneLetterOff = (a: string, b: string): boolean => {
+   if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 1) return false;
+   let i = 0;
+   while (i < a.length && a[i] === b[i]) i++;
+   let j = 0;
+   while (j < Math.min(a.length, b.length) - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++;
+   return Math.max(a.length, b.length) - i - j <= 1;
+};
+/**
+ * Does this line name the borrower, and nobody else? Every name on it is one of theirs, down to an initial: a brother,
+ * a sister or a mother shares the middle and last name ("Jo Santos Reyes" is not Andres Santos Reyes). One slip of a
+ * letter is allowed beside three whole words. Never from hidden letters. Pure.
+ */
+const namesOnlyThem = (line: string, name: string | null | undefined): boolean => {
+   if (!name || /[a-z][*•●]|[*•●][a-z]/i.test(line)) return false;
+   const own = words(name).filter((w) => w.length > 1 && !TRANSFER_WORDS.has(w));
+   const printed = [...new Set(words(line))].filter((w) => /^[a-z]+$/.test(w) && !/^x+$/.test(w) && !LINE_WORDS.has(w) && !TRANSFER_WORDS.has(w) && !PAY_WORD.test(w) && !bankOf(w));
+   const whole = printed.filter((w) => own.includes(w)).length;
+   const rest = printed.filter((w) => !own.includes(w) && !(w.length === 1 && own.some((o) => o.startsWith(w))));
+   return whole >= 2 && (!rest.length || (rest.length === 1 && whole >= 3 && own.some((w) => oneLetterOff(w, rest[0]))));
+};
+const lineOf = (t: Pick<ExtractedTransaction, 'description' | 'source_text'>) => t.description?.trim() || t.source_text || '';
+/** Did the borrower send this money themselves? A payroll line prints the worker's name, so there it says nothing. Pure. */
+export const underOwnName = (t: Pick<ExtractedTransaction, 'description' | 'source_text'>, name: string | null | undefined): boolean =>
+   !PAY_WORD.test(textOf(t)) && namesOnlyThem(lineOf(t), name);
+
 type Row = { t: ExtractedTransaction; h: HistoryDoc; php: number | null; day: string };
 const phpOf = (amount: number, currency: string | null | undefined): number | null => {
    const rate = PER_USD[(currency ?? 'PHP').toUpperCase()];
@@ -174,9 +206,10 @@ type Judged = { x: Row; sender: boolean | null; amount: boolean | null; own: boo
 /**
  * Their answer against their own histories. answeredAt = when they answered the card: a history sent after it is the
  * answer to our ask. The pay is looked for first, and only then whether a history is long enough to say "not there":
- * someone who sent the history with their pay in it is never asked for it again. Pure.
+ * someone who sent the history with their pay in it is never asked for it again. idName = the name on their ID, for money
+ * they sent themselves; without it, the name on the history. Pure.
  */
-export const payRouteCheck = (r: PayRoute, histories: HistoryDoc[], today: string, answeredAt: string | null = null): PayRouteCheck => {
+export const payRouteCheck = (r: PayRoute, histories: HistoryDoc[], today: string, answeredAt: string | null = null, idName: string | null = null): PayRouteCheck => {
    if (r.where === 'cash') return { ...NONE, status: 'cash', detail: 'Paid in cash: there is no history to look in. Ask the employer.' };
    const from = addDays(today, -LOOK_BACK);
    const recent = histories.filter((h) => !h.period_end || h.period_end >= from);
@@ -239,9 +272,15 @@ export const payRouteCheck = (r: PayRoute, histories: HistoryDoc[], today: strin
 
    // "CASINO PLUS payout" is no pay.
    const payWord = (x: Row) => PAY_WORD.test(textOf(x.t)) && !matchGambling(textOf(x.t));
-   const senderOk = (x: Row) => senderMatches(r.from, x.t, r.who === 'family');
+   const nameOn = (x: Row) => idName || (x.h as Partial<Extracted>).holder_name;
+   const senderOk = (x: Row): boolean | null => {
+      const ok = senderMatches(r.from, x.t, r.who === 'family');
+      // "PAYROLL Andres Reyes" is paid to them, not by them.
+      return ok === false && payWord(x) && namesOnlyThem(lineOf(x.t), nameOn(x)) ? null : ok;
+   };
    const tolerance = r.when === 'once' ? 0.15 : 0.25;
-   const ownMoney = (x: Row) => isCashIn(x.t, [(x.h as Partial<Extracted>).holder_name ?? ''].filter(Boolean));
+   const fromSelf = (x: Row) => underOwnName(x.t, nameOn(x));
+   const ownMoney = (x: Row) => fromSelf(x) || isCashIn(x.t, [(x.h as Partial<Extracted>).holder_name ?? ''].filter(Boolean));
    const judge = (x: Row): Judged => {
       const sender = senderOk(x);
       const said = sender === true || payWord(x);
@@ -313,7 +352,16 @@ export const payRouteCheck = (r: PayRoute, histories: HistoryDoc[], today: strin
          const day = payday;
          if (!day) return enough ? { ...stopped(ask), payday: ask } : askAgain(ask, ask);
          const before = paydays.filter((d) => d < day).map((d) => pick(rows.filter((x) => near(x, d)))).find(Boolean) ?? null;
-         return notThere(day, theirs.find((h) => looked(h, day)), before ? ` Last seen ${dayMonth(before.x.day)}: ${printed(before.x)}.` : '');
+         // Not the pay they described, but money they moved in themselves around that day: often the pay, by way of another
+         // account. Said, never counted as the pay.
+         const own = rows
+            .filter((x) => theirs.includes(x.h) && near(x, day) && x.php != null && x.php >= r.amount * 0.2 && fromSelf(x))
+            .sort((a, b) => b.php! - a.php!)[0];
+         return notThere(
+            day,
+            theirs.find((h) => looked(h, day)),
+            `${before ? ` Last seen ${dayMonth(before.x.day)}: ${printed(before.x)}.` : ''}${own ? ` ${ownNameNote(printed(own), dayMonth(own.day))}.` : ''}`
+         );
       }
    } else {
       hit = pick(rows);
@@ -383,7 +431,8 @@ export const payRouteCheck = (r: PayRoute, histories: HistoryDoc[], today: strin
       amountOk !== false ? null
       : r.when === 'changes' ? `about ₱${num(monthly ?? 0)} a month came in, they said ₱${num(r.amount)}`
       : `${printedSeen}${foreign ? ` (about ₱${num(x.php ?? 0)})` : ''} came in, they said ₱${num(r.amount)}`,
-      own ? `${printed(x)} on ${dayMonth(x.day)} came in as “${(x.t.description || x.t.source_text || '').replace(/\s+/g, ' ').trim().slice(0, 40)}”, which can be their own money`
+      own && fromSelf(x) ? ownNameNote(printed(x), dayMonth(x.day))
+      : own ? `${printed(x)} on ${dayMonth(x.day)} came in as “${(x.t.description || x.t.source_text || '').replace(/\s+/g, ' ').trim().slice(0, 40)}”, which can be their own money`
       : sender === false ? `sent by “${seenBy}”, they said ${r.from}`
       : null
    ].filter((s): s is string => s !== null);
@@ -413,7 +462,10 @@ export const savePayRouteCheck = async (svc: Svc, userId: string, histories: His
       const user = data as { pay_route?: unknown; pay_route_at?: string | null } | null;
       const route = error ? null : payRouteFrom(user?.pay_route);
       if (!route) return null;
-      const check = payRouteCheck(route, histories, o.today, user?.pay_route_at ?? null);
+      // The name on their ID: what they send themselves is told apart by it. No answer = the name on the history.
+      const id = await svc.from('kyc_identities').select('full_name').eq('user_id', userId).eq('session_status', 'Approved').not('full_name', 'is', null).order('session_created_at', { ascending: false }).limit(1);
+      const idName = id.error ? null : ((id.data as Array<{ full_name: string | null }> | null)?.[0]?.full_name ?? null);
+      const check = payRouteCheck(route, histories, o.today, user?.pay_route_at ?? null, idName);
       if (!o.dry) {
          // As pay_landings: a run that started earlier never saves over one that started later.
          const row = { ...check, route_at: user?.pay_route_at ?? null, checked_at: o.checkedAt };
