@@ -1,8 +1,8 @@
 import { type HouseholdBudget, householdMoney, householdText, NEEDS_PER_PERSON_PHP } from '@/app/admin/scorecard/householdBudget';
 
 // Opened under the evidence card's "Money left each month" row: the sum itself, one line for each amount, with where
-// that amount comes from (a payslip, their history, a bill photo, or only their word). Then who lives on the money, and the two
-// questions the sums raise for a person to ask. Drawn from householdBudget.ts; display only.
+// that amount comes from (a payslip, their history, a bill
+// photo, or only their word). Then who lives on the money, and the two questions the sums raise for a person to ask. Drawn from householdBudget.ts; display only.
 
 const LOAN_NAME = { sss: 'SSS', pagibig: 'Pag-IBIG', company: 'company', coop: 'co-op' } as const;
 const LEFT_TEXT = {
@@ -28,7 +28,7 @@ function linesOf(h: HouseholdBudget): Line[] {
    });
    // The photo's amount counts only where it is more than they typed; then both are said.
    const billsFrom = h.billsUsed.photo
-      ? `${h.billsUsed.photo} bill photo, ${billsPhp == null ? 'the rest not asked yet' : `they say ${householdMoney(billsPhp)}`}`
+      ? `${h.billsUsed.photo} bill photo${billsPhp == null ? ', the rest not asked yet' : `, they say ${householdMoney(billsPhp)}`}`
       : undefined;
    const lines: Line[] = [
       { key: 'pay', label: 'Pay after deductions', php: h.payMonth, from: PAY_FROM[h.payFrom ?? 'said'] },

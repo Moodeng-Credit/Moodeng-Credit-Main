@@ -84,6 +84,7 @@ const view = (x: Setup = {}) => {
       income: pic,
       goes: null,
       household: buildHouseholdBudget({ user, income: pic, goes: null, bills: x.bills }),
+      billPhotos: x.bills ?? [],
       last5: []
    } as unknown as Scorecard;
    const v = buildEvidenceCard(card, x.papers === undefined && x.answers === undefined ? null : list(x.papers, x.answers), user, x.landed);
@@ -259,6 +260,22 @@ describe('rent and bills', () => {
          state: 'covered',
          more: 'Electricity bill (Sample Electric): ₱2,450, due 22 Dec'
       });
+   });
+   it('a missing paper is never hidden by the two figures that do not agree', () => {
+      const r = view({ user: person({ none: false, amount: 1000 }), papers: [paper('bill', 'missing')], bills: [photo()] }).row('bills');
+      expect(r).toMatchObject({ state: 'missing', word: 'Missing' });
+      expect(r.fact).toContain('the bill is not on file');
+      expect(r.fact).toContain('the electricity bill alone is more');
+   });
+   it('the amount shows with no pay and no family on file, and while a new send waits', () => {
+      const more = 'Electricity bill (Sample Electric): ₱2,450, due 22 Dec';
+      expect(view({ user: {}, papers: [paper('bill', 'ok')], bills: [photo()] }).row('bills').more).toBe(more);
+      expect(view({ user: {}, papers: [paper('bill', 'unknown', 'Sent, waiting')], bills: [photo()] }).row('bills')).toMatchObject({
+         state: 'waiting'
+      });
+      expect(
+         JSON.stringify(view({ user: {}, papers: [paper('bill', 'unknown', 'Sent, waiting')], bills: [photo()] }).row('bills'))
+      ).toContain('₱2,450');
    });
    it('a bill that cannot count is still shown, and changes no state', () => {
       const r = view({ user: person({ none: false, amount: 100 }), bills: [photo({ kind: 'other', biller: null, monthly: false })] }).row(

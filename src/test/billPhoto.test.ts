@@ -26,23 +26,72 @@ const sum = (typed: number | 'none' | null, over: Record<string, unknown> = {}) 
    });
 
 describe('billKindOf', () => {
-   it('goes by the company on the bill', () => {
-      for (const b of [
+   const kinds = (names: string[]) => names.map((n) => [n, billKindOf(n)]);
+   const all = (names: string[], kind: string) => names.map((n) => [n, kind]);
+   it('knows the companies by their own names', () => {
+      const power = [
          'Meralco',
+         'Manila Electric Company',
          'Visayan Electric',
          'MISAMIS ORIENTAL ELECTRIC COOPERATIVE',
          'MORESCO II',
-         'CEBECO',
+         'CEBECO I',
+         'BATELEC II',
+         'PELCO III',
          'Davao Light and Power Co.',
-         'MORE Power'
-      ])
-         expect([b, billKindOf(b)]).toEqual([b, 'electricity']);
-      for (const b of ['Maynilad Water Services', 'Manila Water', 'PrimeWater', 'Metro Cebu Water District'])
-         expect([b, billKindOf(b)]).toEqual([b, 'water']);
-      for (const b of ['Converge ICT Solutions Inc.', 'PLDT Home', 'Globe Telecom', 'Smart Communications', 'Sky Cable'])
-         expect([b, billKindOf(b)]).toEqual([b, 'internet']);
-      for (const b of ['St. Sample School', 'Sample Lending Corp', 'Smartmatic Rentals', '', null])
-         expect([b, billKindOf(b)]).toEqual([b, 'other']);
+         'MORE Power',
+         'VECO',
+         'CEPALCO',
+         'Bohol Light Company',
+         'Angeles Electric Corporation'
+      ];
+      expect(kinds(power)).toEqual(all(power, 'electricity'));
+      const water = [
+         'Maynilad Water Services',
+         'Manila Water',
+         'PrimeWater',
+         'Prime Water Infrastructure',
+         'Metro Cebu Water District',
+         'Balibago Waterworks System'
+      ];
+      expect(kinds(water)).toEqual(all(water, 'water'));
+      const net = [
+         'Converge ICT Solutions Inc.',
+         'PLDT Home',
+         'Globe Telecom',
+         'Globe',
+         'Smart Communications',
+         'Sky Cable',
+         'Cignal TV',
+         'DITO Telecommunity'
+      ];
+      expect(kinds(net)).toEqual(all(net, 'internet'));
+   });
+   it('a name that only sounds like one is never a utility, so it is never added up', () => {
+      const not = [
+         'Divine Light Academy',
+         'Pacheco Apartment',
+         'San Francesco School',
+         'Light Residences',
+         'Power Mac Center',
+         'Meralco Employees Savings and Loan Association',
+         'Waterfront Cebu City Hotel',
+         'Living Water Christian School',
+         'Smart Start Learning Center',
+         'Globe Life Insurance',
+         'Smart Padala',
+         'Aqua Water Refilling Station',
+         'Sample Lending Corp',
+         'Power Fitness Gym',
+         'Francisco Residence',
+         'Jericho Dental',
+         'Electric Fan Center',
+         'Delco Auto',
+         'Puregold Mart',
+         'Eco Homes'
+      ];
+      expect(kinds(not)).toEqual(all(not, 'other'));
+      expect([billKindOf(''), billKindOf(null)]).toEqual(['other', 'other']);
    });
 });
 
@@ -67,7 +116,7 @@ describe('the sum', () => {
       expect(sum(null)).toMatchObject({
          billsUsed: { php: 1800 },
          billOver: false,
-         notAsked: 'bills',
+         notAsked: 'the other bills',
          leftAfterBills: null,
          leftAfterNeeds: 15000 - 3000 - 3000 - 1800
       });
@@ -97,16 +146,26 @@ describe('the sum', () => {
    });
    it('without a photo the sum is what it was', () => {
       const h = buildHouseholdBudget({ user: said({ none: false, amount: 1000 }), income: null, goes: null });
-      expect(h).toMatchObject({ bills: [], leftAfterBills: 11000, leftAfterNeeds: 8000 });
+      expect(h).toMatchObject({ billsUsed: { php: 1000, photo: null }, billOver: false, leftAfterBills: 11000, leftAfterNeeds: 8000 });
    });
 });
 
 describe('billPhotosOf', () => {
    it('a medical paper is shown and never counted', () => {
-      const p = billPhotosOf([{ ...bill({ biller: 'Manila Water Hospital', amount_due: 9000 }), key: 'need:loan_paper' }], null, NOW);
+      const p = billPhotosOf(
+         [{ ...bill({ kind: 'hospital', biller: 'Sample Hospital', amount_due: 9000 }), key: 'need:loan_paper' }],
+         null,
+         NOW
+      );
       expect(p).toHaveLength(1);
       expect(p[0]).toMatchObject({ kind: 'medical', monthly: false, amountPhp: 9000 });
       expect(billMonthOf(p)).toEqual({ utilityPhp: null, utility: null, internetPhp: null });
+   });
+   it('a utility bill sent for a medical loan goes by its company, and is still never counted', () => {
+      const row = (kind: string, biller: string) => billPhotosOf([{ ...bill({ kind, biller }), key: 'need:loan_paper' }], null, NOW)[0];
+      expect(row('other', 'Meralco')).toMatchObject({ kind: 'electricity', monthly: false });
+      expect(row('other', 'Sample Shop')).toMatchObject({ kind: 'other', monthly: false });
+      expect(row('hospital', 'Sample Hospital')).toMatchObject({ kind: 'medical', monthly: false });
    });
    it('the sign-up bill shows only when no other bill is there, and is never counted', () => {
       const reads = { bill: { readable: true, amount_due: 900, due_date: '2026-11-20', months_late: 0 } };

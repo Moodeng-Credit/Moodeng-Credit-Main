@@ -38,15 +38,22 @@ const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null);
 const day = (v: unknown): string | null => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
 
+// The loan form's "bill" can be for school, rent or a loan too, so a name counts only when it is a utility's own name.
+// Not sure = 'other': shown, never added up.
+const NOT_A_UTILITY =
+   /school|academ|colleg|universit|learning|montessori|christian|church|apartment|apts?\b|residen|rental|condo|dorm|boarding|hotel|resort|\binn\b|hospital|clinic|medical|pharma|insurance|assurance|savings|loan|lending|credit|financ|\bbank|padala|remit|pawn|\bmart\b|[a-rt-z]mart\b|store|\bshop|mall\b|mac center|appliance|hardware|electronics|suppl(?:y|ies) store|refilling|station|fitness|gym\b|travel|\blife\b|trading|\bauto\b|cent(?:er|re)\b/i;
 const INTERNET =
-   /\b(converge|pldt|globe|smart|dito|sky\s?(cable|broadband|fiber)|cignal|internet|broadband|fib(er|re)|telecom\w*|tele(phone|com)|cable(vision)?|wi-?fi)\b/i;
-const WATER = /\b(water\w*|\w+water|maynilad|tubig)\b/i;
-// Electric cooperatives go by short names: MORESCO, CASURECO, BATELEC, ILECO, VECO, SOCOTECO.
-const ELECTRICITY = /\b(electric\w*|meralco|power|energy|light|kuryente|[a-z]+(?:eco|esco|elco|elec))\b/i;
+   /\b(converge|pldt|cignal|dito tele\w*|globe (?:telecom\w*|at home|postpaid|broadband|g?fib\w*|home)|smart (?:communications?|postpaid|bro|telecom\w*)|sky ?(?:cable|broadband|fib(?:er|re)|internet)|telecom\w*|telephone|broadband|internet|cable ?(?:tv|vision|television))\b|^\s*(?:globe|smart|dito|sky|gomo)\s*$/i;
+const WATER =
+   /\b(maynilad|mcwd|manila water|prime ?water|(?:laguna|clark|subic|boracay|cebu|davao|iloilo) ?water|water ?works|water (?:district|services?|utilit\w+|system|concession\w*|company|corp\w*|co))\b/i;
+// Electric cooperatives print a short name. Most end in -elco (PELCO, ISELCO, CAGELCO); the rest are listed.
+const ELECTRICITY =
+   /\b(electric|electricity|meralco|enerzone|decorp|[a-z]+elco|batelec|moelci|inec|(?:light|electric) (?:and|&) power|power (?:and|&) light|(?:davao|cotabato|bohol) light|cepalco|sfelapco|lueco|more power|veco|moresco|cebeco|casureco|canoreco|soreco|aleco|ileco|ceneco|noceco|noneco|negreco|vresco|noreco|boheco|bileco|leyeco|soleco|ormeco|omeco|paleco|fleco|iseco|anteco|neeco|presco|beneco|abreco|mopreco|socoteco|dasureco|daneco|doreco|aneco|surneco|surseco|fibeco|buseco|laneco|zaneco|zamsureco)\b/i;
 
 /** Which bill it is, from the company printed on it. Pure. */
 export function billKindOf(biller: string | null | undefined): BillKind {
    const b = biller ?? '';
+   if (NOT_A_UTILITY.test(b)) return 'other';
    if (INTERNET.test(b)) return 'internet';
    if (WATER.test(b)) return 'water';
    if (ELECTRICITY.test(b)) return 'electricity';
@@ -91,7 +98,11 @@ export function billPhotosOf(
    const bill = read('bills:bill');
    if (bill) out.push(photoOf(bill, billKindOf(str(bill.biller)), 'sent', now));
    const medical = read('need:loan_paper');
-   if (medical) out.push(photoOf(medical, 'medical', 'sent', now));
+   if (medical) {
+      // A utility bill can be sent for a medical loan as well (kind 'other'): then it goes by its company. Never added up.
+      const known = typeof medical.kind === 'string' && medical.kind !== 'other';
+      out.push({ ...photoOf(medical, known ? 'medical' : billKindOf(str(medical.biller)), 'sent', now), monthly: false });
+   }
    if (!out.length) {
       const v = obj(obj(intakeReads)?.bill);
       if (v?.readable === true && (num(v.amount_due) != null || day(v.due_date))) out.push(photoOf(v, 'other', 'sign_up', now));

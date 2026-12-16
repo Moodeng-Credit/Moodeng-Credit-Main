@@ -46,10 +46,14 @@ const OUTCOME: Record<LoanOutcome, { box: string; word: string }> = {
    requested: { box: 'border border-dashed border-[#4a3a66]', word: 'requested' }
 };
 
-/** Their own words about a paper, on the day they wrote them. */
+/** Their own words about a paper, on the day they wrote them. Never in a recording of the team's screen either. */
 function TheirNote({ n, about }: { n: TeamPaperNote; about?: boolean }) {
    return (
-      <p className="mt-0.5 break-words text-[13px] leading-snug text-white" data-testid="evidence-note">
+      <p
+         className="ph-no-capture mt-0.5 break-words text-[13px] leading-snug text-white"
+         data-clarity-mask="true"
+         data-testid="evidence-note"
+      >
          <span className="text-[#a89bb8]">
             Their note{about ? ` on the ${noteAbout(n)}` : ''}
             {dayMonth(n.at) ? `, ${dayMonth(n.at)}` : ''}:

@@ -40,12 +40,16 @@ export async function fetchPaperNotes(): Promise<Partial<Record<PaperId, string>
 
 /** Save the note next to one paper ('' takes it back). For the team to read; it never makes a paper done. Never throws. */
 export async function savePaperNote(id: PaperId, note: string): Promise<boolean> {
-   try {
-      const { data, error } = await getSupabaseBrowserClient().rpc('save_paper_note' as never, { p_paper: id, p_note: note } as never);
-      return !error && Boolean(data && typeof data === 'object' && (data as { ok?: unknown }).ok === true);
-   } catch {
-      return false;
-   }
+   const once = async () => {
+      try {
+         const { data, error } = await getSupabaseBrowserClient().rpc('save_paper_note' as never, { p_paper: id, p_note: note } as never);
+         return !error && Boolean(data && typeof data === 'object' && (data as { ok?: unknown }).ok === true);
+      } catch {
+         return false;
+      }
+   };
+   // Once more for a dropped connection: a note saved on the way out has nobody left to try again.
+   return (await once()) || once();
 }
 
 export type PaperSendResult =

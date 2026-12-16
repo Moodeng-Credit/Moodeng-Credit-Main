@@ -275,7 +275,7 @@ export function billPhotoText(b: BillPhoto): string {
 
 function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistItem | null): EvidenceRow {
    const c = card.household?.costs ?? null;
-   const photos = (card.household?.bills ?? []).map(billPhotoText).join('. ') || undefined;
+   const photos = (card.billPhotos ?? []).map(billPhotoText).join('. ') || undefined;
    const said = join(
       [
          c?.rentPhp != null
@@ -296,16 +296,16 @@ function billsRow(card: Scorecard, paper: ChecklistItem | null, home: ChecklistI
    const notSeen = home?.check?.mark === 'not_seen' ? home.check.text : undefined;
    const more = join([photos, seen ?? notSeen], '. ') || undefined;
    // Two figures we hold: the bill in the photo, and what they typed for water and electricity together.
-   if (card.household?.billOver) {
-      const bill = `${card.household.billsUsed.photo} bill`;
-      return row('bills', LABEL.bills, 'ask', `${saidLine}, but ${c?.billsPhp ? `the ${bill} alone is more` : `they sent the ${bill}`}`, {
-         more
-      });
-   }
+   const bill = `${card.household?.billsUsed.photo} bill`;
+   const over = card.household?.billOver ? `${saidLine}, but ${c?.billsPhp ? `the ${bill} alone is more` : `they sent the ${bill}`}` : null;
+   // A paper this loan needs and does not have comes first; the two figures are still said next to it.
+   if (over && paper?.status !== 'missing') return row('bills', LABEL.bills, 'ask', over, { more });
    if (paper?.status === 'ok') return row('bills', LABEL.bills, 'covered', join(['The bill is on file', saidLine], '. '), { more });
    if (paper?.status === 'missing')
-      return row('bills', LABEL.bills, 'missing', join(['The loan is for a bill, and the bill is not on file', saidLine], '. '), { more });
-   if (paper?.status === 'unknown' && !said && /^Sent/.test(paper.text)) return unjudged('bills', LABEL.bills, paper);
+      return row('bills', LABEL.bills, 'missing', join(['The loan is for a bill, and the bill is not on file', over ?? saidLine], '. '), {
+         more
+      });
+   if (paper?.status === 'unknown' && !said && /^Sent/.test(paper.text)) return unjudged('bills', LABEL.bills, paper, photos);
    if (said && seen) return row('bills', LABEL.bills, 'partly', saidLine as string, { word: 'Seen paid', more });
    if (said) return row('bills', LABEL.bills, 'partly', saidLine as string, { word: photos ? WORD.partly : 'Said only', more });
    return row('bills', LABEL.bills, 'not_asked', 'What they pay for rent, water and electricity', { more });
