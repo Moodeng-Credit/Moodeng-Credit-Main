@@ -6,6 +6,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PaperQuestionBox } from '@/components/PaperQuestionBox';
+
 import {
    type MyPapers,
    paperFixLine,
@@ -113,7 +114,10 @@ describe('PaperQuestionBox', () => {
       expect(onAnswer).toHaveBeenCalledWith('p2', 'I don’t have this');
    });
    it('not saved: says so and keeps their words', async () => {
-      show([Q2 as never], vi.fn(async () => false));
+      show(
+         [Q2 as never],
+         vi.fn(async () => false)
+      );
       type('One client');
       await act(async () => button('Send answer').click());
       expect(el.querySelector('[role="alert"]')).not.toBeNull();

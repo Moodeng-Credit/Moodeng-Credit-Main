@@ -81,6 +81,7 @@ begin
   n := public.answer_my_paper_question(a, 'p1', 'No');
   perform pg_temp.check('still open ones stay open', (select jsonb_array_length(answers)::text from public.income_documents where id = a), '1');
   n := public.answer_my_paper_question(a, 'p2', 'I don’t have this');
+  perform pg_temp.check('the ones never shown are marked as not their words', (select count(*)::text from public.income_documents d, jsonb_array_elements(d.answers) x where d.id = a and x->>'a' like '[Not the borrower''s words%'), '2');
   perform pg_temp.check('the last answer closes the rest', n::text || ' ' || pg_temp.st() || ' ' || (select jsonb_array_length(answers)::text from public.income_documents where id = a), '0 done 4');
   update public.income_documents set answers = '[]', decision = 'approved', decided_by = 'auto ($1 step)' where id = a;
   perform pg_temp.check('approved by itself: still asked', pg_temp.st(), 'done ask p1,p2/2');
@@ -104,6 +105,45 @@ begin
   perform pg_temp.check('paper_states knows nothing of questions', (app_private.paper_states(pg_temp.u(), 'food')::text like '%ask%')::text, 'false');
   perform set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000002', false);
   perform pg_temp.check('not their paper', public.answer_my_paper_question(b, 'q1', 'x')::text, '-1');
+
+  -- a request that goes out anyway (an old screen): parked as before; with every question answered nothing is asked, a person looks
+  perform pg_temp.reset(); delete from public.loans;
+  a := pg_temp.sent('gcash_history', array[]::int[], p_paper => 'papers_history');
+  update public.income_documents set extracted = jsonb_build_object('period_start', (now())::date - 40, 'period_end', (now())::date) where id = a;
+  b := pg_temp.sent('freelance_earnings', array[16], pg_temp.qs('q1:file', 'q2:text'));
+  insert into public.loans (id, tracking_id, borrower_user_id, loan_amount, loan_status, repayment_status, created_at, reason)
+    values ('00000000-0000-0000-0000-000000000901', 'LOAN-901', pg_temp.u(), 60, 'Requested', 'Unpaid', now(), 'food');
+  perform pg_temp.check('too few payments, not answered: parked, the pay paper is asked', (select string_agg(l.on_hold_reason, ',') from public.loans l) || ' ' || (select p.status || ' ' || string_agg((i->>'id') || coalesce(':' || (i->>'waiting'), ''), ',') from public.proof_requests p, jsonb_array_elements(p.items) i group by p.id), 'awaiting_proof open papers_payslips');
+  perform pg_temp.reset(); delete from public.loans;
+  a := pg_temp.sent('gcash_history', array[]::int[], p_paper => 'papers_history');
+  update public.income_documents set extracted = jsonb_build_object('period_start', (now())::date - 40, 'period_end', (now())::date) where id = a;
+  b := pg_temp.sent('freelance_earnings', array[16], pg_temp.qs('q1:file', 'q2:text'));
+  n := public.answer_my_paper_question(b, 'q1', 'I started last month'); n := public.answer_my_paper_question(b, 'q2', 'One client');
+  insert into public.loans (id, tracking_id, borrower_user_id, loan_amount, loan_status, repayment_status, created_at, reason)
+    values ('00000000-0000-0000-0000-000000000902', 'LOAN-902', pg_temp.u(), 60, 'Requested', 'Unpaid', now(), 'food');
+  perform pg_temp.check('answered: waits for a person, nothing asked of them', (select string_agg(l.on_hold_reason, ',') from public.loans l) || ' ' || (select p.status || ' ' || string_agg((i->>'id') || coalesce(':' || (i->>'waiting'), ''), ',') from public.proof_requests p, jsonb_array_elements(p.items) i group by p.id), 'awaiting_proof submitted papers_payslips:true');
+  delete from public.loans;
+
+  -- 20261217170000: the questions wherever the paper came from
+  perform pg_temp.reset(); a := pg_temp.sent('gcash_history', array[3], pg_temp.qs('p4:file', 'q1:text'), p_paper => null, ago => '1 hour');
+  perform pg_temp.check('a paper from another form: every question', (select string_agg(q->>'id', ',') || ' paper=' || coalesce(r->>'paper', '-') || ' ' || (r->>'total')
+    from (select public.my_paper_questions() r) x, jsonb_array_elements(r->'open') q group by r), 'p4,q1 paper=- 2');
+  b := pg_temp.sent('payslip', array[]::int[], pg_temp.qs('p0:file', 'p1:text'));
+  perform pg_temp.check('the newest first; the loan form ones without its own rows', (select (r->>'doc' = b::text)::text || (r->'open'->0->>'id') || (r->>'total') || (r->>'paper') from (select public.my_paper_questions() r) x), 'truep11papers_payslips');
+  n := public.answer_my_paper_question(b, 'p1', 'No');
+  perform pg_temp.check('then the other one', (public.my_paper_questions()->>'doc' = a::text)::text, 'true');
+  update public.users set loan_access_status = 'rejected' where id = pg_temp.u();
+  perform pg_temp.check('turned down: asked nothing', public.my_paper_questions()::text, null);
+  update public.users set loan_access_status = null where id = pg_temp.u();
+  insert into public.loans (id, tracking_id, borrower_user_id, loan_amount, loan_status, repayment_status, created_at, reason)
+    values ('00000000-0000-0000-0000-000000000903', 'LOAN-903', pg_temp.u(), 60, 'Lent', 'Unpaid', now(), 'food');
+  perform pg_temp.check('a loan is out: asked nothing', public.my_paper_questions()::text, null);
+  delete from public.loans;
+  perform pg_temp.check('no loan out: asked again', (public.my_paper_questions() is not null)::text, 'true');
+  update public.income_documents set decision = 'approved', decided_by = '@team' where id = a;
+  perform pg_temp.check('a person decided: asked nothing', public.my_paper_questions()::text, null);
+  update public.income_documents set decision = null, created_at = now() - interval '15 days' where id = a;
+  perform pg_temp.check('two weeks old: asked nothing', public.my_paper_questions()::text, null);
 end $t$;
 select case when ok then 'ok   ' else 'FAIL ' end || name || case when ok then '' else ' | ' || detail end from results;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;

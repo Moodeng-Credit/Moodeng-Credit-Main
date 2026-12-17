@@ -69,6 +69,11 @@ select pg_temp.check('the check was started', (select count(*) from net.calls wh
 
 update public.income_documents set status = 'done', verdict = 'looks_good', doc_type = 'payslip';
 select pg_temp.check('read: got', public.get_send_link(:'ta')->'last'->>'stage' = 'got');
+update public.income_documents set questions = '[{"id":"q1","en":"a"},{"id":"q2","en":"b"}]', answers = '[{"id":"q1"}]';
+select pg_temp.check('one question still open: the number, not the words', public.get_send_link(:'ta')->'last'->>'questions' = '1' and public.get_send_link(:'ta')::text not like '%"en"%');
+update public.income_documents set decision = 'approved', decided_by = '@team';
+select pg_temp.check('a person decided: no question', public.get_send_link(:'ta')->'last'->>'questions' = '0');
+update public.income_documents set decision = null, decided_by = null, questions = null, answers = '[]';
 update public.income_documents set status = 'failed', verdict = 'resend', resend_reason = 'not_financial';
 select pg_temp.check('not a paper: unclear', public.get_send_link(:'ta')->'last'->>'stage' = 'unclear');
 update public.income_documents set resend_reason = 'password_protected';

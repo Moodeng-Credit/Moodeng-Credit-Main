@@ -75,7 +75,7 @@ const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
          {
             ...HISTORY,
             state: 'done',
-            ask: { doc: 'made-up', total: 1, open: [{ id: 'q1', q: 'Who sent you the ₱5,000 on Nov 14?', kind: 'text' }] }
+            ask: { doc: 'made-up', total: 1, open: [{ id: 'q1', q: 'Can you add a paper that shows your monthly salary?', kind: 'file' }] }
          },
          { ...PAYSLIPS, state: 'done' }
       ]

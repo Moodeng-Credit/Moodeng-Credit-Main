@@ -10,6 +10,7 @@ import { useCardsV2Enabled } from '@/components/cards2/flag';
 import ContactLinesCard from '@/components/ContactLinesCard';
 import GuidedTourPreview from '@/components/GuidedTourPreview';
 import InfoNeededCard from '@/components/InfoNeeded';
+import PaperQuestionsCard from '@/components/PaperQuestionsCard';
 import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherAccountCashout';
 import VerifyYourselfModal from '@/components/verification/VerifyYourselfModal';
 
@@ -423,6 +424,8 @@ export default function DashboardV2() {
                   {isReal ? <WrongNetworkCard language={language} /> : null}
                   {/* Papers or a PDF password we still wait for, each with its own button (renders nothing otherwise). */}
                   {isReal && userId ? <InfoNeededCard language={language} /> : null}
+                  {/* What our AI asks about a paper they sent, whatever form it came from (renders nothing otherwise). */}
+                  {isReal && userId ? <PaperQuestionsCard key={userId} language={language} /> : null}
                   {/* Nothing to cash out here, but money waits on the same person's other account (null when off). */}
                   {otherCashout ? <OtherAccountCashout info={otherCashout} lang={language} where="dashboard" className="mx-5" /> : null}
                   {/* A Limit Spin they haven't watched yet, one still waiting to open, or a raise waiting to be claimed. */}
