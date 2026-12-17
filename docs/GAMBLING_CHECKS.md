@@ -170,6 +170,14 @@ are not a reason to reject.
 
 - PINDUODUO: a shopping app, not gambling. Taken off on 2026-12-13.
 
+## Testing the check
+
+`kyc-cross-check {"gambling_bench": true, "ids": ["<id>"]}` runs today's check again on past applicants whose answer
+the team knows (`telegram_bot_settings.gambling_benchmark`). It writes nothing. One id per call.
+
+Add `"reader": "deepseek_ocr"` or `"deepseek_ocr_layout"` to read the photos with DeepSeek's text reader instead of
+Gemini (`_shared/gamblingBenchText.ts`). Test only: it finds listed names, never a site that is not on the list.
+
 ## Adding a name
 
 1. Add it to `gambling_merchants` in `telegram_bot_settings` (live at once).

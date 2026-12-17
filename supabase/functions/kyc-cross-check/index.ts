@@ -12,6 +12,7 @@ import { gapsForPreScreening } from '../_shared/proofGaps.ts';
 import { readPrescreenPayslips } from '../_shared/prescreenPayslip.ts';
 import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
 import { gamblingBench } from '../_shared/statementGambling.ts';
+import { gamblingBenchText } from '../_shared/gamblingBenchText.ts';
 import { postDuplicateAccount } from '../_shared/duplicateAccount.ts';
 import { linkedSweep } from '../_shared/linkedAccounts.ts';
 import { idOutsideMarket } from '../_shared/marketCountry.ts';
@@ -383,6 +384,8 @@ serve(async (req) => {
       force?: boolean;
       limit?: number;
       gambling_bench?: boolean;
+      /** With gambling_bench: read the photos with DeepSeek's text reader instead (gamblingBenchText.ts). Test only. */
+      reader?: string;
       statement_bench?: { bucket?: unknown; path?: unknown; max_pages?: unknown; timeout_ms?: unknown };
       ids?: string[];
    };
@@ -399,6 +402,7 @@ serve(async (req) => {
    if (body.gambling_bench === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       const ids = Array.isArray(body.ids) ? body.ids.filter((x) => typeof x === 'string' && UUID_RE.test(x)) : null;
+      if (typeof body.reader === 'string') return jsonResponse(await gamblingBenchText(svc, Deno.env.get('DEEPSEEK_API_KEY'), body.reader, ids));
       return jsonResponse(await gamblingBench(svc, ids));
    }
    if (body.prescreen_weekly === true) {
