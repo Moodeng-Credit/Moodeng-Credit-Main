@@ -3,6 +3,7 @@ import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'reac
 import { Check, Clock3, Loader2, Upload } from 'lucide-react';
 import posthog from 'posthog-js';
 
+import { PaperQuestionBox } from '@/components/PaperQuestionBox';
 import { SendInBrowser } from '@/components/SendInBrowser';
 
 import { NO_NOTE, type NoteState, usePaperNotes } from '@/hooks/usePaperNotes';
@@ -11,7 +12,7 @@ import { ACCEPT, sendIncomeDocPassword } from '@/app/documents/incomeDocUpload';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { SEND_ACCEPT } from '@/lib/evidence/cardSend';
-import { fetchMyPapers, sayPaidInCash, sendPaper } from '@/lib/papersApi';
+import { answerPaperQuestion, fetchMyPapers, sayPaidInCash, sendPaper } from '@/lib/papersApi';
 import {
    cardReplyCode,
    type MyPapers,
@@ -28,6 +29,7 @@ import {
    papersPollMs,
    papersStillReading,
    paperTakesNote,
+   paperTakesPlatformPay,
    paperText
 } from '@/lib/papersStep';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -38,6 +40,7 @@ import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/co
 // paper is done (or was sent and waits for the team). No skip; nothing typed counts. Logic: @/lib/papersStep.
 // Photos don't open in Facebook's browser: that row offers Chrome / Safari (their send page, made for that paper) or the
 // camera, and the list is looked at again by itself while they are away.
+// Our AI's questions about a paper they sent show under it, one at a time, and are answered before the request goes out.
 // Next to a paper they sent they can write a note for the team ("My pay was late this month"). It is optional, never
 // holds the request back and never makes a paper done; one still open when they leave is saved on the way
 // (usePaperNotes.ts).
@@ -109,7 +112,7 @@ export default function PapersStep({
       if (!aliveRef.current) return;
       // Turned off, or a pass, meanwhile: nothing left to ask here.
       if (next && !next.on) {
-         setPapers((prev) => ({ ...prev, papers: prev.papers.map((p) => ({ ...p, state: 'done' as const })) }));
+         setPapers((prev) => ({ ...prev, papers: prev.papers.map((p) => ({ ...p, state: 'done' as const, ask: undefined, checking: false })) }));
          return;
       }
       if (next) setPapers(next);
@@ -204,6 +207,24 @@ export default function PapersStep({
       if (aliveRef.current) setBusy((b) => ({ ...b, [paper.id]: false }));
    };
 
+   // Saved, then taken off the list at once: the next question (or the send button) shows before the server is asked again.
+   const answer = async (paper: Paper, questionId: string, said: string | File): Promise<boolean> => {
+      if (!paper.ask) return false;
+      const ok = preview || (await answerPaperQuestion(paper.ask.doc, questionId, said));
+      track('papers_step_answer', { paper: paper.id, photo: typeof said !== 'string', ok });
+      if (!ok || !aliveRef.current) return ok;
+      setPapers((prev) => ({
+         ...prev,
+         papers: prev.papers.map((p) => {
+            if (p.id !== paper.id || p.ask?.doc !== paper.ask?.doc || !p.ask) return p;
+            const open = p.ask.open.filter((q) => q.id !== questionId);
+            return { ...p, ask: open.length ? { ...p.ask, open } : undefined };
+         })
+      }));
+      void refresh();
+      return true;
+   };
+
    const canSend = papersCanSend(papers) && !Object.values(busy).some(Boolean);
 
    return (
@@ -227,6 +248,7 @@ export default function PapersStep({
                   onPick={(event) => void pick(paper, event)}
                   onAway={() => setAway(true)}
                   onPaidCash={() => void paidCash(paper)}
+                  onAnswer={(questionId, said) => answer(paper, questionId, said)}
                   words={written.words[paper.id] ?? NO_NOTE}
                   canNote={written.ready}
                   onWords={(draft) => written.type(paper.id, draft)}
@@ -282,6 +304,7 @@ function PaperRow({
    onPick,
    onAway,
    onPaidCash,
+   onAnswer,
    words,
    canNote,
    onWords,
@@ -299,6 +322,7 @@ function PaperRow({
    onPick: (event: ChangeEvent<HTMLInputElement>) => void;
    onAway: () => void;
    onPaidCash: () => void;
+   onAnswer: (questionId: string, answer: string | File) => Promise<boolean>;
    words: NoteState;
    /** The saved notes are in, so the box can be offered. */
    canNote: boolean;
@@ -312,7 +336,7 @@ function PaperRow({
    const accept = route.kind === 'card' ? SEND_ACCEPT[route.card] : ACCEPT;
    // A fresh bill / GScore reply says the exact fix before the server's list catches up.
    const fixCode: PaperCode | null = paper.state === 'not_enough' ? (note?.kind === 'fix' ? note.code : paper.code) : null;
-   const reading = busy || paper.state === 'reading';
+   const reading = busy || paper.state === 'reading' || paper.checking === true;
    // With the proof guard off a send we could not read holds the request back, so they can send it again.
    const heldBack = paper.state === 'waiting_team' && !park && paper.cash !== 'said';
    const canUpload = !done && !reading && (paper.state !== 'waiting_team' || heldBack);
@@ -344,7 +368,7 @@ function PaperRow({
                <p className="text-[16px] font-semibold leading-[21px] text-[#3b2f4a] dark:text-[#f5f0ff]">
                   {paperText(paper.label, language)}
                </p>
-               {done ? (
+               {done && !paper.checking ? (
                   <p className="text-[14px] font-semibold text-[#2f8a4a]">{copy.have}</p>
                ) : reading ? (
                   <p className="flex items-center gap-1.5 text-[14px] font-semibold text-[#6b55f7]">
@@ -371,6 +395,9 @@ function PaperRow({
                      {paperText(paper.hint, language)}
                   </p>
                )}
+               {!reading && paperTakesPlatformPay(paper) ? (
+                  <p className="mt-1 text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">{copy.platformPay}</p>
+               ) : null}
                {note?.kind === 'error' ? <p className="mt-1 text-[14px] font-semibold text-[#c0392b]">{note.text}</p> : null}
             </div>
          </div>
@@ -428,6 +455,7 @@ function PaperRow({
                {copy.paidCash}
             </button>
          ) : null}
+         {paper.ask && !reading ? <PaperQuestionBox ask={paper.ask} copy={copy} onAnswer={onAnswer} place="loan_papers_question" /> : null}
          {(canNote && paperTakesNote(paper)) || words.saved || words.draft !== null ? (
             <PaperNote language={language} onLeave={onKeepWords} onSave={onSaveWords} onType={onWords} paper={paper.id} words={words} />
          ) : null}

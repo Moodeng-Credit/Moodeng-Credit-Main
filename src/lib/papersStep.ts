@@ -11,8 +11,22 @@ export const PAPER_IDS: readonly PaperId[] = ['papers_history', 'papers_payslips
 export type PaperState = 'missing' | 'reading' | 'not_enough' | 'waiting_team' | 'done';
 const STATES: readonly PaperState[] = ['missing', 'reading', 'not_enough', 'waiting_team', 'done'];
 
-export type PaperCode = 'short_history' | 'old_history' | 'half_month' | 'unreadable' | 'wrong_paper' | 'locked_pdf' | 'no_money';
-const CODES: readonly PaperCode[] = ['short_history', 'old_history', 'half_month', 'unreadable', 'wrong_paper', 'locked_pdf', 'no_money'];
+export type PaperCode = 'short_history' | 'old_history' | 'half_month' | 'unreadable' | 'wrong_paper' | 'locked_pdf' | 'no_money' | 'short_earnings';
+const CODES: readonly PaperCode[] = [
+   'short_history',
+   'old_history',
+   'half_month',
+   'unreadable',
+   'wrong_paper',
+   'locked_pdf',
+   'no_money',
+   'short_earnings'
+];
+
+/** One question our AI has about what they sent: typed, a screenshot, or "can you add more?" (a new send, or typed). */
+export type PaperQuestion = { id: string; q: string; kind: 'text' | 'file' | 'photo' };
+/** The questions still open about the newest send for a paper. total = with the answered ones. */
+export type PaperAsk = { doc: string; total: number; open: PaperQuestion[] };
 
 export type Paper = {
    id: PaperId;
@@ -30,6 +44,10 @@ export type Paper = {
    from?: string | null;
    /** papers_pay_lands: offer = "I'm paid in cash" may be tapped (an older database never says so) · said = they said it. */
    cash?: 'offer' | 'said';
+   /** Questions to answer before the request can go out (migration 20261217160000). */
+   ask?: PaperAsk;
+   /** Already ticked, but something newer they sent for it is still being read (its questions come after). */
+   checking?: boolean;
 };
 
 /** off: the form is exactly as before (switch off, test account, Indonesia, a pass). park: the proof guard is on. */
@@ -64,6 +82,19 @@ const dayOf = (v: unknown): string | null => {
 /** "25 Nov" from 2026-11-25, as the server's hint says it (to_char FMDD Mon). Pure. */
 export const dayMonthOf = (day: string): string => `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
 
+/** The open questions of one paper, or null when there are none we can show. Pure. */
+export const parsePaperAsk = (raw: unknown): PaperAsk | null => {
+   const r = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+   if (!r || typeof r.doc !== 'string' || !r.doc || !Array.isArray(r.open)) return null;
+   const open = r.open.flatMap((item): PaperQuestion[] => {
+      const q = item && typeof item === 'object' ? (item as Record<string, unknown>) : {};
+      if (typeof q.id !== 'string' || !q.id || typeof q.q !== 'string' || !q.q.trim()) return [];
+      return [{ id: q.id, q: q.q.trim(), kind: q.kind === 'photo' || q.kind === 'file' ? q.kind : 'text' }];
+   });
+   if (!open.length) return null;
+   return { doc: r.doc, total: typeof r.total === 'number' && r.total >= open.length ? Math.round(r.total) : open.length, open };
+};
+
 /** The server's answer, or null when it can't be read (an error: the request goes out and the backstop checks it). Pure. */
 export function parseMyPapers(raw: unknown): MyPapers | null {
    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -81,6 +112,7 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
          : p.done === true
            ? 'done'
            : 'missing';
+      const ask = parsePaperAsk(p.ask);
       papers.push({
          id: p.id as PaperId,
          label: typeof p.label === 'string' ? p.label : '',
@@ -91,25 +123,31 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
          doc: typeof p.doc === 'string' && p.doc ? p.doc : null,
          ...(p.id === 'papers_bill' && p.kind === 'medical' ? { kind: 'medical' as const } : {}),
          ...(p.id === 'papers_pay_lands' ? { from: dayOf(p.from) } : {}),
-         ...(p.id === 'papers_pay_lands' && (p.cash === 'offer' || p.cash === 'said') ? { cash: p.cash } : {})
+         ...(p.id === 'papers_pay_lands' && (p.cash === 'offer' || p.cash === 'said') ? { cash: p.cash } : {}),
+         ...(ask ? { ask } : {}),
+         ...(p.checking === true ? { checking: true } : {})
       });
    }
    return { on: true, park: r.park === true, papers };
 }
 
-/** True when the form must stop on the papers step: the rule is on and some paper is not done. Pure. */
-export const papersStepNeeded = (p: MyPapers | null | undefined): boolean => Boolean(p && p.on && p.papers.some((x) => x.state !== 'done'));
+/** A question about it is open, or a newer send is still being read and may bring one. Pure. */
+const paperAsks = (x: Pick<Paper, 'ask' | 'checking'>): boolean => Boolean(x.ask?.open.length) || x.checking === true;
+
+/** True when the form must stop on the papers step: the rule is on and some paper is not done, or we have a question. Pure. */
+export const papersStepNeeded = (p: MyPapers | null | undefined): boolean =>
+   Boolean(p && p.on && p.papers.some((x) => x.state !== 'done' || paperAsks(x)));
 
 /**
  * May the request go out now? Every paper done; or every paper not done was SENT and our read failed or took
  * over 3 minutes (waiting_team) while the proof guard is on, so a person looks at it before it reaches the board.
  * With the guard off only "I'm paid in cash" goes (they have nothing to send); another waiting paper can be sent again.
  * Nothing typed counts: only the server's states. Unknown (null) = yes: the papers check itself failed, and the
- * trigger + proof guard handle it. Pure.
+ * trigger + proof guard handle it. Our AI's questions about a paper are answered first (George, 2026-12-17). Pure.
  */
 export function papersCanSend(p: MyPapers | null | undefined): boolean {
    if (!p || !p.on) return true;
-   return p.papers.every((x) => x.state === 'done' || (x.state === 'waiting_team' && (p.park || x.cash === 'said')));
+   return p.papers.every((x) => !paperAsks(x) && (x.state === 'done' || (x.state === 'waiting_team' && (p.park || x.cash === 'said'))));
 }
 
 /** "I'm paid in cash" shows on the "Where your pay arrives" row only, while it still needs something, and the database takes it. Pure. */
@@ -118,7 +156,7 @@ export const paperOffersCash = (p: Pick<Paper, 'id' | 'state' | 'cash'>): boolea
 
 /** Keep asking the server while something is being read (or its pay landing is being worked out). Pure. */
 export const papersStillReading = (p: MyPapers | null | undefined): boolean =>
-   Boolean(p && p.on && p.papers.some((x) => x.state === 'reading'));
+   Boolean(p && p.on && p.papers.some((x) => x.state === 'reading' || x.checking === true));
 
 /** Gentle polling: every 4 s for the first minute of reading, then every 10 s. Pure. */
 export const papersPollMs = (readingForMs: number): number => (readingForMs < 60_000 ? 4_000 : 10_000);
@@ -151,7 +189,15 @@ export const PAPERS_COPY = {
       saveNote: 'Save',
       noteLabel: 'A note for our team',
       noteExample: 'Example: My pay was late this month',
-      wrongPassword: (left: number) => (left > 0 ? `Wrong password. ${left} tries left.` : 'Wrong password. Send a new file.')
+      wrongPassword: (left: number) => (left > 0 ? `Wrong password. ${left} tries left.` : 'Wrong password. Send a new file.'),
+      platformPay: 'Paid on Deel or Upwork? Send 2–3 months of payments.',
+      questionOf: (n: number, total: number) => (total > 1 ? `Question ${n} of ${total}` : 'One question'),
+      answerLabel: 'Your answer',
+      answerHint: 'Type your answer',
+      answerHintFile: 'Can’t send it? Tell us why',
+      answerSend: 'Send answer',
+      addScreenshot: 'Add screenshot',
+      noScreenshot: 'I don’t have this'
    },
    // FIL: native check
    fil: {
@@ -179,7 +225,15 @@ export const PAPERS_COPY = {
       noteLabel: 'Note para sa team namin',
       noteExample: 'Halimbawa: Na-late ang sahod ko ngayong buwan',
       wrongPassword: (left: number) =>
-         left > 0 ? `Mali ang password. ${left} pa ang natitira.` : 'Mali ang password. Mag-send ng bagong file.'
+         left > 0 ? `Mali ang password. ${left} pa ang natitira.` : 'Mali ang password. Mag-send ng bagong file.',
+      platformPay: 'Deel o Upwork ang sahod mo? I-send ang 2–3 buwan ng payments.',
+      questionOf: (n: number, total: number) => (total > 1 ? `Tanong ${n} ng ${total}` : 'Isang tanong'),
+      answerLabel: 'Sagot mo',
+      answerHint: 'I-type ang sagot mo',
+      answerHintFile: 'Hindi ma-send? Sabihin kung bakit',
+      answerSend: 'I-send ang sagot',
+      addScreenshot: 'Mag-add ng screenshot',
+      noScreenshot: 'Wala ako nito'
    }
 } as const;
 
@@ -218,6 +272,15 @@ export const paperText = (text: string, lang: PapersLanguage): string => {
    return FIL_TEXT[text] ?? text;
 };
 
+/**
+ * People with a job are asked for payslips; one paid through Deel or Upwork has none, so the row says what to send
+ * instead, until the paper is in. Pure.
+ */
+export const paperTakesPlatformPay = (p: Pick<Paper, 'id' | 'label' | 'state' | 'code'>): boolean =>
+   p.id === 'papers_payslips' &&
+   p.label === 'Payslips for the whole month' &&
+   (p.state === 'missing' || (p.state === 'not_enough' && p.code === 'wrong_paper'));
+
 /** The ONE thing to fix, in plain words, for a paper that was read but is not enough. Pure. */
 export function paperFixLine(
    paper: Pick<Paper, 'id' | 'code' | 'days' | 'kind' | 'from'> & { label?: string },
@@ -254,6 +317,8 @@ export function paperFixLine(
          return fil ? 'Luma na ito. I-send ang huling 30 araw.' : 'This is too old. Send the last 30 days.';
       case 'half_month':
          return fil ? 'Kalahati lang ito. I-send din ang isa pang payslip.' : 'This is one half. Send the other payslip too.';
+      case 'short_earnings':
+         return fil ? 'Kailangan namin ng 2–3 buwan ng payments. I-send din ang mas luma.' : 'We need 2–3 months of payments. Send the older ones too.';
       case 'locked_pdf':
          return fil ? 'Naka-lock ang PDF. I-type ang password nito.' : 'This PDF is locked. Type its password.';
       case 'no_money':
