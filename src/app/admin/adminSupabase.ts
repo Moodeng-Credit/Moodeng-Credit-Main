@@ -3564,7 +3564,7 @@ export interface AdminLoanRequestDraft {
    user: { id: string; username: string | null; display_name: string | null } | null;
 }
 
-export async function listUnsentLoanRequestDrafts(days = 14): Promise<AdminLoanRequestDraft[]> {
+export async function listUnsentLoanRequestDrafts(days = 7): Promise<AdminLoanRequestDraft[]> {
    const supabase = getSupabaseBrowserClient();
    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
    const drafts = ((await requireOk(

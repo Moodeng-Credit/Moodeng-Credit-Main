@@ -28,7 +28,7 @@ const personLabel = (p: AdminLoanRequestDraft['user']) =>
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err));
 
 /**
- * Loan requests a borrower started on the request board but never sent, from the last 14 days:
+ * Loan requests a borrower started on the request board but never sent, from the last 7 days:
  * amount, repayment, due date, reason, the screen they stopped on and when (Bangkok time). Written
  * by the board a few seconds after each change; a sent loan drops off by itself.
  */
@@ -61,8 +61,8 @@ export default function UnsentLoanRequestsSection() {
                   Started, not sent <span className="text-base font-bold text-[#a89bb8]">({drafts.length})</span>
                </h2>
                <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                  Requests borrowers began in the last 14 days but haven&apos;t sent: what they typed and the screen they stopped on. Times
-                  are Bangkok. A request that gets sent drops off by itself.
+                  Requests borrowers worked on in the last 7 days but haven&apos;t sent: what they typed and the screen they stopped on.
+                  Times are Bangkok. A request that gets sent drops off by itself.
                </p>
             </div>
             <button
