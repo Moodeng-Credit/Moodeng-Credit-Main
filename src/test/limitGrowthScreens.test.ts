@@ -93,13 +93,11 @@ describe('§1 Repay card states', () => {
    it('1d full window', () => {
       expect(repay('full')).toEqual({ kind: 'chip', state: 'full', text: '🎁 Pay today: limit +$2 → $17' });
    });
-   it('1e month used: a quiet note with the reset day', () => {
-      expect(repay('used')).toEqual({
-         kind: 'note',
-         state: 'month_used',
-         text: 'Your limit grew $3 this month. It can grow again from Jan 5.',
-         link: null
-      });
+   it('1e month used: nothing about the limit or when it grows again, just let them pay', () => {
+      expect(repay('used')).toBeNull();
+      expect(repay('used', { locale: 'fil' })).toBeNull();
+      // The card still takes the old chip's place ("pay now: your limit grows" would be untrue).
+      expect(repayGrowthActive(previewRepayGrowth('used', LOAN), true, LOAN)).toBe(true);
    });
    it('1f at top: note and the income link', () => {
       const view = repay('top');
@@ -138,7 +136,7 @@ describe('§2.1 paid screen card', () => {
       expect(paid('spin')).toEqual({ kind: 'spin', headline: 'You earned a spin 🎡' });
    });
    it('month used, at top, late', () => {
-      expect(paid('used')).toEqual({ kind: 'month_used', headline: 'Your limit grew $3 this month', bar: true });
+      expect(paid('used')).toEqual({ kind: 'month_used', headline: 'Paid on time. Thank you! 🦛' });
       expect(paid('top')).toMatchObject({ kind: 'at_top', headline: "You're at your top limit, $25", link: { href: '/documents' } });
       expect(paid('late')?.kind).toBe('late');
    });
@@ -211,6 +209,10 @@ describe('§3 month bar', () => {
       expect(before?.line).toMatch(/for a sure \+\$5$/);
       expect(goalLine(goal, 'en', null)).toEqual(before);
       expect(goalLine(goal, 'en', OFF)).toEqual(before);
+      // The month is used up: no goal about the limit, for this loan or the next one.
+      expect(goalLine(goal, 'en', previewMonthGrowth('3', LOAN))).toBeNull();
+      expect(goalLine({ kind: 'next', amount: 1 }, 'en', previewMonthGrowth('3'))).toBeNull();
+      expect(goalLine({ kind: 'next', amount: 1 }, 'en', previewMonthGrowth('1'))).not.toBeNull();
       const on = goalLine(goal, 'en', previewMonthGrowth('1', LOAN));
       expect(on?.line).toMatch(/^Repay from .+ for \+\$2$/);
       expect(on?.line).not.toMatch(/sure/);
@@ -260,15 +262,22 @@ describe('off = exactly as today (rendered)', () => {
       expect(html).toContain('$16');
       expect(html).toContain('Now: +$1');
    });
-   it('NextLoanCard, month used up while a raise waits: the plain line stands in for the hidden bar', () => {
+   it('NextLoanCard, month used up, a loan out: what to pay and by when, nothing about the limit', () => {
       const month = previewMonthGrowth('3', LOAN)!;
-      const ladder = { ...LADDER, budgetLeft: 0 };
-      // A loan on their rule since the switch.
+      const full = { ...month, openLoan: { ...month.openLoan!, phase: 'full' } as NonNullable<LimitGrowth['openLoan']> };
       const onRule = { fundedAt: new Date(NOW - 2 * DAY).toISOString() };
-      expect(card(month, ladder, onRule)).not.toContain('next-loan-used-up');
-      const html = card(hideWaitingRaise(month, true), ladder, onRule);
-      expect(html).toContain('next-loan-used-up');
-      expect(html).not.toMatch(/of \$3|\$18/);
+      // A loan from before the switch (the old +$10 rule), one on their rule since, a raise waiting.
+      for (const html of [
+         card(month),
+         card(full),
+         card(month, { ...LADDER, budgetLeft: 0 }, onRule),
+         card(hideWaitingRaise(month, true), { ...LADDER, budgetLeft: 0 }, onRule),
+         card(null, { ...LADDER, budgetLeft: 0 }, onRule)
+      ]) {
+         expect(html).toContain('Pay by');
+         expect(html).toContain('next-loan-dates');
+         expect(html).not.toMatch(/next loan<|Stays the same|limit|this month|again|best days|Best days|next-loan-chip|next-loan-advice|\$1[58]</);
+      }
    });
    it('NextLoanCard: the "Now / From" strip only in the early days with more to come (never +$0, never in grace/late)', () => {
       expect(card(previewMonthGrowth('1', LOAN))).toContain('Now: +$1');

@@ -311,17 +311,11 @@ describe('the "Repaid early" card', () => {
 
 // The +$1 per on-time repayment (migration 20261206190000, spec §5): the Messenger words. Made-up names only.
 describe('+$1 rule: Messenger texts', () => {
-   it("a repayment that earned nothing because the month is used: the owner's words, EN and FIL", () => {
-      expect(monthUsedText('en', { budget: 5, resets: 'Jan 5' })).toBe(
-         'Paid ✅ Thank you! Your limit already grew $5 this month. It can grow again from Jan 5. Until then, play for Pandesal: https://moodeng.app/play'
-      );
-      expect(monthUsedText('fil', { budget: 5, resets: 'Jan 5' })).toBe(
-         'Bayad na ✅ Salamat! Lumaki na ng $5 ang limit mo ngayong buwan. Puwede ulit itong lumaki mula Jan 5. Habang naghihintay, maglaro para sa Pandesal: https://moodeng.app/play'
-      );
+   it('the month is used up: a plain thank you, nothing about the limit, EN and FIL', () => {
+      expect(monthUsedText('en')).toBe("Paid on time ✅ Thank you! 🦛 Play today's games for Pandesal: https://moodeng.app/play");
+      expect(monthUsedText('fil')).toBe('Bayad na, on time ✅ Salamat! 🦛 Maglaro ngayon para sa Pandesal: https://moodeng.app/play');
       for (const lang of ['en', 'fil'] as const) {
-         expect(monthUsedText(lang, { budget: 3, resets: 'Dec 21' })).not.toMatch(
-            /wallet|tier|score|bet|gambl|notch|budget|claim|naghihintay ang/i
-         );
+         expect(monthUsedText(lang)).not.toMatch(/limit|raise|grow|month|buwan|\$|wallet|tier|score|bet|gambl|notch|budget|claim/i);
       }
    });
    it('a claim for the +$1 for repaying (source repay): thank you, no amount, EN and FIL', () => {

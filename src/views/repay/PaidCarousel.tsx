@@ -105,11 +105,14 @@ export const paidCarouselSlides = ({
 export function usePaidCarousel({
    growth,
    enabled,
+   monthUsed = false,
    preview,
    locale
 }: {
    growth: LimitGrowth | null;
    enabled: boolean;
+   /** This month's growth is used up: no "1 more on time: an extra limit increase" next to the thank you. */
+   monthUsed?: boolean;
    /** Sample screens: today's spin kind (no reads). Undefined = read public.today_state. */
    preview?: { spin: EarlySpinKind };
    locale?: string;
@@ -117,7 +120,7 @@ export function usePaidCarousel({
    const today = useTodayState(enabled && !preview && Boolean(growth));
    const streakVisible = useRepayStreakCelebrationVisible({ isPreview: !enabled || Boolean(preview), enabled: Boolean(growth) });
    const hideAmount = useRaiseAmountHidden();
-   const limitStreak = getLimitStreakView(growth, locale, hideAmount);
+   const limitStreak = monthUsed ? null : getLimitStreakView(growth, locale, hideAmount);
    const spin = growth ? paidSpinKind(preview ? preview.spin : earlySpinKind(today), growth.left) : null;
    const slides = growth ? paidCarouselSlides({ limitStreak: Boolean(limitStreak), pandesalStreak: streakVisible, spin }) : [];
    return { slides, limitStreak, spin };
