@@ -16,15 +16,15 @@ const TEAM_QUIET_MS = 2 * 60 * 60 * 1000;
 /** Where they answer: their own send link when we only need files, else Moodeng's home screen (PaperQuestionsCard). Pure. */
 export const answerUrl = (token: string | null | undefined): string => (token && /^[0-9a-f]{24}$/.test(token) ? `${SITE}/send/${token}` : `${SITE}/dashboard`);
 
-/** The message. Pure. */
-export const nudgeText = (question: string, count: number, lang: Lang, url: string): string => {
+/** The message. `files`: we only need files; else there is a question to answer in words. Pure. */
+export const nudgeText = (question: string, count: number, lang: Lang, url: string, files = true): string => {
    const more = count > 1;
    return {
-      en: `Thank you for your papers 🙏 ${more ? `We need ${count} more things. First:` : 'We need one more thing:'}\n\n${question}\n\nPlease send it here, not in this chat 👉 ${url}`,
+      en: `Thank you for your papers 🙏 ${more ? `We have ${count} more things to ask. First:` : 'One more thing:'}\n\n${question}\n\nPlease ${files ? 'send it' : 'answer'} here, not in this chat 👉 ${url}`,
       // FIL: native check
-      fil: `Salamat sa papers mo 🙏 ${more ? `May ${count} pa kaming kailangan. Una:` : 'May isa pa kaming kailangan:'}\n\n${question}\n\nDito mo i-send, hindi sa chat 👉 ${url}`,
+      fil: `Salamat sa papers mo 🙏 ${more ? `May ${count} pa kaming kailangan. Una:` : 'May isa pa kaming kailangan:'}\n\n${question}\n\nDito mo ${files ? 'i-send' : 'sagutin'}, hindi sa chat 👉 ${url}`,
       // ID: native check
-      id: `Terima kasih atas dokumenmu 🙏 ${more ? `Kami perlu ${count} hal lagi. Pertama:` : 'Kami perlu satu hal lagi:'}\n\n${question}\n\nKirim di sini, bukan di chat 👉 ${url}`
+      id: `Terima kasih atas dokumenmu 🙏 ${more ? `Kami perlu ${count} hal lagi. Pertama:` : 'Kami perlu satu hal lagi:'}\n\n${question}\n\n${files ? 'Kirim' : 'Jawab'} di sini, bukan di chat 👉 ${url}`
    }[lang];
 };
 
@@ -43,7 +43,7 @@ export const tellAboutQuestions = async (svc: Svc, opts: { dry?: boolean } = {},
          const would = [];
          for (const i of items) {
             const url = i.files_only ? `${SITE}/send/…` : answerUrl(null);
-            would.push({ user: i.user_id, doc: i.doc, messenger_takes_it: await out.takes(i.psid), text: nudgeText(i.question, i.count, langOf(i.locale, i.market), url) });
+            would.push({ user: i.user_id, doc: i.doc, messenger_takes_it: await out.takes(i.psid), text: nudgeText(i.question, i.count, langOf(i.locale, i.market), url, i.files_only === true) });
          }
          return { on: on === true, would };
       }
@@ -53,7 +53,7 @@ export const tellAboutQuestions = async (svc: Svc, opts: { dry?: boolean } = {},
          // The try is saved first, so two runs never send it together. "Told" only when Messenger took it.
          const { data: mine } = await svc.from('income_documents').update({ questions_tried_at: new Date().toISOString() }).eq('id', i.doc).is('questions_told_at', null).select('id').maybeSingle();
          if (!mine) continue;
-         const res = await out.send(i.psid, { text: nudgeText(i.question, i.count, langOf(i.locale, i.market), answerUrl(i.token)) });
+         const res = await out.send(i.psid, { text: nudgeText(i.question, i.count, langOf(i.locale, i.market), answerUrl(i.token), i.files_only === true) });
          if (res.ok) {
             sent++;
             const { error: toldError } = await svc.from('income_documents').update({ questions_told_at: new Date().toISOString() }).eq('id', i.doc);

@@ -191,5 +191,6 @@ Deno.test('nothing while the team is in the chat, on a dry run, or when already 
 Deno.test('the link: their own send link for files only, else Moodeng', () => {
    assertEquals(answerUrl(null), 'https://moodeng.app/dashboard');
    assertEquals(answerUrl('x'), 'https://moodeng.app/dashboard');
+   assert(nudgeText('Q?', 1, 'en', 'u').includes('Please send it here') && nudgeText('Q?', 1, 'en', 'u', false).includes('Please answer here'));
    for (const l of ['en', 'fil', 'id'] as const) assert(!/limit|loan|reject/i.test(nudgeText('Q?', 1, l, 'https://moodeng.app/dashboard')));
 });
