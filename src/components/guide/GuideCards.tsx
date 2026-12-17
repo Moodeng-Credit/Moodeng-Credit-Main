@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 
-import { Check, ExternalLink } from 'lucide-react';
+import { Check, ExternalLink, Smartphone } from 'lucide-react';
 
 import { swipeTarget } from '@/components/guide/guideSwipe';
 import { readStep, writeStep } from '@/lib/stepMemory';
@@ -43,6 +43,8 @@ type Props = {
    appLogo?: ReactNode;
    cards: GuideCard[];
    onOpenApp?: () => void;
+   /** Shown in place of the "Open <app>" button where that button can't work (see appLinksBreakPage). */
+   openAppNote?: string | null;
    /** Shown after the last card; omit to stop at the last card's Done (onFinish). */
    finalStep?: ReactNode;
    onFinish?: () => void;
@@ -54,7 +56,7 @@ type Props = {
    resetSignal?: number;
 };
 
-export default function GuideCards({ appName, appLogo, cards, onOpenApp, finalStep, onFinish, memoryKey, onStep, resetSignal }: Props) {
+export default function GuideCards({ appName, appLogo, cards, onOpenApp, openAppNote, finalStep, onFinish, memoryKey, onStep, resetSignal }: Props) {
    const [index, setIndex] = useState(() => {
       const saved = memoryKey ? readStep<number>(memoryKey) : null;
       return typeof saved === 'number' && saved >= 0 && saved <= cards.length ? saved : 0;
@@ -226,7 +228,12 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, finalSt
                        <p className="text-center text-[15px] font-extrabold text-[#b91c1c] dark:text-[#fca5a5]">⚠️ {card.danger}</p>
                     ) : null}
 
-                    {card.open && onOpenApp ? (
+                    {card.open && openAppNote ? (
+                       <p className="flex items-center justify-center gap-2 text-center text-[16px] font-bold leading-[21px] text-[#5c4d36] dark:text-[#d8ccb4]">
+                          <Smartphone className="size-5 shrink-0" aria-hidden="true" />
+                          <span>{openAppNote}</span>
+                       </p>
+                    ) : card.open && onOpenApp ? (
                        <SoftButton onClick={onOpenApp}>
                           Open {appName} <ExternalLink className="size-4" aria-hidden="true" />
                        </SoftButton>

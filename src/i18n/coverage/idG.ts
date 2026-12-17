@@ -1,6 +1,15 @@
 // Indonesian translations for on-screen English found by the full-code scan (round two), keyed by
 // the exact English text. Loaded on demand with the rest of this locale's coverage (see ./index.ts).
 export const indonesianCoverageG: Record<string, string> = {
+   // Repay guide inside Messenger on Android: open the app yourself (Dec 2026). NEEDS A NATIVE CHECK.
+   'Open the GCash app on your phone, then come back here.':
+      'Buka aplikasi GCash di HP kamu, lalu kembali ke sini.',
+   'Open the PDAX app on your phone, then come back here.':
+      'Buka aplikasi PDAX di HP kamu, lalu kembali ke sini.',
+   'Open the Binance app on your phone, then come back here.':
+      'Buka aplikasi Binance di HP kamu, lalu kembali ke sini.',
+   'Open the Coins.ph app on your phone, then come back here.':
+      'Buka aplikasi Coins.ph di HP kamu, lalu kembali ke sini.',
    // src/views/account/AvatarUploadModal.tsx
    'Please select an image file (PNG, JPG, or WEBP).': 'Pilih file gambar (PNG, JPG, atau WEBP).',
    'Image must be under 5 MB.': 'Ukuran gambar harus di bawah 5 MB.',
