@@ -1,4 +1,4 @@
-import { MAX_BYTES, MAX_FILES, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
+import { answerIncomeDocQuestionWithPhoto, MAX_BYTES, MAX_FILES, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
 import { readSendFile, SEND_MAX_BYTES, type SendReply, uploadSendFile } from '@/lib/evidence/cardSend';
 import { type MyPapers, type PaperId, paperRoute, parseMyPapers, parsePaperNotes } from '@/lib/papersStep';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -25,6 +25,28 @@ export async function fetchMyPapers(reason: string): Promise<MyPapers | null> {
       return error ? null : parseMyPapers(data);
    } catch {
       return null;
+   }
+}
+
+/** Their words for one question about a paper. Returns how many the form still asks about it, or null when it did not save. */
+const savePaperAnswer = async (doc: string, questionId: string, answer: string): Promise<number | null> => {
+   const { data, error } = await getSupabaseBrowserClient().rpc(
+      'answer_my_paper_question' as never,
+      { p_doc: doc, p_qid: questionId, p_answer: answer } as never
+   );
+   return error || typeof data !== 'number' || data < 0 ? null : data;
+};
+
+/** Answer one of our AI's questions about a paper, in words or with a screenshot. False = not saved. Never throws. */
+export async function answerPaperQuestion(doc: string, questionId: string, answer: string | File): Promise<boolean> {
+   try {
+      const left =
+         typeof answer === 'string'
+            ? await savePaperAnswer(doc, questionId, answer)
+            : await answerIncomeDocQuestionWithPhoto(doc, questionId, answer, savePaperAnswer);
+      return left !== null;
+   } catch {
+      return false;
    }
 }
 

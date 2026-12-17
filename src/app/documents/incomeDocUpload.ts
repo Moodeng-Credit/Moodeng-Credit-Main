@@ -51,7 +51,12 @@ export const answerIncomeDocQuestion = async (docId: string, questionId: string,
  * A screenshot as the answer to a 'photo' question: uploaded to their own folder in income-docs, then
  * saved as `photo:<path>` (the check reads it from there). Same return as answerIncomeDocQuestion.
  */
-export const answerIncomeDocQuestionWithPhoto = async (docId: string, questionId: string, file: File): Promise<number | null> => {
+export const answerIncomeDocQuestionWithPhoto = async (
+   docId: string,
+   questionId: string,
+   file: File,
+   save: (docId: string, questionId: string, answer: string) => Promise<number | null> = answerIncomeDocQuestion
+): Promise<number | null> => {
    const supabase = getSupabaseBrowserClient();
    const { data: auth } = await supabase.auth.getUser();
    const userId = auth.user?.id;
@@ -60,7 +65,7 @@ export const answerIncomeDocQuestionWithPhoto = async (docId: string, questionId
    const path = `${userId}/answers/${crypto.randomUUID()}-${safeName}`;
    const { error } = await supabase.storage.from('income-docs').upload(path, file, { contentType: file.type, upsert: false });
    if (error) return null;
-   return answerIncomeDocQuestion(docId, questionId, `photo:${path}`);
+   return save(docId, questionId, `photo:${path}`);
 };
 
 /**

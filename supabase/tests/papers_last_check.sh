@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs the papers SQL tests with 20261216170000_papers_last_check on top, on a throwaway local Postgres
 # (PGHOST / PGPORT / PGUSER point at it). Everyone in them is made up.
-#   papers_last_check.sh [last_check|before_send|rule|rule_checkins|guard|signup ...]   (no name = all)
+#   papers_last_check.sh [last_check|before_send|loan_form|rule|rule_checkins|guard|signup ...]   (no name = all)
 #   papers_last_check.sh compare [on/9 on/17 off/9 ...]   the same people without and with it, every 15 minutes for 48 hours:
 #                    papers_last_check_compare.test.sql (papers rule on or off / hour of the day it starts)
 #                    ONLY='a word' = only the situations with that in their name; DBS='old new'; KEEP=dir for the logs
@@ -35,7 +35,19 @@ new() {
       run -c 'create table public.signup_no_papers_steps (id uuid)'
       { echo 'set check_function_bodies = off;'; cut_fn 20261215280000 app_private.no_papers_state; } | run
    fi
-   if [[ $NEW == 1 ]]; then mig 20261216170000; mig 20261216170000; fi
+   if [[ $NEW == 1 ]]; then mig 20261216170000; mig 20261216170000; loan_form; fi
+}
+# 20261217160000: the AI's questions on the loan form, and earnings papers from people with a job.
+loan_form() {
+   run -c "alter table public.income_documents add column if not exists questions jsonb, add column if not exists answers jsonb not null default '[]',
+         add column if not exists decided_by text, add column if not exists answers_reviewed_at timestamptz, add column if not exists messenger_asked_at timestamptz,
+         add column if not exists messenger_asked_id text, add column if not exists password_at timestamptz;
+      alter table public.users add column if not exists preferred_locale text, add column if not exists market text;"
+   { echo 'set check_function_bodies = off;'; cut_fn 20261117170000 public.income_doc_question_text; echo ';'; cut_fn 20261121120000 public.save_income_doc_answer; echo ';'; } | run
+   # The guard and sign-up databases have no my_papers or papers_check of their own: nothing there runs them.
+   if [[ $(psql -qXAt -d "$db" -c "select to_regprocedure('app_private.papers_check(uuid, text)') is not null and to_regprocedure('public.my_papers(text)') is not null") == t ]]; then
+      mig 20261217160000; mig 20261217160000
+   fi
 }
 show() { psql -qXAt -d "$db" -v run_tests=1 "${@:2}" -f "$T/$1.test.sql" 2>&1 | grep -v '^|*$' | grep -E 'FAIL|ERROR|passed|^f\|' || true; }
 # The sick-answers table and the link's locked PDFs, as live has them.
@@ -62,6 +74,7 @@ one() {
          { cut_fn 20261106120000 public.review_proof_request; } | run
          show papers_last_check ;;
       before_send) papers_db; new; show papers_before_send ;;
+      loan_form) papers_db -v checkins=1; new; show loan_form_questions ;;
       rule) papers_db; new; show papers_rule ;;
       rule_checkins) papers_db -v checkins=1; new; show papers_rule -v checkins=1 ;;
       guard) # the guard alone first, then with the papers rule on top of its small stand-ins
@@ -129,7 +142,7 @@ compare() {
    rm -r "$out"; dropdb "$db"; return $ok
 }
 if [[ ${1:-} == compare ]]; then shift; [[ $# -gt 0 ]] || set -- on/9 on/17 off/9; compare "$@"; exit; fi
-[[ $# -gt 0 ]] || set -- last_check before_send rule rule_checkins guard signup
+[[ $# -gt 0 ]] || set -- last_check before_send loan_form rule rule_checkins guard signup
 for s in "$@"; do
    db="papers_last_$$"; createdb "$db"; trap 'dropdb --if-exists "$db"' EXIT
    echo "== $s"; one "$s"; dropdb "$db"

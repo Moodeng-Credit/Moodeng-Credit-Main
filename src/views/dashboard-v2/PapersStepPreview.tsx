@@ -5,7 +5,7 @@ import PapersStep from '@/views/dashboard/components/PapersStep';
 
 /**
  * Dev only: the loan form's papers step (papers_rule) in each state, no account and no calls.
- * ?state=missing|reading|fix|done|pay|cash|medical, &lang=fil for Filipino. Made-up papers, no real person.
+ * ?state=missing|reading|fix|done|pay|cash|medical|deel|ask|photo, &lang=fil for Filipino. Made-up papers, no real person.
  */
 const HISTORY = {
    id: 'papers_history',
@@ -48,6 +48,60 @@ const MEDICAL = {
 } as const;
 
 const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
+   deel: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'done' },
+         {
+            ...PAYSLIPS,
+            state: 'not_enough',
+            code: 'short_earnings',
+            ask: {
+               doc: 'made-up',
+               total: 2,
+               open: [
+                  { id: 'q1', q: 'Could you please send a Deel statement with 2-3 months of payments?', kind: 'file' },
+                  { id: 'q2', q: 'Was the $250 payment for one client or a one-time project?', kind: 'text' }
+               ]
+            }
+         }
+      ]
+   },
+   ask: {
+      on: true,
+      park: true,
+      papers: [
+         {
+            ...HISTORY,
+            state: 'done',
+            ask: { doc: 'made-up', total: 1, open: [{ id: 'q1', q: 'Who sent you the ₱5,000 on Nov 14?', kind: 'text' }] }
+         },
+         { ...PAYSLIPS, state: 'done' }
+      ]
+   },
+   photo: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'done' },
+         {
+            ...PAYSLIPS,
+            state: 'done',
+            ask: {
+               doc: 'made-up',
+               total: 2,
+               open: [
+                  {
+                     id: 'p2',
+                     q: 'Please send a screenshot of the chat or email where you got this payslip, with the date showing.',
+                     kind: 'photo'
+                  }
+               ]
+            }
+         }
+      ]
+   },
    pay: {
       on: true,
       park: true,
