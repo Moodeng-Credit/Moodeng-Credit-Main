@@ -29,6 +29,7 @@ export const PAID_GROWTH_COPY = {
       graceEarned: 'A little late, but you earned a limit increase',
       spinEarned: 'You earned a spin 🎡',
       thanks: 'Paid on time. Thank you! 🦛',
+      thanksPlain: 'Thank you! 🦛',
       borrowAgain: (n: number) => `You can borrow $${n} again.`,
       atTop: (n: number) => `You're at your top limit, $${n}`,
       atTopLink: 'Show your income to go higher ›'
@@ -46,6 +47,8 @@ export const PAID_GROWTH_COPY = {
       spinEarned: 'May spin ka 🎡',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
       thanks: 'Bayad na, on time. Salamat! 🦛',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
+      thanksPlain: 'Salamat! 🦛',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
       borrowAgain: (n: number) => `Puwede ka ulit humiram ng $${n}.`,
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
@@ -129,6 +132,28 @@ const withGold = (text: string, gold: string | null): ReactNode => {
 
 const SHELL = 'flex w-full flex-col gap-3 rounded-[20px] bg-white px-4 py-4 text-left shadow-[var(--dv2-shadow)] dark:bg-dv2-card';
 const HEADLINE = 'text-[19px] font-extrabold leading-6 text-[#040033] dark:text-[#F0EAFF]';
+
+/**
+ * A repayment we only found paid (auto-pay, another device): the server's answer about it is not here, so we don't
+ * say "on time". With this month's growth used up it still gets the thank you (George, 2026-12-17). Not while a raise
+ * waits to be claimed (budget is left out then): the claim card is the news.
+ */
+export const paidThanksOnly = (growth: LimitGrowth | null | undefined, paid: RepayGrowth | null | undefined): boolean =>
+   Boolean(growth?.on && !paid && growth.budget !== null && growth.left !== null && growth.left < 1);
+
+export function PaidThanks({ locale, borrowAgain }: { locale: string; borrowAgain: number | null }) {
+   const t = PAID_GROWTH_COPY[locale === 'fil' ? 'fil' : 'en'];
+   return (
+      <section className={SHELL} data-testid="paid-thanks">
+         <p className={HEADLINE}>{t.thanksPlain}</p>
+         {borrowAgain !== null && borrowAgain > 0 ? (
+            <p className="text-[16px] font-semibold leading-6 text-[#40344F] dark:text-[#D9CFEA]" data-testid="paid-borrow-again">
+               {t.borrowAgain(borrowAgain)}
+            </p>
+         ) : null}
+      </section>
+   );
+}
 
 export default function PaidGrowthCard({
    growth,
