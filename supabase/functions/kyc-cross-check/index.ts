@@ -4,7 +4,7 @@ import { checkCronAuth } from '../_shared/cronAuth.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { postStatementCard } from '../_shared/statementCard.ts';
 import { statementBench } from '../_shared/statementRead.ts';
-import { ackUnaskedProof, analyseIncomeDocument, backfillBorrowerQuestions, notifyIncomeDecision, payslipMonthDry, recheckIncomeNamesAfterId, reviewWithAnswers } from '../_shared/incomeDocs.ts';
+import { ackUnaskedProof, analyseIncomeDocument, askWhosePaper, backfillBorrowerQuestions, notifyIncomeDecision, payslipMonthDry, recheckIncomeNamesAfterId, reviewWithAnswers } from '../_shared/incomeDocs.ts';
 import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
 import { tryChatPassword } from '../_shared/lockedPdfChat.ts';
 import { openStoredPdfs } from '../_shared/lockedPdfs.ts';
@@ -344,6 +344,7 @@ serve(async (req) => {
       income_decision?: string;
       income_answers?: string;
       income_questions?: string;
+      income_whose_paper?: string;
       income_card?: { chat?: string; message?: number };
       proof_request?: string;
       proof_request_send?: string;
@@ -626,6 +627,13 @@ serve(async (req) => {
       if (!UUID_RE.test(body.income_questions)) return jsonResponse({ error: 'bad income_questions id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await backfillBorrowerQuestions(svc, body.income_questions, Deno.env.get('DEEPSEEK_API_KEY'), body.dry !== false));
+   }
+   // "Whose paper is this?" for a send read before the question existed: {"income_whose_paper": id, "dry": false} saves it
+   // (dry by default). Nobody is messaged.
+   if (body.income_whose_paper) {
+      if (!UUID_RE.test(body.income_whose_paper)) return jsonResponse({ error: 'bad income_whose_paper id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await askWhosePaper(svc, body.income_whose_paper, body.dry !== false));
    }
    // Pre-screening payslips added up to a month (_shared/prescreenPayslip.ts). DRY unless "dry": false. "photos" =
    // follow-up photos to add; "keep" = an older row's doubled half stays as it is until the other half comes.

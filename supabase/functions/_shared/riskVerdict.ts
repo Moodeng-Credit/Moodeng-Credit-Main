@@ -312,10 +312,16 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
       const others = docs.filter((d) => d.other_name === true);
       if (others.length) {
          status = 'watch';
+         // The app asks them whose it is (whosePaper.ts): the next step is theirs, or reading what they said.
+         const whose = others.every((d) => d.other_name_asked === 'answered')
+            ? 'They told us whose it is: read it in “What doesn’t add up”'
+            : others.some((d) => d.other_name_asked === 'asked')
+              ? 'The app asked them whose it is, no answer yet'
+              : 'Ask whose it is';
          lines.push(
             others.some((d) => d.type === 'payslip')
-               ? 'a payslip is in another person’s name: its pay is not counted. Ask whose it is'
-               : 'a paper is in another person’s name. Ask whose it is'
+               ? `a payslip is in another person’s name: its pay is not counted. ${whose}`
+               : `a paper is in another person’s name. ${whose}`
          );
       }
       if (!docs.length && !reads.length && !stmts.length) {
