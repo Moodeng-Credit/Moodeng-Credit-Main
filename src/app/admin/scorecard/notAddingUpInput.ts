@@ -1,6 +1,7 @@
 import type { EmmaChecklist } from '@/app/admin/scorecard/emmaChecklist';
 import type { TeamPaperNote } from '@/app/admin/scorecard/paperNotes';
 import type { ScorecardLoads } from '@/app/admin/scorecard/scorecardStore';
+import { idNameOf } from '@/app/admin/user/evidenceInput';
 
 import { type DoubtInput, type Doubts, landedFromSelf } from '../../../../supabase/functions/_shared/notAddingUp';
 
@@ -57,7 +58,6 @@ export function withJobDoubt(checklist: EmmaChecklist | null, doubts: Doubts | n
 
 /** The names they go by: the one on their approved ID check, and the ones on the profile. */
 export const ownNamesOf = (d: ScorecardLoads['dossier']): Array<string | null> => [idNameOf(d), str(d?.user?.display_name)];
-const idNameOf = (d: ScorecardLoads['dossier']) => str(d?.kyc?.find((k) => k.session_status === 'Approved' && str(k.full_name))?.full_name);
 
 /**
  * The dossier with `from_self` on its pay landing when that pay came in under their own name, as the server does for the

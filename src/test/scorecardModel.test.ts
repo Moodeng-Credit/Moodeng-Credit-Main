@@ -185,6 +185,47 @@ describe('band', () => {
    });
 });
 
+describe('a payslip in somebody else’s name', () => {
+   const at = iso(DAY);
+   const figures = { employer: 'Sample Trading', gross_pay: 30000, net_pay: 19000, total_deductions: 11000 };
+   const metrics = { net_pay: 19000, gross_pay: 30000, months_covered: 1 };
+   const paper = (holder: string, over: Partial<ScorecardIncomeDoc> = {}) =>
+      doc({
+         created_at: at,
+         metrics,
+         files: [{ path: 'u/slip.jpg' }],
+         extracted: { holder_name: holder, currency: 'PHP', period_start: '2025-11-01', period_end: '2025-11-30', payslip: figures },
+         ...over
+      });
+   const scan = { id: 's1', origin: 'income_doc', paths: ['u/slip.jpg'], doc_type: 'payslip', readable: true, created_at: at };
+   const person = dossier(
+      {
+         kyc: [{ session_status: 'Approved', full_name: 'Test Demo Borrower' }],
+         income_docs: [{ created_at: at, doc_type: 'payslip', verdict: 'looks_good', score: 72, risk: null, decision: null, metrics }]
+      } as unknown as Partial<Dossier>,
+      { pay_answers: { gross: 20000, net: 3000, loans: [], loan_month: 0, months_left: null, advance: 0, paluwagan: 0, remit: 0 } } as never
+   );
+   const card = (p: ScorecardIncomeDoc) =>
+      build({
+         dossier: person,
+         incomeDocs: [p],
+         evidence: evidence({ scans: [{ ...scan, facts: { payslip: { ...figures, deductions: [] } } } as unknown as ScanRow] })
+      });
+
+   it('its pay is nowhere: not the payslip, not the money left, not the proof', () => {
+      const own = card(paper('TEST BORROWER'));
+      expect(own.household).toMatchObject({ payMonth: 19000, payFrom: 'payslip' });
+      const other = card(paper('LORNA S CRUZ'));
+      expect(other.income?.payslip).toBeNull();
+      expect(other.household).toMatchObject({ payMonth: 3000, payFrom: 'said' });
+      expect(cellOf(other, 'income_proof').fact).toContain('in another name, its pay is not counted');
+      expect(JSON.stringify(other)).not.toMatch(/19,?000/);
+   });
+   it('one the team approved counts as before', () => {
+      expect(card(paper('LORNA S CRUZ', { decision: 'approved' })).household).toMatchObject({ payMonth: 19000, payFrom: 'payslip' });
+   });
+});
+
 describe('a brand-new sign-up with nothing', () => {
    it('every number is null (not seen yet), never 0, and nothing crashes', () => {
       const card = build({ risk: null });
@@ -311,8 +352,15 @@ describe('must 1: no gambling', () => {
 
    // The two lines of supabase/functions/_shared/gamblingBackup.ts (backupWords).
    it('the backup reader: a name it saw is a question, and "saw no name" is never an all-clear', () => {
-      const seen = build({ dossier: dossier({ prescreens: [graded({ flags: ['🎰 Our backup reader saw TestBet on their photos. Open the photos and look'] })] }) });
-      expect(cellOf(seen, 'gambling')).toMatchObject({ score: 50, fact: 'Our backup reader saw TestBet on their photos. Open the photos and look' });
+      const seen = build({
+         dossier: dossier({
+            prescreens: [graded({ flags: ['🎰 Our backup reader saw TestBet on their photos. Open the photos and look'] })]
+         })
+      });
+      expect(cellOf(seen, 'gambling')).toMatchObject({
+         score: 50,
+         fact: 'Our backup reader saw TestBet on their photos. Open the photos and look'
+      });
       const none = build({
          dossier: dossier({
             prescreens: [
@@ -324,7 +372,10 @@ describe('must 1: no gambling', () => {
             ]
          })
       });
-      expect(cellOf(none, 'gambling')).toMatchObject({ score: null, fact: 'No money history read yet · the gambling check could not read every file' });
+      expect(cellOf(none, 'gambling')).toMatchObject({
+         score: null,
+         fact: 'No money history read yet · the gambling check could not read every file'
+      });
    });
 
    it('photos nobody could check for gambling: no number, never "None", in a statement or in proof of income', () => {
@@ -345,7 +396,11 @@ describe('must 1: no gambling', () => {
    });
 
    it('a name only the AI calls betting is a question (50), not a finding', () => {
-      const flag = { code: 'gambling_maybe', severity: 'orange', detail: '🎰 May be betting, not on our list: New Site. Please look at the photos.' };
+      const flag = {
+         code: 'gambling_maybe',
+         severity: 'orange',
+         detail: '🎰 May be betting, not on our list: New Site. Please look at the photos.'
+      };
       expect(cellOf(build({ incomeDocs: [doc({ flags: [flag] })] }), 'gambling')).toMatchObject({
          score: 50,
          fact: 'May be betting, not on our list: New Site. Please look at the photos.'
@@ -624,8 +679,8 @@ describe('AI reads (public.borrower_ai_reads): used only where nobody tapped, ne
          ...over
       });
 
-   it('the rules version went up (AI reads = 2, overdue counts once = 3, income numbers stored = 4, which paper is read = 6)', () => {
-      expect(SCORECARD_RULES_VERSION).toBe(6);
+   it('the rules version went up (AI reads = 2, overdue counts once = 3, income numbers stored = 4, which paper is read = 6, other names = 7)', () => {
+      expect(SCORECARD_RULES_VERSION).toBe(7);
    });
 
    it('ambition: no host tap, AI read 2 = 40, labelled with the quote, and NOT a weak must', () => {

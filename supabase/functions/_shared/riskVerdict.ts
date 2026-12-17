@@ -21,7 +21,7 @@ import {
    withTeamScoringIncomeDefinitions
 } from './incomeDefinitions.ts';
 import { countedRiskFacts } from './linkedRead.ts';
-import { withSender } from './notAddingUpLoad.ts';
+import { withOthersPapers, withSender } from './notAddingUpLoad.ts';
 import { payLandedOf, saysNotLanded } from './payLanded.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
 import { bettingNotes, bettingView } from './photoGambling.ts';
@@ -41,6 +41,8 @@ export interface RiskCheck {
    title: string;
    status: CheckStatus;
    lines: string[];
+   /** This one alone makes the answer at least Careful, however clean the rest is. */
+   careful?: true;
 }
 
 export interface RiskAi {
@@ -306,6 +308,16 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
       const stmts = arr(f.statements);
       const lines: string[] = [];
       let status: CheckStatus = 'ok';
+      // Somebody else's paper sent as their own (withOthersPapers): said first, never counted as pay, never a Go.
+      const others = docs.filter((d) => d.other_name === true);
+      if (others.length) {
+         status = 'watch';
+         lines.push(
+            others.some((d) => d.type === 'payslip')
+               ? 'a payslip is in another person’s name: its pay is not counted. Ask whose it is'
+               : 'a paper is in another person’s name. Ask whose it is'
+         );
+      }
       if (!docs.length && !reads.length && !stmts.length) {
          // Proof sent inside pre-screening counts (check 9 shows it); nothing anywhere = 🟡.
          const psProof = f.pre_screening?.income_proof?.type;
@@ -344,7 +356,9 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
          const missed = landed != null && story.includes('salary_not_landed');
          if (story.length) {
             if (status === 'ok') status = 'watch';
-            const said = story.filter((x) => !(missed && x === 'salary_not_landed'));
+            const said = story.filter(
+               (x) => !(missed && x === 'salary_not_landed') && !(others.length && x.startsWith('name_mismatch'))
+            );
             if (said.length) lines.push(`doesn’t fit: ${said.join(', ').replace(/_/g, ' ')}`);
          }
          if (landed)
@@ -367,7 +381,7 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
          const decides = stmts.find((s) => s.status === 'complete' || s.status === 'partial') ?? stmts[0];
          if (statementProofStatus(decides) === 'watch' && status === 'ok') status = 'watch';
       }
-      out.push({ key: 'income', title: 'Proof of income (AI history)', status, lines });
+      out.push({ key: 'income', title: 'Proof of income (AI history)', status, lines, ...(others.length ? { careful: true as const } : {}) });
    }
 
    // 9. Pre-screening
@@ -463,10 +477,10 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
    return out;
 };
 
-/** Any 🔴 → stop; two or more 🟡 → careful; else go. Pure. */
+/** Any 🔴 → stop; two or more 🟡, or one that counts alone (RiskCheck.careful) → careful; else go. Pure. */
 export const ruleVerdict = (checks: RiskCheck[]): Verdict => {
    if (checks.some((c) => c.status === 'stop')) return 'stop';
-   return checks.filter((c) => c.status === 'watch').length >= 2 ? 'careful' : 'go';
+   return checks.some((c) => c.careful) || checks.filter((c) => c.status === 'watch').length >= 2 ? 'careful' : 'go';
 };
 
 const RANK: Record<Verdict, number> = { go: 0, careful: 1, stop: 2 };
@@ -614,11 +628,11 @@ const nameWords = async (svc: Svc, userId: string): Promise<string[]> => {
 };
 
 /**
- * The facts without links that say nothing about this person: a different person in their home turned down for sending
- * no papers (linkedRead.ts countedRiskFacts).
+ * The facts that say something about this person: no links to a different person in their home turned down for sending no
+ * papers (linkedRead.ts countedRiskFacts), and no pay from a paper in somebody else's name (notAddingUpLoad.ts).
  */
 export const countedFacts = async (svc: Svc, userId: string, facts: Facts): Promise<Facts> =>
-   arr(facts.linked_bad).length ? await countedRiskFacts(svc, userId, facts) : facts;
+   await withOthersPapers(svc, userId, arr(facts.linked_bad).length ? await countedRiskFacts(svc, userId, facts) : facts);
 
 /**
  * The payslip's own pay, looked for in all their histories (payLanding.ts), and whether it came in under their own name.

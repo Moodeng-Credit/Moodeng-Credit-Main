@@ -10,14 +10,17 @@ import {
 } from '@/app/admin/scorecard/answerChecks';
 import { householdMoney as php, slipsPerMonth } from '@/app/admin/scorecard/householdBudget';
 import type { IncomePicture } from '@/app/admin/scorecard/incomePicture';
-import { profileBand } from '@/app/admin/user/evidenceInput';
+import { idNameOf, profileBand } from '@/app/admin/user/evidenceInput';
 import type { Dossier } from '@/app/admin/user/userDossierModel';
 import { type ClaimsEvidenceRow, EVIDENCE_KEYS, JOB_START_BANDS, type JobStartBand } from '@/lib/evidence/claims';
+import { docMeaningOf } from '@/lib/evidence/docMeaning';
 import type { ScanRow } from '@/lib/evidence/teamView';
 import { type BandId, BANDS, OPTIONS } from '@/lib/intake/cards';
 import { type CheckinAnswers, checkinBackupOptions, checkinPaybackOptions } from '@/lib/loanCheckin';
 import { payAnswersFrom } from '@/lib/payAnswers';
 import { ILLNESS, papersReason, SCHOOL_OR_JOB } from '@/lib/sickReason';
+
+import { othersPaper } from '../../../../supabase/functions/_shared/notAddingUp';
 
 // Emma's list (2026-12-15): the 13 answers and 4 papers the team needs for every borrower's call, each with what we
 // have in plain words, or "Missing". Sources, strongest first: the "Your pay" card, a payslip, their exact paydays, the
@@ -250,6 +253,12 @@ const missing = (key: string, lbl: string, ask: string, text = 'Missing'): Check
    ask
 });
 const notNeeded = (key: string, lbl: string, text: string): ChecklistItem => ({ key, label: lbl, status: 'not_needed', text });
+
+/** The only payslips on file are in somebody else's name, and no other paper says the pay. Pure. */
+function othersPayslipOnly(docs: readonly CheckDoc[] | null | undefined, idName: string | null): boolean {
+   const says = (docs ?? []).filter((x) => x && x.decision !== 'declined' && docMeaningOf(x.doc_type ?? 'other').role === 'says');
+   return says.some((x) => x.doc_type === 'payslip') && says.every((x) => othersPaper(x, idName));
+}
 
 /** Pure: the 13 answers and the papers, each with what we have. */
 export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
@@ -513,11 +522,11 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
       const c = input.checks;
       if (!c?.docs) return {};
       try {
-         const idName = d?.kyc?.find((k) => k.session_status === 'Approved' && str(k.full_name))?.full_name;
+         const idName = idNameOf(d);
          const ownName = [str(u?.display_name), str(u?.username)].filter(Boolean).join(' ') || null;
          // Whose paper it is: the name on an approved ID check decides (a nickname on the profile is not another person, a
          // relative with their surname is). Not for the money in it: their middle name is a relative's surname.
-         const paperName = str(idName) ? { idName: str(idName)! } : ownName;
+         const paperName = idName ? { idName } : ownName;
          const histories = historiesToCheck(c.docs, c.now, paperName);
          const lc = obj(u?.loan_checkin);
          const saidAt = r.get('jobstart')?.src === 'at sign-up' ? lc?.sign_up_at : lc?.at;
@@ -629,6 +638,7 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
                  : undefined;
    // Emma's rule is the WHOLE month: a payslip read as a month, or payslips that add up to one. pay_paper alone is any
    // pay paper in 90 days (one half-month slip too), so a payslip person gets a tick only with a whole month shown.
+   const inOtherName = othersPayslipOnly(input.checks?.docs, idNameOf(d));
    const wholeMonth = payMonthRule || perMonth === 1 || (d?.prescreens ?? []).some((p) => p.payslip_month?.status === 'full');
    const p2Label = earnings ? 'Earnings papers for the whole month' : 'Payslips for the whole month';
    const p2 =
@@ -638,23 +648,30 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
            ? waiting('payslips', p2Label)
            : payPaper == null
              ? { ...notChecked(missing('payslips', p2Label, ''), 'Not checked'), note: landNote }
-             : payPaper === true && (earnings || wholeMonth)
-               ? { ...ok('payslips', p2Label, 'On file'), note: landNote }
-               : {
-                    ...missing(
-                       'payslips',
-                       p2Label,
-                       earnings
-                          ? 'Please send your earnings for the whole month.'
-                          : 'Please send your payslips for the whole month (both cut-offs).',
-                       payPaper
-                          ? slip?.periodDays != null && slip.periodDays < 20
-                             ? `On file, whole month not confirmed: the one we read covers ${slip.periodDays} days`
-                             : 'On file, whole month not confirmed'
-                          : 'Missing'
-                    ),
-                    note: landNote
-                 };
+             : inOtherName
+               ? missing(
+                    'payslips',
+                    p2Label,
+                    'Please send your own payslips for the whole month (both cut-offs).',
+                    'The payslip on file is in another person’s name'
+                 )
+               : payPaper === true && (earnings || wholeMonth)
+                 ? { ...ok('payslips', p2Label, 'On file'), note: landNote }
+                 : {
+                      ...missing(
+                         'payslips',
+                         p2Label,
+                         earnings
+                            ? 'Please send your earnings for the whole month.'
+                            : 'Please send your payslips for the whole month (both cut-offs).',
+                         payPaper
+                            ? slip?.periodDays != null && slip.periodDays < 20
+                               ? `On file, whole month not confirmed: the one we read covers ${slip.periodDays} days`
+                               : 'On file, whole month not confirmed'
+                            : 'Missing'
+                      ),
+                      note: landNote
+                   };
 
    const p3 = never
       ? notNeeded('gscore_shot', 'GScore screenshot', 'Not needed: never used a lending app')

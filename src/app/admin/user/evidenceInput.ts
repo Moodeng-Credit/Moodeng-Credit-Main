@@ -6,6 +6,7 @@ import { PAPER_KIND_LABEL, paperMonthlyPhp, payPapersOf, usablePaper } from '@/l
 import { isPayLine, paperFigure } from '@/lib/evidence/teamView';
 import type { IntakeAnswers, IntakeReads } from '@/lib/intake/cards';
 
+import { othersPaper } from '../../../../supabase/functions/_shared/notAddingUp';
 import type { MarkedFile } from '../../../../supabase/functions/_shared/photoGambling';
 import { saidPay } from '../../../../supabase/functions/_shared/saidPay';
 
@@ -41,7 +42,21 @@ export type EvidenceDossierPart = {
       /** From the read itself (withReads), not the dossier: its currency, and whether a line in it says payroll. */
       currency?: string | null;
       pay_line?: boolean;
+      /** In somebody else's name (withReads): its pay is not their pay, so it carries none here. */
+      other_name?: boolean;
    }>;
+   kyc?: ReadonlyArray<{ session_status: string | null; full_name: string | null }> | null;
+};
+
+/** The name on their approved ID check, the one every paper is held against. Pure. */
+export const idNameOf = (d: Pick<EvidenceDossierPart, 'kyc'> | null | undefined): string | null =>
+   str(d?.kyc?.find((k) => k.session_status === 'Approved' && str(k.full_name))?.full_name);
+
+/** A paper's figures without the pay on it: what stays is how long it covers and what moved. Pure. */
+export const withoutPay = (metrics: Json | null): Json | null => {
+   if (!metrics) return metrics;
+   const { net_pay: _net, gross_pay: _gross, pay: _pay, pay_month: _month, pay_papers: _papers, ...rest } = metrics;
+   return rest;
 };
 
 /** The dossier's documents with what only the income_documents rows carry, matched on the instant. Pure. */
@@ -51,12 +66,15 @@ export function withReads<D extends EvidenceDossierPart>(
 ): D {
    if (!rows?.length) return d;
    const at = new Map(rows.map((r) => [Date.parse(r.created_at), obj(r.extracted)]));
+   const idName = idNameOf(d);
    return {
       ...d,
       income_docs: d.income_docs.map((x) => {
          const ex = at.get(Date.parse(x.created_at));
          if (!ex) return x;
          const lines = allRowsOf(ex);
+         if (othersPaper({ doc_type: x.doc_type, decision: x.decision, extracted: ex }, idName))
+            return { ...x, currency: str(ex.currency), pay_line: false, other_name: true, metrics: withoutPay(x.metrics) };
          return {
             ...x,
             currency: str(ex.currency),
@@ -152,8 +170,9 @@ export function toClaimsInput(d: EvidenceDossierPart, raw: EvidenceRaw, opts: { 
    const incomeDocs: ClaimsIncomeDoc[] = d.income_docs.flatMap((x) => [
       {
          doc_type: x.doc_type,
-         // A document the reader could not type is not readable; the dossier carries no name match.
-         readable: Boolean(x.doc_type) && x.doc_type !== 'other',
+         // A document the reader could not type is not readable.
+         // One in somebody else's name says nothing about their pay either.
+         readable: Boolean(x.doc_type) && x.doc_type !== 'other' && !x.other_name,
          ...docPay(x, home),
          set_aside: setAside(x),
          pay_line: x.pay_line,

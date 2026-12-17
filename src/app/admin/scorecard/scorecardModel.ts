@@ -6,7 +6,7 @@ import { buildIncomePicture, HISTORY_TYPES, type IncomePicture, moneyText } from
 import { buildMoneyGoes, type MoneyGoes } from '@/app/admin/scorecard/moneyGoes';
 import { pickIncomeDoc, truthFunnel } from '@/app/admin/truthFunnelModel';
 import type { EvidenceLoad } from '@/app/admin/user/evidenceApi';
-import { profileBand, profileMonthly, toClaimsInput, withReads } from '@/app/admin/user/evidenceInput';
+import { idNameOf, profileBand, profileMonthly, toClaimsInput, withoutPay, withReads } from '@/app/admin/user/evidenceInput';
 import { bkkDate, type Dossier, type LoanOutcome, loanOutcome, loanStats } from '@/app/admin/user/userDossierModel';
 import {
    buildClaims,
@@ -20,6 +20,7 @@ import {
 } from '@/lib/evidence/claims';
 import { incomeParts, type IncomeView, paperFigure, parseScanFacts, payslipAddsUp, typeLabel } from '@/lib/evidence/teamView';
 
+import { othersPaper, othersScan } from '../../../../supabase/functions/_shared/notAddingUp';
 import { monthOfPayslips } from '../../../../supabase/functions/_shared/payLanded';
 
 // The borrower scorecard: every part of a borrower as a number 0-100 with one colour rule, the owner's three musts on
@@ -43,8 +44,10 @@ import { monthOfPayslips } from '../../../../supabase/functions/_shared/payLande
  *   that states the pay beats a sign-up wallet history; pay for part of a month, or not in pesos, is not compared with
  *   what they said; a payslip found in a history is a paper that says the pay, never pay landing. The stored income
  *   numbers can move too: payroll lines in sign-up histories count as pay landing.
+ * 7 (2026-12-17): the pay on a paper in somebody else's name is no longer their pay: "job", "adds_up" and the stored
+ *   income numbers can move for them.
  */
-export const SCORECARD_RULES_VERSION = 6;
+export const SCORECARD_RULES_VERSION = 7;
 
 export type Band = 'good' | 'check' | 'weak' | 'none';
 
@@ -138,6 +141,8 @@ export interface ScorecardIncomeDoc {
    files?: unknown;
    questions?: unknown;
    answers?: unknown;
+   /** In somebody else's name (ownPayOnly): the pay on it is left out. */
+   other_name?: boolean;
 }
 
 /** One proof-of-income row as the shared income_documents read gives it (no `metrics` there). */
@@ -524,7 +529,7 @@ function incomeProofCell(d: Dossier | null, docs: ScorecardIncomeDoc[] | null): 
    const fact = [
       typeLabel(doc.doc_type),
       doc.decision ? `team ${doc.decision}` : null,
-      currency ? paperPayText(doc, currency) : null,
+      doc.other_name ? 'in another name, its pay is not counted' : currency ? paperPayText(doc, currency) : null,
       doc.score == null ? 'not scored yet' : null
    ]
       .filter(Boolean)
@@ -724,8 +729,23 @@ function moneyGoesOf(d: Dossier | null, incomeDocs: ScorecardIncomeDoc[] | null)
    }
 }
 
+/**
+ * What they sent without the pay on papers in somebody else's name, before any number is worked out: such a paper stays on
+ * file and stays in the gambling check, but nothing on it counts as their pay. Pure.
+ */
+function ownPayOnly(input: ScorecardInput): Pick<ScorecardInput, 'evidence' | 'incomeDocs'> {
+   const { evidence, incomeDocs } = input;
+   const idName = idNameOf(input.dossier);
+   if (!idName || !incomeDocs) return { evidence, incomeDocs };
+   return {
+      evidence: evidence && { ...evidence, scans: (evidence.scans ?? []).filter((s) => !othersScan(s, incomeDocs, idName)) },
+      incomeDocs: incomeDocs.map((x) => (othersPaper(x, idName) ? { ...x, other_name: true, metrics: withoutPay(x.metrics) } : x))
+   };
+}
+
 export function buildScorecard(input: ScorecardInput): Scorecard {
-   const { dossier: d, evidence, incomeDocs, risk, now } = input;
+   const { dossier: d, risk, now } = input;
+   const { evidence, incomeDocs } = ownPayOnly(input);
    const { claims, income, rows } = evidenceViews(d, evidence, incomeDocs);
    const incomePicture = incomePictureOf(d, evidence, incomeDocs);
 

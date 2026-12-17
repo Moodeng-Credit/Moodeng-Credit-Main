@@ -62,6 +62,21 @@ describe('withReads', () => {
       expect(withReads(d, rows).income_docs[0]).toMatchObject({ currency: 'USD', pay_line: true });
       expect(withReads(d, null)).toBe(d);
    });
+   it('a payslip in somebody else’s name carries no pay, and is no paper that says their pay', () => {
+      const d = part({
+         income_docs: [{ created_at: AT, doc_type: 'payslip', metrics: { net_pay: 19000, gross_pay: 30000, months_covered: 1 } }],
+         kyc: [{ session_status: 'Approved', full_name: 'Andres Demo Reyes' }]
+      });
+      const rows = [{ created_at: AT, extracted: { holder_name: 'LORNA S CRUZ', payslip: { net_pay: 19000 } } }];
+      const out = withReads(d, rows);
+      expect(out.income_docs[0]).toMatchObject({ other_name: true, metrics: { months_covered: 1 } });
+      expect(out.income_docs[0].metrics).not.toHaveProperty('net_pay');
+      expect(toClaimsInput(out, raw()).incomeDocs?.[0]).toMatchObject({ readable: false, monthly_php: null });
+      // Approved by the team, or no ID check to hold it against: as before.
+      const approved = { ...d, income_docs: [{ ...d.income_docs[0], decision: 'approved' }] };
+      expect(withReads(approved, rows).income_docs[0].other_name).toBeUndefined();
+      expect(withReads({ ...d, kyc: [] }, rows).income_docs[0].other_name).toBeUndefined();
+   });
    it('pay in another currency has no peso figure', () => {
       const d = part({
          income_docs: [{ created_at: AT, doc_type: 'payslip', metrics: { net_pay: 300, months_covered: 1 }, currency: 'USD' }]

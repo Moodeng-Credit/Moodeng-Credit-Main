@@ -6,6 +6,7 @@ import { sharedIncomeDocs } from '@/app/admin/sharedLoads';
 import { evidenceFileUrl, type EvidenceLoad, loadEvidence } from '@/app/admin/user/evidenceApi';
 import {
    type EvidenceDossierPart,
+   idNameOf,
    onFileLine,
    profileBand,
    profileMonthly,
@@ -28,6 +29,8 @@ import {
    typeLabel,
    under4Months
 } from '@/lib/evidence/teamView';
+
+import { othersScan } from '../../../../supabase/functions/_shared/notAddingUp';
 
 // "Evidence" on /admin/user/:id (evidence spec phase 5). Team only: one row per claim from the claims record
 // (src/lib/evidence/claims.ts): status, what they said, the papers on file (10-minute links), what each reader read,
@@ -252,7 +255,8 @@ function ScanCopy({ s }: { s: ScanRow }) {
    );
 }
 
-function Body({ d, data }: { d: EvidenceDossierPart; data: EvidenceLoad }) {
+/** `theirs`: the same record without photos of papers in somebody else's name, for what their pay is. */
+function Body({ d, data, theirs }: { d: EvidenceDossierPart; data: EvidenceLoad; theirs: EvidenceLoad }) {
    const claims = useMemo(() => buildClaims({ ...toClaimsInput(d, data), now: data.loadedAt ?? null }), [d, data]);
    const models = useMemo(() => modelsByPath(data.scans), [data.scans]);
    const income = useMemo(() => {
@@ -261,13 +265,13 @@ function Body({ d, data }: { d: EvidenceDossierPart; data: EvidenceLoad }) {
       return incomeParts({
          answers: input.answers,
          reads: input.reads,
-         scans: data.scans,
+         scans: theirs.scans,
          incomeDocs: input.incomeDocs,
          statements: data.statements,
          profileMonthly: profileMonthly(d),
          profileBand: profileBand(d)
       });
-   }, [d, data]);
+   }, [d, data, theirs]);
    // A claim that does not apply and has nothing on file is left out of the table.
    const shown = claims.filter((c) => c.counts || c.status !== 'none' || c.flags.length || c.reads.length);
    return (
@@ -379,6 +383,11 @@ export default function EvidenceSection({
       };
    }, [userId, hasDocs, evidenceLoad]);
    const d = useMemo(() => withReads(dossier, docs), [dossier, docs]);
+   // A photo of a paper in somebody else's name says nothing about their pay.
+   const theirs = useMemo(() => {
+      const idName = idNameOf(dossier);
+      return data && idName ? { ...data, scans: data.scans.filter((s) => !othersScan(s, docs, idName)) } : data;
+   }, [data, docs, dossier]);
 
    // Everyone before the evidence switches has no record: one quiet line with what is on file, not an empty table.
    const empty = data !== null && data.rows.length === 0 && data.scans.length === 0;
@@ -403,7 +412,7 @@ export default function EvidenceSection({
                {docsFailed ? (
                   <p className="mb-2 text-xs text-amber-300">The income documents did not load: an amount may be in another currency.</p>
                ) : null}
-               <Body d={d} data={data} />
+               <Body d={d} data={data} theirs={theirs ?? data} />
             </>
          )}
       </section>

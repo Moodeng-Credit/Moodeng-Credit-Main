@@ -128,7 +128,13 @@ describe('payslip and the pay landing', () => {
       const v = view({ papers, income: income({ payslip: slip() }), otherName: true });
       expect(v.row('payslip')).toMatchObject({ state: 'partly', word: 'Partly' });
       expect(v.row('payslip').more).toContain('One payslip is in another name');
-      expect(view({ otherName: true }).row('payslip').state).toBe('missing');
+      // Theirs alone: nothing on it is shown as their pay, and its pay not arriving is no question for them.
+      const user = { screening_papers: { landing: { status: 'not_landed' } } };
+      const only = view({ papers, otherName: true, user });
+      expect(only.row('payslip')).toMatchObject({ state: 'ask', word: 'Another name' });
+      expect(only.row('payslip').fact).toBe('The payslip they sent is in another person’s name. Its pay is not counted');
+      expect(only.row('landing').state).toBe('missing');
+      expect(view({ papers, user }).row('landing').state).toBe('ask');
    });
    it('money that came in under their own name is not called pay that landed', () => {
       const user = { payday_days: [30], screening_papers: { landing: { status: 'landed', landed_on: '2026-11-30' } } };

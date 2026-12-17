@@ -1,6 +1,6 @@
 // The "What doesn't add up" lines for the team's post about a loan request: the same comparison as the box on the profile
 // (notAddingUp.ts), read here with the service role. Kept apart so the page never pulls in a server import.
-import { type DoubtInput, doubtPostLines, landedFromSelf, notAddingUp } from './notAddingUp.ts';
+import { type DoubtInput, doubtPostLines, landedFromSelf, notAddingUp, othersPaper } from './notAddingUp.ts';
 import { payLandedOf } from './payLanded.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -22,7 +22,7 @@ const rows = async (what: string, q: PromiseLike<{ data: unknown; error: { messa
 };
 
 /** The name on their approved ID check, and their newest papers. */
-const idNameRows = (svc: Svc, userId: string) =>
+export const idNameRows = (svc: Svc, userId: string) =>
    rows(
       'id name',
       svc
@@ -60,6 +60,42 @@ export const withSender = async (svc: Svc, userId: string, landing: unknown): Pr
       console.error('landing sender:', err instanceof Error ? err.message : err);
       return landing;
    }
+};
+
+/** The grader's own words for "the name on this paper is not the name on their ID" (incomeDocs.ts). */
+const NAME_FLAGS = ['name_mismatch', 'name_mismatch_after_id'];
+const flagged = (d: Json) =>
+   d.team_decision !== 'approved' && Array.isArray(d.flags) && d.flags.some((x) => NAME_FLAGS.includes(String(x)));
+/** withOthersPapers' own part: a paper is found again by its day and kind, and one not found again keeps its flag. Pure. */
+export const markOthersPapers = (facts: Json, idName: string | null, docs: DoubtInput['docs']): Json => {
+   const key = (at: unknown, type: unknown) => `${String(at).slice(0, 10)}|${type}`;
+   const seen = new Map<string, boolean>();
+   for (const d of idName ? (docs ?? []) : []) {
+      const k = key(d.created_at, d.doc_type);
+      seen.set(k, seen.get(k) === true || othersPaper(d, idName));
+   }
+   return {
+      ...facts,
+      income_documents: (Array.isArray(facts.income_documents) ? facts.income_documents : []).map((raw) => {
+         const d = obj(raw);
+         if (!flagged(d) || seen.get(key(d.at, d.type)) === false) return raw;
+         const { monthly_php: _monthly, net_pay: _net, ...rest } = d;
+         return { ...rest, other_name: true };
+      })
+   };
+};
+/**
+ * The risk check's facts with `other_name` on each paper in somebody else's name, and the pay on it taken out: it is not
+ * their pay, for the rules or for the AI that reads the facts. The paper was flagged when it was graded; the name rule
+ * every screen uses has the last word (it knows a form's label from a name).
+ * A yes or no, never the name. One the team approved counts as theirs.
+ */
+export const withOthersPapers = async (svc: Svc, userId: string, facts: Json): Promise<Json> => {
+   const list = Array.isArray(facts.income_documents) ? facts.income_documents.map(obj) : [];
+   if (!list.some(flagged)) return facts;
+   const [kyc, docs] = await Promise.all([idNameRows(svc, userId), paperRows(svc, userId)]);
+   const idName = str(kyc?.[0]?.full_name);
+   return markOthersPapers(facts, idName, docs as DoubtInput['docs']);
 };
 
 export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now()): Promise<DoubtInput> {
