@@ -312,15 +312,17 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, read: Followu
    if (error) console.error('proof questions not saved', error.message);
 };
 
-/** What we would ask about a link, from the read it already has. Writes nothing, tells nobody. */
-export const tryProofQuestions = async (supabase: SupabaseClient, id: string) => {
+/** What we would ask about a link, from the read it already has (`asks` = ready questions to try with it: reads from
+ * before 2026-12-15 have none). Writes nothing, tells nobody. */
+export const tryProofQuestions = async (supabase: SupabaseClient, id: string, asks: string[] = []) => {
    const { data: row } = await supabase
       .from('proof_requests')
       .select('items, answers, files, ai_read, ai_ask, user:users!proof_requests_user_id_fkey(market)')
       .eq('id', id)
       .maybeSingle();
    if (!row?.ai_read) return { ok: false, error: 'no read yet' };
-   const read = row.ai_read as FollowupRead;
+   const saved = row.ai_read as FollowupRead;
+   const read = asks.length ? { ...saved, checks: [...(saved.checks ?? []), ...asks.map((ask) => ({ tone: 'warn' as const, text: ask, ask }))] } : saved;
    const questions = await writeProofQuestions(Deno.env.get('DEEPSEEK_API_KEY'), {
       items: row.items as Item[],
       answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,

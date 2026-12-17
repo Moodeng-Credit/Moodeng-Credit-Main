@@ -348,6 +348,7 @@ serve(async (req) => {
       proof_request_send?: string;
       proof_answers?: string;
       proof_questions_try?: string;
+      asks?: unknown;
       proof_guard?: boolean;
       proof_recheck?: string;
       /** With proof_recheck: skip Gemini, to test the backup AI. */
@@ -573,11 +574,11 @@ serve(async (req) => {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await readProofAnswers(svc, body.proof_answers));
    }
-   // {"proof_questions_try": id} = what we would ask about this link. Writes nothing.
+   // {"proof_questions_try": id, "asks"?: [ready questions]} = what we would ask about this link. Writes nothing.
    if (typeof body.proof_questions_try === 'string') {
       if (!UUID_RE.test(body.proof_questions_try)) return jsonResponse({ error: 'bad proof request id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
-      return jsonResponse(await tryProofQuestions(svc, body.proof_questions_try));
+      return jsonResponse(await tryProofQuestions(svc, body.proof_questions_try, Array.isArray(body.asks) ? body.asks.map(String).slice(0, 4) : []));
    }
    // Quiet: {"proof_recheck": id} reads a request's files again with the sum and payday checks; dry unless "dry": false
    // (then only the read on the admin page changes). Nobody is messaged. {"refresh_checks": true} = checkRefresh.ts.
