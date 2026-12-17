@@ -694,6 +694,8 @@ export const vietnameseCoverageC: Record<string, string> = {
    'A Credit Level is your borrowing limit. Your first limit is small, and it grows as you complete Credit-Building Loans.':
       'Hạng tín dụng chính là hạn mức vay của bạn. Hạn mức đầu tiên của bạn nhỏ, và hạn mức này tăng lên khi bạn hoàn thành các Credit-Building Loan.',
    'How do I move to the next level?': 'Làm sao để lên hạng tiếp theo?',
+   'Take a Credit-Building Loan at your full current limit and repay it in full by the due day. Your Dashboard always shows your limit and the best days to pay.':
+      'Vay Credit-Building Loan bằng toàn bộ hạn mức hiện tại và trả đủ trước hoặc đúng ngày đến hạn. Bảng điều khiển luôn hiển thị hạn mức của bạn và những ngày tốt nhất để trả.',
    'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your limit.':
       'Vay Credit-Building Loan bằng toàn bộ hạn mức hiện tại và trả đủ, đúng hạn, trong nửa sau của khoản vay. Hạn mức của bạn tăng sau mỗi lần, và Bảng điều khiển luôn hiển thị hạn mức của bạn.',
    'Does borrowing a small amount level me up?': 'Vay một khoản nhỏ có giúp tôi lên hạng không?',

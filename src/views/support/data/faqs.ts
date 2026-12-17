@@ -19,7 +19,7 @@ Your Pandesal points aren't locked inside one app. They're designed to reflect y
       question: 'How does borrowing on Moodeng work?',
       answer: `You post a loan request from the Request Board with the amount you need (up to your current limit) and the reason. In the Philippines every loan is the same: 30 days and a flat 10% (example: borrow $15, pay back $16.50). You only choose the amount.
 
-Moo-lenders browse open requests and choose which to fund. Once a moo-lender funds you, USDC is transferred directly to your wallet. You repay by the due date from any wallet that holds USDC. To grow your limit, borrow your full limit and pay in the 2nd half of your loan.`
+Moo-lenders browse open requests and choose which to fund. Once a moo-lender funds you, USDC is transferred directly to your wallet. You repay by the due date from any wallet that holds USDC. Borrow your full limit and pay it back on time, and your limit can grow. Your Dashboard shows the best days to pay.`
    },
    {
       id: 'what-is-a-trust-score',
@@ -78,7 +78,7 @@ We don't claim to replace banks for everyone. But for the people currently using
       question: 'What is a credit-building loan?',
       answer: `A credit-building loan is a loan you take out specifically to grow your credit limit on Moodeng. To qualify as one, the loan must be at your full current Credit Level limit — not below it.
 
-Here's how it works. You start at Credit Level 1 with a small borrowing limit. Borrow your full limit and repay it on time, in the 2nd half of the loan, and your limit moves up. Borrow your new full limit next time and repay it the same way, and it moves up again. Your Dashboard always shows your limit.
+Here's how it works. You start at Credit Level 1 with a small borrowing limit. Borrow your full limit and repay it on time, and your limit can grow, little by little. Your Dashboard always shows your limit and the best days to pay.
 
 Smaller loans below your full limit are called Trust-Building Loans. Those still help — they grow your repayment record and reputation with moo-lenders — but they don't raise your Credit Level. So if your goal is to build credit and unlock larger loans, you specifically want to take out and repay full-limit Credit-Building Loans.
 
@@ -91,7 +91,7 @@ Unlike a bank credit card or traditional credit-builder product, Moodeng's credi
 
 There are no minimum loan amounts, no monthly subscriptions, no setup costs, and no fees. You request what you need (up to your current Credit Level limit); in the Philippines every loan is 30 days with a flat 10%, and moo-lenders decide whether to fund you.
 
-Each full-limit loan you repay on time, in the 2nd half of the loan, raises your limit. So you can start small to test the platform with low stakes, build your reputation, and grow into larger loans only as you're ready.`
+Repay a full-limit loan on time and your limit can grow, little by little. So you can start small to test the platform with low stakes, build your reputation, and grow into larger loans only as you're ready.`
    }
 ];
 
@@ -110,7 +110,7 @@ Hindi nakakulong sa iisang app ang Pandesal points mo. Ginawa ang mga ito para i
       question: 'Paano gumagana ang paghiram sa Moodeng?',
       answer: `Magpo-post ka ng loan request mula sa Request Board kasama ang halagang kailangan mo (hanggang sa current limit mo) at ang dahilan. Sa Pilipinas, pare-pareho ang bawat loan: 30 araw at flat na 10% (halimbawa: hiram $15, bayad $16.50). Ang halaga lang ang pipiliin mo.
 
-Titingnan ng mga moo-lender ang mga bukas na request at pipiliin kung alin ang popondohan nila. Kapag may moo-lender na nagpondo sa iyo, diretsong ipapadala ang USDC sa wallet mo. Magbabayad ka hanggang sa due date mula sa kahit anong wallet na may USDC. Para tumaas ang limit mo, hiramin ang buong limit mo at magbayad sa 2nd half ng loan.`
+Titingnan ng mga moo-lender ang mga bukas na request at pipiliin kung alin ang popondohan nila. Kapag may moo-lender na nagpondo sa iyo, diretsong ipapadala ang USDC sa wallet mo. Magbabayad ka hanggang sa due date mula sa kahit anong wallet na may USDC. Hiramin ang buong limit mo at bayaran ito on time, at puwedeng lumaki ang limit mo. Nasa Dashboard mo ang pinakamagandang araw para magbayad.`
    },
    {
       id: 'what-is-a-trust-score',
@@ -169,7 +169,7 @@ Hindi namin sinasabing papalitan namin ang mga bangko para sa lahat. Pero para s
       question: 'Ano ang credit-building loan?',
       answer: `Ang credit-building loan ay loan na kinukuha mo para mismo palakihin ang credit limit mo sa Moodeng. Para maituring na credit-building loan, dapat katumbas ito ng buong current Credit Level limit mo — hindi mas mababa.
 
-Ganito ito gumagana. Magsisimula ka sa Credit Level 1 na may maliit na borrowing limit. Hiramin ang buong limit mo at bayaran on time, at tataas ang limit mo. Hiramin ulit ang bago mong buong limit sa susunod at bayaran sa parehong paraan, at tataas ulit ito. Laging nasa Dashboard mo ang limit mo.
+Ganito ito gumagana. Magsisimula ka sa Credit Level 1 na may maliit na borrowing limit. Hiramin ang buong limit mo at bayaran on time, at puwedeng lumaki ang limit mo, paunti-unti. Laging nasa Dashboard mo ang limit mo at ang pinakamagandang araw para magbayad.
 
 Ang mas maliliit na loan na mas mababa sa buong limit mo ay tinatawag na Trust-Building Loan. Nakakatulong pa rin ang mga ito — pinapalago nila ang repayment record at reputasyon mo sa mga moo-lender — pero hindi nila tinataas ang Credit Level mo. Kaya kung goal mong bumuo ng credit at mag-unlock ng mas malalaking loan, full-limit na Credit-Building Loan ang dapat mong kunin at bayaran.
 
@@ -182,7 +182,7 @@ Hindi tulad ng bank credit card o traditional na credit-builder product, hindi n
 
 Walang minimum na halaga ng loan, walang monthly subscription, walang setup cost, at walang fee. Ire-request mo ang kailangan mo (hanggang sa current Credit Level limit mo); sa Pilipinas, 30 araw at flat na 10% ang bawat loan, at ang mga moo-lender ang magpapasya kung popondohan ka nila.
 
-Bawat full-limit na loan na nabayaran mo on time, sa 2nd half ng loan, ay nagpapataas ng limit mo. Kaya puwede kang magsimula sa maliit para subukan ang platform nang mababa ang risk, bumuo ng reputasyon, at lumipat sa mas malalaking loan kapag handa ka na.`
+Bayaran on time ang full-limit na loan at puwedeng lumaki ang limit mo, paunti-unti. Kaya puwede kang magsimula sa maliit para subukan ang platform nang mababa ang risk, bumuo ng reputasyon, at lumipat sa mas malalaking loan kapag handa ka na.`
    }
 ];
 

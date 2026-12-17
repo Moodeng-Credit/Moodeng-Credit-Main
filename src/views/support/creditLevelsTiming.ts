@@ -3,9 +3,10 @@ import { type LadderRuleView, parseServerTime, ruleForLoan } from '@/views/dashb
 // "How Credit Levels work": WHEN to pay depends on the borrower's own rule, so the guide only ever states
 // theirs (review 2026-11-28). Signed out, or before we know, it stays neutral: pay by the due day, and the
 // Dashboard shows the rest. It never describes a rule the reader isn't on.
-// Since the switch (creditTiers LADDER5_FROM) every rule grows the limit in a loan's 2nd half: the +$10 steps
-// and the rule that replaced "pay any time" alike (there an earlier repayment gets a spin at most, which this
-// page never promises). Only a loan funded on the first spin ladder, before the switch, still pays any time.
+// The +$10 steps grow the limit only in a loan's 2nd half. The tier rule since the switch (creditTiers
+// LADDER5_FROM) grows it surest there too, but an earlier repayment can also win a raise, so "the first half
+// won't grow your limit" is false for them: they read the neutral words (2026-12-17). Only a loan funded on the
+// first spin ladder, before the switch, pays any time.
 
 export type TimingRule = 'second_half' | 'anytime' | 'neutral';
 
@@ -29,7 +30,9 @@ const paysAnytime = (ladder: LadderRuleView | null | undefined, loan: TimingLoan
 
 /** The reader needs their loans read before the page can say which rule is theirs (see getTimingRule). */
 export const timingNeedsLoans = (ladder: LadderRuleView | null | undefined, now: number = Date.now()): boolean =>
-   Boolean(ladder) && (ruleForLoan(ladder, null, now) === 'old_spin' || ladder?.prior === 'spin');
+   Boolean(ladder) &&
+   ruleForLoan(ladder, null, now) !== 'budget' &&
+   (ruleForLoan(ladder, null, now) === 'old_spin' || ladder?.prior === 'spin');
 
 export const getTimingRule = ({
    signedIn,
@@ -48,6 +51,8 @@ export const getTimingRule = ({
    now?: number;
 }): TimingRule => {
    if (!signedIn || !ceilingKnown) return 'neutral';
+   // The tier rule: best in the 2nd half, but paying earlier can grow the limit too.
+   if (ruleForLoan(ladder, null, now) === 'budget') return 'neutral';
    // The rule their next loan gets. The page states it only when every loan they have out follows the same
    // timing (any time, or the 2nd half): a loan funded under another rule would make the advice wrong for it.
    const nextAnytime = ruleForLoan(ladder, null, now) === 'old_spin';
