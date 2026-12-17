@@ -30,6 +30,20 @@ export const PROOF_PAGE_SAMPLE: ProofPagePreview = {
    picked: [{ item: 'visa', name: 'visa-page.pdf' }]
 };
 
+// Sent, and our AI has two questions about it (/proof-preview/questions).
+export const PROOF_PAGE_QUESTIONS_SAMPLE: ProofPagePreview = {
+   ...PROOF_PAGE_SAMPLE,
+   stage: 'submitted',
+   ask: {
+      doc: 'sample',
+      total: 2,
+      open: [
+         { id: 'q1', q: 'Can you send the payslip for the first half of November too?', kind: 'file' },
+         { id: 'q2', q: 'Your electric bill has the name Maria Cruz on it. Who is that, and how are you related?', kind: 'text' }
+      ]
+   }
+};
+
 // A link made by the papers rule (a loan request waits for papers): /proof-preview/papers.
 export const PROOF_PAGE_PAPERS_SAMPLE: ProofPagePreview = {
    stage: 'open',
@@ -75,13 +89,25 @@ export const PROOF_PAGE_LOCKED_SAMPLE: ProofPagePreview = {
       ask_again: null,
       file_counts: {},
       answers: {},
-      items: [{ id: 'work', kind: 'proof', label: 'Your latest payslip', hint: 'No payslip? A certificate of employment or your job contract works too' }]
+      items: [
+         {
+            id: 'work',
+            kind: 'proof',
+            label: 'Your latest payslip',
+            hint: 'No payslip? A certificate of employment or your job contract works too'
+         }
+      ]
    },
    info: { amount: 40, token: 'sample', items: [], locked: { doc: 'sample', files: ['Bank-Transactions_2026-12.pdf'], triesLeft: 5 } }
 };
 
 /** The same link opened from the email without signing in, after sending the payslip. */
-export const PROOF_PAGE_LOCKED_SENT_SAMPLE: ProofPagePreview = { ...PROOF_PAGE_LOCKED_SAMPLE, stage: 'submitted', info: undefined, pdfLocked: true };
+export const PROOF_PAGE_LOCKED_SENT_SAMPLE: ProofPagePreview = {
+   ...PROOF_PAGE_LOCKED_SAMPLE,
+   stage: 'submitted',
+   info: undefined,
+   pdfLocked: true
+};
 
 /** They sent a payslip through the link and the PDF is locked: the box is right here, no sign-in. */
 export const PROOF_PAGE_LINK_LOCKED_SAMPLE: ProofPagePreview = {

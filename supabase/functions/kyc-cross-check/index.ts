@@ -22,7 +22,7 @@ import { readCoeBackfill, readCoeFor } from '../_shared/coeSalary.ts';
 import { payPapersFor } from '../_shared/incomeDocPapers.ts';
 import { payLandingBackfill, refreshPayLandingAfterRead } from '../_shared/payLanding.ts';
 import { postBackOnBoard, postFundAnyway, postPapersWaiting, runProofGuard } from '../_shared/proofGuard.ts';
-import { pingProofRequest, recheckProof, sendProofRequest, rereadProof } from '../_shared/proofRequests.ts';
+import { pingProofRequest, readProofAnswers, recheckProof, tryProofQuestions, sendProofRequest, rereadProof } from '../_shared/proofRequests.ts';
 import { refreshChecks } from '../_shared/checkRefresh.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { regradeWithMain, videoRetry } from '../_shared/videoRetry.ts';
@@ -346,6 +346,8 @@ serve(async (req) => {
       income_card?: { chat?: string; message?: number };
       proof_request?: string;
       proof_request_send?: string;
+      proof_answers?: string;
+      proof_questions_try?: string;
       proof_guard?: boolean;
       proof_recheck?: string;
       /** With proof_recheck: skip Gemini, to test the backup AI. */
@@ -565,6 +567,18 @@ serve(async (req) => {
    }
    // Every 15 min: remind the borrower and the team about info that was asked for and never came, then remove the
    // request ({"dry": true} only shows it). {"proof_fund_anyway": id} = someone funds without it. See _shared/proofGuard.ts.
+   // {"proof_answers": id} = they answered the AI's questions about what they sent on a proof link (answer_proof_question).
+   if (typeof body.proof_answers === 'string') {
+      if (!UUID_RE.test(body.proof_answers)) return jsonResponse({ error: 'bad proof request id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await readProofAnswers(svc, body.proof_answers));
+   }
+   // {"proof_questions_try": id} = what we would ask about this link. Writes nothing.
+   if (typeof body.proof_questions_try === 'string') {
+      if (!UUID_RE.test(body.proof_questions_try)) return jsonResponse({ error: 'bad proof request id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await tryProofQuestions(svc, body.proof_questions_try));
+   }
    // Quiet: {"proof_recheck": id} reads a request's files again with the sum and payday checks; dry unless "dry": false
    // (then only the read on the admin page changes). Nobody is messaged. {"refresh_checks": true} = checkRefresh.ts.
    if (typeof body.proof_recheck === 'string') {

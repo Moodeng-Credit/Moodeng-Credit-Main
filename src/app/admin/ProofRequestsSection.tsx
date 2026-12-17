@@ -125,6 +125,18 @@ function RequestCard({
    const openUnread = async (path: string) => {
       window.open(await incomeDocumentUrl(path), '_blank', 'noopener');
    };
+   // Our AI's questions about what they sent, the newest send first.
+   const asked = r.ai_ask
+      ? [r.ai_ask, ...[...(r.ai_ask.past ?? [])].reverse()].flatMap((round, n) =>
+           (round.list ?? []).map((q) => {
+              const a = round.answers?.find((x) => x.id === q.id);
+              const said = [a?.a ? `“${a.a}”` : '', a?.files ? `📎 sent ${a.files} more ${a.files === 1 ? 'file' : 'files'}` : '']
+                 .filter(Boolean)
+                 .join(' · ');
+              return { key: `${n}-${q.id}`, q: q.en, said };
+           })
+        )
+      : [];
    const expired = r.status === 'open' && new Date(r.expires_at).getTime() < Date.now();
    const isNew = newSince !== undefined && r.submitted_at != null && Date.parse(r.submitted_at) > newSince;
    const seen = r.opened_at ? `👀 Opened ${bkk(r.opened_at)}` : '🙈 Not opened yet';
@@ -154,7 +166,8 @@ function RequestCard({
                </p>
                {parked !== undefined ? (
                   <p className="mt-1 text-sm font-bold text-amber-300">
-                     ⏸ Their ${parked} request is off the board until you tap ✅ {r.status === 'submitted' ? 'Looks good' : 'We have what we need'}.
+                     ⏸ Their ${parked} request is off the board until you tap ✅{' '}
+                     {r.status === 'submitted' ? 'Looks good' : 'We have what we need'}.
                   </p>
                ) : null}
                {r.message ? <p className="mt-1 text-sm italic text-[#cfc6dd]">Note: “{r.message}”</p> : null}
@@ -189,6 +202,20 @@ function RequestCard({
                      <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-[#e4dcf0]">
                         {r.ai_read.lines.map((line) => (
                            <li key={line}>{line}</li>
+                        ))}
+                     </ul>
+                  </div>
+               ) : null}
+               {asked.length ? (
+                  <div className="mt-2 rounded-xl bg-[#2a1453] p-2.5" data-testid="proof-ai-questions">
+                     <p className="text-sm font-black text-white">💬 The AI asked them</p>
+                     <ul className="mt-1 space-y-1.5 text-sm text-[#e4dcf0]">
+                        {asked.map((x) => (
+                           <li key={x.key}>
+                              {x.q}
+                              <br />
+                              {x.said ? <b className="text-white">{x.said}</b> : <span className="text-[#a89bb8]">No answer yet</span>}
+                           </li>
                         ))}
                      </ul>
                   </div>
@@ -323,7 +350,9 @@ function RequestCard({
                )}
                <p className="text-xs text-[#6f6385]">
                   {r.status === 'open' ? 'For info that came another way (Messenger, the documents page). ' : ''}
-                  {parked !== undefined ? '✅ puts their loan request back on the board. It does not approve the loan.' : '✅ only closes this request — approve the loan the usual way.'}
+                  {parked !== undefined
+                     ? '✅ puts their loan request back on the board. It does not approve the loan.'
+                     : '✅ only closes this request — approve the loan the usual way.'}
                </p>
             </div>
          ) : null}
@@ -455,7 +484,11 @@ export default function ProofRequestsSection({
                   newSince={newSince}
                   onChanged={() => void load()}
                   // Only their newest ask decides (rows come newest first).
-                  parked={r.user && r.status !== 'reviewed' && rows.find((x) => x.user?.id === r.user?.id)?.id === r.id ? parked[r.user.id] : undefined}
+                  parked={
+                     r.user && r.status !== 'reviewed' && rows.find((x) => x.user?.id === r.user?.id)?.id === r.id
+                        ? parked[r.user.id]
+                        : undefined
+                  }
                   r={r}
                />
             ))}

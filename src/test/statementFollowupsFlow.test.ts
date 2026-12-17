@@ -143,10 +143,35 @@ describe('questions after a history sent at the statement step (mounted)', () =>
       expect(api.saveIntakeCard).toHaveBeenCalledWith(T, 'gcash', { files: [expect.objectContaining({ path: G1 })] });
    });
 
-   it('switch off: the same result goes on at once, nothing asked', async () => {
+   it('only signup_paper_questions on: the questions at once, no recap, no Back on the first; then the cards go on', async () => {
       SWITCHES.signup = false;
       api.readEvidenceCache.mockReturnValue({});
       step.result = { status: 'complete', statementId: 's', paths: [G1], intakeRead: READ };
+      await mount(flow());
+      await settle();
+      await act(async () => (container.querySelector('[data-testid=stub-statement]') as HTMLElement).click());
+      await settle();
+      expect(container.querySelector('[data-testid=statement-seen]')).toBeNull();
+      expect(container.textContent).toContain('Rosa Lim');
+      const back = () => [...container.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Back');
+      expect(back()).toBe(false);
+      await tap('Family');
+      await settle(400);
+      expect(back()).toBe(true);
+      await tap('Savings at home');
+      await settle(400);
+      expect(api.saveFollowup).toHaveBeenCalledTimes(2);
+      expect(container.textContent).not.toContain('₱3,000');
+      expect(container.querySelector('[data-testid=stub-statement]')).toBeNull();
+      expect(step.mounted).toBe(1);
+      expect(container.textContent?.length).toBeGreaterThan(10);
+   });
+
+   it('switches off: the read carries no questions and it goes on at once', async () => {
+      SWITCHES.signup = false;
+      api.readEvidenceCache.mockReturnValue({});
+      const { asks: _asks, ...read } = READ;
+      step.result = { status: 'complete', statementId: 's', paths: [G1], intakeRead: read };
       await mount(flow());
       await settle();
       await act(async () => (container.querySelector('[data-testid=stub-statement]') as HTMLElement).click());

@@ -304,7 +304,7 @@ const nameWords = (s: string) =>
 /** What the proof page saves under a bill when they say their own name is on it (src/lib/proofRequests.ts BILL_MINE). */
 const BILL_MINE = 'My name is on it';
 /** …and when it is someone else's: these words, then who it is. */
-const BILL_OTHER = 'Name on it: ';
+export const BILL_OTHER = 'Name on it: ';
 
 /**
  * Bills in someone else's name. Normal here (a parent, a partner, a landlord), so it is only pointed out, with what they

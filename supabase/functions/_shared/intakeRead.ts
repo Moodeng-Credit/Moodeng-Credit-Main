@@ -345,7 +345,9 @@ export async function readIntakeUpload(
       const settings = loadIntakeSettings(svc);
       // EVIDENCE: the switch is on for this person and they are not on the Indonesia track. The market is asked only
       // when the switch is on, so with it off the queries are exactly today's.
-      const evidence = settings.then((s) => (evidenceSignupOn(s.evidenceSignup.value, s.evidenceSignup.testIds, userId) ? notIndonesia(svc, userId) : false));
+      const record = settings.then((s) => evidenceSignupOn(s.evidenceSignup.value, s.evidenceSignup.testIds, userId));
+      // signup_paper_questions: the questions alone, without the rest of evidence_signup.
+      const evidence = settings.then((s) => (paperQuestionsOn(s, userId) ? notIndonesia(svc, userId) : false));
       // Setting on only: the borrower's real name for the copy (own cash-ins), waited for by the background save alone.
       // EVIDENCE: also when the switch is on (their own money in is not asked about as someone else's).
       const holder = settings.then(async (s) => (s.scans || (await evidence) ? loadHolderName(svc, userId, row.id) : null));
@@ -394,7 +396,7 @@ export async function readIntakeUpload(
             const lines = Array.isArray(doc.payslip?.deduction_lines) && doc.payslip.deduction_lines.length > 0;
             read = withAsks(read, asksOf(card as AskCard, facts, { lines }));
             const hired = hireDateOf(doc);
-            if (hired) paper = { date: hired, doc_type: read.doc_type };
+            if (hired && (await record)) paper = { date: hired, doc_type: read.doc_type };
          }
       }
    }
@@ -809,18 +811,24 @@ export async function loadLists(svc: SupabaseClient): Promise<Lists> {
    return (await loadIntakeSettings(svc)).lists;
 }
 
+type Switch = { value: string | null; testIds: string | null };
+export type IntakeSettings = { lists: Lists; scans: boolean; definitions: boolean; evidenceSignup: Switch; paperQuestions: Switch };
+/** Are lines on their papers asked about: evidence_signup (with its other cards) or signup_paper_questions alone. Pure. */
+export const paperQuestionsOn = (s: Pick<IntakeSettings, 'evidenceSignup' | 'paperQuestions'>, userId: string | null | undefined): boolean =>
+   evidenceSignupOn(s.evidenceSignup.value, s.evidenceSignup.testIds, userId) || evidenceSignupOn(s.paperQuestions.value, s.paperQuestions.testIds, userId);
+
 /**
  * The lists above plus the document_scans and income_definitions settings (documentScans.ts, incomeDefinitions.ts) and
  * the evidence_signup switch, in one query. Never throws: anything unreadable = the seeds, scans off and definitions off.
  */
 export async function loadIntakeSettings(
    svc: SupabaseClient
-): Promise<{ lists: Lists; scans: boolean; definitions: boolean; evidenceSignup: { value: string | null; testIds: string | null } }> {
+): Promise<IntakeSettings> {
    try {
       const { data } = await svc
          .from('telegram_bot_settings')
          .select('key, value')
-         .in('key', ['gambling_merchants', 'lender_names', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, 'evidence_signup', 'evidence_signup_test_user_ids']);
+         .in('key', ['gambling_merchants', 'lender_names', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, 'evidence_signup', 'evidence_signup_test_user_ids', 'signup_paper_questions', 'signup_paper_questions_test_user_ids']);
       const rows = (data as Array<{ key: string; value: string | null }> | null) ?? [];
       const parse = (key: string) => {
          try {
@@ -837,9 +845,13 @@ export async function loadIntakeSettings(
          evidenceSignup: {
             value: rows.find((r) => r.key === 'evidence_signup')?.value ?? null,
             testIds: rows.find((r) => r.key === 'evidence_signup_test_user_ids')?.value ?? null
+         },
+         paperQuestions: {
+            value: rows.find((r) => r.key === 'signup_paper_questions')?.value ?? null,
+            testIds: rows.find((r) => r.key === 'signup_paper_questions_test_user_ids')?.value ?? null
          }
       };
    } catch {
-      return { lists: DEFAULT_LISTS, scans: false, definitions: false, evidenceSignup: { value: null, testIds: null } };
+      return { lists: DEFAULT_LISTS, scans: false, definitions: false, evidenceSignup: { value: null, testIds: null }, paperQuestions: { value: null, testIds: null } };
    }
 }

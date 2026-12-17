@@ -91,7 +91,7 @@ import PrivacyPolicyPage from '@/app/privacy-policy/page';
 import PrivacyPage from '@/app/privacy/page';
 import Profile from '@/app/profile/page';
 import ProofRequestPage from '@/app/proof/page';
-import { PROOF_PAGE_LINK_LOCKED_SAMPLE, PROOF_PAGE_LOCKED_SAMPLE, PROOF_PAGE_LOCKED_SENT_SAMPLE, PROOF_PAGE_PAPERS_READY_SAMPLE, PROOF_PAGE_PAPERS_SAMPLE, PROOF_PAGE_SAMPLE } from '@/app/proof/sample';
+import { PROOF_PAGE_LINK_LOCKED_SAMPLE, PROOF_PAGE_LOCKED_SAMPLE, PROOF_PAGE_LOCKED_SENT_SAMPLE, PROOF_PAGE_PAPERS_READY_SAMPLE, PROOF_PAGE_PAPERS_SAMPLE, PROOF_PAGE_QUESTIONS_SAMPLE, PROOF_PAGE_SAMPLE } from '@/app/proof/sample';
 import ResetPassword from '@/app/reset-password/page';
 import RoleSelection from '@/app/role-selection/page';
 import type { PhotoPreview } from '@/app/screen/LivePhoto';
@@ -729,6 +729,7 @@ export default function App() {
             {/* Public: the proof link the team sends a new applicant after their call (moodeng.app/proof/TOKEN). */}
             <Route path="/proof/:token" element={<ProofRequestPage />} />
             {showPreviewRoutes ? <Route path="/proof-preview" element={<ProofRequestPage preview={PROOF_PAGE_SAMPLE} />} /> : null}
+            {showPreviewRoutes ? <Route path="/proof-preview/questions" element={<ProofRequestPage preview={PROOF_PAGE_QUESTIONS_SAMPLE} />} /> : null}
             {showPreviewRoutes ? <Route path="/proof-preview/locked-sent" element={<ProofRequestPage preview={PROOF_PAGE_LOCKED_SENT_SAMPLE} />} /> : null}
             {showPreviewRoutes ? <Route path="/proof-preview/link-locked" element={<ProofRequestPage preview={PROOF_PAGE_LINK_LOCKED_SAMPLE} />} /> : null}
             {showPreviewRoutes ? <Route path="/proof-preview/locked" element={<ProofRequestPage preview={PROOF_PAGE_LOCKED_SAMPLE} />} /> : null}

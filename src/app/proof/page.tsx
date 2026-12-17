@@ -4,11 +4,14 @@ import { Check, FileText, ImagePlus, Loader2, Lock, MessageCircle, X } from 'luc
 import { useParams } from 'react-router-dom';
 
 import { LockedPdfBox, PdfOpenedLine, useInfoNeeded } from '@/components/InfoNeeded';
+import { PaperQuestionBox } from '@/components/PaperQuestionBox';
 import { SendInBrowser } from '@/components/SendInBrowser';
 
 import { usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { fetchLockedLink, type InfoNeeded, type LockedLink } from '@/lib/infoNeeded';
+import { answerLinkQuestion, fetchLinkQuestions, LINK_MAX_FILES } from '@/lib/paperQuestions';
+import { type PaperAsk, PAPERS_COPY } from '@/lib/papersStep';
 import {
    asksWhoseName,
    BILL_MINE,
@@ -58,6 +61,9 @@ export type ProofPagePreview = {
    info?: InfoNeeded;
    pdfLocked?: boolean;
    lockedLink?: LockedLink;
+   /** Our AI's questions about what they sent. */
+   ask?: PaperAsk;
+   reading?: boolean;
 };
 
 const facebookHref = () =>
@@ -229,6 +235,92 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
       const timer = window.setInterval(() => void loadLockedLink(), 4000);
       return () => window.clearInterval(timer);
    }, [checking, preview, loadLockedLink]);
+   // After a send our AI reads it and may have a question or two (George, 2026-12-17): asked right here. The read takes a
+   // few minutes, so keep looking while the server says it is at it, and again when they come back.
+   const [ask, setAsk] = useState<PaperAsk | null>(preview?.ask ?? null);
+   const [reading, setReading] = useState(Boolean(preview?.reading));
+   const [answered, setAnswered] = useState(false);
+   const askTurn = useRef(0);
+   const addMore = useRef<HTMLInputElement | null>(null);
+   const [addState, setAddState] = useState<'idle' | 'busy' | 'failed'>('idle');
+   const isSent = stage === 'submitted';
+   const loadAsk = useCallback(async () => {
+      if (preview) return;
+      const mine = ++askTurn.current;
+      const found = await fetchLinkQuestions(token);
+      if (mine !== askTurn.current || found === undefined) return;
+      setAsk(found.ask);
+      setReading(found.reading);
+   }, [preview, token]);
+   useEffect(() => {
+      if (preview || !isSent) return;
+      void loadAsk();
+      const onShow = () => {
+         if (document.visibilityState === 'visible') void loadAsk();
+      };
+      document.addEventListener('visibilitychange', onShow);
+      return () => {
+         askTurn.current++;
+         document.removeEventListener('visibilitychange', onShow);
+      };
+   }, [preview, isSent, linkOpened, loadAsk]);
+   useEffect(() => {
+      if (preview || !isSent || !reading) return;
+      const timer = window.setInterval(() => void loadAsk(), 8000);
+      return () => window.clearInterval(timer);
+   }, [preview, isSent, reading, loadAsk]);
+   const onAnswer = async (questionId: string, answer: string | File[]) => {
+      const ok = preview ? true : await answerLinkQuestion(token, questionId, answer);
+      if (!ok) return false;
+      askTurn.current++;
+      setAsk((prev) => {
+         const open = (prev?.open ?? []).filter((q) => q.id !== questionId);
+         return prev && open.length ? { ...prev, open } : null;
+      });
+      setAnswered(true);
+      setAddState('idle');
+      return true;
+   };
+   const addAnswerFiles = async (list: FileList | null) => {
+      const files = Array.from(list ?? []).slice(0, LINK_MAX_FILES);
+      const question = ask?.open[0];
+      if (!files.length || !question) return;
+      setAddState('busy');
+      if (!(await onAnswer(question.id, files))) setAddState('failed');
+   };
+   const askBox =
+      isSent && ask ? (
+         <section className="flex flex-col gap-3 rounded-[20px] bg-white p-5 dark:bg-dv2-card" data-testid="proof-questions">
+            <p className="text-[19px] font-bold leading-[24px] text-[#3b2f4a] dark:text-[#f5f0ff]">
+               {ask.total > 1 ? 'A few questions about what you sent' : 'One question about what you sent'}
+            </p>
+            <PaperQuestionBox
+               addFiles={{ onClick: () => addMore.current?.click(), label: addState === 'busy' ? 'Sending…' : PAPERS_COPY.en.addFiles }}
+               ask={ask}
+               copy={PAPERS_COPY.en}
+               onAnswer={(id, answer) => onAnswer(id, typeof answer === 'string' ? answer : [answer])}
+               place="proof_question"
+            />
+            <input
+               accept={ACCEPT}
+               data-testid="proof-question-files"
+               hidden
+               multiple
+               onChange={(e) => {
+                  const list = e.target.files;
+                  if (addState !== 'busy') void addAnswerFiles(list);
+                  e.target.value = '';
+               }}
+               ref={addMore}
+               type="file"
+            />
+            {addState === 'failed' ? (
+               <p className="text-[14px] font-semibold text-[#c0392b]" role="alert">
+                  That didn’t send. Use photos or a PDF, up to 10 MB each, and try again.
+               </p>
+            ) : null}
+         </section>
+      ) : null;
    const linkAsk = lockedLink ? (
       <section className="rounded-[20px] bg-white p-3 dark:bg-dv2-card">
          <LockedPdfBox
@@ -743,6 +835,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
             {stage === 'submitted' || stage === 'done' ? openedLine : null}
             {stage === 'submitted' || stage === 'done' ? linkAsk : null}
             {stage === 'submitted' || stage === 'done' ? lockedAsk : null}
+            {askBox}
             {stage === 'submitted' || stage === 'done' ? (
                <div className={card}>
                   <ConnectHero
@@ -755,7 +848,13 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                              ? 'We still need your locked PDF, above.'
                              : checking
                                ? 'Checking your PDF. Stay here for a minute.'
-                               : 'The team will look at it and message you on Facebook. You don’t need to do anything else.'
+                               : ask
+                                 ? 'Please answer above, so the team can decide faster.'
+                                 : reading
+                                   ? 'We’re reading it now. Stay here for a few minutes: we may have a question for you.'
+                                   : answered
+                                     ? 'Your answer is with the team. They will message you on Facebook.'
+                                     : 'The team will look at it and message you on Facebook. You don’t need to do anything else.'
                      }
                   />
                   {facebookButton}

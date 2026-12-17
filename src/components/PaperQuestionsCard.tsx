@@ -80,7 +80,7 @@ export default function PaperQuestionsCard({
    // For a row of the loan form the files must count for that row: its own send link. Anything else: /documents.
    const addFiles = async () => {
       if (preview) return;
-      const link = ask.paper ? await fetchMySendLink(ask.paper) : null;
+      const link = ask.link ? `/proof/${ask.link}` : ask.paper ? await fetchMySendLink(ask.paper) : null;
       window.location.assign(link ?? '/documents?again=1');
    };
    const onAnswer = async (questionId: string, answer: string | File) => {

@@ -10,6 +10,7 @@ import type { IncomeProofRead } from './incomeDocs.ts';
 import { MEDICAL_PROMPT, type MedicalRead, MONEY_GRADE_PROMPT, PHOTO_PROMPT, STORY_CHECK_PROMPT, type PhotoCheck, toMedical, toPhotoCheck, worstMedical } from './prescreenV2.ts';
 import { withToday } from './aiToday.ts';
 import { withScoringIncomeDefinitions } from './incomeDefinitions.ts';
+import { paperAnswersForAi } from './paperAnswers.ts';
 import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
 
 export { GEMINI_MODEL };
@@ -333,6 +334,8 @@ export async function gradeWithGemini(
       examples: unknown[];
       /** A locked proof-of-income PDF opened with their password and read by DeepSeek (preScreening lockedPdfFacts): never the file or the password. */
       lockedPdfRead?: Record<string, unknown> | null;
+      /** Their answers about lines on their papers (paperAnswers.ts). None = the same input as before. */
+      paperAnswers?: string[];
       /** income_definitions setting on (incomeDefinitions.ts): the system prompt ends with the definitions. */
       incomeDefinitions?: boolean;
    }
@@ -384,6 +387,7 @@ export async function gradeWithGemini(
             }),
             income_files: input.incomeFiles.length,
             ...(input.lockedPdfRead ? { locked_pdf_read: input.lockedPdfRead } : {}),
+            ...paperAnswersForAi(input.paperAnswers ?? []),
             ...(input.examples.length ? { team_examples: input.examples } : {})
          })
       }

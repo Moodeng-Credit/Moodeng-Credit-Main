@@ -71,6 +71,8 @@ export type PreScreenCardInput = {
    wallet?: string[];
    missing?: string[];
    statement?: string | null;
+   /** What they said about lines on their own papers (paperAnswers.ts). */
+   paperAnswers?: string[];
    buttons: TeamCard['buttons'];
 };
 
@@ -324,6 +326,7 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
       ...paperFacts(row).map((value, i) => ({ label: i ? 'Also' : 'Proof', value })),
       { label: 'Locked PDF', value: g?.pdf_unlock_line ? bare(g.pdf_unlock_line) : null },
       { label: '30-day history', value: input.statement ? bare(input.statement) : null },
+      { label: 'They told us', value: (input.paperAnswers ?? []).join('; ') || null },
       { label: 'Loan is for', value: purposeFact(row.intake) },
       { label: 'Owes others', value: debtsFact(row.intake) },
       { label: 'First loan if approved', value: input.firstLoan ? `$${input.firstLoan}` : null },

@@ -34,10 +34,9 @@ import { DOCUMENT_SCANS_KEY, keepDocumentScan, type ScanInput, scansOnValue } fr
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue } from './incomeDefinitions.ts';
 import { type Extracted, type IncomeProofRead, namesMatch, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
 import { geminiKeyOf } from './incomeDocPapers.ts';
-import { evidenceSignupOn } from './gscoreRead.ts';
 import { asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions } from './intakeHistory.ts';
-import { loadIntakeSettings, takesPapers, toIntakeRead } from './intakeRead.ts';
+import { loadIntakeSettings, paperQuestionsOn, takesPapers, toIntakeRead } from './intakeRead.ts';
 import { addDays, coverageOf, type Coverage, fileRange, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, type Range, thinStatement } from './statementCoverage.ts';
 import type { PhotoMark } from './photoGambling.ts';
 import { checkPhotosForGambling, gamblingInLines, pdfLines, type PhotoCheck, photoMark, scannedPdfNames } from './statementGambling.ts';
@@ -589,8 +588,7 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
       });
    },
    asksOn: async (userId, preScreeningId) => {
-      const { evidenceSignup } = await intakeSettingsOf(svc);
-      if (!evidenceSignupOn(evidenceSignup.value, evidenceSignup.testIds, userId)) return false;
+      if (!paperQuestionsOn(await intakeSettingsOf(svc), userId)) return false;
       const [{ data: me, error: e1 }, { data: ps, error: e2 }] = await Promise.all([
          svc.from('users').select('market').eq('id', userId).maybeSingle(),
          svc.from('pre_screenings').select('id').eq('id', preScreeningId).eq('user_id', userId).eq('status', 'open').eq('intake_flow', true).maybeSingle()
