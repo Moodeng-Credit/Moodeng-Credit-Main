@@ -1,7 +1,8 @@
 // Everyone and every number here is made up.
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 import { type AiDirection, type Extracted, statementNumber } from './incomeDocs.ts';
-import { heldForPaper, holdLend, missingPaperFlag, missingPaperName, missingPaperQuestion, moreAsksOn, otherAccountMissing, restOfPayMissing, saidBefore, settled } from './moreAsks.ts';
+import { asksForMorePay, heldForPaper, holdLend, holdNote, missingPaperFlag, missingPaperName, missingPaperQuestion, moreAsksOn, otherAccountMissing, restOfPayMissing, restate, saidBefore } from './moreAsks.ts';
+import { type BorrowerPapers, loadBorrowerPapers, missingFor, restateSends, type SentPaper } from './borrowerPapers.ts';
 import { answerUrl, nudgeText, tellAboutQuestions } from './questionsNudge.ts';
 
 const OWN = '09170000001';
@@ -16,7 +17,7 @@ const find = (docs: Parameters<typeof otherAccountMissing>[0], phones = ['+63 91
 
 Deno.test('their other wallet is seen in a transfer, and asked for by its last 4 digits', () => {
    const m = find([wallet([...base, into(3400, OTHER), out(110, OTHER)])]);
-   assertEquals(m, { key: 'other_account', last4: '0002', moneyIn: 3400, moneyOut: 110 });
+   assertEquals(m, { key: 'other_account', last4: '0002', moneyIn: 3400, moneyOut: 110, unsure: false });
    const q = missingPaperQuestion(m!, 'Philippines');
    assertEquals([q.id, q.kind], ['p7', 'file']);
    assert(q.en.includes('0002') && q.local!.includes('0002'));
@@ -41,11 +42,12 @@ Deno.test('the sign counts from an earlier send too (a Deel screen sent after it
    const deel = { doc_type: 'freelance_earnings' as const, period_start: '2026-12-01', period_end: '2026-12-16', transactions: [t(400, 'Payment')] };
    assertEquals(find([deel, wallet([...base, into(3400, OTHER)])])?.last4, '0002');
 });
-Deno.test('a history with no number, sent after our ask, is taken as that wallet; one from before is not', () => {
+Deno.test('a history with no number, sent after our ask, goes to a person; one from before changes nothing', () => {
    const asked = { ...wallet([...base, into(3400, OTHER)]), asked: true };
    const noNumber = wallet([t(50, 'Cash In'), t(-20, 'Payment')]);
-   assertEquals(find([noNumber, asked]), null);
-   assertEquals(find([asked, noNumber])?.last4, '0002');
+   const m = find([noNumber, asked])!;
+   assert(m.unsure && heldForPaper([missingPaperFlag(m)]) && missingPaperFlag(m).detail.includes('prints no number'));
+   assertEquals(find([asked, noNumber])?.unsure, false);
 });
 
 const deel = (from: string, to: string) => ({ doc_type: 'freelance_earnings' as const, period_start: from, period_end: to, transactions: [t(400, 'Payment')] });
@@ -80,17 +82,81 @@ Deno.test('typed words never lift the hold: the flag stays, with what they said;
    assert(heldForPaper([flag]));
    assertEquals(saidBefore('other_account', [{ answers: [{ id: 'p6', a: 'x' }] }, {}]), null);
    const note = `MAYBE (lend, lend, lend): ${holdLend(ai('LEND'), [missingPaperName(m)])!.note}`;
-   const after = settled({ flags: [flag, { code: 'other', severity: 'info', detail: '' }], ai_note: note }, ['rest_of_pay'])!;
-   assert(!heldForPaper(after.flags));
-   assertEquals(after.flags.length, 1);
-   assert(after.ai_note!.includes('came in a later send') && !after.ai_note!.includes('Wait for'));
-   assertEquals(settled({ flags: [flag], ai_note: note }, ['other_account']), null);
-   // The ask goes with it, unless they answered it; the other questions stay.
    const p6 = missingPaperQuestion(m, 'Philippines');
    const q1 = { ...p6, id: 'q1' };
-   assertEquals(settled({ flags: [flag], ai_note: null, questions: [p6, q1], answers: [] }, ['rest_of_pay'])!.questions, [q1]);
-   assertEquals(settled({ flags: [flag], ai_note: null, questions: [p6] }, ['rest_of_pay'])!.questions, null);
-   assertEquals(settled({ flags: [flag], ai_note: null, questions: [p6], answers: [{ id: 'p6', a: 'x' }] }, ['rest_of_pay'])!.questions, undefined);
+   const row = { flags: [flag, { code: 'other', severity: 'info', detail: '' }], ai_note: note, questions: [p6, q1], answers: [] as unknown[] };
+   // Still missing: nothing to change. The paper came in: flag, "wait" and the open ask go; the other question stays.
+   assertEquals(restate(row, [m]), null);
+   const after = restate(row, [])!;
+   assertEquals([heldForPaper(after.flags), after.flags.length, after.questions], [false, 1, [q1]]);
+   assert(after.ai_note!.includes('came in a later send') && !after.ai_note!.includes('Wait for'));
+   assertEquals(restate({ ...row, answers: [{ id: 'p6', a: 'x' }] }, [])!.questions!.length, 2);
+   // An earlier "lend" hears about it too.
+   const late = restate({ flags: [], ai_note: 'LEAN LEND (lend, maybe, lend): Steady pay.' }, [m])!;
+   assert(late.ai_note!.startsWith('MAYBE (lend, maybe, lend): Wait for the rest') && heldForPaper(late.flags));
+   assertEquals(holdNote('DECLINE (decline): No.', ['x']), 'DECLINE (decline): No.');
+});
+Deno.test('our ask replaces the AI’s ask for more pay, not its other file asks', () => {
+   const q = (en: string, kind: 'file' | 'text' = 'file') => ({ team: '', en, kind });
+   assertEquals([q('Can you add a longer Deel statement?'), q('Please add your business permit'), q('Which months did you work?', 'text')].map(asksForMorePay), [true, false, false]);
+});
+
+// ---- over the person, not one send
+const send = (id: string, at: string, extracted: unknown, more: Partial<SentPaper> = {}): SentPaper => ({
+   id, created_at: at, status: 'done', verdict: 'needs_review', decision: null, extracted: { readable: true, ...(extracted as object) } as Extracted, flags: [], ai_note: 'LEND (lend, lend, lend): Fine.', questions: null, answers: [], ...more
+});
+const db = (rows: SentPaper[]) => {
+   const saved: Record<string, Record<string, unknown>> = {};
+   const from = (table: string) => {
+      let patch: Record<string, unknown> | null = null;
+      let id = '';
+      // deno-lint-ignore no-explicit-any
+      const q: any = new Proxy({}, {
+         get: (_, k) => {
+            if (k === 'update') return (p: Record<string, unknown>) => ((patch = p), q);
+            if (k === 'eq') return (c: string, v: string) => ((id = c === 'id' ? v : id), q);
+            if (k === 'then') return (ok: (v: unknown) => void) => {
+               if (patch) { saved[id] = patch; Object.assign(rows.find((r) => r.id === id)!, patch); return ok({ error: null }); }
+               return ok({ error: null, data: table === 'users' ? { whatsapp_number: OWN, viber_number: OTHER } : table === 'income_documents' ? rows : table === 'document_scans' ? [] : null });
+            };
+            return () => q;
+         }
+      });
+      return q;
+   };
+   return { svc: { from }, saved };
+};
+const T1 = '2026-12-14T03:24:39Z';
+const T2 = '2026-12-14T03:24:40Z';
+Deno.test('two halves of the pay saved in the same second: both are put right, neither keeps the ask', async () => {
+   const m = restOfPayMissing(deel('2026-11-16', '2026-12-06'), [])!;
+   const held = { flags: [missingPaperFlag(m)], questions: [missingPaperQuestion(m, 'Philippines')] };
+   const { svc: s, saved } = db([send('b', T2, deel('2026-11-16', '2026-12-06'), held), send('a', T1, deel('2026-10-26', '2026-11-15'), held)]);
+   await restateSends(s, 'u');
+   for (const id of ['a', 'b']) assertEquals([saved[id].questions, (saved[id].flags as unknown[]).length], [null, 0]);
+});
+Deno.test('the Deel "lend" saved before the GCash that shows a second wallet: it waits too', async () => {
+   const rows = [send('gcash', T2, wallet([...base, into(3400, OTHER)])), send('deel', T1, deel('2026-11-01', '2026-12-10')), send('old', T1, deel('2026-11-01', '2026-12-10'), { decision: 'approved' })];
+   const { svc: s, saved } = db(rows);
+   await restateSends(s, 'u');
+   assert(String(saved.deel.ai_note).startsWith('MAYBE') && String(saved.gcash.ai_note).startsWith('MAYBE'));
+   assertEquals(saved.old, undefined);
+   // Run again: nothing more to write.
+   delete saved.deel; delete saved.gcash;
+   await restateSends(s, 'u');
+   assertEquals(saved, {});
+});
+Deno.test('a send they must do again is not the paper; still being read is known', async () => {
+   const second = wallet([into(90, FRIEND, OTHER), out(80, FRIEND, OTHER), out(3400, OWN, OTHER)]);
+   const first = send('first', T1, wallet([...base, into(3400, OTHER)]));
+   const b = (rows: SentPaper[]): BorrowerPapers => ({ on: true, phones: [OWN, OTHER], sends: rows, signUp: [], reading: [] });
+   assertEquals(missingFor(b([send('s', T2, second, { verdict: 'resend' }), first]), 'first').length, 1);
+   assertEquals(missingFor(b([send('s', T2, second), first]), 'first'), []);
+   // Sent at sign-up counts as sent.
+   assertEquals(missingFor({ ...b([first]), signUp: [{ readable: true, ...second } as unknown as Extracted] }, 'first'), []);
+   assertEquals(missingFor({ ...b([first]), on: false }, 'first'), []);
+   const { svc: s } = db([first, send('x', new Date().toISOString(), null, { status: 'processing' }), send('y', T1, null, { status: 'processing' })]);
+   assertEquals((await loadBorrowerPapers(s, 'u'))!.reading, ['x']);
 });
 Deno.test('switch: on unless it says off', () => assertEquals([moreAsksOn(null), moreAsksOn('on'), moreAsksOn(' OFF ')], [true, true, false]));
 
@@ -103,16 +169,19 @@ const svc = (log: string[], claimed = true) => ({
       return q;
    }
 });
-Deno.test('the message: what we need, and the website; marked before it is sent', async () => {
+Deno.test('the message: what we need, and the website; the try is saved first, told only when it went out', async () => {
    const log: string[] = [];
-   const out = { teamStepIn: () => Promise.resolve(false), send: (_: unknown, c: { text?: string }) => (log.push(c.text!), Promise.resolve({ ok: true as const })) };
+   const out = { takes: () => Promise.resolve(true), teamStepIn: () => Promise.resolve(false), send: (_: unknown, c: { text?: string }) => (log.push(c.text!), Promise.resolve({ ok: true as const })) };
    assertEquals(await tellAboutQuestions(svc(log), {}, out), { on: true, sent: 1 });
-   assertEquals(log[0], 'marked');
+   assertEquals([log[0], log.length, log[2]], ['marked', 3, 'marked']);
+   const refused: string[] = [];
+   await tellAboutQuestions(svc(refused), {}, { ...out, send: () => Promise.resolve({ ok: false as const, reason: 'send_failed' as const }) });
+   assertEquals(refused, ['marked']);
    assert(log[1].includes(item.question) && log[1].includes(`https://moodeng.app/send/${item.token}`));
 });
 Deno.test('nothing while the team is in the chat, on a dry run, or when already told', async () => {
    const log: string[] = [];
-   const out = { teamStepIn: () => Promise.resolve(true), send: () => (log.push('sent'), Promise.resolve({ ok: true as const })) };
+   const out = { takes: () => Promise.resolve(true), teamStepIn: () => Promise.resolve(true), send: () => (log.push('sent'), Promise.resolve({ ok: true as const })) };
    await tellAboutQuestions(svc(log), {}, out);
    await tellAboutQuestions(svc(log), { dry: true }, { ...out, teamStepIn: () => Promise.resolve(false) });
    assertEquals(log, []);

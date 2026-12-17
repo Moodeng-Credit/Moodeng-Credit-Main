@@ -39,24 +39,8 @@ import { docMonthlyPhp, incomeLadderLine, saidIncome } from './incomeLadder.ts';
 import { namesMatch } from './proofGaps.ts';
 import { otherNameOn } from './notAddingUp.ts';
 import { whosePaperQuestion, withWhosePaper } from './whosePaper.ts';
-import {
-   asksForMorePay,
-   heldForPaper,
-   holdLend,
-   isEarnings,
-   missingPaperFlag,
-   missingPaperName,
-   missingPaperQuestion,
-   MORE_ASKS_SWITCH,
-   moreAsksOn,
-   otherAccountMissing,
-   OTHER_ACCOUNT_FLAG,
-   REST_OF_PAY_FLAG,
-   restOfPayMissing,
-   saidBefore,
-   settled,
-   type MissingPaper
-} from './moreAsks.ts';
+import { loadBorrowerPapers, missingFor, restateSends } from './borrowerPapers.ts';
+import { asksForMorePay, holdLend, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper } from './moreAsks.ts';
 import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
 // documentScans.ts imports this file too: its names are only used inside functions here, never at load time.
@@ -3294,42 +3278,6 @@ export const chatAndDefinitions = (rows: unknown): { chat: { value: string } | n
    };
 };
 
-type EarlierSend = { id: string; extracted: Extracted | null; flags: Flag[] | null; ai_note: string | null; questions?: unknown; answers?: unknown };
-/**
- * Every wallet history we have of them, newest send first, for moreAsks.ts: this send, their earlier ones (a declined
- * one was still sent), then what they sent at sign-up or on a team link (document_scans). Never throws.
- */
-const walletsOnFile = async (supabase: SupabaseClient, userId: string, now: Extracted[], mine: unknown[]) => {
-   const earlier = (mine as EarlierSend[])
-      .filter((r) => r.extracted && Array.isArray(r.extracted.transactions))
-      .flatMap((r) => [r.extracted!, ...otherAccounts(r.extracted)].map((d) => ({ ...d, asked: (r.flags ?? []).some((f) => f.code === OTHER_ACCOUNT_FLAG) })));
-   const { data, error } = await supabase
-      .from('document_scans')
-      .select('extracted')
-      .eq('user_id', userId)
-      .in('doc_type', ['gcash_history', 'maya_history'])
-      .neq('origin', 'income_doc')
-      .order('created_at', { ascending: false })
-      .limit(8);
-   if (error) console.error('income doc: sign-up histories not read', error.message);
-   const scans = ((data ?? []) as Array<{ extracted: Extracted | null }>).map((r) => r.extracted).filter((e): e is Extracted => !!e && Array.isArray(e.transactions));
-   return [...now, ...earlier, ...scans];
-};
-
-/** The paper an earlier send waited for is here: that send stops saying it is missing. Never throws. */
-const settleEarlier = async (supabase: SupabaseClient, mine: EarlierSend[], doc: Extracted, missing: MissingPaper[]) => {
-   const still = new Set(missing.map((m) => m.key));
-   const came = (['other_account', 'rest_of_pay'] as const).filter(
-      (k) => !still.has(k) && (k === 'other_account' ? HISTORY_DOC_TYPES.has(doc.doc_type) : isEarnings(doc.doc_type))
-   );
-   for (const row of mine) {
-      const next = settled(row, came);
-      if (!next) continue;
-      const { error } = await supabase.from('income_documents').update(next).eq('id', row.id);
-      if (error) console.error('income doc: earlier send not settled', error.message);
-   }
-};
-
 /** One send end to end: ping the team, read it, check it, save the result, reply under the ping. */
 export const analyseIncomeDocument = async (
    supabase: SupabaseClient,
@@ -3341,7 +3289,7 @@ export const analyseIncomeDocument = async (
    const startedAt = Date.now();
    const { data: row, error: rowError } = await supabase
       .from('income_documents')
-      .select('id, user_id, files, note, status, requested_amount, requested_repay')
+      .select('id, user_id, files, note, status, requested_amount, requested_repay, created_at')
       .eq('id', id)
       .maybeSingle();
    if (rowError || !row) return { ok: false, error: rowError?.message ?? 'not found' };
@@ -3372,7 +3320,7 @@ export const analyseIncomeDocument = async (
          .maybeSingle(),
       // The team chat, the income_definitions setting (incomeDefinitions.ts), document_scans (documentScans.ts) and the
       // gambling merchant list (statementGambling.ts), in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', PAY_PAPER_ASK_SWITCH, MORE_ASKS_SWITCH]),
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', PAY_PAPER_ASK_SWITCH]),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
@@ -3928,16 +3876,6 @@ export const analyseIncomeDocument = async (
    // The other accounts of this send (docAccounts.ts), each a history of its own.
    const others = otherAccounts(doc);
 
-   const earlierSends = () =>
-      supabase
-         .from('income_documents')
-         .select('id, extracted, metrics, decision, risk, verdict, answers, flags, ai_note, questions')
-         .eq('user_id', row.user_id)
-         .neq('id', id)
-         .eq('status', 'done')
-         .gte('created_at', new Date(Date.now() - 120 * 86_400_000).toISOString())
-         .order('created_at', { ascending: false })
-         .limit(8);
    const [{ data: dupes }, { data: sameRows }, { data: sameIds }, { data: mine }] = await Promise.all([
       supabase.from('income_documents').select('user_id').overlaps('file_hashes', hashes).neq('user_id', row.user_id),
       keys.length >= 5
@@ -3947,7 +3885,15 @@ export const analyseIncomeDocument = async (
          ? supabase.from('income_documents').select('user_id').overlaps('id_hashes', idHashes).neq('user_id', row.user_id).limit(20)
          : Promise.resolve({ data: [] as Array<{ user_id: string }> }),
       // Their own other recent sends, for the payslip ↔ history salary check.
-      earlierSends()
+      supabase
+         .from('income_documents')
+         .select('extracted, metrics, decision, risk, verdict, answers')
+         .eq('user_id', row.user_id)
+         .neq('id', id)
+         .eq('status', 'done')
+         .gte('created_at', new Date(Date.now() - 120 * 86_400_000).toISOString())
+         .order('created_at', { ascending: false })
+         .limit(8)
    ]);
    const otherDocs = [
       ...others,
@@ -3995,18 +3941,14 @@ export const analyseIncomeDocument = async (
    }
    flags.push(...otherAccountFlags(doc, kyc?.full_name ?? null));
    // Still missing from everything they sent (moreAsks.ts): their other wallet, the rest of a month of earnings.
-   const moreAsks = moreAsksOn(((chatRows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === MORE_ASKS_SWITCH)?.value);
-   const findMissing = async (earlier: EarlierSend[]): Promise<MissingPaper[]> => {
-      if (!moreAsks) return [];
-      const sent = [...others, ...earlier.flatMap((r) => (r.extracted && Array.isArray(r.extracted.transactions) ? [r.extracted, ...otherAccounts(r.extracted)] : []))];
-      const found = [
-         otherAccountMissing(await walletsOnFile(supabase, row.user_id, [doc, ...others], earlier), [user?.whatsapp_number, user?.viber_number], statementNumber),
-         restOfPayMissing(doc, sent)
-      ].filter((m) => m !== null);
-      await settleEarlier(supabase, earlier, doc, found);
-      return found;
+   // Worked out over the person, not this send alone (borrowerPapers.ts). This send is not saved yet, so it is added here.
+   const lookForMissing = async () => {
+      const b = await loadBorrowerPapers(supabase, row.user_id);
+      if (!b) return { missing: [] as MissingPaper[], sure: false };
+      const now = { id, created_at: String(row.created_at), status: 'done', verdict: null, decision: null, extracted: doc };
+      return { missing: missingFor({ ...b, sends: [now, ...b.sends.filter((x) => x.id !== id)] }, id), sure: !b.on || !b.reading.some((x) => x !== id) };
    };
-   let missingPapers = await findMissing((mine ?? []) as EarlierSend[]);
+   let { missing: missingPapers, sure: allRead } = await lookForMissing();
    const askedBefore = (mine ?? []) as Array<{ answers?: unknown }>;
    flags.push(...missingPapers.map((m) => missingPaperFlag(m, saidBefore(m.key, askedBefore))));
    // Gambling lines in the rows read, or on the photos: red, so it never approves by itself (also guarded below by name).
@@ -4113,20 +4055,15 @@ export const analyseIncomeDocument = async (
          console.error('income doc note failed', err);
       }
    }
-   // Two halves sent one right after the other are read side by side: look again before asking for what is already here.
-   if (missingPapers.length) {
-      const { data: again } = await earlierSends();
-      if (again) {
-         const before = missingPapers.map(missingPaperName);
-         missingPapers = await findMissing(again as EarlierSend[]);
-         const now = new Set(missingPapers.map(missingPaperName));
-         missing = missing.filter((x) => !before.includes(x) || now.has(x));
-         const still = new Set(missingPapers.map((m) => missingPaperFlag(m).code));
-         for (const code of [OTHER_ACCOUNT_FLAG, REST_OF_PAY_FLAG]) {
-            const at = flags.findIndex((f) => f.code === code);
-            if (at >= 0 && !still.has(code)) flags.splice(at, 1);
-         }
-      }
+   // Looked at again just before deciding: another paper of theirs may have been saved meanwhile.
+   if (missingPapers.length || !allRead) {
+      const before = missingPapers;
+      ({ missing: missingPapers, sure: allRead } = await lookForMissing());
+      const gone = new Set<string>(before.map((m) => missingPaperFlag(m).code));
+      const rest = flags.filter((f) => !gone.has(f.code));
+      flags.splice(0, flags.length, ...rest, ...missingPapers.map((m) => missingPaperFlag(m, saidBefore(m.key, askedBefore))));
+      const old = new Set(before.map(missingPaperName));
+      missing = [...missingPapers.map(missingPaperName), ...missing.filter((x) => !old.has(x))];
    }
    // "Lend" on part of the picture is not a lend (moreAsks.ts): the card, the admin pages and the automatic approval all read this.
    aiNote = holdLend(aiNote, missingPapers.map(missingPaperName));
@@ -4186,7 +4123,8 @@ export const analyseIncomeDocument = async (
    // Never for someone who can't post a loan request (rejected / blocked): it waits for the team, who are told so.
    // Never with two accounts in one send: the figures are one account's, so a person looks at them together.
    // Never when the photos could not be checked for gambling, or may show some (incomeDocPhotos.ts): a person looks.
-   const autoApprove = canAsk && !halfHold && !missingPapers.length && !gambling && !gamblingHeld(flags) && !others.length && !readIncomplete(flags) && (stepAuto || aiAuto);
+   // Never while something is missing, or while another paper of theirs is still being read (it can show a second wallet).
+   const autoApprove = canAsk && !halfHold && !missingPapers.length && allRead && !gambling && !gamblingHeld(flags) && !others.length && !readIncomplete(flags) && (stepAuto || aiAuto);
    // The AI's questions, worded for the borrower: they answer on /documents or on Messenger (DOCS), and
    // the answers go back into the opinion (reviewWithAnswers). Not when it approved itself, and not on
    // fraud signs (those are the team's to raise).
@@ -4224,7 +4162,7 @@ export const analyseIncomeDocument = async (
          : [];
    // Their other wallet, the rest of their pay (moreAsks.ts). Not again once they typed an answer to it: the team has that.
    const missingAsks =
-      canAsk && verdict !== 'resend' ? missingPapers.filter((m) => !saidBefore(m.key, askedBefore)).map((m) => missingPaperQuestion(m, country)) : [];
+      canAsk && verdict !== 'resend' ? missingPapers.filter((m) => !(m.key === 'other_account' && m.unsure) && !saidBefore(m.key, askedBefore)).map((m) => missingPaperQuestion(m, country)) : [];
    const aiAsks = missingPapers.some((m) => m.key === 'rest_of_pay') ? aiQuestions.filter((q) => !asksForMorePay(q)) : aiQuestions;
    // Nothing at all for someone just rejected for gambling.
    const questions = rejectedNow
@@ -4297,6 +4235,8 @@ export const analyseIncomeDocument = async (
          .slice(0, 3900),
       { missing: autoApprove || rejectedNow ? [] : missing, onFile: papersLine || null }
    );
+   // Their other undecided sends now say the same (and this one, when two were read side by side).
+   await restateSends(supabase, row.user_id);
    if (autoApprove) await notifyIncomeDecision(supabase, id);
    // They already sent DOCS on Messenger while this was being read: the bot asks the first question there.
    if (questions.length) await askOnMessengerIfWaiting(supabase, id);
@@ -4490,13 +4430,10 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
          return null;
       });
    }
-   // Words never replace a missing paper (moreAsks.ts): still no "lend".
-   ai = holdLend(ai, (
-      [
-         [OTHER_ACCOUNT_FLAG, 'the history of their other wallet'],
-         [REST_OF_PAY_FLAG, 'the rest of the month’s pay']
-      ] as const
-   ).filter(([code]) => ((claimed.flags ?? []) as Flag[]).some((f) => f.code === code)).map(([, name]) => name));
+   // Words never replace a missing paper: still no "lend". Looked at over all their papers, as they are now.
+   const papersNow = await loadBorrowerPapers(supabase, claimed.user_id);
+   const missingNow = papersNow ? missingFor(papersNow, id) : [];
+   ai = holdLend(ai, missingNow.map(missingPaperName));
    if (ai) {
       await supabase
          .from('income_documents')
@@ -4527,8 +4464,8 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       !otherNameOn({ doc_type: doc?.doc_type, extracted: doc }, kyc?.full_name ?? null) &&
       // Half a month still waiting: a typed answer never approves it, the other payslip (or the team) does.
       !((claimed.flags ?? []) as Flag[]).some((f) => f.code === HALF_MONTH_FLAG) &&
-      // Their other wallet or the rest of their pay never came: the paper closes that, not an answer.
-      !heldForPaper(claimed.flags as Flag[] | null) &&
+      // Their other wallet or the rest of their pay never came (the paper closes that, not an answer), or is being read.
+      papersNow !== null && !missingNow.length && !papersNow.reading.length &&
       leanLendAutoApproves(leanSwitchRow?.value, {
          direction: ai.direction,
          risk: riskOf((claimed.flags ?? []) as Flag[]),
