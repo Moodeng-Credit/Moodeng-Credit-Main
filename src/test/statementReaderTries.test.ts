@@ -2,15 +2,19 @@ import { describe, expect, it } from 'vitest';
 
 import { STATEMENT_READERS, STRIP_READERS, summaryText } from '@/app/admin/statementReaderSummary';
 
-describe('Test lab statement photo reader: the six readers, tries, cut off', () => {
-   it('lists only the six readers, and only the two Gemini strip readers can be cut on either side', () => {
+describe('Test lab statement photo reader: the readers, tries, cut off', () => {
+   it('lists the readers, and only the two Gemini strip readers can be cut on either side', () => {
       expect(STATEMENT_READERS.map((r) => r.id)).toEqual([
          'current',
          'deepseek_single',
          'gemini_whole',
          'gemini_ultra',
          'gemini_bands',
-         'gemini_bands_2x'
+         'gemini_bands_2x',
+         'gemini_lite_31',
+         'gemini_lite_35',
+         'deepseek_ocr',
+         'deepseek_ocr_layout'
       ]);
       expect(STRIP_READERS).toEqual(['gemini_bands', 'gemini_bands_2x']);
    });
