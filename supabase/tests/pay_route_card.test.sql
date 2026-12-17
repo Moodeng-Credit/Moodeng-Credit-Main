@@ -111,6 +111,34 @@ update public.users set market = 'ID' where id = pg_temp.u(1);
 select pg_temp.check('Indonesia: not asked', pg_temp.row() is null);
 update public.users set market = null where id = pg_temp.u(1);
 
+-- "Not BPI? Change it" (20261217200000)
+create or replace function pg_temp.route() returns jsonb language sql as $$ select pay_route from public.users where id = pg_temp.u(1) $$;
+create temp table before_change as select pay_route, payday_days from public.users where id = pg_temp.u(1);
+insert into public.paid_in_cash_says (user_id, said_at) values (pg_temp.u(1), now());
+select pg_temp.check('the same account again: nothing', public.change_pay_account('bank', ' bpi ')->>'reason' = 'same');
+select pg_temp.check('changed to GCash', public.change_pay_account('gcash', 'x')->>'ok' = 'true');
+select pg_temp.check('only the account changed, and the team sees the first one',
+  pg_temp.route() = (select pay_route from before_change) || '{"where": "gcash", "account": null, "was": "BPI"}'
+  and (select u.payday_days = b.payday_days from public.users u, before_change b where u.id = pg_temp.u(1)), pg_temp.route()::text);
+select pg_temp.check('no check of it yet: still asked, now for GCash', pg_temp.row()->>'state' = 'missing' and pg_temp.row()->>'hint' like 'The history of your GCash, from %', pg_temp.row()::text);
+select pg_temp.check('"paid in cash" said before is gone', not exists (select 1 from public.paid_in_cash_says));
+select pg_temp.check('a third account: the first one is kept', public.change_pay_account('bank', ' Sample   Bank ')->>'ok' = 'true' and pg_temp.route()->>'account' = 'Sample Bank' and pg_temp.route()->>'was' = 'BPI', pg_temp.route()::text);
+select pg_temp.check('back to the first one: nothing to say', public.change_pay_account('bank', 'BPI')->>'ok' = 'true' and pg_temp.route() = (select pay_route from before_change), pg_temp.route()::text);
+select pg_temp.chk(s), pg_temp.check('checked already (' || s || '): stays as said', public.change_pay_account('gcash')->>'reason' = 'not_needed') from (values ('matched'), ('mismatch'), ('not_found')) t(s);
+select pg_temp.chk('no_history', 10, true);
+select pg_temp.check('a check of an older answer: not now', public.change_pay_account('gcash')->>'reason' = 'not_needed');
+select pg_temp.chk('no_history');
+create or replace function pg_temp.bad_place(w text, a text) returns boolean language plpgsql as $$
+begin perform public.change_pay_account(w, a); return false; exception when sqlstate '22023' then return true; end $$;
+select pg_temp.check('refused: ' || coalesce(w, 'null') || ' ' || coalesce(a, 'null'), pg_temp.bad_place(w, a)) from (values ('cash', null), (null, null), ('paypal', null), ('bank', null), ('bank', '1'), ('bank', '12 34')) t(w, a);
+select pg_temp.sw('off');
+select pg_temp.check('switch off: nothing', public.change_pay_account('gcash')->>'reason' = 'off');
+select pg_temp.sw('on');
+select pg_temp.as_user(2);
+select pg_temp.check('somebody with no answer: nothing', public.change_pay_account('gcash')->>'reason' = 'not_needed');
+select pg_temp.as_user(1);
+select pg_temp.check('visitors cannot call it', not has_function_privilege('anon', 'public.change_pay_account(text, text)', 'execute') and has_function_privilege('authenticated', 'public.change_pay_account(text, text)', 'execute'));
+
 -- Paid in cash
 select pg_temp.check('"I''m paid in cash" works for this ask too', public.say_paid_in_cash()->>'ok' = 'true' and pg_temp.row()->>'state' = 'waiting_team' and pg_temp.row()->>'cash' = 'said', pg_temp.row()::text);
 delete from public.paid_in_cash_says;

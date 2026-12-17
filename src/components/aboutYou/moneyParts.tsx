@@ -159,3 +159,46 @@ export function YesAmount({
       </div>
    );
 }
+
+/** A typed name: plain text, 16px so a phone does not zoom in. */
+export function NameBox({
+   label,
+   hint,
+   value,
+   onChange,
+   bad,
+   testId,
+   maxLength
+}: {
+   label: string;
+   hint?: string;
+   value: string;
+   onChange: (v: string) => void;
+   bad?: string | null;
+   testId: string;
+   maxLength: number;
+}) {
+   return (
+      <label className="flex flex-col gap-2" data-testid={testId}>
+         <Label hint={hint} text={label} />
+         <input
+            aria-invalid={Boolean(bad)}
+            autoCapitalize="words"
+            autoComplete="off"
+            className={`min-h-[52px] w-full rounded-[14px] border-2 bg-white px-4 text-[18px] font-bold text-[#3b2f4a] outline-none focus:border-[#7661f9] dark:bg-[#1b1526] dark:text-[#f5f0ff] ${
+               bad ? 'border-[#c2410c]' : 'border-[#e2dcee] dark:border-[#3a2d4f]'
+            }`}
+            enterKeyHint="done"
+            maxLength={maxLength}
+            onChange={(e) => onChange(e.target.value)}
+            onFocus={(event) => {
+               const el = event.currentTarget;
+               setTimeout(() => el.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 300);
+            }}
+            type="text"
+            value={value}
+         />
+         {bad ? <span className="text-[13px] font-semibold text-[#c2410c]" role="alert">{bad}</span> : null}
+      </label>
+   );
+}

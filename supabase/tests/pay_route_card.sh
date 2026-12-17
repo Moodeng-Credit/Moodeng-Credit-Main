@@ -13,4 +13,5 @@ done | psql -qX -v ON_ERROR_STOP=1 -d "$db"
 psql -qX -d "$db" -c "revoke all on function public.say_paid_in_cash() from public, anon; grant execute on function public.say_paid_in_cash() to authenticated; revoke all on function app_private.papers_check(uuid, text), app_private.paper_states(uuid, text) from public, anon, authenticated;"
 psql -qX -v ON_ERROR_STOP=1 -d "$db" -f supabase/migrations/20261216130000_pay_route_card.sql
 psql -qX -v ON_ERROR_STOP=1 -d "$db" -f supabase/migrations/20261216130000_pay_route_card.sql
+for i in 1 2; do psql -qX -v ON_ERROR_STOP=1 -d "$db" -f supabase/migrations/20261217200000_change_pay_account.sql; done
 psql -qXAt -d "$db" -v run_tests=1 -v names="$(cat supabase/functions/_shared/payRouteNames.json)" -f supabase/tests/pay_route_card.test.sql | grep -v '^|*$' | tail -30

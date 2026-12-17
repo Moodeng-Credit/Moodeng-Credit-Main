@@ -28,7 +28,7 @@ const PAYSLIPS = {
 };
 
 const supa = vi.hoisted(() => {
-   const state = { papers: null as unknown, papersError: false, slow: false, afterCash: null as unknown };
+   const state = { papers: null as unknown, papersError: false, slow: false, afterCash: null as unknown, afterChange: null as unknown, changeFails: false };
    const rpcCalls: Array<{ fn: string; args: unknown }> = [];
    const chain: unknown = new Proxy(function () {} as unknown as object, {
       get(_t, p) {
@@ -48,6 +48,12 @@ const supa = vi.hoisted(() => {
       // "I'm paid in cash": the server saves it, and my_papers then shows that row waiting for the team.
       if (fn === 'say_paid_in_cash') {
          if (state.afterCash) state.papers = state.afterCash;
+         return Promise.resolve({ data: { ok: true }, error: null });
+      }
+      // "Not BPI? Change it": saved, and my_papers then asks for the other account, or for nothing.
+      if (fn === 'change_pay_account') {
+         if (state.changeFails) return Promise.resolve({ data: { ok: false, reason: 'not_needed' }, error: null });
+         state.papers = state.afterChange;
          return Promise.resolve({ data: { ok: true }, error: null });
       }
       return Promise.resolve({ data: null, error: null });
@@ -520,5 +526,89 @@ describe('papers step: paid in cash (20261215250000)', () => {
       await submit();
       expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
       expect(container.querySelector('[data-testid=paper-paid-cash]')).toBeNull();
+   });
+});
+
+describe('papers step: the pay arrives in another account (20261217200000)', () => {
+   const row = (account: string) => ({
+      id: 'papers_pay_lands',
+      label: 'Where your pay arrives',
+      hint: `The history of your ${account}, from 1 Dec to today`,
+      from: '2026-12-01',
+      cash: 'offer',
+      done: false,
+      state: 'missing'
+   });
+   const asks = (...papers: unknown[]) => ({ on: true, park: true, papers });
+   const at = (id: string) => container.querySelector<HTMLButtonElement>(`[data-testid=${id}]`);
+   const chip = (text: string) => [...container.querySelectorAll<HTMLButtonElement>('[data-testid=pay-account-picker] button')].find((b) => b.textContent === text);
+   const tap = (el: HTMLElement | null | undefined) => act(async () => el!.click());
+   const wait = async () => {
+      for (let i = 0; i < 6; i++) await settle(40);
+   };
+   beforeEach(() => Object.assign(supa.state, { changeFails: false, afterChange: null }));
+
+   it('"Not BPI? Change it": GCash is saved, a history we already hold is enough, and the request can go out', async () => {
+      supa.state.papers = asks({ ...HISTORY, done: true, state: 'done' }, row('BPI'));
+      supa.state.afterChange = asks({ ...HISTORY, done: true, state: 'done' });
+      const props = modalProps();
+      await open(props);
+      await submit();
+      expect(at('pay-account-change')?.textContent).toBe('Not BPI? Change it');
+      await tap(at('pay-account-change'));
+      // No cash here (the row has its own link), and BPI is not offered again.
+      expect(chip('Cash')).toBeUndefined();
+      await tap(chip('Bank'));
+      expect(chip('BDO')).toBeDefined();
+      expect(chip('BPI')).toBeUndefined();
+      expect(at('pay-account-save')?.disabled).toBe(true);
+      await tap(chip('GCash'));
+      await tap(at('pay-account-save'));
+      await wait();
+      expect(supa.rpcCalls.filter((c) => c.fn === 'change_pay_account').map((c) => c.args)).toEqual([{ p_where: 'gcash', p_account: null }]);
+      expect(container.querySelector('[data-testid=paper-papers_pay_lands]')).toBeNull();
+      expect(sendButton()?.disabled).toBe(false);
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
+   it('no history of the new account yet: that one is asked for, and the request still waits', async () => {
+      supa.state.papers = asks(row('BPI'));
+      supa.state.afterChange = asks(row('Maribank'));
+      await open(modalProps());
+      await submit();
+      await tap(at('pay-account-change'));
+      await tap(chip('Bank'));
+      await tap(chip('Another one'));
+      const box = container.querySelector<HTMLInputElement>('[data-testid=pay-route-bank-name] input')!;
+      await act(async () => {
+         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, 'Maribank');
+         box.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await tap(at('pay-account-save'));
+      await wait();
+      expect(supa.rpcCalls.find((c) => c.fn === 'change_pay_account')?.args).toEqual({ p_where: 'bank', p_account: 'Maribank' });
+      expect(container.querySelector('[data-testid=paper-papers_pay_lands]')?.textContent).toContain('The history of your Maribank');
+      expect(at('pay-account-change')?.textContent).toBe('Not Maribank? Change it');
+      expect(sendButton()?.disabled).toBe(true);
+   });
+   it('not saved: it says so, the row stays, nothing goes out', async () => {
+      supa.state.papers = asks(row('BPI'));
+      supa.state.changeFails = true;
+      await open(modalProps());
+      await submit();
+      await tap(at('pay-account-change'));
+      await tap(chip('Maya'));
+      await tap(at('pay-account-save'));
+      await wait();
+      expect(at('pay-account-picker')?.textContent).toContain('Couldn’t save');
+      expect(sendButton()?.disabled).toBe(true);
+   });
+   it('no account named on the row, or the row waits for the team: no link', async () => {
+      supa.state.papers = asks(
+         { ...row('BPI'), hint: 'The history of the account your pay goes into, from 1 Dec to today' },
+         { ...HISTORY, done: false, state: 'missing' }
+      );
+      await open(modalProps());
+      await submit();
+      expect(at('pay-account-change')).toBeNull();
    });
 });

@@ -10,7 +10,8 @@ const fake = vi.hoisted(() => ({
    save: (_: unknown): Promise<boolean> => Promise.resolve(true),
    ask: (): Promise<string | null> => Promise.resolve('2026-11-30'),
    send: (): Promise<{ ok: boolean; error?: string }> => Promise.resolve({ ok: true }),
-   saved: [] as unknown[]
+   saved: [] as unknown[],
+   changed: [] as unknown[]
 }));
 vi.mock('posthog-js', () => ({ default: { capture: () => undefined } }));
 vi.mock('@/i18n/LocalizationProvider', () => ({ useLocalization: () => ({ locale: 'en' }) }));
@@ -22,6 +23,10 @@ vi.mock('@/lib/payRoute', async (real) => ({
       fake.saved.push(route);
       return fake.save(route);
    },
+   changePayAccount: (where: string, account: string | null) => {
+      fake.changed.push([where, account]);
+      return Promise.resolve(true);
+   },
    payRouteAsksFrom: () => fake.ask()
 }));
 
@@ -32,7 +37,7 @@ const done = vi.fn();
 
 beforeEach(async () => {
    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-   Object.assign(fake, { save: () => Promise.resolve(true), ask: () => Promise.resolve('2026-11-30'), send: () => Promise.resolve({ ok: true }), saved: [] });
+   Object.assign(fake, { save: () => Promise.resolve(true), ask: () => Promise.resolve('2026-11-30'), send: () => Promise.resolve({ ok: true }), saved: [], changed: [] });
    done.mockClear();
    box = document.body.appendChild(document.createElement('div'));
    root = createRoot(box);
@@ -78,6 +83,21 @@ describe('the "How do you get paid?" card', () => {
       expect(box.textContent).toContain('Show us your BPI');
       expect(fake.saved).toEqual([{ where: 'bank', account: 'BPI', when: 'once', days: [30], amount: 18000, who: 'employer', from: 'Sample Trading' }]);
       await pickFile();
+      expect(done).toHaveBeenCalledTimes(1);
+   });
+
+   it('they named the wrong account: change it on the same screen; the new one is asked for, or nothing more', async () => {
+      await toName();
+      await tap('Continue');
+      await tap('Not BPI? Change it');
+      for (const t of ['Maya', 'Save']) await tap(t);
+      expect(box.textContent).toContain('Show us your Maya');
+      expect(done).not.toHaveBeenCalled();
+      // A GCash history we already hold covers it: straight on to the form.
+      fake.ask = () => Promise.resolve(null);
+      await tap('Not Maya? Change it');
+      for (const t of ['GCash', 'Save']) await tap(t);
+      expect(fake.changed).toEqual([['maya', null], ['gcash', null]]);
       expect(done).toHaveBeenCalledTimes(1);
    });
 
