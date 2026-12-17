@@ -12,7 +12,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { computeMetrics, type Extracted, type ExtractedTransaction, notIncomeRows, PER_USD } from './incomeDocs.ts';
 import { bankOf, coversPayday, type HistoryDoc, refreshPayLanding } from './payLanding.ts';
 import { matchGambling } from './intakeInterviewSignals.ts';
-import { LINE_WORDS, onlyTheirName } from './ownName.ts';
+import { fromOwnNumber, LINE_WORDS, onlyTheirName } from './ownName.ts';
 import { num, type PayRoute, type PayRouteCheck, payRouteFrom, where } from './payRouteLine.ts';
 import { isCashIn, senderOf } from './scanFacts.ts';
 
@@ -131,7 +131,8 @@ const lineOf = (t: Pick<ExtractedTransaction, 'description' | 'source_text'>) =>
 export const underOwnName = (t: Pick<ExtractedTransaction, 'description' | 'source_text'>, name: string | null | undefined): boolean =>
    !PAY_WORD.test(textOf(t)) && onlyTheirName(lineOf(t), name);
 /** Money in from the borrower themselves around payday: a question for the team, never their pay. */
-const ownNameNote = (money: string, day: string): string => `${money} came in under their own name on ${day}: ask which account it came from`;
+const ownMoneyNote = (money: string, day: string, byNumber: boolean): string =>
+   `${money} came in ${byNumber ? 'from their own number' : 'under their own name'} on ${day}: ask which account it came from`;
 
 type Row = { t: ExtractedTransaction; h: HistoryDoc; php: number | null; day: string };
 const phpOf = (amount: number, currency: string | null | undefined): number | null => {
@@ -181,9 +182,10 @@ type Judged = { x: Row; sender: boolean | null; amount: boolean | null; own: boo
  * Their answer against their own histories. answeredAt = when they answered the card: a history sent after it is the
  * answer to our ask. The pay is looked for first, and only then whether a history is long enough to say "not there":
  * someone who sent the history with their pay in it is never asked for it again. idName = the name on their ID, for money
- * they sent themselves; without it, the name on the history. Pure.
+ * they sent themselves; without it, the name on the history. ownNumbers = the phone numbers on their account, for the same.
+ * Pure.
  */
-export const payRouteCheck = (r: PayRoute, histories: HistoryDoc[], today: string, answeredAt: string | null = null, idName: string | null = null): PayRouteCheck => {
+export const payRouteCheck = (r: PayRoute, histories: HistoryDoc[], today: string, answeredAt: string | null = null, idName: string | null = null, ownNumbers: readonly (string | null | undefined)[] = []): PayRouteCheck => {
    if (r.where === 'cash') return { ...NONE, status: 'cash', detail: 'Paid in cash: there is no history to look in. Ask the employer.' };
    const from = addDays(today, -LOOK_BACK);
    const recent = histories.filter((h) => !h.period_end || h.period_end >= from);
@@ -253,7 +255,9 @@ export const payRouteCheck = (r: PayRoute, histories: HistoryDoc[], today: strin
       return ok === false && payWord(x) && onlyTheirName(lineOf(x.t), nameOn(x)) ? null : ok;
    };
    const tolerance = r.when === 'once' ? 0.15 : 0.25;
-   const fromSelf = (x: Row) => underOwnName(x.t, nameOn(x));
+   const byNumber = (x: Row) => fromOwnNumber(lineOf(x.t), ownNumbers);
+   const fromSelf = (x: Row) => underOwnName(x.t, nameOn(x)) || byNumber(x);
+   const ownNote = (x: Row) => ownMoneyNote(printed(x), dayMonth(x.day), byNumber(x));
    const ownMoney = (x: Row) => fromSelf(x) || isCashIn(x.t, [(x.h as Partial<Extracted>).holder_name ?? ''].filter(Boolean));
    const judge = (x: Row): Judged => {
       const sender = senderOk(x);
@@ -334,7 +338,7 @@ export const payRouteCheck = (r: PayRoute, histories: HistoryDoc[], today: strin
          return notThere(
             day,
             theirs.find((h) => looked(h, day)),
-            `${before ? ` Last seen ${dayMonth(before.x.day)}: ${printed(before.x)}.` : ''}${own ? ` ${ownNameNote(printed(own), dayMonth(own.day))}.` : ''}`
+            `${before ? ` Last seen ${dayMonth(before.x.day)}: ${printed(before.x)}.` : ''}${own ? ` ${ownNote(own)}.` : ''}`
          );
       }
    } else {
@@ -405,7 +409,7 @@ export const payRouteCheck = (r: PayRoute, histories: HistoryDoc[], today: strin
       amountOk !== false ? null
       : r.when === 'changes' ? `about ₱${num(monthly ?? 0)} a month came in, they said ₱${num(r.amount)}`
       : `${printedSeen}${foreign ? ` (about ₱${num(x.php ?? 0)})` : ''} came in, they said ₱${num(r.amount)}`,
-      own && fromSelf(x) ? ownNameNote(printed(x), dayMonth(x.day))
+      own && fromSelf(x) ? ownNote(x)
       : own ? `${printed(x)} on ${dayMonth(x.day)} came in as “${(x.t.description || x.t.source_text || '').replace(/\s+/g, ' ').trim().slice(0, 40)}”, which can be their own money`
       : sender === false ? `sent by “${seenBy}”, they said ${r.from}`
       : null
@@ -432,14 +436,14 @@ type Svc = Pick<SupabaseClient, 'from'>;
 /** Work it out from these histories and save it, when they answered the card. Never throws. */
 export const savePayRouteCheck = async (svc: Svc, userId: string, histories: HistoryDoc[], o: { today: string; checkedAt: string; dry?: boolean }): Promise<PayRouteCheck | null> => {
    try {
-      const { data, error } = await svc.from('users').select('pay_route, pay_route_at').eq('id', userId).maybeSingle();
-      const user = data as { pay_route?: unknown; pay_route_at?: string | null } | null;
+      const { data, error } = await svc.from('users').select('pay_route, pay_route_at, whatsapp_number, viber_number').eq('id', userId).maybeSingle();
+      const user = data as { pay_route?: unknown; pay_route_at?: string | null; whatsapp_number?: string | null; viber_number?: string | null } | null;
       const route = error ? null : payRouteFrom(user?.pay_route);
       if (!route) return null;
       // The name on their ID: what they send themselves is told apart by it. No answer = the name on the history.
       const id = await svc.from('kyc_identities').select('full_name').eq('user_id', userId).eq('session_status', 'Approved').not('full_name', 'is', null).order('session_created_at', { ascending: false }).limit(1);
       const idName = id.error ? null : ((id.data as Array<{ full_name: string | null }> | null)?.[0]?.full_name ?? null);
-      const check = payRouteCheck(route, histories, o.today, user?.pay_route_at ?? null, idName);
+      const check = payRouteCheck(route, histories, o.today, user?.pay_route_at ?? null, idName, [user?.whatsapp_number, user?.viber_number]);
       if (!o.dry) {
          // As pay_landings: a run that started earlier never saves over one that started later.
          const row = { ...check, route_at: user?.pay_route_at ?? null, checked_at: o.checkedAt };

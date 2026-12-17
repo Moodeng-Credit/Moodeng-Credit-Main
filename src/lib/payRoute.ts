@@ -28,6 +28,8 @@ export type PayRoute = {
    who: PayWho;
    /** The sender's name; null for customers. */
    from: string | null;
+   /** The account they named first, when they changed it on the form (change_pay_account). For the team. */
+   was?: string | null;
 };
 
 // Words that name nobody: "okay", "my company", "wala", "Mama". Twin of app_private.pay_route_name_ok; both are tested on
@@ -101,7 +103,7 @@ export const payRouteSaid = (r: PayRoute): string => {
    const when =
       r.when === 'weekly' ? 'every week' : r.when === 'changes' ? 'a month, days change' : `on ${r.days.map(ordinal).join(' and ')}`;
    const who = r.who === 'customers' ? 'from customers' : `from ${r.from}${r.who === 'family' ? ' (family)' : ''}`;
-   return `₱${r.amount.toLocaleString('en-US')} ${when}, ${who}, into ${accountName(r) ?? 'cash'}`;
+   return `₱${r.amount.toLocaleString('en-US')} ${when}, ${who}, into ${accountName(r) ?? 'cash'}${r.was ? ` (first said ${r.was})` : ''}`;
 };
 /** Their pay for a month, from what they said. Pure. */
 export const payRouteMonth = (r: Pick<PayRoute, 'when' | 'amount'>): number =>
@@ -143,6 +145,20 @@ export async function savePayRoute(route: PayRoute): Promise<boolean> {
    try {
       const reply = await within<Reply>(getSupabaseBrowserClient().rpc('save_pay_route' as never, { p_route: route } as never), SAVE_MS);
       return reply != null && !reply.error && reply.data === true;
+   } catch {
+      return false;
+   }
+}
+
+/** "Not BPI? Change it": another account for the same pay (change_pay_account). Never throws — false when it didn't save. */
+export async function changePayAccount(where: PayWhere, account: string | null): Promise<boolean> {
+   if (where === 'cash' || (where === 'bank' ? !isAccountName(account) : account != null)) return false;
+   try {
+      const reply = await within<Reply>(
+         getSupabaseBrowserClient().rpc('change_pay_account' as never, { p_where: where, p_account: account } as never),
+         SAVE_MS
+      );
+      return reply != null && !reply.error && (reply.data as { ok?: unknown } | null)?.ok === true;
    } catch {
       return false;
    }

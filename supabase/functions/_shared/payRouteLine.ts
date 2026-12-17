@@ -15,6 +15,8 @@ export type PayRoute = {
    amount: number;
    who: 'employer' | 'customers' | 'family';
    from: string | null;
+   /** The account they named first, when they changed it on the form (change_pay_account). */
+   was?: string | null;
 };
 export type PayRouteCheck = {
    status: 'matched' | 'mismatch' | 'not_found' | 'no_history' | 'cash';
@@ -45,7 +47,7 @@ export const payRouteSaid = (r: PayRoute): string => {
    const ord = (d: number) => (d === 31 ? 'the last day' : `the ${d}${d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th'}`);
    const when = r.when === 'weekly' ? 'every week' : r.when === 'changes' ? 'a month, days change' : `on ${r.days.map(ord).join(' and ')}`;
    const who = r.who === 'customers' ? 'from customers' : `from ${r.from}${r.who === 'family' ? ' (family)' : ''}`;
-   return `₱${num(r.amount)} ${when}, ${who}, into ${where(r)}`;
+   return `₱${num(r.amount)} ${when}, ${who}, into ${where(r)}${r.was ? ` (first said ${r.was})` : ''}`;
 };
 
 /** A saved answer, or null when it is missing or not one. Pure. */
@@ -57,7 +59,7 @@ export const payRouteFrom = (v: unknown): PayRoute | null => {
    if ((o.when === 'once' && days.length !== 1) || (o.when === 'twice' && days.length !== 2)) return null;
    // One line each, as short as the card allows: these go into a team message.
    const line = (v: unknown, max: number) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : '') || null;
-   return { where: o.where!, account: line(o.account, 40), when: o.when!, days, amount: o.amount!, who: o.who!, from: line(o.from, 60) };
+   return { where: o.where!, account: line(o.account, 40), when: o.when!, days, amount: o.amount!, who: o.who!, from: line(o.from, 60), ...(line(o.was, 40) ? { was: line(o.was, 40) } : {}) };
 };
 
 type Svc = Pick<SupabaseClient, 'from'>;

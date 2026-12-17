@@ -68,6 +68,18 @@ export const onlyTheirName = (line: string, name: string | null | undefined): bo
 export const ownNameOnLine = (line: string, names: readonly (string | null | undefined)[]): boolean =>
    !PAY_LINE.test(line) && names.some((name) => onlyTheirName(line, name));
 
+/** A Philippine mobile number as its last ten digits ("+63 917 …", "0917…"), or null. */
+const mobileKey = (s: string | null | undefined): string | null => /^(?:63|0)?(9\d{9})$/.exec((s ?? '').replace(/\D/g, ''))?.[1] ?? null;
+/**
+ * "Transfer from 0917… to 0918…" where the number it came FROM is one of the borrower's own: money they moved from another
+ * wallet of theirs. GCash's PDF prints only numbers, so there the own-name rule has nothing to read. Never from a hidden
+ * number. Pure.
+ */
+export const fromOwnNumber = (line: string, numbers: readonly (string | null | undefined)[]): boolean => {
+   const sender = mobileKey(/\bfrom\s+(\+?\d[\d\s-]{8,14}\d)(?![\d*•●])/i.exec(line)?.[1]);
+   return sender !== null && !PAY_LINE.test(line) && numbers.some((n) => mobileKey(n) === sender);
+};
+
 const SAYS_EMPLOYER = /\b(employer|compan(?:y|ies)|salary|sahod|sweldo|payroll|wages?|boss|amo|manager|agency|(?:my|from) (?:work|job))\b/i;
 const SAYS_OWN =
    /\b(my (?:own|other)|myself|own account|other account|another account|i (?:sent|send|transfer\w*|moved|withdrew|cash\w*)|from my)\b/i;

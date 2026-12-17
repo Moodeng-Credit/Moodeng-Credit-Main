@@ -265,6 +265,9 @@ const PAY_FROM = /^The history of the account your pay goes into, from (\d{1,2} 
 // The account they named on the "How do you get paid?" card: "The history of your BPI, from 30 Nov to today".
 // FIL: native check
 const YOUR_PAY_FROM = /^The history of your (.{2,40}), from (\d{1,2} [A-Z][a-z]{2}) to today$/;
+/** The account that row asks for by name (what they said on the "How do you get paid?" card), or null. Pure. */
+export const payAccountAsked = (p: Pick<Paper, 'id' | 'state' | 'hint'>): string | null =>
+   p.id === 'papers_pay_lands' && (p.state === 'missing' || p.state === 'not_enough') ? (YOUR_PAY_FROM.exec(p.hint)?.[1] ?? null) : null;
 export const paperText = (text: string, lang: PapersLanguage): string => {
    if (lang !== 'fil') return text;
    const yours = YOUR_PAY_FROM.exec(text);
