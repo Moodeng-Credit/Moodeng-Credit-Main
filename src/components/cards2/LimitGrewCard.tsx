@@ -13,15 +13,15 @@ import {
 } from '@/components/cards2/primitives';
 
 // A1 "Your limit grew" (cards v2). Two states, both from the claim card's own data (LimitClaimCard view):
-//   claim    the server's total waiting: "You earned +$X", ONE purple "Claim +$X". Moodeng waits on the
-//            pink block, the amount on a price tag.
+//   claim    a raise waits: "You earned a limit increase", ONE purple "Claim". Moodeng waits on the pink
+//            block with "+$?" on the price tag (how much is only shown after the tap).
 //   claimed  after the tap, from the server's answer (claim_limit_increase): she hops onto the yellow block
 //            and the old number on the wooden sign is pushed out by the new one, once. The dotted path walks
 //            to the new number when their own top is known. "Nice" closes the card.
 // The design's "Loan paid back!" headline is not used: a raise can also come from a spin or the game.
 
 export type LimitGrewView =
-   | { kind: 'claim'; amount: number; title: string; button: string; busy: boolean; error: string | null }
+   | { kind: 'claim'; title: string; button: string; busy: boolean; error: string | null }
    | { kind: 'claimed'; from: number | null; to: number; line: string };
 
 /** The lowest limit anyone holds: where the path starts. */
@@ -80,7 +80,7 @@ export default function LimitGrewCard({
                   <WoodenSign label={copy.yourLimit} from={view.from} to={view.to} style={{ width: 138, right: 6, bottom: 4 }} />
                ) : (
                   <div style={{ position: 'absolute', right: 2, bottom: 26, zIndex: 4 }}>
-                     <PriceTag big={`+$${view.amount}`} className="tag small" />
+                     <PriceTag big="+$?" className="tag small" />
                   </div>
                )}
             </PaintedHeader>

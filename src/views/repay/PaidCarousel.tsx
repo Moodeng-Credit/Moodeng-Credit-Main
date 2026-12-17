@@ -21,7 +21,7 @@ export const PAID_CAROUSEL_COPY = {
    en: {
       streakTitle: (n: number, e: number) => `On time: ${n} of ${e}`,
       streakToGo: (n: number) => `${n} more on time: +$1 extra`,
-      streakDone: (e: number) => `${e} on time: +$1 extra 🎉`,
+      streakDone: (e: number) => `${e} on time: you earned extra 🎉`,
       spinTitle: 'Spin today 🎡',
       spinBody: 'Win Pandesal for the bakery.'
    },
@@ -30,8 +30,8 @@ export const PAID_CAROUSEL_COPY = {
       streakTitle: (n: number, e: number) => `On time: ${n} sa ${e}`,
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
       streakToGo: (n: number) => `${n} pa na on time: dagdag na +$1`,
-      // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
-      streakDone: (e: number) => `${e} on time: dagdag na +$1 🎉`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
+      streakDone: (e: number) => `${e} on time: may extra ka 🎉`,
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
       spinTitle: 'Mag-spin ngayon 🎡',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
@@ -139,11 +139,12 @@ function LimitStreakSlide({ view }: { view: LimitStreakView }) {
                      {last ? (
                         <span
                            className={clsx(
-                              'inline-flex h-8 shrink-0 items-center justify-center rounded-full px-2.5 text-[14px] font-extrabold',
-                              dot.done ? 'bg-[#4aa256] text-white' : 'border-2 border-[#b07800] bg-white text-[#8a5a00]'
+                              'inline-flex h-8 shrink-0 items-center justify-center rounded-full text-[14px] font-extrabold',
+                              dot.done ? 'w-8 bg-[#4aa256] text-white' : 'border-2 border-[#b07800] bg-white px-2.5 text-[#8a5a00]'
                            )}
                         >
-                           +${view.amount}
+                           {/* Earned, so it waits for the Claim tap: a tick, not how much. */}
+                           {dot.done ? <Check className="h-4 w-4" aria-hidden="true" /> : `+$${view.amount}`}
                         </span>
                      ) : (
                         <span

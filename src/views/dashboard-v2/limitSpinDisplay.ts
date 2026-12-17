@@ -570,11 +570,11 @@ export const getLostSpinView = ({ locale }: { locale?: string }): { title: strin
 };
 
 // ── Earned raises are claimed (public.my_limit_claims / claim_limit_increase) ──
-// One sentence and ONE button. X is the server's total of what is waiting, never worked out here.
+// One sentence and ONE button. Never how much (George, 2026-12-17): they see it when they tap, as their new limit.
 export const LIMIT_CLAIM_COPY = {
    en: {
-      earned: (amount: number) => `You earned +$${amount}`,
-      claim: (amount: number) => `Claim +$${amount}`,
+      earned: 'You earned a limit increase',
+      claim: 'Claim',
       claiming: 'One moment…',
       newLimit: (limit: number) => `New limit: $${limit}`,
       failed: 'That did not work. Tap again.',
@@ -582,7 +582,7 @@ export const LIMIT_CLAIM_COPY = {
       waitOverdue: 'Your raise waits until your loan is repaid.',
       // No reason is ever given for a hold.
       waitNeutral: 'It is waiting for you.',
-      waitRest: (amount: number) => `The rest (+$${amount}) is waiting for you.`,
+      waitRest: 'The rest is waiting for you.',
       // No income proof on file (public.my_limit_claims "proof"): one line and ONE button to /documents.
       proofSend: 'Send your income proof to get it.',
       proofButton: 'Send income proof',
@@ -604,8 +604,10 @@ export const LIMIT_CLAIM_COPY = {
       billButton: 'Take photo'
    },
    fil: {
-      earned: (amount: number) => `Nakuha mo ang +$${amount}`,
-      claim: (amount: number) => `Kunin ang +$${amount}`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
+      earned: 'May dagdag ka sa credit limit',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
+      claim: 'Kunin',
       claiming: 'Sandali lang…',
       newLimit: (limit: number) => `Bagong limit: $${limit}`,
       failed: 'Hindi gumana. I-tap ulit.',
@@ -614,7 +616,7 @@ export const LIMIT_CLAIM_COPY = {
       // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
       waitNeutral: 'Naghihintay ito para sa iyo.',
       // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
-      waitRest: (amount: number) => `Naghihintay pa para sa iyo ang natitira (+$${amount}).`,
+      waitRest: 'Naghihintay pa para sa iyo ang natitira.',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
       proofSend: 'Ipadala ang patunay ng kita mo para makuha ito.',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
