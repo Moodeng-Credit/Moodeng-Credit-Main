@@ -99,7 +99,10 @@ describe('"Your next loan": every rule, every moment', () => {
                         })
                      )
                   );
-                  expect(text).toContain(`$${LIMIT}`);
+                  // Month used up with a loan out: only what to pay (no limit on the card at all).
+                  const payOnly = Boolean(loan) && (month === '3' || (rule === 'usedUp' && loan?.[2] === LIMIT));
+                  if (payOnly) expect(text).not.toMatch(/limit|Stays the same|Pareho pa rin/i);
+                  else if (!(rule === 'usedUp' && loan)) expect(text).toContain(`$${LIMIT}`);
                   // The spin rule really is the one on screen.
                   if (rule === 'spin' && month === null && moment === 'best') expect(text).toMatch(/Pay now and spin 🎡|mag-spin 🎡/);
                   expectNoRaise(text, `${rule} ${moment} month=${month}`);
@@ -184,7 +187,7 @@ describe('Repay and the paid screen', () => {
       }
       expect(getLimitStreakView(previewPaidGrowth('one')!.growth)).toMatchObject({ line: '1 more on time: an extra limit increase', prize: '🎁' });
       expect(getPaidGrowthView({ growth: previewPaidGrowth('used')!.growth, paid: previewPaidGrowth('used')!.repayGrowth })).toMatchObject({
-         headline: 'Your limit already grew this month'
+         headline: 'Paid on time. Thank you! 🦛'
       });
    });
 });

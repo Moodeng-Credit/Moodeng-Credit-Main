@@ -30,6 +30,7 @@ import { TOAST_TYPES } from '@/components/ToastSystem/types';
 import UserAvatar from '@/components/UserAvatar';
 import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal';
 
+import { useBorrowAgain } from '@/hooks/useBorrowAgain';
 import { useGeoCheck } from '@/hooks/useGeoCheck';
 import { LIMIT_CEILING_QUERY_KEY, useLimitCeilingState } from '@/hooks/useLimitCeiling';
 import { LIMIT_CLAIMS_QUERY_KEY } from '@/hooks/useLimitClaims';
@@ -978,11 +979,20 @@ export default function Repay() {
    const fastRepay = useFastRepayNotice({ loans: activeLoans, isPreview: usePreviewLoans, growth: limitGrowth });
    // The paid screen while the +$1 rule is on (spec §2): its growth card and carousel. Off = today's paid screen.
    const paidGrowthOn = Boolean(completion) && paidGrowthActive(limitGrowth, completion?.growth);
+   // This month's growth is used up: a thank you and what they can borrow again, nothing about the limit growing.
+   const paidMonthUsed = paidGrowthOn && completion?.growth?.noneReason === 'month_used';
    const paidCarousel = usePaidCarousel({
       growth: paidGrowthOn ? limitGrowth : null,
+      monthUsed: paidMonthUsed,
       enabled: !usePreviewLoans,
       preview: usePreviewLoans ? { spin: previewEarlySpin } : undefined,
       locale
+   });
+   // "You can borrow $N again.": asked after the repayment.
+   const borrowAgainAmount = useBorrowAgain({
+      enabled: paidMonthUsed && (usePreviewLoans || activeLoans.length === 0),
+      loanId: completion?.loanId ?? null,
+      preview: usePreviewLoans ? (limitGrowth?.usableLimit ?? null) : undefined
    });
    const selectedRemaining = selectedLoan ? getRemainingAmount(selectedLoan) : 0;
    // Split loan: what the next payment still needs (the form starts there; "Full" still clears it all).
@@ -2527,6 +2537,7 @@ export default function Repay() {
                            : null
                      }
                      spinPrompt={<LimitSpinPrompt className="w-full" enabled={!usePreviewLoans} />}
+                     borrowAgain={borrowAgainAmount}
                   />
                   <PaidCarousel
                      slides={paidCarousel.slides}

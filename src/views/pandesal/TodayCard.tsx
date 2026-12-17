@@ -55,9 +55,9 @@ export const limitLockedLine = (limit: TodayLimitSlice | null, lang: PdlLang): s
            timeZone: 'Asia/Manila'
         })
       : null;
-   if (limit.reason === 'month' && d) return tt(lang, 'wLimitMonth', { d });
    if (limit.reason === 'week' && d) return tt(lang, 'wLimitWeek', { d });
-   // No date (older raises the server can't date yet): still say why, never a silent locked slice.
+   // The month's growth is used up: never the date it grows again (George, 2026-12-17). A week lock with no date
+   // (older raises the server can't date yet) says the same, never a silent locked slice.
    if (limit.reason === 'month' || limit.reason === 'week') return tt(lang, 'wLimitUsed');
    if (limit.reason === 'needs_repay') return tt(lang, 'wLimitRepay');
    if (limit.reason === 'at_ceiling') return tt(lang, 'wLimitTop');

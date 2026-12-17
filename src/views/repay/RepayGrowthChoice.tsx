@@ -25,8 +25,6 @@ export const REPAY_GROWTH_COPY = {
       hGrowsMore: 'Your limit grows more',
       hChipNow: '🎁 Pay today: your limit grows',
       hChipGrace: (d: string) => `Pay by ${d}: your limit still grows`,
-      hMonthUsed: (d: string) => `Your limit already grew this month. It can grow again from ${d}.`,
-      monthUsed: (b: number, d: string) => `Your limit grew $${b} this month. It can grow again from ${d}.`,
       atTop: (n: number) => `You're at your top limit, $${n}.`,
       atTopLink: 'Show your income to go higher ›',
       notFull: '🎁 Borrow again right after'
@@ -56,10 +54,6 @@ export const REPAY_GROWTH_COPY = {
       hChipNow: '🎁 Magbayad ngayon: lalaki ang limit mo',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
       hChipGrace: (d: string) => `Magbayad bago matapos ang ${d}: lalaki pa rin ang limit mo`,
-      // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
-      hMonthUsed: (d: string) => `Lumaki na ang limit mo ngayong buwan. Puwede ulit itong lumaki mula ${d}.`,
-      // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
-      monthUsed: (b: number, d: string) => `Lumaki na ng $${b} ang limit mo ngayong buwan. Puwede ulit itong lumaki mula ${d}.`,
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
       atTop: (n: number) => `Nasa pinakamataas na limit ka na, $${n}.`,
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
@@ -74,8 +68,8 @@ export type RepayGrowthView =
    | { kind: 'choice'; title: string; today: { when: string; result: string }; best: { when: string; result: string } }
    /** 1c / 1d / 1g / 1i: one gold chip. */
    | { kind: 'chip'; text: string; state: 'now' | 'full' | 'grace' | 'not_full' }
-   /** 1e / 1f: a quiet note (1f with one small link). */
-   | { kind: 'note'; text: string; state: 'month_used' | 'at_top'; link: { href: string; label: string } | null };
+   /** 1f: a quiet note with one small link. (1e, the month used up, shows nothing.) */
+   | { kind: 'note'; text: string; state: 'at_top'; link: { href: string; label: string } | null };
 
 /**
  * Whether the new card takes the place of the old chip and notes on Repay (spec §1): the rule on, paying the
@@ -121,12 +115,8 @@ export const getRepayGrowthView = ({
          ? { kind: 'chip', state: 'grace', text: hideAmount ? t.hChipGrace(until) : t.chipGrace(until, open.graceAmount) }
          : null;
    }
-   if (open.noneReason === 'month_used') {
-      const resets = growthDate(growth.resetsAt, 'Asia/Manila');
-      return positive(growth.budget) && resets
-         ? { kind: 'note', state: 'month_used', text: hideAmount ? t.hMonthUsed(resets) : t.monthUsed(growth.budget, resets), link: null }
-         : null;
-   }
+   // This month's growth is used up: let them pay, nothing about the limit or when it grows again (George, 2026-12-17).
+   if (open.noneReason === 'month_used') return null;
    if (open.noneReason === 'at_top') {
       // Their top is a limit they can use only when it is not paced below.
       return growth.limit !== null && !paced

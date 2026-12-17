@@ -2,7 +2,8 @@
 // (migration 20261202080000_early_rule_all.sql: for every loan repaid from the cutover, nothing before 7 days and,
 // on the step rule, the 2nd half) earns NO raise, so the borrower must never read "your +$X is waiting" for it
 // (that text only ever follows a limit_claims row, which the database no longer writes for such a repayment).
-// Instead: ONE honest line inviting them to play, sent by loan-repayment-received-notification.
+// Instead: ONE honest line inviting them to play, sent by loan-repayment-received-notification. When this month's
+// growth is used up (public.month_growth_used) it is a plain thank you: no raise is possible, and we don't say when.
 //
 // Switch: telegram_bot_settings 'early_repay_play_msg' = on (anything else, or missing, = off: nothing is read or
 // sent). Once per loan (loan_notifications 'early_repay_play'). Plain Messenger text: outside Meta's 24h window
@@ -10,7 +11,7 @@
 // Telegram track), test loans, or when the 2nd-early-repay check-in just went out (one message is enough).
 // The pure part (text + the decision) is earlyRepayPlayText.ts, tested by vitest (src/test/earlyRepayPlay.test.ts).
 import { growthRuleFor, ladderGroup, type LadderGroupId } from './creditAndPoints.ts';
-import { earlyPlayLang, earlyPlayRaised, earlyRepayPlayText, shouldSendEarlyPlay } from './earlyRepayPlayText.ts';
+import { earlyPlayLang, earlyPlayRaised, earlyRepayPlayText, monthUsedText, shouldSendEarlyPlay } from './earlyRepayPlayText.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -72,7 +73,11 @@ export async function sendEarlyRepayPlay(svc: Svc, loanId: string, deps: EarlyPl
       const psid = (user as { messenger_psid?: string | null } | null)?.messenger_psid;
       if (!psid) return 'no_messenger';
       const lang = earlyPlayLang((user as { preferred_locale?: string | null } | null)?.preferred_locale);
-      const res = await (deps.send ?? sendMessengerMessage)(psid, { text: earlyRepayPlayText(lang) });
+      // "Play to earn small raises" only when that is known to be possible: this month's growth used up (or not
+      // readable) = the plain thank you.
+      const { data: monthUsed } = await svc.rpc('month_growth_used', { p_user: uid });
+      const text = monthUsed === false ? earlyRepayPlayText(lang) : monthUsedText(lang);
+      const res = await (deps.send ?? sendMessengerMessage)(psid, { text });
       if (!res.ok) return `not_sent:${res.reason ?? '?'}`;
       const { error } = await svc
          .from('loan_notifications')

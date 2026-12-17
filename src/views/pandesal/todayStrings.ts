@@ -87,7 +87,6 @@ export const TODAY_STRINGS = {
    wLimitPaced: { en: 'You can borrow ${a} more now.', fil: 'Puwede ka nang humiram ng ${a} pa.' },
    wLimitClaim: { en: 'Claim +${a}', fil: 'I-claim ang +${a}' },
    wLimitClaimed: { en: 'Your limit is now ${a}', fil: 'Ang limit mo ay ${a} na' },
-   wLimitMonth: { en: 'Limit spins return on {d}', fil: 'Babalik ang limit spins sa {d}' },
    wLimitWeek: { en: 'More limit spins on {d}', fil: 'May limit spins ulit sa {d}' },
    wLimitRepay: { en: 'Repay a loan on time to unlock limit spins', fil: 'Magbayad nang on time para ma-unlock ang limit spins' },
    wLimitTop: { en: 'You are at your top limit', fil: 'Nasa pinakamataas na limit ka na' },

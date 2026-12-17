@@ -28,8 +28,8 @@ export const PAID_GROWTH_COPY = {
       landedSub: (a: number) => `+$${a} for paying on time. Nothing to claim.`,
       graceEarned: 'A little late, but you earned a limit increase',
       spinEarned: 'You earned a spin 🎡',
-      monthUsed: (b: number) => `Your limit grew $${b} this month`,
-      hMonthUsed: 'Your limit already grew this month',
+      thanks: 'Paid on time. Thank you! 🦛',
+      borrowAgain: (n: number) => `You can borrow $${n} again.`,
       atTop: (n: number) => `You're at your top limit, $${n}`,
       atTopLink: 'Show your income to go higher ›'
    },
@@ -44,10 +44,10 @@ export const PAID_GROWTH_COPY = {
       graceEarned: 'Medyo late, pero may dagdag ka sa credit limit',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
       spinEarned: 'May spin ka 🎡',
-      // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
-      monthUsed: (b: number) => `Lumaki na ng $${b} ang limit mo ngayong buwan`,
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
-      hMonthUsed: 'Lumaki na ang limit mo ngayong buwan',
+      thanks: 'Bayad na, on time. Salamat! 🦛',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
+      borrowAgain: (n: number) => `Puwede ka ulit humiram ng $${n}.`,
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
       atTop: (n: number) => `Nasa pinakamataas na limit ka na, $${n}`,
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
@@ -63,7 +63,8 @@ export type PaidGrowthView =
    | { kind: 'earned'; state: 'plus_one' | 'full' | 'grace'; headline: string; bar: boolean }
    /** The last four days: the raise is already on their limit. No claim button. */
    | { kind: 'landed'; headline: string; gold: string; sub: string; bar: boolean }
-   | { kind: 'month_used'; headline: string; bar: boolean }
+   /** Nothing left to grow this month: thank them. Never why, or when it grows again (George, 2026-12-17). */
+   | { kind: 'month_used'; headline: string }
    | { kind: 'at_top'; headline: string; link: { href: string; label: string } }
    | { kind: 'late'; headline: string };
 
@@ -101,13 +102,7 @@ export const getPaidGrowthView = ({
    }
    switch (paid.noneReason) {
       case 'month_used':
-         return growth.budget !== null
-            ? {
-                 kind: 'month_used',
-                 headline: hideAmount ? t.hMonthUsed : t.monthUsed(growth.budget),
-                 bar: !hideAmount && growth.budget > 0
-              }
-            : null;
+         return { kind: 'month_used', headline: t.thanks };
       case 'at_top':
          return growth.limit !== null && !growthPaced(growth)
             ? { kind: 'at_top', headline: t.atTop(growth.limit), link: { href: '/documents', label: t.atTopLink } }
@@ -142,7 +137,8 @@ export default function PaidGrowthCard({
    locale,
    enabled,
    spinPrompt,
-   claimPreview
+   claimPreview,
+   borrowAgain = null
 }: {
    growth: LimitGrowth | null;
    paid: RepayGrowth | null;
@@ -154,6 +150,8 @@ export default function PaidGrowthCard({
    spinPrompt?: ReactNode;
    /** Sample screens: what the claim button finds waiting. */
    claimPreview?: LimitClaimPreview | null;
+   /** What they can borrow again right now (useBorrowAgain). Null = not known, or they can't: no line. */
+   borrowAgain?: number | null;
 }) {
    const hideAmount = useRaiseAmountHidden();
    const view = getPaidGrowthView({ growth, paid, flags, locale, hideAmount });
@@ -217,6 +215,11 @@ export default function PaidGrowthCard({
       >
          <p className={HEADLINE}>{view.headline}</p>
          {view.kind === 'earned' ? null : bar}
+         {view.kind === 'month_used' && borrowAgain !== null && borrowAgain > 0 ? (
+            <p className="text-[16px] font-semibold leading-6 text-[#40344F] dark:text-[#D9CFEA]" data-testid="paid-borrow-again">
+               {PAID_GROWTH_COPY[locale === 'fil' ? 'fil' : 'en'].borrowAgain(borrowAgain)}
+            </p>
+         ) : null}
          {view.kind === 'earned' && claim.view.kind === 'claim' ? <LimitClaimBody view={claim.view} onClaim={claim.onClaim} /> : null}
          {view.kind === 'at_top' ? (
             <a href={view.link.href} className="text-[14px] font-bold text-[#6010D2] dark:text-[#C4B8FF]">
