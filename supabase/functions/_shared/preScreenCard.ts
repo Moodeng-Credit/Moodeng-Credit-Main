@@ -9,6 +9,7 @@
 //   - two reads that disagree are called out, and neither number is presented as the truth
 // Nothing here decides anything: the saved grade, its flags and every auto rule are untouched. Pure.
 import { BANDS, type BandId, type IntakeAnswers, type IntakeRead, OPTIONS } from './intakeCards.ts';
+import { backupWords, type GamblingBackup, historyAfterBackup, withoutBackupRead } from './gamblingBackup.ts';
 import { HOLD_LABEL, type HoldCode, PROOF_ONLY_HOLDS } from './intakeEvaluate.ts';
 import { type LatePapers, latePapersWords } from './latePapers.ts';
 import { type LeftOut, leftOutWords } from './leftOutPhotos.ts';
@@ -48,6 +49,7 @@ export type PreScreenCardRow = {
       gambling?: { count?: number; names?: Array<{ name: string; count: number }>; error?: string | null; checked?: { unread_scans?: number; skipped?: number } } | null;
       left_out_photos?: LeftOut | null;
       late_papers?: LatePapers | null;
+      gambling_backup?: GamblingBackup | null;
       pdf_locked?: boolean;
       /** How a locked PDF was opened (never the password). */
       pdf_unlock_line?: string | null;
@@ -223,7 +225,9 @@ const gamblingCheck = (row: PreScreenCardRow): { found: string | null; notChecke
       };
    const bet = row.intake_reads?.gcash?.history?.bet as { count?: number; days?: number; total?: number; names?: string[] } | undefined;
    if (bet?.count) return { found: `Gambling in their history: ${(bet.names ?? []).slice(0, 4).join(', ')}, ${money(bet.total ?? 0)} on ${bet.days ?? 1} day${bet.days === 1 ? '' : 's'}`, notChecked: false };
-   return { found: null, notChecked: Boolean(g && (g.error || g.checked?.unread_scans || g.checked?.skipped)) };
+   // Read by the backup reader: its own line says so (backupWords), and what it saw is never called a find here.
+   const open = historyAfterBackup(g, row.grade?.gambling_backup);
+   return { found: null, notChecked: Boolean(open && (open.error || open.checked?.unread_scans || open.checked?.skipped)) };
 };
 
 /** "looks edited: page 3 …" in plain words. */
@@ -301,8 +305,9 @@ export const preScreenCard = (input: PreScreenCardInput): TeamCard => {
    ].filter((x): x is string => Boolean(x));
    const checks = [
       ...red,
-      latePapersWords(g?.late_papers),
-      leftOutWords(g?.left_out_photos),
+      backupWords(g),
+      latePapersWords(withoutBackupRead(g?.late_papers, g?.gambling_backup)),
+      leftOutWords(withoutBackupRead(g?.left_out_photos, g?.gambling_backup)),
       input.notYet ? `The income questions ended in “not yet”: ${input.notYet}` : null,
       namesCheck(row),
       readsDisagree(row),

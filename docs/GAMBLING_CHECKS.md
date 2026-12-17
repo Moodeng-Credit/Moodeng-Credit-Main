@@ -36,6 +36,7 @@ The full list the checks use is longer. It is made of two parts, added together:
 | Photos left out       | photos sent during the sign-up questions and then replaced or left out              | `_shared/leftOutRead.ts`, `_shared/leftOutPhotos.ts`  |
 | Papers sent later     | papers sent for the pre-screening after it was sent                                 | `_shared/latePapersRead.ts`, `_shared/latePapers.ts`  |
 | Photos that failed    | the three above again, when our AI could not read a photo the first time            | `_shared/gamblingRetry.ts`                            |
+| Backup reader         | the photos of the three above that Gemini still can't read                          | `_shared/gamblingBackup.ts`, `gamblingBackupRead.ts`  |
 | Proof of income       | every row of the document, and an AI read of every photo of a money history         | `_shared/incomeDocs.ts`, `_shared/incomeDocPhotos.ts` |
 | 30-day money history  | every row, and an AI read of every photo                                            | `_shared/statementRead.ts`                            |
 | Apps screen recording | app names on the phone                                                              | `_shared/appsRead.ts`                                 |
@@ -125,6 +126,30 @@ has decided on yet, up to 7 days after their grade. It covers the history, photo
   what can never be read: a PDF with a password, a file that is too big, a scan with too many pages.
 - By hand: `kyc-cross-check {"prescreen_gambling_retry": "<id>", "dry": true}` reads them, says it and changes nothing.
 
+## The backup reader
+
+Since 2026-12-17 a photo Gemini can't read is read by DeepSeek's text reader (George: "Yes, build it"). Gemini always goes
+first. The backup reader comes in right after a new try that did not work, and while Google is down the 30-minute sweep
+sends it everyone who waits, also people whose whole grade waits for Gemini.
+
+- It only copies the words off the photo. Code then looks for the names on the team's list. It **can't see a site that is
+  not on the list**, and it can drop or misread a word, so no amounts and no counts are shown.
+- A name it saw is a 🎰 line for the team ("Our backup reader saw ...") and one reply under the card. **It is never an
+  automatic turn-down**, no automatic ✅, and never a question to the borrower. The admin scorecard shows it as 50 ("ask").
+- "Saw no name from our betting list" is not "no gambling": there is still no automatic ✅, and Gemini reads the photos
+  again when it can (its 6 tries do not change). When Gemini has read them, its answer replaces that line. A name the
+  backup reader saw stays on the grade until somebody decides.
+- What it can't read either still says "couldn't be checked". It starts on a photo at most 3 times.
+- It reads one photo at a time, because the key is shared with the income reads, and stops after about two minutes: what it
+  did not reach is unread, never clean.
+- Where it is saved: `pre_screenings.grade.gambling_backup`, apart from `grade.gambling`, the only part the automatic
+  turn-down reads.
+- Cost: $0.000225 a photo (twice that when it needs the second way of reading). Not in `ai_usage`, whose prices are per
+  token: the function's log has a `gambling_backup` line with the photos, the cost and the time.
+- Off: `telegram_bot_settings.gambling_backup_reader` = `off` (no row or anything else = on).
+- Not covered: the 30-day money history and proofs of income. There "couldn't be checked" waits for the team.
+- By hand: `kyc-cross-check {"prescreen_gambling_retry": "<id>", "backup_reader": true, "dry": true}`.
+
 ## What stays with the team
 
 These stay a 🎰 flag for the team (no automatic ✅, no automatic reject):
@@ -134,6 +159,7 @@ These stay a 🎰 flag for the team (no automatic ✅, no automatic reject):
 - a history that couldn't be checked
 - any gambling on a photo they sent during sign-up and then left out, also a listed name
 - any gambling on a paper they sent after applying, also a listed name
+- anything the backup reader saw, also a listed name
 - betting apps in the apps screen recording
 - a money history with another person's name on it, or with only a generic word ("bet", "casino")
 - the income interview's betting total (it holds them above one fifth of proven income or on 8+ days in 30)
@@ -176,8 +202,8 @@ are not a reason to reject.
 the team knows (`telegram_bot_settings.gambling_benchmark`). It writes nothing. One id per call.
 
 Add `"reader": "deepseek_ocr"` or `"deepseek_ocr_layout"` to read the photos with DeepSeek's text reader instead of
-Gemini (`_shared/gamblingBenchText.ts`). Test only: it finds listed names, never a site that is not on the list. A
-photo whose read breaks is read once more in the other mode. DeepSeek allows about 15 reads at the same time: send a
+Gemini (`_shared/gamblingBenchText.ts`). It is the backup reader's own code, so run it after a change there. A photo
+whose read breaks is read once more in the other mode. DeepSeek allows about 15 reads at the same time: send a
 few people at a time.
 
 ## Adding a name

@@ -1,7 +1,10 @@
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { backupText, type GamblingBackup } from './gamblingBackup.ts';
 import {
+   backupDue,
+   backupGamblingPhotos,
    betterHistory,
    GAMBLING_MAX_TRIES,
    type GamblingBits,
@@ -16,8 +19,10 @@ import {
    unreadPhotos,
    withGamblingFlags
 } from './gamblingRetry.ts';
-import { autoDeclineDue, plainRedFlags } from './preScreeningAsk.ts';
+import { autoDeclineDue, gradeWarnings, listedGamblingNames, plainRedFlags } from './preScreeningAsk.ts';
+import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
 import type { StatementGambling } from './statementGambling.ts';
+import { regradedText } from './videoRetry.ts';
 
 // Everyone and everything here is made up.
 Deno.env.set('TELEGRAM_BOT_TOKEN', 'test');
@@ -72,11 +77,12 @@ const person = (over: Record<string, unknown> = {}): Record<string, unknown> => 
 
 type Files = Record<string, string>;
 /** Two tables: enough of the client for these reads. Every write is remembered. */
-const dbWith = (row: Record<string, unknown>, o: { files?: Files; user?: Record<string, unknown>; folder?: string[]; during?: () => void } = {}) => {
+const dbWith = (row: Record<string, unknown>, o: { files?: Files; user?: Record<string, unknown>; folder?: string[]; during?: () => void; setting?: Record<string, string> } = {}) => {
    const writes: Array<{ table: string; values: Record<string, unknown> }> = [];
    const files = o.files ?? { 'tok/a.jpg': 'Payment to Aling Nena' };
    const from = (table: string) => {
-      const rows = table === 'pre_screenings' ? [row] : table === 'users' && o.user ? [o.user] : [];
+      const rows =
+         table === 'pre_screenings' ? [row] : table === 'users' && o.user ? [o.user] : table === 'telegram_bot_settings' ? Object.entries(o.setting ?? {}).map(([key, value]) => ({ key, value })) : [];
       const tests: Array<(r: Record<string, unknown>) => boolean> = [];
       let values: Record<string, unknown> | null = null;
       const run = () => {
@@ -120,14 +126,34 @@ const dbWith = (row: Record<string, unknown>, o: { files?: Files; user?: Record<
    return { svc, writes, row };
 };
 
-/** Google and Telegram stubbed. A picture's text is what the line reader copies. `read` / `ping` = Google's status. */
-const world = async <T>(run: () => Promise<T>, o: { read?: number; ping?: number } = {}) => {
+/** The text reader's answer for one picture: its own text, or what `ocr` says. */
+type Ocr = (text: string, mode: string) => { text: string; finish?: string } | number;
+/**
+ * Google, DeepSeek's text reader and Telegram stubbed. A picture's text is what a reader copies. `read` / `ping` =
+ * Google's status. `ocr` given = there is a key for the backup reader (only while this runs: the tests share one env).
+ */
+const world = async <T>(run: () => Promise<T>, o: { read?: number; ping?: number; ocr?: Ocr } = {}) => {
+   if (o.ocr) Deno.env.set('DEEPSEEK_API_KEY', 'test');
    const real = globalThis.fetch;
-   const w = { posts: [] as string[], urls: [] as string[], bodies: [] as string[], reads: 0 };
+   const w = { posts: [] as string[], urls: [] as string[], bodies: [] as string[], reads: 0, ocr: [] as string[], most: 0 };
+   let going = 0;
    const reply = (x: unknown, status = 200) => new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(x) }] } }] }), { status });
    globalThis.fetch = ((url: unknown, init: RequestInit) => {
       const u = String(url);
       w.urls.push(u);
+      if (u.includes('/v1/tools/ocr')) {
+         const form = init.body as FormData;
+         const mode = String(form.get('purpose'));
+         w.most = Math.max(w.most, (going += 1));
+         return (async () => {
+            const text = await (form.get('file') as File).text();
+            w.ocr.push(text);
+            await new Promise((r) => setTimeout(r, 2));
+            going -= 1;
+            const a = (o.ocr ?? (() => 500))(text, mode);
+            return typeof a === 'number' ? new Response('no', { status: a }) : new Response(JSON.stringify({ page_count: 1, pages: [{ text: a.text, finish_reason: a.finish ?? 'stop' }] }));
+         })();
+      }
       w.bodies.push(String(init?.body ?? ''));
       const body = JSON.parse(String(init?.body ?? '{}'));
       if (u.includes('api.telegram.org')) {
@@ -145,8 +171,11 @@ const world = async <T>(run: () => Promise<T>, o: { read?: number; ping?: number
       return { out: await run(), ...w };
    } finally {
       globalThis.fetch = real;
+      Deno.env.delete('DEEPSEEK_API_KEY');
    }
 };
+const copies: Ocr = (text) => ({ text });
+const back = (svc: SupabaseClient, over = {}) => backupGamblingPhotos(svc, ID, { now: NOW, ...over });
 const go = (svc: SupabaseClient, over = {}) => retryGamblingPhotos(svc, ID, { now: NOW, ...over });
 const gradeOf = (row: Record<string, unknown>) => row.grade as GamblingBits & Record<string, unknown>;
 const SAFE = ['gambling_tries', 'gambling_tried_at', 'grade'];
@@ -368,8 +397,9 @@ Deno.test('the sweep: one call per person, none when Google is down, when nobody
    assertEquals([none.out, none.urls], [[], []]);
    const closed = await world(() => startGamblingRetry(dbWith(person({ user_id: 'u1' }), { user: { id: 'u1', loan_access_status: 'rejected' } }).svc, { now: NOW }));
    assertEquals([closed.out, closed.urls], [[], []]);
+   // Dry asks Google whether it is there (that is what decides who reads), and starts nothing.
    const dry = await world(() => startGamblingRetry(dbWith(person()).svc, { now: NOW, dry: true }));
-   assertEquals([dry.out, dry.urls], [['Test Person'], []]);
+   assertEquals([dry.out, calls(dry), dry.urls.every((u) => u.includes('generativelanguage'))], [['Test Person'], [], true]);
    // Questions are out on Messenger: it waits.
    const asking = await world(() => startGamblingRetry(dbWith(person({ followup_sent_at: ago(60) })).svc, { now: NOW }));
    assertEquals([asking.out, asking.urls], [[], []]);
@@ -393,4 +423,197 @@ Deno.test('the pieces', () => {
    const ai = gamblingRetryText('Test', { gambling: failed() }, { gambling: found({ names: [{ name: 'LuckyX', count: 2 }], ai_names: ['LuckyX'] }) }, false);
    assertStringIncludes(ai ?? '', 'Not on our list, only our AI calls it betting: LuckyX');
    assertEquals(gamblingRetryText('Test', { gambling: failed() }, { gambling: failed() }, false), null);
+});
+
+// ── the backup reader ─────────────────────────────────────────────────────────────────────────────────────────
+const backupOf = (row: Record<string, unknown>) => gradeOf(row).gambling_backup as GamblingBackup | undefined;
+const CLEAN_LINE = '🎰 Our main AI couldn’t read their photos. The backup reader did, and saw no name from our betting list. It can’t spot a site that isn’t on the list, so look before you say yes';
+
+Deno.test('backup reader, a listed name: a line and one post, and nothing that can turn somebody down', async () => {
+   const db = dbWith(person({ user_id: 'u1' }), { files: { 'tok/a.jpg': 'Payment to BINGOPLUS 50.00\nPayment to Aling Nena' }, user: { id: 'u1', loan_access_status: 'none', display_name: 'Test' } });
+   const was = structuredClone(db.row);
+   const { out, posts, urls, reads } = await world(() => back(db.svc), { ocr: copies });
+   const g = gradeOf(db.row);
+   assertEquals([out.ok, out.left, reads], [true, false, 0]);
+   assertEquals(backupOf(db.row), { at: new Date(NOW).toISOString(), history: { ok: true, names: ['BingoPlus'], tries: 1 } });
+   assertEquals(g.flags, ['🎰 Our backup reader saw BingoPlus on their photos. Open the photos and look', 'a note about the video']);
+   // The part that can turn somebody down by itself is as it was: no count, no names.
+   assertEquals(g.gambling, (was.grade as GamblingBits).gambling);
+   assertEquals(listedGamblingNames(g.gambling, GAMBLING_SEED), []);
+   // No automatic ✅ either, and it never becomes a question to the borrower.
+   assert(plainRedFlags(g as never).includes(g.flags![0]));
+   assertEquals(gradeWarnings(g).some((f) => f.includes('backup reader')), false);
+   // Only the pre-screening was written, only these columns, and Gemini's tries did not move.
+   for (const k of Object.keys(was)) if (!SAFE.includes(k)) assertEquals(db.row[k], was[k], k);
+   const { gambling_backup: _a, flags: _b, ...rest } = g;
+   const { flags: _c, ...before } = was.grade as Record<string, unknown>;
+   assertEquals([rest, db.row.gambling_tries], [before, 0]);
+   for (const w of db.writes) assert(w.table === 'pre_screenings' && Object.keys(w.values).every((k) => SAFE.includes(k)));
+   assertEquals(urls.filter((u) => !/tools\/ocr|api\.telegram\.org|telegram_bot_settings\?select=/.test(u)), []);
+   assertEquals(posts.length, 1);
+   assertStringIncludes(posts[0], 'It saw BingoPlus on them');
+   assertStringIncludes(posts[0], 'nothing was decided. Your call');
+});
+
+Deno.test('backup reader, no listed name: said as what it is, still no automatic ✅, and Gemini keeps its tries', async () => {
+   const db = dbWith(person());
+   const { out, posts } = await world(() => back(db.svc), { ocr: copies });
+   const g = gradeOf(db.row);
+   assertEquals([out.ok, backupOf(db.row)?.history], [true, { ok: true, tries: 1 }]);
+   assertEquals(g.flags, [CLEAN_LINE, 'a note about the video']);
+   assert(plainRedFlags(g as never).includes(CLEAN_LINE));
+   assertEquals(posts.length, 1);
+   assertStringIncludes(posts[0], 'saw no name from our betting list');
+   assertEquals(/no gambling/i.test(posts[0] + g.flags!.join()), false);
+   // Read by the backup reader, not by Gemini: it gets its turn when it is back, and then the line goes.
+   const later = NOW + HOUR;
+   assertEquals(gamblingRetryDue(db.row as unknown as GamblingRetryRow, { asking: false, now: later }), true);
+   const main = await world(() => go(db.svc, { now: later }), { ocr: copies });
+   assertEquals([main.out.ok, gradeOf(db.row).flags, main.ocr.length], [true, ['a note about the video'], 0]);
+   assertStringIncludes(main.posts[0], 'It has now: no gambling found.');
+});
+
+Deno.test('backup reader can’t read it either: the card says what it said, no post, three tries at most', async () => {
+   const db = dbWith(person());
+   for (let i = 1; i <= 4; i++) {
+      const at = NOW + i * HOUR;
+      const { out, posts } = await world(() => back(db.svc, { now: at }), { ocr: () => ({ text: '' }) });
+      assertEquals([out.ok, posts.length, gradeOf(db.row).flags?.[0], backupOf(db.row)?.history], [false, 0, UNREAD, { ok: false, tries: Math.min(i, 3) }], `try ${i}`);
+      assertEquals(out.error, i === 4 ? 'nothing to do' : undefined);
+   }
+   // Refused (busy, no credit) or cut off in both ways of reading is not read.
+   for (const ocr of [() => 402, () => ({ text: '- - -', finish: 'length' })] as Ocr[]) {
+      const other = dbWith(person());
+      const r = await world(() => back(other.svc), { ocr });
+      assertEquals([r.out.left, r.posts.length, gradeOf(other.row).flags?.[0]], [true, 0, UNREAD]);
+   }
+   // Cut off, but the name was on it: said, and the photo still counts as not read.
+   const part = dbWith(person());
+   const cut = await world(() => back(part.svc), { ocr: () => ({ text: 'Payment to GameZone', finish: 'length' }) });
+   assertEquals([backupOf(part.row)?.history, gradeOf(part.row).flags?.slice(0, 2)], [{ ok: false, names: ['GameZone'], tries: 1 }, [UNREAD, '🎰 Our backup reader saw GameZone on their photos. Open the photos and look']]);
+   assertEquals(cut.posts.length, 1);
+});
+
+const LOCKED_LINE = '🎰 A paper they sent after applying couldn’t be checked for gambling';
+const three = () =>
+   dbWith(
+      person({
+         grade: grade({
+            gambling: failed({ error: '1 of 2 screenshot(s) not read: gemini 503', unread: ['b.jpg'] }),
+            left_out_photos: { files: [{ path: 'tok/intake-gcash-1.jpg', ok: false }, { path: 'tok/intake-gcash-2.jpg', ok: true }], unread: 0 },
+            late_papers: { files: [{ path: 'tok/late.jpg', ok: false }, { path: 'tok/locked.pdf', ok: false, locked: true }], scored: ['tok/late.jpg', 'tok/locked.pdf'] }
+         }),
+         income_files: [
+            { path: 'tok/a.jpg', name: 'a.jpg', mime: 'image/jpeg', kind: 'gcash' },
+            { path: 'tok/b.jpg', name: 'b.jpg', mime: 'image/jpeg', kind: 'gcash' },
+            { path: 'tok/late.jpg', name: 'late.jpg', mime: 'image/jpeg', added_at: ago(600) },
+            { path: 'tok/locked.pdf', name: 'locked.pdf', mime: 'application/pdf', added_at: ago(600) }
+         ]
+      }),
+      { files: { 'tok/a.jpg': 'history a', 'tok/b.jpg': 'history b', 'tok/intake-gcash-1.jpg': 'left out', 'tok/intake-gcash-2.jpg': 'read before', 'tok/late.jpg': 'Payment to OKBet' }, folder: ['intake-gcash-1.jpg', 'intake-gcash-2.jpg'] }
+   );
+Deno.test('backup reader: only what Gemini could not read, one photo at a time, in all three places', async () => {
+   const db = three();
+   const { out, ocr, most, posts } = await world(() => back(db.svc), { ocr: copies });
+   assertEquals([ocr, most], [['history b', 'left out', 'Payment to OKBet'], 1]);
+   assertEquals(backupOf(db.row)?.files, { 'tok/intake-gcash-1.jpg': { ok: true, tries: 1 }, 'tok/late.jpg': { ok: true, names: ['OKBet'], tries: 1 } });
+   // One line for all of it; the PDF with a password is still "couldn’t be checked". The files' own marks are as they were.
+   assertEquals(gradeOf(db.row).flags, ['🎰 Our backup reader saw OKBet on their photos. Open the photos and look', LOCKED_LINE, 'a note about the video']);
+   assertEquals(gradeOf(db.row).late_papers?.files[0], { path: 'tok/late.jpg', ok: false });
+   assertEquals([posts.length, out.backup?.photos, out.backup?.read, out.backup?.usd], [1, 3, 3, 0.000675]);
+   // A photo that breaks is read again the other way, still one at a time.
+   const again = three();
+   const r = await world(() => back(again.svc), { ocr: (text, mode) => (mode === 'text_recognition' ? { text: '', finish: 'length' } : { text }) });
+   assertEquals([r.ocr.length, r.most, r.out.ok, r.out.backup?.pages], [6, 1, true, 6]);
+});
+
+Deno.test('backup reader: what one file could not give does not hide behind the others', async () => {
+   const db = three();
+   const { out, posts } = await world(() => back(db.svc), { ocr: (text) => (text === 'left out' ? 400 : { text: text.replace('OKBet', 'a shop') }) });
+   assertEquals([out.left, posts.length], [true, 0]);
+   assertEquals(gradeOf(db.row).flags, [CLEAN_LINE, LOCKED_LINE, '🎰 A photo they sent during sign-up and then left out couldn’t be checked for gambling', 'a note about the video']);
+});
+
+Deno.test('backup reader: a try that failed on Google’s side starts it, in a call of its own; a good one does not', async () => {
+   const calls = (w: { bodies: string[] }) => w.bodies.filter((b) => b.includes('prescreen_gambling_retry'));
+   const bad = await world(() => go(dbWith(person()).svc), { read: 503, ocr: copies });
+   assertEquals([calls(bad), bad.ocr.length], [[JSON.stringify({ prescreen_gambling_retry: ID, backup_reader: true })], 0]);
+   const good = await world(() => go(dbWith(person()).svc), { ocr: copies });
+   assertEquals(calls(good), []);
+   // Switched off, or no key: as before there was one.
+   const off = await world(() => go(dbWith(person(), { setting: { gambling_backup_reader: 'off' } }).svc), { read: 503, ocr: copies });
+   assertEquals([calls(off), calls(await world(() => go(dbWith(person()).svc), { read: 503 }))], [[], []]);
+   const no = await world(() => back(dbWith(person(), { setting: { gambling_backup_reader: 'off' } }).svc), { ocr: copies });
+   assertEquals([no.out.error, no.ocr.length], ['the backup reader is off', 0]);
+});
+
+Deno.test('the sweep with a backup reader: Google down = it reads, also for somebody who waits for a whole new grade', async () => {
+   const calls = (w: { bodies: string[] }) => w.bodies.filter((b) => b.includes('prescreen_gambling_retry'));
+   const b = JSON.stringify({ prescreen_gambling_retry: ID, backup_reader: true });
+   const waits = () => person({ grade: grade({ graded_by: 'deepseek' }), grade_error: 'gemini: gemini 402' });
+   const sweep = (row: Record<string, unknown>, w = {}, setting = {}) => world(() => startGamblingRetry(dbWith(row, { setting }).svc, { now: NOW }), { ocr: copies, ...w });
+   for (const row of [person(), waits()]) {
+      const down = await sweep(row, { ping: 402 });
+      assertEquals([down.out, calls(down)], [['Test Person (backup reader)'], [b]]);
+   }
+   // Google is up: Gemini first. Somebody it grades anew is left to that; the others get Gemini's read.
+   const up = await sweep(person());
+   assertEquals([up.out, calls(up)], [['Test Person'], [JSON.stringify({ prescreen_gambling_retry: ID })]]);
+   assertEquals((await sweep(waits())).out, []);
+   // Gemini tried and its next turn is hours away, and the backup read got lost: it is started again.
+   const lost = person({ gambling_tries: 3, gambling_tried_at: ago(30) });
+   assertEquals(calls(await sweep(lost)), [b]);
+   // Read already, or just started by another run, or questions are out: nobody.
+   const done = person({ grade: grade({ gambling_backup: { at: ago(30), history: { ok: true, tries: 1 } } }) });
+   assertEquals([(await sweep(done, { ping: 402 })).out, calls(await sweep(done, { ping: 402 }))], [['waiting for our AI: 1'], []]);
+   assertEquals(calls(await sweep(person({ gambling_tried_at: ago(5) }), { ping: 402 })), []);
+   assertEquals((await sweep(person({ followup_sent_at: ago(60) }), { ping: 402 })).urls, []);
+   // Off: as it was.
+   assertEquals((await sweep(person(), { ping: 402 }, { gambling_backup_reader: 'off' })).out, ['waiting for our AI: 1']);
+   assertEquals((await sweep(waits(), { ping: 402 }, { gambling_backup_reader: 'off' })).out, []);
+});
+
+Deno.test('backup reader: who never gets it', () => {
+   const due = (over: Record<string, unknown> = {}, o = {}) => backupDue(person(over) as unknown as GamblingRetryRow, { asking: false, now: NOW, ...o });
+   assertEquals(due(), true);
+   for (const over of [{ team_decision: 'not_fit' }, { team_card: null }, { files_removed_at: ago(1) }, { graded_at: ago(5) }, { graded_at: ago(8 * 24 * 60) }, { late_tried_at: ago(5) }, { grade: grade({ gambling: clean() }) }, { grade: grade({ gambling: found({ error: '1 of 2 not read' }) }) }])
+      assertEquals(due(over), false, JSON.stringify(over).slice(0, 100));
+   assertEquals(due({}, { asking: true }), false);
+});
+
+Deno.test('backup reader: decided or graded meanwhile = nothing saved or said; two at once = one; dry changes nothing', async () => {
+   for (const change of [{ team_decision: 'good' }, { graded_at: ago(1) }, { late_tried_at: ago(1) }]) {
+      const db = dbWith(person(), { during: () => void Object.assign(db.row, change) });
+      const was = structuredClone(db.row.grade);
+      const { out, posts } = await world(() => back(db.svc), { ocr: copies });
+      assertEquals([out.ok, posts.length, db.row.grade], [false, 0, was], JSON.stringify(change));
+   }
+   const db = dbWith(person());
+   const two = await world(() => Promise.all([back(db.svc), back(db.svc)]), { ocr: copies });
+   assertEquals([two.out.map((r) => r.ok).sort(), two.posts.length], [[false, true], 1]);
+   const dry = dbWith(person());
+   const was = structuredClone(dry.row);
+   const d = await world(() => back(dry.svc, { dry: true }), { ocr: copies });
+   assertEquals([dry.row, d.posts.length, dry.writes], [was, 0, []]);
+   assertStringIncludes(d.out.text ?? '', 'saw no name from our betting list');
+   const closed = await world(() => back(dbWith(person({ user_id: 'u1' }), { user: { id: 'u1', loan_access_status: 'rejected' } }).svc), { ocr: copies });
+   assertEquals([closed.out.error, closed.ocr.length], ['account closed', 0]);
+});
+
+Deno.test('Gemini’s last try when the backup reader has read them: no "still can’t read" post; a find by both is one find', async () => {
+   const read = { at: ago(60), history: { ok: true, tries: 1 } };
+   const db = dbWith(person({ grade: grade({ gambling_backup: read, flags: [CLEAN_LINE] }), gambling_tries: GAMBLING_MAX_TRIES - 1, gambling_tried_at: ago(17 * 60), graded_at: ago(40 * 60) }));
+   const { posts } = await world(() => go(db.svc), { read: 400, ocr: copies });
+   assertEquals([posts, gradeOf(db.row).flags, backupOf(db.row)], [[], [CLEAN_LINE], read]);
+   // Gemini finds the same name: its own line, and the backup reader's is not said twice.
+   const both = dbWith(person({ grade: grade({ gambling_backup: { at: ago(60), history: { ok: true, names: ['BingoPlus'], tries: 1 } } }) }), { files: { 'tok/a.jpg': 'Payment to BingoPlus' } });
+   await world(() => go(both.svc));
+   assertEquals(gradeOf(both.row).flags, ['🎰 Gambling in their statement: BingoPlus (1 line)', 'a note about the video']);
+   // Gemini reads it and sees nothing: what the backup reader saw is not wiped away.
+   const only = dbWith(person({ grade: grade({ gambling_backup: { at: ago(60), history: { ok: true, names: ['BingoPlus'], tries: 1 } } }) }));
+   const r = await world(() => go(only.svc));
+   assertEquals(gradeOf(only.row).flags, ['🎰 Our backup reader saw BingoPlus on their photos. Open the photos and look', 'a note about the video']);
+   assertStringIncludes(r.posts[0], 'Still open: 🎰 Our backup reader saw BingoPlus');
+   assertStringIncludes(regradedText('Test', 60, { score: 70, grade: gradeOf(only.row) as never }), 'Our backup reader saw BingoPlus');
+   assertEquals(backupText('Test', gradeOf(only.row), gradeOf(only.row)), null);
 });

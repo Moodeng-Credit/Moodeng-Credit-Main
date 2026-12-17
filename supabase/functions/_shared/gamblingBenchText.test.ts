@@ -1,7 +1,8 @@
 // Fake answers only: no reader is called, the key below is a made-up string, and every name is invented.
 import { assertEquals, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 
-import { gamblingBenchText, textBenchOne, textBenchScore, textLines } from './gamblingBenchText.ts';
+import { textLines } from './gamblingBackupRead.ts';
+import { gamblingBenchText, textBenchOne, textBenchScore } from './gamblingBenchText.ts';
 
 const MERCHANTS = ['GameZone', 'BingoPlus', 'Casino'];
 const shot = (name: string) => ({ name, mime: 'image/jpeg', bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1]) });

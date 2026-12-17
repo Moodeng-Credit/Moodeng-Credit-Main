@@ -56,10 +56,11 @@ import { facebookLink, type FacebookPerson } from './teamFacebook.ts';
 import { aiNotesOf, preScreenCard, type PreScreenCardRow } from './preScreenCard.ts';
 import { safeCard, type TeamCard, toDiscord, toTelegram } from './teamCard.ts';
 import { askToUnlockPdf, isLockedPdf } from './lockedPdfAsk.ts';
-import { gamblingMerchantsFrom, gamblingNotCheckedLine, gamblingRedFlag, keepEarlierGambling, scanForGambling, type StatementGambling } from './statementGambling.ts';
-import { type LeftOut, leftOutFlag } from './leftOutPhotos.ts';
+import type { GamblingBackup } from './gamblingBackup.ts';
+import { gamblingLines, gamblingMerchantsFrom, keepEarlierGambling, scanForGambling, type StatementGambling } from './statementGambling.ts';
+import type { LeftOut } from './leftOutPhotos.ts';
 import { checkLatePapers, checkLeftOutPhotos } from './leftOutRead.ts';
-import { keptAnswers, keptNotes, type LatePapers, latePapersFlag, latePapersOf } from './latePapers.ts';
+import { keptAnswers, keptNotes, type LatePapers, latePapersOf } from './latePapers.ts';
 import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
 import { noteLockedPdfsLater } from './lockedPdfs.ts';
 import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine } from './pdfUnlock.ts';
@@ -212,6 +213,8 @@ export type PreScreenGrade = {
    left_out_photos?: LeftOut | null;
    /** Papers sent after Send: their gambling marks, and which of them the score has read (latePapers.ts). */
    late_papers?: LatePapers | null;
+   /** What the backup reader saw on photos Gemini could not read: for the team only (gamblingBackup.ts). */
+   gambling_backup?: GamblingBackup | null;
 };
 
 /**
@@ -1260,13 +1263,16 @@ export async function gradePreScreening(
            ...keptNotes(row.grade?.flags, built.flags, aiNotesOf)
         ]
       : [];
+   // What the backup reader saw stays: the files are the same ones, and a grade never wipes a find away.
+   const backupNow = row.grade?.gambling_backup ?? null;
+   const betting = gamblingLines({ gambling: gamblingNow, late_papers: lateNow, left_out_photos: leftOut, gambling_backup: backupNow });
    const grade: PreScreenGrade = {
       ...built,
       overall,
       verdict: verdictFor(overall),
       answers,
       flags: [
-         ...[gamblingRedFlag(gamblingNow), gamblingNotCheckedLine(gamblingNow), latePapersFlag(lateNow), leftOutFlag(leftOut)].filter((f): f is string => !!f),
+         ...[betting.history, betting.backup, betting.late, betting.leftOut].filter((f): f is string => !!f),
          ...(lying ? ['🛌 Lying down in the video — counts as a reject; your call (not auto-rejected)'] : []),
          ...(urgency ? [`🚨 Urgency: ${urgency.reasons.join(', ')} — score cut hard, not auto-approved; your call`] : []),
          ...(cut.points ? [`🎥 −${cut.points} for how they recorded: ${cut.reasons.join(', ')}`] : []),
@@ -1287,7 +1293,8 @@ export async function gradePreScreening(
          : {}),
       gambling: gamblingNow,
       ...(leftOut ? { left_out_photos: leftOut } : {}),
-      ...(lateNow ? { late_papers: lateNow } : {})
+      ...(lateNow ? { late_papers: lateNow } : {}),
+      ...(backupNow ? { gambling_backup: backupNow } : {})
    };
    const failed = grade.overall == null;
    if (failed && opts.mainOnly) return { ok: false, error: 'main AI gave no score', problems };

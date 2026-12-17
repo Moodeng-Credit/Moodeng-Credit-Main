@@ -1,6 +1,7 @@
-// TEST ONLY (Admin → Test lab → "Statement photo reader", statementPhotoRead.ts): DeepSeek's text reader
-// (https://api-docs.deepseek.com/guides/ocr), a separate service from the DeepSeek chat model. It copies the words off
-// one picture and gives no rows, so these arms return the text exactly as read: nothing here guesses rows from it.
+// DeepSeek's text reader (https://api-docs.deepseek.com/guides/ocr), a separate service from the DeepSeek chat model.
+// It copies the words off one picture and gives no rows. Live in one place: the backup reader for gambling photos
+// (gamblingBackupRead.ts). The other use is a test (Admin → Test lab → "Statement photo reader", statementPhotoRead.ts),
+// which returns the text exactly as read: nothing here guesses rows from it.
 //
 //   POST /v1/tools/ocr, multipart, exactly two fields (any other is refused): file, purpose.
 //   The answer is one json object, after blank lines sent to keep the call open. A read that fails part way is still

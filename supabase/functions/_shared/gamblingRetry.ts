@@ -13,16 +13,23 @@
 //   - touch the score, the answers, the medical read or its 2-hour clock (graded_at).
 //   - run while questions are out on Messenger: the replies can end in an automatic ✅, so what stops it stays.
 //
+// When our AI (Gemini) can't read them, the backup reader does (gamblingBackup.ts), in a call of its own:
+// {"prescreen_gambling_retry": "<id>", "backup_reader": true}. It runs right after a try that did not work, and while Google is
+// down it is all that runs, also for people whose whole grade waits for Gemini. It ends nothing: Gemini still gets its
+// tries after it. Off: telegram_bot_settings.gambling_backup_reader = off.
+//
 // Our AI being down uses up no try. A photo that will not read is tried 6 times over about a day and a half, with longer
 // and longer waits, so a half-working Google does not use them up in one afternoon. Then the team is told once.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { type LatePapers, latePapersFlag, latePapersOf, type LateRow, LATE_MAX_TRIES, lateTries, type PaperFile, unscoredPapers } from './latePapers.ts';
-import { type LeftOut, type LeftOutFile, leftOutFlag } from './leftOutPhotos.ts';
-import { checkLatePapers, checkLeftOutPhotos } from './leftOutRead.ts';
+import { backupCovers, backupParts, backupText, type GamblingBackup, HISTORY, mergeBackup, openHistory, openMark, openParts } from './gamblingBackup.ts';
+import { type BackupJob, backupReaderOn, type BackupRun, photosIn, runBackup } from './gamblingBackupRead.ts';
+import { type LatePapers, latePapersOf, type LateRow, LATE_MAX_TRIES, lateTries, type PaperFile, unscoredPapers } from './latePapers.ts';
+import type { LeftOut } from './leftOutPhotos.ts';
+import { checkLatePapers, checkLeftOutPhotos, mimeOf } from './leftOutRead.ts';
 import { isLockedPdf } from './lockedPdfAsk.ts';
 import { loadPasswordAccount, unlockLockedPdfs } from './pdfUnlock.ts';
-import { gamblingNotCheckedLine, gamblingRedFlag, loadGamblingMerchants, scanForGambling, type StatementGambling } from './statementGambling.ts';
+import { gamblingLines, loadGamblingMerchants, scanForGambling, type StatementGambling } from './statementGambling.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { type BackupRow, callSelf, closedUsers, mainAiUp, wantsMainGrade } from './videoRetry.ts';
 
@@ -42,25 +49,29 @@ const SLACK_MS = 5 * MIN;
 const PER_RUN = 3;
 /** One read of the history; a second one (60% of it) follows at once when it fails. Both fit in one call. */
 const READ_MS = 70_000;
+/** The backup reader has a call of its own (stopped at 150 s): all its photos, one at a time, and at most this for one read. */
+const BACKUP_MS = 115_000;
+const BACKUP_READ_MS = 45_000;
 
 /** The parts of a grade this works with; everything else on it is left as it is. */
 export type GamblingBits = {
    gambling?: StatementGambling | null;
    left_out_photos?: LeftOut | null;
    late_papers?: LatePapers | null;
+   /** What the backup reader saw on the photos above that Gemini could not read. */
+   gambling_backup?: GamblingBackup | null;
    flags?: string[];
    income?: { read?: { doc_type?: unknown } | null } | null;
 };
 
-/** A file nobody could read and nothing was found on. One with a password is another story (they were asked for a copy). */
-const openMark = (f: LeftOutFile) => !f.ok && !f.locked && !f.names?.length && !f.ai?.length;
 export type Unread = { history: boolean; leftOut: boolean; late: boolean };
 /**
  * Where photos are still unread because the read failed. Not what can never be read: a file that is too big, a locked
- * PDF, a scan with too many pages. Not where gambling was found anyway: the team has its answer. Pure.
+ * PDF, a scan with too many pages. Not where gambling was found anyway: the team has its answer. What the backup reader
+ * read is still unread here: Gemini sees more (sites not on our list), so it keeps its tries. Pure.
  */
 export const unreadPhotos = (g: GamblingBits | null | undefined): Unread => ({
-   history: Boolean(g?.gambling?.error) && !g?.gambling?.count,
+   history: openHistory(g),
    leftOut: Boolean(g?.left_out_photos && (g.left_out_photos.files.some(openMark) || g.left_out_photos.no_list)),
    late: Boolean(g?.late_papers?.files.some(openMark))
 });
@@ -75,19 +86,29 @@ export const gamblingTries = (r: Pick<GamblingRetryRow, 'graded_at' | 'late_trie
    return r.gambling_tried_at && Date.parse(r.gambling_tried_at) > newest ? (r.gambling_tries ?? 0) : 0;
 };
 
+/** Nobody reads or writes on one like this: decided, no card, files gone, too new or too old, or questions are out. Pure. */
+const notNow = (r: GamblingRetryRow, o: { asking: boolean; now: number }): boolean => {
+   if (r.status !== 'graded' || r.team_decision || !r.team_card || r.files_removed_at || !r.graded_at || o.asking) return true;
+   const age = o.now - Date.parse(r.graded_at);
+   return age < 10 * MIN || age > GAMBLING_RETRY_DAYS * DAY || Boolean(r.late_tried_at && o.now - Date.parse(r.late_tried_at) < GAP_MS);
+};
+
+/**
+ * Is there something for the backup reader? Also for somebody whose whole grade waits for Gemini: that wait can be days,
+ * and what the backup reader saw stays on the grade after it. `sweep` = not while another run may still be going. Pure.
+ */
+export const backupDue = (r: GamblingRetryRow, o: { asking: boolean; now: number; sweep?: boolean }): boolean =>
+   !notNow(r, o) && backupParts(r.grade).length > 0 && !(o.sweep && r.gambling_tried_at && o.now - Date.parse(r.gambling_tried_at) < GAP_MS);
+
 /**
  * Is it this person's turn? `asking` = questions are out on Messenger. Not while something else is about to read it all
  * or write the same grade: the main AI grading again (videoRetry.ts), or papers sent after applying (latePapersRead.ts). Pure.
  */
 export const gamblingRetryDue = (r: GamblingRetryRow, o: { asking: boolean; now: number }): boolean => {
-   if (r.status !== 'graded' || r.team_decision || !r.team_card || r.files_removed_at || !r.graded_at || o.asking) return false;
-   if (!any(unreadPhotos(r.grade))) return false;
-   const age = o.now - Date.parse(r.graded_at);
-   if (age < 10 * MIN || age > GAMBLING_RETRY_DAYS * DAY) return false;
+   if (notNow(r, o) || !any(unreadPhotos(r.grade))) return false;
    // Its waits left out on purpose: it will have its turn, so this one keeps off.
    if (wantsMainGrade({ ...r, graded_by: r.grade?.graded_by ?? null, graded_at: null, ai_retried_at: null }, o.now)) return false;
    if (unscoredPapers(r.income_files, r.grade).length && lateTries(r) < LATE_MAX_TRIES) return false;
-   if (r.late_tried_at && o.now - Date.parse(r.late_tried_at) < GAP_MS) return false;
    const tries = gamblingTries(r);
    if (tries >= GAMBLING_MAX_TRIES) return false;
    return !r.gambling_tried_at || o.now - Date.parse(r.gambling_tried_at) >= Math.max(GAP_MS, tries ? WAITS[tries] - SLACK_MS : 0);
@@ -115,13 +136,16 @@ export const betterHistory = (before: StatementGambling, now: StatementGambling 
    return { ...now, checked };
 };
 
-const historyFlag = (g: StatementGambling | null | undefined) => gamblingRedFlag(g) ?? gamblingNotCheckedLine(g);
 /** The gambling lines of a grade, in the order the grade puts them (preScreening.ts). Pure. */
-const linesOf = (g: GamblingBits) => [historyFlag(g.gambling), latePapersFlag(g.late_papers), leftOutFlag(g.left_out_photos)];
+const linesOf = (g: GamblingBits) => {
+   const l = gamblingLines(g);
+   return [l.history, l.backup, l.late, l.leftOut];
+};
 /** The flags with the gambling lines of `now` in place of those of `before`. Pure. */
 export const withGamblingFlags = (before: GamblingBits, now: GamblingBits): string[] => {
    const is = linesOf(now).filter((f): f is string => Boolean(f));
-   const old = new Set([...linesOf(before), ...is]);
+   // Also its lines as they were before the backup reader: an old "couldn’t read" is never left standing next to the new one.
+   const old = new Set([...linesOf(before), ...linesOf({ ...before, gambling_backup: null }), ...is]);
    return [...is, ...(before.flags ?? []).filter((f) => !old.has(f))].slice(0, 12);
 };
 
@@ -140,6 +164,8 @@ export const gamblingRetryText = (name: string, before: GamblingBits, now: Gambl
    const find = newFind(before, now);
    const left = any(unreadPhotos(now));
    if (!find && left && !out) return null;
+   // The backup reader has read them and the team was told so: "still can’t read" would be news about nothing.
+   if (!find && left && backupCovers(now)) return null;
    const flags = linesOf(now).filter((f): f is string => Boolean(f));
    const ai = now.gambling?.count ? (now.gambling.ai_names ?? []).slice(0, 3) : [];
    // Only the history was open and it is not one (a payslip, an ID): "no gambling found" would say more than we know.
@@ -162,12 +188,16 @@ type FullRow = GamblingRetryRow & { token: string | null; score: number | null; 
 const FIELDS =
    'id, token, name, user_id, status, created_at, sent_at, graded_at, grade, grade_error, score, asks, team_decision, team_card, followup_sent_at, files_removed_at, income_files, ai_retries, ai_retried_at, late_tries, late_tried_at, gambling_tries, gambling_tried_at';
 
-const dueNow = async (r: FullRow, now: number) => {
+const askingNow = async (r: FullRow, now: number) => {
    const { loopActive } = await import('./preScreeningAsk.ts');
-   return gamblingRetryDue(r, { asking: loopActive(r, now), now });
+   return loopActive(r, now);
 };
 
-/** Who has unread photos → one call each, fewest tries first. Names, for the sweep's answer. Never throws. */
+/**
+ * Who has unread photos → one call each, fewest tries first. Names, for the sweep's answer ("(backup reader)" = read by
+ * that one). Gemini first, always: the backup reader gets somebody only when Google is down, or when Gemini has just
+ * tried their photos and could not (then the call that tried starts it; here only if that one got lost). Never throws.
+ */
 export async function startGamblingRetry(svc: SupabaseClient, opts: { dry?: boolean; now?: number } = {}): Promise<string[]> {
    const now = opts.now ?? Date.now();
    try {
@@ -181,23 +211,31 @@ export async function startGamblingRetry(svc: SupabaseClient, opts: { dry?: bool
          .order('graded_at', { ascending: true })
          .limit(200);
       if (error) throw new Error(error.message);
-      const due: FullRow[] = [];
-      for (const r of (data ?? []) as unknown as FullRow[]) if (await dueNow(r, now)) due.push(r);
-      if (!due.length) return [];
-      const closed = await closedUsers(
-         svc,
-         due.flatMap((r) => r.user_id ?? [])
-      );
-      const go = due
-         .filter((r) => !r.user_id || !closed.has(r.user_id))
-         .sort((a, b) => gamblingTries(a) - gamblingTries(b))
-         .slice(0, PER_RUN);
-      if (!go.length) return [];
-      if (!opts.dry) {
-         if (!(await mainAiUp(svc))) return [`waiting for our AI: ${go.length}`];
-         for (const r of go) callSelf({ prescreen_gambling_retry: r.id });
+      const waiting: Array<{ r: FullRow; main: boolean; backup: boolean }> = [];
+      for (const r of (data ?? []) as unknown as FullRow[]) {
+         const o = { asking: await askingNow(r, now), now };
+         const [main, backup] = [gamblingRetryDue(r, o), backupDue(r, { ...o, sweep: true })];
+         if (main || backup) waiting.push({ r, main, backup });
       }
-      return go.map((r) => r.name ?? 'Someone');
+      if (!waiting.length) return [];
+      const [shut, backupOn] = await Promise.all([
+         closedUsers(
+            svc,
+            waiting.flatMap((w) => w.r.user_id ?? [])
+         ),
+         backupReaderOn(svc)
+      ]);
+      const open = waiting.filter((w) => !w.r.user_id || !shut.has(w.r.user_id)).filter((w) => w.main || backupOn);
+      if (!open.length) return [];
+      const up = await mainAiUp(svc);
+      const go = open
+         .map((w) => ({ ...w, use: up && w.main ? ('main' as const) : backupOn && w.backup && (!up || gamblingTries(w.r) > 0) ? ('backup' as const) : null }))
+         .filter((w) => w.use)
+         .sort((a, b) => gamblingTries(a.r) - gamblingTries(b.r))
+         .slice(0, PER_RUN);
+      if (!opts.dry) for (const w of go) callSelf({ prescreen_gambling_retry: w.r.id, ...(w.use === 'backup' ? { backup_reader: true } : {}) });
+      const still = up ? 0 : open.filter((w) => w.main && !go.some((g) => g.r.id === w.r.id)).length;
+      return [...go.map((w) => `${w.r.name ?? 'Someone'}${w.use === 'backup' ? ' (backup reader)' : ''}`), ...(still ? [`waiting for our AI: ${still}`] : [])];
    } catch (err) {
       console.error('gambling retry: sweep failed', err instanceof Error ? err.message : err);
       return [];
@@ -211,29 +249,37 @@ const historyFiles = (files: unknown): PaperFile[] =>
 /** Google itself said no (busy, out of credit, broken), so it is not the photo. A read that ran out of time may be either. Pure. */
 export const googleSaidNo = (why: string | null): boolean => /\bgemini (402|429|5\d\d)\b/.test(why ?? '');
 
+/** The team's list, and their own names (a surname like Casiño is not a casino). */
+async function matchBy(svc: SupabaseClient, row: FullRow): Promise<{ merchants: readonly string[]; ownNames: string[] }> {
+   const { otherNamesFrom } = await import('./preScreening.ts');
+   const { data: u } = row.user_id ? await svc.from('users').select('display_name, facebook_name').eq('id', row.user_id).maybeSingle() : { data: null };
+   const me = u as { display_name?: string | null; facebook_name?: string | null } | null;
+   const name = row.name ?? '';
+   return { merchants: await loadGamblingMerchants(svc), ownNames: [name, ...otherNamesFrom(name, [me?.display_name, me?.facebook_name])].filter((n) => n.trim()) };
+}
+/** The history's files, with the passwords that open the locked ones by the published rules. */
+async function loadHistory(svc: SupabaseClient, row: FullRow) {
+   const files = await Promise.all(
+      historyFiles(row.income_files).map(async (f) => {
+         const got = await svc.storage.from(BUCKET).download(f.path);
+         if (got.error || !got.data) throw new Error('download failed');
+         return { name: f.name || f.path.split('/').pop() || 'file', mime: f.mime || got.data.type, bytes: new Uint8Array(await got.data.arrayBuffer()) };
+      })
+   );
+   const unlocked = files.some(isLockedPdf) ? await unlockLockedPdfs(files, isLockedPdf, await loadPasswordAccount(svc, row.user_id), 'unknown') : null;
+   return { files, passwords: unlocked?.passwords ?? null };
+}
+
 /** Reads what is unread. Never throws: a part that does not work stays as it was. `why` = what stopped the history read. */
 async function readAgain(svc: SupabaseClient, row: FullRow, grade: GamblingBits): Promise<{ read: GamblingBits; why: string | null }> {
    let why: string | null = null;
    const open = unreadPhotos(grade);
    const { data: key } = await svc.rpc('gemini_api_key');
    const geminiKey = typeof key === 'string' && key.trim() ? key.trim() : null;
-   const { otherNamesFrom } = await import('./preScreening.ts');
-   const { data: u } = row.user_id ? await svc.from('users').select('display_name, facebook_name').eq('id', row.user_id).maybeSingle() : { data: null };
-   const me = u as { display_name?: string | null; facebook_name?: string | null } | null;
-   const name = row.name ?? '';
-   const ownNames = [name, ...otherNamesFrom(name, [me?.display_name, me?.facebook_name])].filter((n) => n.trim());
-   const base = { geminiKey, merchants: await loadGamblingMerchants(svc), ownNames };
+   const base = { geminiKey, ...(await matchBy(svc, row)) };
 
    const history = async (): Promise<StatementGambling | null> => {
-      const files = await Promise.all(
-         historyFiles(row.income_files).map(async (f) => {
-            const got = await svc.storage.from(BUCKET).download(f.path);
-            if (got.error || !got.data) throw new Error('download failed');
-            return { name: f.name || f.path.split('/').pop() || 'file', mime: f.mime || got.data.type, bytes: new Uint8Array(await got.data.arrayBuffer()) };
-         })
-      );
-      const unlocked = files.some(isLockedPdf) ? await unlockLockedPdfs(files, isLockedPdf, await loadPasswordAccount(svc, row.user_id), 'unknown') : null;
-      const got = await scanForGambling({ files, passwords: unlocked?.passwords ?? null, ...base, timeoutMs: READ_MS, feature: 'retry_gambling' });
+      const got = await scanForGambling({ ...(await loadHistory(svc, row)), ...base, timeoutMs: READ_MS, feature: 'retry_gambling' });
       const better = betterHistory(grade.gambling!, got, grade.income?.read);
       if (!better) why = got?.error ?? 'not one line read';
       return better;
@@ -270,23 +316,52 @@ async function readAgain(svc: SupabaseClient, row: FullRow, grade: GamblingBits)
    };
 }
 
-export type GamblingRetryResult = { ok: boolean; error?: string; saved?: boolean; left?: boolean; why?: string | null; text?: string | null; now?: GamblingBits };
+export type GamblingRetryResult = { ok: boolean; error?: string; saved?: boolean; left?: boolean; why?: string | null; text?: string | null; now?: GamblingBits; backup?: Omit<BackupRun, 'parts' | 'errors'> };
+
+const loadRow = async (svc: SupabaseClient, id: string) => (await svc.from('pre_screenings').select(FIELDS).eq('id', id).maybeSingle()).data as unknown as FullRow | null;
+/** One run per person at a time: true when nobody else has taken this one since it was read. */
+async function claimRow(svc: SupabaseClient, row: FullRow, tries: number, stamp: string): Promise<boolean> {
+   const claim = svc.from('pre_screenings').update({ gambling_tries: tries, gambling_tried_at: stamp }).eq('id', row.id).is('team_decision', null);
+   const { data } = await (row.gambling_tried_at ? claim.eq('gambling_tried_at', row.gambling_tried_at) : claim.is('gambling_tried_at', null)).select('id').maybeSingle();
+   return Boolean(data);
+}
+/** Read again just before saving: only the gambling parts change, and only on the grade they belong to. Null = decided or graded meanwhile. */
+async function saveBits(svc: SupabaseClient, row: FullRow, change: (grade: GamblingBits) => GamblingBits): Promise<{ before: GamblingBits; after: GamblingBits } | null> {
+   const fresh = await loadRow(svc, row.id);
+   if (!fresh?.grade || fresh.team_decision || fresh.graded_at !== row.graded_at || fresh.late_tried_at !== row.late_tried_at) return null;
+   const bits = change(fresh.grade);
+   const after: GamblingBits = { ...fresh.grade, ...bits };
+   if (!Object.keys(bits).length) return { before: fresh.grade, after };
+   const { data: saved } = await svc
+      .from('pre_screenings')
+      .update({ grade: { ...after, flags: withGamblingFlags(fresh.grade, after) } })
+      .eq('id', row.id)
+      .eq('status', 'graded')
+      .eq('graded_at', row.graded_at ?? '')
+      .is('team_decision', null)
+      .select('id')
+      .maybeSingle();
+   return saved ? { before: fresh.grade, after } : null;
+}
+async function postUnderCard(row: FullRow, text: string | null) {
+   if (text && row.team_card)
+      await sendTelegramMessage(row.team_card.chat, text, { replyToMessageId: row.team_card.msg }).catch((err) =>
+         console.error('gambling retry: post failed', row.id, err instanceof Error ? err.message : err)
+      );
+}
 
 /** {"prescreen_gambling_retry": "<id>"}: one person's unread photos. `dry` = any graded row, changes nothing anywhere. */
 export async function retryGamblingPhotos(svc: SupabaseClient, id: string, opts: { dry?: boolean; now?: number } = {}): Promise<GamblingRetryResult> {
    const now = opts.now ?? Date.now();
-   const load = async () => (await svc.from('pre_screenings').select(FIELDS).eq('id', id).maybeSingle()).data as unknown as FullRow | null;
-   const row = await load();
+   const row = await loadRow(svc, id);
    if (!row) return { ok: false, error: 'not found' };
-   if (!row.grade || !any(unreadPhotos(row.grade)) || !(opts.dry ? row.status === 'graded' && !row.files_removed_at : await dueNow(row, now))) return { ok: false, error: 'nothing to do' };
+   if (!row.grade || !any(unreadPhotos(row.grade)) || !(opts.dry ? row.status === 'graded' && !row.files_removed_at : gamblingRetryDue(row, { asking: await askingNow(row, now), now }))) return { ok: false, error: 'nothing to do' };
    const stamp = new Date(now).toISOString();
    const used = gamblingTries(row);
    if (!opts.dry) {
       if (row.user_id && (await closedUsers(svc, [row.user_id])).size) return { ok: false, error: 'account closed' };
       // Counted before the read: a run that gets killed still uses up a try, and two runs never do the same one.
-      const claim = svc.from('pre_screenings').update({ gambling_tries: used + 1, gambling_tried_at: stamp }).eq('id', id).is('team_decision', null);
-      const { data: claimed } = await (row.gambling_tried_at ? claim.eq('gambling_tried_at', row.gambling_tried_at) : claim.is('gambling_tried_at', null)).select('id').maybeSingle();
-      if (!claimed) return { ok: false, error: 'taken' };
+      if (!(await claimRow(svc, row, used + 1, stamp))) return { ok: false, error: 'taken' };
    }
    const { read, why } = await readAgain(svc, row, row.grade);
    const left = any(unreadPhotos({ ...row.grade, ...read }));
@@ -301,27 +376,72 @@ export async function retryGamblingPhotos(svc: SupabaseClient, id: string, opts:
    if (down)
       await svc.from('pre_screenings').update({ gambling_tries: used }).eq('id', id).eq('gambling_tried_at', stamp);
 
-   // Read again just before saving: only the gambling parts change, and only on the grade they belong to.
-   const fresh = await load();
-   if (!fresh?.grade || fresh.team_decision || fresh.graded_at !== row.graded_at || fresh.late_tried_at !== row.late_tried_at) return { ok: false, error: 'decided or graded meanwhile' };
-   const after: GamblingBits = { ...fresh.grade, ...read };
-   if (Object.keys(read).length) {
-      const { data: saved } = await svc
-         .from('pre_screenings')
-         .update({ grade: { ...after, flags: withGamblingFlags(fresh.grade, after) } })
-         .eq('id', id)
-         .eq('status', 'graded')
-         .eq('graded_at', row.graded_at ?? '')
-         .is('team_decision', null)
-         .select('id')
-         .maybeSingle();
-      if (!saved) return { ok: false, error: 'decided or graded meanwhile' };
-   }
-   const text = gamblingRetryText(name, fresh.grade, after, out);
-   if (text && row.team_card)
-      await sendTelegramMessage(row.team_card.chat, text, { replyToMessageId: row.team_card.msg }).catch((err) =>
-         console.error('gambling retry: post failed', id, err instanceof Error ? err.message : err)
-      );
-   console.log(JSON.stringify({ evt: 'gambling_retry', id, tries: down ? used : used + 1, left, why, down, posted: Boolean(text) }));
+   const saved = await saveBits(svc, row, () => read);
+   if (!saved) return { ok: false, error: 'decided or graded meanwhile' };
+   const text = gamblingRetryText(name, saved.before, saved.after, out);
+   await postUnderCard(row, text);
+   // Gemini could not: the backup reader's turn, in a call of its own (this one has used most of its time).
+   const backup = backupParts(saved.after).length > 0 && (await backupReaderOn(svc));
+   if (backup) callSelf({ prescreen_gambling_retry: id, backup_reader: true });
+   console.log(JSON.stringify({ evt: 'gambling_retry', id, tries: down ? used : used + 1, left, why, down, posted: Boolean(text), backup }));
    return { ok: !left, saved: Object.keys(read).length > 0, left, why, text };
+}
+
+/**
+ * {"prescreen_gambling_retry": "<id>", "backup_reader": true}: the photos Gemini could not read, by the backup reader, one at a
+ * time. What it sees goes on grade.gambling_backup and nowhere else (gamblingBackup.ts says why). Gemini's tries are not
+ * touched. `dry` = any graded row with unread photos, also ones it has read before; changes nothing anywhere.
+ */
+export async function backupGamblingPhotos(svc: SupabaseClient, id: string, opts: { dry?: boolean; now?: number } = {}): Promise<GamblingRetryResult> {
+   const deadline = Date.now() + BACKUP_MS;
+   const now = opts.now ?? Date.now();
+   const row = await loadRow(svc, id);
+   if (!row) return { ok: false, error: 'not found' };
+   const key = Deno.env.get('DEEPSEEK_API_KEY');
+   if (!key || !(await backupReaderOn(svc))) return { ok: false, error: 'the backup reader is off' };
+   const parts = opts.dry ? openParts(row.grade) : backupParts(row.grade);
+   if (!row.grade || !parts.length || !(opts.dry ? row.status === 'graded' && !row.files_removed_at : backupDue(row, { asking: await askingNow(row, now), now }))) return { ok: false, error: 'nothing to do' };
+   const stamp = new Date(now).toISOString();
+   if (!opts.dry) {
+      if (row.user_id && (await closedUsers(svc, [row.user_id])).size) return { ok: false, error: 'account closed' };
+      if (!(await claimRow(svc, row, gamblingTries(row), stamp))) return { ok: false, error: 'taken' };
+   }
+   const unread = new Set(row.grade.gambling?.unread ?? []);
+   const late = new Map(latePapersOf(row.income_files).map((f) => [f.path, f]));
+   const jobs = parts.map(
+      (part): BackupJob => ({
+         part,
+         load: async () => {
+            if (part === HISTORY) {
+               const h = await loadHistory(svc, row);
+               const { photos } = await photosIn(h.files, h.passwords);
+               // Only the ones Gemini could not read, when the grade says which (older grades don't). A scan with too many
+               // pages has its own line on the card.
+               const these = photos.filter((f) => unread.has(f.name));
+               return { photos: these.length ? these : photos, more: false };
+            }
+            const got = await svc.storage.from(BUCKET).download(part);
+            if (got.error || !got.data) throw new Error('download failed');
+            const name = late.get(part)?.name || part.split('/').pop() || 'file';
+            return await photosIn([{ name, mime: late.get(part)?.mime || mimeOf({ name }, got.data.type), bytes: new Uint8Array(await got.data.arrayBuffer()) }]);
+         }
+      })
+   );
+   const { parts: seen, errors, ...run } = await runBackup(jobs, { key, deadline, calls: { callTimeoutMs: BACKUP_READ_MS }, ...(await matchBy(svc, row)) });
+   const name = row.name ?? 'Someone';
+   const add = (g: GamblingBits): GamblingBits => (Object.keys(seen).length ? { gambling_backup: mergeBackup(g.gambling_backup, seen, stamp) } : {});
+   const why = errors.join('; ').slice(0, 400) || null;
+   if (opts.dry) {
+      const after = { ...row.grade, ...add(row.grade) };
+      const left = !backupCovers(after);
+      return { ok: !left, left, why, text: backupText(name, { ...row.grade, gambling_backup: null }, after), now: { ...add(row.grade), flags: withGamblingFlags(row.grade, after) }, backup: run };
+   }
+   const saved = await saveBits(svc, row, add);
+   if (!saved) return { ok: false, error: 'decided or graded meanwhile' };
+   const left = !backupCovers(saved.after);
+   const text = backupText(name, saved.before, saved.after);
+   await postUnderCard(row, text);
+   // Its price is per page, not per token, so it is not in ai_usage: this line is where the cost is.
+   console.log(JSON.stringify({ evt: 'gambling_backup', id, parts: Object.keys(seen).length, ...run, left, why, posted: Boolean(text) }));
+   return { ok: !left, saved: Object.keys(seen).length > 0, left, why, text, backup: run };
 }

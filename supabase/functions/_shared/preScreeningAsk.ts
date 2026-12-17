@@ -30,9 +30,8 @@ import { interviewFollowupFor, interviewGateInfoFor, interviewHelpNudges } from 
 import { autoBlockLinked, autoRejectLinked, linkedRedFlag, loadCountedLinks } from './linkedAccounts.ts';
 import { outsideMarketFlag } from './marketCountry.ts';
 import { freetimeGamblingFlag } from './freetimeGambling.ts';
-import { gamblingNotCheckedLine, gamblingRedFlag, loadGamblingMerchants, type StatementGambling } from './statementGambling.ts';
-import { type LatePapers, latePapersFlag, latePapersOf, unreadPaperFlag } from './latePapers.ts';
-import { type LeftOut, leftOutFlag } from './leftOutPhotos.ts';
+import { gamblingLines, loadGamblingMerchants, type StatementGambling } from './statementGambling.ts';
+import { type LatePapers, latePapersOf, unreadPaperFlag } from './latePapers.ts';
 import { closedForGambling, loadGamblingRejectMode, rejectForGambling } from './incomeDocGambling.ts';
 import { matchGambling } from './intakeInterviewSignals.ts';
 import { holdIfLinkedToNew } from './linkedHold.ts';
@@ -318,10 +317,9 @@ export const gradeWarnings = (grade: { flags?: unknown } | null | undefined): st
    const warnings = list.filter((f): f is string => typeof f === 'string' && !!f.trim()).map((f) => f.trim());
    // 🎰 on a photo they left out: for the team only. These lines become questions to the borrower; that one never does
    // (it still stops the automatic ✅: plainRedFlags).
-   const leftOut = leftOutFlag((grade as { left_out_photos?: LeftOut | null } | null | undefined)?.left_out_photos);
-   // The same for a paper they sent after applying (latePapers.ts).
-   const late = latePapersFlag((grade as { late_papers?: LatePapers | null } | null | undefined)?.late_papers);
-   return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG) && f !== leftOut && f !== late))];
+   // The same for a paper they sent after applying (latePapers.ts), and for what the backup reader saw (gamblingBackup.ts).
+   const { leftOut, late, backup } = gamblingLines(grade as Parameters<typeof gamblingLines>[0]);
+   return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG) && f !== leftOut && f !== late && f !== backup))];
 };
 
 async function geminiJson(
@@ -651,15 +649,14 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    const out: string[] = [];
    // Gambling lines in their history (statementGambling.ts, George 2026-12-03): never auto ✅.
    // A check that couldn't run counts too (fail closed, like the AI red-flag check): the team looks.
-   const g = (grade as { gambling?: StatementGambling | null } | null)?.gambling;
-   const gambling = gamblingRedFlag(g) ?? gamblingNotCheckedLine(g);
-   if (gambling) out.push(gambling);
+   const betting = gamblingLines(grade as Parameters<typeof gamblingLines>[0]);
+   if (betting.history) out.push(betting.history);
+   // Photos Gemini could not read, read by the backup reader (gamblingBackup.ts): the team looks, whatever it saw.
+   if (betting.backup) out.push(betting.backup);
    // On a photo they sent during sign-up and then left out (leftOutPhotos.ts): the team looks, never an automatic ❌.
-   const leftOut = leftOutFlag((grade as { left_out_photos?: LeftOut | null } | null)?.left_out_photos);
-   if (leftOut) out.push(leftOut);
+   if (betting.leftOut) out.push(betting.leftOut);
    // On a paper they sent after applying (latePapers.ts): the same, the team looks.
-   const late = latePapersFlag((grade as { late_papers?: LatePapers | null } | null)?.late_papers);
-   if (late) out.push(late);
+   if (betting.late) out.push(betting.late);
    if (job) out.push(...jobRedFlags(job.questions as Parameters<typeof jobRedFlags>[0], job.asks as Parameters<typeof jobRedFlags>[1]));
    const permit = job
       ? permitProblem(job.questions as Parameters<typeof permitProblem>[0], grade?.answers as Parameters<typeof permitProblem>[1])

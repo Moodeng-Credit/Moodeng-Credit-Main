@@ -309,6 +309,24 @@ describe('must 1: no gambling', () => {
       }
    });
 
+   // The two lines of supabase/functions/_shared/gamblingBackup.ts (backupWords).
+   it('the backup reader: a name it saw is a question, and "saw no name" is never an all-clear', () => {
+      const seen = build({ dossier: dossier({ prescreens: [graded({ flags: ['🎰 Our backup reader saw TestBet on their photos. Open the photos and look'] })] }) });
+      expect(cellOf(seen, 'gambling')).toMatchObject({ score: 50, fact: 'Our backup reader saw TestBet on their photos. Open the photos and look' });
+      const none = build({
+         dossier: dossier({
+            prescreens: [
+               graded({
+                  flags: [
+                     '🎰 Our main AI couldn’t read their photos. The backup reader did, and saw no name from our betting list. It can’t spot a site that isn’t on the list, so look before you say yes'
+                  ]
+               })
+            ]
+         })
+      });
+      expect(cellOf(none, 'gambling')).toMatchObject({ score: null, fact: 'No money history read yet · the gambling check could not read every file' });
+   });
+
    it('photos nobody could check for gambling: no number, never "None", in a statement or in proof of income', () => {
       const photos = (ok: boolean) => [{ path: 'u/1.jpg', mime: 'image/jpeg', gambling: { ok } }];
       expect(cellOf(build({ evidence: evidence({ statements: [statement({ files: photos(true) })] }) }), 'gambling').score).toBe(100);

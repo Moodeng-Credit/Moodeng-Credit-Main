@@ -7,6 +7,7 @@
 // Our main AI being down uses up no try. After three tries that did not work the team is told to open the papers.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { type GamblingBackup, withoutBackupRead } from './gamblingBackup.ts';
 import type { LeftOutFile } from './leftOutPhotos.ts';
 import { LATE_MAX_TRIES, lateTries, type LatePapers, latePapersOf, latePostText, type LateRow, lateWork, uncheckedPapers, unscoredPapers, withLateFlag } from './latePapers.ts';
 import { checkLatePapers } from './leftOutRead.ts';
@@ -24,6 +25,7 @@ const DECLINE_AFTER_MS = 2 * 3_600_000;
 
 type Grade = {
    late_papers?: LatePapers | null;
+   gambling_backup?: GamblingBackup | null;
    graded_by?: string | null;
    flags?: string[];
    income?: { score?: number | null; note?: string | null; read?: Record<string, unknown> | null } | null;
@@ -180,9 +182,11 @@ export async function readLatePapers(svc: SupabaseClient, id: string, opts: { dr
    // Read again just before saving: only the marks and their line change, and only on the grade they belong to.
    const nowRow = await load();
    if (!nowRow || nowRow.team_decision || nowRow.graded_at !== row.graded_at) return { ok: false, error: 'decided or graded meanwhile' };
+   // The line as the grade has it: without the papers the backup reader has read (gamblingBackup.ts).
+   const read = (l: LatePapers | null | undefined) => withoutBackupRead(l, nowRow.grade?.gambling_backup);
    const { data: saved } = await svc
       .from('pre_screenings')
-      .update({ grade: { ...nowRow.grade, late_papers: late, flags: withLateFlag(nowRow.grade?.flags, nowRow.grade?.late_papers, late) } })
+      .update({ grade: { ...nowRow.grade, late_papers: late, flags: withLateFlag(nowRow.grade?.flags, read(nowRow.grade?.late_papers), read(late)!) } })
       .eq('id', id)
       .eq('graded_at', row.graded_at ?? '')
       .is('team_decision', null)
