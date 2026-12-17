@@ -742,6 +742,8 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                ? `Saved ${when(screening.updatedAt)}`
                : 'Not saved yet';
 
+   // Opened from their page: the call the saved sheet is for. Nothing is said about a call until that is read.
+   const callAt = row.callStartsAt ?? screening?.callStartsAt ?? null;
    const hasFace = Boolean(face && (face.avatar || face.clip || face.photos.length || face.proof?.length));
    const oneToFive = [1, 2, 3, 4, 5];
 
@@ -770,15 +772,17 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                   </h1>
                   <p className="truncate text-[13px] text-[#6b6280]">
                      {[
-                        row.callStartsAt
-                           ? new Date(row.callStartsAt).toLocaleString(undefined, {
+                        callAt
+                           ? new Date(callAt).toLocaleString(undefined, {
                                 weekday: 'short',
                                 month: 'short',
                                 day: 'numeric',
                                 hour: 'numeric',
                                 minute: '2-digit'
                              })
-                           : 'No call booked',
+                           : screening && !screening.id
+                             ? 'No call booked'
+                             : null,
                         row.host ? `with ${row.host}` : null,
                         attendanceSaid(row),
                         sheetUsername && sheetUsername !== name ? `@${sheetUsername}` : null,
