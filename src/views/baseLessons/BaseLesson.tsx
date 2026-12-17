@@ -261,6 +261,8 @@ export default function BaseLesson({
                   }}
                   onReadAgain={() => {
                      rec.readAgain();
+                     // Their own choice, not a reload: the questions start from the first one again, as always.
+                     setQuestion(null);
                      setCur(0);
                      setSeen(new Set(panels.map((_, i) => i)));
                      panelT.current = { i: 0, t: Date.now() };

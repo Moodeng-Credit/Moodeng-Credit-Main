@@ -84,6 +84,14 @@ describe('reload inside the lesson', () => {
       await reload();
       expect(question()).toBe('3');
    });
+   it('"Read again" is their own choice: the questions start from the first one, as before', async () => {
+      saveLessonSpot('repay', { app: 'GCrypto', cards: 2, question: 1 });
+      await open();
+      expect(question()).toBe('2');
+      await tap('Read again');
+      await readAll();
+      expect(question()).toBe('1');
+   });
    it('typing "Base" is never saved: a reload there asks the last question again', async () => {
       saveLessonSpot('repay', { app: 'GCrypto', cards: 2, question: 2 });
       await open();
