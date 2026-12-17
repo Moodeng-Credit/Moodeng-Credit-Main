@@ -84,6 +84,13 @@ const couldBeOne = (a: Who, b: Who): boolean => {
    return !na || !nb || sameName(na, nb);
 };
 
+/** Two papers that plainly show different money. A GCash or Maya history is in pesos, printed or not. Pure. */
+const otherMoney = (a: Who, b: Who): boolean => {
+   const of = (x: Who) => cur(x.currency) ?? (x.doc_type === 'gcash_history' || x.doc_type === 'maya_history' ? 'PHP' : null);
+   const [ca, cb] = [of(a), of(b)];
+   return !!ca && !!cb && ca !== cb;
+};
+
 const last4 = (doc: Extracted): string | null => {
    const v = doc.fields.find((f) => f.key === 'account_last4')?.value.replace(/\D/g, '') ?? '';
    return v.length >= 4 ? v.slice(-4) : null;
@@ -174,9 +181,22 @@ export const splitAccounts = (
    const docsOf = (us: Unit[]) => [...us].sort((a, b) => a.order - b.order).flatMap((u) => u.docs);
 
    const groups: Unit[][] = [];
-   for (const u of units.filter((x) => x.whole.readable && isHistory(x.whole) && x.whole.transactions.length)) {
+   const histories = units.filter((x) => x.whole.readable && isHistory(x.whole) && x.whole.transactions.length);
+   // A paper with rows in other money than the history (a dollar Deel invoice next to peso GCash) is counted on its own:
+   // $400 must never be added up with pesos.
+   const ownMoney = units.filter(
+      (x) =>
+         x.whole.readable &&
+         !isHistory(x.whole) &&
+         x.whole.doc_type !== 'payslip' &&
+         !x.whole.payslip &&
+         x.whole.transactions.length > 0 &&
+         histories.some((h) => otherMoney(h.whole, x.whole))
+   );
+   for (const u of [...histories, ...ownMoney]) {
       const same = (g: Unit[]) =>
          g.every((o) => {
+            if (isHistory(o.whole) !== isHistory(u.whole)) return false;
             if (!couldBeOne(o.whole, u.whole)) return false;
             // Two files of one bank with two account numbers are two accounts. Photos print a number only sometimes.
             const [a, b] = [last4(o.whole), last4(u.whole)];
@@ -198,10 +218,34 @@ export const splitAccounts = (
       isHistory(doc)
          ? doc
          : { ...doc, history_in: { doc_type: h.doc_type, institution: h.institution, currency: h.currency, period_start: h.period_start, period_end: h.period_end } };
+   // The bank, the money and the dates of a history are the ones printed on the history, never on a letter or contract
+   // sent with it (2026-12-17: a US client's letter was read first, and ₱139,186 of GCash became "USD 139,186 a month").
+   // A history that prints no currency stays without one, as when it is sent alone. `mine` = the units of this account.
+   const asPrinted = (doc: Extracted, h: Extracted, mine: Unit[]): Extracted => {
+      if (!isHistory(h) || doc.doc_type === 'payslip') return doc;
+      if (!isHistory(doc) && !otherMoney(h, doc)) return doc;
+      // A page of the same history without rows (its cover) still says whose bank it is.
+      const pages = mine.filter((u) => u.whole.readable && isHistory(u.whole) && couldBeOne(u.whole, h));
+      if (pages.length === mine.length) return doc;
+      const own = docsOf(pages);
+      const printed = own.length === 1 ? own[0] : merge(own);
+      return {
+         ...doc,
+         doc_type: printed.doc_type,
+         institution: printed.institution,
+         currency: printed.currency,
+         period_start: printed.period_start,
+         period_end: printed.period_end,
+         opening_balance: printed.opening_balance,
+         closing_balance: printed.closing_balance
+      };
+   };
    if (groups.length < 2) {
       const all = docsOf(units);
       const doc = withPayslip(all.length === 1 ? all[0] : merge(all));
-      return groups.length ? withHistory(doc, groups[0].length === 1 ? groups[0][0].whole : merge(docsOf(groups[0]))) : doc;
+      if (!groups.length) return doc;
+      const h = groups[0].length === 1 ? groups[0][0].whole : merge(docsOf(groups[0]));
+      return withHistory(asPrinted(doc, h, units), h);
    }
 
    const ranked = groups
@@ -211,11 +255,12 @@ export const splitAccounts = (
    const main = ranked[0];
    const others = ranked.slice(1);
    const left = new Set(others.flatMap((x) => x.g));
-   const kept = docsOf(units.filter((u) => !left.has(u)));
-   const doc = withPayslip(kept.length === 1 ? kept[0] : merge(kept));
+   const mine = units.filter((u) => !left.has(u));
+   const kept = docsOf(mine);
+   const doc = asPrinted(withPayslip(kept.length === 1 ? kept[0] : merge(kept)), main.doc, mine);
    const allPhotos = (g: Unit[]) => g.every((u) => u.photo);
    return {
-      ...withHistory(doc, main.doc),
+      ...(isHistory(main.doc) ? withHistory(doc, main.doc) : doc),
       // The bank and the currency of the rows, also when a payslip was read first.
       institution: main.doc.institution ?? doc.institution,
       currency: main.doc.currency ?? doc.currency,
