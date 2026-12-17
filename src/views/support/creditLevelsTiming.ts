@@ -70,7 +70,7 @@ export const TIMING_COPY: Record<TimingRule, TimingCopy> = {
    second_half: {
       tip: 'Pay in the 2nd half of your loan, by the due day. Paying in the first half is okay, but it won’t grow your limit.',
       faqAnswer:
-         'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your next limit.',
+         'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your limit.',
       quiz: {
          q: 'When should you pay to grow your limit?',
          options: ['Right after you borrow', 'In the 2nd half of your loan', 'A week after the due date', 'Any time at all'],
@@ -96,7 +96,7 @@ export const TIMING_COPY: Record<TimingRule, TimingCopy> = {
    neutral: {
       tip: 'Always pay by the due day. Your Dashboard shows the best days to pay.',
       faqAnswer:
-         'Take a Credit-Building Loan at your full current limit and repay it in full by the due day. Your Dashboard always shows your next limit and the best days to pay.',
+         'Take a Credit-Building Loan at your full current limit and repay it in full by the due day. Your Dashboard always shows your limit and the best days to pay.',
       quiz: {
          q: 'When should you pay?',
          options: ['A week after the due date', 'By the due day', 'Only on weekends', 'Never'],

@@ -34,7 +34,7 @@ They go up with on-time, in-full repayments and drop with late payments or defau
 
 Credit Levels control how much you can borrow at a time.
 
-You start at Level 1 with a small limit. Each full, on-time repayment of a Credit-Building loan raises your limit and unlocks the next level. Your Dashboard always shows your next limit.
+You start at Level 1 with a small limit. Each full, on-time repayment of a Credit-Building loan raises your limit and unlocks the next level. Your Dashboard always shows your limit.
 
 ### Which wallet does Moodeng use?
 
@@ -74,7 +74,7 @@ We don't claim to replace banks for everyone. But for the people currently using
 
 A credit-building loan is a loan you take out specifically to grow your credit limit on Moodeng. To qualify as one, the loan must be at your full current Credit Level limit — not below it.
 
-Here's how it works. You start at Credit Level 1 with a small borrowing limit. Borrow your full limit and repay it on time, in the 2nd half of the loan, and your limit moves up. Borrow your new full limit next time and repay it the same way, and it moves up again. Your Dashboard always shows your next limit.
+Here's how it works. You start at Credit Level 1 with a small borrowing limit. Borrow your full limit and repay it on time, in the 2nd half of the loan, and your limit moves up. Borrow your new full limit next time and repay it the same way, and it moves up again. Your Dashboard always shows your limit.
 
 Smaller loans below your full limit are called Trust-Building Loans. Those still help — they grow your repayment record and reputation with moo-lenders — but they don't raise your Credit Level. So if your goal is to build credit and unlock larger loans, you specifically want to take out and repay full-limit Credit-Building Loans.
 
@@ -114,13 +114,13 @@ Tap "Verify Yourself" in the app to start. Most checks finish within minutes.
 
 ### How do I convert my loan into my local bank account?
 
-Send your USDC to an exchange or local service — Binance P2P, Coins.ph (temporarily paused), PDAX, GCrypto (GCash), and more — sell it there, and withdraw the local currency straight to your bank or e-wallet.
+Send your USDC to an exchange or local service — Binance P2P, PDAX, GCrypto (GCash), and more — sell it there, and withdraw the local currency straight to your bank or e-wallet.
 
 The key detail: always choose Base as the network when sending USDC. The full guide has a video walkthrough and step-by-step instructions for each service.
 
 ### How do I repay my loan?
 
-Open the Repay screen — it shows the exact amount due and the repayment address. Send USDC there from any wallet, exchange, or local service. If you don't hold USDC yet, buy it first (Binance P2P, Coins.ph (temporarily paused), PDAX, GCrypto, and more) — always on the Base network.
+Open the Repay screen — it shows the exact amount due and the repayment address. Send USDC there from any wallet, exchange, or local service. If you don't hold USDC yet, buy it first (Binance P2P, PDAX, GCrypto, and more) — always on the Base network.
 
 Pay by the due date — on-time repayment builds your Pandesal points. To unlock the next Credit Level, borrow your full limit and pay in the 2nd half of the loan (the Dashboard shows your exact dates); paying in the first half is okay, but your limit stays the same. The full guide walks through each way to repay.
 
@@ -138,7 +138,7 @@ Your credit limit goes up when you borrow your full limit and repay it on time. 
 
 If your limit is $20 and you only borrow $15, that doesn't count toward the next level — even if you repay it perfectly. The system needs to see you can handle the full limit before it raises the ceiling.
 
-One step at a time: borrow your max, repay it on time in the 2nd half of the loan, repeat. Your Dashboard always shows your next limit.
+One step at a time: borrow your max, repay it on time in the 2nd half of the loan, repeat. Your Dashboard always shows your limit.
 
 ## Account FAQ — lenders
 
@@ -180,7 +180,7 @@ Once the loan is due, the borrower repays directly to your wallet — usually yo
 
 ### How to Request Your First Loan
 
-Follow these streamlined steps to initiate your first loan request on Moodeng Credit. You can also view a video walkthrough of this process here: https://youtube.com/shorts/fKpBC9zD6Hk?si=KoU6NRuIguzLw-Hh.
+Follow these streamlined steps to initiate your first loan request on Moodeng Credit.
 
 Step 1: Create Your Account
 Register on the Moodeng platform by entering your preferred username, email, and password. Click "Create Account" to proceed.
@@ -215,7 +215,7 @@ Your Pandesal points stay in your Moodeng account. Pay on time, earn Pandesal, g
 
 Credit Levels determine how much you can borrow at a time.
 
-You start at Level 1 with a small limit. As you borrow and fully repay, each full-limit loan you repay on time raises your limit and unlocks a new level. Your Dashboard always shows your next limit.
+You start at Level 1 with a small limit. As you borrow and fully repay, each full-limit loan you repay on time raises your limit and unlocks a new level. Your Dashboard always shows your limit.
 
 You only advance by completing a Credit-Building Loan: a loan at your full current limit, repaid in full and on time.
 
@@ -250,7 +250,7 @@ Submitting your repayment on or before the scheduled deadline is the most effect
 When you repay on time, the following benefits are applied to your profile:
 
 - More Pandesal Points: Your Pandesal points increase for either Credit-Building or Trust-Building loans, reflecting your reliability to the community.
-- Credit Limit Progression: For Credit-Building loans, your current borrowing limit increases, successfully unlocking the next credit level (your Dashboard shows your next limit).
+- Credit Limit Progression: For Credit-Building loans, your current borrowing limit increases, successfully unlocking the next credit level (your Dashboard shows your limit).
 - Verified Lending History: Your successful repayment history becomes visible to potential moo-lenders, significantly streamlining the funding process for your future requests.
 
 Repayment Scoring Breakdown
@@ -275,10 +275,8 @@ Withdraw USDC from your exchange account directly to the repayment address. Choo
 Buying USDC first, then repaying
 If you don't hold USDC yet, buy it first and send it to your wallet, then repay from there:
 - Binance P2P: buy USDC with local currency from other users, then withdraw on the Base network.
-- Coins.ph (temporarily paused): buy USDC with PHP, then use Send Crypto → External Wallet → Base network.
 - GCrypto (GCash): if crypto is enabled in your GCash app, buy USDC and withdraw via USDCBASE.
 - PDAX: buy USDC with PHP and withdraw to your wallet on Base.
-- Moneybees (external option): an over-the-counter service some users may use to buy crypto through Moneybees' own process. Follow their instructions directly at https://www.moneybees.ph/.
 
 The key detail: always select Base as the network when sending USDC. Using the wrong network can result in lost funds.
 
@@ -293,12 +291,8 @@ Binance P2P
 Buy USDC with local currency directly from other users, then withdraw on the Base network.
 
 Philippine services
-- Coins.ph (temporarily paused): buy USDC with PHP, then Send Crypto → External Wallet → Base network.
 - PDAX: buy USDC with PHP and withdraw to your wallet on Base.
 - GCrypto (GCash): if crypto is enabled in your GCash app, buy and withdraw via USDCBASE.
-
-Moneybees (external option)
-Moneybees is an external over-the-counter service some users may use to buy crypto through Moneybees' own process. You'll need to follow Moneybees' instructions directly at https://www.moneybees.ph/.
 
 Send from another wallet
 If you hold USDC elsewhere, send it to your Moodeng wallet address — on the Base network.
@@ -319,15 +313,8 @@ Send USDC to your Binance account (always choose the Base network), then sell it
 PDAX
 A BSP-regulated Philippine exchange. Deposit USDC, sell for PHP, and withdraw to your bank account.
 
-Coins.ph (temporarily paused)
-Coins.ph has been temporarily suspended by the Philippine government, so cash-ins and cash-outs there aren't working right now — we'll update this as soon as it's back. Use PDAX or GCrypto in the meantime.
-Deposit USDC, convert to PHP, and cash out to your bank or GCash.
-
 GCrypto (GCash)
 If crypto is enabled in your GCash app, you can receive supported crypto and convert inside GCash.
-
-Moneybees (external option)
-Moneybees is an external over-the-counter service some users may use to buy or sell crypto through Moneybees' own process. You'll need to follow Moneybees' instructions directly at https://www.moneybees.ph/.
 
 Another wallet or exchange
 You can always send USDC to any wallet or exchange you already use — just make sure it supports USDC on the Base network before sending.
@@ -531,7 +518,7 @@ Four short guides, each about the practical mechanics of using USDC on Base:
 
 Two in-depth articles live here (plus the same guide library also reachable from Support → Guides):
 
-- **How Credit Levels work** — you start at Level 1 with a small limit (never name the amount), and each full-limit loan repaid on time (in the 2nd half of the loan) raises the limit. The size of each step and the top depend on the borrower and are set by Moodeng: NEVER quote a fixed step (like "+$10"), a ladder of amounts, or say that steps or tops differ by income. Point them to the **Your next loan** card on their Dashboard, which shows their own next limit. Never tell a borrower there is a fixed top limit or name one; if asked, say the limit keeps growing with on-time full-limit repayments. Only repaying a **full-limit loan** (a "Credit-Building" or "Credit Growth" loan) on time unlocks the next level — borrowing less than your limit ("Trust-Building") grows your Pandesal points but not your limit. You can't skip levels, and paying extra or early doesn't skip you ahead either — one level at a time. Missing a repayment pauses progress and lowers your Pandesal points, but your level itself never resets.
+- **How Credit Levels work** — you start at Level 1 with a small limit (never name the amount), and each full-limit loan repaid on time (in the 2nd half of the loan) raises the limit. The size of each step and the top depend on the borrower and are set by Moodeng: NEVER quote a fixed step (like "+$10"), a ladder of amounts, or say that steps or tops differ by income. Point them to the **Your next loan** card on their Dashboard, which shows their limit and the best days to pay. Never tell a borrower there is a fixed top limit or name one; if asked, say the limit keeps growing with on-time full-limit repayments. Only repaying a **full-limit loan** (a "Credit-Building" or "Credit Growth" loan) on time unlocks the next level — borrowing less than your limit ("Trust-Building") grows your Pandesal points but not your limit. You can't skip levels, and paying extra or early doesn't skip you ahead either — one level at a time. Missing a repayment pauses progress and lowers your Pandesal points, but your level itself never resets.
 - **Why we use USDC** — USDC transfers are free and gasless on Base (a $20 loan arrives as $20), settle in seconds, and are regulated/backed 1:1 by cash and short-term US Treasuries (Circle publishes monthly reserve reports). It holds a stable $1 value, unlike volatile crypto. Moodeng is community lending with USDC as the settlement rail — it is not a DeFi yield or staking product, and Moodeng does not offer staking or yield on your USDC.
 
 ## Blogs (`/blogs`)
@@ -540,7 +527,7 @@ Longer editorial pieces on predatory lending, borrower dignity, and fair credit 
 
 ## Credit Leveling Guide (`/credit-leveling-guide`)
 
-A dedicated page explaining the same thing as "How Credit Levels work" (start small; the Dashboard shows your next limit). The rule in one line: **full limit + on-time repayment = next level.** Borrowing below your limit builds trust but not your limit; borrowing your full limit and repaying it on time unlocks the next one; paying extra never skips a level.
+A dedicated page explaining the same thing as "How Credit Levels work" (start small; the Dashboard shows your limit). The rule in one line: **full limit + on-time repayment = next level.** Borrowing below your limit builds trust but not your limit; borrowing your full limit and repaying it on time unlocks the next one; paying extra never skips a level.
 
 ## Reputation Milestones / Pandesal points (`/milestones`)
 
@@ -722,7 +709,7 @@ There is ONE rule. A loan grows the limit when all three are true:
 
 1. It was a loan for your **full limit** (borrowing less never grows it).
 2. It was **paid in full and on time** (a loan paid after its due day does not grow the limit; on time also protects their Pandesal points).
-3. It was paid **in its best days, not too early** — for most borrowers that's the 2nd half of the loan (about the last 15 days of a 30-day loan); some borrowers' best days start sooner. The **Your next loan** card on the Dashboard always shows their exact dates ("Pay between Dec 16 – Dec 31") and their next limit, so point them there rather than working the dates out yourself.
+3. It was paid **in its best days, not too early** — for most borrowers that's the 2nd half of the loan (about the last 15 days of a 30-day loan); some borrowers' best days start sooner. The **Your next loan** card on the Dashboard always shows their exact dates ("Pay between Dec 16 – Dec 31"), so point them there rather than working the dates out yourself.
 
 Paying in the first half is always allowed — the loan is paid and it counts as on time — but the limit stays the same. (Loans funded before 27 Nov 2026 used the older rule: anything paid at least 48 hours after funding counted.)
 

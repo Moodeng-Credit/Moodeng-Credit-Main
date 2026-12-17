@@ -35,7 +35,7 @@ They go up with on-time, in-full repayments and drop with late payments or defau
       question: 'What is a Credit Level?',
       answer: `Credit Levels control how much you can borrow at a time.
 
-You start at Level 1 with a small limit. Each full, on-time repayment of a Credit-Building loan raises your limit and unlocks the next level. Your Dashboard always shows your next limit.`
+You start at Level 1 with a small limit. Each full, on-time repayment of a Credit-Building loan raises your limit and unlocks the next level. Your Dashboard always shows your limit.`
    },
    {
       id: 'what-is-a-base-wallet',
@@ -80,7 +80,7 @@ We don't claim to replace banks for everyone. But for the people currently using
       question: 'What is a credit-building loan?',
       answer: `A credit-building loan is a loan you take out specifically to grow your credit limit on Moodeng. To qualify as one, the loan must be at your full current Credit Level limit — not below it.
 
-Here's how it works. You start at Credit Level 1 with a small borrowing limit. Borrow your full limit and repay it on time, in the 2nd half of the loan, and your limit moves up. Borrow your new full limit next time and repay it the same way, and it moves up again. Your Dashboard always shows your next limit.
+Here's how it works. You start at Credit Level 1 with a small borrowing limit. Borrow your full limit and repay it on time, in the 2nd half of the loan, and your limit moves up. Borrow your new full limit next time and repay it the same way, and it moves up again. Your Dashboard always shows your limit.
 
 Smaller loans below your full limit are called Trust-Building Loans. Those still help — they grow your repayment record and reputation with moo-lenders — but they don't raise your Credit Level. So if your goal is to build credit and unlock larger loans, you specifically want to take out and repay full-limit Credit-Building Loans.
 
@@ -126,7 +126,7 @@ Tumataas ito kapag nagbabayad ka nang on time at buo, at bumababa kapag late ang
       question: 'Ano ang Credit Level?',
       answer: `Ang Credit Level ang nagtatakda kung magkano ang puwede mong hiramin sa isang pagkakataon.
 
-Magsisimula ka sa Level 1 na may maliit na limit. Bawat Credit-Building Loan na nabayaran mo nang buo at on time ay nagpapataas ng limit mo at nag-a-unlock ng susunod na level. Laging nasa Dashboard mo ang susunod mong limit.`
+Magsisimula ka sa Level 1 na may maliit na limit. Bawat Credit-Building Loan na nabayaran mo nang buo at on time ay nagpapataas ng limit mo at nag-a-unlock ng susunod na level. Laging nasa Dashboard mo ang limit mo.`
    },
    {
       id: 'what-is-a-base-wallet',
@@ -171,7 +171,7 @@ Hindi namin sinasabing papalitan namin ang mga bangko para sa lahat. Pero para s
       question: 'Ano ang credit-building loan?',
       answer: `Ang credit-building loan ay loan na kinukuha mo para mismo palakihin ang credit limit mo sa Moodeng. Para maituring na credit-building loan, dapat katumbas ito ng buong current Credit Level limit mo — hindi mas mababa.
 
-Ganito ito gumagana. Magsisimula ka sa Credit Level 1 na may maliit na borrowing limit. Hiramin ang buong limit mo at bayaran on time, at tataas ang limit mo. Hiramin ulit ang bago mong buong limit sa susunod at bayaran sa parehong paraan, at tataas ulit ito. Laging nasa Dashboard mo ang susunod mong limit.
+Ganito ito gumagana. Magsisimula ka sa Credit Level 1 na may maliit na borrowing limit. Hiramin ang buong limit mo at bayaran on time, at tataas ang limit mo. Hiramin ulit ang bago mong buong limit sa susunod at bayaran sa parehong paraan, at tataas ulit ito. Laging nasa Dashboard mo ang limit mo.
 
 Ang mas maliliit na loan na mas mababa sa buong limit mo ay tinatawag na Trust-Building Loan. Nakakatulong pa rin ang mga ito — pinapalago nila ang repayment record at reputasyon mo sa mga moo-lender — pero hindi nila tinataas ang Credit Level mo. Kaya kung goal mong bumuo ng credit at mag-unlock ng mas malalaking loan, full-limit na Credit-Building Loan ang dapat mong kunin at bayaran.
 
@@ -217,7 +217,7 @@ Poin ini naik saat kamu membayar penuh dan tepat waktu, dan turun saat pembayara
       question: 'Apa itu Level Kredit?',
       answer: `Level Kredit menentukan berapa banyak yang bisa kamu pinjam dalam satu waktu.
 
-Kamu mulai dari Level 1 dengan limit kecil. Setiap kali kamu melunasi Credit-Building Loan secara penuh dan tepat waktu, limit kamu naik dan level berikutnya terbuka. Dashboard kamu selalu menampilkan limit berikutnya.`
+Kamu mulai dari Level 1 dengan limit kecil. Setiap kali kamu melunasi Credit-Building Loan secara penuh dan tepat waktu, limit kamu naik dan level berikutnya terbuka. Dashboard kamu selalu menampilkan limit kamu.`
    },
    {
       id: 'what-is-a-base-wallet',
@@ -262,7 +262,7 @@ Kami tidak mengklaim bisa menggantikan bank untuk semua orang. Tetapi bagi orang
       question: 'Apa itu Credit-Building Loan?',
       answer: `Credit-Building Loan adalah pinjaman yang kamu ambil khusus untuk menaikkan limit kredit kamu di Moodeng. Agar terhitung sebagai Credit-Building Loan, pinjaman harus sebesar limit Level Kredit kamu saat ini secara penuh, bukan di bawahnya.
 
-Begini cara kerjanya. Kamu mulai di Level Kredit 1 dengan limit pinjaman kecil. Pinjam sebesar limit penuhmu dan bayar kembali tepat waktu, lalu limit kamu naik. Berikutnya pinjam lagi sebesar limit penuh yang baru dan bayar kembali dengan cara yang sama, lalu limit naik lagi. Dashboard kamu selalu menampilkan limit berikutnya.
+Begini cara kerjanya. Kamu mulai di Level Kredit 1 dengan limit pinjaman kecil. Pinjam sebesar limit penuhmu dan bayar kembali tepat waktu, lalu limit kamu naik. Berikutnya pinjam lagi sebesar limit penuh yang baru dan bayar kembali dengan cara yang sama, lalu limit naik lagi. Dashboard kamu selalu menampilkan limit kamu.
 
 Pinjaman yang lebih kecil dari limit penuh disebut Trust-Building Loan. Pinjaman ini tetap bermanfaat karena membangun riwayat pembayaran kembali dan reputasi kamu di mata pemberi pinjaman, tetapi tidak menaikkan Level Kredit. Jadi, jika tujuan kamu adalah membangun kredit dan membuka pinjaman yang lebih besar, kamu perlu mengambil dan melunasi Credit-Building Loan sebesar limit penuh.
 
@@ -308,7 +308,7 @@ const THAI_FAQS: FAQItem[] = [
       question: 'ระดับเครดิตคืออะไร?',
       answer: `ระดับเครดิตกำหนดว่าคุณยืมได้มากเท่าใดในแต่ละครั้ง
 
-วงเงินแรกของคุณมีขนาดเล็ก ทุกครั้งที่คุณชำระคืน Credit-Building Loan ครบเต็มจำนวนและตรงเวลา วงเงินของคุณจะเพิ่มขึ้นทีละนิด Dashboard ของคุณจะแสดงวงเงินถัดไปเสมอ`
+วงเงินแรกของคุณมีขนาดเล็ก ทุกครั้งที่คุณชำระคืน Credit-Building Loan ครบเต็มจำนวนและตรงเวลา วงเงินของคุณจะเพิ่มขึ้นทีละนิด Dashboard ของคุณจะแสดงวงเงินของคุณเสมอ`
    },
    {
       id: 'what-is-a-base-wallet',
@@ -353,7 +353,7 @@ Moodeng Credit ถูกสร้างขึ้นเป็นทางเล�
       question: 'Credit-Building Loan คืออะไร?',
       answer: `Credit-Building Loan คือเงินกู้ที่คุณยืมเพื่อเพิ่มวงเงินบน Moodeng โดยเฉพาะ เงินกู้จะนับเป็น Credit-Building Loan ได้ก็ต่อเมื่อเป็นจำนวนเต็มวงเงินตามระดับเครดิตปัจจุบันของคุณ ไม่ใช่ต่ำกว่านั้น
 
-วิธีการทำงานมีดังนี้ วงเงินแรกของคุณมีขนาดเล็ก เมื่อยืมเต็มวงเงินและชำระคืนตรงเวลา วงเงินของคุณจะเพิ่มขึ้นทีละนิด ครั้งถัดไปยืมเต็มวงเงินใหม่และชำระคืนแบบเดิม วงเงินก็จะเพิ่มขึ้นอีก Dashboard ของคุณจะแสดงวงเงินถัดไปเสมอ
+วิธีการทำงานมีดังนี้ วงเงินแรกของคุณมีขนาดเล็ก เมื่อยืมเต็มวงเงินและชำระคืนตรงเวลา วงเงินของคุณจะเพิ่มขึ้นทีละนิด ครั้งถัดไปยืมเต็มวงเงินใหม่และชำระคืนแบบเดิม วงเงินก็จะเพิ่มขึ้นอีก Dashboard ของคุณจะแสดงวงเงินของคุณเสมอ
 
 เงินกู้ที่น้อยกว่าวงเงินเต็มเรียกว่า Trust-Building Loan ซึ่งยังคงมีประโยชน์ เพราะช่วยสร้างประวัติการชำระคืนและความน่าเชื่อถือในสายตาผู้ให้กู้ แต่ไม่ได้เพิ่มระดับเครดิตของคุณ ดังนั้นหากเป้าหมายของคุณคือการสร้างเครดิตและปลดล็อกเงินกู้ที่ใหญ่ขึ้น คุณควรยืมและชำระคืน Credit-Building Loan แบบเต็มวงเงิน
 
@@ -399,7 +399,7 @@ Người cho vay xem các yêu cầu đang mở và chọn yêu cầu muốn c�
       question: 'Hạng tín dụng là gì?',
       answer: `Hạng tín dụng quyết định số tiền tối đa bạn có thể vay mỗi lần.
 
-Hạn mức đầu tiên của bạn nhỏ. Mỗi lần trả đủ và đúng hạn một Credit-Building Loan, hạn mức của bạn tăng thêm một chút. Dashboard luôn hiển thị hạn mức tiếp theo của bạn.`
+Hạn mức đầu tiên của bạn nhỏ. Mỗi lần trả đủ và đúng hạn một Credit-Building Loan, hạn mức của bạn tăng thêm một chút. Dashboard luôn hiển thị hạn mức của bạn.`
    },
    {
       id: 'what-is-a-base-wallet',
@@ -444,7 +444,7 @@ Chúng tôi không tuyên bố sẽ thay thế ngân hàng cho tất cả mọi 
       question: 'Khoản vay xây dựng tín dụng (Credit-Building Loan) là gì?',
       answer: `Khoản vay xây dựng tín dụng là khoản vay bạn thực hiện nhằm mục đích tăng hạn mức tín dụng trên Moodeng. Để được tính là khoản vay này, số tiền vay phải bằng toàn bộ hạn mức hiện tại của bạn — không được thấp hơn.
 
-Cách hoạt động như sau. Hạn mức vay đầu tiên của bạn nhỏ. Vay đủ hạn mức và trả đúng hạn, hạn mức của bạn sẽ tăng thêm một chút. Lần sau vay đủ hạn mức mới và trả nợ như vậy, hạn mức lại tăng tiếp. Dashboard luôn hiển thị hạn mức tiếp theo của bạn.
+Cách hoạt động như sau. Hạn mức vay đầu tiên của bạn nhỏ. Vay đủ hạn mức và trả đúng hạn, hạn mức của bạn sẽ tăng thêm một chút. Lần sau vay đủ hạn mức mới và trả nợ như vậy, hạn mức lại tăng tiếp. Dashboard luôn hiển thị hạn mức của bạn.
 
 Các khoản vay nhỏ hơn toàn bộ hạn mức được gọi là Trust-Building Loan (khoản vay xây dựng niềm tin). Những khoản vay này vẫn có ích — chúng giúp bạn xây dựng lịch sử trả nợ và uy tín với người cho vay — nhưng không nâng Hạng tín dụng của bạn. Vì vậy, nếu mục tiêu của bạn là xây dựng tín dụng và mở khóa các khoản vay lớn hơn, bạn nên vay và trả các Credit-Building Loan bằng toàn bộ hạn mức.
 

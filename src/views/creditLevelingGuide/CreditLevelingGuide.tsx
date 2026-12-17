@@ -189,7 +189,7 @@ function CreditLevelingGuideLadder(): JSX.Element {
                   </article>
                ))}
             </div>
-            <p className="credit-leveling-ladder__more">…and a bit more for each level after that. Your Dashboard shows your next limit.</p>
+            <p className="credit-leveling-ladder__more">…and a bit more for each level after that. Your Dashboard shows your limit.</p>
          </section>
 
          <section className="credit-leveling-section">

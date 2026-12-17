@@ -300,8 +300,8 @@ export const indonesianCoverageG: Record<string, string> = {
    'Repay your full limit on time': 'Bayar kembali limit penuhmu tepat waktu',
    'Small': 'Kecil',
    'A bit more': 'Sedikit lebih',
-   'Your first limit is small. It grows a little each time you pay on time, and your Dashboard shows your next one.':
-      'Limit pertamamu kecil. Limitnya naik sedikit setiap kali kamu membayar tepat waktu, dan Dashboard menunjukkan limit berikutnya.',
+   'Your first limit is small. It grows a little each time you pay on time, and your Dashboard shows it.':
+      'Limit pertamamu kecil. Limitnya naik sedikit setiap kali kamu membayar tepat waktu, dan Dashboard menunjukkan limitmu.',
    'you need a smaller amount, or want to build trust first.': 'kamu butuh jumlah yang lebih kecil, atau ingin membangun kepercayaan dulu.',
    'also called a Credit Growth Loan': 'disebut juga Credit Growth Loan',
    'you’re ready to grow your limit and sure you can repay on time.':
@@ -689,8 +689,8 @@ export const indonesianCoverageG: Record<string, string> = {
    // Credit ladder $15, $25, $35 … (Nov 2026).
    "full-limit loan unlocks a $25 limit": "pinjaman limit penuh membuka limit $25",
    "left to repay for a $25 limit": "lagi yang harus dibayar untuk limit $25",
-   "…and a bit more for each level after that. Your Dashboard shows your next limit.":
-      "…dan sedikit lebih banyak untuk setiap level berikutnya. Dashboard menunjukkan limit berikutnya.",
+   "…and a bit more for each level after that. Your Dashboard shows your limit.":
+      "…dan sedikit lebih banyak untuk setiap level berikutnya. Dashboard menunjukkan limitmu.",
    "Top level for now": "Level tertinggi untuk saat ini",
    "Top level": "Level tertinggi",
    "Example: borrowing the full $25 limit to unlock the $35 level.": "Contoh: meminjam limit penuh $25 untuk membuka level $35.",

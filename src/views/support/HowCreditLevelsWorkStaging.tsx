@@ -53,7 +53,7 @@ const pillars = [
       icon: 'stairs',
       eyebrow: 'The pace',
       title: 'One level at a time',
-      lead: 'You start at $15. Each full-limit loan you repay on time raises your limit, and your Dashboard shows your next one.',
+      lead: 'You start at $15. Each full-limit loan you repay on time raises your limit, and your Dashboard shows it.',
       detail: 'No skipping or buying ahead — each level is earned from the one before.',
       shot: 'levelup' as const
    }
@@ -114,7 +114,7 @@ const faqs = [
    },
    {
       q: 'How do I move to the next level?',
-      a: 'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your next limit.'
+      a: 'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your limit.'
    },
    {
       q: 'Does borrowing a small amount level me up?',
