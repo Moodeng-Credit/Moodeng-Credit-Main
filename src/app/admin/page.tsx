@@ -300,10 +300,10 @@ function AdminPanel() {
                   />
                </label>
                <div className="mt-3 flex flex-wrap gap-2">
-                  <button type="button" onClick={() => handleLoanRequestAction('keep')} className={BUTTON}>
+                  <button type="button" onClick={() => handleLoanRequestAction('keep', request)} className={BUTTON}>
                      Reviewed, keep it
                   </button>
-                  <button type="button" onClick={() => handleLoanRequestAction('remove_review')} className={BUTTON}>
+                  <button type="button" onClick={() => handleLoanRequestAction('remove_review', request)} className={BUTTON}>
                      Flag for removal review
                   </button>
                   <button
@@ -514,7 +514,7 @@ function AdminPanel() {
       }
    }
 
-   async function handleLoanRequestAction(action: 'keep' | 'remove_review') {
+   async function handleLoanRequestAction(action: 'keep' | 'remove_review', selectedRequest: AdminLoanRequest | null) {
       if (!selectedRequest) return;
       setError(null);
       setStatusMessage(null);

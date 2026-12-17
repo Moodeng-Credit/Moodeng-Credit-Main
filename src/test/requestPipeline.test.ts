@@ -45,9 +45,8 @@ describe('pipelineRow', () => {
       expect(row('u-dan').stage).toBe('board');
       expect(row('u-dan').whose).toBe('lenders');
       expect(howLong(row('u-dan').since, FIXTURE_NOW)).toBe('5 months');
-      expect(row('u-eli').stage).toBe('blocked');
-      expect(row('u-eli').headline).toBe('Not approved to borrow yet: decide on their page first.');
-      expect(row('u-eli').whose).toBe('us');
+      expect(row('u-eli').stage).toBe('call');
+      expect(row('u-eli').whose).toBe('borrower');
       expect(row('u-gil').whose).toBe('borrower');
       expect(row('u-bea').headline).toContain('Sent $14.90');
    });
@@ -65,8 +64,8 @@ describe('pipelineRow', () => {
 describe('sortRows + stageCounts', () => {
    it('our move first, then theirs, oldest first; finished last', () => {
       const rows = sortRows(PIPELINE_FIXTURES.map((f) => pipelineRow(f, FIXTURE_NOW)));
-      expect(rows.map((r) => r.userId)).toEqual(['u-bea', 'u-eli', 'u-cris', 'u-ana', 'u-gil', 'u-dan', 'u-fe', 'u-hana']);
+      expect(rows.map((r) => r.userId)).toEqual(['u-bea', 'u-cris', 'u-ana', 'u-eli', 'u-gil', 'u-dan', 'u-fe', 'u-hana']);
       const c = stageCounts(rows);
-      expect(c).toMatchObject({ our_check: 1, papers: 2, board: 1, blocked: 2, funded: 1, removed: 1, not_sent: 0, call: 0 });
+      expect(c).toMatchObject({ our_check: 1, papers: 2, board: 1, blocked: 1, funded: 1, removed: 1, not_sent: 0, call: 1 });
    });
 });

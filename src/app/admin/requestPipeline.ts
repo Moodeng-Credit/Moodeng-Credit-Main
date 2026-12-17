@@ -262,11 +262,13 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
       };
    }
 
-   // Can't borrow at all right now: say so before any paper talk.
+   // Can't borrow at all right now: say so before any paper talk. A request waiting for its video call is not
+   // "not approved": approval comes after the call, so it shows as waiting for the call below.
+   const waitingCall = req?.hold === 'awaiting_call' || req?.hold === 'no_show';
    const blockedWhy =
       f.access === 'rejected'
          ? 'Account rejected: they can’t borrow.'
-         : f.access !== 'approved'
+         : f.access !== 'approved' && !waitingCall
            ? 'Not approved to borrow yet: decide on their page first.'
            : !req && f.out
              ? `Still owes ${money(f.out.repay ?? f.out.amount)}${f.out.due_date ? ` (due ${bkkDay(f.out.due_date)})` : ''}: no new loan until it’s paid.`
