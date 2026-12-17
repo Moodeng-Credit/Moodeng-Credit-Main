@@ -730,8 +730,8 @@ serve(async (req) => {
                           text: fromSpin
                              ? spinReadyMessengerText(name, lang)
                              : proofNeed
-                               ? limitEarnedProofMessengerText(name, amount, lang, proofNeed, claim.source)
-                               : limitEarnedMessengerText(name, amount, lang, claim.source)
+                               ? limitEarnedProofMessengerText(name, lang, proofNeed, claim.source)
+                               : limitEarnedMessengerText(name, lang, claim.source)
                        });
                        return sent.ok ? { ok: true } : { ok: false, reason: sent.reason };
                     }
@@ -755,8 +755,8 @@ serve(async (req) => {
                                       fromSpin
                                          ? spinReadyWhatsAppLine(lang)
                                          : proofNeed
-                                           ? limitEarnedProofWhatsAppLine(amount, lang, proofNeed, claim.source)
-                                           : limitEarnedWhatsAppLine(amount, lang, claim.source)
+                                           ? limitEarnedProofWhatsAppLine(lang, proofNeed, claim.source)
+                                           : limitEarnedWhatsAppLine(lang, claim.source)
                                    )
                                 ]
                              }
