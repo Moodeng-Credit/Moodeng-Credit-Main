@@ -5,7 +5,6 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { usePageSeo } from '@/hooks/usePageSeo';
 
 import { useLocalization } from '@/i18n';
-import { useLadderLive } from '@/lib/ladderGate';
 import NeedMoreHelp from '@/views/support/components/NeedMoreHelp';
 import { getGuideForLocale, getGuidesForLocale, type GuideArticle, guideBodyPublic, GUIDES } from '@/views/support/data/guides';
 import HowCreditLevelsWork from '@/views/support/HowCreditLevelsWork';
@@ -25,21 +24,11 @@ function isoGuideDate(slug: string): string | undefined {
    return parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString().slice(0, 10) : undefined;
 }
 
-function GuideArticleView({
-   guide,
-   slug,
-   locale,
-   ladderLive
-}: {
-   guide: GuideArticle;
-   slug: string;
-   locale: string;
-   ladderLive: boolean;
-}): JSX.Element {
+function GuideArticleView({ guide, slug, locale }: { guide: GuideArticle; slug: string; locale: string }): JSX.Element {
    // The Pandesal guide's "never spent" line: the both-ways line (voucher-mode follow-up), like the support bot's.
    const body = guideBodyPublic(guide, locale);
    const description = metaDescription(body);
-   const related = getGuidesForLocale(locale, ladderLive)
+   const related = getGuidesForLocale(locale)
       .filter((item) => item.slug !== slug)
       .slice(0, 3);
    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://moodeng.app';
@@ -114,18 +103,16 @@ function GuideArticleView({
 export default function PublicGuide(): JSX.Element {
    const { slug } = useParams<{ slug: string }>();
    const { locale } = useLocalization();
-   // The ladder gate (src/lib/ladderGate.ts): closed or signed out = today's wording.
-   const ladderLive = useLadderLive();
 
    // The Credit Levels guide has its own rich, illustrated public page.
    if (slug === 'how-credit-levels-work') {
       return <HowCreditLevelsWork variant="public" />;
    }
 
-   const guide = getGuideForLocale(slug, locale, ladderLive);
+   const guide = getGuideForLocale(slug, locale);
    if (!guide || !slug) {
       return <Navigate to="/learn" replace />;
    }
 
-   return <GuideArticleView guide={guide} slug={slug} locale={locale} ladderLive={ladderLive} />;
+   return <GuideArticleView guide={guide} slug={slug} locale={locale} />;
 }
