@@ -589,9 +589,9 @@ export const HELP_TOPICS: HelpTopic[] = [
       subtitle: { en: 'Start small and grow as you repay', fil: 'Simula sa maliit, tumataas habang nagbabayad ka' },
       question: { en: 'What is a Credit Level and how do I move up?', fil: 'Ano ang Credit Level at paano ako aakyat ng level?' },
       intro: {
-         en: 'Credit Levels control how much you can borrow at a time. Your first limit is small. It can grow when you complete a Credit-Building Loan — a loan at your full current limit, repaid in full and on time, at least 7 days after you get it. It grows little by little, and your Dashboard always shows your limit.',
+         en: 'Credit Levels control how much you can borrow at a time. Your first limit is small. It can grow when you complete a Credit-Building Loan — a loan at your full current limit, repaid in full and on time. It grows little by little, and your Dashboard shows your limit and the best days to pay.',
          // NEEDS A NATIVE SPEAKER CHECK (2026-11-30) (the sentences about the limit)
-         fil: 'Kinokontrol ng Credit Level kung magkano ang puwede mong hiramin sa isang pagkakataon. Maliit ang una mong limit. Puwede itong lumaki kapag natapos mo ang Credit-Building Loan — loan sa buong kasalukuyang limit mo, binayaran nang buo at on time, hindi bababa sa 7 araw matapos mo itong makuha. Paunti-unti itong lumalaki, at laging nasa Dashboard mo ang limit mo.'
+         fil: 'Kinokontrol ng Credit Level kung magkano ang puwede mong hiramin sa isang pagkakataon. Maliit ang una mong limit. Puwede itong lumaki kapag natapos mo ang Credit-Building Loan — loan sa buong kasalukuyang limit mo, binayaran nang buo at on time. Paunti-unti itong lumalaki, at nasa Dashboard mo ang limit mo at ang pinakamagandang araw para magbayad.'
       },
       guide: { path: '/learn/how-credit-levels-work', label: { en: 'How Credit Levels work', fil: 'Paano gumagana ang Credit Level' } },
       keywords: ['credit level', 'limit', 'level up', 'increase limit']

@@ -674,6 +674,8 @@ export const thaiCoverageC: Record<string, string> = {
    'A Credit Level is your borrowing limit. Your first limit is small, and it grows as you complete Credit-Building Loans.':
       'ระดับเครดิตคือวงเงินกู้ของคุณ วงเงินแรกของคุณจะน้อย และวงเงินจะเพิ่มขึ้นเมื่อคุณทำ Credit-Building Loan สำเร็จ',
    'How do I move to the next level?': 'ฉันจะไปสู่ระดับถัดไปได้อย่างไร?',
+   'Take a Credit-Building Loan at your full current limit and repay it in full by the due day. Your Dashboard always shows your limit and the best days to pay.':
+      'กู้ Credit-Building Loan เต็มวงเงินปัจจุบันของคุณ แล้วชำระคืนเต็มจำนวนภายในวันครบกำหนด แดชบอร์ดจะแสดงวงเงินของคุณและวันที่เหมาะที่สุดในการชำระเสมอ',
    'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your limit.':
       'กู้ Credit-Building Loan เต็มวงเงินปัจจุบันของคุณ แล้วชำระคืนเต็มจำนวนตรงเวลาในครึ่งหลังของระยะเงินกู้ วงเงินของคุณจะเพิ่มขึ้นหลังจากแต่ละครั้ง และแดชบอร์ดจะแสดงวงเงินของคุณเสมอ',
    'Does borrowing a small amount level me up?': 'การยืมจำนวนน้อยจะทำให้ฉันเพิ่มระดับหรือไม่?',

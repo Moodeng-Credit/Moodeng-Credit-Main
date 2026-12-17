@@ -19,7 +19,7 @@
       credit: {
          kicker: 'Credit-Building Loan',
          title: 'A full-limit loan can grow your limit.',
-         body: 'Borrow your full limit and repay on time, at least 7 days after you get the loan. Your history grows and your limit can grow, little by little.',
+         body: 'Borrow your full limit and repay on time. Your history grows and your limit can grow, little by little.',
          history: 'Stronger',
          limit: 'Can grow',
          type: 'Credit-Building',

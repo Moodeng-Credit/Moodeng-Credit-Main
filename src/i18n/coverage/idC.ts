@@ -771,6 +771,8 @@ export const indonesianCoverageC: Record<string, string> = {
    'A Credit Level is your borrowing limit. Your first limit is small, and it grows as you complete Credit-Building Loans.':
       'Level Kredit adalah limit pinjamanmu. Limit pertamamu kecil, dan limitnya naik seiring kamu menyelesaikan Credit-Building Loan.',
    'How do I move to the next level?': 'Bagaimana cara naik ke level berikutnya?',
+   'Take a Credit-Building Loan at your full current limit and repay it in full by the due day. Your Dashboard always shows your limit and the best days to pay.':
+      'Ambil Credit-Building Loan sebesar limit penuhmu saat ini dan lunasi penuh paling lambat pada tanggal jatuh tempo. Dashboard selalu menunjukkan limitmu dan hari terbaik untuk membayar.',
    'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your limit.':
       'Ambil Credit-Building Loan sebesar limit penuhmu saat ini dan lunasi penuh serta tepat waktu, di paruh kedua masa pinjaman. Limitmu naik setelah setiap pinjaman, dan Dashboard selalu menunjukkan limitmu.',
    'Does borrowing a small amount level me up?': 'Apakah meminjam jumlah kecil bisa menaikkan levelku?',

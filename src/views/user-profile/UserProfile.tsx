@@ -1840,7 +1840,7 @@ const CreditLevelBottomSheet = ({ isOpen, onClose }: { isOpen: boolean; onClose:
                </div>
                {/* No ladder and no amounts: how much and how fast a limit grows is the borrower's own rule. */}
                <p className="mt-7 text-[18px] leading-[1.45] text-[#4b5563]">
-                  A borrower who pays on time, at least 7 days after getting the loan, can grow their limit little by little.
+                  A borrower who pays on time can grow their limit, little by little.
                </p>
             </div>
          </div>

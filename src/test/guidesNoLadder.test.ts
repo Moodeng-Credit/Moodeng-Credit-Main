@@ -36,7 +36,7 @@ describe('static pages: the release versions are published (ladder gate opened 2
          expect(read(`public/${file}`), file).toBe(read(`${open}/${file}`));
       for (const file of ['cards/how-to-borrow-en.png', 'cards/how-to-borrow-fil.png'])
          expect(sha256(`public/${file}`), file).toBe(sha256(`${open}/${file}`));
-      expect(read('public/landing/credit-levels.html')).toContain('at least 7 days after you get the loan');
+      expect(read('public/landing/credit-levels.html')).toContain('Your Dashboard shows the best days to pay');
    });
 
    it("the phone home page FAQ answer is the release's (little by little); the rest of the page stays staging's", () => {
