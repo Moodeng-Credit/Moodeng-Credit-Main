@@ -176,7 +176,9 @@ are not a reason to reject.
 the team knows (`telegram_bot_settings.gambling_benchmark`). It writes nothing. One id per call.
 
 Add `"reader": "deepseek_ocr"` or `"deepseek_ocr_layout"` to read the photos with DeepSeek's text reader instead of
-Gemini (`_shared/gamblingBenchText.ts`). Test only: it finds listed names, never a site that is not on the list.
+Gemini (`_shared/gamblingBenchText.ts`). Test only: it finds listed names, never a site that is not on the list. A
+photo whose read breaks is read once more in the other mode. DeepSeek allows about 15 reads at the same time: send a
+few people at a time.
 
 ## Adding a name
 

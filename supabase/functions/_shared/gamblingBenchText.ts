@@ -32,6 +32,10 @@ const plain = (s: string) =>
       .replace(/<[^>]*>/g, ' ')
       .replace(/&(amp|lt|gt|quot|apos|nbsp);/gi, (_, e: string) => ENTITIES[e.toLowerCase()] ?? ' ')
       .replace(/&#(\d{1,6});/g, (_, n: string) => (Number(n) <= 0x10ffff ? String.fromCodePoint(Number(n)) : ' '))
+      // The layout mode's own marks: "text [[27,374,998,667]] ".
+      .replace(/\b[a-z_]+ \[\[[\d,\s]+\]\]/g, ' ')
+      // Words the reader ran together: "PurchasedOKBET" is "Purchased OKBET" (a name is only found as whole words).
+      .replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')
       .replace(/\s+/g, ' ')
       .trim();
 
@@ -52,6 +56,8 @@ export type TextBenchResult = {
    /** Files to read, and how many of them gave text. */
    files: number;
    read: number;
+   /** Photos read a second time in the other mode, because the first read broke. */
+   again: number;
    lines: number;
    found: number;
    names: string[];
@@ -111,29 +117,47 @@ export async function textBenchOne(
    }
    const deadline = opts.deadline ?? Date.now() + ARM_BUDGET_MS;
    let pages = 0;
-   const outcomes = await Promise.all(
-      photos.map((f) =>
-         callWithRetries(
-            (signal) =>
-               ocrTry(
-                  opts.key,
-                  { name: f.name, mime: f.mime, bytes: new Uint8Array(f.bytes) as Uint8Array<ArrayBuffer> },
-                  opts.purpose,
-                  signal,
-                  opts.fetchImpl ?? fetch
-               ),
-            { callTimeoutMs: OCR_TIMEOUT_MS, ...opts.calls, deadline }
-         )
-      )
-   );
-   for (const o of outcomes) {
+   const readOnce = async (f: GamblingFile, purpose: OcrPurpose) => {
+      const o = await callWithRetries(
+         (signal) =>
+            ocrTry(
+               opts.key,
+               { name: f.name, mime: f.mime, bytes: new Uint8Array(f.bytes) as Uint8Array<ArrayBuffer> },
+               purpose,
+               signal,
+               opts.fetchImpl ?? fetch
+            ),
+         { callTimeoutMs: OCR_TIMEOUT_MS, ...opts.calls, deadline }
+      );
       const t = ocrText(o.raw);
-      pages += t.pages;
       const got = textLines(t.text);
-      lines.push(...got);
-      if (o.error) errors.push(o.error.slice(0, 160));
-      else if (o.cut_off) errors.push('the text was cut off');
-      else if (!got.length) errors.push('no text came back');
+      return {
+         got,
+         pages: t.pages,
+         error: o.error?.slice(0, 160) ?? (o.cut_off ? 'the text was cut off' : got.length ? null : 'no text came back')
+      };
+   };
+   const outcomes = await Promise.all(
+      photos.map(async (f) => {
+         const first = await readOnce(f, opts.purpose);
+         if (!first.error) return { ...first, again: false };
+         // Cut off (it got stuck repeating itself), empty or failed: once more in the other mode. If that breaks
+         // too, what both did see is searched.
+         const second = await readOnce(f, opts.purpose === 'text_recognition' ? 'rich_layout_recognition' : 'text_recognition');
+         return {
+            got: [...(second.error ? first.got : []), ...second.got],
+            pages: first.pages + second.pages,
+            error: second.error ? `${first.error}, then ${second.error}` : null,
+            again: true
+         };
+      })
+   );
+   let again = 0;
+   for (const o of outcomes) {
+      pages += o.pages;
+      lines.push(...o.got);
+      if (o.again) again += 1;
+      if (o.error) errors.push(o.error);
       else read += 1;
    }
    const hits = gamblingInLines(lines, opts.merchants, own);
@@ -145,6 +169,7 @@ export async function textBenchOne(
       expected: c.gambling,
       files: total,
       read,
+      again,
       lines: lines.length,
       found: hits.length,
       names: [...count.entries()].sort((a, b) => b[1] - a[1]).map(([n, k]) => `${n} ×${k}`),
