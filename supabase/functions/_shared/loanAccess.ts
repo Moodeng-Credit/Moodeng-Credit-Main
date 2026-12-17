@@ -1001,12 +1001,14 @@ const afterReject = async (
  * 'rejected' (the loans insert then refuses a new request), with the reason on the user. Their open loan is not
  * touched: they are told it stays the same and to repay it. /reopen then /approve undoes it (reopen also
  * stops the rule from firing on them again). No change when already rejected.
+ * reason 'team_request' (2026-12-18): the team turned down a request from Admin → Requests ("Started, not sent"),
+ * with the same kind words (George: "Send kind message").
  */
 export const stopNewLoans = async (
    svc: SupabaseClient,
    userId: string,
    decidedBy: string,
-   reason: StrikeReason
+   reason: StrikeReason | 'team_request'
 ): Promise<{ ok: boolean; summary: string; owing: boolean }> => {
    const { data: borrower, error } = await svc
       .from('users')
@@ -1026,7 +1028,7 @@ export const stopNewLoans = async (
    const closed = loansError ? 'owing' : closedKindOf((loans ?? []) as ClosedLoan[]);
    const owing = closed === 'owing';
    await notifyBorrower(svc, borrower as BorrowerRow, owing ? 'no_new_loans_owing' : closed === 'repaid' ? 'no_new_loans' : 'no_new_loans_never_borrowed');
-   const summary = `🚫 No new loans (automatic) for ${who(borrower as BorrowerRow)} — by ${decidedBy}${owing ? '. They still have a loan to repay.' : ''}`;
+   const summary = `🚫 No new loans${reason === 'team_request' ? ' (request turned down)' : ' (automatic)'} for ${who(borrower as BorrowerRow)} — by ${decidedBy}${owing ? '. They still have a loan to repay.' : ''}`;
    await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
    return { ok: true, summary, owing };
 };

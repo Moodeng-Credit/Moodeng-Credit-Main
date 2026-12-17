@@ -11,7 +11,7 @@ import { rerunLoanGrowth } from '../_shared/creditProgression.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { fbStepsSentForCall } from '../_shared/facebookSteps.ts';
 import { sendFacebookSteps } from '../_shared/facebookStepsSend.ts';
-import { approveUser, BORROWER_COLUMNS, decideLoanAccess, rejectUser, REQUEST_COLUMNS, who } from '../_shared/loanAccess.ts';
+import { approveUser, BORROWER_COLUMNS, decideLoanAccess, rejectUser, REQUEST_COLUMNS, stopNewLoans, who } from '../_shared/loanAccess.ts';
 import { screenFaceMedia } from '../_shared/screenFaces.ts';
 import { countedFacts, riskChecks, ruleVerdict, withPayLanding } from '../_shared/riskVerdict.ts';
 import { recordCallOutcome } from '../_shared/videoCallOutcome.ts';
@@ -32,6 +32,8 @@ import { recordCallOutcome } from '../_shared/videoCallOutcome.ts';
 //                                                             → { ok, summary }
 //   { action: 'reject_user', userId }  call sheet "Lend to them?" = 1: rejects their pending request (or
 //                                       them directly), same as Telegram's Reject  → { ok, summary }
+//   { action: 'turn_down_request', userId }  an approved borrower's request we won't fund: the kind "we can't offer
+//                                       you another loan" message, no new requests (loanAccess.stopNewLoans)  → { ok, summary }
 //   { action: 'send_fb_steps', userId } send the "add Emma + join the group" message now (call sheet
 //                                       button; also the only way on Cal Video calls)  → { ok, channel, sentAt }
 //   { action: 'followups', userId, notes, redFlags }  call sheet Done: what to ask them for next (Emma's
@@ -469,6 +471,12 @@ serve(async (req) => {
 
       if (body.action === 'reject_user' && typeof body.userId === 'string') {
          return json(await rejectUser(svc, body.userId, decidedBy));
+      }
+
+      // Admin → Requests, "Started, not sent" → Reject (2026-12-18): someone already approved is told, kindly, that we
+      // can't offer another loan, and can't send a new request. /reopen then /approve undoes it.
+      if (body.action === 'turn_down_request' && typeof body.userId === 'string' && UUID_RE.test(body.userId)) {
+         return json(await stopNewLoans(svc, body.userId, decidedBy, 'team_request'));
       }
 
       if (body.action === 'followups' && typeof body.userId === 'string' && UUID_RE.test(body.userId)) {

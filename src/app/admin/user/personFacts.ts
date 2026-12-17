@@ -105,7 +105,8 @@ const REJECT_REASON: Record<string, string> = {
    gambling: 'gambling',
    too_many_reschedules: 'moved the call too many times',
    income_costs: 'income and costs',
-   no_papers: 'sent no papers in 7 days'
+   no_papers: 'sent no papers in 7 days',
+   team_request: 'team turned down their loan request'
 };
 /** "QR_NOT_DETECTED" and "critical_band" as words. */
 export const plainCode = (v: string) => (/^[A-Za-z]+(_[A-Za-z]+)+$/.test(v) ? v.replace(/_/g, ' ').toLowerCase() : v);

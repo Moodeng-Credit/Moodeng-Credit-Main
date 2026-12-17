@@ -3,8 +3,9 @@
   "specifiers": {
     "jsr:@std/assert@1": "1.0.19",
     "jsr:@std/internal@^1.0.12": "1.0.14",
-    "npm:@openfort/openfort-node@0.12.2": "0.12.2_viem@2.57.16__zod@3.25.76",
-    "npm:@openfort/openfort-node@0.14.0": "0.14.0_viem@2.57.16__zod@3.25.76",
+    "npm:@cantoo/pdf-lib@2.11.1": "2.11.1_html-entities@2.6.0",
+    "npm:@openfort/openfort-node@0.12.2": "0.12.2_viem@2.57.16",
+    "npm:@openfort/openfort-node@0.14.0": "0.14.0_viem@2.57.16",
     "npm:@supabase/supabase-js@2": "2.119.0",
     "npm:jose@5": "5.10.0",
     "npm:tweetnacl@1.0.3": "1.0.3",
@@ -26,6 +27,16 @@
     "@adraffy/ens-normalize@1.11.1": {
       "integrity": "sha512-nhCBV3quEgesuf7c7KYfperqSS14T8bYuvJ8PcLJp6znkZpFc0AuW4qBtr8eKVyPPe/8RSr7sglCWPU5eaxwKQ=="
     },
+    "@cantoo/pdf-lib@2.11.1_html-entities@2.6.0": {
+      "integrity": "sha512-lYuRJFfXgoP8WVE8HYSeoLfDcnSXmjMLmdZS7YvmYHngbcZfiqDOruHrZBqjYizkrNa4ad1yW4WCrPYyb26T3Q==",
+      "dependencies": [
+        "culori",
+        "fflate",
+        "html-entities",
+        "node-html-better-parser",
+        "tslib"
+      ]
+    },
     "@noble/ciphers@1.3.0": {
       "integrity": "sha512-2I0gnIVPtfnMw9ee9h1dJG7tp81+8Ob3OJb3Mv37rx5L40/b0i7djjCVvGOVqc9AEIQyvyu1i6ypKdFw8R8gQw=="
     },
@@ -38,7 +49,7 @@
     "@noble/hashes@1.8.0": {
       "integrity": "sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A=="
     },
-    "@openfort/openfort-node@0.12.2_viem@2.57.16__zod@3.25.76": {
+    "@openfort/openfort-node@0.12.2_viem@2.57.16": {
       "integrity": "sha512-PgcYGfxyry3d0qDWQb43YH9JbpzzNsfxfLEp9bGApAY1+gTfsZetuMLBhQUh/uD/R+U7VlfOeq8bgzMKOcW4WA==",
       "dependencies": [
         "@openfort/shield-js@0.1.38",
@@ -54,7 +65,7 @@
       ],
       "scripts": true
     },
-    "@openfort/openfort-node@0.14.0_viem@2.57.16__zod@3.25.76": {
+    "@openfort/openfort-node@0.14.0_viem@2.57.16": {
       "integrity": "sha512-jYZHPOqpesbdgPvWu/2S2EAxdyy2WgtXl852naZ6qw1+B4DLSSyJQZ1nylbs/h0AimO0vDasyzzPUehfRVWGLA==",
       "dependencies": [
         "@openfort/shield-js@0.2.2",
@@ -170,7 +181,8 @@
       "dependencies": [
         "axios@1.18.1",
         "is-retry-allowed"
-      ]
+      ],
+      "deprecated": true
     },
     "axios@1.18.1": {
       "integrity": "sha512-3nTvFlvpn9Zu/RkHUqtc7/+al4UpRW5az71ap5zccp6e8RAYEzhMTecX8Dz1wWDYrPpUoB1HAQEGEAEvUr7S9g==",
@@ -221,6 +233,9 @@
         "delayed-stream"
       ]
     },
+    "culori@4.0.2": {
+      "integrity": "sha512-1+BhOB8ahCn4O0cep0Sh2l9KCOfOdY+BXJnKMHFFzDEouSr/el18QwXEMRlOj9UY5nCeA8UN3a/82rUWRBeyBw=="
+    },
     "debug@4.4.3": {
       "integrity": "sha512-RGwwWnwQvkVfavKVt22FGLw+xYSdzARwm0ru6DhTVA3umU5hZc28V3kO4stgYryrTlLpuvgI9GiijltAjNbcqA==",
       "dependencies": [
@@ -261,6 +276,9 @@
     },
     "eventemitter3@5.0.1": {
       "integrity": "sha512-GWkBvjiSZK87ELrYOSESUYeVIc9mvLLf/nXalMOS5dYrgZq9o5OVkbZAVM06CVxYsCwH9BDZFPlQTlPA1j4ahA=="
+    },
+    "fflate@0.8.3": {
+      "integrity": "sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA=="
     },
     "follow-redirects@1.16.2": {
       "integrity": "sha512-/kVP2U8z596Ia0gwFrwyIeo74ta5aVmSeU1FfAUMAmcEP5EP7zydmag3SLiN64NaRKef3lxsq7i/g7ltJQDGow=="
@@ -318,6 +336,9 @@
         "function-bind"
       ]
     },
+    "html-entities@2.6.0": {
+      "integrity": "sha512-kig+rMn/QOVRvr7c86gQ8lWXq+Hkv6CbAH1hLu+RG338StTpE8Z0b44SDVaqVu7HGKf27frdmUYEs9hTUX/cLQ=="
+    },
     "https-proxy-agent@5.0.1": {
       "integrity": "sha512-dFcAjpTQFgoLMzC2VwU+C/CbS7uRL0lWmxDITmqm7C+7F0Odmj6s9l6alZc6AELXhrnggM2CeWSXHGOdX2YtwA==",
       "dependencies": [
@@ -357,6 +378,12 @@
     },
     "ms@2.1.3": {
       "integrity": "sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA=="
+    },
+    "node-html-better-parser@1.5.9": {
+      "integrity": "sha512-z1I5UINMezJXYL9cH3h0a9KBth2G978gSLlfkpQ+CQzzVHVQy9gpARgm9eDsz1O4gn1HtgUqjdAIYxKFZm6uHQ==",
+      "dependencies": [
+        "html-entities"
+      ]
     },
     "ox@0.14.59_zod@3.25.76": {
       "integrity": "sha512-Y+DPEQScTEGKteQATjtytE1JRQ5cg1R2+DvYQ/lbhUCm/xS9n0Jnkkf2AqQyIntefQxs8xY6dZ+kyNZ7zf2FzA==",
