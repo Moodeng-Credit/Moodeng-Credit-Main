@@ -43,7 +43,7 @@ type Props = {
    appLogo?: ReactNode;
    cards: GuideCard[];
    onOpenApp?: () => void;
-   /** Shown in place of the "Open <app>" button where that button can't work (see appLinksBreakPage). */
+   /** Shown in place of the "Open <app>" button where that button can't work (see appLinksUnreliable). */
    openAppNote?: string | null;
    /** Shown after the last card; omit to stop at the last card's Done (onFinish). */
    finalStep?: ReactNode;

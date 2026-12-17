@@ -92,7 +92,7 @@ describe('Repay guide: Base games right before the address', () => {
    });
 });
 
-describe('Repay guide inside Messenger on Android: no app button, one line instead', () => {
+describe('Repay guide inside Messenger: no app button, one line instead', () => {
    const note = 'Open the GCash app on your phone, then come back here.';
 
    it('swaps the button for the line on the card that opens the app, and only there', () => {

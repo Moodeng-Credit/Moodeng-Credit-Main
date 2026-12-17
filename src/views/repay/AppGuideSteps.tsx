@@ -195,7 +195,7 @@ type Props = {
    /** 'pesos' | 'rupiah' | … for "Buy USDC with …". */
    money: string;
    openApp: () => void;
-   /** Replaces the "Open <app>" button inside Android in-app browsers, where it breaks the page. */
+   /** Replaces the "Open <app>" button inside in-app browsers, where it can't be trusted. */
    openAppNote?: string | null;
    /** The tap-to-copy address card + Base warning. */
    addressCard: ReactNode;

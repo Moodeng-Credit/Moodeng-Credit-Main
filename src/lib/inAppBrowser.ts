@@ -267,13 +267,14 @@ export function isNamedInAppBrowser(info: InAppBrowserInfo): boolean {
 }
 
 /**
- * True when tapping a link like `gcash://` would wreck the page. Android in-app browsers (Messenger,
- * Facebook, any "; wv" WebView) don't pass other apps' links on: they swap our page for "Web page not
- * available, ERR_UNKNOWN_URL_SCHEME" (a borrower on the repay guide, 2026-12-17). There, tell people to
- * open the app themselves. iPhone in-app browsers and normal browsers keep the link.
+ * True where a link like `gcash://` can't be trusted to open the app, so people are told to open it themselves.
+ * - Android in-app browsers (Messenger, Facebook, any "; wv" WebView) swap our page for "Web page not available,
+ *   ERR_UNKNOWN_URL_SCHEME" (a borrower on the repay guide, 2026-12-17).
+ * - iPhone ones can ignore the tap: one borrower tapped Open PDAX three times and nothing happened (2026-11-08).
+ * Normal browsers keep the link.
  */
-export function appLinksBreakPage(info: InAppBrowserInfo): boolean {
-   return info.isInApp && info.os === 'android';
+export function appLinksUnreliable(info: InAppBrowserInfo): boolean {
+   return info.isInApp;
 }
 
 /**

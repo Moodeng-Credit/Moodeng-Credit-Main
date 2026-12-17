@@ -1,7 +1,20 @@
 // Filipino (simple Taglish) for the step-by-step Repay and exchange Cash out (Nov 2026), keyed by the
 // exact English text. Loaded on demand with the rest of this locale's coverage (see ./index.ts).
 export const filipinoCoverageH: Record<string, string> = {
-   // Repay guide inside Messenger on Android: open the app yourself (Dec 2026). NEEDS A NATIVE CHECK.
+   // Repay step 3: its title, and the pesos to put in. One amount teaches the rest (number templates in
+   // phraseTranslation.ts). Dec 2026. NEEDS A NATIVE CHECK.
+   'Get USDC in GCash': 'Kuha ng USDC sa GCash',
+   'Get USDC in PDAX': 'Kuha ng USDC sa PDAX',
+   'Get USDC in Binance': 'Kuha ng USDC sa Binance',
+   'Get USDC in Coins.ph': 'Kuha ng USDC sa Coins.ph',
+   'Get USDC in Moneybees': 'Kuha ng USDC sa Moneybees',
+   'Get USDC in Reku': 'Kuha ng USDC sa Reku',
+   'Get USDC in Tokocrypto': 'Kuha ng USDC sa Tokocrypto',
+   'Get USDC in Indodax': 'Kuha ng USDC sa Indodax',
+   'Get USDC in Pintu': 'Kuha ng USDC sa Pintu',
+   'Top up at least ₱1,120': 'Mag-top up ng at least ₱1,120',
+   'Send at least ₱1,120': 'Magpadala ng at least ₱1,120',
+   // Repay guide inside Messenger and other in-app browsers: open the app yourself (Dec 2026). NEEDS A NATIVE CHECK.
    'Open the GCash app on your phone, then come back here.':
       'Buksan ang GCash app sa phone mo, tapos bumalik dito.',
    'Open the PDAX app on your phone, then come back here.':
