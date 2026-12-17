@@ -177,7 +177,8 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                         subtitle={says?.subtitle ?? 'A photo, screenshot or PDF. Like your payslip or GCash history.'}
                         title={says?.title ?? 'Add your papers here 📄'}
                      />
-                     {questions ? <PrimaryButton onClick={() => window.location.assign('/dashboard')}>Open Moodeng</PrimaryButton> : null}
+                     {/* /documents asks about their newest paper, which is this one. */}
+                     {questions ? <PrimaryButton onClick={() => window.location.assign('/documents')}>Open Moodeng</PrimaryButton> : null}
                      {adding ? (
                         <>
                            {picked.length ? (
