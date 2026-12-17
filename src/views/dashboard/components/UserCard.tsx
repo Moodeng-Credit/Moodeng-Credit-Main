@@ -52,6 +52,8 @@ import type { AppDispatch, RootState } from '@/store/store';
 import { ERROR_CODES } from '@/types/errorCodes';
 import { getToastKeyFromErrorCode } from '@/types/errorToastMapping';
 import { canEditLoanRequest } from '@/lib/editLoanRequest';
+import { borrowerPaidTotal } from '@/lib/feeDiscount';
+import { RequestByWord } from '@/i18n/SentenceLabels';
 import type { Loan } from '@/types/loanTypes';
 import LendChecklistModal from '@/views/dashboard/components/LendChecklistModal';
 import ParkedForInfo from '@/views/dashboard/components/ParkedForInfo';
@@ -833,7 +835,9 @@ export default function UserCard(loan: UserCardProps) {
                   <p className={`break-words text-md-h5 font-semibold text-md-heading ${titleRoom}`}>{loanReason}</p>
                   <div className="flex items-center gap-2 flex-wrap">
                      <p className="text-md-b3 text-md-neutral-700">
-                        <span>by </span>
+                        <span>
+                           <RequestByWord />{' '}
+                        </span>
                         {borrowerUsername ? (
                            isAuthenticated ? (
                               <Link to={borrowerDetailsHref} className="text-[#d0588b] underline">
@@ -875,7 +879,17 @@ export default function UserCard(loan: UserCardProps) {
                         ${formatCurrency(loanData.loanAmount)}
                      </p>
                   </div>
-                  <GetBackAmount loanAmount={loanData.loanAmount} totalRepaymentAmount={loanData.totalRepaymentAmount} />
+                  {isOwnLoan ? (
+                     // Their own request: what THEY pay back (less an attached fee discount, like the delete sheet), never the lender's "Get back" or profit.
+                     <div className="flex flex-col gap-1">
+                        <p className="text-md-b3 font-medium text-[#585858]">Pay back USDC</p>
+                        <p className="text-[20px] leading-[1.2] tracking-[-0.04em] font-semibold text-md-heading">
+                           ${formatCurrency(borrowerPaidTotal(loanData))}
+                        </p>
+                     </div>
+                  ) : (
+                     <GetBackAmount loanAmount={loanData.loanAmount} totalRepaymentAmount={loanData.totalRepaymentAmount} />
+                  )}
                </div>
             </div>
 

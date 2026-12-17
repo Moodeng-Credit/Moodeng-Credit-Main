@@ -233,5 +233,21 @@ export const filipinoCoverageH: Record<string, string> = {
    'it looks like this:': 'ganito ang itsura:',
    'Wrong network = money lost. We can\'t get it back.': 'Maling network = wala na ang pera. Hindi na namin mababawi.',
    'arrived': 'dumating na',
-   'Pay $': 'Magbayad ng $'
+   'Pay $': 'Magbayad ng $',
+   // Your own request card: the yellow box and the Pay back label (Dec 2026). NEEDS A NATIVE CHECK.
+   "Pay back USDC": "Babayarang USDC",
+   "Our team is checking your info": "Tinitingnan na ng team namin ang info mo",
+   "Our team is checking this amount": "Tinitingnan ng team namin ang halagang ito",
+   "We'll message you soon.": "Magme-message kami sa'yo agad.",
+   "Your request is paused": "Naka-pause ang request mo",
+   "We need 1 thing from you": "May 1 bagay kaming kailangan sa iyo",
+   "We need 2 things from you": "May 2 bagay kaming kailangan sa iyo",
+   "Moo-lenders can't see this request until you send it.": "Hindi makikita ng moo-lenders ang request na ito hangga't hindi mo ito naise-send.",
+   "Moo-lenders can't see this request until you send them.": "Hindi makikita ng moo-lenders ang request na ito hangga't hindi mo naise-send ang mga ito.",
+   "Waiting for your video call": "Hinihintay ang video call mo",
+   "Moo-lenders will see this request after your short video call with us. Haven't booked yet, or need a new time?": "Makikita ng moo-lenders ang request na ito pagkatapos ng maikling video call mo sa amin. Hindi ka pa nakapag-book, o kailangan mo ng ibang oras?",
+   "On hold: book a new call to put it back": "Naka-hold: mag-book ng bagong call para ibalik ito",
+   "We missed you on your video call, so moo-lenders can't see this request for now. It goes straight back on the board once you've booked.": "Hindi ka namin naabutan sa video call mo, kaya hindi muna makikita ng moo-lenders ang request na ito. Babalik agad ito sa board kapag nakapag-book ka na.",
+   "Book or change your call": "Mag-book o palitan ang call mo",
+   "Book a new call": "Mag-book ng bagong call"
 };

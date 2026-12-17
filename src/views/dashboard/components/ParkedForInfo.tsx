@@ -19,7 +19,9 @@ export default function ParkedForInfo() {
    return (
       <>
          <p className="text-md-b2 font-semibold text-[#8a5300]">{INFO_NEEDED_COPY.en.title(count)}</p>
-         <p className="text-md-b3 text-[#8a5300]">Moo-lenders can&apos;t see this request until you send {count === 1 ? 'it' : 'them'}.</p>
+         <p className="text-md-b3 text-[#8a5300]">
+            {count === 1 ? "Moo-lenders can't see this request until you send it." : "Moo-lenders can't see this request until you send them."}
+         </p>
          {pdfOpened ? <PdfOpenedLine /> : null}
          <InfoNeededRows info={info} onDone={() => void refresh()} onOpened={onOpened} />
       </>
