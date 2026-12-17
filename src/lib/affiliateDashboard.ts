@@ -147,6 +147,8 @@ export interface AffiliateDashboardData {
    paused: boolean;
    /** Take a $5 as a voucher instead (Giftaway on, Philippines only). */
    voucher: { available: boolean; amountPhp: number };
+   /** The team turned this person's dashboard off (app_private.affiliate_dashboard_off): show nothing. */
+   closed?: boolean;
    /** Set only when an admin opens someone else's dashboard (admin_affiliate_dashboard). */
    viewing?: { id: string; username: string | null; display_name: string | null } | null;
 }
@@ -303,6 +305,7 @@ export function parseAffiliateDashboard(data: unknown): AffiliateDashboardData {
          available: raw.voucher?.available === true,
          amountPhp: Number(raw.voucher?.amountPhp) || AFFILIATE_VOUCHER_PHP
       },
+      closed: raw.closed === true,
       viewing: raw.viewing ?? null
    };
 }

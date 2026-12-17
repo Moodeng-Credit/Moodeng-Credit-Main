@@ -1509,6 +1509,33 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
       });
    };
 
+   if (data?.closed && !adminView) {
+      return (
+         <div className="min-h-screen bg-dv2-page">
+            <div className="mx-auto max-w-[440px] px-5 pb-28">
+               <header className="relative flex h-16 items-end justify-center pb-1">
+                  <Link
+                     to={backPath}
+                     className="absolute bottom-1 left-0 text-[#594d65] dark:text-[#d9cfe6]"
+                     aria-label="Back to dashboard"
+                  >
+                     <ChevronLeft className="h-6 w-6" strokeWidth={2} />
+                  </Link>
+                  <h1 className="text-[24px] font-semibold leading-[1.1] tracking-[-0.48px] text-[#594d65] dark:text-[#e6def2]">
+                     Affiliate dashboard
+                  </h1>
+               </header>
+               <div className="mt-8 rounded-[12px] bg-dv2-card p-5 text-center">
+                  <p className="text-[20px] font-semibold text-[#594d65] dark:text-[#e6def2]">This page is closed</p>
+                  <p className="mt-2 text-[15px] leading-5 text-[#45556c] dark:text-[#b9adc9]">
+                     Your own loan and repayments work as usual.
+                  </p>
+               </div>
+            </div>
+         </div>
+      );
+   }
+
    if (isLoading || error || !main) {
       return (
          <div className="min-h-screen bg-dv2-page">
