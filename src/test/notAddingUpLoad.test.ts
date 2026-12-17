@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { loadDoubtInput, loadDoubtLines } from '../../supabase/functions/_shared/notAddingUpLoad';
+import { loadDoubtInput, loadDoubtLines, markOthersPapers, withOthersPapers } from '../../supabase/functions/_shared/notAddingUpLoad';
 
 // The loader behind the team's post. Invented people only.
 type Reply = { data: unknown; error: { message: string } | null } | 'throws';
@@ -30,6 +30,61 @@ const people: Record<string, Reply> = {
       notes: 'Working at Sample Corp for 4 months.'
    })
 };
+
+describe('the risk check’s papers in somebody else’s name', () => {
+   const ID = 'Andres Santos Reyes';
+   const fact = (over: Record<string, unknown> = {}) => ({
+      at: '2026-12-16',
+      type: 'payslip',
+      flags: ['name_mismatch'],
+      monthly_php: 26000,
+      net_pay: '19000',
+      ...over
+   });
+   const row = (holder: string, over: Record<string, unknown> = {}) => ({
+      doc_type: 'payslip',
+      created_at: '2026-12-16T09:51:43.4313+00:00',
+      decision: null,
+      files: [],
+      extracted: { holder_name: holder },
+      ...over
+   });
+   const docsOf = (facts: unknown) => (facts as { income_documents: Array<Record<string, unknown>> }).income_documents;
+
+   it('marks the paper and takes its pay out; never the name', () => {
+      const [d] = docsOf(markOthersPapers({ income_documents: [fact()] }, ID, [row('LORNA S CRUZ')]));
+      expect(d).toEqual({ at: '2026-12-16', type: 'payslip', flags: ['name_mismatch'], other_name: true });
+   });
+   it('only a name that is theirs, or no name at all, clears the flag: a paper not found again keeps it', () => {
+      const marked = (docs: unknown[] | null, id: string | null = ID) =>
+         docsOf(markOthersPapers({ income_documents: [fact()] }, id, docs as never))[0].other_name === true;
+      expect(marked([row('REYES, ANDRES S.')])).toBe(false);
+      expect(marked([row('Emri Mbiemri I Klientit')])).toBe(false);
+      expect(marked([])).toBe(true);
+      expect(marked(null)).toBe(true);
+      expect(marked([row('REYES, ANDRES S.')], null)).toBe(true);
+      expect(marked([row('REYES, ANDRES S.', { created_at: '2026-12-01T00:00:00+00:00' })])).toBe(true);
+   });
+   it('two payslips on one day: only the flagged one, and the flag holds when either name is another', () => {
+      const own = fact({ flags: [], monthly_php: 18000 });
+      const docs = docsOf(markOthersPapers({ income_documents: [own, fact()] }, ID, [row('ANDRES REYES'), row('LORNA S CRUZ')] as never));
+      expect(docs[0]).toBe(own);
+      expect(docs[1].other_name).toBe(true);
+   });
+   it('reads nothing when no paper was flagged, or the team approved it', async () => {
+      const s = svc({});
+      const facts = { income_documents: [fact({ flags: ['old_document'] }), fact({ team_decision: 'approved' })] };
+      expect(await withOthersPapers(s.client, 'u1', facts)).toBe(facts);
+      expect(s.asked).toEqual([]);
+      expect(await withOthersPapers(s.client, 'u1', {})).toEqual({});
+   });
+   it('a read that fails leaves the flag standing', async () => {
+      const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const s = svc({ kyc_identities: 'throws', income_documents: 'throws' });
+      expect(docsOf(await withOthersPapers(s.client, 'u1', { income_documents: [fact()] }))[0].other_name).toBe(true);
+      quiet.mockRestore();
+   });
+});
 
 describe('the lines for the team’s post', () => {
    it('reads the same things as the profile and words them in one block', async () => {

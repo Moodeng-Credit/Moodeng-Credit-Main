@@ -89,6 +89,17 @@ describe('buildEmmaChecklist', () => {
       expect(byKey(p.answers, 'pay').text).toContain('(a range)');
    });
 
+   it('the only payslip is in another name: not on file, and the ask is for their own', () => {
+      const payslips = (holder: string) => {
+         const x = input(user());
+         const docs = [{ created_at: '2026-12-10T00:00:00Z', doc_type: 'payslip', extracted: { holder_name: holder } }];
+         (x.dossier as unknown as { kyc: unknown }).kyc = [{ session_status: 'Approved', full_name: 'Andres Demo Reyes' }];
+         return byKey(buildEmmaChecklist({ ...x, checks: { docs, now: Date.parse('2026-12-12T00:00:00Z') } }).papers, 'payslips');
+      };
+      expect(payslips('ANDRES REYES').status).toBe('ok');
+      expect(payslips('LORNA S CRUZ')).toMatchObject({ status: 'missing', text: 'The payslip on file is in another person’s name' });
+   });
+
    it('a half-month payslip is not called a month', () => {
       const income = { payslip: { net: 7000, gross: 8000, periodDays: 15 }, currency: 'PHP' } as unknown as IncomePicture;
       const c = buildEmmaChecklist(

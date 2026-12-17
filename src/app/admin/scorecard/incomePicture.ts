@@ -100,6 +100,8 @@ export type PictureDoc = {
    flags?: unknown;
    questions?: unknown;
    answers?: unknown;
+   /** In somebody else's name: no payslip and no pay landing is read from it. */
+   other_name?: boolean;
 };
 
 export const HISTORY_TYPES = new Set(['bank_statement', 'gcash_history', 'maya_history']);
@@ -248,7 +250,8 @@ function landingOf(docs: PictureDoc[], scans: ScanRow[], reads: Json, currency: 
          for (const t of list(obj(a.extracted).transactions).map(obj)) {
             const php = num(t.amount);
             const text = str(t.description) ?? '';
-            if (php != null && php > 0 && isPayLine(text)) found.push({ php, date: str(t.date), text, paper: typeLabel(a.doc_type), named: true, at });
+            if (php != null && php > 0 && isPayLine(text))
+               found.push({ php, date: str(t.date), text, paper: typeLabel(a.doc_type), named: true, at });
          }
       }
       if (!d.doc_type || !HISTORY_TYPES.has(d.doc_type)) continue;
@@ -362,9 +365,11 @@ export function buildIncomePicture(input: PictureInput): IncomePicture | null {
    const currency = docs.map((d) => str(obj(d.extracted).currency)).find(Boolean) ?? input.currency ?? 'PHP';
    const money = (n: number) => moneyText(currency, n);
 
-   const reads = [...docs.map(slipFromDoc), ...scans.map(slipFromScan)].filter((s): s is SlipRead => s !== null);
+   // Pay on a paper in somebody else's name is not their pay.
+   const theirs = docs.filter((d) => !d.other_name);
+   const reads = [...theirs.map(slipFromDoc), ...scans.map(slipFromScan)].filter((s): s is SlipRead => s !== null);
    const { payslip, unreadable } = bestPayslip(reads);
-   const landing = landingOf(docs, scans, obj(input.intakeReads), currency);
+   const landing = landingOf(theirs, scans, obj(input.intakeReads), currency);
    const history = historyOf(docs, input.statements ?? []);
    const agree = payslip && landing ? Math.abs(payslip.net - landing.php) <= Math.max(50, payslip.net * 0.02) || null : null;
 

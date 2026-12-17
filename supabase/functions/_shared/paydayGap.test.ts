@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
-import { paydayGapLines, perCutoffPhp } from './paydayGap.ts';
+import { loadPaydayGap, paydayGapLines, perCutoffPhp } from './paydayGap.ts';
 
 const base = {
    reason: 'Still waiting for my salary this cut off, need allowance for fare',
@@ -42,4 +42,31 @@ Deno.test('perCutoffPhp: half-month payslip as is, monthly split in two, non-PHP
    assertEquals(perCutoffPhp({ extracted: { doc_type: 'gcash_history', currency: 'PHP' }, metrics: { regular_deposits: [{ amount: 9000 }] } }), 4500);
    assertEquals(perCutoffPhp({ extracted: { doc_type: 'payslip', currency: 'IDR' }, metrics: { net_pay: 3000000, months_covered: 1 } }), null);
    assertEquals(perCutoffPhp(null), null);
+});
+
+Deno.test('payday gap: pay on a payslip in somebody else’s name is not their payday', async () => {
+   const slip = (holder: string, over: Record<string, unknown> = {}) => ({
+      user_id: 'u1',
+      status: 'done',
+      doc_type: 'payslip',
+      decision: null,
+      created_at: new Date().toISOString(),
+      extracted: { doc_type: 'payslip', currency: 'PHP', holder_name: holder },
+      metrics: { net_pay: 7000, months_covered: 0.49 },
+      ...over
+   });
+   const loan = { id: 'l1', reason: 'rent', created_at: new Date().toISOString(), borrower_user_id: 'u1', total_repayment_amount: 38.5 };
+   const lines = async (...docs: unknown[]) => {
+      const rows: Record<string, unknown[]> = { income_documents: docs, kyc_identities: [{ full_name: 'Andres Demo Reyes' }] };
+      const from = (table: string) => {
+         const q: Record<string, unknown> = { then: (ok: (v: unknown) => void) => ok({ data: rows[table] ?? [], error: null }) };
+         for (const k of ['select', 'eq', 'neq', 'not', 'lt', 'gte', 'order', 'limit']) q[k] = () => q;
+         return q;
+      };
+      return await loadPaydayGap({ from } as never, loan as never);
+   };
+   assertEquals((await lines(slip('ANDRES REYES'))).length, 1);
+   assertEquals(await lines(slip('LORNA S CRUZ')), []);
+   assertEquals((await lines(slip('LORNA S CRUZ'), slip('ANDRES REYES'))).length, 1);
+   assertEquals((await lines(slip('LORNA S CRUZ', { decision: 'approved' }))).length, 1);
 });

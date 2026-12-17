@@ -426,3 +426,25 @@ Deno.test('pay that came in under their own name: the pay line, the 🔎 line an
    };
    assert(byKey(await withPayLanding(down, 'u1', { ...clean })).income.lines.join().endsWith(NOT));
 });
+
+Deno.test('a payslip in another name: its pay is not said, and alone it is at least CAREFUL', () => {
+   const { monthly_php: _m, ...rest } = clean.income_documents[0];
+   const other = { ...rest, flags: ['name_mismatch', 'old_document'], other_name: true };
+   const checks = riskChecks({ ...clean, income_documents: [other] });
+   const income = checks.find((c) => c.key === 'income')!;
+   assertEquals([income.status, income.careful], ['watch', true]);
+   assertEquals(income.lines[0], 'a payslip is in another person’s name: its pay is not counted. Ask whose it is');
+   assert(!income.lines.join('|').includes('name mismatch'));
+   assert(!income.lines.join('|').includes('/month'));
+   assertEquals(checks.filter((c) => c.status === 'watch').length, 1);
+   assertEquals(ruleVerdict(checks), 'careful');
+   // Their own payslip beside it still says its pay, and a red line still stops it.
+   const both = riskChecks({ ...clean, income_documents: [other, clean.income_documents[0]] });
+   assertStringIncludes(both.find((c) => c.key === 'income')!.lines[1], 'payslip shows ~₱16,216/month');
+   assertEquals(ruleVerdict([...checks, { key: 'x', title: 'x', status: 'stop', lines: [] }]), 'stop');
+   // The flag on its own (the team approved it, or the name turned out theirs) does not.
+   assertEquals(
+      ruleVerdict(riskChecks({ ...clean, income_documents: [{ ...clean.income_documents[0], flags: ['name_mismatch'] }] })),
+      'go'
+   );
+});

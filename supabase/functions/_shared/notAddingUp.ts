@@ -203,6 +203,49 @@ const lastName = (name: string) =>
       .filter((w) => !['jr', 'sr', 'ii', 'iii', 'iv'].includes(w.letters))
       .pop()?.letters ?? '';
 
+/** Words a form prints beside the name box: a reader that takes the label for the name says nothing about whose it is. */
+const LABEL_WORDS = new Set(
+   (
+      'name names full first last middle given surname customer client account holder owner member employee payee sender receiver recipient beneficiary ' +
+      'signature the of and nama lengkap pelanggan pengirim penerima pangalan apelyido emri mbiemri klientit'
+   ).split(' ')
+);
+/**
+ * Whose name is on a paper, against the name on their ID: theirs, another person's, or null when it cannot be told (no name
+ * on one side, one word, a form's own label, a business permit, which carries the business's name). Pure.
+ */
+const whoseName = (holder: string | null, type: string | null, idName: string | null): 'theirs' | 'other' | null => {
+   if (!holder || !idName || type === 'business_permit') return null;
+   const words = nameWords(holder);
+   if (words.length && words.every((w) => LABEL_WORDS.has(w.letters))) return null;
+   if (couldBeTheirs(holder, idName)) return 'theirs';
+   return words.length < 2 ? null : 'other';
+};
+/**
+ * A paper in somebody else's name: the pay on it is not their pay, wherever we add pay up (George, 2026-12-17). One the
+ * team approved still counts: a person looked at it and said yes. Pure.
+ */
+export const othersPaper = (
+   d: { doc_type?: string | null; decision?: string | null; extracted?: unknown } | null | undefined,
+   idName: string | null
+): boolean => {
+   const x = obj(d?.extracted);
+   return d?.decision !== 'approved' && whoseName(str(x.holder_name), str(d?.doc_type) ?? str(x.doc_type), idName) === 'other';
+};
+/**
+ * The same for one read of a photo (document_scans). The team's yes on the paper it belongs to counts here too, and a photo
+ * whose own read has no name goes with its paper. Pure.
+ */
+export const othersScan = (
+   s: { doc_type?: string | null; paths?: readonly string[] | null; facts?: unknown },
+   docs: ReadonlyArray<{ doc_type?: string | null; decision?: string | null; files?: unknown; extracted?: unknown }> | null | undefined,
+   idName: string | null
+): boolean => {
+   const paper = (docs ?? []).find((d) => list(d.files).some((f) => (s.paths ?? []).includes(str(obj(f).path) ?? '')));
+   if (paper?.decision === 'approved') return false;
+   return whoseName(str(obj(s.facts).holder_name), str(s.doc_type), idName) === 'other' || othersPaper(paper, idName);
+};
+
 // ── 0. whose papers they are ───────────────────────────────────────────────────────────────────────────────
 const PAPER_WORD: Record<string, string> = {
    payslip: 'payslip',
@@ -218,7 +261,7 @@ const PAPER_WORD: Record<string, string> = {
 /**
  * A proof of income with somebody else's name on it (2026-12-17: a payslip in another woman's name was flagged on the
  * paper itself, and no box, post or screen about the loan request said so). One line for each other name, the newest
- * paper first. A business permit carries the business's name, and one word is not a whole name: neither is compared.
+ * paper first. What whoseName cannot tell is not compared.
  */
 function names(input: DoubtInput): Found {
    if (!input.docs) return unread;
@@ -234,25 +277,26 @@ function names(input: DoubtInput): Found {
       for (const account of [{ ...main, doc_type: d.doc_type ?? main.doc_type }, ...list(main.accounts).map(obj)] as Json[]) {
          const holder = str(account.holder_name);
          const type = str(account.doc_type) ?? '';
-         if (!holder || type === 'business_permit') continue;
-         const words = nameWords(holder);
-         const theirs = couldBeTheirs(holder, own);
-         if (!theirs && words.length < 2) continue;
+         const whose = whoseName(holder, type, own);
+         if (!holder || !whose) continue;
          compared = true;
-         const key = words
+         const key = nameWords(holder)
             .map((w) => w.letters)
             .sort()
             .join(' ');
-         if (theirs || seen.has(key)) continue;
+         if (whose === 'theirs' || seen.has(key)) continue;
          seen.add(key);
          const at = time(d.created_at);
          const family = lastName(holder) && lastName(holder) === lastName(own) ? ' Same last name as theirs.' : '';
+         const slip = type === 'payslip';
+         const ends = slip ? printedDay(account.period_end ?? main.period_end) : null;
+         const old = ends != null && input.now - ends > SLIP_DAYS * DAY ? ` It is also old: up to ${dayText(ends, input.now)}.` : '';
          lines.push({
             key: lines.length ? `paper_name_${lines.length + 1}` : 'paper_name',
             topic: 'name',
             label: DOUBT_LABEL.name,
-            text: `The ${PAPER_WORD[type] ?? 'proof of income'} they sent${at == null ? '' : ` on ${dayText(at, input.now)}`} is in the name of ${cut(holder, 60)}. Their ID says ${cut(own, 60)}.${family}`,
-            ask: 'Ask whose it is and why they sent it.',
+            text: `The ${PAPER_WORD[type] ?? 'proof of income'} they sent${at == null ? '' : ` on ${dayText(at, input.now)}`} is in the name of ${cut(holder, 60)}. Their ID says ${cut(own, 60)}.${family}${old}`,
+            ask: `${slip && d.decision !== 'approved' ? 'Its pay is not counted. ' : ''}Ask whose it is and why they sent it.`,
             file: theFile(
                list(d.files).map((f) => obj(f).path),
                null,
@@ -354,14 +398,14 @@ const slipOf = (p: Json, rawLines: unknown, at: number, file: DoubtFile | null):
 
 const inPesos = (x: Json): boolean => /^php$/i.test(str(x.currency) ?? 'PHP');
 
-/** Every payslip read we hold, newest first. Pesos only: a photo's read does not say its currency, so one paper in other
- * money leaves the photos out too. */
+/** Every payslip of theirs we hold, newest first (never one in somebody else's name). Pesos only: a photo's read does not
+ * say its currency, so one paper in other money leaves the photos out too. */
 function slipsOf(input: DoubtInput): Slip[] {
    const out: Slip[] = [];
    const pesos = input.market !== 'ID' && (input.docs ?? []).every((d) => inPesos(obj(d.extracted)));
    for (const s of pesos ? (input.scans ?? []) : []) {
       const p = obj(obj(s.facts).payslip);
-      if (!Object.keys(p).length) continue;
+      if (!Object.keys(p).length || othersScan(s, input.docs, input.idName)) continue;
       out.push(
          slipOf(
             p,
@@ -374,7 +418,8 @@ function slipsOf(input: DoubtInput): Slip[] {
    for (const d of input.docs ?? []) {
       const x = obj(d.extracted);
       const p = obj(x.payslip);
-      if (!Object.keys(p).length || x.readable === false || d.decision === 'declined' || !inPesos(x)) continue;
+      if (!Object.keys(p).length || x.readable === false || d.decision === 'declined' || !inPesos(x) || othersPaper(d, input.idName))
+         continue;
       const lines = list(p.deduction_lines).length ? p.deduction_lines : p.deduction_sections;
       out.push(
          slipOf(
@@ -511,7 +556,9 @@ export const lenderOn = (text: string): { key: string; name: string; known: bool
 
 const HISTORY = new Set(['bank_statement', 'gcash_history', 'maya_history']);
 /** Every peso line of their own histories, with the picture it is on. Somebody else's history says nothing about them. */
-function historyRows(input: Pick<DoubtInput, 'docs' | 'idName'>): Array<{ text: string; amount: number; at: number; file: DoubtFile | null }> {
+function historyRows(
+   input: Pick<DoubtInput, 'docs' | 'idName'>
+): Array<{ text: string; amount: number; at: number; file: DoubtFile | null }> {
    const out: ReturnType<typeof historyRows> = [];
    for (const d of input.docs ?? []) {
       const main = obj(d.extracted);

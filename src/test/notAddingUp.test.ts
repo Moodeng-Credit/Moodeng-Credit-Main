@@ -12,6 +12,8 @@ import {
    lenderOn,
    monthsSaid,
    notAddingUp,
+   othersPaper,
+   othersScan,
    payslipNotTheirs
 } from '../../supabase/functions/_shared/notAddingUp';
 
@@ -75,7 +77,7 @@ describe('the name on their proof of income', () => {
          key: 'paper_name',
          label: 'Name',
          text: 'The payslip they sent on 16 Dec is in the name of LORNA S CRUZ. Their ID says Andres Demo Reyes.',
-         ask: 'Ask whose it is and why they sent it.',
+         ask: 'Its pay is not counted. Ask whose it is and why they sent it.',
          file: { kind: 'paper', path: 'u/slip.jpg', label: 'Open the paper' }
       });
       expect(payslipNotTheirs(d)).toBe(true);
@@ -91,13 +93,48 @@ describe('the name on their proof of income', () => {
       const d = on(
          paper('LORNA S CRUZ', { created_at: '2026-12-01T02:00:00Z' }),
          paper('CRUZ, LORNA S.'),
-         paper('ANDRES REYES', { doc_type: 'gcash_history' }, { accounts: [{ doc_type: 'maya_history', holder_name: 'Pedro Sample Reyes' }] })
+         paper(
+            'ANDRES REYES',
+            { doc_type: 'gcash_history' },
+            { accounts: [{ doc_type: 'maya_history', holder_name: 'Pedro Sample Reyes' }] }
+         )
       );
       const said = d.lines.filter((l) => l.topic === 'name').map((l) => l.text);
       expect(said).toHaveLength(2);
       expect(said[0]).toContain('payslip they sent on 16 Dec');
       expect(said[1]).toContain('Maya history');
       expect(said[1]).toContain('Same last name as theirs.');
+   });
+   it('an old one says how old, with the year; one the team approved still counts', () => {
+      const old = on(paper('LORNA S CRUZ', {}, { period_end: '2025-11-30' })).lines[0];
+      expect(old.text).toContain('It is also old: up to 30 Nov 2025.');
+      expect(on(paper('LORNA S CRUZ', {}, { period_end: '2026-11-30' })).lines[0].text).not.toContain('old');
+      expect(on(paper('LORNA S CRUZ', { decision: 'approved' })).lines[0].ask).toBe('Ask whose it is and why they sent it.');
+   });
+   it('a form’s own label read as the name is nobody’s name', () => {
+      for (const label of ['Emri Mbiemri I Klientit', 'Account Holder Name', 'Nama Pelanggan'])
+         expect(on(paper(label, { doc_type: 'remittance' })).lines, label).toEqual([]);
+      // A person whose name has such a word in it is still a person.
+      expect(on(paper('HOLDER LORNA CRUZ')).lines).toHaveLength(1);
+   });
+   it('whose pay it is: not theirs on another name, unless the team approved it', () => {
+      const id = 'Andres Demo Reyes';
+      expect(othersPaper(paper('LORNA S CRUZ'), id)).toBe(true);
+      expect(othersPaper(paper('LORNA S CRUZ', { decision: 'declined' }), id)).toBe(true);
+      expect(othersPaper(paper('LORNA S CRUZ', { decision: 'approved' }), id)).toBe(false);
+      expect(othersPaper(paper('ANDRES REYES'), id)).toBe(false);
+      for (const p of [paper(null), paper('LORNA'), null, undefined]) expect(othersPaper(p, id)).toBe(false);
+      expect(othersPaper(paper('LORNA S CRUZ'), null)).toBe(false);
+      // A photo's own read has no name on it: it goes with the paper it is a photo of.
+      const photo = slip([]);
+      expect(othersScan(photo, [paper('LORNA S CRUZ')], id)).toBe(true);
+      expect(othersScan({ ...photo, paths: ['u/else.jpg'] }, [paper('LORNA S CRUZ')], id)).toBe(false);
+      expect(othersScan(photo, [paper('LORNA S CRUZ', { decision: 'approved' })], id)).toBe(false);
+   });
+   it('a deduction on somebody else’s payslip is no question for them', () => {
+      const lines = { ...slip([['Mystery Fund', 1500]]) };
+      expect(keys({ ...base, docs: [], scans: [lines] })).toEqual(['payslip_unexplained']);
+      expect(keys({ ...base, docs: [paper('LORNA S CRUZ')], scans: [lines] })).toEqual(['paper_name']);
    });
    it('a history in another name does not touch the payslip row', () => {
       expect(payslipNotTheirs(on(paper('LORNA S CRUZ', { doc_type: 'bank_statement' })))).toBe(false);

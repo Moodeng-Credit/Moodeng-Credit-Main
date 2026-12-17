@@ -80,6 +80,11 @@ export const PAY_EARLY_DAYS = 4;
 export const PAY_LATE_DAYS = 5;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "30 Nov 2025": a payslip can be a year old, so its day always carries the year. Pure. */
+const dayMonthYear = (iso: string): string => {
+   const day = dayMonth(iso);
+   return day ? `${day} ${iso.slice(0, 4)}` : iso;
+};
 /** "30 Nov"; null when it is not a date. Pure. */
 export const dayMonth = (iso: string | null | undefined): string | null => {
    const m = iso ? /^(\d{4})-(\d{2})-(\d{2})/.exec(iso) : null;
@@ -131,9 +136,18 @@ const LABEL: Record<EvidenceKey, string> = {
    left: 'Money left each month'
 };
 
-/** A payslip in somebody else's name is on file ("What doesn't add up" names them): the row may not call it covered. */
-const notTheirs = (r: EvidenceRow): EvidenceRow =>
-   r.state === 'covered' ? { ...r, state: 'partly', word: WORD.partly, more: join(['One payslip is in another name', r.more], '. ') } : r;
+/**
+ * A payslip in somebody else's name is on file ("What doesn't add up" names them): the row may not call it covered, and
+ * with no payslip of their own (`own`) there is no pay on it to show.
+ */
+const notTheirs = (r: EvidenceRow, own: boolean): EvidenceRow =>
+   !own
+      ? row('payslip', r.label, 'ask', 'The payslip they sent is in another person’s name. Its pay is not counted', {
+           word: 'Another name'
+        })
+      : r.state === 'covered'
+        ? { ...r, state: 'partly', word: WORD.partly, more: join(['One payslip is in another name', r.more], '. ') }
+        : r;
 
 function payslipRow(paper: ChecklistItem | null, income: IncomePicture | null): EvidenceRow {
    const p = income?.payslip ?? null;
@@ -142,7 +156,7 @@ function payslipRow(paper: ChecklistItem | null, income: IncomePicture | null): 
       ? join([
            `${money(p.gross)} gross, ${money(p.net)} received`,
            p.employer,
-           join([p.periodDays ? plural(p.periodDays, 'day') : null, p.period ? `to ${dayMonth(p.period) ?? p.period}` : null], ' ') || null
+           join([p.periodDays ? plural(p.periodDays, 'day') : null, p.period ? `to ${dayMonthYear(p.period)}` : null], ' ') || null
         ])
       : null;
    const more =
@@ -181,7 +195,7 @@ const serverLanding = (user: DossierUser | null | undefined) => {
    return { status: str(l?.status ?? l?.result), on: str(l?.landed_on ?? l?.landed_at ?? l?.date), fromSelf: l?.from_self === true };
 };
 
-function landingRow(card: Scorecard, user: DossierUser | null | undefined, landed: LandedPay[]): EvidenceRow {
+function landingRow(card: Scorecard, user: DossierUser | null | undefined, landed: LandedPay[], otherName: boolean): EvidenceRow {
    const income = card.income;
    const money = (n: number) => moneyText(income?.currency ?? 'PHP', n);
    const l = income?.landing ?? null;
@@ -196,7 +210,8 @@ function landingRow(card: Scorecard, user: DossierUser | null | undefined, lande
    if (income?.agree) return row('landing', LABEL.landing, 'covered', `${seen}. Same amount as the payslip`);
    if (server.status === 'landed')
       return row('landing', LABEL.landing, 'covered', `The payslip’s pay landed${dayMonth(server.on) ? ` on ${dayMonth(server.on)}` : ''}`);
-   if (server.status === 'not_landed')
+   // Somebody else's pay not arriving here is no question for them.
+   if (server.status === 'not_landed' && !(otherName && !slip))
       return row('landing', LABEL.landing, 'ask', 'The payslip’s pay is not in the history on payday. Ask where it arrives', {
          more: seen ? `Seen instead: ${seen}` : undefined
       });
@@ -238,12 +253,7 @@ function routeRow(card: Scorecard, user: DossierUser | null | undefined): Eviden
    return row('route', LABEL.route, 'partly', route.said, { word: route.landedInstead ? WORD.partly : 'Said only', more: route.seen });
 }
 
-function paydayRow(
-   card: Scorecard,
-   user: DossierUser | null | undefined,
-   answer: ChecklistItem | null,
-   matched: LandedPay[]
-): EvidenceRow {
+function paydayRow(card: Scorecard, user: DossierUser | null | undefined, answer: ChecklistItem | null, matched: LandedPay[]): EvidenceRow {
    const days = cleanPaydays(user?.payday_days);
    const route = payRouteFrom(user?.pay_route);
    const said = route?.days.length ? route.days : days;
@@ -441,9 +451,9 @@ export function buildEvidenceCard(
    const history = historyRow(paper('history'), card.income);
    const payslip = payslipRow(paper('payslips'), card.income);
    const rows = [
-      payslipInOtherName ? notTheirs(payslip) : payslip,
+      payslipInOtherName ? notTheirs(payslip, !!card.income?.payslip) : payslip,
       history,
-      landingRow(card, user, landed),
+      landingRow(card, user, landed, payslipInOtherName),
       routeRow(card, user),
       paydayRow(card, user, answer('payday'), landed),
       billsRow(card, paper('bill'), answer('home')),
