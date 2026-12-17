@@ -304,7 +304,8 @@ export interface AboutVsId {
 
 export const AGE_GAP_FLAG = 5;
 
-const yearsSince = (dob: string, now: number) => {
+/** Whole years since a birth date. Pure. */
+export const yearsSince = (dob: string, now: number) => {
    const ms = now - new Date(dob).getTime();
    return Number.isFinite(ms) ? Math.floor(ms / (365.25 * 86_400_000)) : null;
 };
