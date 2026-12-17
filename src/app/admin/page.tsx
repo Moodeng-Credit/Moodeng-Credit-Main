@@ -1029,10 +1029,17 @@ function AdminPanel() {
             <CallApprovalsSection variant="waiting" onCountChange={setCallApprovalCount} onOpenCalls={() => setActiveTab('calls')} />
          ) : null}
 
-         {activeTab === 'requests' ? <UnsentLoanRequestsSection /> : null}
+         {activeTab === 'requests' ? (
+            <UnsentLoanRequestsSection
+               onOpenRequest={(id) => {
+                  setSelectedRequestId(id);
+                  requestAnimationFrame(() => document.getElementById('loan-request-review')?.scrollIntoView({ block: 'start' }));
+               }}
+            />
+         ) : null}
 
          {activeTab === 'requests' ? (
-            <section className="mt-10 space-y-6">
+            <section id="loan-request-review" className="mt-10 scroll-mt-28 space-y-6">
                <div>
                   <h2 className="break-words text-2xl font-black sm:text-3xl">Loan request review</h2>
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">

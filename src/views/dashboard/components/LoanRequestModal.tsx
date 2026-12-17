@@ -2435,7 +2435,10 @@ export default function LoanRequestModal({
             showContactsStep,
             showVideoCallStep,
             showBorrowerContextStep,
-            bioPage
+            bioPage,
+            showPapersStep: papersStep !== null,
+            showVideoAnswers,
+            showSickStep
          })
       });
    }, [
@@ -2456,6 +2459,7 @@ export default function LoanRequestModal({
       borrowerContextPromptSeen,
       papersStep,
       showVideoAnswers,
+      showSickStep,
       appliedReferral,
       borrowerContext,
       borrowerProfileName

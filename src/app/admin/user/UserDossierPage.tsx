@@ -9,6 +9,7 @@ import { Bar, BarChart, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAx
 
 import { BorrowerTimeline } from '@/app/admin/AdminHistory';
 import { type AdminCallFace, approveAdminUser, incomeDocumentUrl, rejectAdminUser } from '@/app/admin/adminSupabase';
+import UnsentLoanRequestsSection from '@/app/admin/UnsentLoanRequestsSection';
 import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import IncomeCheckUserRow from '@/app/admin/incomeCheck/IncomeCheckUserRow';
@@ -435,6 +436,8 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
                ) : null}
             </dl>
          ) : null}
+         {/* A new loan request they started or sent and is still waiting: why, and Approve / Reject. */}
+         <UnsentLoanRequestsSection userId={u.id} />
          <CanBorrowCard userId={u.id} />
          <Journey d={d} />
       </section>

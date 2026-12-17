@@ -3,6 +3,7 @@ import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
 import type { CalAvailability, CalOverride, CalSchedule } from '@/app/admin/calendarModel';
 import type { FormCheck } from '@/app/admin/callFormCheck';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
+import type { UnsentWhy } from '@/app/admin/unsentWhy';
 import { DEFAULT_LOAN_TIMEZONE, getDaysUntilDueDay, getLoanTimezone, isPastDueDay } from '@/lib/loanDeadline';
 import type { OpenProofLink, ProofAnswers, ProofItem } from '@/lib/proofRequests';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
@@ -3577,20 +3578,18 @@ export interface AdminLoanRequestDraft {
    user: { id: string; username: string | null; display_name: string | null } | null;
 }
 
-export async function listUnsentLoanRequestDrafts(days = 7): Promise<AdminLoanRequestDraft[]> {
+export async function listUnsentLoanRequestDrafts(days = 7, userId?: string): Promise<AdminLoanRequestDraft[]> {
    const supabase = getSupabaseBrowserClient();
    const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString();
-   const drafts = ((await requireOk(
-      supabase
-         .from('loan_request_drafts')
-         .select(
-            'user_id, amount, repay, reason, due_date, stopped_at, started_at, updated_at, user:users!loan_request_drafts_user_id_fkey(id, username, display_name)'
-         )
-         .is('sent_at', null)
-         .gte('updated_at', since)
-         .order('updated_at', { ascending: false })
-         .limit(200)
-   )) ?? []) as unknown as AdminLoanRequestDraft[];
+   let query = supabase
+      .from('loan_request_drafts')
+      .select(
+         'user_id, amount, repay, reason, due_date, stopped_at, started_at, updated_at, user:users!loan_request_drafts_user_id_fkey(id, username, display_name)'
+      )
+      .is('sent_at', null)
+      .gte('updated_at', since);
+   if (userId) query = query.eq('user_id', userId);
+   const drafts = ((await requireOk(query.order('updated_at', { ascending: false }).limit(200))) ?? []) as unknown as AdminLoanRequestDraft[];
    if (!drafts.length) return drafts;
    const loans = ((await requireOk(
       supabase
@@ -3605,6 +3604,19 @@ export async function listUnsentLoanRequestDrafts(days = 7): Promise<AdminLoanRe
    return drafts.filter(
       (d) => !loans.some((l) => l.borrower_user_id === d.user_id && new Date(l.created_at).getTime() >= new Date(d.updated_at).getTime())
    );
+}
+
+/** Why each person has not sent (or what happened to what they sent): public.admin_unsent_why. user id → facts. */
+export async function adminUnsentWhy(userIds: string[]): Promise<Record<string, UnsentWhy>> {
+   if (!userIds.length) return {};
+   const data = await requireOk(getSupabaseBrowserClient().rpc('admin_unsent_why' as never, { p_users: userIds } as never));
+   return ((data as Record<string, UnsentWhy> | null) ?? {}) as Record<string, UnsentWhy>;
+}
+
+/** Approve from "Started, not sent": the team's papers pass (public.papers_pass_set, one loan, 7 days). A request parked
+ * for papers goes on the board at once; an unsent one may be sent without more papers. The borrower is not told. */
+export async function giveRequestPass(userId: string, reason: string): Promise<void> {
+   await requireOk(getSupabaseBrowserClient().rpc('papers_pass_set' as never, { p_user: userId, p_reason: reason } as never));
 }
 
 // Proof requests: after a call, ask a new applicant to back up what they said with one link
