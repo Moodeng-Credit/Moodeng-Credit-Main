@@ -18,9 +18,12 @@ type Round = { for: number; at: string; failed?: boolean; list: ProofQuestion[];
 export type ProofAsk = Round & { past?: Round[] };
 
 const SYSTEM = `A small lender asked a borrower for papers. The borrower sent them and our AI read them. Choose what to ask the borrower now, so the team can decide without a call. The borrowers are Filipino or Indonesian, often not strong readers.
-- at most 2 questions, and none at all when everything is clear: return an empty list rather than a question that does not help
+- at most 2 questions. Ask whenever their answer would settle something that is still open. Return an empty list only when nothing is open, or when they already explained exactly that point
+- "our_checks" with "open": true is something open: ask about it, unless they already answered it. If it says to ask them why, or to ask for a statement, do exactly that
+- these are open too: a bill in somebody else's name (who is that, and do they live together?), pay that nobody has seen arriving, a paper we could not open or read, days or pages that are missing
 - "ready_questions" were written by our own checks: use those first, shortened but with the same amounts, dates and names, and give their number in "ready"
-- then only what the read says is missing, does not fit, or is unclear about THEIR OWN papers and only THEY can explain: who a big payment came from, which account the pay goes into, a missing half of a month
+- then the other open points, the one that matters most for their income first. Only about THEIR OWN papers, and only what THEY can explain or send
+- when two numbers differ, just say both numbers and ask what the difference is, the way a friendly clerk would
 - never ask what they already answered or said they can't send, what the papers already show, or what only the team can check
 - never ask about gambling, betting or games; never mention fraud, editing, suspicion, an AI, a score or a check, or that anything looks wrong; never ask for a password, a PIN or a code; never promise a loan
 - each question asks ONE thing, at most 30 words, everyday words, warm and polite; keep exact amounts with their currency; write dates like "Nov 14"
@@ -103,7 +106,7 @@ export const writeProofQuestions = async (
                   cant_send: input.answers[i.id]?.missing ?? false
                })),
                read: input.read.lines,
-               our_checks: (input.read.checks ?? []).map((c) => c.text),
+               our_checks: (input.read.checks ?? []).map((c) => ({ open: c.tone === 'warn', says: c.text })),
                ready_questions: ready.map((q, i) => ({ number: i + 1, question: q }))
             }),
             1200,
@@ -111,7 +114,10 @@ export const writeProofQuestions = async (
          ),
          new Promise<never>((_, reject) => setTimeout(() => reject(new Error('questions took too long')), BUDGET_MS))
       ]);
-      return parseProofQuestions(out, input.items, ready);
+      const list = parseProofQuestions(out, input.items, ready);
+      // Our own check found something open, they wrote nothing that could explain it, and the model still asked nothing.
+      const wrote = Object.values(input.answers).some((a) => a?.text?.trim());
+      return list.length || !ready.length || wrote ? list : plainReadyAsks(input.items, ready);
    } catch (err) {
       console.warn('proof questions failed', err instanceof Error ? err.message : err);
       return plainReadyAsks(input.items, ready);

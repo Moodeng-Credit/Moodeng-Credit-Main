@@ -4,7 +4,7 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { loadPaperAnswers, paperAnswerLine, paperAnswersForAi } from './paperAnswers.ts';
-import { nextRound, parseProofQuestions, plainReadyAsks, type ProofAsk, withQuestionAnswers } from './proofQuestions.ts';
+import { nextRound, parseProofQuestions, plainReadyAsks, type ProofAsk, withQuestionAnswers, writeProofQuestions } from './proofQuestions.ts';
 import { pingProofRequest, readProofAnswers, recheckProof } from './proofRequests.ts';
 
 const ID = '00000000-0000-0000-0000-0000000000b1';
@@ -68,6 +68,24 @@ Deno.test('answers go into every later read; whose bill it is goes where the nam
    const next = nextRound(ask, 2, [], 'y');
    assertEquals([next.for, next.past?.length, next.past?.[0].answers?.length], [2, 1, 2]);
    assertEquals(nextRound(null, 1, [], 'y'), { for: 1, at: 'y', list: [], answers: [] });
+});
+
+Deno.test('our own check found something open and the model asked nothing: our words go, unless they explained something', async () => {
+   const real = globalThis.fetch;
+   let sent = '';
+   globalThis.fetch = ((_u: string, init: RequestInit) => {
+      sent = String(init.body);
+      return Promise.resolve(new Response(JSON.stringify({ choices: [{ finish_reason: 'stop', message: { content: '{"questions": []}' } }] })));
+   }) as typeof fetch;
+   try {
+      const read = { lines: ['x'], worry: 'serious', why: [], checks: [{ tone: 'warn', text: 'The bill is not in their name', ask: BILL_ASK }] } as never;
+      const run = (answers: Record<string, { text?: string }>) => writeProofQuestions('k', { items: ITEMS, answers, read, market: null });
+      assertEquals((await run({})).map((q) => [q.id, q.en, q.kind]), [['q1', BILL_ASK, 'text']]);
+      assert(sent.includes('\\"open\\":true'));
+      assertEquals(await run({ papers_bill: { text: 'That is my mother' } }), []);
+   } finally {
+      globalThis.fetch = real;
+   }
 });
 
 type Row = Record<string, unknown> & { status: string; submit_count: number; ai_ask: ProofAsk | null };
