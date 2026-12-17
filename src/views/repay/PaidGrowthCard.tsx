@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { growthPaced, type LimitGrowth, type RepayGrowth } from '@/lib/limitGrowth';
+import { isRaiseAmountHidden, useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import {
    LimitClaimBody,
    type LimitClaimPreview,
@@ -15,8 +16,10 @@ import { ShareWinCard } from '@/views/shareWins/ShareWinButton';
 
 // "+$1 per on-time repayment" (spec design-plus-one §2.1): the paid screen's ONE growth card. Headline (what THIS
 // payment earned, from confirm-loan-payment's `growth`) and the existing claim button. While a raise waits for the
-// tap nothing here says how much it is (George, 2026-12-17): the month bar comes back once it is claimed. Replaces, while the rule is on, the "New
-// limit" row, the grace note, the "Repaid early" card and the standalone claim card on this screen.
+// tap nothing here says how much it is (George, 2026-12-17). The month bar (how much more this month can add) only
+// shows while the amounts are not hidden (src/lib/raiseAmountHidden.ts), and then once the raise is claimed.
+// Replaces, while the rule is on, the "New limit" row, the grace note, the "Repaid early" card and the standalone
+// claim card on this screen.
 
 export const PAID_GROWTH_COPY = {
    en: {
@@ -26,6 +29,7 @@ export const PAID_GROWTH_COPY = {
       graceEarned: 'A little late, but you earned a limit increase',
       spinEarned: 'You earned a spin 🎡',
       monthUsed: (b: number) => `Your limit grew $${b} this month`,
+      hMonthUsed: 'Your limit already grew this month',
       atTop: (n: number) => `You're at your top limit, $${n}`,
       atTopLink: 'Show your income to go higher ›'
    },
@@ -42,6 +46,8 @@ export const PAID_GROWTH_COPY = {
       spinEarned: 'May spin ka 🎡',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
       monthUsed: (b: number) => `Lumaki na ng $${b} ang limit mo ngayong buwan`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
+      hMonthUsed: 'Lumaki na ang limit mo ngayong buwan',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
       atTop: (n: number) => `Nasa pinakamataas na limit ka na, $${n}`,
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
@@ -70,16 +76,19 @@ export const getPaidGrowthView = ({
    growth,
    paid,
    flags = {},
-   locale
+   locale,
+   hideAmount = isRaiseAmountHidden()
 }: {
    growth: LimitGrowth | null | undefined;
    paid: RepayGrowth | null | undefined;
    flags?: PaidGrowthFlags;
    locale?: string;
+   /** raise_amount_hidden: no month bar, and no monthly amount. */
+   hideAmount?: boolean;
 }): PaidGrowthView | null => {
    if (!growth || !paid || !paidGrowthActive(growth, paid)) return null;
    const t = PAID_GROWTH_COPY[locale === 'fil' ? 'fil' : 'en'];
-   const bar = showMonthBar(growth);
+   const bar = !hideAmount && showMonthBar(growth);
    const amount = paid.amount;
    // Precedence (spec §2.1): spin (the +$1 is the wheel's floor, shown by the wheel) → grace → +$1 → full step → why not.
    if (flags.spin) return { kind: 'spin', headline: t.spinEarned };
@@ -93,7 +102,11 @@ export const getPaidGrowthView = ({
    switch (paid.noneReason) {
       case 'month_used':
          return growth.budget !== null
-            ? { kind: 'month_used', headline: t.monthUsed(growth.budget), bar: Boolean(growth.budget > 0) }
+            ? {
+                 kind: 'month_used',
+                 headline: hideAmount ? t.hMonthUsed : t.monthUsed(growth.budget),
+                 bar: !hideAmount && growth.budget > 0
+              }
             : null;
       case 'at_top':
          return growth.limit !== null && !growthPaced(growth)
@@ -142,7 +155,8 @@ export default function PaidGrowthCard({
    /** Sample screens: what the claim button finds waiting. */
    claimPreview?: LimitClaimPreview | null;
 }) {
-   const view = getPaidGrowthView({ growth, paid, flags, locale });
+   const hideAmount = useRaiseAmountHidden();
+   const view = getPaidGrowthView({ growth, paid, flags, locale, hideAmount });
    const claim = useLimitClaimFlow(enabled && view?.kind === 'earned', enabled ? null : (claimPreview ?? null));
    if (!view || !growth) return null;
 

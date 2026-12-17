@@ -2,6 +2,7 @@
 // and the repay page can never disagree (review 2026-11-28). Pure: no React, no network. The server draws
 // and applies the spin; nothing here changes a limit.
 import { EARLY_MIN_DAYS, type GrowthRule, growthRuleFor, LADDER5_FROM, MIN_CREDIT_LIMIT } from '@/config/creditTiers';
+import { isRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 
 /**
  * The borrower's own growth rule as the app knows it (useLimitCeiling LadderView; kept structural: no hook
@@ -134,11 +135,21 @@ export const spinRangeLabel = (offer: SpinOffer, locale?: string): string =>
 /** The next limit as a number people can trust: "$17+" while more is possible, "$35" when capped. */
 export const spinNextLabel = (offer: SpinOffer): string => `$${offer.nextLimit}${offer.more ? '+' : ''}`;
 
-/** Repay page chip: "Next loan: $17 or more" / "Next loan: $35". */
-export const spinNextLoanLine = (offer: SpinOffer, locale?: string): string =>
-   lang(locale) === 'fil'
+/** Repay page chip: "Next loan: $17 or more" / "Next loan: $35". raise_amount_hidden: the spin, not the number. */
+export const spinNextLoanLine = (offer: SpinOffer, locale?: string, hideAmount: boolean = isRaiseAmountHidden()): string => {
+   if (hideAmount) {
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
+      return lang(locale) === 'fil' ? 'May spin ka kapag nagbayad ka ngayon 🎡' : 'Paying now earns a spin 🎡';
+   }
+   return lang(locale) === 'fil'
       ? `Susunod na loan: $${offer.nextLimit}${offer.more ? ' o higit pa' : ''}`
       : `Next loan: $${offer.nextLimit}${offer.more ? ' or more' : ''}`;
+};
+
+/** raise_amount_hidden, Repay page chip when paying NOW grows the limit: that it grows, not the number. */
+export const growsNowLine = (locale?: string): string =>
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+   lang(locale) === 'fil' ? 'Lalaki ang limit mo kapag nagbayad ka ngayon' : 'Paying now grows your limit';
 
 // ── Badges: the top is the borrower's OWN ceiling ──
 
@@ -537,9 +548,15 @@ export const tierAdviceLine = (phase: TierPhase, dates: { growsFrom: string; ear
  * Repay page chip, only when paying NOW grows the limit and by how much is known: "Next loan: $16".
  * Null otherwise: the page then makes no promise about the next limit.
  */
-export const tierNextLoanLine = (limit: number, offer: TierOffer, locale?: string): string | null => {
+export const tierNextLoanLine = (
+   limit: number,
+   offer: TierOffer,
+   locale?: string,
+   hideAmount: boolean = isRaiseAmountHidden()
+): string | null => {
    const next = offer.phase === 'full' ? tierNextLimit(limit, offer) : null;
    if (next === null) return null;
+   if (hideAmount) return growsNowLine(locale);
    return lang(locale) === 'fil' ? `Susunod na loan: $${next}` : `Next loan: $${next}`;
 };
 

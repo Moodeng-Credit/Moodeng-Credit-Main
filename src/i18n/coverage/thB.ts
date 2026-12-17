@@ -1405,8 +1405,8 @@ export const thaiCoverageB: Record<string, string> = {
    'What is a Credit Level?': 'ระดับเครดิตคืออะไร',
    'Start small and grow as you repay': 'เริ่มจากน้อย และเพิ่มขึ้นเมื่อคุณชำระคืน',
    'What is a Credit Level and how do I move up?': 'ระดับเครดิตคืออะไร และจะเลื่อนระดับได้อย่างไร',
-   'Credit Levels control how much you can borrow at a time. Your first limit is small. It grows when you complete a Credit-Building Loan — a loan at your full current limit, repaid in full and on time. Your limit grows a little each time, and your Dashboard always shows your next limit.':
-      'ระดับเครดิตกำหนดว่าคุณกู้ได้ครั้งละเท่าไร วงเงินแรกของคุณจะน้อย วงเงินจะเพิ่มขึ้นเมื่อคุณทำ Credit-Building Loan สำเร็จ คือกู้เต็มวงเงินปัจจุบัน แล้วชำระคืนเต็มจำนวนตรงเวลา วงเงินของคุณจะเพิ่มขึ้นทีละนิดในแต่ละครั้ง และแดชบอร์ดจะแสดงวงเงินถัดไปของคุณเสมอ',
+   'Credit Levels control how much you can borrow at a time. Your first limit is small. It grows when you complete a Credit-Building Loan — a loan at your full current limit, repaid in full and on time. Your limit grows a little each time, and your Dashboard always shows your limit.':
+      'ระดับเครดิตกำหนดว่าคุณกู้ได้ครั้งละเท่าไร วงเงินแรกของคุณจะน้อย วงเงินจะเพิ่มขึ้นเมื่อคุณทำ Credit-Building Loan สำเร็จ คือกู้เต็มวงเงินปัจจุบัน แล้วชำระคืนเต็มจำนวนตรงเวลา วงเงินของคุณจะเพิ่มขึ้นทีละนิดในแต่ละครั้ง และแดชบอร์ดจะแสดงวงเงินของคุณเสมอ',
    'Grow my credit limit': 'เพิ่มวงเงินเครดิตของฉัน',
    'A little each time you pay on time': 'เพิ่มขึ้นทีละนิดทุกครั้งที่คุณชำระตรงเวลา',
    'Repay on time. On-time repayment earns Pandesal points, and repaying a full-limit loan on time moves you up a level.':

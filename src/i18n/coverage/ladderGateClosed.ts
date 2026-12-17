@@ -42,8 +42,8 @@ export const filipinoLadderGateClosed: Record<string, string> = {
    'Repay your $80 loan on time': 'Bayaran on time ang $80 loan mo',
    'Repay your $100 loan on time': 'Bayaran on time ang $100 loan mo',
    'Repay your $120 loan on time': 'Bayaran on time ang $120 loan mo',
-   'You start at $15. Each full-limit loan you repay on time raises your limit, and your Dashboard shows your next one.':
-      'Magsisimula ka sa $15. Bawat full-limit na loan na nabayaran mo on time ay nagpapataas ng limit mo, at nasa Dashboard mo ang susunod.',
+   'You start at $15. Each full-limit loan you repay on time raises your limit, and your Dashboard shows it.':
+      'Magsisimula ka sa $15. Bawat full-limit na loan na nabayaran mo on time ay nagpapataas ng limit mo, at nasa Dashboard mo ito.',
    'You jump to $40': 'Tatalon ka sa $40',
    'You drop to $15': 'Bababa ka sa $15',
    'How your borrowing limit grows $15 → $20 → $40 → $60 as you repay.':
@@ -87,8 +87,8 @@ export const indonesianLadderGateClosed: Record<string, string> = {
    "Yes — you can have more than one active loan at the same time, as long as the new amount fits within your available credit limit. Your available limit is your current level's limit (it starts at $15) minus what you already owe on active loans. If your current loans already use your whole limit, repay some or all before requesting more. Some accounts may also have a cap on how many loans can be active at once — if the app says you've reached your maximum, repay one first.":
       'Bisa — kamu bisa punya lebih dari satu pinjaman aktif sekaligus, selama jumlah barunya masih muat dalam limit kredit yang tersedia. Limit yang tersedia adalah limit level kamu saat ini (mulai dari $15) dikurangi apa yang sudah kamu utang di pinjaman aktif. Jika pinjaman aktifmu sudah memakai seluruh limitmu, bayar kembali sebagian atau semuanya sebelum mengajukan lagi. Beberapa akun juga mungkin punya batas berapa banyak pinjaman yang bisa aktif sekaligus — jika aplikasi bilang kamu sudah mencapai batas maksimum, bayar kembali salah satunya dulu.',
    'Start at $15 and grow as you repay': 'Mulai $15, naik saat kamu melunasi',
-   'Credit Levels control how much you can borrow at a time. Everyone starts at Level 1 with a $15 limit. You move up by completing a Credit-Building Loan — a loan at your full current limit, repaid in full and on time, in the 2nd half of the loan. Each one raises your limit, and your Dashboard always shows your next limit.':
-      'Level Kredit mengatur berapa banyak yang bisa kamu pinjam sekaligus. Semua orang mulai di Level 1 dengan limit $15. Kamu naik level dengan menyelesaikan Credit-Building Loan — pinjaman sebesar limit penuhmu saat ini, dilunasi penuh dan tepat waktu, di paruh kedua masa pinjaman. Setiap pinjaman menaikkan limitmu, dan Dashboard selalu menunjukkan limit berikutnya.',
+   'Credit Levels control how much you can borrow at a time. Everyone starts at Level 1 with a $15 limit. You move up by completing a Credit-Building Loan — a loan at your full current limit, repaid in full and on time, in the 2nd half of the loan. Each one raises your limit, and your Dashboard always shows your limit.':
+      'Level Kredit mengatur berapa banyak yang bisa kamu pinjam sekaligus. Semua orang mulai di Level 1 dengan limit $15. Kamu naik level dengan menyelesaikan Credit-Building Loan — pinjaman sebesar limit penuhmu saat ini, dilunasi penuh dan tepat waktu, di paruh kedua masa pinjaman. Setiap pinjaman menaikkan limitmu, dan Dashboard selalu menunjukkan limitmu.',
    'From $15 upward': 'Mulai dari $15 ke atas',
    // src/i18n/coverage/idC.ts
    'Level 2 unlocked': 'Level 2 terbuka',
@@ -117,8 +117,8 @@ export const indonesianLadderGateClosed: Record<string, string> = {
    'Repay your $80 loan on time': 'Bayar kembali pinjaman $80 kamu tepat waktu',
    'Repay your $100 loan on time': 'Bayar kembali pinjaman $100 kamu tepat waktu',
    'Repay your $120 loan on time': 'Bayar kembali pinjaman $120 kamu tepat waktu',
-   'You start at $15. Each full-limit loan you repay on time raises your limit, and your Dashboard shows your next one.':
-      'Kamu mulai dari $15. Setiap pinjaman batas penuh yang kamu lunasi tepat waktu menaikkan limitmu, dan Dashboard menunjukkan limit berikutnya.',
+   'You start at $15. Each full-limit loan you repay on time raises your limit, and your Dashboard shows it.':
+      'Kamu mulai dari $15. Setiap pinjaman batas penuh yang kamu lunasi tepat waktu menaikkan limitmu, dan Dashboard menunjukkan limitmu.',
    'You jump to $40': 'Kamu langsung naik ke $40',
    'You drop to $15': 'Kamu turun ke $15',
    'How your borrowing limit grows $15 → $20 → $40 → $60 as you repay.':
@@ -151,8 +151,8 @@ export const thaiLadderGateClosed: Record<string, string> = {
    "Yes — you can have more than one active loan at the same time, as long as the new amount fits within your available credit limit. Your available limit is your current level's limit (it starts at $15) minus what you already owe on active loans. If your current loans already use your whole limit, repay some or all before requesting more. Some accounts may also have a cap on how many loans can be active at once — if the app says you've reached your maximum, repay one first.":
       'ได้ — คุณสามารถมีเงินกู้ที่กำลังดำเนินอยู่มากกว่าหนึ่งรายการพร้อมกัน ตราบใดที่จำนวนใหม่ยังอยู่ในวงเงินที่คุณใช้ได้ วงเงินที่ใช้ได้ของคุณคือวงเงินของระดับปัจจุบัน (เริ่มต้นที่ $15) ลบด้วยยอดที่คุณเป็นหนี้อยู่แล้วในเงินกู้ที่กำลังดำเนินอยู่ หากเงินกู้ปัจจุบันของคุณใช้วงเงินเต็มแล้ว ให้ชำระคืนบางส่วนหรือทั้งหมดก่อนขอเพิ่ม บางบัญชีอาจมีการจำกัดจำนวนเงินกู้ที่เปิดพร้อมกันได้ด้วย — หากแอปแจ้งว่าคุณถึงจำนวนสูงสุดแล้ว ให้ชำระคืนสักรายการก่อน',
    'Start at $15 and grow as you repay': 'เริ่มที่ $15 และเพิ่มขึ้นเมื่อคุณชำระคืน',
-   'Credit Levels control how much you can borrow at a time. Everyone starts at Level 1 with a $15 limit. You move up by completing a Credit-Building Loan — a loan at your full current limit, repaid in full and on time, in the 2nd half of the loan. Each one raises your limit, and your Dashboard always shows your next limit.':
-      'ระดับเครดิตกำหนดว่าคุณกู้ได้ครั้งละเท่าไร ทุกคนเริ่มที่ระดับ 1 ด้วยวงเงิน $15 คุณจะเลื่อนระดับเมื่อทำ Credit-Building Loan สำเร็จ คือกู้เต็มวงเงินปัจจุบัน แล้วชำระคืนเต็มจำนวนตรงเวลาในครึ่งหลังของระยะเงินกู้ แต่ละครั้งจะเพิ่มวงเงินของคุณ และแดชบอร์ดจะแสดงวงเงินถัดไปของคุณเสมอ',
+   'Credit Levels control how much you can borrow at a time. Everyone starts at Level 1 with a $15 limit. You move up by completing a Credit-Building Loan — a loan at your full current limit, repaid in full and on time, in the 2nd half of the loan. Each one raises your limit, and your Dashboard always shows your limit.':
+      'ระดับเครดิตกำหนดว่าคุณกู้ได้ครั้งละเท่าไร ทุกคนเริ่มที่ระดับ 1 ด้วยวงเงิน $15 คุณจะเลื่อนระดับเมื่อทำ Credit-Building Loan สำเร็จ คือกู้เต็มวงเงินปัจจุบัน แล้วชำระคืนเต็มจำนวนตรงเวลาในครึ่งหลังของระยะเงินกู้ แต่ละครั้งจะเพิ่มวงเงินของคุณ และแดชบอร์ดจะแสดงวงเงินของคุณเสมอ',
    'From $15 upward': 'จาก $15 ขึ้นไป',
    // src/i18n/coverage/thC.ts
    'Level 2 unlocked': 'ปลดล็อกระดับ 2 แล้ว',
@@ -179,8 +179,8 @@ export const thaiLadderGateClosed: Record<string, string> = {
    'Repay your $80 loan on time': 'ชำระคืนเงินกู้ $80 ของคุณตรงเวลา',
    'Repay your $100 loan on time': 'ชำระคืนเงินกู้ $100 ของคุณตรงเวลา',
    'Repay your $120 loan on time': 'ชำระคืนเงินกู้ $120 ของคุณตรงเวลา',
-   'You start at $15. Each full-limit loan you repay on time raises your limit, and your Dashboard shows your next one.':
-      'คุณเริ่มที่ $15 ทุกครั้งที่คุณชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณจะเพิ่มขึ้น และแดชบอร์ดจะแสดงวงเงินถัดไปของคุณ',
+   'You start at $15. Each full-limit loan you repay on time raises your limit, and your Dashboard shows it.':
+      'คุณเริ่มที่ $15 ทุกครั้งที่คุณชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณจะเพิ่มขึ้น และแดชบอร์ดจะแสดงวงเงินของคุณ',
    'You jump to $40': 'คุณข้ามไปที่ $40 ทันที',
    'You drop to $15': 'คุณถูกลดลงไปที่ $15',
    'How your borrowing limit grows $15 → $20 → $40 → $60 as you repay.':
@@ -210,8 +210,8 @@ export const vietnameseLadderGateClosed: Record<string, string> = {
    "Yes — you can have more than one active loan at the same time, as long as the new amount fits within your available credit limit. Your available limit is your current level's limit (it starts at $15) minus what you already owe on active loans. If your current loans already use your whole limit, repay some or all before requesting more. Some accounts may also have a cap on how many loans can be active at once — if the app says you've reached your maximum, repay one first.":
       'Có — bạn có thể có nhiều hơn một khoản vay đang hoạt động cùng lúc, miễn là số tiền mới nằm trong hạn mức tín dụng khả dụng của bạn. Hạn mức khả dụng của bạn là hạn mức của hạng hiện tại (bắt đầu từ $15) trừ đi số tiền bạn đang nợ trên các khoản vay đang hoạt động. Nếu các khoản vay hiện tại của bạn đã dùng hết hạn mức, hãy trả một phần hoặc toàn bộ trước khi yêu cầu thêm. Một số tài khoản cũng có thể có giới hạn về số lượng khoản vay được hoạt động cùng lúc — nếu ứng dụng báo bạn đã đạt mức tối đa, hãy trả một khoản trước.',
    'Start at $15 and grow as you repay': 'Bắt đầu $15, tăng dần khi bạn trả nợ',
-   'Credit Levels control how much you can borrow at a time. Everyone starts at Level 1 with a $15 limit. You move up by completing a Credit-Building Loan — a loan at your full current limit, repaid in full and on time, in the 2nd half of the loan. Each one raises your limit, and your Dashboard always shows your next limit.':
-      'Hạng tín dụng quyết định bạn có thể vay bao nhiêu mỗi lần. Ai cũng bắt đầu ở Hạng 1 với hạn mức $15. Bạn lên hạng bằng cách hoàn thành một Credit-Building Loan — khoản vay bằng toàn bộ hạn mức hiện tại, trả đủ và đúng hạn, trong nửa sau của khoản vay. Mỗi lần như vậy sẽ nâng hạn mức của bạn, và Bảng điều khiển luôn hiển thị hạn mức tiếp theo.',
+   'Credit Levels control how much you can borrow at a time. Everyone starts at Level 1 with a $15 limit. You move up by completing a Credit-Building Loan — a loan at your full current limit, repaid in full and on time, in the 2nd half of the loan. Each one raises your limit, and your Dashboard always shows your limit.':
+      'Hạng tín dụng quyết định bạn có thể vay bao nhiêu mỗi lần. Ai cũng bắt đầu ở Hạng 1 với hạn mức $15. Bạn lên hạng bằng cách hoàn thành một Credit-Building Loan — khoản vay bằng toàn bộ hạn mức hiện tại, trả đủ và đúng hạn, trong nửa sau của khoản vay. Mỗi lần như vậy sẽ nâng hạn mức của bạn, và Bảng điều khiển luôn hiển thị hạn mức của bạn.',
    'From $15 upward': 'Từ $15 trở lên',
    // src/i18n/coverage/viC.ts
    'Level 2 unlocked': 'Đã mở khóa Hạng 2',
@@ -242,8 +242,8 @@ export const vietnameseLadderGateClosed: Record<string, string> = {
    'Repay your $80 loan on time': 'Trả khoản vay $80 đúng hạn',
    'Repay your $100 loan on time': 'Trả khoản vay $100 đúng hạn',
    'Repay your $120 loan on time': 'Trả khoản vay $120 đúng hạn',
-   'You start at $15. Each full-limit loan you repay on time raises your limit, and your Dashboard shows your next one.':
-      'Bạn bắt đầu với $15. Mỗi khoản vay toàn hạn mức bạn trả đúng hạn sẽ nâng hạn mức của bạn, và Bảng điều khiển hiển thị hạn mức tiếp theo.',
+   'You start at $15. Each full-limit loan you repay on time raises your limit, and your Dashboard shows it.':
+      'Bạn bắt đầu với $15. Mỗi khoản vay toàn hạn mức bạn trả đúng hạn sẽ nâng hạn mức của bạn, và Bảng điều khiển hiển thị hạn mức của bạn.',
    'You jump to $40': 'Bạn nhảy lên $40',
    'You drop to $15': 'Bạn tụt xuống $15',
    'How your borrowing limit grows $15 → $20 → $40 → $60 as you repay.':

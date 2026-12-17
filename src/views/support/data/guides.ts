@@ -53,7 +53,7 @@ Your Pandesal points stay in your Moodeng account. Pay on time, earn Pandesal, g
       lastUpdated: 'Jun 9, 2026',
       body: `Credit Levels determine how much you can borrow at a time.
 
-You start at Level 1 with a small limit. As you borrow and fully repay, each full-limit loan you repay on time raises your limit and unlocks a new level. Your Dashboard always shows your next limit.
+You start at Level 1 with a small limit. As you borrow and fully repay, each full-limit loan you repay on time raises your limit and unlocks a new level. Your Dashboard always shows your limit.
 
 You only advance by completing a Credit-Building Loan: a loan at your full current limit, repaid in full and on time.`
    },
@@ -94,7 +94,7 @@ Scoring Breakdown
 When you repay on time, the following benefits are applied to your profile:
 
 - More Pandesal Points: Your Pandesal points increase for either Credit-Building or Trust-Building loans, reflecting your reliability to the community.
-- Credit Limit Progression: For Credit-Building loans, your current borrowing limit increases, successfully unlocking the next credit level (your Dashboard shows your next limit).
+- Credit Limit Progression: For Credit-Building loans, your current borrowing limit increases, successfully unlocking the next credit level (your Dashboard shows your limit).
 - Verified Lending History: Your successful repayment history becomes visible to potential moo-lenders, significantly streamlining the funding process for your future requests.
 
 Repayment Scoring Breakdown
@@ -253,7 +253,7 @@ Nasa Moodeng account mo ang Pandesal points mo. Magbayad on time, mag-ipon ng Pa
       lastUpdated: 'Hunyo 9, 2026',
       body: `Tinutukoy ng Credit Level mo kung magkano ang puwede mong hiramin sa isang pagkakataon.
 
-Magsisimula ka sa Level 1 na may maliit na limit. Habang humihiram ka at nagbabayad nang buo, bawat full-limit na loan na nabayaran mo on time ay nagpapataas ng limit mo at nag-a-unlock ng bagong level. Laging nasa Dashboard mo ang susunod mong limit.
+Magsisimula ka sa Level 1 na may maliit na limit. Habang humihiram ka at nagbabayad nang buo, bawat full-limit na loan na nabayaran mo on time ay nagpapataas ng limit mo at nag-a-unlock ng bagong level. Laging nasa Dashboard mo ang limit mo.
 
 Aakyat ka lang ng level kapag nakumpleto mo ang isang Credit-Building Loan: loan na katumbas ng buong current limit mo, na binayaran nang buo at on time.`
    },
@@ -291,7 +291,7 @@ Paano binibilang ang points
 Kapag nagbayad ka on time, ito ang mga benepisyong makukuha ng profile mo:
 
 - Mas maraming Pandesal points: Tumataas ang Pandesal points mo para sa Credit-Building o Trust-Building loan, na nagpapakita sa komunidad na maaasahan ka.
-- Pagtaas ng credit limit: Para sa Credit-Building Loan, tataas ang current borrowing limit mo at maa-unlock ang susunod na Credit Level (nasa Dashboard mo ang susunod mong limit).
+- Pagtaas ng credit limit: Para sa Credit-Building Loan, tataas ang current borrowing limit mo at maa-unlock ang susunod na Credit Level (nasa Dashboard mo ang limit mo).
 - Verified na lending history: Makikita ng mga posibleng moo-lender ang matagumpay mong repayment history, kaya mas mabilis mapondohan ang mga susunod mong request.
 
 Paano binibilang ang points sa pagbabayad
@@ -444,7 +444,7 @@ Karena poin Pandesal tertaut ke dompet kamu, poin ini ikut ke mana pun kamu perg
       lastUpdated: '9 Juni 2026',
       body: `Level Kredit menentukan berapa banyak yang bisa kamu pinjam dalam satu waktu.
 
-Kamu mulai di Level 1 dengan limit kecil. Saat kamu meminjam dan melunasi pinjaman, setiap pinjaman sebesar limit penuh yang kamu lunasi tepat waktu menaikkan limit kamu dan membuka level baru. Dashboard kamu selalu menampilkan limit berikutnya.
+Kamu mulai di Level 1 dengan limit kecil. Saat kamu meminjam dan melunasi pinjaman, setiap pinjaman sebesar limit penuh yang kamu lunasi tepat waktu menaikkan limit kamu dan membuka level baru. Dashboard kamu selalu menampilkan limit kamu.
 
 Kamu hanya bisa naik level dengan menyelesaikan Credit-Building Loan: pinjaman sebesar limit penuh kamu saat ini, yang dibayar kembali secara penuh dan tepat waktu.`
    },
@@ -630,7 +630,7 @@ const THAI_GUIDES: Record<string, LocalizedGuideArticle> = {
       lastUpdated: '9 มิ.ย. 2026',
       body: `ระดับเครดิตกำหนดว่าคุณยืมได้มากเท่าใดในแต่ละครั้ง
 
-วงเงินแรกของคุณมีขนาดเล็ก เมื่อคุณยืมและชำระคืนครบถ้วน เงินกู้เต็มวงเงินแต่ละครั้งที่ชำระคืนตรงเวลาจะเพิ่มวงเงินของคุณทีละนิดและปลดล็อกระดับใหม่ Dashboard ของคุณจะแสดงวงเงินถัดไปเสมอ
+วงเงินแรกของคุณมีขนาดเล็ก เมื่อคุณยืมและชำระคืนครบถ้วน เงินกู้เต็มวงเงินแต่ละครั้งที่ชำระคืนตรงเวลาจะเพิ่มวงเงินของคุณทีละนิดและปลดล็อกระดับใหม่ Dashboard ของคุณจะแสดงวงเงินของคุณเสมอ
 
 คุณจะเลื่อนระดับได้ด้วยการทำ Credit-Building Loan ให้สำเร็จเท่านั้น นั่นคือเงินกู้เต็มวงเงินปัจจุบันที่ชำระคืนครบเต็มจำนวนและตรงเวลา`
    },
@@ -813,7 +813,7 @@ Vì điểm Pandesal gắn với ví của bạn, điểm sẽ luôn đi cùng b
       lastUpdated: '9 tháng 6, 2026',
       body: `Hạng tín dụng xác định số tiền tối đa bạn có thể vay mỗi lần.
 
-Hạn mức đầu tiên của bạn nhỏ. Khi bạn vay và trả đủ, mỗi khoản vay bằng toàn bộ hạn mức mà bạn trả đúng hạn sẽ giúp hạn mức tăng thêm một chút và mở khóa hạng mới. Dashboard luôn hiển thị hạn mức tiếp theo của bạn.
+Hạn mức đầu tiên của bạn nhỏ. Khi bạn vay và trả đủ, mỗi khoản vay bằng toàn bộ hạn mức mà bạn trả đúng hạn sẽ giúp hạn mức tăng thêm một chút và mở khóa hạng mới. Dashboard luôn hiển thị hạn mức của bạn.
 
 Bạn chỉ lên hạng khi hoàn thành một Credit-Building Loan (khoản vay xây dựng tín dụng): khoản vay bằng toàn bộ hạn mức hiện tại, được trả đủ và đúng hạn.`
    },

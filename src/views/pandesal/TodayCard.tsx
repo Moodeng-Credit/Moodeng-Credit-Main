@@ -15,6 +15,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useLocalization } from '@/i18n';
 import type { LimitGrowth } from '@/lib/limitGrowth';
+import { isRaiseAmountHidden, useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import LimitSpinWheel from '@/views/dashboard-v2/components/LimitSpinWheel';
 import { PANDESAL_KEYS, useEntryState, useOnce, usePandesalApi } from '@/views/pandesal/apiContext';
 import { BAKERY_PATH } from '@/views/pandesal/entry';
@@ -113,13 +114,24 @@ const dateLabel = (iso: string, lang: PdlLang) => {
 export const goalLine = (
    g: TodayGoal | null,
    lang: PdlLang,
-   growth: LimitGrowth | null = null
+   growth: LimitGrowth | null = null,
+   hideAmount: boolean = isRaiseAmountHidden()
 ): { line: string; when: string | null } | null => {
    if (!g) return null;
-   if (g.kind === 'next') return { line: tt(lang, 'goalNext', { a: g.amount }), when: null };
+   if (g.kind === 'next') return { line: hideAmount ? tt(lang, 'goalNextPlain') : tt(lang, 'goalNext', { a: g.amount }), when: null };
+   const when = g.now ? null : g.daysLeft === 1 ? tt(lang, 'goalDay') : g.daysLeft > 1 ? tt(lang, 'goalDays', { n: g.daysLeft }) : null;
    if (growth?.on) {
       const full = growth.openLoan?.fullAmount ?? null;
       if (full === null || !(full > 0)) return null;
+   }
+   // raise_amount_hidden: when to pay, never how many dollars (the same rule as above for whether to say it at all).
+   if (hideAmount) {
+      return g.now
+         ? { line: tt(lang, 'goalNowPlain', { due: dateLabel(g.due, lang) }), when: null }
+         : { line: tt(lang, 'goalLoanPlain', { from: dateLabel(g.from, lang) }), when };
+   }
+   if (growth?.on) {
+      const full = growth.openLoan?.fullAmount ?? 0;
       if (g.now) return { line: tt(lang, 'goalNowGrow', { due: dateLabel(g.due, lang), a: full }), when: null };
       return {
          line: tt(lang, 'goalLoanGrow', { from: dateLabel(g.from, lang), a: full }),
@@ -191,9 +203,10 @@ function Dots({ have, need }: { have: number; need: number }) {
 export function TodayGoalLine({ enabled = true, className = '' }: { enabled?: boolean; className?: string }) {
    const { locale } = useLocalization();
    const lang = pdlLang(locale);
+   const hideAmount = useRaiseAmountHidden();
    const s = useTodayState(enabled);
    if (!s || s.overdue || s.notNow) return null;
-   const goal = goalLine(s.goal, lang);
+   const goal = goalLine(s.goal, lang, null, hideAmount);
    if (!goal && !s.waitedOut) return null;
    return (
       <div className={`flex flex-col gap-1 text-center ${className}`} data-testid="today-goal-line">
@@ -234,6 +247,7 @@ export default function TodayCard({
 }) {
    const { locale } = useLocalization();
    const lang = pdlLang(locale);
+   const hideAmount = useRaiseAmountHidden();
    const api = usePandesalApi();
    const navigate = useNavigate();
    const queryClient = useContext(QueryClientContext);
@@ -300,7 +314,7 @@ export default function TodayCard({
    if (!s || s.notNow) return null;
 
    const view = todayView(s, lang);
-   const goal = goalLine(s.goal, lang, growth);
+   const goal = goalLine(s.goal, lang, growth, hideAmount);
 
    const doFeed = () =>
       once.run(async () => {

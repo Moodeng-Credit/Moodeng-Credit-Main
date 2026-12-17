@@ -4,6 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import '@/test/showRaiseAmounts';
+
 import { FeeDiscountLine } from '@/components/feeDiscount/FeeDiscountLine';
 
 import { whichLoanView } from '@/lib/whichLoan';

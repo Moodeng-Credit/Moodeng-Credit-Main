@@ -647,8 +647,8 @@ export const filipinoCoverageG: Record<string, string> = {
    'Repay your full limit on time': 'Bayaran on time ang buong limit mo',
    'Small': 'Maliit',
    'A bit more': 'Kaunti pa',
-   'Your first limit is small. It grows a little each time you pay on time, and your Dashboard shows your next one.':
-      'Maliit ang una mong limit. Lumalaki ito nang kaunti tuwing nagbabayad ka on time, at nasa Dashboard mo ang susunod.',
+   'Your first limit is small. It grows a little each time you pay on time, and your Dashboard shows it.':
+      'Maliit ang una mong limit. Lumalaki ito nang kaunti tuwing nagbabayad ka on time, at nasa Dashboard mo ito.',
    'you need a smaller amount, or want to build trust first.': 'mas maliit na halaga ang kailangan mo, o gusto mo munang bumuo ng tiwala.',
    'also called a Credit Growth Loan': 'tinatawag ding Credit Growth Loan',
    'you’re ready to grow your limit and sure you can repay on time.':
@@ -1095,8 +1095,8 @@ export const filipinoCoverageG: Record<string, string> = {
    // Credit ladder $15, $25, $35 … (Nov 2026).
    "full-limit loan unlocks a $25 limit": "na full-limit loan ang magbubukas ng $25 na limit",
    "left to repay for a $25 limit": "na lang ang babayaran para sa $25 na limit",
-   "…and a bit more for each level after that. Your Dashboard shows your next limit.":
-      "…at kaunti pa sa bawat susunod na level. Nasa Dashboard mo ang susunod mong limit.",
+   "…and a bit more for each level after that. Your Dashboard shows your limit.":
+      "…at kaunti pa sa bawat susunod na level. Nasa Dashboard mo ang limit mo.",
    "Start small and grow as you repay": "Simula sa maliit, tumataas habang nagbabayad ka",
    "Top level for now": "Pinakamataas na level sa ngayon",
    "Top level": "Pinakamataas na level",
@@ -1177,8 +1177,8 @@ export const filipinoCoverageG: Record<string, string> = {
    'A full-limit loan repaid on time can raise your limit.': 'Puwedeng tumaas ang limit mo kapag nabayaran on time ang full-limit loan.',
    'Pay at least 7 days after you get the loan. Nothing else moves you up.':
       'Magbayad nang hindi bababa sa 7 araw matapos mong makuha ang loan. Wala nang ibang nagpapataas ng limit mo.',
-   'Your first limit is small. Pay on time and it can grow, little by little. Your Dashboard shows your next one.':
-      'Maliit ang una mong limit. Magbayad on time at puwede itong lumaki, paunti-unti. Nasa Dashboard mo ang susunod.',
+   'Your first limit is small. Pay on time and it can grow, little by little. Your Dashboard shows it.':
+      'Maliit ang una mong limit. Magbayad on time at puwede itong lumaki, paunti-unti. Nasa Dashboard mo ito.',
    'Credit Levels reward one clear pattern: borrow your full limit and repay it on time. Then your limit can grow.':
       'Isang bagay lang ang binibigyan ng reward ng Credit Levels: hiramin ang buong limit mo at bayaran ito on time. Saka puwedeng lumaki ang limit mo.',
    'Can grow': 'Puwedeng lumaki',

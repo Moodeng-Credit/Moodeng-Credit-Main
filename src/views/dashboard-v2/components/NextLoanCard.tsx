@@ -11,6 +11,7 @@ import type { RepayStreak } from '@/lib/friendReferrals';
 import { getNextDayStartAt } from '@/lib/loanDeadline';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { growthPaced, type LimitGrowth } from '@/lib/limitGrowth';
+import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { useUsdcRate } from '@/lib/useUsdcRate';
 import { getStreakCardCopy, hasStreakToShow } from '@/views/dashboard-v2/dashboardV2Model';
 import {
@@ -186,7 +187,13 @@ const COPY = {
       growNow: (a: number) => `Now: +$${a}`,
       growFrom: (d: string, a: number) => `From ${d}: +$${a} ↑`,
       growAdvice: (early: number, d: string, full: number) => `Pay now: +$${early}. From ${d}: +$${full}.`,
-      growStep2: 'Pay on time. Later in your loan = more.'
+      growStep2: 'Pay on time. Later in your loan = more.',
+      // raise_amount_hidden: the same lines without the dollars.
+      hGrowNow: 'Now: grows',
+      hGrowFrom: (d: string) => `From ${d}: grows more ↑`,
+      hGrowAdvice: (d: string) => `Pay now and your limit grows. From ${d} it grows more.`,
+      hSpinChip: 'Earns a spin 🎡',
+      hNowBestSpin: 'Pay now and spin 🎡'
    },
    fil: {
       eyebrow: 'Susunod mong loan',
@@ -234,7 +241,17 @@ const COPY = {
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
       growAdvice: (early: number, d: string, full: number) => `Magbayad ngayon: +$${early}. Mula ${d}: +$${full}.`,
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
-      growStep2: 'Magbayad sa oras. Mas matagal ang hawak = mas malaki.'
+      growStep2: 'Magbayad sa oras. Mas matagal ang hawak = mas malaki.',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      hGrowNow: 'Ngayon: lalaki',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      hGrowFrom: (d: string) => `Mula ${d}: mas lalaki ↑`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
+      hGrowAdvice: (d: string) => `Magbayad ngayon at lalaki ang limit mo. Mula ${d}, mas lalaki ito.`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
+      hSpinChip: 'May spin 🎡',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
+      hNowBestSpin: 'Magbayad na at mag-spin 🎡'
    }
 };
 
@@ -276,6 +293,7 @@ export default function NextLoanCard({
 }) {
    const { locale } = useLocalization();
    const cardsV2 = useCardsV2Enabled();
+   const hideAmount = useRaiseAmountHidden();
    const t = COPY[locale === 'fil' ? 'fil' : 'en'];
    const phpRate = useUsdcRate('php');
    // Pandesal hook (contract "#2"): the streak line reads as Pandesal when the server says so.
@@ -370,17 +388,23 @@ export default function NextLoanCard({
       gOpen?.phase === 'early' && gEarly !== null && gEarly > 0 && gFull !== null && gFull > gEarly && gFrom !== null;
    const gAdvice =
       gOpen?.phase === 'early' && gEarly !== null && gEarly > 0 && gFull !== null && gFull > 0 && gFrom !== null
-         ? t.growAdvice(gEarly, gFrom, gFull)
+         ? hideAmount
+            ? t.hGrowAdvice(gFrom)
+            : t.growAdvice(gEarly, gFrom, gFull)
          : null;
    // The big number: their limit + the best days' step while that is still ahead (never while paced).
    const gBig =
       g && gOpen && (gOpen.phase === 'early' || gOpen.phase === 'full') && gFull !== null && gFull > 0 && g.limit !== null && !growthPaced(g)
          ? g.limit + gFull
          : null;
-   const shownBig = gBig ?? bigLimit;
-   const shownNext = gBig !== null || showNext;
+   // raise_amount_hidden: the big number stays the limit they have and the chip only says it can grow (or that
+   // paying earns a spin, without the prizes).
+   const hideNext = hideAmount && (gBig !== null || showNext);
+   const shownBig = hideNext ? limit : (gBig ?? bigLimit);
+   const shownNext = !hideNext && (gBig !== null || showNext);
    // Only while a loan is out (with none out, "Your next loan" explains the steps; the paid screen has the bar).
-   const monthBar = due && showMonthBar(g) ? g : null;
+   // It says how much this month can still add, so not while the amounts are hidden: t.usedUp says the rest.
+   const monthBar = due && !hideAmount && showMonthBar(g) ? g : null;
 
    // Strip proportions: funded → window start (too early), window (best), a short late tail.
    let earlyPct = 70;
@@ -399,7 +423,7 @@ export default function NextLoanCard({
                <p className="mt-0.5 flex items-baseline gap-2">
                   <span className="text-[34px] font-bold leading-none tracking-[-0.04em] text-[#040033] tabular-nums dark:text-[#F0EAFF]">
                      ${shownBig}
-                     {spinMode && showNext && offer.more ? '+' : null}
+                     {spinMode && shownNext && offer.more ? '+' : null}
                   </span>
                   {inPhilippines ? (
                      <span className="text-[14px] font-medium text-[#70617F] dark:text-[#A89BB8]">≈ {pesos(shownBig)}</span>
@@ -409,7 +433,7 @@ export default function NextLoanCard({
                   <span
                      className={clsx(
                         'mt-2 inline-flex rounded-full px-2.5 py-1 text-[12px] font-semibold leading-none',
-                        shownNext || (budgetMode && tierOffer?.phase !== 'late')
+                        shownNext || hideNext || (budgetMode && tierOffer?.phase !== 'late')
                            ? 'bg-[#EAF7EC] text-[#2F7A3B] dark:bg-[#16301C] dark:text-[#8FDB9C]'
                            : 'bg-[#F3EEFB] text-[#70617F] dark:bg-[#2A2138] dark:text-[#A89BB8]'
                      )}
@@ -420,8 +444,10 @@ export default function NextLoanCard({
                            ? t.spinChip(spinRange)
                            : t.upFrom(limit)
                         : // Their rule since the switch, the amount not known yet: it can grow, by how much is the server's to say.
-                          budgetMode && tierOffer && !tierOffer.known && tierOffer.phase !== 'late'
-                          ? t.canGrowChip
+                          hideNext || (budgetMode && tierOffer && !tierOffer.known && tierOffer.phase !== 'late')
+                          ? spinMode
+                             ? t.hSpinChip
+                             : t.canGrowChip
                           : t.stays}
                   </span>
                ) : null}
@@ -462,12 +488,18 @@ export default function NextLoanCard({
                      {/* Two labels only, never wrapping: the red tail reads as late by itself. */}
                      <div className="mt-1.5 flex justify-between whitespace-nowrap text-[11px] font-semibold leading-4">
                         {gStrip ? (
-                           <span className="text-[#6010D2] dark:text-[#C4B8FF]">{t.growNow(gEarly as number)}</span>
+                           <span className="text-[#6010D2] dark:text-[#C4B8FF]">{hideAmount ? t.hGrowNow : t.growNow(gEarly as number)}</span>
                         ) : (
                            <span className="text-[#A89BB8]">{budgetMode ? t.earlyTier : spinMode ? t.earlySpin : t.early}</span>
                         )}
                         <span className="text-[#2F7A3B] dark:text-[#8FDB9C]" style={{ marginRight: '8%' }}>
-                           {gStrip ? t.growFrom(gFrom as string, gFull as number) : spinMode ? `${t.bestSpin} 🎡` : `${t.best} ↑`}
+                           {gStrip
+                              ? hideAmount
+                                 ? t.hGrowFrom(gFrom as string)
+                                 : t.growFrom(gFrom as string, gFull as number)
+                              : spinMode
+                                ? `${t.bestSpin} 🎡`
+                                : `${t.best} ↑`}
                         </span>
                      </div>
                   </div>
@@ -523,7 +555,9 @@ export default function NextLoanCard({
                           ? tierAdvice
                           : spinMode
                             ? payWindow.status === 'best'
-                               ? t.nowBestSpin(spinRange)
+                               ? hideAmount
+                                  ? t.hNowBestSpin
+                                  : t.nowBestSpin(spinRange)
                                : // The spin opens on Manila's calendar, whatever zone the loan is in, at the
                                  // server's next run (8 AM–9 PM Manila).
                                  t.nowEarlySpin(dayLabel(spinOpensAt(payWindow.start), SPIN_ZONE))
@@ -542,7 +576,7 @@ export default function NextLoanCard({
                ) : null}
                {rulesKnown && !isFullLimit && canGrow ? (
                   <p className="text-[13px] leading-[18px] text-[#70617F] dark:text-[#A89BB8]">
-                     {budgetLoan ? t.notFullPlain(limit) : t.notFull(limit, nextLabel)}
+                     {budgetLoan || hideAmount ? t.notFullPlain(limit) : t.notFull(limit, nextLabel)}
                   </p>
                ) : null}
                {/* The month bar says it when it shows (it is left out while a raise waits to be claimed). */}
@@ -566,7 +600,7 @@ export default function NextLoanCard({
                         {index + 1}
                      </span>
                      {/* The number only when it is known (their rule since the switch: their step and what is left of the month). */}
-                     {index !== 2
+                     {index !== 2 || hideAmount
                         ? step
                         : budgetLoan
                           ? tierNext !== null
@@ -577,8 +611,8 @@ export default function NextLoanCard({
                ))}
             </ol>
          ) : usedUp ? (
-            // +$1 rule on: the month bar below says it.
-            g ? null : (
+            // +$1 rule on: the month bar below says it (unless the amounts are hidden: then there is no bar).
+            g && !hideAmount ? null : (
                <p className="text-[14px] text-[#70617F] dark:text-[#A89BB8]" data-testid="next-loan-used-up">
                   {t.usedUp}
                </p>
