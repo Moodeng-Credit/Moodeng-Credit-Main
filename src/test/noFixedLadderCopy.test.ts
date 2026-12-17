@@ -98,10 +98,6 @@ const filesUnder = (path: string): string[] => {
  * version instead (docs/ladder-gate-open/, published when the gate opens).
  */
 const GATE_CLOSED_COPY = [
-   'views/support/HowCreditLevelsWorkStaging.tsx',
-   'views/creditLevelingGuide/CreditLevelingGuideStaging.tsx',
-   'views/support/data/stagingCopy.ts',
-   'i18n/coverage/ladderGateClosed.ts',
    'views/user-profile/progressHistoryStaging.ts'
 ].map((path) => join(ROOT, path));
 const GATE_CLOSED_PAGES: string[] = [];

@@ -1,15 +1,12 @@
 import { useMemo, useState } from 'react';
 
 import { useLocalization } from '@/i18n';
-import { useLadderLive } from '@/lib/ladderGate';
 import { getFaqsForLocale } from '@/views/support/data/faqs';
 
 export default function FAQsComponent() {
    const { locale } = useLocalization();
    const [openIndex, setOpenIndex] = useState(0);
-   // The ladder gate (src/lib/ladderGate.ts): closed or signed out = today's wording.
-   const ladderLive = useLadderLive();
-   const faqs = useMemo(() => getFaqsForLocale(locale, ladderLive), [locale, ladderLive]);
+   const faqs = useMemo(() => getFaqsForLocale(locale), [locale]);
    const copy =
       locale === 'fil'
          ? {

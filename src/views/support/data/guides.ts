@@ -1,5 +1,3 @@
-import { GUIDE_STAGING_SWAPS, withStagingCopy } from '@/views/support/data/stagingCopy';
-
 export interface GuideArticle {
    slug: string;
    title: string;
@@ -958,16 +956,8 @@ Từ màn hình "Tài khoản", bạn có thể cập nhật tên hiển thị, 
    }
 };
 
-/**
- * The guides in their language. `ladderLive` = the ladder gate is open (src/lib/ladderGate.ts); false (the
- * default, and while it is closed) = staging's wording ($15 start, no lucky try): stagingCopy.ts.
- */
-export function getGuidesForLocale(locale: string, ladderLive = false): GuideArticle[] {
-   const guides = getReleaseGuidesForLocale(locale);
-   return ladderLive ? guides : withStagingCopy(guides, GUIDE_STAGING_SWAPS);
-}
-
-function getReleaseGuidesForLocale(locale: string): GuideArticle[] {
+/** The guides in their language. */
+export function getGuidesForLocale(locale: string): GuideArticle[] {
    if (!['fil', 'id', 'th', 'vi'].includes(locale)) return GUIDES;
    const localizedGuides =
       locale === 'fil' ? FILIPINO_GUIDES : locale === 'id' ? INDONESIAN_GUIDES : locale === 'th' ? THAI_GUIDES : VIETNAMESE_GUIDES;
@@ -1020,6 +1010,6 @@ export const guideBodyWithBakery = (guide: GuideArticle, locale: string): string
    return guide.body.includes(was) ? guide.body.replace(was, PANDESAL_SPEND_GUIDE.bakery[lang]) : guide.body;
 };
 
-export function getGuideForLocale(slug: string | undefined, locale: string, ladderLive = false): GuideArticle | undefined {
-   return getGuidesForLocale(locale, ladderLive).find((guide) => guide.slug === slug);
+export function getGuideForLocale(slug: string | undefined, locale: string): GuideArticle | undefined {
+   return getGuidesForLocale(locale).find((guide) => guide.slug === slug);
 }
