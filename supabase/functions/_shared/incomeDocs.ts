@@ -37,6 +37,8 @@ import {
 } from './incomeCard.ts';
 import { docMonthlyPhp, incomeLadderLine, saidIncome } from './incomeLadder.ts';
 import { namesMatch } from './proofGaps.ts';
+import { otherNameOn } from './notAddingUp.ts';
+import { whosePaperQuestion, withWhosePaper } from './whosePaper.ts';
 import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
 // documentScans.ts imports this file too: its names are only used inside functions here, never at load time.
@@ -3057,7 +3059,10 @@ export const recheckIncomeNamesAfterId = async (supabase: SupabaseClient, userId
          .maybeSingle();
       if (!saved) continue;
       updated += 1;
-      if (!next.matched) mismatches.push(`${d.id}|${next.holder}`);
+      if (!next.matched) {
+         mismatches.push(`${d.id}|${next.holder}`);
+         await askWhosePaper(supabase, d.id, false).catch((err) => console.error('whose paper not asked', err));
+      }
    }
    if (mismatches.length) {
       const [{ data: user }, { data: chat }] = await Promise.all([
@@ -4104,7 +4109,11 @@ export const analyseIncomeDocument = async (
    // Every step, even when it approved itself (George 2026-11-21: payslips at each credit step): the
    // approval doesn't wait on the answers, they reach the team afterwards (reviewWithAnswers).
    // Not when they were just rejected for gambling: nothing more is asked of them.
-   const proofQuestions = doc.doc_type === 'payslip' && !rejectedNow ? payslipProofQuestions(country, { askHistory: !hasHistoryForPayday(doc, otherDocs) }) : [];
+   // Somebody else's name on it: asked first, red or not (whosePaper.ts). The history with "this payday" is then not asked:
+   // it is not their payday.
+   const otherName = rejectedNow ? null : otherNameOn({ doc_type: doc.doc_type, extracted: doc }, kyc?.full_name ?? null);
+   const whosePaper = otherName ? [whosePaperQuestion(otherName, country)] : [];
+   const proofQuestions = doc.doc_type === 'payslip' && !rejectedNow ? payslipProofQuestions(country, { askHistory: !otherName && !hasHistoryForPayday(doc, otherDocs) }) : [];
    const aiQuestions =
       !autoApprove && !rejectedNow && risk !== 'red' && aiNote?.ask.length && Date.now() - startedAt < 100_000
          ? await borrowerQuestions(apiKey, aiNote.ask, {
@@ -4129,6 +4138,7 @@ export const analyseIncomeDocument = async (
    const questions = rejectedNow
       ? []
       : [
+           ...whosePaper,
            ...(halfHold && risk !== 'red' ? [otherHalfQuestion(country)] : []),
            ...proofQuestions,
            ...payPaper,
@@ -4225,6 +4235,43 @@ export const backfillBorrowerQuestions = async (supabase: SupabaseClient, id: st
       await supabase.from('income_documents').update({ questions }).eq('id', id).is('questions', null);
    }
    return { ok: true, dry, questions };
+};
+
+/**
+ * "Whose paper is this?" for a send read before the question existed (kyc-cross-check {"income_whose_paper": id}), or before
+ * their ID was checked (recheckIncomeNamesAfterId). Saves the question only: no message goes out, the app asks next time they
+ * open it. dry = say what would be asked.
+ */
+export const askWhosePaper = async (supabase: SupabaseClient, id: string, dry = true) => {
+   const { data: row } = await supabase
+      .from('income_documents')
+      .select('id, user_id, doc_type, status, verdict, decision, extracted, questions, answers')
+      .eq('id', id)
+      .maybeSingle();
+   if (!row) return { ok: false, error: 'not found' };
+   const [{ data: user }, { data: kyc }] = await Promise.all([
+      supabase.from('users').select('market').eq('id', row.user_id).maybeSingle(),
+      supabase
+         .from('kyc_identities')
+         .select('full_name')
+         .eq('user_id', row.user_id)
+         .not('full_name', 'is', null)
+         .order('session_created_at', { ascending: false })
+         .limit(1)
+         .maybeSingle()
+   ]);
+   const holder = otherNameOn(row, kyc?.full_name ?? null);
+   if (!holder) return { ok: true, skipped: 'no other name on it' };
+   const doc = row.extracted as Extracted | null;
+   const question: BorrowerQuestion = whosePaperQuestion(holder, countryOf(user?.market, doc?.currency));
+   const next = withWhosePaper<BorrowerQuestion>(row, question);
+   if (!next) return { ok: true, skipped: 'asked already, or decided' };
+   if (!dry) {
+      const { data: saved, error } = await supabase.from('income_documents').update(next).eq('id', id).is('decision', null).select('id').maybeSingle();
+      if (error) return { ok: false, error: error.message };
+      if (!saved) return { ok: true, skipped: 'decided meanwhile' };
+   }
+   return { ok: true, dry, question };
 };
 
 /**
@@ -4376,6 +4423,8 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       // Two accounts in one send are for the team, with their answers too (as on the first read).
       !otherAccounts(doc).length &&
       !readIncomplete(claimed.flags as Flag[] | null) &&
+      // Somebody else's name on it: a person reads what they said and decides, whenever the name was found.
+      !otherNameOn({ doc_type: doc?.doc_type, extracted: doc }, kyc?.full_name ?? null) &&
       // Half a month still waiting: a typed answer never approves it, the other payslip (or the team) does.
       !((claimed.flags ?? []) as Flag[]).some((f) => f.code === HALF_MONTH_FLAG) &&
       leanLendAutoApproves(leanSwitchRow?.value, {

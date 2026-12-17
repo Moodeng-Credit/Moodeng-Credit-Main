@@ -83,7 +83,9 @@ export function doubtInput(loaded: ScorecardLoads, video: DoubtInput['video'], n
             created_at: x.created_at,
             decision: x.decision,
             files: x.files,
-            extracted: x.extracted
+            extracted: x.extracted,
+            questions: x.questions,
+            answers: x.answers
          })) ?? null,
       scans: evidence?.scans ?? null,
       ...moneyNow(d?.user),

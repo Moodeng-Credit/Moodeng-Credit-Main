@@ -55,6 +55,15 @@ describe('the risk check’s papers in somebody else’s name', () => {
       const [d] = docsOf(markOthersPapers({ income_documents: [fact()] }, ID, [row('LORNA S CRUZ')]));
       expect(d).toEqual({ at: '2026-12-16', type: 'payslip', flags: ['name_mismatch'], other_name: true });
    });
+   it('says whether the app asked them about it and whether they answered, never their words', () => {
+      const asked = (over: Record<string, unknown>) =>
+         docsOf(markOthersPapers({ income_documents: [fact()] }, ID, [row('LORNA S CRUZ', over)]))[0];
+      const questions = [{ id: 'n1' }];
+      expect(asked({ questions }).other_name_asked).toBe('asked');
+      const told = asked({ questions, answers: [{ id: 'n1', a: 'My wife' }] });
+      expect(told.other_name_asked).toBe('answered');
+      expect(JSON.stringify(told)).not.toContain('wife');
+   });
    it('only a name that is theirs, or no name at all, clears the flag: a paper not found again keeps it', () => {
       const marked = (docs: unknown[] | null, id: string | null = ID) =>
          docsOf(markOthersPapers({ income_documents: [fact()] }, id, docs as never))[0].other_name === true;

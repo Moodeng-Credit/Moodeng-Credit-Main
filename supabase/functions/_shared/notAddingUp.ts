@@ -14,6 +14,7 @@ import { matchLender } from './intakeInterviewSignals.ts';
 import { nameWords, ownNameOnLine, saysEmployerSent } from './ownName.ts';
 import { monthOfPayslips, payLandedOf } from './payLanded.ts';
 import { saidPay } from './saidPay.ts';
+import { whosePaperAnswer } from './whosePaper.ts';
 
 type Json = Record<string, unknown>;
 const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
@@ -63,6 +64,9 @@ export type DoubtInput = {
       decision?: string | null;
       files?: unknown;
       extracted?: unknown;
+      /** What the app asked them about it, and what they said (whosePaper.ts). */
+      questions?: unknown;
+      answers?: unknown;
    }> | null;
    /** document_scans rows (facts, never the full copy). */
    scans: ReadonlyArray<{
@@ -233,6 +237,18 @@ export const othersPaper = (
    return d?.decision !== 'approved' && whoseName(str(x.holder_name), str(d?.doc_type) ?? str(x.doc_type), idName) === 'other';
 };
 /**
+ * The other person's name on a paper (or on one of the accounts in it), as printed; null = none. What the app asks about
+ * (whosePaper.ts). Pure.
+ */
+export const otherNameOn = (d: { doc_type?: string | null; extracted?: unknown } | null | undefined, idName: string | null): string | null => {
+   const main = obj(d?.extracted);
+   for (const account of [{ ...main, doc_type: d?.doc_type ?? main.doc_type }, ...list(main.accounts).map(obj)] as Json[]) {
+      const holder = str(account.holder_name);
+      if (whoseName(holder, str(account.doc_type), idName) === 'other') return holder;
+   }
+   return null;
+};
+/**
  * The same for one read of a photo (document_scans). The team's yes on the paper it belongs to counts here too, and a photo
  * whose own read has no name goes with its paper. Pure.
  */
@@ -291,12 +307,20 @@ function names(input: DoubtInput): Found {
          const slip = type === 'payslip';
          const ends = slip ? printedDay(account.period_end ?? main.period_end) : null;
          const old = ends != null && input.now - ends > SLIP_DAYS * DAY ? ` It is also old: up to ${dayText(ends, input.now)}.` : '';
+         // Asked in the app (whosePaper.ts): one question for each paper, about the first other name on it.
+         const { asked, said } = otherNameOn(d, own) === holder ? whosePaperAnswer(d) : { asked: false, said: null };
+         const approved = d.decision === 'approved';
+         const notCounted = slip && !approved ? 'Its pay is not counted. ' : '';
          lines.push({
             key: lines.length ? `paper_name_${lines.length + 1}` : 'paper_name',
             topic: 'name',
             label: DOUBT_LABEL.name,
-            text: `The ${PAPER_WORD[type] ?? 'proof of income'} they sent${at == null ? '' : ` on ${dayText(at, input.now)}`} is in the name of ${cut(holder, 60)}. Their ID says ${cut(own, 60)}.${family}${old}`,
-            ask: `${slip && d.decision !== 'approved' ? 'Its pay is not counted. ' : ''}Ask whose it is and why they sent it.`,
+            text: `The ${PAPER_WORD[type] ?? 'proof of income'} they sent${at == null ? '' : ` on ${dayText(at, input.now)}`} is in the name of ${cut(holder, 60)}. Their ID says ${cut(own, 60)}.${family}${old}${said ? ` They say: “${cut(said, 200)}”` : ''}`,
+            ask: said
+               ? approved
+                  ? 'The paper is approved.'
+                  : `${notCounted}${slip ? 'If their answer explains it, approve the paper and its pay counts.' : 'See if their answer explains it.'}`
+               : `${notCounted}${asked ? 'The app asked them whose it is and why they sent it. No answer yet.' : 'Ask whose it is and why they sent it.'}`,
             file: theFile(
                list(d.files).map((f) => obj(f).path),
                null,

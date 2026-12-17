@@ -19,7 +19,7 @@ import {
 import type { PhotoCheck } from './statementGambling.ts';
 
 for (const [k, v] of Object.entries({ SUPABASE_URL: 'https://stub.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'k', TELEGRAM_API_TOKEN: 't', SENDPULSE_API_KEY: 'sp' })) Deno.env.set(k, v);
-const { analyseIncomeDocument, gamblingCheck, GAMBLING_FLAG, reviewWithAnswers, scoreParts } = await import('./incomeDocs.ts');
+const { analyseIncomeDocument, askWhosePaper, gamblingCheck, GAMBLING_FLAG, reviewWithAnswers, scoreParts } = await import('./incomeDocs.ts');
 const { GAMBLING_DECIDED_BY } = await import('./incomeDocGambling.ts');
 const { incomePost } = await import('./incomePost.ts');
 
@@ -397,4 +397,58 @@ e2e('their answers never approve a send the backup reader flagged, and the AI th
    assertEquals([w.doc().decision ?? null, ocrReads(sent).length], [null, 0]);
    assert(/photos weren’t checked for gambling/.test(toTeam(sent)));
    assert(toOpinion(sent).length > 0 && !/bingo|backup/i.test(toOpinion(sent)));
+});
+
+// ── "Whose paper is this?" (whosePaper.ts) ───────────────────────────────────────────────────────────────────
+const SLIP = { ...HISTORY, doc_type: 'payslip', transactions: [], payslip: { employer: 'Test Employer', gross_pay: 18000, total_deductions: 1000, net_pay: 17000, deduction_sections: [] } };
+const ids = (d: Any) => (d.questions ?? []).map((q: Any) => q.id);
+const withId = (full_name: string, over: Any = {}) => {
+   const w = world(over);
+   w.tables.kyc_identities = [{ user_id: U, full_name, session_status: 'Approved' }];
+   return w;
+};
+
+e2e('a payslip in another name: the app asks whose it is, first, and not for "this payday"', async () => {
+   const w = withId('Ben Demo Santos');
+   await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), SLIP);
+   assertEquals(ids(w.doc()), ['n1', 'p1', 'p2']);
+   assert(w.doc().questions[0].en.includes('Ana Cruz'));
+   assertEquals(w.doc().decision ?? null, null);
+   // Their own payslip: the questions as they were.
+   const own = withId('Ana Demo Cruz');
+   await run(null, () => analyseIncomeDocument(own.svc, D(1), 'key'), SLIP);
+   assertEquals(ids(own.doc()), ['p1', 'p2', 'p3']);
+});
+
+e2e('a history in another name is asked about too, red or not', async () => {
+   const w = withId('Ben Demo Santos');
+   await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(1), 'key'));
+   assertEquals(ids(w.doc())[0], 'n1');
+});
+
+e2e('their answer goes to the team with a new read, and never approves the paper by itself', async () => {
+   const doc = (holder: string) => ({
+      ...send(1), status: 'done', verdict: 'needs_review', doc_type: 'payslip', extracted: { ...SLIP, holder_name: holder }, metrics: {}, checks: [], score: 80,
+      // Found only after their ID check: a flag that does not make the paper red.
+      flags: [{ code: 'name_mismatch_after_id', severity: 'red', detail: 'x' }],
+      questions: [{ id: 'n1', team: 'Whose is it?', en: 'Whose is it?', local: null, kind: 'text' }], answers: [{ id: 'n1', a: 'It is my wife’s', at: '', via: 'page' }]
+   });
+   const w = withId('Ben Demo Santos', { docs: [doc('Ana Cruz')] });
+   w.tables.telegram_bot_settings.push({ key: 'income_doc_auto_lean_lend', value: 'on' });
+   const sent = await run(null, () => reviewWithAnswers(w.svc, D(1), 'key'));
+   assert(toTeam(sent).includes('It is my wife’s'));
+   assertEquals(w.doc().decision ?? null, null);
+   assert(w.doc().answers_reviewed_at);
+});
+
+e2e('asked about a paper from before: dry says it, then it is saved, and only once', async () => {
+   const done = { ...send(1), status: 'done', verdict: 'needs_review', doc_type: 'payslip', extracted: SLIP, questions: [{ id: 'p1' }], answers: [{ id: 'p1', a: 'No' }], answers_reviewed_at: 'x' };
+   const w = withId('Ben Demo Santos', { docs: [done] });
+   const dry = (await askWhosePaper(w.svc, D(1))) as Any;
+   assertEquals([dry.dry, dry.question.id, ids(w.doc())], [true, 'n1', ['p1']]);
+   await askWhosePaper(w.svc, D(1), false);
+   assertEquals([ids(w.doc()), w.doc().answers_reviewed_at, w.doc().answers.length], [['n1', 'p1'], null, 1]);
+   assertEquals(((await askWhosePaper(w.svc, D(1), false)) as Any).skipped, 'asked already, or decided');
+   const own = withId('Ana Demo Cruz', { docs: [{ ...done }] });
+   assertEquals(((await askWhosePaper(own.svc, D(1), false)) as Any).skipped, 'no other name on it');
 });
