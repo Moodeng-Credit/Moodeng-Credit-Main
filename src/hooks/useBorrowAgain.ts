@@ -11,7 +11,8 @@ export const parseBorrowAgain = (raw: unknown): number | null => {
 /**
  * What the borrower can borrow again right now (public.my_borrow_again, migration 20261217210000): the limit the loan
  * form would offer, and null when a request would be refused. Read after the repayment (keyed by the repaid loan, so
- * never an answer from before it). Any error = null: the paid screen then leaves the line out.
+ * never an answer from before it). Any error = null: the paid screen then leaves the line out. The claim card asks it
+ * too (key 'claim-card'), only for yes / no: may they request a loan right now.
  */
 export const useBorrowAgain = ({
    enabled,

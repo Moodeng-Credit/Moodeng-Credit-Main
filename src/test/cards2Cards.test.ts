@@ -28,7 +28,8 @@ const state = {
    locale: 'en',
    claims: { total: 10, sureWaiting: false },
    claimAnswer: { claimed: 10, newLimit: 25 } as { claimed: number; newLimit: number } | null,
-   ceiling: { ceiling: 45 } as { ceiling: number } | null
+   ceiling: { ceiling: 45 } as { ceiling: number } | null,
+   borrowAgain: null as number | null
 };
 vi.mock('@/i18n', () => ({ useLocalization: () => ({ locale: state.locale }) }));
 vi.mock('@/hooks/useLimitClaims', () => ({
@@ -42,6 +43,7 @@ vi.mock('@/hooks/useLimitClaims', () => ({
       }
    })
 }));
+vi.mock('@/hooks/useBorrowAgain', () => ({ useBorrowAgain: ({ enabled }: { enabled: boolean }) => (enabled ? state.borrowAgain : null) }));
 vi.mock('@/hooks/useLimitCeiling', () => ({
    useLimitCeilingState: () => ({ ceiling: state.ceiling, known: true }),
    LIMIT_CEILING_QUERY_KEY: ['my-limit-ceiling']
@@ -88,7 +90,8 @@ beforeEach(() => {
       locale: 'en',
       claims: { total: 10, sureWaiting: false },
       claimAnswer: { claimed: 10, newLimit: 25 },
-      ceiling: { ceiling: 45 }
+      ceiling: { ceiling: 45 },
+      borrowAgain: null
    });
    reduced(true);
 });
@@ -124,6 +127,35 @@ describe('A1 your limit grew (claim card)', () => {
       expectClean(container.textContent ?? '');
       await click(q('[data-testid="cards2-nice"]'));
       expect(container.innerHTML).toBe('');
+   });
+
+   it.each(LANGS)('after the tap: confetti and ONE step, "Request a new loan", that opens the loan form (%s)', async (lang) => {
+      state.locale = lang;
+      state.borrowAgain = 15;
+      const assign = vi.fn();
+      vi.stubGlobal('location', { ...window.location, assign });
+      await mount(createElement(LimitClaimCard));
+      // Before the tap: only Claim.
+      expect(q('[data-testid="limit-claim-request"]')).toBeNull();
+      expect(q('.confetti')).toBeNull();
+      await click(q('[data-testid="limit-claim-button"]'));
+      expect(q('.confetti')).not.toBeNull();
+      const request = q('[data-testid="limit-claim-request"]');
+      expect(request?.textContent).toBe(lang === 'en' ? 'Request a new loan' : 'Mag-request ng bagong loan');
+      expectClean(container.textContent ?? '');
+      await click(request);
+      expect(assign).toHaveBeenCalledWith('/request-board?applyLoan=1');
+      // "Later" only closes the card.
+      await click(q('[data-testid="cards2-nice"]'));
+      expect(container.innerHTML).toBe('');
+      vi.unstubAllGlobals();
+   });
+
+   it('a loan is still open (a request would be refused): no request button, only "Nice"', async () => {
+      await mount(createElement(LimitClaimCard));
+      await click(q('[data-testid="limit-claim-button"]'));
+      expect(q('[data-testid="limit-claim-request"]')).toBeNull();
+      expect(q('[data-testid="cards2-nice"]')?.textContent).toBe('Nice');
    });
 
    it('nothing claimed (another tab): no celebration; no top known: no path', async () => {
@@ -249,7 +281,9 @@ describe('B1–B3 the spin', () => {
       // The bar to a sure +$1 is gone (2026-12-06).
       expect(q('[data-testid="cards2-notch"]')).toBeNull();
       expect(container.textContent).not.toMatch(/for sure|sigurado/);
-      expect(container.textContent).toContain(lang === 'en' ? 'No raise this time. Thank you for paying.' : 'Walang dagdag ngayon. Salamat sa pagbabayad.');
+      expect(container.textContent).toContain(
+         lang === 'en' ? 'No raise this time. Thank you for paying.' : 'Walang dagdag ngayon. Salamat sa pagbabayad.'
+      );
       expect(q('[data-sign] .new')?.textContent).toBe('$15');
       expectClean(container.textContent ?? '');
    });
@@ -492,7 +526,9 @@ describe('D1 / D2 Earn with Moodeng (auto-playing explainer, one real action: sh
 
    it.each(LANGS)('the share picture: no face, the code, the line (%s)', (lang) => {
       const html = ssr(ShareCard, { copy: CARDS2_COPY[lang], code: 'SAMPLE0' });
-      expect(text(html)).toContain(lang === 'en' ? 'Small loans. No illegal OLAs, no 5-6.' : 'Maliit na loan. Hindi illegal OLA, walang 5-6.');
+      expect(text(html)).toContain(
+         lang === 'en' ? 'Small loans. No illegal OLAs, no 5-6.' : 'Maliit na loan. Hindi illegal OLA, walang 5-6.'
+      );
       expect(text(html)).toContain('SAMPLE0');
       expect(html).not.toMatch(/selfie|shark-fighter|stamp-\d/);
    });
