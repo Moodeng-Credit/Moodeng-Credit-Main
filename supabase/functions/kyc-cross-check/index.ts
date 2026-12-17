@@ -27,6 +27,7 @@ import { refreshChecks } from '../_shared/checkRefresh.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { regradeWithMain, videoRetry } from '../_shared/videoRetry.ts';
 import { readLatePapers } from '../_shared/latePapersRead.ts';
+import { retryGamblingPhotos } from '../_shared/gamblingRetry.ts';
 import { streetKey } from './address.ts';
 
 // KYC cross-check. Pulls every Didit KYC session (declined attempts too), stores the identity Didit
@@ -363,6 +364,7 @@ serve(async (req) => {
       video_retry?: boolean;
       prescreen_main_retry?: string;
       prescreen_late?: string;
+      prescreen_gambling_retry?: string;
       proof_gaps?: string;
       prescreen_daily?: boolean;
       prescreen_followup_read?: string;
@@ -480,6 +482,13 @@ serve(async (req) => {
       const read = await readLatePapers(svc, body.prescreen_late, { dry: body.dry === true });
       if (read.saved) void refreshPayLandingAfterRead(svc, 'pre_screenings', body.prescreen_late);
       return jsonResponse(read);
+   }
+   // One person's photos the gambling check could not read, read again (_shared/gamblingRetry.ts; the sweep starts it).
+   // Nobody is turned down or approved, the score stays. {"dry": true} = read and say it; nothing is saved or posted.
+   if (typeof body.prescreen_gambling_retry === 'string') {
+      if (!UUID_RE.test(body.prescreen_gambling_retry)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await retryGamblingPhotos(svc, body.prescreen_gambling_retry, { dry: body.dry === true }));
    }
    // The salary on a COE the grader scored 9+, for the credit ladder (_shared/coeSalary.ts):
    // {"coe_read": "<pre-screening id>"} or {"coe_read": "all", "limit": 20}. DRY unless "dry": false
