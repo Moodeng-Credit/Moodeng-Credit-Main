@@ -128,6 +128,7 @@ import { BaseAddressReveal, BaseLessonGate, useBaseLessons } from '@/views/baseL
 import { LOST_LINE } from '@/views/baseLessons/strings';
 import { repayVariant } from '@/views/baseLessons/placement';
 import AppGuideSteps, { guideCardTotal } from '@/views/repay/AppGuideSteps';
+import { clearLessonSpot } from '@/views/baseLessons/lessonSpot';
 import { paidLoans, paidWhileAway } from '@/views/repay/paidLoans';
 import { BaseOnlyBox, BuyAmountBox, CopyAmountField, GcryptoBuyBoxes, RepayHelpRow, RepayStoryHead } from '@/views/repay/RepayStory';
 import { suggestedBuyAmount as suggestedGcryptoBuyAmount } from '@/views/repay/gcryptoBuyAmount';
@@ -1288,9 +1289,10 @@ export default function Repay() {
    }, [autoPayCovers, hasEnoughToRepay, usePreviewLoans, dispatch, user?.id, selectedLoan?.id]);
 
    // On the app steps the wallet can go from empty to paid without this page ever seeing the money: keep reading the
-   // loans, and read them at once when they come back from the other app.
+   // loans, and read them at once when they come back from the other app. Not tied to the auto-pay list: a loan can
+   // leave that list the moment it is paid.
    useEffect(() => {
-      if (!autoPayCovers || hasEnoughToRepay || wizardStep !== 'send' || usePreviewLoans || !user?.id) return;
+      if ((autoPayCovers && hasEnoughToRepay) || wizardStep !== 'send' || usePreviewLoans || !user?.id) return;
       const userId = user.id;
       const read = () => {
          if (document.visibilityState === 'visible') void dispatch(getUserLoans({ userId }));
@@ -1392,6 +1394,8 @@ export default function Repay() {
          clearStep(repaySentMemoryKey(id));
          for (const source of GUIDE_SOURCES) clearStep(repayGuideMemoryKey(id, source));
       }
+      // A half-read Base check belongs to the loan just paid: the next one starts from the first card.
+      clearLessonSpot('repay');
    }, [completion, selectedLoanId]);
 
    // "I sent it" time (see repaySentMemoryKey), and a clock that moves while they wait on that card.
