@@ -3,6 +3,7 @@ import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
 import type { CalAvailability, CalOverride, CalSchedule } from '@/app/admin/calendarModel';
 import type { FormCheck } from '@/app/admin/callFormCheck';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
+import type { PipelineFacts } from '@/app/admin/requestPipeline';
 import type { UnsentWhy } from '@/app/admin/unsentWhy';
 import { DEFAULT_LOAN_TIMEZONE, getDaysUntilDueDay, getLoanTimezone, isPastDueDay } from '@/lib/loanDeadline';
 import type { OpenProofLink, ProofAnswers, ProofItem } from '@/lib/proofRequests';
@@ -3621,7 +3622,21 @@ export async function adminUnsentWhy(userIds: string[]): Promise<Record<string, 
 /** Approve from "Started, not sent": the team's papers pass (public.papers_pass_set, one loan, 7 days). A request parked
  * for papers goes on the board at once; an unsent one may be sent without more papers. The borrower is not told. */
 export async function giveRequestPass(userId: string, reason: string): Promise<void> {
-   await requireOk(getSupabaseBrowserClient().rpc('papers_pass_set' as never, { p_user: userId, p_reason: reason } as never));
+   await adminRequestApprove(userId, reason);
+}
+
+/** Every request in motion, one row per person (public.admin_request_pipeline). */
+export async function listRequestPipeline(days = 7): Promise<PipelineFacts[]> {
+   const data = await requireOk(getSupabaseBrowserClient().rpc('admin_request_pipeline' as never, { p_days: days } as never));
+   return ((data as PipelineFacts[] | null) ?? []) as PipelineFacts[];
+}
+
+export type RequestApproveResult = { ok: boolean; pass_given: boolean; links_ok: number; request: { id: string; hold: string | null } | null };
+/** Approve (public.admin_request_approve): the papers pass when a paper is still not done, "Looks good" on every team
+ * link still waiting, then the hold is checked again. A parked request goes on the board unless something else holds it. */
+export async function adminRequestApprove(userId: string, reason: string): Promise<RequestApproveResult> {
+   const data = await requireOk(getSupabaseBrowserClient().rpc('admin_request_approve' as never, { p_user: userId, p_reason: reason } as never));
+   return data as RequestApproveResult;
 }
 
 // Proof requests: after a call, ask a new applicant to back up what they said with one link

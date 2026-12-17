@@ -1,0 +1,192 @@
+// Made-up people for the pipeline's tests and its look check (no real borrower data: names and amounts are invented).
+// Each one is a case seen on live on 2026-12-18.
+import type { PipelineFacts } from '@/app/admin/requestPipeline';
+
+export const FIXTURE_NOW = Date.parse('2026-12-18T05:00:00Z');
+
+const blank: Omit<PipelineFacts, 'user_id' | 'username' | 'name'> = {
+   access: 'approved',
+   limit: 25,
+   market: null,
+   rule_on: true,
+   park: true,
+   pass: null,
+   papers: null,
+   draft: null,
+   request: null,
+   link: null,
+   funded: null,
+   removed: null,
+   out: null
+};
+const paper = (id: string, label: string, state: string, extra: Record<string, unknown> = {}) => ({ id, label, state, ...extra });
+const H = paper('papers_history', 'One month of GCash or bank history', 'done');
+const P = paper('papers_payslips', 'Payslips for the whole month', 'done');
+const G = paper('papers_gscore', 'Your GScore', 'done');
+
+export const PIPELINE_FIXTURES: PipelineFacts[] = [
+   // Filled everything but the electric bill; never sent.
+   {
+      ...blank,
+      user_id: 'u-ana',
+      username: 'ana.reyes',
+      name: 'Ana Reyes',
+      papers: [H, P, paper('papers_electric', 'Your electric bill', 'missing', { none: 'offer' }), G],
+      draft: {
+         amount: 25,
+         repay: 27.5,
+         reason: 'Extra money for the new year',
+         due_date: '2027-01-16',
+         stopped_at: 'papers',
+         started_at: '2026-12-17T16:55:00Z',
+         updated_at: '2026-12-17T18:40:00Z'
+      }
+   },
+   // Sent, parked: payslip read failed, they answered the link, nobody looked.
+   {
+      ...blank,
+      user_id: 'u-bea',
+      username: 'bea.cruz',
+      name: 'Bea Cruz',
+      limit: 15,
+      papers: [H, paper('papers_payslips', 'Payslips for the whole month', 'waiting_team'), G],
+      request: {
+         id: 'L-bea',
+         amount: 14.9,
+         repay: 16.39,
+         reason: 'Stock for my small store',
+         due_date: '2027-01-17',
+         created_at: '2026-12-17T11:43:00Z',
+         hold: 'awaiting_proof',
+         hold_since: '2026-12-17T11:43:00Z'
+      },
+      link: {
+         id: 'pr-bea',
+         status: 'submitted',
+         review: null,
+         created_at: '2026-12-17T11:43:00Z',
+         sent_at: '2026-12-17T11:43:00Z',
+         opened_at: '2026-12-17T12:10:00Z',
+         submitted_at: '2026-12-17T15:44:00Z',
+         reviewed_at: null,
+         reviewed_by: null,
+         reminded_at: null,
+         declined_at: null,
+         removed_at: null,
+         items: 2
+      }
+   },
+   // Sent, parked: we asked on a link, not answered, and our AI has a question about the payslip.
+   {
+      ...blank,
+      user_id: 'u-cris',
+      username: 'cris.dela',
+      name: 'Cris Dela Paz',
+      limit: 40,
+      papers: [
+         H,
+         paper('papers_payslips', 'Payslips for the whole month', 'done', { ask: { open: [{ q: 'Is this your newest payslip?' }] } })
+      ],
+      request: {
+         id: 'L-cris',
+         amount: 40,
+         repay: 44,
+         reason: 'My salary is late this month',
+         due_date: '2027-01-15',
+         created_at: '2026-12-17T09:57:00Z',
+         hold: 'awaiting_proof',
+         hold_since: '2026-12-17T15:04:00Z'
+      },
+      link: {
+         id: 'pr-cris',
+         status: 'open',
+         review: null,
+         created_at: '2026-12-17T15:04:00Z',
+         sent_at: '2026-12-17T15:04:00Z',
+         opened_at: null,
+         submitted_at: null,
+         reviewed_at: null,
+         reviewed_by: null,
+         reminded_at: '2026-12-17T19:05:00Z',
+         declined_at: null,
+         removed_at: null,
+         items: 1
+      }
+   },
+   // On the board since July, sent before the papers rule.
+   {
+      ...blank,
+      user_id: 'u-dan',
+      username: 'dan.lim',
+      name: 'Dan Lim',
+      limit: 15,
+      papers: [
+         paper('papers_history', 'One month of GCash or bank history', 'missing'),
+         paper('papers_payslips', 'Payslips for the whole month', 'missing')
+      ],
+      request: {
+         id: 'L-dan',
+         amount: 15,
+         repay: 16.5,
+         reason: 'Bills and an emergency at home',
+         due_date: '2026-08-24',
+         created_at: '2026-07-24T11:40:00Z',
+         hold: null,
+         hold_since: null
+      }
+   },
+   // Waiting for a call since October, never approved.
+   {
+      ...blank,
+      user_id: 'u-eli',
+      username: 'eli.santos',
+      name: 'Eli Santos',
+      access: 'none',
+      limit: 5,
+      request: {
+         id: 'L-eli',
+         amount: 5,
+         repay: 5.5,
+         reason: 'Home repair',
+         due_date: null,
+         created_at: '2026-10-29T09:15:00Z',
+         hold: 'awaiting_call',
+         hold_since: '2026-10-29T09:15:00Z'
+      }
+   },
+   // Funded this week.
+   {
+      ...blank,
+      user_id: 'u-fe',
+      username: 'fe.tan',
+      name: 'Fe Tan',
+      funded: { id: 'L-fe', amount: 20, created_at: '2026-12-15T05:50:00Z', funded_at: '2026-12-15T06:10:00Z' }
+   },
+   // Started a new one while a loan is still out.
+   {
+      ...blank,
+      user_id: 'u-gil',
+      username: 'gil.ramos',
+      name: 'Gil Ramos',
+      limit: 15,
+      papers: [paper('papers_history', 'One month of GCash or bank history', 'missing')],
+      draft: {
+         amount: 20,
+         repay: 22,
+         reason: null,
+         due_date: '2026-12-31',
+         stopped_at: 'terms',
+         started_at: '2026-12-14T08:52:00Z',
+         updated_at: '2026-12-14T08:52:00Z'
+      },
+      out: { id: 'L-gil0', amount: 15, repay: 16.5, due_date: '2026-12-27' }
+   },
+   // Removed by the guard.
+   {
+      ...blank,
+      user_id: 'u-hana',
+      username: 'hana.go',
+      name: 'Hana Go',
+      removed: { at: '2026-12-16T09:00:00Z', amount: '30', why: 'Nothing sent in 24 hours', via: 'internal' }
+   }
+];
