@@ -116,8 +116,8 @@ has decided on yet, up to 7 days after their grade. It covers the history, photo
 - **It never turns anyone down, approves anyone or messages them**, also for a listed name: the automatic turn-down above
   runs only right after a full grade. The team gets one reply under the card: gambling found (with the names), nothing
   found, or no money history on the photo.
-- The "couldn't read every screenshot" line goes only when the photos were really read. If the grade saw payments on them
-  and this read saw none, it does not count as read.
+- The "couldn't read every screenshot" line goes only when the photos were really read. A read that
+  saw not one line counts only when the grade said the paper is no history (a payslip, for example).
 - It waits while questions are out on Messenger, and leaves people alone whom the main AI is about to grade again.
 - Our AI being down uses up no try. Otherwise there are 6 tries, after 0, 1, 2, 4, 8 and 16 hours. Then the team is asked
   once to open the photos. The count is in `pre_screenings.gambling_tries` / `gambling_tried_at`; a new grade starts at 0.

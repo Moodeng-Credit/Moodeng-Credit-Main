@@ -200,10 +200,12 @@ Deno.test('the photo is a payslip: the post says there was no history to check',
    assertEquals(posts[0].includes('no gambling found'), false);
 });
 
-Deno.test('the grade saw payments on the photo and this read saw none: not a check, the line stays', async () => {
-   const db = dbWith(person(), { files: { 'tok/a.jpg': '' } });
-   const { out, posts } = await world(() => go(db.svc));
-   assertEquals([out.left, posts.length, gradeOf(db.row).flags?.[0], db.row.gambling_tries], [true, 0, UNREAD, 1]);
+Deno.test('not one line read on a history, or on a paper the grade could not name: not a check, the line stays', async () => {
+   for (const income of [{ read: { doc_type: 'gcash_history' } }, { read: { doc_type: 'other' } }, { read: { doc_type: null } }, null]) {
+      const db = dbWith(person({ grade: grade({ income }) }), { files: { 'tok/a.jpg': '' } });
+      const { out, posts } = await world(() => go(db.svc));
+      assertEquals([out.left, posts.length, gradeOf(db.row).flags?.[0], db.row.gambling_tries], [true, 0, UNREAD, 1]);
+   }
 });
 
 // ── when it does not work ──────────────────────────────────────────────────────────────────────────────────────

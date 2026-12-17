@@ -49,7 +49,7 @@ export type GamblingBits = {
    left_out_photos?: LeftOut | null;
    late_papers?: LatePapers | null;
    flags?: string[];
-   income?: { read?: { doc_type?: unknown; transactions?: unknown } | null } | null;
+   income?: { read?: { doc_type?: unknown } | null } | null;
 };
 
 /** A file nobody could read and nothing was found on. One with a password is another story (they were asked for a copy). */
@@ -93,12 +93,13 @@ export const gamblingRetryDue = (r: GamblingRetryRow, o: { asking: boolean; now:
    return !r.gambling_tried_at || o.now - Date.parse(r.gambling_tried_at) >= Math.max(GAP_MS, tries ? WAITS[tries] - SLACK_MS : 0);
 };
 
-const HISTORY = new Set(['gcash_history', 'maya_history', 'bank_statement']);
+/** What the grade can call a paper that is, or may be, a list of payments. */
+const MAYBE_HISTORY = new Set(['gcash_history', 'maya_history', 'bank_statement', 'other', 'unknown', '']);
 /**
  * The new read of the history over the one that failed, or null when it is no better: then the old one stays. What was
  * read from the PDFs is kept too: one that opened with a password they typed cannot be opened again. Pure.
  */
-export const betterHistory = (before: StatementGambling, now: StatementGambling | null, income?: { doc_type?: unknown; transactions?: unknown } | null): StatementGambling | null => {
+export const betterHistory = (before: StatementGambling, now: StatementGambling | null, income?: { doc_type?: unknown } | null): StatementGambling | null => {
    if (!now) return null;
    const checked = {
       ...now.checked,
@@ -108,8 +109,9 @@ export const betterHistory = (before: StatementGambling, now: StatementGambling 
    };
    if (now.count) return { ...now, checked };
    if (now.error) return null;
-   // The grade saw a list of payments on these photos and this read not one line: it saw nothing, so it is not a check.
-   if (!checked.lines && HISTORY.has(String(income?.doc_type)) && Number(income?.transactions) > 0) return null;
+   // Not one line copied. Right for a payslip; on a history, or when the grade could not say what the paper is, this read
+   // saw nothing and that is not a check.
+   if (!checked.lines && MAYBE_HISTORY.has(String(income?.doc_type ?? '').toLowerCase())) return null;
    return { ...now, checked };
 };
 
