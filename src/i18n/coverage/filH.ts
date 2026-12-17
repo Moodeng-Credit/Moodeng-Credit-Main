@@ -1,6 +1,15 @@
 // Filipino (simple Taglish) for the step-by-step Repay and exchange Cash out (Nov 2026), keyed by the
 // exact English text. Loaded on demand with the rest of this locale's coverage (see ./index.ts).
 export const filipinoCoverageH: Record<string, string> = {
+   // Repay guide inside Messenger on Android: open the app yourself (Dec 2026). NEEDS A NATIVE CHECK.
+   'Open the GCash app on your phone, then come back here.':
+      'Buksan ang GCash app sa phone mo, tapos bumalik dito.',
+   'Open the PDAX app on your phone, then come back here.':
+      'Buksan ang PDAX app sa phone mo, tapos bumalik dito.',
+   'Open the Binance app on your phone, then come back here.':
+      'Buksan ang Binance app sa phone mo, tapos bumalik dito.',
+   'Open the Coins.ph app on your phone, then come back here.':
+      'Buksan ang Coins.ph app sa phone mo, tapos bumalik dito.',
    // Auto-pay wait + slower-exchange note (Dec 2026). NEEDS A NATIVE CHECK.
    'Auto-pay is paying it…': 'Binabayaran na ito ng auto-pay…',
    'About 1 minute. No need to tap.': 'Mga 1 minuto. Hindi mo na kailangang mag-tap.',

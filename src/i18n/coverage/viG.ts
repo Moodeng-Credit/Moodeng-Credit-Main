@@ -1,6 +1,15 @@
 // Vietnamese translations for on-screen English found by the full-code scan (round two), keyed by
 // the exact English text. Loaded on demand with the rest of this locale's coverage (see ./index.ts).
 export const vietnameseCoverageG: Record<string, string> = {
+   // Repay guide inside Messenger on Android: open the app yourself (Dec 2026). NEEDS A NATIVE CHECK.
+   'Open the GCash app on your phone, then come back here.':
+      'Mở ứng dụng GCash trên điện thoại, rồi quay lại đây.',
+   'Open the PDAX app on your phone, then come back here.':
+      'Mở ứng dụng PDAX trên điện thoại, rồi quay lại đây.',
+   'Open the Binance app on your phone, then come back here.':
+      'Mở ứng dụng Binance trên điện thoại, rồi quay lại đây.',
+   'Open the Coins.ph app on your phone, then come back here.':
+      'Mở ứng dụng Coins.ph trên điện thoại, rồi quay lại đây.',
    // src/views/account/AvatarUploadModal.tsx
    'or drag and drop': 'hoặc kéo và thả',
    'Purple avatar background': 'Nền ảnh đại diện màu tím',

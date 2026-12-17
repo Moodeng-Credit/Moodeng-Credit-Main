@@ -1,6 +1,15 @@
 // Thai translations for on-screen English found by the full-code scan (round two), keyed by
 // the exact English text. Loaded on demand with the rest of this locale's coverage (see ./index.ts).
 export const thaiCoverageG: Record<string, string> = {
+   // Repay guide inside Messenger on Android: open the app yourself (Dec 2026). NEEDS A NATIVE CHECK.
+   'Open the GCash app on your phone, then come back here.':
+      'เปิดแอป GCash ในโทรศัพท์ของคุณ แล้วกลับมาที่นี่',
+   'Open the PDAX app on your phone, then come back here.':
+      'เปิดแอป PDAX ในโทรศัพท์ของคุณ แล้วกลับมาที่นี่',
+   'Open the Binance app on your phone, then come back here.':
+      'เปิดแอป Binance ในโทรศัพท์ของคุณ แล้วกลับมาที่นี่',
+   'Open the Coins.ph app on your phone, then come back here.':
+      'เปิดแอป Coins.ph ในโทรศัพท์ของคุณ แล้วกลับมาที่นี่',
    // src/views/account/AvatarUploadModal.tsx
    'Please select an image file (PNG, JPG, or WEBP).': 'โปรดเลือกไฟล์รูปภาพ (PNG, JPG หรือ WEBP)',
    'Image must be under 5 MB.': 'รูปภาพต้องมีขนาดไม่เกิน 5 MB',

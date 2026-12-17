@@ -267,6 +267,16 @@ export function isNamedInAppBrowser(info: InAppBrowserInfo): boolean {
 }
 
 /**
+ * True when tapping a link like `gcash://` would wreck the page. Android in-app browsers (Messenger,
+ * Facebook, any "; wv" WebView) don't pass other apps' links on: they swap our page for "Web page not
+ * available, ERR_UNKNOWN_URL_SCHEME" (a borrower on the repay guide, 2026-12-17). There, tell people to
+ * open the app themselves. iPhone in-app browsers and normal browsers keep the link.
+ */
+export function appLinksBreakPage(info: InAppBrowserInfo): boolean {
+   return info.isInApp && info.os === 'android';
+}
+
+/**
  * The exact rule for swapping the /repay form for the in-app escape hatch: a Base-Account
  * borrower inside a named social in-app browser (Facebook, Instagram, Messenger, …), and not in
  * preview/demo. Pure and unit-tested so the gate can't silently drift. Embedded (Openfort) wallets

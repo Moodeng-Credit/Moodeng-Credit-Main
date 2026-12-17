@@ -70,7 +70,7 @@ import * as stagingLeveling from '@/lib/creditLevelingStaging';
 import { ensureAllowedChain } from '@/lib/ensureAllowedChain';
 import { useLadderLive } from '@/lib/ladderGate';
 import { capUsableLimit } from '@/lib/pace';
-import { detectInAppBrowser, shouldBlockRepayForInAppBrowser } from '@/lib/inAppBrowser';
+import { appLinksBreakPage, detectInAppBrowser, shouldBlockRepayForInAppBrowser } from '@/lib/inAppBrowser';
 import { isUserVerified } from '@/lib/isUserVerified';
 import { getDueDayEnd, getLoanTimezone, getRewardFromAt, isPastDueDay } from '@/lib/loanDeadline';
 import { saveRepaySource, useRepaySourceCardOn } from '@/lib/repaySource';
@@ -221,6 +221,15 @@ const fundSources = [
    { id: 'indodax', label: 'Indodax', action: 'Open Indodax', href: 'https://indodax.com', deepLink: null },
    { id: 'pintu', label: 'Pintu', action: 'Open Pintu', href: 'https://pintu.co.id', deepLink: null }
 ] as const;
+
+// What to say where the app link can't be used (appLinksBreakPage). Whole sentences, so each one has its own
+// translation. GCrypto lives inside GCash, so the app to open is GCash.
+const OPEN_APP_YOURSELF: Partial<Record<FundSourceId, string>> = {
+   gcrypto: 'Open the GCash app on your phone, then come back here.',
+   pdax: 'Open the PDAX app on your phone, then come back here.',
+   binance: 'Open the Binance app on your phone, then come back here.',
+   coinsph: 'Open the Coins.ph app on your phone, then come back here.'
+};
 
 type FundSourceId = (typeof fundSources)[number]['id'];
 type FundSource = (typeof fundSources)[number];
@@ -808,6 +817,8 @@ export default function Repay() {
    const [justFunded, setJustFunded] = useState<number | null>(null);
    const effectiveJustFunded = previewArriving ? 121 : justFunded;
    const activeSource = fundSources.find((source) => source.id === fundSource) ?? fundSources[0];
+   // Inside Messenger / Facebook on Android the app link replaces our page with an error, so say it instead.
+   const openAppNote = activeSource.deepLink && appLinksBreakPage(inApp) ? (OPEN_APP_YOURSELF[activeSource.id] ?? null) : null;
 
    // Fee tag next to each source's name: the rounded fee for sources we have figures for, otherwise
    // the generic "Small fee".
@@ -2191,25 +2202,31 @@ export default function Repay() {
          })()}
 
          {/* CTA button */}
-         <button
-            type="button"
-            onClick={() => {
-               if (!activeSource.deepLink) {
-                  window.open(activeSource.href, '_blank', 'noopener,noreferrer');
-                  return;
-               }
-               // Try app scheme; if app not installed the location change is a no-op,
-               // so fall back to the web URL after 1.5 s.
-               window.location.href = activeSource.deepLink;
-               setTimeout(() => {
-                  window.open(activeSource.href, '_blank', 'noopener,noreferrer');
-               }, 1500);
-            }}
-            className="inline-flex min-h-[52px] w-full items-center justify-center gap-1.5 rounded-[18px] bg-[linear-gradient(180deg,#ffe27a_0%,#ffbe1a_100%)] text-[17px] font-extrabold text-[#4a2a00] shadow-[0_4px_0_#d99a00] active:translate-y-[2px] active:shadow-[0_2px_0_#d99a00]"
-         >
-            {activeSource.action}
-            <ExternalLink className="h-4 w-4" aria-hidden="true" />
-         </button>
+         {openAppNote ? (
+            <p className="rounded-xl bg-[#f3effe] px-3.5 py-3 text-center text-[15px] font-bold leading-snug text-[#1a1240] dark:bg-[#1e1535] dark:text-white">
+               {openAppNote}
+            </p>
+         ) : (
+            <button
+               type="button"
+               onClick={() => {
+                  if (!activeSource.deepLink) {
+                     window.open(activeSource.href, '_blank', 'noopener,noreferrer');
+                     return;
+                  }
+                  // Try app scheme; if app not installed the location change is a no-op,
+                  // so fall back to the web URL after 1.5 s.
+                  window.location.href = activeSource.deepLink;
+                  setTimeout(() => {
+                     window.open(activeSource.href, '_blank', 'noopener,noreferrer');
+                  }, 1500);
+               }}
+               className="inline-flex min-h-[52px] w-full items-center justify-center gap-1.5 rounded-[18px] bg-[linear-gradient(180deg,#ffe27a_0%,#ffbe1a_100%)] text-[17px] font-extrabold text-[#4a2a00] shadow-[0_4px_0_#d99a00] active:translate-y-[2px] active:shadow-[0_2px_0_#d99a00]"
+            >
+               {activeSource.action}
+               <ExternalLink className="h-4 w-4" aria-hidden="true" />
+            </button>
+         )}
 
          {/* Fee attribution — only for paid sources */}
          {(() => {
@@ -3543,6 +3560,7 @@ export default function Repay() {
                         buyTip={buyTip}
                         money={inIndonesia ? 'rupiah' : activeSource.id === 'binance' ? 'your money' : 'pesos'}
                         openApp={openSourceApp}
+                        openAppNote={openAppNote}
                         addressCard={addressCard ? <BaseAddressReveal>{addressCard}</BaseAddressReveal> : addressCard}
                         finalStep={arrivalCheck}
                         memoryKey={repayGuideMemoryKey(selectedLoan.id, activeSource.id)}
