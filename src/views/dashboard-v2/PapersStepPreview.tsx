@@ -5,7 +5,7 @@ import PapersStep from '@/views/dashboard/components/PapersStep';
 
 /**
  * Dev only: the loan form's papers step (papers_rule) in each state, no account and no calls.
- * ?state=missing|reading|fix|done|pay|cash|medical|deel|ask|photo, &lang=fil for Filipino. Made-up papers, no real person.
+ * ?state=missing|reading|fix|done|pay|account|cash|medical|deel|ask|photo, &lang=fil for Filipino. Made-up papers, no real person.
  */
 const HISTORY = {
    id: 'papers_history',
@@ -109,6 +109,15 @@ const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
          { ...HISTORY, state: 'done' },
          { ...PAYSLIPS, state: 'done' },
          { ...PAY_LANDS, state: 'missing', cash: 'offer' }
+      ]
+   },
+   account: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'done' },
+         { ...PAYSLIPS, state: 'done' },
+         { ...PAY_LANDS, hint: 'The history of your BPI, from 1 Dec to today', from: '2026-12-01', state: 'missing', cash: 'offer' }
       ]
    },
    cash: {

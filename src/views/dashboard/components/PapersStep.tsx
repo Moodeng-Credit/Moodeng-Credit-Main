@@ -3,6 +3,7 @@ import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'reac
 import { Check, Clock3, Loader2, Upload } from 'lucide-react';
 import posthog from 'posthog-js';
 
+import PayAccountChange from '@/components/aboutYou/PayAccountChange';
 import { PaperQuestionBox } from '@/components/PaperQuestionBox';
 import { SendInBrowser } from '@/components/SendInBrowser';
 
@@ -30,7 +31,8 @@ import {
    papersStillReading,
    paperTakesNote,
    paperTakesPlatformPay,
-   paperText
+   paperText,
+   payAccountAsked
 } from '@/lib/papersStep';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
@@ -86,6 +88,8 @@ export default function PapersStep({
    const copy = PAPERS_COPY[language] ?? PAPERS_COPY.en;
    const [papers, setPapers] = useState<Extract<MyPapers, { on: true }>>(initial);
    const [busy, setBusy] = useState<Partial<Record<PaperId, boolean>>>({});
+   /** Another pay account is being saved: the list may change, so the request waits. */
+   const [hold, setHold] = useState(false);
    const [notes, setNotes] = useState<Partial<Record<PaperId, RowNote>>>({});
    const [passwords, setPasswords] = useState<Partial<Record<PaperId, string>>>({});
    const written = usePaperNotes(preview, (id, removed) => track('papers_step_note', { paper: id, removed }));
@@ -225,7 +229,7 @@ export default function PapersStep({
       return true;
    };
 
-   const canSend = papersCanSend(papers) && !Object.values(busy).some(Boolean);
+   const canSend = papersCanSend(papers) && !hold && !Object.values(busy).some(Boolean);
 
    return (
       <div
@@ -248,6 +252,10 @@ export default function PapersStep({
                   onPick={(event) => void pick(paper, event)}
                   onAway={() => setAway(true)}
                   onPaidCash={() => void paidCash(paper)}
+                  // Another account was saved and looked at: ask the server what it still needs.
+                  onAccountChanged={refresh}
+                  onHold={(on) => setHold(on)}
+                  preview={preview}
                   onAnswer={(questionId, said) => answer(paper, questionId, said)}
                   words={written.words[paper.id] ?? NO_NOTE}
                   canNote={written.ready}
@@ -304,6 +312,9 @@ function PaperRow({
    onPick,
    onAway,
    onPaidCash,
+   onAccountChanged,
+   onHold,
+   preview,
    onAnswer,
    words,
    canNote,
@@ -322,6 +333,9 @@ function PaperRow({
    onPick: (event: ChangeEvent<HTMLInputElement>) => void;
    onAway: () => void;
    onPaidCash: () => void;
+   onAccountChanged: () => Promise<void>;
+   onHold: (on: boolean) => void;
+   preview: boolean;
    onAnswer: (questionId: string, answer: string | File) => Promise<boolean>;
    words: NoteState;
    /** The saved notes are in, so the box can be offered. */
@@ -342,6 +356,7 @@ function PaperRow({
    const canUpload = !done && !reading && (paper.state !== 'waiting_team' || heldBack);
    // "Can you add …?" about a paper that is already ticked or with the team: the row has no upload button then.
    const asksFiles = !canUpload && !reading && paper.ask?.open[0]?.kind === 'file';
+   const account = payAccountAsked(paper);
    const picker = usePickerWatch();
    const input = useRef<HTMLInputElement>(null);
    const camera = useRef<HTMLInputElement>(null);
@@ -448,6 +463,17 @@ function PaperRow({
                   <PickerHelp onCamera={() => camera.current?.click()} place="loan_papers_card" />
                )}
             </>
+         ) : null}
+         {canUpload && account ? (
+            <PayAccountChange
+               account={account}
+               key={account}
+               lang={language}
+               onBusy={onHold}
+               onChanged={onAccountChanged}
+               place="loan_papers"
+               preview={preview}
+            />
          ) : null}
          {canUpload && paperOffersCash(paper) ? (
             <button

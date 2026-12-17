@@ -4,6 +4,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.t
 
 import { fakeSvc } from './fakeSvc.test-helper.ts';
 import { refreshPayLanding } from './payLanding.ts';
+import { fromOwnNumber } from './ownName.ts';
 import { paydaysBack, payRouteCheck, payRouteReply, senderMatches, underOwnName } from './payRoute.ts';
 import { loadPayRouteLines, type PayRoute, payRouteFrom, payRouteLine, payRouteSaid } from './payRouteLine.ts';
 
@@ -195,6 +196,27 @@ Deno.test('the right amount on the right day, but sent by themselves: never a gr
    const payroll = of(card, tx('2026-11-05', 8150, 'PAYROLL Andres Demo Santos Reyes'), tx('2026-11-20', 8150, 'PAYROLL Andres Demo Santos Reyes'));
    assertEquals([payroll.status, payroll.sender_ok, payroll.monthly], ['matched', null, 16300]);
    assertEquals(of(card, tx('2026-11-20', 8150, 'PAYROLL Boy Cruz')).sender_ok, false);
+});
+
+Deno.test('money from their own other number is their own money: never a green tick, whatever the amount', () => {
+   const card = said({ when: 'twice', days: [1, 16], amount: 25000, from: 'Sample Outsourcing' });
+   const of = (numbers: string[], ...rows: Any[]) => payRouteCheck(card, [hist(rows, { period_start: '2026-11-17', period_end: '2026-12-16' })], '2026-12-17', null, null, numbers);
+   const move = tx('2026-12-16', 21870, 'Transfer from 09170000001 to 09180000002');
+   const c = of(['+63 917 000 0001'], move);
+   assertEquals([c.status, c.monthly], ['mismatch', null]);
+   assertEquals(c.detail, 'Not as they said: ₱21,870 came in from their own number on 16 Dec: ask which account it came from.');
+   // Somebody else's number, the number it went TO, or no number on file: as before.
+   for (const n of [['09990000009'], ['09180000002'], []]) assertEquals(of(n, move).status, 'matched', String(n));
+   const sent = (line: string, n: string | null = '639170000001') => fromOwnNumber(line, [n]);
+   for (const line of ['Transfer from 09170000001 to 09180000002', 'Received from +63 917 000 0001', 'from 0917-000-0001']) assertEquals(sent(line), true, line);
+   for (const line of ['Transfer from 09180000002 to 09170000001', 'Transfer from 0917***0001', 'Ref 09170000001', 'PAYROLL from 09170000001', 'Transfer from 091700000012']) assertEquals(sent(line), false, line);
+   assertEquals(sent('Transfer from 09170000001', null), false);
+});
+
+Deno.test('an account they changed: the team reads both', () => {
+   const saved = payRouteFrom({ ...said(), was: 'BPI' })!;
+   assertEquals(payRouteSaid(saved), '₱18,000 on the 30th, from Sample Trading Corp, into GCash (first said BPI)');
+   assertEquals(payRouteFrom(said()), said());
 });
 
 const rowsFor = (over: Any = {}) => ({

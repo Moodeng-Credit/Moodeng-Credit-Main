@@ -3,7 +3,9 @@ import { type ChangeEvent, type ReactNode, useEffect, useRef, useState } from 'r
 import { Loader2, Upload } from 'lucide-react';
 import posthog from 'posthog-js';
 
-import { chip, ChoiceChips, Label, Peso } from '@/components/aboutYou/moneyParts';
+import { chip, ChoiceChips, Label, NameBox, Peso } from '@/components/aboutYou/moneyParts';
+import PayAccountChange from '@/components/aboutYou/PayAccountChange';
+import { NO_PLACE, type PayPlace, PayPlacePicker, placeAccount, placeBad, placeReady } from '@/components/aboutYou/PayPlacePicker';
 
 import { ACCEPT } from '@/app/documents/incomeDocUpload';
 import { useLocalization } from '@/i18n/LocalizationProvider';
@@ -14,9 +16,7 @@ import {
    accountName,
    amountFromMonth,
    daysWanted,
-   isAccountName,
    isPayerName,
-   PAY_BANKS,
    PAY_WHEN,
    PAY_WHERE,
    PAY_WHO,
@@ -26,7 +26,6 @@ import {
    type PayRouteState,
    payRouteState,
    type PayWhen,
-   type PayWhere,
    type PayWho,
    savePayRoute,
    tapPayday,
@@ -40,13 +39,6 @@ const COPY = {
    en: {
       title: 'How do you get paid?',
       steps: ['Where it arrives', 'Day and amount', 'Who sends it'],
-      where: 'Where does your pay arrive?',
-      whereHint: 'The first place it lands.',
-      places: { gcash: 'GCash', maya: 'Maya', bank: 'Bank', cash: 'Cash' },
-      bank: 'Which bank?',
-      otherBank: 'Another one',
-      bankName: 'Name of the bank or app',
-      bankBad: 'Type its real name.',
       when: 'How often?',
       often: { once: 'Once a month', twice: 'Twice a month', weekly: 'Every week', changes: 'It changes' },
       day: 'What day?',
@@ -85,13 +77,6 @@ const COPY = {
    fil: {
       title: 'Paano ka sinasahuran?',
       steps: ['Saan pumapasok', 'Araw at halaga', 'Sino ang nagpapadala'],
-      where: 'Saan pumapasok ang sahod mo?',
-      whereHint: 'Kung saan ito unang dumarating.',
-      places: { gcash: 'GCash', maya: 'Maya', bank: 'Bangko', cash: 'Cash' },
-      bank: 'Anong bangko?',
-      otherBank: 'Iba pa',
-      bankName: 'Pangalan ng bangko o app',
-      bankBad: 'I-type ang totoong pangalan nito.',
       when: 'Gaano kadalas?',
       often: { once: 'Isang beses sa buwan', twice: 'Dalawang beses sa buwan', weekly: 'Linggo-linggo', changes: 'Paiba-iba' },
       day: 'Anong araw?',
@@ -155,51 +140,7 @@ export function usePayRouteCard(enabled: boolean): { show: boolean | null; done:
 }
 
 const DAYS = Array.from({ length: 30 }, (_, i) => i + 1);
-const OTHER = 'other';
 const peso = (n: number) => `₱${n.toLocaleString('en-US')}`;
-
-/** A typed name: plain text, 16px so a phone does not zoom in. */
-function NameBox({
-   label,
-   hint,
-   value,
-   onChange,
-   bad,
-   testId,
-   maxLength
-}: {
-   label: string;
-   hint?: string;
-   value: string;
-   onChange: (v: string) => void;
-   bad?: string | null;
-   testId: string;
-   maxLength: number;
-}) {
-   return (
-      <label className="flex flex-col gap-2" data-testid={testId}>
-         <Label hint={hint} text={label} />
-         <input
-            aria-invalid={Boolean(bad)}
-            autoCapitalize="words"
-            autoComplete="off"
-            className={`min-h-[52px] w-full rounded-[14px] border-2 bg-white px-4 text-[18px] font-bold text-[#3b2f4a] outline-none focus:border-[#7661f9] dark:bg-[#1b1526] dark:text-[#f5f0ff] ${
-               bad ? 'border-[#c2410c]' : 'border-[#e2dcee] dark:border-[#3a2d4f]'
-            }`}
-            enterKeyHint="done"
-            maxLength={maxLength}
-            onChange={(e) => onChange(e.target.value)}
-            onFocus={(event) => {
-               const el = event.currentTarget;
-               setTimeout(() => el.scrollIntoView?.({ block: 'center', behavior: 'smooth' }), 300);
-            }}
-            type="text"
-            value={value}
-         />
-         {bad ? <span className="text-[13px] font-semibold text-[#c2410c]" role="alert">{bad}</span> : null}
-      </label>
-   );
-}
 
 /**
  * "How do you get paid?" — three short screens over the loan request form, once per person: where the pay arrives;
@@ -217,12 +158,12 @@ export default function PayRouteStep({
    preview?: { state: PayRouteState; from: string | null; lang: 'en' | 'fil' };
 }) {
    const { locale } = useLocalization();
-   const copy: Copy = (preview?.lang ?? locale) === 'fil' ? COPY.fil : COPY.en;
+   const lang = (preview?.lang ?? locale) === 'fil' ? 'fil' : 'en';
+   const copy: Copy = COPY[lang];
    const [step, setStep] = useState(0);
    const [known, setKnown] = useState<PayRouteState | null>(preview?.state ?? null);
-   const [where, setWhere] = useState<PayWhere | null>(null);
-   const [bank, setBank] = useState<string | null>(null);
-   const [bankText, setBankText] = useState('');
+   const [place, setPlace] = useState<PayPlace>(NO_PLACE);
+   const where = place.where;
    const [when, setWhen] = useState<PayWhen | null>(null);
    const [days, setDays] = useState<number[]>([]);
    /** null = not touched: what they said lands in a month is filled in. */
@@ -257,11 +198,11 @@ export default function PayRouteStep({
    const want = daysWanted(when);
    const amountText = typed ?? amountFromMonth(known?.net ?? null, when);
    const amount = amountText === '' ? 0 : Math.min(Number(amountText), MAX_PESOS);
-   const account = where === 'bank' ? (bank === OTHER ? bankText.trim() : bank) : null;
-   const bankBad = where === 'bank' && bank === OTHER && !isAccountName(bankText);
+   const account = placeAccount(place);
+   const bankBad = placeBad(place);
    const nameBad = who != null && who !== 'customers' && !isPayerName(from);
    const ready = [
-      where != null && (where !== 'bank' || (bank != null && (bank !== OTHER || bankText.trim().length > 0))),
+      placeReady(place),
       when != null && days.length === want && amount > 0,
       who != null && (who === 'customers' || from.trim().length > 0)
    ][step];
@@ -389,6 +330,13 @@ export default function PayRouteStep({
                   type="file"
                />
             </label>
+            <PayAccountChange
+               account={ask.account}
+               lang={lang}
+               onChanged={(account, from) => (from ? setAsk({ from, account }) : onDone())}
+               place="card"
+               preview={Boolean(preview)}
+            />
             <button
                // Never off: a send that hangs on a weak line must not keep them here. It goes on in the background.
                className="min-h-[44px] text-center text-[14px] font-bold text-[#7b6b8c] dark:text-[#b9abcc]"
@@ -443,38 +391,16 @@ export default function PayRouteStep({
          <ConnectHero image={CONNECT_HIPPOS.cashout} subtitle={`${step + 1}/3 · ${copy.steps[step]}`} title={copy.title} />
 
          {step === 0 ? (
-            <>
-               <ChoiceChips
-                  hint={copy.whereHint}
-                  label={copy.where}
-                  onPick={(w) => {
-                     setWhere(w);
-                     setTried(false);
-                  }}
-                  options={PAY_WHERE.map((id) => ({ id, text: copy.places[id] }))}
-                  testId="pay-route-where"
-                  value={where}
-               />
-               {where === 'bank' ? (
-                  <ChoiceChips
-                     label={copy.bank}
-                     onPick={setBank}
-                     options={[...PAY_BANKS.map((b) => ({ id: b as string, text: b })), { id: OTHER, text: copy.otherBank }]}
-                     testId="pay-route-bank"
-                     value={bank}
-                  />
-               ) : null}
-               {where === 'bank' && bank === OTHER ? (
-                  <NameBox
-                     bad={tried && bankBad ? copy.bankBad : null}
-                     label={copy.bankName}
-                     maxLength={40}
-                     onChange={setBankText}
-                     testId="pay-route-bank-name"
-                     value={bankText}
-                  />
-               ) : null}
-            </>
+            <PayPlacePicker
+               lang={lang}
+               onChange={(next) => {
+                  setPlace(next);
+                  setTried(false);
+               }}
+               options={PAY_WHERE}
+               tried={tried}
+               value={place}
+            />
          ) : null}
 
          {step === 1 ? (
