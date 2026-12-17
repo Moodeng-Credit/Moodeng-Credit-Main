@@ -53,6 +53,13 @@ describe('Moo affiliate stages', () => {
       expect(data.paused).toBe(false);
    });
 
+   it('reads a closed dashboard (team turned it off) with nothing in it', () => {
+      const data = parseAffiliateDashboard({ codes: [], referrals: [], claims: [], closed: true });
+      expect(data.closed).toBe(true);
+      expect(data.referrals).toEqual([]);
+      expect(parseAffiliateDashboard({ codes: [] }).closed).toBe(false);
+   });
+
    it('has a personal sample whose totals add up', () => {
       const t = affiliateTotals(AFFILIATE_PERSONAL_SAMPLE.referrals);
       expect(t.owed).toBe(2);
