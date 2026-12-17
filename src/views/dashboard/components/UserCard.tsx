@@ -671,6 +671,9 @@ export default function UserCard(loan: UserCardProps) {
       .join(' ');
 
    const canEditOwnRequest = Boolean(canDeleteOwnRequest && onEditOwnRequest && canEditLoanRequest(loanData));
+   // The Share notch (team only) pushes Edit/Delete left, so the title has to make more room.
+   const showShare = isFundingAdmin && !isPreviewRequest;
+   const titleRoom = canEditOwnRequest ? (showShare ? 'pr-[112px]' : 'pr-20') : canDeleteOwnRequest ? (showShare ? 'pr-[72px]' : 'pr-10') : '';
    const handleEditOwnRequest = (e: MouseEvent<HTMLButtonElement>) => {
       e.preventDefault();
       e.stopPropagation();
@@ -778,7 +781,6 @@ export default function UserCard(loan: UserCardProps) {
                 open the link) as a corner notch, plus Edit + Delete on your own open request. The notch
                 follows the card's rounded corner; delete shifts left when the notch is present. */}
             {(() => {
-               const showShare = isFundingAdmin && !isPreviewRequest;
                if (!canDeleteOwnRequest && !showShare) return null;
                return (
                   <>
@@ -820,14 +822,15 @@ export default function UserCard(loan: UserCardProps) {
                   </>
                );
             })()}
-            {/* Top: Loan Info + Amount Card */}
+            {/* Top: Loan Info + Amount Card. On your own request the Edit/Delete buttons sit beside the title, so
+                only the title makes room for them and the amounts go underneath, full width. */}
             <div
-               className={`flex gap-4 items-center ${canEditOwnRequest ? 'pr-20' : canDeleteOwnRequest ? 'pr-10' : ''} ${isLenderCard && showDetails ? 'cursor-pointer' : ''}`}
+               className={`flex gap-4 ${canDeleteOwnRequest ? 'flex-col' : 'items-center'} ${isLenderCard && showDetails ? 'cursor-pointer' : ''}`}
                onClick={isLenderCard && showDetails ? () => setShowDetails(false) : undefined}
             >
                {/* Left: Loan Details */}
                <div className="flex-1 flex flex-col gap-2 min-w-0">
-                  <p className="text-md-h5 font-semibold text-md-heading">{loanReason}</p>
+                  <p className={`break-words text-md-h5 font-semibold text-md-heading ${titleRoom}`}>{loanReason}</p>
                   <div className="flex items-center gap-2 flex-wrap">
                      <p className="text-md-b3 text-md-neutral-700">
                         <span>by </span>
@@ -846,12 +849,14 @@ export default function UserCard(loan: UserCardProps) {
                      <GoodStandingBadge isVerified={borrowerIsVerified === true} />
                      {isIndoLoan ? <IndonesiaBadge /> : null}
                   </div>
-                  {/* Network Badge */}
-                  <img src="/icons/base-account.svg" alt="Base" className="w-6 h-6 rounded-[3.4px]" />
-                  {/* Due Date */}
-                  <div className="flex items-center gap-1 text-md-b2 font-semibold">
-                     <span className="text-[#585858]">{loanData.repaymentSchedule ? 'Last payment' : 'Due On'}</span>
-                     <span className="text-md-red-600">{dueFormatted}</span>
+                  <div className={`flex gap-2 ${canDeleteOwnRequest ? 'items-center' : 'flex-col'}`}>
+                     {/* Network Badge */}
+                     <img src="/icons/base-account.svg" alt="Base" className="w-6 h-6 rounded-[3.4px]" />
+                     {/* Due Date */}
+                     <div className="flex items-center gap-1 text-md-b2 font-semibold">
+                        <span className="text-[#585858]">{loanData.repaymentSchedule ? 'Last payment' : 'Due On'}</span>
+                        <span className="text-md-red-600">{dueFormatted}</span>
+                     </div>
                   </div>
                   {loanData.repaymentSchedule ? (
                      <p className="text-md-b3 font-medium text-[#585858]">
@@ -860,8 +865,10 @@ export default function UserCard(loan: UserCardProps) {
                   ) : null}
                </div>
 
-               {/* Right: Amount Card */}
-               <div className="shrink-0 w-[134px] bg-white border border-[#f0f0f0] rounded-[12px] p-3 flex flex-col gap-5 self-stretch justify-center">
+               {/* Right (underneath on your own request): Amount Card */}
+               <div
+                  className={`shrink-0 bg-white border border-[#f0f0f0] rounded-[12px] p-3 ${canDeleteOwnRequest ? 'grid grid-cols-2 items-end gap-3' : 'flex w-[134px] flex-col gap-5 self-stretch justify-center'}`}
+               >
                   <div className="flex flex-col gap-1">
                      <p className="text-md-b3 font-medium text-[#585858]">Borrowing USDC</p>
                      <p className="text-[20px] leading-[1.2] tracking-[-0.04em] font-semibold text-md-heading">
