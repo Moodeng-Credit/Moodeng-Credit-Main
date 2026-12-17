@@ -671,6 +671,9 @@ export default function UserCard(loan: UserCardProps) {
       .join(' ');
 
    const canEditOwnRequest = Boolean(canDeleteOwnRequest && onEditOwnRequest && canEditLoanRequest(loanData));
+   // The Share notch (team only) pushes Edit/Delete left, so the title has to make more room.
+   const showShare = isFundingAdmin && !isPreviewRequest;
+   const titleRoom = canEditOwnRequest ? (showShare ? 'pr-[112px]' : 'pr-20') : canDeleteOwnRequest ? (showShare ? 'pr-[72px]' : 'pr-10') : '';
    const handleEditOwnRequest = (e: MouseEvent<HTMLButtonElement>) => {
       e.preventDefault();
       e.stopPropagation();
@@ -778,7 +781,6 @@ export default function UserCard(loan: UserCardProps) {
                 open the link) as a corner notch, plus Edit + Delete on your own open request. The notch
                 follows the card's rounded corner; delete shifts left when the notch is present. */}
             {(() => {
-               const showShare = isFundingAdmin && !isPreviewRequest;
                if (!canDeleteOwnRequest && !showShare) return null;
                return (
                   <>
@@ -828,11 +830,7 @@ export default function UserCard(loan: UserCardProps) {
             >
                {/* Left: Loan Details */}
                <div className="flex-1 flex flex-col gap-2 min-w-0">
-                  <p
-                     className={`break-words text-md-h5 font-semibold text-md-heading ${canEditOwnRequest ? 'pr-20' : canDeleteOwnRequest ? 'pr-10' : ''}`}
-                  >
-                     {loanReason}
-                  </p>
+                  <p className={`break-words text-md-h5 font-semibold text-md-heading ${titleRoom}`}>{loanReason}</p>
                   <div className="flex items-center gap-2 flex-wrap">
                      <p className="text-md-b3 text-md-neutral-700">
                         <span>by </span>
