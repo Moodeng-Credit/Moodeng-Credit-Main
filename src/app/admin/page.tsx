@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { useSelector } from 'react-redux';
@@ -20,7 +20,6 @@ import RejectedSection from '@/app/admin/RejectedSection';
 import WaitingToBookSection from '@/app/admin/WaitingToBookSection';
 import IdPayoutWalletPanel from '@/app/admin/IdPayoutWalletPanel';
 import IndonesiaContactCard from '@/app/admin/IndonesiaContactCard';
-import SocialHandlesLine from '@/app/admin/SocialHandlesLine';
 import WaltPayoutCard from '@/app/admin/WaltPayoutCard';
 import IndonesiaBadge from '@/components/IndonesiaBadge';
 import FilloutSection from '@/app/admin/FilloutSection';
@@ -33,6 +32,9 @@ import { useAiReads } from '@/app/admin/usersDirectory/useAiReads';
 import { useListAges } from '@/app/admin/usersDirectory/useListAges';
 import { TAB_HINTS } from '@/app/admin/adminSearchHints';
 import { deriveBorrowerStatus } from '@/app/admin/adminStatus';
+import LoanRequestDetail from '@/app/admin/LoanRequestDetail';
+import { holdWords } from '@/app/admin/loanRequestHold';
+import { BUTTON, Pill } from '@/app/admin/user/pageParts';
 import AdminStatusBadge from '@/app/admin/AdminStatusBadge';
 import type { AdminSearchResult } from '@/app/admin/adminSearchModel';
 import { needsYouChips } from '@/app/admin/directoryLayout';
@@ -66,6 +68,7 @@ import {
    upsertAccountRestrictionByUserId,
    upsertLoanRequestReview
 } from './adminSupabase';
+import BorrowerNameLink from '@/app/admin/BorrowerNameLink';
 import BorrowerContactsSection from './BorrowerContactsSection';
 import BorrowerCostSection from './BorrowerCostSection';
 import CreditLineSection from './CreditLineSection';
@@ -129,10 +132,6 @@ function formatDateTime(value: string | null | undefined) {
    const date = new Date(value);
    if (Number.isNaN(date.getTime())) return 'Never checked';
    return date.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-}
-
-function requestStatus(request: AdminLoanRequest) {
-   return request.review?.status ?? 'visible';
 }
 
 function recoveryPathLabel(path: RecoveryPath | null | undefined) {
@@ -270,6 +269,14 @@ function AdminPanel() {
    const usersByTrustPoints = [...borrowerTrustRows].sort(
       (first, second) => Number(formatPointsMajor(second.trustPointsTotal)) - Number(formatPointsMajor(first.trustPointsTotal))
    );
+
+   // Narrow screens put the detail under the list, out of sight: bring it up, or the tap looks like it did nothing.
+   const requestDetailRef = useRef<HTMLDivElement | null>(null);
+   function showRequest(id: string) {
+      setSelectedRequestId(id);
+      if (window.matchMedia('(min-width: 1280px)').matches) return;
+      requestAnimationFrame(() => requestDetailRef.current?.scrollIntoView({ block: 'start' }));
+   }
 
    async function refresh(searchValue = search, options: { showLoading?: boolean } = {}) {
       if (options.showLoading) setAdminDataLoading(true);
@@ -1029,112 +1036,82 @@ function AdminPanel() {
                <div>
                   <h2 className="break-words text-2xl font-black sm:text-3xl">Loan request review</h2>
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                     Live open requests from the request board. Review actions write to admin review records.
+                     Tap a request to see everything we know about it. Tap the name to open their page.
                   </p>
                </div>
                {!loanRequests.length ? <EmptyPanel message="No open loan requests found." /> : null}
                {loanRequests.length ? (
-                  <div className="grid gap-5 xl:grid-cols-[1fr_420px]">
-                     <div className="overflow-hidden rounded-3xl border border-[#2a1453] bg-[#1c0a3a] ">
+                  <div className="grid items-start gap-5 xl:grid-cols-[22rem_minmax(0,1fr)]">
+                     <ul className="overflow-hidden rounded-2xl border border-[#2a1453] bg-[#1c0a3a]">
                         {loanRequests.map((request) => (
-                           <button
+                           <li
                               key={request.id}
-                              type="button"
-                              onClick={() => setSelectedRequestId(request.id)}
-                              className={`block w-full border-b border-[#2a1453] p-6 text-left last:border-b-0 ${selectedRequest?.id === request.id ? 'bg-[#241044]' : 'bg-[#1c0a3a]'} ${request.market === 'ID' ? 'border-l-4 border-l-[#ce1126]' : ''}`}
+                              className={`relative border-b border-[#2a1453] p-4 last:border-b-0 ${selectedRequest?.id === request.id ? 'bg-[#34234f]' : ''} ${request.market === 'ID' ? 'border-l-4 border-l-[#ce1126]' : ''}`}
                            >
-                              <div className="flex items-center justify-between gap-4">
-                                 <h3 className="flex flex-wrap items-center gap-3 text-3xl font-black">
-                                    <span className="underline underline-offset-4">{request.borrower?.username ?? 'Unknown borrower'}</span>
+                              {/* Covers the whole row: a tap anywhere but the name shows everything about the request. */}
+                              <button
+                                 type="button"
+                                 aria-label={`Show the request from ${request.borrower?.username ?? 'unknown borrower'}`}
+                                 aria-pressed={selectedRequest?.id === request.id}
+                                 onClick={() => showRequest(request.id)}
+                                 className="absolute inset-0 h-full w-full cursor-pointer"
+                              />
+                              <div className="flex items-start justify-between gap-3">
+                                 <h3 className="flex min-w-0 flex-wrap items-center gap-2 break-all text-lg font-bold text-white">
+                                    <BorrowerNameLink
+                                       userId={request.borrower_user_id}
+                                       username={request.borrower?.username}
+                                       className="relative z-10"
+                                    />
                                     {request.market === 'ID' ? <IndonesiaBadge /> : null}
                                  </h3>
-                                 <strong className="text-3xl">{formatMoney(request.loan_amount)}</strong>
+                                 <strong className="text-lg text-white">{formatMoney(request.loan_amount)}</strong>
                               </div>
-                              <div className="mt-3 flex flex-wrap gap-3">
-                                 <Badge tone={request.borrower?.user_role ?? 'borrower'}>
-                                    {request.borrower?.user_role ?? 'borrower'}
-                                 </Badge>
-                                 <Badge tone={requestStatus(request)}>{requestStatus(request).replace('_', ' ')}</Badge>
+                              <div className="mt-2 flex flex-wrap gap-2">
+                                 <Pill tone={request.hold ? 'warn' : 'default'}>{holdWords(request.hold)?.badge ?? 'On the board'}</Pill>
+                                 {request.review ? <Pill>{request.review.status.replace('_', ' ')}</Pill> : null}
                                  <AdminStatusBadge status={deriveBorrowerStatus(request.borrower ?? {})} />
                               </div>
-                              <p className="mt-3 text-xl text-[#a89bb8]">{request.reason}</p>
-                           </button>
+                              <p className="mt-2 line-clamp-2 break-words text-sm text-[#a89bb8]">{request.reason}</p>
+                           </li>
                         ))}
-                     </div>
+                     </ul>
                      {selectedRequest ? (
-                        <div className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-6 ">
-                           <h3 className="text-3xl font-black">Request detail</h3>
-                           <p className="mt-2 text-xl text-[#a89bb8]">Review clearly. This does not ban the borrower.</p>
-                           <div className="mt-5 grid gap-4">
-                              <div className="rounded-2xl border border-[#2a1453] bg-[#241044] p-5">
-                                 <p className="text-sm font-black uppercase text-[#a89bb8]">Borrower</p>
-                                 <strong className="mt-2 block text-3xl underline">
-                                    {selectedRequest.borrower?.username ?? 'Unknown borrower'}
-                                 </strong>
-                                 <div className="mt-1">
-                                    <SocialHandlesLine key={selectedRequest.borrower_user_id ?? ''} userId={selectedRequest.borrower_user_id} />
-                                 </div>
-                                 {selectedRequest.market === 'ID' ? (
-                                    <div className="mt-3">
-                                       <IndonesiaContactCard key={selectedRequest.borrower_user_id ?? ''} userId={selectedRequest.borrower_user_id} />
-                                       <div className="mt-3">
-                                          <WaltPayoutCard key={selectedRequest.id} loanId={selectedRequest.id} />
-                                       </div>
-                                    </div>
-                                 ) : null}
-                              </div>
-                              <div className="rounded-2xl border border-[#2a1453] bg-[#241044] p-5">
-                                 <p className="text-sm font-black uppercase text-[#a89bb8]">Terms</p>
-                                 <strong className="mt-2 block text-2xl">
-                                    {formatMoney(selectedRequest.loan_amount)} request ·{' '}
-                                    {formatMoney(selectedRequest.total_repayment_amount)} repay · due{' '}
-                                    {formatDate(selectedRequest.due_date)}
-                                 </strong>
-                              </div>
-                              <div className="rounded-2xl border border-[#2a1453] bg-[#241044] p-5">
-                                 <p className="text-sm font-black uppercase text-[#a89bb8]">Reason</p>
-                                 <strong className="mt-2 block text-2xl">{selectedRequest.reason}</strong>
-                              </div>
-                              <div className="rounded-2xl border border-[#2a1453] bg-[#241044] p-5">
-                                 <p className="text-sm font-black uppercase text-[#a89bb8]">Posted</p>
-                                 <strong className="mt-2 block text-2xl">{formatDate(selectedRequest.created_at)}</strong>
-                              </div>
-                              {selectedRequest.review ? (
-                                 <div className="rounded-2xl border border-emerald-900 bg-emerald-950/60 p-5">
-                                    <p className="text-sm font-black uppercase text-emerald-400">Review status</p>
-                                    <strong className="mt-2 block text-2xl text-emerald-300">{selectedRequest.review.status}</strong>
+                        <div className="min-w-0 scroll-mt-28" ref={requestDetailRef}>
+                           <LoanRequestDetail key={selectedRequest.id} request={selectedRequest}>
+                              {selectedRequest.market === 'ID' ? (
+                                 <div className="mt-4 space-y-3">
+                                    <IndonesiaContactCard userId={selectedRequest.borrower_user_id} />
+                                    <WaltPayoutCard loanId={selectedRequest.id} />
                                  </div>
                               ) : null}
-                           </div>
-                           <label className="mt-5 grid gap-2 text-sm font-black uppercase tracking-wide text-[#a89bb8]">
-                              Review note
-                              <textarea
-                                 value={requestReviewNote}
-                                 onChange={(event) => setRequestReviewNote(event.target.value)}
-                                 className="min-h-28 rounded-2xl border border-[#3d1f6e] bg-[#241044] p-4 text-lg font-bold normal-case tracking-normal text-white placeholder:text-[#a89bb8]"
-                              />
-                           </label>
-                           <button
-                              type="button"
-                              onClick={() => setRemovingRequest(selectedRequest)}
-                              className="mt-5 w-full rounded-2xl bg-red-600 px-5 py-4 text-xl font-black text-white"
-                           >
-                              Remove request
-                           </button>
-                           <button
-                              type="button"
-                              onClick={() => handleLoanRequestAction('remove_review')}
-                              className="mt-3 w-full rounded-2xl border border-red-800 bg-[#241044] px-5 py-4 text-xl font-black text-red-300"
-                           >
-                              Flag for removal review
-                           </button>
-                           <button
-                              type="button"
-                              onClick={() => handleLoanRequestAction('keep')}
-                              className="mt-3 w-full rounded-2xl border border-[#3d1f6e] bg-[#241044] px-5 py-4 text-xl font-black text-white"
-                           >
-                              Reviewed, keep visible
-                           </button>
+                              <div className="mt-5 border-t border-[#2a1453] pt-4">
+                                 <label className="grid gap-1.5 text-sm font-semibold text-[#a89bb8]">
+                                    Review note
+                                    <textarea
+                                       value={requestReviewNote}
+                                       onChange={(event) => setRequestReviewNote(event.target.value)}
+                                       rows={2}
+                                       className="rounded-lg border border-[#3d1f6e] bg-[#241044] p-3 text-sm font-medium text-white placeholder:text-[#a89bb8]"
+                                    />
+                                 </label>
+                                 <div className="mt-3 flex flex-wrap gap-2">
+                                    <button type="button" onClick={() => handleLoanRequestAction('keep')} className={BUTTON}>
+                                       Reviewed, keep it
+                                    </button>
+                                    <button type="button" onClick={() => handleLoanRequestAction('remove_review')} className={BUTTON}>
+                                       Flag for removal review
+                                    </button>
+                                    <button
+                                       type="button"
+                                       onClick={() => setRemovingRequest(selectedRequest)}
+                                       className="inline-flex min-h-9 items-center justify-center rounded-lg bg-red-600 px-3 text-[13px] font-semibold text-white"
+                                    >
+                                       Remove request
+                                    </button>
+                                 </div>
+                              </div>
+                           </LoanRequestDetail>
                         </div>
                      ) : null}
                   </div>

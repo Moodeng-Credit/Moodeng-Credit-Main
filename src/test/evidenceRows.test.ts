@@ -60,6 +60,7 @@ type Setup = {
    landed?: LandedPay[];
    accounts?: { score: number | null; fact: string };
    bills?: BillPhoto[];
+   otherName?: boolean;
 };
 const view = (x: Setup = {}) => {
    const user = (x.user ?? {}) as unknown as DossierUser;
@@ -91,7 +92,8 @@ const view = (x: Setup = {}) => {
       card,
       x.papers === undefined && x.answers === undefined ? null : list(x.papers, x.answers),
       user,
-      x.landed
+      x.landed,
+      x.otherName
    );
    return { ...v, row: (k: EvidenceKey) => v.rows.find((r) => r.key === k) as (typeof v.rows)[number] };
 };
@@ -120,6 +122,14 @@ describe('a person we know nothing about', () => {
 });
 
 describe('payslip and the pay landing', () => {
+   it('a payslip in another name is never called covered', () => {
+      const papers = [paper('payslips', 'ok')];
+      expect(view({ papers, income: income({ payslip: slip() }) }).row('payslip').state).toBe('covered');
+      const v = view({ papers, income: income({ payslip: slip() }), otherName: true });
+      expect(v.row('payslip')).toMatchObject({ state: 'partly', word: 'Partly' });
+      expect(v.row('payslip').more).toContain('One payslip is in another name');
+      expect(view({ otherName: true }).row('payslip').state).toBe('missing');
+   });
    it('money that came in under their own name is not called pay that landed', () => {
       const user = { payday_days: [30], screening_papers: { landing: { status: 'landed', landed_on: '2026-11-30' } } };
       const self = { ...user, screening_papers: { landing: { ...user.screening_papers.landing, from_self: true } } };

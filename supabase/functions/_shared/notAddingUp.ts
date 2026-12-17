@@ -104,8 +104,9 @@ export type DoubtInput = {
 };
 
 // ── what comes out ─────────────────────────────────────────────────────────────────────────────────────────
-export type DoubtTopic = 'pay' | 'payslip' | 'debts' | 'job' | 'video' | 'rent' | 'bill';
+export type DoubtTopic = 'name' | 'pay' | 'payslip' | 'debts' | 'job' | 'video' | 'rent' | 'bill';
 export const DOUBT_LABEL: Record<DoubtTopic, string> = {
+   name: 'Name',
    pay: 'Pay',
    payslip: 'Payslip',
    debts: 'Debts',
@@ -116,6 +117,7 @@ export const DOUBT_LABEL: Record<DoubtTopic, string> = {
 };
 /** What was compared, as the quiet line under the box names it. */
 export const COMPARED_LABEL: Record<DoubtTopic, string> = {
+   name: 'the names on their papers',
    pay: 'pay',
    payslip: 'payslip deductions',
    debts: 'debts',
@@ -200,6 +202,70 @@ const lastName = (name: string) =>
    nameWords(name)
       .filter((w) => !['jr', 'sr', 'ii', 'iii', 'iv'].includes(w.letters))
       .pop()?.letters ?? '';
+
+// ── 0. whose papers they are ───────────────────────────────────────────────────────────────────────────────
+const PAPER_WORD: Record<string, string> = {
+   payslip: 'payslip',
+   bank_statement: 'bank statement',
+   gcash_history: 'GCash history',
+   maya_history: 'Maya history',
+   remittance: 'remittance paper',
+   gig_earnings: 'earnings paper',
+   seller_payout: 'earnings paper',
+   freelance_earnings: 'earnings paper',
+   sss_contributions: 'SSS record'
+};
+/**
+ * A proof of income with somebody else's name on it (2026-12-17: a payslip in another woman's name was flagged on the
+ * paper itself, and no box, post or screen about the loan request said so). One line for each other name, the newest
+ * paper first. A business permit carries the business's name, and one word is not a whole name: neither is compared.
+ */
+function names(input: DoubtInput): Found {
+   if (!input.docs) return unread;
+   const own = input.idName;
+   if (!own) return nothing;
+   let compared = false;
+   const seen = new Set<string>();
+   const lines: Doubt[] = [];
+   const newestFirst = [...input.docs].sort((a, b) => (time(b.created_at) ?? 0) - (time(a.created_at) ?? 0));
+   for (const d of newestFirst) {
+      const main = obj(d.extracted);
+      if (d.decision === 'declined' || main.readable === false) continue;
+      for (const account of [{ ...main, doc_type: d.doc_type ?? main.doc_type }, ...list(main.accounts).map(obj)] as Json[]) {
+         const holder = str(account.holder_name);
+         const type = str(account.doc_type) ?? '';
+         if (!holder || type === 'business_permit') continue;
+         const words = nameWords(holder);
+         const theirs = couldBeTheirs(holder, own);
+         if (!theirs && words.length < 2) continue;
+         compared = true;
+         const key = words
+            .map((w) => w.letters)
+            .sort()
+            .join(' ');
+         if (theirs || seen.has(key)) continue;
+         seen.add(key);
+         const at = time(d.created_at);
+         const family = lastName(holder) && lastName(holder) === lastName(own) ? ' Same last name as theirs.' : '';
+         lines.push({
+            key: lines.length ? `paper_name_${lines.length + 1}` : 'paper_name',
+            topic: 'name',
+            label: DOUBT_LABEL.name,
+            text: `The ${PAPER_WORD[type] ?? 'proof of income'} they sent${at == null ? '' : ` on ${dayText(at, input.now)}`} is in the name of ${cut(holder, 60)}. Their ID says ${cut(own, 60)}.${family}`,
+            ask: 'Ask whose it is and why they sent it.',
+            file: theFile(
+               list(d.files).map((f) => obj(f).path),
+               null,
+               'Open the paper'
+            )
+         });
+      }
+   }
+   return compared ? done(...lines) : nothing;
+}
+/** A payslip in somebody else's name is among the lines: no row may then call the payslip covered. Pure. */
+export const payslipNotTheirs = (doubts: Doubts | null | undefined): boolean =>
+   !!doubts?.lines.some((l) => l.topic === 'name' && l.text.startsWith(`The ${PAPER_WORD.payslip} `));
 
 // ── 1. the bill ────────────────────────────────────────────────────────────────────────────────────────────
 /** What a biller sells, and the words a call note has for it. */
@@ -888,6 +954,7 @@ function pay(input: DoubtInput): Found {
 
 // ── all of it ──────────────────────────────────────────────────────────────────────────────────────────────
 const CHECKS: ReadonlyArray<[DoubtTopic, (input: DoubtInput) => Found]> = [
+   ['name', names],
    ['pay', pay],
    ['payslip', payslip],
    ['debts', debts],

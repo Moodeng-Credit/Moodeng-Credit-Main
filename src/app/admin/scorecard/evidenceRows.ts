@@ -131,6 +131,10 @@ const LABEL: Record<EvidenceKey, string> = {
    left: 'Money left each month'
 };
 
+/** A payslip in somebody else's name is on file ("What doesn't add up" names them): the row may not call it covered. */
+const notTheirs = (r: EvidenceRow): EvidenceRow =>
+   r.state === 'covered' ? { ...r, state: 'partly', word: WORD.partly, more: join(['One payslip is in another name', r.more], '. ') } : r;
+
 function payslipRow(paper: ChecklistItem | null, income: IncomePicture | null): EvidenceRow {
    const p = income?.payslip ?? null;
    const money = (n: number) => moneyText(income?.currency ?? 'PHP', n);
@@ -428,14 +432,16 @@ export function buildEvidenceCard(
    card: Scorecard,
    checklist: EmmaChecklist | null,
    user: DossierUser | null | undefined,
-   landed: LandedPay[] = []
+   landed: LandedPay[] = [],
+   payslipInOtherName = false
 ): EvidenceCardView {
    const paper = (k: string) => checklist?.papers.find((p) => p.key === k) ?? null;
    const answer = (k: string) => checklist?.answers.find((a) => a.key === k) ?? null;
    const cellOf = (k: CellKey) => card.cells.find((c) => c.key === k);
    const history = historyRow(paper('history'), card.income);
+   const payslip = payslipRow(paper('payslips'), card.income);
    const rows = [
-      payslipRow(paper('payslips'), card.income),
+      payslipInOtherName ? notTheirs(payslip) : payslip,
       history,
       landingRow(card, user, landed),
       routeRow(card, user),

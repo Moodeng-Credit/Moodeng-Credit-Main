@@ -169,6 +169,8 @@ export interface AdminLoanRequestReview {
 }
 
 export interface AdminLoanRequest extends AdminLoanRecord {
+   /** Why lenders can't see it yet ('awaiting_proof', 'awaiting_call', 'over_cap'…); null = on the board. */
+   hold: string | null;
    review: AdminLoanRequestReview | null;
 }
 
@@ -796,7 +798,7 @@ export async function listAdminLoanRequests(): Promise<AdminLoanRequest[]> {
             .eq('loan_status', 'Requested')
             .order('created_at', { ascending: false })
             .limit(100),
-      ',market'
+      ',market,on_hold_since,on_hold_reason'
    );
 
    const userIds = rows.flatMap((loan) => [loan.borrower_user_id, loan.lender_user_id].filter(Boolean));
@@ -809,8 +811,19 @@ export async function listAdminLoanRequests(): Promise<AdminLoanRequest[]> {
 
    return rows.map((row) => ({
       ...mapLoan(row, usersById),
+      hold: row.on_hold_since ? (row.on_hold_reason ?? 'on_hold') : null,
       review: reviewsByLoanId.get(row.id) ?? null
    }));
+}
+
+/** The team's Telegram post about a request, built again from today's facts. Reading only: nothing is sent. */
+export async function getLoanRequestPost(loanId: string): Promise<string> {
+   const { data, error } = await getSupabaseBrowserClient().functions.invoke('loan-request-telegram-notification', {
+      body: { loanId, dryRun: true }
+   });
+   const post = (data as { adminMessage?: unknown } | null)?.adminMessage;
+   if (error || typeof post !== 'string') throw new Error(error?.message || 'No post came back.');
+   return post;
 }
 
 // Loan explorer — every loan, filterable by lifecycle state.
