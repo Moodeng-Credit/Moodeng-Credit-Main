@@ -1777,6 +1777,7 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
       loop: [] as string[],
       other_half: [] as string[],
       late_papers: [] as string[],
+      gambling_retry: [] as string[],
       skipped_night: false
    };
    const { data } = await svc
@@ -1801,6 +1802,8 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
 
    // 0c) Papers they sent after applying: checked for gambling and added to the score, each in its own call (latePapersRead.ts).
    out.late_papers = await (await import('./latePapersRead.ts')).startLatePapers(svc, { dry, now });
+   // 0d) Photos the gambling check could not read: read again, each person in their own call (gamblingRetry.ts).
+   out.gambling_retry = await (await import('./gamblingRetry.ts')).startGamblingRetry(svc, { dry, now });
 
    // 0a) ✅ with half a month of pay: asked once for the other payslip (prescreenPayslip.ts; switch off = none).
    if (borrowerDaytime(now)) out.other_half = (await askOtherHalves(svc, { dry, now })).map((x) => `${x.id}: ${x.sent ? 'asked' : (x.why ?? 'not sent')}`);

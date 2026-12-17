@@ -35,6 +35,7 @@ The full list the checks use is longer. It is made of two parts, added together:
 | Pre-screening         | every line of the e-wallet / bank history (PDF text, and an AI read of screenshots) | `_shared/statementGambling.ts`                        |
 | Photos left out       | photos sent during the sign-up questions and then replaced or left out              | `_shared/leftOutRead.ts`, `_shared/leftOutPhotos.ts`  |
 | Papers sent later     | papers sent for the pre-screening after it was sent                                 | `_shared/latePapersRead.ts`, `_shared/latePapers.ts`  |
+| Photos that failed    | the three above again, when our AI could not read a photo the first time            | `_shared/gamblingRetry.ts`                            |
 | Proof of income       | every row of the document, and an AI read of every photo of a money history         | `_shared/incomeDocs.ts`, `_shared/incomeDocPhotos.ts` |
 | 30-day money history  | every row, and an AI read of every photo                                            | `_shared/statementRead.ts`                            |
 | Apps screen recording | app names on the phone                                                              | `_shared/appsRead.ts`                                 |
@@ -74,7 +75,7 @@ not enough: on 2026-12-13 it saved "betting ₱0" for screenshots that showed a 
 - Photos sent before 2026-12-16 were not read this way, so old photo statements say "couldn't be checked".
 - What it costs: about 1 to 2 US cents a photo. In `ai_usage` it is `statement_gambling` and `income_gambling`
   (pre-screening is `prescreen_gambling`, photos left out are `leftout_gambling`, papers sent later are
-  `late_gambling`).
+  `late_gambling`, history photos read again are `retry_gambling`).
 
 ## Photos they sent and then left out
 
@@ -103,6 +104,26 @@ came in, so the 30-minute sweep (`prescreen_sweep`) reads them, ten minutes afte
 - While questions are out on Messenger only the gambling check runs. The score waits until they are done.
 - Until it is read there is no automatic ✅. After three tries that did not work the team is asked to open the papers.
 - By hand: `kyc-cross-check {"prescreen_late": "<id>", "dry": true}` works it out and changes nothing.
+
+## Photos our AI could not read
+
+When Google is busy or out of credit the score can come through while the line-by-line read of the photos does not. Since
+2026-12-17 the 30-minute sweep (`prescreen_sweep`) reads those photos again by itself, for people in pre-screening nobody
+has decided on yet, up to 7 days after their grade. It covers the history, photos left out and papers sent later.
+
+- Only the gambling read is done again. The score, the answers, the medical read and the 2-hour medical clock
+  (`graded_at`) do not change.
+- **It never turns anyone down, approves anyone or messages them**, also for a listed name: the automatic turn-down above
+  runs only right after a full grade. The team gets one reply under the card: gambling found (with the names), nothing
+  found, or no money history on the photo.
+- The "couldn't read every screenshot" line goes only when the photos were really read. A read that
+  saw not one line counts only when the grade said the paper is no history (a payslip, for example).
+- It waits while questions are out on Messenger, and leaves people alone whom the main AI is about to grade again.
+- Our AI being down uses up no try. Otherwise there are 6 tries, after 0, 1, 2, 4, 8 and 16 hours. Then the team is asked
+  once to open the photos. The count is in `pre_screenings.gambling_tries` / `gambling_tried_at`; a new grade starts at 0.
+- Not covered: the 30-day money history and proofs of income. Those say "couldn't be checked" and wait for the team. Nor
+  what can never be read: a PDF with a password, a file that is too big, a scan with too many pages.
+- By hand: `kyc-cross-check {"prescreen_gambling_retry": "<id>", "dry": true}` reads them, says it and changes nothing.
 
 ## What stays with the team
 
