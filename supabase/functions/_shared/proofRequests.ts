@@ -8,6 +8,7 @@ import { type Extracted, readIncomeDoc } from './incomeDocs.ts';
 import { askPdfPassword } from './lockedPdfChat.ts';
 import { isLocked, openedPdf } from './lockedPdfs.ts';
 import { CHECK_ICON, type CopiedPapers, historyOf, type PayHistory } from './proofChecks.ts';
+import { nextRound, type ProofAsk, questionLines, withQuestionAnswers, writeProofQuestions } from './proofQuestions.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -17,7 +18,8 @@ import { sendTelegramMessage } from './telegram.ts';
 //   send   tells the applicant on push / Messenger / Telegram (whichever they have) with the link
 //   ping   tells the team (Telegram KYC chat + Discord #kyc) when they've sent it, with a summary; for a
 //          call follow-up (call sheet Done, see callFollowups.ts) the AI's read of what they sent follows
-// Both ride on kyc-cross-check: {"proof_request_send": id} and {"proof_request": id}.
+//   answers  they answered the AI's questions about it (proofQuestions.ts): one fresh read, posted with the answers
+// All ride on kyc-cross-check: {"proof_request_send": id}, {"proof_request": id} and {"proof_answers": id}.
 
 const ADMIN_URL = 'https://moodeng.app/admin/proof-requests';
 export const proofLink = (token: string) => `https://moodeng.app/proof/${token}`;
@@ -133,7 +135,7 @@ export const sendProofRequest = async (supabase: SupabaseClient, id: string) => 
 export const pingProofRequest = async (supabase: SupabaseClient, id: string) => {
    const { data: row } = await supabase
       .from('proof_requests')
-      .select('id, user_id, items, answers, files, submit_count, created_by')
+      .select('id, user_id, items, answers, files, submit_count, created_by, ai_ask')
       .eq('id', id)
       .maybeSingle();
    if (!row) return { ok: false, error: 'not found' };
@@ -204,7 +206,7 @@ export const copyProofFiles = (
 /** A locked PDF of this request just opened: read everything they sent again, now with it. */
 export const rereadProof = async (supabase: SupabaseClient, id: string) => {
    const [{ data: row }, { data: settingRows }] = await Promise.all([
-      supabase.from('proof_requests').select('id, user_id, items, answers, files').eq('id', id).maybeSingle(),
+      supabase.from('proof_requests').select('id, user_id, items, answers, files, submit_count, ai_ask').eq('id', id).maybeSingle(),
       supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', DOCUMENT_SCANS_KEY])
    ]);
    if (!row) return;
@@ -234,7 +236,8 @@ const historiesOnFile = async (supabase: SupabaseClient, userId: string): Promis
 // A request without an answer is cut off at 150 s, and the read with it: a recheck must be done before that.
 const RECHECK_MS = 130_000;
 export const recheckProof = async (supabase: SupabaseClient, id: string, opts: { dry: boolean; backupOnly?: boolean }) => {
-   const { data: row } = await supabase.from('proof_requests').select('id, user_id, items, answers, files, submitted_at, ai_read').eq('id', id).maybeSingle();
+   const { data: found } = await supabase.from('proof_requests').select('id, user_id, items, answers, files, submitted_at, ai_read, ai_ask').eq('id', id).maybeSingle();
+   const row = found && withQuestionAnswers(found);
    if (!row) return { ok: false, error: 'not found' };
    let copied: CopiedPapers | null = null;
    const read = await readCallFollowupAnswers(
@@ -263,13 +266,88 @@ export const recheckProof = async (supabase: SupabaseClient, id: string, opts: {
    return { ok: true, dry: opts.dry, read, copied };
 };
 
+/** The AI's questions about this send, once, right after its read (read null = it could not be read: nothing to ask). */
+const askAboutProof = async (supabase: SupabaseClient, id: string, read: FollowupRead | null) => {
+   const load = async () =>
+      (
+         await supabase
+            .from('proof_requests')
+            .select('user_id, items, answers, files, status, submit_count, ai_ask, user:users!proof_requests_user_id_fkey(market, loan_access_status)')
+            .eq('id', id)
+            .maybeSingle()
+      ).data;
+   const row = await load();
+   const asked = (row?.ai_ask ?? null) as ProofAsk | null;
+   const sendNo = Number(row?.submit_count) || 1;
+   const user = row?.user as unknown as { market?: string | null; loan_access_status?: string | null } | null;
+   if (!row || row.status !== 'submitted' || (asked?.for ?? 0) >= sendNo || user?.loan_access_status === 'rejected') return;
+   const list = read
+      ? await writeProofQuestions(Deno.env.get('DEEPSEEK_API_KEY'), {
+           items: row.items as Item[],
+           answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
+           read,
+           market: user?.market ?? null
+        })
+      : [];
+   // The team may have decided, or they sent it again, while the questions were written.
+   const now = await load();
+   if (!now || now.status !== 'submitted' || Number(now.submit_count) !== sendNo || ((now.ai_ask as ProofAsk | null)?.for ?? 0) >= sendNo) return;
+   const { error } = await supabase
+      .from('proof_requests')
+      .update({ ai_ask: nextRound(now.ai_ask as ProofAsk | null, sendNo, list, new Date().toISOString()) })
+      .eq('id', id)
+      .eq('status', 'submitted')
+      .eq('submit_count', sendNo);
+   if (error) console.error('proof questions not saved', error.message);
+};
+
+/** What we would ask about a link, from the read it already has. Writes nothing, tells nobody. */
+export const tryProofQuestions = async (supabase: SupabaseClient, id: string) => {
+   const { data: row } = await supabase
+      .from('proof_requests')
+      .select('items, answers, files, ai_read, ai_ask, user:users!proof_requests_user_id_fkey(market)')
+      .eq('id', id)
+      .maybeSingle();
+   if (!row?.ai_read) return { ok: false, error: 'no read yet' };
+   const read = row.ai_read as FollowupRead;
+   const questions = await writeProofQuestions(Deno.env.get('DEEPSEEK_API_KEY'), {
+      items: row.items as Item[],
+      answers: (withQuestionAnswers(row).answers ?? {}) as Record<string, Answer>,
+      read,
+      market: (row.user as unknown as { market?: string | null } | null)?.market ?? null
+   });
+   return { ok: true, dry: true, lines: read.lines, checks: read.checks ?? [], questions };
+};
+
+/** They answered the last question: everything is read again with the answers, and the team gets both. */
+export const readProofAnswers = async (supabase: SupabaseClient, id: string) => {
+   const [{ data: row }, { data: setting }] = await Promise.all([
+      supabase.from('proof_requests').select('id, user_id, items, answers, files, submit_count, ai_ask').eq('id', id).maybeSingle(),
+      supabase.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle()
+   ]);
+   const ask = (row?.ai_ask ?? null) as ProofAsk | null;
+   if (!row || !ask?.done_at || !ask.list?.length) return { ok: false, error: 'no answers' };
+   const { data: user } = await supabase.from('users').select('username, display_name').eq('id', row.user_id).maybeSingle();
+   const work = postFollowupRead(supabase, row, personOf(user, row.user_id), setting?.value ?? null, false, questionLines(ask));
+   if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
+   else await work;
+   return { ok: true };
+};
+
+/** `answered` = their answers to our questions (this read writes no new ones). Without it, questions may follow. */
 const postFollowupRead = async (
    supabase: SupabaseClient,
-   row: { id: string; user_id: string; items: unknown; answers: unknown; files: unknown },
+   sent: { id: string; user_id: string; items: unknown; answers: unknown; files: unknown; ai_ask?: unknown },
    who: string,
    chatId: string | null,
-   scans = false
+   scans = false,
+   answered: string[] | null = null
 ) => {
+   const row = withQuestionAnswers(sent);
+   let waitsForPdf = false;
+   const ask = (read: FollowupRead | null) =>
+      // A locked PDF: they are asked for its password first, and the questions come with the read of the opened file.
+      answered || waitsForPdf ? Promise.resolve() : askAboutProof(supabase, row.id, read).catch((err) => console.error('proof questions failed', err instanceof Error ? err.message : err));
    try {
       const read = await readCallFollowupAnswers(
          supabase,
@@ -286,24 +364,36 @@ const postFollowupRead = async (
                isLocked(bytes)
                   ? await openedPdf(supabase, { bucket: 'proof-requests', path, userId: row.user_id, source: 'proof_request', sourceId: row.id, bytes })
                   : bytes,
-            stillLocked: async (files) =>
-               `🔒 Locked with a password: ${files.map((f) => f.name).join(', ')}. ${await askPdfPassword(supabase, row.user_id, 'proof-requests', files.map((f) => f.path))}`,
+            stillLocked: async (files) => {
+               waitsForPdf = true;
+               return `🔒 Locked with a password: ${files.map((f) => f.name).join(', ')}. ${await askPdfPassword(supabase, row.user_id, 'proof-requests', files.map((f) => f.path))}`;
+            },
             histories: () => historiesOnFile(supabase, row.user_id),
             theirName: () => loadAccountHolderName(supabase, row.user_id)
          }
       );
       if (!read) {
          // Never leave the team waiting for a read that isn't coming.
+         const sorry = answered
+            ? [`💬 ${who} answered the AI's questions`, ...answered, '⚠️ The AI couldn’t read it again with the answers: please read them by hand.'].join('\n\n')
+            : `⚠️ The AI couldn't read ${who}'s proof — please read it by hand.`;
          if (chatId) {
-            await sendTelegramMessage(chatId, `⚠️ The AI couldn't read ${who}'s proof — please read it by hand.`, {
+            await sendTelegramMessage(chatId, sorry.slice(0, 3900), {
                inlineKeyboard: [[{ text: '👀 Review', url: ADMIN_URL }]]
             }).catch(() => undefined);
          }
+         if (answered) {
+            await postDiscord(
+               { embeds: [{ title: `💬 Answers — ${who}`, description: `${sorry.slice(0, 3800)}\n${ADMIN_URL}`, color: 0x6b55f7 }] },
+               { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
+            ).catch(() => undefined);
+         }
+         await ask(null);
          return;
       }
       await supabase.from('proof_requests').update({ ai_read: { ...read, at: new Date().toISOString() } }).eq('id', row.id);
       const checked = (read.checks ?? []).map((c) => `${CHECK_ICON[c.tone]} ${c.text}`);
-      const body = [...(checked.length ? ['Checked by our system:', ...checked, '', 'What the AI noticed:'] : []), ...read.lines.map((l) => `• ${l}`)];
+      const body = [...(answered ? [`They answered the AI's questions:`, ...answered, '', 'With the answers:'] : []), ...(checked.length ? ['Checked by our system:', ...checked, '', 'What the AI noticed:'] : []), ...read.lines.map((l) => `• ${l}`)];
       const text = [`${WORRY_ICON[read.worry]} AI read of ${who}'s proof (not a decision)${read.by ? ` · read by ${read.by}, our backup AI` : ''}`, ...body].join('\n');
       if (chatId) {
          await sendTelegramMessage(chatId, text.slice(0, 3900), { inlineKeyboard: [[{ text: '👀 Review', url: ADMIN_URL }]] }).catch((err) =>
@@ -314,6 +404,7 @@ const postFollowupRead = async (
          { embeds: [{ title: `${WORRY_ICON[read.worry]} AI read — ${who}`, description: `${body.join('\n').slice(0, 3800)}\n${ADMIN_URL}`, color: 0x6b55f7 }] },
          { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
       ).catch(() => undefined);
+      await ask(read);
    } catch (err) {
       console.error('proof AI read failed', err instanceof Error ? err.message : err);
    }

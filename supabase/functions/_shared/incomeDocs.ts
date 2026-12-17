@@ -76,7 +76,7 @@ const MODEL = 'deepseek-flash';
 export const READER_MODEL = MODEL;
 // Writes the lending opinion from the document + the borrower's history. Text only, so the bigger
 // model with thinking on is cheap (one call per send).
-const OPINION_MODEL = 'deepseek-v4-pro';
+export const OPINION_MODEL = 'deepseek-v4-pro';
 const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions';
 const TOO_LONG = 'document too long to read in one pass';
 // Rough rates for the affordability checks only; close enough to compare sizes.

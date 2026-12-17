@@ -72,13 +72,14 @@ const chain = (result: unknown) => {
    return c;
 };
 
-type Opts = { evidence?: string | null; testIds?: string; scans?: string; market?: string | null; refuseAsks?: boolean; row?: Record<string, unknown> };
+type Opts = { questions?: string; evidence?: string | null; testIds?: string; scans?: string; market?: string | null; refuseAsks?: boolean; row?: Record<string, unknown> };
 const fakeSvc = (o: Opts) => {
    const rpcs: Array<{ fn: string; args: Record<string, unknown> }> = [];
    const tables: string[] = [];
    const upserts: Array<{ table: string; row: Record<string, unknown>; opts: unknown }> = [];
    const settings = [
       ...(o.scans ? [{ key: 'document_scans', value: o.scans }] : []),
+      ...(o.questions ? [{ key: 'signup_paper_questions', value: o.questions }] : []),
       ...(o.evidence != null ? [{ key: 'evidence_signup', value: o.evidence }] : []),
       ...(o.testIds != null ? [{ key: 'evidence_signup_test_user_ids', value: o.testIds }] : [])
    ];
@@ -187,6 +188,19 @@ Deno.test("switch on: the history's unexplained lines kept on the saved read, bi
       ['intake_save_read']
    );
    assertEquals(on.upserts, []);
+});
+
+Deno.test('signup_paper_questions alone: the same questions, and nothing else of evidence_signup (no start date kept)', async () => {
+   const both = await run({ evidence: 'on' }, HISTORY);
+   const alone = await run({ evidence: 'off', questions: 'on' }, HISTORY);
+   assertEquals(alone.saved.asks, both.saved.asks);
+   const slip = await run({ evidence: 'off', questions: 'on', scans: 'on' }, PAYSLIP, 'proof');
+   assertEquals(slip.saved.asks?.list.length, 2);
+   assertEquals(slip.upserts, []);
+   const id = await run({ questions: 'on', market: 'ID' }, HISTORY);
+   assert(!('asks' in id.saved));
+   const off = await run({ questions: 'off' }, HISTORY);
+   assert(!('asks' in off.saved));
 });
 
 Deno.test('switch on, Indonesia track: nothing new', async () => {

@@ -30,6 +30,7 @@ import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { statementForPreScreening } from './statementTeam.ts'; // HOOK: statement step
 import { householdCardLines, loadHousehold } from './householdLinks.ts';
 import { incomeCheckRow } from './incomeCheckLink.ts';
+import { loadPaperAnswers, paperAnswersForAi } from './paperAnswers.ts';
 import { startPayslipRead } from './prescreenPayslip.ts';
 import {
    MEDICAL_PROMPT,
@@ -619,7 +620,8 @@ async function gradeWithModel(
    examples: TeamExample[] = [],
    otherNames: string[] = [],
    aboutYou: AboutYouFacts | null = null,
-   definitions = false
+   definitions = false,
+   paperAnswers: string[] = []
 ) {
    const user = JSON.stringify({
       name,
@@ -634,6 +636,7 @@ async function gradeWithModel(
          transcript: transcripts[q.id] ?? null
       })),
       income_proof: income,
+      ...paperAnswersForAi(paperAnswers),
       ...(examples.length ? { team_examples: examples } : {})
    });
    const reads = await Promise.allSettled(Array.from({ length: REVIEW_READS }, () => gradeOnce(apiKey, REVIEW_MODEL, user, definitions)));
@@ -903,6 +906,8 @@ export async function gradePreScreening(
    let modelOut: { summary?: unknown; answers?: unknown; income?: unknown; flags?: unknown; repay_chance?: unknown; reasons?: unknown } | null = null;
    const { otherNames, aboutYou } = await accountFacts(svc, row.user_id, row.name).catch(() => ({ otherNames: [] as string[], aboutYou: null }));
    let gemini: GeminiResult | null = null;
+   // What they said about lines on their papers (signup_paper_questions).
+   const paperAnswers = loadPaperAnswers(svc, row.id);
    const geminiKey = await svc.rpc('gemini_api_key').then(
       (r) => (typeof r.data === 'string' && r.data.trim() ? r.data.trim() : null),
       () => null
@@ -1048,6 +1053,7 @@ export async function gradePreScreening(
             incomeFiles: openFiles,
             examples,
             lockedPdfRead: lockedRead?.readable ? lockedPdfFacts(lockedRead) : null,
+            paperAnswers: await paperAnswers,
             ...(definitions ? { incomeDefinitions: true } : {})
          });
          notRead = incomeFiles.filter((_, i) => openFiles.indexOf(files[i]) >= gemini!.papersRead).map((f) => f.path);
@@ -1158,7 +1164,7 @@ export async function gradePreScreening(
       if (Object.values(transcripts).some(Boolean)) {
          try {
             const examples = await loadTeamExamples(svc, row.id).catch(() => [] as TeamExample[]);
-            modelOut = await gradeWithModel(apiKey, row.name, row.questions, transcripts, incomeRead, examples, otherNames, aboutYou, (await settings).definitions);
+            modelOut = await gradeWithModel(apiKey, row.name, row.questions, transcripts, incomeRead, examples, otherNames, aboutYou, (await settings).definitions, await paperAnswers);
          } catch (err) {
             problems.push(err instanceof Error ? err.message : String(err));
          }
@@ -1342,6 +1348,7 @@ export async function gradePreScreening(
          wallet: intakeResult ? intakeWalletLines(wallet) : walletLines(grade.income?.read?.wallet),
          // What exactly is missing from their proof (proofGaps.ts).
          missing: await missingLines(svc, row, grade),
+         paperAnswers: await paperAnswers,
          // HOOK statement step: the 30-day history line (switch off or none given → nothing).
          statement: await statementForPreScreening(svc, id),
          buttons

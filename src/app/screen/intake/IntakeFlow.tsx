@@ -225,6 +225,8 @@ type Asking = {
    then: () => void;
    /** EVIDENCE variety: each question's picture (src/lib/intake/variety.ts askPictures). */
    pics?: IntakePicture[];
+   /** Nothing to go back to from the first question. */
+   noBack?: boolean;
 };
 
 /** The card's answer when it holds files already sent, else null: a skip never takes those away (the server keeps them too). */
@@ -409,7 +411,9 @@ export default function IntakeFlow({
       // EVIDENCE read-then-ask (switch evidence_signup): the history read at the statement step carries the GCash card's
       // questions (server statementRead.ts); a new read means the answers about the old one are gone (the server cleared
       // them). "Here is what I see", then the questions, then on. Off / no questions / proof required: on at once.
-      if (evRef.current && read && !needProof) {
+      // Only a read made with evidence_signup or signup_paper_questions on carries questions (the server decides); with
+      // the second one alone they are asked straight away, without the "Here is what I see" screen.
+      if (read && !needProof) {
          forgetFollowups('gcash');
          const list = followupsFor('gcash', read as ReadWithAsks, followSoFar.current, nextReads as Partial<Record<AskCard, ReadWithAsks>>);
          if (list.length) {
@@ -422,7 +426,15 @@ export default function IntakeFlow({
             );
             lock.current.lock(performance.now());
             window.scrollTo(0, 0);
-            return setStmtAsk({ read: read as ReadWithAsks, list, rest, pics });
+            setStmtAsk({ read: read as ReadWithAsks, list, rest, pics });
+            if (!evRef.current) {
+               const then = () => {
+                  setStmtAsk(null);
+                  rest();
+               };
+               setAsking({ card: 'gcash', path: read.path, list, i: 0, pics, noBack: true, then });
+            }
+            return;
          }
       }
       rest();
@@ -481,8 +493,8 @@ export default function IntakeFlow({
       (id: CardId, value: unknown, auto: boolean, asked = false) => {
          if (busy.current) return;
          // EVIDENCE read-then-ask: the document on this card was read with lines it cannot explain → those questions
-         // first (one tap each), then this card's answer goes on. Switch off: no read has asks, nothing is asked.
-         if (evRef.current && token && !asked) {
+         // first (one tap each), then this card's answer goes on. Switches off: no read has asks, nothing is asked.
+         if (token && !asked) {
             const ask = askReadOf(id, value, latest.current.reads);
             const list = ask ? followupsFor(ask.card, ask.read, followSoFar.current, latest.current.reads as Partial<Record<AskCard, ReadWithAsks>>) : [];
             if (ask?.read && list.length) {
@@ -940,7 +952,9 @@ export default function IntakeFlow({
                   at.then();
                }}
             />
-            <GhostButton onClick={() => (at.i > 0 ? setAsking({ ...at, i: at.i - 1 }) : setAsking(null))}>{UI.back[lang]}</GhostButton>
+            {at.i > 0 || !at.noBack ? (
+               <GhostButton onClick={() => (at.i > 0 ? setAsking({ ...at, i: at.i - 1 }) : setAsking(null))}>{UI.back[lang]}</GhostButton>
+            ) : null}
          </div>
       );
    };
@@ -981,7 +995,7 @@ export default function IntakeFlow({
          </Suspense>
       );
    // EVIDENCE read-then-ask after the statement step: "Here is what I see", then the GCash card's questions (switch on only).
-   if (stmtAsk && evidenceOn) {
+   if (stmtAsk && (evidenceOn || asking)) {
       if (asking && asking.list[asking.i]) return askScreen(asking, asking.list[asking.i]);
       const facts = seenFactsOf(stmtAsk.read);
       const startAsking = () => {

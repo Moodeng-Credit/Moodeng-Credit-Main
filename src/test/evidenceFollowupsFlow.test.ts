@@ -254,8 +254,42 @@ describe('read-then-ask follow-ups (mounted)', () => {
       expect(api.saveFollowup).not.toHaveBeenCalled();
    });
 
-   it('switch off: the same read asks nothing and the card goes on as today', async () => {
+   it('only signup_paper_questions on: the questions alone, without "Here is what I see"', async () => {
       SWITCHES.signup = false;
+      await mount(
+         h(IntakeFlow, {
+            token: TOKEN,
+            boot: { answers: AT_PROOF, reads: {} },
+            locale: 'en',
+            onFinish: vi.fn(),
+            onExitBack: vi.fn()
+         } as never)
+      );
+      await settle();
+      await uploadProof();
+      expect(container.querySelector('[data-testid="evidence-seen"]')).toBeNull();
+      await tap('Next');
+      await settle();
+      expect(container.textContent).toContain('Juan Dela Cruz');
+      await tap('Family');
+      await settle(400);
+      expect(container.textContent).toContain('₱5,000');
+      await tap('Not sure');
+      await settle(400);
+      expect(api.saveFollowup.mock.calls.map((c) => (c as unknown[]).slice(0, 2))).toEqual([
+         ['proof:s0', 'family'],
+         ['proof:c0', 'unsure']
+      ]);
+      expect(container.textContent).not.toContain('Who is that?');
+      expect(api.saveIntakeCard.mock.calls.filter((c) => (c as unknown[])[1] === 'proof').length).toBe(2);
+      // None of the other evidence cards came with it.
+      expect(api.saveEvidence).not.toHaveBeenCalled();
+   });
+
+   it('switches off: the read carries no questions (the server decides) and the card goes on as today', async () => {
+      SWITCHES.signup = false;
+      const { asks: _asks, ...read } = READ_WITH_ASKS;
+      api.readIntakeCard.mockImplementation((async () => read) as never);
       await mount(
          h(IntakeFlow, {
             token: TOKEN,
