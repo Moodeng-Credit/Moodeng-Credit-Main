@@ -91,7 +91,7 @@ import OnChainSection from './OnChainSection';
 import IncomeDocsSection from './IncomeDocsSection';
 import PreScreeningSection from './PreScreeningSection';
 import IncomeCheckList from '@/app/admin/incomeCheck/IncomeCheckList';
-import UnsentLoanRequestsSection from './UnsentLoanRequestsSection';
+import RequestPipelineSection from '@/app/admin/RequestPipelineSection';
 import ProgressSection from './ProgressSection';
 import ProofRequestsSection from './ProofRequestsSection';
 import AffiliatePayoutsSection from './AffiliatePayoutsSection';
@@ -276,6 +276,47 @@ function AdminPanel() {
       setSelectedRequestId(id);
       if (window.matchMedia('(min-width: 1280px)').matches) return;
       requestAnimationFrame(() => requestDetailRef.current?.scrollIntoView({ block: 'start' }));
+   }
+
+   // One sent request's own panel: everything about it, the review note, keep / flag / Remove. Shown inside its open row
+   // in the pipeline, and in the full list below.
+   function renderRequestDetail(request: AdminLoanRequest) {
+      return (
+         <LoanRequestDetail key={request.id} request={request}>
+            {request.market === 'ID' ? (
+               <div className="mt-4 space-y-3">
+                  <IndonesiaContactCard userId={request.borrower_user_id} />
+                  <WaltPayoutCard loanId={request.id} />
+               </div>
+            ) : null}
+            <div className="mt-5 border-t border-[#2a1453] pt-4">
+               <label className="grid gap-1.5 text-sm font-semibold text-[#a89bb8]">
+                  Review note
+                  <textarea
+                     value={requestReviewNote}
+                     onChange={(event) => setRequestReviewNote(event.target.value)}
+                     rows={2}
+                     className="rounded-lg border border-[#3d1f6e] bg-[#241044] p-3 text-sm font-medium text-white placeholder:text-[#a89bb8]"
+                  />
+               </label>
+               <div className="mt-3 flex flex-wrap gap-2">
+                  <button type="button" onClick={() => handleLoanRequestAction('keep', request)} className={BUTTON}>
+                     Reviewed, keep it
+                  </button>
+                  <button type="button" onClick={() => handleLoanRequestAction('remove_review', request)} className={BUTTON}>
+                     Flag for removal review
+                  </button>
+                  <button
+                     type="button"
+                     onClick={() => setRemovingRequest(request)}
+                     className="inline-flex min-h-9 items-center justify-center rounded-lg bg-red-600 px-3 text-[13px] font-semibold text-white"
+                  >
+                     Remove request
+                  </button>
+               </div>
+            </div>
+         </LoanRequestDetail>
+      );
    }
 
    async function refresh(searchValue = search, options: { showLoading?: boolean } = {}) {
@@ -473,7 +514,7 @@ function AdminPanel() {
       }
    }
 
-   async function handleLoanRequestAction(action: 'keep' | 'remove_review') {
+   async function handleLoanRequestAction(action: 'keep' | 'remove_review', selectedRequest: AdminLoanRequest | null) {
       if (!selectedRequest) return;
       setError(null);
       setStatusMessage(null);
@@ -1023,29 +1064,32 @@ function AdminPanel() {
             </section>
          ) : null}
 
+         {activeTab === 'requests' ? (
+            <RequestPipelineSection
+               onOpenRequest={setSelectedRequestId}
+               renderRequest={(id) => {
+                  const request = loanRequests.find((r) => r.id === id);
+                  return request ? (
+                     renderRequestDetail(request)
+                  ) : (
+                     <p className="text-sm text-[#a89bb8]">This request isn&apos;t in the loaded list yet. Refresh the page.</p>
+                  );
+               }}
+            />
+         ) : null}
+
          {activeTab === 'requests' ? <IdPayoutWalletPanel /> : null}
 
          {activeTab === 'requests' ? (
             <CallApprovalsSection variant="waiting" onCountChange={setCallApprovalCount} onOpenCalls={() => setActiveTab('calls')} />
          ) : null}
 
-         {activeTab === 'requests' ? (
-            <UnsentLoanRequestsSection
-               onOpenRequest={(id) => {
-                  setSelectedRequestId(id);
-                  requestAnimationFrame(() => document.getElementById('loan-request-review')?.scrollIntoView({ block: 'start' }));
-               }}
-            />
-         ) : null}
 
          {activeTab === 'requests' ? (
-            <section id="loan-request-review" className="mt-10 scroll-mt-28 space-y-6">
-               <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">Loan request review</h2>
-                  <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                     Tap a request to see everything we know about it. Tap the name to open their page.
-                  </p>
-               </div>
+            <details id="loan-request-review" className="mt-10 scroll-mt-28 space-y-6">
+               <summary className="cursor-pointer text-lg font-black text-[#a89bb8]">
+                  Every sent request, test accounts too ({loanRequests.length})
+               </summary>
                {!loanRequests.length ? <EmptyPanel message="No open loan requests found." /> : null}
                {loanRequests.length ? (
                   <div className="grid items-start gap-5 xl:grid-cols-[22rem_minmax(0,1fr)]">
@@ -1085,45 +1129,12 @@ function AdminPanel() {
                      </ul>
                      {selectedRequest ? (
                         <div className="min-w-0 scroll-mt-28" ref={requestDetailRef}>
-                           <LoanRequestDetail key={selectedRequest.id} request={selectedRequest}>
-                              {selectedRequest.market === 'ID' ? (
-                                 <div className="mt-4 space-y-3">
-                                    <IndonesiaContactCard userId={selectedRequest.borrower_user_id} />
-                                    <WaltPayoutCard loanId={selectedRequest.id} />
-                                 </div>
-                              ) : null}
-                              <div className="mt-5 border-t border-[#2a1453] pt-4">
-                                 <label className="grid gap-1.5 text-sm font-semibold text-[#a89bb8]">
-                                    Review note
-                                    <textarea
-                                       value={requestReviewNote}
-                                       onChange={(event) => setRequestReviewNote(event.target.value)}
-                                       rows={2}
-                                       className="rounded-lg border border-[#3d1f6e] bg-[#241044] p-3 text-sm font-medium text-white placeholder:text-[#a89bb8]"
-                                    />
-                                 </label>
-                                 <div className="mt-3 flex flex-wrap gap-2">
-                                    <button type="button" onClick={() => handleLoanRequestAction('keep')} className={BUTTON}>
-                                       Reviewed, keep it
-                                    </button>
-                                    <button type="button" onClick={() => handleLoanRequestAction('remove_review')} className={BUTTON}>
-                                       Flag for removal review
-                                    </button>
-                                    <button
-                                       type="button"
-                                       onClick={() => setRemovingRequest(selectedRequest)}
-                                       className="inline-flex min-h-9 items-center justify-center rounded-lg bg-red-600 px-3 text-[13px] font-semibold text-white"
-                                    >
-                                       Remove request
-                                    </button>
-                                 </div>
-                              </div>
-                           </LoanRequestDetail>
+                           {renderRequestDetail(selectedRequest)}
                         </div>
                      ) : null}
                   </div>
                ) : null}
-            </section>
+            </details>
          ) : null}
 
          {activeTab === 'risk' ? (
