@@ -9,8 +9,12 @@
 //   only the AI calls it betting, or only a general word is printed ("casino": it can be a shop or a surname)
 //                             → 'gambling_maybe': the team looks, no automatic reject and no automatic approval;
 //   the photos could not be read → 'gambling_not_checked': said to the team, and no automatic approval.
+// A photo Gemini could not read also goes to the backup reader (gamblingBackupRead.photoBackup). What that one finds is
+// 'gambling_maybe' NEXT TO 'gambling_not_checked': never red, so it can turn nobody down, and "it saw nothing" is never
+// "checked". The AI opinion is not told about it either (flagsForOpinion): its questions go to the borrower.
 // The two orange ones are not the borrower's doing (or not known yet), so they take no points off the score.
 // Pure: incomeDocs.ts imports it.
+import { backupOnly } from './gamblingBackup.ts';
 import type { CheckSection, Flag } from './incomeDocs.ts';
 import { GAMBLING_GENERIC } from './intakeInterviewSignals.ts';
 import type { PhotoCheck } from './statementGambling.ts';
@@ -19,6 +23,25 @@ export const GAMBLING_MAYBE_FLAG = 'gambling_maybe';
 export const GAMBLING_UNCHECKED_FLAG = 'gambling_not_checked';
 /** Orange, for a person to look at; never a point off the score. */
 export const GAMBLING_HOLD_FLAGS: ReadonlySet<string> = new Set([GAMBLING_MAYBE_FLAG, GAMBLING_UNCHECKED_FLAG]);
+const NOT_CHECKED = 'The photos couldn’t be checked for gambling (our check failed, nothing the borrower did). Please look at them yourself.';
+/** The backup reader read them all and saw no name: still not checked, it only knows the names on our list. */
+const NOT_CHECKED_BACKUP_CLEAN =
+   'The photos couldn’t be checked for gambling by our main AI (nothing the borrower did). Our backup reader saw no name from our list on them, but it can’t spot other sites. Please look at them yourself.';
+const BACKUP_SAW = '🎰 Our backup reader saw ';
+/** Is this flag a find of the backup reader? Pure. */
+export const isBackupFind = (f: Pick<Flag, 'code' | 'detail'>): boolean => f.code === GAMBLING_MAYBE_FLAG && f.detail.startsWith(BACKUP_SAW);
+/**
+ * The flags as the AI opinion gets them: without anything from the backup reader, so exactly as if there were none. What
+ * the opinion asks is sent to the borrower, and a word this reader may have misread is for the team only. Pure.
+ */
+export const flagsForOpinion = <T extends Flag[] | null | undefined>(flags: T): T =>
+   (flags ? flags.filter((f) => !isBackupFind(f)).map((f) => (f.code === GAMBLING_UNCHECKED_FLAG ? { ...f, detail: NOT_CHECKED } : f)) : flags) as T;
+/**
+ * The same photos checked again: a name the backup reader saw the first time stays, also when Gemini now finds nothing
+ * (a person looks at it). Not when betting is found for certain: that decides. Pure.
+ */
+export const keepBackupFinds = <T extends { red: Flag | null; hold: Flag[] }>(now: T, before: readonly Flag[]): T =>
+   now.red ? now : { ...now, hold: [...now.hold, ...before.filter((f) => isBackupFind(f) && !now.hold.some((h) => h.detail === f.detail))] };
 /** On the team's post when the borrower answered our questions and the photos are still open. */
 export const PHOTOS_OPEN_LINE = 'The photos weren’t checked for gambling, or may show some. Please look at them before you approve.';
 /** Does one of them hold this send from approving itself? Pure. */
@@ -69,12 +92,12 @@ export const photoFindings = (
    if (maybe.length)
       hold.push({ code: GAMBLING_MAYBE_FLAG, severity: 'orange', detail: `🎰 May be betting, not on our list: ${maybe.slice(0, 3).join(', ')}. Please look at the photos.` });
    // Betting was found anyway: that decides, whatever was left unread.
-   if (!ok && !red)
-      hold.push({
-         code: GAMBLING_UNCHECKED_FLAG,
-         severity: 'orange',
-         detail: 'The photos couldn’t be checked for gambling (our check failed, nothing the borrower did). Please look at them yourself.'
-      });
+   if (!ok && !red) {
+      const saw = backupOnly(photo);
+      if (saw.length)
+         hold.push({ code: GAMBLING_MAYBE_FLAG, severity: 'orange', detail: `${BACKUP_SAW}${saw.slice(0, 3).join(', ')} on the photos. It can misread a word: please open them and look.` });
+      hold.push({ code: GAMBLING_UNCHECKED_FLAG, severity: 'orange', detail: photo.backup?.ok && !saw.length ? NOT_CHECKED_BACKUP_CLEAN : NOT_CHECKED });
+   }
    return { red, hold, photos: ok ? 'checked' : 'not_checked' };
 };
 

@@ -36,7 +36,7 @@ The full list the checks use is longer. It is made of two parts, added together:
 | Photos left out       | photos sent during the sign-up questions and then replaced or left out              | `_shared/leftOutRead.ts`, `_shared/leftOutPhotos.ts`  |
 | Papers sent later     | papers sent for the pre-screening after it was sent                                 | `_shared/latePapersRead.ts`, `_shared/latePapers.ts`  |
 | Photos that failed    | the three above again, when our AI could not read a photo the first time            | `_shared/gamblingRetry.ts`                            |
-| Backup reader         | the photos of the three above that Gemini still can't read                          | `_shared/gamblingBackup.ts`, `gamblingBackupRead.ts`  |
+| Backup reader         | every photo on this list that Gemini can't read                                     | `_shared/gamblingBackup.ts`, `gamblingBackupRead.ts`  |
 | Proof of income       | every row of the document, and an AI read of every photo of a money history         | `_shared/incomeDocs.ts`, `_shared/incomeDocPhotos.ts` |
 | 30-day money history  | every row, and an AI read of every photo                                            | `_shared/statementRead.ts`                            |
 | Apps screen recording | app names on the phone                                                              | `_shared/appsRead.ts`                                 |
@@ -69,7 +69,7 @@ not enough: on 2026-12-13 it saved "betting ₱0" for screenshots that showed a 
 - "Betting: ₱0" and "No gambling ✅" are only said when every photo was read line by line.
 - If that read fails (Gemini down or out of credit, an empty answer), the team reads "couldn't be checked for gambling"
   on the card and on the person page, and the proof does not approve itself. The borrower is told nothing and is not
-  asked to send the photo again.
+  asked to send the photo again. The backup reader then reads the photo (see below), also only for the team.
 - A listed name on a photo follows the rule above. A name only the AI calls betting, or a general word alone
   ("casino"), is for the team: no automatic reject, no automatic approval.
 - A payslip photo is not held up by a failed check. If betting lines are seen on one, the team is asked to look.
@@ -147,8 +147,19 @@ sends it everyone who waits, also people whose whole grade waits for Gemini.
 - Cost: $0.000225 a photo (twice that when it needs the second way of reading). Not in `ai_usage`, whose prices are per
   token: the function's log has a `gambling_backup` line with the photos, the cost and the time.
 - Off: `telegram_bot_settings.gambling_backup_reader` = `off` (no row or anything else = on).
-- Not covered: the 30-day money history and proofs of income. There "couldn't be checked" waits for the team.
-- By hand: `kyc-cross-check {"prescreen_gambling_retry": "<id>", "backup_reader": true, "dry": true}`.
+- The 30-day money history and proofs of income have it too, since the same day (George: "Yes, add it"). There a listed
+  name does turn people down by itself, so this reader's answer is kept away from that name list (`photoBackup`,
+  `backupOnly`). It runs once, right after Gemini could not read a photo of the upload, one photo at a time, and only in
+  the time the photo check already had (72 seconds), so nobody waits longer for an upload:
+   - money history: a name it saw is on the photo's mark under `ai`, shown as "🎰 May be betting, please look: ...". It is
+     never in `bet_names`, the list the turn-down reads;
+   - proof of income: "Our backup reader saw ... on the photos" is a `gambling_maybe` flag, never the red one. No automatic
+     approval, no points off. Sent again later and Gemini finds nothing: the name stays for the team;
+   - on both the photo still says "couldn't be checked", whatever this reader saw;
+   - the AI that thinks of questions for the borrower is not told (`flagsForOpinion`);
+   - not covered: a photo in a payslip send (its answer isn't used: the employer's name is printed on it), and a scanned
+     money history longer than 6 pages (its own rule is below).
+- By hand (pre-screening): `kyc-cross-check {"prescreen_gambling_retry": "<id>", "backup_reader": true, "dry": true}`.
 
 ## What stays with the team
 
@@ -159,7 +170,7 @@ These stay a 🎰 flag for the team (no automatic ✅, no automatic reject):
 - a history that couldn't be checked
 - any gambling on a photo they sent during sign-up and then left out, also a listed name
 - any gambling on a paper they sent after applying, also a listed name
-- anything the backup reader saw, also a listed name
+- anything the backup reader saw, also a listed name (pre-screening, money history and proof of income)
 - betting apps in the apps screen recording
 - a money history with another person's name on it, or with only a generic word ("bet", "casino")
 - the income interview's betting total (it holds them above one fifth of proven income or on 8+ days in 30)

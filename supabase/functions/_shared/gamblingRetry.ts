@@ -23,7 +23,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { backupCovers, backupParts, backupText, type GamblingBackup, HISTORY, mergeBackup, openHistory, openMark, openParts } from './gamblingBackup.ts';
-import { type BackupJob, backupReaderOn, type BackupRun, photosIn, runBackup } from './gamblingBackupRead.ts';
+import { BACKUP_READ_MS, type BackupJob, backupReaderOn, type BackupRun, photosIn, runBackup } from './gamblingBackupRead.ts';
 import { type LatePapers, latePapersOf, type LateRow, LATE_MAX_TRIES, lateTries, type PaperFile, unscoredPapers } from './latePapers.ts';
 import type { LeftOut } from './leftOutPhotos.ts';
 import { checkLatePapers, checkLeftOutPhotos, mimeOf } from './leftOutRead.ts';
@@ -49,9 +49,8 @@ const SLACK_MS = 5 * MIN;
 const PER_RUN = 3;
 /** One read of the history; a second one (60% of it) follows at once when it fails. Both fit in one call. */
 const READ_MS = 70_000;
-/** The backup reader has a call of its own (stopped at 150 s): all its photos, one at a time, and at most this for one read. */
+/** The backup reader has a call of its own (stopped at 150 s): all its photos, one at a time. */
 const BACKUP_MS = 115_000;
-const BACKUP_READ_MS = 45_000;
 
 /** The parts of a grade this works with; everything else on it is left as it is. */
 export type GamblingBits = {

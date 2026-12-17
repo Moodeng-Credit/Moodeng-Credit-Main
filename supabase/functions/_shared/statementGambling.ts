@@ -16,7 +16,7 @@ import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { pdfJpegs, pdfText } from './incomeDocs.ts';
 import { GAMBLING_GENERIC, GAMBLING_SEED, matchGambling } from './intakeInterviewSignals.ts';
 import { withToday } from './aiToday.ts';
-import { type BackupBits, backupFlag, historyAfterBackup, withoutBackupRead } from './gamblingBackup.ts';
+import { type BackupBits, backupFlag, backupOnly, historyAfterBackup, withoutBackupRead } from './gamblingBackup.ts';
 import { latePapersFlag } from './latePapers.ts';
 import { leftOutFlag } from './leftOutPhotos.ts';
 import type { PhotoMark } from './photoGambling.ts';
@@ -450,6 +450,16 @@ export type PhotoCheck = {
    ai: string[];
    /** Why it was not fully read, for the log. */
    error: string | null;
+   /**
+    * The photos Gemini gave nothing on, for the backup reader (gamblingBackupRead.photoBackup). names null = all of
+    * them; only = nothing else was left out (a file too big, pages past the limit).
+    */
+   unread?: { names: string[] | null; only: boolean };
+   /**
+    * What the backup reader saw on those. Its own place on purpose: `listed` turns people down by itself, and a find by
+    * this reader never may. `ok` above stays false whatever it read.
+    */
+   backup?: { ok: boolean; names: string[] };
 };
 
 /**
@@ -478,6 +488,8 @@ export async function checkPhotosForGambling(opts: {
    }
    if (!photos.length) return null;
    const failed = (error: string): PhotoCheck => ({ files: photos.length, ok: false, lines: 0, listed: [], ai: [], error });
+   // A file type the scanner passes over (a GIF) is a photo nobody checked.
+   const passedOver = photos.some((f) => !isPdf(f) && !IMAGE_TYPES.has(f.mime.toLowerCase()));
    try {
       const g = await scanForGambling({
          files: photos,
@@ -490,25 +502,34 @@ export async function checkPhotosForGambling(opts: {
       });
       if (!g) return failed('file type the check cannot open');
       const ai = new Set(g.ai_names ?? []);
-      // A file type the scanner passes over (a GIF) is a photo nobody checked.
-      const passedOver = photos.some((f) => !isPdf(f) && !IMAGE_TYPES.has(f.mime.toLowerCase()));
       const error = g.error ?? (g.checked.skipped ? 'a file was too big or locked' : g.checked.unread_scans ? 'not every page of a scan was read' : passedOver ? 'file type the check cannot open' : null);
       if (error) console.warn('photo gambling check: not complete', opts.feature, error);
-      return { files: photos.length, ok: !error, lines: g.checked.lines, listed: g.names.filter((n) => !ai.has(n.name)), ai: [...ai], error };
+      const unread = g.unread?.length ? g.unread : opts.geminiKey ? undefined : null;
+      return {
+         files: photos.length,
+         ok: !error,
+         lines: g.checked.lines,
+         listed: g.names.filter((n) => !ai.has(n.name)),
+         ai: [...ai],
+         error,
+         ...(unread !== undefined ? { unread: { names: unread, only: !g.checked.skipped && !g.checked.unread_scans && !passedOver } } : {})
+      };
    } catch (err) {
       const why = err instanceof Error ? err.message.slice(0, 160) : 'failed';
       console.warn('photo gambling check failed', opts.feature, why);
-      return failed(why);
+      return { ...failed(why), unread: { names: null, only: !passedOver } };
    }
 }
 
 /**
  * The mark kept on a statement's file. `rows` = the rows the amount reader found on the same file: rows there but not
- * one line in the gambling read means that read saw nothing, so it is not counted as checked. Pure.
+ * one line in the gambling read means that read saw nothing, so it is not counted as checked. A name the backup reader
+ * saw goes with the ones "only the AI calls betting": the team looks, nothing else happens. It must never be in `names`
+ * (statementRead puts those in bet_names, and statementCard.statementGamblingNames turns people down on them). Pure.
  */
 export const photoMark = (c: PhotoCheck, rows: number): PhotoMark => {
    const names = c.listed.slice(0, 5).map((n) => n.name.slice(0, 40));
-   const ai = c.ai.slice(0, 3).map((n) => n.slice(0, 40));
+   const ai = [...backupOnly(c), ...c.ai].slice(0, 3).map((n) => n.slice(0, 40));
    return { ok: c.ok && !(rows > 0 && c.lines === 0), ...(names.length ? { names } : {}), ...(ai.length ? { ai } : {}) };
 };
 
