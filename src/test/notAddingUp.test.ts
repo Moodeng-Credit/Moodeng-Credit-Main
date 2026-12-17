@@ -83,6 +83,15 @@ describe('the name on their proof of income', () => {
       expect(payslipNotTheirs(d)).toBe(true);
       expect(doubtPostLines(d)[0]).toContain('• Name: The payslip they sent on 16 Dec is in the name of LORNA S CRUZ.');
    });
+   it('asked in the app: waits for the answer, then shows it in their words', () => {
+      const line = (over: Record<string, unknown>) => on({ ...paper('LORNA S CRUZ'), questions: [{ id: 'n1' }], ...over }).lines[0];
+      expect(line({}).ask).toBe('Its pay is not counted. The app asked them whose it is and why they sent it. No answer yet.');
+      const answers = [{ id: 'n1', a: 'My name before I got married' }];
+      expect(line({ answers }).text).toContain('They say: “My name before I got married”');
+      expect(line({ answers }).ask).toBe('Its pay is not counted. If their answer explains it, approve the paper and its pay counts.');
+      expect(line({ answers, decision: 'approved' }).ask).toBe('The paper is approved.');
+      expect(line({ answers: [{ id: 'p1', a: 'No' }] }).text).not.toContain('They say');
+   });
    it('stays quiet for their own name, however it is printed', () => {
       for (const name of ['REYES, ANDRES D.', 'Andrés Reyes', 'AN**** RE***', 'ANDRES REYES CRUZ']) {
          expect(on(paper(name)).clear, name).toContain('name');

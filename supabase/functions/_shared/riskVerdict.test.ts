@@ -438,6 +438,13 @@ Deno.test('a payslip in another name: its pay is not said, and alone it is at le
    assert(!income.lines.join('|').includes('/month'));
    assertEquals(checks.filter((c) => c.status === 'watch').length, 1);
    assertEquals(ruleVerdict(checks), 'careful');
+   // Asked in the app: the line says where that stands. An answer does not turn it back to GO: a person reads it.
+   const first = (...docs: unknown[]) => riskChecks({ ...clean, income_documents: docs } as typeof clean).find((c) => c.key === 'income')!;
+   assertStringIncludes(first({ ...other, other_name_asked: 'asked' }).lines[0], 'The app asked them whose it is, no answer yet');
+   const told = first({ ...other, other_name_asked: 'answered' });
+   assertStringIncludes(told.lines[0], 'They told us whose it is');
+   assertEquals(told.careful, true);
+   assertStringIncludes(first({ ...other, other_name_asked: 'answered' }, { ...other, other_name_asked: 'asked' }).lines[0], 'no answer yet');
    // Their own payslip beside it still says its pay, and a red line still stops it.
    const both = riskChecks({ ...clean, income_documents: [other, clean.income_documents[0]] });
    assertStringIncludes(both.find((c) => c.key === 'income')!.lines[1], 'payslip shows ~₱16,216/month');

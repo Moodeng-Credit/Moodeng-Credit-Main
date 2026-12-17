@@ -2,6 +2,7 @@
 // (notAddingUp.ts), read here with the service role. Kept apart so the page never pulls in a server import.
 import { type DoubtInput, doubtPostLines, landedFromSelf, notAddingUp, othersPaper } from './notAddingUp.ts';
 import { payLandedOf } from './payLanded.ts';
+import { whosePaperAnswer } from './whosePaper.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -39,7 +40,7 @@ const paperRows = (svc: Svc, userId: string) =>
       'papers',
       svc
          .from('income_documents')
-         .select('doc_type, created_at, decision, files, extracted')
+         .select('doc_type, created_at, decision, files, extracted, questions, answers')
          .eq('user_id', userId)
          .order('created_at', { ascending: false })
          .limit(12)
@@ -70,9 +71,14 @@ const flagged = (d: Json) =>
 export const markOthersPapers = (facts: Json, idName: string | null, docs: DoubtInput['docs']): Json => {
    const key = (at: unknown, type: unknown) => `${String(at).slice(0, 10)}|${type}`;
    const seen = new Map<string, boolean>();
+   const asked = new Map<string, 'asked' | 'answered'>();
    for (const d of idName ? (docs ?? []) : []) {
       const k = key(d.created_at, d.doc_type);
-      seen.set(k, seen.get(k) === true || othersPaper(d, idName));
+      const others = othersPaper(d, idName);
+      seen.set(k, seen.get(k) === true || others);
+      const { asked: open, said } = others ? whosePaperAnswer(d) : { asked: false, said: null };
+      // Two such papers on one day: the one still open says it for both.
+      if (open && asked.get(k) !== 'asked') asked.set(k, said ? 'answered' : 'asked');
    }
    return {
       ...facts,
@@ -80,7 +86,8 @@ export const markOthersPapers = (facts: Json, idName: string | null, docs: Doubt
          const d = obj(raw);
          if (!flagged(d) || seen.get(key(d.at, d.type)) === false) return raw;
          const { monthly_php: _monthly, net_pay: _net, ...rest } = d;
-         return { ...rest, other_name: true };
+         const how = asked.get(key(d.at, d.type));
+         return { ...rest, other_name: true, ...(how ? { other_name_asked: how } : {}) };
       })
    };
 };
@@ -88,7 +95,7 @@ export const markOthersPapers = (facts: Json, idName: string | null, docs: Doubt
  * The risk check's facts with `other_name` on each paper in somebody else's name, and the pay on it taken out: it is not
  * their pay, for the rules or for the AI that reads the facts. The paper was flagged when it was graded; the name rule
  * every screen uses has the last word (it knows a form's label from a name).
- * A yes or no, never the name. One the team approved counts as theirs.
+ * A yes or no (and whether the app asked them, never their words), never the name. One the team approved counts as theirs.
  */
 export const withOthersPapers = async (svc: Svc, userId: string, facts: Json): Promise<Json> => {
    const list = Array.isArray(facts.income_documents) ? facts.income_documents.map(obj) : [];
