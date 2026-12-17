@@ -53,7 +53,7 @@ The key detail: always choose Base as the network when sending USDC. The full gu
       question: 'How do I repay my loan?',
       answer: `Open the Repay screen — it shows the exact amount due and the repayment address. Send USDC there from any wallet, exchange, or local service. If you don't hold USDC yet, buy it first (Binance P2P, PDAX, GCrypto, and more) — always on the Base network.
 
-Pay by the due date — on-time repayment builds your Pandesal points. To unlock the next Credit Level, borrow your full limit and pay in the 2nd half of the loan (the Dashboard shows your exact dates); paying in the first half is okay, but your limit stays the same. The full guide walks through each way to repay.`,
+Pay by the due date — on-time repayment builds your Pandesal points. Borrow your full limit and pay it back on time, and your limit can grow. Your Dashboard shows the best days to pay. The full guide walks through each way to repay.`,
       readMorePath: '/academy/money/repay',
       readMoreLabel: 'Read the full guide'
    },
@@ -73,7 +73,7 @@ So if you want to grow your reputation quickly, Trust-Building Loans are a great
 
 If your limit is $20 and you only borrow $15, that doesn't count toward the next level — even if you repay it perfectly. The system needs to see you can handle the full limit before it raises the ceiling.
 
-One step at a time: borrow your max, repay it on time in the 2nd half of the loan, repeat. Your Dashboard always shows your limit.`
+One step at a time: borrow your full limit, repay it on time, repeat. Your limit can grow, little by little. Your Dashboard shows your limit and the best days to pay.`
    }
 ];
 
@@ -165,7 +165,7 @@ Ang pinakamahalaga: laging piliin ang Base bilang network kapag nagpapadala ng U
       question: 'Paano ko babayaran ang loan ko?',
       answer: `Buksan ang Magbayad screen — makikita mo roon ang eksaktong halagang dapat bayaran at ang repayment address. Magpadala ng USDC doon mula sa kahit anong wallet, exchange, o local service. Kung wala ka pang USDC, bumili muna (Binance P2P, PDAX, GCrypto, at iba pa) — laging sa Base network.
 
-Magbayad hanggang sa due date — nagdadagdag ng Pandesal points ang bayad na on time. Para ma-unlock ang susunod na Credit Level, hiramin ang buong limit mo at magbayad sa 2nd half ng loan (nasa Dashboard ang eksaktong petsa); okay lang magbayad sa unang kalahati, pero hindi tataas ang limit mo. Nasa buong gabay ang bawat paraan ng pagbabayad.`,
+Magbayad hanggang sa due date — nagdadagdag ng Pandesal points ang bayad na on time. Hiramin ang buong limit mo at bayaran ito on time, at puwedeng lumaki ang limit mo. Nasa Dashboard mo ang pinakamagandang araw para magbayad. Nasa buong gabay ang bawat paraan ng pagbabayad.`,
       readMorePath: '/academy/money/repay',
       readMoreLabel: 'Basahin ang buong gabay'
    },

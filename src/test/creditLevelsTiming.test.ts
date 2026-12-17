@@ -92,9 +92,9 @@ describe('the ceiling stays "known" once answered (review 2026-11-29, fix 5)', (
    });
 });
 
-// 2026-11-30: the rule that replaced "pay any time" grows the limit in a loan's 2nd half (an earlier repayment
-// gets a spin at most, which the help page never promises). So after the switch the page says "2nd half" for
-// it; "any time" is only left for a loan funded on the first spin ladder, before the switch.
+// 2026-12-17: the rule that replaced "pay any time" grows the limit best in a loan's 2nd half, but an earlier
+// repayment can win a raise too. So the page names no part of the loan for it: pay by the due day, and the
+// Dashboard shows the best days. Only the +$10 steps still say "2nd half".
 describe("help page after the switch: still only the reader's own rule", () => {
    const AFTER = LADDER5_FROM + 10 * 24 * HOUR;
    const newLoan = new Date(LADDER5_FROM + HOUR).toISOString();
@@ -102,31 +102,12 @@ describe("help page after the switch: still only the reader's own rule", () => {
    const veryOldLoan = new Date(INCOME_LADDER_FROM - 2 * 24 * HOUR).toISOString();
    const budget = { signedIn: true, ceilingKnown: true, ladder: BUDGET, now: AFTER } as const;
 
-   it('the rule since the switch, nothing out or only new loans: the 2nd half (never "any time")', () => {
-      expect(getTimingRule({ ...budget, loans: [] })).toBe('second_half');
-      expect(getTimingRule({ ...budget, loans: [open(newLoan)] })).toBe('second_half');
-   });
-   it('with a first-spin-ladder loan still out (it pays any time): neutral until it is paid', () => {
-      expect(getTimingRule({ ...budget, loans: [open(oldSpinLoan)] })).toBe('neutral');
-      expect(getTimingRule({ ...budget, loans: [open(newLoan), open(oldSpinLoan)] })).toBe('neutral');
-      expect(getTimingRule({ ...budget, loans: [{ ...open(oldSpinLoan), repaymentStatus: 'Paid' }] })).toBe('second_half');
-   });
-   it('with a loan from before any pay-anytime rule: that one is a 2nd-half loan too, so the 2nd half holds', () => {
-      expect(getTimingRule({ ...budget, loans: [open(veryOldLoan)] })).toBe('second_half');
-      expect(getTimingRule({ ...budget, loans: [open(newLoan), open(veryOldLoan)] })).toBe('second_half');
-      // No readable funding date: it cannot have been a pay-anytime loan for sure, and the reader's rule is the 2nd half.
-      expect(getTimingRule({ ...budget, loans: [open(null)] })).toBe('second_half');
-   });
-   it('was on the first spin ladder, loans not known yet: neutral (one of them may still pay any time)', () => {
-      expect(timingNeedsLoans(BUDGET, AFTER)).toBe(true);
-      expect(getTimingRule({ ...budget, loans: null })).toBe('neutral');
-   });
-   it('never on the first spin ladder: the 2nd half without reading loans', () => {
-      const ladder = { ...BUDGET, prior: 'step' } as const;
-      expect(timingNeedsLoans(ladder, AFTER)).toBe(false);
-      expect(getTimingRule({ ...budget, ladder, loans: null })).toBe('second_half');
-      expect(getTimingRule({ ...budget, ladder, loans: [open(oldSpinLoan)] })).toBe('second_half');
-      expect(getTimingRule({ ...budget, ladder, loans: [] })).toBe('second_half');
+   it('the rule since the switch: neutral, whatever loans are out, without reading them', () => {
+      for (const ladder of [BUDGET, { ...BUDGET, prior: 'step' } as const]) {
+         expect(timingNeedsLoans(ladder, AFTER)).toBe(false);
+         for (const loans of [null, [], [open(newLoan)], [open(oldSpinLoan)], [open(veryOldLoan)], [open(null)]])
+            expect(getTimingRule({ ...budget, ladder, loans })).toBe('neutral');
+      }
    });
    it('before the switch the same borrower is still on the first spin ladder: any time', () => {
       expect(getTimingRule({ ...budget, now: DURING, loans: [] })).toBe('anytime');

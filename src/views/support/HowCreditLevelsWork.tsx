@@ -18,7 +18,7 @@ export type CreditLevelsVariant = 'support' | 'public';
 
 const PAGE_TITLE = 'How Credit Levels Work on Moodeng Credit';
 const PAGE_DESCRIPTION =
-   'Credit Levels set how much you can borrow on Moodeng Credit. Your first limit is small. Pay on time, at least 7 days after you get the loan, and it can grow little by little. Learn what a Credit-Building Loan is.';
+   'Credit Levels set how much you can borrow on Moodeng Credit. Your first limit is small. Pay on time and it can grow, little by little. Learn what a Credit-Building Loan is.';
 // The public marketing route is the canonical home for this content so search
 // engines index one URL even though it also renders inside the in-app support area.
 const CANONICAL_PATH = '/learn/how-credit-levels-work';
@@ -47,7 +47,7 @@ const pillars = [
       eyebrow: 'How you grow',
       title: 'Repay your full limit',
       lead: 'A full-limit loan repaid on time can raise your limit.',
-      detail: 'Pay at least 7 days after you get the loan. Nothing else moves you up.',
+      detail: 'Your Dashboard shows the best days to pay.',
       shot: 'apply' as const
    },
    {

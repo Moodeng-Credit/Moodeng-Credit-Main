@@ -296,8 +296,8 @@ describe('no tier name and no "tier" in what a borrower reads', () => {
 //   - the profile views (views/user-profile, views/profile).
 // And three more promises are refused everywhere (GROWTH_CLAIMS): a numbered level being unlocked, an
 // amount per step, growth "each time" (it is "can grow", never a sure thing), and growth "even if late".
-// What is true for everyone: pay on time, at least 7 days after you get the loan, and your limit can grow
-// little by little.
+// What is true for everyone: pay on time and your limit can grow, little by little. The Dashboard shows the
+// best days to pay (guidesOneTiming.test.ts).
 
 const REPO = join(ROOT, '..');
 const walk = (dir: string): string[] =>
