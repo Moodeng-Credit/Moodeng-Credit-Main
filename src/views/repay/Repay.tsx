@@ -119,7 +119,7 @@ import { RepayStreakCelebration } from '@/views/dashboard-v2/components/RepayStr
 import type { RepayGrowth } from '@/lib/limitGrowth';
 import { previewPaidGrowth, previewRepayGrowth } from '@/lib/limitGrowthPreview';
 import PaidCarousel, { usePaidCarousel } from '@/views/repay/PaidCarousel';
-import PaidGrowthCard, { paidGrowthActive } from '@/views/repay/PaidGrowthCard';
+import PaidGrowthCard, { paidGrowthActive, PaidThanks, paidThanksOnly } from '@/views/repay/PaidGrowthCard';
 import RepayGrowthChoice, { repayGrowthActive } from '@/views/repay/RepayGrowthChoice';
 import { EarlyPayerMedal } from '@/components/feeDiscount/EarlyPayerMedal';
 import { getRewardRuleCopy, getRewardWindow } from '@/views/dashboard-v2/dashboardV2Model';
@@ -768,7 +768,7 @@ export default function Repay() {
                          trustPoints: 10,
                          creditLevelUp: null,
                          limitSpin: Boolean(sample.levelUp.spin),
-                         growth: sample.repayGrowth,
+                         growth: new URLSearchParams(location.search).get('found') === '1' ? null : sample.repayGrowth,
                          growthFlags: sample.levelUp,
                          previewClaimTotal: sample.claimTotal
                       }
@@ -981,6 +981,8 @@ export default function Repay() {
    const paidGrowthOn = Boolean(completion) && paidGrowthActive(limitGrowth, completion?.growth);
    // This month's growth is used up: a thank you and what they can borrow again, nothing about the limit growing.
    const paidMonthUsed = paidGrowthOn && completion?.growth?.noneReason === 'month_used';
+   // The same for a repayment we only found paid (auto-pay, another device). Preview: ?paid=1&grow=used&found=1.
+   const thanksOnly = Boolean(completion) && !isWaltRepay && paidThanksOnly(limitGrowth, completion?.growth);
    const paidCarousel = usePaidCarousel({
       growth: paidGrowthOn ? limitGrowth : null,
       monthUsed: paidMonthUsed,
@@ -990,7 +992,7 @@ export default function Repay() {
    });
    // "You can borrow $N again.": asked after the repayment.
    const borrowAgainAmount = useBorrowAgain({
-      enabled: paidMonthUsed && (usePreviewLoans || activeLoans.length === 0),
+      enabled: (paidMonthUsed || thanksOnly) && (usePreviewLoans || activeLoans.length === 0),
       loanId: completion?.loanId ?? null,
       preview: usePreviewLoans ? (limitGrowth?.usableLimit ?? null) : undefined
    });
@@ -2591,6 +2593,7 @@ export default function Repay() {
                         </span>
                      ) : null}
                   </div>
+                  {thanksOnly ? <PaidThanks locale={locale} borrowAgain={borrowAgainAmount} /> : null}
                   <div className="flex w-full flex-col gap-2 text-left">
                      {completion.creditLevelUp && !completion.limitSpin ? <DoneRow>New limit: ${shownLimit(completion.creditLevelUp.newLimit)}</DoneRow> : null}
                      {completion.graceHalf ? (

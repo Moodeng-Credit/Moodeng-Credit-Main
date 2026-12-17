@@ -22,7 +22,7 @@ import type { DashboardV2Due } from '@/views/dashboard-v2/types';
 import { goalLine } from '@/views/pandesal/TodayCard';
 import { TODAY_STRINGS } from '@/views/pandesal/todayStrings';
 import { getLimitStreakView, PAID_CAROUSEL_COPY, paidCarouselSlides, paidSpinKind } from '@/views/repay/PaidCarousel';
-import { getPaidGrowthView, PAID_GROWTH_COPY, paidGrowthActive } from '@/views/repay/PaidGrowthCard';
+import { getPaidGrowthView, PAID_GROWTH_COPY, paidGrowthActive, PaidThanks, paidThanksOnly } from '@/views/repay/PaidGrowthCard';
 import { getRepayGrowthView, REPAY_GROWTH_COPY, repayGrowthActive } from '@/views/repay/RepayGrowthChoice';
 
 // "+$1 per on-time repayment" (spec design-plus-one): the new screens' pure parts, and the hard rule that with
@@ -143,6 +143,25 @@ describe('§2.1 paid screen card', () => {
    it('no growth answer from the server (old edge function) = no card', () => {
       const p = previewPaidGrowth('one')!;
       expect(getPaidGrowthView({ growth: p.growth, paid: null, locale: 'en' })).toBeNull();
+   });
+});
+
+describe('found paid (auto-pay, another device), month used up', () => {
+   const used = previewMonthGrowth('3');
+   it('only when the month is used up, the server said nothing about this repayment, and no raise waits', () => {
+      expect(paidThanksOnly(used, null)).toBe(true);
+      expect(paidThanksOnly(used, previewPaidGrowth('used')!.repayGrowth)).toBe(false);
+      expect(paidThanksOnly(hideWaitingRaise(used!, true), null)).toBe(false);
+      expect(paidThanksOnly(previewMonthGrowth('1'), null)).toBe(false);
+      expect(paidThanksOnly(OFF, null)).toBe(false);
+      expect(paidThanksOnly(null, null)).toBe(false);
+   });
+   it('thanks them, says what they can borrow again, and nothing about the limit', () => {
+      const html = renderToStaticMarkup(createElement(PaidThanks, { locale: 'en', borrowAgain: 25 }));
+      expect(html).toContain('Thank you!');
+      expect(html).toContain('You can borrow $25 again.');
+      expect(html).not.toMatch(/limit|month|on time/i);
+      expect(renderToStaticMarkup(createElement(PaidThanks, { locale: 'fil', borrowAgain: null }))).not.toContain('$');
    });
 });
 
