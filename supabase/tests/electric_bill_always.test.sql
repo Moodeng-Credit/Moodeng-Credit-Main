@@ -40,6 +40,15 @@ create or replace function pg_temp.asked() returns text language sql as $$
   select string_agg(i->>'id' || case when i->>'waiting' = 'true' then '(waiting)' else '' end, ',' order by i->>'id')
   from public.proof_requests p, jsonb_array_elements(p.items) i where p.status in ('open', 'submitted') $$;
 
+-- Two days of the proof guard's own runs, hour by hour (it only acts in the daytime); its last message always got through.
+create or replace function pg_temp.two_days() returns void language plpgsql as $$
+begin
+  for h in 1..49 loop
+    perform public.proof_guard_sweep(false, now() + make_interval(hours => h));
+    update public.proof_requests set last_call_ok = true where last_call_at is not null;
+  end loop;
+end $$;
+
 do $t$
 begin
   -- 1) who is asked
@@ -140,6 +149,33 @@ begin
   perform pg_temp.check('...is asked for nothing more', pg_temp.asked(), 'papers_bill');
   delete from public.loans; -- cancelled
   perform pg_temp.check('...their next request is asked', pg_temp.st(), 'papers_electric:missing offer');
+
+  -- ...however old it is or gets: 8 days at the switch, and 6 days then but 8 now
+  perform pg_temp.reset('off'); perform pg_temp.ask_loan(209, 'food', now() - interval '8 days');
+  perform pg_temp.sw('electric_bill_always', to_char(now() at time zone 'UTC' - interval '1 hour', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'));
+  perform app_private.sync_proof_holds(null); perform public.proof_guard_sweep(false, now() + interval '25 hours');
+  perform pg_temp.check('open for 8 days: left alone', coalesce(pg_temp.st(), '-') || ' ' || coalesce((select on_hold_reason from public.loans), 'free') || ' ' || (select count(*) from public.proof_requests), '- free 0');
+  perform pg_temp.sw('electric_bill_always', to_char(now() at time zone 'UTC' - interval '2 days', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'));
+  perform app_private.sync_proof_holds(null);
+  perform pg_temp.check('turned 7 days after the switch: left alone', coalesce(pg_temp.st(), '-') || ' ' || coalesce((select on_hold_reason from public.loans), 'free') || ' ' || (select count(*) from public.proof_requests), '- free 0');
+
+  -- 6b) the proof guard's clock (reminders 4h and 20h, removed at 24h)
+  perform pg_temp.reset(); perform public.say_no_electric_bill('Included in my rent'); perform pg_temp.ask_loan(210);
+  perform pg_temp.two_days();
+  perform pg_temp.check('said they have none, nobody looked for 2 days: still there, never reminded',
+    (select count(*) || ' ' || max(on_hold_reason) from public.loans) || ' ' || (select (reminded_at is null and last_call_at is null and loan_removed_at is null)::text from public.proof_requests), '1 awaiting_proof true');
+  perform pg_temp.reset(); perform pg_temp.ask_loan(211);
+  perform pg_temp.check('asked on the link, then says they have none...', public.say_no_electric_bill('Included in my rent')->>'ok', 'true');
+  perform pg_temp.two_days();
+  perform pg_temp.check('...waits for the team, not removed',
+    (select count(*) from public.loans) || ' ' || (select status || ' ' || (reminded_at is null and loan_removed_at is null)::text from public.proof_requests), '1 submitted true');
+  perform pg_temp.reset(); perform pg_temp.ask_loan(212); perform pg_temp.two_days();
+  perform pg_temp.check('nothing at all sent: reminded and then removed, as with any paper',
+    (select count(*) from public.loans) || ' ' || (select (reminded_at is not null and last_call_at is not null and loan_removed_at is not null)::text from public.proof_requests), '0 true');
+
+  -- 6c) nobody without a request hears about it
+  perform pg_temp.reset(); perform app_private.sync_proof_holds(null); perform public.proof_guard_sweep(false, now() + interval '25 hours');
+  perform pg_temp.check('no request: no link', (select count(*)::text from public.proof_requests), '0');
 
   -- 7) for the team
   perform pg_temp.reset(); perform public.say_no_electric_bill('Included in my rent');

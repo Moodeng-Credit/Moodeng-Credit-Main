@@ -33,7 +33,7 @@ exception when others then
 end;
 $$;
 
--- On, approved, and no request from before it was switched on still open (papers_recheck looks at 7 days).
+-- On, approved, and no request from before it was switched on still open, however old that one is.
 create or replace function app_private.electric_bill_asked(p_user uuid)
 returns boolean
 language sql
@@ -45,7 +45,7 @@ as $$
        and exists (select 1 from public.users u where u.id = p_user and u.loan_access_status::text = 'approved')
        and not exists (select 1 from public.loans l
                        where l.borrower_user_id = p_user and l.loan_status = 'Requested' and l.lender_user_id is null and l.funded_at is null
-                         and l.created_at < s.since and l.created_at > now() - interval '7 days')
+                         and l.created_at < s.since)
     from (select app_private.electric_bill_since() as since) s), false);
 $$;
 
