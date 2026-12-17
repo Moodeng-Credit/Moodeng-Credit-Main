@@ -883,8 +883,8 @@ export const vietnameseCoverageB: Record<string, string> = {
    'Start small and grow as you repay':
       'Bắt đầu từ nhỏ, tăng dần khi bạn trả nợ',
    'What is a Credit Level and how do I move up?': 'Hạng tín dụng là gì và làm sao để tôi lên hạng?',
-   'Credit Levels control how much you can borrow at a time. Your first limit is small. It grows when you complete a Credit-Building Loan — a loan at your full current limit, repaid in full and on time. Your limit grows a little each time, and your Dashboard always shows your next limit.':
-      'Hạng tín dụng quyết định bạn có thể vay bao nhiêu mỗi lần. Hạn mức đầu tiên của bạn nhỏ. Hạn mức tăng khi bạn hoàn thành một Credit-Building Loan — khoản vay bằng toàn bộ hạn mức hiện tại, trả đủ và đúng hạn. Mỗi lần như vậy hạn mức của bạn tăng lên một chút, và Bảng điều khiển luôn hiển thị hạn mức tiếp theo.',
+   'Credit Levels control how much you can borrow at a time. Your first limit is small. It grows when you complete a Credit-Building Loan — a loan at your full current limit, repaid in full and on time. Your limit grows a little each time, and your Dashboard always shows your limit.':
+      'Hạng tín dụng quyết định bạn có thể vay bao nhiêu mỗi lần. Hạn mức đầu tiên của bạn nhỏ. Hạn mức tăng khi bạn hoàn thành một Credit-Building Loan — khoản vay bằng toàn bộ hạn mức hiện tại, trả đủ và đúng hạn. Mỗi lần như vậy hạn mức của bạn tăng lên một chút, và Bảng điều khiển luôn hiển thị hạn mức của bạn.',
    'Grow my credit limit': 'Tăng hạn mức tín dụng của tôi',
    'A little each time you pay on time': 'Tăng một chút mỗi khi bạn trả đúng hạn',
    'Repay on time. On-time repayment earns Pandesal points, and repaying a full-limit loan on time moves you up a level.':

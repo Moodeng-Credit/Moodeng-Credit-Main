@@ -75,7 +75,7 @@ So if you want to grow your reputation quickly, Trust-Building Loans are a great
 
 If your limit is $20 and you only borrow $15, that doesn't count toward the next level — even if you repay it perfectly. The system needs to see you can handle the full limit before it raises the ceiling.
 
-One step at a time: borrow your max, repay it on time in the 2nd half of the loan, repeat. Your Dashboard always shows your next limit.`
+One step at a time: borrow your max, repay it on time in the 2nd half of the loan, repeat. Your Dashboard always shows your limit.`
    }
 ];
 
@@ -187,7 +187,7 @@ Kaya kung gusto mong mabilis na mapalago ang reputasyon mo, magandang paraan ang
 
 Kung $20 ang limit mo at $15 lang ang hiniram mo, hindi iyon bibilang para sa susunod na level — kahit perpekto pa ang pagbabayad mo. Kailangang makita ng system na kaya mo ang buong limit bago nito itaas ang limit mo.
 
-Paisa-isang hakbang lang: hiramin ang max mo, magbayad on time, at ulitin. Laging nasa Dashboard mo ang susunod mong limit.`
+Paisa-isang hakbang lang: hiramin ang max mo, magbayad on time, at ulitin. Laging nasa Dashboard mo ang limit mo.`
    }
 ];
 
@@ -298,7 +298,7 @@ Jadi, jika kamu ingin cepat membangun reputasi, Trust-Building Loan adalah cara 
 
 Jika limit kamu $20 dan kamu hanya meminjam $15, pinjaman itu tidak dihitung untuk naik ke level berikutnya, meskipun kamu melunasinya dengan sempurna. Sistem perlu melihat bahwa kamu sanggup menangani limit penuh sebelum menaikkan batasnya.
 
-Naik satu langkah setiap kali: pinjam sebesar limit maksimum, bayar kembali tepat waktu, lalu ulangi. Dashboard kamu selalu menampilkan limit berikutnya.`
+Naik satu langkah setiap kali: pinjam sebesar limit maksimum, bayar kembali tepat waktu, lalu ulangi. Dashboard kamu selalu menampilkan limit kamu.`
    }
 ];
 
@@ -409,7 +409,7 @@ const THAI_BORROWER_FAQS: AccountFAQItem[] = [
 
 หากวงเงินของคุณคือ $20 แต่คุณยืมเพียง $15 เงินกู้นั้นจะไม่นับรวมในการเลื่อนระดับถัดไป แม้คุณจะชำระคืนครบถ้วนตรงเวลาก็ตาม ระบบต้องเห็นว่าคุณจัดการเงินกู้เต็มวงเงินได้ก่อน จึงจะเพิ่มเพดานวงเงินให้
 
-ค่อย ๆ ไปทีละขั้น: ยืมเต็มวงเงิน ชำระคืนตรงเวลา แล้วทำซ้ำ Dashboard ของคุณจะแสดงวงเงินถัดไปเสมอ`
+ค่อย ๆ ไปทีละขั้น: ยืมเต็มวงเงิน ชำระคืนตรงเวลา แล้วทำซ้ำ Dashboard ของคุณจะแสดงวงเงินของคุณเสมอ`
    }
 ];
 
@@ -520,7 +520,7 @@ Vì vậy, nếu bạn muốn nhanh chóng xây dựng uy tín, Trust-Building L
 
 Nếu hạn mức của bạn là $20 mà bạn chỉ vay $15, khoản đó không được tính để lên hạng tiếp theo — kể cả khi bạn trả đầy đủ, đúng hạn. Hệ thống cần thấy bạn quản lý được toàn bộ hạn mức trước khi nâng hạn mức.
 
-Từng bước một: vay tối đa hạn mức, trả đúng hạn, rồi lặp lại. Dashboard luôn hiển thị hạn mức tiếp theo của bạn.`
+Từng bước một: vay tối đa hạn mức, trả đúng hạn, rồi lặp lại. Dashboard luôn hiển thị hạn mức của bạn.`
    }
 ];
 

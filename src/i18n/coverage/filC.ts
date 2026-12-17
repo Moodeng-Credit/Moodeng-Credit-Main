@@ -432,9 +432,9 @@ export const filipinoCoverageC: Record<string, string> = {
    'A Credit Level is your borrowing limit. Your first limit is small, and it grows as you complete Credit-Building Loans.':
       'Ang Credit Level ay ang borrowing limit mo. Maliit ang una mong limit, at lumalaki ito habang natatapos mo ang mga Credit-Building Loan.',
    'How do I move to the next level?': 'Paano ako makakapunta sa susunod na level?',
-   'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your next limit.':
-      'Kumuha ng Credit-Building Loan sa buo mong kasalukuyang limit at bayaran ito nang buo at on time, sa 2nd half ng loan. Tataas ang limit mo pagkatapos ng bawat isa, at laging nasa Dashboard mo ang susunod mong limit.',
-   'Your next limit is on your Dashboard': 'Nasa Dashboard mo ang susunod mong limit',
+   'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your limit.':
+      'Kumuha ng Credit-Building Loan sa buo mong kasalukuyang limit at bayaran ito nang buo at on time, sa 2nd half ng loan. Tataas ang limit mo pagkatapos ng bawat isa, at laging nasa Dashboard mo ang limit mo.',
+   'Your limit is on your Dashboard': 'Nasa Dashboard mo ang limit mo',
    'Does borrowing a small amount level me up?': 'Puwede ba akong mag-level up sa paghiram ng maliit na halaga?',
    'No. Borrowing below your limit is a Trust-Building Loan. It improves your reputation with moo-lenders but does not raise your Credit Level. Only a full-limit Credit-Building Loan advances you.':
       'Hindi. Trust-Building Loan ang paghiram nang mas mababa sa limit mo. Pinapaganda nito ang reputasyon mo sa mga moo-lender pero hindi nito tinataas ang Credit Level mo. Full-limit na Credit-Building Loan lang ang nagpapaakyat sa iyo.',

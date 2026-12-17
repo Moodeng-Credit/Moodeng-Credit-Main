@@ -56,7 +56,7 @@ const pillars = [
       icon: 'stairs',
       eyebrow: 'The pace',
       title: 'One level at a time',
-      lead: 'Your first limit is small. Pay on time and it can grow, little by little. Your Dashboard shows your next one.',
+      lead: 'Your first limit is small. Pay on time and it can grow, little by little. Your Dashboard shows it.',
       detail: 'No skipping or buying ahead — each level is earned from the one before.',
       shot: 'levelup' as const
    }
@@ -467,7 +467,7 @@ function PillarShot({ kind }: { kind: 'limit' | 'apply' | 'levelup' }): JSX.Elem
             <div className="hclw-shot__track">
                <i style={{ width: '25%' }} />
             </div>
-            <div className="hclw-shot__hint">Your next limit is on your Dashboard</div>
+            <div className="hclw-shot__hint">Your limit is on your Dashboard</div>
          </Link>
       );
    }
@@ -688,7 +688,7 @@ function HowCreditLevelsWorkLadder({ variant = 'support' }: HowCreditLevelsWorkP
                   </article>
                ))}
             </div>
-            <p className="credit-leveling-ladder__more">…and a bit more for each level after that. Your Dashboard shows your next limit.</p>
+            <p className="credit-leveling-ladder__more">…and a bit more for each level after that. Your Dashboard shows your limit.</p>
 
             <figure className="hclw-scene">
                <p className="hclw-scene__lead">Repay on time, and your limit can grow.</p>

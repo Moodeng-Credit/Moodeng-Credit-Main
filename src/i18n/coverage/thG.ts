@@ -347,8 +347,8 @@ export const thaiCoverageG: Record<string, string> = {
    'Repay your full limit on time': 'ชำระคืนเต็มวงเงินของคุณตรงเวลา',
    'Small': 'น้อย',
    'A bit more': 'มากขึ้นอีกนิด',
-   'Your first limit is small. It grows a little each time you pay on time, and your Dashboard shows your next one.':
-      'วงเงินแรกของคุณจะน้อย วงเงินจะเพิ่มขึ้นทีละนิดทุกครั้งที่คุณชำระตรงเวลา และแดชบอร์ดจะแสดงวงเงินถัดไปของคุณ',
+   'Your first limit is small. It grows a little each time you pay on time, and your Dashboard shows it.':
+      'วงเงินแรกของคุณจะน้อย วงเงินจะเพิ่มขึ้นทีละนิดทุกครั้งที่คุณชำระตรงเวลา และแดชบอร์ดจะแสดงวงเงินของคุณ',
    'you need a smaller amount, or want to build trust first.': 'คุณต้องการเงินจำนวนน้อยกว่า หรืออยากสร้างความน่าเชื่อถือก่อน',
    'also called a Credit Growth Loan': 'หรือที่เรียกว่า Credit Growth Loan',
    'you’re ready to grow your limit and sure you can repay on time.': 'คุณพร้อมจะเพิ่มวงเงินและมั่นใจว่าชำระคืนได้ตรงเวลา',
@@ -712,8 +712,8 @@ export const thaiCoverageG: Record<string, string> = {
    // Credit ladder $15, $25, $35 … (Nov 2026).
    "full-limit loan unlocks a $25 limit": "เงินกู้เต็มวงเงินจะปลดล็อกวงเงิน $25",
    "left to repay for a $25 limit": "ที่เหลือต้องชำระเพื่อไปวงเงิน $25",
-   "…and a bit more for each level after that. Your Dashboard shows your next limit.":
-      "…และเพิ่มขึ้นอีกนิดในแต่ละระดับถัดไป แดชบอร์ดจะแสดงวงเงินถัดไปของคุณ",
+   "…and a bit more for each level after that. Your Dashboard shows your limit.":
+      "…และเพิ่มขึ้นอีกนิดในแต่ละระดับถัดไป แดชบอร์ดจะแสดงวงเงินของคุณ",
    "Top level for now": "ระดับสูงสุดในตอนนี้",
    "Top level": "ระดับสูงสุด",
    "Example: borrowing the full $25 limit to unlock the $35 level.": "ตัวอย่าง: ยืมเต็มวงเงิน $25 เพื่อปลดล็อกระดับ $35",

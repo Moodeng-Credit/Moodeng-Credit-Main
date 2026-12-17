@@ -135,7 +135,7 @@ describe('the rest of the dashboard', () => {
    it('the header: the limit they have, called "Limit"', () => {
       locale.current = 'en';
       const model = { ...SAMPLE_STATES.verified, creditLimit: LIMIT, creditInUse: 0 };
-      const hero = () => page(createElement(DashboardV2Hero as FunctionComponent<Record<string, unknown>>, { model, showRealAvatar: false, nextLimit: NEXT }));
+      const hero = () => page(createElement(DashboardV2Hero as unknown as FunctionComponent<Record<string, unknown>>, { model, showRealAvatar: false, nextLimit: NEXT }));
       expect(hero()).not.toContain('Next loan');
       expectNoRaise(hero(), 'hero');
       setCardSwitches({ ...CARD_SWITCHES_OFF, raiseAmountHidden: false });
