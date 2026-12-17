@@ -2635,7 +2635,7 @@ export default function Repay() {
                   )}
                   <BakeryVisitLink enabled={!usePreviewLoans} />
                   {/* The daily loop's next goal / "You waited it out!" (spend on only; nothing otherwise). */}
-                  <TodayGoalLine className="w-full" enabled={!usePreviewLoans} />
+                  <TodayGoalLine className="w-full" enabled={!usePreviewLoans} growth={limitGrowth} />
                   {/* Only when this payment earned a spin: Shark Chomp adds +$1 to it. */}
                   {completion.limitSpin ? (
                      <a href="/game" className="text-[15px] font-semibold text-[#6010D2] dark:text-[#C4B8FF]">
@@ -2930,8 +2930,10 @@ export default function Repay() {
       const tierChip = tierOffer ? tierNextLoanLine(currentLimit, tierOffer, locale, hideRaiseAmount) : null;
       // Too early to grow the limit (the second-half rule; older loans the 48-hour one): say so before they
       // pay, with when it would. (A loan on their rule since the switch has its own line below.)
+      // Not when this month's growth is used up: no date would raise it (and the server's answer may still be loading).
+      const monthGone = oldRuleCap !== null && limitCeilingRow?.budgetLeft != null && limitCeilingRow.budgetLeft < 1;
       const fastCountsFrom =
-         ceilingKnown && clearsLoan && !ownRuleLoan && isTooEarlyRepay(selectedLoan.fundedAt ?? null, nowIso, selectedLoan.dueDate, selectedLoan.dueTimezone, {
+         !monthGone && ceilingKnown && clearsLoan && !ownRuleLoan && isTooEarlyRepay(selectedLoan.fundedAt ?? null, nowIso, selectedLoan.dueDate, selectedLoan.dueTimezone, {
                      lowIncome: loanRule !== 'step'
                   })
             ? countsFromAt(selectedLoan.fundedAt, selectedLoan.dueDate, selectedLoan.dueTimezone, {

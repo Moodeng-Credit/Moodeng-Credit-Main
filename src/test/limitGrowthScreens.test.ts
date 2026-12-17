@@ -209,6 +209,10 @@ describe('§3 month bar', () => {
       expect(before?.line).toMatch(/for a sure \+\$5$/);
       expect(goalLine(goal, 'en', null)).toEqual(before);
       expect(goalLine(goal, 'en', OFF)).toEqual(before);
+      // The month is used up: no goal about the limit, for this loan or the next one.
+      expect(goalLine(goal, 'en', previewMonthGrowth('3', LOAN))).toBeNull();
+      expect(goalLine({ kind: 'next', amount: 1 }, 'en', previewMonthGrowth('3'))).toBeNull();
+      expect(goalLine({ kind: 'next', amount: 1 }, 'en', previewMonthGrowth('1'))).not.toBeNull();
       const on = goalLine(goal, 'en', previewMonthGrowth('1', LOAN));
       expect(on?.line).toMatch(/^Repay from .+ for \+\$2$/);
       expect(on?.line).not.toMatch(/sure/);
