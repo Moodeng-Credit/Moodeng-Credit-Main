@@ -12,7 +12,8 @@ import {
    type StatementReaderResult,
    STRIP_READERS,
    summaryLines,
-   summaryText
+   summaryText,
+   whatItRead
 } from '@/app/admin/statementReaderSummary';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -141,6 +142,12 @@ export default function StatementReaderTestCard() {
                      </div>
                   ))}
                </dl>
+               {whatItRead(result) ? (
+                  <details className="rounded-xl border border-[#2a1453] p-3 text-xs text-[#a89bb8]">
+                     <summary className="cursor-pointer font-semibold text-white">What it read</summary>
+                     <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap break-words">{whatItRead(result)}</pre>
+                  </details>
+               ) : null}
                <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={download} disabled={!result.rows} className={smallButton}>
                      Download rows (JSON)

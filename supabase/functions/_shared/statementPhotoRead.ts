@@ -11,6 +11,10 @@
 //   gemini_ultra     the same with the per-photo ultra-high media resolution
 //   gemini_bands     each photo cut into overlapping strips, all strips of a photo in one call
 //   gemini_bands_2x  the same with each strip enlarged 2×
+//   gemini_lite_31   gemini_whole on the smaller, cheaper Gemini 3.1 Flash-Lite
+//   gemini_lite_35   gemini_whole on Gemini 3.5 Flash-Lite
+//   deepseek_ocr     DeepSeek's text reader (statementOcr.ts): the words as read, no rows, so no sums or checks
+//   deepseek_ocr_layout  the same, asked to keep the layout (tables)
 // Strips are cut on Vercel (api/image-strips.ts, sharp) by default, else here (imageBands.ts): see imageStrips.ts.
 // Gemini arms make one call per photo, all at once; their rows are merged and de-duplicated by reference number
 // (fallback date + time + amount + balance), in the order read. Their calls retry on 429 / 500 / 503 and share a time
@@ -21,7 +25,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { chatTokens } from './aiUsage.ts';
 import { DOCUMENT_SCANS_KEY, scansFromRows } from './documentScans.ts';
 import { imageInfo } from './fileForensics.ts';
-import { GEMINI_MODEL } from './geminiModel.ts';
+import { GEMINI_LITE_31, GEMINI_LITE_35, GEMINI_MODEL } from './geminiModel.ts';
 import { bandGuard } from './imageBands.ts';
 import { type Strip, stripsFor, type StripsRun } from './imageStrips.ts';
 import { INCOME_DEFINITIONS_KEY } from './incomeDefinitions.ts';
@@ -57,6 +61,7 @@ import {
    type Resolution,
    statementRequest
 } from './statementGemini.ts';
+import { OCR_MODEL, OCR_TIMEOUT_MS, OCR_USD_PER_PAGE, type OcrPurpose, ocrText, ocrTry } from './statementOcr.ts';
 
 export const READER_TEST_ACTION = 'statement_reader_test';
 export const ARMS = {
@@ -65,7 +70,11 @@ export const ARMS = {
    gemini_whole: { label: 'Gemini, whole photo', model: GEMINI_MODEL },
    gemini_ultra: { label: 'Gemini, whole photo, sharpest setting', model: GEMINI_MODEL },
    gemini_bands: { label: 'Gemini, cut in strips', model: GEMINI_MODEL },
-   gemini_bands_2x: { label: 'Gemini, cut in strips and enlarged', model: GEMINI_MODEL }
+   gemini_bands_2x: { label: 'Gemini, cut in strips and enlarged', model: GEMINI_MODEL },
+   gemini_lite_31: { label: 'Gemini 3.1 Flash-Lite (cheaper), whole photo', model: GEMINI_LITE_31 },
+   gemini_lite_35: { label: 'Gemini 3.5 Flash-Lite (cheaper), whole photo', model: GEMINI_LITE_35 },
+   deepseek_ocr: { label: 'DeepSeek text reader', model: OCR_MODEL },
+   deepseek_ocr_layout: { label: 'DeepSeek text reader, keeping tables', model: OCR_MODEL }
 } as const;
 export type ArmId = keyof typeof ARMS;
 export const isArm = (v: unknown): v is ArmId => typeof v === 'string' && Object.hasOwn(ARMS, v);
@@ -79,6 +88,8 @@ export type Prices = Record<string, { in: number; out: number }>;
 // The migration's prices (20261121160000_ai_usage.sql), used when telegram_bot_settings.ai_prices can't be read.
 export const DEFAULT_PRICES: Prices = {
    'gemini-3.8-flash': { in: 0.75, out: 3.75 },
+   [GEMINI_LITE_31]: { in: 0.25, out: 1.5 },
+   [GEMINI_LITE_35]: { in: 0.3, out: 2.5 },
    'deepseek-v4-pro': { in: 1.32, out: 3.96 },
    'deepseek-flash': { in: 0.3, out: 1.2 },
    default: { in: 1.0, out: 4.0 }
@@ -120,6 +131,8 @@ export type ArmResult = {
    files: Array<{ name: string; mime: string; bytes: number; width: number | null; height: number | null }>;
    extracted: Extracted | null;
    rows: ReaderRow[];
+   /** Text readers only: what each photo says, as read (null: that photo was not read). Null for the other arms. */
+   text: Array<string | null> | null;
    printed: Printed | null;
    balance_signs: { rows: ReaderRow[]; flipped: number; checked: number; direction: string };
    reconcile: Reconcile;
@@ -249,6 +262,9 @@ type Read = {
    output: number;
    imageMs: number;
    cut: CutStats | null;
+   text: Array<string | null> | null;
+   /** Set by the arms that are billed per page instead of per token. */
+   costUsd: number | null;
 };
 const emptyRead = (): Read => ({
    extracted: null,
@@ -262,7 +278,9 @@ const emptyRead = (): Read => ({
    input: 0,
    output: 0,
    imageMs: 0,
-   cut: null
+   cut: null,
+   text: null,
+   costUsd: null
 });
 
 const deepseekArm = async (arm: 'current' | 'deepseek_single', files: TestFile[], deps: ArmDeps, p: Read): Promise<void> => {
@@ -324,7 +342,8 @@ export const photoParts = async (
    return { parts };
 };
 
-type GeminiArm = Exclude<ArmId, 'current' | 'deepseek_single'>;
+type OcrArm = 'deepseek_ocr' | 'deepseek_ocr_layout';
+type GeminiArm = Exclude<ArmId, 'current' | 'deepseek_single' | OcrArm>;
 
 const geminiArm = async (arm: GeminiArm, files: TestFile[], deps: ArmDeps, p: Read, deadline: number): Promise<void> => {
    const mode = arm === 'gemini_bands' ? 'bands' : arm === 'gemini_bands_2x' ? 'bands_2x' : 'whole';
@@ -369,10 +388,14 @@ const geminiArm = async (arm: GeminiArm, files: TestFile[], deps: ArmDeps, p: Re
    const fetchImpl = deps.fetchImpl ?? fetch;
    const outcomes: CallOutcome[] = await Promise.all(
       built.map((b) =>
-         callWithRetries((signal) => geminiTry(key, statementRequest(b.parts, resolution, now, ARM_MAX_OUTPUT_TOKENS), signal, fetchImpl), {
-            ...deps.calls,
-            deadline
-         })
+         callWithRetries(
+            (signal) =>
+               geminiTry(key, statementRequest(b.parts, resolution, now, ARM_MAX_OUTPUT_TOKENS), signal, fetchImpl, ARMS[arm].model),
+            {
+               ...deps.calls,
+               deadline
+            }
+         )
       )
    );
    p.calls = outcomes.length;
@@ -406,6 +429,29 @@ const geminiArm = async (arm: GeminiArm, files: TestFile[], deps: ArmDeps, p: Re
    if (error) throw new Error(error);
 };
 
+const ocrArm = async (arm: OcrArm, files: TestFile[], deps: ArmDeps, p: Read, deadline: number): Promise<void> => {
+   if (!deps.deepseekKey) throw new Error('DeepSeek key not set on the server');
+   const key = deps.deepseekKey;
+   const purpose: OcrPurpose = arm === 'deepseek_ocr' ? 'text_recognition' : 'rich_layout_recognition';
+   const fetchImpl = deps.fetchImpl ?? fetch;
+   const outcomes: CallOutcome[] = await Promise.all(
+      files.map((f) =>
+         callWithRetries((signal) => ocrTry(key, f, purpose, signal, fetchImpl), { callTimeoutMs: OCR_TIMEOUT_MS, ...deps.calls, deadline })
+      )
+   );
+   const read = outcomes.map((o) => (o.raw ? ocrText(o.raw) : null));
+   p.calls = outcomes.length;
+   p.tries = outcomes.reduce((s, o) => s + o.tries, 0);
+   p.finishes = outcomes.map((o) => o.finish);
+   p.cutOff = outcomes.some((o) => o.cut_off);
+   p.input = outcomes.reduce((s, o) => s + o.input, 0);
+   p.output = outcomes.reduce((s, o) => s + o.output, 0);
+   p.text = read.map((r) => r?.text ?? null);
+   p.costUsd = Math.round(read.reduce((s, r) => s + (r?.pages ?? 0), 0) * OCR_USD_PER_PAGE * 1e6) / 1e6;
+   const error = callsError(outcomes);
+   if (error) throw new Error(error);
+};
+
 /** One arm over these files: rows, the zero-cost checks and the stats. Never throws: a failure is stats.error. */
 export const runArm = async (arm: ArmId, files: TestFile[], deps: ArmDeps): Promise<ArmResult> => {
    const t0 = Date.now();
@@ -414,6 +460,7 @@ export const runArm = async (arm: ArmId, files: TestFile[], deps: ArmDeps): Prom
    let error: string | null = null;
    try {
       if (arm === 'current' || arm === 'deepseek_single') await deepseekArm(arm, files, deps, read);
+      else if (arm === 'deepseek_ocr' || arm === 'deepseek_ocr_layout') await ocrArm(arm, files, deps, read, deadline);
       else await geminiArm(arm, files, deps, read, deadline);
    } catch (err) {
       error = (err instanceof Error ? err.message : String(err)).slice(0, 500);
@@ -431,6 +478,7 @@ export const runArm = async (arm: ArmId, files: TestFile[], deps: ArmDeps): Prom
       }),
       extracted: read.extracted,
       rows: read.rows,
+      text: read.text,
       printed: read.printed,
       balance_signs: { rows: signs.rows, flipped: signs.flipped, checked: signs.checked, direction: signs.direction },
       reconcile: reconcile(read.rows, read.printed, docBits),
@@ -448,7 +496,7 @@ export const runArm = async (arm: ArmId, files: TestFile[], deps: ArmDeps): Prom
          cut_off: read.cutOff,
          input_tokens: read.input,
          output_tokens: read.output,
-         cost_usd: costUsd(model, read.input, read.output, deps.prices),
+         cost_usd: read.costUsd ?? costUsd(model, read.input, read.output, deps.prices),
          model,
          error
       }

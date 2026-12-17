@@ -7,7 +7,11 @@ export const STATEMENT_READERS = [
    { id: 'gemini_whole', label: 'Gemini, whole photo' },
    { id: 'gemini_ultra', label: 'Gemini, whole photo, sharpest setting' },
    { id: 'gemini_bands', label: 'Gemini, cut in strips' },
-   { id: 'gemini_bands_2x', label: 'Gemini, cut in strips and enlarged' }
+   { id: 'gemini_bands_2x', label: 'Gemini, cut in strips and enlarged' },
+   { id: 'gemini_lite_31', label: 'Gemini 3.1 Flash-Lite (cheaper), whole photo' },
+   { id: 'gemini_lite_35', label: 'Gemini 3.5 Flash-Lite (cheaper), whole photo' },
+   { id: 'deepseek_ocr', label: 'DeepSeek text reader' },
+   { id: 'deepseek_ocr_layout', label: 'DeepSeek text reader, keeping tables' }
 ] as const;
 export type StatementReaderId = (typeof STATEMENT_READERS)[number]['id'];
 /** The readers that cut each photo into strips, and so can cut it on Vercel or in Supabase. */
@@ -28,6 +32,8 @@ export type StatementReaderResult = {
    label?: string;
    error?: string;
    rows?: unknown[];
+   /** Text readers only: each photo's words as read (null: not read). */
+   text?: Array<string | null> | null;
    printed?: { total_debit: number | null; total_credit: number | null; ending_balance: number | null } | null;
    balance_signs?: { flipped: number; rows?: unknown[] };
    reconcile?: {
@@ -76,24 +82,31 @@ const ADDS_UP = { yes: 'yes', no: 'no', no_totals: 'no totals seen' } as const;
 
 /** The result as label/value lines, in the card's order. */
 export const summaryLines = (r: StatementReaderResult): Array<[string, string]> => {
-   const c = r.reconcile;
+   // A text reader gives words, not rows: no dates, sums or balance checks to show.
+   const c = r.text ? undefined : r.reconcile;
    const p = r.printed;
-   const lines: Array<[string, string]> = [
-      ['Reader', r.label ?? r.arm ?? '—'],
-      ['Rows read', String(c?.rows ?? r.rows?.length ?? 0)],
-      ['First and last date', c?.first_date ? `${c.first_date} → ${c.last_date}` : '—'],
-      ['Money in', peso(c?.money_in)],
-      ['Money out', peso(c?.money_out)],
-      ['Lowest balance', peso(c?.lowest_balance)],
-      [
-         'Printed totals as read',
-         p ? `Debit ${peso(p.total_debit)} · Credit ${peso(p.total_credit)} · Ending ${peso(p.ending_balance)}` : 'none seen'
-      ],
-      ['Adds up to the printed totals', c ? ADDS_UP[c.adds_up] : '—'],
-      ['Balance below zero', c ? (c.below_zero ? 'yes' : 'no') : '—'],
-      ['Rows the balance check would flip', String(r.balance_signs?.flipped ?? 0)],
-      ['Seconds', r.stats ? String(r.stats.wall_seconds) : '—']
-   ];
+   const lines: Array<[string, string]> = r.text
+      ? [
+           ['Reader', r.label ?? r.arm ?? '—'],
+           ['Letters read', String(r.text.reduce((s, t) => s + (t?.length ?? 0), 0))],
+           ['Seconds', r.stats ? String(r.stats.wall_seconds) : '—']
+        ]
+      : [
+           ['Reader', r.label ?? r.arm ?? '—'],
+           ['Rows read', String(c?.rows ?? r.rows?.length ?? 0)],
+           ['First and last date', c?.first_date ? `${c.first_date} → ${c.last_date}` : '—'],
+           ['Money in', peso(c?.money_in)],
+           ['Money out', peso(c?.money_out)],
+           ['Lowest balance', peso(c?.lowest_balance)],
+           [
+              'Printed totals as read',
+              p ? `Debit ${peso(p.total_debit)} · Credit ${peso(p.total_credit)} · Ending ${peso(p.ending_balance)}` : 'none seen'
+           ],
+           ['Adds up to the printed totals', c ? ADDS_UP[c.adds_up] : '—'],
+           ['Balance below zero', c ? (c.below_zero ? 'yes' : 'no') : '—'],
+           ['Rows the balance check would flip', String(r.balance_signs?.flipped ?? 0)],
+           ['Seconds', r.stats ? String(r.stats.wall_seconds) : '—']
+        ];
    if (r.stats?.cut_on) {
       lines.push(['Picture cut on', r.stats.cut_on]);
       lines.push([
@@ -111,6 +124,12 @@ export const summaryLines = (r: StatementReaderResult): Array<[string, string]> 
    const error = r.stats?.error ?? r.error;
    if (error) lines.push(['Error', error]);
    return lines;
+};
+
+/** What the reader read, as plain text: the words of each photo (text readers), else one line per row. */
+export const whatItRead = (r: StatementReaderResult): string => {
+   if (r.text) return r.text.map((t, i) => `=== photo ${i + 1} ===\n${t ?? '(not read)'}`).join('\n');
+   return (r.rows ?? []).map((row) => JSON.stringify(row)).join('\n');
 };
 
 /** The summary as plain text, for Copy summary. */
