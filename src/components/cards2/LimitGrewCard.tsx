@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 
 import type { Cards2Copy } from '@/components/cards2/copy';
 import {
@@ -9,6 +9,7 @@ import {
    prefersReducedMotion,
    PriceTag,
    PurpleButton,
+   QuietButton,
    WoodenSign
 } from '@/components/cards2/primitives';
 
@@ -17,7 +18,9 @@ import {
 //            block with "+$?" on the price tag (how much is only shown after the tap).
 //   claimed  after the tap, from the server's answer (claim_limit_increase): she hops onto the yellow block
 //            and the old number on the wooden sign is pushed out by the new one, once. The dotted path walks
-//            to the new number when their own top is known. "Nice" closes the card.
+//            to the new number when their own top is known. Confetti falls once. Then ONE step: "Request a new
+//            loan" (onRequest: they can ask right now; the loan form itself asks for any missing papers), with a
+//            quiet "Later". When they can't ask right now (a loan is open), "Nice" closes the card as before.
 // The design's "Loan paid back!" headline is not used: a raise can also come from a spin or the game.
 
 export type LimitGrewView =
@@ -27,12 +30,15 @@ export type LimitGrewView =
 /** The lowest limit anyone holds: where the path starts. */
 const PATH_START = 10;
 
+const CONFETTI = ['#6b55f7', '#ffd34d', '#34a853', '#ff8fb8', '#4492f1'];
+
 export default function LimitGrewCard({
    view,
    top,
    copy,
    onClaim,
    onNice,
+   onRequest = null,
    className = ''
 }: {
    view: LimitGrewView;
@@ -41,6 +47,8 @@ export default function LimitGrewCard({
    copy: Cards2Copy;
    onClaim: () => void;
    onNice: () => void;
+   /** Opens the loan form; null = they can't request right now, so the card only closes. */
+   onRequest?: (() => void) | null;
    className?: string;
 }) {
    const claimed = view.kind === 'claimed';
@@ -67,6 +75,23 @@ export default function LimitGrewCard({
             data-testid={claimed ? 'limit-claim-done' : 'limit-claim-card'}
             data-state={claimed ? (on ? 'after' : 'claimed') : 'claim'}
          >
+            {claimed ? (
+               <div className="confetti" aria-hidden="true">
+                  {Array.from({ length: 18 }, (_, index) => (
+                     <i
+                        key={index}
+                        style={
+                           {
+                              ['--x' as string]: `${(index * 53) % 100}%`,
+                              ['--c' as string]: CONFETTI[index % CONFETTI.length],
+                              ['--r' as string]: `${(index * 37) % 180}deg`,
+                              ['--d' as string]: `${(index % 6) * 0.08}s`
+                           } as CSSProperties
+                        }
+                     />
+                  ))}
+               </div>
+            ) : null}
             <PaintedHeader bg="bg-steps" title={claimed ? copy.limitGrew : view.title}>
                <div className="stage">
                   <img src="/cards2/blocks.webp" className="blocks" alt="" draggable={false} />
@@ -101,9 +126,20 @@ export default function LimitGrewCard({
                      ) : null}
                      <p className="line">{copy.growsAgain}</p>
                      <div className="ft">
-                        <PurpleButton onClick={onNice} data-testid="cards2-nice">
-                           {copy.nice}
-                        </PurpleButton>
+                        {onRequest ? (
+                           <>
+                              <PurpleButton onClick={onRequest} data-testid="limit-claim-request">
+                                 {copy.requestLoan}
+                              </PurpleButton>
+                              <QuietButton onClick={onNice} data-testid="cards2-nice">
+                                 {copy.later}
+                              </QuietButton>
+                           </>
+                        ) : (
+                           <PurpleButton onClick={onNice} data-testid="cards2-nice">
+                              {copy.nice}
+                           </PurpleButton>
+                        )}
                      </div>
                   </>
                ) : (

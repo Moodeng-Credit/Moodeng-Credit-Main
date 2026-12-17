@@ -42,6 +42,7 @@ const en = {
    failed: 'That did not work. Tap again.',
    limitGrew: 'Your limit grew.',
    growsAgain: 'Pay the next one back and it grows again.',
+   requestLoan: 'Request a new loan',
    hopAlt: 'Moodeng gets ready to hop',
    pathAria: (now: number, top: number) => `${usd(now)} of ${usd(top)}`,
    // A2 / B4
@@ -129,6 +130,8 @@ const fil: Cards2Copy = {
    failed: 'Hindi gumana. I-tap ulit.',
    limitGrew: 'Lumaki ang limit mo.',
    growsAgain: 'Bayaran ulit ang susunod, lalaki ulit.',
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
+   requestLoan: 'Mag-request ng bagong loan',
    hopAlt: 'Si Moodeng, handa nang tumalon',
    pathAria: (now, top) => `${usd(now)} sa ${usd(top)}`,
    moreToUnlock: 'May mas mataas pa',

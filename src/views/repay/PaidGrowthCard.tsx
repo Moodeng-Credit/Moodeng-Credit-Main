@@ -12,6 +12,7 @@ import {
 import { LIMIT_LATE_COPY } from '@/views/dashboard-v2/components/LimitStaysCard';
 import MonthGrowthBar, { showMonthBar } from '@/views/dashboard-v2/components/MonthGrowthBar';
 import { LIMIT_CLAIM_COPY } from '@/views/dashboard-v2/limitSpinDisplay';
+import { ConfettiRain } from '@/views/dashboard/components/connectKit';
 import { ShareWinCard } from '@/views/shareWins/ShareWinButton';
 
 // "+$1 per on-time repayment" (spec design-plus-one §2.1): the paid screen's ONE growth card. Headline (what THIS
@@ -177,6 +178,7 @@ export default function PaidGrowthCard({
       const number = claim.view.line.match(/\$\d+(?:\.\d+)?/)?.[0] ?? null;
       return (
          <section className={SHELL} aria-label="Limit" data-testid="paid-growth-card" data-state="claimed">
+            <ConfettiRain />
             <p className={HEADLINE}>{withGold(claim.view.line, number)}</p>
             {bar}
             {claim.view.rest ? (
