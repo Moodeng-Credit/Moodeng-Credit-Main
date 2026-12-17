@@ -132,35 +132,35 @@ const MENU_TEXT: Record<BotLocale, { welcome: (name: string | null) => string; m
    }
 };
 
-const buttonMessage = (psid: string, text: string, buttons: Array<{ title: string; action: MenuAction }>) => ({
-   recipient: { id: psid },
-   messaging_type: 'RESPONSE',
-   message: {
-      attachment: {
-         type: 'template',
-         payload: {
-            template_type: 'button',
-            text: text.slice(0, 640),
-            buttons: buttons.slice(0, 3).map((b) => ({ type: 'postback', title: b.title.slice(0, 20), payload: menuPayload(b.action) }))
-         }
-      }
-   }
+/** What the bot sends: text with quick replies, the row of buttons above the message box. */
+export type MenuContent = { text: string; quickReplies: string[] };
+
+/** The menu: its text and three quick replies (the welcome when `greet`). Pure. */
+export const menuContent = (locale: BotLocale, greet: { name: string | null } | null = null): MenuContent => ({
+   text: greet ? MENU_TEXT[locale].welcome(greet.name) : MENU_TEXT[locale].menu,
+   quickReplies: [MENU_TITLES[locale].verify, MENU_TITLES[locale].borrow, MENU_TITLES[locale].language]
 });
 
-/** The menu as a message with its three buttons (the welcome when `greet`). Pure. */
-export const menuMessage = (psid: string, locale: BotLocale, greet: { name: string | null } | null = null) =>
-   buttonMessage(psid, greet ? MENU_TEXT[locale].welcome(greet.name) : MENU_TEXT[locale].menu, [
-      { title: MENU_TITLES[locale].verify, action: 'verify' },
-      { title: MENU_TITLES[locale].borrow, action: 'borrow' },
-      { title: MENU_TITLES[locale].language, action: 'language' }
-   ]);
+const LANGUAGE_REPLIES = ['English', 'Filipino'];
 
-/** "Which language?" with its two buttons. Pure. */
-export const languageMessage = (psid: string, locale: BotLocale) =>
-   buttonMessage(psid, MENU_TEXT[locale].pickLanguage, [
-      { title: 'English', action: 'lang_en' },
-      { title: 'Filipino', action: 'lang_fil' }
-   ]);
+/** "Which language?" with its two quick replies. Pure. */
+export const languageContent = (locale: BotLocale): MenuContent => ({ text: MENU_TEXT[locale].pickLanguage, quickReplies: LANGUAGE_REPLIES });
+
+/**
+ * Which menu entry a tapped quick reply is. A quick reply comes back as a message whose text is its title,
+ * so only an exact title of ours counts (other bots have quick replies too). Pure.
+ */
+export const quickReplyAction = (title: string | null | undefined): MenuAction | null => {
+   const t = title?.trim() ?? '';
+   if (!t) return null;
+   for (const locale of ['en', 'fil'] as const) {
+      const m = MENU_TITLES[locale];
+      if (t === m.verify) return 'verify';
+      if (t === m.borrow) return 'borrow';
+      if (t === m.language) return 'language';
+   }
+   return t === 'English' ? 'lang_en' : t === 'Filipino' ? 'lang_fil' : null;
+};
 
 export const languageSavedText = (locale: BotLocale) => MENU_TEXT[locale].languageSaved;
 

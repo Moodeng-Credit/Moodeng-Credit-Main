@@ -568,7 +568,8 @@ export default function NextLoanCard({
                      {budgetLoan || hideAmount ? t.notFullPlain(limit) : t.notFull(limit, nextLabel)}
                   </p>
                ) : null}
-               {usedUp && isFullLimit && !g ? (
+               {/* The month bar says it when it shows (it is left out while a raise waits to be claimed). */}
+               {usedUp && isFullLimit && !monthBar ? (
                   <p className="text-[13px] leading-[18px] text-[#70617F] dark:text-[#A89BB8]" data-testid="next-loan-used-up">
                      {t.usedUp}
                   </p>

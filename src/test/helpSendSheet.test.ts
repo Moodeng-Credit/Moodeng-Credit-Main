@@ -134,6 +134,10 @@ describe('send sheet: pure parts', () => {
       expect(sendPath(USER, 'bill', 'image/jpeg', 'ab12-cd34')).toBe(`${USER}/evidence/bill-ab12-cd34.jpg`);
       expect(sendPath(USER, 'gscore', 'image/png', '../../x')).toBe(`${USER}/evidence/gscore-x.png`);
       expect(sendPath(USER, 'bill', 'application/pdf', 'id')).toBe(`${USER}/evidence/bill-id.pdf`);
+      // A prescription (purpose 'medical'): bill-med-<uuid>, the name the papers rule tells apart from a utility bill.
+      expect(sendPath(USER, 'bill', 'image/jpeg', 'med-0b6f2c1e-4a8d-4c55-9a8e-2f0d1c3b4a5e')).toBe(
+         `${USER}/evidence/bill-med-0b6f2c1e-4a8d-4c55-9a8e-2f0d1c3b4a5e.jpg`
+      );
    });
 
    it('the reply: only ok / readable / reason; anything odd is a failed try', () => {
@@ -147,6 +151,9 @@ describe('send sheet: pure parts', () => {
       expect(parseSendReply({ ok: false, reason: 'weird' })).toEqual(SEND_FAILED);
       expect(isFailedTry({ ok: false, readable: false, reason: 'limit' })).toBe(false);
       expect(isFailedTry({ ok: true, readable: false, reason: 'not_bill' })).toBe(true);
+      // Our own failure (reader down, no signal) is never one of their tries.
+      expect(isFailedTry({ ok: true, readable: false, reason: 'failed' })).toBe(false);
+      expect(isFailedTry(SEND_FAILED)).toBe(false);
    });
 
    it('the steps: pick → kind line (twice) → bill "Not now" / GScore "in the call"; the daily limit closes', () => {
@@ -244,6 +251,30 @@ describe('send sheet mounted (switch evidence_dashboard)', () => {
       expect(container.querySelector('[data-testid="help-card-bill"]')).toBeNull();
       expect(supa.calls.find((c) => c.fn === 'evidence_dashboard_not_now')?.args).toEqual({ p_card: 'bill' });
       expect(supa.calls.filter((c) => c.fn === 'invoke:check-loan-input')).toHaveLength(3);
+   });
+
+   it('our reader was down: "our team will check it", never "I can’t read it", and no try used up', async () => {
+      SWITCHES.dashboard = true;
+      supa.setReplies([{ ok: true, readable: false, reason: 'failed' }]);
+      await mount();
+      await settle();
+      await openSheet('bill', 'Take photo');
+      await pick();
+      const line = () => container.querySelector('[data-testid="help-send-line"]')?.textContent;
+      expect(line()).toBe('Sent. Our team will check it.');
+      expect(container.querySelector('[data-testid="help-send-bill-kept"]')).not.toBeNull();
+      await click(buttonIn('[data-testid="help-send-sheet"]', 'Close'));
+      expect(container.querySelector('[data-testid="help-send-sheet"]')).toBeNull();
+      // It never got to us: said so, and they still have all three tries.
+      await openSheet('bill', 'Take photo');
+      for (let i = 0; i < 4; i += 1) {
+         supa.setReplies([{ ok: false, readable: false, reason: 'failed' }]);
+         await pick();
+         expect(line()).toBe('It didn’t send. Try again.');
+      }
+      await pick();
+      expect(container.querySelector('[data-testid="help-send-bill-retry"]')).not.toBeNull();
+      expect(line()).toBe('I can’t read it. Try again with the whole page in the photo.');
    });
 
    it('GScore: the how-to steps; 3 tries that can’t be read → "Show it to us in your call" → noted, card gone', async () => {

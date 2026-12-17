@@ -271,6 +271,10 @@ describe('income check adapter: one applicant', () => {
       expect(nameMatch('Person, Test M.', ['Test Person'])).toMatch(/· matches the name/);
       expect(readLines('nope', 'proof').lines).toEqual(['No AI read saved for this file']);
       expect(readLines({ status: 'timeout', readable: false }, 'proof').lines[0]).toBe('The AI read did not finish in time');
+      // An old photo next to a new one: the days really shown, and no raw line for the key itself.
+      const gap = readLines({ status: 'read', readable: true, statement: true, period_days: 401, shown_days: 7 }, 'gcash').lines.join('\n');
+      expect(gap).toContain('Covers 7 days');
+      expect(gap).not.toMatch(/401|shown_days/);
       expect(
          docViews(
             [

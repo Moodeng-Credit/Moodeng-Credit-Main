@@ -17,7 +17,7 @@ import {
 import ShareWinButton, { ShareWinCard } from '@/views/shareWins/ShareWinButton';
 
 // Cards v2 (switch cards_v2) look of the limit claim card: the same data path as LimitClaimCard (the server's
-// total waiting, ONE "Claim +$X" tap, the limit the server answered), drawn as card A1. The old number on
+// total waiting, ONE "Claim" tap, the limit the server answered), drawn as card A1. The old number on
 // the sign is the server's answer minus what it claimed; nothing is worked out here. Their own top (the path)
 // only once their ceiling is known.
 
@@ -82,7 +82,7 @@ export default function LimitClaimCardV2({
             onNice={() => setClosed(true)}
             view={
                view.kind === 'claim'
-                  ? { kind: 'claim', amount: claims.total, title: view.title, button: view.button, busy: view.busy, error: view.error }
+                  ? { kind: 'claim', title: view.title, button: view.button, busy: view.busy, error: view.error }
                   : { kind: 'claimed', from, to: result?.newLimit ?? 0, line: view.line }
             }
          />

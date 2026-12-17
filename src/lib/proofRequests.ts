@@ -2,6 +2,8 @@
 // work at their company, their work visa abroad, a couple of written answers) with one link,
 // moodeng.app/proof/<token>. See the proof_requests migration. Shared by the page and the admin.
 
+import { paperText } from '@/lib/papersStep';
+
 export type ProofItemKind = 'proof' | 'question';
 export type ProofItem = { id: string; kind: ProofItemKind; label: string; hint?: string | null };
 export type ProofAnswer = { text?: string; missing?: boolean };
@@ -55,14 +57,59 @@ export const MAX_ITEMS = 10;
 /** A short random id for a custom item. */
 export const customItemId = (kind: ProofItemKind) => `${kind === 'proof' ? 'p' : 'q'}_${Math.random().toString(36).slice(2, 8)}`;
 
+/** A bill or proof of address: we ask whose name is on it. Pure. */
+export const asksWhoseName = (item: ProofItem) =>
+   item.kind === 'proof' && (['address', 'cf_bills', 'papers_bill'].includes(item.id) || /\bbill(s|ing)?\b|proof of address/i.test(item.label));
+/** Saved as the note under the bill; the team's check reads these words (edge proofChecks.ts billNotes). */
+export const BILL_MINE = 'My name is on it';
+export const BILL_OTHER = 'Name on it: ';
+/** What they told us about the name on a bill: theirs, someone else's (and who), or nothing yet. Pure. */
+export const nameOnBill = (text: string | undefined): { whose: 'mine' | 'other' | null; who: string } => {
+   const t = text ?? '';
+   if (t.startsWith(BILL_MINE)) return { whose: 'mine', who: '' };
+   if (t.startsWith(BILL_OTHER.trim())) return { whose: 'other', who: t.slice(BILL_OTHER.trim().length).trimStart() };
+   return { whose: null, who: '' };
+};
+
 /** What's still missing before they can press Send — one line per item, empty = ready. Pure. */
 export const missingItems = (items: ProofItem[], answers: ProofAnswers, fileCounts: Record<string, number>) =>
    items.filter((item) => {
       const a = answers[item.id] ?? {};
       if (item.kind === 'question') return !a.text?.trim();
       if (a.missing) return !a.text?.trim();
-      return !(fileCounts[item.id] > 0);
+      if (!(fileCounts[item.id] > 0)) return true;
+      if (!asksWhoseName(item)) return false;
+      const { whose, who } = nameOnBill(a.text);
+      return whose === null || (whose === 'other' && !who.trim());
    });
+
+/** The same thing is asked: a row that now asks for another paper (a bill, then a prescription) is not the same. */
+const sameAsk = (a: ProofItem, b: ProofItem) => a.id === b.id && a.kind === b.kind && a.label === b.label;
+export type LinkChange = { kept: string[]; en: string; fil: string };
+/**
+ * The link's list changed while the page was open (a paper came in another way, or the request changed): the rows whose
+ * files still fit, and what changed in few words. Null = the same list, so a send that failed was something else. Pure.
+ */
+export const linkChange = (was: ProofItem[], now: ProofItem[], onFile: string[] = []): LinkChange | null => {
+   const gone = was.filter((i) => !now.some((j) => sameAsk(i, j))).map((i) => i.label);
+   const added = now.filter((i) => !was.some((j) => sameAsk(i, j))).map((i) => i.label);
+   if (!gone.length && !added.length) return null;
+   const have = gone.filter((l) => onFile.includes(l));
+   const dropped = gone.filter((l) => !onFile.includes(l));
+   const say = (lead: string, labels: string[], fil = false) =>
+      labels.length ? [`${lead}: ${labels.map((l) => (fil ? paperText(l, 'fil') : l)).join(', ')}.`] : [];
+   return {
+      kept: was.filter((i) => now.some((j) => sameAsk(i, j))).map((i) => i.id),
+      en: ['This list changed.', ...say('We have', have), ...say('Not needed now', dropped), ...say('Please add', added)].join(' '),
+      // FIL: native check
+      fil: [
+         'Nagbago ang listahan.',
+         ...say('Meron na kami', have, true),
+         ...say('Hindi na kailangan', dropped, true),
+         ...say('Paki-add', added, true)
+      ].join(' ')
+   };
+};
 
 export const proofLink = (token: string) => `https://moodeng.app/proof/${token}`;
 
@@ -92,3 +139,14 @@ export const openProofLinkStatus = (r: OpenProofLink) =>
       r.opened_at ? `opened ${bkk(r.opened_at)}` : 'not opened yet',
       `works until ${bkk(r.expires_at)}`
    ].join(' · ');
+
+/**
+ * The note "Ask again" starts with: every open question our checks wrote (the exact account and dates, whose bill it
+ * is…), as many as fit. The team reads it, can change it, and sends it. Empty = nothing to ask. Pure.
+ */
+export const askAgainNote = (checks: Array<{ ask?: string }> | null | undefined, max = 500): string => {
+   const asks = [...new Set((checks ?? []).map((c) => c.ask?.trim()).filter((a): a is string => Boolean(a)))];
+   const note = (some: string[]) => (some.length > 1 ? some.map((ask, i) => `${i + 1}. ${ask}`).join('\n') : (some[0] ?? ''));
+   // Numbered after choosing: one that doesn't fit never leaves a hole in the numbers.
+   return note(asks.reduce<string[]>((kept, ask) => (note([...kept, ask]).length <= max ? [...kept, ask] : kept), []));
+};

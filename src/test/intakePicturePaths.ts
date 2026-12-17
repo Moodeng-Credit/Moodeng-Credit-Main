@@ -65,19 +65,40 @@ const SELL: Step[] = [
    ['band', 'u10']
 ];
 
+/** FULL LIST (rules.full_list): no lending app owed now, so "Have you borrowed from a lending app before?". */
+const FULL: Step[] = [
+   ['work', 'job'],
+   ['payday', 'd1530'],
+   ['worktime', { type: 'full', days: 6, hours: 8 }],
+   ['jobstart', 'gt12'],
+   ['band', 'b20'],
+   ['side', { has: 'no', from: [], amount: null }],
+   ['proof', file('intake-proof-1.jpg')],
+   ['rent', { mode: 'none', amount: null }],
+   ['bills', { none: false, amount: 1_000 }],
+   ['debts', { has: 'no', who: [], monthly: null, late: null }],
+   ['apphist', { used: 'no', why: null, gscore: null }]
+];
+const FULL_READS: IntakeReads = { proof: read('intake-proof-1.jpg', 22_000), rules: { full_list: true } };
+
 export type PathStop = { card: CardId; answers: IntakeAnswers; reads: IntakeReads };
 
 /** Every open card along the three walks, in the order a borrower meets them; each card once. */
 export function pathStops(): PathStop[] {
    const out: PathStop[] = [];
    const seen = new Set<CardId>();
-   for (const walk of [JOB, FAMILY, SELL]) {
+   for (const [walk, reads] of [
+      [JOB, PATH_READS],
+      [FAMILY, PATH_READS],
+      [SELL, PATH_READS],
+      [FULL, FULL_READS]
+   ] as const) {
       const answers: IntakeAnswers = {};
       for (const [id, value] of walk) {
-         const open = firstOpenCard(answers, PATH_READS)?.id ?? null;
+         const open = firstOpenCard(answers, reads)?.id ?? null;
          if (open && !seen.has(open) && Object.keys(answers).length > 0) {
             seen.add(open);
-            out.push({ card: open, answers: { ...answers }, reads: PATH_READS });
+            out.push({ card: open, answers: { ...answers }, reads });
          }
          (answers as Record<string, unknown>)[id] = value;
       }

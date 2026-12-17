@@ -1,5 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
+import { fakeSvc } from './fakeSvc.test-helper.ts';
 import { incomeDocPasswordDeps, MAX_TRIES, type PasswordDeps, type PasswordDoc, tryIncomeDocPassword, waitsForPassword } from './incomeDocPassword.ts';
 import { opensWith } from './pdfUnlock.ts';
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
@@ -89,4 +90,17 @@ Deno.test('a second tap while the first is already reading: opened, but the read
    const { deps, log } = setup(waiting(), { 'u/a.pdf': LOCKED }, false);
    assertEquals(await tryIncomeDocPassword(deps, 'user-1', { doc_id: DOC_ID, password: 'delacruz4567' }), { ok: true, opened: true });
    assertEquals([log.reopened, log.read], [1, []]);
+});
+
+Deno.test('after the read (even one that fails), their pay is looked for again, so the papers rule sees the history', async () => {
+   const svc = fakeSvc({
+      income_documents: [{ id: DOC_ID, user_id: 'user-1', status: 'pending', files: [], decision: null, created_at: new Date().toISOString() }],
+      document_scans: [],
+      pre_screenings: [],
+      users: [],
+      pay_landings: []
+   });
+   incomeDocPasswordDeps(svc as never, null).read(DOC_ID, 'delacruz4567');
+   for (let i = 0; i < 100 && !svc.rows.pay_landings.length; i++) await new Promise((r) => setTimeout(r, 10));
+   assertEquals(svc.rows.pay_landings.length, 1);
 });

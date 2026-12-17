@@ -27,17 +27,21 @@ import { intakeBlocksAutoGood, intakeWallet, loadIntakeGate, notYetLabel, PROOF_
 import { WALLET_ASK_START } from './businessWallet.ts';
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { interviewFollowupFor, interviewGateInfoFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
-import { autoBlockLinked, autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
+import { autoBlockLinked, autoRejectLinked, linkedRedFlag, loadCountedLinks } from './linkedAccounts.ts';
 import { outsideMarketFlag } from './marketCountry.ts';
 import { freetimeGamblingFlag } from './freetimeGambling.ts';
 import { gamblingNotCheckedLine, gamblingRedFlag, loadGamblingMerchants, type StatementGambling } from './statementGambling.ts';
+import { type LatePapers, latePapersFlag, latePapersOf, unreadPaperFlag } from './latePapers.ts';
+import { type LeftOut, leftOutFlag } from './leftOutPhotos.ts';
 import { closedForGambling, loadGamblingRejectMode, rejectForGambling } from './incomeDocGambling.ts';
 import { matchGambling } from './intakeInterviewSignals.ts';
 import { holdIfLinkedToNew } from './linkedHold.ts';
-import { isOnLinkedHold } from './linkedHoldGate.ts';
+import { linkedHoldKind } from './linkedHoldGate.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
 import { askOtherHalves, startPayslipRead } from './prescreenPayslip.ts';
+import { PAPERS_RULE_KEY, papersStopAutoGood } from './papersRule.ts';
+import { noPapersToday } from './noPapersToday.ts';
 import { applyPreScreeningDecision, autoDeclineForCosts, autoRejectPreScreening, GAMBLING_NOT_FIT_BY } from './preScreeningDecision.ts';
 import {
    aiMadeEvidence,
@@ -69,7 +73,9 @@ import {
    TEAM_ONLY_FLAG
 } from './prescreenV2.ts';
 import { sendPushToUser } from './pushDelivery.ts';
+import { sendLinkFor } from './sendLink.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
+import { stampPreScreenPost } from './teamPostStamp.ts';
 import { callTelegramApi, sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 import { MESSENGER_CHAT_URL } from './whatsappFirst.ts';
 
@@ -101,6 +107,7 @@ type Row = {
    status: string;
    user_id: string | null;
    questions: Array<{ id: string; text: string }> | null;
+   answers?: unknown;
    asks?: Record<string, unknown> | null;
    grade: {
       summary?: string;
@@ -124,10 +131,11 @@ type Row = {
    followup_sent_at: string | null;
    followup_card: { chat: number | string; msg: number } | null;
    followup_answers: FollowupAnswer[] | null;
+   income_files?: unknown;
 };
 
 const ROW_FIELDS =
-   'id, name, status, user_id, questions, asks, grade, score, team_decision, followup_draft, followup_questions, followup_sent_at, followup_card, followup_answers';
+   'id, name, status, user_id, questions, answers, asks, grade, score, team_decision, followup_draft, followup_questions, followup_sent_at, followup_card, followup_answers, income_files';
 const ANSWER_WINDOW_MS = 24 * 60 * 60 * 1000;
 const MAX_QUESTIONS = 3;
 const nameOf = (from?: TgUser) =>
@@ -208,14 +216,31 @@ const THANKS_PARTIAL: Record<Lang, string> = {
 
 // Round 2+: makes plain that we can't go on without these (George 2026-11-29: "we make clear they need to answer").
 const INTRO_AGAIN: Record<Lang, (first: string) => string> = {
-   en: (f) => `Hi ${f}, thanks! 🙏 To continue we still need the things below. Without them we can't go ahead — please reply here (photos are OK):`,
-   fil: (f) => `Hi ${f}, salamat! 🙏 Para makapagpatuloy, kailangan pa namin ang mga nasa baba. Kung wala ang mga ito, hindi kami makakapagpatuloy — reply ka lang dito (pwede ang photos):`,
-   id: (f) => `Hai ${f}, terima kasih! 🙏 Untuk lanjut, kami masih butuh yang di bawah ini. Tanpa ini kami tidak bisa lanjut — balas di sini ya (foto boleh):`
+   en: (f) => `Hi ${f}, thanks! 🙏 To continue we still need the things below. Without them we can't go ahead — please reply here:`,
+   fil: (f) => `Hi ${f}, salamat! 🙏 Para makapagpatuloy, kailangan pa namin ang mga nasa baba. Kung wala ang mga ito, hindi kami makakapagpatuloy — reply ka lang dito:`,
+   id: (f) => `Hai ${f}, terima kasih! 🙏 Untuk lanjut, kami masih butuh yang di bawah ini. Tanpa ini kami tidak bisa lanjut — balas di sini ya:`
 };
 
+// Money papers go on their website link (George, 2026-12-16), where they get the full income read; they also count as an
+// answer of this round (migration 20261216200000). A photo that is no paper (their workplace) is not sent there: that
+// read would call it "not proof of income". Sent in the chat it is read with the answers, as before.
+const PAPERS_GO: Record<Lang, (url: string) => string> = {
+   en: (url) => `📄 Payslips and GCash or bank screenshots: add them here 👉 ${url}`,
+   // FIL: native check
+   fil: (url) => `📄 Payslip at GCash o bank screenshots: dito mo i-add 👉 ${url}`,
+   // ID: native check
+   id: (url) => `📄 Slip gaji dan screenshot e-wallet atau bank: tambahkan di sini 👉 ${url}`
+};
+const PHOTOS_OK: Record<Lang, string> = { en: '📸 Photos are OK too.', fil: '📸 Pwede rin ang photos.', id: '📸 Foto juga boleh.' };
+
 /** The Messenger message, in their language. Round 2+ says plainly that the answers are needed. Pure. */
-export const messengerText = (name: string, qs: FollowupQuestion[], lang: Lang, round = 1) =>
-   [(round > 1 ? INTRO_AGAIN : INTRO)[lang](firstName(name)), '', ...qs.map((q, i) => `${i + 1}. ${lang !== 'en' && q.local ? q.local : q.en}`)].join('\n');
+export const messengerText = (name: string, qs: FollowupQuestion[], lang: Lang, round = 1, url: string | null = null) =>
+   [
+      (round > 1 ? INTRO_AGAIN : INTRO)[lang](firstName(name)),
+      '',
+      ...qs.map((q, i) => `${i + 1}. ${lang !== 'en' && q.local ? q.local : q.en}`),
+      ...(url ? ['', PAPERS_GO[lang](url)] : round > 1 ? ['', PHOTOS_OK[lang]] : [])
+   ].join('\n');
 
 // ---- AI ---------------------------------------------------------------------------------------
 
@@ -291,7 +316,12 @@ export const gradeWarnings = (grade: { flags?: unknown } | null | undefined): st
    const list = Array.isArray(grade?.flags) ? (grade!.flags as unknown[]) : [];
    // 👪 sign-up card vs later story: a note for the team, never a reason to hold or ask (George 2026-11-25).
    const warnings = list.filter((f): f is string => typeof f === 'string' && !!f.trim()).map((f) => f.trim());
-   return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG)))];
+   // 🎰 on a photo they left out: for the team only. These lines become questions to the borrower; that one never does
+   // (it still stops the automatic ✅: plainRedFlags).
+   const leftOut = leftOutFlag((grade as { left_out_photos?: LeftOut | null } | null | undefined)?.left_out_photos);
+   // The same for a paper they sent after applying (latePapers.ts).
+   const late = latePapersFlag((grade as { late_papers?: LatePapers | null } | null | undefined)?.late_papers);
+   return [...new Set(warnings.filter((f) => !f.startsWith(TEAM_ONLY_FLAG) && f !== leftOut && f !== late))];
 };
 
 async function geminiJson(
@@ -520,7 +550,7 @@ async function sendFollowup(
    round = 1
 ): Promise<{ ok: boolean; why: string; text: string; pushed: boolean }> {
    const m = await messengerOf(svc, row.user_id);
-   const text = messengerText(row.name, questions, langOf(m?.preferred_locale, m?.market), round);
+   const text = messengerText(row.name, questions, langOf(m?.preferred_locale, m?.market), round, await sendLinkFor(svc, row.user_id));
    const sent = await sendMessengerMessage(m?.messenger_psid, { text }).catch(() => ({ ok: false, reason: 'error' }));
    if (!sent.ok) return { ok: false, why: (sent as { reason?: string }).reason ?? 'failed', text, pushed: false };
    // The team asking again restarts the loop on this row (it may have stopped: team stepped in, red flag…).
@@ -624,6 +654,12 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    const g = (grade as { gambling?: StatementGambling | null } | null)?.gambling;
    const gambling = gamblingRedFlag(g) ?? gamblingNotCheckedLine(g);
    if (gambling) out.push(gambling);
+   // On a photo they sent during sign-up and then left out (leftOutPhotos.ts): the team looks, never an automatic ❌.
+   const leftOut = leftOutFlag((grade as { left_out_photos?: LeftOut | null } | null)?.left_out_photos);
+   if (leftOut) out.push(leftOut);
+   // On a paper they sent after applying (latePapers.ts): the same, the team looks.
+   const late = latePapersFlag((grade as { late_papers?: LatePapers | null } | null)?.late_papers);
+   if (late) out.push(late);
    if (job) out.push(...jobRedFlags(job.questions as Parameters<typeof jobRedFlags>[0], job.asks as Parameters<typeof jobRedFlags>[1]));
    const permit = job
       ? permitProblem(job.questions as Parameters<typeof permitProblem>[0], grade?.answers as Parameters<typeof permitProblem>[1])
@@ -642,6 +678,8 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    const warnings = ((grade?.income?.read as { warnings?: unknown } | null)?.warnings ?? []) as unknown[];
    if (warnings.some((w) => typeof w === 'string' && /labelled as AI-made|carries an? .+ tag/i.test(w)))
       out.push('document tagged as AI-made');
+   // Turned down before it gets here, except with papers they sent after applying (autoDecideOrAsk): then a person looks.
+   if ((grade?.income?.read as { ai_made?: unknown } | null | undefined)?.ai_made === true) out.push('proof of income looks made by an AI tool');
    return out;
 };
 
@@ -693,6 +731,7 @@ async function gamblingNotFit(svc: SupabaseClient, row: Row, card: { chat: numbe
             return false;
          }
          await close();
+         await stampPreScreenPost(svc, row.id, 'not_fit', GAMBLING_NOT_FIT_BY, null, reason);
          await sendTelegramMessage(
             card.chat,
             `🤖 Not a fit, automatically: ${reason}. No account yet; they’ll be turned down if they sign up.`,
@@ -713,6 +752,7 @@ async function gamblingNotFit(svc: SupabaseClient, row: Row, card: { chat: numbe
       if (!closedForGambling(result)) return false;
       // Already acted on (rejectUser / stopNewLoans): stamped so the decision step doesn't run a second reject.
       await close();
+      await stampPreScreenPost(svc, row.id, 'not_fit', GAMBLING_NOT_FIT_BY, null, reason);
       await svc
          .from('pre_screenings')
          .update({ team_rejected_at: new Date().toISOString() })
@@ -739,15 +779,30 @@ export const toRedFlags = (raw: unknown): string[] => {
       .filter((f): f is string => !!f);
 };
 
+/**
+ * We could not hear the intro twice, so they typed it (George 2026-12-16, the page's "I couldn't hear you"). The grader
+ * reads the typed words and never opens that video, and no selfie was asked: a person watches it before any ✅. Pure.
+ */
+export const unheardIntroFlag = (answers: unknown): string | null => {
+   const a = (Array.isArray(answers) ? answers : []).find((x) => (x as { q?: unknown } | null)?.q === 'intro') as
+      | { text?: string | null; video?: string | null }
+      | undefined;
+   return a?.text?.trim() && a.video ? 'we could not hear their intro video, so they typed it: watch it first' : null;
+};
+
 /** Every red flag on this one. When the AI check fails it says so: that counts as a flag (fail closed). */
 async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): Promise<string[]> {
    // The income_definitions setting (incomeDefinitions.ts), read next to the checks below.
    const definitions = loadIncomeDefinitions(svc);
    const plain = plainRedFlags(row.grade, { questions: row.questions, asks: row.asks });
+   const unheard = unheardIntroFlag(row.answers);
+   if (unheard) plain.push(unheard);
+   const unread = unreadPaperFlag(row.income_files, row.grade as { late_papers?: LatePapers | null } | null);
+   if (unread) plain.push(unread);
    // Same device / WhatsApp / Facebook / wallet / home internet as a rejected, ghosted or overdue account.
    if (row.user_id) {
       try {
-         const linked = linkedRedFlag(await loadLinkedAccounts(svc, row.user_id));
+         const linked = linkedRedFlag(await loadCountedLinks(svc, row.user_id));
          if (linked) plain.push(linked);
       } catch (err) {
          console.warn('pre-screening red flags: linked accounts failed', err instanceof Error ? err.message : err);
@@ -785,14 +840,19 @@ async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): 
    }
 }
 
-/** Saves ✅ Good fit by the AI (only if nobody decided first), tells them, notes it under the card. */
-async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | string; msg: number }, by: string, line: string) {
+/**
+ * Saves ✅ Good fit by the AI (only if nobody decided first), tells them, notes it under the card. 'papers' = the
+ * papers rule stopped it (they got one proof link; the team got one line): no more questions on top of that.
+ */
+async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | string; msg: number }, by: string, line: string): Promise<boolean | 'papers'> {
    // Only reached at or above the auto ✅ bar. Income questions said "Not yet" (no income): never ✅. Holds that
    // are only about the proof no longer stop it at 80+ (George 2026-12-02: "always auto approve over 80"); risk
    // holds (health, late bills or lenders, betting, nothing left, unsure, family money) still go to a person.
    const gate = await loadIntakeGate(svc, row.id);
    if (gate.flow && gate.result?.outcome === 'not_yet') return false;
    if (intakeBlocksAutoGood(gate) && !(gate.result && onlyProofHolds(gate.result.holds))) return false;
+   // Papers rule (switch papers_rule, off = no call): papers missing → one proof link, one line under the card, no ✅.
+   if (await papersStopAutoGood(svc, row.id, await setting(svc, PAPERS_RULE_KEY), card)) return 'papers';
    const { data: saved } = await svc
       .from('pre_screenings')
       .update({ team_decision: 'good', team_decided_by: by, team_decided_at: new Date().toISOString(), team_reason: null })
@@ -814,6 +874,11 @@ async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | st
    }).catch(() => undefined);
    return true;
 }
+
+/** For tests only (preScreeningAsk.test.ts): the auto ✅ step with a stand-in client. */
+export const autoGoodForTests = autoGood;
+export const redFlagsForTests = redFlags;
+export const rowFieldsForTests = ROW_FIELDS;
 
 /**
  * Saves the outcome of the automatic check on the row (pre_screenings.auto_check), so we can count later
@@ -855,6 +920,7 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
             })
             .eq('id', row.id)
             .is('team_decision', null);
+         await stampPreScreenPost(svc, row.id, 'not_fit', 'auto: same person as a rejected account');
          await sendTelegramMessage(
             card.chat,
             '🤖 Auto-rejected — same person as an account we already turned down (details in the admin chat). Wrong? /reopen',
@@ -871,13 +937,14 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
          }).catch(() => undefined);
          return;
       }
-      // Linked to a borrower who is still new → on hold (one borrower per home): no auto ✅, the team sees why.
+      // Linked to a borrower who is still new, or to someone turned down for sending no papers → on hold (one borrower per home): no auto ✅, the team sees why.
       if (row.user_id) {
          const hold = await holdIfLinkedToNew(svc, row.user_id);
-         if (hold?.done === 'held' || (await isOnLinkedHold(svc, row.user_id))) {
+         const kind = await linkedHoldKind(svc, row.user_id);
+         if (hold?.done === 'held' || kind) {
             await sendTelegramMessage(
                card.chat,
-               '⏸️ On hold — one borrower per home: someone they are linked to is still new (details in the admin chat). Not auto-approved. Let them go: /reopen',
+               `⏸️ On hold — one borrower per home: someone they are linked to ${kind === 'home' ? 'was turned down for sending no papers' : 'is still new'} (details in the admin chat). Not auto-approved. Let them go: /reopen`,
                { replyToMessageId: card.msg }
             ).catch(() => undefined);
             return;
@@ -886,7 +953,9 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
       // Listed gambling names in the history they sent → turned down, whatever the score (George 2026-12-13).
       if (await gamblingNotFit(svc, row, card)) return;
       // Plainly AI-made proof (most AI reads agree, or the file has an AI tag) → ❌ (George 2026-11-29).
-      const fake = aiMadeEvidence(row.grade);
+      // Papers sent after applying never turn anyone down by themselves, and the read covers all papers together: then
+      // only their job photos count here, and the proof is a line on the card for a person.
+      const fake = aiMadeEvidence(latePapersOf(row.income_files).length && row.grade ? { ...row.grade, income: null } : row.grade);
       const rejectMode = autoRejectMode(await setting(svc, 'prescreen_auto_reject'));
       if (fake && rejectMode !== 'off' && (await autoRejectPreScreening(svc, row, card, fake, rejectMode))) return;
       const { data: askSetting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'prescreen_auto_ask_below').maybeSingle();
@@ -1486,7 +1555,13 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
          await saveAutoCheck(svc, row.id, { stage: 'answers', score: read.score!, bar: goodBar, flags });
          if (!flags.length) {
             await saveLoop(svc, row, { ...seenLoop, score: read.score! });
-            if (await autoGood(svc, row, card, `AI (${read.score}/100 after Messenger answers)`, `${read.score}/100 after their answers (needs ${goodBar}), no red flags`)) return { done: 'good' };
+            const good = await autoGood(svc, row, card, `AI (${read.score}/100 after Messenger answers)`, `${read.score}/100 after their answers (needs ${goodBar}), no red flags`);
+            if (good === true) return { done: 'good' };
+            // Papers missing: the proof link asks for them; no second round of questions, the team decides.
+            if (good === 'papers') {
+               await saveLoop(svc, row, { ...seenLoop, score: read.score!, stopped: 'papers missing' });
+               return { done: 'papers' };
+            }
          } else {
             await sendTelegramMessage(card.chat, redFlagNote(read.score!, flags, ' after their answers'), {
                replyToMessageId: card.msg,
@@ -1690,6 +1765,8 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
    // What the AI left unfinished (grade killed half-way, card never posted): grade it again.
    const { preScreenCatchUp } = await import('./preScreenCatchUp.ts');
    const caughtUp = await preScreenCatchUp(svc, { dry, now });
+   // Videos our AI could not read, and people the backup AI graded: tried again in their own call (videoRetry.ts).
+   if (!dry) (await import('./videoRetry.ts')).startVideoRetry();
    const out = {
       caught_up: caughtUp,
       nudged: [] as string[],
@@ -1699,6 +1776,8 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
       auto_declined: [] as string[],
       loop: [] as string[],
       other_half: [] as string[],
+      late_papers: [] as string[],
+      gambling_retry: [] as string[],
       skipped_night: false
    };
    const { data } = await svc
@@ -1721,12 +1800,23 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
    }
    const rows = dry ? all : all.filter((x) => !autoDeclineDue(x, now));
 
+   // 0c) Papers they sent after applying: checked for gambling and added to the score, each in its own call (latePapersRead.ts).
+   out.late_papers = await (await import('./latePapersRead.ts')).startLatePapers(svc, { dry, now });
+   // 0d) Photos the gambling check could not read: read again, each person in their own call (gamblingRetry.ts).
+   out.gambling_retry = await (await import('./gamblingRetry.ts')).startGamblingRetry(svc, { dry, now });
+
    // 0a) ✅ with half a month of pay: asked once for the other payslip (prescreenPayslip.ts; switch off = none).
    if (borrowerDaytime(now)) out.other_half = (await askOtherHalves(svc, { dry, now })).map((x) => `${x.id}: ${x.sent ? 'asked' : (x.why ?? 'not sent')}`);
 
-   // 1) Nudge them on Messenger.
+   // 1) Nudge them on Messenger (not on a Manila day they already got a "no papers" message: signupNoPapers.ts).
    if (borrowerDaytime(now)) {
-      for (const r of rows.filter((x) => needsNudge(x, now))) {
+      const due = rows.filter((x) => needsNudge(x, now));
+      const noPapers = await noPapersToday(
+         svc,
+         due.map((x) => x.user_id).filter((v): v is string => Boolean(v)),
+         now
+      );
+      for (const r of due.filter((x) => !(x.user_id && noPapers.has(x.user_id)))) {
          if (dry) {
             out.nudged.push(r.name);
             continue;

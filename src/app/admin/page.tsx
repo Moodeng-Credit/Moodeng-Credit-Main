@@ -30,11 +30,13 @@ import { Badge, DirectoryMetric, EmptyPanel } from '@/app/admin/usersDirectory/D
 import { formatDate, formatMoney, hasPositivePoints, isUserVerified, roleLabel } from '@/app/admin/usersDirectory/directoryFormat';
 import UsersDirectory from '@/app/admin/usersDirectory/UsersDirectory';
 import { useAiReads } from '@/app/admin/usersDirectory/useAiReads';
+import { useListAges } from '@/app/admin/usersDirectory/useListAges';
 import { TAB_HINTS } from '@/app/admin/adminSearchHints';
 import { deriveBorrowerStatus } from '@/app/admin/adminStatus';
 import AdminStatusBadge from '@/app/admin/AdminStatusBadge';
 import type { AdminSearchResult } from '@/app/admin/adminSearchModel';
 import { needsYouChips } from '@/app/admin/directoryLayout';
+import { type EmptyTwin, hideEmptyTwins, loadEmptyTwins } from '@/app/admin/emptyTwins';
 import { AdminLiveProvider, useAdminLiveReload } from '@/app/admin/useAdminLive';
 import { formatPointsMajor, iouPointsAwardRules, loanFundingPointsPerUsdc, pointsAwardRules, trustPointsAwardRules } from '@/shared/points';
 import type { RootState } from '@/store/store';
@@ -193,11 +195,13 @@ function AdminPanel() {
    const [overview, setOverview] = useState<AdminOverview | null>(null);
    const [integrityRun, setIntegrityRun] = useState<AdminIntegrityRun | null>(null);
    const [users, setUsers] = useState<AdminDirectoryUser[]>([]);
+   const [emptyTwins, setEmptyTwins] = useState<EmptyTwin[]>([]);
    const [defaultCases, setDefaultCases] = useState<AdminDefaultCase[]>([]);
    const [loanRequests, setLoanRequests] = useState<AdminLoanRequest[]>([]);
    const [search, setSearch] = useState('');
    const directoryScores = useDirectoryScores(activeTab === 'users');
    const directoryAiReads = useAiReads(activeTab === 'users');
+   const directoryAges = useListAges(activeTab === 'users');
    const [selectedUserId, setSelectedUserId] = useState('');
    const [selectedDefaultCaseId, setSelectedDefaultCaseId] = useState('');
    const [selectedRecoveryPath, setSelectedRecoveryPath] = useState<RecoveryPath>('repay_now');
@@ -242,6 +246,9 @@ function AdminPanel() {
       // eslint-disable-next-line react-hooks/exhaustive-deps
       [isFundingAdmin]
    );
+   // The search and the Users list leave out an empty second account when the same person has a real one.
+   const searchUsers = useMemo(() => hideEmptyTwins(users, emptyTwins), [users, emptyTwins]);
+   const listUsers = useMemo(() => hideEmptyTwins(users, emptyTwins, selectedUserId), [users, emptyTwins, selectedUserId]);
    function handleSearchSelect(result: AdminSearchResult) {
       if (result.kind === 'page' || result.kind === 'ai') {
          setActiveTab(result.id as AdminTab);
@@ -269,17 +276,19 @@ function AdminPanel() {
       setError(null);
 
       try {
-         const [nextOverview, nextIntegrityRun, nextUsers, nextDefaults, nextLoanRequests] = await Promise.all([
+         const [nextOverview, nextIntegrityRun, nextUsers, nextDefaults, nextLoanRequests, nextEmptyTwins] = await Promise.all([
             getAdminOverview(),
             getLatestAdminIntegrityRun(),
             listAdminDirectoryUsers(searchValue),
             listAdminDefaultCases(),
-            listAdminLoanRequests()
+            listAdminLoanRequests(),
+            loadEmptyTwins()
          ]);
 
          setOverview(nextOverview);
          setIntegrityRun(nextIntegrityRun);
          setUsers(nextUsers);
+         setEmptyTwins(nextEmptyTwins);
          setDefaultCases(nextDefaults);
          setLoanRequests(nextLoanRequests);
          setAdminDataLoaded(true);
@@ -548,7 +557,7 @@ function AdminPanel() {
          }
          activeTab={activeTab}
          onSelectTab={(tab) => setActiveTab(tab as AdminTab)}
-         search={<AdminSearch pages={searchPages} users={users} requests={loanRequests} onSelect={handleSearchSelect} />}
+         search={<AdminSearch pages={searchPages} users={searchUsers} requests={loanRequests} onSelect={handleSearchSelect} />}
       >
          {error ? (
             <div className="mb-5 rounded-3xl border border-red-900 bg-red-950/60 p-5 text-lg font-bold text-red-300">{error}</div>
@@ -584,7 +593,7 @@ function AdminPanel() {
 
          {activeTab === 'users' ? (
             <UsersDirectory
-               users={users}
+               users={listUsers}
                loaded={adminDataLoaded}
                search={search}
                onClearSearch={() => void clearLinkedSearch()}
@@ -592,6 +601,7 @@ function AdminPanel() {
                onOpenTab={setActiveTab}
                scores={directoryScores}
                aiReads={directoryAiReads}
+               ages={directoryAges}
                selectedUserId={selectedUserId}
                onSelectUser={setSelectedUserId}
                handlers={{ handleWatchlistUser, handleClearRestriction, handleBanUser, handleResetMfa }}

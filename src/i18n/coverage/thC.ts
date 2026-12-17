@@ -391,7 +391,6 @@ export const thaiCoverageC: Record<string, string> = {
    Loan: 'เงินกู้',
    'View repayment history': 'ดูประวัติการชำระคืน',
    'Choose a loan and enter an amount.': 'เลือกเงินกู้และกรอกจำนวนเงิน',
-   'Watch how to repay': 'ดูวิธีชำระคืน',
    'Pick a loan': 'เลือกเงินกู้',
    Remaining: 'คงเหลือ',
    'Not yet paid': 'ยังไม่ได้ชำระ',

@@ -25,7 +25,7 @@ const firstTimer: BaseLessonsServerState = {
 const KEY = 'test-repay-guide';
 const addressCard = h('button', { type: 'button', className: 'addr' }, '0x12…ab');
 
-const guideAt = (index: number, status: QueryStatus = 'success', appId: 'gcrypto' | 'pdax' = 'gcrypto') => {
+const guideAt = (index: number, status: QueryStatus = 'success', appId: 'gcrypto' | 'pdax' = 'gcrypto', openAppNote: string | null = null) => {
    writeStep(KEY, index);
    return renderToStaticMarkup(
       h(AppGuideSteps, {
@@ -36,6 +36,7 @@ const guideAt = (index: number, status: QueryStatus = 'success', appId: 'gcrypto
          buyTip: 'Buy $124.70 USDC',
          money: 'pesos',
          openApp: () => {},
+         openAppNote,
          addressCard,
          finalStep: h('p', null, 'waiting'),
          howMuch: h('div', { 'data-testid': 'how-much' }, '124.70'),
@@ -88,6 +89,24 @@ describe('Repay guide: Base games right before the address', () => {
       const out = guideAt(3, 'error');
       expect(out).toContain('0x12…ab');
       expect(out).toContain('Copy your Moodeng address');
+   });
+});
+
+describe('Repay guide inside Messenger: no app button, one line instead', () => {
+   const note = 'Open the GCash app on your phone, then come back here.';
+
+   it('swaps the button for the line on the card that opens the app, and only there', () => {
+      const out = guideAt(0, 'success', 'gcrypto', note);
+      expect(out).toContain(note);
+      expect(out).not.toContain('lucide-external-link');
+      expect(out).toContain('I topped up');
+      expect(guideAt(1, 'success', 'gcrypto', note)).not.toContain(note);
+   });
+
+   it('keeps the button everywhere else', () => {
+      const out = guideAt(0);
+      expect(out).toContain('lucide-external-link');
+      expect(out).not.toContain(note);
    });
 });
 

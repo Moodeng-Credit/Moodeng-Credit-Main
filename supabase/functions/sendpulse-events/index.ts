@@ -38,7 +38,7 @@ import { handleMetaInbound, metaLinkDeps } from '../_shared/metaLink.ts';
 import { verifyMetaSignature } from '../_shared/metaInbound.ts';
 import { parseSendPulseEvents, type SendPulseEvent } from '../_shared/sendpulseEvents.ts';
 import { type OwnInboundMode, readOwnInboundMode, runOwnInbound, sendPulseMayHandle } from '../_shared/metaInboundRun.ts';
-import { runOwnMenu } from '../_shared/metaMenu.ts';
+import { quickReplyAction, runOwnMenu } from '../_shared/metaMenu.ts';
 import { answerMenuTap, ownMenuAnswers, readOwnMenuMode } from '../_shared/metaMenuRun.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { openTikTokTicket } from '../_shared/tiktokSupport.ts';
@@ -361,10 +361,11 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
       // answers isn't also a support ticket. "menu" and ☰ / card-button taps belong to the SendPulse menu flow.
       const forMenu = event.isPostback || /^\s*menu\s*$/i.test(event.text ?? '');
       const typed = known?.userId && event.text && !forMenu && !event.hasAttachment && !event.typedCodes.length ? event.text : null;
-      // A typed "menu" on our own route, once our app answers the menu (switch messenger_own_menu): until
-      // then SendPulse's flow answers it.
-      if (opts.viaMeta && opts.metaPsid && !event.isPostback && forMenu && (await ownMenuAnswers(svc, opts.metaPsid))) {
-         await answerMenuTap(svc, 'menu', opts.metaPsid, contactId);
+      // The menu on our own app (switch messenger_own_menu), whichever route brought the message: a typed
+      // "menu", or a tap on one of the menu's quick replies (it comes back as a message with the title as text).
+      const menuAction = event.isPostback ? null : /^\s*menu\s*$/i.test(event.text ?? '') ? ('menu' as const) : event.isButtonTap ? quickReplyAction(event.text) : null;
+      if (menuAction && (await ownMenuAnswers(svc, contactId))) {
+         await answerMenuTap(svc, menuAction, contactId);
          return;
       }
       // "PROOF" (the "Open our Messenger chat" button when the photo picker won't open): ask for the photo here.
@@ -383,7 +384,7 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
       // everything okay?" within 48h. Before the cash-out answers: an early repayer is often inside their
       // 3-day number window; a loan funded after the check-in hands the number back to cash-out.
       if (typed && (await handleCheckInReply(svc, known!.userId, contactId, typed))) return;
-      // "1"–"3" / QR / GCrypto / PDAX (or Maya): their answer to the funded message's "How will you cash out?".
+      // "1" / "2" / GCrypto / PDAX (or QR, Maya, an old menu's "3"): their answer to the funded message's "How will you cash out?".
       if (typed && (await handleCashOutMessage(svc, known!.userId, contactId, typed))) return;
       // HOOK income interview: their answer to the interview's Messenger follow-up (numbered quick replies or typed).
       if (typed && (await handleInterviewMessage(svc, known!.userId, contactId, typed))) return;
@@ -534,7 +535,7 @@ async function runOwnMenuRoute(svc: Svc, metaBody: unknown, rawBody: string, sig
             if (error) throw new Error(error.message);
             return data === true;
          },
-         answer: (action, tap, route) => answerMenuTap(svc, action, tap.psid, route.contactId)
+         answer: (action, _tap, route) => answerMenuTap(svc, action, route.contactId)
       });
       if (outcome.mode !== 'off') console.log(`[own-menu] mode=${outcome.mode} taps=${outcome.taps} answered=${outcome.answered} | ${outcome.notes.join(' | ')}`);
    } catch (err) {

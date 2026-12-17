@@ -99,13 +99,16 @@ describe('switch off: the dashboard is exactly the base branch', () => {
          box.locale = locale;
          check(`dashboard-off-${locale}.html`, await dashboard(['off']));
       });
-      it(`read failed (${locale})`, async () => {
+      // Vouchers ended 2026-12-03: until the read answers (or when it fails) the dashboard says Pandesal, never
+      // "₱50 food" (2026-12-15).
+      it(`still loading or read failed: Pandesal words, no food voucher (${locale})`, async () => {
          box.locale = locale;
-         check(`dashboard-broken-${locale}.html`, await dashboard(['broken']));
-      });
-      it(`still loading (${locale})`, async () => {
-         box.locale = locale;
-         check(`dashboard-loading-${locale}.html`, await dashboard([]));
+         const loading = await dashboard([]);
+         expect(text(loading)).toContain('Reward: Pandesal');
+         // The streak line, on the card shown while the ladder gate is still being read (NextLoanCardStaging).
+         expect(text(loading)).toContain('→ Pandesal');
+         expect(loading).not.toMatch(/₱\d+ food|food voucher/);
+         expect(await dashboard(['broken'])).toBe(loading);
       });
       it(`bakery on, games + hub off (${locale})`, async () => {
          box.locale = locale;

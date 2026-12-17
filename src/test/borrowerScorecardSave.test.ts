@@ -260,13 +260,12 @@ describe('the AI read (public.borrower_ai_reads)', () => {
       read_at: '2026-12-12T00:00:00Z'
    };
 
-   it('fills ambition with no host tap, shows the who line and the AI READ tag, and is saved', async () => {
+   it('fills the saved ambition number with no host tap and shows the who line; the card never draws ambition', async () => {
       spy.aiRead = aiRow;
       render({ userId: A });
       await settle();
-      const ambition = host.querySelector('[data-cell="ambition"]');
-      expect(ambition?.textContent).toContain('AI read 2 of 5');
-      expect(ambition?.querySelector('[data-testid="scorecard-ai-tag"]')).not.toBeNull();
+      // A feeling about someone is not evidence (George 2026-12-16): saved for the Users tab, not on the card.
+      expect(host.querySelector('[data-cell="ambition"]')).toBeNull();
       expect(host.querySelector('[data-testid="scorecard-who"]')?.textContent).toBe('Test rider, 1 year, test side job');
       // 40 is under 50, but an AI read never fails a must.
       expect(host.querySelector('[data-testid="scorecard-weak-must"]')).toBeNull();
@@ -280,7 +279,7 @@ describe('the AI read (public.borrower_ai_reads)', () => {
       spy.aiRead = mode;
       render({ userId: A });
       await settle();
-      expect(host.querySelector('[data-cell="ambition"]')?.textContent).toContain('Host has not rated it yet');
+      expect(host.querySelector('[data-cell="gambling"]')).not.toBeNull();
       expect(host.querySelector('[data-testid="scorecard-who"]')).toBeNull();
       await wait(1500);
       expect(spy.upserts).toHaveLength(1);

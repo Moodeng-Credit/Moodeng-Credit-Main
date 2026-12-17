@@ -36,7 +36,7 @@ import { checkinFirstName, isCheckinSendHour } from './cashoutCheckin.ts';
 import type { MetaPsidForContact, ResolveMessengerContact } from './cashoutCheckinRun.ts';
 import { pickNextRepay } from './cashoutRepayReminder.ts';
 import { withFeeDiscounts } from './feeDiscountRows.ts';
-import { isEarly, loanRuleFor, openLoanOwed, payFromAt } from './messengerLoanTiming.ts';
+import { isEarly, loanTimingFor, openLoanOwed, payFromAt } from './messengerLoanTiming.ts';
 import { cleanTemplateParam, sendUtilityTemplate } from './metaMessenger.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { prepareGas } from './selfGas.ts';
@@ -770,13 +770,14 @@ export const runAutoRepay = async (
       const vaultLeft = isVault ? await vaultDueLeft(loan.id).catch(() => null) : null;
       const owed = vaultLeft !== null && vaultLeft < owedDb ? vaultLeft : owedDb;
       const next = pickNextRepay([loan as never]);
-      const rule = await loanRuleFor(svc, u.id, loan.funded_at).catch(() => null);
+      const ruleAndTier = await loanTimingFor(svc, u.id, loan.funded_at).catch(() => null);
       const timing = {
          funded_at: loan.funded_at,
          due_date: loan.due_date,
          due_timezone: loan.due_timezone,
          owed: fromMicros(owed),
-         rule: rule ?? undefined
+         rule: ruleAndTier?.rule ?? undefined,
+         group: ruleAndTier?.group ?? null
       };
       const early = isEarly(timing, Date.now());
       // Only money THEY sent in since funding (minus what's been repaid) can pay: never the loan money

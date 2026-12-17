@@ -6,6 +6,8 @@ import { postStatementCard } from '../_shared/statementCard.ts';
 import { statementBench } from '../_shared/statementRead.ts';
 import { ackUnaskedProof, analyseIncomeDocument, backfillBorrowerQuestions, notifyIncomeDecision, payslipMonthDry, recheckIncomeNamesAfterId, reviewWithAnswers } from '../_shared/incomeDocs.ts';
 import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
+import { tryChatPassword } from '../_shared/lockedPdfChat.ts';
+import { openStoredPdfs } from '../_shared/lockedPdfs.ts';
 import { gapsForPreScreening } from '../_shared/proofGaps.ts';
 import { readPrescreenPayslips } from '../_shared/prescreenPayslip.ts';
 import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
@@ -18,8 +20,14 @@ import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
 import { applyPreScreeningDecision } from '../_shared/preScreeningDecision.ts';
 import { readCoeBackfill, readCoeFor } from '../_shared/coeSalary.ts';
 import { payPapersFor } from '../_shared/incomeDocPapers.ts';
-import { pingProofRequest, sendProofRequest } from '../_shared/proofRequests.ts';
+import { payLandingBackfill, refreshPayLandingAfterRead } from '../_shared/payLanding.ts';
+import { postBackOnBoard, postFundAnyway, postPapersWaiting, runProofGuard } from '../_shared/proofGuard.ts';
+import { pingProofRequest, readProofAnswers, recheckProof, tryProofQuestions, sendProofRequest, rereadProof } from '../_shared/proofRequests.ts';
+import { refreshChecks } from '../_shared/checkRefresh.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
+import { regradeWithMain, videoRetry } from '../_shared/videoRetry.ts';
+import { readLatePapers } from '../_shared/latePapersRead.ts';
+import { retryGamblingPhotos } from '../_shared/gamblingRetry.ts';
 import { streetKey } from './address.ts';
 
 // KYC cross-check. Pulls every Didit KYC session (declined attempts too), stores the identity Didit
@@ -50,6 +58,8 @@ const corsHeaders = {
 
 const jsonResponse = (body: Record<string, unknown>, status = 200) =>
    new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SAME_ADDRESS_M = 50;
@@ -336,15 +346,34 @@ serve(async (req) => {
       income_card?: { chat?: string; message?: number };
       proof_request?: string;
       proof_request_send?: string;
+      proof_answers?: string;
+      proof_questions_try?: string;
+      asks?: unknown;
+      proof_guard?: boolean;
+      proof_recheck?: string;
+      /** With proof_recheck: skip Gemini, to test the backup AI. */
+      backup?: boolean;
+      refresh_checks?: boolean;
+      proof_fund_anyway?: string;
+      proof_back_on_board?: string;
+      papers_waiting?: string;
+      pay_landing_backfill?: boolean;
+      after?: string;
       prescreen?: string;
       prescreen_claimed?: string;
       prescreen_decided?: string;
       prescreen_weekly?: boolean;
       prescreen_sweep?: boolean;
+      video_retry?: boolean;
+      prescreen_main_retry?: string;
+      prescreen_late?: string;
+      prescreen_gambling_retry?: string;
       proof_gaps?: string;
       prescreen_daily?: boolean;
       prescreen_followup_read?: string;
       pdf_password_try?: string;
+      pdf_password_user?: string;
+      pdf_open_stored?: string;
       text?: string;
       linked_sweep?: boolean;
       dup_account?: number | string;
@@ -408,6 +437,21 @@ serve(async (req) => {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await tryPdfPassword(svc, body.pdf_password_try, String(body.text ?? '')));
    }
+   // A password typed in the chat, asked or not, tried on every locked PDF of theirs that waits (lockedPdfChat.ts).
+   if (typeof body.pdf_password_user === 'string') {
+      if (!UUID_RE.test(body.pdf_password_user)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await tryChatPassword(svc, body.pdf_password_user, String(body.text ?? ''), { reread: (id) => rereadProof(svc, id) }, body.quiet === true));
+   }
+   // One person's PDFs sent before lockedPdfs.ts existed: {"pdf_open_stored": "<user id>"}. Opens what the published
+   // rule or a password from their chat opens, saves the copies, reads an opened proof link again. Messages no borrower.
+   if (typeof body.pdf_open_stored === 'string') {
+      if (!UUID_RE.test(body.pdf_open_stored)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const done = await openStoredPdfs(svc, body.pdf_open_stored);
+      for (const id of done.proofs) await rereadProof(svc, id);
+      return jsonResponse({ ...done });
+   }
    // What exactly is missing from one pre-screening's proof (proofGaps.ts), read-only: {"proof_gaps": "<id>"}.
    if (typeof body.proof_gaps === 'string') {
       if (!UUID_RE.test(body.proof_gaps)) return jsonResponse({ error: 'bad id' }, 400);
@@ -421,6 +465,33 @@ serve(async (req) => {
    if (body.prescreen_sweep === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await preScreeningSweep(svc, { dry: body.dry === true }));
+   }
+   // Videos our AI could not read, tried again (_shared/videoRetry.ts; the sweep above starts it). {"dry": true} = say
+   // what it would do. "prescreen_main_retry": one pre-screening the backup AI graded, read by the main AI.
+   if (body.video_retry === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await videoRetry(svc, { dry: body.dry === true }));
+   }
+   if (typeof body.prescreen_main_retry === 'string') {
+      if (!UUID_RE.test(body.prescreen_main_retry)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await regradeWithMain(svc, body.prescreen_main_retry));
+   }
+   // Papers one person sent after applying: the gambling check and the score (_shared/latePapersRead.ts; the sweep
+   // starts it). Nobody is turned down or approved. {"dry": true} = work it out and say it; nothing is saved or posted.
+   if (typeof body.prescreen_late === 'string') {
+      if (!UUID_RE.test(body.prescreen_late)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const read = await readLatePapers(svc, body.prescreen_late, { dry: body.dry === true });
+      if (read.saved) void refreshPayLandingAfterRead(svc, 'pre_screenings', body.prescreen_late);
+      return jsonResponse(read);
+   }
+   // One person's photos the gambling check could not read, read again (_shared/gamblingRetry.ts; the sweep starts it).
+   // Nobody is turned down or approved, the score stays. {"dry": true} = read and say it; nothing is saved or posted.
+   if (typeof body.prescreen_gambling_retry === 'string') {
+      if (!UUID_RE.test(body.prescreen_gambling_retry)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await retryGamblingPhotos(svc, body.prescreen_gambling_retry, { dry: body.dry === true }));
    }
    // The salary on a COE the grader scored 9+, for the credit ladder (_shared/coeSalary.ts):
    // {"coe_read": "<pre-screening id>"} or {"coe_read": "all", "limit": 20}. DRY unless "dry": false
@@ -460,7 +531,10 @@ serve(async (req) => {
          const applied = await applyPreScreeningDecision(svc, id);
          return jsonResponse({ ...told, decision: applied.summary });
       }
-      return jsonResponse(await gradePreScreening(svc, id, Deno.env.get('DEEPSEEK_API_KEY'), { quiet: body.quiet === true }));
+      const graded = await gradePreScreening(svc, id, Deno.env.get('DEEPSEEK_API_KEY'), { quiet: body.quiet === true });
+      // Their papers were just read: does the pay land? In the background; the reply is unchanged.
+      void refreshPayLandingAfterRead(svc, 'pre_screenings', id);
+      return jsonResponse(graded);
    }
 
    // Proof of income rides on this function (edge function cap): submit_income_document() sends
@@ -470,6 +544,20 @@ serve(async (req) => {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await notifyIncomeDecision(svc, body.income_decision, body.income_card));
    }
+   // Does the pay land (_shared/payLanding.ts): {"pay_landing_backfill": true} works it out for everyone with a payslip or
+   // a history from the last 120 days, "limit" people a run (default 300; "after" = the last run's "next"). DRY unless
+   // "dry": false, which writes ONLY public.pay_landings:
+   // nothing is re-graded, approved or sent.
+   if (body.pay_landing_backfill === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(
+         await payLandingBackfill(svc, {
+            dry: body.dry !== false,
+            limit: typeof body.limit === 'number' ? body.limit : undefined,
+            after: typeof body.after === 'string' ? body.after : undefined
+         })
+      );
+   }
    // Proof requests ride here too: {"proof_request": id} = tell the team it came in,
    // {"proof_request_send": id} = send the link to the applicant. See _shared/proofRequests.ts.
    if (body.proof_request || body.proof_request_send) {
@@ -477,6 +565,48 @@ serve(async (req) => {
       if (!UUID_RE.test(id)) return jsonResponse({ error: 'bad proof request id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(body.proof_request ? await pingProofRequest(svc, id) : await sendProofRequest(svc, id));
+   }
+   // Every 15 min: remind the borrower and the team about info that was asked for and never came, then remove the
+   // request ({"dry": true} only shows it). {"proof_fund_anyway": id} = someone funds without it. See _shared/proofGuard.ts.
+   // {"proof_answers": id} = they answered the AI's questions about what they sent on a proof link (answer_proof_question).
+   if (typeof body.proof_answers === 'string') {
+      if (!UUID_RE.test(body.proof_answers)) return jsonResponse({ error: 'bad proof request id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await readProofAnswers(svc, body.proof_answers));
+   }
+   // {"proof_questions_try": id, "asks"?: [ready questions]} = what we would ask about this link. Writes nothing.
+   if (typeof body.proof_questions_try === 'string') {
+      if (!UUID_RE.test(body.proof_questions_try)) return jsonResponse({ error: 'bad proof request id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await tryProofQuestions(svc, body.proof_questions_try, Array.isArray(body.asks) ? body.asks.map(String).slice(0, 4) : []));
+   }
+   // Quiet: {"proof_recheck": id} reads a request's files again with the sum and payday checks; dry unless "dry": false
+   // (then only the read on the admin page changes). Nobody is messaged. {"refresh_checks": true} = checkRefresh.ts.
+   if (typeof body.proof_recheck === 'string') {
+      if (!UUID_RE.test(body.proof_recheck)) return jsonResponse({ error: 'bad proof request id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await recheckProof(svc, body.proof_recheck, { dry: body.dry !== false, backupOnly: body.backup === true }));
+   }
+   if (body.refresh_checks === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const ids = Array.isArray(body.ids) ? body.ids.filter((x) => typeof x === 'string' && UUID_RE.test(x)) : [];
+      return jsonResponse(await refreshChecks(svc, { dry: body.dry !== false, users: ids }));
+   }
+   if (body.proof_guard === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await runProofGuard(svc, { dry: body.dry === true }));
+   }
+   if (body.proof_fund_anyway || body.proof_back_on_board) {
+      const id = body.proof_fund_anyway ?? body.proof_back_on_board ?? '';
+      if (!UUID_RE.test(id)) return jsonResponse({ error: 'bad proof request id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(body.proof_fund_anyway ? await postFundAnyway(svc, id) : await postBackOnBoard(svc, id));
+   }
+   // {"papers_waiting": id}: papers they sent wait for a person to look (called by app_private.papers_ask).
+   if (body.papers_waiting) {
+      if (!UUID_RE.test(body.papers_waiting)) return jsonResponse({ error: 'bad proof request id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await postPapersWaiting(svc, body.papers_waiting));
    }
    // Every AI question answered (save_income_doc_answer): the opinion again with the answers.
    if (body.income_answers) {
@@ -514,7 +644,9 @@ serve(async (req) => {
    if (body.statement_card) {
       if (!UUID_RE.test(body.statement_card)) return jsonResponse({ error: 'bad statement_card id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
-      return jsonResponse(await postStatementCard(svc, body.statement_card));
+      const posted = await postStatementCard(svc, body.statement_card);
+      void refreshPayLandingAfterRead(svc, 'borrower_statements', body.statement_card);
+      return jsonResponse(posted);
    }
    if (body.income_doc) {
       if (!UUID_RE.test(body.income_doc)) return jsonResponse({ error: 'bad income_doc id' }, 400);
@@ -522,6 +654,7 @@ serve(async (req) => {
       const result = await analyseIncomeDocument(svc, body.income_doc, Deno.env.get('DEEPSEEK_API_KEY'));
       // Photos sent on Messenger without being asked: "got your proof" only once the read kept them as proof.
       await ackUnaskedProof(svc, body.income_doc);
+      void refreshPayLandingAfterRead(svc, 'income_documents', body.income_doc);
       return jsonResponse(result);
    }
 
@@ -533,6 +666,13 @@ serve(async (req) => {
    const diditHeaders = { 'x-api-key': apiKey, Accept: 'application/json' };
 
    const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+
+   // Once a day: notes that a later paper or a fixed check proved wrong are put right (checkRefresh.ts).
+   if (dailyReport && !body.dry) {
+      const work = refreshChecks(supabase, { dry: false, users: [] }).catch((err) => console.error('refresh checks failed', err instanceof Error ? err.message : err));
+      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
+      else await work;
+   }
 
    // ---- 1. Every KYC session Didit has --------------------------------------------------------------
    const sessions: { session_id: string; status: string }[] = [];

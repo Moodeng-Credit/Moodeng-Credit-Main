@@ -150,7 +150,6 @@ const card = (over: Record<string, unknown> = {}) => {
       maxSeconds: 45,
       used: 0,
       typeAllowed: false,
-      messenger: true,
       voiceGate: true,
       stage: (s) => stages.push(s as never),
       onOut: (o) => out.push(o),

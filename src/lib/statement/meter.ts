@@ -29,7 +29,19 @@ export type MeterFacts = {
    wrong: number;
    /** The last thing was a miss not yet put right (a required answer still missing): one zone lower. */
    pending?: boolean;
+   /**
+    * FULL LIST (sign-up switch signup_full_list): how many answers it takes to cross the zone, so every card on a longer
+    * list still moves it a step (FULL_LIST_METER_STEPS, a constant: a count that grew as the route opened up would move
+    * the bar DOWN on a good answer). Absent or 10 or less = the 10 answers it always took.
+    */
+   steps?: number;
 };
+/**
+ * FULL LIST: the most saved answers a full-list route can have (21 in the test table: a low band with every follow-up),
+ * so each one still moves the bar. A short route (a job, ₱20k+, food: 15) ends lower inside its zone; the zone itself
+ * (proof read, history days) is unchanged.
+ */
+export const FULL_LIST_METER_STEPS = 22;
 export type MeterEvent = 'skip' | 'wrong' | 'silent' | 'proof' | 'answer' | null;
 
 const ZONES: Record<MeterZone, [number, number]> = { low: [0.04, 0.32], ok: [0.36, 0.64], good: [0.68, 0.98] };
@@ -48,7 +60,10 @@ export const isMiss = (e: MeterEvent | undefined) => e === 'skip' || e === 'wron
 /** 0..1, for the bar's width only (never shown as a number). Pure. */
 export const meterFill = (f: MeterFacts): number => {
    const [lo, hi] = ZONES[meterZone(f)];
-   const along = Math.min(1, 0.35 + Math.min(f.answered, 10) * ANSWER_STEP) - (f.skips + f.wrong) * MISS_STEP;
+   const long = f.steps != null && f.steps > 10;
+   const along =
+      Math.min(1, 0.35 + Math.min(f.answered, long ? (f.steps as number) : 10) * (long ? (10 * ANSWER_STEP) / (f.steps as number) : ANSWER_STEP)) -
+      (f.skips + f.wrong) * MISS_STEP;
    return Math.round((lo + Math.max(0, Math.min(1, along)) * (hi - lo)) * 1000) / 1000;
 };
 

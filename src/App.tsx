@@ -91,11 +91,13 @@ import PrivacyPolicyPage from '@/app/privacy-policy/page';
 import PrivacyPage from '@/app/privacy/page';
 import Profile from '@/app/profile/page';
 import ProofRequestPage from '@/app/proof/page';
-import { PROOF_PAGE_SAMPLE } from '@/app/proof/sample';
+import { PROOF_PAGE_LINK_LOCKED_SAMPLE, PROOF_PAGE_LOCKED_SAMPLE, PROOF_PAGE_LOCKED_SENT_SAMPLE, PROOF_PAGE_PAPERS_READY_SAMPLE, PROOF_PAGE_PAPERS_SAMPLE, PROOF_PAGE_QUESTIONS_SAMPLE, PROOF_PAGE_SAMPLE } from '@/app/proof/sample';
 import ResetPassword from '@/app/reset-password/page';
 import RoleSelection from '@/app/role-selection/page';
 import type { PhotoPreview } from '@/app/screen/LivePhoto';
 import PreScreeningPage, { type ScreenStage } from '@/app/screen/page';
+import SendPage from '@/app/send/page';
+import { SEND_PAGE_SAMPLES } from '@/app/send/sample';
 import SignOutPage from '@/app/sign-out/page';
 import SignUp from '@/app/signup/page';
 import Simple from '@/app/simple/page';
@@ -142,8 +144,12 @@ import CreditLineLenderPage from '@/views/creditline/CreditLineLenderPage';
 import RepaidCreditLinePage from '@/views/creditline/RepaidCreditLinePage';
 import DashboardV2 from '@/views/dashboard-v2/DashboardV2';
 import DashboardV2Milestones from '@/views/dashboard-v2/DashboardV2Milestones';
+import VideoAnswersPreview from '@/views/dashboard-v2/VideoAnswersPreview';
 import { DashboardV2InviteLanding } from '@/views/dashboard-v2/DashboardV2Rewards';
 import IncomeAskPreview from '@/views/dashboard-v2/IncomeAskPreview';
+import InfoNeededPreview from '@/views/dashboard-v2/InfoNeededPreview';
+import PapersStepPreview from '@/views/dashboard-v2/PapersStepPreview';
+import PayRoutePreview from '@/views/dashboard-v2/PayRoutePreview';
 import NextLoanPreview from '@/views/dashboard-v2/NextLoanPreview';
 import { PreviewParamsRoute } from '@/views/dashboard-v2/previewParams';
 import LoanRequestPreview from '@/views/dashboard/LoanRequestPreview';
@@ -553,7 +559,11 @@ export default function App() {
             {import.meta.env.DEV ? <Route path="/loan-request-preview" element={<LoanRequestPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/whatsapp-reminders-preview" element={<WhatsAppRemindersPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/next-loan-preview" element={<NextLoanPreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/video-answers-preview" element={<VideoAnswersPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/income-ask-preview" element={<IncomeAskPreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/info-needed-preview" element={<InfoNeededPreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/papers-step-preview" element={<PapersStepPreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/pay-route-preview" element={<PayRoutePreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/history-preview" element={<TransactionDetail />} /> : null}
 
             {/* Verification */}
@@ -709,9 +719,22 @@ export default function App() {
                }
             />
             {showPreviewRoutes ? <Route path="/spin-preview" element={<SpinPage sample={SPIN_PREVIEW_STATE} />} /> : null}
+            {/* Public: add papers with no sign-in, from Chrome / Safari or the Messenger chat's link (moodeng.app/send/TOKEN). */}
+            <Route path="/send/:token" element={<SendPage />} />
+            {showPreviewRoutes
+               ? Object.entries(SEND_PAGE_SAMPLES).map(([name, sample]) => (
+                    <Route element={<SendPage key={name} preview={sample} />} key={name} path={`/send-preview/${name}`} />
+                 ))
+               : null}
             {/* Public: the proof link the team sends a new applicant after their call (moodeng.app/proof/TOKEN). */}
             <Route path="/proof/:token" element={<ProofRequestPage />} />
             {showPreviewRoutes ? <Route path="/proof-preview" element={<ProofRequestPage preview={PROOF_PAGE_SAMPLE} />} /> : null}
+            {showPreviewRoutes ? <Route path="/proof-preview/questions" element={<ProofRequestPage preview={PROOF_PAGE_QUESTIONS_SAMPLE} />} /> : null}
+            {showPreviewRoutes ? <Route path="/proof-preview/locked-sent" element={<ProofRequestPage preview={PROOF_PAGE_LOCKED_SENT_SAMPLE} />} /> : null}
+            {showPreviewRoutes ? <Route path="/proof-preview/link-locked" element={<ProofRequestPage preview={PROOF_PAGE_LINK_LOCKED_SAMPLE} />} /> : null}
+            {showPreviewRoutes ? <Route path="/proof-preview/locked" element={<ProofRequestPage preview={PROOF_PAGE_LOCKED_SAMPLE} />} /> : null}
+            {showPreviewRoutes ? <Route path="/proof-preview/papers" element={<ProofRequestPage preview={PROOF_PAGE_PAPERS_SAMPLE} />} /> : null}
+            {showPreviewRoutes ? <Route path="/proof-preview/papers-ready" element={<ProofRequestPage preview={PROOF_PAGE_PAPERS_READY_SAMPLE} />} /> : null}
             {/* Public: the Sprint SMS test link the team sends testers (moodeng.app/sms-test?t=TOKEN). */}
             <Route path="/sms-test" element={<SmsTestPage />} />
             {/* Public: the optional pre-screening link affiliates send (moodeng.app/screen/CODE). */}
@@ -759,7 +782,9 @@ export default function App() {
                            // fix=1: the "one thing to fix" note after a stopped send.
                            fix: new URLSearchParams(window.location.search).get('fix') === '1',
                            // selfie=1 (with q=0): the selfie step after a typed intro.
-                           selfie: new URLSearchParams(window.location.search).get('selfie') === '1'
+                           selfie: new URLSearchParams(window.location.search).get('selfie') === '1',
+                           // unheard=1|2 (with q=0): "I couldn't hear you", record again | type it.
+                           unheard: Number(new URLSearchParams(window.location.search).get('unheard') ?? 0)
                         }}
                      />
                   }

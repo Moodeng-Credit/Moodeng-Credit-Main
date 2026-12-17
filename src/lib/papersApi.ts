@@ -1,0 +1,133 @@
+import { answerIncomeDocQuestionWithPhoto, MAX_BYTES, MAX_FILES, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
+import { readSendFile, SEND_MAX_BYTES, type SendReply, uploadSendFile } from '@/lib/evidence/cardSend';
+import { type MyPapers, type PaperId, paperRoute, parseMyPapers, parsePaperNotes } from '@/lib/papersStep';
+import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+
+// The loan form's papers step talking to the server (pure logic: @/lib/papersStep). Every send goes through a
+// pipeline that already exists, so the AI reads it and my_papers turns the paper done by itself:
+//   history, payslips, where the pay arrives → the /documents send (submit_my_paper = submit_income_document + which paper)
+//   the bill, the GScore → the evidence card read (check-loan-input evidence_card_read; its gate opens while papers_rule is on)
+
+/** "I'm paid in cash" on the "Where your pay arrives" row (say_paid_in_cash): true when the server saved it. Never throws. */
+export async function sayPaidInCash(): Promise<boolean> {
+   try {
+      const { data, error } = await getSupabaseBrowserClient().rpc('say_paid_in_cash' as never);
+      return !error && Boolean(data && typeof data === 'object' && (data as { ok?: unknown }).ok === true);
+   } catch {
+      return false;
+   }
+}
+
+/** my_papers(reason) for the signed-in borrower. Null on any error: the request may go out, the backstop checks it. */
+export async function fetchMyPapers(reason: string): Promise<MyPapers | null> {
+   try {
+      const { data, error } = await getSupabaseBrowserClient().rpc('my_papers' as never, { p_reason: reason ?? '' } as never);
+      return error ? null : parseMyPapers(data);
+   } catch {
+      return null;
+   }
+}
+
+/** Their words for one question about a paper. Returns how many the form still asks about it, or null when it did not save. */
+const savePaperAnswer = async (doc: string, questionId: string, answer: string): Promise<number | null> => {
+   const { data, error } = await getSupabaseBrowserClient().rpc(
+      'answer_my_paper_question' as never,
+      { p_doc: doc, p_qid: questionId, p_answer: answer } as never
+   );
+   return error || typeof data !== 'number' || data < 0 ? null : data;
+};
+
+/** Answer one of our AI's questions about a paper, in words or with a screenshot. False = not saved. Never throws. */
+export async function answerPaperQuestion(doc: string, questionId: string, answer: string | File): Promise<boolean> {
+   try {
+      const left =
+         typeof answer === 'string'
+            ? await savePaperAnswer(doc, questionId, answer)
+            : await answerIncomeDocQuestionWithPhoto(doc, questionId, answer, savePaperAnswer);
+      return left !== null;
+   } catch {
+      return false;
+   }
+}
+
+/** The notes they can still change (my_paper_notes), by paper. Nothing on any error: the box just starts empty. */
+export async function fetchPaperNotes(): Promise<Partial<Record<PaperId, string>>> {
+   try {
+      const { data, error } = await getSupabaseBrowserClient().rpc('my_paper_notes' as never);
+      return error ? {} : parsePaperNotes(data);
+   } catch {
+      return {};
+   }
+}
+
+/** The signed-in account, from this phone's own session. null = none, or it did not answer. */
+export async function sessionUserId(): Promise<string | null> {
+   try {
+      return (await getSupabaseBrowserClient().auth.getSession()).data.session?.user?.id ?? null;
+   } catch {
+      return null;
+   }
+}
+
+const NOTE_TRY_MS = 12_000;
+const NOTE_AGAIN_MS = 1500;
+const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * Save the note next to one paper ('' takes it back), for the account `who` that wrote it. For the team to read; it
+ * never makes a paper done. Two tries with a short wait between them (a note saved on the way out has nobody left to
+ * try again), each with a time limit. Never throws.
+ */
+export async function savePaperNote(id: PaperId, note: string, who: string | null): Promise<boolean> {
+   const once = async () => {
+      const stop = new AbortController();
+      const timer = setTimeout(() => stop.abort(), NOTE_TRY_MS);
+      try {
+         if (who == null || (await sessionUserId()) !== who) return false;
+         const { data, error } = await getSupabaseBrowserClient()
+            .rpc('save_paper_note' as never, { p_paper: id, p_note: note } as never)
+            .abortSignal(stop.signal);
+         return !error && Boolean(data && typeof data === 'object' && (data as { ok?: unknown }).ok === true);
+      } catch {
+         return false;
+      } finally {
+         clearTimeout(timer);
+      }
+   };
+   if (await once()) return true;
+   await pause(NOTE_AGAIN_MS);
+   return once();
+}
+
+export type PaperSendResult =
+   | { ok: true }
+   | { ok: false; error: 'too_many' | 'too_big' | 'failed' | 'signin' | 'limit' }
+   /** A bill / GScore read that came back: the row can say the exact fix at once. */
+   | { ok: true; card: SendReply };
+
+/** Send one paper's files (one send per paper, with all its files: the /documents cap is 5 sends a day). */
+export async function sendPaper(
+   id: PaperId,
+   files: File[],
+   terms: { amount?: number | null; repay?: number | null; medical?: boolean } = {}
+): Promise<PaperSendResult> {
+   const route = paperRoute(id);
+   if (route.kind === 'document') {
+      const picked = files.slice(0, MAX_FILES);
+      if (picked.some((f) => f.size > MAX_BYTES)) return { ok: false, error: 'too_big' };
+      const result = await uploadIncomeDocuments(picked, { paper: id, amount: terms.amount ?? null, repay: terms.repay ?? null });
+      return result.ok ? { ok: true } : { ok: false, error: result.error };
+   }
+   // The bill / GScore read takes one file at a time: read each until one is good.
+   let last: SendReply | null = null;
+   for (const file of files.slice(0, 3)) {
+      if (file.size > SEND_MAX_BYTES) return { ok: false, error: 'too_big' };
+      const purpose = route.card === 'bill' && terms.medical ? { purpose: 'medical' as const } : {};
+      const path = await uploadSendFile(route.card, file, purpose);
+      if (!path) return { ok: false, error: 'failed' };
+      last = await readSendFile(route.card, path, purpose);
+      if (last.reason === 'limit') return { ok: false, error: 'limit' };
+      if (last.readable) break;
+   }
+   return last ? { ok: true, card: last } : { ok: false, error: 'failed' };
+}

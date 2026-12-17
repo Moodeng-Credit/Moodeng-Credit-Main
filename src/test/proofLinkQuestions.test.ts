@@ -1,0 +1,200 @@
+// moodeng.app/proof/<token> after Send: our AI's questions about what they sent, answered right there without a sign-in
+// (George, 2026-12-17: "Yes, add both"), and the same ones on the home screen. Made-up people only.
+import { act, createElement as h } from 'react';
+
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import PaperQuestionsCard from '@/components/PaperQuestionsCard';
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const TOKEN = 'tok-aaaaaaaaaaaaaaaaaaaaaaaa';
+const supa = vi.hoisted(() => ({
+   stage: 'submitted',
+   questions: null as unknown,
+   home: null as unknown,
+   left: 1 as number | null,
+   uploadFails: false,
+   uploads: [] as string[],
+   calls: [] as Array<[string, Record<string, unknown>]>
+}));
+vi.mock('posthog-js', () => ({ default: { capture: vi.fn() } }));
+vi.mock('@/lib/supabase/client', () => ({
+   isSupabaseBrowserConfigured: () => true,
+   getSupabaseBrowserClient: () => ({
+      rpc: async (fn: string, args: Record<string, unknown>) => {
+         supa.calls.push([fn, args]);
+         if (fn === 'get_proof_request')
+            return {
+               data: {
+                  first_name: 'Ana',
+                  message: null,
+                  stage: supa.stage,
+                  ask_again: null,
+                  answers: {},
+                  file_counts: { visa: 1 },
+                  items: [{ id: 'visa', kind: 'proof', label: 'Your visa', hint: null }]
+               },
+               error: null
+            };
+         if (fn === 'proof_link_questions') return { data: supa.questions, error: null };
+         if (fn === 'my_paper_questions') return { data: supa.home, error: null };
+         if (fn === 'answer_proof_question')
+            return supa.left === null ? { data: null, error: { message: 'x' } } : { data: supa.left, error: null };
+         return { data: null, error: null };
+      },
+      storage: {
+         from: () => ({
+            upload: async (path: string) => {
+               supa.uploads.push(path);
+               return { error: supa.uploadFails ? { message: 'x' } : null };
+            }
+         })
+      }
+   })
+}));
+vi.mock('@/lib/infoNeeded', async (original) => ({
+   ...(await original<object>()),
+   fetchLockedLink: () => Promise.resolve({ locked: null, checking: false })
+}));
+vi.mock('@/components/InfoNeeded', () => ({
+   LockedPdfBox: () => null,
+   PdfOpenedLine: () => null,
+   useInfoNeeded: () => ({ info: null, user: null, refresh: () => undefined, pdfOpened: false, onOpened: () => undefined })
+}));
+const { default: ProofRequestPage } = await import('@/app/proof/page');
+
+const ASK = {
+   doc: 'r1',
+   total: 2,
+   open: [
+      { id: 'q1', q: 'Can you send the first payslip too?', kind: 'file' },
+      { id: 'q2', q: 'Who is Maria Cruz?', kind: 'text' }
+   ]
+};
+let root: Root;
+let el: HTMLDivElement;
+beforeEach(() => {
+   Object.assign(supa, {
+      stage: 'submitted',
+      questions: { ask: ASK, reading: false },
+      home: null,
+      left: 1,
+      uploadFails: false,
+      uploads: [],
+      calls: []
+   });
+   el = document.createElement('div');
+   document.body.append(el);
+   root = createRoot(el);
+});
+afterEach(() => {
+   act(() => root.unmount());
+   el.remove();
+   vi.useRealTimers();
+});
+const open = () =>
+   act(async () =>
+      root.render(
+         h(
+            MemoryRouter,
+            { initialEntries: [`/proof/${TOKEN}`] },
+            h(Routes, null, h(Route, { path: '/proof/:token', element: h(ProofRequestPage) }))
+         )
+      )
+   );
+const tap = (label: string) => act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent === label)!.click());
+const type = (text: string) => {
+   const box = el.querySelector('textarea')!;
+   act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, text);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+   });
+};
+const pick = async (files: File[]) => {
+   const input = el.querySelector('[data-testid=proof-question-files]') as HTMLInputElement;
+   Object.defineProperty(input, 'files', { value: files, configurable: true });
+   await act(async () => {
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 20));
+   });
+};
+const answers = () => supa.calls.filter(([fn]) => fn === 'answer_proof_question').map(([, a]) => a);
+
+describe('the link page after Send', () => {
+   it('asks both, files then words, then says the answer is with the team', async () => {
+      await open();
+      expect(el.textContent).toContain('A few questions about what you sent');
+      expect(el.textContent).toContain('Can you send the first payslip too?');
+      expect(el.textContent).not.toContain('You don’t need to do anything else');
+      await pick([new File(['x'], 'slip 1.jpg', { type: 'image/jpeg' })]);
+      expect(supa.uploads[0]).toMatch(new RegExp(`^${TOKEN}/answers/.+-slip_1\\.jpg$`));
+      expect(answers()[0]).toMatchObject({
+         p_token: TOKEN,
+         p_question: 'q1',
+         p_answer: null,
+         p_files: [{ path: supa.uploads[0], mime: 'image/jpeg' }]
+      });
+      expect(el.textContent).toContain('Who is Maria Cruz?');
+      supa.left = 0;
+      type('My mother');
+      await tap('Send answer');
+      expect(answers()[1]).toMatchObject({ p_question: 'q2', p_answer: 'My mother', p_files: null });
+      expect(el.querySelector('[data-testid=proof-questions]')).toBeNull();
+      expect(el.textContent).toContain('Your answer is with the team');
+   });
+   it('can’t send a file: words are fine too', async () => {
+      await open();
+      type('I lost it');
+      await tap('Send answer');
+      expect(answers()[0]).toMatchObject({ p_question: 'q1', p_answer: 'I lost it' });
+   });
+   it('a file that did not go, or the wrong kind: says so, and the question stays', async () => {
+      supa.uploadFails = true;
+      await open();
+      await pick([new File(['x'], 'a.jpg', { type: 'image/jpeg' })]);
+      expect(el.textContent).toContain('That didn’t send');
+      await pick([new File(['x'], 'a.mov', { type: 'video/quicktime' })]);
+      expect(answers()).toEqual([]);
+      expect(el.textContent).toContain('Can you send the first payslip too?');
+   });
+   it('while our AI reads it: asks them to stay, keeps looking, and stops when it is done', async () => {
+      vi.useFakeTimers();
+      supa.questions = { ask: null, reading: true };
+      await open();
+      expect(el.textContent).toContain('We’re reading it now');
+      supa.questions = { ask: ASK, reading: false };
+      await act(async () => void (await vi.advanceTimersByTimeAsync(8100)));
+      expect(el.textContent).toContain('Can you send the first payslip too?');
+      const looked = supa.calls.filter(([fn]) => fn === 'proof_link_questions').length;
+      await act(async () => void (await vi.advanceTimersByTimeAsync(30_000)));
+      expect(supa.calls.filter(([fn]) => fn === 'proof_link_questions').length).toBe(looked);
+   });
+   it('nothing to ask, or an older database: today’s words', async () => {
+      supa.questions = null;
+      await open();
+      expect(el.textContent).toContain('You don’t need to do anything else');
+   });
+   it('not sent yet, or checked by the team: not asked', async () => {
+      for (const stage of ['open', 'done']) {
+         supa.stage = stage;
+         await open();
+         expect(el.querySelector('[data-testid=proof-questions]')).toBeNull();
+         await act(async () => root.unmount());
+         root = createRoot(el);
+      }
+      expect(supa.calls.some(([fn]) => fn === 'proof_link_questions')).toBe(false);
+   });
+});
+
+it('home screen: answered with the link’s own call', async () => {
+   supa.home = { ...ASK, sent_at: '2026-12-17T04:00:00Z', paper: null, link: TOKEN, total: 1, open: [ASK.open[1]] };
+   supa.left = 0;
+   await act(async () => root.render(h(PaperQuestionsCard, {})));
+   expect(el.textContent).toContain('Who is Maria Cruz?');
+   supa.home = null;
+   type('My mother');
+   await tap('Send answer');
+   expect(answers()).toEqual([{ p_token: TOKEN, p_question: 'q2', p_answer: 'My mother', p_files: null }]);
+});

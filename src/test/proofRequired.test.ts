@@ -3,7 +3,7 @@
 //     readable proof move it up; never a number),
 //   - her escalation on the same card (friendly → "this is not good" → "I can't send your application…"),
 //   - the wrong-document line ("This is your GCash home screen. I need Transactions."),
-//   - no path finishes without proof (strict): "I don't have one" stays on the card, other ways offer Messenger,
+//   - no path finishes without proof (strict): "I don't have one" stays on the card, other ways offer their own send page,
 //     "I sent it" goes on only when the server says readable proof is in ("I don't see it yet" otherwise),
 //   - the switch off (proof_required false / missing) keeps today's cards and exits exactly.
 // jsdom, reduced motion (each line complete at once), the API mocked.
@@ -45,9 +45,23 @@ const blank = vi.hoisted(() => ({ isBlankImageFile: vi.fn(async () => false), is
 vi.mock('@/lib/statement/api', () => api);
 vi.mock('@/lib/statement/blank', () => blank);
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ rpc: vi.fn(async () => ({ data: null, error: null })) }) }));
-vi.mock('@/components/support/MessengerChatButton', () => ({
-   messengerSupportLinkProps: () => ({ href: '#m', onClick: () => undefined })
+// The send page (moodeng.app/send/…): its link and the Facebook / Safari routes have their own tests (sendInBrowser.test.ts).
+const send = vi.hoisted(() => ({ browser: 'Chrome' as 'Chrome' | 'Safari' | null, opened: 0 }));
+vi.mock('@/lib/sendLink', async (real) => ({
+   ...(await real<object>()),
+   fetchMySendLink: vi.fn(async () => `${window.location.origin}/send/${'a'.repeat(24)}`)
 }));
+vi.mock('@/lib/inAppBrowser', async (real) => ({
+   ...(await real<object>()),
+   detectInAppBrowser: () =>
+      send.browser
+         ? { isInApp: true, os: send.browser === 'Safari' ? 'ios' : 'android', appName: 'Facebook', canBreakOut: true }
+         : { isInApp: false, os: 'other', appName: null, canBreakOut: false },
+   openInChrome: () => ((send.opened += 1), true),
+   watchForFailedHandOff: () => () => undefined
+}));
+const docs = vi.hoisted(() => ({ uploadIncomeDocuments: vi.fn(), fetchIncomeDocStatus: vi.fn(async () => null) }));
+vi.mock('@/app/documents/incomeDocUpload', () => docs);
 
 const BANNED = /\b(wallet|loan shark|tier|score|rejected|gambling|desperate|lying)\b/i;
 const STATE: StatementState = {
@@ -119,7 +133,7 @@ describe('her escalation on the same card', () => {
       expect(S('x_skip1', 'en', { app: 'GCash' })).toBe('Everyone with GCash has this. It’s in **Transactions**.');
       expect(S('x_2', 'en')).toBe('This is not good. Without proof, your chances drop a lot.');
       expect(S('x_3', 'en')).toBe(
-         'I can’t send your application without income proof (or your GCash history). Add it here, or send it to us on Messenger.'
+         'I can’t send your application without income proof (or your GCash history). Add it here, or send it another way.'
       );
    });
 });
@@ -145,8 +159,8 @@ describe('strict, the switch and the server', () => {
       expect(parsed?.proof_required).toBe(false);
       expect(parseStatementState({ required: true, proof_required: true })?.proof_required).toBe(true);
    });
-   it('the other ways: strict offers Messenger, never "other proof" (attached, never read)', () => {
-      expect(noShotOptionIds(true, true)).toEqual(['file', 'photo', 'web', 'msgr']);
+   it('the other ways: strict offers the send page, never "other proof" (attached, never read)', () => {
+      expect(noShotOptionIds(true, true)).toEqual(['file', 'photo', 'web', 'send']);
       expect(noShotOptionIds(false, true)).toEqual(['file', 'photo', 'web', 'other']);
    });
    it('"I sent it": on only with readable proof', () => {
@@ -163,8 +177,10 @@ describe('strict, the switch and the server', () => {
       expect(isNoProof(null)).toBe(false);
    });
    it('every new string: both languages, same blanks, no banned word', () => {
-      const keys = Object.keys(STATEMENT_STRINGS).filter((k) => /^(mt_|x_|dk_|ck_|lt_)/.test(k)) as Array<keyof typeof STATEMENT_STRINGS>;
-      expect(keys.length).toBe(32);
+      const keys = Object.keys(STATEMENT_STRINGS).filter((k) => /^(mt_|x_|dk_|ck_|lt_|b_|rd_)/.test(k)) as Array<
+         keyof typeof STATEMENT_STRINGS
+      >;
+      expect(keys.length).toBe(44);
       for (const k of keys) {
          const { en, fil } = STATEMENT_STRINGS[k];
          const blanks = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
@@ -289,19 +305,24 @@ describe('strict: the same card changes in place', () => {
       await addFiles([png()]);
       expect(line()).toBe('This is not good. Without proof, your chances drop a lot.');
       expect(pose()).toContain('h-disappointed');
+      // The second wrong photo: the button shows them how now; adding is the link.
+      expect(byText('Show me how')?.getAttribute('data-main')).toBe('1');
+      expect(byText('I know how. Add the right one')).toBeTruthy();
+      expect(byText('Add your pages')).toBeUndefined();
       expect($('[data-testid=wrong-sent]')?.textContent).toBe('This isn’t your transaction list.');
-      expect(byText('Send it on Messenger')).toBeTruthy();
+      expect(byText('Send it another way')).toBeTruthy();
       const f2 = fill();
       expect(f2).toBeLessThan(f1);
 
       api.readStatement.mockResolvedValueOnce(wrong('receipt'));
       await addFiles([png()]);
       expect(line()).toBe(
-         'I can’t send your application without income proof (or your GCash history). Add it here, or send it to us on Messenger.'
+         'I can’t send your application without income proof (or your GCash history). Add it here, or send it another way.'
       );
       expect(pose()).toContain('h-serious');
-      expect(byText('Add proof')?.getAttribute('data-main')).toBe('1');
-      expect(byText('Send it on Messenger')).toBeTruthy();
+      expect(byText('Show me how')?.getAttribute('data-main')).toBe('1');
+      expect(byText('I know how. Add the right one')).toBeTruthy();
+      expect(byText('Send it another way')).toBeTruthy();
       expect(fill()).toBeLessThanOrEqual(f2);
       expect(zone()).toBe('low');
 
@@ -311,6 +332,49 @@ describe('strict: the same card changes in place', () => {
       expect(zone()).toBe('good');
       expect($('.cm-why')?.textContent).toBe('I can read it: your chances went up!');
       expect($('[data-testid=wrong-sent]')).toBeNull();
+   });
+
+   it('one receipt, twice: the picture says the whole list, then "Show me how" opens the steps without the firm words', async () => {
+      await mount(step({ ...STATE, source_hint: 'gcash' }));
+      await settle();
+      // Said before they pick anything.
+      expect($('[data-testid=list-not-receipt]')?.getAttribute('aria-label')).toBe('Send the whole list of payments, not one receipt');
+      for (let i = 0; i < 2; i += 1) {
+         api.readStatement.mockResolvedValueOnce(wrong('receipt'));
+         await addFiles([png()]);
+         expect($('[data-testid=wrong-sent]')?.textContent).toBe('This is one receipt. I need the Transactions list.');
+         expect($('[data-testid=list-not-receipt]')).toBeTruthy();
+      }
+      await click(byText('Show me how'));
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'howto', 'wrong_doc');
+      expect(line()).toBe('Here is how to get it from GCash.');
+      expect($('[data-testid=wrong-sent]')).toBeNull();
+      // A third one, from the steps: firm again, and the button there stays "Add".
+      api.readStatement.mockResolvedValueOnce(wrong('receipt'));
+      await addFiles([png()]);
+      expect($('[data-testid=interview-scene]')?.getAttribute('data-card')).toBe('st-howto');
+      expect(pose()).toContain('h-serious');
+      expect(byText('Add proof')?.getAttribute('data-main')).toBe('1');
+   });
+
+   it('a list and a receipt picked together: the thumbnail is the receipt, not the good page', async () => {
+      const made: string[] = [];
+      const [was, wasRevoke] = [URL.createObjectURL, URL.revokeObjectURL];
+      URL.createObjectURL = ((f: File) => (made.push(f.name), `blob:${f.name}`)) as typeof URL.createObjectURL;
+      URL.revokeObjectURL = () => undefined;
+      await mount(step({ ...STATE, source_hint: 'gcash' }));
+      await settle();
+      api.readStatement.mockResolvedValueOnce({
+         ...wrong('receipt'),
+         files: [
+            { path: 'u/statement-0.png', from: '2026-11-01', to: '2026-11-30', problem: null },
+            { path: 'u/statement-1.png', from: null, to: null, problem: 'wrong_doc' }
+         ]
+      });
+      await addFiles([png('list.png'), png('receipt.png')]);
+      expect($('[data-testid=wrong-sent] img')?.getAttribute('src')).toBe('blob:receipt.png');
+      expect(made).toEqual(['receipt.png']);
+      [URL.createObjectURL, URL.revokeObjectURL] = [was, wasRevoke];
    });
 
    it('"I can\'t do this" → "I don\'t have one": no exit; the ask card again, sad, "Everyone with GCash has this"', async () => {
@@ -333,29 +397,34 @@ describe('strict: the same card changes in place', () => {
       expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ status: 'no_statement' }));
    });
 
-   it('the other ways: Messenger instead of other proof, and no "I can\'t do any of these"', async () => {
+   it('the other ways: the send page instead of other proof, and no "I can\'t do any of these"', async () => {
       await mount(step(STATE));
       await settle();
       await click(byText('I can’t do this'));
       await click($('.opt[data-id=shot]'));
       await click($('[data-main]'));
-      expect($$('.opt').map((o) => o.getAttribute('data-id'))).toEqual(['photo', 'web', 'msgr']);
+      expect($$('.opt').map((o) => o.getAttribute('data-id'))).toEqual(['photo', 'web', 'send']);
       expect(byText('I can’t do any of these')).toBeUndefined();
-      await click($('.opt[data-id=msgr]'));
+      await click($('.opt[data-id=send]'));
       await click($('[data-main]'));
-      expect(line()).toBe('Send it in our chat. I’ll wait right here.');
+      expect(line()).toBe('Let’s add it in Chrome. No sign-in needed.');
+      expect(container.textContent).not.toMatch(/Messenger/);
    });
 
-   it('Messenger: "I sent it" → not yet ("I don\'t see it yet") → Check again → readable → on (proof_in)', async () => {
+   it('the send page: "I sent it" → not yet ("I don\'t see it yet") → Check again → readable → on (proof_in)', async () => {
       const onDone = vi.fn();
-      await mount(step(STATE, onDone, { startView: 'msgr' }));
+      await mount(step(STATE, onDone, { startView: 'browser' }));
       await settle();
-      expect(byText('Open Messenger')?.getAttribute('data-main')).toBe('1');
+      expect(byText('I sent it')).toBeUndefined();
+      send.opened = 0;
+      await click(byText('Open in Chrome'));
+      expect(send.opened).toBe(1);
+      expect(line()).toBe('I’m waiting for your file. Then we go on.');
       api.fetchProofStatus.mockResolvedValueOnce('none');
       await click(byText('I sent it'));
       expect(api.fetchProofStatus).toHaveBeenCalledWith('t'.repeat(32));
       expect(line()).toBe('I don’t see it yet. It can take a minute.');
-      expect(byText('Check again')?.getAttribute('data-main')).toBe('1');
+      expect(byText('Check again')).toBeTruthy();
       expect(byText('I’ll come back later')).toBeTruthy();
       expect(onDone).not.toHaveBeenCalled();
       api.fetchProofStatus.mockResolvedValueOnce('unreadable');
@@ -368,10 +437,91 @@ describe('strict: the same card changes in place', () => {
       expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ status: 'proof_in' }));
    });
 
+   it('the send page in another browser: this card goes on by itself when they come back', async () => {
+      const onDone = vi.fn();
+      await mount(step(STATE, onDone, { startView: 'browser' }));
+      await settle();
+      await click(byText('Open in Chrome'));
+      const back = async () => {
+         await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+         await settle();
+      };
+      // An older paper that was no proof says nothing about the one on its way.
+      api.fetchProofStatus.mockResolvedValueOnce('unreadable');
+      await back();
+      expect(line()).toBe('I’m waiting for your file. Then we go on.');
+      api.fetchProofStatus.mockResolvedValueOnce('checking');
+      await back();
+      expect(line()).toBe('I have your files! I’m still reading them.');
+      api.fetchProofStatus.mockResolvedValueOnce('readable');
+      await back();
+      expect(line()).toBe('Got it! Thank you.');
+      await settle(1600);
+      expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ status: 'proof_in' }));
+   });
+
+   it('on an iPhone it says Safari; in a real browser the send page opens here or by its link', async () => {
+      send.browser = 'Safari';
+      await mount(step(STATE, vi.fn(), { startView: 'browser' }));
+      await settle();
+      expect(byText('Open in Safari')?.getAttribute('data-main')).toBe('1');
+      // The menu opens the address showing: the send link while the guide is up, this page again once the proof is seen.
+      const here = window.location.pathname;
+      await click(byText('Open in Safari'));
+      expect(window.location.pathname).toBe('/send/' + 'a'.repeat(24));
+      api.fetchProofStatus.mockResolvedValueOnce('checking');
+      await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+      await settle();
+      expect(line()).toBe('I have your files! I’m still reading them.');
+      expect(window.location.pathname).toBe(here);
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      send.browser = null;
+      await mount(step(STATE, vi.fn(), { startView: 'browser' }));
+      await settle();
+      expect(byText('Open my send page')?.getAttribute('data-main')).toBe('1');
+      expect(byText('Copy my link')).toBeTruthy();
+      send.browser = 'Chrome';
+   });
+
+   it('OUR read keeps failing: the files they already added go in as their proof, never a third ask and never the chat', async () => {
+      const onDone = vi.fn();
+      docs.uploadIncomeDocuments.mockResolvedValueOnce({ ok: true, count: 1, id: 'd-1' });
+      api.readStatement.mockResolvedValue(null);
+      await mount(step(STATE, onDone));
+      await settle();
+      const page = png('gcash-page.png');
+      await addFiles([page]);
+      await click(byText('Try again'));
+      await click(byText('Try again'));
+      await click(byText('Continue'));
+      expect(docs.uploadIncomeDocuments).toHaveBeenCalledWith([page]);
+      expect(line()).toBe('I have your files! I’m still reading them.');
+      expect(container.textContent).not.toMatch(/Messenger/);
+      api.fetchProofStatus.mockResolvedValueOnce('readable');
+      await act(async () => document.dispatchEvent(new Event('visibilitychange')));
+      await settle(1700);
+      expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ status: 'proof_in' }));
+   });
+
+   it('"It is mine. The name is different." is asked once: the next page with that name is taken', async () => {
+      const other = (days: number) => ({ ...good(), problem: 'other_name', coverage: cov(days) });
+      await mount(step(STATE));
+      await settle();
+      api.readStatement.mockResolvedValueOnce(other(12));
+      await addFiles([png()]);
+      expect(line()).toBe('This one has another name on it. I need the one in your name.');
+      await click(byText('It is mine. The name is different.'));
+      api.readStatement.mockResolvedValueOnce(other(12));
+      await addFiles([png('q.png')]);
+      expect(line()).not.toBe('This one has another name on it. I need the one in your name.');
+   });
+
    it('"I\'ll come back later": saved, no way on without proof; Check again still there', async () => {
       const onDone = vi.fn();
-      await mount(step(STATE, onDone, { startView: 'msgr' }));
+      await mount(step(STATE, onDone, { startView: 'browser' }));
       await settle();
+      await click(byText('Open in Chrome'));
       api.fetchProofStatus.mockResolvedValueOnce('checking');
       await click(byText('I sent it'));
       await click(byText('I’ll come back later'));
@@ -387,7 +537,7 @@ describe('strict: the same card changes in place', () => {
       expect(line()).toMatch(/^I can’t send your application without income proof/);
       expect(pose()).toContain('h-serious');
       expect(byText('Add proof')).toBeTruthy();
-      expect(byText('Send it on Messenger')).toBeTruthy();
+      expect(byText('Send it another way')).toBeTruthy();
       expect(zone()).toBe('low');
    });
 });

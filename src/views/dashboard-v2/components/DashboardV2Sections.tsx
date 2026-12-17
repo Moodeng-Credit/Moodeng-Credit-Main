@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from 'react';
+import { Fragment, useRef } from 'react';
 
 import clsx from 'clsx';
 import { Link, useNavigate } from 'react-router-dom';
@@ -7,14 +7,9 @@ import { useFloatingParticles, useReplayClass } from '@/components/motion/TapDel
 
 import { formatCurrency } from '@/utils/decimalHelpers';
 
-import { isDesktopBrowser, MESSENGER_DESKTOP_CHAT_LINK, messengerSupportLink } from '@/config/contactVerification';
-import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { type LocaleCode, useLocalization } from '@/i18n';
-import type { ClaimableVoucher, RepayStreak, VoucherClaimSummary } from '@/lib/friendReferrals';
+import type { ClaimableVoucher, RepayStreak } from '@/lib/friendReferrals';
 import type { LimitGrowth } from '@/lib/limitGrowth';
-import { metaIosHost } from '@/lib/inAppBrowser';
-import { copyTextFromTap } from '@/lib/inAppHandoff';
-import { openSupportChat } from '@/lib/support/liveChat';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import { TabbedCard } from '@/views/dashboard-v2/components/DashboardV2Graphics';
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
@@ -34,7 +29,6 @@ import {
 import type { LadderRuleView } from '@/views/dashboard-v2/limitSpinDisplay';
 import type { DashboardV2Due, DashboardV2Milestone, DashboardV2Model } from '@/views/dashboard-v2/types';
 import { useStreakRewardUnit } from '@/views/pandesal/entry';
-import { voucherMissingMessage } from '@/views/dashboard-v2/voucherMissingMessage';
 
 const PILL_BUTTON =
    'flex h-9 w-[78px] shrink-0 items-center justify-center rounded-full text-[15px] font-semibold leading-6 transition-transform duration-150 active:scale-[0.94]';
@@ -180,7 +174,7 @@ export function MilestonesSection({
    rewardModeEnabled?: boolean;
 }) {
    const voucherState = getVoucherState(model.rewards, OWN_VOUCHER, model.referralLoading).state;
-   // Food voucher or Pandesal, as the Milestones page and the due row decide it (vouchers unless the server says pandesal).
+   // Food voucher or Pandesal, as the Milestones page and the due row decide it (Pandesal unless the server says vouchers).
    const rewardUnit = useStreakRewardUnit(rewardModeEnabled);
 
    return (
@@ -501,269 +495,6 @@ export function UpcomingDuesSection({
          )}
       </section>
    );
-}
-
-/**
- * The voucher itself, in the app: Open my voucher (each Xoxo link) for food, or the GrabMart code with
- * Copy. Lets the borrower redeem without finding the email.
- */
-function VoucherLinks({ claim }: { claim: VoucherClaimSummary }) {
-   const [isShown, setIsShown] = useState(false);
-   const [copied, setCopied] = useState(false);
-   if (!claim.links.length) return null;
-
-   // A Bitrefill GrabMart code to copy; a Giftaway eGift is a link like the food ones.
-   if (claim.brand === 'grabmart' && !isGiftawayClaim(claim)) {
-      const code = claim.links[0];
-      return isShown ? (
-         <div className="flex items-center gap-2 rounded-[10px] bg-white/80 px-3 py-2">
-            <span className="min-w-0 flex-1 truncate font-mono text-[16px] font-bold tracking-[1px] text-[#3c8248]">{code}</span>
-            <button
-               type="button"
-               onClick={() => {
-                  void navigator.clipboard?.writeText(code).then(
-                     () => {
-                        setCopied(true);
-                        window.setTimeout(() => setCopied(false), 2000);
-                     },
-                     () => undefined
-                  );
-               }}
-               className="shrink-0 rounded-full bg-[#4aa256] px-3 py-1 text-[13px] font-bold text-white"
-            >
-               {copied ? 'Copied' : 'Copy'}
-            </button>
-         </div>
-      ) : (
-         <button
-            type="button"
-            onClick={() => setIsShown(true)}
-            className="flex h-[38px] w-full items-center justify-center rounded-full bg-[#6b55f7] text-[15px] font-bold text-white"
-         >
-            Show my GrabMart code
-         </button>
-      );
-   }
-
-   return (
-      <div className="flex gap-2">
-         {claim.links.map((link, index) => (
-            <a
-               key={link}
-               href={link}
-               target="_blank"
-               rel="noreferrer"
-               className="flex h-[38px] flex-1 items-center justify-center rounded-full bg-[#6b55f7] text-[15px] font-bold text-white"
-            >
-               {claim.links.length > 1 ? `Open voucher ${index + 1}` : 'Open my voucher'}
-            </a>
-         ))}
-      </div>
-   );
-}
-
-/**
- * After a Moo-Menu claim: "cooking" while it's pending, then "Your Moo-meal is here!" with how-to steps,
- * the voucher and I got it / Didn't get it, then "Enjoy your Moo-meal!" (or a help line if it didn't arrive).
- */
-export function VoucherFollowUpCard({
-   claim,
-   onAnswer,
-   isAnswering = false
-}: {
-   claim: VoucherClaimSummary;
-   onAnswer: (gotIt: boolean) => void;
-   isAnswering?: boolean;
-}) {
-   const brandName = claim.brand === 'grabmart' ? 'GrabMart' : 'food';
-   const surface = 'mx-5 flex items-center gap-3 rounded-[20px] px-3.5 py-3.5 shadow-[var(--dv2-shadow)]';
-   const yellow = { backgroundImage: 'linear-gradient(90deg, #fff3a3 0%, #ffe27a 100%)' };
-
-   if (claim.status === 'pending') {
-      return (
-         <section className={clsx(surface, 'flex-wrap')} style={yellow} aria-label="Your voucher">
-            <DesignImage src={DASHBOARD_V2_ASSETS.mooMenuChef} className="h-14 w-14 shrink-0 object-contain" />
-            <div className="min-w-0 flex-1">
-               <p className="text-[18px] font-black italic leading-6 text-[#3c8248]">Your Moo-meal is cooking!</p>
-               <p className="text-[14px] font-medium leading-[18px] text-[#6f7d1d]">
-                  ₱{claim.amountPhp} {brandName} voucher · we&apos;ll email it to you soon
-               </p>
-            </div>
-            <VoucherMissingHelp claim={claim} folded />
-         </section>
-      );
-   }
-
-   if (claim.receivedAt) {
-      return (
-         <section className={surface} style={yellow} aria-label="Your voucher">
-            <DesignImage src={DASHBOARD_V2_ASSETS.mooEnjoy} className="h-16 w-16 shrink-0 object-contain" />
-            <div className="min-w-0 flex-1">
-               <p className="text-[18px] font-black italic leading-6 text-[#3c8248]">Enjoy your Moo-meal!</p>
-               <p className="text-[14px] font-medium leading-[18px] text-[#6f7d1d]">Repay on time to earn your next treat.</p>
-            </div>
-         </section>
-      );
-   }
-
-   if (claim.receiptIssueAt) {
-      return (
-         <section className={clsx(surface, 'flex-wrap')} style={yellow} aria-label="Your voucher">
-            <DesignImage src={DASHBOARD_V2_ASSETS.mooMenuChef} className="h-14 w-14 shrink-0 object-contain" />
-            <div className="min-w-0 flex-1">
-               <p className="text-[18px] font-black italic leading-6 text-[#3c8248]">Sorry! We&apos;re on it.</p>
-               <p className="text-[14px] font-medium leading-[18px] text-[#6f7d1d]">
-                  We&apos;ll resend your {brandName} voucher. Check spam too.
-               </p>
-            </div>
-            {claim.links.length ? (
-               <div className="w-full">
-                  <VoucherLinks claim={claim} />
-               </div>
-            ) : null}
-            <VoucherMissingHelp claim={claim} />
-         </section>
-      );
-   }
-
-   return (
-      <section className={clsx(surface, 'flex-col items-stretch')} style={yellow} aria-label="Your voucher">
-         <div className="flex items-center gap-3">
-            <DesignImage src={DASHBOARD_V2_ASSETS.mooEnjoy} className="h-14 w-14 shrink-0 object-contain" />
-            <div className="min-w-0 flex-1">
-               <p className="text-[18px] font-black italic leading-6 text-[#3c8248]">Your Moo-meal is here!</p>
-               <p className="text-[14px] font-medium leading-[18px] text-[#6f7d1d]">
-                  ₱{claim.amountPhp} {brandName} voucher · we emailed it too
-               </p>
-            </div>
-         </div>
-         <VoucherHowTo brand={claim.brand} giftaway={isGiftawayClaim(claim)} />
-         <VoucherLinks claim={claim} />
-         <p className="pt-1 text-center text-[14px] font-bold leading-[18px] text-[#6f7d1d]">Did it work?</p>
-         <div className="flex gap-2">
-            <button
-               type="button"
-               disabled={isAnswering}
-               onClick={() => onAnswer(true)}
-               className="flex h-[38px] flex-1 items-center justify-center rounded-full bg-[#4aa256] text-[15px] font-bold text-white disabled:opacity-60"
-            >
-               I got it ✅
-            </button>
-            <button
-               type="button"
-               disabled={isAnswering}
-               onClick={() => onAnswer(false)}
-               className="flex h-[38px] flex-1 items-center justify-center rounded-full bg-white/70 text-[15px] font-bold text-[#6f7d1d] disabled:opacity-60"
-            >
-               Didn&apos;t get it
-            </button>
-         </div>
-      </section>
-   );
-}
-
-/**
- * "Didn't get it? Message us": steps, the ready message, and one button that copies it and opens our
- * Messenger chat (web chat inside Facebook on iPhone, where Messenger can't open). `folded` = a small
- * link first, for a claim that is still being prepared.
- */
-export function VoucherMissingHelp({ claim, folded = false }: { claim: VoucherClaimSummary; folded?: boolean }) {
-   const [isOpen, setIsOpen] = useState(!folded);
-   const [copied, setCopied] = useState(false);
-   const message = voucherMissingMessage(claim);
-   const webChat = typeof window !== 'undefined' && metaIosHost() === 'facebook';
-   const desktop = typeof window !== 'undefined' && isDesktopBrowser();
-   const href = desktop ? MESSENGER_DESKTOP_CHAT_LINK : messengerSupportLink(EXTERNAL_LINKS.support.messengerVoucherHelp);
-
-   if (!isOpen) {
-      return (
-         <button
-            type="button"
-            onClick={() => setIsOpen(true)}
-            className="w-full pt-1 text-center text-[14px] font-bold leading-[18px] text-[#3c8248] underline underline-offset-2"
-         >
-            Not here after a day? Message us
-         </button>
-      );
-   }
-
-   return (
-      <div className="flex w-full flex-col gap-2 rounded-[10px] bg-white/70 px-3 py-2.5">
-         <p className="text-[15px] font-black leading-5 text-[#3c8248]">Didn&apos;t get it? Message us</p>
-         <ol className="flex flex-col gap-1.5">
-            {[
-               'Tap the button below. It copies your message.',
-               'Paste it in our Messenger chat and send.',
-               "We'll reply and send your voucher again."
-            ].map((step, index) => (
-               <li key={step} className="flex items-start gap-2 text-[14px] font-medium leading-[18px] text-[#594d65]">
-                  <span className="flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded-full bg-[#4aa256] text-[11px] font-bold text-white">
-                     {index + 1}
-                  </span>
-                  <span className="min-w-0 flex-1">{step}</span>
-               </li>
-            ))}
-         </ol>
-         <p
-            className="rounded-[8px] border border-dashed border-[#c9b98a] bg-white px-2.5 py-2 text-[13px] font-medium leading-[17px] text-[#3b2f4a]"
-            translate="no"
-         >
-            {message}
-         </p>
-         <a
-            href={href}
-            target={desktop ? '_blank' : undefined}
-            rel={desktop ? 'noopener noreferrer' : undefined}
-            onClick={(event) => {
-               void copyTextFromTap(message).then((result) => setCopied(result.ok));
-               if (webChat) {
-                  event.preventDefault();
-                  openSupportChat();
-               }
-            }}
-            className="flex h-[40px] w-full items-center justify-center rounded-full bg-gradient-to-br from-[#00b2ff] to-[#006aff] text-[15px] font-bold text-white"
-         >
-            {copied ? 'Copied! Opening Messenger…' : 'Copy & message us on Messenger'}
-         </a>
-      </div>
-   );
-}
-
-/** Sent as a Giftaway eGift (gft.ph link): one code that works at the counter, no brand to pick. */
-const isGiftawayClaim = (claim: VoucherClaimSummary) => claim.links.some((link) => /^https?:\/\/(www\.)?gft\.ph\//i.test(link));
-
-const GIFTAWAY_STEPS: Record<VoucherClaimSummary['brand'], string[]> = {
-   food: [
-      'Tap "Open my voucher" below. It was also sent to your phone or email.',
-      'Show the code to the cashier at any Jollibee, Chowking, Mang Inasal, Greenwich, Red Ribbon, Burger King, Yoshinoya or Panda Express.',
-      'Enjoy! Use it all in one order.'
-   ],
-   grabmart: [
-      'Tap "Open my voucher" below. It was also sent to your phone or email.',
-      'Save the voucher in your Grab app on your phone.',
-      'Use it on GrabMart, GrabFood or GrabCar, all in one order.'
-   ]
-};
-
-// One plain sentence per step so each translates as its own phrase.
-const VOUCHER_STEPS: Record<VoucherClaimSummary['brand'], string[]> = {
-   food: [
-      'Tap "Open my voucher" below.',
-      'Pick Jollibee, Chowking, Greenwich, Mang Inasal or Red Ribbon, then tap "Collect the voucher".',
-      'If it asks, enter your phone or email and the one-time code they send you.',
-      'Your code shows up. Tap "Send me a copy" to keep it.',
-      'Show the code at the counter. Enjoy!'
-   ],
-   grabmart: [
-      'Tap "Show my GrabMart code" below, then Copy.',
-      'Open the Grab app and go to Mart.',
-      'Use the code at checkout. Your email has the exact steps.'
-   ]
-};
-
-/** "How to use it": numbered steps for first-timers who've never redeemed a voucher link. */
-export function VoucherHowTo({ brand, giftaway = false }: { brand: VoucherClaimSummary['brand']; giftaway?: boolean }) {
-   return <StepsBox title="How to use it" steps={(giftaway ? GIFTAWAY_STEPS : VOUCHER_STEPS)[brand]} />;
 }
 
 function StepsBox({ title, steps }: { title: string; steps: string[] }) {

@@ -5,7 +5,7 @@
 // Off = nothing here is called: the cards, their order and the end are exactly as before.
 import { EVIDENCE_KEYS } from '@/lib/evidence/claims';
 import { BIZ_PHOTO_CARDS, BIZ_SLOT, bizAskFor, isBizPhotoCard } from '@/lib/intake/business';
-import { type CardId, type IntakeAnswers, type IntakeRead, type IntakeReads, isEvidenceCard } from '@/lib/intake/cards';
+import { type CardId, evidenceOnly, type IntakeAnswers, type IntakeRead, type IntakeReads, isEvidenceCard } from '@/lib/intake/cards';
 import { ASK_CARDS, withoutAsks } from '@/lib/intake/followups';
 import { HOWTO, type HowToStep, type ProviderId } from '@/lib/statement/howto';
 
@@ -29,7 +29,8 @@ export const withEvidenceRule = (reads: IntakeReads, on: boolean, business = fal
  */
 export const withoutEvidence = (answers: IntakeAnswers, reads: IntakeReads): { answers: IntakeAnswers; reads: IntakeReads } => {
    const a: Record<string, unknown> = { ...answers };
-   for (const k of Object.keys(a)) if (isEvidenceCard(k)) delete a[k];
+   // FULL LIST (rules.full_list): "How long in this job?" is a saved answer then, and stays (evidenceOnly).
+   for (const k of Object.keys(a)) if (evidenceOnly(k, reads)) delete a[k];
    const r: IntakeReads = { ...reads };
    delete r.gscore;
    // EVIDENCE business branch: the business photo reads stay with its cards.

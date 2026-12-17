@@ -1,0 +1,524 @@
+// The loan form's papers step (papers_rule, migration 20261215230000): the modal gate. Switch off (my_papers
+// {on:false}) = the form exactly as before, the request goes straight out; on with a paper missing = the step,
+// nothing sent, no skip; the check failing = the request goes out (the trigger + proof guard behind it).
+// Made-up people only.
+import { act, createElement as h } from 'react';
+
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type * as JourneyModule from '@/hooks/useVerificationJourney';
+
+import { clearSickAnswers, keepSickAnswers } from '@/lib/sickReason';
+import LoanRequestModal from '@/views/dashboard/components/LoanRequestModal';
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const HISTORY = {
+   id: 'papers_history',
+   label: 'One month of GCash or bank history',
+   hint: 'Screenshots or a PDF of the last 30 days, with the dates showing'
+};
+const PAYSLIPS = {
+   id: 'papers_payslips',
+   label: 'Payslips for the whole month',
+   hint: 'Paid twice a month? Send both payslips. A COE with your pay also works'
+};
+
+const supa = vi.hoisted(() => {
+   const state = { papers: null as unknown, papersError: false, slow: false, afterCash: null as unknown };
+   const rpcCalls: Array<{ fn: string; args: unknown }> = [];
+   const chain: unknown = new Proxy(function () {} as unknown as object, {
+      get(_t, p) {
+         if (p === 'then') return (res: (v: unknown) => unknown) => Promise.resolve({ data: null, error: null }).then(res);
+         return chain;
+      },
+      apply() {
+         return chain;
+      }
+   });
+   const rpc = (fn: string, args: unknown) => {
+      rpcCalls.push({ fn, args });
+      if (fn === 'my_papers') {
+         const answer = state.papersError ? { data: null, error: { message: 'boom' } } : { data: state.papers, error: null };
+         return state.slow ? new Promise((r) => setTimeout(() => r(answer), 300)) : Promise.resolve(answer);
+      }
+      // "I'm paid in cash": the server saves it, and my_papers then shows that row waiting for the team.
+      if (fn === 'say_paid_in_cash') {
+         if (state.afterCash) state.papers = state.afterCash;
+         return Promise.resolve({ data: { ok: true }, error: null });
+      }
+      return Promise.resolve({ data: null, error: null });
+   };
+   const client = new Proxy({} as Record<string, unknown>, {
+      get(_t, p) {
+         if (p === 'rpc') return rpc;
+         return chain;
+      }
+   });
+   return { state, client, rpcCalls };
+});
+vi.mock('@/views/dashboard/components/ContactsStep', () => ({
+   default: () => h('div', { 'data-testid': 'contacts-step-stub' }, 'How can we reach you')
+}));
+vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => supa.client }));
+vi.mock('posthog-js', () => ({ default: { capture: vi.fn(), identify: vi.fn() } }));
+vi.mock('react-redux', () => ({ useDispatch: () => vi.fn(), useSelector: () => null }));
+vi.mock('react-router-dom', () => ({
+   useNavigate: () => vi.fn(),
+   useLocation: () => ({ pathname: '/dashboard', search: '' }),
+   Link: () => null
+}));
+vi.mock('@/components/ToastSystem/hooks/useToast', () => ({ useToast: () => ({ showToast: vi.fn() }) }));
+vi.mock('@/components/verification/VerifyYourselfModal', () => ({ useVerifyYourself: () => ({ open: vi.fn(), modal: null }) }));
+vi.mock('@/lib/useUsdcRate', () => ({ useUsdcRate: () => 58 }));
+const ask = vi.hoisted(() => ({
+   value: { dashboard: false, loanRequest: false, required: false, reason: null } as Record<string, unknown>
+}));
+vi.mock('@/hooks/useIncomeAsk', () => ({ useIncomeAsk: () => ask.value }));
+// Past onboarding (the front step needs it); the real hook elsewhere, so the markup fixture stays comparable.
+const journey = vi.hoisted(() => ({ done: false }));
+vi.mock('@/hooks/useVerificationJourney', async (importOriginal) => {
+   const real = await importOriginal<typeof JourneyModule>();
+   return {
+      ...real,
+      useVerificationJourney: (...args: Parameters<typeof real.useVerificationJourney>) =>
+         journey.done
+            ? ({ onboarding: false, stage: 'done' } as unknown as ReturnType<typeof real.useVerificationJourney>)
+            : real.useVerificationJourney(...args)
+   };
+});
+
+let container: HTMLDivElement;
+let root: Root;
+const settle = async (ms = 60) => {
+   await act(async () => {
+      await new Promise((r) => setTimeout(r, ms));
+   });
+};
+
+beforeEach(() => {
+   container = document.createElement('div');
+   document.body.appendChild(container);
+   root = createRoot(container);
+   window.scrollTo = (() => undefined) as typeof window.scrollTo;
+   Element.prototype.scrollIntoView = () => undefined;
+   window.matchMedia = ((q: string) => ({
+      matches: /reduce/.test(q),
+      media: q,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {}
+   })) as unknown as typeof window.matchMedia;
+   supa.state.papers = { on: false };
+   supa.state.papersError = false;
+   supa.state.slow = false;
+   supa.state.afterCash = null;
+   supa.rpcCalls.length = 0;
+   ask.value = { dashboard: false, loanRequest: false, required: false, reason: null };
+   journey.done = false;
+});
+afterEach(async () => {
+   await act(async () => root.unmount());
+   container.remove();
+   vi.clearAllMocks();
+});
+
+const MODAL_USER = { id: 'u-test', username: 'tester', email: 'tester@example.test', market: 'PH', loanAccessStatus: 'approved' } as never;
+const LINKED_USER = { ...(MODAL_USER as object), hasMessengerLink: true, whatsappVerified: true, profession: 'Cashier' } as never;
+const modalProps = (extra: Record<string, unknown> = {}) => ({
+   clickOutsideRef: { current: null },
+   isOpen: true,
+   onClose: vi.fn(),
+   showVerify: false,
+   user: LINKED_USER,
+   loanAmount: '20',
+   setLoanAmount: vi.fn(),
+   totalRepaymentAmount: '22',
+   setTotalRepaymentAmount: vi.fn(),
+   reason: 'Rice and school fees for my two kids before the next payday',
+   setReason: vi.fn(),
+   days: '30',
+   today: '2026-11-30',
+   handleDays: vi.fn(),
+   handleSubmit: vi.fn(),
+   isSubmitting: false,
+   availableCreditLimit: 20,
+   startOnReferralStep: false,
+   requireBorrowerContextStep: false,
+   // Approved through the call flow already: no call to book at the send.
+   loanFlow: 'approval',
+   ...extra
+});
+
+const open = async (props: ReturnType<typeof modalProps>) => {
+   await act(async () =>
+      root.render(
+         h(
+            QueryClientProvider,
+            { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
+            h(LoanRequestModal, props as never)
+         )
+      )
+   );
+   await settle(120);
+};
+const submit = async () => {
+   const form = container.querySelector('form') as HTMLFormElement;
+   expect(form).not.toBeNull();
+   await act(async () => {
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+   });
+   for (let i = 0; i < 10; i++) await settle(40);
+};
+const papersCallsAtSend = () => supa.rpcCalls.filter((c) => c.fn === 'my_papers' && (c.args as { p_reason?: string }).p_reason !== '');
+const sendButton = () => container.querySelector('[data-testid=papers-send]') as HTMLButtonElement | null;
+
+describe('papers step: switched off', () => {
+   it('my_papers {on:false}: the request goes straight out, no step, no papers check at the send', async () => {
+      const props = modalProps();
+      await open(props);
+      await submit();
+      expect(container.querySelector('[data-testid=papers-step]')).toBeNull();
+      if (!props.handleSubmit.mock.calls.length) console.log('AT', container.textContent?.slice(0, 1500));
+      expect(props.handleSubmit).toHaveBeenCalledTimes(1);
+      expect(papersCallsAtSend()).toHaveLength(0);
+   });
+   it('my_papers {on:false}: the form markup is the one from before the step (statement-off fixture)', async () => {
+      const file = 'src/test/fixtures/statement-off/loan-form.html';
+      expect(existsSync(file)).toBe(true);
+      vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-11-30T03:00:00Z') });
+      await open(modalProps({ user: MODAL_USER, reason: '', loanFlow: 'open' }));
+      vi.useRealTimers();
+      expect(container.innerHTML).toBe(readFileSync(file, 'utf8'));
+   });
+   it('the check fails (error, or the function is not there yet): the request goes out; the backstop checks it', async () => {
+      supa.state.papersError = true;
+      const props = modalProps();
+      await open(props);
+      await submit();
+      expect(container.querySelector('[data-testid=papers-step]')).toBeNull();
+      expect(props.handleSubmit).toHaveBeenCalledTimes(1);
+   });
+});
+
+describe('the IncomeAskStep ("show your income", Not now)', () => {
+   it('switch off: as today, at the front of the form', async () => {
+      journey.done = true;
+      ask.value = { dashboard: false, loanRequest: true, required: false, reason: 'no_proof' };
+      await open(modalProps());
+      expect(container.querySelector('[data-testid=income-ask-step]')).not.toBeNull();
+      expect(container.textContent).toContain('Not now');
+   });
+   it('switch on: replaced by the papers step (no "Not now" for these people)', async () => {
+      journey.done = true;
+      ask.value = { dashboard: false, loanRequest: true, required: false, reason: 'no_proof' };
+      supa.state.papers = { on: true, park: true, papers: [{ ...PAYSLIPS, done: false, state: 'missing' }] };
+      const props = modalProps();
+      await open(props);
+      expect(container.querySelector('[data-testid=income-ask-step]')).toBeNull();
+      await submit();
+      expect(container.querySelector('[data-testid=income-ask-step]')).toBeNull();
+      expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
+      expect(container.textContent).not.toContain('Not now');
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
+});
+
+describe('papers step: a send before the open-time answer came', () => {
+   const mountNow = async (props: ReturnType<typeof modalProps>) => {
+      await act(async () =>
+         root.render(
+            h(
+               QueryClientProvider,
+               { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) },
+               h(LoanRequestModal, props as never)
+            )
+         )
+      );
+      await settle(20);
+   };
+   it('switch off, answer still on its way (auto-submit, fast tap): waits for it, then goes out once', async () => {
+      supa.state.slow = true;
+      const props = modalProps();
+      await mountNow(props);
+      await submit();
+      for (let i = 0; i < 15 && !props.handleSubmit.mock.calls.length; i++) await settle(60);
+      expect(container.querySelector('[data-testid=papers-step]')).toBeNull();
+      expect(props.handleSubmit).toHaveBeenCalledTimes(1);
+   });
+   it('switch on, answer still on its way: the step, nothing sent', async () => {
+      supa.state.slow = true;
+      supa.state.papers = { on: true, park: true, papers: [{ ...PAYSLIPS, done: false, state: 'missing' }] };
+      const props = modalProps();
+      await mountNow(props);
+      await submit();
+      for (let i = 0; i < 15 && !container.querySelector('[data-testid=papers-step]'); i++) await settle(60);
+      expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
+});
+
+describe('papers step: back after a reload (draft resume)', () => {
+   const resume = {
+      flow: {
+         showReferralStep: false,
+         showBorrowerContextStep: false,
+         bioPage: 1,
+         showContactsStep: false,
+         showVideoCallStep: false,
+         contactsStepDone: false,
+         videoCallStepDone: false,
+         borrowerContextPromptSeen: false,
+         showPapersStep: true
+      },
+      referral: null,
+      borrowerContext: { incomeSetup: '', paydayWindow: '', cashGaps: [] },
+      profileName: ''
+   };
+   it('the step is there again with what the server has now; nothing is sent by itself', async () => {
+      supa.state.papers = {
+         on: true,
+         park: true,
+         papers: [
+            { ...HISTORY, done: true, state: 'done' },
+            { ...PAYSLIPS, done: false, state: 'reading' }
+         ]
+      };
+      const props = modalProps({ resume });
+      await open(props);
+      expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
+      expect(container.querySelector('[data-testid=paper-papers_payslips]')?.getAttribute('data-state')).toBe('reading');
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
+   it('everything done meanwhile: the filled-in form, not sent until they tap', async () => {
+      supa.state.papers = { on: true, park: true, papers: [{ ...HISTORY, done: true, state: 'done' }] };
+      const props = modalProps({ resume });
+      await open(props);
+      expect(container.querySelector('[data-testid=papers-step]')).toBeNull();
+      expect(container.querySelector('form')).not.toBeNull();
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
+});
+
+describe('papers step: switched on', () => {
+   it('a paper missing: the step shows, nothing is sent, no skip, "Send request" off', async () => {
+      supa.state.papers = {
+         on: true,
+         park: true,
+         papers: [
+            { ...HISTORY, done: false, state: 'missing' },
+            { ...PAYSLIPS, done: false, state: 'missing' }
+         ]
+      };
+      const props = modalProps();
+      await open(props);
+      await submit();
+      expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
+      expect(container.textContent).toContain('Before you send');
+      expect(container.textContent).toContain('Send these and your request can go out.');
+      expect(container.textContent).not.toContain('Not now');
+      expect(container.querySelector('[data-testid=income-ask-step]')).toBeNull();
+      expect(sendButton()?.disabled).toBe(true);
+      await act(async () => sendButton()?.click());
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+      expect(container.querySelectorAll('[data-testid=papers-step] [data-testid^=paper-input-]')).toHaveLength(2);
+      expect(container.textContent).toContain('I can’t get this');
+   });
+   it('real case: a returning borrower, 91-day wallet history on file, no pay paper, $60, says "Okay", no file: not sendable', async () => {
+      supa.state.papers = {
+         on: true,
+         park: true,
+         papers: [
+            { ...HISTORY, done: true, state: 'done' },
+            { ...PAYSLIPS, done: false, state: 'missing' }
+         ]
+      };
+      const props = modalProps({
+         loanAmount: '60',
+         totalRepaymentAmount: '66',
+         reason: 'Okay. Food and fare for the family until my next payday',
+         availableCreditLimit: 60,
+         user: { ...(LINKED_USER as object), instagram: 'none', tiktok: 'none', socialAsked: true } as never
+      });
+      await open(props);
+      for (let round = 0; round < 3 && !container.querySelector('[data-testid=papers-step]'); round++) {
+         // $60 may ask its own steps first (e.g. more ways to reach them): whatever comes, nothing goes out.
+         expect(props.handleSubmit).not.toHaveBeenCalled();
+         const next = Array.from(container.querySelectorAll('button')).find((b) => /I don.t use these/.test(b.textContent ?? ''));
+         if (container.querySelector('form')) await submit();
+         else if (next) {
+            await act(async () => next.click());
+            await settle(120);
+         }
+      }
+      const step = container.querySelector('[data-testid=papers-step]');
+      expect(step).not.toBeNull();
+      expect(container.querySelector('[data-testid=paper-papers_history]')?.getAttribute('data-state')).toBe('done');
+      expect(container.querySelector('[data-testid=paper-papers_payslips]')?.getAttribute('data-state')).toBe('missing');
+      expect(sendButton()?.disabled).toBe(true);
+      await act(async () => sendButton()?.click());
+      // Nothing to type on this step: no text box counts, only files.
+      expect(step?.querySelectorAll('textarea, input[type=text]')).toHaveLength(0);
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
+   it('every paper done: straight out (the step is not shown)', async () => {
+      supa.state.papers = {
+         on: true,
+         park: true,
+         papers: [
+            { ...HISTORY, done: true, state: 'done' },
+            { ...PAYSLIPS, done: true, state: 'done' }
+         ]
+      };
+      const props = modalProps();
+      await open(props);
+      await submit();
+      expect(container.querySelector('[data-testid=papers-step]')).toBeNull();
+      expect(props.handleSubmit).toHaveBeenCalledTimes(1);
+   });
+   it('sent, our read failed or took over 3 minutes, proof guard on: "Send request" goes; the request will be parked', async () => {
+      supa.state.papers = {
+         on: true,
+         park: true,
+         papers: [
+            { ...HISTORY, done: true, state: 'done' },
+            { ...PAYSLIPS, done: false, state: 'waiting_team' }
+         ]
+      };
+      const props = modalProps();
+      await open(props);
+      await submit();
+      expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
+      expect(container.textContent).toContain('Sent. Our team will check it.');
+      expect(sendButton()?.disabled).toBe(false);
+      await act(async () => sendButton()?.click());
+      for (let i = 0; i < 10; i++) await settle(40);
+      expect(props.handleSubmit).toHaveBeenCalledTimes(1);
+   });
+   it('the same with the proof guard off: it would reach the board unchecked, so it waits', async () => {
+      supa.state.papers = { on: true, park: false, papers: [{ ...PAYSLIPS, done: false, state: 'waiting_team' }] };
+      const props = modalProps();
+      await open(props);
+      await submit();
+      expect(sendButton()?.disabled).toBe(true);
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+      // not for ever: they can send it again
+      expect(container.querySelector('[data-testid=paper-papers_payslips]')?.textContent).toContain('Send a new one');
+   });
+   it('a send being read: "Reading…", off; a read that needs a fix says the one thing', async () => {
+      supa.state.papers = {
+         on: true,
+         park: true,
+         papers: [
+            { ...HISTORY, done: false, state: 'not_enough', code: 'short_history', days: 12 },
+            { ...PAYSLIPS, done: false, state: 'reading' }
+         ]
+      };
+      const props = modalProps();
+      await open(props);
+      await submit();
+      expect(container.textContent).toContain('This shows 12 days. Send the last 30 days.');
+      expect(container.textContent).toContain('Reading…');
+      expect(sendButton()?.disabled).toBe(true);
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
+   it('the reason goes with the check (a bill reason adds the bill)', async () => {
+      supa.state.papers = { on: true, park: true, papers: [{ ...HISTORY, done: true, state: 'done' }] };
+      const reason = 'Our Meralco bill this month, due before my payday';
+      await open(modalProps({ reason }));
+      await submit();
+      expect(papersCallsAtSend().map((c) => (c.args as { p_reason: string }).p_reason)).toContain(reason);
+   });
+   it('"Emergency" + "A bill that can\u2019t wait": the check hears it is for a bill', async () => {
+      supa.state.papers = { on: true, park: true, papers: [{ ...HISTORY, done: true, state: 'done' }] };
+      const reason = 'Emergency at home this month, due before my payday';
+      keepSickAnswers('u-test', reason, { what_happened: 'bill', who: null, severity: null, more_costs: null, payer: null });
+      try {
+         await open(modalProps({ reason }));
+         await submit();
+         expect(papersCallsAtSend().map((c) => (c.args as { p_reason: string }).p_reason)).toContain(`${reason} / a bill that can't wait`);
+      } finally {
+         clearSickAnswers();
+      }
+   });
+});
+
+describe('papers step: paid in cash (20261215250000)', () => {
+   const PAY_LANDS = {
+      id: 'papers_pay_lands',
+      label: 'Where your pay arrives',
+      hint: 'The history of the account your pay goes into, showing your last payday'
+   };
+   it('"I\u2019m paid in cash" only on the pay row; the tap saves it and that row waits for the team; nothing else is loosened', async () => {
+      supa.state.papers = {
+         on: true,
+         park: true,
+         papers: [
+            { ...HISTORY, done: true, state: 'done' },
+            { ...PAYSLIPS, done: false, state: 'missing' },
+            { ...PAY_LANDS, done: false, state: 'missing', cash: 'offer' }
+         ]
+      };
+      supa.state.afterCash = {
+         on: true,
+         park: true,
+         papers: [
+            { ...HISTORY, done: true, state: 'done' },
+            { ...PAYSLIPS, done: false, state: 'missing' },
+            { ...PAY_LANDS, done: false, state: 'waiting_team', cash: 'said' }
+         ]
+      };
+      const props = modalProps();
+      await open(props);
+      await submit();
+      const links = container.querySelectorAll('[data-testid=paper-paid-cash]');
+      expect(links.length).toBe(1);
+      expect(container.querySelector('[data-testid=paper-papers_pay_lands] [data-testid=paper-paid-cash]')?.textContent).toBe(
+         'I’m paid in cash'
+      );
+      await act(async () => (links[0] as HTMLButtonElement).click());
+      for (let i = 0; i < 6; i++) await settle(40);
+      expect(supa.rpcCalls.filter((c) => c.fn === 'say_paid_in_cash')).toHaveLength(1);
+      const row = container.querySelector('[data-testid=paper-papers_pay_lands]');
+      expect(row?.getAttribute('data-state')).toBe('waiting_team');
+      expect(row?.textContent).toContain('Sent. Our team will check it.');
+      expect(container.querySelector('[data-testid=paper-paid-cash]')).toBeNull();
+      // The payslips are still missing: nothing else is loosened.
+      expect(sendButton()?.disabled).toBe(true);
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
+   it('an older database (no "cash" on the row): the paper is asked, the link is not shown', async () => {
+      supa.state.papers = { on: true, park: true, papers: [{ ...PAY_LANDS, done: false, state: 'missing' }] };
+      await open(modalProps());
+      await submit();
+      expect(container.querySelector('[data-testid=paper-papers_pay_lands]')?.textContent).toContain('Add photo or PDF');
+      expect(container.querySelector('[data-testid=paper-paid-cash]')).toBeNull();
+   });
+   it('paid in cash with the proof guard off: the request can go out', async () => {
+      supa.state.papers = { on: true, park: false, papers: [{ ...PAY_LANDS, done: false, state: 'waiting_team', cash: 'said' }] };
+      const props = modalProps();
+      await open(props);
+      await submit();
+      expect(container.textContent).toContain('Sent. Our team will check it.');
+      expect(container.querySelector('[data-testid=paper-papers_pay_lands] input[type=file]')).toBeNull();
+      expect(sendButton()?.disabled).toBe(false);
+   });
+   it('no link while that row is being read, waiting, or done', async () => {
+      supa.state.papers = {
+         on: true,
+         park: true,
+         papers: [
+            { ...HISTORY, done: false, state: 'missing' },
+            { ...PAY_LANDS, done: false, state: 'reading' }
+         ]
+      };
+      await open(modalProps());
+      await submit();
+      expect(container.querySelector('[data-testid=papers-step]')).not.toBeNull();
+      expect(container.querySelector('[data-testid=paper-paid-cash]')).toBeNull();
+   });
+});

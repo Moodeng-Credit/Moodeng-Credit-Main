@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 
+import { FileText } from 'lucide-react';
 import { type AdminCallFace, getAdminCallFaces } from '@/app/admin/adminSupabase';
 
 // The borrower's face for the host: sign-in profile picture, the pre-screening intro video and the
@@ -53,7 +54,7 @@ export function FaceThumb({ face, name, size = 'sm' }: { face?: AdminCallFace | 
       return <img src={face.avatar} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setAvatarBroken(true)} className={`${box} object-cover`} />;
    }
    return (
-      <span aria-hidden="true" className={`${box} grid place-items-center font-black text-[color:var(--ct-ink,#fff)]`}>
+      <span aria-hidden="true" className={`${box} grid place-items-center font-bold text-[color:var(--ct-ink,#fff)]`}>
          {(name.trim().charAt(0) || '?').toUpperCase()}
       </span>
    );
@@ -67,7 +68,7 @@ export function FaceStrip({ face, light = false }: { face?: AdminCallFace | null
    const proof = face.proof ?? [];
    if (!avatar && !face.clip && !face.photos.length && !proof.length) return null;
    const tile = `h-28 w-24 rounded-xl border object-cover ${light ? 'border-[#e3e3e3] bg-[#f5f5f5]' : 'border-[color:var(--ct-line,#2a1453)] bg-black/30'}`;
-   const caption = `mt-1 text-center text-[11px] font-black uppercase ${light ? 'text-[#6b6b6b]' : 'text-[color:var(--ct-dim,#a89bb8)]'}`;
+   const caption = `mt-1 text-center text-xs font-semibold ${light ? 'text-[#6b6b6b]' : 'text-[color:var(--ct-dim,#a89bb8)]'}`;
    return (
       <div className="flex flex-wrap gap-3">
          {avatar ? (
@@ -94,7 +95,9 @@ export function FaceStrip({ face, light = false }: { face?: AdminCallFace | null
                {file.image ? (
                   <img src={file.url} alt={file.label} loading="lazy" className={tile} />
                ) : (
-                  <span className={`${tile} grid place-items-center text-3xl`}>📄</span>
+                  <span className={`${tile} grid place-items-center text-[#8f82a6]`}>
+                     <FileText aria-hidden="true" className="size-7" />
+                  </span>
                )}
                <p className={`${caption} max-w-24 truncate`}>{file.label}</p>
             </a>

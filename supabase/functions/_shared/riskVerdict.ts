@@ -14,7 +14,17 @@
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
-import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, loadIncomeDefinitions, withTeamScoringIncomeDefinitions } from './incomeDefinitions.ts';
+import {
+   INCOME_DEFINITIONS_KEY,
+   incomeDefinitionsFromRows,
+   loadIncomeDefinitions,
+   withTeamScoringIncomeDefinitions
+} from './incomeDefinitions.ts';
+import { countedRiskFacts } from './linkedRead.ts';
+import { withSender } from './notAddingUpLoad.ts';
+import { payLandedOf, saysNotLanded } from './payLanded.ts';
+import { deepWithoutPasswords } from './pdfPasswordShape.ts';
+import { bettingNotes, bettingView } from './photoGambling.ts';
 import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -116,7 +126,8 @@ const STRONG_SHARED = /WhatsApp|Facebook|cash-out|payout|wallet|ID check/i;
 
 /**
  * One statement (risk_check_input 'statements', from public.borrower_statements) as a check-8 line:
- * "GCash statement (Dec 6): ₱18,240 in over 30 days · betting ₱0 · other lenders ₱0". Pure.
+ * "GCash statement (Dec 6): ₱18,240 in over 30 days · betting ₱0 · other lenders ₱0". Photos that were not read line by
+ * line for betting say so in place of the ₱0 (photoGambling.ts). Pure.
  */
 export const statementProofLine = (s: Facts): string => {
    const head = `${statementApp(s.source_app)} statement${shortDate(s.at) ? ` (${shortDate(s.at)})` : ''}`;
@@ -127,9 +138,11 @@ export const statementProofLine = (s: Facts): string => {
    if (s.status === 'open') return `${head}: not finished`;
    const days = Math.min(30, Math.max(0, Number(s.days_covered) || 0));
    const bet = Number(s.bet_total_php) || 0;
+   const notes = bettingNotes(bettingView(s));
    const parts = [
       `${peso(s.income_in_php)} in over ${days} day${days === 1 ? '' : 's'}`,
-      `betting ${peso(bet)}${bet > 0 && Number(s.bet_days) > 0 ? ` on ${plural(Number(s.bet_days), 'day')}` : ''}`,
+      notes.instead ?? `betting ${peso(bet)}${bet > 0 && Number(s.bet_days) > 0 ? ` on ${plural(Number(s.bet_days), 'day')}` : ''}`,
+      ...notes.more,
       `other lenders ${peso(s.lender_out_php)}`
    ];
    if (s.status === 'partial') parts.push('partial');
@@ -139,7 +152,7 @@ export const statementProofLine = (s: Facts): string => {
 };
 
 /**
- * ok = a complete statement with money in, no other name, no betting, no other lenders. Anything else = watch
+ * ok = a complete statement with money in, no other name, no betting (photos checked), no other lenders. Anything else = watch
  * (statementWorries: partial, betting, other lenders, other name, could not open, nothing in, not finished, no
  * statement). Pure.
  */
@@ -246,7 +259,7 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
             (l) =>
                `${who(l.username)} — ${strs(l.via).join(', ')}, ${Number(l.on_time) || 0} on time of ${Number(l.funded) || 0}${l.overdue ? ', OVERDUE' : ''}`
          );
-      if (onHold) lines.unshift('on hold until that borrower has 2 on-time loans');
+      if (onHold) lines.unshift(fresh.length ? 'on hold until that borrower has 2 on-time loans' : 'on hold: one borrower per home');
       out.push({ key: 'linked_new', title: 'Same home as a new borrower', status: fresh.length || onHold ? 'watch' : 'ok', lines });
    }
 
@@ -307,22 +320,37 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
          const approved = docs.filter((d) => d.team_decision === 'approved').length;
          const latest = docs[0];
          const chances = docs.map((d) => Number(d.repay_chance)).filter((n) => Number.isFinite(n) && n > 0);
-         const monthly = docs.map((d) => Number(d.monthly_php)).filter((n) => Number.isFinite(n) && n > 0);
+         // A payslip's figure is pay; a history's is all the money that came in, unless the reader found the pay in it.
+         const top = (paper: boolean) =>
+            Math.max(0, ...docs.filter((d) => (d.type === 'payslip') === paper).map((d) => Number(d.monthly_php)).filter(Number.isFinite));
+         const perMonth = (n: number) => `~₱${Math.round(n).toLocaleString('en-US')}/month`;
+         const shown = [
+            top(true) > 0 ? `payslip shows ${perMonth(top(true))}` : null,
+            top(false) > 0 ? `${perMonth(top(false))} coming in (can be more than pay)` : null
+         ].filter(Boolean);
          lines.push(
             `${plural(docs.length, 'send')}: latest ${latest.type ?? 'doc'} ${latest.verdict ?? ''} score ${latest.score ?? '?'}` +
                (approved ? `, ${approved} team-approved` : '') +
                (declined ? `, ${declined} declined` : '') +
                (chances.length ? `, AI repay chance ~${Math.round(chances.reduce((a, b) => a + b, 0) / chances.length)}%` : '') +
-               (monthly.length ? `, shows ~₱${Math.round(Math.max(...monthly)).toLocaleString('en-US')}/month` : '')
+               shown.map((x) => `, ${x}`).join('')
          );
          if (fake.length) {
             status = 'stop';
             lines.push(`fake / someone else’s signs: ${fake.join(', ').replace(/_/g, ' ')}`);
          }
+         // Each paper was graded on its own; the look for the pay was over all of them together, so its answer is the one said.
+         const landed = payLandedOf(f.pay_landing);
+         const missed = landed != null && story.includes('salary_not_landed');
          if (story.length) {
             if (status === 'ok') status = 'watch';
-            lines.push(`doesn’t fit: ${story.join(', ').replace(/_/g, ' ')}`);
+            const said = story.filter((x) => !(missed && x === 'salary_not_landed'));
+            if (said.length) lines.push(`doesn’t fit: ${said.join(', ').replace(/_/g, ' ')}`);
          }
+         if (landed)
+            lines.push(
+               `pay seen landing: the payslip’s ${landed.text}${missed ? ' (one paper on its own did not show it)' : ''}. ${landed.sender}`
+            );
          if (declined && status === 'ok') status = 'watch';
          if (latest.risk === 'red' && status === 'ok') status = 'watch';
       }
@@ -426,7 +454,9 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
             status: r.verdict === 'hold' ? 'watch' : 'ok',
             lines: [
                `${r.verdict ?? '?'}${r.repay_chance ? `, repay chance ${r.repay_chance}%` : ''} (${r.at})`,
-               ...strs(r.flags).slice(0, 2)
+               ...strs(r.flags)
+                  .filter((x) => !(payLandedOf(f.pay_landing) && saysNotLanded(x)))
+                  .slice(0, 2)
             ]
          });
    }
@@ -458,7 +488,8 @@ Your job: read it all and tell the team, in plain short English, whether this bo
 
 Mule signs (serious): the same WhatsApp, Facebook, cash-out address, wallet or ID as another account; cash-out going to the same place as another borrower; a linked account that was rejected or is overdue. Same home internet alone is weak (families, neighbours). Same phone/browser fingerprint alone is weak (same-model iPhones match). A cash-out address shared with many borrowers is usually an exchange's deposit address (PDAX, Coins.ph): weak on its own, which is why it is marked watch. A shared IP subnet or an IP shared with a lender is weak too. Checks marked watch are things to ask about, not proof.
 Income signs: fake or edited documents, someone else's document, a name or story that does not fit, salary that never lands, gambling, other loan apps.
-A 30-day bank or e-wallet statement the borrower uploaded (facts.statements) is proof that money lands in their account: income_in_php is ALL money in over days_covered (not only pay); betting (bet_total_php) or payments to other lenders (lender_out_php) in it are worries.
+A line "pay seen landing" in the checklist is our own code's match of the payslip with a money history, made over all their papers: the amount did come in on that day, so never say the salary is not seen landing, whatever an older note on one paper says. The same line says what is known of the sender: "Who sent it is not checked", or "It came in under their own name" (they moved it in from another account, so the team asks which one: a question, not proof of anything wrong). Never say the employer paid it.
+A 30-day bank or e-wallet statement the borrower uploaded (facts.statements) is proof that money lands in their account: income_in_php is ALL money in over days_covered (not only pay); betting (bet_total_php) or payments to other lenders (lender_out_php) in it are worries. gambling_unchecked above 0 means that many of its photos could not be checked for gambling: then no betting found is not known to be clean, so never call it clean.
 
 verdict: "go" (nothing serious), "careful" (something to check on the call or before funding), "stop" (looks like a mule, a second account, fake proof, or a loan past due).
 summary: at most 35 words for the team. worries: up to 3 short specific worries (or none). ask_on_call: up to 3 short questions the caller should ask to clear the worries (or none).
@@ -501,13 +532,15 @@ export const aiInput = (checks: RiskCheck[], f: Facts, names: string[] = []) => 
       const t = s.replace(/@[\w.-]+/g, '@other').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, '<id>');
       return nameRe ? t.replace(nameRe, 'the borrower') : t;
    };
+   // Passwords first: a name taken out of "REYES4821" would leave its digits.
+   const safe = deepWithoutPasswords({ f, checks: checks.map((c) => ({ check: c.title, status: c.status, found: c.lines })) });
    const facts = JSON.parse(
-      JSON.stringify(f, (k, v) =>
+      JSON.stringify(safe.f, (k, v) =>
          ['username', 'user_id', 'name', 'other', 'booked_for'].includes(k) ? undefined : typeof v === 'string' ? scrub(v) : v
       )
    );
    return {
-      checklist: checks.map((c) => ({ check: c.title, status: c.status, found: c.lines.map(scrub) })),
+      checklist: safe.checks.map((c) => ({ ...c, found: c.found.map(scrub) })),
       facts
    };
 };
@@ -580,6 +613,23 @@ const nameWords = async (svc: Svc, userId: string): Promise<string[]> => {
    ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
 };
 
+/**
+ * The facts without links that say nothing about this person: a different person in their home turned down for sending
+ * no papers (linkedRead.ts countedRiskFacts).
+ */
+export const countedFacts = async (svc: Svc, userId: string, facts: Facts): Promise<Facts> =>
+   arr(facts.linked_bad).length ? await countedRiskFacts(svc, userId, facts) : facts;
+
+/**
+ * The payslip's own pay, looked for in all their histories (payLanding.ts), and whether it came in under their own name.
+ * Not loaded: the check goes on without it.
+ */
+export const withPayLanding = async (svc: Svc, userId: string, facts: Facts): Promise<Facts> => {
+   const { data, error } = await svc.from('pay_landings').select('status, payslip_net, landed_on, landed_in').eq('user_id', userId).maybeSingle();
+   if (!error && data) facts.pay_landing = await withSender(svc, userId, data);
+   return facts;
+};
+
 export const runRiskVerdict = async (
    svc: Svc,
    userId: string,
@@ -589,10 +639,11 @@ export const runRiskVerdict = async (
    const settings = opts.mode ? { mode: opts.mode, definitions: await loadIncomeDefinitions(svc) } : await riskSettings(svc);
    const mode = settings.mode;
    if (mode === 'off') return null;
-   const { data: facts, error } = await svc.rpc('risk_check_input_for', { p_user: userId });
+   const { data: raw, error } = await svc.rpc('risk_check_input_for', { p_user: userId });
    if (error) throw new Error(`risk_check_input_for: ${error.message}`);
+   const facts = raw ? await countedFacts(svc, userId, raw as Facts) : raw;
    if (!facts || (facts as Facts).account?.is_test) return null;
-   const checks = riskChecks(facts as Facts);
+   const checks = riskChecks(await withPayLanding(svc, userId, facts as Facts));
    const rule = ruleVerdict(checks);
    let ai: RiskAi | null = null;
    let aiError: string | undefined;

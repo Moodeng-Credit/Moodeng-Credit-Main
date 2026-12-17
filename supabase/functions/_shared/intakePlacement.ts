@@ -145,14 +145,18 @@ export async function intakeEndView(
 export async function placeIntake(
    svc: SupabaseClient,
    row: IntakeRow,
-   gradeRead: IncomeProofRead | null | undefined
+   gradeRead: IncomeProofRead | null | undefined,
+   /** Only these profile fields are written (not given = all the answers fill). */
+   only?: readonly string[]
 ): Promise<IntakeResult | null> {
    if (!row.intake_flow) return null;
    try {
       // Sent with nothing saved (should not happen): evaluates as unfinished, so a person decides.
       const answers = row.intake ?? {};
       const result = evaluateIntake(answers, serverReads(answers, row.intake_reads, gradeRead));
-      const { data, error } = await svc.rpc('intake_place', { p_id: row.id, p_result: result, p_profile: intakeProfile(answers, result) });
+      const all = intakeProfile(answers, result);
+      const profile = only ? Object.fromEntries(Object.entries(all).filter(([k]) => only.includes(k))) : all;
+      const { data, error } = await svc.rpc('intake_place', { p_id: row.id, p_result: result, p_profile: profile });
       if (error) console.error('intake placement failed', error.message);
       const skipped = (data as { skipped?: string[] } | null)?.skipped;
       if (skipped?.length) console.warn('intake placement skipped', skipped.join(', '));
@@ -253,6 +257,16 @@ export const intakeWalletLines = (w: ReturnType<typeof intakeWallet>): string[] 
    ...(w.check ? [w.check.line] : [])
 ];
 
+/**
+ * "Left over" for the team. With the sign-up full list (leftOverSum present) the line names the sum, so the team sees
+ * what came off what: "net pay ₱18,000 − rent ₱4,000 − bills ₱2,500 − debts ₱1,000 = ₱10,500". Without it, as before.
+ */
+const leftOverLine = (r: IntakeResult): string => {
+   const s = r.leftOverSum;
+   if (!s) return `🧮 Left over after rent, bills, debts: ${peso(r.leftOverPhp as number)}`;
+   return `🧮 Left over: ${s.net ? 'net pay' : 'income'} ${peso(s.payPhp)} − rent ${peso(s.rentPhp)} − bills ${peso(s.billsPhp)} − debts ${peso(s.debtsPhp)} = ${peso(r.leftOverPhp as number)}`;
+};
+
 /** The team card's compact block (tier, left over, holds / flags, the first call lines). Pure. */
 export const intakeCardLines = (r: IntakeResult | null, cleanPhp: number | null = null): string[] => {
    if (!r) return [];
@@ -267,7 +281,7 @@ export const intakeCardLines = (r: IntakeResult | null, cleanPhp: number | null 
       `💰 Income questions: said ${said} · proof ${shown} · counts as ${tier} → ${r.group ? TIER_NAME[r.group] : '—'}${r.start ? ` (first loan $${r.start})` : ''}`,
       ...(r.tier1 ? [tier1Line(r, null) as string] : []),
       ...(r.mismatch ? [mismatchLine(r.mismatch)] : []),
-      ...(r.leftOverPhp != null ? [`🧮 Left over after rent, bills, debts: ${peso(r.leftOverPhp)}`] : []),
+      ...(r.leftOverPhp != null ? [leftOverLine(r)] : []),
       r.holds.length
          ? `⏸ A person decides: ${r.holds.map((h) => HOLD_LABEL[h as HoldCode] ?? h).join('; ')}`
          : '✅ No holds from the income questions',

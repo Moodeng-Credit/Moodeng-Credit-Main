@@ -1,6 +1,7 @@
 -- Behaviour tests for 20261214140000_raise_three_proofs, on ONE throwaway database:
 --   1. supabase/tests/raise_needs_proof.test.sql (its stand-ins)   2. 20261214130000_raise_needs_proof.sql
---   3. this file (its extra stand-ins, the \else block)            4. 20261214140000, 20261214160000, 20261214170000 (twice)
+--   3. this file (its extra stand-ins, the \else block)            4. 20261214140000, 20261214160000, 20261214170000,
+--                                                                     20261214200000 (twice)
 --   5. this file with -v run_tests=1.  Expected last line "N/N passed". Everyone here is made up.
 
 \if :{?run_tests}
@@ -95,6 +96,14 @@ select pg_temp.check('3 freelance: an earnings screen', pg_temp.parts(3) ->> 'in
 update public.pre_screenings set created_at = now() - interval '91 days' where user_id = pg_temp.u(3);
 select pg_temp.check('3 sign-up reads older than 90 days: gone', not (pg_temp.parts(3) ->> 'income')::boolean and not (pg_temp.parts(3) ->> 'history')::boolean);
 
+-- 8: payslips from the older pre-screening (pre_screenings.payslip_month, 20261214200000)
+insert into public.pre_screenings (id, user_id, payslip_month) values (gen_random_uuid(), pg_temp.u(8), '{"status": "full", "agreed": false, "gross": 45000, "net": 45000, "months": 1}');
+select pg_temp.check('8 an older payslip month that did not agree: no income', not (pg_temp.parts(8) ->> 'income')::boolean);
+update public.pre_screenings set payslip_month = '{"status": "full", "agreed": true, "gross": 45000, "net": 45000, "months": 1}' where user_id = pg_temp.u(8);
+select pg_temp.check('8 an older payslip month that agreed: income only, still send', (pg_temp.parts(8) ->> 'income')::boolean and not (pg_temp.parts(8) ->> 'history')::boolean and not (pg_temp.parts(8) ->> 'bill')::boolean and pg_temp.state(8) = 'send', pg_temp.parts(8)::text);
+update public.pre_screenings set created_at = now() - interval '91 days' where user_id = pg_temp.u(8);
+select pg_temp.check('8 an older payslip month past 90 days: gone', not (pg_temp.parts(8) ->> 'income')::boolean);
+
 -- 4: Indonesia stays exempt; 5: the switches
 select pg_temp.check('4 Indonesia: ok with nothing', pg_temp.state(4) = 'ok');
 select pg_temp.doc(5, 'payslip');
@@ -126,7 +135,7 @@ alter table public.users add column income_type text;
 update public.users set income_type = 'freelance' where id = '00000000-0000-0000-0000-000000000003';
 create table public.pre_screenings (
   id uuid primary key, user_id uuid, created_at timestamptz not null default now(),
-  intake jsonb, draft_intake jsonb not null default '{}'::jsonb, intake_reads jsonb);
+  intake jsonb, draft_intake jsonb not null default '{}'::jsonb, intake_reads jsonb, payslip_month jsonb);
 revoke all on public.pre_screenings from anon, authenticated;
 create table public.borrower_evidence (
   id bigint generated always as identity primary key, user_id uuid not null, key text not null, value jsonb not null, source text,
@@ -138,10 +147,12 @@ create table public.evidence_card_attempts (
 revoke all on public.evidence_card_attempts from anon, authenticated;
 create function app_private.evidence_intake_read(p_intake jsonb, p_reads jsonb, p_card text) returns jsonb language sql immutable as $$
   select case when jsonb_typeof(p_reads -> p_card) = 'object' then p_reads -> p_card end $$;
+create function app_private.payslip_month_php(p_month jsonb) returns numeric language sql immutable as $$
+  select case when p_month ->> 'agreed' = 'true' and (p_month ->> 'gross')::numeric > 0 then (p_month ->> 'gross')::numeric end $$;
 create function app_private.evidence_try_date(p text) returns date language plpgsql immutable as $$
 begin return p::date; exception when others then return null; end $$;
 create function app_private.evidence_read_days(p_read jsonb) returns numeric language sql immutable as $$
-  select greatest(coalesce((p_read -> 'history' ->> 'span_days')::numeric, 0), coalesce((p_read ->> 'period_days')::numeric, 0)) $$;
+  select coalesce((p_read ->> 'shown_days')::numeric, greatest(coalesce((p_read -> 'history' ->> 'span_days')::numeric, 0), coalesce((p_read ->> 'period_days')::numeric, 0))) $$;
 create function app_private.evidence_switch_on(p_key text, p_user uuid) returns boolean language sql stable as $$
   select coalesce((select s.value from public.telegram_bot_settings s where s.key = p_key), '') = 'on' $$;
 \endif

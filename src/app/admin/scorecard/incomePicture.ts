@@ -1,5 +1,10 @@
+import { accountsOf, currencyOf } from '@/lib/docAccounts';
 import { pesos } from '@/lib/evidence/docMeaning';
-import { parseScanFacts, type ScanRow, typeLabel } from '@/lib/evidence/teamView';
+import { isPayLine, parseScanFacts, type ScanRow, typeLabel } from '@/lib/evidence/teamView';
+
+import { deductionType, type DeductionType } from '../../../../supabase/functions/_shared/deductionType';
+import { reconcilePayslip } from '../../../../supabase/functions/_shared/payslipMath';
+import { unseenDays } from '../../../../supabase/functions/_shared/photoGaps';
 
 // The scorecard's income picture (docs/deductions/README.md): what one person's papers say about their pay, read
 // across every paper we hold, not one. A payslip's gross pay split by kind of deduction, the pay seen landing in a
@@ -7,7 +12,7 @@ import { parseScanFacts, type ScanRow, typeLabel } from '@/lib/evidence/teamView
 // number, rule, limit or decision reads it. Built from reads the card already makes (income_documents and the
 // document_scans facts): no extra database read. Pure: no I/O, no clock, no React.
 
-export type DeductionType = 'government' | 'loans' | 'attendance' | 'company' | 'unexplained';
+export { deductionType, type DeductionType };
 export type BarKey = DeductionType | 'left';
 
 export const BAR_LABEL: Record<BarKey, string> = {
@@ -21,34 +26,6 @@ export const BAR_LABEL: Record<BarKey, string> = {
 
 /** The bar's order, left to right: what is taken first, what is left last. */
 export const BAR_ORDER: readonly BarKey[] = ['government', 'loans', 'attendance', 'company', 'unexplained', 'left'];
-
-// Loans first: "SSS Loan" and "Pag-IBIG Loan" are loans, not contributions (same order as _shared/scanFacts.ts).
-const LOAN =
-   /\bloans?\b|\bsal(?:ary)?\.?\s*loan|\bcalamity\b|\bcash\s*adv(?:ance)?\.?|\badvances?\b|(?:^|[^a-z])c\.?\s?\/?\s?a\.?(?:$|[^a-z])|\bvale\b|\bamorti[sz]ation\b|\bamort\.?(?:$|[^a-z])|\bmpl\b|\butang\b|\bpautang\b/i;
-const ATTENDANCE =
-   /\blate\b|\btard(?:y|iness)\b|\bunder\s?time\b|\babsen(?:t|ce|ces)\b|\bawol\b|\bl\.?w\.?o\.?p\b|(?:^|[^a-z])lop(?:$|[^a-z])|\bleave without pay\b/i;
-const SAVINGS = /\bmp2\b|\bsavings?\b|\bshare\b|\bprovident\b/i;
-const GOVERNMENT =
-   /\bsss\b|\bgsis\b|\bphil\s*health\b|\bphic\b|\bpag[\s-]?ibig\b|\bhdmf\b|\bwithholding\b|\bw[\s/-]?tax\b|\bwht\b|\btax(?:es)?\b|\bbir\b|\bcontributions?\b|\bpremiums?\b|\bgovernment\b|\bgov'?t\b|\bstatutory\b|\bmandatory\b/i;
-/** What an employer takes for itself or its plans. Any other label we do not know is "not explained": it may be a lender. */
-const COMPANY =
-   /\bmeals?\b|\bcanteen\b|\bfood\b|\buniforms?\b|\bid\b|\btools?\b|\bhmo\b|\binsurance\b|\bunion\b|\bdues\b|\bparking\b|\bshuttle\b/i;
-/** A printed total read as a line, or the one block that IS the total. */
-const TOTAL = /\btotal\b|^deductions?(?:\s*\(.*\))?$/i;
-/** Pay, sometimes read as a deduction block. */
-const NOT_A_DEDUCTION = /\bde\s?minimis\b|\ballowances?\b/i;
-
-/** A deduction line's kind, by its label; null = not a deduction line at all (a total, or pay). Pure. */
-export function deductionType(label: string): DeductionType | null {
-   const s = label.trim();
-   if (!s || TOTAL.test(s) || NOT_A_DEDUCTION.test(s)) return null;
-   if (LOAN.test(s)) return 'loans';
-   if (ATTENDANCE.test(s)) return 'attendance';
-   if (SAVINGS.test(s)) return 'company';
-   if (GOVERNMENT.test(s)) return 'government';
-   if (COMPANY.test(s)) return 'company';
-   return 'unexplained';
-}
 
 /** Money as text: pesos, or a plain number after the code for another currency. Pure. */
 export const moneyText = (currency: string, n: number): string =>
@@ -125,10 +102,7 @@ export type PictureDoc = {
    answers?: unknown;
 };
 
-const HISTORY_TYPES = new Set(['bank_statement', 'gcash_history', 'maya_history']);
-const PAYROLL = /\b(payroll|salary|sahod|gaji)\b/i;
-/** Money in that is borrowed, not earned: a "salary loan" or "salary advance" deposit is not pay (as LOAN_IN in _shared/incomeDocs.ts). */
-const LOAN_IN = /\b(gloan|ggives|gcredit|loan|lending|lender|disbursement|advance)\b/i;
+export const HISTORY_TYPES = new Set(['bank_statement', 'gcash_history', 'maya_history']);
 /** A history under this many days cannot show a pay cycle (15th and 30th). */
 export const HISTORY_ENOUGH_DAYS = 30;
 /** From this share of gross, deductions with no kinds read are worth a question (docs/deductions/UNEXPLAINED.md). */
@@ -156,12 +130,20 @@ function slipFromDoc(doc: PictureDoc): SlipRead | null {
    const lines = cleanLines(p.deduction_lines);
    const from = str(ex.period_start);
    const to = str(ex.period_end);
+   // The same sum the document checks use: tax printed under its own heading is part of what was taken.
+   const pay = reconcilePayslip({
+      employer: str(p.employer),
+      gross_pay: num(p.gross_pay),
+      net_pay: num(p.net_pay),
+      total_deductions: num(p.total_deductions),
+      deduction_sections: cleanLines(p.deduction_sections)
+   });
    return {
       at: Date.parse(doc.created_at) || 0,
-      employer: str(p.employer),
-      gross: num(p.gross_pay),
-      net: num(p.net_pay),
-      total: num(p.total_deductions),
+      employer: pay.employer,
+      gross: pay.gross_pay,
+      net: pay.net_pay,
+      total: pay.total_deductions,
       period: to ?? from,
       periodDays: slipDays(from, to),
       lines: lines.length ? lines : cleanLines(p.deduction_sections)
@@ -246,27 +228,31 @@ function bestPayslip(reads: SlipRead[]): { payslip: PayslipPicture | null; unrea
    return { payslip: good[0]?.pic ?? null, unreadable: reads.length > 0 && good.length === 0 };
 }
 
-const daysBetween = (from: string | null, to: string | null): number | null => {
+/** First day to last, without the days between two photos that no photo shows (photoGaps.ts). */
+const daysBetween = (from: string | null, to: string | null, unseen?: unknown): number | null => {
    const a = from ? Date.parse(from) : NaN;
    const b = to ? Date.parse(to) : NaN;
    if (!Number.isFinite(a) || !Number.isFinite(b) || b < a) return null;
-   const days = Math.round((b - a) / 86_400_000) + 1;
+   const days = Math.round((b - a) / 86_400_000) + 1 - unseenDays(unseen, from as string, to as string);
    // A misread year gives a window of a year or more from one screenshot: not believed.
-   return days > 366 ? null : days;
+   return days < 1 || days > 366 ? null : days;
 };
 
-function landingOf(docs: PictureDoc[], scans: ScanRow[]): PayLanding | null {
+function landingOf(docs: PictureDoc[], scans: ScanRow[], reads: Json, currency: string): PayLanding | null {
    const found: Array<PayLanding & { at: number }> = [];
    for (const d of docs) {
+      const at = Date.parse(d.created_at) || 0;
+      // Two accounts in one send: the pay can land in either one (the other one only in the same currency).
+      for (const a of accountsOf(d)) {
+         if (!a.doc_type || !HISTORY_TYPES.has(a.doc_type) || (a !== d && currencyOf(a.extracted) !== currencyOf(d.extracted))) continue;
+         for (const t of list(obj(a.extracted).transactions).map(obj)) {
+            const php = num(t.amount);
+            const text = str(t.description) ?? '';
+            if (php != null && php > 0 && isPayLine(text)) found.push({ php, date: str(t.date), text, paper: typeLabel(a.doc_type), named: true, at });
+         }
+      }
       if (!d.doc_type || !HISTORY_TYPES.has(d.doc_type)) continue;
       const paper = typeLabel(d.doc_type);
-      const at = Date.parse(d.created_at) || 0;
-      for (const t of list(obj(d.extracted).transactions).map(obj)) {
-         const php = num(t.amount);
-         const text = str(t.description) ?? '';
-         if (php != null && php > 0 && PAYROLL.test(text) && !LOAN_IN.test(text))
-            found.push({ php, date: str(t.date), text, paper, named: true, at });
-      }
       const pay = obj(obj(d.metrics).pay);
       const regular = obj(list(obj(d.metrics).regular_deposits)[0]);
       const php = num(pay.amount) ?? num(regular.amount);
@@ -282,6 +268,18 @@ function landingOf(docs: PictureDoc[], scans: ScanRow[]): PayLanding | null {
    }
    for (const s of scans) {
       const f = parseScanFacts(s.facts);
+      // A history's biggest deposits: one that says payroll is named pay, like a line in an income document.
+      if (s.doc_type && HISTORY_TYPES.has(s.doc_type) && s.readable !== false)
+         for (const t of f.top_in)
+            if (t.text && isPayLine(t.text))
+               found.push({
+                  php: t.php,
+                  date: t.date,
+                  text: t.text,
+                  paper: typeLabel(s.doc_type),
+                  named: true,
+                  at: Date.parse(s.created_at) || 0
+               });
       if (!f.pay_sender) continue;
       const top = f.top_in.find((t) => t.sender === f.pay_sender);
       if (top)
@@ -293,6 +291,18 @@ function landingOf(docs: PictureDoc[], scans: ScanRow[]): PayLanding | null {
             named: false,
             at: Date.parse(s.created_at) || 0
          });
+   }
+   // The histories sent at sign-up: the read keeps its biggest deposits.
+   for (const slot of ['proof', 'gcash', 'extra']) {
+      const r = obj(reads[slot]);
+      const type = str(r.doc_type);
+      if (r.readable !== true || !type || !HISTORY_TYPES.has(type) || (str(r.currency) ?? currency) !== currency) continue;
+      for (const t of list(obj(r.history).largest_in).map(obj)) {
+         const php = num(t.php);
+         const text = str(t.text);
+         if (php != null && php > 0 && isPayLine(text))
+            found.push({ php, date: str(t.date), text: text as string, paper: typeLabel(type), named: true, at: 0 });
+      }
    }
    // A line that says payroll first, then the bigger amount, then the newer paper.
    found.sort((a, b) => Number(b.named) - Number(a.named) || b.php - a.php || b.at - a.at);
@@ -308,7 +318,7 @@ function historyOf(
    for (const d of docs) {
       if (!d.doc_type || !HISTORY_TYPES.has(d.doc_type)) continue;
       const ex = obj(d.extracted);
-      const days = daysBetween(str(ex.period_start), str(ex.period_end));
+      const days = daysBetween(str(ex.period_start), str(ex.period_end), ex.unseen);
       if (days != null) found.push({ days, paper: typeLabel(d.doc_type) });
    }
    for (const s of statements) {
@@ -338,6 +348,8 @@ export type PictureInput = {
    /** document_scans rows (evidenceApi.ts loadScans); null = could not load. */
    scans: ScanRow[] | null;
    statements?: Array<{ days_covered?: number | null; source_app?: string | null }> | null;
+   /** The sign-up reads (pre_screenings.intake_reads), for the pay lines in a history sent there. */
+   intakeReads?: unknown;
    /** The currency when no paper names one (a payslip known only from scan facts): 'IDR' for Indonesia. Default PHP. */
    currency?: string | null;
 };
@@ -352,7 +364,7 @@ export function buildIncomePicture(input: PictureInput): IncomePicture | null {
 
    const reads = [...docs.map(slipFromDoc), ...scans.map(slipFromScan)].filter((s): s is SlipRead => s !== null);
    const { payslip, unreadable } = bestPayslip(reads);
-   const landing = landingOf(docs, scans);
+   const landing = landingOf(docs, scans, obj(input.intakeReads), currency);
    const history = historyOf(docs, input.statements ?? []);
    const agree = payslip && landing ? Math.abs(payslip.net - landing.php) <= Math.max(50, payslip.net * 0.02) || null : null;
 

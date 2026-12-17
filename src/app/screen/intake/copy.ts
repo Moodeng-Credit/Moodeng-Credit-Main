@@ -37,7 +37,7 @@ export const CARD_COPY: Record<CardId, { title: Text; sub?: Text }> = {
    side: { title: t('Any other money coming in?', 'May iba ka pa bang kita?') },
    proof: { title: t('Show one payslip', 'Ipakita ang isang payslip') },
    rent: {
-      title: t('How much is your rent each month?', 'Magkano ang upa mo kada buwan?'),
+      title: t('How much is your rent each month?', 'Magkano ang renta mo kada buwan?'), // FIL: native check
       sub: t('Thanks. A few more so your loan fits you.', 'Salamat. Ilan pa para tama ang loan mo.')
    },
    bills: {
@@ -68,6 +68,10 @@ export const CARD_COPY: Record<CardId, { title: Text; sub?: Text }> = {
    purpose: { title: t('What is this loan for?', 'Para saan ang loan na ito?') },
    payback: { title: t('How will you pay it back?', 'Paano mo ito babayaran?') },
    backup: { title: t('If we can’t lend this time, what will you do?', 'Kung hindi kami makapagpautang ngayon, ano ang gagawin mo?') },
+   // FULL LIST (switch signup_full_list): lending apps used before (people who do not owe one now).
+   apphist: {
+      title: t('Have you borrowed from a lending app before?', 'Nakautang ka na ba sa lending app dati?') // FIL: native check
+   },
    // EVIDENCE cards (switch evidence_signup). **…** is drawn bold (boldText). The sellers' Q-START: EVIDENCE.runIt.
    jobstart: {
       title: t(
@@ -658,6 +662,8 @@ export const UI = {
    checking: t('Checking…', 'Tinitingnan…'),
    uploading: t('Sending…', 'Ipinapadala…'),
    gotIt: t('Got it', 'Natanggap'),
+   // One more file did not go through: the ones sent before are kept.
+   stillHere: t('What you sent before is still here', 'Nandito pa ang naipadala mo kanina'),
    addAnother: t('Send a different one', 'Magpadala ng iba'),
    // A payslip card (server intakeRead.ts payslipCard: the AI reads each payslip's dates): which half came, which half is next.
    gotPayslip: (got: string[]) => t(`Got your payslip: ${got.join(' + ')}`, `Natanggap ang payslip mo: ${got.join(' + ')}`),
@@ -676,7 +682,7 @@ export const UI = {
    daysAWeek: t('Days a week', 'Ilang araw kada linggo'),
    fromWhat: t('From what?', 'Galing saan?'),
    aboutMonth: t('About how much a month?', 'Mga magkano kada buwan?'),
-   rentMonth: t('Rent each month', 'Upa kada buwan'),
+   rentMonth: t('Rent each month', 'Renta kada buwan'), // FIL: native check
    rentPart: t('Your part each month', 'Hati mo kada buwan'),
    billsMonth: t('Bills each month', 'Bills kada buwan'),
    noBills: t('No bills', 'Walang bills'),
@@ -687,6 +693,12 @@ export const UI = {
    anyLate: t('Is any payment late?', 'May bayad bang late?'),
    appTotal: t('How much do you still owe them in total?', 'Magkano pa ang kabuuang utang mo sa kanila?'),
    appWhy: t('Why not borrow from them again?', 'Bakit hindi ka na ulit humiram sa kanila?'),
+   // FULL LIST (switch signup_full_list): hours a day, why not that app now, the GScore.
+   hoursADay: t('Hours a day', 'Ilang oras kada araw'), // FIL: native check
+   appNowWhy: t('Why not borrow there now?', 'Bakit hindi doon umutang ngayon?'), // FIL: native check
+   gscore: t('Your GScore in GCash', 'GScore mo sa GCash'), // FIL: native check
+   gscoreRange: t('From 0 to 1,000', 'Mula 0 hanggang 1,000'), // FIL: native check
+   dontKnow: t('I don’t know', 'Hindi ko alam'), // FIL: native check
    // Spec 3.8
    salesMonth: t('Sales each month', 'Benta kada buwan'),
    keptTitle: t('After costs, about how much is left for you?', 'Pagkatapos ng gastos, mga magkano ang natitira sa iyo?'),

@@ -68,6 +68,28 @@ const sha256 = async (bytes: Uint8Array) => {
 };
 
 /**
+ * A history or payslip read on a team proof link: "where your pay arrives" is worked out again with it (papers review
+ * item 2, 2026-12-15). Until then app_private.paper_states (20261215250000) shows that row as waiting for the team.
+ * Pure.
+ */
+export const landingAfterScan = (s: Pick<ScanInput, 'origin' | 'userId' | 'doc'>): boolean =>
+   s.origin === 'proof_request' &&
+   !!s.userId &&
+   s.doc.readable !== false &&
+   ['payslip', 'gcash_history', 'maya_history', 'bank_statement'].includes(String(s.doc.doc_type ?? ''));
+
+/** payLanding.refreshPayLanding, loaded when needed (payLanding → incomeDocs → this file: no import loop). Never throws. */
+const refreshLandingAfterScan = async (svc: Pick<SupabaseClient, 'rpc'>, userId: string) => {
+   try {
+      if (typeof (svc as Partial<Pick<SupabaseClient, 'from'>>).from !== 'function') return;
+      const { refreshPayLanding } = await import('./payLanding.ts');
+      await refreshPayLanding(svc as unknown as Pick<SupabaseClient, 'from'>, userId);
+   } catch (err) {
+      console.warn('document scan: pay landing not worked out again', err instanceof Error ? err.message : String(err));
+   }
+};
+
+/**
  * Save one copy, in the background. Never throws; the caller does not wait for it (the promise is returned for
  * tests). The function stays alive until it is written.
  */
@@ -83,6 +105,7 @@ export const keepDocumentScan = (
          const hashes = s.bytes?.length ? await Promise.all(s.bytes.map(sha256)).catch(() => null) : null;
          const { error } = await svc.rpc('document_scan_save', scanRow({ ...s, holderName }, hashes));
          if (error) console.warn('document scan: not saved', error.message);
+         else if (landingAfterScan(s)) await refreshLandingAfterScan(svc, s.userId as string);
       } catch (err) {
          console.warn('document scan: not saved', err instanceof Error ? err.message : String(err));
       }

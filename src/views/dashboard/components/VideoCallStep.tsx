@@ -88,6 +88,9 @@ export default function VideoCallStep({
    // Two missed calls → no new booking until this time (calcom-round-robin enforces it).
    const [cooldownUntil, setCooldownUntil] = useState<string | null>(null);
 
+   // Why they are on hold, for the right words (linkedHoldGate.ts): 'home' = someone in their home already applied.
+   const [holdKind, setHoldKind] = useState<string | null>(null);
+
    const loadSlots = async () => {
       const { data, error } = await getSupabaseBrowserClient().functions.invoke(RR_FN, { body: { action: 'slots', timeZone, host } });
       if (error || !data) {
@@ -101,6 +104,7 @@ export default function VideoCallStep({
       }
       // One new borrower per home: someone they live with is still new (calcom-round-robin says so).
       if ((data as { error?: string }).error === 'on_hold') {
+         setHoldKind((data as { hold?: string }).hold ?? null);
          setPhase('on_hold');
          return;
       }
@@ -141,12 +145,13 @@ export default function VideoCallStep({
       const { data, error } = await getSupabaseBrowserClient().functions.invoke(RR_FN, { body: { action: 'book', start, timeZone, host } });
       setBookingStart(null);
 
-      const result = data as { ok?: boolean; start?: string; error?: string; until?: string } | null;
+      const result = data as { ok?: boolean; start?: string; error?: string; until?: string; hold?: string } | null;
       if (error || !result?.ok) {
          if (result?.error === 'cooldown') {
             setCooldownUntil(result.until ?? null);
             setPhase('cooldown');
          } else if (result?.error === 'on_hold') {
+            setHoldKind(result.hold ?? null);
             setPhase('on_hold');
          } else if (result?.error === 'too_fast') {
             setNotice('You just booked a call — give it a minute before changing the time.');
@@ -262,7 +267,10 @@ export default function VideoCallStep({
             </p>
          ) : phase === 'on_hold' ? (
             <p className="rounded-[18px] bg-[#f8f1ff] px-4 py-4 text-center text-[15px] leading-[20px] text-[#594d65]">
-               <b>Not yet 🦛</b> We start with one borrower per home. Once the first one has repaid on time, we&apos;ll message you to book your call.
+               <b>Not yet 🦛</b>{' '}
+               {holdKind === 'home'
+                  ? 'We start with one borrower per home, and someone in your home already applied. Our team will check and message you.'
+                  : "We start with one borrower per home. Once the first one has repaid on time, we'll message you to book your call."}
             </p>
          ) : phase === 'error' ? (
             <div className="flex flex-col items-center gap-2">

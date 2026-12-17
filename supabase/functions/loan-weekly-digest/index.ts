@@ -30,6 +30,7 @@ import { loadTeamDueRows } from '../_shared/teamLoansDueRows.ts';
 import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
 import { withFeeDiscounts } from '../_shared/feeDiscountRows.ts';
 import { buildUnsentRequestMessage, UNSENT_ADMIN_URL, UNSENT_IDLE_MINUTES, UNSENT_MAX_AGE_HOURS } from '../_shared/unsentLoanRequests.ts';
+import { checkBackupCredit, checkGeminiCredit } from '../_shared/geminiCredit.ts';
 import { BILLS_ADMIN_URL, buildBillsText, type BillsDueRow } from '../_shared/billsDigest.ts';
 import { readVaultLoansDue } from '../_shared/billsDigestRead.ts';
 import { ALCHEMY_BASE_URL } from '../_shared/usdcTransfer.ts';
@@ -400,12 +401,24 @@ serve(async (req) => {
    const body = await req.json().catch(() => ({}));
    if (body.event === 'unsent_requests') {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      // This runs every 15 minutes, so it also watches the credit of Gemini (once an hour) and the backup AI. Never throws.
+      if (body.test !== true) await Promise.all([checkGeminiCredit(svc), checkBackupCredit(svc)]);
       try {
          return new Response(JSON.stringify(await sendUnsentRequestAlerts(svc, body.test === true)), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       } catch (err) {
          console.error('unsent_requests failed', err instanceof Error ? err.message : err);
          return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
       }
+   }
+   // Gemini's credit now, without saving or posting.
+   if (body.event === 'gemini_credit') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return new Response(JSON.stringify(await checkGeminiCredit(svc, { dry: true })), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+   }
+   // The same for the backup AI.
+   if (body.event === 'backup_credit') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return new Response(JSON.stringify(await checkBackupCredit(svc, { dry: true })), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
    }
    if (body.event === 'signal_report') {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');

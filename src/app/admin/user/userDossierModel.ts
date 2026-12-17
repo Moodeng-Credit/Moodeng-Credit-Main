@@ -1,5 +1,6 @@
 import { getLoanPastDueAt } from '@/utils/loanOverdue';
 
+import { approvedByBackfill, deciderText, nextPart, rejectedAt, rejectReasonText } from '@/app/admin/user/personFacts';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // One person's whole account for Admin → Users → click a name (UserDossierPage). The data comes from
@@ -25,6 +26,10 @@ export interface DossierLoan {
    market: string | null;
    funding_method: string | null;
    two_part: boolean;
+   /** Split loans: each part's due day ('YYYY-MM-DD') and size. Missing on an older server. */
+   schedule?: Array<{ due: string; amount: number }> | null;
+   /** A repayment before this moment is "very early" (loan_reward_from_at). Missing on an older server. */
+   reward_from_at?: string | null;
    on_hold_reason: string | null;
    offplatform_settled_at: string | null;
    is_test: boolean | null;
@@ -52,6 +57,9 @@ export interface DossierUser {
    whatsapp_number: string | null;
    whatsapp_verified_at: string | null;
    viber_number: string | null;
+   viber_verified_at?: string | null;
+   /** The phone they signed in with, only once confirmed. */
+   phone?: string | null;
    telegram_username: string | null;
    wallet_address: string | null;
    wallet_provider: string | null;
@@ -78,12 +86,29 @@ export interface DossierUser {
    payday_type: string | null;
    payday_start: number | null;
    payday_end: number | null;
+   /** Their exact payday days (31 = last day of the month), asked once; newer than payday_type/start/end. */
+   payday_days?: number[] | null;
+   payday_days_at?: string | null;
    about_gender: string | null;
    about_age: string | number | null;
    about_kids: string | number | null;
    /** Other people who live on their money, besides kids (20261214180000). Missing on an older server. */
    about_others?: string | number | null;
    about_others_at?: string | null;
+   /** The "Your pay" card (20261214190000), read with payAnswersFrom. Missing on an older server. */
+   pay_answers?: unknown;
+   pay_answers_at?: string | null;
+   /** The "How do you get paid?" card (20261216130000) and what their own histories show against it, read by payRouteView.ts. Missing on an older server. */
+   pay_route?: unknown;
+   pay_route_at?: string | null;
+   pay_route_check?: unknown;
+   /**
+    * "Your money now" (20261215205000): {from: 'loan' | 'sign_up', at, same, answers, sign_up, sign_up_at}, read by
+    * emmaChecklist.ts. Missing on an older server; null = never answered.
+    */
+   loan_checkin?: unknown;
+   /** The papers on Emma's list: {history, history_days, pay_paper, income_kind, bill, landing}. Missing on an older server. */
+   screening_papers?: unknown;
    household_pledge_at?: string | null;
    household_declared?: boolean | null;
    household_declared_who?: string | null;
@@ -113,7 +138,7 @@ export interface Dossier {
    user: DossierUser;
    loans: DossierLoan[];
    lent_count: number;
-   loan_cap: { cap_usd: number; note: string | null; set_at: string } | null;
+   loan_cap: { cap_usd: number; note: string | null; set_at: string; soft?: boolean | null } | null;
    access_requests: Array<{
       kind: string | null;
       status: string | null;
@@ -137,6 +162,7 @@ export interface Dossier {
       province: string | null;
       region: string | null;
       formatted_address: string | null;
+      address?: string | null;
       warnings: unknown;
    }>;
    kyc_declines: Array<{ kind: string | null; declined_at: string; voided_at: string | null }>;
@@ -192,6 +218,11 @@ export interface Dossier {
       team_decision: string | null;
       team_reason: string | null;
       team_decided_at: string | null;
+      /** A person's name, "AI (…)" or "auto: …". */
+      team_decided_by?: string | null;
+      payday?: string | null;
+      job?: string | null;
+      payslip_month?: { gross: number | null; net: number | null; status: string | null; months: number | null } | null;
    }>;
    income_docs: Array<{
       created_at: string;
@@ -206,11 +237,20 @@ export interface Dossier {
       decision: string | null;
       decision_reason: string | null;
       decided_at: string | null;
+      decided_by?: string | null;
       metrics: Json | null;
    }>;
    risk_scores: Array<{ score: number; band: string | null; at: string }>;
    risk_alerts: Array<{ severity: string | null; signal: string | null; message: string | null; created_at: string }>;
-   linked_alert: { detail: unknown; alerted_at: string; auto_rejected_at: string | null; team_cleared_at: string | null } | null;
+   linked_alert: {
+      detail: unknown;
+      alerted_at: string;
+      auto_rejected_at: string | null;
+      team_cleared_at: string | null;
+      hold_at?: string | null;
+      hold_released_at?: string | null;
+      hold_detail?: unknown;
+   } | null;
    restriction: { status: string; reason: string | null; admin_note: string | null; restricted_at: string | null } | null;
    activity: {
       sign_ins: number;
@@ -243,6 +283,8 @@ export interface Dossier {
       own_code: string | null;
       invited_by: { id: string; username: string; code: string | null; at: string } | null;
       invited: Array<{ id: string; username: string; at: string; repaid: boolean }>;
+      /** The invite code they typed at sign-up and whose it is. */
+      redeemed?: { code: string | null; owner_id: string | null; username: string | null } | null;
    };
    /** AI guess of age + gender from one photo (user_demographic_estimates). Growth analytics only. */
    photo_estimate?: PhotoEstimate | null;
@@ -262,7 +304,8 @@ export interface AboutVsId {
 
 export const AGE_GAP_FLAG = 5;
 
-const yearsSince = (dob: string, now: number) => {
+/** Whole years since a birth date. Pure. */
+export const yearsSince = (dob: string, now: number) => {
    const ms = now - new Date(dob).getTime();
    return Number.isFinite(ms) ? Math.floor(ms / (365.25 * 86_400_000)) : null;
 };
@@ -383,6 +426,12 @@ export type LoanOutcome = 'on_time' | 'late' | 'open' | 'overdue' | 'refunded' |
 const deadline = (loan: DossierLoan): number | null =>
    loan.due_date ? getLoanPastDueAt(loan.due_date, loan.due_timezone).getTime() : null;
 
+/** While a part loan is open, what counts is its next unpaid part (app_private.loan_past_due_at), not the last one. */
+const openDeadline = (loan: DossierLoan): number | null => {
+   const part = nextPart(loan);
+   return part ? getLoanPastDueAt(`${part.due}T00:00:00.000Z`, loan.due_timezone).getTime() : deadline(loan);
+};
+
 /** How one loan went. Repaid before the end of the due day = on time. */
 export function loanOutcome(loan: DossierLoan, now = Date.now()): LoanOutcome {
    if (loan.refunded_at) return 'refunded';
@@ -391,6 +440,8 @@ export function loanOutcome(loan: DossierLoan, now = Date.now()): LoanOutcome {
    const settled = loan.repaid_at ?? (loan.repayment_status === 'Paid' ? loan.offplatform_settled_at : null);
    if (settled) return due != null && new Date(settled).getTime() >= due ? 'late' : 'on_time';
    if (loan.repayment_status === 'Paid') return 'on_time';
+   // With the parts known, they say it: the saved late stamp stays after a late part is paid up.
+   if (nextPart(loan)) return now >= (openDeadline(loan) as number) ? 'overdue' : 'open';
    return loan.repayment_schedule_late_at || (due != null && now >= due) ? 'overdue' : 'open';
 }
 
@@ -455,6 +506,8 @@ export interface JourneyStep {
    label: string;
    at: string | null;
    done: boolean;
+   /** Happened and went wrong (a missed call): shown as a red cross, never as a tick. */
+   missed?: boolean;
    note?: string;
 }
 
@@ -463,7 +516,10 @@ export function journey(d: Dossier): JourneyStep[] {
    const u = d.user;
    const ps = d.prescreens[0];
    const stats = loanStats(d.loans);
-   const callDone = u.video_call_outcome != null || d.call_screenings.length > 0;
+   const missedCall = u.video_call_outcome === 'no_show';
+   const callDone = !missedCall && (u.video_call_outcome != null || d.call_screenings.length > 0);
+   const graded = ps?.status === 'graded';
+   const approvedBy = d.access_requests.find((r) => r.status === 'approved')?.decided_by;
    const rejected = u.loan_access_status === 'rejected';
    return [
       { label: 'Signed up', at: u.created_at, done: true, note: u.signup_source ?? undefined },
@@ -471,8 +527,14 @@ export function journey(d: Dossier): JourneyStep[] {
       {
          label: 'Pre-screening',
          at: ps?.created_at ?? null,
-         done: Boolean(ps),
-         note: ps ? `${ps.score ?? '–'} pts · ${ps.team_decision ?? ps.verdict ?? ps.status ?? ''}` : undefined
+         done: graded,
+         note: !ps
+            ? undefined
+            : ps.status === 'open'
+              ? 'Started, not finished'
+              : !graded
+                ? 'Not graded yet'
+                : `${ps.score ?? '–'} pts · ${ps.team_decision === 'not_fit' ? 'not a fit' : (ps.team_decision ?? ps.verdict ?? '')}`
       },
       {
          label: 'ID verified',
@@ -482,22 +544,38 @@ export function journey(d: Dossier): JourneyStep[] {
       },
       {
          label: 'Call',
-         at: u.video_call_starts_at ?? d.call_screenings[0]?.call_starts_at ?? null,
+         at: u.video_call_starts_at ?? d.call_screenings[0]?.call_starts_at ?? u.video_call_outcome_at ?? null,
          done: callDone,
-         note: u.video_call_outcome ?? undefined
+         missed: missedCall,
+         note: missedCall ? 'Missed it' : u.video_call_outcome === 'attended' ? 'Showed up' : callDone ? 'Call sheet filled' : undefined
       },
       {
          label: rejected ? 'Rejected' : 'Approved',
-         at: rejected ? (d.access_requests.find((r) => r.status === 'rejected')?.decided_at ?? null) : u.loan_access_approved_at,
+         at: rejected ? rejectedAt(d) : approvedByBackfill(u.loan_access_approved_at) ? null : u.loan_access_approved_at,
          done: rejected || Boolean(u.loan_access_approved_at),
          note: rejected
-            ? (u.loan_access_reject_reason ?? undefined)
-            : (d.access_requests.find((r) => r.status === 'approved')?.decided_by ?? undefined)
+            ? (rejectReasonText(u.loan_access_reject_reason) ?? (rejectedAt(d) ? undefined : 'Date not saved'))
+            : approvedByBackfill(u.loan_access_approved_at)
+              ? 'Real date not saved'
+              : approvedBy
+                ? `by ${deciderText(approvedBy)}`
+                : undefined
       },
       { label: 'First loan', at: stats.firstLoanAt, done: stats.count > 0 },
       { label: 'Last repaid', at: stats.lastRepaidAt, done: Boolean(stats.lastRepaidAt) }
    ];
 }
+
+/** When they last borrowed or sent a paper: an AI text written before that is out of date. Pure. */
+export const newestDataAt = (d: {
+   loans: ReadonlyArray<{ created_at: string | null }>;
+   income_docs: ReadonlyArray<{ created_at: string | null }>;
+}): string | null =>
+   [...d.loans, ...d.income_docs]
+      .map((x) => x.created_at)
+      .filter((x): x is string => Boolean(x))
+      .sort((a, b) => Date.parse(a) - Date.parse(b))
+      .at(-1) ?? null;
 
 export const bkkDate = (iso: string | null | undefined) =>
    iso ? new Date(iso).toLocaleDateString('en-US', { timeZone: 'Asia/Bangkok', month: 'short', day: 'numeric', year: 'numeric' }) : '—';
@@ -513,6 +591,10 @@ export const bkkDateTime = (iso: string | null | undefined) =>
            minute: '2-digit'
         })
       : '—';
+
+/** A due date is a calendar day, not a moment: never moved by a time zone. */
+export const dueDay = (iso: string | null | undefined) =>
+   iso ? new Date(iso).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }) : '—';
 
 export const usd = (n: number | null | undefined) =>
    n == null ? '—' : `$${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: Number(n) % 1 ? 2 : 0 })}`;

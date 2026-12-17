@@ -2,7 +2,7 @@ import { formatCurrency, formatNumber, toNumber } from '@/utils/decimalHelpers';
 
 import { getCreditLevelNumber, getCreditTrack, getNextCreditTier, MAX_CREDIT_LIMIT } from '@/config/creditTiers';
 import { getNextCreditTier as getNextCreditTierStaging } from '@/config/creditTiersStaging';
-import type { ClaimableVoucher, MyRewards, RepayStreak, VoucherClaimSummary, VoucherReward } from '@/lib/friendReferrals';
+import type { ClaimableVoucher, MyRewards, RepayStreak, VoucherReward } from '@/lib/friendReferrals';
 import { trustPointMilestoneRuleById } from '@/shared/points';
 import { borrowerRemaining } from '@/lib/feeDiscount';
 import type { Loan } from '@/types/loanTypes';
@@ -120,6 +120,8 @@ export type StreakRewardUnit =
         byPandesal?: Partial<Record<number, number>>;
      };
 export const PHP_REWARD: StreakRewardUnit = { kind: 'php' };
+/** Pandesal, amounts not known yet (the read is loading or failed): "Pandesal" with no number. */
+export const PANDESAL_REWARD: StreakRewardUnit = { kind: 'pandesal', byStep: {} };
 export const streakRewardText = (php: number, step: number | null, unit: StreakRewardUnit = PHP_REWARD): string => {
    if (unit.kind === 'php') return `₱${php} food`;
    const n = step !== null ? unit.byStep[step] : undefined;
@@ -430,21 +432,6 @@ export const getVoucherState = (
    const claim = rewards.claims.find((item) => rewardsFor.includes(item.reward));
    return { state: claim ? claim.status : 'none', voucher: null };
 };
-
-/** How long the "Enjoy your Moo-meal!" card stays after the borrower taps "I got it". */
-const ENJOY_CARD_MS = 3 * 24 * 60 * 60 * 1000;
-
-/**
- * The claim the dashboard follows up on: the newest one being prepared, sent but not yet confirmed,
- * flagged as not received, or confirmed in the last 3 days. Null when there's nothing to say.
- */
-export const getVoucherFollowUp = (rewards: MyRewards, now = Date.now()): VoucherClaimSummary | null =>
-   rewards.claims.find((claim) => {
-      if (claim.status === 'pending') return true;
-      if (claim.status !== 'sent') return false;
-      if (!claim.receivedAt) return true;
-      return now - new Date(claim.receivedAt).getTime() < ENJOY_CARD_MS;
-   }) ?? null;
 
 export const OWN_VOUCHER: VoucherReward[] = ['first_on_time_repayment'];
 export const REFERRAL_VOUCHERS: VoucherReward[] = ['referral_invitee', 'referral_inviter'];

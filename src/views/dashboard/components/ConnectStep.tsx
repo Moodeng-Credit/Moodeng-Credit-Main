@@ -1,7 +1,9 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
 
-import { CalendarPlus, CalendarX, Check, Gift, Hourglass, IdCard, Lock, MessagesSquare, ShieldCheck, Sparkles, Unlock, Video, Wallet, X } from 'lucide-react';
+import { CalendarPlus, CalendarX, Check, Gift, Hourglass, IdCard, Lock, MessagesSquare, ShieldCheck, Sparkles, Unlock, Video, Wallet } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 
+import { closedText, fetchClosedAccount } from '@/app/documents/closedAccount';
 import { clarityEvent } from '@/lib/analytics/clarity';
 import { MoreCharactersLabel } from '@/i18n/SentenceLabels';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -25,7 +27,10 @@ import CallTextReminder from '@/views/dashboard/components/CallTextReminder';
 import ContactsStep from '@/views/dashboard/components/ContactsStep';
 import { CALL_READY_ITEMS } from '@/views/dashboard/components/CallReadyCheck';
 import VideoCallStep, { ConfirmLaterNotice } from '@/views/dashboard/components/VideoCallStep';
+import { GoldButton } from '@/views/indonesia/ui';
 import InvitePerkText from '@/views/referral/InvitePerkText';
+
+import type { ClosedKind } from '../../../../supabase/functions/_shared/closedWords';
 
 // PART 1 of Connect → Approve → Apply (docs/HANDOFF_BORROWER_VERIFICATION.md §13) — shown in the
 // 'approval' and 'call' borrower flows (never in 'open').
@@ -464,19 +469,60 @@ export default function ConnectStep({
 // happened): the waiting hippo, the booked time with a Join button, and what to have ready.
 // Rejected: the end of the road — no call to book, nothing to send (the server refuses both). When
 // the team rejected them "for now", the day they can ask again; otherwise just a kind goodbye.
-export function LoanAccessRejectedCard({ onClose, retryAt, closeLabel = 'Got it' }: { onClose: () => void; retryAt?: string | null; closeLabel?: string }) {
-   const retryMs = retryAt ? Date.parse(retryAt) : NaN;
-   const retryDay = Number.isNaN(retryMs) ? null : new Date(retryMs).toLocaleDateString(undefined, { month: 'long', day: 'numeric' });
+// Same words as the proof of income page and the automatic message (closedWords.ts), picked from their own loans.
+export function LoanAccessRejectedCard({
+   onClose,
+   retryAt,
+   closeLabel = 'Got it',
+   previewKind
+}: {
+   onClose: () => void;
+   retryAt?: string | null;
+   closeLabel?: string;
+   previewKind?: ClosedKind;
+}) {
+   const navigate = useNavigate();
+   const [kind, setKind] = useState<ClosedKind | null>(previewKind ?? null);
+   useEffect(() => {
+      if (previewKind) return;
+      let settled = false;
+      // Couldn't be read, or no answer in 5s: the careful words, true for everyone. A later answer never swaps them.
+      const settle = (next: ClosedKind) => {
+         if (settled) return;
+         settled = true;
+         setKind(next);
+      };
+      const timer = window.setTimeout(() => settle('unknown'), 5000);
+      void fetchClosedAccount().then((closed) => settle(closed?.kind ?? 'unknown'));
+      return () => {
+         settled = true;
+         window.clearTimeout(timer);
+      };
+   }, [previewKind]);
+
+   if (!kind) {
+      return (
+         <div className="connect-ui px-5 py-5">
+            <div aria-busy="true" className="h-[220px] animate-pulse rounded-[18px] bg-[#ece9f1] dark:bg-[#1c1528]" />
+         </div>
+      );
+   }
+   const { title, answer, next, owing } = closedText({ kind, retryAt: retryAt ?? null });
    return (
       <div className="connect-ui flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-5 text-center text-md-b2 text-md-heading">
-         <ConnectHero
-            image={CONNECT_HIPPOS.missed}
-            subtitle={retryDay ? `You can ask again from ${retryDay}.` : 'Thank you for your interest in Moodeng.'}
-            title={retryDay ? "We can't offer you a loan yet" : "Sorry, we can't offer you a loan"}
-         />
-         <ReviewStatusPanel state="rejected" retryDay={retryDay} />
-         <div className="mt-auto pt-1">
-            <PrimaryButton onClick={onClose}>{closeLabel}</PrimaryButton>
+         <ConnectHero image={CONNECT_HIPPOS.missed} subtitle={answer} title={title} />
+         <p className="rounded-[16px] bg-[#f8f1ff] px-4 py-3 text-[16px] leading-[22px] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]">
+            {next}
+         </p>
+         <div className="mt-auto flex flex-col gap-1 pt-1">
+            {owing ? (
+               <>
+                  <GoldButton onClick={() => navigate('/repay')}>Repay my loan</GoldButton>
+                  <GhostButton onClick={onClose}>{closeLabel}</GhostButton>
+               </>
+            ) : (
+               <PrimaryButton onClick={onClose}>{closeLabel}</PrimaryButton>
+            )}
          </div>
       </div>
    );
@@ -715,9 +761,9 @@ export function LoanAccessPendingCard({
 }
 
 // The card after the call has started: a status pill on top and the four steps from booking to
-// applying, with the team's decision as the live one. Same panel on the rejected card, in red, so
-// the card visibly changes when the decision lands (approval moves them on to "You're approved 🎉").
-type ReviewState = 'in_call' | 'pending' | 'rejected';
+// applying, with the team's decision as the live one. A turned-down borrower gets LoanAccessRejectedCard
+// instead (approval moves them on to "You're approved 🎉").
+type ReviewState = 'in_call' | 'pending';
 
 const REVIEW_PILL: Record<ReviewState, { label: string; className: string; icon: ReactNode }> = {
    in_call: {
@@ -729,36 +775,28 @@ const REVIEW_PILL: Record<ReviewState, { label: string; className: string; icon:
       label: 'Pending approval',
       className: 'bg-[#fff1cc] text-[#8a5a00] dark:bg-[#3a2a0c] dark:text-[#ffd27a]',
       icon: <Hourglass aria-hidden="true" className="size-3.5" strokeWidth={2.4} />
-   },
-   rejected: {
-      label: 'Not approved',
-      className: 'bg-[#ffe4e4] text-[#b42323] dark:bg-[#3d1717] dark:text-[#ffaaaa]',
-      icon: <X aria-hidden="true" className="size-3.5" strokeWidth={2.6} />
    }
 };
 
 const REVIEW_BORDER: Record<ReviewState, string> = {
    in_call: 'border-[#7661f9] bg-[#f8f1ff] dark:bg-[#1c1528]',
-   pending: 'border-[#f5b83d] bg-[#fffaf0] dark:bg-[#1f1910]',
-   rejected: 'border-[#f0a3a3] bg-[#fff6f6] dark:bg-[#1f1314]'
+   pending: 'border-[#f5b83d] bg-[#fffaf0] dark:bg-[#1f1910]'
 };
 
-type RowTone = 'done' | 'live' | 'waiting' | 'locked' | 'no';
+type RowTone = 'done' | 'live' | 'waiting' | 'locked';
 
 function ReviewRow({ tone, title, hint, children }: { tone: RowTone; title: string; hint?: ReactNode; children?: ReactNode }) {
    const dot = {
       done: 'bg-[#4aa256] text-white',
       live: 'bg-[#6b55f7] text-white ring-4 ring-[#6b55f7]/20',
       waiting: 'bg-[#f5b83d] text-white ring-4 ring-[#f5b83d]/25',
-      locked: 'bg-[#ece6f3] text-[#a497b3] dark:bg-[#2a2236]',
-      no: 'bg-[#e05252] text-white'
+      locked: 'bg-[#ece6f3] text-[#a497b3] dark:bg-[#2a2236]'
    }[tone];
    const icon = {
       done: <Check className="size-4" strokeWidth={3} />,
       live: <Video className="size-4" strokeWidth={2.4} />,
       waiting: <Hourglass className="size-4 animate-pulse" strokeWidth={2.4} />,
-      locked: <Lock className="size-3.5" strokeWidth={2.4} />,
-      no: <X className="size-4" strokeWidth={3} />
+      locked: <Lock className="size-3.5" strokeWidth={2.4} />
    }[tone];
    return (
       <li className="flex items-start gap-3">
@@ -783,15 +821,13 @@ function ReviewStatusPanel({
    context = 'loan',
    withEmma = false,
    meetingLabel = null,
-   joinUrl = null,
-   retryDay = null
+   joinUrl = null
 }: {
    state: ReviewState;
    context?: 'loan' | 'kyc';
    withEmma?: boolean;
    meetingLabel?: string | null;
    joinUrl?: string | null;
-   retryDay?: string | null;
 }) {
    const pill = REVIEW_PILL[state];
    const applyTitle = context === 'kyc' ? 'Apply for your loan' : 'Send your loan request';
@@ -801,43 +837,33 @@ function ReviewStatusPanel({
             {pill.icon}
             {pill.label}
          </span>
-         {state === 'rejected' ? (
-            <ul className="flex flex-col gap-3">
-               <ReviewRow
-                  hint={retryDay ? 'Not this time' : 'Thank you for your time.'}
-                  title="Team decision"
-                  tone="no"
-               />
-            </ul>
-         ) : (
-            <ul className="flex flex-col gap-3">
-               <ReviewRow hint={meetingLabel ?? undefined} title="Call booked" tone="done" />
-               {state === 'in_call' ? (
-                  <ReviewRow hint={withEmma ? 'With Emma · Zoom' : 'Moodeng team · Zoom'} title="Video call" tone="live">
-                     {joinUrl ? (
-                        <a
-                           className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full text-[16px] font-semibold text-white shadow-[0_6px_16px_rgba(107,85,247,0.35)] active:scale-[0.98]"
-                           href={joinUrl}
-                           rel="noreferrer"
-                           style={{ backgroundImage: 'linear-gradient(85deg, #9584ff 0%, #6b55f7 98%)' }}
-                           target="_blank"
-                        >
-                           <Video aria-hidden="true" className="size-4" strokeWidth={2.2} />
-                           Join the meeting
-                        </a>
-                     ) : null}
-                  </ReviewRow>
-               ) : (
-                  <ReviewRow hint="Done" title="Video call" tone="done" />
-               )}
-               <ReviewRow
-                  hint={state === 'in_call' ? 'Right after the call' : 'Usually within a day'}
-                  title="Team approval"
-                  tone={state === 'in_call' ? 'locked' : 'waiting'}
-               />
-               <ReviewRow hint="Opens when you’re approved" title={applyTitle} tone="locked" />
-            </ul>
-         )}
+         <ul className="flex flex-col gap-3">
+            <ReviewRow hint={meetingLabel ?? undefined} title="Call booked" tone="done" />
+            {state === 'in_call' ? (
+               <ReviewRow hint={withEmma ? 'With Emma · Zoom' : 'Moodeng team · Zoom'} title="Video call" tone="live">
+                  {joinUrl ? (
+                     <a
+                        className="mt-2 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full text-[16px] font-semibold text-white shadow-[0_6px_16px_rgba(107,85,247,0.35)] active:scale-[0.98]"
+                        href={joinUrl}
+                        rel="noreferrer"
+                        style={{ backgroundImage: 'linear-gradient(85deg, #9584ff 0%, #6b55f7 98%)' }}
+                        target="_blank"
+                     >
+                        <Video aria-hidden="true" className="size-4" strokeWidth={2.2} />
+                        Join the meeting
+                     </a>
+                  ) : null}
+               </ReviewRow>
+            ) : (
+               <ReviewRow hint="Done" title="Video call" tone="done" />
+            )}
+            <ReviewRow
+               hint={state === 'in_call' ? 'Right after the call' : 'Usually within a day'}
+               title="Team approval"
+               tone={state === 'in_call' ? 'locked' : 'waiting'}
+            />
+            <ReviewRow hint="Opens when you’re approved" title={applyTitle} tone="locked" />
+         </ul>
       </div>
    );
 }

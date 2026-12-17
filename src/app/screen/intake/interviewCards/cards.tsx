@@ -7,7 +7,6 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ALT_WAYS, hipUrl, videoFallbacks } from '@/app/screen/intake/interviewCards/look';
 import { CARD_STRINGS, type CardKey, fill, MAX_ATTEMPTS } from '@/app/screen/intake/interviewCards/strings';
 import { browserHint, canRecordHere, type Clip, MIN_SECONDS, useClip } from '@/app/screen/intake/interviewCards/useClip';
-import { messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
 import { PickerHelp } from '@/app/screen/PickerHelp';
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
 import type { ILang } from '@/lib/intake/interview';
@@ -289,12 +288,11 @@ export function Playback({ url, label }: { url: string; label: string }) {
 export type VideoOut =
    | { kind: 'clip'; clip: Clip; retakes: number; attempts: number }
    | { kind: 'type'; text: string }
-   | { kind: 'messenger' }
    | { kind: 'event'; name: string; data: Record<string, unknown> };
 
 /**
  * VideoCard / ShowMeCard: ready → rec → preview → (upload: the parent's busy) → sent; rec → fail → Try again,
- * "send it on Messenger", "Open in Chrome" help, Type instead (only after a failed attempt). Recordings are
+ * the phone's own camera app, "Open in Chrome" help, Type instead (only after a failed attempt). Recordings are
  * limited to MAX_ATTEMPTS per video question (`used` = made before this card); after the last one the answer
  * in hand is sent (no Retake), or, if none worked, the other ways.
  */
@@ -307,11 +305,16 @@ export function VideoCard({
    maxSeconds,
    used,
    typeAllowed,
-   messenger,
    stage,
    onOut,
-   voiceGate = false
+   voiceGate = false,
+   notHeard = null,
+   typeFirst = false
 }: Base & {
+   /** Our AI made out no words in their last recording: 'again' = record once more (typing comes after that), 'type' = only typing is left. */
+   notHeard?: 'again' | 'type' | null;
+   /** "Type instead" shows before any recording (a phone we could not hear, twice). */
+   typeFirst?: boolean;
    /** Don't take a silent answer (proof required switch; never on the short show-me video). */
    voiceGate?: boolean;
    question: string;
@@ -320,8 +323,6 @@ export function VideoCard({
    used: number;
    /** The engine allows typing (after a recording that did not work). */
    typeAllowed: boolean;
-   /** "Send a short video to Moodeng on Messenger" (needs their Messenger linked). */
-   messenger: boolean;
    stage: (s: Stage) => void;
    onOut: (o: VideoOut) => void;
 }) {
@@ -406,13 +407,23 @@ export function VideoCard({
    };
 
    if (!said && rec.phase === 'ready') return <Body />;
-   if (typing) return <TypeBox busy={busy} lang={lang} onSend={(text) => onOut({ kind: 'type', text })} placeholder={L('vTypePh')} />;
+   if (typing || notHeard === 'type') return <TypeBox busy={busy} lang={lang} onSend={(text) => onOut({ kind: 'type', text })} placeholder={L('vTypePh')} />;
 
+   const again = notHeard === 'again';
    const caption =
-      rec.phase === 'rec' ? (early ? L('recMore') : rec.seconds >= MIN_SECONDS ? L('recStop') : L('recKeep')) : L('recTap');
+      rec.phase === 'rec'
+         ? early
+            ? L('recMore')
+            : rec.seconds >= MIN_SECONDS
+              ? L('recStop')
+              : L('recKeep')
+         : L(again ? 'vRecAgain' : 'recTap');
+   // The other way while ready: after a recording that did not work. Not yet on "I couldn't hear you", unless no
+   // recording is left (never a card with nothing to tap).
+   const typeLink = typeFirst || (typeAllowed && used > 0 && (!again || left <= 0));
    const fallbacks = videoFallbacks({
       attemptsLeft: left,
-      messenger,
+      cameraApp: !chrome,
       // "Open in Chrome to record" only inside an app's browser (Facebook, Messenger, Instagram, TikTok...);
       // in Chrome or Safari it would send them where they already are.
       chromeHelp: detectInAppBrowser().isInApp,
@@ -445,12 +456,12 @@ export function VideoCard({
             ) : null}
             {rec.phase === 'ready' ? (
                <div className="note sun rise" style={rise(2)}>
-                  <i aria-hidden="true">☀</i>
-                  <span>{L('vTip')}</span>
+                  <i aria-hidden="true">{again ? '🔇' : '☀'}</i>
+                  <span>{L(again ? 'vUnheardTip' : 'vTip')}</span>
                </div>
             ) : null}
             {/* The last recording did not work (the engine allows typing now): the other way stays on screen. */}
-            {rec.phase === 'ready' && typeAllowed && used > 0 ? <LinkBtn onClick={() => setTyping(true)}>{L('vType')}</LinkBtn> : null}
+            {rec.phase === 'ready' && typeLink ? <LinkBtn onClick={() => setTyping(true)}>{L('vType')}</LinkBtn> : null}
             {sending ? (
                <>
                   <div className="meter rise">
@@ -462,8 +473,17 @@ export function VideoCard({
             {failedHere && chrome ? (
                <PickerHelp
                   onCamera={() => camApp.current?.click()}
+                  place="interview_video"
                   secondaryCamera
-                  words={{ title: L('pkTitle'), camera: L('pkCamera'), cameraHint: L('pkHint'), settings: L('pkSettings'), chrome: L('pkChrome'), permission: L('pkPermission'), allow: L('pkAllow') }}
+                  words={{
+                     title: L('pkTitle'),
+                     camera: L('pkCamera'),
+                     cameraHint: L('pkHint'),
+                     settings: (app) => L('pkSettings').replace(/Messenger/g, app),
+                     chrome: L('pkChrome'),
+                     permission: L('pkPermission'),
+                     allow: L('pkAllow')
+                  }}
                />
             ) : null}
          </Body>
@@ -515,7 +535,7 @@ export function VideoCard({
             {failedHere ? (
                <>
                   {fallbacks.includes('again') ? <Main onClick={record}>{L('vAgain')}</Main> : null}
-                  {fallbacks.includes('messenger') ? <MessengerLink label={L('vMessenger')} onOpen={() => onOut({ kind: 'messenger' })} /> : null}
+                  {fallbacks.includes('camera_app') ? <LinkBtn onClick={() => camApp.current?.click()}>{L('vCameraApp')}</LinkBtn> : null}
                   {fallbacks.includes('chrome') && !chrome ? (
                      <LinkBtn
                         onClick={() => {
@@ -529,49 +549,6 @@ export function VideoCard({
                   {fallbacks.includes('type') ? <LinkBtn onClick={() => setTyping(true)}>{L('vType')}</LinkBtn> : null}
                </>
             ) : null}
-         </Footer>
-      </>
-   );
-}
-
-/** Opens the Moodeng chat through the existing helper (its web-chat route on iPhone's Facebook browser, the Android fallback). */
-function MessengerLink({ label, onOpen }: { label: string; onOpen: () => void }) {
-   const link = messengerSupportLinkProps('interview_video');
-   return (
-      <a
-         className="link rise"
-         href={link.href}
-         onClick={(e) => {
-            onOpen();
-            link.onClick(e);
-         }}
-         rel={link.rel}
-         target={link.target}
-      >
-         {label}
-      </a>
-   );
-}
-
-/** After "send it on Messenger": the chat opened; they come back and go on. */
-export function MessengerWaitCard({ lang, busy, onBack, onType }: Base & { onBack: () => void; onType: () => void }) {
-   const L = useL(lang);
-   return (
-      <>
-         <Body>
-            <div className="msg rise">
-               <small>Messenger</small>
-               <div className="row">
-                  <img alt="" src={hipUrl('pin')} />
-                  <span className="bb">{L('vMessengerWait')}</span>
-               </div>
-            </div>
-            <LinkBtn onClick={onType}>{L('vType')}</LinkBtn>
-         </Body>
-         <Footer>
-            <Main disabled={busy} onClick={onBack}>
-               {busy ? L('checking') : L('vMessengerBack')}
-            </Main>
          </Footer>
       </>
    );

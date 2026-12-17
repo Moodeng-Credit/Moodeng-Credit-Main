@@ -55,6 +55,10 @@ vi.mock('@/hooks/useIncomeDocRequirement', () => ({
 vi.mock('@/hooks/useIncomeAsk', () => ({
    useIncomeAsk: () => ({ dashboard: false, loanRequest: false, reason: 'signed_out' })
 }));
+// Surprise video questions (video_questions switch): none due in these tests (it fetches through React Query).
+vi.mock('@/hooks/useVideoQuestions', () => ({
+   useVideoQuestions: () => ({ due: false, isLoading: false, markDone: () => undefined })
+}));
 vi.mock('@/hooks/usePushNotifications', () => ({
    usePushNotifications: () => ({
       isSupported: false,
@@ -1155,10 +1159,21 @@ describe('the five-group ladder: the app, the edge functions and the database ho
       return rest.slice(begin, rest.indexOf(tag[1], begin));
    };
 
-   it('LADDER_GROUPS is identical in the app and the edge functions', async () => {
+   // The +$1 rule (live since 2026-12-06) lifts tier 2's step and spin from 1 to 2 inside app_private.ladder_groups. The
+   // team page says the live numbers; the first migration's row and the edge functions' copy still hold 1.
+   const PLUS_ONE = 'supabase/migrations/20261206190000_repay_plus_one.sql';
+   const beforePlusOne = <T extends { id: string }>(group: T): T => (group.id === 'g2' ? { ...group, step: 1, earlyMax: 1 } : group);
+   it("the +$1 rule's migration is what makes tier 2's step and spin 2", async () => {
+      const { LADDER_GROUPS } = await import('@/app/admin/ladderTiers');
+      const body = sqlBody(await read(PLUS_ONE), 'app_private.ladder_groups');
+      expect(/g\.id = 'g2' and s\.plus_one then (\d+)::numeric else g\.step_usd/.exec(body)?.[1]).toBe(String(LADDER_GROUPS.g2.step));
+      expect(/g\.id = 'g2' and s\.plus_one then (\d+)::numeric else g\.early_max/.exec(body)?.[1]).toBe(String(LADDER_GROUPS.g2.earlyMax));
+   });
+   it('LADDER_GROUPS is identical in the app and the edge functions, but for the +$1 rule', async () => {
       const client = await import('@/app/admin/ladderTiers');
       const server = await import('../../supabase/functions/_shared/creditAndPoints.ts');
-      expect(client.LADDER_GROUPS).toEqual(server.LADDER_GROUPS);
+      for (const id of client.LADDER_GROUP_IDS) expect(beforePlusOne(client.LADDER_GROUPS[id])).toEqual(beforePlusOne(server.LADDER_GROUPS[id]));
+      expect(Object.keys(client.LADDER_GROUPS)).toEqual(Object.keys(server.LADDER_GROUPS));
       expect([...client.LADDER_GROUP_IDS]).toEqual([...server.LADDER_GROUP_IDS]);
       expect(client.LADDER5_FROM).toBe(server.LADDER5_FROM);
       expect(client.LEGACY_JOINED_BEFORE).toBe(server.LEGACY_JOINED_BEFORE);
@@ -1182,7 +1197,7 @@ describe('the five-group ladder: the app, the edge functions and the database ho
       expect(rows.map((row) => row[1])).toEqual([...LADDER_GROUP_IDS]);
       expect(rows).toHaveLength(5);
       rows.forEach((row, index) => {
-         const group = LADDER_GROUPS[row[1] as keyof typeof LADDER_GROUPS];
+         const group = beforePlusOne(LADDER_GROUPS[row[1] as keyof typeof LADDER_GROUPS]);
          expect(Number(row[2])).toBe(index + 1);
          expect(Number(row[2])).toBe(group.tier);
          expect(row[3]).toBe(group.name);
@@ -1195,7 +1210,7 @@ describe('the five-group ladder: the app, the edge functions and the database ho
          expect(value(row[10])).toBe(group.earlyMax);
       });
    });
-   it("the table is the owner's (2026-11-30): caps 25 / 35 / 60 / 80, a month 3 / 5 / 10 / 10, steps 1 / 5 / 10 / 10, tier 1 has nothing", async () => {
+   it("the table is the owner's (2026-11-30): caps 25 / 35 / 60 / 80, a month 3 / 5 / 10 / 10, steps 2 / 5 / 10 / 10, tier 1 has nothing", async () => {
       const { LADDER_GROUPS, LADDER_GROUP_IDS } = await import('@/app/admin/ladderTiers');
       const column = <K extends keyof (typeof LADDER_GROUPS)['g1']>(key: K) => LADDER_GROUP_IDS.map((id) => LADDER_GROUPS[id][key]);
       expect(column('tier')).toEqual([1, 2, 3, 4, 5]);
@@ -1205,8 +1220,8 @@ describe('the five-group ladder: the app, the edge functions and the database ho
       expect(column('top')).toEqual([null, 25, 35, 60, 80]);
       expect(column('mode')).toEqual(['none', 'budget', 'budget', 'budget', 'budget']);
       expect(column('budget')).toEqual([null, 3, 5, 10, 10]);
-      expect(column('step')).toEqual([null, 1, 5, 10, 10]);
-      expect(column('earlyMax')).toEqual([null, 1, 2, 5, 5]);
+      expect(column('step')).toEqual([null, 2, 5, 10, 10]);
+      expect(column('earlyMax')).toEqual([null, 2, 2, 5, 5]);
       // One step never passes the month's cap, and the largest spin prize never passes the step.
       for (const id of LADDER_GROUP_IDS) {
          const group = LADDER_GROUPS[id];

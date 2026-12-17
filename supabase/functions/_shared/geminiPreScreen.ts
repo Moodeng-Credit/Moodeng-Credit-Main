@@ -10,13 +10,14 @@ import type { IncomeProofRead } from './incomeDocs.ts';
 import { MEDICAL_PROMPT, type MedicalRead, MONEY_GRADE_PROMPT, PHOTO_PROMPT, STORY_CHECK_PROMPT, type PhotoCheck, toMedical, toPhotoCheck, worstMedical } from './prescreenV2.ts';
 import { withToday } from './aiToday.ts';
 import { withScoringIncomeDefinitions } from './incomeDefinitions.ts';
+import { paperAnswersForAi } from './paperAnswers.ts';
 import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
 
 export { GEMINI_MODEL };
 const URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 const GEMINI_READS = 3;
 // Inline request limit is 20 MB (base64 grows files by a third).
-const MAX_INLINE_BYTES = 14 * 1024 * 1024;
+export const MAX_INLINE_BYTES = 14 * 1024 * 1024;
 
 export type GeminiQuestion = { id: string; text: string; good?: string; kind?: string; alt?: string };
 type Inline = { mime: string; bytes: Uint8Array };
@@ -71,6 +72,8 @@ export type GeminiResult = {
    /** v2 medical question: the most severe of the reads (null = not asked / no read had it). */
    medical: MedicalRead | null;
    income: IncomeProofRead | null;
+   /** How many of the proof files it was given, from the start of the list: the rest did not fit (fitIncomeFiles). */
+   papersRead: number;
    reads: Array<{ summary?: unknown; answers?: unknown; income?: unknown; flags?: unknown; repay_chance?: unknown; reasons?: unknown }>;
 };
 
@@ -331,6 +334,8 @@ export async function gradeWithGemini(
       examples: unknown[];
       /** A locked proof-of-income PDF opened with their password and read by DeepSeek (preScreening lockedPdfFacts): never the file or the password. */
       lockedPdfRead?: Record<string, unknown> | null;
+      /** Their answers about lines on their papers (paperAnswers.ts). None = the same input as before. */
+      paperAnswers?: string[];
       /** income_definitions setting on (incomeDefinitions.ts): the system prompt ends with the definitions. */
       incomeDefinitions?: boolean;
    }
@@ -382,6 +387,7 @@ export async function gradeWithGemini(
             }),
             income_files: input.incomeFiles.length,
             ...(input.lockedPdfRead ? { locked_pdf_read: input.lockedPdfRead } : {}),
+            ...paperAnswersForAi(input.paperAnswers ?? []),
             ...(input.examples.length ? { team_examples: input.examples } : {})
          })
       }
@@ -455,6 +461,7 @@ export async function gradeWithGemini(
       photoSeen,
       medical,
       income,
+      papersRead: input.incomeFiles.length,
       reads: reads.map((r) => ({
          summary: r.summary,
          flags: r.flags,

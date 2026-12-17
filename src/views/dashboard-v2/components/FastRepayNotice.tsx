@@ -285,7 +285,8 @@ export function useFastRepayNotice({
                       joinedAt: user?.createdAt,
                       streak,
                       locale,
-                      ceiling
+                      ceiling,
+                      rewardUnit
                    })
                 )
               : withoutPacedLevelUp(

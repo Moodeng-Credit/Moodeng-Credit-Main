@@ -461,6 +461,40 @@ export const countsFromAt = (
  * 00:00 (loan's zone) on the loan's halfway day, never sooner than 48h after funding: the start of its
  * "2nd half", the best days to pay. Mirrors app_private.loan_reward_from_at. Null without both dates.
  */
+/**
+ * "The last four days" (migration 20261215100000_last_four_days_auto_raise.sql): a TIER 4 or 5 loan FUNDED from
+ * this moment earns its tier's full step only when repaid in the last FULL_LAST_DAYS days before the due day (and on it),
+ * and that step lands by itself. The database decides (telegram_bot_settings 'last_four_days_from',
+ * app_private.loan_full_from_at); this copy keeps the bots' dates honest. Infinity = off. Set it to the same
+ * moment as the database's when the rule is switched on. The app itself shows the database's dates.
+ */
+export const LAST_FOUR_DAYS_FROM: number = Number.POSITIVE_INFINITY;
+export const FULL_LAST_DAYS = 4;
+/** The tiers on the rule (owner, 2026-12-14: "only tier 4 and 5"). Mirrors app_private.last4_groups. */
+export const FULL_LAST_GROUPS: readonly string[] = ['g4', 'g5'];
+
+/**
+ * From when repaying a tier-rule loan earns the full step. A loan on the last-four-days rule: the LATER of its
+ * 2nd half and 00:00 (loan's zone) FULL_LAST_DAYS days before its due day. Every other loan: its 2nd half.
+ * `group` is the borrower's tier (app_private.limit_ceiling 'group'): only FULL_LAST_GROUPS are on the rule, and
+ * an unknown tier is not. Mirrors app_private.loan_full_from_at. `from` is for tests.
+ */
+export const fullRaiseFromAt = (
+   fundedAt: string | null | undefined,
+   dueDate?: string | Date | null,
+   dueTimezone?: string | null,
+   group?: string | null,
+   from: number = LAST_FOUR_DAYS_FROM
+): Date | null => {
+   const half = secondHalfStartAt(fundedAt, dueDate, dueTimezone);
+   const funded = fundedAt ? Date.parse(fundedAt) : NaN;
+   if (!half || !dueDate || !(funded >= from) || !group || !FULL_LAST_GROUPS.includes(group)) return half;
+   const zone = isUsableTimezone(dueTimezone) ? dueTimezone : DEFAULT_TIMEZONE;
+   const due = new Date(dueDate);
+   const lastDays = zonedMidnightUtc(due.getUTCFullYear(), due.getUTCMonth() + 1, due.getUTCDate() - FULL_LAST_DAYS, zone);
+   return new Date(Math.max(half.getTime(), lastDays.getTime()));
+};
+
 export const secondHalfStartAt = (
    fundedAt: string | null | undefined,
    dueDate?: string | Date | null,

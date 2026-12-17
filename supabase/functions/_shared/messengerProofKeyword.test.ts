@@ -49,10 +49,12 @@ Deno.test('proof required: statement_required on and proof_required not off', ()
    assertEquals(proofRequiredFrom(null), false);
 });
 
-Deno.test('photo reply: a waiting pre-screening gets the way back to "I sent it"', () => {
+Deno.test('photo reply: a waiting pre-screening gets the way back, and only that link', () => {
    assertEquals(photoReply('en', 1, 'photo', false).includes('continue'), false);
    const w = photoReply('en', 2, 'photo', true);
    assertEquals(w.includes('We received your 2 photos'), true);
-   assertEquals(w.includes('“I sent it”') && w.includes('https://moodeng.app/continue?via=bot'), true);
-   assertEquals(photoReply('fil', 1, 'file', true).includes('Na-send ko na'), true);
+   assertEquals(w.includes('https://moodeng.app/continue?via=bot'), true);
+   // The “I sent it” button is gone (2026-12-16): the page goes on by itself.
+   assertEquals(/I sent it/.test(w), false);
+   assertEquals(photoReply('fil', 1, 'file', true, 'https://moodeng.app/send/x').includes('/send/'), false);
 });

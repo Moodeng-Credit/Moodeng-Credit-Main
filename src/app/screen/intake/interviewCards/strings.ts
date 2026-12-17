@@ -92,16 +92,18 @@ export const CARD_STRINGS = {
    },
    vRecAgain: { en: 'Record again', fil: 'Mag-record ulit' },
    vTypePh: { en: 'Type your answer here', fil: 'I-type ang sagot mo dito' },
+   // NEW 2026-12-16: our AI listened and made out no words (muffled, a loud TV). Taglish NEEDS NATIVE CHECK.
+   vListen: { en: 'Thank you! Let me listen…', fil: 'Salamat! Pakikinggan ko…' },
+   vUnheard: {
+      en: 'I couldn’t hear you. Turn off the TV, hold the phone close and record again.',
+      fil: 'Hindi kita narinig. Patayin ang TV, ilapit ang phone at mag-record ulit.'
+   },
+   vUnheardTip: { en: 'TV off. Phone close to your mouth.', fil: 'Patay ang TV. Phone malapit sa bibig.' },
+   vUnheardType: {
+      en: 'I still can’t hear you. No problem! Type your answer.',
+      fil: 'Hindi pa rin kita marinig. Okay lang! I-type na lang ang sagot mo.'
+   },
    // 3.10 addendum 2: when it cannot record here
-   vMessenger: {
-      en: 'Can’t record here? Send a short video to Moodeng on Messenger',
-      fil: 'Hindi maka-record dito? Mag-send ng maikling video kay Moodeng sa Messenger'
-   },
-   vMessengerWait: {
-      en: 'Send the video in our Messenger chat. I’ll be here when you come back.',
-      fil: 'I-send ang video sa Messenger chat namin. Nandito lang ako pagbalik mo.'
-   },
-   vMessengerBack: { en: 'I sent it', fil: 'Na-send ko na' },
    vChrome: { en: 'Open in Chrome to record', fil: 'Buksan sa Chrome para mag-record' },
    vPlay: { en: 'Your video, to watch before you send it', fil: 'Ang video mo, panoorin bago i-send' },
    // The existing PickerHelp box, in video words, on the video card.

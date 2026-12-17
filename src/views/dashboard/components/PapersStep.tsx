@@ -1,0 +1,546 @@
+import { type ChangeEvent, useCallback, useEffect, useRef, useState } from 'react';
+
+import { Check, Clock3, Loader2, Upload } from 'lucide-react';
+import posthog from 'posthog-js';
+
+import { PaperQuestionBox } from '@/components/PaperQuestionBox';
+import { SendInBrowser } from '@/components/SendInBrowser';
+
+import { NO_NOTE, type NoteState, usePaperNotes } from '@/hooks/usePaperNotes';
+
+import { ACCEPT, sendIncomeDocPassword } from '@/app/documents/incomeDocUpload';
+import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
+import { EXTERNAL_LINKS } from '@/config/externalLinks';
+import { SEND_ACCEPT } from '@/lib/evidence/cardSend';
+import { answerPaperQuestion, fetchMyPapers, sayPaidInCash, sendPaper } from '@/lib/papersApi';
+import {
+   cardReplyCode,
+   type MyPapers,
+   type Paper,
+   PAPER_NOTE_MAX,
+   type PaperCode,
+   paperFixLine,
+   type PaperId,
+   paperOffersCash,
+   paperRoute,
+   PAPERS_COPY,
+   papersCanSend,
+   type PapersLanguage,
+   papersPollMs,
+   papersStillReading,
+   paperTakesNote,
+   paperTakesPlatformPay,
+   paperText
+} from '@/lib/papersStep';
+import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
+
+// The loan form's "Before you send" papers step (papers_rule, 2026-12-15): shown after the form is filled and
+// before the request goes out, while some paper is not done. One row per paper: a tick, or one upload button;
+// what they sent shows "Reading…" then a tick, or the one thing to fix. "Send request" stays off until every
+// paper is done (or was sent and waits for the team). No skip; nothing typed counts. Logic: @/lib/papersStep.
+// Photos don't open in Facebook's browser: that row offers Chrome / Safari (their send page, made for that paper) or the
+// camera, and the list is looked at again by itself while they are away.
+// Our AI's questions about a paper they sent show under it, one at a time, and are answered before the request goes out.
+// Next to a paper they sent they can write a note for the team ("My pay was late this month"). It is optional, never
+// holds the request back and never makes a paper done; one still open when they leave is saved on the way
+// (usePaperNotes.ts).
+
+const track = (event: string, props: Record<string, unknown> = {}) => {
+   try {
+      posthog.capture(event, { place: 'loan_request', ...props });
+   } catch {
+      // Analytics unavailable: the step still works.
+   }
+};
+
+const messengerHref = () =>
+   typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent)
+      ? EXTERNAL_LINKS.support.messengerLoginCodeAndroid
+      : EXTERNAL_LINKS.support.messengerDocuments;
+
+type RowNote = { kind: 'error'; text: string } | { kind: 'fix'; code: PaperCode };
+
+export default function PapersStep({
+   language,
+   reason,
+   amount,
+   repay,
+   initial,
+   onSend,
+   onBack,
+   preview = false
+}: {
+   language: PapersLanguage;
+   reason: string;
+   amount: number | null;
+   repay: number | null;
+   /** my_papers as the form found it (on). */
+   initial: Extract<MyPapers, { on: true }>;
+   /** Every paper done (or waiting for the team): send the request. */
+   onSend: () => void;
+   /** Back to the filled-in form (to change the amount or the reason). */
+   onBack?: () => void;
+   /** Dev preview: no calls. */
+   preview?: boolean;
+}) {
+   const copy = PAPERS_COPY[language] ?? PAPERS_COPY.en;
+   const [papers, setPapers] = useState<Extract<MyPapers, { on: true }>>(initial);
+   const [busy, setBusy] = useState<Partial<Record<PaperId, boolean>>>({});
+   const [notes, setNotes] = useState<Partial<Record<PaperId, RowNote>>>({});
+   const [passwords, setPasswords] = useState<Partial<Record<PaperId, string>>>({});
+   const written = usePaperNotes(preview, (id, removed) => track('papers_step_note', { paper: id, removed }));
+   const readingSinceRef = useRef<number | null>(null);
+   const aliveRef = useRef(true);
+
+   useEffect(() => {
+      aliveRef.current = true;
+      track('papers_step_shown', { papers: initial.papers.filter((p) => p.state !== 'done').map((p) => p.id) });
+      return () => {
+         aliveRef.current = false;
+      };
+      // Once per showing.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
+
+   useEffect(() => {
+      setPapers(initial);
+   }, [initial]);
+
+   const refresh = useCallback(async () => {
+      if (preview) return;
+      const next = await fetchMyPapers(reason);
+      if (!aliveRef.current) return;
+      // Turned off, or a pass, meanwhile: nothing left to ask here.
+      if (next && !next.on) {
+         setPapers((prev) => ({ ...prev, papers: prev.papers.map((p) => ({ ...p, state: 'done' as const, ask: undefined, checking: false })) }));
+         return;
+      }
+      if (next) setPapers(next);
+   }, [preview, reason]);
+
+   // The reason changed (to or from a bill): the list changes with it.
+   useEffect(() => {
+      void refresh();
+   }, [refresh]);
+
+   // A paper is being sent from Chrome / Safari: look when they come back, and every few seconds here.
+   const [away, setAway] = useState(false);
+   useEffect(() => {
+      if (!away || preview) return;
+      const look = () => document.visibilityState === 'visible' && void refresh();
+      const timer = window.setInterval(look, 6000);
+      document.addEventListener('visibilitychange', look);
+      return () => {
+         window.clearInterval(timer);
+         document.removeEventListener('visibilitychange', look);
+      };
+   }, [away, preview, refresh]);
+
+   // Gentle polling while something is being read; stops when the step closes.
+   const reading = papersStillReading(papers) || Object.values(busy).some(Boolean);
+   useEffect(() => {
+      if (preview || !reading) {
+         readingSinceRef.current = null;
+         return;
+      }
+      readingSinceRef.current ??= Date.now();
+      const timer = window.setTimeout(() => void refresh(), papersPollMs(Date.now() - readingSinceRef.current));
+      return () => window.clearTimeout(timer);
+   }, [preview, reading, papers, refresh]);
+
+   const pick = async (paper: Paper, event: ChangeEvent<HTMLInputElement>) => {
+      const files = Array.from(event.target.files ?? []);
+      event.target.value = '';
+      if (!files.length || preview) return;
+      setBusy((b) => ({ ...b, [paper.id]: true }));
+      setNotes((n) => ({ ...n, [paper.id]: undefined }));
+      track('papers_step_send', { paper: paper.id, files: files.length });
+      const result = await sendPaper(paper.id, files, { amount, repay, medical: paper.kind === 'medical' });
+      if (!aliveRef.current) return;
+      if (!result.ok) {
+         const text =
+            result.error === 'too_many' || result.error === 'limit'
+               ? copy.tooMany
+               : result.error === 'too_big'
+                 ? copy.tooBig
+                 : copy.sendFailed;
+         setNotes((n) => ({ ...n, [paper.id]: { kind: 'error', text } }));
+      } else if ('card' in result) {
+         const code = result.card.readable ? null : cardReplyCode(result.card.reason);
+         if (code) setNotes((n) => ({ ...n, [paper.id]: { kind: 'fix', code } }));
+      }
+      await refresh();
+      if (aliveRef.current) setBusy((b) => ({ ...b, [paper.id]: false }));
+   };
+
+   const openPdf = async (paper: Paper) => {
+      const password = passwords[paper.id]?.trim();
+      if (!password || !paper.doc || preview) return;
+      setBusy((b) => ({ ...b, [paper.id]: true }));
+      const reply = await sendIncomeDocPassword(paper.doc, password);
+      if (!aliveRef.current) return;
+      setPasswords((p) => ({ ...p, [paper.id]: '' }));
+      if ('opened' in reply && !reply.opened)
+         setNotes((n) => ({ ...n, [paper.id]: { kind: 'error', text: copy.wrongPassword(reply.left) } }));
+      else if ('failed' in reply) setNotes((n) => ({ ...n, [paper.id]: { kind: 'error', text: copy.sendFailed } }));
+      else setNotes((n) => ({ ...n, [paper.id]: undefined }));
+      await refresh();
+      if (aliveRef.current) setBusy((b) => ({ ...b, [paper.id]: false }));
+   };
+
+   // "I'm paid in cash" (where the pay arrives only): the server saves it and that row waits for the team.
+   const paidCash = async (paper: Paper) => {
+      track('papers_step_paid_cash');
+      if (preview) {
+         setPapers((prev) => ({
+            ...prev,
+            papers: prev.papers.map((p) => (p.id === paper.id ? { ...p, state: 'waiting_team' as const, cash: 'said' as const } : p))
+         }));
+         return;
+      }
+      setBusy((b) => ({ ...b, [paper.id]: true }));
+      setNotes((n) => ({ ...n, [paper.id]: undefined }));
+      const ok = await sayPaidInCash();
+      if (!aliveRef.current) return;
+      if (!ok) setNotes((n) => ({ ...n, [paper.id]: { kind: 'error', text: copy.sendFailed } }));
+      await refresh();
+      if (aliveRef.current) setBusy((b) => ({ ...b, [paper.id]: false }));
+   };
+
+   // Saved, then taken off the list at once: the next question (or the send button) shows before the server is asked again.
+   const answer = async (paper: Paper, questionId: string, said: string | File): Promise<boolean> => {
+      if (!paper.ask) return false;
+      const ok = preview || (await answerPaperQuestion(paper.ask.doc, questionId, said));
+      track('papers_step_answer', { paper: paper.id, photo: typeof said !== 'string', ok });
+      if (!ok || !aliveRef.current) return ok;
+      setPapers((prev) => ({
+         ...prev,
+         papers: prev.papers.map((p) => {
+            if (p.id !== paper.id || p.ask?.doc !== paper.ask?.doc || !p.ask) return p;
+            const open = p.ask.open.filter((q) => q.id !== questionId);
+            return { ...p, ask: open.length ? { ...p.ask, open } : undefined };
+         })
+      }));
+      void refresh();
+      return true;
+   };
+
+   const canSend = papersCanSend(papers) && !Object.values(busy).some(Boolean);
+
+   return (
+      <div
+         className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-5 text-md-b2 text-md-heading"
+         data-testid="papers-step"
+      >
+         <ConnectHero image={CONNECT_HIPPOS.cashout} title={copy.title} subtitle={copy.subtitle} />
+         <ul className="flex flex-col gap-2">
+            {papers.papers.map((paper) => (
+               <PaperRow
+                  key={paper.id}
+                  paper={paper}
+                  language={language}
+                  busy={busy[paper.id] === true}
+                  note={notes[paper.id]}
+                  park={papers.park}
+                  password={passwords[paper.id] ?? ''}
+                  onPassword={(value) => setPasswords((p) => ({ ...p, [paper.id]: value }))}
+                  onOpenPdf={() => void openPdf(paper)}
+                  onPick={(event) => void pick(paper, event)}
+                  onAway={() => setAway(true)}
+                  onPaidCash={() => void paidCash(paper)}
+                  onAnswer={(questionId, said) => answer(paper, questionId, said)}
+                  words={written.words[paper.id] ?? NO_NOTE}
+                  canNote={written.ready}
+                  onWords={(draft) => written.type(paper.id, draft)}
+                  onKeepWords={() => written.keep(paper.id)}
+                  onSaveWords={() => void written.save(paper.id)}
+               />
+            ))}
+         </ul>
+         <div className="mt-auto flex flex-col gap-1 pt-1">
+            <PrimaryButton
+               disabled={!canSend}
+               data-testid="papers-send"
+               onClick={() => {
+                  if (!canSend) return;
+                  track('papers_step_sent', { waiting: papers.papers.some((p) => p.state === 'waiting_team') });
+                  onSend();
+               }}
+            >
+               {copy.send}
+            </PrimaryButton>
+            <a
+               href={messengerHref()}
+               target="_blank"
+               rel="noopener noreferrer"
+               onClick={() => track('papers_step_cant_get')}
+               className="flex min-h-[44px] items-center justify-center text-[15px] font-semibold text-[#8a7c9c] underline-offset-2 hover:underline dark:text-[#a99cbb]"
+            >
+               {copy.cantGet}
+            </a>
+            {onBack ? (
+               <button
+                  type="button"
+                  onClick={onBack}
+                  className="min-h-[36px] text-[13px] font-semibold text-[#a99fb6] underline-offset-2 hover:underline dark:text-[#8a7c9c]"
+               >
+                  {copy.back}
+               </button>
+            ) : null}
+         </div>
+      </div>
+   );
+}
+
+function PaperRow({
+   paper,
+   language,
+   busy,
+   note,
+   park,
+   password,
+   onPassword,
+   onOpenPdf,
+   onPick,
+   onAway,
+   onPaidCash,
+   onAnswer,
+   words,
+   canNote,
+   onWords,
+   onKeepWords,
+   onSaveWords
+}: {
+   paper: Paper;
+   language: PapersLanguage;
+   busy: boolean;
+   note: RowNote | undefined;
+   park: boolean;
+   password: string;
+   onPassword: (value: string) => void;
+   onOpenPdf: () => void;
+   onPick: (event: ChangeEvent<HTMLInputElement>) => void;
+   onAway: () => void;
+   onPaidCash: () => void;
+   onAnswer: (questionId: string, answer: string | File) => Promise<boolean>;
+   words: NoteState;
+   /** The saved notes are in, so the box can be offered. */
+   canNote: boolean;
+   onWords: (draft: string) => void;
+   onKeepWords: () => void;
+   onSaveWords: () => void;
+}) {
+   const copy = PAPERS_COPY[language] ?? PAPERS_COPY.en;
+   const done = paper.state === 'done';
+   const route = paperRoute(paper.id);
+   const accept = route.kind === 'card' ? SEND_ACCEPT[route.card] : ACCEPT;
+   // A fresh bill / GScore reply says the exact fix before the server's list catches up.
+   const fixCode: PaperCode | null = paper.state === 'not_enough' ? (note?.kind === 'fix' ? note.code : paper.code) : null;
+   const reading = busy || paper.state === 'reading' || paper.checking === true;
+   // With the proof guard off a send we could not read holds the request back, so they can send it again.
+   const heldBack = paper.state === 'waiting_team' && !park && paper.cash !== 'said';
+   const canUpload = !done && !reading && (paper.state !== 'waiting_team' || heldBack);
+   // "Can you add …?" about a paper that is already ticked or with the team: the row has no upload button then.
+   const asksFiles = !canUpload && !reading && paper.ask?.open[0]?.kind === 'file';
+   const picker = usePickerWatch();
+   const input = useRef<HTMLInputElement>(null);
+   const camera = useRef<HTMLInputElement>(null);
+   const onFiles = (event: ChangeEvent<HTMLInputElement>) => {
+      picker.setBlocked(false);
+      onPick(event);
+   };
+
+   return (
+      <li
+         className={`flex flex-col gap-2 rounded-[16px] border-2 px-4 py-3 ${
+            done ? 'border-[#cdeed8] bg-[#f4fcf6] dark:border-[#1f4a2c] dark:bg-[#10241a]' : 'border-[#e5ddf0] dark:border-[#3a2d4f]'
+         }`}
+         data-testid={`paper-${paper.id}`}
+         data-state={paper.state}
+      >
+         <div className="flex items-start gap-3">
+            <span
+               className={`mt-0.5 grid size-6 shrink-0 place-items-center rounded-full ${
+                  done ? 'bg-[#2f8a4a] text-white' : 'border-2 border-[#d6cfe0] dark:border-[#4a3d60]'
+               }`}
+            >
+               {done ? <Check aria-hidden="true" size={15} strokeWidth={3} /> : null}
+            </span>
+            <div className="min-w-0 flex-1">
+               <p className="text-[16px] font-semibold leading-[21px] text-[#3b2f4a] dark:text-[#f5f0ff]">
+                  {paperText(paper.label, language)}
+               </p>
+               {done && !paper.checking ? (
+                  <p className="text-[14px] font-semibold text-[#2f8a4a]">{copy.have}</p>
+               ) : reading ? (
+                  <p className="flex items-center gap-1.5 text-[14px] font-semibold text-[#6b55f7]">
+                     <Loader2 aria-hidden="true" className="animate-spin" size={14} />
+                     {busy && paper.state !== 'reading' ? copy.uploading : copy.reading}
+                  </p>
+               ) : paper.state === 'waiting_team' ? (
+                  <p className="flex items-center gap-1.5 text-[14px] text-[#7b6b8c] dark:text-[#b9abcc]">
+                     <Clock3 aria-hidden="true" size={14} />
+                     {heldBack ? copy.waitingHold : copy.waiting}
+                  </p>
+               ) : fixCode ? (
+                  <p className="text-[14px] font-semibold leading-[19px] text-[#b4540a] dark:text-[#ffb067]" data-testid="paper-fix">
+                     {paperFixLine(
+                        { id: paper.id, code: fixCode, days: paper.days, label: paper.label, kind: paper.kind, from: paper.from },
+                        language
+                     )}
+                  </p>
+               ) : (
+                  // The pay line can name their bank: never in a recording.
+                  <p
+                     className={`text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc] ${paper.id === 'papers_pay_lands' ? 'ph-no-capture' : ''}`}
+                  >
+                     {paperText(paper.hint, language)}
+                  </p>
+               )}
+               {!reading && paperTakesPlatformPay(paper) ? (
+                  <p className="mt-1 text-[14px] leading-[19px] text-[#7b6b8c] dark:text-[#b9abcc]">{copy.platformPay}</p>
+               ) : null}
+               {note?.kind === 'error' ? <p className="mt-1 text-[14px] font-semibold text-[#c0392b]">{note.text}</p> : null}
+            </div>
+         </div>
+         {paper.code === 'locked_pdf' && paper.state === 'not_enough' && !busy ? (
+            <div className="flex gap-2">
+               <input
+                  type="password"
+                  autoComplete="off"
+                  value={password}
+                  onChange={(e) => onPassword(e.target.value)}
+                  placeholder={copy.password}
+                  aria-label={copy.password}
+                  className="min-h-[44px] min-w-0 flex-1 rounded-[12px] border-2 border-[#e5ddf0] bg-white px-3 text-[16px] dark:border-[#3a2d4f] dark:bg-[#171024]"
+               />
+               <button
+                  type="button"
+                  onClick={onOpenPdf}
+                  disabled={!password.trim()}
+                  className="min-h-[44px] rounded-[12px] border-2 border-[#6b55f7] px-4 text-[15px] font-bold text-[#6b55f7] disabled:opacity-40"
+               >
+                  {copy.openPdf}
+               </button>
+            </div>
+         ) : null}
+         {canUpload ? (
+            <button
+               className="flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#b9aef9] text-[15px] font-bold text-[#6b55f7] dark:border-[#4a3d80]"
+               onClick={() => picker.open(input.current)}
+               type="button"
+            >
+               {picker.checking ? (
+                  <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" size={16} />
+               ) : (
+                  <Upload aria-hidden="true" size={16} />
+               )}
+               {paper.state === 'missing' ? copy.upload : copy.uploadAgain}
+            </button>
+         ) : null}
+         {canUpload || asksFiles ? (
+            <>
+               <input accept={accept} data-testid={`paper-input-${paper.id}`} hidden multiple onChange={onFiles} ref={input} type="file" />
+               <input accept="image/*" capture="environment" hidden onChange={onFiles} ref={camera} type="file" />
+               {!picker.blocked ? null : route.kind === 'document' ? (
+                  <SendInBrowser onCamera={() => camera.current?.click()} onOpened={onAway} paper={paper.id} place="loan_papers" waiting />
+               ) : (
+                  <PickerHelp onCamera={() => camera.current?.click()} place="loan_papers_card" />
+               )}
+            </>
+         ) : null}
+         {canUpload && paperOffersCash(paper) ? (
+            <button
+               type="button"
+               onClick={onPaidCash}
+               className="min-h-[36px] self-center text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]"
+               data-testid="paper-paid-cash"
+            >
+               {copy.paidCash}
+            </button>
+         ) : null}
+         {paper.ask && !reading ? (
+            <PaperQuestionBox
+               addFiles={asksFiles ? { onClick: () => picker.open(input.current), label: copy.addFiles } : undefined}
+               ask={paper.ask}
+               copy={copy}
+               onAnswer={onAnswer}
+               place="loan_papers_question"
+            />
+         ) : null}
+         {(canNote && paperTakesNote(paper)) || words.saved || words.draft !== null ? (
+            <PaperNote language={language} onLeave={onKeepWords} onSave={onSaveWords} onType={onWords} paper={paper.id} words={words} />
+         ) : null}
+      </li>
+   );
+}
+
+/** "Add a note" under a paper: closed it is one small link; what they wrote stays in view. Never in a recording. */
+function PaperNote({
+   paper,
+   language,
+   words,
+   onType,
+   onLeave,
+   onSave
+}: {
+   paper: PaperId;
+   language: PapersLanguage;
+   words: NoteState;
+   onType: (draft: string) => void;
+   onLeave: () => void;
+   onSave: () => void;
+}) {
+   const copy = PAPERS_COPY[language] ?? PAPERS_COPY.en;
+   const box = useRef<HTMLTextAreaElement>(null);
+   const open = words.draft !== null;
+   const tapped = useRef(false);
+   useEffect(() => {
+      if (open && tapped.current) box.current?.focus();
+      tapped.current = false;
+   }, [open]);
+   const start = () => {
+      tapped.current = true;
+      onType(words.saved);
+   };
+   const link = 'text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]';
+
+   if (!open)
+      return words.saved ? (
+         <div className="ph-no-capture flex items-center gap-3 pl-9" data-clarity-mask="true" data-testid={`paper-note-${paper}`}>
+            <p className="min-w-0 flex-1 break-words text-[14px] leading-[19px] text-[#3b2f4a] dark:text-[#f5f0ff]">“{words.saved}”</p>
+            <button className={`min-h-[44px] shrink-0 ${link}`} onClick={start} type="button">
+               {copy.editNote}
+            </button>
+         </div>
+      ) : (
+         <button className={`min-h-[36px] self-start pl-9 ${link}`} data-testid={`paper-add-note-${paper}`} onClick={start} type="button">
+            {copy.addNote}
+         </button>
+      );
+   return (
+      <div className="ph-no-capture flex flex-col gap-2" data-clarity-mask="true" data-testid={`paper-note-${paper}`}>
+         <textarea
+            aria-label={copy.noteLabel}
+            className="min-h-[64px] w-full resize-none rounded-[12px] border-2 border-[#e5ddf0] bg-white px-3 py-2 text-[16px] leading-[21px] text-[#3b2f4a] placeholder:text-[#8a7c9c] dark:border-[#3a2d4f] dark:bg-[#171024] dark:text-[#f5f0ff] dark:placeholder:text-[#a99cbb]"
+            data-ph-mask="true"
+            maxLength={PAPER_NOTE_MAX}
+            onBlur={onLeave}
+            onChange={(e) => onType(e.target.value)}
+            placeholder={copy.noteExample}
+            ref={box}
+            rows={2}
+            value={words.draft ?? ''}
+         />
+         {words.failed ? <p className="text-[14px] font-semibold text-[#c0392b]">{copy.sendFailed}</p> : null}
+         <button
+            className="min-h-[44px] self-end rounded-[12px] border-2 border-[#6b55f7] px-5 text-[15px] font-bold text-[#6b55f7] disabled:opacity-40 dark:text-[#b4a6ff]"
+            disabled={words.busy}
+            onClick={onSave}
+            type="button"
+         >
+            {copy.saveNote}
+         </button>
+      </div>
+   );
+}

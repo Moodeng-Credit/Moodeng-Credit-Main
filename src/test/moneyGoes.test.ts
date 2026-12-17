@@ -1,7 +1,7 @@
 // Where the money goes: outgoing lines sorted by who or what received them. Everyone and every number here is made up.
 import { describe, expect, it } from 'vitest';
 
-import { buildMoneyGoes, type GoesDoc, sortLine } from '@/app/admin/scorecard/moneyGoes';
+import { buildMoneyGoes, type GoesDoc, onceAcrossPhotos, sortLine } from '@/app/admin/scorecard/moneyGoes';
 
 const doc = (lines: Array<[string, number, string?]>, over: Partial<GoesDoc> = {}): GoesDoc => ({
    created_at: '2026-12-01T00:00:00.000Z',
@@ -12,6 +12,34 @@ const doc = (lines: Array<[string, number, string?]>, over: Partial<GoesDoc> = {
       transactions: lines.map(([description, amount, date]) => ({ description, amount, date: date ?? '2026-11-10' }))
    },
    ...over
+});
+
+describe('photos of one history that overlap', () => {
+   const row = (page: number | null, description: string, amount = -500, date = '2026-11-25') => ({ page, description, amount, date });
+   it('the same line on the next photo is one payment, however the reader wrote it', () => {
+      const rows = [
+         row(1, 'Testa Sample — Transfer'),
+         row(1, 'Corner Store', -75),
+         row(2, 'Testa Sample Transfer'),
+         row(2, 'Corner Store', -90)
+      ];
+      expect(onceAcrossPhotos(rows).map((r) => [r.page, r.amount])).toEqual([
+         [1, -500],
+         [1, -75],
+         [2, -90]
+      ]);
+   });
+   it('only in a send of photos: the pages of a PDF do not overlap', () => {
+      const transactions = [1, 2, 3, 4].flatMap((p) => [row(p, 'Testa Sample'), row(p, `Store ${p}`, -100)]);
+      const send = (files: unknown) => buildMoneyGoes({ docs: [doc([], { files, extracted: { currency: 'PHP', transactions } })] })?.outPhp;
+      expect(send([{ path: 'a.png' }, { path: 'b.jpg' }, { path: 'c.png' }, { path: 'd.png' }])).toBe(900);
+      expect(send([{ path: 'a.pdf' }])).toBe(2400);
+      expect(send(undefined)).toBe(2400);
+   });
+   it('twice on one photo is two payments, and lines without a page are left alone', () => {
+      expect(onceAcrossPhotos([row(1, 'Testa'), row(1, 'Testa'), row(2, 'Testa'), row(2, 'Testa')])).toHaveLength(2);
+      expect(onceAcrossPhotos([row(null, 'Testa'), row(null, 'Testa')])).toHaveLength(2);
+   });
 });
 
 describe('sortLine', () => {

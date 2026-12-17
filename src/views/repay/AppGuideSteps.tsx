@@ -195,6 +195,8 @@ type Props = {
    /** 'pesos' | 'rupiah' | … for "Buy USDC with …". */
    money: string;
    openApp: () => void;
+   /** Replaces the "Open <app>" button inside in-app browsers, where it can't be trusted. */
+   openAppNote?: string | null;
    /** The tap-to-copy address card + Base warning. */
    addressCard: ReactNode;
    /** The live "waiting for your money" card shown after the last step. */
@@ -221,6 +223,7 @@ export default function AppGuideSteps({
    buyTip,
    money,
    openApp,
+   openAppNote,
    addressCard,
    finalStep,
    howMuch,
@@ -237,6 +240,7 @@ export default function AppGuideSteps({
          appLogo={appLogo}
          cards={buildCards({ appId, appName, path, buyTip, money, addressCard, howMuch, buyField, topUp, renderCopyCard })}
          onOpenApp={openApp}
+         openAppNote={openAppNote}
          finalStep={finalStep}
          memoryKey={memoryKey}
          onStep={onStep}

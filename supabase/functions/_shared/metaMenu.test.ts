@@ -1,6 +1,6 @@
 import { assertEquals } from 'jsr:@std/assert@1';
 
-import { languageMessage, menuActionFor, menuMessage, menuPayload, messengerProfileBody, metaPostbacks, type OwnMenuDeps, ownMenuMode, runOwnMenu } from './metaMenu.ts';
+import { languageContent, menuActionFor, menuContent, menuPayload, messengerProfileBody, metaPostbacks, type OwnMenuDeps, ownMenuMode, quickReplyAction, runOwnMenu } from './metaMenu.ts';
 
 const PAGE = '1148756028310286';
 const PSID = '36467993596124868';
@@ -50,17 +50,18 @@ Deno.test("what SendPulse registered (read from the Page 2026-12-14) is understo
    assertEquals(menuActionFor({ title: '📋 Menu / Help' }), 'menu');
 });
 
-Deno.test('the menu and language messages carry buttons our own router understands, within Meta limits', () => {
-   // deno-lint-ignore no-explicit-any
-   const buttons = (m: any) => m.message.attachment.payload.buttons as Array<{ title: string; payload: string }>;
+Deno.test('the menu and language messages are text with quick replies that our router understands, within Meta limits', () => {
    for (const locale of ['en', 'fil'] as const) {
-      const menu = menuMessage(PSID, locale, { name: 'Ana' });
-      assertEquals(buttons(menu).map((b) => menuActionFor(b)), ['verify', 'borrow', 'language']);
-      assertEquals(buttons(menu).every((b) => b.title.length <= 20), true);
-      assertEquals(buttons(languageMessage(PSID, locale)).map((b) => menuActionFor(b)), ['lang_en', 'lang_fil']);
+      const menu = menuContent(locale, { name: 'Ana' });
+      assertEquals(menu.quickReplies.map(quickReplyAction), ['verify', 'borrow', 'language']);
+      assertEquals(menu.quickReplies.every((t) => t.length <= 20), true);
+      assertEquals(languageContent(locale).quickReplies.map(quickReplyAction), ['lang_en', 'lang_fil']);
    }
-   // deno-lint-ignore no-explicit-any
-   assertEquals((menuMessage(PSID, 'en', { name: 'Ana' }) as any).message.attachment.payload.text.startsWith('Hi Ana!'), true);
+   assertEquals(menuContent('en', { name: 'Ana' }).text.startsWith('Hi Ana!'), true);
+});
+
+Deno.test("only an exact title of ours is a menu tap: other bots' quick replies and ordinary words are not", () => {
+   assertEquals(['1 All good', 'How do I verify my email?', 'english please', 'borrow', '', null].map((t) => quickReplyAction(t)), [null, null, null, null, null, null]);
 });
 
 const deps = (over: Partial<OwnMenuDeps>, answered: string[]): OwnMenuDeps => ({

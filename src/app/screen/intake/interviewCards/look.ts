@@ -3,7 +3,7 @@
 // src/test/interviewCards.test.ts). The question text itself is the engine's (or the AI's validated wording),
 // so numbers and follow-ups flow into the same dialogue box.
 import { CARD_STRINGS, type CardKey, fill } from '@/app/screen/intake/interviewCards/strings';
-import type { Evidence, ILang, Question } from '@/lib/intake/interview';
+import type { Evidence, ILang, InterviewState, Question } from '@/lib/intake/interview';
 import type { TurnLine } from '@/lib/intake/typewriter';
 
 type Ask = Extract<Question, { done: false }>;
@@ -29,8 +29,18 @@ export const lookOf = (q: Ask): Look => {
    return { bg: 'earn', hip: q.fact === 'payday' ? 'h-calendar' : q.fact === 'kept' ? 'h-income' : 'h-note' };
 };
 
+/**
+ * Our AI made out no words in their recording of this question: 'again' = one more recording, 'type' = they type it.
+ * Null = heard, not recorded yet, or recorded on a server that does not check. Pure.
+ */
+export const notHeardOf = (q: Ask, state: Pick<InterviewState, 'vids'>): 'again' | 'type' | null => {
+   const st = q.kind === 'video' && q.video ? state.vids[q.video] : undefined;
+   return st?.unheard && !st.done ? (q.allowVideo ? 'again' : 'type') : null;
+};
+
 /** What she types for this question: a "thinks first" line on the simpler wordings, a lead-in before a video. */
-export const linesOf = (q: Ask, text: string, lang: ILang): TurnLine[] => {
+export const linesOf = (q: Ask, text: string, lang: ILang, notHeard: 'again' | 'type' | null = null): TurnLine[] => {
+   if (notHeard) return [{ text: S(notHeard === 'again' ? 'vUnheard' : 'vUnheardType', lang) }, { text }];
    if (q.kind === 'video') return [{ text: S(q.video === 'v_show' ? 'sPre' : 'vPre', lang) }, { text }];
    if (q.kind === 'fact' && q.level === 2) return [{ text: S('think2', lang), think: true }, { text }];
    if (q.kind === 'fact' && q.level === 3) return [{ text: S('think3', lang), think: true }, { text }];
@@ -118,13 +128,13 @@ export const dateWords = (ymd: string | null | undefined, lang: ILang) => {
 };
 
 /** Which video fallback is offered, in the approved order (3.10 addendum 2), after a recording that did not work. */
-export const videoFallbacks = (o: { attemptsLeft: number; messenger: boolean; chromeHelp: boolean; typeAllowed: boolean }) =>
+export const videoFallbacks = (o: { attemptsLeft: number; cameraApp: boolean; chromeHelp: boolean; typeAllowed: boolean }) =>
    [
       o.attemptsLeft > 0 ? 'again' : null,
-      o.messenger ? 'messenger' : null,
+      o.cameraApp ? 'camera_app' : null,
       o.chromeHelp ? 'chrome' : null,
       o.typeAllowed ? 'type' : null
-   ].filter((x): x is 'again' | 'messenger' | 'chrome' | 'type' => x !== null);
+   ].filter((x): x is 'again' | 'camera_app' | 'chrome' | 'type' => x !== null);
 
 /** "What would help next time", worded on the card from the server's item keys (never its sentence). */
 const WOULD: Record<string, CardKey> = { history: 'nn1', bill: 'nn2', proof: 'nnProof', late_bill: 'nnLate', lending_app: 'nnApp', fact: 'nnFact' };

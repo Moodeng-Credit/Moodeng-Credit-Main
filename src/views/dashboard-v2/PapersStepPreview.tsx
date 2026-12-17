@@ -1,0 +1,191 @@
+import { useSearchParams } from 'react-router-dom';
+
+import type { MyPapers } from '@/lib/papersStep';
+import PapersStep from '@/views/dashboard/components/PapersStep';
+
+/**
+ * Dev only: the loan form's papers step (papers_rule) in each state, no account and no calls.
+ * ?state=missing|reading|fix|done|pay|cash|medical|deel|ask|photo, &lang=fil for Filipino. Made-up papers, no real person.
+ */
+const HISTORY = {
+   id: 'papers_history',
+   label: 'One month of GCash or bank history',
+   hint: 'Screenshots or a PDF of the last 30 days, with the dates showing',
+   code: null,
+   days: null,
+   doc: null
+} as const;
+const PAYSLIPS = {
+   id: 'papers_payslips',
+   label: 'Payslips for the whole month',
+   hint: 'Paid twice a month? Send both payslips. A COE with your pay also works',
+   code: null,
+   days: null,
+   doc: null
+} as const;
+const BILL = {
+   id: 'papers_bill',
+   label: 'The bill',
+   hint: 'A photo of the bill this loan will pay',
+   code: null,
+   days: null,
+   doc: null
+} as const;
+
+const PAY_LANDS = {
+   id: 'papers_pay_lands',
+   label: 'Where your pay arrives',
+   hint: 'The history of the account your pay goes into, showing your last payday',
+   code: null,
+   days: null,
+   doc: null
+} as const;
+const MEDICAL = {
+   ...BILL,
+   label: 'The prescription or hospital bill',
+   hint: 'A photo of what this loan will pay for',
+   kind: 'medical'
+} as const;
+
+const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
+   deel: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'done' },
+         {
+            ...PAYSLIPS,
+            state: 'not_enough',
+            code: 'short_earnings',
+            ask: {
+               doc: 'made-up',
+               total: 2,
+               open: [
+                  { id: 'q1', q: 'Could you please send a Deel statement with 2-3 months of payments?', kind: 'file' },
+                  { id: 'q2', q: 'Was the $250 payment for one client or a one-time project?', kind: 'text' }
+               ]
+            }
+         }
+      ]
+   },
+   ask: {
+      on: true,
+      park: true,
+      papers: [
+         {
+            ...HISTORY,
+            state: 'done',
+            ask: { doc: 'made-up', total: 1, open: [{ id: 'q1', q: 'Can you add a paper that shows your monthly salary?', kind: 'file' }] }
+         },
+         { ...PAYSLIPS, state: 'done' }
+      ]
+   },
+   photo: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'done' },
+         {
+            ...PAYSLIPS,
+            state: 'done',
+            ask: {
+               doc: 'made-up',
+               total: 2,
+               open: [
+                  {
+                     id: 'p2',
+                     q: 'Please send a screenshot of the chat or email where you got this payslip, with the date showing.',
+                     kind: 'photo'
+                  }
+               ]
+            }
+         }
+      ]
+   },
+   pay: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'done' },
+         { ...PAYSLIPS, state: 'done' },
+         { ...PAY_LANDS, state: 'missing', cash: 'offer' }
+      ]
+   },
+   cash: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'done' },
+         { ...PAYSLIPS, state: 'done' },
+         { ...PAY_LANDS, state: 'waiting_team', cash: 'said' }
+      ]
+   },
+   medical: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'done' },
+         { ...PAYSLIPS, state: 'done' },
+         { ...MEDICAL, state: 'missing' }
+      ]
+   },
+   missing: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'missing' },
+         { ...PAYSLIPS, state: 'missing' },
+         { ...BILL, state: 'missing' }
+      ]
+   },
+   reading: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'done' },
+         { ...PAYSLIPS, state: 'reading' },
+         { ...BILL, state: 'missing' }
+      ]
+   },
+   fix: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'not_enough', code: 'short_history', days: 12 },
+         { ...PAYSLIPS, state: 'not_enough', code: 'half_month' },
+         { ...BILL, state: 'done' }
+      ]
+   },
+   done: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'done' },
+         { ...PAYSLIPS, state: 'done' },
+         { ...BILL, state: 'done' }
+      ]
+   }
+};
+
+export default function PapersStepPreview() {
+   const [params] = useSearchParams();
+   const state = STATES[params.get('state') ?? 'missing'] ?? STATES.missing;
+   const language = params.get('lang') === 'fil' ? 'fil' : 'en';
+   const noop = () => undefined;
+   return (
+      <div className="dashboard-v2 flex min-h-screen flex-col bg-[#F3EEFB] py-6">
+         <div className="mx-auto flex min-h-[760px] w-full max-w-[393px] flex-col overflow-hidden rounded-[20px] bg-white">
+            <PapersStep
+               language={language}
+               reason={params.get('state') === 'medical' ? 'Medicine for my mother' : 'Our Meralco bill this month'}
+               amount={60}
+               repay={66}
+               initial={state}
+               onSend={noop}
+               onBack={noop}
+               preview
+            />
+         </div>
+      </div>
+   );
+}

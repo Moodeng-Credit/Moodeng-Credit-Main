@@ -226,13 +226,20 @@ describe('round 3: switches off / vouchers mode = the base markup', () => {
       expect(await staticWith(createElement(RepayStreakCard, { streak: STREAK, limit: 15, nextLimit: 25 }), 'vouchers')).toBe(fixture('repay-streak-card.html'));
       expect(await staticWith(createElement(StepsWithHook), 'vouchers')).toBe(fixture('streak-steps.html'));
    });
-   for (const preset of ['off', 'broken']) {
-      it(`hero, streak card, streak steps (${preset})`, async () => {
-         expect(await staticWith(createElement(HeroWithHook), preset)).toBe(fixture('hero-verified.html'));
-         expect(await staticWith(createElement(RepayStreakCard, { streak: STREAK, limit: 15, nextLimit: 25 }), preset)).toBe(fixture('repay-streak-card.html'));
-         expect(await staticWith(createElement(StepsWithHook), preset)).toBe(fixture('streak-steps.html'));
-      });
-   }
+   it('hero, streak card, streak steps (off)', async () => {
+      expect(await staticWith(createElement(HeroWithHook), 'off')).toBe(fixture('hero-verified.html'));
+      expect(await staticWith(createElement(RepayStreakCard, { streak: STREAK, limit: 15, nextLimit: 25 }), 'off')).toBe(fixture('repay-streak-card.html'));
+      expect(await staticWith(createElement(StepsWithHook), 'off')).toBe(fixture('streak-steps.html'));
+   });
+   // Vouchers ended 2026-12-03: an unanswered or failed read must never promise food (2026-12-15).
+   it('read failed: the hero is the base markup; the streak says Pandesal with no number, never food', async () => {
+      expect(await staticWith(createElement(HeroWithHook), 'broken')).toBe(fixture('hero-verified.html'));
+      const card = await staticWith(createElement(RepayStreakCard, { streak: STREAK, limit: 15, nextLimit: 25 }), 'broken');
+      expect(card).toContain('Next on-time payment → Pandesal');
+      expect(card).not.toMatch(/₱|food/);
+      const steps = await staticWith(createElement(StepsWithHook), 'broken');
+      expect(steps).not.toMatch(/₱|>\+</);
+   });
 });
 
 describe('round 3: on', () => {

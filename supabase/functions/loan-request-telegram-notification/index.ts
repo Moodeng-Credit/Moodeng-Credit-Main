@@ -2,14 +2,19 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { adminUserUrl } from '../_shared/adminCards.ts';
+import { withProfileButton } from '../_shared/adminProfile.ts';
 import { capStatus } from '../_shared/loanCap.ts';
 import { fundingLinksNote, loadFundingLinks } from '../_shared/fundingLinks.ts';
+import { householdRequestLines, loadHousehold } from '../_shared/householdLinks.ts';
 import { riskVerdictText, runRiskVerdict } from '../_shared/riskVerdict.ts';
+import { sickFollowUp } from '../_shared/sickReason.ts';
 import { composeAdminMessage } from '../_shared/repeatAutoEligible.ts';
 import { statementForRequest } from '../_shared/statementTeam.ts'; // HOOK: statement step
 import { readSwitches, rememberRequestCard, repeatRequestLines, whyNowFollowUp } from '../_shared/repeatAutoEligibleLoad.ts';
 import { postDiscord } from '../_shared/discord.ts';
+import { loadDoubtLines } from '../_shared/notAddingUpLoad.ts';
 import { loadPaydayGap } from '../_shared/paydayGap.ts';
+import { loadPayRouteLines } from '../_shared/payRouteLine.ts';
 import { tier1RequestNote } from '../_shared/incomeLadder.ts';
 import { buildTelegramLoanRequestMessage } from '../_shared/telegramLoanNotifications.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
@@ -136,6 +141,17 @@ serve(async (req) => {
          return new Response(JSON.stringify(result), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       }
 
+      // Their answers to "someone is sick" (save_loan_sick_answers): one line under the request's team card. Team only.
+      if (action === 'sick_answers') {
+         if (!loanId) {
+            return new Response(JSON.stringify({ error: 'loanId is required' }), { status: 400, headers: corsHeaders });
+         }
+         const result = await sickFollowUp(supabase, loanId, {
+            send: (chatId, text, replyTo) => sendTelegramMessage(chatId, text, replyTo ? { replyToMessageId: replyTo } : {})
+         });
+         return new Response(JSON.stringify(result), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
+
       if (mock) {
          const mockLoan = {
             id: 'mock-loan-id',
@@ -196,7 +212,8 @@ serve(async (req) => {
          return new Response(JSON.stringify({ error: 'Loan not found' }), { status: 404, headers: corsHeaders });
       }
 
-      if (loan.loan_status !== 'Requested') {
+      // A dry run sends nothing, so it may also build the post of a past loan: how the team reads the whole card between requests.
+      if (loan.loan_status !== 'Requested' && !dryRun) {
          return new Response(JSON.stringify({ message: 'Loan is not an active request.' }), { status: 200, headers: corsHeaders });
       }
 
@@ -224,6 +241,8 @@ serve(async (req) => {
               '\nHidden from lenders. To fund it: Fund on the board → Override → write why.\n\n'
             : loan.on_hold_since && loan.on_hold_reason === 'awaiting_call'
             ? '⏸ On hold until their video call: not shown to lenders. It goes live (and lenders are pinged) when you tap ✅ Showed up.\n\n'
+            : loan.on_hold_since && loan.on_hold_reason === 'awaiting_proof'
+            ? '⏸ PARKED: they have not sent the info we asked for (or it is not reviewed yet). Not on the board. It goes up when you tap ✅ Looks good in Admin → Proof requests.\n\n'
             : loan.on_hold_since
               ? '⏸ On hold (missed their video call): not shown to lenders until they book a new call.\n\n'
               : '';
@@ -258,8 +277,21 @@ serve(async (req) => {
       // request. Not asked (switch off, test list, Indonesia) → no line. No fresh one (an old app) → said, never blocked.
       const statement = await statementForRequest(supabase, loan.borrower_user_id, dryRun ? null : loan.id);
       // Final check: other accounts on the same WhatsApp / Facebook / phone / cash-out address (mule case 12-01).
-      const linksNote = loan.borrower_user_id ? fundingLinksNote(await loadFundingLinks(supabase, loan.borrower_user_id)) : '';
-      const adminMessage = composeAdminMessage(linksNote + tier1RequestNote(tierInfo) + softCapNote, income?.line, statement.line ? [...autoLines, statement.line] : autoLines, message);
+      const fundingLinks = loan.borrower_user_id ? await loadFundingLinks(supabase, loan.borrower_user_id) : [];
+      const linksNote = fundingLinksNote(fundingLinks);
+      // 🏠 Someone else in their home has an open loan, a request or an application (team copy only).
+      const homeLines = householdRequestLines(
+         await loadHousehold(supabase, loan.borrower_user_id),
+         (fundingLinks ?? []).map((l) => l.user_id)
+      );
+      // 💰 "How do you get paid?": what they said and what their history shows (team copy only). Nothing until they answer.
+      const payLines = await loadPayRouteLines(supabase, loan.borrower_user_id);
+      const teamCopy = (extra: string[]) =>
+         composeAdminMessage(linksNote + tier1RequestNote(tierInfo) + softCapNote, income?.line, [...homeLines, ...payLines, ...autoLines, ...(statement.line ? [statement.line] : []), ...extra], message);
+      // 🔎 What they said against their own papers: the same lines as the box on their profile (notAddingUp.ts). Left out
+      // when the post would get too long for Telegram (4,096): the request itself must always go out.
+      const doubts = await loadDoubtLines(supabase, loan.borrower_user_id);
+      const adminMessage = teamCopy(teamCopy(doubts).length <= 3900 ? doubts : []);
 
       if (dryRun) {
          return new Response(JSON.stringify({ message, adminMessage, loanUrl }), {
@@ -274,7 +306,11 @@ serve(async (req) => {
       const adminChatId = await getSetting(supabase, 'kyc_alert_chat_id');
       if (adminChatId) {
          const sent = await sendTelegramMessage(adminChatId, adminMessage, {
-            inlineKeyboard: [[{ text: 'View request', url: loanUrl }, ...(income?.doc ? [{ text: '📄 Income proof', url: INCOME_DOCS_URL }] : [])]]
+            // 👤 Open profile: where each "doesn't add up" line opens the paper it came from.
+            inlineKeyboard: withProfileButton(
+               [[{ text: 'View request', url: loanUrl }, ...(income?.doc ? [{ text: '📄 Income proof', url: INCOME_DOCS_URL }] : [])]],
+               loan.borrower_user_id
+            )
          }).catch((err) => console.error('loan-request admin Telegram failed:', err instanceof Error ? err.message : err));
          // Why-now on: keep the card's id so the answer can be posted as a reply under it.
          if (switches?.whyNow && sent) await rememberRequestCard(supabase, loan.id, adminChatId, sent);

@@ -1,0 +1,233 @@
+{
+   "extracted": {
+      "readable": true,
+      "unreadable_reason": null,
+      "doc_type": "gcash_history",
+      "holder_name": "Carla Demo",
+      "institution": "GCash",
+      "currency": "PHP",
+      "period_start": "2026-10-01",
+      "period_end": "2026-11-30",
+      "opening_balance": null,
+      "closing_balance": null,
+      "payslip": null,
+      "fields": [],
+      "transactions": [
+         {
+            "date": "2026-10-01",
+            "description": "Received from Ana Reyes",
+            "amount": 1500,
+            "balance": null,
+            "page": 1,
+            "source_text": "2026-10-01 Received from Ana Reyes 1500"
+         },
+         {
+            "date": "2026-10-02",
+            "description": "Sent GCash to Lito Cruz",
+            "amount": -3500,
+            "balance": null,
+            "page": 1,
+            "source_text": "2026-10-02 Sent GCash to Lito Cruz -3500"
+         },
+         {
+            "date": "2026-10-05",
+            "description": "Payment to Puregold Makati",
+            "amount": -820,
+            "balance": null,
+            "page": 1,
+            "source_text": "2026-10-05 Payment to Puregold Makati -820"
+         },
+         {
+            "date": "2026-10-08",
+            "description": "Cash In via 7-Eleven",
+            "amount": 2000,
+            "balance": null,
+            "page": 1,
+            "source_text": "2026-10-08 Cash In via 7-Eleven 2000"
+         },
+         {
+            "date": "2026-10-12",
+            "description": "Transfer to MariBank account ending in 1234",
+            "amount": -3000,
+            "balance": null,
+            "page": 1,
+            "source_text": "2026-10-12 Transfer to MariBank account ending in 1234 -3000"
+         },
+         {
+            "date": "2026-10-15",
+            "description": "Payroll from Northwind Foods Inc",
+            "amount": 9000,
+            "balance": null,
+            "page": 1,
+            "source_text": "2026-10-15 Payroll from Northwind Foods Inc 9000"
+         },
+         {
+            "date": "2026-10-18",
+            "description": "Received from Ben Santos",
+            "amount": 1500,
+            "balance": null,
+            "page": 1,
+            "source_text": "2026-10-18 Received from Ben Santos 1500"
+         },
+         {
+            "date": "2026-10-22",
+            "description": "Transfer from MariBank account ending in 1234",
+            "amount": 5000,
+            "balance": null,
+            "page": 1,
+            "source_text": "2026-10-22 Transfer from MariBank account ending in 1234 5000"
+         },
+         {
+            "date": "2026-10-25",
+            "description": "Payment to Meralco",
+            "amount": -1450,
+            "balance": null,
+            "page": 1,
+            "source_text": "2026-10-25 Payment to Meralco -1450"
+         },
+         {
+            "date": "2026-10-31",
+            "description": "Payroll from Northwind Foods Inc",
+            "amount": 9000,
+            "balance": null,
+            "page": 1,
+            "source_text": "2026-10-31 Payroll from Northwind Foods Inc 9000"
+         },
+         {
+            "date": "2026-11-02",
+            "description": "Sent GCash to Lito Cruz",
+            "amount": -3500,
+            "balance": null,
+            "page": 1,
+            "source_text": "2026-11-02 Sent GCash to Lito Cruz -3500"
+         },
+         {
+            "date": "2026-11-06",
+            "description": "Refund from Shopee",
+            "amount": 400,
+            "balance": null,
+            "page": 1,
+            "source_text": "2026-11-06 Refund from Shopee 400"
+         },
+         {
+            "date": "2026-11-09",
+            "description": "Received from Ana Reyes",
+            "amount": 1500,
+            "balance": null,
+            "page": 1,
+            "source_text": "2026-11-09 Received from Ana Reyes 1500"
+         },
+         {
+            "date": "2026-11-13",
+            "description": "Payroll from Northwind Foods Inc",
+            "amount": 9000,
+            "balance": null,
+            "page": 1,
+            "source_text": "2026-11-13 Payroll from Northwind Foods Inc 9000"
+         },
+         {
+            "date": "2026-11-16",
+            "description": "GLoan disbursement",
+            "amount": 2500,
+            "balance": null,
+            "page": 1,
+            "source_text": "2026-11-16 GLoan disbursement 2500"
+         },
+         {
+            "date": "2026-11-20",
+            "description": "Received from Ben Santos",
+            "amount": 1500,
+            "balance": null,
+            "page": 1,
+            "source_text": "2026-11-20 Received from Ben Santos 1500"
+         },
+         {
+            "date": "2026-11-24",
+            "description": "Payment to Puregold Makati",
+            "amount": -960,
+            "balance": null,
+            "page": 1,
+            "source_text": "2026-11-24 Payment to Puregold Makati -960"
+         },
+         {
+            "date": "2026-11-30",
+            "description": "Payroll from Northwind Foods Inc",
+            "amount": 9000,
+            "balance": null,
+            "page": 1,
+            "source_text": "2026-11-30 Payroll from Northwind Foods Inc 9000"
+         }
+      ],
+      "visual_anomalies": [],
+      "id_numbers": []
+   },
+   "metrics": {
+      "months_covered": 2.01,
+      "transaction_count": 18,
+      "total_in": 51900,
+      "total_out": 13230,
+      "monthly_in": 25864.92,
+      "income_in": 22924.59,
+      "not_income": [
+         {
+            "kind": "own_account",
+            "total": 3000,
+            "refs": ["T8"]
+         },
+         {
+            "kind": "reversal",
+            "total": 400,
+            "refs": ["T12"]
+         },
+         {
+            "kind": "loan",
+            "total": 2500,
+            "refs": ["T15"]
+         }
+      ],
+      "wallet": {
+         "days": 61,
+         "payments_in": 12,
+         "senders": 5,
+         "two_way": 0,
+         "in_php": 51900,
+         "out_php": 13230,
+         "back_forth_php": 0,
+         "business": false,
+         "passing": false
+      },
+      "monthly_out": 6593.31,
+      "average_balance": null,
+      "lowest_balance": null,
+      "regular_deposits": [
+         {
+            "amount": 9000,
+            "months": 2,
+            "description": "Payroll from Northwind Foods Inc",
+            "refs": ["T6", "T10", "T14", "T18"],
+            "payday": 30
+         },
+         {
+            "amount": 1500,
+            "months": 2,
+            "description": "Received from Ana Reyes",
+            "refs": ["T1", "T7", "T13", "T16"],
+            "payday": 18
+         }
+      ],
+      "pay": {
+         "monthly": 18000,
+         "amount": 9000,
+         "description": "Payroll from Northwind Foods Inc",
+         "refs": ["T6", "T10", "T14", "T18"],
+         "payday": 30
+      },
+      "largest_in": {
+         "amount": 9000,
+         "share": 0.17,
+         "ref": "T6"
+      },
+      "net_pay": null,
+      "gross_pay": null
+   }
+}

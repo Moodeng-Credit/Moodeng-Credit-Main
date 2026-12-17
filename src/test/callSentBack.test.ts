@@ -9,6 +9,7 @@ import CallSentBack from '@/app/admin/CallSentBack';
 
 const admin = vi.hoisted(() => ({
    listProofRequests: vi.fn(),
+   listParkedForInfo: vi.fn(async () => ({})),
    listIncomeDocumentsForUser: vi.fn(),
    listIncomeDocuments: vi.fn(async () => []),
    proofFileUrl: vi.fn(async () => 'https://example.test/f.jpg'),
@@ -178,5 +179,21 @@ describe('CallSentBack', () => {
       admin.listIncomeDocumentsForUser.mockResolvedValue([]);
       await render(CALL);
       expect(host.textContent).toContain('photos they sent on Messenger show under Proof of income');
+   });
+
+   it('a paper our AI could not read: said, and opened from here', async () => {
+      const open = vi.spyOn(window, 'open').mockReturnValue(null);
+      const papers = [
+         { id: 'papers_history', label: 'One month of GCash or bank history', file: null },
+         { id: 'papers_bill', label: 'The bill', file: 'u1/evidence/bill-1.jpg' }
+      ];
+      admin.listProofRequests.mockResolvedValue([request('a', '2026-12-02T06:00:00.000Z', { papers })]);
+      admin.listIncomeDocumentsForUser.mockResolvedValue([]);
+      await render(CALL);
+      const rows = [...host.querySelectorAll('[data-testid="unread-paper"]')];
+      expect(rows.map((row) => row.querySelector('p')?.textContent)).toEqual(['⚠️ The bill: our AI could not read it. Please check it.']);
+      await act(async () => rows[0].querySelector('button')?.click());
+      expect(admin.incomeDocumentUrl).toHaveBeenCalledWith('u1/evidence/bill-1.jpg');
+      expect(open).toHaveBeenCalledWith('https://example.test/f.jpg', '_blank', 'noopener');
    });
 });

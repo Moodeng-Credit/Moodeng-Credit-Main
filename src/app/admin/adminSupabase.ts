@@ -2,6 +2,7 @@ import type { MoneyLoan } from '@/app/admin/adminHomeModel';
 import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
 import type { CalAvailability, CalOverride, CalSchedule } from '@/app/admin/calendarModel';
 import type { FormCheck } from '@/app/admin/callFormCheck';
+import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { DEFAULT_LOAN_TIMEZONE, getDaysUntilDueDay, getLoanTimezone, isPastDueDay } from '@/lib/loanDeadline';
 import type { OpenProofLink, ProofAnswers, ProofItem } from '@/lib/proofRequests';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
@@ -3300,6 +3301,8 @@ export interface AdminRiskChecks {
    /** The last verdict posted to the team (call post, request card or Fund window). */
    last: {
       stage: 'pre_call' | 'pre_fund' | 'manual';
+      /** The request it was made for. Missing on an older server. */
+      loan_id?: string | null;
       verdict: 'go' | 'careful' | 'stop';
       rule_verdict: string;
       ai: { summary?: string; worries?: string[]; ask_on_call?: string[]; error?: string } | null;
@@ -3462,7 +3465,13 @@ export interface AdminIncomeDocument {
    repay_chance?: number | null;
    repay_reasons?: string[] | null;
    flags: AdminIncomeDocFlag[];
-   extracted: { currency?: string | null; transactions?: AdminIncomeDocRow[] } | null;
+   extracted: {
+      institution?: string | null;
+      currency?: string | null;
+      transactions?: AdminIncomeDocRow[];
+      /** Other bank or wallet accounts in the same send, each read on its own (docAccounts.ts). */
+      accounts?: Array<{ institution?: string | null; currency?: string | null; transactions?: AdminIncomeDocRow[] }>;
+   } | null;
    error: string | null;
    created_at: string;
    decision: 'approved' | 'declined' | null;
@@ -3527,21 +3536,15 @@ export async function listSentBackSince(userIds: string[], since: string): Promi
    ];
 }
 
-/** Id and send time of each proof-of-income send from one borrower: lets their page decide a document it shows. */
-export async function listIncomeDocIdsForUser(userId: string): Promise<Array<{ id: string; created_at: string }>> {
-   const data = await requireOk(
-      getSupabaseBrowserClient().from('income_documents').select('id, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(50)
-   );
-   return (data ?? []) as Array<{ id: string; created_at: string }>;
-}
-
 export async function decideIncomeDocument(id: string, decision: 'approved' | 'declined', reason: string | null): Promise<void> {
    await requireOk(getSupabaseBrowserClient().rpc('decide_income_document', { p_id: id, p_decision: decision, p_reason: reason }));
 }
 
 /** A 10-minute link to one uploaded file (private bucket; admins can read it). */
 export async function incomeDocumentUrl(storagePath: string): Promise<string> {
-   const { data, error } = await getSupabaseBrowserClient().storage.from('income-docs').createSignedUrl(storagePath, 600);
+   // A history sent at sign-up lives with the pre-screening files (a 32-hex folder), not with the income documents.
+   const bucket = /^[0-9a-f]{32}\//.test(storagePath) ? 'pre-screenings' : 'income-docs';
+   const { data, error } = await getSupabaseBrowserClient().storage.from(bucket).createSignedUrl(await openPdfCopy(bucket, storagePath), 600);
    if (error || !data?.signedUrl) throw error ?? new Error('No link');
    return data.signedUrl;
 }
@@ -3614,12 +3617,30 @@ export interface AdminProofRequest {
    reviewed_at: string | null;
    reviewed_by: string | null;
    /** Call follow-ups only: the AI's read of what they sent (never a decision). */
-   ai_read?: { lines: string[]; worry: 'none' | 'some' | 'serious'; at?: string } | null;
+   ai_read?: {
+      lines: string[];
+      worry: 'none' | 'some' | 'serious';
+      at?: string;
+      /** The backup AI's name when it wrote this read; not set = Gemini. */
+      by?: string;
+      /** The sums and the payday match, worked out by code (edge proofChecks.ts), not by the AI. */
+      checks?: Array<{ tone: 'good' | 'warn' | 'note'; text: string; ask?: string }>;
+   } | null;
+   /** The AI's questions about what they sent, and their answers (edge proofQuestions.ts). `past` = earlier sends. */
+   ai_ask?: (ProofAskRound & { past?: ProofAskRound[] }) | null;
+   /** Links of the papers rule: every paper checked. `file` (income-docs) = sent on the loan form, our AI could not read it. */
+   papers?: Array<{ id: string; label?: string; file?: string | null }> | null;
    user: { id: string; username: string | null; display_name: string | null } | null;
 }
 
+export type ProofAskRound = {
+   list?: Array<{ id: string; en: string; team?: string }>;
+   answers?: Array<{ id: string; a?: string; files?: number }>;
+   done_at?: string;
+};
+
 const PROOF_REQUEST_SELECT =
-   'id, token, items, message, status, answers, files, created_by, created_at, expires_at, sent_at, sent_via, opened_at, submitted_at, submit_count, review, review_note, reviewed_at, reviewed_by, ai_read, user:users!proof_requests_user_id_fkey(id, username, display_name)';
+   'id, token, items, message, status, answers, files, created_by, created_at, expires_at, sent_at, sent_via, opened_at, submitted_at, submit_count, review, review_note, reviewed_at, reviewed_by, ai_read, ai_ask, papers, user:users!proof_requests_user_id_fkey(id, username, display_name)';
 
 export async function listProofRequests(userId?: string): Promise<AdminProofRequest[]> {
    let query = getSupabaseBrowserClient()
@@ -3629,6 +3650,19 @@ export async function listProofRequests(userId?: string): Promise<AdminProofRequ
       .limit(150);
    if (userId) query = query.eq('user_id', userId);
    return ((await requireOk(query)) ?? []) as unknown as AdminProofRequest[];
+}
+
+/** Loan requests kept off the board until the info comes in (on_hold_reason 'awaiting_proof'): borrower id → amount. */
+export async function listParkedForInfo(): Promise<Record<string, number>> {
+   const rows = (await requireOk(
+      getSupabaseBrowserClient()
+         .from('loans')
+         .select('borrower_user_id, loan_amount')
+         .eq('loan_status', 'Requested')
+         .eq('on_hold_reason', 'awaiting_proof')
+         .limit(200)
+   )) as Array<{ borrower_user_id: string | null; loan_amount: number | string }> | null;
+   return Object.fromEntries((rows ?? []).map((l) => [l.borrower_user_id ?? '', Number(l.loan_amount)]));
 }
 
 /** Their newest link that still works (open, not expired), so the admin can copy it again instead of making a new one. */
@@ -3674,7 +3708,7 @@ export async function reviewProofRequest(id: string, review: 'ok' | 'ask_again',
 }
 
 export async function proofFileUrl(storagePath: string): Promise<string> {
-   const { data, error } = await getSupabaseBrowserClient().storage.from('proof-requests').createSignedUrl(storagePath, 600);
+   const { data, error } = await getSupabaseBrowserClient().storage.from('proof-requests').createSignedUrl(await openPdfCopy('proof-requests', storagePath), 600);
    if (error || !data?.signedUrl) throw error ?? new Error('No link');
    return data.signedUrl;
 }

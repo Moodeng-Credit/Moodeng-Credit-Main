@@ -11,19 +11,23 @@
 // PROOF REQUIRED (2026-12-01, switch proof_required, registration only = "strict"): no way out without proof.
 // A wrong document or "I don't have one" does not open another card: the SAME card changes in place (her pose,
 // her words, firmer each time: escalationOf; their thumbnail + one line of what it was; the chances meter
-// drops). The quiet way on is Messenger: "I sent it" asks the server (pre_screening_proof_status) and goes on
-// only when readable proof is in; "I'll come back later" keeps everything saved. Switch off = today's cards.
+// drops). The quiet way on is their own send page (moodeng.app/send/…, in Chrome / Safari, no sign-in; never the
+// Messenger chat, George 2026-12-16): this card asks the server (pre_screening_proof_status) and goes on by itself when
+// readable proof is in; "I'll come back later" keeps everything saved. When OUR read fails the files they already
+// added are sent as their proof and read again in the background. Switch off = today's cards.
 import { cloneElement, isValidElement, type ReactElement, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { useSendInBrowser } from '@/components/SendInBrowser';
 import '@/components/statement/statement.css';
 import ChancesMeter from '@/components/statement/ChancesMeter';
-import { messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
+import ListNotReceipt from '@/components/statement/ListNotReceipt';
 
+import { fetchIncomeDocStatus, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
 import { AskCard, Body, DropCard, Footer, LinkBtn, Main, ReadingCard, ReadingProp } from '@/app/screen/intake/interviewCards/cards';
 import type { Bg } from '@/app/screen/intake/interviewCards/look';
 import Scene from '@/app/screen/intake/interviewCards/Scene';
 import { CARD_STRINGS } from '@/app/screen/intake/interviewCards/strings';
-import { expectMessengerPhotos, isMetaAndroid, PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
+import { isMetaAndroid, usePickerWatch } from '@/app/screen/PickerHelp';
 import type { ILang } from '@/lib/intake/interview';
 import { REACT_MS, type TurnLine } from '@/lib/intake/typewriter';
 import {
@@ -50,6 +54,7 @@ import {
 } from '@/lib/statement/howto';
 import {
    afterProofCheck,
+   askSecondAccount,
    type Context,
    type DocKind,
    docKindKey,
@@ -73,7 +78,7 @@ import { type StatementKey } from '@/lib/statement/strings';
 import { barSegments, coverageLines, type CoverageView, longDayWord, pesoWords, S, seenLabel } from '@/lib/statement/words';
 
 export type StatementResult = {
-   /** proof_in: proof required, and readable proof reached us another way (Messenger) — not a statement. */
+   /** proof_in: proof required, and readable proof reached us another way (their send page) — not a statement. */
    status: 'complete' | 'partial' | 'alternative' | 'no_statement' | 'proof_in';
    statementId: string | null;
    /** The files that count (registration: the income questions' GCash answer). */
@@ -88,7 +93,7 @@ export type StatementStepProps = {
    /** Registration: the pre-screening link (files go to its own folder). */
    token?: string | null;
    onDone: (r: StatementResult) => void;
-   /** Proof required only: the first card ('msgr' = the income proof card's "Send it on Messenger"). */
+   /** Proof required only: the first card ('browser' = the income proof card's "Can't add a file here?"). */
    startView?: View;
    /** Proof required only: start as after this many misses (3 = the server refused the send without proof). */
    startMisses?: number;
@@ -265,7 +270,8 @@ export function useStatementStep({
    const [proofIn, setProofIn] = useState(false);
    const [ck, setCk] = useState<null | 'ck_none' | 'ck_bad'>(null);
    const pickFrom = useRef<View>(first);
-   const lastImage = useRef<File | null>(null);
+   // The pictures of the last add, by the path they went to: the thumbnail shows the one that was wrong.
+   const lastImages = useRef(new Map<string, File>());
    const [app, setApp] = useState<ProviderId | null>(isProviderId(state.source_hint) ? state.source_hint : null);
    const [sid, setSid] = useState<string | null>(state.open_id);
    const [cov, setCov] = useState<(CoverageView & { window: { from: string; to: string } }) | null>(null);
@@ -287,6 +293,10 @@ export function useStatementStep({
    const [note, setNote] = useState<string | null>(null);
    const intakeRead = useRef<unknown>(null);
    const thatIsAll = useRef(false);
+   // A quiet account: what the reads saw so far, whether we already asked for a second account, and adding it now.
+   const seen = useRef<ReadReply['seen']>(null);
+   const quietAsked = useRef(false);
+   const [second, setSecond] = useState(false);
    const routeMark = useRef<string | null>(null);
    const sidRef = useRef<string | null>(state.open_id);
    sidRef.current = sid;
@@ -294,6 +304,10 @@ export function useStatementStep({
    // Could not check (the read failed, not the file): the same read again, without picking files again.
    const retryRead = useRef<(() => Promise<void>) | null>(null);
    const [failedRetries, setFailedRetries] = useState(0);
+   // Every file they picked here (the newest 6): sent as their proof when our read keeps failing.
+   const pickedFiles = useRef<File[]>([]);
+   // "It is mine. The name is different": said once, so the next pages do not ask it again.
+   const saidMine = useRef(false);
    useEffect(() => () => (thumb && typeof URL.revokeObjectURL === 'function' ? URL.revokeObjectURL(thumb) : undefined), [thumb]);
    /** One more miss: she gets firmer on the same card and the meter drops. */
    const miss = (kind: MissKind) => {
@@ -346,6 +360,8 @@ export function useStatementStep({
    };
    const openHowTo = (how: 'asked' | 'idle_60s' | 'wrong_doc') => {
       mark('howto', how);
+      // They asked for help: the steps, not the last firm words again (the next wrong photo brings those back).
+      setMissOn(false);
       setRouteIx(0);
       go(app ? 'howto' : 'which');
    };
@@ -360,12 +376,12 @@ export function useStatementStep({
       if (busy) return;
       if (PICK_FROM.has(viewRef.current)) pickFrom.current = viewRef.current;
       const files = picked.filter((f) => DOC_TYPES.has(f.type) && f.size <= MAX_BYTES).slice(0, 6);
-      lastImage.current = files.find((f) => f.type.startsWith('image/')) ?? null;
       if (!files.length) return (mark('problem', 'unreadable'), go('blur'));
       if (view === 'altdrop') return void addAlternative(files);
       // A blocked screenshot comes out blank: say so before anything is sent.
       const blanks = await Promise.all(files.map((f) => isBlankImageFile(f)));
       if (blanks.some(Boolean)) return (mark('problem', 'blank'), go('blank'));
+      pickedFiles.current = [...pickedFiles.current, ...files].slice(-6);
       const id = await ensureSid();
       go('upload');
       setBusy('checking');
@@ -382,6 +398,7 @@ export function useStatementStep({
          mark('problem', 'upload_failed');
          return go('block');
       }
+      lastImages.current = new Map(sent.flatMap((path, i) => (files[i]?.type.startsWith('image/') ? [[path, files[i]] as const] : [])));
       if (routeMark.current) mark('route', routeMark.current);
       if (files.some((f) => f.type === 'application/pdf')) setBusy('unlocking');
       const r = await readStatement(id, sent);
@@ -411,18 +428,24 @@ export function useStatementStep({
       };
       go('nocheck');
    };
-   /** After the retries: go on, the statement marked for a person (the team card says "could not check"). */
+   /**
+    * After the retries: go on, the statement marked for a person (the team card says "could not check"). Proof required:
+    * never on without proof, and never a third ask for the same files: they go in as their proof, read in the background.
+    */
    const goOnUnchecked = () => {
+      if (strict) setBusy('sending');
       void ensureSid().then(async (id) => {
          await markStatement(id, 'problem', 'read_failed');
-         // Proof required: never on without proof; the chat is the way (a person reads it there).
-         if (strict) go('msgr');
-         else noStatement();
+         if (!strict) return noStatement();
+         const sent = pickedFiles.current.length ? await uploadIncomeDocuments(pickedFiles.current) : null;
+         setBusy(null);
+         go(sent?.ok ? 'reading' : 'browser');
       });
    };
    const afterRead = (r: ReadReply, sent: string[]) => {
       setBusy(null);
       setCov(r.coverage);
+      seen.current = r.seen ?? null;
       if (r.intake_read) intakeRead.current = r.intake_read;
       const counted = r.files.filter((f) => f.problem === null || f.problem === 'other_name' || f.problem === 'old').map((f) => f.path);
       setPaths((p) => [...new Set([...p, ...counted])]);
@@ -430,13 +453,15 @@ export function useStatementStep({
          (f) => f.problem === 'wrong_doc' || f.problem === 'unreadable' || f.problem === 'upload_failed' || f.problem === 'locked'
       ).length;
       if (bad) setPages((n) => Math.max(0, n - bad));
-      const next = viewAfterRead(r);
+      const read = viewAfterRead(r);
+      const next = read === 'name' && saidMine.current ? 'upload' : read;
       if (strict && next === 'wrong') {
          // The same card again: her firmer words, their picture and what it was, the meter down.
          setDocKind(r.doc_kind ?? null);
+         const wrongOne = lastImages.current.get(r.files.find((f) => f.problem === 'wrong_doc')?.path ?? '');
          setThumb((prev) => {
             if (prev && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(prev);
-            return lastImage.current && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(lastImage.current) : null;
+            return wrongOne && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(wrongOne) : null;
          });
          miss('wrong');
          return go(pickFrom.current);
@@ -531,6 +556,12 @@ export function useStatementStep({
          await markStatement(id, 'no_statement');
          finish(result$('no_statement'));
       });
+   const proofCame = () => {
+      setProofIn(true);
+      setMeterEvent('proof');
+      setCk(null);
+      after(L('ck_got'), () => finish(result$('proof_in')));
+   };
    /** Proof required: "I sent it" / "Check again": on only when readable proof is in (the submit gate's own rule). */
    const checkProof = async () => {
       if (busy) return;
@@ -538,19 +569,54 @@ export function useStatementStep({
       const status = await fetchProofStatus(token);
       setBusy(null);
       const a = afterProofCheck(status);
-      if (!a.go) {
-         setCk(a.line === 'ck_bad' ? 'ck_bad' : 'ck_none');
-         if (viewRef.current !== 'msgr') go('msgr');
-         return;
-      }
-      setProofIn(true);
-      setMeterEvent('proof');
-      setCk(null);
-      after(L('ck_got'), () => finish(result$('proof_in')));
+      if (a.go) return proofCame();
+      setCk(a.line === 'ck_bad' ? 'ck_bad' : 'ck_none');
+      if (viewRef.current !== 'browser' && viewRef.current !== 'reading') go('browser');
    };
+   // Their send page is open somewhere else, or their files are being read: this card goes on by itself.
+   const sendPage = useSendInBrowser('statement', { enabled: view === 'browser' });
+   const waits = !reply && (view === 'reading' || (view === 'browser' && sendPage.opened));
+   useEffect(() => {
+      if (!waits) return undefined;
+      const since = Date.now();
+      let alive = true;
+      let reading = view === 'reading';
+      const look = async () => {
+         if (document.visibilityState === 'hidden') return;
+         if (!strict) {
+            // A loan request: the send page's file is in, so the request goes on (a person reads the statement part).
+            const doc = await fetchIncomeDocStatus();
+            if (alive && doc && Date.parse(doc.sent_at) > since - 60_000) noStatement();
+            return;
+         }
+         const status = await fetchProofStatus(token);
+         if (!alive) return;
+         if (status === 'readable') return proofCame();
+         if (status === 'checking') {
+            reading = true;
+            setCk(null);
+            if (viewRef.current === 'browser') go('reading');
+            // An older file that was no proof says nothing about the one on its way.
+         } else if (status === 'unreadable' && reading) setCk('ck_bad');
+      };
+      const timer = window.setInterval(() => void look(), 6000);
+      const onShow = () => void look();
+      document.addEventListener('visibilitychange', onShow);
+      return () => {
+         alive = false;
+         window.clearInterval(timer);
+         document.removeEventListener('visibilitychange', onShow);
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- by view
+   }, [waits, view]);
    const send = async () => {
       const id = sidRef.current;
       if (!id || busy) return;
+      // Little money in this account: ask once for the one they use most, before anything is sent.
+      if (askSecondAccount(seen.current, quietAsked.current)) {
+         quietAsked.current = true;
+         return go('quiet');
+      }
       if (thatIsAll.current) await markStatement(id, 'that_is_all');
       setBusy('sending');
       const r = await submitStatement(id);
@@ -614,7 +680,7 @@ export function useStatementStep({
                   </>
                }
                links={
-                  <>
+                  <div className="lnkrow">
                      {nudge ? (
                         <button className="go quiet rise" onClick={() => openHowTo('idle_60s')} type="button">
                            {L('a_show')}
@@ -625,7 +691,7 @@ export function useStatementStep({
                         <LinkBtn onClick={() => openHowTo('asked')}>{L('a_how')}</LinkBtn>
                      )}
                      <LinkBtn onClick={() => go('cant')}>{L('cant_link')}</LinkBtn>
-                  </>
+                  </div>
                }
             >
                {stale && app && state.last_at ? (
@@ -637,21 +703,25 @@ export function useStatementStep({
                      </button>
                   </div>
                ) : null}
-               {stale ? <Notes items={[L('l_fresh')]} /> : <Notes items={[L('a_n1'), L('a_n2'), L('a_n3')]} />}
+               {/* After a wrong photo the picture alone; after "I don't have one" the words alone ("it still helps us"). */}
+               {strict && missOn && missKind === 'skip' ? null : <ListNotReceipt lang={lang} />}
+               {strict && missOn && missKind === 'wrong' ? null : (
+                  <Notes items={stale ? [L('l_fresh'), L('a_n4')] : [L('a_n1'), L('a_n2'), L('a_n4')]} />
+               )}
             </Card>
          );
          break;
       }
       case 'which': {
-         scene = { bg: 'earn', hip: 'h-apps', view: 'talk', kick: kick30, lines: [{ text: L(more ? 'w_more' : 'w_q') }] };
+         scene = { bg: 'earn', hip: 'h-apps', view: 'talk', kick: kick30, lines: [{ text: L(more ? 'w_more' : second ? 'q_which' : 'w_q') }] };
          const ids = more ? [...MORE_LIST] : FIRST_LIST;
          card = (
             <WhichCard
-               app={app}
+               app={second ? null : app}
                ids={ids}
                lang={lang}
                more={more}
-               onPick={(id) => (id === 'other' && !more ? setMore(true) : (setApp(id), mark('source_app', id), setRouteIx(0), go('howto')))}
+               onPick={(id) => (id === 'other' && !more ? setMore(true) : (setApp(id), mark(second ? 'second_account' : 'source_app', id), setRouteIx(0), go('howto')))}
             />
          );
          break;
@@ -849,6 +919,32 @@ export function useStatementStep({
          );
          break;
       }
+      case 'quiet': {
+         // Before Send: this account shows little. It still counts; we ask once for the one they use most.
+         scene = {
+            bg: 'earn',
+            hip: 'h-thanks',
+            view: 'talk',
+            kick: L('k_quiet'),
+            lines: [{ text: name && !second ? L('q_thanks_app', { app: name }) : L('q_thanks') }, { text: L('q_ask') }]
+         };
+         card = (
+            <Card
+               actions={busy ? null : <Main onClick={() => (setSecond(true), setMore(false), go('which'))}>{L('q_add')}</Main>}
+               links={
+                  busy ? null : (
+                     <LinkBtn onClick={() => void markStatement(sidRef.current, 'second_account', 'none').then(() => send())}>
+                        {L('q_only')}
+                     </LinkBtn>
+                  )
+               }
+               note={note}
+            >
+               <Notes items={[L('q_n1'), L('q_n2')]} />
+            </Card>
+         );
+         break;
+      }
       case 'done': {
          const kind = doneKind(result?.status);
          scene = {
@@ -907,7 +1003,7 @@ export function useStatementStep({
          ) : (
             <OptionsCard
                lang={lang}
-               // Proof required: no "I can't do any of these"; Messenger instead of other (never read) proof.
+               // Proof required: no "I can't do any of these"; the send page instead of other (never read) proof.
                none={strict ? undefined : { label: L('ns_none'), onClick: noStatement }}
                onPick={(id) => {
                   if (id === 'file' && fileRoute) {
@@ -916,7 +1012,7 @@ export function useStatementStep({
                   }
                   if (id === 'photo') return go('photo');
                   if (id === 'web') return go('web');
-                  if (id === 'msgr') return go('msgr');
+                  if (id === 'send') return go('browser');
                   return go('alt');
                }}
                options={noShotOptionIds(strict, Boolean(fileRoute && name)).map((id) =>
@@ -926,8 +1022,8 @@ export function useStatementStep({
                        ? { id, label: L('ns_photo'), sub: L('ns_photo_s') }
                        : id === 'web'
                          ? { id, label: L('ns_web') }
-                         : id === 'msgr'
-                           ? { id, label: L('x_msgr') }
+                         : id === 'send'
+                           ? { id, label: L('x_send') }
                            : { id, label: L('ns_other') }
                )}
             />
@@ -1051,6 +1147,7 @@ export function useStatementStep({
                actions={<Main onClick={() => openHowTo('wrong_doc')}>{L('a_show')}</Main>}
                links={<LinkBtn onClick={pick.open}>{L('p_wrong_link')}</LinkBtn>}
             >
+               <ListNotReceipt lang={lang} />
                {pick.el}
             </Card>
          );
@@ -1092,7 +1189,7 @@ export function useStatementStep({
          card = (
             <Card
                actions={<Main onClick={pick.open}>{L('p_name_btn')}</Main>}
-               links={<LinkBtn onClick={() => (mark('holder_mine'), go('upload'))}>{L('p_name_link')}</LinkBtn>}
+               links={<LinkBtn onClick={() => ((saidMine.current = true), mark('holder_mine'), go('upload'))}>{L('p_name_link')}</LinkBtn>}
             >
                {pick.el}
             </Card>
@@ -1106,11 +1203,8 @@ export function useStatementStep({
                actions={
                   <>
                      <Main onClick={pick.open}>{L('p_block_again')}</Main>
-                     <button className="go quiet rise" onClick={() => go('msgr')} type="button">
-                        {L('p_block_msgr')}
-                     </button>
-                     <button className="go quiet rise" onClick={() => go('chrome')} type="button">
-                        {L('p_block_chrome')}
+                     <button className="go quiet rise" onClick={() => go('browser')} type="button">
+                        {sendPage.browser ? L('b_open', { b: sendPage.browser }) : L('x_send')}
                      </button>
                      {pick.el}
                   </>
@@ -1129,106 +1223,73 @@ export function useStatementStep({
          );
          break;
       }
-      case 'msgr': {
-         scene = { bg: 'earn', hip: 'h-calm', view: 'talk', lines: [{ text: L('m_line') }] };
-         const link = messengerSupportLinkProps('statement');
-         if (strict) {
-            const open = (cls: string, text: string) => (
-               <a
-                  className={cls}
-                  data-main={cls.includes('go') ? '1' : undefined}
-                  href={link.href}
-                  onClick={(e) => {
-                     void expectMessengerPhotos();
-                     mark('route', 'messenger');
-                     link.onClick(e);
-                  }}
-                  rel={link.rel}
-                  target={link.target}
-               >
-                  {text}
-               </a>
-            );
-            scene = {
-               ...scene,
-               hip: ck === 'ck_bad' ? 'h-sad' : ck ? 'h-think' : 'h-calm',
-               lines: [{ text: busy ? L('ck_wait') : ck ? L(ck) : L('m_line') }]
-            };
-            card = (
-               <Card
-                  actions={busy ? null : ck ? <Main onClick={() => void checkProof()}>{L('ck_again')}</Main> : open('go rise', L('m_btn'))}
-                  links={
-                     busy ? null : ck ? (
-                        <>
-                           {open('link rise', L('m_btn'))}
-                           <LinkBtn onClick={() => (void expectMessengerPhotos(), go('later'))}>{L('ck_later')}</LinkBtn>
-                        </>
-                     ) : (
-                        <LinkBtn onClick={() => void checkProof()}>{L('m_sent')}</LinkBtn>
-                     )
-                  }
-                  showWhileTalking={Boolean(busy)}
-               >
-                  {ck ? null : (
-                     <>
-                        <div className="msg rise">
-                           <small>{L('m_lab')}</small>
-                           <div className="row">
-                              <span className="bb">{L('m_msg')}</span>
-                           </div>
-                        </div>
-                        <p className="cap rise">{L('m_cap')}</p>
-                     </>
-                  )}
-               </Card>
-            );
-            break;
-         }
+      case 'reading': {
+         // Their files are in and being read (our own read failed here, or they came through the send page).
+         scene = {
+            bg: 'home',
+            hip: ck === 'ck_bad' ? 'h-sad' : 'h-read',
+            view: 'talk',
+            lines: [{ text: L(ck === 'ck_bad' ? 'ck_bad' : 'rd_line') }]
+         };
          card = (
             <Card
                actions={
-                  <a
-                     className="go rise"
-                     data-main="1"
-                     href={link.href}
-                     onClick={(e) => {
-                        void expectMessengerPhotos();
-                        mark('route', 'messenger');
-                        link.onClick(e);
-                     }}
-                     rel={link.rel}
-                     target={link.target}
-                  >
-                     {L('m_btn')}
-                  </a>
+                  ck === 'ck_bad' ? (
+                     <Main onClick={() => (setCk(null), go(pickFrom.current))}>{L('h_add')}</Main>
+                  ) : (
+                     <Main onClick={() => go('later')}>{L('ck_later')}</Main>
+                  )
                }
-               // Photos sent in the chat reach the team through the existing Messenger photo intake; the statement
-               // itself is marked for a person (nothing here checks the chat).
-               links={<LinkBtn onClick={noStatement}>{L('m_sent')}</LinkBtn>}
             >
-               <div className="msg rise">
-                  <small>{L('m_lab')}</small>
-                  <div className="row">
-                     <span className="bb">{L('m_msg')}</span>
-                  </div>
-               </div>
-               <p className="cap rise">{L('m_cap')}</p>
+               {ck === 'ck_bad' ? null : <Notes items={[L('rd_note')]} />}
             </Card>
          );
          break;
       }
-      case 'chrome':
+      case 'browser':
       default: {
-         scene = { bg: 'earn', hip: 'h-bulb', view: 'talk', lines: [{ text: L('c_line') }] };
+         const inApp = sendPage.browser;
+         scene = {
+            bg: 'earn',
+            hip: ck === 'ck_bad' ? 'h-sad' : ck ? 'h-think' : 'h-phone',
+            view: 'talk',
+            lines: [
+               {
+                  text: busy
+                     ? L('ck_wait')
+                     : ck
+                       ? L(ck)
+                       : sendPage.opened
+                         ? L('b_wait')
+                         : inApp
+                           ? L('b_line', { b: inApp })
+                           : L('b_line_here')
+               }
+            ]
+         };
          card = (
-            <Card actions={<Main onClick={pick.open}>{L('p_block_again')}</Main>}>
-               <ol className="steps rise">
-                  <li>{L('c_1')}</li>
-                  <li>{L('c_2')}</li>
-                  <li>{L('c_3')}</li>
-               </ol>
-               <PickerHelp onCamera={pick.open} secondaryCamera />
-               {pick.el}
+            <Card
+               actions={
+                  busy ? null : (
+                     <Main disabled={!sendPage.ready} onClick={sendPage.open}>
+                        {inApp ? L('b_open', { b: inApp }) : L('b_here')}
+                     </Main>
+                  )
+               }
+               links={
+                  busy ? null : sendPage.opened || ck ? (
+                     <>
+                        <LinkBtn onClick={() => (strict ? void checkProof() : noStatement())}>{L(ck ? 'ck_again' : 'b_sent')}</LinkBtn>
+                        {strict ? <LinkBtn onClick={() => go('later')}>{L('ck_later')}</LinkBtn> : null}
+                     </>
+                  ) : inApp ? null : (
+                     <LinkBtn onClick={sendPage.copy}>{L(sendPage.copied ? 'b_copied' : 'b_copy')}</LinkBtn>
+                  )
+               }
+               showWhileTalking={Boolean(busy)}
+            >
+               {ck ? null : <Notes items={[L('b_n1'), L('b_n2')]} />}
+               {sendPage.guide}
             </Card>
          );
          break;
@@ -1240,22 +1301,29 @@ export function useStatementStep({
       const appName = name || 'GCash';
       scene = { ...scene, hip: esc.pose, kick: L('k_oops'), lines: [{ text: L(esc.line, { app: appName }) }] };
       const where = view !== 'howto' ? <LinkBtn onClick={() => openHowTo('asked')}>{L('x_where', { app: appName })}</LinkBtn> : null;
-      const msgr = <LinkBtn onClick={() => go('msgr')}>{L('x_msgr')}</LinkBtn>;
+      const other = <LinkBtn onClick={() => go('browser')}>{L('x_send')}</LinkBtn>;
       const cant = <LinkBtn onClick={() => go('cant')}>{L('cant_link')}</LinkBtn>;
+      // The second wrong photo: they do not know where the list is, so the button shows them (12-16: 12 tries, the
+      // steps never opened). On the steps themselves it stays "Add".
+      const lost = missKind === 'wrong' && esc.level > 1 && view !== 'howto';
       card = cloneElement(card, {
          actions: (
             <>
-               <Main onClick={pick.open}>{esc.level === 3 ? L('x_add') : L('h_add')}</Main>
+               {lost ? (
+                  <Main onClick={() => openHowTo('wrong_doc')}>{L('a_show')}</Main>
+               ) : (
+                  <Main onClick={pick.open}>{esc.level === 3 ? L('x_add') : L('h_add')}</Main>
+               )}
                {pick.el}
             </>
          ),
          links: (
-            <>
-               {/* 1: where + "I can't do this"; 2: "I can't do this" + Messenger; 3: Messenger + where. */}
-               {esc.level === 1 ? where : esc.level === 2 ? cant : msgr}
-               {esc.level === 1 ? cant : esc.level === 2 ? msgr : where}
+            <div className={missKind === 'wrong' ? 'lnkrow two' : undefined}>
+               {/* 1: where + "I can't do this"; 2: "I can't do this" + another way; 3: another way + where. */}
+               {lost ? <LinkBtn onClick={pick.open}>{L('p_wrong_link')}</LinkBtn> : esc.level === 1 ? where : esc.level === 2 ? cant : other}
+               {esc.level === 1 ? cant : lost || esc.level === 2 ? other : where}
                {payslipExit && missKind === 'skip' ? <LinkBtn onClick={payslipInstead}>{L('x_payslip')}</LinkBtn> : null}
-            </>
+            </div>
          ),
          children: (
             <>

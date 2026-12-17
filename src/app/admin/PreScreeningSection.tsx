@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
+import { openPdfCopy } from '@/app/admin/openPdfCopy';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 /**
@@ -74,6 +75,8 @@ type IncomeRead = {
    monthly_income_usd: number | null;
    warnings: string[];
 };
+type FollowupQuestion = { en?: string | null; team?: string | null; local?: string | null };
+type FollowupAnswer = { at?: string | null; text?: string | null; photo?: string | null };
 type PreScreening = {
    id: string;
    name: string;
@@ -105,11 +108,14 @@ type PreScreening = {
    team_decision: 'good' | 'not_fit' | null;
    team_decided_by: string | null;
    team_reason: string | null;
+   /** Questions the team or the AI sent after the pre-screening, and what came back on Messenger. */
+   followup_questions: FollowupQuestion[] | null;
+   followup_answers: FollowupAnswer[] | null;
    user: { username: string | null; email: string | null } | null;
 };
 
 const SELECT =
-   'id, name, ref_code, status, video_watched, videos_watched, income_files, questions, answers, grade, score, verdict, grade_error, user_id, browser, files_removed_at, created_at, team_decision, team_decided_by, team_reason, user:users(username, email)';
+   'id, name, ref_code, status, video_watched, videos_watched, income_files, questions, answers, grade, score, verdict, grade_error, user_id, browser, files_removed_at, created_at, team_decision, team_decided_by, team_reason, followup_questions, followup_answers, user:users(username, email)';
 
 const VERDICT: Record<string, { label: string; className: string }> = {
    good: { label: '🟢 Good', className: 'bg-emerald-600 text-white' },
@@ -149,8 +155,9 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
 
    const load = useCallback(async () => {
       setLoading(true);
-      let query = getSupabaseBrowserClient().from('pre_screenings').select(SELECT).neq('status', 'open');
-      if (userId) query = query.eq('user_id', userId);
+      const base = getSupabaseBrowserClient().from('pre_screenings').select(SELECT);
+      // One person's page also shows one they started and never finished: hiding it read as "never started".
+      const query = userId ? base.eq('user_id', userId) : base.neq('status', 'open');
       const { data, error: loadError } = await query.order('created_at', { ascending: false }).limit(100);
       if (loadError) setError(loadError.message);
       else {
@@ -166,7 +173,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
 
    const play = useCallback(async (path: string) => {
       try {
-         const { data, error: urlError } = await getSupabaseBrowserClient().storage.from('pre-screenings').createSignedUrl(path, 600);
+         const { data, error: urlError } = await getSupabaseBrowserClient().storage.from('pre-screenings').createSignedUrl(await openPdfCopy('pre-screenings', path), 600);
          if (urlError || !data?.signedUrl) throw urlError ?? new Error('No link');
          setClips((prev) => ({ ...prev, [path]: data.signedUrl }));
       } catch (err) {
@@ -278,7 +285,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                               {row.team_decision === 'good' ? '✅ Checked' : '❌ Checked'}
                               {row.team_decided_by ? ` · ${row.team_decided_by}` : ''}
                            </span>
-                        ) : (
+                        ) : row.status === 'open' ? null : (
                            <span className="rounded-full bg-amber-500 px-3 py-0.5 text-sm font-black text-[#1a0f2e]">👀 To check</span>
                         )}
                         {verdict ? (
@@ -288,7 +295,11 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                            </span>
                         ) : (
                            <span className="rounded-full bg-[#3a2d4f] px-3 py-0.5 text-sm font-black text-[#cfc6dd]">
-                              {row.status === 'sent' ? 'AI is grading…' : 'Not graded — watch the clips'}
+                              {row.status === 'open'
+                                 ? 'Started, not finished'
+                                 : row.status === 'sent'
+                                   ? 'AI is grading…'
+                                   : 'Not graded — watch the clips'}
                            </span>
                         )}
                         {row.user_id ? (
@@ -370,6 +381,11 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                                        <span className="text-[#a89bb8]">Not heard.</span>
                                     )}
                                  </p>
+                                 {answer?.text && answer.video ? (
+                                    <p className="mt-1 text-sm text-[#ffd479]">
+                                       🔇 Our AI could not hear their video, so they typed. Watch it before you decide.
+                                    </p>
+                                 ) : null}
                                  {answer?.first && answer.first !== answer.text ? (
                                     <p className="mt-1 text-sm text-[#cfc6dd]">
                                        ✍️ First try: “{answer.first}” <span className="text-[#a89bb8]">· hint: {answer.coach}</span>
@@ -429,6 +445,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                            );
                         })}
                      </ol>
+                     <Followups clips={clips} onOpen={play} row={row} />
                      <IncomeProof clips={clips} onOpen={play} row={row} />
                      <div className="mt-3 flex flex-wrap items-center gap-3">
                         {row.team_decision ? (
@@ -439,7 +456,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                               {row.team_reason ? ` — ${row.team_reason}` : ''}
                               {row.team_decided_by ? ` · ${row.team_decided_by}` : ''}
                            </span>
-                        ) : (
+                        ) : row.status === 'open' ? null : (
                            <>
                               <button className={pill} disabled={busy === row.id} onClick={() => void decide(row, 'good')} type="button">
                                  ✅ Good fit
@@ -463,7 +480,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                               )}
                            </>
                         )}
-                        {row.files_removed_at ? null : (
+                        {row.files_removed_at || row.status === 'open' ? null : (
                            <button className={pill} disabled={busy === row.id} onClick={() => void regrade(row.id)} type="button">
                               {busy === row.id ? 'Asking…' : 'Grade again'}
                            </button>
@@ -475,6 +492,52 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
             })}
          </ul>
       </section>
+   );
+}
+
+/** What we asked after the pre-screening and what they answered. Answers come as a chat, not one per question. */
+function Followups({
+   row,
+   clips,
+   onOpen
+}: {
+   row: PreScreening;
+   clips: Record<string, string>;
+   onOpen: (path: string) => Promise<void>;
+}) {
+   const asked = (row.followup_questions ?? []).map((q) => q.team || q.en || q.local).filter(Boolean);
+   const answers = row.followup_answers ?? [];
+   if (!asked.length && !answers.length) return null;
+   return (
+      <div className="mt-3 rounded-xl bg-[#1b1030] p-3" data-testid="prescreen-followups">
+         <p className="text-sm font-black text-[#cfc6dd]">💬 Asked after the pre-screening</p>
+         <ul className="mt-1 space-y-1">
+            {asked.map((q) => (
+               <li className="text-sm text-[#a89bb8]" key={q}>
+                  {q}
+               </li>
+            ))}
+         </ul>
+         {answers.length ? (
+            <ul className="mt-2 space-y-1">
+               {answers.map((a, i) => (
+                  <li className="text-base text-white" key={`${a.at ?? ''}:${i}`}>
+                     {a.text ? `“${a.text}”` : null}
+                     {a.photo && clips[a.photo] ? (
+                        <img alt="Sent as an answer" className="mt-2 max-h-[360px] rounded-lg" src={clips[a.photo]} />
+                     ) : a.photo && !row.files_removed_at ? (
+                        <button className={pill} onClick={() => void onOpen(a.photo as string)} type="button">
+                           📸 Show photo
+                        </button>
+                     ) : null}
+                     {a.at ? <span className="ml-2 text-sm text-[#a89bb8]">{bkk(a.at)}</span> : null}
+                  </li>
+               ))}
+            </ul>
+         ) : (
+            <p className="mt-2 text-sm text-[#a89bb8]">No answer yet.</p>
+         )}
+      </div>
    );
 }
 
