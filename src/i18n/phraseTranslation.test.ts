@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+
 import { describe, expect, it } from 'vitest';
 
 import { loadScreenCoverage } from '@/i18n/coverage';
@@ -33,6 +37,24 @@ describe('buildPhraseMap with lazily loaded coverage', () => {
             expect(translated, `${locale}: ${line}`).not.toContain(line);
          }
          expect(getTranslation(phraseMap, 'Get USDC in GCash'), locale).toBeTruthy();
+      }
+   });
+
+   it('repay steps: every line on the GCash and PDAX cards is translated in full', async () => {
+      const read = (file: string) => readFileSync(resolve(process.cwd(), file), 'utf8');
+      const source = read('src/views/repay/AppGuideSteps.tsx');
+      const cards = source.slice(source.indexOf("if (appId === 'gcrypto') {"), source.indexOf("if (appId === 'moneybees') {"));
+      const lines = [...cards.matchAll(/(?:title|text|doneLabel|danger): '([^']+)'/g)].map((m) => m[1]);
+      expect(lines.length).toBeGreaterThan(20);
+      // Split or shared lines, as they reach the screen.
+      lines.push('Copy this amount', 'In GCrypto, paste it in the bottom box', 'Copy amount', 'Type this in pesos, then Buy', 'Send on Base only');
+      lines.push("Wrong network = money lost. We can't get it back.", 'it looks like this:', 'steps done', 'Stuck? Ask us', 'All paid');
+      lines.push('You have nothing to pay right now. Thank you!', 'Already in your wallet', 'GCrypto send fee');
+      const onlyAppWords = new Set(['GCash → GCrypto → Top Up.']);
+      for (const locale of ['fil', 'id', 'th', 'vi'] as const) {
+         const phraseMap = buildPhraseMap(locale, await loadScreenCoverage(locale));
+         const missing = lines.filter((line) => !onlyAppWords.has(line) && !getTranslation(phraseMap, line));
+         expect(missing, locale).toEqual([]);
       }
    });
 
