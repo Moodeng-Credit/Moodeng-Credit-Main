@@ -143,3 +143,11 @@ export const parseRepayGrowth = (raw: unknown): RepayGrowth | null => {
  */
 export const growthPaced = (growth: Pick<LimitGrowth, 'limit' | 'usableLimit'>): boolean =>
    growth.usableLimit === null || growth.limit === null || growth.usableLimit < growth.limit;
+
+/**
+ * A raise waits for its "Claim" tap: the growth answer without the numbers that would
+ * give it away. `used` and `limit` already count what waits, so the month bar ("$2 of $3 used") and every total
+ * ("→ $17") are left out, as for a paced borrower. What the open loan can still earn stays. Nothing waiting = unchanged.
+ */
+export const hideWaitingRaise = (growth: LimitGrowth, waiting: boolean): LimitGrowth =>
+   waiting ? { ...growth, budget: null, used: null, usableLimit: null } : growth;

@@ -129,9 +129,9 @@ describe('§1 Repay card states', () => {
 
 describe('§2.1 paid screen card', () => {
    it('+$1, the full step, grace, spin', () => {
-      expect(paid('one')).toMatchObject({ kind: 'earned', state: 'plus_one', headline: 'You earned +$1', gold: '+$1', bar: true });
-      expect(paid('full')).toMatchObject({ kind: 'earned', state: 'full', headline: 'You earned +$2' });
-      expect(paid('grace')).toMatchObject({ kind: 'earned', state: 'grace', headline: 'A little late: +$1 this time' });
+      expect(paid('one')).toMatchObject({ kind: 'earned', state: 'plus_one', headline: 'You earned a limit increase', bar: true });
+      expect(paid('full')).toMatchObject({ kind: 'earned', state: 'full', headline: 'You earned a limit increase' });
+      expect(paid('grace')).toMatchObject({ kind: 'earned', state: 'grace', headline: 'A little late, but you earned a limit increase' });
       expect(paid('spin')).toEqual({ kind: 'spin', headline: 'You earned a spin 🎡' });
    });
    it('month used, at top, late', () => {
@@ -151,7 +151,7 @@ describe('§2.3 paid carousel', () => {
       expect(two).toMatchObject({ title: 'On time: 2 of 3', line: '1 more on time: +$1 extra', done: false, amount: 1 });
       expect(two?.dots.map((d) => d.done)).toEqual([true, true, false]);
       const done = getLimitStreakView(previewPaidGrowth('full')!.growth);
-      expect(done).toMatchObject({ title: '3 on time: +$1 extra 🎉', line: null, done: true });
+      expect(done).toMatchObject({ title: '3 on time: you earned extra 🎉', line: null, done: true });
       expect(done?.dots.every((d) => d.done)).toBe(true);
    });
    it('slides only when they have something; spin label goes plain when nothing is left', () => {

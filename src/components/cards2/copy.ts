@@ -38,8 +38,6 @@ const en = {
    nice: 'Nice',
    later: 'Later',
    // A1
-   earned: (amount: number) => `You earned +${usd(amount)}`,
-   claim: (amount: number) => `Claim +${usd(amount)}`,
    claiming: 'One moment…',
    failed: 'That did not work. Tap again.',
    limitGrew: 'Your limit grew.',
@@ -127,8 +125,6 @@ const fil: Cards2Copy = {
    top: 'tuktok',
    nice: 'Ayos!',
    later: 'Mamaya na',
-   earned: (amount) => `Nakuha mo ang +${usd(amount)}`,
-   claim: (amount) => `Kunin ang +${usd(amount)}`,
    claiming: 'Sandali lang…',
    failed: 'Hindi gumana. I-tap ulit.',
    limitGrew: 'Lumaki ang limit mo.',

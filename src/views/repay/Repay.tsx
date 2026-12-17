@@ -32,6 +32,7 @@ import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal
 
 import { useGeoCheck } from '@/hooks/useGeoCheck';
 import { LIMIT_CEILING_QUERY_KEY, useLimitCeilingState } from '@/hooks/useLimitCeiling';
+import { LIMIT_CLAIMS_QUERY_KEY } from '@/hooks/useLimitClaims';
 import { LIMIT_GROWTH_QUERY_KEY, useLimitGrowth } from '@/hooks/useLimitGrowth';
 import { PACE_QUERY_KEY, usePace } from '@/hooks/usePace';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
@@ -1683,6 +1684,8 @@ export default function Repay() {
          void queryClient.invalidateQueries({ queryKey: PANDESAL_KEYS.today });
          // And the +$1 rule's month (used, left, the streak): the paid screen's card reads it again.
          void queryClient.invalidateQueries({ queryKey: LIMIT_GROWTH_QUERY_KEY });
+         // And whether a raise now waits: until that is known the month's numbers stay hidden (hideWaitingRaise).
+         void queryClient.resetQueries({ queryKey: LIMIT_CLAIMS_QUERY_KEY });
          // The server says whether THIS repayment raised the limit (a full-limit loan, repaid in full).
          const serverLevelUp = confirmLoanPayment.fulfilled.match(confirmResult) ? confirmResult.meta.creditLevelUp : null;
          // +$1 rule: what this repayment added (sent only while the rule is on; null otherwise = the paid screen as before).

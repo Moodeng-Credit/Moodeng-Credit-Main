@@ -1,7 +1,11 @@
+import { useMemo } from 'react';
+
 import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 
-import { type LimitGrowth, parseLimitGrowth } from '@/lib/limitGrowth';
+import { useLimitClaims } from '@/hooks/useLimitClaims';
+
+import { hideWaitingRaise, type LimitGrowth, parseLimitGrowth } from '@/lib/limitGrowth';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import type { RootState } from '@/store/store';
 
@@ -10,6 +14,9 @@ import type { RootState } from '@/store/store';
  * Reads public.my_limit_growth(p_loan) (migration 20261206190000). Answers the parsed growth only when the
  * server says `on: true`; missing, loading, errored, or `on: false` (tier 1, legacy joiners, Indonesia, switch
  * off) = null, and every screen renders exactly as before.
+ *
+ * While a raise waits for its "Claim" tap (or we can't tell yet), the numbers that would give it away are left out
+ * (hideWaitingRaise): nobody sees how much before they claim (George, 2026-12-17).
  *
  * Query key ['my-limit-growth', userId, loanId]: invalidate with the prefix LIMIT_GROWTH_QUERY_KEY after a
  * repayment (confirmLoanPayment) and after a claim (claim_limit_increase).
@@ -42,7 +49,9 @@ export const useLimitGrowth = ({
       retry: false,
       staleTime: 60_000
    });
+   const { claims, known } = useLimitClaims(enabled && preview === undefined && growthOn(data));
+   const waiting = !known || claims.total > 0;
+   const shown = useMemo(() => (growthOn(data) ? hideWaitingRaise(data, waiting) : null), [data, waiting]);
    if (preview !== undefined) return growthOn(preview) ? preview : null;
-   if (!enabled) return null;
-   return growthOn(data) ? data : null;
+   return enabled ? shown : null;
 };

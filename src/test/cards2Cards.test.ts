@@ -106,7 +106,10 @@ describe('A1 your limit grew (claim card)', () => {
       await mount(createElement(LimitClaimCard));
       expect(q('[data-testid="limit-claim-card"]')).not.toBeNull();
       const button = q('[data-testid="limit-claim-button"]');
-      expect(button?.textContent).toBe(lang === 'en' ? 'Claim +$10' : 'Kunin ang +$10');
+      expect(button?.textContent).toBe(lang === 'en' ? 'Claim' : 'Kunin');
+      // How much is never said before the tap (George, 2026-12-17).
+      expect(q('[data-testid="cards2-tag"]')?.textContent).toBe('+$?');
+      expect(container.textContent).not.toMatch(/\$\d/);
       expect(q('[data-testid="cards2-sign"]')).toBeNull();
       await click(button);
       const done = q('[data-testid="limit-claim-done"]');

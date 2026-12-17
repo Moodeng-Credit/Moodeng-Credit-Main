@@ -18,8 +18,8 @@ import {
 import { TradePandesalLink } from '@/views/pandesal/entry';
 import ShareWinButton, { ShareWinCard } from '@/views/shareWins/ShareWinButton';
 
-// "You earned +$X" with ONE purple button, "Claim +$X" (spec 6p, 2026-11-30). A raise is earned on the
-// server and waits; the limit only moves on this tap. X is the server's total of everything waiting. After
+// "You earned a limit increase" with ONE purple button, "Claim" (spec 6p, 2026-11-30). A raise is earned on the
+// server and waits; the limit only moves on this tap. Never how much is waiting (George, 2026-12-17). After
 // the tap the card turns into "New limit: $N" (the limit the server answered). Nothing waiting, a failed
 // read, or claims switched off on the server: renders nothing, and every screen shows what it showed before.
 // The server may answer "not now" (public.claim_limit_increase "waiting"): the raise stays on the card with
@@ -117,7 +117,7 @@ export const getLimitClaimCardView = ({
          if (done < items.length) {
             return {
                kind: 'proof',
-               title: t.earned(total),
+               title: t.earned,
                line: proof === 'checking' ? t.proofReading(done) : t.proofThree(done),
                button: t.proofButton,
                href: '/documents',
@@ -125,17 +125,17 @@ export const getLimitClaimCardView = ({
             };
          }
       }
-      if (proof === 'send') return { kind: 'proof', title: t.earned(total), line: t.proofSend, button: t.proofButton, href: '/documents' };
-      if (proof === 'checking') return { kind: 'waiting', title: t.earned(total), line: t.proofChecking };
+      if (proof === 'send') return { kind: 'proof', title: t.earned, line: t.proofSend, button: t.proofButton, href: '/documents' };
+      if (proof === 'checking') return { kind: 'waiting', title: t.earned, line: t.proofChecking };
       // The "not now" still stands while exactly what it left is what waits. Anything else (something new was
       // earned, or part of it is gone): the button comes back.
       if (wait && wait.remaining === total && !busy) {
-         if (hasClaimed) return { kind: 'claimed', line: t.newLimit(claimedLimit), rest: t.waitRest(total) };
-         if (wait.reason === 'proof') return { kind: 'proof', title: t.earned(total), line: t.proofSend, button: t.proofButton, href: '/documents' };
-         return { kind: 'waiting', title: t.earned(total), line: wait.reason === 'overdue' ? t.waitOverdue : t.waitNeutral };
+         if (hasClaimed) return { kind: 'claimed', line: t.newLimit(claimedLimit), rest: t.waitRest };
+         if (wait.reason === 'proof') return { kind: 'proof', title: t.earned, line: t.proofSend, button: t.proofButton, href: '/documents' };
+         return { kind: 'waiting', title: t.earned, line: wait.reason === 'overdue' ? t.waitOverdue : t.waitNeutral };
       }
       // Something new was earned after a claim: the button comes back for it.
-      return { kind: 'claim', title: t.earned(total), button: busy ? t.claiming : t.claim(total), busy, error: failed ? t.failed : null };
+      return { kind: 'claim', title: t.earned, button: busy ? t.claiming : t.claim, busy, error: failed ? t.failed : null };
    }
    if (hasClaimed) return { kind: 'claimed', line: t.newLimit(claimedLimit), rest: null };
    return { kind: 'none' };
@@ -300,7 +300,7 @@ export function useLimitClaimFlow(enabled: boolean, preview?: LimitClaimPreview 
    return { view, onClaim };
 }
 
-/** The purple "Claim +$X" button (and its error line): the part of the claim card both looks share. */
+/** The purple "Claim" button (and its error line): the part of the claim card both looks share. */
 export function LimitClaimBody({ view, onClaim }: { view: Extract<LimitClaimCardView, { kind: 'claim' }>; onClaim: () => void }) {
    return (
       <>
