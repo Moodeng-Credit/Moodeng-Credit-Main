@@ -158,7 +158,7 @@ t('nothing is asked: turned down, a clean read, decided meanwhile, or a read tha
    assertEquals((await world({}, (s) => pingProofRequest(s, ID), { decidedMeanwhile: true })).row.ai_ask, null);
    const failed = await world({}, (s) => pingProofRequest(s, ID), { geminiDown: true });
    // The page stops waiting.
-   assertEquals(failed.row.ai_ask?.list, []);
+   assertEquals([failed.row.ai_ask?.list, failed.row.ai_ask?.failed], [[], true]);
    const noWriter = await world({}, (s) => pingProofRequest(s, ID), { deepseekDown: true });
    assertEquals(noWriter.row.ai_ask?.list, []);
 });
@@ -182,6 +182,17 @@ t('the answers: one fresh read that knows them, posted to the team with them, an
    assert(down.posts.some((p) => p.includes('My sister Liza') && p.includes('by hand')));
    assertEquals(down.updates, []);
    assertEquals(await (await world({}, (s) => readProofAnswers(s, ID))).result, { ok: false, error: 'no answers' });
+});
+t('a send the AI could not read: the daily re-read asks then, once', async () => {
+   const failed: ProofAsk = { for: 1, at: 'x', list: [], answers: [], failed: true };
+   const w = await world({ ai_ask: failed, ai_read: null, submitted_at: '2026-12-17T01:00:00Z' }, (s) => recheckProof(s, ID, { dry: false }));
+   assertEquals([w.row.ai_ask?.list.length, w.row.ai_ask?.failed, w.posts.length], [1, undefined, 0]);
+   const again = await world({ ai_ask: w.row.ai_ask, ai_read: null, submitted_at: '2026-12-17T01:00:00Z' }, (s) => recheckProof(s, ID, { dry: false }));
+   assertEquals(again.updates.map((u) => Object.keys(u)[0]), ['ai_read']);
+   const dry = await world({ ai_ask: failed, ai_read: null }, (s) => recheckProof(s, ID, { dry: true }));
+   assertEquals(dry.updates, []);
+   const decided = await world({ ai_ask: failed, ai_read: null, status: 'reviewed' }, (s) => recheckProof(s, ID, { dry: false }));
+   assertEquals(decided.row.ai_ask, failed);
 });
 t('a quiet re-read knows the answers too, asks nothing and tells nobody', async () => {
    const w = await world({ ai_ask: ANSWERED, ai_read: null, submitted_at: '2026-12-17T01:00:00Z' }, (s) => recheckProof(s, ID, { dry: false }));

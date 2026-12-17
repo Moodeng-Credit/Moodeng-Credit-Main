@@ -12,8 +12,9 @@ type Answer = { text?: string; missing?: boolean };
 /** One question. `ready` = the words our own check wrote for it (proofChecks.ts ask). `item` = the paper it is about. */
 export type ProofQuestion = { id: string; team: string; en: string; local: string | null; kind: 'text' | 'file'; item?: string | null; ready?: boolean };
 export type ProofQuestionAnswer = { id: string; a?: string; files?: number; at: string };
-type Round = { for: number; at: string; list: ProofQuestion[]; answers?: ProofQuestionAnswer[]; done_at?: string };
-/** `for` = the submit_count it was written for: one round per send. An empty list = read, nothing to ask. */
+type Round = { for: number; at: string; failed?: boolean; list: ProofQuestion[]; answers?: ProofQuestionAnswer[]; done_at?: string };
+/** `for` = the submit_count it was written for: one round per send. An empty list = read, nothing to ask; with `failed`
+ * the AI could not read it, and the daily re-read (checkRefresh.ts) may still ask. */
 export type ProofAsk = Round & { past?: Round[] };
 
 const SYSTEM = `A small lender asked a borrower for papers. The borrower sent them and our AI read them. Choose what to ask the borrower now, so the team can decide without a call. The borrowers are Filipino or Indonesian, often not strong readers.

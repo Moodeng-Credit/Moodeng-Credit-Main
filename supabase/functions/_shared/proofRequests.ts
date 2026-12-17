@@ -240,13 +240,17 @@ export const recheckProof = async (supabase: SupabaseClient, id: string, opts: {
    const row = found && withQuestionAnswers(found);
    if (!row) return { ok: false, error: 'not found' };
    let copied: CopiedPapers | null = null;
+   let locked = false;
    const read = await readCallFollowupAnswers(
       supabase,
       { user_id: row.user_id, items: row.items as Item[], answers: (row.answers ?? {}) as Record<string, Answer>, files: (row.files ?? []) as Array<FileRow & { path: string }> },
       {
          openLocked: async (path, bytes) =>
             isLocked(bytes) ? await openedPdf(supabase, { bucket: 'proof-requests', path, userId: row.user_id, source: 'proof_request', sourceId: row.id, bytes }) : bytes,
-         stillLocked: async (files) => `🔒 Locked with a password: ${files.map((f) => f.name).join(', ')}.`,
+         stillLocked: async (files) => {
+            locked = true;
+            return `🔒 Locked with a password: ${files.map((f) => f.name).join(', ')}.`;
+         },
          histories: () => historiesOnFile(supabase, row.user_id),
          theirName: () => loadAccountHolderName(supabase, row.user_id),
          copied: (papers) => (copied = papers),
@@ -262,6 +266,12 @@ export const recheckProof = async (supabase: SupabaseClient, id: string, opts: {
       if (before && current && checkedLess(read, before)) return { ok: false, error: 'the numbers could not be copied, the old read stays' };
       const { error } = await supabase.from('proof_requests').update({ ai_read: { ...read, at: new Date().toISOString() } }).eq('id', row.id);
       if (error) return { ok: false, error: error.message };
+      // Their send could not be read then, so nothing was asked: ask now.
+      if ((row.ai_ask as ProofAsk | null)?.failed && !locked) {
+         const work = askAboutProof(supabase, row.id, read).catch((err) => console.error('proof questions failed', err instanceof Error ? err.message : err));
+         if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
+         else await work;
+      }
    }
    return { ok: true, dry: opts.dry, read, copied };
 };
@@ -280,7 +290,8 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, read: Followu
    const asked = (row?.ai_ask ?? null) as ProofAsk | null;
    const sendNo = Number(row?.submit_count) || 1;
    const user = row?.user as unknown as { market?: string | null; loan_access_status?: string | null } | null;
-   if (!row || row.status !== 'submitted' || (asked?.for ?? 0) >= sendNo || user?.loan_access_status === 'rejected') return;
+   const had = (a: ProofAsk | null) => (a?.for ?? 0) >= sendNo && !(a?.failed && read);
+   if (!row || row.status !== 'submitted' || had(asked) || user?.loan_access_status === 'rejected') return;
    const list = read
       ? await writeProofQuestions(Deno.env.get('DEEPSEEK_API_KEY'), {
            items: row.items as Item[],
@@ -291,10 +302,10 @@ const askAboutProof = async (supabase: SupabaseClient, id: string, read: Followu
       : [];
    // The team may have decided, or they sent it again, while the questions were written.
    const now = await load();
-   if (!now || now.status !== 'submitted' || Number(now.submit_count) !== sendNo || ((now.ai_ask as ProofAsk | null)?.for ?? 0) >= sendNo) return;
+   if (!now || now.status !== 'submitted' || Number(now.submit_count) !== sendNo || had(now.ai_ask as ProofAsk | null)) return;
    const { error } = await supabase
       .from('proof_requests')
-      .update({ ai_ask: nextRound(now.ai_ask as ProofAsk | null, sendNo, list, new Date().toISOString()) })
+      .update({ ai_ask: { ...nextRound(now.ai_ask as ProofAsk | null, sendNo, list, new Date().toISOString()), ...(read ? {} : { failed: true }) } })
       .eq('id', id)
       .eq('status', 'submitted')
       .eq('submit_count', sendNo);
