@@ -4,11 +4,9 @@ import { Link } from 'react-router-dom';
 
 import { usePageSeo } from '@/hooks/usePageSeo';
 
-import { useLadderLive } from '@/lib/ladderGate';
 import '@/views/academy/AcademyGuide.css';
 import '@/views/creditLevelingGuide/CreditLevelingGuide.css';
 import NeedMoreHelp from '@/views/support/components/NeedMoreHelp';
-import { CREDIT_GUIDE_BLURB_STAGING } from '@/views/support/data/stagingCopy';
 import '@/views/support/HowCreditLevelsWork.css';
 import '@/views/support/WhyUsdc.css';
 
@@ -151,7 +149,6 @@ const relatedGuides = [
    {
       slug: 'how-credit-levels-work',
       title: 'How Credit Levels work',
-      // Gate closed (src/lib/ladderGate.ts): staging's "from $15" (CREDIT_GUIDE_BLURB_STAGING).
       blurb: 'How your borrowing limit grows as you repay.'
    }
 ];
@@ -202,8 +199,6 @@ function PillarIcon({ name }: { name: string }): JSX.Element {
 }
 
 export default function WhyUsdc(): JSX.Element {
-   // The ladder gate (src/lib/ladderGate.ts): closed or signed out = today's wording.
-   const ladderLive = useLadderLive();
    const [readingProgress, setReadingProgress] = useState(0);
 
    usePageSeo({
@@ -433,18 +428,13 @@ export default function WhyUsdc(): JSX.Element {
                <img src="/hippos/party.png" alt="" className="hclw-section-mascot" loading="lazy" />
             </div>
             <div className="hclw-related-grid">
-               {relatedGuides
-                  .map((guide) => ({
-                     ...guide,
-                     blurb: guide.slug === 'how-credit-levels-work' && !ladderLive ? CREDIT_GUIDE_BLURB_STAGING : guide.blurb
-                  }))
-                  .map((item) => (
-                     <Link key={item.slug} to={`/learn/${item.slug}`} className="hclw-related-card">
-                        <strong>{item.title}</strong>
-                        <span>{item.blurb}</span>
-                        <em aria-hidden="true">Read guide →</em>
-                     </Link>
-                  ))}
+               {relatedGuides.map((item) => (
+                  <Link key={item.slug} to={`/learn/${item.slug}`} className="hclw-related-card">
+                     <strong>{item.title}</strong>
+                     <span>{item.blurb}</span>
+                     <em aria-hidden="true">Read guide →</em>
+                  </Link>
+               ))}
             </div>
          </section>
 
