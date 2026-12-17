@@ -9,6 +9,7 @@ import {
    type GamblingRetryRow,
    gamblingRetryText,
    gamblingTries,
+   googleSaidNo,
    newFind,
    retryGamblingPhotos,
    startGamblingRetry,
@@ -212,17 +213,31 @@ Deno.test('not one line read on a history, or on a paper the grade could not nam
 Deno.test('still failing: no post, the old result stays, a try is used; Google down: the try is given back', async () => {
    const db = dbWith(person());
    const was = structuredClone(db.row.grade);
-   const one = await world(() => go(db.svc), { read: 503 });
+   const one = await world(() => go(db.svc), { read: 400 });
    assertEquals([one.out.left, one.posts.length, db.row.gambling_tries, db.row.grade], [true, 0, 1, was]);
+   assertStringIncludes(one.out.why ?? '', 'gemini 400');
    const down = dbWith(person({ gambling_tries: 2, gambling_tried_at: ago(10 * 60), graded_at: ago(20 * 60) }));
    const two = await world(() => go(down.svc), { read: 503, ping: 503 });
    assertEquals([two.posts.length, down.row.gambling_tries, down.row.gambling_tried_at], [0, 2, new Date(NOW).toISOString()]);
+   // Busy for the photo but fine with the tiny test question (seen live 2026-12-17): still Google, not the photo.
+   const busy = dbWith(person());
+   const three = await world(() => go(busy.svc), { read: 503 });
+   assertEquals([three.out.left, three.posts.length, busy.row.gambling_tries, busy.row.grade], [true, 0, 0, was]);
+   assertStringIncludes(three.out.why ?? '', 'gemini 503');
+   // Not one line on a history is the photo's fault, and says so.
+   const empty = dbWith(person({ grade: grade({ income: { read: { doc_type: 'gcash_history' } } }) }), { files: { 'tok/a.jpg': '' } });
+   assertEquals((await world(() => go(empty.svc, { dry: true }))).out.why, 'not one line read');
+});
+
+Deno.test('whose fault: Google (busy, no credit, broken) or the photo', () => {
+   for (const w of ['1 of 1 screenshot(s) not read: gemini 503: {"error"', 'gemini 429: quota', 'gemini 402: no credit', 'gemini 500: ']) assertEquals(googleSaidNo(w), true, w);
+   for (const w of [null, '1 of 1 screenshot(s) not read: Signal timed out.', 'gemini 400: bad image', 'not one line read', 'download failed']) assertEquals(googleSaidNo(w), false, String(w));
 });
 
 Deno.test('the last try: the team is told once, and it stops', async () => {
    const last = { gambling_tries: GAMBLING_MAX_TRIES - 1, gambling_tried_at: ago(17 * 60), graded_at: ago(40 * 60) };
    const db = dbWith(person(last));
-   const { posts } = await world(() => go(db.svc), { read: 503 });
+   const { posts } = await world(() => go(db.svc), { read: 400 });
    assertEquals(posts.length, 1);
    assertStringIncludes(posts[0], 'still can’t read all their photos');
    assertStringIncludes(posts[0], 'Open them in Admin');

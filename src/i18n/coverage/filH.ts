@@ -212,5 +212,26 @@ export const filipinoCoverageH: Record<string, string> = {
    'That’s 10, the most at one time. Send these first, then add the rest.': '10 na iyan, ang pinakamarami sa isang beses. I-send muna ang mga ito, tapos i-add ang iba.',
    'That’s a lot for one day! Please add the rest tomorrow.': 'Marami na iyan para sa isang araw! Bukas na ang iba.',
    '🔒 Only the Moodeng team sees your papers. Never type a PIN or password here.':
-      '🔒 Ang Moodeng team lang ang nakakakita ng mga papel mo. Huwag mag-type ng PIN o password dito.'
+      '🔒 Ang Moodeng team lang ang nakakakita ng mga papel mo. Huwag mag-type ng PIN o password dito.',
+   // Repay, the GCash and PDAX steps (Dec 2026). NEEDS A NATIVE CHECK.
+   'Copy this amount': 'Kopyahin ang amount na ito',
+   'In GCrypto, paste it in the bottom box': 'Sa GCrypto, i-paste sa kahon sa ibaba',
+   'All paid': 'Bayad na lahat',
+   'You have nothing to pay right now. Thank you!': 'Wala kang babayaran ngayon. Salamat!',
+   'Stuck? Ask us': 'Naguluhan? Tanong lang',
+   '· step': '· step',
+   'steps done': 'steps na tapos',
+   'Show': 'Ipakita',
+   'How much USDC to buy': 'Ilang USDC ang bibilhin',
+   'Already in your wallet': 'Nasa wallet mo na',
+   'GCrypto send fee': 'Bayad sa pag-send ng GCrypto',
+   'Send fee + 1 USDC minimum': 'Bayad sa pag-send + minimum na 1 USDC',
+   'Tap Trade, then Buy, then USDC (Base).': 'I-tap ang Trade, tapos Buy, tapos USDC (Base).',
+   'Copy amount': 'Kopyahin',
+   'Type this in pesos, then Buy': 'I-type ito sa pesos, tapos Buy',
+   'Send on Base only': 'Sa Base lang mag-send',
+   'it looks like this:': 'ganito ang itsura:',
+   'Wrong network = money lost. We can\'t get it back.': 'Maling network = wala na ang pera. Hindi na namin mababawi.',
+   'arrived': 'dumating na',
+   'Pay $': 'Magbayad ng $'
 };
