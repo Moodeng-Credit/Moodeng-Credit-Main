@@ -208,8 +208,12 @@ export async function startGamblingRetry(svc: SupabaseClient, opts: { dry?: bool
 const historyFiles = (files: unknown): PaperFile[] =>
    (Array.isArray(files) ? (files as Array<PaperFile | null>) : []).filter((f): f is PaperFile => Boolean(f?.path) && !f!.added_at && (!f!.kind || f!.kind === 'history' || f!.kind === 'gcash'));
 
-/** Reads what is unread. Never throws: a part that does not work stays as it was. */
-async function readAgain(svc: SupabaseClient, row: FullRow, grade: GamblingBits): Promise<GamblingBits> {
+/** Google itself said no (busy, out of credit, broken), so it is not the photo. A read that ran out of time may be either. Pure. */
+export const googleSaidNo = (why: string | null): boolean => /\bgemini (402|429|5\d\d)\b/.test(why ?? '');
+
+/** Reads what is unread. Never throws: a part that does not work stays as it was. `why` = what stopped the history read. */
+async function readAgain(svc: SupabaseClient, row: FullRow, grade: GamblingBits): Promise<{ read: GamblingBits; why: string | null }> {
+   let why: string | null = null;
    const open = unreadPhotos(grade);
    const { data: key } = await svc.rpc('gemini_api_key');
    const geminiKey = typeof key === 'string' && key.trim() ? key.trim() : null;
@@ -229,14 +233,15 @@ async function readAgain(svc: SupabaseClient, row: FullRow, grade: GamblingBits)
          })
       );
       const unlocked = files.some(isLockedPdf) ? await unlockLockedPdfs(files, isLockedPdf, await loadPasswordAccount(svc, row.user_id), 'unknown') : null;
-      return betterHistory(
-         grade.gambling!,
-         await scanForGambling({ files, passwords: unlocked?.passwords ?? null, ...base, timeoutMs: READ_MS, feature: 'retry_gambling' }),
-         grade.income?.read
-      );
+      const got = await scanForGambling({ files, passwords: unlocked?.passwords ?? null, ...base, timeoutMs: READ_MS, feature: 'retry_gambling' });
+      const better = betterHistory(grade.gambling!, got, grade.income?.read);
+      if (!better) why = got?.error ?? 'not one line read';
+      return better;
    };
    const quiet = (what: string) => (err: unknown) => {
-      console.warn('gambling retry: not read', what, row.id, err instanceof Error ? err.message : err);
+      const said = err instanceof Error ? err.message : String(err);
+      if (what === 'history') why = said;
+      console.warn('gambling retry: not read', what, row.id, said);
       return null;
    };
    const [h, left, late] = await Promise.all([
@@ -255,14 +260,17 @@ async function readAgain(svc: SupabaseClient, row: FullRow, grade: GamblingBits)
          : null
    ]);
    return {
-      ...(h ? { gambling: h } : {}),
-      // Null = their folder opened this time and nothing was left out. It never throws: a failed read gives the old marks.
-      ...(left !== undefined ? { left_out_photos: left } : {}),
-      ...(late ? { late_papers: { ...grade.late_papers!, files: late } } : {})
+      read: {
+         ...(h ? { gambling: h } : {}),
+         // Null = their folder opened this time and nothing was left out. It never throws: a failed read gives the old marks.
+         ...(left !== undefined ? { left_out_photos: left } : {}),
+         ...(late ? { late_papers: { ...grade.late_papers!, files: late } } : {})
+      },
+      why
    };
 }
 
-export type GamblingRetryResult = { ok: boolean; error?: string; saved?: boolean; left?: boolean; text?: string | null; now?: GamblingBits };
+export type GamblingRetryResult = { ok: boolean; error?: string; saved?: boolean; left?: boolean; why?: string | null; text?: string | null; now?: GamblingBits };
 
 /** {"prescreen_gambling_retry": "<id>"}: one person's unread photos. `dry` = any graded row, changes nothing anywhere. */
 export async function retryGamblingPhotos(svc: SupabaseClient, id: string, opts: { dry?: boolean; now?: number } = {}): Promise<GamblingRetryResult> {
@@ -280,15 +288,15 @@ export async function retryGamblingPhotos(svc: SupabaseClient, id: string, opts:
       const { data: claimed } = await (row.gambling_tried_at ? claim.eq('gambling_tried_at', row.gambling_tried_at) : claim.is('gambling_tried_at', null)).select('id').maybeSingle();
       if (!claimed) return { ok: false, error: 'taken' };
    }
-   const read = await readAgain(svc, row, row.grade);
+   const { read, why } = await readAgain(svc, row, row.grade);
    const left = any(unreadPhotos({ ...row.grade, ...read }));
    // Some are still unread: is that the photo, or our AI? Ours = the try is given back (it waits for the next sweep).
-   const down = left && !(await mainAiUp(svc));
+   const down = left && (googleSaidNo(why) || !(await mainAiUp(svc)));
    const out = used + 1 >= GAMBLING_MAX_TRIES && !down;
    const name = row.name ?? 'Someone';
    if (opts.dry) {
       const after = { ...row.grade, ...read };
-      return { ok: !left, left, text: gamblingRetryText(name, row.grade, after, out), now: { ...read, flags: withGamblingFlags(row.grade, after) } };
+      return { ok: !left, left, why, text: gamblingRetryText(name, row.grade, after, out), now: { ...read, flags: withGamblingFlags(row.grade, after) } };
    }
    if (down)
       await svc.from('pre_screenings').update({ gambling_tries: used }).eq('id', id).eq('gambling_tried_at', stamp);
@@ -314,6 +322,6 @@ export async function retryGamblingPhotos(svc: SupabaseClient, id: string, opts:
       await sendTelegramMessage(row.team_card.chat, text, { replyToMessageId: row.team_card.msg }).catch((err) =>
          console.error('gambling retry: post failed', id, err instanceof Error ? err.message : err)
       );
-   console.log(JSON.stringify({ evt: 'gambling_retry', id, tries: down ? used : used + 1, left, down, posted: Boolean(text) }));
-   return { ok: !left, saved: Object.keys(read).length > 0, left, text };
+   console.log(JSON.stringify({ evt: 'gambling_retry', id, tries: down ? used : used + 1, left, why, down, posted: Boolean(text) }));
+   return { ok: !left, saved: Object.keys(read).length > 0, left, why, text };
 }

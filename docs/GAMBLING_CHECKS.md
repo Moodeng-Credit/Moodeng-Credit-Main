@@ -119,8 +119,8 @@ has decided on yet, up to 7 days after their grade. It covers the history, photo
 - The "couldn't read every screenshot" line goes only when the photos were really read. A read that
   saw not one line counts only when the grade said the paper is no history (a payslip, for example).
 - It waits while questions are out on Messenger, and leaves people alone whom the main AI is about to grade again.
-- Our AI being down uses up no try. Otherwise there are 6 tries, after 0, 1, 2, 4, 8 and 16 hours. Then the team is asked
-  once to open the photos. The count is in `pre_screenings.gambling_tries` / `gambling_tried_at`; a new grade starts at 0.
+- Our AI being down or too busy uses up no try. Otherwise there are 6 tries, after 0, 1, 2, 4, 8 and 16 hours. Then the team
+  is asked once to open the photos. What stopped a read is in the function's log and in the dry answer (`why`). The count is in `pre_screenings.gambling_tries` / `gambling_tried_at`; a new grade starts at 0.
 - Not covered: the 30-day money history and proofs of income. Those say "couldn't be checked" and wait for the team. Nor
   what can never be read: a PDF with a password, a file that is too big, a scan with too many pages.
 - By hand: `kyc-cross-check {"prescreen_gambling_retry": "<id>", "dry": true}` reads them, says it and changes nothing.
