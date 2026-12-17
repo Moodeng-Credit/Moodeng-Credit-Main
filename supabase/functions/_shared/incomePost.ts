@@ -57,7 +57,7 @@ const MAX_CHECKS = 5;
 /** Flags an AI's eye or opinion made, not a check in code. */
 const AI_FLAGS = new Set(['visual_anomaly', 'story_mismatch']);
 /** Notes worth a line although they are not a warning. */
-const SAID_INFO = new Set(['one_big_deposit', 'several_accounts', 'payslip_half_month']);
+const SAID_INFO = new Set(['one_big_deposit', 'several_accounts', 'payslip_half_month', 'other_account_not_sent', 'earnings_part_month']);
 const PLAIN: Record<string, string> = {
    running_balance: 'The balance printed on the paper doesn’t add up on some lines',
    no_regular_income: 'No deposit that looks like regular pay',

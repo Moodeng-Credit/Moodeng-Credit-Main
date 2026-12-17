@@ -39,6 +39,8 @@ import { docMonthlyPhp, incomeLadderLine, saidIncome } from './incomeLadder.ts';
 import { namesMatch } from './proofGaps.ts';
 import { otherNameOn } from './notAddingUp.ts';
 import { whosePaperQuestion, withWhosePaper } from './whosePaper.ts';
+import { loadBorrowerPapers, missingFor, restateSends } from './borrowerPapers.ts';
+import { asksForMorePay, holdLend, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper } from './moreAsks.ts';
 import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
 // documentScans.ts imports this file too: its names are only used inside functions here, never at load time.
@@ -3287,7 +3289,7 @@ export const analyseIncomeDocument = async (
    const startedAt = Date.now();
    const { data: row, error: rowError } = await supabase
       .from('income_documents')
-      .select('id, user_id, files, note, status, requested_amount, requested_repay')
+      .select('id, user_id, files, note, status, requested_amount, requested_repay, created_at')
       .eq('id', id)
       .maybeSingle();
    if (rowError || !row) return { ok: false, error: rowError?.message ?? 'not found' };
@@ -3885,7 +3887,7 @@ export const analyseIncomeDocument = async (
       // Their own other recent sends, for the payslip ↔ history salary check.
       supabase
          .from('income_documents')
-         .select('extracted, metrics, decision, risk, verdict')
+         .select('extracted, metrics, decision, risk, verdict, answers')
          .eq('user_id', row.user_id)
          .neq('id', id)
          .eq('status', 'done')
@@ -3938,6 +3940,17 @@ export const analyseIncomeDocument = async (
       });
    }
    flags.push(...otherAccountFlags(doc, kyc?.full_name ?? null));
+   // Still missing from everything they sent (moreAsks.ts): their other wallet, the rest of a month of earnings.
+   // Worked out over the person, not this send alone (borrowerPapers.ts). This send is not saved yet, so it is added here.
+   const lookForMissing = async () => {
+      const b = await loadBorrowerPapers(supabase, row.user_id);
+      if (!b) return { missing: [] as MissingPaper[], sure: false };
+      const now = { id, created_at: String(row.created_at), status: 'done', verdict: null, decision: null, extracted: doc };
+      return { missing: missingFor({ ...b, sends: [now, ...b.sends.filter((x) => x.id !== id)] }, id), sure: !b.on || !b.reading.some((x) => x !== id) };
+   };
+   let { missing: missingPapers, sure: allRead } = await lookForMissing();
+   const askedBefore = (mine ?? []) as Array<{ answers?: unknown }>;
+   flags.push(...missingPapers.map((m) => missingPaperFlag(m, saidBefore(m.key, askedBefore))));
    // Gambling lines in the rows read, or on the photos: red, so it never approves by itself (also guarded below by name).
    // A history waits for its photo read. Anything else (a payslip) only for a moment: nothing in it depends on it.
    const photoSeen = countsForGambling(doc) ? await photosBacked : await within(photosRead, 8_000);
@@ -3964,7 +3977,7 @@ export const analyseIncomeDocument = async (
       affordCompared: !!loanCtx && !!monthlyIncomeUsd(doc, metrics),
       halfMonth: halfHold
    };
-   const missing = missingProof(evidence);
+   let missing = [...missingPapers.map(missingPaperName), ...missingProof(evidence)];
    // What else is on file: their other histories (money out, the account the payslip names) and the history step.
    const earlierHistories = ((mine ?? []) as Array<{ extracted: Extracted | null; metrics: Metrics | null; decision: string | null }>)
       .filter((r) => r.decision !== 'declined')
@@ -4042,6 +4055,18 @@ export const analyseIncomeDocument = async (
          console.error('income doc note failed', err);
       }
    }
+   // Looked at again just before deciding: another paper of theirs may have been saved meanwhile.
+   if (missingPapers.length || !allRead) {
+      const before = missingPapers;
+      ({ missing: missingPapers, sure: allRead } = await lookForMissing());
+      const gone = new Set<string>(before.map((m) => missingPaperFlag(m).code));
+      const rest = flags.filter((f) => !gone.has(f.code));
+      flags.splice(0, flags.length, ...rest, ...missingPapers.map((m) => missingPaperFlag(m, saidBefore(m.key, askedBefore))));
+      const old = new Set(before.map(missingPaperName));
+      missing = [...missingPapers.map(missingPaperName), ...missing.filter((x) => !old.has(x))];
+   }
+   // "Lend" on part of the picture is not a lend (moreAsks.ts): the card, the admin pages and the automatic approval all read this.
+   aiNote = holdLend(aiNote, missingPapers.map(missingPaperName));
 
    // Story check (from the same AI reads): a team-only flag + its own named check. Never gates anything.
    if (aiNote?.mismatches.length) {
@@ -4098,7 +4123,8 @@ export const analyseIncomeDocument = async (
    // Never for someone who can't post a loan request (rejected / blocked): it waits for the team, who are told so.
    // Never with two accounts in one send: the figures are one account's, so a person looks at them together.
    // Never when the photos could not be checked for gambling, or may show some (incomeDocPhotos.ts): a person looks.
-   const autoApprove = canAsk && !halfHold && !gambling && !gamblingHeld(flags) && !others.length && !readIncomplete(flags) && (stepAuto || aiAuto);
+   // Never while something is missing, or while another paper of theirs is still being read (it can show a second wallet).
+   const autoApprove = canAsk && !halfHold && !missingPapers.length && allRead && !gambling && !gamblingHeld(flags) && !others.length && !readIncomplete(flags) && (stepAuto || aiAuto);
    // The AI's questions, worded for the borrower: they answer on /documents or on Messenger (DOCS), and
    // the answers go back into the opinion (reviewWithAnswers). Not when it approved itself, and not on
    // fraud signs (those are the team's to raise).
@@ -4134,15 +4160,20 @@ export const analyseIncomeDocument = async (
       payPaperOn && canAsk && !autoApprove && verdict !== 'resend' && metrics.total_in > 0 && !paperInSend && needsPayPaper(doc, otherDocs, paperOnFile)
          ? [payPaperQuestion(country)]
          : [];
+   // Their other wallet, the rest of their pay (moreAsks.ts). Not again once they typed an answer to it: the team has that.
+   const missingAsks =
+      canAsk && verdict !== 'resend' ? missingPapers.filter((m) => !(m.key === 'other_account' && m.unsure) && !saidBefore(m.key, askedBefore)).map((m) => missingPaperQuestion(m, country)) : [];
+   const aiAsks = missingPapers.some((m) => m.key === 'rest_of_pay') ? aiQuestions.filter((q) => !asksForMorePay(q)) : aiQuestions;
    // Nothing at all for someone just rejected for gambling.
    const questions = rejectedNow
       ? []
       : [
            ...whosePaper,
            ...(halfHold && risk !== 'red' ? [otherHalfQuestion(country)] : []),
+           ...missingAsks,
            ...proofQuestions,
            ...payPaper,
-           ...(payPaper.length || paperInSend ? aiQuestions.filter((q) => !asksForPayPaper(q)) : aiQuestions)
+           ...(payPaper.length || paperInSend ? aiAsks.filter((q) => !asksForPayPaper(q)) : aiAsks)
         ];
    const decidedBy = stepAuto
       ? `auto ($${step!.min} step)`
@@ -4204,6 +4235,8 @@ export const analyseIncomeDocument = async (
          .slice(0, 3900),
       { missing: autoApprove || rejectedNow ? [] : missing, onFile: papersLine || null }
    );
+   // Their other undecided sends now say the same (and this one, when two were read side by side).
+   await restateSends(supabase, row.user_id);
    if (autoApprove) await notifyIncomeDecision(supabase, id);
    // They already sent DOCS on Messenger while this was being read: the bot asks the first question there.
    if (questions.length) await askOnMessengerIfWaiting(supabase, id);
@@ -4397,6 +4430,10 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
          return null;
       });
    }
+   // Words never replace a missing paper: still no "lend". Looked at over all their papers, as they are now.
+   const papersNow = await loadBorrowerPapers(supabase, claimed.user_id);
+   const missingNow = papersNow ? missingFor(papersNow, id) : [];
+   ai = holdLend(ai, missingNow.map(missingPaperName));
    if (ai) {
       await supabase
          .from('income_documents')
@@ -4427,6 +4464,8 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       !otherNameOn({ doc_type: doc?.doc_type, extracted: doc }, kyc?.full_name ?? null) &&
       // Half a month still waiting: a typed answer never approves it, the other payslip (or the team) does.
       !((claimed.flags ?? []) as Flag[]).some((f) => f.code === HALF_MONTH_FLAG) &&
+      // Their other wallet or the rest of their pay never came (the paper closes that, not an answer), or is being read.
+      papersNow !== null && !missingNow.length && !papersNow.reading.length &&
       leanLendAutoApproves(leanSwitchRow?.value, {
          direction: ai.direction,
          risk: riskOf((claimed.flags ?? []) as Flag[]),

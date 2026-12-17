@@ -22,6 +22,8 @@ import { applyPreScreeningDecision } from '../_shared/preScreeningDecision.ts';
 import { readCoeBackfill, readCoeFor } from '../_shared/coeSalary.ts';
 import { payPapersFor } from '../_shared/incomeDocPapers.ts';
 import { payLandingBackfill, refreshPayLandingAfterRead } from '../_shared/payLanding.ts';
+import { tryMissing } from '../_shared/borrowerPapers.ts';
+import { tellAboutQuestions } from '../_shared/questionsNudge.ts';
 import { postBackOnBoard, postFundAnyway, postPapersWaiting, runProofGuard } from '../_shared/proofGuard.ts';
 import { pingProofRequest, readProofAnswers, recheckProof, tryProofQuestions, sendProofRequest, rereadProof } from '../_shared/proofRequests.ts';
 import { refreshChecks } from '../_shared/checkRefresh.ts';
@@ -352,6 +354,8 @@ serve(async (req) => {
       proof_questions_try?: string;
       asks?: unknown;
       proof_guard?: boolean;
+      paper_questions_tell?: boolean;
+      more_asks_try?: number;
       proof_recheck?: string;
       /** With proof_recheck: skip Gemini, to test the backup AI. */
       backup?: boolean;
@@ -602,7 +606,20 @@ serve(async (req) => {
    }
    if (body.proof_guard === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
-      return jsonResponse(await runProofGuard(svc, { dry: body.dry === true }));
+      const guard = await runProofGuard(svc, { dry: body.dry === true });
+      // Same 15-minute job: one message when our questions about a paper wait for them (questionsNudge.ts, switch off = nothing).
+      const questions = body.dry === true ? undefined : await tellAboutQuestions(svc);
+      return jsonResponse({ ...guard, questions });
+   }
+   // {"more_asks_try": 30} = who with a paper from the last 30 days is missing their other wallet or part of their pay. Reads only.
+   if (typeof body.more_asks_try === 'number') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await tryMissing(svc, Math.min(90, Math.max(1, body.more_asks_try))));
+   }
+   // {"paper_questions_tell": true} = who would get that message now, and the exact words. Sends and saves nothing.
+   if (body.paper_questions_tell === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await tellAboutQuestions(svc, { dry: true }));
    }
    if (body.proof_fund_anyway || body.proof_back_on_board) {
       const id = body.proof_fund_anyway ?? body.proof_back_on_board ?? '';
