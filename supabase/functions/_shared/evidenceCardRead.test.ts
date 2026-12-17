@@ -8,6 +8,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 import {
    billEvidenceValue,
    billFacts,
+   billSaves,
    cardPathOk,
    evidenceCardDeps,
    type EvidenceCardDeps,
@@ -64,6 +65,7 @@ const fakeDeps = (o: {
    bill?: { read: IncomeProofRead; doc: Extracted | null } | null;
    gscore?: unknown;
    saveOk?: boolean;
+   onFile?: Record<string, unknown> | null | 'failed';
 }): { deps: EvidenceCardDeps; log: Log } => {
    const log: Log = { calls: [], saves: [], finished: [], removed: [], forgotten: [] };
    const deps: EvidenceCardDeps = {
@@ -104,6 +106,7 @@ const fakeDeps = (o: {
          log.saves.push({ key, claim, value });
          return Promise.resolve(o.saveOk ?? true);
       },
+      billOnFile: () => Promise.resolve(o.onFile ?? null),
       today: () => '2026-12-07'
    };
    return { deps, log };
@@ -691,4 +694,69 @@ Deno.test({
       );
       assertEquals(await keptScans(undefined, page), ['dashboard_bill']);
    }
+});
+
+// The electric bill row (20261217220000): bill-elec-<id>.
+const ELEC_PATH = `${USER}/evidence/bill-elec-1b2c3d4e-0000-4000-8000-000000000009.jpg`;
+const onFile = (path: string, over: Record<string, unknown> = {}) => ({
+   readable: true,
+   path,
+   biller: 'Sample School',
+   read_on: '2026-12-01',
+   ...over
+});
+const readOf = { read: proofRead(), doc: billDoc([['amount_due', '1800']]) };
+
+Deno.test('electric bill: sent from its own row it is the bill on file', async () => {
+   const { deps, log } = fakeDeps({ bill: readOf });
+   assertEquals(await readEvidenceCard(deps, USER, { card: 'bill', path: ELEC_PATH, purpose: 'electric' }), {
+      ok: true,
+      readable: true,
+      reason: 'read'
+   });
+   assert(log.calls.includes('readBill'), 'read with the bill words, not the medical ones');
+   assertEquals(
+      log.saves.map((s) => [s.key, s.value.path]),
+      [['bills:bill', ELEC_PATH]]
+   );
+});
+Deno.test('electric bill after the school bill: both are kept', async () => {
+   const school = onFile(BILL_PATH);
+   const { deps, log } = fakeDeps({ bill: readOf, onFile: school });
+   await readEvidenceCard(deps, USER, { card: 'bill', path: ELEC_PATH });
+   assertEquals(
+      log.saves.map((s) => [s.key, s.value.path]),
+      [
+         ['bills:loan_bill', BILL_PATH],
+         ['bills:bill', ELEC_PATH]
+      ]
+   );
+});
+Deno.test('school bill after the electric bill: the electric one stays', async () => {
+   const { deps, log } = fakeDeps({ bill: readOf, onFile: onFile(ELEC_PATH) });
+   await readEvidenceCard(deps, USER, { card: 'bill', path: BILL_PATH });
+   assertEquals(
+      log.saves.map((s) => [s.key, s.value.path]),
+      [['bills:loan_bill', BILL_PATH]]
+   );
+});
+Deno.test('billSaves: old, unreadable or odd rows on file never keep the new bill out', () => {
+   const v = { path: BILL_PATH };
+   const e = { path: ELEC_PATH };
+   const keys = (value: Record<string, unknown>, file: Record<string, unknown> | null) =>
+      billSaves(value, file, '2026-12-07').map((s) => s.key);
+   assertEquals(keys(v, null), ['bills:bill']);
+   assertEquals(keys(v, onFile(ELEC_PATH, { read_on: '2026-08-01' })), ['bills:bill']);
+   assertEquals(keys(v, onFile(ELEC_PATH, { readable: false })), ['bills:bill']);
+   assertEquals(keys(v, onFile(ELEC_PATH, { read_on: 'x' })), ['bills:bill']);
+   assertEquals(keys(e, onFile(ELEC_PATH)), ['bills:bill']);
+   assertEquals(keys(e, onFile(BILL_PATH, { read_on: '2026-08-01' })), ['bills:bill']);
+});
+Deno.test('electric bill: we could not look at what is on file, or save it: the team looks, nothing is overwritten', async () => {
+   const a = fakeDeps({ bill: readOf, onFile: 'failed' });
+   assertEquals((await readEvidenceCard(a.deps, USER, { card: 'bill', path: ELEC_PATH })).reason, 'failed');
+   assertEquals([a.log.saves, a.log.finished], [[], [[7, 'failed']]]);
+   const b = fakeDeps({ bill: readOf, onFile: onFile(BILL_PATH), saveOk: false });
+   assertEquals((await readEvidenceCard(b.deps, USER, { card: 'bill', path: ELEC_PATH })).reason, 'failed');
+   assertEquals([b.log.saves.length, b.log.finished], [1, [[7, 'failed']]]);
 });

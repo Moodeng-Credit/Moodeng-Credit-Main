@@ -147,7 +147,7 @@ export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now())
             .from('paper_notes')
             .select('note, updated_at')
             .eq('user_id', userId)
-            .eq('paper', 'papers_bill')
+            .in('paper', ['papers_bill', 'papers_electric'])
             .order('updated_at', { ascending: false })
             .limit(1)
       ),

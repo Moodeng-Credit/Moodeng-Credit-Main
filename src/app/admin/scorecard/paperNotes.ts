@@ -12,6 +12,7 @@ const ROW: Record<PaperId, EvidenceKey | null> = {
    papers_payslips: 'payslip',
    papers_pay_lands: 'landing',
    papers_bill: 'bills',
+   papers_electric: 'bills',
    // the card has no GScore row
    papers_gscore: null
 };
@@ -20,6 +21,7 @@ const NAME: Record<PaperId, string> = {
    papers_payslips: 'payslips',
    papers_pay_lands: 'where the pay arrives',
    papers_bill: 'bill',
+   papers_electric: 'electric bill',
    papers_gscore: 'GScore'
 };
 

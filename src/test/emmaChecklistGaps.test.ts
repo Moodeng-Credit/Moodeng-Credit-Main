@@ -194,3 +194,29 @@ describe("Emma's list on the older database", () => {
       expect(byKey(bill.papers, 'bill')).toMatchObject({ status: 'ok', label: 'The bill' });
    });
 });
+
+describe("Emma's list: the electric bill (20261217220000)", () => {
+   const list = (papers: Record<string, unknown>) => buildEmmaChecklist(input(user({ work: 'job' }, papers)));
+   const row = (papers: Record<string, unknown>) => list(papers).papers.find((p) => p.key === 'electric_bill');
+   it('not asked of them = no row', () => {
+      expect(row({ papers_states: { bill: 'missing' } })).toBeUndefined();
+      expect(row({})).toBeUndefined();
+   });
+   it('missing, on file, waiting', () => {
+      expect(row({ papers_states: { electric: 'missing' } })).toMatchObject({
+         status: 'missing',
+         ask: 'Please send a photo of your newest electric bill.'
+      });
+      expect(row({ papers_states: { electric: 'not_enough' } })?.status).toBe('missing');
+      expect(row({ papers_states: { electric: 'done' } })).toMatchObject({ status: 'ok', text: 'On file' });
+      expect(row({ papers_states: { electric: 'waiting_team' } })).toMatchObject({
+         status: 'unknown',
+         text: 'Sent: waiting for the team to look'
+      });
+   });
+   it('they have none: says so, and is not asked again', () => {
+      const papers = { papers_states: { electric: 'waiting_team' }, no_electric_bill: '2026-12-17' };
+      expect(row(papers)).toMatchObject({ status: 'unknown', text: 'Says they have none (17 Dec)', note: { warn: true } });
+      expect(missingText(list(papers)) ?? '').not.toContain('electric bill');
+   });
+});

@@ -101,6 +101,9 @@ export function doubtInput(loaded: ScorecardLoads, video: DoubtInput['video'], n
             .sort()
             .at(-1) ?? null,
       video,
-      billNote: notes.find((n) => n.paper === 'papers_bill')?.note ?? null
+      // The bill on file can be the electric bill or the one the loan is for: the newest words about either.
+      billNote:
+         notes.filter((n) => n.paper === 'papers_bill' || n.paper === 'papers_electric').sort((a, b) => b.at.localeCompare(a.at))[0]
+            ?.note ?? null
    };
 }

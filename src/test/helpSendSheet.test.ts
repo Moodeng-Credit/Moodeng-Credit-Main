@@ -223,9 +223,9 @@ describe('send sheet mounted (switch evidence_dashboard)', () => {
       expect(container.textContent).toContain('We never post it or show it to anyone outside our team.');
       await pick();
       const upload = supa.calls.find((c) => c.fn === 'upload:income-docs');
-      expect(String(upload?.args)).toMatch(new RegExp(`^${USER}/evidence/bill-[0-9a-f-]+\\.jpg$`));
+      expect(String(upload?.args)).toMatch(new RegExp(`^${USER}/evidence/bill-elec-[0-9a-f-]+\\.jpg$`));
       const read = supa.calls.find((c) => c.fn === 'invoke:check-loan-input');
-      expect(read?.args).toEqual({ kind: 'evidence_card_read', card: 'bill', path: upload?.args });
+      expect(read?.args).toEqual({ kind: 'evidence_card_read', card: 'bill', path: upload?.args, purpose: 'electric' });
       expect(container.querySelector('[data-testid="help-send-sheet"]')).toBeNull();
       expect(container.querySelector('[data-testid="help-card-bill"]')).toBeNull();
       expect(container.querySelector('[data-testid="help-done-bill"]')?.textContent).toContain('Got it');

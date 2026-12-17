@@ -26,6 +26,10 @@
 // bills:bill, so it never counts as their monthly bill (claims, raise proofs). The flag only picks the words and the
 // key: papers_check counts need:loan_paper for a medical reason only.
 //
+// Electric bill (20261217220000): every loan request asks for it on its own row, sent as bill-elec-<id>. It is the one the
+// team's sum needs, so it is kept as bills:bill; the bill the loan will pay (school, wifi) then goes next to it as
+// bills:loan_bill, whichever was sent first, and neither takes the other's place (billSaves).
+//
 // Rent (switch rent_how, 20261215270000): the optional "Add a rent receipt or agreement" row under "How do you pay it?"
 // sends {card: 'rent'}. Its own card, not a kind of bill: its tries never count as the bill's (the papers step reads the
 // newest bill try), and it is kept as bills:rent_paper, never as bills:bill, so it never counts as a bill on file. Read
@@ -221,6 +225,31 @@ export const billEvidenceValue = (path: string, f: BillFacts, readOn: string): R
         }
       : null;
 
+/** Sent on the loan form's "Your electric bill" row (src/lib/evidence/cardSend.ts names it so). Pure. */
+export const isElectricSend = (path: unknown): boolean => typeof path === 'string' && path.includes('/evidence/bill-elec-');
+/** As long as the papers rule counts a bill (app_private.papers_check). */
+export const BILL_COUNTS_DAYS = 90;
+
+/**
+ * Where a bill that was just read is kept, next to the one on file. Pure.
+ *   electric row   bills:bill; a fresh other bill that was there moves to bills:loan_bill.
+ *   any other      bills:bill, or bills:loan_bill while a fresh electric-row bill is there.
+ */
+export function billSaves(
+   value: Record<string, unknown>,
+   onFile: Record<string, unknown> | null,
+   today: string
+): Array<{ key: 'bills:bill' | 'bills:loan_bill'; value: Record<string, unknown> }> {
+   const age = (Date.parse(today) - Date.parse(String(onFile?.read_on ?? ''))) / 86_400_000;
+   const fresh = onFile?.readable === true && age <= BILL_COUNTS_DAYS;
+   if (isElectricSend(value.path))
+      return [
+         ...(fresh && onFile && !isElectricSend(onFile.path) ? [{ key: 'bills:loan_bill' as const, value: onFile }] : []),
+         { key: 'bills:bill', value }
+      ];
+   return [{ key: fresh && isElectricSend(onFile?.path) ? 'bills:loan_bill' : 'bills:bill', value }];
+}
+
 export type CardFile = { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> };
 
 /** Everything the read touches, so tests can pass fakes. */
@@ -246,9 +275,11 @@ export type EvidenceCardDeps = {
    save: (
       userId: string,
       claim: 'bills' | 'debts' | 'need',
-      key: 'bills:bill' | 'bills:rent_paper' | 'debts:gscore' | 'need:loan_paper',
+      key: 'bills:bill' | 'bills:loan_bill' | 'bills:rent_paper' | 'debts:gscore' | 'need:loan_paper',
       value: Record<string, unknown>
    ) => Promise<boolean>;
+   /** The bill on file now (bills:bill); null = none; 'failed' = we could not look. */
+   billOnFile: (userId: string) => Promise<Record<string, unknown> | null | 'failed'>;
    today: () => string;
 };
 
@@ -312,14 +343,20 @@ export async function readEvidenceCard(deps: EvidenceCardDeps, userId: string, b
          if (!out) return await ourFailure(attempt);
          const facts = billFacts(out.read, out.doc, { medical });
          const value = billEvidenceValue(path, facts, deps.today());
-         const saved = value
-            ? medical
-               ? await deps.save(userId, 'need', 'need:loan_paper', {
-                    ...value,
-                    kind: medicalPaperKind(fieldOf(out.doc, 'paper_kind')) ?? 'other'
-                 })
-               : await deps.save(userId, 'bills', 'bills:bill', value)
-            : false;
+         let saved = false;
+         if (value && medical)
+            saved = await deps.save(userId, 'need', 'need:loan_paper', {
+               ...value,
+               kind: medicalPaperKind(fieldOf(out.doc, 'paper_kind')) ?? 'other'
+            });
+         else if (value) {
+            const onFile = await deps.billOnFile(userId);
+            if (onFile === 'failed') return await ourFailure(attempt);
+            for (const s of billSaves(value, onFile, deps.today())) {
+               saved = await deps.save(userId, 'bills', s.key, s.value);
+               if (!saved) break;
+            }
+         }
          if (value && !saved) return await ourFailure(attempt);
          await deps.finish(attempt, saved);
          if (saved) return reply(true, true, 'read');
@@ -467,6 +504,16 @@ export function evidenceCardDeps(svc: SupabaseClient, apiKey: string | undefined
             );
          if (error) console.warn('evidence card: not saved', error.message);
          return !error;
+      },
+      billOnFile: async (userId) => {
+         const { data, error } = await svc
+            .from('borrower_evidence')
+            .select('value')
+            .eq('user_id', userId)
+            .eq('key', 'bills:bill')
+            .maybeSingle();
+         if (error) return 'failed';
+         return (data as { value: Record<string, unknown> | null } | null)?.value ?? null;
       },
       today: manilaDay
    };

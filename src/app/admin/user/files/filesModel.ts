@@ -87,6 +87,7 @@ const PROOF_ITEM: Record<string, string> = {
    cf_bank: 'money_history',
    cf_bills: 'bill',
    papers_bill: 'bill',
+   papers_electric: 'bill',
    cf_payslips: 'pay_paper',
    cf_gscore: 'gscore'
 };

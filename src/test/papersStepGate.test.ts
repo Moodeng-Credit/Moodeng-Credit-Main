@@ -28,7 +28,15 @@ const PAYSLIPS = {
 };
 
 const supa = vi.hoisted(() => {
-   const state = { papers: null as unknown, papersError: false, slow: false, afterCash: null as unknown, afterChange: null as unknown, changeFails: false };
+   const state = {
+      papers: null as unknown,
+      papersError: false,
+      slow: false,
+      afterCash: null as unknown,
+      afterChange: null as unknown,
+      changeFails: false,
+      noBillOk: false
+   };
    const rpcCalls: Array<{ fn: string; args: unknown }> = [];
    const chain: unknown = new Proxy(function () {} as unknown as object, {
       get(_t, p) {
@@ -48,6 +56,16 @@ const supa = vi.hoisted(() => {
       // "I'm paid in cash": the server saves it, and my_papers then shows that row waiting for the team.
       if (fn === 'say_paid_in_cash') {
          if (state.afterCash) state.papers = state.afterCash;
+         return Promise.resolve({ data: { ok: true }, error: null });
+      }
+      // "I don't have one" on the electric bill: saved, and that row then waits for the team.
+      if (fn === 'say_no_electric_bill') {
+         if (!state.noBillOk) return Promise.resolve({ data: null, error: { message: 'down' } });
+         const p = state.papers as { papers: Array<Record<string, unknown>> };
+         state.papers = {
+            ...p,
+            papers: p.papers.map((x) => (x.id === 'papers_electric' ? { ...x, state: 'waiting_team', none: 'said' } : x))
+         };
          return Promise.resolve({ data: { ok: true }, error: null });
       }
       // "Not BPI? Change it": saved, and my_papers then asks for the other account, or for nothing.
@@ -541,7 +559,8 @@ describe('papers step: the pay arrives in another account (20261217200000)', () 
    });
    const asks = (...papers: unknown[]) => ({ on: true, park: true, papers });
    const at = (id: string) => container.querySelector<HTMLButtonElement>(`[data-testid=${id}]`);
-   const chip = (text: string) => [...container.querySelectorAll<HTMLButtonElement>('[data-testid=pay-account-picker] button')].find((b) => b.textContent === text);
+   const chip = (text: string) =>
+      [...container.querySelectorAll<HTMLButtonElement>('[data-testid=pay-account-picker] button')].find((b) => b.textContent === text);
    const tap = (el: HTMLElement | null | undefined) => act(async () => el!.click());
    const wait = async () => {
       for (let i = 0; i < 6; i++) await settle(40);
@@ -565,7 +584,9 @@ describe('papers step: the pay arrives in another account (20261217200000)', () 
       await tap(chip('GCash'));
       await tap(at('pay-account-save'));
       await wait();
-      expect(supa.rpcCalls.filter((c) => c.fn === 'change_pay_account').map((c) => c.args)).toEqual([{ p_where: 'gcash', p_account: null }]);
+      expect(supa.rpcCalls.filter((c) => c.fn === 'change_pay_account').map((c) => c.args)).toEqual([
+         { p_where: 'gcash', p_account: null }
+      ]);
       expect(container.querySelector('[data-testid=paper-papers_pay_lands]')).toBeNull();
       expect(sendButton()?.disabled).toBe(false);
       expect(props.handleSubmit).not.toHaveBeenCalled();
@@ -610,5 +631,54 @@ describe('papers step: the pay arrives in another account (20261217200000)', () 
       await open(modalProps());
       await submit();
       expect(at('pay-account-change')).toBeNull();
+   });
+});
+
+describe('papers step: no electric bill (20261217220000)', () => {
+   const ELECTRIC = { id: 'papers_electric', label: 'Your electric bill', hint: 'The newest one, whole page. Another name on it is fine' };
+   const type = async (value: string) => {
+      const box = container.querySelector<HTMLTextAreaElement>('[data-testid=paper-no-bill-box] textarea')!;
+      await act(async () => {
+         Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, value);
+         box.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+   };
+   const boxButton = () => container.querySelector<HTMLButtonElement>('[data-testid=paper-no-bill-box] button');
+   const start = async () => {
+      supa.state.papers = {
+         on: true,
+         park: true,
+         papers: [
+            { ...HISTORY, done: true, state: 'done' },
+            { ...ELECTRIC, done: false, state: 'missing', none: 'offer' }
+         ]
+      };
+      await open(modalProps());
+      await submit();
+      await act(async () => container.querySelector<HTMLButtonElement>('[data-testid=paper-no-bill]')!.click());
+   };
+   it('they say how they pay: saved, the row waits for the team with their words, and the request can go', async () => {
+      supa.state.noBillOk = true;
+      await start();
+      expect(sendButton()?.disabled).toBe(true);
+      expect(boxButton()?.disabled).toBe(true);
+      await type('I pay my landlord 800');
+      await act(async () => boxButton()!.click());
+      for (let i = 0; i < 6; i++) await settle(40);
+      expect(supa.rpcCalls.filter((c) => c.fn === 'say_no_electric_bill').map((c) => c.args)).toEqual([{ p_how: 'I pay my landlord 800' }]);
+      const row = container.querySelector('[data-testid=paper-papers_electric]');
+      expect(row?.getAttribute('data-state')).toBe('waiting_team');
+      expect(row?.textContent).toContain('I pay my landlord 800');
+      expect(sendButton()?.disabled).toBe(false);
+   });
+   it('not saved: the words stay in the box and the request waits', async () => {
+      supa.state.noBillOk = false;
+      await start();
+      await type('Included in my rent');
+      await act(async () => boxButton()!.click());
+      await settle(60);
+      expect(container.querySelector<HTMLTextAreaElement>('[data-testid=paper-no-bill-box] textarea')?.value).toBe('Included in my rent');
+      expect(container.textContent).toContain('That didn’t send. Try again.');
+      expect(sendButton()?.disabled).toBe(true);
    });
 });

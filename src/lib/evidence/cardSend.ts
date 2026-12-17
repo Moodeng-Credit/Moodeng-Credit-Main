@@ -160,7 +160,10 @@ export const isFailedTry = (r: SendReply): boolean => !r.readable && r.reason !=
 /** Upload one file to their own folder. Null when it could not be uploaded. */
 // A prescription or hospital bill (purpose 'medical') is named bill-med-<id>: the papers rule tells it apart from an
 // electricity bill by the name (app_private.paper_states, 20261215250000), so neither stands in for the other.
-export async function uploadSendFile(card: SendCard, file: File, opts: { purpose?: 'medical' } = {}): Promise<string | null> {
+// The loan form's "Your electric bill" row is bill-elec-<id> the same way (20261217220000).
+export type SendPurpose = 'medical' | 'electric';
+const NAMED: Record<SendPurpose, string> = { medical: 'med-', electric: 'elec-' };
+export async function uploadSendFile(card: SendCard, file: File, opts: { purpose?: SendPurpose } = {}): Promise<string | null> {
    try {
       if (file.size > SEND_MAX_BYTES) return null;
       const supabase = getSupabaseBrowserClient();
@@ -168,7 +171,7 @@ export async function uploadSendFile(card: SendCard, file: File, opts: { purpose
       const userId = data.user?.id;
       if (!userId) return null;
       const id = crypto.randomUUID();
-      const path = sendPath(userId, card, file.type, card === 'bill' && opts.purpose === 'medical' ? `med-${id}` : id);
+      const path = sendPath(userId, card, file.type, card === 'bill' && opts.purpose ? `${NAMED[opts.purpose]}${id}` : id);
       const { error } = await supabase.storage.from(SEND_BUCKET).upload(path, file, { contentType: file.type || undefined, upsert: false });
       return error ? null : path;
    } catch {
@@ -178,7 +181,7 @@ export async function uploadSendFile(card: SendCard, file: File, opts: { purpose
 
 /** The server's read of the file just sent. Waits at most 40 s. Never throws. */
 export const READ_TIMEOUT_MS = 40_000;
-export async function readSendFile(card: SendCard, path: string, opts: { purpose?: 'medical' } = {}): Promise<SendReply> {
+export async function readSendFile(card: SendCard, path: string, opts: { purpose?: SendPurpose } = {}): Promise<SendReply> {
    try {
       // purpose 'medical' (the loan form's prescription or hospital bill): read with the medical words, not the bill rule.
       const body = { kind: 'evidence_card_read', card, path, ...(opts.purpose ? { purpose: opts.purpose } : {}) };

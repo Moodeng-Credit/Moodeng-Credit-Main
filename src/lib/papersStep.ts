@@ -4,14 +4,29 @@
 // pure part: reading the server's answer, whether the request may go out, and the words for each row.
 // The step itself: @/views/dashboard/components/PapersStep. The trigger + proof guard stay as the backstop.
 
-export type PaperId = 'papers_history' | 'papers_payslips' | 'papers_bill' | 'papers_gscore' | 'papers_pay_lands';
-export const PAPER_IDS: readonly PaperId[] = ['papers_history', 'papers_payslips', 'papers_bill', 'papers_gscore', 'papers_pay_lands'];
+export type PaperId = 'papers_history' | 'papers_payslips' | 'papers_bill' | 'papers_electric' | 'papers_gscore' | 'papers_pay_lands';
+export const PAPER_IDS: readonly PaperId[] = [
+   'papers_history',
+   'papers_payslips',
+   'papers_bill',
+   'papers_electric',
+   'papers_gscore',
+   'papers_pay_lands'
+];
 
 /** missing = nothing sent · reading = a send is being read · not_enough = read, needs one fix · waiting_team = sent, our read failed or took too long · done */
 export type PaperState = 'missing' | 'reading' | 'not_enough' | 'waiting_team' | 'done';
 const STATES: readonly PaperState[] = ['missing', 'reading', 'not_enough', 'waiting_team', 'done'];
 
-export type PaperCode = 'short_history' | 'old_history' | 'half_month' | 'unreadable' | 'wrong_paper' | 'locked_pdf' | 'no_money' | 'short_earnings';
+export type PaperCode =
+   | 'short_history'
+   | 'old_history'
+   | 'half_month'
+   | 'unreadable'
+   | 'wrong_paper'
+   | 'locked_pdf'
+   | 'no_money'
+   | 'short_earnings';
 const CODES: readonly PaperCode[] = [
    'short_history',
    'old_history',
@@ -44,6 +59,8 @@ export type Paper = {
    from?: string | null;
    /** papers_pay_lands: offer = "I'm paid in cash" may be tapped (an older database never says so) · said = they said it. */
    cash?: 'offer' | 'said';
+   /** papers_electric: offer = "I don't have one" may be tapped · said = they told us how they pay for it. */
+   none?: 'offer' | 'said';
    /** Questions to answer before the request can go out (migration 20261217160000). */
    ask?: PaperAsk;
    /** Already ticked, but something newer they sent for it is still being read (its questions come after). */
@@ -71,7 +88,11 @@ export const paperTakesNote = (paper: Pick<Paper, 'state'>): boolean => paper.st
 /** The papers each send goes through: the /documents read (income_documents) or the bill / GScore read. */
 export type PaperRoute = { kind: 'document' } | { kind: 'card'; card: 'bill' | 'gscore' };
 export const paperRoute = (id: PaperId): PaperRoute =>
-   id === 'papers_bill' ? { kind: 'card', card: 'bill' } : id === 'papers_gscore' ? { kind: 'card', card: 'gscore' } : { kind: 'document' };
+   id === 'papers_bill' || id === 'papers_electric'
+      ? { kind: 'card', card: 'bill' }
+      : id === 'papers_gscore'
+        ? { kind: 'card', card: 'gscore' }
+        : { kind: 'document' };
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** A server date (YYYY-MM-DD), or null. Pure. */
@@ -124,6 +145,7 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
          ...(p.id === 'papers_bill' && p.kind === 'medical' ? { kind: 'medical' as const } : {}),
          ...(p.id === 'papers_pay_lands' ? { from: dayOf(p.from) } : {}),
          ...(p.id === 'papers_pay_lands' && (p.cash === 'offer' || p.cash === 'said') ? { cash: p.cash } : {}),
+         ...(p.id === 'papers_electric' && (p.none === 'offer' || p.none === 'said') ? { none: p.none } : {}),
          ...(ask ? { ask } : {}),
          ...(p.checking === true ? { checking: true } : {})
       });
@@ -141,14 +163,23 @@ export const papersStepNeeded = (p: MyPapers | null | undefined): boolean =>
 /**
  * May the request go out now? Every paper done; or every paper not done was SENT and our read failed or took
  * over 3 minutes (waiting_team) while the proof guard is on, so a person looks at it before it reaches the board.
- * With the guard off only "I'm paid in cash" goes (they have nothing to send); another waiting paper can be sent again.
+ * With the guard off only "I'm paid in cash" and "no electric bill" go (they have nothing to send); another waiting paper can be sent again.
  * Nothing typed counts: only the server's states. Unknown (null) = yes: the papers check itself failed, and the
  * trigger + proof guard handle it. Our AI's questions about a paper are answered first (George, 2026-12-17). Pure.
  */
 export function papersCanSend(p: MyPapers | null | undefined): boolean {
    if (!p || !p.on) return true;
-   return p.papers.every((x) => !paperAsks(x) && (x.state === 'done' || (x.state === 'waiting_team' && (p.park || x.cash === 'said'))));
+   return p.papers.every((x) => !paperAsks(x) && (x.state === 'done' || (x.state === 'waiting_team' && (p.park || paperOnlySaid(x)))));
 }
+
+/** They told us they have nothing to send for it: a person decides, nothing is being read. Pure. */
+export const paperOnlySaid = (p: Pick<Paper, 'cash' | 'none'>): boolean => p.cash === 'said' || p.none === 'said';
+
+/** "I don't have one" shows on the electric bill row only, while it still needs something. Pure. */
+export const paperOffersNone = (p: Pick<Paper, 'id' | 'state' | 'none'>): boolean =>
+   p.id === 'papers_electric' && p.none === 'offer' && (p.state === 'missing' || p.state === 'not_enough');
+/** Shorter than this says nothing (public.say_no_electric_bill keeps the same). */
+export const NO_BILL_MIN = 3;
 
 /** "I'm paid in cash" shows on the "Where your pay arrives" row only, while it still needs something, and the database takes it. Pure. */
 export const paperOffersCash = (p: Pick<Paper, 'id' | 'state' | 'cash'>): boolean =>
@@ -178,6 +209,10 @@ export const PAPERS_COPY = {
       send: 'Send request',
       cantGet: 'I can’t get this',
       paidCash: 'I’m paid in cash',
+      noBill: 'I don’t have one',
+      noBillAsk: 'How do you pay for electricity, and how much a month?',
+      noBillExample: 'Example: I pay my landlord ₱800',
+      noBillSend: 'Send',
       back: 'Change my request',
       tooMany: 'Too many sends today. Try again tomorrow.',
       sendFailed: 'That didn’t send. Try again.',
@@ -214,6 +249,10 @@ export const PAPERS_COPY = {
       send: 'I-send ang request',
       cantGet: 'Wala akong ganito',
       paidCash: 'Cash ang sahod ko',
+      noBill: 'Wala akong electric bill',
+      noBillAsk: 'Paano mo binabayaran ang kuryente, at magkano kada buwan?',
+      noBillExample: 'Halimbawa: ₱800 sa landlord ko',
+      noBillSend: 'I-send',
       back: 'Baguhin ang request',
       tooMany: 'Marami ka nang na-send ngayon. Subukan ulit bukas.',
       sendFailed: 'Hindi na-send. Subukan ulit.',
@@ -253,6 +292,8 @@ const FIL_TEXT: Record<string, string> = {
    'The prescription or hospital bill': 'Ang reseta o hospital bill',
    'A photo of what this loan will pay for': 'Photo ng babayaran ng loan na ito',
    'A photo of the bill this loan will pay': 'Photo ng bill na babayaran ng loan na ito',
+   'Your electric bill': 'Ang electric bill mo',
+   'The newest one, whole page. Another name on it is fine': 'Ang pinakabago, buong page. Okay lang kung ibang pangalan ang nakalagay',
    'Your GScore': 'Ang GScore mo',
    'A screenshot of the GScore screen in your GCash app': 'Screenshot ng GScore sa GCash app mo',
    'Where your pay arrives': 'Kung saan pumapasok ang sahod mo',
@@ -323,7 +364,9 @@ export function paperFixLine(
       case 'half_month':
          return fil ? 'Kalahati lang ito. I-send din ang isa pang payslip.' : 'This is one half. Send the other payslip too.';
       case 'short_earnings':
-         return fil ? 'Kailangan namin ng 2–3 buwan ng payments. I-send din ang mas luma.' : 'We need 2–3 months of payments. Send the older ones too.';
+         return fil
+            ? 'Kailangan namin ng 2–3 buwan ng payments. I-send din ang mas luma.'
+            : 'We need 2–3 months of payments. Send the older ones too.';
       case 'locked_pdf':
          return fil ? 'Naka-lock ang PDF. I-type ang password nito.' : 'This PDF is locked. Type its password.';
       case 'no_money':
@@ -345,6 +388,8 @@ export function paperFixLine(
             return fil ? 'Hindi ito payslip. I-send ang payslips mo.' : 'This isn’t a payslip. Send your payslips.';
          if (paper.id === 'papers_bill' && paper.kind === 'medical')
             return fil ? 'Hindi ito reseta o hospital bill. I-send iyon.' : 'This isn’t a prescription or hospital bill. Send that.';
+         if (paper.id === 'papers_electric')
+            return fil ? 'Hindi ito electric bill. I-send ang electric bill mo.' : 'This isn’t an electric bill. Send your electric bill.';
          if (paper.id === 'papers_bill') return fil ? 'Hindi ito bill. I-send ang bill.' : 'This isn’t a bill. Send the bill.';
          return fil ? 'Hindi ito ang GScore mo. I-send ang screenshot nito.' : 'This isn’t your GScore. Send a screenshot of it.';
       case 'unreadable':
