@@ -3,6 +3,7 @@ import { assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.
 import {
    CLAIM_URL,
    type EarnedSendDeps,
+   type ProofNeed,
    limitEarnedMessengerText,
    limitEarnedProofMessengerText,
    limitEarnedProofWhatsAppLine,
@@ -44,36 +45,34 @@ Deno.test('limit-up: WhatsApp line survives template cleaning (no $)', () => {
 
 Deno.test('raise waiting: the link goes to the dashboard (where the Claim card is), in both languages and on both channels', () => {
    assertEquals(CLAIM_URL, 'https://moodeng.app/dashboard');
-   assertEquals(limitEarnedMessengerText('Maria', 1, 'en'), '🎁 Maria, your +$1 is waiting. Tap to claim: https://moodeng.app/dashboard');
-   assertEquals(limitEarnedMessengerText('Maria', 2, 'fil'), '🎁 Maria, naghihintay ang +$2 mo. I-tap para i-claim: https://moodeng.app/dashboard');
+   assertEquals(limitEarnedMessengerText('Maria', 'en'), '🎁 Maria, a credit limit increase is waiting for you. Tap to claim: https://moodeng.app/dashboard');
+   assertEquals(limitEarnedMessengerText('Maria', 'fil'), '🎁 Maria, may naghihintay kang dagdag sa credit limit. I-tap para i-claim: https://moodeng.app/dashboard');
    for (const lang of ['en', 'fil'] as const) {
-      const line = cleanTemplateParam(limitEarnedWhatsAppLine(3, lang));
+      const line = cleanTemplateParam(limitEarnedWhatsAppLine(lang));
       assertStringIncludes(line, 'moodeng.app/dashboard');
-      assertStringIncludes(line, '3 USDC');
       assertStringIncludes(line, 'Claim');
       assertEquals(line.includes('$'), false);
       // Never the bare home page.
       assertEquals(/moodeng\.app(?!\/dashboard)/.test(line), false);
-      assertEquals(/moodeng\.app(?!\/dashboard)/.test(limitEarnedMessengerText('Maria', 3, lang)), false);
+      assertEquals(/moodeng\.app(?!\/dashboard)/.test(limitEarnedMessengerText('Maria', lang)), false);
    }
 });
 
 Deno.test('raise waiting: the +$1 for repaying (repay) and the every-3 extra (streak) have their own words; others as before', () => {
    assertEquals(
-      limitEarnedMessengerText('Maria', 1, 'en', 'repay'),
-      '🎁 Thank you for paying, Maria! Your +$1 is waiting. Tap to claim: https://moodeng.app/dashboard'
+      limitEarnedMessengerText('Maria', 'en', 'repay'),
+      '🎁 Thank you for paying, Maria! A credit limit increase is waiting for you. Tap to claim: https://moodeng.app/dashboard'
    );
    assertEquals(
-      limitEarnedMessengerText('Maria', 1, 'fil', 'streak'),
-      '🎁 3 beses on time, Maria! Naghihintay ang dagdag mong +$1. I-tap para i-claim: https://moodeng.app/dashboard'
+      limitEarnedMessengerText('Maria', 'fil', 'streak'),
+      '🎁 3 beses on time, Maria! May naghihintay kang extra na dagdag sa credit limit. I-tap para i-claim: https://moodeng.app/dashboard'
    );
-   assertEquals(limitEarnedMessengerText('Maria', 1, 'en', 'spin'), limitEarnedMessengerText('Maria', 1, 'en'));
+   assertEquals(limitEarnedMessengerText('Maria', 'en', 'spin'), limitEarnedMessengerText('Maria', 'en'));
    for (const lang of ['en', 'fil'] as const) {
       for (const source of ['repay', 'streak']) {
-         const line = cleanTemplateParam(limitEarnedWhatsAppLine(1, lang, source));
-         assertEquals(line, limitEarnedWhatsAppLine(1, lang, source));
+         const line = cleanTemplateParam(limitEarnedWhatsAppLine(lang, source));
+         assertEquals(line, limitEarnedWhatsAppLine(lang, source));
          assertEquals(line.includes('$'), false);
-         assertStringIncludes(line, '1 USDC');
          assertStringIncludes(line, 'moodeng.app/dashboard');
       }
    }
@@ -278,16 +277,34 @@ Deno.test('raise waits for proof: the words name what is missing', () => {
    assertEquals(proofAskLine({ missing: ['bill'] }, 'en'), 'Send your electric bill to get it');
    assertEquals(proofAskLine({ missing: [] }, 'en'), 'Send your income proof to get it');
    assertEquals(
-      limitEarnedProofMessengerText('Maria', 1, 'en', { missing: ['history', 'bill'] }, 'repay'),
-      '🎁 Thank you for paying, Maria! Your +$1 is waiting. Send your GCash history (1 month) and electric bill to get it: https://moodeng.app/dashboard'
+      limitEarnedProofMessengerText('Maria', 'en', { missing: ['history', 'bill'] }, 'repay'),
+      '🎁 Thank you for paying, Maria! A credit limit increase is waiting for you. Send your GCash history (1 month) and electric bill to get it: https://moodeng.app/dashboard'
    );
    for (const lang of ['en', 'fil'] as const)
       for (const source of [undefined, 'repay', 'streak', 'step']) {
-         const m = limitEarnedProofMessengerText('Maria', 2, lang, { missing: ['payslip', 'history'] }, source);
-         const w = limitEarnedProofWhatsAppLine(2, lang, { missing: ['payslip', 'history'] }, source);
+         const m = limitEarnedProofMessengerText('Maria', lang, { missing: ['payslip', 'history'] }, source);
+         const w = limitEarnedProofWhatsAppLine(lang, { missing: ['payslip', 'history'] }, source);
          assertEquals(/tap|claim/i.test(m) || /tap|claim/i.test(w), false);
          assertEquals(m.includes('payslip') && w.includes('payslip') && w.includes('moodeng.app/dashboard'), true);
          assertEquals(w.includes('$'), false);
          assertEquals(cleanTemplateParam(w), w);
       }
+});
+
+// George, 2026-12-17: nobody learns how much the raise is from a message. They see it in the app.
+Deno.test('raise waiting: no message says how much, whatever the source, language or missing proof', () => {
+   const needs = [{ missing: [] }, { missing: ['bill'] }, { missing: ['payslip', 'history', 'bill'] }] as ProofNeed[];
+   for (const lang of ['en', 'fil'] as const)
+      for (const source of [undefined, 'repay', 'streak', 'step', 'spin', 'game', 'sure'])
+         for (const text of [
+            limitEarnedMessengerText('Maria', lang, source),
+            limitEarnedWhatsAppLine(lang, source),
+            ...needs.flatMap((need) => [
+               limitEarnedProofMessengerText('Maria', lang, need, source),
+               limitEarnedProofWhatsAppLine(lang, need, source)
+            ])
+         ]) {
+            assertEquals(/[$₱+]|USDC|undefined/.test(text), false, text);
+            assertStringIncludes(text, 'credit limit');
+         }
 });
