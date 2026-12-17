@@ -216,6 +216,104 @@ Deno.test('one account in several files or screenshots is the same merge as alwa
    );
 });
 
+// 2026-12-17: a US client's letter was read before the GCash PDF, and the pesos were shown as dollars.
+const gcash = (over: Any = {}): Any => ({
+   ...empty,
+   doc_type: 'gcash_history',
+   institution: 'GCash',
+   currency: 'PHP',
+   period_start: '2026-11-17',
+   period_end: '2026-12-16',
+   transactions: rows(0, 2, [
+      ['2026-11-18', 5400, 'Received from a sample account'],
+      ['2026-11-20', -3550, 'Payment to a sample shop'],
+      ['2026-12-02', 12250, 'Received from a sample account'],
+      ['2026-12-03', -8592, 'Transfer out']
+   ]),
+   ...over
+});
+const clientLetter = (over: Any = {}): Any => ({
+   ...empty,
+   doc_type: 'other',
+   institution: 'Sample Client LLC',
+   currency: 'USD',
+   period_start: '2025-11-16',
+   fields: [{ key: 'rate', label: 'Fee', value: '$400.00 semimonthly', page: 1, source_text: 'earns $400.00 as semimonthly fees' }],
+   ...over
+});
+const dollarInvoice = (): Any => ({
+   ...empty,
+   doc_type: 'freelance_earnings',
+   institution: 'Deel',
+   currency: 'USD',
+   period_start: '2026-11-17',
+   period_end: '2026-12-01',
+   transactions: [{ date: '2026-12-01', description: 'Fixed contract invoice', amount: 400, balance: null, page: 1, source_text: '$400.00 USD' }]
+});
+
+Deno.test('a dollar letter next to a GCash history: the pesos stay pesos, whichever was read first', () => {
+   const letter = { doc: clientLetter(), file: null };
+   const history = { doc: gcash(), file: 0 };
+   for (const parts of [[letter, history], [history, letter]]) {
+      const doc = split(parts);
+      assertEquals([doc.doc_type, doc.institution, doc.currency], ['gcash_history', 'GCash', 'PHP']);
+      // The contract's start a year ago is not the start of the history.
+      assertEquals([doc.period_start, doc.period_end], ['2026-11-17', '2026-12-16']);
+      assertEquals(doc.transactions.length, 4);
+      assertEquals(doc.accounts, undefined);
+      assert(doc.fields.some((f: Any) => f.value === '$400.00 semimonthly'), 'what the letter says is kept');
+   }
+   // The reader may call the letter a freelancer's paper: still the history's money.
+   const freelance = split([{ doc: clientLetter({ doc_type: 'freelance_earnings' }), file: null }, history]);
+   assertEquals([freelance.doc_type, freelance.currency, freelance.history_in], ['gcash_history', 'PHP', undefined]);
+});
+
+Deno.test('a history that prints no currency or bank never borrows the letter’s', () => {
+   const doc = split([
+      { doc: clientLetter(), file: null },
+      { doc: gcash({ currency: null, institution: null }), file: 0 }
+   ]);
+   assertEquals([doc.currency, doc.institution], [null, null]);
+   // Two histories and the letter: the same.
+   const three = split([
+      { doc: clientLetter(), file: null },
+      { doc: gcash({ currency: null, institution: null }), file: 0 },
+      { doc: riyal(), file: 1 }
+   ]);
+   const pesos = [three, ...otherAccounts(three)].find((a: Any) => a.doc_type === 'gcash_history') as Any;
+   assert(pesos.currency !== 'USD' && pesos.institution !== 'Sample Client LLC', JSON.stringify([pesos.currency, pesos.institution]));
+});
+
+Deno.test('a cover page without rows still names the bank of its history', () => {
+   const doc = split([
+      { doc: clientLetter(), file: null },
+      { doc: { ...empty, institution: 'Sample Bank', currency: 'PHP' }, file: null },
+      { doc: gcash({ doc_type: 'bank_statement', institution: null, currency: null }), file: 0 }
+   ]);
+   assertEquals([doc.institution, doc.currency], ['Sample Bank', 'PHP']);
+});
+
+Deno.test('a dollar invoice with rows next to a GCash history: never added up together', () => {
+   for (const parts of [
+      [{ doc: dollarInvoice(), file: null }, { doc: gcash(), file: 0 }],
+      [{ doc: gcash(), file: 0 }, { doc: dollarInvoice(), file: null }]
+   ]) {
+      const doc = split(parts);
+      const all = [doc, ...otherAccounts(doc)] as Any[];
+      assertEquals(all.map((a) => [a.currency, a.transactions.length]).sort(), [['PHP', 4], ['USD', 1]]);
+      for (const a of all) assertEquals(a.doc_type, a.currency === 'PHP' ? 'gcash_history' : 'freelance_earnings');
+      assertEquals(allRows(doc).length, 5);
+      assertEquals(doc.history_in, undefined);
+   }
+});
+
+Deno.test('a dollar payslip and a peso history: the payslip keeps dollars, the history its pesos', () => {
+   const slip = { ...empty, doc_type: 'payslip', institution: 'Sample Client LLC', currency: 'USD', payslip: { employer: 'Sample Client LLC', gross_pay: 400, total_deductions: 0, net_pay: 400, deduction_sections: [] } };
+   const doc = split([{ doc: slip, file: 1 }, { doc: gcash(), file: 0 }]);
+   assertEquals([doc.doc_type, doc.currency, doc.payslip?.net_pay], ['payslip', 'USD', 400]);
+   assertEquals([doc.history_in?.institution, doc.history_in?.currency], ['GCash', 'PHP']);
+});
+
 Deno.test('two PDFs of one bank: one account, unless two account numbers are printed', () => {
    const with4 = (n: string) => ({ ...peso(), fields: [{ key: 'account_last4', label: 'Account', value: n, page: 1, source_text: '' }] });
    assertEquals(
