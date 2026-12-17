@@ -63,6 +63,17 @@ export function billKindOf(biller: string | null | undefined): BillKind {
    return 'other';
 }
 
+/**
+ * Sent on the loan form's "Your electric bill" row (bill-elec-…): electricity, also when the company is a small one we do
+ * not know or could not read. A name that is clearly something else still goes by that name. Pure.
+ */
+const sentKind = (v: Record<string, unknown>): BillKind => {
+   const biller = str(v.biller);
+   const kind = billKindOf(biller);
+   const onElectricRow = str(v.path)?.includes('/evidence/bill-elec-') === true;
+   return kind === 'other' && onElectricRow && !NOT_A_UTILITY.test(biller ?? '') ? 'electricity' : kind;
+};
+
 const KNOWN: ReadonlySet<BillKind> = new Set(['electricity', 'water', 'internet']);
 
 function photoOf(v: Record<string, unknown>, kind: BillKind, from: BillPhoto['from'], now: number): BillPhoto {
@@ -85,7 +96,8 @@ function photoOf(v: Record<string, unknown>, kind: BillKind, from: BillPhoto['fr
 }
 
 /**
- * The bill photos on file: the one sent on the loan form or the dashboard (bills:bill), a medical loan's paper
+ * The bill photos on file: the electric bill or the one bill sent (bills:bill), the bill this loan will pay when both
+ * were sent (bills:loan_bill), a medical loan's paper
  * (need:loan_paper), and, when neither is there, the one from sign-up (it does not say which company, so it is only
  * ever shown). Pure.
  */
@@ -100,7 +112,9 @@ export function billPhotosOf(
    };
    const out: BillPhoto[] = [];
    const bill = read('bills:bill');
-   if (bill) out.push(photoOf(bill, billKindOf(str(bill.biller)), 'sent', now));
+   if (bill) out.push(photoOf(bill, sentKind(bill), 'sent', now));
+   const loanBill = read('bills:loan_bill');
+   if (loanBill) out.push(photoOf(loanBill, billKindOf(str(loanBill.biller)), 'sent', now));
    const medical = read('need:loan_paper');
    if (medical) {
       // A utility bill can be sent for a medical loan as well (kind 'other'): then it goes by its company. Never added up.

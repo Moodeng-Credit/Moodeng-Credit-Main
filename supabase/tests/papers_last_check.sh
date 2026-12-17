@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs the papers SQL tests with 20261216170000_papers_last_check on top, on a throwaway local Postgres
 # (PGHOST / PGPORT / PGUSER point at it). Everyone in them is made up.
-#   papers_last_check.sh [last_check|before_send|loan_form|rule|rule_checkins|guard|signup ...]   (no name = all)
+#   papers_last_check.sh [last_check|before_send|loan_form|electric|rule|rule_checkins|guard|signup ...]   (no name = all)
 #   papers_last_check.sh compare [on/9 on/17 off/9 ...]   the same people without and with it, every 15 minutes for 48 hours:
 #                    papers_last_check_compare.test.sql (papers rule on or off / hour of the day it starts)
 #                    ONLY='a word' = only the situations with that in their name; DBS='old new'; KEEP=dir for the logs
@@ -52,6 +52,9 @@ loan_form() {
       { echo 'set check_function_bodies = off;'; cut_fn 20261216190000 public.get_send_link; echo ';'; } | run
       run -c 'alter database '"$db"' set check_function_bodies = off'
       mig 20261217170000; mig 20261217170000
+      # 20261217220000: the electric bill row. Its switch is off here, so every older test must pass as it is.
+      mig 20261216220000
+      mig 20261217220000; mig 20261217220000
    fi
 }
 show() { psql -qXAt -d "$db" -v run_tests=1 "${@:2}" -f "$T/$1.test.sql" 2>&1 | grep -v '^|*$' | grep -E 'FAIL|ERROR|passed|^f\|' || true; }
@@ -79,6 +82,7 @@ one() {
          { cut_fn 20261106120000 public.review_proof_request; } | run
          show papers_last_check ;;
       before_send) papers_db; new; show papers_before_send ;;
+      electric) papers_db -v checkins=1; new; { cut_fn 20261106120000 public.review_proof_request; } | run; show electric_bill_always ;;
       loan_form) papers_db -v checkins=1; new; show loan_form_questions ;;
       rule) papers_db; new; show papers_rule ;;
       rule_checkins) papers_db -v checkins=1; new; show papers_rule -v checkins=1 ;;

@@ -1,4 +1,5 @@
 // The loan form's papers step, pure part (@/lib/papersStep) and the draft that keeps it through a reload.
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -11,8 +12,10 @@ import {
 import {
    cardReplyCode,
    type MyPapers,
+   NO_BILL_MIN,
    paperFixLine,
    paperOffersCash,
+   paperOffersNone,
    paperRoute,
    papersCanSend,
    papersPollMs,
@@ -311,5 +314,46 @@ describe('papers step: the older database', () => {
    it('a paper waiting for the team goes out as before', () => {
       const p = parseMyPapers({ ...OLD, papers: [{ ...OLD.papers[2], state: 'waiting_team' }] });
       expect(papersCanSend(p)).toBe(true);
+   });
+});
+
+describe('the electric bill on every request (20261217220000)', () => {
+   const row = (over: object = {}) => paper('papers_electric', 'missing', { none: 'offer', ...over });
+   it('is a row of its own, sent the bill way, in Filipino too', () => {
+      const p = on([row()]);
+      expect(p.on && p.papers[0]).toMatchObject({ id: 'papers_electric', state: 'missing', none: 'offer' });
+      expect(paperRoute('papers_electric')).toEqual({ kind: 'card', card: 'bill' });
+      expect(paperText('Your electric bill', 'fil')).not.toBe('Your electric bill');
+      expect(paperText('The newest one, whole page. Another name on it is fine', 'fil')).toContain('pangalan');
+      expect(paperFixLine({ id: 'papers_electric', code: 'wrong_paper', days: null }, 'en')).toBe(
+         'This isn’t an electric bill. Send your electric bill.'
+      );
+   });
+   it('holds the request until it is in, or they told us how they pay', () => {
+      expect(papersCanSend(on([row()], true))).toBe(false);
+      expect(papersCanSend(on([paper('papers_electric', 'waiting_team', { none: 'said' })], true))).toBe(true);
+      expect(papersCanSend(on([paper('papers_electric', 'waiting_team', { none: 'said' })], false))).toBe(true);
+      expect(papersCanSend(on([paper('papers_electric', 'waiting_team')], false))).toBe(false);
+   });
+   it('"I don’t have one" is on this row only, only while it needs something', () => {
+      expect([
+         paperOffersNone({ id: 'papers_electric', state: 'missing', none: 'offer' }),
+         paperOffersNone({ id: 'papers_electric', state: 'not_enough', none: 'offer' })
+      ]).toEqual([true, true]);
+      for (const state of ['reading', 'waiting_team', 'done'] as const)
+         expect(paperOffersNone({ id: 'papers_electric', state, none: 'offer' })).toBe(false);
+      const other = on([paper('papers_bill', 'missing', { none: 'offer' })]);
+      expect(other.on && other.papers[0].none).toBeUndefined();
+   });
+   it('the words are the same in the database and the app', () => {
+      const sql = readFileSync('supabase/migrations/20261217220000_electric_bill_always.sql', 'utf8');
+      for (const words of ['Your electric bill', 'The newest one, whole page. Another name on it is fine'])
+         expect(sql).toContain(`'${words}'`);
+      expect(sql).toContain(`char_length(v_how) < ${NO_BILL_MIN}`);
+      // the same electric companies as the team's sum
+      const list = (s: string) => /electric\|electricity\|meralco.*?zamsureco/.exec(s)?.[0];
+      const ts = list(readFileSync('src/app/admin/scorecard/billPhoto.ts', 'utf8'));
+      expect(ts?.length).toBeGreaterThan(400);
+      expect(list(sql)).toBe(ts);
    });
 });

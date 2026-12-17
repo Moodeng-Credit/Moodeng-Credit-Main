@@ -588,7 +588,8 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
    // Where each paper stands on the borrower's own form (screening_papers_for_team papers_states, the papers rule's
    // paper_states): sent and waiting for a person = neither "on file" nor asked again.
    const formStates = obj(papersRaw?.papers_states);
-   const waitingFor = (k: 'history' | 'payslips' | 'bill' | 'medical') => ['waiting_team', 'reading'].includes(str(formStates?.[k]) ?? '');
+   const waitingFor = (k: 'history' | 'payslips' | 'bill' | 'medical' | 'electric') =>
+      ['waiting_team', 'reading'].includes(str(formStates?.[k]) ?? '');
    const waiting = (key: string, lbl: string): ChecklistItem => ({
       key,
       label: lbl,
@@ -715,7 +716,27 @@ export function buildEmmaChecklist(input: ChecklistInput): EmmaChecklist {
                     ? 'Please send a photo of the prescription or hospital bill this loan is for.'
                     : 'Please send a photo of the bill this loan is for.'
               );
-   const papers = [p1, p2, p3, p4];
+   // Their electric bill, asked on every request (20261217220000). No state = not asked: the switch is off, they are not
+   // approved yet, or their request was open before it was switched on.
+   const electric = str(formStates?.electric);
+   const noBillDay = dayMonth(str(papersRaw?.no_electric_bill));
+   const electricLabel = 'Electric bill';
+   const p5: ChecklistItem | null = !electric
+      ? null
+      : electric === 'done'
+        ? ok('electric_bill', electricLabel, 'On file')
+        : waitingFor('electric')
+          ? {
+               ...waiting('electric_bill', electricLabel),
+               ...(noBillDay
+                  ? {
+                       text: `Says they have none (${noBillDay})`,
+                       note: { text: 'Read how they pay for it in their note, then decide', warn: true }
+                    }
+                  : {})
+            }
+          : missing('electric_bill', electricLabel, 'Please send a photo of your newest electric bill.');
+   const papers = [p1, p2, p3, p4, ...(p5 ? [p5] : [])];
 
    const answered = answers.filter((a) => a.status === 'ok' || a.status === 'not_needed').length;
    const needed = papers.filter((p) => p.status !== 'not_needed');

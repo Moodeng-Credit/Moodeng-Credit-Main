@@ -1,5 +1,5 @@
 import { answerIncomeDocQuestionWithPhoto, MAX_BYTES, MAX_FILES, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
-import { readSendFile, SEND_MAX_BYTES, type SendReply, uploadSendFile } from '@/lib/evidence/cardSend';
+import { readSendFile, SEND_MAX_BYTES, type SendPurpose, type SendReply, uploadSendFile } from '@/lib/evidence/cardSend';
 import { type MyPapers, type PaperId, paperRoute, parseMyPapers, parsePaperNotes } from '@/lib/papersStep';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -105,6 +105,16 @@ export type PaperSendResult =
    /** A bill / GScore read that came back: the row can say the exact fix at once. */
    | { ok: true; card: SendReply };
 
+/** "I don't have one" on the electric bill row, with how they pay for it (say_no_electric_bill): true when saved. Never throws. */
+export async function sayNoElectricBill(how: string): Promise<boolean> {
+   try {
+      const { data, error } = await getSupabaseBrowserClient().rpc('say_no_electric_bill' as never, { p_how: how } as never);
+      return !error && (data as { ok?: boolean } | null)?.ok === true;
+   } catch {
+      return false;
+   }
+}
+
 /** Send one paper's files (one send per paper, with all its files: the /documents cap is 5 sends a day). */
 export async function sendPaper(
    id: PaperId,
@@ -122,7 +132,8 @@ export async function sendPaper(
    let last: SendReply | null = null;
    for (const file of files.slice(0, 3)) {
       if (file.size > SEND_MAX_BYTES) return { ok: false, error: 'too_big' };
-      const purpose = route.card === 'bill' && terms.medical ? { purpose: 'medical' as const } : {};
+      const purpose: { purpose?: SendPurpose } =
+         id === 'papers_electric' ? { purpose: 'electric' } : route.card === 'bill' && terms.medical ? { purpose: 'medical' } : {};
       const path = await uploadSendFile(route.card, file, purpose);
       if (!path) return { ok: false, error: 'failed' };
       last = await readSendFile(route.card, path, purpose);

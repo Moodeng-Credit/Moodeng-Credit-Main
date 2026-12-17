@@ -122,5 +122,14 @@ export function usePaperNotes(preview: boolean, onSaved: (id: PaperId, removed: 
       };
    }, [keepAll]);
 
-   return { words, ready, type, save, keep };
+   /** Saved by something else than this box ("I don't have one" on the electric bill row): show it as their note. */
+   const said = useCallback(
+      (id: PaperId, text: string) => {
+         dropUnsent(id);
+         put(id, (n) => ({ ...n, saved: text, draft: null, failed: false }));
+      },
+      [put]
+   );
+
+   return { words, ready, type, save, keep, said };
 }

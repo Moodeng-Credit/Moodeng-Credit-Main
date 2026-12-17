@@ -13,16 +13,19 @@ import { ACCEPT, sendIncomeDocPassword } from '@/app/documents/incomeDocUpload';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { SEND_ACCEPT } from '@/lib/evidence/cardSend';
-import { answerPaperQuestion, fetchMyPapers, sayPaidInCash, sendPaper } from '@/lib/papersApi';
+import { answerPaperQuestion, fetchMyPapers, sayNoElectricBill, sayPaidInCash, sendPaper } from '@/lib/papersApi';
 import {
    cardReplyCode,
    type MyPapers,
+   NO_BILL_MIN,
    type Paper,
    PAPER_NOTE_MAX,
    type PaperCode,
    paperFixLine,
    type PaperId,
    paperOffersCash,
+   paperOffersNone,
+   paperOnlySaid,
    paperRoute,
    PAPERS_COPY,
    papersCanSend,
@@ -116,7 +119,10 @@ export default function PapersStep({
       if (!aliveRef.current) return;
       // Turned off, or a pass, meanwhile: nothing left to ask here.
       if (next && !next.on) {
-         setPapers((prev) => ({ ...prev, papers: prev.papers.map((p) => ({ ...p, state: 'done' as const, ask: undefined, checking: false })) }));
+         setPapers((prev) => ({
+            ...prev,
+            papers: prev.papers.map((p) => ({ ...p, state: 'done' as const, ask: undefined, checking: false }))
+         }));
          return;
       }
       if (next) setPapers(next);
@@ -211,6 +217,24 @@ export default function PapersStep({
       if (aliveRef.current) setBusy((b) => ({ ...b, [paper.id]: false }));
    };
 
+   // "I don't have one" (the electric bill only): how they pay for it is saved and that row waits for the team.
+   const noBill = async (paper: Paper, how: string): Promise<boolean> => {
+      track('papers_step_no_bill');
+      const ok = preview || (await sayNoElectricBill(how));
+      if (!aliveRef.current) return ok;
+      if (!ok) return false;
+      written.said(paper.id, how);
+      setNotes((n) => ({ ...n, [paper.id]: undefined }));
+      setPapers((prev) => ({
+         ...prev,
+         papers: prev.papers.map((p) =>
+            p.id === paper.id ? { ...p, state: 'waiting_team' as const, code: null, none: 'said' as const } : p
+         )
+      }));
+      void refresh();
+      return true;
+   };
+
    // Saved, then taken off the list at once: the next question (or the send button) shows before the server is asked again.
    const answer = async (paper: Paper, questionId: string, said: string | File): Promise<boolean> => {
       if (!paper.ask) return false;
@@ -252,6 +276,7 @@ export default function PapersStep({
                   onPick={(event) => void pick(paper, event)}
                   onAway={() => setAway(true)}
                   onPaidCash={() => void paidCash(paper)}
+                  onNoBill={(how) => noBill(paper, how)}
                   // Another account was saved and looked at: ask the server what it still needs.
                   onAccountChanged={refresh}
                   onHold={(on) => setHold(on)}
@@ -312,6 +337,7 @@ function PaperRow({
    onPick,
    onAway,
    onPaidCash,
+   onNoBill,
    onAccountChanged,
    onHold,
    preview,
@@ -333,6 +359,7 @@ function PaperRow({
    onPick: (event: ChangeEvent<HTMLInputElement>) => void;
    onAway: () => void;
    onPaidCash: () => void;
+   onNoBill: (how: string) => Promise<boolean>;
    onAccountChanged: () => Promise<void>;
    onHold: (on: boolean) => void;
    preview: boolean;
@@ -352,7 +379,7 @@ function PaperRow({
    const fixCode: PaperCode | null = paper.state === 'not_enough' ? (note?.kind === 'fix' ? note.code : paper.code) : null;
    const reading = busy || paper.state === 'reading' || paper.checking === true;
    // With the proof guard off a send we could not read holds the request back, so they can send it again.
-   const heldBack = paper.state === 'waiting_team' && !park && paper.cash !== 'said';
+   const heldBack = paper.state === 'waiting_team' && !park && !paperOnlySaid(paper);
    const canUpload = !done && !reading && (paper.state !== 'waiting_team' || heldBack);
    // "Can you add …?" about a paper that is already ticked or with the team: the row has no upload button then.
    const asksFiles = !canUpload && !reading && paper.ask?.open[0]?.kind === 'file';
@@ -485,6 +512,7 @@ function PaperRow({
                {copy.paidCash}
             </button>
          ) : null}
+         {canUpload && paperOffersNone(paper) ? <NoElectricBill language={language} onSend={onNoBill} /> : null}
          {paper.ask && !reading ? (
             <PaperQuestionBox
                addFiles={asksFiles ? { onClick: () => picker.open(input.current), label: copy.addFiles } : undefined}
@@ -498,6 +526,67 @@ function PaperRow({
             <PaperNote language={language} onLeave={onKeepWords} onSave={onSaveWords} onType={onWords} paper={paper.id} words={words} />
          ) : null}
       </li>
+   );
+}
+
+/** "I don't have one" under the electric bill: one question, so the team still knows what it costs them. Never in a recording. */
+function NoElectricBill({ language, onSend }: { language: PapersLanguage; onSend: (how: string) => Promise<boolean> }) {
+   const copy = PAPERS_COPY[language] ?? PAPERS_COPY.en;
+   const [open, setOpen] = useState(false);
+   const [how, setHow] = useState('');
+   const [busy, setBusy] = useState(false);
+   const [failed, setFailed] = useState(false);
+   const box = useRef<HTMLTextAreaElement>(null);
+   useEffect(() => {
+      if (open) box.current?.focus();
+   }, [open]);
+
+   if (!open)
+      return (
+         <button
+            className="min-h-[36px] self-center text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]"
+            data-testid="paper-no-bill"
+            onClick={() => setOpen(true)}
+            type="button"
+         >
+            {copy.noBill}
+         </button>
+      );
+   const send = async () => {
+      setBusy(true);
+      setFailed(false);
+      const ok = await onSend(how.trim()).catch(() => false);
+      // Saved: the row now waits for the team and this box is gone.
+      if (ok) return;
+      setBusy(false);
+      setFailed(true);
+   };
+   return (
+      <div className="ph-no-capture flex flex-col gap-2" data-clarity-mask="true" data-testid="paper-no-bill-box">
+         <label className="text-[15px] font-semibold leading-[20px] text-[#3b2f4a] dark:text-[#f5f0ff]" htmlFor="no-electric-bill">
+            {copy.noBillAsk}
+         </label>
+         <textarea
+            className="min-h-[64px] w-full resize-none rounded-[12px] border-2 border-[#e5ddf0] bg-white px-3 py-2 text-[16px] leading-[21px] text-[#3b2f4a] placeholder:text-[#8a7c9c] dark:border-[#3a2d4f] dark:bg-[#171024] dark:text-[#f5f0ff] dark:placeholder:text-[#a99cbb]"
+            data-ph-mask="true"
+            id="no-electric-bill"
+            maxLength={PAPER_NOTE_MAX}
+            onChange={(e) => setHow(e.target.value)}
+            placeholder={copy.noBillExample}
+            ref={box}
+            rows={2}
+            value={how}
+         />
+         {failed ? <p className="text-[14px] font-semibold text-[#c0392b]">{copy.sendFailed}</p> : null}
+         <button
+            className="min-h-[44px] self-end rounded-[12px] border-2 border-[#6b55f7] px-5 text-[15px] font-bold text-[#6b55f7] disabled:opacity-40 dark:text-[#b4a6ff]"
+            disabled={busy || how.trim().length < NO_BILL_MIN}
+            onClick={() => void send()}
+            type="button"
+         >
+            {copy.noBillSend}
+         </button>
+      </div>
    );
 }
 

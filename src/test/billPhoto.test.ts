@@ -229,3 +229,26 @@ describe('words', () => {
       expect(billOverSaid(900, null)).toBe(false);
    });
 });
+
+// The loan form's "Your electric bill" row (20261217220000): sent as bill-elec-<id>.
+describe('the electric bill row', () => {
+   const path = 'u/evidence/bill-elec-1.jpg';
+   const kindOf = (over: Record<string, unknown>) => photos(over)[0].kind;
+   it('a company we do not know or could not read is still electricity, so it is taken off', () => {
+      expect([kindOf({ path, biller: null }), kindOf({ path, biller: 'Sample Village Submeter' })]).toEqual(['electricity', 'electricity']);
+      expect(billMonthOf(photos({ path, biller: null }))).toEqual({ utilityPhp: 1800, utility: 'electricity', internetPhp: null });
+   });
+   it('a name that is clearly something else goes by that name; the other row is as before', () => {
+      expect([kindOf({ path, biller: 'Converge ICT' }), kindOf({ path, biller: 'St. Sample School' }), kindOf({ biller: null })]).toEqual([
+         'internet',
+         'other',
+         'other'
+      ]);
+   });
+   it('the bill this loan will pay sits next to it, and neither hides the other', () => {
+      const loan = { ...bill({ biller: 'Converge ICT', amount_due: 1500 }), key: 'bills:loan_bill' };
+      const both = billPhotosOf([bill({ path }), loan], null, NOW);
+      expect(both.map((p) => p.kind)).toEqual(['electricity', 'internet']);
+      expect(billMonthOf(both)).toEqual({ utilityPhp: 1800, utility: 'electricity', internetPhp: 1500 });
+   });
+});
