@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { loadScreenCoverage } from '@/i18n/coverage';
 import { buildPhraseMap, getTranslation, translateKnownPhrases } from '@/i18n/phraseTranslation';
 
 // Labels Indonesian-locale borrowers actually saw half-translated in the loan request (PostHog,
@@ -23,6 +24,18 @@ describe('translateKnownPhrases', () => {
 });
 
 describe('buildPhraseMap with lazily loaded coverage', () => {
+   it('repay step 3: the pesos line is translated for any amount, in every language', async () => {
+      for (const locale of ['fil', 'id', 'th', 'vi'] as const) {
+         const phraseMap = buildPhraseMap(locale, await loadScreenCoverage(locale));
+         for (const line of ['Top up at least', 'Send at least']) {
+            const translated = getTranslation(phraseMap, `${line} ₱6,720`);
+            expect(translated, `${locale}: ${line}`).toContain('₱6,720');
+            expect(translated, `${locale}: ${line}`).not.toContain(line);
+         }
+         expect(getTranslation(phraseMap, 'Get USDC in GCash'), locale).toBeTruthy();
+      }
+   });
+
    it('adds coverage phrases but lets screen translations win', () => {
       const phraseMap = buildPhraseMap('id', { 'A coverage-only phrase': 'Frasa cakupan', 'Transaction History': 'Salah' });
       expect(phraseMap.get('A coverage-only phrase')).toBe('Frasa cakupan');

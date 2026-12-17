@@ -1,7 +1,20 @@
 // Vietnamese translations for on-screen English found by the full-code scan (round two), keyed by
 // the exact English text. Loaded on demand with the rest of this locale's coverage (see ./index.ts).
 export const vietnameseCoverageG: Record<string, string> = {
-   // Repay guide inside Messenger on Android: open the app yourself (Dec 2026). NEEDS A NATIVE CHECK.
+   // Repay step 3: its title, and the pesos to put in. One amount teaches the rest (number templates in
+   // phraseTranslation.ts). Dec 2026. NEEDS A NATIVE CHECK.
+   'Get USDC in GCash': 'Lấy USDC trong GCash',
+   'Get USDC in PDAX': 'Lấy USDC trong PDAX',
+   'Get USDC in Binance': 'Lấy USDC trong Binance',
+   'Get USDC in Coins.ph': 'Lấy USDC trong Coins.ph',
+   'Get USDC in Moneybees': 'Lấy USDC trong Moneybees',
+   'Get USDC in Reku': 'Lấy USDC trong Reku',
+   'Get USDC in Tokocrypto': 'Lấy USDC trong Tokocrypto',
+   'Get USDC in Indodax': 'Lấy USDC trong Indodax',
+   'Get USDC in Pintu': 'Lấy USDC trong Pintu',
+   'Top up at least ₱1,120': 'Nạp ít nhất ₱1,120',
+   'Send at least ₱1,120': 'Gửi ít nhất ₱1,120',
+   // Repay guide inside Messenger and other in-app browsers: open the app yourself (Dec 2026). NEEDS A NATIVE CHECK.
    'Open the GCash app on your phone, then come back here.':
       'Mở ứng dụng GCash trên điện thoại, rồi quay lại đây.',
    'Open the PDAX app on your phone, then come back here.':

@@ -70,7 +70,7 @@ import * as stagingLeveling from '@/lib/creditLevelingStaging';
 import { ensureAllowedChain } from '@/lib/ensureAllowedChain';
 import { useLadderLive } from '@/lib/ladderGate';
 import { capUsableLimit } from '@/lib/pace';
-import { appLinksBreakPage, detectInAppBrowser, shouldBlockRepayForInAppBrowser } from '@/lib/inAppBrowser';
+import { appLinksUnreliable, detectInAppBrowser, shouldBlockRepayForInAppBrowser } from '@/lib/inAppBrowser';
 import { isUserVerified } from '@/lib/isUserVerified';
 import { getDueDayEnd, getLoanTimezone, getRewardFromAt, isPastDueDay } from '@/lib/loanDeadline';
 import { saveRepaySource, useRepaySourceCardOn } from '@/lib/repaySource';
@@ -222,7 +222,7 @@ const fundSources = [
    { id: 'pintu', label: 'Pintu', action: 'Open Pintu', href: 'https://pintu.co.id', deepLink: null }
 ] as const;
 
-// What to say where the app link can't be used (appLinksBreakPage). Whole sentences, so each one has its own
+// What to say where the app link can't be used (appLinksUnreliable). Whole sentences, so each one has its own
 // translation. GCrypto lives inside GCash, so the app to open is GCash.
 const OPEN_APP_YOURSELF: Partial<Record<FundSourceId, string>> = {
    gcrypto: 'Open the GCash app on your phone, then come back here.',
@@ -817,8 +817,8 @@ export default function Repay() {
    const [justFunded, setJustFunded] = useState<number | null>(null);
    const effectiveJustFunded = previewArriving ? 121 : justFunded;
    const activeSource = fundSources.find((source) => source.id === fundSource) ?? fundSources[0];
-   // Inside Messenger / Facebook on Android the app link replaces our page with an error, so say it instead.
-   const openAppNote = activeSource.deepLink && appLinksBreakPage(inApp) ? (OPEN_APP_YOURSELF[activeSource.id] ?? null) : null;
+   // Inside Messenger / Facebook the app link breaks our page (Android) or may do nothing (iPhone), so say it instead.
+   const openAppNote = activeSource.deepLink && appLinksUnreliable(inApp) ? (OPEN_APP_YOURSELF[activeSource.id] ?? null) : null;
 
    // Fee tag next to each source's name: the rounded fee for sources we have figures for, otherwise
    // the generic "Small fee".

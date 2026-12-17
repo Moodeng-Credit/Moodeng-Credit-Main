@@ -1,7 +1,20 @@
 // Thai translations for on-screen English found by the full-code scan (round two), keyed by
 // the exact English text. Loaded on demand with the rest of this locale's coverage (see ./index.ts).
 export const thaiCoverageG: Record<string, string> = {
-   // Repay guide inside Messenger on Android: open the app yourself (Dec 2026). NEEDS A NATIVE CHECK.
+   // Repay step 3: its title, and the pesos to put in. One amount teaches the rest (number templates in
+   // phraseTranslation.ts). Dec 2026. NEEDS A NATIVE CHECK.
+   'Get USDC in GCash': 'รับ USDC ใน GCash',
+   'Get USDC in PDAX': 'รับ USDC ใน PDAX',
+   'Get USDC in Binance': 'รับ USDC ใน Binance',
+   'Get USDC in Coins.ph': 'รับ USDC ใน Coins.ph',
+   'Get USDC in Moneybees': 'รับ USDC ใน Moneybees',
+   'Get USDC in Reku': 'รับ USDC ใน Reku',
+   'Get USDC in Tokocrypto': 'รับ USDC ใน Tokocrypto',
+   'Get USDC in Indodax': 'รับ USDC ใน Indodax',
+   'Get USDC in Pintu': 'รับ USDC ใน Pintu',
+   'Top up at least ₱1,120': 'เติมเงินอย่างน้อย ₱1,120',
+   'Send at least ₱1,120': 'ส่งอย่างน้อย ₱1,120',
+   // Repay guide inside Messenger and other in-app browsers: open the app yourself (Dec 2026). NEEDS A NATIVE CHECK.
    'Open the GCash app on your phone, then come back here.':
       'เปิดแอป GCash ในโทรศัพท์ของคุณ แล้วกลับมาที่นี่',
    'Open the PDAX app on your phone, then come back here.':
