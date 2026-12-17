@@ -240,7 +240,10 @@ export const othersPaper = (
  * The other person's name on a paper (or on one of the accounts in it), as printed; null = none. What the app asks about
  * (whosePaper.ts). Pure.
  */
-export const otherNameOn = (d: { doc_type?: string | null; extracted?: unknown } | null | undefined, idName: string | null): string | null => {
+export const otherNameOn = (
+   d: { doc_type?: string | null; extracted?: unknown } | null | undefined,
+   idName: string | null
+): string | null => {
    const main = obj(d?.extracted);
    for (const account of [{ ...main, doc_type: d?.doc_type ?? main.doc_type }, ...list(main.accounts).map(obj)] as Json[]) {
       const holder = str(account.holder_name);
@@ -366,7 +369,10 @@ function bill(input: DoubtInput): Found {
    const found = ['bills:bill', 'bills:loan_bill'].map((key) => oneBill(input, obj(input.evidence?.find((r) => r.key === key)?.value)));
    const lines = found.flatMap((f) => f.lines);
    // Two bills under one name: said once.
-   const once = lines.filter((l, i) => lines.findIndex((x) => x.text === l.text) === i);
+   // Two that differ: each its own key, as for two papers in other names.
+   const once = lines
+      .filter((l, i) => lines.findIndex((x) => x.text === l.text) === i)
+      .map((l, i, all) => (all.findIndex((x) => x.key === l.key) === i ? l : { ...l, key: `${l.key}_2` }));
    return once.length || found.some((f) => f.state === 'done') ? done(...once) : nothing;
 }
 
@@ -1075,7 +1081,7 @@ const CHECKS: ReadonlyArray<[DoubtTopic, (input: DoubtInput) => Found]> = [
    ['bill', bill]
 ];
 
-const NOTES = new Set(['payslip_total_only', 'bill_name']);
+const NOTES = new Set(['payslip_total_only', 'bill_name', 'bill_name_2']);
 
 /** Everything that doesn't add up for one person, most useful first. A surprise in one check never costs the others. Pure. */
 export function notAddingUp(input: DoubtInput): Doubts {

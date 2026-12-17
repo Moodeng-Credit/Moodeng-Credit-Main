@@ -762,7 +762,7 @@ describe('a bill in another name, and who that is', () => {
    });
    it('the bill the loan will pay is looked at too; one name on both is said once', () => {
       const loan = (name: string) => [{ key: 'bills:loan_bill', value: { ...value, name, path: 'u/evidence/bill-2.jpg' } }];
-      expect(of({}, loan('Pedro Other Reyes'))).toHaveLength(2);
+      expect(of({}, loan('Pedro Other Reyes')).map((l) => l.key)).toEqual(['bill_name', 'bill_name_2']);
       expect(of({}, loan('Lorna Sample Cruz'))).toHaveLength(1);
    });
 });
