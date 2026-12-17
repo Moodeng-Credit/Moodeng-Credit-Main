@@ -764,7 +764,7 @@ Deno.test('electric bill: we could not look at what is on file, or save it: the 
    assertEquals([b.log.saves.length, b.log.finished], [1, [[7, 'failed']]]);
 });
 
-// Whose name is on the bill (20261218010000).
+// Whose name is on the bill (20261218020000).
 Deno.test('billNameIs: theirs, somebody else, nobody to compare with, no name', () => {
    const id = (name: string | null, own: string | null = 'Maria Test Santos', profile: string | null = null) =>
       billNameIs(name, { id: own, profile });

@@ -1,4 +1,4 @@
--- Tests for 20261218010000_bill_whose_name.sql. supabase/tests/papers_last_check.sh billname builds the database and runs it.
+-- Tests for 20261218020000_bill_whose_name.sql. supabase/tests/papers_last_check.sh billname builds the database and runs it.
 -- Everyone here is made up.
 \if :{?run_tests}
 create temp table results (name text, ok boolean, detail text);

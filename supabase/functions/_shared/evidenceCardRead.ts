@@ -213,7 +213,7 @@ export const rentPaperFacts = (
 /**
  * Whose name a bill is in, against the names we know them by (the same rule as "What doesn't add up"):
  *   own · other = somebody else's · unsure = we hold no name to compare with · none = no name on it we could read.
- * The loan form asks who it is for all but "own" (20261218010000); another name on a bill is normal. Pure.
+ * The loan form asks who it is for all but "own" (20261218020000); another name on a bill is normal. Pure.
  */
 export type BillNameIs = 'own' | 'other' | 'unsure' | 'none';
 export const billNameIs = (name: string | null, known: { id: string | null; profile: string | null }): BillNameIs => {

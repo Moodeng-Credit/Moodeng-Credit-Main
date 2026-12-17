@@ -1,4 +1,4 @@
-// "Whose name is on the bill?" under a bill on the loan form (migration 20261218010000). The server compares the name on it
+// "Whose name is on the bill?" under a bill on the loan form (migration 20261218020000). The server compares the name on it
 // with their ID; only another name (or one it could not read or compare) is asked about. Another name is normal: the answer is
 // for the team and never turns anything down. Pure.
 import type { PapersLanguage } from '@/lib/papersStep';

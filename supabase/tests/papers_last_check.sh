@@ -55,8 +55,8 @@ loan_form() {
       # 20261217220000: the electric bill row. Its switch is off here, so every older test must pass as it is.
       mig 20261216220000
       mig 20261217220000; mig 20261217220000
-      # 20261218010000: whose name a bill is in. No bill in the older tests has name_is, so every one must pass as it is.
-      mig 20261218010000; mig 20261218010000
+      # 20261218020000: whose name a bill is in. No bill in the older tests has name_is, so every one must pass as it is.
+      mig 20261218020000; mig 20261218020000
    fi
 }
 show() { psql -qXAt -d "$db" -v run_tests=1 "${@:2}" -f "$T/$1.test.sql" 2>&1 | grep -v '^|*$' | grep -E 'FAIL|ERROR|passed|^f\|' || true; }

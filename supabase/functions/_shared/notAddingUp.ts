@@ -347,7 +347,7 @@ const RELATIVE =
    /\b(siblings?|brothers?|sisters?|kuya|ate|kapatid|parents?|mother|mom|mama|nanay|father|dad|papa|tatay|family|husband|wife|asawa|partner|relatives?|aunt|uncle|tita|tito|cousins?)\b/i;
 const CHIPS_IN = /\b(help\w*|pays?|paid|paying|shares?|sharing|shoulder\w*|splits?|covers?|in charge|takes? care)\b/i;
 
-/** Who the name on a bill is to them, in their own answer (loan form, 20261218010000). 'me' and anything unknown: null. */
+/** Who the name on a bill is to them, in their own answer (loan form, 20261218020000). 'me' and anything unknown: null. */
 const BILL_WHO: Record<string, string> = {
    parent: 'their parent',
    spouse: 'their husband or wife',

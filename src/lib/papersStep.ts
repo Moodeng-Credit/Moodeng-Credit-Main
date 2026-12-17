@@ -66,7 +66,7 @@ export type Paper = {
    ask?: PaperAsk;
    /** Already ticked, but something newer they sent for it is still being read (its questions come after). */
    checking?: boolean;
-   /** A bill in another name: who that is to them (migration 20261218010000). */
+   /** A bill in another name: who that is to them (migration 20261218020000). */
    whose?: BillWhose;
 };
 

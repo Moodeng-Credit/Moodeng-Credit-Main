@@ -359,7 +359,7 @@ describe('the electric bill on every request (20261217220000)', () => {
    });
 });
 
-describe('whose name is on the bill (20261218010000)', () => {
+describe('whose name is on the bill (20261218020000)', () => {
    const whose = (over: object = {}) => ({ whose: { key: 'bills:bill', read: true, name: 'Lorna Cruz', ...over } });
    it('a ticked bill in another name stops the form for one tap, then lets it go', () => {
       const open = on([paper('papers_electric', 'done', whose())]);
@@ -387,7 +387,7 @@ describe('whose name is on the bill (20261218010000)', () => {
       expect([ready(false, 'parent'), ready(false, 'parent', 'Rosa Cruz'), ready(false, 'me')]).toEqual([false, true, true]);
       expect(billWhoChoices(true)).not.toContain('child');
       expect(billWhoChoices(false)).toEqual([...BILL_WHO]);
-      const sql = readFileSync('supabase/migrations/20261218010000_bill_whose_name.sql', 'utf8');
+      const sql = readFileSync('supabase/migrations/20261218020000_bill_whose_name.sql', 'utf8');
       expect(sql).toContain(`who in (${BILL_WHO.map((w) => `'${w}'`).join(', ')})`);
    });
 });
