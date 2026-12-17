@@ -725,3 +725,35 @@ describe('what could not be loaded, and the post', () => {
       ]);
    });
 });
+
+// They told us on the loan form who the name on the bill is (20261218010000).
+describe('a bill in another name, and who that is', () => {
+   const value = { readable: true, name: 'Lorna Sample Cruz', biller: 'Sample Electric', path: 'u/evidence/bill-elec-1.jpg' };
+   const of = (over: Record<string, unknown>, more: Array<{ key: string; value: unknown }> = []) =>
+      notAddingUp({ ...base, evidence: [{ key: 'bills:bill', value: { ...value, ...over } }, ...more] }).lines.filter(
+         (l) => l.topic === 'bill'
+      );
+   it('says who it is, and that it is normal', () => {
+      expect(of({ whose: { who: 'landlord', name: 'Lorna Sample Cruz' } })).toMatchObject([
+         { key: 'bill_name', text: 'It is in the name of Lorna Sample Cruz. They said that is their landlord.', ask: 'This is normal.' }
+      ]);
+      expect(of({ whose: { who: 'other', words: 'my aunt' } })[0].text).toBe(
+         'It is in the name of Lorna Sample Cruz. They said that is “my aunt”.'
+      );
+   });
+   it('a name we could not read and they typed', () => {
+      expect(of({ name: null, whose: { who: 'parent', name: 'Rosa Cruz' } })[0].text).toBe(
+         'It is in the name of Rosa Cruz. They said that is their parent.'
+      );
+   });
+   it('"That’s me" on another name is the one to check; no answer is asked as before', () => {
+      expect(of({ whose: { who: 'me' } })[0]).toMatchObject({ ask: 'Check it against their ID.' });
+      expect(of({})[0]).toMatchObject({ ask: 'Ask who that is to them.' });
+      expect(of({ whose: { who: 'boss' } })[0]).toMatchObject({ ask: 'Ask who that is to them.' });
+   });
+   it('the bill the loan will pay is looked at too; one name on both is said once', () => {
+      const loan = (name: string) => [{ key: 'bills:loan_bill', value: { ...value, name, path: 'u/evidence/bill-2.jpg' } }];
+      expect(of({}, loan('Pedro Other Reyes'))).toHaveLength(2);
+      expect(of({}, loan('Lorna Sample Cruz'))).toHaveLength(1);
+   });
+});

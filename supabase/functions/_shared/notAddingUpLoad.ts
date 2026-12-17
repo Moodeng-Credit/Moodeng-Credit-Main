@@ -101,7 +101,10 @@ export const withOthersPapers = async (svc: Svc, userId: string, facts: Json): P
 export async function loadDoubtInput(svc: Svc, userId: string, now = Date.now()): Promise<DoubtInput> {
    const [kyc, evidence, docs, scans, form, pre, user, calls, ai, sets, notes, landings] = await Promise.all([
       idNameRows(svc, userId),
-      rows('evidence', svc.from('borrower_evidence').select('key, value').eq('user_id', userId).eq('key', 'bills:bill').limit(1)),
+      rows(
+         'evidence',
+         svc.from('borrower_evidence').select('key, value').eq('user_id', userId).in('key', ['bills:bill', 'bills:loan_bill']).limit(2)
+      ),
       paperRows(svc, userId),
       rows(
          'reads',

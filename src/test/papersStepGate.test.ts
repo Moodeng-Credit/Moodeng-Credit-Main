@@ -35,7 +35,8 @@ const supa = vi.hoisted(() => {
       afterCash: null as unknown,
       afterChange: null as unknown,
       changeFails: false,
-      noBillOk: false
+      noBillOk: false,
+      nameOk: true
    };
    const rpcCalls: Array<{ fn: string; args: unknown }> = [];
    const chain: unknown = new Proxy(function () {} as unknown as object, {
@@ -66,6 +67,20 @@ const supa = vi.hoisted(() => {
             ...p,
             papers: p.papers.map((x) => (x.id === 'papers_electric' ? { ...x, state: 'waiting_team', none: 'said' } : x))
          };
+         return Promise.resolve({ data: { ok: true }, error: null });
+      }
+      // Whose name is on the bill: saved, and the row then carries the answer.
+      if (fn === 'say_bill_name') {
+         if (!state.nameOk) return Promise.resolve({ data: null, error: { message: 'down' } });
+         const a = args as { p_who: string; p_name: string | null; p_words: string | null };
+         const p = state.papers as { papers: Array<Record<string, unknown>> };
+         const said = (w: object) => ({
+            ...w,
+            who: a.p_who,
+            ...(a.p_name ? { name: a.p_name } : {}),
+            ...(a.p_words ? { words: a.p_words } : {})
+         });
+         state.papers = { ...p, papers: p.papers.map((x) => (x.whose ? { ...x, whose: said(x.whose as object) } : x)) };
          return Promise.resolve({ data: { ok: true }, error: null });
       }
       // "Not BPI? Change it": saved, and my_papers then asks for the other account, or for nothing.
@@ -680,5 +695,78 @@ describe('papers step: no electric bill (20261217220000)', () => {
       expect(container.querySelector<HTMLTextAreaElement>('[data-testid=paper-no-bill-box] textarea')?.value).toBe('Included in my rent');
       expect(container.textContent).toContain('That didn’t send. Try again.');
       expect(sendButton()?.disabled).toBe(true);
+   });
+});
+
+describe('papers step: whose name is on the bill (20261218010000)', () => {
+   const ELECTRIC = { id: 'papers_electric', label: 'Your electric bill', hint: 'H', done: true, state: 'done' };
+   const start = async (whose: object) => {
+      supa.state.nameOk = true;
+      supa.state.papers = {
+         on: true,
+         park: true,
+         papers: [
+            { ...HISTORY, done: true, state: 'done' },
+            { ...ELECTRIC, whose: { key: 'bills:bill', ...whose } }
+         ]
+      };
+      await open(modalProps());
+      await submit();
+   };
+   const wait = async () => {
+      for (let i = 0; i < 5; i++) await settle(40);
+   };
+   const tap = async (who: string) => {
+      await act(async () => container.querySelector<HTMLButtonElement>(`[data-testid=bill-who-${who}]`)!.click());
+      await wait();
+   };
+   const type = async (id: string, value: string) => {
+      const box = container.querySelector<HTMLInputElement>(`[data-testid=${id}]`)!;
+      await act(async () => {
+         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(box, value);
+         box.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+   };
+   const save = () => container.querySelector<HTMLButtonElement>('[data-testid=bill-name-save]');
+   const said = () => container.querySelector('[data-testid=bill-name-said]')?.textContent;
+   const asked = () => supa.rpcCalls.filter((c) => c.fn === 'say_bill_name').map((c) => c.args);
+   it('another name: one tap is the whole answer, and the request can go', async () => {
+      await start({ read: true, name: 'Lorna Cruz' });
+      expect(container.textContent).toContain('This is under Lorna Cruz. Who is that to you?');
+      expect(sendButton()?.disabled).toBe(true);
+      await tap('landlord');
+      expect(asked()).toEqual([{ p_key: 'bills:bill', p_who: 'landlord', p_name: null, p_words: null }]);
+      expect(said()).toContain('Lorna Cruz · My landlord');
+      expect(sendButton()?.disabled).toBe(false);
+   });
+   it('someone else: in their words', async () => {
+      await start({ read: true, name: 'Lorna Cruz' });
+      await tap('other');
+      expect([asked().length, save()?.disabled]).toEqual([0, true]);
+      await type('bill-name-words', 'my aunt');
+      await act(async () => save()!.click());
+      await wait();
+      expect(said()).toContain('Lorna Cruz · my aunt');
+      expect(sendButton()?.disabled).toBe(false);
+   });
+   it('a name we could not read: they type it', async () => {
+      await start({ read: false });
+      expect(container.textContent).toContain('Whose name is on this bill?');
+      await tap('parent');
+      await type('bill-name-name', 'Rosa Cruz');
+      await act(async () => save()!.click());
+      await wait();
+      expect(asked()).toEqual([{ p_key: 'bills:bill', p_who: 'parent', p_name: 'Rosa Cruz', p_words: null }]);
+      expect(said()).toContain('Rosa Cruz · My parent');
+   });
+   it('not saved: says so, and they can tap again', async () => {
+      await start({ read: true, name: 'Lorna Cruz' });
+      supa.state.nameOk = false;
+      await tap('parent');
+      expect(container.textContent).toContain('That didn’t save. Try again.');
+      expect(sendButton()?.disabled).toBe(true);
+      supa.state.nameOk = true;
+      await tap('parent');
+      expect(sendButton()?.disabled).toBe(false);
    });
 });

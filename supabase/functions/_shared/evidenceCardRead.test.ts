@@ -8,6 +8,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 import {
    billEvidenceValue,
    billFacts,
+   billNameIs,
    billSaves,
    cardPathOk,
    evidenceCardDeps,
@@ -66,6 +67,7 @@ const fakeDeps = (o: {
    gscore?: unknown;
    saveOk?: boolean;
    onFile?: Record<string, unknown> | null | 'failed';
+   names?: { id: string | null; profile: string | null };
 }): { deps: EvidenceCardDeps; log: Log } => {
    const log: Log = { calls: [], saves: [], finished: [], removed: [], forgotten: [] };
    const deps: EvidenceCardDeps = {
@@ -107,6 +109,7 @@ const fakeDeps = (o: {
          return Promise.resolve(o.saveOk ?? true);
       },
       billOnFile: () => Promise.resolve(o.onFile ?? null),
+      ownNames: () => Promise.resolve(o.names ?? { id: 'Maria Test Santos', profile: null }),
       today: () => '2026-12-07'
    };
    return { deps, log };
@@ -759,4 +762,33 @@ Deno.test('electric bill: we could not look at what is on file, or save it: the 
    const b = fakeDeps({ bill: readOf, onFile: onFile(BILL_PATH), saveOk: false });
    assertEquals((await readEvidenceCard(b.deps, USER, { card: 'bill', path: ELEC_PATH })).reason, 'failed');
    assertEquals([b.log.saves.length, b.log.finished], [1, [[7, 'failed']]]);
+});
+
+// Whose name is on the bill (20261218010000).
+Deno.test('billNameIs: theirs, somebody else, nobody to compare with, no name', () => {
+   const id = (name: string | null, own: string | null = 'Maria Test Santos', profile: string | null = null) =>
+      billNameIs(name, { id: own, profile });
+   assertEquals([id('MARIA T. SANTOS'), id('SANTOS, MARIA TEST'), id('MA*** SAN****')], ['own', 'own', 'own']);
+   assertEquals([id('Lorna Sample Cruz'), id('Rosa Santos')], ['other', 'other']);
+   assertEquals([id(null), id('House'), id('Residential'), id('Customer Name')], ['none', 'none', 'none', 'none']);
+   // no ID name: the full name on their profile, never a nickname
+   assertEquals(id('Maria Santos', null, 'Maria Santos'), 'own');
+   assertEquals(id('Lorna Cruz', null, 'Maria Santos'), 'other');
+   assertEquals(
+      [id('Lorna Cruz', null, 'maria123'), id('Maria Cruz', null, 'Maria'), id('Lorna Cruz', null)],
+      ['unsure', 'unsure', 'unsure']
+   );
+   assertEquals(id('Customer Name', null), 'none');
+   // the ID name wins over what they typed
+   assertEquals(id('Lorna Cruz', 'Maria Test Santos', 'Lorna Cruz'), 'other');
+});
+Deno.test('a bill is kept with whose name it is in; another name is read and saved like any other', async () => {
+   const { deps, log } = fakeDeps({
+      bill: { read: proofRead({ holder_name: 'Lorna Sample Cruz' }), doc: billDoc([['amount_due', '1800']]) }
+   });
+   assertEquals(await readEvidenceCard(deps, USER, { card: 'bill', path: ELEC_PATH }), { ok: true, readable: true, reason: 'read' });
+   assertEquals([log.saves[0].value.name, log.saves[0].value.name_is], ['Lorna Sample Cruz', 'other']);
+   const med = fakeDeps({ bill: { read: proofRead(), doc: billDoc([['paper_kind', 'prescription']]) } });
+   await readEvidenceCard(med.deps, USER, { card: 'bill', path: BILL_PATH, purpose: 'medical' });
+   assertEquals([med.log.saves[0].key, med.log.saves[0].value.name_is], ['need:loan_paper', 'own']);
 });

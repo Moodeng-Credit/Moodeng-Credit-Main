@@ -12,8 +12,9 @@ import { NO_NOTE, type NoteState, usePaperNotes } from '@/hooks/usePaperNotes';
 import { ACCEPT, sendIncomeDocPassword } from '@/app/documents/incomeDocUpload';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
+import type { BillNameAnswer } from '@/lib/billName';
 import { SEND_ACCEPT } from '@/lib/evidence/cardSend';
-import { answerPaperQuestion, fetchMyPapers, sayNoElectricBill, sayPaidInCash, sendPaper } from '@/lib/papersApi';
+import { answerPaperQuestion, fetchMyPapers, sayBillName, sayNoElectricBill, sayPaidInCash, sendPaper } from '@/lib/papersApi';
 import {
    cardReplyCode,
    type MyPapers,
@@ -37,6 +38,7 @@ import {
    paperText,
    payAccountAsked
 } from '@/lib/papersStep';
+import BillNameBox from '@/views/dashboard/components/BillNameBox';
 import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // The loan form's "Before you send" papers step (papers_rule, 2026-12-15): shown after the form is filled and
@@ -235,6 +237,24 @@ export default function PapersStep({
       return true;
    };
 
+   // Who the name on a bill is to them: saved, shown as one line, and the request can go.
+   const billName = async (paper: Paper, said: BillNameAnswer): Promise<boolean> => {
+      if (!paper.whose) return false;
+      const ok = preview || (await sayBillName(paper.whose.key, said));
+      track('papers_step_bill_name', { paper: paper.id, who: said.who, ok });
+      if (!ok || !aliveRef.current) return ok;
+      setPapers((prev) => ({
+         ...prev,
+         papers: prev.papers.map((p) =>
+            p.id === paper.id && p.whose
+               ? { ...p, whose: { ...p.whose, who: said.who, name: said.name ?? p.whose.name, words: said.words ?? null } }
+               : p
+         )
+      }));
+      void refresh();
+      return true;
+   };
+
    // Saved, then taken off the list at once: the next question (or the send button) shows before the server is asked again.
    const answer = async (paper: Paper, questionId: string, said: string | File): Promise<boolean> => {
       if (!paper.ask) return false;
@@ -282,6 +302,7 @@ export default function PapersStep({
                   onHold={(on) => setHold(on)}
                   preview={preview}
                   onAnswer={(questionId, said) => answer(paper, questionId, said)}
+                  onBillName={(said) => billName(paper, said)}
                   words={written.words[paper.id] ?? NO_NOTE}
                   canNote={written.ready}
                   onWords={(draft) => written.type(paper.id, draft)}
@@ -342,6 +363,7 @@ function PaperRow({
    onHold,
    preview,
    onAnswer,
+   onBillName,
    words,
    canNote,
    onWords,
@@ -364,6 +386,7 @@ function PaperRow({
    onHold: (on: boolean) => void;
    preview: boolean;
    onAnswer: (questionId: string, answer: string | File) => Promise<boolean>;
+   onBillName: (answer: BillNameAnswer) => Promise<boolean>;
    words: NoteState;
    /** The saved notes are in, so the box can be offered. */
    canNote: boolean;
@@ -520,6 +543,15 @@ function PaperRow({
                copy={copy}
                onAnswer={onAnswer}
                place="loan_papers_question"
+            />
+         ) : null}
+         {paper.whose && !reading ? (
+            <BillNameBox
+               key={`${paper.whose.key}:${paper.whose.name ?? ''}`}
+               language={language}
+               electric={paper.id === 'papers_electric'}
+               onSay={onBillName}
+               whose={paper.whose}
             />
          ) : null}
          {(canNote && paperTakesNote(paper)) || words.saved || words.draft !== null ? (

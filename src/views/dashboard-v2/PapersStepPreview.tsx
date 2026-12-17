@@ -5,7 +5,7 @@ import PapersStep from '@/views/dashboard/components/PapersStep';
 
 /**
  * Dev only: the loan form's papers step (papers_rule) in each state, no account and no calls.
- * ?state=missing|reading|fix|done|pay|account|cash|medical|deel|ask|photo|electric|electricbill, &lang=fil for Filipino. Made-up papers, no real person.
+ * ?state=missing|reading|fix|done|pay|account|cash|medical|deel|ask|photo|electric|electricbill|billname|billnoname, &lang=fil for Filipino. Made-up papers, no real person.
  */
 const HISTORY = {
    id: 'papers_history',
@@ -117,6 +117,24 @@ const STATES: Record<string, Extract<MyPapers, { on: true }>> = {
          { ...HISTORY, state: 'done' },
          { ...PAYSLIPS, state: 'done' },
          { ...ELECTRIC, state: 'missing', none: 'offer' }
+      ]
+   },
+   billname: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'done' },
+         { ...PAYSLIPS, state: 'done' },
+         { ...ELECTRIC, state: 'done', whose: { key: 'bills:bill', read: true, name: 'LORNA SAMPLE CRUZ', who: null, words: null } }
+      ]
+   },
+   billnoname: {
+      on: true,
+      park: true,
+      papers: [
+         { ...HISTORY, state: 'done' },
+         { ...PAYSLIPS, state: 'done' },
+         { ...ELECTRIC, state: 'done', whose: { key: 'bills:bill', read: false, name: null, who: null, words: null } }
       ]
    },
    electricbill: {

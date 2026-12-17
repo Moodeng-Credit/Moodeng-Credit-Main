@@ -3,6 +3,7 @@
 // (migration 20261215230000_papers_before_send, switch papers_rule) and where each one stands. This file is the
 // pure part: reading the server's answer, whether the request may go out, and the words for each row.
 // The step itself: @/views/dashboard/components/PapersStep. The trigger + proof guard stay as the backstop.
+import { type BillWhose, parseBillWhose } from '@/lib/billName';
 
 export type PaperId = 'papers_history' | 'papers_payslips' | 'papers_bill' | 'papers_electric' | 'papers_gscore' | 'papers_pay_lands';
 export const PAPER_IDS: readonly PaperId[] = [
@@ -65,6 +66,8 @@ export type Paper = {
    ask?: PaperAsk;
    /** Already ticked, but something newer they sent for it is still being read (its questions come after). */
    checking?: boolean;
+   /** A bill in another name: who that is to them (migration 20261218010000). */
+   whose?: BillWhose;
 };
 
 /** off: the form is exactly as before (switch off, test account, Indonesia, a pass). park: the proof guard is on. */
@@ -134,6 +137,7 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
            ? 'done'
            : 'missing';
       const ask = parsePaperAsk(p.ask);
+      const whose = p.id === 'papers_bill' || p.id === 'papers_electric' ? parseBillWhose(p.whose) : null;
       papers.push({
          id: p.id as PaperId,
          label: typeof p.label === 'string' ? p.label : '',
@@ -147,6 +151,7 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
          ...(p.id === 'papers_pay_lands' && (p.cash === 'offer' || p.cash === 'said') ? { cash: p.cash } : {}),
          ...(p.id === 'papers_electric' && (p.none === 'offer' || p.none === 'said') ? { none: p.none } : {}),
          ...(ask ? { ask } : {}),
+         ...(whose ? { whose } : {}),
          ...(p.checking === true ? { checking: true } : {})
       });
    }
@@ -154,7 +159,8 @@ export function parseMyPapers(raw: unknown): MyPapers | null {
 }
 
 /** A question about it is open, or a newer send is still being read and may bring one. Pure. */
-const paperAsks = (x: Pick<Paper, 'ask' | 'checking'>): boolean => Boolean(x.ask?.open.length) || x.checking === true;
+const paperAsks = (x: Pick<Paper, 'ask' | 'checking' | 'whose'>): boolean =>
+   Boolean(x.ask?.open.length) || x.checking === true || Boolean(x.whose && !x.whose.who);
 
 /** True when the form must stop on the papers step: the rule is on and some paper is not done, or we have a question. Pure. */
 export const papersStepNeeded = (p: MyPapers | null | undefined): boolean =>
