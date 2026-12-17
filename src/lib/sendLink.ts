@@ -15,7 +15,8 @@ export type SendLink = {
    stage: 'open' | 'expired';
    folder: string | null;
    paper: string | null;
-   last: { stage: SendStage; files: number; sent_at: string } | null;
+   /** questions = how many our AI has about it; a number only, they are asked inside Moodeng. */
+   last: { stage: SendStage; files: number; sent_at: string; questions?: number } | null;
 };
 
 const TOKEN = /^[0-9a-f]{24}$/;
@@ -45,7 +46,12 @@ export const parseSendLink = (raw: unknown): SendLink | null => {
       paper: typeof r.paper === 'string' ? r.paper : null,
       last:
          l && (stage === 'checking' || stage === 'got' || stage === 'unclear' || stage === 'locked')
-            ? { stage, files: typeof l.files === 'number' ? l.files : 1, sent_at: typeof l.sent_at === 'string' ? l.sent_at : '' }
+            ? {
+                 stage,
+                 files: typeof l.files === 'number' ? l.files : 1,
+                 sent_at: typeof l.sent_at === 'string' ? l.sent_at : '',
+                 ...(typeof l.questions === 'number' && l.questions > 0 ? { questions: l.questions } : {})
+              }
             : null
    };
 };

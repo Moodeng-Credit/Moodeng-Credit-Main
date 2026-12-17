@@ -36,6 +36,9 @@ const SAYS: Record<SendStage, { image: string; title: string; subtitle: string }
    }
 };
 
+const askLine = (n: number) =>
+   `One more step: answer ${n === 1 ? 'one quick question' : `${n} quick questions`} about it. Go back to Moodeng, or open it here.`;
+
 export default function SendPage({ preview }: { preview?: SendPagePreview }) {
    const { token = '' } = useParams<{ token: string }>();
    const [phase, setPhase] = useState<Phase>(preview ? (preview.link ? 'ready' : 'missing') : 'loading');
@@ -130,7 +133,9 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
       );
    };
 
-   const says = stage && !more ? SAYS[stage] : null;
+   // The page has no sign-in: only that there is a question, never the question. It is on the home screen.
+   const questions = stage === 'got' && !more ? (link?.last?.questions ?? 0) : 0;
+   const says = !stage || more ? null : questions ? { ...SAYS.got, subtitle: askLine(questions) } : SAYS[stage];
    // After "can't read it" / "has a password" the next file is the next step, so the adding card is right there.
    const adding = !says || stage === 'unclear' || stage === 'locked';
    // Too old, or we turned them down (then /documents has the kind closing words): never ask for a file it won't take.
@@ -172,6 +177,7 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                         subtitle={says?.subtitle ?? 'A photo, screenshot or PDF. Like your payslip or GCash history.'}
                         title={says?.title ?? 'Add your papers here 📄'}
                      />
+                     {questions ? <PrimaryButton onClick={() => window.location.assign('/dashboard')}>Open Moodeng</PrimaryButton> : null}
                      {adding ? (
                         <>
                            {picked.length ? (

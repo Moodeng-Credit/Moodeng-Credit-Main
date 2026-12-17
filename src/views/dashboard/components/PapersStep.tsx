@@ -340,6 +340,8 @@ function PaperRow({
    // With the proof guard off a send we could not read holds the request back, so they can send it again.
    const heldBack = paper.state === 'waiting_team' && !park && paper.cash !== 'said';
    const canUpload = !done && !reading && (paper.state !== 'waiting_team' || heldBack);
+   // "Can you add …?" about a paper that is already ticked or with the team: the row has no upload button then.
+   const asksFiles = !canUpload && !reading && paper.ask?.open[0]?.kind === 'file';
    const picker = usePickerWatch();
    const input = useRef<HTMLInputElement>(null);
    const camera = useRef<HTMLInputElement>(null);
@@ -423,19 +425,21 @@ function PaperRow({
             </div>
          ) : null}
          {canUpload ? (
+            <button
+               className="flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#b9aef9] text-[15px] font-bold text-[#6b55f7] dark:border-[#4a3d80]"
+               onClick={() => picker.open(input.current)}
+               type="button"
+            >
+               {picker.checking ? (
+                  <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" size={16} />
+               ) : (
+                  <Upload aria-hidden="true" size={16} />
+               )}
+               {paper.state === 'missing' ? copy.upload : copy.uploadAgain}
+            </button>
+         ) : null}
+         {canUpload || asksFiles ? (
             <>
-               <button
-                  className="flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#b9aef9] text-[15px] font-bold text-[#6b55f7] dark:border-[#4a3d80]"
-                  onClick={() => picker.open(input.current)}
-                  type="button"
-               >
-                  {picker.checking ? (
-                     <Loader2 aria-hidden="true" className="animate-spin motion-reduce:animate-none" size={16} />
-                  ) : (
-                     <Upload aria-hidden="true" size={16} />
-                  )}
-                  {paper.state === 'missing' ? copy.upload : copy.uploadAgain}
-               </button>
                <input accept={accept} data-testid={`paper-input-${paper.id}`} hidden multiple onChange={onFiles} ref={input} type="file" />
                <input accept="image/*" capture="environment" hidden onChange={onFiles} ref={camera} type="file" />
                {!picker.blocked ? null : route.kind === 'document' ? (
@@ -455,7 +459,15 @@ function PaperRow({
                {copy.paidCash}
             </button>
          ) : null}
-         {paper.ask && !reading ? <PaperQuestionBox ask={paper.ask} copy={copy} onAnswer={onAnswer} place="loan_papers_question" /> : null}
+         {paper.ask && !reading ? (
+            <PaperQuestionBox
+               addFiles={asksFiles ? { onClick: () => picker.open(input.current), label: copy.addFiles } : undefined}
+               ask={paper.ask}
+               copy={copy}
+               onAnswer={onAnswer}
+               place="loan_papers_question"
+            />
+         ) : null}
          {(canNote && paperTakesNote(paper)) || words.saved || words.draft !== null ? (
             <PaperNote language={language} onLeave={onKeepWords} onSave={onSaveWords} onType={onWords} paper={paper.id} words={words} />
          ) : null}

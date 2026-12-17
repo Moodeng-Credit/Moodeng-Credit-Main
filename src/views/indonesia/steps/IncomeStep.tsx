@@ -5,12 +5,15 @@ import { FileText, ImagePlus, Lock, X } from 'lucide-react';
 import {
    ACCEPT,
    ACCEPTED,
+   answerIncomeDocQuestion,
+   answerIncomeDocQuestionWithPhoto,
    fetchIncomeDocStatus,
    type IncomeDocStatus,
    MAX_BYTES,
    MAX_FILES,
    uploadIncomeDocuments
 } from '@/app/documents/incomeDocUpload';
+import { PaperQuestionBox } from '@/components/PaperQuestionBox';
 import { CONNECT_HIPPOS } from '@/views/dashboard/components/connectKit';
 import { inputClass, pick } from '@/views/indonesia/idFlow';
 import type { IdStepProps } from '@/views/indonesia/steps/types';
@@ -44,6 +47,16 @@ const COPY = {
       sendAgain: 'Kirim lagi',
       sendAnother: 'Kirim dokumen lain',
       next: 'Lanjut',
+      questions: {
+         questionOf: (n: number, total: number) => (total > 1 ? `Pertanyaan ${n} dari ${total}` : 'Satu pertanyaan'),
+         answerLabel: 'Jawabanmu',
+         answerHint: 'Tulis jawabanmu',
+         answerHintFile: 'Tidak bisa kirim? Tulis alasannya',
+         answerSend: 'Kirim jawaban',
+         addScreenshot: 'Tambah screenshot',
+         noScreenshot: 'Saya tidak punya ini',
+         sendFailed: 'Gagal mengirim. Coba lagi.'
+      },
       errors: {
          signin: 'Masuk lagi, lalu kirim.',
          too_many: 'Terlalu banyak kiriman hari ini. Coba besok.',
@@ -73,6 +86,16 @@ const COPY = {
       sendAgain: 'Send again',
       sendAnother: 'Send another document',
       next: 'Continue',
+      questions: {
+         questionOf: (n: number, total: number) => (total > 1 ? `Question ${n} of ${total}` : 'One question'),
+         answerLabel: 'Your answer',
+         answerHint: 'Type your answer',
+         answerHintFile: 'Can’t send it? Tell us why',
+         answerSend: 'Send answer',
+         addScreenshot: 'Add screenshot',
+         noScreenshot: 'I don’t have this',
+         sendFailed: 'Couldn’t send. Try again.'
+      },
       errors: {
          signin: 'Sign in again, then send.',
          too_many: 'You’ve sent a lot today. Try again tomorrow.',
@@ -187,6 +210,17 @@ export default function IncomeStep({ data, lang, refresh, onDone }: IdStepProps)
    }
 
    const showPicker = picking || !status;
+   const open = status?.questions ?? [];
+   const answer = async (questionId: string, said: string | File) => {
+      if (!status) return false;
+      const left =
+         typeof said === 'string'
+            ? await answerIncomeDocQuestion(status.id, questionId, said)
+            : await answerIncomeDocQuestionWithPhoto(status.id, questionId, said);
+      if (left === null || left < 0) return false;
+      setStatus((s) => (s ? { ...s, questions: s.questions.filter((q) => q.id !== questionId) } : s));
+      return true;
+   };
    const reasonFix = status?.reason ? RESEND_FIX[status.reason]?.[lang] : undefined;
 
    if (!showPicker && status) {
@@ -212,6 +246,17 @@ export default function IncomeStep({ data, lang, refresh, onDone }: IdStepProps)
             {status.stage === 'resend' || status.stage === 'declined' ? (
                <GoldButton onClick={() => setPicking(true)}>{t.sendAgain}</GoldButton>
             ) : null}
+            {status.stage === 'in_review' || status.stage === 'approved'
+               ? open.length > 0 && (
+                    <PaperQuestionBox
+                       addFiles={{ onClick: () => setPicking(true), label: t.addMore }}
+                       ask={{ doc: status.id, total: open.length, open }}
+                       copy={t.questions}
+                       onAnswer={answer}
+                       place="id_income_question"
+                    />
+                 )
+               : null}
             {data.steps.income ? <GoldButton onClick={onDone}>{t.next}</GoldButton> : null}
             {status.stage === 'in_review' || status.stage === 'approved' || status.stage === 'checking' ? (
                <button

@@ -47,6 +47,11 @@ loan_form() {
    # The guard and sign-up databases have no my_papers or papers_check of their own: nothing there runs them.
    if [[ $(psql -qXAt -d "$db" -c "select to_regprocedure('app_private.papers_check(uuid, text)') is not null and to_regprocedure('public.my_papers(text)') is not null") == t ]]; then
       mig 20261217160000; mig 20261217160000
+      # 20261217170000: the same questions for every form (my_paper_questions). get_send_link is only loaded here: send_links.sh runs it.
+      run -c 'alter table public.users add column if not exists loan_access_status text'
+      { echo 'set check_function_bodies = off;'; cut_fn 20261216190000 public.get_send_link; echo ';'; } | run
+      run -c 'alter database '"$db"' set check_function_bodies = off'
+      mig 20261217170000; mig 20261217170000
    fi
 }
 show() { psql -qXAt -d "$db" -v run_tests=1 "${@:2}" -f "$T/$1.test.sql" 2>&1 | grep -v '^|*$' | grep -E 'FAIL|ERROR|passed|^f\|' || true; }

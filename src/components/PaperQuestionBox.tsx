@@ -22,16 +22,22 @@ export type PaperQuestionCopy = {
    sendFailed: string;
 };
 
+const addClass =
+   'flex min-h-[46px] items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#b9a9f5] px-4 text-[15px] font-bold text-[#6b55f7] dark:border-[#5a4a8a] dark:text-[#b4a6ff]';
+
 export function PaperQuestionBox({
    ask,
    copy,
    place,
+   addFiles,
    onAnswer
 }: {
    ask: PaperAsk;
    copy: PaperQuestionCopy;
    /** For the photo picker's own tracking: which form this is. */
    place: string;
+   /** Where to add more files for a "can you add more?" question, when the form around it has no button for that. */
+   addFiles?: { onClick: () => void; label: string };
    /** Saves one answer (words, or a screenshot). False = it did not save, so they can try again. */
    onAnswer: (questionId: string, answer: string | File) => Promise<boolean>;
 }) {
@@ -131,6 +137,11 @@ export function PaperQuestionBox({
             </>
          ) : (
             <>
+               {question.kind === 'file' && addFiles ? (
+                  <button className={addClass} disabled={busy} onClick={addFiles.onClick} type="button">
+                     <Plus aria-hidden="true" size={16} /> {addFiles.label}
+                  </button>
+               ) : null}
                <textarea
                   aria-label={copy.answerLabel}
                   className="min-h-[64px] w-full resize-none rounded-[12px] border-2 border-[#e5ddf0] bg-white px-3 py-2 text-[16px] leading-[21px] text-[#3b2f4a] placeholder:text-[#8a7c9c] dark:border-[#3a2d4f] dark:bg-[#171024] dark:text-[#f5f0ff] dark:placeholder:text-[#a99cbb]"

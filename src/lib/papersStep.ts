@@ -197,7 +197,8 @@ export const PAPERS_COPY = {
       answerHintFile: 'Can’t send it? Tell us why',
       answerSend: 'Send answer',
       addScreenshot: 'Add screenshot',
-      noScreenshot: 'I don’t have this'
+      noScreenshot: 'I don’t have this',
+      addFiles: 'Add files'
    },
    // FIL: native check
    fil: {
@@ -233,7 +234,8 @@ export const PAPERS_COPY = {
       answerHintFile: 'Hindi ma-send? Sabihin kung bakit',
       answerSend: 'I-send ang sagot',
       addScreenshot: 'Mag-add ng screenshot',
-      noScreenshot: 'Wala ako nito'
+      noScreenshot: 'Wala ako nito',
+      addFiles: 'Mag-add ng files'
    }
 } as const;
 
