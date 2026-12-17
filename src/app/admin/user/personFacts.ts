@@ -8,7 +8,7 @@ import { formatMilestoneDay, type NextMilestone, nextMilestone, parseRepaymentSc
 type Kyc = Dossier['kyc'][number];
 
 /** The ID check that holds their ID: newest approved one with a name, else newest with a name, else the newest. */
-export function bestKyc(kyc: Kyc[]): Kyc | null {
+export function bestKyc<T extends Pick<Kyc, 'session_status' | 'full_name'>>(kyc: T[]): T | null {
    return kyc.find((k) => k.session_status === 'Approved' && k.full_name) ?? kyc.find((k) => k.full_name) ?? kyc[0] ?? null;
 }
 

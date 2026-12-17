@@ -30,6 +30,7 @@ import { Badge, DirectoryMetric, EmptyPanel } from '@/app/admin/usersDirectory/D
 import { formatDate, formatMoney, hasPositivePoints, isUserVerified, roleLabel } from '@/app/admin/usersDirectory/directoryFormat';
 import UsersDirectory from '@/app/admin/usersDirectory/UsersDirectory';
 import { useAiReads } from '@/app/admin/usersDirectory/useAiReads';
+import { useListAges } from '@/app/admin/usersDirectory/useListAges';
 import { TAB_HINTS } from '@/app/admin/adminSearchHints';
 import { deriveBorrowerStatus } from '@/app/admin/adminStatus';
 import AdminStatusBadge from '@/app/admin/AdminStatusBadge';
@@ -200,6 +201,7 @@ function AdminPanel() {
    const [search, setSearch] = useState('');
    const directoryScores = useDirectoryScores(activeTab === 'users');
    const directoryAiReads = useAiReads(activeTab === 'users');
+   const directoryAges = useListAges(activeTab === 'users');
    const [selectedUserId, setSelectedUserId] = useState('');
    const [selectedDefaultCaseId, setSelectedDefaultCaseId] = useState('');
    const [selectedRecoveryPath, setSelectedRecoveryPath] = useState<RecoveryPath>('repay_now');
@@ -599,6 +601,7 @@ function AdminPanel() {
                onOpenTab={setActiveTab}
                scores={directoryScores}
                aiReads={directoryAiReads}
+               ages={directoryAges}
                selectedUserId={selectedUserId}
                onSelectUser={setSelectedUserId}
                handlers={{ handleWatchlistUser, handleClearRestriction, handleBanUser, handleResetMfa }}

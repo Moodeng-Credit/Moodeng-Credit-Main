@@ -20,6 +20,7 @@ import {
    stageOrderText,
    STAGES
 } from '@/app/admin/usersDirectory/directoryStages';
+import type { ListAge } from '@/app/admin/usersDirectory/listAges';
 import ManagePanel, { type ManagePanelHandlers } from '@/app/admin/usersDirectory/ManagePanel';
 import PersonRow from '@/app/admin/usersDirectory/PersonRow';
 import { ROW_GRID } from '@/app/admin/usersDirectory/personRowModel';
@@ -75,6 +76,7 @@ export interface UsersDirectoryProps {
    onOpenTab: (tab: NonNullable<NeedsYouChip['tab']>) => void;
    scores: DirectoryScores;
    aiReads: ReadonlyMap<string, AiRead>;
+   ages: ReadonlyMap<string, ListAge>;
    /** The person whose Manage panel is open ('' = none). */
    selectedUserId: string;
    onSelectUser: (id: string) => void;
@@ -90,6 +92,7 @@ export default function UsersDirectory({
    onOpenTab,
    scores,
    aiReads,
+   ages,
    selectedUserId,
    onSelectUser,
    handlers
@@ -342,6 +345,7 @@ export default function UsersDirectory({
             {loaded && !compare
                ? ordered.map((user) => (
                     <PersonRow
+                       age={ages.get(user.id)}
                        aiRead={aiReads.get(user.id)}
                        detailOpen={detailOpen.has(user.id)}
                        key={user.id}

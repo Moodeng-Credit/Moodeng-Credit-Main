@@ -13,6 +13,7 @@ import { type DirectoryScores, DirectoryScoreStrip } from '@/app/admin/scorecard
 import { band, boxText, type CellKey } from '@/app/admin/scorecard/scorecardModel';
 import type { StoredScorecard } from '@/app/admin/scorecard/scorecardStore';
 import { AdminLiveRow } from '@/app/admin/useAdminLive';
+import { ageText, type ListAge } from '@/app/admin/usersDirectory/listAges';
 import {
    ambitionIsAi,
    avatarTone,
@@ -95,6 +96,7 @@ export interface PersonRowProps {
    user: AdminDirectoryUser;
    scores: DirectoryScores;
    aiRead: AiRead | undefined;
+   age: ListAge | undefined;
    open: boolean;
    onToggleManage: () => void;
    detailOpen: boolean;
@@ -103,7 +105,7 @@ export interface PersonRowProps {
    manage: ReactNode;
 }
 
-export default function PersonRow({ user, scores, aiRead, open, onToggleManage, detailOpen, onToggleDetail, manage }: PersonRowProps) {
+export default function PersonRow({ user, scores, aiRead, age, open, onToggleManage, detailOpen, onToggleDetail, manage }: PersonRowProps) {
    const name = directoryName(user);
    const usable = scores.ready && !scores.failed;
    const row: StoredScorecard | undefined = usable ? scores.stored.get(user.id) : undefined;
@@ -114,6 +116,7 @@ export default function PersonRow({ user, scores, aiRead, open, onToggleManage, 
    const dots = otherDots(row);
    const seen = seenWords(row);
    const aiAmbition = ambitionIsAi(row, aiRead);
+   const ageShown = age ? ageText(age) : null;
 
    return (
       <article
@@ -142,6 +145,15 @@ export default function PersonRow({ user, scores, aiRead, open, onToggleManage, 
                         >
                            {name}
                         </Link>
+                        {ageShown ? (
+                           <span
+                              className="shrink-0 whitespace-nowrap text-sm font-bold tabular-nums text-[#c9bde0]"
+                              data-testid="row-age"
+                              title={ageShown.title}
+                           >
+                              {ageShown.text}
+                           </span>
+                        ) : null}
                         <AdminStatusBadge className="shrink-0" status={deriveBorrowerStatus(user)} />
                      </div>
                      {who ? (
