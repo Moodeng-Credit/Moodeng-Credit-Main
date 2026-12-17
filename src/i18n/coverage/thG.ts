@@ -821,5 +821,21 @@ export const thaiCoverageG: Record<string, string> = {
    "Paste your address, tap Max, Send": "วางที่อยู่ของคุณ แตะ Max แล้ว Send",
    "PDAX may send a code to your email.": "PDAX อาจส่งรหัสไปที่อีเมลของคุณ",
    "You’ll see “Your USDCBASE is on its way!”": "จะเห็นคำว่า “Your USDCBASE is on its way!”",
-   "USDCBASE only": "USDCBASE เท่านั้น"
+   "USDCBASE only": "USDCBASE เท่านั้น",
+   // Your own request card: the yellow box and the Pay back label (Dec 2026). NEEDS A NATIVE CHECK.
+   "Pay back USDC": "ชำระคืน USDC",
+   "Our team is checking your info": "ทีมของเรากำลังตรวจสอบข้อมูลของคุณ",
+   "Our team is checking this amount": "ทีมของเรากำลังตรวจสอบยอดเงินนี้",
+   "We'll message you soon.": "เราจะส่งข้อความหาคุณเร็ว ๆ นี้",
+   "Your request is paused": "คำขอของคุณถูกพักไว้",
+   "We need 1 thing from you": "เราต้องการ 1 อย่างจากคุณ",
+   "We need 2 things from you": "เราต้องการ 2 อย่างจากคุณ",
+   "Moo-lenders can't see this request until you send it.": "ผู้ให้กู้จะยังมองไม่เห็นคำขอนี้จนกว่าคุณจะส่ง",
+   "Moo-lenders can't see this request until you send them.": "ผู้ให้กู้จะยังมองไม่เห็นคำขอนี้จนกว่าคุณจะส่งครบ",
+   "Waiting for your video call": "รอวิดีโอคอลของคุณ",
+   "Moo-lenders will see this request after your short video call with us. Haven't booked yet, or need a new time?": "ผู้ให้กู้จะเห็นคำขอนี้หลังวิดีโอคอลสั้น ๆ กับเรา ยังไม่ได้จอง หรืออยากเปลี่ยนเวลา?",
+   "On hold: book a new call to put it back": "พักไว้: จองคอลใหม่เพื่อนำคำขอกลับมา",
+   "We missed you on your video call, so moo-lenders can't see this request for now. It goes straight back on the board once you've booked.": "คุณไม่ได้เข้าวิดีโอคอล ผู้ให้กู้จึงยังมองไม่เห็นคำขอนี้ คำขอจะกลับขึ้นบอร์ดทันทีเมื่อคุณจองใหม่",
+   "Book or change your call": "จองหรือเปลี่ยนเวลาคอล",
+   "Book a new call": "จองคอลใหม่"
 };

@@ -692,5 +692,21 @@ export const vietnameseCoverageG: Record<string, string> = {
    "Paste your address, tap Max, Send": "Dán địa chỉ, nhấn Max, Send",
    "PDAX may send a code to your email.": "PDAX có thể gửi mã tới email của bạn.",
    "You’ll see “Your USDCBASE is on its way!”": "Bạn sẽ thấy “Your USDCBASE is on its way!”",
-   "USDCBASE only": "Chỉ USDCBASE"
+   "USDCBASE only": "Chỉ USDCBASE",
+   // Your own request card: the yellow box and the Pay back label (Dec 2026). NEEDS A NATIVE CHECK.
+   "Pay back USDC": "Số USDC trả lại",
+   "Our team is checking your info": "Đội ngũ của chúng tôi đang kiểm tra thông tin của bạn",
+   "Our team is checking this amount": "Đội ngũ của chúng tôi đang kiểm tra số tiền này",
+   "We'll message you soon.": "Chúng tôi sẽ sớm nhắn tin cho bạn.",
+   "Your request is paused": "Yêu cầu của bạn đang tạm dừng",
+   "We need 1 thing from you": "Chúng tôi cần 1 thứ từ bạn",
+   "We need 2 things from you": "Chúng tôi cần 2 thứ từ bạn",
+   "Moo-lenders can't see this request until you send it.": "Người cho vay chưa thấy yêu cầu này cho đến khi bạn gửi.",
+   "Moo-lenders can't see this request until you send them.": "Người cho vay chưa thấy yêu cầu này cho đến khi bạn gửi đủ.",
+   "Waiting for your video call": "Đang chờ cuộc gọi video của bạn",
+   "Moo-lenders will see this request after your short video call with us. Haven't booked yet, or need a new time?": "Người cho vay sẽ thấy yêu cầu này sau cuộc gọi video ngắn với chúng tôi. Chưa đặt lịch, hoặc cần giờ khác?",
+   "On hold: book a new call to put it back": "Tạm giữ: đặt cuộc gọi mới để đưa yêu cầu trở lại",
+   "We missed you on your video call, so moo-lenders can't see this request for now. It goes straight back on the board once you've booked.": "Bạn đã lỡ cuộc gọi video nên người cho vay tạm thời không thấy yêu cầu này. Yêu cầu sẽ trở lại bảng ngay khi bạn đặt lịch.",
+   "Book or change your call": "Đặt hoặc đổi lịch gọi",
+   "Book a new call": "Đặt cuộc gọi mới"
 };

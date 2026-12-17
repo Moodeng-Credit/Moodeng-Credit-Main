@@ -789,5 +789,21 @@ export const indonesianCoverageG: Record<string, string> = {
    "Paste your address, tap Max, Send": "Tempel alamatmu, ketuk Max, Send",
    "PDAX may send a code to your email.": "PDAX mungkin mengirim kode ke emailmu.",
    "You’ll see “Your USDCBASE is on its way!”": "Akan muncul “Your USDCBASE is on its way!”",
-   "USDCBASE only": "Hanya USDCBASE"
+   "USDCBASE only": "Hanya USDCBASE",
+   // Your own request card: the yellow box and the Pay back label (Dec 2026). NEEDS A NATIVE CHECK.
+   "Pay back USDC": "Dibayar kembali (USDC)",
+   "Our team is checking your info": "Tim kami sedang memeriksa infomu",
+   "Our team is checking this amount": "Tim kami sedang memeriksa jumlah ini",
+   "We'll message you soon.": "Kami akan segera mengirim pesan.",
+   "Your request is paused": "Permintaanmu dijeda",
+   "We need 1 thing from you": "Kami butuh 1 hal darimu",
+   "We need 2 things from you": "Kami butuh 2 hal darimu",
+   "Moo-lenders can't see this request until you send it.": "Moo-lender belum bisa melihat permintaan ini sampai kamu mengirimnya.",
+   "Moo-lenders can't see this request until you send them.": "Moo-lender belum bisa melihat permintaan ini sampai kamu mengirim semuanya.",
+   "Waiting for your video call": "Menunggu video call-mu",
+   "Moo-lenders will see this request after your short video call with us. Haven't booked yet, or need a new time?": "Moo-lender akan melihat permintaan ini setelah video call singkat denganmu. Belum pesan jadwal, atau butuh waktu lain?",
+   "On hold: book a new call to put it back": "Ditahan: pesan call baru untuk mengembalikannya",
+   "We missed you on your video call, so moo-lenders can't see this request for now. It goes straight back on the board once you've booked.": "Kamu tidak hadir di video call, jadi moo-lender belum bisa melihat permintaan ini. Permintaanmu langsung kembali ke papan setelah kamu pesan jadwal.",
+   "Book or change your call": "Pesan atau ubah jadwal call",
+   "Book a new call": "Pesan call baru"
 };
