@@ -3420,6 +3420,11 @@ export async function rejectAdminUser(userId: string): Promise<{ ok: boolean; su
    return invokeAdminCallApprovals<{ ok: boolean; summary: string }>({ action: 'reject_user', userId });
 }
 
+/** Reject from "Started, not sent": the kind "we can't offer you another loan" message, and no new requests. */
+export async function turnDownRequest(userId: string): Promise<{ ok: boolean; summary: string; owing?: boolean }> {
+   return invokeAdminCallApprovals<{ ok: boolean; summary: string; owing?: boolean }>({ action: 'turn_down_request', userId });
+}
+
 // Re-run the AI form check on the borrower's latest call transcript (after the host edits the sheet).
 export async function recheckAdminCallForm(userId: string): Promise<FormCheck> {
    const result = await invokeAdminCallApprovals<{ ok: boolean; check: FormCheck }>({ action: 'check_form', userId });

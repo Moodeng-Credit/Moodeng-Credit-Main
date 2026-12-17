@@ -19,6 +19,7 @@ describe('unsentVerdict', () => {
       expect(v?.tone).toBe('bad');
       expect(v?.approve?.label).toBe('Approve: let them send without it');
       expect(v?.sentId).toBeNull();
+      expect(v?.turnDown).toBe(true);
    });
 
    it('a request already sent and parked: says so, Approve puts it on the board, Reject opens it', () => {
@@ -33,10 +34,14 @@ describe('unsentVerdict', () => {
       expect(v?.headline).toContain('Sent $14.9 on Dec 17. Off the board, waiting on papers: payslips for the whole month');
       expect(v?.approve?.label).toBe('Approve: put it on the board');
       expect(v?.sentId).toBe('L1');
+      // A sent request is removed in Loan request review (its own message), not turned down here.
+      expect(v?.turnDown).toBe(false);
    });
 
    it('rejected account, loan still out, empty amount: no Approve', () => {
       expect(unsentVerdict({ ...base, access: 'rejected' }, 15)?.approve).toBeNull();
+      expect(unsentVerdict({ ...base, access: 'rejected' }, 15)?.turnDown).toBe(false);
+      expect(unsentVerdict({ ...base, access: 'pending' }, 15)?.turnDown).toBe(false);
       const out = unsentVerdict({ ...base, out: { id: 'L', amount: 15, repay: 16.5, due_date: '2026-12-27T00:00:00+00:00' } }, 20);
       expect(out?.headline).toBe('Still owes $16.5 (due Dec 27): no new loan until it’s paid');
       expect(out?.approve).toBeNull();

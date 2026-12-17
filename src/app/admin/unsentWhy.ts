@@ -39,6 +39,8 @@ export type Verdict = {
    approve: { label: string; after: string } | null;
    /** A request they already sent that is still waiting: Reject opens it in "Loan request review". */
    sentId: string | null;
+   /** Nothing sent and they're approved: Reject = the kind "we can't offer" message, no new requests. */
+   turnDown: boolean;
 };
 
 const CODE_WORDS: Record<string, string> = {
@@ -91,7 +93,7 @@ export function unsentVerdict(why: UnsentWhy | null | undefined, draftAmount: nu
    const papers = (why.papers ?? []).map(paperLine);
    const blocking = papers.filter((p) => p.tone !== 'good');
    const missing = papers.filter((p) => p.tone === 'bad' || p.tone === 'warn');
-   const base = { papers, approve: null, sentId: null } as const;
+   const base = { papers, approve: null, sentId: null, turnDown: false } as const;
 
    if (why.access === 'rejected') return { ...base, headline: 'Account rejected: they can’t borrow', tone: 'bad' };
    if (why.access !== 'approved') return { ...base, headline: 'Not approved to borrow yet (decide on their page first)', tone: 'warn' };
@@ -111,7 +113,8 @@ export function unsentVerdict(why: UnsentWhy | null | undefined, draftAmount: nu
             headline: `${sent}. Off the board, waiting on papers: ${what}.${passLine}`,
             tone: 'wait',
             approve: canPass ? { label: 'Approve: put it on the board', after: 'It goes on the board now. Fund it from there.' } : null,
-            sentId: why.sent.id
+            sentId: why.sent.id,
+            turnDown: false
          };
       }
       if (why.sent.hold === 'awaiting_call') {
@@ -126,12 +129,18 @@ export function unsentVerdict(why: UnsentWhy | null | undefined, draftAmount: nu
    if (why.out) {
       return {
          ...base,
+         turnDown: true,
          headline: `Still owes ${money(why.out.repay ?? why.out.amount)} (due ${dueDay(why.out.due_date)}): no new loan until it’s paid`,
          tone: 'warn'
       };
    }
    if (draftAmount !== null && draftAmount < 1) {
-      return { ...base, headline: `The amount is ${money(draftAmount)}: nothing to lend, they need to type an amount`, tone: 'warn' };
+      return {
+         ...base,
+         turnDown: true,
+         headline: `The amount is ${money(draftAmount)}: nothing to lend, they need to type an amount`,
+         tone: 'warn'
+      };
    }
    if (missing.length) {
       return {
@@ -141,7 +150,8 @@ export function unsentVerdict(why: UnsentWhy | null | undefined, draftAmount: nu
          approve: canPass
             ? { label: 'Approve: let them send without it', after: 'They can send now. They are not told: message them to tap Send.' }
             : null,
-         sentId: null
+         sentId: null,
+         turnDown: true
       };
    }
    if (blocking.length) {
@@ -152,8 +162,9 @@ export function unsentVerdict(why: UnsentWhy | null | undefined, draftAmount: nu
          approve: canPass
             ? { label: 'Approve: let them send', after: 'They can send now. They are not told: message them to tap Send.' }
             : null,
-         sentId: null
+         sentId: null,
+         turnDown: true
       };
    }
-   return { ...base, headline: `Nothing stops them: they just didn’t tap Send.${passLine}`, tone: 'good' };
+   return { ...base, turnDown: true, headline: `Nothing stops them: they just didn’t tap Send.${passLine}`, tone: 'good' };
 }

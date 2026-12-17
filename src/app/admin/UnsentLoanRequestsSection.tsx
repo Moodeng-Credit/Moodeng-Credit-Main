@@ -4,7 +4,13 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { Link } from 'react-router-dom';
 
-import { type AdminLoanRequestDraft, adminUnsentWhy, giveRequestPass, listUnsentLoanRequestDrafts } from '@/app/admin/adminSupabase';
+import {
+   type AdminLoanRequestDraft,
+   adminUnsentWhy,
+   giveRequestPass,
+   listUnsentLoanRequestDrafts,
+   turnDownRequest
+} from '@/app/admin/adminSupabase';
 import { type Tone, unsentVerdict, type UnsentWhy } from '@/app/admin/unsentWhy';
 import { BUTTON } from '@/app/admin/user/pageParts';
 import { loanRequestStopStepLabel } from '@/lib/loanRequestDraftSync';
@@ -165,13 +171,34 @@ function RequestCard({
    const [done, setDone] = useState<string | null>(null);
    const [failed, setFailed] = useState<string | null>(null);
 
+   const turnDown = async () => {
+      if (!verdict?.turnDown) return;
+      const ok = window.confirm(
+         `Reject ${draft ? personLabel(draft.user) : 'them'}? They get the kind message ("Thank you… We can't offer you a loan"), ` +
+            `and they can't send a new request. A loan they still owe stays the same. Undo in Telegram: /reopen, then /approve.`
+      );
+      if (!ok) return;
+      setBusy(true);
+      setFailed(null);
+      try {
+         const r = await turnDownRequest(userId);
+         if (r.ok) setDone(r.summary);
+         else setFailed(r.summary);
+         await onChanged();
+      } catch (err) {
+         setFailed(errorMessage(err));
+      } finally {
+         setBusy(false);
+      }
+   };
+
    const approve = async () => {
       if (!verdict?.approve || note.trim().length < 3) return;
       setBusy(true);
       setFailed(null);
       try {
          await giveRequestPass(userId, note.trim());
-         setDone(verdict.approve.after);
+         setDone(`Approved. ${verdict.approve.after}`);
          setApproving(false);
          await onChanged();
       } catch (err) {
@@ -247,7 +274,7 @@ function RequestCard({
                   <p className="text-sm text-[#a89bb8]">The papers rule is off: the form asks for no papers.</p>
                ) : null}
 
-               {done ? <p className="text-sm font-bold text-emerald-300">Approved. {done}</p> : null}
+               {done ? <p className="text-sm font-bold text-emerald-300">{done}</p> : null}
                {failed ? <p className="text-sm font-bold text-red-300">{failed}</p> : null}
 
                {approving && verdict.approve ? (
@@ -285,6 +312,16 @@ function RequestCard({
                            className="inline-flex min-h-9 items-center justify-center rounded-lg bg-emerald-600 px-3 text-[13px] font-semibold text-white"
                         >
                            {verdict.approve.label}
+                        </button>
+                     ) : null}
+                     {verdict.turnDown && !done ? (
+                        <button
+                           type="button"
+                           disabled={busy}
+                           onClick={() => void turnDown()}
+                           className="inline-flex min-h-9 items-center justify-center rounded-lg bg-red-600 px-3 text-[13px] font-semibold text-white disabled:opacity-50"
+                        >
+                           Reject: send the kind message
                         </button>
                      ) : null}
                      {verdict.sentId ? (
