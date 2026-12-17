@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
+import '@/test/showRaiseAmounts';
+
 import { EARLY_MIN_DAYS, getCreditTrack, INCOME_LADDER_FROM, LADDER5_FROM } from '@/config/creditTiers';
 import { getNextLoanCopyMode, getPayWindow, isPayAnytimeLoan } from '@/views/dashboard-v2/components/NextLoanCard';
 import {

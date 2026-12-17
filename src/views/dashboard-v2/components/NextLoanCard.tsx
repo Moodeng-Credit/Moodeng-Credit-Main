@@ -191,7 +191,9 @@ const COPY = {
       // raise_amount_hidden: the same lines without the dollars.
       hGrowNow: 'Now: grows',
       hGrowFrom: (d: string) => `From ${d}: grows more ↑`,
-      hGrowAdvice: (d: string) => `Pay now and your limit grows. From ${d} it grows more.`
+      hGrowAdvice: (d: string) => `Pay now and your limit grows. From ${d} it grows more.`,
+      hSpinChip: 'Earns a spin 🎡',
+      hNowBestSpin: 'Pay now and spin 🎡'
    },
    fil: {
       eyebrow: 'Susunod mong loan',
@@ -245,7 +247,11 @@ const COPY = {
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
       hGrowFrom: (d: string) => `Mula ${d}: mas lalaki ↑`,
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-14)
-      hGrowAdvice: (d: string) => `Magbayad ngayon at lalaki ang limit mo. Mula ${d}, mas lalaki ito.`
+      hGrowAdvice: (d: string) => `Magbayad ngayon at lalaki ang limit mo. Mula ${d}, mas lalaki ito.`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
+      hSpinChip: 'May spin 🎡',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
+      hNowBestSpin: 'Magbayad na at mag-spin 🎡'
    }
 };
 
@@ -391,13 +397,14 @@ export default function NextLoanCard({
       g && gOpen && (gOpen.phase === 'early' || gOpen.phase === 'full') && gFull !== null && gFull > 0 && g.limit !== null && !growthPaced(g)
          ? g.limit + gFull
          : null;
-   // raise_amount_hidden: the big number stays the limit they have and the chip only says it can grow. A spin
-   // loan keeps its card (the wheel's prizes are not hidden).
-   const hideNext = hideAmount && !spinMode && (gBig !== null || showNext);
+   // raise_amount_hidden: the big number stays the limit they have and the chip only says it can grow (or that
+   // paying earns a spin, without the prizes).
+   const hideNext = hideAmount && (gBig !== null || showNext);
    const shownBig = hideNext ? limit : (gBig ?? bigLimit);
    const shownNext = !hideNext && (gBig !== null || showNext);
    // Only while a loan is out (with none out, "Your next loan" explains the steps; the paid screen has the bar).
-   const monthBar = due && showMonthBar(g) ? g : null;
+   // It says how much this month can still add, so not while the amounts are hidden: t.usedUp says the rest.
+   const monthBar = due && !hideAmount && showMonthBar(g) ? g : null;
 
    // Strip proportions: funded → window start (too early), window (best), a short late tail.
    let earlyPct = 70;
@@ -416,7 +423,7 @@ export default function NextLoanCard({
                <p className="mt-0.5 flex items-baseline gap-2">
                   <span className="text-[34px] font-bold leading-none tracking-[-0.04em] text-[#040033] tabular-nums dark:text-[#F0EAFF]">
                      ${shownBig}
-                     {spinMode && showNext && offer.more ? '+' : null}
+                     {spinMode && shownNext && offer.more ? '+' : null}
                   </span>
                   {inPhilippines ? (
                      <span className="text-[14px] font-medium text-[#70617F] dark:text-[#A89BB8]">≈ {pesos(shownBig)}</span>
@@ -438,7 +445,9 @@ export default function NextLoanCard({
                            : t.upFrom(limit)
                         : // Their rule since the switch, the amount not known yet: it can grow, by how much is the server's to say.
                           hideNext || (budgetMode && tierOffer && !tierOffer.known && tierOffer.phase !== 'late')
-                          ? t.canGrowChip
+                          ? spinMode
+                             ? t.hSpinChip
+                             : t.canGrowChip
                           : t.stays}
                   </span>
                ) : null}
@@ -546,7 +555,9 @@ export default function NextLoanCard({
                           ? tierAdvice
                           : spinMode
                             ? payWindow.status === 'best'
-                               ? t.nowBestSpin(spinRange)
+                               ? hideAmount
+                                  ? t.hNowBestSpin
+                                  : t.nowBestSpin(spinRange)
                                : // The spin opens on Manila's calendar, whatever zone the loan is in, at the
                                  // server's next run (8 AM–9 PM Manila).
                                  t.nowEarlySpin(dayLabel(spinOpensAt(payWindow.start), SPIN_ZONE))
@@ -589,7 +600,7 @@ export default function NextLoanCard({
                         {index + 1}
                      </span>
                      {/* The number only when it is known (their rule since the switch: their step and what is left of the month). */}
-                     {index !== 2
+                     {index !== 2 || hideAmount
                         ? step
                         : budgetLoan
                           ? tierNext !== null
@@ -600,8 +611,8 @@ export default function NextLoanCard({
                ))}
             </ol>
          ) : usedUp ? (
-            // +$1 rule on: the month bar below says it.
-            g ? null : (
+            // +$1 rule on: the month bar below says it (unless the amounts are hidden: then there is no bar).
+            g && !hideAmount ? null : (
                <p className="text-[14px] text-[#70617F] dark:text-[#A89BB8]" data-testid="next-loan-used-up">
                   {t.usedUp}
                </p>

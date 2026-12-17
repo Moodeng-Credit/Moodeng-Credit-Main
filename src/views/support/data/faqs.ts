@@ -275,7 +275,7 @@ Berbeda dari kartu kredit bank atau produk pembangun kredit tradisional, kredit 
 
 Tidak ada jumlah pinjaman minimum, tidak ada langganan bulanan, tidak ada biaya awal, dan tidak ada biaya apa pun. Kamu mengajukan jumlah yang kamu perlukan (sampai limit Level Kredit kamu saat ini), menentukan tanggal pembayaran kembali dan suku bunga, lalu pemberi pinjaman memutuskan apakah akan mendanaimu.
 
-Setiap pinjaman sebesar limit penuh yang kamu bayar kembali tepat waktu menambah limit kamu $10. Jadi kamu bisa mulai dari yang kecil untuk mencoba platform dengan risiko rendah, membangun reputasi, lalu naik ke pinjaman yang lebih besar hanya saat kamu sudah siap.`
+Setiap pinjaman sebesar limit penuh yang kamu bayar kembali tepat waktu menaikkan limit kamu. Jadi kamu bisa mulai dari yang kecil untuk mencoba platform dengan risiko rendah, membangun reputasi, lalu naik ke pinjaman yang lebih besar hanya saat kamu sudah siap.`
    }
 ];
 

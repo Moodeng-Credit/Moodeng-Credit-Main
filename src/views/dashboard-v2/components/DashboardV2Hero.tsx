@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom';
 import { useFloatingParticles, useReplayClass } from '@/components/motion/TapDelight';
 import UserAvatar from '@/components/UserAvatar';
 
+import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { DASHBOARD_V2_ASSETS, getMoodengAsset, getTierTrackAsset } from '@/views/dashboard-v2/assets';
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
 import { MOODENG_TIERS } from '@/views/dashboard-v2/dashboardV2Model';
@@ -144,8 +145,10 @@ export default function DashboardV2Hero({
    ladderLive = false,
    outfit = null
 }: DashboardV2HeroProps) {
-   // No level numbers (2026-11-27): one number they can act on — the next loan, else their limit.
-   const showNext = model.isVerified && nextLimit > model.creditLimit;
+   // No level numbers (2026-11-27): one number they can act on — the next loan, else their limit. With the raise
+   // amounts hidden (src/lib/raiseAmountHidden.ts) always the limit they have.
+   const hideAmount = useRaiseAmountHidden();
+   const showNext = !hideAmount && model.isVerified && nextLimit > model.creditLimit;
    const heroAmount = model.isVerified ? (showNext ? nextLimit : model.creditLimit) : 15;
    const heroLabel = !model.isVerified ? 'First loan' : showNext ? 'Next loan' : 'Limit';
    const verifyTap = !model.isVerified ? onVerify : undefined;

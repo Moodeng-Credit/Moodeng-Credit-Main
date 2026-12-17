@@ -2,15 +2,15 @@
 -- earn anymore in credit limit increase").
 --
 -- Switch in telegram_bot_settings, the same shape as cards_v2 (20261201233000_card_switches). Written 'on' when
--- missing (George, 2026-12-14: "shouldnt the switches be on?"): it takes effect for everyone once this file is
--- applied AND the app that reads it is deployed. An app deployed before this file is applied shows the amounts.
--- Off = every screen exactly as before.
+-- missing (George, 2026-12-14: "shouldnt the switches be on?"; 2026-12-17: "Yes, hide those"). The app hides the
+-- amounts unless the answer is a literal false, so it hides them before this file is applied, while the answer is
+-- loading and on an error. Off = the amounts as before: this file is what makes turning it off possible.
 --   raise_amount_hidden   off | test | on   + raise_amount_hidden_test_user_ids   (comma separated users.id)
 -- public.card_switches() now also answers "raise_amount_hidden": bool for the signed-in person.
 --
 -- On = before a repayment the app says WHEN paying grows the limit, never by how many dollars (the dashboard's
--- next-loan card, the Pandesal goal line, the Repay screen's card and chips, the fast-repay notice). What a
--- repayment already earned, the spin wheel, the streak, games and the bakery are not touched.
+-- header, next-loan card and month bar, the Pandesal goal line, the Repay screen's card and chips, the fast-repay
+-- notice, the paid screen's streak). The spin wheel, games and the bakery are not touched.
 -- Presentation only: no rule, amount or data path reads it, and public.my_limit_growth still sends the numbers.
 --
 -- The two functions are the live bodies (read from the database on 2026-12-14) with the new key added.
@@ -58,7 +58,8 @@ begin
     'which_loan_card', app_private.card_switch_on('which_loan_card', v_me),
     'raise_amount_hidden', app_private.card_switch_on('raise_amount_hidden', v_me));
 exception when others then
-  return jsonb_build_object('cards_v2', false, 'which_loan_card', false, 'raise_amount_hidden', false);
+  -- no raise_amount_hidden on an error: the app reads a missing answer as hidden
+  return jsonb_build_object('cards_v2', false, 'which_loan_card', false);
 end;
 $function$;
 

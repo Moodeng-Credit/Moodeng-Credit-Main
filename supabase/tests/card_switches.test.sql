@@ -78,6 +78,11 @@ select pg_temp.check('anon cannot call', not has_function_privilege('anon', 'pub
 select pg_temp.check('authenticated can call', has_function_privilege('authenticated', 'public.card_switches()', 'execute'));
 select pg_temp.check('helper hidden from authenticated', not has_function_privilege('authenticated', 'app_private.card_switch_on(text, uuid)', 'execute'));
 
+-- An error never says "show the amounts": the key is left out, which the app reads as hidden. (Last: it drops the helper.)
+drop function app_private.card_switch_on(text, uuid);
+select pg_temp.check('error: the cards off, no answer about the amounts',
+  pg_temp.ask(pg_temp.u(1)) = '{"cards_v2": false, "which_loan_card": false}'::jsonb);
+
 select * from results where not ok;
 select (select count(*) filter (where ok) from results) || '/' || (select count(*) from results) || ' passed' as summary;
 \else

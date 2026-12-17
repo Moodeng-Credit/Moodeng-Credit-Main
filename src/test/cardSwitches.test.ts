@@ -51,8 +51,8 @@ describe('the server answer', () => {
       expect(parseCardSwitches(null)).toEqual(CARD_SWITCHES_OFF);
       expect(parseCardSwitches('on')).toEqual(CARD_SWITCHES_OFF);
       expect(parseCardSwitches({ cards_v2: 'true', which_loan_card: 1 })).toEqual(CARD_SWITCHES_OFF);
-      expect(parseCardSwitches({ cards_v2: true })).toEqual({ cardsV2: true, whichLoanCard: false, raiseAmountHidden: false });
-      expect(parseCardSwitches({ cards_v2: false, which_loan_card: true })).toEqual({ cardsV2: false, whichLoanCard: true, raiseAmountHidden: false });
+      expect(parseCardSwitches({ cards_v2: true })).toEqual({ cardsV2: true, whichLoanCard: false, raiseAmountHidden: true });
+      expect(parseCardSwitches({ cards_v2: false, which_loan_card: true })).toEqual({ cardsV2: false, whichLoanCard: true, raiseAmountHidden: true });
    });
 });
 
@@ -134,8 +134,8 @@ describe('the loader (App.tsx)', () => {
       const client = new QueryClient();
       await mount(client, 'user-a');
       expect(rpc).toHaveBeenCalledWith('card_switches');
-      expect(getCardSwitches()).toEqual({ cardsV2: true, whichLoanCard: false, raiseAmountHidden: false });
-      expect(readCachedCardSwitches('user-a')).toEqual({ cardsV2: true, whichLoanCard: false, raiseAmountHidden: false });
+      expect(getCardSwitches()).toEqual({ cardsV2: true, whichLoanCard: false, raiseAmountHidden: true });
+      expect(readCachedCardSwitches('user-a')).toEqual({ cardsV2: true, whichLoanCard: false, raiseAmountHidden: true });
       await mount(client, null);
       expect(getCardSwitches()).toEqual(CARD_SWITCHES_OFF);
    });
@@ -143,6 +143,16 @@ describe('the loader (App.tsx)', () => {
       rpc.mockResolvedValue({ data: null, error: { message: 'function does not exist' } });
       await mount(new QueryClient(), 'user-b');
       expect(getCardSwitches()).toEqual(CARD_SWITCHES_OFF);
+   });
+   it('the raise amounts: hidden until the server says a literal false, and that is kept for the next visit', async () => {
+      expect(getCardSwitches().raiseAmountHidden).toBe(true);
+      rpc.mockResolvedValueOnce({ data: { cards_v2: false, which_loan_card: false, raise_amount_hidden: false }, error: null });
+      await mount(new QueryClient(), 'user-d');
+      expect(getCardSwitches().raiseAmountHidden).toBe(false);
+      expect(readCachedCardSwitches('user-d').raiseAmountHidden).toBe(false);
+      // an answer kept from before this switch existed: hidden
+      window.localStorage.setItem('moodeng.cardSwitches.user-e', JSON.stringify({ cards_v2: true, which_loan_card: true }));
+      expect(readCachedCardSwitches('user-e').raiseAmountHidden).toBe(true);
    });
    it('nobody signed in: no request, off', async () => {
       await mount(new QueryClient(), null);

@@ -71,6 +71,7 @@ import * as stagingLeveling from '@/lib/creditLevelingStaging';
 import { ensureAllowedChain } from '@/lib/ensureAllowedChain';
 import { useLadderLive } from '@/lib/ladderGate';
 import { capUsableLimit } from '@/lib/pace';
+import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { appLinksUnreliable, detectInAppBrowser, shouldBlockRepayForInAppBrowser } from '@/lib/inAppBrowser';
 import { isUserVerified } from '@/lib/isUserVerified';
 import { getDueDayEnd, getLoanTimezone, getRewardFromAt, isPastDueDay } from '@/lib/loanDeadline';
@@ -100,6 +101,7 @@ import {
    capSpinOffer,
    getSpinOffer,
    getTierOffer,
+   growsNowLine,
    oldRuleRaiseCap,
    ruleForLoan,
    showRepaySpinNote,
@@ -659,6 +661,7 @@ export default function Repay() {
    });
    const { allowed: geoAllowed, countryCode: geoCountryCode, loading: geoLoading } = useGeoCheck(usePreviewLoans);
    const { locale } = useLocalization();
+   const hideRaiseAmount = useRaiseAmountHidden();
    // Preview mode skips the geo lookup; ?country=ID (or PH, US, …) stands in for it.
    const previewCountry = usePreviewLoans ? (new URLSearchParams(location.search).get('country')?.toUpperCase() ?? null) : null;
    // Geo no longer gates the page — anyone (including Filipinos abroad) can repay. The local
@@ -2913,7 +2916,7 @@ export default function Repay() {
          progression.shouldLevelUp && loanRule === 'old_spin'
             ? capSpinOffer(getSpinOffer(currentLimit, limitCeiling), currentLimit, oldRuleCap)
             : null;
-      const tierChip = tierOffer ? tierNextLoanLine(currentLimit, tierOffer, locale) : null;
+      const tierChip = tierOffer ? tierNextLoanLine(currentLimit, tierOffer, locale, hideRaiseAmount) : null;
       // Too early to grow the limit (the second-half rule; older loans the 48-hour one): say so before they
       // pay, with when it would. (A loan on their rule since the switch has its own line below.)
       const fastCountsFrom =
@@ -3113,8 +3116,8 @@ export default function Repay() {
          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fff1c2] px-3 py-1.5 text-[15px] font-extrabold text-[#6b4a00] dark:bg-[#3a2e10] dark:text-[#ffe27a]">
             🎁{' '}
             {gateClosed
-               ? // Staging's chip, word for word.
-                 nextLimit > currentLimit
+               ? // Staging's chip, word for word (their rule is not known here, so no number while the amounts are hidden).
+                 nextLimit > currentLimit && !hideRaiseAmount
                   ? `Next loan: up to $${nextLimit}`
                   : 'Borrow again right after'
                : !ceilingKnown || nextLimit <= currentLimit
@@ -3122,8 +3125,10 @@ export default function Repay() {
                : tierChip
                  ? tierChip
                  : spinOffer?.canSpin
-                   ? spinNextLoanLine(spinOffer, locale)
-                   : `Next loan: up to $${nextLimit}`}
+                   ? spinNextLoanLine(spinOffer, locale, hideRaiseAmount)
+                   : hideRaiseAmount
+                     ? growsNowLine(locale)
+                     : `Next loan: up to $${nextLimit}`}
          </span>
       ) : null;
       // Two or more loans: simple tiles (name + amount), the picked one in gold.

@@ -3,6 +3,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import '@/test/showRaiseAmounts';
+
 import { growthPaced, hideWaitingRaise } from '@/lib/limitGrowth';
 import { previewMonthGrowth, previewPaidGrowth, previewRepayGrowth } from '@/lib/limitGrowthPreview';
 import { getLimitClaimCardView } from '@/views/dashboard-v2/components/LimitClaimCard';

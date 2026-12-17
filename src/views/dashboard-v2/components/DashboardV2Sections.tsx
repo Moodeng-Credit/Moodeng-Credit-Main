@@ -10,6 +10,7 @@ import { formatCurrency } from '@/utils/decimalHelpers';
 import { type LocaleCode, useLocalization } from '@/i18n';
 import type { ClaimableVoucher, RepayStreak } from '@/lib/friendReferrals';
 import type { LimitGrowth } from '@/lib/limitGrowth';
+import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import { TabbedCard } from '@/views/dashboard-v2/components/DashboardV2Graphics';
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
@@ -432,6 +433,7 @@ export function UpcomingDuesSection({
    /** +$1 rule (useLimitGrowth): the month bar and the server's numbers in "Your next loan". Null = as before. */
    growth?: LimitGrowth | null;
 }) {
+   const hideAmount = useRaiseAmountHidden();
    const nextDueId = [...model.dues].filter((due) => !due.isOverdue).sort((a, b) => a.daysRemaining - b.daysRemaining)[0]?.id;
    return (
       <section className="mx-5 rounded-[20px] bg-dv2-card px-3.5 pb-4 pt-5 shadow-[var(--dv2-shadow)]" aria-labelledby="dv2-dues-title">
@@ -452,7 +454,7 @@ export function UpcomingDuesSection({
          </div>
          {/* "Your next loan": next limit + the pay window (their own rule). Shows the old
              "Pay on time" streak card only for someone without a limit yet. */}
-         {limit > 0 && staging ? (
+         {limit > 0 && staging && !hideAmount ? (
             <NextLoanCardStaging
                dues={model.dues}
                limit={limit}
@@ -470,7 +472,8 @@ export function UpcomingDuesSection({
                atCeiling={atCeiling}
                ladder={ladder}
                ceiling={ceiling}
-               rulesKnown={rulesKnown}
+               // Staging's card names the next limit: with the amounts hidden, the facts-only card takes its place.
+               rulesKnown={rulesKnown && !staging}
                proofUntil={proofUntil}
                streak={model.rewards.streak}
                growth={growth}

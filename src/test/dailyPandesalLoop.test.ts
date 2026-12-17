@@ -5,6 +5,8 @@ import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import '@/test/showRaiseAmounts';
+
 import LimitSpinWheel from '@/views/dashboard-v2/components/LimitSpinWheel';
 import { readDailySpin, readMissionUse, readToday } from '@/views/pandesal/api';
 import { PandesalApiProvider } from '@/views/pandesal/apiContext';

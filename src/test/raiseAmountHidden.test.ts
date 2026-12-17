@@ -13,15 +13,16 @@ import type { DashboardV2Due } from '@/views/dashboard-v2/types';
 import { goalLine } from '@/views/pandesal/TodayCard';
 import { getRepayGrowthView } from '@/views/repay/RepayGrowthChoice';
 
-// raise_amount_hidden (20261215110000): on = the app says WHEN paying grows the limit, never by how many dollars.
-// Off = every screen exactly as before (the other suites cover "as before"). Sample numbers only.
+// raise_amount_hidden (20261215110000): on (the default) = the app says WHEN paying grows the limit, never by how
+// many dollars. Off = the amounts as before (the suites importing showRaiseAmounts cover that). Sample numbers only.
 
 const locale = { current: 'en' };
 vi.mock('@/i18n', () => ({ useLocalization: () => ({ locale: locale.current }) }));
 vi.mock('@/lib/isLikelyPhilippines', () => ({ isLikelyPhilippines: () => false }));
 
 const LOAN = 'loan-1';
-const ON = { cardsV2: false, whichLoanCard: false, raiseAmountHidden: true };
+const ON = CARD_SWITCHES_OFF;
+const SHOWN = { ...CARD_SWITCHES_OFF, raiseAmountHidden: false };
 /** A raise in dollars: "+$2", "→ $17", "Limit $17". The limit they already have ("$15") is not one. */
 const RAISE = /\+\$\d|→ \$\d|Limit \$\d|limit \+/;
 
@@ -31,14 +32,16 @@ afterEach(() => {
 });
 
 describe('the switch', () => {
-   it('off by default; only a literal true turns it on; it does not move the other switches', () => {
-      expect(isRaiseAmountHidden()).toBe(false);
-      expect(parseCardSwitches({ raise_amount_hidden: 'on' })).toBe(CARD_SWITCHES_OFF);
-      expect(parseCardSwitches({ raise_amount_hidden: true })).toEqual(ON);
-      setCardSwitches(ON);
+   it('hidden by default; only a literal false shows the amounts; it does not move the other switches', () => {
       expect(isRaiseAmountHidden()).toBe(true);
-      setCardSwitches(CARD_SWITCHES_OFF);
+      for (const answer of [null, {}, { raise_amount_hidden: 'off' }, { raise_amount_hidden: true }]) {
+         expect(parseCardSwitches(answer)).toBe(CARD_SWITCHES_OFF);
+      }
+      expect(parseCardSwitches({ raise_amount_hidden: false })).toEqual(SHOWN);
+      setCardSwitches(SHOWN);
       expect(isRaiseAmountHidden()).toBe(false);
+      setCardSwitches(CARD_SWITCHES_OFF);
+      expect(isRaiseAmountHidden()).toBe(true);
    });
 });
 
@@ -127,6 +130,7 @@ describe('dashboard next-loan card', () => {
       renderToStaticMarkup(createElement(NextLoanCard, { dues: [due()], limit: 15, nextLimit: 16, ceiling: 25, ladder: LADDER, now: NOW, growth }));
 
    it('on: the big number is the limit they have, the chip says it can grow, the strip and advice have no dollars', () => {
+      setCardSwitches(SHOWN);
       const shown = card(previewMonthGrowth('1', LOAN));
       expect(shown).toContain('$18');
       expect(shown).toContain('Now: +$1');
@@ -141,6 +145,7 @@ describe('dashboard next-loan card', () => {
       expect(hidden).not.toContain('↑ from $');
    });
    it('on, without the +$1 rule: no next number either', () => {
+      setCardSwitches(SHOWN);
       expect(card(null)).toContain('↑ from $15');
       setCardSwitches(ON);
       const hidden = card(null);

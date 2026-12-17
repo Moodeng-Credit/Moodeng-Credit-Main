@@ -8,6 +8,7 @@ import { useSwipeIndex } from '@/hooks/useSwipeIndex';
 
 import { earlySpinKind, type EarlySpinKind } from '@/lib/earlyRepayPlay';
 import type { LimitGrowth } from '@/lib/limitGrowth';
+import { isRaiseAmountHidden, useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
 import EarlyRepayPlayCard from '@/views/dashboard-v2/components/EarlyRepayPlayCard';
 import { RepayStreakCelebration, useRepayStreakCelebrationVisible } from '@/views/dashboard-v2/components/RepayStreak';
 import { useTodayState } from '@/views/pandesal/TodayCard';
@@ -21,6 +22,7 @@ export const PAID_CAROUSEL_COPY = {
    en: {
       streakTitle: (n: number, e: number) => `On time: ${n} of ${e}`,
       streakToGo: (n: number) => `${n} more on time: +$1 extra`,
+      hStreakToGo: (n: number) => `${n} more on time: an extra limit increase`,
       streakDone: (e: number) => `${e} on time: you earned extra 🎉`,
       spinTitle: 'Spin today 🎡',
       spinBody: 'Win Pandesal for the bakery.'
@@ -30,6 +32,8 @@ export const PAID_CAROUSEL_COPY = {
       streakTitle: (n: number, e: number) => `On time: ${n} sa ${e}`,
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
       streakToGo: (n: number) => `${n} pa na on time: dagdag na +$1`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
+      hStreakToGo: (n: number) => `${n} pa na on time: extra na dagdag sa limit mo`,
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-17)
       streakDone: (e: number) => `${e} on time: may extra ka 🎉`,
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
@@ -45,14 +49,19 @@ export type LimitStreakView = {
    title: string;
    /** One per on-time repayment of the round; the last is the +$ pill. */
    dots: { done: boolean }[];
-   amount: number;
+   /** The last dot while it is not earned: "+$1", or 🎁 while the amounts are hidden. */
+   prize: string;
    /** "1 more on time: +$1 extra"; null when this payment completed the round. */
    line: string | null;
    done: boolean;
 };
 
 /** The every-3rd limit extra (pure). Null when the server sent no streak (or an unreadable one). */
-export const getLimitStreakView = (growth: LimitGrowth | null | undefined, locale?: string): LimitStreakView | null => {
+export const getLimitStreakView = (
+   growth: LimitGrowth | null | undefined,
+   locale?: string,
+   hideAmount: boolean = isRaiseAmountHidden()
+): LimitStreakView | null => {
    const streak = growth?.on ? growth.streak : null;
    if (!streak || streak.count === null || streak.every === null || streak.amount === null) return null;
    if (!(streak.every >= 1) || streak.count < 0) return null;
@@ -64,8 +73,8 @@ export const getLimitStreakView = (growth: LimitGrowth | null | undefined, local
    return {
       title: done ? t.streakDone(every) : t.streakTitle(n, every),
       dots: Array.from({ length: every }, (_, index) => ({ done: index < n })),
-      amount: streak.amount,
-      line: done ? null : t.streakToGo(every - n),
+      prize: hideAmount ? '🎁' : `+$${streak.amount}`,
+      line: done ? null : hideAmount ? t.hStreakToGo(every - n) : t.streakToGo(every - n),
       done
    };
 };
@@ -107,7 +116,8 @@ export function usePaidCarousel({
 }) {
    const today = useTodayState(enabled && !preview && Boolean(growth));
    const streakVisible = useRepayStreakCelebrationVisible({ isPreview: !enabled || Boolean(preview), enabled: Boolean(growth) });
-   const limitStreak = getLimitStreakView(growth, locale);
+   const hideAmount = useRaiseAmountHidden();
+   const limitStreak = getLimitStreakView(growth, locale, hideAmount);
    const spin = growth ? paidSpinKind(preview ? preview.spin : earlySpinKind(today), growth.left) : null;
    const slides = growth ? paidCarouselSlides({ limitStreak: Boolean(limitStreak), pandesalStreak: streakVisible, spin }) : [];
    return { slides, limitStreak, spin };
@@ -144,7 +154,7 @@ function LimitStreakSlide({ view }: { view: LimitStreakView }) {
                            )}
                         >
                            {/* Earned, so it waits for the Claim tap: a tick, not how much. */}
-                           {dot.done ? <Check className="h-4 w-4" aria-hidden="true" /> : `+$${view.amount}`}
+                           {dot.done ? <Check className="h-4 w-4" aria-hidden="true" /> : view.prize}
                         </span>
                      ) : (
                         <span

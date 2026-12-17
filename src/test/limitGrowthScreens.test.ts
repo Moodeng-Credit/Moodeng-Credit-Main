@@ -5,6 +5,8 @@ import { resolve } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
+import '@/test/showRaiseAmounts';
+
 import { growthOn } from '@/hooks/useLimitGrowth';
 
 import type { RepayStreak } from '@/lib/friendReferrals';
@@ -149,7 +151,7 @@ describe('§2.1 paid screen card', () => {
 describe('§2.3 paid carousel', () => {
    it('the every-3rd streak: dots, then the done line', () => {
       const two = getLimitStreakView(previewPaidGrowth('one')!.growth);
-      expect(two).toMatchObject({ title: 'On time: 2 of 3', line: '1 more on time: +$1 extra', done: false, amount: 1 });
+      expect(two).toMatchObject({ title: 'On time: 2 of 3', line: '1 more on time: +$1 extra', done: false, prize: '+$1' });
       expect(two?.dots.map((d) => d.done)).toEqual([true, true, false]);
       const done = getLimitStreakView(previewPaidGrowth('full')!.growth);
       expect(done).toMatchObject({ title: '3 on time: you earned extra 🎉', line: null, done: true });
