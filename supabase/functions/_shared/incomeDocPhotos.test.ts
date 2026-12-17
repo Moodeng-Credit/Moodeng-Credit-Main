@@ -3,7 +3,19 @@
 // for the send, and the whole read with a made-up person, a stubbed DeepSeek and a stubbed Gemini.
 import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
-import { GAMBLING_HOLD_FLAGS, GAMBLING_MAYBE_FLAG, GAMBLING_UNCHECKED_FLAG, gamblingHeld, photoFindings, photosLeftUnchecked, within, withPhotoNotes } from './incomeDocPhotos.ts';
+import {
+   flagsForOpinion,
+   GAMBLING_HOLD_FLAGS,
+   GAMBLING_MAYBE_FLAG,
+   GAMBLING_UNCHECKED_FLAG,
+   gamblingHeld,
+   isBackupFind,
+   keepBackupFinds,
+   photoFindings,
+   photosLeftUnchecked,
+   within,
+   withPhotoNotes
+} from './incomeDocPhotos.ts';
 import type { PhotoCheck } from './statementGambling.ts';
 
 for (const [k, v] of Object.entries({ SUPABASE_URL: 'https://stub.supabase.test', SUPABASE_SERVICE_ROLE_KEY: 'k', TELEGRAM_API_TOKEN: 't', SENDPULSE_API_KEY: 'sp' })) Deno.env.set(k, v);
@@ -92,6 +104,45 @@ Deno.test('the short Discord post: "couldn’t be checked" is never the line tha
    assert(/couldn’t be checked for gambling/.test(post.checks[0]), post.checks[0]);
 });
 
+// ── The backup reader (2026-12-17) ───────────────────────────────────────────────────────────────────────────
+const down = read({ ok: false, lines: 0, error: 'gemini 402' });
+Deno.test('the backup reader saw a listed name: to look at, next to "not checked"; never the red flag', () => {
+   const f = photoFindings(null, { ...down, backup: { ok: true, names: ['BingoPlus', 'ArionPlay'] } }, at);
+   assertEquals([codes(f), f.photos], [[null, GAMBLING_MAYBE_FLAG, GAMBLING_UNCHECKED_FLAG], 'not_checked']);
+   assertEquals(f.hold[0].detail, '🎰 Our backup reader saw BingoPlus, ArionPlay on the photos. It can misread a word: please open them and look.');
+   assert(gamblingHeld(f.hold));
+   assertEquals(f.hold.map(isBackupFind), [true, false]);
+   assertEquals(withPhotoNotes(gamblingCheck(null), f).status, 'warn');
+   // Betting found for certain (in the rows, or by Gemini on another photo): that decides, nothing is added.
+   const rows = { code: GAMBLING_FLAG, severity: 'red' as const, detail: '🎰 Gambling in the history: 1 line (ArionPlay 1). PHP 100 out.' };
+   assertEquals(photoFindings(rows, { ...down, backup: { ok: true, names: ['BingoPlus'] } }, at), photoFindings(rows, down, at));
+   // Not a money history (a payslip of somebody who works at such a company): nothing.
+   assertEquals(codes(photoFindings(null, { ...down, backup: { ok: true, names: ['BingoPlus'] } }, { ...at, history: false })), [null]);
+});
+
+Deno.test('the backup reader saw no name: still "not checked", and it says what that reader can’t do', () => {
+   const clean = photoFindings(null, { ...down, backup: { ok: true, names: [] } }, at);
+   assertEquals([codes(clean), clean.photos], [[null, GAMBLING_UNCHECKED_FLAG], 'not_checked']);
+   assert(/couldn’t be checked for gambling by our main AI/.test(clean.hold[0].detail) && /saw no name from our list on them, but it can’t spot other sites/.test(clean.hold[0].detail));
+   // It could not read them all either: the words as they were.
+   assertEquals(photoFindings(null, { ...down, backup: { ok: false, names: [] } }, at), photoFindings(null, down, at));
+});
+
+Deno.test('the AI opinion, whose questions go to the borrower, gets the flags as if there were no backup reader', () => {
+   const other = { code: 'short_history', severity: 'orange' as const, detail: 'Only 20 days.' };
+   const before = [other, ...photoFindings(null, down, at).hold];
+   for (const names of [['BingoPlus'], []]) assertEquals(flagsForOpinion([other, ...photoFindings(null, { ...down, backup: { ok: true, names } }, at).hold]), before);
+   assertEquals([flagsForOpinion(null), flagsForOpinion([other])], [null, [other]]);
+});
+
+Deno.test('the photos checked again: what the backup reader saw stays, unless betting is found for certain', () => {
+   const old = photoFindings(null, { ...down, backup: { ok: true, names: ['BingoPlus'] } }, at).hold;
+   assertEquals(keepBackupFinds(photoFindings(null, read(), at), old).hold, [old[0]]);
+   assertEquals(keepBackupFinds({ red: null, hold: old }, old).hold, old);
+   const red = photoFindings(null, read({ listed: [{ name: 'BingoPlus', count: 2 }] }), at);
+   assertEquals(keepBackupFinds(red, old), red);
+});
+
 // ── The whole read ───────────────────────────────────────────────────────────────────────────────────────────
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -172,10 +223,11 @@ const send = (n: number, over: Any = {}) => ({
    id: D(n), user_id: U, status: 'pending', note: null, decision: null, password_tries: 0, requested_amount: 20, requested_repay: 22, created_at: new Date().toISOString(),
    files: [{ path: `${U}/a${n}.png`, name: 'a.png', mime: 'image/png' }], ...over
 });
-/** `gemini`: the lines it copies, or null when it is out of credit. */
-const run = async (gemini: Any[] | null, fn: () => Promise<unknown>, history: Any = HISTORY) => {
+/** `gemini`: the lines it copies, or null when it is out of credit. `ocr`: what the backup reader copies (not given = it has no key). */
+const run = async (gemini: Any[] | null, fn: () => Promise<unknown>, history: Any = HISTORY, ocr?: string) => {
    const sent: string[] = [];
    const real = globalThis.fetch;
+   if (ocr !== undefined) Deno.env.set('DEEPSEEK_API_KEY', 'k');
    globalThis.fetch = ((u: Any, i: Any) => {
       const url = String(typeof u === 'string' ? u : (u.url ?? u));
       const body = String(i?.body ?? '');
@@ -184,6 +236,7 @@ const run = async (gemini: Any[] | null, fn: () => Promise<unknown>, history: An
          if (!gemini) return Promise.resolve(new Response('{"error":{"code":402,"message":"credit"}}', { status: 402 }));
          return Promise.resolve(new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify({ lines: gemini }) }] } }] })));
       }
+      if (url.includes('/tools/ocr')) return Promise.resolve(new Response(JSON.stringify({ page_count: 1, pages: [{ text: ocr, finish_reason: 'stop' }] })));
       if (url.includes('deepseek')) {
          const reader = body.includes('You read proof-of-income documents');
          return Promise.resolve(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(reader ? history : OPINION) }, finish_reason: 'stop' }] })));
@@ -195,10 +248,15 @@ const run = async (gemini: Any[] | null, fn: () => Promise<unknown>, history: An
       await new Promise((r) => setTimeout(r, 300));
    } finally {
       globalThis.fetch = real;
+      Deno.env.delete('DEEPSEEK_API_KEY');
    }
    return sent;
 };
 const gemini = (sent: string[]) => sent.filter((s) => s.includes('generativelanguage'));
+const ocrReads = (sent: string[]) => sent.filter((s) => s.includes('/tools/ocr'));
+/** What the AI opinion and the borrower's questions were made from, and what went to the borrower. */
+const toOpinion = (sent: string[]) => sent.filter((s) => s.includes('/chat/completions')).join('\n');
+const toBorrower = (sent: string[]) => sent.filter((s) => /^https:\/\/[^/]*(sendpulse|resend|facebook)/.test(s)).join('\n');
 const toTeam = (sent: string[]) => sent.filter((s) => /api\.telegram\.org/.test(s)).join('\n');
 const check = (d: Any) => (d.checks ?? []).find((c: Any) => c.key === GAMBLING_FLAG);
 const flagsOf = (d: Any) => (d.flags ?? []).map((f: Any) => f.code).filter((c: string) => c.startsWith('gambling'));
@@ -263,4 +321,80 @@ e2e('their answers never approve a send whose photos were not checked', async ()
       assertEquals(w.doc().decision ?? null, decision);
       assertEquals(/photos weren’t checked for gambling/.test(toTeam(sent)), decision === null);
    }
+});
+
+// ── The backup reader in the whole read (2026-12-17) ─────────────────────────────────────────────────────────
+const BET = 'Payment to BingoPlus 500.00';
+
+e2e('backup reader, a listed name: a new person is NOT turned down, nothing is approved, only the team hears it', async () => {
+   // The same send by someone already with us would approve itself when its photos are clean (the first test above).
+   for (const access of ['pending', 'approved']) {
+      const w = world({ access });
+      const sent = await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), HISTORY, BET);
+      assertEquals(ocrReads(sent).length, 1);
+      assertEquals([check(w.doc()).status, check(w.doc()).photos, flagsOf(w.doc())], ['warn', 'not_checked', [GAMBLING_MAYBE_FLAG, GAMBLING_UNCHECKED_FLAG]]);
+      assertEquals([w.doc().decision ?? null, w.doc().decided_by ?? null, w.doc().verdict, w.doc().risk], [null, null, 'needs_review', 'orange']);
+      assertEquals([w.user().loan_access_status, w.user().account_status], [access, 'active']);
+      assert(/Our backup reader saw BingoPlus/.test(toTeam(sent)));
+      assert(toOpinion(sent).length > 0 && !/bingo|backup/i.test(toOpinion(sent)), 'the AI opinion was told');
+      assert(!/bingo|backup|gambl/i.test(toBorrower(sent) + JSON.stringify(w.doc().questions ?? null)));
+   }
+});
+
+e2e('backup reader, no listed name: still for the team, no automatic approval, the score as without it', async () => {
+   const [w, plain] = [world(), world()];
+   const sent = await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), HISTORY, CLEAN.join('\n'));
+   await run(null, () => analyseIncomeDocument(plain.svc, D(1), 'key'));
+   assertEquals([flagsOf(w.doc()), check(w.doc()).photos, w.doc().decision ?? null], [[GAMBLING_UNCHECKED_FLAG], 'not_checked', null]);
+   assertEquals([w.doc().score, w.doc().risk, w.doc().verdict], [plain.doc().score, plain.doc().risk, plain.doc().verdict]);
+   assert(/backup reader saw no name from our list/.test(toTeam(sent)) && !/✅ No gambling|No gambling ✅/.test(toTeam(sent)));
+   assert(!/backup/i.test(toOpinion(sent)));
+});
+
+e2e('backup reader: not asked when Gemini reads the photo, nor when the switch is off', async () => {
+   const ok = world();
+   assertEquals(ocrReads(await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(ok.svc, D(1), 'key'), HISTORY, BET)).length, 0);
+   assertEquals([flagsOf(ok.doc()), ok.doc().decision], [[], 'approved']);
+   const off = world();
+   off.tables.telegram_bot_settings.push({ key: 'gambling_backup_reader', value: 'off' });
+   assertEquals(ocrReads(await run(null, () => analyseIncomeDocument(off.svc, D(1), 'key'), HISTORY, BET)).length, 0);
+   assertEquals(flagsOf(off.doc()), [GAMBLING_UNCHECKED_FLAG]);
+});
+
+e2e('a payslip from a company on the betting list, Gemini down: nothing about gambling', async () => {
+   const w = world();
+   const slip = { ...HISTORY, doc_type: 'payslip', transactions: [], payslip: { employer: 'BingoPlus', gross_pay: 18000, total_deductions: 1000, net_pay: 17000, deduction_sections: [] } };
+   await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), slip, 'BingoPlus Payslip');
+   assertEquals([check(w.doc()) ?? null, flagsOf(w.doc())], [null, []]);
+});
+
+e2e('the same photo sent again, now Gemini reads it and finds nothing: the name stays for the team, no approval', async () => {
+   const w = world();
+   await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), HISTORY, BET);
+   w.tables.income_documents.push(send(2, { created_at: new Date(Date.now() + 1000).toISOString() }));
+   const sent = await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(2), 'key'), HISTORY, BET);
+   assertEquals(ocrReads(sent).length, 0);
+   assertEquals([check(w.doc(2)).status, check(w.doc(2)).photos, flagsOf(w.doc(2))], ['warn', 'checked', [GAMBLING_MAYBE_FLAG]]);
+   assertEquals([w.doc(2).decision ?? null, w.doc(2).verdict], [null, 'needs_review']);
+   assertEquals((w.doc(2).memo.match(/Our backup reader saw BingoPlus/g) ?? []).length, 1);
+   assert(!/couldn’t be checked for gambling/.test(w.doc(2).memo));
+});
+
+e2e('the same photo sent again, both times only the backup reader: said once, nobody turned down', async () => {
+   const w = world({ access: 'pending' });
+   await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), HISTORY, BET);
+   w.tables.income_documents.push(send(2, { created_at: new Date(Date.now() + 1000).toISOString() }));
+   await run(null, () => analyseIncomeDocument(w.svc, D(2), 'key'), HISTORY, BET);
+   assertEquals(flagsOf(w.doc(2)), [GAMBLING_MAYBE_FLAG, GAMBLING_UNCHECKED_FLAG]);
+   assertEquals([w.doc(2).decision ?? null, w.user().loan_access_status], [null, 'pending']);
+});
+
+e2e('their answers never approve a send the backup reader flagged, and the AI that reads the answers is not told', async () => {
+   const w = world();
+   await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), HISTORY, BET);
+   Object.assign(w.doc(), { questions: [{ id: 'q1', en: 'Who pays you?' }], answers: [{ id: 'q1', a: 'Test Employer' }], answered_at: new Date().toISOString(), answers_reviewed_at: null });
+   const sent = await run(null, () => reviewWithAnswers(w.svc, D(1), 'key'), HISTORY, BET);
+   assertEquals([w.doc().decision ?? null, ocrReads(sent).length], [null, 0]);
+   assert(/photos weren’t checked for gambling/.test(toTeam(sent)));
+   assert(toOpinion(sent).length > 0 && !/bingo|backup/i.test(toOpinion(sent)));
 });

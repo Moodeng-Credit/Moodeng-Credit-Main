@@ -46,7 +46,8 @@ import { alonePaperPages, geminiKeyOf, hasUsablePaper, paperCandidatePages, pape
 // statementGambling.ts imports this file too (pdfText): its names are only used inside functions here, never at load time.
 import { checkPhotosForGambling, cleanLine, gamblingMerchantsFrom, gamblingName, type PhotoCheck } from './statementGambling.ts';
 // The photos of a history, read line by line for betting (2026-12-16): what the read means for the send.
-import { GAMBLING_HOLD_FLAGS, gamblingHeld, photoFindings, PHOTOS_OPEN_LINE, photosLeftUnchecked, within, withPhotoNotes } from './incomeDocPhotos.ts';
+import { flagsForOpinion, GAMBLING_HOLD_FLAGS, gamblingHeld, keepBackupFinds, photoFindings, PHOTOS_OPEN_LINE, photosLeftUnchecked, within, withPhotoNotes } from './incomeDocPhotos.ts';
+import { photoBackup } from './gamblingBackupRead.ts';
 // incomeDocGambling.ts → loanAccess.ts: only called inside functions here, never at load time.
 import { closedForGambling, GAMBLING_DECIDED_BY, rejectForGambling } from './incomeDocGambling.ts';
 import { walletLines, walletNotable, walletParty, type WalletRead, walletRead } from './businessWallet.ts';
@@ -3652,15 +3653,12 @@ export const analyseIncomeDocument = async (
 
    // The photos in this send, read line by line for betting by Gemini, as pre-screening does (the amount reader misses
    // names on photos). Never throws; null = no photos. What it means for the send: incomeDocPhotos.photoFindings.
+   const photoFiles = { files: [...loaded, ...otherPhotos], passwords, merchants, ownNames: [kyc?.full_name, user?.display_name] };
    const checkPhotos = async (): Promise<PhotoCheck | null> =>
-      checkPhotosForGambling({
-         files: [...loaded, ...otherPhotos],
-         passwords,
-         geminiKey: await geminiKeyOf(supabase),
-         merchants,
-         ownNames: [kyc?.full_name, user?.display_name],
-         feature: 'income_gambling'
-      });
+      checkPhotosForGambling({ ...photoFiles, geminiKey: await geminiKeyOf(supabase), feature: 'income_gambling' });
+   // What Gemini could not read goes to the backup reader: a second step, so only a money history waits for it. What it
+   // finds is for the team to look at (incomeDocPhotos.ts): it never turns anyone down.
+   const withBackup = photoBackup(supabase, 'income');
    const photoRows = (d: Extracted) => ({ redCode: GAMBLING_FLAG, history: countsForGambling(d), rowsFromPhotos: loaded.every((f) => IMAGE_TYPES.has(f.mime)) ? allRows(d).length : 0 });
 
    // The same file(s) they already sent: don't read it again (the AI can read the same PDF two ways)
@@ -3697,7 +3695,7 @@ export const analyseIncomeDocument = async (
       // The same for its photos: read from before they were checked line by line, or a check that failed, is done now.
       const latePhotos =
          prevDoc && countsForGambling(prevDoc) && !prevFlags.some((f) => f.code === GAMBLING_FLAG) && photosLeftUnchecked(files, prevChecks, GAMBLING_FLAG)
-            ? photoFindings(lateRows, await checkPhotos(), photoRows(prevDoc))
+            ? keepBackupFinds(photoFindings(lateRows, await withBackup(await checkPhotos(), photoFiles), photoRows(prevDoc)), prevFlags)
             : null;
       if (latePhotos?.photos) {
          // What the earlier photo check said (a failed one) goes; what this one says takes its place.
@@ -3737,6 +3735,7 @@ export const analyseIncomeDocument = async (
    // 2–5. Read, work out, check, score, note.
    // The photos' betting read runs next to the read (72 s at most): which kind of paper this is, is only known after it.
    const photosRead = checkPhotos();
+   const photosBacked = photosRead.then((c) => withBackup(c, photoFiles));
    let doc: Extracted;
    // The reader's whole output (with the scan-only payslip keys when document_scans is on), for the copy only.
    let full: Extracted;
@@ -3936,7 +3935,7 @@ export const analyseIncomeDocument = async (
    flags.push(...otherAccountFlags(doc, kyc?.full_name ?? null));
    // Gambling lines in the rows read, or on the photos: red, so it never approves by itself (also guarded below by name).
    // A history waits for its photo read. Anything else (a payslip) only for a moment: nothing in it depends on it.
-   const photoSeen = countsForGambling(doc) ? await photosRead : await within(photosRead, 8_000);
+   const photoSeen = countsForGambling(doc) ? await photosBacked : await within(photosRead, 8_000);
    const gamblingSeen = photoFindings(gamblingInSend(doc, merchants, [doc.holder_name, kyc?.full_name, user?.display_name]), photoSeen, photoRows(doc));
    const gambling = gamblingSeen.red;
    if (gambling) flags.push(gambling);
@@ -4031,7 +4030,7 @@ export const analyseIncomeDocument = async (
             document: { type: doc.doc_type, institution: doc.institution, period: [doc.period_start, doc.period_end], currency: doc.currency },
             metrics,
             ...(others.length ? { other_accounts_in_this_send: others.map(accountForOpinion) } : {}),
-            checks: flags,
+            checks: flagsForOpinion(flags),
             score
          }, definitions);
       } catch (err) {
@@ -4342,7 +4341,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
          document: { type: doc.doc_type, institution: doc.institution, period: [doc.period_start, doc.period_end], currency: doc.currency },
          metrics,
          ...(otherAccounts(doc).length ? { other_accounts_in_this_send: otherAccounts(doc).map(accountForOpinion) } : {}),
-         checks: claimed.flags,
+         checks: flagsForOpinion(claimed.flags as Flag[] | null),
          score: claimed.score,
          their_answers_to_our_questions: pairs.map(({ question, answer }) => ({ question, answer })),
          ...(source ? { payslip_chat_screenshot: { read: source.read, date_check: source.flag?.detail ?? null } } : {})

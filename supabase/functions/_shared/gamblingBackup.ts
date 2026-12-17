@@ -10,6 +10,10 @@
 // That is why it has its own place on the grade (grade.gambling_backup) and never touches grade.gambling, the only
 // part that can turn somebody down by itself (preScreeningAsk.gamblingNotFit).
 //
+// The 30-day money history and proof of income have the same reader and the same rules (George 2026-12-17: "Yes, add
+// it"). There a photo's read is a PhotoCheck and what this reader saw is its `backup` (backupOnly below): a "may be
+// betting, please look" for the team, and the photo stays "couldn't be checked".
+//
 // Pure, no imports but types: the grade, the retry, the team card and the red flags use the same rules.
 import type { LatePapers } from './latePapers.ts';
 import type { LeftOut, LeftOutFile } from './leftOutPhotos.ts';
@@ -74,6 +78,11 @@ export const mergeBackup = (
 };
 
 const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '');
+/** The same for the photos of a money history or a proof of income (statementGambling.PhotoCheck). Pure. */
+export const backupOnly = (c: { listed: ReadonlyArray<{ name: string }>; ai: readonly string[]; backup?: { names: string[] } | null }): string[] => {
+   const known = new Set([...c.listed.map((n) => n.name), ...c.ai].map(key));
+   return uniq(c.backup?.names ?? []).filter((n) => !known.has(key(n)));
+};
 /** Listed names the backup reader saw that Gemini has not found itself. Pure. */
 export const backupNames = (g: BackupBits | null | undefined): string[] => {
    const b = g?.gambling_backup;

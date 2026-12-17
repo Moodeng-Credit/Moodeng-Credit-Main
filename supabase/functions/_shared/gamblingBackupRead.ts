@@ -1,5 +1,6 @@
 // The backup reader for gambling photos: the reading. What it is for, what it may never do and the words for it:
-// gamblingBackup.ts. Who gets it and when: gamblingRetry.ts.
+// gamblingBackup.ts. Who gets it and when: gamblingRetry.ts (pre-screening), and photoBackup below for the 30-day money
+// history (statementRead.ts) and proof of income (incomeDocs.ts).
 //
 // DeepSeek's text reader (statementOcr.ts) copies the words off one photo; code then looks for the names on the team's
 // list. On 2026-12-17 it caught all 7 known gamblers in our benchmark and flagged none of the 13 clean people, for about
@@ -10,7 +11,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { type CallOptions, callWithRetries } from './statementCalls.ts';
-import { type GamblingFile, gamblingInLines, hasPdfText, pdfLines, scanPages } from './statementGambling.ts';
+import { type GamblingFile, gamblingInLines, hasPdfText, pdfLines, type PhotoCheck, scanPages } from './statementGambling.ts';
 import { OCR_USD_PER_PAGE, type OcrPurpose, ocrText, ocrTry } from './statementOcr.ts';
 
 const ENTITIES: Readonly<Record<string, string>> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
@@ -156,3 +157,73 @@ export async function backupReaderOn(svc: SupabaseClient): Promise<boolean> {
    const { data, error } = await svc.from('telegram_bot_settings').select('value').eq('key', 'gambling_backup_reader').maybeSingle();
    return !error && (data as { value?: string | null } | null)?.value?.trim().toLowerCase() !== 'off';
 }
+
+/** The longest one photo may take. */
+export const BACKUP_READ_MS = 45_000;
+/**
+ * The whole photo check of one upload, Gemini and this one together: what Gemini's two tries could already take (45 s and
+ * 27 s). So an upload never waits longer than before, and after a Gemini that hung there is no time left for this one.
+ */
+export const PHOTO_BACKUP_MS = 72_000;
+
+export type BackupFiles = {
+   files: readonly GamblingFile[];
+   passwords?: Record<string, string> | null;
+   merchants: readonly string[];
+   ownNames?: ReadonlyArray<string | null | undefined>;
+};
+/**
+ * For one upload of a money history or a proof of income: gives a function that takes Gemini's photo check and adds
+ * `backup`, what this reader saw on the photos Gemini could not read. Every photo read by Gemini → the check as it was,
+ * and nothing is asked of DeepSeek. `ok`, `listed` and `ai` are never touched: what is found here is for the team to look
+ * at, it never turns anyone down and never counts as checked. Never throws.
+ *
+ * Make ONE for an upload: its files are checked side by side, and their photos still go one at a time, to one deadline.
+ */
+export const photoBackup = (
+   svc: SupabaseClient,
+   source: 'statement' | 'income',
+   o: { ms?: number; fetchImpl?: typeof fetch; calls?: Partial<CallOptions> } = {}
+) => {
+   const deadline = Date.now() + (o.ms ?? PHOTO_BACKUP_MS);
+   let on: Promise<boolean> | null = null;
+   let queue: Promise<unknown> = Promise.resolve();
+   const read = async (c: PhotoCheck, b: BackupFiles): Promise<PhotoCheck> => {
+      const key = Deno.env.get('DEEPSEEK_API_KEY');
+      const { names, only } = c.unread ?? { names: [], only: false };
+      if (!key || deadline - Date.now() < MIN_LEFT_MS || !(await (on ??= backupReaderOn(svc)))) return c;
+      const { parts, errors, ...run } = await runBackup(
+         [
+            {
+               part: 'photos',
+               load: async () => {
+                  const set = await photosIn(b.files, b.passwords);
+                  const these = names ? set.photos.filter((f) => names.includes(f.name)) : set.photos;
+                  return { photos: these.length ? these : set.photos, more: set.more };
+               }
+            }
+         ],
+         {
+            key,
+            deadline,
+            merchants: b.merchants,
+            ownNames: (b.ownNames ?? []).filter((n): n is string => typeof n === 'string' && n.trim().length > 0),
+            fetchImpl: o.fetchImpl,
+            calls: { callTimeoutMs: BACKUP_READ_MS, ...o.calls }
+         }
+      );
+      const seen = parts.photos;
+      // Its price is per page, not per token, so it is not in ai_usage: this line is where the cost is.
+      console.log(JSON.stringify({ evt: 'gambling_backup', source, ...run, ok: Boolean(seen?.ok), found: seen?.names.length ?? 0, why: errors.join('; ').slice(0, 400) || null }));
+      return seen ? { ...c, backup: { ok: seen.ok && only, names: seen.names } } : c;
+   };
+   return (check: PhotoCheck | null, b: BackupFiles): Promise<PhotoCheck | null> => {
+      if (!check?.unread || check.ok) return Promise.resolve(check);
+      const mine = queue.then(() => read(check, b)).catch((err) => {
+         console.warn('gambling backup failed', source, err instanceof Error ? err.message.slice(0, 160) : 'failed');
+         return check;
+      });
+      queue = mine;
+      return mine;
+   };
+};

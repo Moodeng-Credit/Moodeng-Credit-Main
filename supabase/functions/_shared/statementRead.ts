@@ -18,6 +18,8 @@
 //     amount reader misses names on photos. What it found, or that it could not check, is kept on the file
 //     (files[].gambling, photoGambling.ts). A listed name joins bet_names. The borrower is never told about it, and a
 //     check that failed never makes their file "unreadable": the team is told instead.
+//   - A photo Gemini could not read goes to the backup reader (gamblingBackupRead.photoBackup). What that one finds is
+//     only for the team to look at: it never joins bet_names, and the photo still counts as not checked.
 //   - At registration the same read is saved as the income questions' GCash history read (intake_save_read
 //     'gcash'), so the interviewer asks its own follow-up once and the server's grading sees it.
 //   - EVIDENCE read-then-ask (switch evidence_signup, Philippines only, an open sign-up pre-screening): that saved read
@@ -38,6 +40,7 @@ import { asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions } from './intakeHistory.ts';
 import { loadIntakeSettings, paperQuestionsOn, takesPapers, toIntakeRead } from './intakeRead.ts';
 import { addDays, coverageOf, type Coverage, fileRange, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, type Range, thinStatement } from './statementCoverage.ts';
+import { photoBackup } from './gamblingBackupRead.ts';
 import type { PhotoMark } from './photoGambling.ts';
 import { checkPhotosForGambling, gamblingInLines, pdfLines, type PhotoCheck, photoMark, scannedPdfNames } from './statementGambling.ts';
 import { noteLockedPdfsLater } from './lockedPdfs.ts';
@@ -498,8 +501,8 @@ const geminiKeyOnce = (svc: SupabaseClient) => {
    return got;
 };
 
-/** The real dependencies (service role client). */
-export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): StatementDeps => ({
+/** The real dependencies (service role client). `backup`: one for the whole call, whose files are read side by side. */
+export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined, backup = photoBackup(svc, 'statement')): StatementDeps => ({
    today: () => manilaToday(),
    loadStatement: async (id) => {
       const { data } = await svc.from('borrower_statements').select('id, user_id, status, context, pre_screening_id, source_app, files, bet_names, page_capped').eq('id', id).maybeSingle();
@@ -578,14 +581,9 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
    },
    photoGambling: async (file, password, ownNames) => {
       const [geminiKey, settings] = await Promise.all([geminiKeyOnce(svc), intakeSettingsOf(svc)]);
-      return checkPhotosForGambling({
-         files: [file],
-         passwords: password ? { [file.name]: password } : null,
-         geminiKey,
-         merchants: settings.lists.merchants,
-         ownNames,
-         feature: 'statement_gambling'
-      });
+      const these = { files: [file], passwords: password ? { [file.name]: password } : null, merchants: settings.lists.merchants, ownNames };
+      // What Gemini can't read, the backup reader does: for the team to look at, never a turn-down (photoMark).
+      return backup(await checkPhotosForGambling({ ...these, geminiKey, feature: 'statement_gambling' }), these);
    },
    asksOn: async (userId, preScreeningId) => {
       if (!paperQuestionsOn(await intakeSettingsOf(svc), userId)) return false;
