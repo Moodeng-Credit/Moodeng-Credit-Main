@@ -29,7 +29,7 @@ import type { WhoAnswer } from '@/lib/moneyGoes/whoIsThis';
 import { isVagueReason } from '@/lib/sickReason';
 import { getLoanSickInfo } from '@/lib/sickReasonApi';
 
-import { type DoubtInput, notAddingUp } from '../../../../supabase/functions/_shared/notAddingUp';
+import { type DoubtInput, notAddingUp, payslipNotTheirs } from '../../../../supabase/functions/_shared/notAddingUp';
 
 // What the team has on a borrower (call sheet, top left; Admin → Users → a person): the evidence card, then Emma's list
 // of answers. Team only. It also works out the 11 numbers the Users tab sorts by (scorecardModel.ts) and saves them, but
@@ -263,6 +263,7 @@ export default function BorrowerScorecard({
                landed={landed}
                narrow={narrow}
                notes={paperNotes}
+               payslipInOtherName={payslipNotTheirs(doubts)}
                said={said}
                user={loaded?.dossier?.user}
             />

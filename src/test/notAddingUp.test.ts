@@ -11,7 +11,8 @@ import {
    jobSentence,
    lenderOn,
    monthsSaid,
-   notAddingUp
+   notAddingUp,
+   payslipNotTheirs
 } from '../../supabase/functions/_shared/notAddingUp';
 
 // Invented people only.
@@ -57,6 +58,66 @@ const slip = (deductions: Array<[string, number]>, over: Record<string, unknown>
 });
 const clip = (n: number, kind: string, read: Record<string, unknown>, paper = '') => ({ n, kind, paper, path: `u/set/${n}-a.mp4`, read });
 const keys = (input: DoubtInput) => notAddingUp(input).lines.map((l) => l.key);
+
+describe('the name on their proof of income', () => {
+   const paper = (holder: string | null, over: Record<string, unknown> = {}, extracted: Record<string, unknown> = {}) => ({
+      doc_type: 'payslip',
+      created_at: '2026-12-16T02:00:00Z',
+      files: [{ path: 'u/slip.jpg' }],
+      extracted: { holder_name: holder, ...extracted },
+      ...over
+   });
+   const on = (...docs: DoubtInput['docs'] & object) => notAddingUp({ ...base, docs });
+
+   it('says whose name is on the payslip, next to their ID, first of all, and opens it', () => {
+      const d = on(paper('LORNA S CRUZ'));
+      expect(d.lines[0]).toMatchObject({
+         key: 'paper_name',
+         label: 'Name',
+         text: 'The payslip they sent on 16 Dec is in the name of LORNA S CRUZ. Their ID says Andres Demo Reyes.',
+         ask: 'Ask whose it is and why they sent it.',
+         file: { kind: 'paper', path: 'u/slip.jpg', label: 'Open the paper' }
+      });
+      expect(payslipNotTheirs(d)).toBe(true);
+      expect(doubtPostLines(d)[0]).toContain('• Name: The payslip they sent on 16 Dec is in the name of LORNA S CRUZ.');
+   });
+   it('stays quiet for their own name, however it is printed', () => {
+      for (const name of ['REYES, ANDRES D.', 'Andrés Reyes', 'AN**** RE***', 'ANDRES REYES CRUZ']) {
+         expect(on(paper(name)).clear, name).toContain('name');
+         expect(payslipNotTheirs(on(paper(name)))).toBe(false);
+      }
+   });
+   it('says it once for each other name, the newest paper first, and sees a second account in one send', () => {
+      const d = on(
+         paper('LORNA S CRUZ', { created_at: '2026-12-01T02:00:00Z' }),
+         paper('CRUZ, LORNA S.'),
+         paper('ANDRES REYES', { doc_type: 'gcash_history' }, { accounts: [{ doc_type: 'maya_history', holder_name: 'Pedro Sample Reyes' }] })
+      );
+      const said = d.lines.filter((l) => l.topic === 'name').map((l) => l.text);
+      expect(said).toHaveLength(2);
+      expect(said[0]).toContain('payslip they sent on 16 Dec');
+      expect(said[1]).toContain('Maya history');
+      expect(said[1]).toContain('Same last name as theirs.');
+   });
+   it('a history in another name does not touch the payslip row', () => {
+      expect(payslipNotTheirs(on(paper('LORNA S CRUZ', { doc_type: 'bank_statement' })))).toBe(false);
+   });
+   it('leaves out what says nothing: a business name, one word, a declined paper, no name, no ID yet', () => {
+      for (const d of [
+         paper('Sample Trading Corp', { doc_type: 'business_permit' }),
+         paper('LORNA'),
+         paper('LORNA S CRUZ', { decision: 'declined' }),
+         paper(null)
+      ])
+         expect(on(d).lines.filter((l) => l.topic === 'name')).toEqual([]);
+      const noId = notAddingUp({ ...base, idName: null, docs: [paper('LORNA S CRUZ')] });
+      expect(noId.lines).toEqual([]);
+      expect(noId.clear).not.toContain('name');
+   });
+   it('papers that did not load are said, never called fine', () => {
+      expect(notAddingUp({ ...base, docs: null }).unread).toContain('name');
+   });
+});
 
 describe('the name on the bill', () => {
    const bill = (value: Record<string, unknown>) => ({
@@ -314,7 +375,9 @@ describe('"no debts"', () => {
       const quiet = (docs: DoubtInput['docs']) => expect(keys({ ...base, loanForm: none, docs })).toEqual([]);
       quiet([history([['2026-08-01', -546, 'GLoan Auto Repayment']])]);
       quiet([history([['2026-12-01', 546, 'GLoan']])]);
-      quiet([history([['2026-12-01', -546, 'GLoan Auto Repayment']], { holder_name: 'LORNA SAMPLE CRUZ' })]);
+      // The other name is said; the loan payments in it are not called theirs.
+      const other = [history([['2026-12-01', -546, 'GLoan Auto Repayment']], { holder_name: 'LORNA SAMPLE CRUZ' })];
+      expect(keys({ ...base, loanForm: none, docs: other })).toEqual(['paper_name']);
    });
    it('looks in the second account of one send too', () => {
       const second = {
@@ -561,7 +624,7 @@ describe('the pay itself', () => {
          [row('Jo Demo Reyes')],
          [row('Demo Reyes Trading')]
       ])
-         expect(notAddingUp({ ...base, docs: [history(rows)], landing })).toEqual({ lines: [], clear: ['pay'], unread: [] });
+         expect(notAddingUp({ ...base, docs: [history(rows)], landing })).toEqual({ lines: [], clear: ['name', 'pay'], unread: [] });
    });
 });
 
@@ -606,7 +669,7 @@ describe('what could not be loaded, and the post', () => {
    it('is listed as not loaded, never as fine', () => {
       const down = { evidence: null, docs: null, scans: null, loanForm: null, signUp: null, calls: null, video: null, landing: null };
       const d = notAddingUp({ ...base, ...down });
-      expect(d).toEqual({ lines: [], clear: [], unread: ['pay', 'payslip', 'debts', 'job', 'video', 'rent', 'bill'] });
+      expect(d).toEqual({ lines: [], clear: [], unread: ['name', 'pay', 'payslip', 'debts', 'job', 'video', 'rent', 'bill'] });
    });
    it('odd data gives no line and no error', () => {
       const odd = {

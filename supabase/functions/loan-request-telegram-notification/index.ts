@@ -63,6 +63,24 @@ const authorizeInternalRequest = async (supabase: SupabaseClient, req: Request) 
    return { authorized: true, status: 200, error: null };
 };
 
+/** A signed-in, active Moodeng admin (as in admin-loan-notify). */
+const isAdminCaller = async (supabase: SupabaseClient, req: Request): Promise<boolean> => {
+   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
+   // A user's session is a JWT; anything else is not worth asking the auth server about.
+   if (token.split('.').length !== 3) return false;
+   const { data, error } = await supabase.auth.getUser(token);
+   const id = data?.user?.id;
+   if (error || !id) return false;
+   const { data: admin } = await supabase
+      .from('admin_users')
+      .select('user_id')
+      .eq('user_id', id)
+      .eq('active', true)
+      .in('role', ['owner', 'admin', 'support'])
+      .maybeSingle();
+   return Boolean(admin);
+};
+
 const INCOME_DOCS_URL = 'https://moodeng.app/admin/income-docs';
 
 type IncomeDoc = { status: string; verdict: string | null; decision: string | null; files: unknown[] | null; created_at: string };
@@ -118,7 +136,10 @@ serve(async (req) => {
 
    const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
    const authorization = await authorizeInternalRequest(supabase, req);
-   if (!authorization.authorized) {
+   // Admin → Loan requests shows the team's post about a request. An admin's own sign-in may only READ it: below, their
+   // call is always a dry run, so it can never post to Telegram or Discord.
+   const readOnly = !authorization.authorized && (await isAdminCaller(supabase, req));
+   if (!authorization.authorized && !readOnly) {
       return new Response(JSON.stringify({ error: authorization.error }), {
          status: authorization.status,
          headers: { ...corsHeaders, 'Content-Type': 'application/json' }
@@ -126,7 +147,11 @@ serve(async (req) => {
    }
 
    try {
-      const { loanId, dryRun = false, mock = false, action } = await req.json().catch(() => ({}));
+      const body = await req.json().catch(() => ({}));
+      const { loanId } = body;
+      const mock = !readOnly && Boolean(body.mock);
+      const action = readOnly ? undefined : body.action;
+      const dryRun = readOnly || Boolean(body.dryRun);
 
       // The borrower just saved their "Why now?" answer (save_loan_request_context, switch why_now_card):
       // post it under the request's team card and refresh the stored verdict. Switch off → nothing.
