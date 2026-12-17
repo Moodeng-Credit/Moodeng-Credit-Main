@@ -11,7 +11,7 @@ import { PHOTO_CHECK_TIMEOUT_MS, scanForGambling } from './statementGambling.ts'
 
 const BUCKET = 'pre-screenings';
 
-const mimeOf = (f: StoredFile, type: string) =>
+export const mimeOf = (f: StoredFile, type: string) =>
    type || f.metadata?.mimetype || (/\.pdf$/i.test(f.name) ? 'application/pdf' : /\.png$/i.test(f.name) ? 'image/png' : /\.webp$/i.test(f.name) ? 'image/webp' : 'image/jpeg');
 
 type MarkOpts = {

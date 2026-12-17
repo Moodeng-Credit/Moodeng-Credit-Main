@@ -16,6 +16,9 @@ import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { pdfJpegs, pdfText } from './incomeDocs.ts';
 import { GAMBLING_GENERIC, GAMBLING_SEED, matchGambling } from './intakeInterviewSignals.ts';
 import { withToday } from './aiToday.ts';
+import { type BackupBits, backupFlag, historyAfterBackup, withoutBackupRead } from './gamblingBackup.ts';
+import { latePapersFlag } from './latePapers.ts';
+import { leftOutFlag } from './leftOutPhotos.ts';
 import type { PhotoMark } from './photoGambling.ts';
 
 export type GamblingFile = { name: string; mime: string; bytes: Uint8Array };
@@ -35,6 +38,8 @@ export type StatementGambling = {
    checked: { pdfs: number; images: number; lines: number; skipped: number; unread_scans?: number };
    /** The image read failed (the PDFs are still checked): the team is told it wasn't fully checked. */
    error?: string | null;
+   /** With `error`: the names of the images (or scan pages, "file.pdf p3") that were not read. */
+   unread?: string[];
    /** The names in `names` that only the AI calls betting (no listed name printed on any of their lines). */
    ai_names?: string[];
 };
@@ -109,6 +114,22 @@ export const gamblingNotCheckedLine = (g: StatementGambling | null | undefined):
    if (g.checked.unread_scans) return '🎰 A scanned PDF couldn’t be fully checked for gambling: look at it yourself';
    if (g.checked.skipped) return '🎰 A locked PDF couldn’t be checked for gambling';
    return null;
+};
+
+/**
+ * Every gambling line of a grade, for its flags and for what stops the automatic ✅: the history, what the backup reader
+ * saw on photos Gemini could not read (gamblingBackup.ts), papers sent later, photos left out. When Gemini could not
+ * read something there is always a line, whoever read it after. Pure.
+ */
+export const gamblingLines = (g: (BackupBits & { gambling?: StatementGambling | null }) | null | undefined) => {
+   const b = g?.gambling_backup;
+   const history = historyAfterBackup(g?.gambling, b);
+   return {
+      history: gamblingRedFlag(history) ?? gamblingNotCheckedLine(history),
+      backup: backupFlag(g),
+      late: latePapersFlag(withoutBackupRead(g?.late_papers, b)),
+      leftOut: leftOutFlag(withoutBackupRead(g?.left_out_photos, b))
+   };
 };
 
 /** The team's merchant list (telegram_bot_settings.gambling_merchants), else the seed. */
@@ -281,15 +302,16 @@ async function readAllImages(key: string, images: readonly GamblingFile[], timeo
       groups.map((g) => readHistoryLines(key, g, timeoutMs, feature).catch(() => readHistoryLines(key, g, Math.round(timeoutMs * 0.6), feature)))
    );
    const lines: AiLine[] = [];
-   let read = 0;
+   const unread: string[] = [];
    let error: string | null = null;
    settled.forEach((r, i) => {
-      if (r.status === 'fulfilled') {
-         lines.push(...r.value);
-         read += groups[i].length;
-      } else error = r.reason instanceof Error ? r.reason.message.slice(0, 160) : String(r.reason);
+      if (r.status === 'fulfilled') lines.push(...r.value);
+      else {
+         unread.push(...groups[i].map((f) => f.name));
+         error = r.reason instanceof Error ? r.reason.message.slice(0, 160) : String(r.reason);
+      }
    });
-   return { lines, read, error, failedImages: images.length - read };
+   return { lines, read: images.length - unread.length, error, failedImages: unread.length, unread };
 }
 
 // Inline request limit is 20 MB; base64 grows files by a third.
@@ -335,6 +357,7 @@ export async function scanForGambling(opts: {
       hits.push(...gamblingInLines(lines, opts.merchants, own));
    }
    let error: string | null = null;
+   let unread: string[] = [];
    const images: GamblingFile[] = [];
    let size = 0;
    for (const f of opts.files.filter((x) => !isPdf(x) && IMAGE_TYPES.has((x.mime || '').toLowerCase()))) {
@@ -366,10 +389,11 @@ export async function scanForGambling(opts: {
          hits.push(...aiLineHits(r.lines, opts.merchants, own));
          // Some screenshots weren't read: say so (the team looks), unless gambling was found anyway.
          if (r.failedImages) error = `${r.failedImages} of ${images.length} screenshot(s) not read: ${r.error ?? 'failed'}`;
+         unread = r.unread;
       }
    }
    if (!checked.pdfs && !checked.images && !checked.skipped && !checked.unread_scans && !error) return null;
-   return summarizeGambling(hits, checked, error);
+   return { ...summarizeGambling(hits, checked, error), ...(unread.length ? { unread } : {}) };
 }
 
 /**

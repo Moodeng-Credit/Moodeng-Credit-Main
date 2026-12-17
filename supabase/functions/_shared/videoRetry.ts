@@ -14,6 +14,7 @@
 // only when our AI works (a read in the same run, or a tiny test question): an account problem never uses up the queue.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { backupFlag, type GamblingBackup, withoutBackupRead } from './gamblingBackup.ts';
 import { nextQuestion, type VideoRead } from './intakeInterview.ts';
 import type { VideoTry } from './intakeInterviewAi.ts';
 import { aiMissed, lateOf, type LateRead, type Loaded, replay, type StepRow } from './intakeInterviewServer.ts';
@@ -320,7 +321,8 @@ type GradeBits = {
    score: number | null;
    grade: {
       answers?: Array<{ q: string; transcript?: string | null; photo_check?: { note?: string | null } | null }>;
-      gambling?: { count?: number; names?: Array<{ name: string; count: number }> } | null;
+      gambling?: { count?: number; names?: Array<{ name: string; count: number }>; error?: string | null } | null;
+      gambling_backup?: GamblingBackup | null;
       left_out_photos?: LeftOut | null;
       late_papers?: LatePapers | null;
       medical?: { severity?: string | null; ungraded?: boolean; consistent?: boolean | null } | null;
@@ -333,8 +335,9 @@ export const regradedText = (name: string, before: number | null, after: GradeBi
    const intro = answers.find((a) => a.q === 'intro')?.transcript?.trim();
    const photos = answers.flatMap((a) => (a.photo_check?.note?.trim() ? [a.photo_check.note.trim()] : []));
    const gambling = after.grade?.gambling?.names ?? [];
-   const leftOut = leftOutFlag(after.grade?.left_out_photos);
-   const late = latePapersFlag(after.grade?.late_papers);
+   const backup = backupFlag(after.grade);
+   const leftOut = leftOutFlag(withoutBackupRead(after.grade?.left_out_photos, after.grade?.gambling_backup));
+   const late = latePapersFlag(withoutBackupRead(after.grade?.late_papers, after.grade?.gambling_backup));
    // The sweep's own rule (autoDeclineDue, preScreeningAsk.ts): said here, so it never comes as a surprise.
    const med = after.grade?.medical;
    const declines = med?.severity === 'high' && !med.ungraded && med.consistent !== false;
@@ -348,6 +351,7 @@ export const regradedText = (name: string, before: number | null, after: GradeBi
                  .join(', ')}`
            ]
          : []),
+      ...(backup ? [backup] : []),
       ...(late ? [late] : []),
       ...(leftOut ? [leftOut] : []),
       ...(declines ? ['🏥 High medical costs: turned down by itself in 2 hours unless you decide first.'] : []),

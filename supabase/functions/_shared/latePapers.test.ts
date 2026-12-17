@@ -257,6 +257,23 @@ Deno.test('a full grade (the first one, or after a password) also keeps the late
    assertEquals(g.medical?.severity, 'high');
 });
 
+Deno.test('a grade done again keeps what the backup reader saw, in its own place: a line for the team, never a turn-down', async () => {
+   const gambling_backup = { at: '2026-12-17T05:00:00.000Z', history: { ok: true, names: ['OKBet'], tries: 1 } };
+   const first = { ...firstGrade, gambling: { count: 0, names: [], lines: [], checked: { pdfs: 0, images: 0, lines: 0, skipped: 0 }, error: '1 of 1 screenshot(s) not read: gemini 402' }, gambling_backup };
+   // Google is back or still failing, a whole new grade or only the late papers: the same.
+   for (const lines of [200, 500])
+      for (const run of [(db: ReturnType<typeof dbWith>) => gradePreScreening(db.svc, ID, undefined, { quiet: true }), (db: ReturnType<typeof dbWith>) => go(db.svc)]) {
+         const db = dbWith(person({ grade: first }));
+         await world(() => run(db) as Promise<unknown>, { lines });
+         const g = gradeOf(db.row) as ReturnType<typeof gradeOf> & { gambling_backup?: unknown };
+         assertEquals(g.gambling_backup, gambling_backup);
+         const line = '🎰 Our backup reader saw OKBet on their photos. Open the photos and look';
+         assertEquals(g.flags.filter((f) => f === line).length, 1);
+         assert(plainRedFlags(g as never).includes(line));
+         assertEquals([listedGamblingNames(g.gambling, GAMBLING_SEED), db.row.team_decision], [[], null]);
+      }
+});
+
 Deno.test('a paper that could not be read for gambling is never called clean', async () => {
    const db = dbWith(person());
    const { posts } = await world(() => go(db.svc), { lines: 500 });
