@@ -1,4 +1,5 @@
 import { answerIncomeDocQuestionWithPhoto, MAX_BYTES, MAX_FILES, uploadIncomeDocuments } from '@/app/documents/incomeDocUpload';
+import type { BillNameAnswer } from '@/lib/billName';
 import { readSendFile, SEND_MAX_BYTES, type SendPurpose, type SendReply, uploadSendFile } from '@/lib/evidence/cardSend';
 import { type MyPapers, type PaperId, paperRoute, parseMyPapers, parsePaperNotes } from '@/lib/papersStep';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -109,6 +110,19 @@ export type PaperSendResult =
 export async function sayNoElectricBill(how: string): Promise<boolean> {
    try {
       const { data, error } = await getSupabaseBrowserClient().rpc('say_no_electric_bill' as never, { p_how: how } as never);
+      return !error && (data as { ok?: boolean } | null)?.ok === true;
+   } catch {
+      return false;
+   }
+}
+
+/** Who the name on a bill is to them (say_bill_name): true when saved. Never throws. */
+export async function sayBillName(key: string, answer: BillNameAnswer): Promise<boolean> {
+   try {
+      const { data, error } = await getSupabaseBrowserClient().rpc(
+         'say_bill_name' as never,
+         { p_key: key, p_who: answer.who, p_name: answer.name ?? null, p_words: answer.words ?? null } as never
+      );
       return !error && (data as { ok?: boolean } | null)?.ok === true;
    } catch {
       return false;

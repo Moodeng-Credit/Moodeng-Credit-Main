@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { BILL_WHO, billAnswerReady, type BillWho, billWhoChoices } from '@/lib/billName';
 import {
    draftIsResumable,
    endOfManilaDay,
@@ -355,5 +356,38 @@ describe('the electric bill on every request (20261217220000)', () => {
       const ts = list(readFileSync('src/app/admin/scorecard/billPhoto.ts', 'utf8'));
       expect(ts?.length).toBeGreaterThan(400);
       expect(list(sql)).toBe(ts);
+   });
+});
+
+describe('whose name is on the bill (20261218020000)', () => {
+   const whose = (over: object = {}) => ({ whose: { key: 'bills:bill', read: true, name: 'Lorna Cruz', ...over } });
+   it('a ticked bill in another name stops the form for one tap, then lets it go', () => {
+      const open = on([paper('papers_electric', 'done', whose())]);
+      expect([papersStepNeeded(open), papersCanSend(open)]).toEqual([true, false]);
+      const said = on([paper('papers_electric', 'done', whose({ who: 'landlord' }))]);
+      expect([papersStepNeeded(said), papersCanSend(said)]).toEqual([false, true]);
+   });
+   it('an older database, another row or something odd: no question', () => {
+      for (const p of [
+         paper('papers_electric', 'done'),
+         paper('papers_history', 'done', whose()),
+         paper('papers_bill', 'done', { whose: 'x' }),
+         paper('papers_bill', 'done', { whose: { name: 'Lorna Cruz' } })
+      ])
+         expect(papersCanSend(on([p]))).toBe(true);
+   });
+   it('what each answer needs', () => {
+      const ready = (read: boolean, who: BillWho | null, name = '', words = '') => billAnswerReady({ read }, { who, name, words });
+      expect([ready(true, 'parent'), ready(true, 'other'), ready(true, 'other', '', 'my aunt'), ready(true, null)]).toEqual([
+         true,
+         false,
+         true,
+         false
+      ]);
+      expect([ready(false, 'parent'), ready(false, 'parent', 'Rosa Cruz'), ready(false, 'me')]).toEqual([false, true, true]);
+      expect(billWhoChoices(true)).not.toContain('child');
+      expect(billWhoChoices(false)).toEqual([...BILL_WHO]);
+      const sql = readFileSync('supabase/migrations/20261218020000_bill_whose_name.sql', 'utf8');
+      expect(sql).toContain(`who in (${BILL_WHO.map((w) => `'${w}'`).join(', ')})`);
    });
 });

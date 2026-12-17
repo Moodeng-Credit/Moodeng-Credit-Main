@@ -218,7 +218,7 @@ const LABEL_WORDS = new Set(
  * Whose name is on a paper, against the name on their ID: theirs, another person's, or null when it cannot be told (no name
  * on one side, one word, a form's own label, a business permit, which carries the business's name). Pure.
  */
-const whoseName = (holder: string | null, type: string | null, idName: string | null): 'theirs' | 'other' | null => {
+export const whoseName = (holder: string | null, type: string | null, idName: string | null): 'theirs' | 'other' | null => {
    if (!holder || !idName || type === 'business_permit') return null;
    const words = nameWords(holder);
    if (words.length && words.every((w) => LABEL_WORDS.has(w.letters))) return null;
@@ -240,7 +240,10 @@ export const othersPaper = (
  * The other person's name on a paper (or on one of the accounts in it), as printed; null = none. What the app asks about
  * (whosePaper.ts). Pure.
  */
-export const otherNameOn = (d: { doc_type?: string | null; extracted?: unknown } | null | undefined, idName: string | null): string | null => {
+export const otherNameOn = (
+   d: { doc_type?: string | null; extracted?: unknown } | null | undefined,
+   idName: string | null
+): string | null => {
    const main = obj(d?.extracted);
    for (const account of [{ ...main, doc_type: d?.doc_type ?? main.doc_type }, ...list(main.accounts).map(obj)] as Json[]) {
       const holder = str(account.holder_name);
@@ -347,9 +350,33 @@ const RELATIVE =
    /\b(siblings?|brothers?|sisters?|kuya|ate|kapatid|parents?|mother|mom|mama|nanay|father|dad|papa|tatay|family|husband|wife|asawa|partner|relatives?|aunt|uncle|tita|tito|cousins?)\b/i;
 const CHIPS_IN = /\b(help\w*|pays?|paid|paying|shares?|sharing|shoulder\w*|splits?|covers?|in charge|takes? care)\b/i;
 
+/** Who the name on a bill is to them, in their own answer (loan form, 20261218020000). 'me' and anything unknown: null. */
+const BILL_WHO: Record<string, string> = {
+   parent: 'their parent',
+   spouse: 'their husband or wife',
+   sibling: 'their brother or sister',
+   child: 'their child',
+   landlord: 'their landlord'
+};
+const saidWho = (whose: Record<string, unknown>): string | null => {
+   const words = str(whose.words);
+   return BILL_WHO[str(whose.who) ?? ''] ?? (whose.who === 'other' && words ? quoted(words, 80) : null);
+};
+
+/** The electric bill (or the one bill sent), then the bill this loan will pay when both were sent. */
 function bill(input: DoubtInput): Found {
    if (!input.evidence) return unread;
-   const v = obj(input.evidence.find((r) => r.key === 'bills:bill')?.value);
+   const found = ['bills:bill', 'bills:loan_bill'].map((key) => oneBill(input, obj(input.evidence?.find((r) => r.key === key)?.value)));
+   const lines = found.flatMap((f) => f.lines);
+   // Two bills under one name: said once.
+   // Two that differ: each its own key, as for two papers in other names.
+   const once = lines
+      .filter((l, i) => lines.findIndex((x) => x.text === l.text) === i)
+      .map((l, i, all) => (all.findIndex((x) => x.key === l.key) === i ? l : { ...l, key: `${l.key}_2` }));
+   return once.length || found.some((f) => f.state === 'done') ? done(...once) : nothing;
+}
+
+function oneBill(input: DoubtInput, v: Record<string, unknown>): Found {
    if (v.readable === false) return nothing;
    const path = str(v.path);
    const file: DoubtFile | null = path ? { kind: 'paper', path, origin: null, label: 'Open the bill' } : null;
@@ -362,15 +389,34 @@ function bill(input: DoubtInput): Found {
    const name = str(v.name);
    const theirs = !!name && !!input.idName && couldBeTheirs(name, input.idName);
    const compared = theirs || (!!name && !!input.idName && nameWords(name).length > 1);
-   if (compared && !theirs) {
+   const whose = obj(v.whose);
+   const who = saidWho(whose);
+   const said = name ?? str(whose.name);
+   if (!theirs && who && said) {
+      lines.push({
+         key: 'bill_name',
+         topic: 'bill',
+         label: DOUBT_LABEL.bill,
+         text: `It is in the name of ${cut(said, 60)}. They said that is ${who}.`,
+         ask: 'This is normal.',
+         file
+      });
+   } else if (compared && !theirs) {
       const family = lastName(name) && lastName(name) === lastName(input.idName as string) ? ' Same last name as theirs.' : '';
       const note = str(input.billNote);
       lines.push({
          key: 'bill_name',
          topic: 'bill',
          label: DOUBT_LABEL.bill,
-         text: `It is in the name of ${cut(name, 60)}, not theirs.${family}${note ? ` They wrote: ${quoted(note, 120)}.` : relative ? ` ${upper(relative)}.` : ''}`,
-         ask: note ? 'Check that this explains it.' : relative ? 'Ask if that is who it is.' : 'Ask who that is to them.',
+         text: `It is in the name of ${cut(name, 60)}, not theirs.${family}${whose.who === 'me' ? ' They said it is their own name.' : ''}${note ? ` They wrote: ${quoted(note, 120)}.` : relative ? ` ${upper(relative)}.` : ''}`,
+         ask:
+            whose.who === 'me'
+               ? 'Check it against their ID.'
+               : note
+                 ? 'Check that this explains it.'
+                 : relative
+                   ? 'Ask if that is who it is.'
+                   : 'Ask who that is to them.',
          file
       });
    }
@@ -1035,7 +1081,7 @@ const CHECKS: ReadonlyArray<[DoubtTopic, (input: DoubtInput) => Found]> = [
    ['bill', bill]
 ];
 
-const NOTES = new Set(['payslip_total_only', 'bill_name']);
+const NOTES = new Set(['payslip_total_only', 'bill_name', 'bill_name_2']);
 
 /** Everything that doesn't add up for one person, most useful first. A surprise in one check never costs the others. Pure. */
 export function notAddingUp(input: DoubtInput): Doubts {

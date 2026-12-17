@@ -40,6 +40,8 @@ import { keepDocumentScan, realHolderName } from './documentScans.ts';
 import { GSCORE_IMAGE_TYPES, GSCORE_SYSTEM, gscoreEvidenceValue, normalizeGscore } from './gscoreRead.ts';
 import { type ChatPart, deepseekJson, type Extracted, type IncomeProofRead, READER_MODEL, readIncomeDoc } from './incomeDocs.ts';
 import { loadIntakeSettings } from './intakeRead.ts';
+import { whoseName } from './notAddingUp.ts';
+import { nameWords } from './ownName.ts';
 
 export const EVIDENCE_CARD_KINDS: ReadonlySet<string> = new Set(['evidence_card_read']);
 export const EVIDENCE_CARD_BUCKET = 'income-docs';
@@ -208,13 +210,36 @@ export const rentPaperFacts = (
    };
 };
 
+/**
+ * Whose name a bill is in, against the names we know them by (the same rule as "What doesn't add up"):
+ *   own · other = somebody else's · unsure = we hold no name to compare with · none = no name on it we could read.
+ * The loan form asks who it is for all but "own" (20261218020000); another name on a bill is normal. Pure.
+ */
+export type BillNameIs = 'own' | 'other' | 'unsure' | 'none';
+export const billNameIs = (name: string | null, known: { id: string | null; profile: string | null }): BillNameIs => {
+   // One word, or the form's own label ("Residential", "Account name"): not a name to ask about.
+   if (!name || nameWords(name).length < 2) return 'none';
+   // The profile name is typed by them: only without an ID name, and only a full one.
+   const own =
+      known.id && nameWords(known.id).length ? known.id : known.profile && nameWords(known.profile).length > 1 ? known.profile : null;
+   if (!own) return whoseName(name, null, name) === null ? 'none' : 'unsure';
+   const whose = whoseName(name, null, own);
+   return whose === 'theirs' ? 'own' : (whose ?? 'none');
+};
+
 /** The evidence record row for a bill read from the dashboard (written by the server only). Null when not readable. Pure. */
-export const billEvidenceValue = (path: string, f: BillFacts, readOn: string): Record<string, unknown> | null =>
+export const billEvidenceValue = (
+   path: string,
+   f: BillFacts,
+   readOn: string,
+   nameIs: BillNameIs = 'none'
+): Record<string, unknown> | null =>
    f.readable
       ? {
            status: 'read',
            readable: true,
            name: f.name,
+           name_is: nameIs,
            amount_due: f.amount_due,
            due_date: f.due_date,
            biller: f.biller,
@@ -280,6 +305,8 @@ export type EvidenceCardDeps = {
    ) => Promise<boolean>;
    /** The bill on file now (bills:bill); null = none; 'failed' = we could not look. */
    billOnFile: (userId: string) => Promise<Record<string, unknown> | null | 'failed'>;
+   /** The name on their approved ID check and the one on their profile; null when there is none, or it could not be looked up. */
+   ownNames: (userId: string) => Promise<{ id: string | null; profile: string | null }>;
    today: () => string;
 };
 
@@ -342,7 +369,8 @@ export async function readEvidenceCard(deps: EvidenceCardDeps, userId: string, b
          const out = medical ? await deps.readBill(userId, path, file, { medical: true }) : await deps.readBill(userId, path, file);
          if (!out) return await ourFailure(attempt);
          const facts = billFacts(out.read, out.doc, { medical });
-         const value = billEvidenceValue(path, facts, deps.today());
+         const nameIs = facts.readable ? billNameIs(facts.name, await deps.ownNames(userId)) : 'none';
+         const value = billEvidenceValue(path, facts, deps.today(), nameIs);
          let saved = false;
          if (value && medical)
             saved = await deps.save(userId, 'need', 'need:loan_paper', {
@@ -514,6 +542,33 @@ export function evidenceCardDeps(svc: SupabaseClient, apiKey: string | undefined
             .maybeSingle();
          if (error) return 'failed';
          return (data as { value: Record<string, unknown> | null } | null)?.value ?? null;
+      },
+      ownNames: async (userId) => {
+         const one = async (q: PromiseLike<{ data: unknown }>, field: string) => {
+            try {
+               const name = ((await q).data as Record<string, unknown> | null)?.[field];
+               return typeof name === 'string' && name.trim() ? name.trim() : null;
+            } catch {
+               return null;
+            }
+         };
+         const [id, profile] = await Promise.all([
+            // As notAddingUpLoad.ts idNameRows: the approved check only.
+            one(
+               svc
+                  .from('kyc_identities')
+                  .select('full_name')
+                  .eq('user_id', userId)
+                  .eq('session_status', 'Approved')
+                  .not('full_name', 'is', null)
+                  .order('session_created_at', { ascending: false })
+                  .limit(1)
+                  .maybeSingle(),
+               'full_name'
+            ),
+            one(svc.from('users').select('display_name').eq('id', userId).maybeSingle(), 'display_name')
+         ]);
+         return { id, profile };
       },
       today: manilaDay
    };
