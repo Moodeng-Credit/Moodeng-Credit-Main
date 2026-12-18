@@ -197,6 +197,9 @@ const updates = (calls: Call[]) =>
          const { analyzed_at: _a, decided_at: _d, ...rest } = c.payload as Record<string, unknown>;
          return rest;
       });
+/** The paper checks name each loan from the full read, and the loans block without it. The amounts are the same. */
+const sameLoans = (rows: Array<Record<string, unknown>>) =>
+   rows.map((u) => JSON.parse(JSON.stringify(u, (k, v) => (k === 'lines' && Array.isArray(v) ? v.map((l) => ({ ...l, label: 'loan' })) : v))) as Record<string, unknown>);
 const noTimes = (r: Record<string, unknown>) => {
    const { analyzed_at: _a, decided_at: _d, ...rest } = r;
    return rest;
@@ -240,9 +243,9 @@ Deno.test({
          off.opinions.map((o) => afterToday(o.system))
       );
       // Every row update (stored read, metrics, flags, score, verdict, decision) is identical.
-      const onUpdates = updates(on.calls);
-      assertEquals(onUpdates, updates(off.calls));
-      assertEquals(JSON.stringify(onUpdates), JSON.stringify(updates(off.calls)), 'byte for byte, key order too');
+      const onUpdates = sameLoans(updates(on.calls));
+      assertEquals(onUpdates, sameLoans(updates(off.calls)));
+      assertEquals(JSON.stringify(onUpdates), JSON.stringify(sameLoans(updates(off.calls))), 'byte for byte, key order too');
       const done = onUpdates.find((u) => u.status === 'done')!;
       assert(done, 'the check finished');
       assertEquals(typeof done.score, 'number');
@@ -252,7 +255,7 @@ Deno.test({
          'a real decision was taken (and is the same)'
       );
       assert(!('deduction_lines' in ((done.extracted as Extracted).payslip ?? {})), "the stored read keeps today's shape");
-      assertEquals(noTimes(on.result as Record<string, unknown>), noTimes(off.result as Record<string, unknown>));
+      assertEquals(sameLoans([noTimes(on.result as Record<string, unknown>)]), sameLoans([noTimes(off.result as Record<string, unknown>)]));
       // Same queries: the setting rides on the settings query that was already made.
       assertEquals(
          on.calls.map((c) => `${c.table}:${c.op}`),
@@ -288,8 +291,8 @@ Deno.test({
       const failing = await run('on', () => Promise.resolve({ data: null, error: { message: 'boom' } }));
       const throwing = await run('on', () => Promise.reject(new Error('network down')));
       for (const r of [failing, throwing]) {
-         assertEquals(JSON.stringify(updates(r.calls)), JSON.stringify(updates(off.calls)));
-         assertEquals(noTimes(r.result as Record<string, unknown>), noTimes(off.result as Record<string, unknown>));
+         assertEquals(JSON.stringify(sameLoans(updates(r.calls))), JSON.stringify(sameLoans(updates(off.calls))));
+         assertEquals(sameLoans([noTimes(r.result as Record<string, unknown>)]), sameLoans([noTimes(off.result as Record<string, unknown>)]));
          assertEquals(saves(r.rpcs).length, 1);
       }
    }

@@ -29,6 +29,21 @@ export const whosePaperQuestion = (holder: string, country: 'Philippines' | 'Ind
    };
 };
 
+/** A business permit is in the name of the business: nothing on it says it is theirs. Pure. */
+export const whoseBusinessQuestion = (business: string, country: 'Philippines' | 'Indonesia') => {
+   const name = cut(business.trim());
+   return {
+      id: WHOSE_PAPER_ID,
+      team: `The permit is in the name of ${name}. Is the business theirs?`,
+      en: `This permit has the name ${name}. Is it your business, or whose is it?`,
+      local:
+         country === 'Indonesia'
+            ? `Izin ini atas nama ${name}. Ini usaha kamu, atau usaha siapa?`
+            : `${name} ang pangalan sa permit na ito. Sa iyo ba ang negosyo, o kanino ito?`,
+      kind: 'text' as const
+   };
+};
+
 /** What came of it: not asked, asked and still open, or their own words. Pure. */
 export const whosePaperAnswer = (doc: { questions?: unknown; answers?: unknown } | null | undefined): { asked: boolean; said: string | null } => {
    const said = list(doc?.answers).find((a) => a.id === WHOSE_PAPER_ID)?.a;

@@ -274,6 +274,20 @@ function RequestCard({
                   <p className="text-sm text-[#a89bb8]">The papers rule is off: the form asks for no papers.</p>
                ) : null}
 
+               {verdict.checks.length ? (
+                  <div>
+                     <p className="text-xs font-black uppercase tracking-wide text-[#a89bb8]">What our checks found</p>
+                     <ul className="mt-1.5 space-y-1.5">
+                        {verdict.checks.map((c) => (
+                           <li key={`${c.label}|${c.words}`} className="text-sm">
+                              <span className="font-bold text-[#e8e0f2]">{c.label}:</span>{' '}
+                              <span className={c.tone === 'wait' ? 'font-bold text-amber-300' : 'text-[#cfc6dd]'}>{c.words}</span>
+                           </li>
+                        ))}
+                     </ul>
+                  </div>
+               ) : null}
+
                {done ? <p className="text-sm font-bold text-emerald-300">{done}</p> : null}
                {failed ? <p className="text-sm font-bold text-red-300">{failed}</p> : null}
 

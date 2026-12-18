@@ -61,11 +61,36 @@ describe('pipelineRow', () => {
    });
 });
 
+describe('a paper held by a failed check', () => {
+   const ivy = PIPELINE_FIXTURES.find((f) => f.user_id === 'u-ivy')!;
+   it('says which check failed, and the loans on the payslip', () => {
+      const r = pipelineRow(ivy, FIXTURE_NOW);
+      expect([r.stage, r.whose]).toEqual(['our_check', 'us']);
+      expect(r.headline).toContain(
+         'A person must look: the name on it is CARLO M TORRES, not Ivy Santos Mercado; it is old: up to Nov 30, 2025'
+      );
+      expect(r.papers.find((p) => p.tone === 'wait')?.words).toContain('CARLO M TORRES');
+      expect(r.checks.map((c) => c.words)).toEqual([
+         'Loans on this payslip: ₱18,000 taken from the pay, ₱12,500 more due but not taken',
+         'the name on it is CARLO M TORRES, not Ivy Santos Mercado; it is old: up to Nov 30, 2025'
+      ]);
+   });
+   it('nothing is held: the failed check is still shown, the paper stays OK', () => {
+      const r = pipelineRow({ ...ivy, papers: ivy.papers!.map((p) => ({ ...p, state: 'done' })) }, FIXTURE_NOW);
+      expect(r.papers.every((p) => p.words === 'OK')).toBe(true);
+      expect(r.checks).toHaveLength(2);
+   });
+   it('a paper the team already looked at is not listed as failed', () => {
+      const r = pipelineRow({ ...ivy, checks: ivy.checks!.map((c) => ({ ...c, settled: true })) }, FIXTURE_NOW);
+      expect(r.checks.map((c) => c.tone)).toEqual(['info']);
+   });
+});
+
 describe('sortRows + stageCounts', () => {
    it('our move first, then theirs, oldest first; finished last', () => {
       const rows = sortRows(PIPELINE_FIXTURES.map((f) => pipelineRow(f, FIXTURE_NOW)));
-      expect(rows.map((r) => r.userId)).toEqual(['u-bea', 'u-cris', 'u-ana', 'u-eli', 'u-gil', 'u-dan', 'u-fe', 'u-hana']);
+      expect(rows.map((r) => r.userId)).toEqual(['u-ivy', 'u-bea', 'u-cris', 'u-ana', 'u-eli', 'u-gil', 'u-dan', 'u-fe', 'u-hana']);
       const c = stageCounts(rows);
-      expect(c).toMatchObject({ our_check: 1, papers: 2, board: 1, blocked: 1, funded: 1, removed: 1, not_sent: 0, call: 1 });
+      expect(c).toMatchObject({ our_check: 2, papers: 2, board: 1, blocked: 1, funded: 1, removed: 1, not_sent: 0, call: 1 });
    });
 });

@@ -76,6 +76,51 @@ export const PIPELINE_FIXTURES: PipelineFacts[] = [
          items: 2
       }
    },
+   // Sent, parked: the payslip is in another name, a year old, and lists loans.
+   {
+      ...blank,
+      user_id: 'u-ivy',
+      username: 'ivy.mercado',
+      name: 'Ivy Mercado',
+      limit: 40,
+      papers: [H, paper('papers_payslips', 'Payslips for the whole month', 'waiting_team'), G],
+      checks: [
+         {
+            type: 'payslip',
+            sent_at: '2026-12-17T04:33:00Z',
+            doc: 'd-ivy-2',
+            settled: false,
+            checks: {
+               v: 1,
+               hold: [],
+               name: { on: 'IVY S MERCADO', id: 'Ivy Santos Mercado', level: 'same' },
+               loans: { taken: 18000, not_taken: 12500, lines: [] }
+            }
+         },
+         {
+            type: 'payslip',
+            sent_at: '2026-12-16T04:33:00Z',
+            doc: 'd-ivy-1',
+            settled: false,
+            checks: {
+               v: 1,
+               hold: ['name_other', 'old'],
+               name: { on: 'CARLO M TORRES', id: 'Ivy Santos Mercado', level: 'different' },
+               ends: '2025-11-30'
+            }
+         }
+      ],
+      request: {
+         id: 'L-ivy',
+         amount: 40,
+         repay: 44,
+         reason: 'Tuition',
+         due_date: '2027-01-15',
+         created_at: '2026-12-17T03:00:00Z',
+         hold: 'awaiting_proof',
+         hold_since: '2026-12-17T03:00:00Z'
+      }
+   },
    // Sent, parked: we asked on a link, not answered, and our AI has a question about the payslip.
    {
       ...blank,

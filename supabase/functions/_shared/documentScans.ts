@@ -103,9 +103,14 @@ export const keepDocumentScan = (
          // The real name may still be on its way (loadHolderName): waited for here, in the background, never by the read.
          const holderName = await Promise.resolve(s.holderName ?? null).catch(() => null);
          const hashes = s.bytes?.length ? await Promise.all(s.bytes.map(sha256)).catch(() => null) : null;
-         const { error } = await svc.rpc('document_scan_save', scanRow({ ...s, holderName }, hashes));
+         const { data: id, error } = await svc.rpc('document_scan_save', scanRow({ ...s, holderName }, hashes));
          if (error) console.warn('document scan: not saved', error.message);
-         else if (landingAfterScan(s)) await refreshLandingAfterScan(svc, s.userId as string);
+         else {
+            // The checks every paper gets (paperChecks.ts), also a second look at a name that is not theirs.
+            // Loaded when needed: paperChecksRun → incomeDocs → this file.
+            if (typeof id === 'string') await import('./paperChecksRun.ts').then((m) => m.checkSavedScan(svc, id, s, hashes));
+            if (landingAfterScan(s)) await refreshLandingAfterScan(svc, s.userId as string);
+         }
       } catch (err) {
          console.warn('document scan: not saved', err instanceof Error ? err.message : String(err));
       }

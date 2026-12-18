@@ -11,6 +11,7 @@
 // Pure: no I/O, no clock. Odd data gives no line, never an error.
 import { deductionType } from './deductionType.ts';
 import { matchLender } from './intakeInterviewSignals.ts';
+import { nameLevel } from './nameLevel.ts';
 import { nameWords, ownNameOnLine, saysEmployerSent } from './ownName.ts';
 import { monthOfPayslips, payLandedOf } from './payLanded.ts';
 import { saidPay } from './saidPay.ts';
@@ -191,39 +192,23 @@ const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // ── names ──────────────────────────────────────────────────────────────────────────────────────────────────
 const plain = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
-/**
- * Two words in common, or the only word of a one-word name (the paper reader's own rule, proofGaps.ts namesMatch), and a
- * masked word counts when its letters fit: a hidden name is never called somebody else's. True when either is missing.
- */
-export const couldBeTheirs = (paper: string, own: string): boolean => {
-   const p = nameWords(paper);
-   const o = [...new Set(nameWords(own).map((w) => w.letters))];
-   if (!p.length || !o.length) return true;
-   const fit = p.filter((w) => o.some((x) => (w.masked ? x.startsWith(w.letters) : x === w.letters))).length;
-   return fit >= Math.min(2, p.length, o.length);
-};
+/** Spelled as theirs (nameLevel.ts), or nothing to compare. A hidden name ("JU** CR**") counts when its letters fit. */
+export const couldBeTheirs = (paper: string, own: string): boolean =>
+   nameLevel(paper, own) === 'same' || !nameWords(paper).length || !nameWords(own).length;
 const lastName = (name: string) =>
    nameWords(name)
       .filter((w) => !['jr', 'sr', 'ii', 'iii', 'iv'].includes(w.letters))
       .pop()?.letters ?? '';
 
-/** Words a form prints beside the name box: a reader that takes the label for the name says nothing about whose it is. */
-const LABEL_WORDS = new Set(
-   (
-      'name names full first last middle given surname customer client account holder owner member employee payee sender receiver recipient beneficiary ' +
-      'signature the of and nama lengkap pelanggan pengirim penerima pangalan apelyido emri mbiemri klientit'
-   ).split(' ')
-);
 /**
  * Whose name is on a paper, against the name on their ID: theirs, another person's, or null when it cannot be told (no name
  * on one side, one word, a form's own label, a business permit, which carries the business's name). Pure.
  */
 export const whoseName = (holder: string | null, type: string | null, idName: string | null): 'theirs' | 'other' | null => {
    if (!holder || !idName || type === 'business_permit') return null;
-   const words = nameWords(holder);
-   if (words.length && words.every((w) => LABEL_WORDS.has(w.letters))) return null;
-   if (couldBeTheirs(holder, idName)) return 'theirs';
-   return words.length < 2 ? null : 'other';
+   // A name a letter or two away may be our own misreading: nobody is asked about it, a person looks (paperChecks.ts).
+   const level = nameLevel(holder, idName);
+   return level === 'same' ? 'theirs' : level === 'different' ? 'other' : null;
 };
 /**
  * A paper in somebody else's name: the pay on it is not their pay, wherever we add pay up (George, 2026-12-17). One the
@@ -245,8 +230,11 @@ export const otherNameOn = (
    idName: string | null
 ): string | null => {
    const main = obj(d?.extracted);
+   // Read twice, and the two reads do not agree: a person looks at the paper, the borrower is not asked (secondName.ts).
+   const unsure = obj(main.name_read).says === 'unsure';
    for (const account of [{ ...main, doc_type: d?.doc_type ?? main.doc_type }, ...list(main.accounts).map(obj)] as Json[]) {
       const holder = str(account.holder_name);
+      if (unsure && holder === str(main.holder_name)) continue;
       if (whoseName(holder, str(account.doc_type), idName) === 'other') return holder;
    }
    return null;
