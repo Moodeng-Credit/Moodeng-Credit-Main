@@ -233,5 +233,22 @@ export const PIPELINE_FIXTURES: PipelineFacts[] = [
       username: 'hana.go',
       name: 'Hana Go',
       removed: { at: '2026-12-16T09:00:00Z', amount: '30', why: 'Nothing sent in 24 hours', via: 'internal' }
+   },
+   // Rejected, with a form they started.
+   {
+      ...blank,
+      user_id: 'u-jun',
+      username: 'jun.ocampo',
+      name: 'Jun Ocampo',
+      access: 'rejected',
+      draft: {
+         amount: 10,
+         repay: 11,
+         reason: 'Groceries',
+         due_date: null,
+         stopped_at: 'terms',
+         started_at: '2026-12-15T08:52:00Z',
+         updated_at: '2026-12-15T08:52:00Z'
+      }
    }
 ];

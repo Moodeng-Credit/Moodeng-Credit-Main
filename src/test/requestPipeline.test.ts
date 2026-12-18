@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { howLong, pipelineRow, sortRows, stageCounts } from '@/app/admin/requestPipeline';
+import { currentStep, groupRows, howLong, pipelineRow, rowWords, sortRows, stageCounts } from '@/app/admin/requestPipeline';
 import { FIXTURE_NOW, PIPELINE_FIXTURES } from '@/app/admin/requestPipelineFixtures';
 
 const row = (id: string) => {
@@ -89,8 +89,54 @@ describe('a paper held by a failed check', () => {
 describe('sortRows + stageCounts', () => {
    it('our move first, then theirs, oldest first; finished last', () => {
       const rows = sortRows(PIPELINE_FIXTURES.map((f) => pipelineRow(f, FIXTURE_NOW)));
-      expect(rows.map((r) => r.userId)).toEqual(['u-ivy', 'u-bea', 'u-cris', 'u-ana', 'u-eli', 'u-gil', 'u-dan', 'u-fe', 'u-hana']);
+      expect(rows.map((r) => r.userId)).toEqual([
+         'u-ivy',
+         'u-bea',
+         'u-cris',
+         'u-ana',
+         'u-eli',
+         'u-gil',
+         'u-dan',
+         'u-jun',
+         'u-fe',
+         'u-hana'
+      ]);
       const c = stageCounts(rows);
-      expect(c).toMatchObject({ our_check: 2, papers: 2, board: 1, blocked: 1, funded: 1, removed: 1, not_sent: 0, call: 1 });
+      expect(c).toMatchObject({ our_check: 2, papers: 2, board: 1, blocked: 2, funded: 1, removed: 1, not_sent: 0, call: 1 });
+   });
+});
+
+describe('groupRows + currentStep', () => {
+   const rows = PIPELINE_FIXTURES.map((f) => pipelineRow(f, FIXTURE_NOW));
+   it('ours first, then theirs, then the board; closed and finished ones folded at the end', () => {
+      expect(groupRows(rows).map((g) => [g.key, g.folded, g.rows.map((r) => r.userId)])).toEqual([
+         ['us', false, ['u-ivy', 'u-bea']],
+         ['borrower', false, ['u-cris', 'u-ana', 'u-eli']],
+         ['board', false, ['u-dan']],
+         ['blocked', true, ['u-gil', 'u-jun']],
+         ['funded', true, ['u-fe']],
+         ['removed', true, ['u-hana']]
+      ]);
+   });
+   it('everyone is in exactly one list, and empty lists are left out', () => {
+      expect(groupRows(rows).flatMap((g) => g.rows)).toHaveLength(rows.length);
+      expect(groupRows([])).toEqual([]);
+   });
+   it('not approved yet is ours to decide, so it is never folded away', () => {
+      const draft = PIPELINE_FIXTURES.find((f) => f.user_id === 'u-ana')!;
+      expect(groupRows([pipelineRow({ ...draft, access: 'pending' }, FIXTURE_NOW)])[0]).toMatchObject({ key: 'us', folded: false });
+   });
+   it('the step a row stands on: the stuck one, an exit first, none when funded', () => {
+      expect(currentStep(row('u-ana'))?.words).toBe('Missing: Electric bill');
+      expect(currentStep(row('u-hana'))?.state).toBe('bad');
+      expect(currentStep(row('u-fe'))).toBeNull();
+   });
+   it('the line a row says: the stuck step, or the sentence when the step alone says too little', () => {
+      expect(rowWords(row('u-ana'))).toBe('Missing: Electric bill');
+      expect(rowWords(row('u-jun'))).toBe('Account rejected: they can’t borrow.');
+      expect(rowWords(row('u-hana'))).toContain('Nothing sent in 24 hours');
+      const ana = PIPELINE_FIXTURES.find((f) => f.user_id === 'u-ana')!;
+      const allIn = { ...ana, papers: ana.papers!.map((p) => ({ ...p, state: 'done' })) };
+      expect(rowWords(pipelineRow(allIn, FIXTURE_NOW))).toBe('Everything is in, but they didn’t tap Send.');
    });
 });
