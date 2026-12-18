@@ -82,9 +82,41 @@ describe('RequestPipelineSection', () => {
       listRequestPipeline.mockRejectedValue(new Error('no network'));
       await show();
       expect(host.querySelector('[role=alert]')?.textContent).toContain('Couldn’t load the requests.');
-      expect(host.textContent).not.toContain('No loan requests right now');
+      expect(host.textContent).not.toContain('No open requests');
       expect(host.textContent).not.toContain('Nothing needs you');
       // A dash, not 0: we don't know.
-      expect(button('Our check').textContent).toBe('–Our check');
+      expect(button('Needs you').textContent).toBe('Needs you–');
+   });
+
+   it('one tap fills the reason for an approve', async () => {
+      await show({ facts: PIPELINE_FIXTURES });
+      await tap('Bea Cruz');
+      await tap('Approve: put it on the board');
+      expect(button('Approve: put it on the board').disabled).toBe(true);
+      await tap('Papers checked by hand');
+      expect(host.querySelector('input')?.value).toBe('Papers checked by hand');
+      expect(button('Approve: put it on the board').disabled).toBe(false);
+   });
+
+   it('Remove asks the page for that request, and says so when the page has not loaded it', async () => {
+      const onRemoveRequest = vi.fn(() => false);
+      await show({ facts: PIPELINE_FIXTURES, onRemoveRequest });
+      await tap('Ivy Mercado');
+      await tap('Remove request');
+      expect(onRemoveRequest).toHaveBeenCalledWith('L-ivy');
+      expect(host.querySelector('[role=alert]')?.textContent).toContain('still loading');
+   });
+
+   it('a funded loan has no Remove button, and its scorecard opens on the whole page and back', async () => {
+      await show({ facts: PIPELINE_FIXTURES, onRemoveRequest: () => true, renderRequest: (id: string) => `all about ${id}` });
+      await tap('Closed');
+      await tap('Fe Tan');
+      expect(host.querySelector('aside')?.textContent).not.toContain('Remove request');
+      await tap('Open');
+      await tap('Ivy Mercado');
+      await tap('Scorecard, files and review note');
+      expect(host.textContent).toContain('all about L-ivy');
+      await tap('Back to requests');
+      expect(button('Ivy Mercado').getAttribute('aria-expanded')).toBe('true');
    });
 });

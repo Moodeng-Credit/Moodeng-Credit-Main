@@ -9,6 +9,10 @@ html.admin-figma main.min-h-screen {
    background: linear-gradient(180deg, #ece6ff 0, #f6f3fc 320px) #f6f3fc;
    color: #1c1530;
 }
+/* Work pages (AdminShell plain): plain white, no tint and no floating cards. */
+html.admin-figma main.min-h-screen.admin-plain {
+   background: #ffffff;
+}
 html.admin-figma .text-white {
    color: #1c1530;
 }
