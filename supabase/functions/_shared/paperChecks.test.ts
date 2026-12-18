@@ -84,3 +84,14 @@ Deno.test('a name put right passes; two reads that disagree wait for a person an
    assertEquals(holdWords(run('payslip', unsure)!), ['the name is hard to read: CARLO TORRES or LORNA CRUZ']);
    assertEquals(holdWords(run('payslip', { holder_name: 'Carlo Torres', period_end: '2025-11-30' })!), ['the name on it is Carlo Torres, not Lina Santos Villar', 'it is old: up to Nov 30, 2025']);
 });
+
+Deno.test('an app screen with no year printed: a wrongly guessed year is not an old paper', () => {
+   const screen = (source_text: string, date = '2025-12-10') => ({ holder_name: null, period_end: date, transactions: [{ date, source_text }] });
+   assertEquals(holds('remittance', screen('Lina Villar Sent 1,500')), []);
+   assertEquals(holds('remittance', screen('10 Dec 2025 Lina Villar Sent 1,500')), ['old']);
+   // One year later is still old, or not here yet.
+   assertEquals(holds('remittance', screen('Lina Villar Sent 1,500', '2025-08-10')), ['old']);
+   assertEquals(holds('remittance', screen('Lina Villar Sent 1,500', '2026-09-01')), ['old']);
+   // A payslip prints its year.
+   assertEquals(holds('payslip', { ...screen('Basic pay 1,500'), holder_name: 'Lina Villar' }), ['old']);
+});
