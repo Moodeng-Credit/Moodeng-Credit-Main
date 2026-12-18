@@ -16,6 +16,7 @@ import {
    asksWhoseName,
    BILL_MINE,
    BILL_OTHER,
+   changedItems,
    linkChange,
    missingItems,
    nameOnBill,
@@ -28,7 +29,8 @@ import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/co
 // moodeng.app/proof/<token> — the link the team sends a new applicant after their call, to back up
 // what they said (proof they work at their company, their work visa, a couple of written answers).
 // No sign-in: the token is the key. One card per thing asked; a proof takes photos/PDFs, or "I don't
-// have this" + why; a question takes a written answer. Send stays off until every card is done.
+// have this" + why; a question takes a written answer. Send stays off until every card is done. When the
+// team asks again, what they sent before doesn't count: one new file or answer is needed before Send.
 // Files go to the private proof-requests bucket under {token}/...; submit_proof_request() saves it and
 // pings the team. No automatic checks — the team reads it in Admin → People → Proof requests.
 // A link made by the papers rule (a loan request waits for papers, migration 20261215220000) says "One more thing",
@@ -388,7 +390,17 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
       return counts;
    }, [picked, request]);
    const missing = missingItems(items, answers, fileCounts);
-   const doneCount = items.length - missing.length;
+   // Asked again: the old files are still here, so "nothing missing" says nothing. Something new has to come with it.
+   const askedAgain = Boolean(request?.ask_again);
+   const changedIds = useMemo(() => {
+      const newFiles: Record<string, number> = {};
+      for (const p of picked) if (!p.error) newFiles[p.item] = (newFiles[p.item] ?? 0) + 1;
+      return changedItems(items, request?.answers, answers, newFiles);
+   }, [answers, items, picked, request]);
+   const needsNew = askedAgain && !changedIds.length;
+   const leftCount = missing.length + (needsNew ? 1 : 0);
+   const totalCount = items.length + (askedAgain ? 1 : 0);
+   const doneCount = totalCount - leftCount;
 
    const setAnswer = (id: string, patch: Partial<ProofAnswers[string]>) => {
       setAnswers((prev) => {
@@ -452,6 +464,11 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
       if (missing.length) {
          setShowMissing(true);
          document.getElementById(`item-${missing[0].id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+         return;
+      }
+      if (needsNew) {
+         setShowMissing(true);
+         document.getElementById('ask-again')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
          return;
       }
       setStage('sending');
@@ -581,8 +598,16 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                         </ul>
                      ) : null}
                      {request.ask_again ? (
-                        <div className="whitespace-pre-line rounded-[16px] bg-[#fff6e5] px-4 py-3 text-[15px] leading-[21px] text-[#6a4a12] dark:bg-[#33270f] dark:text-[#f3d9a4]">
-                           <b>We still need:</b> {request.ask_again}
+                        <div
+                           className={`rounded-[16px] border-2 bg-[#fff6e5] px-4 py-3 text-[15px] leading-[21px] text-[#6a4a12] dark:bg-[#33270f] dark:text-[#f3d9a4] ${showMissing && needsNew ? 'border-[#f2b8b5]' : 'border-transparent'}`}
+                           id="ask-again"
+                        >
+                           <p className="whitespace-pre-line">
+                              <b>We still need:</b> {request.ask_again}
+                           </p>
+                           {needsNew ? (
+                              <p className="mt-1.5 text-[14px] leading-[19px]">Add it below. We already have the files you sent before.</p>
+                           ) : null}
                         </div>
                      ) : request.message ? (
                         <div className="rounded-[16px] bg-[#f8f1ff] px-4 py-3 text-[15px] leading-[21px] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]">
@@ -592,14 +617,14 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                      <div>
                         <div className="mb-1.5 flex justify-between text-[13px] font-bold text-[#7b6b8c] dark:text-[#b9abcc]">
                            <span>
-                              {doneCount} of {items.length} done
+                              {doneCount} of {totalCount} done
                            </span>
-                           {missing.length ? <span>{missing.length} left</span> : <span className="text-[#2f8a3c]">Ready to send ✓</span>}
+                           {leftCount ? <span>{leftCount} left</span> : <span className="text-[#2f8a3c]">Ready to send ✓</span>}
                         </div>
                         <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#ece6f6] dark:bg-[#2a2235]">
                            <div
                               className="h-full rounded-full bg-[#6b55f7] transition-[width] duration-300"
-                              style={{ width: `${(doneCount / Math.max(1, items.length)) * 100}%` }}
+                              style={{ width: `${(doneCount / Math.max(1, totalCount)) * 100}%` }}
                            />
                         </div>
                      </div>
@@ -607,8 +632,10 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
 
                   {items.map((item, index) => {
                      const a = answers[item.id] ?? {};
-                     const isDone = !missing.some((m) => m.id === item.id);
-                     const flagged = showMissing && !isDone;
+                     const isMissing = missing.some((m) => m.id === item.id);
+                     const flagged = showMissing && isMissing;
+                     // Asked again: a green tick only for what is new, or the old files look like the answer.
+                     const isDone = !isMissing && (!askedAgain || changedIds.includes(item.id));
                      const mine = picked.filter((p) => p.item === item.id);
                      const earlier = request.file_counts?.[item.id] ?? 0;
                      return (
@@ -664,8 +691,11 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                            ) : (
                               <div className="flex flex-col gap-3">
                                  {earlier ? (
-                                    <p className="text-[14px] font-semibold text-[#2f8a3c]">
-                                       ✓ {earlier} {earlier === 1 ? 'file' : 'files'} sent before
+                                    <p
+                                       className={`text-[14px] font-semibold ${askedAgain ? 'text-[#7b6b8c] dark:text-[#b9abcc]' : 'text-[#2f8a3c]'}`}
+                                    >
+                                       {askedAgain ? '' : '✓ '}
+                                       {earlier} {earlier === 1 ? 'file' : 'files'} sent before
                                     </p>
                                  ) : null}
                                  {mine.length ? (
@@ -716,7 +746,11 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                           ) : (
                                              <ImagePlus aria-hidden="true" className="size-5" strokeWidth={2.2} />
                                           )}
-                                          {mine.length || earlier ? 'Add more' : 'Add photo or PDF'}
+                                          {mine.length || (earlier && !askedAgain)
+                                             ? 'Add more'
+                                             : earlier
+                                               ? 'Add a new photo or PDF'
+                                               : 'Add photo or PDF'}
                                        </button>
                                        <input
                                           accept={ACCEPT}
@@ -762,7 +796,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                        value={a.text ?? ''}
                                     />
                                  )}
-                                 {mine.length || earlier ? null : (
+                                 {mine.length || (earlier && !askedAgain) ? null : (
                                     <button
                                        className="self-start text-[14px] font-semibold text-[#7b6b8c] underline dark:text-[#b9abcc]"
                                        onClick={() =>
@@ -800,6 +834,11 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                         Sent privately. Only the Moodeng team sees it, never lenders.
                      </p>
                      {error ? <p className="text-[14px] font-semibold text-[#c0392b]">{error}</p> : null}
+                     {showMissing && needsNew && !missing.length ? (
+                        <p className="text-[14px] font-semibold text-[#c0392b]" role="alert">
+                           Please add the new photo or PDF first. If you can’t, tap “I don’t have this” and tell us why.
+                        </p>
+                     ) : null}
                      {changed ? (
                         <div
                            className="rounded-[16px] bg-[#fff6e5] px-4 py-3 text-[15px] leading-[21px] text-[#6a4a12] dark:bg-[#33270f] dark:text-[#f3d9a4]"
@@ -810,7 +849,7 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                         </div>
                      ) : null}
                      <PrimaryButton onClick={() => void send()}>
-                        {missing.length ? `Send (${missing.length} left)` : papers ? 'Send now' : 'Send to the team'}
+                        {leftCount ? `Send (${leftCount} left)` : papers ? 'Send now' : 'Send to the team'}
                      </PrimaryButton>
                   </div>
                </>

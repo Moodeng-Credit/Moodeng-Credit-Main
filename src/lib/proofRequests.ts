@@ -1,7 +1,6 @@
 // Proof requests: after a call, the team asks a new applicant to back up what they said (proof they
 // work at their company, their work visa abroad, a couple of written answers) with one link,
 // moodeng.app/proof/<token>. See the proof_requests migration. Shared by the page and the admin.
-
 import { paperText } from '@/lib/papersStep';
 
 export type ProofItemKind = 'proof' | 'question';
@@ -59,7 +58,8 @@ export const customItemId = (kind: ProofItemKind) => `${kind === 'proof' ? 'p' :
 
 /** A bill or proof of address: we ask whose name is on it. Pure. */
 export const asksWhoseName = (item: ProofItem) =>
-   item.kind === 'proof' && (['address', 'cf_bills', 'papers_bill'].includes(item.id) || /\bbill(s|ing)?\b|proof of address/i.test(item.label));
+   item.kind === 'proof' &&
+   (['address', 'cf_bills', 'papers_bill'].includes(item.id) || /\bbill(s|ing)?\b|proof of address/i.test(item.label));
 /** Saved as the note under the bill; the team's check reads these words (edge proofChecks.ts billNotes). */
 export const BILL_MINE = 'My name is on it';
 export const BILL_OTHER = 'Name on it: ';
@@ -82,6 +82,20 @@ export const missingItems = (items: ProofItem[], answers: ProofAnswers, fileCoun
       const { whose, who } = nameOnBill(a.text);
       return whose === null || (whose === 'other' && !who.trim());
    });
+
+/**
+ * After "Ask again": the things they changed since their last send, a new file or a new answer. Empty = the same send
+ * once more, with only the files we already have. Pure.
+ */
+export const changedItems = (
+   items: ProofItem[],
+   sent: ProofAnswers | null | undefined,
+   answers: ProofAnswers,
+   newFiles: Record<string, number>
+): string[] => {
+   const said = (a: ProofAnswer | undefined) => `${a?.missing ? 'missing' : ''}|${a?.text?.trim() ?? ''}`;
+   return items.filter((i) => newFiles[i.id] > 0 || said(answers[i.id]) !== said(sent?.[i.id])).map((i) => i.id);
+};
 
 /** The same thing is asked: a row that now asks for another paper (a bill, then a prescription) is not the same. */
 const sameAsk = (a: ProofItem, b: ProofItem) => a.id === b.id && a.kind === b.kind && a.label === b.label;
