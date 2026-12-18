@@ -4,6 +4,7 @@ import { checkCronAuth } from '../_shared/cronAuth.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { postStatementCard } from '../_shared/statementCard.ts';
 import { statementBench } from '../_shared/statementRead.ts';
+import { checkPapersOnFile } from '../_shared/paperChecksRun.ts';
 import { ackUnaskedProof, analyseIncomeDocument, askWhosePaper, backfillBorrowerQuestions, notifyIncomeDecision, payslipMonthDry, recheckIncomeNamesAfterId, reviewWithAnswers } from '../_shared/incomeDocs.ts';
 import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
 import { tryChatPassword } from '../_shared/lockedPdfChat.ts';
@@ -347,6 +348,7 @@ serve(async (req) => {
       income_answers?: string;
       income_questions?: string;
       income_whose_paper?: string;
+      paper_checks?: { user?: unknown; ids?: unknown; before?: unknown; limit?: unknown; days?: unknown };
       income_card?: { chat?: string; message?: number };
       proof_request?: string;
       proof_request_send?: string;
@@ -652,6 +654,22 @@ serve(async (req) => {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await askWhosePaper(svc, body.income_whose_paper, body.dry !== false));
    }
+   // The paper checks (_shared/paperChecks.ts) for papers already on file: {"paper_checks": {"user": id}, "dry": false} saves
+   // them (dry by default; a second look at a name is paid for either way). Nobody is messaged.
+   if (body.paper_checks && typeof body.paper_checks === 'object') {
+      const o = body.paper_checks;
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(
+         await checkPapersOnFile(svc, {
+            userId: typeof o.user === 'string' && UUID_RE.test(o.user) ? o.user : null,
+            ids: Array.isArray(o.ids) ? o.ids.filter((x): x is string => typeof x === 'string' && UUID_RE.test(x)) : null,
+            before: typeof o.before === 'string' ? o.before : null,
+            ...(typeof o.limit === 'number' ? { limit: o.limit } : {}),
+            ...(typeof o.days === 'number' ? { days: o.days } : {}),
+            dry: body.dry !== false
+         })
+      );
+   }
    // Pre-screening payslips added up to a month (_shared/prescreenPayslip.ts). DRY unless "dry": false. "photos" =
    // follow-up photos to add; "keep" = an older row's doubled half stays as it is until the other half comes.
    if (typeof body.prescreen_payslip === 'string') {
@@ -752,6 +770,9 @@ serve(async (req) => {
          const uid = (f as { user_id?: string | null }).user_id;
          const name = (f as { full_name?: string | null }).full_name;
          if (!uid || !name?.trim() || body.dry) continue;
+         // The checks on every paper they already sent: until now there was no ID name to compare with. First, so a name we
+         // misread is put right before anyone is told about it.
+         await checkPapersOnFile(supabase, { userId: uid, dry: false, ms: 35_000 }).catch((err) => console.error('paper checks after the ID failed', err instanceof Error ? err.message : err));
          await recheckIncomeNamesAfterId(supabase, uid, name).catch((err) => console.error('income name recheck failed', err instanceof Error ? err.message : err));
       }
    }

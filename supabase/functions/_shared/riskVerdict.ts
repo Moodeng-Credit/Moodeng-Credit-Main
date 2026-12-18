@@ -85,6 +85,7 @@ const FAKE_DOC_FLAGS = new Set([
 const STORY_DOC_FLAGS = new Set([
    'name_mismatch',
    'name_mismatch_after_id',
+   'name_unsure',
    'story_mismatch',
    'salary_not_landed',
    'payslip_sent_before_period_end',

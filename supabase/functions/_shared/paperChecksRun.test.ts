@@ -1,0 +1,77 @@
+import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+
+import { keepDocumentScan } from './documentScans.ts';
+import type { Extracted } from './incomeDocs.ts';
+import { withNameSettled } from './paperChecksRun.ts';
+
+// Everyone here is made up.
+// deno-lint-ignore no-explicit-any
+type Any = any;
+const U = '00000000-0000-4000-8000-000000000001';
+const SCAN = '00000000-0000-4000-8000-00000000000a';
+const slip = (holder_name: string): Extracted =>
+   ({ readable: true, doc_type: 'payslip', holder_name, period_end: new Date(Date.now() - 5 * 86_400_000).toISOString().slice(0, 10), transactions: [], payslip: { net_pay: 12000 } }) as unknown as Extracted;
+
+/** A database where `others` = another account sent the same file. Every filter is recorded. */
+const fake = (others: boolean) => {
+   const rpcs: Any[] = [];
+   const filters: string[] = [];
+   const svc = {
+      from: (table: string) => {
+         const res = { data: table === 'kyc_identities' ? { full_name: 'Lina Santos Villar' } : others && table === 'document_scans' ? [{ user_id: 'x' }] : [], error: null };
+         const c: Any = { then: (ok: Any, no: Any) => Promise.resolve(res).then(ok, no), maybeSingle: () => Promise.resolve(res) };
+         for (const m of ['select', 'eq', 'not', 'order', 'limit', 'neq', 'overlaps']) c[m] = (...a: Any[]) => (filters.push(`${table}.${m}:${a[0]}`), c);
+         return c;
+      },
+      rpc: (fn: string, args: Any) => (rpcs.push({ fn, args }), Promise.resolve({ data: fn === 'document_scan_save' ? SCAN : null, error: null }))
+   };
+   return { svc: svc as Any, rpcs, filters };
+};
+const keep = async (svc: Any, doc: Extracted, ocr: string | null) => {
+   const real = globalThis.fetch;
+   const was = Deno.env.get('DEEPSEEK_API_KEY');
+   Deno.env.set('DEEPSEEK_API_KEY', 'test');
+   const sent: string[] = [];
+   globalThis.fetch = ((url: string | URL | Request) => {
+      sent.push(String(url));
+      return Promise.resolve(ocr == null ? new Response('{}', { status: 500 }) : new Response(JSON.stringify({ object: 'ocr', text: ocr, lines: ocr.split('\n').map((text) => ({ text })), pages: [{ text: ocr }] })));
+   }) as typeof fetch;
+   try {
+      await keepDocumentScan(svc, { userId: U, origin: 'proof_request', slot: 's', paths: ['a/1.png'], doc, bytes: [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2])], holderName: null } as Any);
+   } finally {
+      globalThis.fetch = real;
+      was == null ? Deno.env.delete('DEEPSEEK_API_KEY') : Deno.env.set('DEEPSEEK_API_KEY', was);
+   }
+   return sent;
+};
+const opts = { sanitizeOps: false, sanitizeResources: false };
+
+Deno.test({ name: 'a copy of a paper gets its checks: their own name, nothing read twice', ...opts, fn: async () => {
+   const f = fake(false);
+   const sent = await keep(f.svc, slip('LINA S VILLAR'), null);
+   const saved = f.rpcs.find((r) => r.fn === 'document_scan_checked');
+   assertEquals([saved.args.p_id, saved.args.p_checks.hold, saved.args.p_holder, saved.args.p_read], [SCAN, [], null, null]);
+   assertEquals(sent.filter((u) => /ocr/.test(u)).length, 0);
+   assertEquals(f.filters.includes('document_scans.neq:user_id') && f.filters.includes('income_documents.overlaps:file_hashes'), true);
+} });
+
+Deno.test({ name: 'the same file from another account, and a name the second reader cannot settle: both wait for a person', ...opts, fn: async () => {
+   const f = fake(true);
+   await keep(f.svc, slip('LIMA S VELLAR'), null);
+   const { p_checks, p_read, p_holder } = f.rpcs.find((r) => r.fn === 'document_scan_checked').args;
+   assertEquals([p_checks.hold, p_read.says, p_holder], [['name_unsure', 'reused'], 'unsure', null]);
+} });
+
+Deno.test('an older proof of income: the name put right takes the wrong warning and the question with it', () => {
+   const row = {
+      id: 'd', user_id: U, doc_type: 'payslip', created_at: '', extracted: null, metrics: null, files: null, memo: 'x', answers: [],
+      flags: [{ code: 'name_mismatch', severity: 'red', detail: 'x' }, { code: 'one_big_deposit', severity: 'orange', detail: 'y' }],
+      checks: [{ key: 'identity', label: 'Name matches ID', status: 'fail', notes: ['x'] }],
+      questions: [{ id: 'n1' }, { id: 'p1' }]
+   } as Any;
+   const right = { ...slip('LINA S VILLAR'), name_read: { first: 'LIMA S VELLAR', second: 'LINA S VILLAR', says: 'theirs' as const } };
+   const next = withNameSettled(row, right, 'Lina Santos Villar') as Any;
+   assertEquals([next.flags.map((f: Any) => f.code), next.checks[0].status, next.questions, next.risk], [['one_big_deposit', 'name_read_again'], 'pass', [{ id: 'p1' }], 'orange']);
+   const other = { ...slip('CARLO TORRES'), name_read: { first: 'CARLO TORRES', second: 'CARLO TORRES', says: 'other' as const } };
+   assertEquals(Object.keys(withNameSettled(row, other, 'Lina Santos Villar')), ['extracted']);
+});

@@ -1,0 +1,168 @@
+// The same checks for every paper, however it was sent: loan form, proof link, sign-up, Messenger (George, 2026-12-18).
+//
+//   name    a payslip must show a name. Any name on a paper must be theirs (nameLevel.ts). A name that does not match is
+//           read a second time first (secondName.ts). Bills and medical papers may be in another name: the app asks whose.
+//   recent  how old the paper is.
+//   real    not made with AI, not saved by a photo editor, not a file another account sent.
+//   loans   every loan a payslip lists, also the ones it could not take from the pay. Shown to the team, never a hold.
+//
+// `hold` = the checks that failed. It never turns anyone down: with telegram_bot_settings.paper_checks on, the paper waits
+// for a person, whose approval settles it (app_private.paper_held). Pure: the admin page reads this file too.
+import { deductionType } from './deductionType.ts';
+import { isName, type NameLevel, nameLevel } from './nameLevel.ts';
+
+export const PAPER_CHECKS_SWITCH = 'paper_checks';
+export type HoldCode = 'no_name' | 'name_other' | 'name_unsure' | 'business_name' | 'old' | 'edited' | 'reused';
+/** The second read of the name. `second` = the name it saw; unsure = it did not settle it. */
+export type NameRead = { first: string; second: string | null; says: 'theirs' | 'other' | 'unsure' };
+export type LoanLine = { label: string; amount: number; taken: boolean };
+export type PaperChecks = {
+   v: 1;
+   hold: HoldCode[];
+   name: { on: string | null; id: string | null; level: NameLevel | null; read?: NameRead };
+   /** Only with 'old': the last day it covers. */
+   ends?: string;
+   /** Only with 'edited': what the file itself says. */
+   made_with?: string;
+   /** Payslips that list loans: pesos taken from this pay, and due but not taken. */
+   loans?: { taken: number; not_taken: number; lines: LoanLine[] };
+};
+
+type Json = Record<string, unknown>;
+const obj = (v: unknown): Json => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Json) : {});
+const list = (v: unknown): Json[] => (Array.isArray(v) ? v.map(obj) : []);
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+const DAY = 86_400_000;
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/** The days a paper stays good after the last day on it. Histories have their own rule (a month, up to about now). */
+export const GOOD_DAYS: Readonly<Record<string, number>> = {
+   payslip: 75,
+   gig_earnings: 75,
+   seller_payout: 75,
+   freelance_earnings: 75,
+   remittance: 75,
+   other: 75, // a bill, by its due date
+   sss_contributions: 150 // an employer posts a month weeks later
+};
+const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v));
+/** The last day on the paper, or null when none is printed. Pure. */
+export const lastDay = (extracted: unknown): string | null => {
+   const x = obj(extracted);
+   const due = list(x.fields).filter((f) => f.key === 'due_date').map((f) => f.value);
+   return [x.period_end, ...list(x.slips).map((s) => s.period_end), ...due].filter(isDay).sort().pop() ?? null;
+};
+
+/** A bank or lender on a payslip is a loan being paid ("SUNNY SAVINGS BANK", "SUNNYBANK"), also without the word loan. A cooperative
+ * takes shares too, so it counts only when the line says loan. */
+const LENDER = /bank\b|\b(?:lending|lenders?|financ(?:e|ing|ial)|credit)\b/i;
+export const isLoanLine = (label: string): boolean => {
+   const kind = deductionType(label);
+   return kind === 'loans' || ((kind === 'unexplained' || kind === 'company') && LENDER.test(label) && !/\binsurance\b|\bshare\b|\bdues\b/i.test(label));
+};
+/** Every loan on a payslip: taken from the pay, and listed as not taken. Pure. */
+export const loansOn = (extracted: unknown): PaperChecks['loans'] | null => {
+   const p = obj(obj(extracted).payslip);
+   const of = (v: unknown, taken: boolean): LoanLine[] =>
+      list(v).flatMap((l) => {
+         const label = str(l.label);
+         return label && typeof l.amount === 'number' && l.amount > 0 && (!taken || isLoanLine(label)) ? [{ label, amount: l.amount, taken }] : [];
+      });
+   const lines = [...of(list(p.deduction_lines).length ? p.deduction_lines : p.deduction_sections, true), ...of(p.undeducted, false)];
+   const sum = (taken: boolean) => round2(lines.reduce((n, l) => n + (l.taken === taken ? l.amount : 0), 0));
+   return lines.length ? { taken: sum(true), not_taken: sum(false), lines } : null;
+};
+
+const RANK: Record<NameLevel, number> = { same: 0, close: 1, different: 2 };
+type Named = { on: string | null; level: NameLevel | null };
+/** The name on a paper against their ID. A remittance: they may be the sender or the receiver. Two accounts: the worse. Pure. */
+export const paperName = (docType: string | null, extracted: unknown, idName: string | null): Named => {
+   const x = obj(extracted);
+   const named = (on: string | null): Named => ({ on: isName(on) ? on : null, level: nameLevel(on, idName) });
+   const pick = (all: Named[], worst: boolean) =>
+      all.filter((n) => n.level).sort((a, b) => (RANK[a.level!] - RANK[b.level!]) * (worst ? -1 : 1))[0] ?? all.find((n) => n.on) ?? { on: null, level: null };
+   if (docType === 'remittance') {
+      const sides = list(x.fields).filter((f) => /sender|receiver|recipient|beneficiary|remitter/i.test(`${f.key} ${f.label}`));
+      return pick([x.holder_name, ...sides.map((f) => f.value)].map((v) => named(str(v))), false);
+   }
+   return pick([x.holder_name, ...list(x.accounts).map((a) => a.holder_name)].map((v) => named(str(v))), true);
+};
+
+const NAME_NEEDED = new Set(['payslip', 'coe', 'salary_notice', 'contract']);
+export type ChecksInput = {
+   docType: string | null;
+   extracted: unknown;
+   /** The name on their ID check; null = not checked yet, so no name is compared. */
+   idName: string | null;
+   sentAt: number;
+   /** Not given = what the reader kept on the paper itself (secondName.ts withSecondName). */
+   read?: NameRead | null;
+   madeWith?: string | null;
+   reused?: boolean;
+};
+export const paperChecks = (i: ChecksInput): PaperChecks | null => {
+   const x = obj(i.extracted);
+   if (x.readable === false) return null;
+   const type = i.docType ?? str(x.doc_type);
+   const kept = obj(x.name_read);
+   const read = i.read ?? (str(kept.first) && str(kept.says) ? (kept as NameRead) : null);
+   // A bill, a prescription: another name on it is normal, and the app asks whose it is.
+   const name = type === 'other' ? { on: null, level: null } : paperName(type, x, i.idName);
+   const hold: HoldCode[] = [];
+   if (type === 'business_permit') {
+      if (name.level === 'different' || name.level === 'close') hold.push('business_name');
+   } else if (!name.on) {
+      if (NAME_NEEDED.has(type ?? '')) hold.push('no_name');
+   } else if (name.level === 'different' && read?.says !== 'unsure') hold.push('name_other');
+   else if (name.level === 'different' || name.level === 'close') hold.push('name_unsure');
+   // One word that is not one of theirs.
+   else if (!name.level && i.idName && NAME_NEEDED.has(type ?? '')) hold.push('name_unsure');
+   const ends = lastDay(x);
+   const good = GOOD_DAYS[type ?? ''];
+   const old = ends != null && good != null && i.sentAt - Date.parse(ends) > good * DAY;
+   if (old) hold.push('old');
+   if (i.madeWith) hold.push('edited');
+   if (i.reused) hold.push('reused');
+   const loans = type === 'payslip' ? loansOn(x) : null;
+   return {
+      v: 1,
+      hold,
+      name: { ...name, id: i.idName, ...(read ? { read } : {}) },
+      ...(old ? { ends: ends as string } : {}),
+      ...(i.madeWith ? { made_with: i.madeWith } : {}),
+      ...(loans ? { loans } : {})
+   };
+};
+
+const cut = (s: string) => (s.length > 60 ? `${s.slice(0, 59).trimEnd()}…` : s);
+const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
+/** "2025-11-30" → "Nov 30, 2025". */
+const dayWords = (d: string) => (isDay(d) ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }) : d);
+/** The failed checks, in the team's words. Pure. */
+export const holdWords = (c: PaperChecks): string[] =>
+   c.hold.map((code) => {
+      const on = cut(c.name.on ?? '');
+      switch (code) {
+         case 'no_name':
+            return 'no name on it';
+         case 'name_other':
+            return `the name on it is ${on}, not ${cut(c.name.id ?? 'theirs')}`;
+         case 'name_unsure':
+            return c.name.read?.second && c.name.read.second !== on
+               ? `the name is hard to read: ${on} or ${cut(c.name.read.second)}`
+               : `the name on it is spelled ${on}, their ID says ${cut(c.name.id ?? '')}`;
+         case 'business_name':
+            return `it is in the name of a business: ${on}`;
+         case 'old':
+            return `it is old: up to ${dayWords(c.ends ?? '')}`;
+         case 'edited':
+            return `the file was changed or made with a tool: ${c.made_with}`;
+         case 'reused':
+            return 'another account sent the same file';
+      }
+   });
+/** "Loans on this payslip: ₱18,088 taken from the pay, ₱12,681 more due but not taken." Pure. */
+export const loanWords = (c: Pick<PaperChecks, 'loans'>): string | null =>
+   c.loans
+      ? `Loans on this payslip: ${[c.loans.taken ? `${peso(c.loans.taken)} taken from the pay` : '', c.loans.not_taken ? `${peso(c.loans.not_taken)}${c.loans.taken ? ' more' : ''} due but not taken` : ''].filter(Boolean).join(', ')}`
+      : null;

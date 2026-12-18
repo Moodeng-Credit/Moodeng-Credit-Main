@@ -3,6 +3,7 @@ import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
 import type { CalAvailability, CalOverride, CalSchedule } from '@/app/admin/calendarModel';
 import type { FormCheck } from '@/app/admin/callFormCheck';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
+import type { PaperCheck } from '@/app/admin/paperCheckLines';
 import type { PipelineFacts } from '@/app/admin/requestPipeline';
 import type { UnsentWhy } from '@/app/admin/unsentWhy';
 import { DEFAULT_LOAN_TIMEZONE, getDaysUntilDueDay, getLoanTimezone, isPastDueDay } from '@/lib/loanDeadline';
@@ -3615,8 +3616,23 @@ export async function listUnsentLoanRequestDrafts(days = 7, userId?: string): Pr
 /** Why each person has not sent (or what happened to what they sent): public.admin_unsent_why. user id → facts. */
 export async function adminUnsentWhy(userIds: string[]): Promise<Record<string, UnsentWhy>> {
    if (!userIds.length) return {};
-   const data = await requireOk(getSupabaseBrowserClient().rpc('admin_unsent_why' as never, { p_users: userIds } as never));
-   return ((data as Record<string, UnsentWhy> | null) ?? {}) as Record<string, UnsentWhy>;
+   const [data, checks] = await Promise.all([
+      requireOk(getSupabaseBrowserClient().rpc('admin_unsent_why' as never, { p_users: userIds } as never)),
+      adminPaperChecks(userIds)
+   ]);
+   const rows = ((data as Record<string, UnsentWhy> | null) ?? {}) as Record<string, UnsentWhy>;
+   return Object.fromEntries(Object.entries(rows).map(([id, w]) => [id, checks[id] ? { ...w, checks: checks[id] } : w]));
+}
+
+/** What the paper checks found on each person's papers (public.admin_paper_checks). An extra: the page works without it. */
+async function adminPaperChecks(userIds: string[]): Promise<Record<string, PaperCheck[]>> {
+   try {
+      const data = await requireOk(getSupabaseBrowserClient().rpc('admin_paper_checks' as never, { p_users: userIds } as never));
+      return (data as { people?: Record<string, PaperCheck[]> } | null)?.people ?? {};
+   } catch (err) {
+      console.warn('paper checks not loaded', err);
+      return {};
+   }
 }
 
 /** Approve from "Started, not sent": the team's papers pass (public.papers_pass_set, one loan, 7 days). A request parked
@@ -3628,7 +3644,9 @@ export async function giveRequestPass(userId: string, reason: string): Promise<v
 /** Every request in motion, one row per person (public.admin_request_pipeline). */
 export async function listRequestPipeline(days = 7): Promise<PipelineFacts[]> {
    const data = await requireOk(getSupabaseBrowserClient().rpc('admin_request_pipeline' as never, { p_days: days } as never));
-   return ((data as PipelineFacts[] | null) ?? []) as PipelineFacts[];
+   const rows = ((data as PipelineFacts[] | null) ?? []) as PipelineFacts[];
+   const checks = rows.length ? await adminPaperChecks(rows.map((r) => r.user_id)) : {};
+   return rows.map((r) => (checks[r.user_id] ? { ...r, checks: checks[r.user_id] } : r));
 }
 
 export type RequestApproveResult = { ok: boolean; pass_given: boolean; links_ok: number; request: { id: string; hold: string | null } | null };

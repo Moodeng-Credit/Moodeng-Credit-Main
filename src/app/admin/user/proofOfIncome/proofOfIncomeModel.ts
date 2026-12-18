@@ -198,7 +198,7 @@ export const misreadLine = (doc: Pick<ProofDoc, 'extracted'>, right: Pick<ProofD
 };
 
 /** Signs that a paper was changed, or is not theirs: shown whatever else was misread. */
-const ALWAYS_SHOWN = new Set(['visual_anomaly', 'edited_image', 'made_in_editor', 'edited_after_creation', 'name_mismatch', 'name_mismatch_after_id']);
+const ALWAYS_SHOWN = new Set(['visual_anomaly', 'edited_image', 'made_in_editor', 'edited_after_creation', 'name_mismatch', 'name_mismatch_after_id', 'name_unsure']);
 /** "Net pay … does not reconcile with …": the sum again, in the AI's words. With a sign of editing in it, it stays. */
 const ABOUT_THE_SUM = /reconcile|add up|minus|\bsum\b|does(?: not|n['’]t) (?:match|equal)/i;
 const LOOKS_CHANGED = /font|edit|alter|modif|paste|overlay|overlaid|tamper|align|blurr|cover|different (?:size|colou?r)/i;
