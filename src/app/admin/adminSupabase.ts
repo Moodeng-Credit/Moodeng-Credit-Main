@@ -3292,7 +3292,7 @@ export type AdminCallDecision =
 let callApprovalsCache: { at: number; rows: Promise<AdminCallApprovalRow[]> } | null = null;
 
 async function invokeAdminCallApprovals<T>(body: Record<string, unknown>): Promise<T> {
-   if (!['list', 'faces', 'brief', 'followups', 'risk_checks'].includes(String(body.action))) callApprovalsCache = null;
+   if (!['list', 'faces', 'brief', 'followups', 'risk_checks', 'ask_papers_draft'].includes(String(body.action))) callApprovalsCache = null;
    const { data, error } = await getSupabaseBrowserClient().functions.invoke('admin-call-approvals', { body });
    if (error) {
       const ctx = (error as { context?: Response }).context;
@@ -3759,6 +3759,23 @@ export async function createProofRequest(input: {
       })
    );
    return data as { id: string; token: string };
+}
+
+export type AskDraft = {
+   /** false = the AI did not answer: plain words, and nothing said about their files. */
+   ai: boolean;
+   message: string;
+   notes: Array<{ paper: string; kind: 'sent' | 'said'; file?: number; words: string }>;
+};
+/** DeepSeek's draft for "Ask for what's missing": a note for them, and files that may already be the paper. Sends nothing. */
+export const draftAskPapers = (facts: unknown): Promise<AskDraft> => invokeAdminCallApprovals({ action: 'ask_papers_draft', facts });
+
+/** Ask for the ticked papers on one link, and tell them. The server checks again what is really missing. */
+export async function askForPapers(userId: string, papers: string[], message: string): Promise<{ asked: string; remove_at: string | null }> {
+   const data = await requireOk(
+      getSupabaseBrowserClient().rpc('admin_ask_papers' as never, { p_user: userId, p_papers: papers, p_message: message.trim() || null } as never)
+   );
+   return data as { asked: string; remove_at: string | null };
 }
 
 export async function resendProofRequest(id: string): Promise<void> {

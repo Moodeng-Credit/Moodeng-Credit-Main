@@ -10,13 +10,13 @@ import { Bar, BarChart, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAx
 import { BorrowerTimeline } from '@/app/admin/AdminHistory';
 import { type AdminCallFace, approveAdminUser, incomeDocumentUrl, rejectAdminUser } from '@/app/admin/adminSupabase';
 import UnsentLoanRequestsSection from '@/app/admin/UnsentLoanRequestsSection';
+import { ANSWER_LABELS, answerText } from '@/app/admin/callAnswers';
 import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import IncomeCheckUserRow from '@/app/admin/incomeCheck/IncomeCheckUserRow';
 import InterviewVideosBlock from '@/app/admin/InterviewVideosBlock';
 import ProofHistory from '@/app/admin/ProofHistory';
 import BorrowerScorecard from '@/app/admin/scorecard/BorrowerScorecard';
-import { JOB_TIME_LABEL, jobTimeBand } from '@/app/admin/scorecard/scorecardModel';
 import TruthFunnel from '@/app/admin/TruthFunnel';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
 import BaseLessonsRow from '@/app/admin/user/BaseLessonsRow';
@@ -780,28 +780,6 @@ function Income({ d }: { d: Dossier }) {
       </Card>
    );
 }
-
-const ANSWER_LABELS: Record<string, string> = {
-   fullName: 'Full name',
-   role: 'Job',
-   loanUse: 'Loan use',
-   exchanges: 'Cash out with',
-   referral: 'Referral',
-   referredBy: 'Referred by',
-   facebookUrl: 'Facebook',
-   tiktokUrl: 'TikTok',
-   showedCashInOut: 'Showed cash in/out',
-   informedTerms: 'Told the terms',
-   addedEmma: 'Added Emma',
-   ambition: 'Ambition (1-5)',
-   jobTime: 'Time in this job'
-};
-
-/** A saved call-sheet answer as words: the job-time tap as its button words (not lt4), anything else as it is. */
-const answerText = (k: string, v: unknown) => {
-   const band = k === 'jobTime' ? jobTimeBand(v) : null;
-   return band ? JOB_TIME_LABEL[band] : String(v);
-};
 
 function Call({ d }: { d: Dossier }) {
    const u = d.user;

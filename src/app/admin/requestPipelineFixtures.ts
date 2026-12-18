@@ -250,5 +250,43 @@ export const PIPELINE_FIXTURES: PipelineFacts[] = [
          started_at: '2026-12-15T08:52:00Z',
          updated_at: '2026-12-15T08:52:00Z'
       }
+   },
+   // Sent before the papers rule; a link asked for one thing, they answered it, and two papers were never asked for.
+   {
+      ...blank,
+      user_id: 'u-gia',
+      username: 'gia.torres',
+      name: 'Gia Torres',
+      limit: 60,
+      papers: [
+         H,
+         paper('papers_payslips', 'Payslips for the whole month', 'missing'),
+         paper('papers_bill', 'The prescription or hospital bill', 'missing', { kind: 'medical' })
+      ],
+      request: {
+         id: 'L-gia',
+         amount: 60,
+         repay: 66,
+         reason: 'Medicine for my mother',
+         due_date: '2027-01-15',
+         created_at: '2026-12-15T08:07:00Z',
+         hold: 'awaiting_proof',
+         hold_since: '2026-12-15T13:26:00Z'
+      },
+      link: {
+         id: 'pr-gia',
+         status: 'submitted',
+         review: null,
+         created_at: '2026-12-15T13:26:00Z',
+         sent_at: '2026-12-15T13:26:00Z',
+         opened_at: '2026-12-15T17:59:00Z',
+         submitted_at: '2026-12-15T18:02:00Z',
+         reviewed_at: null,
+         reviewed_by: null,
+         reminded_at: null,
+         declined_at: null,
+         removed_at: null,
+         items: 1
+      }
    }
 ];
