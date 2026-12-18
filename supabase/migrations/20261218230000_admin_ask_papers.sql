@@ -19,7 +19,9 @@ declare
   v_new jsonb;
   v_kept jsonb;
   v_labels text;
-  v_msg text := nullif(left(btrim(coalesce(p_message, '')), 400), '');
+  v_ask text;
+  v_old text;
+  v_msg text := nullif(left(btrim(coalesce(p_message, '')), 300), '');
   n public.proof_requests;
   v_id uuid;
   v_token text;
@@ -62,13 +64,16 @@ begin
     if jsonb_array_length(v_new) = 0 and coalesce(n.sent_at, n.created_at) > now() - interval '1 hour' then
       raise exception 'we asked them for this less than an hour ago';
     end if;
+    v_ask := 'Please send: ' || v_labels || '.';
+    v_old := case when exists (select 1 from jsonb_array_elements(v_kept) i where not (i ? 'added_at' and i->>'added_at' = v_items->0->>'added_at'))
+                  then replace(coalesce(n.review_note, ''), coalesce(v_msg, ''), '') else '' end;
     update public.proof_requests p
     set items = v_kept || v_new,
         message = coalesce(v_msg, p.message),
-        -- "Asked again" shows its note in place of the list, on the link and on their home screen: the note must name these too.
+        -- "Asked again" shows its note in place of the list, on the link and on their home screen: the note must name these
+        -- too, and what we asked before stays on it while that is still on the link.
         review_note = case when p.review = 'ask_again'
-                           then left(coalesce(v_msg || ' ', case when jsonb_array_length(v_new) > 0 then coalesce(p.review_note || ' ', '') end, '')
-                                     || 'Please send: ' || v_labels || '.', 500)
+                           then concat_ws(' ', nullif(left(btrim(replace(v_old, v_ask, '')), greatest(0, 499 - length(concat_ws(' ', v_msg, v_ask)))), ''), v_msg, v_ask)
                            else p.review_note end,
         told_papers = array(select distinct unnest(p.told_papers || array(select app_private.paper_of_item(x) from jsonb_array_elements(v_items) x))),
         sent_at = now(),

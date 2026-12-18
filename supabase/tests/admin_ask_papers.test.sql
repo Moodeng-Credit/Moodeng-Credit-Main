@@ -76,6 +76,21 @@ select public.admin_ask_papers(pg_temp.u(1)) as r \gset
 select pg_temp.check('asked again before: the note names the new paper too',
   (select review_note = 'Show the dates. Please send: Payslips for the whole month.' and review = 'ask_again' from public.proof_requests), (select review_note from public.proof_requests));
 
+-- With a note, as the page sends it: what we asked before is still wanted, so it stays readable.
+select pg_temp.reset('food', 'open', 'wallet');
+update public.proof_requests set review = 'ask_again', review_note = 'Show the dates.', reviewed_at = now() - interval '2 hours';
+select public.admin_ask_papers(pg_temp.u(1), null, 'No COE needed.') as r \gset
+select pg_temp.check('asked again before, now with a note: the earlier ask is still on it',
+  (select review_note = 'Show the dates. No COE needed. Please send: Payslips for the whole month.' from public.proof_requests), (select review_note from public.proof_requests));
+update public.proof_requests set sent_at = now() - interval '3 hours', items = (select jsonb_agg(i - 'added_at') from jsonb_array_elements(items) i);
+select public.admin_ask_papers(pg_temp.u(1), null, 'No COE needed.') as r \gset
+select pg_temp.check('the same ask a second time: said once, the earlier ask stays',
+  (select review_note = 'Show the dates. No COE needed. Please send: Payslips for the whole month.' from public.proof_requests), (select review_note from public.proof_requests));
+update public.proof_requests set review_note = repeat('x', 490), sent_at = now() - interval '3 hours';
+select public.admin_ask_papers(pg_temp.u(1), null, 'No COE needed.') as r \gset
+select pg_temp.check('a long earlier ask never pushes the new paper off',
+  (select length(review_note) <= 500 and review_note like '%x No COE needed. Please send: Payslips for the whole month.' from public.proof_requests), (select review_note from public.proof_requests));
+
 select pg_temp.reset();
 update public.users set loan_access_status = 'rejected';
 select pg_temp.check('rejected: never asked', pg_temp.err($q$select public.admin_ask_papers('00000000-0000-0000-0000-000000000001')$q$) like 'not approved%');
