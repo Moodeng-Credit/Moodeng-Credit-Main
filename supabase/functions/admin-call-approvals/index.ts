@@ -1,7 +1,8 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { draftAsk } from '../_shared/askPapers.ts';
+import { chatTokens, logAiUsage } from '../_shared/aiUsage.ts';
+import { ASK_MODEL, draftAsk } from '../_shared/askPapers.ts';
 import { toAskFacts } from '../_shared/askPapersDraft.ts';
 import { ATTENDANCE_COLUMNS, describeAttendance, zoomActiveForHost } from '../_shared/attendance.ts';
 import { loadCallBrief, makeCallBrief } from '../_shared/callBrief.ts';
@@ -494,7 +495,7 @@ serve(async (req) => {
       if (body.action === 'ask_papers_draft') {
          const facts = toAskFacts(body.facts);
          if (!facts) return json({ error: 'Nothing is missing.' }, 400);
-         return json(await draftAsk(Deno.env.get('DEEPSEEK_API_KEY'), facts));
+         return json(await draftAsk(Deno.env.get('DEEPSEEK_API_KEY'), facts, (answer) => logAiUsage('ask_papers', ASK_MODEL, chatTokens(answer))));
       }
 
       if (body.action === 'check_form' && typeof body.userId === 'string') {
