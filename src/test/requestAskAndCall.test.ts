@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { afterAsk, alreadySent, askFacts, askHint, askPreview, linkAnswers } from '@/app/admin/askPapers';
 import { requestCall } from '@/app/admin/requestCall';
@@ -6,6 +6,7 @@ import { askMissing, type PipelineFacts } from '@/app/admin/requestPipeline';
 import { PIPELINE_FIXTURES } from '@/app/admin/requestPipelineFixtures';
 import type { SentItem } from '@/app/admin/user/files/filesModel';
 
+import { draftAsk } from '../../supabase/functions/_shared/askPapers';
 import { PLAIN_MESSAGE, toAskDraft, toAskFacts } from '../../supabase/functions/_shared/askPapersDraft';
 
 // Made-up people only.
@@ -95,6 +96,28 @@ describe('DeepSeek’s draft', () => {
       42
    ])('an unfit message (%s) becomes our plain words', (message) => {
       expect(toAskDraft({ message, notes: [] }, facts).message).toBe(PLAIN_MESSAGE);
+   });
+   describe('when it runs', () => {
+      afterEach(() => vi.unstubAllGlobals());
+      const answer = (content: string, ok = true) =>
+         vi.stubGlobal(
+            'fetch',
+            vi.fn(async () => ({ ok, status: ok ? 200 : 402, json: async () => ({ choices: [{ message: { content } }] }) }))
+         );
+      it('gives its words', async () => {
+         answer(JSON.stringify({ message: 'Thank you! These last papers are all we need.', notes: [] }));
+         expect(await draftAsk('k', facts)).toEqual({ ai: true, message: 'Thank you! These last papers are all we need.', notes: [] });
+      });
+      it.each([
+         ['no key', undefined, '{}', true],
+         ['out of credit', 'k', '{}', false],
+         ['not JSON', 'k', 'sorry', true],
+         ['empty', 'k', '', true]
+      ])('%s: plain words, never an error', async (_name, key, content, ok) => {
+         vi.spyOn(console, 'error').mockImplementation(() => undefined);
+         answer(content, ok);
+         expect(await draftAsk(key, facts)).toEqual({ ai: false, message: PLAIN_MESSAGE, notes: [] });
+      });
    });
    it('files under the paper that don’t count are named without the AI', () => {
       const paper = { paper: { id: 'papers_payslips', label: 'Payslips', words: 'Not sent', tone: 'bad' as const }, items: [items[1]] };
