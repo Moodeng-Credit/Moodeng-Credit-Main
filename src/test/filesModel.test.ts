@@ -135,7 +135,8 @@ describe('each file once', () => {
    });
 
    it('a chat picture that was only sorted is not called read', () => {
-      expect(one({ messenger: [chat('m1', { category: 'document' })] })).toMatchObject({ name: 'Bill', read: 'not_read' });
+      expect(one({ messenger: [chat('m1', { category: 'bill' })] })).toMatchObject({ name: 'Bill', group: 'bill', read: 'not_read' });
+      expect(one({ messenger: [chat('m1', { category: 'document' })] })).toMatchObject({ name: 'Letter, form or other paper', group: 'other' });
    });
 
    it('a bill known only from its read is listed', () => {
@@ -158,10 +159,24 @@ describe('each file once', () => {
 
 describe('chat pictures', () => {
    it('sorted ones keep their word, "proof of income" still needs a paper name, unsorted ones say so', () => {
-      expect(one({ messenger: [chat('m', { category: 'payment_proof' })] })).toMatchObject({ name: 'Repayment receipt', group: 'receipt', why: null });
+      expect(one({ messenger: [chat('m', { category: 'payment_proof' })] })).toMatchObject({ name: 'Payment receipt', group: 'receipt', why: null });
       expect(one({ messenger: [chat('m', { category: 'proof_of_income' })] })).toMatchObject({ name: 'Proof of income', group: 'pay', why: 'not_checked' });
+      expect(one({ messenger: [chat('m', { category: 'unsorted' })] })).toMatchObject({ label: null, why: 'unknown' });
       expect(one({ messenger: [chat('m')] })).toMatchObject({ label: null, why: 'unknown', whyText: 'No AI looked at this yet' });
       expect(one({ messenger: [chat('m', { kind: 'video', url: null })] })).toMatchObject({ name: 'Video', why: null });
+   });
+});
+
+describe('what a chat picture is filed under', () => {
+   const of = (category: string) => one({ messenger: [chat('m', { category })] });
+   it('a wallet balance is not proof of income, and not a payslip', () => {
+      expect(of('wallet_screen')).toMatchObject({ name: 'Wallet balance screen', group: 'other', why: null });
+   });
+   it('each income paper has its own name and place, and still needs a read', () => {
+      expect(of('payslip')).toMatchObject({ name: 'Payslip', group: 'pay', why: 'not_checked' });
+      expect(of('job_paper')).toMatchObject({ name: 'Job contract or salary notice', group: 'pay', why: 'not_checked' });
+      expect(of('money_history')).toMatchObject({ name: 'Bank or wallet history', group: 'history', why: 'not_checked' });
+      expect(of('remittance')).toMatchObject({ name: 'Remittance', group: 'history', why: 'not_checked' });
    });
 });
 
