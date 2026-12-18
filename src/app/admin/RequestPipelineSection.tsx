@@ -1,6 +1,6 @@
 'use client';
 
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ChevronRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -45,6 +45,20 @@ const STEP_TEXT: Record<StepState, string> = {
 };
 const TONE_TEXT = { bad: 'text-red-300', warn: 'text-amber-300', wait: 'text-[#b99cff]', good: 'text-emerald-300' } as const;
 
+// Said out loud by a screen reader; on screen the bar's colour says it.
+const STEP_SAID: Record<StepState, string> = {
+   done: 'done',
+   now: 'waiting here',
+   todo: 'not yet',
+   skip: 'not needed',
+   bad: 'stopped here'
+};
+// Inside the ring: the lists and the counts clip what sticks out.
+const FOCUS = 'focus-visible:!outline focus-visible:!outline-2 focus-visible:!-outline-offset-2 focus-visible:!outline-[#6b55f7]';
+
+const APPROVE =
+   'inline-flex min-h-11 items-center justify-center rounded-lg bg-emerald-600 px-3 text-[13px] font-semibold text-white disabled:opacity-50 sm:min-h-9';
+
 const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err));
 
 type Props = {
@@ -55,6 +69,12 @@ type Props = {
    renderRequest?: (loanId: string) => ReactNode;
    /** Tell the page which sent request is open, so its buttons act on that one. */
    onOpenRequest?: (loanId: string) => void;
+   /** Goes up when something outside changed a request (Remove): read the list again. */
+   version?: number;
+   /** A request picked in the admin search: open its row and bring it up. */
+   findRequestId?: string | null;
+   /** The search is used up. here = false: it isn't in these lists (a test account), the page shows it in the full list. */
+   onFindDone?: (loanId: string, here: boolean) => void;
 };
 
 /**
@@ -63,7 +83,15 @@ type Props = {
  * the longest waiting on top; closed and finished ones are folded. A row says who, how much, what it is stuck on and for
  * how long. Everything else (each step with its date, papers, the proof link, the buttons) is inside the open row.
  */
-export default function RequestPipelineSection({ facts: given, now: givenNow, renderRequest, onOpenRequest }: Props) {
+export default function RequestPipelineSection({
+   facts: given,
+   now: givenNow,
+   renderRequest,
+   onOpenRequest,
+   version = 0,
+   findRequestId,
+   onFindDone
+}: Props) {
    const [facts, setFacts] = useState<PipelineFacts[]>(given ?? []);
    const [loading, setLoading] = useState(!given);
    const [error, setError] = useState<string | null>(null);
@@ -71,6 +99,9 @@ export default function RequestPipelineSection({ facts: given, now: givenNow, re
    const [open, setOpen] = useState<string | null>(null);
    const [unfolded, setUnfolded] = useState<GroupKey[]>([]);
    const [now, setNow] = useState(givenNow ?? Date.now());
+   // What the last button did. Up here, not in the row: the row moves to another list when it is done.
+   const [notice, setNotice] = useState<string | null>(null);
+   const noticeRef = useRef<HTMLParagraphElement>(null);
 
    const load = useCallback(async () => {
       if (given) return;
@@ -88,16 +119,41 @@ export default function RequestPipelineSection({ facts: given, now: givenNow, re
 
    useEffect(() => {
       void load();
-   }, [load]);
+   }, [load, version]);
+
+   // The button that was pressed is gone with its row: put the reader on the answer.
+   useEffect(() => {
+      if (notice) noticeRef.current?.focus();
+   }, [notice]);
+
+   useEffect(() => {
+      if (!findRequestId || loading || error) return;
+      const hit = facts.map((f) => pipelineRow(f, now)).find((r) => r.requestId === findRequestId);
+      onFindDone?.(findRequestId, Boolean(hit));
+      if (!hit) return;
+      const group = groupOf(hit);
+      setStage(null);
+      setUnfolded((u) => (u.includes(group) ? u : [...u, group]));
+      setOpen(hit.userId);
+      requestAnimationFrame(() => document.getElementById(`request-${hit.userId}`)?.scrollIntoView({ block: 'center' }));
+   }, [findRequestId, loading, error, facts, now, onFindDone]);
 
    const rows = useMemo(() => facts.map((f) => pipelineRow(f, now)), [facts, now]);
    const counts = useMemo(() => stageCounts(rows), [rows]);
    const groups = useMemo(() => groupRows(stage ? rows.filter((r) => r.stage === stage) : rows), [rows, stage]);
    const indonesian = useMemo(() => new Set(facts.filter((f) => f.market === 'ID').map((f) => f.user_id)), [facts]);
    const ourMove = rows.filter((r) => groupOf(r) === 'us').length;
-   const loaded = !loading || rows.length > 0;
+   // Known counts only: a failed first read must not look like nobody is waiting.
+   const loaded = rows.length > 0 || (!loading && !error);
+
+   const finished = async (message: string) => {
+      setOpen(null);
+      await load();
+      setNotice(message);
+   };
 
    const toggle = (r: PipelineRow) => {
+      setNotice(null);
       const next = open === r.userId ? null : r.userId;
       setOpen(next);
       if (next && r.requestId) onOpenRequest?.(r.requestId);
@@ -109,17 +165,21 @@ export default function RequestPipelineSection({ facts: given, now: givenNow, re
          <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
                <h2 className="break-words text-2xl font-black sm:text-3xl">Loan requests</h2>
-               {loaded && !error && !ourMove ? <p className="mt-1 text-base text-[#a89bb8]">Nothing needs you right now.</p> : null}
+               {rows.length && !error && !ourMove ? <p className="mt-1 text-base text-[#a89bb8]">Nothing needs you right now.</p> : null}
             </div>
             {given ? null : (
-               <button type="button" onClick={() => void load()} className={BUTTON}>
+               <button type="button" disabled={loading} onClick={() => void load()} className={`${BUTTON} !min-h-11 shrink-0 sm:!min-h-9`}>
                   {loading ? 'Loading…' : 'Refresh'}
                </button>
             )}
          </div>
 
          {/* The pipeline: the steps in order, how many at each. */}
-         <div className="grid grid-cols-3 overflow-hidden rounded-2xl border border-[#2a1453] bg-[#1c0a3a] sm:grid-cols-6">
+         <div
+            role="group"
+            aria-label="Show one step"
+            className="grid grid-cols-3 overflow-hidden rounded-2xl border border-[#2a1453] bg-[#1c0a3a] sm:grid-cols-6"
+         >
             {STAGES.filter((s) => s.key !== 'removed' && s.key !== 'blocked').map((s, i) => {
                const selected = stage === s.key;
                return (
@@ -129,10 +189,10 @@ export default function RequestPipelineSection({ facts: given, now: givenNow, re
                      title={s.hint}
                      aria-pressed={selected}
                      onClick={() => setStage(selected ? null : s.key)}
-                     className={`relative flex min-w-0 flex-col justify-start px-4 py-3 text-left ${selected ? 'bg-[#3d1f6e]' : ''}`}
+                     className={`relative flex min-w-0 flex-col justify-start px-4 py-3 text-left ${FOCUS} ${selected ? 'bg-[#3d1f6e]' : 'hover:bg-[#241044]'}`}
                   >
                      <span
-                        className={`block text-2xl font-black leading-none ${selected || counts[s.key] ? 'text-white' : 'text-[#6f6385]'}`}
+                        className={`block text-2xl font-black leading-none tabular-nums ${selected || counts[s.key] ? 'text-white' : 'text-[#6f6385]'}`}
                      >
                         {loaded ? counts[s.key] : '–'}
                      </span>
@@ -150,14 +210,42 @@ export default function RequestPipelineSection({ facts: given, now: givenNow, re
          {stage ? (
             <p className="text-sm text-[#a89bb8]">
                Only “{STAGES.find((s) => s.key === stage)?.label}”.{' '}
-               <button type="button" onClick={() => setStage(null)} className="font-bold text-[#b99cff] underline">
+               <button
+                  type="button"
+                  onClick={() => setStage(null)}
+                  className="inline-flex min-h-11 items-center font-bold text-[#b99cff] underline underline-offset-2 sm:min-h-0"
+               >
                   Show all
                </button>
             </p>
          ) : null}
-         {error ? <p className="text-sm font-bold text-red-300">{error}</p> : null}
+         {notice ? (
+            <p
+               ref={noticeRef}
+               role="status"
+               tabIndex={-1}
+               className="rounded-xl bg-emerald-950 px-4 py-3 text-sm font-bold text-emerald-300 outline-none"
+            >
+               {notice}
+            </p>
+         ) : null}
+         {error ? (
+            <p role="alert" className="text-sm text-red-300">
+               <b>{rows.length ? 'Couldn’t refresh, so this may be old.' : 'Couldn’t load the requests.'}</b> Tap Refresh to try again. (
+               {error})
+            </p>
+         ) : null}
+         {loading && !rows.length ? (
+            <div aria-busy="true" aria-label="Loading requests" className="space-y-2">
+               {[0, 1, 2].map((i) => (
+                  <div key={i} className="h-[68px] animate-pulse rounded-2xl bg-[#1c0a3a] motion-reduce:animate-none" />
+               ))}
+            </div>
+         ) : null}
          {loaded && !groups.length && !error ? (
-            <p className="text-base text-[#a89bb8]">{stage ? 'Nobody here.' : 'No loan requests right now.'}</p>
+            <p className="text-base text-[#a89bb8]">
+               {stage ? 'Nobody is at this step.' : 'No loan requests right now. They show up here as soon as someone starts the form.'}
+            </p>
          ) : null}
 
          {groups.map((g) => {
@@ -168,14 +256,14 @@ export default function RequestPipelineSection({ facts: given, now: givenNow, re
                </>
             );
             return (
-               <div key={g.key} className={g.folded && !stage ? '!mt-4' : ''}>
+               <div key={g.key} className={g.folded && !stage ? '!mt-1' : ''}>
                   {g.folded && !stage ? (
                      <h3>
                         <button
                            type="button"
                            aria-expanded={shown}
                            onClick={() => toggleFold(g.key)}
-                           className="flex w-full items-center gap-2 text-left text-base font-bold text-[#cfc6dd]"
+                           className="flex min-h-11 w-full items-center gap-2 rounded-lg text-left text-base font-bold text-[#cfc6dd] hover:text-white"
                         >
                            <Chevron open={shown} />
                            <span>{title}</span>
@@ -189,14 +277,14 @@ export default function RequestPipelineSection({ facts: given, now: givenNow, re
                         {g.hint ? <p className="mt-0.5 text-sm text-[#a89bb8]">{g.hint}</p> : null}
                         <ul className="mt-2 overflow-hidden rounded-2xl border border-[#2a1453] bg-[#1c0a3a]">
                            {g.rows.map((r) => (
-                              <li key={r.userId} className="border-b border-[#2a1453] last:border-b-0">
+                              <li key={r.userId} id={`request-${r.userId}`} className="border-b border-[#2a1453] last:border-b-0">
                                  <RowButton row={r} now={now} open={open === r.userId} onToggle={() => toggle(r)} />
                                  {open === r.userId ? (
                                     <OpenRow
                                        row={r}
                                        renderRequest={renderRequest}
                                        showRequest={indonesian.has(r.userId)}
-                                       onChanged={load}
+                                       onDone={finished}
                                     />
                                  ) : null}
                               </li>
@@ -228,14 +316,14 @@ function RowButton({ row, now, open, onToggle }: { row: PipelineRow; now: number
          type="button"
          onClick={onToggle}
          aria-expanded={open}
-         className="grid w-full grid-cols-[minmax(0,1fr)_auto_1rem] items-center gap-x-4 gap-y-1 px-4 py-3 text-left sm:grid-cols-[13rem_minmax(0,1fr)_5.5rem_1rem]"
+         className={`grid w-full grid-cols-[minmax(0,1fr)_auto_1rem] items-center gap-x-4 gap-y-1 px-4 py-3 text-left hover:bg-[#241044] sm:grid-cols-[11rem_minmax(0,1fr)_4.5rem_1rem] lg:grid-cols-[13rem_minmax(0,1fr)_5.5rem_1rem] ${FOCUS}`}
       >
          <span className="min-w-0">
             <span className="block truncate text-base font-bold text-white">{row.name}</span>
             <span className="block text-sm text-[#a89bb8]">{money(row.amount)}</span>
          </span>
          <span className="order-last col-span-3 min-w-0 sm:order-none sm:col-span-1">
-            <span className={`break-words text-sm leading-snug text-[#e8e0f2] ${open ? '' : 'line-clamp-2'}`}>{rowWords(row)}</span>
+            <span className={`break-words text-sm leading-snug text-[#e8e0f2] ${open ? 'block' : 'line-clamp-2'}`}>{rowWords(row)}</span>
          </span>
          <span
             className={`text-right text-sm tabular-nums ${waiting && isStale(row.since, now) ? 'font-bold text-amber-300' : 'text-[#a89bb8]'}`}
@@ -252,18 +340,18 @@ function OpenRow({
    row,
    renderRequest,
    showRequest,
-   onChanged
+   onDone
 }: {
    row: PipelineRow;
    renderRequest?: (loanId: string) => ReactNode;
    /** Open the request's own panel at once: Indonesian loans are paid from there. */
    showRequest: boolean;
-   onChanged: () => Promise<void>;
+   /** It worked: say so above the lists (this row moves or folds away) and read the list again. */
+   onDone: (message: string) => Promise<void>;
 }) {
    const [approving, setApproving] = useState(false);
    const [note, setNote] = useState('');
    const [busy, setBusy] = useState(false);
-   const [done, setDone] = useState<string | null>(null);
    const [failed, setFailed] = useState<string | null>(null);
    const [panel, setPanel] = useState(showRequest);
    // The row above already says what it is stuck on: don't say it again here.
@@ -277,15 +365,13 @@ function OpenRow({
       try {
          const r = await adminRequestApprove(row.userId, note.trim());
          const held = r.request?.hold;
-         setDone(
+         await onDone(
             row.requestId
                ? held
-                  ? `Approved, but it is still off the board (${held.replace(/_/g, ' ')}).`
-                  : 'Approved. On the board now: fund it from there.'
-               : `Approved. ${row.approve.after}`
+                  ? `${row.name}: approved, but the request is still off the board (${held.replace(/_/g, ' ')}).`
+                  : `${row.name}: approved. On the board now, fund it from there.`
+               : `${row.name}: approved. ${row.approve.after}`
          );
-         setApproving(false);
-         await onChanged();
       } catch (err) {
          setFailed(errorMessage(err));
       } finally {
@@ -305,9 +391,8 @@ function OpenRow({
       setFailed(null);
       try {
          const r = await turnDownRequest(row.userId);
-         if (r.ok) setDone(r.summary);
+         if (r.ok) await onDone(`${row.name}: ${r.summary}`);
          else setFailed(r.summary);
-         await onChanged();
       } catch (err) {
          setFailed(errorMessage(err));
       } finally {
@@ -316,7 +401,7 @@ function OpenRow({
    };
 
    return (
-      <div className="space-y-5 border-t border-[#2a1453] px-4 py-4">
+      <div className="space-y-5 border-t border-[#2a1453] px-4 pb-2 pt-4">
          <div>
             {row.headline.includes(said) ? null : <p className="mb-1 max-w-3xl text-sm font-bold text-[#e8e0f2]">{row.headline}</p>}
             <p className="text-sm text-[#a89bb8]">
@@ -334,6 +419,7 @@ function OpenRow({
                      className={`mt-1 h-1.5 w-6 shrink-0 self-start rounded-full sm:mt-0 sm:block sm:w-full ${TRACK[s.state]}`}
                      aria-hidden
                   />
+                  <span className="sr-only">{STEP_SAID[s.state]}: </span>
                   <span className="w-20 shrink-0 font-bold text-[#e8e0f2] sm:mt-1.5 sm:block sm:w-auto">{STEP_LABELS[s.key]}</span>
                   <span className={`min-w-0 break-words sm:block ${STEP_TEXT[s.state]}`}>
                      {s === stuck && s.words === said ? 'Here now' : s.words}
@@ -381,14 +467,18 @@ function OpenRow({
             ) : null}
          </div>
 
-         {done ? <p className="text-sm font-bold text-emerald-300">{done}</p> : null}
-         {failed ? <p className="text-sm font-bold text-red-300">{failed}</p> : null}
+         {failed ? (
+            <p role="alert" className="text-sm font-bold text-red-300">
+               {failed}
+            </p>
+         ) : null}
 
          {approving && row.approve ? (
             <div className="space-y-2">
                <label className="grid gap-1.5 text-sm font-semibold text-[#a89bb8]">
                   Why it can go ahead (saved with your name; marks their proof link as looked at)
                   <input
+                     autoFocus
                      value={note}
                      onChange={(e) => setNote(e.target.value)}
                      maxLength={300}
@@ -397,39 +487,30 @@ function OpenRow({
                   />
                </label>
                <div className="flex flex-wrap gap-2">
-                  <button
-                     type="button"
-                     disabled={busy || note.trim().length < 3}
-                     onClick={() => void approve()}
-                     className="inline-flex min-h-9 items-center justify-center rounded-lg bg-emerald-600 px-3 text-[13px] font-semibold text-white disabled:opacity-50"
-                  >
+                  <button type="button" disabled={busy || note.trim().length < 3} onClick={() => void approve()} className={APPROVE}>
                      {busy ? 'Approving…' : row.approve.label}
                   </button>
-                  <button type="button" onClick={() => setApproving(false)} className={BUTTON}>
+                  <button type="button" onClick={() => setApproving(false)} className={`${BUTTON} !min-h-11 sm:!min-h-9`}>
                      Cancel
                   </button>
                </div>
             </div>
          ) : (
             <div className="flex flex-wrap items-center gap-2">
-               {row.approve && !done ? (
-                  <button
-                     type="button"
-                     onClick={() => setApproving(true)}
-                     className="inline-flex min-h-9 items-center justify-center rounded-lg bg-emerald-600 px-3 text-[13px] font-semibold text-white"
-                  >
+               {row.approve ? (
+                  <button type="button" onClick={() => setApproving(true)} className={APPROVE}>
                      {row.approve.label}
                   </button>
                ) : null}
-               <Link to={`/admin/user/${row.userId}`} className={BUTTON}>
+               <Link to={`/admin/user/${row.userId}`} className={`${BUTTON} !min-h-11 sm:!min-h-9`}>
                   Open their page
                </Link>
-               {row.canClose && !done ? (
+               {row.canClose ? (
                   <button
                      type="button"
                      disabled={busy}
                      onClick={() => void close()}
-                     className="ml-auto inline-flex min-h-9 items-center justify-center rounded-lg border border-red-800 px-3 text-[13px] font-semibold text-red-300 disabled:opacity-50"
+                     className="inline-flex min-h-11 items-center justify-center rounded-lg border border-red-800 sm:ml-auto sm:min-h-9 px-3 text-[13px] font-semibold text-red-300 disabled:opacity-50"
                   >
                      Close their account (kind message)
                   </button>
@@ -438,15 +519,15 @@ function OpenRow({
          )}
 
          {row.requestId && renderRequest ? (
-            <div className="border-t border-[#2a1453] pt-3">
+            <div className="border-t border-[#2a1453] pt-1">
                <button
                   type="button"
                   aria-expanded={panel}
                   onClick={() => setPanel((v) => !v)}
-                  className="flex items-center gap-2 text-left text-sm font-bold text-[#cfc6dd]"
+                  className="flex min-h-11 w-full items-center gap-2 rounded-lg text-left text-sm font-bold text-[#cfc6dd] hover:text-white"
                >
                   <Chevron open={panel} />
-                  Whole request, review note, remove
+                  Request details, review note and Remove
                </button>
                {panel ? <div className="mt-4">{renderRequest(row.requestId)}</div> : null}
             </div>
