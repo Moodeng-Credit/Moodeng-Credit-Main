@@ -40,6 +40,7 @@ export const TAB_HINTS: Record<AdminTab, string> = {
    progress: 'What is built and what is left: Indonesia onboarding and Telegram, Philippines cash-in and cash-out',
    'test-lab': 'Send a real test SMS through Semaphore and check delivery; text message tester, OTP',
    relay: 'Liquidity Relay links for funders',
+   'payout-wallet': 'Wallet that pays Indonesian loans (USDC on BNB Chain): create it, balance, top up, auto-pay',
    'demo-platform': 'B2B demo for partners',
    'demo-b2c-dashboard': 'B2C dashboard demo',
    'demo-b2c-assets': 'B2C asset pack for demos'

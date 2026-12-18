@@ -90,7 +90,7 @@ export const readinessCard = async (svc: Svc): Promise<{ text: string; keyboard:
    checks.push({
       ok: !!wallet,
       label: wallet ? `Payout wallet ${wallet.address}` : 'Payout wallet',
-      fix: 'Admin → Requests → payout wallet panel → Create.'
+      fix: 'Admin → Other tools → Indonesia payout wallet → Create.'
    });
    checks.push(await gasCheck(svc, BASE_CHAIN_ID, !!wallet));
    checks.push(await gasCheck(svc, BSC_CHAIN_ID, !!wallet));

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
+import { ChevronRight } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { useNavigate, useParams } from 'react-router-dom';
 
@@ -594,7 +595,7 @@ function AdminPanel() {
             // Home: how many kinds of thing are waiting, plus one if the daily data check found something.
             home: tasks.length + (dailyCheckFailed ? 1 : 0),
             calls: callApprovalCount,
-            requests: (overview?.loanRequestReviewCount ?? 0) + callApprovalCount,
+            requests: overview?.loanRequestReviewCount ?? 0,
             defaults: overview?.defaultedLoanCount ?? 0,
             'pre-screening': queueCounts.preScreenings,
             'income-docs': queueCounts.incomeDocs,
@@ -1078,17 +1079,20 @@ function AdminPanel() {
             />
          ) : null}
 
-         {activeTab === 'requests' ? <IdPayoutWalletPanel /> : null}
-
-         {activeTab === 'requests' ? (
-            <CallApprovalsSection variant="waiting" onCountChange={setCallApprovalCount} onOpenCalls={() => setActiveTab('calls')} />
+         {activeTab === 'requests' && callApprovalCount ? (
+            <p className="mt-6 text-sm text-[#a89bb8]">
+               {callApprovalCount === 1 ? '1 new borrower is' : `${callApprovalCount} new borrowers are`} waiting for a yes or no after their call.{' '}
+               <button type="button" onClick={() => setActiveTab('calls')} className="font-bold text-[#b99cff] underline">
+                  Open Calls
+               </button>
+            </p>
          ) : null}
 
-
          {activeTab === 'requests' ? (
-            <details id="loan-request-review" className="mt-10 scroll-mt-28 space-y-6">
-               <summary className="cursor-pointer text-lg font-black text-[#a89bb8]">
-                  Every sent request, test accounts too ({loanRequests.length})
+            <details id="loan-request-review" className="group mt-4 scroll-mt-28 space-y-6">
+               <summary className="flex cursor-pointer list-none items-center gap-2 text-base font-bold text-[#cfc6dd] [&::-webkit-details-marker]:hidden">
+                  <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-[#a89bb8] transition-transform group-open:rotate-90 motion-reduce:transition-none" />
+                  Every sent request, test accounts too <span className="text-[#a89bb8]">{loanRequests.length}</span>
                </summary>
                {!loanRequests.length ? <EmptyPanel message="No open loan requests found." /> : null}
                {loanRequests.length ? (
@@ -1418,6 +1422,8 @@ function AdminPanel() {
          {activeTab === 'whatsapp' ? <WhatsAppInboxSection /> : null}
 
          {activeTab === 'relay' && isFundingAdmin ? <RelayLinksSection /> : null}
+
+         {activeTab === 'payout-wallet' ? <IdPayoutWalletPanel /> : null}
 
          {activeTab === 'demo-platform' ? <DemoB2BSection page="platform" /> : null}
          {activeTab === 'demo-b2c-dashboard' ? <DemoB2CSection page="dashboard" /> : null}
