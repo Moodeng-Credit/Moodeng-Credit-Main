@@ -119,4 +119,17 @@ describe('RequestPipelineSection', () => {
       await tap('Back to requests');
       expect(button('Ivy Mercado').getAttribute('aria-expanded')).toBe('true');
    });
+
+   it('an Indonesian loan can be paid once it is on the board, not before our check', async () => {
+      const facts = PIPELINE_FIXTURES.map((f) => ({ ...f, market: 'ID' }));
+      await show({ facts, renderRequest: (id: string) => `pay ${id}` });
+      await tap('Ivy Mercado');
+      expect(host.querySelector('aside')?.textContent).not.toContain('Pay this loan');
+      expect(host.querySelector('aside')?.textContent).toContain('Payment, contact, scorecard and files');
+      await tap('Dan Lim');
+      await tap('Pay this loan');
+      expect(host.textContent).toContain('pay L-dan');
+      await tap('Back to requests');
+      expect(button('Dan Lim').getAttribute('aria-expanded')).toBe('true');
+   });
 });

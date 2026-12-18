@@ -113,6 +113,7 @@ export default function RequestPipelineSection({
    // What the last button did. Up here, not in the panel: the panel closes when it is done.
    const [notice, setNotice] = useState<string | null>(null);
    const noticeRef = useRef<HTMLParagraphElement>(null);
+   const backRef = useRef<HTMLButtonElement>(null);
 
    const load = useCallback(async () => {
       if (given) return;
@@ -138,6 +139,13 @@ export default function RequestPipelineSection({
    useEffect(() => {
       if (notice) noticeRef.current?.focus();
    }, [notice]);
+
+   // The whole-page view starts at its top, also when the panel was scrolled down.
+   useEffect(() => {
+      if (!whole) return;
+      backRef.current?.focus({ preventScroll: true });
+      backRef.current?.scrollIntoView({ block: 'start' });
+   }, [whole]);
 
    const rows = useMemo(() => facts.map((f) => pipelineRow(f, now)), [facts, now]);
    const groups = useMemo(() => groupRows(rows.filter((r) => inTab(tab, r))), [rows, tab]);
@@ -176,7 +184,7 @@ export default function RequestPipelineSection({
    if (whole && row?.requestId && renderRequest) {
       return (
          <section>
-            <button type="button" onClick={() => setWhole(false)} className={`${BUTTON} ${TAP}`}>
+            <button ref={backRef} type="button" onClick={() => setWhole(false)} className={`${BUTTON} ${TAP} scroll-mt-32`}>
                <ArrowLeft aria-hidden className="size-4" /> Back to requests
             </button>
             <h2 className="mb-4 mt-5 break-words text-xl font-semibold">{row.name}</h2>
@@ -248,7 +256,7 @@ export default function RequestPipelineSection({
                   type="button"
                   aria-label="Hide this message"
                   onClick={() => setNotice(null)}
-                  className="grid size-9 shrink-0 place-items-center"
+                  className="grid size-11 shrink-0 place-items-center sm:size-9"
                >
                   <X aria-hidden className="size-4" />
                </button>
@@ -339,7 +347,7 @@ export default function RequestPipelineSection({
                   key={row.userId}
                   row={row}
                   now={now}
-                  pay={indonesian}
+                  indonesian={indonesian}
                   onClose={close}
                   onDone={finished}
                   onRemove={onRemoveRequest}
@@ -437,7 +445,7 @@ function Part({ title, children }: { title: string; children: ReactNode }) {
 function Panel({
    row,
    now,
-   pay,
+   indonesian,
    onClose,
    onDone,
    onRemove,
@@ -446,7 +454,7 @@ function Panel({
    row: PipelineRow;
    now: number;
    /** Indonesian loans are paid from the whole-page view. */
-   pay: boolean;
+   indonesian: boolean;
    onClose: () => void;
    /** It worked: say so above the table (this person moves to another tab) and read the list again. */
    onDone: (message: string) => Promise<void>;
@@ -457,6 +465,8 @@ function Panel({
    const [note, setNote] = useState('');
    const [busy, setBusy] = useState(false);
    const [failed, setFailed] = useState<string | null>(null);
+   // On a phone the keyboard would cover the one-tap reasons.
+   const touch = Boolean(window.matchMedia?.('(pointer: coarse)').matches);
    const head = useRef<HTMLHeadingElement>(null);
    const box = useRef<HTMLElement>(null);
 
@@ -515,13 +525,17 @@ function Panel({
 
    const { requestId } = row;
    const closed = inTab('closed', row);
+   // Only once lenders could fund it too: before that, our check comes first.
+   const pay = indonesian && groupOf(row) === 'board';
    const decides = Boolean(row.approve || row.canClose || (requestId && (onRemove || (pay && onWhole))));
    return (
       <aside
          ref={box}
          aria-label={`Request from ${row.name}`}
          onKeyDown={(e) => {
-            if (e.key === 'Escape') onClose();
+            if (e.key !== 'Escape') return;
+            if (approving) setApproving(false);
+            else onClose();
          }}
          className={`mt-4 flex scroll-mt-32 flex-col border ${LINES} rounded-lg xl:sticky xl:top-32 xl:max-h-[calc(100vh-9rem)]`}
       >
@@ -618,7 +632,7 @@ function Panel({
             {requestId && onWhole ? (
                <div className={`border-t ${LINES} py-3`}>
                   <button type="button" onClick={onWhole} className={`${LINK} ${TAP}`}>
-                     Scorecard, files and review note
+                     {indonesian ? 'Payment, contact, scorecard and files' : 'Scorecard, files and review note'}
                   </button>
                </div>
             ) : null}
@@ -638,21 +652,13 @@ function Panel({
                         void approve();
                      }}
                   >
-                     <label className="block text-[13px] font-medium text-white">
-                        Why is it OK?
-                        <input
-                           autoFocus
-                           value={note}
-                           onChange={(e) => setNote(e.target.value)}
-                           maxLength={300}
-                           className={`mt-1.5 block w-full rounded-lg border border-[#3d1f6e] bg-[#1c0a3a] px-3 py-2 text-base font-normal text-white sm:text-sm ${FOCUS}`}
-                        />
-                     </label>
+                     <p className="text-[13px] font-medium text-white">Why is it OK?</p>
                      <div className="mt-2 flex flex-wrap gap-1.5">
-                        {REASONS.map((r) => (
+                        {REASONS.map((r, i) => (
                            <button
                               key={r}
                               type="button"
+                              autoFocus={touch && i === 0}
                               onClick={() => setNote(r)}
                               className={`min-h-9 rounded-md bg-[#241044] px-2.5 text-[13px] text-[#e8e0f2] hover:bg-[#3d1f6e] sm:min-h-7 ${FOCUS}`}
                            >
@@ -660,6 +666,17 @@ function Panel({
                            </button>
                         ))}
                      </div>
+                     <label className="block text-[13px] font-medium text-white">
+                        <span className="sr-only">Or write why</span>
+                        <input
+                           autoFocus={!touch}
+                           placeholder="Or write why"
+                           value={note}
+                           onChange={(e) => setNote(e.target.value)}
+                           maxLength={300}
+                           className={`mt-2 block w-full rounded-lg border border-[#3d1f6e] bg-[#1c0a3a] px-3 py-2 text-base font-normal text-white sm:text-sm ${FOCUS}`}
+                        />
+                     </label>
                      <p className="mt-2 text-[13px] text-[#a89bb8]">Saved with your name. Their proof link is marked as looked at.</p>
                      <div className="mt-3 flex flex-wrap gap-2">
                         <button type="submit" disabled={busy || note.trim().length < 3} className={APPROVE}>
