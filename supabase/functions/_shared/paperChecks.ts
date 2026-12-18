@@ -53,6 +53,16 @@ export const lastDay = (extracted: unknown): string | null => {
    return [x.period_end, ...list(x.slips).map((s) => s.period_end), ...due].filter(isDay).sort().pop() ?? null;
 };
 
+/** Screens of an app print "10 December" with no year, and the reader has to guess one. */
+const APP_SCREENS = new Set(['remittance', 'gig_earnings', 'seller_payout', 'freelance_earnings']);
+/** The year was guessed, and one year later is a day just before they sent it: a wrong guess, not an old paper. Pure. */
+const yearGuessed = (type: string | null, x: Json, ends: string, sentAt: number, good: number): boolean => {
+   if (!APP_SCREENS.has(type ?? '')) return false;
+   const printed = [...list(x.transactions), ...list(x.fields)].some((l) => `${str(l.source_text) ?? ''} ${str(l.value) ?? ''}`.includes(ends.slice(0, 4)));
+   const next = Date.parse(`${Number(ends.slice(0, 4)) + 1}${ends.slice(4)}`);
+   return !printed && next <= sentAt + DAY && sentAt - next <= good * DAY;
+};
+
 /** A bank or lender on a payslip is a loan being paid ("SUNNY SAVINGS BANK", "SUNNYBANK"), also without the word loan. A cooperative
  * takes shares too, so it counts only when the line says loan. */
 const LENDER = /bank\b|\b(?:lending|lenders?|financ(?:e|ing|ial)|credit)\b/i;
@@ -119,7 +129,7 @@ export const paperChecks = (i: ChecksInput): PaperChecks | null => {
    else if (!name.level && i.idName && NAME_NEEDED.has(type ?? '')) hold.push('name_unsure');
    const ends = lastDay(x);
    const good = GOOD_DAYS[type ?? ''];
-   const old = ends != null && good != null && i.sentAt - Date.parse(ends) > good * DAY;
+   const old = ends != null && good != null && i.sentAt - Date.parse(ends) > good * DAY && !yearGuessed(type, x, ends, i.sentAt, good);
    if (old) hold.push('old');
    if (i.madeWith) hold.push('edited');
    if (i.reused) hold.push('reused');
