@@ -362,6 +362,19 @@ function OpenRow({
                   </ul>
                </div>
             ) : null}
+            {row.checks.length ? (
+               <div>
+                  <p className="text-xs font-black uppercase tracking-wide text-[#a89bb8]">What our checks found</p>
+                  <ul className="mt-1.5 space-y-1.5">
+                     {row.checks.map((c) => (
+                        <li key={`${c.label}|${c.words}`} className="text-sm">
+                           <span className="font-bold text-[#e8e0f2]">{c.label}:</span>{' '}
+                           <span className={c.tone === 'wait' ? 'font-bold text-amber-300' : 'text-[#cfc6dd]'}>{c.words}</span>
+                        </li>
+                     ))}
+                  </ul>
+               </div>
+            ) : null}
             {row.linkLines.length ? (
                <div>
                   <p className="text-xs font-black uppercase tracking-wide text-[#a89bb8]">Our proof link</p>

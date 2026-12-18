@@ -1,0 +1,223 @@
+// The paper checks (paperChecks.ts) for papers that are not a proof of income of their own: the saved copy of everything
+// read at sign-up, on a proof link, in a money history and on a bill (documentScans.ts). And for papers read before the
+// checks existed (kyc-cross-check {"paper_checks": …}). A proof of income gets its checks in incomeDocs.ts.
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+import { fileMarkers } from './fileForensics.ts';
+import { buildSections, type CheckSection, type Extracted, type Flag, type Metrics, madeWithOf, nameFlags, reusedIn, riskOf, scoreOf } from './incomeDocs.ts';
+import { nameLevel } from './nameLevel.ts';
+import { paperChecks, type PaperChecks } from './paperChecks.ts';
+import { readNameAgain, withSecondName } from './secondName.ts';
+import type { GamblingFile } from './statementGambling.ts';
+import { WHOSE_PAPER_ID } from './whosePaper.ts';
+
+type Db = Pick<SupabaseClient, 'rpc'> & Partial<Pick<SupabaseClient, 'from' | 'storage'>>;
+
+/** The file's own tags, worded as the team sees them. Pure. */
+export const madeWith = (bytes: readonly Uint8Array[]): string | null => {
+   for (const b of bytes) {
+      const m = fileMarkers(b);
+      const what = m.aiLabel ?? (m.generator ? `carries a ${m.generator} tag` : m.editor ? `saved by ${m.editor}` : null);
+      if (what) return what;
+   }
+   return null;
+};
+
+const mimeOfPath = (path: string) =>
+   /\.pdf$/i.test(path) ? 'application/pdf' : /\.png$/i.test(path) ? 'image/png' : /\.webp$/i.test(path) ? 'image/webp' : 'image/jpeg';
+const asFiles = (paths: readonly string[], bytes: readonly Uint8Array[]): GamblingFile[] =>
+   bytes.map((b, i) => ({ name: paths[i]?.split('/').pop() ?? `file ${i + 1}`, mime: mimeOfPath(paths[i] ?? ''), bytes: b })) as GamblingFile[];
+
+export const idNameOf = async (svc: Pick<SupabaseClient, 'from'>, userId: string): Promise<string | null> => {
+   const { data } = await svc
+      .from('kyc_identities')
+      .select('full_name')
+      .eq('user_id', userId)
+      .not('full_name', 'is', null)
+      .order('session_created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+   return (data as { full_name?: string | null } | null)?.full_name ?? null;
+};
+
+/** Did another account send one of these files? */
+const sentByOthers = async (svc: Pick<SupabaseClient, 'from'>, userId: string, hashes: readonly string[] | null): Promise<boolean> => {
+   if (!hashes?.length) return false;
+   const found = await Promise.all(
+      ['document_scans', 'income_documents'].map((t) => svc.from(t).select('user_id').overlaps('file_hashes', [...hashes]).neq('user_id', userId).limit(1))
+   );
+   return found.some((r) => (r.data?.length ?? 0) > 0);
+};
+
+type SavedScan = { userId: string | null; origin: string; slot?: string | null; paths: string[]; doc: Extracted; bytes?: Uint8Array[] };
+/** A copy of a proof of income: that row has its own checks. The dashboard's bill is a copy with nothing else behind it. */
+const hasOwnChecks = (origin: string, slot: string | null | undefined) => origin === 'income_doc' && slot !== 'dashboard_bill';
+
+/** Right after a copy is saved, in the background. Never throws. */
+export async function checkSavedScan(svc: Db, id: string, s: SavedScan, hashes: string[] | null): Promise<void> {
+   try {
+      if (hasOwnChecks(s.origin, s.slot) || typeof svc.from !== 'function' || s.doc.readable === false) return;
+      const db = svc as Pick<SupabaseClient, 'from'>;
+      const idName = s.userId ? await idNameOf(db, s.userId) : null;
+      const key = Deno.env.get('DEEPSEEK_API_KEY');
+      const read = key ? await readNameAgain({ holder: s.doc.holder_name, docType: s.doc.doc_type, idName, files: asFiles(s.paths, s.bytes ?? []) }, { key }) : null;
+      const doc = withSecondName(s.doc, read);
+      const checks = paperChecks({
+         docType: doc.doc_type,
+         extracted: doc,
+         idName,
+         sentAt: Date.now(),
+         madeWith: madeWith(s.bytes ?? []),
+         reused: s.userId ? await sentByOthers(db, s.userId, hashes) : false
+      });
+      const { error } = await svc.rpc('document_scan_checked', {
+         p_id: id,
+         p_checks: checks,
+         p_holder: read?.says === 'theirs' ? doc.holder_name : null,
+         p_read: read
+      });
+      if (error) console.warn('paper checks: not saved', error.message);
+   } catch (err) {
+      console.warn('paper checks: not done', err instanceof Error ? err.message : String(err));
+   }
+}
+
+// ── papers read before the checks, or before their ID was checked ─────────────────────────────────────────────
+
+const BUCKETS = ['income-docs', 'pre-screenings', 'proof-requests'] as const;
+const load = async (svc: Pick<SupabaseClient, 'storage'>, paths: readonly string[]): Promise<{ paths: string[]; bytes: Uint8Array[] }> => {
+   const out = { paths: [] as string[], bytes: [] as Uint8Array[] };
+   for (const path of paths.slice(0, 4)) {
+      for (const bucket of BUCKETS) {
+         const { data } = await svc.storage.from(bucket).download(path);
+         if (!data) continue;
+         out.paths.push(path);
+         out.bytes.push(new Uint8Array(await data.arrayBuffer()));
+         break;
+      }
+   }
+   return out;
+};
+
+type DocRow = {
+   id: string;
+   user_id: string;
+   doc_type: string | null;
+   created_at: string;
+   extracted: Extracted | null;
+   metrics: Metrics | null;
+   flags: Flag[] | null;
+   checks: CheckSection[] | null;
+   questions: Array<{ id: string }> | null;
+   answers: unknown;
+   files: Array<{ path?: string }> | null;
+   memo: string | null;
+};
+const NAME_CODES = new Set(['name_mismatch', 'name_mismatch_after_id', 'name_unsure', 'name_read_again']);
+
+/**
+ * A saved proof of income after a second look at its name: the name, the name flags, the check, the colour and the score.
+ * A "whose paper is this?" that should never have been asked goes, unless they answered it. Nothing else is touched. Pure.
+ */
+export const withNameSettled = (row: DocRow, doc: Extracted, idName: string) => {
+   // Still another name: what was written stands. Not compared with an ID yet: the look after the ID check writes the flags
+   // (recheckIncomeNamesAfterId), from the name that is right now.
+   if (doc.name_read?.says === 'other' || (row.flags ?? []).some((f) => f.code === 'name_not_checked')) return { extracted: doc };
+   const flags = [...(row.flags ?? []).filter((f) => !NAME_CODES.has(f.code)), ...nameFlags(doc, idName)];
+   const identity = buildSections(flags, { ok: true }).find((c) => c.key === 'identity');
+   const answered = Array.isArray(row.answers) && row.answers.some((a) => (a as { id?: string } | null)?.id === WHOSE_PAPER_ID);
+   const theirs = doc.name_read?.says === 'theirs';
+   const score = row.metrics ? scoreOf(doc, row.metrics, flags) : null;
+   return {
+      extracted: doc,
+      flags,
+      risk: riskOf(flags),
+      ...(score == null ? {} : { score }),
+      checks: (row.checks ?? []).map((c) => (c.key === 'identity' && identity ? identity : c)),
+      ...(doc.name_read && !answered ? { questions: (row.questions ?? []).filter((q) => q.id !== WHOSE_PAPER_ID) } : {}),
+      ...(theirs && row.memo ? { memo: `ℹ️ The name was read again on ${new Date().toISOString().slice(0, 10)}: it says “${doc.holder_name}”, their own name.\n${row.memo}` } : {})
+   };
+};
+
+export type CheckedPaper = { from: 'income' | 'copy'; id: string; user: string; type: string | null; sent: string; was: string | null; checks: PaperChecks | null };
+/**
+ * Checks papers already on file. dry = says what they would be and writes nothing (the second reads are still paid for:
+ * $0.000225 a photo). Nobody is messaged. The file's own tags are looked at only for copies that are downloaded for a
+ * second name read; a proof of income had them read when it was sent.
+ */
+export async function checkPapersOnFile(
+   svc: SupabaseClient,
+   o: { userId?: string | null; ids?: string[] | null; before?: string | null; limit?: number; dry?: boolean; days?: number; ms?: number }
+): Promise<{ ok: boolean; dry: boolean; next: string | null; papers: CheckedPaper[]; errors: string[] }> {
+   const dry = o.dry !== false;
+   const stop = Date.now() + (o.ms ?? 100_000);
+   const since = new Date(Date.now() - (o.days ?? 90) * 86_400_000).toISOString();
+   const limit = Math.min(o.limit ?? 40, 100);
+   const key = Deno.env.get('DEEPSEEK_API_KEY');
+   const names = new Map<string, Promise<string | null>>();
+   const idName = (u: string) => names.get(u) ?? names.set(u, idNameOf(svc, u)).get(u)!;
+   const pick = (table: string, columns: string) => {
+      let q = svc.from(table).select(columns).gte('created_at', since).not('user_id', 'is', null).order('created_at', { ascending: false }).limit(limit);
+      if (o.userId) q = q.eq('user_id', o.userId);
+      if (o.ids) q = q.in('id', o.ids);
+      if (o.before) q = q.lt('created_at', o.before);
+      return q;
+   };
+   const [docs, scans] = await Promise.all([
+      pick('income_documents', 'id, user_id, doc_type, created_at, extracted, metrics, flags, checks, questions, answers, files, memo').eq('status', 'done'),
+      pick('document_scans', 'id, user_id, doc_type, created_at, extracted, origin, slot, paths, file_hashes').eq('readable', true)
+   ]);
+   const errors = [docs.error?.message, scans.error?.message].filter((e): e is string => !!e);
+   type ScanRow = { id: string; user_id: string; doc_type: string | null; created_at: string; extracted: Extracted; origin: string; slot: string | null; paths: string[]; file_hashes: string[] | null };
+   const docRows = (docs.data ?? []) as unknown as DocRow[];
+   const scanRows = ((scans.data ?? []) as unknown as ScanRow[]).filter((s) => !hasOwnChecks(s.origin, s.slot));
+   const full = new Map(((scans.data ?? []) as unknown as ScanRow[]).filter((s) => hasOwnChecks(s.origin, s.slot) && s.slot).map((s) => [s.slot as string, s.extracted]));
+   // Each table gives its own newest `limit` rows: below the newer of the two ends, one of them may have a hole.
+   const ends = [docs.data, scans.data].flatMap((d) => ((d?.length ?? 0) === limit ? [(d as unknown as Array<{ created_at: string }>)[limit - 1].created_at] : []));
+   const end = ends.sort().pop() ?? null;
+   const all = [...docRows.map((row) => ({ row, scan: null as ScanRow | null })), ...scanRows.map((scan) => ({ row: null as DocRow | null, scan }))]
+      .filter((x) => !end || (x.row ?? x.scan)!.created_at >= end)
+      .sort((a, b) => (b.row ?? b.scan)!.created_at.localeCompare((a.row ?? a.scan)!.created_at));
+   const papers: CheckedPaper[] = [];
+   let next = end;
+   for (const { row, scan } of all) {
+      const it = (row ?? scan)!;
+      if (Date.now() > stop) {
+         // Started over from the last one that was done.
+         next = papers.length ? papers[papers.length - 1].sent : null;
+         break;
+      }
+      if (!it.extracted || it.extracted.readable === false) continue;
+      const own = await idName(it.user_id);
+      const paths = row ? (row.files ?? []).flatMap((f) => (f.path ? [f.path] : [])) : scan!.paths;
+      let doc = it.extracted;
+      let bytes: Uint8Array[] = [];
+      if (!doc.name_read && key && own) {
+         // Only a name that is not theirs is worth a download.
+         const level = nameLevel(doc.holder_name, own);
+         if (level === 'close' || level === 'different') {
+            const files = await load(svc, paths);
+            bytes = files.bytes;
+            doc = withSecondName(doc, await readNameAgain({ holder: doc.holder_name, docType: it.doc_type, idName: own, files: asFiles(files.paths, files.bytes) }, { key }));
+         }
+      }
+      const checks = paperChecks({
+         docType: it.doc_type,
+         extracted: row && full.has(row.id) ? { ...full.get(row.id), holder_name: doc.holder_name, name_read: doc.name_read } : doc,
+         idName: own,
+         sentAt: Date.parse(it.created_at),
+         madeWith: row ? madeWithOf(row.flags ?? []) : madeWith(bytes),
+         reused: row ? reusedIn(row.flags ?? []) : await sentByOthers(svc, it.user_id, scan!.file_hashes)
+      });
+      papers.push({ from: row ? 'income' : 'copy', id: it.id, user: it.user_id, type: it.doc_type, sent: it.created_at, was: it.extracted.holder_name, checks });
+      if (dry) continue;
+      const { error } = row
+         ? await svc
+              .from('income_documents')
+              .update({ doc_checks: checks, ...(doc !== it.extracted && own ? withNameSettled(row, doc, own) : {}) })
+              .eq('id', row.id)
+         : await svc.rpc('document_scan_checked', { p_id: it.id, p_checks: checks, p_holder: doc.name_read?.says === 'theirs' ? doc.holder_name : null, p_read: doc.name_read ?? null });
+      if (error) errors.push(`${it.id}: ${error.message}`);
+   }
+   return { ok: !errors.length, dry, next, papers, errors };
+}

@@ -410,7 +410,8 @@ const withId = (full_name: string, over: Any = {}) => {
 
 e2e('a payslip in another name: the app asks whose it is, first, and not for "this payday"', async () => {
    const w = withId('Ben Demo Santos');
-   await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), SLIP);
+   await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), SLIP, 'Employee Name: Ana Cruz');
+   assertEquals([w.doc().extracted.name_read.says, w.doc().doc_checks.hold.includes('name_other')], ['other', true]);
    assertEquals(ids(w.doc()), ['n1', 'p1', 'p2']);
    assert(w.doc().questions[0].en.includes('Ana Cruz'));
    assertEquals(w.doc().decision ?? null, null);
@@ -422,8 +423,22 @@ e2e('a payslip in another name: the app asks whose it is, first, and not for "th
 
 e2e('a history in another name is asked about too, red or not', async () => {
    const w = withId('Ben Demo Santos');
-   await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(1), 'key'));
+   await run(CLEAN.map((t) => line(t)), () => analyseIncomeDocument(w.svc, D(1), 'key'), HISTORY, 'Account name: Ana Cruz');
    assertEquals(ids(w.doc())[0], 'n1');
+});
+
+e2e('a name our first reader got wrong: read again, put right, and nobody is asked whose paper it is', async () => {
+   const w = withId('Anna Cruz');
+   const sent = await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), { ...SLIP, holder_name: 'Arna Cruiz' }, 'Employee Name: ANNA CRUZ');
+   assertEquals([w.doc().extracted.holder_name, w.doc().extracted.name_read.first, w.doc().doc_checks.name.level], ['ANNA CRUZ', 'Arna Cruiz', 'same']);
+   assert(!ids(w.doc()).includes('n1') && !(w.doc().flags ?? []).some((f: Any) => f.code === 'name_mismatch'));
+   assert(!/Cruiz/.test(toBorrower(sent)));
+});
+
+e2e('two reads that do not agree: for the team, not a question to the borrower', async () => {
+   const w = withId('Ben Demo Santos');
+   await run(null, () => analyseIncomeDocument(w.svc, D(1), 'key'), SLIP, 'Employee Name: Lorna Reyes');
+   assertEquals([ids(w.doc()).includes('n1'), w.doc().doc_checks.hold.includes('name_unsure'), w.doc().decision ?? null], [false, true, null]);
 });
 
 e2e('their answer goes to the team with a new read, and never approves the paper by itself', async () => {

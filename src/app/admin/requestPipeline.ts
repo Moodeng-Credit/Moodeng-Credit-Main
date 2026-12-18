@@ -1,6 +1,7 @@
 // Admin → Requests as a pipeline (George, 2026-12-18): every loan request in motion, one row per person, the same
 // steps for everyone in order, and the step each one is stuck on, whose move it is and for how long.
 // Facts: public.admin_request_pipeline (migration 20261218060000). This file is pure: it only reads those facts.
+import { type CheckLine, checkLines, failedOn, type PaperCheck } from '@/app/admin/paperCheckLines';
 import { paperLine, type PaperLine, type WhyPaper } from '@/app/admin/unsentWhy';
 import { loanRequestStopStepLabel } from '@/lib/loanRequestDraftSync';
 
@@ -15,6 +16,8 @@ export type PipelineFacts = {
    park: boolean;
    pass: { reason: string; ends_at: string; by: string | null } | null;
    papers: WhyPaper[] | null;
+   /** What the paper checks found (public.admin_paper_checks). */
+   checks?: PaperCheck[];
    draft: {
       amount: number | null;
       repay: number | null;
@@ -103,6 +106,8 @@ export type PipelineRow = {
    headline: string;
    steps: Step[];
    papers: PaperLine[];
+   /** What our checks found on the papers they sent: failed checks, and loans on a payslip. */
+   checks: CheckLine[];
    /** Their sent request still waiting: opens the request's own panel (Remove is there). */
    requestId: string | null;
    /** Approve = public.admin_request_approve. null = nothing it would change. */
@@ -175,12 +180,16 @@ const SHORT_PAPER: Record<string, string> = {
    papers_gscore: 'GScore',
    papers_pay_lands: 'Pay landing'
 };
+/** The first letter only: names on a paper keep theirs. */
+const lower = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
 const shortPaper = (p: WhyPaper) => SHORT_PAPER[p.id] ?? p.label;
 
 /** One person's row. Pure. */
 export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
    const papersRaw = f.papers ?? [];
-   const papers = papersRaw.map(paperLine);
+   const line = (p: WhyPaper) => paperLine(p, f.checks);
+   const papers = papersRaw.map(line);
+   const held = papersRaw.some((p) => p.state === 'waiting_team' && failedOn(p.id, f.checks).length);
    const missingP = papersRaw.filter((_p, i) => papers[i].tone === 'bad' || papers[i].tone === 'warn');
    const ourP = papersRaw.filter((_p, i) => papers[i].tone === 'wait');
    const notSent = missingP.filter((p) => p.state === 'missing' && !p.ask?.open?.length);
@@ -198,6 +207,7 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
       repay: req?.repay ?? draft?.repay ?? null,
       reason: req?.reason ?? draft?.reason ?? null,
       papers,
+      checks: checkLines(f.checks),
       requestId: req?.id ?? null,
       linkLines: linkLines(f.link)
    };
@@ -215,7 +225,7 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
              .filter(Boolean)
              .join(' · ')
         : ourP.length
-          ? `Our read failed: ${ourP.map(shortPaper).join(', ')}`
+          ? `${held ? 'We must look at' : 'Our read failed'}: ${ourP.map(shortPaper).join(', ')}`
           : 'All in';
    const papersState = (stuck: boolean): StepState =>
       !papersRaw.length ? (f.pass ? 'done' : 'skip') : papersDone ? 'done' : stuck ? 'now' : 'todo';
@@ -312,7 +322,7 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
             stage: 'papers',
             whose: 'borrower',
             since: draft.updated_at,
-            headline: `Not sent. The form wants: ${missingP.map((p) => `${shortPaper(p).toLowerCase()} (${paperLine(p).words.toLowerCase()})`).join('; ')}.`,
+            headline: `Not sent. The form wants: ${missingP.map((p) => `${shortPaper(p).toLowerCase()} (${lower(line(p).words)})`).join('; ')}.`,
             steps: steps({
                form: ['done', formWords, draft.updated_at],
                papers: ['now', papersWords, draft.updated_at],
@@ -331,7 +341,7 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
             stage: 'our_check',
             whose: 'us',
             since: draft.updated_at,
-            headline: `Not sent. Waiting on us: ${ourP.map((p) => `${shortPaper(p).toLowerCase()} (${paperLine(p).words.toLowerCase()})`).join('; ')}.`,
+            headline: `Not sent. Waiting on us: ${ourP.map((p) => `${shortPaper(p).toLowerCase()} (${lower(line(p).words)})`).join('; ')}.`,
             steps: steps({
                form: ['done', formWords, draft.updated_at],
                papers: ['now', papersWords, draft.updated_at],
@@ -380,7 +390,9 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
             : isAsked(l)
               ? `Asked ${bkk(l?.sent_at ?? l?.created_at)}${l?.opened_at ? ', opened' : ', not opened'}`
               : ourP.length
-                ? 'Our reader failed: a person must look'
+                ? held
+                   ? `A person must look: ${[...new Set(ourP.flatMap((p) => failedOn(p.id, f.checks)))].join('; ')}`
+                   : 'Our reader failed: a person must look'
                 : missingP.length
                   ? 'Waiting for their papers'
                   : 'Nobody has looked yet';

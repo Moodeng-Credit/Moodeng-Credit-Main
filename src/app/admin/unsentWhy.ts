@@ -1,5 +1,6 @@
 // Why a borrower has not sent a loan request yet, in the team's words (Admin → Requests → "Started, not sent", and
 // the person page). The facts come from public.admin_unsent_why (migration 20261218040000); this file is pure.
+import { type CheckLine, checkLines, failedOn, type PaperCheck } from '@/app/admin/paperCheckLines';
 
 export type WhyPaper = {
    id: string;
@@ -23,6 +24,8 @@ export type UnsentWhy = {
    papers: WhyPaper[] | null;
    sent: { id: string; amount: number; hold: string | null; hold_since: string | null; created_at: string } | null;
    out: { id: string; amount: number; repay: number | null; due_date: string | null } | null;
+   /** What the paper checks found (public.admin_paper_checks). */
+   checks?: PaperCheck[];
 };
 
 export type Tone = 'bad' | 'warn' | 'wait' | 'good';
@@ -35,6 +38,8 @@ export type Verdict = {
    tone: Tone;
    /** Each paper the form wants, with where it stands. Empty = the papers rule doesn't apply to them. */
    papers: PaperLine[];
+   /** What our checks found on the papers they sent: failed checks, and loans on a payslip. */
+   checks: CheckLine[];
    /** Approve = the team's papers pass (one loan, 7 days). null = no button (nothing it would change). */
    approve: { label: string; after: string } | null;
    /** A request they already sent that is still waiting: Reject opens it in "Loan request review". */
@@ -66,8 +71,8 @@ const day = (iso: string | null | undefined) => {
 
 const dueDay = (iso: string | null | undefined) => (iso ? day(iso.slice(0, 10)) : '—');
 
-/** Where one paper stands. Pure. */
-export function paperLine(p: WhyPaper): PaperLine {
+/** Where one paper stands. `checks` = what the paper checks found, so a held paper says why. Pure. */
+export function paperLine(p: WhyPaper, checks?: readonly PaperCheck[]): PaperLine {
    const open = p.ask?.open?.length ?? 0;
    if (open > 0) return { label: p.label, words: `Our AI asked ${open} question${open === 1 ? '' : 's'}, not answered`, tone: 'warn' };
    if (p.whose && !p.whose.who) return { label: p.label, words: "In another name: they haven't said whose", tone: 'warn' };
@@ -76,6 +81,8 @@ export function paperLine(p: WhyPaper): PaperLine {
    if (p.cash === 'said') return { label: p.label, words: 'They said they are paid in cash: a person decides', tone: 'wait' };
    if (p.state === 'missing') return { label: p.label, words: 'Not sent', tone: 'bad' };
    if (p.state === 'reading') return { label: p.label, words: 'Sent, being read', tone: 'wait' };
+   const failed = p.state === 'waiting_team' ? failedOn(p.id, checks) : [];
+   if (failed.length) return { label: p.label, words: `Sent, a person must look: ${failed.join('; ')}`, tone: 'wait' };
    if (p.state === 'waiting_team') return { label: p.label, words: 'Sent, our read failed: a person must look', tone: 'wait' };
    if (p.state === 'not_enough') {
       const why = p.code === 'short_history' && p.days ? `history shows ${p.days} days` : (CODE_WORDS[p.code ?? ''] ?? 'needs a fix');
@@ -90,10 +97,11 @@ export function paperLine(p: WhyPaper): PaperLine {
  */
 export function unsentVerdict(why: UnsentWhy | null | undefined, draftAmount: number | null): Verdict | null {
    if (!why) return null;
-   const papers = (why.papers ?? []).map(paperLine);
+   const papers = (why.papers ?? []).map((p) => paperLine(p, why.checks));
+   const checks = checkLines(why.checks);
    const blocking = papers.filter((p) => p.tone !== 'good');
    const missing = papers.filter((p) => p.tone === 'bad' || p.tone === 'warn');
-   const base = { papers, approve: null, sentId: null, turnDown: false } as const;
+   const base = { papers, checks, approve: null, sentId: null, turnDown: false } as const;
 
    if (why.access === 'rejected') return { ...base, headline: 'Account rejected: they can’t borrow', tone: 'bad' };
    if (why.access !== 'approved') return { ...base, headline: 'Not approved to borrow yet (decide on their page first)', tone: 'warn' };
@@ -110,6 +118,7 @@ export function unsentVerdict(why: UnsentWhy | null | undefined, draftAmount: nu
             : 'nobody has looked yet';
          return {
             papers,
+            checks,
             headline: `${sent}. Off the board, waiting on papers: ${what}.${passLine}`,
             tone: 'wait',
             approve: canPass ? { label: 'Approve: put it on the board', after: 'It goes on the board now. Fund it from there.' } : null,
@@ -145,6 +154,7 @@ export function unsentVerdict(why: UnsentWhy | null | undefined, draftAmount: nu
    if (missing.length) {
       return {
          papers,
+         checks,
          headline: `Can’t send yet: ${missing.map((p) => `${p.label.toLowerCase()} (${p.words.toLowerCase()})`).join('; ')}.${passLine}`,
          tone: 'bad',
          approve: canPass
@@ -157,6 +167,7 @@ export function unsentVerdict(why: UnsentWhy | null | undefined, draftAmount: nu
    if (blocking.length) {
       return {
          papers,
+         checks,
          headline: `Waiting on us: ${blocking.map((p) => `${p.label.toLowerCase()} (${p.words.toLowerCase()})`).join('; ')}.${passLine}`,
          tone: 'wait',
          approve: canPass

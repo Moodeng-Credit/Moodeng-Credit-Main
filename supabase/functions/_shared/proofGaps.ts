@@ -9,6 +9,8 @@
 //   whole-month ask (wholeMonthProof.ts). A wrong "send Nov 15–30" is worse than a generic one.
 // - At most 2 items, most useful first: one Messenger round asks 2–3 questions.
 
+import { nameLevel } from './nameLevel.ts';
+
 export type GapCode = 'too_old' | 'payslip_other_half' | 'history_dates' | 'history_hole' | 'own_transfer' | 'bank_source' | 'not_their_name';
 
 export type GapItem = {
@@ -86,27 +88,8 @@ export const sameName = (a: string | null | undefined, b: string | null | undefi
    return x.some((w) => y.has(w));
 };
 
-/** Name words of 2+ letters, for namesMatch. */
-const nameTokens = (name: string | null | undefined) =>
-   new Set(
-      (name ?? '')
-         .toLowerCase()
-         .normalize('NFD')
-         .replace(/[̀-ͯ]/g, '')
-         .split(/[^a-z]+/)
-         .filter((t) => t.length > 1)
-   );
-/**
- * The document reader's rule for a paper against the name on their ID: two words in common (or the only word of a
- * one-word name), so a relative with the same surname is somebody else. True when either name is missing. Pure.
- */
-export const namesMatch = (a: string | null | undefined, b: string | null | undefined): boolean => {
-   const x = nameTokens(a);
-   const y = nameTokens(b);
-   if (!x.size || !y.size) return true;
-   const shared = [...x].filter((t) => y.has(t)).length;
-   return shared >= Math.min(2, x.size, y.size);
-};
+/** Could this paper be theirs? Anything but a clearly different name (nameLevel.ts), and true when either name is missing. Pure. */
+export const namesMatch = (a: string | null | undefined, b: string | null | undefined): boolean => nameLevel(a, b) !== 'different';
 
 const BANKS =
    'bdo|bpi|vybe|metrobank|unionbank|landbank|land bank|pnb|security bank|rcbc|gotyme|go tyme|seabank|maribank|maya|cimb|china ?bank|eastwest|psbank|ps bank|uno ?bank|tonik|ownbank|komo|bank of commerce|aub|robinsons bank|sterling bank|dbp|paymongo|shopeepay|coins\\.ph|grabpay';

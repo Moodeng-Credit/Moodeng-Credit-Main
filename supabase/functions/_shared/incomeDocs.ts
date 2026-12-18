@@ -36,9 +36,12 @@ import {
    withPayAccountGap
 } from './incomeCard.ts';
 import { docMonthlyPhp, incomeLadderLine, saidIncome } from './incomeLadder.ts';
+import { nameLevel } from './nameLevel.ts';
+import { loanWords, PAPER_CHECKS_SWITCH, type NameRead, type PaperChecks, paperChecks } from './paperChecks.ts';
+import { readNameAgain, withSecondName } from './secondName.ts';
 import { namesMatch } from './proofGaps.ts';
 import { otherNameOn } from './notAddingUp.ts';
-import { whosePaperQuestion, withWhosePaper } from './whosePaper.ts';
+import { whoseBusinessQuestion, whosePaperQuestion, withWhosePaper } from './whosePaper.ts';
 import { loadBorrowerPapers, missingFor, restateSends } from './borrowerPapers.ts';
 import { asksForMorePay, holdLend, missingPaperFlag, missingPaperName, missingPaperQuestion, saidBefore, type MissingPaper } from './moreAsks.ts';
 import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
@@ -143,6 +146,8 @@ export type Extracted = {
    from_photos?: boolean;
    /** Only while reading: which account each photo page shows. Never saved. */
    page_accounts?: PageAccount[];
+   /** The name was read a second time (secondName.ts): what the first read said, and what came of it. */
+   name_read?: NameRead;
 };
 
 export type Flag = { code: string; severity: 'red' | 'orange' | 'info'; detail: string };
@@ -449,6 +454,23 @@ export const computeMetrics = (doc: Extracted): Metrics => {
    };
 };
 
+/**
+ * What the name on a paper says next to their ID (nameLevel.ts): somebody else's (red), a letter or two away, or two reads
+ * that do not agree (orange: a person looks, nobody is asked), or put right by the second read (secondName.ts). Pure.
+ */
+export const nameFlags = (doc: { doc_type?: string | null; holder_name?: string | null; name_read?: NameRead }, kycName: string | null | undefined): Flag[] => {
+   const read = doc.name_read;
+   if (read?.says === 'theirs') {
+      return [{ code: 'name_read_again', severity: 'info', detail: `First read as “${read.first}”. Read again: it says “${read.second}”, their own name.` }];
+   }
+   const level = nameLevel(doc.holder_name, kycName);
+   if (doc.doc_type === 'business_permit' ? level === 'close' || level === 'different' : level === 'different' && read?.says !== 'unsure') {
+      return [nameMismatchFlag(doc.doc_type, doc.holder_name, kycName)];
+   }
+   if (level !== 'close' && level !== 'different') return [];
+   const again = read?.second && read.second !== doc.holder_name ? ` A second read says “${read.second}”.` : read ? ' A second read did not settle it.' : '';
+   return [{ code: 'name_unsure', severity: 'orange', detail: `The name on it reads “${doc.holder_name}”, their ID says “${kycName}”.${again} Look at the paper.` }];
+};
 /**
  * A business permit is in the BUSINESS's name ("Royal Excellence Lifestyle Corporation"), which can never match
  * a person's ID, so "someone else's document" (red, score capped at 30) was wrong by construction (2026-12-12).
@@ -1087,9 +1109,7 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
    } else if (ctx.kycName?.trim() && !doc.holder_name?.trim()) {
       flags.push({ code: 'name_not_on_document', severity: 'info', detail: 'No name is printed on this document, so nothing was compared with their ID.' });
    }
-   if (!namesMatch(doc.holder_name, ctx.kycName)) {
-      flags.push(nameMismatchFlag(doc.doc_type, doc.holder_name, ctx.kycName));
-   }
+   flags.push(...nameFlags(doc, ctx.kycName));
 
    // --- Ability to repay --------------------------------------------------------------------------
    const detectedMonthly = monthlyIncome(metrics);
@@ -1511,11 +1531,11 @@ export type CheckSection = {
 const SECTIONS: Array<{ key: string; label: string; codes: string[] }> = [
    { key: 'authentic', label: 'Not edited', codes: ['balance_math', 'running_balance', 'payslip_math', 'made_in_editor', 'edited_after_creation', 'visual_anomaly', 'edited_image', 'payslip_sent_before_period_end'] },
    { key: 'not_ai', label: 'Not AI-made', codes: ['ai_label', 'ai_generator', 'ai_image_size', 'gcash_ref_repeated', 'gcash_ref_format'] },
-   { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_not_on_document', 'number_matches_account', BUSINESS_NAME_FLAG, 'name_mismatch_after_id', 'name_matched_after_id'] },
+   { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_not_on_document', 'number_matches_account', BUSINESS_NAME_FLAG, 'name_mismatch_after_id', 'name_matched_after_id', 'name_unsure', 'name_read_again'] },
    { key: 'unique', label: 'Not used by another account', codes: ['same_file_other_account', 'same_rows_other_account', 'same_id_other_account'] },
    { key: 'recent', label: 'Recent and 2+ months', codes: ['old_document', 'short_history'] },
    { key: 'income', label: 'Regular income', codes: ['no_income_rows', 'no_regular_income', NO_INCOME_LEFT, 'income_below_stated', 'one_big_deposit', 'salary_landed', 'salary_not_landed'] },
-   { key: 'afford', label: 'Can afford the repayment', codes: ['repayment_vs_income', 'balance_below_repayment', 'due_far_from_payday', 'live_call'] }
+   { key: 'afford', label: 'Can afford the repayment', codes: ['repayment_vs_income', 'balance_below_repayment', 'due_far_from_payday', 'live_call', 'payslip_loans'] }
 ];
 const FAKE_SECTIONS = new Set(['authentic', 'not_ai', 'identity', 'unique']);
 
@@ -1560,6 +1580,14 @@ export const verdictOf = (flags: Flag[], docType: Extracted['doc_type']): { verd
    if (has('short_history')) return { verdict: 'needs_review', reason: null };
    return { verdict: serious.length ? 'needs_review' : 'looks_good', reason: null };
 };
+
+/** What the file itself says it was made or changed with (the checks on the file, above). Pure. */
+const MADE_WITH_FLAGS = new Set(['ai_label', 'ai_generator', 'edited_image', 'made_in_editor']);
+const REUSED_FLAGS = new Set(['same_file_other_account', 'same_rows_other_account', 'same_id_other_account']);
+export const madeWithOf = (flags: readonly Flag[]): string | null => flags.find((f) => MADE_WITH_FLAGS.has(f.code) && f.severity !== 'info')?.detail ?? null;
+export const reusedIn = (flags: readonly Flag[]): boolean => flags.some((f) => REUSED_FLAGS.has(f.code));
+const settingOf = (rows: unknown, key: string): string =>
+   ((rows ?? []) as Array<{ key: string; value: string | null }>).find((r) => r.key === key)?.value?.trim().toLowerCase() ?? '';
 
 const VERDICT_LINE: Record<Verdict, string> = {
    resend: '↩️ Asked them to resend',
@@ -1679,6 +1707,7 @@ export const pickRecheckedPayslip = (first: Payslip, again: Nullable<Payslip>): 
 const keepScanExtras = (first: Payslip, again: Payslip): Payslip => ({
    ...again,
    ...(first.deduction_lines !== undefined && again.deduction_lines === undefined ? { deduction_lines: first.deduction_lines } : {}),
+   ...(first.undeducted !== undefined && again.undeducted === undefined ? { undeducted: first.undeducted } : {}),
    ...(first.hire_date !== undefined && again.hire_date === undefined ? { hire_date: first.hire_date } : {}),
    ...(first.ytd_gross !== undefined && again.ytd_gross === undefined ? { ytd_gross: first.ytd_gross } : {}),
    // Null too: the second look asks for the money only, and a pay date or bank it did not copy is not "not printed".
@@ -1694,8 +1723,8 @@ const keepScanExtras = (first: Payslip, again: Payslip): Payslip => ({
  */
 export const withoutScanExtras = (doc: Extracted): Extracted => {
    const p = doc.payslip;
-   if (!p || (p.deduction_lines === undefined && p.hire_date === undefined && p.ytd_gross === undefined)) return doc;
-   const { deduction_lines: _l, hire_date: _h, ytd_gross: _y, ...rest } = p;
+   if (!p || (p.deduction_lines === undefined && p.hire_date === undefined && p.ytd_gross === undefined && p.undeducted === undefined)) return doc;
+   const { deduction_lines: _l, hire_date: _h, ytd_gross: _y, undeducted: _u, ...rest } = p;
    return { ...doc, payslip: rest };
 };
 
@@ -1703,7 +1732,8 @@ export const withoutScanExtras = (doc: Extracted): Extracted => {
  * The scan-only payslip keys, only when the model sent them (never added as empty, so a read without SCAN_NOTE
  * keeps exactly today's shape). Pure.
  */
-const scanExtrasOf = (p: Record<string, unknown>): Pick<Payslip, 'deduction_lines' | 'hire_date' | 'ytd_gross'> => ({
+const scanExtrasOf = (p: Record<string, unknown>): Pick<Payslip, 'deduction_lines' | 'hire_date' | 'ytd_gross' | 'undeducted'> => ({
+   ...(Array.isArray(p.undeducted) ? { undeducted: sectionsOf(p.undeducted) } : {}),
    ...(Array.isArray(p.deduction_lines) ? { deduction_lines: sectionsOf(p.deduction_lines) } : {}),
    ...('hire_date' in p ? { hire_date: typeof p.hire_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.hire_date.trim()) ? p.hire_date.trim() : null } : {}),
    ...('ytd_gross' in p ? { ytd_gross: numOrNull(p.ytd_gross) } : {})
@@ -1955,7 +1985,7 @@ THIS UPLOAD IS A BILL (electricity, water, internet or phone), sent to show the 
 // arithmetic checks never read them.
 export const SCAN_NOTE = `
 
-PAYSLIPS ONLY (skip this for any other document): inside "payslip" add three more keys. "deduction_lines": EVERY single deduction line exactly as printed, one entry per line, with its own amount: [{"label": "SSS Contribution", "amount": 450}, {"label": "SSS Loan", "amount": 1200}, {"label": "Withholding Tax", "amount": 300}]. List the lines themselves, not only the block subtotals (deduction_sections keeps the subtotals as before). "hire_date": the date hired / employment date / date started as YYYY-MM-DD when one is printed, else null. "ytd_gross": the year-to-date gross pay when printed, else null. Copy what is printed, never guess.`;
+PAYSLIPS ONLY (skip this for any other document): inside "payslip" add four more keys. "deduction_lines": EVERY single deduction line exactly as printed, one entry per line, with its own amount: [{"label": "SSS Contribution", "amount": 450}, {"label": "SSS Loan", "amount": 1200}, {"label": "Withholding Tax", "amount": 300}]. List the lines themselves, not only the block subtotals (deduction_sections keeps the subtotals as before). "hire_date": the date hired / employment date / date started as YYYY-MM-DD when one is printed, else null. "ytd_gross": the year-to-date gross pay when printed, else null. "undeducted": some payslips have a separate list of loans or obligations that were due but NOT taken from this pay ("Undeducted Obligations", "Not Deducted", "Insufficient Net Pay"): every line of it in the same shape as deduction_lines, and never in deduction_lines, deduction_sections or total_deductions; [] when there is none. Copy what is printed, never guess.`;
 
 /**
  * The extra system text for one read: the bill note, the caller's note, then SCAN_NOTE (only when scan is on).
@@ -3016,18 +3046,21 @@ export const nameRecheck = (
    doc: {
       flags: Flag[] | null;
       checks: CheckSection[] | null;
-      extracted: { holder_name?: string | null; doc_type?: string | null } | null;
+      extracted: { holder_name?: string | null; doc_type?: string | null; name_read?: NameRead } | null;
    },
    kycName: string
 ): { flags: Flag[]; checks: CheckSection[]; matched: boolean; holder: string } | null => {
    const flags = doc.flags ?? [];
    const holder = doc.extracted?.holder_name?.trim() ?? '';
    if (!holder || !kycName.trim() || !flags.some((f) => f.code === 'name_not_checked')) return null;
-   const matched = namesMatch(holder, kycName);
-   const flag: Flag = matched
+   const unsure = nameFlags({ ...doc.extracted, holder_name: holder }, kycName).find((f) => f.code === 'name_unsure');
+   const matched = !unsure && namesMatch(holder, kycName);
+   const flag: Flag = unsure
+      ? unsure
+      : matched
       ? { code: 'name_matched_after_id', severity: 'info', detail: `Matches their ID name “${kycName}” (checked after Didit).` }
       : nameMismatchFlag(doc.extracted?.doc_type, holder, kycName, ' (checked after Didit)');
-   const nextFlags = [...flags.filter((f) => f.code !== 'name_not_checked'), flag];
+   const nextFlags = [...flags.filter((f) => f.code !== 'name_not_checked' && f.code !== flag.code), flag];
    const checks = (doc.checks ?? []).map((c) =>
       c.key === 'identity' ? { ...c, status: matched ? ('pass' as const) : flag.severity === 'red' ? ('fail' as const) : ('warn' as const), notes: [flag.detail] } : c
    );
@@ -3074,7 +3107,7 @@ export const recheckIncomeNamesAfterId = async (supabase: SupabaseClient, userId
       const who = personOf(user, userId);
       for (const m of mismatches) {
          const [docId, holder] = m.split('|');
-         const text = `🪪 ${who}: name on their proof of income “${holder}” doesn't match their ID name “${kycName}”.
+         const text = `🪪 ${who}: name on their proof of income reads “${holder}”. That is not their ID name “${kycName}”.
 Checked now that Didit is done. Nothing was blocked — look before funding.`;
          if (chat?.value) await sendTelegramMessage(chat.value, text, { inlineKeyboard: incomeDocKeyboard(docId, true, userId) }).catch(() => undefined);
          await postDiscord(
@@ -3320,7 +3353,7 @@ export const analyseIncomeDocument = async (
          .maybeSingle(),
       // The team chat, the income_definitions setting (incomeDefinitions.ts), document_scans (documentScans.ts) and the
       // gambling merchant list (statementGambling.ts), in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', PAY_PAPER_ASK_SWITCH]),
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, 'gambling_merchants', PAY_PAPER_ASK_SWITCH, PAPER_CHECKS_SWITCH]),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
@@ -3673,7 +3706,7 @@ export const analyseIncomeDocument = async (
    // resend, sending the same file back means they're stuck — it waits for the team.
    const { data: sameFile } = await supabase
       .from('income_documents')
-      .select('created_at, verdict, resend_reason, tier, row_keys, id_hashes, doc_type, extracted, metrics, flags, memo, risk, score, checks, ai_note, repay_chance, repay_reasons, model')
+      .select('created_at, verdict, resend_reason, tier, row_keys, id_hashes, doc_type, extracted, metrics, flags, memo, risk, score, checks, ai_note, repay_chance, repay_reasons, model, doc_checks')
       .eq('user_id', row.user_id)
       .neq('id', id)
       .eq('status', 'done')
@@ -3778,6 +3811,13 @@ export const analyseIncomeDocument = async (
          bytes: loaded.map((f) => f.bytes)
       });
    };
+   // A name on a photo that is not their ID name is read a second time, by another reader, before it counts or anyone is asked.
+   const nameRead = await readNameAgain(
+      { holder: doc.holder_name, docType: doc.doc_type, idName: kyc?.full_name, files: loaded, passwords },
+      { key: apiKey }
+   );
+   doc = withSecondName(doc, nameRead);
+   full = withSecondName(full, nameRead);
    // ID numbers become hashes right away; the numbers themselves are never saved.
    const idHashes = await idKeys(doc.id_numbers ?? []);
    doc = { ...doc, id_numbers: [] };
@@ -3940,6 +3980,19 @@ export const analyseIncomeDocument = async (
       });
    }
    flags.push(...otherAccountFlags(doc, kyc?.full_name ?? null));
+   // The checks every paper gets (paperChecks.ts), kept on the row. The loans come from the full read.
+   const docChecks = paperChecks({
+      docType: doc.doc_type,
+      extracted: full,
+      idName: kyc?.full_name ?? null,
+      sentAt: Date.parse(String(row.created_at)) || Date.now(),
+      madeWith: madeWithOf(flags),
+      reused: reusedIn(flags)
+   });
+   const loansLine = docChecks && loanWords(docChecks);
+   if (loansLine) flags.push({ code: 'payslip_loans', severity: 'info', detail: `${loansLine}.` });
+   // A name nobody could settle never approves itself, whatever the switch says.
+   const heldByChecks = flags.some((f) => f.code === 'name_unsure') || (Boolean(docChecks?.hold.length) && settingOf(chatRows, PAPER_CHECKS_SWITCH) === 'on');
    // Still missing from everything they sent (moreAsks.ts): their other wallet, the rest of a month of earnings.
    // Worked out over the person, not this send alone (borrowerPapers.ts). This send is not saved yet, so it is added here.
    const lookForMissing = async () => {
@@ -4097,6 +4150,7 @@ export const analyseIncomeDocument = async (
       ai_note: aiNote ? `${aiNote.direction} (${aiNote.votes.join(', ')}): ${aiNote.note}${aiNote.ask.length ? ` Ask: ${aiNote.ask.join(' ')}` : ''}` : null,
       repay_chance: aiNote?.repayChance ?? null,
       repay_reasons: aiNote?.reasons.length ? aiNote.reasons : null,
+      doc_checks: docChecks,
       model: MODEL
    };
    const checkLine = checkLines(checks);
@@ -4123,8 +4177,9 @@ export const analyseIncomeDocument = async (
    // Never for someone who can't post a loan request (rejected / blocked): it waits for the team, who are told so.
    // Never with two accounts in one send: the figures are one account's, so a person looks at them together.
    // Never when the photos could not be checked for gambling, or may show some (incomeDocPhotos.ts): a person looks.
+   // Never with a failed paper check while those hold papers (paperChecks.ts).
    // Never while something is missing, or while another paper of theirs is still being read (it can show a second wallet).
-   const autoApprove = canAsk && !halfHold && !missingPapers.length && allRead && !gambling && !gamblingHeld(flags) && !others.length && !readIncomplete(flags) && (stepAuto || aiAuto);
+   const autoApprove = canAsk && !halfHold && !missingPapers.length && allRead && !gambling && !gamblingHeld(flags) && !others.length && !readIncomplete(flags) && !heldByChecks && (stepAuto || aiAuto);
    // The AI's questions, worded for the borrower: they answer on /documents or on Messenger (DOCS), and
    // the answers go back into the opinion (reviewWithAnswers). Not when it approved itself, and not on
    // fraud signs (those are the team's to raise).
@@ -4138,7 +4193,8 @@ export const analyseIncomeDocument = async (
    // Somebody else's name on it: asked first, red or not (whosePaper.ts). The history with "this payday" is then not asked:
    // it is not their payday.
    const otherName = rejectedNow ? null : otherNameOn({ doc_type: doc.doc_type, extracted: doc }, kyc?.full_name ?? null);
-   const whosePaper = otherName ? [whosePaperQuestion(otherName, country)] : [];
+   const business = !rejectedNow && docChecks?.hold.includes('business_name') ? doc.holder_name : null;
+   const whosePaper = otherName ? [whosePaperQuestion(otherName, country)] : business ? [whoseBusinessQuestion(business, country)] : [];
    const proofQuestions = doc.doc_type === 'payslip' && !rejectedNow ? payslipProofQuestions(country, { askHistory: !otherName && !hasHistoryForPayday(doc, otherDocs) }) : [];
    const aiQuestions =
       !autoApprove && !rejectedNow && risk !== 'red' && aiNote?.ask.length && Date.now() - startedAt < 100_000
@@ -4322,7 +4378,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       .is('answers_reviewed_at', null)
       // Undecided, or approved by itself (a team decision closes the questions).
       .or('decision.is.null,decided_by.like.auto*')
-      .select('id, user_id, files, questions, answers, extracted, metrics, flags, checks, score, ai_note, requested_amount, requested_repay, created_at, decision, verdict')
+      .select('id, user_id, files, questions, answers, extracted, metrics, flags, checks, score, ai_note, requested_amount, requested_repay, created_at, decision, verdict, doc_checks')
       .maybeSingle();
    if (!claimed) return { ok: true, skipped: 'already reviewed or decided' };
    const questions = (claimed.questions ?? []) as BorrowerQuestion[];
@@ -4332,7 +4388,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    const [{ data: user, error: userError }, { data: chatRows }, { data: loan }, { data: leanSwitchRow }, { data: kyc }] = await Promise.all([
       supabase.from('users').select('username, display_name, loan_access_status, account_status, loan_requests_blocked, blocked_for_good_at').eq('id', claimed.user_id).maybeSingle(),
       // The team chat, the income_definitions setting (incomeDefinitions.ts) and the gambling list, in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, 'gambling_merchants']),
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, 'gambling_merchants', PAPER_CHECKS_SWITCH]),
       supabase
          .from('loans')
          .select('loan_amount, total_repayment_amount, due_date')
@@ -4462,6 +4518,9 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       !readIncomplete(claimed.flags as Flag[] | null) &&
       // Somebody else's name on it: a person reads what they said and decides, whenever the name was found.
       !otherNameOn({ doc_type: doc?.doc_type, extracted: doc }, kyc?.full_name ?? null) &&
+      // A name nobody could settle, or a failed paper check while those hold papers: a person looks (paperChecks.ts).
+      !((claimed.flags ?? []) as Flag[]).some((f) => f.code === 'name_unsure') &&
+      !((claimed.doc_checks as PaperChecks | null)?.hold.length && settingOf(chatRows, PAPER_CHECKS_SWITCH) === 'on') &&
       // Half a month still waiting: a typed answer never approves it, the other payslip (or the team) does.
       !((claimed.flags ?? []) as Flag[]).some((f) => f.code === HALF_MONTH_FLAG) &&
       // Their other wallet or the rest of their pay never came (the paper closes that, not an answer), or is being read.

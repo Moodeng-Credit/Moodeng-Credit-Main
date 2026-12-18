@@ -79,6 +79,7 @@ export const UNTRUSTED_FLAGS: ReadonlySet<string> = new Set([
    'rows_incomplete',
    'read_slips',
    'name_mismatch',
+   'name_unsure',
    'same_file_other_account'
 ]);
 /** Not older than this: nobody remembers a transfer from three months ago, honest or not. */
