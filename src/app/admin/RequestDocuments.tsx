@@ -70,7 +70,7 @@ function Doc({
                >
                   <Tile className={`block ${n > 1 ? 'h-[5.5rem] w-16' : 'h-28 w-20'}`} file={f} url={urls[f.path]} />
                   {i === PAGES - 1 && n > PAGES ? (
-                     <span className="absolute inset-0 grid place-items-center rounded-lg bg-black/60 text-sm font-semibold text-white">
+                     <span className="absolute bottom-1 right-1 rounded bg-black px-1.5 py-0.5 text-xs font-semibold text-white">
                         +{n - PAGES}
                      </span>
                   ) : null}
@@ -225,7 +225,11 @@ export default function RequestDocuments({ userId, papers }: { userId: string; p
                                  ? 'Not loaded'
                                  : paper.tone === 'bad'
                                    ? 'Nothing to open yet'
-                                   : 'No file is saved for this one'}
+                                   : docs.others.length
+                                     ? 'No file with this label. Look in the other files below.'
+                                     : paper.id === 'papers_gscore'
+                                       ? 'No picture. The score can be typed in too.'
+                                       : 'No file is saved for this one'}
                            </p>
                         ) : (
                            <div aria-busy="true" className="h-28 w-20 animate-pulse rounded-lg bg-[#241044] motion-reduce:animate-none" />
@@ -236,7 +240,10 @@ export default function RequestDocuments({ userId, papers }: { userId: string; p
             </ul>
          ) : null}
          {docs.others.length ? (
-            <details className="group mt-3" open={!papers.length}>
+            <details
+               className="group mt-3"
+               open={docs.papers.every((p) => p.items.length || p.paper.tone === 'bad') && papers.length ? undefined : true}
+            >
                <summary
                   className={`inline-flex min-h-11 cursor-pointer items-center rounded text-sm font-semibold text-[#c9a7ff] hover:underline sm:min-h-9 ${FOCUS}`}
                >

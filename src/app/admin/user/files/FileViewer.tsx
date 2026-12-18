@@ -57,12 +57,20 @@ export default function FileViewer({
    useEffect(() => {
       if (!pdfFile || !window.matchMedia?.('(min-width: 768px) and (pointer: fine)').matches) return;
       let live = true;
-      freshLink(pdfFile).then(
-         (url) => live && setPdf({ path: pdfFile.path, url }),
-         () => live && setFailed(true)
-      );
+      let url: string | null = null;
+      // Its own copy, not the storage link: storage may refuse to be shown inside a page. No copy = the button below.
+      void freshLink(pdfFile)
+         .then((link) => fetch(link))
+         .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+         .then((b) => {
+            if (!live) return;
+            url = URL.createObjectURL(new Blob([b], { type: 'application/pdf' }));
+            setPdf({ path: pdfFile.path, url });
+         })
+         .catch(() => undefined);
       return () => {
          live = false;
+         if (url) URL.revokeObjectURL(url);
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [pdfPath]);
@@ -112,7 +120,7 @@ export default function FileViewer({
                      <Tile className="mx-auto h-32 w-24" file={file} url={undefined} />
                      <p className="max-w-xs text-sm text-[#a89bb8]">
                         {file.kind === 'pdf'
-                           ? 'PDFs open in a new tab.'
+                           ? 'A PDF. Open it in a new tab if it does not show here.'
                            : file.kind === 'heic'
                              ? 'This iPhone photo type does not show in the browser. Open it to download it.'
                              : 'This cannot be shown here.'}

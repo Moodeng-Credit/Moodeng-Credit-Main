@@ -32,9 +32,10 @@ export function fileChecks(item: SentItem, paperId: string | null): Check[] {
    const need = paperId ? NEEDS[paperId] : undefined;
    if (item.read === 'reading') return [{ key: 'reads', mark: 'ask', words: 'Our AI is still reading it' }];
    if (need) {
-      const unsure = !item.label || item.why === 'not_checked' || item.why === 'unknown' || item.why === 'unread';
-      if (item.read === 'failed') out.push({ key: 'fits', mark: 'ask', words: `Open it to see if it is ${KIND[need]}` });
+      const unsure = !item.mark && (!item.label || item.read === 'not_read' || (item.why !== null && item.why !== 'differs'));
+      if (item.read === 'failed' && !item.mark) out.push({ key: 'fits', mark: 'ask', words: `Open it to see if it is ${KIND[need]}` });
       else if (unsure) out.push({ key: 'fits', mark: 'ask', words: `Nobody checked that it is ${KIND[need]}` });
+      else if (item.group === need && item.why === 'differs' && item.whyText) out.push({ key: 'fits', mark: 'no', words: item.whyText });
       else if (item.group === need) out.push({ key: 'fits', mark: 'yes', words: 'Right kind of document' });
       else
          out.push({

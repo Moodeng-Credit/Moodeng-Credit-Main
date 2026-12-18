@@ -274,7 +274,8 @@ function finish(d: Draft, checks: Map<string, LabelCheck>): SentItem {
       mark: current,
       group: groupOf(now),
       again: d.again ?? [],
-      read: state,
+      // Sorted from the picture in the chat is not read.
+      read: d.how ? 'not_read' : state,
       slot: d.slot ?? null,
       help: d.help ?? null,
       helpWhy: d.helpWhy ?? null
@@ -306,7 +307,10 @@ export type FilesInput = {
    checks: LabelCheck[];
    /** income_documents id → which loan-form paper it was sent for. */
    sentFor: Record<string, string>;
+   /** Bill and GScore photos sent from the loan form or the home card (evidence_card_attempts). */
+   cards?: CardPhoto[];
 };
+export type CardPhoto = { path: string; card: 'bill' | 'gscore' | string; readable: boolean | null; failed: boolean | null; at: string };
 export type FilesView = {
    items: SentItem[];
    groups: Array<{ group: FileGroup; name: string; items: SentItem[] }>;
@@ -570,6 +574,26 @@ export function filesTheySent(input: FilesInput): FilesView {
          state: stateOf(s),
          facts: [],
          docId: null
+      });
+   }
+
+   // The rest of the bill and GScore photos: a GScore read keeps only the number, and a failed read keeps nothing.
+   for (const c of input.cards ?? []) {
+      const files = fresh([{ path: c.path }]);
+      if (!files.length) continue;
+      const kind = c.card === 'gscore' ? 'gscore' : 'bill';
+      drafts.push({
+         files: files.map((f) => fileOf(f, 'income_doc')),
+         at: c.at,
+         place: 'Loan form',
+         sentAs: kind,
+         label: c.readable ? kind : null,
+         readAs: c.readable ? kind : null,
+         by: null,
+         state: c.readable ? 'read' : 'failed',
+         facts: [],
+         docId: null,
+         slot: kind === 'gscore' ? 'papers_gscore' : null
       });
    }
 

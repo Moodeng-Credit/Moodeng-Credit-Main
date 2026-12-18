@@ -191,4 +191,25 @@ describe('RequestPipelineSection', () => {
       await tap('Bea Cruz');
       expect(host.querySelector('[role=region]')).toBeNull();
    });
+
+   it('a paper with no file under it points at the other files, and those are open', async () => {
+      const files = [{ path: 'u/x.jpg', name: 'x.jpg', mime: 'image/jpeg', size: 1 }];
+      const odd = {
+         id: 'd2',
+         files,
+         status: 'done',
+         doc_type: 'other',
+         verdict: null,
+         score: 10,
+         flags: [],
+         extracted: null,
+         created_at: '2026-12-17T05:00:00Z'
+      };
+      loadFiles.mockResolvedValue({ failed: [], input: { ...noFiles, docs: [odd] } });
+      await show({ facts: PIPELINE_FIXTURES });
+      await tap('Bea Cruz');
+      expect(host.querySelector('[data-paper=papers_gscore]')?.textContent).toContain('Look in the other files below');
+      expect(host.querySelector<HTMLDetailsElement>('[role=region] details')?.open).toBe(true);
+      expect(host.querySelectorAll('[data-testid=request-document]')).toHaveLength(1);
+   });
 });

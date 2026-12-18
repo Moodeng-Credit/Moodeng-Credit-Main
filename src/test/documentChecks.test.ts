@@ -91,6 +91,22 @@ describe('what we say about a file', () => {
       expect(words(file('c', { read: 'reading', label: null }), 'papers_payslips')).toEqual(['ask: Our AI is still reading it']);
    });
 
+   it('no green tick when our two reads disagree, or when the chat only sorted the picture', () => {
+      const whyText = 'Labelled payslip, read as bank statement';
+      expect(words(file('a', { why: 'differs', whyText }), 'papers_payslips')[0]).toBe(`no: ${whyText}`);
+      expect(words(file('b', { label: 'bill', group: 'bill', read: 'not_read' }), 'papers_electric')).toEqual([
+         'ask: Nobody checked that it is a bill',
+         'ask: No AI has read it'
+      ]);
+   });
+
+   it('the team said the label is right: it is the right kind, also when no AI read it', () => {
+      const mark = { path: 'b', shown: 'bill', verdict: 'right' as const, correct: null, by: 'Team', at: '2026-12-10T05:00:00.000Z' };
+      expect(words(file('b', { label: 'bill', group: 'bill', read: 'not_read', mark }), 'papers_electric')[0]).toBe(
+         'yes: Right kind of document'
+      );
+   });
+
    it('says the proof words once', () => {
       expect(
          onTheFile(file('a', { facts: ['₱8,400 take-home pay', 'Strong proof of income', 'Could not be used as proof of income: old'] }))
