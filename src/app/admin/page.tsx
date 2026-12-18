@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { ChevronRight } from 'lucide-react';
@@ -208,6 +208,11 @@ function AdminPanel() {
    const [recoveryNote, setRecoveryNote] = useState('');
    const [selectedRequestId, setSelectedRequestId] = useState('');
    const [removingRequest, setRemovingRequest] = useState<AdminLoanRequest | null>(null);
+   // Requests: goes up after a Remove, so the lists are read again.
+   const [requestsVersion, setRequestsVersion] = useState(0);
+   // A request picked in the search bar: the lists open it; one that isn't in them (a test account) shows in the full list.
+   const [searchedRequestId, setSearchedRequestId] = useState<string | null>(null);
+   const [fullRequestList, setFullRequestList] = useState(false);
    const [requestReviewNote, setRequestReviewNote] = useState('Reviewed from the admin panel.');
    const [statusMessage, setStatusMessage] = useState<string | null>(null);
    const [error, setError] = useState<string | null>(null);
@@ -257,6 +262,7 @@ function AdminPanel() {
          // not a scroll down the directory.
          navigate(`/admin/user/${result.id}`);
       } else {
+         setSearchedRequestId(result.id);
          setSelectedRequestId(result.id);
          setActiveTab('requests');
       }
@@ -278,6 +284,14 @@ function AdminPanel() {
       if (window.matchMedia('(min-width: 1280px)').matches) return;
       requestAnimationFrame(() => requestDetailRef.current?.scrollIntoView({ block: 'start' }));
    }
+
+   const searchDone = useCallback((id: string, here: boolean) => {
+      setSearchedRequestId(null);
+      if (here) return;
+      setFullRequestList(true);
+      setSelectedRequestId(id);
+      requestAnimationFrame(() => document.getElementById('loan-request-review')?.scrollIntoView({ block: 'start' }));
+   }, []);
 
    // One sent request's own panel: everything about it, the review note, keep / flag / Remove. Shown inside its open row
    // in the pipeline, and in the full list below.
@@ -1068,6 +1082,9 @@ function AdminPanel() {
          {activeTab === 'requests' ? (
             <RequestPipelineSection
                onOpenRequest={setSelectedRequestId}
+               version={requestsVersion}
+               findRequestId={searchedRequestId}
+               onFindDone={searchDone}
                renderRequest={(id) => {
                   const request = loanRequests.find((r) => r.id === id);
                   return request ? (
@@ -1082,15 +1099,20 @@ function AdminPanel() {
          {activeTab === 'requests' && callApprovalCount ? (
             <p className="mt-6 text-sm text-[#a89bb8]">
                {callApprovalCount === 1 ? '1 new borrower is' : `${callApprovalCount} new borrowers are`} waiting for a yes or no after their call.{' '}
-               <button type="button" onClick={() => setActiveTab('calls')} className="font-bold text-[#b99cff] underline">
+               <button type="button" onClick={() => setActiveTab('calls')} className="inline-flex min-h-11 items-center font-bold text-[#b99cff] underline underline-offset-2 sm:min-h-0">
                   Open Calls
                </button>
             </p>
          ) : null}
 
          {activeTab === 'requests' ? (
-            <details id="loan-request-review" className="group mt-4 scroll-mt-28 space-y-6">
-               <summary className="flex cursor-pointer list-none items-center gap-2 text-base font-bold text-[#cfc6dd] [&::-webkit-details-marker]:hidden">
+            <details
+               id="loan-request-review"
+               open={fullRequestList}
+               onToggle={(event) => setFullRequestList(event.currentTarget.open)}
+               className="group mt-2 scroll-mt-28 space-y-6"
+            >
+               <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg text-base font-bold text-[#cfc6dd] hover:text-white [&::-webkit-details-marker]:hidden">
                   <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-[#a89bb8] transition-transform group-open:rotate-90 motion-reduce:transition-none" />
                   Every sent request, test accounts too <span className="text-[#a89bb8]">{loanRequests.length}</span>
                </summary>
@@ -1435,6 +1457,7 @@ function AdminPanel() {
                onClose={() => setRemovingRequest(null)}
                onRemoved={() => {
                   setLoanRequests((prev) => prev.filter((request) => request.id !== removingRequest.id));
+                  setRequestsVersion((v) => v + 1);
                   void refresh(search);
                }}
             />
