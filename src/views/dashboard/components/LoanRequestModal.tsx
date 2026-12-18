@@ -176,6 +176,8 @@ interface LoanRequestModalProps {
    onReferralRedeemed?: () => Promise<void>;
    isSubmitting: boolean;
    availableCreditLimit: number;
+   /** Another loan or request uses part of the limit: the form then says what is left, not "limit". */
+   creditInUse?: boolean;
    /** Shown at the top of the amount step (the pace engine's quest card, spec 6f). */
    topNotice?: React.ReactNode;
    /**
@@ -401,11 +403,12 @@ export const mapBorrowerContextForSave = (ctx: BorrowerContextState) => {
    };
 };
 
-type TooltipId = 'terms' | 'limit' | 'usdc';
+type TooltipId = 'terms' | 'limit' | 'left' | 'usdc';
 
 const tooltipCopy: Record<TooltipId, string> = {
    terms: 'Choose how much you want to borrow, when you will repay, and why you need the loan.',
    limit: 'Your current maximum borrow amount. Borrowing your full limit and repaying it on time raises this limit.',
+   left: 'What you can still borrow while your other loan or request is open.',
    usdc: 'USDC is digital dollars accepted by major exchanges, making borrowing and lending easier across countries.'
 };
 
@@ -1697,6 +1700,7 @@ export default function LoanRequestModal({
    onReferralRedeemed,
    isSubmitting,
    availableCreditLimit,
+   creditInUse = false,
    topNotice = null,
    whichLoan = null,
    canUseReferralBoost = true,
@@ -2029,6 +2033,9 @@ export default function LoanRequestModal({
              ? 'This ID is already on another Moodeng account — message us to sort it out.'
              : 'Your verification is still being checked — you can send this request once it clears.';
    const limitAmount = Math.max(availableCreditLimit, 0);
+   const overLimitText = creditInUse
+      ? `You have $${limitAmount} left to borrow right now.`
+      : `That's above your current limit of $${limitAmount}.`;
    // "Which loan?" (spec 6b): only on the Philippines form, never while the form is locked. A choice lasts
    // until the form closes. No card (whichLoan null) = choice stays null = everything below is unchanged.
    const [whichLoanChoice, setWhichLoanChoice] = useState<WhichLoanChoice | null>(null);
@@ -2988,7 +2995,7 @@ export default function LoanRequestModal({
          errors.amount = 'Enter how much you want to borrow.';
          rules.amount = 'missing';
       } else if (amount > limitAmount) {
-         errors.amount = `That's above your current limit of $${limitAmount}.`;
+         errors.amount = overLimitText;
          rules.amount = 'over_limit';
       } else if (whichLoanView && isAboveSmallCap(amount, smallCap)) {
          // "A smaller loan" was chosen: less than $X.
@@ -4147,12 +4154,16 @@ export default function LoanRequestModal({
                                              Borrow Amount
                                           </label>
                                           <div className="flex items-center gap-md-0 rounded-md-md bg-md-primary-100 px-md-1 py-md-0 text-md-b3 font-normal text-[#3e0a88] dark:border dark:border-[#7c4ed8]/40 dark:bg-[#2a1740] dark:text-[#f8f4ff]">
-                                             <span>Current Limit: ${limitAmount || '0'}</span>
+                                             {creditInUse ? (
+                                                <span>Left to borrow: ${limitAmount || '0'}</span>
+                                             ) : (
+                                                <span>Current Limit: ${limitAmount || '0'}</span>
+                                             )}
                                              <InfoTooltip
                                                 activeTooltip={activeTooltip}
                                                 arrowClassName="left-1/2 top-[-5px] -translate-x-1/2 rotate-45"
                                                 iconClassName="h-4 w-4"
-                                                id="limit"
+                                                id={creditInUse ? 'left' : 'limit'}
                                                 label="Explain current borrow limit"
                                                 panelClassName="right-0 top-full mt-md-1"
                                                 setActiveTooltip={setActiveTooltip}
@@ -4184,7 +4195,7 @@ export default function LoanRequestModal({
                                                       () =>
                                                          setTermErrors((prev) => ({
                                                             ...prev,
-                                                            amount: `That's above your current limit of $${limitAmount}.`
+                                                            amount: overLimitText
                                                          })),
                                                       250
                                                    );

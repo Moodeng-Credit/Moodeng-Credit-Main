@@ -805,5 +805,9 @@ export const indonesianCoverageG: Record<string, string> = {
    "On hold: book a new call to put it back": "Ditahan: pesan call baru untuk mengembalikannya",
    "We missed you on your video call, so moo-lenders can't see this request for now. It goes straight back on the board once you've booked.": "Kamu tidak hadir di video call, jadi moo-lender belum bisa melihat permintaan ini. Permintaanmu langsung kembali ke papan setelah kamu pesan jadwal.",
    "Book or change your call": "Pesan atau ubah jadwal call",
-   "Book a new call": "Pesan call baru"
+   "Book a new call": "Pesan call baru",
+   // Loan form while another loan or request uses part of the limit (Dec 2026). NEEDS A NATIVE CHECK.
+   'Left to borrow: $': 'Sisa yang bisa dipinjam: $',
+   'You have $50 left to borrow right now.': 'Kamu masih bisa meminjam $50 sekarang.',
+   'What you can still borrow while your other loan or request is open.': 'Jumlah yang masih bisa kamu pinjam selama pinjaman atau permintaan lain masih berjalan.'
 };
