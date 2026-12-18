@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { fileChecks, onTheFile, papersSummary, requestDocuments } from '@/app/admin/documentChecks';
+import { fileChecks, onTheFile, papersSummary, requestDocuments, sentButNotCounted } from '@/app/admin/documentChecks';
 import type { RowPaper } from '@/app/admin/requestPipeline';
 import type { SentItem } from '@/app/admin/user/files/filesModel';
 
@@ -22,6 +22,7 @@ const file = (key: string, over: Partial<SentItem> = {}): SentItem => ({
    mark: null,
    docId: null,
    group: 'pay',
+   readGroup: null,
    again: [],
    read: 'read',
    slot: null,
@@ -46,6 +47,15 @@ describe('which paper a file belongs to', () => {
          papers_history: ['c'],
          papers_payslips: ['a', 'b'],
          others: ['d']
+      });
+   });
+
+   it('a hospital bill is never put under the electric bill', () => {
+      const bill = (key: string, slot: string | null) => file(key, { label: 'bill', group: 'bill', slot });
+      const from = [paper('papers_electric', 'bad')];
+      expect(under([bill('med', 'papers_bill'), bill('elec', 'papers_electric'), bill('old', null)], from)).toEqual({
+         papers_electric: ['elec', 'old'],
+         others: ['med']
       });
    });
 
@@ -107,6 +117,11 @@ describe('what we say about a file', () => {
       );
    });
 
+   it('a payslip sent as a work photo and read as a payslip is the right kind for the payslips', () => {
+      const x = file('a', { why: 'differs', whyText: 'Sent as work or business photo, read as payslip', readGroup: 'pay' });
+      expect(words(x, 'papers_payslips')[0]).toBe('yes: Right kind of document');
+   });
+
    it('says the proof words once', () => {
       expect(
          onTheFile(file('a', { facts: ['₱8,400 take-home pay', 'Strong proof of income', 'Could not be used as proof of income: old'] }))
@@ -115,7 +130,12 @@ describe('what we say about a file', () => {
 });
 
 it('the summary counts every paper once', () => {
-   expect(papersSummary([paper('a'), paper('b', 'bad'), paper('c', 'warn'), paper('d', 'wait')])).toBe(
+   const row = (p: RowPaper, items: SentItem[] = []) => ({ paper: p, items });
+   expect(papersSummary([row(paper('a')), row(paper('b', 'bad')), row(paper('c', 'warn')), row(paper('d', 'wait'))])).toBe(
       '1 of 4 OK, 1 not sent, 1 they must fix, 1 for us to check'
    );
+   // Sent, but it doesn't count: never "not sent" over a list of files.
+   expect(papersSummary([row(paper('a', 'bad'), [file('x')]), row(paper('b', 'bad'))])).toBe('0 of 2 OK, 1 not sent, 1 still needed');
+   expect(papersSummary([row(paper('a', 'bad'), [file('x')])])).toBe('0 of 1 OK, 1 still needed');
+   expect([sentButNotCounted(row(paper('a', 'bad'))), sentButNotCounted(row(paper('a'), [file('x')]))]).toEqual([false, false]);
 });

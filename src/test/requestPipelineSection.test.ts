@@ -208,8 +208,34 @@ describe('RequestPipelineSection', () => {
       loadFiles.mockResolvedValue({ failed: [], input: { ...noFiles, docs: [odd] } });
       await show({ facts: PIPELINE_FIXTURES });
       await tap('Bea Cruz');
-      expect(host.querySelector('[data-paper=papers_gscore]')?.textContent).toContain('Look in the other files below');
+      expect(host.querySelector('[data-paper=papers_gscore]')?.textContent).toContain('The score can be typed in too');
       expect(host.querySelector<HTMLDetailsElement>('[role=region] details')?.open).toBe(true);
       expect(host.querySelectorAll('[data-testid=request-document]')).toHaveLength(1);
+   });
+
+   it('files that do not count: "Still needed" over them, never "Not sent"', async () => {
+      const files = [{ path: 'u/old.jpg', name: 'old.jpg', mime: 'image/jpeg', size: 1 }];
+      const old = {
+         id: 'd3',
+         files,
+         status: 'done',
+         doc_type: 'payslip',
+         verdict: 'looks_good',
+         score: 85,
+         flags: [],
+         extracted: null,
+         created_at: '2026-11-27T05:00:00Z'
+      };
+      loadFiles.mockResolvedValue({ failed: [], input: { ...noFiles, docs: [old] } });
+      const bea = PIPELINE_FIXTURES.map((f) => ({
+         ...f,
+         papers: f.papers?.map((p) => (p.id === 'papers_payslips' ? { id: p.id, label: p.label, state: 'missing' } : p)) ?? null
+      }));
+      await show({ facts: bea });
+      await tap('Bea Cruz');
+      const slips = host.querySelector('[data-paper=papers_payslips]')?.textContent ?? '';
+      expect(slips).toContain('Still needed');
+      expect(slips).not.toContain('Not sent');
+      expect(host.querySelector('[role=region]')?.textContent).toContain('1 still needed');
    });
 });
