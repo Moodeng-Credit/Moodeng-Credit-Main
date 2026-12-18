@@ -116,3 +116,25 @@ export const PROOF_PAGE_LINK_LOCKED_SAMPLE: ProofPagePreview = {
    info: undefined,
    lockedLink: { token: 'sample', files: ['Your latest payslip'], triesLeft: 10 }
 };
+
+/** Asked again after a first send: the old files are still with us, and one new thing is needed. */
+export const PROOF_PAGE_ASKED_AGAIN_SAMPLE: ProofPagePreview = {
+   stage: 'open',
+   request: {
+      first_name: 'Maria',
+      message: null,
+      items: [
+         {
+            id: 'work',
+            kind: 'proof',
+            label: 'Proof you work at your company',
+            hint: 'Company ID, latest payslip, or certificate of employment'
+         },
+         { id: 'wallet', kind: 'proof', label: 'GCash or Maya history', hint: 'Screenshots of the last 2–3 months' }
+      ],
+      stage: 'open',
+      ask_again: 'We only see Nov 1–6. Please send all pages of your November bank statement, or the PDF.',
+      answers: {},
+      file_counts: { work: 1, wallet: 3 }
+   }
+};
