@@ -4,7 +4,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { Check, ChevronDown, CircleHelp, Clock, TriangleAlert, X } from 'lucide-react';
 
-import { type Check as FileCheck, fileChecks, onTheFile, papersSummary, requestDocuments } from '@/app/admin/documentChecks';
+import {
+   type Check as FileCheck,
+   fileChecks,
+   onTheFile,
+   papersSummary,
+   requestDocuments,
+   sentButNotCounted
+} from '@/app/admin/documentChecks';
 import { bkk, type RowPaper } from '@/app/admin/requestPipeline';
 import { type FilesLoad, loadFiles, photoLinks, saveLabelCheck } from '@/app/admin/user/files/filesApi';
 import { filesTheySent, type SentItem, shownLabel } from '@/app/admin/user/files/filesModel';
@@ -185,7 +192,7 @@ export default function RequestDocuments({ userId, papers }: { userId: string; p
       <div className="ph-no-capture" data-clarity-mask="true">
          <h3 className="text-sm font-semibold text-white">
             Documents{' '}
-            <span className="font-normal text-[#a89bb8]">{papers.length ? papersSummary(papers) : 'The loan form asks for none'}</span>
+            <span className="font-normal text-[#a89bb8]">{papers.length ? papersSummary(docs.papers) : 'The loan form asks for none'}</span>
          </h3>
          {failed || load?.failed.length ? (
             <p role="alert" className="mt-1 text-sm text-red-300">
@@ -197,8 +204,10 @@ export default function RequestDocuments({ userId, papers }: { userId: string; p
          ) : null}
          {papers.length ? (
             <ul className={`mt-3 border-t ${LINES}`}>
-               {docs.papers.map(({ paper, items }) => {
-                  const { Icon, text } = STATUS[paper.tone];
+               {docs.papers.map((row) => {
+                  const { paper, items } = row;
+                  const again = sentButNotCounted(row);
+                  const { Icon, text } = STATUS[again ? 'warn' : paper.tone];
                   return (
                      <li
                         key={paper.id}
@@ -209,13 +218,13 @@ export default function RequestDocuments({ userId, papers }: { userId: string; p
                            <h4 className="font-semibold text-white">{paper.label}</h4>
                            <p className={`mt-0.5 flex items-start gap-1.5 ${text}`}>
                               <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
-                              <span className="min-w-0 break-words">{paper.words}</span>
+                              <span className="min-w-0 break-words">{again ? 'Still needed' : paper.words}</span>
                            </p>
                         </div>
                         {items.length ? (
                            <div>
-                              {paper.tone === 'bad' ? (
-                                 <p className="mb-3 text-[13px] text-[#a89bb8]">Nothing sent that counts for this loan. From before:</p>
+                              {again ? (
+                                 <p className="mb-3 text-[13px] text-[#a89bb8]">They sent this, but it doesn’t count for this loan:</p>
                               ) : null}
                               <Docs items={items} paperId={paper.id} urls={urls} onOpen={onOpen} />
                            </div>
@@ -225,11 +234,13 @@ export default function RequestDocuments({ userId, papers }: { userId: string; p
                                  ? 'Not loaded'
                                  : paper.tone === 'bad'
                                    ? 'Nothing to open yet'
-                                   : docs.others.length
-                                     ? 'No file with this label. Look in the other files below.'
-                                     : paper.id === 'papers_gscore'
-                                       ? 'No picture. The score can be typed in too.'
-                                       : 'No file is saved for this one'}
+                                   : paper.id === 'papers_gscore' && paper.tone === 'good'
+                                     ? 'No picture with this label. The score can be typed in too.'
+                                     : /^They said/.test(paper.words)
+                                       ? 'No file: they wrote an answer instead'
+                                       : docs.others.length
+                                         ? 'No file with this label. Look in the other files below.'
+                                         : 'No file is saved for this one'}
                            </p>
                         ) : (
                            <div aria-busy="true" className="h-28 w-20 animate-pulse rounded-lg bg-[#241044] motion-reduce:animate-none" />

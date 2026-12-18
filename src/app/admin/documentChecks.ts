@@ -13,6 +13,7 @@ const NEEDS: Record<string, FileGroup> = {
    papers_electric: 'bill',
    papers_gscore: 'lending'
 };
+const BILLS = ['papers_bill', 'papers_electric'];
 const KIND: Partial<Record<FileGroup, string>> = {
    history: 'a bank or wallet history',
    pay: 'a payslip or pay paper',
@@ -35,7 +36,9 @@ export function fileChecks(item: SentItem, paperId: string | null): Check[] {
       const unsure = !item.mark && (!item.label || item.read === 'not_read' || (item.why !== null && item.why !== 'differs'));
       if (item.read === 'failed' && !item.mark) out.push({ key: 'fits', mark: 'ask', words: `Open it to see if it is ${KIND[need]}` });
       else if (unsure) out.push({ key: 'fits', mark: 'ask', words: `Nobody checked that it is ${KIND[need]}` });
-      else if (item.group === need && item.why === 'differs' && item.whyText) out.push({ key: 'fits', mark: 'no', words: item.whyText });
+      // Sent through another row (a payslip sent as a work photo) but read as what this paper needs: right kind.
+      else if (item.group === need && item.why === 'differs' && item.readGroup !== need && item.whyText)
+         out.push({ key: 'fits', mark: 'no', words: item.whyText });
       else if (item.group === need) out.push({ key: 'fits', mark: 'yes', words: 'Right kind of document' });
       else
          out.push({
@@ -75,6 +78,11 @@ export function requestDocuments(papers: readonly RowPaper[], items: readonly Se
    // “Where your pay arrives” wants one day in a history: it only gets a file sent for it, unless no other paper fits.
    const kin = (item: SentItem) => papers.filter((p) => NEEDS[p.id] === item.group);
    for (const item of items) {
+      // A hospital bill and an electric bill never stand in for each other (app_private.paper_states).
+      if (item.group === 'bill' && item.slot && BILLS.includes(item.slot) && !under.has(item.slot)) {
+         others.push(item);
+         continue;
+      }
       const id = item.slot && under.has(item.slot) ? item.slot : (kin(item).find((p) => p.id !== 'papers_pay_lands') ?? kin(item)[0])?.id;
       if (id) under.get(id)?.push(item);
       else others.push(item);
@@ -86,12 +94,18 @@ export function requestDocuments(papers: readonly RowPaper[], items: readonly Se
    };
 }
 
-/** "2 of 4 OK · 1 not sent · 1 to check". Pure. */
-export function papersSummary(papers: readonly RowPaper[]): string {
+/** They sent files of this kind, but none counts: "Not sent" over a list of files would be wrong. Pure. */
+export const sentButNotCounted = (p: PaperFiles): boolean => p.paper.tone === 'bad' && p.items.length > 0;
+
+/** "2 of 4 OK, 1 not sent, 1 still needed, 1 for us to check". Pure. */
+export function papersSummary(files: readonly PaperFiles[]): string {
+   const papers = files.map((f) => f.paper);
+   const again = files.filter(sentButNotCounted).length;
    const n = (tone: RowPaper['tone']) => papers.filter((p) => p.tone === tone).length;
    return [
       `${n('good')} of ${papers.length} OK`,
-      n('bad') ? `${n('bad')} not sent` : '',
+      n('bad') > again ? `${n('bad') - again} not sent` : '',
+      again ? `${again} still needed` : '',
       n('warn') ? `${n('warn')} they must fix` : '',
       n('wait') ? `${n('wait')} for us to check` : ''
    ]

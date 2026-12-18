@@ -170,6 +170,8 @@ export type SentItem = {
    docId: string | null;
    group: FileGroup;
    again: string[];
+   /** The group of what the reader called it; null = no reader named it. */
+   readGroup: FileGroup | null;
    /** Whether a reader got through it. */
    read: 'read' | 'reading' | 'failed' | 'not_read';
    /** The loan-form paper it was sent for (papers_payslips…); null = it came in another way. */
@@ -202,7 +204,7 @@ const readerName = (model: string | null | undefined): string | null =>
 
 type Draft = Omit<
    SentItem,
-   'key' | 'name' | 'was' | 'why' | 'whyText' | 'mark' | 'group' | 'how' | 'again' | 'read' | 'slot' | 'help' | 'helpWhy'
+   'key' | 'name' | 'was' | 'why' | 'whyText' | 'mark' | 'group' | 'readGroup' | 'how' | 'again' | 'read' | 'slot' | 'help' | 'helpWhy'
 > & {
    /** What a reader called it; null = no reader did. */
    readAs: string | null;
@@ -273,6 +275,7 @@ function finish(d: Draft, checks: Map<string, LabelCheck>): SentItem {
       whyText: current ? null : whyText,
       mark: current,
       group: groupOf(now),
+      readGroup: readAs && readAs !== 'other' ? groupOf(readAs) : null,
       again: d.again ?? [],
       // Sorted from the picture in the chat is not read.
       read: d.how ? 'not_read' : state,
@@ -337,6 +340,9 @@ function byRead<F extends { path: string }>(
    }
    return [...out.values()];
 }
+/** The loan form names a bill photo by the paper it is for (cardSend.ts): bill-med-… and bill-elec-…. */
+const billSlot = (path: string): string | null =>
+   /\/evidence\/bill-med-/.test(path) ? 'papers_bill' : /\/evidence\/bill-elec-/.test(path) ? 'papers_electric' : null;
 /** How far it goes toward proving the income (helpOf); an older score had another meaning, so it gets no word. */
 const UNUSABLE = 'Could not be used as proof of income';
 const HELP: Partial<Record<HelpLevel, string>> = {
@@ -573,7 +579,8 @@ export function filesTheySent(input: FilesInput): FilesView {
          by: s.model,
          state: stateOf(s),
          facts: [],
-         docId: null
+         docId: null,
+         slot: billSlot(files[0].path)
       });
    }
 
@@ -593,7 +600,7 @@ export function filesTheySent(input: FilesInput): FilesView {
          state: c.readable ? 'read' : 'failed',
          facts: [],
          docId: null,
-         slot: kind === 'gscore' ? 'papers_gscore' : null
+         slot: kind === 'gscore' ? 'papers_gscore' : billSlot(c.path)
       });
    }
 

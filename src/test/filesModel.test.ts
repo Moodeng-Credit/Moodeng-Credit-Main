@@ -125,6 +125,15 @@ describe('each file once', () => {
       expect(one({ scans: [scan(['u1/c.jpg'], 'other', { slot: 'dashboard_bill' })], cards: [card('u1/c.jpg', 'bill', true)] }).name).toBe('Bill');
    });
 
+   it('a bill photo from the loan form keeps the paper it was sent for', () => {
+      const bill = (path: string) => one({ scans: [scan([path], 'other', { slot: 'dashboard_bill' })] }).slot;
+      expect([bill('u1/evidence/bill-elec-1.jpg'), bill('u1/evidence/bill-med-1.jpg'), bill('u1/evidence/bill-1.jpg')]).toEqual([
+         'papers_electric',
+         'papers_bill',
+         null
+      ]);
+   });
+
    it('a chat picture that was only sorted is not called read', () => {
       expect(one({ messenger: [chat('m1', { category: 'document' })] })).toMatchObject({ name: 'Bill', read: 'not_read' });
    });
