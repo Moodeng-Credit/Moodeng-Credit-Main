@@ -90,6 +90,7 @@ describe('sortRows + stageCounts', () => {
    it('our move first, then theirs, oldest first; finished last', () => {
       const rows = sortRows(PIPELINE_FIXTURES.map((f) => pipelineRow(f, FIXTURE_NOW)));
       expect(rows.map((r) => r.userId)).toEqual([
+         'u-gia',
          'u-ivy',
          'u-bea',
          'u-cris',
@@ -102,7 +103,7 @@ describe('sortRows + stageCounts', () => {
          'u-hana'
       ]);
       const c = stageCounts(rows);
-      expect(c).toMatchObject({ our_check: 2, papers: 2, board: 1, blocked: 2, funded: 1, removed: 1, not_sent: 0, call: 1 });
+      expect(c).toMatchObject({ our_check: 3, papers: 2, board: 1, blocked: 2, funded: 1, removed: 1, not_sent: 0, call: 1 });
    });
 });
 
@@ -110,7 +111,7 @@ describe('groupRows + currentStep', () => {
    const rows = PIPELINE_FIXTURES.map((f) => pipelineRow(f, FIXTURE_NOW));
    it('ours first, then theirs, then the board; closed and finished ones folded at the end', () => {
       expect(groupRows(rows).map((g) => [g.key, g.folded, g.rows.map((r) => r.userId)])).toEqual([
-         ['us', false, ['u-ivy', 'u-bea']],
+         ['us', false, ['u-gia', 'u-ivy', 'u-bea']],
          ['borrower', false, ['u-cris', 'u-ana', 'u-eli']],
          ['board', false, ['u-dan']],
          ['blocked', true, ['u-gil', 'u-jun']],

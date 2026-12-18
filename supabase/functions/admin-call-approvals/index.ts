@@ -1,6 +1,8 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { draftAsk } from '../_shared/askPapers.ts';
+import { toAskFacts } from '../_shared/askPapersDraft.ts';
 import { ATTENDANCE_COLUMNS, describeAttendance, zoomActiveForHost } from '../_shared/attendance.ts';
 import { loadCallBrief, makeCallBrief } from '../_shared/callBrief.ts';
 import { pickCallFollowups } from '../_shared/callFollowups.ts';
@@ -38,6 +40,8 @@ import { recordCallOutcome } from '../_shared/videoCallOutcome.ts';
 //                                       button; also the only way on Cal Video calls)  → { ok, channel, sentAt }
 //   { action: 'followups', userId, notes, redFlags }  call sheet Done: what to ask them for next (Emma's
 //                                     fixed menu + the host's ask:/skip: lines; see _shared/callFollowups.ts)
+//   { action: 'ask_papers_draft', facts }  Admin → Requests → "Ask for what's missing": DeepSeek's note for them and
+//                                       which file may already be the paper; sends nothing (see _shared/askPapersDraft.ts)
 //   { action: 'check_form', userId }    re-run the AI form check on their latest call transcript
 //                                       (after the host edits the sheet)  → { ok, check }
 //   { action: 'faces', userIds }      profile picture + pre-screening intro video + photos per person, so
@@ -483,6 +487,14 @@ serve(async (req) => {
          const notes = typeof body.notes === 'string' ? body.notes.slice(0, 6000) : '';
          const redFlags = typeof body.redFlags === 'string' ? body.redFlags.slice(0, 3000) : '';
          return json(await pickCallFollowups(svc, body.userId, notes, redFlags));
+      }
+
+      // Admin → Requests → "Ask for what's missing": a first draft of the note, and which file may already be the paper.
+      // Writes nothing and tells nobody: the Send is public.admin_ask_papers.
+      if (body.action === 'ask_papers_draft') {
+         const facts = toAskFacts(body.facts);
+         if (!facts) return json({ error: 'Nothing is missing.' }, 400);
+         return json(await draftAsk(Deno.env.get('DEEPSEEK_API_KEY'), facts));
       }
 
       if (body.action === 'check_form' && typeof body.userId === 'string') {

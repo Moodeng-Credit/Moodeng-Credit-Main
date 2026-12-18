@@ -3,10 +3,10 @@
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ArrowLeft, ChevronDown, RotateCw, X } from 'lucide-react';
-import { Link } from 'react-router-dom';
 
-import { adminRequestApprove, listRequestPipeline, turnDownRequest } from '@/app/admin/adminSupabase';
-import RequestDocuments from '@/app/admin/RequestDocuments';
+import { listRequestPipeline } from '@/app/admin/adminSupabase';
+import { BAR, errorMessage, FOCUS, LINES, TAP } from '@/app/admin/requestLook';
+import RequestPanel from '@/app/admin/RequestPanel';
 import {
    bkk,
    currentStep,
@@ -20,41 +20,9 @@ import {
    pipelineRow,
    type PipelineRow,
    rowWords,
-   STEP_LABELS,
-   type StepState
+   STEP_LABELS
 } from '@/app/admin/requestPipeline';
-import { BUTTON, LINK } from '@/app/admin/user/pageParts';
-
-// Dark classes only: the light admin look remaps them (scripts/gen-admin-figma-look.py).
-const BAR: Record<StepState, string> = {
-   done: 'bg-[#8336f0]',
-   now: 'bg-amber-500',
-   todo: 'border border-[#3d1f6e] bg-[#1c0a3a]',
-   skip: 'border border-[#3d1f6e] bg-[#1c0a3a]',
-   bad: 'bg-red-500'
-};
-const STEP_TEXT: Record<StepState, string> = {
-   done: 'text-[#cfc6dd]',
-   now: 'text-amber-300 font-semibold',
-   todo: 'text-[#a89bb8]',
-   skip: 'text-[#a89bb8]',
-   bad: 'text-red-300 font-semibold'
-};
-// Said out loud by a screen reader; on screen the bar's colour says it.
-const STEP_SAID: Record<StepState, string> = {
-   done: 'done',
-   now: 'waiting here',
-   todo: 'not yet',
-   skip: 'not needed',
-   bad: 'stopped here'
-};
-const FOCUS = 'focus-visible:!outline focus-visible:!outline-2 focus-visible:!-outline-offset-2 focus-visible:!outline-[#6b55f7]';
-const LINES = 'border-[#2a1453]';
-const TAP = '!min-h-11 sm:!min-h-9';
-const APPROVE = `inline-flex items-center justify-center rounded-lg bg-emerald-700 px-3 text-[13px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-50 ${TAP}`;
-const STOP = `inline-flex items-center justify-center rounded-lg border border-red-800 px-3 text-[13px] font-semibold text-red-300 hover:bg-red-950 disabled:opacity-50 ${TAP}`;
-/** One tap fills the reason; it can still be changed before it is saved. */
-const REASONS = ['Papers checked by hand', 'Paid in cash, no payslip', 'Always paid us back on time'];
+import { BUTTON } from '@/app/admin/user/pageParts';
 
 const TABS = [
    { key: 'open', label: 'Open', groups: ['us', 'borrower', 'board'] },
@@ -66,8 +34,6 @@ const TABS = [
 type TabKey = (typeof TABS)[number]['key'];
 const inTab = (tab: TabKey, r: PipelineRow) =>
    (TABS.find((t) => t.key === tab)?.groups as readonly GroupKey[] | undefined)?.includes(groupOf(r)) ?? false;
-
-const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String((err as { message?: string })?.message ?? err));
 
 type Props = {
    /** For tests and the look check: skip the database. */
@@ -341,9 +307,10 @@ export default function RequestPipelineSection({
                            {open === r.userId ? (
                               <tr>
                                  <td colSpan={6} className={`border-b ${LINES} p-0`}>
-                                    <Panel
+                                    <RequestPanel
                                        row={r}
                                        now={now}
+                                       closed={inTab('closed', r)}
                                        indonesian={indonesian}
                                        onClose={close}
                                        onDone={finished}
@@ -422,256 +389,5 @@ function Line({ row, now, selected, onSelect }: { row: PipelineRow; now: number;
             </span>
          </td>
       </tr>
-   );
-}
-
-/** One request, dropped down: why it waits, its documents, the rest of what we know, and the decision at the bottom. */
-function Panel({
-   row,
-   now,
-   indonesian,
-   onClose,
-   onDone,
-   onRemove,
-   onWhole
-}: {
-   row: PipelineRow;
-   now: number;
-   /** Indonesian loans are paid from the whole-page view. */
-   indonesian: boolean;
-   onClose: () => void;
-   /** It worked: say so above the table (this person moves to another tab) and read the list again. */
-   onDone: (message: string) => Promise<void>;
-   onRemove?: (loanId: string) => boolean;
-   onWhole?: () => void;
-}) {
-   const [approving, setApproving] = useState(false);
-   const [note, setNote] = useState('');
-   const [busy, setBusy] = useState(false);
-   const [failed, setFailed] = useState<string | null>(null);
-   // On a phone the keyboard would cover the one-tap reasons.
-   const touch = Boolean(window.matchMedia?.('(pointer: coarse)').matches);
-   const approve = async () => {
-      if (!row.approve || note.trim().length < 3) return;
-      setBusy(true);
-      setFailed(null);
-      try {
-         const r = await adminRequestApprove(row.userId, note.trim());
-         const held = r.request?.hold;
-         await onDone(
-            row.requestId
-               ? held
-                  ? `${row.name}: approved, but the request is still off the board (${held.replace(/_/g, ' ')}).`
-                  : `${row.name}: approved. On the board now, fund it from there.`
-               : `${row.name}: approved. ${row.approve.after}`
-         );
-      } catch (err) {
-         setFailed(errorMessage(err));
-      } finally {
-         setBusy(false);
-      }
-   };
-
-   const closeAccount = async () => {
-      if (
-         !window.confirm(
-            `Close ${row.name}'s account? They get the kind message ("Thank you… We can't offer you a loan") and can't send a new request. ` +
-               `A loan they owe stays the same. Undo in Telegram: /reopen, then /approve.`
-         )
-      )
-         return;
-      setBusy(true);
-      setFailed(null);
-      try {
-         const r = await turnDownRequest(row.userId);
-         if (r.ok) await onDone(`${row.name}: ${r.summary}`);
-         else setFailed(r.summary);
-      } catch (err) {
-         setFailed(errorMessage(err));
-      } finally {
-         setBusy(false);
-      }
-   };
-
-   const remove = () => {
-      setFailed(null);
-      if (row.requestId && !onRemove?.(row.requestId)) setFailed('This request is still loading. Try again in a few seconds.');
-   };
-
-   const { requestId } = row;
-   const closed = inTab('closed', row);
-   // Only once lenders could fund it too: before that, our check comes first.
-   const pay = indonesian && groupOf(row) === 'board';
-   const decides = Boolean(row.approve || row.canClose || (requestId && (onRemove || (pay && onWhole))));
-   return (
-      <div
-         role="region"
-         aria-label={`Request from ${row.name}`}
-         onKeyDown={(e) => {
-            if (e.key !== 'Escape') return;
-            if (approving) setApproving(false);
-            else onClose();
-         }}
-      >
-         <div className="px-2 pb-6 pt-4 sm:px-4">
-            {/* Only when the line above doesn't already say it. */}
-            {row.headline.includes(rowWords(row)) ? null : (
-               <p className="mb-5 max-w-[70ch] text-sm leading-relaxed text-[#e8e0f2]">{row.headline}</p>
-            )}
-
-            <RequestDocuments userId={row.userId} papers={row.papers} />
-
-            {row.checks.length ? (
-               <div className="mt-6">
-                  <h3 className="mb-2 text-sm font-semibold text-white">What our checks found</h3>
-                  <ul className="space-y-2 text-sm">
-                     {row.checks.map((c) => (
-                        <li key={`${c.label}|${c.words}`} className="grid gap-x-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
-                           <span className="text-white">{c.label}</span>
-                           <span className={c.tone === 'wait' ? 'text-amber-300' : 'text-[#cfc6dd]'}>{c.words}</span>
-                        </li>
-                     ))}
-                  </ul>
-               </div>
-            ) : null}
-
-            <div className="mt-6 grid gap-x-10 gap-y-6 md:grid-cols-2">
-               <div>
-                  <h3 className="mb-2 text-sm font-semibold text-white">The request</h3>
-                  <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-y-1.5 text-sm">
-                     <dt className="text-[#a89bb8]">Asks for</dt>
-                     <dd className="tabular-nums text-white">
-                        {money(row.amount)}
-                        {row.repay ? <span className="text-[#a89bb8]">, pays back {money(row.repay)}</span> : null}
-                     </dd>
-                     {row.reason ? (
-                        <>
-                           <dt className="text-[#a89bb8]">For</dt>
-                           <dd className="break-words text-white">{row.reason}</dd>
-                        </>
-                     ) : null}
-                     {row.since ? (
-                        <>
-                           <dt className="text-[#a89bb8]">{closed ? 'When' : 'Waiting'}</dt>
-                           <dd className="text-white">{closed ? bkk(row.since) : `${howLong(row.since, now)}, since ${bkk(row.since)}`}</dd>
-                        </>
-                     ) : null}
-                     {row.linkLines.length ? (
-                        <>
-                           <dt className="text-[#a89bb8]">Proof link</dt>
-                           <dd className="text-white">
-                              {row.linkLines.map((l) => (
-                                 <span key={l} className="block">
-                                    {l}
-                                 </span>
-                              ))}
-                           </dd>
-                        </>
-                     ) : null}
-                  </dl>
-                  <Link to={`/admin/user/${row.userId}`} className={`${LINK} mr-5 mt-3 min-h-11 sm:!hidden`}>
-                     Open their page
-                  </Link>
-                  {requestId && onWhole ? (
-                     <button type="button" onClick={onWhole} className={`${LINK} mt-3 min-h-11 sm:min-h-0`}>
-                        {indonesian ? 'Payment, contact, scorecard and review note' : 'Scorecard and review note'}
-                     </button>
-                  ) : null}
-               </div>
-               <div>
-                  <h3 className="mb-2 text-sm font-semibold text-white">Steps</h3>
-                  <ol className="text-sm">
-                     {row.steps.map((s) => (
-                        <li key={s.key} className="grid grid-cols-[0.5rem_6.5rem_minmax(0,1fr)] items-baseline gap-x-2.5 py-1">
-                           <span className={`size-2 rounded-full ${BAR[s.state]}`} aria-hidden />
-                           <span className={s.state === 'todo' || s.state === 'skip' ? 'text-[#a89bb8]' : 'text-white'}>
-                              {STEP_LABELS[s.key]}
-                              <span className="sr-only"> ({STEP_SAID[s.state]})</span>
-                           </span>
-                           <span className={`min-w-0 break-words ${STEP_TEXT[s.state]}`}>{s.words}</span>
-                        </li>
-                     ))}
-                  </ol>
-               </div>
-            </div>
-         </div>
-
-         <div className={`sticky bottom-0 border-t ${LINES} bg-[#1c0a3a] px-2 py-3 sm:px-4 ${decides || failed ? '' : 'max-sm:hidden'}`}>
-            {failed ? (
-               <p role="alert" className="mb-2 text-sm text-red-300">
-                  {failed}
-               </p>
-            ) : null}
-            {approving && row.approve ? (
-               <form
-                  onSubmit={(e) => {
-                     e.preventDefault();
-                     void approve();
-                  }}
-               >
-                  <p className="text-[13px] font-medium text-white">Why is it OK?</p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                     {REASONS.map((r, i) => (
-                        <button
-                           key={r}
-                           type="button"
-                           autoFocus={touch && i === 0}
-                           onClick={() => setNote(r)}
-                           className={`min-h-9 rounded-md bg-[#241044] px-2.5 text-[13px] text-[#e8e0f2] hover:bg-[#3d1f6e] sm:min-h-7 ${FOCUS}`}
-                        >
-                           {r}
-                        </button>
-                     ))}
-                  </div>
-                  <label className="block text-[13px] font-medium text-white">
-                     <span className="sr-only">Or write why</span>
-                     <input
-                        autoFocus={!touch}
-                        placeholder="Or write why"
-                        value={note}
-                        onChange={(e) => setNote(e.target.value)}
-                        maxLength={300}
-                        className={`mt-2 block w-full rounded-lg border border-[#3d1f6e] bg-[#1c0a3a] px-3 py-2 text-base font-normal text-white sm:text-sm ${FOCUS}`}
-                     />
-                  </label>
-                  <p className="mt-2 text-[13px] text-[#a89bb8]">Saved with your name. Their proof link is marked as looked at.</p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                     <button type="submit" disabled={busy || note.trim().length < 3} className={APPROVE}>
-                        {busy ? 'Approving…' : row.approve.label}
-                     </button>
-                     <button type="button" onClick={() => setApproving(false)} className={`${BUTTON} ${TAP}`}>
-                        Cancel
-                     </button>
-                  </div>
-               </form>
-            ) : (
-               <div className="flex flex-wrap items-center gap-2">
-                  {pay && requestId && onWhole ? (
-                     <button type="button" onClick={onWhole} className={APPROVE}>
-                        Pay this loan
-                     </button>
-                  ) : null}
-                  {row.approve ? (
-                     <button type="button" onClick={() => setApproving(true)} className={APPROVE}>
-                        {row.approve.label}
-                     </button>
-                  ) : null}
-                  {requestId && onRemove ? (
-                     <button type="button" disabled={busy} onClick={remove} className={STOP}>
-                        Remove request
-                     </button>
-                  ) : null}
-                  {row.canClose ? (
-                     <button type="button" disabled={busy} onClick={() => void closeAccount()} className={STOP}>
-                        Close account
-                     </button>
-                  ) : null}
-                  <Link to={`/admin/user/${row.userId}`} className={`${BUTTON} ${TAP} ml-auto max-sm:!hidden`}>
-                     Open their page
-                  </Link>
-               </div>
-            )}
-         </div>
-      </div>
    );
 }

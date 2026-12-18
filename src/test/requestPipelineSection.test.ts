@@ -11,11 +11,17 @@ import { PIPELINE_FIXTURES } from '@/app/admin/requestPipelineFixtures';
 
 const listRequestPipeline = vi.fn<() => Promise<PipelineFacts[]>>();
 const adminRequestApprove = vi.fn();
+const draftAskPapers = vi.fn();
+const askForPapers = vi.fn();
 vi.mock('@/app/admin/adminSupabase', () => ({
    listRequestPipeline: () => listRequestPipeline(),
    adminRequestApprove: (...args: unknown[]) => adminRequestApprove(...args),
-   turnDownRequest: vi.fn()
+   turnDownRequest: vi.fn(),
+   draftAskPapers: (...args: unknown[]) => draftAskPapers(...args),
+   askForPapers: (...args: unknown[]) => askForPapers(...args)
 }));
+const sharedDossier = vi.fn();
+vi.mock('@/app/admin/sharedLoads', () => ({ sharedDossier: (...args: unknown[]) => sharedDossier(...args) }));
 const loadFiles = vi.fn();
 vi.mock('@/app/admin/user/files/filesApi', () => ({
    loadFiles: (...args: unknown[]) => loadFiles(...args),
@@ -54,6 +60,21 @@ beforeEach(() => {
    Element.prototype.scrollIntoView = vi.fn();
    listRequestPipeline.mockReset().mockResolvedValue(PIPELINE_FIXTURES);
    adminRequestApprove.mockReset();
+   draftAskPapers.mockReset().mockResolvedValue({ ai: true, message: 'A payslip is enough, no COE needed.', notes: [] });
+   askForPapers.mockReset().mockResolvedValue({ asked: 'Payslips for the whole month', remove_at: null });
+   sharedDossier.mockReset().mockResolvedValue({
+      user: { video_call_starts_at: '2026-12-10T05:00:00Z', video_call_host: 'Emma', video_call_outcome: 'attended' },
+      call_screenings: [
+         {
+            by: 'Emma',
+            created_at: '2026-12-10T05:30:00Z',
+            score: 4,
+            notes: 'Calm and clear.',
+            red_flags: 'Late twice',
+            answers: { role: 'Nurse' }
+         }
+      ]
+   });
    loadFiles.mockReset().mockResolvedValue({ failed: [], input: noFiles });
 });
 afterEach(() => {
@@ -237,5 +258,51 @@ describe('RequestPipelineSection', () => {
       expect(slips).toContain('Still needed');
       expect(slips).not.toContain('Not sent');
       expect(host.querySelector('[role=region]')?.textContent).toContain('1 still needed');
+   });
+
+   it('the call sheet is in the opened request: flags, notes and answers', async () => {
+      await show({ facts: PIPELINE_FIXTURES });
+      await tap('Gia Torres');
+      const panel = host.querySelector('[role=region]')!;
+      for (const words of ['Came to the call', 'Late twice', 'Calm and clear.', 'Nurse', '4 of 5'])
+         expect(panel.textContent).toContain(words);
+   });
+
+   it('a call that could not be read is never shown as no call', async () => {
+      sharedDossier.mockRejectedValue(new Error('down'));
+      await show({ facts: PIPELINE_FIXTURES });
+      await tap('Gia Torres');
+      expect(host.querySelector('[role=region]')?.textContent).toContain('Could not load the call');
+      expect(host.querySelector('[role=region]')?.textContent).not.toContain('No call yet');
+   });
+
+   it('one button asks for every missing paper, and nothing goes out before Send', async () => {
+      await show();
+      await tap('Gia Torres');
+      await tap('Ask for 2 missing papers');
+      expect(host.querySelector('textarea')?.value).toBe('A payslip is enough, no COE needed.');
+      expect(askForPapers).not.toHaveBeenCalled();
+      await act(async () => button('Send').click());
+      expect(askForPapers).toHaveBeenCalledWith('u-gia', ['papers_payslips', 'papers_bill'], 'A payslip is enough, no COE needed.');
+      expect(host.querySelector('[role=status]')?.textContent).toContain('Gia Torres: asked for Payslips for the whole month.');
+   });
+
+   it('with DeepSeek down the papers can still be asked for', async () => {
+      draftAskPapers.mockRejectedValue(new Error('down'));
+      await show();
+      await tap('Gia Torres');
+      await tap('Ask for 2 missing papers');
+      expect(host.textContent).toContain('DeepSeek did not answer');
+      await act(async () => button('Send').click());
+      expect(askForPapers).toHaveBeenCalledWith('u-gia', ['papers_payslips', 'papers_bill'], '');
+   });
+
+   it('a refusal from the server stays on screen, and the form stays open', async () => {
+      askForPapers.mockRejectedValue(new Error('we asked them for this less than an hour ago'));
+      await show();
+      await tap('Gia Torres');
+      await tap('Ask for 2 missing papers');
+      await act(async () => button('Send').click());
+      expect(host.querySelector('form [role=alert]')?.textContent).toBe('We asked them for this less than an hour ago');
    });
 });

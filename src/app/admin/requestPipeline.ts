@@ -117,9 +117,28 @@ export type PipelineRow = {
    approve: { label: string; after: string } | null;
    /** Never sent and approved: close the account with the kind message (loanAccess.stopNewLoans). */
    canClose: boolean;
+   /** Papers still missing on a request that waits: "Ask for them" (public.admin_ask_papers). null = nothing to ask. */
+   ask: AskMissing | null;
    /** The proof link, step by step, for the open row. */
    linkLines: string[];
 };
+
+export type AskMissing = {
+   papers: Array<{ id: string; label: string; words: string }>;
+   /** The link we already have out with them, not answered yet: the papers go on it. */
+   open: { since: string; seen: boolean } | null;
+};
+/** What "Ask for them" can ask: only a sent request that waits for papers, as admin_ask_papers checks. Pure. */
+export function askMissing(f: PipelineFacts): AskMissing | null {
+   const waits = f.request?.hold === 'awaiting_proof' || f.request?.hold === 'over_cap';
+   if (!waits || !f.rule_on || f.pass || f.access !== 'approved') return null;
+   const papers = (f.papers ?? [])
+      .filter((p) => p.state === 'missing' || p.state === 'not_enough')
+      .map((p) => ({ id: p.id, label: p.label, words: paperLine(p, f.checks).words }));
+   if (!papers.length) return null;
+   const l = f.link;
+   return { papers, open: l && l.status === 'open' ? { since: l.sent_at ?? l.created_at, seen: Boolean(l.opened_at) } : null };
+}
 
 /** "$15", "$14.90". */
 export const money = (n: number | string | null | undefined) => {
@@ -212,6 +231,7 @@ export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
       papers,
       checks: checkLines(f.checks),
       requestId: req?.id ?? null,
+      ask: askMissing(f),
       linkLines: linkLines(f.link)
    };
    const papersWords = !papersRaw.length
