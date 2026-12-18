@@ -708,5 +708,9 @@ export const vietnameseCoverageG: Record<string, string> = {
    "On hold: book a new call to put it back": "Tạm giữ: đặt cuộc gọi mới để đưa yêu cầu trở lại",
    "We missed you on your video call, so moo-lenders can't see this request for now. It goes straight back on the board once you've booked.": "Bạn đã lỡ cuộc gọi video nên người cho vay tạm thời không thấy yêu cầu này. Yêu cầu sẽ trở lại bảng ngay khi bạn đặt lịch.",
    "Book or change your call": "Đặt hoặc đổi lịch gọi",
-   "Book a new call": "Đặt cuộc gọi mới"
+   "Book a new call": "Đặt cuộc gọi mới",
+   // Loan form while another loan or request uses part of the limit (Dec 2026). NEEDS A NATIVE CHECK.
+   'Left to borrow: $': 'Còn có thể vay: $',
+   'You have $50 left to borrow right now.': 'Hiện bạn còn có thể vay $50.',
+   'What you can still borrow while your other loan or request is open.': 'Số tiền bạn còn có thể vay khi khoản vay hoặc yêu cầu khác vẫn đang mở.'
 };

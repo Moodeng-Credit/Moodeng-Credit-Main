@@ -1202,5 +1202,9 @@ export const filipinoCoverageG: Record<string, string> = {
    'Yes — always pay by the due day. Your Dashboard shows your best days.':
       'Tama — laging magbayad hanggang sa due day. Nasa Dashboard mo ang pinakamagandang araw.',
    'Not quite — always pay by the due day. Your Dashboard shows your best days.':
-      'Hindi pa — laging magbayad hanggang sa due day. Nasa Dashboard mo ang pinakamagandang araw.'
+      'Hindi pa — laging magbayad hanggang sa due day. Nasa Dashboard mo ang pinakamagandang araw.',
+   // Loan form while another loan or request uses part of the limit (Dec 2026). NEEDS A NATIVE CHECK.
+   'Left to borrow: $': 'Puwede pang hiramin: $',
+   'You have $50 left to borrow right now.': 'Puwede ka pang humiram ng $50 ngayon.',
+   'What you can still borrow while your other loan or request is open.': 'Ang puwede mo pang hiramin habang may bukas kang loan o request.'
 };
