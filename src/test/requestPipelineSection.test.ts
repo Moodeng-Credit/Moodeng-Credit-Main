@@ -16,6 +16,24 @@ vi.mock('@/app/admin/adminSupabase', () => ({
    adminRequestApprove: (...args: unknown[]) => adminRequestApprove(...args),
    turnDownRequest: vi.fn()
 }));
+const loadFiles = vi.fn();
+vi.mock('@/app/admin/user/files/filesApi', () => ({
+   loadFiles: (...args: unknown[]) => loadFiles(...args),
+   photoLinks: async () => ({}),
+   freshLink: async () => 'https://x.test/a.jpg',
+   saveLabelCheck: vi.fn()
+}));
+const noFiles = {
+   docs: [],
+   dossierDocs: [],
+   proofs: [],
+   statements: [],
+   prescreens: [],
+   messenger: [],
+   scans: [],
+   checks: [],
+   sentFor: {}
+};
 const { default: RequestPipelineSection } = await import('@/app/admin/RequestPipelineSection');
 
 let root: Root;
@@ -36,6 +54,7 @@ beforeEach(() => {
    Element.prototype.scrollIntoView = vi.fn();
    listRequestPipeline.mockReset().mockResolvedValue(PIPELINE_FIXTURES);
    adminRequestApprove.mockReset();
+   loadFiles.mockReset().mockResolvedValue({ failed: [], input: noFiles });
 });
 afterEach(() => {
    act(() => root.unmount());
@@ -111,10 +130,10 @@ describe('RequestPipelineSection', () => {
       await show({ facts: PIPELINE_FIXTURES, onRemoveRequest: () => true, renderRequest: (id: string) => `all about ${id}` });
       await tap('Closed');
       await tap('Fe Tan');
-      expect(host.querySelector('aside')?.textContent).not.toContain('Remove request');
+      expect(host.querySelector('[role=region]')?.textContent).not.toContain('Remove request');
       await tap('Open');
       await tap('Ivy Mercado');
-      await tap('Scorecard, files and review note');
+      await tap('Scorecard and review note');
       expect(host.textContent).toContain('all about L-ivy');
       await tap('Back to requests');
       expect(button('Ivy Mercado').getAttribute('aria-expanded')).toBe('true');
@@ -124,12 +143,52 @@ describe('RequestPipelineSection', () => {
       const facts = PIPELINE_FIXTURES.map((f) => ({ ...f, market: 'ID' }));
       await show({ facts, renderRequest: (id: string) => `pay ${id}` });
       await tap('Ivy Mercado');
-      expect(host.querySelector('aside')?.textContent).not.toContain('Pay this loan');
-      expect(host.querySelector('aside')?.textContent).toContain('Payment, contact, scorecard and files');
+      expect(host.querySelector('[role=region]')?.textContent).not.toContain('Pay this loan');
+      expect(host.querySelector('[role=region]')?.textContent).toContain('Payment, contact, scorecard and review note');
       await tap('Dan Lim');
       await tap('Pay this loan');
       expect(host.textContent).toContain('pay L-dan');
       await tap('Back to requests');
       expect(button('Dan Lim').getAttribute('aria-expanded')).toBe('true');
+   });
+
+   it('a click on a person drops down the documents they sent, each under the paper it is for, and one click opens it', async () => {
+      const files = [{ path: 'u/slip.jpg', name: 'slip.jpg', mime: 'image/jpeg', size: 1 }];
+      const slip = {
+         id: 'd1',
+         files,
+         status: 'done',
+         doc_type: 'payslip',
+         verdict: 'looks_good',
+         score: 82,
+         flags: [],
+         extracted: null,
+         created_at: '2026-12-17T05:00:00Z'
+      };
+      loadFiles.mockResolvedValue({ failed: [], input: { ...noFiles, docs: [slip], sentFor: { d1: 'papers_payslips' } } });
+      await show({ facts: PIPELINE_FIXTURES });
+      await tap('Bea Cruz');
+      expect(loadFiles).toHaveBeenCalledWith('u-bea');
+      const paper = host.querySelector('[data-paper=papers_payslips]')!;
+      expect(paper.textContent).toContain('Right kind of document');
+      expect(paper.textContent).toContain('Strong proof of income');
+      await act(async () => paper.querySelector<HTMLButtonElement>('button[aria-label="Open Payslip"]')!.click());
+      expect(host.querySelector('dialog')?.getAttribute('aria-label')).toBe('Payslip');
+   });
+
+   it('files that could not be read never look like nothing was sent', async () => {
+      loadFiles.mockResolvedValue({ failed: ['proof page files'], input: noFiles });
+      await show({ facts: PIPELINE_FIXTURES });
+      await tap('Bea Cruz');
+      expect(host.querySelector('[role=region] [role=alert]')?.textContent).toContain('Could not load: proof page files');
+      expect(host.querySelector('[data-paper=papers_payslips]')?.textContent).toContain('Not loaded');
+   });
+
+   it('a second click on the same person closes the drop-down', async () => {
+      await show({ facts: PIPELINE_FIXTURES });
+      await tap('Bea Cruz');
+      expect(host.querySelector('[role=region]')).not.toBeNull();
+      await tap('Bea Cruz');
+      expect(host.querySelector('[role=region]')).toBeNull();
    });
 });

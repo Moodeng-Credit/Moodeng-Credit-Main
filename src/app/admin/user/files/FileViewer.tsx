@@ -50,6 +50,23 @@ export default function FileViewer({
       if (el && !el.open) el.showModal?.();
    }, []);
 
+   // A PDF shows in the page on a computer; phones only draw its first page, so there it opens in a new tab.
+   const [pdf, setPdf] = useState<{ path: string; url: string } | null>(null);
+   const pdfFile = file?.kind === 'pdf' ? file : null;
+   const pdfPath = pdfFile?.path;
+   useEffect(() => {
+      if (!pdfFile || !window.matchMedia?.('(min-width: 768px) and (pointer: fine)').matches) return;
+      let live = true;
+      freshLink(pdfFile).then(
+         (url) => live && setPdf({ path: pdfFile.path, url }),
+         () => live && setFailed(true)
+      );
+      return () => {
+         live = false;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [pdfPath]);
+
    if (!item || !file) return null;
    const openTab = () => {
       // Opened before the wait: a tab opened after it is blocked by the browser.
@@ -88,6 +105,8 @@ export default function FileViewer({
                      key={file.path}
                      src={urls[file.path]}
                   />
+               ) : pdf && pdf.path === file.path ? (
+                  <iframe className="h-full w-full rounded-lg border-0 bg-white" src={pdf.url} title={`${item.name}, as they sent it`} />
                ) : (
                   <div className="space-y-3 text-center">
                      <Tile className="mx-auto h-32 w-24" file={file} url={undefined} />
@@ -98,6 +117,9 @@ export default function FileViewer({
                              ? 'This iPhone photo type does not show in the browser. Open it to download it.'
                              : 'This cannot be shown here.'}
                      </p>
+                     <button className={BTN} onClick={openTab} type="button">
+                        <ExternalLink aria-hidden="true" className="size-4" /> Open the file
+                     </button>
                   </div>
                )}
             </div>

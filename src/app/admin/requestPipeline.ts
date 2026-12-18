@@ -91,6 +91,9 @@ export const STEP_KEYS: readonly StepKey[] = ['form', 'papers', 'sent', 'check',
 export type StepState = 'done' | 'now' | 'todo' | 'skip' | 'bad';
 export type Step = { key: StepKey; state: StepState; words: string; at: string | null };
 
+/** One paper the loan form wants, with its id (papersStep.ts PaperId). */
+export type RowPaper = PaperLine & { id: string };
+
 export type PipelineRow = {
    userId: string;
    name: string;
@@ -105,7 +108,7 @@ export type PipelineRow = {
    /** One line, in words: what is happening. */
    headline: string;
    steps: Step[];
-   papers: PaperLine[];
+   papers: RowPaper[];
    /** What our checks found on the papers they sent: failed checks, and loans on a payslip. */
    checks: CheckLine[];
    /** Their sent request still waiting: opens the request's own panel (Remove is there). */
@@ -188,7 +191,7 @@ const shortPaper = (p: WhyPaper) => SHORT_PAPER[p.id] ?? p.label;
 export function pipelineRow(f: PipelineFacts, _now?: number): PipelineRow {
    const papersRaw = f.papers ?? [];
    const line = (p: WhyPaper) => paperLine(p, f.checks);
-   const papers = papersRaw.map(line);
+   const papers = papersRaw.map((p) => ({ ...line(p), id: p.id }));
    const held = papersRaw.some((p) => p.state === 'waiting_team' && failedOn(p.id, f.checks).length);
    const missingP = papersRaw.filter((_p, i) => papers[i].tone === 'bad' || papers[i].tone === 'warn');
    const ourP = papersRaw.filter((_p, i) => papers[i].tone === 'wait');
