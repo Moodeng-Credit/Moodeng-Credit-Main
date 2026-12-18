@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs the papers SQL tests with 20261216170000_papers_last_check on top, on a throwaway local Postgres
 # (PGHOST / PGPORT / PGUSER point at it). Everyone in them is made up.
-#   papers_last_check.sh [last_check|before_send|ask_papers|loan_form|electric|billname|checks|rule|rule_checkins|guard|signup ...]   (no name = all)
+#   papers_last_check.sh [last_check|before_send|ask_papers|forgotten|loan_form|electric|billname|checks|rule|rule_checkins|guard|signup ...]   (no name = all)
 #   papers_last_check.sh compare [on/9 on/17 off/9 ...]   the same people without and with it, every 15 minutes for 48 hours:
 #                    papers_last_check_compare.test.sql (papers rule on or off / hour of the day it starts)
 #                    ONLY='a word' = only the situations with that in their name; DBS='old new'; KEEP=dir for the logs
@@ -94,10 +94,11 @@ one() {
       billname) papers_db -v checkins=1; new; run -c 'create unique index on public.borrower_evidence (user_id, key)'; show bill_whose_name ;;
       checks) papers_db -v checkins=1; new; { cut_fn 20261106120000 public.review_proof_request; } | run
          run -c 'create unique index on public.borrower_evidence (user_id, key)'; show paper_checks ;;
-      ask_papers) papers_db -v checkins=1; new; { cut_fn 20261106120000 public.review_proof_request; } | run
+      ask_papers|forgotten) papers_db -v checkins=1; new; { cut_fn 20261106120000 public.review_proof_request; } | run
          run -c "alter table public.users add column if not exists loan_access_status text; create table if not exists public.admin_users (user_id uuid, display_name text, active boolean);
             create or replace function app_private.is_moodeng_admin() returns boolean language sql stable as \$f\$ select coalesce(current_setting('test.admin', true), '') = 'on' \$f\$"
-         mig 20261218230000 20261218230000; show admin_ask_papers ;;
+         mig 20261218230000 20261218230000 20261219000000 20261219000000
+         if [[ $1 == forgotten ]]; then show papers_forgotten; else show admin_ask_papers; fi ;;
       loan_form) papers_db -v checkins=1; new; show loan_form_questions ;;
       rule) papers_db; new; show papers_rule ;;
       rule_checkins) papers_db -v checkins=1; new; show papers_rule -v checkins=1 ;;
