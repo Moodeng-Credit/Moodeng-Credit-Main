@@ -513,3 +513,38 @@ export function stageCounts(rows: PipelineRow[]): Record<Stage, number> {
 
 /** Still in motion (not funded / removed). */
 export const isActive = (r: PipelineRow) => r.stage !== 'funded' && r.stage !== 'removed';
+
+export type GroupKey = 'us' | 'borrower' | 'board' | 'blocked' | 'funded' | 'removed';
+export type RowGroup = { key: GroupKey; title: string; hint: string; folded: boolean; rows: PipelineRow[] };
+const GROUPS: ReadonlyArray<Omit<RowGroup, 'rows'>> = [
+   { key: 'us', title: 'Needs you', hint: '', folded: false },
+   { key: 'borrower', title: 'Waiting on them', hint: '', folded: false },
+   { key: 'board', title: 'On the board', hint: '', folded: false },
+   { key: 'blocked', title: 'Can’t borrow now', hint: 'Rejected, or still owes a loan.', folded: true },
+   { key: 'funded', title: 'Funded', hint: 'Last 7 days.', folded: true },
+   { key: 'removed', title: 'Removed', hint: 'Last 7 days: by the team, or by the guard after 24 hours with nothing sent.', folded: true }
+];
+
+/** Which list a row is in. Anything that is our move goes first, whatever its stage. Pure. */
+export function groupOf(r: PipelineRow): GroupKey {
+   if (r.stage === 'funded' || r.stage === 'removed') return r.stage;
+   if (r.whose === 'us') return 'us';
+   if (r.stage === 'blocked' || r.stage === 'board') return r.stage;
+   return 'borrower';
+}
+
+/** The page's lists in reading order, empty ones left out; inside each, the order of sortRows. Pure. */
+export function groupRows(rows: PipelineRow[]): RowGroup[] {
+   const sorted = sortRows(rows);
+   return GROUPS.map((g) => ({ ...g, rows: sorted.filter((r) => groupOf(r) === g.key) })).filter((g) => g.rows.length > 0);
+}
+
+/** The step a row stands on: the exit if there is one, else the stuck step. null = finished. Pure. */
+export const currentStep = (r: PipelineRow): Step | null =>
+   r.steps.find((s) => s.state === 'bad') ?? r.steps.find((s) => s.state === 'now') ?? null;
+
+/** The one line a row says: what it is stuck on. Closed, finished and never-sent ones say it as a sentence. Pure. */
+export function rowWords(r: PipelineRow): string {
+   const step = currentStep(r);
+   return !step || r.stage === 'blocked' || r.stage === 'removed' || r.stage === 'not_sent' ? r.headline : step.words;
+}

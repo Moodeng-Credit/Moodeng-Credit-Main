@@ -58,7 +58,7 @@ const ERRORS: Record<string, string> = {
       'An automatic payment already failed for this loan; it won’t be retried. Check the wallet on BscScan, then pay by hand.',
    being_paid_by_hand: 'Someone tapped “I sent it” — this one is being paid by hand.',
    not_configured: 'The payout wallet isn’t set up (Openfort keys missing).',
-   no_payout_wallet: 'No payout wallet yet — create it at the top of Requests.',
+   no_payout_wallet: 'No payout wallet yet — create it in Admin → Other tools → Indonesia payout wallet.',
    over_max: 'Over the automatic payout limit — pay by hand.',
    daily_cap_reached: 'Today’s automatic payout cap is reached — pay by hand or wait for tomorrow.',
    low_balance: 'Not enough money in the payout wallet — top it up or pay by hand.',
@@ -215,7 +215,7 @@ export default function WaltPayoutCard({ loanId, onFunded }: { loanId: string; o
       if (payout.status !== 'waiting') return autoFailed ? 'An automatic payment already failed for this loan.' : 'Already being handled.';
       if (!wallet) return 'Checking the payout wallet…';
       if (!wallet.configured) return 'Payout wallet not set up (Openfort keys missing).';
-      if (!wallet.address) return 'No payout wallet yet — create it at the top of Requests.';
+      if (!wallet.address) return 'No payout wallet yet — create it in Admin → Other tools → Indonesia payout wallet.';
       if (amount > wallet.maxUsd) return `Over the $${wallet.maxUsd} automatic limit.`;
       if (wallet.paidTodayUsd + amount > wallet.dailyCapUsd) return `Today’s $${wallet.dailyCapUsd} cap is reached.`;
       if (wallet.usdc == null) return 'Couldn’t read the wallet balance.';

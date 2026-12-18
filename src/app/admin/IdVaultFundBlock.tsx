@@ -39,7 +39,7 @@ type Quote = {
 };
 
 const ERRORS: Record<string, string> = {
-   no_payout_wallet: 'No payout wallet yet — create it at the top of Requests.',
+   no_payout_wallet: 'No payout wallet yet — create it in Admin → Other tools → Indonesia payout wallet.',
    no_walt_address: 'This borrower hasn’t saved a Walt address (BEP20) yet. They can paste it in the bot chat.',
    payout_token_not_usdc: 'Payouts are set to USDT. Vault funding needs id_payout_token = USDC.',
    loan_not_open: 'This request isn’t open any more.',

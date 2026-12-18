@@ -46,6 +46,7 @@ export type AdminTab =
    | 'chat'
    | 'whatsapp'
    | 'relay'
+   | 'payout-wallet'
    | 'test-lab'
    | 'progress'
    | 'demo-platform'
@@ -141,6 +142,7 @@ export const navGroups: NavGroup[] = [
          { id: 'test-lab', label: 'Test lab', section: 'Tools' },
          { id: 'progress', label: 'Progress', section: 'Tools' },
          { id: 'relay', label: 'Liquidity Relay', section: 'Tools' },
+         { id: 'payout-wallet', label: 'Indonesia payout wallet', section: 'Tools' },
          { id: 'on-chain', label: 'On-chain', section: 'Tools' },
          { id: 'points', label: 'IOU points', section: 'Points' },
          { id: 'trust-points', label: 'Pandesal points', section: 'Points' },
@@ -196,6 +198,7 @@ export const ALL_ADMIN_TABS: readonly AdminTab[] = [
    'chat',
    'whatsapp',
    'relay',
+   'payout-wallet',
    'test-lab',
    'progress',
    'demo-platform',
