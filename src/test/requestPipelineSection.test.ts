@@ -1,0 +1,90 @@
+import { act, createElement } from 'react';
+
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { PipelineFacts } from '@/app/admin/requestPipeline';
+import { PIPELINE_FIXTURES } from '@/app/admin/requestPipelineFixtures';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const listRequestPipeline = vi.fn<() => Promise<PipelineFacts[]>>();
+const adminRequestApprove = vi.fn();
+vi.mock('@/app/admin/adminSupabase', () => ({
+   listRequestPipeline: () => listRequestPipeline(),
+   adminRequestApprove: (...args: unknown[]) => adminRequestApprove(...args),
+   turnDownRequest: vi.fn()
+}));
+const { default: RequestPipelineSection } = await import('@/app/admin/RequestPipelineSection');
+
+let root: Root;
+let host: HTMLDivElement;
+const show = (props: Record<string, unknown> = {}) =>
+   act(async () => root.render(createElement(MemoryRouter, null, createElement(RequestPipelineSection, props))));
+const button = (text: string) => {
+   const hit = [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(text));
+   if (!hit) throw new Error(`no button: ${text}`);
+   return hit;
+};
+const tap = (text: string) => act(async () => button(text).click());
+
+beforeEach(() => {
+   host = document.createElement('div');
+   document.body.append(host);
+   root = createRoot(host);
+   Element.prototype.scrollIntoView = vi.fn();
+   listRequestPipeline.mockReset().mockResolvedValue(PIPELINE_FIXTURES);
+   adminRequestApprove.mockReset();
+});
+afterEach(() => {
+   act(() => root.unmount());
+   host.remove();
+});
+
+describe('RequestPipelineSection', () => {
+   it('after Approve the answer stays on screen although the person moved to another list', async () => {
+      await show();
+      await tap('Bea Cruz');
+      await tap('Approve: put it on the board');
+      const input = host.querySelector('input')!;
+      await act(async () => {
+         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'checked by hand');
+         input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      adminRequestApprove.mockResolvedValue({ request: { hold: null } });
+      listRequestPipeline.mockResolvedValue(
+         PIPELINE_FIXTURES.map((f) => (f.user_id === 'u-bea' ? { ...f, request: { ...f.request!, hold: null } } : f))
+      );
+      await tap('Approve: put it on the board');
+      expect(adminRequestApprove).toHaveBeenCalledWith('u-bea', 'checked by hand');
+      expect(host.querySelector('[role=status]')?.textContent).toBe('Bea Cruz: approved. On the board now, fund it from there.');
+   });
+
+   it('reads the list again when a request was removed elsewhere on the page', async () => {
+      await show({ version: 0 });
+      expect(host.textContent).toContain('Ivy Mercado');
+      listRequestPipeline.mockResolvedValue(PIPELINE_FIXTURES.filter((f) => f.user_id !== 'u-ivy'));
+      await show({ version: 1 });
+      expect(host.textContent).not.toContain('Ivy Mercado');
+   });
+
+   it('opens the request picked in the search, and hands back one it does not have', async () => {
+      const onFindDone = vi.fn();
+      await show({ findRequestId: 'L-ivy', onFindDone });
+      expect(button('Ivy Mercado').getAttribute('aria-expanded')).toBe('true');
+      expect(onFindDone).toHaveBeenLastCalledWith('L-ivy', true);
+      await show({ findRequestId: 'L-test', onFindDone });
+      expect(onFindDone).toHaveBeenLastCalledWith('L-test', false);
+   });
+
+   it('says when the list could not be read, and never shows that as an empty list', async () => {
+      listRequestPipeline.mockRejectedValue(new Error('no network'));
+      await show();
+      expect(host.querySelector('[role=alert]')?.textContent).toContain('Couldn’t load the requests.');
+      expect(host.textContent).not.toContain('No loan requests right now');
+      expect(host.textContent).not.toContain('Nothing needs you');
+      // A dash, not 0: we don't know.
+      expect(button('Our check').textContent).toBe('–Our check');
+   });
+});
