@@ -170,6 +170,13 @@ export type SentItem = {
    docId: string | null;
    group: FileGroup;
    again: string[];
+   /** Whether a reader got through it. */
+   read: 'read' | 'reading' | 'failed' | 'not_read';
+   /** The loan-form paper it was sent for (papers_payslips…); null = it came in another way. */
+   slot: string | null;
+   /** How far it goes as proof of income (helpOf); null = not scored. */
+   help: HelpLevel | null;
+   helpWhy: string | null;
 };
 
 const kindOf = (path: string, mime: string | null | undefined): SentFile['kind'] => {
@@ -193,13 +200,19 @@ const fileOf = (
 const readerName = (model: string | null | undefined): string | null =>
    !model ? null : /deepseek/i.test(model) ? 'DeepSeek' : /gemini/i.test(model) ? 'Gemini' : /claude/i.test(model) ? 'Claude' : model;
 
-type Draft = Omit<SentItem, 'key' | 'name' | 'was' | 'why' | 'whyText' | 'mark' | 'group' | 'how' | 'again'> & {
+type Draft = Omit<
+   SentItem,
+   'key' | 'name' | 'was' | 'why' | 'whyText' | 'mark' | 'group' | 'how' | 'again' | 'read' | 'slot' | 'help' | 'helpWhy'
+> & {
    /** What a reader called it; null = no reader did. */
    readAs: string | null;
    by: string | null;
    state: 'read' | 'reading' | 'failed' | 'not_read';
    how?: string;
    again?: string[];
+   slot?: string | null;
+   help?: HelpLevel | null;
+   helpWhy?: string | null;
 };
 
 function finish(d: Draft, checks: Map<string, LabelCheck>): SentItem {
@@ -260,7 +273,12 @@ function finish(d: Draft, checks: Map<string, LabelCheck>): SentItem {
       whyText: current ? null : whyText,
       mark: current,
       group: groupOf(now),
-      again: d.again ?? []
+      again: d.again ?? [],
+      // Sorted from the picture in the chat is not read.
+      read: d.how ? 'not_read' : state,
+      slot: d.slot ?? null,
+      help: d.help ?? null,
+      helpWhy: d.helpWhy ?? null
    };
 }
 /** The label a mark is made against (what admin_check_file_label saves as `shown`). Pure. */
@@ -289,7 +307,10 @@ export type FilesInput = {
    checks: LabelCheck[];
    /** income_documents id → which loan-form paper it was sent for. */
    sentFor: Record<string, string>;
+   /** Bill and GScore photos sent from the loan form or the home card (evidence_card_attempts). */
+   cards?: CardPhoto[];
 };
+export type CardPhoto = { path: string; card: 'bill' | 'gscore' | string; readable: boolean | null; failed: boolean | null; at: string };
 export type FilesView = {
    items: SentItem[];
    groups: Array<{ group: FileGroup; name: string; items: SentItem[] }>;
@@ -317,11 +338,14 @@ function byRead<F extends { path: string }>(
    return [...out.values()];
 }
 /** How far it goes toward proving the income (helpOf); an older score had another meaning, so it gets no word. */
+const UNUSABLE = 'Could not be used as proof of income';
 const HELP: Partial<Record<HelpLevel, string>> = {
    strong: 'Strong proof of income',
    some: 'Some help as proof of income',
    little: 'Little help as proof of income'
 };
+/** A fact that only says how much it proves (the Requests page says that on its own line). Pure. */
+export const isHelpFact = (f: string): boolean => f.startsWith(UNUSABLE) || Object.values(HELP).includes(f);
 const stateOf = (scan: ScanRow | undefined): Draft['state'] => (!scan ? 'not_read' : scan.readable === false ? 'failed' : 'read');
 
 const SCAN_PLACE: Record<string, string> = {
@@ -383,7 +407,7 @@ export function filesTheySent(input: FilesInput): FilesView {
          facts: [
             ...factsOf(doc, m),
             ...(help.level === 'unusable'
-               ? [`Could not be used as proof of income${help.reason ? `: ${help.reason}` : ''}`]
+               ? [`${UNUSABLE}${help.reason ? `: ${help.reason}` : ''}`]
                : HELP[help.level]
                  ? [HELP[help.level] as string]
                  : []),
@@ -391,6 +415,9 @@ export function filesTheySent(input: FilesInput): FilesView {
             ...paperLines(m, coe).map((p) => p.text)
          ],
          docId: doc.id,
+         slot: slot ?? null,
+         help: help.level,
+         helpWhy: help.reason,
          again: again.map((a) => a.created_at)
       });
    }
@@ -410,7 +437,8 @@ export function filesTheySent(input: FilesInput): FilesView {
                by: part.scan?.model ?? null,
                state: stateOf(part.scan),
                facts: named.get(item) ? [`Asked for: ${named.get(item)}`] : [],
-               docId: null
+               docId: null,
+               slot: item.startsWith('papers_') ? item : null
             });
    }
    for (const s of input.statements) {
@@ -429,7 +457,9 @@ export function filesTheySent(input: FilesInput): FilesView {
             by: part.scan?.model ?? null,
             state: part.scan ? stateOf(part.scan) : read ? 'read' : 'not_read',
             facts: read ? [card.facts.join(', '), HELP[card.help.level] ?? '', card.lock ?? ''].filter(Boolean) : [],
-            docId: null
+            docId: null,
+            help: read ? card.help.level : null,
+            helpWhy: read ? card.help.reason : null
          });
    }
    let removed = 0;
@@ -544,6 +574,26 @@ export function filesTheySent(input: FilesInput): FilesView {
          state: stateOf(s),
          facts: [],
          docId: null
+      });
+   }
+
+   // The rest of the bill and GScore photos: a GScore read keeps only the number, and a failed read keeps nothing.
+   for (const c of input.cards ?? []) {
+      const files = fresh([{ path: c.path }]);
+      if (!files.length) continue;
+      const kind = c.card === 'gscore' ? 'gscore' : 'bill';
+      drafts.push({
+         files: files.map((f) => fileOf(f, 'income_doc')),
+         at: c.at,
+         place: 'Loan form',
+         sentAs: kind,
+         label: c.readable ? kind : null,
+         readAs: c.readable ? kind : null,
+         by: null,
+         state: c.readable ? 'read' : 'failed',
+         facts: [],
+         docId: null,
+         slot: kind === 'gscore' ? 'papers_gscore' : null
       });
    }
 

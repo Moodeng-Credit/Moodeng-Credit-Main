@@ -118,6 +118,17 @@ describe('each file once', () => {
       expect(v.removed).toBe(1);
    });
 
+   it('a GScore photo from the loan form is listed, also when the AI could not read it, and a bill already listed is not listed twice', () => {
+      const card = (path: string, kind: string, readable: boolean | null) => ({ path, card: kind, readable, failed: readable === null, at: AT });
+      expect(one({ cards: [card('u1/s.jpg', 'gscore', true)] })).toMatchObject({ name: 'GScore screenshot', group: 'lending', slot: 'papers_gscore', read: 'read', why: null });
+      expect(one({ cards: [card('u1/s.jpg', 'gscore', null)] })).toMatchObject({ group: 'lending', read: 'failed', why: 'unread' });
+      expect(one({ scans: [scan(['u1/c.jpg'], 'other', { slot: 'dashboard_bill' })], cards: [card('u1/c.jpg', 'bill', true)] }).name).toBe('Bill');
+   });
+
+   it('a chat picture that was only sorted is not called read', () => {
+      expect(one({ messenger: [chat('m1', { category: 'document' })] })).toMatchObject({ name: 'Bill', read: 'not_read' });
+   });
+
    it('a bill known only from its read is listed', () => {
       expect(one({ scans: [scan(['u1/c.jpg'], 'other', { slot: 'dashboard_bill' })] })).toMatchObject({ name: 'Bill', group: 'bill' });
    });

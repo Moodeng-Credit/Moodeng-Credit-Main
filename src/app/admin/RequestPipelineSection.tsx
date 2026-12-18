@@ -1,11 +1,12 @@
 'use client';
 
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { ArrowLeft, RotateCw, X } from 'lucide-react';
+import { ArrowLeft, ChevronDown, RotateCw, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { adminRequestApprove, listRequestPipeline, turnDownRequest } from '@/app/admin/adminSupabase';
+import RequestDocuments from '@/app/admin/RequestDocuments';
 import {
    bkk,
    currentStep,
@@ -28,8 +29,8 @@ import { BUTTON, LINK } from '@/app/admin/user/pageParts';
 const BAR: Record<StepState, string> = {
    done: 'bg-[#8336f0]',
    now: 'bg-amber-500',
-   todo: 'bg-[#3d1f6e]',
-   skip: 'bg-[#3d1f6e]',
+   todo: 'border border-[#3d1f6e] bg-[#1c0a3a]',
+   skip: 'border border-[#3d1f6e] bg-[#1c0a3a]',
    bad: 'bg-red-500'
 };
 const STEP_TEXT: Record<StepState, string> = {
@@ -39,7 +40,6 @@ const STEP_TEXT: Record<StepState, string> = {
    skip: 'text-[#a89bb8]',
    bad: 'text-red-300 font-semibold'
 };
-const TONE_TEXT = { bad: 'text-red-300', warn: 'text-amber-300', wait: 'text-amber-300', good: 'text-emerald-300' } as const;
 // Said out loud by a screen reader; on screen the bar's colour says it.
 const STEP_SAID: Record<StepState, string> = {
    done: 'done',
@@ -90,8 +90,8 @@ type Props = {
 /**
  * Every loan request in motion, as a work table (George, 2026-12-18: "make it into a true dashboard look, easy to use").
  * Tabs by whose move it is; one line per person: who, how much, which of the six steps, what it needs, how long. Ours
- * first, longest waiting on top. A row opens on the right, next to the table (instead of it on a small screen): the
- * evidence on top, the decision always in reach at the bottom.
+ * first, longest waiting on top. A click on a person drops their request down under their line: the documents first
+ * (what we need, if theirs fits, how good it is, the files to open), the decision always in reach at the bottom.
  */
 export default function RequestPipelineSection({
    facts: given,
@@ -110,7 +110,7 @@ export default function RequestPipelineSection({
    const [open, setOpen] = useState<string | null>(null);
    const [whole, setWhole] = useState(false);
    const [now, setNow] = useState(givenNow ?? Date.now());
-   // What the last button did. Up here, not in the panel: the panel closes when it is done.
+   // What the last button did. Up here, not in the drop-down: that closes when it is done.
    const [notice, setNotice] = useState<string | null>(null);
    const noticeRef = useRef<HTMLParagraphElement>(null);
    const backRef = useRef<HTMLButtonElement>(null);
@@ -164,8 +164,20 @@ export default function RequestPipelineSection({
       setOpen(hit.userId);
    }, [findRequestId, loading, error, rows, onFindDone]);
 
+   // The line opened before closes above it, which can push this one off the screen: bring it back under the header.
+   useEffect(() => {
+      const line = open ? document.getElementById(`line-${open}`) : null;
+      if (!line) return;
+      const { top } = line.getBoundingClientRect();
+      if (top < 110 || top > window.innerHeight * 0.6) line.scrollIntoView({ block: 'start' });
+   }, [open]);
+
    const select = (r: PipelineRow) => {
       setNotice(null);
+      if (open === r.userId) {
+         setOpen(null);
+         return;
+      }
       setOpen(r.userId);
       if (r.requestId) onOpenRequest?.(r.requestId);
    };
@@ -285,76 +297,68 @@ export default function RequestPipelineSection({
             </p>
          ) : null}
 
-         <div className={row ? 'xl:grid xl:grid-cols-[minmax(0,1fr)_26rem] xl:items-start xl:gap-6' : ''}>
-            {groups.length ? (
-               <table className={`w-full border-collapse text-left text-sm ${row ? 'hidden xl:table' : ''}`}>
-                  <thead>
-                     <tr className={`border-b ${LINES} text-[13px] text-[#a89bb8] max-sm:sr-only`}>
-                        <th scope="col" className="py-2 pl-2 pr-4 font-medium">
-                           Borrower
-                        </th>
-                        <th scope="col" className="py-2 pr-6 text-right font-medium">
-                           Amount
-                        </th>
-                        {row ? null : (
-                           <th scope="col" className="hidden py-2 pr-6 font-medium md:table-cell">
-                              Step
+         {groups.length ? (
+            <table className="w-full border-collapse text-left text-sm">
+               <thead>
+                  <tr className={`border-b ${LINES} text-[13px] text-[#a89bb8] max-sm:sr-only`}>
+                     <th scope="col" className="py-2 pl-2 pr-4 font-medium">
+                        Borrower
+                     </th>
+                     <th scope="col" className="py-2 pr-6 text-right font-medium">
+                        Amount
+                     </th>
+                     <th scope="col" className="hidden py-2 pr-6 font-medium md:table-cell">
+                        Step
+                     </th>
+                     <th scope="col" className="w-full py-2 pr-4 font-medium">
+                        {tab === 'closed' ? 'What happened' : 'What it needs'}
+                     </th>
+                     <th scope="col" className="whitespace-nowrap py-2 pr-4 text-right font-medium">
+                        {tab === 'closed' ? 'Ago' : 'Waiting'}
+                     </th>
+                     <th scope="col" className="py-2">
+                        <span className="sr-only">Open</span>
+                     </th>
+                  </tr>
+               </thead>
+               {groups.map((g) => (
+                  <tbody key={g.key}>
+                     {tab === 'open' || tab === 'closed' ? (
+                        <tr>
+                           <th
+                              scope="rowgroup"
+                              colSpan={6}
+                              className={`border-b ${LINES} pb-2 pl-2 pt-5 text-[13px] font-semibold text-white`}
+                           >
+                              {g.title} <span className="font-normal tabular-nums text-[#a89bb8]">{g.rows.length}</span>
+                              {g.hint ? <span className="ml-2 font-normal text-[#a89bb8]">{g.hint}</span> : null}
                            </th>
-                        )}
-                        <th scope="col" className="w-full py-2 pr-4 font-medium">
-                           {tab === 'closed' ? 'What happened' : 'What it needs'}
-                        </th>
-                        <th scope="col" className="whitespace-nowrap py-2 pr-4 text-right font-medium">
-                           {tab === 'closed' ? 'Ago' : 'Waiting'}
-                        </th>
-                        {row ? null : (
-                           <th scope="col" className="py-2">
-                              <span className="sr-only">Open</span>
-                           </th>
-                        )}
-                     </tr>
-                  </thead>
-                  {groups.map((g) => (
-                     <tbody key={g.key}>
-                        {tab === 'open' || tab === 'closed' ? (
-                           <tr>
-                              <th
-                                 scope="rowgroup"
-                                 colSpan={6}
-                                 className={`border-b ${LINES} pb-2 pl-2 pt-5 text-[13px] font-semibold text-white`}
-                              >
-                                 {g.title} <span className="font-normal tabular-nums text-[#a89bb8]">{g.rows.length}</span>
-                                 {g.hint ? <span className="ml-2 font-normal text-[#a89bb8]">{g.hint}</span> : null}
-                              </th>
-                           </tr>
-                        ) : null}
-                        {g.rows.map((r) => (
-                           <Line
-                              key={r.userId}
-                              row={r}
-                              now={now}
-                              selected={open === r.userId}
-                              narrow={Boolean(row)}
-                              onSelect={() => select(r)}
-                           />
-                        ))}
-                     </tbody>
-                  ))}
-               </table>
-            ) : null}
-            {row ? (
-               <Panel
-                  key={row.userId}
-                  row={row}
-                  now={now}
-                  indonesian={indonesian}
-                  onClose={close}
-                  onDone={finished}
-                  onRemove={onRemoveRequest}
-                  onWhole={renderRequest ? () => setWhole(true) : undefined}
-               />
-            ) : null}
-         </div>
+                        </tr>
+                     ) : null}
+                     {g.rows.map((r) => (
+                        <Fragment key={r.userId}>
+                           <Line row={r} now={now} selected={open === r.userId} onSelect={() => select(r)} />
+                           {open === r.userId ? (
+                              <tr>
+                                 <td colSpan={6} className={`border-b ${LINES} p-0`}>
+                                    <Panel
+                                       row={r}
+                                       now={now}
+                                       indonesian={indonesian}
+                                       onClose={close}
+                                       onDone={finished}
+                                       onRemove={onRemoveRequest}
+                                       onWhole={renderRequest ? () => setWhole(true) : undefined}
+                                    />
+                                 </td>
+                              </tr>
+                           ) : null}
+                        </Fragment>
+                     ))}
+                  </tbody>
+               ))}
+            </table>
+         ) : null}
       </section>
    );
 }
@@ -375,23 +379,15 @@ function StepBar({ row }: { row: PipelineRow }) {
 }
 
 /** One person, one line. The whole line opens; the button is there for the keyboard and to say so. */
-function Line({
-   row,
-   now,
-   selected,
-   narrow,
-   onSelect
-}: {
-   row: PipelineRow;
-   now: number;
-   selected: boolean;
-   narrow: boolean;
-   onSelect: () => void;
-}) {
+function Line({ row, now, selected, onSelect }: { row: PipelineRow; now: number; selected: boolean; onSelect: () => void }) {
    const late = !inTab('closed', row) && isStale(row.since, now);
    const cell = 'py-3 align-top sm:py-2.5';
    return (
-      <tr onClick={onSelect} className={`cursor-pointer border-b ${LINES} ${selected ? 'bg-[#3d1f6e]' : 'hover:bg-[#241044]'}`}>
+      <tr
+         id={`line-${row.userId}`}
+         onClick={onSelect}
+         className={`cursor-pointer scroll-mt-28 border-b ${LINES} ${selected ? 'bg-[#3d1f6e]' : 'hover:bg-[#241044]'}`}
+      >
          <td className={`${cell} max-w-[12rem] pl-2 pr-4 max-sm:w-full max-sm:max-w-0`}>
             <button
                type="button"
@@ -409,39 +405,27 @@ function Line({
             <span className="mt-0.5 block break-words text-[#cfc6dd] sm:hidden">{rowWords(row)}</span>
          </td>
          <td className={`${cell} pr-6 text-right tabular-nums text-[#e8e0f2] max-sm:pr-4`}>{money(row.amount)}</td>
-         {narrow ? null : (
-            <td className={`${cell} hidden pr-6 md:table-cell`}>
-               <StepBar row={row} />
-            </td>
-         )}
-         <td className={`${cell} hidden pr-4 text-[#e8e0f2] sm:table-cell`}>
-            <span className={narrow ? 'line-clamp-2' : ''}>{rowWords(row)}</span>
+         <td className={`${cell} hidden pr-6 md:table-cell`}>
+            <StepBar row={row} />
          </td>
+         <td className={`${cell} hidden pr-4 text-[#e8e0f2] sm:table-cell`}>{rowWords(row)}</td>
          <td
             className={`${cell} whitespace-nowrap pr-4 text-right tabular-nums max-sm:pr-2 ${late ? 'font-semibold text-amber-300' : 'text-[#a89bb8]'}`}
             title={row.since ? `Since ${bkk(row.since)}, Bangkok` : undefined}
          >
             {row.since ? howLong(row.since, now) : ''}
          </td>
-         {narrow ? null : (
-            <td className={`${cell} hidden pr-2 text-right sm:table-cell`} aria-hidden>
-               <span className="text-[13px] font-semibold text-[#c9a7ff]">{groupOf(row) === 'us' ? 'Review' : 'View'}</span>
-            </td>
-         )}
+         <td className={`${cell} pr-2 text-right`} aria-hidden>
+            <span className="flex items-center justify-end gap-1 text-[13px] font-semibold text-[#c9a7ff]">
+               <span className="hidden sm:inline">{selected ? 'Hide' : groupOf(row) === 'us' ? 'Review' : 'View'}</span>
+               <ChevronDown className={`size-4 transition-transform motion-reduce:transition-none ${selected ? 'rotate-180' : ''}`} />
+            </span>
+         </td>
       </tr>
    );
 }
 
-function Part({ title, children }: { title: string; children: ReactNode }) {
-   return (
-      <div className={`border-t ${LINES} py-4`}>
-         <h4 className="mb-2 text-[13px] font-semibold text-white">{title}</h4>
-         {children}
-      </div>
-   );
-}
-
-/** One request, opened: why it waits, the evidence, and at the bottom, always in reach, the decision. */
+/** One request, dropped down: why it waits, its documents, the rest of what we know, and the decision at the bottom. */
 function Panel({
    row,
    now,
@@ -467,15 +451,6 @@ function Panel({
    const [failed, setFailed] = useState<string | null>(null);
    // On a phone the keyboard would cover the one-tap reasons.
    const touch = Boolean(window.matchMedia?.('(pointer: coarse)').matches);
-   const head = useRef<HTMLHeadingElement>(null);
-   const box = useRef<HTMLElement>(null);
-
-   useEffect(() => {
-      head.current?.focus({ preventScroll: true });
-      // On a small screen the panel takes the table's place: start at its top.
-      if (!window.matchMedia?.('(min-width: 1280px)').matches) box.current?.scrollIntoView({ block: 'start' });
-   }, []);
-
    const approve = async () => {
       if (!row.approve || note.trim().length < 3) return;
       setBusy(true);
@@ -529,190 +504,174 @@ function Panel({
    const pay = indonesian && groupOf(row) === 'board';
    const decides = Boolean(row.approve || row.canClose || (requestId && (onRemove || (pay && onWhole))));
    return (
-      <aside
-         ref={box}
+      <div
+         role="region"
          aria-label={`Request from ${row.name}`}
          onKeyDown={(e) => {
             if (e.key !== 'Escape') return;
             if (approving) setApproving(false);
             else onClose();
          }}
-         className={`mt-4 flex scroll-mt-32 flex-col border ${LINES} rounded-lg xl:sticky xl:top-32 xl:max-h-[calc(100vh-9rem)]`}
       >
-         <div className="flex items-start justify-between gap-3 px-4 pt-3">
-            <div className="min-w-0 pt-1">
-               <h3 ref={head} tabIndex={-1} className="break-words text-base font-semibold outline-none">
-                  {row.name}
-               </h3>
-               <Link to={`/admin/user/${row.userId}`} className={`${LINK} inline-flex min-h-11 items-center sm:min-h-0`}>
-                  Open their page
-               </Link>
-            </div>
-            <button
-               type="button"
-               aria-label="Close this request"
-               onClick={onClose}
-               className={`-mr-2 grid size-11 shrink-0 place-items-center rounded-lg text-[#a89bb8] hover:bg-[#241044] hover:text-white sm:size-9 ${FOCUS}`}
-            >
-               <X aria-hidden className="size-4" />
-            </button>
-         </div>
+         <div className="px-2 pb-6 pt-4 sm:px-4">
+            {/* Only when the line above doesn't already say it. */}
+            {row.headline.includes(rowWords(row)) ? null : (
+               <p className="mb-5 max-w-[70ch] text-sm leading-relaxed text-[#e8e0f2]">{row.headline}</p>
+            )}
 
-         <div className="min-h-0 flex-1 overflow-y-auto px-4">
-            <p className="pb-4 pt-3 text-sm leading-relaxed text-[#e8e0f2]">{row.headline}</p>
+            <RequestDocuments userId={row.userId} papers={row.papers} />
 
-            <dl className={`grid grid-cols-[5.5rem_minmax(0,1fr)] gap-y-1.5 border-t ${LINES} py-4 text-sm`}>
-               <dt className="text-[#a89bb8]">Asks for</dt>
-               <dd className="tabular-nums text-white">
-                  {money(row.amount)}
-                  {row.repay ? <span className="text-[#a89bb8]">, pays back {money(row.repay)}</span> : null}
-               </dd>
-               {row.reason ? (
-                  <>
-                     <dt className="text-[#a89bb8]">For</dt>
-                     <dd className="break-words text-white">{row.reason}</dd>
-                  </>
-               ) : null}
-               {row.since ? (
-                  <>
-                     <dt className="text-[#a89bb8]">{closed ? 'When' : 'Waiting'}</dt>
-                     <dd className="text-white">{closed ? bkk(row.since) : `${howLong(row.since, now)}, since ${bkk(row.since)}`}</dd>
-                  </>
-               ) : null}
-            </dl>
-
-            <Part title="Steps">
-               <ol className="text-sm">
-                  {row.steps.map((s) => (
-                     <li key={s.key} className="grid grid-cols-[0.5rem_6.5rem_minmax(0,1fr)] items-baseline gap-x-2.5 py-1">
-                        <span className={`size-2 rounded-full ${BAR[s.state]}`} aria-hidden />
-                        <span className={s.state === 'todo' || s.state === 'skip' ? 'text-[#a89bb8]' : 'text-white'}>
-                           {STEP_LABELS[s.key]}
-                           <span className="sr-only"> ({STEP_SAID[s.state]})</span>
-                        </span>
-                        <span className={`min-w-0 break-words ${STEP_TEXT[s.state]}`}>{s.words}</span>
-                     </li>
-                  ))}
-               </ol>
-            </Part>
-
-            {row.papers.length ? (
-               <Part title="Papers">
-                  <ul className="space-y-2 text-sm">
-                     {row.papers.map((p) => (
-                        <li key={p.label}>
-                           <span className="text-white">{p.label}</span>
-                           <span className={`block ${TONE_TEXT[p.tone]}`}>{p.words}</span>
-                        </li>
-                     ))}
-                  </ul>
-               </Part>
-            ) : null}
             {row.checks.length ? (
-               <Part title="What our checks found">
+               <div className="mt-6">
+                  <h3 className="mb-2 text-sm font-semibold text-white">What our checks found</h3>
                   <ul className="space-y-2 text-sm">
                      {row.checks.map((c) => (
-                        <li key={`${c.label}|${c.words}`}>
+                        <li key={`${c.label}|${c.words}`} className="grid gap-x-6 lg:grid-cols-[17rem_minmax(0,1fr)]">
                            <span className="text-white">{c.label}</span>
-                           <span className={`block ${c.tone === 'wait' ? 'text-amber-300' : 'text-[#cfc6dd]'}`}>{c.words}</span>
+                           <span className={c.tone === 'wait' ? 'text-amber-300' : 'text-[#cfc6dd]'}>{c.words}</span>
                         </li>
                      ))}
                   </ul>
-               </Part>
-            ) : null}
-            {row.linkLines.length ? (
-               <Part title="Our proof link">
-                  <ul className="space-y-1 text-sm text-[#cfc6dd]">
-                     {row.linkLines.map((l) => (
-                        <li key={l}>{l}</li>
-                     ))}
-                  </ul>
-               </Part>
-            ) : null}
-            {requestId && onWhole ? (
-               <div className={`border-t ${LINES} py-3`}>
-                  <button type="button" onClick={onWhole} className={`${LINK} ${TAP}`}>
-                     {indonesian ? 'Payment, contact, scorecard and files' : 'Scorecard, files and review note'}
-                  </button>
                </div>
             ) : null}
+
+            <div className="mt-6 grid gap-x-10 gap-y-6 md:grid-cols-2">
+               <div>
+                  <h3 className="mb-2 text-sm font-semibold text-white">The request</h3>
+                  <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-y-1.5 text-sm">
+                     <dt className="text-[#a89bb8]">Asks for</dt>
+                     <dd className="tabular-nums text-white">
+                        {money(row.amount)}
+                        {row.repay ? <span className="text-[#a89bb8]">, pays back {money(row.repay)}</span> : null}
+                     </dd>
+                     {row.reason ? (
+                        <>
+                           <dt className="text-[#a89bb8]">For</dt>
+                           <dd className="break-words text-white">{row.reason}</dd>
+                        </>
+                     ) : null}
+                     {row.since ? (
+                        <>
+                           <dt className="text-[#a89bb8]">{closed ? 'When' : 'Waiting'}</dt>
+                           <dd className="text-white">{closed ? bkk(row.since) : `${howLong(row.since, now)}, since ${bkk(row.since)}`}</dd>
+                        </>
+                     ) : null}
+                     {row.linkLines.length ? (
+                        <>
+                           <dt className="text-[#a89bb8]">Proof link</dt>
+                           <dd className="text-white">
+                              {row.linkLines.map((l) => (
+                                 <span key={l} className="block">
+                                    {l}
+                                 </span>
+                              ))}
+                           </dd>
+                        </>
+                     ) : null}
+                  </dl>
+                  <Link to={`/admin/user/${row.userId}`} className={`${LINK} mr-5 mt-3 min-h-11 sm:!hidden`}>
+                     Open their page
+                  </Link>
+                  {requestId && onWhole ? (
+                     <button type="button" onClick={onWhole} className={`${LINK} mt-3 min-h-11 sm:min-h-0`}>
+                        {indonesian ? 'Payment, contact, scorecard and review note' : 'Scorecard and review note'}
+                     </button>
+                  ) : null}
+               </div>
+               <div>
+                  <h3 className="mb-2 text-sm font-semibold text-white">Steps</h3>
+                  <ol className="text-sm">
+                     {row.steps.map((s) => (
+                        <li key={s.key} className="grid grid-cols-[0.5rem_6.5rem_minmax(0,1fr)] items-baseline gap-x-2.5 py-1">
+                           <span className={`size-2 rounded-full ${BAR[s.state]}`} aria-hidden />
+                           <span className={s.state === 'todo' || s.state === 'skip' ? 'text-[#a89bb8]' : 'text-white'}>
+                              {STEP_LABELS[s.key]}
+                              <span className="sr-only"> ({STEP_SAID[s.state]})</span>
+                           </span>
+                           <span className={`min-w-0 break-words ${STEP_TEXT[s.state]}`}>{s.words}</span>
+                        </li>
+                     ))}
+                  </ol>
+               </div>
+            </div>
          </div>
 
-         {decides || failed ? (
-            <div className={`sticky bottom-0 rounded-b-lg border-t ${LINES} bg-[#1c0a3a] px-4 py-3`}>
-               {failed ? (
-                  <p role="alert" className="mb-2 text-sm text-red-300">
-                     {failed}
-                  </p>
-               ) : null}
-               {approving && row.approve ? (
-                  <form
-                     onSubmit={(e) => {
-                        e.preventDefault();
-                        void approve();
-                     }}
-                  >
-                     <p className="text-[13px] font-medium text-white">Why is it OK?</p>
-                     <div className="mt-2 flex flex-wrap gap-1.5">
-                        {REASONS.map((r, i) => (
-                           <button
-                              key={r}
-                              type="button"
-                              autoFocus={touch && i === 0}
-                              onClick={() => setNote(r)}
-                              className={`min-h-9 rounded-md bg-[#241044] px-2.5 text-[13px] text-[#e8e0f2] hover:bg-[#3d1f6e] sm:min-h-7 ${FOCUS}`}
-                           >
-                              {r}
-                           </button>
-                        ))}
-                     </div>
-                     <label className="block text-[13px] font-medium text-white">
-                        <span className="sr-only">Or write why</span>
-                        <input
-                           autoFocus={!touch}
-                           placeholder="Or write why"
-                           value={note}
-                           onChange={(e) => setNote(e.target.value)}
-                           maxLength={300}
-                           className={`mt-2 block w-full rounded-lg border border-[#3d1f6e] bg-[#1c0a3a] px-3 py-2 text-base font-normal text-white sm:text-sm ${FOCUS}`}
-                        />
-                     </label>
-                     <p className="mt-2 text-[13px] text-[#a89bb8]">Saved with your name. Their proof link is marked as looked at.</p>
-                     <div className="mt-3 flex flex-wrap gap-2">
-                        <button type="submit" disabled={busy || note.trim().length < 3} className={APPROVE}>
-                           {busy ? 'Approving…' : row.approve.label}
+         <div className={`sticky bottom-0 border-t ${LINES} bg-[#1c0a3a] px-2 py-3 sm:px-4 ${decides || failed ? '' : 'max-sm:hidden'}`}>
+            {failed ? (
+               <p role="alert" className="mb-2 text-sm text-red-300">
+                  {failed}
+               </p>
+            ) : null}
+            {approving && row.approve ? (
+               <form
+                  onSubmit={(e) => {
+                     e.preventDefault();
+                     void approve();
+                  }}
+               >
+                  <p className="text-[13px] font-medium text-white">Why is it OK?</p>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                     {REASONS.map((r, i) => (
+                        <button
+                           key={r}
+                           type="button"
+                           autoFocus={touch && i === 0}
+                           onClick={() => setNote(r)}
+                           className={`min-h-9 rounded-md bg-[#241044] px-2.5 text-[13px] text-[#e8e0f2] hover:bg-[#3d1f6e] sm:min-h-7 ${FOCUS}`}
+                        >
+                           {r}
                         </button>
-                        <button type="button" onClick={() => setApproving(false)} className={`${BUTTON} ${TAP}`}>
-                           Cancel
-                        </button>
-                     </div>
-                  </form>
-               ) : (
-                  <div className="flex flex-wrap gap-2">
-                     {pay && requestId && onWhole ? (
-                        <button type="button" onClick={onWhole} className={APPROVE}>
-                           Pay this loan
-                        </button>
-                     ) : null}
-                     {row.approve ? (
-                        <button type="button" onClick={() => setApproving(true)} className={APPROVE}>
-                           {row.approve.label}
-                        </button>
-                     ) : null}
-                     {requestId && onRemove ? (
-                        <button type="button" disabled={busy} onClick={remove} className={STOP}>
-                           Remove request
-                        </button>
-                     ) : null}
-                     {row.canClose ? (
-                        <button type="button" disabled={busy} onClick={() => void closeAccount()} className={STOP}>
-                           Close account
-                        </button>
-                     ) : null}
+                     ))}
                   </div>
-               )}
-            </div>
-         ) : null}
-      </aside>
+                  <label className="block text-[13px] font-medium text-white">
+                     <span className="sr-only">Or write why</span>
+                     <input
+                        autoFocus={!touch}
+                        placeholder="Or write why"
+                        value={note}
+                        onChange={(e) => setNote(e.target.value)}
+                        maxLength={300}
+                        className={`mt-2 block w-full rounded-lg border border-[#3d1f6e] bg-[#1c0a3a] px-3 py-2 text-base font-normal text-white sm:text-sm ${FOCUS}`}
+                     />
+                  </label>
+                  <p className="mt-2 text-[13px] text-[#a89bb8]">Saved with your name. Their proof link is marked as looked at.</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                     <button type="submit" disabled={busy || note.trim().length < 3} className={APPROVE}>
+                        {busy ? 'Approving…' : row.approve.label}
+                     </button>
+                     <button type="button" onClick={() => setApproving(false)} className={`${BUTTON} ${TAP}`}>
+                        Cancel
+                     </button>
+                  </div>
+               </form>
+            ) : (
+               <div className="flex flex-wrap items-center gap-2">
+                  {pay && requestId && onWhole ? (
+                     <button type="button" onClick={onWhole} className={APPROVE}>
+                        Pay this loan
+                     </button>
+                  ) : null}
+                  {row.approve ? (
+                     <button type="button" onClick={() => setApproving(true)} className={APPROVE}>
+                        {row.approve.label}
+                     </button>
+                  ) : null}
+                  {requestId && onRemove ? (
+                     <button type="button" disabled={busy} onClick={remove} className={STOP}>
+                        Remove request
+                     </button>
+                  ) : null}
+                  {row.canClose ? (
+                     <button type="button" disabled={busy} onClick={() => void closeAccount()} className={STOP}>
+                        Close account
+                     </button>
+                  ) : null}
+                  <Link to={`/admin/user/${row.userId}`} className={`${BUTTON} ${TAP} ml-auto max-sm:!hidden`}>
+                     Open their page
+                  </Link>
+               </div>
+            )}
+         </div>
+      </div>
    );
 }

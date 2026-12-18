@@ -1,6 +1,6 @@
 import { sharedDossier, sharedIncomeDocs, sharedProofRequests } from '@/app/admin/sharedLoads';
 import { evidenceFileUrl, type EvidenceLoad, sharedEvidence } from '@/app/admin/user/evidenceApi';
-import type { FilesInput, LabelCheck, PrescreenFiles, SentFile } from '@/app/admin/user/files/filesModel';
+import type { CardPhoto, FilesInput, LabelCheck, PrescreenFiles, SentFile } from '@/app/admin/user/files/filesModel';
 import type { MessengerFile } from '@/app/admin/user/proofOfIncome/proofOfIncomeModel';
 import { evidenceBucketOf, type ScanRow } from '@/lib/evidence/teamView';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -42,10 +42,10 @@ async function loadMessengerFiles(userId: string): Promise<MessengerFile[]> {
    return (data as { files?: MessengerFile[] } | null)?.files ?? [];
 }
 
-export type LabelData = { checks: LabelCheck[]; sentFor: Record<string, string> };
+export type LabelData = { checks: LabelCheck[]; sentFor: Record<string, string>; cards: CardPhoto[] };
 const labelData = (raw: unknown): LabelData => {
-   const r = (raw ?? {}) as { checks?: LabelCheck[]; sent_for?: Record<string, string> };
-   return { checks: Array.isArray(r.checks) ? r.checks : [], sentFor: r.sent_for ?? {} };
+   const r = (raw ?? {}) as { checks?: LabelCheck[]; sent_for?: Record<string, string>; cards?: CardPhoto[] };
+   return { checks: Array.isArray(r.checks) ? r.checks : [], sentFor: r.sent_for ?? {}, cards: Array.isArray(r.cards) ? r.cards : [] };
 };
 async function loadLabels(userId: string): Promise<LabelData> {
    const { data, error }: { data: unknown; error: { message: string } | null } = await db().rpc(
@@ -87,7 +87,7 @@ export async function loadFiles(userId: string, evidenceLoad?: Promise<EvidenceL
       or('sign-up files', loadPrescreenFiles(userId), []),
       or('Messenger files', loadMessengerFiles(userId), []),
       or('what the AI read', loadScanLabels(userId), []),
-      or('label checks', loadLabels(userId), { checks: [], sentFor: {} } as LabelData)
+      or('label checks', loadLabels(userId), { checks: [], sentFor: {}, cards: [] } as LabelData)
    ]);
    return {
       failed,
@@ -100,7 +100,8 @@ export async function loadFiles(userId: string, evidenceLoad?: Promise<EvidenceL
          messenger,
          scans,
          checks: labels.checks,
-         sentFor: labels.sentFor
+         sentFor: labels.sentFor,
+         cards: labels.cards
       }
    };
 }
