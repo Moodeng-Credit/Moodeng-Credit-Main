@@ -69,6 +69,14 @@ html.admin-figma main [class*='rounded-3xl'][class*='border'] {
       0 1px 2px rgb(60 40 120 / 0.05),
       0 10px 28px rgb(60 40 120 / 0.06);
 }
+/* Work pages (AdminShell plain): plain white, no tint and no floating cards. */
+html.admin-figma main.min-h-screen.admin-plain {
+   background: #ffffff;
+}
+html.admin-figma main.admin-plain [class*='rounded-2xl'][class*='border'],
+html.admin-figma main.admin-plain [class*='rounded-3xl'][class*='border'] {
+   box-shadow: none;
+}
 html.admin-figma input,
 html.admin-figma select,
 html.admin-figma textarea {

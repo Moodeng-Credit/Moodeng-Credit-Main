@@ -619,6 +619,7 @@ function AdminPanel() {
             adminDataLoaded ? tasks.map((task) => ({ id: task.id, count: task.count, label: task.short, tab: task.tab, tone: task.tone })) : null
          }
          activeTab={activeTab}
+         plain={activeTab === 'requests'}
          onSelectTab={(tab) => setActiveTab(tab as AdminTab)}
          search={<AdminSearch pages={searchPages} users={searchUsers} requests={loanRequests} onSelect={handleSearchSelect} />}
       >
@@ -1082,6 +1083,11 @@ function AdminPanel() {
          {activeTab === 'requests' ? (
             <RequestPipelineSection
                onOpenRequest={setSelectedRequestId}
+               onRemoveRequest={(id) => {
+                  const request = loanRequests.find((r) => r.id === id);
+                  if (request) setRemovingRequest(request);
+                  return Boolean(request);
+               }}
                version={requestsVersion}
                findRequestId={searchedRequestId}
                onFindDone={searchDone}
@@ -1099,7 +1105,7 @@ function AdminPanel() {
          {activeTab === 'requests' && callApprovalCount ? (
             <p className="mt-6 text-sm text-[#a89bb8]">
                {callApprovalCount === 1 ? '1 new borrower is' : `${callApprovalCount} new borrowers are`} waiting for a yes or no after their call.{' '}
-               <button type="button" onClick={() => setActiveTab('calls')} className="inline-flex min-h-11 items-center font-bold text-[#b99cff] underline underline-offset-2 sm:min-h-0">
+               <button type="button" onClick={() => setActiveTab('calls')} className="inline-flex min-h-11 items-center font-semibold text-[#b99cff] underline underline-offset-2 sm:min-h-0">
                   Open Calls
                </button>
             </p>
@@ -1112,9 +1118,9 @@ function AdminPanel() {
                onToggle={(event) => setFullRequestList(event.currentTarget.open)}
                className="group mt-2 scroll-mt-28 space-y-6"
             >
-               <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg text-base font-bold text-[#cfc6dd] hover:text-white [&::-webkit-details-marker]:hidden">
+               <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg text-sm font-semibold text-[#cfc6dd] hover:text-white [&::-webkit-details-marker]:hidden">
                   <ChevronRight aria-hidden className="h-4 w-4 shrink-0 text-[#a89bb8] transition-transform group-open:rotate-90 motion-reduce:transition-none" />
-                  Every sent request, test accounts too <span className="text-[#a89bb8]">{loanRequests.length}</span>
+                  Every sent request, test accounts too <span className="font-normal tabular-nums text-[#a89bb8]">{loanRequests.length}</span>
                </summary>
                {!loanRequests.length ? <EmptyPanel message="No open loan requests found." /> : null}
                {loanRequests.length ? (
