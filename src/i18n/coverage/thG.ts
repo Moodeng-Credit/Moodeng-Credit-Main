@@ -837,5 +837,9 @@ export const thaiCoverageG: Record<string, string> = {
    "On hold: book a new call to put it back": "พักไว้: จองคอลใหม่เพื่อนำคำขอกลับมา",
    "We missed you on your video call, so moo-lenders can't see this request for now. It goes straight back on the board once you've booked.": "คุณไม่ได้เข้าวิดีโอคอล ผู้ให้กู้จึงยังมองไม่เห็นคำขอนี้ คำขอจะกลับขึ้นบอร์ดทันทีเมื่อคุณจองใหม่",
    "Book or change your call": "จองหรือเปลี่ยนเวลาคอล",
-   "Book a new call": "จองคอลใหม่"
+   "Book a new call": "จองคอลใหม่",
+   // Loan form while another loan or request uses part of the limit (Dec 2026). NEEDS A NATIVE CHECK.
+   'Left to borrow: $': 'ยืมได้อีก: $',
+   'You have $50 left to borrow right now.': 'ตอนนี้คุณยืมได้อีก $50',
+   'What you can still borrow while your other loan or request is open.': 'จำนวนที่ยังยืมได้ระหว่างที่เงินกู้หรือคำขออื่นยังเปิดอยู่'
 };
