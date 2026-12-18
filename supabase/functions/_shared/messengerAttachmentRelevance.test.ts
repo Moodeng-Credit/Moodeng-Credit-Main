@@ -1,9 +1,12 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { categoryFromText, keepCategory, photoRelevance, readCategory } from './messengerAttachmentRelevance.ts';
+import { categoryFromText, KEEP, keepCategory, photoRelevance, readCategory } from './messengerAttachmentRelevance.ts';
 
 Deno.test('readCategory accepts only our categories', () => {
-   assertEquals(readCategory({ category: 'proof_of_income' }), 'proof_of_income');
+   assertEquals(readCategory({ category: 'payslip' }), 'payslip');
+   assertEquals(readCategory({ category: 'wallet_screen' }), 'wallet_screen');
+   // One word for payslips and wallet balances alike until 2026-12-19.
+   assertEquals(readCategory({ category: 'proof_of_income' }), null);
    assertEquals(readCategory({ category: ' Meme_or_Sticker ' }), 'meme_or_sticker');
    assertEquals(readCategory({ category: 'cat picture' }), null);
    assertEquals(readCategory(null), null);
@@ -12,8 +15,8 @@ Deno.test('readCategory accepts only our categories', () => {
 
 Deno.test('documents, IDs, receipts and screenshots are kept; selfies, memes and random photos are not', () => {
    assertEquals(
-      ['id', 'proof_of_income', 'payment_proof', 'screenshot', 'document', 'work_or_business'].map((c) => keepCategory(c as never)),
-      [true, true, true, true, true, true]
+      KEEP.filter((c) => !keepCategory(c)),
+      []
    );
    assertEquals(
       ['person_photo', 'meme_or_sticker', 'other_photo'].map((c) => keepCategory(c as never)),

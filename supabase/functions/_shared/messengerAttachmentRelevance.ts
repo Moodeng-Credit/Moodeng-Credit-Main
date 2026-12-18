@@ -4,7 +4,11 @@
 // other document or bill, and photos of their work or business (a borrower's sacks of onions in a storeroom
 // were dropped as 'other_photo' on the first backfill, 2026-12-03). Dropped: selfies and photos of people, memes, stickers and reaction GIFs, food,
 // places, objects, anything else unrelated. Files (PDF…) are documents and skip the look.
-// When the AI can't answer (no key, error, unreadable reply) the photo is KEPT: never lose a real one.
+// "proof_of_income" was one label until 2026-12-19, and took in any wallet balance: GCrypto and PDAX cash-out screens
+// were filed as proof of income. Now each paper has its own name, and a balance alone is a wallet_screen, never income.
+// When the AI can't answer (no key, error, unreadable reply) the photo is KEPT: never lose a real one. 'unchecked' =
+// Google was down or out of credit: messengerAttachmentArchive.ts sorts it again later. 'unsorted' = it answered, but
+// not with one of our words: not tried again.
 // Key: DB vault GEMINI_API_KEY via public.gemini_api_key() (service_role only).
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
@@ -13,25 +17,43 @@ import { gifToPng, isGif } from './gifToPng.ts';
 
 const URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
-export const KEEP = ['id', 'proof_of_income', 'payment_proof', 'screenshot', 'document', 'work_or_business'] as const;
+export const KEEP = [
+   'id',
+   'payslip',
+   'job_paper',
+   'money_history',
+   'remittance',
+   'wallet_screen',
+   'payment_proof',
+   'screenshot',
+   'bill',
+   'document',
+   'work_or_business'
+] as const;
 export const DROP = ['person_photo', 'meme_or_sticker', 'other_photo'] as const;
 export type Category = (typeof KEEP)[number] | (typeof DROP)[number];
 
-export type Relevance = { keep: boolean; category: Category | 'file' | 'unchecked' };
+export type Relevance = { keep: boolean; category: Category | 'file' | 'unchecked' | 'unsorted' };
 
 const SYSTEM = `A borrower of Moodeng (a small-loan app in the Philippines and Indonesia) sent this picture to our Facebook Page on Messenger. Say what it is, so we keep only what matters for their account.
 
 Categories:
 - id: an ID card, passport, license, or a selfie holding an ID
-- proof_of_income: payslip, certificate of employment, salary notice, job contract, bank / GCash / Maya / e-wallet history or balance, remittance slip
-- payment_proof: a receipt or screenshot of a transfer, payment, cash-in or cash-out, crypto send, a QR payment
-- screenshot: a screenshot of an app, website, wallet, error message, or a chat or text conversation
-- document: any other paper or document: a bill, a letter, a form, a medical or school document, a barangay certificate
+- payslip: a payslip, pay advice or salary voucher: what an employer paid one worker, with pay and deductions
+- job_paper: a certificate of employment, job contract, appointment paper or salary notice
+- money_history: a list of several dated transactions, or a statement, from a bank, GCash, Maya or other wallet, or a rider's, driver's or seller's earnings list
+- remittance: a money transfer slip (Western Union, Ria, Palawan, Cebuana) between people
+- wallet_screen: one screen of a wallet, bank or crypto app (GCrypto, Coins, PDAX, GCash home) with a balance, a portfolio, a coin, an address or a QR code, and no list of dated transactions
+- payment_proof: one single transfer, payment, cash-in, cash-out, crypto send or QR payment: a receipt or its screen
+- screenshot: any other screenshot: an app, a website, an error message, a loan page, a chat or text conversation
+- bill: an electric, water, internet, phone, rent, school or hospital bill
+- document: any other paper: a letter, a form, a medical or school document, a barangay certificate, a business permit
 - work_or_business: anything that shows how they earn: their shop, stall, stock or goods for sale (sacks of produce, sari-sari store shelves), farm, workplace, work tools or vehicle, a uniform or company ID lanyard, them at work, an order or delivery
 - person_photo: a selfie or photo of people with no document in it and not at work
 - meme_or_sticker: a meme, sticker, emoji art, reaction image or GIF, greeting card
 - other_photo: food, places, animals, objects, anything else with nothing to do with their work
 
+A balance is not income: a wallet, bank or crypto screen that shows only how much is in it is wallet_screen, even when the amount is large. money_history needs at least two transactions, each with its own amount.
 When unsure between work_or_business and other_photo, pick work_or_business.
 
 Answer JSON only: {"category": "<one of the above>"}`;
@@ -77,7 +99,7 @@ export async function photoRelevance(
       let img = file;
       if (!GEMINI_IMAGES.test(file.mime)) {
          const png = isGif(file.bytes) ? await gifToPng(file.bytes) : null;
-         if (!png) return { keep: true, category: 'unchecked' };
+         if (!png) return { keep: true, category: 'unsorted' };
          img = { mime: 'image/png', bytes: png };
       }
       const { data: key } = await svc.rpc('gemini_api_key');
@@ -94,8 +116,11 @@ export async function photoRelevance(
          })
       });
       if (!res.ok) {
-         console.error('messenger relevance: gemini', res.status, (await res.text().catch(() => '')).slice(0, 200));
-         return { keep: true, category: 'unchecked' };
+         const why = (await res.text().catch(() => '')).slice(0, 400);
+         console.error('messenger relevance: gemini', res.status, why.slice(0, 200));
+         // 400 = it can't take this picture (a wrong key is a 400 too). Anything else (402 no credit, 429, 5xx) is
+         // Google's side: try again later.
+         return { keep: true, category: res.status === 400 && !/api.?key/i.test(why) ? 'unsorted' : 'unchecked' };
       }
       const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
       logAiUsage('messenger_archive_relevance', GEMINI_MODEL, geminiTokens(json));
@@ -104,7 +129,7 @@ export async function photoRelevance(
          .map((p) => p.text)
          .join('');
       const category = categoryFromText(text);
-      return category ? { keep: keepCategory(category), category } : { keep: true, category: 'unchecked' };
+      return category ? { keep: keepCategory(category), category } : { keep: true, category: 'unsorted' };
    } catch (err) {
       console.error('messenger relevance failed', err instanceof Error ? err.message : err);
       return { keep: true, category: 'unchecked' };

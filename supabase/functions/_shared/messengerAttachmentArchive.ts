@@ -11,6 +11,9 @@
 // Only what's relevant is stored (George, 2026-12-02): each photo gets one quick AI look first
 // (messengerAttachmentRelevance.ts). Selfies, memes, food and other random photos get a row with
 // skipped = 'not_relevant' and their category, and no file. When the AI can't tell, the photo is kept.
+// Google down or out of credit: the photo is saved as 'unchecked'. The next photo that does get sorted shows Google is
+// back, and up to CATCH_UP waiting ones are sorted right after it (sortUnchecked). Found 2026-12-19: 78 photos since
+// 12-07 had no label, and nothing ever went back to them.
 // Switch: telegram_bot_settings.messenger_archive ('off' = save nothing).
 import { photoRelevance } from './messengerAttachmentRelevance.ts';
 import { parseSendPulseEvents } from './sendpulseEvents.ts';
@@ -107,20 +110,54 @@ async function fetchBytes(url: string): Promise<{ bytes: Uint8Array; mime: strin
    }
 }
 
+export const CATCH_UP = 5;
+/** Older ones are left alone, so a photo that times out every time is not paid for forever. */
+const CATCH_UP_DAYS = 14;
+
+/**
+ * Sort photos that were saved while the AI could not look. Only the label changes: the file stays, also when the label
+ * is one we would not have stored. Stops at the first one the AI can't look at (it is down again). Returns how many
+ * got a label.
+ */
+export async function sortUnchecked(svc: Svc, limit = CATCH_UP): Promise<number> {
+   const since = new Date(Date.now() - CATCH_UP_DAYS * 86_400_000).toISOString();
+   const { data, error } = await svc
+      .from('messenger_attachments')
+      .select('id, path, mime')
+      .eq('category', 'unchecked')
+      .not('path', 'is', null)
+      .gte('sent_at', since)
+      .order('sent_at', { ascending: false })
+      .limit(limit);
+   if (error) throw new Error(error.message);
+   let sorted = 0;
+   for (const r of (data as Array<{ id: string; path: string; mime: string | null }> | null) ?? []) {
+      const { data: blob } = await svc.storage.from(BUCKET).download(r.path);
+      if (!blob) continue;
+      const bytes = new Uint8Array(await (blob as Blob).arrayBuffer());
+      const { category } = await photoRelevance(svc, { mime: sniffMime(bytes, r.mime ?? ''), bytes });
+      if (category === 'unchecked') break;
+      const { error: failed } = await svc.from('messenger_attachments').update({ category }).eq('id', r.id).eq('category', 'unchecked');
+      if (!failed) sorted++;
+   }
+   return sorted;
+}
+
 /**
  * Save one message's attachments. Items already saved for this contact are skipped. Returns how many new
- * rows were written (stored or listed as skipped).
+ * rows were written (stored or listed as skipped), and whether the AI sorted a photo.
  */
 export async function archiveAttachments(
    svc: Svc,
    input: { contactId: string; userId: string | null; at: number; items: ArchiveItem[] }
-): Promise<number> {
-   if (!input.items.length) return 0;
+): Promise<{ written: number; aiSorted: boolean }> {
+   if (!input.items.length) return { written: 0, aiSorted: false };
    const keys = input.items.map((i) => sourceKey(i.url));
    const { data: existing } = await svc.from('messenger_attachments').select('source_key').eq('contact_id', input.contactId).in('source_key', keys);
    const have = new Set(((existing as Array<{ source_key: string }> | null) ?? []).map((r) => r.source_key));
    const sentAt = new Date(input.at).toISOString();
    let written = 0;
+   let aiSorted = false;
    for (const item of input.items) {
       const key = sourceKey(item.url);
       if (have.has(key)) continue;
@@ -132,6 +169,7 @@ export async function archiveAttachments(
          const got = await fetchBytes(item.url);
          const relevance = 'skipped' in got ? null : await photoRelevance(svc, got);
          if (relevance) row.category = relevance.category;
+         if (relevance && !['file', 'unchecked', 'unsorted'].includes(relevance.category)) aiSorted = true;
          if ('skipped' in got) {
             row.skipped = got.skipped;
          } else if (relevance && !relevance.keep) {
@@ -155,7 +193,7 @@ export async function archiveAttachments(
       }
       written++;
    }
-   return written;
+   return { written, aiSorted };
 }
 
 /** sendpulse-events: one incoming message. Never throws. */
@@ -168,7 +206,8 @@ export async function archiveEventAttachments(
    if (!items.length || !event.contactId) return;
    try {
       if (!(await archiveOn(svc))) return;
-      await archiveAttachments(svc, { contactId: event.contactId, userId, at: event.at, items });
+      const { aiSorted } = await archiveAttachments(svc, { contactId: event.contactId, userId, at: event.at, items });
+      if (aiSorted) await sortUnchecked(svc);
    } catch (err) {
       console.error('messenger archive failed', err instanceof Error ? err.message : err);
    }
@@ -221,7 +260,7 @@ export async function backfillAttachments(svc: Svc, opts: { days: number; budget
             stats.left += todo.length;
             continue;
          }
-         stats.saved += await archiveAttachments(svc, { contactId: r.contact_id, userId: r.user_id, at: Date.parse(r.occurred_at), items: todo });
+         stats.saved += (await archiveAttachments(svc, { contactId: r.contact_id, userId: r.user_id, at: Date.parse(r.occurred_at), items: todo })).written;
       }
       if (rows.length < 500) break;
       from += 500;

@@ -30,6 +30,7 @@ export type Family = 'pay' | 'history' | 'bill' | 'lending' | 'work' | 'id' | 'r
 const FAMILY: Record<string, Family> = {
    payslip: 'pay',
    coe: 'pay',
+   job_paper: 'pay',
    gig_earnings: 'pay',
    seller_payout: 'pay',
    freelance_earnings: 'pay',
@@ -46,6 +47,8 @@ const FAMILY: Record<string, Family> = {
    id_card: 'id',
    receipt: 'receipt',
    app_screenshot: 'other',
+   wallet_screen: 'other',
+   other_paper: 'other',
    not_a_paper: 'other',
    other: 'other'
 };
@@ -54,8 +57,11 @@ const OWN_NAME: Record<string, string> = {
    lending_app: 'Lending app screen',
    work_photo: 'Work or business photo',
    id_card: 'ID, visa or contract',
-   receipt: 'Repayment receipt',
+   receipt: 'Payment receipt',
+   job_paper: 'Job contract or salary notice',
    app_screenshot: 'App screenshot',
+   wallet_screen: 'Wallet balance screen',
+   other_paper: 'Letter, form or other paper',
    not_a_paper: 'Not a paper',
    video: 'Video',
    money_history: 'Bank or wallet history',
@@ -93,16 +99,24 @@ const PROOF_ITEM: Record<string, string> = {
 };
 const INTAKE_SLOT: Record<string, string> = { proof: 'income_paper', gcash: 'money_history', bill: 'bill', extra: 'income_paper' };
 const MESSENGER: Record<string, string> = {
+   // One label for every money screen until 2026-12-19; older rows were sorted again by hand.
    proof_of_income: 'income_paper',
+   payslip: 'payslip',
+   job_paper: 'job_paper',
+   money_history: 'money_history',
+   remittance: 'remittance',
+   wallet_screen: 'wallet_screen',
+   bill: 'bill',
    work_or_business: 'work_photo',
    screenshot: 'app_screenshot',
    payment_proof: 'receipt',
-   document: 'bill',
+   document: 'other_paper',
    id: 'id_card',
    other_photo: 'not_a_paper',
    meme_or_sticker: 'not_a_paper',
    person_photo: 'not_a_paper'
 };
+const MONEY_PAPERS = ['income_paper', 'payslip', 'job_paper', 'money_history', 'remittance'];
 const APP_LABEL: Record<string, string> = { gcash: 'gcash_history', maya: 'maya_history' };
 
 /** Which kinds may follow from what they sent it as; null = anything goes (they were asked for "proof of income"). */
@@ -122,7 +136,7 @@ export const GROUP_NAME: Record<FileGroup, string> = {
    bill: 'Bills',
    lending: 'GScore and lending apps',
    person: 'Work, business and ID',
-   receipt: 'Repayment receipts',
+   receipt: 'Payment receipts',
    other: 'Everything else'
 };
 const GROUP_ORDER = Object.keys(GROUP_NAME) as FileGroup[];
@@ -547,8 +561,8 @@ export function filesTheySent(input: FilesInput): FilesView {
       }
       const video = f.kind === 'video';
       const label = video ? 'video' : ((f.category && MESSENGER[f.category]) ?? null) || null;
-      // The chat only sorts pictures into kinds. That is a label, but "proof of income" still needs a paper name.
-      const sorted = label !== null && label !== 'income_paper';
+      // The chat only sorts pictures into kinds. That is a label, but a paper that says what they earn still needs a read.
+      const sorted = label !== null && !MONEY_PAPERS.includes(label);
       drafts.push({
          files: [
             { ...fileOf({ path: f.path ?? `messenger:${f.id}`, mime: f.mime }, null, f.url), ...(video ? { kind: 'video' as const } : {}) }
