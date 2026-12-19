@@ -3,7 +3,7 @@ import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/st
 import { fakeSvc } from './fakeSvc.test-helper.ts';
 import { loadDoubtLines } from './notAddingUpLoad.ts';
 import { loadPayRouteLines } from './payRouteLine.ts';
-import { aiInput, finalVerdict, riskChecks, riskVerdictText, ruleVerdict, toRiskAi, type RiskVerdict, withPayLanding } from './riskVerdict.ts';
+import { aiFailedLine, aiInput, finalVerdict, riskChecks, riskVerdictText, ruleVerdict, toRiskAi, type RiskVerdict, withPayLanding } from './riskVerdict.ts';
 
 // Shapes copied from public.risk_check_input_for on 2026-12-02, names and ids made up.
 const clean = {
@@ -454,4 +454,43 @@ Deno.test('a payslip in another name: its pay is not said, and alone it is at le
       ruleVerdict(riskChecks({ ...clean, income_documents: [{ ...clean.income_documents[0], flags: ['name_mismatch'] }] })),
       'go'
    );
+});
+
+Deno.test('saved reads say their day; an old worry says which paper', () => {
+   const c = byKey({
+      ...clean,
+      pre_screening: { ...clean.pre_screening, graded: '2026-11-30' },
+      income_documents: [
+         { ...clean.income_documents[0], at: '2026-12-16', flags: [] },
+         { ...clean.income_documents[0], at: '2026-11-30', flags: ['story_mismatch'] }
+      ]
+   });
+   assertStringIncludes(c.income.lines[0], '2 sends: latest (Dec 16) payslip');
+   assertEquals(c.income.lines[1], 'doesn’t fit: story mismatch (paper of Nov 30)');
+   assertStringIncludes(c.prescreen.lines[0], 'read Nov 30: score 86');
+   assertStringIncludes(c.ai_review.lines[0], '(read Dec 1)');
+});
+
+Deno.test('a careful AI read and an unread paper are 🟡, and do not change the answer', () => {
+   const checks = riskChecks({ ...clean, ai_review: { ...clean.ai_review, verdict: 'careful' }, unread_papers: ['electric bill (sent Dec 19)'] });
+   const c = Object.fromEntries(checks.map((x) => [x.key, x]));
+   assertEquals([c.ai_review.status, c.income.status], ['watch', 'watch']);
+   assertEquals(c.income.lines[0], 'not read by any AI yet: electric bill (sent Dec 19). Please open it by hand');
+   assertEquals(ruleVerdict(checks), 'go');
+   // A real worry about the income still counts with the unread paper next to it.
+   const story = riskChecks({
+      ...clean,
+      pre_screening: { score: 49 },
+      income_documents: [{ ...clean.income_documents[0], flags: ['story_mismatch'] }],
+      unread_papers: ['bill (sent Dec 19)']
+   });
+   assertEquals(ruleVerdict(story), 'careful');
+   // 'hold' counts as before.
+   assertEquals(ruleVerdict(riskChecks({ ...clean, pre_screening: { score: 49 }, ai_review: { ...clean.ai_review, verdict: 'hold' } })), 'careful');
+});
+
+Deno.test('no new AI read: says why, and that the rest is saved', () => {
+   assertStringIncludes(aiFailedLine('Gemini 402'), 'the Gemini account has no credit');
+   assert(!aiFailedLine('Gemini 503').includes('credit'));
+   assertStringIncludes(aiFailedLine('Gemini 503'), 'saved ones');
 });
