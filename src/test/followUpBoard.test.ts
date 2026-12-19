@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 
-import { FOLLOW_UP_SAMPLE, followUpMessage, fundedAgo, NOT_ALLOWED, parseFollowUpBoard, rowFact, whatsAppLink } from '@/lib/followUpBoard';
+import {
+   FOLLOW_UP_SAMPLE,
+   followUpMessage,
+   fundedAgo,
+   leftInAll,
+   NOT_ALLOWED,
+   parseFollowUpBoard,
+   rowFact,
+   whatsAppLink
+} from '@/lib/followUpBoard';
 
 const row = {
    key: 'abc',
@@ -126,5 +135,24 @@ describe('rowFact', () => {
       const all = [...FOLLOW_UP_SAMPLE.overdue, ...FOLLOW_UP_SAMPLE.due_soon, ...FOLLOW_UP_SAMPLE.new_funded];
       expect(new Set(all.map((r) => r.key)).size).toBe(all.length);
       expect(all.every((r) => !r.whatsapp || r.whatsapp.startsWith('6391700000'))).toBe(true);
+   });
+});
+
+describe('leftInAll', () => {
+   it('shows the whole balance only when the payment due is one part of it', () => {
+      const board = parseFollowUpBoard({
+         allowed: true,
+         due_soon: [
+            { key: 'a', first_name: 'Two', owed: 40, total_left: 84, due_date: '2026-12-26', days_left: 6 },
+            { key: 'b', first_name: 'One', owed: 17, total_left: 17, due_date: '2026-12-22', days_left: 2 },
+            { key: 'c', first_name: 'Old', owed: 17, due_date: '2026-12-22', days_left: 2 }
+         ]
+      });
+      expect(leftInAll(board.due_soon[0])).toBe('$84.00 left in all');
+      expect(leftInAll(board.due_soon[1])).toBeNull();
+      // A server that sends no total_left: the whole balance is taken as what is due.
+      expect(board.due_soon[2].total_left).toBe(17);
+      expect(leftInAll(board.due_soon[2])).toBeNull();
+      expect(followUpMessage(board.due_soon[0], 'soon')).toContain('your payment of $40.00 is due on Dec 26');
    });
 });

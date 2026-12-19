@@ -21,8 +21,10 @@ export interface FollowUpRow {
    facebook_url: string | null;
    /** Digits only (e.g. 639170000001), or null when they gave none. */
    whatsapp: string | null;
-   /** Still owed on their loans in this list, USD. */
+   /** The payment due on `due_date`, USD (one part of a two-part loan). */
    owed: number;
+   /** Everything they still owe on these loans, USD. More than `owed` only on a two-part loan. */
+   total_left: number;
    loans: number;
    /** Last day they can (or could) pay on time, YYYY-MM-DD in the loan's own timezone. */
    due_date: string;
@@ -74,6 +76,7 @@ function parseRows(data: unknown): FollowUpRow[] {
             facebook_url: typeof r.facebook_url === 'string' && /^https?:\/\//i.test(r.facebook_url) ? r.facebook_url : null,
             whatsapp: digits.length >= 8 ? digits : null,
             owed: Math.max(0, num(r.owed)),
+            total_left: Math.max(0, num(r.total_left), num(r.owed)),
             loans: Math.max(1, Math.floor(num(r.loans)) || 1),
             due_date: ymd(r.due_date),
             days_late: Math.max(1, Math.floor(num(r.days_late)) || 1),
@@ -154,6 +157,11 @@ export function rowFact(row: FollowUpRow, kind: FollowUpKind): string {
    return `Funded ${fundedAgo(row.funded_date)} · ${usd(row.amount)}, not cashed out yet`;
 }
 
+/** "$74.00 left in all" when the payment due is only one part of what they owe; else null. */
+export function leftInAll(row: FollowUpRow): string | null {
+   return row.total_left > row.owed + 0.005 ? `${usd(row.total_left)} left in all` : null;
+}
+
 /** "today" / "1 day ago" / "3 days ago", counted in calendar days. */
 export function fundedAgo(day: string, now: Date = new Date()): string {
    if (!day) return 'recently';
@@ -172,6 +180,7 @@ const sampleRow = (r: Partial<FollowUpRow> & Pick<FollowUpRow, 'key' | 'first_na
    facebook_url: null,
    whatsapp: null,
    owed: 0,
+   total_left: 0,
    loans: 1,
    due_date: '',
    days_late: 1,
@@ -236,6 +245,17 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          owed: 16.5,
          due_date: '2026-12-21',
          days_left: 1
+      }),
+      sampleRow({
+         key: 's-s3',
+         first_name: 'Twopart',
+         full_name: 'Twopart Tester',
+         username: 'twopart.t',
+         whatsapp: '639170000005',
+         owed: 40,
+         total_left: 84,
+         due_date: '2026-12-26',
+         days_left: 6
       })
    ],
    new_funded: [

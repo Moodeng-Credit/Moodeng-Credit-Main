@@ -113,7 +113,7 @@ select pg_temp.check('a Paid, test, test-user, Indonesia or refunded loan is in 
     where e->>'full_name' in ('Eva Paid', 'Fe Testloan', 'Gil Testuser', 'Ida Indonesia', 'Ned Refunded', 'Kit Cashed', 'Dan Far')) from b));
 select pg_temp.check('only allowed fields (no email, wallet, ids)',
   (select bool_and((select bool_and(k in ('key', 'first_name', 'full_name', 'username', 'facebook_name', 'facebook_url', 'whatsapp',
-      'due_date', 'days_late', 'days_left', 'funded_date', 'amount', 'owed', 'loans')) from jsonb_object_keys(e) k))
+      'due_date', 'days_late', 'days_left', 'funded_date', 'amount', 'owed', 'total_left', 'loans')) from jsonb_object_keys(e) k))
    from b, jsonb_array_elements((j->'overdue') || (j->'due_soon') || (j->'new_funded')) e));
 select pg_temp.check('the row key is not the user id',
   (select bool_and(e->>'key' ~ '^[0-9a-f]{32}$' and e->>'key' <> pg_temp.u(11)::text and position('0000-0000' in e->>'key') = 0)
@@ -176,6 +176,21 @@ select pg_temp.check('grants: private function and table closed; anon cannot cal
   and not has_table_privilege('authenticated', 'app_private.followup_helpers', 'select')
   and not has_table_privilege('authenticated', 'app_private.followup_helpers', 'insert'));
 
+-- A two-part loan ($84 in two parts, $10 paid): the first part's rest ($30) is what is due, $74 is left in all.
+select pg_temp.person(24, 'Ola Twopart', '639170000024');
+insert into public.loans (borrower_user_id, loan_status, repayment_status, loan_amount, total_repayment_amount, repaid_amount,
+  due_date, due_timezone, funded_at, repayment_schedule)
+values (pg_temp.u(24), 'Lent', 'Partial', 80, 84, 10, now() + interval '3 days', 'Asia/Manila', now() - interval '20 days',
+  jsonb_build_array(jsonb_build_object('due', (now() + interval '3 days')::date, 'amount', 40),
+                    jsonb_build_object('due', (now() + interval '30 days')::date, 'amount', 44)));
+select pg_temp.check('two-part loan: owed is the part due, total_left is the whole balance',
+  (select (e->>'owed')::numeric = 30 and (e->>'total_left')::numeric = 74
+     from jsonb_array_elements(pg_temp.board(1)->'due_soon') e where e->>'full_name' = 'Ola Twopart'),
+  (select e::text from jsonb_array_elements(pg_temp.board(1)->'due_soon') e where e->>'full_name' = 'Ola Twopart'));
+select pg_temp.check('single-payment loan: owed equals total_left',
+  (select (e->>'owed')::numeric = (e->>'total_left')::numeric
+     from jsonb_array_elements(pg_temp.board(1)->'due_soon') e where e->>'full_name' = 'Cora Soon'));
+
 select * from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' as summary from results;
 \else
@@ -197,7 +212,7 @@ create table public.loans (
   id uuid primary key default gen_random_uuid(), borrower_user_id uuid, loan_status text, repayment_status text,
   loan_amount numeric, total_repayment_amount numeric, repaid_amount numeric, due_date timestamptz, due_timezone text,
   is_test boolean not null default false, refunded_at timestamptz, funded_at timestamptz, repaid_at timestamptz,
-  repayment_schedule_late_at timestamptz, market text, created_at timestamptz not null default now(),
+  repayment_schedule jsonb, repayment_schedule_late_at timestamptz, market text, created_at timestamptz not null default now(),
   updated_at timestamptz not null default now());
 create table public.withdrawals (
   id uuid primary key default gen_random_uuid(), borrower_user_id uuid not null, amount numeric not null,

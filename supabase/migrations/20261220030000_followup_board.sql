@@ -16,7 +16,8 @@
 --   Lent, not Paid, not refunded, not a test loan or test user, not Indonesia (loans.market / users.market),
 --   never the helper's own loans. Deadline = app_private.loan_past_due_at(l) (next unpaid part for two-part
 --   loans, else the end of the due day in the loan's zone).
--- Rows carry names, username, Facebook, WhatsApp (digits only), what is owed and the dates. Never an email,
+-- Rows carry names, username, Facebook, WhatsApp (digits only), the payment due (owed), all that is left
+-- (total_left, more than owed only on a two-part loan) and the dates. Never an email,
 -- wallet, user id, loan id, other phone numbers or ID papers. 'key' is an opaque md5 for the page's lists.
 --
 --   app_private.followup_helpers      → who may open the page (one row per person, added by hand)
@@ -29,6 +30,7 @@
 -- Turn off:
 --   delete from app_private.followup_helpers where user_id = '<user id>';
 -- Rollback: drop function public.my_followup_board(); drop function app_private.followup_board_for(uuid);
+--           drop function app_private.followup_next_payment(public.loans);
 --           drop table app_private.followup_helpers;
 
 create table if not exists app_private.followup_helpers (
@@ -42,6 +44,37 @@ revoke all on app_private.followup_helpers from public, anon, authenticated;
 
 comment on table app_private.followup_helpers is
   'People who may open /follow-up (overdue, due soon and new borrowers with contacts). Added and removed by hand.';
+
+-- What the next payment is. A two-part loan (loans.repayment_schedule): the unpaid rest of the first part
+-- that is not covered yet, so the amount matches the day loan_past_due_at gives. Otherwise: all that is left.
+create or replace function app_private.followup_next_payment(p_loan public.loans)
+returns numeric
+language plpgsql
+stable
+set search_path to ''
+as $$
+declare
+  part jsonb;
+  cumulative numeric := 0;
+  v_repaid numeric := coalesce(p_loan.repaid_amount, 0);
+  v_left numeric := greatest(coalesce(p_loan.total_repayment_amount, 0) - coalesce(p_loan.repaid_amount, 0), 0);
+begin
+  if p_loan.repayment_schedule is null or jsonb_typeof(p_loan.repayment_schedule) <> 'array' then
+    return v_left;
+  end if;
+  for part in select value from jsonb_array_elements(p_loan.repayment_schedule) loop
+    cumulative := cumulative + coalesce((part ->> 'amount')::numeric, 0);
+    if v_repaid + 0.005 < cumulative then
+      return least(greatest(cumulative - v_repaid, 0), v_left);
+    end if;
+  end loop;
+  return v_left;
+exception when others then
+  return v_left;
+end;
+$$;
+
+revoke all on function app_private.followup_next_payment(public.loans) from public, anon, authenticated;
 
 create or replace function app_private.followup_board_for(v_me uuid)
 returns jsonb
@@ -77,7 +110,9 @@ as $$
       coalesce(l.due_timezone, 'Asia/Manila') as tz,
       coalesce(l.funded_at, l.created_at) as funded_at,
       coalesce(l.loan_amount, 0) as amount,
-      greatest(coalesce(l.total_repayment_amount, 0) - coalesce(l.repaid_amount, 0), 0) as owed
+      -- owed = the payment due on that deadline (one part of a two-part loan); total_left = everything still owed.
+      app_private.followup_next_payment(l) as owed,
+      greatest(coalesce(l.total_repayment_amount, 0) - coalesce(l.repaid_amount, 0), 0) as total_left
     from public.loans l
     join public.users u on u.id = l.borrower_user_id
     where v_me is not null
@@ -94,7 +129,8 @@ as $$
     -- One row per borrower: their oldest past-due loan sets the days late; owed adds up all their past-due loans.
     select user_id, min(first_name) as first_name, min(full_name) as full_name, min(username) as username,
            min(facebook_name) as facebook_name, min(facebook_url) as facebook_url, min(whatsapp) as whatsapp,
-           min(past_due_at) as past_due_at, min(tz) as tz, round(sum(owed)::numeric, 2) as owed, count(*) as loans
+           min(past_due_at) as past_due_at, min(tz) as tz, round(sum(owed)::numeric, 2) as owed,
+           round(sum(total_left)::numeric, 2) as total_left, count(*) as loans
     from open_loans
     where past_due_at <= now()
     group by user_id
@@ -102,7 +138,8 @@ as $$
   due_soon as (
     select user_id, min(first_name) as first_name, min(full_name) as full_name, min(username) as username,
            min(facebook_name) as facebook_name, min(facebook_url) as facebook_url, min(whatsapp) as whatsapp,
-           min(past_due_at) as past_due_at, min(tz) as tz, round(sum(owed)::numeric, 2) as owed, count(*) as loans
+           min(past_due_at) as past_due_at, min(tz) as tz, round(sum(owed)::numeric, 2) as owed,
+           round(sum(total_left)::numeric, 2) as total_left, count(*) as loans
     from open_loans
     where past_due_at > now() and past_due_at <= now() + interval '10 days'
     group by user_id
@@ -112,7 +149,8 @@ as $$
     select user_id, min(first_name) as first_name, min(full_name) as full_name, min(username) as username,
            min(facebook_name) as facebook_name, min(facebook_url) as facebook_url, min(whatsapp) as whatsapp,
            min(past_due_at) as past_due_at, min(tz) as tz, max(funded_at) as funded_at,
-           round(sum(amount)::numeric, 2) as amount, round(sum(owed)::numeric, 2) as owed, count(*) as loans
+           round(sum(amount)::numeric, 2) as amount, round(sum(owed)::numeric, 2) as owed,
+           round(sum(total_left)::numeric, 2) as total_left, count(*) as loans
     from open_loans o
     where o.funded_at >= now() - interval '14 days'
       and o.past_due_at > now()
@@ -160,6 +198,7 @@ as $$
           'due_date', ((past_due_at - interval '1 second') at time zone tz)::date,
           'days_late', greatest(1, ((now() at time zone tz)::date - ((past_due_at - interval '1 second') at time zone tz)::date)),
           'owed', owed,
+          'total_left', total_left,
           'loans', loans
         ) order by past_due_at asc, owed desc), '[]'::jsonb)
       from overdue
@@ -177,6 +216,7 @@ as $$
           -- 0 = due today, 1 = tomorrow, ...
           'days_left', greatest(0, ((past_due_at - interval '1 second') at time zone tz)::date - (now() at time zone tz)::date),
           'owed', owed,
+          'total_left', total_left,
           'loans', loans
         ) order by past_due_at asc, owed desc), '[]'::jsonb)
       from due_soon
@@ -195,6 +235,7 @@ as $$
           'due_date', ((past_due_at - interval '1 second') at time zone tz)::date,
           'days_left', greatest(0, ((past_due_at - interval '1 second') at time zone tz)::date - (now() at time zone tz)::date),
           'owed', owed,
+          'total_left', total_left,
           'loans', loans
         ) order by funded_at desc, amount desc), '[]'::jsonb)
       from new_funded

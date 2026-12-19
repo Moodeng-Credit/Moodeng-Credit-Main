@@ -6,6 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
    fetchFollowUpBoard,
    FOLLOW_UP_SAMPLE,
+   leftInAll,
    type FollowUpBoard,
    type FollowUpKind,
    type FollowUpRow,
@@ -121,6 +122,7 @@ function RowCard({ row, kind }: { row: FollowUpRow; kind: FollowUpKind }) {
          >
             {rowFact(row, kind)}
          </p>
+         {kind !== 'new' && leftInAll(row) ? <p className="text-[13px] text-[#7b6b8c] dark:text-[#a99cba]">{leftInAll(row)}</p> : null}
          {row.loans > 1 ? <p className="text-[13px] text-[#7b6b8c] dark:text-[#a99cba]">{row.loans} loans</p> : null}
          <ContactButtons row={row} kind={kind} />
       </li>
