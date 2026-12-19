@@ -135,6 +135,13 @@ select pg_temp.check('placement: a bad pay card answer is skipped',
   (select pg_temp.place(304, '{"pay_route":' || pg_temp.route('{"who":"family"}') || '}')->'skipped' ? 'pay_route')
   and (select pay_route is null from public.users where id = pg_temp.u(304)));
 
+-- ════ the team's copy of the sign-up answers ═══════════════════════════════════════════════════════════
+update public.pre_screenings set intake = draft_intake || '{"famsend":{"has":"yes","amount":3000}}'::jsonb where id = (pg_temp.row_of(306)).id;
+select pg_temp.check('team copy: the job, pay card and money to family come through',
+  (select private.loan_checkin_for_team(pg_temp.u(306))->'sign_up' ?& array['jobkind', 'payroute', 'famsend']),
+  (select private.loan_checkin_for_team(pg_temp.u(306))::text));
+select pg_temp.check('team copy: nobody outside reads it', not has_function_privilege('authenticated', 'private.loan_checkin_for_team(uuid)', 'execute'));
+
 -- ════ who can call the new functions ═══════════════════════════════════════════════════════════════════
 select pg_temp.check('nobody outside calls the switch reader',
   not has_function_privilege('authenticated', 'app_private.signup_payroll_path_on(uuid)', 'execute')
@@ -152,6 +159,9 @@ alter table public.users add column if not exists payday_days smallint[];
 alter table public.users add column if not exists payday_days_at timestamptz;
 alter table public.users add column if not exists pay_route jsonb;
 alter table public.users add column if not exists pay_route_at timestamptz;
+-- 20261215205000: the table the team's copy reads.
+create schema if not exists private;
+create table if not exists public.loan_checkins (id uuid primary key default gen_random_uuid(), user_id uuid, answers jsonb, same boolean default false, created_at timestamptz default now());
 -- 20261217020000: only the "after Send" branch calls these; this file tests the open link.
 create or replace function app_private.pre_screening_takes_papers(s public.pre_screenings) returns boolean language sql stable as $$ select s.status = 'open' $$;
 create or replace function app_private.late_paper_read(p_answers jsonb, p_reads jsonb, p_card text) returns jsonb language sql immutable as $$ select null::jsonb $$;

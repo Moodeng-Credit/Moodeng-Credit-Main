@@ -36,10 +36,10 @@ const PER_USD_PHP = 57;
  * fit is left out: payday "15th and 30th" / weekly / daily (the bio has windows, not twice a month), the job
  * title (asked by the job question), gap reasons. Pure.
  */
-export const intakeProfile = (all: IntakeAnswers, result: IntakeResult): Record<string, string | number | null> => {
+export const intakeProfile = (all: IntakeAnswers, result: IntakeResult): Record<string, string | number | null | object> => {
    if (result.outcome === 'not_yet' || !result.tier) return {};
    const a = all;
-   const out: Record<string, string | number | null> = { monthly_income: BANDS[result.tier].slug };
+   const out: Record<string, string | number | null | object> = { monthly_income: BANDS[result.tier].slug };
    if (a.work === 'job') out.income_type = a.worktime?.type === 'full' ? 'full-time' : 'part-time';
    else if (a.work === 'sell') out.income_type = 'freelance';
    else if (a.work === 'family') out.income_type = 'none';
@@ -57,8 +57,16 @@ export const intakeProfile = (all: IntakeAnswers, result: IntakeResult): Record<
       const usd = costs / PER_USD_PHP;
       out.monthly_expenses = usd < 50 ? 'under_50' : usd < 150 ? '50_150' : usd < 300 ? '150_300' : '300_plus';
    }
+   // SIGN-UP PAYROLL PATH (result.payroll only there): "How do you get paid?" and the job, for the profile. The database
+   // (intake_place, migration 20261220120000) writes each only on a payroll row and only when the person has none yet.
+   if (result.payroll) {
+      if (a.payroute) out.pay_route = a.payroute;
+      if (result.payroll.company) out.profession = `${JOB_KIND[result.payroll.kind ?? 'other']} — ${result.payroll.company}`.slice(0, 120);
+   }
    return out;
 };
+/** PAYROLL PATH: the job card's kinds, as the profile and the team read them. */
+export const JOB_KIND: Record<'bpo' | 'va' | 'other', string> = { bpo: 'Call center / BPO', va: 'Virtual assistant', other: 'Job' };
 
 type IntakeRow = {
    id: string;
@@ -264,7 +272,37 @@ export const intakeWalletLines = (w: ReturnType<typeof intakeWallet>): string[] 
 const leftOverLine = (r: IntakeResult): string => {
    const s = r.leftOverSum;
    if (!s) return `🧮 Left over after rent, bills, debts: ${peso(r.leftOverPhp as number)}`;
-   return `🧮 Left over: ${s.net ? 'net pay' : 'income'} ${peso(s.payPhp)} − rent ${peso(s.rentPhp)} − bills ${peso(s.billsPhp)} − debts ${peso(s.debtsPhp)} = ${peso(r.leftOverPhp as number)}`;
+   // PAYROLL PATH: money sent to family and betting come off too (absent elsewhere: the line as before).
+   const more = s.famPhp != null || s.betPhp != null ? ` − family ${peso(s.famPhp ?? 0)} − betting ${peso(s.betPhp ?? 0)}` : '';
+   return `🧮 Left over: ${s.net ? 'net pay' : 'income'} ${peso(s.payPhp)} − rent ${peso(s.rentPhp)} − bills ${peso(s.billsPhp)} − debts ${peso(s.debtsPhp)}${more} = ${peso(r.leftOverPhp as number)}`;
+};
+const WHEN_SAID: Record<string, string> = { once: 'once a month', twice: 'twice a month', weekly: 'every week', changes: 'on days that change' };
+/**
+ * PAYROLL PATH: the job and the pay check for the team, facts only: "👔 Call center / BPO at Northwind Contact Co. ·
+ * said ₱9,000 twice a month (15, 31) into BPI · payslip net ₱18,000 a month · history: ₱9,000 on 2026-12-15 from
+ * NORTHWIND ✅". Null off the path. Pure.
+ */
+export const payrollLine = (r: IntakeResult | null): string | null => {
+   const p = r?.payroll;
+   if (!p) return null;
+   const job = `👔 ${JOB_KIND[p.kind ?? 'other']}${p.company ? ` at ${p.company}` : ''}`;
+   const route = p.route;
+   const said = route
+      ? ` · said ${peso(route.amount)} ${WHEN_SAID[route.when] ?? route.when}${route.days.length ? ` (${route.days.map((d) => (d === 31 ? 'last day' : String(d))).join(', ')})` : ''} into ${route.where === 'bank' ? (route.account ?? 'a bank') : route.where === 'gcash' ? 'GCash' : route.where === 'maya' ? 'Maya' : 'cash'}`
+      : '';
+   const net = p.netPhp != null ? ` · payslip net ${peso(p.netPhp)} a month` : '';
+   const c = p.check;
+   const seen = c?.rows[0];
+   const check = !c
+      ? ' · history: not checked yet'
+      : c.status === 'cash'
+        ? ' · paid in cash: a person checks'
+        : c.status === 'no_history'
+          ? ' · history: not that account, or too short'
+          : `${seen ? ` · history: ${peso(seen.amount)} on ${seen.date}${seen.sender ? ` from ${seen.sender}` : ''}` : ' · history: no pay like that seen'}${
+               c.from_self ? ' (under their own name: not their pay)' : ''
+            }${c.day_ok === false ? ' (another day)' : ''}${c.amount_ok === false ? ' (another amount)' : ''}${c.sender_ok === false ? ' (another sender)' : ''} ${c.status === 'matched' && !c.from_self ? '✅' : '❌'}`;
+   return `${job}${said}${net}${check}`.slice(0, 500);
 };
 
 /** The team card's compact block (tier, left over, holds / flags, the first call lines). Pure. */
@@ -281,6 +319,7 @@ export const intakeCardLines = (r: IntakeResult | null, cleanPhp: number | null 
       `💰 Income questions: said ${said} · proof ${shown} · counts as ${tier} → ${r.group ? TIER_NAME[r.group] : '—'}${r.start ? ` (first loan $${r.start})` : ''}`,
       ...(r.tier1 ? [tier1Line(r, null) as string] : []),
       ...(r.mismatch ? [mismatchLine(r.mismatch)] : []),
+      ...(r.payroll ? [payrollLine(r) as string] : []),
       ...(r.leftOverPhp != null ? [leftOverLine(r)] : []),
       r.holds.length
          ? `⏸ A person decides: ${r.holds.map((h) => HOLD_LABEL[h as HoldCode] ?? h).join('; ')}`

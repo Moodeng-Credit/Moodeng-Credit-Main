@@ -26,6 +26,6 @@ createdb "$db2"
 trap 'dropdb --if-exists "$db"; dropdb --if-exists "$db2"' EXIT
 psql -qX -v ON_ERROR_STOP=1 -d "$db2" -f sign_up_uploads.test.sql >/dev/null
 psql -qX -v ON_ERROR_STOP=1 -d "$db2" -f ../migrations/20261217020000_sign_up_uploads.sql >/dev/null
-psql -qX -v ON_ERROR_STOP=1 -d "$db2" -c "create table if not exists public.telegram_bot_settings (key text primary key, value text)" >/dev/null
+psql -qX -v ON_ERROR_STOP=1 -d "$db2" -c "create table if not exists public.telegram_bot_settings (key text primary key, value text); create schema if not exists private; create table if not exists public.loan_checkins (id uuid primary key default gen_random_uuid(), user_id uuid, answers jsonb, same boolean default false, created_at timestamptz default now())" >/dev/null
 psql -qX -v ON_ERROR_STOP=1 -d "$db2" -f ../migrations/20261220120000_signup_payroll_path.sql >/dev/null
 psql -qXAt -v run_tests=1 -d "$db2" -f sign_up_uploads.test.sql | tail -1

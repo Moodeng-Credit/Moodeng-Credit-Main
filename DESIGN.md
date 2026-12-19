@@ -224,7 +224,7 @@ Milestone rows must keep the Figma-like compact row structure: icon, text block,
 
 - **Don't** make client-facing financial screens heavy dark mode unless explicitly requested for that surface.
 - **Don't** use neon crypto styling, glassmorphism, generic SaaS gradient blobs, or decorative orbs.
-- **Don't** ask borrowers for employer names, addresses, phone numbers, social handles, exact salary, workplace proof, video proof, or personal contacts.
+- **Don't** ask borrowers for addresses, phone numbers, social handles, workplace proof, video proof, or personal contacts. Employer name and pay ARE asked at sign-up, only by Moodeng, and are never shown to lenders.
 - **Don't** call borrowers safe, approved, low risk, worthy, deserving, guaranteed, or likely to repay.
 - **Don't** change the Reputation Milestones row structure casually. It was tuned against Figma and should be treated as a stable component.
 - **Don't** hide primary actions below oversized decoration.

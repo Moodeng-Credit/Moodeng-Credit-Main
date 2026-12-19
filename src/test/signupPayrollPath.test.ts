@@ -26,6 +26,8 @@ import {
 } from '@/lib/intake/cards';
 import { evaluateIntake, G1_MONTH_PHP, HOLD_LABEL, payrollBetPhp, sameCompany } from '@/lib/intake/evaluate';
 import { PAY_MAX_PESOS, type PayRoute } from '@/lib/intake/payroll';
+import { answerLines } from '@/app/admin/incomeCheck/incomeCheckModel';
+import { buildHouseholdBudget, homeCostsOf } from '@/app/admin/scorecard/householdBudget';
 import { MAX_PESOS } from '@/lib/payAnswers';
 
 import * as srvCards from '../../supabase/functions/_shared/intakeCards';
@@ -327,3 +329,48 @@ describe('payroll path: phone and server copies', () => {
 
 // The server's compare of a history with the pay card: supabase/functions/_shared/intakePayrollCheck.test.ts (Deno: it
 // reads the rows with incomeDocs.ts, which vitest cannot load).
+
+describe('payroll path: the team’s money-left block', () => {
+   const signUp = {
+      rent: { mode: 'pay', amount: 4_000 },
+      bills: { none: false, amount: 2_500 },
+      debts: { has: 'yes', monthly: 1_500 },
+      jobkind: { v: 'bpo', company: 'Northwind Contact Co.' },
+      famsend: { has: 'yes', amount: 3_000 }
+   };
+   const lc = { from: 'sign_up', answers: signUp, sign_up: signUp };
+   const goes = { paper: 'history', days: 30, lines: 10, outPhp: 15_000, kinds: [{ kind: 'betting', label: 'Betting', php: 700, share: 0.05 }], recipients: [], asks: 0, currency: 'PHP' };
+   const user = { loan_checkin: lc, pay_route: { ...ROUTE }, pay_route_at: '2026-12-20T00:00:00Z' };
+   it('reads the job and money to family from the sign-up answers', () => {
+      expect(homeCostsOf(lc)).toMatchObject({ job: { kind: 'bpo', company: 'Northwind Contact Co.' }, famPhp: 3_000 });
+   });
+   it('takes money to family and betting off, with every line said', () => {
+      const h = buildHouseholdBudget({ user, income: null, goes: goes as never })!;
+      expect(h.sendsPhp).toBe(3_000);
+      expect(h.sendsFromSignUp).toBe(true);
+      expect(h.betPhp).toBe(700);
+      // said pay ₱18,000 a month − 4,000 − 2,500 − 1,500 − 700 (betting) − 3,000 (family)
+      expect(h.leftAfterBills).toBe(6_300);
+   });
+   it('anyone else: exactly as before (no job, no family from sign-up, no betting line)', () => {
+      const plain = { from: 'sign_up', answers: { ...signUp, jobkind: undefined, famsend: undefined }, sign_up: { ...signUp, jobkind: undefined, famsend: undefined } };
+      expect('job' in homeCostsOf(plain)).toBe(false);
+      const h = buildHouseholdBudget({ user: { ...user, loan_checkin: plain }, income: null, goes: goes as never })!;
+      expect(h.sendsPhp).toBe(0);
+      expect('betPhp' in h).toBe(false);
+      expect('sendsFromSignUp' in h).toBe(false);
+   });
+});
+
+describe('payroll path: the team’s answer list', () => {
+   it('names the new answers in the order asked, payday and band said to be worked out', () => {
+      const a = { ...walk(reads()).a, payday: 'd1530', band: 'b14' } as IntakeAnswers;
+      const lines = answerLines(a, reads(), null);
+      const by = Object.fromEntries(lines.map((l) => [l.card, l]));
+      expect(lines.slice(0, 6).map((l) => l.card)).toEqual(['work', 'jobkind', 'jobstart', 'payroute', 'payday', 'band']);
+      expect(by.jobkind).toMatchObject({ title: 'What kind of job?', value: 'Call center or BPO · Northwind Contact Co.' });
+      expect(by.payroute.value).toBe('₱9,000 twice (15, last day) into BPI · from Northwind Contact Co.');
+      expect(by.famsend.value).toBe('₱3,000 a month');
+      expect(by.payday.note).toBe('Worked out from how they get paid');
+   });
+});

@@ -3,8 +3,10 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
 import { payrollRouteKey } from './intakeCards.ts';
+import { evaluateIntake } from './intakeEvaluate.ts';
 import { intakePayrollCheck, payrollRouteOf } from './intakePayrollCheck.ts';
 import type { PayRoute } from './intakePayroll.ts';
+import { intakeCardLines, intakeProfile, payrollLine } from './intakePlacement.ts';
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -65,4 +67,60 @@ Deno.test('paid in cash: nothing to look for', () => {
 Deno.test('another bank than the one they named: no history of their pay account yet', () => {
    const c = intakePayrollCheck({ ...route, where: 'bank', account: 'BPI' }, doc([tx('2026-11-20', 500, 'Received from ANA C.')]), at);
    assertEquals(c.status, 'no_history');
+});
+
+// ── The team's lines and the profile, from a whole payroll sign-up ───────────────────────────────────────────────
+
+const T = 'a'.repeat(32);
+const answers: Any = {
+   work: 'job',
+   jobkind: { v: 'bpo', company: 'Northwind Contact Co.' },
+   jobstart: 'gt12',
+   payroute: { ...route, where: 'bank', account: 'BPI' },
+   payday: 'd1530',
+   band: 'b14',
+   side: { has: 'no', from: [], amount: null },
+   proof: { files: [{ path: `${T}/intake-proof-1.jpg`, name: 'a.jpg', mime: 'image/jpeg', size: 1 }] },
+   gcash: { files: [{ path: `${T}/intake-gcash-1.jpg`, name: 'a.jpg', mime: 'image/jpeg', size: 1 }] },
+   paymatch: { v: 'ok', path: `${T}/intake-gcash-1.jpg` },
+   bill: { files: [{ path: `${T}/intake-bill-1.jpg`, name: 'a.jpg', mime: 'image/jpeg', size: 1 }] },
+   rent: { mode: 'pay', amount: 4000 },
+   bills: { none: false, amount: 2500 },
+   late: { v: 'no', amount: null },
+   debts: { has: 'yes', who: ['family'], monthly: 1500, late: 'no' },
+   apphist: { used: 'no', why: null, gscore: null },
+   famsend: { has: 'yes', amount: 3000 },
+   purpose: { v: 'food' },
+   payback: 'payday',
+   backup: 'wait'
+};
+const bpiRoute = { ...route, where: 'bank' as const, account: 'BPI' };
+const reads: Any = {
+   rules: { payroll: true },
+   proof: { path: `${T}/intake-proof-1.jpg`, status: 'read', readable: true, doc_type: 'payslip', monthly_php: 22000, net_monthly_php: 18000, period_days: 30, currency: 'PHP', warnings: [], employer: 'NORTHWIND CONTACT CO INC' },
+   gcash: {
+      path: `${T}/intake-gcash-1.jpg`, status: 'read', readable: true, doc_type: 'bank_statement', monthly_php: 18000, period_days: 32, currency: 'PHP', warnings: [],
+      payroll_check: { status: 'matched', rows: [{ date: '2026-12-15', amount: 9000, sender: 'NORTHWIND CONTACT' }], from_self: false, route: payrollRouteKey(bpiRoute), day_ok: true, amount_ok: true, sender_ok: true }
+   }
+};
+
+Deno.test('the team sees the job, what they said and what the history showed, and every line of left over', () => {
+   const r = evaluateIntake(answers, reads);
+   assertEquals(
+      payrollLine(r),
+      '👔 Call center / BPO at Northwind Contact Co. · said ₱9,000 twice a month (15, last day) into BPI · payslip net ₱18,000 a month · history: ₱9,000 on 2026-12-15 from NORTHWIND CONTACT ✅'
+   );
+   const lines = intakeCardLines(r);
+   assert(lines.includes('🧮 Left over: net pay ₱18,000 − rent ₱4,000 − bills ₱2,500 − debts ₱1,500 − family ₱3,000 − betting ₱0 = ₱7,000'), lines.join('\n'));
+});
+
+Deno.test('the profile gets the pay card and the job; off the path it never does', () => {
+   const r = evaluateIntake(answers, reads);
+   const p = intakeProfile(answers, r);
+   assertEquals(p.pay_route, answers.payroute);
+   assertEquals(p.profession, 'Call center / BPO — Northwind Contact Co.');
+   const off = evaluateIntake(answers, { ...reads, rules: {} });
+   assertEquals('pay_route' in intakeProfile(answers, off), false);
+   assertEquals('profession' in intakeProfile(answers, off), false);
+   assertEquals(payrollLine(off), null);
 });

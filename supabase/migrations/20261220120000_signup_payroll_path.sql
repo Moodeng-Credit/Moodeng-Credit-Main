@@ -18,6 +18,8 @@
 --        famsend   {has: 'no', amount: null} | {has: 'yes', amount: 1–9,999,999}
 --   4. public.pre_screening_intake_save: the live version (20261217020000) with the payroll cards on its list for a
 --      stamped row, and the full list's cards (jobstart, apphist) for a payroll row too. Nothing else changes.
+--   6. private.loan_checkin_for_team (the scorecard's copy of the sign-up answers) also passes jobkind, payroute and
+--      famsend. Only the team reads it.
 --   5. public.intake_place: the version of 20261129200000 (the newest) with three more profile fields, each written
 --      ONLY when the person has none yet: users.pay_route (+ pay_route_at, and payday_days when empty, as
 --      save_pay_route does), users.profession ("Call center / BPO — Northwind Contact Co."). Money sent to family is
@@ -348,6 +350,36 @@ $function$;
 
 revoke all on function public.intake_place(uuid, jsonb, jsonb) from public, anon, authenticated;
 grant execute on function public.intake_place(uuid, jsonb, jsonb) to service_role;
+
+-- ── 6. the team's copy of the sign-up answers (20261215205000, the only definition) with the payroll path's job,
+--       pay card and money to family. Team only (admin scorecard); the keys are only ever in a payroll row's answers.
+CREATE OR REPLACE FUNCTION private.loan_checkin_for_team(p_user uuid)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  WITH s AS (
+    SELECT p.created_at AS at, (
+        SELECT jsonb_object_agg(e.key, e.value) FROM jsonb_each(p.intake) e
+         WHERE e.key IN ('work', 'worktime', 'jobstart', 'side', 'rent', 'bills', 'billsby', 'debts', 'apphist', 'appdebt',
+                         'payback', 'backup', 'band', 'payday', 'purpose', 'jobkind', 'payroute', 'famsend')) AS answers
+      FROM public.pre_screenings p
+     WHERE p.user_id = p_user AND jsonb_typeof(p.intake) = 'object' ORDER BY p.created_at DESC LIMIT 1),
+  c AS (
+    SELECT c.created_at AS at, c.same, c.answers
+      FROM public.loan_checkins c WHERE c.user_id = p_user ORDER BY c.created_at DESC LIMIT 1)
+  SELECT CASE
+    WHEN EXISTS (SELECT 1 FROM c) THEN (
+      SELECT jsonb_build_object('from', 'loan', 'at', c.at, 'same', c.same, 'answers', c.answers,
+                                'sign_up', (SELECT s.answers FROM s), 'sign_up_at', (SELECT s.at FROM s)) FROM c)
+    WHEN EXISTS (SELECT 1 FROM s) THEN (
+      SELECT jsonb_build_object('from', 'sign_up', 'at', s.at, 'same', false, 'answers', s.answers,
+                                'sign_up', s.answers, 'sign_up_at', s.at) FROM s)
+  END;
+$$;
+REVOKE ALL ON FUNCTION private.loan_checkin_for_team(uuid) FROM PUBLIC, anon, authenticated;
 
 -- ── 6. the switch row (off until the team turns it on; never overwritten) ──────────────────────────────
 insert into public.telegram_bot_settings (key, value)
