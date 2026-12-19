@@ -2,13 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { FileText, ImagePlus, Loader2, X } from 'lucide-react';
 import posthog from 'posthog-js';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 
+import GuideBody from '@/components/papersGuide/GuideBody';
+import SaysVsLands, { type PairSide } from '@/components/papersGuide/SaysVsLands';
 import { SendInBrowser } from '@/components/SendInBrowser';
 
 import { ACCEPT, ACCEPTED, MAX_BYTES } from '@/app/documents/incomeDocUpload';
 import { usePickerWatch } from '@/app/screen/PickerHelp';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
+import { type GuideKey, guideWords, sendPageGuide, sendPageLanguage, sheetFor } from '@/lib/papersGuide';
 import { fetchSendLink, type SendLink, type SendStage, sendThroughLink } from '@/lib/sendLink';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
@@ -16,6 +20,10 @@ import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views
 // website, never the Messenger chat). Opened from "Open in Chrome" where Facebook's browser can't open photos, or from
 // the link the Messenger bot gives to somebody who sent a paper in the chat. It shows nothing about the person: only
 // what happened to the files sent through it. The same send, read and team message as /documents.
+// "What to send" (2026-12-20): above the one button, the guide for the paper the link was made for (the whole month,
+// not one receipt or one half); a link for no paper in particular asks "What are you sending?" with two picture
+// cards. Nothing there is required: the button works from the start. Guide lines in English or Taglish (?l=fil or the
+// phone's language); the rest of the page is English. The same pictures for everyone, sample data only.
 
 type Picked = { key: string; file: File; preview: string | null; error: string | null };
 type Phase = 'loading' | 'missing' | 'offline' | 'ready';
@@ -33,6 +41,14 @@ const SAYS: Record<SendStage, { image: string; title: string; subtitle: string }
       image: CONNECT_HIPPOS.missed,
       title: 'This PDF has a password 🔒',
       subtitle: 'Open it on your phone and add screenshots of the pages.'
+   }
+};
+
+const track = (event: string, props: Record<string, unknown> = {}) => {
+   try {
+      posthog.capture(event, props);
+   } catch {
+      // Analytics unavailable: the page still works.
    }
 };
 
@@ -55,6 +71,16 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
    const camera = useRef<HTMLInputElement>(null);
    const picker = usePickerWatch();
    const told = useRef(false);
+   const [params] = useSearchParams();
+   const appLocale = useOptionalLocalization()?.locale ?? null;
+   const language = sendPageLanguage(params.get('l'), typeof navigator === 'undefined' ? null : navigator.language, appLocale);
+   const words = guideWords(language);
+   // The chooser's tap (a link for no paper in particular): says = a pay paper, lands = a money history, other = neither.
+   const [said, setSaid] = useState<PairSide | 'other' | null>(null);
+   const pickSaid = (side: PairSide | 'other') => {
+      setSaid(side);
+      track('send_page_pick', { said: side });
+   };
 
    const load = useCallback(async () => {
       const l = await fetchSendLink(token);
@@ -140,6 +166,24 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
    const adding = !says || stage === 'unclear' || stage === 'locked';
    // Too old, or we turned them down (then /documents has the kind closing words): never ask for a file it won't take.
    const closed = phase === 'ready' && link?.stage === 'expired' && adding;
+   // The guide shows while adding and before any file is picked (then the files and Send take the space).
+   const known = sendPageGuide(link?.paper ?? null);
+   const guideOn = phase === 'ready' && !closed && adding && !picked.length && known !== null;
+   const chosen: GuideKey | null =
+      known?.kind === 'guide'
+         ? known.guide
+         : known?.kind === 'chooser' && said && said !== 'other'
+           ? said === 'says'
+              ? 'payslips'
+              : 'history'
+           : null;
+   const guideSpec = chosen ? sheetFor(chosen, language) : null;
+   const shownKey = guideOn ? (chosen ?? known?.kind ?? null) : null;
+   useEffect(() => {
+      if (shownKey) track('papers_guide_shown', { surface: 'send_page', guide: shownKey });
+   }, [shownKey]);
+   // A guide that was picked or is known says its helper in the bubble; the chooser and the pair card say nothing more.
+   const heroSub = !guideOn || said === 'other' ? undefined : guideSpec ? guideSpec.helper : null;
 
    return (
       <main className="flex min-h-screen w-full justify-center bg-dv2-page px-4 py-6">
@@ -174,9 +218,61 @@ export default function SendPage({ preview }: { preview?: SendPagePreview }) {
                   <>
                      <ConnectHero
                         image={says?.image ?? CONNECT_HIPPOS.hello}
-                        subtitle={says?.subtitle ?? 'A photo, screenshot or PDF. Like your payslip or GCash history.'}
+                        subtitle={
+                           says?.subtitle ??
+                           (heroSub === undefined ? (
+                              'A photo, screenshot or PDF. Like your payslip or GCash history.'
+                           ) : heroSub ? (
+                              <>
+                                 {heroSub}
+                                 {/* After a pick in the chooser: back to the two cards, in the bubble so the button stays in view. */}
+                                 {known?.kind === 'chooser' && said ? (
+                                    <>
+                                       {' '}
+                                       <button
+                                          className="-my-2 py-2 font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b4a6ff]"
+                                          data-testid="send-guide-change"
+                                          onClick={() => setSaid(null)}
+                                          type="button"
+                                       >
+                                          {words.send.change}
+                                       </button>
+                                    </>
+                                 ) : null}
+                              </>
+                           ) : undefined)
+                        }
                         title={says?.title ?? 'Add your papers here 📄'}
                      />
+                     {guideOn && said !== 'other' ? (
+                        <div className="flex flex-col gap-2" data-testid="send-guide">
+                           {guideSpec ? <GuideBody spec={guideSpec} /> : null}
+                           {known?.kind === 'pair' ? (
+                              <SaysVsLands
+                                 language={language}
+                                 pair={{ left: 'payslip', sameAccount: false }}
+                                 title={words.send.wholeMonth}
+                              />
+                           ) : null}
+                           {known?.kind === 'chooser' && !said ? (
+                              <>
+                                 <SaysVsLands
+                                    language={language}
+                                    onPick={pickSaid}
+                                    pair={{ left: 'payslip', sameAccount: false }}
+                                    title={words.send.title}
+                                 />
+                                 <button
+                                    className="min-h-[36px] self-center text-[14px] font-semibold text-[#7b6b8c] underline underline-offset-2 dark:text-[#b9abcc]"
+                                    onClick={() => pickSaid('other')}
+                                    type="button"
+                                 >
+                                    {words.send.other}
+                                 </button>
+                              </>
+                           ) : null}
+                        </div>
+                     ) : null}
                      {/* /documents asks about their newest paper, which is this one. */}
                      {questions ? <PrimaryButton onClick={() => window.location.assign('/documents')}>Open Moodeng</PrimaryButton> : null}
                      {adding ? (
