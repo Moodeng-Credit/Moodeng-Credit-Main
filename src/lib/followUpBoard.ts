@@ -21,6 +21,8 @@ export interface FollowUpRow {
    facebook_url: string | null;
    /** Digits only (e.g. 639170000001), or null when they gave none. */
    whatsapp: string | null;
+   /** They confirmed this number is theirs. If not, the prefilled message never names the loan. */
+   whatsapp_verified: boolean;
    /** The payment due on `due_date`, USD (one part of a two-part loan). */
    owed: number;
    /** Everything they still owe on these loans, USD. More than `owed` only on a two-part loan. */
@@ -75,6 +77,7 @@ function parseRows(data: unknown): FollowUpRow[] {
             facebook_name: str(r.facebook_name),
             facebook_url: typeof r.facebook_url === 'string' && /^https?:\/\//i.test(r.facebook_url) ? r.facebook_url : null,
             whatsapp: digits.length >= 8 ? digits : null,
+            whatsapp_verified: digits.length >= 8 && r.whatsapp_verified === true,
             owed: Math.max(0, num(r.owed)),
             total_left: Math.max(0, num(r.total_left), num(r.owed)),
             loans: Math.max(1, Math.floor(num(r.loans)) || 1),
@@ -129,6 +132,8 @@ export function shortDay(day: string): string {
 /** The prefilled WhatsApp message for each tab. Plain: never a limit, a raise or a threat. */
 export function followUpMessage(row: FollowUpRow, kind: FollowUpKind): string {
    const name = row.first_name || 'there';
+   // A number nobody confirmed could belong to someone else: say nothing about a loan or money.
+   if (!row.whatsapp_verified) return `Hi ${name}, this is the Moodeng team. Can we talk about your Moodeng account?`;
    if (kind === 'overdue') {
       return `Hi ${name}, this is the Moodeng team. Your payment of ${usd(row.owed)} was due on ${shortDay(row.due_date)}. Can you pay today? You can pay at moodeng.app`;
    }
@@ -179,6 +184,7 @@ const sampleRow = (r: Partial<FollowUpRow> & Pick<FollowUpRow, 'key' | 'first_na
    facebook_name: null,
    facebook_url: null,
    whatsapp: null,
+   whatsapp_verified: false,
    owed: 0,
    total_left: 0,
    loans: 1,
@@ -201,6 +207,7 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          facebook_name: 'Testa Sampleton',
          facebook_url: 'https://www.facebook.com/example.testa',
          whatsapp: '639170000001',
+         whatsapp_verified: true,
          owed: 22,
          due_date: '2026-12-17',
          days_late: 3
@@ -232,6 +239,7 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          full_name: 'Fakey McExample',
          username: 'fakey',
          whatsapp: '639170000002',
+         whatsapp_verified: true,
          owed: 17,
          due_date: '2026-12-22',
          days_left: 2
@@ -252,6 +260,7 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          full_name: 'Twopart Tester',
          username: 'twopart.t',
          whatsapp: '639170000005',
+         whatsapp_verified: true,
          owed: 40,
          total_left: 84,
          due_date: '2026-12-26',
@@ -265,6 +274,7 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          full_name: 'Pretend Person',
          username: 'pretend.p',
          whatsapp: '639170000004',
+         whatsapp_verified: true,
          amount: 20,
          owed: 22,
          funded_date: '2026-12-19',

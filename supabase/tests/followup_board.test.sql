@@ -20,8 +20,9 @@ create or replace function pg_temp.as_user(n int) returns void language sql as $
   select set_config('request.jwt.claim.sub', case when n is null then '' else pg_temp.u(n)::text end, false) $$;
 create or replace function pg_temp.person(n int, p_name text, p_wa text default null, p_test boolean default false,
   p_market text default null) returns void language sql as $$
-  insert into public.users (id, username, display_name, facebook_name, whatsapp_number, email, wallet_address, is_test, market)
-  values (pg_temp.u(n), 'user' || n, p_name, p_name, p_wa, 'user' || n || '@example.com', '0xabc' || n, p_test, p_market) $$;
+  insert into public.users (id, username, display_name, facebook_name, whatsapp_number, whatsapp_verified_at, email, wallet_address, is_test, market)
+  values (pg_temp.u(n), 'user' || n, p_name, p_name, p_wa, case when p_wa is not null then now() end,
+    'user' || n || '@example.com', '0xabc' || n, p_test, p_market) $$;
 -- A funded loan whose deadline is p_in from now, funded p_funded_ago ago.
 create or replace function pg_temp.loan(n int, p_in interval, p_total numeric default 16.5, p_repaid numeric default 0,
   p_status text default 'Unpaid', p_test boolean default false, p_funded_ago interval default interval '20 days',
@@ -75,8 +76,10 @@ select pg_temp.loan(1, interval '28 days', 16.5, 0, 'Unpaid', false, interval '1
 create temp table m as select (date_trunc('month', now() at time zone 'Asia/Manila') at time zone 'Asia/Manila') as this_start;
 grant select on m to authenticated, anon;
 select pg_temp.person(31, 'Paid One', '639170000031');
-select pg_temp.paid(31, (select this_start from m) + interval '10 days', (select this_start from m) + interval '1 hour');
-select pg_temp.paid(31, (select this_start from m) + interval '10 days', (select this_start from m) + interval '2 hours');
+select pg_temp.paid(31, (select this_start from m) + interval '3 days', (select this_start from m) + interval '1 hour');
+select pg_temp.paid(31, (select this_start from m) + interval '3 days', (select this_start from m) + interval '2 hours');
+-- Paid off 20 days early: never on her lists, so not counted.
+select pg_temp.paid(31, (select this_start from m) + interval '20 days', (select this_start from m) + interval '4 hours');
 select pg_temp.paid(31, (select this_start from m) - interval '2 days', (select this_start from m) + interval '3 hours');
 select pg_temp.paid(31, (select this_start from m) - interval '10 days', (select this_start from m) - interval '15 days');
 select pg_temp.paid(31, (select this_start from m) - interval '20 days', (select this_start from m) - interval '5 days');
@@ -113,7 +116,7 @@ select pg_temp.check('a Paid, test, test-user, Indonesia or refunded loan is in 
     where e->>'full_name' in ('Eva Paid', 'Fe Testloan', 'Gil Testuser', 'Ida Indonesia', 'Ned Refunded', 'Kit Cashed', 'Dan Far')) from b));
 select pg_temp.check('only allowed fields (no email, wallet, ids)',
   (select bool_and((select bool_and(k in ('key', 'first_name', 'full_name', 'username', 'facebook_name', 'facebook_url', 'whatsapp',
-      'due_date', 'days_late', 'days_left', 'funded_date', 'amount', 'owed', 'total_left', 'loans')) from jsonb_object_keys(e) k))
+      'whatsapp_verified', 'due_date', 'days_late', 'days_left', 'funded_date', 'amount', 'owed', 'total_left', 'loans')) from jsonb_object_keys(e) k))
    from b, jsonb_array_elements((j->'overdue') || (j->'due_soon') || (j->'new_funded')) e));
 select pg_temp.check('the row key is not the user id',
   (select bool_and(e->>'key' ~ '^[0-9a-f]{32}$' and e->>'key' <> pg_temp.u(11)::text and position('0000-0000' in e->>'key') = 0)
@@ -191,6 +194,33 @@ select pg_temp.check('single-payment loan: owed equals total_left',
   (select (e->>'owed')::numeric = (e->>'total_left')::numeric
      from jsonb_array_elements(pg_temp.board(1)->'due_soon') e where e->>'full_name' = 'Cora Soon'));
 
+-- Second-check cases.
+select pg_temp.check('two-part loan with part 1 still ahead sits in due soon with that part''s day',
+  (select (e->>'days_left')::int between 2 and 4 from jsonb_array_elements(pg_temp.board(1)->'due_soon') e where e->>'full_name' = 'Ola Twopart'));
+select pg_temp.check('a confirmed number is marked confirmed',
+  (select (e->>'whatsapp_verified')::boolean from jsonb_array_elements(pg_temp.board(1)->'due_soon') e where e->>'full_name' = 'Cora Soon'));
+update public.users set whatsapp_verified_at = null where id = pg_temp.u(13);
+select pg_temp.check('a number nobody confirmed is marked not confirmed',
+  (select not (e->>'whatsapp_verified')::boolean and e->>'whatsapp' = '639170000013'
+     from jsonb_array_elements(pg_temp.board(1)->'due_soon') e where e->>'full_name' = 'Cora Soon'));
+-- New: someone who paid part of it back is no longer "not cashed out yet".
+update public.loans set repaid_amount = 5, repayment_status = 'Partial' where borrower_user_id = pg_temp.u(21);
+select pg_temp.check('a new borrower who paid something back leaves new',
+  pg_temp.names(pg_temp.board(1)->'new_funded') = '', (pg_temp.board(1)->'new_funded')::text);
+-- Done: a due day moved after it had passed counts as late, even when repaid before the new day.
+create temp table d0 as select pg_temp.board(1)->'done'->'this_month' as j;
+insert into public.loans (id, borrower_user_id, loan_status, repayment_status, loan_amount, total_repayment_amount, repaid_amount,
+  due_date, due_timezone, funded_at, repaid_at)
+values (pg_temp.u(900), pg_temp.u(31), 'Lent', 'Paid', 15, 16.5, 16.5, now() + interval '5 days', 'Asia/Manila',
+  now() - interval '40 days', now());
+insert into public.loan_extensions (loan_id, previous_due_date, new_due_date, created_at)
+values (pg_temp.u(900), now() - interval '6 days', now() + interval '5 days', now() - interval '2 days');
+select pg_temp.check('extended after going overdue, then repaid: late',
+  ((pg_temp.board(1)->'done'->'this_month'->>'late')::int = (select (j->>'late')::int + 1 from d0)
+   and (pg_temp.board(1)->'done'->'this_month'->>'on_time')::int = (select (j->>'on_time')::int from d0))
+  or (now() at time zone 'Asia/Manila')::date = date_trunc('month', now() at time zone 'Asia/Manila')::date,
+  (pg_temp.board(1)->'done')::text);
+
 select * from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' as summary from results;
 \else
@@ -206,7 +236,7 @@ create or replace function auth.uid() returns uuid language sql stable as $$
   select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
 create table public.users (
   id uuid primary key, username text, display_name text, facebook_name text, facebook_profile_url text, facebook_contact text,
-  whatsapp_number text, email text, wallet_address text, is_test boolean not null default false, market text,
+  whatsapp_number text, whatsapp_verified_at timestamptz, email text, wallet_address text, is_test boolean not null default false, market text,
   created_at timestamptz not null default now());
 create table public.loans (
   id uuid primary key default gen_random_uuid(), borrower_user_id uuid, loan_status text, repayment_status text,
@@ -221,9 +251,30 @@ create table public.admins (user_id uuid primary key);
 create or replace function app_private.is_moodeng_admin() returns boolean language sql stable security definer as $$
   select exists (select 1 from public.admins a where a.user_id = auth.uid()) $$;
 grant execute on function app_private.is_moodeng_admin() to authenticated, anon;
--- Live: the next unpaid part's deadline for two-part loans, else the end of the due day in the loan's zone.
--- Here: the end of the due day (no two-part loans in this test).
+create table public.loan_extensions (
+  id uuid primary key default gen_random_uuid(), loan_id uuid not null, previous_due_date timestamptz not null,
+  new_due_date timestamptz not null, days_extended integer not null default 0, created_at timestamptz not null default now());
+-- The deadline functions, copied from the live definitions (20261116120000, 20261117090000 simplified).
+create or replace function app_private.is_usable_timezone(p_zone text) returns boolean language sql stable as $$
+  select p_zone is not null and p_zone !~* '^(utc|gmt|etc/)' and p_zone ~ '^[A-Za-z]+/[A-Za-z0-9_+\-/]+$' $$;
+create or replace function app_private.loan_day_end(p_day date, p_zone text) returns timestamptz language sql stable as $$
+  select (p_day + 1)::timestamp
+    at time zone (case when app_private.is_usable_timezone(p_zone) then p_zone else 'Asia/Manila' end) $$;
+create or replace function app_private.loan_next_part_due_at(p_loan public.loans, p_repaid numeric) returns timestamptz
+language plpgsql stable as $$
+declare part jsonb; cumulative numeric := 0;
+begin
+  if p_loan.repayment_schedule is null or jsonb_typeof(p_loan.repayment_schedule) <> 'array' then return null; end if;
+  for part in select value from jsonb_array_elements(p_loan.repayment_schedule) loop
+    cumulative := cumulative + coalesce((part ->> 'amount')::numeric, 0);
+    if coalesce(p_repaid, 0) + 0.005 < cumulative then
+      return app_private.loan_day_end((part ->> 'due')::date, p_loan.due_timezone);
+    end if;
+  end loop;
+  return null;
+exception when others then return null;
+end $$;
 create or replace function app_private.loan_past_due_at(p_loan public.loans) returns timestamptz language sql stable as $$
-  select ((p_loan.due_date at time zone coalesce(p_loan.due_timezone, 'Asia/Manila'))::date + 1)::timestamp
-    at time zone coalesce(p_loan.due_timezone, 'Asia/Manila') $$;
+  select coalesce(app_private.loan_next_part_due_at(p_loan, p_loan.repaid_amount),
+    app_private.loan_day_end((p_loan.due_date at time zone 'UTC')::date, p_loan.due_timezone)) $$;
 \endif

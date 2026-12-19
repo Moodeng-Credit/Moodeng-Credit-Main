@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
 import { ChevronLeft, Facebook, MessageCircle, RefreshCw } from 'lucide-react';
+import { useSelector } from 'react-redux';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import {
@@ -13,6 +14,7 @@ import {
    rowFact,
    whatsAppLink
 } from '@/lib/followUpBoard';
+import type { RootState } from '@/store/store';
 
 /**
  * /follow-up: one phone-first page for a team helper (not an admin) who follows up with borrowers by
@@ -36,7 +38,9 @@ function rowsOf(board: FollowUpBoard, kind: FollowUpKind): FollowUpRow[] {
 
 function Shell({ children, onRefresh, refreshing }: { children: React.ReactNode; onRefresh?: () => void; refreshing?: boolean }) {
    return (
-      <div className="min-h-screen overflow-x-hidden bg-dv2-page">
+      // Other people's names, numbers and debts: never in session replays or tap tracking
+      // (ph-no-capture: PostHog, data-clarity-mask: Clarity). The reply body is dropped in replayMasking.
+      <div className="ph-no-capture min-h-screen overflow-x-hidden bg-dv2-page" data-clarity-mask="true">
          <div className="mx-auto max-w-[480px] px-4 pb-16">
             <header className="relative flex h-16 items-end justify-center pb-1">
                <Link
@@ -95,6 +99,11 @@ function ContactButtons({ row, kind }: { row: FollowUpRow; kind: FollowUpKind })
                Facebook
             </a>
          ) : null}
+         {wa && !row.whatsapp_verified ? (
+            <p className="basis-full text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#a99cba]">
+               Number not confirmed. Check it is them before you talk about the loan.
+            </p>
+         ) : null}
          {fbText ? (
             <p className="flex min-w-0 basis-full items-center gap-1.5 text-[14px] text-[#45556c] dark:text-[#b9adc9]">
                <Facebook className="h-4 w-4 shrink-0 text-[#1877f2]" aria-hidden />
@@ -146,8 +155,10 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    const [searchParams, setSearchParams] = useSearchParams();
    const tabParam = searchParams.get('tab');
    const tab: FollowUpKind = isKind(tabParam) ? tabParam : 'overdue';
+   const userId = useSelector((state: RootState) => state.auth.user?.id);
    const query = useQuery({
-      queryKey: ['follow-up-board'],
+      // Per account, so the next person to sign in on this phone never sees a cached board.
+      queryKey: ['follow-up-board', userId ?? 'none'],
       queryFn: fetchFollowUpBoard,
       staleTime: 30_000,
       enabled: !sample

@@ -16,7 +16,7 @@
 --   Lent, not Paid, not refunded, not a test loan or test user, not Indonesia (loans.market / users.market),
 --   never the helper's own loans. Deadline = app_private.loan_past_due_at(l) (next unpaid part for two-part
 --   loans, else the end of the due day in the loan's zone).
--- Rows carry names, username, Facebook, WhatsApp (digits only), the payment due (owed), all that is left
+-- Rows carry names, username, Facebook, WhatsApp (digits only, with whatsapp_verified = they confirmed it), the payment due (owed), all that is left
 -- (total_left, more than owed only on a two-part loan) and the dates. Never an email,
 -- wallet, user id, loan id, other phone numbers or ID papers. 'key' is an opaque md5 for the page's lists.
 --
@@ -107,7 +107,11 @@ as $$
       case when length(regexp_replace(coalesce(u.whatsapp_number, ''), '\D', '', 'g')) >= 8
            then regexp_replace(u.whatsapp_number, '\D', '', 'g') end as whatsapp,
       app_private.loan_past_due_at(l) as past_due_at,
-      coalesce(l.due_timezone, 'Asia/Manila') as tz,
+      -- Only a confirmed number gets a message that names the debt (the page words it by this flag).
+      (u.whatsapp_verified_at is not null) as whatsapp_verified,
+      -- The same zone loan_past_due_at uses, so the dates and the deadline agree.
+      case when app_private.is_usable_timezone(l.due_timezone) then l.due_timezone else 'Asia/Manila' end as tz,
+      coalesce(l.repaid_amount, 0) as repaid,
       coalesce(l.funded_at, l.created_at) as funded_at,
       coalesce(l.loan_amount, 0) as amount,
       -- owed = the payment due on that deadline (one part of a two-part loan); total_left = everything still owed.
@@ -128,7 +132,7 @@ as $$
   overdue as (
     -- One row per borrower: their oldest past-due loan sets the days late; owed adds up all their past-due loans.
     select user_id, min(first_name) as first_name, min(full_name) as full_name, min(username) as username,
-           min(facebook_name) as facebook_name, min(facebook_url) as facebook_url, min(whatsapp) as whatsapp,
+           min(facebook_name) as facebook_name, min(facebook_url) as facebook_url, min(whatsapp) as whatsapp, bool_or(whatsapp_verified) as whatsapp_verified,
            min(past_due_at) as past_due_at, min(tz) as tz, round(sum(owed)::numeric, 2) as owed,
            round(sum(total_left)::numeric, 2) as total_left, count(*) as loans
     from open_loans
@@ -137,7 +141,7 @@ as $$
   ),
   due_soon as (
     select user_id, min(first_name) as first_name, min(full_name) as full_name, min(username) as username,
-           min(facebook_name) as facebook_name, min(facebook_url) as facebook_url, min(whatsapp) as whatsapp,
+           min(facebook_name) as facebook_name, min(facebook_url) as facebook_url, min(whatsapp) as whatsapp, bool_or(whatsapp_verified) as whatsapp_verified,
            min(past_due_at) as past_due_at, min(tz) as tz, round(sum(owed)::numeric, 2) as owed,
            round(sum(total_left)::numeric, 2) as total_left, count(*) as loans
     from open_loans
@@ -145,15 +149,16 @@ as $$
     group by user_id
   ),
   new_funded as (
-    -- Funded in the last 14 days, deadline still ahead, and no cash-out since that funding.
+    -- Funded in the last 14 days, deadline still ahead, nothing paid back yet, and no cash-out since that funding.
     select user_id, min(first_name) as first_name, min(full_name) as full_name, min(username) as username,
-           min(facebook_name) as facebook_name, min(facebook_url) as facebook_url, min(whatsapp) as whatsapp,
+           min(facebook_name) as facebook_name, min(facebook_url) as facebook_url, min(whatsapp) as whatsapp, bool_or(whatsapp_verified) as whatsapp_verified,
            min(past_due_at) as past_due_at, min(tz) as tz, max(funded_at) as funded_at,
            round(sum(amount)::numeric, 2) as amount, round(sum(owed)::numeric, 2) as owed,
            round(sum(total_left)::numeric, 2) as total_left, count(*) as loans
     from open_loans o
     where o.funded_at >= now() - interval '14 days'
       and o.past_due_at > now()
+      and o.repaid < 0.005
       and not exists (
         select 1 from public.withdrawals w
         where w.borrower_user_id = o.user_id and w.created_at >= o.funded_at
@@ -161,11 +166,20 @@ as $$
     group by user_id
   ),
   -- Loans fully repaid since she started, by repaid_at (set by the server when a loan turns Paid).
-  -- Late = paid at or after the deadline, or a part of a two-part loan was paid late.
+  -- Only loans that were on her lists: repaid in the 10 days before their (first) deadline, or after it.
+  -- A loan paid off earlier than that never showed on Due soon, so it is not her work and is not counted.
+  -- Late = paid at or after the deadline, or a part of a two-part loan was paid late, or the due day was
+  -- moved (loan_extensions) after the old one had already passed.
   repaid as (
     select
       (l.repaid_at at time zone 'Asia/Manila') as repaid_local,
-      (l.repayment_schedule_late_at is not null or l.repaid_at >= app_private.loan_past_due_at(l)) as late
+      (l.repayment_schedule_late_at is not null
+       or l.repaid_at >= app_private.loan_past_due_at(l)
+       or exists (
+         select 1 from public.loan_extensions e
+         where e.loan_id = l.id
+           and e.created_at >= app_private.loan_day_end((e.previous_due_date at time zone 'UTC')::date, l.due_timezone)
+       )) as late
     from public.loans l
     join public.users u on u.id = l.borrower_user_id
     cross join since s
@@ -174,6 +188,7 @@ as $$
       and l.repayment_status::text = 'Paid'
       and l.repaid_at is not null
       and l.repaid_at >= s.at
+      and l.repaid_at >= coalesce(app_private.loan_next_part_due_at(l, 0), app_private.loan_past_due_at(l)) - interval '10 days'
       and l.refunded_at is null
       and not coalesce(l.is_test, false)
       and not coalesce(u.is_test, false)
@@ -194,6 +209,7 @@ as $$
           'facebook_name', facebook_name,
           'facebook_url', facebook_url,
           'whatsapp', whatsapp,
+          'whatsapp_verified', whatsapp is not null and whatsapp_verified,
           -- The last day they could pay on time, in the loan's own timezone.
           'due_date', ((past_due_at - interval '1 second') at time zone tz)::date,
           'days_late', greatest(1, ((now() at time zone tz)::date - ((past_due_at - interval '1 second') at time zone tz)::date)),
@@ -212,6 +228,7 @@ as $$
           'facebook_name', facebook_name,
           'facebook_url', facebook_url,
           'whatsapp', whatsapp,
+          'whatsapp_verified', whatsapp is not null and whatsapp_verified,
           'due_date', ((past_due_at - interval '1 second') at time zone tz)::date,
           -- 0 = due today, 1 = tomorrow, ...
           'days_left', greatest(0, ((past_due_at - interval '1 second') at time zone tz)::date - (now() at time zone tz)::date),
@@ -230,6 +247,7 @@ as $$
           'facebook_name', facebook_name,
           'facebook_url', facebook_url,
           'whatsapp', whatsapp,
+          'whatsapp_verified', whatsapp is not null and whatsapp_verified,
           'funded_date', (funded_at at time zone tz)::date,
           'amount', amount,
           'due_date', ((past_due_at - interval '1 second') at time zone tz)::date,

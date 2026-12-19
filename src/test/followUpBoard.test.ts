@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
    FOLLOW_UP_SAMPLE,
    followUpMessage,
+   type FollowUpRow,
    fundedAgo,
    leftInAll,
    NOT_ALLOWED,
@@ -11,7 +12,7 @@ import {
    whatsAppLink
 } from '@/lib/followUpBoard';
 
-const row = {
+const row: FollowUpRow = {
    key: 'abc',
    first_name: 'Testa',
    full_name: 'Testa Sampleton',
@@ -19,7 +20,9 @@ const row = {
    facebook_name: null,
    facebook_url: null,
    whatsapp: '639170000001',
+   whatsapp_verified: true,
    owed: 22,
+   total_left: 22,
    loans: 1,
    due_date: '2026-12-17',
    days_late: 3,
@@ -143,7 +146,16 @@ describe('leftInAll', () => {
       const board = parseFollowUpBoard({
          allowed: true,
          due_soon: [
-            { key: 'a', first_name: 'Two', owed: 40, total_left: 84, due_date: '2026-12-26', days_left: 6 },
+            {
+               key: 'a',
+               first_name: 'Two',
+               whatsapp: '639170000009',
+               whatsapp_verified: true,
+               owed: 40,
+               total_left: 84,
+               due_date: '2026-12-26',
+               days_left: 6
+            },
             { key: 'b', first_name: 'One', owed: 17, total_left: 17, due_date: '2026-12-22', days_left: 2 },
             { key: 'c', first_name: 'Old', owed: 17, due_date: '2026-12-22', days_left: 2 }
          ]
@@ -154,5 +166,19 @@ describe('leftInAll', () => {
       expect(board.due_soon[2].total_left).toBe(17);
       expect(leftInAll(board.due_soon[2])).toBeNull();
       expect(followUpMessage(board.due_soon[0], 'soon')).toContain('your payment of $40.00 is due on Dec 26');
+   });
+});
+
+describe('a number nobody confirmed', () => {
+   it('gets a message that says nothing about a loan or money', () => {
+      const unconfirmed: FollowUpRow = { ...row, whatsapp_verified: false };
+      for (const kind of ['overdue', 'soon', 'new'] as const) {
+         const text = followUpMessage(unconfirmed, kind);
+         expect(text).toBe('Hi Testa, this is the Moodeng team. Can we talk about your Moodeng account?');
+         expect(text).not.toMatch(/\$|loan|pay|due/i);
+      }
+      // The parser only trusts an explicit true from the server.
+      const board = parseFollowUpBoard({ allowed: true, overdue: [{ key: 'a', first_name: 'A', whatsapp: '639170000001' }] });
+      expect(board.overdue[0].whatsapp_verified).toBe(false);
    });
 });
