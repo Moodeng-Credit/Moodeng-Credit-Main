@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
+import { type SecondListen, secondListenView } from '@/app/admin/secondListen';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 /**
@@ -98,6 +99,8 @@ type PreScreening = {
       repay_chance?: number | null;
       repay_reasons?: string[];
    } | null;
+   /** What the second AI heard in their video (supabase/functions/_shared/secondListener.ts). */
+   second_listen: SecondListen | null;
    score: number | null;
    verdict: 'good' | 'ok' | 'weak' | null;
    grade_error: string | null;
@@ -115,7 +118,7 @@ type PreScreening = {
 };
 
 const SELECT =
-   'id, name, ref_code, status, video_watched, videos_watched, income_files, questions, answers, grade, score, verdict, grade_error, user_id, browser, files_removed_at, created_at, team_decision, team_decided_by, team_reason, followup_questions, followup_answers, user:users(username, email)';
+   'id, name, ref_code, status, video_watched, videos_watched, income_files, questions, answers, grade, second_listen, score, verdict, grade_error, user_id, browser, files_removed_at, created_at, team_decision, team_decided_by, team_reason, followup_questions, followup_answers, user:users(username, email)';
 
 const VERDICT: Record<string, { label: string; className: string }> = {
    good: { label: '🟢 Good', className: 'bg-emerald-600 text-white' },
@@ -347,6 +350,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                            const graded = row.grade?.answers?.find((a) => a.q === q.id);
                            const path = answer?.video ?? answer?.audio ?? answer?.photo ?? answer?.doc ?? null;
                            const isFile = Boolean(answer?.photo || answer?.doc);
+                           const second = secondListenView(row.second_listen, q.id, answer?.audio);
                            return (
                               <li className="rounded-xl bg-[#1b1030] p-3" key={q.id}>
                                  <p className="text-sm font-black text-[#cfc6dd]">
@@ -381,6 +385,12 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                                        <span className="text-[#a89bb8]">Not heard.</span>
                                     )}
                                  </p>
+                                 {second ? (
+                                    <div className={`mt-1 text-sm ${second.differs ? 'text-[#ffd479]' : 'text-[#a89bb8]'}`}>
+                                       <p>👂 {second.line}</p>
+                                       {second.differs && second.heard ? <p className="mt-1">Second AI heard: “{second.heard}”</p> : null}
+                                    </div>
+                                 ) : null}
                                  {answer?.text && answer.video ? (
                                     <p className="mt-1 text-sm text-[#ffd479]">
                                        🔇 Our AI could not hear their video, so they typed. Watch it before you decide.

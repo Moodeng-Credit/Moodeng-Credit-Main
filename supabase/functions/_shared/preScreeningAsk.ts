@@ -1764,6 +1764,8 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
    const caughtUp = await preScreenCatchUp(svc, { dry, now });
    // Videos our AI could not read, and people the backup AI graded: tried again in their own call (videoRetry.ts).
    if (!dry) (await import('./videoRetry.ts')).startVideoRetry();
+   // A second AI listens to the recorded answers, for the team to compare: its own call too (secondListener.ts).
+   if (!dry) (await import('./videoRetry.ts')).callSelf({ second_listen: 'run' });
    const out = {
       caught_up: caughtUp,
       nudged: [] as string[],

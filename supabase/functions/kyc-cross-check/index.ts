@@ -29,6 +29,7 @@ import { postBackOnBoard, postFundAnyway, postPapersWaiting, runProofGuard } fro
 import { pingProofRequest, readProofAnswers, recheckProof, tryProofQuestions, sendProofRequest, rereadProof } from '../_shared/proofRequests.ts';
 import { refreshChecks } from '../_shared/checkRefresh.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
+import { secondListenOne, secondListenRun } from '../_shared/secondListener.ts';
 import { regradeWithMain, videoRetry } from '../_shared/videoRetry.ts';
 import { readLatePapers } from '../_shared/latePapersRead.ts';
 import { backupGamblingPhotos, retryGamblingPhotos } from '../_shared/gamblingRetry.ts';
@@ -373,6 +374,8 @@ serve(async (req) => {
       prescreen_weekly?: boolean;
       prescreen_sweep?: boolean;
       video_retry?: boolean;
+      /** 'run', or one pre-screening id. */
+      second_listen?: string;
       prescreen_main_retry?: string;
       prescreen_late?: string;
       prescreen_gambling_retry?: string;
@@ -489,6 +492,15 @@ serve(async (req) => {
       if (!UUID_RE.test(body.prescreen_main_retry)) return jsonResponse({ error: 'bad id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await regradeWithMain(svc, body.prescreen_main_retry));
+   }
+   // A second AI listens to the recorded answers, for the team only (_shared/secondListener.ts; the sweep starts it).
+   // "run" = who was graded lately, or one id. {"dry": true} = show it, save nothing.
+   if (typeof body.second_listen === 'string') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const dry = body.dry === true;
+      if (body.second_listen === 'run') return jsonResponse(await secondListenRun(svc, { dry }));
+      if (!UUID_RE.test(body.second_listen)) return jsonResponse({ error: 'bad id' }, 400);
+      return jsonResponse(await secondListenOne(svc, body.second_listen, { dry }));
    }
    // Papers one person sent after applying: the gambling check and the score (_shared/latePapersRead.ts; the sweep
    // starts it). Nobody is turned down or approved. {"dry": true} = work it out and say it; nothing is saved or posted.
