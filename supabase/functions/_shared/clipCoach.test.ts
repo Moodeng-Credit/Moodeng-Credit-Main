@@ -78,7 +78,8 @@ Deno.test('coachClip: {heard: false} only for a page that says "hears"; anything
       assertEquals(await coachClip(svc, 'u1', token, 'intro', path, 'en', true), {
          ok: false,
          hint: 'A quieter spot would help.',
-         heard: false
+         heard: false,
+         why: 'none'
       });
       assert(sent.includes('exactly as said'));
       assertEquals(await coachClip(svc, 'u1', token, 'intro', path, 'en'), { ok: false, hint: 'A quieter spot would help.' });
@@ -89,6 +90,30 @@ Deno.test('coachClip: {heard: false} only for a page that says "hears"; anything
       // Our AI down: they go on.
       globalThis.fetch = (() => Promise.resolve(new Response('no', { status: 503 }))) as typeof fetch;
       assertEquals((await coachClip(svc, 'u1', token, 'intro', path, 'en', true)).heard, undefined);
+      // The speech AI listens to the sound file as well, and does not need Gemini: unclear words = record again.
+      const gate = (words: string, clear: boolean | null) => ({
+         audio: `${token}/intro-1.wav`,
+         seconds: 12,
+         deps: {
+            sound: () => Promise.resolve(new Uint8Array([1])),
+            hear: () => Promise.resolve(words),
+            reads: () => Promise.resolve(clear)
+         }
+      });
+      const hard = await coachClip(svc, 'u1', token, 'intro', path, 'en', true, gate('Mae hen wlad fy nhadau yn annwyl', false));
+      assertEquals([hard.heard, hard.why], [false, 'hard']);
+      const silent = await coachClip(svc, 'u1', token, 'intro', path, 'en', true, gate('', null));
+      assertEquals([silent.heard, silent.why], [false, 'none']);
+      assertEquals(
+         (await coachClip(svc, 'u1', token, 'intro', path, 'en', true, gate('My name is Ana and I work at KFC', true))).heard,
+         undefined
+      );
+      // Never for the work video, and never without "hears".
+      assertEquals(
+         (await coachClip(svc, 'u1', token, 'job_video', `${token}/job_video-1.mp4`, 'en', true, gate('', null))).heard,
+         undefined
+      );
+      assertEquals((await coachClip(svc, 'u1', token, 'intro', path, 'en', false, gate('', null))).heard, undefined);
    } finally {
       globalThis.fetch = real;
    }

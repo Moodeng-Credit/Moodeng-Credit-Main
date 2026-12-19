@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
-import { type SecondListen, secondListenView } from '@/app/admin/secondListen';
+import { type HearChecks, hearCheckView, type SecondListen, secondListenView } from '@/app/admin/secondListen';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 /**
@@ -101,6 +101,7 @@ type PreScreening = {
    } | null;
    /** What the second AI heard in their video (supabase/functions/_shared/secondListener.ts). */
    second_listen: SecondListen | null;
+   hear_checks?: HearChecks | null;
    score: number | null;
    verdict: 'good' | 'ok' | 'weak' | null;
    grade_error: string | null;
@@ -118,7 +119,7 @@ type PreScreening = {
 };
 
 const SELECT =
-   'id, name, ref_code, status, video_watched, videos_watched, income_files, questions, answers, grade, second_listen, score, verdict, grade_error, user_id, browser, files_removed_at, created_at, team_decision, team_decided_by, team_reason, followup_questions, followup_answers, user:users(username, email)';
+   'id, name, ref_code, status, video_watched, videos_watched, income_files, questions, answers, grade, second_listen, hear_checks, score, verdict, grade_error, user_id, browser, files_removed_at, created_at, team_decision, team_decided_by, team_reason, followup_questions, followup_answers, user:users(username, email)';
 
 const VERDICT: Record<string, { label: string; className: string }> = {
    good: { label: '🟢 Good', className: 'bg-emerald-600 text-white' },
@@ -176,7 +177,9 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
 
    const play = useCallback(async (path: string) => {
       try {
-         const { data, error: urlError } = await getSupabaseBrowserClient().storage.from('pre-screenings').createSignedUrl(await openPdfCopy('pre-screenings', path), 600);
+         const { data, error: urlError } = await getSupabaseBrowserClient()
+            .storage.from('pre-screenings')
+            .createSignedUrl(await openPdfCopy('pre-screenings', path), 600);
          if (urlError || !data?.signedUrl) throw urlError ?? new Error('No link');
          setClips((prev) => ({ ...prev, [path]: data.signedUrl }));
       } catch (err) {
@@ -351,6 +354,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                            const path = answer?.video ?? answer?.audio ?? answer?.photo ?? answer?.doc ?? null;
                            const isFile = Boolean(answer?.photo || answer?.doc);
                            const second = secondListenView(row.second_listen, q.id, answer?.audio);
+                           const sound = hearCheckView(row.hear_checks, q.id, answer?.audio);
                            return (
                               <li className="rounded-xl bg-[#1b1030] p-3" key={q.id}>
                                  <p className="text-sm font-black text-[#cfc6dd]">
@@ -389,6 +393,12 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                                     <div className={`mt-1 text-sm ${second.differs ? 'text-[#ffd479]' : 'text-[#a89bb8]'}`}>
                                        <p>👂 {second.line}</p>
                                        {second.differs && second.heard ? <p className="mt-1">Second AI heard: “{second.heard}”</p> : null}
+                                    </div>
+                                 ) : null}
+                                 {sound ? (
+                                    <div className="mt-1 text-sm text-[#ffd479]">
+                                       <p>🎙 {sound.line}</p>
+                                       {sound.words ? <p className="mt-1">The speech AI wrote: “{sound.words}”</p> : null}
                                     </div>
                                  ) : null}
                                  {answer?.text && answer.video ? (
@@ -506,15 +516,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
 }
 
 /** What we asked after the pre-screening and what they answered. Answers come as a chat, not one per question. */
-function Followups({
-   row,
-   clips,
-   onOpen
-}: {
-   row: PreScreening;
-   clips: Record<string, string>;
-   onOpen: (path: string) => Promise<void>;
-}) {
+function Followups({ row, clips, onOpen }: { row: PreScreening; clips: Record<string, string>; onOpen: (path: string) => Promise<void> }) {
    const asked = (row.followup_questions ?? []).map((q) => q.team || q.en || q.local).filter(Boolean);
    const answers = row.followup_answers ?? [];
    if (!asked.length && !answers.length) return null;

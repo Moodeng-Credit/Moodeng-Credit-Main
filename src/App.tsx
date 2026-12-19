@@ -34,9 +34,9 @@ import { VerifiedCelebrationNotifier } from '@/components/verification/VerifiedC
 
 import { useCardSwitchesLoader } from '@/hooks/useCardSwitches';
 import { useDefaultedBorrowerSupport } from '@/hooks/useDefaultedBorrowerSupport';
-import { useMustConnect } from '@/hooks/useMustConnect';
 import { useEvidenceSwitchesLoader } from '@/hooks/useEvidenceSwitches';
 import { usePendingInviteRedemption } from '@/hooks/useFriendReferrals';
+import { useMustConnect } from '@/hooks/useMustConnect';
 import { usePostLoginReturn } from '@/hooks/usePostLoginReturn';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useRecordDeviceTimezone } from '@/hooks/useRecordDeviceTimezone';
@@ -91,7 +91,16 @@ import PrivacyPolicyPage from '@/app/privacy-policy/page';
 import PrivacyPage from '@/app/privacy/page';
 import Profile from '@/app/profile/page';
 import ProofRequestPage from '@/app/proof/page';
-import { PROOF_PAGE_ASKED_AGAIN_SAMPLE, PROOF_PAGE_LINK_LOCKED_SAMPLE, PROOF_PAGE_LOCKED_SAMPLE, PROOF_PAGE_LOCKED_SENT_SAMPLE, PROOF_PAGE_PAPERS_READY_SAMPLE, PROOF_PAGE_PAPERS_SAMPLE, PROOF_PAGE_QUESTIONS_SAMPLE, PROOF_PAGE_SAMPLE } from '@/app/proof/sample';
+import {
+   PROOF_PAGE_ASKED_AGAIN_SAMPLE,
+   PROOF_PAGE_LINK_LOCKED_SAMPLE,
+   PROOF_PAGE_LOCKED_SAMPLE,
+   PROOF_PAGE_LOCKED_SENT_SAMPLE,
+   PROOF_PAGE_PAPERS_READY_SAMPLE,
+   PROOF_PAGE_PAPERS_SAMPLE,
+   PROOF_PAGE_QUESTIONS_SAMPLE,
+   PROOF_PAGE_SAMPLE
+} from '@/app/proof/sample';
 import ResetPassword from '@/app/reset-password/page';
 import RoleSelection from '@/app/role-selection/page';
 import type { PhotoPreview } from '@/app/screen/LivePhoto';
@@ -126,9 +135,9 @@ import { saveParkedAboutYou } from '@/lib/aboutYou';
 import { clarityEvent, clarityTag, identifyClarity, isClarityEnabled, signupMethodLabel } from '@/lib/analytics/clarity';
 import { describeBrowser, recordSignupContext, recordSignupSource } from '@/lib/attribution';
 import { decideBottomNav } from '@/lib/bottomNavMode';
-import { MUST_CONNECT_ROUTES } from '@/lib/mustConnectGate';
 import { saveParkedHouseholdPledge } from '@/lib/householdPledge';
 import { trackNewAccount } from '@/lib/metaPixel';
+import { MUST_CONNECT_ROUTES } from '@/lib/mustConnectGate';
 import { claimPreScreening, joinPrescreenPath, redeemParkedTeamCode } from '@/lib/preScreening';
 import { SPIN_PREVIEW_STATE } from '@/lib/spinWheel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -144,15 +153,15 @@ import CreditLineLenderPage from '@/views/creditline/CreditLineLenderPage';
 import RepaidCreditLinePage from '@/views/creditline/RepaidCreditLinePage';
 import DashboardV2 from '@/views/dashboard-v2/DashboardV2';
 import DashboardV2Milestones from '@/views/dashboard-v2/DashboardV2Milestones';
-import VideoAnswersPreview from '@/views/dashboard-v2/VideoAnswersPreview';
 import { DashboardV2InviteLanding } from '@/views/dashboard-v2/DashboardV2Rewards';
 import IncomeAskPreview from '@/views/dashboard-v2/IncomeAskPreview';
 import InfoNeededPreview from '@/views/dashboard-v2/InfoNeededPreview';
+import NextLoanPreview from '@/views/dashboard-v2/NextLoanPreview';
 import PapersStepPreview from '@/views/dashboard-v2/PapersStepPreview';
 import PayRoutePreview from '@/views/dashboard-v2/PayRoutePreview';
 import ReachPreview from '@/views/dashboard-v2/ReachPreview';
-import NextLoanPreview from '@/views/dashboard-v2/NextLoanPreview';
 import { PreviewParamsRoute } from '@/views/dashboard-v2/previewParams';
+import VideoAnswersPreview from '@/views/dashboard-v2/VideoAnswersPreview';
 import LoanRequestPreview from '@/views/dashboard/LoanRequestPreview';
 import RequestBoard from '@/views/dashboard/RequestBoard';
 import WhatsAppRemindersPreview from '@/views/dashboard/WhatsAppRemindersPreview';
@@ -731,13 +740,27 @@ export default function App() {
             {/* Public: the proof link the team sends a new applicant after their call (moodeng.app/proof/TOKEN). */}
             <Route path="/proof/:token" element={<ProofRequestPage />} />
             {showPreviewRoutes ? <Route path="/proof-preview" element={<ProofRequestPage preview={PROOF_PAGE_SAMPLE} />} /> : null}
-            {showPreviewRoutes ? <Route path="/proof-preview/asked-again" element={<ProofRequestPage preview={PROOF_PAGE_ASKED_AGAIN_SAMPLE} />} /> : null}
-            {showPreviewRoutes ? <Route path="/proof-preview/questions" element={<ProofRequestPage preview={PROOF_PAGE_QUESTIONS_SAMPLE} />} /> : null}
-            {showPreviewRoutes ? <Route path="/proof-preview/locked-sent" element={<ProofRequestPage preview={PROOF_PAGE_LOCKED_SENT_SAMPLE} />} /> : null}
-            {showPreviewRoutes ? <Route path="/proof-preview/link-locked" element={<ProofRequestPage preview={PROOF_PAGE_LINK_LOCKED_SAMPLE} />} /> : null}
-            {showPreviewRoutes ? <Route path="/proof-preview/locked" element={<ProofRequestPage preview={PROOF_PAGE_LOCKED_SAMPLE} />} /> : null}
-            {showPreviewRoutes ? <Route path="/proof-preview/papers" element={<ProofRequestPage preview={PROOF_PAGE_PAPERS_SAMPLE} />} /> : null}
-            {showPreviewRoutes ? <Route path="/proof-preview/papers-ready" element={<ProofRequestPage preview={PROOF_PAGE_PAPERS_READY_SAMPLE} />} /> : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/asked-again" element={<ProofRequestPage preview={PROOF_PAGE_ASKED_AGAIN_SAMPLE} />} />
+            ) : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/questions" element={<ProofRequestPage preview={PROOF_PAGE_QUESTIONS_SAMPLE} />} />
+            ) : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/locked-sent" element={<ProofRequestPage preview={PROOF_PAGE_LOCKED_SENT_SAMPLE} />} />
+            ) : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/link-locked" element={<ProofRequestPage preview={PROOF_PAGE_LINK_LOCKED_SAMPLE} />} />
+            ) : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/locked" element={<ProofRequestPage preview={PROOF_PAGE_LOCKED_SAMPLE} />} />
+            ) : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/papers" element={<ProofRequestPage preview={PROOF_PAGE_PAPERS_SAMPLE} />} />
+            ) : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/papers-ready" element={<ProofRequestPage preview={PROOF_PAGE_PAPERS_READY_SAMPLE} />} />
+            ) : null}
             {/* Public: the Sprint SMS test link the team sends testers (moodeng.app/sms-test?t=TOKEN). */}
             <Route path="/sms-test" element={<SmsTestPage />} />
             {/* Public: the optional pre-screening link affiliates send (moodeng.app/screen/CODE). */}
@@ -787,7 +810,9 @@ export default function App() {
                            // selfie=1 (with q=0): the selfie step after a typed intro.
                            selfie: new URLSearchParams(window.location.search).get('selfie') === '1',
                            // unheard=1|2 (with q=0): "I couldn't hear you", record again | type it.
-                           unheard: Number(new URLSearchParams(window.location.search).get('unheard') ?? 0)
+                           unheard: Number(new URLSearchParams(window.location.search).get('unheard') ?? 0),
+                           // sound=start|ok|none|hard (with q=0): the sound test before the first video.
+                           sound: new URLSearchParams(window.location.search).get('sound') ?? undefined
                         }}
                      />
                   }
