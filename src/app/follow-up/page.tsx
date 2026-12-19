@@ -155,7 +155,7 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    const [searchParams, setSearchParams] = useSearchParams();
    const tabParam = searchParams.get('tab');
    const tab: FollowUpKind = isKind(tabParam) ? tabParam : 'overdue';
-   const userId = useSelector((state: RootState) => state.auth.user?.id);
+   const userId = useSelector((state: RootState) => state.auth?.user?.id);
    const query = useQuery({
       // Per account, so the next person to sign in on this phone never sees a cached board.
       queryKey: ['follow-up-board', userId ?? 'none'],
