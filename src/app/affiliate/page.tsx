@@ -17,6 +17,7 @@ import {
    type AffiliateCheck,
    type AffiliateCheckTone,
    type AffiliateClaim,
+   type AffiliateClosedSummary,
    type AffiliateCode,
    type AffiliateDashboardData,
    type AffiliateDueSoonFriend,
@@ -1159,6 +1160,43 @@ function PaymentsSent({
    );
 }
 
+/* ---------- Closed partner: frozen totals, never a friend's name or loan ---------- */
+
+function ClosedSummary({ summary }: { summary: AffiliateClosedSummary }) {
+   const ended = new Date(summary.endedAt).toLocaleDateString('en-US', {
+      month: 'long',
+      day: 'numeric',
+      year: 'numeric',
+      timeZone: 'Asia/Bangkok'
+   });
+   const cells = [
+      { label: 'Paid to you', value: money(summary.sent) },
+      { label: summary.paidFriends === 1 ? 'Friend paid for' : 'Friends paid for', value: String(summary.paidFriends) }
+   ];
+   return (
+      <>
+         <section className="mt-8 rounded-[14px] bg-dv2-card p-5 text-center">
+            <p className="text-[20px] font-semibold text-[#594d65] dark:text-[#e6def2]">Your partner program has ended</p>
+            <p className="mt-2 text-[15px] leading-5 text-[#45556c] dark:text-[#b9adc9]">
+               It ended on {ended}. There are no new earnings after that.
+            </p>
+         </section>
+         <section className="mt-4 flex rounded-[14px] bg-dv2-card px-2 py-4" aria-label="Your totals">
+            {cells.map((c, i) => (
+               <div key={c.label} className={clsx('flex-1 px-2', i > 0 && 'border-l border-[#ece9f1] dark:border-[#2c2439]')}>
+                  <p className="text-[26px] font-bold leading-8 text-[#6b55f7] dark:text-[#b3a6ff]">{c.value}</p>
+                  <p className="text-[13px] font-medium leading-4 text-[#7b6b8c] dark:text-[#cfc4dd]">{c.label}</p>
+               </div>
+            ))}
+         </section>
+         {summary.payments.length > 0 ? <PaymentsSent payments={summary.payments} aheadLeft={0} payout={0} /> : null}
+         <p className="mt-4 px-1 text-center text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#a99cba]">
+            We can&apos;t share anything about other people&apos;s accounts. Your own loan and repayments work as usual.
+         </p>
+      </>
+   );
+}
+
 /* ---------- 11 · "You got paid" pop-up ---------- */
 
 function PaidPopup({ amount, count, onClose }: { amount: number; count: number; onClose: () => void }) {
@@ -1352,7 +1390,22 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
       ? {
            ...(searchParams.get('as') === 'belle' ? AFFILIATE_SAMPLE : AFFILIATE_PERSONAL_SAMPLE),
            ...(searchParams.get('locked') === '1' ? { unlocked: false } : {}),
-           ...(searchParams.get('paused') === '1' ? { paused: true } : {})
+           ...(searchParams.get('paused') === '1' ? { paused: true } : {}),
+           // ?closed=1: the frozen page of a partner whose program ended.
+           ...(searchParams.get('closed') === '1'
+              ? {
+                   closed: true,
+                   closedSummary: {
+                      endedAt: '2026-12-01T05:00:00Z',
+                      paidFriends: 4,
+                      sent: 20,
+                      payments: [
+                         { amount: 15, tx_hash: '0x' + 'b'.repeat(64), sent_at: '2026-11-30T05:00:00Z' },
+                         { amount: 5, tx_hash: '0x' + 'a'.repeat(64), sent_at: '2026-11-15T05:00:00Z' }
+                      ]
+                   }
+                }
+              : {})
         }
       : null;
    const { data, isLoading, error } = sampleData ? { data: sampleData, isLoading: false, error: null } : query;
@@ -1525,12 +1578,16 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
                      Affiliate dashboard
                   </h1>
                </header>
-               <div className="mt-8 rounded-[12px] bg-dv2-card p-5 text-center">
-                  <p className="text-[20px] font-semibold text-[#594d65] dark:text-[#e6def2]">This page is closed</p>
-                  <p className="mt-2 text-[15px] leading-5 text-[#45556c] dark:text-[#b9adc9]">
-                     Your own loan and repayments work as usual.
-                  </p>
-               </div>
+               {data.closedSummary ? (
+                  <ClosedSummary summary={data.closedSummary} />
+               ) : (
+                  <div className="mt-8 rounded-[12px] bg-dv2-card p-5 text-center">
+                     <p className="text-[20px] font-semibold text-[#594d65] dark:text-[#e6def2]">This page is closed</p>
+                     <p className="mt-2 text-[15px] leading-5 text-[#45556c] dark:text-[#b9adc9]">
+                        Your own loan and repayments work as usual.
+                     </p>
+                  </div>
+               )}
             </div>
          </div>
       );
