@@ -20,6 +20,7 @@ import LivePhoto, { type PhotoAnswer, type PhotoPreview } from '@/app/screen/Liv
 import MedicalBodyMap from '@/app/screen/MedicalBodyMap';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import RecordReadyCard from '@/app/screen/RecordReadyCard';
+import { SoundTest } from '@/app/screen/SoundTest';
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import { aboutYouDoneHere, aboutYouDoneOnAccount } from '@/lib/aboutYou';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
@@ -61,6 +62,7 @@ import {
    unheardText
 } from '@/lib/prescreenV2';
 import { usePrivacyConsent } from '@/lib/privacyConsent';
+import { loadSoundTest, type SoundResult } from '@/lib/soundTest';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { browserRecorder, RECORDER_TIMESLICE_MS } from '@/lib/videoRecorder';
 import { audioContextCtor, joinChunks, wavBlob, wavFromMediaFile } from '@/lib/wavAudio';
@@ -128,6 +130,8 @@ export type ScreenPreview = {
    selfie?: boolean;
    /** "I couldn't hear you" on the intro: 1 = record again, 2 = type it (stage=question&q=0&unheard=1). */
    unheard?: number;
+   /** The sound test before the first video (stage=question&q=0&sound=start|ok|none|hard). */
+   sound?: string;
 };
 
 type UploadedAnswer = PhotoAnswer & {
@@ -230,7 +234,13 @@ const SAMPLE_V2: ScreenQuestion[] = [
       optional: true
    },
    // Live in prescreen_config.v2_questions since 2026-12-03 (Emma): free time, then any money from it.
-   { id: 'freetime', kind: 'text', text: 'What do you do in your free time?', hint: 'Like basketball, church, TikTok, online games', min: 3 },
+   {
+      id: 'freetime',
+      kind: 'text',
+      text: 'What do you do in your free time?',
+      hint: 'Like basketball, church, TikTok, online games',
+      min: 3
+   },
    {
       id: 'freetime_money',
       kind: 'text',
@@ -690,6 +700,11 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    useEffect(() => {
       if (!preview) loadMicFilterTest();
    }, [preview]);
+   // The sound test before the first video (src/lib/soundTest.ts): due once per visit, only when the server says on.
+   const [soundDue, setSoundDue] = useState(Boolean(preview?.sound));
+   useEffect(() => {
+      if (!preview) void loadSoundTest().then((on) => on && setSoundDue(true));
+   }, [preview]);
    const { code } = useParams<{ code?: string }>();
    const ref = code ?? new URLSearchParams(window.location.search).get('ref') ?? '';
    // Data privacy consent (switch privacy_consent): once, before the first question. Off / unknown = today's page.
@@ -805,7 +820,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    );
    // Our AI made out no words in the intro: once = record again (with the other noise filter), twice =
    // type it. `answer` = the last recording, kept with what they type so the team can listen.
-   const [unheard, setUnheard] = useState<Record<string, { times: number; answer: UploadedAnswer }>>(
+   const [unheard, setUnheard] = useState<Record<string, { times: number; answer: UploadedAnswer; hard?: boolean }>>(
       preview?.unheard ? { intro: { times: preview.unheard, answer: { q: 'intro', video: null, audio: null, seconds: 0 } } } : {}
    );
    const [docTip, setDocTip] = useState<Record<string, { path: string; mime: string; hint: string }>>(
@@ -1526,12 +1541,27 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       // still no words = they type it. Our AI down or slow = they go on, as before.
       if (v2 && token && !clipTip[question.id]) {
          const before = unheard[question.id]?.times ?? 0;
-         const check = await clipHint(token, question.id, answer.video ?? answer.audio!, locale);
-         if (before) trackPrescreenStep('clip_unheard_again', { q: question.id, heard: !check.unheard, filter: clip.filter ?? null });
-         if (check.unheard) {
-            trackPrescreenStep('clip_unheard', { q: question.id, times: before + 1, filter: clip.filter ?? null });
+         const check = await clipHint(token, question.id, answer.video ?? answer.audio!, locale, {
+            audio: answer.audio,
+            seconds: answer.seconds
+         });
+         if (before)
+            trackPrescreenStep('clip_unheard_again', {
+               q: question.id,
+               heard: !check.unheard,
+               ...(check.hard ? { hard: true } : {}),
+               filter: clip.filter ?? null
+            });
+         // Unclear a second time: there is a voice in it, so the clip is kept (never typed over); the team sees the sound check.
+         if (check.unheard && !(check.hard && before)) {
+            trackPrescreenStep('clip_unheard', {
+               q: question.id,
+               times: before + 1,
+               ...(check.hard ? { hard: true } : {}),
+               filter: clip.filter ?? null
+            });
             swapMicFilter();
-            setUnheard((prev) => ({ ...prev, [question.id]: { times: before + 1, answer } }));
+            setUnheard((prev) => ({ ...prev, [question.id]: { times: before + 1, answer, ...(check.hard ? { hard: true } : {}) } }));
             setBusy(false);
             return;
          }
@@ -1991,6 +2021,14 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                      />
                   ) : !readyToRecord ? (
                      <RecordReadyCard onReady={markReadyToRecord} />
+                  ) : soundDue && question.id === 'intro' && (token || preview) && !unheardTimes && !clipTip[question.id] ? (
+                     // Before the first video: say one line, and a speech AI has to write it back.
+                     <SoundTest
+                        locale={locale}
+                        onDone={() => setSoundDue(false)}
+                        previewResult={preview?.sound && preview.sound !== 'start' ? (preview.sound as SoundResult) : undefined}
+                        token={token ?? ''}
+                     />
                   ) : (
                      <>
                         {/* 3) What to say, big and plain — the hint alone was easy to miss. */}
@@ -2016,7 +2054,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                            previewState={preview?.send || (preview?.coach && clipTip[question.id]) ? 'review' : undefined}
                            unheard={
                               unheardTimes && !clipTip[question.id]
-                                 ? { text: unheardText(unheardTimes, locale), typeOnly: unheardTimes > 1 }
+                                 ? { text: unheardText(unheardTimes, locale, unheard[question.id]?.hard), typeOnly: unheardTimes > 1 }
                                  : null
                            }
                            useLabel={clipTip[question.id] ? 'Use this one' : 'Next'}
