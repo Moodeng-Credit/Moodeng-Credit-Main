@@ -166,20 +166,20 @@ export type CantPayPreview = { state: ReminderAnswerState; sheet?: CantPaySheet 
 const PREVIEW_SHEETS = ['days', 'call', 'sent_days', 'sent_call', 'limit'] as const;
 
 /**
- * Dev preview (/repay-preview, /reminder-answers-preview): ?cantpay=card|days|call|sent_days|sent_call|asked_days|asked_call|limit.
+ * Dev preview (/repay-preview): ?cantpay=off|card|days|call|sent_days|sent_call|asked_days|asked_call|limit (off = the page as today).
  * A made-up number; nothing is sent. Pure.
  */
 export const cantPayPreviewFrom = (search: string, loanId: string): CantPayPreview => {
    const v = new URLSearchParams(search).get('cantpay') ?? 'card';
    const open =
-      v === 'asked_days'
+      v === 'asked_days' || v === 'sent_days'
          ? [{ loan_id: loanId, answer: 'more_days' as const, days: 5, reason: 'pay_late' as const, created_at: '2026-12-20T03:00:00Z' }]
-         : v === 'asked_call'
+         : v === 'asked_call' || v === 'sent_call'
            ? [{ loan_id: loanId, answer: 'call' as const, days: null, reason: null, created_at: '2026-12-20T03:00:00Z' }]
            : [];
    const sheet = (PREVIEW_SHEETS as readonly string[]).includes(v) ? (v as CantPaySheet) : null;
    return {
-      state: { on: true, phone: '+639170000000', open },
+      state: v === 'off' ? ANSWERS_OFF : { on: true, phone: '+639170000000', open },
       sheet,
       ...(v === 'days' ? { days: 5 as const, reason: 'pay_late' as const } : {})
    };
