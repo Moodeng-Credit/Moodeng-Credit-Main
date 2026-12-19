@@ -6,10 +6,10 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
    fetchFollowUpBoard,
    FOLLOW_UP_SAMPLE,
-   leftInAll,
    type FollowUpBoard,
    type FollowUpKind,
    type FollowUpRow,
+   leftInAll,
    rowFact,
    whatsAppLink
 } from '@/lib/followUpBoard';
