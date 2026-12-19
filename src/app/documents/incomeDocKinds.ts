@@ -86,7 +86,6 @@ export const EARN_TYPES: EarnType[] = [
             id: 'sss',
             emoji: '🏛️',
             title: 'SSS contributions',
-            job: 'says',
             hint: 'Screenshot from the My.SSS app',
             askRecent: 'A screenshot of your contributions list in the My.SSS app.',
             askMonths: 'A screenshot of your contributions list showing the last 3 months.',
