@@ -455,6 +455,8 @@ export interface MessengerFile {
    size: number | null;
    skipped: string | null;
    category: string | null;
+   /** What the second AI called it when both looked; null = one AI only. */
+   second_category?: string | null;
    sent_at: string;
    url: string | null;
 }

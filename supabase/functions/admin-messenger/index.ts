@@ -60,7 +60,7 @@ import {
    type SendPulseContact,
    sendWhatsAppTemplateTo
 } from '../_shared/sendpulse.ts';
-import { backfillAttachments, BUCKET as ARCHIVE_BUCKET } from '../_shared/messengerAttachmentArchive.ts';
+import { backfillAttachments, BUCKET as ARCHIVE_BUCKET, checkBackupSort } from '../_shared/messengerAttachmentArchive.ts';
 import { runWalletArrivals } from '../_shared/walletArrivalRun.ts';
 import { weekdayProblem } from '../_shared/weekdayCheck.ts';
 
@@ -90,6 +90,7 @@ import { weekdayProblem } from '../_shared/weekdayCheck.ts';
 //                                      still owe, when USDC lands in their Moodeng wallet (_shared/walletArrivalRun.ts;
 //                                      pg_cron 'wallet-arrival'). dry = who would get it, nothing sent/saved.
 //   { action: 'archive_backfill', days?, dry? } → save older Messenger photos/files (messenger_attachments).
+//   { action: 'sort_check', ids } → TEST: what DeepSeek would call these saved photos (up to 10), nothing saved.
 //   { action: 'messenger_files', userId } → one person's saved Messenger photos/files + 1-hour links.
 //   { action: 'didit_media', userId } → their Didit sessions: method, document, scores + fresh photo links
 //                                      (_shared/diditMedia.ts; rides here because of the edge function cap).
@@ -282,17 +283,21 @@ serve(async (req) => {
       const days = Math.min(Math.max(Number(body.days) || 30, 1), 60);
       return json(await backfillAttachments(svc, { days, dry: body.dry === true }));
    }
+   if (body.action === 'sort_check') {
+      const ids = (Array.isArray(body.ids) ? body.ids : []).filter((x: unknown): x is string => typeof x === 'string' && /^[0-9a-f-]{36}$/i.test(x)).slice(0, 10);
+      return json(await checkBackupSort(svc, ids));
+   }
    // messenger_files: one person's saved Messenger photos/files with 1-hour links (Admin → their page).
    if (body.action === 'messenger_files') {
       if (typeof body.userId !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.userId)) return json({ error: 'bad userId' }, 400);
       const { data, error } = await svc
          .from('messenger_attachments')
-         .select('id, kind, path, mime, size, skipped, category, sent_at')
+         .select('id, kind, path, mime, size, skipped, category, second_category, sent_at')
          .eq('user_id', body.userId)
          .order('sent_at', { ascending: false })
          .limit(200);
       if (error) return json({ error: error.message }, 500);
-      const rows = (data ?? []) as Array<{ id: string; kind: string; path: string | null; mime: string | null; size: number | null; skipped: string | null; category: string | null; sent_at: string }>;
+      const rows = (data ?? []) as Array<{ id: string; kind: string; path: string | null; mime: string | null; size: number | null; skipped: string | null; category: string | null; second_category: string | null; sent_at: string }>;
       const paths = rows.map((r) => r.path).filter((p): p is string => !!p);
       const { data: signed } = paths.length ? await svc.storage.from(ARCHIVE_BUCKET).createSignedUrls(paths, 3600) : { data: [] };
       const urlOf = new Map(((signed ?? []) as Array<{ path: string | null; signedUrl: string }>).map((x) => [x.path, x.signedUrl]));
