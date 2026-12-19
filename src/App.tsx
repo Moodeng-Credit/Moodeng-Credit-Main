@@ -34,9 +34,9 @@ import { VerifiedCelebrationNotifier } from '@/components/verification/VerifiedC
 
 import { useCardSwitchesLoader } from '@/hooks/useCardSwitches';
 import { useDefaultedBorrowerSupport } from '@/hooks/useDefaultedBorrowerSupport';
-import { useMustConnect } from '@/hooks/useMustConnect';
 import { useEvidenceSwitchesLoader } from '@/hooks/useEvidenceSwitches';
 import { usePendingInviteRedemption } from '@/hooks/useFriendReferrals';
+import { useMustConnect } from '@/hooks/useMustConnect';
 import { usePostLoginReturn } from '@/hooks/usePostLoginReturn';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useRecordDeviceTimezone } from '@/hooks/useRecordDeviceTimezone';
@@ -60,6 +60,7 @@ import CreatorApplyPage from '@/app/creator/page';
 import CreditLevelingGuidePage from '@/app/credit-leveling-guide/page';
 import DataDeletionPage from '@/app/data-deletion/page';
 import DocumentsPage, { DocumentsPreview } from '@/app/documents/page';
+import FollowUpPage from '@/app/follow-up/page';
 import ForgotPassword from '@/app/forgot-password/page';
 import Guide from '@/app/guide/page';
 import HelpPage from '@/app/help/page';
@@ -91,7 +92,16 @@ import PrivacyPolicyPage from '@/app/privacy-policy/page';
 import PrivacyPage from '@/app/privacy/page';
 import Profile from '@/app/profile/page';
 import ProofRequestPage from '@/app/proof/page';
-import { PROOF_PAGE_ASKED_AGAIN_SAMPLE, PROOF_PAGE_LINK_LOCKED_SAMPLE, PROOF_PAGE_LOCKED_SAMPLE, PROOF_PAGE_LOCKED_SENT_SAMPLE, PROOF_PAGE_PAPERS_READY_SAMPLE, PROOF_PAGE_PAPERS_SAMPLE, PROOF_PAGE_QUESTIONS_SAMPLE, PROOF_PAGE_SAMPLE } from '@/app/proof/sample';
+import {
+   PROOF_PAGE_ASKED_AGAIN_SAMPLE,
+   PROOF_PAGE_LINK_LOCKED_SAMPLE,
+   PROOF_PAGE_LOCKED_SAMPLE,
+   PROOF_PAGE_LOCKED_SENT_SAMPLE,
+   PROOF_PAGE_PAPERS_READY_SAMPLE,
+   PROOF_PAGE_PAPERS_SAMPLE,
+   PROOF_PAGE_QUESTIONS_SAMPLE,
+   PROOF_PAGE_SAMPLE
+} from '@/app/proof/sample';
 import ResetPassword from '@/app/reset-password/page';
 import RoleSelection from '@/app/role-selection/page';
 import type { PhotoPreview } from '@/app/screen/LivePhoto';
@@ -126,9 +136,9 @@ import { saveParkedAboutYou } from '@/lib/aboutYou';
 import { clarityEvent, clarityTag, identifyClarity, isClarityEnabled, signupMethodLabel } from '@/lib/analytics/clarity';
 import { describeBrowser, recordSignupContext, recordSignupSource } from '@/lib/attribution';
 import { decideBottomNav } from '@/lib/bottomNavMode';
-import { MUST_CONNECT_ROUTES } from '@/lib/mustConnectGate';
 import { saveParkedHouseholdPledge } from '@/lib/householdPledge';
 import { trackNewAccount } from '@/lib/metaPixel';
+import { MUST_CONNECT_ROUTES } from '@/lib/mustConnectGate';
 import { claimPreScreening, joinPrescreenPath, redeemParkedTeamCode } from '@/lib/preScreening';
 import { SPIN_PREVIEW_STATE } from '@/lib/spinWheel';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -144,14 +154,14 @@ import CreditLineLenderPage from '@/views/creditline/CreditLineLenderPage';
 import RepaidCreditLinePage from '@/views/creditline/RepaidCreditLinePage';
 import DashboardV2 from '@/views/dashboard-v2/DashboardV2';
 import DashboardV2Milestones from '@/views/dashboard-v2/DashboardV2Milestones';
-import VideoAnswersPreview from '@/views/dashboard-v2/VideoAnswersPreview';
 import { DashboardV2InviteLanding } from '@/views/dashboard-v2/DashboardV2Rewards';
 import IncomeAskPreview from '@/views/dashboard-v2/IncomeAskPreview';
 import InfoNeededPreview from '@/views/dashboard-v2/InfoNeededPreview';
+import NextLoanPreview from '@/views/dashboard-v2/NextLoanPreview';
 import PapersStepPreview from '@/views/dashboard-v2/PapersStepPreview';
 import PayRoutePreview from '@/views/dashboard-v2/PayRoutePreview';
-import NextLoanPreview from '@/views/dashboard-v2/NextLoanPreview';
 import { PreviewParamsRoute } from '@/views/dashboard-v2/previewParams';
+import VideoAnswersPreview from '@/views/dashboard-v2/VideoAnswersPreview';
 import LoanRequestPreview from '@/views/dashboard/LoanRequestPreview';
 import RequestBoard from '@/views/dashboard/RequestBoard';
 import WhatsAppRemindersPreview from '@/views/dashboard/WhatsAppRemindersPreview';
@@ -643,6 +653,16 @@ export default function App() {
                }
             />
             {import.meta.env.DEV ? <Route path="/affiliate-preview" element={<AffiliateDashboardPage sample />} /> : null}
+            {/* Team helper's follow-up page: overdue, due soon and new borrowers with contacts (app_private.followup_helpers). */}
+            <Route
+               path="/follow-up"
+               element={
+                  <ProtectedRoute>
+                     <FollowUpPage />
+                  </ProtectedRoute>
+               }
+            />
+            {import.meta.env.DEV ? <Route path="/follow-up-preview" element={<FollowUpPage sample />} /> : null}
             {import.meta.env.DEV ? <Route path="/today-preview" element={<TodayPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/documents-preview" element={<DocumentsPreview />} /> : null}
             <Route
@@ -729,13 +749,27 @@ export default function App() {
             {/* Public: the proof link the team sends a new applicant after their call (moodeng.app/proof/TOKEN). */}
             <Route path="/proof/:token" element={<ProofRequestPage />} />
             {showPreviewRoutes ? <Route path="/proof-preview" element={<ProofRequestPage preview={PROOF_PAGE_SAMPLE} />} /> : null}
-            {showPreviewRoutes ? <Route path="/proof-preview/asked-again" element={<ProofRequestPage preview={PROOF_PAGE_ASKED_AGAIN_SAMPLE} />} /> : null}
-            {showPreviewRoutes ? <Route path="/proof-preview/questions" element={<ProofRequestPage preview={PROOF_PAGE_QUESTIONS_SAMPLE} />} /> : null}
-            {showPreviewRoutes ? <Route path="/proof-preview/locked-sent" element={<ProofRequestPage preview={PROOF_PAGE_LOCKED_SENT_SAMPLE} />} /> : null}
-            {showPreviewRoutes ? <Route path="/proof-preview/link-locked" element={<ProofRequestPage preview={PROOF_PAGE_LINK_LOCKED_SAMPLE} />} /> : null}
-            {showPreviewRoutes ? <Route path="/proof-preview/locked" element={<ProofRequestPage preview={PROOF_PAGE_LOCKED_SAMPLE} />} /> : null}
-            {showPreviewRoutes ? <Route path="/proof-preview/papers" element={<ProofRequestPage preview={PROOF_PAGE_PAPERS_SAMPLE} />} /> : null}
-            {showPreviewRoutes ? <Route path="/proof-preview/papers-ready" element={<ProofRequestPage preview={PROOF_PAGE_PAPERS_READY_SAMPLE} />} /> : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/asked-again" element={<ProofRequestPage preview={PROOF_PAGE_ASKED_AGAIN_SAMPLE} />} />
+            ) : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/questions" element={<ProofRequestPage preview={PROOF_PAGE_QUESTIONS_SAMPLE} />} />
+            ) : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/locked-sent" element={<ProofRequestPage preview={PROOF_PAGE_LOCKED_SENT_SAMPLE} />} />
+            ) : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/link-locked" element={<ProofRequestPage preview={PROOF_PAGE_LINK_LOCKED_SAMPLE} />} />
+            ) : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/locked" element={<ProofRequestPage preview={PROOF_PAGE_LOCKED_SAMPLE} />} />
+            ) : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/papers" element={<ProofRequestPage preview={PROOF_PAGE_PAPERS_SAMPLE} />} />
+            ) : null}
+            {showPreviewRoutes ? (
+               <Route path="/proof-preview/papers-ready" element={<ProofRequestPage preview={PROOF_PAGE_PAPERS_READY_SAMPLE} />} />
+            ) : null}
             {/* Public: the Sprint SMS test link the team sends testers (moodeng.app/sms-test?t=TOKEN). */}
             <Route path="/sms-test" element={<SmsTestPage />} />
             {/* Public: the optional pre-screening link affiliates send (moodeng.app/screen/CODE). */}
