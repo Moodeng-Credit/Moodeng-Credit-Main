@@ -196,6 +196,7 @@ Deno.test('closing line: email and push only when on; off is unchanged', () => {
    const push = { type: 'due_today', title: 'Due today', body: 'Pay $60', url: 'https://moodeng.app/repay' } as Parameters<typeof withCantPayLine>[0];
    assertEquals(withCantPayLine(push, false), push);
    assertEquals(withCantPayLine(push, true).body, `Pay $60\n${CANT_PAY_LINE}`);
+   assertEquals(withCantPayLine(push, true, 'fil').body, 'Pay $60\nHindi makakabayad sa oras? Sabihin sa amin: moodeng.app/repay');
 });
 
 Deno.test('WhatsApp: kinds, and SendPulse WhatsApp events (never the text)', () => {

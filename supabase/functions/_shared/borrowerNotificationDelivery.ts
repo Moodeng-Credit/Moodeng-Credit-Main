@@ -11,7 +11,7 @@ import {
 import { CASH_OUT_BUTTON, type CashOutLang, cashOutQuestion } from './messengerCashOutHelp.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { buildRepayRewardLine } from './repayReward.ts';
-import { CANT_PAY_LINE, REMINDER_TAP_TITLES } from './reminderAnswerWords.ts';
+import { CANT_PAY_LINE, cantPayLine, REMINDER_TAP_TITLES } from './reminderAnswerWords.ts';
 import { logWhatsAppContact } from './whatsappContactLog.ts';
 import {
    buildDuePushPayload,
@@ -188,8 +188,8 @@ export const buildMessengerContent = (
 };
 
 /** The push copy with "Can't pay on time? Tell us: moodeng.app/repay" under it, when the switch is on for them. Pure. */
-export const withCantPayLine = (payload: PushPayload, on: boolean): PushPayload =>
-   on && payload ? { ...payload, body: `${payload.body}\n${CANT_PAY_LINE}` } : payload;
+export const withCantPayLine = (payload: PushPayload, on: boolean, locale: string = 'en'): PushPayload =>
+   on && payload ? { ...payload, body: `${payload.body}\n${cantPayLine(locale)}` } : payload;
 
 /** True when no earlier funded (non-test) loan exists for this borrower. */
 export const isFirstFundedLoan = async (supabase: any, loan: LoanNotificationLoan): Promise<boolean> => {
@@ -431,7 +431,7 @@ export const sendBorrowerLoanNotification = async (
          const result = await sendPushToUser(
             options.push.supabase,
             options.push.userId,
-            (locale) => withCantPayLine(buildPushPayloadForType(type, loan, aggregate, locale) as PushPayload, answerable),
+            (locale) => withCantPayLine(buildPushPayloadForType(type, loan, aggregate, locale) as PushPayload, answerable, locale),
             { urgency: type === 'overdue' || type === 'final_reminder' ? 'high' : 'normal' }
          );
          pushSent = result.sent > 0;

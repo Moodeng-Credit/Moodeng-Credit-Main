@@ -18,6 +18,10 @@ export const reminderAnswersOnFor = (mode: ReminderAnswersMode, isTest: boolean 
 
 /** The closing line on every notice whose text we write (email, push, an in-window Messenger message). */
 export const CANT_PAY_LINE = 'Can’t pay on time? Tell us: moodeng.app/repay';
+// FIL: NEEDS A NATIVE SPEAKER CHECK
+export const CANT_PAY_LINE_FIL = 'Hindi makakabayad sa oras? Sabihin sa amin: moodeng.app/repay';
+/** The closing line in the reader's language: push is the only reminder we send in Filipino (email and Messenger are English). */
+export const cantPayLine = (locale: string | null | undefined): string => (locale === 'fil' ? CANT_PAY_LINE_FIL : CANT_PAY_LINE);
 
 /** The three taps under the Messenger reminder (≤ 20 chars each: Messenger's limit). The tap comes back as its title. */
 export const REMINDER_TAPS: Record<ReminderAnswer, string> = {

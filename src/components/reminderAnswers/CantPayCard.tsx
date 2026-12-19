@@ -80,9 +80,9 @@ export default function CantPayCard({
       setError(false);
       const status: AnswerStatus = preview ? 'saved' : await answerReminder(loanId, answer, days ?? undefined, reason ?? undefined);
       setBusy(false);
-      // Only the kind goes to analytics: never the reason, the days or the number.
-      posthog.capture('reminder_answer', { answer });
       if (status === 'saved' || status === 'already') {
+         // Only the kind goes to analytics, and only once it is saved: never the reason, the days or the number.
+         posthog.capture('reminder_answer', { answer });
          const mine = { loan_id: loanId, answer, days: answer === 'more_days' ? days : null, reason: answer === 'more_days' ? reason : null, created_at: new Date().toISOString() };
          setState((s) => (s.open.some((o) => o.loan_id === loanId && o.answer === answer) ? s : { ...s, open: [...s.open, mine] }));
          setSheet(answer === 'more_days' ? 'sent_days' : 'sent_call');

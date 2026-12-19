@@ -188,5 +188,6 @@ describe('the card', () => {
       await click(byText('Call me'));
       await click(byText('Yes, call me'));
       expect(document.body.textContent).toContain('Couldn’t send. Try again.');
+      expect(fake.tracked).toEqual([]);
    });
 });
