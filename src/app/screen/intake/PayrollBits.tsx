@@ -30,7 +30,7 @@ const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
 const DAYS = Array.from({ length: 30 }, (_, i) => i + 1);
 
 /** The picker's value for a saved answer (a bank not on the list is "another one", typed). Pure. */
-export const placeOf = (r: Pick<PayRoute, 'where' | 'account'> | null | undefined): PayPlace => {
+const placeOf = (r: Pick<PayRoute, 'where' | 'account'> | null | undefined): PayPlace => {
    if (!r) return NO_PLACE;
    if (r.where !== 'bank') return { where: r.where, bank: null, bankText: '' };
    const known = PAY_BANKS.find((b) => b.toLowerCase() === (r.account ?? '').toLowerCase());

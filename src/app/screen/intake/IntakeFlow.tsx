@@ -245,7 +245,7 @@ export default function IntakeFlow({
    onFinish: finishTo,
    onExitBack,
    recorder,
-   interview = false,
+   interview: interviewOn = false,
    needProof = false,
    jobSaid
 }: {
@@ -351,7 +351,8 @@ export default function IntakeFlow({
       // eslint-disable-next-line react-hooks/exhaustive-deps -- once when the switch lands
    }, [evidenceOn, businessOn, appsOn]);
    // SIGN-UP PAYROLL PATH: their pay was found in their history as they said, next to a payslip: no interview.
-   const noInterview = !token || !interview || notYet !== null || payrollSkipsInterview(answers, reads);
+   const interview = interviewOn && !payrollSkipsInterview(answers, reads);
+   const noInterview = !token || !interview || notYet !== null;
    // HOOK statement step: at the proof card (it can stand in for the proof, and the interviewer reads its betting,
    // other lenders and income before its closing decision), else at the GCash card, else after the last card and
    // BEFORE the interview. Given once (statementGiven); switch off / not required → nothing of this happens.
