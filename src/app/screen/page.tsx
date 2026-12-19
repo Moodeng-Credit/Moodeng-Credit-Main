@@ -911,12 +911,12 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       if (at < 0) return null;
       const job = questions[at] as ScreenQuestion & { typed_job?: unknown; category?: unknown };
       const textOf = (id: string) => uploaded.find((u) => u.q === id)?.text?.trim() || null;
-      const typed = typeof job.typed_job === 'string' && job.typed_job.trim() ? job.typed_job : textOf(job.id);
+      const typedJob = typeof job.typed_job === 'string' && job.typed_job.trim() ? job.typed_job : textOf(job.id);
       const followups = questions.slice(at + 1).flatMap((q) => {
          const a = textOf(q.id);
          return a ? [{ q: q.text, a }] : [];
       });
-      return { typedJob: typed, category: typeof job.category === 'string' ? job.category : null, followups };
+      return { typedJob, category: typeof job.category === 'string' ? job.category : null, followups };
    }, [questions, uploaded]);
 
    const authUser = useSelector((state: RootState) => state.auth.user);
