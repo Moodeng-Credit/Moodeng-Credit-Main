@@ -23,6 +23,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { erc20Abi } from 'viem';
 import { useAccount, useConnect, useReadContract, useReadContracts, useSwitchChain, useWatchContractEvent } from 'wagmi';
 
+import CantPayCard from '@/components/reminderAnswers/CantPayCard';
 import { useBottomNavPrimaryAction } from '@/components/BottomNavActionContext';
 import RepayInAppBrowserGate from '@/components/RepayInAppBrowserGate';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
@@ -81,6 +82,7 @@ import { isRepaidBeforeSecondHalf, shouldAskRepaySource } from '@/lib/repaySourc
 import { formatIdr, remainingIdr } from '@/lib/loanMarket';
 import { borrowerPaidTotal, borrowerRemaining, borrowerTotal } from '@/lib/feeDiscount';
 import { currentDueDate, currentMilestone } from '@/lib/repaymentSchedule';
+import { cantPayPreviewFrom, daysToDueDay } from '@/lib/reminderAnswers';
 import { clearStep, readStep, writeStep } from '@/lib/stepMemory';
 import { openSupportChat } from '@/lib/support/liveChat';
 import { useUsdcRate } from '@/lib/useUsdcRate';
@@ -3698,6 +3700,16 @@ export default function Repay() {
                         </>
                      )}
                   </>
+               ) : null}
+
+               {/* "Can't pay on time?" (switch reminder_answers): under the Pay button, on the screen where they decide to pay
+                   (one tap pay, or "How much"). It hides itself unless the loan is due within 3 days or late. */}
+               {selectedLoan && !inIndonesia && (quickPay || wizardStep === 'amount') ? (
+                  <CantPayCard
+                     loanId={selectedLoan.id}
+                     daysToDue={daysToDueDay(currentDueDate(selectedLoan), new Date(), getLoanTimezone(selectedLoan))}
+                     preview={usePreviewLoans ? cantPayPreviewFrom(location.search, selectedLoan.id) : undefined}
+                  />
                ) : null}
 
                {inIndonesia ? (

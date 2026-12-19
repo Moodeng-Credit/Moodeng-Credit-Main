@@ -4,6 +4,7 @@ import clsx from 'clsx';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useFloatingParticles, useReplayClass } from '@/components/motion/TapDelight';
+import CantPayCard from '@/components/reminderAnswers/CantPayCard';
 
 import { formatCurrency } from '@/utils/decimalHelpers';
 
@@ -435,6 +436,7 @@ export function UpcomingDuesSection({
 }) {
    const hideAmount = useRaiseAmountHidden();
    const nextDueId = [...model.dues].filter((due) => !due.isOverdue).sort((a, b) => a.daysRemaining - b.daysRemaining)[0]?.id;
+   const cantPayDue = [...model.dues].sort((a, b) => a.daysRemaining - b.daysRemaining)[0] ?? null;
    return (
       <section className="mx-5 rounded-[20px] bg-dv2-card px-3.5 pb-4 pt-5 shadow-[var(--dv2-shadow)]" aria-labelledby="dv2-dues-title">
          <div className="flex items-center justify-between">
@@ -496,6 +498,9 @@ export function UpcomingDuesSection({
                </Fragment>
             ))
          )}
+         {/* "Can't pay on time?" (switch reminder_answers): once, for the loan due soonest, when it is due within 3 days or
+             late. Hidden otherwise, and with the switch off. */}
+         {cantPayDue ? <CantPayCard className="mt-3" daysToDue={cantPayDue.daysRemaining} loanId={cantPayDue.id} /> : null}
       </section>
    );
 }
