@@ -2,8 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
+import { micForRecording, swapMicFilter } from '@/lib/micFilterTest';
 import { afterSoundTry, checkSoundTest, SOUND_LINE, SOUND_TEST_SECONDS, soundCopy, type SoundResult } from '@/lib/soundTest';
-import { MIC_CONSTRAINTS } from '@/lib/videoRecorder';
 import { wavFromMediaFile } from '@/lib/wavAudio';
 import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
@@ -45,8 +45,10 @@ export function SoundTest({
    const start = async () => {
       if (previewResult) return;
       if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) return cant('no_recorder');
+      // The same microphone settings the video recorder will use (src/lib/micFilterTest.ts).
+      const mic = micForRecording();
       try {
-         stream.current = await navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS });
+         stream.current = await navigator.mediaDevices.getUserMedia({ audio: mic.audio });
       } catch {
          return cant('mic_blocked');
       }
@@ -68,7 +70,9 @@ export function SoundTest({
          const result: SoundResult = sound ? await checkSoundTest(token, sound.wav, n) : 'skip';
          if (!alive.current) return;
          const next = afterSoundTry(result, n);
-         trackPrescreenStep('sound_test', { result, tries: n, next });
+         trackPrescreenStep('sound_test', { result, tries: n, next, filter: mic.filter });
+         // Not heard with this noise filter: the next try, and the video after it, use the other one.
+         if (result === 'none' || result === 'hard') swapMicFilter();
          setTries(n);
          setLast(result);
          if (next === 'pass') {
