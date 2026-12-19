@@ -1,0 +1,127 @@
+// The sound test before the first video (src/lib/soundTest.ts): say one line, a speech AI writes it back.
+import { useEffect, useRef, useState } from 'react';
+
+import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
+import { afterSoundTry, checkSoundTest, SOUND_LINE, SOUND_TEST_SECONDS, soundCopy, type SoundResult } from '@/lib/soundTest';
+import { MIC_CONSTRAINTS } from '@/lib/videoRecorder';
+import { wavFromMediaFile } from '@/lib/wavAudio';
+import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
+
+type Phase = 'idle' | 'listening' | 'checking' | 'passed';
+
+/** `onDone` = go on to the video (passed, the tries are used up, or this phone / our side can't run the test). */
+export function SoundTest({
+   token,
+   locale,
+   onDone,
+   previewResult
+}: {
+   token: string;
+   locale: string;
+   onDone: () => void;
+   previewResult?: SoundResult;
+}) {
+   const [phase, setPhase] = useState<Phase>(previewResult === 'ok' ? 'passed' : 'idle');
+   const [tries, setTries] = useState(previewResult && previewResult !== 'ok' ? 1 : 0);
+   const [last, setLast] = useState<SoundResult | null>(previewResult && previewResult !== 'ok' ? previewResult : null);
+   const [left, setLeft] = useState(SOUND_TEST_SECONDS);
+   const alive = useRef(true);
+   const stream = useRef<MediaStream | null>(null);
+   useEffect(
+      () => () => {
+         alive.current = false;
+         stream.current?.getTracks().forEach((t) => t.stop());
+      },
+      []
+   );
+   const L = (key: Parameters<typeof soundCopy>[0]) => soundCopy(key, locale);
+
+   // This phone can't run it (no microphone access here, no recorder): the video recorder has its own ways round that.
+   const cant = (reason: string) => {
+      trackPrescreenStep('sound_test', { result: 'cant', reason });
+      onDone();
+   };
+
+   const start = async () => {
+      if (previewResult) return;
+      if (typeof MediaRecorder === 'undefined' || !navigator.mediaDevices?.getUserMedia) return cant('no_recorder');
+      try {
+         stream.current = await navigator.mediaDevices.getUserMedia({ audio: MIC_CONSTRAINTS });
+      } catch {
+         return cant('mic_blocked');
+      }
+      const chunks: Blob[] = [];
+      let rec: MediaRecorder;
+      try {
+         rec = new MediaRecorder(stream.current);
+      } catch {
+         stream.current.getTracks().forEach((t) => t.stop());
+         return cant('recorder_failed');
+      }
+      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      rec.onstop = async () => {
+         stream.current?.getTracks().forEach((t) => t.stop());
+         if (!alive.current) return;
+         setPhase('checking');
+         const sound = await wavFromMediaFile(new Blob(chunks, { type: rec.mimeType || 'audio/webm' }));
+         const n = tries + 1;
+         const result: SoundResult = sound ? await checkSoundTest(token, sound.wav, n) : 'skip';
+         if (!alive.current) return;
+         const next = afterSoundTry(result, n);
+         trackPrescreenStep('sound_test', { result, tries: n, next });
+         setTries(n);
+         setLast(result);
+         if (next === 'pass') {
+            setPhase('passed');
+            window.setTimeout(() => alive.current && onDone(), 900);
+         } else if (next === 'go_on' && result === 'skip') onDone();
+         else setPhase('idle');
+      };
+      setLeft(SOUND_TEST_SECONDS);
+      setPhase('listening');
+      rec.start();
+      const tick = window.setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
+      window.setTimeout(() => {
+         window.clearInterval(tick);
+         if (rec.state !== 'inactive') rec.stop();
+      }, SOUND_TEST_SECONDS * 1000);
+   };
+
+   const failed = last === 'none' || last === 'hard' ? last : null;
+   const usedUp = failed && afterSoundTry(failed, tries) === 'go_on';
+   return (
+      <div className="flex flex-col gap-3">
+         <div className="rounded-[14px] bg-[#f4f1fb] px-4 py-3 text-[15px] leading-[21px] text-[#3b2f4a] dark:bg-[#221a31] dark:text-[#f5f0ff]">
+            <b className="block text-[16px]">🎙 {L('title')}</b>
+            <span className="mt-1 block">{L('ask')}</span>
+            <span className="mt-2 block text-[18px] font-black leading-[24px]">“{SOUND_LINE}”</span>
+         </div>
+         {phase === 'passed' ? (
+            <div
+               className="rounded-[14px] bg-[#e7f7ec] px-4 py-3 text-[16px] font-bold leading-[22px] text-[#14532d] dark:bg-[#12281a] dark:text-[#b7f0c8]"
+               role="status"
+            >
+               ✅ {L('ok')}
+            </div>
+         ) : failed && phase === 'idle' ? (
+            <div
+               className="rounded-[14px] bg-[#fff6e0] px-4 py-3 text-[16px] font-bold leading-[22px] text-[#5a4300] dark:bg-[#2e2512] dark:text-[#f3dfa8]"
+               role="status"
+            >
+               🔇 {L(failed)}
+            </div>
+         ) : null}
+         {phase === 'idle' && !usedUp ? (
+            <PrimaryButton onClick={() => void start()}>{failed ? L('again') : L('start')}</PrimaryButton>
+         ) : null}
+         {phase === 'idle' && usedUp ? <PrimaryButton onClick={onDone}>{L('goOn')}</PrimaryButton> : null}
+         {phase === 'listening' ? (
+            <PrimaryButton disabled>
+               {L('listening')} · {left}
+            </PrimaryButton>
+         ) : null}
+         {phase === 'checking' ? <PrimaryButton disabled>{L('checking')}</PrimaryButton> : null}
+         {phase === 'idle' && failed && !usedUp && tries >= 2 ? <GhostButton onClick={onDone}>{L('goOn')}</GhostButton> : null}
+      </div>
+   );
+}

@@ -2,16 +2,24 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { alertDeepSeekFailure } from '../_shared/deepseekAlert.ts';
+// HOOK: surprise video questions
+import { EVIDENCE_CARD_KINDS, evidenceCardDeps, readEvidenceCard } from '../_shared/evidenceCardRead.ts';
+// HOOK: income interview
+import { hearGateOn, realGateDeps } from '../_shared/hearGate.ts';
+// HOOK: dashboard cards
+import { INCOME_DOC_PASSWORD_KINDS, incomeDocPasswordDeps, tryIncomeDocPassword } from '../_shared/incomeDocPassword.ts';
+import { handleInterviewKind, hearCheckOn, INTERVIEW_KINDS } from '../_shared/intakeInterviewWire.ts';
 import { intakeEndView } from '../_shared/intakePlacement.ts';
 import { readIntakeUpload } from '../_shared/intakeRead.ts';
-import { handleInterviewKind, hearCheckOn, INTERVIEW_KINDS } from '../_shared/intakeInterviewWire.ts'; // HOOK: income interview
-import { readStatementFiles, STATEMENT_KINDS, statementDeps } from '../_shared/statementRead.ts'; // HOOK: statement step
-import { handleVideoQuestions, VIDEO_QUESTION_KINDS, videoDeps } from '../_shared/videoAnswers.ts'; // HOOK: surprise video questions
-import { EVIDENCE_CARD_KINDS, evidenceCardDeps, readEvidenceCard } from '../_shared/evidenceCardRead.ts'; // HOOK: dashboard cards
-import { INCOME_DOC_PASSWORD_KINDS, incomeDocPasswordDeps, tryIncomeDocPassword } from '../_shared/incomeDocPassword.ts'; // HOOK: locked PDF password
-import { PROOF_PDF_PASSWORD_KINDS, proofPasswordDeps, tryProofPdfPassword } from '../_shared/proofPdfPassword.ts'; // HOOK: locked PDF on a proof link
-import { PAY_ROUTE_KINDS, payRouteReply } from '../_shared/payRoute.ts'; // HOOK: "How do you get paid?" card
-import { coachAnswer, coachClip, coachDoc, planJob, planMoney, sendHelp } from '../_shared/prescreenV2.ts';
+// HOOK: locked PDF on a proof link
+import { PAY_ROUTE_KINDS, payRouteReply } from '../_shared/payRoute.ts';
+// HOOK: "How do you get paid?" card
+import { coachAnswer, coachClip, coachDoc, planJob, planMoney, sendHelp, soundTest } from '../_shared/prescreenV2.ts';
+// HOOK: locked PDF password
+import { PROOF_PDF_PASSWORD_KINDS, proofPasswordDeps, tryProofPdfPassword } from '../_shared/proofPdfPassword.ts';
+import { readStatementFiles, STATEMENT_KINDS, statementDeps } from '../_shared/statementRead.ts';
+// HOOK: statement step
+import { handleVideoQuestions, VIDEO_QUESTION_KINDS, videoDeps } from '../_shared/videoAnswers.ts';
 import { LOAN_REASON_GUIDE } from './loanReasonGuide.ts';
 
 const corsHeaders = {
@@ -320,6 +328,7 @@ const PRESCREEN_KINDS = new Set([
    'prescreen_coach',
    'prescreen_doc',
    'prescreen_clip',
+   'prescreen_sound_test',
    'prescreen_send_help',
    'prescreen_intake_read',
    'prescreen_intake_end'
@@ -360,7 +369,16 @@ const handlePrescreen = async (req: Request, body: Record<string, unknown>) => {
       const result = await sendHelp(svc, userId, token, body.problem, body.q, locale);
       return jsonResponse(result, result.ok ? 200 : 400);
    }
+   if (body.kind === 'prescreen_sound_test') {
+      const on = (await hearCheckOn(svc).catch(() => false)) && (await hearGateOn(svc).catch(() => false));
+      return jsonResponse(
+         await soundTest(svc, userId, token, typeof body.path === 'string' ? body.path : '', on ? realGateDeps(svc) : null)
+      );
+   }
    if (body.kind === 'prescreen_clip') {
+      const hears = body.hears === true && (await hearCheckOn(svc).catch(() => false));
+      // The speech AI listens to the sound file too (hearGate.ts), when that switch is on.
+      const gate = hears && (await hearGateOn(svc).catch(() => false)) ? realGateDeps(svc) : null;
       return jsonResponse(
          await coachClip(
             svc,
@@ -369,7 +387,12 @@ const handlePrescreen = async (req: Request, body: Record<string, unknown>) => {
             typeof body.q === 'string' ? body.q : '',
             typeof body.path === 'string' ? body.path : '',
             locale,
-            body.hears === true && (await hearCheckOn(svc).catch(() => false))
+            hears,
+            {
+               audio: typeof body.audio === 'string' ? body.audio : null,
+               seconds: typeof body.seconds === 'number' && body.seconds >= 0 && body.seconds < 1000 ? body.seconds : null,
+               deps: gate
+            }
          )
       );
    }
@@ -445,7 +468,9 @@ const handleIncomeDocPassword = async (req: Request, body: Record<string, unknow
    const url = Deno.env.get('SUPABASE_URL');
    const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
    if (!url || !key) return jsonResponse({ ok: false, error: 'failed' }, 500);
-   return jsonResponse(await tryIncomeDocPassword(incomeDocPasswordDeps(createClient(url, key), Deno.env.get('DEEPSEEK_API_KEY')), userId, body));
+   return jsonResponse(
+      await tryIncomeDocPassword(incomeDocPasswordDeps(createClient(url, key), Deno.env.get('DEEPSEEK_API_KEY')), userId, body)
+   );
 };
 
 // HOOK "How do you get paid?" (_shared/payRoute.ts): after the card is saved, does the caller still owe us that
@@ -496,7 +521,8 @@ serve(async (req) => {
          // HOOK dashboard cards: read the bill / GScore photo an approved borrower just sent.
          if (peek && typeof peek.kind === 'string' && EVIDENCE_CARD_KINDS.has(peek.kind)) return await handleEvidenceCard(req, peek);
          // HOOK locked PDF password: try what they typed on /documents on their own locked PDF.
-         if (peek && typeof peek.kind === 'string' && INCOME_DOC_PASSWORD_KINDS.has(peek.kind)) return await handleIncomeDocPassword(req, peek);
+         if (peek && typeof peek.kind === 'string' && INCOME_DOC_PASSWORD_KINDS.has(peek.kind))
+            return await handleIncomeDocPassword(req, peek);
          // HOOK "How do you get paid?": the card was just saved, look in the histories we already hold.
          if (peek && typeof peek.kind === 'string' && PAY_ROUTE_KINDS.has(peek.kind)) return await handlePayRoute(req);
          // HOOK locked PDF on a proof link: the same, with the link's token.
