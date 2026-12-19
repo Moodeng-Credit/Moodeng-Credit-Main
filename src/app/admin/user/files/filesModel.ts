@@ -117,6 +117,9 @@ const MESSENGER: Record<string, string> = {
    person_photo: 'not_a_paper'
 };
 const MONEY_PAPERS = ['income_paper', 'payslip', 'job_paper', 'money_history', 'remittance'];
+/** Two AIs sorted a chat picture: worth a look only when they name different kinds (a payslip and an ID), not near ones. */
+const chatKind = (label: string): string =>
+   label === 'money_history' ? 'history' : label === 'income_paper' ? 'pay' : (FAMILY[label] ?? 'other');
 const APP_LABEL: Record<string, string> = { gcash: 'gcash_history', maya: 'maya_history' };
 
 /** Which kinds may follow from what they sent it as; null = anything goes (they were asked for "proof of income"). */
@@ -224,6 +227,8 @@ type Draft = Omit<
    readAs: string | null;
    by: string | null;
    state: 'read' | 'reading' | 'failed' | 'not_read';
+   /** What the second AI called a chat picture, when both looked. */
+   second?: string | null;
    how?: string;
    again?: string[];
    slot?: string | null;
@@ -232,7 +237,7 @@ type Draft = Omit<
 };
 
 function finish(d: Draft, checks: Map<string, LabelCheck>): SentItem {
-   const { readAs, by, state, ...rest } = d;
+   const { readAs, by, state, second, ...rest } = d;
    const sentFamily = d.sentAs ? (FAMILY[d.sentAs] ?? null) : null;
    // The reader's "other" for a bill, an ID or a GScore: it has no word for those, so the label is what they sent it as.
    const named = (!readAs || readAs === 'other') && d.sentAs && sentFamily && NO_WORD.includes(sentFamily) ? d.sentAs : null;
@@ -240,7 +245,10 @@ function finish(d: Draft, checks: Map<string, LabelCheck>): SentItem {
    let why: CheckWhy | null = null;
    let whyText: string | null = null;
    if (state === 'reading') whyText = 'The AI is still reading this';
-   else if (readAs && readAs !== 'other' && d.sentAs && !fits(d.sentAs, readAs)) {
+   else if (second && d.label && chatKind(second) !== chatKind(d.label)) {
+      why = 'differs';
+      whyText = `The two AIs disagree: ${inner(labelName(d.label))} or ${inner(labelName(second))}`;
+   } else if (readAs && readAs !== 'other' && d.sentAs && !fits(d.sentAs, readAs)) {
       why = 'differs';
       whyText = `Sent as ${inner(labelName(d.sentAs))}, read as ${inner(labelName(readAs))}`;
    } else if (d.label && readAs && readAs !== d.label && !named) {
@@ -561,6 +569,8 @@ export function filesTheySent(input: FilesInput): FilesView {
       }
       const video = f.kind === 'video';
       const label = video ? 'video' : ((f.category && MESSENGER[f.category]) ?? null) || null;
+      const second = (!video && f.second_category && MESSENGER[f.second_category]) || null;
+      const agree = second !== null && label !== null && chatKind(second) === chatKind(label);
       // The chat only sorts pictures into kinds. That is a label, but a paper that says what they earn still needs a read.
       const sorted = label !== null && !MONEY_PAPERS.includes(label);
       drafts.push({
@@ -574,7 +584,16 @@ export function filesTheySent(input: FilesInput): FilesView {
          readAs: null,
          by: null,
          state: sorted ? 'read' : 'not_read',
-         how: video ? 'Not read by an AI' : label ? 'Sorted by the AI from the picture' : 'Not sorted yet',
+         second,
+         how: video
+            ? 'Not read by an AI'
+            : agree
+              ? 'Two AIs looked at the picture and agree'
+              : second
+                ? 'Two AIs looked at the picture'
+                : label
+                  ? 'Sorted by the AI from the picture'
+                  : 'Not sorted yet',
          facts: f.url ? [] : [`The ${video ? 'video' : 'file'} itself is not saved here`],
          docId: null
       });

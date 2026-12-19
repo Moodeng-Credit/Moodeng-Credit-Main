@@ -165,6 +165,15 @@ describe('chat pictures', () => {
       expect(one({ messenger: [chat('m')] })).toMatchObject({ label: null, why: 'unknown', whyText: 'No AI looked at this yet' });
       expect(one({ messenger: [chat('m', { kind: 'video', url: null })] })).toMatchObject({ name: 'Video', why: null });
    });
+
+   it('two AIs sorted a chat picture: checked only when they name different kinds', () => {
+      const two = (category: string, second_category: string | null) => one({ messenger: [chat('m', { category, second_category })] });
+      expect(two('payslip', 'id')).toMatchObject({ name: 'Payslip', why: 'differs', whyText: 'The two AIs disagree: payslip or ID, visa or contract' });
+      expect(two('wallet_screen', 'money_history')).toMatchObject({ why: 'differs' });
+      expect(two('screenshot', 'wallet_screen')).toMatchObject({ why: null });
+      expect(two('id', 'id')).toMatchObject({ why: null, how: 'Two AIs looked at the picture and agree' });
+      expect(two('id', null)).toMatchObject({ why: null, how: 'Sorted by the AI from the picture' });
+   });
 });
 
 describe('what a chat picture is filed under', () => {

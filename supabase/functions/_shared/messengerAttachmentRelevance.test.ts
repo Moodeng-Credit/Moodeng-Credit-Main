@@ -26,8 +26,8 @@ Deno.test('documents, IDs, receipts and screenshots are kept; selfies, memes and
 
 Deno.test('files skip the AI look; no key means keep', async () => {
    const svc = { rpc: () => Promise.resolve({ data: null }) };
-   assertEquals(await photoRelevance(svc, { mime: 'application/pdf', bytes: new Uint8Array([1]) }), { keep: true, category: 'file' });
-   assertEquals(await photoRelevance(svc, { mime: 'image/jpeg', bytes: new Uint8Array([0xff, 0xd8]) }), { keep: true, category: 'unchecked' });
+   assertEquals(await photoRelevance(svc, { mime: 'application/pdf', bytes: new Uint8Array([1]) }), { keep: true, category: 'file', second: null });
+   assertEquals(await photoRelevance(svc, { mime: 'image/jpeg', bytes: new Uint8Array([0xff, 0xd8]) }), { keep: true, category: 'unchecked', second: null });
 });
 
 Deno.test('categoryFromText reads whole and cut-off replies', () => {
@@ -37,7 +37,7 @@ Deno.test('categoryFromText reads whole and cut-off replies', () => {
    assertEquals(categoryFromText(''), null);
 });
 
-// ── Google can't look: DeepSeek gives the label ──────────────────────────────────────────────────────────────
+// ── Two AIs look ──────────────────────────────────────────────────────────────
 const JPEG = { mime: 'image/jpeg', bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0]) };
 type Look = { google: number | 'down'; word?: string; deepseek?: string | number; off?: boolean; key?: boolean; photo?: typeof JPEG };
 
@@ -68,29 +68,39 @@ const look = async (o: Look) => {
    }
 };
 
-Deno.test('Google answers: DeepSeek never sees the photo', async () => {
-   assertEquals(await look({ google: 200, word: 'payslip', deepseek: 'id' }), { keep: true, category: 'payslip', asked: ['google'] });
-   assertEquals(await look({ google: 200, word: 'meme_or_sticker' }), { keep: false, category: 'meme_or_sticker', asked: ['google'] });
-   assertEquals(await look({ google: 400, deepseek: 'id' }), { keep: true, category: 'unsorted', asked: ['google'] });
+const said = async (o: Look) => {
+   const { keep, category, second } = await look(o);
+   return [keep, category, second];
+};
+
+Deno.test('both answer: both labels are kept, so the team sees when they differ', async () => {
+   assertEquals(await said({ google: 200, word: 'payslip', deepseek: 'payslip' }), [true, 'payslip', 'payslip']);
+   assertEquals(await said({ google: 200, word: 'payslip', deepseek: 'id' }), [true, 'payslip', 'id']);
 });
 
-Deno.test('Google out of credit or not answering: DeepSeek names it', async () => {
-   for (const google of [402, 429, 503, 'down'] as const) {
-      assertEquals(await look({ google, deepseek: 'money_history' }), { keep: true, category: 'money_history', asked: ['google', 'deepseek'] });
+Deno.test('a photo is left out only when neither AI wants it', async () => {
+   assertEquals(await said({ google: 200, word: 'meme_or_sticker', deepseek: 'other_photo' }), [false, 'meme_or_sticker', 'other_photo']);
+   assertEquals(await said({ google: 200, word: 'other_photo', deepseek: 'payslip' }), [true, 'other_photo', 'payslip']);
+   // DeepSeek down: Google decides, as before.
+   assertEquals(await said({ google: 200, word: 'meme_or_sticker', deepseek: 402 }), [false, 'meme_or_sticker', null]);
+});
+
+Deno.test('Google down, or no word of ours: DeepSeek names it, alone, and the photo is always kept', async () => {
+   for (const google of [400, 402, 429, 503, 'down'] as const) {
+      assertEquals(await said({ google, deepseek: 'money_history' }), [true, 'money_history', null]);
    }
+   assertEquals(await said({ google: 200, word: 'a cat', deepseek: 'bill' }), [true, 'bill', null]);
+   assertEquals(await said({ google: 402, deepseek: 'person_photo' }), [true, 'person_photo', null]);
 });
 
-Deno.test('a photo DeepSeek calls a selfie or a meme is still kept', async () => {
-   assertEquals(await look({ google: 402, deepseek: 'person_photo' }), { keep: true, category: 'person_photo', asked: ['google', 'deepseek'] });
+Deno.test('neither can say: it waits', async () => {
+   assertEquals(await said({ google: 402, deepseek: 402 }), [true, 'unchecked', null]);
+   assertEquals(await said({ google: 402, deepseek: 'a cat' }), [true, 'unchecked', null]);
+   assertEquals(await said({ google: 400, deepseek: 503 }), [true, 'unsorted', null]);
 });
 
-Deno.test('neither can say, no key, or switched off: it waits', async () => {
-   for (const o of [{ deepseek: 402 }, { deepseek: 'a cat' }] as Array<Partial<Look>>) {
-      const r = await look({ google: 402, ...o });
-      assertEquals([r.keep, r.category], [true, 'unchecked']);
+Deno.test('switched off, no key, or an iPhone HEIC: DeepSeek never sees the photo', async () => {
+   for (const o of [{ off: true }, { key: false }, { photo: { ...JPEG, mime: 'image/heic' } }]) {
+      assertEquals(await look({ google: 200, word: 'id', deepseek: 'bill', ...o }), { keep: true, category: 'id', second: null, asked: ['google'] });
    }
-   assertEquals(await look({ google: 402, deepseek: 'id', off: true }), { keep: true, category: 'unchecked', asked: ['google'] });
-   assertEquals(await look({ google: 402, deepseek: 'id', key: false }), { keep: true, category: 'unchecked', asked: ['google'] });
-   // DeepSeek does not take an iPhone's HEIC.
-   assertEquals(await look({ google: 402, deepseek: 'id', photo: { ...JPEG, mime: 'image/heic' } }), { keep: true, category: 'unchecked', asked: ['google'] });
 });

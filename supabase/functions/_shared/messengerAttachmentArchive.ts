@@ -11,7 +11,7 @@
 // Only what's relevant is stored (George, 2026-12-02): each photo gets one quick AI look first
 // (messengerAttachmentRelevance.ts). Selfies, memes, food and other random photos get a row with
 // skipped = 'not_relevant' and their category, and no file. When the AI can't tell, the photo is kept.
-// Google down or out of credit: DeepSeek gives the label. Neither can: the photo is saved as 'unchecked'. The next photo
+// Two AIs name each photo; second_category is what the second one said when both looked. Neither can: the photo is saved as 'unchecked'. The next photo
 // that does get sorted shows one of them is back, and up to CATCH_UP waiting ones are sorted right after it (sortUnchecked). Found 2026-12-19: 78 photos since
 // 12-07 had no label, and nothing ever went back to them.
 // Switch: telegram_bot_settings.messenger_archive ('off' = save nothing).
@@ -89,6 +89,7 @@ type Row = {
    size: number | null;
    skipped: string | null;
    category: string | null;
+   second_category: string | null;
    sent_at: string;
 };
 
@@ -136,12 +137,12 @@ export async function sortUnchecked(svc: Svc, limit = CATCH_UP): Promise<number>
       const { data: blob } = await svc.storage.from(BUCKET).download(r.path);
       if (!blob) continue;
       const bytes = new Uint8Array(await (blob as Blob).arrayBuffer());
-      const { category } = await photoRelevance(svc, { mime: sniffMime(bytes, r.mime ?? ''), bytes });
+      const { category, second } = await photoRelevance(svc, { mime: sniffMime(bytes, r.mime ?? ''), bytes });
       if (category === 'unchecked') {
          if (++missed === 2) break;
          continue;
       }
-      const { error: failed } = await svc.from('messenger_attachments').update({ category }).eq('id', r.id).eq('category', 'unchecked');
+      const { error: failed } = await svc.from('messenger_attachments').update({ category, second_category: second }).eq('id', r.id).eq('category', 'unchecked');
       if (!failed) sorted++;
    }
    return sorted;
@@ -166,13 +167,13 @@ export async function archiveAttachments(
       const key = sourceKey(item.url);
       if (have.has(key)) continue;
       have.add(key);
-      const row: Row = { contact_id: input.contactId, user_id: input.userId, kind: item.kind, source_key: key, path: null, mime: null, size: null, skipped: null, category: null, sent_at: sentAt };
+      const row: Row = { contact_id: input.contactId, user_id: input.userId, kind: item.kind, source_key: key, path: null, mime: null, size: null, skipped: null, category: null, second_category: null, sent_at: sentAt };
       if (item.kind === 'video') {
          row.skipped = 'video_not_stored';
       } else {
          const got = await fetchBytes(item.url);
          const relevance = 'skipped' in got ? null : await photoRelevance(svc, got);
-         if (relevance) row.category = relevance.category;
+         if (relevance) Object.assign(row, { category: relevance.category, second_category: relevance.second });
          if (relevance && !['file', 'unchecked', 'unsorted'].includes(relevance.category)) aiSorted = true;
          if ('skipped' in got) {
             row.skipped = got.skipped;
