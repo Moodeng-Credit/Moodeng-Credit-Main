@@ -24,6 +24,10 @@ import {
    netPayPhp,
    notYetReason,
    type NotYetReason,
+   familyCheckOf,
+   famnameOk,
+   onMoneyIn,
+   onMoneyPath,
    onPayroll,
    type PayrollCheck,
    payrollCheckOf,
@@ -165,6 +169,16 @@ export type IntakeResult = {
       check: PayrollCheck | null;
       netPhp: number | null;
    };
+   /**
+    * SIGN-UP PAYROLL PATH for sellers and family money (absent otherwise), for the team: where the money comes in, the
+    * sender's name (family money) and what their history showed (family money only; null = not checked yet).
+    */
+   moneyIn?: {
+      group: 'sell' | 'family';
+      lands: IntakeAnswers['lands'] | null;
+      name: string | null;
+      check: PayrollCheck | null;
+   };
    callLines: string[];
    outcome: 'result' | 'held' | 'not_yet';
    notYetReason: NotYetReason | null;
@@ -231,8 +245,8 @@ export const leftOverOf = (a: IntakeAnswers, reads: IntakeReads): number | null 
    const income = costsPayOf(a, reads);
    if (income == null) return null;
    const left = income - rentAmount(a) - billsAmount(a) - debtMonthly(a);
-   // PAYROLL PATH: money sent to family and betting come off too.
-   return onPayroll(a, reads) ? left - famAmount(a) - payrollBetPhp(a, reads) : left;
+   // PAYROLL PATH (a job, selling, family money): money sent to family and betting come off too.
+   return onMoneyPath(a, reads) ? left - famAmount(a) - payrollBetPhp(a, reads) : left;
 };
 /** FULL LIST: the parts of leftOverOf, for the team's card (null when it is not worked out). */
 const leftOverSumOf = (a: IntakeAnswers, reads: IntakeReads): IntakeResult['leftOverSum'] | null => {
@@ -244,9 +258,14 @@ const leftOverSumOf = (a: IntakeAnswers, reads: IntakeReads): IntakeResult['left
       rentPhp: rentAmount(a),
       billsPhp: billsAmount(a),
       debtsPhp: debtMonthly(a),
-      ...(onPayroll(a, reads) ? { famPhp: famAmount(a), betPhp: payrollBetPhp(a, reads) } : {})
+      ...(onMoneyPath(a, reads) ? { famPhp: famAmount(a), betPhp: payrollBetPhp(a, reads) } : {})
    };
 };
+/** SELLERS AND FAMILY MONEY on the path: the team's facts (null for anyone else). Pure. */
+const moneyInOf = (a: IntakeAnswers, reads: IntakeReads): IntakeResult['moneyIn'] | null =>
+   onMoneyIn(a, reads) && (a.work === 'sell' || a.work === 'family')
+      ? { group: a.work, lands: a.lands ?? null, name: a.work === 'family' && famnameOk(a.famname) ? a.famname.trim() : null, check: familyCheckOf(a, reads) }
+      : null;
 /** PAYROLL PATH: the team's facts about the job and the pay check (null off the path). Pure. */
 const payrollOf = (a: IntakeAnswers, reads: IntakeReads): IntakeResult['payroll'] | null => {
    if (!onPayroll(a, reads)) return null;
@@ -386,6 +405,9 @@ const flagsOf = (a: IntakeAnswers, reads: IntakeReads, holds: HoldCode[]): strin
       if (payroll.company && (payroll.employer || sender) && !sameCompany(payroll.company, payroll.employer) && !sameCompany(payroll.company, sender))
          out.push(`Company said: ${payroll.company} · payslip: ${payroll.employer ?? '—'} · bank sender: ${sender ?? '—'}`);
    }
+   // FAMILY MONEY on the path: no money from the name they typed in their history. A flag only, never a hold.
+   const fam = moneyInOf(a, reads);
+   if (fam?.group === 'family' && fam.name && fam.check?.status === 'not_found') out.push(`No money from ${fam.name} seen in the history`);
    if (a.purpose?.v === 'loan') out.push('Loan to pay a loan');
    if (a.backup === 'app') out.push('Would borrow from another app');
    if (a.payback === 'side' && !sideNamed(a, reads)) out.push('Says side income will repay but named none');
@@ -547,6 +569,7 @@ export const evaluateIntake = (all: IntakeAnswers, reads: IntakeReads = {}): Int
    const group = tier ? (tier1 ? (tier1.pass ? 'g2' : 'g1') : GROUP_FOR_TIER[tier]) : null;
    const sum = leftOverSumOf(a, reads);
    const payroll = payrollOf(a, reads);
+   const moneyIn = moneyInOf(a, reads);
    return {
       said,
       shown,
@@ -560,6 +583,7 @@ export const evaluateIntake = (all: IntakeAnswers, reads: IntakeReads = {}): Int
       leftOverPhp: leftOverOf(a, reads),
       ...(sum ? { leftOverSum: sum } : {}),
       ...(payroll ? { payroll } : {}),
+      ...(moneyIn ? { moneyIn } : {}),
       callLines: callLinesOf(a, reads),
       outcome: holds.length ? 'held' : 'result',
       notYetReason: null,

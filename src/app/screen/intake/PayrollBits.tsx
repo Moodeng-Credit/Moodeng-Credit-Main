@@ -9,7 +9,7 @@ import { NO_PLACE, type PayPlace, PayPlacePicker, placeAccount, placeBad, placeR
 
 import { PAYROLL, UI } from '@/app/screen/intake/copy';
 import { OptionList, PesoBox } from '@/app/screen/intake/IntakeInputs';
-import { type IntakeAnswers, type Lang, OPTIONS, type PayrollCheck } from '@/lib/intake/cards';
+import { famnameOk, type IntakeAnswers, type Lang, OPTIONS, type PayrollCheck } from '@/lib/intake/cards';
 import {
    accountName,
    daysWanted,
@@ -357,6 +357,38 @@ export function FamSendCard({
                </PrimaryButton>
             </>
          ) : null}
+      </div>
+   );
+}
+
+/** FAMILY MONEY: the first name of who sends it (refused like the pay card's name: not "mama", "family", "ok"). */
+export function FamNameCard({ value, lang, onCommit }: { value: string | undefined; lang: Lang; onCommit: (v: string) => void }) {
+   const [name, setName] = useState(value ?? '');
+   const [tried, setTried] = useState(false);
+   const clean = name.trim().replace(/\s+/g, ' ');
+   const bad = !famnameOk(clean);
+   return (
+      <div className="ph-no-capture contents" data-clarity-mask="true">
+         <NameBox
+            bad={tried && bad ? PAYROLL.famnameBad[lang] : null}
+            label={PAYROLL.famnameLabel[lang]}
+            maxLength={40}
+            onChange={(v) => {
+               setName(v);
+               setTried(false);
+            }}
+            testId="intake-famname"
+            value={name}
+         />
+         <PrimaryButton
+            disabled={!clean}
+            onClick={() => {
+               if (bad) return setTried(true);
+               onCommit(clean);
+            }}
+         >
+            {UI.next[lang]}
+         </PrimaryButton>
       </div>
    );
 }

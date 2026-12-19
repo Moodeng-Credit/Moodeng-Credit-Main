@@ -6,9 +6,11 @@ import {
    BANDS,
    type CardId,
    evidenceOn,
+   famnameOk,
    type IntakeAnswers,
    type IntakeReads,
    type Lang,
+   onMoneyIn,
    onPayroll,
    proofOnlyPhp,
    proofRead,
@@ -117,6 +119,8 @@ export const CARD_COPY: Record<CardId, { title: Text; sub?: Text }> = {
    payroute: { title: t('How do you get paid?', 'Paano ka sinasahuran?') }, // FIL: NEEDS A NATIVE SPEAKER CHECK
    paymatch: { title: t('We found your pay', 'Nakita namin ang sahod mo') }, // FIL: NEEDS A NATIVE SPEAKER CHECK
    famsend: { title: t('Do you send money to family each month?', 'Nagpapadala ka ba ng pera sa pamilya buwan-buwan?') }, // FIL: NEEDS A NATIVE SPEAKER CHECK
+   // FIL: NEEDS A NATIVE SPEAKER CHECK
+   famname: { title: t('Who sends it? Their first name', 'Sino ang nagpapadala? Ang first name nila'), sub: t('As it shows when they send.', 'Kung paano ito lumalabas kapag nagpapadala sila.') },
    // EVIDENCE apps recording (switch evidence_apps_recording). The card's own words: APPS below.
    apps: {
       title: t(
@@ -704,6 +708,14 @@ export const PAYROLL = {
    save: t('Save', 'I-save'),
    // Money to family.
    famAmount: t('About how much a month?', 'Mga magkano kada buwan?'),
+   // SELLERS AND FAMILY MONEY: where the money comes in, and the one "we look at" line on its history.
+   landsSell: t('Where does the **money come in**?', 'Saan **pumapasok** ang pera?'),
+   landsFamily: t('Where does it **arrive**?', 'Saan ito **dumarating**?'),
+   historyIn: (account: string) => t(`Show your last 30 days in ${account}`, `Ipakita ang huling 30 araw mo sa ${account}`),
+   lookCustomers: t('We look for money coming in from customers.', 'Hinahanap namin ang perang pumapasok mula sa mga customer.'),
+   lookFrom: (name: string) => t(`We look for the money from ${name}.`, `Hinahanap namin ang pera mula kay ${name}.`),
+   famnameLabel: t('Their first name', 'First name nila'),
+   famnameBad: t('Type their real name. “Mama” or “family” won’t work.', 'I-type ang totoong pangalan. Hindi puwede ang “mama” o “pamilya”.'),
    famNo: t('No', 'Hindi'),
    famYes: t('Yes', 'Oo')
 };
@@ -843,6 +855,12 @@ export const cardTitle = (
       const account = payrollAccount(answers, reads);
       if (account) return PAYROLL.historyTitle(account, historyFromDay(answers.payroute, new Date().toISOString().slice(0, 10)))[lang];
    }
+   // SELLERS AND FAMILY MONEY: where the money comes in, and that account's history.
+   if (card === 'lands' && onMoneyIn(answers, reads)) return (answers.work === 'sell' ? PAYROLL.landsSell : PAYROLL.landsFamily)[lang];
+   if (card === 'gcash' && onMoneyIn(answers, reads) && answers.lands && answers.lands !== 'cash') {
+      const account = answers.lands === 'gcash' ? 'GCash' : answers.lands === 'maya' ? 'Maya' : lang === 'fil' ? 'bangko mo' : 'your bank';
+      return PAYROLL.historyIn(account)[lang];
+   }
    if (card === 'paymatch' && onPayroll(answers, reads)) {
       const c = readFor(answers, reads, 'gcash')?.payroll_check;
       if (c && c.status !== 'matched') return PAYROLL.notSeen[lang];
@@ -868,6 +886,10 @@ export const cardSub = (card: CardId, lang: Lang, answers?: IntakeAnswers, reads
    if (answers && reads && onPayroll(answers, reads)) {
       if (card === 'proof') return PAYROLL.proofLook[lang];
       if (card === 'gcash' && payrollAccount(answers, reads)) return PAYROLL.historyLook[lang];
+   }
+   if (answers && reads && onMoneyIn(answers, reads) && card === 'gcash' && answers.lands && answers.lands !== 'cash') {
+      if (answers.work === 'sell') return PAYROLL.lookCustomers[lang];
+      if (answers.work === 'family' && famnameOk(answers.famname)) return PAYROLL.lookFrom(answers.famname.trim())[lang];
    }
    return card === 'band' && answers?.work === 'sell' ? UI.keptSub[lang] : CARD_COPY[card].sub?.[lang];
 };

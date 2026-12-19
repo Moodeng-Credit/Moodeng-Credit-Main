@@ -43,6 +43,7 @@ export const INTAKE_PICTURES: Record<CardId | 'start', IntakePicture> = {
    payroute: { scene: 'earn', pose: 'h-calendar' },
    paymatch: { scene: 'steps', pose: 'h-think' },
    famsend: { scene: 'lantern', pose: 'h-frames' },
+   famname: { scene: 'lantern', pose: 'h-heart' },
    g1: { scene: 'bay', pose: 'h-calm' },
    g2: { scene: 'bay', pose: 'h-calm' },
    people: { scene: 'lantern', pose: 'h-heart' },

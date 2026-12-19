@@ -15,7 +15,7 @@ import { EVIDENCE, PROOF_COPY, UI } from '@/app/screen/intake/copy';
 import { boldText, GscoreCard, type GscoreStep, HowToSteps, LANDS_ICONS, SeenRecap } from '@/app/screen/intake/EvidenceBits';
 import { Chips, Fold, GscoreBox, OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
 import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
-import { FamSendCard, JobKindCard, PayMatchCard, PayRouteCard } from '@/app/screen/intake/PayrollBits';
+import { FamNameCard, FamSendCard, JobKindCard, PayMatchCard, PayRouteCard } from '@/app/screen/intake/PayrollBits';
 import type { AppsOs, AppsStep } from '@/lib/intake/apps';
 import { bizAskFor, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from '@/lib/intake/business';
 import {
@@ -436,6 +436,8 @@ export default function IntakeCard({
       }
       case 'famsend':
          return <FamSendCard lang={lang} onCommit={(v, auto) => onCommit(v, auto)} value={answers.famsend} />;
+      case 'famname':
+         return <FamNameCard lang={lang} onCommit={(v) => onCommit(v, false)} value={answers.famname} />;
       case 'worktime': {
          const v = (draft ?? {}) as { type?: string; days?: number | null; hours?: number | null };
          const open = Boolean(v.type) && folded;

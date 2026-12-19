@@ -7,7 +7,8 @@
 --      app_private.signup_full_list_on (20261215210000).
 --   2. A BEFORE INSERT trigger on public.pre_screenings stamps {"rules": {"payroll": true}} into intake_reads of a new
 --      income-questions row (intake_flow), next to rules.full_list, exactly like that one. The phone and the server
---      read it from the row (src/lib/intake/cards.ts payrollPath). The path only applies to people with a job; it
+--      read it from the row (src/lib/intake/cards.ts payrollPath). The pay cards are for people with a job; people who
+--      sell and people on family money get where the money comes in, its history and a bill (cards.ts onMoneyIn). It
 --      implies the full list (cards.ts fullList), so a stamped row also takes the full list's answers.
 --   3. The answers the path adds, accepted only on a stamped row (app_private.intake_full_value_ok, redefined from
 --      20261215210000 with four more cards; an unstamped row gets exactly the old check):
@@ -16,15 +17,17 @@
 --                  name; optional "was" (the account named first): text up to 40 or null
 --        paymatch  {v: 'ok' | 'anyway', path: this link's history file}
 --        famsend   {has: 'no', amount: null} | {has: 'yes', amount: 1–9,999,999}
+--        lands     'gcash' | 'maya' | 'bank' | 'cash' (sellers, family money: a saved answer on this path only)
+--        famname   the first name of who sends family money: 2–40 characters, a real name (pay_route_name_ok)
 --   4. public.pre_screening_intake_save: the live version (20261217020000) with the payroll cards on its list for a
 --      stamped row, and the full list's cards (jobstart, apphist) for a payroll row too. Nothing else changes.
---   6. private.loan_checkin_for_team (the scorecard's copy of the sign-up answers) also passes jobkind, payroute and
---      famsend. Only the team reads it.
 --   5. public.intake_place: the version of 20261129200000 (the newest) with three more profile fields, each written
 --      ONLY when the person has none yet: users.pay_route (+ pay_route_at, and payday_days when empty, as
 --      save_pay_route does), users.profession ("Call center / BPO — Northwind Contact Co."). Money sent to family is
 --      NOT written into users.pay_answers: that answer is all-or-nothing (gross, net, loans, …; save_pay_answers), and a
 --      partial one would be refused by its own readers. The team reads it from the sign-up answers.
+--   6. private.loan_checkin_for_team (the scorecard's copy of the sign-up answers) also passes jobkind, payroute,
+--      famsend, lands and famname. Only the team reads it.
 --
 -- Idempotent: create or replace, drop trigger if exists, settings row only if missing (off).
 
@@ -176,6 +179,11 @@ begin
       if not app_private.intake_keys_ok(v, array['has', 'amount']) then return false; end if;
       if v->>'has' = 'no' then return v->'amount' = 'null'::jsonb; end if;
       return v->>'has' = 'yes' and app_private.intake_peso_ok(v->'amount');
+    -- Sellers and family money on the path: where the money comes in (a saved answer there), and who sends it.
+    when 'lands' then
+      return s in ('gcash', 'maya', 'bank', 'cash');
+    when 'famname' then
+      return s is not null and length(btrim(s)) >= 2 and length(s) <= 40 and app_private.pay_route_name_ok(s);
     else
       return coalesce(app_private.intake_value_ok(p_card, v, p_token), false);
   end case;
@@ -253,7 +261,7 @@ begin
   if p_card is null or not (p_card = any(array['work', 'famwho', 'famoften', 'famwhen', 'payday', 'worktime', 'sales', 'band', 'side', 'proof',
        'mismatch', 'mismatch2', 'rent', 'bills', 'billsby', 'late', 'debts', 'appdebt', 'bill', 'gcash', 'g1', 'g2', 'people', 'purpose', 'payback', 'backup'])
        or (v_full and p_card in ('jobstart', 'apphist'))
-       or (v_payroll and p_card in ('jobkind', 'payroute', 'paymatch', 'famsend'))) then
+       or (v_payroll and p_card in ('jobkind', 'payroute', 'paymatch', 'famsend', 'lands', 'famname'))) then
     raise exception 'bad_card';
   end if;
   if p_value is null or p_value = 'null'::jsonb then
@@ -364,7 +372,7 @@ AS $$
     SELECT p.created_at AS at, (
         SELECT jsonb_object_agg(e.key, e.value) FROM jsonb_each(p.intake) e
          WHERE e.key IN ('work', 'worktime', 'jobstart', 'side', 'rent', 'bills', 'billsby', 'debts', 'apphist', 'appdebt',
-                         'payback', 'backup', 'band', 'payday', 'purpose', 'jobkind', 'payroute', 'famsend')) AS answers
+                         'payback', 'backup', 'band', 'payday', 'purpose', 'jobkind', 'payroute', 'famsend', 'lands', 'famname')) AS answers
       FROM public.pre_screenings p
      WHERE p.user_id = p_user AND jsonb_typeof(p.intake) = 'object' ORDER BY p.created_at DESC LIMIT 1),
   c AS (
@@ -381,7 +389,7 @@ AS $$
 $$;
 REVOKE ALL ON FUNCTION private.loan_checkin_for_team(uuid) FROM PUBLIC, anon, authenticated;
 
--- ── 6. the switch row (off until the team turns it on; never overwritten) ──────────────────────────────
+-- ── 7. the switch row (off until the team turns it on; never overwritten) ──────────────────────────────
 insert into public.telegram_bot_settings (key, value)
 values ('signup_payroll_path', 'off')
 on conflict (key) do nothing;

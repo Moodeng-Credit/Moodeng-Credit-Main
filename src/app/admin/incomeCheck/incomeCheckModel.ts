@@ -26,6 +26,8 @@ import {
    type IntakeReads,
    isCardId,
    isPayrollCard,
+   MONEYIN_SAVED_CARD_IDS,
+   onMoneyIn,
    onPayroll,
    OPTIONS,
    paybackOptions,
@@ -543,6 +545,11 @@ export const answerValue = (card: string, v: unknown, a: IntakeAnswers, appCard:
             return x.v === 'ok' ? 'Saw their pay found' : x.v === 'anyway' ? 'Pay not seen: went on anyway' : plain(v);
          case 'famsend':
             return x.has === 'no' ? 'No' : num(x.amount) != null ? `${peso(num(x.amount) as number)} a month` : plain(v);
+         // Sellers and family money on the path: where the money comes in, and who sends it.
+         case 'lands':
+            return optionLabel(OPTIONS.lands, v);
+         case 'famname':
+            return plain(v);
          case 'mismatch':
          case 'mismatch2':
             return [
@@ -604,7 +611,8 @@ const titleOf = (card: string, a: IntakeAnswers, reads: IntakeReads, appCard: st
    // FULL LIST: "How long in this job?" is a saved answer too (its plain title, no ** marks).
    if (card === 'jobstart') return a.work === 'sell' ? 'How long have you sold?' : 'How long in this job?';
    // PAYROLL PATH: the plain titles (the history card's own title there names a day counted from today).
-   if (isPayrollCard(card) || (card === 'gcash' && onPayroll(a, reads))) return CARD_COPY[card as keyof typeof CARD_COPY].title.en;
+   if (isPayrollCard(card) || (card === 'gcash' && (onPayroll(a, reads) || onMoneyIn(a, reads)))) return CARD_COPY[card as keyof typeof CARD_COPY].title.en;
+   if (card === 'lands') return cardTitle('lands', a, 'en', reads).replace(/\*\*/g, '');
    if (!isCardId(card)) return card;
    if (card === 'appdebt' && appCard) return appCard === 'rich' ? UI.appTitleRich.en : CARD_COPY.appdebt.title.en;
    try {
@@ -643,7 +651,9 @@ export const answerLines = (intake: unknown, readsRaw: unknown, appCard: string 
    const payroll = onPayroll(a, reads);
    const ids: readonly string[] = payroll
       ? PAYROLL_SAVED_CARD_IDS.flatMap((c) => (c === 'payroute' ? [c, 'payday', 'band'] : [c]))
-      : fullList(reads)
+      : onMoneyIn(a, reads)
+        ? MONEYIN_SAVED_CARD_IDS
+        : fullList(reads)
         ? SAVED_CARD_IDS
         : CARD_IDS;
    const order = [...ids.filter((c) => keys.includes(c)), ...keys.filter((k) => !ids.includes(k))];

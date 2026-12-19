@@ -4,9 +4,9 @@ import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.t
 
 import { payrollRouteKey } from './intakeCards.ts';
 import { evaluateIntake } from './intakeEvaluate.ts';
-import { intakePayrollCheck, payrollRouteOf } from './intakePayrollCheck.ts';
+import { familySenderOf, intakeFamilyCheck, intakePayrollCheck, payrollRouteOf, signupPayCheck } from './intakePayrollCheck.ts';
 import type { PayRoute } from './intakePayroll.ts';
-import { intakeCardLines, intakeProfile, payrollLine } from './intakePlacement.ts';
+import { intakeCardLines, intakeProfile, moneyInLine, payrollLine } from './intakePlacement.ts';
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -134,4 +134,38 @@ Deno.test('profile on the payroll path: no part-time from a card never shown, no
    const off = intakeProfile({ work: 'job', payday: 'changes' } as Any, { outcome: 'result', tier: 'b14' } as Any);
    assertEquals(off.income_type, 'part-time');
    assertEquals(off.payday_type, 'irregular');
+});
+
+Deno.test('family money: money from the name they typed, never under their own name; another name is not_found', () => {
+   const who = familySenderOf({ work: 'family', famname: 'Rosa', lands: 'gcash' }, ON)!;
+   assertEquals(who.name, 'Rosa');
+   const d = doc([tx('2026-11-10', 5000, 'Received from ROSA MAGBANUA'), tx('2026-11-12', 300, 'Cash in')]);
+   const seen = intakeFamilyCheck(who, d);
+   assertEquals(seen.status, 'matched');
+   assertEquals(seen.rows[0].amount, 5000);
+   assertEquals(intakeFamilyCheck({ ...who, name: 'Lorna' }, d).status, 'not_found');
+   // Money in under their own name never counts as from Rosa; nothing else came in = no_history.
+   assertEquals(intakeFamilyCheck(who, doc([tx('2026-11-10', 5000, 'Received from JUAN DELA CRUZ')]), { idName: 'Juan Dela Cruz' }).status, 'no_history');
+   assertEquals(intakeFamilyCheck(who, { ...d, currency: 'USD' }).status, 'no_history');
+});
+Deno.test('the path\'s check picks the job or family money; sellers, cash and unstamped rows get none', () => {
+   const d = doc([tx('2026-11-10', 5000, 'Received from ROSA MAGBANUA')]);
+   const o = { today: '2026-11-30', sentAt: '2026-11-30T00:00:00Z' };
+   assert(signupPayCheck({ work: 'family', famname: 'Rosa', lands: 'gcash' }, ON, d, o));
+   for (const [a, r] of [
+      [{ work: 'sell', lands: 'gcash' }, ON],
+      [{ work: 'family', famname: 'Rosa', lands: 'cash' }, ON],
+      [{ work: 'family', famname: 'Mama', lands: 'gcash' }, ON],
+      [{ work: 'family', famname: 'Rosa', lands: 'gcash' }, {}]
+   ] as const)
+      assertEquals(signupPayCheck(a, r, d, o), null);
+});
+Deno.test('team line for sellers and family money: "money in", facts only', () => {
+   const base = { holds: [], flags: [], callLines: [], outcome: 'result', leftOverPhp: 4000 } as Any;
+   assertEquals(moneyInLine({ ...base, moneyIn: { group: 'sell', lands: 'gcash', name: null, check: null } }), '🛒 Sells · money in: GCash');
+   const fam = { ...base, moneyIn: { group: 'family', lands: 'gcash', name: 'Rosa', check: { status: 'not_found', rows: [], from_self: false, route: 'x' } } };
+   assertEquals(moneyInLine(fam), '👪 Family money from Rosa · money in: GCash · history: no money from Rosa seen ❌');
+   assertEquals(moneyInLine(base), null);
+   const lines = intakeCardLines({ ...fam, said: 'b14', tier: 'b14', group: 'g3', leftOverSum: { payPhp: 15000, net: false, rentPhp: 4000, billsPhp: 2500, debtsPhp: 0, famPhp: 0, betPhp: 0 } });
+   assert(lines.some((l) => l.startsWith('🧮 Left over: money in ₱15,000')), lines.join('\n'));
 });

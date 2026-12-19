@@ -10,6 +10,8 @@ import {
    cardById,
    firstOpenCard,
    fullList,
+   evidenceOnly,
+   familyRouteKey,
    jobkindGuess,
    type IntakeAnswers,
    type IntakeRead,
@@ -28,6 +30,7 @@ import {
 import { evaluateIntake, G1_MONTH_PHP, HOLD_LABEL, payrollBetPhp, sameCompany } from '@/lib/intake/evaluate';
 import { PAY_MAX_PESOS, type PayRoute } from '@/lib/intake/payroll';
 import { answerLines } from '@/app/admin/incomeCheck/incomeCheckModel';
+import { cardSub, cardTitle } from '@/app/screen/intake/copy';
 import { buildHouseholdBudget, homeCostsOf } from '@/app/admin/scorecard/householdBudget';
 import { MAX_PESOS } from '@/lib/payAnswers';
 
@@ -126,11 +129,15 @@ describe('payroll path: who gets it', () => {
       expect(fullList(ON)).toBe(true);
       expect(fullList({})).toBe(false);
    });
-   it('sellers on a stamped row see the full list cards, never the payroll ones', () => {
+   // Changed on purpose (addendum): sellers and family money on a stamped row get where the money comes in, its
+   // history and a bill; never the job's cards.
+   it('sellers on a stamped row: the full list plus where the money comes in, never the job’s cards', () => {
       const a: IntakeAnswers = { work: 'sell', sales: 30_000, band: 'b14' };
       const seen = visibleCards(a, ON).map((c) => c.id);
-      expect(seen).toEqual(visibleCards(a, { rules: { full_list: true } }).map((c) => c.id));
-      for (const id of ['jobkind', 'payroute', 'paymatch', 'famsend']) expect(seen).not.toContain(id);
+      expect(seen).toContain('lands');
+      for (const id of ['jobkind', 'payroute', 'paymatch', 'famname']) expect(seen).not.toContain(id);
+      // Unstamped: exactly as before.
+      expect(visibleCards(a, { rules: { full_list: true } }).map((c) => c.id)).not.toContain('lands');
    });
 });
 
@@ -363,6 +370,15 @@ describe('payroll path: the team’s money-left block', () => {
       // said pay ₱18,000 a month − 4,000 − 2,500 − 1,500 − 700 (betting) − 3,000 (family)
       expect(h.leftAfterBills).toBe(6_300);
    });
+   it('sellers and family money on the path: "money in", money to family for sellers only', () => {
+      const sell = { work: 'sell', lands: 'gcash', famsend: { has: 'yes', amount: 2_000 }, rent: signUp.rent, bills: signUp.bills, debts: signUp.debts };
+      expect(homeCostsOf({ from: 'sign_up', answers: sell, sign_up: sell })).toMatchObject({ moneyIn: 'sell', famPhp: 2_000 });
+      const fam = { work: 'family', lands: 'gcash', famname: 'Rosa', rent: signUp.rent };
+      expect(homeCostsOf({ from: 'sign_up', answers: fam, sign_up: fam })).toMatchObject({ moneyIn: 'family', famPhp: 0 });
+      // A seller on an unstamped row (no "where does the money come in" saved): as before.
+      const old = { work: 'sell', rent: signUp.rent };
+      expect('moneyIn' in homeCostsOf({ from: 'sign_up', answers: old, sign_up: old })).toBe(false);
+   });
    it('anyone else: exactly as before (no job, no family from sign-up, no betting line)', () => {
       const plain = { from: 'sign_up', answers: { ...signUp, jobkind: undefined, famsend: undefined }, sign_up: { ...signUp, jobkind: undefined, famsend: undefined } };
       expect('job' in homeCostsOf(plain)).toBe(false);
@@ -407,5 +423,97 @@ describe('the job asked once: the job card’s guess from what they typed', () =
    });
    it('a company name that is a word for "family" or "my company" is not taken', () => {
       for (const a of ['my company', 'Mama', 'family', 'n/a']) expect(jobkindGuess('Call center agent', 'bpo', ask(a)).company).toBeNull();
+   });
+});
+
+describe('sellers and family money on the path (addendum)', () => {
+   const MORE: IntakeAnswers = {
+      sales: 30_000,
+      band: 'b14',
+      lands: 'gcash',
+      famwho: 'children',
+      famname: 'Rosa',
+      famoften: 'month',
+      famwhen: 'end',
+      billsby: { who: 'me', other: null } as never,
+      people: 'two' as never
+   };
+   const go = (work: 'sell' | 'family', r: IntakeReads, over: IntakeAnswers = {}) => walk(r, { ...MORE, ...over, work });
+   it('sellers: where the money comes in after the band, then its history, money to family and a bill', () => {
+      const { order } = go('sell', ON);
+      for (const id of ['lands', 'gcash', 'famsend', 'bill']) expect(order).toContain(id);
+      expect(order.indexOf('lands')).toBe(order.indexOf('band') + 1);
+      for (const id of ['jobkind', 'payroute', 'paymatch', 'famname']) expect(order).not.toContain(id);
+   });
+   it('sellers paid in cash: no history asked by the path (today’s rules, a person checks)', () => {
+      const { order } = go('sell', ON, { lands: 'cash' });
+      expect(order).toContain('lands');
+      expect(order).not.toContain('gcash');
+   });
+   it('family money: their first name after "Who sends it?", where it arrives, its history and a bill; no money-to-family card', () => {
+      const { order } = go('family', ON);
+      expect(order.slice(0, 3)).toEqual(['work', 'famwho', 'famname']);
+      for (const id of ['lands', 'gcash']) expect(order).toContain(id);
+      expect(order).not.toContain('famsend');
+      const all = visibleCards(walk(ON, { ...MORE, work: 'family' }).a, ON).map((c) => c.id);
+      expect(all).toContain('bill');
+   });
+   it('family money from parents still ends at "Not yet" on the first card (no name asked)', () => {
+      expect(go('family', ON, { famwho: 'parents' }).order).toEqual(['work', 'famwho']);
+   });
+   it('where the money comes in is a saved answer only on the path', () => {
+      expect(evidenceOnly('lands', ON)).toBe(false);
+      expect(evidenceOnly('lands', { rules: { evidence: true } })).toBe(true);
+   });
+   it('the AI chat stays for them, and there is no "Your pay" hold', () => {
+      const a = { ...walk(ON, { ...MORE, work: 'sell' }).a };
+      expect(payrollSkipsInterview(a, ON)).toBe(false);
+   });
+   it('their words', () => {
+      const sell: IntakeAnswers = { ...MORE, work: 'sell' };
+      const fam: IntakeAnswers = { ...MORE, work: 'family' };
+      expect(cardTitle('lands', sell, 'en', ON)).toBe('Where does the **money come in**?');
+      expect(cardTitle('lands', fam, 'en', ON)).toBe('Where does it **arrive**?');
+      expect(cardTitle('lands', sell, 'en', { rules: { evidence: true } })).toBe('Where does your **pay land**?');
+      expect(cardTitle('gcash', { ...sell, lands: 'bank' }, 'en', ON)).toBe('Show your last 30 days in your bank');
+      expect(cardSub('gcash', 'en', sell, ON)).toBe('We look for money coming in from customers.');
+      expect(cardSub('gcash', 'en', fam, ON)).toBe('We look for the money from Rosa.');
+   });
+   const famReads = (status: PayrollCheck['status'], name = 'Rosa'): IntakeReads => ({
+      ...ON,
+      proof: payslip(),
+      gcash: history({ status, rows: [], from_self: false, route: familyRouteKey(name, 'gcash') })
+   });
+   it('family money: no money from that name in the history is a flag, never a hold', () => {
+      const a = walk(famReads('not_found'), { ...MORE, work: 'family' }).a;
+      for (const ev of [evaluateIntake, srvEval.evaluateIntake]) {
+         const r = ev(a, famReads('not_found'));
+         expect(r.flags).toContain('No money from Rosa seen in the history');
+         expect(r.holds).not.toContain('paymatch');
+         expect(r.moneyIn).toMatchObject({ group: 'family', lands: 'gcash', name: 'Rosa' });
+         expect(ev(a, famReads('matched')).flags).not.toContain('No money from Rosa seen in the history');
+         // A check of another name is stale: nothing said.
+         expect(ev(a, famReads('not_found', 'Lorna')).flags).not.toContain('No money from Rosa seen in the history');
+      }
+   });
+   it('sellers: money to family and betting come off "left over" too', () => {
+      const r0 = reads(null, { betting: { total_php: 700, count: 3 } });
+      const a = walk(r0, { ...MORE, work: 'sell', g1: 'mid', g2: 'no' }).a;
+      const r = evaluateIntake(a, r0);
+      expect(r.leftOverSum).toMatchObject({ famPhp: 3_000, betPhp: 700 });
+      expect(r.moneyIn).toMatchObject({ group: 'sell', lands: 'gcash', name: null, check: null });
+      expect(r.payroll).toBeUndefined();
+   });
+   it('the mirrors walk the same cards', () => {
+      for (const work of ['sell', 'family'] as const) {
+         const a = walk(ON, { ...MORE, work }).a;
+         expect(srvCards.visibleCards(a, ON).map((c) => c.id)).toEqual(visibleCards(a, ON).map((c) => c.id));
+      }
+   });
+   it('the team’s answer list names where the money comes in and who sends it', () => {
+      const a = walk(ON, { ...MORE, work: 'family' }).a;
+      const by = Object.fromEntries(answerLines(a, ON, null).map((l) => [l.card, l]));
+      expect(by.famname.value).toBe('Rosa');
+      expect(by.lands).toMatchObject({ title: 'Where does it arrive?', value: 'GCash' });
    });
 });

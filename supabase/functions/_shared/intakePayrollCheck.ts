@@ -4,10 +4,11 @@
 // when their pay card answer is whole. Pure: the reader (intakeRead.ts) gives it the rows it already has in memory.
 import type { Extracted } from './incomeDocs.ts';
 import type { IntakeAnswers, IntakeReads, PayrollCheck } from './intakeCards.ts';
-import { onPayroll, payrollRouteKey } from './intakeCards.ts';
+import { familyRouteKey, famnameOk, onMoneyIn, onPayroll, payrollRouteKey } from './intakeCards.ts';
 import { type PayRoute, validPayRoute } from './intakePayroll.ts';
 import { historiesOf } from './payLanding.ts';
-import { payRouteCheck } from './payRoute.ts';
+import { payRouteCheck, senderMatches, underOwnName } from './payRoute.ts';
+import { senderOf } from './scanFacts.ts';
 
 /** Their answers and rules, when this pre-screening is on the payroll path with a whole pay card answer; else null. Pure. */
 export const payrollRouteOf = (answers: unknown, reads: unknown): PayRoute | null => {
@@ -42,4 +43,40 @@ export const intakePayrollCheck = (route: PayRoute, doc: Extracted, o: { today: 
       amount_ok: c.amount_ok,
       sender_ok: c.sender_ok
    };
+};
+
+/** FAMILY MONEY: the first name they typed and the account it arrives in, when this row is on the path; else null. Pure. */
+export const familySenderOf = (answers: unknown, reads: unknown): { name: string; key: string } | null => {
+   const a = (answers && typeof answers === 'object' ? answers : {}) as IntakeAnswers;
+   const r = (reads && typeof reads === 'object' ? reads : {}) as IntakeReads;
+   if (!onMoneyIn(a, r) || a.work !== 'family' || !famnameOk(a.famname) || !a.lands || a.lands === 'cash') return null;
+   return { name: a.famname.trim(), key: familyRouteKey(a.famname, a.lands) };
+};
+
+/**
+ * FAMILY MONEY: is there money in from the name they typed? matched (at least one line in from that name, never under
+ * their own name), not_found (money came in, none from that name) or no_history (nothing came in, or not pesos). The
+ * name matching is the pay card's (payRoute.ts senderMatches, a person: one shared first name with another surname is
+ * not enough). A flag for the team only, never a hold. Pure.
+ */
+export const intakeFamilyCheck = (who: { name: string; key: string }, doc: Extracted, o: { idName?: string | null } = {}): PayrollCheck => {
+   const base = { rows: [] as PayrollCheck['rows'], from_self: false, route: who.key };
+   if ((doc.currency ?? 'PHP').toUpperCase() !== 'PHP') return { status: 'no_history', ...base };
+   const own = o.idName ?? doc.holder_name ?? null;
+   const ins = (doc.transactions ?? []).filter((t) => t.amount > 0 && !underOwnName(t, own));
+   if (!ins.length) return { status: 'no_history', ...base };
+   const from = ins.filter((t) => senderMatches(who.name, t, true) === true);
+   const rows = from.slice(0, 2).map((t) => ({ date: String(t.date).slice(0, 10), amount: t.amount, sender: senderOf(t) }));
+   return { status: from.length ? 'matched' : 'not_found', ...base, rows, sender_ok: from.length > 0 };
+};
+
+/**
+ * The sign-up path's check of one history read: the pay card for a job, the sender's name for family money; null for
+ * anyone else (sellers have no check: the proof's own mismatch cards stay their check). Pure.
+ */
+export const signupPayCheck = (answers: unknown, reads: unknown, doc: Extracted, o: { today: string; sentAt: string; idName?: string | null }): PayrollCheck | null => {
+   const route = payrollRouteOf(answers, reads);
+   if (route) return intakePayrollCheck(route, doc, o);
+   const fam = familySenderOf(answers, reads);
+   return fam ? intakeFamilyCheck(fam, doc, o) : null;
 };

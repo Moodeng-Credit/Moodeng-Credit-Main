@@ -278,7 +278,9 @@ const leftOverLine = (r: IntakeResult): string => {
    if (!s) return `🧮 Left over after rent, bills, debts: ${peso(r.leftOverPhp as number)}`;
    // PAYROLL PATH: money sent to family and betting come off too (absent elsewhere: the line as before).
    const more = s.famPhp != null || s.betPhp != null ? ` − family ${peso(s.famPhp ?? 0)} − betting ${peso(s.betPhp ?? 0)}` : '';
-   return `🧮 Left over: ${s.net ? 'net pay' : 'income'} ${peso(s.payPhp)} − rent ${peso(s.rentPhp)} − bills ${peso(s.billsPhp)} − debts ${peso(s.debtsPhp)}${more} = ${peso(r.leftOverPhp as number)}`;
+   // Sellers and family money on the path: "money in" in place of "pay".
+   const from = r.moneyIn ? 'money in' : s.net ? 'net pay' : 'income';
+   return `🧮 Left over: ${from} ${peso(s.payPhp)} − rent ${peso(s.rentPhp)} − bills ${peso(s.billsPhp)} − debts ${peso(s.debtsPhp)}${more} = ${peso(r.leftOverPhp as number)}`;
 };
 const WHEN_SAID: Record<string, string> = { once: 'once a month', twice: 'twice a month', weekly: 'every week', changes: 'on days that change' };
 /**
@@ -309,6 +311,29 @@ export const payrollLine = (r: IntakeResult | null): string | null => {
    return `${job}${said}${net}${check}`.slice(0, 500);
 };
 
+const LANDS_NAME: Record<string, string> = { gcash: 'GCash', maya: 'Maya', bank: 'a bank', cash: 'cash' };
+/**
+ * SELLERS AND FAMILY MONEY on the path, for the team, facts only: "🛒 Sells · money in: GCash" or "👪 Family money from
+ * Rosa · money in: GCash · history: ₱5,000 on 2026-11-10 from ROSA MAGBANUA ✅". Null for anyone else. Pure.
+ */
+export const moneyInLine = (r: IntakeResult | null): string | null => {
+   const m = r?.moneyIn;
+   if (!m) return null;
+   const who = m.group === 'sell' ? '🛒 Sells' : `👪 Family money${m.name ? ` from ${m.name}` : ''}`;
+   const into = ` · money in: ${m.lands ? LANDS_NAME[m.lands] : 'not said'}`;
+   if (m.group === 'sell' || m.lands === 'cash') return `${who}${into}${m.lands === 'cash' ? ' (a person checks)' : ''}`;
+   const c = m.check;
+   const seen = c?.rows[0];
+   const check = !c
+      ? ' · history: not checked yet'
+      : c.status === 'matched' && seen
+        ? ` · history: ${peso(seen.amount)} on ${seen.date}${seen.sender ? ` from ${seen.sender}` : ''} ✅`
+        : c.status === 'not_found'
+          ? ` · history: no money from ${m.name ?? 'them'} seen ❌`
+          : ' · history: no money in to check';
+   return `${who}${into}${check}`.slice(0, 500);
+};
+
 /** The team card's compact block (tier, left over, holds / flags, the first call lines). Pure. */
 export const intakeCardLines = (r: IntakeResult | null, cleanPhp: number | null = null): string[] => {
    if (!r) return [];
@@ -324,6 +349,7 @@ export const intakeCardLines = (r: IntakeResult | null, cleanPhp: number | null 
       ...(r.tier1 ? [tier1Line(r, null) as string] : []),
       ...(r.mismatch ? [mismatchLine(r.mismatch)] : []),
       ...(r.payroll ? [payrollLine(r) as string] : []),
+      ...(r.moneyIn ? [moneyInLine(r) as string] : []),
       ...(r.leftOverPhp != null ? [leftOverLine(r)] : []),
       r.holds.length
          ? `⏸ A person decides: ${r.holds.map((h) => HOLD_LABEL[h as HoldCode] ?? h).join('; ')}`

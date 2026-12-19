@@ -69,6 +69,8 @@ select pg_temp.check('turning it off later does not unstamp a row', (select inta
 select pg_temp.check('unstamped: jobkind is not a card', pg_temp.save(301, 'jobkind', '{"v":"bpo","company":"Northwind Contact Co."}') = 'bad_card');
 select pg_temp.check('unstamped: payroute is not a card', pg_temp.save(301, 'payroute', pg_temp.route()) = 'bad_card');
 select pg_temp.check('unstamped: famsend is not a card', pg_temp.save(301, 'famsend', '{"has":"no","amount":null}') = 'bad_card');
+select pg_temp.check('unstamped: lands is not a saved card (evidence only, as before)', pg_temp.save(301, 'lands', '"gcash"') = 'bad_card');
+select pg_temp.check('unstamped: famname is not a card', pg_temp.save(301, 'famname', '"Rosa"') = 'bad_card');
 select pg_temp.check('unstamped: jobstart still not a card', pg_temp.save(301, 'jobstart', '"gt12"') = 'bad_card');
 select pg_temp.check('unstamped: an old card saves as before', pg_temp.save(301, 'work', '"job"') = 'saved');
 
@@ -103,6 +105,15 @@ select pg_temp.check('famsend: no saves', pg_temp.save(306, 'famsend', '{"has":"
 select pg_temp.check('famsend: an amount saves', pg_temp.save(306, 'famsend', '{"has":"yes","amount":3000}') = 'saved');
 select pg_temp.check('famsend: yes with 0', pg_temp.save(306, 'famsend', '{"has":"yes","amount":0}') = 'bad_value');
 select pg_temp.check('famsend: no with an amount', pg_temp.save(306, 'famsend', '{"has":"no","amount":3000}') = 'bad_value');
+-- Sellers and family money on the path: where the money comes in, and who sends it (a first name, refused like the pay card's).
+select pg_temp.check('lands: GCash saves on a stamped row', pg_temp.save(306, 'lands', '"gcash"') = 'saved');
+select pg_temp.check('lands: cash saves', pg_temp.save(306, 'lands', '"cash"') = 'saved');
+select pg_temp.check('lands: anything else is refused', pg_temp.save(306, 'lands', '"paypal"') = 'bad_value');
+select pg_temp.check('famname: a first name saves', pg_temp.save(306, 'famname', '"Rosa"') = 'saved');
+select pg_temp.check('famname: "Mama" is refused', pg_temp.save(306, 'famname', '"Mama"') = 'bad_value');
+select pg_temp.check('famname: "family" is refused', pg_temp.save(306, 'famname', '"family"') = 'bad_value');
+select pg_temp.check('famname: one letter is refused', pg_temp.save(306, 'famname', '"R"') = 'bad_value');
+select pg_temp.check('famname: not text is refused', pg_temp.save(306, 'famname', '{"name":"Rosa"}') = 'bad_value');
 select pg_temp.check('a payroll row takes the full list''s cards too', pg_temp.save(306, 'jobstart', '"gt12"') = 'saved');
 select pg_temp.check('a full-list-only row does not take the payroll cards',
   (select pg_temp.sw('signup_full_list', 'on')) is null and (select pg_temp.start(307)) is not null
@@ -138,7 +149,7 @@ select pg_temp.check('placement: a bad pay card answer is skipped',
 -- ════ the team's copy of the sign-up answers ═══════════════════════════════════════════════════════════
 update public.pre_screenings set intake = draft_intake || '{"famsend":{"has":"yes","amount":3000}}'::jsonb where id = (pg_temp.row_of(306)).id;
 select pg_temp.check('team copy: the job, pay card and money to family come through',
-  (select private.loan_checkin_for_team(pg_temp.u(306))->'sign_up' ?& array['jobkind', 'payroute', 'famsend']),
+  (select private.loan_checkin_for_team(pg_temp.u(306))->'sign_up' ?& array['jobkind', 'payroute', 'famsend', 'lands', 'famname']),
   (select private.loan_checkin_for_team(pg_temp.u(306))::text));
 select pg_temp.check('team copy: nobody outside reads it', not has_function_privilege('authenticated', 'private.loan_checkin_for_team(uuid)', 'execute'));
 

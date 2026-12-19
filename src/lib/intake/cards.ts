@@ -112,6 +112,8 @@ export type IntakeAnswers = {
    paymatch?: { v: 'ok' | 'anyway'; path: string };
    /** Money sent to family each month ('no' → amount null). */
    famsend?: { has: 'yes' | 'no'; amount: number | null };
+   /** SIGN-UP PAYROLL PATH, family money: the first name of the person who sends it (checked like the pay card's name). */
+   famname?: string;
 };
 export type BizPhotoAnswer = { type: BizType; status: 'read' | 'sent' | 'skip' | 'call' };
 export type BizAskAnswer = { type: BizType; v?: string; n?: number; text?: string };
@@ -711,6 +713,23 @@ export const fullList = (reads: IntakeReads | null | undefined) => reads?.rules?
 export const payrollPath = (reads: IntakeReads | null | undefined) => reads?.rules?.payroll === true;
 /** The payroll path's cards are this person's: the rule is stamped and they have a job (sellers, family money: as before). */
 export const onPayroll = (a: IntakeAnswers, reads: IntakeReads | null | undefined) => payrollPath(reads) && a.work === 'job';
+/**
+ * The same rule for people who sell and people living on family money: where the money comes in, that account's history,
+ * a bill, the extra "left over" lines (no pay card, no "Your pay", the AI chat stays). Students and nothing: as before.
+ */
+export const onMoneyIn = (a: IntakeAnswers, reads: IntakeReads | null | undefined) => payrollPath(reads) && (a.work === 'sell' || a.work === 'family');
+/** A job, selling or family money on a stamped pre-screening: the path's shared parts (bill, left over, team lines). */
+export const onMoneyPath = (a: IntakeAnswers, reads: IntakeReads | null | undefined) => onPayroll(a, reads) || onMoneyIn(a, reads);
+/** FAMILY MONEY: the name they typed, 2–40 characters and a real name (the pay card's check: not "mama", "family", "ok"). */
+export const famnameOk = (v: unknown): v is string => typeof v === 'string' && v.trim().length >= 2 && v.length <= 40 && isPayerName(v);
+/** FAMILY MONEY: which answer a history was checked against (another name or account makes it stale). Pure. */
+export const familyRouteKey = (name: string, lands: string | null | undefined) => `fam:${name.trim().toLowerCase().replace(/\s+/g, ' ')}:${lands ?? ''}`;
+/** FAMILY MONEY: the check of their history for money from the name they typed, when it is of the answers now. Pure. */
+export const familyCheckOf = (a: IntakeAnswers, reads: IntakeReads | null | undefined): PayrollCheck | null => {
+   if (!onMoneyIn(a, reads) || a.work !== 'family' || !famnameOk(a.famname)) return null;
+   const c = readFor(a, reads ?? {}, 'gcash')?.payroll_check;
+   return c && c.route === familyRouteKey(a.famname, a.lands) ? c : null;
+};
 /** PAYROLL PATH: the payday card's answer for each "How often?" (once a month: the month's end from the 25th, else "it changes"). */
 export const payrollPayday = (r: Pick<PayRoute, 'when' | 'days'>): NonNullable<IntakeAnswers['payday']> =>
    r.when === 'twice' ? 'd1530' : r.when === 'weekly' ? 'week' : r.when === 'once' && (r.days[0] ?? 0) >= 25 ? 'end' : 'changes';
@@ -763,7 +782,7 @@ const costsAsked = (a: IntakeAnswers, r: IntakeReads) => (fullList(r) ? moneyAsk
  */
 export const billAsked = (a: IntakeAnswers, r: IntakeReads) =>
    // PAYROLL PATH: a bill from everyone.
-   onPayroll(a, r) ? moneyAsked(a) : fullList(r) ? moneyAsked(a) && (a.purpose?.v === 'bills' || a.purpose?.v === 'school') : shortRoute(a, r);
+   onMoneyPath(a, r) ? moneyAsked(a) : fullList(r) ? moneyAsked(a) && (a.purpose?.v === 'bills' || a.purpose?.v === 'school') : shortRoute(a, r);
 /** How many days a bank / e-wallet history must cover to count as "the last 30 days" (dates of its first and last line). */
 export const HISTORY_MIN_DAYS = 28;
 /** How many days a history shows: what its files really show when that was worked out, else its first to last date. Pure. */
@@ -1053,11 +1072,13 @@ export const CARDS: readonly CardDef[] = [
          thinKept(a, r) ||
          (historyRoute(a, r) && !isFamily(a) && !(history30(r) && proofIsHistory(a, r))) ||
          // PAYROLL PATH: the history of the account the pay lands in, from everyone the money questions go on for.
-         (onPayroll(a, r) && moneyAsked(a)),
+         (onPayroll(a, r) && moneyAsked(a)) ||
+         // Sellers and family money: the account the money comes in (cash: today's rules above, a person checks).
+         (onMoneyIn(a, r) && moneyAsked(a) && Boolean(a.lands) && a.lands !== 'cash'),
       valid: uploadOk('gcash')
    },
-   choice('g1', OPTIONS.g1, (a, r) => (historyRoute(a, r) || onPayroll(a, r)) && Boolean(bettingRead(a, r))),
-   choice('g2', OPTIONS.g2, (a, r) => (historyRoute(a, r) || onPayroll(a, r)) && Boolean(bettingRead(a, r))),
+   choice('g1', OPTIONS.g1, (a, r) => (historyRoute(a, r) || onMoneyPath(a, r)) && Boolean(bettingRead(a, r))),
+   choice('g2', OPTIONS.g2, (a, r) => (historyRoute(a, r) || onMoneyPath(a, r)) && Boolean(bettingRead(a, r))),
    choice('people', OPTIONS.people, (a, r) => routeBand(a, r) === 'u10'),
    {
       id: 'purpose',
@@ -1100,7 +1121,8 @@ export const EVIDENCE_CARDS: readonly CardDef[] = [
    // FULL LIST: the same card, asked once, and then a saved answer (evidenceOnly).
    choice('jobstart', OPTIONS.jobstart, (a, r) => (evidenceOn(r) || fullList(r)) && (a.work === 'job' || a.work === 'sell')),
    // Q-LANDS: right after "how much comes in / do you keep" (the band card).
-   choice('lands', OPTIONS.lands, landsAsked),
+   // PAYROLL PATH, sellers and family money: asked of them too, and a saved answer there (evidenceOnly).
+   choice('lands', OPTIONS.lands, (a, r) => landsAsked(a, r) || (onMoneyIn(a, r) && moneyAsked(a))),
    choice('gcredit', OPTIONS.gcredit, (a, r) => landsAsked(a, r) && a.lands === 'gcash'),
    {
       id: 'gscore',
@@ -1200,7 +1222,7 @@ export const isEvidenceCard = (id: unknown): boolean => typeof id === 'string' &
  * is a saved answer like any card (and counts for "incomplete"); every other evidence card stays evidence only.
  */
 export const evidenceOnly = (id: unknown, reads: IntakeReads | null | undefined): boolean =>
-   isEvidenceCard(id) && !(id === 'jobstart' && fullList(reads));
+   isEvidenceCard(id) && !(id === 'jobstart' && fullList(reads)) && !(id === 'lands' && payrollPath(reads));
 const evidenceCard = (id: CardId) => EVIDENCE_CARDS.find((c) => c.id === id) as CardDef;
 /**
  * Every card in order: Q-START just before the band card; where pay lands (and the GCash cards) just after it; the
@@ -1295,9 +1317,17 @@ export const PAYROLL_CARDS: readonly CardDef[] = [
       }
    },
    {
+      // FAMILY MONEY: who sends it, by first name (their history is looked at for money from that name).
+      id: 'famname',
+      kind: 'compound',
+      showWhen: (a, r) => onMoneyIn(a, r) && a.work === 'family',
+      valid: famnameOk
+   },
+   {
       id: 'famsend',
       kind: 'compound',
-      showWhen: (a, r) => onPayroll(a, r) && moneyAsked(a),
+      // Sellers too; never family money.
+      showWhen: (a, r) => (onPayroll(a, r) || (onMoneyIn(a, r) && a.work === 'sell')) && moneyAsked(a),
       valid: (v) => {
          const x = v as IntakeAnswers['famsend'];
          return (x?.has === 'no' && x.amount === null) || (x?.has === 'yes' && peso(x.amount));
@@ -1340,6 +1370,11 @@ const PAYROLL_ORDER: readonly CardId[] = [
    'backup'
 ];
 const ALL_CARDS_PAYROLL: readonly CardDef[] = PAYROLL_ORDER.map((id) => [...ALL_CARDS, ...PAYROLL_CARDS].find((c) => c.id === id) as CardDef);
+const payrollCard = (id: CardId) => PAYROLL_CARDS.find((c) => c.id === id) as CardDef;
+/** SELLERS AND FAMILY MONEY on the path: the full list, with the sender's first name after "Who sends it?" and money to family after the lending apps. */
+const ALL_CARDS_MONEYIN: readonly CardDef[] = ALL_CARDS_FULL.flatMap((c) =>
+   c.id === 'famwho' ? [c, payrollCard('famname')] : c.id === 'apphist' ? [c, payrollCard('famsend')] : [c]
+);
 export const cardById = (id: string): CardDef | undefined => ALL_CARDS.find((c) => c.id === id) ?? PAYROLL_CARDS.find((c) => c.id === id);
 /** The whitelist the database also keeps (app_private.intake_card_ok). */
 export const isCardId = (id: unknown): id is CardId => typeof id === 'string' && (CARD_IDS as readonly string[]).includes(id);
@@ -1347,6 +1382,8 @@ export const isCardId = (id: unknown): id is CardId => typeof id === 'string' &&
 export const SAVED_CARD_IDS: readonly CardId[] = ALL_CARDS_FULL.map((c) => c.id).filter((id) => isCardId(id) || id === 'jobstart');
 /** PAYROLL PATH: the saved answers' cards in the order they are asked (for the team's list). */
 export const PAYROLL_SAVED_CARD_IDS: readonly CardId[] = PAYROLL_ORDER.filter((id) => isCardId(id) || id === 'jobstart' || isPayrollCard(id));
+/** SELLERS AND FAMILY MONEY on the path: the saved answers' cards in the order they are asked (where the money comes in too). */
+export const MONEYIN_SAVED_CARD_IDS: readonly CardId[] = ALL_CARDS_MONEYIN.map((c) => c.id).filter((id) => isCardId(id) || id === 'jobstart' || id === 'lands' || isPayrollCard(id));
 
 /**
  * The cards this person sees, in order, for the answers so far. Stops at the card that decides "Not yet".
@@ -1358,7 +1395,7 @@ export const visibleCards = (all: IntakeAnswers, reads: IntakeReads = {}): CardD
    const a = payrollAnswers(all, reads);
    const why = notYetReason(a);
    const endsAt: CardId | null = why === 'student' || why === 'nothing' ? 'work' : why === 'allowance' ? 'famwho' : why ? 'famoften' : null;
-   for (const c of onPayroll(a, reads) ? ALL_CARDS_PAYROLL : fullList(reads) ? ALL_CARDS_FULL : ALL_CARDS) {
+   for (const c of onPayroll(a, reads) ? ALL_CARDS_PAYROLL : onMoneyIn(a, reads) ? ALL_CARDS_MONEYIN : fullList(reads) ? ALL_CARDS_FULL : ALL_CARDS) {
       if (!c.showWhen(a, reads)) continue;
       out.push(c);
       // The answer on this card ends the questions.

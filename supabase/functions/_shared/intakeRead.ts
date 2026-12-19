@@ -19,7 +19,7 @@ import { type ChatPart, computeMetrics, deepseekJson, type Extracted, type Incom
 import { BIZ_SLOT, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from './intakeBusiness.ts';
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
 import type { IntakeRead } from './intakeCards.ts';
-import { intakePayrollCheck, payrollRouteOf } from './intakePayrollCheck.ts';
+import { payrollRouteOf, signupPayCheck } from './intakePayrollCheck.ts';
 import { payMonth } from './payslipMonth.ts';
 import { paydayPayAll } from './paydayPay.ts';
 import { photoGaps, unseenDays } from './photoGaps.ts';
@@ -397,8 +397,9 @@ export async function readIntakeUpload(
             const employer = (doc?.payslip?.employer ?? (doc?.doc_type === 'payslip' ? doc?.institution : null))?.trim().slice(0, 80);
             if (employer) read = { ...read, employer };
          }
-         if (route && card === 'gcash' && doc && read.doc_type !== 'payslip')
-            read = { ...read, payroll_check: intakePayrollCheck(route, doc, { today: manilaToday(), sentAt: new Date().toISOString(), idName: await holder }) };
+         // The history against the pay card (a job) or the sender's name (family money); nothing for anyone else.
+         const pay = card === 'gcash' && doc && read.readable && read.doc_type !== 'payslip' ? signupPayCheck(row.draft_intake, row.intake_reads, doc, { today: manilaToday(), sentAt: new Date().toISOString(), idName: await holder }) : null;
+         if (pay) read = { ...read, payroll_check: pay };
          // EVIDENCE (read-then-ask): the lines this read cannot explain, worked out in code from this read's own rows
          // (scanFacts, never the document_scans table), kept trimmed on the saved read for the borrower's tap
          // questions (intakeFollowups.ts). And a start date printed on it, for the record. Switch off: nothing.

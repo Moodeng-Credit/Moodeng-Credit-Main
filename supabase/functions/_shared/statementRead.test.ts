@@ -72,8 +72,8 @@ const world = (opts: {
    refuseAsks?: boolean;
    /** The photo's betting read (absent = the dep is absent, as before 2026-12-16). */
    photoGambling?: StatementDeps['photoGambling'];
-   /** SIGN-UP PAYROLL PATH: the payrollRoute dep (absent = the dep is absent, as before this change). */
-   payrollRoute?: StatementDeps['payrollRoute'];
+   /** SIGN-UP PAYROLL PATH: the payCheckRow dep (absent = the dep is absent, as before this change). */
+   payCheckRow?: StatementDeps['payCheckRow'];
 }) => {
    const state = {
       row: { id: SID, user_id: UID, status: 'open', context: 'loan_request', pre_screening_id: null, source_app: null, files: [], ...(opts.row ?? {}) } as StatementRowLite,
@@ -125,7 +125,7 @@ const world = (opts: {
       },
       ...(opts.asksOn ? { asksOn: opts.asksOn } : {}),
       ...(opts.photoGambling ? { photoGambling: opts.photoGambling } : {}),
-      ...(opts.payrollRoute ? { payrollRoute: opts.payrollRoute } : {})
+      ...(opts.payCheckRow ? { payCheckRow: opts.payCheckRow } : {})
    };
    return { deps, state };
 };
@@ -912,15 +912,35 @@ Deno.test('SIGN-UP PAYROLL PATH: the statement step\'s read carries the pay chec
    // Made-up company and amounts: ₱9,000 on the 15th of November from the company, as their pay card says.
    const rows = [...days(1, 30, (d) => [tx(d, 100, 'Cash in')]), tx('2026-11-14', 9000, 'Received from NORTHWIND CONTACT CO')];
    const route = { where: 'gcash', when: 'twice', days: [15, 31], amount: 9000, who: 'employer', from: 'Northwind Contact Co.' } as never;
-   const mk = (payrollRoute?: StatementDeps['payrollRoute']) =>
-      world({ files: { [path]: img('PAY') }, reads: { PAY: doc({ transactions: rows }) }, row: { context: 'registration', pre_screening_id: 'ps-1' }, payrollRoute });
-   const on = mk(async (id) => (id === 'ps-1' ? route : null));
+   const mk = (payCheckRow?: StatementDeps['payCheckRow']) =>
+      world({ files: { [path]: img('PAY') }, reads: { PAY: doc({ transactions: rows }) }, row: { context: 'registration', pre_screening_id: 'ps-1' }, payCheckRow });
+   const row = (answers: Record<string, unknown>, rules: Record<string, unknown> = { payroll: true }) => async (id: string) => (id === 'ps-1' ? { answers, reads: { rules } } : null);
+   const on = mk(row({ work: 'job', payroute: route }));
    await readStatementFiles(on.deps, UID, { statement_id: SID, paths: [path] });
    const check = (on.state.intake[0].read as { payroll_check?: { status: string } }).payroll_check;
    assert(check, 'payroll_check saved');
    assertEquals(check.status, 'matched');
-   for (const w of [mk(), mk(async () => null)]) {
+   // No dep, no row, the rule not stamped, or a seller (no check for them): the read as before.
+   for (const w of [mk(), mk(async () => null), mk(row({ work: 'job', payroute: route }, {})), mk(row({ work: 'sell', lands: 'gcash' }))]) {
       await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [path] });
       assertEquals('payroll_check' in (w.state.intake[0].read as object), false);
    }
+});
+
+Deno.test('SIGN-UP PAYROLL PATH, family money: the statement step\'s read says whether money from the name they typed came in', async () => {
+   const path = `${TOKEN}/intake-gcash-1.png`;
+   const rows = [...days(1, 30, (d) => [tx(d, 100, 'Cash in')]), tx('2026-11-10', 5000, 'Received from ROSA MAGBANUA')];
+   const mk = (famname: string) =>
+      world({
+         files: { [path]: img('FAM') },
+         reads: { FAM: doc({ transactions: rows }) },
+         row: { context: 'registration', pre_screening_id: 'ps-1' },
+         payCheckRow: async () => ({ answers: { work: 'family', famname, lands: 'gcash' }, reads: { rules: { payroll: true } } })
+      });
+   const seen = mk('Rosa');
+   await readStatementFiles(seen.deps, UID, { statement_id: SID, paths: [path] });
+   assertEquals((seen.state.intake[0].read as { payroll_check?: { status: string } }).payroll_check?.status, 'matched');
+   const other = mk('Lorna');
+   await readStatementFiles(other.deps, UID, { statement_id: SID, paths: [path] });
+   assertEquals((other.state.intake[0].read as { payroll_check?: { status: string } }).payroll_check?.status, 'not_found');
 });
