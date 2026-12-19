@@ -1,0 +1,355 @@
+-- SIGN-UP: THE PAYROLL PATH (George 2026-12-20: "focus on higher tier users ... BPO, virtual assistants, call center
+-- workers"), behind the switch signup_payroll_path. NOT applied by the PR that adds it: the team applies it.
+--
+-- What it does, only for a pre-screening that was STAMPED at its start (people mid-way and old rows are unchanged):
+--   1. app_private.signup_payroll_path_on(uid): telegram_bot_settings key 'signup_payroll_path'. 'on' = everyone; a JSON
+--      list of user ids = only those (test accounts). Missing, anything else, or unreadable = off. Same reader as
+--      app_private.signup_full_list_on (20261215210000).
+--   2. A BEFORE INSERT trigger on public.pre_screenings stamps {"rules": {"payroll": true}} into intake_reads of a new
+--      income-questions row (intake_flow), next to rules.full_list, exactly like that one. The phone and the server
+--      read it from the row (src/lib/intake/cards.ts payrollPath). The path only applies to people with a job; it
+--      implies the full list (cards.ts fullList), so a stamped row also takes the full list's answers.
+--   3. The answers the path adds, accepted only on a stamped row (app_private.intake_full_value_ok, redefined from
+--      20261215210000 with four more cards; an unstamped row gets exactly the old check):
+--        jobkind   {v: 'bpo' | 'va' | 'other', company: 2–60 characters, a real name (app_private.pay_route_name_ok)}
+--        payroute  "How do you get paid?": save_pay_route's checks (20261216130000), who = 'employer', from = a real
+--                  name; optional "was" (the account named first): text up to 40 or null
+--        paymatch  {v: 'ok' | 'anyway', path: this link's history file}
+--        famsend   {has: 'no', amount: null} | {has: 'yes', amount: 1–9,999,999}
+--   4. public.pre_screening_intake_save: the live version (20261217020000) with the payroll cards on its list for a
+--      stamped row, and the full list's cards (jobstart, apphist) for a payroll row too. Nothing else changes.
+--   5. public.intake_place: the version of 20261129200000 (the newest) with three more profile fields, each written
+--      ONLY when the person has none yet: users.pay_route (+ pay_route_at, and payday_days when empty, as
+--      save_pay_route does), users.profession ("Call center / BPO — Northwind Contact Co."). Money sent to family is
+--      NOT written into users.pay_answers: that answer is all-or-nothing (gross, net, loans, …; save_pay_answers), and a
+--      partial one would be refused by its own readers. The team reads it from the sign-up answers.
+--
+-- Idempotent: create or replace, drop trigger if exists, settings row only if missing (off).
+
+-- ── 1. the switch ──────────────────────────────────────────────────────────────────────────────────────
+create or replace function app_private.signup_payroll_path_on(p_uid uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path to ''
+as $function$
+declare
+  raw text;
+  ids jsonb;
+begin
+  select value into raw from public.telegram_bot_settings where key = 'signup_payroll_path';
+  if raw is null then return false; end if;
+  if btrim(raw) = 'on' then return true; end if;
+  -- A list of user ids (test accounts). Anything that is not a JSON list is off.
+  begin
+    ids := raw::jsonb;
+  exception when others then
+    return false;
+  end;
+  return p_uid is not null and jsonb_typeof(ids) = 'array' and ids ? p_uid::text;
+end;
+$function$;
+comment on function app_private.signup_payroll_path_on(uuid) is
+  'Sign-up payroll path switch (telegram_bot_settings signup_payroll_path): on = everyone, a JSON list of user ids = those only, anything else = off.';
+revoke all on function app_private.signup_payroll_path_on(uuid) from public, anon, authenticated;
+
+-- ── 2. stamped once, at the start ──────────────────────────────────────────────────────────────────────
+create or replace function app_private.pre_screenings_stamp_payroll()
+returns trigger
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+begin
+  begin
+    if coalesce(new.intake_flow, false) and app_private.signup_payroll_path_on(new.user_id) then
+      new.intake_reads := coalesce(new.intake_reads, '{}'::jsonb)
+        || jsonb_build_object('rules', coalesce(new.intake_reads->'rules', '{}'::jsonb) || '{"payroll": true}'::jsonb);
+    end if;
+  exception when others then
+    -- Never stop a sign-up over this: the row just gets the cards as before.
+    null;
+  end;
+  return new;
+end;
+$function$;
+comment on function app_private.pre_screenings_stamp_payroll() is
+  'Stamps rules.payroll into a new income-questions pre-screening while signup_payroll_path is on (decided once, at the start, like rules.full_list).';
+revoke all on function app_private.pre_screenings_stamp_payroll() from public, anon, authenticated;
+
+drop trigger if exists pre_screenings_stamp_payroll on public.pre_screenings;
+create trigger pre_screenings_stamp_payroll
+  before insert on public.pre_screenings
+  for each row execute function app_private.pre_screenings_stamp_payroll();
+
+-- ── 3. the answers the path adds ───────────────────────────────────────────────────────────────────────
+-- "How do you get paid?" on the sign-up (the phone's src/lib/intake/payroll.ts validPayRoute, who = employer).
+create or replace function app_private.intake_payroute_ok(v jsonb)
+returns boolean
+language plpgsql
+immutable
+set search_path to ''
+as $function$
+declare
+  v_when text := v->>'when';
+  v_want int;
+  n numeric;
+begin
+  if not app_private.intake_keys_ok(v, array['where', 'account', 'when', 'days', 'amount', 'who', 'from', 'was']) then return false; end if;
+  if coalesce(v->>'where', '') not in ('gcash', 'maya', 'bank', 'cash') or coalesce(v_when, '') not in ('once', 'twice', 'weekly', 'changes')
+     or v->>'who' is distinct from 'employer' or jsonb_typeof(v->'amount') is distinct from 'number' or jsonb_typeof(v->'days') is distinct from 'array' then
+    return false;
+  end if;
+  n := (v->>'amount')::numeric;
+  if n <> trunc(n) or n < 1 or n > 2000000 then return false; end if;
+  if v->>'where' = 'bank' then
+    if jsonb_typeof(v->'account') is distinct from 'string' or length(btrim(v->>'account')) not between 2 and 40 or v->>'account' !~ '[[:alpha:]]{2}'
+       or lower(btrim(v->>'account')) in ('ok', 'okay', 'none', 'wala', 'bank', 'other', 'iba', 'na', 'n/a') then
+      return false;
+    end if;
+  elsif v ? 'account' and v->'account' <> 'null'::jsonb then
+    return false;
+  end if;
+  if jsonb_typeof(v->'from') is distinct from 'string' or not app_private.pay_route_name_ok(v->>'from') then return false; end if;
+  if v ? 'was' and v->'was' <> 'null'::jsonb and (jsonb_typeof(v->'was') <> 'string' or length(v->>'was') > 40) then return false; end if;
+  if exists (select 1 from jsonb_array_elements(v->'days') d where jsonb_typeof(d) <> 'number' or (d #>> '{}') !~ '^\d{1,2}$' or (d #>> '{}')::int not between 1 and 31) then
+    return false;
+  end if;
+  v_want := case v_when when 'once' then 1 when 'twice' then 2 else 0 end;
+  return jsonb_array_length(v->'days') = v_want
+     and (select count(distinct (d #>> '{}')::int) from jsonb_array_elements(v->'days') d) = v_want;
+end;
+$function$;
+revoke all on function app_private.intake_payroute_ok(jsonb) from public, anon, authenticated;
+
+-- The full list's check (20261215210000, the only definition), with the payroll path's four cards. p_full is true for a
+-- row stamped with rules.full_list or rules.payroll; the payroll cards only reach here from a payroll row (the save's list).
+create or replace function app_private.intake_full_value_ok(p_card text, v jsonb, p_token text, p_full boolean)
+returns boolean
+language plpgsql
+stable
+set search_path to ''
+as $function$
+declare
+  s text := case when jsonb_typeof(v) = 'string' then v #>> '{}' end;
+begin
+  -- Not stamped: exactly the old check (and the new cards are not on its list).
+  if not coalesce(p_full, false) then
+    return coalesce(app_private.intake_value_ok(p_card, v, p_token), false);
+  end if;
+  if v is null or length(v::text) > 2000 then return false; end if;
+  case p_card
+    when 'worktime' then
+      return jsonb_typeof(v) = 'object'
+        and (not (v ? 'hours') or app_private.intake_int_ok(v->'hours', 1, 24))
+        and coalesce(app_private.intake_value_ok('worktime', v - 'hours', p_token), false);
+    when 'appdebt' then
+      return jsonb_typeof(v) = 'object'
+        and (not (v ? 'gscore') or app_private.intake_gscore_ok(v->'gscore'))
+        and coalesce(app_private.intake_value_ok('appdebt', v - 'gscore', p_token), false);
+    when 'jobstart' then
+      return s in ('lt4', '4to12', 'gt12');
+    when 'apphist' then
+      if not app_private.intake_keys_ok(v, array['used', 'why', 'gscore']) then return false; end if;
+      -- The phone's shape exactly (cards.ts apphist): "no" carries why and gscore, both null.
+      if v->>'used' = 'no' then
+        return v->'why' = 'null'::jsonb and v->'gscore' = 'null'::jsonb;
+      end if;
+      return v->>'used' = 'yes' and jsonb_typeof(v->'why') = 'string'
+        and v->>'why' in ('limit', 'interest', 'no', 'late', 'options', 'rather')
+        and v ? 'gscore' and app_private.intake_gscore_ok(v->'gscore');
+    -- PAYROLL PATH (20261220120000).
+    when 'jobkind' then
+      return app_private.intake_keys_ok(v, array['v', 'company']) and v->>'v' in ('bpo', 'va', 'other')
+        and jsonb_typeof(v->'company') = 'string' and length(btrim(v->>'company')) >= 2 and length(v->>'company') <= 60
+        and app_private.pay_route_name_ok(v->>'company');
+    when 'payroute' then
+      return app_private.intake_payroute_ok(v);
+    when 'paymatch' then
+      return app_private.intake_keys_ok(v, array['v', 'path']) and v->>'v' in ('ok', 'anyway')
+        and jsonb_typeof(v->'path') = 'string' and length(v->>'path') <= 200 and position('..' in v->>'path') = 0
+        and starts_with(v->>'path', p_token || '/intake-gcash-');
+    when 'famsend' then
+      if not app_private.intake_keys_ok(v, array['has', 'amount']) then return false; end if;
+      if v->>'has' = 'no' then return v->'amount' = 'null'::jsonb; end if;
+      return v->>'has' = 'yes' and app_private.intake_peso_ok(v->'amount');
+    else
+      return coalesce(app_private.intake_value_ok(p_card, v, p_token), false);
+  end case;
+end;
+$function$;
+comment on function app_private.intake_full_value_ok(text, jsonb, text, boolean) is
+  'Income questions: the check for one answer. p_full (rules.full_list or rules.payroll stamped) adds hours, GScore, jobstart, apphist and the payroll path''s jobkind, payroute, paymatch, famsend; otherwise exactly intake_value_ok.';
+revoke all on function app_private.intake_full_value_ok(text, jsonb, text, boolean) from public, anon, authenticated;
+
+-- ── 4. one card, saved as they go (the live version, 20261217020000, with the payroll cards) ───────────
+CREATE OR REPLACE FUNCTION public.pre_screening_intake_save(p_token text, p_card text, p_value jsonb DEFAULT NULL::jsonb)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+  s public.pre_screenings;
+  v_draft jsonb;
+  v_full boolean;
+  v_payroll boolean;
+  v_now jsonb;
+  v_docs jsonb;
+  v_read jsonb;
+begin
+  select * into s from public.pre_screenings where token = p_token for update;
+  if s.id is null then raise exception 'bad_link'; end if;
+  -- Sign-up payroll path (20261220120000): stamped at the start only; read from the row, never from the switch now. It
+  -- implies the full list.
+  v_payroll := coalesce(s.intake_reads->'rules'->'payroll' = 'true'::jsonb, false);
+  if s.status <> 'open' then
+    -- After Send the interview can still ask for a paper. Only a card with files is taken, only until the team decides.
+    -- income_files (what the team opens and the score reads) keeps everything: the new files are ADDED. The card's answer
+    -- holds one set, as before Send: the new one, unless our AI could read the old one. Then it moves over only when the
+    -- new one can be read too (intake_save_read).
+    if not coalesce(s.intake_flow, false) or p_card is null or not (p_card = any(array['proof', 'bill', 'gcash', 'mismatch']))
+       or not jsonb_path_exists(coalesce(p_value, 'null'::jsonb), '$.files[*]') or not app_private.pre_screening_takes_papers(s) then
+      return jsonb_build_object('status', 'done');
+    end if;
+    v_full := coalesce(s.intake_reads->'rules'->'full_list' = 'true'::jsonb, false) or v_payroll;
+    if not coalesce(app_private.intake_full_value_ok(p_card, p_value, s.token, v_full), false) then raise exception 'bad_value' using detail = p_card; end if;
+    if exists (select 1 from jsonb_array_elements(p_value->'files') f
+                where not exists (select 1 from storage.objects o where o.bucket_id = 'pre-screenings' and o.name = f->>'path')) then
+      raise exception 'file_not_found' using detail = p_card;
+    end if;
+    v_now := coalesce(s.intake, s.draft_intake, '{}'::jsonb);
+    v_docs := case when jsonb_typeof(s.income_files) = 'array' then s.income_files else '[]'::jsonb end;
+    v_docs := v_docs || coalesce((
+      select jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
+               'path', d->>'path', 'name', left(coalesce(d->>'name', ''), 200), 'mime', left(coalesce(d->>'mime', ''), 60),
+               'size', greatest(coalesce((d->>'size')::bigint, 0), 0),
+               'kind', case when d->>'kind' in ('bill', 'gcash', 'history') then d->>'kind' end,
+               'added_at', now())) order by n)
+        from jsonb_array_elements(app_private.intake_docs(jsonb_build_object('work', v_now->'work', p_card, p_value))) with ordinality t(d, n)
+       where not exists (select 1 from jsonb_array_elements(v_docs) h where h->>'path' = d->>'path')), '[]'::jsonb);
+    if jsonb_array_length(v_docs) > 30 then raise exception 'too_many'; end if;
+    v_read := app_private.late_paper_read(v_now, s.intake_reads, p_card);
+    if v_read is null or exists (select 1 from jsonb_array_elements(p_value->'files') f where f->>'path' = s.intake_reads->(case p_card when 'mismatch' then 'extra' else p_card end)->>'path') then
+      v_now := v_now || jsonb_build_object(p_card, p_value);
+    end if;
+    if length(v_now::text) > 20000 then raise exception 'too_big'; end if;
+    update public.pre_screenings
+       set intake = v_now, draft_intake = coalesce(draft_intake, '{}'::jsonb) || jsonb_build_object(p_card, p_value), income_files = v_docs, draft_at = now()
+     where id = s.id;
+    -- Its read came before this save: now it counts.
+    v_read := s.intake_reads->'late'->(case p_card when 'mismatch' then 'extra' else p_card end);
+    if exists (select 1 from jsonb_array_elements(p_value->'files') f where f->>'path' = v_read->>'path') then
+      perform public.intake_save_read(s.id, case p_card when 'mismatch' then 'extra' else p_card end, v_read);
+    end if;
+    return jsonb_build_object('status', 'saved');
+  end if;
+  if not s.intake_flow then return jsonb_build_object('status', 'off'); end if;
+  -- Sign-up full list (20261215210000): stamped at the start only; read from the row, never from the switch now.
+  v_full := coalesce(s.intake_reads->'rules'->'full_list' = 'true'::jsonb, false) or v_payroll;
+  if p_card is null or not (p_card = any(array['work', 'famwho', 'famoften', 'famwhen', 'payday', 'worktime', 'sales', 'band', 'side', 'proof',
+       'mismatch', 'mismatch2', 'rent', 'bills', 'billsby', 'late', 'debts', 'appdebt', 'bill', 'gcash', 'g1', 'g2', 'people', 'purpose', 'payback', 'backup'])
+       or (v_full and p_card in ('jobstart', 'apphist'))
+       or (v_payroll and p_card in ('jobkind', 'payroute', 'paymatch', 'famsend'))) then
+    raise exception 'bad_card';
+  end if;
+  if p_value is null or p_value = 'null'::jsonb then
+    v_draft := coalesce(s.draft_intake, '{}'::jsonb) - p_card;
+  else
+    if not coalesce(app_private.intake_full_value_ok(p_card, p_value, s.token, v_full), false) then raise exception 'bad_value' using detail = p_card; end if;
+    -- "Can't add a file right now" never takes away files already on that card.
+    if p_value->'skipped' = 'true'::jsonb and jsonb_path_exists(coalesce(s.draft_intake, '{}'::jsonb)->p_card, '$.files[*]') then
+      return jsonb_build_object('status', 'saved');
+    end if;
+    v_draft := coalesce(s.draft_intake, '{}'::jsonb) || jsonb_build_object(p_card, p_value);
+  end if;
+  if length(v_draft::text) > 20000 then raise exception 'too_big'; end if;
+  update public.pre_screenings set draft_intake = v_draft, draft_at = now() where id = s.id;
+  return jsonb_build_object('status', 'saved');
+end;
+$function$;
+
+revoke all on function public.pre_screening_intake_save(text, text, jsonb) from public;
+grant execute on function public.pre_screening_intake_save(text, text, jsonb) to anon, authenticated, service_role;
+
+-- ── 5. the profile the answers fill (20261129200000, with three more fields, each only when empty) ─────
+create or replace function public.intake_place(p_id uuid, p_result jsonb, p_profile jsonb default '{}'::jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  s public.pre_screenings;
+  v_set jsonb := '{}'::jsonb;
+  v_skipped text[] := '{}';
+  k text;
+  v jsonb;
+  v_days smallint[];
+begin
+  if jsonb_typeof(p_result) <> 'object' or coalesce(p_result->>'outcome', '') not in ('result', 'held', 'not_yet') or length(p_result::text) > 20000 then
+    raise exception 'bad_result';
+  end if;
+  select * into s from public.pre_screenings where id = p_id for update;
+  if s.id is null or not s.intake_flow then
+    return jsonb_build_object('ok', false, 'reason', 'not an income-questions pre-screening');
+  end if;
+  update public.pre_screenings set intake_result = p_result || jsonb_build_object('at', now()) where id = s.id;
+  if s.user_id is null or jsonb_typeof(p_profile) <> 'object' then
+    return jsonb_build_object('ok', true, 'wrote', '[]'::jsonb);
+  end if;
+  for k, v in select * from jsonb_each(p_profile) loop
+    if (k = 'monthly_income' and v #>> '{}' in ('under_10k', '10_14k', '14_20k', '20_25k', '25k_plus'))
+       or (k = 'income_type' and v #>> '{}' in ('full-time', 'part-time', 'freelance', 'none'))
+       or (k = 'payday_type' and v #>> '{}' in ('end-of-month', 'mid-month', 'irregular'))
+       or (k in ('payday_start', 'payday_end') and (v = 'null'::jsonb or (jsonb_typeof(v) = 'number' and (v #>> '{}') ~ '^\d{1,2}$' and (v #>> '{}')::int between 1 and 31)))
+       or (k = 'monthly_expenses' and v #>> '{}' in ('under_50', '50_150', '150_300', '300_plus'))
+       or (k = 'other_income' and jsonb_typeof(v) = 'string' and length(v #>> '{}') between 1 and 200)
+       -- PAYROLL PATH (20261220120000): only from a payroll row, and the same checks as the card.
+       or (k = 'pay_route' and coalesce(s.intake_reads->'rules'->'payroll' = 'true'::jsonb, false) and app_private.intake_payroute_ok(v))
+       or (k = 'profession' and coalesce(s.intake_reads->'rules'->'payroll' = 'true'::jsonb, false) and jsonb_typeof(v) = 'string'
+           and length(btrim(v #>> '{}')) between 2 and 120) then
+      v_set := v_set || jsonb_build_object(k, v);
+    else
+      v_skipped := v_skipped || k;
+    end if;
+  end loop;
+  update public.users u set
+    monthly_income = case when v_set ? 'monthly_income' then v_set->>'monthly_income' else u.monthly_income end,
+    income_type = case when v_set ? 'income_type' then v_set->>'income_type' else u.income_type end,
+    payday_type = case when v_set ? 'payday_type' then v_set->>'payday_type' else u.payday_type end,
+    payday_start = case when v_set ? 'payday_start' then (v_set->>'payday_start')::int else u.payday_start end,
+    payday_end = case when v_set ? 'payday_end' then (v_set->>'payday_end')::int else u.payday_end end,
+    monthly_expenses = case when v_set ? 'monthly_expenses' then v_set->>'monthly_expenses' else u.monthly_expenses end,
+    other_income = case when v_set ? 'other_income' then v_set->>'other_income' else u.other_income end,
+    profession = case when v_set ? 'profession' and nullif(btrim(coalesce(u.profession, '')), '') is null then btrim(v_set->>'profession') else u.profession end
+  where u.id = s.user_id;
+  -- "How do you get paid?" from sign-up: only when they never answered it (the loan form then does not ask again,
+  -- pay_route_state shows the card only while pay_route_at is null). The payday the due date follows, as save_pay_route.
+  if v_set ? 'pay_route' then
+    select coalesce(array_agg(distinct (d #>> '{}')::smallint order by (d #>> '{}')::smallint), '{}') into v_days
+      from jsonb_array_elements(v_set->'pay_route'->'days') d;
+    update public.users u set
+      pay_route = v_set->'pay_route',
+      pay_route_at = now(),
+      payday_days = case when cardinality(coalesce(u.payday_days, '{}')) = 0 and cardinality(v_days) > 0 then v_days else u.payday_days end,
+      payday_days_at = case when cardinality(coalesce(u.payday_days, '{}')) = 0 and cardinality(v_days) > 0 then now() else u.payday_days_at end
+    where u.id = s.user_id and u.pay_route is null and u.pay_route_at is null;
+    if not found then
+      v_set := v_set - 'pay_route';
+      v_skipped := v_skipped || 'pay_route (already answered)'::text;
+    end if;
+  end if;
+  return jsonb_build_object('ok', true, 'wrote', (select coalesce(jsonb_agg(x), '[]'::jsonb) from jsonb_object_keys(v_set) x),
+                            'skipped', to_jsonb(v_skipped));
+end;
+$function$;
+
+revoke all on function public.intake_place(uuid, jsonb, jsonb) from public, anon, authenticated;
+grant execute on function public.intake_place(uuid, jsonb, jsonb) to service_role;
+
+-- ── 6. the switch row (off until the team turns it on; never overwritten) ──────────────────────────────
+insert into public.telegram_bot_settings (key, value)
+values ('signup_payroll_path', 'off')
+on conflict (key) do nothing;

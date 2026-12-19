@@ -1,0 +1,326 @@
+// Switch signup_payroll_path (rules.payroll stamped at the start of the pre-screening): the payroll path for people with a
+// job. The card order, the payday and band worked out from "How do you get paid?", what each new answer must look like,
+// "left over" with money sent to family and betting, the paymatch hold and flags, the interview skip, and the phone and
+// server copies agreeing. With the rule off, nothing here applies (the other intake tests pin today's cards). Made-up
+// people and companies only.
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+
+import {
+   cardById,
+   firstOpenCard,
+   fullList,
+   type IntakeAnswers,
+   type IntakeRead,
+   type IntakeReads,
+   isCardId,
+   onPayroll,
+   type PayrollCheck,
+   payrollAnswers,
+   payrollDerived,
+   payrollPayday,
+   payrollRouteKey,
+   payrollSkipsInterview,
+   visibleAnswers,
+   visibleCards
+} from '@/lib/intake/cards';
+import { evaluateIntake, G1_MONTH_PHP, HOLD_LABEL, payrollBetPhp, sameCompany } from '@/lib/intake/evaluate';
+import { PAY_MAX_PESOS, type PayRoute } from '@/lib/intake/payroll';
+import { MAX_PESOS } from '@/lib/payAnswers';
+
+import * as srvCards from '../../supabase/functions/_shared/intakeCards';
+import * as srvEval from '../../supabase/functions/_shared/intakeEvaluate';
+
+const T = 'a'.repeat(32);
+const file = (name: string) => ({ files: [{ path: `${T}/${name}`, name: 'a.jpg', mime: 'image/jpeg', size: 1 }] });
+const ON: IntakeReads = { rules: { payroll: true } };
+const ROUTE: PayRoute = { where: 'bank', account: 'BPI', when: 'twice', days: [15, 31], amount: 9_000, who: 'employer', from: 'Northwind Contact Co.' };
+const payslip = (extra: Partial<IntakeRead> = {}): IntakeRead => ({
+   path: `${T}/intake-proof-1.jpg`,
+   status: 'read',
+   readable: true,
+   doc_type: 'payslip',
+   monthly_php: 22_000,
+   net_monthly_php: 18_000,
+   period_days: 30,
+   pay_halves: { got: ['Nov 1–15', 'Nov 16–30'], full: true },
+   currency: 'PHP',
+   warnings: [],
+   employer: 'NORTHWIND CONTACT CO INC',
+   ...extra
+});
+const check = (status: PayrollCheck['status'], extra: Partial<PayrollCheck> = {}, route: PayRoute = ROUTE): PayrollCheck => ({
+   status,
+   rows: status === 'matched' || status === 'mismatch' ? [{ date: '2026-12-15', amount: 9_000, sender: 'NORTHWIND CONTACT' }] : [],
+   from_self: false,
+   route: payrollRouteKey(route),
+   ...extra
+});
+const history = (c: PayrollCheck | null, extra: Partial<IntakeRead> = {}): IntakeRead => ({
+   path: `${T}/intake-gcash-1.jpg`,
+   status: 'read',
+   readable: true,
+   doc_type: 'bank_statement',
+   monthly_php: 18_000,
+   period_days: 32,
+   currency: 'PHP',
+   warnings: [],
+   ...(c ? { payroll_check: c } : {}),
+   ...extra
+});
+const reads = (c: PayrollCheck | null = check('matched'), extra: Partial<IntakeRead> = {}): IntakeReads => ({
+   ...ON,
+   proof: payslip(),
+   gcash: history(c, extra)
+});
+
+/** Answers for every card a walk may meet; walk() answers whatever opens next, in order. */
+const POOL: IntakeAnswers = {
+   work: 'job',
+   jobkind: { v: 'bpo', company: 'Northwind Contact Co.' },
+   jobstart: 'gt12',
+   payroute: ROUTE,
+   side: { has: 'no', from: [], amount: null },
+   proof: file('intake-proof-1.jpg'),
+   mismatch: { v: 'proof_right' },
+   gcash: file('intake-gcash-1.jpg'),
+   paymatch: { v: 'ok', path: `${T}/intake-gcash-1.jpg` },
+   bill: file('intake-bill-1.jpg'),
+   rent: { mode: 'pay', amount: 4_000 },
+   bills: { none: false, amount: 2_500 },
+   late: { v: 'no', amount: null },
+   debts: { has: 'yes', who: ['family'], monthly: 1_500, late: 'no' },
+   apphist: { used: 'no', why: null, gscore: null },
+   famsend: { has: 'yes', amount: 3_000 },
+   g1: 'mid',
+   g2: 'no',
+   purpose: { v: 'food' },
+   payback: 'payday',
+   backup: 'wait'
+};
+const walk = (r: IntakeReads, over: IntakeAnswers = {}): { a: IntakeAnswers; order: string[] } => {
+   const pool = { ...POOL, ...over } as Record<string, unknown>;
+   const a: Record<string, unknown> = {};
+   const order: string[] = [];
+   for (let i = 0; i < 40; i++) {
+      const open = firstOpenCard(a as IntakeAnswers, r);
+      if (!open) break;
+      order.push(open.id);
+      if (pool[open.id] === undefined) break;
+      a[open.id] = pool[open.id];
+   }
+   return { a: a as IntakeAnswers, order };
+};
+
+describe('payroll path: who gets it', () => {
+   it('only a stamped pre-screening, and only for a job', () => {
+      expect(onPayroll({ work: 'job' }, ON)).toBe(true);
+      expect(onPayroll({ work: 'job' }, {})).toBe(false);
+      expect(onPayroll({ work: 'job' }, { rules: { full_list: true } })).toBe(false);
+      for (const work of ['sell', 'family', 'student', 'none'] as const) expect(onPayroll({ work }, ON)).toBe(false);
+   });
+   it('implies the full list (take-home pay for "left over")', () => {
+      expect(fullList(ON)).toBe(true);
+      expect(fullList({})).toBe(false);
+   });
+   it('sellers on a stamped row see the full list cards, never the payroll ones', () => {
+      const a: IntakeAnswers = { work: 'sell', sales: 30_000, band: 'b14' };
+      const seen = visibleCards(a, ON).map((c) => c.id);
+      expect(seen).toEqual(visibleCards(a, { rules: { full_list: true } }).map((c) => c.id));
+      for (const id of ['jobkind', 'payroute', 'paymatch', 'famsend']) expect(seen).not.toContain(id);
+   });
+});
+
+describe('payroll path: the cards in order', () => {
+   it('job kind, how long, how they get paid, extra income, the papers, "Your pay", the bill, costs, family, betting, the loan', () => {
+      expect(walk(reads(check('matched'), { betting: { total_php: 700, count: 3 } })).order).toEqual([
+         'work',
+         'jobkind',
+         'jobstart',
+         'payroute',
+         'side',
+         'proof',
+         'gcash',
+         'paymatch',
+         'bill',
+         'rent',
+         'bills',
+         'debts',
+         'apphist',
+         'famsend',
+         'g1',
+         'g2',
+         'purpose',
+         'payback',
+         'backup'
+      ]);
+   });
+   it('never asks payday, the band, hours, where pay lands or who they support', () => {
+      const { a } = walk(reads());
+      const seen = visibleCards(a, reads()).map((c) => c.id);
+      for (const id of ['payday', 'band', 'worktime', 'lands', 'gcredit', 'gscore', 'people']) expect(seen).not.toContain(id);
+   });
+   it('nothing after the pay card until it is answered (no band yet)', () => {
+      const { order } = walk(reads(), { payroute: undefined });
+      expect(order).toEqual(['work', 'jobkind', 'jobstart', 'payroute']);
+   });
+   it('no "Your pay" card without a check, for no history, for cash, or for a check of another answer', () => {
+      for (const r of [reads(null), reads(check('no_history')), reads(check('cash')), reads(check('matched', {}, { ...ROUTE, amount: 9_500 }))]) {
+         expect(walk(r).order).not.toContain('paymatch');
+      }
+      expect(walk(reads(check('not_found'))).order).toContain('paymatch');
+      expect(walk(reads(check('mismatch'))).order).toContain('paymatch');
+   });
+   it('betting questions only when the history shows betting', () => {
+      expect(walk(reads()).order).not.toContain('g1');
+      expect(walk(reads(check('matched'), { betting: { total_php: 700, count: 3 } })).order).toEqual(expect.arrayContaining(['g1', 'g2']));
+   });
+});
+
+describe('payroll path: the payday and band come from the pay card', () => {
+   it.each([
+      [{ when: 'twice', days: [15, 31] }, 'd1530'],
+      [{ when: 'twice', days: [5, 20] }, 'd1530'],
+      [{ when: 'once', days: [31] }, 'end'],
+      [{ when: 'once', days: [25] }, 'end'],
+      [{ when: 'once', days: [10] }, 'changes'],
+      [{ when: 'weekly', days: [] }, 'week'],
+      [{ when: 'changes', days: [] }, 'changes']
+   ] as const)('%j → payday %s', (r, payday) => expect(payrollPayday(r as Pick<PayRoute, 'when' | 'days'>)).toBe(payday));
+   it.each([
+      [{ when: 'twice', amount: 4_000 }, 'u10'],
+      [{ when: 'twice', amount: 7_000 }, 'b10'],
+      [{ when: 'twice', amount: 9_000 }, 'b14'],
+      [{ when: 'once', amount: 22_000 }, 'b20'],
+      [{ when: 'weekly', amount: 7_000 }, 'b25'],
+      [{ when: 'changes', amount: 26_000 }, 'b25']
+   ] as const)('%j a month → band %s', (r, band) =>
+      expect(payrollDerived({ ...ROUTE, days: r.when === 'twice' ? [15, 31] : r.when === 'once' ? [30] : [], ...r })?.band).toBe(band)
+   );
+   it('none without a whole answer', () => {
+      expect(payrollDerived(undefined)).toBeNull();
+      expect(payrollDerived({ ...ROUTE, amount: 0 })).toBeNull();
+   });
+   it('the worked-out payday and band win over anything saved, and count as their answers', () => {
+      const a: IntakeAnswers = { ...POOL, payday: 'day', band: 'b25' };
+      expect(payrollAnswers(a, ON)).toMatchObject({ payday: 'd1530', band: 'b14' });
+      expect(visibleAnswers(a, reads())).toMatchObject({ payday: 'd1530', band: 'b14' });
+      // Off the path: as saved.
+      expect(payrollAnswers(a, {})).toBe(a);
+   });
+});
+
+describe('payroll path: what each answer must look like', () => {
+   const valid = (id: string, v: unknown, a: IntakeAnswers = POOL, r: IntakeReads = reads()) => cardById(id)!.valid(v, a, r);
+   it('job kind: a kind and a real company name', () => {
+      expect(valid('jobkind', { v: 'va', company: 'Harbor Remote Staffing' })).toBe(true);
+      for (const company of ['ok', 'company', 'n/a', 'NA', 'x', 'my company', '', 'a'.repeat(61)]) expect(valid('jobkind', { v: 'bpo', company })).toBe(false);
+      expect(valid('jobkind', { v: 'nurse', company: 'Harbor' })).toBe(false);
+      expect(valid('jobkind', { v: 'bpo', company: 'Harbor', extra: 1 })).toBe(false);
+   });
+   it('pay card: the loan form card’s checks, sent by the employer', () => {
+      expect(valid('payroute', ROUTE)).toBe(true);
+      expect(valid('payroute', { ...ROUTE, was: 'GCash' })).toBe(true);
+      expect(valid('payroute', { ...ROUTE, who: 'family' })).toBe(false);
+      expect(valid('payroute', { ...ROUTE, from: 'Mama' })).toBe(false);
+      expect(valid('payroute', { ...ROUTE, days: [15] })).toBe(false);
+      expect(valid('payroute', { ...ROUTE, where: 'bank', account: null })).toBe(false);
+      expect(valid('payroute', { ...ROUTE, note: 'x' })).toBe(false);
+   });
+   it('"Your pay": only for the history read on the card now', () => {
+      expect(valid('paymatch', { v: 'anyway', path: `${T}/intake-gcash-1.jpg` })).toBe(true);
+      expect(valid('paymatch', { v: 'ok', path: `${T}/intake-gcash-9.jpg` })).toBe(false);
+      expect(valid('paymatch', { v: 'maybe', path: `${T}/intake-gcash-1.jpg` })).toBe(false);
+   });
+   it('money to family: no, or an amount', () => {
+      expect(valid('famsend', { has: 'no', amount: null })).toBe(true);
+      expect(valid('famsend', { has: 'yes', amount: 2_000 })).toBe(true);
+      expect(valid('famsend', { has: 'yes', amount: 0 })).toBe(false);
+      expect(valid('famsend', { has: 'no', amount: 2_000 })).toBe(false);
+   });
+   it('the new cards are not on the unstamped rows’ whitelist', () => {
+      for (const id of ['jobkind', 'payroute', 'paymatch', 'famsend']) expect(isCardId(id)).toBe(false);
+   });
+   it('the most one pay can be is the loan form’s', () => expect(PAY_MAX_PESOS).toBe(MAX_PESOS));
+});
+
+describe('payroll path: the end', () => {
+   const end = (r: IntakeReads, over: IntakeAnswers = {}) => evaluateIntake(walk(r, over).a, r);
+   it('left over takes off rent, bills, debts, money to family and betting, from the take-home pay', () => {
+      const r = reads(check('matched'), { betting: { total_php: 700, count: 3 } });
+      const res = end(r);
+      // 18,000 net − 4,000 − 2,500 − 1,500 − 3,000 − 700
+      expect(res.leftOverPhp).toBe(6_300);
+      expect(res.leftOverSum).toEqual({ payPhp: 18_000, net: true, rentPhp: 4_000, billsPhp: 2_500, debtsPhp: 1_500, famPhp: 3_000, betPhp: 700 });
+      expect(res.holds).toEqual([]);
+      expect(res.outcome).toBe('result');
+   });
+   it('betting a month: the reader’s monthly figure, else the middle of their answer', () => {
+      const a = walk(reads()).a;
+      expect(payrollBetPhp(a, reads(check('matched'), { betting: { total_php: 900, count: 2 } }))).toBe(900);
+      const lines = { history: { bet: { total: 4_000, count: 5 } } } as unknown as Partial<IntakeRead>;
+      expect(payrollBetPhp({ ...a, g1: 'high' }, reads(check('matched'), lines))).toBe(G1_MONTH_PHP.high);
+      expect(payrollBetPhp(a, reads(check('matched')))).toBe(0);
+   });
+   it('nothing left is the costs hold', () => {
+      expect(end(reads(), { famsend: { has: 'yes', amount: 12_000 } }).holds).toContain('costs');
+   });
+   it.each(['mismatch', 'not_found'] as const)('%s: the paymatch hold (never a reject)', (status) => {
+      const res = end(reads(check(status)), { paymatch: { v: 'anyway', path: `${T}/intake-gcash-1.jpg` } });
+      expect(res.holds).toContain('paymatch');
+      expect(res.outcome).toBe('held');
+      expect(HOLD_LABEL.paymatch.length).toBeGreaterThan(10);
+   });
+   it('their own name on the money is never their pay: a hold', () => {
+      expect(end(reads(check('matched', { from_self: true }))).holds).toContain('paymatch');
+   });
+   it('no history read yet: a flag, not a hold', () => {
+      const res = end(reads(null));
+      expect(res.holds).not.toContain('paymatch');
+      expect(res.flags).toContain('Pay not checked: no history of their pay account was read yet');
+   });
+   it('the company that is on neither paper is flagged, with all three names', () => {
+      const r: IntakeReads = { ...ON, proof: payslip({ employer: 'Bayside Foods Inc' }), gcash: history(check('matched', { rows: [{ date: '2026-12-15', amount: 9_000, sender: 'BAYSIDE FOODS' }] })) };
+      expect(end(r).flags).toContain('Company said: Northwind Contact Co. · payslip: Bayside Foods Inc · bank sender: BAYSIDE FOODS');
+      expect(end(reads()).flags.some((f) => f.startsWith('Company said'))).toBe(false);
+      expect(sameCompany('Northwind Contact Co.', 'NORTHWIND CONTACT CO INC')).toBe(true);
+      expect(sameCompany('Global Services Inc', 'Global Contact Center')).toBe(false);
+   });
+   it('the team gets the job and the check', () => {
+      expect(end(reads()).payroll).toMatchObject({ kind: 'bpo', company: 'Northwind Contact Co.', employer: 'NORTHWIND CONTACT CO INC', netPhp: 18_000, check: { status: 'matched' } });
+   });
+   it('the call line says their own pay card, not the worked-out payday', () => {
+      expect(end(reads()).callLines).toContain('Northwind Contact Co. pays you ₱9,000 on the 15th and the last day, into BPI — right?');
+   });
+   it('off the path the same answers end as before (no payroll keys)', () => {
+      const res = evaluateIntake(walk(reads()).a, { proof: payslip(), gcash: history(check('matched')) });
+      expect(res.payroll).toBeUndefined();
+      expect(res.leftOverSum).toBeUndefined();
+      expect(res.holds).not.toContain('paymatch');
+   });
+});
+
+describe('payroll path: the AI chat after the cards', () => {
+   it('skipped only when the pay was found and a payslip was read', () => {
+      const a = walk(reads()).a;
+      expect(payrollSkipsInterview(a, reads())).toBe(true);
+      expect(payrollSkipsInterview(a, reads(check('not_found')))).toBe(false);
+      expect(payrollSkipsInterview(a, reads(null))).toBe(false);
+      expect(payrollSkipsInterview(a, { ...reads(), proof: payslip({ doc_type: 'bank_statement' }) })).toBe(false);
+      expect(payrollSkipsInterview(a, { ...reads(), rules: {} })).toBe(false);
+   });
+});
+
+describe('payroll path: phone and server copies', () => {
+   it('the pay card checks are the same file on both sides', () => {
+      expect(readFileSync('supabase/functions/_shared/intakePayroll.ts', 'utf8')).toBe(readFileSync('src/lib/intake/payroll.ts', 'utf8'));
+   });
+   it('the same cards and end for the same answers', () => {
+      for (const r of [reads(), reads(check('not_found')), reads(null), reads(check('matched', { from_self: true }))]) {
+         const { a } = walk(r);
+         expect(srvCards.visibleCards(a, r).map((c) => c.id)).toEqual(visibleCards(a, r).map((c) => c.id));
+         expect(srvEval.evaluateIntake(a, r)).toEqual(evaluateIntake(a, r));
+         expect(srvCards.payrollSkipsInterview(a, r)).toBe(payrollSkipsInterview(a, r));
+      }
+   });
+});

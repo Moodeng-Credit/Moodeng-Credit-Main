@@ -1,0 +1,158 @@
+-- Behaviour tests for 20261220120000_signup_payroll_path (switch signup_payroll_path), on ONE throwaway database built
+-- by signup_payroll_path.sh: the signup_full_list chain (income_intake.test.sql part 1, 20261128190100, 20261129100000,
+-- 20261129200000, income_interview.test.sql part 1, 20261130100000, 20261215210000), then this file's part 1 (the
+-- pieces of 20261213190000, 20261216130000 and 20261217020000 the new migration calls), the migration twice, and this
+-- file with -v run_tests=1. Expected last line "N/N passed". Everyone here is made up (numbered).
+
+\if :{?run_tests}
+\set ON_ERROR_STOP 1
+create temp table results (name text, ok boolean, detail text);
+grant all on results to authenticated, anon;
+create or replace function pg_temp.check(p_name text, p_ok boolean, p_detail text default null) returns void language sql as $$
+  insert into results values (p_name, coalesce(p_ok, false), p_detail) $$;
+create or replace function pg_temp.u(n int) returns uuid language sql immutable as $$
+  select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;
+create or replace function pg_temp.as_user(p uuid) returns void language plpgsql as $$
+begin perform set_config('request.jwt.claim.sub', coalesce(p::text, ''), false); end $$;
+create or replace function pg_temp.sw(p_key text, p_value text) returns void language sql as $$
+  insert into public.telegram_bot_settings (key, value) values (p_key, p_value) on conflict (key) do update set value = excluded.value $$;
+create or replace function pg_temp.row_of(p_user int) returns public.pre_screenings language sql as $$
+  select * from public.pre_screenings where user_id = pg_temp.u(p_user) order by created_at desc limit 1 $$;
+create or replace function pg_temp.tok(p_user int) returns text language sql as $$
+  select (pg_temp.row_of(p_user)).token $$;
+create or replace function pg_temp.start(p_user int) returns jsonb language plpgsql as $$
+begin
+  perform pg_temp.as_user(pg_temp.u(p_user));
+  return public.pre_screening_start('Test ' || p_user, null, null, array['v2', 'intake']);
+end $$;
+create or replace function pg_temp.save(p_user int, p_card text, p_value text) returns text language plpgsql as $$
+declare r jsonb;
+begin
+  begin
+    r := public.pre_screening_intake_save(pg_temp.tok(p_user), p_card, p_value::jsonb);
+  exception when others then
+    return sqlerrm;
+  end;
+  return r->>'status';
+end $$;
+create or replace function pg_temp.route(p_extra text default '{}') returns text language sql as $$
+  select ('{"where":"bank","account":"BPI","when":"twice","days":[15,31],"amount":9000,"who":"employer","from":"Northwind Contact Co."}'::jsonb
+          || p_extra::jsonb)::text $$;
+
+update public.telegram_bot_settings set value = (value::jsonb || '{"intake": true}'::jsonb - 'history_all')::text where key = 'prescreen_config';
+insert into public.users (id, cs, created_at) select pg_temp.u(n), 15, '2026-11-20+07' from generate_series(301, 330) n;
+
+-- ════ the switch ════════════════════════════════════════════════════════════════════════════════════════
+select pg_temp.check('the migration leaves the switch off', (select value = 'off' from public.telegram_bot_settings where key = 'signup_payroll_path'));
+select pg_temp.start(301);
+select pg_temp.check('switch off: the new row is not stamped', (select intake_reads is null from pg_temp.row_of(301)));
+select pg_temp.sw('signup_payroll_path', 'yes');
+select pg_temp.start(302);
+select pg_temp.check('anything but on or a list: off', (select intake_reads is null from pg_temp.row_of(302)));
+select pg_temp.sw('signup_payroll_path', '["00000000-0000-0000-0000-000000000304"]');
+select pg_temp.start(303);
+select pg_temp.start(304);
+select pg_temp.check('a list: someone not on it is not stamped', (select intake_reads is null from pg_temp.row_of(303)));
+select pg_temp.check('a list: someone on it is stamped', (select intake_reads->'rules' = '{"payroll": true}'::jsonb from pg_temp.row_of(304)));
+select pg_temp.sw('signup_payroll_path', 'on');
+select pg_temp.sw('signup_full_list', 'on');
+select pg_temp.start(305);
+select pg_temp.check('both switches on: both rules, side by side',
+  (select intake_reads->'rules' = '{"payroll": true, "full_list": true}'::jsonb from pg_temp.row_of(305)), (select (intake_reads)::text from pg_temp.row_of(305)));
+select pg_temp.sw('signup_full_list', 'off');
+select pg_temp.start(306);
+select pg_temp.check('on: stamped once at the start', (select intake_reads->'rules' = '{"payroll": true}'::jsonb from pg_temp.row_of(306)));
+select pg_temp.sw('signup_payroll_path', 'off');
+select pg_temp.check('turning it off later does not unstamp a row', (select intake_reads->'rules' = '{"payroll": true}'::jsonb from pg_temp.row_of(306)));
+
+-- ════ answers on an unstamped row: exactly as before ═══════════════════════════════════════════════════
+select pg_temp.check('unstamped: jobkind is not a card', pg_temp.save(301, 'jobkind', '{"v":"bpo","company":"Northwind Contact Co."}') = 'bad_card');
+select pg_temp.check('unstamped: payroute is not a card', pg_temp.save(301, 'payroute', pg_temp.route()) = 'bad_card');
+select pg_temp.check('unstamped: famsend is not a card', pg_temp.save(301, 'famsend', '{"has":"no","amount":null}') = 'bad_card');
+select pg_temp.check('unstamped: jobstart still not a card', pg_temp.save(301, 'jobstart', '"gt12"') = 'bad_card');
+select pg_temp.check('unstamped: an old card saves as before', pg_temp.save(301, 'work', '"job"') = 'saved');
+
+-- ════ answers on a payroll row ═════════════════════════════════════════════════════════════════════════
+select pg_temp.check('jobkind saves', pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"Northwind Contact Co."}') = 'saved');
+select pg_temp.check('jobkind: va saves', pg_temp.save(306, 'jobkind', '{"v":"va","company":"Harbor Remote Staffing"}') = 'saved');
+select pg_temp.check('jobkind: "my company" is not a name', pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"my company"}') = 'bad_value');
+select pg_temp.check('jobkind: "n/a" is not a name', pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"n/a"}') = 'bad_value');
+select pg_temp.check('jobkind: too long', pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"' || repeat('a', 61) || '"}') = 'bad_value');
+select pg_temp.check('jobkind: unknown kind', pg_temp.save(306, 'jobkind', '{"v":"nurse","company":"Harbor"}') = 'bad_value');
+select pg_temp.check('jobkind: extra key', pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"Harbor","x":1}') = 'bad_value');
+select pg_temp.check('payroute saves', pg_temp.save(306, 'payroute', pg_temp.route()) = 'saved');
+select pg_temp.check('payroute: "was" text saves', pg_temp.save(306, 'payroute', pg_temp.route('{"was":"GCash"}')) = 'saved');
+select pg_temp.check('payroute: gcash with no account saves', pg_temp.save(306, 'payroute', pg_temp.route('{"where":"gcash","account":null}')) = 'saved');
+select pg_temp.check('payroute: weekly no days saves', pg_temp.save(306, 'payroute', pg_temp.route('{"when":"weekly","days":[]}')) = 'saved');
+select pg_temp.check('payroute: not from the employer', pg_temp.save(306, 'payroute', pg_temp.route('{"who":"family"}')) = 'bad_value');
+select pg_temp.check('payroute: "Mama" is not an employer name', pg_temp.save(306, 'payroute', pg_temp.route('{"from":"Mama"}')) = 'bad_value');
+select pg_temp.check('payroute: twice needs two days', pg_temp.save(306, 'payroute', pg_temp.route('{"days":[15]}')) = 'bad_value');
+select pg_temp.check('payroute: the same day twice', pg_temp.save(306, 'payroute', pg_temp.route('{"days":[15,15]}')) = 'bad_value');
+select pg_temp.check('payroute: bank needs a bank name', pg_temp.save(306, 'payroute', pg_temp.route('{"account":null}')) = 'bad_value');
+select pg_temp.check('payroute: gcash with a bank name', pg_temp.save(306, 'payroute', pg_temp.route('{"where":"gcash"}')) = 'bad_value');
+select pg_temp.check('payroute: over the most', pg_temp.save(306, 'payroute', pg_temp.route('{"amount":2000001}')) = 'bad_value');
+select pg_temp.check('payroute: half a peso', pg_temp.save(306, 'payroute', pg_temp.route('{"amount":100.5}')) = 'bad_value');
+select pg_temp.check('payroute: day 32', pg_temp.save(306, 'payroute', pg_temp.route('{"days":[15,32]}')) = 'bad_value');
+select pg_temp.check('payroute: an extra key', pg_temp.save(306, 'payroute', pg_temp.route('{"note":"x"}')) = 'bad_value');
+select pg_temp.check('paymatch: this link''s history file saves',
+  pg_temp.save(306, 'paymatch', '{"v":"anyway","path":"' || pg_temp.tok(306) || '/intake-gcash-1.jpg"}') = 'saved');
+select pg_temp.check('paymatch: another link''s file', pg_temp.save(306, 'paymatch', '{"v":"ok","path":"' || pg_temp.tok(301) || '/intake-gcash-1.jpg"}') = 'bad_value');
+select pg_temp.check('paymatch: not a history file', pg_temp.save(306, 'paymatch', '{"v":"ok","path":"' || pg_temp.tok(306) || '/intake-proof-1.jpg"}') = 'bad_value');
+select pg_temp.check('paymatch: unknown tap', pg_temp.save(306, 'paymatch', '{"v":"maybe","path":"' || pg_temp.tok(306) || '/intake-gcash-1.jpg"}') = 'bad_value');
+select pg_temp.check('famsend: no saves', pg_temp.save(306, 'famsend', '{"has":"no","amount":null}') = 'saved');
+select pg_temp.check('famsend: an amount saves', pg_temp.save(306, 'famsend', '{"has":"yes","amount":3000}') = 'saved');
+select pg_temp.check('famsend: yes with 0', pg_temp.save(306, 'famsend', '{"has":"yes","amount":0}') = 'bad_value');
+select pg_temp.check('famsend: no with an amount', pg_temp.save(306, 'famsend', '{"has":"no","amount":3000}') = 'bad_value');
+select pg_temp.check('a payroll row takes the full list''s cards too', pg_temp.save(306, 'jobstart', '"gt12"') = 'saved');
+select pg_temp.check('a full-list-only row does not take the payroll cards',
+  (select pg_temp.sw('signup_full_list', 'on')) is null and (select pg_temp.start(307)) is not null
+  and pg_temp.save(307, 'jobkind', '{"v":"bpo","company":"Northwind Contact Co."}') = 'bad_card');
+select pg_temp.sw('signup_full_list', 'off');
+select pg_temp.check('clearing an answer still works', pg_temp.save(306, 'famsend', null) = 'saved'
+  and not ((pg_temp.row_of(306)).draft_intake ? 'famsend'));
+
+-- ════ placement (intake_place) ═════════════════════════════════════════════════════════════════════════
+create or replace function pg_temp.place(p_user int, p_profile text) returns jsonb language sql as $$
+  select public.intake_place((pg_temp.row_of(p_user)).id, '{"outcome":"result"}'::jsonb, p_profile::jsonb) $$;
+select pg_temp.check('placement: runs and says what it wrote',
+  (pg_temp.place(306, '{"pay_route":' || pg_temp.route() || ',"profession":"Call center / BPO — Northwind Contact Co.","monthly_income":"14_20k"}')->'wrote')
+  @> '["pay_route", "profession", "monthly_income"]'::jsonb);
+select pg_temp.check('placement: the pay card answer is copied',
+  (select pay_route = pg_temp.route()::jsonb and pay_route_at is not null from public.users where id = pg_temp.u(306)),
+  (select pay_route::text from public.users where id = pg_temp.u(306)));
+select pg_temp.check('placement: the payday the due date follows', (select payday_days = '{15,31}'::smallint[] from public.users where id = pg_temp.u(306)));
+select pg_temp.check('placement: the job', (select profession = 'Call center / BPO — Northwind Contact Co.' from public.users where id = pg_temp.u(306)));
+select pg_temp.check('placement: the old fields as before', (select monthly_income = '14_20k' from public.users where id = pg_temp.u(306)));
+-- Someone who already answered: nothing of theirs is changed.
+update public.users set pay_route = '{"where":"gcash"}'::jsonb, pay_route_at = '2026-12-01', payday_days = '{5}', profession = 'Teacher' where id = pg_temp.u(305);
+select pg_temp.check('placement: an earlier pay card answer is kept',
+  (select pg_temp.place(305, '{"pay_route":' || pg_temp.route() || ',"profession":"Call center / BPO — Northwind"}')->'skipped' ? 'pay_route (already answered)')
+  and (select pay_route = '{"where":"gcash"}'::jsonb and payday_days = '{5}'::smallint[] and profession = 'Teacher' from public.users where id = pg_temp.u(305)));
+select pg_temp.check('placement: unstamped rows never write these',
+  (select pg_temp.place(301, '{"pay_route":' || pg_temp.route() || ',"profession":"BPO"}')->'skipped' ?& array['pay_route', 'profession'])
+  and (select pay_route is null and profession is null from public.users where id = pg_temp.u(301)));
+select pg_temp.check('placement: a bad pay card answer is skipped',
+  (select pg_temp.place(304, '{"pay_route":' || pg_temp.route('{"who":"family"}') || '}')->'skipped' ? 'pay_route')
+  and (select pay_route is null from public.users where id = pg_temp.u(304)));
+
+-- ════ who can call the new functions ═══════════════════════════════════════════════════════════════════
+select pg_temp.check('nobody outside calls the switch reader',
+  not has_function_privilege('authenticated', 'app_private.signup_payroll_path_on(uuid)', 'execute')
+  and not has_function_privilege('anon', 'app_private.signup_payroll_path_on(uuid)', 'execute'));
+select pg_temp.check('nobody outside calls the pay card check', not has_function_privilege('authenticated', 'app_private.intake_payroute_ok(jsonb)', 'execute'));
+select pg_temp.check('intake_place is for the server only', not has_function_privilege('authenticated', 'public.intake_place(uuid, jsonb, jsonb)', 'execute')
+  and not has_function_privilege('anon', 'public.intake_place(uuid, jsonb, jsonb)', 'execute'));
+
+select name || ': ' || case when ok then 'ok' else 'FAIL ' || coalesce(detail, '') end from results where not ok;
+select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;
+\else
+-- ════ part 1: the pieces the new migration calls that the signup_full_list chain does not have ════════
+-- 20261213190000 and 20261216130000: the columns.
+alter table public.users add column if not exists payday_days smallint[];
+alter table public.users add column if not exists payday_days_at timestamptz;
+alter table public.users add column if not exists pay_route jsonb;
+alter table public.users add column if not exists pay_route_at timestamptz;
+-- 20261217020000: only the "after Send" branch calls these; this file tests the open link.
+create or replace function app_private.pre_screening_takes_papers(s public.pre_screenings) returns boolean language sql stable as $$ select s.status = 'open' $$;
+create or replace function app_private.late_paper_read(p_answers jsonb, p_reads jsonb, p_card text) returns jsonb language sql immutable as $$ select null::jsonb $$;
+\endif
