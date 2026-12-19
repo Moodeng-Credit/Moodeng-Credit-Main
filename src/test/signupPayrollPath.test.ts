@@ -324,3 +324,6 @@ describe('payroll path: phone and server copies', () => {
       }
    });
 });
+
+// The server's compare of a history with the pay card: supabase/functions/_shared/intakePayrollCheck.test.ts (Deno: it
+// reads the rows with incomeDocs.ts, which vitest cannot load).

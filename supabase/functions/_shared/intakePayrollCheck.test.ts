@@ -1,0 +1,68 @@
+// cd supabase/functions && deno test --no-check --allow-env --allow-read _shared/intakePayrollCheck.test.ts
+// SIGN-UP PAYROLL PATH: a sign-up history against the pay card. Made-up people, companies and amounts only.
+import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
+
+import { payrollRouteKey } from './intakeCards.ts';
+import { intakePayrollCheck, payrollRouteOf } from './intakePayrollCheck.ts';
+import type { PayRoute } from './intakePayroll.ts';
+
+// deno-lint-ignore no-explicit-any
+type Any = any;
+const ON = { rules: { payroll: true } };
+const tx = (date: string, amount: number, description = 'Received') => ({ date, amount, description, balance: null, page: 1, source_text: description });
+const doc = (rows: unknown[], extra: Record<string, unknown> = {}): Any => ({
+   readable: true,
+   doc_type: 'gcash_history',
+   institution: 'GCash',
+   currency: 'PHP',
+   holder_name: 'JUAN DELA CRUZ',
+   period_start: '2026-11-10',
+   period_end: '2026-12-18',
+   payslip: null,
+   transactions: rows,
+   fields: [],
+   ...extra
+});
+const route: PayRoute = { where: 'gcash', account: null, when: 'twice', days: [15, 31], amount: 9_000, who: 'employer', from: 'Northwind Contact Co.' };
+const at = { today: '2026-12-20', sentAt: '2026-12-20T03:00:00Z' };
+
+Deno.test('only on a stamped row, for a job, with a whole answer sent by the employer', () => {
+   assertEquals(payrollRouteOf({ work: 'job', payroute: route }, ON), route);
+   assertEquals(payrollRouteOf({ work: 'job', payroute: route }, {}), null);
+   assertEquals(payrollRouteOf({ work: 'sell', payroute: route }, ON), null);
+   assertEquals(payrollRouteOf({ work: 'job', payroute: { ...route, amount: 0 } }, ON), null);
+   assertEquals(payrollRouteOf({ work: 'job', payroute: { ...route, who: 'family' } }, ON), null);
+   assertEquals(payrollRouteOf(null, null), null);
+});
+
+Deno.test('the pay on its paydays: found, with the line as printed', () => {
+   const c = intakePayrollCheck(route, doc([tx('2026-11-14', 9_000, 'Received from NORTHWIND CONTACT CO'), tx('2026-11-30', 9_000, 'Received from NORTHWIND CONTACT CO'), tx('2026-12-15', 9_000, 'Received from NORTHWIND CONTACT CO')]), at);
+   assertEquals([c.status, c.from_self, c.route, c.day_ok], ['matched', false, payrollRouteKey(route), true]);
+   assertEquals(c.rows.length, 1);
+   assertEquals([c.rows[0].date, c.rows[0].amount], ['2026-12-15', 9_000]);
+   assert(/NORTHWIND/.test(c.rows[0].sender ?? ''), String(c.rows[0].sender));
+});
+
+Deno.test('a payday the history shows with no pay on it: not as they said', () => {
+   const c = intakePayrollCheck(route, doc([tx('2026-11-30', 9_000, 'Received from NORTHWIND CONTACT CO'), tx('2026-12-15', 9_000, 'Received from NORTHWIND CONTACT CO')]), at);
+   assertEquals(c.status, 'mismatch');
+});
+
+Deno.test('the history covers payday and the pay is not there: not found', () => {
+   assertEquals(intakePayrollCheck(route, doc([tx('2026-11-20', 500, 'Received from ANA C.')]), at).status, 'not_found');
+});
+
+Deno.test('their own name on the money is never their pay', () => {
+   const c = intakePayrollCheck(route, doc([tx('2026-12-15', 9_000, 'Received from JUAN DELA CRUZ')]), { ...at, idName: 'Juan Dela Cruz' });
+   assertEquals(c.from_self, true);
+   assert(c.status !== 'matched', c.status);
+});
+
+Deno.test('paid in cash: nothing to look for', () => {
+   assertEquals(intakePayrollCheck({ ...route, where: 'cash' }, doc([]), at).status, 'cash');
+});
+
+Deno.test('another bank than the one they named: no history of their pay account yet', () => {
+   const c = intakePayrollCheck({ ...route, where: 'bank', account: 'BPI' }, doc([tx('2026-11-20', 500, 'Received from ANA C.')]), at);
+   assertEquals(c.status, 'no_history');
+});

@@ -19,6 +19,7 @@ import { type ChatPart, computeMetrics, deepseekJson, type Extracted, type Incom
 import { BIZ_SLOT, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from './intakeBusiness.ts';
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
 import type { IntakeRead } from './intakeCards.ts';
+import { intakePayrollCheck, payrollRouteOf } from './intakePayrollCheck.ts';
 import { payMonth } from './payslipMonth.ts';
 import { paydayPayAll } from './paydayPay.ts';
 import { photoGaps, unseenDays } from './photoGaps.ts';
@@ -327,11 +328,12 @@ export async function readIntakeUpload(
    const path = list[0];
    const { data } = await svc
       .from('pre_screenings')
-      .select('id, intake_flow, status, team_decision')
+      // PAYROLL PATH: the answers and rules too, from the same row (no extra query).
+      .select('id, intake_flow, status, team_decision, draft_intake, intake_reads')
       .eq('token', token)
       .eq('user_id', userId)
       .maybeSingle();
-   const row = data as ({ id: string; intake_flow: boolean } & PapersRow) | null;
+   const row = data as ({ id: string; intake_flow: boolean; draft_intake?: unknown; intake_reads?: unknown } & PapersRow) | null;
    if (!row?.intake_flow || !takesPapers(row) || (row.status !== 'open' && !LATE_CARDS.has(card))) return { ok: false, error: 'not_found' };
    if (card === 'gscore') return readGscoreUpload(svc, userId, row.id, path, apiKey);
    if (isBizPhotoCard(card)) return readBusinessUpload(svc, userId, row.id, card, path, apiKey);
@@ -388,6 +390,15 @@ export async function readIntakeUpload(
          read = out ? toIntakeRead(card as 'proof' | 'bill' | 'gcash' | 'extra', path, out.read, doc, { lists }) : failed(path, 'failed');
          // A payslip: which cut-offs came, which one is still needed, and the month's pay once both are in.
          if (card === 'proof' && out) read = payslipCard(read, doc);
+         // SIGN-UP PAYROLL PATH (rules.payroll stamped, a job, a whole pay card answer): the payslip's employer for the
+         // team's "company said" line, and the history against the pay card. Nothing on any other row.
+         const route = (card === 'proof' || card === 'gcash') && doc && read.readable ? payrollRouteOf(row.draft_intake, row.intake_reads) : null;
+         if (route && card === 'proof') {
+            const employer = (doc?.payslip?.employer ?? (doc?.doc_type === 'payslip' ? doc?.institution : null))?.trim().slice(0, 80);
+            if (employer) read = { ...read, employer };
+         }
+         if (route && card === 'gcash' && doc && read.doc_type !== 'payslip')
+            read = { ...read, payroll_check: intakePayrollCheck(route, doc, { today: manilaToday(), sentAt: new Date().toISOString(), idName: await holder }) };
          // EVIDENCE (read-then-ask): the lines this read cannot explain, worked out in code from this read's own rows
          // (scanFacts, never the document_scans table), kept trimmed on the saved read for the borrower's tap
          // questions (intakeFollowups.ts). And a start date printed on it, for the record. Switch off: nothing.
