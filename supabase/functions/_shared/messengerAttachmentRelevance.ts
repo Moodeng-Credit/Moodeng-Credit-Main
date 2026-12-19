@@ -9,13 +9,21 @@
 // When the AI can't answer (no key, error, unreadable reply) the photo is KEPT: never lose a real one. 'unchecked' =
 // Google was down or out of credit: messengerAttachmentArchive.ts sorts it again later. 'unsorted' = it answered, but
 // not with one of our words: not tried again.
-// Key: DB vault GEMINI_API_KEY via public.gemini_api_key() (service_role only).
+// Google can't look (down, no credit, no key) → DeepSeek gives the label (George 2026-12-19: "Yes, use DeepSeek", told it
+// then sees every photo, IDs too). Its label is only a label: the photo is ALWAYS kept, also one it calls a selfie or a
+// meme, because a wrong "not relevant" would lose a real paper. If it can't name the photo either, it stays 'unchecked'.
+// Off: telegram_bot_settings.messenger_sort_backup = off. Compare with labels given by hand, nothing saved:
+// admin-messenger { action: 'sort_check', ids: [messenger_attachments id, …] }.
+// Keys: DB vault GEMINI_API_KEY via public.gemini_api_key() (service_role only); DEEPSEEK_API_KEY in the environment.
 import { withToday } from './aiToday.ts';
-import { geminiTokens, logAiUsage } from './aiUsage.ts';
+import { chatTokens, geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { gifToPng, isGif } from './gifToPng.ts';
 
 const URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
+const DEEPSEEK_URL = 'https://api.deepseek.com/chat/completions';
+/** DeepSeek's model that sees pictures (as incomeDocs.ts READER_MODEL; that file is too heavy to load for one word). */
+const DEEPSEEK_MODEL = 'deepseek-flash';
 
 export const KEEP = [
    'id',
@@ -89,21 +97,89 @@ export const keepCategory = (c: Category) => (KEEP as readonly string[]).include
 // Gemini reads jpeg, png, webp, heic, heif. A GIF (GCash screens sometimes come as one) is read by its first frame.
 const GEMINI_IMAGES = /^image\/(jpeg|png|webp|heic|heif)$/;
 
+type Photo = { mime: string; bytes: Uint8Array };
+
+/** The off switch: telegram_bot_settings.messenger_sort_backup = off. Not set = on; can't be read = not this time. */
+// deno-lint-ignore no-explicit-any
+async function backupOn(svc: any): Promise<boolean> {
+   const { data, error } = await svc.from('telegram_bot_settings').select('value').eq('key', 'messenger_sort_backup').maybeSingle();
+   return !error && String((data as { value?: unknown } | null)?.value ?? 'on').replace(/"/g, '').trim().toLowerCase() !== 'off';
+}
+
+/** DeepSeek's word for the photo, or null when it can't say. Never throws. */
+export async function deepseekCategory(img: Photo): Promise<Category | null> {
+   const key = Deno.env.get('DEEPSEEK_API_KEY');
+   if (!key || !/^image\/(jpeg|png|webp)$/.test(img.mime)) return null;
+   try {
+      // Their JSON mode sometimes answers blank: asked once more.
+      for (let attempt = 0; attempt < 2; attempt++) {
+         const res = await fetch(DEEPSEEK_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+            signal: AbortSignal.timeout(25_000),
+            body: JSON.stringify({
+               model: DEEPSEEK_MODEL,
+               // On by default, and it uses up max_tokens before the answer.
+               thinking: { type: 'disabled' },
+               max_tokens: 100,
+               temperature: 0,
+               response_format: { type: 'json_object' },
+               messages: [
+                  { role: 'system', content: withToday(SYSTEM) },
+                  {
+                     role: 'user',
+                     content: [
+                        { type: 'image_url', image_url: { url: `data:${img.mime};base64,${toBase64(img.bytes)}`, detail: 'high' } },
+                        { type: 'text', text: 'What is this picture? Reply in json with one category.' }
+                     ]
+                  }
+               ]
+            })
+         });
+         if (!res.ok) throw new Error(`${res.status} ${(await res.text().catch(() => '')).slice(0, 160)}`);
+         const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+         logAiUsage('messenger_sort_backup', DEEPSEEK_MODEL, chatTokens(json));
+         const category = categoryFromText(json.choices?.[0]?.message?.content ?? '');
+         if (category) return category;
+      }
+      return null;
+   } catch (err) {
+      console.error('messenger relevance: deepseek', err instanceof Error ? err.message.slice(0, 200) : err);
+      return null;
+   }
+}
+
+/** Google could not look: DeepSeek's label, and the photo is kept whatever it says. */
+// deno-lint-ignore no-explicit-any
+async function backupLook(svc: any, img: Photo): Promise<Relevance> {
+   try {
+      const category = (await backupOn(svc)) ? await deepseekCategory(img) : null;
+      return { keep: true, category: category ?? 'unchecked' };
+   } catch (err) {
+      console.error('messenger relevance: backup failed', err instanceof Error ? err.message : err);
+      return { keep: true, category: 'unchecked' };
+   }
+}
+
+/** The picture in a form the AIs read: a GIF becomes its first frame. Null when it can't be opened. */
+export async function readablePhoto(file: Photo): Promise<Photo | null> {
+   if (GEMINI_IMAGES.test(file.mime)) return file;
+   const png = isGif(file.bytes) ? await gifToPng(file.bytes) : null;
+   return png ? { mime: 'image/png', bytes: png } : null;
+}
+
 export async function photoRelevance(
    // deno-lint-ignore no-explicit-any
    svc: any,
-   file: { mime: string; bytes: Uint8Array }
+   file: Photo
 ): Promise<Relevance> {
    if (!file.mime.startsWith('image/')) return { keep: true, category: 'file' };
+   let img: Photo | null = null;
    try {
-      let img = file;
-      if (!GEMINI_IMAGES.test(file.mime)) {
-         const png = isGif(file.bytes) ? await gifToPng(file.bytes) : null;
-         if (!png) return { keep: true, category: 'unsorted' };
-         img = { mime: 'image/png', bytes: png };
-      }
+      img = await readablePhoto(file);
+      if (!img) return { keep: true, category: 'unsorted' };
       const { data: key } = await svc.rpc('gemini_api_key');
-      if (typeof key !== 'string' || !key) return { keep: true, category: 'unchecked' };
+      if (typeof key !== 'string' || !key) return await backupLook(svc, img);
       const res = await fetch(`${URL_BASE}/${GEMINI_MODEL}:generateContent`, {
          method: 'POST',
          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
@@ -119,8 +195,8 @@ export async function photoRelevance(
          const why = (await res.text().catch(() => '')).slice(0, 400);
          console.error('messenger relevance: gemini', res.status, why.slice(0, 200));
          // 400 = it can't take this picture (a wrong key is a 400 too). Anything else (402 no credit, 429, 5xx) is
-         // Google's side: try again later.
-         return { keep: true, category: res.status === 400 && !/api.?key/i.test(why) ? 'unsorted' : 'unchecked' };
+         // Google's side: ask DeepSeek.
+         return res.status === 400 && !/api.?key/i.test(why) ? { keep: true, category: 'unsorted' } : await backupLook(svc, img);
       }
       const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
       logAiUsage('messenger_archive_relevance', GEMINI_MODEL, geminiTokens(json));
@@ -132,6 +208,6 @@ export async function photoRelevance(
       return category ? { keep: keepCategory(category), category } : { keep: true, category: 'unsorted' };
    } catch (err) {
       console.error('messenger relevance failed', err instanceof Error ? err.message : err);
-      return { keep: true, category: 'unchecked' };
+      return img ? await backupLook(svc, img) : { keep: true, category: 'unchecked' };
    }
 }

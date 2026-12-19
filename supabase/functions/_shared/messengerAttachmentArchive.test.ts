@@ -101,10 +101,16 @@ Deno.test('waiting photos get their label, also one we would not have stored', a
    assertEquals([r.out, w.map((x) => x.category)], [2, ['wallet_screen', 'meme_or_sticker']]);
 });
 
-Deno.test('it stops when Google is down again, and a picture it cannot name is not tried twice', async () => {
-   const w = waits(4);
-   const r = await world(w, [{ status: 200, category: 'nonsense' }, { status: 400 }, { status: 402 }], (svc) => sortUnchecked(svc));
-   assertEquals([r.out, r.looks(), w.map((x) => x.category)], [2, 3, ['unsorted', 'unsorted', 'unchecked', 'unchecked']]);
+Deno.test('it stops when Google is down again (two in a row), and a picture it cannot name is not tried twice', async () => {
+   const w = waits(5);
+   const r = await world(w, [{ status: 200, category: 'nonsense' }, { status: 400 }, { status: 402 }, { status: 402 }], (svc) => sortUnchecked(svc));
+   assertEquals([r.out, r.looks(), w.map((x) => x.category)], [2, 4, ['unsorted', 'unsorted', 'unchecked', 'unchecked', 'unchecked']]);
+});
+
+Deno.test('one photo nobody can look at does not hold up the others', async () => {
+   const w = waits(3);
+   const r = await world(w, [{ status: 503 }, { status: 200, category: 'bill' }, { status: 200, category: 'id' }], (svc) => sortUnchecked(svc));
+   assertEquals([r.out, w.map((x) => x.category)], [2, ['unchecked', 'bill', 'id']]);
 });
 
 Deno.test('a new photo that gets sorted pulls up to five waiting ones along', async () => {

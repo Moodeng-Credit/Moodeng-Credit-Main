@@ -11,11 +11,11 @@
 // Only what's relevant is stored (George, 2026-12-02): each photo gets one quick AI look first
 // (messengerAttachmentRelevance.ts). Selfies, memes, food and other random photos get a row with
 // skipped = 'not_relevant' and their category, and no file. When the AI can't tell, the photo is kept.
-// Google down or out of credit: the photo is saved as 'unchecked'. The next photo that does get sorted shows Google is
-// back, and up to CATCH_UP waiting ones are sorted right after it (sortUnchecked). Found 2026-12-19: 78 photos since
+// Google down or out of credit: DeepSeek gives the label. Neither can: the photo is saved as 'unchecked'. The next photo
+// that does get sorted shows one of them is back, and up to CATCH_UP waiting ones are sorted right after it (sortUnchecked). Found 2026-12-19: 78 photos since
 // 12-07 had no label, and nothing ever went back to them.
 // Switch: telegram_bot_settings.messenger_archive ('off' = save nothing).
-import { photoRelevance } from './messengerAttachmentRelevance.ts';
+import { deepseekCategory, photoRelevance, readablePhoto } from './messengerAttachmentRelevance.ts';
 import { parseSendPulseEvents } from './sendpulseEvents.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -116,8 +116,8 @@ const CATCH_UP_DAYS = 14;
 
 /**
  * Sort photos that were saved while the AI could not look. Only the label changes: the file stays, also when the label
- * is one we would not have stored. Stops at the first one the AI can't look at (it is down again). Returns how many
- * got a label.
+ * is one we would not have stored. Stops at the second one nobody can look at (they are down again; one alone may be a bad
+ * photo). Returns how many got a label.
  */
 export async function sortUnchecked(svc: Svc, limit = CATCH_UP): Promise<number> {
    const since = new Date(Date.now() - CATCH_UP_DAYS * 86_400_000).toISOString();
@@ -131,12 +131,16 @@ export async function sortUnchecked(svc: Svc, limit = CATCH_UP): Promise<number>
       .limit(limit);
    if (error) throw new Error(error.message);
    let sorted = 0;
+   let missed = 0;
    for (const r of (data as Array<{ id: string; path: string; mime: string | null }> | null) ?? []) {
       const { data: blob } = await svc.storage.from(BUCKET).download(r.path);
       if (!blob) continue;
       const bytes = new Uint8Array(await (blob as Blob).arrayBuffer());
       const { category } = await photoRelevance(svc, { mime: sniffMime(bytes, r.mime ?? ''), bytes });
-      if (category === 'unchecked') break;
+      if (category === 'unchecked') {
+         if (++missed === 2) break;
+         continue;
+      }
       const { error: failed } = await svc.from('messenger_attachments').update({ category }).eq('id', r.id).eq('category', 'unchecked');
       if (!failed) sorted++;
    }
@@ -266,4 +270,20 @@ export async function backfillAttachments(svc: Svc, opts: { days: number; budget
       from += 500;
    }
    return stats;
+}
+
+/** admin-messenger 'sort_check': what DeepSeek would call these saved photos, next to the label they have. Saves nothing. */
+export async function checkBackupSort(svc: Svc, ids: string[]) {
+   const { data, error } = await svc.from('messenger_attachments').select('id, path, mime, category').in('id', ids).not('path', 'is', null);
+   if (error) throw new Error(error.message);
+   const out: Array<{ id: string; label: string | null; deepseek: string | null; ms: number }> = [];
+   for (const r of (data as Array<{ id: string; path: string; mime: string | null; category: string | null }> | null) ?? []) {
+      const { data: blob } = await svc.storage.from(BUCKET).download(r.path);
+      if (!blob) continue;
+      const bytes = new Uint8Array(await (blob as Blob).arrayBuffer());
+      const img = await readablePhoto({ mime: sniffMime(bytes, r.mime ?? ''), bytes });
+      const started = Date.now();
+      out.push({ id: r.id, label: r.category, deepseek: img ? await deepseekCategory(img) : null, ms: Date.now() - started });
+   }
+   return { photos: out };
 }
