@@ -1,10 +1,16 @@
 // WhatsApp: WHEN a person wrote to us (or we to them), never what (George 2026-12-20: replies were only in SendPulse,
 // so the team could not see who has gone silent). Rows in whatsapp_contact_events through log_whatsapp_contact (migration
-// 20261220120000_reminder_answers.sql), off unless telegram_bot_settings.whatsapp_reply_log = 'on'. Read by the
+// 20261220130000_reminder_answers.sql), off unless telegram_bot_settings.whatsapp_reply_log = 'on'. Read by the
 // admin Reach block and the morning "📞 Call today" list.
+
+import { readSettingCached, WHATSAPP_REPLY_LOG_KEY } from './reminderAnswerWords.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
+
+/** whatsapp_reply_log = 'on' (cached a minute). Missing, unreadable or anything else = off. */
+export const whatsappReplyLogOn = async (svc: Svc): Promise<boolean> =>
+   ((await readSettingCached(svc, WHATSAPP_REPLY_LOG_KEY)) ?? '').trim().toLowerCase() === 'on';
 
 export type WhatsAppKind = 'text' | 'image' | 'audio' | 'template' | 'other';
 
@@ -18,11 +24,13 @@ export const whatsappKind = (type: unknown): WhatsAppKind => {
    return 'other';
 };
 
-/** One row in whatsapp_contact_events (log_whatsapp_contact: off unless whatsapp_reply_log = 'on'). Never throws. */
+/** One row in whatsapp_contact_events, only when whatsapp_reply_log = 'on' (checked here first). Never throws. */
 export const logWhatsAppContact = async (
    svc: Svc,
    row: { contactId?: string | null; phone?: string | null; direction: 'in' | 'out'; kind: WhatsAppKind; at?: Date | null }
 ): Promise<boolean> => {
+   // Switch off (the default): no RPC at all, so live paths cost nothing and work before the migration exists.
+   if (!(await whatsappReplyLogOn(svc))) return false;
    try {
       const { data, error } = await svc.rpc('log_whatsapp_contact', {
          p_contact_id: row.contactId ?? null,

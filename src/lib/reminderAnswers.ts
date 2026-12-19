@@ -2,7 +2,7 @@
 // under the Repay button and on the dashboard's loan card when a loan is due within 3 days or late, with two answers:
 // "I need more days" (how many, why) and "Call me". The team hears it at once; the due date does NOT move by itself.
 // Switch telegram_bot_settings.reminder_answers = off | test | on (default off). Server: reminder_answer_state() /
-// answer_reminder() (migration 20261220120000_reminder_answers.sql), which checks everything again.
+// answer_reminder() (migration 20261220130000_reminder_answers.sql), which checks everything again.
 import type { LocaleCode } from '@/i18n/translations';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -62,7 +62,11 @@ export const answerStateFrom = (v: unknown): ReminderAnswerState => {
    return { on: true, phone: typeof o.phone === 'string' && /^\+[0-9]{8,15}$/.test(o.phone) ? o.phone : null, open };
 };
 
-/** Signed in: is the card on for me, the number "Call me" confirms, what I already asked. Any failure = off. */
+/**
+ * Signed in: is the card on for me, the number "Call me" confirms, what I already asked. Any failure = off, silently:
+ * before the migration is applied the function does not exist yet, and that must hide the card with no console noise
+ * and no toast.
+ */
 export async function loadReminderAnswerState(): Promise<ReminderAnswerState> {
    try {
       const { data, error } = await getSupabaseBrowserClient().rpc('reminder_answer_state' as never);
@@ -124,7 +128,7 @@ export const ANSWER_COPY: Record<'en' | 'fil', Copy> = {
       callThis: 'Call this number?',
       yesCall: 'Yes, call me',
       sentCall: 'We call you today.',
-      askedDays: (n) => `You asked for ${n ?? 'more'} more days. We answer today.`,
+      askedDays: (n) => (n ? `You asked for ${n} more days. We answer today.` : 'You asked for more days. We answer today.'),
       askedCall: 'You asked for a call. We call you today.',
       noNumber: 'We don’t have your number yet. Message us on Messenger.',
       limit: 'We got your messages today. We answer soon.',
@@ -145,7 +149,7 @@ export const ANSWER_COPY: Record<'en' | 'fil', Copy> = {
       callThis: 'Tawagan ka sa numerong ito?',
       yesCall: 'Oo, tawagan ako',
       sentCall: 'Tatawagan ka namin ngayong araw.',
-      askedDays: (n) => `Humingi ka ng ${n ?? 'ilang'} araw pa. Sasagot kami ngayong araw.`,
+      askedDays: (n) => (n ? `Humingi ka ng ${n} araw pa. Sasagot kami ngayong araw.` : 'Humingi ka ng dagdag na araw. Sasagot kami ngayong araw.'),
       askedCall: 'Humingi ka ng tawag. Tatawagan ka namin ngayong araw.',
       noNumber: 'Wala pa kaming numero mo. Mag-message sa amin sa Messenger.',
       limit: 'Natanggap namin ang mga mensahe mo ngayon. Sasagot kami agad.',
@@ -184,3 +188,7 @@ export const cantPayPreviewFrom = (search: string, loanId: string): CantPayPrevi
       ...(v === 'days' ? { days: 5 as const, reason: 'pay_late' as const } : {})
    };
 };
+
+/** Dev builds only: ?cantpay=… on any page (the dashboard preview) shows the card from cantPayPreviewFrom. Else undefined. */
+export const devCantPayPreview = (loanId: string, search = typeof window === 'undefined' ? '' : window.location.search): CantPayPreview | undefined =>
+   import.meta.env.DEV && new URLSearchParams(search).has('cantpay') ? cantPayPreviewFrom(search, loanId) : undefined;

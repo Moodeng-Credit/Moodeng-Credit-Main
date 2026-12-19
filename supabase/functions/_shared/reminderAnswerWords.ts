@@ -6,6 +6,31 @@ export const REMINDER_ANSWERS_KEY = 'reminder_answers';
 export type ReminderAnswersMode = 'off' | 'test' | 'on';
 export type ReminderAnswer = 'will_pay' | 'more_days' | 'call';
 
+export const WHATSAPP_REPLY_LOG_KEY = 'whatsapp_reply_log';
+
+/**
+ * One telegram_bot_settings value, read at most once a minute per function instance (module cache), so a live path
+ * with the switch off costs one small settings read and no RPC. Missing row, error or throw = null (= off).
+ */
+export const SETTING_CACHE_MS = 60_000;
+const settingCache = new Map<string, { value: string | null; at: number }>();
+// deno-lint-ignore no-explicit-any
+export const readSettingCached = async (svc: any, key: string, now = Date.now()): Promise<string | null> => {
+   const hit = settingCache.get(key);
+   if (hit && now - hit.at < SETTING_CACHE_MS) return hit.value;
+   let value: string | null = null;
+   try {
+      const { data, error } = await svc.from('telegram_bot_settings').select('value').eq('key', key).maybeSingle();
+      value = error ? null : ((data as { value?: string | null } | null)?.value ?? null);
+   } catch {
+      value = null;
+   }
+   settingCache.set(key, { value, at: now });
+   return value;
+};
+/** Tests only. */
+export const clearSettingCache = (): void => settingCache.clear();
+
 /** The setting's value as a mode: anything unexpected or missing = off. Pure. */
 export const reminderAnswersMode = (value: unknown): ReminderAnswersMode => {
    const v = typeof value === 'string' ? value.trim().toLowerCase() : '';

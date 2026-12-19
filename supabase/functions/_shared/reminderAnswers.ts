@@ -3,9 +3,17 @@
 // dashboard, and taps under the Messenger reminder), the team hears it at once, night-shift people get their
 // reminders in the evening, and 3 days of silence puts a late loan on the morning "📞 Call today" list.
 // Switch telegram_bot_settings.reminder_answers = off | test | on (missing = off); the WhatsApp log has its own,
-// whatsapp_reply_log. SQL: migration 20261220120000_reminder_answers.sql. Nothing here moves a due date.
+// whatsapp_reply_log. SQL: migration 20261220130000_reminder_answers.sql. Nothing here moves a due date.
 import { adminUserUrl, linkRows, OPEN_IN_ADMIN_TEXT, stampCard } from './adminCards.ts';
-import { chatReply, REMINDER_ANSWERS_KEY, type ReminderAnswer, reminderAnswersMode, type ReminderAnswersMode, tapAnswer } from './reminderAnswerWords.ts';
+import {
+   chatReply,
+   readSettingCached,
+   REMINDER_ANSWERS_KEY,
+   type ReminderAnswer,
+   reminderAnswersMode,
+   type ReminderAnswersMode,
+   tapAnswer
+} from './reminderAnswerWords.ts';
 import { callTelegramApi, type TelegramInlineKeyboard } from './telegram.ts';
 
 export * from './reminderAnswerWords.ts';
@@ -13,15 +21,9 @@ export * from './reminderAnswerWords.ts';
 // deno-lint-ignore no-explicit-any
 type Svc = any;
 
-/** Reads the switch. Any failure = off, so reminders go out exactly as before. */
-export const readReminderAnswersMode = async (svc: Svc): Promise<ReminderAnswersMode> => {
-   try {
-      const { data, error } = await svc.from('telegram_bot_settings').select('value').eq('key', REMINDER_ANSWERS_KEY).maybeSingle();
-      return error ? 'off' : reminderAnswersMode((data as { value?: string } | null)?.value);
-   } catch {
-      return 'off';
-   }
-};
+/** Reads the switch (cached a minute). Any failure = off, so reminders go out exactly as before. */
+export const readReminderAnswersMode = async (svc: Svc): Promise<ReminderAnswersMode> =>
+   reminderAnswersMode(await readSettingCached(svc, REMINDER_ANSWERS_KEY));
 
 // ── What the team reads ────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -67,7 +69,7 @@ const usd = (v: number | string) => `$${(Number(v) || 0).toFixed(2)}`;
 export const reminderAnswerCard = (f: ReminderAnswerFacts): { text: string; keyboard: TelegramInlineKeyboard } => {
    const ask =
       f.answer === 'more_days'
-         ? `🙋 ${f.name} needs ${f.days ?? 'more'} more days${f.reason ? ` · ${REASON_WORDS[f.reason] ?? f.reason}` : ''}`
+         ? `🙋 ${f.name} needs ${f.days ? `${f.days} more days` : "more days (didn't say how many)"}${f.reason ? ` · ${REASON_WORDS[f.reason] ?? f.reason}` : ''}`
          : f.answer === 'call'
            ? `📞 ${f.name} wants a call${f.awake === 'night' ? ' · night shift' : ''}${f.phone ? ` · ${f.phone}` : ' · no number on file'}`
            : `👍 ${f.name} will pay on time`;
@@ -153,6 +155,9 @@ export const handleReminderAnswerDone = async (svc: Svc, query: DoneQuery, admin
    return true;
 };
 
+/** A tap after 3 answers today: nothing new was saved. */
+export const TAP_LIMIT_REPLY = 'We got your earlier message. Need us now? moodeng.app/repay';
+
 // ── Taps in the chat ───────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -169,11 +174,21 @@ export const handleReminderAnswerTap = async (
 ): Promise<boolean> => {
    const answer = tapAnswer(text);
    if (!answer) return false;
+   // Switch off (or unreadable): not ours, and no RPC at all; the message goes on to the other handlers as before.
+   if ((await readReminderAnswersMode(svc)) === 'off') return false;
    try {
       const { data, error } = await svc.rpc('answer_reminder_from_chat', { p_user: userId, p_answer: answer, p_source: source });
       if (error) throw new Error(error.message);
       const r = (data ?? {}) as { status?: string; due_on?: string | null; late_days?: number };
-      if (r.status !== 'saved' && r.status !== 'already' && r.status !== 'limit') return false;
+      // saved / already = there is an open answer, so the usual line is true. limit = 3 today already: nothing was
+      // saved and no card went to the team, so say so and point to the page. Anything else (off, no loan in the
+      // window): not ours, no reply.
+      if (r.status === 'limit') {
+         await reply(TAP_LIMIT_REPLY);
+         console.log(`[reminderAnswers] ${source} tap ${answer} → limit`);
+         return true;
+      }
+      if (r.status !== 'saved' && r.status !== 'already') return false;
       await reply(chatReply(answer, r.due_on ?? null, Number(r.late_days) || 0));
       console.log(`[reminderAnswers] ${source} tap ${answer} → ${r.status}`);
       return true;
@@ -185,11 +200,22 @@ export const handleReminderAnswerTap = async (
 
 // ── The morning call list ──────────────────────────────────────────────────────────────────────────────────────────
 
-export type CallTodayRow = { loan_id: string; user_id: string; name: string; owed: number | string; days_late: number; phone: string | null; night: boolean };
+export type CallTodayRow = {
+   loan_id: string;
+   user_id: string;
+   name: string;
+   owed: number | string;
+   days_late: number;
+   phone: string | null;
+   night: boolean;
+   /** False when WhatsApp replies could not be seen for this loan's whole silence (whatsapp_reply_log off or newer). */
+   whatsapp_checked?: boolean;
+};
 
 /**
- * "📞 Call today — 3 days of silence" then one line each:
+ * "📞 Call today — 2 late, no reply on Messenger, WhatsApp, email or chat for 3+ days" then one line each:
  *   • Ben · $30.00 · 5 days late · +639170000055 · night shift
+ * When WhatsApp replies were not visible for any of them, the header says so: it never claims a line it could not check.
  * Null when nobody is on it. Pure.
  */
 export const callTodayText = (rows: CallTodayRow[]): string | null => {
@@ -198,11 +224,16 @@ export const callTodayText = (rows: CallTodayRow[]): string | null => {
       (r) =>
          `• ${r.name} · ${usd(r.owed)} · ${r.days_late} day${r.days_late === 1 ? '' : 's'} late · ${r.phone ?? 'no number'}${r.night ? ' · night shift' : ''}`
    );
-   return `📞 Call today — ${rows.length} late, silent 3+ days\n${lines.join('\n')}`;
+   const allWhatsApp = rows.every((r) => r.whatsapp_checked === true);
+   const head = allWhatsApp
+      ? `📞 Call today — ${rows.length} late, no reply on Messenger, WhatsApp, email or chat for 3+ days`
+      : `📞 Call today — ${rows.length} late, no reply on Messenger, email or chat for 3+ days (WhatsApp replies not checked)`;
+   return `${head}\n${lines.join('\n')}`;
 };
 
-/** The list for the morning post (service role). Any failure = no section, the post goes out as before. */
+/** The list for the morning post (service role). Switch off = no RPC, no section. Any failure = no section. */
 export const loadCallToday = async (svc: Svc): Promise<CallTodayRow[]> => {
+   if ((await readReminderAnswersMode(svc)) === 'off') return [];
    try {
       const { data, error } = await svc.rpc('call_today_list');
       if (error) {
