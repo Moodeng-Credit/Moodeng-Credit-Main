@@ -28,7 +28,7 @@ const fake = vi.hoisted(() => ({
    tracked: [] as Array<[string, Record<string, unknown>]>
 }));
 vi.mock('posthog-js', () => ({ default: { capture: (e: string, p: Record<string, unknown>) => fake.tracked.push([e, p]) } }));
-vi.mock('@/i18n/LocalizationProvider', () => ({ useLocalization: () => ({ locale: 'en' }) }));
+vi.mock('@/i18n', async (orig) => ({ ...(await orig<object>()), useLocalization: () => ({ locale: 'en' }) }));
 vi.mock('@/lib/reminderAnswers', async (real) => ({
    ...(await real<typeof import('@/lib/reminderAnswers')>()),
    loadReminderAnswerState: () => Promise.resolve(fake.state),

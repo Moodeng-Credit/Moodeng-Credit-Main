@@ -5,7 +5,7 @@ import posthog from 'posthog-js';
 
 import { ChoiceChips } from '@/components/aboutYou/moneyParts';
 
-import { useLocalization } from '@/i18n/LocalizationProvider';
+import { useLocalization } from '@/i18n';
 import {
    ANSWER_COPY,
    ANSWER_DAYS,
