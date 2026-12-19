@@ -71,7 +71,9 @@ export const listenDue = (r: ListenRow): boolean => {
 
 /** What they typed about their work and pay, to settle it. Pure. */
 export const typedOf = (r: ListenRow): string[] =>
-   (Array.isArray(r.answers) ? r.answers : []).flatMap((a) => (/^(job|job_q\d|money_q1)$/.test(a.q) && a.text?.trim() ? [a.text.trim()] : []));
+   (Array.isArray(r.answers) ? r.answers : []).flatMap((a) =>
+      /^(job|job_q\d|money_q1)$/.test(a.q) && a.text?.trim() ? [a.text.trim()] : []
+   );
 
 /** When it was switched on, or null = off. Pure. */
 export const onSince = (value: unknown): string | null => {
@@ -90,14 +92,19 @@ const toBase64 = (bytes: Uint8Array) => {
 };
 
 /** One sound file → the words, '' when it heard none. Throws ListenerDown, or an Error about this file. */
-export async function listen(key: string, wav: Uint8Array, call: typeof fetch = fetch): Promise<string> {
+export async function listen(
+   key: string,
+   wav: Uint8Array,
+   call: typeof fetch = fetch,
+   opts: { timeoutMs?: number; feature?: string } = {}
+): Promise<string> {
    if (wav.length > MAX_WAV) throw new Error('sound file too big');
    let res: Response;
    try {
       res = await call(`https://${HOST}/api/v1/services/aigc/multimodal-generation/generation`, {
          method: 'POST',
          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-         signal: AbortSignal.timeout(40_000),
+         signal: AbortSignal.timeout(opts.timeoutMs ?? 40_000),
          body: JSON.stringify({
             model: SECOND_LISTENER_MODEL,
             input: { messages: [{ role: 'user', content: [{ audio: `data:audio/wav;base64,${toBase64(wav)}` }] }] },
@@ -109,6 +116,8 @@ export async function listen(key: string, wav: Uint8Array, call: typeof fetch = 
    }
    if (!res.ok) {
       const why = `${res.status} ${(await res.text().catch(() => '')).slice(0, 200)}`;
+      // "No words in this sound" comes as an error, but it is an answer: they heard nothing (2 of 30 clips, 2026-12-19).
+      if (res.status === 400 && /HAVE_NO_WORDS/i.test(why)) return '';
       // 400 is about the file; a wrong key or an unpaid account can come as a 400 too.
       if (res.status === 400 && !/api.?key|arrear|quota|overdue/i.test(why)) throw new Error(why);
       throw new ListenerDown(why);
@@ -118,7 +127,10 @@ export async function listen(key: string, wav: Uint8Array, call: typeof fetch = 
       usage?: { input_tokens?: unknown; output_tokens?: unknown };
    } | null;
    const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
-   logAiUsage('second_listener', SECOND_LISTENER_MODEL, { input: n(json?.usage?.input_tokens), output: n(json?.usage?.output_tokens) });
+   logAiUsage(opts.feature ?? 'second_listener', SECOND_LISTENER_MODEL, {
+      input: n(json?.usage?.input_tokens),
+      output: n(json?.usage?.output_tokens)
+   });
    const text = json?.output?.text ?? json?.output?.sentence?.text;
    if (!json?.output) throw new ListenerDown('empty answer');
    return typeof text === 'string' ? text.trim() : '';
@@ -183,7 +195,11 @@ export async function secondListenOne(svc: SupabaseClient, id: string, opts: { d
 
 /** Only while this is still the grade it was compared with. */
 const save = async (svc: SupabaseClient, r: ListenRow, result: SecondListen) => {
-   const { error } = await svc.from('pre_screenings').update({ second_listen: result }).eq('id', r.id).eq('graded_at', r.graded_at ?? '');
+   const { error } = await svc
+      .from('pre_screenings')
+      .update({ second_listen: result })
+      .eq('id', r.id)
+      .eq('graded_at', r.graded_at ?? '');
    if (error) throw new Error(error.message);
 };
 
@@ -197,7 +213,13 @@ export async function secondListenRun(svc: SupabaseClient, opts: { dry?: boolean
    if (!since || (!key && !opts.deps)) return out;
    out.on = true;
    const from = new Date(Math.max(Date.parse(since), now - LOOKBACK_DAYS * DAY)).toISOString();
-   const { data, error } = await svc.from('pre_screenings').select(FIELDS).eq('status', 'graded').gte('graded_at', from).order('graded_at', { ascending: false }).limit(100);
+   const { data, error } = await svc
+      .from('pre_screenings')
+      .select(FIELDS)
+      .eq('status', 'graded')
+      .gte('graded_at', from)
+      .order('graded_at', { ascending: false })
+      .limit(100);
    if (error) {
       console.error('second listener: rows', error.message);
       return out;
