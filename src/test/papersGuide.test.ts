@@ -102,7 +102,7 @@ describe('the ✓ / ✗ strip', () => {
       history: {
          none: ['✓history-scroll', '✗history-one-receipt'],
          short_history: ['✓history-scroll', '✗history-one-screen'],
-         old_history: ['✓history-scroll', '✗history-one-screen'],
+         old_history: ['✓history-scroll'],
          wrong_paper: ['✓history-scroll', '✗history-one-receipt'],
          no_money: ['✓lands'],
          half_month: ['✓history-scroll', '✗history-one-receipt']

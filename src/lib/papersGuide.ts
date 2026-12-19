@@ -84,11 +84,13 @@ export function stripFor(row: GuideRow, lang: PapersLanguage): GuideShot[] | nul
    if (!codeTakesGuide(code)) return null;
    const w = guideWords(lang);
    if (guide === 'history') {
-      if (code === 'short_history' || code === 'old_history')
+      if (code === 'short_history')
          return [
             { slot: 'history-scroll', ok: true, caption: w.sheet.history.ok },
             { slot: 'history-one-screen', ok: false, caption: w.sheet.history.no[2] }
          ];
+      // Too old: the right one is the last 30 days ("one screen" would not be the mistake).
+      if (code === 'old_history') return [{ slot: 'history-scroll', ok: true, caption: w.sheet.history.ok }];
       // The account they sent has no money coming in: the pair card's right half.
       if (code === 'no_money') return [{ slot: 'lands', ok: true, caption: w.pair.landsJob }];
       return [

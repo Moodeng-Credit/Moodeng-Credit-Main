@@ -34,9 +34,14 @@ export default function GuideSheet({
    // Once when it opens (the page behind re-renders while papers are read: focus must not jump).
    useEffect(() => {
       panelRef.current?.focus({ preventScroll: true });
-      const onKey = (event: KeyboardEvent) => event.key === 'Escape' && closeNow.current();
-      window.addEventListener('keydown', onKey);
-      return () => window.removeEventListener('keydown', onKey);
+      // Escape closes the sheet only: caught first, so the loan form behind (which Escape closes) never hears it.
+      const onKey = (event: KeyboardEvent) => {
+         if (event.key !== 'Escape') return;
+         event.stopPropagation();
+         closeNow.current();
+      };
+      window.addEventListener('keydown', onKey, true);
+      return () => window.removeEventListener('keydown', onKey, true);
    }, []);
 
    if (typeof document === 'undefined') return null;

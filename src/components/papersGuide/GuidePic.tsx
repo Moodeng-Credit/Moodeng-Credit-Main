@@ -218,8 +218,8 @@ const DRAWINGS: Record<GuideSlot, () => ReactNode> = {
       </>
    ),
    'earnings-month': () => (
-      <div className="pgx-phone">
-         <p className="pgx-h">Earnings</p>
+      <div className="pgx-phone c">
+         <p className="pgx-name">{NAME}</p>
          <Row amount="₱2,400" day="Dec 14–20" />
          <Row amount="₱2,300" day="Dec 7–13" />
          <p className="pgx-row">
@@ -267,7 +267,8 @@ export default function GuidePic({
    const src = guidePhotoSrc(slot, photos);
    return (
       <div className="pgx-pic" data-size={size} data-slot={slot} data-testid={`guide-pic-${slot}`}>
-         <div aria-hidden="true" className={`pgx-frame ${ok === false ? 'no' : ok === undefined ? 'plain' : ''}`}>
+         {/* data-i18n-skip: the page translator leaves the sample words in the drawing alone. */}
+         <div aria-hidden="true" data-i18n-skip="" className={`pgx-frame ${ok === false ? 'no' : ok === undefined ? 'plain' : ''}`}>
             {src ? (
                <img alt="" decoding="async" draggable={false} loading="lazy" src={src} />
             ) : (

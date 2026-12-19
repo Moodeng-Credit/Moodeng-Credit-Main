@@ -458,6 +458,10 @@ function PaperRow({
    const guided = Boolean(guide) && canUpload && !paper.ask;
    const strip = guided ? stripFor(guideRow, language) : null;
    const [sheet, setSheet] = useState(false);
+   // The row started reading (or is done) while the sheet was open: it closes for good, never comes back by itself.
+   useEffect(() => {
+      if (!canUpload) setSheet(false);
+   }, [canUpload]);
    // The preview never writes the flag, so it shows the sheet once per load, as a phone does once ever.
    const seenHere = useRef(false);
    useEffect(() => {
