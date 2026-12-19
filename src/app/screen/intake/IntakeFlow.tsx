@@ -56,6 +56,8 @@ import {
    isEvidenceCard,
    MAX_FILES,
    notYetReason,
+   type JobSaid,
+   jobkindGuess,
    onPayroll,
    payrollDerived,
    payrollSkipsInterview,
@@ -244,7 +246,8 @@ export default function IntakeFlow({
    onExitBack,
    recorder,
    interview = false,
-   needProof = false
+   needProof = false,
+   jobSaid
 }: {
    token: string | null;
    boot: IntakeBoot;
@@ -259,8 +262,11 @@ export default function IntakeFlow({
    interview?: boolean;
    /** HOOK proof required: the send was refused without readable proof: only the proof ask, then finish again. */
    needProof?: boolean;
+   /** SIGN-UP PAYROLL PATH: what they typed at "What is your job?" before the cards (the job card asks it back). */
+   jobSaid?: JobSaid | null;
 }) {
    const lang = langOf(locale);
+   const jobGuess = useMemo(() => (jobSaid ? jobkindGuess(jobSaid.typedJob, jobSaid.category, jobSaid.followups) : null), [jobSaid]);
    // EVIDENCE: the page never gets the evidence answers, the rule or the GScore read (off: the same contents as before).
    const onFinish = (finish: IntakeFinish, b: IntakeBoot) => finishTo(finish, withoutEvidence(b.answers, b.reads));
    // HOOK evidence sign-up cards (switch evidence_signup, default off): Q-START, where pay lands, GCredit + GScore, the
@@ -1235,6 +1241,7 @@ export default function IntakeFlow({
             lang={lang}
             reads={rr(reads)}
             onChangePayAccount={onChangePayAccount}
+            jobGuess={jobGuess}
             onCommit={(value, auto) => commit(current, value, auto)}
             onSkipUpload={() =>
                // HOOK proof required: the proof card has no skip; its link opens the send page (checked there).

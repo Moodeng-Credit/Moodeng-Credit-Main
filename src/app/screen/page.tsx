@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
 import { Loader2 } from 'lucide-react';
@@ -903,6 +903,21 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       });
       // eslint-disable-next-line react-hooks/exhaustive-deps -- once per screen
    }, [stepKey]);
+
+   // SIGN-UP PAYROLL PATH: what they typed at "What is your job?" and its follow-ups, for the job card to ask back
+   // (the job asked once). Their own words only; the cards decide whether to use it.
+   const jobSaid = useMemo(() => {
+      const at = questions.findIndex((q) => q.kind === 'job');
+      if (at < 0) return null;
+      const job = questions[at] as ScreenQuestion & { typed_job?: unknown; category?: unknown };
+      const textOf = (id: string) => uploaded.find((u) => u.q === id)?.text?.trim() || null;
+      const typed = typeof job.typed_job === 'string' && job.typed_job.trim() ? job.typed_job : textOf(job.id);
+      const followups = questions.slice(at + 1).flatMap((q) => {
+         const a = textOf(q.id);
+         return a ? [{ q: q.text, a }] : [];
+      });
+      return { typedJob: typed, category: typeof job.category === 'string' ? job.category : null, followups };
+   }, [questions, uploaded]);
 
    const authUser = useSelector((state: RootState) => state.auth.user);
    const isAuthChecked = useSelector((state: RootState) => state.auth.isAuthChecked);
@@ -2228,6 +2243,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                <IntakeFlow
                   boot={intakeBoot}
                   interview={interviewOn}
+                  jobSaid={jobSaid}
                   locale={locale}
                   needProof={needProof}
                   onExitBack={leaveIntake}

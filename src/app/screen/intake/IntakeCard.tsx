@@ -71,6 +71,8 @@ type Props = {
    reads?: IntakeReads;
    /** SIGN-UP PAYROLL PATH: "Not BPI? Change it" on "Your pay" (the account changes, then its history is asked). */
    onChangePayAccount?: (place: { where: 'gcash' | 'maya' | 'bank' | 'cash'; account: string | null }) => void;
+   /** SIGN-UP PAYROLL PATH: the job card's guess from what they typed before the cards (jobkindGuess). */
+   jobGuess?: { v: 'bpo' | 'va' | 'other' | null; company: string | null } | null;
 };
 
 export type EvidenceParts = {
@@ -160,7 +162,8 @@ export default function IntakeCard({
    onAddMore,
    evidence,
    reads,
-   onChangePayAccount
+   onChangePayAccount,
+   jobGuess
 }: Props) {
    const def = cardById(card)!;
    // The working value of this card (saved on Next or on a one-tap pick).
@@ -413,7 +416,7 @@ export default function IntakeCard({
    switch (card) {
       // SIGN-UP PAYROLL PATH (switch signup_payroll_path): the job, how they get paid, "Your pay", money to family.
       case 'jobkind':
-         return <JobKindCard lang={lang} onCommit={(v) => onCommit(v, false)} value={answers.jobkind} />;
+         return <JobKindCard guess={jobGuess} lang={lang} onCommit={(v) => onCommit(v, false)} value={answers.jobkind} />;
       case 'payroute':
          return <PayRouteCard company={answers.jobkind?.company ?? ''} lang={lang} onCommit={(v) => onCommit(v, false)} value={answers.payroute} />;
       case 'paymatch': {

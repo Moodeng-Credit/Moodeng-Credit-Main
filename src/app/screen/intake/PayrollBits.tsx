@@ -42,18 +42,39 @@ export const placeOf = (r: Pick<PayRoute, 'where' | 'account'> | null | undefine
 // the loan form's pay card (PayRouteStep). `contents` keeps the card's own layout.
 export function JobKindCard({
    value,
+   guess,
    lang,
    onCommit
 }: {
    value: IntakeAnswers['jobkind'] | undefined;
+   /** What they typed at "What is your job?" (jobkindGuess): asked back as one tap when the kind and company are known. */
+   guess?: { v: 'bpo' | 'va' | 'other' | null; company: string | null } | null;
    lang: Lang;
    onCommit: (v: NonNullable<IntakeAnswers['jobkind']>) => void;
 }) {
-   const [kind, setKind] = useState<'bpo' | 'va' | 'other' | null>(value?.v ?? null);
-   const [company, setCompany] = useState(value?.company ?? '');
+   const start = value ?? (guess?.v ? { v: guess.v, company: guess.company ?? '' } : null);
+   const [kind, setKind] = useState<'bpo' | 'va' | 'other' | null>(start?.v ?? null);
+   const [company, setCompany] = useState(start?.company ?? '');
    const [tried, setTried] = useState(false);
+   // The job asked once: kind and company already said (and nothing answered here yet) → "… at {company}. Right?".
+   const [confirm, setConfirm] = useState(!value && Boolean(guess?.v && guess.company));
    const name = company.trim().replace(/\s+/g, ' ');
    const bad = !isPayerName(name) || name.length < 2 || name.length > 60;
+   if (confirm && guess?.v && guess.company) {
+      const label = OPTIONS.jobkind.find((o) => o.id === guess.v)?.label ?? { en: guess.v, fil: guess.v };
+      const kindWords = guess.v === 'other' ? { en: 'A job', fil: 'Trabaho' } : label; // FIL: NEEDS A NATIVE SPEAKER CHECK
+      return (
+         <div className="ph-no-capture contents" data-clarity-mask="true">
+            <p className="text-[17px] font-semibold leading-snug text-[#3b2f4a]" data-testid="intake-job-confirm">
+               {PAYROLL.jobRight(kindWords, guess.company)[lang]}
+            </p>
+            <PrimaryButton onClick={() => onCommit({ v: guess.v as 'bpo' | 'va' | 'other', company: guess.company as string })}>{PAYROLL.yes[lang]}</PrimaryButton>
+            <button className="min-h-[44px] text-center text-[14px] font-semibold text-[#7661f9] underline" onClick={() => setConfirm(false)} type="button">
+               {PAYROLL.change[lang]}
+            </button>
+         </div>
+      );
+   }
    return (
       <div className="ph-no-capture contents" data-clarity-mask="true">
          <OptionList lang={lang} onPick={(id) => setKind(id as 'bpo' | 'va' | 'other')} options={OPTIONS.jobkind} value={kind} />

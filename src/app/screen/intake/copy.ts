@@ -668,6 +668,10 @@ export const PAYROLL = {
    company: t('Company name', 'Pangalan ng kumpanya'),
    companyHint: t('As it shows on your payslip.', 'Kung ano ang nakasulat sa payslip mo.'),
    companyBad: t('Type the real name. “Okay” or “my company” won’t work.', 'I-type ang totoong pangalan. Hindi puwede ang “okay” o “kumpanya ko”.'),
+   // The job asked once: what they typed before the cards, asked back as one tap.
+   jobRight: (kind: { en: string; fil: string }, company: string) => t(`${kind.en} at ${company}. Right?`, `${kind.fil} sa ${company}. Tama ba?`),
+   yes: t('Yes', 'Oo'),
+   change: t('Change', 'Palitan'),
    when: t('How often?', 'Gaano kadalas?'),
    often: {
       once: t('Once a month', 'Isang beses sa buwan'),

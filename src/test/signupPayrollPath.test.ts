@@ -10,6 +10,7 @@ import {
    cardById,
    firstOpenCard,
    fullList,
+   jobkindGuess,
    type IntakeAnswers,
    type IntakeRead,
    type IntakeReads,
@@ -382,5 +383,29 @@ describe('payroll path: the team’s answer list', () => {
       expect(by.payroute.value).toBe('₱9,000 twice (15, last day) into BPI · from Northwind Contact Co.');
       expect(by.famsend.value).toBe('₱3,000 a month');
       expect(by.payday.note).toBe('Worked out from how they get paid');
+   });
+});
+
+describe('the job asked once: the job card’s guess from what they typed', () => {
+   const ask = (a: string) => [{ q: 'Which company or account do you work for?', a }];
+   it.each([
+      ['Call center agent', null, ask('Northwind Contact Co.'), { v: 'bpo', company: 'Northwind Contact Co.' }],
+      ['CSR night shift', 'bpo', ask('at Bluefin Outsourcing'), { v: 'bpo', company: 'Bluefin Outsourcing' }],
+      ['customer service rep', null, [], { v: 'bpo', company: null }],
+      ['agent', 'bpo', ask('ok'), { v: 'bpo', company: null }],
+      // The reader files virtual assistants under bpo: what they typed wins.
+      ['Virtual assistant for a US client', 'bpo', ask('Harbor Lane Realty'), { v: 'va', company: 'Harbor Lane Realty' }],
+      ['VA', null, ask('my client'), { v: 'va', company: null }],
+      ['freelance admin assistant', null, [], { v: 'va', company: null }],
+      ['Teacher', 'teacher', [{ q: 'Where do you teach, and what grade?', a: 'Grade 3' }], { v: 'other', company: null }],
+      ['Cashier', 'store', ask('Sunrise Mart'), { v: 'other', company: 'Sunrise Mart' }],
+      ['', null, ask('Northwind Contact Co.'), { v: null, company: null }],
+      [null, null, [], { v: null, company: null }]
+   ] as const)('%s (%s) → %j', (job, category, followups, want) => {
+      expect(jobkindGuess(job, category, followups)).toEqual(want);
+      expect(srvCards.jobkindGuess(job, category, followups)).toEqual(want);
+   });
+   it('a company name that is a word for "family" or "my company" is not taken', () => {
+      for (const a of ['my company', 'Mama', 'family', 'n/a']) expect(jobkindGuess('Call center agent', 'bpo', ask(a)).company).toBeNull();
    });
 });

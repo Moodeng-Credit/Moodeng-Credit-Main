@@ -1226,6 +1226,36 @@ const ALL_CARDS_FULL: readonly CardDef[] = (() => {
 // ── PAYROLL PATH cards (switch signup_payroll_path; rules.payroll) ───────────────────────────────────────────────
 /** A company's name: 2–60 characters and a real name (the pay card's isPayerName: not "ok", "company", "n/a"). */
 const companyOk = (v: unknown) => typeof v === 'string' && v.trim().length >= 2 && v.length <= 60 && isPayerName(v);
+/**
+ * PAYROLL PATH, the job asked once: what they typed at "What is your job?" before the cards (the job question's text,
+ * the category our reader gave it, and their answers to its follow-ups), read for the job card. Their own words only.
+ */
+export type JobSaid = { typedJob: string | null; category: string | null; followups: ReadonlyArray<{ q: string; a: string }> };
+// The call center words of the job reader's fallback (supabase/functions/_shared/prescreenV2.ts), without "virtual
+// assist" / "va" (those are their own kind here, checked first: the reader files virtual assistants under bpo).
+const CALL_CENTER = /call ?cent|bpo|csr|customer service|chat support|tech(nical)? support|customer care/i;
+const VIRTUAL_ASSISTANT = /virtual assist|\bva\b|freelance.*(assistant|admin)/i;
+// The follow-up that asks for the company or client account ("Which company or account do you work for?").
+const COMPANY_ASK = /\b(company|account|client|employer|kumpanya|kompanya)\b/i;
+/**
+ * The job card's guess from what they typed: the kind (null = nothing typed) and the company when their answer to the
+ * "which company" follow-up is a real name (the pay card's check), else null. Pure.
+ */
+export const jobkindGuess = (
+   typedJob: string | null | undefined,
+   category: string | null | undefined,
+   followups: ReadonlyArray<{ q: string; a: string }> = []
+): { v: 'bpo' | 'va' | 'other' | null; company: string | null } => {
+   const job = (typedJob ?? '').trim();
+   const v = VIRTUAL_ASSISTANT.test(job) ? 'va' : category === 'bpo' || CALL_CENTER.test(job) ? 'bpo' : job || category ? 'other' : null;
+   const said = followups.find((f) => COMPANY_ASK.test(f.q))?.a ?? '';
+   const company = said
+      .trim()
+      .replace(/^(at|sa|for|in)\s+/i, '')
+      .replace(/!+$/, '')
+      .replace(/\s+/g, ' ');
+   return { v, company: v && companyOk(company) ? company : null };
+};
 const PAYROUTE_KEYS = ['where', 'account', 'when', 'days', 'amount', 'who', 'from', 'was'];
 /** Kept out of CARDS (the unstamped rows' whitelist): asked only on the payroll path. */
 export const PAYROLL_CARDS: readonly CardDef[] = [
