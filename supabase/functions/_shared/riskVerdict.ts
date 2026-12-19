@@ -26,6 +26,7 @@ import { payLandedOf, saysNotLanded } from './payLanded.ts';
 import { deepWithoutPasswords } from './pdfPasswordShape.ts';
 import { bettingNotes, bettingView } from './photoGambling.ts';
 import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
+import { loadUnreadPapers } from './unreadPapers.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -43,6 +44,8 @@ export interface RiskCheck {
    lines: string[];
    /** This one alone makes the answer at least Careful, however clean the rest is. */
    careful?: true;
+   /** Shown 🟡 so it is read, but not counted in the answer (a saved AI "careful", a paper no AI has read yet). */
+   uncounted?: true;
 }
 
 export interface RiskAi {
@@ -347,8 +350,10 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
             top(true) > 0 ? `payslip shows ${perMonth(top(true))}` : null,
             top(false) > 0 ? `${perMonth(top(false))} coming in (can be more than pay)` : null
          ].filter(Boolean);
+         // Saved reads, never made now: the day each was sent is said, so an old one is not taken for a new one.
+         const sentOn = shortDate(latest.at);
          lines.push(
-            `${plural(docs.length, 'send')}: latest ${latest.type ?? 'doc'} ${latest.verdict ?? ''} score ${latest.score ?? '?'}` +
+            `${plural(docs.length, 'send')}: latest${sentOn ? ` (${sentOn})` : ''} ${latest.type ?? 'doc'} ${latest.verdict ?? ''} score ${latest.score ?? '?'}` +
                (approved ? `, ${approved} team-approved` : '') +
                (declined ? `, ${declined} declined` : '') +
                (chances.length ? `, AI repay chance ~${Math.round(chances.reduce((a, b) => a + b, 0) / chances.length)}%` : '') +
@@ -366,7 +371,12 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
             const said = story.filter(
                (x) => !(missed && x === 'salary_not_landed') && !(others.length && x.startsWith('name_mismatch'))
             );
-            if (said.length) lines.push(`doesn’t fit: ${said.join(', ').replace(/_/g, ' ')}`);
+            // The newest paper that says so, with its day: a worry from an old paper may be answered by a newer one.
+            const dated = said.map((x) => {
+               const on = shortDate(docs.find((d) => strs(d.flags).includes(x))?.at);
+               return `${x.replace(/_/g, ' ')}${on ? ` (paper of ${on})` : ''}`;
+            });
+            if (dated.length) lines.push(`doesn’t fit: ${dated.join(', ')}`);
          }
          if (landed)
             lines.push(
@@ -388,7 +398,19 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
          const decides = stmts.find((s) => s.status === 'complete' || s.status === 'partial') ?? stmts[0];
          if (statementProofStatus(decides) === 'watch' && status === 'ok') status = 'watch';
       }
-      out.push({ key: 'income', title: 'Proof of income (AI history)', status, lines, ...(others.length ? { careful: true as const } : {}) });
+      // Sent, but our read failed (unreadPapers.ts): said first. Alone it shows 🟡 without changing the answer.
+      const unread = strs(f.unread_papers);
+      const onlyUnread = unread.length > 0 && (status === 'ok' || status === 'none');
+      if (unread.length) lines.unshift(`not read by any AI yet: ${unread.join(', ')}. Please open it by hand`);
+      if (onlyUnread) status = 'watch';
+      out.push({
+         key: 'income',
+         title: 'Proof of income (AI history)',
+         status,
+         lines,
+         ...(others.length ? { careful: true as const } : {}),
+         ...(onlyUnread ? { uncounted: true as const } : {})
+      });
    }
 
    // 9. Pre-screening
@@ -406,8 +428,9 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
          let status: CheckStatus = 'ok';
          if (/not_fit|reject/.test(String(p.team_decision ?? ''))) status = 'stop';
          else if (serious.length || (Number(p.score) > 0 && Number(p.score) < 60) || p.auto_result === 'held') status = 'watch';
+         const gradedOn = shortDate(p.graded);
          const lines = [
-            `score ${p.score ?? '?'}${p.repay_chance ? `, AI repay chance ${p.repay_chance}%` : ''}${p.team_decision ? `, team: ${p.team_decision}` : ''}`
+            `${gradedOn ? `read ${gradedOn}: ` : ''}score ${p.score ?? '?'}${p.repay_chance ? `, AI repay chance ${p.repay_chance}%` : ''}${p.team_decision ? `, team: ${p.team_decision}` : ''}`
          ];
          if (serious.length) lines.push(serious.slice(0, 3).join('; '));
          out.push({ key: 'prescreen', title: 'Pre-screening', status, lines });
@@ -472,9 +495,11 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
          out.push({
             key: 'ai_review',
             title: 'AI borrower read',
-            status: r.verdict === 'hold' ? 'watch' : 'ok',
+            // 'careful' is never a ✅. It shows 🟡 but does not count, so the answer stays what it was.
+            status: r.verdict === 'hold' || r.verdict === 'careful' ? 'watch' : 'ok',
+            ...(r.verdict === 'careful' ? { uncounted: true as const } : {}),
             lines: [
-               `${r.verdict ?? '?'}${r.repay_chance ? `, repay chance ${r.repay_chance}%` : ''} (${r.at})`,
+               `${r.verdict ?? '?'}${r.repay_chance ? `, repay chance ${r.repay_chance}%` : ''} (read ${shortDate(r.at) ?? r.at ?? 'before'})`,
                ...strs(r.flags)
                   .filter((x) => !(payLandedOf(f.pay_landing) && saysNotLanded(x)))
                   .slice(0, 2)
@@ -484,10 +509,10 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
    return out;
 };
 
-/** Any 🔴 → stop; two or more 🟡, or one that counts alone (RiskCheck.careful) → careful; else go. Pure. */
+/** Any 🔴 → stop; two or more 🟡 (RiskCheck.uncounted left out), or one that counts alone (careful) → careful; else go. Pure. */
 export const ruleVerdict = (checks: RiskCheck[]): Verdict => {
    if (checks.some((c) => c.status === 'stop')) return 'stop';
-   return checks.some((c) => c.careful) || checks.filter((c) => c.status === 'watch').length >= 2 ? 'careful' : 'go';
+   return checks.some((c) => c.careful) || checks.filter((c) => c.status === 'watch' && !c.uncounted).length >= 2 ? 'careful' : 'go';
 };
 
 const RANK: Record<Verdict, number> = { go: 0, careful: 1, stop: 2 };
@@ -664,6 +689,8 @@ export const runRiskVerdict = async (
    if (error) throw new Error(`risk_check_input_for: ${error.message}`);
    const facts = raw ? await countedFacts(svc, userId, raw as Facts) : raw;
    if (!facts || (facts as Facts).account?.is_test) return null;
+   const unread = await loadUnreadPapers(svc, userId);
+   if (unread.length) (facts as Facts).unread_papers = unread;
    const checks = riskChecks(await withPayLanding(svc, userId, facts as Facts));
    const rule = ruleVerdict(checks);
    let ai: RiskAi | null = null;
@@ -713,6 +740,10 @@ const HEADING: Record<RiskStage, string> = {
    manual: 'Risk check'
 };
 
+/** No new AI read this time: why, and that what is shown above is saved. 402 = the account has no credit left. Pure. */
+export const aiFailedLine = (error: string): string =>
+   `🤖 No new AI read this time${/\b402\b/.test(error) ? ' (the Gemini account has no credit)' : ''}. AI results above are saved ones, with their dates.`;
+
 /** Telegram / Discord text: verdict, every check 1 by 1, the AI read. Plain text. Pure. */
 export const riskVerdictText = (v: RiskVerdict, who?: string | null): string => {
    const head = `🛡️ ${HEADING[v.stage]}${who ? ` — ${who}` : ''}\n${VERDICT_LINE[v.verdict]}${v.verdict !== v.rule_verdict ? ' (raised by the AI)' : ''}`;
@@ -724,7 +755,7 @@ export const riskVerdictText = (v: RiskVerdict, who?: string | null): string => 
    if (v.ai?.summary) ai.push(`🤖 ${v.ai.summary}`);
    if (v.ai?.worries.length) ai.push(`Worries: ${v.ai.worries.join(' · ')}`);
    if (v.ai?.ask_on_call.length && v.stage === 'pre_call') ai.push(`Ask on the call:\n${v.ai.ask_on_call.map((q) => `• ${q}`).join('\n')}`);
-   if (!v.ai && v.ai_error) ai.push('🤖 AI read failed — the checks above are still complete.');
+   if (!v.ai && v.ai_error) ai.push(aiFailedLine(v.ai_error));
    const tail =
       v.verdict === 'stop'
          ? v.stage === 'pre_fund'

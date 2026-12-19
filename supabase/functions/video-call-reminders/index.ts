@@ -28,6 +28,7 @@ import { sendWhatsAppTemplate } from '../_shared/sendpulse.ts';
 import { nudgeStalledChats } from '../_shared/messengerBookingBot.ts';
 import { type IdEvent, type IdEventData, isIdTrackUser, runIdOnboardingNudges, sendIdTelegram } from '../_shared/idTrack.ts';
 import { runAutoPayouts, runWaltPayoutScan } from '../_shared/idManualFunding.ts';
+import { type HandRead, postHandRead } from '../_shared/handRead.ts';
 import { riskVerdictText, runRiskVerdict } from '../_shared/riskVerdict.ts';
 import { runWaltWatch } from '../_shared/waltWatch.ts';
 import { runVaultBridges, runVaultOwedDigest, runVaultPaybackDigest } from '../_shared/idVaultBridge.ts';
@@ -358,11 +359,15 @@ serve(async (req) => {
 
    // One-off risk check for a borrower (_shared/riskVerdict.ts), e.g. {"risk_verdict":"<user id>","dry":true}:
    // dry = nothing saved, nothing posted. Used to try the checklist on real borrowers.
-   const body = (await req.clone().json().catch(() => ({}))) as { risk_verdict?: string; team_invite?: string; dry?: boolean; stage?: 'pre_call' | 'pre_fund' | 'manual' };
+   const body = (await req.clone().json().catch(() => ({}))) as { risk_verdict?: string; hand_read?: HandRead; team_invite?: string; dry?: boolean; stage?: 'pre_call' | 'pre_fund' | 'manual' };
    if (typeof body.risk_verdict === 'string' && /^[0-9a-f-]{36}$/i.test(body.risk_verdict)) {
       const v = await runRiskVerdict(svc, body.risk_verdict, { stage: body.stage ?? 'manual', dry: body.dry !== false });
       return json({ ok: true, verdict: v, text: v ? riskVerdictText(v) : null });
    }
+
+   // Papers read by hand, as a reply under the loan request's card (_shared/handRead.ts): {"hand_read":{"loan_id":"…","text":"…"}}.
+   // As above, dry unless "dry": false.
+   if (body.hand_read) return json(await postHandRead(svc, body.hand_read, body.dry !== false));
 
    // One borrower's call only, whatever the switch says: {"team_invite":"<user id>"} (teamCallInvites.ts).
    if (typeof body.team_invite === 'string' && /^[0-9a-f-]{36}$/i.test(body.team_invite)) {
