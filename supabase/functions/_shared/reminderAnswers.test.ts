@@ -2,24 +2,28 @@ import { assert, assertEquals } from 'jsr:@std/assert@1';
 import {
    CANT_PAY_LINE,
    callTodayText,
+   clearSettingCache,
    chatReply,
    daysBetween,
    handleReminderAnswerTap,
+   loadCallToday,
    isNightShift,
    loadReminderAnswerPeople,
    ordinalDay,
    parseDoneCallback,
    postReminderAnswerCard,
+   readSettingCached,
    REMINDER_TAP_TITLES,
    reminderAnswerCard,
    type ReminderAnswerFacts,
    reminderAnswersMode,
    reminderAnswersOnFor,
    sendFromHour,
+   SETTING_CACHE_MS,
+   TAP_LIMIT_REPLY,
    tapAnswer
 } from './reminderAnswers.ts';
-import { sendPulseWhatsAppInbound, whatsappKind } from './whatsappContactLog.ts';
-import { buildLoanNotificationEmail } from './loanNotifications.ts';
+import { logWhatsAppContact, sendPulseWhatsAppInbound, whatsappKind } from './whatsappContactLog.ts';
 import { withCantPayLine } from './borrowerNotificationDelivery.ts';
 
 const ID = '11111111-2222-3333-4444-555555555555';
@@ -87,6 +91,12 @@ Deno.test('team card: facts first, no surname, Done + admin link', () => {
    assert('url' in admin && admin.url.includes('user=99999999'));
 });
 
+Deno.test('team card: a Messenger "I need more days" tap has no number of days', () => {
+   const card = reminderAnswerCard(facts({ days: null, reason: null, source: 'messenger' }));
+   assertEquals(card.text.split('\n')[0], "🙋 Ana R. needs more days (didn't say how many)");
+   assert(!card.text.includes('more more'));
+});
+
 Deno.test('team card: a call, late, night shift, from Messenger', () => {
    const card = reminderAnswerCard(facts({ answer: 'call', days: null, reason: null, awake: 'night', due_on: '2026-12-17', source: 'messenger', repaid_before: 0 }));
    assertEquals(card.text, '📞 Ana R. wants a call · night shift · +639170000011\n$60.00 · due Thu 17 Dec · 3 days late\nRepaid before: 0 loans · tapped in Messenger');
@@ -114,20 +124,98 @@ Deno.test('team card post: to kyc_alert_chat_id; will_pay gets none; dry run onl
    assertEquals(sent.length, 1);
 });
 
-Deno.test('chat tap: recorded and answered; off or no loan in the window falls through', async () => {
+// A fake service client: telegram_bot_settings rows from `settings`, every rpc logged and answered with `data`.
+const fakeSvc = (settings: Record<string, string | null>, data: unknown = null, rpcError: unknown = null) => {
+   const rpcs: string[] = [];
+   const reads: string[] = [];
+   return {
+      rpcs,
+      reads,
+      rpc: (name: string) => {
+         rpcs.push(name);
+         return Promise.resolve({ data, error: rpcError });
+      },
+      from: (table: string) => ({
+         select: () => ({
+            eq: (_col: string, key: string) => ({
+               maybeSingle: () => {
+                  reads.push(`${table}:${key}`);
+                  return Promise.resolve({ data: key in settings && settings[key] != null ? { value: settings[key] } : null, error: null });
+               }
+            })
+         })
+      })
+   };
+};
+
+Deno.test('chat tap: saved/already answer; limit says nothing was saved; off, closed, error fall through silently', async () => {
    const replies: string[] = [];
-   const svc = (data: unknown) => ({ rpc: () => Promise.resolve({ data, error: null }) });
    const reply = (l: string) => {
       replies.push(l);
       return Promise.resolve();
    };
-   assert(await handleReminderAnswerTap(svc({ status: 'saved', due_on: '2026-12-30', late_days: 0 }), 'u', 'I’ll pay on time', reply));
-   assert(await handleReminderAnswerTap(svc({ status: 'already' }), 'u', 'I need more days', reply));
-   assert(!(await handleReminderAnswerTap(svc({ status: 'off' }), 'u', 'Call me', reply)));
-   assert(!(await handleReminderAnswerTap(svc({ status: 'closed' }), 'u', 'Call me', reply)));
-   assert(!(await handleReminderAnswerTap(svc({ status: 'saved' }), 'u', 'hello', reply)));
-   assert(!(await handleReminderAnswerTap({ rpc: () => Promise.resolve({ data: null, error: { message: 'x' } }) }, 'u', 'Call me', reply)));
-   assertEquals(replies, ['Thanks. See you on the 30th.', 'We got it. We answer today.']);
+   const on = (data: unknown) => {
+      clearSettingCache();
+      return fakeSvc({ reminder_answers: 'on' }, data);
+   };
+   assert(await handleReminderAnswerTap(on({ status: 'saved', due_on: '2026-12-30', late_days: 0 }), 'u', 'I’ll pay on time', reply));
+   assert(await handleReminderAnswerTap(on({ status: 'already' }), 'u', 'I need more days', reply));
+   assert(await handleReminderAnswerTap(on({ status: 'limit' }), 'u', 'Call me', reply));
+   assert(!(await handleReminderAnswerTap(on({ status: 'off' }), 'u', 'Call me', reply)));
+   assert(!(await handleReminderAnswerTap(on({ status: 'closed' }), 'u', 'Call me', reply)));
+   assert(!(await handleReminderAnswerTap(on({}), 'u', 'Call me', reply)));
+   assert(!(await handleReminderAnswerTap(on({ status: 'saved' }), 'u', 'hello', reply)));
+   clearSettingCache();
+   assert(!(await handleReminderAnswerTap(fakeSvc({ reminder_answers: 'on' }, null, { message: 'x' }), 'u', 'Call me', reply)));
+   assertEquals(replies, ['Thanks. See you on the 30th.', 'We got it. We answer today.', TAP_LIMIT_REPLY]);
+   assertEquals(TAP_LIMIT_REPLY, 'We got your earlier message. Need us now? moodeng.app/repay');
+});
+
+Deno.test('switch off, missing or unreadable: a tap makes no RPC and gets no reply', async () => {
+   for (const settings of [{}, { reminder_answers: 'off' }, { reminder_answers: 'garbage' }]) {
+      clearSettingCache();
+      const svc = fakeSvc(settings, { status: 'saved' });
+      let replied = false;
+      assert(!(await handleReminderAnswerTap(svc, 'u', 'Call me', () => Promise.resolve((replied = true)))));
+      assertEquals(svc.rpcs, []);
+      assertEquals(replied, false);
+   }
+   clearSettingCache();
+   const broken = { rpc: () => Promise.resolve({ data: { status: 'saved' }, error: null }), from: () => { throw new Error('down'); } };
+   assert(!(await handleReminderAnswerTap(broken, 'u', 'Call me', () => Promise.resolve())));
+});
+
+Deno.test('switch off: the morning call list makes no RPC; on: it reads the list', async () => {
+   clearSettingCache();
+   const off = fakeSvc({}, []);
+   assertEquals(await loadCallToday(off), []);
+   assertEquals(off.rpcs, []);
+   clearSettingCache();
+   const on = fakeSvc({ reminder_answers: 'test' }, [{ loan_id: 'l', user_id: 'u', name: 'Ben', owed: 30, days_late: 5, phone: null, night: false }]);
+   assertEquals((await loadCallToday(on)).length, 1);
+   assertEquals(on.rpcs, ['call_today_list']);
+   clearSettingCache();
+   assertEquals(await loadCallToday(fakeSvc({ reminder_answers: 'on' }, null, { message: 'function does not exist' })), []);
+});
+
+Deno.test('WhatsApp log: no RPC unless whatsapp_reply_log = on; the setting is read once a minute', async () => {
+   clearSettingCache();
+   const off = fakeSvc({}, true);
+   for (let n = 0; n < 3; n++) assertEquals(await logWhatsAppContact(off, { contactId: 'c', direction: 'in', kind: 'text' }), false);
+   assertEquals(off.rpcs, []);
+   assertEquals(off.reads, ['telegram_bot_settings:whatsapp_reply_log']);
+   clearSettingCache();
+   const on = fakeSvc({ whatsapp_reply_log: 'on' }, true);
+   assertEquals(await logWhatsAppContact(on, { phone: '639170000001', direction: 'out', kind: 'template' }), true);
+   assertEquals(on.rpcs, ['log_whatsapp_contact']);
+   clearSettingCache();
+   const t0 = 1_000_000;
+   const svc = fakeSvc({ whatsapp_reply_log: 'on' });
+   await readSettingCached(svc, 'whatsapp_reply_log', t0);
+   await readSettingCached(svc, 'whatsapp_reply_log', t0 + SETTING_CACHE_MS - 1);
+   await readSettingCached(svc, 'whatsapp_reply_log', t0 + SETTING_CACHE_MS);
+   assertEquals(svc.reads.length, 2);
+   clearSettingCache();
 });
 
 Deno.test('night shift: only with the switch on, from 17:00', () => {
@@ -179,20 +267,19 @@ Deno.test('call list text', () => {
          { loan_id: 'l', user_id: 'u', name: 'Ben', owed: 30, days_late: 5, phone: '+639170000055', night: false },
          { loan_id: 'm', user_id: 'v', name: 'Cara S.', owed: '12.5', days_late: 1, phone: null, night: true }
       ]),
-      '📞 Call today — 2 late, silent 3+ days\n• Ben · $30.00 · 5 days late · +639170000055\n• Cara S. · $12.50 · 1 day late · no number · night shift'
+      '📞 Call today — 2 late, no reply on Messenger, email or chat for 3+ days (WhatsApp replies not checked)\n• Ben · $30.00 · 5 days late · +639170000055\n• Cara S. · $12.50 · 1 day late · no number · night shift'
    );
+   const ben = { loan_id: 'l', user_id: 'u', name: 'Ben', owed: 30, days_late: 5, phone: null, night: false };
+   assertEquals(
+      callTodayText([{ ...ben, whatsapp_checked: true }])?.split('\n')[0],
+      '📞 Call today — 1 late, no reply on Messenger, WhatsApp, email or chat for 3+ days'
+   );
+   // One row whose WhatsApp could not be seen = the header never claims WhatsApp.
+   assert(callTodayText([{ ...ben, whatsapp_checked: true }, { ...ben, whatsapp_checked: false }])?.split('\n')[0].endsWith('(WhatsApp replies not checked)'));
 });
 
-Deno.test('closing line: email and push only when on; off is unchanged', () => {
-   const recipient = { username: 'ana', email: 'ana@example.test' } as Parameters<typeof buildLoanNotificationEmail>[2];
-   const aggregate = { count: 1, totalAmount: 60, dueLabel: 'today', nextDueDate: '2026-12-20T00:00:00Z' } as Parameters<typeof buildLoanNotificationEmail>[3];
-   const off = buildLoanNotificationEmail('due_today', null, recipient, aggregate);
-   const before = buildLoanNotificationEmail('due_today', null, recipient, aggregate, {});
-   const on = buildLoanNotificationEmail('due_today', null, recipient, aggregate, { cantPayLine: true });
-   assertEquals(off, before);
-   assert(!off.text.includes('Can’t pay on time?'));
-   assert(on.text.includes(CANT_PAY_LINE));
-   assert(on.html.includes('moodeng.app/repay</a>'));
+// The email with the switch off is pinned against the base branch in reminderEmailsUnchanged.test.ts.
+Deno.test('closing line on push: only when on, in their language', () => {
    const push = { type: 'due_today', title: 'Due today', body: 'Pay $60', url: 'https://moodeng.app/repay' } as Parameters<typeof withCantPayLine>[0];
    assertEquals(withCantPayLine(push, false), push);
    assertEquals(withCantPayLine(push, true).body, `Pay $60\n${CANT_PAY_LINE}`);

@@ -1,7 +1,7 @@
--- Tests for 20261220120000_reminder_answers.sql (reminders people can answer). Run on a throwaway local Postgres with
+-- Tests for 20261220130000_reminder_answers.sql (reminders people can answer). Run on a throwaway local Postgres with
 -- supabase/tests/reminder_answers.sh:
 --   1. this file (stand-ins, the \else block)
---   2. 20261220110000_reach_card.sql (this migration builds on it), then 20261220120000_reminder_answers.sql TWICE
+--   2. 20261220110000_reach_card.sql (this migration builds on it), then 20261220130000_reminder_answers.sql TWICE
 --   3. this file with -v run_tests=1. Expected last line "N/N passed".
 -- Made-up people and numbers only. Dates are relative to today in Manila.
 
@@ -134,13 +134,37 @@ select pg_temp.check('admin Reach block: last WhatsApp in', (public.admin_user_r
   public.admin_user_reach(pg_temp.u(4))::text);
 
 -- The call list
-select pg_temp.check('call list: silent + 3 days late only, with phone and night shift',
-  (select count(*) = 1 and bool_and(j->>'loan_id' = pg_temp.l(5)::text and (j->>'days_late')::int = 5 and j->>'name' = 'Ben' and j->>'phone' = '+639170000055'
-     and (j->>'night')::boolean = false and (j->>'owed')::numeric = 30) from public.call_today_list() j),
+create or replace function pg_temp.listed() returns text language sql as $$
+  select coalesce(string_agg(j->>'name', ',' order by j->>'name'), '') from public.call_today_list() j $$;
+select pg_temp.check('call list: 3+ days late with no reply on any line we see; Messenger by id, email, Telegram count; Indonesia never',
+  pg_temp.listed() = 'Ben,Jo L.', pg_temp.listed());
+select pg_temp.check('call list: Ben''s row (phone, night, owed, days late)',
+  (select bool_and((j->>'days_late')::int = 5 and j->>'phone' = '+639170000055' and (j->>'night')::boolean = false and (j->>'owed')::numeric = 30)
+     from public.call_today_list() j where j->>'loan_id' = pg_temp.l(5)::text));
+select pg_temp.check('WhatsApp log switched on just now: their WhatsApp silence was not checked',
+  (select bool_and((j->>'whatsapp_checked')::boolean = false) from public.call_today_list() j));
+update public.telegram_bot_settings set updated_at = now() - interval '30 days' where key = 'whatsapp_reply_log';
+select pg_temp.check('WhatsApp log on for 30 days: checked', (select bool_and((j->>'whatsapp_checked')::boolean) from public.call_today_list() j),
   (select string_agg(j::text, ' ') from public.call_today_list() j));
+select pg_temp.sw('whatsapp_reply_log', 'off');
+select pg_temp.check('turning the log off: not checked', (select bool_and(not (j->>'whatsapp_checked')::boolean) from public.call_today_list() j));
+select pg_temp.sw('whatsapp_reply_log', 'on');
+select pg_temp.check('switching the log stamps when: on again now = not checked',
+  (select updated_at > now() - interval '1 minute' from public.telegram_bot_settings where key = 'whatsapp_reply_log')
+  and (select bool_and(not (j->>'whatsapp_checked')::boolean) from public.call_today_list() j));
+select public.log_whatsapp_contact('wa-c13', null, 'in', 'text', now() - interval '1 day') as r \gset
+select pg_temp.check('a WhatsApp reply after the due day takes them off', :'r'::boolean and pg_temp.listed() = 'Ben', pg_temp.listed());
 select public.call_today_mark(array[pg_temp.l(5)]) as r \gset
-select pg_temp.check('marked: never listed again', :'r'::int = 1 and not exists (select 1 from public.call_today_list()));
-select pg_temp.check('mark twice is harmless', public.call_today_mark(array[pg_temp.l(5)]) = 0);
+select pg_temp.check('marked: not listed this week', :'r'::int = 1 and pg_temp.listed() = '');
+select pg_temp.check('mark twice keeps one row', public.call_today_mark(array[pg_temp.l(5)]) = 1
+  and (select count(*) from public.call_today_listed where loan_id = pg_temp.l(5)) = 1);
+update public.call_today_listed set listed_at = now() - interval '6 days' where loan_id = pg_temp.l(5);
+select pg_temp.check('listed 6 days ago: still not again', pg_temp.listed() = '');
+update public.call_today_listed set listed_at = now() - interval '8 days' where loan_id = pg_temp.l(5);
+select pg_temp.check('listed 8 days ago, still late and silent: listed again', pg_temp.listed() = 'Ben');
+select pg_temp.sw('reminder_answers', 'off');
+select pg_temp.check('switch off: empty list', pg_temp.listed() = '');
+select pg_temp.sw('reminder_answers', 'on');
 
 -- Rights
 select pg_temp.check('borrowers cannot read the answers table', not has_table_privilege('authenticated', 'public.reminder_answers', 'select')
@@ -173,13 +197,17 @@ insert into vault.decrypted_secrets values ('SUPABASE_PROJECT_URL', 'https://exa
 create table net.calls (url text, body jsonb);
 create function net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds int) returns bigint language plpgsql as $$
 begin insert into net.calls values (url, body); return 1; end $$;
-create table public.telegram_bot_settings (key text primary key, value text);
+create table public.telegram_bot_settings (key text primary key, value text, updated_at timestamptz default now());
 create table public.users (id uuid primary key, username text, display_name text, facebook_name text, market text, is_test boolean,
-  messenger_verified_at timestamptz, messenger_psid text, whatsapp_verified_at timestamptz, whatsapp_number text, whatsapp_contact_id text, reach jsonb, reach_at timestamptz);
+  messenger_verified_at timestamptz, messenger_psid text, whatsapp_verified_at timestamptz, whatsapp_number text, whatsapp_contact_id text, reach jsonb, reach_at timestamptz,
+  email text, chat_id bigint);
 create table public.messenger_contacts (contact_id text primary key, last_seen_at timestamptz, user_id uuid);
 create table public.loans (id uuid primary key, borrower_user_id uuid, loan_status text, repayment_status text, total_repayment_amount numeric,
   repaid_amount numeric, due_date timestamptz, due_timezone text, repayment_schedule jsonb, is_test boolean);
 create table public.loan_fee_discounts (loan_id uuid, amount numeric, state text);
+create table public.widget_conversations (id uuid primary key, visitor_email text, messenger_contact_id text, channel text);
+create table public.widget_messages (id bigint generated always as identity, conversation_id uuid, sender text, created_at timestamptz);
+create table public.support_sessions (id bigint generated always as identity, customer_chat_id bigint, created_at timestamptz);
 create function pg_temp.day(n int) returns timestamptz language sql as $$ select (((now() at time zone 'Asia/Manila')::date + n)::timestamp at time zone 'UTC') $$;
 insert into public.users (id, username, display_name, facebook_name, market, is_test, messenger_verified_at, messenger_psid, whatsapp_number, whatsapp_contact_id) values
   ('00000000-0000-0000-0000-000000000001', 'ana_r', 'Ana Maria Reyes', null, 'PH', false, now(), 'psid-1', '639170000001', null),
@@ -189,7 +217,17 @@ insert into public.users (id, username, display_name, facebook_name, market, is_
   ('00000000-0000-0000-0000-000000000005', 'ben', 'Ben', null, 'PH', false, null, null, '639170000055', null),
   ('00000000-0000-0000-0000-000000000006', 'dan', 'Dan Cruz', null, 'PH', false, null, null, null, null),
   ('00000000-0000-0000-0000-000000000007', 'admin', null, null, null, false, null, null, null, null),
-  ('00000000-0000-0000-0000-000000000008', 'eve', 'Eve Lim', null, 'PH', false, null, null, null, null);
+  ('00000000-0000-0000-0000-000000000008', 'eve', 'Eve Lim', null, 'PH', false, null, null, null, null),
+  -- call list: Gil wrote on Messenger (row has no user link, only his Messenger id); Ida is Indonesian; Hana emailed;
+  -- Ivan opened a Telegram support chat; Jo wrote only BEFORE the due day (and the team, not Jo, wrote after it)
+  ('00000000-0000-0000-0000-000000000009', 'gil', 'Gil Tan', null, 'PH', false, now(), 'psid-9', null, null),
+  ('00000000-0000-0000-0000-000000000010', 'ida', 'Ida Sari', null, 'ID', false, null, null, null, null),
+  ('00000000-0000-0000-0000-000000000011', 'hana', 'Hana Uy', null, 'PH', false, null, null, null, null),
+  ('00000000-0000-0000-0000-000000000012', 'ivan', 'Ivan Go', null, 'PH', false, null, null, null, null),
+  ('00000000-0000-0000-0000-000000000013', 'jo', 'Jo Lee', null, 'PH', false, null, null, '639170000013', 'wa-c13');
+update public.users set email = 'Hana@Example.test' where id = '00000000-0000-0000-0000-000000000011';
+update public.users set email = 'jo@example.test' where id = '00000000-0000-0000-0000-000000000013';
+update public.users set chat_id = 777 where id = '00000000-0000-0000-0000-000000000012';
 update public.users set reach = '{"prefer": "whatsapp", "awake": "night", "phone": "+639170000011", "phone_verified": true, "phone_taken": false, "network": null, "deal_at": "2026-12-20T00:00:00Z"}'
  where id = '00000000-0000-0000-0000-000000000001';
 insert into public.loans (id, borrower_user_id, loan_status, repayment_status, total_repayment_amount, repaid_amount, due_date, due_timezone, repayment_schedule, is_test)
@@ -207,9 +245,22 @@ union all select '10000000-0000-0000-0000-000000000008', '00000000-0000-0000-000
 union all select '10000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000000006', 'Lent', 'Unpaid', 30, 0, pg_temp.day(-6), null, null, false
 union all select '10000000-0000-0000-0000-000000000010', '00000000-0000-0000-0000-000000000008', 'Lent', 'Unpaid', 30, 0, pg_temp.day(-2), null, null, false
 union all select '10000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000003', 'Lent', 'Unpaid', 30, 0, pg_temp.day(-9), null, null, true
+union all select '10000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000009', 'Lent', 'Unpaid', 30, 0, pg_temp.day(-5), null, null, false
+union all select '10000000-0000-0000-0000-000000000013', '00000000-0000-0000-0000-000000000010', 'Lent', 'Unpaid', 30, 0, pg_temp.day(-6), null, null, false
+union all select '10000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000011', 'Lent', 'Unpaid', 30, 0, pg_temp.day(-5), null, null, false
+union all select '10000000-0000-0000-0000-000000000015', '00000000-0000-0000-0000-000000000012', 'Lent', 'Unpaid', 30, 0, pg_temp.day(-4), null, null, false
+union all select '10000000-0000-0000-0000-000000000016', '00000000-0000-0000-0000-000000000013', 'Lent', 'Unpaid', 20, 0, pg_temp.day(-4), null, null, false
 union all select '10000000-0000-0000-0000-000000000020', '00000000-0000-0000-0000-000000000002', 'Lent', 'Unpaid', 30, 0, pg_temp.day(1), null, null, false
 union all select '10000000-0000-0000-0000-000000000030', '00000000-0000-0000-0000-000000000003', 'Lent', 'Unpaid', 30, 0, pg_temp.day(1), null, null, false;
 insert into public.messenger_contacts values ('psid-1', now() - interval '3 days', '00000000-0000-0000-0000-000000000001'),
   ('psid-4', now() - interval '3 days', '00000000-0000-0000-0000-000000000004'),
-  ('psid-6', now() - interval '1 day', '00000000-0000-0000-0000-000000000006');
+  ('psid-6', now() - interval '1 day', '00000000-0000-0000-0000-000000000006'),
+  ('psid-9', now() - interval '1 day', null);
+insert into public.widget_conversations values ('20000000-0000-0000-0000-000000000011', 'hana@example.test', null, 'email'),
+  ('20000000-0000-0000-0000-000000000013', 'jo@example.test', null, 'email');
+insert into public.widget_messages (conversation_id, sender, created_at) values
+  ('20000000-0000-0000-0000-000000000011', 'visitor', now() - interval '1 day'),
+  ('20000000-0000-0000-0000-000000000013', 'visitor', now() - interval '10 days'),
+  ('20000000-0000-0000-0000-000000000013', 'agent', now() - interval '1 day');
+insert into public.support_sessions (customer_chat_id, created_at) values (777, now() - interval '1 day');
 \endif

@@ -179,7 +179,7 @@ serve(async (req) => {
       }
 
       // "Can't pay on time?" — a new "I need more days" / "Call me" (the reminder_answers trigger, migration
-      // 20261220120000): one short card to the admins' channel with ✅ Done. dryRun returns the text only.
+      // 20261220130000): one short card to the admins' channel with ✅ Done. dryRun returns the text only.
       if (action === 'reminder_answer') {
          const answerId = typeof body.answerId === 'string' ? body.answerId : '';
          const result = await postReminderAnswerCard(

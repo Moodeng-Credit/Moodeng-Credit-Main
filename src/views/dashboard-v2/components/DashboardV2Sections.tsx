@@ -12,6 +12,7 @@ import { type LocaleCode, useLocalization } from '@/i18n';
 import type { ClaimableVoucher, RepayStreak } from '@/lib/friendReferrals';
 import type { LimitGrowth } from '@/lib/limitGrowth';
 import { useRaiseAmountHidden } from '@/lib/raiseAmountHidden';
+import { devCantPayPreview } from '@/lib/reminderAnswers';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import { TabbedCard } from '@/views/dashboard-v2/components/DashboardV2Graphics';
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
@@ -500,7 +501,7 @@ export function UpcomingDuesSection({
          )}
          {/* "Can't pay on time?" (switch reminder_answers): once, for the loan due soonest, when it is due within 3 days or
              late. Hidden otherwise, and with the switch off. */}
-         {cantPayDue ? <CantPayCard className="mt-3" daysToDue={cantPayDue.daysRemaining} loanId={cantPayDue.id} /> : null}
+         {cantPayDue ? <CantPayCard className="mt-3" daysToDue={cantPayDue.daysRemaining} loanId={cantPayDue.id} preview={devCantPayPreview(cantPayDue.id)} /> : null}
       </section>
    );
 }

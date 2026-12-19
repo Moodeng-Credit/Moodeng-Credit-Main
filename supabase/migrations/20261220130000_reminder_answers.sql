@@ -15,7 +15,7 @@
 --   messenger_reminder_candidates()           night shift: their Messenger reminder waits until 17:00 Manila
 --   whatsapp_contact_events + log_whatsapp_contact()  WhatsApp in/out times, NO text (switch whatsapp_reply_log)
 --   admin_user_reach()                        + whatsapp_last_in for the team's Reach block
---   private.silent_late_borrowers() + call_today_list() / call_today_mark()   the morning call list, once per loan
+--   private.silent_late_borrowers() + call_today_list() / call_today_mark()   the morning call list (again after 7 days)
 --
 -- Switches (telegram_bot_settings key/value; missing or anything unexpected = off). Not inserted here.
 --   reminder_answers     off | test | on     test = only accounts with users.is_test
@@ -24,11 +24,13 @@
 -- Safe to run twice. ROLLBACK (then re-run the messenger_reminder_candidates and admin_user_reach definitions from
 -- 20261125120000_meta_messenger_reminders.sql / its later copies and 20261220110000_reach_card.sql):
 --   drop trigger if exists trg_reminder_answer_notify on public.reminder_answers;
+--   drop trigger if exists whatsapp_reply_log_stamp on public.telegram_bot_settings;
 --   drop function if exists public.reminder_answer_state(), public.answer_reminder(uuid, text, int, text),
 --     public.answer_reminder_from_chat(uuid, text, text), public.reminder_answer_card(uuid), public.reminder_answer_done(uuid, text),
 --     public.log_whatsapp_contact(text, text, text, text, timestamptz), public.call_today_list(), public.call_today_mark(uuid[]),
 --     private.silent_late_borrowers(), private.reminder_answer_notify(), app_private.record_reminder_answer(uuid, uuid, text, int, text, text),
---     app_private.reminder_answers_on(uuid), app_private.loan_next_due_on(uuid), app_private.reminder_name(uuid);
+--     app_private.reminder_answers_on(uuid), app_private.loan_next_due_on(uuid), app_private.reminder_name(uuid),
+--     app_private.whatsapp_reply_log_stamp(), app_private.whatsapp_reply_log_since();
 --   drop table if exists public.reminder_answers, public.whatsapp_contact_events, public.call_today_listed;
 
 -- ── The switch ──────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -278,6 +280,7 @@ end;
 $$;
 revoke all on function private.reminder_answer_notify() from public, anon, authenticated;
 drop trigger if exists trg_reminder_answer_notify on public.reminder_answers;
+--   drop trigger if exists whatsapp_reply_log_stamp on public.telegram_bot_settings;
 create trigger trg_reminder_answer_notify
   after insert on public.reminder_answers
   for each row execute function private.reminder_answer_notify();
@@ -471,11 +474,49 @@ create table if not exists public.call_today_listed (
 alter table public.call_today_listed enable row level security;
 revoke all on table public.call_today_listed from public, anon, authenticated;
 
--- Loans 3+ days past their due day, unpaid, whose borrower has not written on any line since the start of that day
--- (Messenger messenger_contacts.last_seen_at, WhatsApp whatsapp_contact_events 'in', any reminder_answers row), not
--- listed before, switch on for them. Read-only.
+-- When whatsapp_reply_log was last switched (telegram_bot_settings.updated_at is not kept up to date by itself): the
+-- call list only trusts WhatsApp silence when the log has been on since before the silence started.
+create or replace function app_private.whatsapp_reply_log_stamp()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'INSERT' or new.value is distinct from old.value then
+    new.updated_at := now();
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists whatsapp_reply_log_stamp on public.telegram_bot_settings;
+create trigger whatsapp_reply_log_stamp before insert or update on public.telegram_bot_settings
+  for each row when (new.key = 'whatsapp_reply_log') execute function app_private.whatsapp_reply_log_stamp();
+
+-- Since when WhatsApp replies are logged (null = not logged now). Never throws.
+create or replace function app_private.whatsapp_reply_log_since()
+returns timestamptz
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select s.updated_at from public.telegram_bot_settings s
+   where s.key = 'whatsapp_reply_log' and lower(btrim(coalesce(s.value, ''))) = 'on';
+$$;
+revoke all on function app_private.whatsapp_reply_log_since() from public, anon, authenticated;
+
+-- Loans 3+ days past their due day, unpaid, not Indonesia, switch on for them, whose borrower has not written on any
+-- line the database can see since the start of that day:
+--   Messenger   messenger_contacts.last_seen_at (by user, or by their Messenger id: the live candidates rule)
+--   email/chat  widget_messages from the visitor in a conversation with their email address or Messenger id
+--   Telegram    support_sessions opened from their Telegram chat
+--   WhatsApp    whatsapp_contact_events 'in' (only seen while whatsapp_reply_log is on: whatsapp_checked says
+--               whether it was on for the whole silence)
+--   the app     any reminder_answers row
+-- Listed again when still late and silent 7+ days after it was last listed. Read-only.
+drop function if exists private.silent_late_borrowers();  -- its columns changed while this PR was open
 create or replace function private.silent_late_borrowers()
-returns table(loan_id uuid, user_id uuid, name text, owed numeric, days_late int, phone text, night boolean)
+returns table(loan_id uuid, user_id uuid, name text, owed numeric, days_late int, phone text, night boolean, whatsapp_checked boolean)
 language sql
 stable
 security definer
@@ -487,7 +528,12 @@ as $$
            app_private.loan_next_due_on(l.id) due_on
       from public.loans l
      where l.loan_status = 'Lent' and l.repayment_status in ('Unpaid', 'Partial') and coalesce(l.is_test, false) = false
-       and not exists (select 1 from public.call_today_listed c where c.loan_id = l.id)
+       and not exists (select 1 from public.call_today_listed c
+                        where c.loan_id = l.id and c.listed_at > now() - interval '7 days')
+  ),
+  w as (
+    select x.*, (x.due_on::timestamp at time zone x.tz) since from late x
+     where x.due_on is not null and x.owed > 0 and (now() at time zone x.tz)::date - x.due_on >= 3
   )
   select x.id, x.uid, app_private.reminder_name(x.uid), x.owed, ((now() at time zone x.tz)::date - x.due_on)::int,
          coalesce(nullif(u.reach ->> 'phone', ''),
@@ -495,18 +541,26 @@ as $$
                        then '+' || regexp_replace(u.whatsapp_number, '\D', '', 'g') end,
                   (select '+' || regexp_replace(a.phone, '\D', '', 'g') from auth.users a
                     where a.id = x.uid and a.phone_confirmed_at is not null and coalesce(a.phone, '') <> '')),
-         coalesce(u.reach ->> 'awake' = 'night', false)
-    from late x
+         coalesce(u.reach ->> 'awake' = 'night', false),
+         coalesce(app_private.whatsapp_reply_log_since() <= x.since, false)
+    from w x
     join public.users u on u.id = x.uid
-   where x.due_on is not null and x.owed > 0
-     and (now() at time zone x.tz)::date - x.due_on >= 3
+   where coalesce(u.market, '') <> 'ID'
      and app_private.reminder_answers_on(x.uid)
      and not exists (select 1 from public.messenger_contacts m
-                      where m.user_id = x.uid and m.last_seen_at >= (x.due_on::timestamp at time zone x.tz))
-     and not exists (select 1 from public.whatsapp_contact_events w
-                      where w.user_id = x.uid and w.direction = 'in' and w.occurred_at >= (x.due_on::timestamp at time zone x.tz))
+                      where (m.user_id = x.uid or (u.messenger_psid is not null and m.contact_id = u.messenger_psid))
+                        and m.last_seen_at >= x.since)
+     and not exists (select 1 from public.widget_messages wm
+                       join public.widget_conversations wc on wc.id = wm.conversation_id
+                      where wm.sender = 'visitor' and wm.created_at >= x.since
+                        and ((nullif(btrim(u.email), '') is not null and lower(wc.visitor_email) = lower(btrim(u.email)))
+                             or (u.messenger_psid is not null and wc.messenger_contact_id = u.messenger_psid)))
+     and not exists (select 1 from public.support_sessions ss
+                      where u.chat_id is not null and ss.customer_chat_id = u.chat_id and ss.created_at >= x.since)
+     and not exists (select 1 from public.whatsapp_contact_events we
+                      where we.user_id = x.uid and we.direction = 'in' and we.occurred_at >= x.since)
      and not exists (select 1 from public.reminder_answers r
-                      where r.user_id = x.uid and r.created_at >= (x.due_on::timestamp at time zone x.tz))
+                      where r.user_id = x.uid and r.created_at >= x.since)
    order by 5 desc, x.owed desc;
 $$;
 revoke all on function private.silent_late_borrowers() from public, anon, authenticated;
@@ -521,7 +575,7 @@ security definer
 set search_path = ''
 as $$
   select jsonb_build_object('loan_id', s.loan_id, 'user_id', s.user_id, 'name', s.name, 'owed', s.owed, 'days_late', s.days_late,
-                            'phone', s.phone, 'night', s.night)
+                            'phone', s.phone, 'night', s.night, 'whatsapp_checked', s.whatsapp_checked)
     from private.silent_late_borrowers() s;
 $$;
 create or replace function public.call_today_mark(p_loans uuid[])
@@ -534,7 +588,7 @@ declare v int;
 begin
   insert into public.call_today_listed (loan_id) select distinct x from unnest(coalesce(p_loans, '{}')) x
    where exists (select 1 from public.loans l where l.id = x)
-  on conflict (loan_id) do nothing;
+  on conflict (loan_id) do update set listed_at = now();
   get diagnostics v = row_count;
   return v;
 end;

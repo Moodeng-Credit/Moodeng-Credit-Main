@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import CantPayCard from '@/components/reminderAnswers/CantPayCard';
 
 import { reachTeamView } from '@/lib/reach';
+import type * as ReminderAnswersModule from '@/lib/reminderAnswers';
 import {
    ANSWER_COPY,
    answerLang,
@@ -16,6 +17,7 @@ import {
    ANSWERS_OFF,
    cantPayPreviewFrom,
    daysToDueDay,
+   devCantPayPreview,
    inAnswerWindow,
    openFor,
    type ReminderAnswerState
@@ -27,10 +29,12 @@ const fake = vi.hoisted(() => ({
    sent: [] as unknown[][],
    tracked: [] as Array<[string, Record<string, unknown>]>
 }));
+const db = vi.hoisted(() => ({ rpc: (() => Promise.resolve({ data: null, error: null })) as (...a: unknown[]) => Promise<unknown> }));
+vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ rpc: (...a: unknown[]) => db.rpc(...a) }) }));
 vi.mock('posthog-js', () => ({ default: { capture: (e: string, p: Record<string, unknown>) => fake.tracked.push([e, p]) } }));
 vi.mock('@/i18n', async (orig) => ({ ...(await orig<object>()), useLocalization: () => ({ locale: 'en' }) }));
 vi.mock('@/lib/reminderAnswers', async (real) => ({
-   ...(await real<typeof import('@/lib/reminderAnswers')>()),
+   ...(await real<typeof ReminderAnswersModule>()),
    loadReminderAnswerState: () => Promise.resolve(fake.state),
    answerReminder: (...args: unknown[]) => {
       fake.sent.push(args);
@@ -76,6 +80,30 @@ describe('rules', () => {
       expect(cantPayPreviewFrom('?cantpay=days', 'l').sheet).toBe('days');
       expect(cantPayPreviewFrom('?cantpay=asked_days', 'l').state.open[0]).toMatchObject({ loan_id: 'l', answer: 'more_days', days: 5 });
       expect(cantPayPreviewFrom('', 'l').sheet).toBe(null);
+   });
+   it('no number of days (a Messenger tap): "more days", never "more more days"', () => {
+      expect(ANSWER_COPY.en.askedDays(null)).toBe('You asked for more days. We answer today.');
+      expect(ANSWER_COPY.en.askedDays(5)).toBe('You asked for 5 more days. We answer today.');
+      expect(ANSWER_COPY.fil.askedDays(null)).not.toMatch(/ilang araw pa/);
+   });
+   it('before the migration (no such function) or any failure: off, silently', async () => {
+      const real = await vi.importActual<typeof ReminderAnswersModule>('@/lib/reminderAnswers');
+      const loud = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+      db.rpc = () => Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.reminder_answer_state' } });
+      expect(await real.loadReminderAnswerState()).toEqual(ANSWERS_OFF);
+      db.rpc = () => Promise.reject(new Error('network down'));
+      expect(await real.loadReminderAnswerState()).toEqual(ANSWERS_OFF);
+      db.rpc = () => Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function public.answer_reminder' } });
+      expect(await real.answerReminder('l', 'call')).toBe('error');
+      expect(loud).not.toHaveBeenCalled();
+      expect(warn).not.toHaveBeenCalled();
+      loud.mockRestore();
+      warn.mockRestore();
+   });
+   it('dev preview on the dashboard only with ?cantpay', () => {
+      expect(devCantPayPreview('l', '')).toBeUndefined();
+      expect(devCantPayPreview('l', '?state=defaulted&cantpay=card')?.state.on).toBe(true);
    });
    it('words: Filipino for fil, English otherwise; a few words; never promises', () => {
       expect(answerLang('fil')).toBe('fil');
@@ -131,6 +159,18 @@ describe('the card', () => {
       box.remove();
    });
 
+   it('state unreadable (function missing): no card, no console error', async () => {
+      const real = await vi.importActual<typeof ReminderAnswersModule>('@/lib/reminderAnswers');
+      db.rpc = () => Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } });
+      fake.state = await real.loadReminderAnswerState();
+      const loud = vi.spyOn(console, 'error');
+      await render({ daysToDue: 0 });
+      expect(q('cant-pay-card')).toBe(null);
+      expect(document.body.textContent).toBe('');
+      // (React's own "act(...)" test-environment notice is not ours.)
+      expect(loud.mock.calls.filter((c) => !String(c[0]).includes('act(...)'))).toEqual([]);
+      loud.mockRestore();
+   });
    it('switch off: nothing at all', async () => {
       fake.state = ANSWERS_OFF;
       await render({ daysToDue: 1 });

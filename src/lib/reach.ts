@@ -216,7 +216,7 @@ export function reachTeamView(a: ReachAdmin, now: number): { checks: string | nu
             : { label: 'Messenger', text: `${when} · can’t send`, tone: 'warn' }
       );
    }
-   // "confirmed · last wrote 9 days ago" once their WhatsApp messages are logged (migration 20261220120000).
+   // "confirmed · last wrote 9 days ago" once their WhatsApp messages are logged (migration 20261220130000).
    const waWrote = a.whatsapp_last_in ? Math.max(0, Math.floor((now - new Date(a.whatsapp_last_in).getTime()) / DAY_MS)) : null;
    const waWhen = waWrote == null ? '' : ` · last wrote ${waWrote === 0 ? 'today' : `${waWrote} day${waWrote === 1 ? '' : 's'} ago`}`;
    lines.push(
