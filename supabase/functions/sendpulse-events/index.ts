@@ -18,6 +18,8 @@ import { handlePreScreeningAnswer, handlePreScreeningPhotos } from '../_shared/p
 import { copyUnlockReply } from '../_shared/lockedPdfAsk.ts';
 import { gatePasswordReply, handleHiddenPasswordReply } from '../_shared/pdfPasswordReply.ts';
 import { handleRewardMessage } from '../_shared/messengerRewardReply.ts';
+import { handleReminderAnswerTap } from '../_shared/reminderAnswers.ts';
+import { logWhatsAppContact, sendPulseWhatsAppInbound } from '../_shared/whatsappContactLog.ts';
 import { handleSpinMessage } from '../_shared/messengerSpinReply.ts';
 import { CONNECTED_BY_TIMING_TEXT } from '../_shared/messengerStatusFollowUp.ts';
 import { isSupportMessage, openMessengerTicket, relayAgentReply } from '../_shared/messengerSupport.ts';
@@ -368,6 +370,10 @@ async function handleInboundEvent(svc: Svc, raw: SendPulseEvent, opts: { viaMeta
          await answerMenuTap(svc, menuAction, contactId);
          return;
       }
+      // A tap under the repay reminder: "I'll pay on time" / "I need more days" / "Call me" (switch reminder_answers;
+      // _shared/reminderAnswers.ts). Recorded, answered in one line; the team card comes from the database. Off, or no
+      // loan of theirs due within 3 days or late → it goes on below as before.
+      if (typed && (await handleReminderAnswerTap(svc, known!.userId, typed, (line) => sendMessengerMessage(contactId, { text: line })))) return;
       // "PROOF" (the "Open our Messenger chat" button when the photo picker won't open): ask for the photo here.
       // First: it's an exact keyword, and an earlier handler waiting for an answer mustn't take it.
       if (typed && (await handleProofKeyword(svc, known!.userId, contactId, typed))) return;
@@ -609,6 +615,12 @@ serve(async (req) => {
    if (presented !== expected) return json({ ok: false, error: 'unauthorized' }, 401);
 
    const body = await req.json().catch(() => null);
+
+   // The WhatsApp bot's messages (once its webhook points here): only WHEN they wrote is kept, never what
+   // (whatsapp_contact_events, switch whatsapp_reply_log). Nothing else reads them: parseSendPulseEvents drops them.
+   for (const wa of sendPulseWhatsAppInbound(body).slice(0, MAX_EVENTS)) {
+      await logWhatsAppContact(svc, { contactId: wa.contactId, phone: wa.phone, direction: 'in', kind: wa.kind, at: wa.at });
+   }
 
    const events = parseSendPulseEvents(body).slice(0, MAX_EVENTS);
 

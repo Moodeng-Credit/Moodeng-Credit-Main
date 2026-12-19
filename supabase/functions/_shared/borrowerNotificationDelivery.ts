@@ -11,6 +11,8 @@ import {
 import { CASH_OUT_BUTTON, type CashOutLang, cashOutQuestion } from './messengerCashOutHelp.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { buildRepayRewardLine } from './repayReward.ts';
+import { CANT_PAY_LINE, REMINDER_TAP_TITLES } from './reminderAnswerWords.ts';
+import { logWhatsAppContact } from './whatsappContactLog.ts';
 import {
    buildDuePushPayload,
    buildFundedPushPayload,
@@ -185,6 +187,10 @@ export const buildMessengerContent = (
    return null;
 };
 
+/** The push copy with "Can't pay on time? Tell us: moodeng.app/repay" under it, when the switch is on for them. Pure. */
+export const withCantPayLine = (payload: PushPayload, on: boolean): PushPayload =>
+   on && payload ? { ...payload, body: `${payload.body}\n${CANT_PAY_LINE}` } : payload;
+
 /** True when no earlier funded (non-test) loan exists for this borrower. */
 export const isFirstFundedLoan = async (supabase: any, loan: LoanNotificationLoan): Promise<boolean> => {
    if (!loan.borrower_user_id || !loan.funded_at) return false;
@@ -306,8 +312,16 @@ export const sendBorrowerLoanNotification = async (
        * no Supabase client to hand, in which case behaviour is unchanged.
        */
       push?: { supabase: any; userId: string };
+      /**
+       * Switch reminder_answers is on for this person (the caller decides, _shared/reminderAnswerWords.ts). The due /
+       * overdue reminders then close with "Can't pay on time? Tell us: moodeng.app/repay" in the email and push, and in
+       * Messenger that line comes as its own last message with the taps "I'll pay on time" / "I need more days" /
+       * "Call me" (handled in sendpulse-events). Omitted or false = exactly as before.
+       */
+      reminderAnswers?: boolean;
    } = { telegramEnabled: false }
 ): Promise<BorrowerNotificationDeliveryResult> => {
+   const answerable = options.reminderAnswers === true && REMINDER_TYPES.includes(type);
    // Indonesia track: Telegram is their one channel, so these always go out there, in Bahasa —
    // whatever the global borrower_notifications_enabled switch or their notification toggles say.
    const idEvent = ID_LOAN_EVENT[type];
@@ -369,7 +383,7 @@ export const sendBorrowerLoanNotification = async (
 
    if (recipientEmail) {
       try {
-         const { subject, text, html } = buildLoanNotificationEmail(type, loan, recipient, aggregate);
+         const { subject, text, html } = buildLoanNotificationEmail(type, loan, recipient, aggregate, { cantPayLine: answerable });
          await sendEmail(recipientEmail, subject, text, html);
          emailSent = true;
       } catch (error) {
@@ -417,7 +431,7 @@ export const sendBorrowerLoanNotification = async (
          const result = await sendPushToUser(
             options.push.supabase,
             options.push.userId,
-            (locale) => buildPushPayloadForType(type, loan, aggregate, locale) as PushPayload,
+            (locale) => withCantPayLine(buildPushPayloadForType(type, loan, aggregate, locale) as PushPayload, answerable),
             { urgency: type === 'overdue' || type === 'final_reminder' ? 'high' : 'normal' }
          );
          pushSent = result.sent > 0;
@@ -445,6 +459,11 @@ export const sendBorrowerLoanNotification = async (
    if (recipient.messenger_psid && messengerContent) {
       const result = await sendMessengerMessage(recipient.messenger_psid, { text: messengerContent.text, card: messengerContent.card });
       messengerSent = result.ok;
+      // Inside the window only (the send above went out): the closing line, last, so its taps stay under it.
+      if (result.ok && answerable) {
+         const taps = await sendMessengerMessage(recipient.messenger_psid, { text: CANT_PAY_LINE, quickReplies: REMINDER_TAP_TITLES });
+         console.log(`[borrowerNotification] Messenger "can't pay" taps → ${taps.ok ? 'sent' : `not sent (${taps.reason})`}`);
+      }
       if (result.ok && messengerContent.followUpText) {
          const followUp = await sendMessengerMessage(recipient.messenger_psid, { text: messengerContent.followUpText });
          console.log(`[borrowerNotification] Messenger cash-out question → ${followUp.ok ? 'sent' : `not sent (${followUp.reason})`}`);
@@ -471,6 +490,8 @@ export const sendBorrowerLoanNotification = async (
       if (enabled) {
          const result = await sendWhatsAppTemplate(recipient.whatsapp_contact_id, whatsappTemplate);
          whatsappSent = result.ok;
+         // When we wrote (no text; off unless whatsapp_reply_log = 'on'), so silence can be measured.
+         if (result.ok) await logWhatsAppContact(options.push!.supabase, { contactId: recipient.whatsapp_contact_id, direction: 'out', kind: 'template' });
          console.log(`[borrowerNotification] WhatsApp "${type}" (${whatsappTemplate.name}) → ${result.ok ? 'sent' : `not sent (${result.reason})`}`);
       }
    }
