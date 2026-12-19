@@ -86,6 +86,8 @@ const teamBlock = (before: boolean) => {
    return buildHouseholdBudget({
       user: { loan_checkin: { from: 'sign_up', answers: signUp, sign_up: signUp }, pay_route: before ? null : ROUTE, pay_route_at: before ? null : '2026-12-20T00:00:00Z', about_kids: 1, about_others: 0 } as never,
       income: null,
+      // The same payslip month in both scenes, so BEFORE differs only by the path's new lines.
+      payslipMonth: { gross: 20_000, net: 18_000 },
       goes: goes as never
    });
 };
