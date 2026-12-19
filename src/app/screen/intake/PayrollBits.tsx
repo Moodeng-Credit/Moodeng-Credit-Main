@@ -1,0 +1,339 @@
+// SIGN-UP PAYROLL PATH (switch signup_payroll_path, people with a job): the cards' bodies. The rules live in
+// src/lib/intake/cards.ts (PAYROLL_CARDS) and the pay card's checks in src/lib/intake/payroll.ts (the loan form's
+// "How do you get paid?" checks, the same file on the server). The pay card reuses the loan form card's parts
+// (PayPlacePicker, moneyParts); who sends it is their employer, by the company they named on the job card.
+import { useState } from 'react';
+
+import { chip, ChoiceChips, Label, NameBox, Peso } from '@/components/aboutYou/moneyParts';
+import { NO_PLACE, type PayPlace, PayPlacePicker, placeAccount, placeBad, placeReady } from '@/components/aboutYou/PayPlacePicker';
+
+import { PAYROLL, UI } from '@/app/screen/intake/copy';
+import { OptionList, PesoBox } from '@/app/screen/intake/IntakeInputs';
+import { type IntakeAnswers, type Lang, OPTIONS, type PayrollCheck } from '@/lib/intake/cards';
+import {
+   accountName,
+   daysWanted,
+   isPayerName,
+   PAY_BANKS,
+   PAY_MAX_PESOS,
+   PAY_WHEN,
+   PAY_WHERE,
+   type PayRoute,
+   payRouteMonth,
+   type PayWhen,
+   tapPayday,
+   validPayRoute
+} from '@/lib/intake/payroll';
+import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
+
+const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
+const DAYS = Array.from({ length: 30 }, (_, i) => i + 1);
+
+/** The picker's value for a saved answer (a bank not on the list is "another one", typed). Pure. */
+export const placeOf = (r: Pick<PayRoute, 'where' | 'account'> | null | undefined): PayPlace => {
+   if (!r) return NO_PLACE;
+   if (r.where !== 'bank') return { where: r.where, bank: null, bankText: '' };
+   const known = PAY_BANKS.find((b) => b.toLowerCase() === (r.account ?? '').toLowerCase());
+   return known ? { where: 'bank', bank: known, bankText: '' } : { where: 'bank', bank: 'other', bankText: r.account ?? '' };
+};
+
+/** "What kind of job?": a tap, then the company's name (refused like the pay card's payer name). */
+export function JobKindCard({
+   value,
+   lang,
+   onCommit
+}: {
+   value: IntakeAnswers['jobkind'] | undefined;
+   lang: Lang;
+   onCommit: (v: NonNullable<IntakeAnswers['jobkind']>) => void;
+}) {
+   const [kind, setKind] = useState<'bpo' | 'va' | 'other' | null>(value?.v ?? null);
+   const [company, setCompany] = useState(value?.company ?? '');
+   const [tried, setTried] = useState(false);
+   const name = company.trim().replace(/\s+/g, ' ');
+   const bad = !isPayerName(name) || name.length < 2 || name.length > 60;
+   return (
+      <>
+         <OptionList lang={lang} onPick={(id) => setKind(id as 'bpo' | 'va' | 'other')} options={OPTIONS.jobkind} value={kind} />
+         {kind ? (
+            <NameBox
+               bad={tried && bad ? PAYROLL.companyBad[lang] : null}
+               hint={PAYROLL.companyHint[lang]}
+               label={PAYROLL.company[lang]}
+               maxLength={60}
+               onChange={(v) => {
+                  setCompany(v);
+                  setTried(false);
+               }}
+               testId="intake-company"
+               value={company}
+            />
+         ) : null}
+         <PrimaryButton
+            disabled={!kind || !name}
+            onClick={() => {
+               if (!kind) return;
+               if (bad) return setTried(true);
+               onCommit({ v: kind, company: name });
+            }}
+         >
+            {UI.next[lang]}
+         </PrimaryButton>
+      </>
+   );
+}
+
+/**
+ * "How do you get paid?": where it arrives, how often, the paydays and how much each time, on one card. Paid twice a
+ * month or every week: asked back as a month ("₱9,000 each time = ₱18,000 a month. Right?"). Sent by their employer.
+ */
+export function PayRouteCard({
+   value,
+   company,
+   lang,
+   onCommit
+}: {
+   value: PayRoute | undefined;
+   company: string;
+   lang: Lang;
+   onCommit: (v: PayRoute) => void;
+}) {
+   const [place, setPlace] = useState<PayPlace>(placeOf(value));
+   const [when, setWhen] = useState<PayWhen | null>(value?.when ?? null);
+   const [days, setDays] = useState<number[]>(value?.days ?? []);
+   const [amountText, setAmountText] = useState(value?.amount ? String(value.amount) : '');
+   const [tried, setTried] = useState(false);
+   const [askMonth, setAskMonth] = useState(false);
+   const [again, setAgain] = useState(false);
+   const want = daysWanted(when);
+   const amount = amountText === '' ? 0 : Math.min(Number(amountText), PAY_MAX_PESOS);
+   const route: Partial<PayRoute> = {
+      where: place.where ?? undefined,
+      account: placeAccount(place),
+      when: when ?? undefined,
+      days,
+      amount,
+      who: 'employer',
+      from: company,
+      ...(value?.was ? { was: value.was } : {})
+   };
+   const ready = placeReady(place) && when != null && days.length === want && amount > 0;
+   const save = () => {
+      if (!ready) return;
+      if (placeBad(place)) return setTried(true);
+      if (!validPayRoute(route)) return setTried(true);
+      if ((when === 'twice' || when === 'weekly') && !askMonth) return setAskMonth(true);
+      onCommit(route as PayRoute);
+   };
+   if (askMonth && (when === 'twice' || when === 'weekly')) {
+      const month = payRouteMonth({ when, amount });
+      return (
+         <>
+            <p className="text-center text-[20px] font-bold text-[#2d2438] dark:text-white" data-testid="intake-pay-month" role="status">
+               {(when === 'twice' ? PAYROLL.monthTwice : PAYROLL.monthWeekly)(peso(amount), peso(month))[lang]}
+            </p>
+            <PrimaryButton onClick={() => onCommit(route as PayRoute)}>{PAYROLL.monthYes[lang]}</PrimaryButton>
+            <GhostButton
+               onClick={() => {
+                  setAmountText('');
+                  setAgain(true);
+                  setAskMonth(false);
+               }}
+            >
+               {PAYROLL.monthNo[lang]}
+            </GhostButton>
+         </>
+      );
+   }
+   return (
+      <>
+         <PayPlacePicker
+            lang={lang}
+            onChange={(next) => {
+               setPlace(next);
+               setTried(false);
+            }}
+            options={PAY_WHERE}
+            tried={tried}
+            value={place}
+         />
+         {placeReady(place) ? (
+            <ChoiceChips
+               label={PAYROLL.when[lang]}
+               onPick={(w) => {
+                  if (w !== when) {
+                     setAmountText('');
+                     setAgain(false);
+                  }
+                  setWhen(w);
+                  setDays((now) => (now.length === daysWanted(w) ? now : []));
+               }}
+               options={PAY_WHEN.map((id) => ({ id, text: PAYROLL.often[id][lang] }))}
+               testId="intake-pay-when"
+               value={when}
+            />
+         ) : null}
+         {want > 0 ? (
+            <div aria-label={(want === 2 ? PAYROLL.days : PAYROLL.day)[lang]} className="flex flex-col gap-2" data-testid="intake-pay-days" role="group">
+               <Label text={(want === 2 ? PAYROLL.days : PAYROLL.day)[lang]} />
+               <div className="grid grid-cols-7 gap-1.5">
+                  {DAYS.map((d) => (
+                     <button
+                        aria-pressed={days.includes(d)}
+                        className={`${chip(days.includes(d))} !min-h-[44px] !px-0`}
+                        key={d}
+                        onClick={() => setDays((now) => tapPayday(now, d, want))}
+                        type="button"
+                     >
+                        {d}
+                     </button>
+                  ))}
+                  <button
+                     aria-pressed={days.includes(31)}
+                     className={`col-span-5 ${chip(days.includes(31))} !min-h-[44px] !px-1`}
+                     onClick={() => setDays((now) => tapPayday(now, 31, want))}
+                     type="button"
+                  >
+                     {PAYROLL.lastDay[lang]}
+                  </button>
+               </div>
+            </div>
+         ) : null}
+         {when && days.length === want ? (
+            <Peso
+               hint={(again ? PAYROLL.amountOne : PAYROLL.amountHint)[lang]}
+               label={(when === 'changes' ? PAYROLL.amountMonth : PAYROLL.amount)[lang]}
+               onChange={(v) => setAmountText(v === '' ? '' : String(Math.min(Number(v), PAY_MAX_PESOS)))}
+               testId="intake-pay-amount"
+               value={amountText}
+            />
+         ) : null}
+         <PrimaryButton disabled={!ready} onClick={save}>
+            {UI.next[lang]}
+         </PrimaryButton>
+      </>
+   );
+}
+
+/**
+ * "Your pay", after their history is read: found (up to 2 lines as the history prints them) or not seen here, with
+ * one link to change the account their pay lands in (then that account's history is asked) and a small way on.
+ */
+export function PayMatchCard({
+   check,
+   route,
+   path,
+   lang,
+   onCommit,
+   onChangeAccount
+}: {
+   check: PayrollCheck;
+   route: PayRoute;
+   path: string;
+   lang: Lang;
+   onCommit: (v: NonNullable<IntakeAnswers['paymatch']>) => void;
+   onChangeAccount: (place: Pick<PayRoute, 'where' | 'account'>) => void;
+}) {
+   const [changing, setChanging] = useState(false);
+   const [place, setPlace] = useState<PayPlace>(NO_PLACE);
+   const [tried, setTried] = useState(false);
+   const account = accountName(route) ?? '';
+   if (changing)
+      return (
+         <>
+            <PayPlacePicker
+               lang={lang}
+               notBank={route.where === 'bank' ? (route.account ?? undefined) : undefined}
+               onChange={(next) => {
+                  setPlace(next);
+                  setTried(false);
+               }}
+               options={PAY_WHERE.filter((w) => w !== 'cash')}
+               tried={tried}
+               value={place}
+            />
+            <PrimaryButton
+               disabled={!placeReady(place)}
+               onClick={() => {
+                  if (placeBad(place) || !place.where) return setTried(true);
+                  onChangeAccount({ where: place.where, account: placeAccount(place) });
+               }}
+            >
+               {PAYROLL.save[lang]}
+            </PrimaryButton>
+            <GhostButton onClick={() => setChanging(false)}>{UI.back[lang]}</GhostButton>
+         </>
+      );
+   if (check.status === 'matched' && !check.from_self)
+      return (
+         <>
+            <ul className="flex flex-col gap-2" data-testid="intake-paymatch-rows">
+               {check.rows.slice(0, 2).map((r) => (
+                  <li
+                     className="flex items-center justify-between gap-3 rounded-[16px] bg-[#eefaf0] px-4 py-3 text-[15px] text-[#2f7a3a] dark:bg-[#15291a] dark:text-[#8fe0a0]"
+                     key={`${r.date}-${r.amount}`}
+                  >
+                     <span className="flex flex-col">
+                        <span className="font-bold">{r.date}</span>
+                        {r.sender ? <span className="text-[13px]">{r.sender}</span> : null}
+                     </span>
+                     <span className="font-bold">{peso(r.amount)} ✓</span>
+                  </li>
+               ))}
+            </ul>
+            <PrimaryButton onClick={() => onCommit({ v: 'ok', path })}>{PAYROLL.continue[lang]}</PrimaryButton>
+         </>
+      );
+   return (
+      <>
+         <PrimaryButton onClick={() => setChanging(true)}>{PAYROLL.notAccount(account)[lang]}</PrimaryButton>
+         <button
+            className="min-h-[44px] text-center text-[14px] font-semibold text-[#7661f9] underline"
+            onClick={() => onCommit({ v: 'anyway', path })}
+            type="button"
+         >
+            {PAYROLL.anyway[lang]}
+         </button>
+      </>
+   );
+}
+
+/** "Do you send money to family each month?": No (goes on), or Yes and about how much. */
+export function FamSendCard({
+   value,
+   lang,
+   onCommit
+}: {
+   value: IntakeAnswers['famsend'] | undefined;
+   lang: Lang;
+   onCommit: (v: NonNullable<IntakeAnswers['famsend']>, auto: boolean) => void;
+}) {
+   const [has, setHas] = useState<'yes' | 'no' | null>(value?.has ?? null);
+   const [amount, setAmount] = useState<number | null>(value?.has === 'yes' ? value.amount : null);
+   return (
+      <>
+         <OptionList
+            lang={lang}
+            onPick={(id) => {
+               if (id === 'no') {
+                  setHas('no');
+                  onCommit({ has: 'no', amount: null }, true);
+               } else setHas('yes');
+            }}
+            options={[
+               { id: 'no', label: PAYROLL.famNo },
+               { id: 'yes', label: PAYROLL.famYes }
+            ]}
+            value={has}
+         />
+         {has === 'yes' ? (
+            <>
+               <PesoBox id="intake-famsend" label={PAYROLL.famAmount} lang={lang} onChange={setAmount} value={amount} />
+               <PrimaryButton disabled={!amount || amount <= 0} onClick={() => amount && onCommit({ has: 'yes', amount }, false)}>
+                  {UI.next[lang]}
+               </PrimaryButton>
+            </>
+         ) : null}
+      </>
+   );
+}

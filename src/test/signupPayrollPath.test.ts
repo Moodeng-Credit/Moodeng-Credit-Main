@@ -186,7 +186,7 @@ describe('payroll path: the payday and band come from the pay card', () => {
       [{ when: 'once', days: [10] }, 'changes'],
       [{ when: 'weekly', days: [] }, 'week'],
       [{ when: 'changes', days: [] }, 'changes']
-   ] as const)('%j → payday %s', (r, payday) => expect(payrollPayday(r as Pick<PayRoute, 'when' | 'days'>)).toBe(payday));
+   ] as const)('%j → payday %s', (r, payday) => expect(payrollPayday(r as unknown as Pick<PayRoute, 'when' | 'days'>)).toBe(payday));
    it.each([
       [{ when: 'twice', amount: 4_000 }, 'u10'],
       [{ when: 'twice', amount: 7_000 }, 'b10'],

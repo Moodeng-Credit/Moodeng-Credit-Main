@@ -7,7 +7,7 @@
 //     recorded answer), _follow (the wording of a follow-up), _finish (work out and save the decision);
 //   - the team card: interviewGate (posts the summary under the card; says whether an automatic ✅ may go on);
 //   - Messenger: startFollowup and handleMessage (the same engine, numbered quick replies).
-import { type IntakeAnswers, type IntakeReads, notYetReason } from './intakeCards.ts';
+import { type IntakeAnswers, type IntakeReads, notYetReason, payrollSkipsInterview } from './intakeCards.ts';
 import {
    type AiRead,
    applyAnswer,
@@ -674,6 +674,8 @@ export const startFollowup = async (
       const l = await store.byId(id);
       // "Not yet" (student, nothing coming in, an allowance) is closed kindly by the income questions: no interview.
       if (!l || !l.ps.intake_flow || l.ps.team_decision || !l.contact?.psid || notYetReason(l.ps.answers)) return false;
+      // SIGN-UP PAYROLL PATH: their pay was found in their history as they said, next to a payslip: nothing to ask.
+      if (payrollSkipsInterview(l.ps.answers, l.ps.reads)) return false;
       const { on } = await store.settings();
       if (!l.iv && !on) return false;
       if (l.iv?.messenger?.active) return true;

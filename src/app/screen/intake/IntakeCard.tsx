@@ -15,6 +15,7 @@ import { EVIDENCE, PROOF_COPY, UI } from '@/app/screen/intake/copy';
 import { boldText, GscoreCard, type GscoreStep, HowToSteps, LANDS_ICONS, SeenRecap } from '@/app/screen/intake/EvidenceBits';
 import { Chips, Fold, GscoreBox, OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
 import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
+import { FamSendCard, JobKindCard, PayMatchCard, PayRouteCard } from '@/app/screen/intake/PayrollBits';
 import type { AppsOs, AppsStep } from '@/lib/intake/apps';
 import { bizAskFor, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from '@/lib/intake/business';
 import {
@@ -30,6 +31,8 @@ import {
    MAX_FILES,
    OPTIONS,
    paybackOptions,
+   payrollCheckOf,
+   readFor,
    richAppCard,
    type UploadValue
 } from '@/lib/intake/cards';
@@ -66,6 +69,8 @@ type Props = {
    evidence?: EvidenceParts;
    /** The rules stamped on the pre-screening (FULL LIST: hours a day, the GScore). Absent = as without the full list. */
    reads?: IntakeReads;
+   /** SIGN-UP PAYROLL PATH: "Not BPI? Change it" on "Your pay" (the account changes, then its history is asked). */
+   onChangePayAccount?: (place: { where: 'gcash' | 'maya' | 'bank' | 'cash'; account: string | null }) => void;
 };
 
 export type EvidenceParts = {
@@ -154,7 +159,8 @@ export default function IntakeCard({
    payHalves,
    onAddMore,
    evidence,
-   reads
+   reads,
+   onChangePayAccount
 }: Props) {
    const def = cardById(card)!;
    // The working value of this card (saved on Next or on a one-tap pick).
@@ -405,6 +411,28 @@ export default function IntakeCard({
    }
 
    switch (card) {
+      // SIGN-UP PAYROLL PATH (switch signup_payroll_path): the job, how they get paid, "Your pay", money to family.
+      case 'jobkind':
+         return <JobKindCard lang={lang} onCommit={(v) => onCommit(v, false)} value={answers.jobkind} />;
+      case 'payroute':
+         return <PayRouteCard company={answers.jobkind?.company ?? ''} lang={lang} onCommit={(v) => onCommit(v, false)} value={answers.payroute} />;
+      case 'paymatch': {
+         const check = payrollCheckOf(answers, reads ?? {});
+         const path = readFor(answers, reads ?? {}, 'gcash')?.path;
+         if (!check || !path || !answers.payroute) return null;
+         return (
+            <PayMatchCard
+               check={check}
+               lang={lang}
+               onChangeAccount={(place) => onChangePayAccount?.(place)}
+               onCommit={(v) => onCommit(v, false)}
+               path={path}
+               route={answers.payroute}
+            />
+         );
+      }
+      case 'famsend':
+         return <FamSendCard lang={lang} onCommit={(v, auto) => onCommit(v, auto)} value={answers.famsend} />;
       case 'worktime': {
          const v = (draft ?? {}) as { type?: string; days?: number | null; hours?: number | null };
          const open = Boolean(v.type) && folded;

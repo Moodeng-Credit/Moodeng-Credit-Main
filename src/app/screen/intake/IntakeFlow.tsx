@@ -56,10 +56,14 @@ import {
    isEvidenceCard,
    MAX_FILES,
    notYetReason,
+   onPayroll,
+   payrollDerived,
+   payrollSkipsInterview,
    readFor,
    type UploadValue,
    visibleAnswers
 } from '@/lib/intake/cards';
+import { accountName } from '@/lib/intake/payroll';
 import { BIZ_MAX_VIDEO_BYTES, BIZ_PHOTO_CARDS, BIZ_VIDEO_TYPES, bizPhotoFor, type BizSlotCard } from '@/lib/intake/business';
 import {
    APPS_IMAGE_TYPES,
@@ -340,7 +344,8 @@ export default function IntakeFlow({
       if (Object.keys(kept).length) setAnswers((prev) => ({ ...kept, ...prev }));
       // eslint-disable-next-line react-hooks/exhaustive-deps -- once when the switch lands
    }, [evidenceOn, businessOn, appsOn]);
-   const noInterview = !token || !interview || notYet !== null;
+   // SIGN-UP PAYROLL PATH: their pay was found in their history as they said, next to a payslip: no interview.
+   const noInterview = !token || !interview || notYet !== null || payrollSkipsInterview(answers, reads);
    // HOOK statement step: at the proof card (it can stand in for the proof, and the interviewer reads its betting,
    // other lenders and income before its closing decision), else at the GCash card, else after the last card and
    // BEFORE the interview. Given once (statementGiven); switch off / not required → nothing of this happens.
@@ -517,6 +522,26 @@ export default function IntakeFlow({
             delete next.billsby;
             if (token) saveIntakeCard(token, 'billsby', null);
          }
+         // SIGN-UP PAYROLL PATH: the payday and band are worked out from "How do you get paid?" and saved with it (every
+         // reader of the answers then works as before); leaving the job answer takes them away again.
+         if (onPayroll(next, latest.current.reads)) {
+            const derived = id === 'payroute' ? payrollDerived(value) : id === 'work' ? payrollDerived(next.payroute) : null;
+            if (derived) {
+               next.payday = derived.payday;
+               next.band = derived.band;
+               if (token) {
+                  saveIntakeCard(token, 'payday', derived.payday);
+                  saveIntakeCard(token, 'band', derived.band);
+               }
+            }
+         } else if (id === 'work' && latest.current.reads.rules?.payroll === true && latest.current.answers.payroute) {
+            delete next.payday;
+            delete next.band;
+            if (token) {
+               saveIntakeCard(token, 'payday', null);
+               saveIntakeCard(token, 'band', null);
+            }
+         }
          // A "pay it back" answer that no longer fits their answers is cleared.
          if (next.payback && !cardById('payback')!.valid(next.payback, next, latest.current.reads)) {
             delete next.payback;
@@ -570,6 +595,32 @@ export default function IntakeFlow({
       },
       [token]
    );
+
+   /**
+    * SIGN-UP PAYROLL PATH: "Not BPI? Change it" on "Your pay". The pay card's account changes (the one named first is
+    * kept as `was`), the history and "Your pay" answers go, and the history card asks for the new account.
+    */
+   const onChangePayAccount = (place: { where: 'gcash' | 'maya' | 'bank' | 'cash'; account: string | null }) => {
+      const old = latest.current.answers.payroute;
+      if (!old) return;
+      const route = { ...old, where: place.where, account: place.where === 'bank' ? place.account : null, was: old.was ?? accountName(old) };
+      if (!cardById('payroute')!.valid(route, latest.current.answers, latest.current.reads)) return;
+      const next: IntakeAnswers = { ...latest.current.answers, payroute: route };
+      delete next.gcash;
+      delete next.paymatch;
+      const r: IntakeReads = { ...latest.current.reads };
+      delete r.gcash;
+      setAnswers(next);
+      setReads(r);
+      latest.current = { ...latest.current, answers: next, reads: r };
+      if (token) {
+         saveIntakeCard(token, 'payroute', route);
+         saveIntakeCard(token, 'gcash', null);
+         saveIntakeCard(token, 'paymatch', null);
+      }
+      setUpload({ state: 'idle', error: null });
+      dispatch({ type: 'resume', answers: next, reads: rr(r) });
+   };
 
    /** add: the other cut-off's payslip goes with the files already on the card (read again together, 3 at most). */
    const onUpload = async (id: 'proof' | 'bill' | 'gcash', files: File[], add = false) => {
@@ -1158,7 +1209,7 @@ export default function IntakeFlow({
          {pictures ? (
             <IntakeScene
                picture={evidenceOn ? varietyPicture(current, { sub, biztype: answers.biztype, exact: exactKind }) : INTAKE_PICTURES[current]}
-               subtitle={subTitle ? undefined : cardSub(current, lang, answers)}
+               subtitle={subTitle ? undefined : cardSub(current, lang, answers, rr(reads))}
                title={boldText(subTitle ?? title)}
                trail={
                   <>
@@ -1173,7 +1224,7 @@ export default function IntakeFlow({
                {meter}
                <ConnectHero
                   image={CONNECT_HIPPOS.hello}
-                  subtitle={subTitle ? undefined : cardSub(current, lang, answers)}
+                  subtitle={subTitle ? undefined : cardSub(current, lang, answers, rr(reads))}
                   title={boldText(subTitle ?? title)}
                />
             </>
@@ -1183,6 +1234,7 @@ export default function IntakeFlow({
             card={current}
             lang={lang}
             reads={rr(reads)}
+            onChangePayAccount={onChangePayAccount}
             onCommit={(value, auto) => commit(current, value, auto)}
             onSkipUpload={() =>
                // HOOK proof required: the proof card has no skip; its link opens the send page (checked there).
