@@ -52,6 +52,15 @@ describe('what a recording may carry of a request', () => {
       expect(JSON.parse(out)).toEqual([{ id: 'u1', username: 'sample', pay_route: '[redacted]', pay_route_at: '[redacted]', nested: { pay_route_check: '[redacted]' } }]);
    });
 
+   it('the reach card: its calls have no body, and a users row never carries the answer', () => {
+      for (const fn of ['save_reach', 'reach_state', 'admin_user_reach'])
+         expect(redactBody(JSON.stringify({ p: { phone: '+639170000000' } }), `${rest}rpc/${fn}`)).toBe('[redacted body]');
+      const body = JSON.stringify([{ id: 'u1', reach: { phone: '+639170000000' }, reach_at: '2026-12-20', outreach_note: 'kept' }]);
+      expect(JSON.parse(redactBody(body, `${rest}users?select=*`) as string)).toEqual([
+         { id: 'u1', reach: '[redacted]', reach_at: '[redacted]', outreach_note: 'kept' }
+      ]);
+   });
+
    it('the calls that carry the answer, or name their bank, have no body at all', () => {
       for (const fn of ['save_pay_route', 'pay_route_state', 'my_papers', 'save_paper_note', 'my_paper_notes', 'admin_paper_notes', 'admin_user_dossier']) expect(redactBody(JSON.stringify({ p_route: route }), `${rest}rpc/${fn}`)).toBe('[redacted body]');
       expect(redactBody('{"ok":true}', 'https://example.test/functions/v1/check-loan-input')).toBe('[redacted body]');
