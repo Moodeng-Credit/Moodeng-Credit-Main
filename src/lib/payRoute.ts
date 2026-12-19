@@ -3,95 +3,36 @@
 // with the last payday on it. The server compares the history with the answer (supabase/functions/_shared/payRoute.ts)
 // for the team only; nothing here approves, rejects or changes a limit, and the borrower is never told what matched.
 // Server: pay_route_state() / save_pay_route() (migration 20261216130000). The server checks the same shape.
+import { accountName, isAccountName, type PayRoute, type PayWhen, type PayWhere, validPayRoute } from '@/lib/intake/payroll';
 import { MAX_PESOS } from '@/lib/payAnswers';
 import { cleanPaydays } from '@/lib/paydayDates';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-export const PAY_WHERE = ['gcash', 'maya', 'bank', 'cash'] as const;
-export type PayWhere = (typeof PAY_WHERE)[number];
-export const PAY_WHEN = ['once', 'twice', 'weekly', 'changes'] as const;
-export type PayWhen = (typeof PAY_WHEN)[number];
-export const PAY_WHO = ['employer', 'customers', 'family'] as const;
-export type PayWho = (typeof PAY_WHO)[number];
-/** The banks most people are paid into; anything else is typed. Same names as payLanding.ts BANK_ALIASES. */
-export const PAY_BANKS = ['BPI', 'BDO', 'Landbank', 'UnionBank', 'Metrobank', 'RCBC', 'PNB', 'Security Bank'] as const;
-
-export type PayRoute = {
-   where: PayWhere;
-   /** The bank or app by name when where = bank, else null. */
-   account: string | null;
-   when: PayWhen;
-   /** Days of the month (31 = the last day): one for once, two for twice, none otherwise. */
-   days: number[];
-   /** Pesos each time they are paid; for "changes", in a normal month. */
-   amount: number;
-   who: PayWho;
-   /** The sender's name; null for customers. */
-   from: string | null;
-   /** The account they named first, when they changed it on the form (change_pay_account). For the team. */
-   was?: string | null;
-};
-
-// Words that name nobody: "okay", "my company", "wala", "Mama". Twin of app_private.pay_route_name_ok; both are tested on
-// supabase/functions/_shared/payRouteNames.json.
-const NOT_A_NAME = new Set(
-   (
-      'ok okay okey okie k yes yep yup no none nope na n a ab wala oo opo po sige hindi lang naman alam ' +
-      'me my mine our ours self myself ako ko akin amin atin namin natin sarili the ang sa ng same test testing asdf abc xxx name ' +
-      'company companies kumpanya employer employers employee boss amo manager owner hr work job trabaho office opisina agency ' +
-      'salary sahod sweldo payroll pay cash bank bangko gcash maya paymaya money pera ' +
-      'family pamilya customer customers client clients other others iba unknown secret private idk dont don t know ' +
-      'mother mom mommy mama mum nanay inay ina father dad daddy papa tatay itay ama parent parents magulang brother sister bro sis kuya ate kapatid husband wife asawa hubby misis mister ' +
-      'partner spouse boyfriend girlfriend bf gf jowa son daughter anak child children aunt auntie tita uncle tito cousin pinsan lola lolo grandmother grandfather grandma grandpa relative relatives kamag friend kaibigan in law'
-   ).split(' ')
-);
-/** Is there a name in what they typed? "Okay" is not an answer; "SM" and "J&T" are. Pure. */
-export const isPayerName = (text: string | null | undefined): boolean => {
-   const s = (text ?? '')
-      .toLowerCase()
-      .replace(/[^\p{L}\p{N}]+/gu, ' ')
-      .trim();
-   if (s.replace(/ /g, '').length < 2 || s.length > 60 || !/\p{L}/u.test(s) || /^(.)\1+$/u.test(s)) return false;
-   return s.split(' ').some((w) => !NOT_A_NAME.has(w));
-};
-/** A bank or app name they typed. Pure. */
-export const isAccountName = (text: string | null | undefined): boolean => {
-   const s = (text ?? '').trim();
-   return s.length >= 2 && s.length <= 40 && /\p{L}{2}/u.test(s) && !/^(ok|okay|none|wala|bank|other|iba|na|n\/a)$/i.test(s);
-};
-
-/** How many days each choice needs. */
-export const daysWanted = (when: PayWhen | null): number => (when === 'once' ? 1 : when === 'twice' ? 2 : 0);
-
-/** The days after one tap: one day moves; with two, a third tap moves the nearest one (15 and 30, tap "Last day" = 15 and last). Pure. */
-export const tapPayday = (now: number[], day: number, want: number): number[] => {
-   if (want <= 1) return [day];
-   if (now.includes(day)) return now.filter((d) => d !== day);
-   const near = (d: number) => Math.abs(d - day);
-   const out = now.length < want ? null : now.reduce((a, b) => (near(b) < near(a) ? b : a));
-   return [...now.filter((d) => d !== out), day].sort((a, b) => a - b);
-};
-
-/** Pure: the whole answer makes sense (the same checks as save_pay_route on the server). */
-export const validPayRoute = (r: Partial<PayRoute> | null | undefined): r is PayRoute => {
-   if (!r || !(PAY_WHERE as readonly unknown[]).includes(r.where) || !(PAY_WHEN as readonly unknown[]).includes(r.when)) return false;
-   if (!(PAY_WHO as readonly unknown[]).includes(r.who)) return false;
-   if (!Number.isInteger(r.amount) || (r.amount as number) < 1 || (r.amount as number) > MAX_PESOS) return false;
-   if (!Array.isArray(r.days) || r.days.length !== daysWanted(r.when as PayWhen) || cleanPaydays(r.days).length !== r.days.length)
-      return false;
-   if (r.where === 'bank' ? !isAccountName(r.account) : r.account != null) return false;
-   return r.who === 'customers' ? r.from == null : isPayerName(r.from);
-};
+// The answer's shape and its checks live in src/lib/intake/payroll.ts (pure, no imports), so the sign-up's payroll path
+// (src/lib/intake/cards.ts) checks it the same way; they are re-exported here for the loan form and the team's pages.
+export {
+   accountName,
+   daysWanted,
+   isAccountName,
+   isPayerName,
+   PAY_BANKS,
+   PAY_WHEN,
+   PAY_WHERE,
+   PAY_WHO,
+   type PayRoute,
+   payRouteMonth,
+   type PayWhen,
+   type PayWhere,
+   type PayWho,
+   tapPayday,
+   validPayRoute
+} from '@/lib/intake/payroll';
 
 /** Pure: a saved answer as the team's pages read it; null when it is missing or not one. */
 export const payRouteFrom = (v: unknown): PayRoute | null => {
    const o = v && typeof v === 'object' && !Array.isArray(v) ? (v as Partial<PayRoute>) : null;
    return validPayRoute(o) ? o : null;
 };
-
-/** "GCash", "Maya", "BPI"; null for cash. Pure. */
-export const accountName = (r: Pick<PayRoute, 'where' | 'account'>): string | null =>
-   r.where === 'gcash' ? 'GCash' : r.where === 'maya' ? 'Maya' : r.where === 'bank' ? r.account : null;
 
 const ordinal = (d: number): string => {
    if (d === 31) return 'the last day';
@@ -105,10 +46,6 @@ export const payRouteSaid = (r: PayRoute): string => {
    const who = r.who === 'customers' ? 'from customers' : `from ${r.from}${r.who === 'family' ? ' (family)' : ''}`;
    return `₱${r.amount.toLocaleString('en-US')} ${when}, ${who}, into ${accountName(r) ?? 'cash'}${r.was ? ` (first said ${r.was})` : ''}`;
 };
-/** Their pay for a month, from what they said. Pure. */
-export const payRouteMonth = (r: Pick<PayRoute, 'when' | 'amount'>): number =>
-   Math.round(r.when === 'twice' ? r.amount * 2 : r.when === 'weekly' ? (r.amount * 52) / 12 : r.amount);
-
 /** What they said lands in a month as the amount each time: only for once a month, where it is the same number. Pure. */
 export const amountFromMonth = (net: number | null, when: PayWhen | null): string =>
    net && net > 0 && (when === 'once' || when === 'changes') ? String(Math.min(Math.round(net), MAX_PESOS)) : '';

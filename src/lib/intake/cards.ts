@@ -1,11 +1,12 @@
 // Income questions ("intake"): the card list as DATA (docs/INCOME_INTAKE_AND_LADDER_SPEC_2026-11-29.md
 // section 3, card map 3.6). After every answer the list is worked out again from the top, so going Back and
-// changing an answer re-routes with no special cases. Pure: no browser, no Deno; its one import is the business
-// branch's table (src/lib/intake/business.ts, itself import-free).
+// changing an answer re-routes with no special cases. Pure: no browser, no Deno; its imports are the business
+// branch's table (src/lib/intake/business.ts) and the pay card's checks (src/lib/intake/payroll.ts), both import-free.
 //
 // The server keeps a copy (supabase/functions/_shared/intakeCards.ts) that must stay identical apart from
 // the import lines; src/test/intakeSync.test.ts checks both the text and the results.
 import { BIZ_PHOTO_CARDS, BIZ_TYPE_IDS, BIZ_TYPES, bizAnswerOk, bizAskFor, bizPhotoFor, type BizSlotCard, type BizType, PERMIT_OPTIONS } from '@/lib/intake/business';
+import { isPayerName, type PayRoute, payRouteMonth, validPayRoute } from '@/lib/intake/payroll';
 
 export type BandId = 'u10' | 'b10' | 'b14' | 'b20' | 'b25';
 export type WorkId = 'job' | 'sell' | 'family' | 'student' | 'none';
@@ -98,6 +99,19 @@ export type IntakeAnswers = {
     * still being read when the phone stopped waiting (the server keeps the read); call = "Show us in your call".
     */
    apps?: { status: 'read' | 'shots' | 'sent' | 'call' };
+   // PAYROLL PATH (switch signup_payroll_path, George 2026-12-20; rules.payroll stamped at the start, see payrollPath):
+   // asked only of people with a job. Saved answers like any card (pre_screening_intake_save takes them on a stamped row).
+   /** What kind of job, and the company's name (refused like the pay card's sender name: "ok", "company", "n/a"). */
+   jobkind?: { v: 'bpo' | 'va' | 'other'; company: string };
+   /**
+    * "How do you get paid?": the loan form's card (src/lib/intake/payroll.ts PayRoute), who = employer and from = the
+    * company on jobkind. The payday and band cards are not asked on this path: payrollDerived works them out from it.
+    */
+   payroute?: PayRoute;
+   /** "Your pay" after the history was read: path = the history read it was shown for; anyway = "Continue anyway". */
+   paymatch?: { v: 'ok' | 'anyway'; path: string };
+   /** Money sent to family each month ('no' → amount null). */
+   famsend?: { has: 'yes' | 'no'; amount: number | null };
 };
 export type BizPhotoAnswer = { type: BizType; status: 'read' | 'sent' | 'skip' | 'call' };
 export type BizAskAnswer = { type: BizType; v?: string; n?: number; text?: string };
@@ -244,6 +258,32 @@ export type IntakeRead = {
     * showed is written by the server to the team's evidence record and never comes back to the phone.
     */
    apps?: { quality: 'ok' | 'too_fast' | 'looks_edited' | 'not_home_screen' | null } | null;
+   /**
+    * PAYROLL PATH: a payslip's employer as printed (written on the read only on a stamped row, by the server's reader).
+    * Only the "company said" flag reads it.
+    */
+   employer?: string | null;
+   /**
+    * PAYROLL PATH: this history against their "How do you get paid?" answer (supabase/functions/_shared/payRoute.ts
+    * payRouteCheck), worked out by the server when it read the history card on a stamped row. Tied to this read (a new
+    * history is checked again) and to the answer it was checked against (route: payrollRouteKey).
+    */
+   payroll_check?: PayrollCheck;
+};
+/** PAYROLL PATH: what the history showed against the pay card. Facts only: the words are the team's (intakePlacement.ts). */
+export type PayrollCheck = {
+   status: 'matched' | 'mismatch' | 'not_found' | 'no_history' | 'cash';
+   /** The pay seen, as printed: at most 2 lines (day, pesos, the sender's name as the history shows it). */
+   rows: Array<{ date: string; amount: number; sender: string | null }>;
+   /** The money seen came under their own name or from their own number: never their pay (status is then not 'matched'). */
+   from_self: boolean;
+   /** payrollRouteKey of the answer it was checked against: another answer makes it stale. */
+   route: string;
+   /** For the team: the payday looked at, and whether the day, the amount and the sender agreed (null = can't tell). */
+   payday?: string | null;
+   day_ok?: boolean | null;
+   amount_ok?: boolean | null;
+   sender_ok?: boolean | null;
 };
 /** extra = the other account sent on the "help us understand" card. */
 /**
@@ -269,6 +309,12 @@ export type IntakeRules = {
    business?: boolean;
    /** EVIDENCE apps recording: evidence_apps_recording is on too (set ONLY on the phone, with `evidence`). */
    apps?: boolean;
+   /**
+    * PAYROLL PATH (switch signup_payroll_path, migration 20261220120000): stamped at the start like full_list. For a job:
+    * job kind + company, "How do you get paid?" (payday and band worked out from it), the payslip, that account's history
+    * checked against the pay, a bill from everyone, money sent to family. It implies the full list (fullList).
+    */
+   payroll?: boolean;
 };
 export type IntakeReads = Partial<Record<'proof' | 'bill' | 'gcash' | 'extra' | 'gscore' | BizSlotCard | 'apps' | 'appsshots', IntakeRead>> & {
    rules?: IntakeRules;
@@ -451,6 +497,12 @@ export const OPTIONS = {
    apphist: [
       o('no', 'No', 'Hindi pa'), // FIL: native check
       o('yes', 'Yes', 'Oo') // FIL: native check
+   ],
+   // PAYROLL PATH: "What kind of job?"
+   jobkind: [
+      o('bpo', 'Call center or BPO', 'Call center o BPO'), // FIL: NEEDS A NATIVE SPEAKER CHECK
+      o('va', 'Virtual assistant', 'Virtual assistant'), // FIL: NEEDS A NATIVE SPEAKER CHECK
+      o('other', 'Another job', 'Ibang trabaho') // FIL: NEEDS A NATIVE SPEAKER CHECK
    ],
    // FULL LIST: "Why not borrow there now?" on the lending-apps-before card.
    apphistwhy: [
@@ -650,8 +702,57 @@ const shortRoute = (a: IntakeAnswers, reads: IntakeReads) => {
 };
 /** The 30-day statement rule is on for this pre-screening (stamped at its start; spec "3.11 update"). */
 export const history30 = (reads: IntakeReads) => reads.rules?.history30 === true;
-/** EMMA'S LIST is on for this pre-screening (switch signup_full_list, stamped at its start like history30). */
-export const fullList = (reads: IntakeReads | null | undefined) => reads?.rules?.full_list === true;
+/**
+ * EMMA'S LIST is on for this pre-screening (switch signup_full_list, stamped at its start like history30). The payroll
+ * path (rules.payroll) implies it: hours, the take-home pay for "left over", the costs hold in every band.
+ */
+export const fullList = (reads: IntakeReads | null | undefined) => reads?.rules?.full_list === true || payrollPath(reads);
+/** PAYROLL PATH is on for this pre-screening (switch signup_payroll_path, stamped at its start like full_list). */
+export const payrollPath = (reads: IntakeReads | null | undefined) => reads?.rules?.payroll === true;
+/** The payroll path's cards are this person's: the rule is stamped and they have a job (sellers, family money: as before). */
+export const onPayroll = (a: IntakeAnswers, reads: IntakeReads | null | undefined) => payrollPath(reads) && a.work === 'job';
+/** PAYROLL PATH: the payday card's answer for each "How often?" (once a month: the month's end from the 25th, else "it changes"). */
+export const payrollPayday = (r: Pick<PayRoute, 'when' | 'days'>): NonNullable<IntakeAnswers['payday']> =>
+   r.when === 'twice' ? 'd1530' : r.when === 'weekly' ? 'week' : r.when === 'once' && (r.days[0] ?? 0) >= 25 ? 'end' : 'changes';
+/**
+ * PAYROLL PATH: the payday and band cards' answers, worked out from "How do you get paid?" (its month: payRouteMonth, the
+ * take-home pay they said). Null without a whole answer. Pure.
+ */
+export const payrollDerived = (v: unknown): { payday: NonNullable<IntakeAnswers['payday']>; band: BandId } | null =>
+   validPayRoute(v as Partial<PayRoute> | null) ? { payday: payrollPayday(v as PayRoute), band: bandOfPhp(payRouteMonth(v as PayRoute)) } : null;
+/**
+ * The answers the cards are worked out from: on the payroll path the payday and band are the ones payrollDerived gives
+ * (none until the pay card is answered); anywhere else the answers as they are. Pure.
+ */
+export const payrollAnswers = (a: IntakeAnswers, reads: IntakeReads | null | undefined): IntakeAnswers => {
+   if (!onPayroll(a, reads)) return a;
+   const out: IntakeAnswers = { ...a };
+   delete out.payday;
+   delete out.band;
+   const d = payrollDerived(a.payroute);
+   return d ? { ...out, ...d } : out;
+};
+/** The pay card's answer as the check keeps it: another account, day, amount or company makes an old check stale. Pure. */
+export const payrollRouteKey = (r: Pick<PayRoute, 'where' | 'account' | 'when' | 'days' | 'amount' | 'from'>): string =>
+   [r.where, r.account ?? '', r.when, r.days.join('+'), r.amount, (r.from ?? '').trim().toLowerCase()].join('|');
+/** PAYROLL PATH: the check of the history on the card now, against the pay card now; null when there is none (or it is stale). */
+export const payrollCheckOf = (a: IntakeAnswers, reads: IntakeReads): PayrollCheck | null => {
+   const c = readFor(a, reads, 'gcash')?.payroll_check;
+   return c && validPayRoute(a.payroute) && c.route === payrollRouteKey(a.payroute) ? c : null;
+};
+/** PAYROLL PATH: "We found your pay" / "We can't see your pay here" is shown for these (no history or cash: no card). */
+export const paymatchShown = (a: IntakeAnswers, reads: IntakeReads): boolean => {
+   const s = payrollCheckOf(a, reads)?.status;
+   return s === 'matched' || s === 'mismatch' || s === 'not_found';
+};
+/**
+ * PAYROLL PATH: the AI chat after the cards adds nothing when the pay is proven on paper: their pay was found in the
+ * history as they said, and a payslip was read. Pure (the phone and the server ask the same).
+ */
+export const payrollSkipsInterview = (a: IntakeAnswers, reads: IntakeReads): boolean => {
+   const proof = readFor(a, reads, 'proof');
+   return onPayroll(a, reads) && payrollCheckOf(a, reads)?.status === 'matched' && usable(proof) && proof?.doc_type === 'payslip';
+};
 /** Everyone the money questions go on for: working (a job, selling, family money), not "Not yet", a band picked. */
 const moneyAsked = (a: IntakeAnswers) => working(a) && !notYetReason(a) && Boolean(a.band);
 /** Rent, bills and who pays them: the two lowest bands; with the full list everyone the money questions go on for. */
@@ -661,7 +762,8 @@ const costsAsked = (a: IntakeAnswers, r: IntakeReads) => (fullList(r) ? moneyAsk
  * after "What is this loan for?", see ALL_CARDS_FULL).
  */
 export const billAsked = (a: IntakeAnswers, r: IntakeReads) =>
-   fullList(r) ? moneyAsked(a) && (a.purpose?.v === 'bills' || a.purpose?.v === 'school') : shortRoute(a, r);
+   // PAYROLL PATH: a bill from everyone.
+   onPayroll(a, r) ? moneyAsked(a) : fullList(r) ? moneyAsked(a) && (a.purpose?.v === 'bills' || a.purpose?.v === 'school') : shortRoute(a, r);
 /** How many days a bank / e-wallet history must cover to count as "the last 30 days" (dates of its first and last line). */
 export const HISTORY_MIN_DAYS = 28;
 /** How many days a history shows: what its files really show when that was worked out, else its first to last date. Pure. */
@@ -947,11 +1049,15 @@ export const CARDS: readonly CardDef[] = [
       showWhen: (a, r) =>
          // A statement whose figure was set aside (statementLooksOff) is kept too: it is still their 30-day history.
          // (a statement too thin to be the proof is still their history: kept, never dropped)
-         Boolean(statementCandidate(a, r)) || thinKept(a, r) || (historyRoute(a, r) && !isFamily(a) && !(history30(r) && proofIsHistory(a, r))),
+         Boolean(statementCandidate(a, r)) ||
+         thinKept(a, r) ||
+         (historyRoute(a, r) && !isFamily(a) && !(history30(r) && proofIsHistory(a, r))) ||
+         // PAYROLL PATH: the history of the account the pay lands in, from everyone the money questions go on for.
+         (onPayroll(a, r) && moneyAsked(a)),
       valid: uploadOk('gcash')
    },
-   choice('g1', OPTIONS.g1, (a, r) => historyRoute(a, r) && Boolean(bettingRead(a, r))),
-   choice('g2', OPTIONS.g2, (a, r) => historyRoute(a, r) && Boolean(bettingRead(a, r))),
+   choice('g1', OPTIONS.g1, (a, r) => (historyRoute(a, r) || onPayroll(a, r)) && Boolean(bettingRead(a, r))),
+   choice('g2', OPTIONS.g2, (a, r) => (historyRoute(a, r) || onPayroll(a, r)) && Boolean(bettingRead(a, r))),
    choice('people', OPTIONS.people, (a, r) => routeBand(a, r) === 'u10'),
    {
       id: 'purpose',
@@ -1117,21 +1223,112 @@ const ALL_CARDS_FULL: readonly CardDef[] = (() => {
    const at = rest.findIndex((c) => c.id === 'purpose') + 1;
    return [...rest.slice(0, at), bill, ...rest.slice(at)];
 })();
-export const cardById = (id: string): CardDef | undefined => ALL_CARDS.find((c) => c.id === id);
+// ── PAYROLL PATH cards (switch signup_payroll_path; rules.payroll) ───────────────────────────────────────────────
+/** A company's name: 2–60 characters and a real name (the pay card's isPayerName: not "ok", "company", "n/a"). */
+const companyOk = (v: unknown) => typeof v === 'string' && v.trim().length >= 2 && v.length <= 60 && isPayerName(v);
+const PAYROUTE_KEYS = ['where', 'account', 'when', 'days', 'amount', 'who', 'from', 'was'];
+/** Kept out of CARDS (the unstamped rows' whitelist): asked only on the payroll path. */
+export const PAYROLL_CARDS: readonly CardDef[] = [
+   {
+      id: 'jobkind',
+      kind: 'compound',
+      showWhen: onPayroll,
+      valid: (v) => {
+         const x = v as IntakeAnswers['jobkind'];
+         return Boolean(x) && typeof x === 'object' && Object.keys(x as object).every((k) => k === 'v' || k === 'company') && has(OPTIONS.jobkind, x?.v) && companyOk(x?.company);
+      },
+      options: () => OPTIONS.jobkind
+   },
+   {
+      // The loan form's card, the same checks; the employer sends it (no second typing of the company).
+      id: 'payroute',
+      kind: 'compound',
+      showWhen: onPayroll,
+      valid: (v) => {
+         const x = v as PayRoute | null;
+         return (
+            validPayRoute(x) &&
+            x.who === 'employer' &&
+            Object.keys(x).every((k) => PAYROUTE_KEYS.includes(k)) &&
+            (x.was == null || (typeof x.was === 'string' && x.was.length <= 40))
+         );
+      }
+   },
+   {
+      // After the history was read, when the check found the pay or says it is not there (not for no history or cash).
+      id: 'paymatch',
+      kind: 'compound',
+      showWhen: (a, r) => onPayroll(a, r) && paymatchShown(a, r),
+      valid: (v, a, r) => {
+         const x = v as IntakeAnswers['paymatch'];
+         return Boolean(x) && (x?.v === 'ok' || x?.v === 'anyway') && typeof x?.path === 'string' && x.path === readFor(a, r ?? {}, 'gcash')?.path;
+      }
+   },
+   {
+      id: 'famsend',
+      kind: 'compound',
+      showWhen: (a, r) => onPayroll(a, r) && moneyAsked(a),
+      valid: (v) => {
+         const x = v as IntakeAnswers['famsend'];
+         return (x?.has === 'no' && x.amount === null) || (x?.has === 'yes' && peso(x.amount));
+      }
+   }
+];
+export const PAYROLL_CARD_IDS: readonly CardId[] = PAYROLL_CARDS.map((c) => c.id);
+export const isPayrollCard = (id: unknown): boolean => typeof id === 'string' && (PAYROLL_CARD_IDS as readonly string[]).includes(id);
+/**
+ * PAYROLL PATH order: job kind and company, how long in this job, how they get paid (no payday, band, hours, where pay
+ * lands or who they support), extra income, the papers (payslip, that account's history, "Your pay", a bill), the costs,
+ * money sent to family, betting when the history showed it, then the loan.
+ */
+const PAYROLL_ORDER: readonly CardId[] = [
+   'work',
+   'jobkind',
+   'jobstart',
+   'payroute',
+   'side',
+   ...BUSINESS_CARD_IDS,
+   'proof',
+   'mismatch',
+   'mismatch2',
+   'gcash',
+   'paymatch',
+   'bill',
+   'rent',
+   'bills',
+   'billsby',
+   'late',
+   'debts',
+   'appdebt',
+   'apphist',
+   'famsend',
+   'g1',
+   'g2',
+   'apps',
+   'purpose',
+   'payback',
+   'backup'
+];
+const ALL_CARDS_PAYROLL: readonly CardDef[] = PAYROLL_ORDER.map((id) => [...ALL_CARDS, ...PAYROLL_CARDS].find((c) => c.id === id) as CardDef);
+export const cardById = (id: string): CardDef | undefined => ALL_CARDS.find((c) => c.id === id) ?? PAYROLL_CARDS.find((c) => c.id === id);
 /** The whitelist the database also keeps (app_private.intake_card_ok). */
 export const isCardId = (id: unknown): id is CardId => typeof id === 'string' && (CARD_IDS as readonly string[]).includes(id);
 /** The saved answers' cards in the order they are asked with the full list (CARD_IDS plus "How long in this job?"). */
 export const SAVED_CARD_IDS: readonly CardId[] = ALL_CARDS_FULL.map((c) => c.id).filter((id) => isCardId(id) || id === 'jobstart');
+/** PAYROLL PATH: the saved answers' cards in the order they are asked (for the team's list). */
+export const PAYROLL_SAVED_CARD_IDS: readonly CardId[] = PAYROLL_ORDER.filter((id) => isCardId(id) || id === 'jobstart' || isPayrollCard(id));
 
 /**
  * The cards this person sees, in order, for the answers so far. Stops at the card that decides "Not yet".
  * Recomputed after every answer.
  */
-export const visibleCards = (a: IntakeAnswers, reads: IntakeReads = {}): CardDef[] => {
+export const visibleCards = (all: IntakeAnswers, reads: IntakeReads = {}): CardDef[] => {
    const out: CardDef[] = [];
+   // PAYROLL PATH: the payday and band come from the pay card (payrollAnswers); off it, the answers as they are.
+   const a = payrollAnswers(all, reads);
    const why = notYetReason(a);
    const endsAt: CardId | null = why === 'student' || why === 'nothing' ? 'work' : why === 'allowance' ? 'famwho' : why ? 'famoften' : null;
-   for (const c of fullList(reads) ? ALL_CARDS_FULL : ALL_CARDS) {
+   for (const c of onPayroll(a, reads) ? ALL_CARDS_PAYROLL : fullList(reads) ? ALL_CARDS_FULL : ALL_CARDS) {
       if (!c.showWhen(a, reads)) continue;
       out.push(c);
       // The answer on this card ends the questions.
@@ -1141,9 +1338,15 @@ export const visibleCards = (a: IntakeAnswers, reads: IntakeReads = {}): CardDef
 };
 export const isAnswered = (c: CardDef, a: IntakeAnswers, reads?: IntakeReads) => c.valid(a[c.id], a, reads);
 /** Only the answers on cards they see now: an answer left behind on a card the route no longer shows never counts. */
-export const visibleAnswers = (a: IntakeAnswers, reads: IntakeReads = {}): IntakeAnswers => {
+export const visibleAnswers = (all: IntakeAnswers, reads: IntakeReads = {}): IntakeAnswers => {
+   const a = payrollAnswers(all, reads);
    const out: Record<string, unknown> = {};
    for (const c of visibleCards(a, reads)) if (a[c.id] !== undefined) out[c.id] = a[c.id];
+   // PAYROLL PATH: the payday and band worked out from the pay card count as their answers (those cards are not shown).
+   if (onPayroll(a, reads)) {
+      if (a.payday) out.payday = a.payday;
+      if (a.band) out.band = a.band;
+   }
    return out as IntakeAnswers;
 };
 /** The first card still to answer, or null when every visible card has an answer. */
