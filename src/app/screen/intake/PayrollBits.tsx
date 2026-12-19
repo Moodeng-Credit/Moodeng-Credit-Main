@@ -38,6 +38,8 @@ export const placeOf = (r: Pick<PayRoute, 'where' | 'account'> | null | undefine
 };
 
 /** "What kind of job?": a tap, then the company's name (refused like the pay card's payer name). */
+// Never recorded: their employer, pay, bank and who pays them (ph-no-capture: PostHog, data-clarity-mask: Clarity), as
+// the loan form's pay card (PayRouteStep). `contents` keeps the card's own layout.
 export function JobKindCard({
    value,
    lang,
@@ -53,7 +55,7 @@ export function JobKindCard({
    const name = company.trim().replace(/\s+/g, ' ');
    const bad = !isPayerName(name) || name.length < 2 || name.length > 60;
    return (
-      <>
+      <div className="ph-no-capture contents" data-clarity-mask="true">
          <OptionList lang={lang} onPick={(id) => setKind(id as 'bpo' | 'va' | 'other')} options={OPTIONS.jobkind} value={kind} />
          {kind ? (
             <NameBox
@@ -79,7 +81,7 @@ export function JobKindCard({
          >
             {UI.next[lang]}
          </PrimaryButton>
-      </>
+      </div>
    );
 }
 
@@ -128,7 +130,7 @@ export function PayRouteCard({
    if (askMonth && (when === 'twice' || when === 'weekly')) {
       const month = payRouteMonth({ when, amount });
       return (
-         <>
+         <div className="ph-no-capture contents" data-clarity-mask="true">
             <p className="text-center text-[20px] font-bold text-[#2d2438] dark:text-white" data-testid="intake-pay-month" role="status">
                {(when === 'twice' ? PAYROLL.monthTwice : PAYROLL.monthWeekly)(peso(amount), peso(month))[lang]}
             </p>
@@ -142,11 +144,11 @@ export function PayRouteCard({
             >
                {PAYROLL.monthNo[lang]}
             </GhostButton>
-         </>
+         </div>
       );
    }
    return (
-      <>
+      <div className="ph-no-capture contents" data-clarity-mask="true">
          <PayPlacePicker
             lang={lang}
             onChange={(next) => {
@@ -211,7 +213,7 @@ export function PayRouteCard({
          <PrimaryButton disabled={!ready} onClick={save}>
             {UI.next[lang]}
          </PrimaryButton>
-      </>
+      </div>
    );
 }
 
@@ -240,7 +242,7 @@ export function PayMatchCard({
    const account = accountName(route) ?? '';
    if (changing)
       return (
-         <>
+         <div className="ph-no-capture contents" data-clarity-mask="true">
             <PayPlacePicker
                lang={lang}
                notBank={route.where === 'bank' ? (route.account ?? undefined) : undefined}
@@ -262,11 +264,11 @@ export function PayMatchCard({
                {PAYROLL.save[lang]}
             </PrimaryButton>
             <GhostButton onClick={() => setChanging(false)}>{UI.back[lang]}</GhostButton>
-         </>
+         </div>
       );
    if (check.status === 'matched' && !check.from_self)
       return (
-         <>
+         <div className="ph-no-capture contents" data-clarity-mask="true">
             <ul className="flex flex-col gap-2" data-testid="intake-paymatch-rows">
                {check.rows.slice(0, 2).map((r) => (
                   <li
@@ -282,10 +284,10 @@ export function PayMatchCard({
                ))}
             </ul>
             <PrimaryButton onClick={() => onCommit({ v: 'ok', path })}>{PAYROLL.continue[lang]}</PrimaryButton>
-         </>
+         </div>
       );
    return (
-      <>
+      <div className="ph-no-capture contents" data-clarity-mask="true">
          <PrimaryButton onClick={() => setChanging(true)}>{PAYROLL.notAccount(account)[lang]}</PrimaryButton>
          <button
             className="min-h-[44px] text-center text-[14px] font-semibold text-[#7661f9] underline"
@@ -294,7 +296,7 @@ export function PayMatchCard({
          >
             {PAYROLL.anyway[lang]}
          </button>
-      </>
+      </div>
    );
 }
 
@@ -311,7 +313,7 @@ export function FamSendCard({
    const [has, setHas] = useState<'yes' | 'no' | null>(value?.has ?? null);
    const [amount, setAmount] = useState<number | null>(value?.has === 'yes' ? value.amount : null);
    return (
-      <>
+      <div className="ph-no-capture contents" data-clarity-mask="true">
          <OptionList
             lang={lang}
             onPick={(id) => {
@@ -334,6 +336,6 @@ export function FamSendCard({
                </PrimaryButton>
             </>
          ) : null}
-      </>
+      </div>
    );
 }

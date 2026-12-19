@@ -2,7 +2,7 @@
 // loan form's card (src/lib/payRoute.ts, which re-exports these) and the sign-up PAYROLL PATH (switch
 // signup_payroll_path, George 2026-12-20: src/lib/intake/cards.ts) check the same answer the same way. The server
 // keeps a copy (supabase/functions/_shared/intakePayroll.ts) that must stay byte-for-byte identical; the database's
-// twin is app_private.pay_route_ok / pay_route_name_ok (migrations 20261216130000, 20261220120000).
+// twins are public.save_pay_route + app_private.pay_route_name_ok (20261216130000) and app_private.intake_payroute_ok (20261220120000).
 
 export const PAY_WHERE = ['gcash', 'maya', 'bank', 'cash'] as const;
 export type PayWhere = (typeof PAY_WHERE)[number];

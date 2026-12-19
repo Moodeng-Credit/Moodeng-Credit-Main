@@ -40,11 +40,15 @@ export const intakeProfile = (all: IntakeAnswers, result: IntakeResult): Record<
    if (result.outcome === 'not_yet' || !result.tier) return {};
    const a = all;
    const out: Record<string, string | number | null | object> = { monthly_income: BANDS[result.tier].slug };
-   if (a.work === 'job') out.income_type = a.worktime?.type === 'full' ? 'full-time' : 'part-time';
-   else if (a.work === 'sell') out.income_type = 'freelance';
+   // SIGN-UP PAYROLL PATH: the hours card is never shown, so full or part time is not known (left as it is); the payday
+   // comes from the pay card, where "once a month before the 25th" is a fixed day, never "irregular" (left as it is).
+   const payroll = Boolean(result.payroll);
+   if (a.work === 'job') {
+      if (!payroll) out.income_type = a.worktime?.type === 'full' ? 'full-time' : 'part-time';
+   } else if (a.work === 'sell') out.income_type = 'freelance';
    else if (a.work === 'family') out.income_type = 'none';
    if (a.payday === 'end') Object.assign(out, { payday_type: 'end-of-month', payday_start: 25, payday_end: 30 });
-   else if (a.payday === 'changes') Object.assign(out, { payday_type: 'irregular', payday_start: null, payday_end: null });
+   else if (a.payday === 'changes' && !payroll) Object.assign(out, { payday_type: 'irregular', payday_start: null, payday_end: null });
    if (a.side?.has === 'yes' && a.side.amount) {
       const from = a.side.from.map((f) => OPTIONS.sidefrom.find((o) => o.id === f)?.label.en ?? f).join(', ');
       out.other_income = `${from}, about ${peso(a.side.amount)} a month`.slice(0, 200);

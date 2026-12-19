@@ -603,7 +603,8 @@ export const answerValue = (card: string, v: unknown, a: IntakeAnswers, appCard:
 const titleOf = (card: string, a: IntakeAnswers, reads: IntakeReads, appCard: string | null): string => {
    // FULL LIST: "How long in this job?" is a saved answer too (its plain title, no ** marks).
    if (card === 'jobstart') return a.work === 'sell' ? 'How long have you sold?' : 'How long in this job?';
-   if (isPayrollCard(card)) return CARD_COPY[card as keyof typeof CARD_COPY].title.en;
+   // PAYROLL PATH: the plain titles (the history card's own title there names a day counted from today).
+   if (isPayrollCard(card) || (card === 'gcash' && onPayroll(a, reads))) return CARD_COPY[card as keyof typeof CARD_COPY].title.en;
    if (!isCardId(card)) return card;
    if (card === 'appdebt' && appCard) return appCard === 'rich' ? UI.appTitleRich.en : CARD_COPY.appdebt.title.en;
    try {

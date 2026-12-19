@@ -124,3 +124,14 @@ Deno.test('the profile gets the pay card and the job; off the path it never does
    assertEquals('profession' in intakeProfile(answers, off), false);
    assertEquals(payrollLine(off), null);
 });
+
+Deno.test('profile on the payroll path: no part-time from a card never shown, no "irregular" for a fixed monthly day', () => {
+   const result = { outcome: 'result', tier: 'b14', payroll: { kind: 'bpo', company: 'Northwind Contact Co.' } } as Any;
+   const route = { where: 'bank', account: 'BPI', when: 'once', days: [10], amount: 18000, who: 'employer', from: 'Northwind Contact Co.' };
+   const p = intakeProfile({ work: 'job', payday: 'changes', payroute: route } as Any, result);
+   assertEquals('income_type' in p, false);
+   assertEquals('payday_type' in p, false);
+   const off = intakeProfile({ work: 'job', payday: 'changes' } as Any, { outcome: 'result', tier: 'b14' } as Any);
+   assertEquals(off.income_type, 'part-time');
+   assertEquals(off.payday_type, 'irregular');
+});

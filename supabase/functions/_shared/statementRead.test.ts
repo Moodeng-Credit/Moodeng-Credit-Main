@@ -72,6 +72,8 @@ const world = (opts: {
    refuseAsks?: boolean;
    /** The photo's betting read (absent = the dep is absent, as before 2026-12-16). */
    photoGambling?: StatementDeps['photoGambling'];
+   /** SIGN-UP PAYROLL PATH: the payrollRoute dep (absent = the dep is absent, as before this change). */
+   payrollRoute?: StatementDeps['payrollRoute'];
 }) => {
    const state = {
       row: { id: SID, user_id: UID, status: 'open', context: 'loan_request', pre_screening_id: null, source_app: null, files: [], ...(opts.row ?? {}) } as StatementRowLite,
@@ -122,7 +124,8 @@ const world = (opts: {
          return true;
       },
       ...(opts.asksOn ? { asksOn: opts.asksOn } : {}),
-      ...(opts.photoGambling ? { photoGambling: opts.photoGambling } : {})
+      ...(opts.photoGambling ? { photoGambling: opts.photoGambling } : {}),
+      ...(opts.payrollRoute ? { payrollRoute: opts.payrollRoute } : {})
    };
    return { deps, state };
 };
@@ -902,4 +905,22 @@ Deno.test('photo betting read: a name found in the first upload is still there a
    await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('1.png')] });
    await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('2.png')] });
    assertEquals(state.saved.map((x) => x.summary.bet_names), [['ArionPlay'], ['ArionPlay']]);
+});
+
+Deno.test('SIGN-UP PAYROLL PATH: the statement step\'s read carries the pay check; without the dep or a route it is unchanged', async () => {
+   const path = `${TOKEN}/intake-gcash-1.png`;
+   // Made-up company and amounts: ₱9,000 on the 15th of November from the company, as their pay card says.
+   const rows = [...days(1, 30, (d) => [tx(d, 100, 'Cash in')]), tx('2026-11-14', 9000, 'Received from NORTHWIND CONTACT CO')];
+   const route = { where: 'gcash', when: 'twice', days: [15, 31], amount: 9000, who: 'employer', from: 'Northwind Contact Co.' } as never;
+   const mk = (payrollRoute?: StatementDeps['payrollRoute']) =>
+      world({ files: { [path]: img('PAY') }, reads: { PAY: doc({ transactions: rows }) }, row: { context: 'registration', pre_screening_id: 'ps-1' }, payrollRoute });
+   const on = mk(async (id) => (id === 'ps-1' ? route : null));
+   await readStatementFiles(on.deps, UID, { statement_id: SID, paths: [path] });
+   const check = (on.state.intake[0].read as { payroll_check?: { status: string } }).payroll_check;
+   assert(check, 'payroll_check saved');
+   assertEquals(check.status, 'matched');
+   for (const w of [mk(), mk(async () => null)]) {
+      await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [path] });
+      assertEquals('payroll_check' in (w.state.intake[0].read as object), false);
+   }
 });

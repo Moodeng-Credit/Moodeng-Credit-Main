@@ -157,6 +157,16 @@ describe('payroll path: the cards in order', () => {
          'backup'
       ]);
    });
+   it('with every other stamped rule on as well (a real row): the same cards, the payslip card still asked', () => {
+      const all: IntakeReads = { ...reads(check('matched')), rules: { payroll: true, full_list: true, history30: true, evidence: true, business: true, apps: true } };
+      const { order } = walk(all);
+      const base = walk(reads(check('matched'))).order;
+      const upTo = (l: string[]) => l.slice(0, l.indexOf('famsend') + 1);
+      // The apps rule adds its own phone-apps card after these, as it does for everyone (the walk stops there).
+      expect(upTo(order)).toEqual(upTo(base));
+      expect(order).toContain('proof');
+      expect(order).toContain('apps');
+   });
    it('never asks payday, the band, hours, where pay lands or who they support', () => {
       const { a } = walk(reads());
       const seen = visibleCards(a, reads()).map((c) => c.id);

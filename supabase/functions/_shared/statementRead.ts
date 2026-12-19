@@ -46,6 +46,8 @@ import { checkPhotosForGambling, gamblingInLines, pdfLines, type PhotoCheck, pho
 import { noteLockedPdfsLater } from './lockedPdfs.ts';
 import { passwordCandidates, providerOf, typedMatchesSurname } from './statementPasswords.ts';
 import { scanFacts } from './scanFacts.ts';
+import { intakePayrollCheck, payrollRouteOf } from './intakePayrollCheck.ts';
+import type { PayRoute } from './intakePayroll.ts';
 
 export const STATEMENT_KINDS = new Set(['statement_read']);
 export const STATEMENT_MAX_FILES = 20;
@@ -128,6 +130,11 @@ export type StatementDeps = {
     * the switch off it answers from the settings the read already loaded (no query of its own). Absent = never.
     */
    asksOn?: (userId: string, preScreeningId: string) => Promise<boolean>;
+   /**
+    * SIGN-UP PAYROLL PATH (migration 20261220120000): their "How do you get paid?" answer when this pre-screening is
+    * stamped for the payroll path and has a whole pay card answer; else null. Absent = never (the read is unchanged).
+    */
+   payrollRoute?: (preScreeningId: string) => Promise<PayRoute | null>;
    /**
     * A PDF longer than STATEMENT_MAX_PAGES: the listed gambling names found in the text of EVERY page (no AI, no
     * page limit; George 2026-12-13: page 1 of a 92-page Maya statement was all betting, the reader stops at 12).
@@ -417,7 +424,10 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       // history (betting, lenders) but never stands in for the income proof (cards.statementCandidate).
       const thin = base.history ? thinStatement(base.history.span_days, base.history.to, today) : null;
       // The days the files really show, not first date to last (an old photo next to a new one is not a year of history).
-      const read = { ...base, statement: true as const, shown_days: coverage.days, ...(thin ? { thin } : {}) };
+      const plain = { ...base, statement: true as const, shown_days: coverage.days, ...(thin ? { thin } : {}) };
+      // SIGN-UP PAYROLL PATH: the history against their pay card, as the GCash card's own read does (intakeRead.ts).
+      const route = doc && plain.readable && deps.payrollRoute ? await deps.payrollRoute(row.pre_screening_id).catch(() => null) : null;
+      const read = route && doc ? { ...plain, payroll_check: intakePayrollCheck(route, doc, { today, sentAt: new Date().toISOString(), idName: account.names[0] ?? null }) } : plain;
       intakeRead = read;
       // EVIDENCE read-then-ask: the GCash card's questions, from the merged rows of every file so far (built here, once
       // per save of the whole read, never per file): the same ask ids (gcash:s0…) the phone, the answer and the team
@@ -592,6 +602,12 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined, b
          svc.from('pre_screenings').select('id').eq('id', preScreeningId).eq('user_id', userId).eq('status', 'open').eq('intake_flow', true).maybeSingle()
       ]);
       return !e1 && !e2 && Boolean(ps) && (me as { market?: string | null } | null)?.market !== 'ID';
+   },
+   payrollRoute: async (preScreeningId) => {
+      const { data, error } = await svc.from('pre_screenings').select('draft_intake, intake_reads').eq('id', preScreeningId).maybeSingle();
+      if (error || !data) return null;
+      const row = data as { draft_intake?: unknown; intake_reads?: unknown };
+      return payrollRouteOf(row.draft_intake, row.intake_reads);
    },
    minDays: async () => {
       const n = Number((await settingsOf(svc)).statement_min_days_covered);
