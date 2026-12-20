@@ -24,6 +24,7 @@ import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 import * as stagingTiers from '@/config/creditTiersStaging';
 import { getIncomeNextLimit, getNextCreditTier, LADDER5_FROM } from '@/config/creditTiers';
 import { countsFromAt } from '@/lib/creditLeveling';
+import { myRecordSample } from '@/lib/creditRecordSample';
 import { loanRewardDueDate } from '@/lib/rewardDueDate';
 import type { ClaimableVoucher } from '@/lib/friendReferrals';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
@@ -61,6 +62,7 @@ import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
 import LimitStaysCard from '@/views/dashboard-v2/components/LimitStaysCard';
 import LimitWhyCard from '@/views/dashboard-v2/components/LimitWhyCard';
 import MoneyNowHomeCard from '@/views/dashboard-v2/components/MoneyNowHomeCard';
+import MyRecordCard from '@/views/dashboard-v2/components/MyRecordCard';
 import RatesAnnouncement from '@/views/dashboard-v2/components/RatesAnnouncement';
 import ShowIncomeCard from '@/views/dashboard-v2/components/ShowIncomeCard';
 import WhoIsThisCard from '@/views/dashboard-v2/components/WhoIsThisCard';
@@ -455,6 +457,13 @@ export default function DashboardV2() {
                         preview={previewLimitWhy(searchParams.get('why'))}
                         previewCanPlay={searchParams.get('play') === '1'}
                      />
+                  ) : null}
+                  {/* "My record": how they repay, as the page they can share shows it (switch 'credit_record', off by default:
+                      renders nothing until it is on for them). Preview: ?record=1|shared|new|late|overdue|rough|noid */}
+                  {isReal ? (
+                     <MyRecordCard className="mx-5" />
+                  ) : previewParams && searchParams.has('record') ? (
+                     <MyRecordCard className="mx-5" preview={myRecordSample(searchParams.get('record'))} />
                   ) : null}
                   {/* The daily Pandesal loop: renders nothing unless spending is on for them. */}
                   {isReal ? <TodayCard className="mx-5" growth={limitGrowth} /> : null}

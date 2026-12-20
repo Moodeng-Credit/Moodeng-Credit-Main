@@ -1,0 +1,56 @@
+/* The credit record stamp (RecordSeal.tsx). The outline and the word "Late" follow the text colour around
+   them, so the stamp works on the shared page (near-black on paper) and in the app (deep purple ink, light
+   on dark). The yellow seal and its dark tick stay the same everywhere. */
+.crs {
+   position: relative;
+   display: inline-grid;
+   place-items: center;
+   flex: none;
+   width: var(--crs-size, 44px);
+   height: var(--crs-size, 44px);
+   color: inherit;
+}
+.crs-bg {
+   position: absolute;
+   inset: 0;
+   width: 100%;
+   height: 100%;
+   fill: #ffd43b;
+   stroke: none;
+}
+.crs-tick {
+   position: relative;
+   width: 48%;
+   height: 48%;
+   color: #141216;
+}
+.crs--late .crs-bg {
+   fill: none;
+   stroke: currentColor;
+   stroke-width: 2.4;
+}
+.crs--late b {
+   position: relative;
+   font-size: max(11px, calc(var(--crs-size, 44px) * 0.26));
+   font-weight: 800;
+   letter-spacing: -0.01em;
+   line-height: 1;
+}
+.crs--empty .crs-bg {
+   fill: none;
+   stroke: currentColor;
+   stroke-width: 1.6;
+   stroke-dasharray: 3.2 3.4;
+   opacity: 0.4;
+}
+
+/* The marked half of the sentence in the app ("5 on time."): a yellow band under the words. */
+.cr-mark {
+   background: linear-gradient(transparent 60%, #ffd43b 60%);
+   color: inherit;
+   padding: 0 2px;
+   white-space: nowrap;
+}
+.dark .cr-mark {
+   background: linear-gradient(transparent 62%, #7a5f00 62%);
+}
