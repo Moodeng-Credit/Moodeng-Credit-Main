@@ -214,7 +214,7 @@ describe('client abroad: the cards', () => {
       expect(cardSub('proof', 'en', AB, ON)).toBe('We look at who pays you and how much.');
       expect(cardTitle('gcash', AB, 'en', ON)).toBe('Show your GCash history, last 30 days');
       // A company here: as built.
-      expect(cardTitle('proof', HERE, 'en', ON)).toBe('Show one payslip');
+      expect(cardTitle('proof', HERE, 'en', ON)).toBe('Show your payslips');
       expect(cardSub('proof', 'en', HERE, ON)).toBe('We look at your take-home pay.');
    });
 });
