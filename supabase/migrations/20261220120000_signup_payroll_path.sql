@@ -14,7 +14,8 @@
 --      20261215210000 with four more cards; an unstamped row gets exactly the old check):
 --        jobkind   {v: 'bpo' | 'va' | 'other', company: 2–60 characters, a real name (app_private.pay_route_name_ok)}
 --        payroute  "How do you get paid?": save_pay_route's checks (20261216130000), who = 'employer', from = a real
---                  name; optional "was" (the account named first): text up to 40 or null
+--                  name; "was" only absent or null (never taken from the phone). The company, the sender, the bank
+--                  and famname refuse "://" and "](" (app_private.intake_no_link: they are printed where markdown renders)
 --        paymatch  {v: 'ok' | 'anyway', path: this link's history file}
 --        famsend   {has: 'no', amount: null} | {has: 'yes', amount: 1–9,999,999}
 --        lands     'gcash' | 'maya' | 'bank' | 'cash' (sellers, family money: a saved answer on this path only)
@@ -22,8 +23,9 @@
 --   4. public.pre_screening_intake_save: the live version (20261217020000) with the payroll cards on its list for a
 --      stamped row, and the full list's cards (jobstart, apphist) for a payroll row too. Nothing else changes.
 --   5. public.intake_place: the version of 20261129200000 (the newest) with three more profile fields, each written
---      ONLY when the person has none yet: users.pay_route (+ pay_route_at, and payday_days when empty, as
---      save_pay_route does), users.profession ("Call center / BPO — Northwind Contact Co."). Money sent to family is
+--      ONLY when the person has none yet: users.pay_route (+ pay_route_at, payday_days and paid_in_cash_says, exactly
+--      as save_pay_route writes them, with its switch and Indonesia rule; never `was`), users.profession (the kind of
+--      job ONLY: "Call center / BPO" or "Virtual assistant"; profession is lender-visible, the company never is). Money sent to family is
 --      NOT written into users.pay_answers: that answer is all-or-nothing (gross, net, loans, …; save_pay_answers), and a
 --      partial one would be refused by its own readers. The team reads it from the sign-up answers.
 --   6. private.loan_checkin_for_team (the scorecard's copy of the sign-up answers) also passes jobkind, payroute,
@@ -89,7 +91,20 @@ create trigger pre_screenings_stamp_payroll
   for each row execute function app_private.pre_screenings_stamp_payroll();
 
 -- ── 3. the answers the path adds ───────────────────────────────────────────────────────────────────────
--- "How do you get paid?" on the sign-up (the phone's src/lib/intake/payroll.ts validPayRoute, who = employer).
+-- Typed names that could turn into a link where the team reads them (Discord / Telegram render markdown): "://" or "](".
+-- The phone's twin: src/lib/intake/payroll.ts hasLinkText.
+create or replace function app_private.intake_no_link(p text)
+returns boolean
+language sql
+immutable
+set search_path to ''
+as $function$
+  select position('://' in coalesce(p, '')) = 0 and position('](' in coalesce(p, '')) = 0;
+$function$;
+revoke all on function app_private.intake_no_link(text) from public, anon, authenticated;
+
+-- "How do you get paid?" on the sign-up (the phone's src/lib/intake/payroll.ts validPayRoute, who = employer). `was` is
+-- never taken from the phone (absent or null only).
 create or replace function app_private.intake_payroute_ok(v jsonb)
 returns boolean
 language plpgsql
@@ -110,14 +125,17 @@ begin
   if n <> trunc(n) or n < 1 or n > 2000000 then return false; end if;
   if v->>'where' = 'bank' then
     if jsonb_typeof(v->'account') is distinct from 'string' or length(btrim(v->>'account')) not between 2 and 40 or v->>'account' !~ '[[:alpha:]]{2}'
-       or lower(btrim(v->>'account')) in ('ok', 'okay', 'none', 'wala', 'bank', 'other', 'iba', 'na', 'n/a') then
+       or lower(btrim(v->>'account')) in ('ok', 'okay', 'none', 'wala', 'bank', 'other', 'iba', 'na', 'n/a')
+       or not app_private.intake_no_link(v->>'account') then
       return false;
     end if;
   elsif v ? 'account' and v->'account' <> 'null'::jsonb then
     return false;
   end if;
-  if jsonb_typeof(v->'from') is distinct from 'string' or not app_private.pay_route_name_ok(v->>'from') then return false; end if;
-  if v ? 'was' and v->'was' <> 'null'::jsonb and (jsonb_typeof(v->'was') <> 'string' or length(v->>'was') > 40) then return false; end if;
+  if jsonb_typeof(v->'from') is distinct from 'string' or not app_private.pay_route_name_ok(v->>'from') or not app_private.intake_no_link(v->>'from') then
+    return false;
+  end if;
+  if v ? 'was' and v->'was' <> 'null'::jsonb then return false; end if;
   if exists (select 1 from jsonb_array_elements(v->'days') d where jsonb_typeof(d) <> 'number' or (d #>> '{}') !~ '^\d{1,2}$' or (d #>> '{}')::int not between 1 and 31) then
     return false;
   end if;
@@ -168,7 +186,7 @@ begin
     when 'jobkind' then
       return app_private.intake_keys_ok(v, array['v', 'company']) and v->>'v' in ('bpo', 'va', 'other')
         and jsonb_typeof(v->'company') = 'string' and length(btrim(v->>'company')) >= 2 and length(v->>'company') <= 60
-        and app_private.pay_route_name_ok(v->>'company');
+        and app_private.pay_route_name_ok(v->>'company') and app_private.intake_no_link(v->>'company');
     when 'payroute' then
       return app_private.intake_payroute_ok(v);
     when 'paymatch' then
@@ -183,7 +201,7 @@ begin
     when 'lands' then
       return s in ('gcash', 'maya', 'bank', 'cash');
     when 'famname' then
-      return s is not null and length(btrim(s)) >= 2 and length(s) <= 40 and app_private.pay_route_name_ok(s);
+      return s is not null and length(btrim(s)) >= 2 and length(s) <= 40 and app_private.pay_route_name_ok(s) and app_private.intake_no_link(s);
     else
       return coalesce(app_private.intake_value_ok(p_card, v, p_token), false);
   end case;
@@ -297,6 +315,9 @@ declare
   k text;
   v jsonb;
   v_days smallint[];
+  v_route jsonb;
+  v_account text;
+  v_from text;
 begin
   if jsonb_typeof(p_result) <> 'object' or coalesce(p_result->>'outcome', '') not in ('result', 'held', 'not_yet') or length(p_result::text) > 20000 then
     raise exception 'bad_result';
@@ -318,8 +339,9 @@ begin
        or (k = 'other_income' and jsonb_typeof(v) = 'string' and length(v #>> '{}') between 1 and 200)
        -- PAYROLL PATH (20261220120000): only from a payroll row, and the same checks as the card.
        or (k = 'pay_route' and coalesce(s.intake_reads->'rules'->'payroll' = 'true'::jsonb, false) and app_private.intake_payroute_ok(v))
-       or (k = 'profession' and coalesce(s.intake_reads->'rules'->'payroll' = 'true'::jsonb, false) and jsonb_typeof(v) = 'string'
-           and length(btrim(v #>> '{}')) between 2 and 120) then
+       -- The kind of job ONLY: users.profession reaches lenders (public_user_profiles), the company never does.
+       or (k = 'profession' and coalesce(s.intake_reads->'rules'->'payroll' = 'true'::jsonb, false)
+           and v #>> '{}' in ('Call center / BPO', 'Virtual assistant')) then
       v_set := v_set || jsonb_build_object(k, v);
     else
       v_skipped := v_skipped || k;
@@ -335,20 +357,37 @@ begin
     other_income = case when v_set ? 'other_income' then v_set->>'other_income' else u.other_income end,
     profession = case when v_set ? 'profession' and nullif(btrim(coalesce(u.profession, '')), '') is null then btrim(v_set->>'profession') else u.profession end
   where u.id = s.user_id;
-  -- "How do you get paid?" from sign-up: only when they never answered it (the loan form then does not ask again,
-  -- pay_route_state shows the card only while pay_route_at is null). The payday the due date follows, as save_pay_route.
+  -- "How do you get paid?" from sign-up, written exactly as save_pay_route (20261216130000, the live definition) writes
+  -- it: the same switch and Indonesia rule, the same cleaned object (spaces collapsed, days sorted, no `was`), the
+  -- payday the due date follows, and "paid in cash" on its own row. Only when they never answered it (the loan form then
+  -- does not ask again: pay_route_state shows the card only while pay_route_at is null).
+  if v_set ? 'pay_route' and (not app_private.pay_route_card_on()
+                              or exists (select 1 from public.users u where u.id = s.user_id and u.market = 'ID')) then
+    v_set := v_set - 'pay_route';
+    v_skipped := v_skipped || 'pay_route (card off or Indonesia)'::text;
+  end if;
   if v_set ? 'pay_route' then
+    v_route := v_set->'pay_route';
+    v_account := case when v_route->>'where' = 'bank'
+                      then nullif(btrim(regexp_replace(coalesce(v_route->>'account', ''), '\s+', ' ', 'g')), '') end;
+    v_from := nullif(btrim(regexp_replace(coalesce(v_route->>'from', ''), '\s+', ' ', 'g')), '');
     select coalesce(array_agg(distinct (d #>> '{}')::smallint order by (d #>> '{}')::smallint), '{}') into v_days
-      from jsonb_array_elements(v_set->'pay_route'->'days') d;
+      from jsonb_array_elements(v_route->'days') d;
     update public.users u set
-      pay_route = v_set->'pay_route',
+      pay_route = jsonb_build_object('where', v_route->>'where', 'account', v_account, 'when', v_route->>'when', 'days', to_jsonb(v_days),
+                                     'amount', (v_route->>'amount')::int, 'who', v_route->>'who', 'from', v_from),
       pay_route_at = now(),
-      payday_days = case when cardinality(coalesce(u.payday_days, '{}')) = 0 and cardinality(v_days) > 0 then v_days else u.payday_days end,
-      payday_days_at = case when cardinality(coalesce(u.payday_days, '{}')) = 0 and cardinality(v_days) > 0 then now() else u.payday_days_at end
+      payday_days = v_days,
+      payday_days_at = now()
     where u.id = s.user_id and u.pay_route is null and u.pay_route_at is null;
     if not found then
       v_set := v_set - 'pay_route';
       v_skipped := v_skipped || 'pay_route (already answered)'::text;
+    elsif v_route->>'where' = 'cash' then
+      insert into public.paid_in_cash_says (user_id, said_at) values (s.user_id, now())
+      on conflict (user_id) do update set said_at = excluded.said_at;
+    else
+      delete from public.paid_in_cash_says where user_id = s.user_id;
     end if;
   end if;
   return jsonb_build_object('ok', true, 'wrote', (select coalesce(jsonb_agg(x), '[]'::jsonb) from jsonb_object_keys(v_set) x),

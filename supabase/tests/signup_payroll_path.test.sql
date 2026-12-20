@@ -83,7 +83,13 @@ select pg_temp.check('jobkind: too long', pg_temp.save(306, 'jobkind', '{"v":"bp
 select pg_temp.check('jobkind: unknown kind', pg_temp.save(306, 'jobkind', '{"v":"nurse","company":"Harbor"}') = 'bad_value');
 select pg_temp.check('jobkind: extra key', pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"Harbor","x":1}') = 'bad_value');
 select pg_temp.check('payroute saves', pg_temp.save(306, 'payroute', pg_temp.route()) = 'saved');
-select pg_temp.check('payroute: "was" text saves', pg_temp.save(306, 'payroute', pg_temp.route('{"was":"GCash"}')) = 'saved');
+select pg_temp.check('payroute: "was" is never taken from the phone', pg_temp.save(306, 'payroute', pg_temp.route('{"was":"GCash"}')) = 'bad_value');
+select pg_temp.check('payroute: "was" null saves', pg_temp.save(306, 'payroute', pg_temp.route('{"was":null}')) = 'saved');
+select pg_temp.check('payroute: a link as the employer is refused', pg_temp.save(306, 'payroute', pg_temp.route('{"from":"Northwind https://x.example"}')) = 'bad_value');
+select pg_temp.check('payroute: a markdown link as the employer is refused', pg_temp.save(306, 'payroute', pg_temp.route('{"from":"[Northwind](x)"}')) = 'bad_value');
+select pg_temp.check('payroute: a link as the bank is refused', pg_temp.save(306, 'payroute', pg_temp.route('{"account":"BPI://x"}')) = 'bad_value');
+select pg_temp.check('jobkind: a link as the company is refused', pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"Northwind ftp://x"}') = 'bad_value');
+select pg_temp.check('famname: a markdown link is refused', pg_temp.save(306, 'famname', '"[Rosa](x)"') = 'bad_value');
 select pg_temp.check('payroute: gcash with no account saves', pg_temp.save(306, 'payroute', pg_temp.route('{"where":"gcash","account":null}')) = 'saved');
 select pg_temp.check('payroute: weekly no days saves', pg_temp.save(306, 'payroute', pg_temp.route('{"when":"weekly","days":[]}')) = 'saved');
 select pg_temp.check('payroute: not from the employer', pg_temp.save(306, 'payroute', pg_temp.route('{"who":"family"}')) = 'bad_value');
@@ -125,19 +131,44 @@ select pg_temp.check('clearing an answer still works', pg_temp.save(306, 'famsen
 -- ════ placement (intake_place) ═════════════════════════════════════════════════════════════════════════
 create or replace function pg_temp.place(p_user int, p_profile text) returns jsonb language sql as $$
   select public.intake_place((pg_temp.row_of(p_user)).id, '{"outcome":"result"}'::jsonb, p_profile::jsonb) $$;
+select pg_temp.check('placement: the loan form''s pay card switch off: the pay route is not written',
+  (pg_temp.place(306, '{"pay_route":' || pg_temp.route() || '}')->'skipped' ? 'pay_route (card off or Indonesia)')
+  and (select pay_route is null from public.users where id = pg_temp.u(306)));
+select pg_temp.sw('pay_route_card', 'on');
+select pg_temp.check('placement: the company never goes in the lender-visible profession',
+  (pg_temp.place(306, '{"profession":"Call center / BPO — Northwind Contact Co."}')->'skipped' ? 'profession')
+  and (select profession is null from public.users where id = pg_temp.u(306)));
 select pg_temp.check('placement: runs and says what it wrote',
-  (pg_temp.place(306, '{"pay_route":' || pg_temp.route() || ',"profession":"Call center / BPO — Northwind Contact Co.","monthly_income":"14_20k"}')->'wrote')
+  (pg_temp.place(306, '{"pay_route":' || pg_temp.route('{"from":"Northwind   Contact  Co.","days":[31,15]}') || ',"profession":"Call center / BPO","monthly_income":"14_20k"}')->'wrote')
   @> '["pay_route", "profession", "monthly_income"]'::jsonb);
-select pg_temp.check('placement: the pay card answer is copied',
-  (select pay_route = pg_temp.route()::jsonb and pay_route_at is not null from public.users where id = pg_temp.u(306)),
+select pg_temp.check('placement: the pay card answer is written as save_pay_route writes it (spaces, days sorted)',
+  (select pay_route = '{"where":"bank","account":"BPI","when":"twice","days":[15,31],"amount":9000,"who":"employer","from":"Northwind Contact Co."}'::jsonb
+     and pay_route_at is not null from public.users where id = pg_temp.u(306)),
   (select pay_route::text from public.users where id = pg_temp.u(306)));
-select pg_temp.check('placement: the payday the due date follows', (select payday_days = '{15,31}'::smallint[] from public.users where id = pg_temp.u(306)));
-select pg_temp.check('placement: the job', (select profession = 'Call center / BPO — Northwind Contact Co.' from public.users where id = pg_temp.u(306)));
+select pg_temp.check('placement: the payday the due date follows', (select payday_days = '{15,31}'::smallint[] and payday_days_at is not null from public.users where id = pg_temp.u(306)));
+select pg_temp.check('placement: the job is the kind only', (select profession = 'Call center / BPO' from public.users where id = pg_temp.u(306)));
+select pg_temp.check('placement: not paid in cash: no cash row', not exists (select 1 from public.paid_in_cash_says where user_id = pg_temp.u(306)));
+-- Paid in cash: the same side row save_pay_route writes.
+do $$ begin perform pg_temp.start(308); end $$;
+update public.pre_screenings set intake_reads = '{"rules":{"payroll":true}}'::jsonb where id = (pg_temp.row_of(308)).id;
+select pg_temp.check('placement: paid in cash: written',
+  (pg_temp.place(308, '{"pay_route":' || pg_temp.route('{"where":"cash","account":null}') || ',"profession":"Virtual assistant"}')->'wrote') @> '["pay_route", "profession"]'::jsonb);
+select pg_temp.check('placement: paid in cash writes "I''m paid in cash" too',
+  exists (select 1 from public.paid_in_cash_says where user_id = pg_temp.u(308))
+  and (select pay_route->>'account' is null and profession = 'Virtual assistant' from public.users where id = pg_temp.u(308)));
+-- Indonesia: never written (save_pay_route's rule).
+do $$ begin perform pg_temp.start(309); end $$;
+update public.pre_screenings set intake_reads = '{"rules":{"payroll":true}}'::jsonb where id = (pg_temp.row_of(309)).id;
+update public.users set market = 'ID' where id = pg_temp.u(309);
+select pg_temp.check('placement: Indonesia never gets the pay route',
+  (pg_temp.place(309, '{"pay_route":' || pg_temp.route() || '}')->'skipped' ? 'pay_route (card off or Indonesia)')
+  and (select pay_route is null from public.users where id = pg_temp.u(309)));
+select pg_temp.check('placement: a "was" is never written', (pg_temp.place(309, '{"pay_route":' || pg_temp.route('{"was":"GCash"}') || '}')->'skipped' ? 'pay_route'));
 select pg_temp.check('placement: the old fields as before', (select monthly_income = '14_20k' from public.users where id = pg_temp.u(306)));
 -- Someone who already answered: nothing of theirs is changed.
 update public.users set pay_route = '{"where":"gcash"}'::jsonb, pay_route_at = '2026-12-01', payday_days = '{5}', profession = 'Teacher' where id = pg_temp.u(305);
 select pg_temp.check('placement: an earlier pay card answer is kept',
-  (select pg_temp.place(305, '{"pay_route":' || pg_temp.route() || ',"profession":"Call center / BPO — Northwind"}')->'skipped' ? 'pay_route (already answered)')
+  (select pg_temp.place(305, '{"pay_route":' || pg_temp.route() || ',"profession":"Call center / BPO"}')->'skipped' ? 'pay_route (already answered)')
   and (select pay_route = '{"where":"gcash"}'::jsonb and payday_days = '{5}'::smallint[] and profession = 'Teacher' from public.users where id = pg_temp.u(305)));
 select pg_temp.check('placement: unstamped rows never write these',
   (select pg_temp.place(301, '{"pay_route":' || pg_temp.route() || ',"profession":"BPO"}')->'skipped' ?& array['pay_route', 'profession'])
@@ -176,4 +207,8 @@ create table if not exists public.loan_checkins (id uuid primary key default gen
 -- 20261217020000: only the "after Send" branch calls these; this file tests the open link.
 create or replace function app_private.pre_screening_takes_papers(s public.pre_screenings) returns boolean language sql stable as $$ select s.status = 'open' $$;
 create or replace function app_private.late_paper_read(p_answers jsonb, p_reads jsonb, p_card text) returns jsonb language sql immutable as $$ select null::jsonb $$;
+-- 20261216130000 (as live): the loan form's pay card switch; 20261215250000: "I'm paid in cash".
+create or replace function app_private.pay_route_card_on() returns boolean language sql stable security definer set search_path = '' as $$
+  select coalesce((select lower(btrim(s.value)) from public.telegram_bot_settings s where s.key = 'pay_route_card'), 'off') = 'on' $$;
+create table if not exists public.paid_in_cash_says (user_id uuid primary key references public.users(id) on delete cascade, said_at timestamptz not null default now());
 \endif
