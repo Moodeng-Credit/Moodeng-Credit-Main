@@ -4,12 +4,14 @@ import {
    addDays,
    applyLocalContact,
    applyLocalResult,
+   callLines,
    callLink,
    cardSection,
    contactLine,
    doneCountsLine,
    FOLLOW_UP_SAMPLE,
    followUpMessage,
+   followUpMessages,
    type FollowUpPayMonth,
    type FollowUpRow,
    fundedAgo,
@@ -18,8 +20,10 @@ import {
    NOT_ALLOWED,
    parseFollowUpBoard,
    payLines,
+   prettyPhone,
    rowFact,
    splitRows,
+   summaryLines,
    whatsAppLink
 } from '@/lib/followUpBoard';
 
@@ -48,7 +52,15 @@ const row: FollowUpRow = {
    last_contact_id: null,
    contacts: 0,
    tries: 0,
-   contacted_today: false
+   contacted_today: false,
+   loans_repaid: 0,
+   loans_repaid_late: 0,
+   borrowed_date: '',
+   borrowed_amount: 0,
+   paid_so_far: 0,
+   extensions: 0,
+   my_last_note: null,
+   my_last_note_at: null
 };
 
 describe('parseFollowUpBoard', () => {
@@ -112,9 +124,7 @@ describe('whatsAppLink', () => {
       const link = whatsAppLink(row, 'overdue');
       expect(link).toMatch(/^https:\/\/wa\.me\/639170000001\?text=/);
       const text = decodeURIComponent(link!.split('?text=')[1]);
-      expect(text).toBe(
-         'Hi Testa, this is the Moodeng team. Your payment of $22.00 was due on Dec 17. Can you pay today? You can pay at moodeng.app'
-      );
+      expect(text).toBe('Hi Testa, this is the Moodeng team. Your payment of $22.00 was due on Dec 17. Can you pay today at moodeng.app?');
    });
 
    it('uses the due-soon and new messages', () => {
@@ -344,7 +354,8 @@ describe('contactLine', () => {
             NOW
          )?.text
       ).toBe('Messaged 2 days ago · No answer');
-      expect(contactLine(contacted({ last_channel: 'logged' }), NOW)?.text).toBe('Called today');
+      // "Log a contact" may be a message sent another way: Contacted, not Called.
+      expect(contactLine(contacted({ last_channel: 'logged' }), NOW)?.text).toBe('Contacted today');
    });
 
    it('no result yet: asks for it', () => {
@@ -496,5 +507,165 @@ describe('sample mode', () => {
       // A second tap the same day is the same try.
       expect(applyLocalContact(saved, 's-o3', 'whatsapp', 'overdue', 502, NOW).overdue.find((r) => r.key === 's-o3')!.tries).toBe(1);
       expect(FOLLOW_UP_SAMPLE.overdue.find((r) => r.key === 's-o3')!.last_contact_id).toBeNull();
+   });
+});
+
+describe('followUpMessages', () => {
+   const texts = (r: FollowUpRow, kind: 'overdue' | 'soon' | 'new') => followUpMessages(r, kind).map((m) => [m.label, m.text]);
+
+   it('overdue: three ready messages, the first one is what WhatsApp sends', () => {
+      expect(texts(row, 'overdue')).toEqual([
+         ['Reminder', 'Hi Testa, this is the Moodeng team. Your payment of $22.00 was due on Dec 17. Can you pay today at moodeng.app?'],
+         [
+            'Ask what day',
+            'Hi Testa, this is the Moodeng team. Your payment of $22.00 is late. Is everything okay? Tell me what day you can pay and I will note it.'
+         ],
+         [
+            'Taglish',
+            'Hi Testa, Moodeng team po ito. Due na po yung $22.00 ninyo noong Dec 17. Kailan po kayo makakabayad? Pwede po magbayad sa moodeng.app. Salamat po!'
+         ]
+      ]);
+      expect(followUpMessage(row, 'overdue')).toBe(followUpMessages(row, 'overdue')[0].text);
+   });
+
+   it('soon: reminder kept as before, offer help says when', () => {
+      const soon = { ...row, due_date: '2026-12-22', days_left: 2 };
+      expect(texts(soon, 'soon')).toEqual([
+         [
+            'Reminder',
+            'Hi Testa, this is the Moodeng team. A reminder: your payment of $22.00 is due on Dec 22. You can pay at moodeng.app'
+         ],
+         ['Offer help', 'Hi Testa, this is the Moodeng team. Your payment of $22.00 is due in 2 days. Do you need help with how to pay?'],
+         [
+            'Taglish',
+            'Hi Testa, Moodeng team po ito. Paalala lang po: due po yung $22.00 ninyo sa Dec 22. Pwede po magbayad sa moodeng.app. Salamat po!'
+         ]
+      ]);
+      expect(followUpMessages({ ...soon, days_left: 0 }, 'soon')[1].text).toContain('is due today.');
+      expect(followUpMessages({ ...soon, days_left: 1 }, 'soon')[1].text).toContain('is due tomorrow.');
+   });
+
+   it('new: welcome kept as before', () => {
+      expect(texts(row, 'new')).toEqual([
+         ['Welcome', 'Hi Testa, this is the Moodeng team. Your loan is ready in your Moodeng wallet. Do you need help to cash it out?'],
+         ['Offer help', 'Hi Testa, this is the Moodeng team. Your loan is in your Moodeng wallet. Do you need help to cash out?'],
+         [
+            'Taglish',
+            'Hi Testa, Moodeng team po ito. Nasa Moodeng wallet na po yung loan ninyo. Kailangan niyo po ba ng tulong mag-cash out?'
+         ]
+      ]);
+   });
+
+   it('a number not confirmed, or found wrong: only the neutral hello, no amount, day, loan or payment', () => {
+      const cases: FollowUpRow[] = [
+         { ...row, whatsapp_verified: false },
+         { ...row, last_result: 'wrong_number', last_contact_at: '2026-12-19T02:00:00Z' }
+      ];
+      for (const r of cases) {
+         for (const kind of ['overdue', 'soon', 'new'] as const) {
+            const all = followUpMessages(r, kind);
+            expect(all).toEqual([
+               { id: 'hello', label: 'Hello', text: 'Hi Testa, this is the Moodeng team. Can we talk about your Moodeng account?' }
+            ]);
+            for (const m of all) {
+               expect(m.text).not.toContain('22.00');
+               expect(m.text).not.toContain('Dec 17');
+               expect(m.text).not.toMatch(/\$|loan|pay|due/i);
+            }
+            expect(callLines(r, kind)).toBeNull();
+         }
+      }
+   });
+
+   it('never mentions a limit or a raise', () => {
+      for (const kind of ['overdue', 'soon', 'new'] as const) {
+         for (const m of followUpMessages(row, kind)) expect(m.text).not.toMatch(/limit|raise|increase/i);
+      }
+   });
+});
+
+describe('callLines', () => {
+   it('what to say on a call, per tab', () => {
+      expect(callLines(row, 'overdue')).toEqual([
+         'Hi, am I talking to Testa? This is the Moodeng team.',
+         'Your payment of $22.00 was due on Dec 17.',
+         'What day can you pay?'
+      ]);
+      expect(callLines({ ...row, days_left: 1 }, 'soon')).toEqual([
+         'Hi, am I talking to Testa? This is the Moodeng team.',
+         'Your payment of $22.00 is due tomorrow.',
+         'What day can you pay?'
+      ]);
+      expect(callLines(row, 'new')).toEqual([
+         'Hi, am I talking to Testa? This is the Moodeng team.',
+         'Your loan is in your Moodeng wallet. Do you need help to cash out?'
+      ]);
+   });
+});
+
+describe('summaryLines', () => {
+   it('a first loan', () => {
+      expect(summaryLines(row, 'overdue')).toEqual(['First loan']);
+   });
+
+   it('repaid loans before: singular, plural, late', () => {
+      expect(summaryLines({ ...row, loans_repaid: 1 }, 'overdue')).toEqual(['Repaid 1 loan before']);
+      expect(summaryLines({ ...row, loans_repaid: 3, loans_repaid_late: 1 }, 'overdue')).toEqual(['Repaid 3 loans before, 1 late']);
+   });
+
+   it('borrowed, paid so far, due day moved (borrowed skipped on New)', () => {
+      const r = { ...row, loans_repaid: 2, borrowed_date: '2026-12-05', borrowed_amount: 15, paid_so_far: 5, extensions: 1 };
+      expect(summaryLines(r, 'overdue')).toEqual([
+         'Repaid 2 loans before · Borrowed $15.00 on Dec 5 · Paid $5.00 so far · Due day moved once'
+      ]);
+      expect(summaryLines({ ...r, extensions: 2 }, 'soon')[0]).toContain('Due day moved 2 times');
+      expect(summaryLines(r, 'new')[0]).not.toContain('Borrowed');
+   });
+
+   it('her note on a second line, cut at 120 characters', () => {
+      const r = { ...row, my_last_note: 'Pay day is Friday', my_last_note_at: '2026-12-19T02:00:00Z' };
+      expect(summaryLines(r, 'overdue')).toEqual(['First loan', 'Your note (Dec 19): Pay day is Friday']);
+      const long = summaryLines({ ...r, my_last_note: 'x'.repeat(200) }, 'overdue')[1];
+      expect(long).toBe(`Your note (Dec 19): ${'x'.repeat(120)}…`);
+   });
+
+   it('the parser reads the summary fields', () => {
+      const b = parseFollowUpBoard({
+         allowed: true,
+         overdue: [
+            {
+               key: 'a',
+               first_name: 'A',
+               loans_repaid: 3,
+               loans_repaid_late: 1,
+               borrowed_date: '2026-12-05',
+               borrowed_amount: '15',
+               paid_so_far: 5,
+               extensions: 1,
+               my_last_note: ' Pay day ',
+               my_last_note_at: '2026-12-19T02:00:00Z'
+            },
+            { key: 'b', first_name: 'B' }
+         ]
+      });
+      expect(b.overdue[0]).toMatchObject({
+         loans_repaid: 3,
+         loans_repaid_late: 1,
+         borrowed_date: '2026-12-05',
+         borrowed_amount: 15,
+         paid_so_far: 5,
+         extensions: 1,
+         my_last_note: 'Pay day',
+         my_last_note_at: '2026-12-19T02:00:00Z'
+      });
+      expect(b.overdue[1]).toMatchObject({ loans_repaid: 0, borrowed_date: '', paid_so_far: 0, extensions: 0, my_last_note: null });
+   });
+});
+
+describe('prettyPhone', () => {
+   it('groups a Philippine number, else +digits', () => {
+      expect(prettyPhone('639170000011')).toBe('+63 917 000 0011');
+      expect(prettyPhone('6281234567890')).toBe('+6281234567890');
+      expect(prettyPhone('12345678')).toBe('+12345678');
    });
 });

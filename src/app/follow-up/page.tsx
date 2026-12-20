@@ -10,6 +10,7 @@ import {
    addDays,
    applyLocalContact,
    applyLocalResult,
+   callLines,
    callLink,
    contactLine,
    doneCountsLine,
@@ -21,6 +22,7 @@ import {
    followUpErrorKind,
    type FollowUpKind,
    type FollowUpLogEntry,
+   followUpMessages,
    type FollowUpPayMonth,
    type FollowUpResult,
    type FollowUpRow,
@@ -29,11 +31,14 @@ import {
    logWhen,
    manilaDay,
    payLines,
+   prettyPhone,
    resultWords,
    rowFact,
    saveFollowUpResult,
    splitRows,
-   whatsAppLink
+   summaryLines,
+   whatsAppLink,
+   whatsAppTextLink
 } from '@/lib/followUpBoard';
 import type { RootState } from '@/store/store';
 
@@ -76,7 +81,7 @@ interface Picker {
 interface Actions {
    readOnly: boolean;
    picker: Picker | null;
-   /** A contact button was tapped (the link opens by itself), or "Log a call". */
+   /** A contact button was tapped (the link opens by itself), or "Log a contact". */
    onContact: (row: FollowUpRow, kind: FollowUpKind, channel: FollowUpChannel) => void;
    /** "Add what happened" for her last contact. */
    onAddResult: (row: FollowUpRow) => void;
@@ -120,7 +125,152 @@ function Shell({ children, onRefresh, refreshing }: { children: React.ReactNode;
 const BUTTON =
    'inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[12px] px-3 text-[15px] font-semibold text-white active:opacity-80';
 
+const TEXT_BUTTON =
+   'inline-flex min-h-[44px] items-center text-left text-[14px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b3a6ff]';
+
+/**
+ * Copies text: the clipboard API first, then a hidden textarea (in-app browsers such as Messenger often block the
+ * API). False when both fail.
+ */
+async function copyText(text: string): Promise<boolean> {
+   try {
+      if (navigator.clipboard?.writeText) {
+         await navigator.clipboard.writeText(text);
+         return true;
+      }
+   } catch {
+      // Fall through to the textarea.
+   }
+   try {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.setAttribute('readonly', '');
+      // Outside the page wrapper: mask it for session replays too.
+      area.className = 'ph-no-capture';
+      area.setAttribute('data-clarity-mask', 'true');
+      area.style.position = 'fixed';
+      area.style.top = '-1000px';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      const ok = typeof document.execCommand === 'function' && document.execCommand('copy');
+      area.remove();
+      return ok;
+   } catch {
+      return false;
+   }
+}
+
+function CopyButton({ copied, onCopy }: { copied: boolean; onCopy: () => void }) {
+   return (
+      <button
+         type="button"
+         onClick={onCopy}
+         className="min-h-[44px] min-w-[72px] rounded-[10px] border border-[#d8cfe6] px-3 text-[14px] font-semibold text-[#594d65] dark:border-[#4a3f5a] dark:text-[#d9cfe6]"
+      >
+         {copied ? 'Copied' : 'Copy'}
+      </button>
+   );
+}
+
+/** "Messages": ready texts to copy or send on WhatsApp, what to say on a call, and the number to copy. */
+function MessagesPanel({
+   row,
+   kind,
+   onWhatsApp
+}: {
+   row: FollowUpRow;
+   kind: FollowUpKind;
+   /** A WhatsApp tap inside the panel: logs like the main WhatsApp button (never in the read-only view). */
+   onWhatsApp: () => void;
+}) {
+   const [copied, setCopied] = useState<string | null>(null);
+   const [failed, setFailed] = useState(false);
+   const [copiedMessage, setCopiedMessage] = useState(false);
+   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+   useEffect(
+      () => () => {
+         if (timer.current) clearTimeout(timer.current);
+      },
+      []
+   );
+   const messages = followUpMessages(row, kind);
+   const lines = callLines(row, kind);
+   const phone = row.phone ?? row.whatsapp;
+
+   const copy = async (id: string, text: string, isMessage: boolean) => {
+      const ok = await copyText(text);
+      if (timer.current) clearTimeout(timer.current);
+      if (!ok) {
+         setCopied(null);
+         setFailed(true);
+         return;
+      }
+      setFailed(false);
+      setCopied(id);
+      if (isMessage) setCopiedMessage(true);
+      timer.current = setTimeout(() => setCopied(null), 2000);
+   };
+
+   return (
+      <div className="mt-2 flex flex-col gap-3 rounded-[12px] border border-[#e4ddef] p-3 dark:border-[#3a3048]" aria-label="Messages">
+         {messages.map((m) => {
+            const link = whatsAppTextLink(row, m.text);
+            return (
+               <div key={m.id} className="min-w-0">
+                  <p className="text-[14px] font-semibold text-[#2f2540] dark:text-[#f3edf9]">{m.label}</p>
+                  <p className="select-text whitespace-pre-wrap break-words text-[14px] leading-5 text-[#45556c] dark:text-[#b9adc9]">
+                     {m.text}
+                  </p>
+                  <div className="mt-1 flex flex-wrap gap-2">
+                     <CopyButton copied={copied === m.id} onCopy={() => void copy(m.id, m.text, true)} />
+                     {link ? (
+                        <a
+                           href={link}
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           onClick={onWhatsApp}
+                           className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[10px] bg-[#128c7e] px-3 text-[14px] font-semibold text-white active:opacity-80"
+                        >
+                           <MessageCircle className="h-4 w-4 shrink-0" aria-hidden />
+                           WhatsApp
+                        </a>
+                     ) : null}
+                  </div>
+               </div>
+            );
+         })}
+         {copiedMessage ? (
+            <p className={clsx('text-[13px] leading-[18px]', MUTED)}>After you send it, tap &quot;Log a contact&quot;.</p>
+         ) : null}
+         {lines ? (
+            <div className="min-w-0">
+               <p className="text-[14px] font-semibold text-[#2f2540] dark:text-[#f3edf9]">On a call</p>
+               <p className={clsx('text-[13px] leading-[18px]', MUTED)}>Check it is them before you talk about the loan.</p>
+               <ul className="mt-1 flex select-text flex-col gap-1 text-[14px] leading-5 text-[#45556c] dark:text-[#b9adc9]">
+                  {lines.map((l) => (
+                     <li key={l} className="break-words">
+                        {l}
+                     </li>
+                  ))}
+               </ul>
+            </div>
+         ) : null}
+         {phone ? (
+            <div className="flex flex-wrap items-center gap-2">
+               <p className="select-text text-[14px] text-[#45556c] dark:text-[#b9adc9]">
+                  Number: <span className="font-semibold tabular-nums">{prettyPhone(phone)}</span>
+               </p>
+               <CopyButton copied={copied === 'number'} onCopy={() => void copy('number', `+${phone}`, false)} />
+            </div>
+         ) : null}
+         {failed ? <p className={clsx('text-[13px]', WARN)}>Could not copy. Press and hold the text to copy it.</p> : null}
+      </div>
+   );
+}
+
 function ContactButtons({ row, kind, actions }: { row: FollowUpRow; kind: FollowUpKind; actions: Actions }) {
+   const [showMessages, setShowMessages] = useState(false);
    const wa = whatsAppLink(row, kind);
    const tel = callLink(row);
    const fbText = !row.facebook_url && row.facebook_name ? row.facebook_name : null;
@@ -168,14 +318,20 @@ function ContactButtons({ row, kind, actions }: { row: FollowUpRow; kind: Follow
                </span>
             </p>
          ) : null}
-         {!actions.readOnly ? (
-            <button
-               type="button"
-               onClick={tap('logged')}
-               className="min-h-[44px] basis-full text-left text-[14px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b3a6ff]"
-            >
-               Log a call
+         <div className="flex basis-full flex-wrap gap-x-6">
+            {!actions.readOnly ? (
+               <button type="button" onClick={tap('logged')} className={TEXT_BUTTON}>
+                  Log a contact
+               </button>
+            ) : null}
+            <button type="button" aria-expanded={showMessages} onClick={() => setShowMessages((v) => !v)} className={TEXT_BUTTON}>
+               Messages
             </button>
+         </div>
+         {showMessages ? (
+            <div className="min-w-0 basis-full">
+               <MessagesPanel row={row} kind={kind} onWhatsApp={tap('whatsapp')} />
+            </div>
          ) : null}
       </div>
    );
@@ -351,6 +507,11 @@ function RowCard({ row, kind, actions, dim }: { row: FollowUpRow; kind: FollowUp
          </p>
          {kind !== 'new' && leftInAll(row) ? <p className={clsx('text-[13px]', MUTED)}>{leftInAll(row)}</p> : null}
          {row.loans > 1 ? <p className={clsx('text-[13px]', MUTED)}>{row.loans} loans</p> : null}
+         {summaryLines(row, kind).map((l) => (
+            <p key={l} className={clsx('break-words text-[13px] leading-[18px]', MUTED)}>
+               {l}
+            </p>
+         ))}
          {line ? (
             <div className="mt-2 text-[14px] leading-5">
                <p className={clsx('font-semibold', line.warn ? WARN : 'text-[#45556c] dark:text-[#b9adc9]')}>

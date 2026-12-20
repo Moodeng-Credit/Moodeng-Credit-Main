@@ -69,7 +69,7 @@ describe('follow-up page (sample)', () => {
 
    it('a tap opens "What happened?" on the card; Save shows the contact line and a Log entry', async () => {
       const nemoCard = Array.from(container.querySelectorAll('li')).find((li) => li.textContent?.includes('Nemo Nocontact'))!;
-      const logCall = Array.from(nemoCard.querySelectorAll('button')).find((b) => b.textContent === 'Log a call')!;
+      const logCall = Array.from(nemoCard.querySelectorAll('button')).find((b) => b.textContent === 'Log a contact')!;
       await click(logCall);
       expect(nemoCard.textContent).toContain('What happened?');
       await click(Array.from(nemoCard.querySelectorAll('button')).find((b) => b.textContent === 'Will pay')!);
@@ -78,7 +78,7 @@ describe('follow-up page (sample)', () => {
       expect(text()).not.toContain('What happened?');
       expect(text()).toContain('Waiting for their pay day');
       const after = Array.from(container.querySelectorAll('li')).find((li) => li.textContent?.includes('Nemo Nocontact'))!;
-      expect(after.textContent).toMatch(/Called today · Will pay [A-Z][a-z]{2} \d+/);
+      expect(after.textContent).toMatch(/Contacted today · Will pay [A-Z][a-z]{2} \d+/);
       await click(button('Log'));
       expect(text()).toContain('Nemo Nocontact');
       expect(text()).toContain('Repaid after');
@@ -87,11 +87,66 @@ describe('follow-up page (sample)', () => {
 
    it('Skip after a tap moves the card under Done today', async () => {
       const card = Array.from(container.querySelectorAll('li')).find((li) => li.textContent?.includes('Mocky Placeholder-Delacruz'))!;
-      await click(Array.from(card.querySelectorAll('button')).find((b) => b.textContent === 'Log a call')!);
+      await click(Array.from(card.querySelectorAll('button')).find((b) => b.textContent === 'Log a contact')!);
       await click(Array.from(card.querySelectorAll('button')).find((b) => b.textContent === 'Skip')!);
       expect(text()).toContain('Done today');
       const after = Array.from(container.querySelectorAll('li')).find((li) => li.textContent?.includes('Mocky Placeholder-Delacruz'))!;
-      expect(after.textContent).toContain('Called today');
+      expect(after.textContent).toContain('Contacted today');
       expect(after.textContent).toContain('Add what happened');
+   });
+
+   it('shows a short summary of each person', () => {
+      const testa = Array.from(container.querySelectorAll('li')).find((li) => li.textContent?.includes('Testa Sampleton'))!;
+      expect(testa.textContent).toContain('Repaid 3 loans before, 1 late · Borrowed $20.00 on Nov 17');
+      expect(testa.textContent).toMatch(/Your note \([A-Z][a-z]{2} \d+\): Rang twice/);
+      const mocky = Array.from(container.querySelectorAll('li')).find((li) => li.textContent?.includes('Mocky Placeholder'))!;
+      expect(mocky.textContent).toContain('First loan');
+   });
+
+   it('Messages: three ready messages, what to say on a call, the number; Copy says Copied and logs nothing', async () => {
+      const writeText = vi.fn(() => Promise.resolve());
+      Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+      const card = Array.from(container.querySelectorAll('li')).find((li) => li.textContent?.includes('Testa Sampleton'))!;
+      await click(Array.from(card.querySelectorAll('button')).find((b) => b.textContent === 'Messages')!);
+      const panel = card.querySelector('[aria-label="Messages"]')!;
+      expect(panel).not.toBeNull();
+      expect(panel.textContent).toContain('Reminder');
+      expect(panel.textContent).toContain('Ask what day');
+      expect(panel.textContent).toContain('Taglish');
+      expect(panel.textContent).toContain('On a call');
+      expect(panel.textContent).toContain('Hi, am I talking to Testa? This is the Moodeng team.');
+      expect(panel.textContent).toContain('Number: +63 917 000 0001');
+      expect(panel.querySelectorAll('a[href^="https://wa.me/639170000001?text="]').length).toBe(3);
+      const copy = Array.from(panel.querySelectorAll('button')).find((b) => b.textContent === 'Copy')!;
+      await click(copy);
+      expect(writeText).toHaveBeenCalledWith(
+         'Hi Testa, this is the Moodeng team. Your payment of $22.00 was due on Dec 17. Can you pay today at moodeng.app?'
+      );
+      expect(copy.textContent).toBe('Copied');
+      expect(panel.textContent).toContain('After you send it, tap "Log a contact".');
+      // Copy never logs a contact.
+      expect(card.textContent).not.toContain('What happened?');
+      expect(rpc).not.toHaveBeenCalled();
+   });
+
+   it('an unconfirmed number: only Hello, no "On a call"', async () => {
+      await click(Array.from(container.querySelectorAll<HTMLElement>('[role="tab"]')).find((t) => t.textContent?.startsWith('Soon'))!);
+      const card = Array.from(container.querySelectorAll('li')).find((li) => li.textContent?.includes('Dummy Demo'))!;
+      await click(Array.from(card.querySelectorAll('button')).find((b) => b.textContent === 'Messages')!);
+      const panel = card.querySelector('[aria-label="Messages"]')!;
+      expect(panel.textContent).toContain('Hello');
+      expect(panel.textContent).not.toContain('Reminder');
+      expect(panel.textContent).not.toContain('On a call');
+      expect(panel.textContent).not.toContain('$');
+   });
+
+   it('a WhatsApp tap inside Messages logs a contact like the main button', async () => {
+      const card = Array.from(container.querySelectorAll('li')).find((li) => li.textContent?.includes('Testa Sampleton'))!;
+      await click(Array.from(card.querySelectorAll('button')).find((b) => b.textContent === 'Messages')!);
+      const wa = card.querySelector<HTMLElement>('[aria-label="Messages"] a[href^="https://wa.me/"]')!;
+      // jsdom would try to navigate: keep the click on the page.
+      wa.addEventListener('click', (e) => e.preventDefault());
+      await click(wa);
+      expect(card.textContent).toContain('What happened?');
    });
 });

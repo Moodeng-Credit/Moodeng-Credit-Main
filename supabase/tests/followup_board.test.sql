@@ -118,7 +118,8 @@ select pg_temp.check('only allowed fields (no email, wallet, ids)',
   (select bool_and((select bool_and(k in ('key', 'first_name', 'full_name', 'username', 'facebook_name', 'facebook_url', 'whatsapp',
       'whatsapp_verified', 'due_date', 'days_late', 'days_left', 'funded_date', 'amount', 'owed', 'total_left', 'loans',
       'phone', 'last_contact_at', 'last_channel', 'last_result', 'last_promise_date', 'last_contact_id', 'contacts',
-      'tries', 'contacted_today')) from jsonb_object_keys(e) k))
+      'tries', 'contacted_today', 'loans_repaid', 'loans_repaid_late', 'borrowed_date', 'borrowed_amount', 'paid_so_far',
+      'extensions', 'my_last_note', 'my_last_note_at')) from jsonb_object_keys(e) k))
    from b, jsonb_array_elements((j->'overdue') || (j->'due_soon') || (j->'new_funded')) e));
 select pg_temp.check('the row key is not the user id',
   (select bool_and(e->>'key' ~ '^[0-9a-f]{32}$' and e->>'key' <> pg_temp.u(11)::text and position('0000-0000' in e->>'key') = 0)
@@ -386,7 +387,8 @@ select pg_temp.check('rows still carry only allowed fields after contacts (no em
   (select bool_and((select bool_and(k in ('key', 'first_name', 'full_name', 'username', 'facebook_name', 'facebook_url', 'whatsapp',
       'whatsapp_verified', 'due_date', 'days_late', 'days_left', 'funded_date', 'amount', 'owed', 'total_left', 'loans',
       'phone', 'last_contact_at', 'last_channel', 'last_result', 'last_promise_date', 'last_contact_id', 'contacts',
-      'tries', 'contacted_today')) from jsonb_object_keys(e) k))
+      'tries', 'contacted_today', 'loans_repaid', 'loans_repaid_late', 'borrowed_date', 'borrowed_amount', 'paid_so_far',
+      'extensions', 'my_last_note', 'my_last_note_at')) from jsonb_object_keys(e) k))
      and bool_and(position(pg_temp.u(111)::text in e::text) = 0 and position('@example.com' in e::text) = 0 and position('0xabc' in e::text) = 0)
    from jsonb_array_elements((pg_temp.board(101)->'overdue') || (pg_temp.board(101)->'due_soon') || (pg_temp.board(101)->'new_funded')) e));
 
@@ -534,6 +536,91 @@ select pg_temp.check('admin_followup_board is refused for anyone else (42501)',
 select pg_temp.as_user(90);
 select pg_temp.check('an admin may log from her own page (no helper row)',
   pg_temp.raises(format('select public.log_followup_contact(%L, ''call'', ''overdue'')', pg_temp.key(111))) = 'none');
+
+-- ===== The short summary on each card. Fresh people.
+select pg_temp.as_user(101);
+-- Sue: open loan overdue ($25 lent, $5 paid, due day moved once); before it 3 repaid loans (1 late), plus a
+-- repaid test loan and a repaid refunded loan that never count.
+select pg_temp.person(301, 'Sue Summary', '639170000301');
+insert into public.loans (borrower_user_id, loan_status, repayment_status, loan_amount, total_repayment_amount, repaid_amount,
+  due_date, due_timezone, funded_at)
+values (pg_temp.u(301), 'Lent', 'Partial', 25, 27.5, 5, now() - interval '3 days', 'Asia/Manila', now() - interval '33 days');
+insert into public.loan_extensions (loan_id, previous_due_date, new_due_date, created_at)
+  select id, now() - interval '10 days', now() - interval '3 days', now() - interval '12 days'
+  from public.loans where borrower_user_id = pg_temp.u(301) and repayment_status = 'Partial';
+select pg_temp.paid(301, now() - interval '100 days', now() - interval '101 days');
+select pg_temp.paid(301, now() - interval '70 days', now() - interval '71 days');
+select pg_temp.paid(301, now() - interval '40 days', now() - interval '38 days');  -- late
+insert into public.loans (borrower_user_id, loan_status, repayment_status, loan_amount, total_repayment_amount, repaid_amount,
+  due_date, due_timezone, funded_at, repaid_at, is_test)
+values (pg_temp.u(301), 'Lent', 'Paid', 15, 16.5, 16.5, now() - interval '50 days', 'Asia/Manila', now() - interval '80 days', now() - interval '45 days', true);
+insert into public.loans (borrower_user_id, loan_status, repayment_status, loan_amount, total_repayment_amount, repaid_amount,
+  due_date, due_timezone, funded_at, repaid_at, refunded_at)
+values (pg_temp.u(301), 'Lent', 'Paid', 15, 16.5, 16.5, now() - interval '60 days', 'Asia/Manila', now() - interval '90 days', now() - interval '55 days', now() - interval '54 days');
+-- A moved due day on a repaid loan is not counted on the open one.
+insert into public.loan_extensions (loan_id, previous_due_date, new_due_date, created_at)
+  select id, now() - interval '72 days', now() - interval '70 days', now() - interval '73 days'
+  from public.loans where borrower_user_id = pg_temp.u(301) and due_date < now() - interval '69 days' and due_date > now() - interval '71 days';
+-- Notes: hers (older, newest, then a later contact with no note), and another helper's even newer one.
+create temp table sn as select
+  pg_temp.contact(101, 301, 'overdue', now() - interval '2 days') as c1,
+  pg_temp.contact(101, 301, 'overdue', now() - interval '1 day') as c2,
+  pg_temp.contact(101, 301, 'overdue', now() - interval '1 hour') as c3,
+  pg_temp.contact(102, 301, 'overdue', now()) as c4;
+grant select on sn to authenticated, anon;
+update app_private.followup_contacts set note = 'Older note' where id = (select c1 from sn);
+update app_private.followup_contacts set note = 'Pay day is Friday' where id = (select c2 from sn);
+update app_private.followup_contacts set note = '   ' where id = (select c3 from sn);
+update app_private.followup_contacts set note = 'Other helper note' where id = (select c4 from sn);
+-- Fay: a first loan, due soon, nothing paid, never contacted.
+select pg_temp.person(302, 'Fay Firstloan', '639170000302');  select pg_temp.loan(302, interval '3 days');
+-- Tom: two overdue loans; the one with the earliest deadline ($10, funded 30 days ago) sets the row.
+select pg_temp.person(303, 'Tom Twoloans', '639170000303');
+insert into public.loans (borrower_user_id, loan_status, repayment_status, loan_amount, total_repayment_amount, repaid_amount,
+  due_date, due_timezone, funded_at)
+values (pg_temp.u(303), 'Lent', 'Partial', 20, 22, 3, now() - interval '2 days', 'Asia/Manila', now() - interval '10 days'),
+       (pg_temp.u(303), 'Lent', 'Partial', 10, 11, 2, now() - interval '5 days', 'Asia/Manila', now() - interval '30 days');
+
+select pg_temp.check('summary: repaid loans before, test and refunded ones and the open loan not counted (3, 1 late)',
+  (select (r->>'loans_repaid')::int = 3 and (r->>'loans_repaid_late')::int = 1
+   from (select pg_temp.row_of(pg_temp.board(101), 'Sue Summary') as r) x),
+  pg_temp.row_of(pg_temp.board(101), 'Sue Summary')::text);
+select pg_temp.check('summary: borrowed day and amount, paid so far, due day moved once (open loan only)',
+  (select r->>'borrowed_date' = ((now() - interval '33 days') at time zone 'Asia/Manila')::date::text
+      and (r->>'borrowed_amount')::numeric = 25 and (r->>'paid_so_far')::numeric = 5 and (r->>'extensions')::int = 1
+   from (select pg_temp.row_of(pg_temp.board(101), 'Sue Summary') as r) x),
+  pg_temp.row_of(pg_temp.board(101), 'Sue Summary')::text);
+select pg_temp.check('summary: her newest non-empty note, with its time',
+  (select r->>'my_last_note' = 'Pay day is Friday'
+      and (r->>'my_last_note_at')::timestamptz = (select created_at from app_private.followup_contacts where id = (select c2 from sn))
+   from (select pg_temp.row_of(pg_temp.board(101), 'Sue Summary') as r) x),
+  pg_temp.row_of(pg_temp.board(101), 'Sue Summary')::text);
+select pg_temp.check('summary: never another helper''s note',
+  (select r->>'my_last_note' = 'Other helper note' from (select pg_temp.row_of(pg_temp.board(102), 'Sue Summary') as r) x)
+  and position('Other helper note' in pg_temp.board(101)::text) = 0
+  and (select r->'my_last_note' = 'null'::jsonb from (select pg_temp.row_of(pg_temp.board(90), 'Sue Summary') as r) x));
+select pg_temp.check('summary: a first loan has zeros and no note',
+  (select (r->>'loans_repaid')::int = 0 and (r->>'loans_repaid_late')::int = 0 and (r->>'paid_so_far')::numeric = 0
+      and (r->>'extensions')::int = 0 and r->'my_last_note' = 'null'::jsonb and r->'my_last_note_at' = 'null'::jsonb
+      and (r->>'borrowed_amount')::numeric = 15 and r->>'borrowed_date' ~ '^\d{4}-\d{2}-\d{2}$'
+   from (select pg_temp.row_of(pg_temp.board(101), 'Fay Firstloan') as r) x),
+  pg_temp.row_of(pg_temp.board(101), 'Fay Firstloan')::text);
+select pg_temp.check('summary: several open loans → the earliest deadline sets borrowed; paid so far adds them up',
+  (select (r->>'borrowed_amount')::numeric = 10 and r->>'borrowed_date' = ((now() - interval '30 days') at time zone 'Asia/Manila')::date::text
+      and (r->>'paid_so_far')::numeric = 5 and (r->>'loans')::int = 2
+   from (select pg_temp.row_of(pg_temp.board(101), 'Tom Twoloans') as r) x),
+  pg_temp.row_of(pg_temp.board(101), 'Tom Twoloans')::text);
+select pg_temp.check('summary rows still carry only allowed fields (no email, wallet, ids)',
+  (select bool_and((select bool_and(k in ('key', 'first_name', 'full_name', 'username', 'facebook_name', 'facebook_url', 'whatsapp',
+      'whatsapp_verified', 'due_date', 'days_late', 'days_left', 'funded_date', 'amount', 'owed', 'total_left', 'loans',
+      'phone', 'last_contact_at', 'last_channel', 'last_result', 'last_promise_date', 'last_contact_id', 'contacts',
+      'tries', 'contacted_today', 'loans_repaid', 'loans_repaid_late', 'borrowed_date', 'borrowed_amount', 'paid_so_far',
+      'extensions', 'my_last_note', 'my_last_note_at')) from jsonb_object_keys(e) k))
+     and bool_and(position(pg_temp.u(301)::text in e::text) = 0 and position('@example.com' in e::text) = 0 and position('0xabc' in e::text) = 0)
+   from jsonb_array_elements((pg_temp.board(101)->'overdue') || (pg_temp.board(101)->'due_soon') || (pg_temp.board(101)->'new_funded')) e));
+select pg_temp.check('the late rule lives in one function, closed to signed-in users',
+  not has_function_privilege('authenticated', 'app_private.followup_repaid_late(public.loans)', 'execute')
+  and not has_function_privilege('anon', 'app_private.followup_repaid_late(public.loans)', 'execute'));
 
 select * from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' as summary from results;

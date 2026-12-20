@@ -70,6 +70,22 @@ export interface FollowUpRow {
    tries: number;
    /** She contacted this person today (Manila). */
    contacted_today: boolean;
+   /** Their earlier loans that are fully repaid (test and refunded loans not counted). */
+   loans_repaid: number;
+   /** Of those, how many were repaid late. */
+   loans_repaid_late: number;
+   /** The day the loan that sets this row was funded (YYYY-MM-DD, loan's zone), or ''. */
+   borrowed_date: string;
+   /** What that loan lent, USD. */
+   borrowed_amount: number;
+   /** Paid back so far on the open loans in this row, USD. */
+   paid_so_far: number;
+   /** How many times the due day was moved on those loans. */
+   extensions: number;
+   /** Her newest note about this person (never another helper's), or null. */
+   my_last_note: string | null;
+   /** When she logged the contact with that note (ISO time), or null. */
+   my_last_note_at: string | null;
 }
 
 export interface FollowUpDoneCounts {
@@ -196,7 +212,15 @@ function parseRows(data: unknown): FollowUpRow[] {
             last_contact_id: idOrNull(r.last_contact_id),
             contacts: count(r.contacts),
             tries: count(r.tries),
-            contacted_today: r.contacted_today === true
+            contacted_today: r.contacted_today === true,
+            loans_repaid: count(r.loans_repaid),
+            loans_repaid_late: Math.min(count(r.loans_repaid_late), count(r.loans_repaid)),
+            borrowed_date: ymd(r.borrowed_date),
+            borrowed_amount: Math.max(0, num(r.borrowed_amount)),
+            paid_so_far: Math.max(0, num(r.paid_so_far)),
+            extensions: count(r.extensions),
+            my_last_note: str(r.my_last_note),
+            my_last_note_at: isoOrNull(r.my_last_note_at)
          };
       });
 }
@@ -307,7 +331,7 @@ export async function fetchFollowUpBoard(who?: string | null): Promise<FollowUpB
    return parseFollowUpBoard(data);
 }
 
-/** She tapped WhatsApp / Call / Facebook or "Log a call" on a card. Returns the contact id. */
+/** She tapped WhatsApp / Call / Facebook or "Log a contact" on a card. Returns the contact id. */
 export async function logFollowUpContact(key: string, channel: FollowUpChannel, list: FollowUpKind): Promise<number> {
    const supabase = getSupabaseBrowserClient();
    const { data, error } = await supabase.rpc('log_followup_contact', { p_key: key, p_channel: channel, p_list: list });
@@ -358,27 +382,165 @@ export function shortDay(day: string): string {
    return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 }
 
-/** The prefilled WhatsApp message for each tab. Plain: never a limit, a raise or a threat. */
-export function followUpMessage(row: FollowUpRow, kind: FollowUpKind): string {
-   const name = row.first_name || 'there';
-   // A number nobody confirmed (or one she found was wrong) could belong to someone else: say nothing about
-   // a loan or money.
-   if (!row.whatsapp_verified || row.last_result === 'wrong_number')
-      return `Hi ${name}, this is the Moodeng team. Can we talk about your Moodeng account?`;
-   if (kind === 'overdue') {
-      return `Hi ${name}, this is the Moodeng team. Your payment of ${usd(row.owed)} was due on ${shortDay(row.due_date)}. Can you pay today? You can pay at moodeng.app`;
-   }
-   if (kind === 'soon') {
-      return `Hi ${name}, this is the Moodeng team. A reminder: your payment of ${usd(row.owed)} is due on ${shortDay(row.due_date)}. You can pay at moodeng.app`;
-   }
-   return `Hi ${name}, this is the Moodeng team. Your loan is ready in your Moodeng wallet. Do you need help to cash it out?`;
+export interface FollowUpMessageOption {
+   id: string;
+   label: string;
+   text: string;
 }
 
-/** https://wa.me/<digits>?text=… or null when there is no number. */
-export function whatsAppLink(row: FollowUpRow, kind: FollowUpKind): string | null {
+/**
+ * The number may not be theirs: not confirmed, or she found it was wrong. Then nothing may name a loan or money.
+ */
+export function numberIsSafe(row: Pick<FollowUpRow, 'whatsapp_verified' | 'last_result'>): boolean {
+   return row.whatsapp_verified && row.last_result !== 'wrong_number';
+}
+
+/** "today" / "tomorrow" / "in 3 days" from days_left. */
+export function dueWhen(daysLeft: number): string {
+   if (daysLeft <= 0) return 'today';
+   return daysLeft === 1 ? 'tomorrow' : `in ${daysLeft} days`;
+}
+
+/**
+ * Ready messages she can send or copy, for each tab. Plain: never a limit, a raise or a threat. The first one is
+ * what the main WhatsApp button sends. A number that may not be theirs gets only the neutral hello.
+ * The Taglish wording is kept exactly as written (not checked by a native speaker yet).
+ */
+export function followUpMessages(row: FollowUpRow, kind: FollowUpKind): FollowUpMessageOption[] {
+   const name = row.first_name || 'there';
+   if (!numberIsSafe(row)) {
+      return [{ id: 'hello', label: 'Hello', text: `Hi ${name}, this is the Moodeng team. Can we talk about your Moodeng account?` }];
+   }
+   const owed = usd(row.owed);
+   const date = shortDay(row.due_date);
+   if (kind === 'overdue') {
+      return [
+         {
+            id: 'reminder',
+            label: 'Reminder',
+            text: `Hi ${name}, this is the Moodeng team. Your payment of ${owed} was due on ${date}. Can you pay today at moodeng.app?`
+         },
+         {
+            id: 'ask_day',
+            label: 'Ask what day',
+            text: `Hi ${name}, this is the Moodeng team. Your payment of ${owed} is late. Is everything okay? Tell me what day you can pay and I will note it.`
+         },
+         {
+            id: 'taglish',
+            label: 'Taglish',
+            text: `Hi ${name}, Moodeng team po ito. Due na po yung ${owed} ninyo noong ${date}. Kailan po kayo makakabayad? Pwede po magbayad sa moodeng.app. Salamat po!`
+         }
+      ];
+   }
+   if (kind === 'soon') {
+      return [
+         {
+            id: 'reminder',
+            label: 'Reminder',
+            text: `Hi ${name}, this is the Moodeng team. A reminder: your payment of ${owed} is due on ${date}. You can pay at moodeng.app`
+         },
+         {
+            id: 'offer_help',
+            label: 'Offer help',
+            text: `Hi ${name}, this is the Moodeng team. Your payment of ${owed} is due ${dueWhen(row.days_left)}. Do you need help with how to pay?`
+         },
+         {
+            id: 'taglish',
+            label: 'Taglish',
+            text: `Hi ${name}, Moodeng team po ito. Paalala lang po: due po yung ${owed} ninyo sa ${date}. Pwede po magbayad sa moodeng.app. Salamat po!`
+         }
+      ];
+   }
+   return [
+      {
+         id: 'welcome',
+         label: 'Welcome',
+         text: `Hi ${name}, this is the Moodeng team. Your loan is ready in your Moodeng wallet. Do you need help to cash it out?`
+      },
+      {
+         id: 'offer_help',
+         label: 'Offer help',
+         text: `Hi ${name}, this is the Moodeng team. Your loan is in your Moodeng wallet. Do you need help to cash out?`
+      },
+      {
+         id: 'taglish',
+         label: 'Taglish',
+         text: `Hi ${name}, Moodeng team po ito. Nasa Moodeng wallet na po yung loan ninyo. Kailangan niyo po ba ng tulong mag-cash out?`
+      }
+   ];
+}
+
+/** The message the main WhatsApp button sends (the first ready message). */
+export function followUpMessage(row: FollowUpRow, kind: FollowUpKind): string {
+   return followUpMessages(row, kind)[0].text;
+}
+
+/**
+ * What she can read out on a call, or null when the number may not be theirs (then she checks who it is first and
+ * says nothing about money).
+ */
+export function callLines(row: FollowUpRow, kind: FollowUpKind): string[] | null {
+   if (!numberIsSafe(row)) return null;
+   const name = row.first_name || 'there';
+   const lines = [`Hi, am I talking to ${name}? This is the Moodeng team.`];
+   if (kind === 'overdue') {
+      lines.push(`Your payment of ${usd(row.owed)} was due on ${shortDay(row.due_date)}.`, 'What day can you pay?');
+   } else if (kind === 'soon') {
+      lines.push(`Your payment of ${usd(row.owed)} is due ${dueWhen(row.days_left)}.`, 'What day can you pay?');
+   } else {
+      lines.push('Your loan is in your Moodeng wallet. Do you need help to cash out?');
+   }
+   return lines;
+}
+
+/** https://wa.me/<digits>?text=<text>, or null when there is no number. */
+export function whatsAppTextLink(row: Pick<FollowUpRow, 'whatsapp'>, text: string): string | null {
    const digits = (row.whatsapp ?? '').replace(/\D/g, '');
    if (digits.length < 8) return null;
-   return `https://wa.me/${digits}?text=${encodeURIComponent(followUpMessage(row, kind))}`;
+   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+}
+
+/** https://wa.me/<digits>?text=… with the first ready message, or null when there is no number. */
+export function whatsAppLink(row: FollowUpRow, kind: FollowUpKind): string | null {
+   return whatsAppTextLink(row, followUpMessage(row, kind));
+}
+
+/** "+63 917 000 0011" for a Philippine number; any other number as "+<digits>". */
+export function prettyPhone(digits: string): string {
+   const d = digits.replace(/\D/g, '');
+   const ph = /^63(\d{3})(\d{3})(\d{4})$/.exec(d);
+   if (ph) return `+63 ${ph[1]} ${ph[2]} ${ph[3]}`;
+   return `+${d}`;
+}
+
+const NOTE_MAX = 120;
+
+/**
+ * The short summary under the fact line: "Repaid 3 loans before, 1 late · Borrowed $15.00 on Dec 5 · Paid $5.00
+ * so far · Due day moved once", then her own last note when she has one. New cards skip "Borrowed" (the fact line
+ * already says when they were funded).
+ */
+export function summaryLines(row: FollowUpRow, kind: FollowUpKind): string[] {
+   const parts: string[] = [];
+   if (row.loans_repaid <= 0) parts.push('First loan');
+   else {
+      const n = row.loans_repaid;
+      const late = row.loans_repaid_late > 0 ? `, ${row.loans_repaid_late} late` : '';
+      parts.push(`Repaid ${n} ${n === 1 ? 'loan' : 'loans'} before${late}`);
+   }
+   if (kind !== 'new' && row.borrowed_date && row.borrowed_amount > 0) {
+      parts.push(`Borrowed ${usd(row.borrowed_amount)} on ${shortDay(row.borrowed_date)}`);
+   }
+   if (row.paid_so_far > 0.005) parts.push(`Paid ${usd(row.paid_so_far)} so far`);
+   if (row.extensions > 0) parts.push(row.extensions === 1 ? 'Due day moved once' : `Due day moved ${row.extensions} times`);
+   const lines = [parts.join(' · ')];
+   const note = row.my_last_note?.replace(/\s+/g, ' ').trim();
+   if (note) {
+      const cut = note.length > NOTE_MAX ? `${note.slice(0, NOTE_MAX).trimEnd()}…` : note;
+      const day = row.my_last_note_at ? ` (${shortDay(manilaDay(new Date(row.my_last_note_at)))})` : '';
+      lines.push(`Your note${day}: ${cut}`);
+   }
+   return lines;
 }
 
 /** The main fact on a card, in plain words. */
@@ -446,7 +608,11 @@ export function resultWords(result: FollowUpResult, promiseDate: string | null =
    return RESULT_WORDS[result];
 }
 
-const channelVerb = (c: FollowUpChannel | null): string => (c === 'whatsapp' || c === 'facebook' ? 'Messaged' : 'Called');
+// "Log a contact" (logged) may be a message sent another way, so it is "Contacted"; only a Call tap is "Called".
+const channelVerb = (c: FollowUpChannel | null): string => {
+   if (c === 'whatsapp' || c === 'facebook') return 'Messaged';
+   return c === 'logged' ? 'Contacted' : 'Called';
+};
 
 export interface FollowUpContactLine {
    /** The main line, e.g. "Called today · Will pay Dec 24". */
@@ -627,11 +793,16 @@ export function applyLocalResult(
    id: number,
    result: FollowUpResult,
    promiseDate: string | null,
-   note: string | null
+   note: string | null,
+   now: Date = new Date()
 ): FollowUpBoard {
    const promise = result === 'will_pay' ? promiseDate : null;
-   const touch = (r: FollowUpRow): FollowUpRow =>
-      r.last_contact_id === id ? { ...r, last_result: result, last_promise_date: promise } : r;
+   const kept = note?.trim() || null;
+   const touch = (r: FollowUpRow): FollowUpRow => {
+      if (r.last_contact_id !== id) return r;
+      const next = { ...r, last_result: result, last_promise_date: promise };
+      return kept ? { ...next, my_last_note: kept, my_last_note_at: r.last_contact_at ?? now.toISOString() } : next;
+   };
    return {
       ...board,
       overdue: board.overdue.map(touch),
@@ -666,6 +837,14 @@ const sampleRow = (r: Partial<FollowUpRow> & Pick<FollowUpRow, 'key' | 'first_na
    contacts: 0,
    tries: 0,
    contacted_today: false,
+   loans_repaid: 0,
+   loans_repaid_late: 0,
+   borrowed_date: '',
+   borrowed_amount: 0,
+   paid_so_far: 0,
+   extensions: 0,
+   my_last_note: null,
+   my_last_note_at: null,
    ...r
 });
 
@@ -693,7 +872,13 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          last_result: 'no_answer',
          last_contact_id: 9001,
          contacts: 4,
-         tries: 3
+         tries: 3,
+         loans_repaid: 3,
+         loans_repaid_late: 1,
+         borrowed_date: '2026-11-17',
+         borrowed_amount: 20,
+         my_last_note: 'Rang twice',
+         my_last_note_at: hoursAgo(24)
       }),
       sampleRow({
          key: 's-o2',
@@ -703,7 +888,9 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          facebook_name: 'Mocky Placeholder',
          owed: 16.5,
          due_date: '2026-12-19',
-         days_late: 1
+         days_late: 1,
+         borrowed_date: '2026-11-19',
+         borrowed_amount: 15
       }),
       sampleRow({
          key: 's-o3',
@@ -712,7 +899,12 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          username: 'nemo.nc',
          owed: 33,
          due_date: '2026-12-10',
-         days_late: 10
+         days_late: 10,
+         loans_repaid: 1,
+         borrowed_date: '2026-11-10',
+         borrowed_amount: 35,
+         paid_so_far: 5,
+         extensions: 1
       }),
       sampleRow({
          key: 's-o4',
@@ -730,7 +922,13 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          last_promise_date: addDays(sampleToday, -1),
          last_contact_id: 9002,
          contacts: 1,
-         tries: 1
+         tries: 1,
+         loans_repaid: 2,
+         borrowed_date: '2026-11-15',
+         borrowed_amount: 15,
+         extensions: 2,
+         my_last_note: 'Gets paid on the 15th and the 30th. Asked us to message, not call, during work hours.',
+         my_last_note_at: hoursAgo(72)
       }),
       sampleRow({
          key: 's-o5',
@@ -746,7 +944,10 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          last_result: 'wrong_number',
          last_contact_id: 9003,
          contacts: 1,
-         tries: 1
+         tries: 1,
+         loans_repaid: 1,
+         borrowed_date: '2026-11-16',
+         borrowed_amount: 20
       })
    ],
    due_soon: [
@@ -766,7 +967,10 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          last_contact_id: 9004,
          contacts: 1,
          tries: 1,
-         contacted_today: true
+         contacted_today: true,
+         loans_repaid: 5,
+         borrowed_date: '2026-11-22',
+         borrowed_amount: 15
       }),
       sampleRow({
          key: 's-s2',
@@ -784,7 +988,13 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          last_promise_date: addDays(sampleToday, 2),
          last_contact_id: 9005,
          contacts: 1,
-         tries: 1
+         tries: 1,
+         loans_repaid: 2,
+         loans_repaid_late: 2,
+         borrowed_date: '2026-11-21',
+         borrowed_amount: 15,
+         my_last_note: 'Pay day is Friday',
+         my_last_note_at: hoursAgo(26)
       }),
       sampleRow({
          key: 's-s3',
@@ -796,7 +1006,11 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          owed: 40,
          total_left: 84,
          due_date: '2026-12-26',
-         days_left: 6
+         days_left: 6,
+         loans_repaid: 4,
+         borrowed_date: '2026-11-26',
+         borrowed_amount: 80,
+         paid_so_far: 4
       })
    ],
    new_funded: [
@@ -811,7 +1025,9 @@ export const FOLLOW_UP_SAMPLE: FollowUpBoard = {
          owed: 22,
          funded_date: '2026-12-19',
          due_date: '2027-01-18',
-         days_left: 29
+         days_left: 29,
+         borrowed_date: '2026-12-19',
+         borrowed_amount: 20
       })
    ],
    done: {

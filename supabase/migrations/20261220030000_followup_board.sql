@@ -20,13 +20,15 @@
 --   Lent, not Paid, not refunded, not a test loan or test user, not Indonesia (loans.market / users.market),
 --   never the helper's own loans. Deadline = app_private.loan_past_due_at(l) (next unpaid part for two-part
 --   loans, else the end of the due day in the loan's zone).
--- Rows carry names, username, Facebook, WhatsApp / phone (digits only, with whatsapp_verified = they confirmed
+-- Each row also has a short summary: earlier loans fully repaid (and how many late), when the loan that sets
+-- the row was funded and for how much, what was paid so far, how often the due day was moved, and HER newest
+-- note about that person. Never income, job, papers, answers, team notes. Rows carry names, username, Facebook, WhatsApp / phone (digits only, with whatsapp_verified = they confirmed
 -- it), the payment due (owed), all that is left (total_left, more than owed only on a two-part loan), the
 -- dates, and HER OWN latest contact with that person (never another helper's). Never an email, wallet, user
 -- id, loan id, other phone numbers or ID papers. 'key' is an opaque md5 for the page's lists; the page sends it
 -- back to log a contact and the server finds the person again from the lists.
 --
--- Contacts (app_private.followup_contacts): she taps WhatsApp / Call / Facebook or "Log a call" on a card →
+-- Contacts (app_private.followup_contacts): she taps WhatsApp / Call / Facebook or "Log a contact" on a card →
 -- public.log_followup_contact(key, channel, list); then "what happened?" → public.save_followup_result.
 -- We cannot prove a call happened, so pay follows results:
 --   A repaid loan is hers ("credited") when she logged a contact with that borrower from the Overdue or Due
@@ -72,7 +74,7 @@
 --           drop function public.log_followup_contact(text, text, text); drop function public.my_followup_board();
 --           drop function app_private.followup_board_for(uuid); drop function app_private.followup_pay_month(uuid, timestamptz, timestamptz, integer);
 --           drop function app_private.followup_credited(uuid, uuid, timestamptz, timestamptz);
---           drop function app_private.followup_open_loans(uuid); drop function app_private.followup_next_payment(public.loans);
+--           drop function app_private.followup_open_loans(uuid); drop function app_private.followup_repaid_late(public.loans); drop function app_private.followup_next_payment(public.loans);
 --           drop table app_private.followup_contacts; drop table app_private.followup_helpers;
 
 create table if not exists app_private.followup_helpers (
@@ -113,7 +115,7 @@ create index if not exists followup_contacts_helper_borrower_idx
 revoke all on app_private.followup_contacts from public, anon, authenticated;
 
 comment on table app_private.followup_contacts is
-  'Contacts a follow-up helper logged from /follow-up (tap on WhatsApp / Call / Facebook or "Log a call") and what happened.';
+  'Contacts a follow-up helper logged from /follow-up (tap on WhatsApp / Call / Facebook or "Log a contact") and what happened.';
 
 -- What the next payment is. A two-part loan (loans.repayment_schedule): the unpaid rest of the first part
 -- that is not covered yet, so the amount matches the day loan_past_due_at gives. Otherwise: all that is left.
@@ -146,13 +148,35 @@ $$;
 
 revoke all on function app_private.followup_next_payment(public.loans) from public, anon, authenticated;
 
+-- Late for a fully repaid loan: paid at or after the deadline, or a part of a two-part loan was paid late, or
+-- the due day was moved (loan_extensions) after the old one had already passed. One place for the rule: the
+-- board's "done" numbers and the "repaid N loans before, M late" line both use it.
+create or replace function app_private.followup_repaid_late(p_loan public.loans)
+returns boolean
+language sql
+stable
+set search_path to 'public', 'pg_temp'
+as $$
+  select p_loan.repayment_schedule_late_at is not null
+      or p_loan.repaid_at >= app_private.loan_past_due_at(p_loan)
+      or exists (
+        select 1 from public.loan_extensions e
+        where e.loan_id = p_loan.id
+          and e.created_at >= app_private.loan_day_end((e.previous_due_date at time zone 'UTC')::date, p_loan.due_timezone)
+      );
+$$;
+
+revoke all on function app_private.followup_repaid_late(public.loans) from public, anon, authenticated;
+
 -- Every open loan that may show up for v_me, with the person's contacts and which lists it puts them on.
 -- One place for the list rules: the board and log_followup_contact both read it.
+-- Dropped first: its columns changed while this file was being written (create or replace cannot change them).
+drop function if exists app_private.followup_open_loans(uuid);
 create or replace function app_private.followup_open_loans(v_me uuid)
 returns table (
   user_id uuid, first_name text, full_name text, username text, facebook_name text, facebook_url text,
   whatsapp text, whatsapp_verified boolean, past_due_at timestamptz, tz text, repaid numeric,
-  funded_at timestamptz, amount numeric, owed numeric, total_left numeric,
+  funded_at timestamptz, amount numeric, owed numeric, total_left numeric, extensions integer,
   is_overdue boolean, is_soon boolean, is_new boolean
 )
 language sql
@@ -195,7 +219,9 @@ as $$
       coalesce(l.loan_amount, 0) as amount,
       -- owed = the payment due on that deadline (one part of a two-part loan); total_left = everything still owed.
       app_private.followup_next_payment(l) as owed,
-      greatest(coalesce(l.total_repayment_amount, 0) - coalesce(l.repaid_amount, 0), 0) as total_left
+      greatest(coalesce(l.total_repayment_amount, 0) - coalesce(l.repaid_amount, 0), 0) as total_left,
+      -- How many times the due day was moved (for the card's short summary).
+      (select count(*)::integer from public.loan_extensions e where e.loan_id = l.id) as extensions
     from public.loans l
     join public.users u on u.id = l.borrower_user_id
     where v_me is not null
@@ -391,7 +417,12 @@ as $$
     select user_id, min(first_name) as first_name, min(full_name) as full_name, min(username) as username,
            min(facebook_name) as facebook_name, min(facebook_url) as facebook_url, min(whatsapp) as whatsapp, bool_or(whatsapp_verified) as whatsapp_verified,
            min(past_due_at) as past_due_at, min(tz) as tz, round(sum(owed)::numeric, 2) as owed,
-           round(sum(total_left)::numeric, 2) as total_left, count(*) as loans
+           round(sum(total_left)::numeric, 2) as total_left, count(*) as loans,
+           -- The loan that sets the row (earliest deadline): when it was funded and how much; paid and moved on all.
+           (array_agg(funded_at order by past_due_at, funded_at))[1] as b_funded_at,
+           (array_agg(tz order by past_due_at, funded_at))[1] as b_tz,
+           (array_agg(amount order by past_due_at, funded_at))[1] as b_amount,
+           round(sum(repaid)::numeric, 2) as paid_so_far, sum(extensions)::integer as extensions
     from open_loans
     where is_overdue
     group by user_id
@@ -400,7 +431,12 @@ as $$
     select user_id, min(first_name) as first_name, min(full_name) as full_name, min(username) as username,
            min(facebook_name) as facebook_name, min(facebook_url) as facebook_url, min(whatsapp) as whatsapp, bool_or(whatsapp_verified) as whatsapp_verified,
            min(past_due_at) as past_due_at, min(tz) as tz, round(sum(owed)::numeric, 2) as owed,
-           round(sum(total_left)::numeric, 2) as total_left, count(*) as loans
+           round(sum(total_left)::numeric, 2) as total_left, count(*) as loans,
+           -- The loan that sets the row (earliest deadline): when it was funded and how much; paid and moved on all.
+           (array_agg(funded_at order by past_due_at, funded_at))[1] as b_funded_at,
+           (array_agg(tz order by past_due_at, funded_at))[1] as b_tz,
+           (array_agg(amount order by past_due_at, funded_at))[1] as b_amount,
+           round(sum(repaid)::numeric, 2) as paid_so_far, sum(extensions)::integer as extensions
     from open_loans
     where is_soon
     group by user_id
@@ -410,7 +446,12 @@ as $$
            min(facebook_name) as facebook_name, min(facebook_url) as facebook_url, min(whatsapp) as whatsapp, bool_or(whatsapp_verified) as whatsapp_verified,
            min(past_due_at) as past_due_at, min(tz) as tz, max(funded_at) as funded_at,
            round(sum(amount)::numeric, 2) as amount, round(sum(owed)::numeric, 2) as owed,
-           round(sum(total_left)::numeric, 2) as total_left, count(*) as loans
+           round(sum(total_left)::numeric, 2) as total_left, count(*) as loans,
+           -- The loan that sets the row (earliest deadline): when it was funded and how much; paid and moved on all.
+           (array_agg(funded_at order by past_due_at, funded_at))[1] as b_funded_at,
+           (array_agg(tz order by past_due_at, funded_at))[1] as b_tz,
+           (array_agg(amount order by past_due_at, funded_at))[1] as b_amount,
+           round(sum(repaid)::numeric, 2) as paid_so_far, sum(extensions)::integer as extensions
     from open_loans
     where is_new
     group by user_id
@@ -446,6 +487,41 @@ as $$
       order by x.borrower_user_id, x.created_at desc, x.id desc
     ) c
   ),
+  -- A short summary of each person on her lists: their earlier fully repaid loans (how many late, same rule as
+  -- "done"), and HER newest note about them (never another helper's).
+  history as (
+    select l.borrower_user_id as user_id, count(*)::integer as loans_repaid,
+           count(*) filter (where app_private.followup_repaid_late(l))::integer as loans_repaid_late
+    from public.loans l
+    join public.users u on u.id = l.borrower_user_id
+    where l.borrower_user_id in (select o.user_id from open_loans o)
+      and l.loan_status = 'Lent'
+      and l.repayment_status::text = 'Paid'
+      and l.refunded_at is null
+      and not coalesce(l.is_test, false)
+      and not coalesce(u.is_test, false)
+      and l.market is distinct from 'ID'
+      and u.market is distinct from 'ID'
+    group by l.borrower_user_id
+  ),
+  my_notes as (
+    select distinct on (c.borrower_user_id) c.borrower_user_id as user_id, c.note, c.created_at
+    from app_private.followup_contacts c
+    where v_me is not null and c.helper_user_id = v_me
+      and nullif(trim(coalesce(c.note, '')), '') is not null
+    order by c.borrower_user_id, c.created_at desc, c.id desc
+  ),
+  summary as (
+    select o.user_id, jsonb_build_object(
+      'loans_repaid', coalesce(h.loans_repaid, 0),
+      'loans_repaid_late', coalesce(h.loans_repaid_late, 0),
+      'my_last_note', n.note,
+      'my_last_note_at', n.created_at
+    ) as j
+    from (select distinct user_id from open_loans) o
+    left join history h on h.user_id = o.user_id
+    left join my_notes n on n.user_id = o.user_id
+  ),
   no_contact as (
     select jsonb_build_object(
       'last_contact_at', null, 'last_channel', null, 'last_result', null, 'last_promise_date', null,
@@ -460,13 +536,7 @@ as $$
   repaid as (
     select
       (l.repaid_at at time zone 'Asia/Manila') as repaid_local,
-      (l.repayment_schedule_late_at is not null
-       or l.repaid_at >= app_private.loan_past_due_at(l)
-       or exists (
-         select 1 from public.loan_extensions e
-         where e.loan_id = l.id
-           and e.created_at >= app_private.loan_day_end((e.previous_due_date at time zone 'UTC')::date, l.due_timezone)
-       )) as late,
+      app_private.followup_repaid_late(l) as late,
       app_private.followup_credited(v_me, l.borrower_user_id, l.repaid_at, coalesce(l.funded_at, l.created_at)) as contacted
     from public.loans l
     join public.users u on u.id = l.borrower_user_id
@@ -518,9 +588,13 @@ as $$
           'days_late', greatest(1, ((now() at time zone tz)::date - ((past_due_at - interval '1 second') at time zone tz)::date)),
           'owed', owed,
           'total_left', total_left,
-          'loans', loans
-        ) || coalesce(c.j, (select j from no_contact)) order by past_due_at asc, owed desc), '[]'::jsonb)
-      from overdue left join mine c using (user_id)
+          'loans', loans,
+          'borrowed_date', (b_funded_at at time zone b_tz)::date,
+          'borrowed_amount', round(b_amount::numeric, 2),
+          'paid_so_far', coalesce(paid_so_far, 0),
+          'extensions', coalesce(extensions, 0)
+        ) || coalesce(c.j, (select j from no_contact)) || coalesce(s.j, '{}'::jsonb) order by past_due_at asc, owed desc), '[]'::jsonb)
+      from overdue left join mine c using (user_id) left join summary s using (user_id)
     ),
     'due_soon', (
       select coalesce(jsonb_agg(jsonb_build_object(
@@ -538,9 +612,13 @@ as $$
           'days_left', greatest(0, ((past_due_at - interval '1 second') at time zone tz)::date - (now() at time zone tz)::date),
           'owed', owed,
           'total_left', total_left,
-          'loans', loans
-        ) || coalesce(c.j, (select j from no_contact)) order by past_due_at asc, owed desc), '[]'::jsonb)
-      from due_soon left join mine c using (user_id)
+          'loans', loans,
+          'borrowed_date', (b_funded_at at time zone b_tz)::date,
+          'borrowed_amount', round(b_amount::numeric, 2),
+          'paid_so_far', coalesce(paid_so_far, 0),
+          'extensions', coalesce(extensions, 0)
+        ) || coalesce(c.j, (select j from no_contact)) || coalesce(s.j, '{}'::jsonb) order by past_due_at asc, owed desc), '[]'::jsonb)
+      from due_soon left join mine c using (user_id) left join summary s using (user_id)
     ),
     'new_funded', (
       select coalesce(jsonb_agg(jsonb_build_object(
@@ -559,9 +637,13 @@ as $$
           'days_left', greatest(0, ((past_due_at - interval '1 second') at time zone tz)::date - (now() at time zone tz)::date),
           'owed', owed,
           'total_left', total_left,
-          'loans', loans
-        ) || coalesce(c.j, (select j from no_contact)) order by funded_at desc, amount desc), '[]'::jsonb)
-      from new_funded left join mine c using (user_id)
+          'loans', loans,
+          'borrowed_date', (b_funded_at at time zone b_tz)::date,
+          'borrowed_amount', round(b_amount::numeric, 2),
+          'paid_so_far', coalesce(paid_so_far, 0),
+          'extensions', coalesce(extensions, 0)
+        ) || coalesce(c.j, (select j from no_contact)) || coalesce(s.j, '{}'::jsonb) order by funded_at desc, amount desc), '[]'::jsonb)
+      from new_funded left join mine c using (user_id) left join summary s using (user_id)
     ),
     'done', (
       select jsonb_build_object(
@@ -682,7 +764,7 @@ $$;
 revoke all on function public.admin_followup_board(text) from public, anon;
 grant execute on function public.admin_followup_board(text) to authenticated;
 
--- She tapped WhatsApp / Call / Facebook (or "Log a call") on a card. p_key is the card's key; the person is
+-- She tapped WhatsApp / Call / Facebook (or "Log a contact") on a card. p_key is the card's key; the person is
 -- found again among the people on her lists right now. p_list is what her page showed and is only checked
 -- for shape: the list stored is the one the person is on now (overdue, else soon, else new), so a contact
 -- can never claim the Overdue / Due soon lists for someone who is only New.
