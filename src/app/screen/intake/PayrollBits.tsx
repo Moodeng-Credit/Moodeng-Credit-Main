@@ -13,7 +13,9 @@ import { famnameOk, type IntakeAnswers, type Lang, MAX_FILES, OPTIONS } from '@/
 import {
    accountName,
    daysWanted,
+   hasLinkText,
    isPayerName,
+   nameText,
    PAY_BANKS,
    PAY_MAX_PESOS,
    PAY_WHEN,
@@ -60,8 +62,10 @@ export function JobKindCard({
    const [tried, setTried] = useState(false);
    // The job asked once: kind and company already said (and nothing answered here yet) → "… at {company}. Right?".
    const [confirm, setConfirm] = useState(!value && Boolean(guess?.v && guess.company));
-   const name = company.trim().replace(/\s+/g, ' ');
-   const bad = !isPayerName(name) || name.length < 2 || name.length > 60;
+   const name = nameText(company);
+   // Review P9: a link is refused here as the server refuses it (one rule: hasLinkText), with its own line.
+   const link = hasLinkText(name);
+   const bad = link || !isPayerName(name) || name.length < 2 || name.length > 60;
    if (confirm && guess?.v && guess.company) {
       const label = OPTIONS.jobkind.find((o) => o.id === guess.v)?.label ?? { en: guess.v, fil: guess.v };
       const kindWords = guess.v === 'other' ? { en: 'A job', fil: 'Trabaho' } : label; // FIL: NEEDS A NATIVE SPEAKER CHECK
@@ -82,7 +86,7 @@ export function JobKindCard({
          <OptionList lang={lang} onPick={(id) => setKind(id as 'bpo' | 'va' | 'other')} options={OPTIONS.jobkind} value={kind} />
          {kind ? (
             <NameBox
-               bad={tried && bad ? PAYROLL.companyBad[lang] : null}
+               bad={tried && bad ? (link ? PAYROLL.companyLink : PAYROLL.companyBad)[lang] : null}
                hint={PAYROLL.companyHint[lang]}
                label={PAYROLL.company[lang]}
                maxLength={60}
@@ -130,6 +134,8 @@ export function PayRouteCard({
    const [tried, setTried] = useState(false);
    const [askMonth, setAskMonth] = useState(false);
    const [again, setAgain] = useState(false);
+   // Review P9: a bank typed as a link ("bit.ly/…") is refused here as the server refuses it, with its own line.
+   const [linkBad, setLinkBad] = useState(false);
    const want = daysWanted(when);
    const amount = amountText === '' ? 0 : Math.min(Number(amountText), PAY_MAX_PESOS);
    const route: Partial<PayRoute> = {
@@ -145,6 +151,7 @@ export function PayRouteCard({
    const save = () => {
       if (!ready) return;
       if (placeBad(place)) return setTried(true);
+      if (hasLinkText(route.account)) return setLinkBad(true);
       if (!validPayRoute(route)) return setTried(true);
       if ((when === 'twice' || when === 'weekly') && !askMonth) return setAskMonth(true);
       onCommit(route as PayRoute);
@@ -176,11 +183,17 @@ export function PayRouteCard({
             onChange={(next) => {
                setPlace(next);
                setTried(false);
+               setLinkBad(false);
             }}
             options={PAY_WHERE}
             tried={tried}
             value={place}
          />
+         {linkBad ? (
+            <span className="text-[13px] font-semibold text-[#c2410c]" data-testid="intake-pay-link" role="alert">
+               {PAYROLL.nameLink[lang]}
+            </span>
+         ) : null}
          {placeReady(place) ? (
             <ChoiceChips
                label={PAYROLL.when[lang]}
@@ -384,12 +397,12 @@ export function FamSendCard({
 export function FamNameCard({ value, lang, onCommit }: { value: string | undefined; lang: Lang; onCommit: (v: string) => void }) {
    const [name, setName] = useState(value ?? '');
    const [tried, setTried] = useState(false);
-   const clean = name.trim().replace(/\s+/g, ' ');
+   const clean = nameText(name);
    const bad = !famnameOk(clean);
    return (
       <div className="ph-no-capture contents" data-clarity-mask="true">
          <NameBox
-            bad={tried && bad ? PAYROLL.famnameBad[lang] : null}
+            bad={tried && bad ? (hasLinkText(clean) ? PAYROLL.nameLink : PAYROLL.famnameBad)[lang] : null}
             label={PAYROLL.famnameLabel[lang]}
             maxLength={40}
             onChange={(v) => {

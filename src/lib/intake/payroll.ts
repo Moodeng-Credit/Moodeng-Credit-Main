@@ -98,14 +98,23 @@ export const payRouteMonth = (r: Pick<PayRoute, 'when' | 'amount'>): number =>
    Math.round(r.when === 'twice' ? r.amount * 2 : r.when === 'weekly' ? (r.amount * 52) / 12 : r.amount);
 
 /**
- * Typed text that could become a link where the team reads it (Discord, Telegram render markdown): "://", "](",
- * "www." or a bare address ("t.me/xyz", "bit.ly/abc", "shop.ph": .com .net .org .io .ph .me .ly .co, then a slash, a
- * space or the end; "Northwind Contact Co." is a name).
- * The sign-up's names (the company, the pay card's sender, the family sender's first name, the bank) refuse it; the
- * database's twin is app_private.intake_no_link (20261220120000). Pure.
+ * Any space (tab, line break, no-break space, the thin, wide and zero-width ones) as one plain space, ends trimmed: how
+ * the sign-up's typed names are measured and compared on the phone AND in the database (its twin:
+ * app_private.intake_name_text, 20261220120000; review P9, one rule both sides). Pure.
  */
-export const hasLinkText = (text: string | null | undefined): boolean =>
-   /:\/\/|\]\(|www\.|\.(com|net|org|io|ph|me|ly|co)(\/|\s|$)/i.test(text ?? '');
+export const nameText = (text: string | null | undefined): string =>
+   (text ?? '').replace(/[\t\n\v\f\r \u00a0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+/g, ' ').replace(/^ | $/g, '');
+
+/**
+ * A typed name that is a real link (review P9): "://", a markdown link "](", "www.", a "/" right after a domain
+ * ("shop.ph/abc"), or a link shortener (t.me, bit.ly, wa.me, m.me, fb.me, tinyurl.com, goo.gl, cutt.ly). Company names
+ * with a dot are names: "OnlineJobs.ph", "Booking.com", "J.CO Donuts", "Support.com", "Amazon.com Services" (the team
+ * card prints them so Telegram does not turn them into links: intakePlacement.ts noAutoLink).
+ * The sign-up's names (the company, the pay card's sender, the family sender's first name, the bank) refuse it; the
+ * database's twin is app_private.intake_no_link (20261220120000), the same pattern after the same nameText. Pure.
+ */
+export const LINK_PATTERN = '(://|\\]\\(|www\\.|[a-z0-9-]\\.[a-z]{2,}/|(^|[^a-z0-9.-])(t\\.me|bit\\.ly|wa\\.me|m\\.me|fb\\.me|tinyurl\\.com|goo\\.gl|cutt\\.ly)($|[^a-z0-9-]))';
+export const hasLinkText = (text: string | null | undefined): boolean => new RegExp(LINK_PATTERN).test(nameText(text).toLowerCase());
 
 // Legal endings: never part of a company's name for comparing ("Inc.", "Corp", "Co.", "Ltd", "OPC").
 const LEGAL = new Set('inc incorporated corp corporation co company cos ltd limited llc llp opc plc pte pty gmbh sa'.split(' '));

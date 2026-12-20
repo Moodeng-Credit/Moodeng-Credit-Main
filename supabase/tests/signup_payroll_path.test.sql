@@ -95,11 +95,30 @@ select pg_temp.check('jobkind back to Northwind saves', pg_temp.save(306, 'jobki
 select pg_temp.check('R1: payroute from a friend while the company is Northwind is refused', pg_temp.save(306, 'payroute', pg_temp.route('{"from":"Maria Ramos"}')) = 'bad_value');
 select pg_temp.check('R1: case and spaces are not a difference', pg_temp.save(306, 'payroute', pg_temp.route('{"from":"  northwind  CONTACT co. "}')) = 'saved');
 select pg_temp.check('R1: no job card saved yet: refused', pg_temp.save(305, 'payroute', pg_temp.route()) = 'bad_value');
-select pg_temp.check('R6: bare links refused as names (t.me, bit.ly, www., .ph)',
+select pg_temp.check('R6: real links refused as names (t.me, bit.ly, www., a slash after a domain)',
   pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"t.me/xyz"}') = 'bad_value' and pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"bit.ly/abc"}') = 'bad_value'
-  and pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"www.x.com"}') = 'bad_value' and pg_temp.save(306, 'famname', '"shop.ph"') = 'bad_value');
-select pg_temp.check('R6: the twin of the phone check', app_private.intake_no_link('Northwind Contact Co.') and app_private.intake_no_link('J. Santos Trading Co. Inc.')
-  and not app_private.intake_no_link('Acme.com Inc') and not app_private.intake_no_link('pay.me') and not app_private.intake_no_link('BPI.co'));
+  and pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"www.x.com"}') = 'bad_value' and pg_temp.save(306, 'famname', '"shop.ph/abc"') = 'bad_value');
+-- Review P9: the phone's list, read from the same file (fixtures/name_link_cases.json).
+\set link_cases `cat fixtures/name_link_cases.json`
+select pg_temp.check('P9: every link on the shared list is refused',
+  (select bool_and(not app_private.intake_no_link(x)) from jsonb_array_elements_text((:'link_cases')::jsonb->'refuse') x),
+  (select string_agg(x, ' | ') from jsonb_array_elements_text((:'link_cases')::jsonb->'refuse') x where app_private.intake_no_link(x)));
+select pg_temp.check('P9: every company name with a dot on the shared list is a name ("OnlineJobs.ph", "Booking.com", "J.CO Donuts")',
+  (select bool_and(app_private.intake_no_link(x)) from jsonb_array_elements_text((:'link_cases')::jsonb->'accept') x),
+  (select string_agg(x, ' | ') from jsonb_array_elements_text((:'link_cases')::jsonb->'accept') x where not app_private.intake_no_link(x)));
+select pg_temp.check('P9: spaces as the phone counts them (tabs, no-break, thin, zero-width)',
+  (select bool_and(app_private.intake_name_text(x->>0) = x->>1) from jsonb_array_elements((:'link_cases')::jsonb->'spaces') x));
+select pg_temp.sw('signup_payroll_path', 'on');
+select pg_temp.start(320);
+select pg_temp.sw('signup_payroll_path', 'off');
+select pg_temp.check('P9: "OnlineJobs.ph" saves as the company; the pay card''s sender matches it across a no-break space and case',
+  pg_temp.save(320, 'jobkind', '{"v":"va","company":"OnlineJobs.ph"}') = 'saved'
+  and pg_temp.save(320, 'payroute', pg_temp.route('{"from":"\u00a0onlinejobs.PH\t"}')) = 'saved',
+  pg_temp.save(320, 'jobkind', '{"v":"va","company":"OnlineJobs.ph"}') || ' / ' || pg_temp.save(320, 'payroute', pg_temp.route('{"from":"\u00a0onlinejobs.PH\t"}')) || ' / ' || coalesce((pg_temp.row_of(320)).intake_reads::text, 'not stamped'));
+select pg_temp.check('P9: a name of one letter between no-break spaces is refused, as on the phone',
+  pg_temp.save(320, 'famname', '"\u00a0a\u00a0"') = 'bad_value' and pg_temp.save(320, 'jobkind', '{"v":"va","company":"\u00a0a\u00a0"}') = 'bad_value');
+select pg_temp.check('P9: the database''s pattern is the phone''s, character for character',
+  position('(://|\]\(|www\.|[a-z0-9-]\.[a-z]{2,}/|(^|[^a-z0-9.-])(t\.me|bit\.ly|wa\.me|m\.me|fb\.me|tinyurl\.com|goo\.gl|cutt\.ly)($|[^a-z0-9-]))' in pg_get_functiondef('app_private.intake_no_link(text)'::regprocedure)) > 0);
 select pg_temp.check('payroute saves', pg_temp.save(306, 'payroute', pg_temp.route()) = 'saved');
 select pg_temp.check('payroute: "was" is never taken from the phone', pg_temp.save(306, 'payroute', pg_temp.route('{"was":"GCash"}')) = 'bad_value');
 select pg_temp.check('payroute: "was" null saves', pg_temp.save(306, 'payroute', pg_temp.route('{"was":null}')) = 'saved');

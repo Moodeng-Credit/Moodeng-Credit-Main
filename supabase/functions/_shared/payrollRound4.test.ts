@@ -5,7 +5,8 @@ import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.t
 import { payCheckState, payMatchView } from './intakeCards.ts';
 import { coveredPaydays, historySpan, intakePayrollCheck } from './intakePayrollCheck.ts';
 import type { PayRoute } from './intakePayroll.ts';
-import { payrollCardFacts } from './intakePlacement.ts';
+import { noAutoLink, payrollCardFacts } from './intakePlacement.ts';
+import { toTelegram } from './teamCard.ts';
 import { evaluateIntake } from './intakeEvaluate.ts';
 import { maskName, senderKind, senderToken, typeWords } from './payLines.ts';
 import { payRouteCheck } from './payRoute.ts';
@@ -153,4 +154,19 @@ Deno.test('P3: a friend\'s transfer on the payday (masked name + phone) → matc
    // A loan payout on the older payday is not pay: that day is missed.
    const d3 = hist('2026-11-13', '2026-12-21', [tx('2026-11-30', 9000, 'Loan proceeds disbursement'), tx('2026-12-15', 9000, 'PAYROLL NORTHWIND CONTACT')]);
    assertEquals(intakePayrollCheck(twice, d3, { today: '2026-12-21', sentAt: '2026-12-21T03:00:00Z' }).missed, ['2026-11-30']);
+});
+
+Deno.test('P9: a company name with a dot ("OnlineJobs.ph") is printed so Telegram does not link it; names without one unchanged', () => {
+   assertEquals(noAutoLink('OnlineJobs.ph'), 'OnlineJobs.\u200bph');
+   assertEquals(noAutoLink('J.CO Donuts'), 'J.\u200bCO Donuts');
+   assertEquals(noAutoLink('Northwind Contact Co.'), 'Northwind Contact Co.');
+   assertEquals(noAutoLink('J. Santos Trading Co. Inc.'), 'J. Santos Trading Co. Inc.');
+   const route: PayRoute = { ...twice, from: 'OnlineJobs.ph' };
+   const doc = hist('2026-11-13', '2026-12-19', [tx('2026-11-30', 9000, 'PAYROLL ONLINEJOBS.PH'), tx('2026-12-15', 9000, 'PAYROLL ONLINEJOBS.PH')]);
+   const c = intakePayrollCheck(route, doc, { today: '2026-12-20', sentAt: '2026-12-20T03:00:00Z' });
+   const answers: Any = { work: 'job', jobkind: { v: 'va', company: 'OnlineJobs.ph' }, jobstart: 'gt12', payroute: route, gcash: { files: [{ path: 't/h.jpg', name: 'h.jpg', mime: 'image/jpeg', size: 1 }] } };
+   const reads: Any = { rules: { payroll: true }, gcash: { path: 't/h.jpg', status: 'read', readable: true, doc_type: 'bank_statement', monthly_php: 18000, period_days: 36, currency: 'PHP', warnings: [], payroll_check: c } };
+   const card = toTelegram({ title: 'Sign-up', tone: 'check', facts: payrollCardFacts(evaluateIntake(answers, reads)), checks: [] } as Any);
+   assert(card.includes('OnlineJobs.\u200bph'), card);
+   assert(!card.includes('OnlineJobs.ph'), card);
 });

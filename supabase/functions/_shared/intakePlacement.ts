@@ -312,6 +312,13 @@ const leftOverLine = (r: IntakeResult): string => {
 };
 const WHEN_SAID: Record<string, string> = { once: 'once a month', twice: 'twice a month', weekly: 'every week', changes: 'on days that change' };
 /**
+ * A name they typed, printed so the team's Telegram post does not turn it into a link (review P9): Telegram links a
+ * bare "OnlineJobs.ph" or "Booking.com" in plain text; a zero-width space after each dot that a letter follows keeps
+ * the name as it reads and breaks the link ("J.CO" too). Real links never get this far (hasLinkText refuses them). Pure.
+ */
+export const noAutoLink = (name: string): string => name.replace(/\.(?=\p{L})/gu, '.\u200b');
+
+/**
  * PAYROLL PATH: the job and the pay check for the team, facts only: "👔 Call center / BPO at Northwind Contact Co. ·
  * said ₱9,000 twice a month (15, 31) into BPI · payslip net ₱18,000 a month · history: ₱9,000 on 2026-12-15 from
  * NORTHWIND ✅". Null off the path. Pure.
@@ -319,10 +326,10 @@ const WHEN_SAID: Record<string, string> = { once: 'once a month', twice: 'twice 
 export const payrollLine = (r: IntakeResult | null): string | null => {
    const p = r?.payroll;
    if (!p) return null;
-   const job = `👔 ${JOB_KIND[p.kind ?? 'other']}${p.company ? ` at ${p.company}` : ''}`;
+   const job = `👔 ${JOB_KIND[p.kind ?? 'other']}${p.company ? ` at ${noAutoLink(p.company)}` : ''}`;
    const route = p.route;
    const said = route
-      ? ` · said ${peso(route.amount)} ${WHEN_SAID[route.when] ?? route.when}${route.days.length ? ` (${route.days.map((d) => (d === 31 ? 'last day' : String(d))).join(', ')})` : ''} into ${route.where === 'bank' ? (route.account ?? 'a bank') : route.where === 'gcash' ? 'GCash' : route.where === 'maya' ? 'Maya' : 'cash'}`
+      ? ` · said ${peso(route.amount)} ${WHEN_SAID[route.when] ?? route.when}${route.days.length ? ` (${route.days.map((d) => (d === 31 ? 'last day' : String(d))).join(', ')})` : ''} into ${route.where === 'bank' ? (route.account ? noAutoLink(route.account) : 'a bank') : route.where === 'gcash' ? 'GCash' : route.where === 'maya' ? 'Maya' : 'cash'}`
       : '';
    const net = p.netPhp != null ? ` · payslip net ${peso(p.netPhp)} a month` : '';
    const c = p.check;
@@ -367,7 +374,7 @@ export const unnamedPayLine = (c: PayrollCheck, why: string | null, employer: st
    if (why === 'no_sender') return `${line}: waits for a person (AI check off) ❌`;
    const off: Record<string, string> = {
       no_payslip: 'no payslip with a take-home pay and a period read',
-      company_off: `the payslip's employer is ${employer ?? 'another company'}, not the company they typed`,
+      company_off: `the payslip's employer is ${employer ? noAutoLink(employer) : 'another company'}, not the company they typed`,
       amount_off: `payslip net is ${net}`,
       day_off: `the payslip's pay${u.pay_date ? ` date is ${shortDay(u.pay_date)}` : ` period ends ${shortDay(u.period?.end)}`}`,
       other_period: `the payslip is for ${periodText(u.period)}, which the history does not show`
@@ -384,8 +391,8 @@ export const payrollCardFacts = (r: IntakeResult | null): Array<{ label: string;
    const p = r?.payroll;
    if (p) {
       const route = p.route;
-      const job = `${JOB_KIND[p.kind ?? 'other']}${p.company ? ` at ${p.company}` : ''}`;
-      const pay = route ? ` · ${payPhrase(route)} into ${accountName(route) ?? 'cash'}` : '';
+      const job = `${JOB_KIND[p.kind ?? 'other']}${p.company ? ` at ${noAutoLink(p.company)}` : ''}`;
+      const pay = route ? ` · ${payPhrase(route)} into ${noAutoLink(accountName(route) ?? 'cash')}` : '';
       const rows = p.check && (p.why === 'matched' || p.why === 'no_sender' || p.why === 'missed' || p.why === 'from_person' || p.why === 'ends_early') ? p.check.rows.slice(0, 2) : [];
       const seen = rows.map((x) => `${peso(x.amount)} on ${shortDay(x.date)}${x.sender ? ` from ${x.sender}` : ''}`).join('; ');
       const unnamed = p.check ? unnamedPayLine(p.check, p.why, p.employer) : null;
@@ -430,7 +437,7 @@ const LANDS_NAME: Record<string, string> = { gcash: 'GCash', maya: 'Maya', bank:
 export const moneyInLine = (r: IntakeResult | null): string | null => {
    const m = r?.moneyIn;
    if (!m) return null;
-   const who = m.group === 'sell' ? '🛒 Sells' : `👪 Family money${m.name ? ` from ${m.name}` : ''}`;
+   const who = m.group === 'sell' ? '🛒 Sells' : `👪 Family money${m.name ? ` from ${noAutoLink(m.name)}` : ''}`;
    const into = ` · money in: ${m.lands ? LANDS_NAME[m.lands] : 'not said'}`;
    if (m.group === 'sell' || m.lands === 'cash') return `${who}${into}${m.lands === 'cash' ? ' (a person checks)' : ''}`;
    const c = m.check;
@@ -440,7 +447,7 @@ export const moneyInLine = (r: IntakeResult | null): string | null => {
       : c.status === 'matched' && seen
         ? ` · history: ${peso(seen.amount)} on ${shortDay(seen.date)}${seen.sender ? ` from ${seen.sender}` : ''} ✅`
         : c.status === 'not_found'
-          ? ` · history: no money from ${m.name ?? 'them'} seen ❌`
+          ? ` · history: no money from ${m.name ? noAutoLink(m.name) : 'them'} seen ❌`
           : ' · history: no money in to check';
    return `${who}${into}${check}`.slice(0, 500);
 };

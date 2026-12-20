@@ -38,7 +38,8 @@ import {
    payAiKey
 } from '@/lib/intake/cards';
 import { evaluateIntake, G1_MONTH_PHP, HOLD_LABEL, onlyProofHolds, payrollBetPhp, sameCompany } from '@/lib/intake/evaluate';
-import { PAY_MAX_PESOS, payDaysText, payPhrase, type PayRoute } from '@/lib/intake/payroll';
+import { hasLinkText, LINK_PATTERN, nameText, PAY_MAX_PESOS, payDaysText, payPhrase, type PayRoute } from '@/lib/intake/payroll';
+import * as srvPayroll from '../../supabase/functions/_shared/intakePayroll';
 import { NO_EVIDENCE, seedState } from '@/lib/intake/interview';
 import { decide } from '@/lib/intake/interviewDecide';
 import { answerLines } from '@/app/admin/incomeCheck/incomeCheckModel';
@@ -816,13 +817,35 @@ describe('payroll path review 2: the holes the second review found', () => {
       }
    });
 
-   it('R6: names refuse bare links, phone and server copies; "Northwind Contact Co." is still a name', () => {
-      for (const bad of ['t.me/xyz', 'bit.ly/abc', 'www.x.com', 'shop.ph', 'Acme.com Inc', 'pay.me']) {
+   it('R6: names refuse real links, phone and server copies; "Northwind Contact Co." is still a name', () => {
+      for (const bad of ['t.me/xyz', 'bit.ly/abc', 'www.x.com', 'shop.ph/abc', 'https://acme.com']) {
          expect(valid('jobkind', { v: 'bpo', company: bad })).toBe(false);
          expect(valid('payroute', { ...ROUTE, from: bad })).toBe(false);
          expect(srvCards.cardById('jobkind')!.valid({ v: 'bpo', company: bad }, {}, ON)).toBe(false);
       }
       for (const ok of ['Northwind Contact Co.', 'Northwind Co', 'J. Santos Trading Co. Inc.']) expect(valid('jobkind', { v: 'bpo', company: ok })).toBe(true);
+   });
+
+   it('review P9: ONE rule with the database: the shared list (OnlineJobs.ph, Booking.com, J.CO Donuts are names), the same spaces, the same pattern', () => {
+      const cases = JSON.parse(readFileSync('supabase/tests/fixtures/name_link_cases.json', 'utf8')) as { refuse: string[]; accept: string[]; spaces: Array<[string, string]> };
+      for (const t of cases.refuse) {
+         expect(hasLinkText(t), t).toBe(true);
+         expect(srvPayroll.hasLinkText(t), t).toBe(true);
+      }
+      for (const t of cases.accept) {
+         expect(hasLinkText(t), t).toBe(false);
+         expect(valid('jobkind', { v: 'va', company: t }), t).toBe(true);
+         expect(srvCards.cardById('jobkind')!.valid({ v: 'va', company: t }, {}, ON), t).toBe(true);
+      }
+      for (const [t, want] of cases.spaces) expect(nameText(t)).toBe(want);
+      // One letter between no-break spaces: refused on both sides (the database counts the same way).
+      expect(valid('jobkind', { v: 'va', company: '\u00a0a\u00a0' })).toBe(false);
+      expect(valid('famname', '\u00a0a\u00a0')).toBe(false);
+      // The pay card's sender equals the company across a no-break space, a tab and case.
+      expect(payCheckState({ ...POOL, jobkind: { v: 'va', company: 'OnlineJobs.ph' }, payroute: { ...ROUTE, from: '\u00a0onlinejobs.PH\t' } }, reads())?.why).not.toBe('from_other');
+      // The database's function carries the phone's pattern character for character.
+      const sql = readFileSync('supabase/migrations/20261220120000_signup_payroll_path.sql', 'utf8');
+      expect(sql).toContain(`!~ '${LINK_PATTERN}'`);
    });
 
    it('R9: the band the phone saves is the band the end uses (scaled by the payslip)', () => {

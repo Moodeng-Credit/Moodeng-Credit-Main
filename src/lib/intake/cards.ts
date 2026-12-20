@@ -6,7 +6,7 @@
 // The server keeps a copy (supabase/functions/_shared/intakeCards.ts) that must stay identical apart from
 // the import lines; src/test/intakeSync.test.ts checks both the text and the results.
 import { BIZ_PHOTO_CARDS, BIZ_TYPE_IDS, BIZ_TYPES, bizAnswerOk, bizAskFor, bizPhotoFor, type BizSlotCard, type BizType, PERMIT_OPTIONS } from '@/lib/intake/business';
-import { companyReadable, hasLinkText, isPayerName, type PayRoute, payRouteMonth, sameCompany, validPayRoute } from '@/lib/intake/payroll';
+import { companyReadable, hasLinkText, isPayerName, nameText, type PayRoute, payRouteMonth, sameCompany, validPayRoute } from '@/lib/intake/payroll';
 
 export type BandId = 'u10' | 'b10' | 'b14' | 'b20' | 'b25';
 export type WorkId = 'job' | 'sell' | 'family' | 'student' | 'none';
@@ -793,7 +793,7 @@ export const onMoneyIn = (a: IntakeAnswers, reads: IntakeReads | null | undefine
 /** A job, selling or family money on a stamped pre-screening: the path's shared parts (bill, left over, team lines). */
 export const onMoneyPath = (a: IntakeAnswers, reads: IntakeReads | null | undefined) => onPayroll(a, reads) || onMoneyIn(a, reads);
 /** FAMILY MONEY: the name they typed, 2–40 characters and a real name (the pay card's check: not "mama", "family", "ok"). */
-export const famnameOk = (v: unknown): v is string => typeof v === 'string' && v.trim().length >= 2 && v.length <= 40 && isPayerName(v) && !hasLinkText(v);
+export const famnameOk = (v: unknown): v is string => typeof v === 'string' && nameText(v).length >= 2 && v.length <= 40 && isPayerName(v) && !hasLinkText(v);
 /** FAMILY MONEY: which answer a history was checked against (another name or account makes it stale). Pure. */
 export const familyRouteKey = (name: string, lands: string | null | undefined) => `fam:${name.trim().toLowerCase().replace(/\s+/g, ' ')}:${lands ?? ''}`;
 /** FAMILY MONEY: the check of their history for money from the name they typed, when it is of the answers now. Pure. */
@@ -909,7 +909,8 @@ export type PayCheckWhy =
    | 'slip_flagged';
 /** A company name as the pay card and the job card both hold it: case, spaces at the ends and in between left out. */
 const sameText = (x: string | null | undefined, y: string | null | undefined) => {
-   const norm = (t: string | null | undefined) => (t ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+   // The database's twin compares lower(app_private.intake_name_text(...)) (review P9: one rule).
+   const norm = (t: string | null | undefined) => nameText(t).toLowerCase();
    return norm(x) !== '' && norm(x) === norm(y);
 };
 export const payCheckState = (a: IntakeAnswers, reads: IntakeReads): { hold: 'paymatch' | 'paycheck' | null; why: PayCheckWhy } | null => {
@@ -1564,7 +1565,7 @@ const ALL_CARDS_FULL: readonly CardDef[] = (() => {
 })();
 // ── PAYROLL PATH cards (switch signup_payroll_path; rules.payroll) ───────────────────────────────────────────────
 /** A company's name: 2–60 characters and a real name (the pay card's isPayerName: not "ok", "company", "n/a"). */
-const companyOk = (v: unknown) => typeof v === 'string' && v.trim().length >= 2 && v.length <= 60 && isPayerName(v) && !hasLinkText(v);
+const companyOk = (v: unknown) => typeof v === 'string' && nameText(v).length >= 2 && v.length <= 60 && isPayerName(v) && !hasLinkText(v);
 /**
  * PAYROLL PATH, the job asked once: what they typed at "What is your job?" before the cards (the job question's text,
  * the category our reader gave it, and their answers to its follow-ups), read for the job card. Their own words only.

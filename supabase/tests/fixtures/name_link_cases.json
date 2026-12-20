@@ -1,0 +1,41 @@
+{
+   "_note": "Review P9: one rule for typed names on the phone (src/lib/intake/payroll.ts nameText, hasLinkText) and in the database (app_private.intake_name_text, intake_no_link). Both test files read this list. Made-up names.",
+   "refuse": [
+      "https://northwind.ph",
+      "t.me/xyz",
+      "bit.ly/abc",
+      "www.x.com",
+      "WWW.NORTHWIND.PH",
+      "shop.ph/abc",
+      "wa.me/639170000000",
+      "m.me/northwind",
+      "fb.me/abc",
+      "tinyurl.com/abc",
+      "goo.gl/abc",
+      "cutt.ly/x",
+      "t.me",
+      "Join t.me now",
+      "[Northwind](x)",
+      "bit.ly\u00a0abc",
+      "t.me\t/x"
+   ],
+   "accept": [
+      "OnlineJobs.ph",
+      "Booking.com",
+      "J.CO Donuts",
+      "Support.com",
+      "Amazon.com Services",
+      "Northwind Contact Co.",
+      "J. Santos Trading Co. Inc.",
+      "Acme.com Inc",
+      "shop.ph",
+      "BPI.co",
+      "A/B Trading",
+      "Northwind Co./Ltd"
+   ],
+   "spaces": [
+      ["\u00a0Northwind\tContact\u2009Co.\u200b", "Northwind Contact Co."],
+      ["\u00a0a\u00a0", "a"],
+      ["  Rosa \n Magbanua\u3000", "Rosa Magbanua"]
+   ]
+}
