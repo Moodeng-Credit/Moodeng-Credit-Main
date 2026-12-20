@@ -144,6 +144,15 @@ describe('the team Reach block', () => {
          tone: 'good'
       });
    });
+   it('M1 only a new number (card never answered): the Phone line is that number, not the sign-in phone; card still "Not asked yet"', () => {
+      const v = reachTeamView(
+         { ...base, sign_in_phone: true, reach: { phone: '+639170000098', phone_verified: false, phone_taken: false, network: null } },
+         NOW
+      );
+      expect(v.checks).toBeNull();
+      expect(v.deal).toBe('Not asked yet');
+      expect(v.lines).toContainEqual({ label: 'Phone', text: 'typed only · call only, we can’t text reminders', tone: 'warn' });
+   });
    it('Messenger: can send within 24 h of their last message, not after; words always with the colour', () => {
       const fresh = reachTeamView({ ...base, messenger_last_seen: new Date(NOW - 3 * H).toISOString() }, NOW).lines[0];
       expect(fresh).toEqual({ label: 'Messenger', text: 'last wrote today · can send', tone: 'good' });

@@ -252,10 +252,22 @@ select pg_temp.check('M1 phone-only: the mark ended; the number to call is the n
 select pg_temp.check('M1 phone-only: her sign-in phone is unchanged, and the card is still hers to answer',
   (select phone = '639170000018' from auth.users where id = pg_temp.u(18))
   and (select reach_at is null from public.users where id = pg_temp.u(18)) and public.reach_state()->>'show' = 'true');
+-- the new number is marked wrong too: she can give a third one (number only again, still no line invented)
+select pg_temp.as_user(7);
+insert into public.call_outcomes (loan_id, user_id, called_by, outcome, phone)
+values (pg_temp.l(53), pg_temp.u(18), pg_temp.u(7), 'wrong_number', '+639170000098');
+select pg_temp.as_user(18);
+select pg_temp.check('M1 phone-only, second number marked wrong too: marked, both numbers refused', public.reach_state() @> '{"number_wrong": true}'::jsonb
+  and public.reach_state()->'wrong_phones' @> '["+639170000018", "+639170000098"]'::jsonb, public.reach_state()::text);
+select public.save_reach('{"number_only": true, "phone": "+639170000097", "phone_verified": false, "phone_taken": false, "network": null}'::jsonb) as r \gset
+select pg_temp.check('M1 phone-only: a third number saves (no 22023), still number only', :'r'::boolean
+  and (select reach = '{"phone": "+639170000097", "phone_verified": false, "phone_taken": false, "network": null}'::jsonb and reach_at is null
+         from public.users where id = pg_temp.u(18)) and public.reach_state()->>'number_wrong' = 'false',
+  (select reach::text from public.users where id = pg_temp.u(18)));
 select pg_temp.check('M1 phone-only: the whole card later can''t put the marked number back (her sign-in phone)', pg_temp.raises(
   'select public.save_reach(''{"prefer": "call", "awake": "night", "phone": "+639170000018", "phone_verified": true}''::jsonb)', '22023')
-  and (select reach->>'phone' = '+639170000098' from public.users where id = pg_temp.u(18)));
-select public.save_reach('{"prefer": "call", "awake": "night", "phone": "+639170000098", "phone_verified": false, "phone_taken": false, "network": null}'::jsonb) as r \gset
+  and (select reach->>'phone' = '+639170000097' from public.users where id = pg_temp.u(18)));
+select public.save_reach('{"prefer": "call", "awake": "night", "phone": "+639170000097", "phone_verified": false, "phone_taken": false, "network": null}'::jsonb) as r \gset
 select pg_temp.check('M1 phone-only: the whole card with the new number saves; the card is done', :'r'::boolean
   and public.reach_state()->>'show' = 'false' and public.reach_state()->>'number_wrong' = 'false');
 select pg_temp.as_user(4);
