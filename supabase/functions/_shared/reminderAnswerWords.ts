@@ -85,6 +85,12 @@ export const chatReply = (answer: ReminderAnswer, dueOn: string | null, lateDays
    return `Thanks. See you on the ${ordinalDay(day)}.`;
 };
 
+/**
+ * "I need more days" when the loan can be moved by the borrower (switch move_due_date, answer_reminder_from_chat's
+ * can_move): one line and the link. The date is never moved from the chat.
+ */
+export const MOVE_IN_APP_REPLY = 'Pick your new date here: moodeng.app/repay';
+
 /** From 17:00 their local time, a night-shift person's due / overdue notice may go out. */
 export const NIGHT_SHIFT_FROM_HOUR = 17;
 

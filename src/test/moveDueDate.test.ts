@@ -1,0 +1,258 @@
+// "Move my due date" (switch move_due_date): the card's states and the rules it reads. Off or not offered = the card
+// exactly as before. Only that a move happened reaches analytics. Made-up loan and numbers only.
+import { act, createElement } from 'react';
+
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import CantPayCard from '@/components/reminderAnswers/CantPayCard';
+
+import type * as ReminderAnswersModule from '@/lib/reminderAnswers';
+import {
+   ANSWER_COPY,
+   ANSWERS_OFF,
+   answerStateFrom,
+   cantPayPreviewFrom,
+   moveDayLabel,
+   moveDays,
+   type MoveResult,
+   movesFrom,
+   moveUsd,
+   PREVIEW_MOVE,
+   type ReminderAnswerState
+} from '@/lib/reminderAnswers';
+
+const fake = vi.hoisted(() => ({
+   state: { on: true, phone: '+639170000000', open: [] } as ReminderAnswerState,
+   after: null as ReminderAnswerState | null,
+   result: { status: 'moved' } as MoveResult,
+   moves: [] as unknown[][],
+   asked: 0,
+   tracked: [] as Array<[string, Record<string, unknown>]>
+}));
+vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ rpc: () => Promise.resolve({ data: null, error: null }) }) }));
+vi.mock('posthog-js', () => ({ default: { capture: (e: string, p: Record<string, unknown>) => fake.tracked.push([e, p]) } }));
+vi.mock('@/i18n', async (orig) => ({ ...(await orig<object>()), useLocalization: () => ({ locale: 'en' }) }));
+vi.mock('@/i18n/LocalizationProvider', async (orig) => ({ ...(await orig<object>()), useLocalization: () => ({ locale: 'en' }) }));
+vi.mock('@/lib/reminderAnswers', async (real) => ({
+   ...(await real<typeof ReminderAnswersModule>()),
+   loadReminderAnswerState: () => {
+      fake.asked += 1;
+      return Promise.resolve(fake.asked > 1 && fake.after ? fake.after : fake.state);
+   },
+   moveDueDate: (...args: unknown[]) => {
+      fake.moves.push(args);
+      return Promise.resolve(fake.result);
+   }
+}));
+
+const OFFER = { due_on: '2026-12-22', from: '2026-12-23', to: '2026-12-29', left: 2, owed: 60, payday: '2026-12-26' };
+
+describe('rules', () => {
+   it('reads the offered moves defensively', () => {
+      const s = answerStateFrom({
+         on: true,
+         phone: null,
+         open: [],
+         moves: {
+            a: OFFER,
+            b: { ...OFFER, left: 0 },
+            c: { ...OFFER, from: 'junk' },
+            d: { ...OFFER, payday: '2027-02-01' },
+            e: { ...OFFER, from: '2026-12-30' },
+            f: 'junk'
+         }
+      });
+      expect(Object.keys(s.moves ?? {})).toEqual(['a', 'd']);
+      expect(s.moves?.a).toEqual({ dueOn: '2026-12-22', from: '2026-12-23', to: '2026-12-29', left: 2, owed: 60, payday: '2026-12-26' });
+      // A payday outside the days they can pick is not marked
+      expect(s.moves?.d.payday).toBe(null);
+      expect(movesFrom(null)).toBeUndefined();
+   });
+   it('switch off: the server sends no moves, and the state has none', () => {
+      expect(answerStateFrom({ on: true, phone: null, open: [] })).not.toHaveProperty('moves');
+      expect(ANSWERS_OFF).not.toHaveProperty('moves');
+   });
+   it('days, labels, amounts', () => {
+      expect(moveDays({ from: '2026-12-29', to: '2027-01-02' })).toEqual([
+         '2026-12-29',
+         '2026-12-30',
+         '2026-12-31',
+         '2027-01-01',
+         '2027-01-02'
+      ]);
+      expect(moveDays(PREVIEW_MOVE)).toHaveLength(7);
+      expect(moveDayLabel('2026-12-26', 'en')).toBe('Sat 26 Dec');
+      expect(moveDayLabel('2026-12-26', 'en', 'weekday')).toBe('Sat');
+      expect(moveDayLabel('2026-12-26', 'en', 'day')).toBe('26');
+      expect(moveUsd(60)).toBe('$60');
+      expect(moveUsd(60.5)).toBe('$60.50');
+   });
+   it('preview: move and moved sheets on a made-up loan; plain card has no move', () => {
+      expect(cantPayPreviewFrom('?cantpay=card', 'l').state.moves).toBeUndefined();
+      expect(cantPayPreviewFrom('?cantpay=card&move=1', 'l').state.moves?.l).toEqual(PREVIEW_MOVE);
+      expect(cantPayPreviewFrom('?cantpay=move', 'l').sheet).toBe('move');
+      expect(cantPayPreviewFrom('?cantpay=moved', 'l').moved).toEqual({ status: 'moved', dueOn: '2026-12-26', movesLeft: 1, owed: 121 });
+      expect(cantPayPreviewFrom('?cantpay=moved&left=0', 'l').moved?.movesLeft).toBe(0);
+   });
+   it('words: English and Filipino; never limits, rewards or tiers', () => {
+      for (const c of Object.values(ANSWER_COPY)) {
+         const words = [
+            c.moveMine,
+            c.whenPay,
+            c.payday,
+            c.moveTo('x'),
+            c.moved,
+            c.payBy('$1'),
+            c.movesLeft(1),
+            c.movesLeft(2),
+            c.ok,
+            c.moveRefused
+         ].join(' ');
+         expect(words.toLowerCase()).not.toMatch(/limit|tier|reward|spin|streak|extension|on time/);
+         expect(c.moveMine.length).toBeLessThanOrEqual(30);
+      }
+      expect(ANSWER_COPY.en.movesLeft(1)).toBe('You can move it 1 more time.');
+      expect(ANSWER_COPY.en.movesLeft(2)).toBe('You can move it 2 more times.');
+   });
+});
+
+let box: HTMLDivElement;
+let root: Root;
+let movedCalls = 0;
+const render = async (daysToDue = 1) => {
+   box = document.body.appendChild(document.createElement('div'));
+   root = createRoot(box);
+   await act(async () => root.render(createElement(CantPayCard, { loanId: 'loan-1', daysToDue, onMoved: () => (movedCalls += 1) })));
+};
+const q = (testId: string) => document.querySelector(`[data-testid="${testId}"]`);
+const click = async (el: Element | null | undefined) => {
+   expect(el).toBeTruthy();
+   await act(async () => (el as HTMLElement).click());
+};
+const byText = (text: string) => [...document.querySelectorAll('button')].find((b) => b.textContent === text);
+const links = () => [...(q('cant-pay-card')?.querySelectorAll('button') ?? [])].map((b) => b.textContent);
+const withMove = (left = 2): ReminderAnswerState => ({
+   on: true,
+   phone: '+639170000000',
+   open: [],
+   moves: { 'loan-1': { ...PREVIEW_MOVE, left } }
+});
+
+describe('the card', () => {
+   beforeEach(() => {
+      fake.state = withMove();
+      fake.after = null;
+      fake.result = { status: 'moved', dueOn: '2026-12-26', movesLeft: 1, owed: 60 };
+      fake.moves = [];
+      fake.asked = 0;
+      fake.tracked = [];
+      movedCalls = 0;
+   });
+   afterEach(() => {
+      act(() => root.unmount());
+      box.remove();
+   });
+
+   it('not offered (switch off, late, two payments, used up): exactly as before', async () => {
+      fake.state = { on: true, phone: '+639170000000', open: [] };
+      await render();
+      expect(links()).toEqual(['I need more days', 'Call me']);
+      expect(q('cant-pay-move')).toBe(null);
+   });
+   it('switch reminder_answers off: nothing', async () => {
+      fake.state = ANSWERS_OFF;
+      await render();
+      expect(q('cant-pay-card')).toBe(null);
+   });
+   it('offered: "Move my due date" first, "Call me" second', async () => {
+      await render();
+      expect(links()).toEqual(['Move my due date', 'Call me']);
+   });
+   it('offered for another loan only: this card is as before', async () => {
+      fake.state = { ...withMove(), moves: { 'loan-2': PREVIEW_MOVE } };
+      await render();
+      expect(links()).toEqual(['I need more days', 'Call me']);
+   });
+   it('the sheet: 7 days, payday marked and picked, why, "Move to Sat 26 Dec"', async () => {
+      await render();
+      await click(q('cant-pay-move'));
+      expect(q('cant-pay-move')?.textContent).toBe('Move my due date');
+      const days = [...(q('move-days')?.querySelectorAll('[role="radio"]') ?? [])];
+      expect(days).toHaveLength(7);
+      expect(q('move-day-2026-12-26')?.getAttribute('aria-checked')).toBe('true');
+      expect(q('move-day-2026-12-26')?.textContent).toBe('Sat26payday');
+      expect(document.querySelectorAll('[data-testid="move-payday"]')).toHaveLength(1);
+      const send = q('move-send') as HTMLButtonElement;
+      expect(send.textContent).toBe('Move to Sat 26 Dec');
+      expect(send.disabled).toBe(true);
+      await click(q('move-day-2026-12-24'));
+      expect(q('move-send')?.textContent).toBe('Move to Thu 24 Dec');
+      await click(byText('Emergency'));
+      expect((q('move-send') as HTMLButtonElement).disabled).toBe(false);
+   });
+   it('moved: one call with the loan, the day and the reason; "Moved · Pay $60 by · Sat 26 Dec · 1 more time"; page reloads', async () => {
+      fake.after = withMove(1);
+      await render();
+      await click(q('cant-pay-move'));
+      await click(byText('Pay is late'));
+      await click(q('move-send'));
+      expect(fake.moves).toEqual([['loan-1', '2026-12-26', 'pay_late']]);
+      const done = q('cant-pay-moved');
+      expect(done?.textContent).toContain('Moved');
+      expect(q('moved-date')?.textContent).toBe('Pay $60 bySat 26 Dec');
+      expect(q('moved-date')?.className).toContain('ph-no-capture');
+      expect(q('moves-left')?.textContent).toBe('You can move it 1 more time.');
+      expect(movedCalls).toBe(1);
+      expect(fake.asked).toBe(2);
+      // Analytics: only that it happened. Never the day, the reason or the amount.
+      expect(fake.tracked).toEqual([['reminder_answer', { answer: 'move_date' }]]);
+      await click(byText('OK'));
+      expect(q('cant-pay-sheet')).toBe(null);
+      expect(links()).toEqual(['Move my due date', 'Call me']);
+   });
+   it('the last move: no "more time" line, and the card shows "I need more days" again', async () => {
+      fake.result = { status: 'moved', dueOn: '2026-12-29', movesLeft: 0, owed: 60 };
+      fake.after = { on: true, phone: '+639170000000', open: [], moves: {} };
+      await render();
+      await click(q('cant-pay-move'));
+      await click(q('move-day-2026-12-29'));
+      await click(byText('Lost my job'));
+      await click(q('move-send'));
+      expect(q('moved-date')?.textContent).toBe('Pay $60 byTue 29 Dec');
+      expect(q('moves-left')).toBe(null);
+      await click(byText('OK'));
+      expect(links()).toEqual(['I need more days', 'Call me']);
+   });
+   it('the server says no (late by now): says so, nothing moved, the card reads the state again on close', async () => {
+      fake.result = { status: 'late' };
+      fake.after = { on: true, phone: '+639170000000', open: [] };
+      await render();
+      await click(q('cant-pay-move'));
+      await click(byText('Pay is late'));
+      await click(q('move-send'));
+      expect(document.body.textContent).toContain('This date can’t be moved now.');
+      expect(movedCalls).toBe(0);
+      expect(fake.tracked).toEqual([]);
+      await click(byText('Close'));
+      expect(links()).toEqual(['I need more days', 'Call me']);
+   });
+   it('a failed call: try again, the sheet stays', async () => {
+      fake.result = { status: 'error' };
+      await render();
+      await click(q('cant-pay-move'));
+      await click(byText('Other') ?? byText('Something else'));
+      await click(q('move-send'));
+      expect(document.body.textContent).toContain('Couldn’t send. Try again.');
+      expect(q('move-send')).toBeTruthy();
+      expect(movedCalls).toBe(0);
+   });
+   it('no payday known: no day picked until they tap one', async () => {
+      fake.state = { ...withMove(), moves: { 'loan-1': { ...PREVIEW_MOVE, payday: null } } };
+      await render();
+      await click(q('cant-pay-move'));
+      expect(document.querySelectorAll('[aria-checked="true"]')).toHaveLength(0);
+      expect(q('move-send')?.textContent).toBe('Move my due date');
+      expect(q('move-payday')).toBe(null);
+   });
+});

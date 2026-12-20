@@ -2494,6 +2494,10 @@ export default function Repay() {
             preview={usePreviewLoans ? cantPayPreviewFrom(location.search, selectedLoan.id) : undefined}
             reachGiven={user?.reachGiven === true}
             testAccount={user?.isTest === true}
+            onMoved={() => {
+               // "Move my due date": every date on the page follows the new day.
+               if (user?.id) void dispatch(getUserLoans({ userId: user.id }));
+            }}
          />
       ) : null;
    // Dev preview only: /repay-preview?gate=1 shows the in-app-browser screen below.

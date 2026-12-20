@@ -414,7 +414,8 @@ export function UpcomingDuesSection({
    staging = null,
    growth = null,
    testAccount = false,
-   reachGiven = false
+   reachGiven = false,
+   onMoved
 }: {
    model: DashboardV2Model;
    limit?: number;
@@ -440,6 +441,8 @@ export function UpcomingDuesSection({
    testAccount?: boolean;
    /** users.reach_at is set: the card's "Add a new number" opens the number screen only. */
    reachGiven?: boolean;
+   /** "Move my due date": reload the loans after a move. */
+   onMoved?: () => void;
 }) {
    const hideAmount = useRaiseAmountHidden();
    const nextDueId = [...model.dues].filter((due) => !due.isOverdue).sort((a, b) => a.daysRemaining - b.daysRemaining)[0]?.id;
@@ -514,6 +517,7 @@ export function UpcomingDuesSection({
                preview={devCantPayPreview(cantPayDue.id)}
                reachGiven={reachGiven}
                testAccount={testAccount}
+               onMoved={onMoved}
             /> : null}
       </section>
    );

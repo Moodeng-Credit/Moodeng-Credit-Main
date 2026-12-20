@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { AddEmailCard } from '@/components/account/AddEmailCard';
@@ -33,7 +33,8 @@ import { previewLimitWhy } from '@/lib/limitWhy';
 import { isPreviewHost } from '@/lib/previewHost';
 import { needsHomeScreenForPush } from '@/lib/push/webPushClient';
 import { getVerificationUiState } from '@/lib/verificationUiState';
-import type { RootState } from '@/store/store';
+import { getUserLoans } from '@/store/slices/loanSlice';
+import type { AppDispatch, RootState } from '@/store/store';
 import WalletBalanceCard from '@/views/account/WalletBalanceCard';
 import AddIncomeCard from '@/views/dashboard-v2/components/AddIncomeCard';
 import AtTopCardV2 from '@/views/dashboard-v2/components/AtTopCardV2';
@@ -179,6 +180,7 @@ export default function DashboardV2() {
    const isBorrower = useIsBorrower();
    const userId = useSelector((state: RootState) => state.auth.user?.id) ?? '';
    const authUser = useSelector((state: RootState) => state.auth.user);
+   const dispatch = useDispatch<AppDispatch>();
    // Phone sign-ups are asked for an email only after their first loan request, so nothing slows
    // them down on the way there (they often do the whole thing inside Facebook's browser).
    const hasRequestedLoan = useSelector((state: RootState) =>
@@ -531,6 +533,9 @@ export default function DashboardV2() {
                         growth={limitGrowth}
                         testAccount={authUser?.isTest === true}
                         reachGiven={authUser?.reachGiven === true}
+                        onMoved={() => {
+                           if (authUser?.id) void dispatch(getUserLoans({ userId: authUser.id }));
+                        }}
                      />
                   ) : null}
                   {/* "A few questions about your money" (switch returning_card_home, off by default): under anything about a

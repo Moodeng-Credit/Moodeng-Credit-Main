@@ -1,0 +1,53 @@
+#!/bin/bash
+# Runs move_due_date.test.sql on a throwaway local Postgres (PGHOST / PGPORT / PGUSER point at it): the stand-ins of
+# reminder_answers.test.sql, move_due_date_base.sql (the live due-date rules), 20261220110000, 20261220130000,
+# 20261220140000, the made-up people + what every re-created function returns before, then 20261220150000 twice.
+# Last: two taps at once from two connections.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+db=move_due_$$
+db_alone=${db}_alone
+createdb "$db"
+createdb "$db_alone"
+trap 'dropdb "$db"; dropdb "$db_alone"' EXIT
+run() { psql -qX -v ON_ERROR_STOP=1 -d "$1" -f "$2"; }
+
+# Wrong order: alone, it stops at its first statement with one plain message and creates nothing.
+if out=$(psql -qX -v ON_ERROR_STOP=1 -d "$db_alone" -f supabase/migrations/20261220150000_move_due_date.sql 2>&1); then
+  echo "FAIL wrong order: it ran"
+else
+  msg=$(printf '%s\n' "$out" | sed -n 's/^.*ERROR:  //p' | head -1)
+  made=$(psql -qXAt -d "$db_alone" -c "select count(*) from pg_proc where proname in ('move_my_due_date', 'due_move_offer')")
+  [ "$msg" = "Apply 20261220140000 first" ] && [ "$made" = "0" ] && echo "wrong order: 1/1 stopped with the message" \
+    || echo "FAIL wrong order: message [$msg], functions made: $made"
+fi
+
+run "$db" supabase/tests/reminder_answers.test.sql
+run "$db" supabase/tests/move_due_date_base.sql
+run "$db" supabase/migrations/20261220110000_reach_card.sql 2>/dev/null
+run "$db" supabase/migrations/20261220130000_reminder_answers.sql 2>/dev/null
+run "$db" supabase/migrations/20261220140000_call_queue.sql 2>/dev/null
+psql -qX -v ON_ERROR_STOP=1 -v capture=1 -d "$db" -f supabase/tests/move_due_date.test.sql >/dev/null
+run "$db" supabase/migrations/20261220150000_move_due_date.sql 2>/dev/null
+run "$db" supabase/migrations/20261220150000_move_due_date.sql 2>/dev/null
+psql -qXAt -v ON_ERROR_STOP=1 -d "$db" -f supabase/tests/move_due_date.test.sql 2>&1 | grep -v '^|*$' | grep -v 'NOTICE' | tail -40
+
+# Two taps at once (Wes, the same day): the first holds the loan for 1.5 s; the second waits, then finds it moved.
+wes=00000000-0000-0000-0000-000000000035
+loan=10000000-0000-0000-0000-000000000065
+day=$(psql -qXAt -d "$db" -c "select ((due_date at time zone 'UTC')::date + 3) from public.loans where id = '$loan'")
+first=$(mktemp "${TMPDIR:-/tmp}/move_first.XXXXXX")
+psql -qXAt -d "$db" -o "$first" -c "begin; select set_config('request.jwt.claim.sub', '$wes', true); select public.move_my_due_date('$loan', '$day', 'other')->>'status'; select pg_sleep(1.5); commit;" &
+sleep 0.4
+second=$(printf '%s\n' "select set_config('request.jwt.claim.sub', '$wes', false) \\g /dev/null" \
+  "select public.move_my_due_date('$loan', '$day', 'other')->>'status';" | psql -qXAt -d "$db" -f -)
+wait
+first_status=$(grep -E '^(moved|already|off|closed|late|used_up|too_far)$' "$first" | head -1)
+rm -f "$first"
+rows=$(psql -qXAt -d "$db" -c "select count(*) from public.loan_extensions where loan_id = '$loan' and source = 'borrower'")
+due=$(psql -qXAt -d "$db" -c "select (due_date at time zone 'UTC')::date from public.loans where id = '$loan'")
+if [ "$first_status" = "moved" ] && [ "$second" = "already" ] && [ "$rows" = "1" ] && [ "$due" = "$day" ]; then
+  echo "two at once: 1/1 one move (first $first_status, second $second, rows $rows)"
+else
+  echo "FAIL two at once: first [$first_status] second [$second] rows [$rows] due [$due] wanted [$day]"
+fi

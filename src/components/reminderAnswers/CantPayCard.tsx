@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2, Loader2 } from 'lucide-react';
 import posthog from 'posthog-js';
 
-import { ChoiceChips } from '@/components/aboutYou/moneyParts';
+import { chip, ChoiceChips } from '@/components/aboutYou/moneyParts';
 import { NewNumberRow } from '@/components/aboutYou/ReachStep';
 
 import { useLocalization } from '@/i18n';
@@ -22,6 +22,11 @@ import {
    type CantPaySheet,
    inAnswerWindow,
    loadReminderAnswerState,
+   moveDayLabel,
+   moveDays,
+   moveDueDate,
+   type MoveResult,
+   moveUsd,
    openFor,
    type ReminderAnswerState
 } from '@/lib/reminderAnswers';
@@ -30,6 +35,8 @@ import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connect
 // "Can't pay on time?" under the Repay button and on the dashboard's loan card (src/lib/reminderAnswers.ts): one small
 // card, two text links, each opening one sheet with one purple main button. Nothing shows while the switch is off,
 // outside the 3-day window, or when the state can't be read.
+// Switch move_due_date: when the server offers it for this loan (state.moves), the links are "Move my due date" (pick a
+// day, moved at once) and "Call me". After the last move, or with the switch off, exactly as before.
 
 type Sheet = CantPaySheet | null;
 
@@ -39,6 +46,7 @@ export default function CantPayCard({
    preview,
    testAccount = false,
    reachGiven = false,
+   onMoved,
    className = ''
 }: {
    loanId: string;
@@ -49,6 +57,8 @@ export default function CantPayCard({
    preview?: CantPayPreview;
    /** users.reach_at is set: "Add a new number" opens the number screen only. */
    reachGiven?: boolean;
+   /** After a move: the host reloads the loans, so every date on the page shows the new day. */
+   onMoved?: () => void;
    className?: string;
 }) {
    const { locale } = useLocalization();
@@ -63,6 +73,12 @@ export default function CantPayCard({
    const [reason, setReason] = useState<AnswerReason | null>(preview?.reason ?? null);
    const [busy, setBusy] = useState(false);
    const [error, setError] = useState(false);
+   // Dev preview of the open sheet: their payday picked, as a tap on the link would.
+   const [pickDay, setPickDay] = useState<string | null>(
+      preview?.sheet === 'move' ? (preview.state.moves?.[loanId]?.payday ?? null) : null
+   );
+   const [moved, setMoved] = useState<MoveResult | null>(preview?.moved ?? null);
+   const [refused, setRefused] = useState(false);
 
    useEffect(() => {
       if (preview || !ask) return;
@@ -77,12 +93,47 @@ export default function CantPayCard({
 
    if (!state.on || !(inWindow || state.anyDay === true)) return null;
    const open = openFor(state, loanId);
+   const offer = state.moves?.[loanId] ?? null;
+   const lang = answerLang(locale);
    const asked = (a: AppAnswer) => state.open.some((o) => o.loan_id === loanId && o.answer === a);
 
    const close = () => {
       if (busy) return;
       setSheet(null);
       setError(false);
+      // The server said no to a move: read the state again, so the card shows what is true now.
+      if (refused && !preview) void loadReminderAnswerState().then(setState);
+      setRefused(false);
+   };
+   const openMove = () => {
+      setPickDay(offer?.payday ?? null);
+      setReason(null);
+      setRefused(false);
+      setSheet('move');
+   };
+   const move = async () => {
+      if (busy || !pickDay || !reason) return;
+      setBusy(true);
+      setError(false);
+      const r: MoveResult = preview
+         ? { status: 'moved', dueOn: pickDay, movesLeft: (offer?.left ?? 1) - 1, owed: offer?.owed }
+         : await moveDueDate(loanId, pickDay, reason);
+      setBusy(false);
+      if (r.status === 'moved' || r.status === 'already') {
+         // Only that it happened goes to analytics: never the day, the reason or the amount.
+         posthog.capture('reminder_answer', { answer: 'move_date' });
+         setMoved({ ...r, owed: r.owed ?? offer?.owed });
+         setSheet('moved');
+         if (!preview) {
+            void loadReminderAnswerState().then(setState);
+            onMoved?.();
+         }
+      } else if (r.status === 'error') {
+         setError(true);
+      } else {
+         // late / used up / too far / closed / off: the server said no; show the old answers again.
+         setRefused(true);
+      }
    };
    const send = async (answer: AppAnswer) => {
       if (busy) return;
@@ -130,7 +181,11 @@ export default function CantPayCard({
             </p>
          ) : null}
          <div className="mt-0.5 flex flex-wrap items-center gap-x-5">
-            {!asked('more_days') ? (
+            {offer ? (
+               <button className={link} data-testid="cant-pay-move" onClick={openMove} type="button">
+                  {t.moveMine}
+               </button>
+            ) : !asked('more_days') ? (
                <button className={link} onClick={() => setSheet('days')} type="button">
                   {t.moreDays}
                </button>
@@ -158,14 +213,85 @@ export default function CantPayCard({
          {sheet ? (
             <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#1b1430]/40" data-testid="cant-pay-sheet" onClick={close}>
                <div
-                  aria-label={sheet === 'call' ? t.callThis : t.title}
+                  aria-label={sheet === 'call' ? t.callThis : sheet === 'move' ? t.whenPay : sheet === 'moved' ? t.moved : t.title}
                   aria-modal="true"
                   className="flex w-full max-w-[440px] flex-col gap-4 rounded-t-[24px] bg-white px-5 pb-8 pt-5 shadow-[0_-6px_30px_rgba(59,47,74,0.18)] dark:bg-dv2-card"
                   data-testid={`cant-pay-${sheet}`}
                   onClick={(e) => e.stopPropagation()}
                   role="dialog"
                >
-                  {sheet === 'days' ? (
+                  {sheet === 'move' && offer ? (
+                     <>
+                        <h3 className="text-[18px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{t.whenPay}</h3>
+                        <div aria-label={t.whenPay} className="grid grid-cols-4 gap-2" data-testid="move-days" role="radiogroup">
+                           {moveDays(offer).map((d) => (
+                              <button
+                                 aria-checked={pickDay === d}
+                                 className={`${chip(pickDay === d)} flex flex-col items-center justify-center !px-1`}
+                                 data-testid={`move-day-${d}`}
+                                 key={d}
+                                 onClick={() => setPickDay(d)}
+                                 role="radio"
+                                 type="button"
+                              >
+                                 <span className="text-[13px] font-bold opacity-80">{moveDayLabel(d, lang, 'weekday')}</span>
+                                 <span className="text-[18px] tabular-nums">{moveDayLabel(d, lang, 'day')}</span>
+                                 {d === offer.payday ? (
+                                    <span
+                                       className="text-[11px] font-extrabold uppercase tracking-wide text-[#2f9e44]"
+                                       data-testid="move-payday"
+                                    >
+                                       {t.payday}
+                                    </span>
+                                 ) : null}
+                              </button>
+                           ))}
+                        </div>
+                        <ChoiceChips
+                           label={t.why}
+                           onPick={(r) => setReason(r)}
+                           options={ANSWER_REASONS.map((r) => ({ id: r, text: t.reasons[r] }))}
+                           testId="move-reason"
+                           value={reason}
+                        />
+                        {refused ? <p className="text-[14px] font-bold text-md-red-600">{t.moveRefused}</p> : null}
+                        {error ? <p className="text-[14px] font-bold text-md-red-600">{t.error}</p> : null}
+                        {refused ? (
+                           <GhostButton onClick={close}>{t.close}</GhostButton>
+                        ) : (
+                           <PrimaryButton data-testid="move-send" disabled={!pickDay || !reason || busy} onClick={() => void move()}>
+                              {busy ? (
+                                 <Loader2 aria-hidden="true" className="mx-auto size-5 animate-spin" />
+                              ) : pickDay ? (
+                                 t.moveTo(moveDayLabel(pickDay, lang))
+                              ) : (
+                                 t.moveMine
+                              )}
+                           </PrimaryButton>
+                        )}
+                     </>
+                  ) : sheet === 'moved' && moved?.dueOn ? (
+                     <>
+                        <div className="flex items-center gap-3" role="status">
+                           <CheckCircle2 aria-hidden="true" className="size-8 shrink-0 text-[#2f9e44]" />
+                           <p className="text-[18px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{t.moved}</p>
+                        </div>
+                        <div className="ph-no-capture" data-clarity-mask="true" data-testid="moved-date">
+                           {moved.owed != null ? (
+                              <p className="text-[15px] font-semibold text-[#5b4f6b] dark:text-[#c9bedb]">{t.payBy(moveUsd(moved.owed))}</p>
+                           ) : null}
+                           <p className="text-[28px] font-extrabold leading-tight text-[#3b2f4a] dark:text-[#f5f0ff]">
+                              {moveDayLabel(moved.dueOn, lang)}
+                           </p>
+                        </div>
+                        {moved.movesLeft && moved.movesLeft > 0 ? (
+                           <p className="text-[15px] font-semibold text-[#5b4f6b] dark:text-[#c9bedb]" data-testid="moves-left">
+                              {t.movesLeft(moved.movesLeft)}
+                           </p>
+                        ) : null}
+                        <PrimaryButton onClick={close}>{t.ok}</PrimaryButton>
+                     </>
+                  ) : sheet === 'days' ? (
                      <>
                         <ChoiceChips
                            cols={3}

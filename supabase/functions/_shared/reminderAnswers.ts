@@ -3,10 +3,12 @@
 // dashboard, and taps under the Messenger reminder), the team hears it at once, night-shift people get their
 // reminders in the evening, and 3 days of silence puts a late loan on the morning "📞 Call today" list.
 // Switch telegram_bot_settings.reminder_answers = off | test | on (missing = off); the WhatsApp log has its own,
-// whatsapp_reply_log. SQL: migration 20261220130000_reminder_answers.sql. Nothing here moves a due date.
+// whatsapp_reply_log. SQL: migration 20261220130000_reminder_answers.sql. Nothing here moves a due date
+// (a borrower moves it in the app: _shared/dueMove.ts, migration 20261220150000).
 import { adminUserUrl, linkRows, OPEN_IN_ADMIN_TEXT, stampCard } from './adminCards.ts';
 import {
    chatReply,
+   MOVE_IN_APP_REPLY,
    readSettingCached,
    REMINDER_ANSWERS_KEY,
    type ReminderAnswer,
@@ -180,7 +182,7 @@ export const handleReminderAnswerTap = async (
    try {
       const { data, error } = await svc.rpc('answer_reminder_from_chat', { p_user: userId, p_answer: answer, p_source: source });
       if (error) throw new Error(error.message);
-      const r = (data ?? {}) as { status?: string; due_on?: string | null; late_days?: number };
+      const r = (data ?? {}) as { status?: string; due_on?: string | null; late_days?: number; can_move?: boolean };
       // saved / already = there is an open answer, so the usual line is true. limit = 3 today already: nothing was
       // saved and no card went to the team, so say so and point to the page. Anything else (off, no loan in the
       // window): not ours, no reply.
@@ -192,7 +194,9 @@ export const handleReminderAnswerTap = async (
       if (r.status !== 'saved' && r.status !== 'already') return false;
       // "Call me" from someone whose number a caller marked wrong: we write, we don't call (switch call_queue).
       const numberWrong = answer === 'call' && (await callNumberWrong(svc, userId));
-      await reply(chatReply(answer, r.due_on ?? null, Number(r.late_days) || 0, numberWrong));
+      // "I need more days" on a loan they can move themselves (switch move_due_date): the app, where they pick the day.
+      const line = answer === 'more_days' && r.can_move === true ? MOVE_IN_APP_REPLY : chatReply(answer, r.due_on ?? null, Number(r.late_days) || 0, numberWrong);
+      await reply(line);
       console.log(`[reminderAnswers] ${source} tap ${answer} → ${r.status}`);
       return true;
    } catch (err) {
