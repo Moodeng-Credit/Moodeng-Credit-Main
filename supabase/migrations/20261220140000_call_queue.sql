@@ -268,7 +268,8 @@ begin
     v_number_only := true;
   end if;
   if v_number_only then
-    v_fresh := v_user.reach is null or jsonb_typeof(v_user.reach) <> 'object';
+    -- Never answered the card (no answer, or only a number given here before): nothing else to keep.
+    v_fresh := v_user.reach is null or jsonb_typeof(v_user.reach) <> 'object' or (v_user.reach ->> 'prefer') is null;
     -- Number only needs a number, and an earlier answer unless their number is marked wrong.
     if v_phone is null or (v_fresh and v_wrong_phone is null) then
       raise exception 'bad answer' using errcode = '22023';

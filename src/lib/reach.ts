@@ -119,6 +119,23 @@ export const reachFrom = (v: unknown): Reach | null => {
    return o && typeof dealAt === 'string' && validReach(o) ? { ...o, deal_at: dealAt } : null;
 };
 
+/**
+ * Pure: only a number to call, saved from "Add a new number" by someone who never answered the card (no line, no
+ * awake time, no deal date). Null otherwise.
+ */
+export const reachNumberFrom = (v: unknown): Pick<ReachAnswer, 'phone' | 'phone_verified' | 'phone_taken' | 'network'> | null => {
+   const o = v && typeof v === 'object' && !Array.isArray(v) ? (v as Partial<Reach>) : null;
+   if (!o || typeof o.phone !== 'string' || 'prefer' in o) return null;
+   const c = checkPhPhone(o.phone);
+   if (c.kind !== 'ok' || c.e164 !== o.phone) return null;
+   return {
+      phone: o.phone,
+      phone_verified: o.phone_verified === true,
+      phone_taken: o.phone_taken === true,
+      network: o.network === 'smart' ? 'smart' : null
+   };
+};
+
 /** Signed in: should the card show, and which lines are confirmed? Any failure (offline, older server) = no. */
 export async function reachState(): Promise<ReachState> {
    try {
@@ -244,6 +261,8 @@ export const manilaDay = (iso: string): string =>
  */
 export function reachTeamView(a: ReachAdmin, now: number): { checks: string | null; lines: ReachLine[]; deal: string } {
    const r = reachFrom(a.reach);
+   // The number to call: the card's answer, or a number given alone (a caller marked theirs wrong; card not answered).
+   const n = r ?? reachNumberFrom(a.reach);
    const lines: ReachLine[] = [];
    if (!a.messenger_verified_at) lines.push({ label: 'Messenger', text: 'not connected', tone: 'default' });
    else if (!a.messenger_last_seen) lines.push({ label: 'Messenger', text: 'never wrote · can’t send', tone: 'warn' });
@@ -270,13 +289,13 @@ export function reachTeamView(a: ReachAdmin, now: number): { checks: string | nu
    lines.push(
       a.phone_wrong_at
          ? { label: 'Phone', text: `number is wrong (marked ${manilaDay(a.phone_wrong_at)}) · ask for a new one on Messenger`, tone: 'bad' }
-         : r?.phone_taken
+         : n?.phone_taken
            ? { label: 'Phone', text: `on another account${callOnly}`, tone: 'bad' }
-           : r?.phone && r.phone_verified
+           : n?.phone && n.phone_verified
              ? { label: 'Phone', text: `number confirmed by code${callOnly}`, tone: 'good' }
-             : r?.phone && r.network === 'smart'
+             : n?.phone && n.network === 'smart'
                ? { label: 'Phone', text: `typed only (Smart)${callOnly}`, tone: 'warn' }
-               : r?.phone
+               : n?.phone
                  ? { label: 'Phone', text: `typed only${callOnly}`, tone: 'warn' }
                  : a.sign_in_phone
                    ? { label: 'Phone', text: `sign-in phone confirmed${callOnly}`, tone: 'good' }
