@@ -1,6 +1,6 @@
 -- Tests for 20261220210000_move_due_date.sql ("Move my due date"). Run with supabase/tests/move_due_date.sh:
 --   1. reminder_answers.test.sql (stand-ins) + move_due_date_base.sql (live definitions of the due-date rules)
---   2. 20261220110000, 20261220130000, 20261220140000
+--   2. 20261220110000, 20261220130000, 20261220200000
 --   3. this file with -v capture=1: the made-up people below, and what every re-created function returns BEFORE
 --   4. 20261220210000 twice, then this file: the checks. Expected last line "N/N passed".
 -- Made-up people and numbers only. Dates are relative to today in Manila.

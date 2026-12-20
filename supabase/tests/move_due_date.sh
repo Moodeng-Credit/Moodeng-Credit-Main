@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs move_due_date.test.sql on a throwaway local Postgres (PGHOST / PGPORT / PGUSER point at it): the stand-ins of
 # reminder_answers.test.sql, move_due_date_base.sql (the live due-date rules), 20261220110000, 20261220130000,
-# 20261220140000, the made-up people + what every re-created function returns before, then 20261220210000 twice.
+# 20261220200000, the made-up people + what every re-created function returns before, then 20261220210000 twice.
 # Last: two taps at once from two connections.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -18,7 +18,7 @@ if out=$(psql -qX -v ON_ERROR_STOP=1 -d "$db_alone" -f supabase/migrations/20261
 else
   msg=$(printf '%s\n' "$out" | sed -n 's/^.*ERROR:  //p' | head -1)
   made=$(psql -qXAt -d "$db_alone" -c "select count(*) from pg_proc where proname in ('move_my_due_date', 'due_move_offer')")
-  [ "$msg" = "Apply 20261220140000 first" ] && [ "$made" = "0" ] && echo "wrong order: 1/1 stopped with the message" \
+  [ "$msg" = "Apply 20261220200000 first" ] && [ "$made" = "0" ] && echo "wrong order: 1/1 stopped with the message" \
     || echo "FAIL wrong order: message [$msg], functions made: $made"
 fi
 
@@ -26,7 +26,7 @@ run "$db" supabase/tests/reminder_answers.test.sql
 run "$db" supabase/tests/move_due_date_base.sql
 run "$db" supabase/migrations/20261220110000_reach_card.sql 2>/dev/null
 run "$db" supabase/migrations/20261220130000_reminder_answers.sql 2>/dev/null
-run "$db" supabase/migrations/20261220140000_call_queue.sql 2>/dev/null
+run "$db" supabase/migrations/20261220200000_call_queue.sql 2>/dev/null
 psql -qX -v ON_ERROR_STOP=1 -v capture=1 -d "$db" -f supabase/tests/move_due_date.test.sql >/dev/null
 run "$db" supabase/migrations/20261220210000_move_due_date.sql 2>/dev/null
 run "$db" supabase/migrations/20261220210000_move_due_date.sql 2>/dev/null

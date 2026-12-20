@@ -1,11 +1,11 @@
--- Apply 20261220140000_call_queue.sql first (this file re-creates reminder_answer_state from it).
+-- Apply 20261220200000_call_queue.sql first (this file re-creates reminder_answer_state from it).
 do $$
 begin
   if to_regprocedure('app_private.call_queue_on()') is null
      or to_regprocedure('app_private.call_number_wrong_at(uuid)') is null
      or to_regprocedure('app_private.loan_past_due_at(public.loans)') is null
      or to_regclass('public.loan_extensions') is null then
-    raise exception 'Apply 20261220140000 first';
+    raise exception 'Apply 20261220200000 first';
   end if;
 end $$;
 
@@ -87,7 +87,7 @@ end $$;
 --   app_private.loan_counts_for_affiliate(loans) loan_reward_due_date instead of due_date
 --
 -- Re-created here, each copied from its current definition with only the changes listed above:
---   reminder_answer_state       from 20261220140000_call_queue.sql
+--   reminder_answer_state       from 20261220200000_call_queue.sql
 --   answer_reminder_from_chat   from 20261220130000_reminder_answers.sql
 --   reminder_answer_notify      from 20261220130000_reminder_answers.sql
 --   reminder_answer_card        from 20261220130000_reminder_answers.sql
@@ -523,7 +523,7 @@ create trigger trg_due_move_notify
   after insert on public.loan_due_moves
   for each row execute function private.due_move_notify();
 
--- ── reminder_answer_state: + moves (everything else as in 20261220140000_call_queue.sql) ───────────────────────────
+-- ── reminder_answer_state: + moves (everything else as in 20261220200000_call_queue.sql) ───────────────────────────
 create or replace function public.reminder_answer_state()
 returns jsonb
 language sql
