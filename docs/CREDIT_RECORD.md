@@ -1,0 +1,126 @@
+# Credit record
+
+**Status, 2026-12-20: design only. None of this is built.** The home page and `/agencies` in
+`public/landing/` already show it, so they must not go live before the list in
+[What must be built first](#what-must-be-built-first) is done. George decides when.
+
+Pictures: [the shared page](pr-assets/credit-record-page.jpg) and
+[the screens in the app](pr-assets/credit-record-in-app.jpg).
+
+## What it is
+
+A page that shows how a worker repays her Moodeng loans. She keeps it when she changes agency or
+client, and she chooses who sees it: a landlord, an employer, a new client, another lender.
+
+It is Moodeng's own record. It is **not** a credit score and we do **not** report to a credit bureau.
+Always say "credit record".
+
+## The shared page
+
+One page, no sign-in, opened from a link like `moodeng.app/r/7KQ2-M4XD` or from a QR code on the PDF.
+
+| On the page | Where it comes from |
+| --- | --- |
+| Name: first name and last initial ("Kristine D."). Full name only if she turns it on. | `users` |
+| "ID verified" | KYC passed |
+| "Payslip checked" | payslip path (PR #2400), only when it really was checked |
+| Job ("Virtual assistant"), only if she turns it on | her own choice |
+| "6 loans repaid. 5 on time." | counts below |
+| One stamp per repaid loan, newest last, with its date. Yellow tick = on time. Outlined "Late" = late. | loans |
+| Loans repaid, On time, Late (with "Paid 4 days after the date"), Not paid, Open now ("Not due yet") | loans |
+| "Building since September 2026" | month of her first funded loan |
+| "How to read this" (the three meanings below) | fixed text |
+| "Shared by Kristine on 20 December 2026. Check it is real: open moodeng.app/r/… yourself. She can turn this link off at any time." | share row |
+
+**Never on the page:** loan amounts, the reason for a loan, her pay, her papers, where she works
+(unless she adds her job), her lenders, her limit, her username, any link to her profile.
+
+### The three meanings (exact words)
+
+- **On time.** Paid in full by the end of the day it was due.
+- **Late.** Paid in full, but after the day it was due.
+- **Not paid.** A loan that was never paid back.
+
+Late stays on the record. It is never softened or hidden.
+
+## The numbers: one rule
+
+Today the code has three different ideas of "on time". The record must use **one**, the strict one:
+
+| Rule | Where | Meaning |
+| --- | --- | --- |
+| Strict (use this) | `app_private.is_loan_repaid_on_time(loans)`, migration `20261116120000` | Fully repaid before the end of the due day; a two-payment loan never missed a part |
+| Grace | `app_private.is_loan_repaid_in_grace(loans)`, migration `20261201180000` | Paid within 48 hours after (`late_grace_hours()`); used for limit growth only |
+| Public label | `wasRepaidPublicLate` / `isPublicDefault`, `src/utils/loanOverdue.ts` | Says "Late" only after 3 days (`PUBLIC_LATE_GRACE_DAYS`) |
+
+So a loan paid one day after its date is **Late** on the record, even though the profile page today
+would not label it late. This is a decision for George (see open decisions).
+
+Loans that count: funded loans only. Leave out `loans.is_test = true` and loans with
+`loans.refunded_at` set. A loan that is open and not yet due is "Open now", not a stamp.
+
+## In the app: "My record"
+
+Four screens (see the picture):
+
+1. **Home card.** "My record", the same sentence and stamps as the shared page, a "Share my record" button.
+2. **Sharing.** "Anyone with the link can see the page. It never shows amounts, your pay or your papers."
+   Two switches (show my full name, show my job), the link, Copy link, Save as PDF, Turn this link off.
+3. **Before the first repayment.** Empty slots. "Your record starts with your first repayment."
+   Sharing is off until then.
+4. **After a late payment.** "This payment was 4 days late. It is on your record and it stays there.
+   Anyone you share it with will see it."
+
+## Sharing: how it should work
+
+- A share row per worker: random code, created at, turned off at, the two switches. Its own table.
+- The page reads through one server function that takes the code and returns only the fields in the
+  table above. It never returns a user id or username.
+- Route `/r/:code`, `noindex`. A turned-off or unknown code shows one neutral line, nothing else.
+- PDF: the same page with the QR code and the date.
+- Consent: she turns sharing on herself, on the sharing screen, after reading what shows.
+
+Why its own function: `public.loans` can be read by anyone today (policy "Anyone can read loans",
+migration `20260416000000`), and `/user/:username` (`src/App.tsx`, public route) shows amounts,
+reasons and lender names. The record page must never lead there.
+
+## What must be built first
+
+Before the new home page and `/agencies` go live:
+
+1. Record numbers from the one strict rule, without test and refunded loans.
+2. "My record" card and the four screens in the app.
+3. Share link: table, server function, `/r/:code`, noindex, turn off.
+4. PDF with QR code.
+5. The consent step on the sharing screen.
+6. Payslip path (PR #2400) switched on, and real screenshots in the "It starts with your payslip" section
+   in place of the three drawn screens.
+7. Real VA and BPO photos and quotes, with each person's OK, in the three placeholder slots. Or remove the slots.
+8. For `/agencies` and the companies section: the confirm step (works here + payday), the payday list,
+   the worker's consent up front, taking the repayment from pay, automatic when paid in USDC, and where
+   "Talk to us" goes.
+9. A due date that moves when the real payday moves. Today the date is fixed (7 to 40 days), and the
+   home page says so: "Late pay does not move your date."
+10. A log of late paydays per employer: how many days late, and whether the pay landed.
+
+Then on `/agencies`: remove the `noindex` tag, the "Draft, not live" line and the three flags.
+
+## Open decisions (George)
+
+- Strict on-time rule on the record (above): a loan paid one day late shows as Late.
+- What the record shows for a loan that is overdue now.
+- The three flagged answers on `/agencies`: a VA leaves before payday; the company pays its staff late;
+  where "Talk to us" goes.
+- First loan amount for payslip sign-ups (the page shows $15 → $16.50 as the example).
+- A Filipino read of "sideline", "illegal OLA" and "call center".
+
+## Copy rules for anything about the record
+
+- "Credit record", never "credit score". Never say we report to a credit bureau.
+- Never "no papers", "no payslip" or "skip checks". An agency's confirmation is one more signal; we
+  still check every worker.
+- Never print how limits grow or a fixed ladder.
+- 10% per loan. No discounts.
+- No "partnered with", no employer names or logos, no repayment counts from small groups.
+- Being late is serious. An employer paying late does not make it fine to pay us late.
+- Samples are marked "Sample": invented name and numbers, no photo of a real person.
