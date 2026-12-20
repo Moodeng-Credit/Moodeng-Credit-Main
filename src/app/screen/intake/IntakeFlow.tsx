@@ -46,6 +46,7 @@ import {
    writeEvidenceCache
 } from '@/lib/intake/api';
 import {
+   bandRouteOf,
    cardById,
    type CardId,
    type IntakeAnswers,
@@ -53,6 +54,7 @@ import {
    type IntakeReads,
    evidenceOnly,
    fullList,
+   isAbroad,
    isBusinessCard,
    isEvidenceCard,
    MAX_FILES,
@@ -552,6 +554,14 @@ export default function IntakeFlow({
          // check against the old answer would never count: payCheckState holds it as stale).
          const oldRoute = latest.current.answers.payroute;
          let reads2: IntakeReads | null = null;
+         // "Who pays you?": a client abroad has no "How do you get paid?" (nor "Your pay"); a company here has no
+         // client-abroad answer. The save drops the same on the server (pre_screening_intake_save, 20261220140000).
+         if (id === 'payer' && latest.current.reads.rules?.payroll === true) {
+            if (next.payer === 'abroad') {
+               delete next.payroute;
+               delete next.paymatch;
+            } else delete next.abroad;
+         }
          if (
             latest.current.reads.rules?.payroll === true &&
             (id === 'payroute' || id === 'jobkind') &&
@@ -575,7 +585,9 @@ export default function IntakeFlow({
          if (onPayroll(next, latest.current.reads)) {
             // The band as the end works it out: scaled by the payslip when one is read (cards.ts payrollAnswers).
             const derived =
-               id === 'payroute' || id === 'jobkind' || id === 'work' ? payrollDerived(next.payroute, payslipGrossRatio(next, latest.current.reads)) : null;
+               id === 'payroute' || id === 'jobkind' || id === 'work' || id === 'payer' || id === 'abroad'
+                  ? payrollDerived(bandRouteOf(next), payslipGrossRatio(next, latest.current.reads))
+                  : null;
             if (derived) {
                next.payday = derived.payday;
                next.band = derived.band;
@@ -706,7 +718,7 @@ export default function IntakeFlow({
       // SIGN-UP PAYROLL PATH: a payslip read can change the band (what they said, scaled by the payslip's counted pay
       // over its take-home): the saved band is the one the end is worked out from.
       if (id === 'proof' && onPayroll(latest.current.answers, latest.current.reads)) {
-         const d = payrollDerived(latest.current.answers.payroute, payslipGrossRatio(latest.current.answers, latest.current.reads));
+         const d = payrollDerived(bandRouteOf(latest.current.answers), payslipGrossRatio(latest.current.answers, latest.current.reads));
          if (d && d.band !== latest.current.answers.band) {
             const band = d.band;
             setAnswers((prev) => ({ ...prev, band }));
@@ -787,7 +799,11 @@ export default function IntakeFlow({
    const monthDays = lastFullMonthDays(today);
    const [proofGeneric, setProofGeneric] = useState(false);
    // A history already sent at the statement step is never asked for again (the proof card then asks as with the switch off).
-   const exactKind = evidenceOn && !proofGeneric ? exactKindAfterStatement(exactKindOf(answers), readFor(answers, reads, 'gcash')) : null;
+   // A CLIENT ABROAD has no payslip: never the payslip steps (their own papers card instead).
+   const exactKind =
+      evidenceOn && !proofGeneric && !(isAbroad(answers) && reads.rules?.payroll === true)
+         ? exactKindAfterStatement(exactKindOf(answers), readFor(answers, reads, 'gcash'))
+         : null;
    const [seenTries, setSeenTries] = useState(0);
    const [gscoreFails, setGscoreFails] = useState(0);
    const title = useMemo(

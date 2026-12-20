@@ -3,6 +3,12 @@
 // (supabase/functions/_shared/intakeEvaluate.ts) on the saved answers and its own AI reads; nothing worked
 // out on the phone is trusted. src/test/intakeSync.test.ts keeps the two copies the same.
 import {
+   abroadAsRoute,
+   type AbroadCheck,
+   abroadCheckOf,
+   abroadHistoryLine,
+   abroadJobLine,
+   type AbroadRoute,
    type BandId,
    BANDS,
    bettingRead,
@@ -17,6 +23,7 @@ import {
    HOLD_RATIO,
    type IntakeAnswers,
    type IntakeReads,
+   isAbroad,
    isAnswered,
    lowerBand,
    isFamily,
@@ -42,6 +49,7 @@ import {
    readFor,
    richAppCard,
    routeBand,
+   sameCompanyFor,
    saidLowPhp,
    shownBand,
    sideNamed,
@@ -50,10 +58,11 @@ import {
    statementThin,
    tierOf,
    usable,
+   validAbroad,
    visibleAnswers,
    visibleCards
 } from './intakeCards.ts';
-import { payPhrase, sameCompany } from './intakePayroll.ts';
+import { accountName, payPhrase, sameCompany } from './intakePayroll.ts';
 
 export { sameCompany };
 
@@ -182,6 +191,11 @@ export type IntakeResult = {
       netPhp: number | null;
       /** Where the pay check stands (cards.ts payCheckState): only 'matched' lets the automatic ✅ through. */
       why: PayCheckWhy | null;
+      /** A CLIENT ABROAD only: their answer (null when not whole) and the history lines near their days (null = none made). */
+      abroad?: AbroadRoute | null;
+      abroadCheck?: AbroadCheck | null;
+      /** The team's two lines: "Job + pay: …" and "Pay in history: …" (Telegram card and the admin page). */
+      abroadLines?: [string, string];
    };
    /**
     * SIGN-UP PAYROLL PATH for sellers and family money (absent otherwise), for the team: where the money comes in, the
@@ -289,8 +303,19 @@ const payrollOf = (a: IntakeAnswers, reads: IntakeReads): IntakeResult['payroll'
       kind: a.jobkind?.v ?? null,
       company: a.jobkind?.company?.trim() || null,
       employer: (usable(proof) && proof?.employer?.trim()) || null,
-      route: a.payroute ?? null,
+      route: isAbroad(a) ? null : (a.payroute ?? null),
       check: payrollCheckOf(a, reads),
+      // A CLIENT ABROAD (absent otherwise): their answer and the money in near their days, for the person deciding.
+      ...(isAbroad(a)
+         ? {
+              abroad: validAbroad(a.abroad) ? a.abroad : null,
+              abroadCheck: abroadCheckOf(a, reads),
+              abroadLines: [
+                 abroadJobLine(a.jobkind?.v, a.abroad) ?? 'Job + pay: a client abroad (no whole answer)',
+                 abroadHistoryLine(a, reads)
+              ]
+           }
+         : {}),
       netPhp: netPayPhp(a, reads),
       why: payCheckState(a, reads)?.why ?? null
    };
@@ -404,7 +429,12 @@ const flagsOf = (a: IntakeAnswers, reads: IntakeReads, holds: HoldCode[]): strin
       if (payroll.why && payroll.why !== 'matched' && payroll.why !== 'by_payslip') out.push(payCheckFlag(payroll.why));
       if (payslipEmployerOff(a, reads)) out.push(PAYSLIP_EMPLOYER_OFF);
       const sender = payroll.check?.rows[0]?.sender ?? null;
-      if (payroll.company && (payroll.employer || sender) && !sameCompany(payroll.company, payroll.employer) && !sameCompany(payroll.company, sender))
+      if (
+         payroll.company &&
+         (payroll.employer || sender) &&
+         !sameCompanyFor(payroll.company, payroll.employer, reads) &&
+         !sameCompanyFor(payroll.company, sender, reads)
+      )
          out.push(`Company said: ${payroll.company} · payslip: ${payroll.employer ?? '—'} · bank sender: ${sender ?? '—'}`);
    }
    // FAMILY MONEY on the path: no money from the name they typed in their history. A flag only, never a hold.
@@ -487,7 +517,12 @@ const callLinesOf = (a: IntakeAnswers, reads: IntakeReads): string[] => {
             : `You pay ${r} and ${a.rent.mode === 'none' ? 'about ' : ''}${peso(a.bills.amount ?? 0)} bills a month — right?`
       );
    }
-   if (onPayroll(a, reads) && a.payroute) {
+   if (onPayroll(a, reads) && isAbroad(a)) {
+      // A CLIENT ABROAD: their own words on the client-abroad card.
+      const r = abroadAsRoute(a.abroad);
+      if (r && validAbroad(a.abroad))
+         out.push(`${a.abroad.client.trim()} pays you ${payPhrase(r)} from abroad, into ${accountName(r) ?? 'cash'} — right?`);
+   } else if (onPayroll(a, reads) && a.payroute) {
       // PAYROLL PATH: their own words on the pay card, not the payday option worked out from it.
       const r = a.payroute;
       const into = r.where === 'gcash' ? 'GCash' : r.where === 'maya' ? 'Maya' : r.where === 'bank' ? (r.account ?? 'your bank') : 'cash';

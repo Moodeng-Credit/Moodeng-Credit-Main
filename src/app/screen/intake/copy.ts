@@ -4,11 +4,13 @@
 import { BIZ_PHOTO_CARDS, bizAskFor, bizPhotoFor, CASH_PHOTO, PERMIT_PHOTO, PERMIT_TITLE, Q_BIZ_TITLE } from '@/lib/intake/business';
 import {
    BANDS,
+   bandRouteOf,
    type CardId,
    evidenceOn,
    famnameOk,
    type IntakeAnswers,
    type IntakeReads,
+   isAbroad,
    type Lang,
    onMoneyIn,
    onPayroll,
@@ -126,6 +128,8 @@ export const CARD_COPY: Record<CardId, { title: Text; sub?: Text }> = {
    // SIGN-UP PAYROLL PATH (switch signup_payroll_path, people with a job). The cards' other words: PAYROLL below.
    jobkind: { title: t('What kind of job?', 'Anong klaseng trabaho?') }, // FIL: NEEDS A NATIVE SPEAKER CHECK
    payroute: { title: t('How do you get paid?', 'Paano ka sinasahuran?') }, // FIL: NEEDS A NATIVE SPEAKER CHECK
+   payer: { title: t('Who pays you?', 'Sino ang nagbabayad sa iyo?') }, // FIL: NEEDS A NATIVE SPEAKER CHECK
+   abroad: { title: t('How does it reach you?', 'Paano ito dumarating sa iyo?') }, // FIL: NEEDS A NATIVE SPEAKER CHECK
    paymatch: { title: t('We found your pay', 'Nakita namin ang sahod mo') }, // FIL: NEEDS A NATIVE SPEAKER CHECK
    famsend: { title: t('Do you send money to family each month?', 'Nagpapadala ka ba ng pera sa pamilya buwan-buwan?') }, // FIL: NEEDS A NATIVE SPEAKER CHECK
    // FIL: NEEDS A NATIVE SPEAKER CHECK
@@ -709,6 +713,14 @@ export const PAYROLL = {
    monthNo: t('No, change it', 'Hindi, babaguhin ko'),
    // One line on each paper: what we look at.
    proofLook: t('We look at your take-home pay.', 'Tinitingnan namin ang take-home pay mo.'),
+   // A CLIENT ABROAD: the papers card, the client's name and the button.
+   abroadProof: t('Show your contract, invoice or earnings screen', 'Ipakita ang contract, invoice o earnings screen mo'), // FIL: NEEDS A NATIVE SPEAKER CHECK
+   abroadProofLook: t('We look at who pays you and how much.', 'Tinitingnan namin kung sino ang nagbabayad sa iyo at magkano.'), // FIL: NEEDS A NATIVE SPEAKER CHECK
+   abroadProofCta: t('Add it', 'Idagdag'), // FIL: NEEDS A NATIVE SPEAKER CHECK
+   client: t('Client or company name', 'Pangalan ng client o kumpanya'), // FIL: NEEDS A NATIVE SPEAKER CHECK
+   clientHint: t('As it shows when they pay you.', 'Kung paano ito lumalabas kapag binabayaran ka nila.'), // FIL: NEEDS A NATIVE SPEAKER CHECK
+   pesosEach: t('About how much lands each time, in pesos?', 'Mga magkano ang pumapasok kada bayad, sa piso?'), // FIL: NEEDS A NATIVE SPEAKER CHECK
+   pesosMonth: t('About how much in a normal month, in pesos?', 'Mga magkano sa karaniwang buwan, sa piso?'), // FIL: NEEDS A NATIVE SPEAKER CHECK
    // Always the last 30 days (a payday 31 days back would fall off a "from your last payday" history).
    historyTitle: (account: string) => t(`Show your ${account} history, last 30 days`, `Ipakita ang ${account} history mo, huling 30 araw`), // FIL: NEEDS A NATIVE SPEAKER CHECK
    historyLook: t('We look for your pay coming in.', 'Hinahanap namin ang pagpasok ng sahod mo.'),
@@ -739,8 +751,10 @@ export const PAYROLL = {
    famYes: t('Yes', 'Oo')
 };
 /** PAYROLL PATH: the account their pay lands in, by name (null for cash or no answer yet). Pure. */
-export const payrollAccount = (a: IntakeAnswers, reads: IntakeReads | undefined): string | null =>
-   reads && onPayroll(a, reads) && a.payroute ? accountName(a.payroute) : null;
+export const payrollAccount = (a: IntakeAnswers, reads: IntakeReads | undefined): string | null => {
+   const route = reads && onPayroll(a, reads) ? bandRouteOf(a) : null;
+   return route ? accountName(route) : null;
+};
 
 export const UI = {
    startTitle: t('A few questions so your loan fits you', 'Ilang tanong para tama ang loan mo'),
@@ -840,13 +854,15 @@ export const cardTitle = (
       if (ask?.figure && figure != null) return ask.figure.title[lang].replace('{orders}', pesoText(figure));
       if (ask) return ask.title[lang];
    }
+   // A CLIENT ABROAD: no payslip; their contract, an invoice or the platform's earnings screen.
+   if (card === 'proof' && reads && onPayroll(answers, reads) && isAbroad(answers)) return PAYROLL.abroadProof[lang];
    if (card === 'proof') {
       const which = answers.work === 'job' || answers.work === 'family' ? answers.work : 'sell';
       return PROOF_COPY[which].title[lang];
    }
    if (card === 'appdebt' && richAppCard(answers)) return UI.appTitleRich[lang];
    // PAYROLL PATH: the history of the account their pay lands in (cash: today's card); "Your pay" not seen.
-   if (card === 'gcash' && answers.payroute) {
+   if (card === 'gcash' && (answers.payroute || answers.abroad)) {
       const account = payrollAccount(answers, reads);
       if (account) return PAYROLL.historyTitle(account)[lang];
    }
@@ -884,7 +900,7 @@ export const cardTitle = (
 export const cardSub = (card: CardId, lang: Lang, answers?: IntakeAnswers, reads?: IntakeReads) => {
    // PAYROLL PATH: one line on the payslip and on the history saying what we look at (cash: today's history card).
    if (answers && reads && onPayroll(answers, reads)) {
-      if (card === 'proof') return PAYROLL.proofLook[lang];
+      if (card === 'proof') return (isAbroad(answers) ? PAYROLL.abroadProofLook : PAYROLL.proofLook)[lang];
       if (card === 'gcash' && payrollAccount(answers, reads)) return PAYROLL.historyLook[lang];
       if (card === 'paymatch') return payMatchView(answers, reads) === 'found' ? PAYROLL.foundThanks[lang] : undefined;
    }

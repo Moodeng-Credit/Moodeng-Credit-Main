@@ -4,7 +4,7 @@
 // when their pay card answer is whole. Pure: the reader (intakeRead.ts) gives it the rows it already has in memory.
 import type { Extracted } from './incomeDocs.ts';
 import type { IntakeAnswers, IntakeReads, PayrollCheck } from './intakeCards.ts';
-import { familyRouteKey, famnameOk, onMoneyIn, onPayroll, payrollRouteKey } from './intakeCards.ts';
+import { familyRouteKey, famnameOk, isAbroad, onMoneyIn, onPayroll, payrollRouteKey } from './intakeCards.ts';
 import { type PayRoute, validPayRoute } from './intakePayroll.ts';
 import { historiesOf } from './payLanding.ts';
 import { payRouteCheck, senderMatches, underOwnName } from './payRoute.ts';
@@ -14,7 +14,8 @@ import { senderOf } from './scanFacts.ts';
 export const payrollRouteOf = (answers: unknown, reads: unknown): PayRoute | null => {
    const a = (answers && typeof answers === 'object' ? answers : {}) as IntakeAnswers;
    const r = (reads && typeof reads === 'object' ? reads : {}) as IntakeReads;
-   if (!onPayroll(a, r)) return null;
+   // A client abroad: never "How do you get paid?" (intakeAbroadCheck.ts looks at their history instead).
+   if (!onPayroll(a, r) || isAbroad(a)) return null;
    const route = a.payroute;
    return route && validPayRoute(route) && route.who === 'employer' ? route : null;
 };

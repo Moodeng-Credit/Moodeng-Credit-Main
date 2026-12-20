@@ -1,0 +1,719 @@
+[
+ {
+  "label": "found by name",
+  "expect": "found_name",
+  "intake_result": {
+   "said": "b20",
+   "shown": "b20",
+   "shownPhp": 22000,
+   "tier": "b20",
+   "group": "g4",
+   "start": 15,
+   "mode": "budget",
+   "holds": [],
+   "flags": [],
+   "leftOverPhp": 11500,
+   "leftOverSum": {
+    "payPhp": 18000,
+    "net": true,
+    "rentPhp": 4000,
+    "billsPhp": 2500,
+    "debtsPhp": 0,
+    "famPhp": 0,
+    "betPhp": 0
+   },
+   "payroll": {
+    "kind": "bpo",
+    "company": "Northwind Contact Co.",
+    "employer": "NORTHWIND CONTACT CO INC",
+    "route": {
+     "where": "bank",
+     "account": "BPI",
+     "when": "twice",
+     "days": [
+      15,
+      31
+     ],
+     "amount": 9000,
+     "who": "employer",
+     "from": "Northwind Contact Co."
+    },
+    "check": {
+     "status": "matched",
+     "rows": [
+      {
+       "date": "2026-12-15",
+       "amount": 9000,
+       "sender": "NORTHWIND CONTACT"
+      }
+     ],
+     "from_self": false,
+     "route": "bank|BPI|twice|15+31|9000|northwind contact co.",
+     "sender_ok": true
+    },
+    "netPhp": 18000,
+    "why": "matched"
+   },
+   "callLines": [
+    "You don’t owe money to anyone right now — right?",
+    "You pay about ₱4,000 rent and ₱2,500 bills a month — right?",
+    "Northwind Contact Co. pays you ₱9,000 on the 15th and the last day, into BPI — right?",
+    "This loan is for food, paid back from your next payday — right?",
+    "Your payslip shows about ₱22,000 a month — right?"
+   ],
+   "outcome": "result",
+   "notYetReason": null,
+   "appCard": null,
+   "mismatch": null,
+   "tier1": null
+  }
+ },
+ {
+  "label": "found by payslip",
+  "expect": "found_payslip",
+  "intake_result": {
+   "said": "b20",
+   "shown": "b20",
+   "shownPhp": 22000,
+   "tier": "b20",
+   "group": "g4",
+   "start": 15,
+   "mode": "budget",
+   "holds": [],
+   "flags": [],
+   "leftOverPhp": 11500,
+   "leftOverSum": {
+    "payPhp": 18000,
+    "net": true,
+    "rentPhp": 4000,
+    "billsPhp": 2500,
+    "debtsPhp": 0,
+    "famPhp": 0,
+    "betPhp": 0
+   },
+   "payroll": {
+    "kind": "bpo",
+    "company": "Northwind Contact Co.",
+    "employer": "NORTHWIND CONTACT CO INC",
+    "route": {
+     "where": "bank",
+     "account": "BPI",
+     "when": "twice",
+     "days": [
+      15,
+      31
+     ],
+     "amount": 9000,
+     "who": "employer",
+     "from": "Northwind Contact Co."
+    },
+    "check": {
+     "status": "matched",
+     "rows": [
+      {
+       "date": "2026-12-15",
+       "amount": 9000,
+       "sender": null
+      }
+     ],
+     "from_self": false,
+     "route": "bank|BPI|twice|15+31|9000|northwind contact co.",
+     "sender_ok": null,
+     "unnamed": {
+      "date": "2026-12-15",
+      "amount": 9000,
+      "state": "payslip_ok",
+      "net": 9000,
+      "pay_date": "2026-12-15",
+      "period": {
+       "start": "2026-12-01",
+       "end": "2026-12-15"
+      },
+      "cover": {
+       "from": "2026-11-20",
+       "to": "2026-12-19"
+      },
+      "ai": {
+       "verdict": "salary",
+       "why": "A payroll transfer on payday."
+      }
+     },
+     "by": "payslip"
+    },
+    "netPhp": 18000,
+    "why": "by_payslip"
+   },
+   "callLines": [
+    "You don’t owe money to anyone right now — right?",
+    "You pay about ₱4,000 rent and ₱2,500 bills a month — right?",
+    "Northwind Contact Co. pays you ₱9,000 on the 15th and the last day, into BPI — right?",
+    "This loan is for food, paid back from your next payday — right?",
+    "Your payslip shows about ₱22,000 a month — right?"
+   ],
+   "outcome": "result",
+   "notYetReason": null,
+   "appCard": null,
+   "mismatch": null,
+   "tier1": null
+  }
+ },
+ {
+  "label": "pay not as they said",
+  "expect": "not_as_said",
+  "intake_result": {
+   "said": "b20",
+   "shown": "b20",
+   "shownPhp": 22000,
+   "tier": "b20",
+   "group": "g4",
+   "start": 15,
+   "mode": "budget",
+   "holds": [
+    "paymatch"
+   ],
+   "flags": [
+    "Pay check: pay seen in the history, but on another day, another amount or from another sender"
+   ],
+   "leftOverPhp": 11500,
+   "leftOverSum": {
+    "payPhp": 18000,
+    "net": true,
+    "rentPhp": 4000,
+    "billsPhp": 2500,
+    "debtsPhp": 0,
+    "famPhp": 0,
+    "betPhp": 0
+   },
+   "payroll": {
+    "kind": "bpo",
+    "company": "Northwind Contact Co.",
+    "employer": "NORTHWIND CONTACT CO INC",
+    "route": {
+     "where": "bank",
+     "account": "BPI",
+     "when": "twice",
+     "days": [
+      15,
+      31
+     ],
+     "amount": 9000,
+     "who": "employer",
+     "from": "Northwind Contact Co."
+    },
+    "check": {
+     "status": "mismatch",
+     "rows": [
+      {
+       "date": "2026-12-15",
+       "amount": 9000,
+       "sender": "NORTHWIND CONTACT"
+      }
+     ],
+     "from_self": false,
+     "route": "bank|BPI|twice|15+31|9000|northwind contact co."
+    },
+    "netPhp": 18000,
+    "why": "mismatch"
+   },
+   "callLines": [
+    "You don’t owe money to anyone right now — right?",
+    "You pay about ₱4,000 rent and ₱2,500 bills a month — right?",
+    "Northwind Contact Co. pays you ₱9,000 on the 15th and the last day, into BPI — right?",
+    "This loan is for food, paid back from your next payday — right?",
+    "Your payslip shows about ₱22,000 a month — right?"
+   ],
+   "outcome": "held",
+   "notYetReason": null,
+   "appCard": null,
+   "mismatch": null,
+   "tier1": null
+  }
+ },
+ {
+  "label": "cash",
+  "expect": "cash",
+  "intake_result": {
+   "said": "b20",
+   "shown": "b20",
+   "shownPhp": 22000,
+   "tier": "b20",
+   "group": "g4",
+   "start": 15,
+   "mode": "budget",
+   "holds": [
+    "paycheck"
+   ],
+   "flags": [
+    "Pay check: paid in cash: no history to check the pay against"
+   ],
+   "leftOverPhp": 11500,
+   "leftOverSum": {
+    "payPhp": 18000,
+    "net": true,
+    "rentPhp": 4000,
+    "billsPhp": 2500,
+    "debtsPhp": 0,
+    "famPhp": 0,
+    "betPhp": 0
+   },
+   "payroll": {
+    "kind": "bpo",
+    "company": "Northwind Contact Co.",
+    "employer": "NORTHWIND CONTACT CO INC",
+    "route": {
+     "where": "cash",
+     "account": null,
+     "when": "twice",
+     "days": [
+      15,
+      31
+     ],
+     "amount": 9000,
+     "who": "employer",
+     "from": "Northwind Contact Co."
+    },
+    "check": null,
+    "netPhp": 18000,
+    "why": "cash"
+   },
+   "callLines": [
+    "You don’t owe money to anyone right now — right?",
+    "You pay about ₱4,000 rent and ₱2,500 bills a month — right?",
+    "Northwind Contact Co. pays you ₱9,000 on the 15th and the last day, into cash — right?",
+    "This loan is for food, paid back from your next payday — right?",
+    "Your payslip shows about ₱22,000 a month — right?"
+   ],
+   "outcome": "held",
+   "notYetReason": null,
+   "appCard": null,
+   "mismatch": null,
+   "tier1": null
+  }
+ },
+ {
+  "label": "no history",
+  "expect": "no_history",
+  "intake_result": {
+   "said": "b20",
+   "shown": "b20",
+   "shownPhp": 22000,
+   "tier": "b20",
+   "group": "g4",
+   "start": 15,
+   "mode": "budget",
+   "holds": [
+    "incomplete",
+    "paycheck"
+   ],
+   "flags": [
+    "Pay check: no history of the pay account was sent"
+   ],
+   "leftOverPhp": 11500,
+   "leftOverSum": {
+    "payPhp": 18000,
+    "net": true,
+    "rentPhp": 4000,
+    "billsPhp": 2500,
+    "debtsPhp": 0,
+    "famPhp": 0,
+    "betPhp": 0
+   },
+   "payroll": {
+    "kind": "bpo",
+    "company": "Northwind Contact Co.",
+    "employer": "NORTHWIND CONTACT CO INC",
+    "route": {
+     "where": "bank",
+     "account": "BPI",
+     "when": "twice",
+     "days": [
+      15,
+      31
+     ],
+     "amount": 9000,
+     "who": "employer",
+     "from": "Northwind Contact Co."
+    },
+    "check": null,
+    "netPhp": 18000,
+    "why": "no_upload"
+   },
+   "callLines": [
+    "You don’t owe money to anyone right now — right?",
+    "You pay about ₱4,000 rent and ₱2,500 bills a month — right?",
+    "Northwind Contact Co. pays you ₱9,000 on the 15th and the last day, into BPI — right?",
+    "This loan is for food, paid back from your next payday — right?",
+    "Your payslip shows about ₱22,000 a month — right?"
+   ],
+   "outcome": "held",
+   "notYetReason": null,
+   "appCard": null,
+   "mismatch": null,
+   "tier1": null
+  }
+ },
+ {
+  "label": "wrong or short history",
+  "expect": "short_history",
+  "intake_result": {
+   "said": "b20",
+   "shown": "b20",
+   "shownPhp": 22000,
+   "tier": "b20",
+   "group": "g4",
+   "start": 15,
+   "mode": "budget",
+   "holds": [
+    "paycheck"
+   ],
+   "flags": [
+    "Pay check: the history is another account, too short, or shows no money in"
+   ],
+   "leftOverPhp": 11500,
+   "leftOverSum": {
+    "payPhp": 18000,
+    "net": true,
+    "rentPhp": 4000,
+    "billsPhp": 2500,
+    "debtsPhp": 0,
+    "famPhp": 0,
+    "betPhp": 0
+   },
+   "payroll": {
+    "kind": "bpo",
+    "company": "Northwind Contact Co.",
+    "employer": "NORTHWIND CONTACT CO INC",
+    "route": {
+     "where": "bank",
+     "account": "BPI",
+     "when": "twice",
+     "days": [
+      15,
+      31
+     ],
+     "amount": 9000,
+     "who": "employer",
+     "from": "Northwind Contact Co."
+    },
+    "check": {
+     "status": "no_history",
+     "rows": [],
+     "from_self": false,
+     "route": "bank|BPI|twice|15+31|9000|northwind contact co."
+    },
+    "netPhp": 18000,
+    "why": "no_history"
+   },
+   "callLines": [
+    "You don’t owe money to anyone right now — right?",
+    "You pay about ₱4,000 rent and ₱2,500 bills a month — right?",
+    "Northwind Contact Co. pays you ₱9,000 on the 15th and the last day, into BPI — right?",
+    "This loan is for food, paid back from your next payday — right?",
+    "Your payslip shows about ₱22,000 a month — right?"
+   ],
+   "outcome": "held",
+   "notYetReason": null,
+   "appCard": null,
+   "mismatch": null,
+   "tier1": null
+  }
+ },
+ {
+  "label": "changed answer",
+  "expect": "changed",
+  "intake_result": {
+   "said": "b20",
+   "shown": "b20",
+   "shownPhp": 22000,
+   "tier": "b20",
+   "group": "g4",
+   "start": 15,
+   "mode": "budget",
+   "holds": [
+    "paycheck"
+   ],
+   "flags": [
+    "Pay check: they changed the pay answer after the history was read"
+   ],
+   "leftOverPhp": 11500,
+   "leftOverSum": {
+    "payPhp": 18000,
+    "net": true,
+    "rentPhp": 4000,
+    "billsPhp": 2500,
+    "debtsPhp": 0,
+    "famPhp": 0,
+    "betPhp": 0
+   },
+   "payroll": {
+    "kind": "bpo",
+    "company": "Northwind Contact Co.",
+    "employer": "NORTHWIND CONTACT CO INC",
+    "route": {
+     "where": "bank",
+     "account": "BPI",
+     "when": "twice",
+     "days": [
+      15,
+      31
+     ],
+     "amount": 9000,
+     "who": "employer",
+     "from": "Northwind Contact Co."
+    },
+    "check": null,
+    "netPhp": 18000,
+    "why": "stale"
+   },
+   "callLines": [
+    "You don’t owe money to anyone right now — right?",
+    "You pay about ₱4,000 rent and ₱2,500 bills a month — right?",
+    "Northwind Contact Co. pays you ₱9,000 on the 15th and the last day, into BPI — right?",
+    "This loan is for food, paid back from your next payday — right?",
+    "Your payslip shows about ₱22,000 a month — right?"
+   ],
+   "outcome": "held",
+   "notYetReason": null,
+   "appCard": null,
+   "mismatch": null,
+   "tier1": null
+  }
+ },
+ {
+  "label": "another employer on the payslip",
+  "expect": "employer",
+  "intake_result": {
+   "said": "b20",
+   "shown": "b20",
+   "shownPhp": 22000,
+   "tier": "b20",
+   "group": "g4",
+   "start": 15,
+   "mode": "budget",
+   "holds": [
+    "paycheck"
+   ],
+   "flags": [
+    "Pay check: the company they typed is not the employer on the payslip"
+   ],
+   "leftOverPhp": 11500,
+   "leftOverSum": {
+    "payPhp": 18000,
+    "net": true,
+    "rentPhp": 4000,
+    "billsPhp": 2500,
+    "debtsPhp": 0,
+    "famPhp": 0,
+    "betPhp": 0
+   },
+   "payroll": {
+    "kind": "bpo",
+    "company": "Northwind Contact Co.",
+    "employer": "HELIX OUTSOURCING SOLUTIONS INC",
+    "route": {
+     "where": "bank",
+     "account": "BPI",
+     "when": "twice",
+     "days": [
+      15,
+      31
+     ],
+     "amount": 9000,
+     "who": "employer",
+     "from": "Northwind Contact Co."
+    },
+    "check": {
+     "status": "matched",
+     "rows": [
+      {
+       "date": "2026-12-15",
+       "amount": 9000,
+       "sender": "NORTHWIND CONTACT"
+      }
+     ],
+     "from_self": false,
+     "route": "bank|BPI|twice|15+31|9000|northwind contact co.",
+     "sender_ok": true
+    },
+    "netPhp": 18000,
+    "why": "matched"
+   },
+   "callLines": [
+    "You don’t owe money to anyone right now — right?",
+    "You pay about ₱4,000 rent and ₱2,500 bills a month — right?",
+    "Northwind Contact Co. pays you ₱9,000 on the 15th and the last day, into BPI — right?",
+    "This loan is for food, paid back from your next payday — right?",
+    "Your payslip shows about ₱22,000 a month — right?"
+   ],
+   "outcome": "held",
+   "notYetReason": null,
+   "appCard": null,
+   "mismatch": null,
+   "tier1": null
+  }
+ },
+ {
+  "label": "client abroad",
+  "expect": "abroad",
+  "intake_result": {
+   "said": "b25",
+   "shown": null,
+   "shownPhp": null,
+   "tier": "b10",
+   "group": "g2",
+   "start": 10,
+   "mode": "budget",
+   "holds": [
+    "no_read",
+    "paycheck"
+   ],
+   "flags": [
+    "Proof could not be read",
+    "Pay check: paid by a client abroad: a person looks"
+   ],
+   "leftOverPhp": 18500,
+   "leftOverSum": {
+    "payPhp": 25000,
+    "net": false,
+    "rentPhp": 4000,
+    "billsPhp": 2500,
+    "debtsPhp": 0,
+    "famPhp": 0,
+    "betPhp": 0
+   },
+   "payroll": {
+    "kind": "va",
+    "company": "Brightline Studio LLC",
+    "employer": null,
+    "route": null,
+    "check": null,
+    "abroad": {
+     "via": "wise",
+     "client": "Brightline Studio LLC",
+     "where": "gcash",
+     "account": null,
+     "when": "twice",
+     "days": [
+      15,
+      31
+     ],
+     "amount": 13500
+    },
+    "abroadCheck": {
+     "route": "wise|gcash||twice|15+31|13500|brightline studio llc",
+     "near": true,
+     "rows": []
+    },
+    "abroadLines": [
+     "Job + pay: Virtual assistant for Brightline Studio LLC (abroad, via Wise) · ₱13,500 on the 15th and the last day into GCash",
+     "Pay in history: nothing near those days"
+    ],
+    "netPhp": null,
+    "why": "abroad"
+   },
+   "callLines": [
+    "You don’t owe money to anyone right now — right?",
+    "You pay about ₱4,000 rent and ₱2,500 bills a month — right?",
+    "Brightline Studio LLC pays you ₱13,500 on the 15th and the last day from abroad, into GCash — right?",
+    "This loan is for food, paid back from your next payday — right?"
+   ],
+   "outcome": "held",
+   "notYetReason": null,
+   "appCard": null,
+   "mismatch": null,
+   "tier1": null
+  }
+ },
+ {
+  "label": "AI not back yet (other)",
+  "expect": "other",
+  "intake_result": {
+   "said": "b20",
+   "shown": "b20",
+   "shownPhp": 22000,
+   "tier": "b20",
+   "group": "g4",
+   "start": 15,
+   "mode": "budget",
+   "holds": [
+    "paycheck"
+   ],
+   "flags": [
+    "Pay check: not checked by the AI yet"
+   ],
+   "leftOverPhp": 11500,
+   "leftOverSum": {
+    "payPhp": 18000,
+    "net": true,
+    "rentPhp": 4000,
+    "billsPhp": 2500,
+    "debtsPhp": 0,
+    "famPhp": 0,
+    "betPhp": 0
+   },
+   "payroll": {
+    "kind": "bpo",
+    "company": "Northwind Contact Co.",
+    "employer": "NORTHWIND CONTACT CO INC",
+    "route": {
+     "where": "bank",
+     "account": "BPI",
+     "when": "twice",
+     "days": [
+      15,
+      31
+     ],
+     "amount": 9000,
+     "who": "employer",
+     "from": "Northwind Contact Co."
+    },
+    "check": {
+     "status": "matched",
+     "rows": [
+      {
+       "date": "2026-12-15",
+       "amount": 9000,
+       "sender": null
+      }
+     ],
+     "from_self": false,
+     "route": "bank|BPI|twice|15+31|9000|northwind contact co.",
+     "sender_ok": null,
+     "unnamed": {
+      "date": "2026-12-15",
+      "amount": 9000,
+      "state": "payslip_ok",
+      "net": 9000,
+      "pay_date": "2026-12-15",
+      "period": {
+       "start": "2026-12-01",
+       "end": "2026-12-15"
+      },
+      "cover": {
+       "from": "2026-11-20",
+       "to": "2026-12-19"
+      },
+      "ai": {
+       "verdict": "wait",
+       "why": null
+      }
+     }
+    },
+    "netPhp": 18000,
+    "why": "ai_wait"
+   },
+   "callLines": [
+    "You don’t owe money to anyone right now — right?",
+    "You pay about ₱4,000 rent and ₱2,500 bills a month — right?",
+    "Northwind Contact Co. pays you ₱9,000 on the 15th and the last day, into BPI — right?",
+    "This loan is for food, paid back from your next payday — right?",
+    "Your payslip shows about ₱22,000 a month — right?"
+   ],
+   "outcome": "held",
+   "notYetReason": null,
+   "appCard": null,
+   "mismatch": null,
+   "tier1": null
+  }
+ }
+]

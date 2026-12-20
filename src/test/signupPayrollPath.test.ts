@@ -98,6 +98,7 @@ const POOL: IntakeAnswers = {
    work: 'job',
    jobkind: { v: 'bpo', company: 'Northwind Contact Co.' },
    jobstart: 'gt12',
+   payer: 'here',
    payroute: ROUTE,
    side: { has: 'no', from: [], amount: null },
    proof: file('intake-proof-1.jpg'),
@@ -160,6 +161,7 @@ describe('payroll path: the cards in order', () => {
          'work',
          'jobkind',
          'jobstart',
+         'payer',
          'payroute',
          'side',
          'proof',
@@ -195,7 +197,7 @@ describe('payroll path: the cards in order', () => {
    });
    it('nothing after the pay card until it is answered (no band yet)', () => {
       const { order } = walk(reads(), { payroute: undefined });
-      expect(order).toEqual(['work', 'jobkind', 'jobstart', 'payroute']);
+      expect(order).toEqual(['work', 'jobkind', 'jobstart', 'payer', 'payroute']);
    });
    it('no "Your pay" card without a check, for no history, for cash, or for a check of another answer', () => {
       for (const r of [reads(null), reads(check('no_history')), reads(check('cash')), reads(check('matched', {}, { ...ROUTE, amount: 9_500 }))]) {
@@ -583,7 +585,8 @@ describe('payroll path: the team’s answer list', () => {
       const a = { ...walk(reads()).a, payday: 'd1530', band: 'b14' } as IntakeAnswers;
       const lines = answerLines(a, reads(), null);
       const by = Object.fromEntries(lines.map((l) => [l.card, l]));
-      expect(lines.slice(0, 6).map((l) => l.card)).toEqual(['work', 'jobkind', 'jobstart', 'payroute', 'payday', 'band']);
+      expect(lines.slice(0, 7).map((l) => l.card)).toEqual(['work', 'jobkind', 'jobstart', 'payer', 'payroute', 'payday', 'band']);
+      expect(by.payer).toMatchObject({ title: 'Who pays you?', value: 'A company here' });
       expect(by.jobkind).toMatchObject({ title: 'What kind of job?', value: 'Call center or BPO · Northwind Contact Co.' });
       expect(by.payroute.value).toBe('₱9,000 twice (15, last day) into BPI · from Northwind Contact Co.');
       expect(by.famsend.value).toBe('₱3,000 a month');

@@ -19,6 +19,8 @@ import { type ChatPart, computeMetrics, deepseekJson, type Extracted, type Incom
 import { BIZ_SLOT, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from './intakeBusiness.ts';
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
 import { type IntakeAnswers, type IntakeRead, type IntakeReads, payrollPath, type PayslipFacts } from './intakeCards.ts';
+import { abroadRouteOf, intakeAbroadCheck } from './intakeAbroadCheck.ts';
+import { companyPairsFor } from './intakeCompanyPairs.ts';
 import { askPayAi, finishLatePayAi, payAiOn, regradeLate, withPayslipPay } from './payslipPay.ts';
 import { familySenderOf, payrollRouteOf, signupPayCheck } from './intakePayrollCheck.ts';
 import { payMonth } from './payslipMonth.ts';
@@ -439,7 +441,8 @@ export async function readIntakeUpload(
          // UNNAMED PAY on a job's history (payslipPay.ts): against the payslip, then the AI's sense check (6 s at most;
          // a later answer is saved and the row re-decided). Anyone else, and named pay: nothing more.
          if (pay && doc && payrollRouteOf(row.draft_intake, row.intake_reads)) {
-            const reads = (row.intake_reads ?? {}) as IntakeReads;
+            // The pairs the team marked "Same company" count here too (never the one made from this row).
+            const reads = { ...((row.intake_reads ?? {}) as IntakeReads), company_pairs: await companyPairsFor(svc, row.id) };
             const route = pay.route;
             const checked = await withPayslipPay(pay, {
                answers: (row.draft_intake ?? {}) as IntakeAnswers,
@@ -458,6 +461,13 @@ export async function readIntakeUpload(
             });
             read = { ...read, payroll_check: checked };
          }
+         // A CLIENT ABROAD: the money in near the days they said, for the person deciding (never a rule, never a hold
+         // of its own: this route always waits for a person). Anyone else: nothing.
+         const abroad =
+            card === 'gcash' && doc && read.readable && read.doc_type !== 'payslip'
+               ? abroadRouteOf(row.draft_intake, row.intake_reads)
+               : null;
+         if (abroad && doc) read = { ...read, abroad_check: intakeAbroadCheck(abroad, doc, { idName: await holder }) };
          // EVIDENCE (read-then-ask): the lines this read cannot explain, worked out in code from this read's own rows
          // (scanFacts, never the document_scans table), kept trimmed on the saved read for the borrower's tap
          // questions (intakeFollowups.ts). And a start date printed on it, for the record. Switch off: nothing.

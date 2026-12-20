@@ -156,6 +156,13 @@ export const sameCompany = (said: string | null | undefined, seen: string | null
    const [short, long] = x.length <= y.length ? [x, y] : [y, x];
    return short.length >= 2 && short.every((w, i) => long[i] === w);
 };
+/**
+ * A company name as a key: the whole name, lower case, without punctuation and legal endings ("Northwind Contact Co." →
+ * "northwind contact", "Cebu Pacific Air Inc" → "cebu pacific air"); '' for nothing comparable. The one normaliser for
+ * the pairs the team marked "Same company" (pre-screening page): a pair is matched by these keys, so it only ever covers
+ * those two names (never every company sharing one word with them). Pure.
+ */
+export const companyKey = (s: string | null | undefined): string => plainWords(s).join(' ');
 
 const ordinal = (d: number) => `${d}${d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th'}`;
 /**

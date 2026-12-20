@@ -6,7 +6,7 @@
 // The server keeps a copy (supabase/functions/_shared/intakeCards.ts) that must stay identical apart from
 // the import lines; src/test/intakeSync.test.ts checks both the text and the results.
 import { BIZ_PHOTO_CARDS, BIZ_TYPE_IDS, BIZ_TYPES, bizAnswerOk, bizAskFor, bizPhotoFor, type BizSlotCard, type BizType, PERMIT_OPTIONS } from '@/lib/intake/business';
-import { companyReadable, hasLinkText, isPayerName, type PayRoute, payRouteMonth, sameCompany, validPayRoute } from '@/lib/intake/payroll';
+import { accountName, companyKey, companyReadable, hasLinkText, isPayerName, payPhrase, type PayRoute, payRouteMonth, sameCompany, validPayRoute } from '@/lib/intake/payroll';
 
 export type BandId = 'u10' | 'b10' | 'b14' | 'b20' | 'b25';
 export type WorkId = 'job' | 'sell' | 'family' | 'student' | 'none';
@@ -108,6 +108,17 @@ export type IntakeAnswers = {
     * company on jobkind. The payday and band cards are not asked on this path: payrollDerived works them out from it.
     */
    payroute?: PayRoute;
+   /**
+    * "Who pays you?" (one step before "How do you get paid?"): here = a company here, the pay card as built; abroad = a
+    * client abroad, asked on its own card (abroad). Not answered = here (rows started before this card).
+    */
+   payer?: 'here' | 'abroad';
+   /**
+    * A CLIENT ABROAD: how it reaches them, the client's name and the pay card's own questions (where it lands, how
+    * often, the days, pesos each time). Kept in the sign-up answers only: never users.pay_route (no who/from here, and
+    * the save drops "How do you get paid?" when they pick abroad). Always waits for a person (payCheckState 'abroad').
+    */
+   abroad?: AbroadRoute;
    /** "Your pay" after the history was read: path = the history read it was shown for; anyway = "Continue anyway". */
    paymatch?: { v: 'ok' | 'anyway'; path: string };
    /** Money sent to family each month ('no' → amount null). */
@@ -244,7 +255,13 @@ export type IntakeRead = {
     * EVIDENCE: the GScore screenshot read (supabase/functions/_shared/gscoreRead.ts). Never shown to the borrower; the
     * server writes it to the evidence record itself.
     */
-   gscore?: { is_gscore_screen: boolean; score: number | null; has_gcredit: boolean | null; gcredit_limit: number | null; gcredit_used: number | null } | null;
+   gscore?: {
+      is_gscore_screen: boolean;
+      score: number | null;
+      has_gcredit: boolean | null;
+      gcredit_limit: number | null;
+      gcredit_used: number | null;
+   } | null;
    /**
     * EVIDENCE business branch: one business photo's small read (supabase/functions/_shared/bizRead.ts). The server
     * writes it to the evidence record itself; the phone only uses matches_ask and, for online selling, the orders figure.
@@ -277,10 +294,36 @@ export type IntakeRead = {
     * history is checked again) and to the answer it was checked against (route: payrollRouteKey).
     */
    payroll_check?: PayrollCheck;
+   /**
+    * A CLIENT ABROAD: the money in near the days they said (the server, intakeAbroadCheck.ts), for the person deciding.
+    * Information only, never a rule: this route always waits for a person.
+    */
+   abroad_check?: AbroadCheck;
+};
+/** A CLIENT ABROAD: how the money reaches them. */
+export type AbroadVia = 'wise' | 'paypal' | 'payoneer' | 'upwork' | 'remit' | 'bank';
+/** A CLIENT ABROAD: their answer (the pay card's questions, plus how it reaches them and the client's name). */
+export type AbroadRoute = Pick<PayRoute, 'where' | 'account' | 'when' | 'days' | 'amount'> & { via: AbroadVia; client: string };
+/**
+ * A CLIENT ABROAD: up to 2 money-in lines near the days they said, as printed (day, amount, sender, currency), each
+ * marked when it names the service they picked, is in a foreign currency, or names the client. near = false: no fixed
+ * days (every week, days that change), the biggest money in instead. route = abroadRouteKey of the answer it was made for.
+ */
+export type AbroadCheck = {
+   route: string;
+   near: boolean;
+   rows: Array<{ date: string; amount: number; sender: string | null; currency: string; marks: Array<'service' | 'foreign' | 'client'> }>;
 };
 /** PAYROLL PATH: what the history showed against the pay card. Facts only: the words are the team's (intakePlacement.ts). */
 /** PAYROLL PATH: one payslip's figures as printed (see IntakeRead.slip). */
-export type PayslipFacts = { net: number | null; gross: number | null; deductions: number | null; start: string | null; end: string | null; pay_date: string | null };
+export type PayslipFacts = {
+   net: number | null;
+   gross: number | null;
+   deductions: number | null;
+   start: string | null;
+   end: string | null;
+   pay_date: string | null;
+};
 /**
  * PAYROLL PATH, unnamed pay (a line on the day and the amount they said with no usable sender printed: a number, a
  * masked name, "Instapay transfer"): how it stands against the payslip read on the row. payslip_ok = the line is the
@@ -361,7 +404,15 @@ export type IntakeReads = Partial<Record<'proof' | 'bill' | 'gcash' | 'extra' | 
     * job question, intakePlacement.ts serverReads). Never saved and never taken from the saved reads; the phone has none.
     */
    job_typed?: 'bpo' | 'va' | 'other' | null;
+   /**
+    * SIGN-UP PAYROLL PATH, server only: the company pairs the team marked "Same company" on the pre-screening page
+    * (intake_company_pairs), as companyKey keys, never the pair made from this row itself. Never saved and never taken
+    * from the saved reads (intakePlacement.ts serverReads); the phone has none, so the server's result wins.
+    */
+   company_pairs?: CompanyPair[];
 };
+/** Two names the team said are one company (companyKey of each: the name they typed, the employer on the payslip). */
+export type CompanyPair = { said: string; seen: string };
 
 // The bands follow the five tiers (George, 2026-11-30; spec 1d): under 10,000 / 10,000 to 14,000 / over
 // 14,000 to 20,000 / over 20,000 to 25,000 / over 25,000. The upper edges are inclusive (exactly 14,000 is
@@ -547,6 +598,20 @@ export const OPTIONS = {
       o('va', 'Virtual assistant', 'Virtual assistant'), // FIL: NEEDS A NATIVE SPEAKER CHECK
       o('other', 'Another job', 'Ibang trabaho') // FIL: NEEDS A NATIVE SPEAKER CHECK
    ],
+   // PAYROLL PATH: "Who pays you?" (one step before "How do you get paid?").
+   payer: [
+      o('here', 'A company here', 'Kumpanya dito'), // FIL: NEEDS A NATIVE SPEAKER CHECK
+      o('abroad', 'A client abroad', 'Client sa abroad') // FIL: NEEDS A NATIVE SPEAKER CHECK
+   ],
+   // PAYROLL PATH, a client abroad: "How does it reach you?"
+   abroadvia: [
+      o('wise', 'Wise', 'Wise'),
+      o('paypal', 'PayPal', 'PayPal'),
+      o('payoneer', 'Payoneer', 'Payoneer'),
+      o('upwork', 'Upwork', 'Upwork'),
+      o('remit', 'Remittance', 'Remittance'), // FIL: NEEDS A NATIVE SPEAKER CHECK
+      o('bank', 'Bank transfer', 'Bank transfer') // FIL: NEEDS A NATIVE SPEAKER CHECK
+   ],
    // FULL LIST: "Why not borrow there now?" on the lending-apps-before card.
    apphistwhy: [
       o('limit', 'Limit used up', 'Sagad na ang limit'), // FIL: native check
@@ -640,7 +705,8 @@ export const statementThin = (a: IntakeAnswers, reads: IntakeReads): { why: 'sho
 export const statementShownPhp = (a: IntakeAnswers, r: IntakeRead): number | null => {
    const own = typeof r.monthly_php === 'number' && r.monthly_php > 0 ? r.monthly_php : null;
    // PAYROLL PATH: the pay card's own days decide (payday_php only knows the 15th/30th and the month's end).
-   const key = a.work === 'job' && validPayRoute(a.payroute) ? payrollPaydayKey(a.payroute) : a.work === 'job' && (a.payday === 'd1530' || a.payday === 'end') ? a.payday : null;
+   const route = a.work === 'job' ? bandRouteOf(a) : null;
+   const key = route ? payrollPaydayKey(route) : a.work === 'job' && (a.payday === 'd1530' || a.payday === 'end') ? a.payday : null;
    const payday = key ? (r.payday_php?.[key] ?? null) : null;
    if (payday == null || payday <= 0) return own;
    return r.pay_source === 'pay_line' && own != null ? Math.max(own, payday) : payday;
@@ -816,8 +882,64 @@ export const payrollAnswers = (a: IntakeAnswers, reads: IntakeReads | null | und
    const out: IntakeAnswers = { ...a };
    delete out.payday;
    delete out.band;
-   const d = payrollDerived(a.payroute, payslipGrossRatio(a, reads));
+   const d = payrollDerived(bandRouteOf(a), payslipGrossRatio(a, reads));
    return d ? { ...out, ...d } : out;
+};
+/** A CLIENT ABROAD: picked "A client abroad" at "Who pays you?" (not answered = a company here). Pure. */
+export const isAbroad = (a: IntakeAnswers): boolean => a.payer === 'abroad';
+/**
+ * A CLIENT ABROAD: their answer as a pay card answer for working out the band and the payday only (who = customers,
+ * no sender: never a pay check, never users.pay_route). Null when it is not whole. Pure.
+ */
+export const abroadAsRoute = (r: AbroadRoute | null | undefined): PayRoute | null => {
+   if (!r || typeof r !== 'object') return null;
+   const route = {
+      where: r.where,
+      account: r.account ?? null,
+      when: r.when,
+      days: r.days,
+      amount: r.amount,
+      who: 'customers' as const,
+      from: null
+   };
+   return validPayRoute(route) ? route : null;
+};
+const ABROAD_KEYS = ['via', 'client', 'where', 'account', 'when', 'days', 'amount'];
+/** A CLIENT ABROAD: a whole answer (the pay card's checks, a service from the list, the client's name refused like a company's). Pure. */
+export const validAbroad = (v: unknown): v is AbroadRoute => {
+   const x = v as AbroadRoute | null;
+   return (
+      Boolean(x) &&
+      typeof x === 'object' &&
+      Object.keys(x as object).every((k) => ABROAD_KEYS.includes(k)) &&
+      has(OPTIONS.abroadvia, x?.via) &&
+      companyOk(x?.client) &&
+      !hasLinkText(x?.account) &&
+      abroadAsRoute(x) !== null
+   );
+};
+/** A CLIENT ABROAD: the answer as its history lines keep it (another answer makes them stale). Pure. */
+export const abroadRouteKey = (r: AbroadRoute): string =>
+   [r.via, r.where, r.account ?? '', r.when, r.days.join('+'), r.amount, r.client.trim().toLowerCase()].join('|');
+/**
+ * PAYROLL PATH: the answer the band, the payday and the history card's words come from: "How do you get paid?" for a
+ * company here, the client-abroad card's answer (as a route) for a client abroad. Pure.
+ */
+export const bandRouteOf = (a: IntakeAnswers): PayRoute | null =>
+   isAbroad(a) ? abroadAsRoute(a.abroad) : validPayRoute(a.payroute) ? a.payroute : null;
+/**
+ * PAYROLL PATH: the two names are one company: sameCompany, or a pair the team marked "Same company" (the server's
+ * reads.company_pairs, by companyKey; the phone has none). Pure.
+ */
+export const sameCompanyFor = (
+   said: string | null | undefined,
+   seen: string | null | undefined,
+   reads: IntakeReads | null | undefined
+): boolean => {
+   if (sameCompany(said, seen)) return true;
+   const x = companyKey(said);
+   const y = companyKey(seen);
+   return Boolean(x && y) && (reads?.company_pairs ?? []).some((p) => (p.said === x && p.seen === y) || (p.said === y && p.seen === x));
 };
 /** The pay card's answer as the check keeps it: another account, day, amount or company makes an old check stale. Pure. */
 export const payrollRouteKey = (r: Pick<PayRoute, 'where' | 'account' | 'when' | 'days' | 'amount' | 'from'>): string =>
@@ -825,7 +947,7 @@ export const payrollRouteKey = (r: Pick<PayRoute, 'where' | 'account' | 'when' |
 /** PAYROLL PATH: the check of the history on the card now, against the pay card now; null when there is none (or it is stale). */
 export const payrollCheckOf = (a: IntakeAnswers, reads: IntakeReads): PayrollCheck | null => {
    const c = readFor(a, reads, 'gcash')?.payroll_check;
-   return c && validPayRoute(a.payroute) && c.route === payrollRouteKey(a.payroute) ? c : null;
+   return c && !isAbroad(a) && validPayRoute(a.payroute) && c.route === payrollRouteKey(a.payroute) ? c : null;
 };
 /** PAYROLL PATH: "We found your pay" / "We can't see your pay here" is shown for these (no history or cash: no card). */
 export const paymatchShown = (a: IntakeAnswers, reads: IntakeReads): boolean => payMatchView(a, reads) !== null;
@@ -846,7 +968,7 @@ export const payrollSkipsInterview = (a: IntakeAnswers, reads: IntakeReads): boo
       payCheckState(a, reads)?.hold === null &&
       usable(proof) &&
       proof?.doc_type === 'payslip' &&
-      sameCompany(a.jobkind?.company, proof.employer)
+      sameCompanyFor(a.jobkind?.company, proof.employer, reads)
    );
 };
 /**
@@ -872,7 +994,8 @@ export type PayCheckWhy =
    | 'by_payslip'
    | 'unnamed_off'
    | 'ai_no'
-   | 'ai_wait';
+   | 'ai_wait'
+   | 'abroad';
 /** A company name as the pay card and the job card both hold it: case, spaces at the ends and in between left out. */
 const sameText = (x: string | null | undefined, y: string | null | undefined) => {
    const norm = (t: string | null | undefined) => (t ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -880,6 +1003,8 @@ const sameText = (x: string | null | undefined, y: string | null | undefined) =>
 };
 export const payCheckState = (a: IntakeAnswers, reads: IntakeReads): { hold: 'paymatch' | 'paycheck' | null; why: PayCheckWhy } | null => {
    if (!onPayroll(a, reads)) return null;
+   // A CLIENT ABROAD: no payslip and no employer to look for in the history. A person looks, every time, this round.
+   if (isAbroad(a)) return { hold: 'paycheck', why: 'abroad' };
    // A job on the path and no whole pay answer: nothing to check the pay against (never the ✅ on the score alone).
    if (!validPayRoute(a.payroute)) return { hold: 'paycheck', why: 'no_answer' };
    // The pay card's sender is the company on the job card, word for word (the phone copies it; the save refuses any
@@ -917,7 +1042,7 @@ export const payslipEmployerOff = (a: IntakeAnswers, reads: IntakeReads): boolea
    if (!onPayroll(a, reads)) return false;
    const proof = readFor(a, reads, 'proof');
    if (!usable(proof) || proof?.doc_type !== 'payslip' || !companyReadable(proof.employer)) return false;
-   return !sameCompany(a.jobkind?.company, proof.employer);
+   return !sameCompanyFor(a.jobkind?.company, proof.employer, reads);
 };
 export const PAYSLIP_EMPLOYER_OFF = 'Pay check: the company they typed is not the employer on the payslip';
 /**
@@ -945,7 +1070,63 @@ export const PAY_CHECK_WHY: Record<PayCheckWhy, string> = {
    by_payslip: 'Found by the payslip: no sender printed, the payslip’s take-home pay on its payday',
    unnamed_off: 'Pay seen on the day with no sender printed, and it is not the payslip’s take-home pay on its payday',
    ai_no: 'Pay seen on the day with no sender printed, and the AI says it does not read like wages',
-   ai_wait: 'Not checked by the AI yet'
+   ai_wait: 'Not checked by the AI yet',
+   abroad: 'Paid by a client abroad: a person looks'
+};
+/** A CLIENT ABROAD: the history lines for the answer on the card now; null when none were made (or they are stale). Pure. */
+export const abroadCheckOf = (a: IntakeAnswers, reads: IntakeReads): AbroadCheck | null => {
+   const c = readFor(a, reads, 'gcash')?.abroad_check;
+   return c && isAbroad(a) && validAbroad(a.abroad) && c.route === abroadRouteKey(a.abroad) ? c : null;
+};
+const JOB_WORDS: Record<'bpo' | 'va' | 'other', string> = { bpo: 'Call center or BPO', va: 'Virtual assistant', other: 'A job' };
+const VIA_WORDS: Record<AbroadVia, string> = {
+   wise: 'Wise',
+   paypal: 'PayPal',
+   payoneer: 'Payoneer',
+   upwork: 'Upwork',
+   remit: 'a remittance',
+   bank: 'a bank transfer'
+};
+const MARK_WORDS: Record<'service' | 'foreign' | 'client', string> = {
+   service: 'names the service',
+   foreign: 'foreign currency',
+   client: 'names the client'
+};
+const MONTH_ABBR = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+const dayWords = (iso: string) => {
+   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+   return m ? `${MONTH_ABBR[Number(m[2]) - 1]} ${Number(m[3])}` : iso;
+};
+/**
+ * A CLIENT ABROAD, for the team (Telegram card and the admin page): "Job + pay: Virtual assistant for Brightline LLC
+ * (abroad, via Wise) · ₱27,000 on the 15th into GCash". Null without a whole answer. Pure.
+ */
+export const abroadJobLine = (kind: 'bpo' | 'va' | 'other' | null | undefined, r: AbroadRoute | null | undefined): string | null => {
+   if (!validAbroad(r)) return null;
+   const route = abroadAsRoute(r) as PayRoute;
+   const into = accountName(route);
+   return `Job + pay: ${JOB_WORDS[kind ?? 'other']} for ${r.client.trim()} (abroad, via ${VIA_WORDS[r.via]}) · ${payPhrase(route)}${into ? ` into ${into}` : ' in cash'}`;
+};
+/**
+ * A CLIENT ABROAD, for the team: "Pay in history: Dec 15 USD 480 from WISE PAYMENTS (names the service, foreign
+ * currency) · …", "Pay in history: nothing near those days", or why there is none. Information, not a rule. Pure.
+ */
+export const abroadHistoryLine = (a: IntakeAnswers, reads: IntakeReads): string => {
+   const read = readFor(a, reads, 'gcash');
+   if (!read) return 'Pay in history: no history sent';
+   const c = abroadCheckOf(a, reads);
+   if (!c)
+      return read.abroad_check
+         ? 'Pay in history: they changed the pay answer after the history was read'
+         : 'Pay in history: not looked at (the history could not be read)';
+   if (!c.rows.length) return c.near ? 'Pay in history: nothing near those days' : 'Pay in history: no money in';
+   const lines = c.rows.map((x) => {
+      const cur = (x.currency || 'PHP').toUpperCase();
+      const amt = cur === 'PHP' ? `₱${Math.round(x.amount).toLocaleString('en-US')}` : `${cur} ${x.amount.toLocaleString('en-US')}`;
+      const marks = x.marks.length ? ` (${x.marks.map((m) => MARK_WORDS[m]).join(', ')})` : '';
+      return `${dayWords(x.date)} ${amt}${x.sender ? ` from ${x.sender}` : ', no sender printed'}${marks}`;
+   });
+   return `Pay in history: ${c.near ? '' : 'no fixed days, the biggest money in: '}${lines.join(' · ')}`;
 };
 /** The flag for a pay check state: "Pay check: not checked by the AI yet". */
 export const payCheckFlag = (why: PayCheckWhy) => `Pay check: ${PAY_CHECK_WHY[why].charAt(0).toLowerCase()}${PAY_CHECK_WHY[why].slice(1)}`;
@@ -975,7 +1156,7 @@ export const unnamedPayState = (
    const net = proof?.slip?.net;
    const win = payslipWindow(proof?.slip);
    if (!usable(proof) || proof?.doc_type !== 'payslip' || !(typeof net === 'number' && net > 0) || !win) return 'no_payslip';
-   if (!sameCompany(a.jobkind?.company, proof.employer)) return 'company_off';
+   if (!sameCompanyFor(a.jobkind?.company, proof.employer, reads)) return 'company_off';
    const day = isoDay(line.date);
    // Not on the payslip's payday: the history shows that payday (so the pay is not there), or it does not reach it.
    const anchor = isoDay(proof.slip?.pay_date) ?? isoDay(proof.slip?.end) ?? win.from;
@@ -989,7 +1170,8 @@ export const unnamedPayState = (
  * that waits for a person (they are told nothing is wrong and asked nothing). Pure.
  */
 export const payMatchView = (a: IntakeAnswers, reads: IntakeReads): 'found' | 'not_seen' | 'ask_period' | 'neutral' | null => {
-   if (!onPayroll(a, reads)) return null;
+   // A CLIENT ABROAD: no "Your pay" card (nothing is checked; a person looks).
+   if (!onPayroll(a, reads) || isAbroad(a)) return null;
    const c = payrollCheckOf(a, reads);
    if (!c) return readFor(a, reads, 'gcash')?.status === 'timeout' && validPayRoute(a.payroute) ? 'neutral' : null;
    if (c.status !== 'matched' || c.from_self) return c.status === 'mismatch' || c.status === 'not_found' || c.from_self ? 'not_seen' : null;
@@ -1177,7 +1359,11 @@ export const CARDS: readonly CardDef[] = [
          Boolean(a.band) &&
          (a.proof?.files?.length ?? 0) > 0 &&
          Boolean(readFor(a, r, 'proof')) &&
-         doesNotAddUp(saidLowPhp(a), proofOnlyPhp(a, r)),
+         doesNotAddUp(saidLowPhp(a), proofOnlyPhp(a, r)) &&
+         // PAYROLL PATH, a client abroad: a contract or invoice in dollars has no peso figure for us to compare. Not
+         // asked "what doesn't add up" about it: a person looks at every client abroad anyway (a peso figure lower than
+         // they said still asks, as today).
+         !(onPayroll(a, r) && isAbroad(a) && proofOnlyPhp(a, r) == null),
       valid: (v) => {
          const x = v as IntakeAnswers['mismatch'];
          if (!has(OPTIONS.mismatch, x?.v)) return false;
@@ -1517,10 +1703,19 @@ export const PAYROLL_CARDS: readonly CardDef[] = [
       options: () => OPTIONS.jobkind
    },
    {
+      // "Who pays you?": a company here (the pay card as built) or a client abroad (its own card, always a person looks).
+      id: 'payer',
+      kind: 'choice',
+      // Not asked once "How do you get paid?" is answered without it (a row from before this card: a company here).
+      showWhen: (a, r) => onPayroll(a, r) && !(a.payer == null && validPayRoute(a.payroute)),
+      valid: (v) => has(OPTIONS.payer, v),
+      options: () => OPTIONS.payer
+   },
+   {
       // The loan form's card, the same checks; the employer sends it (no second typing of the company).
       id: 'payroute',
       kind: 'compound',
-      showWhen: onPayroll,
+      showWhen: (a, r) => onPayroll(a, r) && !isAbroad(a),
       valid: (v) => {
          const x = v as PayRoute | null;
          return (
@@ -1533,6 +1728,13 @@ export const PAYROLL_CARDS: readonly CardDef[] = [
             !hasLinkText(x.account)
          );
       }
+   },
+   {
+      // A CLIENT ABROAD: how it reaches them, the client's name, then the pay card's questions. Sign-up answers only.
+      id: 'abroad',
+      kind: 'compound',
+      showWhen: (a, r) => onPayroll(a, r) && isAbroad(a),
+      valid: validAbroad
    },
    {
       // After the history was read, when the check found the pay or says it is not there (not for no history or cash).
@@ -1573,7 +1775,9 @@ const PAYROLL_ORDER: readonly CardId[] = [
    'work',
    'jobkind',
    'jobstart',
+   'payer',
    'payroute',
+   'abroad',
    'side',
    ...BUSINESS_CARD_IDS,
    'proof',

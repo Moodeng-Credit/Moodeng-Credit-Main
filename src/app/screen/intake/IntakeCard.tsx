@@ -11,11 +11,11 @@ import { useRentHow } from '@/components/aboutYou/useRentHow';
 
 import { AppsCard } from '@/app/screen/intake/AppsBits';
 import { BizAskCard, BizPhotoCard } from '@/app/screen/intake/BusinessBits';
-import { EVIDENCE, PROOF_COPY, UI } from '@/app/screen/intake/copy';
+import { EVIDENCE, PAYROLL, PROOF_COPY, UI } from '@/app/screen/intake/copy';
 import { boldText, GscoreCard, type GscoreStep, HowToSteps, LANDS_ICONS, SeenRecap } from '@/app/screen/intake/EvidenceBits';
 import { Chips, Fold, GscoreBox, OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
 import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
-import { FamNameCard, FamSendCard, JobKindCard, PayMatchCard, PayRouteCard } from '@/app/screen/intake/PayrollBits';
+import { AbroadCard, FamNameCard, FamSendCard, JobKindCard, PayMatchCard, PayRouteCard } from '@/app/screen/intake/PayrollBits';
 import type { AppsOs, AppsStep } from '@/lib/intake/apps';
 import { bizAskFor, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from '@/lib/intake/business';
 import {
@@ -27,6 +27,7 @@ import {
    type IntakeAnswers,
    type IntakeRead,
    type IntakeReads,
+   isAbroad,
    type Lang,
    MAX_FILES,
    OPTIONS,
@@ -264,7 +265,11 @@ export default function IntakeCard({
          | 'job'
          | 'sell'
          | 'family';
-      const proof = PROOF_COPY[which];
+      // A CLIENT ABROAD: their contract, an invoice or the earnings screen (the same three lines, its own button).
+      const proof =
+         reads?.rules?.payroll === true && answers.work === 'job' && isAbroad(answers)
+            ? { ...PROOF_COPY.job, cta: PAYROLL.abroadProofCta }
+            : PROOF_COPY[which];
       const value = answers[card] as UploadValue | undefined;
       const busy = uploadState === 'uploading' || uploadState === 'checking';
       // Files already sent stay on the card, also right after one more that did not go through (never the skip link then).
@@ -341,7 +346,10 @@ export default function IntakeCard({
                   className="flex items-center justify-center gap-2 rounded-[16px] bg-[#eefaf0] px-4 py-3 text-[15px] font-bold text-[#2f7a3a] dark:bg-[#15291a] dark:text-[#8fe0a0]"
                   role="status"
                >
-                  {halves?.got.length ? (halves.full ? UI.gotMonth(halves.got) : UI.gotPayslip(halves.got))[lang] : (uploadState === 'error' ? UI.stillHere : UI.gotIt)[lang]} ✓
+                  {halves?.got.length
+                     ? (halves.full ? UI.gotMonth(halves.got) : UI.gotPayslip(halves.got))[lang]
+                     : (uploadState === 'error' ? UI.stillHere : UI.gotIt)[lang]}{' '}
+                  ✓
                </div>
             ) : null}
             {have && !busy && halfLine && need && halves ? (
@@ -421,7 +429,18 @@ export default function IntakeCard({
       case 'jobkind':
          return <JobKindCard guess={jobGuess} lang={lang} onCommit={(v) => onCommit(v, false)} value={answers.jobkind} />;
       case 'payroute':
-         return <PayRouteCard company={answers.jobkind?.company ?? ''} lang={lang} onCommit={(v) => onCommit(v, false)} value={answers.payroute} />;
+         return (
+            <PayRouteCard
+               company={answers.jobkind?.company ?? ''}
+               lang={lang}
+               onCommit={(v) => onCommit(v, false)}
+               value={answers.payroute}
+            />
+         );
+      case 'abroad':
+         return (
+            <AbroadCard company={answers.jobkind?.company ?? ''} lang={lang} onCommit={(v) => onCommit(v, false)} value={answers.abroad} />
+         );
       case 'paymatch': {
          const view = payMatchView(answers, reads ?? {});
          const path = readFor(answers, reads ?? {}, 'gcash')?.path;

@@ -12,7 +12,8 @@ import { walletAsk, walletCheck, type WalletCheck, walletLines, walletNotable, t
 import type { IncomeProofRead } from './incomeDocs.ts';
 import { BANDS, type IntakeAnswers, type IntakeRead, type IntakeReads, jobkindGuess, OPTIONS, PAY_CHECK_WHY, payCheckFlag, type PayrollCheck, readFor, TYPED_JOB_SELLER } from './intakeCards.ts';
 import { accountName, payPhrase } from './intakePayroll.ts';
-import type { GroupId } from './intakeCards.ts';
+import type { CompanyPair, GroupId } from './intakeCards.ts';
+import { companyPairsFor } from './intakeCompanyPairs.ts';
 import { evaluateIntake, HOLD_LABEL, type HoldCode, type IntakeMismatch, type IntakeResult, TIER1_AI_BAR } from './intakeEvaluate.ts';
 import { intakeMonthlyPhp } from './intakeRead.ts';
 
@@ -67,7 +68,8 @@ export const intakeProfile = (all: IntakeAnswers, result: IntakeResult): Record<
    // yet. The profession is ONLY the kind ("Call center / BPO", "Virtual assistant"): users.profession reaches lenders
    // (public_user_profiles, the loan request's bio), the company never does. "Another job" writes nothing.
    if (result.payroll) {
-      if (a.payroute) {
+      // A client abroad: never users.pay_route (the loan form asks its own pay card later, as today).
+      if (a.payroute && a.payer !== 'abroad' && !result.payroll.abroadLines) {
          const { was: _was, ...route } = a.payroute;
          out.pay_route = route;
       }
@@ -93,9 +95,9 @@ type IntakeRow = {
  * the server, prescreenV2.ts insertPlan): bpo / va / other, or null. The same guess the job card asks back. Pure.
  */
 export const jobTypedOf = (questions: unknown): IntakeReads['job_typed'] => {
-   const job = (Array.isArray(questions) ? questions : []).find((q) => q && typeof q === 'object' && (q as { kind?: unknown }).kind === 'job') as
-      | { typed_job?: unknown; category?: unknown }
-      | undefined;
+   const job = (Array.isArray(questions) ? questions : []).find(
+      (q) => q && typeof q === 'object' && (q as { kind?: unknown }).kind === 'job'
+   ) as { typed_job?: unknown; category?: unknown } | undefined;
    if (!job) return null;
    return jobkindGuess(typeof job.typed_job === 'string' ? job.typed_job : null, typeof job.category === 'string' ? job.category : null).v;
 };
@@ -121,14 +123,19 @@ export const serverReads = (
    a: IntakeAnswers,
    saved: IntakeReads | null | undefined,
    grade: IncomeProofRead | null | undefined,
-   questions?: unknown
+   questions?: unknown,
+   /** The team's "Same company" pairs (companyPairsFor: never the row's own). */
+   pairs?: CompanyPair[]
 ): IntakeReads => {
    const reads: IntakeReads = { ...(saved ?? {}) };
-   // SIGN-UP PAYROLL PATH: what they typed for the job, from the row's own questions only (never a saved value).
+   // SIGN-UP PAYROLL PATH: what they typed for the job, from the row's own questions only (never a saved value), and
+   // the team's company pairs from the server only (never a saved value either).
    delete reads.job_typed;
+   delete reads.company_pairs;
    if (reads.rules?.payroll === true) {
       const typed = jobTypedOf(questions);
       if (typed) reads.job_typed = typed;
+      if (pairs?.length) reads.company_pairs = pairs;
    }
    const live = readFor(a, reads, 'proof');
    if (!live || live.status !== 'read' || !live.readable) {
@@ -174,7 +181,8 @@ export async function intakeEndView(
       const row = data as (IntakeRow & { draft_intake?: IntakeAnswers | null }) | null;
       if (error || !row?.intake_flow) return { ok: false, error: 'not_found' };
       const answers = row.intake ?? row.draft_intake ?? {};
-      return { ok: true, ...intakeEndViewOf(evaluateIntake(answers, serverReads(answers, row.intake_reads, null, row.questions))) };
+      const pairs = row.intake_reads?.rules?.payroll === true ? await companyPairsFor(svc, row.id) : [];
+      return { ok: true, ...intakeEndViewOf(evaluateIntake(answers, serverReads(answers, row.intake_reads, null, row.questions, pairs))) };
    } catch (err) {
       console.error('intake end view failed', err instanceof Error ? err.message : err);
       return { ok: false, error: 'failed' };
@@ -193,7 +201,9 @@ export async function placeIntake(
    try {
       // Sent with nothing saved (should not happen): evaluates as unfinished, so a person decides.
       const answers = row.intake ?? {};
-      const result = evaluateIntake(answers, serverReads(answers, row.intake_reads, gradeRead, row.questions));
+      // The team's "Same company" pairs, for a stamped row only (never the pair made from this row).
+      const pairs = row.intake_reads?.rules?.payroll === true ? await companyPairsFor(svc, row.id) : [];
+      const result = evaluateIntake(answers, serverReads(answers, row.intake_reads, gradeRead, row.questions, pairs));
       const all = intakeProfile(answers, result);
       const profile = only ? Object.fromEntries(Object.entries(all).filter(([k]) => only.includes(k))) : all;
       const { data, error } = await svc.rpc('intake_place', { p_id: row.id, p_result: result, p_profile: profile });
@@ -319,6 +329,8 @@ const WHEN_SAID: Record<string, string> = { once: 'once a month', twice: 'twice 
 export const payrollLine = (r: IntakeResult | null): string | null => {
    const p = r?.payroll;
    if (!p) return null;
+   // A CLIENT ABROAD: its own two lines; always a person looks.
+   if (p.abroadLines) return `👔 ${p.abroadLines[0].replace(/^Job \+ pay: /, '')} · ${p.abroadLines[1]} ⏳`.slice(0, 500);
    const job = `👔 ${JOB_KIND[p.kind ?? 'other']}${p.company ? ` at ${p.company}` : ''}`;
    const route = p.route;
    const said = route
@@ -379,6 +391,11 @@ export const unnamedPayLine = (c: PayrollCheck, why: string | null, employer: st
  */
 export const payrollCardFacts = (r: IntakeResult | null): Array<{ label: string; value: string }> => {
    const p = r?.payroll;
+   if (p?.abroadLines)
+      return [
+         { label: 'Job + pay', value: p.abroadLines[0].replace(/^Job \+ pay: /, '').slice(0, 220) },
+         { label: 'Pay in history', value: `${p.abroadLines[1].replace(/^Pay in history: /, '').slice(0, 215)} ⏳` }
+      ];
    if (p) {
       const route = p.route;
       const job = `${JOB_KIND[p.kind ?? 'other']}${p.company ? ` at ${p.company}` : ''}`;
@@ -409,7 +426,8 @@ export const payrollCardFacts = (r: IntakeResult | null): Array<{ label: string;
  */
 export const payrollCardChecks = (r: IntakeResult | null): string[] => {
    if (!r || !(r.payroll || r.moneyIn || r.flags.includes(TYPED_JOB_SELLER))) return [];
-   const same = r.payroll?.why ? payCheckFlag(r.payroll.why) : null;
+   // A client abroad: the flag stays on the card (its "Pay in history" line only lists what came in).
+   const same = r.payroll?.why && r.payroll.why !== 'abroad' ? payCheckFlag(r.payroll.why) : null;
    return r.flags.filter((f) => /^(Pay check: |Company said: |No money from )/.test(f) && f !== same);
 };
 
