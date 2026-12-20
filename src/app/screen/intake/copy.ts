@@ -18,7 +18,7 @@ import {
    richAppCard,
    type Text
 } from '@/lib/intake/cards';
-import { accountName, type PayRoute } from '@/lib/intake/payroll';
+import { accountName } from '@/lib/intake/payroll';
 import type { HowToStep } from '@/lib/statement/howto';
 
 const t = (en: string, fil: string): Text => ({ en, fil });
@@ -700,11 +700,15 @@ export const PAYROLL = {
    monthNo: t('No, change it', 'Hindi, babaguhin ko'),
    // One line on each paper: what we look at.
    proofLook: t('We look at your take-home pay.', 'Tinitingnan namin ang take-home pay mo.'),
-   historyTitle: (account: string, day: string) => t(`Show your ${account} history, from ${day} to today`, `Ipakita ang ${account} history mo, mula ${day} hanggang ngayon`),
+   // Always the last 30 days (a payday 31 days back would fall off a "from your last payday" history).
+   historyTitle: (account: string) => t(`Show your ${account} history, last 30 days`, `Ipakita ang ${account} history mo, huling 30 araw`), // FIL: NEEDS A NATIVE SPEAKER CHECK
    historyLook: t('We look for your pay coming in.', 'Hinahanap namin ang pagpasok ng sahod mo.'),
    // "Your pay": found, or not seen.
    found: t('We found your pay', 'Nakita namin ang sahod mo'),
+   foundThanks: t('Thank you.', 'Salamat.'),
    notSeen: t('We can’t see your pay here.', 'Hindi namin makita ang sahod mo dito.'),
+   addShot: t('Add another screenshot', 'Magdagdag ng isa pang screenshot'), // FIL: NEEDS A NATIVE SPEAKER CHECK
+   addShotSub: t('Make sure your last payday is on it.', 'Siguraduhing nandoon ang huling sahod mo.'), // FIL: NEEDS A NATIVE SPEAKER CHECK
    notAccount: (account: string) => t(`Not ${account}? Change it`, `Hindi ${account}? Palitan`),
    anyway: t('Continue anyway', 'Tuloy pa rin'),
    continue: t('Continue', 'Tuloy'),
@@ -721,30 +725,6 @@ export const PAYROLL = {
    famnameBad: t('Type their real name. “Mama” or “family” won’t work.', 'I-type ang totoong pangalan. Hindi puwede ang “mama” o “pamilya”.'),
    famNo: t('No', 'Hindi'),
    famYes: t('Yes', 'Oo')
-};
-const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const isoDay = (d: Date) => d.toISOString().slice(0, 10);
-/**
- * PAYROLL PATH: the day the history must start from: their last payday at least 3 days ago (paid once or twice a month,
- * 31 = the month's last day), else 30 days ago. "Nov 30". Pure (today given).
- */
-export const historyFromDay = (r: Pick<PayRoute, 'when' | 'days'>, today: string): string => {
-   const t0 = Date.parse(`${today}T00:00:00Z`);
-   let best: string | null = null;
-   if (r.when === 'once' || r.when === 'twice') {
-      const [y, m] = [Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1];
-      for (let i = 0; i < 3 && !best; i++) {
-         const last = new Date(Date.UTC(y, m - i + 1, 0)).getUTCDate();
-         const days = r.days
-            .map((d) => isoDay(new Date(Date.UTC(y, m - i, Math.min(d, last)))))
-            .filter((d) => Date.parse(`${d}T00:00:00Z`) <= t0 - 3 * 86_400_000)
-            .sort()
-            .reverse();
-         best = days[0] ?? null;
-      }
-   }
-   const day = best ?? isoDay(new Date(t0 - 30 * 86_400_000));
-   return `${MONTHS_EN[Number(day.slice(5, 7)) - 1]} ${Number(day.slice(8, 10))}`;
 };
 /** PAYROLL PATH: the account their pay lands in, by name (null for cash or no answer yet). Pure. */
 export const payrollAccount = (a: IntakeAnswers, reads: IntakeReads | undefined): string | null =>
@@ -856,7 +836,7 @@ export const cardTitle = (
    // PAYROLL PATH: the history of the account their pay lands in (cash: today's card); "Your pay" not seen.
    if (card === 'gcash' && answers.payroute) {
       const account = payrollAccount(answers, reads);
-      if (account) return PAYROLL.historyTitle(account, historyFromDay(answers.payroute, new Date().toISOString().slice(0, 10)))[lang];
+      if (account) return PAYROLL.historyTitle(account)[lang];
    }
    // SELLERS AND FAMILY MONEY: where the money comes in, and that account's history.
    if (card === 'lands' && onMoneyIn(answers, reads)) return (answers.work === 'sell' ? PAYROLL.landsSell : PAYROLL.landsFamily)[lang];
@@ -866,7 +846,7 @@ export const cardTitle = (
    }
    if (card === 'paymatch' && onPayroll(answers, reads)) {
       const c = readFor(answers, reads, 'gcash')?.payroll_check;
-      if (c && c.status !== 'matched') return PAYROLL.notSeen[lang];
+      if (c && (c.status !== 'matched' || c.from_self)) return PAYROLL.notSeen[lang];
    }
    // Spec 3.8: sellers give sales first; the band card asks what they keep.
    if (card === 'band' && answers.work === 'sell') return UI.keptTitle[lang];
@@ -889,6 +869,10 @@ export const cardSub = (card: CardId, lang: Lang, answers?: IntakeAnswers, reads
    if (answers && reads && onPayroll(answers, reads)) {
       if (card === 'proof') return PAYROLL.proofLook[lang];
       if (card === 'gcash' && payrollAccount(answers, reads)) return PAYROLL.historyLook[lang];
+      if (card === 'paymatch') {
+         const c = readFor(answers, reads, 'gcash')?.payroll_check;
+         return c?.status === 'matched' && !c.from_self ? PAYROLL.foundThanks[lang] : undefined;
+      }
    }
    if (answers && reads && onMoneyIn(answers, reads) && card === 'gcash' && answers.lands && answers.lands !== 'cash') {
       if (answers.work === 'sell') return PAYROLL.lookCustomers[lang];

@@ -71,6 +71,8 @@ type Props = {
    reads?: IntakeReads;
    /** SIGN-UP PAYROLL PATH: "Not BPI? Change it" on "Your pay" (the account changes, then its history is asked). */
    onChangePayAccount?: (place: { where: 'gcash' | 'maya' | 'bank' | 'cash'; account: string | null }) => void;
+   /** SIGN-UP PAYROLL PATH: "Add another screenshot" on "Your pay" (read again with the history already sent). */
+   onAddPayShot?: (files: File[]) => void;
    /** SIGN-UP PAYROLL PATH: the job card's guess from what they typed before the cards (jobkindGuess). */
    jobGuess?: { v: 'bpo' | 'va' | 'other' | null; company: string | null } | null;
 };
@@ -163,6 +165,7 @@ export default function IntakeCard({
    evidence,
    reads,
    onChangePayAccount,
+   onAddPayShot,
    jobGuess
 }: Props) {
    const def = cardById(card)!;
@@ -425,8 +428,11 @@ export default function IntakeCard({
          if (!check || !path || !answers.payroute) return null;
          return (
             <PayMatchCard
+               busy={uploadState === 'uploading' || uploadState === 'checking'}
                check={check}
+               error={uploadError}
                lang={lang}
+               onAddShot={onAddPayShot}
                onChangeAccount={(place) => onChangePayAccount?.(place)}
                onCommit={(v) => onCommit(v, false)}
                path={path}

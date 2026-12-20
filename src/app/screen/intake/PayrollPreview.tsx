@@ -125,6 +125,7 @@ export default function PayrollPreview() {
             card={card}
             jobGuess={scene.guess ?? null}
             lang={lang}
+            onAddPayShot={() => undefined}
             onChangePayAccount={() => undefined}
             onCommit={() => undefined}
             onSkipUpload={() => undefined}

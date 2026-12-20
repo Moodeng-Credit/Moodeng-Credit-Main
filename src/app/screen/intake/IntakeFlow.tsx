@@ -60,12 +60,13 @@ import {
    jobkindGuess,
    onPayroll,
    payrollDerived,
+   payrollRouteKey,
    payrollSkipsInterview,
    readFor,
    type UploadValue,
    visibleAnswers
 } from '@/lib/intake/cards';
-import { accountName } from '@/lib/intake/payroll';
+import { validPayRoute } from '@/lib/intake/payroll';
 import { BIZ_MAX_VIDEO_BYTES, BIZ_PHOTO_CARDS, BIZ_VIDEO_TYPES, bizPhotoFor, type BizSlotCard } from '@/lib/intake/business';
 import {
    APPS_IMAGE_TYPES,
@@ -529,10 +530,45 @@ export default function IntakeFlow({
             delete next.billsby;
             if (token) saveIntakeCard(token, 'billsby', null);
          }
+         // SIGN-UP PAYROLL PATH: the pay card's employer is the company on the job card: a company changed later is
+         // changed there too (the history is then looked at for the new name).
+         if (id === 'jobkind' && latest.current.reads.rules?.payroll === true && next.payroute) {
+            const company = (value as { company?: string } | null)?.company?.trim();
+            if (company && next.payroute.from !== company) {
+               const route = { ...next.payroute, from: company };
+               if (validPayRoute(route)) {
+                  next.payroute = route;
+                  if (token) saveIntakeCard(token, 'payroute', route);
+               }
+            }
+         }
+         // SIGN-UP PAYROLL PATH: a changed pay answer (account, days, amount, employer) sends them back to the history
+         // card: the history and "Your pay" answers go, so the next history is checked against what they say now (a
+         // check against the old answer would never count: payCheckState holds it as stale).
+         const oldRoute = latest.current.answers.payroute;
+         let reads2: IntakeReads | null = null;
+         if (
+            latest.current.reads.rules?.payroll === true &&
+            (id === 'payroute' || id === 'jobkind') &&
+            validPayRoute(oldRoute) &&
+            validPayRoute(next.payroute) &&
+            payrollRouteKey(oldRoute) !== payrollRouteKey(next.payroute) &&
+            (next.gcash || next.paymatch || latest.current.reads.gcash)
+         ) {
+            delete next.gcash;
+            delete next.paymatch;
+            reads2 = { ...latest.current.reads };
+            delete reads2.gcash;
+            forgetFollowups('gcash');
+            if (token) {
+               saveIntakeCard(token, 'gcash', null);
+               saveIntakeCard(token, 'paymatch', null);
+            }
+         }
          // SIGN-UP PAYROLL PATH: the payday and band are worked out from "How do you get paid?" and saved with it (every
          // reader of the answers then works as before); leaving the job answer takes them away again.
          if (onPayroll(next, latest.current.reads)) {
-            const derived = id === 'payroute' ? payrollDerived(value) : id === 'work' ? payrollDerived(next.payroute) : null;
+            const derived = id === 'payroute' || id === 'jobkind' || id === 'work' ? payrollDerived(next.payroute) : null;
             if (derived) {
                next.payday = derived.payday;
                next.band = derived.band;
@@ -562,6 +598,10 @@ export default function IntakeFlow({
             for (const c of BIZ_PHOTO_CARDS.slice(0, 4)) delete r[c];
             setReads(r);
             latest.current = { ...latest.current, reads: r };
+         }
+         if (reads2) {
+            setReads(reads2);
+            latest.current = { ...latest.current, reads: reads2 };
          }
          setAnswers(next);
          // EVIDENCE: the new cards go to the evidence record (and this phone), never to the saved answers.
@@ -604,19 +644,22 @@ export default function IntakeFlow({
    );
 
    /**
-    * SIGN-UP PAYROLL PATH: "Not BPI? Change it" on "Your pay". The pay card's account changes (the one named first is
-    * kept as `was`), the history and "Your pay" answers go, and the history card asks for the new account.
+    * SIGN-UP PAYROLL PATH: "Not BPI? Change it" on "Your pay". The pay card's account changes, the history and "Your
+    * pay" answers go, and the history card asks for the new account. (The account named first is not kept here: the
+    * server never takes it from the phone.)
     */
    const onChangePayAccount = (place: { where: 'gcash' | 'maya' | 'bank' | 'cash'; account: string | null }) => {
       const old = latest.current.answers.payroute;
       if (!old) return;
-      const route = { ...old, where: place.where, account: place.where === 'bank' ? place.account : null, was: old.was ?? accountName(old) };
+      const { was: _was, ...rest } = old;
+      const route = { ...rest, where: place.where, account: place.where === 'bank' ? place.account : null };
       if (!cardById('payroute')!.valid(route, latest.current.answers, latest.current.reads)) return;
       const next: IntakeAnswers = { ...latest.current.answers, payroute: route };
       delete next.gcash;
       delete next.paymatch;
       const r: IntakeReads = { ...latest.current.reads };
       delete r.gcash;
+      forgetFollowups('gcash');
       setAnswers(next);
       setReads(r);
       latest.current = { ...latest.current, answers: next, reads: r };
@@ -664,6 +707,18 @@ export default function IntakeFlow({
       }
       if (strict && id === 'proof') setMeterEvent('proof');
       setUpload({ state: 'done', error: null });
+   };
+
+   /**
+    * SIGN-UP PAYROLL PATH: "Add another screenshot" on "We can't see your pay here.": read again with the history
+    * already sent. Then the first open card: "Your pay" again (found or still not), or the next one when the new read
+    * has no check to show (unreadable: the history card asks again).
+    */
+   const onAddPayShot = async (files: File[]) => {
+      await onUpload('gcash', files, true);
+      const a = latest.current.answers;
+      const r = latest.current.reads;
+      dispatch({ type: 'resume', answers: a, reads: rr(r) });
    };
 
    /** EVIDENCE: drop the follow-up answers given about a card's earlier read. */
@@ -1043,6 +1098,7 @@ export default function IntakeFlow({
             <StatementStep
                answered={Object.keys(plain.answers).length}
                context="registration"
+               payroll={reads.rules?.payroll === true}
                key="statement-need-proof"
                lang={lang}
                onDone={onStatement}
@@ -1108,6 +1164,7 @@ export default function IntakeFlow({
             <StatementStep
                answered={Object.keys(plain.answers).length}
                context="registration"
+               payroll={reads.rules?.payroll === true}
                key="statement-send"
                lang={lang}
                onDone={onStatement}
@@ -1124,6 +1181,7 @@ export default function IntakeFlow({
             <StatementStep
                answered={Object.keys(plain.answers).length}
                context="registration"
+               payroll={reads.rules?.payroll === true}
                key="statement-end"
                lang={lang}
                onDone={onStatement}
@@ -1198,6 +1256,7 @@ export default function IntakeFlow({
             <StatementStep
                answered={Object.keys(plain.answers).length}
                context="registration"
+               payroll={reads.rules?.payroll === true}
                key="statement-card"
                lang={lang}
                // Proof required: at the proof card, "I'll send a payslip instead" (the proof card comes next).
@@ -1242,6 +1301,7 @@ export default function IntakeFlow({
             lang={lang}
             reads={rr(reads)}
             onChangePayAccount={onChangePayAccount}
+            onAddPayShot={(files) => void onAddPayShot(files)}
             jobGuess={jobGuess}
             onCommit={(value, auto) => commit(current, value, auto)}
             onSkipUpload={() =>

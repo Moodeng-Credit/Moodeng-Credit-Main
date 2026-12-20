@@ -2,14 +2,14 @@
 // src/lib/intake/cards.ts (PAYROLL_CARDS) and the pay card's checks in src/lib/intake/payroll.ts (the loan form's
 // "How do you get paid?" checks, the same file on the server). The pay card reuses the loan form card's parts
 // (PayPlacePicker, moneyParts); who sends it is their employer, by the company they named on the job card.
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { chip, ChoiceChips, Label, NameBox, Peso } from '@/components/aboutYou/moneyParts';
 import { NO_PLACE, type PayPlace, PayPlacePicker, placeAccount, placeBad, placeReady } from '@/components/aboutYou/PayPlacePicker';
 
 import { PAYROLL, UI } from '@/app/screen/intake/copy';
 import { OptionList, PesoBox } from '@/app/screen/intake/IntakeInputs';
-import { famnameOk, type IntakeAnswers, type Lang, OPTIONS, type PayrollCheck } from '@/lib/intake/cards';
+import { famnameOk, type IntakeAnswers, type Lang, MAX_FILES, OPTIONS, type PayrollCheck } from '@/lib/intake/cards';
 import {
    accountName,
    daysWanted,
@@ -28,6 +28,8 @@ import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connect
 
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
 const DAYS = Array.from({ length: 30 }, (_, i) => i + 1);
+/** The history card's file types (IntakeCard's DOC_ACCEPT). */
+const DOC_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf';
 
 /** The picker's value for a saved answer (a bank not on the list is "another one", typed). Pure. */
 const placeOf = (r: Pick<PayRoute, 'where' | 'account'> | null | undefined): PayPlace => {
@@ -137,8 +139,7 @@ export function PayRouteCard({
       days,
       amount,
       who: 'employer',
-      from: company,
-      ...(value?.was ? { was: value.was } : {})
+      from: company
    };
    const ready = placeReady(place) && when != null && days.length === want && amount > 0;
    const save = () => {
@@ -239,24 +240,34 @@ export function PayRouteCard({
 }
 
 /**
- * "Your pay", after their history is read: found (up to 2 lines as the history prints them) or not seen here, with
- * one link to change the account their pay lands in (then that account's history is asked) and a small way on.
+ * "Your pay", after their history is read. Found: the title, "Thank you.", Continue (no lines: the team sees them).
+ * Not seen here: "Add another screenshot" (read again with the first), then two links: change the account their pay
+ * lands in (then that account's history is asked), or go on anyway (the team then checks it by hand).
  */
 export function PayMatchCard({
    check,
    route,
    path,
    lang,
+   busy = false,
+   error = null,
    onCommit,
-   onChangeAccount
+   onChangeAccount,
+   onAddShot
 }: {
    check: PayrollCheck;
    route: PayRoute;
    path: string;
    lang: Lang;
+   /** A screenshot being sent or read now. */
+   busy?: boolean;
+   error?: string | null;
    onCommit: (v: NonNullable<IntakeAnswers['paymatch']>) => void;
    onChangeAccount: (place: Pick<PayRoute, 'where' | 'account'>) => void;
+   /** One more screenshot of the same history (read again together with the first). */
+   onAddShot?: (files: File[]) => void;
 }) {
+   const fileRef = useRef<HTMLInputElement>(null);
    const [changing, setChanging] = useState(false);
    const [place, setPlace] = useState<PayPlace>(NO_PLACE);
    const [tried, setTried] = useState(false);
@@ -288,35 +299,38 @@ export function PayMatchCard({
          </div>
       );
    if (check.status === 'matched' && !check.from_self)
-      return (
-         <div className="ph-no-capture contents" data-clarity-mask="true">
-            <ul className="flex flex-col gap-2" data-testid="intake-paymatch-rows">
-               {check.rows.slice(0, 2).map((r) => (
-                  <li
-                     className="flex items-center justify-between gap-3 rounded-[16px] bg-[#eefaf0] px-4 py-3 text-[15px] text-[#2f7a3a] dark:bg-[#15291a] dark:text-[#8fe0a0]"
-                     key={`${r.date}-${r.amount}`}
-                  >
-                     <span className="flex flex-col">
-                        <span className="font-bold">{r.date}</span>
-                        {r.sender ? <span className="text-[13px]">{r.sender}</span> : null}
-                     </span>
-                     <span className="font-bold">{peso(r.amount)} ✓</span>
-                  </li>
-               ))}
-            </ul>
-            <PrimaryButton onClick={() => onCommit({ v: 'ok', path })}>{PAYROLL.continue[lang]}</PrimaryButton>
-         </div>
-      );
+      return <PrimaryButton onClick={() => onCommit({ v: 'ok', path })}>{PAYROLL.continue[lang]}</PrimaryButton>;
+   const link = 'min-h-[44px] text-center text-[14px] font-semibold text-[#7661f9] underline disabled:opacity-50';
    return (
       <div className="ph-no-capture contents" data-clarity-mask="true">
-         <PrimaryButton onClick={() => setChanging(true)}>{PAYROLL.notAccount(account)[lang]}</PrimaryButton>
-         <button
-            className="min-h-[44px] text-center text-[14px] font-semibold text-[#7661f9] underline"
-            onClick={() => onCommit({ v: 'anyway', path })}
-            type="button"
-         >
-            {PAYROLL.anyway[lang]}
-         </button>
+         <input
+            accept={DOC_ACCEPT}
+            className="hidden"
+            data-testid="intake-paymatch-file"
+            multiple
+            onChange={(e) => {
+               const files = e.target.files ? Array.from(e.target.files).slice(0, MAX_FILES.gcash) : [];
+               if (fileRef.current) fileRef.current.value = '';
+               if (files.length && onAddShot) onAddShot(files);
+            }}
+            ref={fileRef}
+            type="file"
+         />
+         {error ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{error}</p> : null}
+         <div className="flex flex-col gap-1.5">
+            <PrimaryButton disabled={busy || !onAddShot} onClick={() => fileRef.current?.click()}>
+               {busy ? UI.checking[lang] : PAYROLL.addShot[lang]}
+            </PrimaryButton>
+            <p className="text-center text-[14px] text-[#594d65] dark:text-[#d9cfe8]">{PAYROLL.addShotSub[lang]}</p>
+         </div>
+         <div className="flex flex-col">
+            <button className={link} disabled={busy} onClick={() => setChanging(true)} type="button">
+               {PAYROLL.notAccount(account)[lang]}
+            </button>
+            <button className={link} disabled={busy} onClick={() => onCommit({ v: 'anyway', path })} type="button">
+               {PAYROLL.anyway[lang]}
+            </button>
+         </div>
       </div>
    );
 }

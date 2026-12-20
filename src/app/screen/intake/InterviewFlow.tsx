@@ -243,7 +243,8 @@ export default function InterviewFlow({
       state: statementGate.state ?? STATEMENT_OFF,
       token,
       onDone: onStatementDone,
-      active: statementHere
+      active: statementHere,
+      payroll: liveReads.rules?.payroll === true
    });
 
    // The end: the server works out its (team-only) summary; then the help rounds if it has one thing to ask.

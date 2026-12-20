@@ -101,6 +101,8 @@ export type StatementStepProps = {
    payslipExit?: boolean;
    /** Proof required only: income cards answered so far (the chances meter). */
    answered?: number;
+   /** SIGN-UP PAYROLL PATH: this sign-up is stamped with the path (the read checks the history against the pay card). */
+   payroll?: boolean;
 };
 export type StepScene = {
    bg: Bg;
@@ -248,12 +250,15 @@ export function useStatementStep({
    startView,
    startMisses = 0,
    payslipExit = false,
-   answered = 0
+   answered = 0,
+   payroll = false
 }: StatementStepProps & { active?: boolean }): {
    scene: StepScene;
    content: ReactElement;
    card: string;
 } {
+   // SIGN-UP PAYROLL PATH: the hint only on a stamped sign-up (switch off: the calls are exactly as before).
+   const pr = payroll ? { payroll: true } : undefined;
    const L = useCallback((k: StatementKey, vars?: Record<string, string | number>) => S(k, lang, vars), [lang]);
    const strict = isStrict(state, context);
    const first: View = strict && startView ? startView : context === 'loan_request' ? 'loan' : 'ask';
@@ -401,8 +406,8 @@ export function useStatementStep({
       lastImages.current = new Map(sent.flatMap((path, i) => (files[i]?.type.startsWith('image/') ? [[path, files[i]] as const] : [])));
       if (routeMark.current) mark('route', routeMark.current);
       if (files.some((f) => f.type === 'application/pdf')) setBusy('unlocking');
-      const r = await readStatement(id, sent);
-      if (!r) return couldNotCheck(() => readStatement(id, sent).then((again) => (again ? afterRead(again, sent) : undefined)), files.length);
+      const r = await readStatement(id, sent, pr);
+      if (!r) return couldNotCheck(() => readStatement(id, sent, pr).then((again) => (again ? afterRead(again, sent) : undefined)), files.length);
       afterRead(r, sent);
    };
    /**
@@ -482,13 +487,13 @@ export function useStatementStep({
       const id = sidRef.current;
       if (!id || !lockPath || busy) return;
       setBusy('unlocking');
-      const r = await readStatement(id, [lockPath], { password: pw });
+      const r = await readStatement(id, [lockPath], { password: pw, ...pr });
       setBusy(null);
       // Could not check is not a wrong password: no try is used up.
       if (!r) {
          const path = lockPath;
          return couldNotCheck(() =>
-            readStatement(id, [path], { password: pw }).then((again) => {
+            readStatement(id, [path], { password: pw, ...pr }).then((again) => {
                if (!again) return;
                if (again.problem !== 'locked') {
                   setPages((n) => n + 1);
@@ -520,11 +525,11 @@ export function useStatementStep({
               files
            )
          : null;
-      const ok = id && sent ? await readStatement(id, sent, { attach: true }) : null;
+      const ok = id && sent ? await readStatement(id, sent, { attach: true, ...pr }) : null;
       // Uploaded but not checked: the same files again, not "your pictures did not open".
       if (id && sent && !ok) {
          return couldNotCheck(async () => {
-            const again = await readStatement(id, sent, { attach: true });
+            const again = await readStatement(id, sent, { attach: true, ...pr });
             const sub = again ? await submitStatement(id) : null;
             if (!sub) return;
             setResult(sub);
