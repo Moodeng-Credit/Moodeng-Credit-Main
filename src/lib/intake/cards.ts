@@ -603,13 +603,13 @@ export const OPTIONS = {
       o('here', 'A company here', 'Kumpanya dito'), // FIL: NEEDS A NATIVE SPEAKER CHECK
       o('abroad', 'A client abroad', 'Client sa abroad') // FIL: NEEDS A NATIVE SPEAKER CHECK
    ],
-   // PAYROLL PATH, a client abroad: "How does it reach you?"
+   // PAYROLL PATH, a client abroad: "How does your client pay you?"
    abroadvia: [
       o('wise', 'Wise', 'Wise'),
       o('paypal', 'PayPal', 'PayPal'),
       o('payoneer', 'Payoneer', 'Payoneer'),
       o('upwork', 'Upwork', 'Upwork'),
-      o('remit', 'Remittance', 'Remittance'), // FIL: NEEDS A NATIVE SPEAKER CHECK
+      o('remit', 'Remittance center', 'Remittance center'), // FIL: NEEDS A NATIVE SPEAKER CHECK
       o('bank', 'Bank transfer', 'Bank transfer') // FIL: NEEDS A NATIVE SPEAKER CHECK
    ],
    // FULL LIST: "Why not borrow there now?" on the lending-apps-before card.
@@ -1084,7 +1084,7 @@ const VIA_WORDS: Record<AbroadVia, string> = {
    paypal: 'PayPal',
    payoneer: 'Payoneer',
    upwork: 'Upwork',
-   remit: 'a remittance',
+   remit: 'a remittance center',
    bank: 'a bank transfer'
 };
 const MARK_WORDS: Record<'service' | 'foreign' | 'client', string> = {
@@ -1099,13 +1099,13 @@ const dayWords = (iso: string) => {
 };
 /**
  * A CLIENT ABROAD, for the team (Telegram card and the admin page): "Job + pay: Virtual assistant for Brightline LLC
- * (abroad, via Wise) · ₱27,000 on the 15th into GCash". Null without a whole answer. Pure.
+ * (client abroad, pays by Wise) · ₱27,000 on the 15th, taken out to GCash". Null without a whole answer. Pure.
  */
 export const abroadJobLine = (kind: 'bpo' | 'va' | 'other' | null | undefined, r: AbroadRoute | null | undefined): string | null => {
    if (!validAbroad(r)) return null;
    const route = abroadAsRoute(r) as PayRoute;
    const into = accountName(route);
-   return `Job + pay: ${JOB_WORDS[kind ?? 'other']} for ${r.client.trim()} (abroad, via ${VIA_WORDS[r.via]}) · ${payPhrase(route)}${into ? ` into ${into}` : ' in cash'}`;
+   return `Job + pay: ${JOB_WORDS[kind ?? 'other']} for ${r.client.trim()} (client abroad, pays by ${VIA_WORDS[r.via]}) · ${payPhrase(route)}${into ? `, taken out to ${into}` : ', taken out in cash'}`;
 };
 /**
  * A CLIENT ABROAD, for the team: "Pay in history: Dec 15 USD 480 from WISE PAYMENTS (names the service, foreign

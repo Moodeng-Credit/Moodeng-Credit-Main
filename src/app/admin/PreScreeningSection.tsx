@@ -118,7 +118,7 @@ type PreScreening = {
    followup_questions: FollowupQuestion[] | null;
    followup_answers: FollowupAnswer[] | null;
    user: { username: string | null; email: string | null } | null;
-   /** Sign-up income questions: the result, and the rules stamped at the start (payroll path: 20261220140000). */
+   /** Sign-up income questions: the result, and the rules stamped at the start (payroll path: 20261220160000). */
    intake_result?: PayrollRowResult;
    intake_rules?: unknown;
 };

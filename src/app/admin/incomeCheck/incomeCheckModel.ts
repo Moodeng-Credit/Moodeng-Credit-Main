@@ -556,7 +556,7 @@ export const answerValue = (card: string, v: unknown, a: IntakeAnswers, appCard:
                     : x.where === 'maya'
                       ? 'Maya'
                       : 'cash';
-            return `${optionLabel(OPTIONS.abroadvia, x.via)} from ${str(x.client) ? (x.client as string) : '—'} · ${num(x.amount) != null ? peso(num(x.amount) as number) : '—'} ${plain(x.when)}${days ? ` (${days})` : ''} into ${into}`;
+            return `${optionLabel(OPTIONS.abroadvia, x.via)} from ${str(x.client) ? (x.client as string) : '—'} · ${num(x.amount) != null ? peso(num(x.amount) as number) : '—'} ${plain(x.when)}${days ? ` (${days})` : ''}, taken out to ${into}`;
          }
          case 'paymatch':
             return x.v === 'ok' ? 'Saw their pay found' : x.v === 'anyway' ? 'Pay not seen: went on anyway' : plain(v);

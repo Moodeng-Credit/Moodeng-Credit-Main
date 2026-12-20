@@ -42,7 +42,8 @@ export function PayPlacePicker({
    options,
    tried,
    lang,
-   notBank
+   notBank,
+   ask
 }: {
    value: PayPlace;
    onChange: (next: PayPlace) => void;
@@ -52,13 +53,15 @@ export function PayPlacePicker({
    lang: 'en' | 'fil';
    /** A bank left out of the list: the one they say it is not. */
    notBank?: string;
+   /** Another question and hint above the places (a client abroad: "Where do you take it out?"). Default: today's. */
+   ask?: { label: string; hint: string };
 }) {
    const copy = COPY[lang];
    return (
       <>
          <ChoiceChips
-            hint={copy.whereHint}
-            label={copy.where}
+            hint={ask?.hint ?? copy.whereHint}
+            label={ask?.label ?? copy.where}
             onPick={(where) => onChange({ ...value, where })}
             options={options.map((id) => ({ id, text: copy.places[id] }))}
             testId="pay-route-where"

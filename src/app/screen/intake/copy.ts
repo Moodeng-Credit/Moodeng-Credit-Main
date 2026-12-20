@@ -129,7 +129,11 @@ export const CARD_COPY: Record<CardId, { title: Text; sub?: Text }> = {
    jobkind: { title: t('What kind of job?', 'Anong klaseng trabaho?') }, // FIL: NEEDS A NATIVE SPEAKER CHECK
    payroute: { title: t('How do you get paid?', 'Paano ka sinasahuran?') }, // FIL: NEEDS A NATIVE SPEAKER CHECK
    payer: { title: t('Who pays you?', 'Sino ang nagbabayad sa iyo?') }, // FIL: NEEDS A NATIVE SPEAKER CHECK
-   abroad: { title: t('How does it reach you?', 'Paano ito dumarating sa iyo?') }, // FIL: NEEDS A NATIVE SPEAKER CHECK
+   // Their client's pay, never our loan ("how do we reach Upwork?" was the first reading of the old title).
+   abroad: {
+      title: t('How does your client pay you?', 'Paano ka binabayaran ng client mo?'), // FIL: NEEDS A NATIVE SPEAKER CHECK
+      sub: t('Your pay, not your loan.', 'Ang sahod mo, hindi ang loan mo.') // FIL: NEEDS A NATIVE SPEAKER CHECK
+   },
    paymatch: { title: t('We found your pay', 'Nakita namin ang sahod mo') }, // FIL: NEEDS A NATIVE SPEAKER CHECK
    famsend: { title: t('Do you send money to family each month?', 'Nagpapadala ka ba ng pera sa pamilya buwan-buwan?') }, // FIL: NEEDS A NATIVE SPEAKER CHECK
    // FIL: NEEDS A NATIVE SPEAKER CHECK
@@ -719,6 +723,9 @@ export const PAYROLL = {
    abroadProofCta: t('Add it', 'Idagdag'), // FIL: NEEDS A NATIVE SPEAKER CHECK
    client: t('Client or company name', 'Pangalan ng client o kumpanya'), // FIL: NEEDS A NATIVE SPEAKER CHECK
    clientHint: t('As it shows when they pay you.', 'Kung paano ito lumalabas kapag binabayaran ka nila.'), // FIL: NEEDS A NATIVE SPEAKER CHECK
+   // A client abroad: the money sits in Wise / PayPal / Upwork first; we ask where they take it out in pesos.
+   takeOut: t('Where do you take it out?', 'Saan mo ito kinukuha?'), // FIL: NEEDS A NATIVE SPEAKER CHECK
+   takeOutHint: t('GCash, Maya or bank: where it lands in pesos.', 'GCash, Maya o bangko: kung saan ito pumapasok bilang piso.'), // FIL: NEEDS A NATIVE SPEAKER CHECK
    pesosEach: t('About how much lands each time, in pesos?', 'Mga magkano ang pumapasok kada bayad, sa piso?'), // FIL: NEEDS A NATIVE SPEAKER CHECK
    pesosMonth: t('About how much in a normal month, in pesos?', 'Mga magkano sa karaniwang buwan, sa piso?'), // FIL: NEEDS A NATIVE SPEAKER CHECK
    // Always the last 30 days (a payday 31 days back would fall off a "from your last payday" history).

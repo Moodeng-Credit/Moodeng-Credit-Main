@@ -31,8 +31,8 @@ begin
    end if;
    for f in
       select * from (values
-         ('public.pre_screening_intake_save(text, text, jsonb)', 'cfa2e5695bcb7f5f6d3790e1da1c64a4', '91b7fe355d163124bfdfb39a8a673413'),
-         ('app_private.intake_full_value_ok(text, jsonb, text, boolean)', '71efbcef2d35cb27504e059d5de91b0f', 'f6c895be429a58503723516d8e6f0513')
+         ('public.pre_screening_intake_save(text, text, jsonb)', 'cfa2e5695bcb7f5f6d3790e1da1c64a4', 'f7ff977449979d17434b256014ce5247'),
+         ('app_private.intake_full_value_ok(text, jsonb, text, boolean)', '71efbcef2d35cb27504e059d5de91b0f', '517fec87cc1ed34522bbfc03b69ffa2d')
       ) as t(fn, was, mine)
    loop
       select md5(p.prosrc) into h from pg_proc p where p.oid = to_regprocedure(f.fn);
@@ -126,7 +126,7 @@ begin
       return s in ('gcash', 'maya', 'bank', 'cash');
     when 'famname' then
       return s is not null and length(btrim(s)) >= 2 and length(s) <= 40 and app_private.pay_route_name_ok(s) and app_private.intake_no_link(s);
-    -- PAYROLL PATH, part 2 (20261220140000): "Who pays you?" and a client abroad.
+    -- PAYROLL PATH, part 2 (20261220160000): "Who pays you?" and a client abroad.
     when 'payer' then
       return s in ('here', 'abroad');
     when 'abroad' then
@@ -216,7 +216,7 @@ begin
     v_draft := coalesce(s.draft_intake, '{}'::jsonb) - p_card;
   else
     if not coalesce(app_private.intake_full_value_ok(p_card, p_value, s.token, v_full), false) then raise exception 'bad_value' using detail = p_card; end if;
-    -- A client abroad (20261220140000): "How do you get paid?" and "Your pay" only for a company here, the client-abroad
+    -- A client abroad (20261220160000): "How do you get paid?" and "Your pay" only for a company here, the client-abroad
     -- card only for a client abroad (sign-up answers only: never users.pay_route).
     if (p_card in ('payroute', 'paymatch') and s.draft_intake->>'payer' = 'abroad')
        or (p_card = 'abroad' and s.draft_intake->>'payer' is distinct from 'abroad') then

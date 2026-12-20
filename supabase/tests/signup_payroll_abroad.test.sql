@@ -1,4 +1,4 @@
--- Behaviour tests for 20261220140000_signup_payroll_abroad (part 2 of the sign-up payroll path, switch signup_payroll_path),
+-- Behaviour tests for 20261220160000_signup_payroll_abroad (part 2 of the sign-up payroll path, switch signup_payroll_path),
 -- on ONE throwaway database built by signup_payroll_abroad.sh: signup_payroll_path.sh's chain with 20261220120000, this
 -- file's part 1, the new migration twice, then this file with -v run_tests=1 and -v fx=<the counts fixture>. Expected
 -- last line "N/N passed". Everyone here is made up (numbered); the counts rows are evaluateIntake's own output

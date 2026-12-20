@@ -1,4 +1,4 @@
-// Sign-up payroll path, part 2 (migration 20261220140000, behind signup_payroll_path, off): "Who pays you?" and a client
+// Sign-up payroll path, part 2 (migration 20261220160000, behind signup_payroll_path, off): "Who pays you?" and a client
 // abroad (always a person looks, never a reject, never users.pay_route), the team's "Same company" pairs (server only),
 // and the counts block's fixtures (real evaluateIntake output, read by the local Postgres test). Made-up people and
 // companies only.
@@ -205,9 +205,10 @@ describe('client abroad: the cards', () => {
       // The pay card answer left over from before they changed "Who pays you?" counts for nothing.
       expect(bandRouteOf({ ...AB, payroute: { ...ROUTE, amount: 3_000 } })?.amount).toBe(13_500);
    });
-   it('the words: "Who pays you?", "How does it reach you?", the papers card and its line', () => {
+   it('the words: "Who pays you?", "How does your client pay you?" ("Your pay, not your loan."), the papers card and its line', () => {
       expect(cardTitle('payer', AB, 'en', ON)).toBe('Who pays you?');
-      expect(cardTitle('abroad', AB, 'en', ON)).toBe('How does it reach you?');
+      expect(cardTitle('abroad', AB, 'en', ON)).toBe('How does your client pay you?');
+      expect(cardSub('abroad', 'en', AB, ON)).toBe('Your pay, not your loan.');
       expect(cardTitle('proof', AB, 'en', ON)).toBe('Show your contract, invoice or earnings screen');
       expect(cardSub('proof', 'en', AB, ON)).toBe('We look at who pays you and how much.');
       expect(cardTitle('gcash', AB, 'en', ON)).toBe('Show your GCash history, last 30 days');
@@ -251,7 +252,7 @@ describe('client abroad: always a person looks, never a reject', () => {
    it('the team: "Job + pay" and "Pay in history" (marked lines; nothing near; stale; no history)', () => {
       const res = evaluateIntake(AB, perfect);
       expect(res.payroll?.abroadLines).toEqual([
-         'Job + pay: Virtual assistant for Brightline Studio LLC (abroad, via Wise) · ₱13,500 on the 15th and the last day into GCash',
+         'Job + pay: Virtual assistant for Brightline Studio LLC (client abroad, pays by Wise) · ₱13,500 on the 15th and the last day, taken out to GCash',
          'Pay in history: Dec 15 ₱13,500 from WISE PAYMENTS LTD (names the service)'
       ]);
       const usd = lines([
@@ -267,19 +268,19 @@ describe('client abroad: always a person looks, never a reject', () => {
       );
       expect(abroadHistoryLine(AB, ON)).toBe('Pay in history: no history sent');
       expect(abroadJobLine('bpo', { ...ABROAD, via: 'remit', where: 'cash' })).toBe(
-         'Job + pay: Call center or BPO for Brightline Studio LLC (abroad, via a remittance) · ₱13,500 on the 15th and the last day in cash'
+         'Job + pay: Call center or BPO for Brightline Studio LLC (client abroad, pays by a remittance center) · ₱13,500 on the 15th and the last day, taken out in cash'
       );
    });
    it('the call line uses their own words', () => {
       expect(evaluateIntake(AB, perfect).callLines).toContain(
-         'Brightline Studio LLC pays you ₱13,500 on the 15th and the last day from abroad, into GCash — right?'
+         'Brightline Studio LLC pays you ₱13,500 on the 15th and the last day from abroad, taken out to GCash — right?'
       );
    });
    it('the team’s answer list names both new answers', () => {
       const ls = answerLines(AB, perfect, null);
       const by = Object.fromEntries(ls.map((l) => [l.card, l]));
       expect(by.payer).toMatchObject({ title: 'Who pays you?', value: 'A client abroad' });
-      expect(by.abroad.value).toBe('Wise from Brightline Studio LLC · ₱13,500 twice (15, last day) into GCash');
+      expect(by.abroad.value).toBe('Wise from Brightline Studio LLC · ₱13,500 twice (15, last day), taken out to GCash');
       expect(ls.map((l) => l.card)).not.toContain('payroute');
    });
    it('a company here is unchanged by all of this (same result with and without "Who pays you?" answered)', () => {

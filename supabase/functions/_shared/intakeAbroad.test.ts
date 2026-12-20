@@ -1,5 +1,5 @@
 // cd supabase/functions && deno test --no-check --allow-env --allow-read _shared/intakeAbroad.test.ts
-// SIGN-UP PAYROLL PATH, part 2 (migration 20261220140000): a client abroad's history lines, the team's "Same company"
+// SIGN-UP PAYROLL PATH, part 2 (migration 20261220160000): a client abroad's history lines, the team's "Same company"
 // pairs on the server, and what the team reads. Made-up people, companies and amounts only.
 import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
@@ -179,14 +179,14 @@ Deno.test('abroad: the team’s lines on the Telegram card and the person page; 
    assertEquals(payrollCardFacts(res), [
       {
          label: 'Job + pay',
-         value: 'Virtual assistant for Brightline Studio LLC (abroad, via Wise) · ₱13,500 on the 15th and the last day into GCash'
+         value: 'Virtual assistant for Brightline Studio LLC (client abroad, pays by Wise) · ₱13,500 on the 15th and the last day, taken out to GCash'
       },
       {
          label: 'Pay in history',
          value: 'Nov 30 ₱13,000, no sender printed · Dec 16 ₱13,440 from BRIGHTLINE STUDIO LLC USD (foreign currency, names the client) ⏳'
       }
    ]);
-   assert(payrollLine(res)?.startsWith('👔 Virtual assistant for Brightline Studio LLC (abroad, via Wise)'));
+   assert(payrollLine(res)?.startsWith('👔 Virtual assistant for Brightline Studio LLC (client abroad, pays by Wise)'));
    assert(payrollLine(res)?.endsWith('⏳'));
    // Even with an old pay card answer left in the answers: never users.pay_route for a client abroad.
    const profile = intakeProfile(

@@ -1,5 +1,5 @@
 #!/bin/sh
-# 20261220140000_signup_payroll_abroad on a throwaway local Postgres (PGHOST / PGPORT / PGUSER point at it): the chain of
+# 20261220160000_signup_payroll_abroad on a throwaway local Postgres (PGHOST / PGPORT / PGUSER point at it): the chain of
 # signup_payroll_path.sh with 20261220120000, then this migration twice, the guard (stops without Part 1, stops on a
 # changed function), the checks, and Part 1's own checks again (nothing of theirs may change). Made-up people only.
 set -e
@@ -28,7 +28,7 @@ dbn="payroll_abroad_nop1_$$"
 createdb -T "$db" "$dbn"
 trap 'dropdb --if-exists "$db"; dropdb --if-exists "$dbn"' EXIT
 before=$(psql -qXAt -d "$dbn" -c "select md5(prosrc) from pg_proc where oid = 'public.pre_screening_intake_save(text, text, jsonb)'::regprocedure")
-if out=$(psql -qX -v ON_ERROR_STOP=1 -d "$dbn" -f ../migrations/20261220140000_signup_payroll_abroad.sql 2>&1); then
+if out=$(psql -qX -v ON_ERROR_STOP=1 -d "$dbn" -f ../migrations/20261220160000_signup_payroll_abroad.sql 2>&1); then
   echo "guard: FAIL (ran without 20261220120000)"; exit 1
 else
   msg='apply 20261220120000_signup_payroll_path first'
@@ -40,8 +40,8 @@ tbl=$(psql -qXAt -d "$dbn" -c "select to_regclass('public.intake_company_pairs')
 
 # Part 1, then this file twice.
 run -f ../migrations/20261220120000_signup_payroll_path.sql
-run -f ../migrations/20261220140000_signup_payroll_abroad.sql
-run -f ../migrations/20261220140000_signup_payroll_abroad.sql
+run -f ../migrations/20261220160000_signup_payroll_abroad.sql
+run -f ../migrations/20261220160000_signup_payroll_abroad.sql
 echo "guard: first and second run passed"
 
 # Part 1's save changed by someone else in between: this file stops before replacing anything.
@@ -64,7 +64,7 @@ psql -qX -v ON_ERROR_STOP=1 -d "$db3" >/dev/null <<'SQL'
 do $x$ begin execute replace(pg_get_functiondef('public.pre_screening_intake_save(text, text, jsonb)'::regprocedure), 'begin', '-- changed by hand' || chr(10) || 'begin'); end $x$;
 SQL
 before=$(psql -qXAt -d "$db3" -c "select md5(prosrc) from pg_proc where oid = 'app_private.intake_full_value_ok(text, jsonb, text, boolean)'::regprocedure")
-if out=$(psql -qX -v ON_ERROR_STOP=1 -d "$db3" -f ../migrations/20261220140000_signup_payroll_abroad.sql 2>&1); then
+if out=$(psql -qX -v ON_ERROR_STOP=1 -d "$db3" -f ../migrations/20261220160000_signup_payroll_abroad.sql 2>&1); then
   echo "guard: FAIL (a changed pre_screening_intake_save was replaced)"; exit 1
 else
   msg='public.pre_screening_intake_save(text, text, jsonb) is not the version of 20261220120000'
@@ -89,7 +89,7 @@ awk 'index($0, "create or replace function app_private.pay_route_name_ok(") == 1
 awk 'index($0, "CREATE OR REPLACE FUNCTION public.pre_screening_intake_save(") == 1 { on = 1 } on { print } on && /^\$function\$;$/ { exit }' ../migrations/20261217020000_sign_up_uploads.sql | r4
 awk 'index($0, "CREATE OR REPLACE FUNCTION private.loan_checkin_for_team(") == 1 { on = 1 } on { print } on && /^\$\$;$/ { exit }' ../migrations/20261215205000_returning_card.sql | r4
 r4 -f ../migrations/20261220120000_signup_payroll_path.sql
-r4 -f ../migrations/20261220140000_signup_payroll_abroad.sql
+r4 -f ../migrations/20261220160000_signup_payroll_abroad.sql
 psql -qXAt -v run_tests=1 -d "$db4" -f signup_payroll_path.test.sql | tail -3
 psql -qXAt -v run_tests=1 -d "$db4" -f signup_full_list.test.sql | tail -3
 # The live pre_screening_intake_save's own checks (sign_up_uploads), with this migration's version in place of it.
@@ -100,5 +100,5 @@ psql -qX -v ON_ERROR_STOP=1 -d "$db2" -f sign_up_uploads.test.sql >/dev/null
 psql -qX -v ON_ERROR_STOP=1 -d "$db2" -f ../migrations/20261217020000_sign_up_uploads.sql >/dev/null
 psql -qX -v ON_ERROR_STOP=1 -d "$db2" -c "create table if not exists public.telegram_bot_settings (key text primary key, value text); create schema if not exists private; create table if not exists public.loan_checkins (id uuid primary key default gen_random_uuid(), user_id uuid, answers jsonb, same boolean default false, created_at timestamptz default now()); create or replace function private.current_user_is_admin() returns boolean language sql stable as \$\$ select false \$\$" >/dev/null
 psql -qX -v ON_ERROR_STOP=1 -d "$db2" -f ../migrations/20261220120000_signup_payroll_path.sql >/dev/null
-psql -qX -v ON_ERROR_STOP=1 -d "$db2" -f ../migrations/20261220140000_signup_payroll_abroad.sql >/dev/null
+psql -qX -v ON_ERROR_STOP=1 -d "$db2" -f ../migrations/20261220160000_signup_payroll_abroad.sql >/dev/null
 psql -qXAt -v run_tests=1 -d "$db2" -f sign_up_uploads.test.sql | tail -1

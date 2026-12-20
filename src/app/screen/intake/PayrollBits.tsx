@@ -120,7 +120,8 @@ export function PayRouteCard({
    top,
    topReady = true,
    sender,
-   pesos = false
+   pesos = false,
+   placeAsk
 }: {
    value: Pick<PayRoute, 'where' | 'account' | 'when' | 'days' | 'amount'> | undefined;
    company: string;
@@ -133,6 +134,8 @@ export function PayRouteCard({
    sender?: Pick<PayRoute, 'who' | 'from'>;
    /** The amount asked in pesos ("About how much lands each time, in pesos?"). */
    pesos?: boolean;
+   /** Another question above the places (a client abroad: "Where do you take it out?"). */
+   placeAsk?: { label: string; hint: string };
 }) {
    const [place, setPlace] = useState<PayPlace>(placeOf(value));
    const [when, setWhen] = useState<PayWhen | null>(value?.when ?? null);
@@ -185,6 +188,7 @@ export function PayRouteCard({
          {top}
          {topReady ? (
             <PayPlacePicker
+               ask={placeAsk}
                lang={lang}
                onChange={(next) => {
                   setPlace(next);
@@ -258,9 +262,9 @@ export function PayRouteCard({
 }
 
 /**
- * A CLIENT ABROAD, "How does it reach you?": the service (Wise, PayPal, Payoneer, Upwork, a remittance, a bank
+ * A CLIENT ABROAD, "How does your client pay you?" ("Your pay, not your loan."): the service (Wise, PayPal, Payoneer, Upwork, a remittance, a bank
  * transfer), the client's name (the job card's company to start with; refused like a company's name), then the pay
- * card's own questions: where it lands, how often, the days and about how much each time in pesos. Kept in the sign-up
+ * card's own questions: where they take it out ("Where do you take it out?"), how often, the days and about how much each time in pesos. Kept in the sign-up
  * answers only (never the profile's pay card).
  */
 export function AbroadCard({
@@ -317,6 +321,7 @@ export function AbroadCard({
             onCommit(out);
          }}
          pesos
+         placeAsk={{ label: PAYROLL.takeOut[lang], hint: PAYROLL.takeOutHint[lang] }}
          sender={{ who: 'customers', from: null }}
          top={top}
          topReady={via ? name.length >= 2 : false}

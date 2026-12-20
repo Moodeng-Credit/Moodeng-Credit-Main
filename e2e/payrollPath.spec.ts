@@ -255,7 +255,9 @@ test.describe('sign-up payroll path: unnamed pay, the borrower is never stuck', 
       await tap(page, 'More than a year');
       await onCard(page, 'Who pays you?');
       await tap(page, 'A client abroad');
-      await onCard(page, 'How does it reach you?');
+      await onCard(page, 'How does your client pay you?');
+      await expect(page.getByText('Your pay, not your loan.')).toBeVisible();
+      await expect(page.getByText('Where do you take it out?')).toHaveCount(0);
       await tap(page, 'Wise');
       await page.getByTestId('intake-client').locator('input').fill('Brightline Studio LLC');
       await tap(page, 'GCash');

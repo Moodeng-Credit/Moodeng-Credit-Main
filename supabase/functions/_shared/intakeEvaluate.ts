@@ -521,7 +521,7 @@ const callLinesOf = (a: IntakeAnswers, reads: IntakeReads): string[] => {
       // A CLIENT ABROAD: their own words on the client-abroad card.
       const r = abroadAsRoute(a.abroad);
       if (r && validAbroad(a.abroad))
-         out.push(`${a.abroad.client.trim()} pays you ${payPhrase(r)} from abroad, into ${accountName(r) ?? 'cash'} — right?`);
+         out.push(`${a.abroad.client.trim()} pays you ${payPhrase(r)} from abroad, taken out to ${accountName(r) ?? 'cash'} — right?`);
    } else if (onPayroll(a, reads) && a.payroute) {
       // PAYROLL PATH: their own words on the pay card, not the payday option worked out from it.
       const r = a.payroute;

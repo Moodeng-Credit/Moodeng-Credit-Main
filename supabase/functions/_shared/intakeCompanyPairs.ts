@@ -1,5 +1,5 @@
 // SIGN-UP PAYROLL PATH: the company pairs the team marked "Same company" on the pre-screening page (admin-only RPC
-// public.intake_same_company, team-only table public.intake_company_pairs, migration 20261220140000). The server
+// public.intake_same_company, team-only table public.intake_company_pairs, migration 20261220160000). The server
 // reads them for NEW evaluations so the next person is not held for the same two names; the row a pair was made from
 // never counts it (that row is decided by hand). Never on the phone: the server's result wins.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
