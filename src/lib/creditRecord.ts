@@ -5,7 +5,7 @@
 // Switch: telegram_bot_settings 'credit_record' (off | test | on), off by default. While it is off the server
 // answers {on: false} and null, so nothing here renders and every link shows the one neutral line.
 //
-// Server: migration 20261220220000_credit_record.sql.
+// Server: migration 20261220240000_credit_record.sql.
 //   my_credit_record()             the signed-in owner: numbers, her names, whether she can share, her live link
 //   credit_record_by_code(code)    anyone: only the fields of the page, or null
 //   credit_record_share_on/set/off turn sharing on (the consent), change the two switches, turn the link off
