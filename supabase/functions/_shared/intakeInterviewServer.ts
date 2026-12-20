@@ -29,7 +29,6 @@ import {
    UI_COPY,
    type VideoRead
 } from './intakeInterview.ts';
-import { type GateDeps, type Heard, hearSound } from './hearGate.ts';
 import { type FollowUp, noWords, type VideoTry } from './intakeInterviewAi.ts';
 import { type Bar, blocksAuto, COULDNT_RECORD, decide, type Decision, DEFAULT_BARS, teamCardLines, type VideoLine } from './intakeInterviewDecide.ts';
 import {
@@ -373,12 +372,15 @@ export const videoStep = async (
    token: string,
    seq: number,
    hears = false,
-   gate: GateDeps | null = null
+   gate: SoundCheck | null = null
 ): Promise<{ ok: boolean; error?: string; read?: VideoRead | null }> => {
    const l = await store.ownOpen(userId, token);
    if (!mine(l)) return { ok: false, error: 'not_found' };
    return readVideoOf(store, deps, l, seq, {}, hears, gate);
 };
+/** What the sound check (hearGate.ts) says about one sound file; null = it can't say. Given in by the caller: this file runs on the page's tests too. */
+export type SoundHeard = { verdict: 'ok' | 'none' | 'hard'; why: string; words: string };
+export type SoundCheck = (soundPath: string) => Promise<SoundHeard | null>;
 /** The sound file the phone keeps next to a recorded answer: the same name, ending .wav. Pure. */
 export const interviewSoundPath = (videoPath: string): string => videoPath.replace(/\.[a-z0-9]+$/i, '.wav');
 /**
@@ -409,7 +411,7 @@ export const soundOnlyRead = (why: 'none' | 'hard'): VideoRead => ({
  * heard none. Words that can't be made out = asked ONCE per question: after any "record again" there, the clip is
  * kept (two of those send every later question to typing, which is for a phone we cannot hear at all). Pure.
  */
-export const soundAsk = (heard: Heard | null, askedBefore: number): 'none' | 'hard' | null =>
+export const soundAsk = (heard: SoundHeard | null, askedBefore: number): 'none' | 'hard' | null =>
    heard?.verdict === 'none' ? 'none' : heard?.verdict === 'hard' && !askedBefore ? 'hard' : null;
 /** The read of one saved recorded answer (from the phone, or a video sent on Messenger): `server` in full, `pub` for the phone. */
 const readVideoOf = async (
@@ -419,7 +421,7 @@ const readVideoOf = async (
    seq: number,
    note: Record<string, unknown> = {},
    hears = false,
-   gate: GateDeps | null = null
+   gate: SoundCheck | null = null
 ): Promise<{ ok: boolean; error?: string; read?: VideoRead | null }> => {
    const token = l.ps.token;
    const step = l.steps.find((s) => s.channel === 'app' && s.seq === seq);
@@ -436,7 +438,7 @@ const readVideoOf = async (
    }
    // The speech AI listens to the sound file meanwhile (never the show-me video: there they show, not talk).
    const spoken = hears && q.kind === 'video' && q.video && q.video !== 'v_show';
-   const listening = gate && spoken ? hearSound(gate, interviewSoundPath(step.video_path), null) : Promise.resolve(null);
+   const listening = gate && spoken ? gate(interviewSoundPath(step.video_path)).catch(() => null) : Promise.resolve(null);
    const got: VideoTry = (await store.takeAi(l.ps.id, 'video'))
       ? await deps
            .readVideo(step.video_path, {

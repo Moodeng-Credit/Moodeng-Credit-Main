@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import { linesOf } from '@/app/screen/intake/interviewCards/look';
 import { CARD_STRINGS } from '@/app/screen/intake/interviewCards/strings';
-import type { Ask } from '@/lib/intake/interview';
 import { interviewSoundPath } from '@/lib/intake/interviewApi';
 
 const S = (k: 'vUnheard' | 'vUnclear' | 'vUnheardType' | 'vTypeToo', lang: 'en' | 'fil') => CARD_STRINGS[k][lang];
@@ -15,7 +14,7 @@ describe('interview: the sound file kept with a recorded answer', () => {
    });
 
    it('says "not clearly" only for a voice whose words could not be made out', () => {
-      const q = { kind: 'video', video: 'v_work', level: 1 } as unknown as Ask;
+      const q = { kind: 'video', video: 'v_work', level: 1 } as unknown as Parameters<typeof linesOf>[0];
       expect(linesOf(q, 'Q', 'en', 'again')[0].text).toBe(S('vUnheard', 'en'));
       expect(linesOf(q, 'Q', 'en', 'again', 'unclear')[0].text).toBe(S('vUnclear', 'en'));
       expect(linesOf(q, 'Q', 'fil', 'again', 'unclear')[0].text).toBe(S('vUnclear', 'fil'));

@@ -1,5 +1,6 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 
+import { hearSound } from './hearGate.ts';
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { type AiRead, type InterviewState, type VideoRead } from './intakeInterview.ts';
 import { noWords } from './intakeInterviewAi.ts';
@@ -402,11 +403,12 @@ Deno.test('a photo sent in the interview counts as evidence only through the sav
 
 Deno.test('video step: the sound check (speech AI on the sound file) asks to record again, also when the video AI is down', async () => {
    const mk = () => world({}, { ...ANSWERS, band: 'b10', gcash: file('gcash'), bill: file('bill') }, { proof: read('proof', 12_000) });
-   const gate = (words: string, seen: string[] = []) => ({
-      sound: (path: string) => (seen.push(path), Promise.resolve(new Uint8Array([1]))),
-      hear: () => Promise.resolve(words),
-      reads: () => Promise.resolve(null)
-   });
+   const gate =
+      (words: string, seen: string[] = [], wav: Uint8Array | null = new Uint8Array([1])) =>
+      (path: string) => (
+         seen.push(path),
+         hearSound({ sound: () => Promise.resolve(wav), hear: () => Promise.resolve(words), reads: () => Promise.resolve(null) }, path, null)
+      );
    const CLEAR = 'Cashier po ako sa isang grocery, sahod ko every 15 and 30.';
    assertEquals(interviewSoundPath(`${TOKEN}/interview-v_work-1.mp4`), `${TOKEN}/interview-v_work-1.wav`);
    assertEquals([soundAsk(null, 0), soundAsk({ verdict: 'ok', why: 'speech', words: 'a' }, 0)], [null, null]);
@@ -450,7 +452,7 @@ Deno.test('video step: the sound check (speech AI on the sound file) asks to rec
    // Clear words: nothing changes. No sound file, an old page (no `hears`), or no check: nothing changes either.
    for (const [hears, g] of [
       [true, gate(CLEAR)],
-      [true, { ...gate(''), sound: () => Promise.resolve(null) }],
+      [true, gate('', [], null)],
       [false, gate('')],
       [true, null]
    ] as const) {
