@@ -217,6 +217,17 @@ select pg_temp.check('M1 the marked number again (whole card): refused', pg_temp
   'select public.save_reach(''{"prefer": "call", "awake": "day", "phone": "+639170000013"}''::jsonb)', '22023'));
 select pg_temp.check('M1 refused: still marked wrong, nothing changed', public.reach_state()->>'number_wrong' = 'true'
   and (select reach->>'phone' = '+639170000013' from public.users where id = pg_temp.u(13)));
+-- V3: a whole-card answer with NO number, sent straight to the server while his number is marked wrong (Messenger is
+-- a line he has for this check, so the answer is otherwise valid)
+create temp table jo_mv as select messenger_verified_at v from public.users where id = pg_temp.u(13);
+update public.users set messenger_verified_at = now() where id = pg_temp.u(13);
+select pg_temp.check('V3 marked wrong, whole card without a number (direct call): refused', pg_temp.raises(
+  'select public.save_reach(''{"prefer": "messenger", "awake": "day", "phone": null}''::jsonb)', '22023')
+  and pg_temp.raises('select public.save_reach(''{"prefer": "messenger", "awake": "day"}''::jsonb)', '22023'));
+select pg_temp.check('V3 refused: the mark stays, his number and answers are unchanged', public.reach_state()->>'number_wrong' = 'true'
+  and (select reach->>'phone' = '+639170000013' and reach->>'prefer' = 'call' from public.users where id = pg_temp.u(13))
+  and app_private.call_phone(pg_temp.u(13)) = '+639170000013');
+update public.users set messenger_verified_at = (select v from jo_mv) where id = pg_temp.u(13);
 -- Jo gives a new number on the reach card: number step only, his other answers and the deal date are kept, the mark ends
 select pg_temp.as_user(13);
 select public.save_reach('{"number_only": true, "phone": "+63 917 000 0099", "phone_verified": false, "phone_taken": false, "network": null}'::jsonb) as r \gset
@@ -259,6 +270,12 @@ values (pg_temp.l(53), pg_temp.u(18), pg_temp.u(7), 'wrong_number', '+6391700000
 select pg_temp.as_user(18);
 select pg_temp.check('M1 phone-only, second number marked wrong too: marked, both numbers refused', public.reach_state() @> '{"number_wrong": true}'::jsonb
   and public.reach_state()->'wrong_phones' @> '["+639170000018", "+639170000098"]'::jsonb, public.reach_state()::text);
+update public.users set messenger_verified_at = now() where id = pg_temp.u(18);
+select pg_temp.check('V3 phone-only, marked wrong: whole card without a number refused, mark and number kept', pg_temp.raises(
+  'select public.save_reach(''{"prefer": "messenger", "awake": "night", "phone": null}''::jsonb)', '22023')
+  and public.reach_state()->>'number_wrong' = 'true' and app_private.call_phone(pg_temp.u(18)) = '+639170000098'
+  and (select reach->>'phone' = '+639170000098' and reach_at is null from public.users where id = pg_temp.u(18)));
+update public.users set messenger_verified_at = null where id = pg_temp.u(18);
 select public.save_reach('{"number_only": true, "phone": "+639170000097", "phone_verified": false, "phone_taken": false, "network": null}'::jsonb) as r \gset
 select pg_temp.check('M1 phone-only: a third number saves (no 22023), still number only', :'r'::boolean
   and (select reach = '{"phone": "+639170000097", "phone_verified": false, "phone_taken": false, "network": null}'::jsonb and reach_at is null
