@@ -486,7 +486,7 @@ create table public.loans (
   is_test boolean not null default false, refunded_at timestamptz, funded_at timestamptz, repaid_at timestamptz,
   repayment_schedule jsonb, repayment_schedule_late_at timestamptz, created_at timestamptz not null default now(),
   updated_at timestamptz not null default now());
--- Like the live policy "Anyone can read loans": the record must stay safe even so.
+-- Wider than live on purpose (every loan readable, no row rules): the record must stay safe even so.
 grant select on public.loans to anon, authenticated;
 
 -- The loan rules, copied from the live definitions (pg_get_functiondef on 2026-12-20).
