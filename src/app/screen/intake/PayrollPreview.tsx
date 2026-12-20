@@ -21,6 +21,20 @@ const ON: IntakeReads = { rules: { payroll: true } };
 const TODAY: IntakeReads = { rules: { full_list: true } };
 const ROUTE: PayRoute = { where: 'bank', account: 'BPI', when: 'twice', days: [15, 31], amount: 9_000, who: 'employer', from: 'Northwind Contact Co.' };
 const JOB: IntakeAnswers = { work: 'job', jobkind: { v: 'bpo', company: 'Northwind Contact Co.' }, jobstart: 'gt12', payroute: ROUTE };
+// The payslip as the server reads it (Dec 1–15, paid Dec 15, take-home ₱9,000), its paper checks passed.
+const SLIP: IntakeRead = {
+   path: `${T}/intake-proof-1.jpg`,
+   status: 'read',
+   readable: true,
+   doc_type: 'payslip',
+   monthly_php: 22_000,
+   period_days: 15,
+   currency: 'PHP',
+   warnings: [],
+   employer: 'NORTHWIND CONTACT CO INC',
+   slip: { net: 9_000, gross: 11_000, deductions: 2_000, start: '2026-12-01', end: '2026-12-15', pay_date: '2026-12-15' },
+   slip_check: { ok: true, why: [] }
+} as never;
 const files = (name: string) => ({ files: [{ path: `${T}/${name}`, name: 'photo.jpg', mime: 'image/jpeg', size: 1 }] });
 const history = (extra: Partial<IntakeRead>): IntakeRead => ({
    path: `${T}/intake-gcash-1.jpg`,
@@ -50,7 +64,7 @@ const unnamedCheck = (unnamed: Record<string, unknown>) =>
    history({
       payroll_check: {
          status: 'matched',
-         rows: [{ date: '2026-12-15', amount: 9_000, sender: null }],
+         rows: [{ date: String(unnamed.date ?? '2026-12-15'), amount: 9_000, sender: null }],
          from_self: false,
          route: payrollRouteKey(ROUTE),
          payday: '2026-12-15',
@@ -80,7 +94,12 @@ const SCENES: Record<string, Scene> = {
    gcash: { card: 'gcash', answers: { ...JOB, proof: files('intake-proof-1.jpg') }, reads: ON },
    'paymatch-ok': { card: 'paymatch', answers: { ...JOB, gcash: files('intake-gcash-1.jpg') }, reads: { ...ON, gcash: check('matched') } },
    // Unnamed pay (a line on the payday, no sender printed), as the server's payslip + AI check gives it (made up).
-   'paymatch-ask': { card: 'paymatch', answers: { ...JOB, gcash: files('intake-gcash-1.jpg') }, reads: { ...ON, gcash: unnamedCheck({ state: 'other_period' }) } },
+   // The history shows Dec 21–31 (a line on Dec 30), the payslip is for Dec 1–15: another pay period.
+   'paymatch-ask': {
+      card: 'paymatch',
+      answers: { ...JOB, proof: files('intake-proof-1.jpg'), gcash: files('intake-gcash-1.jpg') },
+      reads: { ...ON, proof: SLIP, gcash: unnamedCheck({ state: 'other_period', date: '2026-12-30', cover: { from: '2026-12-21', to: '2026-12-31' } }) }
+   },
    'paymatch-neutral': {
       card: 'paymatch',
       answers: { ...JOB, gcash: files('intake-gcash-1.jpg') },
