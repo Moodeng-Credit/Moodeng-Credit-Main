@@ -1,0 +1,127 @@
+{
+  "note": "Review P7: a changed pay answer or company on a payroll row drops the history, \"Your pay\", the history's read and its pay check in the same save. One rule: the phone's payrollRouteKey (src/lib/intake/cards.ts, IntakeFlow.tsx) and the database's app_private.intake_route_key (20261220180000). Made-up company and amounts. The phone follows the job card's company into the pay answer only when that is still a whole answer (validPayRoute = intake_payroute_ok), and compares only whole answers.",
+  "base": {
+    "where": "bank",
+    "account": "BPI",
+    "when": "twice",
+    "days": [
+      15,
+      31
+    ],
+    "amount": 9000,
+    "who": "employer",
+    "from": "Northwind Contact Co."
+  },
+  "cases": [
+    {
+      "card": "payroute",
+      "value": {},
+      "drops": false,
+      "why": "the same answer saved again"
+    },
+    {
+      "card": "payroute",
+      "value": {
+        "amount": 9500
+      },
+      "drops": true,
+      "why": "another amount"
+    },
+    {
+      "card": "payroute",
+      "value": {
+        "days": [
+          10,
+          25
+        ]
+      },
+      "drops": true,
+      "why": "other days"
+    },
+    {
+      "card": "payroute",
+      "value": {
+        "account": "BDO"
+      },
+      "drops": true,
+      "why": "another bank"
+    },
+    {
+      "card": "payroute",
+      "value": {
+        "where": "gcash",
+        "account": null
+      },
+      "drops": true,
+      "why": "GCash instead of a bank"
+    },
+    {
+      "card": "payroute",
+      "value": {
+        "when": "once",
+        "days": [
+          15
+        ],
+        "amount": 18000
+      },
+      "drops": true,
+      "why": "once a month instead of twice"
+    },
+    {
+      "card": "payroute",
+      "value": {
+        "from": "NORTHWIND CONTACT CO."
+      },
+      "drops": false,
+      "why": "the company in capitals"
+    },
+    {
+      "card": "payroute",
+      "value": {
+        "from": "  Northwind Contact Co.  "
+      },
+      "drops": false,
+      "why": "spaces at the ends"
+    },
+    {
+      "card": "jobkind",
+      "value": {
+        "company": "Harbor Remote Staffing"
+      },
+      "drops": true,
+      "why": "another company on the job card"
+    },
+    {
+      "card": "jobkind",
+      "value": {
+        "company": "northwind contact co."
+      },
+      "drops": false,
+      "why": "the same company in small letters"
+    },
+    {
+      "card": "jobkind",
+      "value": {
+        "company": "Northwind Contact Co. "
+      },
+      "drops": false,
+      "why": "the same company with a space after it"
+    },
+    {
+      "card": "jobkind",
+      "value": {
+        "company": "Northwind Contact Corp"
+      },
+      "drops": true,
+      "why": "another legal ending is another name to the check"
+    },
+    {
+      "card": "jobkind",
+      "value": {
+        "company": "Northwind Contact Co.  "
+      },
+      "drops": false,
+      "why": "the same company with a no-break space after it"
+    }
+  ]
+}

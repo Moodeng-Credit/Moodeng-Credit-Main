@@ -133,55 +133,64 @@ const GENERIC = new Set(
       )
    ]
 );
-// Very common first words of company names ("First Pacific" / "First Gen"): alone they never make two names the same.
-const COMMON_LEAD = new Set(
-   'first new united golden gold royal prime premier grand great star sun one true best top super mega east west north south blue green red silver alpha omega universal general standard'.split(
-      ' '
-   )
-);
+// Review P5: words a company adds to its name that say what it does or where it works ("Alpha" = "ALPHA BPO SOLUTIONS
+// INC", "Northwind Contact" = "Northwind Contact Center"). One side of two names may add only these; anything else
+// (above all money and trade words: Lending, Loans, Financing, Credit, Pawnshop, Trading, Remittance, Foods,
+// Construction) makes them two companies ("HP" ≠ "HP Lending"). The pay check's "nothing else on the line" uses the
+// same list (payLines.ts, review P3).
+export const DESCRIPTIVE_WORDS: readonly string[] = [
+   ...'bpo solutions solution services service express logistics global group holdings holding international intl'.split(' '),
+   ...'technologies technology tech asia pacific contact contacts center centre centers call outsourcing business process systems system'.split(' ')
+].sort();
+const DESCRIPTIVE = new Set(DESCRIPTIVE_WORDS);
+// The country: never part of a name for comparing ("Northwind Contact Philippines Corp" = "Northwind Contact Co.").
+const COUNTRY = new Set('philippine philippines phils phil ph pilipinas'.split(' '));
+/**
+ * Review P9: characters that show nothing (soft hyphen, zero-width spaces and joiners, bidi marks, the byte-order mark)
+ * are taken out, and the line and tab breaks (NEL included) become a space, before anything else.
+ */
+export const plainChars = (s: string | null | undefined): string =>
+   (s ?? '').replace(/[\u00ad\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '').replace(/[\t\n\v\f\r\u0085\u2028\u2029]/g, ' ');
 // Letters of any script count, accents left out ("Zé" = "ZE"); letters joined by "&" stay one word ("J&T", "P&G",
-// "AT&T"), so a short name is never empty. A lone letter is not a word.
+// "AT&T"), and so do words joined by "-" ("7-Eleven", "S-R": never "Eleven", never "S&R"). A lone letter is not a word.
 const companyTokens = (s: string | null | undefined) =>
-   (s ?? '')
+   plainChars(s)
       .normalize('NFKD')
       .replace(/\p{M}+/gu, '')
       .toLowerCase()
       // "J & T" as printed on some papers = "J&T" (one or two letters each side only: "Procter & Gamble" stays two words).
       .replace(/(^|[^\p{L}\p{N}])(\p{L}{1,2})\s+&\s+(\p{L}{1,2})(?=$|[^\p{L}\p{N}])/gu, '$1$2&$3')
-      .replace(/[^\p{L}\p{N}&]+/gu, ' ')
+      .replace(/[^\p{L}\p{N}&-]+/gu, ' ')
       .split(' ')
-      .map((w) => w.replace(/^&+|&+$/g, ''))
+      .map((w) => w.replace(/^[&-]+|[&-]+$/g, ''))
       .filter((w) => [...w].length >= 2);
-/** The words of a company's own: legal endings, common company words and big city names left out. */
-const ownWords = (s: string | null | undefined) => companyTokens(s).filter((w) => !GENERIC.has(w));
 /** The whole name without its legal endings ("Cebu Pacific Air Inc" → cebu pacific air). */
 const plainWords = (s: string | null | undefined) => companyTokens(s).filter((w) => !LEGAL.has(w));
 /** A company name with something to compare (not only "Inc." or "Limited"): it can be compared. Pure. */
 export const companyReadable = (s: string | null | undefined): boolean => plainWords(s).length > 0;
+/** The words that name a company: no legal endings, no country. */
+const keyWords = (s: string | null | undefined) => plainWords(s).filter((w) => !COUNTRY.has(w));
 /**
- * The company they named is this name (case, punctuation, legal endings left out). Both have words of their own (not
- * "Services", "Philippines", "Contact", "Manila"…): same only when the FIRST is the same word and every own word of
- * the name with fewer is in the other ("Northwind Contact Co." = "NORTHWIND PHILS. CORPORATION"; "Maria Santos" ≠
- * "Santos Trading"). One has none ("Cebu Pacific", "Global Services"): same only when one whole name starts the other
- * and is at least two words ("Cebu Pacific" = "Cebu Pacific Air Inc"). A wrong "different" only makes a person look,
- * so it leans that way. Pure.
+ * The company they named is this name (review P5, stricter): case, punctuation, legal endings and the country left out,
+ * the words left are the same; or one side only ADDS words from DESCRIPTIVE_WORDS, the rest the same and in order
+ * ("Northwind Contact Co." = "NORTHWIND PHILS. CORPORATION" = "Northwind Contact Center, Inc."; "J&T" = "J & T" =
+ * "J&T EXPRESS INC"). Never when the other side adds any other word ("HP" ≠ "HP Lending", "7-Eleven" ≠ "Eleven
+ * Trading", "Cebu Pacific" ≠ "Cebu Pacific Air Inc"), and joiners matter ("S&R" ≠ "S-R Trading", "P&G" ≠ "P-G Foods").
+ * A name of only common words ("Customer Care", "Global Services") is the same only as the same whole name (review P14).
+ * A wrong "different" only makes a person look, so it leans that way. Pure.
  */
 export const sameCompany = (said: string | null | undefined, seen: string | null | undefined): boolean => {
-   const a = ownWords(said);
-   const b = ownWords(seen);
-   const x = plainWords(said);
-   const y = plainWords(seen);
-   if (a.length && b.length) {
-      const [few, many] = a.length <= b.length ? [a, new Set(b)] : [b, new Set(a)];
-      // One very common word is all the shorter one has ("First Pacific" ≠ "First Gen"): only the same own words
-      // ("Alpha" = "ALPHA BPO SOLUTIONS INC", review R11) or the same whole name.
-      if (few.length === 1 && COMMON_LEAD.has(few[0])) return a.join(' ') === b.join(' ') || x.join(' ') === y.join(' ');
-      return a[0] === b[0] && few.every((w) => many.has(w));
-   }
-   // Neither has a word of its own ("Customer Care Inc" / "Customer Care Asia"): only the same whole name.
-   if (!a.length && !b.length) return x.length > 0 && x.join(' ') === y.join(' ');
+   const x = keyWords(said);
+   const y = keyWords(seen);
+   if (!x.length || !y.length) return false;
+   if (x.join(' ') === y.join(' ')) return true;
    const [short, long] = x.length <= y.length ? [x, y] : [y, x];
-   return short.length >= 2 && short.every((w, i) => long[i] === w);
+   let i = 0;
+   for (const w of long) {
+      if (i < short.length && w === short[i]) i += 1;
+      else if (!DESCRIPTIVE.has(w)) return false;
+   }
+   return i === short.length && short.some((w) => !GENERIC.has(w));
 };
 
 const ordinal = (d: number) => `${d}${d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th'}`;
