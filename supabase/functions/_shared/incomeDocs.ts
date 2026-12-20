@@ -3915,14 +3915,19 @@ export const analyseIncomeDocument = async (
       }
    }
    if (!doc.readable) {
+      // A money history with the amounts cut off (moneyCutOff): refused, but its descriptions still show, and that is where
+      // the betting is (George 2026-12-21: "Payment to Play Zone" on one). The photos' betting read is kept for the team.
+      const cutBets = doc.money_cut_off ? photoFindings(null, await photosBacked, { redCode: GAMBLING_FLAG, history: true, rowsFromPhotos: 0 }) : null;
+      const cutFlags = cutBets ? [...(cutBets.red ? [cutBets.red] : []), ...cutBets.hold] : [];
       // "not income" (wrong kind of screen) vs "unreadable" (right kind, can't read it) — the team line says which.
-      const note = `${doc.doc_type === 'other' ? 'not income' : 'unreadable'}: ${doc.unreadable_reason ?? 'no reason given'}`;
+      const note = `${doc.doc_type === 'other' ? 'not income' : 'unreadable'}: ${doc.unreadable_reason ?? 'no reason given'}${cutFlags.map((f) => `\n${f.detail}`).join('')}`;
       // Unasked and unreadable: they didn't send it as proof, so no "let's try again" — it's in their ticket.
-      if (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings }) || (unasked && !fileWarnings)) {
+      if (!cutFlags.length && (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings }) || (unasked && !fileWarnings))) {
          return await dropNotProof(doc.unreadable_reason ?? 'not a financial document', doc.institution ?? null);
       }
       keepCopy();
-      const patch = unreadablePatch(note, { doc_type: doc.doc_type, extracted: doc, model: MODEL });
+      const base = unreadablePatch(note, { doc_type: doc.doc_type, extracted: doc, model: MODEL });
+      const patch = cutFlags.length ? { ...base, flags: [...fileFakeFlags, ...cutFlags], risk: cutBets?.red || fileFakeFlags.length ? 'red' : 'orange' } : base;
       // Not a financial document: ask for a real one (AI tags are still listed for the team).
       if (doc.doc_type === 'other') return askResend(patch, 'not_financial', fileWarnings ? `${note}\n${fileWarnings}` : note);
       if (fileWarnings) return finish({ ...patch, verdict: 'needs_review' }, `${VERDICT_LINE.needs_review}: ${note}\n${fileWarnings}`);
