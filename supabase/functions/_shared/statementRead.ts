@@ -464,7 +464,10 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       // A CLIENT ABROAD (review B4): the money in near the days they said, as the GCash card's own read does
       // (intakeRead.ts), for the person deciding. Information only, never a hold of its own. Anyone else: nothing.
       const abroad = signup && doc ? abroadRouteOf(signup.answers, signup.reads) : null;
-      const read = abroad && doc ? { ...read0, abroad_check: intakeAbroadCheck(abroad, doc, { idName: account.names[0] ?? null }) } : read0;
+      // Review P6: kept with the pay check (intake_pay), never on the read the phone gets in this reply or from the start
+      // functions; the read keeps only which files it is (abroad_key).
+      const abroadCheck = abroad && doc ? intakeAbroadCheck(abroad, doc, { idName: account.names[0] ?? null }) : null;
+      const read = abroadCheck ? { ...read0, abroad_key: fileKey } : read0;
       intakeRead = read;
       // EVIDENCE read-then-ask: the GCash card's questions, from the merged rows of every file so far (built here, once
       // per save of the whole read, never per file): the same ask ids (gcash:s0…) the phone, the answer and the team
@@ -482,7 +485,10 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          intakeRead = withoutAsks(intakeRead as typeof read);
          saved = await deps.saveIntakeRead(row.pre_screening_id, intakeRead).catch(() => false);
       }
-      if (saved !== false && pay && deps.savePay) await deps.savePay(row.pre_screening_id, firstPath, { path: firstPath, files_key: fileKey, check: pay }, view?.view === 'ask_period').catch(() => false);
+      if (saved !== false && (pay || abroadCheck) && deps.savePay)
+         await deps
+            .savePay(row.pre_screening_id, firstPath, { path: firstPath, files_key: fileKey, ...(pay ? { check: pay } : {}), ...(abroadCheck ? { abroad: abroadCheck } : {}) }, view?.view === 'ask_period')
+            .catch(() => false);
       if (saved !== false) after?.();
    }
    const worst = PRIORITY.find((p) => results.some((x) => x.out.problem === p)) ?? null;

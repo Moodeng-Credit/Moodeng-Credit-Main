@@ -302,9 +302,12 @@ export type IntakeRead = {
    payroll_check?: PayrollCheck;
    /**
     * A CLIENT ABROAD: the money in near the days they said (the server, intakeAbroadCheck.ts), for the person deciding.
-    * Information only, never a rule: this route always waits for a person.
+    * Information only, never a rule: this route always waits for a person. Review P6: kept in pre_screenings.intake_pay
+    * (never in intake_reads, never sent to the phone); the server puts it back on this very read (abroad_key).
     */
    abroad_check?: AbroadCheck;
+   /** Review P6: filesKey of this read's files, when a client abroad's history lines were made for it (kept apart). */
+   abroad_key?: string;
    /**
     * PAYROLL PATH, review R5: what the phone may know of the pay check, worked out by the server: the "Your pay" card's
     * view and whether the AI chat is skipped, for the answers it was worked out with (their pay answer, the history's

@@ -308,6 +308,129 @@ select pg_temp.check('B6: Remove takes out every live pair of the same two names
 select pg_temp.check('B6: nobody outside calls the key', not has_function_privilege('anon', 'app_private.intake_company_key(text)', 'execute')
   and not has_function_privilege('authenticated', 'app_private.intake_company_key(text)', 'execute'));
 
+-- ════ review P6: nothing private reaches the borrower, from ANY function the app's users can call ════════════════
+-- A stamped row with a marker in every private part: the pay check and a client abroad's history lines (intake_pay), the
+-- end's copy (intake_result, with the abroad lines) and a "Same company" pair naming it. The read keeps only abroad_key.
+select pg_temp.sw('signup_payroll_path', 'on');
+do $$ begin perform pg_temp.start(431); end $$;
+select pg_temp.sw('signup_payroll_path', 'off');
+update public.pre_screenings set
+    draft_intake = '{"work": "job", "jobkind": {"v": "va", "company": "Brightline Studio LLC"}, "payer": "abroad"}'::jsonb
+      || jsonb_build_object('abroad', pg_temp.abroad()::jsonb, 'gcash', jsonb_build_object('files', jsonb_build_array(jsonb_build_object('path', token || '/intake-gcash-1.jpg', 'name', 'h.jpg', 'mime', 'image/jpeg', 'size', 1)))),
+    intake_reads = intake_reads || jsonb_build_object('gcash', jsonb_build_object('path', token || '/intake-gcash-1.jpg', 'status', 'read', 'readable', true, 'abroad_key', '1-k')),
+    intake_pay = jsonb_build_object('asked', true, 'gcash', jsonb_build_object('path', token || '/intake-gcash-1.jpg', 'files_key', '1-k',
+      'check', jsonb_build_object('status', 'matched', 'lines', '[{"sender": "SENTINEL-LINE"}]'::jsonb),
+      'abroad', jsonb_build_object('route', 'SENTINEL-ROUTE', 'near', true, 'rows', '[{"date": "2026-11-15", "amount": 480, "sender": "SENTINEL-ABROAD", "currency": "USD", "marks": ["service"]}]'::jsonb))),
+    intake_result = '{"outcome": "held", "holds": ["paycheck"], "payroll": {"why": "abroad", "abroadLines": ["SENTINEL-JOB", "SENTINEL-HISTORY"]}}'::jsonb
+ where id = (pg_temp.row_of(431)).id;
+insert into public.intake_company_pairs (said, seen, source_id, made_by, made_by_name, made_at)
+values ('SENTINEL-SAID Co.', 'SENTINEL-SEEN INC', (pg_temp.row_of(431)).id, pg_temp.u(440), 'Person 440', now() - interval '1 day');
+select (pg_temp.row_of(431)).token as tok431 \gset
+create temp table p6_out (fn text, role text, out text);
+grant all on p6_out to anon, authenticated;
+-- Every public function the app's users (anon, authenticated) can call that reads a pre-screening, the private column,
+-- the end's copy or the pairs, each called the way the phone calls it with this row's token (errors kept too).
+create or replace function pg_temp.p6_call(p_role text) returns void language plpgsql as $$
+declare
+  t text := (pg_temp.row_of(431)).token;
+  q record;
+  r text;
+begin
+  perform set_config('request.jwt.claim.sub', pg_temp.u(431)::text, false);
+  for q in select * from (values
+      ('pre_screening_start', 'select public.pre_screening_start(''Test 431'', null, null, array[''v2'', ''intake''])::text'),
+      ('pre_screening_interview_start', format('select public.pre_screening_interview_start(%L)::text', t)),
+      ('pre_screening_intake_save', format('select public.pre_screening_intake_save(%L, %L, %L::jsonb)::text', t, 'famsend', '{"has": "no", "amount": null}')),
+      ('pre_screening_save', format('select public.pre_screening_save(%L)::text', t)),
+      ('pre_screening_interview_save', format('select public.pre_screening_interview_save(%L, 1, %L, %L)::text', t, 'fact:proof_own', 'fact')),
+      ('pre_screening_submit', format('select public.pre_screening_submit(%L, true, %L::jsonb)::text', t, '[]')),
+      ('intake_company_pairs_list', 'select public.intake_company_pairs_list()::text'),
+      ('intake_payroll_counts', 'select public.intake_payroll_counts()::text'),
+      ('intake_same_company', format('select public.intake_same_company(%L)::text', (pg_temp.row_of(431)).id))) x(fn, q)
+  loop
+    begin
+      execute format('set local role %I', p_role);
+      execute q.q into r;
+      reset role;
+    exception when others then
+      reset role;
+      r := 'error: ' || sqlerrm;
+    end;
+    insert into p6_out values (q.fn, p_role, coalesce(r, ''));
+  end loop;
+end $$;
+select pg_temp.p6_call('anon');
+select pg_temp.p6_call('authenticated');
+select pg_temp.check('P6: every borrower-callable function here, as anon and as the user: no marker of the pay check, the abroad lines, the end''s copy or the pairs',
+  not exists (select 1 from p6_out where out like '%SENTINEL%'),
+  (select string_agg(fn || '/' || role || ': ' || left(out, 160), ' | ') from p6_out where out like '%SENTINEL%'));
+select pg_temp.check('P6: the start function really returned this row''s reads (the test reaches them)',
+  exists (select 1 from p6_out where fn = 'pre_screening_start' and role = 'anon' and out like '%' || :'tok431' || '/intake-gcash-1.jpg%' and out like '%abroad_key%'),
+  (select left(out, 300) from p6_out where fn = 'pre_screening_start' and role = 'anon'));
+-- After Send, the interview page gets the reads too.
+update public.pre_screenings set status = 'sent' where id = (pg_temp.row_of(431)).id;
+insert into public.intake_interviews (pre_screening_id, user_id) select id, user_id from pg_temp.row_of(431) on conflict do nothing;
+delete from p6_out;
+select pg_temp.p6_call('anon');
+select pg_temp.check('P6: after Send too (the interview page''s start returns the reads, never the private parts)',
+  not exists (select 1 from p6_out where out like '%SENTINEL%')
+  and exists (select 1 from p6_out where fn = 'pre_screening_interview_start' and out like '%intake-gcash-1.jpg%'),
+  (select string_agg(fn || ': ' || left(out, 160), ' | ') from p6_out where out like '%SENTINEL%' or fn = 'pre_screening_interview_start'));
+-- And no other function the app's users can call reads the private column or the pairs (the list is the one above).
+select pg_temp.check('P6: the only user-callable functions that read intake_pay or the pairs are the ones called above',
+  (select coalesce(array_agg(p.proname::text order by p.proname), '{}') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))
+      and p.prosrc ~ '(intake_pay\M|intake_company_pairs\M|abroad_check)')
+  <@ array['pre_screening_intake_save', 'intake_same_company', 'intake_company_pairs_list', 'intake_company_pair_remove', 'intake_payroll_counts'],
+  (select string_agg(p.proname, ', ') from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'public' and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('authenticated', p.oid, 'execute'))
+      and p.prosrc ~ '(intake_pay\M|intake_company_pairs\M|abroad_check)'));
+delete from public.intake_company_pairs where said = 'SENTINEL-SAID Co.';
+
+-- ════ review P7: a changed pay answer or company drops the history, its read and its check (as Part 1) ═════════════
+select pg_temp.sw('signup_payroll_path', 'on');
+do $$ begin perform pg_temp.start(432); end $$;
+select pg_temp.sw('signup_payroll_path', 'off');
+\set route_cases `cat fixtures/route_change_cases.json`
+create or replace function pg_temp.p7_reset(p_route jsonb) returns void language sql as $$
+  update public.pre_screenings set
+    draft_intake = jsonb_build_object('work', 'job', 'payer', 'here', 'jobkind', jsonb_build_object('v', 'bpo', 'company', p_route->>'from'), 'payroute', p_route,
+      'gcash', jsonb_build_object('files', jsonb_build_array(jsonb_build_object('path', token || '/intake-gcash-1.jpg', 'name', 'a.jpg', 'mime', 'image/jpeg', 'size', 1))),
+      'paymatch', jsonb_build_object('v', 'ok', 'path', token || '/intake-gcash-1.jpg')),
+    intake_reads = coalesce(intake_reads, '{}'::jsonb) || jsonb_build_object('gcash', jsonb_build_object('path', token || '/intake-gcash-1.jpg', 'status', 'read', 'readable', true, 'pay_key', '1-aa')),
+    intake_pay = jsonb_build_object('gcash', jsonb_build_object('path', token || '/intake-gcash-1.jpg', 'check', jsonb_build_object('status', 'matched')), 'asked', true)
+  where id = (pg_temp.row_of(432)).id $$;
+create or replace function pg_temp.p7_run(c jsonb, base jsonb) returns text language plpgsql as $$
+declare
+  r text;
+  s public.pre_screenings;
+  gone boolean;
+  kept boolean;
+begin
+  perform pg_temp.p7_reset(base);
+  r := pg_temp.save(432, c->>'card', case when c->>'card' = 'jobkind' then jsonb_build_object('v', 'bpo', 'company', c->'value'->>'company') else base || (c->'value') end::text);
+  if r <> 'saved' then return 'save: ' || r; end if;
+  s := pg_temp.row_of(432);
+  gone := not (s.draft_intake ? 'gcash') and not (s.draft_intake ? 'paymatch') and not (s.intake_reads ? 'gcash') and not (coalesce(s.intake_pay, '{}'::jsonb) ? 'gcash');
+  kept := (s.draft_intake ? 'gcash') and (s.draft_intake ? 'paymatch') and (s.intake_reads ? 'gcash') and (s.intake_pay ? 'gcash');
+  if s.intake_pay->'asked' is distinct from 'true'::jsonb then return 'asked lost'; end if;
+  return case when (c->'drops')::boolean and gone then 'ok' when not (c->'drops')::boolean and kept then 'ok' else format('drops=%s gone=%s kept=%s', c->'drops', gone, kept) end;
+end $$;
+select pg_temp.check('P7 (with this file): ' || (c->>'why') || case when (c->'drops')::boolean then ' → dropped in the same save' else ' → kept' end, r = 'ok', r)
+  from (select c, pg_temp.p7_run(c, (:'route_cases')::jsonb->'base') r from jsonb_array_elements((:'route_cases')::jsonb->'cases') c) x;
+
+-- ════ review P5 / P9: the database's words of a name = the phone's (shared cases) ════════════════════════════════
+select pg_temp.check('P5: joiners kept: "S&R" ≠ "S-R", "J & T" = "J&T", "S - R" = "S-R", "7-Eleven" one word',
+  app_private.intake_company_key('S&R') = 's&r' and app_private.intake_company_key('S-R Trading') = 's-r trading'
+  and app_private.intake_company_key('J & T Express Inc') = 'j&t express' and app_private.intake_company_key('J &T') = 'j&t'
+  and app_private.intake_company_key('S - R') = 's-r' and app_private.intake_company_key('7-Eleven Inc') = '7-eleven',
+  app_private.intake_company_key('S - R') || ' / ' || app_private.intake_company_key('J &T'));
+select pg_temp.check('P9: invisible and control characters out before anything else',
+  app_private.intake_company_key('J' || chr(65279) || '&' || chr(8203) || 'T' || chr(8206)) = 'j&t'
+  and app_private.intake_company_key('Bright' || chr(173) || 'line' || chr(1) || ' LLC') = 'brightline'
+  and app_private.intake_name_left_ok('J' || chr(8205) || '&' || chr(8204) || 'T')
+  and app_private.intake_plain_chars('a' || chr(133) || 'b' || chr(9) || 'c') = 'a b c');
+
 -- ════ the counts ════════════════════════════════════════════════════════════════════════════════════════
 select pg_temp.check('counts: not an admin', pg_temp.counts(403)->>'error' = 'Admins only');
 -- The fixture rows, each a stamped row of its own; plus an old one, an unstamped one and one not sent yet (no result).

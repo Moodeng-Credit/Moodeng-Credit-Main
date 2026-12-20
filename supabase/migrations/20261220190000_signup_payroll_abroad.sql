@@ -21,6 +21,11 @@
 -- and the volatility, the same hash 20261220180000's guard uses. If 20261220180000 changes later, the "was" hashes below
 -- must be worked out again from it. The guard protects only when the file runs as one transaction that stops on the
 -- first error (supabase db push, the MCP's apply_migration, psql -1 -v ON_ERROR_STOP=1); plain psql -f goes on.
+--
+-- NEEDS AN ICU DATABASE (review P9): the name checks below read letters of any script as [[:alpha:]], which holds only
+-- with the ICU locale provider (the live database: ICU, en-US, Postgres 17.6, checked 2026-12-20). On a database with
+-- the libc or C provider, [[:alpha:]] is ASCII only and "Zé" or "株式会社" would be refused as a name: the guard below
+-- stops with "this file needs a database with the ICU locale provider" before anything is changed.
 
 -- ── 0. check before replacing ─────────────────────────────────────────────────────────────────────────
 do $guard$
@@ -28,15 +33,20 @@ declare
    f record;
    h text;
 begin
+   -- Review P9: the name checks need the ICU locale provider (see the top of this file).
+   if (select datlocprovider from pg_database where datname = current_database()) is distinct from 'i' then
+      raise exception 'this file needs a database with the ICU locale provider (the live one is ICU, en-US): stopped before changing anything'
+         using detail = format('This database''s locale provider is %s.', (select datlocprovider from pg_database where datname = current_database()));
+   end if;
    -- Part 1 first: without it the payroll path's own checks are not there.
    if to_regprocedure('app_private.intake_payroute_ok(jsonb)') is null or to_regprocedure('app_private.signup_payroll_path_on(uuid)') is null
-      or to_regprocedure('app_private.intake_name_text(text)') is null
+      or to_regprocedure('app_private.intake_name_text(text)') is null or to_regprocedure('app_private.intake_route_key(jsonb)') is null
       or to_regprocedure('public.intake_pay_put(uuid, text, text, jsonb, boolean)') is null then
       raise exception 'apply 20261220180000_signup_payroll_path first';
    end if;
    for f in
       select * from (values
-         ('public.pre_screening_intake_save(text, text, jsonb)', 'f9dcdcfd3b11db78d2fdbbc2a1f9ea16', '6e309952ca0122dc2fb182d8b62416fb'),
+         ('public.pre_screening_intake_save(text, text, jsonb)', '6d343109227e09d45ec9c48e4408f712', 'fd5a1d8aeffe3c498972850397428397'),
          ('app_private.intake_full_value_ok(text, jsonb, text, boolean)', '281b7e864cd2844912220e0391927ffb', 'ad6f822ec285fe05e6a9bca6dc6f408a')
       ) as t(fn, was, mine)
    loop
@@ -51,10 +61,30 @@ end
 $guard$;
 
 -- ── 1. a client abroad ─────────────────────────────────────────────────────────────────────────────────
--- The words of a typed company or client name (review B1), the twin of payroll.ts companyTokens: accents taken out
--- (the same COMBINING marks), lower case, one or two letters joined by "&" or "-" kept as one word ("J&T", "P&G", "S-R"),
--- anything that is not a letter, a digit or "&" a space, "&" at a word's ends dropped, words of 2+ characters. Letters
--- of any script count ([[:alpha:]] with the database's ICU locale = \p{L}; [[:digit:]] = \p{Nd}). "A" has none.
+-- Review P9: characters that show nothing (soft hyphen, zero-width spaces and joiners, bidi marks, the byte-order mark)
+-- and control characters taken out, line and tab breaks (NEL included) made a space, before anything else. The twin of
+-- payroll.ts plainChars: the same two lists (the phone's also lists U+0000, which a Postgres text never holds).
+create or replace function app_private.intake_plain_chars(p text)
+returns text
+language sql
+immutable
+set search_path to ''
+as $function$
+  select regexp_replace(
+           regexp_replace(coalesce(p, ''), '[\u0001-\u0008\u000e-\u001f\u007f-\u0084\u0086-\u009f\u00ad\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]', '', 'g'),
+           '[\u0009\u000a\u000b\u000c\u000d\u0085\u2028\u2029]', ' ', 'g');
+$function$;
+comment on function app_private.intake_plain_chars(text) is
+  'Sign-up payroll path: invisible and control characters out, breaks to a space. Twin of payroll.ts plainChars.';
+revoke all on function app_private.intake_plain_chars(text) from public, anon, authenticated;
+
+-- The words of a typed company or client name (review B1, P5, P9), the twin of payroll.ts companyTokens: invisible
+-- characters out first (intake_plain_chars), accents taken out (the same COMBINING marks), lower case, one or two
+-- letters joined by "&" or "-" kept as one word WITH their joiner and without the spaces around it ("J & T" = "J&T",
+-- "S - R" = "S-R", never "S&R"), longer words joined by "-" kept whole ("7-Eleven"), anything that is not a letter, a
+-- digit, "&" or "-" a space, "&" and "-" at a word's ends dropped, words of 2+ characters. Letters of any script count
+-- ([[:alpha:]] with the database's ICU locale = \p{L}; [[:digit:]] = \p{Nd}: this file stops on a database that is not
+-- ICU). "A" has none.
 create or replace function app_private.intake_company_tokens(p text)
 returns text[]
 language sql
@@ -63,14 +93,14 @@ set search_path to ''
 as $function$
   select coalesce(array_agg(w order by n), '{}'::text[])
     from (
-      select regexp_replace(t.w, '^&+|&+$', '', 'g') w, t.n
+      select regexp_replace(t.w, '^[-&]+|[-&]+$', '', 'g') w, t.n
         from regexp_split_to_table(
                regexp_replace(
                  regexp_replace(
-                   regexp_replace(lower(regexp_replace(normalize(coalesce(p, ''), NFKD), '[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f\u3099\u309a]', '', 'g')),
+                   regexp_replace(lower(regexp_replace(normalize(app_private.intake_plain_chars(p), NFKD), '[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f\u3099\u309a]', '', 'g')),
                      '[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f\u3099\u309a]', '', 'g'),
-                   '(^|[^[:alpha:][:digit:]])([[:alpha:]]{1,2})[[:space:]]*[-&][[:space:]]*([[:alpha:]]{1,2})(?=$|[^[:alpha:][:digit:]])', '\1\2&\3', 'g'),
-                 '[^[:alpha:][:digit:]&]+', ' ', 'g'),
+                   '(^|[^[:alpha:][:digit:]])([[:alpha:]]{1,2})[[:space:]]*([-&])[[:space:]]*([[:alpha:]]{1,2})(?=$|[^[:alpha:][:digit:]])', '\1\2\3\4', 'g'),
+                 '[^[:alpha:][:digit:]&-]+', ' ', 'g'),
                ' ') with ordinality as t(w, n)
     ) x
    where length(x.w) >= 2;
@@ -134,7 +164,11 @@ as $function$
       from unnest(app_private.intake_company_tokens(p)) w
      where not (w = any (array[
       'co','company','corp','corporation','cos','gmbh','inc','incorporated','limited','llc','llp','ltd','opc','ph','phil','philippine','philippines','phils','plc','pte','pty','sa'
-       ]::text[])));
+       ]::text[]))
+       -- A word made only of legal forms joined by "-" or "&" ("Corp-Inc") is a legal form too.
+       and not (select bool_and(x = any (array[
+      'co','company','corp','corporation','cos','gmbh','inc','incorporated','limited','llc','llp','ltd','opc','ph','phil','philippine','philippines','phils','plc','pte','pty','sa'
+       ]::text[])) from regexp_split_to_table(w, '[-&]') x));
 $function$;
 comment on function app_private.intake_name_left_ok(text) is
   'Sign-up payroll path: a typed company or client name is more than a legal form ("Inc", "Co.", "Philippines Inc"). Twin of payroll.ts hasNameLeft.';
@@ -256,6 +290,7 @@ declare
   v_docs jsonb;
   v_read jsonb;
   v_drop boolean := false;
+  v_follow jsonb;
 begin
   select * into s from public.pre_screenings where token = p_token for update;
   if s.id is null then raise exception 'bad_link'; end if;
@@ -331,6 +366,18 @@ begin
     v_draft := coalesce(s.draft_intake, '{}'::jsonb) || jsonb_build_object(p_card, p_value);
     if p_card = 'payer' then
       v_draft := case when p_value #>> '{}' = 'abroad' then v_draft - 'payroute' - 'paymatch' else v_draft - 'abroad' end;
+    end if;
+    -- Review P7 (as 20261220180000): a changed pay answer, or another company on the job card, drops the history, "Your
+    -- pay", the history's read and its private pay check in this save, on a payroll row only; the phone's compare
+    -- (IntakeFlow.tsx, payrollRouteKey = app_private.intake_route_key, both answers whole).
+    if v_payroll and p_card in ('payroute', 'jobkind') and app_private.intake_payroute_ok(s.draft_intake->'payroute') then
+      v_follow := case when p_card = 'payroute' then p_value
+                       else (s.draft_intake->'payroute') || jsonb_build_object('from', app_private.intake_js_trim(p_value->>'company')) end;
+      v_drop := coalesce(app_private.intake_payroute_ok(v_follow)
+                and app_private.intake_route_key(s.draft_intake->'payroute') is distinct from app_private.intake_route_key(v_follow), false);
+    end if;
+    if v_drop then
+      v_draft := v_draft - 'gcash' - 'paymatch';
     end if;
   end if;
   -- "Who pays you?" changed (no answer = a company here): the history and "Your pay" go, so the history card is asked

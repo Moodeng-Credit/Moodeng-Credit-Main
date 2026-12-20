@@ -331,7 +331,8 @@ describe('A8 (corrected): the cards refuse only a legal form; the own-word list 
       expect(sameCompany('Global Services', 'Global Services Inc')).toBe(true);
       expect(sameCompany('Global Services', 'GLOBAL SERVICES, INC.')).toBe(true);
       expect(sameCompany('Customer Care Asia', 'Customer Care Asia Corp')).toBe(true);
-      expect(sameCompany('Cebu Pacific', 'CEBU PACIFIC AIR INC')).toBe(true);
+      // Review P5: one side adding a word that is not descriptive ("Air") is another company; a person looks.
+      expect(sameCompany('Cebu Pacific', 'CEBU PACIFIC AIR INC')).toBe(false);
       // Never by the generic words alone: another company, so a person looks.
       expect(sameCompany('Global Services', 'Global Solutions Inc')).toBe(false);
       expect(sameCompany('Global Services', 'Services Global Inc')).toBe(false);

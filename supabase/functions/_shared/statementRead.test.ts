@@ -3,6 +3,8 @@
 // database. Locked PDFs are made in the test and opened by the real pdf library (unpdf / pdf.js).
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
+import { withPayPrivate } from './payPrivate.ts';
+
 import type { Extracted, IncomeProofRead } from './incomeDocs.ts';
 import { readIncomeDoc } from './incomeDocs.ts';
 import { filesKey } from './intakeCards.ts';
@@ -1024,13 +1026,25 @@ Deno.test('review B4: a client abroad\'s history sent at the statement step gets
       row: { context: 'registration', pre_screening_id: 'ps-1' },
       payCheckRow: async () => ({ answers: { work: 'job', jobkind: { v: 'va', company: '' }, payer: 'abroad', abroad }, reads: { rules: { payroll: true } } })
    });
-   await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [path], payroll: true });
-   const read = w.state.intake[0].read as { abroad_check?: { near: boolean; rows: Array<{ date: string; amount: number; marks: string[] }> }; payroll_check?: unknown };
-   assert(read.abroad_check, 'the abroad lines are on the saved read');
-   assertEquals(read.abroad_check.near, true);
-   assertEquals(read.abroad_check.rows[0].date, '2026-11-15');
-   assert(read.abroad_check.rows[0].marks.includes('service'));
-   // No pay card for a client abroad: no pay check, nothing kept apart.
-   assertEquals(w.state.pay.length, 0);
+   const reply = await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [path], payroll: true });
+   // Review P6: the lines are kept apart (intake_pay), for that very read (abroad_key = its files); never on the saved
+   // read, never in the reply the phone gets.
+   const read = w.state.intake[0].read as { abroad_check?: unknown; abroad_key?: string; payroll_check?: unknown };
+   assertEquals('abroad_check' in read, false);
+   // (The read's own largest money in is the borrower's own history, sent to everyone as before; the lines' marks are not.)
+   assert(!JSON.stringify(reply).includes('abroad_check') && !JSON.stringify(reply).includes('"marks"'), JSON.stringify(reply).slice(0, 300));
+   assertEquals(w.state.pay.length, 1);
+   const kept = w.state.pay[0].value as { path: string; files_key: string; check?: unknown; abroad?: { near: boolean; rows: Array<{ date: string; amount: number; marks: string[] }> } };
+   assertEquals([kept.path, kept.files_key, 'check' in kept], [path, read.abroad_key, false]);
+   assert(kept.abroad, 'the abroad lines are kept apart');
+   assertEquals(kept.abroad.near, true);
+   assertEquals(kept.abroad.rows[0].date, '2026-11-15');
+   assert(kept.abroad.rows[0].marks.includes('service'));
+   // The server puts them back on that very read only.
+   const back = withPayPrivate({ rules: { payroll: true }, gcash: read as never }, { gcash: kept });
+   assertEquals((back.gcash as { abroad_check?: unknown }).abroad_check, kept.abroad);
+   const other = withPayPrivate({ rules: { payroll: true }, gcash: { ...(read as object), abroad_key: 'another-files' } as never }, { gcash: kept });
+   assertEquals('abroad_check' in (other.gcash as object), false);
+   // No pay card for a client abroad: no pay check.
    assertEquals('payroll_check' in read, false);
 });

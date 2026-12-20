@@ -501,7 +501,12 @@ export async function readIntakeUpload(
             card === 'gcash' && doc && read.readable && read.doc_type !== 'payslip'
                ? abroadRouteOf(row.draft_intake, row.intake_reads)
                : null;
-         if (abroad && doc) read = { ...read, abroad_check: intakeAbroadCheck(abroad, doc, { idName: await holder }) };
+         // Review P6: kept with the pay check (intake_pay), never on the read the phone and the start functions get; the
+         // read keeps only which files it is (abroad_key).
+         if (abroad && doc) {
+            privateG = { ...(privateG ?? { path, files_key: fileKey }), abroad: intakeAbroadCheck(abroad, doc, { idName: await holder }) };
+            read = { ...read, abroad_key: fileKey };
+         }
          // EVIDENCE (read-then-ask): the lines this read cannot explain, worked out in code from this read's own rows
          // (scanFacts, never the document_scans table), kept trimmed on the saved read for the borrower's tap
          // questions (intakeFollowups.ts). And a start date printed on it, for the record. Switch off: nothing.

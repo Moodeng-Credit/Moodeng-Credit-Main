@@ -189,8 +189,12 @@ export const hasOwnWord = (s: string | null | undefined): boolean => ownWords(s)
 export const GENERIC_WORDS: readonly string[] = [...GENERIC].sort();
 // A legal form and the country, never a name by themselves ("Inc", "Co. Ltd", "Phils", "Philippines Inc").
 const LEGAL_FORM = new Set([...LEGAL, ...'philippine philippines phils phil ph'.split(' ')]);
-/** What is left of a typed name without legal forms, the country, punctuation and single letters. Pure. */
-export const nameLeft = (s: string | null | undefined): string[] => companyTokens(s).filter((w) => !LEGAL_FORM.has(w));
+/**
+ * What is left of a typed name without legal forms, the country, punctuation and single letters; a word made only of
+ * legal forms joined by "-" or "&" ("Corp-Inc", "Philippines-Inc") is a legal form too. Pure.
+ */
+export const nameLeft = (s: string | null | undefined): string[] =>
+   companyTokens(s).filter((w) => !LEGAL_FORM.has(w) && !w.split(/[&-]/).every((x) => LEGAL_FORM.has(x)));
 /**
  * The company (job card) or client (client abroad) they typed is a name (review A8, corrected): something is left once
  * legal forms, the country, punctuation and single letters are taken out. Refused: "Inc", "Co.", "LLC", "Phils",

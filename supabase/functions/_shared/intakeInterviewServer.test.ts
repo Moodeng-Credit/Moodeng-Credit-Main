@@ -1206,3 +1206,34 @@ Deno.test('P6: no interview reply and no message to the borrower carries the pri
    for (const r of replies) assert(!JSON.stringify(r).includes(S), JSON.stringify(r).slice(0, 300));
    for (const m of w.sent) assert(!JSON.stringify(m).includes(S), m.text);
 });
+
+// Review P6 (client abroad): the same, with a client abroad's history lines and the team's "Same company" pairs on the
+// reads the server loads (intakeInterviewWire.load puts both there): none of it in any reply or message.
+Deno.test('P6: no interview reply carries a client abroad\'s history lines or the team\'s company pairs', async () => {
+   const S = 'SENTINEL';
+   const reads = {
+      rules: { payroll: true },
+      proof: read('proof', 22_400),
+      gcash: {
+         ...read('gcash', 18_000),
+         abroad_key: `${S}-AKEY`,
+         abroad_check: { route: `${S}-ROUTE`, near: true, rows: [{ date: '2026-11-15', amount: 480, sender: `${S}-SENDER`, currency: 'USD', marks: ['service'] }] }
+      },
+      company_pairs: [{ said: `${S}-SAID`, seen: `${S}-SEEN` }]
+   } as unknown as IntakeReads;
+   const abroad = { via: 'wise', client: 'Brightline LLC', where: 'gcash', when: 'once', days: [15], amount: 24000 };
+   const w = world({}, { ...ANSWERS, band: 'b10', gcash: file('gcash'), bill: file('bill'), payer: 'abroad', abroad } as never, reads);
+   appStep(w, 1, 'fact:proof_own', { raw: 'yung galing sa hr namin nung isang linggo' });
+   appStep(w, 2, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-1.mp4`, retakes: 1 });
+   w.ai = { fact: 'proof_own', value: 'mine_recent', answered: true, off_topic: false, note: 'from HR last week' };
+   w.video = VIDEO;
+   const replies = [
+      await classifyStep(store(w), deps(w), 'u1', TOKEN, 1),
+      await videoStep(store(w), deps(w), 'u1', TOKEN, 2),
+      await followWording(store(w), deps(w), 'u1', TOKEN, 'en'),
+      await waitVideo(store(w), deps(w), 'u1', TOKEN),
+      await finishInterview(store(w), deps(w), 'u1', TOKEN)
+   ];
+   for (const r of replies) assert(!JSON.stringify(r).includes(S), JSON.stringify(r).slice(0, 300));
+   for (const m of w.sent) assert(!JSON.stringify(m).includes(S), m.text);
+});
