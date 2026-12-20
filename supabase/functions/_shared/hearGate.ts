@@ -33,6 +33,34 @@ export const FEW_WORDS = 4;
 export const wordsIn = (s: string | null | undefined): string[] =>
    (s ?? '').replace(/\[[^\]]*\]|\([^)]*\)/g, ' ').match(/[\p{L}\p{N}]+/gu) ?? [];
 
+/**
+ * Words a person introducing themselves or talking about work and money can hardly avoid, in English, Tagalog, Bisaya
+ * and Bahasa Indonesia. Not a dictionary: only for telling speech from noise written down as letters.
+ */
+const COMMON = new Set(
+   `i am my me we name is are was a an the and or but of to in on at as for from with this that it have has had do not no yes
+   hi hello good morning afternoon evening thank you years year old work working job business own small store staff employee earn
+   earning salary month monthly week weekly every day live living currently here home family money pay company
+   ako ko si ang ng sa na po at ay may mga ito yung yong naman lang din rin kasi pero taong gulang trabaho nagtatrabaho bilang
+   akong nga og ug kay naa usa ka
+   saya nama adalah umur tahun bekerja kerja di sebagai dan yang ini itu dengan untuk tinggal`.split(/\s+/)
+);
+/** Under this many different common words AND under this share of all words, it does not read as a person talking. */
+export const COMMON_MIN = 3;
+export const COMMON_SHARE = 0.25;
+
+/**
+ * Does what was written down read as a person talking, judged without any AI? On a real hard clip the speech AI wrote
+ * "Cain reaganas, meigis asers o, sersers dot o no." (1 common word of 9); the clear intros tried on 2026-12-20 all
+ * had 5 or more. Numbers count: "15, 30. 16,000." was a real answer. Pure.
+ */
+export const readsAsSpeech = (words: string): boolean => {
+   const all = wordsIn(words).map((w) => w.toLowerCase());
+   if (!all.length) return false;
+   const hits = all.filter((w) => COMMON.has(w) || /^\d/.test(w));
+   return new Set(hits).size >= COMMON_MIN || hits.length / all.length >= COMMON_SHARE;
+};
+
 /** What the word count alone settles; null = it reads like enough words, ask whether they make sense. Pure. */
 export const quickVerdict = (words: string, seconds: number | null): Pick<Heard, 'verdict' | 'why'> | null => {
    const n = wordsIn(words).length;
@@ -65,6 +93,8 @@ export async function hearSound(deps: GateDeps, path: string, seconds: number | 
       const words = (await deps.hear(wav)).trim();
       const quick = quickVerdict(words, seconds);
       if (quick) return { ...quick, words };
+      // Letters that are not words in any language they speak: no AI is needed to say so (and the text AI may be down).
+      if (!readsAsSpeech(words)) return { verdict: 'hard', why: 'not_speech', words };
       const clear = await deps.reads(words).catch(() => null);
       if (clear === false) return { verdict: 'hard', why: 'not_speech', words };
       return { verdict: 'ok', why: clear === true ? 'speech' : 'not_judged', words };
