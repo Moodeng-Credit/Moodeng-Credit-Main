@@ -330,3 +330,11 @@ Deno.test('P6: a client abroad\'s history lines never stay on a read the phone o
    assertEquals('abroad_check' in (withPayPrivate({ gcash: { ...(publicRead(r) as object), abroad_key: 'K2' } } as never, { gcash: { path: 'p/intake-gcash-1.jpg', files_key: 'K1', abroad: check } }).gcash as object), false);
    assertEquals('abroad_check' in (withPayPrivate({ gcash: { ...(publicRead(r) as object), path: 'p/other.jpg' } } as never, { gcash: { path: 'p/intake-gcash-1.jpg', files_key: 'K1', abroad: check } }).gcash as object), false);
 });
+
+Deno.test('P6: the end view the borrower gets carries none of the result\'s private parts', async () => {
+   const { intakeEndViewOf } = await import('./intakePlacement.ts');
+   const r = { outcome: 'held', holds: ['paycheck'], flags: ['SENTINEL-FLAG'], payroll: { why: 'abroad', abroadLines: ['SENTINEL-JOB', 'SENTINEL-HISTORY'], check: { lines: [{ sender: 'SENTINEL-LINE' }] } } } as never;
+   const v = intakeEndViewOf(r);
+   assertEquals(v, { outcome: 'held', start: null, notYetReason: null });
+   assert(!JSON.stringify(intakeEndViewOf({ ...(r as object), outcome: 'not_yet', notYetReason: 'gaps' } as never)).includes('SENTINEL'));
+});

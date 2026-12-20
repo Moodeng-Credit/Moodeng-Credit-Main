@@ -252,3 +252,22 @@ Deno.test('off the path (no stamp): the history read makes no pay check, loads n
       assertEquals(ai.length, 0);
    });
 });
+
+Deno.test('review P6: a client abroad on the GCash card: the lines go to intake_pay for that read, never on the saved read or the reply', async () => {
+   const abroad = { via: 'wise', client: 'Brightline Studio LLC', where: 'bank', account: 'BPI', when: 'once', days: [15], amount: 9000 };
+   const answers = { work: 'job', jobkind: { v: 'va', company: 'Brightline Studio LLC' }, payer: 'abroad', abroad, gcash: ANSWERS.gcash };
+   const f = fakeSvc({ draft_intake: answers, intake_reads: { rules: { payroll: true } } });
+   await withFetch(HISTORY, 0, async () => {
+      const reply = await readIntakeUpload(f.svc as never, USER, TOKEN, 'gcash', [`${TOKEN}/intake-gcash-1.png`], 'test-key');
+      assert(reply.ok);
+      const key = filesKey([`${TOKEN}/intake-gcash-1.png`]);
+      const saved = f.rpcs.find((r) => r.fn === 'intake_save_read')?.args.p_read as Record<string, unknown>;
+      assertEquals([saved.abroad_check, saved.abroad_key, saved.payroll_check, saved.pay_key], [undefined, key, undefined, undefined]);
+      assert(!JSON.stringify(reply).includes('abroad_check') && !JSON.stringify(reply).includes('"marks"'), JSON.stringify(reply).slice(0, 300));
+      const put = f.rpcs.find((r) => r.fn === 'intake_pay_put')?.args as { p_card: string; p_path: string; p_value: { files_key: string; check?: unknown; abroad?: { rows: Array<{ marks: string[] }> } } };
+      assertEquals([put.p_card, put.p_path, put.p_value.files_key, 'check' in put.p_value], ['gcash', `${TOKEN}/intake-gcash-1.png`, key, false]);
+      // The money in near the 15th they said (the 9,000 on Dec 15), kept apart.
+      assert(put.p_value.abroad?.rows.some((r) => (r as { date?: string }).date === '2026-12-15'), JSON.stringify(put.p_value.abroad));
+      assertEquals(f.log.slice(0, 2), ['intake_save_read', 'intake_pay_put']);
+   });
+});
