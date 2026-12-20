@@ -365,6 +365,8 @@ const hereReads = (c: PayrollCheck | null, proof: Partial<IntakeRead> = {}, gcas
    proof: payslip(proof),
    ...(gcash ? { gcash: { ...gcash, ...(c ? { payroll_check: c } : {}) } } : {})
 });
+// Paid ₱4,500 twice a month: the low band, where betting holds a row (evaluate.ts holdsOf).
+const LOW_ROUTE: PayRoute = { ...ROUTE, amount: 4_500 };
 /** A payslip-found check as the server leaves it (review P3/P5): the payslip passed its paper checks, the AI's verdict is for these facts. */
 const slipReads = (ai: 'salary' | 'wait'): IntakeReads => {
    const r = hereReads(unnamedCheck(ai), { slip: SLIP, slip_check: { ok: true, why: [] } });
@@ -388,7 +390,31 @@ const SCENES: Array<{ label: string; expect: string; a: IntakeAnswers; r: Intake
       r: hereReads(check('matched'), { employer: 'HELIX OUTSOURCING SOLUTIONS INC' })
    },
    { label: 'client abroad', expect: 'abroad', a: AB, r: { ...ON, proof: contract(), gcash: history({ abroad_check: lines([]) }) } },
-   { label: 'AI not back yet (other)', expect: 'other', a: HERE, r: slipReads('wait') }
+   { label: 'AI not back yet (other)', expect: 'other', a: HERE, r: slipReads('wait') },
+   // Review A2: found by name but held for betting (not about the pay): found, never waiting.
+   {
+      label: 'found by name, held for betting',
+      expect: 'found_name',
+      a: { ...HERE, payroute: LOW_ROUTE, g1: 'high', g2: 'some' } as IntakeAnswers,
+      r: {
+         ...ON,
+         proof: payslip({ monthly_php: 9_000, net_monthly_php: 9_000 }),
+         gcash: { ...history({ monthly_php: 9_000 }), payroll_check: check('matched', { rows: [{ date: '2026-12-15', amount: 4_500, sender: 'NORTHWIND CONTACT' }] }, LOW_ROUTE), betting: { total_php: 6_000, count: 14 } } as IntakeRead
+      }
+   },
+   // Review A2: a seller and family money on the path have no payroll part: never counted as sign-ups.
+   {
+      label: 'seller (not counted)',
+      expect: 'not_counted',
+      a: { ...BASE, work: 'sell', jobkind: undefined, lands: 'gcash' } as IntakeAnswers,
+      r: { ...ON, gcash: history() }
+   },
+   {
+      label: 'family money (not counted)',
+      expect: 'not_counted',
+      a: { ...BASE, work: 'family', jobkind: undefined, famwho: 'parents', famname: 'Rosa', lands: 'gcash' } as IntakeAnswers,
+      r: { ...ON, gcash: history() }
+   }
 ];
 
 describe('counts block fixtures: real evaluateIntake output', () => {
@@ -408,7 +434,15 @@ describe('counts block fixtures: real evaluateIntake output', () => {
       expect(by['another employer on the payslip'].payroll?.why).toBe('matched');
       expect(by['client abroad'].payroll?.why).toBe('abroad');
       expect(by['AI not back yet (other)'].payroll?.why).toBe('ai_wait');
-      for (const x of rows.filter((y) => !y.expect.startsWith('found'))) expect(x.intake_result.outcome, x.label).toBe('held');
+      for (const x of rows.filter((y) => !y.expect.startsWith('found') && y.expect !== 'not_counted')) expect(x.intake_result.outcome, x.label).toBe('held');
+      // Review A2: the betting row is found by name AND held, for betting only (no pay hold).
+      const bet = by['found by name, held for betting'];
+      expect(bet.payroll?.why).toBe('matched');
+      expect(bet.holds).toContain('bet');
+      expect(bet.holds.filter((h) => h === 'paycheck' || h === 'paymatch')).toEqual([]);
+      // Sellers and family money: no payroll part (the counts read only rows with one).
+      expect(by['seller (not counted)'].payroll).toBeUndefined();
+      expect(by['family money (not counted)'].payroll).toBeUndefined();
    });
    it('the fixture file is exactly this output (UPDATE_FIXTURES=1 writes it)', () => {
       const text = `${JSON.stringify(rows, null, 1)}\n`;

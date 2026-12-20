@@ -14,7 +14,7 @@ import {
    onPayroll,
    validAbroad
 } from './intakeCards.ts';
-import { companyKey } from './intakePayroll.ts';
+import { ownWords } from './intakePayroll.ts';
 import { underOwnName } from './payRoute.ts';
 import { senderOf } from './scanFacts.ts';
 
@@ -61,6 +61,18 @@ const daysFromPayday = (day: string, paydays: number[]): number => {
 const NEAR_DAYS = 5;
 const textOf = (t: Pick<ExtractedTransaction, 'description' | 'source_text'>) => `${t.description ?? ''} ${t.source_text ?? ''}`;
 
+/**
+ * The line names the client (review A10): two or more words of the client's own (legal endings, common company words and
+ * cities left out), all on the line as whole words; or one such word of 6 letters or more on the line as a whole word.
+ * A short one-word client ("Mark") is never marked: it is in too many names ("MARK SANTOS"). Pure.
+ */
+export const namesClient = (client: string, text: string): boolean => {
+   const own = [...new Set(ownWords(client))];
+   if (!own.length || (own.length === 1 && own[0].length < 6)) return false;
+   const words = ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
+   return own.every((w) => words.includes(` ${w} `));
+};
+
 /** The marks on one line: names the service, a foreign currency, names the client. Pure. */
 export const abroadMarks = (
    route: Pick<AbroadRoute, 'via' | 'client'>,
@@ -71,9 +83,7 @@ export const abroadMarks = (
    const marks: AbroadCheck['rows'][number]['marks'] = [];
    if (VIA_TEXT[route.via].test(text)) marks.push('service');
    if ((docCurrency ?? 'PHP').toUpperCase() !== 'PHP' || FOREIGN.test(text)) marks.push('foreign');
-   const key = companyKey(route.client);
-   const words = ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, ' ')} `;
-   if (key && key.split(' ').every((w) => words.includes(` ${w} `))) marks.push('client');
+   if (namesClient(route.client, text)) marks.push('client');
    return marks;
 };
 

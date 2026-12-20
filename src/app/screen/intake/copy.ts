@@ -692,6 +692,11 @@ export const PAYROLL = {
    // Review P9: a link typed as a name (the company, the bank, who sends family money). FIL: NEEDS A NATIVE SPEAKER CHECK
    companyLink: t('Type the company’s name, not a link.', 'I-type ang pangalan ng kumpanya, hindi link.'),
    nameLink: t('Type the name, not a link.', 'I-type ang pangalan, hindi link.'),
+   // Review A8: a name with no word of its own ("Inc", "Global Services"). FIL: NEEDS A NATIVE SPEAKER CHECK
+   companyGeneral: t('Type the company’s full name.', 'I-type ang buong pangalan ng kumpanya.'),
+   clientGeneral: t('Type your client’s full name.', 'I-type ang buong pangalan ng client mo.'),
+   // Review A6: the client's name typed as a link. FIL: NEEDS A NATIVE SPEAKER CHECK
+   clientLink: t('Type your client’s name, not a link.', 'I-type ang pangalan ng client mo, hindi link.'),
    // The job asked once: what they typed before the cards, asked back as one tap.
    jobRight: (kind: { en: string; fil: string }, company: string) => {
       const end = company.endsWith('.') ? '' : '.';
@@ -724,6 +729,12 @@ export const PAYROLL = {
    abroadProof: t('Show your contract, invoice or earnings screen', 'Ipakita ang contract, invoice o earnings screen mo'), // FIL: NEEDS A NATIVE SPEAKER CHECK
    abroadProofLook: t('We look at who pays you and how much.', 'Tinitingnan namin kung sino ang nagbabayad sa iyo at magkano.'), // FIL: NEEDS A NATIVE SPEAKER CHECK
    abroadProofCta: t('Add it', 'Idagdag'), // FIL: NEEDS A NATIVE SPEAKER CHECK
+   // Its own three lines (review A11: never the payslip's "From this month or last month"). FIL: NEEDS A NATIVE SPEAKER CHECK
+   abroadProofNeeds: [
+      t('A photo or a screenshot', 'Photo o screenshot'),
+      t('Shows the client’s name', 'Kita ang pangalan ng client'),
+      t('Shows what they pay you', 'Kita kung magkano ang bayad nila sa iyo')
+   ],
    client: t('Client or company name', 'Pangalan ng client o kumpanya'), // FIL: NEEDS A NATIVE SPEAKER CHECK
    clientHint: t('As it shows when they pay you.', 'Kung paano ito lumalabas kapag binabayaran ka nila.'), // FIL: NEEDS A NATIVE SPEAKER CHECK
    // A client abroad: the money sits in Wise / PayPal / Upwork first; we ask where they take it out in pesos.

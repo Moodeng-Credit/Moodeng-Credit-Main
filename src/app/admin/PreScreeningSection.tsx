@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
-import { PayrollBox, PayrollCountsBlock } from '@/app/admin/payrollPathBits';
+import { CompanyPairsList, PayrollBox, PayrollCountsBlock } from '@/app/admin/payrollPathBits';
 import type { PayrollRowResult } from '@/app/admin/payrollPathModel';
 import { type HearChecks, hearCheckView, type SecondListen, secondListenView } from '@/app/admin/secondListen';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -273,6 +273,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
             </div>
          )}
          {userId ? null : <PayrollCountsBlock />}
+         {userId ? null : <CompanyPairsList />}
          {error ? <p className="text-sm font-bold text-red-300">{error}</p> : null}
          {!shown.length && !loading ? (
             <p className="text-base font-bold text-[#6f6385]">

@@ -174,12 +174,17 @@ export async function intakeEndView(
    try {
       const { data, error } = await svc
          .from('pre_screenings')
-         .select('id, intake_flow, intake, draft_intake, intake_reads, questions')
+         .select('id, status, intake_flow, intake, draft_intake, intake_reads, intake_result, questions')
          .eq('token', token)
          .eq('user_id', userId)
          .maybeSingle();
-      const row = data as (IntakeRow & { draft_intake?: IntakeAnswers | null }) | null;
+      const row = data as (IntakeRow & { draft_intake?: IntakeAnswers | null; status?: string | null; intake_result?: IntakeResult | null }) | null;
       if (error || !row?.intake_flow) return { ok: false, error: 'not_found' };
+      // SIGN-UP PAYROLL PATH (review A1): once sent, the end shows the result saved when it was placed, never a fresh
+      // evaluation (pairs or reads that came later never change what this person was told). Other rows: as before.
+      if (row.intake_reads?.rules?.payroll === true && row.status && row.status !== 'open' && row.intake_result?.outcome) {
+         return { ok: true, ...intakeEndViewOf(row.intake_result) };
+      }
       const answers = row.intake ?? row.draft_intake ?? {};
       const pairs = row.intake_reads?.rules?.payroll === true ? await companyPairsFor(svc, row.id) : [];
       return { ok: true, ...intakeEndViewOf(evaluateIntake(answers, serverReads(answers, row.intake_reads, null, row.questions, pairs))) };
@@ -337,7 +342,8 @@ export const payrollLine = (r: IntakeResult | null): string | null => {
    const p = r?.payroll;
    if (!p) return null;
    // A CLIENT ABROAD: its own two lines; always a person looks.
-   if (p.abroadLines) return `👔 ${p.abroadLines[0].replace(/^Job \+ pay: /, '')} · ${p.abroadLines[1]} ⏳`.slice(0, 500);
+   // Typed names and printed senders go out with noAutoLink (Telegram links a bare "Brightline.io").
+   if (p.abroadLines) return noAutoLink(`👔 ${p.abroadLines[0].replace(/^Job \+ pay: /, '')} · ${p.abroadLines[1]} ⏳`).slice(0, 500);
    const job = `👔 ${JOB_KIND[p.kind ?? 'other']}${p.company ? ` at ${noAutoLink(p.company)}` : ''}`;
    const route = p.route;
    const said = route
@@ -403,8 +409,8 @@ export const payrollCardFacts = (r: IntakeResult | null): Array<{ label: string;
    const p = r?.payroll;
    if (p?.abroadLines)
       return [
-         { label: 'Job + pay', value: p.abroadLines[0].replace(/^Job \+ pay: /, '').slice(0, 220) },
-         { label: 'Pay in history', value: `${p.abroadLines[1].replace(/^Pay in history: /, '').slice(0, 215)} ⏳` }
+         { label: 'Job + pay', value: noAutoLink(p.abroadLines[0].replace(/^Job \+ pay: /, '')).slice(0, 220) },
+         { label: 'Pay in history', value: `${noAutoLink(p.abroadLines[1].replace(/^Pay in history: /, '')).slice(0, 215)} ⏳` }
       ];
    if (p) {
       const route = p.route;

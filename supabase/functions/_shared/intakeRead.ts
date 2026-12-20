@@ -514,7 +514,7 @@ export async function readIntakeUpload(
       const onCard = { ...answers, proof: { ...(answers.proof ?? {}), files: list.map((p) => ({ path: p, name: p.split('/').pop() ?? 'file', mime: 'image/jpeg', size: 1 })) } } as IntakeAnswers;
       await recheckAfterPayslip(svc, row.id, {
          answers: onCard,
-         reads: { ...((row.intake_reads ?? {}) as IntakeReads), proof: read },
+         reads: { ...((row.intake_reads ?? {}) as IntakeReads), proof: read, company_pairs: await companyPairsFor(svc, row.id) },
          today: manilaToday(),
          aiOn: () => payAiOn(svc),
          ai: (facts) => askPayAi(apiKey, facts),

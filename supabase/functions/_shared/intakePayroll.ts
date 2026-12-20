@@ -145,8 +145,16 @@ const companyTokens = (s: string | null | undefined) =>
       .replace(/[^a-z0-9]+/g, ' ')
       .split(' ')
       .filter((w) => w.length >= 2);
-/** The words of a company's own: legal endings, common company words and big city names left out. */
-const ownWords = (s: string | null | undefined) => companyTokens(s).filter((w) => !GENERIC.has(w));
+/** The words of a company's own: legal endings, common company words and big city names left out. Pure. */
+export const ownWords = (s: string | null | undefined): string[] => companyTokens(s).filter((w) => !GENERIC.has(w));
+/**
+ * A typed company or client name with at least one word of its own (review A8): not only legal endings, common company
+ * words or city names ("Inc", "Global Services", "N. Contact Co."). One rule on the phone and in the database (its twin:
+ * app_private.intake_own_word_ok, 20261220160000, with GENERIC_WORDS as its list; a test keeps them the same). Pure.
+ */
+export const hasOwnWord = (s: string | null | undefined): boolean => ownWords(s).length > 0;
+/** The generic words, sorted: the database's twin holds exactly this list. */
+export const GENERIC_WORDS: readonly string[] = [...GENERIC].sort();
 /** The whole name without its legal endings ("Cebu Pacific Air Inc" → cebu pacific air). */
 const plainWords = (s: string | null | undefined) => companyTokens(s).filter((w) => !LEGAL.has(w));
 /** A company name with something to compare (not only "Inc." or "Limited"): it can be compared. Pure. */

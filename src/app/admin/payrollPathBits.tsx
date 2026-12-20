@@ -2,7 +2,15 @@
 
 import { useEffect, useState } from 'react';
 
-import { payrollBoxView, type PayrollCounts, payrollCountsLines, type PayrollRowResult } from '@/app/admin/payrollPathModel';
+import {
+   type CompanyPairItem,
+   companyPairLine,
+   payrollBoxView,
+   type PayrollCounts,
+   payrollCountsLines,
+   type PayrollRowResult,
+   sameCompanyAsk
+} from '@/app/admin/payrollPathModel';
 import { PAYSLIP_EMPLOYER_OFF } from '@/lib/intake/cards';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -40,12 +48,10 @@ export function PayrollBox({ id, rules, result }: { id: string; rules: unknown; 
    const view = payrollBoxView(rules, result);
    if (!view || (!view.lines.length && !view.flags.length)) return null;
    const tap = async () => {
-      if (
-         !window.confirm(
-            'Same company: from now on these two names count as one company for new sign-ups. This person is not changed: decide them yourself. Continue?'
-         )
-      )
-         return;
+      // Review A4: the box names both (the saved result's names, the same the RPC pairs); too general: said, not asked.
+      const ask = sameCompanyAsk(result);
+      if ('refused' in ask) return setState(`Not saved: ${ask.refused}`);
+      if (!window.confirm(ask.confirm)) return;
       setState('busy');
       const { data, error } = await getSupabaseBrowserClient().rpc('intake_same_company', { p_id: id });
       setState(error ? `Not saved: ${error.message}` : ((data as { status?: string } | null)?.status ?? 'saved'));
@@ -82,6 +88,59 @@ export function PayrollBox({ id, rules, result }: { id: string; rules: unknown; 
          {state !== 'idle' && state !== 'busy' && state !== 'saved' && state !== 'already' ? (
             <p className="text-xs font-bold text-red-300">{state}</p>
          ) : null}
+      </div>
+   );
+}
+
+/**
+ * "Company pairs" (review A4): the "Same company" pairs in use, each with Remove (admin-only RPCs; a removed pair stays
+ * in the table with who and when, and is never used again). Nothing when there are none or the RPC is not there yet.
+ */
+export function CompanyPairsList({ pairs: given }: { pairs?: CompanyPairItem[] | null }) {
+   const [pairs, setPairs] = useState<CompanyPairItem[] | null>(given ?? null);
+   const [note, setNote] = useState<string | null>(null);
+   const [busy, setBusy] = useState<number | null>(null);
+   useEffect(() => {
+      if (given !== undefined) return;
+      let live = true;
+      void (async () => {
+         const { data, error } = await getSupabaseBrowserClient().rpc('intake_company_pairs_list');
+         if (live) setPairs(error ? null : ((data ?? []) as CompanyPairItem[]));
+      })();
+      return () => {
+         live = false;
+      };
+   }, [given]);
+   if (!pairs?.length) return null;
+   const remove = async (p: CompanyPairItem) => {
+      if (!window.confirm(`Remove this pair? ${p.said} = ${p.seen}\n\nNew sign-ups will no longer count these two names as one company.`)) return;
+      setBusy(p.id);
+      const { data, error } = await getSupabaseBrowserClient().rpc('intake_company_pair_remove', { p_pair: p.id });
+      setBusy(null);
+      if (error) return setNote(`Not removed: ${error.message}`);
+      if ((data as { status?: string } | null)?.status === 'removed') setPairs((xs) => (xs ?? []).filter((x) => x.id !== p.id));
+      setNote(null);
+   };
+   return (
+      <div className="rounded-2xl border-2 border-[#2b1d45] bg-[#150c26] px-4 py-3" data-testid="company-pairs">
+         <p className="text-sm font-black text-[#cfc6dd]">Company pairs</p>
+         <ul className="mt-1 space-y-1">
+            {pairs.map((p) => (
+               <li className="flex flex-wrap items-center gap-2 text-sm text-[#a89bb8]" key={p.id}>
+                  <span>{companyPairLine(p)}</span>
+                  <button
+                     className="rounded-full bg-[#241044] px-3 py-0.5 text-xs font-black text-[#cfc6dd] disabled:opacity-50"
+                     data-testid="company-pair-remove"
+                     disabled={busy === p.id}
+                     onClick={() => void remove(p)}
+                     type="button"
+                  >
+                     {busy === p.id ? 'Removing…' : 'Remove'}
+                  </button>
+               </li>
+            ))}
+         </ul>
+         {note ? <p className="mt-1 text-xs font-bold text-red-300">{note}</p> : null}
       </div>
    );
 }

@@ -1,0 +1,379 @@
+// SIGN-UP PAYROLL PATH, part 2, review round A (#2411): the phone's side of each fix, for made-up people only.
+//   A3 a changed "Who pays you?" asks the history again (both ways) · A4 the confirm box names both, the "Company pairs"
+//   list with Remove · A5 no file names the old migration version · A6/A8 a refused company or client name says why on
+//   the card and stays · A8 one own-word rule with the database (same list, same cases) · A10 the remittance mark's words
+//   · A11 the client-abroad paper card's own three lines.
+import { act, createElement as h, type ReactElement } from 'react';
+
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { CompanyPairsList } from '@/app/admin/payrollPathBits';
+import { type CompanyPairItem, companyPairLine, PAIR_TOO_GENERAL, sameCompanyAsk } from '@/app/admin/payrollPathModel';
+import { PAYROLL, PROOF_COPY } from '@/app/screen/intake/copy';
+import IntakeCard from '@/app/screen/intake/IntakeCard';
+import { AbroadCard, JobKindCard } from '@/app/screen/intake/PayrollBits';
+import {
+   abroadHistoryLine,
+   type AbroadRoute,
+   abroadRouteKey,
+   afterPayerAnswer,
+   firstOpenCard,
+   type IntakeAnswers,
+   type IntakeReads,
+   payCheckState,
+   payrollRouteKey,
+   validAbroad,
+   visibleCards
+} from '@/lib/intake/cards';
+import { GENERIC_WORDS, hasOwnWord, type PayRoute } from '@/lib/intake/payroll';
+
+import * as srvPayroll from '../../supabase/functions/_shared/intakePayroll';
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const rpc = vi.hoisted(() => ({ fn: vi.fn() }));
+vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ rpc: rpc.fn }), isSupabaseBrowserConfigured: () => false }));
+
+const ROOT = join(__dirname, '..', '..');
+const T = 'b'.repeat(32);
+const ON: IntakeReads = { rules: { payroll: true } };
+const file = (name: string) => ({ files: [{ path: `${T}/${name}`, name, mime: 'image/jpeg', size: 1 }] });
+const ROUTE: PayRoute = {
+   who: 'employer',
+   from: 'Northwind Contact Co.',
+   where: 'gcash',
+   account: null,
+   when: 'twice',
+   days: [15, 31],
+   amount: 9_000
+};
+const ABROAD: AbroadRoute = {
+   via: 'wise',
+   client: 'Brightline Studio LLC',
+   where: 'gcash',
+   account: null,
+   when: 'twice',
+   days: [15, 31],
+   amount: 27_000
+};
+const history = (extra: Record<string, unknown> = {}) => ({
+   path: `${T}/intake-gcash-1.jpg`,
+   status: 'read',
+   readable: true,
+   doc_type: 'gcash_history',
+   monthly_php: 27_000,
+   period_days: 32,
+   currency: 'PHP',
+   warnings: [],
+   ...extra
+});
+const JOB: IntakeAnswers = { work: 'job', jobkind: { v: 'va', company: 'Northwind Contact Co.' }, jobstart: 'gt12' } as IntakeAnswers;
+
+describe('A3: a changed "Who pays you?" asks the history again, both ways', () => {
+   it('company here → client abroad: the history and "Your pay" go; the history card is open again (not "could not be read")', () => {
+      const prev: IntakeAnswers = {
+         ...JOB,
+         payer: 'here',
+         payroute: ROUTE,
+         gcash: file('intake-gcash-1.jpg'),
+         paymatch: { v: 'ok', path: `${T}/intake-gcash-1.jpg` }
+      };
+      const reads: IntakeReads = {
+         ...ON,
+         gcash: history({
+            payroll_check: { status: 'matched', rows: [], from_self: false, route: payrollRouteKey(ROUTE), sender_ok: true }
+         }) as never
+      };
+      const { next, dropHistory } = afterPayerAnswer(prev, { ...prev, payer: 'abroad' }, reads);
+      expect(dropHistory).toBe(true);
+      expect(next.gcash).toBeUndefined();
+      expect(next.paymatch).toBeUndefined();
+      expect(next.payroute).toBeUndefined();
+      // The reviewer's probe: before the fix the team line said "not looked at (the history could not be read)".
+      const after = { ...next, abroad: ABROAD };
+      const left = { ...reads };
+      delete left.gcash;
+      expect(abroadHistoryLine(after, left)).toBe('Pay in history: no history sent');
+      expect(visibleCards(after, left).some((c) => c.id === 'gcash')).toBe(true);
+   });
+   it('client abroad → company here: the history goes; held for no history (asked), never "not read" for good', () => {
+      const prev: IntakeAnswers = { ...JOB, payer: 'abroad', abroad: ABROAD, gcash: file('intake-gcash-1.jpg') };
+      const reads: IntakeReads = {
+         ...ON,
+         gcash: history({ abroad_check: { route: abroadRouteKey(ABROAD), near: true, rows: [] } }) as never
+      };
+      const { next, dropHistory } = afterPayerAnswer(prev, { ...prev, payer: 'here' }, reads);
+      expect(dropHistory).toBe(true);
+      expect(next.abroad).toBeUndefined();
+      expect(next.gcash).toBeUndefined();
+      const after = { ...next, payroute: ROUTE };
+      const left = { ...reads };
+      delete left.gcash;
+      expect(payCheckState(after, left)?.why).not.toBe('not_read');
+      expect(visibleCards(after, left).some((c) => c.id === 'gcash')).toBe(true);
+      // Before the fix the history answer stayed: "not_read" for good, and the card was never asked again.
+      const before = { ...after, gcash: prev.gcash };
+      expect(payCheckState(before, reads)?.why).toBe('not_read');
+   });
+   it('the same answer again, a first answer that keeps "here", or an unstamped row: nothing more goes', () => {
+      const prev: IntakeAnswers = { ...JOB, payer: 'here', payroute: ROUTE, gcash: file('intake-gcash-1.jpg') };
+      expect(afterPayerAnswer(prev, { ...prev }, ON)).toEqual({ next: prev, dropHistory: false });
+      const old: IntakeAnswers = { ...JOB, payroute: ROUTE, gcash: file('intake-gcash-1.jpg') };
+      expect(afterPayerAnswer(old, { ...old, payer: 'here' }, ON).dropHistory).toBe(false);
+      expect(afterPayerAnswer(prev, { ...prev, payer: 'abroad' }, { rules: { full_list: true } })).toEqual({
+         next: { ...prev, payer: 'abroad' },
+         dropHistory: false
+      });
+   });
+});
+
+describe('A4: "Same company": the box names both; the pairs list with Remove', () => {
+   const held = {
+      flags: ['Pay check: the company they typed is not the employer on the payslip'],
+      payroll: { company: 'Northwind Contact Co.', employer: 'HELIX OUTSOURCING SOLUTIONS INC' }
+   };
+   it('the confirm box: "Same company? {typed} = {on payslip}" from the saved result (the names the RPC pairs)', () => {
+      const ask = sameCompanyAsk(held);
+      expect('confirm' in ask && ask.confirm.split('\n')[0]).toBe('Same company? Northwind Contact Co. = HELIX OUTSOURCING SOLUTIONS INC');
+      expect('confirm' in ask && ask.confirm).toContain('sign-ups started after today');
+   });
+   it('A9: names with no word of their own are not offered: "These names are too general to pair"', () => {
+      expect(sameCompanyAsk({ ...held, payroll: { company: 'N. Contact Co.', employer: 'NORTHWIND CONTACT CO INC' } })).toEqual({
+         refused: `${PAIR_TOO_GENERAL}: N. Contact Co. / NORTHWIND CONTACT CO INC`
+      });
+      expect(sameCompanyAsk({ ...held, payroll: { company: 'Northwind Contact Co.', employer: null } })).toEqual({
+         refused: 'No names to pair on this row'
+      });
+   });
+   it('a pair line names both, who and the day (Bangkok)', () => {
+      expect(
+         companyPairLine({
+            id: 1,
+            said: 'Northwind Contact Co.',
+            seen: 'HELIX OUTSOURCING SOLUTIONS INC',
+            made_by_name: 'Person 440',
+            made_at: '2026-12-20T05:00:00Z',
+            source_id: null
+         })
+      ).toBe('Northwind Contact Co. = HELIX OUTSOURCING SOLUTIONS INC · by Person 440, Dec 20');
+   });
+
+   let container: HTMLDivElement;
+   let root: Root;
+   const mount = async (el: ReactElement) => act(async () => root.render(el));
+   beforeEach(() => {
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+   });
+   afterEach(async () => {
+      await act(async () => root.unmount());
+      container.remove();
+      rpc.fn.mockReset();
+      vi.restoreAllMocks();
+   });
+   it('mounted: the list, Remove asks, calls the admin-only RPC and takes the pair off the list', async () => {
+      rpc.fn.mockImplementation(async (name: string) =>
+         name === 'intake_company_pairs_list'
+            ? {
+                 data: [
+                    {
+                       id: 7,
+                       said: 'Northwind Contact Co.',
+                       seen: 'HELIX OUTSOURCING SOLUTIONS INC',
+                       made_by_name: 'Person 440',
+                       made_at: '2026-12-20T05:00:00Z',
+                       source_id: null
+                    }
+                 ],
+                 error: null
+              }
+            : { data: { status: 'removed' }, error: null }
+      );
+      const ask = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      await mount(h(CompanyPairsList, {}));
+      await act(async () => new Promise((r) => setTimeout(r, 20)));
+      expect(container.querySelector('[data-testid="company-pairs"]')?.textContent).toContain('Company pairs');
+      expect(container.textContent).toContain('Northwind Contact Co. = HELIX OUTSOURCING SOLUTIONS INC · by Person 440');
+      await act(async () => (container.querySelector('[data-testid="company-pair-remove"]') as HTMLButtonElement).click());
+      expect(ask.mock.calls[0][0]).toContain('Remove this pair? Northwind Contact Co. = HELIX OUTSOURCING SOLUTIONS INC');
+      expect(rpc.fn).toHaveBeenCalledWith('intake_company_pair_remove', { p_pair: 7 });
+      expect(container.querySelector('[data-testid="company-pairs"]')).toBeNull();
+   });
+   it('mounted: nothing when the RPC is not there yet (before the migration) or no pairs', async () => {
+      rpc.fn.mockResolvedValue({ data: null, error: { message: 'function does not exist' } });
+      await mount(h(CompanyPairsList, {}));
+      await act(async () => new Promise((r) => setTimeout(r, 20)));
+      expect(container.innerHTML).toBe('');
+      await mount(h(CompanyPairsList, { pairs: [] as CompanyPairItem[] }));
+      expect(container.innerHTML).toBe('');
+   });
+});
+
+describe('A5: no file names the old migration version', () => {
+   const walk = (dir: string, out: string[] = []): string[] => {
+      for (const n of readdirSync(dir)) {
+         if (n === 'node_modules' || n === '.git' || n.startsWith('.')) continue;
+         const p = join(dir, n);
+         if (statSync(p).isDirectory()) walk(p, out);
+         else if (/\.(ts|tsx|sql|sh|md|json)$/.test(n)) out.push(p);
+      }
+      return out;
+   };
+   it('the version before the rename is nowhere in src, supabase or e2e (the file is 20261220160000)', () => {
+      const old = ['20261220', '140000'].join('');
+      const hits = ['src', 'supabase', 'e2e'].flatMap((d) => walk(join(ROOT, d))).filter((p) => readFileSync(p, 'utf8').includes(old));
+      expect(hits).toEqual([]);
+   });
+});
+
+describe('A8: one own-word rule with the database', () => {
+   const cases = JSON.parse(readFileSync(join(ROOT, 'supabase/tests/fixtures/own_word_cases.json'), 'utf8')) as {
+      refuse: string[];
+      accept: string[];
+   };
+   it('the shared cases: the phone and the server copy say the same', () => {
+      for (const n of cases.refuse) expect([hasOwnWord(n), srvPayroll.hasOwnWord(n)], n).toEqual([false, false]);
+      for (const n of cases.accept) expect([hasOwnWord(n), srvPayroll.hasOwnWord(n)], n).toEqual([true, true]);
+   });
+   it('the database twin holds exactly GENERIC_WORDS', () => {
+      const sql = readFileSync(join(ROOT, 'supabase/migrations/20261220160000_signup_payroll_abroad.sql'), 'utf8');
+      const fn = sql.slice(sql.indexOf('create or replace function app_private.intake_own_word_ok'));
+      const list = fn.slice(fn.indexOf('array[') + 6, fn.indexOf(']::text[]'));
+      const words = [...list.matchAll(/'([^']+)'/g)].map((m) => m[1]);
+      expect(words).toEqual([...GENERIC_WORDS]);
+   });
+   it('the client and the job card refuse "Inc" and "Global Services"', () => {
+      expect(validAbroad({ ...ABROAD, client: 'Inc' })).toBe(false);
+      expect(validAbroad({ ...ABROAD, client: 'Global Services' })).toBe(false);
+      expect(validAbroad(ABROAD)).toBe(true);
+      const job = (company: string) => firstOpenCard({ work: 'job', jobkind: { v: 'bpo', company } } as IntakeAnswers, ON)?.id;
+      expect(job('Inc')).toBe('jobkind');
+      expect(job('Northwind Contact Co.')).not.toBe('jobkind');
+   });
+});
+
+describe('A6/A8 mounted: a refused name says why on the card, and the card stays', () => {
+   let container: HTMLDivElement;
+   let root: Root;
+   beforeEach(() => {
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+   });
+   afterEach(async () => {
+      await act(async () => root.unmount());
+      container.remove();
+   });
+   const input = (testId: string) =>
+      container.querySelector(`[data-testid="${testId}"] input, input[data-testid="${testId}"]`) as HTMLInputElement;
+   const type = async (testId: string, text: string) => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      await act(async () => {
+         set.call(input(testId), text);
+         input(testId).dispatchEvent(new Event('input', { bubbles: true }));
+      });
+   };
+   const press = async (label: string) => {
+      const b = [...container.querySelectorAll('button')].find((x) => x.textContent?.trim() === label);
+      expect(b, label).toBeTruthy();
+      await act(async () => b!.click());
+   };
+   /** Next, then "Yes, that's right" when the card asks the month back (twice a month). */
+   const next = async () => {
+      await press('Next');
+      if ([...container.querySelectorAll('button')].some((x) => x.textContent?.trim() === 'Yes, that’s right'))
+         await press('Yes, that’s right');
+   };
+   const abroadCard = async (client: string, onCommit = vi.fn()) => {
+      await act(async () =>
+         root.render(h(AbroadCard, { value: { ...ABROAD, client }, company: 'Northwind Contact Co.', lang: 'en', onCommit } as never))
+      );
+      return onCommit;
+   };
+   it('client "Inc": "Type your client’s full name." and nothing saved', async () => {
+      const onCommit = await abroadCard('Inc');
+      await next();
+      expect(container.textContent).toContain('Type your client’s full name.');
+      expect(onCommit).not.toHaveBeenCalled();
+   });
+   it('client typed as a link: "Type your client’s name, not a link." and nothing saved', async () => {
+      const onCommit = await abroadCard('brightline.io/pay');
+      await next();
+      expect(container.textContent).toContain('Type your client’s name, not a link.');
+      expect(onCommit).not.toHaveBeenCalled();
+   });
+   it('client "Brightline Studio LLC": saved', async () => {
+      const onCommit = await abroadCard('Brightline Studio LLC');
+      await next();
+      expect(onCommit).toHaveBeenCalledWith(ABROAD);
+   });
+   it('job card, "Global Services": "Type the company’s full name." and nothing saved; a real name goes on', async () => {
+      const onCommit = vi.fn();
+      await act(async () =>
+         root.render(h(JobKindCard, { value: { v: 'bpo', company: 'Global Services' }, lang: 'en', onCommit } as never))
+      );
+      await press('Next');
+      expect(container.textContent).toContain('Type the company’s full name.');
+      expect(onCommit).not.toHaveBeenCalled();
+      await type('intake-company', 'Northwind Contact Co.');
+      await press('Next');
+      expect(onCommit).toHaveBeenCalledWith({ v: 'bpo', company: 'Northwind Contact Co.' });
+   });
+});
+
+describe('A10: the remittance mark is not evidence of abroad', () => {
+   it('a remittance or cash-in center line reads "from a remittance or cash-in service"; Wise stays "names the service"', () => {
+      const row = { date: '2026-12-15', amount: 27_000, sender: 'PALAWAN EXPRESS', currency: 'PHP', marks: ['service' as const] };
+      const remit = { ...ABROAD, via: 'remit' as const };
+      const a = (r: AbroadRoute) => ({ ...JOB, payer: 'abroad', abroad: r, gcash: file('intake-gcash-1.jpg') }) as IntakeAnswers;
+      const reads = (r: AbroadRoute) =>
+         ({ ...ON, gcash: history({ abroad_check: { route: abroadRouteKey(r), near: true, rows: [row] } }) }) as IntakeReads;
+      expect(abroadHistoryLine(a(remit), reads(remit))).toBe(
+         'Pay in history: Dec 15 ₱27,000 from PALAWAN EXPRESS (from a remittance or cash-in service)'
+      );
+      expect(abroadHistoryLine(a(ABROAD), reads(ABROAD))).toContain('(names the service)');
+   });
+});
+
+describe('A11: the client-abroad paper card has its own three lines', () => {
+   let container: HTMLDivElement;
+   let root: Root;
+   beforeEach(() => {
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+   });
+   afterEach(async () => {
+      await act(async () => root.unmount());
+      container.remove();
+   });
+   it('"A photo or a screenshot" · "Shows the client’s name" · "Shows what they pay you"; never "From this month or last month"', async () => {
+      expect(PAYROLL.abroadProofNeeds.map((x) => x.en)).toEqual([
+         'A photo or a screenshot',
+         'Shows the client’s name',
+         'Shows what they pay you'
+      ]);
+      const card = (answers: IntakeAnswers) =>
+         h(IntakeCard, {
+            answers,
+            reads: ON,
+            card: 'proof',
+            lang: 'en',
+            onAddMore: vi.fn(),
+            onCommit: vi.fn(),
+            onSkipUpload: vi.fn(),
+            onUpload: vi.fn(),
+            uploadState: 'idle'
+         } as unknown as Parameters<typeof IntakeCard>[0]);
+      await act(async () => root.render(card({ ...JOB, payer: 'abroad', abroad: ABROAD } as IntakeAnswers)));
+      for (const l of PAYROLL.abroadProofNeeds) expect(container.textContent).toContain(l.en);
+      expect(container.textContent).not.toContain('From this month or last month');
+      // A company here keeps the payslip's lines.
+      await act(async () => root.render(card({ ...JOB, payer: 'here', payroute: ROUTE } as IntakeAnswers)));
+      for (const l of PROOF_COPY.job.needs) expect(container.textContent).toContain(l.en);
+   });
+});

@@ -717,5 +717,140 @@
    "mismatch": null,
    "tier1": null
   }
+ },
+ {
+  "label": "found by name, held for betting",
+  "expect": "found_name",
+  "intake_result": {
+   "said": "u10",
+   "shown": "u10",
+   "shownPhp": 9000,
+   "tier": "u10",
+   "group": "g1",
+   "start": null,
+   "mode": null,
+   "holds": [
+    "costs",
+    "bet",
+    "tier1_not_now"
+   ],
+   "flags": [],
+   "leftOverPhp": -3500,
+   "leftOverSum": {
+    "payPhp": 9000,
+    "net": true,
+    "rentPhp": 4000,
+    "billsPhp": 2500,
+    "debtsPhp": 0,
+    "famPhp": 0,
+    "betPhp": 6000
+   },
+   "payroll": {
+    "kind": "bpo",
+    "company": "Northwind Contact Co.",
+    "employer": "NORTHWIND CONTACT CO INC",
+    "route": {
+     "where": "bank",
+     "account": "BPI",
+     "when": "twice",
+     "days": [
+      15,
+      31
+     ],
+     "amount": 4500,
+     "who": "employer",
+     "from": "Northwind Contact Co."
+    },
+    "check": {
+     "status": "matched",
+     "rows": [
+      {
+       "date": "2026-12-15",
+       "amount": 4500,
+       "sender": "NORTHWIND CONTACT"
+      }
+     ],
+     "from_self": false,
+     "route": "bank|BPI|twice|15+31|4500|northwind contact co.",
+     "sender_ok": true
+    },
+    "netPhp": 9000,
+    "why": "matched"
+   },
+   "callLines": [
+    "You don’t owe money to anyone right now — right?",
+    "You pay about ₱4,000 rent and ₱2,500 bills a month — right?",
+    "Northwind Contact Co. pays you ₱4,500 on the 15th and the last day, into BPI — right?",
+    "This loan is for food, paid back from your next payday — right?",
+    "Your payslip shows about ₱9,000 a month — right?"
+   ],
+   "outcome": "held",
+   "notYetReason": null,
+   "appCard": null,
+   "mismatch": null,
+   "tier1": {
+    "pass": false,
+    "reasons": [
+     "No bill was read",
+     "Nothing left after rent, bills and debts",
+     "Betting above a fifth of their income"
+    ]
+   }
+  }
+ },
+ {
+  "label": "seller (not counted)",
+  "expect": "not_counted",
+  "intake_result": {
+   "said": null,
+   "shown": null,
+   "shownPhp": null,
+   "tier": null,
+   "group": null,
+   "start": null,
+   "mode": null,
+   "holds": [
+    "incomplete",
+    "no_read"
+   ],
+   "flags": [
+    "Proof could not be read"
+   ],
+   "leftOverPhp": null,
+   "moneyIn": {
+    "group": "sell",
+    "lands": null,
+    "name": null,
+    "check": null
+   },
+   "callLines": [],
+   "outcome": "held",
+   "notYetReason": null,
+   "appCard": null,
+   "mismatch": null,
+   "tier1": null
+  }
+ },
+ {
+  "label": "family money (not counted)",
+  "expect": "not_counted",
+  "intake_result": {
+   "said": null,
+   "shown": null,
+   "shownPhp": null,
+   "tier": null,
+   "group": null,
+   "start": null,
+   "mode": null,
+   "holds": [],
+   "flags": [],
+   "leftOverPhp": null,
+   "callLines": [],
+   "outcome": "not_yet",
+   "notYetReason": "allowance",
+   "appCard": null,
+   "mismatch": null,
+   "tier1": null
+  }
  }
 ]

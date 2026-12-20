@@ -9,10 +9,11 @@
 --      which a client abroad never has).
 --   2. public.intake_company_pairs: the pairs the team marked "Same company" (team-only: RLS on, no policies, nothing
 --      granted to the app's users), written only by public.intake_same_company (admins only, for a stamped row held with
---      "the company they typed is not the employer on the payslip"). The tap never changes that row: the team decides it
---      by hand as today. The server reads the pairs for NEW evaluations (intakeCompanyPairs.ts) and never counts a pair
---      for the row it came from. The names are kept as typed and as read; the one normaliser is the server's
---      (payroll.ts companyKey), so there is no second copy here to drift.
+--      "the company they typed is not the employer on the payslip"; the two names that flag compared). The tap never
+--      changes that row: the team decides it by hand as today. The server uses a pair only for sign-ups STARTED after it
+--      was made (made_at < pre_screenings.created_at: intakeCompanyPairs.ts), never once removed
+--      (public.intake_company_pair_remove). The names are kept as written; the one normaliser for matching is the
+--      server's (payroll.ts companyKey).
 --   3. public.intake_payroll_counts(): the counts block on the admin pre-screening page (admins only, last 30 days).
 --
 -- Replaces two functions of 20261220120000 (pre_screening_intake_save, app_private.intake_full_value_ok). The guard
@@ -34,8 +35,8 @@ begin
    end if;
    for f in
       select * from (values
-         ('public.pre_screening_intake_save(text, text, jsonb)', '2f485089025c9a0fea7917aeae9ac336', '4dbd17a0205de8f4f2ea7cf6704fc479'),
-         ('app_private.intake_full_value_ok(text, jsonb, text, boolean)', '4ef4aeffad4868e8da43c7468535638a', '0fb629b3f9ad042e2f74b9fd178f1b47')
+         ('public.pre_screening_intake_save(text, text, jsonb)', '2f485089025c9a0fea7917aeae9ac336', 'd666fe261f57ae7dc0f955f0c799f27f'),
+         ('app_private.intake_full_value_ok(text, jsonb, text, boolean)', '4ef4aeffad4868e8da43c7468535638a', 'fe34595a4664f2ef9f57f00f085abe62')
       ) as t(fn, was, mine)
    loop
       select md5(p.prosrc || '|' || p.prosecdef::text || '|' || coalesce(array_to_string(p.proconfig, ','), '') || '|' || p.provolatile::text)
@@ -49,6 +50,27 @@ end
 $guard$;
 
 -- ── 1. a client abroad ─────────────────────────────────────────────────────────────────────────────────
+-- A company or client name with at least one word of its own (review A8): words of 2+ letters or digits, lower case,
+-- minus the generic list. The phone's twin is payroll.ts hasOwnWord; this list is its GENERIC_WORDS exactly (a test
+-- keeps them the same). "Inc", "Global Services", "N. Contact Co." have none.
+create or replace function app_private.intake_own_word_ok(p text)
+returns boolean
+language sql
+immutable
+set search_path to ''
+as $function$
+  select exists (
+    select 1
+      from regexp_split_to_table(regexp_replace(lower(coalesce(p, '')), '[^a-z0-9]+', ' ', 'g'), ' ') w
+     where length(w) >= 2
+       and not (w = any (array[
+      'agency','alabang','and','asia','asian','at','bacolod','baguio','bgc','bpo','business','businesses','call','calls','care','cavite','cebu','center','centers','centre','centres','city','clark','co','company','consultancy','consultants','consulting','contact','contacts','corp','corporate','corporation','cos','customer','davao','de','development','digital','enterprise','enterprises','filipino','for','global','gmbh','group','groups','holding','holdings','iloilo','inc','incorporated','industries','industry','international','intl','laguna','limited','llc','llp','ltd','makati','management','mandaluyong','manila','manpower','marketing','metro','muntinlupa','national','network','networks','ng','of','office','offices','opc','operations','ortigas','outsource','outsourcing','pacific','paranaque','partner','partners','pasay','pasig','ph','phil','philippine','philippines','phils','pilipinas','plc','pte','pty','quezon','resource','resources','sa','service','services','shared','solution','solutions','staffing','support','system','systems','taguig','tech','technologies','technology','the','trading','venture','ventures','world','worldwide'
+       ]::text[])));
+$function$;
+comment on function app_private.intake_own_word_ok(text) is
+  'Sign-up payroll path: a company or client name has a word of its own (not only legal endings, common company words, cities). Twin of payroll.ts hasOwnWord.';
+revoke all on function app_private.intake_own_word_ok(text) from public, anon, authenticated;
+
 -- The client-abroad card (cards.ts validAbroad): how it reaches them, the client's name (refused like a company's), and
 -- the pay card's own checks (intake_payroute_ok, given the client as the sender: never saved that way).
 create or replace function app_private.intake_abroad_ok(v jsonb)
@@ -61,6 +83,8 @@ begin
   if not app_private.intake_keys_ok(v, array['via', 'client', 'where', 'account', 'when', 'days', 'amount']) then return false; end if;
   if coalesce(v->>'via', '') not in ('wise', 'paypal', 'payoneer', 'upwork', 'remit', 'bank') then return false; end if;
   if jsonb_typeof(v->'client') is distinct from 'string' or length(app_private.intake_name_text(v->>'client')) < 2 or length(v->>'client') > 60 then return false; end if;
+  -- A name of its own (review A8): never only "Inc" or "Global Services".
+  if not app_private.intake_own_word_ok(v->>'client') then return false; end if;
   return app_private.intake_payroute_ok((v - 'via' - 'client') || jsonb_build_object('who', 'employer', 'from', v->'client'));
 end;
 $function$;
@@ -107,7 +131,8 @@ begin
     when 'jobkind' then
       return app_private.intake_keys_ok(v, array['v', 'company']) and v->>'v' in ('bpo', 'va', 'other')
         and jsonb_typeof(v->'company') = 'string' and length(app_private.intake_name_text(v->>'company')) >= 2 and length(v->>'company') <= 60
-        and app_private.pay_route_name_ok(v->>'company') and app_private.intake_no_link(v->>'company');
+        and app_private.pay_route_name_ok(v->>'company') and app_private.intake_no_link(v->>'company')
+        and app_private.intake_own_word_ok(v->>'company');
     when 'payroute' then
       -- The pay card's sender is the company on the job card, word for word (case and spaces aside): the pay check
       -- looks for that company's money, never another name typed here (the phone copies it; cards.ts payCheckState).
@@ -145,7 +170,8 @@ comment on function app_private.intake_full_value_ok(text, jsonb, text, boolean)
 revoke all on function app_private.intake_full_value_ok(text, jsonb, text, boolean) from public, anon, authenticated;
 
 -- One card, saved as they go (20261220120000), with "Who pays you?" and the client-abroad card: picking abroad drops
--- "How do you get paid?" and "Your pay"; picking here drops the client-abroad answer; each card only fits its own pick.
+-- "How do you get paid?" and "Your pay"; picking here (or clearing the answer) drops the client-abroad answer; changing
+-- it drops the history and "Your pay" (asked again); each card only fits its own pick.
 CREATE OR REPLACE FUNCTION public.pre_screening_intake_save(p_token text, p_card text, p_value jsonb DEFAULT NULL::jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -218,6 +244,8 @@ begin
   end if;
   if p_value is null or p_value = 'null'::jsonb then
     v_draft := coalesce(s.draft_intake, '{}'::jsonb) - p_card;
+    -- No "Who pays you?" answer = a company here (cards.ts isAbroad): the client-abroad answer goes too (review A7).
+    if p_card = 'payer' then v_draft := v_draft - 'abroad'; end if;
   else
     if not coalesce(app_private.intake_full_value_ok(p_card, p_value, s.token, v_full), false) then raise exception 'bad_value' using detail = p_card; end if;
     -- A client abroad (20261220160000): "How do you get paid?" and "Your pay" only for a company here, the client-abroad
@@ -234,6 +262,11 @@ begin
     if p_card = 'payer' then
       v_draft := case when p_value #>> '{}' = 'abroad' then v_draft - 'payroute' - 'paymatch' else v_draft - 'abroad' end;
     end if;
+  end if;
+  -- "Who pays you?" changed (no answer = a company here): the history and "Your pay" go, so the history card is asked
+  -- again and the next one is checked for the answer they give now, as a changed pay answer does (review A3).
+  if p_card = 'payer' and coalesce(s.draft_intake->>'payer', 'here') is distinct from coalesce(v_draft->>'payer', 'here') then
+    v_draft := v_draft - 'gcash' - 'paymatch';
   end if;
   if length(v_draft::text) > 20000 then raise exception 'too_big'; end if;
   update public.pre_screenings set draft_intake = v_draft, draft_at = now() where id = s.id;
@@ -254,16 +287,23 @@ create table if not exists public.intake_company_pairs (
   source_id uuid unique references public.pre_screenings(id) on delete set null,
   made_by uuid,
   made_by_name text,
-  made_at timestamptz not null default now()
+  made_at timestamptz not null default now(),
+  -- "Remove" on the admin page (review A4): the row stays, and a removed pair is never used.
+  removed_at timestamptz,
+  removed_by uuid,
+  removed_by_name text
 );
 comment on table public.intake_company_pairs is
-  'Sign-up payroll path: two company names the team said are one company ("Same company", admin pre-screening page). Team only: read by the server for new evaluations, never for the row it came from.';
+  'Sign-up payroll path: two company names the team said are one company ("Same company", admin pre-screening page). Team only: read by the server only for sign-ups started after the pair was made (never the row it came from, never once removed).';
 alter table public.intake_company_pairs enable row level security;
 revoke all on table public.intake_company_pairs from public, anon, authenticated;
 grant select, insert on table public.intake_company_pairs to service_role;
 
 -- "Same company" (admins only): a stamped row held with "the company they typed is not the employer on the payslip".
--- Saves the pair with who and when; never changes the row (it stays held: the team decides it by hand).
+-- The two names are the ones that flag compared: the saved result's company and payslip employer (worked out by the
+-- server from the read of the file on the card, or the grader's read: review A4), never a raw read. Names with no word
+-- of their own are refused (review A9: "N. Contact Co." is only "contact"). Saves the pair with who and when; never
+-- changes the row (it stays held: the team decides it by hand). Tapped again after Remove: made again, as new.
 create or replace function public.intake_same_company(p_id uuid)
 returns jsonb
 language plpgsql
@@ -286,27 +326,80 @@ begin
   if not coalesce(s.intake_result->'flags' ? 'Pay check: the company they typed is not the employer on the payslip', false) then
     raise exception 'not held for another employer on the payslip';
   end if;
-  v_said := btrim(coalesce(s.intake, s.draft_intake)->'jobkind'->>'company');
-  v_seen := btrim(s.intake_reads->'proof'->>'employer');
+  v_said := btrim(s.intake_result->'payroll'->>'company');
+  v_seen := btrim(s.intake_result->'payroll'->>'employer');
   if coalesce(v_said, '') = '' or coalesce(v_seen, '') = '' then raise exception 'no names to pair'; end if;
+  if not app_private.intake_own_word_ok(v_said) or not app_private.intake_own_word_ok(v_seen) then
+    raise exception 'These names are too general to pair' using detail = format('%s / %s', left(v_said, 80), left(v_seen, 80));
+  end if;
   select coalesce(nullif(u.display_name, ''), '@' || u.username, 'admin') into v_who from public.users u where u.id = auth.uid();
-  insert into public.intake_company_pairs (said, seen, source_id, made_by, made_by_name)
+  insert into public.intake_company_pairs as c (said, seen, source_id, made_by, made_by_name)
   values (left(v_said, 200), left(v_seen, 200), s.id, auth.uid(), coalesce(v_who, 'admin'))
-  on conflict (source_id) do nothing
+  on conflict (source_id) do update
+    set said = excluded.said, seen = excluded.seen, made_by = excluded.made_by, made_by_name = excluded.made_by_name,
+        made_at = now(), removed_at = null, removed_by = null, removed_by_name = null
+    where c.removed_at is not null
   returning id into v_new;
   return jsonb_build_object('status', case when v_new is null then 'already' else 'saved' end, 'said', v_said, 'seen', v_seen);
 end;
 $function$;
 comment on function public.intake_same_company(uuid) is
-  'Admins only: "Same company" on a payroll-path row held for another employer on the payslip. Saves the pair for new evaluations; never changes this row.';
+  'Admins only: "Same company" on a payroll-path row held for another employer on the payslip (the saved result''s two names). Saves the pair for sign-ups started later; never changes this row.';
 revoke all on function public.intake_same_company(uuid) from public, anon;
 grant execute on function public.intake_same_company(uuid) to authenticated;
 
+-- "Company pairs" on the admin page (admins only): the pairs in use, newest first.
+create or replace function public.intake_company_pairs_list()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path to ''
+as $function$
+begin
+  if not private.current_user_is_admin() then raise exception 'Admins only' using errcode = '42501'; end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('id', c.id, 'said', c.said, 'seen', c.seen, 'made_by_name', c.made_by_name, 'made_at', c.made_at, 'source_id', c.source_id)
+                     order by c.made_at desc, c.id desc)
+      from (select * from public.intake_company_pairs where removed_at is null order by made_at desc, id desc limit 200) c
+  ), '[]'::jsonb);
+end;
+$function$;
+comment on function public.intake_company_pairs_list() is 'Admins only: the "Same company" pairs in use (not removed), newest first, at most 200.';
+revoke all on function public.intake_company_pairs_list() from public, anon;
+grant execute on function public.intake_company_pairs_list() to authenticated;
+
+-- "Remove" (admins only): the pair stays with who and when, and is never used again.
+create or replace function public.intake_company_pair_remove(p_pair bigint)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_who text;
+  v_done bigint;
+begin
+  if not private.current_user_is_admin() then raise exception 'Admins only' using errcode = '42501'; end if;
+  select coalesce(nullif(u.display_name, ''), '@' || u.username, 'admin') into v_who from public.users u where u.id = auth.uid();
+  update public.intake_company_pairs
+     set removed_at = now(), removed_by = auth.uid(), removed_by_name = coalesce(v_who, 'admin')
+   where id = p_pair and removed_at is null
+  returning id into v_done;
+  return jsonb_build_object('status', case when v_done is null then 'not_found' else 'removed' end);
+end;
+$function$;
+comment on function public.intake_company_pair_remove(bigint) is 'Admins only: takes a "Same company" pair out of use (the row stays, with who and when).';
+revoke all on function public.intake_company_pair_remove(bigint) from public, anon;
+grant execute on function public.intake_company_pair_remove(bigint) to authenticated;
+
 -- ── 3. counts for the team ──────────────────────────────────────────────────────────────────────────────
--- Admins only, last 30 days, stamped rows with a saved result. found = the pay was found (by name or by the payslip)
--- and nothing holds the row for it (a row held for another employer on the payslip is waiting, not found).
--- waiting = held for a person, each row once, by its first reason in this order: client abroad, another employer on the
--- payslip, pay not as they said, cash, no history, wrong or short history, changed answer, anything else (other).
+-- Admins only, last 30 days, stamped rows whose saved result has a payroll part (a job; sellers and family money are
+-- not counted: review A2). found = the pay was found (by name or by the payslip) and no PAY hold (paycheck, paymatch)
+-- stands, whatever else holds the row (betting, a late bill…); a row held for another employer on the payslip is
+-- waiting, not found. waiting = a pay hold, each row once, by its first reason in this order: client abroad, another
+-- employer on the payslip, pay not as they said, cash, no history, wrong or short history, changed answer, anything
+-- else (other). Holds that are not about the pay are not counted as waiting.
 create or replace function public.intake_payroll_counts()
 returns jsonb
 language plpgsql
@@ -320,31 +413,31 @@ begin
   if not private.current_user_is_admin() then raise exception 'Admins only' using errcode = '42501'; end if;
   with r as (
     select p.intake_result->'payroll'->>'why' as why,
-           p.intake_result->>'outcome' as outcome,
+           coalesce(p.intake_result->'holds' ?| array['paycheck', 'paymatch'], false) as pay_hold,
            coalesce(p.intake_result->'flags' ? 'Pay check: the company they typed is not the employer on the payslip', false) as employer_off
       from public.pre_screenings p
      where coalesce(p.intake_flow, false)
        and p.intake_reads->'rules'->'payroll' = 'true'::jsonb
-       and p.intake_result is not null
+       and jsonb_typeof(p.intake_result->'payroll') = 'object'
        and p.created_at > now() - interval '30 days'
   ), b as (
     select r.*,
-           case when r.outcome is distinct from 'held' then null
+           case when not r.pay_hold then null
                 when r.why = 'abroad' then 'abroad'
                 when r.employer_off then 'employer'
-                when r.why in ('mismatch', 'not_found', 'from_self', 'unnamed_off', 'ai_no') then 'not_as_said'
+                when r.why in ('mismatch', 'not_found', 'from_self', 'unnamed_off', 'ai_no', 'missed', 'from_person') then 'not_as_said'
                 when r.why = 'cash' then 'cash'
                 when r.why = 'no_upload' then 'no_history'
-                when r.why in ('no_history', 'not_read') then 'short_history'
+                when r.why in ('no_history', 'not_read', 'ends_early') then 'short_history'
                 when r.why = 'stale' then 'changed'
                 else 'other' end as reason
       from r
   )
   select jsonb_build_object(
            'signups', count(*),
-           'found', count(*) filter (where reason is null and why in ('matched', 'by_payslip')),
-           'found_name', count(*) filter (where reason is null and why = 'matched'),
-           'found_payslip', count(*) filter (where reason is null and why = 'by_payslip'),
+           'found', count(*) filter (where not pay_hold and why in ('matched', 'by_payslip')),
+           'found_name', count(*) filter (where not pay_hold and why = 'matched'),
+           'found_payslip', count(*) filter (where not pay_hold and why = 'by_payslip'),
            'waiting', count(*) filter (where reason is not null),
            'reasons', jsonb_build_object(
              'not_as_said', count(*) filter (where reason = 'not_as_said'),
@@ -361,6 +454,6 @@ begin
 end;
 $function$;
 comment on function public.intake_payroll_counts() is
-  'Admins only: the payroll path in the last 30 days (sign-ups, pay found by name or by payslip, waiting for a person by first reason).';
+  'Admins only: the payroll path in the last 30 days (sign-ups with a job, pay found by name or by payslip, waiting for a person on the pay by first reason).';
 revoke all on function public.intake_payroll_counts() from public, anon;
 grant execute on function public.intake_payroll_counts() to authenticated;

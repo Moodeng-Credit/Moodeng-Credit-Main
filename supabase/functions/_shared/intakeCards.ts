@@ -6,7 +6,7 @@
 // The server keeps a copy (supabase/functions/_shared/intakeCards.ts) that must stay identical apart from
 // the import lines; src/test/intakeSync.test.ts checks both the text and the results.
 import { BIZ_PHOTO_CARDS, BIZ_TYPE_IDS, BIZ_TYPES, bizAnswerOk, bizAskFor, bizPhotoFor, type BizSlotCard, type BizType, PERMIT_OPTIONS } from './intakeBusiness.ts';
-import { accountName, companyKey, companyReadable, hasLinkText, isPayerName, nameText, payPhrase, type PayRoute, payRouteMonth, sameCompany, validPayRoute } from './intakePayroll.ts';
+import { accountName, companyKey, companyReadable, hasLinkText, hasOwnWord, isPayerName, nameText, payPhrase, type PayRoute, payRouteMonth, sameCompany, validPayRoute } from './intakePayroll.ts';
 
 export type BandId = 'u10' | 'b10' | 'b14' | 'b20' | 'b25';
 export type WorkId = 'job' | 'sell' | 'family' | 'student' | 'none';
@@ -917,6 +917,26 @@ export const payrollAnswers = (a: IntakeAnswers, reads: IntakeReads | null | und
 /** A CLIENT ABROAD: picked "A client abroad" at "Who pays you?" (not answered = a company here). Pure. */
 export const isAbroad = (a: IntakeAnswers): boolean => a.payer === 'abroad';
 /**
+ * "Who pays you?" answered on a stamped row: a client abroad has no "How do you get paid?" nor "Your pay"; a company here
+ * has no client-abroad answer. Changed (no answer = a company here), the history and "Your pay" go too, as for a changed
+ * pay answer: the history card is asked again and the next history is checked for this answer (review A3; the save
+ * drops the same on the server, pre_screening_intake_save 20261220160000). Other rows: as given. Pure.
+ */
+export const afterPayerAnswer = (prev: IntakeAnswers, next: IntakeAnswers, reads: IntakeReads): { next: IntakeAnswers; dropHistory: boolean } => {
+   if (!payrollPath(reads)) return { next, dropHistory: false };
+   const out = { ...next };
+   if (out.payer === 'abroad') {
+      delete out.payroute;
+      delete out.paymatch;
+   } else delete out.abroad;
+   const dropHistory = (prev.payer ?? 'here') !== (out.payer ?? 'here') && Boolean(out.gcash || out.paymatch || reads.gcash);
+   if (dropHistory) {
+      delete out.gcash;
+      delete out.paymatch;
+   }
+   return { next: out, dropHistory };
+};
+/**
  * A CLIENT ABROAD: their answer as a pay card answer for working out the band and the payday only (who = customers,
  * no sender: never a pay check, never users.pay_route). Null when it is not whole. Pure.
  */
@@ -1147,6 +1167,12 @@ const MARK_WORDS: Record<'service' | 'foreign' | 'client', string> = {
    foreign: 'foreign currency',
    client: 'names the client'
 };
+/**
+ * The mark in words. A remittance or cash-in center (Palawan, Cebuana, LBC, M Lhuillier…) also takes money in from
+ * anyone here, so its line is only "from a remittance or cash-in service", never a sign of a client abroad (review A10).
+ */
+const markWords = (m: 'service' | 'foreign' | 'client', via: AbroadVia | undefined) =>
+   m === 'service' && via === 'remit' ? 'from a remittance or cash-in service' : MARK_WORDS[m];
 const MONTH_ABBR = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 const dayWords = (iso: string) => {
    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
@@ -1178,7 +1204,7 @@ export const abroadHistoryLine = (a: IntakeAnswers, reads: IntakeReads): string 
    const lines = c.rows.map((x) => {
       const cur = (x.currency || 'PHP').toUpperCase();
       const amt = cur === 'PHP' ? `₱${Math.round(x.amount).toLocaleString('en-US')}` : `${cur} ${x.amount.toLocaleString('en-US')}`;
-      const marks = x.marks.length ? ` (${x.marks.map((m) => MARK_WORDS[m]).join(', ')})` : '';
+      const marks = x.marks.length ? ` (${x.marks.map((m) => markWords(m, a.abroad?.via)).join(', ')})` : '';
       return `${dayWords(x.date)} ${amt}${x.sender ? ` from ${x.sender}` : ', no sender printed'}${marks}`;
    });
    return `Pay in history: ${c.near ? '' : 'no fixed days, the biggest money in: '}${lines.join(' · ')}`;
@@ -1751,7 +1777,9 @@ const ALL_CARDS_FULL: readonly CardDef[] = (() => {
 })();
 // ── PAYROLL PATH cards (switch signup_payroll_path; rules.payroll) ───────────────────────────────────────────────
 /** A company's name: 2–60 characters and a real name (the pay card's isPayerName: not "ok", "company", "n/a"). */
-const companyOk = (v: unknown) => typeof v === 'string' && nameText(v).length >= 2 && v.length <= 60 && isPayerName(v) && !hasLinkText(v);
+// The company on the job card and the client abroad's name: also at least one word of its own (review A8: "Inc" or
+// "Global Services" say nothing about who pays); the database's twin is app_private.intake_own_word_ok.
+const companyOk = (v: unknown) => typeof v === 'string' && nameText(v).length >= 2 && v.length <= 60 && isPayerName(v) && !hasLinkText(v) && hasOwnWord(v);
 /**
  * PAYROLL PATH, the job asked once: what they typed at "What is your job?" before the cards (the job question's text,
  * the category our reader gave it, and their answers to its follow-ups), read for the job card. Their own words only.

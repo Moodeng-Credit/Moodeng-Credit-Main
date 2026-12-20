@@ -48,6 +48,7 @@ import { passwordCandidates, providerOf, typedMatchesSurname } from './statement
 import { scanFacts } from './scanFacts.ts';
 import { payrollRouteOf, signupPayCheck } from './intakePayrollCheck.ts';
 import { filesKey, type IntakeAnswers, type IntakeReads, type PayrollCheck } from './intakeCards.ts';
+import { companyPairsFor } from './intakeCompanyPairs.ts';
 import { askPayAi, finishLatePayAi, fitRead, payAiOn, regradeLate, withAsked, withPayslipPay } from './payslipPay.ts';
 
 export const STATEMENT_KINDS = new Set(['statement_read']);
@@ -631,7 +632,8 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined, b
       let late: { p: Promise<{ verdict: import('./intakeCards.ts').PayAiVerdict; why: string | null }>; key: string } | null = null;
       const check = await withPayslipPay(pay, {
          answers: (row.answers ?? {}) as IntakeAnswers,
-         reads: (row.reads ?? {}) as IntakeReads,
+         // The team's "Same company" pairs, as every other evaluation of this row (only pairs made before it started).
+         reads: { ...((row.reads ?? {}) as IntakeReads), company_pairs: await companyPairsFor(svc, preScreeningId) },
          today: manilaToday(),
          aiOn: () => payAiOn(svc),
          ai: (facts) => (apiKey ? askPayAi(apiKey, facts) : Promise.reject(new Error('no key'))),

@@ -14,6 +14,7 @@ import {
    accountName,
    daysWanted,
    hasLinkText,
+   hasOwnWord,
    isPayerName,
    nameText,
    PAY_BANKS,
@@ -65,7 +66,9 @@ export function JobKindCard({
    const name = nameText(company);
    // Review P9: a link is refused here as the server refuses it (one rule: hasLinkText), with its own line.
    const link = hasLinkText(name);
-   const bad = link || !isPayerName(name) || name.length < 2 || name.length > 60;
+   // Review A8: a name with a word of its own ("Inc", "Global Services" say nothing), as the server checks it.
+   const general = !link && name.length >= 2 && !hasOwnWord(name);
+   const bad = link || general || !isPayerName(name) || name.length < 2 || name.length > 60;
    if (confirm && guess?.v && guess.company) {
       const label = OPTIONS.jobkind.find((o) => o.id === guess.v)?.label ?? { en: guess.v, fil: guess.v };
       const kindWords = guess.v === 'other' ? { en: 'A job', fil: 'Trabaho' } : label; // FIL: NEEDS A NATIVE SPEAKER CHECK
@@ -86,7 +89,7 @@ export function JobKindCard({
          <OptionList lang={lang} onPick={(id) => setKind(id as 'bpo' | 'va' | 'other')} options={OPTIONS.jobkind} value={kind} />
          {kind ? (
             <NameBox
-               bad={tried && bad ? (link ? PAYROLL.companyLink : PAYROLL.companyBad)[lang] : null}
+               bad={tried && bad ? (link ? PAYROLL.companyLink : general && isPayerName(name) ? PAYROLL.companyGeneral : PAYROLL.companyBad)[lang] : null}
                hint={PAYROLL.companyHint[lang]}
                label={PAYROLL.company[lang]}
                maxLength={60}
@@ -125,7 +128,8 @@ export function PayRouteCard({
    topReady = true,
    sender,
    pesos = false,
-   placeAsk
+   placeAsk,
+   topOk
 }: {
    value: Pick<PayRoute, 'where' | 'account' | 'when' | 'days' | 'amount'> | undefined;
    company: string;
@@ -140,6 +144,11 @@ export function PayRouteCard({
    pesos?: boolean;
    /** Another question above the places (a client abroad: "Where do you take it out?"). */
    placeAsk?: { label: string; hint: string };
+   /**
+    * The questions above (`top`) checked first, on this view (review A6): false = stop here, before the month is asked
+    * back, so their own line under the field is seen and the card stays.
+    */
+   topOk?: () => boolean;
 }) {
    const [place, setPlace] = useState<PayPlace>(placeOf(value));
    const [when, setWhen] = useState<PayWhen | null>(value?.when ?? null);
@@ -164,6 +173,7 @@ export function PayRouteCard({
    const ready = topReady && placeReady(place) && when != null && days.length === want && amount > 0;
    const save = () => {
       if (!ready) return;
+      if (topOk && !topOk()) return;
       if (placeBad(place)) return setTried(true);
       if (hasLinkText(route.account)) return setLinkBad(true);
       if (!validPayRoute(route)) return setTried(true);
@@ -294,14 +304,17 @@ export function AbroadCard({
    const [via, setVia] = useState<AbroadVia | null>(value?.via ?? null);
    const [client, setClient] = useState(value?.client ?? company);
    const [tried, setTried] = useState(false);
-   const name = client.trim().replace(/\s+/g, ' ');
-   const bad = !isPayerName(name) || name.length < 2 || name.length > 60;
+   const name = nameText(client);
+   // Review A6: every refusal of the client's name has its own line under the field, and the card stays (as P9).
+   const link = hasLinkText(name);
+   const general = !link && name.length >= 2 && !hasOwnWord(name);
+   const bad = link || general || !isPayerName(name) || name.length < 2 || name.length > 60;
    const top = (
       <>
          <OptionList lang={lang} onPick={(id) => setVia(id as AbroadVia)} options={OPTIONS.abroadvia} value={via} />
          {via ? (
             <NameBox
-               bad={tried && bad ? PAYROLL.companyBad[lang] : null}
+               bad={tried ? (link ? PAYROLL.clientLink : general && isPayerName(name) ? PAYROLL.clientGeneral : PAYROLL.companyBad)[lang] : null}
                hint={PAYROLL.clientHint[lang]}
                label={PAYROLL.client[lang]}
                maxLength={60}
@@ -321,6 +334,7 @@ export function AbroadCard({
          lang={lang}
          onCommit={(r) => {
             if (!via) return;
+            if (bad) return setTried(true);
             const out: AbroadRoute = {
                via,
                client: name,
@@ -337,6 +351,11 @@ export function AbroadCard({
          placeAsk={{ label: PAYROLL.takeOut[lang], hint: PAYROLL.takeOutHint[lang] }}
          sender={{ who: 'customers', from: null }}
          top={top}
+         topOk={() => {
+            if (!bad) return true;
+            setTried(true);
+            return false;
+         }}
          topReady={via ? name.length >= 2 : false}
          value={value}
       />

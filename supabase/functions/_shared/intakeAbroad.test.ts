@@ -3,12 +3,12 @@
 // pairs on the server, and what the team reads. Made-up people, companies and amounts only.
 import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
-import { abroadRouteOf, intakeAbroadCheck } from './intakeAbroadCheck.ts';
+import { abroadMarks, abroadRouteOf, intakeAbroadCheck, namesClient } from './intakeAbroadCheck.ts';
 import { type AbroadRoute, type IntakeAnswers, type IntakeReads, payrollRouteKey, PAYSLIP_EMPLOYER_OFF } from './intakeCards.ts';
 import { companyPairsFor, companyPairsOf } from './intakeCompanyPairs.ts';
 import { evaluateIntake } from './intakeEvaluate.ts';
 import type { PayRoute } from './intakePayroll.ts';
-import { intakeProfile, payrollCardFacts, payrollLine, serverReads } from './intakePlacement.ts';
+import { intakeEndView, intakeProfile, payrollCardFacts, payrollLine, serverReads } from './intakePlacement.ts';
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -251,61 +251,153 @@ const heldReads: IntakeReads = {
       }
    } as Any
 };
-const PAIR_ROW = { said: 'Northwind Contact Co.', seen: 'HELIX OUTSOURCING SOLUTIONS INC', source_id: 'row-tapped' };
+// Review A1: a pair counts only for sign-ups started after it was made; never once removed; never its own row.
+const A = { id: 'row-a', created_at: '2026-12-18T02:00:00Z' }; // held, not tapped
+const TAPPED = { id: 'row-tapped', created_at: '2026-12-18T03:00:00Z' };
+const LATER = { id: 'row-new', created_at: '2026-12-21T02:00:00Z' }; // started after the tap
+const PAIR_ROW = { said: 'Northwind Contact Co.', seen: 'HELIX OUTSOURCING SOLUTIONS INC', source_id: 'row-tapped', made_at: '2026-12-19T05:00:00Z', removed_at: null };
 
-Deno.test('pairs: keyed by the one normaliser; the row it came from never counts it; duplicates once', () => {
-   assertEquals(companyPairsOf([PAIR_ROW, { ...PAIR_ROW, source_id: 'row-2' }], 'row-new'), [
+Deno.test('pairs: keyed by the one normaliser; only for rows started after the pair; never its own row; duplicates once', () => {
+   assertEquals(companyPairsOf([PAIR_ROW, { ...PAIR_ROW, source_id: 'row-2' }], LATER), [
       { said: 'northwind contact', seen: 'helix outsourcing solutions' }
    ]);
-   assertEquals(companyPairsOf([PAIR_ROW], 'row-tapped'), []);
+   assertEquals(companyPairsOf([PAIR_ROW], TAPPED), []);
+   assertEquals(companyPairsOf([PAIR_ROW], A), [], 'a row already there when the pair was made never uses it');
+   assertEquals(companyPairsOf([{ ...PAIR_ROW, made_at: LATER.created_at }], LATER), [], 'made at the same moment: not before');
+   assertEquals(companyPairsOf([{ ...PAIR_ROW, removed_at: '2026-12-20T00:00:00Z' }], LATER), [], 'removed: never used');
+   assertEquals(companyPairsOf([{ ...PAIR_ROW, made_at: null }], LATER), []);
+   assertEquals(companyPairsOf([PAIR_ROW], { id: 'row-new', created_at: null }), [], 'no start time: no pairs');
    assertEquals(
       companyPairsOf(
          [
-            { said: 'Inc.', seen: 'Helix', source_id: null },
-            { said: 'Helix Inc', seen: 'HELIX', source_id: null }
+            { said: 'Inc.', seen: 'Helix', source_id: null, made_at: '2026-12-01T00:00:00Z' },
+            { said: 'Helix Inc', seen: 'HELIX', source_id: null, made_at: '2026-12-01T00:00:00Z' }
          ],
-         'x'
+         LATER
       ),
       []
    );
-   assertEquals(companyPairsOf(null, 'x'), []);
+   assertEquals(companyPairsOf(null, LATER), []);
+});
+/** A database stub for companyPairsFor: the row's start time, then the pairs (filters as the query asks them). */
+const pairsSvc = (rows: Array<Record<string, unknown>>, created: Record<string, string>, seen: string[] = []): Any => ({
+   from: (t: string) => {
+      seen.push(t);
+      if (t === 'pre_screenings')
+         return { select: () => ({ eq: (_c: string, id: string) => ({ maybeSingle: () => Promise.resolve({ data: created[id] ? { created_at: created[id] } : null, error: null }) }) }) };
+      return {
+         select: () => ({
+            is: (_c: string, _v: null) => ({
+               lt: (_c2: string, before: string) => ({
+                  limit: () =>
+                     Promise.resolve({
+                        data: rows.filter((r) => !r.removed_at && Date.parse(String(r.made_at)) < Date.parse(before)),
+                        error: null
+                     })
+               })
+            })
+         })
+      };
+   }
 });
 Deno.test('pairs: any error reading them = no pairs (a person looks, as without this)', async () => {
    const broken: Any = {
-      from: () => ({ select: () => ({ limit: () => Promise.resolve({ data: null, error: { message: 'relation does not exist' } }) }) })
+      from: (t: string) =>
+         t === 'pre_screenings'
+            ? { select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: { created_at: LATER.created_at }, error: null }) }) }) }
+            : { select: () => ({ is: () => ({ lt: () => ({ limit: () => Promise.resolve({ data: null, error: { message: 'relation does not exist' } }) }) }) }) }
    };
-   assertEquals(await companyPairsFor(broken, 'x'), []);
+   assertEquals(await companyPairsFor(broken, 'row-new'), []);
    const throws: Any = {
       from: () => {
          throw new Error('down');
       }
    };
-   assertEquals(await companyPairsFor(throws, 'x'), []);
-   const ok: Any = {
-      from: (t: string) => ({
-         select: () => ({ limit: () => Promise.resolve({ data: t === 'intake_company_pairs' ? [PAIR_ROW] : [], error: null }) })
-      })
-   };
+   assertEquals(await companyPairsFor(throws, 'row-new'), []);
+   const created = { 'row-a': A.created_at, 'row-tapped': TAPPED.created_at, 'row-new': LATER.created_at };
+   const ok = pairsSvc([PAIR_ROW], created);
    assertEquals(await companyPairsFor(ok, 'row-new'), [{ said: 'northwind contact', seen: 'helix outsourcing solutions' }]);
    assertEquals(await companyPairsFor(ok, 'row-tapped'), []);
+   assertEquals(await companyPairsFor(ok, 'row-a'), []);
+   assertEquals(await companyPairsFor(ok, 'row-missing'), [], 'row not found: no pairs');
+   assertEquals(await companyPairsFor(ok, null), []);
 });
 Deno.test('serverReads: pairs only from the server, only on a stamped row; saved pairs are dropped', () => {
    const planted = { ...heldReads, company_pairs: [{ said: 'northwind contact', seen: 'helix outsourcing solutions' }] } as IntakeReads;
    assertEquals(serverReads(HERE, planted, null, undefined).company_pairs, undefined);
    assertEquals(serverReads(HERE, planted, null, undefined, []).company_pairs, undefined);
-   const pairs = companyPairsOf([PAIR_ROW], 'row-new');
+   const pairs = companyPairsOf([PAIR_ROW], LATER);
    assertEquals(serverReads(HERE, heldReads, null, undefined, pairs).company_pairs, pairs);
    const unstamped = { ...heldReads, rules: undefined } as IntakeReads;
    assertEquals(serverReads(HERE, unstamped, null, undefined, pairs).company_pairs, undefined);
 });
-Deno.test('Same company: a NEW row with the same two names is not held for it; the tapped row re-evaluated stays held', () => {
-   const before = evaluateIntake(HERE, serverReads(HERE, heldReads, null, undefined, []));
-   assert(before.flags.includes(PAYSLIP_EMPLOYER_OFF));
-   assertEquals(before.outcome, 'held');
-   const fresh = evaluateIntake(HERE, serverReads(HERE, heldReads, null, undefined, companyPairsOf([PAIR_ROW], 'row-new')));
-   assertEquals(fresh.flags.includes(PAYSLIP_EMPLOYER_OFF), false);
-   assertEquals(fresh.holds.includes('paycheck'), false);
-   const again = evaluateIntake(HERE, serverReads(HERE, heldReads, null, undefined, companyPairsOf([PAIR_ROW], 'row-tapped')));
-   assert(again.flags.includes(PAYSLIP_EMPLOYER_OFF));
-   assertEquals(again.outcome, 'held');
+Deno.test('review A1 probe: B\'s pair never re-decides A (held before), nor the tapped row; a row started later is not held for it', async () => {
+   const created = { 'row-a': A.created_at, 'row-tapped': TAPPED.created_at, 'row-new': LATER.created_at };
+   // B (the tapped row) made the pair; then A is evaluated again (late papers, regrade, follow-up answers).
+   const svc = pairsSvc([PAIR_ROW], created);
+   const a0 = evaluateIntake(HERE, serverReads(HERE, heldReads, null, undefined, []));
+   assertEquals(a0.holds, ['paycheck']);
+   const a1 = evaluateIntake(HERE, serverReads(HERE, heldReads, null, undefined, await companyPairsFor(svc, 'row-a')));
+   assertEquals(a1.holds, ['paycheck'], 'A with B\'s pair: still held (was result [] before the fix)');
+   assertEquals(a1.outcome, 'held');
+   const b = evaluateIntake(HERE, serverReads(HERE, heldReads, null, undefined, await companyPairsFor(svc, 'row-tapped')));
+   assertEquals(b.outcome, 'held');
+   const c = evaluateIntake(HERE, serverReads(HERE, heldReads, null, undefined, await companyPairsFor(svc, 'row-new')));
+   assertEquals(c.flags.includes(PAYSLIP_EMPLOYER_OFF), false);
+   assertEquals(c.holds.includes('paycheck'), false);
+});
+Deno.test('review A1: the end screen of a sent stamped row is the SAVED result, never a fresh evaluation', async () => {
+   const saved = evaluateIntake(HERE, serverReads(HERE, heldReads, null, undefined, []));
+   const row = (status: string, rules: Record<string, unknown> | undefined) => ({
+      id: 'row-a',
+      status,
+      intake_flow: true,
+      intake: HERE,
+      intake_reads: { ...heldReads, rules },
+      intake_result: saved,
+      created_at: '2020-01-01T00:00:00Z' // long before any pair
+   });
+   const svcFor = (r: Record<string, unknown>): Any => ({
+      from: (t: string) =>
+         t === 'pre_screenings'
+            ? {
+                 select: () => ({
+                    eq: () => ({
+                       eq: () => ({ maybeSingle: () => Promise.resolve({ data: r, error: null }) }),
+                       maybeSingle: () => Promise.resolve({ data: { created_at: r.created_at }, error: null })
+                    })
+                 })
+              }
+            : pairsSvc([{ ...PAIR_ROW, made_at: '2019-12-01T00:00:00Z' }], {}).from(t)
+   });
+   const TOK = 'b'.repeat(32);
+   // Sent: what was saved (held), even though a pair made before this row would let a fresh evaluation through.
+   const sent = await intakeEndView(svcFor(row('sent', { payroll: true })), 'u1', TOK);
+   assertEquals(sent, { ok: true, outcome: 'held', start: null, notYetReason: null });
+   // Still open: worked out now (the pair counts: it was made before the row started).
+   const open = await intakeEndView(svcFor(row('open', { payroll: true })), 'u1', TOK);
+   assert(open.ok && open.outcome !== 'held', JSON.stringify(open));
+});
+
+// ── review A10: "names the client" only on a real match ─────────────────────────────────────────────────
+Deno.test('review A10 probe: client "Mark" is never marked on "MARK SANTOS"; two own words must all be there; one 6+ letter word is enough', () => {
+   const line = (description: string) => ({ description, source_text: null }) as Any;
+   assertEquals(namesClient('Mark', 'Received from MARK SANTOS'), false, 'one short own word: never');
+   assertEquals(abroadMarks({ via: 'wise', client: 'Mark' }, line('Received from MARK SANTOS'), 'PHP'), []);
+   assertEquals(namesClient('Brightline Studio LLC', 'WISE BRIGHTLINE STUDIO PAYOUT'), true, 'both own words, whole');
+   assertEquals(namesClient('Brightline Studio LLC', 'WISE BRIGHTLINE PAYOUT'), false, 'one of the two missing');
+   assertEquals(namesClient('Brightline LLC', 'Transfer from BRIGHTLINE'), true, 'one own word of 10 letters, whole');
+   assertEquals(namesClient('Brightline LLC', 'Transfer from BRIGHTLINES'), false, 'not a whole word');
+   assertEquals(namesClient('Acme Inc', 'ACME'), false, 'one own word of 4 letters: never');
+   assertEquals(namesClient('Global Services', 'GLOBAL SERVICES'), false, 'no own words: never');
+   assertEquals(abroadMarks({ via: 'wise', client: 'Brightline Studio LLC' }, line('WISE BRIGHTLINE STUDIO'), 'PHP'), ['service', 'client']);
+});
+Deno.test('review A10: Telegram gets the abroad lines without auto-links (a client "Brightline.io")', () => {
+   const r = evaluateIntake({ ...AB, abroad: { ...ABROAD, client: 'Brightline.io Studio' } } as IntakeAnswers, {
+      rules: { payroll: true },
+      proof: undefined
+   } as unknown as IntakeReads);
+   const out = payrollLine(r);
+   assert(out && !/brightline\.io/i.test(out), String(out));
+   assert(out!.includes('Brightline.\u200bio'), String(out));
 });

@@ -265,10 +265,10 @@ export default function IntakeCard({
          | 'job'
          | 'sell'
          | 'family';
-      // A CLIENT ABROAD: their contract, an invoice or the earnings screen (the same three lines, its own button).
+      // A CLIENT ABROAD: their contract, an invoice or the earnings screen (its own three lines and button: review A11).
       const proof =
          reads?.rules?.payroll === true && answers.work === 'job' && isAbroad(answers)
-            ? { ...PROOF_COPY.job, cta: PAYROLL.abroadProofCta }
+            ? { ...PROOF_COPY.job, needs: PAYROLL.abroadProofNeeds, cta: PAYROLL.abroadProofCta }
             : PROOF_COPY[which];
       const value = answers[card] as UploadValue | undefined;
       const busy = uploadState === 'uploading' || uploadState === 'checking';

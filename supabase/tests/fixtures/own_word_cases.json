@@ -1,0 +1,5 @@
+{
+ "about": "Review A8: a company (job card) or client (client abroad) name needs a word of its own. Read by signup_payroll_abroad.test.sql (app_private.intake_own_word_ok) and src/test/signupPayrollAbroad.test.ts (payroll.ts hasOwnWord): one list, one rule. Made-up names.",
+ "refuse": ["Inc", "Inc.", "Ltd", "Co.", "Global Services", "N. Contact Co.", "Customer Care Asia", "BPO Call Center", "The Philippine Business Group", "Manila", "Contact Center Inc.", "Cebu Pacific", "Digital Solutions Inc"],
+ "accept": ["Northwind Contact Co.", "Brightline LLC", "Concentrix", "Teleperformance Philippines", "Cebu Pacific Air", "Sutherland Global Services", "Tech Mahindra", "SM Retail Inc", "J. Santos Trading Co. Inc.", "OnlineJobs.ph", "VXI Global Solutions", "Mark", "Helix Outsourcing Solutions Inc"]
+}

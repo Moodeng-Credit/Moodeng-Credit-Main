@@ -117,6 +117,45 @@ select pg_temp.check('payer here saves', pg_temp.save(402, 'payer', '"here"') = 
 select pg_temp.check('payer here drops the client-abroad answer', (select not (d ? 'abroad') and d->>'payer' = 'here' from pg_temp.draft(402) d));
 select pg_temp.check('payroute saves again for a company here', pg_temp.save(402, 'payroute', pg_temp.route()) = 'saved');
 select pg_temp.check('clearing payer keeps the rest', pg_temp.save(402, 'payer', 'null') = 'saved' and (select not (d ? 'payer') and d ? 'payroute' from pg_temp.draft(402) d));
+
+-- Review A7: a payer answer cleared by a direct call takes the client-abroad answer with it.
+select pg_temp.check('A7: abroad picked and answered', pg_temp.save(402, 'payer', '"abroad"') = 'saved' and pg_temp.save(402, 'abroad', pg_temp.abroad()) = 'saved');
+select pg_temp.check('A7: payer cleared: the abroad answer goes too', pg_temp.save(402, 'payer', 'null') = 'saved' and (select not (d ? 'payer') and not (d ? 'abroad') from pg_temp.draft(402) d));
+select pg_temp.check('A7: the abroad card is refused with no payer', pg_temp.save(402, 'abroad', pg_temp.abroad()) = 'bad_value');
+
+-- Review A3: changing "Who pays you?" drops the history and "Your pay" (asked again); the same answer again keeps them.
+create or replace function pg_temp.put_history(p_user int) returns void language sql as $$
+  update public.pre_screenings
+     set draft_intake = draft_intake || jsonb_build_object(
+           'gcash', jsonb_build_object('files', jsonb_build_array(jsonb_build_object('path', token || '/intake-gcash-1.jpg', 'name', 'h.jpg', 'mime', 'image/jpeg', 'size', 1))),
+           'paymatch', jsonb_build_object('v', 'anyway', 'path', token || '/intake-gcash-1.jpg'))
+   where id = (pg_temp.row_of(p_user)).id $$;
+select pg_temp.put_history(402);
+select pg_temp.check('A3: no answer = here; "here" again keeps the history', pg_temp.save(402, 'payer', '"here"') = 'saved' and (select d ? 'gcash' and d ? 'paymatch' from pg_temp.draft(402) d));
+select pg_temp.check('A3: here → abroad: the history and "Your pay" go', pg_temp.save(402, 'payer', '"abroad"') = 'saved' and (select not (d ? 'gcash') and not (d ? 'paymatch') from pg_temp.draft(402) d));
+select pg_temp.put_history(402);
+select pg_temp.check('A3: abroad again keeps the history', pg_temp.save(402, 'payer', '"abroad"') = 'saved' and (select d ? 'gcash' from pg_temp.draft(402) d));
+select pg_temp.check('A3: abroad → here: the history goes', pg_temp.save(402, 'payer', '"here"') = 'saved' and (select not (d ? 'gcash') and not (d ? 'paymatch') from pg_temp.draft(402) d));
+select pg_temp.put_history(402);
+select pg_temp.save(402, 'payer', '"abroad"');
+select pg_temp.put_history(402);
+select pg_temp.check('A3: abroad → cleared (= here): the history goes', pg_temp.save(402, 'payer', 'null') = 'saved' and (select not (d ? 'gcash') from pg_temp.draft(402) d));
+select pg_temp.check('A3: the job answer stays through it all', (select d->'jobkind'->>'company' = 'Northwind Contact Co.' from pg_temp.draft(402) d));
+
+-- Review A8: a company or a client needs a word of its own; one list with the phone (fixtures/own_word_cases.json).
+\set own_cases `cat fixtures/own_word_cases.json`
+select pg_temp.check('A8: every "refuse" name has no word of its own',
+  (select bool_and(not app_private.intake_own_word_ok(x)) from jsonb_array_elements_text((:'own_cases')::jsonb->'refuse') x));
+select pg_temp.check('A8: every "accept" name has one',
+  (select bool_and(app_private.intake_own_word_ok(x)) from jsonb_array_elements_text((:'own_cases')::jsonb->'accept') x));
+select pg_temp.check('A8: client "Inc" refused', pg_temp.save(403, 'payer', '"abroad"') = 'saved' and pg_temp.save(403, 'abroad', pg_temp.abroad('{"client":"Inc"}')) = 'bad_value');
+select pg_temp.check('A8: client "Global Services" refused', pg_temp.save(403, 'abroad', pg_temp.abroad('{"client":"Global Services"}')) = 'bad_value');
+select pg_temp.check('A8: client "Brightline LLC" saves', pg_temp.save(403, 'abroad', pg_temp.abroad('{"client":"Brightline LLC"}')) = 'saved');
+select pg_temp.check('A8: company "Inc" refused', pg_temp.save(403, 'jobkind', '{"v":"bpo","company":"Inc"}') = 'bad_value');
+select pg_temp.check('A8: company "N. Contact Co." refused', pg_temp.save(403, 'jobkind', '{"v":"bpo","company":"N. Contact Co."}') = 'bad_value');
+select pg_temp.check('A8: company "Cebu Pacific Air" saves', pg_temp.save(403, 'jobkind', '{"v":"other","company":"Cebu Pacific Air"}') = 'saved');
+select pg_temp.check('A8: nobody outside calls the own-word check',
+  not has_function_privilege('authenticated', 'app_private.intake_own_word_ok(text)', 'execute') and not has_function_privilege('anon', 'app_private.intake_own_word_ok(text)', 'execute'));
 select pg_temp.check('intake_place unchanged by this file (no users.pay_route for a client abroad: it only takes who = employer)',
   (select md5(prosrc) = 'e2df2601aaa0743ea3e3d801b5a1a2cb' from pg_proc where oid = 'public.intake_place(uuid, jsonb, jsonb)'::regprocedure));
 
@@ -130,16 +169,19 @@ select pg_temp.check('the pairs table: signed-in users cannot read or write it',
   not has_table_privilege('authenticated', 'public.intake_company_pairs', 'select') and not has_table_privilege('authenticated', 'public.intake_company_pairs', 'insert')
   and not has_table_privilege('authenticated', 'public.intake_company_pairs', 'update') and not has_table_privilege('authenticated', 'public.intake_company_pairs', 'delete'));
 select pg_temp.check('the server reads it', has_table_privilege('service_role', 'public.intake_company_pairs', 'select'));
-select pg_temp.check('anon cannot call the tap or the counts',
-  not has_function_privilege('anon', 'public.intake_same_company(uuid)', 'execute') and not has_function_privilege('anon', 'public.intake_payroll_counts()', 'execute'));
+select pg_temp.check('anon cannot call the tap, the counts, the list or Remove',
+  not has_function_privilege('anon', 'public.intake_same_company(uuid)', 'execute') and not has_function_privilege('anon', 'public.intake_payroll_counts()', 'execute')
+  and not has_function_privilege('anon', 'public.intake_company_pairs_list()', 'execute') and not has_function_privilege('anon', 'public.intake_company_pair_remove(bigint)', 'execute'));
 select pg_temp.check('nobody outside calls the client-abroad check',
   not has_function_privilege('authenticated', 'app_private.intake_abroad_ok(jsonb)', 'execute') and not has_function_privilege('anon', 'app_private.intake_abroad_ok(jsonb)', 'execute'));
 
 -- Rows held for another employer on the payslip (as the server leaves them), one unstamped, one without the flag.
 update public.pre_screenings
    set intake = jsonb_build_object('jobkind', jsonb_build_object('v', 'bpo', 'company', 'Northwind Contact Co.')),
-       intake_reads = intake_reads || '{"proof": {"employer": "HELIX OUTSOURCING SOLUTIONS INC"}}'::jsonb,
-       intake_result = '{"outcome": "held", "holds": ["paycheck"], "flags": ["Pay check: the company they typed is not the employer on the payslip"]}'::jsonb,
+       -- Review A4: the raw read is NOT what the flag compared (an older file); the saved result's names are.
+       intake_reads = intake_reads || '{"proof": {"employer": "OLD PAPER TRADING CORP"}}'::jsonb,
+       intake_result = '{"outcome": "held", "holds": ["paycheck"], "flags": ["Pay check: the company they typed is not the employer on the payslip"],
+                         "payroll": {"company": "Northwind Contact Co.", "employer": "HELIX OUTSOURCING SOLUTIONS INC", "why": "matched"}}'::jsonb,
        status = 'sent'
  where id = (pg_temp.row_of(403)).id;
 update public.pre_screenings
@@ -150,8 +192,18 @@ update public.pre_screenings
 update public.pre_screenings
    set intake = jsonb_build_object('jobkind', jsonb_build_object('v', 'bpo', 'company', 'Northwind Contact Co.')),
        intake_reads = '{"proof": {"employer": "HELIX OUTSOURCING SOLUTIONS INC"}}'::jsonb,
-       intake_result = '{"outcome": "held", "holds": ["paycheck"], "flags": ["Pay check: the company they typed is not the employer on the payslip"]}'::jsonb
+       intake_result = '{"outcome": "held", "holds": ["paycheck"], "flags": ["Pay check: the company they typed is not the employer on the payslip"],
+                         "payroll": {"company": "Northwind Contact Co.", "employer": "HELIX OUTSOURCING SOLUTIONS INC", "why": "matched"}}'::jsonb
  where id = (pg_temp.row_of(401)).id;
+-- Review A9: a stamped row held for another employer whose typed name has no word of its own.
+insert into public.users (id, cs, created_at) values (pg_temp.u(441), 15, '2026-11-20+07');
+select pg_temp.sw('signup_payroll_path', 'on');
+select pg_temp.start(441);
+select pg_temp.sw('signup_payroll_path', 'off');
+update public.pre_screenings
+   set intake_result = '{"outcome": "held", "holds": ["paycheck"], "flags": ["Pay check: the company they typed is not the employer on the payslip"],
+                         "payroll": {"company": "N. Contact Co.", "employer": "NORTHWIND CONTACT CO INC", "why": "matched"}}'::jsonb
+ where id = (pg_temp.row_of(441)).id;
 create temp table before_tap as select id, to_jsonb(p) as row from public.pre_screenings p;
 grant all on before_tap to authenticated;
 
@@ -161,14 +213,52 @@ select pg_temp.check('the tap: an unstamped row', pg_temp.tap(440, (pg_temp.row_
 select pg_temp.check('the tap: a stamped row without the flag', pg_temp.tap(440, (pg_temp.row_of(404)).id) = 'not held for another employer on the payslip');
 select pg_temp.check('the tap: a row that does not exist', pg_temp.tap(440, gen_random_uuid()) = 'not found');
 select pg_temp.check('nothing saved by the refused taps', not exists (select 1 from public.intake_company_pairs));
+select pg_temp.check('A9: names too general to pair: refused with that message, nothing saved',
+  pg_temp.tap(440, (pg_temp.row_of(441)).id) = 'These names are too general to pair' and not exists (select 1 from public.intake_company_pairs));
 select pg_temp.check('the tap: an admin on the held row', pg_temp.tap(440, (pg_temp.row_of(403)).id) = 'saved');
-select pg_temp.check('the pair: the names as typed and as read, the row, who',
+select pg_temp.check('A4: the pair is the two names the flag compared (the saved result), never the raw read',
+  (select said = 'Northwind Contact Co.' and seen = 'HELIX OUTSOURCING SOLUTIONS INC' from public.intake_company_pairs));
+select pg_temp.check('the pair: the names, the row, who',
   (select said = 'Northwind Contact Co.' and seen = 'HELIX OUTSOURCING SOLUTIONS INC' and source_id = (pg_temp.row_of(403)).id
           and made_by = pg_temp.u(440) and made_by_name = 'Person 440' and made_at is not null
      from public.intake_company_pairs));
 select pg_temp.check('the tap again: already, still one pair', pg_temp.tap(440, (pg_temp.row_of(403)).id) = 'already' and (select count(*) = 1 from public.intake_company_pairs));
 select pg_temp.check('the tap changes no pre-screening (the held row stays held: the team decides it by hand)',
   not exists (select 1 from public.pre_screenings p join before_tap b using (id) where to_jsonb(p) is distinct from b.row));
+
+-- Review A4: "Company pairs" on the admin page, with Remove (admins only; the row stays; removed = never used).
+create or replace function pg_temp.call(p_user int, p_sql text) returns text language plpgsql as $$
+declare r jsonb;
+begin
+  perform pg_temp.as_user(pg_temp.u(p_user));
+  begin
+    set local role authenticated;
+    execute p_sql into r;
+    reset role;
+  exception when others then
+    reset role;
+    return sqlerrm;
+  end;
+  return r::text;
+end $$;
+select pg_temp.check('the list: not an admin', pg_temp.call(403, 'select public.intake_company_pairs_list()') = 'Admins only');
+select pg_temp.check('the list: an admin sees the pair',
+  (select (x->>'said') = 'Northwind Contact Co.' and (x->>'seen') = 'HELIX OUTSOURCING SOLUTIONS INC' and (x->>'made_by_name') = 'Person 440'
+     from jsonb_array_elements(pg_temp.call(440, 'select public.intake_company_pairs_list()')::jsonb) x));
+select pg_temp.check('Remove: not an admin', pg_temp.call(403, 'select public.intake_company_pair_remove(' || (select id from public.intake_company_pairs) || ')') = 'Admins only');
+select pg_temp.check('Remove: an admin',
+  (pg_temp.call(440, 'select public.intake_company_pair_remove(' || (select id from public.intake_company_pairs) || ')')::jsonb)->>'status' = 'removed');
+select pg_temp.check('Remove: the row stays, with who and when',
+  (select count(*) = 1 and bool_and(removed_at is not null and removed_by = pg_temp.u(440) and removed_by_name = 'Person 440') from public.intake_company_pairs));
+select pg_temp.check('Remove: gone from the list', pg_temp.call(440, 'select public.intake_company_pairs_list()') = '[]');
+select pg_temp.check('Remove again: nothing to remove',
+  (pg_temp.call(440, 'select public.intake_company_pair_remove(' || (select id from public.intake_company_pairs) || ')')::jsonb)->>'status' = 'not_found');
+create temp table tap_again as select pg_temp.tap(440, (pg_temp.row_of(403)).id) as r;
+select pg_temp.check('the tap after Remove: made again, as new (one row, in use)',
+  (select r = 'saved' from tap_again)
+  and (select count(*) = 1 and bool_and(removed_at is null) from public.intake_company_pairs)
+  and jsonb_array_length(pg_temp.call(440, 'select public.intake_company_pairs_list()')::jsonb) = 1,
+  (select r from tap_again) || ' / ' || (select count(*) || ' ' || bool_and(removed_at is null) from public.intake_company_pairs) || ' / ' || pg_temp.call(440, 'select public.intake_company_pairs_list()'));
 
 -- ════ the counts ════════════════════════════════════════════════════════════════════════════════════════
 select pg_temp.check('counts: not an admin', pg_temp.counts(403)->>'error' = 'Admins only');
@@ -182,11 +272,11 @@ insert into public.pre_screenings (user_id, intake_flow, intake_reads, intake_re
   (pg_temp.u(515), true, '{"rules": {"payroll": true}}', (:'fx'::jsonb)->0->'intake_result', now() - interval '31 days'),
   (pg_temp.u(516), true, '{"rules": {"full_list": true}}', (:'fx'::jsonb)->0->'intake_result', now() - interval '1 day'),
   (pg_temp.u(517), true, '{"rules": {"payroll": true}}', null, now() - interval '1 day');
-select pg_temp.check('counts: the fixture has every bucket once',
+select pg_temp.check('counts: the fixture has every bucket once, plus the review A2 rows (a seller, family money, found but held for betting)',
   (select jsonb_agg(x->>'expect' order by x->>'expect') from jsonb_array_elements(:'fx'::jsonb) x)
-  = '["abroad", "cash", "changed", "employer", "found_name", "found_payslip", "no_history", "not_as_said", "other", "short_history"]'::jsonb);
-select pg_temp.check('counts: as the fixture says',
-  pg_temp.counts(440) = '{"signups": 10, "found": 2, "found_name": 1, "found_payslip": 1, "waiting": 8,
+  = '["abroad", "cash", "changed", "employer", "found_name", "found_name", "found_payslip", "no_history", "not_as_said", "not_counted", "not_counted", "other", "short_history"]'::jsonb);
+select pg_temp.check('counts: as the fixture says (sellers and family money not counted; found but held for betting = found, not waiting)',
+  pg_temp.counts(440) = '{"signups": 11, "found": 3, "found_name": 2, "found_payslip": 1, "waiting": 8,
      "reasons": {"not_as_said": 1, "cash": 1, "no_history": 1, "short_history": 1, "changed": 1, "employer": 1, "abroad": 1, "other": 1}}'::jsonb,
   pg_temp.counts(440)::text);
 -- One stamped row alone (or none): its counts.
@@ -201,12 +291,20 @@ begin
 end $$;
 select pg_temp.check('counts: each row in the bucket it says (one row at a time)',
   (select bool_and(ok) from (
-     select (case when x->>'expect' like 'found_%' then (c->>(x->>'expect'))::int = 1 and (c->>'waiting')::int = 0
+     select (case when x->>'expect' = 'not_counted' then (c->>'signups')::int = 0
+                  when x->>'expect' like 'found_%' then (c->>(x->>'expect'))::int = 1 and (c->>'waiting')::int = 0
                   else (c->'reasons'->>(x->>'expect'))::int = 1 and (c->>'waiting')::int = 1 end) as ok
        from jsonb_array_elements(:'fx'::jsonb) x,
             lateral (select pg_temp.counts_one(x->'intake_result')) cc(c)) t));
 select pg_temp.check('counts: nothing stamped = zero sign-ups (the page shows nothing)',
   (select pg_temp.counts_one(null)->>'signups' = '0'));
+-- Review A2: a hold that is not about the pay never makes a row "waiting"; a pay hold on a found row makes it waiting.
+select pg_temp.check('A2: matched, held for betting only: found, not waiting',
+  (select c->>'found' = '1' and c->>'waiting' = '0' from (select pg_temp.counts_one('{"outcome":"held","holds":["bet"],"flags":[],"payroll":{"why":"matched"}}') c) t));
+select pg_temp.check('A2: no pay reason, held for betting: a sign-up, neither found nor waiting',
+  (select c->>'signups' = '1' and c->>'found' = '0' and c->>'waiting' = '0' from (select pg_temp.counts_one('{"outcome":"held","holds":["bet"],"flags":[],"payroll":{"why":null}}') c) t));
+select pg_temp.check('A2: a seller row (no payroll part) is not a sign-up',
+  (select c->>'signups' = '0' from (select pg_temp.counts_one('{"outcome":"held","holds":["paycheck"],"flags":[],"moneyIn":{"group":"sell"}}') c) t));
 
 select name || ': ' || case when ok then 'ok' else 'FAIL ' || coalesce(detail, '') end from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;

@@ -47,6 +47,7 @@ import {
    writeEvidenceCache
 } from '@/lib/intake/api';
 import {
+   afterPayerAnswer,
    bandRouteOf,
    cardById,
    type CardId,
@@ -132,7 +133,7 @@ const ChancesMeter = lazy(() => import('@/components/statement/ChancesMeter'));
 const card = 'flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card';
 const DOC_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
 /** SIGN-UP PAYROLL PATH (review P9): on a stamped row these answers are saved and waited for (saveIntakeCardSure). */
-const SURE_SAVE: ReadonlySet<string> = new Set(['jobkind', 'payroute', 'famname', 'famsend', 'lands', 'paymatch']);
+const SURE_SAVE: ReadonlySet<string> = new Set(['jobkind', 'payroute', 'famname', 'famsend', 'lands', 'paymatch', 'payer', 'abroad']);
 const MAX_DOC_BYTES = 10 * 1024 * 1024;
 // HOOK proof required (2026-12-01). Taglish NEEDS NATIVE CHECK.
 /** The server refused the send without proof, but my_statement_state gave no answer: ask for the proof anyway. */
@@ -564,11 +565,15 @@ export default function IntakeFlow({
          let reads2: IntakeReads | null = null;
          // "Who pays you?": a client abroad has no "How do you get paid?" (nor "Your pay"); a company here has no
          // client-abroad answer. The save drops the same on the server (pre_screening_intake_save, 20261220160000).
-         if (id === 'payer' && latest.current.reads.rules?.payroll === true) {
-            if (next.payer === 'abroad') {
-               delete next.payroute;
-               delete next.paymatch;
-            } else delete next.abroad;
+         if (id === 'payer') {
+            // Review A3: a changed "Who pays you?" also sends them back to the history card (cards.ts afterPayerAnswer).
+            const done = afterPayerAnswer(latest.current.answers, next, latest.current.reads);
+            for (const k of Object.keys(next) as Array<keyof IntakeAnswers>) if (!(k in done.next)) delete next[k];
+            if (done.dropHistory) {
+               reads2 = { ...latest.current.reads };
+               delete reads2.gcash;
+               forgetFollowups('gcash');
+            }
          }
          if (
             latest.current.reads.rules?.payroll === true &&
