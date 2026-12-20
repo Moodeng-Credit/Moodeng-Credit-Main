@@ -751,15 +751,23 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                     </ul>
                                  ) : null}
                                  {(() => {
-                                    // A payslip / history / earnings ask: what to send, ✓ / ✗, until they pick a file.
-                                    const guide = item.kind === 'proof' && !mine.length ? guideForAsk(item) : null;
-                                    return guide ? (
+                                    // A payslip / history ask: what to send, ✓ / ✗, until they pick a file. A tap opens the
+                                    // example sheet, or the picker when the sheet's "whole month" would not fit the ask.
+                                    const pics = item.kind === 'proof' && !mine.length ? guideForAsk(item) : null;
+                                    if (!pics) return null;
+                                    const guide = pics.guide;
+                                    return (
                                        <GuideStrip
-                                          label={sheetFor(guide, 'en').title}
-                                          onOpen={() => setGuideSheet({ item: item.id, guide })}
+                                          label={pics.sheet ? sheetFor(guide, 'en').title : `Add photo or PDF: ${item.label}`}
+                                          onOpen={() => {
+                                             if (pics.sheet) return setGuideSheet({ item: item.id, guide });
+                                             setPickFor(item.id);
+                                             picker.setBlocked(false);
+                                             picker.open(inputs.current[item.id]);
+                                          }}
                                           shots={firstShots(guide, 'en')}
                                        />
-                                    ) : null;
+                                    );
                                  })()}
                                  {mine.length < MAX_FILES_PER_ITEM ? (
                                     <>

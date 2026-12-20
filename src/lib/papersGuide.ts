@@ -149,14 +149,24 @@ export function firstShots(guide: Exclude<GuideKey, 'lands'>, lang: PapersLangua
 export const signupProofGuide = (work: 'job' | 'sell' | 'family', payday: string | null | undefined): 'payslips' | null =>
    work === 'job' && payday === 'd1530' ? 'payslips' : null;
 
+/** A /proof ask's pictures, and what a tap on them does: the example sheet, or (sheet false) straight to the picker. */
+export type AskGuide = { guide: Exclude<GuideKey, 'lands'>; sheet: boolean };
+
 /**
- * A /proof link's file ask: only the papers rule's own asks (papers_history = one month, papers_payslips = the
- * whole month), the same rows that get the strip on the loan form. Never by words: hand-written and preset asks
- * want 2–3 months, "your latest payslip", remittance receipts, where the pictures would say the wrong thing. Pure.
+ * A /proof link's file ask, by its id, never by words (hand-written asks want "your latest payslip", receipts…):
+ * - the papers rule's own rows (papers_history = one month, papers_payslips = the whole month), as on the loan form;
+ * - Emma's call-sheet payslips (cf_payslips: "every payslip from your last full month") = the payslips pair + sheet;
+ * - the GCash / bank history asks for 2–3 months (preset wallet, call-sheet cf_bank): "the whole list ✓ / not one
+ *   receipt ✗", but no sheet, its "Send the whole month" would say the wrong length (George 2026-12-20: 16 of the
+ *   last 25 /proof uploads were the wallet ask).
+ * Remittance (a receipt is right), proof of work, bills, "where your pay arrives": none. Pure.
  */
-export function guideForAsk(item: { id: string; label: string }): Exclude<GuideKey, 'lands'> | null {
+export function guideForAsk(item: { id: string; label: string }): AskGuide | null {
    const guide = guideFor({ id: item.id as Paper['id'], label: item.label });
-   return guide === 'lands' ? null : guide;
+   if (guide && guide !== 'lands') return { guide, sheet: true };
+   if (item.id === 'cf_payslips') return { guide: 'payslips', sheet: true };
+   if (item.id === 'wallet' || item.id === 'cf_bank') return { guide: 'history', sheet: false };
+   return null;
 }
 
 /** The example sheet for a guide: title, one helper line, one big ✓, up to three ✗. Its one button is the row's upload. */

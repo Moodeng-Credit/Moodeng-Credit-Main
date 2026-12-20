@@ -492,21 +492,22 @@ describe('the guide on the other upload screens (sign-up, /proof, the history st
       ]);
    });
 
-   it('/proof asks: only the papers rule rows, never by words', async () => {
+   it('/proof asks: by id only; the 2–3 month history asks get the strip without the "whole month" sheet', async () => {
       const { guideForAsk } = await import('@/lib/papersGuide');
-      expect(guideForAsk({ id: 'papers_history', label: 'One month of GCash or bank history' })).toBe('history');
-      expect(guideForAsk({ id: 'papers_payslips', label: 'Payslips for the whole month' })).toBe('payslips');
-      expect(guideForAsk({ id: 'papers_payslips', label: 'Proof of what you earn' })).toBe('earnings');
-      expect(guideForAsk({ id: 'papers_pay_lands', label: 'Where your pay arrives' })).toBeNull();
-      expect(guideForAsk({ id: 'papers_bill', label: 'The bill' })).toBeNull();
-      // Preset and hand-written asks: 2–3 months, one payslip, receipts. No pictures.
+      expect(guideForAsk({ id: 'papers_history', label: 'One month of GCash or bank history' })).toEqual({ guide: 'history', sheet: true });
+      expect(guideForAsk({ id: 'papers_payslips', label: 'Payslips for the whole month' })).toEqual({ guide: 'payslips', sheet: true });
+      expect(guideForAsk({ id: 'papers_payslips', label: 'Proof of what you earn' })).toEqual({ guide: 'earnings', sheet: true });
+      expect(guideForAsk({ id: 'cf_payslips', label: 'Payslips for one whole month' })).toEqual({ guide: 'payslips', sheet: true });
+      expect(guideForAsk({ id: 'wallet', label: 'GCash or Maya history' })).toEqual({ guide: 'history', sheet: false });
+      expect(guideForAsk({ id: 'cf_bank', label: 'Your GCash or bank statement' })).toEqual({ guide: 'history', sheet: false });
       for (const [id, label] of [
-         ['wallet', 'GCash or Maya history'],
+         ['papers_pay_lands', 'Where your pay arrives'],
+         ['papers_bill', 'The bill'],
          ['remittance', 'Money you get from abroad'],
          ['work', 'Proof you work at your company'],
+         ['address', 'Proof of address'],
          ['p_ab12cd', 'Your latest payslip'],
-         ['p_ab12cd', 'Remittance history'],
-         ['p_ab12cd', 'Billing statement']
+         ['p_ab12cd', 'GCash history for November']
       ])
          expect(guideForAsk({ id, label }), label).toBeNull();
    });
