@@ -68,7 +68,8 @@ insert into public.users (id, username, display_name, market, is_test) values
   (pg_temp.u(45), 'gus', 'Gus Ty', 'PH', false),        -- the affiliate rule
   (pg_temp.u(46), 'hal', 'Hal Wu', 'PH', false),        -- credit line loan, no team extension
   (pg_temp.u(47), 'ivy', 'Ivy Ng', 'PH', false),       -- Los Angeles, not late
-  (pg_temp.u(48), 'gil', 'Gil Sy', 'PH', false);        -- taps "I need more days" in the chat ON the due day
+  (pg_temp.u(48), 'gil', 'Gil Sy', 'PH', false),       -- taps "I need more days" in the chat ON the due day
+  (pg_temp.u(49), 'joy', 'Joy Lu', 'PH', false);        -- two taps at once with different days (move_due_date.sh)
 insert into public.loans (id, borrower_user_id, loan_status, repayment_status, total_repayment_amount, repaid_amount, due_date, due_timezone, is_test) values
   (pg_temp.l(60), pg_temp.u(30), 'Lent', 'Unpaid', 30, 0, pg_temp.d(0), null, false),
   (pg_temp.l(61), pg_temp.u(31), 'Lent', 'Unpaid', 40, 0, pg_temp.d(1) + interval '16 hours', 'Asia/Manila', false),
@@ -91,6 +92,7 @@ insert into public.loans (id, borrower_user_id, loan_status, repayment_status, t
   (pg_temp.l(77), pg_temp.u(47), 'Lent', 'Unpaid', 30, 0,
      ((now() at time zone 'America/Los_Angeles')::date + 2)::timestamp at time zone 'UTC', 'America/Los_Angeles', false),
   (pg_temp.l(79), pg_temp.u(48), 'Lent', 'Unpaid', 30, 0, pg_temp.d(0), null, false),
+  (pg_temp.l(80), pg_temp.u(49), 'Lent', 'Unpaid', 30, 0, pg_temp.d(2), null, false),
   -- Yan's previous loan: repaid, and he moved its date himself
   (pg_temp.l(78), pg_temp.u(37), 'Lent', 'Paid', 30, 30, pg_temp.d(-20), 'Asia/Manila', false);
 update public.loans set vault_address = '0x0000000000000000000000000000000000000001' where id in (pg_temp.l(63), pg_temp.l(76));
@@ -129,7 +131,26 @@ create or replace function pg_temp.check(p_name text, p_ok boolean, p_detail tex
 create or replace function pg_temp.due_on(p_loan uuid) returns date language sql as $$
   select (due_date at time zone coalesce(nullif(due_timezone, ''), 'Asia/Manila'))::date from public.loans where id = p_loan $$;
 create or replace function pg_temp.mv(p_user int, p_loan uuid, p_days int, p_reason text default 'pay_late') returns jsonb language sql as $$
-  select pg_temp.as_user(p_user); select public.move_my_due_date(p_loan, pg_temp.due_on(p_loan) + p_days, p_reason) $$;
+  select pg_temp.as_user(p_user); select public.move_my_due_date(p_loan, pg_temp.due_on(p_loan) + p_days, p_reason, pg_temp.due_on(p_loan)) $$;
+-- Runs p_sql as the app does (role authenticated); true = it raised p_code. The role ends with the statement.
+create or replace function pg_temp.app_raises(p_sql text, p_code text) returns boolean language plpgsql as $$
+begin
+  begin
+    set local role authenticated;
+    execute p_sql;
+    reset role;
+    return false;
+  exception when others then
+    return sqlstate = p_code;
+  end;
+end $$;
+-- Runs p_sql as the app does (role authenticated), then back.
+create or replace function pg_temp.as_app(p_sql text) returns void language plpgsql as $$
+begin
+  set local role authenticated;
+  execute p_sql;
+  reset role;
+end $$;
 create or replace function pg_temp.raises(p_sql text, p_code text) returns boolean language plpgsql as $$
 begin execute p_sql; return false;
 exception when others then return sqlstate = p_code; end $$;
@@ -179,7 +200,7 @@ create or replace function pg_temp.live_reward_from(p_loan uuid) returns timesta
 
 -- ── Switch off: nothing differs anywhere ──────────────────────────────────────────────────────────────────────────
 select pg_temp.check('order: the migration ran (source and due_moved_days columns, all functions)',
-  to_regprocedure('public.move_my_due_date(uuid, date, text)') is not null and to_regclass('public.loan_due_moves') is not null
+  to_regprocedure('public.move_my_due_date(uuid, date, text, date)') is not null and to_regclass('public.loan_due_moves') is not null
   and (select bool_and(due_moved_days = 0) from public.loans));
 select pg_temp.check('old extensions are the team''s, except the one written as Yan''s for this test',
   (select bool_and(source = 'team') from public.loan_extensions where loan_id <> pg_temp.l(78)));
@@ -195,7 +216,7 @@ create or replace function pg_temp.strip(p text) returns text language sql as $$
   select regexp_replace(regexp_replace(regexp_replace(regexp_replace(p,
     E'\\n *?-- "Move my due date" \\(switch move_due_date\\): the chat''s reply.*?end if;', '', 'g'),
     E'\\n *?-- "Move my due date" \\(switch move_due_date\\).*?else ''\\{\\}''::jsonb end', '', 'g'),
-    E'\\(\\(p_loan\\.due_date - make_interval\\(days => coalesce\\(p_loan\\.due_moved_days, 0\\)\\)\\) at time zone', '(p_loan.due_date at time zone', 'g'),
+    E'\\(app_private\\.loan_reward_due_date\\(p_loan\\) at time zone', '(p_loan.due_date at time zone', 'g'),
     E'\\n *-- [^\\n]*', '', 'g') $$;
 select pg_temp.check('body: ' || b.f || ' = the old one + the move lines only',
   pg_temp.strip(b.d) = pg_temp.strip(pg_get_functiondef(b.f::regprocedure)) and b.d <> pg_get_functiondef(b.f::regprocedure),
@@ -224,16 +245,20 @@ select pg_temp.check('nothing was written while off', (select count(*) from publ
 -- ── Refused ───────────────────────────────────────────────────────────────────────────────────────────────────────
 select pg_temp.sw('move_due_date', 'on');
 select set_config('request.jwt.claim.sub', '', false);
-select pg_temp.check('signed out: refused', pg_temp.raises(format('select public.move_my_due_date(%L, %L, %L)', pg_temp.l(1), pg_temp.today() + 4, 'pay_late'), '42501'));
+select pg_temp.check('signed out: refused', pg_temp.raises(format('select public.move_my_due_date(%L, %L, %L, %L)', pg_temp.l(1), pg_temp.today() + 4, 'pay_late', pg_temp.today() + 2), '42501'));
 select pg_temp.as_user(4);
-select pg_temp.check('someone else''s loan: refused', pg_temp.raises(format('select public.move_my_due_date(%L, %L, %L)', pg_temp.l(1), pg_temp.today() + 4, 'pay_late'), '42501'));
-select pg_temp.check('no such loan: refused', pg_temp.raises(format('select public.move_my_due_date(%L, %L, %L)', pg_temp.l(999), pg_temp.today() + 4, 'pay_late'), '42501'));
+select pg_temp.check('someone else''s loan: refused', pg_temp.raises(format('select public.move_my_due_date(%L, %L, %L, %L)', pg_temp.l(1), pg_temp.today() + 4, 'pay_late', pg_temp.today() + 2), '42501'));
+select pg_temp.check('no such loan: refused', pg_temp.raises(format('select public.move_my_due_date(%L, %L, %L, %L)', pg_temp.l(999), pg_temp.today() + 4, 'pay_late', pg_temp.today() + 2), '42501'));
 select pg_temp.check('M6 the lock is taken only on the caller''s own loan',
-  pg_get_functiondef('public.move_my_due_date(uuid, date, text)'::regprocedure) like '%where l.id = p_loan and l.borrower_user_id = v_uid for update;%');
+  pg_get_functiondef('public.move_my_due_date(uuid, date, text, date)'::regprocedure) like '%where l.id = p_loan and l.borrower_user_id = v_uid for update;%');
 select pg_temp.as_user(1);
-select pg_temp.check('bad answer refused: ' || coalesce(r, 'no reason') || coalesce(' ' || dd::text, ' no day'),
-  pg_temp.raises(format('select public.move_my_due_date(%L, %L, %L)', pg_temp.l(1), dd, r), '22023'))
-  from (values ('sick', pg_temp.today() + 4), (null, pg_temp.today() + 4), ('pay_late', null::date), ('', pg_temp.today() + 4)) t(r, dd);
+select pg_temp.check('bad answer refused: ' || coalesce(r, 'no reason') || coalesce(' ' || dd::text, ' no day') || coalesce(' seen ' || seen::text, ' no seen day'),
+  pg_temp.raises(format('select public.move_my_due_date(%L, %L, %L, %L)', pg_temp.l(1), dd, r, seen), '22023'))
+  from (values ('sick', pg_temp.today() + 4, pg_temp.today() + 2), (null, pg_temp.today() + 4, pg_temp.today() + 2),
+               ('pay_late', null::date, pg_temp.today() + 2), ('', pg_temp.today() + 4, pg_temp.today() + 2),
+               ('pay_late', pg_temp.today() + 4, null::date)) t(r, dd, seen);
+select pg_temp.check('V4 the old 3-argument move is gone (no overload)', to_regprocedure('public.move_my_due_date(uuid, date, text)') is null
+  and (select count(*) from pg_proc where proname = 'move_my_due_date') = 1);
 select pg_temp.check('closed: ' || what, pg_temp.mv(who, pg_temp.l(n), 2)->>'status' = 'closed', pg_temp.mv(who, pg_temp.l(n), 2)::text)
   from (values ('paid', 1, 3), ('two payments', 1, 6), ('Indonesia', 2, 20), ('a plan set by hand', 34, 64), ('refunded', 36, 66)) t(what, who, n);
 select pg_temp.check('late: the due day is over (2 days)', pg_temp.mv(1, pg_temp.l(7), 2)->>'status' = 'late');
@@ -403,6 +428,13 @@ values (pg_temp.l(4), pg_temp.u(4), pg_temp.today(), 'due_today', 'psid-4', 'sen
 select pg_temp.check('before: Cara''s Meta reminder is "due today" for today (already sent)', exists (select 1 from private.messenger_reminder_candidates() c
   where c.loan_id = pg_temp.l(4) and c.due_on = pg_temp.today() and c.kind = 'due_today'));
 select pg_temp.check('Cara moves 2 days', pg_temp.mv(4, pg_temp.l(4), 2)->>'status' = 'moved');
+-- V4: the app still showed the old due day (a second sheet, or two taps at once with different days): nothing moves
+select pg_temp.as_user(4);
+select public.move_my_due_date(pg_temp.l(4), pg_temp.today() + 3, 'other', pg_temp.today()) as m \gset
+select pg_temp.check('V4 sent with the old due day: already, the loan''s real due day, nothing moved again',
+  (:'m'::jsonb) = jsonb_build_object('status', 'already', 'due_on', pg_temp.today() + 2, 'moves_left', 1)
+  and pg_temp.moves(pg_temp.l(4)) = 1 and pg_temp.due_on(pg_temp.l(4)) = pg_temp.today() + 2
+  and (select due_moved_days = 2 from public.loans where id = pg_temp.l(4)), :'m');
 select pg_temp.check('reminders for the old date are cleared (live trigger), others kept',
   (select string_agg(notification_type, ',' order by notification_type) from public.loan_notifications where loan_id = pg_temp.l(4)) = 'funded');
 select pg_temp.check('Meta: "due in 2 days" goes again, for the new date', exists (select 1 from private.messenger_reminder_candidates() c
@@ -518,10 +550,73 @@ select pg_temp.check('M9 admin: someone who never moved = []', public.admin_loan
 select pg_temp.as_user(1);
 select pg_temp.check('M9 not an admin: refused', pg_temp.raises(format('select public.admin_loan_due_moves(%L)', pg_temp.u(1)), '42501'));
 
+-- ── V1: only the server writes due_moved_days (the app has table INSERT and UPDATE on loans) ───────────────────────
+grant usage on schema public to authenticated;
+grant select, insert, update on public.loans to authenticated;
+grant select, insert, update, delete on public.loan_extensions to authenticated;
+select pg_temp.as_user(4);
+select pg_temp.as_app(format($q$insert into public.loans (id, borrower_user_id, loan_status, repayment_status, total_repayment_amount, repaid_amount,
+  due_date, is_test, due_moved_days) values (%L, %L, 'Requested', 'Unpaid', 30, 0, %L, false, 30)$q$, pg_temp.l(81), pg_temp.u(4), pg_temp.d(30)));
+select pg_temp.check('V1 a loan request from the app with due_moved_days 30: stored as 0',
+  (select due_moved_days = 0 from public.loans where id = pg_temp.l(81)));
+select pg_temp.check('V1 so its reward start is the plain rule''s (no head start)',
+  pg_temp.reward_from(pg_temp.l(81)) = pg_temp.live_reward_from(pg_temp.l(81)));
+select pg_temp.as_app(format('update public.loans set due_moved_days = 30 where id = %L', pg_temp.l(1)));
+select pg_temp.as_app(format('update public.loans set due_moved_days = 0 where id = %L', pg_temp.l(4)));
+select pg_temp.check('V1 an update from the app keeps the old value (up or down)',
+  (select due_moved_days = 10 from public.loans where id = pg_temp.l(1)) and (select due_moved_days = 2 from public.loans where id = pg_temp.l(4)));
+select pg_temp.as_user(46);
+select pg_temp.as_app(format('select public.move_my_due_date(%L, %L, %L, %L)', pg_temp.l(76), pg_temp.due_on(pg_temp.l(76)) + 1, 'other', pg_temp.due_on(pg_temp.l(76))));
+select pg_temp.check('V1 the move itself, called by the app (role authenticated): still writes it (2 + 1)',
+  (select due_moved_days = 3 from public.loans where id = pg_temp.l(76)) and pg_temp.moves(pg_temp.l(76)) = 2);
+select pg_temp.check('V1 the server (service role / SQL) is not touched by the guard',
+  (select pg_get_functiondef('app_private.keep_due_moved_days()'::regprocedure) like '%current_user in (''authenticated'', ''anon'')%')
+  and exists (select 1 from pg_trigger where tgname = 'trg_keep_loan_due_moved_days' and tgrelid = 'public.loans'::regclass and tgtype & 2 = 2
+              and tgtype & 4 = 4 and tgtype & 16 = 16));
+
+-- ── V7: a borrower's extension rows are written by the move only ──────────────────────────────────────────────────
+select pg_temp.as_user(7);
+select pg_temp.check('V7 the app cannot add a borrower row (an admin''s session included)', pg_temp.app_raises(format($q$insert into public.loan_extensions
+  (loan_id, extended_by, previous_due_date, new_due_date, days_extended, source) values (%L, %L, now(), now() + interval '1 day', 1, 'borrower')$q$,
+  pg_temp.l(60), pg_temp.u(7)), '42501'));
+select pg_temp.check('V7 nor delete one', pg_temp.app_raises(format('delete from public.loan_extensions where loan_id = %L and source = %L', pg_temp.l(1), 'borrower'), '42501')
+  and pg_temp.moves(pg_temp.l(1)) = 2);
+select pg_temp.check('V7 nor change one', pg_temp.app_raises(format('update public.loan_extensions set days_extended = 1 where loan_id = %L and source = %L', pg_temp.l(1), 'borrower'), '42501'));
+select pg_temp.check('V7 nor turn a team row into one', pg_temp.app_raises(format('update public.loan_extensions set source = %L where loan_id = %L', 'borrower', pg_temp.l(70)), '42501')
+  and pg_temp.moves(pg_temp.l(70)) = 1);
+select pg_temp.as_app(format($q$insert into public.loan_extensions (loan_id, extended_by, previous_due_date, new_due_date, days_extended, reason)
+  values (%L, %L, now(), now() + interval '1 day', 1, 'v7 team row')$q$, pg_temp.l(60), pg_temp.u(7)));
+select pg_temp.as_app(format('delete from public.loan_extensions where reason = %L', 'v7 team row'));
+select pg_temp.check('V7 team rows from the app: added and deleted as before', not exists (select 1 from public.loan_extensions where reason = 'v7 team row')
+  and (select count(*) from public.loan_extensions where loan_id = pg_temp.l(60) and source = 'team') = 0);
+
+-- ── V6: whole days on the loan's clock; rewards undo exactly that ────────────────────────────────────────────────
+create or replace function pg_temp.rdd(p_due timestamptz, p_tz text, p_days int) returns timestamptz language sql as $$
+  select app_private.loan_reward_due_date(jsonb_populate_record(null::public.loans,
+    jsonb_build_object('due_date', p_due, 'due_timezone', p_tz, 'due_moved_days', p_days))) $$;
+select pg_temp.check('V6 Los Angeles, 5 days back across the clock change of 14 March 2027: midnight there stays midnight (08:00 UTC, not 07:00)',
+  pg_temp.rdd('2027-03-16 07:00:00+00', 'America/Los_Angeles', 5) = '2027-03-11 08:00:00+00'::timestamptz);
+select pg_temp.check('V6 Manila (no clock change): 3 days = 72 hours, time kept', pg_temp.rdd('2026-12-23 16:00:00+00', 'Asia/Manila', 3) = '2026-12-20 16:00:00+00'::timestamptz
+  and pg_temp.rdd('2026-12-23 16:00:00+00', null, 3) = '2026-12-20 16:00:00+00'::timestamptz);
+select pg_temp.check('V6 nothing moved (0 or null): the due date itself', pg_temp.rdd('2027-03-10 07:00:00+00', 'America/Los_Angeles', 0) = '2027-03-10 07:00:00+00'::timestamptz
+  and pg_temp.rdd('2027-03-10 07:00:00+00', 'America/Los_Angeles', null) = '2027-03-10 07:00:00+00'::timestamptz);
+select pg_temp.check('V6 the move adds days the same way (the exact undo), so the reward date is the date before the move',
+  pg_get_functiondef('public.move_my_due_date(uuid, date, text, date)'::regprocedure)
+    like '%v_new := ((v_loan.due_date at time zone v_tz) + make_interval(days => v_days)) at time zone v_tz;%'
+  and (('2027-03-11 08:00:00+00'::timestamptz at time zone 'America/Los_Angeles') + make_interval(days => 5)) at time zone 'America/Los_Angeles'
+      = '2027-03-16 07:00:00+00'::timestamptz
+  and pg_temp.rdd((('2027-03-11 08:00:00+00'::timestamptz at time zone 'America/Los_Angeles') + make_interval(days => 5)) at time zone 'America/Los_Angeles',
+                  'America/Los_Angeles', 5) = '2027-03-11 08:00:00+00'::timestamptz);
+select pg_temp.check('V6 every borrower move so far: loan_reward_due_date = the due date before the first move',
+  (select bool_and(app_private.loan_reward_due_date(l) = (select e.previous_due_date from public.loan_extensions e
+                                                          where e.loan_id = l.id and e.source = 'borrower' order by e.created_at limit 1))
+     from public.loans l where l.due_moved_days > 0 and l.id <> pg_temp.l(60)  -- Rae's dates were shifted by hand above
+      and not exists (select 1 from public.loan_extensions t where t.loan_id = l.id and t.source = 'team')));
+
 -- ── Who can call what ─────────────────────────────────────────────────────────────────────────────────────────────
 select pg_temp.check('the app can move; signed-out visitors cannot',
-  has_function_privilege('authenticated', 'public.move_my_due_date(uuid, date, text)', 'execute')
-  and not has_function_privilege('anon', 'public.move_my_due_date(uuid, date, text)', 'execute'));
+  has_function_privilege('authenticated', 'public.move_my_due_date(uuid, date, text, date)', 'execute')
+  and not has_function_privilege('anon', 'public.move_my_due_date(uuid, date, text, date)', 'execute'));
 select pg_temp.check('the team line facts: server only', has_function_privilege('service_role', 'public.due_move_card(uuid)', 'execute')
   and not has_function_privilege('authenticated', 'public.due_move_card(uuid)', 'execute') and not has_function_privilege('anon', 'public.due_move_card(uuid)', 'execute'));
 select pg_temp.check('reasons: no one outside the server reads them', not has_table_privilege('authenticated', 'public.loan_due_moves', 'select')
@@ -532,7 +627,8 @@ select pg_temp.check('helpers: not callable from outside', not has_function_priv
   and not has_function_privilege('authenticated', 'app_private.move_due_rules()', 'execute')
   and not has_function_privilege('authenticated', 'app_private.move_due_date_on(uuid)', 'execute')
   and not has_function_privilege('authenticated', 'private.due_move_notify()', 'execute')
-  and not has_function_privilege('anon', 'public.admin_loan_due_moves(uuid)', 'execute'));
+  and not has_function_privilege('anon', 'public.admin_loan_due_moves(uuid)', 'execute')
+  and not has_function_privilege('authenticated', 'app_private.loan_reward_due_date(public.loans)', 'execute'));
 
 select name, detail from results where not ok;
 select 'switch off: compared ' || count(*) || ' function results, before and after' from public.before_results;

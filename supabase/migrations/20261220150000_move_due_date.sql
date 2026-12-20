@@ -35,33 +35,46 @@ end $$;
 --   their moves on this loan < max_moves, and all days added to it (team + borrower) < max_total_days      [used_up]
 --   the new day is 1..least(max_days, max_total_days - days added) after the due day                      [too_far]
 -- Days are counted, and shown, on the reminders' calendar: the day on the picker, the Moved screen and the team line
--- is the day the reminders name for the new date. A move adds whole days to due_date, so its time of day and
--- due_timezone stay, and both calendars move by the same days.
+-- is the day the reminders name for the new date. A move adds whole days on the loan's own clock (its due_timezone,
+-- so a daylight-saving change in between never makes it a day off), and the time of day and due_timezone stay.
+-- The app sends the due day it was showing: when the loan's due day is no longer that one (a second tap, or two taps
+-- at once with different days), nothing moves and the answer is 'already' with the loan's real due day.
 --
 -- The write is admin_extend_loan's: one loan_extensions row (now with source = 'borrower') and loans.due_date, under
 -- a row lock on the caller's own loan. The live trigger trg_reset_due_reminders_on_extension then clears the "due
 -- soon / due today / overdue" reminders sent for the old date, and Messenger reminders are keyed by (loan, due day,
 -- kind), so they go again for the new day. Open "I need more days" requests on that loan are closed (the date moved)
 -- and their team cards are stamped "moved the due date themselves" (loan-request-telegram-notification, due_moved).
--- The reason goes to loan_due_moves, team only: a person lender can read loan_extensions rows of their loans.
+-- The reason goes to loan_due_moves, team only. What others can read (live policies, not changed here): a person
+-- lender can read the loan_extensions rows of their loans (source = 'borrower' shows the borrower moved it) and
+-- loans.due_moved_days of their loans; for a loan that is_sellable, anyone, signed out included, can read
+-- loans.due_moved_days (the public listings policy). Neither says why.
 -- The credit line (vault) keeps the due date it was given on chain: nothing on chain is called.
 --
 -- Rewards: a borrower's own move changes nothing about them. loans.due_moved_days counts the days the borrower moved;
 -- app_private.loan_reward_from_at (the "2nd half": the limit step, the early rule, the jar, vouchers…) and
--- app_private.loan_counts_for_affiliate (paid at most 14 days before the due day) read due_date minus those days.
+-- app_private.loan_counts_for_affiliate (paid at most 14 days before the due day) read due_date minus those days
+-- (app_private.loan_reward_due_date, whole days on the loan's clock: the exact undo of the moves). The app and the
+-- functions mirror it (src/lib/rewardDueDate.ts, supabase/functions/_shared/rewardDueDate.ts).
+-- Only move_my_due_date writes due_moved_days: from the app (authenticated / anon) a new loan gets 0 and an update keeps
+-- the old value (trg_keep_loan_due_moved_days, like trg_keep_loan_hold). From the app, loan_extensions rows written by a
+-- borrower's move cannot be added, changed or deleted (trg_keep_borrower_extensions; admins keep adding team rows).
 -- Team extensions keep today's behaviour exactly (their days stay in due_date). "On time" and "late" still read the
 -- moved date (the point of a move): see the PR.
 --
 -- Pieces:
 --   loan_extensions.source (table column)       'team' (every row before this file) | 'borrower'
 --   loans.due_moved_days (table column)         days the borrower moved the due date (0 = never)
+--   app_private.keep_due_moved_days (trigger)   only the server writes due_moved_days (insert = 0, update = kept)
+--   app_private.keep_borrower_extensions (trg)  the app cannot write or delete a borrower's extension rows
+--   app_private.loan_reward_due_date(loans)     due_date minus due_moved_days whole days on the loan's clock
 --   loan_due_moves (table)                      a borrower's move: reason, days. Team only (RLS on, no policy)
 --   app_private.move_due_date_on(uuid)          the switch for one person
 --   app_private.move_due_date_rule(...)         one number setting, fail closed (null = refuse)
 --   app_private.move_due_rules()                all four numbers, or null when any is unusable
 --   app_private.due_move_check(uuid, uuid)      {status: ok|off|closed|late|too_early|used_up, offer…}; null = not theirs
 --   app_private.due_move_offer(uuid, uuid)      the offer {loan_id, due_on, from, to, left, owed, payday} or null
---   move_my_due_date(uuid, date, text)          the app's move: {status, due_on, days, moves_left, owed}
+--   move_my_due_date(uuid, date, text, date)    the app's move: {status, due_on, days, moves_left, owed}
 --   due_move_card(uuid)                         service role: the team line's facts
 --   admin_loan_due_moves(uuid)                  admins: a person's moves, for their page
 --   private.due_move_notify (trigger)           the team line through loan-request-telegram-notification (pg_net)
@@ -70,8 +83,8 @@ end $$;
 --   private.reminder_answer_notify()            a chat "I need more days" on a loan they can move: saved and closed at
 --                                               once ("sent the link to move the date"), no team card
 --   reminder_answer_card()                      + move_on: the card is remembered, so a later move can stamp it
---   app_private.loan_reward_from_at(loans)      due_date minus due_moved_days
---   app_private.loan_counts_for_affiliate(loans) due_date minus due_moved_days
+--   app_private.loan_reward_from_at(loans)      loan_reward_due_date instead of due_date
+--   app_private.loan_counts_for_affiliate(loans) loan_reward_due_date instead of due_date
 --
 -- Re-created here, each copied from its current definition with only the changes listed above:
 --   reminder_answer_state       from 20261220140000_call_queue.sql
@@ -86,14 +99,18 @@ end $$;
 --
 -- Safe to run twice. ROLLBACK (then re-run the six definitions above from their files / the live copies):
 --   drop trigger if exists trg_due_move_notify on public.loan_due_moves;
---   drop function if exists public.move_my_due_date(uuid, date, text), public.due_move_card(uuid),
+--   drop trigger if exists trg_keep_loan_due_moved_days on public.loans;
+--   drop trigger if exists trg_keep_borrower_extensions on public.loan_extensions;
+--   drop function if exists app_private.keep_due_moved_days(), app_private.keep_borrower_extensions();
+--   drop function if exists public.move_my_due_date(uuid, date, text, date), public.due_move_card(uuid),
 --     public.admin_loan_due_moves(uuid), private.due_move_notify(), app_private.due_move_offer(uuid, uuid),
 --     app_private.due_move_check(uuid, uuid), app_private.move_due_rules(), app_private.move_due_date_rule(text, int, int),
 --     app_private.move_due_date_on(uuid);
 --   drop table if exists public.loan_due_moves;
 --   alter table public.loan_extensions drop column if exists source;
 --   alter table public.loans drop column if exists due_moved_days;   (after loan_reward_from_at and
---     loan_counts_for_affiliate are back: they read it)
+--     loan_counts_for_affiliate are back: they read it through app_private.loan_reward_due_date, dropped with it)
+--   Deploy order: this file BEFORE the app and the functions of this PR (they read loans.due_moved_days by name).
 
 -- ── What moved ──────────────────────────────────────────────────────────────────────────────────────────────────────
 alter table public.loan_extensions add column if not exists source text not null default 'team';
@@ -111,6 +128,68 @@ exception when duplicate_object then null;
 end $$;
 comment on column public.loans.due_moved_days is
   'Days the borrower moved the due date themselves (Move my due date). Reward windows read due_date minus these.';
+
+-- Only the server writes it: from the app (authenticated / anon, which have table INSERT and UPDATE on loans) a new loan
+-- gets 0 and an update keeps the old value. move_my_due_date is security definer, so it is not the app here.
+create or replace function app_private.keep_due_moved_days()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user in ('authenticated', 'anon') then
+    if tg_op = 'INSERT' then
+      new.due_moved_days := 0;
+    else
+      new.due_moved_days := old.due_moved_days;
+    end if;
+  end if;
+  return new;
+end;
+$$;
+revoke all on function app_private.keep_due_moved_days() from public, anon, authenticated;
+drop trigger if exists trg_keep_loan_due_moved_days on public.loans;
+create trigger trg_keep_loan_due_moved_days
+  before insert or update on public.loans
+  for each row execute function app_private.keep_due_moved_days();
+
+-- A borrower's move is written only by move_my_due_date: from the app (an admin's own session included) its
+-- loan_extensions rows cannot be added, changed or deleted, and a team row cannot become one. Team rows as before.
+create or replace function app_private.keep_borrower_extensions()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user in ('authenticated', 'anon')
+     and ((tg_op = 'INSERT' and new.source = 'borrower')
+          or (tg_op = 'UPDATE' and (old.source = 'borrower' or new.source is distinct from old.source))
+          or (tg_op = 'DELETE' and old.source = 'borrower')) then
+    raise exception 'a borrower''s own move is written by move_my_due_date only' using errcode = '42501';
+  end if;
+  return case when tg_op = 'DELETE' then old else new end;
+end;
+$$;
+revoke all on function app_private.keep_borrower_extensions() from public, anon, authenticated;
+drop trigger if exists trg_keep_borrower_extensions on public.loan_extensions;
+create trigger trg_keep_borrower_extensions
+  before insert or update or delete on public.loan_extensions
+  for each row execute function app_private.keep_borrower_extensions();
+
+-- The due date the reward windows use: due_date minus the days the borrower moved it, as whole days on the loan's clock
+-- (the exact undo of move_my_due_date). Nothing moved = due_date itself.
+create or replace function app_private.loan_reward_due_date(p_loan public.loans)
+returns timestamptz
+language sql
+stable
+set search_path = ''
+as $$
+  select case when coalesce(p_loan.due_moved_days, 0) <= 0 or p_loan.due_date is null then p_loan.due_date
+              else ((p_loan.due_date at time zone coalesce(nullif(p_loan.due_timezone, ''), 'Asia/Manila'))
+                    - make_interval(days => p_loan.due_moved_days))
+                   at time zone coalesce(nullif(p_loan.due_timezone, ''), 'Asia/Manila') end;
+$$;
+revoke all on function app_private.loan_reward_due_date(public.loans) from public, anon, authenticated;
 
 create table if not exists public.loan_due_moves (
   extension_id uuid primary key references public.loan_extensions (id) on delete cascade,
@@ -258,7 +337,8 @@ revoke all on function app_private.due_move_offer(uuid, uuid) from public, anon,
 -- ── The move ────────────────────────────────────────────────────────────────────────────────────────────────────────
 -- {status, ...}:
 --   moved      {due_on, days, moves_left, owed}; due_on = the day the reminders now name (loan_next_due_on)
---   already    the same day was just picked (a second tap, or two at once): nothing new, {due_on, moves_left}
+--   already    the loan's due day is no longer the one the app showed (p_seen_due), or the same day was just picked (a
+--              second tap, or two at once): nothing new, {due_on: the loan's due day now, moves_left}
 --   off        the switch is off for them, or a number setting is unusable
 --   closed     paid, two payments, a hand-set plan, refunded, Indonesia, or already rescued by the team
 --   late       the due day is over on either calendar (from here on only "I need more days" / "Call me")
@@ -266,7 +346,8 @@ revoke all on function app_private.due_move_offer(uuid, uuid) from public, anon,
 --   used_up    no moves or days left on this loan
 --   too_far    the day is outside {from, to}
 -- Raises 42501 signed out or on someone else's loan (no row is locked then), 22023 on a bad day or reason.
-create or replace function public.move_my_due_date(p_loan uuid, p_new_due date, p_reason text)
+drop function if exists public.move_my_due_date(uuid, date, text);
+create or replace function public.move_my_due_date(p_loan uuid, p_new_due date, p_reason text, p_seen_due date)
 returns jsonb
 language plpgsql
 security definer
@@ -280,9 +361,10 @@ declare
   v_days int;
   v_new timestamptz;
   v_ext uuid;
+  v_due_now date;
 begin
   if v_uid is null then raise exception 'sign in first' using errcode = '42501'; end if;
-  if p_new_due is null or p_reason is null or p_reason not in ('pay_late', 'emergency', 'lost_job', 'other') then
+  if p_new_due is null or p_seen_due is null or p_reason is null or p_reason not in ('pay_late', 'emergency', 'lost_job', 'other') then
     raise exception 'bad answer' using errcode = '22023';
   end if;
   -- One move at a time per loan: a second call waits here and then sees the first one's date. Only their own loan is
@@ -291,11 +373,15 @@ begin
   if not found then raise exception 'not your loan' using errcode = '42501'; end if;
   if not app_private.move_due_date_on(v_uid) then return jsonb_build_object('status', 'off'); end if;
   v_tz := coalesce(nullif(v_loan.due_timezone, ''), 'Asia/Manila');
-  if (v_loan.due_date at time zone v_tz)::date = p_new_due
-     and exists (select 1 from public.loan_extensions e
-                  where e.loan_id = p_loan and e.source = 'borrower' and e.created_at > now() - interval '10 minutes'
-                    and (e.new_due_date at time zone v_tz)::date = p_new_due) then
-    return jsonb_build_object('status', 'already', 'due_on', p_new_due,
+  v_due_now := (v_loan.due_date at time zone v_tz)::date;
+  -- The app was showing another due day (it moved meanwhile: two taps at once with different days), or the same day
+  -- was just picked: nothing moves again.
+  if v_due_now <> p_seen_due
+     or (v_due_now = p_new_due
+         and exists (select 1 from public.loan_extensions e
+                      where e.loan_id = p_loan and e.source = 'borrower' and e.created_at > now() - interval '10 minutes'
+                        and (e.new_due_date at time zone v_tz)::date = p_new_due)) then
+    return jsonb_build_object('status', 'already', 'due_on', v_due_now,
       'moves_left', coalesce((app_private.due_move_offer(v_uid, p_loan) ->> 'left')::int, 0));
   end if;
   v_check := app_private.due_move_check(v_uid, p_loan);
@@ -304,7 +390,8 @@ begin
     return jsonb_build_object('status', 'too_far', 'from', v_check -> 'from', 'to', v_check -> 'to');
   end if;
   v_days := p_new_due - (v_check ->> 'due_on')::date;
-  v_new := v_loan.due_date + make_interval(days => v_days);
+  -- Whole days on the loan's clock: the new due day is exactly v_days after the old one in its zone.
+  v_new := ((v_loan.due_date at time zone v_tz) + make_interval(days => v_days)) at time zone v_tz;
 
   -- admin_extend_loan's write: the extension row, then the loan's due date (and the days rewards leave out).
   insert into public.loan_extensions (loan_id, extended_by, previous_due_date, new_due_date, days_extended, reason, source)
@@ -323,8 +410,8 @@ begin
     'moves_left', (v_check ->> 'left')::int - 1, 'owed', v_check -> 'owed');
 end;
 $$;
-revoke all on function public.move_my_due_date(uuid, date, text) from public, anon;
-grant execute on function public.move_my_due_date(uuid, date, text) to authenticated;
+revoke all on function public.move_my_due_date(uuid, date, text, date) from public, anon;
+grant execute on function public.move_my_due_date(uuid, date, text, date) to authenticated;
 
 -- ── The team hears it (one line, not a request) ─────────────────────────────────────────────────────────────────────
 -- The facts for _shared/dueMove.ts (dueMovedLine). from / to: the days the reminders named and now name.
@@ -585,7 +672,7 @@ AS $function$
     select case when app_private.is_usable_timezone(p_loan.due_timezone) then p_loan.due_timezone else 'Asia/Manila' end as zone,
       coalesce(p_loan.funded_at, p_loan.created_at) as funded,
       -- "Move my due date": the due date before the borrower's own moves (team extensions stay in it).
-      app_private.loan_day_end(((p_loan.due_date - make_interval(days => coalesce(p_loan.due_moved_days, 0))) at time zone 'UTC')::date, p_loan.due_timezone) as final_due
+      app_private.loan_day_end((app_private.loan_reward_due_date(p_loan) at time zone 'UTC')::date, p_loan.due_timezone) as final_due
   ),
   h as (
     select z.*, z.funded + (z.final_due - z.funded) / 2 as halfway from z
@@ -604,6 +691,6 @@ AS $function$
       p_loan.due_date is null
       or coalesce(p_loan.repaid_at, p_loan.updated_at)
          -- "Move my due date": the due date before the borrower's own moves (team extensions stay in it).
-         >= app_private.loan_day_end(((p_loan.due_date - make_interval(days => coalesce(p_loan.due_moved_days, 0))) at time zone 'UTC')::date, p_loan.due_timezone) - interval '15 days'
+         >= app_private.loan_day_end((app_private.loan_reward_due_date(p_loan) at time zone 'UTC')::date, p_loan.due_timezone) - interval '15 days'
     );
 $function$;
