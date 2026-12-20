@@ -128,18 +128,28 @@ create or replace function pg_temp.put_history(p_user int) returns void language
   update public.pre_screenings
      set draft_intake = draft_intake || jsonb_build_object(
            'gcash', jsonb_build_object('files', jsonb_build_array(jsonb_build_object('path', token || '/intake-gcash-1.jpg', 'name', 'h.jpg', 'mime', 'image/jpeg', 'size', 1))),
-           'paymatch', jsonb_build_object('v', 'anyway', 'path', token || '/intake-gcash-1.jpg'))
+           'paymatch', jsonb_build_object('v', 'anyway', 'path', token || '/intake-gcash-1.jpg')),
+         -- Review B2: the history's read and its private pay check, as the reads leave them.
+         intake_reads = coalesce(intake_reads, '{}'::jsonb) || jsonb_build_object('gcash', jsonb_build_object('path', token || '/intake-gcash-1.jpg', 'status', 'read', 'readable', true, 'monthly_php', 27000)),
+         intake_pay = coalesce(intake_pay, '{}'::jsonb) || jsonb_build_object('asked', true, 'gcash', jsonb_build_object('path', token || '/intake-gcash-1.jpg', 'files_key', '1-x', 'check', jsonb_build_object('status', 'matched')))
    where id = (pg_temp.row_of(p_user)).id $$;
+create or replace function pg_temp.has_history_read(p_user int) returns boolean language sql as $$
+  select coalesce(intake_reads ? 'gcash', false) or coalesce(intake_pay ? 'gcash', false) from public.pre_screenings where id = (pg_temp.row_of(p_user)).id $$;
 select pg_temp.put_history(402);
 select pg_temp.check('A3: no answer = here; "here" again keeps the history', pg_temp.save(402, 'payer', '"here"') = 'saved' and (select d ? 'gcash' and d ? 'paymatch' from pg_temp.draft(402) d));
+select pg_temp.check('B2: the same answer again keeps the history''s read and its check', pg_temp.has_history_read(402));
 select pg_temp.check('A3: here → abroad: the history and "Your pay" go', pg_temp.save(402, 'payer', '"abroad"') = 'saved' and (select not (d ? 'gcash') and not (d ? 'paymatch') from pg_temp.draft(402) d));
+select pg_temp.check('B2: here → abroad: the history''s read and its private check go in the same save ("asked once" stays)',
+  not pg_temp.has_history_read(402) and (select intake_pay->'asked' = 'true'::jsonb from public.pre_screenings where id = (pg_temp.row_of(402)).id));
 select pg_temp.put_history(402);
 select pg_temp.check('A3: abroad again keeps the history', pg_temp.save(402, 'payer', '"abroad"') = 'saved' and (select d ? 'gcash' from pg_temp.draft(402) d));
 select pg_temp.check('A3: abroad → here: the history goes', pg_temp.save(402, 'payer', '"here"') = 'saved' and (select not (d ? 'gcash') and not (d ? 'paymatch') from pg_temp.draft(402) d));
+select pg_temp.check('B2: abroad → here: the history''s read and its check go too', not pg_temp.has_history_read(402));
 select pg_temp.put_history(402);
 select pg_temp.save(402, 'payer', '"abroad"');
 select pg_temp.put_history(402);
 select pg_temp.check('A3: abroad → cleared (= here): the history goes', pg_temp.save(402, 'payer', 'null') = 'saved' and (select not (d ? 'gcash') from pg_temp.draft(402) d));
+select pg_temp.check('B2: abroad → cleared: the history''s read and its check go too', not pg_temp.has_history_read(402));
 select pg_temp.check('A3: the job answer stays through it all', (select d->'jobkind'->>'company' = 'Northwind Contact Co.' from pg_temp.draft(402) d));
 
 -- Review A8 (corrected): the cards refuse a company or client name only when nothing but a legal form is left; the
@@ -277,6 +287,26 @@ select pg_temp.check('the tap after Remove: made again, as new (one row, in use)
   and (select count(*) = 1 and bool_and(removed_at is null) from public.intake_company_pairs)
   and jsonb_array_length(pg_temp.call(440, 'select public.intake_company_pairs_list()')::jsonb) = 1,
   (select r from tap_again) || ' / ' || (select count(*) || ' ' || bool_and(removed_at is null) from public.intake_company_pairs) || ' / ' || pg_temp.call(440, 'select public.intake_company_pairs_list()'));
+
+-- Review B6: the same two names written another way are the same pair (the key the rules match on).
+insert into public.intake_company_pairs (said, seen, source_id, made_by, made_by_name, made_at)
+values ('HELIX OUTSOURCING SOLUTIONS', 'NORTHWIND CONTACT CO INC', null, pg_temp.u(440), 'Person 440', now() + interval '1 second');
+select pg_temp.check('B6: the keys: legal endings and case left out, either way round',
+  app_private.intake_company_key('NORTHWIND CONTACT CO INC') = 'northwind contact' and app_private.intake_company_key('Northwind Contact Co.') = 'northwind contact'
+  and app_private.intake_company_key('J & T Express Inc') = 'j&t express');
+select pg_temp.check('B6: the tap again: "already", with the names as stored (the first live pair)',
+  (select r->>'status' = 'already' and r->>'said' = 'Northwind Contact Co.' and r->>'seen' = 'HELIX OUTSOURCING SOLUTIONS INC'
+     from (select pg_temp.call(440, 'select public.intake_same_company(''' || (pg_temp.row_of(403)).id || ''')')::jsonb as r) x),
+  pg_temp.call(440, 'select public.intake_same_company(''' || (pg_temp.row_of(403)).id || ''')'));
+create temp table removed_b6 as
+  select pg_temp.call(440, 'select public.intake_company_pair_remove(' || (select min(id) from public.intake_company_pairs where removed_at is null) || ')')::jsonb as r;
+select pg_temp.check('B6: Remove takes out every live pair of the same two names',
+  (select r->>'status' = 'removed' and jsonb_array_length(r->'ids') = 2 from removed_b6)
+  and not exists (select 1 from public.intake_company_pairs where removed_at is null)
+  and pg_temp.call(440, 'select public.intake_company_pairs_list()') = '[]',
+  (select r::text from removed_b6));
+select pg_temp.check('B6: nobody outside calls the key', not has_function_privilege('anon', 'app_private.intake_company_key(text)', 'execute')
+  and not has_function_privilege('authenticated', 'app_private.intake_company_key(text)', 'execute'));
 
 -- ════ the counts ════════════════════════════════════════════════════════════════════════════════════════
 select pg_temp.check('counts: not an admin', pg_temp.counts(403)->>'error' = 'Admins only');

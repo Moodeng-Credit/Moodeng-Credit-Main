@@ -1013,3 +1013,24 @@ Deno.test('SIGN-UP PAYROLL PATH, family money: the statement step\'s read says w
    await readStatementFiles(other.deps, UID, { statement_id: SID, paths: [path], payroll: true });
    assertEquals(status(other), 'not_found');
 });
+
+Deno.test('review B4: a client abroad\'s history sent at the statement step gets the same lines as the GCash card\'s own read', async () => {
+   const path = `${TOKEN}/intake-gcash-1.png`;
+   const rows = [...days(1, 30, (d) => [tx(d, 100, 'Cash in')]), tx('2026-11-15', 24000, 'WISE PAYMENTS LTD')];
+   const abroad = { via: 'wise', client: 'Brightline LLC', where: 'gcash', when: 'once', days: [15], amount: 24000 } as never;
+   const w = world({
+      files: { [path]: img('ABR') },
+      reads: { ABR: doc({ transactions: rows }) },
+      row: { context: 'registration', pre_screening_id: 'ps-1' },
+      payCheckRow: async () => ({ answers: { work: 'job', jobkind: { v: 'va', company: '' }, payer: 'abroad', abroad }, reads: { rules: { payroll: true } } })
+   });
+   await readStatementFiles(w.deps, UID, { statement_id: SID, paths: [path], payroll: true });
+   const read = w.state.intake[0].read as { abroad_check?: { near: boolean; rows: Array<{ date: string; amount: number; marks: string[] }> }; payroll_check?: unknown };
+   assert(read.abroad_check, 'the abroad lines are on the saved read');
+   assertEquals(read.abroad_check.near, true);
+   assertEquals(read.abroad_check.rows[0].date, '2026-11-15');
+   assert(read.abroad_check.rows[0].marks.includes('service'));
+   // No pay card for a client abroad: no pay check, nothing kept apart.
+   assertEquals(w.state.pay.length, 0);
+   assertEquals('payroll_check' in read, false);
+});

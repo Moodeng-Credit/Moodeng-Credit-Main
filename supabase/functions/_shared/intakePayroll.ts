@@ -143,6 +143,8 @@ const COMMON_LEAD = new Set(
 // stay one word ("J&T", "P&G", "J & T", "S-R"), so a short name is never empty. A lone letter is not a word. One rule with
 // the database (app_private.intake_company_tokens, 20261220190000): the same accent marks taken out (COMBINING), letters
 // = \p{L}, digits = \p{Nd} (Postgres [[:alpha:]] / [[:digit:]] with the database's ICU locale), the same joins.
+// The class holds combining marks on purpose (taken off after NFKD, as the database twin does).
+// eslint-disable-next-line no-misleading-character-class
 const COMBINING = /[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f\u3099\u309a]/gu;
 const companyTokens = (s: string | null | undefined) =>
    (s ?? '')
@@ -181,6 +183,8 @@ export const nameLeft = (s: string | null | undefined): string[] => companyToken
  * shared cases: supabase/tests/fixtures/own_word_cases.json). Pure.
  */
 export const hasNameLeft = (s: string | null | undefined): boolean => nameLeft(s).length > 0;
+/** The legal endings companyKey leaves out, sorted: app_private.intake_company_key holds exactly this list. */
+export const LEGAL_WORDS: readonly string[] = [...LEGAL].sort();
 /** The legal-form words, sorted: the database's twin holds exactly this list. */
 export const LEGAL_FORM_WORDS: readonly string[] = [...LEGAL_FORM].sort();
 /** The whole name without its legal endings ("Cebu Pacific Air Inc" → cebu pacific air). */

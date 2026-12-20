@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { CompanyPairsList } from '@/app/admin/payrollPathBits';
+import { CompanyPairsList, PayrollBox } from '@/app/admin/payrollPathBits';
 import { type CompanyPairItem, companyPairLine, PAIR_TOO_GENERAL, sameCompanyAsk } from '@/app/admin/payrollPathModel';
 import { PAYROLL, PROOF_COPY } from '@/app/screen/intake/copy';
 import IntakeCard from '@/app/screen/intake/IntakeCard';
@@ -24,11 +24,12 @@ import {
    type IntakeAnswers,
    type IntakeReads,
    payCheckState,
+   PAYSLIP_EMPLOYER_OFF,
    payrollRouteKey,
    validAbroad,
    visibleCards
 } from '@/lib/intake/cards';
-import { GENERIC_WORDS, hasNameLeft, hasOwnWord, LEGAL_FORM_WORDS, nameLeft, type PayRoute, sameCompany } from '@/lib/intake/payroll';
+import { companyKey, GENERIC_WORDS, hasNameLeft, hasOwnWord, LEGAL_FORM_WORDS, LEGAL_WORDS, nameLeft, type PayRoute, sameCompany } from '@/lib/intake/payroll';
 
 import * as srvPayroll from '../../supabase/functions/_shared/intakePayroll';
 
@@ -208,6 +209,40 @@ describe('A4: "Same company": the box names both; the pairs list with Remove', (
       expect(ask.mock.calls[0][0]).toContain('Remove this pair? Northwind Contact Co. = HELIX OUTSOURCING SOLUTIONS INC');
       expect(rpc.fn).toHaveBeenCalledWith('intake_company_pair_remove', { p_pair: 7 });
       expect(container.querySelector('[data-testid="company-pairs"]')).toBeNull();
+   });
+   it('B6: Remove takes every pair of the same two names off the list (the ids the server removed)', async () => {
+      const pair = (id: number, said: string, seen: string) => ({ id, said, seen, made_by_name: 'Person 440', made_at: '2026-12-20T05:00:00Z', source_id: null });
+      rpc.fn.mockImplementation(async (name: string) =>
+         name === 'intake_company_pairs_list'
+            ? { data: [pair(7, 'Northwind Contact Co.', 'HELIX OUTSOURCING SOLUTIONS INC'), pair(8, 'HELIX OUTSOURCING SOLUTIONS', 'NORTHWIND CONTACT CO INC'), pair(9, 'Brightline LLC', 'BRIGHTLINE STUDIO')], error: null }
+            : { data: { status: 'removed', ids: [7, 8] }, error: null }
+      );
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      await mount(h(CompanyPairsList, {}));
+      await act(async () => new Promise((r) => setTimeout(r, 20)));
+      await act(async () => (container.querySelector('[data-testid="company-pair-remove"]') as HTMLButtonElement).click());
+      expect(container.querySelectorAll('[data-testid="company-pair-remove"]').length).toBe(1);
+      expect(container.textContent).toContain('Brightline LLC');
+      expect(container.textContent).not.toContain('HELIX');
+   });
+   it('B6: names too general to pair: no "Same company" button; "already" names the pair as stored', async () => {
+      const flagged = { flags: [PAYSLIP_EMPLOYER_OFF], payroll: { company: 'N. Contact Co.', employer: 'NORTHWIND CONTACT CO INC' } } as never;
+      await mount(h(PayrollBox, { id: 'row-1', rules: { payroll: true }, result: flagged }));
+      expect(container.textContent).toContain(PAYSLIP_EMPLOYER_OFF);
+      expect(container.querySelector('[data-testid="same-company"]')).toBeNull();
+      rpc.fn.mockResolvedValue({ data: { status: 'already', said: 'Northwind Contact Co.', seen: 'HELIX OUTSOURCING SOLUTIONS INC' }, error: null });
+      vi.spyOn(window, 'confirm').mockReturnValue(true);
+      const held2 = { flags: [PAYSLIP_EMPLOYER_OFF], payroll: { company: 'NORTHWIND CONTACT CO INC', employer: 'Helix Outsourcing Solutions' } } as never;
+      await mount(h(PayrollBox, { id: 'row-2', rules: { payroll: true }, result: held2 }));
+      await act(async () => (container.querySelector('[data-testid="same-company"]') as HTMLButtonElement).click());
+      expect(rpc.fn).toHaveBeenCalledWith('intake_same_company', { p_id: 'row-2' });
+      expect(container.textContent).toContain('✅ Already saved: Northwind Contact Co. = HELIX OUTSOURCING SOLUTIONS INC');
+   });
+   it('B6: the pairs key is one rule with the database (app_private.intake_company_key holds LEGAL_WORDS)', () => {
+      const sql = readFileSync(join(ROOT, 'supabase/migrations/20261220190000_signup_payroll_abroad.sql'), 'utf8');
+      const body = sql.slice(sql.indexOf('create or replace function app_private.intake_company_key'));
+      expect([...body.slice(body.indexOf('array[') + 6, body.indexOf(']::text[]')).matchAll(/'([^']+)'/g)].map((m) => m[1])).toEqual([...LEGAL_WORDS]);
+      expect([companyKey('NORTHWIND CONTACT CO INC'), companyKey('J & T Express Inc')]).toEqual(['northwind contact', 'j&t express']);
    });
    it('mounted: nothing when the RPC is not there yet (before the migration) or no pairs', async () => {
       rpc.fn.mockResolvedValue({ data: null, error: { message: 'function does not exist' } });

@@ -79,6 +79,24 @@ comment on function app_private.intake_company_tokens(text) is
   'Sign-up payroll path: the words of a typed company or client name. Twin of payroll.ts companyTokens.';
 revoke all on function app_private.intake_company_tokens(text) from public, anon, authenticated;
 
+-- A company name as a key (review B6), the twin of payroll.ts companyKey: its words without the legal endings, joined by
+-- a space ("Northwind Contact Co." → "northwind contact"). The pairs the team marked "Same company" are matched by it.
+create or replace function app_private.intake_company_key(p text)
+returns text
+language sql
+immutable
+set search_path to ''
+as $function$
+  select coalesce(string_agg(w, ' ' order by n), '')
+    from unnest(app_private.intake_company_tokens(p)) with ordinality as t(w, n)
+   where not (w = any (array[
+      'co','company','corp','corporation','cos','gmbh','inc','incorporated','limited','llc','llp','ltd','opc','plc','pte','pty','sa'
+   ]::text[]));
+$function$;
+comment on function app_private.intake_company_key(text) is
+  'Sign-up payroll path: a company name as the "Same company" pairs match it. Twin of payroll.ts companyKey.';
+revoke all on function app_private.intake_company_key(text) from public, anon, authenticated;
+
 -- A name with at least one word of its own: its words (intake_company_tokens), minus the generic list. For the
 -- TEAM's decisions only: a "Same company" pair of such names is refused (review A9). Never used to refuse what a
 -- borrower types (that is intake_name_left_ok below). The phone's twin is payroll.ts hasOwnWord; this list is its
@@ -378,6 +396,7 @@ declare
   v_seen text;
   v_who text;
   v_new bigint;
+  v_old record;
 begin
   if not private.current_user_is_admin() then raise exception 'Admins only' using errcode = '42501'; end if;
   select * into s from public.pre_screenings where id = p_id;
@@ -394,6 +413,15 @@ begin
   if not app_private.intake_own_word_ok(v_said) or not app_private.intake_own_word_ok(v_seen) then
     raise exception 'These names are too general to pair' using detail = format('%s / %s', left(v_said, 80), left(v_seen, 80));
   end if;
+  -- Review B6: these two names are already one company for a live pair (by the key the rules match on, either way
+  -- round, from any row): nothing new; the reply names the pair as it is stored.
+  select c.said, c.seen into v_old from public.intake_company_pairs c
+   where c.removed_at is null
+     and ((app_private.intake_company_key(c.said) = app_private.intake_company_key(v_said) and app_private.intake_company_key(c.seen) = app_private.intake_company_key(v_seen))
+       or (app_private.intake_company_key(c.said) = app_private.intake_company_key(v_seen) and app_private.intake_company_key(c.seen) = app_private.intake_company_key(v_said)))
+   order by c.made_at, c.id
+   limit 1;
+  if found then return jsonb_build_object('status', 'already', 'said', v_old.said, 'seen', v_old.seen); end if;
   select coalesce(nullif(u.display_name, ''), '@' || u.username, 'admin') into v_who from public.users u where u.id = auth.uid();
   insert into public.intake_company_pairs as c (said, seen, source_id, made_by, made_by_name)
   values (left(v_said, 200), left(v_seen, 200), s.id, auth.uid(), coalesce(v_who, 'admin'))
@@ -402,7 +430,12 @@ begin
         made_at = now(), removed_at = null, removed_by = null, removed_by_name = null
     where c.removed_at is not null
   returning id into v_new;
-  return jsonb_build_object('status', case when v_new is null then 'already' else 'saved' end, 'said', v_said, 'seen', v_seen);
+  if v_new is null then
+    -- This row's own pair is live with other names (cannot happen: the names come from the row): the stored names.
+    select c.said, c.seen into v_old from public.intake_company_pairs c where c.source_id = s.id;
+    return jsonb_build_object('status', 'already', 'said', v_old.said, 'seen', v_old.seen);
+  end if;
+  return jsonb_build_object('status', 'saved', 'said', left(v_said, 200), 'seen', left(v_seen, 200));
 end;
 $function$;
 comment on function public.intake_same_company(uuid) is
@@ -440,18 +473,28 @@ set search_path to ''
 as $function$
 declare
   v_who text;
-  v_done bigint;
+  p record;
+  v_ids jsonb;
 begin
   if not private.current_user_is_admin() then raise exception 'Admins only' using errcode = '42501'; end if;
+  select * into p from public.intake_company_pairs where id = p_pair and removed_at is null;
+  if p.id is null then return jsonb_build_object('status', 'not_found'); end if;
   select coalesce(nullif(u.display_name, ''), '@' || u.username, 'admin') into v_who from public.users u where u.id = auth.uid();
-  update public.intake_company_pairs
-     set removed_at = now(), removed_by = auth.uid(), removed_by_name = coalesce(v_who, 'admin')
-   where id = p_pair and removed_at is null
-  returning id into v_done;
-  return jsonb_build_object('status', case when v_done is null then 'not_found' else 'removed' end);
+  -- Review B6: every live pair of the same two names (the key the rules match on, either way round) goes with it, so
+  -- the two names are really no longer one company.
+  with gone as (
+    update public.intake_company_pairs c
+       set removed_at = now(), removed_by = auth.uid(), removed_by_name = coalesce(v_who, 'admin')
+     where c.removed_at is null
+       and (c.id = p.id
+         or (app_private.intake_company_key(c.said) = app_private.intake_company_key(p.said) and app_private.intake_company_key(c.seen) = app_private.intake_company_key(p.seen))
+         or (app_private.intake_company_key(c.said) = app_private.intake_company_key(p.seen) and app_private.intake_company_key(c.seen) = app_private.intake_company_key(p.said)))
+    returning c.id)
+  select coalesce(jsonb_agg(id order by id), '[]'::jsonb) into v_ids from gone;
+  return jsonb_build_object('status', 'removed', 'ids', v_ids);
 end;
 $function$;
-comment on function public.intake_company_pair_remove(bigint) is 'Admins only: takes a "Same company" pair out of use (the row stays, with who and when).';
+comment on function public.intake_company_pair_remove(bigint) is 'Admins only: takes a "Same company" pair out of use, with every live pair of the same two names (the rows stay, with who and when).';
 revoke all on function public.intake_company_pair_remove(bigint) from public, anon;
 grant execute on function public.intake_company_pair_remove(bigint) to authenticated;
 

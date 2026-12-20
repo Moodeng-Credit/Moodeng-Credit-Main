@@ -249,6 +249,13 @@ describe('client abroad: always a person looks, never a reject', () => {
       const usd = evaluateIntake(AB, { ...perfect, proof: contract() });
       expect(usd.shownPhp ?? null).toBeNull();
       expect(usd.tier).toBe('b10');
+      // Review B5: a contract with a peso figure under what they said: "paper showed", never "payslip showed". (A dollar
+      // contract has no figure: no "what doesn't add up" card and so no "incomplete"; the route is held for a person anyway.)
+      const low = evaluateIntake(AB, { ...perfect, proof: contract({ currency: 'PHP', monthly_php: 9_000, period_days: 31 }) });
+      expect(low.flags.some((f) => /paper showed ₱9,000/.test(f))).toBe(true);
+      expect(low.flags.some((f) => /payslip showed/i.test(f))).toBe(false);
+      expect(usd.holds).toContain('paycheck');
+      expect(usd.holds).not.toContain('incomplete');
    });
    it('the team: "Job + pay" and "Pay in history" (marked lines; nothing near; stale; no history)', () => {
       const res = evaluateIntake(AB, perfect);
@@ -268,6 +275,13 @@ describe('client abroad: always a person looks, never a reject', () => {
          'Pay in history: they changed the pay answer after the history was read'
       );
       expect(abroadHistoryLine(AB, ON)).toBe('Pay in history: no history sent');
+      // Review B4: what really happened when there are no lines: unreadable, or read without the check.
+      expect(abroadHistoryLine(AB, { ...ON, gcash: history({ readable: false, status: 'unreadable' } as Partial<IntakeRead>) })).toBe('Pay in history: the history could not be read');
+      expect(abroadHistoryLine(AB, { ...ON, gcash: history() })).toBe('Pay in history: not looked at (this history was read without the client-abroad check)');
+      expect(abroadHistoryLine({ ...AB, gcash: { files: [], skipped: true } }, ON)).toBe('Pay in history: they could not add the history (skipped)');
+      expect(abroadHistoryLine(AB, { ...ON, gcash: history({ pay_key: 'k' } as Partial<IntakeRead>) })).toBe(
+         'Pay in history: read when they said a company here pays them, not looked at for the client abroad'
+      );
       expect(abroadJobLine('bpo', { ...ABROAD, via: 'remit', where: 'cash' })).toBe(
          'Job + pay: Call center or BPO for Brightline Studio LLC (client abroad, pays by a remittance center) · ₱13,500 on the 15th and the last day, taken out in cash'
       );

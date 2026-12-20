@@ -7,6 +7,8 @@ import { abroadMarks, abroadRouteOf, intakeAbroadCheck, namesClient } from './in
 import { type AbroadRoute, type IntakeAnswers, type IntakeReads, payrollRouteKey, PAYSLIP_EMPLOYER_OFF } from './intakeCards.ts';
 import { companyPairsFor, companyPairsOf } from './intakeCompanyPairs.ts';
 import { evaluateIntake } from './intakeEvaluate.ts';
+import { preScreenCard } from './preScreenCard.ts';
+import { toTelegram } from './teamCard.ts';
 import type { PayRoute } from './intakePayroll.ts';
 import { intakeEndView, intakeProfile, payrollCardFacts, payrollLine, serverReads } from './intakePlacement.ts';
 
@@ -400,4 +402,18 @@ Deno.test('review A10: Telegram gets the abroad lines without auto-links (a clie
    const out = payrollLine(r);
    assert(out && !/brightline\.io/i.test(out), String(out));
    assert(out!.includes('Brightline.\u200bio'), String(out));
+});
+
+// ── Review B2: a changed "Who pays you?" drops the old history's read in the same save (20261220190000), because the
+// team card, the proof gaps, the placement and the limit ceiling read intake_reads.gcash as it is saved. ─────────────
+Deno.test('B2: the team card reads the saved history as it is: kept, it shows; dropped by the payer change, it is gone', () => {
+   const history = {
+      path: `${T}/intake-gcash-1.jpg`, status: 'read', readable: true, doc_type: 'bank_statement', monthly_php: 15000, warnings: [],
+      history: { lines: 40, from: '2026-11-01', to: '2026-11-30', span_days: 30, money_in: 15000, largest_in: [], bet: { count: 0, lenders: [] } }
+   };
+   const row = (reads: IntakeReads) => ({ name: 'Carla Diaz', questions: [], answers: [], intake: { work: 'job', payer: 'abroad' }, intake_reads: reads });
+   const card = (reads: IntakeReads) =>
+      toTelegram(preScreenCard({ row: row(reads), url: 'https://example.test/x', account: '@x', buttons: [], holds: [] } as unknown as Parameters<typeof preScreenCard>[0]));
+   assert(card({ rules: { payroll: true }, gcash: history } as unknown as IntakeReads).includes('Nov 1 to Nov 30'));
+   assert(!card({ rules: { payroll: true } }).includes('Nov 1 to Nov 30'));
 });

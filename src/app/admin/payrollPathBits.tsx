@@ -45,16 +45,19 @@ export function PayrollCountsBlock({ counts: given }: { counts?: PayrollCounts |
 
 export function PayrollBox({ id, rules, result }: { id: string; rules: unknown; result: PayrollRowResult }) {
    const [state, setState] = useState<'idle' | 'busy' | 'saved' | 'already' | string>('idle');
+   const [stored, setStored] = useState<{ said: string; seen: string } | null>(null);
    const view = payrollBoxView(rules, result);
    if (!view || (!view.lines.length && !view.flags.length)) return null;
+   // Review A4: the box names both (the saved result's names, the same the RPC pairs). Review B6: names too general to
+   // pair get no button at all (the server refuses them too).
+   const ask = sameCompanyAsk(result);
    const tap = async () => {
-      // Review A4: the box names both (the saved result's names, the same the RPC pairs); too general: said, not asked.
-      const ask = sameCompanyAsk(result);
-      if ('refused' in ask) return setState(`Not saved: ${ask.refused}`);
-      if (!window.confirm(ask.confirm)) return;
+      if ('refused' in ask || !window.confirm(ask.confirm)) return;
       setState('busy');
       const { data, error } = await getSupabaseBrowserClient().rpc('intake_same_company', { p_id: id });
-      setState(error ? `Not saved: ${error.message}` : ((data as { status?: string } | null)?.status ?? 'saved'));
+      const d = data as { status?: string; said?: string; seen?: string } | null;
+      if (!error && d?.said && d?.seen) setStored({ said: d.said, seen: d.seen });
+      setState(error ? `Not saved: ${error.message}` : (d?.status ?? 'saved'));
    };
    return (
       <div className="mt-2 space-y-1 rounded-xl bg-[#1d1233] px-3 py-2 text-sm" data-testid="payroll-box">
@@ -66,10 +69,10 @@ export function PayrollBox({ id, rules, result }: { id: string; rules: unknown; 
          {view.flags.map((f) => (
             <div className="flex flex-wrap items-center gap-2" key={f}>
                <span className="font-bold text-amber-200">{f}</span>
-               {f === PAYSLIP_EMPLOYER_OFF ? (
+               {f === PAYSLIP_EMPLOYER_OFF && !('refused' in ask) ? (
                   state === 'saved' || state === 'already' ? (
                      <span className="rounded-full bg-emerald-900/60 px-3 py-0.5 text-xs font-black text-emerald-200">
-                        {state === 'saved' ? '✅ Same company saved: new sign-ups only' : '✅ Already saved'}
+                        {state === 'saved' ? '✅ Same company saved: new sign-ups only' : `✅ Already saved${stored ? `: ${stored.said} = ${stored.seen}` : ''}`}
                      </span>
                   ) : (
                      <button
@@ -118,7 +121,12 @@ export function CompanyPairsList({ pairs: given }: { pairs?: CompanyPairItem[] |
       const { data, error } = await getSupabaseBrowserClient().rpc('intake_company_pair_remove', { p_pair: p.id });
       setBusy(null);
       if (error) return setNote(`Not removed: ${error.message}`);
-      if ((data as { status?: string } | null)?.status === 'removed') setPairs((xs) => (xs ?? []).filter((x) => x.id !== p.id));
+      // Review B6: every live pair of the same two names went with it.
+      const d = data as { status?: string; ids?: number[] } | null;
+      if (d?.status === 'removed') {
+         const gone = new Set([p.id, ...(d.ids ?? [])]);
+         setPairs((xs) => (xs ?? []).filter((x) => !gone.has(x.id)));
+      }
       setNote(null);
    };
    return (

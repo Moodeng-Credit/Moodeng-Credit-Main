@@ -232,8 +232,9 @@ export const TIER1_AI_BAR = 85;
 
 /** What the income proof is called for this person (team wording). */
 export const proofNoun = (a: IntakeAnswers) => (a.work === 'job' ? 'payslip' : a.work === 'family' ? 'history' : 'proof');
+// A CLIENT ABROAD on the payroll path (review B5): their paper is a contract or an invoice, never "the payslip".
 const showedLabel = (a: IntakeAnswers, reads: IntakeReads) =>
-   fromStatement(a, reads) ? 'Statement showed' : a.work === 'job' ? 'Payslip showed' : a.work === 'family' ? 'History showed' : 'Proof showed';
+   fromStatement(a, reads) ? 'Statement showed' : a.work === 'job' ? (onPayroll(a, reads) && isAbroad(a) ? 'Paper showed' : 'Payslip showed') : a.work === 'family' ? 'History showed' : 'Proof showed';
 /** The shown figure came from the 30-day statement, not a payslip (2026-12-03: "payslip showed ₱1,170" was a bank statement). */
 const fromStatement = (a: IntakeAnswers, reads: IntakeReads) => !usable(readFor(a, reads, 'proof')) && Boolean(statementIncomeRead(a, reads));
 

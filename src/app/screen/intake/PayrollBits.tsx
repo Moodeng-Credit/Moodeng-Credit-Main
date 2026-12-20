@@ -66,7 +66,8 @@ export function JobKindCard({
    const name = nameText(company);
    // Review P9: a link is refused here as the server refuses it (one rule: hasLinkText), with its own line.
    const link = hasLinkText(name);
-   // Review A8: a name with a word of its own ("Inc", "Global Services" say nothing), as the server checks it.
+   // Review A8 / B1: something left after the legal-form words ("Inc", "Philippines Inc", "A" are refused; "J&T", "3M",
+   // "Global Services", "株式会社" are names), one rule with the server (hasNameLeft / app_private.intake_name_left_ok).
    const general = !link && name.length >= 2 && !hasNameLeft(name);
    const bad = link || general || !isPayerName(name) || name.length < 2 || name.length > 60;
    if (confirm && guess?.v && guess.company) {

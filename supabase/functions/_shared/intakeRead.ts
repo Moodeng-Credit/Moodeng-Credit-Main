@@ -468,11 +468,13 @@ export async function readIntakeUpload(
             : null;
          // UNNAMED PAY on a job's history (payslipPay.ts): against the payslip, then the AI's sense check (6 s at most;
          // a later answer is saved AFTER this read's own save, below: P6). Anyone else, and named pay: nothing more.
+         // The pairs the team marked "Same company" count here too (only pairs made before this sign-up row): for the
+         // unnamed step and for the view the phone gets (review B3: the phone never has pairs, it shows the server's).
+         const pairReads: IntakeReads = pay && payrollRouteOf(row.draft_intake, row.intake_reads) ? { ...rowReads, company_pairs: await companyPairsFor(svc, row.id) } : rowReads;
          if (pay && doc && payrollRouteOf(row.draft_intake, row.intake_reads)) {
-            // The pairs the team marked "Same company" count here too (only pairs made before this sign-up row).
             pay = await withPayslipPay(pay, {
                answers: onCard,
-               reads: { ...rowReads, company_pairs: await companyPairsFor(svc, row.id) },
+               reads: pairReads,
                today: manilaToday(),
                aiOn: () => payAiOn(svc),
                ai: (facts) => askPayAi(apiKey, facts),
@@ -482,7 +484,7 @@ export async function readIntakeUpload(
          // Review R5: the check goes to intake_pay; the read keeps only which files it is and what the phone shows.
          if (pay) {
             privateG = { path, files_key: fileKey, check: pay };
-            gView = payViewOf(onCard, { ...rowReads, gcash: { ...read, pay_key: fileKey, payroll_check: pay } });
+            gView = payViewOf(onCard, { ...pairReads, gcash: { ...read, pay_key: fileKey, payroll_check: pay } });
             read = { ...read, pay_key: fileKey, ...(gView ? { pay_view: gView } : {}) };
          }
          // SIGN-UP PAYROLL PATH (review P3): a payslip on a stamped row gets the paper checks for fake or edited papers

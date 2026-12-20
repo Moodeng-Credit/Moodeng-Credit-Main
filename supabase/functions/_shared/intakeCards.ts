@@ -1232,12 +1232,16 @@ export const abroadJobLine = (kind: 'bpo' | 'va' | 'other' | null | undefined, r
  */
 export const abroadHistoryLine = (a: IntakeAnswers, reads: IntakeReads): string => {
    const read = readFor(a, reads, 'gcash');
-   if (!read) return 'Pay in history: no history sent';
+   // What really happened (review B4): skipped (the photo picker failed them), never sent, a check for another answer,
+   // a read made for the company-here answer, a history that could not be read, or a readable one read without this
+   // check (the statement step runs it too since B4; an older read may not have it).
+   if (!read) return a.gcash?.skipped === true ? 'Pay in history: they could not add the history (skipped)' : 'Pay in history: no history sent';
    const c = abroadCheckOf(a, reads);
-   if (!c)
-      return read.abroad_check
-         ? 'Pay in history: they changed the pay answer after the history was read'
-         : 'Pay in history: not looked at (the history could not be read)';
+   if (!c) {
+      if (read.abroad_check) return 'Pay in history: they changed the pay answer after the history was read';
+      if (read.pay_key || read.payroll_check) return 'Pay in history: read when they said a company here pays them, not looked at for the client abroad';
+      return read.readable ? 'Pay in history: not looked at (this history was read without the client-abroad check)' : 'Pay in history: the history could not be read';
+   }
    if (!c.rows.length) return c.near ? 'Pay in history: nothing near those days' : 'Pay in history: no money in';
    const lines = c.rows.map((x) => {
       const cur = (x.currency || 'PHP').toUpperCase();

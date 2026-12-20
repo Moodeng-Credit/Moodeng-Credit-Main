@@ -11,7 +11,7 @@ import { finishLatePayAi, PAY_AI_PROMPT, payAiFacts, payAiVerdict, refreshUnname
 import { publicRead, withPayPrivate } from './payPrivate.ts';
 import { intakePayrollCheck } from './intakePayrollCheck.ts';
 import { filesKey, payAiKey, payCheckState, unnamedOf } from './intakeCards.ts';
-import type { PayRoute } from './intakePayroll.ts';
+import { companyKey, type PayRoute } from './intakePayroll.ts';
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -372,4 +372,46 @@ Deno.test('named pay and anyone not on the path: never looked at here (no AI); t
    // Review R5: what is saved in intake_reads and sent to the phone never carries the check or the paper check.
    const pub = publicRead({ ...gcashRead(UNNAMED), slip_check: { ok: false, why: ['math'] } });
    assertEquals([pub.payroll_check, pub.slip_check], [undefined, undefined]);
+});
+
+Deno.test('B3: the late AI answer is decided with the team\'s "Same company" pairs made before this sign-up, as the read was', async () => {
+   const other = proofRead({ ...PAYSLIP_DOC, payslip: { ...PAYSLIP_DOC.payslip, employer: 'HARBOR LOGISTICS INC' } } as Any);
+   const pair = { said: companyKey('Northwind Contact Co.')!, seen: companyKey('HARBOR LOGISTICS INC')! };
+   let late: { p: Promise<Any>; key: string } | null = null;
+   let answer: (v: { verdict: 'salary'; why: string }) => void = () => {};
+   const slow = new Promise<{ verdict: 'salary'; why: string }>((r) => (answer = r));
+   // At read time the pair counts: the AI is asked and is slow.
+   const c = await withPayslipPay(UNNAMED, opts({ reads: { ...READS(other), company_pairs: [pair] }, ai: () => slow, waitMs: 30, onLate: (p, key) => (late = { p, key }) }).o);
+   assertEquals(c.unnamed?.ai?.verdict, 'wait');
+   answer({ verdict: 'salary', why: 'Payroll transfer on payday.' });
+   const l = late as unknown as { p: Promise<Any>; key: string };
+   const v = await l.p;
+   const row = { status: 'graded', team_decision: null, created_at: '2026-12-19T00:00:00Z', draft_intake: ANSWERS, intake_reads: { ...READS(other), gcash: { ...publicRead(gcashRead(c)), pay_key: c.files_key } }, intake_pay: { gcash: { path: `${T}/intake-gcash-1.jpg`, files_key: c.files_key, check: c } } };
+   const run = async (pairs: Any[]) => {
+      const calls: Any[] = [];
+      let regraded = 0;
+      const chain = (data: unknown) => {
+         const q: Any = {};
+         for (const m of ['select', 'eq', 'is', 'lt', 'limit']) q[m] = () => q;
+         q.maybeSingle = () => Promise.resolve({ data, error: null });
+         q.then = (ok: (x: unknown) => unknown) => Promise.resolve({ data, error: null }).then(ok);
+         return q;
+      };
+      const svc = {
+         from: (t: string) => (t === 'intake_company_pairs' ? chain(pairs) : chain(row)),
+         rpc: (name: string, args: Any) => {
+            calls.push([name, args]);
+            return Promise.resolve({ data: true, error: null });
+         }
+      } as Any;
+      const out = await finishLatePayAi(svc, 'row-1', l.key, v, () => Promise.resolve(regraded++));
+      return { out, view: calls[0]?.[1]?.p_view?.view, regraded };
+   };
+   // With the pair (made before the row): "found", the row re-decided (its hold changes).
+   const withPair = await run([{ said: 'Northwind Contact Co.', seen: 'HARBOR LOGISTICS INC', source_id: 'other-row', made_at: '2026-12-01T00:00:00Z', removed_at: null }]);
+   assertEquals([withPair.out, withPair.view, withPair.regraded], ['regraded', 'found', 1]);
+   // A pair made after this sign-up started never counts: held for another employer, nothing re-decided.
+   const after = await run([{ said: 'Northwind Contact Co.', seen: 'HARBOR LOGISTICS INC', source_id: 'other-row', made_at: '2026-12-20T00:00:00Z', removed_at: null }]);
+   assert(after.view !== 'found');
+   assertEquals(after.regraded, 0);
 });
