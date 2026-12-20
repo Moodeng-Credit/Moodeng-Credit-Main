@@ -532,7 +532,6 @@ export default function DashboardV2() {
                         staging={gateClosed ? { lowIncome: stagingLowIncome } : null}
                         growth={limitGrowth}
                         testAccount={authUser?.isTest === true}
-                        reachGiven={authUser?.reachGiven === true}
                         onMoved={() => {
                            if (authUser?.id) void dispatch(getUserLoans({ userId: authUser.id }));
                         }}

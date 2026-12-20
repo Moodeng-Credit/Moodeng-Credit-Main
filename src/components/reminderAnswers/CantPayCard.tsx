@@ -45,7 +45,6 @@ export default function CantPayCard({
    daysToDue,
    preview,
    testAccount = false,
-   reachGiven = false,
    onMoved,
    className = ''
 }: {
@@ -55,8 +54,6 @@ export default function CantPayCard({
    /** users.is_test. Only a test account asks the server outside the 3-day window (test mode: any open loan). */
    testAccount?: boolean;
    preview?: CantPayPreview;
-   /** users.reach_at is set: "Add a new number" opens the number screen only. */
-   reachGiven?: boolean;
    /** After a move: the host reloads the loans, so every date on the page shows the new day. */
    onMoved?: () => void;
    className?: string;
@@ -169,9 +166,7 @@ export default function CantPayCard({
    const link = 'min-h-[44px] text-[15px] font-bold text-[#5a3fd6] underline underline-offset-2 dark:text-[#b9a8ff]';
    // A caller marked their number wrong: "We couldn't reach your number · Add a new number" above the card. Only then is
    // reach_state() asked (switch reach_card: the row hides itself while off); nobody else makes a new call.
-   const newNumber = state.numberWrong ? (
-      <NewNumberRow className="mb-3" enabled={!preview} numberOnly={reachGiven || Boolean(preview)} preview={preview ? {} : undefined} />
-   ) : null;
+   const newNumber = state.numberWrong ? <NewNumberRow className="mb-3" enabled={!preview} preview={preview ? {} : undefined} /> : null;
    const card = (
       <section
          className={`rounded-[18px] border-2 border-[#ece6f7] bg-white px-4 py-3 dark:border-[#2e2638] dark:bg-[#1a1524] ${newNumber ? '' : className}`}
@@ -324,11 +319,7 @@ export default function CantPayCard({
                         </h3>
                         {/* "Add a new number" (switch reach_card): the row asks reach_state() itself and hides while off. */}
                         {state.numberWrong ? (
-                           <NewNumberRow
-                              enabled={!preview}
-                              numberOnly={reachGiven || Boolean(preview)}
-                              preview={preview ? {} : undefined}
-                           />
+                           <NewNumberRow enabled={!preview} preview={preview ? {} : undefined} />
                         ) : state.phone ? (
                            <p
                               className="ph-no-capture text-[24px] font-extrabold tabular-nums text-[#3b2f4a] dark:text-[#f5f0ff]"
@@ -360,11 +351,7 @@ export default function CantPayCard({
                            </p>
                         </div>
                         {sheet === 'sent_call' && state.numberWrong ? (
-                           <NewNumberRow
-                              enabled={!preview}
-                              numberOnly={reachGiven || Boolean(preview)}
-                              preview={preview ? {} : undefined}
-                           />
+                           <NewNumberRow enabled={!preview} preview={preview ? {} : undefined} />
                         ) : null}
                         <GhostButton onClick={close}>{t.close}</GhostButton>
                      </>

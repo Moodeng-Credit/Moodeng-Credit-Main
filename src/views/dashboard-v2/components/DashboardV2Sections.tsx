@@ -414,7 +414,6 @@ export function UpcomingDuesSection({
    staging = null,
    growth = null,
    testAccount = false,
-   reachGiven = false,
    onMoved
 }: {
    model: DashboardV2Model;
@@ -439,8 +438,6 @@ export function UpcomingDuesSection({
    growth?: LimitGrowth | null;
    /** users.is_test: "Can't pay on time?" may ask the server outside its window (test mode only). */
    testAccount?: boolean;
-   /** users.reach_at is set: the card's "Add a new number" opens the number screen only. */
-   reachGiven?: boolean;
    /** "Move my due date": reload the loans after a move. */
    onMoved?: () => void;
 }) {
@@ -515,7 +512,6 @@ export function UpcomingDuesSection({
                daysToDue={cantPayDue.daysRemaining}
                loanId={cantPayDue.id}
                preview={devCantPayPreview(cantPayDue.id)}
-               reachGiven={reachGiven}
                testAccount={testAccount}
                onMoved={onMoved}
             /> : null}

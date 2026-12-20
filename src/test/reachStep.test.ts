@@ -290,7 +290,7 @@ describe('the "How do we reach you?" card', () => {
 });
 
 describe('"We couldn\'t reach your number" row (dashboard, Repay, late-loan page, "Can\'t pay on time?" sheet)', () => {
-   const renderRow = async (props: { enabled: boolean; numberOnly: boolean }) => {
+   const renderRow = async (props: { enabled: boolean }) => {
       box = document.body.appendChild(document.createElement('div'));
       root = createRoot(box);
       await act(async () => root.render(createElement(NewNumberRow, props)));
@@ -299,20 +299,20 @@ describe('"We couldn\'t reach your number" row (dashboard, Repay, late-loan page
 
    it('off (not enabled): asks nothing and shows nothing', async () => {
       fake.state = { show: true, messenger: true, whatsapp: false, phone: null, numberWrong: true };
-      await renderRow({ enabled: false, numberOnly: true });
+      await renderRow({ enabled: false });
       expect(fake.asked).toBe(0);
       expect(row()).toBeNull();
    });
    it('number not marked wrong (or reach_card off): nothing shows', async () => {
       fake.state = { show: false, messenger: true, whatsapp: false, phone: null, numberWrong: false };
-      await renderRow({ enabled: true, numberOnly: true });
+      await renderRow({ enabled: true });
       expect(fake.asked).toBe(1);
       expect(row()).toBeNull();
       expect(box.textContent).toBe('');
    });
    it('marked wrong: one row; the purple button opens the number screen only; saving closes it and the row goes', async () => {
       fake.state = { show: true, messenger: true, whatsapp: false, phone: null, numberWrong: true };
-      await renderRow({ enabled: true, numberOnly: true });
+      await renderRow({ enabled: true });
       expect(row()?.textContent).toBe('We couldn’t reach your numberAdd a new number');
       expect(box.querySelector('[data-testid="reach-step"]')).toBeNull();
       await tap('Add a new number');
@@ -328,18 +328,91 @@ describe('"We couldn\'t reach your number" row (dashboard, Repay, late-loan page
    });
    it('the close button shuts the screen, saves nothing, and the row stays', async () => {
       fake.state = { show: true, messenger: true, whatsapp: false, phone: null, numberWrong: true };
-      await renderRow({ enabled: true, numberOnly: true });
+      await renderRow({ enabled: true });
       await tap('Add a new number');
       await act(async () => box.querySelector<HTMLButtonElement>('[data-testid="reach-close"]')!.click());
       expect(box.querySelector('[data-testid="reach-step"]')).toBeNull();
       expect(fake.numbers).toEqual([]);
       expect(row()).not.toBeNull();
    });
-   it('never answered the card before: the button opens the whole card', async () => {
-      fake.state = { show: true, messenger: true, whatsapp: false, phone: null, numberWrong: true };
-      await renderRow({ enabled: true, numberOnly: false });
+   it('M1 signed up with a phone, never answered the card: the number screen only, the field EMPTY, no "Confirmed" sign-in phone', async () => {
+      // reach_state no longer offers a sign-in phone that is marked wrong; even if one came, it is not shown here.
+      fake.state = {
+         show: true,
+         messenger: false,
+         whatsapp: false,
+         phone: '+639170000018',
+         numberWrong: true,
+         wrongPhones: ['+639170000018']
+      };
+      await renderRow({ enabled: true });
       await tap('Add a new number');
+      expect(box.textContent).toContain('Add a new one.');
+      expect(box.textContent).not.toContain('How do we reach you?');
+      expect(box.textContent).not.toContain('Confirmed');
+      expect(box.querySelector('[data-testid="reach-phone"]')).toBeNull();
+      expect(box.querySelector<HTMLInputElement>('[data-testid="reach-phone-input"]')!.value).toBe('');
+      // A sign-in phone is never changed here, so no code is sent for the new number.
+      expect(has('Continue')).toBe(true);
+      expect(has('Send code')).toBe(false);
+   });
+   it('M1 the number marked wrong is refused with the message; nothing is saved and the row stays', async () => {
+      fake.state = {
+         show: true,
+         messenger: false,
+         whatsapp: false,
+         phone: '+639170000018',
+         numberWrong: true,
+         wrongPhones: ['+639170000018']
+      };
+      await renderRow({ enabled: true });
+      await tap('Add a new number');
+      await type('reach-phone-input', '0917 000 0018');
+      await tap('Continue');
+      expect(box.querySelector('[role="alert"]')?.textContent).toBe('That’s the number we couldn’t reach. Add another one.');
+      expect(fake.numbers).toEqual([]);
+      expect(box.querySelector('[data-testid="reach-step"]')).not.toBeNull();
+      await type('reach-phone-input', '0917 000 0098');
+      await tap('Continue');
+      expect(fake.numbers).toEqual([{ phone: '+639170000098', phone_verified: false, phone_taken: false, network: null }]);
+      expect(box.querySelector('[data-testid="reach-step"]')).toBeNull();
+      expect(row()).toBeNull();
+   });
+   it('M1 the loan form opens the whole card while a number is marked wrong: number only all the same, marked number refused', async () => {
+      fake.state = { show: true, messenger: true, whatsapp: false, phone: null, numberWrong: true, wrongPhones: ['+639170000013'] };
+      await render(false);
+      expect(box.textContent).toContain('Add a new one.');
+      await type('reach-phone-input', '0917 000 0013');
+      await tap('Send code');
+      expect(box.querySelector('[role="alert"]')?.textContent).toBe('That’s the number we couldn’t reach. Add another one.');
+      expect(fake.numbers).toEqual([]);
+   });
+   it('M1 the whole card later (new number saved, card still to answer): the marked sign-in phone is not "Confirmed" and is refused', async () => {
+      let sent = 0;
+      fake.send = () => {
+         sent++;
+         return Promise.resolve({ ok: true });
+      };
+      fake.state = {
+         show: true,
+         messenger: true,
+         whatsapp: false,
+         phone: '+639170000018',
+         numberWrong: false,
+         wrongPhones: ['+639170000018']
+      };
+      await render(false);
       expect(box.textContent).toContain('How do we reach you?');
+      expect(box.querySelector('[data-testid="reach-phone"]')).toBeNull();
+      expect(box.querySelector<HTMLInputElement>('[data-testid="reach-phone-input"]')!.value).toBe('');
+      await type('reach-phone-input', '0917 000 0018');
+      await tap('Continue');
+      expect(box.querySelector('[role="alert"]')?.textContent).toBe('That’s the number we couldn’t reach. Add another one.');
+      await type('reach-phone-input', '0917 000 0098');
+      await tap('Continue');
+      // On to their line; no code (a code would change the phone they sign in with).
+      expect(box.textContent).toContain('2/3');
+      expect(sent).toBe(0);
    });
    it("the loan form's card has no close button (it is not theirs to skip there)", async () => {
       await render(true);

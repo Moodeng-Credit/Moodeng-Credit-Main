@@ -55,6 +55,7 @@ const COPY = {
       newTitle: 'We couldn’t reach your number',
       newHint: 'Add a new one.',
       newButton: 'Add a new number',
+      sameWrong: 'That’s the number we couldn’t reach. Add another one.',
       close: 'Close'
    },
    // FIL: NEEDS A NATIVE SPEAKER CHECK
@@ -88,6 +89,8 @@ const COPY = {
       newTitle: 'Hindi ka namin ma-contact sa numero mo',
       newHint: 'Maglagay ng bago.',
       newButton: 'Maglagay ng bagong numero',
+      // FIL: NEEDS A NATIVE SPEAKER CHECK
+      sameWrong: 'Iyan ang numerong hindi namin ma-contact. Maglagay ng iba.',
       close: 'Isara'
    },
    id: {
@@ -121,6 +124,8 @@ const COPY = {
       newTitle: 'Kami tidak bisa menghubungi nomormu',
       newHint: 'Tambahkan nomor baru.',
       newButton: 'Tambah nomor baru',
+      // NEEDS A NATIVE SPEAKER CHECK
+      sameWrong: 'Itu nomor yang tidak bisa kami hubungi. Tambahkan nomor lain.',
       close: 'Tutup'
    },
    th: {
@@ -154,6 +159,8 @@ const COPY = {
       newTitle: 'เราติดต่อเบอร์ของคุณไม่ได้',
       newHint: 'เพิ่มเบอร์ใหม่',
       newButton: 'เพิ่มเบอร์ใหม่',
+      // NEEDS A NATIVE SPEAKER CHECK
+      sameWrong: 'นี่คือเบอร์ที่เราติดต่อไม่ได้ กรุณาเพิ่มเบอร์อื่น',
       close: 'ปิด'
    },
    vi: {
@@ -187,6 +194,8 @@ const COPY = {
       newTitle: 'Chúng tôi không liên lạc được số của bạn',
       newHint: 'Thêm số mới.',
       newButton: 'Thêm số mới',
+      // NEEDS A NATIVE SPEAKER CHECK
+      sameWrong: 'Đó là số chúng tôi không liên lạc được. Hãy thêm số khác.',
       close: 'Đóng'
    }
 };
@@ -225,18 +234,16 @@ export function useReachCard(enabled: boolean): { show: boolean | null; done: ()
  * wrong. The loan form's card can't reach them: a borrower with nothing left to borrow, or a late loan, never sees that
  * form. The card mounts it only when its own state says number_wrong, so nobody else makes a new call. Shows only while
  * reach_state().number_wrong (switch reach_card on, not Indonesia, their number marked wrong); asks nothing while
- * `enabled` is false. The button opens the same ReachStep: the number screen only when they
- * answered the card before (numberOnly), else the whole card. Saving a number ends the mark, so the row goes away.
+ * `enabled` is false. The button opens ReachStep on the number screen only, with an empty field, also for someone who
+ * signed up with a phone and never answered the card. The number marked wrong is refused; a different number ends the
+ * mark, so the row goes away.
  */
 export function NewNumberRow({
    enabled,
-   numberOnly,
    preview,
    className = ''
 }: {
    enabled: boolean;
-   /** users.reach_at is set (authSlice reachGiven). */
-   numberOnly: boolean;
    /** Dev preview: no calls; the row shows (and `open` opens the step). */
    preview?: { open?: boolean };
    className?: string;
@@ -267,7 +274,7 @@ export function NewNumberRow({
                className="!min-h-[44px] !w-auto shrink-0 !px-4 !text-[15px]"
                data-testid="new-number-open"
                onClick={() => {
-                  track('row_open', { number_only: numberOnly });
+                  track('row_open', { number_only: true });
                   setOpen(true);
                }}
             >
@@ -276,7 +283,7 @@ export function NewNumberRow({
          </div>
          {open ? (
             <ReachStep
-               numberOnly={numberOnly}
+               numberOnly
                onClose={() => setOpen(false)}
                onDone={() => {
                   setOpen(false);
@@ -301,8 +308,9 @@ export type ReachPreview = {
  * when the text arrives; never a trap: any failed send, or 60 s with no code, shows "Continue without a code"); the line
  * they check most and when they are awake; "Our deal" and "I agree". A failed save shows one retry, then lets them go
  * on (the card comes back next time).
- * numberOnly: they answered before and the card is back (a caller marked their number wrong): the number screen only;
- * their line, when they are awake and the deal date are kept (save_reach number_only).
+ * numberOnly (or reach_state says their number is marked wrong): the number screen only, the field empty, the number
+ * marked wrong refused; their line, when they are awake and the deal date are kept (save_reach number_only). Never
+ * someone who signed up with a phone: their sign-in phone is not offered as "confirmed" here, and never changed.
  * onClose: opened by them from a row (NewNumberRow), not by the loan form: a close button, nothing saved.
  */
 export default function ReachStep({
@@ -355,14 +363,21 @@ export default function ReachStep({
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, []);
 
+   /** They sign in with this phone: never changed here (so no code is ever sent while they have one). */
    const signInPhone = known?.phone ?? null;
-   const lines = reachLines(known ?? { messenger: false, whatsapp: false }, Boolean(phone ?? signInPhone));
+   /** A number of theirs marked wrong: refused (only a different number ends the mark). */
+   const isWrongAgain = (e164: string) => known?.wrongPhones?.includes(e164) === true;
+   // A caller marked their number wrong: only a new number, whatever the host asked for.
+   const numberMode = numberOnly || known?.numberWrong === true;
+   /** The sign-in phone shown as "confirmed" (whole card only): never one marked wrong. */
+   const offeredPhone = !numberMode && signInPhone && !isWrongAgain(signInPhone) ? signInPhone : null;
+   const lines = reachLines(known ?? { messenger: false, whatsapp: false }, Boolean(phone ?? offeredPhone));
    // One line only: nothing to choose, it is picked.
    const chosen = prefer ?? (lines.length === 1 ? lines[0] : null);
 
    /** The number is set: on to their line, or (number only) save it and close. */
    const numberChosen = (p: { e164: string; verified: boolean; taken: boolean; smart?: boolean }) => {
-      if (!numberOnly) return setStep(1);
+      if (!numberMode) return setStep(1);
       void saveNumber(p);
    };
    const saveNumber = async (p: { e164: string; verified: boolean; taken: boolean; smart?: boolean }) => {
@@ -388,9 +403,10 @@ export default function ReachStep({
       setTaken(false);
       const check = checkPhPhone(typed);
       if (check.kind !== 'ok') return setError(copy.badNumber);
+      if (isWrongAgain(check.e164)) return setError(copy.sameWrong);
       // A new number while they sign in with a phone: no code, because a code would change the phone they sign in
       // with (Supabase phone change). Saved as typed; the team sees "typed only".
-      if (numberOnly && signInPhone) return numberChosen({ e164: check.e164, verified: false, taken: false });
+      if (signInPhone) return numberChosen({ e164: check.e164, verified: false, taken: false });
       // Smart / TNT / Sun: our SMS sender can't reach them, so no code is sent and nothing is wrong. Saved as typed.
       if (phNetwork(check.e164) === 'smart') {
          track('smart_no_code');
@@ -439,6 +455,7 @@ export default function ReachStep({
    const withoutCode = () => {
       const check = checkPhPhone(typed);
       if (check.kind !== 'ok') return setError(copy.badNumber);
+      if (isWrongAgain(check.e164)) return setError(copy.sameWrong);
       track('no_code', { taken });
       clearTimeout(timer.current);
       setError('');
@@ -458,7 +475,7 @@ export default function ReachStep({
    };
 
    const agree = async () => {
-      const saved = phone ?? (signInPhone ? { e164: signInPhone, verified: true, taken: false } : null);
+      const saved = phone ?? (offeredPhone ? { e164: offeredPhone, verified: true, taken: false } : null);
       if (!chosen || !awake || busy) return;
       setBusy(true);
       setError('');
@@ -606,19 +623,19 @@ export default function ReachStep({
       <ul className="flex flex-col gap-2">
          {known?.messenger ? tick(copy.lines.messenger, copy.confirmed, 'reach-messenger') : null}
          {known?.whatsapp ? tick(copy.lines.whatsapp, copy.confirmed, 'reach-whatsapp') : null}
-         {signInPhone ? tick(formatPhPhone(signInPhone), copy.confirmed, 'reach-phone') : null}
+         {offeredPhone ? tick(formatPhPhone(offeredPhone), copy.confirmed, 'reach-phone') : null}
       </ul>
    );
 
    return shell(
       <>
-         {numberOnly ? (
+         {numberMode ? (
             <ConnectHero image={CONNECT_HIPPOS.hello} subtitle={copy.newHint} title={copy.newTitle} />
          ) : (
             <ConnectHero image={CONNECT_HIPPOS.hello} subtitle={`1/3 · ${copy.steps[0]}`} title={copy.title} />
          )}
-         {!numberOnly && (known?.messenger || known?.whatsapp || signInPhone) ? confirmedRows : null}
-         {signInPhone && !numberOnly ? (
+         {!numberMode && (known?.messenger || known?.whatsapp || offeredPhone) ? confirmedRows : null}
+         {offeredPhone ? (
             <PrimaryButton onClick={() => setStep(1)}>{copy.next}</PrimaryButton>
          ) : sentTo ? (
             <>
@@ -676,7 +693,7 @@ export default function ReachStep({
                </label>
                {alert}
                <PrimaryButton disabled={busy || checkPhPhone(typed).kind !== 'ok'} onClick={() => void sendCode()}>
-                  {busy ? spin : numberOnly && signInPhone ? copy.next : copy.send}
+                  {busy ? spin : signInPhone ? copy.next : copy.send}
                </PrimaryButton>
                {canSkip ? link(copy.noCode, withoutCode, 'reach-no-code') : null}
             </>

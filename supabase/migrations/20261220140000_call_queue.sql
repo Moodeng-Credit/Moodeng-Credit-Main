@@ -33,6 +33,7 @@ end $$;
 --   app_private.call_page_allowed()           who may use the page: admins (one line lets the follow-up helper in)
 --   call_outcomes (table)                     every tap; team only (RLS on, no policy, no grant to the app's users)
 --   app_private.call_number_wrong_at(uuid)    when their number to call was marked wrong (null = not wrong)
+--   app_private.call_wrong_phones(uuid)       every number of theirs still marked wrong (never saved again on the card)
 --   private.call_queue_rows()                 the page's rows
 --   call_queue_list() / call_queue_mark()     the page (signed in + allowed)
 --   call_queue_number_right(uuid)             undo a wrong-number mark (the page and the Reach block)
@@ -40,8 +41,12 @@ end $$;
 --   call_queue_count() / call_queue_nudge()   the morning line and the 15:00 nudge (service role)
 --   private.call_queue_post(text)             one Telegram line to the team chat (pg_net)
 --   reach_state()                             + call_promise (show the deal's 4th line, "we call you", only while on);
+--                                             + number_wrong / wrong_phones (numbers marked wrong: the app refuses them);
 --                                             shows again while their number is marked wrong
 --   save_reach()                              stores call_promise = what the card SAYS it showed (true/false);
+--                                             while a number is marked wrong: number only (also for someone who never
+--                                             answered the card: only the number to call is stored, their sign-in
+--                                             phone is never changed), and the marked number itself is refused;
 --                                             number_only: a new number, every other answer and the deal date kept.
 --                                             Answers saved before this file have no call_promise key: they were
 --                                             shown all 4 lines.
@@ -64,6 +69,7 @@ end $$;
 --     public.call_queue_number_right(uuid), public.call_number_wrong(uuid), public.call_queue_count(), public.call_queue_nudge(timestamptz, boolean),
 --     private.call_queue_rows(), private.call_queue_post(text),
 --     app_private.call_page_allowed(), app_private.call_number_wrong_at(uuid), app_private.call_phone(uuid),
+--     app_private.call_wrong_phones(uuid),
 --     app_private.reminder_answers_any_day(uuid);
 --   drop table if exists public.call_outcomes, public.call_queue_nudges;
 --   drop function if exists app_private.call_queue_on();   (after the six definitions are back)
@@ -149,8 +155,8 @@ as $$
 $$;
 revoke all on function app_private.call_phone(uuid) from public, anon, authenticated;
 
--- Their number to call is marked wrong: when, else null. The latest mark or undo about THIS number decides; a number
--- given on the reach card after the mark ends it, and so does a different number to call.
+-- Their number to call is marked wrong: when, else null. The latest mark or undo about THIS number decides. Only a
+-- DIFFERENT number to call ends it (save_reach refuses the marked number): typing the same number again does not.
 create or replace function app_private.call_number_wrong_at(p_user uuid)
 returns timestamptz
 language sql
@@ -163,10 +169,27 @@ as $$
            where o.user_id = p_user and o.outcome in ('wrong_number', 'number_right')
              and o.phone = app_private.call_phone(p_user)
            order by o.created_at desc, o.id desc limit 1) m
-   where m.outcome = 'wrong_number'
-     and m.created_at > coalesce((select u.reach_at from public.users u where u.id = p_user), '-infinity'::timestamptz);
+   where m.outcome = 'wrong_number';
 $$;
 revoke all on function app_private.call_number_wrong_at(uuid) from public, anon, authenticated;
+
+-- Every number of theirs still marked wrong (its latest mark or undo is a mark), newest mark first, as +digits. The
+-- reach card never saves one of these, and never offers one as "confirmed".
+create or replace function app_private.call_wrong_phones(p_user uuid)
+returns text[]
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(array_agg('+' || m.digits order by m.created_at desc), '{}'::text[])
+    from (select distinct on (regexp_replace(o.phone, '\D', '', 'g')) regexp_replace(o.phone, '\D', '', 'g') digits, o.outcome, o.created_at
+            from public.call_outcomes o
+           where o.user_id = p_user and o.outcome in ('wrong_number', 'number_right') and coalesce(o.phone, '') <> ''
+           order by regexp_replace(o.phone, '\D', '', 'g'), o.created_at desc, o.id desc) m
+   where m.outcome = 'wrong_number';
+$$;
+revoke all on function app_private.call_wrong_phones(uuid) from public, anon, authenticated;
 
 -- Test mode (reminder_answers = 'test'): a test account sees the "Can't pay on time?" card on any open loan, whatever
 -- its due day, so one person can try it with their own loan. Never true for anyone else, never in 'on'.
@@ -201,6 +224,9 @@ as $$
       -- Their number to call is marked wrong (reach card on, not Indonesia): the app's "Add a new number" row.
       'number_wrong', app_private.reach_card_on(u.id) and u.market is distinct from 'ID'
                       and app_private.call_number_wrong_at(u.id) is not null,
+      -- Their numbers marked wrong: the app refuses them as the new number.
+      'wrong_phones', case when app_private.reach_card_on(u.id) and u.market is distinct from 'ID'
+                           then to_jsonb(app_private.call_wrong_phones(u.id)) else '[]'::jsonb end,
       'phone', (select '+' || regexp_replace(a.phone, '\D', '', 'g') from auth.users a
                 where a.id = u.id and a.phone_confirmed_at is not null and regexp_replace(coalesce(a.phone, ''), '\D', '', 'g') ~ '^639[0-9]{9}$'))
     from public.users u where u.id = auth.uid()), jsonb_build_object('show', false));
@@ -224,21 +250,32 @@ declare
   v_shown boolean := coalesce((p -> 'call_promise') = 'true'::jsonb, false);
   -- A new number only (their number was marked wrong): every other answer and the deal date are kept.
   v_number_only boolean := coalesce((p -> 'number_only') = 'true'::jsonb, false);
+  -- The number marked wrong, while it is (null = none).
+  v_wrong_phone text;
+  -- Number only for someone who never answered the card: only the number to call is stored.
+  v_fresh boolean := false;
 begin
   if v_uid is null then raise exception 'sign in first' using errcode = '42501'; end if;
   select * into v_user from public.users u where u.id = v_uid;
   if not found or not app_private.reach_card_on(v_uid) or v_user.market = 'ID' then return false; end if;
-  -- Their number is marked wrong and they answered before: only the number changes, whatever the screen sent.
-  if not v_number_only and v_phone is not null and jsonb_typeof(v_user.reach) = 'object'
-     and app_private.call_number_wrong_at(v_uid) is not null then
+  if app_private.call_number_wrong_at(v_uid) is not null then v_wrong_phone := app_private.call_phone(v_uid); end if;
+  -- A number marked wrong is never saved again (only a different number ends a mark), whatever the screen sent.
+  if v_phone is not null and '+' || regexp_replace(v_phone, '\D', '', 'g') = any(app_private.call_wrong_phones(v_uid)) then
+    raise exception 'that number is marked wrong' using errcode = '22023';
+  end if;
+  -- Their number is marked wrong: only the number changes, whatever the screen sent.
+  if not v_number_only and v_phone is not null and v_wrong_phone is not null then
     v_number_only := true;
   end if;
   if v_number_only then
-    if v_user.reach is null or jsonb_typeof(v_user.reach) <> 'object' or v_phone is null then
+    v_fresh := v_user.reach is null or jsonb_typeof(v_user.reach) <> 'object';
+    -- Number only needs a number, and an earlier answer unless their number is marked wrong.
+    if v_phone is null or (v_fresh and v_wrong_phone is null) then
       raise exception 'bad answer' using errcode = '22023';
     end if;
-    v_prefer := v_user.reach ->> 'prefer';
-    v_awake := v_user.reach ->> 'awake';
+    -- Never answered the card: no line or awake time to keep; the checks below get placeholders, nothing of them is stored.
+    v_prefer := case when v_fresh then 'call' else v_user.reach ->> 'prefer' end;
+    v_awake := case when v_fresh then 'day' else v_user.reach ->> 'awake' end;
   end if;
   if p is null or jsonb_typeof(p) <> 'object' or length(p::text) > 500
      or v_prefer is null or v_prefer not in ('messenger', 'whatsapp', 'call')
@@ -266,13 +303,17 @@ begin
     raise exception 'bad answer' using errcode = '22023';
   end if;
   update public.users
-     set reach = case when v_number_only
+     set reach = case when v_number_only and v_fresh
+                      then jsonb_build_object('phone', v_phone, 'phone_verified', v_verified, 'phone_taken', v_taken,
+                                    'network', case when p ->> 'network' = 'smart' and not v_verified then 'smart' end)
+                      when v_number_only
                       then v_user.reach || jsonb_build_object('phone', v_phone, 'phone_verified', v_verified, 'phone_taken', v_taken,
                                     'network', case when p ->> 'network' = 'smart' and not v_verified then 'smart' end)
                       else jsonb_build_object('prefer', v_prefer, 'awake', v_awake, 'phone', v_phone, 'phone_verified', v_verified,
                                     'phone_taken', v_taken, 'network', case when p ->> 'network' = 'smart' and not v_verified then 'smart' end,
                                     'deal_at', now(), 'call_promise', v_shown) end,
-         reach_at = now()
+         -- Never answered the card: the card is still theirs to answer (the number to call is saved).
+         reach_at = case when v_number_only and v_fresh then v_user.reach_at else now() end
    where id = v_uid;
   return found;
 end;
