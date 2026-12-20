@@ -1,0 +1,193 @@
+import { useEffect, useState } from 'react';
+
+import { CheckCircle2, Loader2 } from 'lucide-react';
+import posthog from 'posthog-js';
+
+import { ChoiceChips } from '@/components/aboutYou/moneyParts';
+
+import { useLocalization } from '@/i18n';
+import {
+   ANSWER_COPY,
+   ANSWER_DAYS,
+   ANSWER_REASONS,
+   type AnswerDays,
+   answerLang,
+   type AnswerReason,
+   answerReminder,
+   type AnswerStatus,
+   type AppAnswer,
+   ANSWERS_OFF,
+   type CantPayPreview,
+   type CantPaySheet,
+   inAnswerWindow,
+   loadReminderAnswerState,
+   openFor,
+   type ReminderAnswerState
+} from '@/lib/reminderAnswers';
+import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
+
+// "Can't pay on time?" under the Repay button and on the dashboard's loan card (src/lib/reminderAnswers.ts): one small
+// card, two text links, each opening one sheet with one purple main button. Nothing shows while the switch is off,
+// outside the 3-day window, or when the state can't be read.
+
+type Sheet = CantPaySheet | null;
+
+export default function CantPayCard({
+   loanId,
+   daysToDue,
+   preview,
+   className = ''
+}: {
+   loanId: string;
+   /** Whole days to the due day: 0 = today, negative = late. */
+   daysToDue: number | null;
+   preview?: CantPayPreview;
+   className?: string;
+}) {
+   const { locale } = useLocalization();
+   const t = ANSWER_COPY[answerLang(locale)];
+   const show = inAnswerWindow(daysToDue);
+   const [state, setState] = useState<ReminderAnswerState>(preview?.state ?? ANSWERS_OFF);
+   const [sheet, setSheet] = useState<Sheet>(preview?.sheet ?? null);
+   const [days, setDays] = useState<AnswerDays | null>(preview?.days ?? null);
+   const [reason, setReason] = useState<AnswerReason | null>(preview?.reason ?? null);
+   const [busy, setBusy] = useState(false);
+   const [error, setError] = useState(false);
+
+   useEffect(() => {
+      if (preview || !show) return;
+      let live = true;
+      void loadReminderAnswerState().then((s) => {
+         if (live) setState(s);
+      });
+      return () => {
+         live = false;
+      };
+   }, [preview, show, loanId]);
+
+   if (!show || !state.on) return null;
+   const open = openFor(state, loanId);
+   const asked = (a: AppAnswer) => state.open.some((o) => o.loan_id === loanId && o.answer === a);
+
+   const close = () => {
+      if (busy) return;
+      setSheet(null);
+      setError(false);
+   };
+   const send = async (answer: AppAnswer) => {
+      if (busy) return;
+      setBusy(true);
+      setError(false);
+      const status: AnswerStatus = preview ? 'saved' : await answerReminder(loanId, answer, days ?? undefined, reason ?? undefined);
+      setBusy(false);
+      if (status === 'saved' || status === 'already') {
+         // Only the kind goes to analytics, and only once it is saved: never the reason, the days or the number.
+         posthog.capture('reminder_answer', { answer });
+         const mine = { loan_id: loanId, answer, days: answer === 'more_days' ? days : null, reason: answer === 'more_days' ? reason : null, created_at: new Date().toISOString() };
+         setState((s) => (s.open.some((o) => o.loan_id === loanId && o.answer === answer) ? s : { ...s, open: [...s.open, mine] }));
+         setSheet(answer === 'more_days' ? 'sent_days' : 'sent_call');
+      } else if (status === 'limit') {
+         setSheet('limit');
+      } else if (status === 'closed' || status === 'off') {
+         setSheet(null);
+         setState(ANSWERS_OFF);
+      } else {
+         setError(true);
+      }
+   };
+
+   const link = 'min-h-[44px] text-[15px] font-bold text-[#5a3fd6] underline underline-offset-2 dark:text-[#b9a8ff]';
+   return (
+      <>
+         <section
+            className={`rounded-[18px] border-2 border-[#ece6f7] bg-white px-4 py-3 dark:border-[#2e2638] dark:bg-[#1a1524] ${className}`}
+            data-testid="cant-pay-card"
+         >
+            <h3 className="text-[16px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{t.title}</h3>
+            {open ? (
+               <p className="mt-1 text-[15px] font-semibold text-[#5b4f6b] dark:text-[#c9bedb]" data-testid="cant-pay-state">
+                  {open.answer === 'more_days' ? t.askedDays(open.days) : t.askedCall}
+               </p>
+            ) : null}
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-5">
+               {!asked('more_days') ? (
+                  <button className={link} onClick={() => setSheet('days')} type="button">
+                     {t.moreDays}
+                  </button>
+               ) : null}
+               {/* No number to call: no "Call me" (the team would have nothing to dial). */}
+               {!asked('call') && state.phone ? (
+                  <button className={link} onClick={() => setSheet('call')} type="button">
+                     {t.callMe}
+                  </button>
+               ) : null}
+            </div>
+         </section>
+         {sheet ? (
+            <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#1b1430]/40" data-testid="cant-pay-sheet" onClick={close}>
+               <div
+                  aria-label={sheet === 'call' ? t.callThis : t.title}
+                  aria-modal="true"
+                  className="flex w-full max-w-[440px] flex-col gap-4 rounded-t-[24px] bg-white px-5 pb-8 pt-5 shadow-[0_-6px_30px_rgba(59,47,74,0.18)] dark:bg-dv2-card"
+                  data-testid={`cant-pay-${sheet}`}
+                  onClick={(e) => e.stopPropagation()}
+                  role="dialog"
+               >
+                  {sheet === 'days' ? (
+                     <>
+                        <ChoiceChips
+                           cols={3}
+                           label={t.howMany}
+                           onPick={(d) => setDays(d)}
+                           options={ANSWER_DAYS.map((d) => ({ id: d, text: t.days(d) }))}
+                           testId="cant-pay-days"
+                           value={days}
+                        />
+                        <ChoiceChips
+                           label={t.why}
+                           onPick={(r) => setReason(r)}
+                           options={ANSWER_REASONS.map((r) => ({ id: r, text: t.reasons[r] }))}
+                           testId="cant-pay-reason"
+                           value={reason}
+                        />
+                        {error ? <p className="text-[14px] font-bold text-md-red-600">{t.error}</p> : null}
+                        <PrimaryButton disabled={!days || !reason || busy} onClick={() => void send('more_days')}>
+                           {busy ? <Loader2 aria-hidden="true" className="mx-auto size-5 animate-spin" /> : t.send}
+                        </PrimaryButton>
+                     </>
+                  ) : sheet === 'call' ? (
+                     <>
+                        <h3 className="text-[18px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">{t.callThis}</h3>
+                        {state.phone ? (
+                           <p
+                              className="ph-no-capture text-[24px] font-extrabold tabular-nums text-[#3b2f4a] dark:text-[#f5f0ff]"
+                              data-clarity-mask="true"
+                              data-testid="cant-pay-phone"
+                           >
+                              {state.phone}
+                           </p>
+                        ) : (
+                           <p className="text-[15px] font-semibold text-[#5b4f6b] dark:text-[#c9bedb]">{t.noNumber}</p>
+                        )}
+                        {error ? <p className="text-[14px] font-bold text-md-red-600">{t.error}</p> : null}
+                        <PrimaryButton disabled={busy} onClick={() => void send('call')}>
+                           {busy ? <Loader2 aria-hidden="true" className="mx-auto size-5 animate-spin" /> : t.yesCall}
+                        </PrimaryButton>
+                     </>
+                  ) : (
+                     <>
+                        <div className="flex items-center gap-3" role="status">
+                           <CheckCircle2 aria-hidden="true" className="size-8 shrink-0 text-[#2f9e44]" />
+                           <p className="text-[18px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">
+                              {sheet === 'sent_days' ? t.sentDays : sheet === 'sent_call' ? t.sentCall : t.limit}
+                           </p>
+                        </div>
+                        <GhostButton onClick={close}>{t.close}</GhostButton>
+                     </>
+                  )}
+               </div>
+            </div>
+         ) : null}
+      </>
+   );
+}

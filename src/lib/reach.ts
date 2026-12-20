@@ -184,6 +184,8 @@ export type ReachAdmin = {
    messenger_verified_at: string | null;
    messenger_last_seen: string | null;
    whatsapp_verified_at: string | null;
+   /** When they last wrote on WhatsApp (whatsapp_contact_events, switch whatsapp_reply_log); missing on older servers. */
+   whatsapp_last_in?: string | null;
    sign_in_phone: boolean;
 };
 export type ReachTone = 'good' | 'warn' | 'bad' | 'default';
@@ -214,10 +216,13 @@ export function reachTeamView(a: ReachAdmin, now: number): { checks: string | nu
             : { label: 'Messenger', text: `${when} · can’t send`, tone: 'warn' }
       );
    }
+   // "confirmed · last wrote 9 days ago" once their WhatsApp messages are logged (migration 20261220130000).
+   const waWrote = a.whatsapp_last_in ? Math.max(0, Math.floor((now - new Date(a.whatsapp_last_in).getTime()) / DAY_MS)) : null;
+   const waWhen = waWrote == null ? '' : ` · last wrote ${waWrote === 0 ? 'today' : `${waWrote} day${waWrote === 1 ? '' : 's'} ago`}`;
    lines.push(
       a.whatsapp_verified_at
-         ? { label: 'WhatsApp', text: 'confirmed', tone: 'good' }
-         : { label: 'WhatsApp', text: 'not confirmed', tone: 'default' }
+         ? { label: 'WhatsApp', text: `confirmed${waWhen}`, tone: waWrote != null && waWrote >= 3 ? 'warn' : 'good' }
+         : { label: 'WhatsApp', text: `not confirmed${waWhen}`, tone: 'default' }
    );
    // Our SMS sender sends sign-in codes only: the phone is for calls, never for reminder texts.
    const callOnly = ' · call only, we can’t text reminders';

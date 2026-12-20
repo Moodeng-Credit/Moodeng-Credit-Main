@@ -23,6 +23,7 @@ import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { erc20Abi } from 'viem';
 import { useAccount, useConnect, useReadContract, useReadContracts, useSwitchChain, useWatchContractEvent } from 'wagmi';
 
+import CantPayCard from '@/components/reminderAnswers/CantPayCard';
 import { useBottomNavPrimaryAction } from '@/components/BottomNavActionContext';
 import RepayInAppBrowserGate from '@/components/RepayInAppBrowserGate';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
@@ -81,6 +82,7 @@ import { isRepaidBeforeSecondHalf, shouldAskRepaySource } from '@/lib/repaySourc
 import { formatIdr, remainingIdr } from '@/lib/loanMarket';
 import { borrowerPaidTotal, borrowerRemaining, borrowerTotal } from '@/lib/feeDiscount';
 import { currentDueDate, currentMilestone } from '@/lib/repaymentSchedule';
+import { cantPayPreviewFrom, daysToDueDay } from '@/lib/reminderAnswers';
 import { clearStep, readStep, writeStep } from '@/lib/stepMemory';
 import { openSupportChat } from '@/lib/support/liveChat';
 import { useUsdcRate } from '@/lib/useUsdcRate';
@@ -2480,12 +2482,27 @@ export default function Repay() {
       return <Navigate to="/lender/dashboard" replace />;
    }
 
+   // "Can't pay on time?" (switch reminder_answers) for the loan on screen. It hides itself unless the loan is due within
+   // 3 days or late, the switch is on for them and the server answered; never in Indonesia.
+   const cantPayCard =
+      selectedLoan && !inIndonesia ? (
+         <CantPayCard
+            loanId={selectedLoan.id}
+            daysToDue={daysToDueDay(currentDueDate(selectedLoan), new Date(), getLoanTimezone(selectedLoan))}
+            preview={usePreviewLoans ? cantPayPreviewFrom(location.search, selectedLoan.id) : undefined}
+         />
+      ) : null;
+   // Dev preview only: /repay-preview?gate=1 shows the in-app-browser screen below.
+   const gatePreview = import.meta.env.DEV && usePreviewLoans && new URLSearchParams(location.search).get('gate') === '1';
+
    // In Facebook's in-app browser a Base-Account borrower can't complete the wallet handshake, so
    // replace the (doomed) repay form with the escape hatch. Not shown once a repayment succeeded.
-   if (blockForInAppBase && !completion) {
+   // People who follow moodeng.app/repay from a Messenger reminder land here, so the card is here too.
+   if ((blockForInAppBase || gatePreview) && !completion) {
       return (
          <main className="repay-page min-h-screen bg-md-neutral-200 px-4 pb-28 pt-10">
             <RepayInAppBrowserGate info={inApp} />
+            {cantPayCard ? <div className="mx-auto mt-4 w-full max-w-[440px]">{cantPayCard}</div> : null}
          </main>
       );
    }
@@ -3699,6 +3716,10 @@ export default function Repay() {
                      )}
                   </>
                ) : null}
+
+               {/* "Can't pay on time?" under the steps, on every step (also when the page resumes at a saved later step),
+                   but not while a payment is being sent. */}
+               {isProcessing ? null : cantPayCard}
 
                {inIndonesia ? (
                   <button

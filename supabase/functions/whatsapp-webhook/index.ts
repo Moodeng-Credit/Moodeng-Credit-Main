@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { logWhatsAppContact, whatsappKind } from '../_shared/whatsappContactLog.ts';
 import { alertWhatsAppTaken, whatsappTakenBy } from '../_shared/whatsappOneAccount.ts';
 
 // WhatsApp Cloud API webhook — the auto-confirm engine for the loan-application contacts step.
@@ -41,6 +42,7 @@ type WhatsAppMessage = {
    from: string; // sender's wa_id, E.164 digits without '+'
    text?: { body?: string };
    type?: string;
+   timestamp?: string; // seconds
 };
 
 type WhatsAppWebhookPayload = {
@@ -147,6 +149,14 @@ serve(async (req) => {
    const supabase = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY);
 
    for (const message of messages) {
+      // When they wrote, never what (whatsapp_contact_events; off unless whatsapp_reply_log = 'on'). Never fails the webhook.
+      const sentAt = Number(message.timestamp);
+      await logWhatsAppContact(supabase, {
+         phone: message.from,
+         direction: 'in',
+         kind: whatsappKind(message.type),
+         at: Number.isFinite(sentAt) && sentAt > 0 ? new Date(sentAt * 1000) : null
+      });
       const body = message.text?.body ?? '';
       const match = body.match(CODE_PATTERN);
       if (!match) continue;

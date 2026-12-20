@@ -20,6 +20,7 @@ import {
 } from '../_shared/loanNotifications.ts';
 import { loadPushSubscriptions } from '../_shared/pushDelivery.ts';
 import { reminderRowCounts, reminderView, type ScheduleView } from '../_shared/repaymentSchedule.ts';
+import { loadReminderAnswerPeople, sendFromHour } from '../_shared/reminderAnswerWords.ts';
 import { parseRepayRewardPreview, type RepayRewardPreview } from '../_shared/repayReward.ts';
 import { postUpcomingDueDigest } from '../_shared/teamLoanFeed.ts';
 import { calculateTrustPointRewardDelta, markLoansRepaid } from '../_shared/trustPointRewards.ts';
@@ -275,7 +276,9 @@ const notifyBorrower = async (
    dueLabel: string,
    rewardContext: TrustPointRewardContext,
    referenceDate: Date,
-   telegramEnabled: boolean
+   telegramEnabled: boolean,
+   /** Switch reminder_answers on for them: "Can't pay on time?" closes the reminder (borrowerNotificationDelivery.ts). */
+   reminderAnswers = false
 ) => {
    const loanIds = loans.map((loan) => loan.id);
    const countAfterByLoanId = new Map(loans.map((loan) => [loan.id, (loan as ScheduleView<typeof loan>).reminders_count_after]));
@@ -326,7 +329,8 @@ const notifyBorrower = async (
          // "due today" nudge — the moments the borrower actually needs to act on.
          // Not the ≤72h urgent one. Email and Telegram still go out at every
          // window as before; only the lock-screen interruption is gated here.
-         push: type === 'final_reminder' || type === 'due_today' ? { supabase, userId: borrower.id } : undefined
+         push: type === 'final_reminder' || type === 'due_today' ? { supabase, userId: borrower.id } : undefined,
+         reminderAnswers
       }
    );
 
@@ -401,6 +405,8 @@ serve(async (req) => {
    // Borrowers reachable by push only — no email, no Telegram — still have to get
    // past the reachability gate below.
    const pushableBorrowerIds = new Set((await loadPushSubscriptions(supabase, borrowerIds)).keys());
+   // Switch reminder_answers (off = empty): who gets "Can't pay on time?", and who works nights.
+   const answerPeople = await loadReminderAnswerPeople(supabase, borrowerIds);
 
    const { final, urgent } = getReminderWindows(
       referenceDate,
@@ -464,7 +470,9 @@ serve(async (req) => {
 
       // Never wake someone at 3 AM: hold until their local morning. Nothing is recorded, so the
       // next hourly run picks it up.
-      if (localHour(referenceDate, timezones.get(borrowerId) ?? resolveTimezone(null, null)) < QUIET_HOURS_END) {
+      // Night shift (the reach card, switch reminder_answers): hold until 17:00 their time instead.
+      const answers = answerPeople.get(borrowerId);
+      if (localHour(referenceDate, timezones.get(borrowerId) ?? resolveTimezone(null, null)) < sendFromHour(QUIET_HOURS_END, answers?.night === true)) {
          continue;
       }
 
@@ -507,7 +515,8 @@ serve(async (req) => {
                dueWithin(bucket.urgent, urgentDueLabel),
                trustPointRewardContext,
                referenceDate,
-               telegramEnabled
+               telegramEnabled,
+               answers?.on === true
             );
             if (wasSent) {
                sentCount += 1;
@@ -523,7 +532,8 @@ serve(async (req) => {
                dueWithin(bucket.final, finalDueLabel),
                trustPointRewardContext,
                referenceDate,
-               telegramEnabled
+               telegramEnabled,
+               answers?.on === true
             );
             if (wasSent) {
                sentCount += 1;
@@ -539,7 +549,8 @@ serve(async (req) => {
                'today',
                trustPointRewardContext,
                referenceDate,
-               telegramEnabled
+               telegramEnabled,
+               answers?.on === true
             );
             if (wasSent) {
                sentCount += 1;
