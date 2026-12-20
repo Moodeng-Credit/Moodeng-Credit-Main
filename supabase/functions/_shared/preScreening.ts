@@ -1336,7 +1336,7 @@ export async function gradePreScreening(
    // late: their proven income can change the end and the first limit; what they filled in on their profile since stays.
    // SIGN-UP PAYROLL PATH (review R8): after the row is marked graded, the pay check as it is now, and the AI asked again
    // when it has no answer for these facts (an answer landing after this finds the row graded and re-decides it).
-   const fresh = (row as unknown as { intake_flow?: boolean }).intake_flow
+   const fresh = (row as unknown as { intake_flow?: boolean }).intake_flow && (row as unknown as { intake_reads?: IntakeReads | null }).intake_reads?.rules?.payroll === true
       ? await refreshPayAi(svc, id, ((row as unknown as { intake?: IntakeAnswers | null }).intake ?? {}) as IntakeAnswers, apiKey, manilaToday(), (p) => {
            if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(p);
         })

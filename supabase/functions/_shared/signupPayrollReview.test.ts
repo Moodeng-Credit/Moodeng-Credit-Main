@@ -3,7 +3,7 @@
 // company (users.profession reaches lenders through public_user_profiles), and the path's card lines. Made-up people only.
 import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
-import { payrollRouteKey } from './intakeCards.ts';
+import { payCheckState, payrollRouteKey } from './intakeCards.ts';
 import { evaluateIntake } from './intakeEvaluate.ts';
 import { intakePayrollCheck } from './intakePayrollCheck.ts';
 import { intakeProfile, jobTypedOf, payrollCardChecks, payrollCardFacts, serverReads } from './intakePlacement.ts';
@@ -198,6 +198,10 @@ Deno.test('1A: shapes that stay "a person looks"', () => {
    // (₱4,150 on the 22nd). Sent a day later, Dec 26 is due and missing: not_found.
    const c1 = intakePayrollCheck(once26, r3doc('2026-11-15', '2026-12-31', [r3tx('2026-11-22', 4150, 'Instapay transfer')]), { today: '2026-12-31', sentAt: '2026-12-31T03:00:00Z' });
    assertEquals([c1.status, c1.payday], ['matched', '2026-11-26']);
+   // Still "a person looks": the Nov 22 line has no sender and there is no payslip to tie it to (unnamed pay, held).
+   const a1: Any = { work: 'job', jobkind: { v: 'bpo', company: 'Northwind Contact Co.' }, jobstart: 'gt12', payroute: once26, gcash: { files: [{ path: 'p/g.png', name: 'g.png', mime: 'image/png', size: 1 }] } };
+   const r1: Any = { rules: { payroll: true }, gcash: { path: 'p/g.png', status: 'read', readable: true, doc_type: 'bank_statement', currency: 'PHP', warnings: [], payroll_check: c1 } };
+   assertEquals(payCheckState(a1, r1), { hold: 'paymatch', why: 'unnamed_off' });
    const c1b = intakePayrollCheck(once26, r3doc('2026-11-15', '2027-01-01', [r3tx('2026-11-22', 4150, 'Instapay transfer')]), { today: '2027-01-01', sentAt: '2027-01-01T03:00:00Z' });
    assertEquals([c1b.status, c1b.payday], ['not_found', '2026-12-26']);
    // The history covers both paydays and nothing like the pay is in it.

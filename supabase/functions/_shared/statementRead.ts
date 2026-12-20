@@ -49,7 +49,7 @@ import { scanFacts } from './scanFacts.ts';
 import { payrollRouteOf, signupPayCheck } from './intakePayrollCheck.ts';
 import { filesKey, type IntakeAnswers, type IntakeReads, type PayrollCheck, payViewOf } from './intakeCards.ts';
 import { askPayAi, finishLatePayAi, payAiOn, regradeLate, withAsked, withPayslipPay } from './payslipPay.ts';
-import { payPrivateOf, savePayPart, withPayPrivate } from './payPrivate.ts';
+import { loadPayPrivate, payPrivateOf, savePayPart, withPayPrivate } from './payPrivate.ts';
 
 export const STATEMENT_KINDS = new Set(['statement_read']);
 export const STATEMENT_MAX_FILES = 20;
@@ -659,11 +659,12 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined, b
       };
    },
    payCheckRow: async (preScreeningId) => {
-      const { data, error } = await svc.from('pre_screenings').select('draft_intake, intake_reads, intake_pay').eq('id', preScreeningId).maybeSingle();
+      const { data, error } = await svc.from('pre_screenings').select('draft_intake, intake_reads').eq('id', preScreeningId).maybeSingle();
       if (error || !data) return null;
-      const row = data as { draft_intake?: unknown; intake_reads?: unknown; intake_pay?: unknown };
-      // The server's own view: the private parts put back (review R5).
-      return { answers: row.draft_intake, reads: withPayPrivate(row.intake_reads as IntakeReads | null, row.intake_pay), asked: payPrivateOf(row.intake_pay).asked === true };
+      const row = data as { draft_intake?: unknown; intake_reads?: unknown };
+      // The server's own view: the private parts put back (review R5; their own query, stamped rows only).
+      const pay = await loadPayPrivate(svc, preScreeningId, row.intake_reads);
+      return { answers: row.draft_intake, reads: withPayPrivate(row.intake_reads as IntakeReads | null, pay), asked: payPrivateOf(pay).asked === true };
    },
    savePay: (preScreeningId, path, value, asked) => savePayPart(svc, preScreeningId, 'gcash', path, value, asked),
    minDays: async () => {

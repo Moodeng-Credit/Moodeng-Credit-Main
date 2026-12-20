@@ -34,9 +34,9 @@ import { aiMadeEvidence } from './preScreenLoop.ts';
 import { clipMimeOf, geminiSmallJson } from './prescreenV2.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
-import { withPayPrivate } from './payPrivate.ts';
+import { loadPayPrivate, withPayPrivate } from './payPrivate.ts';
 
-const PS_FIELDS = 'id, user_id, token, status, name, team_decision, intake_flow, intake, draft_intake, intake_reads, intake_pay, grade';
+const PS_FIELDS = 'id, user_id, token, status, name, team_decision, intake_flow, intake, draft_intake, intake_reads, grade';
 type PsRow = {
    id: string;
    user_id: string | null;
@@ -48,8 +48,6 @@ type PsRow = {
    intake: IntakeAnswers | null;
    draft_intake: IntakeAnswers | null;
    intake_reads: IntakeReads | null;
-   /** SIGN-UP PAYROLL PATH (review R5): the pay check, kept apart; put back on the reads here (payPrivate.ts). */
-   intake_pay?: unknown;
    grade: {
       income?: { read?: Record<string, unknown> | null } | null;
       urgency?: { urgent: string | null; caps: boolean } | null;
@@ -90,7 +88,7 @@ const extraOf = async (svc: SupabaseClient, ps: PsRow): Promise<Partial<Evidence
 
 const load = async (svc: SupabaseClient, ps: PsRow | null): Promise<Loaded | null> => {
    if (!ps) return null;
-   const [{ data: iv }, { data: steps }, { data: user }, extra] = await Promise.all([
+   const [{ data: iv }, { data: steps }, { data: user }, extra, pay] = await Promise.all([
       svc.from('intake_interviews').select('state, result, messenger, finished_at, help').eq('pre_screening_id', ps.id).maybeSingle(),
       svc
          .from('intake_interview_steps')
@@ -100,7 +98,9 @@ const load = async (svc: SupabaseClient, ps: PsRow | null): Promise<Loaded | nul
       ps.user_id
          ? svc.from('users').select('messenger_psid, preferred_locale, market').eq('id', ps.user_id).maybeSingle()
          : Promise.resolve({ data: null }),
-      extraOf(svc, ps)
+      extraOf(svc, ps),
+      // SIGN-UP PAYROLL PATH (review R5): the pay check, kept apart; its own query, stamped rows only.
+      loadPayPrivate(svc, ps.id, ps.intake_reads)
    ]);
    const u = user as { messenger_psid: string | null; preferred_locale: string | null; market: string | null } | null;
    const urgent = Boolean(ps.grade?.urgency);
@@ -114,7 +114,7 @@ const load = async (svc: SupabaseClient, ps: PsRow | null): Promise<Loaded | nul
          team_decision: ps.team_decision,
          intake_flow: ps.intake_flow === true,
          answers: (ps.status === 'open' ? ps.draft_intake : (ps.intake ?? ps.draft_intake)) ?? {},
-         reads: withPayPrivate(ps.intake_reads, ps.intake_pay)
+         reads: withPayPrivate(ps.intake_reads, pay)
       },
       iv:
          (iv as {

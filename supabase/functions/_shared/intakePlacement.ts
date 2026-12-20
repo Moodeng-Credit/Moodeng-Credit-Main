@@ -15,7 +15,7 @@ import { accountName, payPhrase } from './intakePayroll.ts';
 import type { GroupId } from './intakeCards.ts';
 import { evaluateIntake, HOLD_LABEL, type HoldCode, type IntakeMismatch, type IntakeResult, TIER1_AI_BAR } from './intakeEvaluate.ts';
 import { intakeMonthlyPhp } from './intakeRead.ts';
-import { withPayPrivate } from './payPrivate.ts';
+import { loadPayPrivate, withPayPrivate } from './payPrivate.ts';
 
 /**
  * The team's names for the tiers, for the team card only. Never sent to the borrower, and not in the file
@@ -170,14 +170,15 @@ export async function intakeEndView(
    try {
       const { data, error } = await svc
          .from('pre_screenings')
-         .select('id, intake_flow, intake, draft_intake, intake_reads, intake_pay, questions')
+         .select('id, intake_flow, intake, draft_intake, intake_reads, questions')
          .eq('token', token)
          .eq('user_id', userId)
          .maybeSingle();
       const row = data as (IntakeRow & { draft_intake?: IntakeAnswers | null }) | null;
       if (error || !row?.intake_flow) return { ok: false, error: 'not_found' };
       const answers = row.intake ?? row.draft_intake ?? {};
-      return { ok: true, ...intakeEndViewOf(evaluateIntake(answers, serverReads(answers, withPayPrivate(row.intake_reads, row.intake_pay), null, row.questions))) };
+      const pay = await loadPayPrivate(svc, row.id, row.intake_reads);
+      return { ok: true, ...intakeEndViewOf(evaluateIntake(answers, serverReads(answers, withPayPrivate(row.intake_reads, pay), null, row.questions))) };
    } catch (err) {
       console.error('intake end view failed', err instanceof Error ? err.message : err);
       return { ok: false, error: 'failed' };
@@ -196,7 +197,9 @@ export async function placeIntake(
    try {
       // Sent with nothing saved (should not happen): evaluates as unfinished, so a person decides.
       const answers = row.intake ?? {};
-      const result = evaluateIntake(answers, serverReads(answers, withPayPrivate(row.intake_reads, row.intake_pay), gradeRead, row.questions));
+      // The private part as the caller loaded it, else its own query (stamped rows only).
+      const pay = row.intake_pay !== undefined ? row.intake_pay : await loadPayPrivate(svc, row.id, row.intake_reads);
+      const result = evaluateIntake(answers, serverReads(answers, withPayPrivate(row.intake_reads, pay), gradeRead, row.questions));
       const all = intakeProfile(answers, result);
       const profile = only ? Object.fromEntries(Object.entries(all).filter(([k]) => only.includes(k))) : all;
       const { data, error } = await svc.rpc('intake_place', { p_id: row.id, p_result: result, p_profile: profile });

@@ -298,7 +298,10 @@ select pg_temp.check('the pay check''s saves are for the server only',
 update public.pre_screenings set intake_pay = jsonb_build_object(
     'gcash', jsonb_build_object('path', 'h/intake-gcash-1.jpg', 'files_key', 'SENTINEL-FILES', 'check', jsonb_build_object('status', 'matched', 'route', 'SENTINEL-ROUTE',
       'lines', '[{"sender": "SENTINEL-LINE"}]'::jsonb, 'unnamed', jsonb_build_object('ai', jsonb_build_object('verdict', 'salary', 'why', 'SENTINEL-AI', 'key', 'SENTINEL-KEY')))),
-    'proof', jsonb_build_object('path', 'h/p.jpg', 'slip_check', jsonb_build_object('ok', false, 'why', '["SENTINEL-SLIP"]'::jsonb)), 'asked', true)
+    'proof', jsonb_build_object('path', 'h/p.jpg', 'slip_check', jsonb_build_object('ok', false, 'why', '["SENTINEL-SLIP"]'::jsonb)), 'asked', true),
+  -- The server's end keeps the whole check too (evaluateIntake → intake_place): never fetched by the borrower either.
+  intake_result = jsonb_build_object('outcome', 'held', 'payroll', jsonb_build_object('why', 'matched', 'check',
+    jsonb_build_object('status', 'matched', 'lines', '[{"sender": "SENTINEL-RESULT"}]'::jsonb)))
  where id = (pg_temp.row_of(306)).id;
 select (pg_temp.row_of(306)).token as tok306 \gset
 select set_config('request.jwt.claim.sub', pg_temp.u(306)::text, false) as claim306 \gset
@@ -312,9 +315,9 @@ set role anon;
 select public.pre_screening_interview_start(:'tok306')::text as interview306 \gset
 reset role;
 update public.pre_screenings set status = 'open' where id = (pg_temp.row_of(306)).id;
-select pg_temp.check('R5: pre_screening_start (anon, their own row) returns the reads, never the pay check, the AI''s notes or the paper check',
+select pg_temp.check('R5: pre_screening_start (anon, their own row) returns the reads, never the pay check, the AI''s notes, the paper check or the end''s copy',
   position('h/intake-gcash-1.jpg' in :'start306') > 0 and position('SENTINEL' in :'start306') = 0 and position('intake_pay' in :'start306') = 0, left(:'start306', 300));
-select pg_temp.check('R5: pre_screening_interview_start (anon, after Send) returns the reads, never the pay check, the AI''s notes or the paper check',
+select pg_temp.check('R5: pre_screening_interview_start (anon, after Send) returns the reads, never the pay check, the AI''s notes, the paper check or the end''s copy',
   position('h/intake-gcash-1.jpg' in :'interview306') > 0 and position('SENTINEL' in :'interview306') = 0, left(:'interview306', 300));
 select name || ': ' || case when ok then 'ok' else 'FAIL ' || coalesce(detail, '') end from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;

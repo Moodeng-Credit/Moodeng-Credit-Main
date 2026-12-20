@@ -7,7 +7,7 @@
 // never the ✅.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import type { IntakeRead, IntakeReads, PayrollCheck } from './intakeCards.ts';
+import { type IntakeRead, type IntakeReads, payrollPath, type PayrollCheck } from './intakeCards.ts';
 
 export type SlipCheck = { ok: boolean; why: string[] };
 export type PayPrivate = {
@@ -30,13 +30,30 @@ export const withPayPrivate = (reads: IntakeReads | null | undefined, pay: unkno
    const p = payPrivateOf(pay);
    const out: IntakeReads = { ...(reads ?? {}) };
    const g = out.gcash;
-   if (g && p.gcash?.check && p.gcash.path === g.path && (g.pay_key == null || p.gcash.files_key == null || g.pay_key === p.gcash.files_key))
+   // The very read: its first file AND its files (a read with the same first file and no files key is another read,
+   // e.g. "add another screenshot" that could not be read: no check, a person looks).
+   if (g && p.gcash?.check && p.gcash.path === g.path && g.pay_key != null && g.pay_key === p.gcash.files_key)
       out.gcash = { ...g, payroll_check: p.asked ? { ...p.gcash.check, asked: true } : p.gcash.check };
    else if (g?.payroll_check && p.asked) out.gcash = { ...g, payroll_check: { ...g.payroll_check, asked: true } };
    const pr = out.proof;
    if (pr && p.proof?.slip_check && p.proof.path === pr.path) out.proof = { ...pr, slip_check: p.proof.slip_check };
    return out;
 };
+
+/**
+ * The row's private part, in its own query and only for a row stamped with the payroll rule (rows off the path: no
+ * query, so the column not existing yet changes nothing for them). An error = none (the check then waits for a
+ * person). Never throws.
+ */
+export async function loadPayPrivate(svc: Pick<SupabaseClient, 'from'>, id: string, reads: unknown): Promise<unknown> {
+   if (!payrollPath(reads as IntakeReads | null)) return null;
+   try {
+      const { data, error } = await svc.from('pre_screenings').select('intake_pay').eq('id', id).maybeSingle();
+      return error ? null : ((data as { intake_pay?: unknown } | null)?.intake_pay ?? null);
+   } catch {
+      return null;
+   }
+}
 
 /** A read as it may be saved in intake_reads and sent to the phone: never the pay check, never the paper check. Pure. */
 export const publicRead = <R extends IntakeRead>(read: R): R => {

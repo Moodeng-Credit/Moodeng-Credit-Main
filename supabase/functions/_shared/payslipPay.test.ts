@@ -165,7 +165,7 @@ Deno.test('P6 / P11: AI too slow → "wait"; the late answer is handed on with i
    const calls: Any[] = [];
    let regraded = 0;
    // The row as saved: the check kept apart (review R5), the read with only its view.
-   const row = { status: 'graded', team_decision: null, draft_intake: ANSWERS, intake_reads: { ...READS(), gcash: publicRead(gcashRead(c)) }, intake_pay: { gcash: { path: `${T}/intake-gcash-1.jpg`, files_key: c.files_key, check: c } } };
+   const row = { status: 'graded', team_decision: null, draft_intake: ANSWERS, intake_reads: { ...READS(), gcash: { ...publicRead(gcashRead(c)), pay_key: c.files_key } }, intake_pay: { gcash: { path: `${T}/intake-gcash-1.jpg`, files_key: c.files_key, check: c } } };
    const svc = (savedOk: boolean) =>
       ({
          from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: row }) }) }) }),

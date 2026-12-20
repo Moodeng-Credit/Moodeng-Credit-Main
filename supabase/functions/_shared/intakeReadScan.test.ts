@@ -55,7 +55,12 @@ const fakeSvc = (setting: string | null, names: { kyc?: string | null; typed?: s
    const svc = {
       from: (table: string) => {
          tables.push(table);
-         if (table === 'pre_screenings') return chain({ data: { id: PS_ID, status: 'open', intake_flow: true, name: names.typed ?? null }, error: null });
+         if (table === 'pre_screenings') {
+            // Rows off the payroll path never name intake_pay: on a database without that column yet the select fails.
+            const c = chain({ data: { id: PS_ID, status: 'open', intake_flow: true, name: names.typed ?? null }, error: null });
+            c.select = (cols: string) => (String(cols).includes('intake_pay') ? chain({ data: null, error: { message: 'column pre_screenings.intake_pay does not exist' } }) : c);
+            return c;
+         }
          if (table === 'telegram_bot_settings') return chain({ data: setting === null ? [] : [{ key: 'document_scans', value: setting }], error: null });
          if (table === 'kyc_identities') return chain({ data: names.kyc ? { full_name: names.kyc } : null, error: null });
          if (table === 'document_scans' || table === 'income_documents') return chain({ data: [], error: null });

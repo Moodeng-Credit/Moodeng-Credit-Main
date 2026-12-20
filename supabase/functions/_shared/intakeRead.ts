@@ -20,7 +20,7 @@ import { BIZ_SLOT, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from './intak
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
 import { filesKey, type IntakeAnswers, type PayAiVerdict, type IntakeRead, type IntakeReads, payrollPath, type PayslipFacts, type PayView, payViewOf } from './intakeCards.ts';
 import { askPayAi, finishLatePayAi, payAiOn, refreshUnnamed, regradeLate, slipCheckOf, withAsked, withPayslipPay } from './payslipPay.ts';
-import { payPrivateOf, publicRead, savePayPart, type PayPrivate, withPayPrivate } from './payPrivate.ts';
+import { loadPayPrivate, payPrivateOf, publicRead, savePayPart, type PayPrivate, withPayPrivate } from './payPrivate.ts';
 import { familySenderOf, payrollRouteOf, signupPayCheck } from './intakePayrollCheck.ts';
 import { payMonth } from './payslipMonth.ts';
 import { paydayPayAll } from './paydayPay.ts';
@@ -373,11 +373,11 @@ export async function readIntakeUpload(
    const { data } = await svc
       .from('pre_screenings')
       // PAYROLL PATH: the answers and rules too, from the same row (no extra query).
-      .select('id, intake_flow, status, team_decision, draft_intake, intake_reads, intake_pay')
+      .select('id, intake_flow, status, team_decision, draft_intake, intake_reads')
       .eq('token', token)
       .eq('user_id', userId)
       .maybeSingle();
-   const row = data as ({ id: string; intake_flow: boolean; draft_intake?: unknown; intake_reads?: unknown; intake_pay?: unknown } & PapersRow) | null;
+   const row = data as ({ id: string; intake_flow: boolean; draft_intake?: unknown; intake_reads?: unknown } & PapersRow) | null;
    if (!row?.intake_flow || !takesPapers(row) || (row.status !== 'open' && !LATE_CARDS.has(card))) return { ok: false, error: 'not_found' };
    if (card === 'gscore') return readGscoreUpload(svc, userId, row.id, path, apiKey);
    if (isBizPhotoCard(card)) return readBusinessUpload(svc, userId, row.id, card, path, apiKey);
@@ -390,7 +390,9 @@ export async function readIntakeUpload(
    let privateP: PayPrivate['proof'] | null = null;
    let gView: PayView | null = null;
    // The row's reads with the private parts put back (the server's own view), and the answers with THESE files on the card.
-   const rowReads = withPayPrivate(row.intake_reads as IntakeReads | null, row.intake_pay);
+   // Its own query, only on a stamped row (rows off the path: exactly the queries of before).
+   const intakePay = await loadPayPrivate(svc, row.id, row.intake_reads);
+   const rowReads = withPayPrivate(row.intake_reads as IntakeReads | null, intakePay);
    const answers0 = (row.draft_intake ?? {}) as IntakeAnswers;
    const onCard = { ...answers0, [card]: { ...((answers0 as Record<string, unknown>)[card] ?? {}), files: list.map((p) => ({ path: p, name: p.split('/').pop() ?? 'file', mime: 'image/jpeg', size: 1 })) } } as IntakeAnswers;
    // EVIDENCE (switch evidence_signup): a start date printed on the paper, written to the record once the read is saved.
@@ -459,7 +461,7 @@ export async function readIntakeUpload(
          const fileKey = filesKey(list);
          let pay = checked0
             ? payrollRouteOf(row.draft_intake, row.intake_reads)
-               ? withAsked({ ...checked0, files_key: fileKey }, rowReads.gcash?.payroll_check, payPrivateOf(row.intake_pay).asked === true)
+               ? withAsked({ ...checked0, files_key: fileKey }, rowReads.gcash?.payroll_check, payPrivateOf(intakePay).asked === true)
                : { ...checked0, files_key: fileKey }
             : null;
          // UNNAMED PAY on a job's history (payslipPay.ts): against the payslip, then the AI's sense check (6 s at most;
@@ -520,7 +522,7 @@ export async function readIntakeUpload(
    // the reply carries the history card's view with it (R5: the phone never works it out itself).
    let gcashView: PayView | null = null;
    if (!error && card === 'proof' && read.readable && apiKey && payrollRouteOf(row.draft_intake, row.intake_reads)) {
-      const pay = payPrivateOf(row.intake_pay);
+      const pay = payPrivateOf(intakePay);
       const r = await refreshUnnamed(svc, row.id, {
          answers: onCard,
          reads: withPayPrivate({ ...((row.intake_reads ?? {}) as IntakeReads), proof: read }, { ...pay, ...(privateP ? { proof: privateP } : {}) }),

@@ -8,7 +8,7 @@ import type { PayRoute } from './intakePayroll.ts';
 import { sameCompany } from './intakePayroll.ts';
 import { bankWords, payWordOf, senderKind, senderToken, typeWords } from './payLines.ts';
 import { noAutoLink, unnamedPayLine } from './intakePlacement.ts';
-import { publicRead, withPayPrivate } from './payPrivate.ts';
+import { loadPayPrivate, publicRead, withPayPrivate } from './payPrivate.ts';
 import { refreshPayAi, slipCheckOf, withAsked } from './payslipPay.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -229,6 +229,10 @@ Deno.test('R5: the server puts the check back only on its own read; another read
    assertEquals(other.gcash?.payroll_check, undefined);
    const more = withPayPrivate({ rules: { payroll: true }, gcash: { ...gRead, pay_key: filesKey([H, `${T}/intake-gcash-3.png`]) }, proof: pRead }, pay);
    assertEquals(more.gcash?.payroll_check, undefined);
+   // "Add another screenshot" that could not be read: same first file, no files key → another read, no old check.
+   const { pay_key: _k, ...unread } = gRead;
+   const noKey = withPayPrivate({ rules: { payroll: true }, gcash: { ...unread, readable: false }, proof: pRead }, pay);
+   assertEquals(noKey.gcash?.payroll_check, undefined);
    assertEquals(payCheckState(answers, { rules: { payroll: true }, gcash: gRead, proof: pRead })?.hold, 'paycheck');
    // What may be saved in intake_reads (and so reach the borrower) never carries either check.
    assertEquals(Object.keys(publicRead({ ...reads.gcash!, ...reads.proof! })).filter((k) => k === 'payroll_check' || k === 'slip_check'), []);
@@ -248,6 +252,17 @@ Deno.test('R5: the phone shows the server\'s view only for the answers it was wo
    assertEquals([payMatchView(hist2, phone), payrollSkipsInterview(hist2, phone)], [null, false]);
    const slip2 = { ...answers, proof: up(`${T}/intake-proof-9.png`) };
    assertEquals([payMatchView(slip2, phone), payrollSkipsInterview(slip2, phone)], ['neutral', false]);
+   // The statement step with 8 files: the check is for all 8 (pay_key), the card holds the first 6 (as the phone puts
+   // them there, IntakeFlow.tsx); the view is worked out with the 6 on the card, so the phone still finds it.
+   const eight = Array.from({ length: 8 }, (_, i) => `${T}/statement-${i + 1}.png`);
+   const onCard: Any = { ...answers, gcash: { files: eight.slice(0, 6).map((p) => ({ path: p, name: 'x.png', mime: 'image/png', size: 1 })) } };
+   const all = filesKey(eight);
+   const srv = withPayPrivate({ rules: { payroll: true }, gcash: { ...gRead, path: eight[0], pay_key: all }, proof: pRead }, { gcash: { path: eight[0], files_key: all, check: { ...matched, files_key: all } }, proof: { path: PR, slip_check: { ok: true, why: [] } } });
+   assertEquals(srv.gcash?.payroll_check?.status, 'matched');
+   const v8 = payViewOf(onCard, srv)!;
+   const phone8: IntakeReads = { rules: { payroll: true }, gcash: { ...gRead, path: eight[0], pay_key: all, pay_view: v8 }, proof: pRead };
+   assertEquals([payMatchView(onCard, phone8), payrollSkipsInterview(onCard, phone8)], [v8.view, v8.skip]);
+   assertEquals(v8.view, 'found');
 });
 
 Deno.test('R10: "asked" is the row\'s: an unreadable history in between does not lose it', () => {
@@ -302,4 +317,30 @@ Deno.test('R8: at grade time the AI is asked again when it has no answer for the
    const key = payAiKey(reads.gcash!.payroll_check!, answers, reads, u.line, u.also);
    const kept = await run({ verdict: 'salary', why: 'Wages.', key });
    assertEquals([kept.asked, kept.rpcs.length], [0, 0]);
+});
+
+Deno.test('R5: the private part is its own query, on stamped rows only; an error is none (rows off the path: no query)', async () => {
+   const asked: string[] = [];
+   const svc = (result: unknown) => ({
+      from: (t: string) => {
+         asked.push(t);
+         const c: Record<string, unknown> = {};
+         c.select = (cols: string) => {
+            asked.push(cols);
+            return c;
+         };
+         c.eq = () => c;
+         c.maybeSingle = () => Promise.resolve(result);
+         return c;
+      }
+   });
+   const value = { gcash: { path: H, files_key: filesKey([H]), check: matched } };
+   assertEquals(await loadPayPrivate(svc({ data: { intake_pay: value }, error: null }) as never, 'ps-1', {}), null);
+   assertEquals(await loadPayPrivate(svc({ data: { intake_pay: value }, error: null }) as never, 'ps-1', { rules: { payroll: false } }), null);
+   assertEquals(asked, []);
+   assertEquals(await loadPayPrivate(svc({ data: { intake_pay: value }, error: null }) as never, 'ps-1', { rules: { payroll: true } }), value);
+   assertEquals(asked, ['pre_screenings', 'intake_pay']);
+   assertEquals(await loadPayPrivate(svc({ data: null, error: { message: 'column does not exist' } }) as never, 'ps-1', { rules: { payroll: true } }), null);
+   const thrown = { from: () => { throw new Error('down'); } };
+   assertEquals(await loadPayPrivate(thrown as never, 'ps-1', { rules: { payroll: true } }), null);
 });
