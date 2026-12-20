@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.224.0/assert/mod.ts';
 import type { PageConversation } from './metaConversation.ts';
-import { decidePsidFill, matchedTimes } from './psidFill.ts';
+import { decidePsidFill, matchedTimes, missingPsidUserIds, stopReasonFor } from './psidFill.ts';
 
 // Everyone here is made up.
 const PSID = '12345678901234567';
@@ -53,4 +53,20 @@ Deno.test('id found by name only: the name alone is not enough, a message at tha
    assertEquals(decidePsidFill({ ...base, from: 'name', convo: c }).outcome, 'not_proven');
    assertEquals(decidePsidFill({ ...base, from: 'name', loggedAt: ['2026-10-12T05:45:27Z'], convo: c }).outcome, 'not_proven');
    assertEquals(decidePsidFill({ ...base, from: 'name', loggedAt: ['2026-10-10T05:46:00Z'], convo: c }).outcome, 'save');
+});
+
+Deno.test('who still lacks a Facebook id: a SendPulse id on file and no link row', () => {
+   const users = [
+      { id: 'u1', messenger_psid: 'aaaaaaaaaaaaaaaaaaaaaaaa' }, // SendPulse id, linked below
+      { id: 'u2', messenger_psid: 'bbbbbbbbbbbbbbbbbbbbbbbb' }, // SendPulse id, no link row: missing
+      { id: 'u3', messenger_psid: PSID }, // the id on file is the Facebook id
+      { id: 'u4', messenger_psid: null }
+   ];
+   assertEquals(missingPsidUserIds(users, ['u1']), ['u2']);
+   assertEquals(missingPsidUserIds([], ['u1']), []);
+});
+
+Deno.test("SendPulse's status → our stop flag: 2 unsubscribed, 3 disabled, anything else not stopped", () => {
+   assertEquals([stopReasonFor(2), stopReasonFor('2'), stopReasonFor(3)], ['sendpulse_unsubscribed', 'sendpulse_unsubscribed', 'sendpulse_disabled']);
+   assertEquals([stopReasonFor(1), stopReasonFor(0), stopReasonFor(null), stopReasonFor(undefined), stopReasonFor(''), stopReasonFor('active')], [null, null, null, null, null, null]);
 });

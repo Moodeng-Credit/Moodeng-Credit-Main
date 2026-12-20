@@ -135,3 +135,35 @@ Deno.test('logMessengerContact: a stranger stays a stranger, and a SendPulse id 
    assertEquals(await logMessengerContact(svc, 'sp-contact-other', 'message', Date.now(), null), null);
    assertEquals(users[0].messenger_psid, 'sp-contact-old');
 });
+
+// ---- claiming a chat's rows, and what it does to "last seen" (our own stop flag depends on it) ----
+// A stand-in that keeps what was written to messenger_contacts.
+const fakeClaimDb = () => {
+   const upserts: Array<Record<string, unknown>> = [];
+   const done = { is: () => Promise.resolve({ error: null }) };
+   const svc = {
+      from: (table: string) =>
+         table === 'messenger_contacts'
+            ? { upsert: (row: Record<string, unknown>) => (upserts.push(row), Promise.resolve({ error: null })) }
+            : { update: () => ({ eq: () => done }) }
+   };
+   return { svc, upserts };
+};
+
+Deno.test('claiming rows on a confirmation moves "last seen" to now: they just wrote', async () => {
+   const { claimContactRows } = await import('./messengerContactLog.ts');
+   const { svc, upserts } = fakeClaimDb();
+   await claimContactRows(svc, 'user-1', 'c9');
+   assertEquals([upserts.length, upserts[0].contact_id, upserts[0].user_id, typeof upserts[0].last_seen_at], [1, 'c9', 'user-1', 'string']);
+});
+
+Deno.test('a history sync claims rows without touching "last seen", so a stop flag survives it', async () => {
+   const { claimContactRows } = await import('./messengerContactLog.ts');
+   const { isStopped } = await import('./messengerOwnOnly.ts');
+   const { svc, upserts } = fakeClaimDb();
+   await claimContactRows(svc, 'user-1', 'c9', { wroteNow: false });
+   assertEquals(['last_seen_at' in upserts[0], upserts[0].user_id], [false, 'user-1']);
+   // The row as it stays: stopped an hour ago, last wrote yesterday. Still stopped after the sync.
+   const row = { ghosted: false, stoppedAt: '2026-12-20T11:00:00Z', lastSeenAt: '2026-12-19T09:00:00Z' };
+   assertEquals(isStopped({ ...row, lastSeenAt: (upserts[0].last_seen_at as string | undefined) ?? row.lastSeenAt }), true);
+});

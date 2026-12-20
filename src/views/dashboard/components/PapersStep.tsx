@@ -5,6 +5,9 @@ import posthog from 'posthog-js';
 
 import PayAccountChange from '@/components/aboutYou/PayAccountChange';
 import { PaperQuestionBox } from '@/components/PaperQuestionBox';
+import GuideSheet from '@/components/papersGuide/GuideSheet';
+import GuideStrip from '@/components/papersGuide/GuideStrip';
+import SaysVsLands from '@/components/papersGuide/SaysVsLands';
 import { SendInBrowser } from '@/components/SendInBrowser';
 
 import { NO_NOTE, type NoteState, usePaperNotes } from '@/hooks/usePaperNotes';
@@ -15,6 +18,18 @@ import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import type { BillNameAnswer } from '@/lib/billName';
 import { SEND_ACCEPT } from '@/lib/evidence/cardSend';
 import { answerPaperQuestion, fetchMyPapers, sayBillName, sayNoElectricBill, sayPaidInCash, sendPaper } from '@/lib/papersApi';
+import {
+   guideFor,
+   type GuideKey,
+   type GuideRow,
+   guideSeen,
+   guideWords,
+   markGuideSeen,
+   pairCardFor,
+   sheetFor,
+   sheetOnUpload,
+   stripFor
+} from '@/lib/papersGuide';
 import {
    cardReplyCode,
    type MyPapers,
@@ -51,6 +66,9 @@ import { CONNECT_HIPPOS, ConnectHero, PrimaryButton } from '@/views/dashboard/co
 // Next to a paper they sent they can write a note for the team ("My pay was late this month"). It is optional, never
 // holds the request back and never makes a paper done; one still open when they leave is saved on the way
 // (usePaperNotes.ts).
+// "What to send" (2026-12-20): under the hero, the "Says vs lands" pair card (payslip says the pay, history shows it
+// land); under the history / payslips hints a ✓ / ✗ picture strip; the first upload tap per paper (and every
+// "Send a new one" after a fix) opens one example sheet whose only button opens the picker. @/lib/papersGuide.
 
 const track = (event: string, props: Record<string, unknown> = {}) => {
    try {
@@ -100,6 +118,13 @@ export default function PapersStep({
    const written = usePaperNotes(preview, (id, removed) => track('papers_step_note', { paper: id, removed }));
    const readingSinceRef = useRef<number | null>(null);
    const aliveRef = useRef(true);
+   // papers_guide_shown once per guide per showing (the list is asked again every few seconds while reading).
+   const guidesShown = useRef(new Set<string>());
+   const guideShown = useCallback((guide: GuideKey | 'pair') => {
+      if (guidesShown.current.has(guide)) return;
+      guidesShown.current.add(guide);
+      track('papers_guide_shown', { surface: 'loan_form', guide });
+   }, []);
 
    useEffect(() => {
       aliveRef.current = true;
@@ -274,6 +299,11 @@ export default function PapersStep({
    };
 
    const canSend = papersCanSend(papers) && !hold && !Object.values(busy).some(Boolean);
+   const pair = pairCardFor(papers.papers);
+   const hasPair = pair !== null;
+   useEffect(() => {
+      if (hasPair) guideShown('pair');
+   }, [hasPair, guideShown]);
 
    return (
       <div
@@ -281,6 +311,7 @@ export default function PapersStep({
          data-testid="papers-step"
       >
          <ConnectHero image={CONNECT_HIPPOS.cashout} title={copy.title} subtitle={copy.subtitle} />
+         {pair ? <SaysVsLands language={language} pair={pair} /> : null}
          <ul className="flex flex-col gap-2">
             {papers.papers.map((paper) => (
                <PaperRow
@@ -308,6 +339,8 @@ export default function PapersStep({
                   onWords={(draft) => written.type(paper.id, draft)}
                   onKeepWords={() => written.keep(paper.id)}
                   onSaveWords={() => void written.save(paper.id)}
+                  onGuideShown={guideShown}
+                  onGuideSheet={(from) => track('papers_guide_sheet', { paper: paper.id, from })}
                />
             ))}
          </ul>
@@ -368,7 +401,9 @@ function PaperRow({
    canNote,
    onWords,
    onKeepWords,
-   onSaveWords
+   onSaveWords,
+   onGuideShown,
+   onGuideSheet
 }: {
    paper: Paper;
    language: PapersLanguage;
@@ -393,6 +428,8 @@ function PaperRow({
    onWords: (draft: string) => void;
    onKeepWords: () => void;
    onSaveWords: () => void;
+   onGuideShown: (guide: GuideKey) => void;
+   onGuideSheet: (from: 'upload' | 'fix' | 'strip') => void;
 }) {
    const copy = PAPERS_COPY[language] ?? PAPERS_COPY.en;
    const done = paper.state === 'done';
@@ -413,6 +450,33 @@ function PaperRow({
    const onFiles = (event: ChangeEvent<HTMLInputElement>) => {
       picker.setBlocked(false);
       onPick(event);
+   };
+
+   // The guide: only while nothing was sent or what was sent needs a fix, never under an open question.
+   const guide = guideFor(paper);
+   const guideRow: GuideRow = { id: paper.id, label: paper.label, state: paper.state, code: fixCode };
+   const guided = Boolean(guide) && canUpload && !paper.ask;
+   const strip = guided ? stripFor(guideRow, language) : null;
+   const [sheet, setSheet] = useState(false);
+   // The row started reading (or is done) while the sheet was open: it closes for good, never comes back by itself.
+   useEffect(() => {
+      if (!canUpload) setSheet(false);
+   }, [canUpload]);
+   // The preview never writes the flag, so it shows the sheet once per load, as a phone does once ever.
+   const seenHere = useRef(false);
+   useEffect(() => {
+      if (strip && guide) onGuideShown(guide);
+   }, [strip, guide, onGuideShown]);
+   const openSheet = (from: 'upload' | 'fix' | 'strip') => {
+      seenHere.current = true;
+      if (!preview) markGuideSeen(paper.id);
+      setSheet(true);
+      onGuideSheet(from);
+   };
+   const upload = () => {
+      const from = guided ? sheetOnUpload(guideRow, seenHere.current || (!preview && guideSeen(paper.id))) : null;
+      if (from) openSheet(from);
+      else picker.open(input.current);
    };
 
    return (
@@ -468,6 +532,7 @@ function PaperRow({
                {note?.kind === 'error' ? <p className="mt-1 text-[14px] font-semibold text-[#c0392b]">{note.text}</p> : null}
             </div>
          </div>
+         {strip && guide ? <GuideStrip label={sheetFor(guide, language).title} onOpen={() => openSheet('strip')} shots={strip} /> : null}
          {paper.code === 'locked_pdf' && paper.state === 'not_enough' && !busy ? (
             <div className="flex gap-2">
                <input
@@ -492,7 +557,7 @@ function PaperRow({
          {canUpload ? (
             <button
                className="flex min-h-[44px] items-center justify-center gap-2 rounded-[12px] border-2 border-dashed border-[#b9aef9] text-[15px] font-bold text-[#6b55f7] dark:border-[#4a3d80]"
-               onClick={() => picker.open(input.current)}
+               onClick={upload}
                type="button"
             >
                {picker.checking ? (
@@ -556,6 +621,19 @@ function PaperRow({
          ) : null}
          {(canNote && paperTakesNote(paper)) || words.saved || words.draft !== null ? (
             <PaperNote language={language} onLeave={onKeepWords} onSave={onSaveWords} onType={onWords} paper={paper.id} words={words} />
+         ) : null}
+         {sheet && guide && canUpload ? (
+            <GuideSheet
+               button={paper.state === 'missing' ? copy.upload : copy.uploadAgain}
+               closeLabel={guideWords(language).close}
+               onClose={() => setSheet(false)}
+               // One tap: the sheet goes first (so "Open in Chrome" is not hidden behind it), then the picker.
+               onPick={() => {
+                  setSheet(false);
+                  picker.open(input.current);
+               }}
+               spec={sheetFor(guide, language)}
+            />
          ) : null}
       </li>
    );

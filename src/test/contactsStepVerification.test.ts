@@ -1045,4 +1045,10 @@ describe('contact verification link builders', () => {
       // SendPulse's format: ref={flow_id}__{variable}={value}, unencoded.
       expect(link).toMatch(/^https:\/\/m\.me\/\d+\?ref=[0-9a-f-]{36}__mdng_code=MDNG-ABC123$/);
    });
+
+   it('keeps the SendPulse link unless told otherwise, and builds the link with no flow id for our own app', () => {
+      expect(buildMessengerVerifyLink('MDNG-ABC123', 'sendpulse')).toBe(buildMessengerVerifyLink('MDNG-ABC123'));
+      // Switch messenger_no_sendpulse: the ref is the code alone; our own Meta app reads it.
+      expect(buildMessengerVerifyLink('MDNG-ABC123', 'own')).toMatch(/^https:\/\/m\.me\/\d+\?ref=MDNG-ABC123$/);
+   });
 });
