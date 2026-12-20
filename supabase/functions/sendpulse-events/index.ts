@@ -36,6 +36,7 @@ import { archiveEventAttachments } from '../_shared/messengerAttachmentArchive.t
 import { metaWebhookChallenge, readMetaSecret, readPageMessage, summarizeMetaWebhook } from '../_shared/metaMessenger.ts';
 import { handleMetaInbound, metaLinkDeps } from '../_shared/metaLink.ts';
 import { verifyMetaSignature } from '../_shared/metaInbound.ts';
+import { type ReadSaveResult, runMetaReads } from '../_shared/metaReads.ts';
 import { parseSendPulseEvents, type SendPulseEvent } from '../_shared/sendpulseEvents.ts';
 import { type OwnInboundMode, readOwnInboundMode, runOwnInbound, sendPulseMayHandle } from '../_shared/metaInboundRun.ts';
 import { quickReplyAction, runOwnMenu } from '../_shared/metaMenu.ts';
@@ -543,6 +544,36 @@ async function runOwnMenuRoute(svc: Svc, metaBody: unknown, rawBody: string, sig
    }
 }
 
+// "They read it" (metaReads.ts): keeps the newest read mark per person we already know. Nothing arrives until the
+// Page subscription includes message_reads. A read is never a message: no handler above sees it. Never throws.
+async function runReadsRoute(svc: Svc, metaBody: unknown, rawBody: string, signatureHeader: string | null): Promise<void> {
+   try {
+      const outcome = await runMetaReads(metaBody, {
+         signature: async () => {
+            const secret = (await readMetaSecret(svc, 'META_APP_SECRET').catch(() => '')) ?? '';
+            if (!secret) return 'none';
+            return (await verifyMetaSignature(rawBody, signatureHeader, secret)) ? 'ok' : 'bad';
+         },
+         save: async (read) => {
+            const { data, error } = await svc.rpc('messenger_read_seen', {
+               p_psid: read.psid,
+               p_watermark: new Date(read.watermark).toISOString(),
+               p_event_at: new Date(read.at).toISOString()
+            });
+            if (error) throw new Error(error.message);
+            return data === 'saved' || data === 'unchanged' ? (data as ReadSaveResult) : 'unknown';
+         }
+      });
+      if (outcome.reads) {
+         console.log(
+            `[meta-reads] reads=${outcome.reads} signature=${outcome.signature} saved=${outcome.saved} unchanged=${outcome.unchanged} unknown=${outcome.unknown}${outcome.notes.length ? ` | ${outcome.notes.join(' | ')}` : ''}`
+         );
+      }
+   } catch (err) {
+      console.error('[meta-reads] failed', err instanceof Error ? err.message : err);
+   }
+}
+
 serve(async (req) => {
    // Meta's own Messenger webhook for our app (Moodeng Messaging), so it can be a partner app in the
    // Page's conversation routing and send utility templates itself (_shared/metaMessenger.ts). SendPulse
@@ -579,7 +610,8 @@ serve(async (req) => {
       // first: handlers can run long, and one owner per message makes a retry from Meta harmless.
       const ownInbound = Promise.all([
          runOwnRoute(createClient(SUPABASE_URL, SERVICE_KEY), metaBody, rawBody, req.headers.get('x-hub-signature-256')),
-         runOwnMenuRoute(createClient(SUPABASE_URL, SERVICE_KEY), metaBody, rawBody, req.headers.get('x-hub-signature-256'))
+         runOwnMenuRoute(createClient(SUPABASE_URL, SERVICE_KEY), metaBody, rawBody, req.headers.get('x-hub-signature-256')),
+         runReadsRoute(createClient(SUPABASE_URL, SERVICE_KEY), metaBody, rawBody, req.headers.get('x-hub-signature-256'))
       ]);
       const metaRt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
       if (metaRt?.waitUntil) metaRt.waitUntil(ownInbound);

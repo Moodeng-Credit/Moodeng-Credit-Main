@@ -33,6 +33,7 @@ import {
    subscribePageEvents
 } from '../_shared/metaMessenger.ts';
 import { messengerProfileBody } from '../_shared/metaMenu.ts';
+import { PAGE_EVENT_FIELDS } from '../_shared/metaReads.ts';
 import { isMetaPsid } from '../_shared/metaInbound.ts';
 import { decidePsidFill } from '../_shared/psidFill.ts';
 import {
@@ -476,7 +477,7 @@ serve(async (req) => {
    //   menu_read       what the Page shows today and which events each connected app is sent. Changes nothing.
    //   menu_register   registers our Get Started button and ☰ menu on the Page, replacing SendPulse's. Only
    //                   with confirm: true; without it, returns what would be registered.
-   //   menu_subscribe  sets the events Meta sends our app (adds button taps and link taps). Only with
+   //   menu_subscribe  sets the events Meta sends our app (button taps, link taps, read marks). Only with
    //                   confirm: true.
    if (body.action === 'menu_read') {
       const [profile, apps] = await Promise.all([readMessengerProfile(svc), readSubscribedApps(svc)]);
@@ -492,8 +493,10 @@ serve(async (req) => {
       return json({ ...(await setMessengerProfile(svc, profile)), profile });
    }
    if (body.action === 'menu_subscribe') {
-      // Meta replaces the whole list: the four our app has today (read 2026-12-14) plus button taps and link taps.
-      const fields = ['messages', 'messaging_handovers', 'standby', 'message_template_status_update', 'messaging_postbacks', 'messaging_referrals'];
+      // Meta replaces the whole list: the four our app had on 2026-12-14, button taps and link taps, and (added
+      // 2026-12-20, metaReads.ts) message_reads, so we can see who read our last message. Run menu_read first
+      // and compare: anything Meta lists for our app that is not here would be dropped.
+      const fields = [...PAGE_EVENT_FIELDS];
       if (body.confirm !== true) return json({ ok: true, dryRun: true, fields });
       return json({ ...(await subscribePageEvents(svc, fields)), fields });
    }
