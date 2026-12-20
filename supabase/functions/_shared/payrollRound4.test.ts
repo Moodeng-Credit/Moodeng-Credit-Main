@@ -7,6 +7,9 @@ import { coveredPaydays, historySpan, intakePayrollCheck } from './intakePayroll
 import type { PayRoute } from './intakePayroll.ts';
 import { payrollCardFacts } from './intakePlacement.ts';
 import { evaluateIntake } from './intakeEvaluate.ts';
+import { maskName, senderKind, senderToken, typeWords } from './payLines.ts';
+import { payRouteCheck } from './payRoute.ts';
+import { historiesOf } from './payLanding.ts';
 
 // deno-lint-ignore no-explicit-any
 type Any = any;
@@ -63,10 +66,91 @@ Deno.test('P1: a history whose money lines stop before the missed payday but who
    // The account went quiet after Nov 30; the statement's printed period runs to Dec 21.
    const doc = { ...hist('2026-11-10', '2026-11-30', [tx('2026-11-16', 9000, 'PAYROLL NORTHWIND CONTACT'), tx('2026-11-30', 9000, 'PAYROLL NORTHWIND CONTACT')]), period_end: '2026-12-21' };
    assertEquals(intakePayrollCheck(twice, doc, { today: '2026-12-21', sentAt: '2026-12-21T03:00:00Z' }).status, 'not_found');
-   // REPORTED, not a new rule: no printed period past the last line (a screenshot that stops on Nov 30, sent Dec 21).
-   // The history does not reach Dec 15, so it is not covered; the pay on Nov 30 and Nov 16 is there: matched, no hold.
-   // The history card asks for the last 30 days; a short one is the existing history-days check's job.
+   // A screenshot that stops on Nov 30, sent Dec 21 (pay stopped after Nov 30): Dec 15 is after the history's last day
+   // and was due 3+ days before it was sent → ends_before, a person looks (paycheck "the history stops before …").
    const crop = { ...doc, period_end: null, period_start: null };
    const c = intakePayrollCheck(twice, crop, { today: '2026-12-21', sentAt: '2026-12-21T03:00:00Z' });
-   assertEquals([c.status, c.payday, c.missed], ['matched', '2026-11-30', undefined]);
+   assertEquals([c.status, c.payday, c.ends_before], ['matched', '2026-11-30', '2026-12-15']);
+   const answers: Any = { work: 'job', jobkind: { v: 'bpo', company: 'Northwind Contact Co.' }, jobstart: 'gt12', payroute: twice, gcash: { files: [{ path: 't/h.jpg', name: 'h.jpg', mime: 'image/jpeg', size: 1 }] } };
+   const reads: Any = { rules: { payroll: true }, gcash: { path: 't/h.jpg', status: 'read', readable: true, doc_type: 'bank_statement', monthly_php: 18000, period_days: 30, currency: 'PHP', warnings: [], payroll_check: c } };
+   assertEquals(payCheckState(answers, reads), { hold: 'paycheck', why: 'ends_early' });
+   assertEquals(payMatchView(answers, reads), 'neutral');
+   assert(evaluateIntake(answers, reads).holds.includes('paycheck'));
+   // Sent Dec 17 (Dec 15 not yet 3 days old): nothing.
+   assertEquals(intakePayrollCheck(twice, crop, { today: '2026-12-17', sentAt: '2026-12-17T03:00:00Z' }).ends_before, undefined);
+});
+
+Deno.test('P1: pay on a payday in the history\'s last 3 days, the newest COVERED payday empty → matched, that day missed', () => {
+   // History Nov 10 – Dec 17; pay Nov 16 and Dec 15 (Dec 15 is in the last 3 days, so not yet covered), nothing Nov 30.
+   const doc = hist('2026-11-10', '2026-12-17', [tx('2026-11-16', 9000, 'PAYROLL NORTHWIND CONTACT'), tx('2026-12-15', 9000, 'PAYROLL NORTHWIND CONTACT')]);
+   const c = intakePayrollCheck(twice, doc, { today: '2026-12-17', sentAt: '2026-12-17T03:00:00Z' });
+   assertEquals([c.status, c.payday, c.missed], ['matched', '2026-12-15', ['2026-11-30']]);
+});
+
+Deno.test('P1: payRouteCheck\'s "pay shows on 1 of 2 paydays" words are pinned; that mismatch (was held) is re-decided by covered paydays', () => {
+   // Pay Nov 30 and Dec 15; history from Nov 10 → payRouteCheck counts Nov 15 as shown: "1 of 2"? pin the words it writes.
+   const doc = hist('2026-11-08', '2026-12-21', [tx('2026-11-30', 9000, 'PAYROLL NORTHWIND CONTACT'), tx('2026-12-15', 9000, 'PAYROLL NORTHWIND CONTACT')]);
+   const first = payRouteCheck({ ...twice, was: null }, historiesOf([{ source: 'intake', group: 'gcash', extracted: doc, created_at: '2026-12-21T03:00:00Z' }]), '2026-12-21', null, null);
+   assertEquals([first.status, first.detail], ['mismatch', 'Not as they said: the pay shows on 2 of 3 paydays.']);
+   // Was held "mismatch"; now matched, and Nov 15 (covered, nothing on it) is a day missed: still a hold (paymatch).
+   const c = intakePayrollCheck(twice, doc, { today: '2026-12-21', sentAt: '2026-12-21T03:00:00Z' });
+   assertEquals([c.status, c.missed], ['matched', ['2026-11-15']]);
+   // History from Nov 12: Nov 15's window starts before it, so not covered → "was held, now found" (no hold).
+   const doc2 = hist('2026-11-12', '2026-12-21', [tx('2026-11-30', 9000, 'PAYROLL NORTHWIND CONTACT'), tx('2026-12-15', 9000, 'PAYROLL NORTHWIND CONTACT')]);
+   const c2 = intakePayrollCheck(twice, doc2, { today: '2026-12-21', sentAt: '2026-12-21T03:00:00Z' });
+   assertEquals([c2.status, c2.missed, c2.sender_ok], ['matched', undefined, true]);
+});
+
+Deno.test('P2: senders become tokens; the reviewer\'s RIZA line and an account number in a description', () => {
+   const riza = tx('2026-12-15', 9000, 'Cash in from RIZA MAKABAYAN riza.m@gmail.com');
+   const k = senderKind(riza, 'Northwind Contact Co.', null);
+   assertEquals(k, { kind: 'person', shown: 'RI*** MA***' });
+   assertEquals(senderToken(k), "[a person's name]");
+   assertEquals(typeWords(riza), ['cash in']);
+   const acct = tx('2026-12-15', 9000, 'Instapay transfer from BPI acct 1234567890 ref 99887766');
+   assertEquals(senderKind(acct, 'Northwind Contact Co.', null).kind, 'none');
+   assertEquals(typeWords(acct), ['instapay', 'bank transfer'].filter((w) => w !== 'bank transfer'));
+   assertEquals(senderKind(tx('2026-12-15', 9000, 'Received from BPI'), 'Northwind Contact Co.', null).kind, 'none');
+   assertEquals(senderKind(tx('2026-12-15', 9000, 'PAYROLL CREDIT'), 'Northwind Contact Co.', null).kind, 'none');
+   assertEquals(senderKind(tx('2026-12-15', 9000, 'Received from JO*** RA*** 0917***4567'), 'Northwind Contact Co.', null), { kind: 'masked', shown: 'JO*** RA***' });
+   assertEquals(senderKind(tx('2026-12-15', 9000, 'Received money from 09171234567'), 'Northwind Contact Co.', null).kind, 'phone');
+   assertEquals(senderKind(tx('2026-12-15', 9000, 'PAYROLL NORTHWIND CONTACT'), 'Northwind Contact Co.', null).kind, 'company');
+   const other = senderKind(tx('2026-12-15', 9000, 'Transfer from ACME OUTSOURCING INC 12345 hr@acme.ph'), 'Northwind Contact Co.', null);
+   assertEquals(other.kind, 'other_company');
+   assertEquals(senderToken(other), '[another company: ACME OUTSOURCING INC]');
+   assertEquals(senderKind(tx('2026-12-15', 9000, 'Received from MARIA SANTOS'), 'Northwind Contact Co.', 'MARIA SANTOS').kind, 'own');
+   assertEquals(maskName('Juan dela Cruz'), 'JU*** DE*** CR***');
+});
+
+Deno.test('P2: the stored lines for the AI carry tokens only, never names, emails or 4+ digits', () => {
+   const doc = hist('2026-11-10', '2026-12-21', [
+      tx('2026-11-30', 9000, 'Instapay transfer ref 1234567'),
+      tx('2026-12-15', 9000, 'Instapay transfer ref 7654321'),
+      tx('2026-12-14', 500, 'Cash in from RIZA MAKABAYAN riza.m@gmail.com 09171234567')
+   ]);
+   const c = intakePayrollCheck(twice, doc, { today: '2026-12-21', sentAt: '2026-12-21T03:00:00Z' });
+   const text = JSON.stringify([c.ctx, c.lines, c.rows]);
+   for (const bad of ['RIZA', 'MAKABAYAN', 'riza', '@', '1234567', '0917']) assert(!text.includes(bad), `${bad} in ${text}`);
+   assert(text.includes("[a person's name]"), text);
+   assertEquals(c.lines?.map((l) => l.kind), ['none', 'none']);
+});
+
+Deno.test('P3: a friend\'s transfer on the payday (masked name + phone) → matched, held "from a person\'s account", shown masked', () => {
+   const doc = hist('2026-11-13', '2026-12-21', [tx('2026-11-30', 9000, 'Instapay transfer'), tx('2026-12-15', 9000, 'Received from JO*** RA*** 0917***4567')]);
+   const c = intakePayrollCheck(twice, doc, { today: '2026-12-21', sentAt: '2026-12-21T03:00:00Z' });
+   assertEquals([c.status, c.person_line?.shown], ['matched', 'JO*** RA***']);
+   const answers: Any = { work: 'job', jobkind: { v: 'bpo', company: 'Northwind Contact Co.' }, jobstart: 'gt12', payroute: twice, gcash: { files: [{ path: 't/h.jpg', name: 'h.jpg', mime: 'image/jpeg', size: 1 }] } };
+   const reads: Any = { rules: { payroll: true }, gcash: { path: 't/h.jpg', status: 'read', readable: true, doc_type: 'bank_statement', monthly_php: 18000, period_days: 41, currency: 'PHP', warnings: [], payroll_check: c } };
+   assertEquals(payCheckState(answers, reads), { hold: 'paycheck', why: 'from_person' });
+   assertEquals(payMatchView(answers, reads), 'neutral');
+   const res = evaluateIntake(answers, reads);
+   const v = payrollCardFacts(res)[1].value;
+   assert(v.includes('from JO*** RA***') && !v.includes('no sender printed'), v);
+   // A friend's transfer on an OLDER covered payday, the company on the newest: held too.
+   const d2 = hist('2026-11-13', '2026-12-21', [tx('2026-11-30', 9000, 'Received from JO*** RA***'), tx('2026-12-15', 9000, 'PAYROLL NORTHWIND CONTACT')]);
+   const c2 = intakePayrollCheck(twice, d2, { today: '2026-12-21', sentAt: '2026-12-21T03:00:00Z' });
+   assertEquals([c2.status, c2.person_line?.date], ['matched', '2026-11-30']);
+   // A loan payout on the older payday is not pay: that day is missed.
+   const d3 = hist('2026-11-13', '2026-12-21', [tx('2026-11-30', 9000, 'Loan proceeds disbursement'), tx('2026-12-15', 9000, 'PAYROLL NORTHWIND CONTACT')]);
+   assertEquals(intakePayrollCheck(twice, d3, { today: '2026-12-21', sentAt: '2026-12-21T03:00:00Z' }).missed, ['2026-11-30']);
 });

@@ -326,7 +326,21 @@ export type PayrollCheck = {
    missed?: string[];
    /** Not found: the last pay seen on a covered payday before the one with nothing ("Last seen"). */
    last_seen?: { date: string; amount: number } | null;
+   /** Review P3: pay on a payday from a person's name, a masked name or a phone number (shown masked: "JO*** RA***"). */
+   person_line?: { date: string; amount: number; shown: string } | null;
+   /** A payday after the history's last day that was due 3+ days before it was sent: the history stops before it. */
+   ends_before?: string | null;
+   /** The days the history shows (first to last printed day or money line). */
+   span?: { from: string; to: string } | null;
+   /** Review P7: the pay candidates (about the amount they said), newest first; kind = who sent it (payLines.ts). */
+   lines?: PayLine[];
+   /** Review P2: the money lines around the candidates as tokens only (never the words as printed), for the AI. */
+   ctx?: PayCtxLine[];
 };
+/** PAYROLL PATH: a pay candidate line of a history (payLines.ts senderKind). */
+export type PayLine = { date: string; amount: number; kind: 'company' | 'none' | 'person' | 'masked' | 'phone' };
+/** PAYROLL PATH: one money line for the AI: a sender token ("[no sender printed]") and fixed type words, nothing else. */
+export type PayCtxLine = { date: string; amount: number; sender: string; words: string[] };
 /** extra = the other account sent on the "help us understand" card. */
 /**
  * Rules stamped on the pre-screening when it starts (pre_screening_start, migration 20261129200000 section 8),
@@ -877,7 +891,9 @@ export type PayCheckWhy =
    | 'unnamed_off'
    | 'ai_no'
    | 'ai_wait'
-   | 'missed';
+   | 'missed'
+   | 'from_person'
+   | 'ends_early';
 /** A company name as the pay card and the job card both hold it: case, spaces at the ends and in between left out. */
 const sameText = (x: string | null | undefined, y: string | null | undefined) => {
    const norm = (t: string | null | undefined) => (t ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
@@ -899,6 +915,10 @@ export const payCheckState = (a: IntakeAnswers, reads: IntakeReads): { hold: 'pa
    if (c.from_self) return { hold: 'paymatch', why: 'from_self' };
    // Review P1: every payday the history covers must show the pay; an older one with nothing is looked at by a person.
    if (c.status === 'matched' && c.missed?.length) return { hold: 'paymatch', why: 'missed' };
+   // Review P3: pay from a person's name, a masked name or a phone number never counts by itself: a person looks.
+   if (c.status === 'matched' && c.person_line) return { hold: 'paycheck', why: 'from_person' };
+   // The history stops before a payday that was due when it was sent: a person looks.
+   if (c.status === 'matched' && c.ends_before) return { hold: 'paycheck', why: 'ends_early' };
    // Found on the day and the amount, but no name printed (a number, a masked name, "Instapay transfer"): they chose
    // the amount and the days, so any unnamed money could fit. A person looks.
    if (c.status === 'matched') {
@@ -953,7 +973,9 @@ export const PAY_CHECK_WHY: Record<PayCheckWhy, string> = {
    unnamed_off: 'Pay seen on the day with no sender printed, and it is not the payslip’s take-home pay on its payday',
    ai_no: 'Pay seen on the day with no sender printed, and the AI says it does not read like wages',
    ai_wait: 'Not checked by the AI yet',
-   missed: 'Pay seen, but not on every payday the history shows'
+   missed: 'Pay seen, but not on every payday the history shows',
+   from_person: 'Pay came from a person’s account: a person looks',
+   ends_early: 'The history stops before their last payday'
 };
 /** The flag for a pay check state: "Pay check: not checked by the AI yet". */
 export const payCheckFlag = (why: PayCheckWhy) => `Pay check: ${PAY_CHECK_WHY[why].charAt(0).toLowerCase()}${PAY_CHECK_WHY[why].slice(1)}`;
@@ -1002,7 +1024,7 @@ export const payMatchView = (a: IntakeAnswers, reads: IntakeReads): 'found' | 'n
    if (!c) return readFor(a, reads, 'gcash')?.status === 'timeout' && validPayRoute(a.payroute) ? 'neutral' : null;
    if (c.status !== 'matched' || c.from_self) return c.status === 'mismatch' || c.status === 'not_found' || c.from_self ? 'not_seen' : null;
    // Review P1: a covered payday with nothing on it: a person looks (never "found").
-   if (c.missed?.length) return 'neutral';
+   if (c.missed?.length || c.person_line || c.ends_before) return 'neutral';
    if (c.sender_ok === true) return 'found';
    if (payCheckState(a, reads)?.why === 'by_payslip') return 'found';
    return c.unnamed?.state === 'other_period' && !c.unnamed.asked ? 'ask_period' : 'neutral';

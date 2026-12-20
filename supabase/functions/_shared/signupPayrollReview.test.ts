@@ -27,7 +27,9 @@ Deno.test('review match.ts: the sender decides; their own name is never their pa
       transactions: [...base, { date: '2026-11-30', amount: 9000, description: desc }, { date: '2026-12-15', amount: 9000, description: desc }]
    });
    const cases: Array<[string, string, boolean, boolean | null]> = [
-      ['Received from JUAN DELA CRUZ', 'mismatch', false, false],
+      // Review P3: a person's name on the payday is no longer "another sender" (paymatch) but pay from a person's
+      // account (matched + person_line: the paycheck hold, a person looks; never counted by itself).
+      ['Received from JUAN DELA CRUZ', 'matched', false, null],
       ['Instapay transfer', 'matched', false, null],
       ['Received from NORTHWIND CONTACT CO', 'matched', false, true],
       ['Cash in from 09171234567', 'mismatch', false, null],
@@ -37,6 +39,7 @@ Deno.test('review match.ts: the sender decides; their own name is never their pa
       const c = intakePayrollCheck(ROUTE, mk(desc), at);
       assertEquals([c.status, c.from_self, c.sender_ok, c.amount_ok, c.day_ok], [status, self, sender, true, true], desc);
    }
+   assertEquals(intakePayrollCheck(ROUTE, mk('Received from JUAN DELA CRUZ'), at).person_line, { date: '2026-12-15', amount: 9000, shown: 'JU*** DE*** CR***' });
    // A friend typed as the company: the check alone says matched. The AI chat still runs unless the payslip's employer
    // is the same company (payrollSkipsInterview, signupPayrollPath.test.ts), and the team card shows the sender printed.
    const friend = intakePayrollCheck({ ...ROUTE, from: 'Juan Dela Cruz' }, mk('Received from JUAN DELA CRUZ'), at);
