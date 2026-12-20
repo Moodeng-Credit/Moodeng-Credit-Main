@@ -153,9 +153,12 @@ export const realGateDeps = (svc: SupabaseClient): GateDeps | null => {
    };
 };
 
-/** On only when telegram_bot_settings.video_hear_gate says 'on'. */
-export const hearGateOn = async (svc: SupabaseClient): Promise<boolean> => {
-   const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'video_hear_gate').maybeSingle();
+/**
+ * On only when its telegram_bot_settings row says 'on': video_hear_gate = the intro and the sound test,
+ * video_hear_gate_interview = the interview's recorded answers. No row = off.
+ */
+export const hearGateOn = async (svc: SupabaseClient, key = 'video_hear_gate'): Promise<boolean> => {
+   const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', key).maybeSingle();
    return (
       String((data as { value?: string | null } | null)?.value ?? '')
          .replace(/"/g, '')

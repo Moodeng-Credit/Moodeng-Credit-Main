@@ -1,4 +1,5 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { wavFromMediaFile } from '@/lib/wavAudio';
 
 // Surprise video questions (switch video_questions, George 2026-12-16): three short questions from the borrower's
 // own papers, answered on camera. The question's words come from the server only once the camera runs. Server:
@@ -78,14 +79,15 @@ const call = async (body: Record<string, unknown>, ms = 15_000): Promise<Reply |
    }
 };
 
-export type VideoSet = { set: string; total: number; next: number };
+/** hear: the sound check is on, so each answer's voice is sent first (hearVideoAnswer). */
+export type VideoSet = { set: string; total: number; next: number; hear?: boolean };
 /** Opens (or finds) their set. 'off' = nothing to ask; null = the server did not answer. */
 export const startVideoQuestions = async (context: VideoContext): Promise<VideoSet | 'off' | null> => {
    const r = await call({ kind: 'video_q_start', context }, 20_000);
    if (!r || r.ok !== true) return null;
    if (r.on !== true) return 'off';
    return typeof r.set === 'string' && typeof r.total === 'number' && typeof r.next === 'number'
-      ? { set: r.set, total: r.total, next: r.next }
+      ? { set: r.set, total: r.total, next: r.next, ...(r.hear === true ? { hear: true } : {}) }
       : null;
 };
 
@@ -104,6 +106,44 @@ const outcome = (r: Reply | null): SendOutcome => {
    if (!r || r.ok !== true) return { ok: false, error: r?.error === 'not_open' || r?.error === 'not_this_one' ? 'moved' : 'failed' };
    return { ok: true, done: r.done === true, next: typeof r.next === 'number' ? r.next : null };
 };
+
+/** few: a voice with very few words. A short true answer ("Kapatid ko po") looks the same, so it is sent, not asked again. */
+export type HeardAnswer = 'ok' | 'none' | 'hard' | 'few' | 'skip';
+/** A clip from the camera app can be 45 MB: reading the voice out of it would stall an old phone, so it is not checked. */
+export const HEAR_MAX_CLIP_BYTES = 15 * 1024 * 1024;
+/** The first half minute of voice is enough to tell whether they can be heard. */
+export const HEAR_SOUND_SECONDS = 30;
+const base64Of = (blob: Blob): Promise<string> =>
+   new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('read'));
+      reader.onload = () => resolve(String(reader.result).split(',')[1] ?? '');
+      reader.readAsDataURL(blob);
+   });
+/**
+ * The sound check before an answer is sent: only its voice goes (a small sound file, never the video), and the
+ * speech AI says whether it has words. 'skip' = we can't say (off, slow, anything broken): send the video as before.
+ */
+export const hearVideoAnswer = async (q: { set: string; n: number }, clip: Blob): Promise<HeardAnswer> => {
+   if (clip.size > HEAR_MAX_CLIP_BYTES) return 'skip';
+   try {
+      const sound = await withTimeout(wavFromMediaFile(clip, HEAR_SOUND_SECONDS), 6_000);
+      if (!sound) return 'skip';
+      const r = await call({ kind: 'video_q_hear', set: q.set, n: q.n, wav: await base64Of(sound.wav), seconds: sound.seconds }, 14_000);
+      const heard = r?.ok === true ? r.heard : null;
+      if (heard === 'hard') return r?.why === 'not_speech' ? 'hard' : 'few';
+      return heard === 'ok' || heard === 'none' ? heard : 'skip';
+   } catch {
+      return 'skip';
+   }
+};
+/**
+ * What to do with the sound check's answer. No words: record again, at most twice per question. Letters that are
+ * not words in any language they speak: asked once. After that, and whenever we can't say, the video is sent. Pure.
+ */
+export const HEAR_NONE_MAX = 2;
+export const afterHeard = (heard: HeardAnswer, asked: { none: number; hard: number }): 'send' | 'none' | 'hard' =>
+   heard === 'none' && asked.none < HEAR_NONE_MAX ? 'none' : heard === 'hard' && !asked.hard && !asked.none ? 'hard' : 'send';
 
 /** A clip that is already in the storage (its reply got lost): sending again only repeats the last, small step. */
 export type Uploaded = { path: string };
@@ -174,6 +214,7 @@ export const VIDEO_COPY = {
       notSent: 'It did not send. Check your signal.',
       sendAgain: 'Send again',
       silent: 'I could not hear you. Please record again, a bit louder.',
+      unclear: 'I can hear you, but not clearly. Go somewhere quiet, hold the phone close and record again.',
       noQuestion: 'No signal. Please try again.',
       failed: 'Your camera did not open here.',
       denied: 'Please allow the camera and microphone, then try again.',
@@ -213,6 +254,8 @@ export const VIDEO_COPY = {
       notSent: 'Hindi naipadala. I-check ang signal mo.',
       sendAgain: 'Ipadala ulit',
       silent: 'Hindi kita marinig. Mag-record ulit, medyo mas malakas.',
+      // NEW 2026-12-20. Taglish NEEDS NATIVE CHECK.
+      unclear: 'Naririnig kita, pero hindi malinaw. Pumunta sa tahimik na lugar, ilapit ang phone at mag-record ulit.',
       noQuestion: 'Walang signal. Subukan ulit.',
       failed: 'Hindi bumukas ang camera mo dito.',
       denied: 'Payagan ang camera at microphone, tapos subukan ulit.',
