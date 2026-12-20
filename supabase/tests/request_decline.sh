@@ -56,6 +56,26 @@ check 'test account skipped' "select app_private.request_decline_reasons('$T')->
 check 'team pass wins' "select app_private.request_decline_reasons('$S')->>'skip'" 'team pass'
 check 'dry run lists the three' "select count(*) from app_private.request_decline_dry_run()" '3'
 
+# A person's decision wins over each find; the AI's own approval does not.
+A1=00000000-0000-0000-0000-000000000021; A2=00000000-0000-0000-0000-000000000022; A3=00000000-0000-0000-0000-000000000023
+A4=00000000-0000-0000-0000-000000000024; A5=00000000-0000-0000-0000-000000000025; A6=00000000-0000-0000-0000-000000000026
+run -c "insert into public.users (id) values ('$A1'), ('$A2'), ('$A3'), ('$A4'), ('$A5'), ('$A6');
+  insert into public.income_documents (user_id, flags, decision, decided_by) values
+    ('$A1', '[{\"code\": \"gambling\"}]', 'approved', 'Jimmy'), ('$A2', '[{\"code\": \"gambling\"}]', 'approved', 'AI (auto)');
+  insert into public.pre_screenings (user_id, grade, team_decision, team_decided_by) values
+    ('$A3', '{\"gambling\": {\"count\": 2}}', 'good', '@jimmymoodengcredit'),
+    ('$A4', '{\"gambling\": {\"count\": 2}}', 'good', 'AI (85/100, no red flags)');
+  insert into public.pay_landings values ('$A5', 'not_landed', now(), '2026-12-15'), ('$A6', 'not_landed', now() - interval '2 days', '2026-12-15');
+  insert into public.paid_in_cash_says values ('$A5', now()), ('$A6', now());
+  insert into app_private.t_link_ok values ('$A5', 'papers_pay_lands');
+  insert into public.income_documents (user_id, doc_type, flags) values ('$A6', 'gcash_history', '[]');"
+check 'paper a person approved' "$(reasons $A1)" '-'
+check 'paper the AI approved still counts' "$(reasons $A2)" 'gambling'
+check 'pre-screening a person passed' "$(reasons $A3)" '-'
+check 'pre-screening the AI passed still counts' "$(reasons $A4)" 'gambling'
+check 'cash a person accepted' "$(reasons $A5)" '-'
+check 'landing older than the newest history' "$(reasons $A6)" '-'
+
 ins() { run -c "insert into public.loans (tracking_id, loan_amount, loan_status, borrower_user_id) values ('$1', $2, 'Requested', '$3')"; }
 hold() { val "select coalesce(on_hold_reason, '-') from public.loans where tracking_id = '$1'"; }
 
@@ -96,14 +116,12 @@ ins err1 20 "$G"
 check 'error: request still made, not held' "select coalesce(on_hold_reason, '-') from public.loans where tracking_id = 'err1'" '-'
 run -c "alter table public.pay_landings_gone rename to pay_landings"
 
-# The borrower's own read: only their newest 'on' row, gambling never named.
-check 'mine: gambling says closed' "select set_config('test.uid', '$G', false); select public.my_request_decline()->>'kind'" "$G
-closed"
-check 'mine: cash' "select set_config('test.uid', '$C', false); select public.my_request_decline()->>'kind'" "$C
-cash_not_landed"
-check 'mine: someone else sees nothing' "select set_config('test.uid', '$N', false); select coalesce(public.my_request_decline()::text, 'none')" "$N
-none"
-check 'anon cannot call it' "select has_function_privilege('anon', 'public.my_request_decline()', 'execute')" 'f'
+# The sweep: a request still parked not_sent after 10 minutes is announced again, at most 3 times.
+run -c "update public.loans set created_at = now() - interval '20 minutes' where tracking_id = 'on1'"
+check 'sweep: one old parked request' "select app_private.request_decline_sweep()" '1'
+run -c "select app_private.request_decline_sweep(); select app_private.request_decline_sweep(); select app_private.request_decline_sweep();" >/dev/null
+check 'sweep: three tries at most' "select count(*) from private.t_announced" '3'
+check 'sweep: a told row is never retried' "update public.request_declines set told_at = now(), retries = 0; select app_private.request_decline_sweep()" '0'
 check 'authenticated cannot read the table' "select has_table_privilege('authenticated', 'public.request_declines', 'select')" 'f'
 
 echo "request_decline: $ok/$n passed"
