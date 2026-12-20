@@ -36,7 +36,8 @@ export const CALL_QUEUE_CLOSED: CallQueueState = { allowed: false, on: false, ro
 const KINDS: readonly CallKind[] = ['asked', 'promised', 'silent'];
 const LINES: readonly CallLine[] = ['messenger', 'whatsapp', 'call'];
 const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
-const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null);
+const num = (v: unknown) =>
+   typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null;
 
 /** Pure: a server reply as the page's state; anything odd = closed. */
 export const callQueueStateFrom = (v: unknown): CallQueueState => {
@@ -84,12 +85,22 @@ export async function loadCallQueue(): Promise<CallQueueState | null> {
 
 export type MarkStatus = 'saved' | 'off' | 'closed' | 'error';
 /** Never throws. */
-export async function markCall(loanId: string, outcome: CallOutcome, promisedOn?: string | null, note?: string | null): Promise<MarkStatus> {
+export async function markCall(
+   loanId: string,
+   outcome: CallOutcome,
+   promisedOn?: string | null,
+   note?: string | null
+): Promise<MarkStatus> {
    if (outcome === 'reached' && !promisedOn) return 'error';
    try {
       const { data, error } = await getSupabaseBrowserClient().rpc(
          'call_queue_mark' as never,
-         { p_loan: loanId, p_outcome: outcome, p_promised_on: outcome === 'reached' ? promisedOn : null, p_note: note?.trim() || null } as never
+         {
+            p_loan: loanId,
+            p_outcome: outcome,
+            p_promised_on: outcome === 'reached' ? promisedOn : null,
+            p_note: note?.trim() || null
+         } as never
       );
       if (error) return 'error';
       return data === 'saved' || data === 'off' || data === 'closed' ? data : 'error';
@@ -102,7 +113,8 @@ export async function markCall(loanId: string, outcome: CallOutcome, promisedOn?
 
 const LINE_NAME: Record<CallLine, string> = { messenger: 'Messenger', whatsapp: 'WhatsApp', call: 'Phone' };
 /** The Page inbox (the same link as the noon "send by hand" list). Facebook can't open one person's thread by link. */
-export const MESSENGER_INBOX_URL = 'https://business.facebook.com/latest/inbox/messenger?asset_id=1148756028310286&business_id=1338534870504694';
+export const MESSENGER_INBOX_URL =
+   'https://business.facebook.com/latest/inbox/messenger?asset_id=1148756028310286&business_id=1338534870504694';
 
 /** "16 Dec" from a yyyy-mm-dd day. Pure. */
 export const shortDay = (day: string): string => {
@@ -112,7 +124,11 @@ export const shortDay = (day: string): string => {
 
 /** The tag on the row. Pure. */
 export const rowTag = (r: CallRow): string =>
-   r.kind === 'asked' ? 'asked for a call' : r.kind === 'promised' && r.promised_on ? `promised ${shortDay(r.promised_on)}` : 'late, no reply';
+   r.kind === 'asked'
+      ? 'asked for a call'
+      : r.kind === 'promised' && r.promised_on
+        ? `promised ${shortDay(r.promised_on)}`
+        : 'late, no reply';
 
 /** "5 days late" / "due today" / "due in 2 days". Pure. */
 export const lateText = (days: number): string =>

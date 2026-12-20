@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import {
+   addDays,
    type CallOutcome,
    type CallQueueState,
    type CallRow,
@@ -15,7 +16,6 @@ import {
    phoneText,
    type PromiseChoice,
    promiseDay,
-   addDays,
    rowTag,
    shortDay,
    triedText,
@@ -39,7 +39,11 @@ const MAIN_BTN =
    'flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#8336f0] px-4 text-lg font-black text-white hover:opacity-90';
 
 function Tag({ row }: { row: CallRow }) {
-   return <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-black ${TAG_TONE[row.kind]}`}>{rowTag(row)}</span>;
+   return (
+      <span className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-black ${TAG_TONE[row.kind]}`}>
+         {rowTag(row)}
+      </span>
+   );
 }
 
 function Facts({ row }: { row: CallRow }) {
@@ -140,7 +144,12 @@ function ReachedSheet({
       </button>
    );
    return (
-      <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 min-[900px]:items-center" role="dialog" aria-modal="true" aria-labelledby="reached-title">
+      <div
+         className="fixed inset-0 z-50 !mt-0 flex items-end justify-center bg-black/60 min-[900px]:items-center"
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="reached-title"
+      >
          <div className="w-full max-w-[480px] rounded-t-3xl border border-[#2a1453] bg-[#1c0a3a] p-5 pb-8 min-[900px]:rounded-3xl min-[900px]:pb-5">
             <h3 className="text-xl font-black text-white" id="reached-title">
                Reached {row.name}
@@ -177,7 +186,12 @@ function ReachedSheet({
                value={note}
             />
             {failed ? <p className="mt-2 text-sm font-bold text-red-300">Could not save. Try again.</p> : null}
-            <button className={`${MAIN_BTN} mt-4 disabled:opacity-50`} disabled={!day || busy} onClick={() => day && onSave(day, note)} type="button">
+            <button
+               className={`${MAIN_BTN} mt-4 disabled:opacity-50`}
+               disabled={!day || busy}
+               onClick={() => day && onSave(day, note)}
+               type="button"
+            >
                {busy ? 'Saving…' : 'Save'}
             </button>
             <button className="mt-2 min-h-[44px] w-full rounded-xl text-sm font-black text-[#a89bb8]" onClick={onClose} type="button">
@@ -256,13 +270,19 @@ export default function CallTodaySection({ preview }: { preview?: CallTodayPrevi
                Call today {state?.on && rows.length ? <span className="text-[#a89bb8]">{rows.length}</span> : null}
             </h2>
             {state?.on ? (
-               <p className="mt-1 max-w-2xl text-base text-[#a89bb8]">Call, then tap what happened. Nobody gets a message from this page.</p>
+               <p className="mt-1 max-w-2xl text-base text-[#a89bb8]">
+                  Call, then tap what happened. Nobody gets a message from this page.
+               </p>
             ) : null}
          </div>
          {failed ? (
             <div className="rounded-2xl border border-red-900 bg-red-950 p-4">
                <p className="text-base font-bold text-red-300">Could not load the calls.</p>
-               <button className="mt-2 min-h-[44px] rounded-xl border border-[#3d1f6e] px-4 text-sm font-black text-[#c9bde0]" onClick={() => void load()} type="button">
+               <button
+                  className="mt-2 min-h-[44px] rounded-xl border border-[#3d1f6e] px-4 text-sm font-black text-[#c9bde0]"
+                  onClick={() => void load()}
+                  type="button"
+               >
                   Try again
                </button>
             </div>
@@ -289,7 +309,11 @@ export default function CallTodaySection({ preview }: { preview?: CallTodayPrevi
                {/* Phone: cards */}
                <ul className="space-y-3 min-[900px]:hidden">
                   {rows.map((row) => (
-                     <li className="space-y-3 rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-4" data-testid="call-row" key={row.loan_id}>
+                     <li
+                        className="space-y-3 rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-4"
+                        data-testid="call-row"
+                        key={row.loan_id}
+                     >
                         <div className="flex items-start justify-between gap-3">
                            <div className="min-w-0 space-y-1">
                               <Tag row={row} />
@@ -335,7 +359,9 @@ export default function CallTodaySection({ preview }: { preview?: CallTodayPrevi
                            </td>
                            <td className="rounded-r-2xl border-y border-r border-[#2a1453] px-4 py-3">
                               <Outcomes busy={busy === row.loan_id} compact onTap={onTap} row={row} />
-                              {rowError === row.loan_id ? <p className="mt-1 text-sm font-bold text-red-300">Could not save. Try again.</p> : null}
+                              {rowError === row.loan_id ? (
+                                 <p className="mt-1 text-sm font-bold text-red-300">Could not save. Try again.</p>
+                              ) : null}
                            </td>
                         </tr>
                      ))}

@@ -47,7 +47,17 @@ describe('call page: reading the server', () => {
          allowed: true,
          on: true,
          rows: [
-            { kind: 'silent', loan_id: 'l1', user_id: 'u1', name: 'Ben T.', owed: '30', days_late: 5, phone: '+639170000055', tried: 2, prefer: 'sms' },
+            {
+               kind: 'silent',
+               loan_id: 'l1',
+               user_id: 'u1',
+               name: 'Ben T.',
+               owed: '30',
+               days_late: 5,
+               phone: '+639170000055',
+               tried: 2,
+               prefer: 'sms'
+            },
             { kind: 'weird', loan_id: 'l2', user_id: 'u2' },
             { kind: 'asked', loan_id: 'l3', user_id: 'u3', phone: 'call me' }
          ]
@@ -74,7 +84,11 @@ describe('call page: words', () => {
       expect(phoneText('+639170000055')).toBe('+63 917 000 0055');
    });
    it('no number: their line, else the first one connected, else nothing', () => {
-      expect(messageTarget(row({ phone: null, prefer: 'messenger' }))).toEqual({ line: 'messenger', label: 'Message on Messenger', href: MESSENGER_INBOX_URL });
+      expect(messageTarget(row({ phone: null, prefer: 'messenger' }))).toEqual({
+         line: 'messenger',
+         label: 'Message on Messenger',
+         href: MESSENGER_INBOX_URL
+      });
       expect(messageTarget(row({ phone: null, prefer: 'whatsapp', username: 'ben' }))?.href).toBe('/admin/whatsapp?q=%40ben');
       expect(messageTarget(row({ phone: null, prefer: 'call', messenger: false, whatsapp: true }))?.line).toBe('whatsapp');
       expect(messageTarget(row({ phone: null, prefer: null, messenger: false, whatsapp: false }))).toBeNull();
