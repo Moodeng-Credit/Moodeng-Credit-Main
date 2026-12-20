@@ -314,7 +314,7 @@ export function AbroadCard({
          <OptionList lang={lang} onPick={(id) => setVia(id as AbroadVia)} options={OPTIONS.abroadvia} value={via} />
          {via ? (
             <NameBox
-               bad={tried ? (link ? PAYROLL.clientLink : general && isPayerName(name) ? PAYROLL.clientGeneral : PAYROLL.companyBad)[lang] : null}
+               bad={tried && bad ? (link ? PAYROLL.clientLink : general && isPayerName(name) ? PAYROLL.clientGeneral : PAYROLL.companyBad)[lang] : null}
                hint={PAYROLL.clientHint[lang]}
                label={PAYROLL.client[lang]}
                maxLength={60}
