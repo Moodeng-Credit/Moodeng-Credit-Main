@@ -476,3 +476,39 @@ describe('the send page guide', () => {
       expect(host.textContent).toContain('Like your payslip or GCash history.');
    });
 });
+
+describe('the guide on the other upload screens (sign-up, /proof, the history step)', () => {
+   it('sign-up proof card: the payslips pair only for a job paid on the 15th and 30th', async () => {
+      const { signupProofGuide, firstShots } = await import('@/lib/papersGuide');
+      expect(signupProofGuide('job', 'd1530')).toBe('payslips');
+      // One payslip a month (or weekly, or it changes): "not only one" would be wrong.
+      for (const payday of ['end', 'week', 'day', 'changes', null, undefined]) expect(signupProofGuide('job', payday)).toBeNull();
+      // Selling takes one screenshot of money received; family help takes a remittance receipt.
+      expect(signupProofGuide('sell', 'd1530')).toBeNull();
+      expect(signupProofGuide('family', 'd1530')).toBeNull();
+      expect(firstShots('payslips', 'en').map((s) => [s.slot, s.ok])).toEqual([
+         ['payslip-halves', true],
+         ['payslip-one-half', false]
+      ]);
+   });
+
+   it('/proof asks: by id only; the 2–3 month history asks get the strip without the "whole month" sheet', async () => {
+      const { guideForAsk } = await import('@/lib/papersGuide');
+      expect(guideForAsk({ id: 'papers_history', label: 'One month of GCash or bank history' })).toEqual({ guide: 'history', sheet: true });
+      expect(guideForAsk({ id: 'papers_payslips', label: 'Payslips for the whole month' })).toEqual({ guide: 'payslips', sheet: true });
+      expect(guideForAsk({ id: 'papers_payslips', label: 'Proof of what you earn' })).toEqual({ guide: 'earnings', sheet: true });
+      expect(guideForAsk({ id: 'cf_payslips', label: 'Payslips for one whole month' })).toEqual({ guide: 'payslips', sheet: true });
+      expect(guideForAsk({ id: 'wallet', label: 'GCash or Maya history' })).toEqual({ guide: 'history', sheet: false });
+      expect(guideForAsk({ id: 'cf_bank', label: 'Your GCash or bank statement' })).toEqual({ guide: 'history', sheet: false });
+      for (const [id, label] of [
+         ['papers_pay_lands', 'Where your pay arrives'],
+         ['papers_bill', 'The bill'],
+         ['remittance', 'Money you get from abroad'],
+         ['work', 'Proof you work at your company'],
+         ['address', 'Proof of address'],
+         ['p_ab12cd', 'Your latest payslip'],
+         ['p_ab12cd', 'GCash history for November']
+      ])
+         expect(guideForAsk({ id, label }), label).toBeNull();
+   });
+});

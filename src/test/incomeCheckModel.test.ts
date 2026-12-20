@@ -138,7 +138,7 @@ describe('income check adapter: one applicant', () => {
       ]);
       expect(d.answers[0]).toMatchObject({ title: 'What do you do for money?', value: 'I have a job' });
       expect(d.answers.find((a) => a.card === 'worktime')?.value).toBe('Full-time · 5 days a week');
-      expect(d.answers.find((a) => a.card === 'proof')).toMatchObject({ title: 'Show one payslip', value: '1 file sent' });
+      expect(d.answers.find((a) => a.card === 'proof')).toMatchObject({ title: 'Show your payslips', value: '1 file sent' });
       expect(d.answers.find((a) => a.card === 'payback')?.value).toBe('From my next payday');
    });
 

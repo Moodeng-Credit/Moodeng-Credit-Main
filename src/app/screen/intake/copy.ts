@@ -35,7 +35,7 @@ export const CARD_COPY: Record<CardId, { title: Text; sub?: Text }> = {
       sub: t('Your best guess is fine. You’ll show proof soon.', 'Okay lang kahit tantya. Magpapakita ka ng proof mamaya.')
    },
    side: { title: t('Any other money coming in?', 'May iba ka pa bang kita?') },
-   proof: { title: t('Show one payslip', 'Ipakita ang isang payslip') },
+   proof: { title: t('Show your payslips', 'Ipakita ang payslips mo') }, // FIL: native check
    rent: {
       title: t('How much is your rent each month?', 'Magkano ang renta mo kada buwan?'), // FIL: native check
       sub: t('Thanks. A few more so your loan fits you.', 'Salamat. Ilan pa para tama ang loan mo.')
@@ -623,13 +623,14 @@ export const followupTitle = (f: { kind: 'sender' | 'cash_in' | 'deduct' | 'lump
 /** The proof card follows their money: one payslip / money coming in / the money coming in (family). */
 export const PROOF_COPY: Record<'job' | 'sell' | 'family', { title: Text; needs: Text[]; cta: Text }> = {
    job: {
-      title: t('Show one payslip', 'Ipakita ang isang payslip'),
+      // George 2026-12-20: people send one half. "Payslips" + the ✓ / ✗ pictures (both: 1–15 and 16–30) under these.
+      title: t('Show your payslips', 'Ipakita ang payslips mo'), // FIL: native check
       needs: [
          t('A photo or a screenshot', 'Photo o screenshot'),
          t('The whole page', 'Buong page'),
          t('From this month or last month', 'Ngayong buwan o last month')
       ],
-      cta: t('Add your payslip', 'Ilagay ang payslip mo')
+      cta: t('Add your payslips', 'Ilagay ang payslips mo') // FIL: native check
    },
    sell: {
       title: t('Show money coming in', 'Ipakita ang perang pumapasok'),
