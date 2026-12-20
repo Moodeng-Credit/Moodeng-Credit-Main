@@ -111,20 +111,34 @@ export const movesFrom = (v: unknown): Record<string, MoveOffer> | undefined => 
    return out;
 };
 
-/** Every day they can pick, 'YYYY-MM-DD', from..to (at most 31). Pure. */
+/** At most this many day chips: when the settings allow more days, only the first 7 are offered. */
+export const MOVE_DAY_CHIPS = 7;
+
+/** Every day they can pick, 'YYYY-MM-DD', from..to (the first MOVE_DAY_CHIPS). Pure. */
 export const moveDays = (offer: Pick<MoveOffer, 'from' | 'to'>): string[] => {
    const days: string[] = [];
    for (
       let t = Date.parse(`${offer.from}T00:00:00Z`), end = Date.parse(`${offer.to}T00:00:00Z`);
-      t <= end && days.length < 31;
+      t <= end && days.length < MOVE_DAY_CHIPS;
       t += 86_400_000
    )
       days.push(new Date(t).toISOString().slice(0, 10));
    return days;
 };
 
-export type MoveStatus = 'moved' | 'already' | 'off' | 'closed' | 'late' | 'used_up' | 'too_far' | 'error';
+export type MoveStatus = 'moved' | 'already' | 'off' | 'closed' | 'late' | 'used_up' | 'too_far' | 'too_early' | 'error';
 export type MoveResult = { status: MoveStatus; dueOn?: string; movesLeft?: number; owed?: number };
+
+/**
+ * The due date the reward windows use (the halfway day, the "pay from" chip): the date before the borrower's own
+ * moves (loans.due_moved_days), as app_private.loan_reward_from_at does. On time still uses dueDate. Pure.
+ */
+export const rewardDueDate = (loan: { dueDate: string; dueMovedDays?: number | null }): string => {
+   const days = Number(loan.dueMovedDays ?? 0);
+   const due = Date.parse(loan.dueDate);
+   if (!Number.isInteger(days) || days <= 0 || !Number.isFinite(due)) return loan.dueDate;
+   return new Date(due - days * 86_400_000).toISOString();
+};
 
 /** Moves the due date (move_my_due_date: the server checks every rule again). Never throws. */
 export async function moveDueDate(loanId: string, day: string, reason: AnswerReason): Promise<MoveResult> {
@@ -135,7 +149,7 @@ export async function moveDueDate(loanId: string, day: string, reason: AnswerRea
       );
       if (error) return { status: 'error' };
       const o = data && typeof data === 'object' ? (data as Record<string, unknown>) : {};
-      const known = ['moved', 'already', 'off', 'closed', 'late', 'used_up', 'too_far'] as const;
+      const known = ['moved', 'already', 'off', 'closed', 'late', 'used_up', 'too_far', 'too_early'] as const;
       const status = (known as readonly unknown[]).includes(o.status) ? (o.status as MoveStatus) : 'error';
       return {
          status,

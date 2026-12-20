@@ -342,3 +342,29 @@ Deno.test('WhatsApp: kinds, and SendPulse WhatsApp events (never the text)', () 
    assertEquals(rows[0].at.getTime(), 1766200000000);
    assert(!('text' in rows[0]));
 });
+
+Deno.test('M7 an "I need more days" card is remembered (to be stamped later) only while moves are on', async () => {
+   const inserted: Array<Record<string, unknown>> = [];
+   const svc = (answer: string, moveOn: boolean | undefined) => ({
+      rpc: () => Promise.resolve({ data: facts({ answer: answer as ReminderAnswerFacts['answer'], move_on: moveOn }), error: null }),
+      from: (table: string) =>
+         table === 'admin_message_refs'
+            ? {
+                 insert: (row: Record<string, unknown>) => {
+                    inserted.push(row);
+                    return Promise.resolve({ error: null });
+                 }
+              }
+            : { select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: { value: '-100' } }) }) }) }
+   });
+   const send = () => Promise.resolve({ message_id: 42, chat: { id: -100 } });
+   await postReminderAnswerCard(svc('more_days', true), ID, send);
+   assertEquals(inserted.length, 1);
+   assertEquals([inserted[0].kind, inserted[0].ref_id, inserted[0].chat_id, inserted[0].message_id], ['reminder_answer', ID, '-100', '42']);
+   assert(String(inserted[0].original_text).startsWith('🙋 Ana R. needs 5 more days'));
+   await postReminderAnswerCard(svc('more_days', undefined), ID, send);
+   await postReminderAnswerCard(svc('more_days', false), ID, send);
+   await postReminderAnswerCard(svc('call', true), ID, send);
+   await postReminderAnswerCard(svc('more_days', true), ID, send, true);
+   assertEquals(inserted.length, 1);
+});

@@ -22,6 +22,9 @@ export interface Loan {
    // IANA zone the due day is measured in (saved when the loan was posted). The loan is overdue from
    // 00:00 the day after dueDate in this zone; see src/lib/loanDeadline.ts.
    dueTimezone?: string;
+   // Days the borrower added to dueDate themselves ("Move my due date", loans.due_moved_days). The reward windows
+   // count from dueDate minus these (rewardDueDate in src/lib/reminderAnswers.ts); on time uses dueDate.
+   dueMovedDays?: number;
    // Set while an open request is on hold (e.g. the borrower missed their video call): hidden from
    // lenders and not fundable until they book a new call. Server-only.
    onHoldSince?: string;

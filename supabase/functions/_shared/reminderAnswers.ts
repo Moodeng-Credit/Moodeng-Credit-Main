@@ -5,7 +5,7 @@
 // Switch telegram_bot_settings.reminder_answers = off | test | on (missing = off); the WhatsApp log has its own,
 // whatsapp_reply_log. SQL: migration 20261220130000_reminder_answers.sql. Nothing here moves a due date
 // (a borrower moves it in the app: _shared/dueMove.ts, migration 20261220150000).
-import { adminUserUrl, linkRows, OPEN_IN_ADMIN_TEXT, stampCard } from './adminCards.ts';
+import { adminUserUrl, linkRows, OPEN_IN_ADMIN_TEXT, rememberAdminCard, stampCard } from './adminCards.ts';
 import {
    chatReply,
    MOVE_IN_APP_REPLY,
@@ -45,6 +45,8 @@ export type ReminderAnswerFacts = {
    awake: string | null;
    phone: string | null;
    repaid_before: number;
+   /** "Move my due date" is on for them: the card is remembered so a later move of their own can stamp it. */
+   move_on?: boolean;
 };
 
 export const REASON_WORDS: Record<string, string> = {
@@ -112,7 +114,8 @@ export const postReminderAnswerCard = async (
    const { data: setting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle();
    const chatId = (setting as { value?: string } | null)?.value?.trim();
    if (!chatId) return { ok: false, skipped: 'kyc_alert_chat_id is not set' };
-   await send(chatId, card.text, card.keyboard);
+   const sent = await send(chatId, card.text, card.keyboard);
+   if (facts.move_on && facts.answer === 'more_days') await rememberAdminCard(svc, { kind: 'reminder_answer', refId: facts.id, ...card }, sent);
    return { ok: true };
 };
 

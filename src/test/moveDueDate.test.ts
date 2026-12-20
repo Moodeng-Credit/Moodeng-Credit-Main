@@ -13,13 +13,15 @@ import {
    ANSWERS_OFF,
    answerStateFrom,
    cantPayPreviewFrom,
+   MOVE_DAY_CHIPS,
    moveDayLabel,
    moveDays,
    type MoveResult,
    movesFrom,
    moveUsd,
    PREVIEW_MOVE,
-   type ReminderAnswerState
+   type ReminderAnswerState,
+   rewardDueDate
 } from '@/lib/reminderAnswers';
 
 const fake = vi.hoisted(() => ({
@@ -28,9 +30,12 @@ const fake = vi.hoisted(() => ({
    result: { status: 'moved' } as MoveResult,
    moves: [] as unknown[][],
    asked: 0,
-   tracked: [] as Array<[string, Record<string, unknown>]>
+   tracked: [] as Array<[string, Record<string, unknown>]>,
+   rpcData: null as unknown
 }));
-vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ rpc: () => Promise.resolve({ data: null, error: null }) }) }));
+vi.mock('@/lib/supabase/client', () => ({
+   getSupabaseBrowserClient: () => ({ rpc: () => Promise.resolve({ data: fake.rpcData, error: null }) })
+}));
 vi.mock('posthog-js', () => ({ default: { capture: (e: string, p: Record<string, unknown>) => fake.tracked.push([e, p]) } }));
 vi.mock('@/i18n', async (orig) => ({ ...(await orig<object>()), useLocalization: () => ({ locale: 'en' }) }));
 vi.mock('@/i18n/LocalizationProvider', async (orig) => ({ ...(await orig<object>()), useLocalization: () => ({ locale: 'en' }) }));
@@ -87,6 +92,36 @@ describe('rules', () => {
       expect(moveDayLabel('2026-12-26', 'en', 'day')).toBe('26');
       expect(moveUsd(60)).toBe('$60');
       expect(moveUsd(60.5)).toBe('$60.50');
+   });
+   it('M8 at most 7 day chips: when the settings allow 14 days, the first 7', () => {
+      expect(MOVE_DAY_CHIPS).toBe(7);
+      expect(moveDays({ from: '2026-12-23', to: '2027-01-05' })).toEqual([
+         '2026-12-23',
+         '2026-12-24',
+         '2026-12-25',
+         '2026-12-26',
+         '2026-12-27',
+         '2026-12-28',
+         '2026-12-29'
+      ]);
+   });
+   it('M8 Indonesia: the server sends no moves key, so nothing is offered', () => {
+      expect(answerStateFrom({ on: true, phone: null, open: [] }).moves).toBeUndefined();
+   });
+   it('M3 rewardDueDate: the date before the borrower moved it; team extensions (0) and odd values leave it', () => {
+      expect(rewardDueDate({ dueDate: '2026-12-15T00:00:00.000Z', dueMovedDays: 7 })).toBe('2026-12-08T00:00:00.000Z');
+      expect(rewardDueDate({ dueDate: '2026-12-15T16:00:00.000Z', dueMovedDays: 2 })).toBe('2026-12-13T16:00:00.000Z');
+      expect(rewardDueDate({ dueDate: '2026-12-15T00:00:00.000Z' })).toBe('2026-12-15T00:00:00.000Z');
+      expect(rewardDueDate({ dueDate: '2026-12-15T00:00:00.000Z', dueMovedDays: 0 })).toBe('2026-12-15T00:00:00.000Z');
+      expect(rewardDueDate({ dueDate: '2026-12-15T00:00:00.000Z', dueMovedDays: -1 })).toBe('2026-12-15T00:00:00.000Z');
+   });
+   it('M2d the server\'s "too_early" is understood (not an error)', async () => {
+      const real = await vi.importActual<typeof ReminderAnswersModule>('@/lib/reminderAnswers');
+      fake.rpcData = { status: 'too_early' };
+      expect(await real.moveDueDate('loan-1', '2026-12-26', 'pay_late')).toEqual({ status: 'too_early' });
+      fake.rpcData = { status: 'something new' };
+      expect((await real.moveDueDate('loan-1', '2026-12-26', 'pay_late')).status).toBe('error');
+      fake.rpcData = null;
    });
    it('preview: move and moved sheets on a made-up loan; plain card has no move', () => {
       expect(cantPayPreviewFrom('?cantpay=card', 'l').state.moves).toBeUndefined();
@@ -251,6 +286,39 @@ describe('the card', () => {
       expect(fake.tracked).toEqual([]);
       await click(byText('Close'));
       expect(links()).toEqual(['I need more days', 'Call me']);
+   });
+   it('M2d the server says too early (a direct call long before the due day): the same refusal, nothing moved', async () => {
+      fake.result = { status: 'too_early' };
+      await render();
+      await click(q('cant-pay-move'));
+      await click(byText('Pay is late'));
+      await click(q('move-send'));
+      expect(document.body.textContent).toContain('This date can’t be moved now.');
+      expect(movedCalls).toBe(0);
+      expect(fake.tracked).toEqual([]);
+   });
+   it('M8 the move and Moved sheets are masked whole in recordings; the plain sheets are as before', async () => {
+      await render();
+      await click(q('cant-pay-move'));
+      const sheet = document.querySelector('[role="dialog"]');
+      expect(sheet?.getAttribute('data-testid')).toBe('cant-pay-move');
+      expect(sheet?.classList.contains('ph-no-capture')).toBe(true);
+      expect(sheet?.getAttribute('data-clarity-mask')).toBe('true');
+      await click(byText('Pay is late'));
+      await click(q('move-send'));
+      const moved = document.querySelector('[role="dialog"]');
+      expect(moved?.getAttribute('data-testid')).toBe('cant-pay-moved');
+      expect(moved?.classList.contains('ph-no-capture')).toBe(true);
+      expect(moved?.getAttribute('data-clarity-mask')).toBe('true');
+   });
+   it('M8 the "Call me" sheet keeps its own masking only (unchanged)', async () => {
+      fake.state = { on: true, phone: '+639170000000', open: [] };
+      await render();
+      await click(byText('Call me'));
+      const sheet = document.querySelector('[role="dialog"]');
+      expect(sheet?.getAttribute('data-testid')).toBe('cant-pay-call');
+      expect(sheet?.classList.contains('ph-no-capture')).toBe(false);
+      expect(sheet?.hasAttribute('data-clarity-mask')).toBe(false);
    });
    it('a failed call: try again, the sheet stays', async () => {
       fake.result = { status: 'error' };

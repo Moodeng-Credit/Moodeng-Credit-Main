@@ -90,3 +90,47 @@ Deno.test('chat tap "I need more days": a loan they can move gets the app link; 
    assertEquals(replies, [MOVE_IN_APP_REPLY, MOVE_IN_APP_REPLY, 'We got it. We answer today.', 'Thanks. See you on the 30th.']);
    assertEquals(MOVE_IN_APP_REPLY, 'Pick your new date here: moodeng.app/repay');
 });
+
+Deno.test('M2e team line: "also moved the last loan" only when true', () => {
+   assertEquals(
+      dueMovedLine(facts({ moved_last_loan: true })),
+      '📅 Ana R. moved the due date: Tue 22 → Sun 27 Dec (+5) · pay is late · move 1 of 2 · also moved the last loan'
+   );
+   assertEquals(dueMovedLine(facts({ moved_last_loan: false })).includes('last loan'), false);
+});
+
+Deno.test('M7 the "needs more days" cards this move closed are stamped "moved it themselves"; none = no query', async () => {
+   const claimed: string[] = [];
+   const svc = (closed: string[] | null) => ({
+      rpc: () => Promise.resolve({ data: facts({ closed_answers: closed }), error: null }),
+      from: (table: string) => {
+         if (table === 'telegram_bot_settings') {
+            return { select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: { value: '-100' } }) }) }) };
+         }
+         // admin_message_refs: the remembered cards for one answer, claimed (deleted) and returned to be edited
+         const q: Record<string, string> = {};
+         const chain = {
+            delete: () => chain,
+            eq: (k: string, v: string) => {
+               q[k] = v;
+               return chain;
+            },
+            select: () => {
+               claimed.push(`${table} ${q.kind} ${q.ref_id}`);
+               return Promise.resolve({ data: [], error: null });
+            }
+         };
+         return chain;
+      }
+   });
+   const send = () => Promise.resolve();
+   const a1 = '00000000-0000-4000-8000-0000000000a1';
+   const a2 = '00000000-0000-4000-8000-0000000000a2';
+   assertEquals(await postDueMovedLine(svc([a1, a2]), ID, send), { ok: true });
+   assertEquals(claimed, [`admin_message_refs reminder_answer ${a1}`, `admin_message_refs reminder_answer ${a2}`]);
+   claimed.length = 0;
+   await postDueMovedLine(svc([]), ID, send);
+   await postDueMovedLine(svc(null), ID, send);
+   await postDueMovedLine(svc([a1]), ID, send, true);
+   assertEquals(claimed, []);
+});

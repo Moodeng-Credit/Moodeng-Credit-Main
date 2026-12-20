@@ -51,7 +51,10 @@ export type AdminCardKind =
    // Discord only (Telegram's copies are stamped by their own tap): the pre-screening card (ref = pre_screenings id)
    // and a proof of income that waits for the team (ref = income_documents id).
    | 'prescreen'
-   | 'income_doc';
+   | 'income_doc'
+   // Telegram: an "I need more days" card while "Move my due date" is on (ref = reminder_answers id), stamped when the
+   // borrower then moves the date themselves (_shared/dueMove.ts).
+   | 'reminder_answer';
 
 export type CardLink = { text: string; url: string };
 

@@ -131,7 +131,7 @@ export default function CantPayCard({
       } else if (r.status === 'error') {
          setError(true);
       } else {
-         // late / used up / too far / closed / off: the server said no; show the old answers again.
+         // late / used up / too far / too early / closed / off: the server said no; show the old answers again.
          setRefused(true);
       }
    };
@@ -213,7 +213,9 @@ export default function CantPayCard({
                <div
                   aria-label={sheet === 'call' ? t.callThis : sheet === 'move' ? t.whenPay : sheet === 'moved' ? t.moved : t.title}
                   aria-modal="true"
-                  className="flex w-full max-w-[440px] flex-col gap-4 rounded-t-[24px] bg-white px-5 pb-8 pt-5 shadow-[0_-6px_30px_rgba(59,47,74,0.18)] dark:bg-dv2-card"
+                  // The move sheets (their due day, amount, reason) are masked whole in session recordings.
+                  className={`flex w-full max-w-[440px] flex-col gap-4 rounded-t-[24px] bg-white px-5 pb-8 pt-5 shadow-[0_-6px_30px_rgba(59,47,74,0.18)] dark:bg-dv2-card${sheet === 'move' || sheet === 'moved' ? ' ph-no-capture' : ''}`}
+                  data-clarity-mask={sheet === 'move' || sheet === 'moved' ? 'true' : undefined}
                   data-testid={`cant-pay-${sheet}`}
                   onClick={(e) => e.stopPropagation()}
                   role="dialog"

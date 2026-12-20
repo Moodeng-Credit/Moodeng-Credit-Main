@@ -79,6 +79,7 @@ const mapSupabaseLoanToLoan = (row: LoanRow): Loan => ({
    repaymentStatus: row.repayment_status,
    dueDate: row.due_date,
    dueTimezone: row.due_timezone ?? undefined,
+   dueMovedDays: Number((row as { due_moved_days?: number | null }).due_moved_days ?? 0) || undefined,
    onHoldSince: row.on_hold_since ?? undefined,
    isTest: Boolean((row as { is_test?: boolean | null }).is_test),
    creditLimitAtRepayment:
