@@ -116,15 +116,17 @@ select pg_temp.check('a Paid, test, test-user, Indonesia or refunded loan is in 
     where e->>'full_name' in ('Eva Paid', 'Fe Testloan', 'Gil Testuser', 'Ida Indonesia', 'Ned Refunded', 'Kit Cashed', 'Dan Far')) from b));
 select pg_temp.check('only allowed fields (no email, wallet, ids)',
   (select bool_and((select bool_and(k in ('key', 'first_name', 'full_name', 'username', 'facebook_name', 'facebook_url', 'whatsapp',
-      'whatsapp_verified', 'due_date', 'days_late', 'days_left', 'funded_date', 'amount', 'owed', 'total_left', 'loans')) from jsonb_object_keys(e) k))
+      'whatsapp_verified', 'due_date', 'days_late', 'days_left', 'funded_date', 'amount', 'owed', 'total_left', 'loans',
+      'phone', 'last_contact_at', 'last_channel', 'last_result', 'last_promise_date', 'last_contact_id', 'contacts',
+      'tries', 'contacted_today')) from jsonb_object_keys(e) k))
    from b, jsonb_array_elements((j->'overdue') || (j->'due_soon') || (j->'new_funded')) e));
 select pg_temp.check('the row key is not the user id',
   (select bool_and(e->>'key' ~ '^[0-9a-f]{32}$' and e->>'key' <> pg_temp.u(11)::text and position('0000-0000' in e->>'key') = 0)
    from b, jsonb_array_elements((j->'overdue') || (j->'due_soon') || (j->'new_funded')) e));
 select pg_temp.check('done: this month 2 on time, 1 late',
-  (select j->'done'->'this_month' = '{"on_time": 2, "late": 1}'::jsonb from b), (select (j->'done')::text from b));
+  (select j->'done'->'this_month' @> '{"on_time": 2, "late": 1}'::jsonb from b), (select (j->'done')::text from b));
 select pg_temp.check('done: last month 1 on time, 2 late (older ones and her own not counted)',
-  (select j->'done'->'last_month' = '{"on_time": 1, "late": 2}'::jsonb from b), (select (j->'done')::text from b));
+  (select j->'done'->'last_month' @> '{"on_time": 1, "late": 2}'::jsonb from b), (select (j->'done')::text from b));
 
 -- Rows close by themselves.
 update public.loans set repayment_status = 'Paid', repaid_amount = total_repayment_amount, repaid_at = now()
@@ -132,7 +134,7 @@ update public.loans set repayment_status = 'Paid', repaid_amount = total_repayme
 select pg_temp.check('a late borrower who repays leaves overdue',
   pg_temp.names(pg_temp.board(1)->'overdue') = 'Ben Later', (pg_temp.board(1)->'overdue')::text);
 select pg_temp.check('and counts as a late repay this month',
-  pg_temp.board(1)->'done'->'this_month' = '{"on_time": 2, "late": 2}'::jsonb, (pg_temp.board(1)->'done')::text);
+  pg_temp.board(1)->'done'->'this_month' @> '{"on_time": 2, "late": 2}'::jsonb, (pg_temp.board(1)->'done')::text);
 insert into public.withdrawals (borrower_user_id, amount, created_at) values (pg_temp.u(19), 15, now());
 select pg_temp.check('a new borrower who cashes out leaves new',
   pg_temp.names(pg_temp.board(1)->'new_funded') = 'Lia Oldcash,Max Soonnew', (pg_temp.board(1)->'new_funded')::text);
@@ -143,14 +145,14 @@ select pg_temp.check('a new borrower who repays leaves new and due soon',
 
 -- Max (due in 5 days) repaid on time just now: this month is 3 on time, 2 late.
 select pg_temp.check('an early repay counts on time',
-  pg_temp.board(1)->'done'->'this_month' = '{"on_time": 3, "late": 2}'::jsonb, (pg_temp.board(1)->'done')::text);
+  pg_temp.board(1)->'done'->'this_month' @> '{"on_time": 3, "late": 2}'::jsonb, (pg_temp.board(1)->'done')::text);
 -- An admin with no row: since = start of last month.
 select pg_temp.check('admin with no row: done covers this month and last month',
-  pg_temp.board(90)->'done'->'last_month' = '{"on_time": 1, "late": 2}'::jsonb, (pg_temp.board(90)->'done')::text);
+  pg_temp.board(90)->'done'->'last_month' @> '{"on_time": 1, "late": 2}'::jsonb, (pg_temp.board(90)->'done')::text);
 -- A later "since" cuts what counts.
 update app_private.followup_helpers set since = (select this_start from m) + interval '90 minutes' where user_id = pg_temp.u(1);
 select pg_temp.check('done counts only from her start',
-  pg_temp.board(1)->'done' = '{"this_month": {"on_time": 2, "late": 2}, "last_month": {"on_time": 0, "late": 0}}'::jsonb,
+  pg_temp.board(1)->'done' @> '{"this_month": {"on_time": 2, "late": 2}, "last_month": {"on_time": 0, "late": 0}}'::jsonb,
   (pg_temp.board(1)->'done')::text);
 select pg_temp.check('null caller gets empty lists', jsonb_array_length(app_private.followup_board_for(null)->'overdue') = 0);
 
@@ -220,6 +222,282 @@ select pg_temp.check('extended after going overdue, then repaid: late',
    and (pg_temp.board(1)->'done'->'this_month'->>'on_time')::int = (select (j->>'on_time')::int from d0))
   or (now() at time zone 'Asia/Manila')::date = date_trunc('month', now() at time zone 'Asia/Manila')::date,
   (pg_temp.board(1)->'done')::text);
+
+
+-- ===== Contacts, results, attribution and pay. Fresh people; every earlier loan becomes a test loan so the
+-- month-wide on-time share only sees the loans below.
+update public.loans set is_test = true;
+create or replace function pg_temp.raises(p_sql text) returns text language plpgsql as $$
+begin execute p_sql; return 'none'; exception when others then return sqlstate; end $$;
+create or replace function pg_temp.key(n int) returns text language sql immutable as $$ select md5(pg_temp.u(n)::text || 'followup') $$;
+create or replace function pg_temp.contact(h int, n int, p_list text, p_at timestamptz, p_channel text default 'call') returns bigint
+language sql as $$
+  insert into app_private.followup_contacts (helper_user_id, borrower_user_id, channel, list, created_at)
+  values (pg_temp.u(h), pg_temp.u(n), p_channel, p_list, p_at) returning id $$;
+-- A loan with a set due day (timestamptz), funded 30 days before it, repaid at p_repaid_at (null = not repaid).
+create or replace function pg_temp.loan_at(n int, p_due timestamptz, p_repaid_at timestamptz, p_total numeric default 16.5) returns void
+language sql as $$
+  insert into public.loans (borrower_user_id, loan_status, repayment_status, loan_amount, total_repayment_amount, repaid_amount,
+    due_date, due_timezone, funded_at, repaid_at)
+  values (pg_temp.u(n), 'Lent', case when p_repaid_at is null then 'Unpaid' else 'Paid' end, 15, p_total,
+    case when p_repaid_at is null then 0 else p_total end, p_due, 'Asia/Manila', p_due - interval '30 days', p_repaid_at) $$;
+create or replace function pg_temp.row_of(p_board jsonb, p_name text) returns jsonb language sql as $$
+  select e from jsonb_array_elements((p_board->'overdue') || (p_board->'due_soon') || (p_board->'new_funded')) e
+  where e->>'full_name' = p_name limit 1 $$;
+
+create temp table t as select
+  (date_trunc('month', now() at time zone 'Asia/Manila') at time zone 'Asia/Manila') as m0,
+  ((date_trunc('month', now() at time zone 'Asia/Manila') - interval '1 month') at time zone 'Asia/Manila') as l0;
+grant select on t to authenticated, anon;
+
+-- Helper 101 (pay on), helper 102 (all settings 0), borrowers 111+.
+select pg_temp.person(101, 'Hana Two', '639170000101');
+select pg_temp.person(102, 'Other Helper', '639170000102');
+insert into app_private.followup_helpers (user_id, since) values (pg_temp.u(101), (select l0 from t)), (pg_temp.u(102), (select l0 from t));
+select pg_temp.person(111, 'Ann Overdue', '639170000111');  select pg_temp.loan(111, - interval '3 days');
+select pg_temp.person(112, 'Bea Soon', '639170000112');     select pg_temp.loan(112, interval '4 days');
+select pg_temp.person(113, 'Cal Tried', '639170000113');    select pg_temp.loan(113, - interval '6 days');
+select pg_temp.person(114, 'Dee Newonly', '639170000114');  select pg_temp.loan(114, interval '28 days', 16.5, 0, 'Unpaid', false, interval '1 day');
+select pg_temp.loan(101, - interval '2 days');  -- her own late loan
+
+-- Who may call.
+select pg_temp.check('grants: anon cannot call the new functions; authenticated can; contacts table closed',
+  not has_function_privilege('anon', 'public.log_followup_contact(text, text, text)', 'execute')
+  and not has_function_privilege('anon', 'public.save_followup_result(bigint, text, date, text)', 'execute')
+  and not has_function_privilege('anon', 'public.admin_followup_board(text)', 'execute')
+  and has_function_privilege('authenticated', 'public.log_followup_contact(text, text, text)', 'execute')
+  and has_function_privilege('authenticated', 'public.save_followup_result(bigint, text, date, text)', 'execute')
+  and not has_function_privilege('authenticated', 'app_private.followup_credited(uuid, uuid, timestamptz, timestamptz)', 'execute')
+  and not has_function_privilege('authenticated', 'app_private.followup_pay_month(uuid, timestamptz, timestamptz, integer)', 'execute')
+  and not has_function_privilege('authenticated', 'app_private.followup_open_loans(uuid)', 'execute')
+  and not has_table_privilege('authenticated', 'app_private.followup_contacts', 'select')
+  and not has_table_privilege('authenticated', 'app_private.followup_contacts', 'insert'));
+select pg_temp.as_user(2);
+select pg_temp.check('a non-helper cannot log a contact (42501)',
+  pg_temp.raises(format('select public.log_followup_contact(%L, ''call'', ''overdue'')', pg_temp.key(111))) = '42501');
+select pg_temp.as_user(null);
+select pg_temp.check('signed out cannot log (42501)',
+  pg_temp.raises(format('select public.log_followup_contact(%L, ''call'', ''overdue'')', pg_temp.key(111))) = '42501');
+
+select pg_temp.as_user(101);
+select pg_temp.check('a made-up key is refused (P0002)',
+  pg_temp.raises('select public.log_followup_contact(''0123456789abcdef0123456789abcdef'', ''call'', ''overdue'')') = 'P0002');
+select pg_temp.check('her own key is refused (P0002)',
+  pg_temp.raises(format('select public.log_followup_contact(%L, ''call'', ''overdue'')', pg_temp.key(101))) = 'P0002');
+select pg_temp.check('a bad channel or list is refused',
+  pg_temp.raises(format('select public.log_followup_contact(%L, ''sms'', ''overdue'')', pg_temp.key(111))) = '22023'
+  and pg_temp.raises(format('select public.log_followup_contact(%L, ''call'', ''later'')', pg_temp.key(111))) = '22023');
+
+create temp table ids (name text, id bigint);
+grant all on ids to authenticated, anon;
+insert into ids select 'a1', (public.log_followup_contact(pg_temp.key(111), 'whatsapp', 'overdue')->>'id')::bigint;
+insert into ids select 'a2', (public.log_followup_contact(pg_temp.key(111), 'whatsapp', 'overdue')->>'id')::bigint;
+insert into ids select 'a3', (public.log_followup_contact(pg_temp.key(111), 'call', 'overdue')->>'id')::bigint;
+select pg_temp.check('log returns only an id',
+  (select array_agg(k) = array['id'] from jsonb_object_keys(public.log_followup_contact(pg_temp.key(111), 'call', 'overdue')) k));
+select pg_temp.check('same channel within 30 minutes = the same contact; another channel = a new one',
+  (select id from ids where name = 'a1') = (select id from ids where name = 'a2')
+  and (select id from ids where name = 'a3') <> (select id from ids where name = 'a1'));
+update app_private.followup_contacts set created_at = now() - interval '31 minutes' where id = (select id from ids where name = 'a1');
+insert into ids select 'a4', (public.log_followup_contact(pg_temp.key(111), 'whatsapp', 'overdue')->>'id')::bigint;
+select pg_temp.check('after 30 minutes the same channel is a new contact',
+  (select id from ids where name = 'a4') <> (select id from ids where name = 'a1'));
+insert into ids select 'd1', (public.log_followup_contact(pg_temp.key(114), 'call', 'overdue')->>'id')::bigint;
+select pg_temp.check('a claimed list the person is not on is stored as the list they are on (New only → new)',
+  (select list from app_private.followup_contacts where id = (select id from ids where name = 'd1')) = 'new');
+
+-- Results.
+create temp table sv as select public.save_followup_result((select id from ids where name = 'a4'), 'no_answer', null, '  rang twice  ') as r;
+select pg_temp.check('she saves a result on her contact',
+  (select r = '{"ok": true}'::jsonb from sv)
+  and (select note = 'rang twice' and result = 'no_answer' and result_at is not null from app_private.followup_contacts
+       where id = (select id from ids where name = 'a4')));
+select pg_temp.check('a bad result and a too long note are refused',
+  pg_temp.raises(format('select public.save_followup_result(%s, ''maybe'')', (select id from ids where name = 'a4'))) = '22023'
+  and pg_temp.raises(format('select public.save_followup_result(%s, ''talked'', null, %L)', (select id from ids where name = 'a4'), repeat('x', 501))) = '22023');
+select pg_temp.check('promise day: yesterday and 61 days ahead are refused',
+  pg_temp.raises(format('select public.save_followup_result(%s, ''will_pay'', %L)', (select id from ids where name = 'a4'),
+    (now() at time zone 'Asia/Manila')::date - 1)) = '22023'
+  and pg_temp.raises(format('select public.save_followup_result(%s, ''will_pay'', %L)', (select id from ids where name = 'a4'),
+    (now() at time zone 'Asia/Manila')::date + 61)) = '22023');
+select public.save_followup_result((select id from ids where name = 'a4'), 'will_pay', (now() at time zone 'Asia/Manila')::date + 3, '');
+select pg_temp.check('will_pay keeps the promise day; an empty note is null',
+  (select promise_date = (now() at time zone 'Asia/Manila')::date + 3 and note is null from app_private.followup_contacts
+   where id = (select id from ids where name = 'a4')));
+select public.save_followup_result((select id from ids where name = 'a3'), 'talked', (now() at time zone 'Asia/Manila')::date + 3);
+select pg_temp.check('a promise day is dropped for any other result',
+  (select promise_date is null and result = 'talked' from app_private.followup_contacts where id = (select id from ids where name = 'a3')));
+select pg_temp.as_user(102);
+select pg_temp.check('another helper cannot save her contact (P0002)',
+  pg_temp.raises(format('select public.save_followup_result(%s, ''talked'')', (select id from ids where name = 'a4'))) = 'P0002');
+select pg_temp.as_user(2);
+select pg_temp.check('a non-helper cannot save (42501)',
+  pg_temp.raises(format('select public.save_followup_result(%s, ''talked'')', (select id from ids where name = 'a4'))) = '42501');
+select pg_temp.as_user(101);
+update app_private.followup_contacts set created_at = now() - interval '8 days' where id = (select id from ids where name = 'a1');
+select pg_temp.check('not after 7 days',
+  pg_temp.raises(format('select public.save_followup_result(%s, ''talked'')', (select id from ids where name = 'a1'))) = '22023');
+
+-- Another helper's contact with Ann, made after hers: never shown to her.
+select pg_temp.as_user(102);
+insert into ids select 'o1', (public.log_followup_contact(pg_temp.key(111), 'facebook', 'overdue')->>'id')::bigint;
+update app_private.followup_contacts set created_at = now() + interval '1 minute' where id = (select id from ids where name = 'o1');
+select pg_temp.as_user(101);
+select pg_temp.check('the row shows HER last contact, not another helper''s',
+  (select (r->>'last_contact_id')::bigint = (select id from ids where name = 'a4') and r->>'last_channel' = 'whatsapp'
+     and r->>'last_result' = 'will_pay' and r->>'last_promise_date' = ((now() at time zone 'Asia/Manila')::date + 3)::text
+     and (r->>'contacts')::int = 3 and r->>'phone' = '639170000111' and r->>'whatsapp' = r->>'phone' and r->>'last_contact_at' is not null
+   from (select pg_temp.row_of(pg_temp.board(101), 'Ann Overdue') as r) x),
+  pg_temp.row_of(pg_temp.board(101), 'Ann Overdue')::text);
+select pg_temp.check('and the other helper sees only hers',
+  (select (r->>'last_contact_id')::bigint = (select id from ids where name = 'o1') and (r->>'contacts')::int = 1
+   from (select pg_temp.row_of(pg_temp.board(102), 'Ann Overdue') as r) x));
+select pg_temp.check('a person she never contacted has empty contact fields',
+  (select r->'last_contact_at' = 'null'::jsonb and (r->>'contacts')::int = 0 and (r->>'tries')::int = 0
+     and not (r->>'contacted_today')::boolean
+   from (select pg_temp.row_of(pg_temp.board(101), 'Bea Soon') as r) x));
+
+-- Tries (Manila days) and contacted today.
+select pg_temp.contact(101, 112, 'soon', now(), 'call');
+select pg_temp.contact(101, 112, 'soon', now(), 'whatsapp');
+select pg_temp.contact(101, 113, 'overdue', now() - interval '1 day');
+select pg_temp.contact(101, 113, 'overdue', now() - interval '2 days');
+select pg_temp.contact(102, 113, 'overdue', now() - interval '3 days');
+select pg_temp.contact(102, 113, 'overdue', now());
+select pg_temp.check('two contacts on one day = 1 try, contacted today',
+  (select (r->>'tries')::int = 1 and (r->>'contacted_today')::boolean and (r->>'contacts')::int = 2
+   from (select pg_temp.row_of(pg_temp.board(101), 'Bea Soon') as r) x),
+  pg_temp.row_of(pg_temp.board(101), 'Bea Soon')::text);
+select pg_temp.check('contacts on two days = 2 tries; yesterday is not today; the other helper''s do not count',
+  (select (r->>'tries')::int = 2 and not (r->>'contacted_today')::boolean
+   from (select pg_temp.row_of(pg_temp.board(101), 'Cal Tried') as r) x),
+  pg_temp.row_of(pg_temp.board(101), 'Cal Tried')::text);
+select pg_temp.check('rows still carry only allowed fields after contacts (no email, wallet, ids)',
+  (select bool_and((select bool_and(k in ('key', 'first_name', 'full_name', 'username', 'facebook_name', 'facebook_url', 'whatsapp',
+      'whatsapp_verified', 'due_date', 'days_late', 'days_left', 'funded_date', 'amount', 'owed', 'total_left', 'loans',
+      'phone', 'last_contact_at', 'last_channel', 'last_result', 'last_promise_date', 'last_contact_id', 'contacts',
+      'tries', 'contacted_today')) from jsonb_object_keys(e) k))
+     and bool_and(position(pg_temp.u(111)::text in e::text) = 0 and position('@example.com' in e::text) = 0 and position('0xabc' in e::text) = 0)
+   from jsonb_array_elements((pg_temp.board(101)->'overdue') || (pg_temp.board(101)->'due_soon') || (pg_temp.board(101)->'new_funded')) e));
+
+-- Attribution rule.
+create temp table rp as select now() - interval '1 day' as at;
+grant select on rp to authenticated, anon;
+select pg_temp.person(121, 'Attr Before');   select pg_temp.contact(101, 121, 'overdue', (select at from rp) - interval '2 days');
+select pg_temp.person(122, 'Attr After');    select pg_temp.contact(101, 122, 'overdue', (select at from rp) + interval '1 hour');
+select pg_temp.person(123, 'Attr Old');      select pg_temp.contact(101, 123, 'soon', (select at from rp) - interval '11 days');
+select pg_temp.person(124, 'Attr Prefund');  select pg_temp.contact(101, 124, 'overdue', (select at from rp) - interval '6 days');
+select pg_temp.person(125, 'Attr Newlist');  select pg_temp.contact(101, 125, 'new', (select at from rp) - interval '2 days');
+select pg_temp.person(126, 'Attr Otherhelper'); select pg_temp.contact(102, 126, 'overdue', (select at from rp) - interval '2 days');
+select pg_temp.check('attribution: contact before the repay, within 10 days, after funding, from overdue/soon = hers',
+  app_private.followup_credited(pg_temp.u(101), pg_temp.u(121), (select at from rp), (select at from rp) - interval '30 days')
+  and app_private.followup_credited(pg_temp.u(101), pg_temp.u(123), (select at from rp), (select at from rp) - interval '30 days') is false
+  and app_private.followup_credited(pg_temp.u(101), pg_temp.u(122), (select at from rp), (select at from rp) - interval '30 days') is false
+  and app_private.followup_credited(pg_temp.u(101), pg_temp.u(124), (select at from rp), (select at from rp) - interval '5 days') is false
+  and app_private.followup_credited(pg_temp.u(101), pg_temp.u(125), (select at from rp), (select at from rp) - interval '30 days') is false
+  and app_private.followup_credited(pg_temp.u(101), pg_temp.u(126), (select at from rp), (select at from rp) - interval '30 days') is false);
+select pg_temp.check('attribution: 9 days 23 hours before still counts',
+  (select app_private.followup_credited(pg_temp.u(101), pg_temp.u(123), (select at from rp) - interval '1 day' - interval '1 hour', (select at from rp) - interval '30 days')));
+
+-- Pay: helper 101 = $40 fixed, $0.75 per loan, $15 bonus at 95%, 10% backlog, cap $100. All in LAST month (fixed dates).
+update app_private.followup_helpers set fixed_usd = 40, per_loan_usd = 0.75, on_time_bonus_usd = 15, on_time_bonus_pct = 95,
+  backlog_pct = 10, cap_usd = 100 where user_id = pg_temp.u(101);
+-- Due day = Manila day 6 of last month (deadline = end of it); on time = repaid a day before; late = a day after.
+create temp table dd as select (select l0 from t) + interval '5 days 12 hours' as due,
+  app_private.loan_day_end((((select l0 from t) + interval '5 days 12 hours') at time zone 'UTC')::date, 'Asia/Manila') as deadline;
+grant select on dd to authenticated, anon;
+do $$ begin
+  for i in 1..18 loop  -- on time, credited (contact a day before the repay, from Due soon)
+    perform pg_temp.person(200 + i, 'Pay Ontime ' || i, '6391700002' || lpad(i::text, 2, '0'));
+    perform pg_temp.loan_at(200 + i, (select due from dd), (select deadline from dd) - interval '1 day');
+    perform pg_temp.contact(101, 200 + i, 'soon', (select deadline from dd) - interval '2 days');
+  end loop;
+end $$;
+select pg_temp.person(231, 'Pay Nocontact');  select pg_temp.loan_at(231, (select due from dd), (select deadline from dd) - interval '1 day');
+select pg_temp.person(232, 'Pay Late');       select pg_temp.loan_at(232, (select due from dd), (select deadline from dd) + interval '1 day');
+select pg_temp.contact(101, 232, 'overdue', (select deadline from dd) + interval '2 hours');
+-- Already overdue when she started (due 10 days before her start), $50, repaid last month after her contact.
+select pg_temp.person(233, 'Pay Backlog');    select pg_temp.loan_at(233, (select l0 from t) - interval '10 days', (select l0 from t) + interval '3 days', 50);
+select pg_temp.contact(101, 233, 'overdue', (select l0 from t) + interval '2 days');
+-- Already overdue at her start but repaid with no contact of hers: not hers.
+select pg_temp.person(234, 'Pay Backlog Nocontact'); select pg_temp.loan_at(234, (select l0 from t) - interval '10 days', (select l0 from t) + interval '4 days', 80);
+
+select pg_temp.check('done last month: 19 on time / 3 late in all; hers 18 / 2',
+  pg_temp.board(101)->'done'->'last_month' = '{"on_time": 19, "late": 3, "contacted_on_time": 18, "contacted_late": 2}'::jsonb,
+  (pg_temp.board(101)->'done')::text);
+select pg_temp.check('pay, bonus on track (19 of 20 = 95.0%), cap not reached: 40 + 20 x 0.75 + 15 + 10% of 50 = 75.00',
+  (select p->>'fixed' = '40.00' and (p->>'loans')::int = 20 and (p->>'per_loan_total')::numeric = 15
+     and (p->>'on_time_pct')::numeric = 95.0 and (p->'bonus_on_track')::boolean and (p->>'bonus')::numeric = 15
+     and (p->>'backlog_recovered')::numeric = 50 and (p->>'backlog_total')::numeric = 5 and (p->>'backlog_pct')::numeric = 10
+     and (p->>'total')::numeric = 75 and (p->>'payable')::numeric = 75 and (p->>'cap')::numeric = 100
+     and (p->>'per_loan_rate')::numeric = 0.75 and (p->>'bonus_rate')::numeric = 15 and (p->>'on_time_target')::numeric = 95
+   from (select pg_temp.board(101)->'pay'->'last_month' as p) x),
+  (pg_temp.board(101)->'pay')::text);
+select pg_temp.check('pay.loans = contacted_on_time + contacted_late (both months)',
+  (select (b->'pay'->'last_month'->>'loans')::int = (b->'done'->'last_month'->>'contacted_on_time')::int + (b->'done'->'last_month'->>'contacted_late')::int
+      and (b->'pay'->'this_month'->>'loans')::int = (b->'done'->'this_month'->>'contacted_on_time')::int + (b->'done'->'this_month'->>'contacted_late')::int
+   from (select pg_temp.board(101) as b) x));
+select pg_temp.check('pay is on for her; this month pays the full fixed part',
+  (pg_temp.board(101)->'pay'->>'enabled')::boolean and (pg_temp.board(101)->'pay'->'this_month'->>'fixed')::numeric = 40);
+-- An unpaid loan that fell due last month: 19 of 21 = 90.5%, bonus missed.
+select pg_temp.person(235, 'Pay Unpaid');     select pg_temp.loan_at(235, (select due from dd), null);
+select pg_temp.check('bonus missed at 90.5%: 40 + 15 + 0 + 5 = 60.00',
+  (select (p->>'on_time_pct')::numeric = 90.5 and not (p->'bonus_on_track')::boolean and (p->>'bonus')::numeric = 0
+     and (p->>'total')::numeric = 60 and (p->>'payable')::numeric = 60
+   from (select pg_temp.board(101)->'pay'->'last_month' as p) x),
+  (pg_temp.board(101)->'pay'->'last_month')::text);
+-- A big old overdue loan ($600) she recovered: 40 + 21 x 0.75 + 0 + 10% of 650 = 120.75, capped at 100.
+select pg_temp.person(236, 'Pay Bigbacklog'); select pg_temp.loan_at(236, (select l0 from t) - interval '5 days', (select l0 from t) + interval '8 days', 600);
+select pg_temp.contact(101, 236, 'overdue', (select l0 from t) + interval '7 days');
+select pg_temp.check('the cap bites: total 120.75, payable 100.00',
+  (select (p->>'backlog_recovered')::numeric = 650 and (p->>'backlog_total')::numeric = 65 and (p->>'per_loan_total')::numeric = 15.75
+     and (p->>'total')::numeric = 120.75 and (p->>'payable')::numeric = 100
+   from (select pg_temp.board(101)->'pay'->'last_month' as p) x),
+  (pg_temp.board(101)->'pay'->'last_month')::text);
+select pg_temp.check('the log shows "repaid after" for a contact followed by a full repay within 10 days',
+  (select bool_or(e->>'name' = 'Pay Late' and (e->>'repaid_after')::boolean)
+      and bool_or(e->>'name' = 'Ann Overdue' and not (e->>'repaid_after')::boolean)
+   from jsonb_array_elements(pg_temp.board(101)->'log') e),
+  (pg_temp.board(101)->'log')::text);
+select pg_temp.check('the log: her own contacts only, at most 30, newest first, names and no ids of people',
+  (select jsonb_array_length(l) = 30
+      and not exists (select 1 from jsonb_array_elements(l) e where (e->>'id')::bigint = (select id from ids where name = 'o1'))
+      and (select bool_and(k in ('id', 'name', 'channel', 'list', 'result', 'promise_date', 'note', 'created_at', 'repaid_after'))
+           from jsonb_array_elements(l) e, jsonb_object_keys(e) k)
+      and position('@example.com' in l::text) = 0 and position('0000-0000' in l::text) = 0
+      and (l->0->>'created_at')::timestamptz >= (l->29->>'created_at')::timestamptz
+   from (select pg_temp.board(101)->'log' as l) x));
+update app_private.followup_helpers set since = (select m0 from t) + interval '1 hour' where user_id = pg_temp.u(101);
+select pg_temp.check('a month that ended before her start: no fixed part, no loans; this month still full',
+  (pg_temp.board(101)->'pay'->'last_month'->>'fixed')::numeric = 0
+  and (pg_temp.board(101)->'pay'->'last_month'->>'backlog_total')::numeric = 0
+  and (pg_temp.board(101)->'pay'->'this_month'->>'fixed')::numeric = 40,
+  (pg_temp.board(101)->'pay')::text);
+select pg_temp.check('all settings 0: pay is off',
+  not (pg_temp.board(102)->'pay'->>'enabled')::boolean);
+select pg_temp.check('admin without a row: pay off and zeros',
+  not (pg_temp.board(90)->'pay'->>'enabled')::boolean and (pg_temp.board(90)->'pay'->'this_month'->>'payable')::numeric = 0
+  and pg_temp.board(90)->'pay'->'this_month'->'on_time_pct' = 'null'::jsonb);
+
+-- Admin view of a helper.
+select pg_temp.as_user(90);
+select pg_temp.check('admin_followup_board works for an admin (by @username and by id)',
+  (select (b->>'allowed')::boolean and b->>'viewing' = 'user101'
+      and (pg_temp.row_of(b, 'Ann Overdue')->>'last_contact_id')::bigint = (select id from ids where name = 'a4')
+   from (select public.admin_followup_board('@User101') as b) x)
+  and (public.admin_followup_board(pg_temp.u(101)::text)->>'viewing') = 'user101');
+select pg_temp.check('admin_followup_board: someone with no helper row or nobody is refused (P0002)',
+  pg_temp.raises('select public.admin_followup_board(''@user2'')') = 'P0002'
+  and pg_temp.raises('select public.admin_followup_board(''@nobody_here'')') = 'P0002');
+select pg_temp.as_user(101);
+select pg_temp.check('admin_followup_board is refused for a helper (42501)',
+  pg_temp.raises('select public.admin_followup_board(''@user102'')') = '42501');
+select pg_temp.as_user(2);
+select pg_temp.check('admin_followup_board is refused for anyone else (42501)',
+  pg_temp.raises('select public.admin_followup_board(''@user101'')') = '42501');
+select pg_temp.as_user(90);
+select pg_temp.check('an admin may log from her own page (no helper row)',
+  pg_temp.raises(format('select public.log_followup_contact(%L, ''call'', ''overdue'')', pg_temp.key(111))) = 'none');
 
 select * from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' as summary from results;
