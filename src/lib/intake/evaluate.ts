@@ -30,6 +30,7 @@ import {
    onMoneyPath,
    onPayroll,
    payCheckState,
+   paydaySinceRead,
    PAYSLIP_EMPLOYER_OFF,
    payCheckFlag,
    payslipEmployerOff,
@@ -182,6 +183,8 @@ export type IntakeResult = {
       netPhp: number | null;
       /** Where the pay check stands (cards.ts payCheckState): only 'matched' lets the automatic ✅ through. */
       why: PayCheckWhy | null;
+      /** Round Q3: a payday they said between the day the history was read and the day they Sent (server only). */
+      since?: string | null;
    };
    /**
     * SIGN-UP PAYROLL PATH for sellers and family money (absent otherwise), for the team: where the money comes in, the
@@ -292,7 +295,11 @@ const payrollOf = (a: IntakeAnswers, reads: IntakeReads): IntakeResult['payroll'
       route: a.payroute ?? null,
       check: payrollCheckOf(a, reads),
       netPhp: netPayPhp(a, reads),
-      why: payCheckState(a, reads)?.why ?? null
+      why: payCheckState(a, reads)?.why ?? null,
+      since: (() => {
+         const c = payrollCheckOf(a, reads);
+         return c ? paydaySinceRead(a.payroute, c, reads.send_day) : null;
+      })()
    };
 };
 const famRegular = (a: IntakeAnswers, reads: IntakeReads) => {

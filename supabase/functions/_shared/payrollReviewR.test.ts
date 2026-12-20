@@ -17,6 +17,8 @@ const tx = (date: string, amount: number, description: string) => ({ date, amoun
 const hist = (start: string, end: string, rows: Any[], extra: Record<string, unknown> = {}): Any => {
    const filler: Any[] = [];
    for (let t = Date.parse(`${start}T00:00:00Z`); t <= Date.parse(`${end}T00:00:00Z`); t += 3 * 86_400_000) filler.push(tx(new Date(t).toISOString().slice(0, 10), 120, 'Cash in'));
+   // Round Q2: the days a history shows are its lines' days; a line on its last printed day keeps the printed period whole.
+   if (filler[filler.length - 1]?.date !== end) filler.push(tx(end, 120, 'Cash in'));
    return { readable: true, doc_type: 'bank_statement', institution: 'BPI', holder_name: 'MARIA SANTOS', currency: 'PHP', period_start: start, period_end: end, transactions: [...filler, ...rows], ...extra };
 };
 const P = 'PAYROLL NORTHWIND CONTACT';
@@ -212,7 +214,7 @@ Deno.test('R12: names in the team post never become live links: x.com, @handle, 
 });
 
 Deno.test('R13: a missed payday or a history that stops early with unnamed pay: never "Not counted", the day is the line', () => {
-   const c: Any = { status: 'matched', sender_ok: null, rows: [], route: 'r', unnamed: { date: '2026-11-30', amount: 9_000, state: 'amount_off', net: 9_500, pay_date: null, period: null, cover: null } };
+   const c: Any = { status: 'matched', judged: '2026-11-30', sender_ok: null, rows: [], route: 'r', unnamed: { date: '2026-11-30', amount: 9_000, state: 'amount_off', net: 9_500, pay_date: null, period: null, cover: null } };
    for (const why of ['missed', 'ends_early', 'from_person']) assertEquals(unnamedPayLine(c, why, null), null);
    assert(unnamedPayLine(c, 'unnamed_off', null)?.startsWith('Not counted'));
 });

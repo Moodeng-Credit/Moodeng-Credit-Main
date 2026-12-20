@@ -18,6 +18,8 @@ export const tx = (date: string, amount: number, description: string) => ({ date
 export const hist = (start: string, end: string, rows: Any[], extra: Record<string, unknown> = {}): Any => {
    const filler: Any[] = [];
    for (let t = Date.parse(`${start}T00:00:00Z`); t <= Date.parse(`${end}T00:00:00Z`); t += 3 * 86_400_000) filler.push(tx(new Date(t).toISOString().slice(0, 10), 120, 'Cash in'));
+   // Round Q2: the days a history shows are its lines' days; a line on its last printed day keeps the printed period whole.
+   if (filler[filler.length - 1]?.date !== end) filler.push(tx(end, 120, 'Cash in'));
    return { readable: true, doc_type: 'bank_statement', institution: 'BPI', holder_name: 'MARIA SANTOS', currency: 'PHP', period_start: start, period_end: end, transactions: [...filler, ...rows], ...extra };
 };
 export const twice: PayRoute = { where: 'bank', account: 'BPI', when: 'twice', days: [15, 31], amount: 9_000, who: 'employer', from: 'Northwind Contact Co.' };
@@ -70,10 +72,13 @@ Deno.test('P1: an older covered payday with nothing while the newest has the pay
    assertEquals([all.status, all.missed], ['matched', undefined]);
 });
 
-Deno.test('P1: a history whose money lines stop before the missed payday but whose printed period covers it: not found', () => {
-   // The account went quiet after Nov 30; the statement's printed period runs to Dec 21.
+Deno.test('P1 / Q2: a history whose money lines stop before the missed payday but whose printed period covers it: held', () => {
+   // The account went quiet after Nov 30; the statement's printed period runs to Dec 21. Round Q2: the days a history
+   // shows are its lines' days (never wider than its rows), so Dec 15 is after the history (ends_early, paycheck) rather
+   // than shown empty (not_found, paymatch): a person looks either way, never the ✅.
    const doc = { ...hist('2026-11-10', '2026-11-30', [tx('2026-11-16', 9000, 'PAYROLL NORTHWIND CONTACT'), tx('2026-11-30', 9000, 'PAYROLL NORTHWIND CONTACT')]), period_end: '2026-12-21' };
-   assertEquals(intakePayrollCheck(twice, doc, { today: '2026-12-21', sentAt: '2026-12-21T03:00:00Z' }).status, 'not_found');
+   const q = intakePayrollCheck(twice, doc, { today: '2026-12-21', sentAt: '2026-12-21T03:00:00Z' });
+   assertEquals([q.status, q.ends_before, q.judged], ['matched', '2026-12-15', '2026-11-30']);
    // A screenshot that stops on Nov 30, sent Dec 21 (pay stopped after Nov 30): Dec 15 is after the history's last day
    // and was due 3+ days before it was sent → ends_before, a person looks (paycheck "the history stops before …").
    const crop = { ...doc, period_end: null, period_start: null };

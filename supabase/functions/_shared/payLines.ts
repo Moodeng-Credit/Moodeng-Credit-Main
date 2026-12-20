@@ -242,11 +242,16 @@ export const senderKind = (
    const noteNames = lines.map((l) => nameWordsOf(splitNote(l).note, ownDrop)).find((w) => w.length) ?? null;
    // The company's own words, single letters included ("J&T" → J, T).
    const companyDrop = new Set(company ? company.toUpperCase().split(/[^\p{L}]+/u).filter(Boolean) : []);
+   // Round Q5: their whole own name (2+ words) printed on the line.
+   const ownHere = (l: string) => ownDrop.size >= 2 && [...ownDrop].every((w) => wordsOf(l).includes(w));
    const leftOf = (l: string) => {
       const { rest, from } = splitLine(splitNote(l).main);
       const r = residueOf(rest, from);
-      // A single letter left counts too ("J T SANTOS" with Santos typed: initials of a person).
-      const words = r.letters.split(' ').filter((w) => w && !companyDrop.has(w.toUpperCase()) && !ownDrop.has(w.toUpperCase()));
+      // A single letter left counts too ("J T SANTOS" with Santos typed: initials of a person), except next to their own
+      // whole name, where it is their middle initial (round Q5: "PAYROLL STARTEK MAKABAYAN RIZA M").
+      const words = r.letters
+         .split(' ')
+         .filter((w) => w && !companyDrop.has(w.toUpperCase()) && !ownDrop.has(w.toUpperCase()) && !(ownHere(l) && [...w].length === 1));
       const named = words.filter((w) => !LEGAL_WORD.test(w) && !DESCRIPTIVE.has(w.toLowerCase()) && !COMPANY_WORD.test(w));
       return { r, named, masked: MASKED.test(rest) };
    };
@@ -276,7 +281,8 @@ export const senderKind = (
       const letters = isCompany ? leftOf(s).named.join(' ') : r.letters;
       let k: { kind: SenderKind; shown: string | null } = { kind: 'none', shown: null };
       // Their own name after words payRoute.ts underOwnName does not read ("Cash in from RIZA MAKABAYAN"): their own money.
-      if (r.letters && own && wordsOf(own).length >= 2 && wordsOf(own).every((w) => wordsOf(r.letters).includes(w))) k = { kind: 'own', shown: null };
+      // Round Q5: never a line that carries the company or a payroll word too: that is their pay, credited to their name.
+      if (r.letters && own && wordsOf(own).length >= 2 && wordsOf(own).every((w) => wordsOf(r.letters).includes(w)) && !isCompany && !payWordOf(t)) k = { kind: 'own', shown: null };
       else if (letters && LEGAL_ONLY.test(letters)) k = { kind: 'none', shown: null };
       else if (letters && COMPANY_WORD.test(letters)) k = { kind: 'other_company', shown: cleanCompanyName(letters) || null };
       else if (letters || r.email) k = { kind: 'person', shown: letters ? maskName(letters) || 'a person' : 'an email address' };

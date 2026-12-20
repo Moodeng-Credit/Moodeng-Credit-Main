@@ -48,12 +48,14 @@ Deno.test('the pay on its paydays: found, with the line as printed', () => {
 });
 
 Deno.test('a payday the history shows with no pay on it: matched on the newest, the older day missed (review P1: the paymatch hold)', () => {
-   const c = intakePayrollCheck(route, doc([tx('2026-11-30', 9_000, 'Received from NORTHWIND CONTACT CO'), tx('2026-12-15', 9_000, 'Received from NORTHWIND CONTACT CO')]), at);
+   // Round Q2: the history shows Nov 10 on (a line on its first day): Nov 15 is shown with nothing on it.
+   const c = intakePayrollCheck(route, doc([tx('2026-11-10', 50, 'Cash in'), tx('2026-11-30', 9_000, 'Received from NORTHWIND CONTACT CO'), tx('2026-12-15', 9_000, 'Received from NORTHWIND CONTACT CO')]), at);
    assertEquals([c.status, c.payday, c.missed], ['matched', '2026-12-15', ['2026-11-15']]);
 });
 
 Deno.test('the history covers payday and the pay is not there: not found', () => {
-   assertEquals(intakePayrollCheck(route, doc([tx('2026-11-20', 500, 'Received from ANA C.')]), at).status, 'not_found');
+   // Round Q2: lines on the history's first and last day (the days it shows are its lines' days).
+   assertEquals(intakePayrollCheck(route, doc([tx('2026-11-10', 50, 'Cash in'), tx('2026-11-20', 500, 'Received from ANA C.'), tx('2026-12-18', 50, 'Cash in')]), at).status, 'not_found');
 });
 
 Deno.test('their own name on the money is never their pay', () => {
@@ -102,7 +104,7 @@ const reads: Any = {
    proof: { path: `${T}/intake-proof-1.jpg`, status: 'read', readable: true, doc_type: 'payslip', monthly_php: 22000, net_monthly_php: 18000, period_days: 30, currency: 'PHP', warnings: [], employer: 'NORTHWIND CONTACT CO INC' },
    gcash: {
       path: `${T}/intake-gcash-1.jpg`, status: 'read', readable: true, doc_type: 'bank_statement', monthly_php: 18000, period_days: 32, currency: 'PHP', warnings: [],
-      payroll_check: { status: 'matched', rows: [{ date: '2026-12-15', amount: 9000, sender: 'NORTHWIND CONTACT' }], from_self: false, route: payrollRouteKey(bpiRoute), day_ok: true, amount_ok: true, sender_ok: true }
+      payroll_check: { status: 'matched', judged: '2026-12-15', rows: [{ date: '2026-12-15', amount: 9000, sender: 'NORTHWIND CONTACT' }], from_self: false, route: payrollRouteKey(bpiRoute), day_ok: true, amount_ok: true, sender_ok: true }
    }
 };
 

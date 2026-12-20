@@ -1188,7 +1188,7 @@ Deno.test('P6: no interview reply and no message to the borrower carries the pri
       gcash: {
          ...read('gcash', 18_000),
          pay_key: `${S}-KEY`,
-         payroll_check: { status: 'matched', rows: [{ date: '2026-11-14', amount: 9000, sender: `${S}-ROW` }], from_self: false, route: `${S}-ROUTE`, lines: [{ date: '2026-11-14', amount: 9000, kind: 'none', sender: `${S}-LINE` }], unnamed: { ai: { verdict: 'salary', why: `${S}-AI`, key: `${S}-K` } } }
+         payroll_check: { status: 'matched', judged: '2026-11-14', rows: [{ date: '2026-11-14', amount: 9000, sender: `${S}-ROW` }], from_self: false, route: `${S}-ROUTE`, lines: [{ date: '2026-11-14', amount: 9000, kind: 'none', sender: `${S}-LINE` }], unnamed: { ai: { verdict: 'salary', why: `${S}-AI`, key: `${S}-K` } } }
       } as never
    };
    const w = world({}, { ...ANSWERS, band: 'b10', gcash: file('gcash'), bill: file('bill') }, reads);

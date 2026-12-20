@@ -130,7 +130,7 @@ export const stampedCard = (check: Any, extra: Any = {}) => {
 };
 
 Deno.test('the Telegram card of a stamped row: job + pay, what the history showed (sender as printed), the hold', () => {
-   const found = stampedCard({ status: 'matched', rows: [{ date: '2026-12-15', amount: 9000, sender: 'NORTHWIND CONTACT CO' }, { date: '2026-11-30', amount: 9000, sender: 'NORTHWIND CONTACT CO' }], sender_ok: true }, { paymatch: { v: 'ok', path: `${T}/intake-gcash-1.jpg` } });
+   const found = stampedCard({ status: 'matched', judged: '2026-12-15', rows: [{ date: '2026-12-15', amount: 9000, sender: 'NORTHWIND CONTACT CO' }, { date: '2026-11-30', amount: 9000, sender: 'NORTHWIND CONTACT CO' }], sender_ok: true }, { paymatch: { v: 'ok', path: `${T}/intake-gcash-1.jpg` } });
    assert(found.text.includes('Job + pay: Call center / BPO at Northwind Contact Co. · ₱9,000 on the 15th and the last day into BPI'), found.text);
    assert(found.text.includes('Pay in history: Found: ₱9,000 on Dec 15 from NORTHWIND CONTACT CO; ₱9,000 on Nov 30 from NORTHWIND CONTACT CO ✅'), found.text);
    const not = stampedCard({ status: 'not_found', rows: [] }, { paymatch: { v: 'anyway', path: `${T}/intake-gcash-1.jpg` } });
@@ -147,7 +147,7 @@ Deno.test('the Telegram card of a stamped row: job + pay, what the history showe
 Deno.test('the profile: profession is the kind of job only (never the company); pay route without "was"', () => {
    for (const [v, kind] of [['bpo', 'Call center / BPO'], ['va', 'Virtual assistant'], ['other', null]] as const) {
       const a = { ...answers, jobkind: { v, company: 'Northwind Contact Co.' }, payroute: { ...route, was: 'GCash' } };
-      const r = evaluateIntake(a, readsWith({ status: 'matched', rows: [], sender_ok: true }));
+      const r = evaluateIntake(a, readsWith({ status: 'matched', judged: '2026-12-15', rows: [], sender_ok: true }));
       const p = intakeProfile(a, r);
       if (kind) assertEquals(p.profession, kind);
       else assertEquals('profession' in p, false);
@@ -161,6 +161,8 @@ const r3tx = (date: string, amount: number, description: string) => ({ date, amo
 const r3doc = (start: string, end: string, rows: Any[]): Any => {
    const filler: Any[] = [];
    for (let t = Date.parse(`${start}T00:00:00Z`); t <= Date.parse(`${end}T00:00:00Z`); t += 3 * 86_400_000) filler.push(r3tx(new Date(t).toISOString().slice(0, 10), 120, 'Cash in'));
+   // Round Q2: the days a history shows are its lines' days; a line on its last printed day keeps the printed period whole.
+   if (filler[filler.length - 1]?.date !== end) filler.push(r3tx(end, 120, 'Cash in'));
    return { doc_type: 'bank_statement', institution: 'BPI', holder_name: 'MARIA SANTOS', currency: 'PHP', period_start: start, period_end: end, transactions: [...filler, ...rows] };
 };
 const twice722: Any = { where: 'bank', account: 'BPI', when: 'twice', days: [7, 22], amount: 20000, who: 'employer', from: 'Northwind Contact Co.' };
@@ -224,13 +226,13 @@ Deno.test('R1: the payslip employer is kept on EVERY payslip read of a stamped r
    assertEquals(withPayslipEmployer('gcash', read, doc, { rules: { payroll: true } }), read);
    assertEquals(withPayslipEmployer('proof', { ...read, readable: false }, doc, { rules: { payroll: true } }).employer, undefined);
    // The reviewer's second variant end to end: payslip first from another employer, the pay card after → paycheck.
-   const r = evaluateIntake(answers, { ...readsWith({ status: 'matched', rows: [{ date: '2026-12-15', amount: 9000, sender: 'NORTHWIND CONTACT CO' }], sender_ok: true }), proof: withPayslipEmployer('proof', read, doc, { rules: { payroll: true } }) });
+   const r = evaluateIntake(answers, { ...readsWith({ status: 'matched', judged: '2026-12-15', rows: [{ date: '2026-12-15', amount: 9000, sender: 'NORTHWIND CONTACT CO' }], sender_ok: true }), proof: withPayslipEmployer('proof', read, doc, { rules: { payroll: true } }) });
    assert(r.holds.includes('paycheck'), r.holds.join(','));
    assert(r.flags.includes('Pay check: the company they typed is not the employer on the payslip'));
 });
 
 Deno.test('R2: a matched history with no sender printed: held, and the card shows the line seen and why', () => {
-   const c = stampedCard({ status: 'matched', rows: [{ date: '2026-12-15', amount: 9000, sender: null }], sender_ok: null }, { paymatch: { v: 'ok', path: `${T}/intake-gcash-1.jpg` } });
+   const c = stampedCard({ status: 'matched', judged: '2026-12-15', rows: [{ date: '2026-12-15', amount: 9000, sender: null }], sender_ok: null }, { paymatch: { v: 'ok', path: `${T}/intake-gcash-1.jpg` } });
    assert(c.r.holds.includes('paycheck'), c.r.holds.join(','));
    assertEquals(c.r.outcome, 'held');
    assert(c.text.includes('Pay in history: ₱9,000 on Dec 15: pay seen on the day, but the history does not say who sent it ❌'), c.text);
@@ -253,6 +255,6 @@ Deno.test('R8: the team card says the pay check once: the "Pay in history" line,
    assert(not.r.flags.includes('Pay check: no pay like that in the history'), 'the flag stays in the data');
    assertEquals(not.text.split('No pay like that in the history').length - 1, 1, not.text);
    // Another pay check flag (not the line's own words) is still listed.
-   const off = stampedCard({ status: 'matched', rows: [{ date: '2026-12-15', amount: 9000, sender: 'NORTHWIND CONTACT CO' }], sender_ok: true }, { jobkind: { v: 'bpo', company: 'Northwind Contact Co.' } });
+   const off = stampedCard({ status: 'matched', judged: '2026-12-15', rows: [{ date: '2026-12-15', amount: 9000, sender: 'NORTHWIND CONTACT CO' }], sender_ok: true }, { jobkind: { v: 'bpo', company: 'Northwind Contact Co.' } });
    assertEquals(payrollCardChecks({ ...off.r, flags: [...off.r.flags, 'Pay check: the company they typed is not the employer on the payslip'] }).includes('Pay check: the company they typed is not the employer on the payslip'), true);
 });
