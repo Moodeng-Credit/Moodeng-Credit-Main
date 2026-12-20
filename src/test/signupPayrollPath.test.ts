@@ -38,7 +38,7 @@ import {
    payAiKey
 } from '@/lib/intake/cards';
 import { evaluateIntake, G1_MONTH_PHP, HOLD_LABEL, onlyProofHolds, payrollBetPhp, sameCompany } from '@/lib/intake/evaluate';
-import { hasLinkText, LINK_PATTERN, nameText, PAY_MAX_PESOS, payDaysText, payPhrase, type PayRoute } from '@/lib/intake/payroll';
+import { companyReadable, hasLinkText, LINK_PATTERN, nameText, PAY_MAX_PESOS, payDaysText, payPhrase, type PayRoute } from '@/lib/intake/payroll';
 import * as srvPayroll from '../../supabase/functions/_shared/intakePayroll';
 import { NO_EVIDENCE, seedState } from '@/lib/intake/interview';
 import { decide } from '@/lib/intake/interviewDecide';
@@ -780,7 +780,11 @@ describe('payroll path review 2: the holes the second review found', () => {
       ['First Pacific', 'First Gen'],
       ['First Pacific Inc', 'First Gen Corporation'],
       ['Customer Care Inc', 'Customer Care Asia'],
-      ['Golden Contact', 'Golden Arches Development']
+      ['Golden Contact', 'Golden Arches Development'],
+      // Short names joined by "&" are names of their own (review B1, also on this path): never one another.
+      ['J&T', 'P&G'],
+      ['S&R', 'H&M'],
+      ['A&W', 'AT&T']
    ])('R4: "%s" is not "%s" (either way round, phone and server)', (x, y) => {
       for (const same of [sameCompany, srvEval.sameCompany]) {
          expect(same(x, y)).toBe(false);
@@ -797,12 +801,24 @@ describe('payroll path review 2: the holes the second review found', () => {
       // Review P14: the same whole name stays the same.
       ['First Gen', 'FIRST GEN CORPORATION'],
       ['Customer Care Inc', 'CUSTOMER CARE INCORPORATED'],
-      ['First Pacific', 'First Pacific Company Ltd']
+      ['First Pacific', 'First Pacific Company Ltd'],
+      // Review B1 names on this path: "J&T", "P&G", "AT&T" are compared, never refused or read as nothing.
+      ['J&T', 'J&T EXPRESS INC'],
+      ['J&T Express', 'J & T EXPRESS PHILS INC'],
+      ['P&G', 'P&G PHILIPPINES INC'],
+      ['AT&T', 'AT&T Inc']
    ])('R4: "%s" is "%s"', (x, y) => {
       for (const same of [sameCompany, srvEval.sameCompany]) {
          expect(same(x, y)).toBe(true);
          expect(same(y, x)).toBe(true);
       }
+   });
+   it('B1 on this path: short names joined by "&" can be compared (companyReadable), phone and server', () => {
+      for (const n of ['J&T', 'J & T Express Inc', 'P&G', 'S&R', 'H&M', 'A&W', 'E&E Corp', 'AT&T', '3M', 'Zé', '株式会社']) {
+         expect(companyReadable(n)).toBe(true);
+         expect(srvPayroll.companyReadable(n)).toBe(true);
+      }
+      for (const n of ['A', 'Inc', 'Corp']) expect(companyReadable(n)).toBe(false);
    });
 
    it('R5: typed a call center job, then answered as a seller → paycheck "typed a job, then answered as a seller" (server only)', () => {
