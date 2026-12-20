@@ -333,6 +333,9 @@ describe('the card', () => {
       await click(q('move-send'));
       expect(q('moved-title')?.textContent).toBe('Your due date changed');
       expect(q('moved-title')?.textContent).not.toContain('moved');
+      // The whole sheet: nothing says they moved it ("You can move it 2 more times." is still true).
+      const sheet = q('moved-title')?.closest('[role="dialog"]');
+      expect(sheet?.textContent).toBe('Your due date changedPay $121 byWed 23 DecYou can move it 2 more times.OK');
       expect(q('moved-date')?.textContent).toBe('Pay $121 byWed 23 Dec');
       expect(fake.tracked).toEqual([]);
       await click(byText('OK'));

@@ -46,6 +46,9 @@ describe('V2 the helper (web and edge mirror, and the database)', () => {
       expect(rewardDueDate('2027-03-16T07:00:00Z', 5, 'America/Los_Angeles')).toBe('2027-03-11T08:00:00.000Z');
       expect(rewardDueDate('2026-12-23T16:00:00Z', 3, 'Asia/Manila')).toBe('2026-12-20T16:00:00.000Z');
       expect(rewardDueDate('2026-12-23T16:00:00Z', 3, null)).toBe('2026-12-20T16:00:00.000Z');
+      // W5: a zone nobody knows reads like Manila on both sides, as the database does (move_due_date.test.sql W5).
+      expect(rewardDueDate('2026-12-23T16:00:00Z', 3, 'Mars/Base')).toBe('2026-12-20T16:00:00.000Z');
+      expect(edgeRewardDueDate('2026-12-23T16:00:00Z', 3, 'Mars/Base')).toBe('2026-12-20T16:00:00.000Z');
    });
 
    it('nothing moved (0, missing, odd values): the very same value back, untouched', () => {
