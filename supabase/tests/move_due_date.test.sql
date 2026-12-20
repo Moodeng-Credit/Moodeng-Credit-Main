@@ -65,6 +65,9 @@ values (pg_temp.l(63), pg_temp.u(7), pg_temp.d(0), pg_temp.d(1), 1, 'asked on a 
 -- Ana's payday is 3 days after her due day
 update public.users set payday_days = array[extract(day from pg_temp.today() + 5)::smallint] where id = pg_temp.u(1);
 create table public.before_results as select * from pg_temp.snapshot();
+create table public.before_defs as
+  select f, pg_get_functiondef(f::regprocedure) d
+    from unnest(array['public.reminder_answer_state()', 'public.answer_reminder_from_chat(uuid, text, text)', 'public.my_extension_warning()']) f;
 \else
 create temp table results (name text, ok boolean, detail text);
 create or replace function pg_temp.check(p_name text, p_ok boolean, p_detail text default null) returns void language sql as $$
@@ -101,6 +104,18 @@ select pg_temp.check('order: the migration ran (source column, all functions)',
 select pg_temp.check('old extensions are the team''s', (select bool_and(source = 'team') from public.loan_extensions));
 select pg_temp.check('switch missing: every re-created function returns exactly what it did before', pg_temp.diff() = '', pg_temp.diff());
 select pg_temp.check('switch missing: compared ' || (select count(*) from public.before_results) || ' results', (select count(*) from public.before_results) > 100);
+-- The re-created bodies are the old ones plus only the marked additions (so the branches the snapshot did not reach,
+-- e.g. reminder_answers off or test, are unchanged too).
+create or replace function pg_temp.strip(p text) returns text language sql as $$
+  select regexp_replace(regexp_replace(regexp_replace(regexp_replace(p,
+    E'\\n *-- "Move my due date" \\(switch move_due_date\\).*?else ''\\{\\}''::jsonb end', '', 'g'),
+    E'\\n *-- due_date is the borrower''s calendar day at midnight UTC\\.', '', 'g'),
+    E'\\n *and not exists \\(select 1 from public\\.loan_extensions b where b\\.loan_id = e\\.loan_id and b\\.source = ''borrower'' and b\\.created_at > e\\.created_at\\)', '', 'g'),
+    E'\\n *-- [^\\n]*', '', 'g') $$;
+select pg_temp.check('body: ' || b.f || ' = the old one + the move lines only',
+  pg_temp.strip(b.d) = pg_temp.strip(pg_get_functiondef(b.f::regprocedure)) and b.d <> pg_get_functiondef(b.f::regprocedure),
+  pg_temp.strip(pg_get_functiondef(b.f::regprocedure)))
+  from public.before_defs b;
 select pg_temp.check('switch missing: a move is refused as off', pg_temp.mv(1, pg_temp.l(1), 3) = '{"status": "off"}'::jsonb);
 select pg_temp.sw('move_due_date', 'off');
 select pg_temp.check('switch off: the same', pg_temp.diff() = '', pg_temp.diff());

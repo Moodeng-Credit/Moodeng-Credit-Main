@@ -203,13 +203,28 @@ describe('the card', () => {
       expect(q('moved-date')?.textContent).toBe('Pay $60 bySat 26 Dec');
       expect(q('moved-date')?.className).toContain('ph-no-capture');
       expect(q('moves-left')?.textContent).toBe('You can move it 1 more time.');
-      expect(movedCalls).toBe(1);
+      // The loans reload only when they close the screen (the new date may be outside the card's window).
+      expect(movedCalls).toBe(0);
       expect(fake.asked).toBe(2);
       // Analytics: only that it happened. Never the day, the reason or the amount.
       expect(fake.tracked).toEqual([['reminder_answer', { answer: 'move_date' }]]);
       await click(byText('OK'));
+      expect(movedCalls).toBe(1);
       expect(q('cant-pay-sheet')).toBe(null);
       expect(links()).toEqual(['Move my due date', 'Call me']);
+   });
+   it('the Moved screen stays until they close it, even when the page already shows the new date', async () => {
+      await render(1);
+      await click(q('cant-pay-move'));
+      await click(byText('Pay is late'));
+      await click(q('move-send'));
+      // The host re-renders with the new date (6 days away: outside the card's window)
+      await act(async () => root.render(createElement(CantPayCard, { loanId: 'loan-1', daysToDue: 6, onMoved: () => (movedCalls += 1) })));
+      expect(q('cant-pay-moved')).toBeTruthy();
+      // A tap outside the sheet closes it too, and then the loans reload
+      await click(q('cant-pay-sheet'));
+      expect(movedCalls).toBe(1);
+      expect(q('cant-pay-card')).toBe(null);
    });
    it('the last move: no "more time" line, and the card shows "I need more days" again', async () => {
       fake.result = { status: 'moved', dueOn: '2026-12-29', movesLeft: 0, owed: 60 };

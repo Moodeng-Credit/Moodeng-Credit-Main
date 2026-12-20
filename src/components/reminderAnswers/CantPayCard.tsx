@@ -91,7 +91,10 @@ export default function CantPayCard({
       };
    }, [preview, ask, loanId]);
 
-   if (!state.on || !(inWindow || state.anyDay === true)) return null;
+   // Off or outside the window: nothing. Except the "Moved" screen, which stays until they close it, even when the page
+   // already reloaded the loan with its new date (outside the window).
+   const hidden = !state.on || !(inWindow || state.anyDay === true);
+   if (hidden && sheet !== 'moved') return null;
    const open = openFor(state, loanId);
    const offer = state.moves?.[loanId] ?? null;
    const lang = answerLang(locale);
@@ -99,6 +102,9 @@ export default function CantPayCard({
 
    const close = () => {
       if (busy) return;
+      // After a move the host reloads the loans only now: the new date can be outside the card's 3-day window, and the
+      // card (with this sheet) would vanish under their finger.
+      if (sheet === 'moved' && !preview) onMoved?.();
       setSheet(null);
       setError(false);
       // The server said no to a move: read the state again, so the card shows what is true now.
@@ -124,10 +130,7 @@ export default function CantPayCard({
          posthog.capture('reminder_answer', { answer: 'move_date' });
          setMoved({ ...r, owed: r.owed ?? offer?.owed });
          setSheet('moved');
-         if (!preview) {
-            void loadReminderAnswerState().then(setState);
-            onMoved?.();
-         }
+         if (!preview) void loadReminderAnswerState().then(setState);
       } else if (r.status === 'error') {
          setError(true);
       } else {
@@ -202,7 +205,7 @@ export default function CantPayCard({
    return (
       <>
          {/* With the row, both sit in one box that takes the card's margin: the row hiding itself leaves the card as before. */}
-         {newNumber ? (
+         {hidden ? null : newNumber ? (
             <div className={className}>
                {newNumber}
                {card}
