@@ -151,7 +151,8 @@ const PROOF_UNREAD = {
 } as const;
 
 /** Before the proof is read: one plain filling line. After: one segment per card. */
-function Progress({
+/** The step bar at the top of every card (exported for the DEV preview page, which shows the real frame). */
+export function Progress({
    current,
    answers,
    reads,

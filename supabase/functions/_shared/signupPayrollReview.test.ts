@@ -127,7 +127,7 @@ export const stampedCard = (check: Any, extra: Any = {}) => {
 Deno.test('the Telegram card of a stamped row: job + pay, what the history showed (sender as printed), the hold', () => {
    const found = stampedCard({ status: 'matched', rows: [{ date: '2026-12-15', amount: 9000, sender: 'NORTHWIND CONTACT CO' }, { date: '2026-11-30', amount: 9000, sender: 'NORTHWIND CONTACT CO' }], sender_ok: true }, { paymatch: { v: 'ok', path: `${T}/intake-gcash-1.jpg` } });
    assert(found.text.includes('Job + pay: Call center / BPO at Northwind Contact Co. · ₱9,000 on the 15th and the last day into BPI'), found.text);
-   assert(found.text.includes('Pay in history: Found: ₱9,000 on 2026-12-15 from NORTHWIND CONTACT CO; ₱9,000 on 2026-11-30 from NORTHWIND CONTACT CO ✅'), found.text);
+   assert(found.text.includes('Pay in history: Found: ₱9,000 on Dec 15 from NORTHWIND CONTACT CO; ₱9,000 on Nov 30 from NORTHWIND CONTACT CO ✅'), found.text);
    const not = stampedCard({ status: 'not_found', rows: [] }, { paymatch: { v: 'anyway', path: `${T}/intake-gcash-1.jpg` } });
    assert(not.text.includes('Pay in history: No pay like that in the history ❌'), not.text);
    assert(not.text.includes('Pay seen in their history, but not as they said'), not.text);
@@ -215,7 +215,7 @@ Deno.test('R2: a matched history with no sender printed: held, and the card show
    const c = stampedCard({ status: 'matched', rows: [{ date: '2026-12-15', amount: 9000, sender: null }], sender_ok: null }, { paymatch: { v: 'ok', path: `${T}/intake-gcash-1.jpg` } });
    assert(c.r.holds.includes('paycheck'), c.r.holds.join(','));
    assertEquals(c.r.outcome, 'held');
-   assert(c.text.includes('Pay in history: ₱9,000 on 2026-12-15: pay seen on the day, but the history does not say who sent it ❌'), c.text);
+   assert(c.text.includes('Pay in history: ₱9,000 on Dec 15: pay seen on the day, but the history does not say who sent it ❌'), c.text);
 });
 
 Deno.test('R5: what they typed for the job comes from the row’s own questions, never from saved reads', () => {

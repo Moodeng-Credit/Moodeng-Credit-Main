@@ -331,12 +331,12 @@ export const payrollLine = (r: IntakeResult | null): string | null => {
    const check = unnamed
       ? ` · history: ${unnamed}`
       : !c
-      ? ' · history: not checked yet'
+      ? ' · history: not checked yet ⏳'
       : c.status === 'cash'
         ? ' · paid in cash: a person checks'
         : c.status === 'no_history'
           ? ' · history: not that account, or too short'
-          : `${seen ? ` · history: ${peso(seen.amount)} on ${seen.date}${seen.sender ? ` from ${seen.sender}` : ''}` : ' · history: no pay like that seen'}${
+          : `${seen ? ` · history: ${peso(seen.amount)} on ${shortDay(seen.date)}${seen.sender ? ` from ${seen.sender}` : ''}` : ' · history: no pay like that seen'}${
                c.from_self ? ' (under their own name: not their pay)' : ''
             }${c.day_ok === false ? ' (another day)' : ''}${c.amount_ok === false ? ' (another amount)' : ''}${c.sender_ok === false ? ' (another sender)' : ''}${c.status === 'matched' && c.sender_ok !== true && !c.from_self ? ' (no sender printed)' : ''} ${p.why === 'matched' ? '✅' : '❌'}`;
    return `${job}${said}${net}${check}`.slice(0, 500);
@@ -360,7 +360,7 @@ export const unnamedPayLine = (c: PayrollCheck, why: string | null, employer: st
    const ai = u.ai?.why ? ` AI: ${u.ai.why}` : '';
    if (why === 'by_payslip') return `Found by payslip: ${line} = payslip net ${net} for ${periodText(u.period)}.${ai} ✅`;
    if (why === 'ai_no') return `Not counted: ${line}.${ai || ' AI: does not read like wages.'} ❌`;
-   if (why === 'ai_wait') return `AI not sure: ${line} = payslip net ${net}.${u.ai?.verdict === 'wait' ? ' AI not checked yet.' : u.ai?.verdict === 'failed' ? ' The AI could not be reached.' : ai} ❌`;
+   if (why === 'ai_wait') return `AI not sure: ${line} = payslip net ${net}.${u.ai?.verdict === 'wait' ? ' AI not checked yet.' : u.ai?.verdict === 'failed' ? ' The AI could not be reached.' : ai} ⏳`;
    if (why === 'no_sender') return `${line}: waits for a person (AI check off) ❌`;
    const off: Record<string, string> = {
       no_payslip: 'no payslip with a take-home pay and a period read',
@@ -384,7 +384,7 @@ export const payrollCardFacts = (r: IntakeResult | null): Array<{ label: string;
       const job = `${JOB_KIND[p.kind ?? 'other']}${p.company ? ` at ${p.company}` : ''}`;
       const pay = route ? ` · ${payPhrase(route)} into ${accountName(route) ?? 'cash'}` : '';
       const rows = p.check && (p.why === 'matched' || p.why === 'no_sender') ? p.check.rows.slice(0, 2) : [];
-      const seen = rows.map((x) => `${peso(x.amount)} on ${x.date}${x.sender ? ` from ${x.sender}` : ''}`).join('; ');
+      const seen = rows.map((x) => `${peso(x.amount)} on ${shortDay(x.date)}${x.sender ? ` from ${x.sender}` : ''}`).join('; ');
       const unnamed = p.check ? unnamedPayLine(p.check, p.why, p.employer) : null;
       const history = unnamed
          ? unnamed
@@ -394,7 +394,7 @@ export const payrollCardFacts = (r: IntakeResult | null): Array<{ label: string;
              ? `${seen}: ${PAY_CHECK_WHY.no_sender.toLowerCase()} ❌`
              : p.why
                ? `${PAY_CHECK_WHY[p.why]} ❌`
-               : 'Not checked yet';
+               : 'Not checked yet ⏳';
       return [
          { label: 'Job + pay', value: `${job}${pay}`.slice(0, 220) },
          { label: 'Pay in history', value: history.slice(0, 220) }
@@ -427,9 +427,9 @@ export const moneyInLine = (r: IntakeResult | null): string | null => {
    const c = m.check;
    const seen = c?.rows[0];
    const check = !c
-      ? ' · history: not checked yet'
+      ? ' · history: not checked yet ⏳'
       : c.status === 'matched' && seen
-        ? ` · history: ${peso(seen.amount)} on ${seen.date}${seen.sender ? ` from ${seen.sender}` : ''} ✅`
+        ? ` · history: ${peso(seen.amount)} on ${shortDay(seen.date)}${seen.sender ? ` from ${seen.sender}` : ''} ✅`
         : c.status === 'not_found'
           ? ` · history: no money from ${m.name ?? 'them'} seen ❌`
           : ' · history: no money in to check';

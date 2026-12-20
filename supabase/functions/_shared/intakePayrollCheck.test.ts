@@ -110,7 +110,7 @@ Deno.test('the team sees the job, what they said and what the history showed, an
    const r = evaluateIntake(answers, reads);
    assertEquals(
       payrollLine(r),
-      '👔 Call center / BPO at Northwind Contact Co. · said ₱9,000 twice a month (15, last day) into BPI · payslip net ₱18,000 a month · history: ₱9,000 on 2026-12-15 from NORTHWIND CONTACT ✅'
+      '👔 Call center / BPO at Northwind Contact Co. · said ₱9,000 twice a month (15, last day) into BPI · payslip net ₱18,000 a month · history: ₱9,000 on Dec 15 from NORTHWIND CONTACT ✅'
    );
    const lines = intakeCardLines(r);
    assert(lines.includes('🧮 Left over: net pay ₱18,000 − rent ₱4,000 − bills ₱2,500 − debts ₱1,500 − family ₱3,000 − betting ₱0 = ₱7,000'), lines.join('\n'));

@@ -8,11 +8,13 @@ import { buildHouseholdBudget } from '@/app/admin/scorecard/householdBudget';
 import { MoneyLeftBlock } from '@/app/admin/scorecard/MoneyLeftBlock';
 import { boldText } from '@/app/screen/intake/EvidenceBits';
 import IntakeCard from '@/app/screen/intake/IntakeCard';
+import { Progress } from '@/app/screen/intake/IntakeFlow';
 import IntakeScene from '@/app/screen/intake/IntakeScene';
-import { cardSub, cardTitle } from '@/app/screen/intake/copy';
+import { cardSub, cardTitle, UI } from '@/app/screen/intake/copy';
 import { type CardId, type IntakeAnswers, type IntakeRead, type IntakeReads, payrollRouteKey } from '@/lib/intake/cards';
 import type { PayRoute } from '@/lib/intake/payroll';
 import { INTAKE_PICTURES } from '@/lib/intake/pictures';
+import { GhostButton } from '@/views/dashboard/components/connectKit';
 
 const T = 'preview-token';
 const ON: IntakeReads = { rules: { payroll: true } };
@@ -44,6 +46,28 @@ const check = (status: 'matched' | 'not_found') =>
          sender_ok: status === 'matched'
       }
    });
+const unnamedCheck = (unnamed: Record<string, unknown>) =>
+   history({
+      payroll_check: {
+         status: 'matched',
+         rows: [{ date: '2026-12-15', amount: 9_000, sender: null }],
+         from_self: false,
+         route: payrollRouteKey(ROUTE),
+         payday: '2026-12-15',
+         day_ok: true,
+         amount_ok: true,
+         sender_ok: null,
+         unnamed: {
+            date: '2026-12-15',
+            amount: 9_000,
+            net: 9_000,
+            pay_date: '2026-12-15',
+            period: { start: '2026-12-01', end: '2026-12-15' },
+            cover: { from: '2026-12-16', to: '2026-12-19' },
+            ...unnamed
+         }
+      } as never
+   });
 const SELL: IntakeAnswers = { work: 'sell', sales: 30_000, jobstart: 'gt12', band: 'b14', lands: 'gcash' };
 const FAMILY: IntakeAnswers = { work: 'family', famwho: 'children', famname: 'Rosa', famoften: 'month', famwhen: 'end', band: 'b10', lands: 'gcash' };
 
@@ -55,6 +79,13 @@ const SCENES: Record<string, Scene> = {
    proof: { card: 'proof', answers: JOB, reads: ON },
    gcash: { card: 'gcash', answers: { ...JOB, proof: files('intake-proof-1.jpg') }, reads: ON },
    'paymatch-ok': { card: 'paymatch', answers: { ...JOB, gcash: files('intake-gcash-1.jpg') }, reads: { ...ON, gcash: check('matched') } },
+   // Unnamed pay (a line on the payday, no sender printed), as the server's payslip + AI check gives it (made up).
+   'paymatch-ask': { card: 'paymatch', answers: { ...JOB, gcash: files('intake-gcash-1.jpg') }, reads: { ...ON, gcash: unnamedCheck({ state: 'other_period' }) } },
+   'paymatch-neutral': {
+      card: 'paymatch',
+      answers: { ...JOB, gcash: files('intake-gcash-1.jpg') },
+      reads: { ...ON, gcash: unnamedCheck({ state: 'payslip_ok', cover: { from: '2026-11-20', to: '2026-12-19' }, ai: { verdict: 'wait', why: null } }) }
+   },
    'paymatch-not': { card: 'paymatch', answers: { ...JOB, gcash: files('intake-gcash-1.jpg') }, reads: { ...ON, gcash: check('not_found') } },
    bill: { card: 'bill', answers: JOB, reads: ON },
    famsend: { card: 'famsend', answers: JOB, reads: ON },
@@ -119,6 +150,7 @@ export default function PayrollPreview() {
             picture={INTAKE_PICTURES[card]}
             subtitle={cardSub(card, lang, answers, reads)}
             title={boldText(cardTitle(card, answers, lang, reads))}
+            trail={<Progress answers={answers} current={card} reads={reads} />}
          />
          <IntakeCard
             answers={answers}
@@ -134,6 +166,8 @@ export default function PayrollPreview() {
             uploadError={null}
             uploadState="idle"
          />
+         {/* The real page puts Back under every card (IntakeFlow), so the preview shows it too. */}
+         <GhostButton onClick={() => undefined}>{UI.back[lang]}</GhostButton>
       </div>
    );
 }

@@ -131,7 +131,7 @@ Deno.test('AI "not_salary" → paymatch; "unsure" → paycheck; an error → fai
    const unsure = await withPayslipPay(UNNAMED, opts({ ai: () => Promise.resolve({ verdict: 'unsure', why: 'Cannot tell.' }) }).o);
    assertEquals(end(unsure).holds, ['paycheck']);
    assert(end(unsure).flags.includes('Pay check: not checked by the AI yet'));
-   assertEquals(payrollCardFacts(end(unsure))[1].value, 'AI not sure: ₱9,000 on Dec 15, no sender printed = payslip net ₱9,000. AI: Cannot tell. ❌');
+   assertEquals(payrollCardFacts(end(unsure))[1].value, 'AI not sure: ₱9,000 on Dec 15, no sender printed = payslip net ₱9,000. AI: Cannot tell. ⏳');
    const down = await withPayslipPay(UNNAMED, opts({ ai: () => Promise.reject(new Error('DeepSeek 402: out of credit')) }).o);
    assertEquals(down.unnamed?.ai?.verdict, 'failed');
    assertEquals(end(down).holds, ['paycheck']);
