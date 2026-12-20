@@ -1,5 +1,6 @@
 import type { MoneyLoan } from '@/app/admin/adminHomeModel';
 import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
+import { messengerReadByUser, type MessengerReadState } from '@/app/admin/messengerReadModel';
 import type { CalAvailability, CalOverride, CalSchedule } from '@/app/admin/calendarModel';
 import type { FormCheck } from '@/app/admin/callFormCheck';
 import { openPdfCopy } from '@/app/admin/openPdfCopy';
@@ -2714,6 +2715,8 @@ export interface BorrowerContactRow {
    accountStatus: string | null;
    // How due-date reminders reach them (admin_reminder_reach); undefined until loaded.
    reminders?: AdminReminderReach;
+   // Did they read our last Messenger message (admin_messenger_read_states); undefined when not known.
+   messengerRead?: MessengerReadState;
 }
 
 export interface AdminReminderReach {
@@ -2794,7 +2797,7 @@ export async function listBorrowerContacts(): Promise<BorrowerContactRow[]> {
    );
    const borrowers = users.filter((u) => !u.is_test);
    const ids = borrowers.map((u) => u.id);
-   const [loans, kyc, contacts, reach] = await Promise.all([
+   const [loans, kyc, contacts, reach, readStates] = await Promise.all([
       queryByIdChunks(ids, (chunk) =>
          requireOk<AnyRow[]>(
             supabase
@@ -2817,8 +2820,11 @@ export async function listBorrowerContacts(): Promise<BorrowerContactRow[]> {
             []
          )
       ),
-      optionalOk<AnyRow[]>(supabase.rpc('admin_reminder_reach'), [])
+      optionalOk<AnyRow[]>(supabase.rpc('admin_reminder_reach'), []),
+      // Empty until the read-state migration is applied; the list works without it.
+      optionalOk<AnyRow[]>(supabase.rpc('admin_messenger_read_states'), [])
    ]);
+   const readByUser = messengerReadByUser(readStates);
    const reachByUser = new Map<string, AdminReminderReach>();
    for (const x of reach) {
       reachByUser.set(x.user_id, {
@@ -2838,7 +2844,8 @@ export async function listBorrowerContacts(): Promise<BorrowerContactRow[]> {
    return buildBorrowerContactRows(borrowers, loans, kyc).map((r) => ({
       ...r,
       messengerContactDates: datesByUser.get(r.id) ?? [],
-      reminders: reachByUser.get(r.id)
+      reminders: reachByUser.get(r.id),
+      messengerRead: readByUser.get(r.id)
    }));
 }
 
