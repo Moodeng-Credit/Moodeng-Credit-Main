@@ -1,6 +1,7 @@
 # Credit record
 
-**Status, 2026-12-20: design only. None of this is built.** The home page in `public/landing/`
+**Status, 2026-12-20: items 1 to 5 of "What must be built first" are built behind the `credit_record`
+switch, which is off. Nothing is live. See "Built so far" below.** The home page in `public/landing/`
 was trimmed the same day so it says only what is true today: it shows a sample record and what goes
 on it, and it does not promise sharing, the payslip path or an agency flow. The parts that were cut
 (the "Take it with you" section, the "Show it to" chips, the "Who can see my record?" answer, the
@@ -108,6 +109,40 @@ Each cut part of the home page comes back when its piece is built:
 
 When `/agencies` comes back (from commit `f42c577e7`): remove the `noindex` tag, the "Draft, not live" line
 and the three flags, and add its route to `vercel.json` again.
+
+## Built so far (items 1 to 5, switch off)
+
+Everything sits behind one switch, `telegram_bot_settings` key `credit_record`: `off` (default), `test`
+(only accounts marked `users.is_test`), `on`. While it is off the app shows nothing, and every function answers nothing.
+
+| Piece | Where |
+| --- | --- |
+| Table, counting, share link, the five functions | `supabase/migrations/20261220220000_credit_record.sql` |
+| The only counting rule | `app_private.credit_record_loans` / `credit_record_numbers` (uses `is_loan_repaid_on_time`) |
+| The page, no sign-in | `/r/:code` → `src/app/r/page.tsx`, `src/components/creditRecord/RecordDocument.tsx` |
+| Home card, sharing sheet, "See all" | `MyRecordCard.tsx`, `ShareRecordSheet.tsx` in `src/views/dashboard-v2/components/`, `/record` |
+| PDF with QR code | `src/lib/creditRecordPdf.ts` (one A4 sheet, the QR block is a link) |
+| Turn the link off while held on the repay screen | `src/components/creditRecord/RecordLinkOffRow.tsx` |
+| Fixed words, parsers | `src/lib/creditRecord.ts` |
+| Tests | `supabase/tests/credit_record.sh` (75 checks), `src/test/creditRecord.test.ts`, `src/test/creditRecordCalls.test.ts` |
+| Samples to look at | `/r-preview/sample`, `/r-preview/rough`, `/r-preview/none`, `/record-preview`, `/dashboard-v2-preview?record=1` (also `shared`, `new`, `late`, `overdue`, `rough`, `noid`) |
+
+How it behaves:
+
+- Name: from the checked ID only (first name and last initial). No passed ID check, no sharing.
+- "Payslip checked" is never shown yet: it waits for the payslip path (PR #2400).
+- Job: one of five fixed choices (Virtual assistant, Call center agent, BPO worker, Freelancer, Employee). No free text.
+- A link that was turned off stays dead. Sharing again makes a new code. At most 10 new links a day.
+- Overdue: "Overdue now: 1" with "5 days past the date", from the first day after the date. After 30 days it
+  counts under "Not paid". Paid later: a Late stamp with the real number of days. The link keeps working.
+- A blocked-for-good account, or an ID that is no longer active: the page shows the neutral line.
+
+**Before the switch goes on, one thing must be settled.** `public.loans` can be read by anyone, so the
+dates of the stamps on a shared page can be matched to rows in `loans`, and from there to the username
+and `/user/:username`, which shows amounts, reasons and lender names. The page itself never links there,
+but the dates are enough to find it. The real fix is to close the public read of `loans`. Showing only the
+month on each stamp makes the match harder, but with few borrowers the counts alone ("6 repaid, 1 late,
+since September") can still point to one person. This is George's call.
 
 ## Open decisions (George)
 

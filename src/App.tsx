@@ -136,6 +136,7 @@ import { saveParkedAboutYou } from '@/lib/aboutYou';
 import { clarityEvent, clarityTag, identifyClarity, isClarityEnabled, signupMethodLabel } from '@/lib/analytics/clarity';
 import { describeBrowser, recordSignupContext, recordSignupSource } from '@/lib/attribution';
 import { decideBottomNav } from '@/lib/bottomNavMode';
+import { MY_RECORD_SAMPLES, RECORD_PAGE_SAMPLES } from '@/lib/creditRecordSample';
 import { saveParkedHouseholdPledge } from '@/lib/householdPledge';
 import { trackNewAccount } from '@/lib/metaPixel';
 import { MUST_CONNECT_ROUTES } from '@/lib/mustConnectGate';
@@ -263,6 +264,9 @@ const InterviewResumePage = lazy(() => import('@/app/screen/InterviewResumePage'
 const HistoryGuidePage = lazy(() => import('@/app/screen/HistoryGuidePage'));
 // "3 things to know before your call" on its own page (the call messages' link): its own chunk.
 const BeforeYourCallPage = lazy(() => import('@/app/before-your-call/page'));
+// Credit record (switch 'credit_record', off by default): the shared page and her own "See all" page.
+const CreditRecordPage = lazy(() => import('@/app/r/page'));
+const MyRecordPage = lazy(() => import('@/app/record/page'));
 
 export default function App() {
    const location = useLocation();
@@ -763,6 +767,50 @@ export default function App() {
                     <Route element={<SendPage key={name} preview={sample} />} key={name} path={`/send-preview/${name}`} />
                  ))
                : null}
+            {/* Public: a worker's shared credit record (moodeng.app/r/CODE). An unknown or turned-off code, and the
+                switch being off, all show one neutral line. It never links to /user/:username. */}
+            <Route
+               path="/r/:code"
+               element={
+                  <Suspense fallback={null}>
+                     <CreditRecordPage />
+                  </Suspense>
+               }
+            />
+            {showPreviewRoutes
+               ? Object.entries(RECORD_PAGE_SAMPLES).map(([name, sample]) => (
+                    <Route
+                       element={
+                          <Suspense fallback={null}>
+                             <CreditRecordPage key={name} preview={sample} />
+                          </Suspense>
+                       }
+                       key={name}
+                       path={`/r-preview/${name}`}
+                    />
+                 ))
+               : null}
+            {showPreviewRoutes ? (
+               <Route
+                  path="/record-preview"
+                  element={
+                     <Suspense fallback={null}>
+                        <MyRecordPage preview={MY_RECORD_SAMPLES.shared} />
+                     </Suspense>
+                  }
+               />
+            ) : null}
+            {/* Her own record as others see it ("See all" on the home card). */}
+            <Route
+               path="/record"
+               element={
+                  <ProtectedRoute>
+                     <Suspense fallback={null}>
+                        <MyRecordPage />
+                     </Suspense>
+                  </ProtectedRoute>
+               }
+            />
             {/* Public: the proof link the team sends a new applicant after their call (moodeng.app/proof/TOKEN). */}
             <Route path="/proof/:token" element={<ProofRequestPage />} />
             {showPreviewRoutes ? <Route path="/proof-preview" element={<ProofRequestPage preview={PROOF_PAGE_SAMPLE} />} /> : null}
