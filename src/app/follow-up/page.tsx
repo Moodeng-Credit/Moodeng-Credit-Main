@@ -1,34 +1,62 @@
+import { useRef, useState } from 'react';
+
 import { useQuery } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { ChevronLeft, Facebook, MessageCircle, RefreshCw } from 'lucide-react';
+import { ChevronDown, ChevronLeft, Facebook, MessageCircle, Phone, RefreshCw } from 'lucide-react';
 import { useSelector } from 'react-redux';
 import { Link, useSearchParams } from 'react-router-dom';
 
 import {
+   addDays,
+   applyLocalContact,
+   applyLocalResult,
+   callLink,
+   contactLine,
+   doneCountsLine,
    fetchFollowUpBoard,
+   FOLLOW_UP_RESULTS,
    FOLLOW_UP_SAMPLE,
    type FollowUpBoard,
+   type FollowUpChannel,
    type FollowUpKind,
+   type FollowUpLogEntry,
+   type FollowUpPayMonth,
+   type FollowUpResult,
    type FollowUpRow,
    leftInAll,
+   logFollowUpContact,
+   logWhen,
+   manilaDay,
+   payLines,
+   resultWords,
    rowFact,
+   saveFollowUpResult,
+   splitRows,
    whatsAppLink
 } from '@/lib/followUpBoard';
 import type { RootState } from '@/store/store';
 
 /**
- * /follow-up: one phone-first page for a team helper (not an admin) who follows up with borrowers by
- * WhatsApp / Facebook. Three tabs, each with contacts; rows close by themselves (server lists are live).
- * /follow-up-preview (dev only) shows made-up people without signing in.
+ * /follow-up: one phone-first page for a team helper (not an admin) who follows up with borrowers by phone,
+ * WhatsApp and Facebook. Tabs Overdue / Soon / New with contacts, and Log with her own contacts. Tapping a contact
+ * button logs a contact (without holding the link back) and asks "What happened?" on the card.
+ * /follow-up?as=<username> (admins): a helper's board, read-only. /follow-up-preview (dev only): made-up people,
+ * taps change local state only.
  */
 
-const TABS: { kind: FollowUpKind; label: string; empty: string }[] = [
+type Tab = FollowUpKind | 'log';
+
+const TABS: { kind: Tab; label: string; empty: string }[] = [
    { kind: 'overdue', label: 'Overdue', empty: 'Nobody is overdue' },
-   { kind: 'soon', label: 'Due soon', empty: 'Nobody is due in the next 10 days' },
-   { kind: 'new', label: 'New', empty: 'No new borrowers waiting to cash out' }
+   { kind: 'soon', label: 'Soon', empty: 'Nobody is due in the next 10 days' },
+   { kind: 'new', label: 'New', empty: 'No new borrowers waiting to cash out' },
+   { kind: 'log', label: 'Log', empty: 'No contacts yet' }
 ];
 
-const isKind = (v: string | null): v is FollowUpKind => v === 'overdue' || v === 'soon' || v === 'new';
+const isTab = (v: string | null): v is Tab => v === 'overdue' || v === 'soon' || v === 'new' || v === 'log';
+
+const MUTED = 'text-[#7b6b8c] dark:text-[#a99cba]';
+const WARN = 'text-[#c2410c] dark:text-[#fb923c]';
 
 function rowsOf(board: FollowUpBoard, kind: FollowUpKind): FollowUpRow[] {
    if (kind === 'overdue') return board.overdue;
@@ -36,10 +64,27 @@ function rowsOf(board: FollowUpBoard, kind: FollowUpKind): FollowUpRow[] {
    return board.new_funded;
 }
 
+/** The "What happened?" picker open on one card. getId logs the contact once (or reuses a known id). */
+interface Picker {
+   key: string;
+   getId: () => Promise<number>;
+}
+
+interface Actions {
+   readOnly: boolean;
+   picker: Picker | null;
+   /** A contact button was tapped (the link opens by itself), or "Log a call". */
+   onContact: (row: FollowUpRow, kind: FollowUpKind, channel: FollowUpChannel) => void;
+   /** "Add what happened" for her last contact. */
+   onAddResult: (row: FollowUpRow) => void;
+   onSave: (id: number, result: FollowUpResult, promiseDate: string | null, note: string | null) => Promise<void>;
+   onClose: () => void;
+}
+
 function Shell({ children, onRefresh, refreshing }: { children: React.ReactNode; onRefresh?: () => void; refreshing?: boolean }) {
    return (
       // Other people's names, numbers and debts: never in session replays or tap tracking
-      // (ph-no-capture: PostHog, data-clarity-mask: Clarity). The reply body is dropped in replayMasking.
+      // (ph-no-capture: PostHog, data-clarity-mask: Clarity). The RPC bodies are dropped in replayMasking.
       <div className="ph-no-capture min-h-screen overflow-x-hidden bg-dv2-page" data-clarity-mask="true">
          <div className="mx-auto max-w-[480px] px-4 pb-16">
             <header className="relative flex h-16 items-end justify-center pb-1">
@@ -69,23 +114,30 @@ function Shell({ children, onRefresh, refreshing }: { children: React.ReactNode;
    );
 }
 
-function ContactButtons({ row, kind }: { row: FollowUpRow; kind: FollowUpKind }) {
+const BUTTON =
+   'inline-flex min-h-[44px] min-w-[96px] flex-1 items-center justify-center gap-2 rounded-[12px] px-3 text-[15px] font-semibold text-white active:opacity-80';
+
+function ContactButtons({ row, kind, actions }: { row: FollowUpRow; kind: FollowUpKind; actions: Actions }) {
    const wa = whatsAppLink(row, kind);
+   const tel = callLink(row);
    const fbText = !row.facebook_url && row.facebook_name ? row.facebook_name : null;
-   if (!wa && !row.facebook_url && !fbText) {
-      return <p className="mt-3 text-[14px] text-[#7b6b8c] dark:text-[#a99cba]">No contact saved</p>;
-   }
+   // Fire and forget: the link must open whatever happens to the log call.
+   const tap = (channel: FollowUpChannel) => () => {
+      if (!actions.readOnly) actions.onContact(row, kind, channel);
+   };
    return (
       <div className="mt-3 flex flex-wrap items-center gap-2">
+         {!wa && !tel && !row.facebook_url && !fbText ? <p className={clsx('basis-full text-[14px]', MUTED)}>No contact saved</p> : null}
          {wa ? (
-            <a
-               href={wa}
-               target="_blank"
-               rel="noopener noreferrer"
-               className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[12px] bg-[#128c7e] px-4 text-[15px] font-semibold text-white active:opacity-80"
-            >
+            <a href={wa} target="_blank" rel="noopener noreferrer" onClick={tap('whatsapp')} className={clsx(BUTTON, 'bg-[#128c7e]')}>
                <MessageCircle className="h-5 w-5 shrink-0" aria-hidden />
                WhatsApp
+            </a>
+         ) : null}
+         {tel ? (
+            <a href={tel} onClick={tap('call')} className={clsx(BUTTON, 'bg-[#6b55f7]')}>
+               <Phone className="h-5 w-5 shrink-0" aria-hidden />
+               Call
             </a>
          ) : null}
          {row.facebook_url ? (
@@ -93,14 +145,15 @@ function ContactButtons({ row, kind }: { row: FollowUpRow; kind: FollowUpKind })
                href={row.facebook_url}
                target="_blank"
                rel="noopener noreferrer"
-               className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-2 rounded-[12px] bg-[#1877f2] px-4 text-[15px] font-semibold text-white active:opacity-80"
+               onClick={tap('facebook')}
+               className={clsx(BUTTON, 'bg-[#1877f2]')}
             >
                <Facebook className="h-5 w-5 shrink-0" aria-hidden />
                Facebook
             </a>
          ) : null}
          {wa && !row.whatsapp_verified ? (
-            <p className="basis-full text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#a99cba]">
+            <p className={clsx('basis-full text-[13px] leading-[18px]', MUTED)}>
                Number not confirmed. Check it is them before you talk about the loan.
             </p>
          ) : null}
@@ -112,63 +165,298 @@ function ContactButtons({ row, kind }: { row: FollowUpRow; kind: FollowUpKind })
                </span>
             </p>
          ) : null}
+         {!actions.readOnly ? (
+            <button
+               type="button"
+               onClick={tap('logged')}
+               className="min-h-[44px] basis-full text-left text-[14px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b3a6ff]"
+            >
+               Log a call
+            </button>
+         ) : null}
       </div>
    );
 }
 
-function RowCard({ row, kind }: { row: FollowUpRow; kind: FollowUpKind }) {
+function ResultPicker({ picker, actions }: { picker: Picker; actions: Actions }) {
+   const today = manilaDay();
+   const [result, setResult] = useState<FollowUpResult | null>(null);
+   const [day, setDay] = useState(addDays(today, 1));
+   const [note, setNote] = useState('');
+   const [saving, setSaving] = useState(false);
+   const [error, setError] = useState<string | null>(null);
+
+   const save = async () => {
+      if (!result) {
+         setError('Pick what happened first.');
+         return;
+      }
+      if (result === 'will_pay' && day && (day < today || day > addDays(today, 60))) {
+         setError('Pick a day from today to 60 days ahead.');
+         return;
+      }
+      setSaving(true);
+      setError(null);
+      try {
+         const id = await picker.getId();
+         await actions.onSave(id, result, result === 'will_pay' && day ? day : null, note);
+      } catch {
+         setError('Could not save. Check your internet and try again.');
+         setSaving(false);
+      }
+   };
+
    return (
-      <li className="rounded-[14px] bg-dv2-card p-4">
+      <div className="mt-3 rounded-[12px] border border-[#e4ddef] p-3 dark:border-[#3a3048]">
+         <p className="text-[15px] font-semibold text-[#2f2540] dark:text-[#f3edf9]">What happened?</p>
+         <div className="mt-2 flex flex-wrap gap-2">
+            {FOLLOW_UP_RESULTS.map((r) => (
+               <button
+                  key={r.value}
+                  type="button"
+                  aria-pressed={result === r.value}
+                  onClick={() => setResult(r.value)}
+                  className={clsx(
+                     'min-h-[44px] rounded-full border px-4 text-[15px] font-semibold',
+                     result === r.value
+                        ? 'border-[#6b55f7] bg-[#6b55f7] text-white'
+                        : 'border-[#d8cfe6] text-[#594d65] dark:border-[#4a3f5a] dark:text-[#d9cfe6]'
+                  )}
+               >
+                  {r.label}
+               </button>
+            ))}
+         </div>
+         {result === 'will_pay' ? (
+            <label className="mt-3 block text-[14px] text-[#45556c] dark:text-[#b9adc9]">
+               Which day?
+               <input
+                  type="date"
+                  value={day}
+                  min={today}
+                  max={addDays(today, 60)}
+                  onChange={(e) => setDay(e.target.value)}
+                  className="mt-1 block min-h-[44px] w-full rounded-[10px] border border-[#d8cfe6] bg-transparent px-3 text-[16px] dark:border-[#4a3f5a]"
+               />
+            </label>
+         ) : null}
+         <label className="mt-3 block text-[14px] text-[#45556c] dark:text-[#b9adc9]">
+            Note (optional)
+            <textarea
+               value={note}
+               maxLength={500}
+               rows={2}
+               onChange={(e) => setNote(e.target.value)}
+               className="mt-1 block w-full rounded-[10px] border border-[#d8cfe6] bg-transparent px-3 py-2 text-[16px] dark:border-[#4a3f5a]"
+            />
+         </label>
+         {error ? <p className={clsx('mt-2 text-[14px]', WARN)}>{error}</p> : null}
+         <div className="mt-3 flex gap-2">
+            <button
+               type="button"
+               onClick={() => void save()}
+               disabled={saving}
+               className="min-h-[44px] flex-1 rounded-[12px] bg-[#6b55f7] px-4 text-[15px] font-semibold text-white disabled:opacity-60"
+            >
+               {saving ? 'Saving…' : 'Save'}
+            </button>
+            <button
+               type="button"
+               onClick={actions.onClose}
+               disabled={saving}
+               className="min-h-[44px] flex-1 rounded-[12px] border border-[#d8cfe6] px-4 text-[15px] font-semibold text-[#594d65] dark:border-[#4a3f5a] dark:text-[#d9cfe6]"
+            >
+               Skip
+            </button>
+         </div>
+      </div>
+   );
+}
+
+function RowCard({ row, kind, actions, dim }: { row: FollowUpRow; kind: FollowUpKind; actions: Actions; dim?: boolean }) {
+   const line = contactLine(row);
+   const open = actions.picker?.key === row.key ? actions.picker : null;
+   return (
+      <li className={clsx('rounded-[14px] bg-dv2-card p-4', dim && !open && 'opacity-70')}>
          <p className="break-words text-[17px] font-semibold leading-6 text-[#2f2540] dark:text-[#f3edf9]">
             {row.full_name || row.first_name}
          </p>
-         {row.username ? <p className="break-all text-[13px] leading-4 text-[#7b6b8c] dark:text-[#a99cba]">@{row.username}</p> : null}
-         <p
-            className={clsx(
-               'mt-2 text-[15px] font-semibold leading-5',
-               kind === 'overdue' ? 'text-[#c2410c] dark:text-[#fb923c]' : 'text-[#6b55f7] dark:text-[#b3a6ff]'
-            )}
-         >
+         {row.username ? <p className={clsx('break-all text-[13px] leading-4', MUTED)}>@{row.username}</p> : null}
+         <p className={clsx('mt-2 text-[15px] font-semibold leading-5', kind === 'overdue' ? WARN : 'text-[#6b55f7] dark:text-[#b3a6ff]')}>
             {rowFact(row, kind)}
          </p>
-         {kind !== 'new' && leftInAll(row) ? <p className="text-[13px] text-[#7b6b8c] dark:text-[#a99cba]">{leftInAll(row)}</p> : null}
-         {row.loans > 1 ? <p className="text-[13px] text-[#7b6b8c] dark:text-[#a99cba]">{row.loans} loans</p> : null}
-         <ContactButtons row={row} kind={kind} />
+         {kind !== 'new' && leftInAll(row) ? <p className={clsx('text-[13px]', MUTED)}>{leftInAll(row)}</p> : null}
+         {row.loans > 1 ? <p className={clsx('text-[13px]', MUTED)}>{row.loans} loans</p> : null}
+         {line ? (
+            <div className="mt-2 text-[14px] leading-5">
+               <p className={clsx('font-semibold', line.warn ? WARN : 'text-[#45556c] dark:text-[#b9adc9]')}>
+                  {line.text}
+                  {line.needsResult && !actions.readOnly && !open ? (
+                     <>
+                        {' · '}
+                        <button
+                           type="button"
+                           onClick={() => actions.onAddResult(row)}
+                           className="inline-flex min-h-[44px] items-center font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#b3a6ff]"
+                        >
+                           Add what happened
+                        </button>
+                     </>
+                  ) : null}
+               </p>
+               {line.hint ? <p className={clsx('text-[13px]', MUTED)}>{line.hint}</p> : null}
+            </div>
+         ) : null}
+         <ContactButtons row={row} kind={kind} actions={actions} />
+         {open && !actions.readOnly ? <ResultPicker key={row.key} picker={open} actions={actions} /> : null}
       </li>
    );
 }
 
-function DoneLine({ done }: { done: NonNullable<FollowUpBoard['done']> }) {
+function Divider({ label }: { label: string }) {
    return (
-      <div className="mt-3 text-[13px] leading-[18px] text-[#45556c] dark:text-[#b9adc9]">
-         <p>
-            Repaid this month: {done.this_month.on_time} on time, {done.this_month.late} late
-         </p>
-         <p className="text-[#7b6b8c] dark:text-[#a99cba]">
-            Last month: {done.last_month.on_time} on time, {done.last_month.late} late
-         </p>
-      </div>
+      <li className={clsx('flex items-center gap-2 pt-2 text-[13px] font-semibold', MUTED)}>
+         <span className="h-px flex-1 bg-[#e4ddef] dark:bg-[#3a3048]" />
+         {label}
+         <span className="h-px flex-1 bg-[#e4ddef] dark:bg-[#3a3048]" />
+      </li>
+   );
+}
+
+function PayBreakdown({ month, finished }: { month: FollowUpPayMonth; finished?: boolean }) {
+   const { lines } = payLines(month, finished);
+   return (
+      <ul className="mt-1 flex flex-col gap-0.5 text-[13px] leading-[18px] text-[#45556c] dark:text-[#b9adc9]">
+         {lines.map((l) => (
+            <li key={l}>{l}</li>
+         ))}
+      </ul>
+   );
+}
+
+function PayBox({ board }: { board: FollowUpBoard }) {
+   const [showLast, setShowLast] = useState(false);
+   const pay = board.pay;
+   if (pay?.enabled) {
+      const now = payLines(pay.this_month);
+      const last = payLines(pay.last_month, true);
+      return (
+         <section className="mt-3 rounded-[14px] bg-dv2-card p-4" aria-label="Your pay">
+            <p className="text-[18px] font-semibold leading-6 text-[#2f2540] dark:text-[#f3edf9]">{now.headline}</p>
+            <PayBreakdown month={pay.this_month} />
+            <button
+               type="button"
+               aria-expanded={showLast}
+               onClick={() => setShowLast((v) => !v)}
+               className={clsx('mt-1 flex min-h-[44px] items-center gap-1 text-[14px] font-semibold', MUTED)}
+            >
+               {last.headline}
+               <ChevronDown className={clsx('h-4 w-4 transition-transform', showLast && 'rotate-180')} aria-hidden />
+            </button>
+            {showLast ? <PayBreakdown month={pay.last_month} finished /> : null}
+         </section>
+      );
+   }
+   if (!board.done) return null;
+   return <p className="mt-3 text-[13px] leading-[18px] text-[#45556c] dark:text-[#b9adc9]">{doneCountsLine(board.done.this_month)}</p>;
+}
+
+function LogList({ log }: { log: FollowUpLogEntry[] }) {
+   return (
+      <ul className="mt-4 flex flex-col gap-2">
+         {log.map((e) => (
+            <li key={e.id} className="rounded-[14px] bg-dv2-card p-3">
+               <div className="flex items-start justify-between gap-2">
+                  <p className="min-w-0 break-words text-[16px] font-semibold text-[#2f2540] dark:text-[#f3edf9]">{e.name}</p>
+                  {e.repaid_after ? (
+                     <span className="shrink-0 rounded-full bg-[#dcfce7] px-2 py-0.5 text-[12px] font-semibold text-[#166534] dark:bg-[#14532d] dark:text-[#bbf7d0]">
+                        Repaid after
+                     </span>
+                  ) : null}
+               </div>
+               <p className={clsx('text-[13px]', MUTED)}>{logWhen(e)}</p>
+               <p className="text-[14px] text-[#45556c] dark:text-[#b9adc9]">
+                  {e.result ? resultWords(e.result, e.promise_date) : 'No result saved'}
+               </p>
+               {e.note ? (
+                  <p className="mt-1 whitespace-pre-wrap break-words text-[14px] text-[#45556c] dark:text-[#b9adc9]">{e.note}</p>
+               ) : null}
+            </li>
+         ))}
+      </ul>
    );
 }
 
 export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    const [searchParams, setSearchParams] = useSearchParams();
    const tabParam = searchParams.get('tab');
-   const tab: FollowUpKind = isKind(tabParam) ? tabParam : 'overdue';
+   const tab: Tab = isTab(tabParam) ? tabParam : 'overdue';
+   const who = sample ? null : searchParams.get('as')?.trim() || null;
    const userId = useSelector((state: RootState) => state.auth?.user?.id);
+   const [picker, setPicker] = useState<Picker | null>(null);
+   const [localBoard, setLocalBoard] = useState<FollowUpBoard>(FOLLOW_UP_SAMPLE);
+   const localId = useRef(10_000);
    const query = useQuery({
-      // Per account, so the next person to sign in on this phone never sees a cached board.
-      queryKey: ['follow-up-board', userId ?? 'none'],
-      queryFn: fetchFollowUpBoard,
+      // Per account (and per viewed helper), so the next person to sign in on this phone never sees a cached board.
+      queryKey: ['follow-up-board', userId ?? 'none', who ?? ''],
+      queryFn: () => fetchFollowUpBoard(who),
       staleTime: 30_000,
-      enabled: !sample
+      enabled: !sample,
+      // Coming back from the phone / WhatsApp app with the picker open: don't move the card under her.
+      refetchOnWindowFocus: !picker
    });
-   const board: FollowUpBoard | undefined = sample ? FOLLOW_UP_SAMPLE : query.data;
+   const board: FollowUpBoard | undefined = sample ? localBoard : query.data;
+   const readOnly = !!board?.viewing;
 
-   const setTab = (kind: FollowUpKind) => {
+   const setTab = (kind: Tab) => {
       const next = new URLSearchParams(searchParams);
       next.set('tab', kind);
       setSearchParams(next, { replace: true });
+   };
+
+   const actions: Actions = {
+      readOnly,
+      picker,
+      onContact: (row, kind, channel) => {
+         if (readOnly) return;
+         let pending: Promise<number> | null = null;
+         const getId = () => {
+            if (!pending) {
+               if (sample) {
+                  const id = ++localId.current;
+                  setLocalBoard((b) => applyLocalContact(b, row.key, channel, kind, id));
+                  pending = Promise.resolve(id);
+               } else {
+                  pending = logFollowUpContact(row.key, channel, kind);
+                  // A failed log can be tried again by pressing Save.
+                  pending.catch(() => {
+                     pending = null;
+                  });
+               }
+            }
+            return pending;
+         };
+         void getId().catch(() => undefined);
+         setPicker({ key: row.key, getId });
+      },
+      onAddResult: (row) => {
+         if (readOnly || row.last_contact_id === null) return;
+         const id = row.last_contact_id;
+         setPicker({ key: row.key, getId: () => Promise.resolve(id) });
+      },
+      onSave: async (id, result, promiseDate, note) => {
+         if (sample) {
+            setLocalBoard((b) => applyLocalResult(b, id, result, promiseDate, note));
+         } else {
+            await saveFollowUpResult(id, result, promiseDate, note);
+            void query.refetch();
+         }
+         setPicker(null);
+      },
+      onClose: () => {
+         setPicker(null);
+         if (!sample) void query.refetch();
+      }
    };
 
    if (!sample && query.isLoading) {
@@ -216,12 +504,19 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
       );
    }
 
-   const rows = rowsOf(board, tab);
    const current = TABS.find((t) => t.kind === tab) ?? TABS[0];
+   const split = tab === 'log' ? null : splitRows(rowsOf(board, tab));
+   const isEmpty = tab === 'log' ? board.log.length === 0 : rowsOf(board, tab).length === 0;
 
    return (
       <Shell onRefresh={sample ? undefined : () => void query.refetch()} refreshing={sample ? false : query.isFetching}>
-         <div role="tablist" aria-label="Follow-up lists" className="mt-4 grid grid-cols-3 gap-1 rounded-[14px] bg-dv2-card p-1">
+         {board.viewing ? (
+            <p className="mt-2 rounded-[10px] bg-[#fef3c7] px-3 py-2 text-[13px] font-semibold text-[#92400e] dark:bg-[#451a03] dark:text-[#fde68a]">
+               Viewing {board.viewing}
+            </p>
+         ) : null}
+         <PayBox board={board} />
+         <div role="tablist" aria-label="Follow-up lists" className="mt-4 grid grid-cols-4 gap-1 rounded-[14px] bg-dv2-card p-1">
             {TABS.map((t) => {
                const active = t.kind === tab;
                return (
@@ -232,31 +527,42 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                      aria-selected={active}
                      onClick={() => setTab(t.kind)}
                      className={clsx(
-                        'flex min-h-[44px] min-w-0 items-center justify-center gap-1 rounded-[10px] px-1 text-[14px] font-semibold',
+                        'flex min-h-[44px] min-w-0 flex-col items-center justify-center rounded-[10px] px-0.5 text-[14px] font-semibold leading-4',
                         active ? 'bg-[#6b55f7] text-white' : 'text-[#594d65] dark:text-[#d9cfe6]'
                      )}
                   >
-                     <span className="truncate">{t.label}</span>
-                     <span className={clsx('shrink-0 tabular-nums', active ? 'text-white/85' : 'text-[#7b6b8c] dark:text-[#a99cba]')}>
-                        {rowsOf(board, t.kind).length}
-                     </span>
+                     <span className="max-w-full truncate">{t.label}</span>
+                     {t.kind !== 'log' ? (
+                        <span className={clsx('text-[12px] tabular-nums', active ? 'text-white/85' : MUTED)}>
+                           {rowsOf(board, t.kind).length}
+                        </span>
+                     ) : null}
                   </button>
                );
             })}
          </div>
-         {board.done ? <DoneLine done={board.done} /> : null}
          <div role="tabpanel" aria-label={current.label}>
-            {rows.length === 0 ? (
+            {isEmpty ? (
                <p className="mt-8 text-center text-[16px] text-[#594d65] dark:text-[#d9cfe6]">{current.empty}</p>
-            ) : (
+            ) : tab === 'log' ? (
+               <LogList log={board.log} />
+            ) : split ? (
                <ul className="mt-4 flex flex-col gap-3">
-                  {rows.map((row) => (
-                     <RowCard key={row.key} row={row} kind={tab} />
+                  {split.top.map((row) => (
+                     <RowCard key={row.key} row={row} kind={tab} actions={actions} />
+                  ))}
+                  {split.waiting.length ? <Divider label="Waiting for their pay day" /> : null}
+                  {split.waiting.map((row) => (
+                     <RowCard key={row.key} row={row} kind={tab} actions={actions} />
+                  ))}
+                  {split.doneToday.length ? <Divider label="Done today" /> : null}
+                  {split.doneToday.map((row) => (
+                     <RowCard key={row.key} row={row} kind={tab} actions={actions} dim />
                   ))}
                </ul>
-            )}
+            ) : null}
          </div>
-         <p className="mt-6 text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#a99cba]">
+         <p className={clsx('mt-6 text-[13px] leading-[18px]', MUTED)}>
             Be kind and short. Never share anyone&apos;s number or what they owe with anyone else.
          </p>
       </Shell>
