@@ -585,7 +585,7 @@ AS $function$
     select case when app_private.is_usable_timezone(p_loan.due_timezone) then p_loan.due_timezone else 'Asia/Manila' end as zone,
       coalesce(p_loan.funded_at, p_loan.created_at) as funded,
       -- "Move my due date": the due date before the borrower's own moves (team extensions stay in it).
-      app_private.loan_day_end(((p_loan.due_date - make_interval(days => p_loan.due_moved_days)) at time zone 'UTC')::date, p_loan.due_timezone) as final_due
+      app_private.loan_day_end(((p_loan.due_date - make_interval(days => coalesce(p_loan.due_moved_days, 0))) at time zone 'UTC')::date, p_loan.due_timezone) as final_due
   ),
   h as (
     select z.*, z.funded + (z.final_due - z.funded) / 2 as halfway from z
@@ -604,6 +604,6 @@ AS $function$
       p_loan.due_date is null
       or coalesce(p_loan.repaid_at, p_loan.updated_at)
          -- "Move my due date": the due date before the borrower's own moves (team extensions stay in it).
-         >= app_private.loan_day_end(((p_loan.due_date - make_interval(days => p_loan.due_moved_days)) at time zone 'UTC')::date, p_loan.due_timezone) - interval '15 days'
+         >= app_private.loan_day_end(((p_loan.due_date - make_interval(days => coalesce(p_loan.due_moved_days, 0))) at time zone 'UTC')::date, p_loan.due_timezone) - interval '15 days'
     );
 $function$;

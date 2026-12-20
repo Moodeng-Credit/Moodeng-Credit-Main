@@ -1,5 +1,6 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
-import { type DueMoveFacts, dueMovedLine, postDueMovedLine } from './dueMove.ts';
+import { type DueMoveFacts, dueMovedLine, MOVED_THEMSELVES_STAMP, postDueMovedLine } from './dueMove.ts';
+import { renderDecidedCard } from './adminCards.ts';
 import { clearSettingCache, handleReminderAnswerTap, MOVE_IN_APP_REPLY } from './reminderAnswers.ts';
 
 // Made-up person and dates.
@@ -133,4 +134,13 @@ Deno.test('M7 the "needs more days" cards this move closed are stamped "moved it
    await postDueMovedLine(svc(null), ID, send);
    await postDueMovedLine(svc([a1]), ID, send, true);
    assertEquals(claimed, []);
+});
+
+Deno.test('M7 the stamped card reads right: the MOVED header, the request, "Moved by the borrower"', () => {
+   const remembered = '🙋 Ana R. needs 5 more days · pay is late\n$60.00 · due Tue 22 Dec · in 2 days\nRepaid before: 1 loan · asked in the app';
+   const at = new Date('2026-12-20T09:00:00Z');
+   assertEquals(
+      renderDecidedCard(remembered, { ...MOVED_THEMSELVES_STAMP, at }),
+      `📅 MOVED — the borrower moved the due date themselves\n\n${remembered}\n\nMoved by the borrower · Dec 20, 4:00 PM Bangkok`
+   );
 });

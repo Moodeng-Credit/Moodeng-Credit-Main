@@ -210,6 +210,33 @@ describe('the card', () => {
       await render();
       expect(links()).toEqual(['Move my due date', 'Call me']);
    });
+   it('M11 offered: ONE full-width purple button "Move my due date", then "Call me" as the small link under it', async () => {
+      await render();
+      const move = q('cant-pay-move') as HTMLButtonElement;
+      expect(move.textContent).toBe('Move my due date');
+      expect(move.className).toContain('bg-[#6b55f7]'); // the app's PrimaryButton purple, never gold
+      expect(move.className).toContain('w-full');
+      expect(move.className).toContain('min-h-[54px]'); // tap target well over 44 px
+      const buttons = [...(q('cant-pay-card')?.querySelectorAll('button') ?? [])];
+      expect(buttons.map((b) => b.textContent)).toEqual(['Move my due date', 'Call me']);
+      expect(buttons[1].className).toContain('underline');
+      expect(buttons[1].className).toContain('min-h-[44px]');
+      expect(buttons[1].className).not.toContain('bg-[#6b55f7]');
+      expect(q('cant-pay-card')?.textContent).not.toContain('I need more days');
+   });
+   it('M11 not offered (switch off, late, used up, too early, rescued, Indonesia, two parts): the #2405 card, two text links, no purple button', async () => {
+      fake.state = { on: true, phone: '+639170000000', open: [] };
+      await render();
+      const card = q('cant-pay-card') as HTMLElement;
+      expect(card.querySelector('[class*="bg-[#6b55f7]"]')).toBe(null);
+      expect(card.innerHTML).toBe(
+         '<h3 class="text-[16px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">Can’t pay on time?</h3>' +
+            '<div class="mt-0.5 flex flex-wrap items-center gap-x-5">' +
+            '<button class="min-h-[44px] text-[15px] font-bold text-[#5a3fd6] underline underline-offset-2 dark:text-[#b9a8ff]" type="button">I need more days</button>' +
+            '<button class="min-h-[44px] text-[15px] font-bold text-[#5a3fd6] underline underline-offset-2 dark:text-[#b9a8ff]" type="button">Call me</button>' +
+            '</div>'
+      );
+   });
    it('offered for another loan only: this card is as before', async () => {
       fake.state = { ...withMove(), moves: { 'loan-2': PREVIEW_MOVE } };
       await render();

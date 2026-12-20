@@ -362,6 +362,7 @@ Deno.test('M7 an "I need more days" card is remembered (to be stamped later) onl
    assertEquals(inserted.length, 1);
    assertEquals([inserted[0].kind, inserted[0].ref_id, inserted[0].chat_id, inserted[0].message_id], ['reminder_answer', ID, '-100', '42']);
    assert(String(inserted[0].original_text).startsWith('🙋 Ana R. needs 5 more days'));
+   assert(!String(inserted[0].original_text).includes('has not moved'));
    await postReminderAnswerCard(svc('more_days', undefined), ID, send);
    await postReminderAnswerCard(svc('more_days', false), ID, send);
    await postReminderAnswerCard(svc('call', true), ID, send);

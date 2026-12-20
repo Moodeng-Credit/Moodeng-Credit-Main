@@ -115,7 +115,11 @@ export const postReminderAnswerCard = async (
    const chatId = (setting as { value?: string } | null)?.value?.trim();
    if (!chatId) return { ok: false, skipped: 'kyc_alert_chat_id is not set' };
    const sent = await send(chatId, card.text, card.keyboard);
-   if (facts.move_on && facts.answer === 'more_days') await rememberAdminCard(svc, { kind: 'reminder_answer', refId: facts.id, ...card }, sent);
+   // Remembered without "The due date has not moved.": it is only stamped once the borrower has moved it.
+   if (facts.move_on && facts.answer === 'more_days') {
+      const text = card.text.replace(/\nThe due date has not moved\.$/, '');
+      await rememberAdminCard(svc, { kind: 'reminder_answer', refId: facts.id, text, keyboard: card.keyboard }, sent);
+   }
    return { ok: true };
 };
 

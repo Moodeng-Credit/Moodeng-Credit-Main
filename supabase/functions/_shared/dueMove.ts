@@ -33,6 +33,7 @@ export type DueMoveFacts = {
 
 /** The header on an earlier "needs more days" card once the borrower moved the date themselves. */
 export const MOVED_THEMSELVES_HEADER = '📅 MOVED — the borrower moved the due date themselves';
+export const MOVED_THEMSELVES_STAMP = { header: MOVED_THEMSELVES_HEADER, verb: 'Moved by', by: 'the borrower' };
 
 /** 'Mon 22' when both days are in the same month, else 'Mon 22 Dec'. Pure. */
 const short = (iso: string, withMonth: boolean) =>
@@ -77,7 +78,7 @@ export const postDueMovedLine = async (
    const chatId = (setting as { value?: string } | null)?.value?.trim();
    // An earlier "needs more days" card for this loan no longer waits for the team: say what happened on it.
    // Best-effort; only cards posted (and remembered) after this release can be edited.
-   await Promise.all((facts.closed_answers ?? []).map((id) => stampDecisionCards(svc, 'reminder_answer', id, MOVED_THEMSELVES_HEADER)));
+   await Promise.all((facts.closed_answers ?? []).map((id) => stampDecisionCards(svc, 'reminder_answer', id, MOVED_THEMSELVES_STAMP)));
    if (!chatId) return { ok: false, skipped: 'kyc_alert_chat_id is not set' };
    await send(chatId, text, [[{ text: OPEN_IN_ADMIN_TEXT, url: adminUserUrl(facts.user_id) }]]);
    return { ok: true };

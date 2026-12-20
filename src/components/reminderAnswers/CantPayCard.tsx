@@ -178,23 +178,34 @@ export default function CantPayCard({
                {open.answer === 'more_days' ? t.askedDays(open.days) : state.numberWrong ? t.askedMessage : t.askedCall}
             </p>
          ) : null}
-         <div className="mt-0.5 flex flex-wrap items-center gap-x-5">
-            {offer ? (
-               <button className={link} data-testid="cant-pay-move" onClick={openMove} type="button">
+         {offer ? (
+            // "Move my due date" offered: the card's main action is the purple button (never gold: gold is for money),
+            // "Call me" stays the small link under it.
+            <div className="mt-3 flex flex-col items-center">
+               <PrimaryButton data-testid="cant-pay-move" onClick={openMove}>
                   {t.moveMine}
-               </button>
-            ) : !asked('more_days') ? (
-               <button className={link} onClick={() => setSheet('days')} type="button">
-                  {t.moreDays}
-               </button>
-            ) : null}
-            {/* No number to call: no "Call me" (the team would have nothing to dial). */}
-            {!asked('call') && state.phone ? (
-               <button className={link} onClick={() => setSheet('call')} type="button">
-                  {t.callMe}
-               </button>
-            ) : null}
-         </div>
+               </PrimaryButton>
+               {!asked('call') && state.phone ? (
+                  <button className={`${link} mt-1`} onClick={() => setSheet('call')} type="button">
+                     {t.callMe}
+                  </button>
+               ) : null}
+            </div>
+         ) : (
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-5">
+               {!asked('more_days') ? (
+                  <button className={link} onClick={() => setSheet('days')} type="button">
+                     {t.moreDays}
+                  </button>
+               ) : null}
+               {/* No number to call: no "Call me" (the team would have nothing to dial). */}
+               {!asked('call') && state.phone ? (
+                  <button className={link} onClick={() => setSheet('call')} type="button">
+                     {t.callMe}
+                  </button>
+               ) : null}
+            </div>
+         )}
       </section>
    );
    return (

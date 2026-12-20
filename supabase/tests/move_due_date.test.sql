@@ -195,7 +195,7 @@ create or replace function pg_temp.strip(p text) returns text language sql as $$
   select regexp_replace(regexp_replace(regexp_replace(regexp_replace(p,
     E'\\n *?-- "Move my due date" \\(switch move_due_date\\): the chat''s reply.*?end if;', '', 'g'),
     E'\\n *?-- "Move my due date" \\(switch move_due_date\\).*?else ''\\{\\}''::jsonb end', '', 'g'),
-    E'\\(\\(p_loan\\.due_date - make_interval\\(days => p_loan\\.due_moved_days\\)\\) at time zone', '(p_loan.due_date at time zone', 'g'),
+    E'\\(\\(p_loan\\.due_date - make_interval\\(days => coalesce\\(p_loan\\.due_moved_days, 0\\)\\)\\) at time zone', '(p_loan.due_date at time zone', 'g'),
     E'\\n *-- [^\\n]*', '', 'g') $$;
 select pg_temp.check('body: ' || b.f || ' = the old one + the move lines only',
   pg_temp.strip(b.d) = pg_temp.strip(pg_get_functiondef(b.f::regprocedure)) and b.d <> pg_get_functiondef(b.f::regprocedure),
@@ -436,6 +436,13 @@ select pg_temp.check('M3 Zed (the same loan, the TEAM added 7 days): exactly tod
   and pg_temp.reward_from(pg_temp.l(68)) > :'zed_before'::timestamptz and (select due_moved_days = 0 from public.loans where id = pg_temp.l(68)));
 select pg_temp.check('M3 Zed: day 6 is too early, as today', now() + interval '1 day' < pg_temp.reward_from(pg_temp.l(68)));
 select pg_temp.check('M3 an unmoved loan: the same as the live rule', pg_temp.reward_from(pg_temp.l(60)) = pg_temp.live_reward_from(pg_temp.l(60)));
+select pg_temp.check('M3 a loans record built by hand without due_moved_days (null): the same as the live rule, both functions',
+  (select app_private.loan_reward_from_at(r) = pg_temp.live_reward_from(pg_temp.l(60))
+          and app_private.loan_counts_for_affiliate(r) = pg_temp.affiliate_if_paid(pg_temp.l(60), now())
+          and pg_temp.affiliate_if_paid(pg_temp.l(60), now()) is not null
+     from public.loans l,
+          jsonb_populate_record(null::public.loans, to_jsonb(l) - 'due_moved_days' || jsonb_build_object('repaid_at', now(), 'repayment_status', 'Paid')) r
+    where l.id = pg_temp.l(60)));
 select pg_temp.sw('move_due_date_open_days', '30');
 select pg_temp.check('M3 affiliate (30-day loan, paid on day 17): counts before the move', pg_temp.affiliate_if_paid(pg_temp.l(75), now()));
 select pg_temp.check('M3 Gus moves 7', pg_temp.mv(45, pg_temp.l(75), 7)->>'status' = 'moved');
