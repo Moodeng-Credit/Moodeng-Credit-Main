@@ -7,6 +7,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { type Evidence, type InterviewState } from './intakeInterview.ts';
+import { hearGateOn, hearSound, realGateDeps } from './hearGate.ts';
 import { loadIncomeDefinitions } from './incomeDefinitions.ts';
 import { classifyAnswer, tryVideoAnswer, writeFollowUp } from './intakeInterviewAi.ts';
 import { type Bar, type Decision, toBars } from './intakeInterviewDecide.ts';
@@ -332,7 +333,12 @@ export const handleInterviewKind = async (svc: SupabaseClient, userId: string, b
    const deps = realDeps(svc);
    if (body.kind === 'prescreen_interview_read') return classifyStep(store, deps, userId, token, seq);
    if (body.kind === 'prescreen_interview_video')
-      return videoStep(store, deps, userId, token, seq, body.hears === true && (await hearCheckOn(svc)));
+   {
+      const hears = body.hears === true && (await hearCheckOn(svc));
+      // The speech AI on the sound file too, when ITS switch is on (off until the first real ones are seen).
+      const gate = hears && (await hearGateOn(svc, 'video_hear_gate_interview').catch(() => false)) ? realGateDeps(svc) : null;
+      return videoStep(store, deps, userId, token, seq, hears, gate ? (path) => hearSound(gate, path, null) : null);
+   }
    if (body.kind === 'prescreen_interview_follow') return followWording(store, deps, userId, token, body.locale === 'fil' ? 'fil' : 'en');
    if (body.kind === 'prescreen_interview_wait_video') return waitVideo(store, deps, userId, token);
    if (body.kind === 'prescreen_interview_help') {

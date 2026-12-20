@@ -13,6 +13,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { withToday } from './aiToday.ts';
 import { APPS_MAX_INLINE_BYTES, readVideoWithGemini } from './appsGemini.ts';
 import { alertGeminiFailure, geminiFailureStatus } from './geminiAlert.ts';
+import { type Heard, hearGateOn, hearSound, realGateDeps } from './hearGate.ts';
 import { preScreeningChat } from './preScreening.ts';
 import { geminiSmallJson } from './prescreenV2.ts';
 import { callTelegramApi } from './telegram.ts';
@@ -26,7 +27,7 @@ import {
    type VideoQuestion
 } from './videoQuestions.ts';
 
-export const VIDEO_QUESTION_KINDS: ReadonlySet<string> = new Set(['video_q_start', 'video_q_show', 'video_q_save', 'video_q_reread']);
+export const VIDEO_QUESTION_KINDS: ReadonlySet<string> = new Set(['video_q_start', 'video_q_show', 'video_q_save', 'video_q_reread', 'video_q_hear']);
 export const VIDEO_BUCKET = 'video-answers';
 /** The bucket's own limit (47185920): a longer clip never gets here. */
 const MAX_BYTES = 45 * 1024 * 1024;
@@ -83,6 +84,9 @@ export type VideoDeps = {
    finish(setId: string): Promise<boolean>;
    saveCard(setId: string, card: { chat: string; msg: number }): Promise<void>;
    exists(path: string): Promise<boolean>;
+   /** The sound check (hearGate.ts) for these videos: is it on, and what the speech AI makes of one sound file. Missing = off. */
+   hearOn?(): Promise<boolean>;
+   hear?(wav: Uint8Array, seconds: number | null): Promise<Heard | null>;
    readClip(row: AnswerRow, about: string): Promise<ClipRead>;
    person(userId: string): Promise<{
       name: string;
@@ -224,7 +228,9 @@ const start = async (deps: VideoDeps, userId: string, context: 'new' | 'loan'): 
       await complete(deps, setId);
       return { ok: true, on: false };
    }
-   return { ok: true, on: true, set: setId, total: rows.length, next: next.n };
+   // hear: the phone sends each answer's voice for the sound check before the video (video_q_hear).
+   const hear = deps.hearOn ? await deps.hearOn().catch(() => false) : false;
+   return { ok: true, on: true, set: setId, total: rows.length, next: next.n, ...(hear ? { hear: true } : {}) };
 };
 
 const ownOpen = async (deps: VideoDeps, userId: string, setId: unknown): Promise<SetRow | null> => {
@@ -245,6 +251,34 @@ const show = async (deps: VideoDeps, userId: string, body: Record<string, unknow
       shown_count: Math.min(99, next.shown_count + 1)
    });
    return { ok: true, text: { en: next.text_en, fil: next.text_fil } };
+};
+
+/** The most sound taken: about 60 seconds of voice, as text. */
+export const HEAR_WAV_MAX = 2_800_000;
+/**
+ * video_q_hear: the voice of the answer they are about to send (a sound file, never the video, and it is not
+ * kept). 'none' = no words, 'hard' = words that can't be made out (why: few_words | not_speech), 'ok', or 'skip' = we can't say (off, no key,
+ * the speech AI is down, a file we can't use): the phone then sends the video as before. Nothing is saved.
+ */
+const hear = async (deps: VideoDeps, userId: string, body: Record<string, unknown>): Promise<Reply> => {
+   const s = await ownOpen(deps, userId, body.set);
+   if (!s || s.status !== 'open') return no('not_open');
+   const row = (await deps.answers(s.id)).find((r) => r.n === body.n);
+   // Only the one they are on, shown and not sent yet.
+   if (!row || row.saved_at || !row.shown_at) return no('not_this_one');
+   const skip: Reply = { ok: true, heard: 'skip' };
+   const b64 = typeof body.wav === 'string' ? body.wav : '';
+   if (!deps.hear || !deps.hearOn || b64.length < 100 || b64.length > HEAR_WAV_MAX) return skip;
+   if (!(await deps.hearOn().catch(() => false))) return skip;
+   let wav: Uint8Array;
+   try {
+      wav = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+   } catch {
+      return skip;
+   }
+   const secs = typeof body.seconds === 'number' && body.seconds >= 0 && body.seconds < 1000 ? body.seconds : null;
+   const heard = await deps.hear(wav, secs).catch(() => null);
+   return heard ? { ok: true, heard: heard.verdict, why: heard.why } : skip;
 };
 
 const save = async (deps: VideoDeps, userId: string, body: Record<string, unknown>): Promise<Reply> => {
@@ -377,6 +411,7 @@ export const handleVideoQuestions = async (deps: VideoDeps, userId: string, body
       if (body.kind === 'video_q_start') return await start(deps, userId, body.context === 'new' ? 'new' : 'loan');
       if (body.kind === 'video_q_show') return await show(deps, userId, body);
       if (body.kind === 'video_q_save') return await save(deps, userId, body);
+      if (body.kind === 'video_q_hear') return await hear(deps, userId, body);
       if (body.kind === 'video_q_reread') return await reread(deps, userId, body.set);
       return no('unknown');
    } catch (err) {
@@ -484,6 +519,12 @@ export const videoDeps = (svc: SupabaseClient): VideoDeps => ({
    },
    saveCard: async (setId, card) => {
       await svc.from('video_question_sets').update({ team_card: card }).eq('id', setId);
+   },
+   // Its own switch, telegram_bot_settings.video_hear_gate_loan (no row = off).
+   hearOn: () => hearGateOn(svc, 'video_hear_gate_loan'),
+   hear: (wav, seconds) => {
+      const gate = realGateDeps(svc);
+      return gate ? hearSound({ ...gate, sound: () => Promise.resolve(wav) }, 'answer.wav', seconds) : Promise.resolve(null);
    },
    exists: async (path) => {
       const at = path.lastIndexOf('/');

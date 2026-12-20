@@ -7,6 +7,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { clarityEvent } from '@/lib/analytics/clarity';
 import { buildMessengerVerifyLink, isAndroidBrowser, MESSENGER_APP_CHAT_LINK, MESSENGER_CODE_PATTERN } from '@/config/contactVerification';
 import { copyTextFromTap } from '@/lib/inAppHandoff';
+import { useMessengerLinkStyle } from '@/lib/messengerLinkStyle';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // moodeng.app/fb/<code> — what the desktop Messenger QR (DesktopMessengerCard) opens on the borrower's
@@ -41,6 +42,7 @@ const track = (event: string, properties: Record<string, unknown>) => {
 };
 
 export default function MessengerHandoff() {
+   const linkStyle = useMessengerLinkStyle();
    const { code: rawCode = '' } = useParams<{ code: string }>();
    const code = rawCode.trim().toUpperCase();
    const [searchParams] = useSearchParams();
@@ -170,7 +172,7 @@ export default function MessengerHandoff() {
                         </p>
                         <a
                            className="flex min-h-[56px] w-full items-center justify-center gap-2 rounded-full bg-[#0866FF] px-4 text-[17px] font-bold text-white"
-                           href={buildMessengerVerifyLink(code)}
+                           href={buildMessengerVerifyLink(code, linkStyle)}
                            onClick={() => track('messenger_handoff_open_tapped', { phone })}
                         >
                            <Facebook aria-hidden="true" className="size-5" strokeWidth={2.5} />

@@ -5,7 +5,9 @@ import posthog from 'posthog-js';
 
 import { browserHint, canRecordHere, useClip } from '@/app/screen/intake/interviewCards/useClip';
 import {
+   afterHeard,
    heardNothing,
+   hearVideoAnswer,
    MAX_ANSWER_SECONDS,
    MIN_ANSWER_SECONDS,
    MIN_TYPED,
@@ -116,6 +118,9 @@ export default function VideoAnswersStep({
    const [filming, setFilming] = useState(preview === 'film');
    const [takes, setTakes] = useState(0);
    const [silentTakes, setSilentTakes] = useState(0);
+   /** The sound check asked for another recording of this question: why, and how often so far. */
+   const [heardAsk, setHeardAsk] = useState<'none' | 'hard' | null>(null);
+   const heardAsks = useRef({ none: 0, hard: 0 });
    const [failures, setFailures] = useState(preview === 'fail' ? 1 : 0);
    const [early, setEarly] = useState(false);
    const [viaCamera, setViaCamera] = useState(false);
@@ -203,6 +208,7 @@ export default function VideoAnswersStep({
 
    const record = () => {
       setProblem(null);
+      setHeardAsk(null);
       setEarly(false);
       setViaCamera(false);
       uploaded.current = null;
@@ -255,6 +261,8 @@ export default function VideoAnswersStep({
       setViaCamera(false);
       setTakes(0);
       setSilentTakes(0);
+      setHeardAsk(null);
+      heardAsks.current = { none: 0, hard: 0 };
       setFailures(0);
       setEarly(false);
    };
@@ -262,7 +270,23 @@ export default function VideoAnswersStep({
       if (!set || !rec.clip || sending || preview) return;
       setSending(true);
       setProblem(null);
-      void sendVideoAnswer({ set: set.set, n: set.next }, { ...rec.clip, via: viaCamera ? 'camera' : 'page' }, uploaded).then(after);
+      const q = { set: set.set, n: set.next };
+      const clip = { ...rec.clip, via: viaCamera ? ('camera' as const) : ('page' as const) };
+      void (async () => {
+         // The sound check first (only the voice goes, and only when it is on): a clip nobody can hear is not sent.
+         // Not again for a clip that is already in the storage (its reply got lost).
+         const heard = set.hear && !viaCamera && !uploaded.current ? await hearVideoAnswer(q, clip.blob) : 'skip';
+         if (!alive.current) return;
+         const then = afterHeard(heard, heardAsks.current);
+         if (set.hear) track('video_question_heard', { context, n: q.n, heard, then, via: clip.via });
+         if (then === 'send') return void sendVideoAnswer(q, clip, uploaded).then(after);
+         heardAsks.current = { ...heardAsks.current, [then]: heardAsks.current[then] + 1 };
+         // Asked to record again: that does not use up their one "record again".
+         setTakes((n) => Math.max(0, n - 1));
+         setSending(false);
+         setHeardAsk(then);
+         return undefined;
+      })();
    };
    const sendTyped = () => {
       if (!set || sending || preview || typed.trim().length < MIN_TYPED) return;
@@ -399,6 +423,16 @@ export default function VideoAnswersStep({
             <PrimaryButton disabled={!ready} onClick={stop}>
                {early && rec.seconds < MIN_ANSWER_SECONDS ? t.keepTalking : t.done}
             </PrimaryButton>
+         </div>
+      );
+   }
+
+   if (heardAsk && rec.phase === 'preview') {
+      return (
+         <div className={box} data-clarity-mask="true" data-i18n-skip data-testid="video-answers">
+            <ConnectHero image={HIPPO.ready} title={heardAsk === 'hard' ? t.unclear : t.silent} trail={trail} />
+            <PrimaryButton onClick={record}>{t.again}</PrimaryButton>
+            {heardAsks.current.none > 1 ? typeLink : null}
          </div>
       );
    }

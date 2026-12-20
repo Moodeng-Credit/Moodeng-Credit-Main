@@ -9,7 +9,7 @@
 
 import { sendEmail } from './email.ts';
 import { sendPushToUser } from './pushDelivery.ts';
-import { getMessengerContact, isInsideMessagingWindow, isSendPulseConfigured, sendMessengerMessage } from './sendpulse.ts';
+import { getMessengerContact, isInsideMessagingWindow, sendMessengerMessage } from './sendpulse.ts';
 import { unsubscribeUrl } from './unsubscribe.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -72,7 +72,9 @@ export const loadFirstNames = async (svc: Svc, ids: string[]) => {
 
 // Is their Messenger window open right now?
 export const messengerOpen = async (psid: string | null) => {
-   if (!psid || !isSendPulseConfigured()) return false;
+   // No "is SendPulse set up" gate: with the switch messenger_no_sendpulse the contact comes from our own
+   // record, and without SendPulse or the switch the read simply finds nobody (false, as before).
+   if (!psid) return false;
    return isInsideMessagingWindow(await getMessengerContact(psid));
 };
 

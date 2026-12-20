@@ -39,8 +39,11 @@ export const notHeardOf = (q: Ask, state: Pick<InterviewState, 'vids'>): 'again'
 };
 
 /** What she types for this question: a "thinks first" line on the simpler wordings, a lead-in before a video. */
-export const linesOf = (q: Ask, text: string, lang: ILang, notHeard: 'again' | 'type' | null = null): TurnLine[] => {
-   if (notHeard) return [{ text: S(notHeard === 'again' ? 'vUnheard' : 'vUnheardType', lang) }, { text }];
+export const linesOf = (q: Ask, text: string, lang: ILang, notHeard: 'again' | 'type' | null = null, last: 'unclear' | 'unread' | null = null): TurnLine[] => {
+   // last: the recording just sent had a voice whose words could not be made out (the sound check), or our video AI
+   // gave nothing back for it (then nobody says it was not heard).
+   if (notHeard === 'again') return [{ text: S(last === 'unclear' ? 'vUnclear' : 'vUnheard', lang) }, { text }];
+   if (notHeard) return [{ text: S(last === 'unread' ? 'vTypeToo' : 'vUnheardType', lang) }, { text }];
    if (q.kind === 'video') return [{ text: S(q.video === 'v_show' ? 'sPre' : 'vPre', lang) }, { text }];
    if (q.kind === 'fact' && q.level === 2) return [{ text: S('think2', lang), think: true }, { text }];
    if (q.kind === 'fact' && q.level === 3) return [{ text: S('think3', lang), think: true }, { text }];

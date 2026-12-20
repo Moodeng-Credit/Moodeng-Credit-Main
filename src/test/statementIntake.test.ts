@@ -378,7 +378,7 @@ describe('3. the step comes at the proof card, before the interviewer, for every
       expect(files.saveIntakeCard).toHaveBeenCalledWith(T, 'gcash', { files: [expect.objectContaining({ path: G1 })] });
       // The proof card is skipped (the statement is the proof); the questions go on after it.
       expect(container.querySelector('[data-testid=stub-statement]')).toBeNull();
-      expect(container.textContent).not.toContain('Show one payslip');
+      expect(container.textContent).not.toContain('Show your payslips');
       expect(container.textContent?.length).toBeGreaterThan(10);
       expect(step.mounted).toBe(1);
       // Its betting reaches the interviewer's evidence, so it drives the betting follow-up.
@@ -402,7 +402,7 @@ describe('3. the step comes at the proof card, before the interviewer, for every
       await act(async () => (container.querySelector('[data-testid=stub-statement]') as HTMLElement).click());
       await settle();
       expect(container.querySelector('[data-testid=stub-statement]')).toBeNull();
-      expect(container.textContent).toContain('Show one payslip');
+      expect(container.textContent).toContain('Show your payslips');
    });
    it('"I can\'t do any of these": the GCash card is answered for a person and marked; never shown again', async () => {
       step.result = { status: 'no_statement', statementId: 's', paths: [], intakeRead: null };
@@ -446,6 +446,6 @@ describe('3. the step comes at the proof card, before the interviewer, for every
       );
       await settle();
       expect(step.mounted).toBe(0);
-      expect(container.textContent).toContain('Show one payslip');
+      expect(container.textContent).toContain('Show your payslips');
    });
 });
