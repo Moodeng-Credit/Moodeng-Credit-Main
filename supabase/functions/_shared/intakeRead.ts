@@ -18,7 +18,7 @@ import { walletNotable } from './businessWallet.ts';
 import { type ChatPart, computeMetrics, deepseekJson, type Extracted, type IncomeProofRead, type Metrics, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, slipsOf } from './incomeDocs.ts';
 import { BIZ_SLOT, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from './intakeBusiness.ts';
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
-import type { IntakeRead } from './intakeCards.ts';
+import { type IntakeRead, type IntakeReads, payrollPath } from './intakeCards.ts';
 import { familySenderOf, payrollRouteOf, signupPayCheck } from './intakePayrollCheck.ts';
 import { payMonth } from './payslipMonth.ts';
 import { paydayPayAll } from './paydayPay.ts';
@@ -294,6 +294,17 @@ type PapersRow = { status: string; team_decision: string | null };
  */
 export const takesPapers = (r: PapersRow): boolean =>
    r.status === 'open' || ((r.status === 'sent' || r.status === 'graded') && !r.team_decision);
+/**
+ * SIGN-UP PAYROLL PATH (rules.payroll stamped): the payslip's employer on EVERY payslip read of the row, also one sent
+ * before the pay card is answered (the employer check and the team's "company said" line need it whatever the order).
+ * Any other row, card or read: unchanged. Pure.
+ */
+export const withPayslipEmployer = (card: string, read: IntakeRead, doc: Extracted | null | undefined, intakeReads: unknown): IntakeRead => {
+   if (card !== 'proof' || !doc || !read.readable || !payrollPath(intakeReads as IntakeReads | null)) return read;
+   const employer = (doc.payslip?.employer ?? (doc.doc_type === 'payslip' ? doc.institution : null))?.trim().slice(0, 80);
+   return employer ? { ...read, employer } : read;
+};
+
 /** What the interview can ask for after Send. */
 const LATE_CARDS = new Set(['proof', 'bill', 'gcash', 'extra']);
 
@@ -390,13 +401,8 @@ export async function readIntakeUpload(
          read = out ? toIntakeRead(card as 'proof' | 'bill' | 'gcash' | 'extra', path, out.read, doc, { lists }) : failed(path, 'failed');
          // A payslip: which cut-offs came, which one is still needed, and the month's pay once both are in.
          if (card === 'proof' && out) read = payslipCard(read, doc);
-         // SIGN-UP PAYROLL PATH (rules.payroll stamped, a job, a whole pay card answer): the payslip's employer for the
-         // team's "company said" line, and the history against the pay card. Nothing on any other row.
-         const route = (card === 'proof' || card === 'gcash') && doc && read.readable ? payrollRouteOf(row.draft_intake, row.intake_reads) : null;
-         if (route && card === 'proof') {
-            const employer = (doc?.payslip?.employer ?? (doc?.doc_type === 'payslip' ? doc?.institution : null))?.trim().slice(0, 80);
-            if (employer) read = { ...read, employer };
-         }
+         // SIGN-UP PAYROLL PATH: the payslip's employer on every payslip read of a stamped row (withPayslipEmployer).
+         read = withPayslipEmployer(card, read, doc, row.intake_reads);
          // The history against the pay card (a job) or the sender's name (family money); nothing for anyone else.
          // Their own name is only waited for when this row has a check to make (switch off: no wait, nothing changes).
          const checks = card === 'gcash' && doc && read.readable && read.doc_type !== 'payslip' && (payrollRouteOf(row.draft_intake, row.intake_reads) || familySenderOf(row.draft_intake, row.intake_reads));

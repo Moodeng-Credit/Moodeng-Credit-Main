@@ -10,7 +10,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { walletAsk, walletCheck, type WalletCheck, walletLines, walletNotable, type WalletRead } from './businessWallet.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
-import { BANDS, type IntakeAnswers, type IntakeRead, type IntakeReads, OPTIONS, PAY_CHECK_WHY, readFor } from './intakeCards.ts';
+import { BANDS, type IntakeAnswers, type IntakeRead, type IntakeReads, jobkindGuess, OPTIONS, PAY_CHECK_WHY, readFor, TYPED_JOB_SELLER } from './intakeCards.ts';
 import { accountName, payPhrase } from './intakePayroll.ts';
 import type { GroupId } from './intakeCards.ts';
 import { evaluateIntake, HOLD_LABEL, type HoldCode, type IntakeMismatch, type IntakeResult, TIER1_AI_BAR } from './intakeEvaluate.ts';
@@ -84,6 +84,20 @@ type IntakeRow = {
    intake_flow?: boolean | null;
    intake?: IntakeAnswers | null;
    intake_reads?: IntakeReads | null;
+   /** The pre-screening's own questions (the job question carries what they typed: prescreenV2.ts insertPlan). */
+   questions?: unknown;
+};
+
+/**
+ * SIGN-UP PAYROLL PATH: the kind of job they typed at "What is your job?", from the row's own job question (written by
+ * the server, prescreenV2.ts insertPlan): bpo / va / other, or null. The same guess the job card asks back. Pure.
+ */
+export const jobTypedOf = (questions: unknown): IntakeReads['job_typed'] => {
+   const job = (Array.isArray(questions) ? questions : []).find((q) => q && typeof q === 'object' && (q as { kind?: unknown }).kind === 'job') as
+      | { typed_job?: unknown; category?: unknown }
+      | undefined;
+   if (!job) return null;
+   return jobkindGuess(typeof job.typed_job === 'string' ? job.typed_job : null, typeof job.category === 'string' ? job.category : null).v;
 };
 
 /** The grader's own read of the proof files, as a proof read, when the live read never arrived. Pure. */
@@ -106,9 +120,16 @@ export const readFromGrade = (a: IntakeAnswers, grade: IncomeProofRead | null | 
 export const serverReads = (
    a: IntakeAnswers,
    saved: IntakeReads | null | undefined,
-   grade: IncomeProofRead | null | undefined
+   grade: IncomeProofRead | null | undefined,
+   questions?: unknown
 ): IntakeReads => {
    const reads: IntakeReads = { ...(saved ?? {}) };
+   // SIGN-UP PAYROLL PATH: what they typed for the job, from the row's own questions only (never a saved value).
+   delete reads.job_typed;
+   if (reads.rules?.payroll === true) {
+      const typed = jobTypedOf(questions);
+      if (typed) reads.job_typed = typed;
+   }
    const live = readFor(a, reads, 'proof');
    if (!live || live.status !== 'read' || !live.readable) {
       const fromGrade = readFromGrade(a, grade);
@@ -146,14 +167,14 @@ export async function intakeEndView(
    try {
       const { data, error } = await svc
          .from('pre_screenings')
-         .select('id, intake_flow, intake, draft_intake, intake_reads')
+         .select('id, intake_flow, intake, draft_intake, intake_reads, questions')
          .eq('token', token)
          .eq('user_id', userId)
          .maybeSingle();
       const row = data as (IntakeRow & { draft_intake?: IntakeAnswers | null }) | null;
       if (error || !row?.intake_flow) return { ok: false, error: 'not_found' };
       const answers = row.intake ?? row.draft_intake ?? {};
-      return { ok: true, ...intakeEndViewOf(evaluateIntake(answers, serverReads(answers, row.intake_reads, null))) };
+      return { ok: true, ...intakeEndViewOf(evaluateIntake(answers, serverReads(answers, row.intake_reads, null, row.questions))) };
    } catch (err) {
       console.error('intake end view failed', err instanceof Error ? err.message : err);
       return { ok: false, error: 'failed' };
@@ -172,7 +193,7 @@ export async function placeIntake(
    try {
       // Sent with nothing saved (should not happen): evaluates as unfinished, so a person decides.
       const answers = row.intake ?? {};
-      const result = evaluateIntake(answers, serverReads(answers, row.intake_reads, gradeRead));
+      const result = evaluateIntake(answers, serverReads(answers, row.intake_reads, gradeRead, row.questions));
       const all = intakeProfile(answers, result);
       const profile = only ? Object.fromEntries(Object.entries(all).filter(([k]) => only.includes(k))) : all;
       const { data, error } = await svc.rpc('intake_place', { p_id: row.id, p_result: result, p_profile: profile });
@@ -329,9 +350,16 @@ export const payrollCardFacts = (r: IntakeResult | null): Array<{ label: string;
       const route = p.route;
       const job = `${JOB_KIND[p.kind ?? 'other']}${p.company ? ` at ${p.company}` : ''}`;
       const pay = route ? ` · ${payPhrase(route)} into ${accountName(route) ?? 'cash'}` : '';
-      const rows = p.check && p.why === 'matched' ? p.check.rows.slice(0, 2) : [];
+      const rows = p.check && (p.why === 'matched' || p.why === 'no_sender') ? p.check.rows.slice(0, 2) : [];
       const seen = rows.map((x) => `${peso(x.amount)} on ${x.date}${x.sender ? ` from ${x.sender}` : ''}`).join('; ');
-      const history = p.why === 'matched' ? `Found: ${seen || 'the pay'} ✅` : p.why ? `${PAY_CHECK_WHY[p.why]} ❌` : 'Not checked yet';
+      const history =
+         p.why === 'matched'
+            ? `Found: ${seen || 'the pay'} ✅`
+            : p.why === 'no_sender' && seen
+              ? `${seen}: ${PAY_CHECK_WHY.no_sender.toLowerCase()} ❌`
+              : p.why
+                ? `${PAY_CHECK_WHY[p.why]} ❌`
+                : 'Not checked yet';
       return [
          { label: 'Job + pay', value: `${job}${pay}`.slice(0, 220) },
          { label: 'Pay in history', value: history.slice(0, 220) }
@@ -340,9 +368,15 @@ export const payrollCardFacts = (r: IntakeResult | null): Array<{ label: string;
    const m = moneyInLine(r ?? null);
    return m ? [{ label: 'Money in', value: m.replace(/^\S+\s/u, '').slice(0, 220) }] : [];
 };
-/** PAYROLL PATH: the evaluate flags this path adds (the card's checks list shows them; the rest stay where they were). */
-export const payrollCardChecks = (r: IntakeResult | null): string[] =>
-   r && (r.payroll || r.moneyIn) ? r.flags.filter((f) => /^(Pay check: |Company said: |No money from )/.test(f)) : [];
+/**
+ * PAYROLL PATH: the evaluate flags this path adds (the card's checks list shows them; the rest stay where they were).
+ * The pay check's own state is already the "Pay in history" line: its flag is left off the card (it stays in the data).
+ */
+export const payrollCardChecks = (r: IntakeResult | null): string[] => {
+   if (!r || !(r.payroll || r.moneyIn || r.flags.includes(TYPED_JOB_SELLER))) return [];
+   const same = r.payroll?.why ? `Pay check: ${PAY_CHECK_WHY[r.payroll.why]}` : null;
+   return r.flags.filter((f) => /^(Pay check: |Company said: |No money from )/.test(f) && f !== same);
+};
 
 const LANDS_NAME: Record<string, string> = { gcash: 'GCash', maya: 'Maya', bank: 'a bank', cash: 'cash' };
 /**

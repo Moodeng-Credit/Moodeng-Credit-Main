@@ -98,31 +98,63 @@ export const payRouteMonth = (r: Pick<PayRoute, 'when' | 'amount'>): number =>
    Math.round(r.when === 'twice' ? r.amount * 2 : r.when === 'weekly' ? (r.amount * 52) / 12 : r.amount);
 
 /**
- * Typed text that could become a link where the team reads it (Discord, Telegram render markdown): "://" or "](".
+ * Typed text that could become a link where the team reads it (Discord, Telegram render markdown): "://", "](",
+ * "www." or a bare address ("t.me/xyz", "bit.ly/abc", "shop.ph": .com .net .org .io .ph .me .ly .co, then a slash, a
+ * space or the end; "Northwind Contact Co." is a name).
  * The sign-up's names (the company, the pay card's sender, the family sender's first name, the bank) refuse it; the
  * database's twin is app_private.intake_no_link (20261220120000). Pure.
  */
-export const hasLinkText = (text: string | null | undefined): boolean => /:\/\/|\]\(/.test(text ?? '');
+export const hasLinkText = (text: string | null | undefined): boolean =>
+   /:\/\/|\]\(|www\.|\.(com|net|org|io|ph|me|ly|co)(\/|\s|$)/i.test(text ?? '');
 
-// Words in many companies' names: never what makes two names the same.
-const COMPANY_COMMON = new Set(
-   'the and of inc incorporated corp corporation co company ltd llc opc services service solutions group holdings philippines phils phil international intl global outsourcing bpo contact center centre'.split(
-      ' '
-   )
+// Legal endings: never part of a company's name for comparing ("Inc.", "Corp", "Co.", "Ltd", "OPC").
+const LEGAL = new Set('inc incorporated corp corporation co company cos ltd limited llc llp opc plc pte pty gmbh sa'.split(' '));
+// Words in many companies' names, and the big cities: never what makes two names the same.
+const GENERIC = new Set(
+   [
+      ...LEGAL,
+      ...'the and of de ng sa at for'.split(' '),
+      ...'philippine philippines phils phil ph pilipinas filipino asia asian pacific international intl global worldwide world national'.split(' '),
+      ...'business businesses service services solution solutions group groups holding holdings enterprise enterprises trading marketing'.split(' '),
+      ...'staffing manpower agency outsourcing outsource technology technologies tech management consulting consultancy consultants'.split(' '),
+      ...'system systems digital call calls center centre centers centres contact contacts bpo support customer care network networks'.split(' '),
+      ...'resource resources partner partners industries industry ventures venture development corporate shared operations office offices'.split(' '),
+      ...'manila cebu davao makati taguig quezon pasig city metro mandaluyong pasay paranaque muntinlupa alabang ortigas bgc clark iloilo bacolod baguio cavite laguna'.split(
+         ' '
+      )
+   ]
 );
-const companyWords = (s: string | null | undefined) =>
+const companyTokens = (s: string | null | undefined) =>
    (s ?? '')
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, ' ')
       .split(' ')
-      .filter((w) => w.length >= 3 && !COMPANY_COMMON.has(w));
-/** A company name with at least one word of its own (not only "Inc.", "Services", "Philippines"…): it can be compared. Pure. */
-export const companyReadable = (s: string | null | undefined): boolean => companyWords(s).length > 0;
-/** The company they named shares a word with this name (case-insensitive, common words left out). Pure. */
+      .filter((w) => w.length >= 2);
+/** The words of a company's own: legal endings, common company words and big city names left out. */
+const ownWords = (s: string | null | undefined) => companyTokens(s).filter((w) => !GENERIC.has(w));
+/** The whole name without its legal endings ("Cebu Pacific Air Inc" → cebu pacific air). */
+const plainWords = (s: string | null | undefined) => companyTokens(s).filter((w) => !LEGAL.has(w));
+/** A company name with something to compare (not only "Inc." or "Limited"): it can be compared. Pure. */
+export const companyReadable = (s: string | null | undefined): boolean => plainWords(s).length > 0;
+/**
+ * The company they named is this name (case, punctuation, legal endings left out). Both have words of their own (not
+ * "Services", "Philippines", "Contact", "Manila"…): same only when the FIRST is the same word and every own word of
+ * the name with fewer is in the other ("Northwind Contact Co." = "NORTHWIND PHILS. CORPORATION"; "Maria Santos" ≠
+ * "Santos Trading"). One has none ("Cebu Pacific", "Global Services"): same only when one whole name starts the other
+ * and is at least two words ("Cebu Pacific" = "Cebu Pacific Air Inc"). A wrong "different" only makes a person look,
+ * so it leans that way. Pure.
+ */
 export const sameCompany = (said: string | null | undefined, seen: string | null | undefined): boolean => {
-   const a = companyWords(said);
-   const b = new Set(companyWords(seen));
-   return a.some((w) => b.has(w));
+   const a = ownWords(said);
+   const b = ownWords(seen);
+   if (a.length && b.length) {
+      const [few, many] = a.length <= b.length ? [a, new Set(b)] : [b, new Set(a)];
+      return a[0] === b[0] && few.every((w) => many.has(w));
+   }
+   const x = plainWords(said);
+   const y = plainWords(seen);
+   const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+   return short.length >= 2 && short.every((w, i) => long[i] === w);
 };
 
 const ordinal = (d: number) => `${d}${d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th'}`;

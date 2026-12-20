@@ -33,6 +33,34 @@
 --
 -- Idempotent: create or replace, drop trigger if exists, settings row only if missing (off).
 
+-- ── 0. check before replacing ─────────────────────────────────────────────────────────────────────────
+-- This file replaces four functions that already exist. Each must still be the version this file was built from (the
+-- newest earlier migration; checked on the live project 2026-12-20) or this file's own version (a second run). Anything
+-- else means someone changed it since: stop, and compare before applying. A function that does not exist yet has
+-- nothing to lose (a fresh database). md5 of pg_proc.prosrc = the text between the dollar quotes.
+do $guard$
+declare
+   f record;
+   h text;
+begin
+   for f in
+      select * from (values
+         ('public.pre_screening_intake_save(text, text, jsonb)', 'a7a10655cd48bf268870ea9d66253f3a', 'cfa2e5695bcb7f5f6d3790e1da1c64a4', '20261217020000_sign_up_uploads'),
+         ('app_private.intake_full_value_ok(text, jsonb, text, boolean)', '59d09935d5b6ed7fc60c3c03f9798bda', '71efbcef2d35cb27504e059d5de91b0f', '20261215210000_signup_missing_questions'),
+         ('public.intake_place(uuid, jsonb, jsonb)', '505b983897cb95fcdb0cc0a07d917790', 'e2df2601aaa0743ea3e3d801b5a1a2cb', '20261129200000_income_intake'),
+         ('private.loan_checkin_for_team(uuid)', '5f8f04eeab1ec0beeefe2a87e0e7b447', '39778f1af84e9bb09bf11292ca4ebdbf', '20261215205000_returning_card')
+      ) as t(fn, was, mine, came_from)
+   loop
+      if to_regprocedure(f.fn) is null then continue; end if;
+      select md5(p.prosrc) into h from pg_proc p where p.oid = to_regprocedure(f.fn);
+      if h is distinct from f.was and h is distinct from f.mine then
+         raise exception '% was changed since this file was written: compare before applying', f.fn
+            using detail = format('Expected the version of %s (md5 %s) or this file''s own (md5 %s); found md5 %s.', f.came_from, f.was, f.mine, h);
+      end if;
+   end loop;
+end
+$guard$;
+
 -- ── 1. the switch ──────────────────────────────────────────────────────────────────────────────────────
 create or replace function app_private.signup_payroll_path_on(p_uid uuid)
 returns boolean
@@ -91,15 +119,17 @@ create trigger pre_screenings_stamp_payroll
   for each row execute function app_private.pre_screenings_stamp_payroll();
 
 -- ── 3. the answers the path adds ───────────────────────────────────────────────────────────────────────
--- Typed names that could turn into a link where the team reads them (Discord / Telegram render markdown): "://" or "](".
--- The phone's twin: src/lib/intake/payroll.ts hasLinkText.
+-- Typed names that could turn into a link where the team reads them (Discord / Telegram render markdown): "://", "](",
+-- "www." or a bare address ("t.me/xyz", "bit.ly/abc": .com .net .org .io .ph .me .ly .co, then a slash, a space or the
+-- end; "Northwind Contact Co." is a name). The phone's twin: src/lib/intake/payroll.ts hasLinkText.
 create or replace function app_private.intake_no_link(p text)
 returns boolean
 language sql
 immutable
 set search_path to ''
 as $function$
-  select position('://' in coalesce(p, '')) = 0 and position('](' in coalesce(p, '')) = 0;
+  select position('://' in coalesce(p, '')) = 0 and position('](' in coalesce(p, '')) = 0
+     and coalesce(p, '') !~* '(www\.|\.(com|net|org|io|ph|me|ly|co)(/|[[:space:]]|$))';
 $function$;
 revoke all on function app_private.intake_no_link(text) from public, anon, authenticated;
 
@@ -188,7 +218,14 @@ begin
         and jsonb_typeof(v->'company') = 'string' and length(btrim(v->>'company')) >= 2 and length(v->>'company') <= 60
         and app_private.pay_route_name_ok(v->>'company') and app_private.intake_no_link(v->>'company');
     when 'payroute' then
-      return app_private.intake_payroute_ok(v);
+      -- The pay card's sender is the company on the job card, word for word (case and spaces aside): the pay check
+      -- looks for that company's money, never another name typed here (the phone copies it; cards.ts payCheckState).
+      return app_private.intake_payroute_ok(v)
+        and exists (
+          select 1 from public.pre_screenings ps
+          where ps.token = p_token
+            and lower(regexp_replace(btrim(ps.draft_intake->'jobkind'->>'company'), '\s+', ' ', 'g'))
+              = lower(regexp_replace(btrim(v->>'from'), '\s+', ' ', 'g')));
     when 'paymatch' then
       return app_private.intake_keys_ok(v, array['v', 'path']) and v->>'v' in ('ok', 'anyway')
         and jsonb_typeof(v->'path') = 'string' and length(v->>'path') <= 200 and position('..' in v->>'path') = 0

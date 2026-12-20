@@ -21,6 +21,16 @@ export const payrollRouteOf = (answers: unknown, reads: unknown): PayRoute | nul
 
 // The words payRouteCheck writes when the money came from the borrower themselves (ownMoneyNote).
 const OWN_MONEY = /\b(under their own name|from their own number)\b/;
+const DAY_MS = 86_400_000;
+const shiftDay = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * DAY_MS).toISOString().slice(0, 10);
+const daysApart = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / DAY_MS);
+/**
+ * The other payday of the same pay month (less than 28 days before the newest one the history covers). payRouteCheck
+ * stops at the newest payday a history covers: "₱20,000 on the 7th and 22nd", a history past the 22nd with nothing
+ * near it, and the pay on the 6th came out not_found ("Last seen 6 Dec"). On the path a pay line on either payday of
+ * that month counts. Paid once a month, the payday before is a month back: the newest one must show it (not_found).
+ */
+const SAME_PAY_MONTH_DAYS = 28;
 
 /**
  * The check for one history read (all its pages merged). today = Manila's day; sentAt = when it was sent (now); idName
@@ -29,7 +39,24 @@ const OWN_MONEY = /\b(under their own name|from their own number)\b/;
 export const intakePayrollCheck = (route: PayRoute, doc: Extracted, o: { today: string; sentAt: string; idName?: string | null }): PayrollCheck => {
    const histories = historiesOf([{ source: 'intake', group: 'gcash', extracted: doc, created_at: o.sentAt }]);
    // A history sent with the sign-up is the answer to the card: there is no earlier card time.
-   const c = payRouteCheck({ ...route, was: route.was ?? null }, histories, o.today, null, o.idName ?? null);
+   const asked = { ...route, was: route.was ?? null };
+   const newest = payRouteCheck(asked, histories, o.today, null, o.idName ?? null);
+   // Not on the newest payday the history covers: the same check, as on a day before that payday could be looked at
+   // (5 days before it: payRouteCheck looks up to 4 days ahead for pay that comes early). The same day window, amount
+   // band and sender rules; only a full match (on its day, not their own money) counts, and only in the same pay month.
+   let c = newest;
+   if (newest.status === 'not_found' && newest.payday && (route.when === 'twice' || route.when === 'once')) {
+      const before = payRouteCheck(asked, histories, shiftDay(newest.payday, -5), null, o.idName ?? null);
+      if (
+         before.status === 'matched' &&
+         before.day_ok === true &&
+         before.payday &&
+         before.payday < newest.payday &&
+         daysApart(before.payday, newest.payday) < SAME_PAY_MONTH_DAYS &&
+         !OWN_MONEY.test(before.detail ?? '')
+      )
+         c = before;
+   }
    const fromSelf = OWN_MONEY.test(c.detail ?? '');
    const seen = c.seen_on && c.seen_amount != null && (c.seen_currency ?? 'PHP') === 'PHP' ? [{ date: c.seen_on, amount: c.seen_amount, sender: c.seen_sender }] : [];
    // Matched: one more pay like it on another day, when the history shows one (at most 2 lines, as the card says).

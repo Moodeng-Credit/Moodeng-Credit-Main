@@ -16,8 +16,31 @@ run -f ../migrations/20261215210000_signup_missing_questions.sql
 run -f signup_payroll_path.test.sql
 awk 'index($0, "create or replace function app_private.pay_route_name_ok(") == 1 { on = 1 } on { print } on && /^\$\$;$/ { exit }' \
   ../migrations/20261216130000_pay_route_card.sql | run
+# The live versions of the two functions this file replaces that the chain above does not create (checked by the
+# guard at the top of the migration: md5 of each function's body).
+awk 'index($0, "CREATE OR REPLACE FUNCTION public.pre_screening_intake_save(") == 1 { on = 1 } on { print } on && /^\$function\$;$/ { exit }' \
+  ../migrations/20261217020000_sign_up_uploads.sql | run
+awk 'index($0, "CREATE OR REPLACE FUNCTION private.loan_checkin_for_team(") == 1 { on = 1 } on { print } on && /^\$\$;$/ { exit }' \
+  ../migrations/20261215205000_returning_card.sql | run
 run -f ../migrations/20261220120000_signup_payroll_path.sql
 run -f ../migrations/20261220120000_signup_payroll_path.sql
+echo "guard: first and second run passed"
+# One of the four changed by someone else in between: the file stops before replacing anything.
+db3="payroll_path_guard_$$"
+createdb -T "$db" "$db3"
+trap 'dropdb --if-exists "$db"; dropdb --if-exists "$db3"' EXIT
+psql -qX -v ON_ERROR_STOP=1 -d "$db3" >/dev/null <<'SQL'
+do $x$ begin execute replace(pg_get_functiondef('public.intake_place(uuid, jsonb, jsonb)'::regprocedure), 'begin', '-- changed by hand' || chr(10) || 'begin'); end $x$;
+SQL
+before=$(psql -qXAt -d "$db3" -c "select md5(prosrc) from pg_proc where oid = 'app_private.intake_full_value_ok(text, jsonb, text, boolean)'::regprocedure")
+if out=$(psql -qX -v ON_ERROR_STOP=1 -d "$db3" -f ../migrations/20261220120000_signup_payroll_path.sql 2>&1); then
+  echo "guard: FAIL (a changed intake_place was replaced)"; exit 1
+else
+  msg='public.intake_place(uuid, jsonb, jsonb) was changed since this file was written: compare before applying'
+  case "$out" in *"$msg"*) echo "guard: stopped: $msg" ;; *) echo "guard: FAIL (stopped for another reason)"; echo "$out" | tail -5; exit 1 ;; esac
+fi
+after=$(psql -qXAt -d "$db3" -c "select md5(prosrc) from pg_proc where oid = 'app_private.intake_full_value_ok(text, jsonb, text, boolean)'::regprocedure")
+[ "$before" = "$after" ] && echo "guard: nothing else replaced" || { echo "guard: FAIL (something was replaced)"; exit 1; }
 psql -qXAt -v run_tests=1 -d "$db" -f signup_payroll_path.test.sql | tail -40
 psql -qXAt -v run_tests=1 -d "$db" -f signup_full_list.test.sql | tail -3
 # The live pre_screening_intake_save's own checks (sign_up_uploads), with this migration's version in place of it.

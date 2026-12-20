@@ -1,0 +1,188 @@
+// SIGN-UP PAYROLL PATH: a browser walk of the REAL IntakeFlow (src/app/screen/intake/IntakeFlow.tsx) on a stamped row,
+// through the DEV-only harness /intake-payroll-walk (src/app/screen/intake/PayrollWalk.tsx). /screen itself needs a
+// signed-in user, the videos and the questions before the cards, so the walk starts at the cards.
+//
+// EVERY request that leaves the app is answered here (page.route): the saves, the uploads and the AI reads are mocked,
+// anything else gets a 404. Nothing reaches a real project, whatever VITE_SUPABASE_URL the dev server has.
+// Run: pnpm test:e2e e2e/payrollPath.spec.ts (a dev server, e.g. PLAYWRIGHT_BASE_URL=http://127.0.0.1:3417). Made-up
+// names and amounts only.
+import { expect, type Page, test } from '@playwright/test';
+
+type Route = { where: string; account: string | null; when: string; days: number[]; amount: number; from: string };
+type Save = { card: string; value: unknown };
+
+/** The key the server's check carries (src/lib/intake/cards.ts payrollRouteKey). */
+const routeKey = (r: Route) => [r.where, r.account ?? '', r.when, r.days.join('+'), r.amount, (r.from ?? '').trim().toLowerCase()].join('|');
+const JPEG = Buffer.from([0xff, 0xd8, 0xff, 0xd9]);
+
+/** Mocks the server. gcashReads: what each history read finds, in order ('found' / 'not_found'). */
+const mockServer = async (page: Page, gcashReads: Array<'found' | 'not_found'>) => {
+   const saves: Save[] = [];
+   const reads: string[] = [];
+   let route: Route | null = null;
+   // The app itself (playwright.config.ts baseURL); every other origin is mocked or refused.
+   const origin = new URL(process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3000').origin;
+   await page.route('**/*', async (r) => {
+      const req = r.request();
+      const url = req.url();
+      if (url.startsWith(origin)) return r.continue();
+      const json = (status: number, body: unknown) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+      if (url.includes('/rest/v1/rpc/pre_screening_intake_save')) {
+         const b = req.postDataJSON() as { p_card: string; p_value: unknown };
+         saves.push({ card: b.p_card, value: b.p_value });
+         if (b.p_card === 'payroute' && b.p_value) route = b.p_value as Route;
+         return json(200, null);
+      }
+      if (url.includes('/storage/v1/object/pre-screenings/')) return json(200, { Key: 'pre-screenings/walk', Id: 'walk' });
+      if (url.includes('/functions/v1/check-loan-input')) {
+         const b = req.postDataJSON() as { kind: string; card: string; paths: string[] };
+         if (b.kind !== 'prescreen_intake_read') return json(200, { ok: false });
+         reads.push(b.card);
+         const base = { path: b.paths[0], status: 'read', readable: true, currency: 'PHP', warnings: [] };
+         if (b.card === 'proof') return json(200, { ok: true, read: { ...base, doc_type: 'payslip', monthly_php: 18_000, net_monthly_php: 18_000, period_days: 30, employer: 'NORTHWIND CONTACT CO INC' } });
+         if (b.card === 'gcash') {
+            const found = (gcashReads.shift() ?? 'not_found') === 'found';
+            const r0 = route as Route;
+            const payroll_check = {
+               status: found ? 'matched' : 'not_found',
+               rows: found ? [{ date: '2026-12-15', amount: r0.amount, sender: 'NORTHWIND CONTACT CO' }] : [],
+               from_self: false,
+               route: routeKey(r0),
+               payday: '2026-12-15',
+               day_ok: found,
+               amount_ok: found,
+               sender_ok: found
+            };
+            return json(200, { ok: true, read: { ...base, doc_type: 'bank_statement', monthly_php: 18_000, period_days: 32, payroll_check } });
+         }
+         return json(200, { ok: true, read: { ...base, doc_type: 'bill', monthly_php: null, period_days: null } });
+      }
+      // Everything else (other RPCs, fonts, analytics): never sent anywhere.
+      return json(404, { message: 'not mocked in the payroll walk' });
+   });
+   return { saves, reads, last: (card: string) => [...saves].reverse().find((s) => s.card === card)?.value };
+};
+
+/** The card's title is on screen; the 350 ms input lock after every card change has passed. */
+const onCard = async (page: Page, title: string | RegExp) => {
+   await expect(page.getByText(title).first()).toBeVisible();
+   await page.waitForTimeout(400);
+};
+const tap = (page: Page, name: string) => page.getByRole('radio', { name, exact: true }).click();
+const press = (page: Page, name: string | RegExp) => page.getByRole('button', { name }).first().click();
+const upload = (page: Page, name: string) => page.locator('input[type=file]').first().setInputFiles({ name, mimeType: 'image/jpeg', buffer: JPEG });
+
+const toPayCard = async (page: Page, amount: string) => {
+   await onCard(page, 'What kind of job?');
+   await expect(page.getByText('Call center or BPO at Northwind Contact Co. Right?')).toBeVisible();
+   await press(page, 'Yes');
+   await onCard(page, 'When did you start this job?');
+   await tap(page, 'More than a year');
+   await onCard(page, 'How do you get paid?');
+   await tap(page, 'Bank');
+   await tap(page, 'BPI');
+   await tap(page, 'Twice a month');
+   const days = page.getByTestId('intake-pay-days');
+   await days.getByRole('button', { name: '15', exact: true }).click();
+   await days.getByRole('button', { name: 'Last day' }).click();
+   await page.getByTestId('intake-pay-amount').locator('input').fill(amount);
+   await press(page, 'Next');
+   await press(page, 'Yes, that’s right');
+};
+const toHistory = async (page: Page) => {
+   await onCard(page, 'Any other money coming in?');
+   await tap(page, 'No');
+   await onCard(page, 'Show one payslip');
+   await upload(page, 'payslip.jpg');
+   await expect(page.getByText('Got it ✓')).toBeVisible();
+   await press(page, 'Next');
+   await onCard(page, 'Show your BPI history, last 30 days');
+   await upload(page, 'history.jpg');
+   await expect(page.getByText('Got it ✓')).toBeVisible();
+   await press(page, 'Next');
+};
+/** The cards after "Your pay": the bill, rent, bills, debts, lending apps, money to family, then the loan's three. */
+const toEnd = async (page: Page) => {
+   await onCard(page, 'Show one bill');
+   await upload(page, 'bill.jpg');
+   await expect(page.getByText('Got it ✓')).toBeVisible();
+   await press(page, 'Next');
+   await onCard(page, 'How much is your rent each month?');
+   await page.locator('input:not([type=file]):visible').first().fill('4000');
+   await press(page, 'Next');
+   await onCard(page, 'About how much are your bills each month?');
+   await page.locator('input:not([type=file]):visible').first().fill('2500');
+   await press(page, 'Next');
+   await onCard(page, 'Do you owe money to anyone right now?');
+   await tap(page, 'No');
+   await onCard(page, 'Have you borrowed from a lending app before?');
+   await tap(page, 'No');
+   await onCard(page, 'Do you send money to family each month?');
+   await tap(page, 'No');
+   await onCard(page, 'What is this loan for?');
+   await tap(page, 'Food');
+   await onCard(page, 'How will you pay it back?');
+   await tap(page, 'From my next payday');
+   await onCard(page, 'If we can’t lend this time, what will you do?');
+   await tap(page, 'Wait for payday');
+   await expect(page.getByTestId('walk-end')).toHaveText('Walk ended: {"notYet":false,"notYetReason":null}');
+};
+
+test.describe('sign-up payroll path: the whole walk in a browser', () => {
+   test.use({ viewport: { width: 390, height: 844 } });
+
+   test('walk 1: pay not seen, another screenshot, pay found, then the bill and the rest to the end', async ({ page }) => {
+      const server = await mockServer(page, ['not_found', 'found']);
+      await page.goto('/intake-payroll-walk', { waitUntil: 'domcontentloaded' });
+      await toPayCard(page, '9000');
+      await expect.poll(() => server.last('payroute')).toMatchObject({ where: 'bank', account: 'BPI', when: 'twice', days: [15, 31], amount: 9000, from: 'Northwind Contact Co.' });
+      await toHistory(page);
+      await onCard(page, 'We can’t see your pay here.');
+      await upload(page, 'history-2.jpg');
+      await onCard(page, 'We found your pay');
+      await press(page, 'Continue');
+      await expect.poll(() => (server.last('paymatch') as { v?: string } | undefined)?.v).toBe('ok');
+      // The second screenshot was read with the first (one history, both pages).
+      const gcash = server.last('gcash') as { files: unknown[] };
+      expect(gcash.files).toHaveLength(2);
+      expect(server.reads).toEqual(['proof', 'gcash', 'gcash']);
+      await toEnd(page);
+      // Saved on the way: the derived payday and band, never typed.
+      expect(server.last('payday')).toBe('d1530');
+      expect(server.last('band')).toBe('b14');
+   });
+
+   test('walk 2: the pay answer changed after the history → back to the history card, a new read, "Your pay"', async ({ page }) => {
+      const server = await mockServer(page, ['not_found', 'found']);
+      await page.goto('/intake-payroll-walk', { waitUntil: 'domcontentloaded' });
+      await toPayCard(page, '9000');
+      await toHistory(page);
+      await onCard(page, 'We can’t see your pay here.');
+      // Back to "How do you get paid?" (history, payslip, other money) and a new amount.
+      for (const title of ['Show your BPI history, last 30 days', 'Show one payslip', 'Any other money coming in?', 'How do you get paid?']) {
+         await press(page, 'Back');
+         await onCard(page, title);
+      }
+      await page.getByTestId('intake-pay-amount').locator('input').fill('10000');
+      await press(page, 'Next');
+      await press(page, 'Yes, that’s right');
+      await expect.poll(() => (server.last('payroute') as { amount?: number } | undefined)?.amount).toBe(10_000);
+      // The old history and its "Your pay" answer are gone (saved as nothing).
+      await expect.poll(() => server.saves.some((s) => s.card === 'gcash' && s.value === null)).toBe(true);
+      expect(server.saves.some((s) => s.card === 'paymatch' && s.value === null)).toBe(true);
+      await onCard(page, 'Any other money coming in?');
+      await tap(page, 'No');
+      await onCard(page, 'Show one payslip');
+      await press(page, 'Next');
+      // Sent back to the history card, empty.
+      await onCard(page, 'Show your BPI history, last 30 days');
+      await expect(page.getByText('Add your screenshot')).toBeVisible();
+      await upload(page, 'history-new.jpg');
+      await expect(page.getByText('Got it ✓')).toBeVisible();
+      await press(page, 'Next');
+      await onCard(page, 'We found your pay');
+      await press(page, 'Continue');
+      expect(server.reads).toEqual(['proof', 'gcash', 'gcash']);
+      await onCard(page, 'Show one bill');
+   });
+});

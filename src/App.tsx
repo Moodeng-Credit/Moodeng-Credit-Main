@@ -163,6 +163,7 @@ import { PreviewParamsRoute } from '@/views/dashboard-v2/previewParams';
 import VideoAnswersPreview from '@/views/dashboard-v2/VideoAnswersPreview';
 import LoanRequestPreview from '@/views/dashboard/LoanRequestPreview';
 import PayrollPreview from '@/app/screen/intake/PayrollPreview';
+import PayrollWalk from '@/app/screen/intake/PayrollWalk';
 import RequestBoard from '@/views/dashboard/RequestBoard';
 import WhatsAppRemindersPreview from '@/views/dashboard/WhatsAppRemindersPreview';
 import FundWalletPreview from '@/views/fund/FundWalletPreview';
@@ -568,6 +569,7 @@ export default function App() {
             {import.meta.env.DEV ? <Route path="/fund-wallet-preview" element={<FundWalletPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/loan-request-preview" element={<LoanRequestPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/intake-payroll-preview" element={<PayrollPreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/intake-payroll-walk" element={<PayrollWalk />} /> : null}
             {import.meta.env.DEV ? <Route path="/whatsapp-reminders-preview" element={<WhatsAppRemindersPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/next-loan-preview" element={<NextLoanPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/video-answers-preview" element={<VideoAnswersPreview />} /> : null}

@@ -119,6 +119,25 @@ export const saveIntakeCard = (token: string, card: CardId, value: unknown) => {
       .catch(() => window.setTimeout(() => void send(), 3000));
 };
 
+/**
+ * Several answers that must arrive in this order (the job card's company before the pay card that names it: the save
+ * refuses a pay card whose sender is not the saved company). Each is sent once its turn comes; a refused or failed one
+ * is sent again after 3 s (as saveIntakeCard), then the next one goes.
+ */
+export const saveIntakeCardsInOrder = (token: string, list: ReadonlyArray<readonly [CardId, unknown]>) => {
+   const sendOne = async (card: CardId, value: unknown) => {
+      const send = () => getSupabaseBrowserClient().rpc('pre_screening_intake_save', { p_token: token, p_card: card, p_value: value ?? null });
+      const { error } = await Promise.resolve(send()).catch(() => ({ error: true }));
+      if (error) {
+         await new Promise((resolve) => window.setTimeout(resolve, 3000));
+         await Promise.resolve(send()).catch(() => null);
+      }
+   };
+   void (async () => {
+      for (const [card, value] of list) await sendOne(card, value);
+   })();
+};
+
 /** Uploads the picked files for one card into this link's folder. Null when any upload failed. */
 export const uploadIntakeFiles = async (token: string, card: IntakeUploadCard, files: File[]): Promise<UploadFile[] | null> => {
    const storage = getSupabaseBrowserClient().storage.from('pre-screenings');

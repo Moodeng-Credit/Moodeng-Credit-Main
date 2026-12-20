@@ -320,6 +320,11 @@ export type IntakeRules = {
 };
 export type IntakeReads = Partial<Record<'proof' | 'bill' | 'gcash' | 'extra' | 'gscore' | BizSlotCard | 'apps' | 'appsshots', IntakeRead>> & {
    rules?: IntakeRules;
+   /**
+    * SIGN-UP PAYROLL PATH, server only: the kind of job they typed at "What is your job?" (jobkindGuess of the row's own
+    * job question, intakePlacement.ts serverReads). Never saved and never taken from the saved reads; the phone has none.
+    */
+   job_typed?: 'bpo' | 'va' | 'other' | null;
 };
 
 // The bands follow the five tiers (George, 2026-11-30; spec 1d): under 10,000 / 10,000 to 14,000 / over
@@ -742,9 +747,10 @@ export const payrollPaydayKey = (r: Pick<PayRoute, 'when' | 'days'>): 'd1530' | 
 export const payrollPayday = (r: Pick<PayRoute, 'when' | 'days'>): NonNullable<IntakeAnswers['payday']> =>
    r.when === 'twice' ? 'd1530' : r.when === 'weekly' ? 'week' : r.when === 'once' && (r.days[0] ?? 0) >= 25 ? 'end' : 'changes';
 /**
- * PAYROLL PATH: the payslip's gross pay over its take-home pay (1–2), when a readable payslip shows both a month; null
- * otherwise. The pay card asks what they receive; the bands and the tiers are on gross pay (what the payslip's figure
- * is), so what they said is scaled by this before it is set against the payslip. Pure.
+ * PAYROLL PATH: the payslip's month as the tiers count it over its take-home pay (1–2), when a readable payslip shows
+ * both; null otherwise. The payslip's monthly_php is its COUNTED pay (incomeLadder.ts countedPay: gross less only the
+ * deductions past 20%, never below take-home), not plain gross. The pay card asks what they receive, so what they said
+ * is scaled by this before it is set against the payslip. Pure.
  */
 export const payslipGrossRatio = (a: IntakeAnswers, reads: IntakeReads | null | undefined): number | null => {
    const p = reads ? readFor(a, reads, 'proof') : undefined;
@@ -804,19 +810,44 @@ export const payrollSkipsInterview = (a: IntakeAnswers, reads: IntakeReads): boo
       c?.status === 'matched' &&
       !c.from_self &&
       c.sender_ok === true &&
+      payCheckState(a, reads)?.hold === null &&
       usable(proof) &&
       proof?.doc_type === 'payslip' &&
       sameCompany(a.jobkind?.company, proof.employer)
    );
 };
 /**
- * PAYROLL PATH: where the pay check stands, for the hold and the team (null off the path or before a whole pay answer).
- * The automatic ✅ is possible ONLY at 'matched' (this pay answer's check found the pay, not under their own name).
- * paymatch = the pay was looked for and is not as they said; paycheck = it could not be checked. Never a reject. Pure.
+ * PAYROLL PATH: where the pay check stands, for the hold and the team (null off the path: not stamped, or no job).
+ * The automatic ✅ is possible ONLY at 'matched': this pay answer's check found the pay on the day, the amount and under
+ * the sender's own name (not their own money), and the pay card's sender is the company on the job card.
+ * paymatch = the pay was looked for and is not as they said; paycheck = it could not be checked, or not well enough.
+ * Never a reject. Pure.
  */
-export type PayCheckWhy = 'matched' | 'mismatch' | 'not_found' | 'from_self' | 'cash' | 'stale' | 'no_history' | 'no_upload' | 'not_read';
+export type PayCheckWhy =
+   | 'matched'
+   | 'mismatch'
+   | 'not_found'
+   | 'from_self'
+   | 'cash'
+   | 'stale'
+   | 'no_history'
+   | 'no_upload'
+   | 'not_read'
+   | 'no_answer'
+   | 'from_other'
+   | 'no_sender';
+/** A company name as the pay card and the job card both hold it: case, spaces at the ends and in between left out. */
+const sameText = (x: string | null | undefined, y: string | null | undefined) => {
+   const norm = (t: string | null | undefined) => (t ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+   return norm(x) !== '' && norm(x) === norm(y);
+};
 export const payCheckState = (a: IntakeAnswers, reads: IntakeReads): { hold: 'paymatch' | 'paycheck' | null; why: PayCheckWhy } | null => {
-   if (!onPayroll(a, reads) || !validPayRoute(a.payroute)) return null;
+   if (!onPayroll(a, reads)) return null;
+   // A job on the path and no whole pay answer: nothing to check the pay against (never the ✅ on the score alone).
+   if (!validPayRoute(a.payroute)) return { hold: 'paycheck', why: 'no_answer' };
+   // The pay card's sender is the company on the job card, word for word (the phone copies it; the save refuses any
+   // other). Anything else: the check looked for someone else's money.
+   if (!sameText(a.payroute.from, a.jobkind?.company)) return { hold: 'paycheck', why: 'from_other' };
    if (a.payroute.where === 'cash') return { hold: 'paycheck', why: 'cash' };
    const read = readFor(a, reads, 'gcash');
    if (!read) return { hold: 'paycheck', why: 'no_upload' };
@@ -824,7 +855,9 @@ export const payCheckState = (a: IntakeAnswers, reads: IntakeReads): { hold: 'pa
    if (!c) return { hold: 'paycheck', why: 'not_read' };
    if (c.route !== payrollRouteKey(a.payroute)) return { hold: 'paycheck', why: 'stale' };
    if (c.from_self) return { hold: 'paymatch', why: 'from_self' };
-   if (c.status === 'matched') return { hold: null, why: 'matched' };
+   // Found on the day and the amount, but no name printed (a number, a masked name, "Instapay transfer"): they chose
+   // the amount and the days, so any unnamed money could fit. A person looks.
+   if (c.status === 'matched') return c.sender_ok === true ? { hold: null, why: 'matched' } : { hold: 'paycheck', why: 'no_sender' };
    if (c.status === 'mismatch' || c.status === 'not_found') return { hold: 'paymatch', why: c.status };
    return { hold: 'paycheck', why: c.status === 'cash' ? 'cash' : 'no_history' };
 };
@@ -840,6 +873,14 @@ export const payslipEmployerOff = (a: IntakeAnswers, reads: IntakeReads): boolea
    return !sameCompany(a.jobkind?.company, proof.employer);
 };
 export const PAYSLIP_EMPLOYER_OFF = 'Pay check: the company they typed is not the employer on the payslip';
+/**
+ * PAYROLL PATH: they typed an employed job at "What is your job?" (a call center, a virtual assistant: the server's
+ * reads.job_typed), then answered the cards as a seller, which skips the pay card. A person looks (the paycheck hold),
+ * never a reject. Anyone whose typed job is not such a job, and the phone (it has no job_typed): nothing. Pure.
+ */
+export const typedJobThenSeller = (a: IntakeAnswers, reads: IntakeReads): boolean =>
+   payrollPath(reads) && a.work === 'sell' && (reads.job_typed === 'bpo' || reads.job_typed === 'va');
+export const TYPED_JOB_SELLER = 'Pay check: typed a job, then answered as a seller';
 /** PAYROLL PATH: the pay check's state in the team's words (the hold's reason on the card). */
 export const PAY_CHECK_WHY: Record<PayCheckWhy, string> = {
    matched: 'Pay seen in the history as they said',
@@ -850,7 +891,10 @@ export const PAY_CHECK_WHY: Record<PayCheckWhy, string> = {
    stale: 'They changed the pay answer after the history was read',
    no_history: 'The history is another account, too short, or shows no money in',
    no_upload: 'No history of the pay account was sent',
-   not_read: 'The history could not be read'
+   not_read: 'The history could not be read',
+   no_answer: 'No pay answer',
+   from_other: 'The pay card names someone other than the company on the job card',
+   no_sender: 'Pay seen on the day, but the history does not say who sent it'
 };
 /** Everyone the money questions go on for: working (a job, selling, family money), not "Not yet", a band picked. */
 const moneyAsked = (a: IntakeAnswers) => working(a) && !notYetReason(a) && Boolean(a.band);

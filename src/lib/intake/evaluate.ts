@@ -33,6 +33,8 @@ import {
    payCheckState,
    PAYSLIP_EMPLOYER_OFF,
    payslipEmployerOff,
+   TYPED_JOB_SELLER,
+   typedJobThenSeller,
    type PayCheckWhy,
    type PayrollCheck,
    payrollCheckOf,
@@ -343,6 +345,8 @@ const holdsOf = (a: IntakeAnswers, reads: IntakeReads, open: boolean): HoldCode[
    if (pay?.hold) out.push(pay.hold);
    // A payslip from another employer than the company they typed: a person looks, even when the history matched.
    if (payslipEmployerOff(a, reads) && !out.includes('paycheck')) out.push('paycheck');
+   // Typed a call center or assistant job, then answered as a seller (no pay card): a person looks.
+   if (typedJobThenSeller(a, reads) && !out.includes('paycheck')) out.push('paycheck');
    return [...new Set(out)];
 };
 
@@ -395,7 +399,8 @@ const flagsOf = (a: IntakeAnswers, reads: IntakeReads, holds: HoldCode[]): strin
       out.push(`Said a bill is under 2 months late, bill showed ${bill.months_late} months`);
    // PAYROLL PATH: the pay check that could not be done, and the company that is not on their papers.
    const payroll = payrollOf(a, reads);
-   if (payroll && a.payroute) {
+   if (typedJobThenSeller(a, reads)) out.push(TYPED_JOB_SELLER);
+   if (payroll) {
       if (payroll.why && payroll.why !== 'matched') out.push(`Pay check: ${PAY_CHECK_WHY[payroll.why]}`);
       if (payslipEmployerOff(a, reads)) out.push(PAYSLIP_EMPLOYER_OFF);
       const sender = payroll.check?.rows[0]?.sender ?? null;

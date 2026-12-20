@@ -82,6 +82,17 @@ select pg_temp.check('jobkind: "n/a" is not a name', pg_temp.save(306, 'jobkind'
 select pg_temp.check('jobkind: too long', pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"' || repeat('a', 61) || '"}') = 'bad_value');
 select pg_temp.check('jobkind: unknown kind', pg_temp.save(306, 'jobkind', '{"v":"nurse","company":"Harbor"}') = 'bad_value');
 select pg_temp.check('jobkind: extra key', pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"Harbor","x":1}') = 'bad_value');
+-- R1 (second review): the pay card's sender is the company on the saved job card, word for word (case and spaces aside).
+select pg_temp.check('R1: payroute naming another company than the saved job card is refused', pg_temp.save(306, 'payroute', pg_temp.route()) = 'bad_value');
+select pg_temp.check('jobkind back to Northwind saves', pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"Northwind Contact Co."}') = 'saved');
+select pg_temp.check('R1: payroute from a friend while the company is Northwind is refused', pg_temp.save(306, 'payroute', pg_temp.route('{"from":"Maria Ramos"}')) = 'bad_value');
+select pg_temp.check('R1: case and spaces are not a difference', pg_temp.save(306, 'payroute', pg_temp.route('{"from":"  northwind  CONTACT co. "}')) = 'saved');
+select pg_temp.check('R1: no job card saved yet: refused', pg_temp.save(305, 'payroute', pg_temp.route()) = 'bad_value');
+select pg_temp.check('R6: bare links refused as names (t.me, bit.ly, www., .ph)',
+  pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"t.me/xyz"}') = 'bad_value' and pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"bit.ly/abc"}') = 'bad_value'
+  and pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"www.x.com"}') = 'bad_value' and pg_temp.save(306, 'famname', '"shop.ph"') = 'bad_value');
+select pg_temp.check('R6: the twin of the phone check', app_private.intake_no_link('Northwind Contact Co.') and app_private.intake_no_link('J. Santos Trading Co. Inc.')
+  and not app_private.intake_no_link('Acme.com Inc') and not app_private.intake_no_link('pay.me') and not app_private.intake_no_link('BPI.co'));
 select pg_temp.check('payroute saves', pg_temp.save(306, 'payroute', pg_temp.route()) = 'saved');
 select pg_temp.check('payroute: "was" is never taken from the phone', pg_temp.save(306, 'payroute', pg_temp.route('{"was":"GCash"}')) = 'bad_value');
 select pg_temp.check('payroute: "was" null saves', pg_temp.save(306, 'payroute', pg_temp.route('{"was":null}')) = 'saved');

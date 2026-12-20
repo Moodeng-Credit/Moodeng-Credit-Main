@@ -41,6 +41,7 @@ import {
    saveEvidence,
    saveFollowup,
    saveIntakeCard,
+   saveIntakeCardsInOrder,
    uploadIntakeFiles,
    writeEvidenceCache
 } from '@/lib/intake/api';
@@ -61,6 +62,7 @@ import {
    onPayroll,
    payrollDerived,
    payrollRouteKey,
+   payslipGrossRatio,
    payrollSkipsInterview,
    readFor,
    type UploadValue,
@@ -531,14 +533,16 @@ export default function IntakeFlow({
             if (token) saveIntakeCard(token, 'billsby', null);
          }
          // SIGN-UP PAYROLL PATH: the pay card's employer is the company on the job card: a company changed later is
-         // changed there too (the history is then looked at for the new name).
+         // changed there too (the history is then looked at for the new name). Saved after the job card (below): the
+         // save refuses a pay card that names another company than the saved one.
+         let followRoute: IntakeAnswers['payroute'] | null = null;
          if (id === 'jobkind' && latest.current.reads.rules?.payroll === true && next.payroute) {
             const company = (value as { company?: string } | null)?.company?.trim();
             if (company && next.payroute.from !== company) {
                const route = { ...next.payroute, from: company };
                if (validPayRoute(route)) {
                   next.payroute = route;
-                  if (token) saveIntakeCard(token, 'payroute', route);
+                  followRoute = route;
                }
             }
          }
@@ -568,7 +572,9 @@ export default function IntakeFlow({
          // SIGN-UP PAYROLL PATH: the payday and band are worked out from "How do you get paid?" and saved with it (every
          // reader of the answers then works as before); leaving the job answer takes them away again.
          if (onPayroll(next, latest.current.reads)) {
-            const derived = id === 'payroute' || id === 'jobkind' || id === 'work' ? payrollDerived(next.payroute) : null;
+            // The band as the end works it out: scaled by the payslip when one is read (cards.ts payrollAnswers).
+            const derived =
+               id === 'payroute' || id === 'jobkind' || id === 'work' ? payrollDerived(next.payroute, payslipGrossRatio(next, latest.current.reads)) : null;
             if (derived) {
                next.payday = derived.payday;
                next.band = derived.band;
@@ -627,7 +633,10 @@ export default function IntakeFlow({
                if (row) saveEvidence(row.key, row.value);
             }
             writeEvidenceCache(token, evidenceAnswersOf(next));
-         } else if (token) saveIntakeCard(token, id, value);
+         } else if (token) {
+            if (followRoute) saveIntakeCardsInOrder(token, [[id, value], ['payroute', followRoute]]);
+            else saveIntakeCard(token, id, value);
+         }
          const go = () => {
             busy.current = false;
             const r = rr(latest.current.reads);
@@ -693,6 +702,17 @@ export default function IntakeFlow({
       setReads((prev) => ({ ...prev, [id]: read }));
       // What the next step reads before React draws again (onAddPayShot resumes from it).
       latest.current = { ...latest.current, answers: { ...latest.current.answers, [id]: value }, reads: { ...latest.current.reads, [id]: read } };
+      // SIGN-UP PAYROLL PATH: a payslip read can change the band (what they said, scaled by the payslip's counted pay
+      // over its take-home): the saved band is the one the end is worked out from.
+      if (id === 'proof' && onPayroll(latest.current.answers, latest.current.reads)) {
+         const d = payrollDerived(latest.current.answers.payroute, payslipGrossRatio(latest.current.answers, latest.current.reads));
+         if (d && d.band !== latest.current.answers.band) {
+            const band = d.band;
+            setAnswers((prev) => ({ ...prev, band }));
+            latest.current = { ...latest.current, answers: { ...latest.current.answers, band } };
+            saveIntakeCard(token, 'band', band);
+         }
+      }
       trackPrescreenStep(`intake:${id}:read`, { status: read.status });
       // HOOK proof required: a proof that can't be read is not proof — the card stays, says so, the meter drops.
       // A read that failed (a timeout, an error) is not their fault: the file stays; the server reads it again.

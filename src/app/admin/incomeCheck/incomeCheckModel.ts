@@ -670,7 +670,10 @@ export const answerLines = (intake: unknown, readsRaw: unknown, appCard: string 
                     : undefined;
          if (route && isCardId(card) && !route.has(card)) line.note = OFF_ROUTE_NOTE;
          // PAYROLL PATH: never asked, worked out from "How do you get paid?".
-         if (payroll && (card === 'payday' || card === 'band')) line.note = 'Worked out from how they get paid';
+         if (payroll && card === 'payday') line.note = 'Worked out from how they get paid';
+         // The band: the take-home they said, scaled by the payslip's counted pay over its take-home once a payslip is
+         // read (cards.ts payrollAnswers); a payslip read only later on the server can leave the take-home band here.
+         if (payroll && card === 'band') line.note = 'Worked out from how they get paid (take-home, scaled by the payslip when read)';
          return line;
       });
 };

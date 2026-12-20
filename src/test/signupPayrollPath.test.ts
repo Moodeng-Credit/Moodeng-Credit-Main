@@ -26,10 +26,11 @@ import {
    payrollPayday,
    payrollRouteKey,
    payrollSkipsInterview,
+   payslipGrossRatio,
    visibleAnswers,
    visibleCards
 } from '@/lib/intake/cards';
-import { evaluateIntake, G1_MONTH_PHP, HOLD_LABEL, payrollBetPhp, sameCompany } from '@/lib/intake/evaluate';
+import { evaluateIntake, G1_MONTH_PHP, HOLD_LABEL, onlyProofHolds, payrollBetPhp, sameCompany } from '@/lib/intake/evaluate';
 import { PAY_MAX_PESOS, payDaysText, payPhrase, type PayRoute } from '@/lib/intake/payroll';
 import { NO_EVIDENCE, seedState } from '@/lib/intake/interview';
 import { decide } from '@/lib/intake/interviewDecide';
@@ -64,6 +65,8 @@ const check = (status: PayrollCheck['status'], extra: Partial<PayrollCheck> = {}
    rows: status === 'matched' || status === 'mismatch' ? [{ date: '2026-12-15', amount: 9_000, sender: 'NORTHWIND CONTACT' }] : [],
    from_self: false,
    route: payrollRouteKey(route),
+   // The sender's name printed and it is the company (a match without one is held: review R2).
+   ...(status === 'matched' ? { sender_ok: true } : {}),
    ...extra
 });
 const history = (c: PayrollCheck | null, extra: Partial<IntakeRead> = {}): IntakeRead => ({
@@ -695,5 +698,122 @@ describe('sellers and family money on the path (addendum)', () => {
       const by = Object.fromEntries(answerLines(a, ON, null).map((l) => [l.card, l]));
       expect(by.famname.value).toBe('Rosa');
       expect(by.lands).toMatchObject({ title: 'Where does it arrive?', value: 'GCash' });
+   });
+});
+
+// ── Second review of the fix round (R1–R9): every reviewer scenario, phone and server copies alike (made-up people) ──
+describe('payroll path review 2: the holes the second review found', () => {
+   const FULL: IntakeAnswers = { ...POOL, famsend: { has: 'no', amount: null }, debts: { has: 'no', who: [], monthly: null, late: null } };
+   const both = (a: IntakeAnswers, r: IntakeReads) => [evaluateIntake(a, r), srvEval.evaluateIntake(a, r)];
+   const noEmployer = payslip({ employer: undefined });
+   const valid = (id: string, v: unknown) => cardById(id)!.valid(v, POOL, reads());
+
+   it('R1: company "Northwind Contact Co." but the pay card names a friend: the friend’s transfers matched → paycheck, chat not skipped', () => {
+      const friend: PayRoute = { ...ROUTE, from: 'Maria Ramos' };
+      const a: IntakeAnswers = { ...FULL, payroute: friend };
+      const rows = [1, 2, 3].map((n) => ({ date: `2026-12-1${n}`, amount: 9_000, sender: 'MARIA RAMOS' }));
+      const r: IntakeReads = { ...ON, proof: noEmployer, gcash: history(check('matched', { sender_ok: true, rows }, friend)) };
+      for (const res of both(a, r)) {
+         expect(res.outcome).toBe('held');
+         expect(res.holds).toContain('paycheck');
+         expect(res.payroll?.why).toBe('from_other');
+         expect(res.flags).toContain('Pay check: The pay card names someone other than the company on the job card');
+      }
+      expect(payrollSkipsInterview(a, r)).toBe(false);
+      expect(srvCards.payrollSkipsInterview(a, r)).toBe(false);
+      // Case and spaces are not a difference (the phone copies the company word for word).
+      expect(payCheckState({ ...FULL, payroute: { ...ROUTE, from: '  northwind   CONTACT co. ' } }, reads(check('matched', {}, { ...ROUTE, from: '  northwind   CONTACT co. ' })))).toEqual({
+         hold: null,
+         why: 'matched'
+      });
+   });
+
+   it('R2: matched on the day and the amount, no sender printed → paycheck "pay seen on the day, but the history does not say who sent it"', () => {
+      const r = reads(check('matched', { sender_ok: null, rows: [{ date: '2026-12-15', amount: 9_000, sender: null }] }));
+      for (const res of both(FULL, r)) {
+         expect(res.outcome).toBe('held');
+         expect(res.holds).toContain('paycheck');
+         expect(res.payroll?.why).toBe('no_sender');
+         expect(res.flags).toContain('Pay check: Pay seen on the day, but the history does not say who sent it');
+      }
+      expect(payrollSkipsInterview(FULL, r)).toBe(false);
+      // Named and the company: no pay hold (the only way to the automatic ✅).
+      for (const res of both(FULL, reads(check('matched')))) expect(res.holds).not.toContain('paycheck');
+   });
+
+   it('R3: a job on the path and the pay card never answered → paycheck "no pay answer", so a strong score cannot take the ✅', () => {
+      const a: IntakeAnswers = { ...FULL };
+      delete a.payroute;
+      delete a.paymatch;
+      for (const res of both(a, { ...ON, proof: payslip() })) {
+         expect(res.holds).toContain('paycheck');
+         expect(res.payroll?.why).toBe('no_answer');
+         expect(onlyProofHolds(res.holds)).toBe(false);
+      }
+      expect(payCheckState({ work: 'job' }, ON)).toEqual({ hold: 'paycheck', why: 'no_answer' });
+      // Off the path, or not a job: nothing (as before).
+      expect(payCheckState({ work: 'job' }, { rules: { full_list: true } })).toBeNull();
+      expect(payCheckState({ work: 'sell' }, ON)).toBeNull();
+   });
+
+   it.each([
+      ['Concentrix Philippine Services', 'Teleperformance Philippine Inc'],
+      ['Accenture Business Services', 'Alorica Business Solutions'],
+      ['TaskUs Manila', 'Manila Water Company'],
+      ['Maria Santos', 'Santos Trading'],
+      ['Juan Dela Cruz', 'Dela Cruz Enterprises'],
+      ['Cebu Pacific', 'Cebu Contact Hub'],
+      ['Call Center ABC', 'XYZ Call Center Corp'],
+      ['Limited', 'Bpo Limited']
+   ])('R4: "%s" is not "%s" (either way round, phone and server)', (x, y) => {
+      for (const same of [sameCompany, srvEval.sameCompany]) {
+         expect(same(x, y)).toBe(false);
+         expect(same(y, x)).toBe(false);
+      }
+   });
+   it.each([
+      ['Northwind Contact Co.', 'NORTHWIND CONTACT CO INC'],
+      ['Northwind Contact Co.', 'Northwind Contact Philippines Corp'],
+      ['Northwind Contact Co.', 'Northwind Contact Center, Inc.'],
+      ['Northwind Contact Co.', 'NORTHWIND PHILS. CORPORATION'],
+      ['Cebu Pacific', 'Cebu Pacific Air Inc'],
+      ['SM', 'SM Retail Inc']
+   ])('R4: "%s" is "%s"', (x, y) => {
+      for (const same of [sameCompany, srvEval.sameCompany]) {
+         expect(same(x, y)).toBe(true);
+         expect(same(y, x)).toBe(true);
+      }
+   });
+
+   it('R5: typed a call center job, then answered as a seller → paycheck "typed a job, then answered as a seller" (server only)', () => {
+      const MORE: IntakeAnswers = { sales: 30_000, band: 'b14', lands: 'gcash', people: 'two' as never };
+      const sell = walk(ON, { ...MORE, work: 'sell' }).a;
+      for (const typed of ['bpo', 'va'] as const) {
+         const res = srvEval.evaluateIntake(sell, { ...ON, job_typed: typed });
+         expect(res.holds).toContain('paycheck');
+         expect(res.flags).toContain('Pay check: typed a job, then answered as a seller');
+         expect(res.outcome).not.toBe('rejected');
+      }
+      // A typed job that is not such a job, an unstamped row, or the phone (no job_typed): nothing new.
+      for (const r of [{ ...ON, job_typed: 'other' as const }, ON, { rules: { full_list: true }, job_typed: 'bpo' as const }]) {
+         expect(srvEval.evaluateIntake(sell, r).flags).not.toContain('Pay check: typed a job, then answered as a seller');
+      }
+   });
+
+   it('R6: names refuse bare links, phone and server copies; "Northwind Contact Co." is still a name', () => {
+      for (const bad of ['t.me/xyz', 'bit.ly/abc', 'www.x.com', 'shop.ph', 'Acme.com Inc', 'pay.me']) {
+         expect(valid('jobkind', { v: 'bpo', company: bad })).toBe(false);
+         expect(valid('payroute', { ...ROUTE, from: bad })).toBe(false);
+         expect(srvCards.cardById('jobkind')!.valid({ v: 'bpo', company: bad }, {}, ON)).toBe(false);
+      }
+      for (const ok of ['Northwind Contact Co.', 'Northwind Co', 'J. Santos Trading Co. Inc.']) expect(valid('jobkind', { v: 'bpo', company: ok })).toBe(true);
+   });
+
+   it('R9: the band the phone saves is the band the end uses (scaled by the payslip)', () => {
+      // ₱9,000 twice = ₱18,000 take-home; the payslip counts ₱22,000 over ₱18,000 take-home.
+      const r = reads();
+      expect(payrollDerived(ROUTE)?.band).toBe('b14');
+      expect(payrollDerived(ROUTE, payslipGrossRatio(FULL, r))?.band).toBe(payrollAnswers(FULL, r).band);
+      expect(payrollAnswers(FULL, r).band).toBe('b20');
    });
 });
