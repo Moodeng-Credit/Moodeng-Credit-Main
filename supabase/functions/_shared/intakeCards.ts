@@ -410,6 +410,15 @@ export type PayrollCheck = {
    every_days?: 7 | 14 | null;
    /** Review P2: weekly pay with lines like it, but no rhythm to check the last paydays by (paycheck). */
    weekly_unchecked?: boolean;
+   /**
+    * Round Q1: the payday before the sending day the history shows paid, the one the ✅ rests on. A 'matched' check
+    * without it (a read from before) never lets the ✅ through.
+    */
+   judged?: string;
+   /** Round Q1: no payday was judged; why, in the team's words ("Paydays not checked: they said the payday changes"). */
+   unchecked?: string;
+   /** Round Q3: Manila's day the history was read: its paydays were judged as of this day. */
+   read_day?: string;
    /** The days the history shows (first to last printed day or money line). */
    span?: { from: string; to: string } | null;
    /** Review P5: which files this history read is (filesKey of every path, not only the first). */
@@ -480,6 +489,11 @@ export type IntakeReads = Partial<Record<'proof' | 'bill' | 'gcash' | 'extra' | 
     * from the saved reads (intakePlacement.ts serverReads); the phone has none, so the server's result wins.
     */
    company_pairs?: CompanyPair[];
+   /**
+    * SIGN-UP PAYROLL PATH, server only (round Q3): Manila's day the pre-screening was Sent (intakePlacement.ts
+    * serverReads). Never saved and never taken from the saved reads; the phone has none.
+    */
+   send_day?: string | null;
 };
 /** Two names the team said are one company (companyKey of each: the name they typed, the employer on the payslip). */
 export type CompanyPair = { said: string; seen: string };
@@ -1095,7 +1109,9 @@ export type PayCheckWhy =
    | 'slip_unchecked'
    | 'slip_flagged'
    | 'unnamed_newer'
-   | 'abroad';
+   | 'abroad'
+   | 'unchecked'
+   | 'since_read';
 /** A company name as the pay card and the job card both hold it: case, spaces at the ends and in between left out. */
 const sameText = (x: string | null | undefined, y: string | null | undefined) => {
    // The database's twin compares lower(app_private.intake_name_text(...)) (review P9: one rule).
@@ -1118,6 +1134,11 @@ export const payCheckState = (a: IntakeAnswers, reads: IntakeReads): { hold: 'pa
    if (!c) return { hold: 'paycheck', why: 'not_read' };
    if (c.route !== payrollRouteKey(a.payroute)) return { hold: 'paycheck', why: 'stale' };
    if (c.from_self) return { hold: 'paymatch', why: 'from_self' };
+   // Round Q1, FAIL CLOSED: no payday was judged against the history (the payday changes, no dates, nothing due yet, a
+   // payday it does not reach back to), or a 'matched' check that does not say which payday it rests on: a person looks.
+   if (c.unchecked || (c.status === 'matched' && !c.judged)) return { hold: 'paycheck', why: 'unchecked' };
+   // Round Q3: a payday they said fell between the day the history was read and the day they Sent: not shown, a person looks.
+   if (paydaySinceRead(a.payroute, c, reads.send_day)) return { hold: 'paycheck', why: 'since_read' };
    // Review P1: every payday the history covers must show the pay; an older one with nothing is looked at by a person.
    if (c.status === 'matched' && c.missed?.length) return { hold: 'paymatch', why: 'missed' };
    // Review P1: a payday before the day it was sent that the history shows, but stops before the pay could land, with
@@ -1201,7 +1222,9 @@ export const PAY_CHECK_WHY: Record<PayCheckWhy, string> = {
    slip_unchecked: 'The payslip has not been checked for edits yet',
    slip_flagged: 'The payslip failed a paper check',
    unnamed_newer: 'Pay with no sender printed on a newer payday is not like the line the payslip matched',
-   abroad: 'Paid by a client abroad: a person looks'
+   abroad: 'Paid by a client abroad: a person looks',
+   unchecked: 'Paydays not checked',
+   since_read: 'A payday came after the history was sent'
 };
 /** A CLIENT ABROAD: the history lines for the answer on the card now; null when none were made (or they are stale). Pure. */
 export const abroadCheckOf = (a: IntakeAnswers, reads: IntakeReads): AbroadCheck | null => {
@@ -1273,6 +1296,34 @@ export const payCheckFlag = (why: PayCheckWhy) => `Pay check: ${PAY_CHECK_WHY[wh
 const DAY_MS_ = 86_400_000;
 const isoDay = (d: string | null | undefined) => (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}/.test(d) ? d.slice(0, 10) : null);
 const plusDays = (d: string, n: number) => new Date(Date.parse(`${d}T00:00:00Z`) + n * DAY_MS_).toISOString().slice(0, 10);
+/**
+ * PAYROLL PATH, round Q3: the first payday they said that falls on or after the day the history was read and before the
+ * day they Sent (the history could not show it). Once or twice a month: their days (a day past the month's end is its
+ * last day); weekly: the rhythm the check found, from the payday it judged. Null: none, or no Send day (the phone). Pure.
+ */
+export const paydaySinceRead = (route: Pick<PayRoute, 'when' | 'days'> | null | undefined, c: Pick<PayrollCheck, 'read_day' | 'every_days' | 'judged'>, sendDay: string | null | undefined): string | null => {
+   const from = isoDay(c.read_day);
+   const to = isoDay(sendDay);
+   if (!route || !from || !to || to <= from) return null;
+   if (route.when === 'weekly') {
+      const every = c.every_days;
+      const anchor = isoDay(c.judged);
+      if (!every || !anchor) return null;
+      for (let d = anchor; d < to; d = plusDays(d, every)) if (d >= from) return d;
+      return null;
+   }
+   if (route.when !== 'once' && route.when !== 'twice') return null;
+   const out: string[] = [];
+   for (let m = Date.UTC(Number(from.slice(0, 4)), Number(from.slice(5, 7)) - 1, 1); ; ) {
+      const y = new Date(m).getUTCFullYear();
+      const mo = new Date(m).getUTCMonth();
+      if (new Date(Date.UTC(y, mo, 1)).toISOString().slice(0, 10) >= to) break;
+      const last = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+      for (const day of route.days) out.push(new Date(Date.UTC(y, mo, Math.min(day, last))).toISOString().slice(0, 10));
+      m = Date.UTC(y, mo + 1, 1);
+   }
+   return out.filter((d) => d >= from && d < to).sort()[0] ?? null;
+};
 /** The days the payslip's pay lands in: its pay date (3 days before to 5 after), else its period end to 7 days after. Pure. */
 export const payslipWindow = (slip: Pick<PayslipFacts, 'pay_date' | 'end'> | null | undefined): { from: string; to: string } | null => {
    const pay = isoDay(slip?.pay_date);
@@ -1427,9 +1478,11 @@ export const payMatchView = (a: IntakeAnswers, reads: IntakeReads): 'found' | 'n
       if (v) return v.proof === filesOf(a.proof) || v.view === 'not_seen' || v.view === null ? v.view : 'neutral';
       return readFor(a, reads, 'gcash')?.status === 'timeout' && validPayRoute(a.payroute) ? 'neutral' : null;
    }
+   // Round Q1: no payday judged (it would have said "found"): they are told nothing is wrong, a person looks.
+   if (c.unchecked && !c.from_self) return 'neutral';
    if (c.status !== 'matched' || c.from_self) return c.status === 'mismatch' || c.status === 'not_found' || c.from_self ? 'not_seen' : null;
    // Review P1: a covered payday with nothing on it: a person looks (never "found").
-   if (c.missed?.length || c.person_line || c.ends_before || c.not_yet || c.weekly_unchecked) return 'neutral';
+   if (c.missed?.length || c.person_line || c.ends_before || c.not_yet || c.weekly_unchecked || !c.judged) return 'neutral';
    if (c.sender_ok === true) return 'found';
    if (payCheckState(a, reads)?.why === 'by_payslip') return 'found';
    return unnamedOf(c, a, reads)?.state === 'other_period' && !c.asked && !c.unnamed?.asked ? 'ask_period' : 'neutral';

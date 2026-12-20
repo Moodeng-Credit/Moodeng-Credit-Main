@@ -49,10 +49,12 @@
      ],
      "from_self": false,
      "route": "bank|BPI|twice|15+31|9000|northwind contact co.",
-     "sender_ok": true
+     "sender_ok": true,
+     "judged": "2026-12-15"
     },
     "netPhp": 18000,
-    "why": "matched"
+    "why": "matched",
+    "since": null
    },
    "callLines": [
     "You don’t owe money to anyone right now — right?",
@@ -119,6 +121,7 @@
      "from_self": false,
      "route": "bank|BPI|twice|15+31|9000|northwind contact co.",
      "sender_ok": null,
+     "judged": "2026-12-15",
      "unnamed": {
       "date": "2026-12-15",
       "amount": 9000,
@@ -142,7 +145,8 @@
      "by": "payslip"
     },
     "netPhp": 18000,
-    "why": "by_payslip"
+    "why": "by_payslip",
+    "since": null
    },
    "callLines": [
     "You don’t owe money to anyone right now — right?",
@@ -214,7 +218,8 @@
      "route": "bank|BPI|twice|15+31|9000|northwind contact co."
     },
     "netPhp": 18000,
-    "why": "mismatch"
+    "why": "mismatch",
+    "since": null
    },
    "callLines": [
     "You don’t owe money to anyone right now — right?",
@@ -275,7 +280,8 @@
     },
     "check": null,
     "netPhp": 18000,
-    "why": "cash"
+    "why": "cash",
+    "since": null
    },
    "callLines": [
     "You don’t owe money to anyone right now — right?",
@@ -337,7 +343,8 @@
     },
     "check": null,
     "netPhp": 18000,
-    "why": "no_upload"
+    "why": "no_upload",
+    "since": null
    },
    "callLines": [
     "You don’t owe money to anyone right now — right?",
@@ -403,7 +410,8 @@
      "route": "bank|BPI|twice|15+31|9000|northwind contact co."
     },
     "netPhp": 18000,
-    "why": "no_history"
+    "why": "no_history",
+    "since": null
    },
    "callLines": [
     "You don’t owe money to anyone right now — right?",
@@ -464,7 +472,8 @@
     },
     "check": null,
     "netPhp": 18000,
-    "why": "stale"
+    "why": "stale",
+    "since": null
    },
    "callLines": [
     "You don’t owe money to anyone right now — right?",
@@ -534,10 +543,12 @@
      ],
      "from_self": false,
      "route": "bank|BPI|twice|15+31|9000|northwind contact co.",
-     "sender_ok": true
+     "sender_ok": true,
+     "judged": "2026-12-15"
     },
     "netPhp": 18000,
-    "why": "matched"
+    "why": "matched",
+    "since": null
    },
    "callLines": [
     "You don’t owe money to anyone right now — right?",
@@ -610,7 +621,8 @@
      "Pay in history: nothing near those days"
     ],
     "netPhp": null,
-    "why": "abroad"
+    "why": "abroad",
+    "since": null
    },
    "callLines": [
     "You don’t owe money to anyone right now — right?",
@@ -680,6 +692,7 @@
      "from_self": false,
      "route": "bank|BPI|twice|15+31|9000|northwind contact co.",
      "sender_ok": null,
+     "judged": "2026-12-15",
      "unnamed": {
       "date": "2026-12-15",
       "amount": 9000,
@@ -702,7 +715,8 @@
      }
     },
     "netPhp": 18000,
-    "why": "ai_wait"
+    "why": "ai_wait",
+    "since": null
    },
    "callLines": [
     "You don’t owe money to anyone right now — right?",
@@ -772,10 +786,12 @@
      ],
      "from_self": false,
      "route": "bank|BPI|twice|15+31|4500|northwind contact co.",
-     "sender_ok": true
+     "sender_ok": true,
+     "judged": "2026-12-15"
     },
     "netPhp": 9000,
-    "why": "matched"
+    "why": "matched",
+    "since": null
    },
    "callLines": [
     "You don’t owe money to anyone right now — right?",

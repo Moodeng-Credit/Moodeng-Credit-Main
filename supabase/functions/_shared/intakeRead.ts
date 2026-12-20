@@ -23,7 +23,7 @@ import { abroadRouteOf, intakeAbroadCheck } from './intakeAbroadCheck.ts';
 import { companyPairsFor } from './intakeCompanyPairs.ts';
 import { askPayAi, finishLatePayAi, payAiOn, refreshUnnamed, regradeLate, slipCheckOf, withAsked, withPayslipPay } from './payslipPay.ts';
 import { loadPayPrivate, payPrivateOf, publicRead, savePayPart, type PayPrivate, withPayPrivate } from './payPrivate.ts';
-import { familySenderOf, payrollRouteOf, signupPayCheck } from './intakePayrollCheck.ts';
+import { checkDocOf, familySenderOf, payrollRouteOf, signupPayCheck } from './intakePayrollCheck.ts';
 import { payMonth } from './payslipMonth.ts';
 import { paydayPayAll } from './paydayPay.ts';
 import { photoGaps, unseenDays } from './photoGaps.ts';
@@ -458,7 +458,8 @@ export async function readIntakeUpload(
          // The history against the pay card (a job) or the sender's name (family money); nothing for anyone else.
          // Their own name is only waited for when this row has a check to make (switch off: no wait, nothing changes).
          const checks = card === 'gcash' && doc && read.readable && read.doc_type !== 'payslip' && (payrollRouteOf(row.draft_intake, row.intake_reads) || familySenderOf(row.draft_intake, row.intake_reads));
-         const checked0 = checks && doc ? signupPayCheck(row.draft_intake, row.intake_reads, doc, { today: manilaToday(), sentAt: new Date().toISOString(), idName: await holder }) : null;
+         // Round Q2: the days the check judges are the days the merged rows show; a printed period only when every chunk has one.
+         const checked0 = checks && doc ? signupPayCheck(row.draft_intake, row.intake_reads, checkDocOf(doc, docs), { today: manilaToday(), sentAt: new Date().toISOString(), idName: await holder }) : null;
          // Which files this read is (review P5), and "asked once" from the row (P12 / R10) or the history before it.
          const fileKey = filesKey(list);
          let pay = checked0

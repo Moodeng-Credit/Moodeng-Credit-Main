@@ -46,7 +46,7 @@ import { checkPhotosForGambling, gamblingInLines, pdfLines, type PhotoCheck, pho
 import { noteLockedPdfsLater } from './lockedPdfs.ts';
 import { passwordCandidates, providerOf, typedMatchesSurname } from './statementPasswords.ts';
 import { scanFacts } from './scanFacts.ts';
-import { payrollRouteOf, signupPayCheck } from './intakePayrollCheck.ts';
+import { checkDocOf, payrollRouteOf, signupPayCheck } from './intakePayrollCheck.ts';
 import { filesKey, type IntakeAnswers, type IntakeReads, type PayrollCheck, payViewOf } from './intakeCards.ts';
 import { abroadRouteOf, intakeAbroadCheck } from './intakeAbroadCheck.ts';
 import { companyPairsFor } from './intakeCompanyPairs.ts';
@@ -441,7 +441,11 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       // query. The hint only opens the lookup; the row's own rules still decide (signupPayCheck). A phone that leaves it
       // out gets no check, and a job then waits for a person (evaluate's pay hold), never the other way round.
       const signup = doc && plain.readable && body.payroll === true && deps.payCheckRow ? await deps.payCheckRow(row.pre_screening_id).catch(() => null) : null;
-      const checked0 = signup && doc ? signupPayCheck(signup.answers, signup.reads, doc, { today, sentAt: new Date().toISOString(), idName: account.names[0] ?? null }) : null;
+      // Round Q2: the days the check judges are the days these rows show (never the first file's printed period, never a
+      // long statement's printed months once its rows are cut to the last 35 days).
+      const fileDocs = results.flatMap((x) => (x.read?.doc ? [x.read.doc] : []));
+      const checkDoc = doc ? checkDocOf(doc, fileDocs, before.length > 0) : null;
+      const checked0 = signup && checkDoc ? signupPayCheck(signup.answers, signup.reads, checkDoc, { today, sentAt: new Date().toISOString(), idName: account.names[0] ?? null }) : null;
       // A job's history: which files it is (P5), "asked once" from the row or the history before it (P12 / R10), then
       // unnamed pay (P8), with these files on the history card (the phone puts them there next).
       const fileKey = filesKey(files.map((f) => f.path));

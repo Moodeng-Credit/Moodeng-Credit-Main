@@ -91,6 +91,13 @@ type IntakeRow = {
    intake_pay?: unknown;
    /** The pre-screening's own questions (the job question carries what they typed: prescreenV2.ts insertPlan). */
    questions?: unknown;
+   /** When it was Sent (round Q3: the paydays since the history was read are checked against Manila's day of it). */
+   sent_at?: string | null;
+};
+/** Round Q3: Manila's day a pre-screening was Sent (today while it is still open). Pure apart from the clock. */
+export const sendDayOf = (sentAt: string | null | undefined, now = Date.now()): string => {
+   const t = sentAt ? Date.parse(sentAt) : NaN;
+   return new Date((Number.isFinite(t) ? t : now) + 8 * 3_600_000).toISOString().slice(0, 10);
 };
 
 /**
@@ -128,17 +135,21 @@ export const serverReads = (
    grade: IncomeProofRead | null | undefined,
    questions?: unknown,
    /** The team's "Same company" pairs (companyPairsFor: never the row's own). */
-   pairs?: CompanyPair[]
+   pairs?: CompanyPair[],
+   /** Round Q3: Manila's day it was Sent (sendDayOf); never taken from the saved reads. */
+   sendDay?: string | null
 ): IntakeReads => {
    const reads: IntakeReads = { ...(saved ?? {}) };
    // SIGN-UP PAYROLL PATH: what they typed for the job, from the row's own questions only (never a saved value), and
    // the team's company pairs from the server only (never a saved value either).
    delete reads.job_typed;
    delete reads.company_pairs;
+   delete reads.send_day;
    if (reads.rules?.payroll === true) {
       const typed = jobTypedOf(questions);
       if (typed) reads.job_typed = typed;
       if (pairs?.length) reads.company_pairs = pairs;
+      if (sendDay) reads.send_day = sendDay;
    }
    const live = readFor(a, reads, 'proof');
    if (!live || live.status !== 'read' || !live.readable) {
@@ -177,7 +188,7 @@ export async function intakeEndView(
    try {
       const { data, error } = await svc
          .from('pre_screenings')
-         .select('id, status, intake_flow, intake, draft_intake, intake_reads, intake_result, questions')
+         .select('id, status, intake_flow, intake, draft_intake, intake_reads, intake_result, questions, sent_at')
          .eq('token', token)
          .eq('user_id', userId)
          .maybeSingle();
@@ -191,7 +202,7 @@ export async function intakeEndView(
       const answers = row.intake ?? row.draft_intake ?? {};
       const pairs = row.intake_reads?.rules?.payroll === true ? await companyPairsFor(svc, row.id) : [];
       const pay = await loadPayPrivate(svc, row.id, row.intake_reads);
-      return { ok: true, ...intakeEndViewOf(evaluateIntake(answers, serverReads(answers, withPayPrivate(row.intake_reads, pay), null, row.questions, pairs))) };
+      return { ok: true, ...intakeEndViewOf(evaluateIntake(answers, serverReads(answers, withPayPrivate(row.intake_reads, pay), null, row.questions, pairs, sendDayOf(row.sent_at)))) };
    } catch (err) {
       console.error('intake end view failed', err instanceof Error ? err.message : err);
       return { ok: false, error: 'failed' };
@@ -214,7 +225,7 @@ export async function placeIntake(
       const pairs = row.intake_reads?.rules?.payroll === true ? await companyPairsFor(svc, row.id) : [];
       // The private part as the caller loaded it, else its own query (stamped rows only).
       const pay = row.intake_pay !== undefined ? row.intake_pay : await loadPayPrivate(svc, row.id, row.intake_reads);
-      const result = evaluateIntake(answers, serverReads(answers, withPayPrivate(row.intake_reads, pay), gradeRead, row.questions, pairs));
+      const result = evaluateIntake(answers, serverReads(answers, withPayPrivate(row.intake_reads, pay), gradeRead, row.questions, pairs, sendDayOf(row.sent_at)));
       const all = intakeProfile(answers, result);
       const profile = only ? Object.fromEntries(Object.entries(all).filter(([k]) => only.includes(k))) : all;
       const { data, error } = await svc.rpc('intake_place', { p_id: row.id, p_result: result, p_profile: profile });
@@ -433,7 +444,7 @@ export const payrollCardFacts = (r: IntakeResult | null): Array<{ label: string;
       const route = p.route;
       const job = `${JOB_KIND[p.kind ?? 'other']}${p.company ? ` at ${noAutoLink(p.company)}` : ''}`;
       const pay = route ? ` · ${payPhrase(route)} into ${noAutoLink(accountName(route) ?? 'cash')}` : '';
-      const rows = p.check && (p.why === 'matched' || p.why === 'no_sender' || p.why === 'missed' || p.why === 'from_person' || p.why === 'ends_early' || p.why === 'not_yet') ? p.check.rows.slice(0, 2) : [];
+      const rows = p.check && (p.why === 'unchecked' || p.why === 'since_read' || p.why === 'matched' || p.why === 'no_sender' || p.why === 'missed' || p.why === 'from_person' || p.why === 'ends_early' || p.why === 'not_yet') ? p.check.rows.slice(0, 2) : [];
       const seen = rows.map((x) => `${peso(x.amount)} on ${shortDay(x.date)}${x.sender ? ` from ${noAutoLink(x.sender)}` : ''}`).join('; ');
       const unnamed = p.check ? unnamedPayLine(p.check, p.why, p.employer) : null;
       const history = unnamed
@@ -446,6 +457,10 @@ export const payrollCardFacts = (r: IntakeResult | null): Array<{ label: string;
                ? `${seen}: ${PAY_CHECK_WHY[p.why].charAt(0).toLowerCase()}${PAY_CHECK_WHY[p.why].slice(1)}${p.why === 'ends_early' && p.check?.ends_before ? ` (${shortDay(p.check.ends_before)})` : ''} ❌`
              : p.why === 'not_yet' && p.check?.not_yet
                ? `${seen ? `${seen} · ` : ''}Pay for ${shortDay(p.check.not_yet.payday)} not seen yet (history ends ${shortDay(p.check.not_yet.ends)}) ❌`
+             : p.why === 'unchecked'
+               ? `${seen ? `${seen} · ` : ''}Paydays not checked: ${p.check?.unchecked ?? 'the check does not say which payday it rests on'} ❌`
+             : p.why === 'since_read' && p.since
+               ? `${seen ? `${seen} · ` : ''}History is from ${shortDay(p.check?.read_day)}, payday ${shortDay(p.since)} since then ❌`
              : p.why === 'not_found' && p.check?.payday
                ? `No pay on ${shortDay(p.check.payday)}${p.check.last_seen ? ` (last seen ${shortDay(p.check.last_seen.date)}, ${peso(p.check.last_seen.amount)})` : ''} ❌`
            : p.why === 'no_sender' && seen

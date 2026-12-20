@@ -156,3 +156,57 @@ psql -qX -v ON_ERROR_STOP=1 -d "$db2" -c "create table if not exists public.tele
 psql -qX -v ON_ERROR_STOP=1 -d "$db2" -f ../migrations/20261220180000_signup_payroll_path.sql >/dev/null
 psql -qX -v ON_ERROR_STOP=1 -d "$db2" -f ../migrations/20261220190000_signup_payroll_abroad.sql >/dev/null
 psql -qXAt -v run_tests=1 -d "$db2" -f sign_up_uploads.test.sql | tail -1
+# Review round Q6: applying while a sign-up write holds public.pre_screenings (an open transaction that wrote to it).
+# The file, run as one transaction, stops after its 3 s lock_timeout instead of queueing, and nothing is changed; run
+# again once the writer is gone, it goes through. Run statement by statement, it stops part way (section 1 in, the
+# table and the counts not); the second run finishes.
+lockdb="payroll_abroad_lock_$$"
+trap 'dropdb --if-exists "$db"; dropdb --if-exists "$dbn"; dropdb --if-exists "$db3"; dropdb --if-exists "$db4"; dropdb --if-exists "$db5"; dropdb --if-exists "$db2"; dropdb --if-exists "$lockdb"' EXIT
+build() {
+  dropdb --if-exists "$lockdb"
+  createdb -T template0 --locale-provider=icu --icu-locale=en-US --locale=en_US.UTF-8 "$lockdb"
+  l() { psql -qX -v ON_ERROR_STOP=1 -d "$lockdb" "$@" >/dev/null 2>&1; }
+  l -f income_intake.test.sql
+  for m in 20261128190100_limit_spin_hardening 20261129100000_ladder_five_groups 20261129200000_income_intake; do l -f "../migrations/$m.sql"; done
+  l -f income_interview.test.sql
+  l -f ../migrations/20261130100000_income_interview.sql
+  l -f ../migrations/20261215210000_signup_missing_questions.sql
+  l -f signup_payroll_path.test.sql
+  awk 'index($0, "create or replace function app_private.pay_route_name_ok(") == 1 { on = 1 } on { print } on && /^\$\$;$/ { exit }' ../migrations/20261216130000_pay_route_card.sql | l
+  awk 'index($0, "CREATE OR REPLACE FUNCTION public.pre_screening_intake_save(") == 1 { on = 1 } on { print } on && /^\$function\$;$/ { exit }' ../migrations/20261217020000_sign_up_uploads.sql | l
+  awk 'index($0, "CREATE OR REPLACE FUNCTION private.loan_checkin_for_team(") == 1 { on = 1 } on { print } on && /^\$\$;$/ { exit }' ../migrations/20261215205000_returning_card.sql | l
+  l -f signup_payroll_abroad.test.sql
+  l -f ../migrations/20261220180000_signup_payroll_path.sql
+}
+state() { psql -qXAt -d "$lockdb" -c "select (to_regprocedure('app_private.intake_plain_chars(text)') is not null)::text || ' ' || (to_regclass('public.intake_company_pairs') is not null)::text || ' ' || (to_regprocedure('public.intake_payroll_counts()') is not null)::text"; }
+hold() { psql -qXAt -d "$lockdb" -c "begin; lock table public.pre_screenings in row exclusive mode; select pg_sleep(6); commit;" >/dev/null 2>&1 & }
+build
+hold
+sleep 0.5
+t0=$(date +%s)
+out1=$({ psql -qX -1 -v ON_ERROR_STOP=1 -d "$lockdb" -f ../migrations/20261220190000_signup_payroll_abroad.sql 2>&1 || true; } | sed -n 's/^.*ERROR:  //p' | head -1)
+t1=$(date +%s)
+after1=$(state)
+wait
+psql -qX -1 -v ON_ERROR_STOP=1 -d "$lockdb" -f ../migrations/20261220190000_signup_payroll_abroad.sql >/dev/null 2>&1
+after2=$(state)
+if [ "$out1" = "canceling statement due to lock timeout" ] && [ $((t1 - t0)) -le 5 ] && [ "$after1" = "false false false" ] && [ "$after2" = "true true true" ]; then
+  echo "apply while pre_screenings is held: 1/1 stopped in $((t1 - t0)) s with nothing changed, then went through"
+else
+  echo "FAIL apply while held: [$out1] in $((t1 - t0)) s, after [$after1], retry [$after2]"; exit 1
+fi
+build
+hold
+sleep 0.5
+out2=$({ psql -qX -v ON_ERROR_STOP=1 -d "$lockdb" -f ../migrations/20261220190000_signup_payroll_abroad.sql 2>&1 || true; } | sed -n 's/^.*ERROR:  //p' | head -1)
+part=$(state)
+wait
+psql -qX -v ON_ERROR_STOP=1 -d "$lockdb" -f ../migrations/20261220190000_signup_payroll_abroad.sql >/dev/null 2>&1
+after3=$(state)
+if [ "$out2" = "canceling statement due to lock timeout" ] && [ "$part" = "true false false" ] && [ "$after3" = "true true true" ]; then
+  echo "statement by statement: 1/1 stopped part way (section 1 in, the table and the counts not), the second run finished"
+else
+  echo "FAIL statement by statement: [$out2] part [$part] after [$after3]"; exit 1
+fi
+lt2=$(psql -qXAt -d "$lockdb" -c "set lock_timeout = '7s'" -f ../migrations/20261220190000_signup_payroll_abroad.sql -c "show lock_timeout" 2>/dev/null | tail -1)
+[ "$lt2" = "0" ] && echo "lock_timeout reset at the end: 1/1" || { echo "FAIL lock_timeout after the file: [$lt2]"; exit 1; }

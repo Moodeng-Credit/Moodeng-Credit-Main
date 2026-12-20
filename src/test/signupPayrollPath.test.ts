@@ -75,6 +75,8 @@ const check = (status: PayrollCheck['status'], extra: Partial<PayrollCheck> = {}
    route: payrollRouteKey(route),
    // The sender's name printed and it is the company (a match without one is held: review R2).
    ...(status === 'matched' ? { sender_ok: true } : {}),
+   // Review round Q1: a "matched" check names the payday it judged paid (one without it is held, "Paydays not checked").
+   ...(status === 'matched' ? { judged: '2026-12-15' } : {}),
    ...extra
 });
 const history = (c: PayrollCheck | null, extra: Partial<IntakeRead> = {}): IntakeRead => ({
@@ -387,6 +389,20 @@ describe('payroll path review: the pay hold cannot be walked around', () => {
          expect(res.flags).toContain(payCheckFlag('stale'));
       }
       expect(payCheckState(a, reads(check('matched')))).toEqual({ hold: 'paycheck', why: 'stale' });
+   });
+   it('review round Q1: a "matched" check that does not name the payday it judged is held ("Paydays not checked"), the card stays neutral', () => {
+      const old = check('matched');
+      delete old.judged;
+      expect(payCheckState(FULL, reads(old))).toEqual({ hold: 'paycheck', why: 'unchecked' });
+      expect(payCheckState(FULL, reads(check('no_history', { unchecked: 'they said the payday changes' })))).toEqual({ hold: 'paycheck', why: 'unchecked' });
+      expect(payMatchView(FULL, reads(old))).toBe('neutral');
+      for (const res of both(FULL, reads(old))) expect(res.holds).toContain('paycheck');
+   });
+   it('review round Q3: a payday between the day the history was read and Send is held ("A payday came after the history was sent")', () => {
+      const c = check('matched', { read_day: '2026-12-14', judged: '2026-11-30' });
+      expect(payCheckState(FULL, reads(c))).toEqual({ hold: null, why: 'matched' });
+      expect(payCheckState(FULL, { ...reads(c), send_day: '2026-12-15' })).toEqual({ hold: null, why: 'matched' });
+      expect(payCheckState(FULL, { ...reads(c), send_day: '2026-12-16' })).toEqual({ hold: 'paycheck', why: 'since_read' });
    });
    it('paid in cash: a person checks (was: result [])', () => {
       const cash: PayRoute = { ...ROUTE, where: 'cash', account: null };

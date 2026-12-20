@@ -36,33 +36,48 @@ const LATE = 5;
 const STRAY_DAYS = 20;
 
 /**
- * The days a history shows (review R1 / R4). Its printed period when it has one (a stray line dated outside it does not
- * stretch it); else its first to last money line, a stray first line far before the rest left out. Never past today: a
- * misread date in the future never makes a payday the history "shows". Pure.
+ * The days a history shows (review R1 / R4, round Q2). Never wider than its money lines: from the first line to the last
+ * (a page with no money lines shows nothing). A printed period only narrows it: a line dated before the printed start is
+ * a misread date and does not stretch it; a line after the printed end still shows those days (a period misread short),
+ * and the printed end never stretches it past the last line (a long statement cut to its last 35 days of lines, or a
+ * short printed page next to older screenshots, shows only the days its lines show). No printed period: a stray first
+ * line far before the rest is left out. Never past today: a misread future date never makes a payday "shown". Pure.
  */
 export const historySpan = (doc: Pick<Extracted, 'transactions' | 'period_start' | 'period_end'>, today?: string | null): { from: string; to: string } | null => {
-   const lines = (doc.transactions ?? [])
+   let lines = (doc.transactions ?? [])
       .map((t) => isoOf(t.date))
       .filter((d): d is string => d !== null)
       .sort();
+   if (today) lines = lines.filter((d) => d <= today);
+   if (!lines.length) return null;
    const ps = isoOf(doc.period_start);
    const pe = isoOf(doc.period_end);
    let from: string;
-   let to: string;
    if (ps && pe && ps <= pe) {
-      from = ps;
-      // Money lines after the printed end (a period misread short) still show those days.
-      to = lines.length && lines[lines.length - 1] > pe ? lines[lines.length - 1] : pe;
+      const inside = lines.filter((d) => d >= ps);
+      if (!inside.length) return null;
+      from = inside[0];
+      lines = inside;
    } else {
-      const days = [...lines, ...[ps, pe].filter((d): d is string => d !== null)].sort();
-      if (!days.length) return null;
       let i = 0;
-      while (i < days.length - 2 && gapDays(days[i], days[i + 1]) > STRAY_DAYS) i += 1;
-      from = days[i];
-      to = days[days.length - 1];
+      while (i < lines.length - 2 && gapDays(lines[i], lines[i + 1]) > STRAY_DAYS) i += 1;
+      from = lines[i];
    }
-   if (today && to > today) to = today;
+   const to = lines[lines.length - 1];
    return from <= to ? { from, to } : null;
+};
+
+/**
+ * Round Q2: the history the check is given when its rows come from several files (the GCash card's chunks, the statement
+ * step's files and the draft before them): the rows as they are, and a printed period only when EVERY file has one and
+ * no earlier rows are mixed in (then the span of all of them: the first start to the last end). Anything else: no
+ * printed period, so the days come from the rows alone (historySpan). Pure.
+ */
+export const checkDocOf = <D extends Pick<Extracted, 'period_start' | 'period_end'>>(doc: D, files: Array<Pick<Extracted, 'period_start' | 'period_end'>>, earlierRows = false): D => {
+   const ps = files.map((f) => isoOf(f.period_start));
+   const pe = files.map((f) => isoOf(f.period_end));
+   const all = !earlierRows && files.length > 0 && ps.every(Boolean) && pe.every(Boolean);
+   return { ...doc, period_start: all ? (ps as string[]).sort()[0] : null, period_end: all ? (pe as string[]).sort().slice(-1)[0] : null };
 };
 
 /**
@@ -71,13 +86,15 @@ export const historySpan = (doc: Pick<Extracted, 'transactions' | 'period_start'
  * sending day itself counts as not due); every payday BEFORE the sending day must be answered by the history: missing =
  * it shows the payday and the whole landing window after it with nothing in it (paymatch); pending = it shows the payday
  * but stops inside the landing window, with nothing yet (paycheck: "pay for <date> not seen yet"); uncovered = it stops
- * before the payday (ends_early); partial = the window starts before the history (an older payday not looked at). Holds
- * only: the borrower is never stopped by any of them. Pure.
+ * before the payday (ends_early); partial = the window starts before the history. A partial payday counts for nothing
+ * either way (round Q1): older than the newest paid one it is the history's start; newer, it is "not shown" (a hold).
+ * Holds only: the borrower is never stopped by any of them. Pure.
  */
 export type PaydayState = 'paid' | 'not_due' | 'missing' | 'pending' | 'uncovered' | 'partial';
 export const paydayState = (d: string, paid: boolean, span: { from: string; to: string }, sentDay: string, early = EARLY, late = LATE): PaydayState => {
-   if (paid) return 'paid';
+   // Round Q1: a payday on or after the sending day is never judged, paid early or not (it never stands in for one before).
    if (d >= sentDay) return 'not_due';
+   if (paid) return 'paid';
    if (shiftDay(d, -early) < span.from) return 'partial';
    if (span.to < d) return 'uncovered';
    return span.to >= shiftDay(d, late) ? 'missing' : 'pending';
@@ -128,26 +145,30 @@ export const intakePayrollCheck = (route: PayRoute, doc: Extracted, o: { today: 
       [...list].sort((a, b) => (RANK[kindOf(a)] ?? 9) - (RANK[kindOf(b)] ?? 9) || Math.abs(a.amount - amount) - Math.abs(b.amount - amount));
    /** The pay candidates kept for the AI and the team: about the amount, from the company, no one, or a person. */
    const cands = php ? ins.filter((t) => Math.abs(t.amount - said) <= tol).sort((a, b) => dayOf(b).localeCompare(dayOf(a))) : [];
-   type Pay = { t: ExtractedTransaction; amount: number };
+   /** The pay on a payday: the line shown, the amount (the parts' total), and every line it took (round Q4). */
+   type Pay = { t: ExtractedTransaction; amount: number; used: ExtractedTransaction[] };
    const inWin = (t: ExtractedTransaction, d: string) => dayOf(t) >= shiftDay(d, -EARLY) && dayOf(t) <= shiftDay(d, LATE);
-   /** This payday's pay: the company first, then no sender, then a person; the amount as payRouteCheck allows it. */
-   const payOn = (d: string): Pay | null => {
-      const w = ins.filter((t) => inWin(t, d));
+   /**
+    * This payday's pay: the company first, then no sender, then a person; the amount as payRouteCheck allows it. Round Q4:
+    * never a line another (newer) payday already took: one pay line answers one payday only.
+    */
+   const payOn = (d: string, taken: ReadonlySet<ExtractedTransaction> = new Set()): Pay | null => {
+      const w = ins.filter((t) => inWin(t, d) && !taken.has(t));
       if (!php) {
          const t = rank(w.filter(strong), said)[0];
-         return t ? { t, amount: t.amount } : null;
+         return t ? { t, amount: t.amount, used: [t] } : null;
       }
       const fits = w.filter((t) => Math.abs(t.amount - said) <= tol || (strong(t) && t.amount > said && t.amount <= said * 3));
       if (fits.length) {
          const t = rank(fits, said)[0];
-         return { t, amount: t.amount };
+         return { t, amount: t.amount, used: [t] };
       }
       // Sent in two parts on one day: the pay is both.
       const parts = w.filter(strong);
       for (const t of parts) {
          const group = parts.filter((y) => Math.abs(gapDays(dayOf(t), dayOf(y))) <= 1);
          const sum = group.reduce((n, y) => n + y.amount, 0);
-         if (group.length > 1 && sum >= said - tol && sum <= said * 3) return { t: rank(group, said)[0], amount: sum };
+         if (group.length > 1 && sum >= said - tol && sum <= said * 3) return { t: rank(group, said)[0], amount: sum, used: group };
       }
       return null;
    };
@@ -162,11 +183,16 @@ export const intakePayrollCheck = (route: PayRoute, doc: Extracted, o: { today: 
    const monthly = route.when === 'once' || route.when === 'twice';
    const weekly = route.when === 'weekly';
    type Day = { d: string; pay: Pay | null; state: PaydayState };
-   const judge = (list: string[], payAt: (d: string) => Pay | null, early: number, late: number): Day[] =>
-      list.map((d) => {
-         const pay = payAt(d);
+   // Newest payday first; a line one payday took is never another's (round Q4: "twice, the 15th and 16th" with one line
+   // is one payday paid and one with nothing, so the stated pay is never doubled by one line).
+   const judge = (list: string[], payAt: (d: string, taken: ReadonlySet<ExtractedTransaction>) => Pay | null, early: number, late: number): Day[] => {
+      const taken = new Set<ExtractedTransaction>();
+      return list.map((d) => {
+         const pay = payAt(d, taken);
+         for (const t of pay?.used ?? []) taken.add(t);
          return { d, pay, state: paydayState(d, Boolean(pay), span!, o.today, early, late) };
       });
+   };
    // Review P2: weekly pay. The answers hold no weekday, so the rhythm (every 7 or 14 days) and the paydays come from the
    // pay lines themselves: the newest one anchors them, and every payday from it to the sending day is judged as above.
    // No rhythm (one line, or lines at no steady gap): every_days null, a person looks.
@@ -195,12 +221,12 @@ export const intakePayrollCheck = (route: PayRoute, doc: Extracted, o: { today: 
          const list: string[] = [];
          for (let d = anchor; d <= shiftDay(o.today, early); d = shiftDay(d, everyDays)) list.unshift(d);
          for (let d = shiftDay(anchor, -everyDays); shiftDay(d, late) >= span.from; d = shiftDay(d, -everyDays)) list.push(d);
-         const payAt = (d: string): Pay | null => {
+         const payAt = (d: string, taken: ReadonlySet<ExtractedTransaction>): Pay | null => {
             const t = rank(
-               fits.filter((x) => dayOf(x) >= shiftDay(d, -early) && dayOf(x) <= shiftDay(d, late)),
+               fits.filter((x) => dayOf(x) >= shiftDay(d, -early) && dayOf(x) <= shiftDay(d, late) && !taken.has(x)),
                said
             )[0];
-            return t ? { t, amount: t.amount } : null;
+            return t ? { t, amount: t.amount, used: [t] } : null;
          };
          days = judge(list, payAt, early, late);
       }
@@ -208,7 +234,13 @@ export const intakePayrollCheck = (route: PayRoute, doc: Extracted, o: { today: 
    // Every payday BEFORE the sending day must be answered (review P1), newest first; never an older payday instead.
    // Precedence: a payday shown whole with nothing (not_found / missed: paymatch) > one the history stops inside the
    // landing window of (not_yet: paycheck) > one the history stops before (ends_early: paycheck).
-   const rel = days.filter((x) => x.state !== 'not_due' && x.state !== 'partial');
+   // Round Q1: a partial payday (its window starts before the history) newer than the newest paid one is "not shown":
+   // the history does not reach back to it, so it is never skipped; older than the newest paid one it is the history's
+   // own start and counts for nothing.
+   const due = days.filter((x) => x.state !== 'not_due');
+   const p0 = due.findIndex((x) => x.state === 'paid');
+   const unshown = (p0 < 0 ? due : due.slice(0, p0)).find((x) => x.state === 'partial') ?? null;
+   const rel = due.filter((x) => x.state !== 'partial');
    let mine: { c: C; at: Day | null; missed: string[]; ends: string | null; wait: { payday: string; ends: string } | null; last: Day | null } | null = null;
    if (rel.length) {
       const p = rel.findIndex((x) => x.state === 'paid');
@@ -250,6 +282,23 @@ export const intakePayrollCheck = (route: PayRoute, doc: Extracted, o: { today: 
    } else if (weekly) c = weekFits && span ? bare('no_history', null) : first;
    else c = first.status === 'mismatch' ? bare('no_history', null) : first;
    const ours = Boolean(mine && c === mine.c);
+   // Round Q1: FAIL CLOSED. The automatic ✅ needs a payday BEFORE the sending day that the history shows paid (judged),
+   // with no payday after it left unanswered. Anything else that came out "matched" (they said the payday changes, no
+   // dated lines, every payday partial or not due yet, payRouteCheck's route-only "matched", a payday the history does not
+   // reach back to) is no_history with the reason: the paycheck hold "Paydays not checked: …", never the ✅.
+   const judged = ours && c.status === 'matched' && at?.state === 'paid' && at.d < o.today && !unshown ? at.d : null;
+   const uncheckedWhy =
+      c.status === 'matched' && !judged && !fromSelf
+         ? !(monthly || weekly)
+            ? 'they said the payday changes'
+            : !span
+              ? 'the history has no dated money lines'
+              : unshown
+                ? `the history does not show the payday of ${unshown.d} whole`
+                : weekly && !everyDays
+                  ? 'weekly pay with no steady rhythm in the history'
+                  : 'no payday before the day it was sent shows paid in the history'
+         : null;
    // Review P2: weekly pay with lines like it but no rhythm to judge the last paydays by: a person looks.
    const weekUnchecked = weekly && everyDays === null && weekFits > 0 && c !== first;
 
@@ -288,7 +337,11 @@ export const intakePayrollCheck = (route: PayRoute, doc: Extracted, o: { today: 
    const ctx: PayCtxLine[] = php ? all.filter(near).slice(0, CTX_MAX).map((t) => ({ date: dayOf(t), amount: t.amount, sender: senderToken(kinds.get(t)!), words: typeWords(t) })) : [];
    return {
       // Their own money is never their pay.
-      status: fromSelf && c.status === 'matched' ? 'mismatch' : c.status,
+      status: fromSelf && c.status === 'matched' ? 'mismatch' : uncheckedWhy ? 'no_history' : c.status,
+      ...(judged ? { judged } : {}),
+      ...(uncheckedWhy ? { unchecked: uncheckedWhy } : {}),
+      // Round Q3: the day it was read (the "sending day" its paydays were judged by); Send checks the paydays since.
+      read_day: o.today,
       rows: seen.slice(0, 2),
       from_self: fromSelf,
       route: payrollRouteKey(route),

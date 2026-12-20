@@ -249,7 +249,9 @@ const heldReads: IntakeReads = {
          rows: [{ date: '2026-12-15', amount: 9_000, sender: 'NORTHWIND CONTACT' }],
          from_self: false,
          route: payrollRouteKey(ROUTE),
-         sender_ok: true
+         sender_ok: true,
+         // Round Q1: a "matched" check names the payday it judged paid.
+         judged: '2026-12-15'
       }
    } as Any
 };

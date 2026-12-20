@@ -26,6 +26,17 @@
 -- with the ICU locale provider (the live database: ICU, en-US, Postgres 17.6, checked 2026-12-20). On a database with
 -- the libc or C provider, [[:alpha:]] is ASCII only and "Zé" or "株式会社" would be refused as a name: the guard below
 -- stops with "this file needs a database with the ICU locale provider" before anything is changed.
+--
+-- APPLYING SAFELY (review round Q6): the locks this file takes on tables that exist. public.pre_screenings, which every
+-- sign-up writes to: SHARE ROW EXCLUSIVE, once, for the foreign key of the new table intake_company_pairs (section 2;
+-- blocks writes, not reads; a second run skips it: the table is there). The new table itself: nobody else uses it yet.
+-- Functions take no table lock. Behind a long open write on pre_screenings the file would wait, and every sign-up would
+-- queue behind it. So it sets lock_timeout = '3s' for its session first (reset at its end): if the table is held, it
+-- stops after 3 s with "canceling statement due to lock timeout" instead of queueing. Run as one transaction nothing is
+-- changed then; run statement by statement, it stops part way (section 1 in, the table and section 3 not). Either way:
+-- run it again once the table is free (every step is re-runnable; the guard accepts this file's own versions).
+
+set lock_timeout = '3s';
 
 -- ── 0. check before replacing ─────────────────────────────────────────────────────────────────────────
 do $guard$
@@ -609,3 +620,5 @@ comment on function public.intake_payroll_counts() is
   'Admins only: the payroll path in the last 30 days (sign-ups with a job, pay found by name or by payslip, waiting for a person on the pay by first reason).';
 revoke all on function public.intake_payroll_counts() from public, anon;
 grant execute on function public.intake_payroll_counts() to authenticated;
+
+reset lock_timeout;

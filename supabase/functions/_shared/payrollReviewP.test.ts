@@ -21,6 +21,8 @@ const tx = (date: string, amount: number, description: string) => ({ date, amoun
 const hist = (start: string, end: string, rows: Any[]): Any => {
    const f: Any[] = [];
    for (let t = Date.parse(`${start}T00:00:00Z`); t <= Date.parse(`${end}T00:00:00Z`); t += 3 * DAY) f.push(tx(new Date(t).toISOString().slice(0, 10), 120, 'Cash in'));
+   // Round Q2: the days a history shows are its lines' days; a line on its last day keeps the crop where it is.
+   if (f[f.length - 1]?.date !== end) f.push(tx(end, 120, 'Cash in'));
    return { readable: true, doc_type: 'bank_statement', institution: 'BPI', holder_name: 'RIZA MAKABAYAN', currency: 'PHP', period_start: start, period_end: end, transactions: [...f, ...rows] };
 };
 const PAY = 'PAYROLL NORTHWIND CONTACT';

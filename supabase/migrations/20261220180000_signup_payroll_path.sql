@@ -37,6 +37,18 @@
 --      payslip's paper check, kept out of intake_reads, which the borrower's own start functions return (review R5).
 --
 -- Idempotent: create or replace, drop trigger if exists, settings row only if missing (off).
+--
+-- APPLYING SAFELY (review round Q6): the locks this file takes on tables. public.pre_screenings, which every sign-up
+-- reads and writes: SHARE ROW EXCLUSIVE for the trigger's drop/create (section 2; blocks writes, not reads) and ACCESS
+-- EXCLUSIVE for the new column intake_pay (section 8; blocks reads too). public.telegram_bot_settings: ROW EXCLUSIVE for
+-- the settings row (insert only if missing). Functions take no table lock. Each is quick, but behind a long open
+-- transaction on pre_screenings it would wait, and every sign-up would queue behind it. So the file sets
+-- lock_timeout = '3s' for its session first (reset at its end): if the table is held, it stops after 3 s with "canceling
+-- statement due to lock timeout" instead of queueing. Run as one transaction (supabase db push, or psql -1
+-- -v ON_ERROR_STOP=1) nothing is changed then; run statement by statement, it stops part way. Either way: run it again
+-- once the table is free (every step is re-runnable, and the guard below accepts this file's own versions).
+
+set lock_timeout = '3s';
 
 -- ── 0. check before replacing ─────────────────────────────────────────────────────────────────────────
 -- This file replaces four functions that already exist. Each must still be the version this file was built from (the
@@ -710,3 +722,5 @@ end;
 $function$;
 revoke all on function public.intake_pay_unnamed_save(uuid, text, text, jsonb, jsonb, jsonb, boolean) from public, anon, authenticated;
 grant execute on function public.intake_pay_unnamed_save(uuid, text, text, jsonb, jsonb, jsonb, boolean) to service_role;
+
+reset lock_timeout;

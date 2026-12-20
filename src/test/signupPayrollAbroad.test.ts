@@ -84,6 +84,8 @@ const check = (status: PayrollCheck['status'], extra: Partial<PayrollCheck> = {}
    from_self: false,
    route: payrollRouteKey(route),
    ...(status === 'matched' ? { sender_ok: true } : {}),
+   // Review round Q1: a "matched" check names the payday it judged paid.
+   ...(status === 'matched' ? { judged: '2026-12-15' } : {}),
    ...extra
 });
 const history = (extra: Partial<IntakeRead> = {}): IntakeRead => ({
