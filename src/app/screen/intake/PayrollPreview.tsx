@@ -4,7 +4,8 @@
 // Never registered in production (src/App.tsx, import.meta.env.DEV). Made-up names and amounts only.
 import type { ReactNode } from 'react';
 
-import { PayrollBox, PayrollCountsBlock } from '@/app/admin/payrollPathBits';
+import { CompanyPairsList, PayrollBox, PayrollCountsBlock } from '@/app/admin/payrollPathBits';
+import { sameCompanyAsk } from '@/app/admin/payrollPathModel';
 import { buildHouseholdBudget } from '@/app/admin/scorecard/householdBudget';
 import { MoneyLeftBlock } from '@/app/admin/scorecard/MoneyLeftBlock';
 import { cardSub, cardTitle, UI } from '@/app/screen/intake/copy';
@@ -138,6 +139,9 @@ const SCENES: Record<string, Scene> = {
    payer: { card: 'payer', answers: { work: 'job', jobkind: VA.jobkind, jobstart: 'gt12' }, reads: ON },
    abroad: { card: 'abroad', answers: { work: 'job', jobkind: VA.jobkind, jobstart: 'gt12', payer: 'abroad' }, reads: ON },
    'abroad-filled': { card: 'abroad', answers: VA, reads: ON },
+   // Review A6/A8: a client name with no word of its own, and one typed as a link (tap Next to see the line).
+   'abroad-general': { card: 'abroad', answers: { ...VA, abroad: { ...ABROAD, client: 'Global Services' } }, reads: ON },
+   'abroad-link': { card: 'abroad', answers: { ...VA, abroad: { ...ABROAD, client: 'brightline.io/pay' } }, reads: ON },
    'abroad-proof': { card: 'proof', answers: VA, reads: ON },
    'abroad-gcash': { card: 'gcash', answers: { ...VA, proof: files('intake-proof-1.jpg') }, reads: ON },
    famsend: { card: 'famsend', answers: JOB, reads: ON },
@@ -219,8 +223,25 @@ export default function PayrollPreview() {
       const employer = {
          outcome: 'held',
          flags: ['Pay check: the company they typed is not the employer on the payslip'],
-         payroll: { why: 'matched' }
+         payroll: { why: 'matched', company: 'Northwind Contact Co.', employer: 'HELIX OUTSOURCING SOLUTIONS INC' }
       };
+      // Review A10: paid through a remittance center: the mark says where it came from, never "abroad".
+      const remit = { ...ABROAD, via: 'remit' as const, client: 'Harbor Lane Media' };
+      const remitDone: IntakeAnswers = { ...VA, abroad: remit, gcash: files('intake-gcash-1.jpg') };
+      const remitReads: IntakeReads = {
+         ...ON,
+         gcash: history({
+            doc_type: 'gcash_history',
+            abroad_check: { route: abroadRouteKey(remit), near: true, rows: [{ date: '2026-12-15', amount: 13_500, sender: 'PALAWAN EXPRESS', currency: 'PHP', marks: ['service'] }] }
+         })
+      };
+      const remitResult = {
+         outcome: 'held',
+         flags: ['Pay check: paid by a client abroad: a person looks'],
+         payroll: { why: 'abroad', abroadLines: [abroadJobLine('va', remit) ?? '', abroadHistoryLine(remitDone, remitReads)] as [string, string] }
+      };
+      // Review A4: what the "Same company" tap asks (the page's confirm box), drawn here so it can be seen.
+      const ask = sameCompanyAsk(employer);
       return shell(
          <div className="flex flex-col gap-3 bg-[#0e0719] p-2 text-white">
             <PayrollCountsBlock
@@ -241,6 +262,20 @@ export default function PayrollPreview() {
                <p className="text-lg font-black">Carla Mendoza</p>
                <PayrollBox id="preview-2" result={employer} rules={{ payroll: true }} />
             </div>
+            <div className="rounded-2xl border-2 border-dashed border-[#6b5a8c] bg-white p-4 text-[#1b1230]" data-testid="preview-confirm">
+               <p className="mb-1 text-xs font-bold uppercase text-[#6b5a8c]">The confirm box after tapping “Same company”</p>
+               <p className="whitespace-pre-line text-sm">{'confirm' in ask ? ask.confirm : ask.refused}</p>
+            </div>
+            <div className="rounded-2xl border-2 border-[#2b1d45] bg-[#150c26] p-4">
+               <p className="text-lg font-black">Joy Ramos</p>
+               <PayrollBox id="preview-3" result={remitResult} rules={{ payroll: true }} />
+            </div>
+            <CompanyPairsList
+               pairs={[
+                  { id: 2, said: 'Northwind Contact Co.', seen: 'HELIX OUTSOURCING SOLUTIONS INC', made_by_name: 'Emma', made_at: '2026-12-20T05:00:00Z', source_id: null },
+                  { id: 1, said: 'Bluepeak Support', seen: 'BLUEPEAK GLOBAL SOLUTIONS CORP', made_by_name: 'George', made_at: '2026-12-18T09:30:00Z', source_id: null }
+               ]}
+            />
          </div>
       );
    }
