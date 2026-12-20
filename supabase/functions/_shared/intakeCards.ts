@@ -6,7 +6,7 @@
 // The server keeps a copy (supabase/functions/_shared/intakeCards.ts) that must stay identical apart from
 // the import lines; src/test/intakeSync.test.ts checks both the text and the results.
 import { BIZ_PHOTO_CARDS, BIZ_TYPE_IDS, BIZ_TYPES, bizAnswerOk, bizAskFor, bizPhotoFor, type BizSlotCard, type BizType, PERMIT_OPTIONS } from './intakeBusiness.ts';
-import { accountName, companyKey, companyReadable, hasLinkText, hasOwnWord, isPayerName, nameText, payPhrase, type PayRoute, payRouteMonth, sameCompany, validPayRoute } from './intakePayroll.ts';
+import { accountName, companyKey, companyReadable, hasLinkText, hasNameLeft, isPayerName, nameText, payPhrase, type PayRoute, payRouteMonth, sameCompany, validPayRoute } from './intakePayroll.ts';
 
 export type BandId = 'u10' | 'b10' | 'b14' | 'b20' | 'b25';
 export type WorkId = 'job' | 'sell' | 'family' | 'student' | 'none';
@@ -1779,7 +1779,7 @@ const ALL_CARDS_FULL: readonly CardDef[] = (() => {
 /** A company's name: 2–60 characters and a real name (the pay card's isPayerName: not "ok", "company", "n/a"). */
 // The company on the job card and the client abroad's name: also at least one word of its own (review A8: "Inc" or
 // "Global Services" say nothing about who pays); the database's twin is app_private.intake_own_word_ok.
-const companyOk = (v: unknown) => typeof v === 'string' && nameText(v).length >= 2 && v.length <= 60 && isPayerName(v) && !hasLinkText(v) && hasOwnWord(v);
+const companyOk = (v: unknown) => typeof v === 'string' && nameText(v).length >= 2 && v.length <= 60 && isPayerName(v) && !hasLinkText(v) && hasNameLeft(v);
 /**
  * PAYROLL PATH, the job asked once: what they typed at "What is your job?" before the cards (the job question's text,
  * the category our reader gave it, and their answers to its follow-ups), read for the job card. Their own words only.

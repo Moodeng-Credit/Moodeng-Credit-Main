@@ -139,8 +139,8 @@ const SCENES: Record<string, Scene> = {
    payer: { card: 'payer', answers: { work: 'job', jobkind: VA.jobkind, jobstart: 'gt12' }, reads: ON },
    abroad: { card: 'abroad', answers: { work: 'job', jobkind: VA.jobkind, jobstart: 'gt12', payer: 'abroad' }, reads: ON },
    'abroad-filled': { card: 'abroad', answers: VA, reads: ON },
-   // Review A6/A8: a client name with no word of its own, and one typed as a link (tap Next to see the line).
-   'abroad-general': { card: 'abroad', answers: { ...VA, abroad: { ...ABROAD, client: 'Global Services' } }, reads: ON },
+   // Review A6/A8: a client name that is only a legal form, and one typed as a link (tap Next to see the line).
+   'abroad-general': { card: 'abroad', answers: { ...VA, abroad: { ...ABROAD, client: 'Inc' } }, reads: ON },
    'abroad-link': { card: 'abroad', answers: { ...VA, abroad: { ...ABROAD, client: 'brightline.io/pay' } }, reads: ON },
    'abroad-proof': { card: 'proof', answers: VA, reads: ON },
    'abroad-gcash': { card: 'gcash', answers: { ...VA, proof: files('intake-proof-1.jpg') }, reads: ON },

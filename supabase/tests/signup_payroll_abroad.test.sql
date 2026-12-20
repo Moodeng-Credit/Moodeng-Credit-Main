@@ -142,20 +142,28 @@ select pg_temp.put_history(402);
 select pg_temp.check('A3: abroad → cleared (= here): the history goes', pg_temp.save(402, 'payer', 'null') = 'saved' and (select not (d ? 'gcash') from pg_temp.draft(402) d));
 select pg_temp.check('A3: the job answer stays through it all', (select d->'jobkind'->>'company' = 'Northwind Contact Co.' from pg_temp.draft(402) d));
 
--- Review A8: a company or a client needs a word of its own; one list with the phone (fixtures/own_word_cases.json).
+-- Review A8 (corrected): the cards refuse a company or client name only when nothing but a legal form is left; the
+-- own-word check is for the team's decisions only. One list with the phone (fixtures/own_word_cases.json).
 \set own_cases `cat fixtures/own_word_cases.json`
-select pg_temp.check('A8: every "refuse" name has no word of its own',
-  (select bool_and(not app_private.intake_own_word_ok(x)) from jsonb_array_elements_text((:'own_cases')::jsonb->'refuse') x));
-select pg_temp.check('A8: every "accept" name has one',
-  (select bool_and(app_private.intake_own_word_ok(x)) from jsonb_array_elements_text((:'own_cases')::jsonb->'accept') x));
+select pg_temp.check('A8: every "refuse" name has nothing left but a legal form',
+  (select bool_and(not app_private.intake_name_left_ok(x)) from jsonb_array_elements_text((:'own_cases')::jsonb->'refuse') x));
+select pg_temp.check('A8: every "accept" name is a name',
+  (select bool_and(app_private.intake_name_left_ok(x)) from jsonb_array_elements_text((:'own_cases')::jsonb->'accept') x));
+select pg_temp.check('A8: every "no_own_word" name is accepted by the cards and has no word of its own (team checks)',
+  (select bool_and(app_private.intake_name_left_ok(x) and not app_private.intake_own_word_ok(x)) from jsonb_array_elements_text((:'own_cases')::jsonb->'no_own_word') x));
 select pg_temp.check('A8: client "Inc" refused', pg_temp.save(403, 'payer', '"abroad"') = 'saved' and pg_temp.save(403, 'abroad', pg_temp.abroad('{"client":"Inc"}')) = 'bad_value');
-select pg_temp.check('A8: client "Global Services" refused', pg_temp.save(403, 'abroad', pg_temp.abroad('{"client":"Global Services"}')) = 'bad_value');
+select pg_temp.check('A8: client "Philippines Inc" refused', pg_temp.save(403, 'abroad', pg_temp.abroad('{"client":"Philippines Inc"}')) = 'bad_value');
+select pg_temp.check('A8: client "Global Services" saves', pg_temp.save(403, 'abroad', pg_temp.abroad('{"client":"Global Services"}')) = 'saved');
 select pg_temp.check('A8: client "Brightline LLC" saves', pg_temp.save(403, 'abroad', pg_temp.abroad('{"client":"Brightline LLC"}')) = 'saved');
 select pg_temp.check('A8: company "Inc" refused', pg_temp.save(403, 'jobkind', '{"v":"bpo","company":"Inc"}') = 'bad_value');
-select pg_temp.check('A8: company "N. Contact Co." refused', pg_temp.save(403, 'jobkind', '{"v":"bpo","company":"N. Contact Co."}') = 'bad_value');
+select pg_temp.check('A8: company "Co. Ltd" refused', pg_temp.save(403, 'jobkind', '{"v":"bpo","company":"Co. Ltd"}') = 'bad_value');
+select pg_temp.check('A8: company "N. Contact Co." saves', pg_temp.save(403, 'jobkind', '{"v":"bpo","company":"N. Contact Co."}') = 'saved');
+select pg_temp.check('A8: company "Cebu Pacific" saves', pg_temp.save(403, 'jobkind', '{"v":"other","company":"Cebu Pacific"}') = 'saved');
+select pg_temp.check('A8: company "Customer Care Asia" saves', pg_temp.save(403, 'jobkind', '{"v":"bpo","company":"Customer Care Asia"}') = 'saved');
 select pg_temp.check('A8: company "Cebu Pacific Air" saves', pg_temp.save(403, 'jobkind', '{"v":"other","company":"Cebu Pacific Air"}') = 'saved');
-select pg_temp.check('A8: nobody outside calls the own-word check',
-  not has_function_privilege('authenticated', 'app_private.intake_own_word_ok(text)', 'execute') and not has_function_privilege('anon', 'app_private.intake_own_word_ok(text)', 'execute'));
+select pg_temp.check('A8: nobody outside calls either name check',
+  not has_function_privilege('authenticated', 'app_private.intake_own_word_ok(text)', 'execute') and not has_function_privilege('anon', 'app_private.intake_own_word_ok(text)', 'execute')
+  and not has_function_privilege('authenticated', 'app_private.intake_name_left_ok(text)', 'execute') and not has_function_privilege('anon', 'app_private.intake_name_left_ok(text)', 'execute'));
 select pg_temp.check('intake_place unchanged by this file (no users.pay_route for a client abroad: it only takes who = employer)',
   (select md5(prosrc) = 'e2df2601aaa0743ea3e3d801b5a1a2cb' from pg_proc where oid = 'public.intake_place(uuid, jsonb, jsonb)'::regprocedure));
 

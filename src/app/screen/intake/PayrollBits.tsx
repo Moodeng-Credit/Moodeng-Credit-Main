@@ -14,7 +14,7 @@ import {
    accountName,
    daysWanted,
    hasLinkText,
-   hasOwnWord,
+   hasNameLeft,
    isPayerName,
    nameText,
    PAY_BANKS,
@@ -67,7 +67,7 @@ export function JobKindCard({
    // Review P9: a link is refused here as the server refuses it (one rule: hasLinkText), with its own line.
    const link = hasLinkText(name);
    // Review A8: a name with a word of its own ("Inc", "Global Services" say nothing), as the server checks it.
-   const general = !link && name.length >= 2 && !hasOwnWord(name);
+   const general = !link && name.length >= 2 && !hasNameLeft(name);
    const bad = link || general || !isPayerName(name) || name.length < 2 || name.length > 60;
    if (confirm && guess?.v && guess.company) {
       const label = OPTIONS.jobkind.find((o) => o.id === guess.v)?.label ?? { en: guess.v, fil: guess.v };
@@ -307,7 +307,7 @@ export function AbroadCard({
    const name = nameText(client);
    // Review A6: every refusal of the client's name has its own line under the field, and the card stays (as P9).
    const link = hasLinkText(name);
-   const general = !link && name.length >= 2 && !hasOwnWord(name);
+   const general = !link && name.length >= 2 && !hasNameLeft(name);
    const bad = link || general || !isPayerName(name) || name.length < 2 || name.length > 60;
    const top = (
       <>

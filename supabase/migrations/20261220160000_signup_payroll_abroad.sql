@@ -36,7 +36,7 @@ begin
    for f in
       select * from (values
          ('public.pre_screening_intake_save(text, text, jsonb)', '2f485089025c9a0fea7917aeae9ac336', 'd666fe261f57ae7dc0f955f0c799f27f'),
-         ('app_private.intake_full_value_ok(text, jsonb, text, boolean)', '4ef4aeffad4868e8da43c7468535638a', 'fe34595a4664f2ef9f57f00f085abe62')
+         ('app_private.intake_full_value_ok(text, jsonb, text, boolean)', '4ef4aeffad4868e8da43c7468535638a', 'b228766b12f02619d2b696b101419c17')
       ) as t(fn, was, mine)
    loop
       select md5(p.prosrc || '|' || p.prosecdef::text || '|' || coalesce(array_to_string(p.proconfig, ','), '') || '|' || p.provolatile::text)
@@ -50,9 +50,10 @@ end
 $guard$;
 
 -- ── 1. a client abroad ─────────────────────────────────────────────────────────────────────────────────
--- A company or client name with at least one word of its own (review A8): words of 2+ letters or digits, lower case,
--- minus the generic list. The phone's twin is payroll.ts hasOwnWord; this list is its GENERIC_WORDS exactly (a test
--- keeps them the same). "Inc", "Global Services", "N. Contact Co." have none.
+-- A name with at least one word of its own: words of 2+ letters or digits, lower case, minus the generic list. For the
+-- TEAM's decisions only: a "Same company" pair of such names is refused (review A9). Never used to refuse what a
+-- borrower types (that is intake_name_left_ok below). The phone's twin is payroll.ts hasOwnWord; this list is its
+-- GENERIC_WORDS exactly (a test keeps them the same). "Global Services", "N. Contact Co." have none.
 create or replace function app_private.intake_own_word_ok(p text)
 returns boolean
 language sql
@@ -68,8 +69,30 @@ as $function$
        ]::text[])));
 $function$;
 comment on function app_private.intake_own_word_ok(text) is
-  'Sign-up payroll path: a company or client name has a word of its own (not only legal endings, common company words, cities). Twin of payroll.ts hasOwnWord.';
+  'Sign-up payroll path, team decisions only: a name has a word of its own (not only legal endings, common company words, cities). Twin of payroll.ts hasOwnWord.';
 revoke all on function app_private.intake_own_word_ok(text) from public, anon, authenticated;
+
+-- The company (job card) or client (client abroad) typed is a name (review A8, corrected): something is left once legal
+-- forms, the country, punctuation and single letters are taken out. Refused only "Inc", "Co.", "LLC", "Phils",
+-- "Philippines Inc", "A"; "Cebu Pacific", "Global Services", "Customer Care Asia", "A/B Trading" are names. The phone's
+-- twin is payroll.ts hasNameLeft; this list is its LEGAL_FORM_WORDS exactly (a test keeps them the same).
+create or replace function app_private.intake_name_left_ok(p text)
+returns boolean
+language sql
+immutable
+set search_path to ''
+as $function$
+  select exists (
+    select 1
+      from regexp_split_to_table(regexp_replace(lower(coalesce(p, '')), '[^a-z0-9]+', ' ', 'g'), ' ') w
+     where length(w) >= 2
+       and not (w = any (array[
+      'co','company','corp','corporation','cos','gmbh','inc','incorporated','limited','llc','llp','ltd','opc','ph','phil','philippine','philippines','phils','plc','pte','pty','sa'
+       ]::text[])));
+$function$;
+comment on function app_private.intake_name_left_ok(text) is
+  'Sign-up payroll path: a typed company or client name is more than a legal form ("Inc", "Co.", "Philippines Inc"). Twin of payroll.ts hasNameLeft.';
+revoke all on function app_private.intake_name_left_ok(text) from public, anon, authenticated;
 
 -- The client-abroad card (cards.ts validAbroad): how it reaches them, the client's name (refused like a company's), and
 -- the pay card's own checks (intake_payroute_ok, given the client as the sender: never saved that way).
@@ -83,8 +106,8 @@ begin
   if not app_private.intake_keys_ok(v, array['via', 'client', 'where', 'account', 'when', 'days', 'amount']) then return false; end if;
   if coalesce(v->>'via', '') not in ('wise', 'paypal', 'payoneer', 'upwork', 'remit', 'bank') then return false; end if;
   if jsonb_typeof(v->'client') is distinct from 'string' or length(app_private.intake_name_text(v->>'client')) < 2 or length(v->>'client') > 60 then return false; end if;
-  -- A name of its own (review A8): never only "Inc" or "Global Services".
-  if not app_private.intake_own_word_ok(v->>'client') then return false; end if;
+  -- A name, not only a legal form (review A8, corrected): never only "Inc" or "Philippines Inc".
+  if not app_private.intake_name_left_ok(v->>'client') then return false; end if;
   return app_private.intake_payroute_ok((v - 'via' - 'client') || jsonb_build_object('who', 'employer', 'from', v->'client'));
 end;
 $function$;
@@ -132,7 +155,7 @@ begin
       return app_private.intake_keys_ok(v, array['v', 'company']) and v->>'v' in ('bpo', 'va', 'other')
         and jsonb_typeof(v->'company') = 'string' and length(app_private.intake_name_text(v->>'company')) >= 2 and length(v->>'company') <= 60
         and app_private.pay_route_name_ok(v->>'company') and app_private.intake_no_link(v->>'company')
-        and app_private.intake_own_word_ok(v->>'company');
+        and app_private.intake_name_left_ok(v->>'company');
     when 'payroute' then
       -- The pay card's sender is the company on the job card, word for word (case and spaces aside): the pay check
       -- looks for that company's money, never another name typed here (the phone copies it; cards.ts payCheckState).

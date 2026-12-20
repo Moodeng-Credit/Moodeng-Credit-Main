@@ -38,7 +38,7 @@ import {
    payAiKey
 } from '@/lib/intake/cards';
 import { evaluateIntake, G1_MONTH_PHP, HOLD_LABEL, onlyProofHolds, payrollBetPhp, sameCompany } from '@/lib/intake/evaluate';
-import { hasLinkText, hasOwnWord, LINK_PATTERN, nameText, PAY_MAX_PESOS, payDaysText, payPhrase, type PayRoute } from '@/lib/intake/payroll';
+import { hasLinkText, LINK_PATTERN, nameText, PAY_MAX_PESOS, payDaysText, payPhrase, type PayRoute } from '@/lib/intake/payroll';
 import * as srvPayroll from '../../supabase/functions/_shared/intakePayroll';
 import { NO_EVIDENCE, seedState } from '@/lib/intake/interview';
 import { decide } from '@/lib/intake/interviewDecide';
@@ -837,13 +837,9 @@ describe('payroll path review 2: the holes the second review found', () => {
       }
       for (const t of cases.accept) {
          expect(hasLinkText(t), t).toBe(false);
-         // Part 2 (review A8): the job card's company also needs a word of its own ("A/B Trading" has none: refused for
-         // that, never as a link); the rest of the list are names.
-         const own = hasOwnWord(t);
-         expect(valid('jobkind', { v: 'va', company: t }), t).toBe(own);
-         expect(srvCards.cardById('jobkind')!.valid({ v: 'va', company: t }, {}, ON), t).toBe(own);
+         expect(valid('jobkind', { v: 'va', company: t }), t).toBe(true);
+         expect(srvCards.cardById('jobkind')!.valid({ v: 'va', company: t }, {}, ON), t).toBe(true);
       }
-      expect(cases.accept.filter((t) => !hasOwnWord(t))).toEqual(['A/B Trading']);
       for (const [t, want] of cases.spaces) expect(nameText(t)).toBe(want);
       // One letter between no-break spaces: refused on both sides (the database counts the same way).
       expect(valid('jobkind', { v: 'va', company: '\u00a0a\u00a0' })).toBe(false);

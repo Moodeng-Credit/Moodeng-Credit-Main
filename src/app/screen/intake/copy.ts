@@ -692,9 +692,9 @@ export const PAYROLL = {
    // Review P9: a link typed as a name (the company, the bank, who sends family money). FIL: NEEDS A NATIVE SPEAKER CHECK
    companyLink: t('Type the company’s name, not a link.', 'I-type ang pangalan ng kumpanya, hindi link.'),
    nameLink: t('Type the name, not a link.', 'I-type ang pangalan, hindi link.'),
-   // Review A8: a name with no word of its own ("Inc", "Global Services"). FIL: NEEDS A NATIVE SPEAKER CHECK
-   companyGeneral: t('Type the company’s full name.', 'I-type ang buong pangalan ng kumpanya.'),
-   clientGeneral: t('Type your client’s full name.', 'I-type ang buong pangalan ng client mo.'),
+   // Review A8 (corrected): only a legal form, nothing else ("Inc", "Co.", "Philippines Inc"). FIL: NEEDS A NATIVE SPEAKER CHECK
+   companyGeneral: t('Type the company’s name.', 'I-type ang pangalan ng kumpanya.'),
+   clientGeneral: t('Type your client’s name.', 'I-type ang pangalan ng client mo.'),
    // Review A6: the client's name typed as a link. FIL: NEEDS A NATIVE SPEAKER CHECK
    clientLink: t('Type your client’s name, not a link.', 'I-type ang pangalan ng client mo, hindi link.'),
    // The job asked once: what they typed before the cards, asked back as one tap.

@@ -1,7 +1,7 @@
 // SIGN-UP PAYROLL PATH, part 2, review round A (#2411): the phone's side of each fix, for made-up people only.
 //   A3 a changed "Who pays you?" asks the history again (both ways) · A4 the confirm box names both, the "Company pairs"
 //   list with Remove · A5 no file names the old migration version · A6/A8 a refused company or client name says why on
-//   the card and stays · A8 one own-word rule with the database (same list, same cases) · A10 the remittance mark's words
+//   the card and stays · A8 the cards refuse only a legal form, the own-word list is the team's (same lists, same cases) · A10 the remittance mark's words
 //   · A11 the client-abroad paper card's own three lines.
 import { act, createElement as h, type ReactElement } from 'react';
 
@@ -28,7 +28,7 @@ import {
    validAbroad,
    visibleCards
 } from '@/lib/intake/cards';
-import { GENERIC_WORDS, hasOwnWord, type PayRoute } from '@/lib/intake/payroll';
+import { GENERIC_WORDS, hasNameLeft, hasOwnWord, LEGAL_FORM_WORDS, type PayRoute, sameCompany } from '@/lib/intake/payroll';
 
 import * as srvPayroll from '../../supabase/functions/_shared/intakePayroll';
 
@@ -142,7 +142,9 @@ describe('A4: "Same company": the box names both; the pairs list with Remove', (
    it('the confirm box: "Same company? {typed} = {on payslip}" from the saved result (the names the RPC pairs)', () => {
       const ask = sameCompanyAsk(held);
       expect('confirm' in ask && ask.confirm.split('\n')[0]).toBe('Same company? Northwind Contact Co. = HELIX OUTSOURCING SOLUTIONS INC');
-      expect('confirm' in ask && ask.confirm).toContain('sign-ups started after this tap. This person and anyone already signed up are not changed');
+      expect('confirm' in ask && ask.confirm).toContain(
+         'sign-ups started after this tap. This person and anyone already signed up are not changed'
+      );
    });
    it('A9: names with no word of their own are not offered: "These names are too general to pair"', () => {
       expect(sameCompanyAsk({ ...held, payroll: { company: 'N. Contact Co.', employer: 'NORTHWIND CONTACT CO INC' } })).toEqual({
@@ -234,29 +236,64 @@ describe('A5: no file names the old migration version', () => {
    });
 });
 
-describe('A8: one own-word rule with the database', () => {
+describe('A8 (corrected): the cards refuse only a legal form; the own-word list is for the team only', () => {
    const cases = JSON.parse(readFileSync(join(ROOT, 'supabase/tests/fixtures/own_word_cases.json'), 'utf8')) as {
       refuse: string[];
       accept: string[];
+      no_own_word: string[];
+   };
+   const sql = readFileSync(join(ROOT, 'supabase/migrations/20261220160000_signup_payroll_abroad.sql'), 'utf8');
+   const sqlList = (fn: string) => {
+      const body = sql.slice(sql.indexOf(`create or replace function app_private.${fn}`));
+      return [...body.slice(body.indexOf('array[') + 6, body.indexOf(']::text[]')).matchAll(/'([^']+)'/g)].map((m) => m[1]);
    };
    it('the shared cases: the phone and the server copy say the same', () => {
-      for (const n of cases.refuse) expect([hasOwnWord(n), srvPayroll.hasOwnWord(n)], n).toEqual([false, false]);
-      for (const n of cases.accept) expect([hasOwnWord(n), srvPayroll.hasOwnWord(n)], n).toEqual([true, true]);
+      for (const n of cases.refuse) expect([hasNameLeft(n), srvPayroll.hasNameLeft(n)], n).toEqual([false, false]);
+      for (const n of cases.accept) expect([hasNameLeft(n), srvPayroll.hasNameLeft(n)], n).toEqual([true, true]);
+      for (const n of cases.no_own_word) expect([hasNameLeft(n), hasOwnWord(n), srvPayroll.hasOwnWord(n)], n).toEqual([true, false, false]);
+      // The owner's examples are all accepted.
+      for (const n of ['Cebu Pacific', 'Global Services', 'Customer Care Asia', 'A/B Trading', 'First Gen', 'Pacific'])
+         expect(cases.accept, n).toContain(n);
    });
-   it('the database twin holds exactly GENERIC_WORDS', () => {
-      const sql = readFileSync(join(ROOT, 'supabase/migrations/20261220160000_signup_payroll_abroad.sql'), 'utf8');
-      const fn = sql.slice(sql.indexOf('create or replace function app_private.intake_own_word_ok'));
-      const list = fn.slice(fn.indexOf('array[') + 6, fn.indexOf(']::text[]'));
-      const words = [...list.matchAll(/'([^']+)'/g)].map((m) => m[1]);
-      expect(words).toEqual([...GENERIC_WORDS]);
+   it('the database twins hold exactly the same lists (cards: LEGAL_FORM_WORDS; team: GENERIC_WORDS)', () => {
+      expect(sqlList('intake_name_left_ok')).toEqual([...LEGAL_FORM_WORDS]);
+      expect(sqlList('intake_own_word_ok')).toEqual([...GENERIC_WORDS]);
+      // The cards use the narrow check, the "Same company" pair the wide one.
+      expect(sql).toContain("if not app_private.intake_name_left_ok(v->>'client')");
+      expect(sql).toContain("and app_private.intake_name_left_ok(v->>'company');");
+      expect(sql).toContain('if not app_private.intake_own_word_ok(v_said) or not app_private.intake_own_word_ok(v_seen)');
    });
-   it('the client and the job card refuse "Inc" and "Global Services"', () => {
+   it('the client and the job card refuse "Inc" and "Philippines Inc", take "Global Services" and "Cebu Pacific"', () => {
       expect(validAbroad({ ...ABROAD, client: 'Inc' })).toBe(false);
-      expect(validAbroad({ ...ABROAD, client: 'Global Services' })).toBe(false);
+      expect(validAbroad({ ...ABROAD, client: 'Philippines Inc' })).toBe(false);
+      expect(validAbroad({ ...ABROAD, client: 'Global Services' })).toBe(true);
       expect(validAbroad(ABROAD)).toBe(true);
       const job = (company: string) => firstOpenCard({ work: 'job', jobkind: { v: 'bpo', company } } as IntakeAnswers, ON)?.id;
       expect(job('Inc')).toBe('jobkind');
-      expect(job('Northwind Contact Co.')).not.toBe('jobkind');
+      expect(job('Co. Ltd')).toBe('jobkind');
+      for (const c of [
+         'Cebu Pacific',
+         'Global Services',
+         'Customer Care Asia',
+         'A/B Trading',
+         'First Gen',
+         'Pacific',
+         'Northwind Contact Co.'
+      ])
+         expect(job(c), c).not.toBe('jobkind');
+   });
+   it('sameCompany: a name with no word of its own matches only the same whole name (legal forms aside), pinned', () => {
+      // Typed "Global Services", payslip "Global Services Inc": the same company (same words, same order, "Inc" dropped).
+      expect(sameCompany('Global Services', 'Global Services Inc')).toBe(true);
+      expect(sameCompany('Global Services', 'GLOBAL SERVICES, INC.')).toBe(true);
+      expect(sameCompany('Customer Care Asia', 'Customer Care Asia Corp')).toBe(true);
+      expect(sameCompany('Cebu Pacific', 'CEBU PACIFIC AIR INC')).toBe(true);
+      // Never by the generic words alone: another company, so a person looks.
+      expect(sameCompany('Global Services', 'Global Solutions Inc')).toBe(false);
+      expect(sameCompany('Global Services', 'Services Global Inc')).toBe(false);
+      expect(sameCompany('Customer Care Asia', 'Customer Care Inc')).toBe(false);
+      expect(sameCompany('Pacific', 'Pacific Hub Corp')).toBe(false);
+      expect(sameCompany('First Gen', 'First Pacific')).toBe(false);
    });
 });
 
@@ -298,10 +335,10 @@ describe('A6/A8 mounted: a refused name says why on the card, and the card stays
       );
       return onCommit;
    };
-   it('client "Inc": "Type your client’s full name." and nothing saved', async () => {
+   it('client "Inc": "Type your client’s name." and nothing saved', async () => {
       const onCommit = await abroadCard('Inc');
       await next();
-      expect(container.textContent).toContain('Type your client’s full name.');
+      expect(container.textContent).toContain('Type your client’s name.');
       expect(onCommit).not.toHaveBeenCalled();
    });
    it('client typed as a link: "Type your client’s name, not a link." and nothing saved', async () => {
@@ -310,22 +347,25 @@ describe('A6/A8 mounted: a refused name says why on the card, and the card stays
       expect(container.textContent).toContain('Type your client’s name, not a link.');
       expect(onCommit).not.toHaveBeenCalled();
    });
+   it('client "Global Services": saved (no word of its own is the team’s question, never the card’s)', async () => {
+      const onCommit = await abroadCard('Global Services');
+      await next();
+      expect(onCommit).toHaveBeenCalledWith({ ...ABROAD, client: 'Global Services' });
+   });
    it('client "Brightline Studio LLC": saved', async () => {
       const onCommit = await abroadCard('Brightline Studio LLC');
       await next();
       expect(onCommit).toHaveBeenCalledWith(ABROAD);
    });
-   it('job card, "Global Services": "Type the company’s full name." and nothing saved; a real name goes on', async () => {
+   it('job card, "Co. Ltd": "Type the company’s name." and nothing saved; "Cebu Pacific" goes on', async () => {
       const onCommit = vi.fn();
-      await act(async () =>
-         root.render(h(JobKindCard, { value: { v: 'bpo', company: 'Global Services' }, lang: 'en', onCommit } as never))
-      );
+      await act(async () => root.render(h(JobKindCard, { value: { v: 'bpo', company: 'Co. Ltd' }, lang: 'en', onCommit } as never)));
       await press('Next');
-      expect(container.textContent).toContain('Type the company’s full name.');
+      expect(container.textContent).toContain('Type the company’s name.');
       expect(onCommit).not.toHaveBeenCalled();
-      await type('intake-company', 'Northwind Contact Co.');
+      await type('intake-company', 'Cebu Pacific');
       await press('Next');
-      expect(onCommit).toHaveBeenCalledWith({ v: 'bpo', company: 'Northwind Contact Co.' });
+      expect(onCommit).toHaveBeenCalledWith({ v: 'bpo', company: 'Cebu Pacific' });
    });
 });
 
