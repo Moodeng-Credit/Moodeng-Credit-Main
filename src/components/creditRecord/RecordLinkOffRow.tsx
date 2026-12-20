@@ -20,7 +20,10 @@ export default function RecordLinkOffRow({ preview }: { preview?: MyRecord }) {
    const [failed, setFailed] = useState(false);
    const [gone, setGone] = useState(false);
 
-   const share = gone ? null : real ? (data?.share ?? null) : (preview.share ?? null);
+   // "On" only while the page really shows: a link whose page is down (no active checked ID, or an account
+   // blocked for good) shows the neutral line already, so there is nothing to turn off here.
+   const mine = real ? (data ?? null) : preview;
+   const share = !gone && mine?.idVerified ? mine.share : null;
    if (!share) return null;
 
    const turnOff = async () => {

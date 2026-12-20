@@ -12,7 +12,7 @@
 //
 // The numbers come from the server (one strict rule, app_private.is_loan_repaid_on_time). Nothing in this file
 // works out "on time": it only reads what the server counted and puts the fixed words around it.
-import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 
 export type RecordStamp = { kind: 'on_time' | 'late'; day: string; daysLate?: number };
 
@@ -361,17 +361,26 @@ export const manilaToday = (now: Date = new Date()): string => {
 // ── Calls ────────────────────────────────────────────────────────────────────────────────────────────────
 export const MY_RECORD_QUERY_KEY = ['my-credit-record'] as const;
 
+/** Her own record, or null: switch off, signed out, a failed read, or a database without the functions yet.
+ *  It never throws, so the card renders nothing and the read is not tried again. */
 export const fetchMyRecord = async (): Promise<MyRecord | null> => {
+   if (!isSupabaseBrowserConfigured()) return null;
    const { data, error } = await getSupabaseBrowserClient().rpc('my_credit_record' as never);
    return error ? null : parseMyRecord(data);
 };
+
+/** The database does not have the record's functions yet (the app shipped before the migration was applied).
+ *  That is the same as the switch being off: nothing to show, and nothing to try again. */
+const isNotThere = (error: unknown, status?: number): boolean =>
+   status === 404 || (error as { code?: unknown } | null)?.code === 'PGRST202';
 
 /** The page for a code, or null (unknown, turned off, switch off). Throws when the read itself failed, so the
  *  page can say "try again" and never the neutral line for what is only a bad connection. */
 export const fetchSharedRecord = async (code: string | null | undefined): Promise<SharedRecord | null> => {
    const clean = cleanRecordCode(code);
    if (!clean) return null;
-   const { data, error } = await getSupabaseBrowserClient().rpc('credit_record_by_code' as never, { p_code: clean } as never);
+   const { data, error, status } = await getSupabaseBrowserClient().rpc('credit_record_by_code' as never, { p_code: clean } as never);
+   if (error && isNotThere(error, status)) return null;
    if (error) throw new Error('credit_record_by_code failed');
    return parseSharedRecord(data);
 };
