@@ -36,6 +36,7 @@ end $$;
 --   private.call_queue_rows()                 the page's rows
 --   call_queue_list() / call_queue_mark()     the page (signed in + allowed)
 --   call_queue_number_right(uuid)             undo a wrong-number mark (the page and the Reach block)
+--   call_number_wrong(uuid)                   service role: the chat's "Call me" reply becomes "We'll message you today."
 --   call_queue_count() / call_queue_nudge()   the morning line and the 15:00 nudge (service role)
 --   private.call_queue_post(text)             one Telegram line to the team chat (pg_net)
 --   reach_state()                             + call_promise (show the deal's 4th line, "we call you", only while on);
@@ -60,7 +61,7 @@ end $$;
 --
 -- Safe to run twice. ROLLBACK (then re-run the six definitions above from their files):
 --   drop function if exists public.call_queue_list(), public.call_queue_mark(uuid, text, date, text),
---     public.call_queue_number_right(uuid), public.call_queue_count(), public.call_queue_nudge(timestamptz, boolean),
+--     public.call_queue_number_right(uuid), public.call_number_wrong(uuid), public.call_queue_count(), public.call_queue_nudge(timestamptz, boolean),
 --     private.call_queue_rows(), private.call_queue_post(text),
 --     app_private.call_page_allowed(), app_private.call_number_wrong_at(uuid), app_private.call_phone(uuid),
 --     app_private.reminder_answers_any_day(uuid);
@@ -615,6 +616,20 @@ revoke all on function public.call_queue_number_right(uuid) from public, anon;
 grant execute on function public.call_queue_list() to authenticated;
 grant execute on function public.call_queue_mark(uuid, text, date, text) to authenticated;
 grant execute on function public.call_queue_number_right(uuid) to authenticated;
+
+-- A "Call me" tap in the chat (sendpulse-events, service role): is their number marked wrong? Then the reply is
+-- "We'll message you today.", not "We call you today.". Asked only while call_queue is on (the function checks too).
+create or replace function public.call_number_wrong(p_user uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select app_private.call_queue_on() and app_private.call_number_wrong_at(p_user) is not null;
+$$;
+revoke all on function public.call_number_wrong(uuid) from public, anon, authenticated;
+grant execute on function public.call_number_wrong(uuid) to service_role;
 
 -- ── The morning line and the 15:00 nudge (service role) ─────────────────────────────────────────────────────────────
 -- How many rows the page has now; null while the switch is off.

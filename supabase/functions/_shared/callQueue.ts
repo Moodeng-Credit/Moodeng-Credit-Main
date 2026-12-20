@@ -58,6 +58,20 @@ export const loadCallQueueCount = async (svc: Svc): Promise<number | null> => {
 };
 
 /**
+ * A "Call me" tap in the chat: is their number marked wrong? Switch off = one cached setting read, no RPC, false. Any
+ * failure = false (the usual reply). Never throws.
+ */
+export const callNumberWrong = async (svc: Svc, userId: string): Promise<boolean> => {
+   if (!(await callQueueOn(svc))) return false;
+   try {
+      const { data, error } = await svc.rpc('call_number_wrong', { p_user: userId });
+      return !error && data === true;
+   } catch {
+      return false;
+   }
+};
+
+/**
  * 15:00–17:59 Manila with the switch on: ask the database for the nudge (it posts the line itself, once a day, only when
  * rows that can be called now are left). Outside those hours nothing is read at all. dry (a run with a referenceDate):
  * the database only counts, records no day and posts nothing. Returns the rows it counted, or null.

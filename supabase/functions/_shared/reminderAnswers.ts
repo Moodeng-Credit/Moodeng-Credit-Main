@@ -15,6 +15,7 @@ import {
    tapAnswer
 } from './reminderAnswerWords.ts';
 import { callTelegramApi, type TelegramInlineKeyboard } from './telegram.ts';
+import { callNumberWrong } from './callQueue.ts';
 
 export * from './reminderAnswerWords.ts';
 
@@ -189,7 +190,9 @@ export const handleReminderAnswerTap = async (
          return true;
       }
       if (r.status !== 'saved' && r.status !== 'already') return false;
-      await reply(chatReply(answer, r.due_on ?? null, Number(r.late_days) || 0));
+      // "Call me" from someone whose number a caller marked wrong: we write, we don't call (switch call_queue).
+      const numberWrong = answer === 'call' && (await callNumberWrong(svc, userId));
+      await reply(chatReply(answer, r.due_on ?? null, Number(r.late_days) || 0, numberWrong));
       console.log(`[reminderAnswers] ${source} tap ${answer} → ${r.status}`);
       return true;
    } catch (err) {

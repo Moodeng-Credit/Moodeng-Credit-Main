@@ -305,6 +305,9 @@ export default function ReachStep({
       setTaken(false);
       const check = checkPhPhone(typed);
       if (check.kind !== 'ok') return setError(copy.badNumber);
+      // A new number while they sign in with a phone: no code, because a code would change the phone they sign in
+      // with (Supabase phone change). Saved as typed; the team sees "typed only".
+      if (numberOnly && signInPhone) return numberChosen({ e164: check.e164, verified: false, taken: false });
       // Smart / TNT / Sun: our SMS sender can't reach them, so no code is sent and nothing is wrong. Saved as typed.
       if (phNetwork(check.e164) === 'smart') {
          track('smart_no_code');
@@ -578,7 +581,7 @@ export default function ReachStep({
                </label>
                {alert}
                <PrimaryButton disabled={busy || checkPhPhone(typed).kind !== 'ok'} onClick={() => void sendCode()}>
-                  {busy ? spin : copy.send}
+                  {busy ? spin : numberOnly && signInPhone ? copy.next : copy.send}
                </PrimaryButton>
                {canSkip ? link(copy.noCode, withoutCode, 'reach-no-code') : null}
             </>

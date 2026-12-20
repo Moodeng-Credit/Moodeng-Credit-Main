@@ -72,6 +72,7 @@ select pg_temp.check('off: the deal has 3 lines (no call promise)', (select publ
 select pg_temp.as_user(7);
 select public.call_today_mark(array[pg_temp.l(5)]) as r \gset
 select pg_temp.check('off: the morning list keeps its 7-day pause', not exists (select 1 from public.call_today_list() j where j->>'loan_id' = pg_temp.l(5)::text));
+select pg_temp.check('off: the chat reply check says no', not public.call_number_wrong(pg_temp.u(13)));
 select pg_temp.check('off: undo is harmless (nothing marked)', public.call_queue_number_right(pg_temp.u(13)) = 'none');
 
 -- ── Who may use it ──
@@ -172,6 +173,8 @@ select pg_temp.check('F2 the Reach block has it', (public.admin_user_reach(pg_te
 select pg_temp.check('F2 exactly one line to the team chat, first name + initial, ask on Messenger',
   pg_temp.posts() = :before + 1 and (select body->>'chat_id' = '-100' and body->>'text' like '☎️ Wrong number: Jo L.. Ask for a new number on Messenger: https://moodeng.app/admin/user/%'
      from net.calls where url like 'https://api.telegram.org/%' order by ctid desc limit 1));
+select pg_temp.check('F2 the chat''s "Call me" reply knows (call_number_wrong)', public.call_number_wrong(pg_temp.u(13))
+  and not public.call_number_wrong(pg_temp.u(5)));
 select pg_temp.check('F2 a row with no number cannot be marked wrong again', pg_temp.refused(pg_temp.l(16), 'wrong_number', null, '22023'));
 select pg_temp.check('a number never marked wrong: null', public.admin_user_reach(pg_temp.u(5))->>'phone_wrong_at' is null
   and public.admin_user_reach(pg_temp.u(5)) ? 'phone_wrong_at');
@@ -193,6 +196,7 @@ select pg_temp.check('F2 undo: saved as a new row (history kept)', :'r' = 'saved
   (select string_agg(outcome || '/' || coalesce(phone, '-'), ', ' order by id) from public.call_outcomes where user_id = pg_temp.u(13)));
 select pg_temp.check('F2 undo: the number is back on the row, the Reach block is clear', (pg_temp.row_of(13)->>'phone') = '+639170000013'
   and public.admin_user_reach(pg_temp.u(13))->>'phone_wrong_at' is null);
+select pg_temp.check('F2 after undo the chat reply is the usual one', not public.call_number_wrong(pg_temp.u(13)));
 select pg_temp.check('F2 undo again: none', public.call_queue_number_right(pg_temp.u(13)) = 'none');
 select public.call_queue_mark(pg_temp.l(16), 'wrong_number') as r \gset
 select pg_temp.check('F2 marked again (a tap today on his loan is allowed)', :'r' = 'saved' and pg_temp.row_of(13)->>'phone_wrong' = 'true');
@@ -309,7 +313,9 @@ select pg_temp.check('the page RPCs: signed in only (each checks who you are)', 
   and not has_function_privilege('anon', 'public.call_queue_number_right(uuid)', 'execute'));
 select pg_temp.check('count and nudge: service role only', not has_function_privilege('authenticated', 'public.call_queue_count()', 'execute')
   and not has_function_privilege('authenticated', 'public.call_queue_nudge(timestamptz, boolean)', 'execute')
-  and has_function_privilege('service_role', 'public.call_queue_nudge(timestamptz, boolean)', 'execute'));
+  and has_function_privilege('service_role', 'public.call_queue_nudge(timestamptz, boolean)', 'execute')
+  and not has_function_privilege('authenticated', 'public.call_number_wrong(uuid)', 'execute')
+  and has_function_privilege('service_role', 'public.call_number_wrong(uuid)', 'execute'));
 select pg_temp.check('helpers are not callable from outside', not has_function_privilege('authenticated', 'private.call_queue_rows()', 'execute')
   and not has_function_privilege('authenticated', 'app_private.call_page_allowed()', 'execute')
   and not has_function_privilege('authenticated', 'app_private.call_number_wrong_at(uuid)', 'execute')

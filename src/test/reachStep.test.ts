@@ -138,18 +138,31 @@ describe('the "How do we reach you?" card', () => {
       expect(fake.saved.at(-1)?.call_promise).toBe(false);
    });
    it('number marked wrong: the number screen only; the new number is saved alone and the card closes', async () => {
-      fake.state = { show: true, messenger: true, whatsapp: true, phone: '+639170000002', callPromise: true };
+      fake.state = { show: true, messenger: true, whatsapp: true, phone: null, callPromise: true };
       await render(true);
       expect(box.textContent).toContain('We couldn’t reach your number');
       expect(box.textContent).toContain('Add a new one.');
-      // no "confirmed" rows and no shortcut with the old sign-in phone: a new number is typed
-      expect(box.querySelector('[data-testid="reach-phone"]')).toBeNull();
+      // no "confirmed" rows: a new number is typed and confirmed by code
+      expect(box.querySelector('[data-testid="reach-messenger"]')).toBeNull();
       await toLine();
       expect(fake.numbers).toEqual([{ phone: '+639170000001', phone_verified: true, phone_taken: false, network: null }]);
       expect(fake.saved).toEqual([]);
       expect(done).toHaveBeenCalledTimes(1);
       expect(box.textContent).not.toContain('Which one do you check most?');
       expect(JSON.stringify(fake.tracked)).not.toContain('917');
+   });
+   it('a new number while they sign in with a phone: no code is sent (it would change their sign-in phone)', async () => {
+      const sent = vi.fn(() => Promise.resolve({ ok: true } as CodeSend));
+      fake.send = sent;
+      fake.state = { show: true, messenger: true, whatsapp: true, phone: '+639170000002', callPromise: true };
+      await render(true);
+      // no shortcut with the old sign-in phone: a new number is typed
+      expect(box.querySelector('[data-testid="reach-phone"]')).toBeNull();
+      await type('reach-phone-input', '0917 000 0003');
+      await tap('Continue');
+      expect(sent).not.toHaveBeenCalled();
+      expect(fake.numbers).toEqual([{ phone: '+639170000003', phone_verified: false, phone_taken: false, network: null }]);
+      expect(done).toHaveBeenCalledTimes(1);
    });
    it('only the lines that exist are offered', async () => {
       await toLineWith({ show: true, messenger: false, whatsapp: true, phone: null });
