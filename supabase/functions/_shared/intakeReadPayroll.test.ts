@@ -170,6 +170,10 @@ Deno.test(
             payroll_check?: { unnamed?: { ai?: { verdict: string; key: string } } };
          };
          assertEquals(saved.payroll_check?.unnamed?.ai?.verdict, 'wait');
+      // What the phone gets back: no money lines around the pay, no AI words (the saved read keeps them for the team).
+      const back = (reply as { read?: { payroll_check?: Record<string, unknown> } }).read?.payroll_check;
+      assert(back && !('ctx' in back), 'no ctx in the reply');
+      assert('ctx' in (saved.payroll_check as Record<string, unknown>), 'ctx saved');
          // The late answer arrives after the save, through the narrow function, on its key.
          await new Promise((r) => setTimeout(r, 700));
          assertEquals(f.log, ['intake_save_read', 'intake_pay_ai_save']);

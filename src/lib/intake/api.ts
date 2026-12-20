@@ -122,13 +122,18 @@ export const saveIntakeCard = (token: string, card: CardId, value: unknown) => {
 /**
  * SIGN-UP PAYROLL PATH (review P9): one answer saved and waited for, so a refused save is never dropped silently. True
  * once saved; false when the server refused it ("bad_value": no second try, it would be refused again) or the second
- * try 1.5 s later also failed. The phone then stays on the card ("That didn't save. Try again.").
+ * try 1.5 s later also failed (each try waits at most 8 s). The phone then stays on the card ("That didn't save. Try again.").
  */
+export const SURE_SAVE_MS = 8_000;
 export const saveIntakeCardSure = async (token: string, card: CardId, value: unknown): Promise<boolean> => {
-   const send = async () => {
+   const send = async (): Promise<'saved' | 'refused' | 'failed'> => {
       try {
-         const { error } = await getSupabaseBrowserClient().rpc('pre_screening_intake_save', { p_token: token, p_card: card, p_value: value ?? null });
-         return error ? (/bad_value|bad_card/.test(String(error.message)) ? 'refused' : 'failed') : 'saved';
+         const call = Promise.resolve(getSupabaseBrowserClient().rpc('pre_screening_intake_save', { p_token: token, p_card: card, p_value: value ?? null })).then(
+            ({ error }) => (error ? (/bad_value|bad_card/.test(String(error.message)) ? 'refused' : 'failed') : 'saved') as 'saved' | 'refused' | 'failed'
+         );
+         // A save with no answer in 8 s counts as failed: the card never waits forever on a bad connection.
+         const late = new Promise<'failed'>((resolve) => window.setTimeout(() => resolve('failed'), SURE_SAVE_MS));
+         return await Promise.race([call, late]);
       } catch {
          return 'failed';
       }

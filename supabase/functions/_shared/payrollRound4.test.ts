@@ -168,5 +168,5 @@ Deno.test('P9: a company name with a dot ("OnlineJobs.ph") is printed so Telegra
    const reads: Any = { rules: { payroll: true }, gcash: { path: 't/h.jpg', status: 'read', readable: true, doc_type: 'bank_statement', monthly_php: 18000, period_days: 36, currency: 'PHP', warnings: [], payroll_check: c } };
    const card = toTelegram({ title: 'Sign-up', tone: 'check', facts: payrollCardFacts(evaluateIntake(answers, reads)), checks: [] } as Any);
    assert(card.includes('OnlineJobs.\u200bph'), card);
-   assert(!card.includes('OnlineJobs.ph'), card);
+   assert(!/onlinejobs\.ph/i.test(card), card);
 });

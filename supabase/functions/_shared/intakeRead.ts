@@ -467,8 +467,12 @@ export async function readIntakeUpload(
          }
          // SIGN-UP PAYROLL PATH (review P3): a payslip on a stamped row gets the paper checks for fake or edited papers
          // now (the file's own tags, its math, what the reader saw, the name, its age), for unnamed pay to lean on.
-         if (card === 'proof' && doc && read.readable && read.doc_type === 'payslip' && payrollRouteOf(row.draft_intake, row.intake_reads))
-            read = { ...read, slip_check: slipCheckOf(doc, all.map((f) => f.bytes), await holder, Date.now()) };
+         if (card === 'proof' && doc && read.readable && read.doc_type === 'payslip' && payrollRouteOf(row.draft_intake, row.intake_reads)) {
+            // Only pass / fail is kept on the read: the phone gets the reads back (this reply, and the link's own reads
+            // when it opens), and which check failed must never reach it. The team sees the paper checks themselves.
+            const chk = slipCheckOf(doc, all.map((f) => f.bytes), await holder, Date.now());
+            read = { ...read, slip_check: { ok: chk.ok, why: [] } };
+         }
          // EVIDENCE (read-then-ask): the lines this read cannot explain, worked out in code from this read's own rows
          // (scanFacts, never the document_scans table), kept trimmed on the saved read for the borrower's tap
          // questions (intakeFollowups.ts). And a start date printed on it, for the record. Switch off: nothing.
@@ -508,8 +512,20 @@ export async function readIntakeUpload(
          defer
       });
    }
-   return { ok: true, read };
+   return { ok: true, read: phoneRead(read) };
 }
+
+/**
+ * What the phone gets back of a read on the payroll path: the pay check without the AI's own words and without the
+ * money lines around the pay (the team sees those). Any other read: exactly as saved. Pure.
+ */
+export const phoneRead = (read: IntakeRead): IntakeRead => {
+   const c = read.payroll_check;
+   if (!c) return read;
+   const { ctx: _ctx, ...rest } = c;
+   const ai = rest.unnamed?.ai;
+   return { ...read, payroll_check: { ...rest, ...(rest.unnamed && ai ? { unnamed: { ...rest.unnamed, ai: { ...ai, why: null } } } : {}) } };
+};
 
 /** EVIDENCE: not on the Indonesia track (users.market). Unreadable = no (nothing new for them). Never throws. */
 async function notIndonesia(svc: SupabaseClient, userId: string): Promise<boolean> {

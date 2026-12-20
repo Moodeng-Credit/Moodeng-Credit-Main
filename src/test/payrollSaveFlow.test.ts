@@ -147,6 +147,28 @@ describe('payroll path cards: refusals are said, refused saves are never dropped
       expect(container.textContent).not.toContain('That didn’t save. Try again.');
    });
 
+   it('Back while the save is still out: its late answer neither moves on nor marks the card before', async () => {
+      let answer: (ok: boolean) => void = () => {};
+      await mount(h(IntakeFlow, { token: TOKEN, boot: { answers: {}, reads: STAMPED }, locale: 'en', onFinish: vi.fn(), onExitBack: vi.fn() } as never));
+      await settle();
+      await tap('Start');
+      await tap('I have a job');
+      await settle(800);
+      api.saveIntakeCardSure.mockImplementationOnce(() => new Promise<boolean>((r) => (answer = (ok) => r(ok))));
+      await tap('Call center or BPO');
+      await type('intake-company', 'Northwind Contact Co.');
+      await tap('Next');
+      await settle(100);
+      await tap('Back');
+      await settle(300);
+      const before = container.textContent;
+      expect(before).toContain('I have a job');
+      await act(async () => answer(true));
+      await settle(300);
+      expect(container.textContent).toBe(before);
+      expect(container.querySelector('[data-testid="intake-company"]')).toBeNull();
+   });
+
    it('an unstamped row: answers are saved as before (fire and forget), never waited for', async () => {
       await mount(
          h(IntakeFlow, { token: TOKEN, boot: { answers: {}, reads: {} }, locale: 'en', onFinish: vi.fn(), onExitBack: vi.fn() } as never)

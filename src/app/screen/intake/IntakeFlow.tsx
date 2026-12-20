@@ -335,6 +335,7 @@ export default function IntakeFlow({
    const [upload, setUpload] = useState<{ state: UploadState; error: string | null }>({ state: 'idle', error: null });
    // SIGN-UP PAYROLL PATH (review P9): the server did not keep this card's answer: stay, say so.
    const [saveFailed, setSaveFailed] = useState(false);
+   const saveSeq = useRef(0);
    const busy = useRef(false);
    const timer = useRef<number | null>(null);
    const lock = useRef(createInputLock());
@@ -498,6 +499,8 @@ export default function IntakeFlow({
       const onPop = () => {
          if (timer.current) window.clearTimeout(timer.current);
          busy.current = false;
+         saveSeq.current++;
+         setSaveFailed(false);
          setPartDone(null);
          if (latest.current.nav.trail.length > 1 || latest.current.nav.done) {
             dispatch({ type: 'back' });
@@ -644,8 +647,11 @@ export default function IntakeFlow({
             // them on the card with "That didn't save. Try again." (never dropped silently, never a card skipped).
             busy.current = true;
             setSaveFailed(false);
+            // Back (or any other move) while the save is out: its answer no longer moves or marks this card.
+            const mine = ++saveSeq.current;
             void (async () => {
                const ok = (await saveIntakeCardSure(token, id, value)) && (!followRoute || (await saveIntakeCardSure(token, 'payroute', followRoute)));
+               if (mine !== saveSeq.current) return;
                busy.current = false;
                if (!ok) return setSaveFailed(true);
                go();
@@ -1371,6 +1377,7 @@ export default function IntakeFlow({
                if (timer.current) window.clearTimeout(timer.current);
                busy.current = false;
                setSaveFailed(false);
+               saveSeq.current++;
                if (nav.trail.length > 1) dispatch({ type: 'back' });
                else onExitBack();
             }}
