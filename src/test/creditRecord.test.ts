@@ -330,6 +330,23 @@ describe('the share link', () => {
       expect(recordLink('7KQ2-M4XD')).toBe('https://moodeng.app/r/7KQ2-M4XD');
    });
 
+   it('is kept out of search engines twice, by a header and by the page itself, and sends no referrer', () => {
+      type Route = { src?: string; handle?: string; headers?: Record<string, string>; continue?: boolean };
+      const routes = (JSON.parse(read('vercel.json')) as { routes: Route[] }).routes;
+      const at = routes.findIndex((route) => route.headers?.['X-Robots-Tag'] !== undefined);
+      const rule = routes[at];
+      expect(rule.headers).toEqual({ 'X-Robots-Tag': 'noindex, nofollow, noarchive', 'Referrer-Policy': 'no-referrer' });
+      // It only adds headers (the page is still served), and it comes before the files are looked up.
+      expect(rule.continue).toBe(true);
+      expect(at).toBeLessThan(routes.findIndex((route) => route.handle === 'filesystem'));
+      const matches = (path: string) => new RegExp(rule.src ?? '').test(path);
+      expect(['/r/7KQ2-M4XD', '/r/7kq2m4xd/'].every(matches)).toBe(true);
+      expect(['/r', '/r/', '/record', '/repay', '/r/7KQ2-M4XD/more'].some(matches)).toBe(false);
+      const head = read('src/components/creditRecord/useRecordPageHead.ts');
+      expect(head).toContain('noindex, nofollow, noarchive');
+      expect(head).toContain('no-referrer');
+   });
+
    it('uses the same code alphabet as the database (no 0, 1, I or O)', () => {
       expect(MIGRATION).toContain("'^[2-9A-HJ-NP-Z]{8}$'");
       expect(MIGRATION).toContain('23456789ABCDEFGHJKLMNPQRSTUVWXYZ');
