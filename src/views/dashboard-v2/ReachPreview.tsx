@@ -107,6 +107,7 @@ export default function ReachPreview() {
          // ?new=1: the card back after a caller marked the number wrong (the number screen only).
          numberOnly={params.get('new') === '1'}
          onDone={() => setDone(true)}
+         onSkip={() => setDone(true)}
          preview={{
             state: {
                show: true,

@@ -2,16 +2,19 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { countsFromAt, evaluateCreditProgression } from '@/lib/creditLeveling';
+import { evaluateCreditProgression as evaluateStaging } from '@/lib/creditLevelingStaging';
 import { getRewardFromAt } from '@/lib/loanDeadline';
 import { isRepaidBeforeSecondHalf } from '@/lib/repaySourceCopy';
 import { loanRewardDueDate, rewardDueDate } from '@/lib/rewardDueDate';
 import type { Loan } from '@/types/loanTypes';
 import { getFastRepayNotice } from '@/views/dashboard-v2/fastRepayNotice';
+import { getFastRepayNotice as getFastRepayNoticeStaging } from '@/views/dashboard-v2/fastRepayNoticeStaging';
 
 import { shouldSendEarlyPlay } from '../../supabase/functions/_shared/earlyRepayPlayText';
 import { repaidBeforeSecondHalf } from '../../supabase/functions/_shared/repayCheckInText';
 import { type EligInput, type EligLoan, isEarlyRepayment, repeatAutoEligible } from '../../supabase/functions/_shared/repeatAutoEligible';
 import { rewardDueDate as edgeRewardDueDate } from '../../supabase/functions/_shared/rewardDueDate';
+import { fullRaiseFromAt } from '../../supabase/functions/_shared/creditAndPoints';
 
 // V2 (review of #2412): every reader of the reward windows uses the due date before the borrower's own moves, through
 // ONE helper on each side (src/lib/rewardDueDate.ts, supabase/functions/_shared/rewardDueDate.ts). Made-up loans only.
@@ -121,6 +124,42 @@ describe('V2 web readers: a moved loan reads like the unmoved one; nothing moved
       expect(notice(loan({ dueDate: MOVED_30, dueMovedDays: 0 }))).toEqual(notice(loan({ dueDate: MOVED_30 })));
    });
 
+   it('W6 the frozen staging copies (run while the ladder gate is closed, loading or errored) read the reward date too', () => {
+      const evaluate = (rewardDue?: string | null, dueDate = MOVED_30, paidAt = PAID_31_DEC) =>
+         evaluateStaging({
+            currentLimit: 15,
+            isVerified: true,
+            repaidAmount: 16.5,
+            totalRepaymentAmount: 16.5,
+            loanAmount: 15,
+            dueDate,
+            dueTimezone: ZONE,
+            ...(rewardDue === undefined ? {} : { rewardDueDate: rewardDue }),
+            paidAt,
+            fundedAt: FUNDED,
+            joinedAt: '2026-11-20T00:00:00Z'
+         });
+      expect(evaluate(loanRewardDueDate({ dueDate: MOVED_30, dueMovedDays: 7, dueTimezone: ZONE })).shouldLevelUp).toBe(true);
+      expect(evaluate(ORIGINAL_30, ORIGINAL_30).shouldLevelUp).toBe(true);
+      expect(evaluate().shouldLevelUp).toBe(false); // the moved date alone: "too early"
+      expect(evaluate(loanRewardDueDate({ dueDate: MOVED_30, dueMovedDays: 0 }))).toEqual(evaluate());
+      expect(evaluate(null)).toEqual(evaluate());
+      expect(evaluate(ORIGINAL_30, MOVED_30, '2027-01-16T03:00:00Z').isLate).toBe(false);
+      const now = Date.parse('2026-12-15T05:00:00Z');
+      const loan = (over: Partial<Loan>): Loan =>
+         ({ id: 'l1', loanAmount: 15, totalRepaymentAmount: 16.5, repaidAmount: 0, loanStatus: 'Lent', dueTimezone: ZONE, fundedAt: FUNDED, ...over }) as Loan;
+      const notice = (l: Loan) =>
+         getFastRepayNoticeStaging({ loans: [l], now, currentLimit: 15, isVerified: true, joinedAt: '2026-11-20T00:00:00Z', streak: null, locale: 'en' });
+      const moved = notice(loan({ dueDate: MOVED_30, dueMovedDays: 7 }));
+      const unmoved = notice(loan({ dueDate: ORIGINAL_30 }));
+      expect(moved?.countsFrom.toISOString()).toBeTruthy();
+      expect(moved?.countsFrom.toISOString()).toBe(unmoved?.countsFrom.toISOString());
+      expect(notice(loan({ dueDate: MOVED_30 }))?.countsFrom.toISOString()).not.toBe(unmoved?.countsFrom.toISOString());
+      expect(notice(loan({ dueDate: MOVED_30, dueMovedDays: 0 }))).toEqual(notice(loan({ dueDate: MOVED_30 })));
+      // Repay hands the live copy's input (with rewardDueDate) to the staging copy as is.
+      expect(read('src/views/repay/Repay.tsx')).toContain('gateClosed ? stagingLeveling.evaluateCreditProgression(input) : evaluateCreditProgressionLive(input)');
+   });
+
    it('every web reader goes through the helper (static read of the sources)', () => {
       const repay = read('src/views/repay/Repay.tsx');
       expect(repay.match(/loanRewardDueDate\(selectedLoan\)/g)).toHaveLength(7);
@@ -133,6 +172,23 @@ describe('V2 web readers: a moved loan reads like the unmoved one; nothing moved
       expect(read('src/views/dashboard-v2/DashboardV2.tsx')).toContain('countsFromAt(openFullLimitLoan.fundedAt, loanRewardDueDate(openFullLimitLoan)');
       // The app's loans are read whole (select '*'), so due_moved_days arrives without naming it.
       expect(read('src/store/slices/loanSlice.ts')).toContain("supabase.from('loans').select('*')");
+   });
+});
+
+describe('W1 the last-four-days full step: the bots and the database say the same day for a moved loan', () => {
+   // Made-up tier-4 loan: funded 17 Dec 2026, due 16 Jan 2027 (Manila), moved +7 by the borrower (23 Jan).
+   // move_due_date_last4.sql (run by move_due_date.sh) pins the database's app_private.loan_full_from_at to the
+   // same instant, 2027-01-11T16:00:00Z (12 Jan, 00:00 Manila), with the rule forced on.
+   it('fullRaiseFromAt on the reward date = loan_full_from_at after 20261220210000; the moved date alone says 19 Jan', () => {
+      const funded = '2026-12-17T02:00:00Z';
+      const moved = '2027-01-23T15:59:59Z';
+      const on = 0; // the rule switched on for every funding moment
+      const bots = fullRaiseFromAt(funded, edgeRewardDueDate(moved, 7, ZONE), ZONE, 'g4', on);
+      expect(bots?.toISOString()).toBe('2027-01-11T16:00:00.000Z');
+      expect(bots?.toISOString()).toBe(fullRaiseFromAt(funded, '2027-01-16T15:59:59Z', ZONE, 'g4', on)?.toISOString());
+      expect(fullRaiseFromAt(funded, moved, ZONE, 'g4', on)?.toISOString()).toBe('2027-01-18T16:00:00.000Z'); // the bug
+      expect(read('supabase/functions/_shared/creditProgression.ts')).toContain('fullRaiseFromAt(fundedAt, rewardDue, dueTimezone');
+      expect(read('supabase/functions/_shared/messengerLoanTiming.ts')).toContain('fullRaiseFromAt(loan.funded_at, rewardDue, loan.due_timezone');
    });
 });
 
@@ -196,10 +252,14 @@ describe('V2 edge readers (repeat auto-approve, "play to grow", check-in)', () =
       expect(checkIn({ due_moved_days: 0 })).toBe(checkIn({}));
    });
 
-   it('the loaders read due_moved_days (named selects; the others read the whole row)', () => {
-      expect(read('supabase/functions/_shared/repeatAutoEligibleLoad.ts')).toContain('due_timezone, due_moved_days, repaid_at');
-      expect(read('supabase/functions/_shared/earlyRepayPlayMessage.ts')).toContain('due_timezone, due_moved_days, refunded_at');
-      expect(read('supabase/functions/_shared/repayCheckIn.ts')).toContain('due_timezone, due_moved_days, repaid_at');
+   it('W3 the loaders read the whole loan row: due_moved_days when the column exists, and no failing query before its migration', () => {
+      // A named due_moved_days in a select fails the whole query while the column does not exist yet (functions deployed
+      // before 20261220210000); '*' never does, and a row without the field reads as 0 days (the pins above).
+      for (const f of ['repeatAutoEligibleLoad.ts', 'earlyRepayPlayMessage.ts', 'repayCheckIn.ts']) {
+         const src = read(`supabase/functions/_shared/${f}`);
+         expect(src).not.toMatch(/select\([^)]*due_moved_days/);
+         expect(src).toMatch(/from\('loans'\)\s*(\/\/[^\n]*\n\s*)*\.select\('\*'\)/);
+      }
       expect(read('supabase/functions/_shared/messengerLoanTiming.ts')).toContain('due_moved_days: openRow.due_moved_days ?? 0,');
       expect(read('supabase/functions/_shared/autoRepayRun.ts')).toContain('due_moved_days: (loan as { due_moved_days?: number | null }).due_moved_days ?? 0,');
       expect(read('supabase/functions/_shared/walletArrivalRun.ts')).toContain('due_moved_days: (first as { due_moved_days?: number | null }).due_moved_days ?? 0,');

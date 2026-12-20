@@ -359,8 +359,13 @@ select pg_temp.check('team line facts (the request it closed is listed, so its c
   'from', pg_temp.today() + 2, 'to', pg_temp.today() + 5, 'days', 3, 'reason', 'pay_late', 'move_no', 1, 'max_moves', 2,
   'credit_line', false, 'chain_due_on', null, 'moved_last_loan', false,
   'closed_answers', (select jsonb_agg(id) from public.reminder_answers where loan_id = pg_temp.l(1) and answer = 'more_days')), public.due_move_card(:'move_id'::uuid)::text);
-select pg_temp.check('a second tap on the same day: already, nothing new', pg_temp.mv(1, pg_temp.l(1), 0)->>'status' = 'already'
+select pg_temp.as_user(1);
+select pg_temp.check('a second tap (the sheet still shows the old day): already, nothing new',
+  public.move_my_due_date(pg_temp.l(1), pg_temp.today() + 5, 'pay_late', pg_temp.today() + 2)->>'status' = 'already'
   and pg_temp.moves(pg_temp.l(1)) = 1 and pg_temp.due_on(pg_temp.l(1)) = pg_temp.today() + 5);
+select pg_temp.check('W6 the due day itself (a fresh sheet cannot offer it): too_far, nothing new (the 10-minute rule is gone)',
+  pg_temp.mv(1, pg_temp.l(1), 0)->>'status' = 'too_far' and pg_temp.moves(pg_temp.l(1)) = 1 and pg_temp.due_on(pg_temp.l(1)) = pg_temp.today() + 5
+  and pg_get_functiondef('public.move_my_due_date(uuid, date, text, date)'::regprocedure) not like '%10 minutes%');
 select pg_temp.as_user(1);
 select pg_temp.check('state after a move: 1 left, from the new date, 7 days (3 of 14 used)',
   public.reminder_answer_state()->'moves'->pg_temp.l(1)::text @> jsonb_build_object('due_on', pg_temp.today() + 5, 'from', pg_temp.today() + 6,
@@ -612,6 +617,45 @@ select pg_temp.check('V6 every borrower move so far: loan_reward_due_date = the 
                                                           where e.loan_id = l.id and e.source = 'borrower' order by e.created_at limit 1))
      from public.loans l where l.due_moved_days > 0 and l.id <> pg_temp.l(60)  -- Rae's dates were shifted by hand above
       and not exists (select 1 from public.loan_extensions t where t.loan_id = l.id and t.source = 'team')));
+
+-- ── W4: the team moved it after the sheet loaded: 'changed', not "already moved" ─────────────────────────────────
+insert into public.users (id, username, display_name, market, is_test) values
+  (pg_temp.u(50), 'kim', 'Kim Sy', 'PH', false),        -- the team moves her date while her sheet is open
+  (pg_temp.u(51), 'lou', 'Lou Ang', 'PH', false);       -- a loan zone Postgres does not know
+insert into public.loans (id, borrower_user_id, loan_status, repayment_status, total_repayment_amount, repaid_amount, due_date, due_timezone, is_test) values
+  (pg_temp.l(82), pg_temp.u(50), 'Lent', 'Unpaid', 30, 0, pg_temp.d(2), null, false),
+  (pg_temp.l(83), pg_temp.u(51), 'Lent', 'Unpaid', 30, 0, pg_temp.d(2), 'Mars/Base', false);
+select pg_temp.due_on(pg_temp.l(82)) as kseen \gset
+insert into public.loan_extensions (loan_id, extended_by, previous_due_date, new_due_date, days_extended, reason)
+values (pg_temp.l(82), pg_temp.u(7), pg_temp.d(2), pg_temp.d(3), 1, 'w4 asked on a call');
+update public.loans set due_date = pg_temp.d(3) where id = pg_temp.l(82);
+select pg_temp.as_user(50);
+select public.move_my_due_date(pg_temp.l(82), :'kseen'::date + 3, 'other', :'kseen'::date) as m \gset
+select pg_temp.check('W4 the team moved it meanwhile: changed (not "already"), the real due day, nothing moved',
+  (:'m'::jsonb) @> jsonb_build_object('status', 'changed', 'due_on', :'kseen'::date + 1)
+  and pg_temp.moves(pg_temp.l(82)) = 0 and (select due_moved_days = 0 from public.loans where id = pg_temp.l(82)), :'m');
+select pg_temp.check('W4 then her own move from the fresh sheet: moved', pg_temp.mv(50, pg_temp.l(82), 2)->>'status' = 'moved');
+select pg_temp.as_user(50);
+select pg_temp.check('W4 a second tap after her own move: already',
+  public.move_my_due_date(pg_temp.l(82), :'kseen'::date + 3, 'other', :'kseen'::date + 1)->>'status' = 'already' and pg_temp.moves(pg_temp.l(82)) = 1);
+
+-- ── W5: a loan zone Postgres does not know reads as Manila (as is_usable_timezone does elsewhere), never an error ──
+select pg_temp.as_user(51);
+select pg_temp.check('W5 unknown zone: the card state still answers, with the move offered on the Manila day',
+  public.reminder_answer_state()->'moves'->pg_temp.l(83)::text @> jsonb_build_object('due_on', (pg_temp.d(2) at time zone 'Asia/Manila')::date),
+  public.reminder_answer_state()::text);
+select pg_temp.check('W5 unknown zone: the check says ok', app_private.due_move_check(pg_temp.u(51), pg_temp.l(83))->>'status' = 'ok');
+select public.move_my_due_date(pg_temp.l(83), (pg_temp.d(2) at time zone 'Asia/Manila')::date + 2, 'other', (pg_temp.d(2) at time zone 'Asia/Manila')::date) as m \gset
+select pg_temp.check('W5 unknown zone: the move works on the Manila clock (2 days = 48 hours)',
+  (:'m'::jsonb)->>'status' = 'moved' and (select due_date = pg_temp.d(2) + interval '2 days' and due_moved_days = 2 from public.loans where id = pg_temp.l(83)), :'m');
+select pg_temp.check('W5 unknown zone: the reward date is the Manila undo', pg_temp.rdd('2026-12-23 16:00:00+00', 'Mars/Base', 3) = '2026-12-20 16:00:00+00'::timestamptz
+  and (select app_private.loan_reward_due_date(l) = pg_temp.d(2) from public.loans l where l.id = pg_temp.l(83)));
+select pg_temp.check('W5 the team line and the person page read it too', (select public.due_move_card(e.id)->>'to' from public.loan_extensions e
+  where e.loan_id = pg_temp.l(83) and e.source = 'borrower') = ((pg_temp.d(2) + interval '2 days') at time zone 'Asia/Manila')::date::text);
+
+-- ── W1: the last-four-days full step (20261215100000, not on live) ───────────────────────────────────────────────
+select pg_temp.check('W1 where 20261215100000 is not applied (as on live): loan_full_from_at is not created by this file',
+  to_regprocedure('app_private.loan_full_from_at(public.loans)') is null);
 
 -- ── Who can call what ─────────────────────────────────────────────────────────────────────────────────────────────
 select pg_temp.check('the app can move; signed-out visitors cannot',

@@ -122,9 +122,10 @@ export default function CantPayCard({
          ? { status: 'moved', dueOn: pickDay, movesLeft: (offer?.left ?? 1) - 1, owed: offer?.owed }
          : await moveDueDate(loanId, pickDay, reason, offer.dueOn);
       setBusy(false);
-      if (r.status === 'moved' || r.status === 'already') {
-         // Only that it happened goes to analytics: never the day, the reason or the amount.
-         posthog.capture('reminder_answer', { answer: 'move_date' });
+      if (r.status === 'moved' || r.status === 'already' || r.status === 'changed') {
+         // Only that it happened goes to analytics: never the day, the reason or the amount. 'changed' = the team moved
+         // it, not them: nothing to count.
+         if (r.status !== 'changed') posthog.capture('reminder_answer', { answer: 'move_date' });
          setMoved({ ...r, owed: r.owed ?? offer?.owed });
          setSheet('moved');
          if (!preview) void loadReminderAnswerState().then(setState);
@@ -286,7 +287,7 @@ export default function CantPayCard({
                         <div className="flex items-center gap-3" role="status">
                            <CheckCircle2 aria-hidden="true" className="size-8 shrink-0 text-[#2f9e44]" />
                            <p className="text-[18px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]" data-testid="moved-title">
-                              {moved.status === 'already' ? t.alreadyMoved : t.moved}
+                              {moved.status === 'already' ? t.alreadyMoved : moved.status === 'changed' ? t.dueChanged : t.moved}
                            </p>
                         </div>
                         <div className="ph-no-capture" data-clarity-mask="true" data-testid="moved-date">

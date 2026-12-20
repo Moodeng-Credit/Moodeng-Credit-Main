@@ -56,7 +56,8 @@ const COPY = {
       newHint: 'Add a new one.',
       newButton: 'Add a new number',
       sameWrong: 'That’s the number we couldn’t reach. Add another one.',
-      close: 'Close'
+      close: 'Close',
+      notNow: 'Not now'
    },
    // FIL: NEEDS A NATIVE SPEAKER CHECK
    fil: {
@@ -91,7 +92,9 @@ const COPY = {
       newButton: 'Maglagay ng bagong numero',
       // FIL: NEEDS A NATIVE SPEAKER CHECK
       sameWrong: 'Iyan ang numerong hindi namin ma-contact. Maglagay ng iba.',
-      close: 'Isara'
+      close: 'Isara',
+      // FIL: NEEDS A NATIVE SPEAKER CHECK
+      notNow: 'Mamaya na'
    },
    id: {
       title: 'Bagaimana kami menghubungimu?',
@@ -126,7 +129,9 @@ const COPY = {
       newButton: 'Tambah nomor baru',
       // NEEDS A NATIVE SPEAKER CHECK
       sameWrong: 'Itu nomor yang tidak bisa kami hubungi. Tambahkan nomor lain.',
-      close: 'Tutup'
+      close: 'Tutup',
+      // NEEDS A NATIVE SPEAKER CHECK
+      notNow: 'Nanti saja'
    },
    th: {
       title: 'เราติดต่อคุณทางไหนดี?',
@@ -161,7 +166,9 @@ const COPY = {
       newButton: 'เพิ่มเบอร์ใหม่',
       // NEEDS A NATIVE SPEAKER CHECK
       sameWrong: 'นี่คือเบอร์ที่เราติดต่อไม่ได้ กรุณาเพิ่มเบอร์อื่น',
-      close: 'ปิด'
+      close: 'ปิด',
+      // NEEDS A NATIVE SPEAKER CHECK
+      notNow: 'ไว้ทีหลัง'
    },
    vi: {
       title: 'Chúng tôi liên lạc với bạn thế nào?',
@@ -196,7 +203,9 @@ const COPY = {
       newButton: 'Thêm số mới',
       // NEEDS A NATIVE SPEAKER CHECK
       sameWrong: 'Đó là số chúng tôi không liên lạc được. Hãy thêm số khác.',
-      close: 'Đóng'
+      close: 'Đóng',
+      // NEEDS A NATIVE SPEAKER CHECK
+      notNow: 'Để sau'
    }
 };
 type Copy = (typeof COPY)['en'];
@@ -312,15 +321,21 @@ export type ReachPreview = {
  * marked wrong refused; their line, when they are awake and the deal date are kept (save_reach number_only). Never
  * someone who signed up with a phone: their sign-in phone is not offered as "confirmed" here, and never changed.
  * onClose: opened by them from a row (NewNumberRow), not by the loan form: a close button, nothing saved.
+ * onSkip: the loan form's way past a card they cannot finish (never a trap): a plain "Not now" whenever it cannot be
+ * completed: on the number-only screen (their number was marked wrong: they may have no other one) and once a number
+ * was refused as the one we couldn't reach. Nothing is saved; the mark stays (the team still sees them); the card
+ * comes back next time.
  */
 export default function ReachStep({
    onDone,
    onClose,
+   onSkip,
    preview,
    numberOnly = false
 }: {
    onDone: () => void;
    onClose?: () => void;
+   onSkip?: () => void;
    preview?: ReachPreview;
    numberOnly?: boolean;
 }) {
@@ -353,6 +368,8 @@ export default function ReachStep({
    /** On the code screen: the code did not work. */
    const [codeError, setCodeError] = useState('');
    const [failedOnce, setFailedOnce] = useState(false);
+   /** A number was refused as the one we couldn't reach: they may have no other one. */
+   const [refusedWrong, setRefusedWrong] = useState(false);
    const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
    useEffect(() => {
@@ -403,7 +420,10 @@ export default function ReachStep({
       setTaken(false);
       const check = checkPhPhone(typed);
       if (check.kind !== 'ok') return setError(copy.badNumber);
-      if (isWrongAgain(check.e164)) return setError(copy.sameWrong);
+      if (isWrongAgain(check.e164)) {
+         setRefusedWrong(true);
+         return setError(copy.sameWrong);
+      }
       // A new number while they sign in with a phone: no code, because a code would change the phone they sign in
       // with (Supabase phone change). Saved as typed; the team sees "typed only".
       if (signInPhone) return numberChosen({ e164: check.e164, verified: false, taken: false });
@@ -455,7 +475,10 @@ export default function ReachStep({
    const withoutCode = () => {
       const check = checkPhPhone(typed);
       if (check.kind !== 'ok') return setError(copy.badNumber);
-      if (isWrongAgain(check.e164)) return setError(copy.sameWrong);
+      if (isWrongAgain(check.e164)) {
+         setRefusedWrong(true);
+         return setError(copy.sameWrong);
+      }
       track('no_code', { taken });
       clearTimeout(timer.current);
       setError('');
@@ -552,6 +575,13 @@ export default function ReachStep({
       </button>
    );
    const spin = <Loader2 aria-hidden="true" className="mx-auto size-5 animate-spin" />;
+   const skip = () => {
+      track('not_now', { number_only: numberMode, refused_wrong: refusedWrong });
+      clearTimeout(timer.current);
+      onSkip?.();
+   };
+   // Not the purple button: a plain link under it, only where the card cannot always be finished.
+   const notNow = onSkip && !onClose && (numberMode || refusedWrong) ? link(copy.notNow, skip, 'reach-not-now') : null;
 
    if (step === 2) {
       return shell(
@@ -664,6 +694,7 @@ export default function ReachStep({
                   {busy ? spin : copy.confirm}
                </PrimaryButton>
                {canSkip ? link(copy.noCode, withoutCode, 'reach-no-code') : link(copy.change, changeNumber)}
+               {notNow}
             </>
          ) : (
             <>
@@ -696,6 +727,7 @@ export default function ReachStep({
                   {busy ? spin : signInPhone ? copy.next : copy.send}
                </PrimaryButton>
                {canSkip ? link(copy.noCode, withoutCode, 'reach-no-code') : null}
+               {notNow}
             </>
          )}
       </>

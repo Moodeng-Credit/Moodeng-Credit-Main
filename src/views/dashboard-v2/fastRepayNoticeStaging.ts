@@ -2,6 +2,8 @@
 // except this header, two imports (creditTiers and creditLeveling: their frozen staging copies) and, since
 // 2026-12-15, `rewardUnit` (the reward reads as Pandesal, as in fastRepayNotice.ts). The
 // "Before you repay" carousel uses it while the ladder gate is CLOSED (src/lib/ladderGate.ts). Delete once open.
+// Also, since "Move my due date" (#2412): the reward windows read loanRewardDueDate(loan) (the due date before the
+// borrower's own moves), as fastRepayNotice.ts does; it also runs while the gate is loading or errored.
 
 import { toNumber } from '@/utils/decimalHelpers';
 
@@ -9,6 +11,7 @@ import { getIncomeNextLimit, isLowIncomeLadder } from '@/config/creditTiersStagi
 import { countsFromAt, evaluateCreditProgression, getEffectiveCreditLimit } from '@/lib/creditLevelingStaging';
 import type { RepayStreak } from '@/lib/friendReferrals';
 import { getDaysUntilDueDay, getDueDayEnd, getLoanTimezone, getRewardFromAt } from '@/lib/loanDeadline';
+import { loanRewardDueDate } from '@/lib/rewardDueDate';
 import { currentDueDate } from '@/lib/repaymentSchedule';
 import type { Loan } from '@/types/loanTypes';
 import {
@@ -80,7 +83,7 @@ export const getFastRepayNotice = ({
    const fresh = open
       // Shown in the loan's first 48 hours only (the snooze brings it back once), not every day until halfway.
       .filter((loan) => Boolean(loan.fundedAt) && now < Date.parse(loan.fundedAt as string) + 48 * 3_600_000)
-      .map((loan) => ({ loan, countsFrom: countsFromAt(loan.fundedAt, loan.dueDate, loan.dueTimezone, { lowIncome }) }))
+      .map((loan) => ({ loan, countsFrom: countsFromAt(loan.fundedAt, loanRewardDueDate(loan), loan.dueTimezone, { lowIncome }) }))
       .filter((entry): entry is { loan: Loan; countsFrom: Date } => Boolean(entry.countsFrom) && now < (entry.countsFrom as Date).getTime())
       .sort((a, b) => b.countsFrom.getTime() - a.countsFrom.getTime());
    const newest = fresh[0];
@@ -100,6 +103,7 @@ export const getFastRepayNotice = ({
       loanAmount: loan.loanAmount,
       dueDate: loan.dueDate,
       dueTimezone: loan.dueTimezone,
+      rewardDueDate: loanRewardDueDate(loan),
       paidAt: countsFrom.toISOString(),
       fundedAt: loan.fundedAt ?? null,
       joinedAt: joinedAt ?? null,
@@ -109,7 +113,7 @@ export const getFastRepayNotice = ({
    const nextLimit = ceiling ? getIncomeNextLimit(limitNow, ceiling, joinedAt ?? null, loan.fundedAt ?? null) : progression.nextLimit;
    const levelUp = progression.shouldLevelUp && nextLimit > limitNow ? { from: limitNow, to: nextLimit } : null;
 
-   const rewardFrom = loan.fundedAt ? getRewardFromAt(loan.fundedAt, loan.dueDate, zone) : null;
+   const rewardFrom = loan.fundedAt ? getRewardFromAt(loan.fundedAt, loanRewardDueDate(loan), zone) : null;
    const window = getRewardWindow({ rewardFrom: rewardFrom?.toISOString() ?? null, deadline: deadline.toISOString(), zone }, now);
    // Only when there's a window to wait for: otherwise paying now already earns what it can.
    const rewardLine =

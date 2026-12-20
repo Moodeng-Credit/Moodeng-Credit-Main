@@ -324,6 +324,26 @@ describe('the card', () => {
       await click(byText('OK'));
       expect(movedCalls).toBe(1);
    });
+   it('W4 the team moved it while the sheet was open: "Your due date changed" with the new day; not counted as their move', async () => {
+      fake.result = { status: 'changed', dueOn: '2026-12-23', movesLeft: 2 };
+      fake.after = withMove(2);
+      await render();
+      await click(q('cant-pay-move'));
+      await click(byText('Pay is late'));
+      await click(q('move-send'));
+      expect(q('moved-title')?.textContent).toBe('Your due date changed');
+      expect(q('moved-title')?.textContent).not.toContain('moved');
+      expect(q('moved-date')?.textContent).toBe('Pay $121 byWed 23 Dec');
+      expect(fake.tracked).toEqual([]);
+      await click(byText('OK'));
+      expect(movedCalls).toBe(1);
+   });
+   it('W4 the server\'s "changed" is understood (not an error)', async () => {
+      const real = await vi.importActual<typeof ReminderAnswersModule>('@/lib/reminderAnswers');
+      fake.rpcData = { status: 'changed', due_on: '2026-12-23', moves_left: 2 };
+      expect(await real.moveDueDate('loan-1', '2026-12-26', 'pay_late', '2026-12-22')).toEqual({ status: 'changed', dueOn: '2026-12-23', movesLeft: 2 });
+      fake.rpcData = null;
+   });
    it('V4 the call sends the seen due day as p_seen_due', async () => {
       const real = await vi.importActual<typeof ReminderAnswersModule>('@/lib/reminderAnswers');
       expect(real.moveDueDate.length).toBe(4);

@@ -24,6 +24,26 @@ Deno.test('repaid on the due day is near_on_time, two days after is late', () =>
    assertEquals(describeTiming({ id: 'x', funded_at: funded, due_date: due, repaid_at: '2026-12-18T15:00:00Z' }).label, 'late');
 });
 
+Deno.test('W6 "Move my due date": how early reads the date before their own moves; late reads the moved date; 0 = today', () => {
+   // 30-day loan due 16 Dec, moved +7 to 23 Dec.
+   const moved = { id: 'x', funded_at: funded, due_date: '2026-12-23T00:00:00Z', due_timezone: 'Asia/Manila', due_moved_days: 7 };
+   const lent = { id: 'x', funded_at: funded, due_date: due, due_timezone: 'Asia/Manila' };
+   for (const paidAt of ['2026-11-18T06:48:59Z', '2026-11-23T00:00:00Z', '2026-12-12T00:00:00Z', '2026-12-16T15:00:00Z']) {
+      assertEquals(describeTiming({ ...moved, repaid_at: paidAt }), describeTiming({ ...lent, repaid_at: paidAt }), paidAt);
+   }
+   // Paid 8 Dec: near on time for the loan as lent; on the moved date alone it read "early" (59% of a 37-day term).
+   assertEquals(describeTiming({ ...moved, repaid_at: '2026-12-08T00:00:00Z' }).label, 'near_on_time');
+   assertEquals(describeTiming({ ...moved, due_moved_days: 0, repaid_at: '2026-12-08T00:00:00Z' }).label, 'early');
+   // Paid 20 Dec: after the date it was lent with, before the moved one: not late.
+   assertEquals(describeTiming({ ...moved, repaid_at: '2026-12-20T00:00:00Z' }).label, 'near_on_time');
+   assertEquals(describeTiming({ ...moved, repaid_at: '2026-12-25T00:00:00Z' }).label, 'late');
+   assertStringIncludes(describeTiming({ ...moved, repaid_at: '2026-12-25T00:00:00Z' }).line, 'late');
+   // Nothing moved (0 or missing): the very same result as before.
+   for (const paidAt of ['2026-11-18T06:48:59Z', '2026-12-12T00:00:00Z', '2026-12-18T15:00:00Z']) {
+      assertEquals(describeTiming({ ...lent, due_moved_days: 0, repaid_at: paidAt }), describeTiming({ id: 'x', funded_at: funded, due_date: due, repaid_at: paidAt }));
+   }
+});
+
 Deno.test('message shows verdict, next amount and reasons', () => {
    const text = buildNextLoanReadText({
       username: 'someone',

@@ -32,6 +32,15 @@ run "$db" supabase/migrations/20261220210000_move_due_date.sql 2>/dev/null
 run "$db" supabase/migrations/20261220210000_move_due_date.sql 2>/dev/null
 psql -qXAt -v ON_ERROR_STOP=1 -d "$db" -f supabase/tests/move_due_date.test.sql 2>&1 | grep -v '^|*$' | grep -v 'NOTICE' | tail -40
 
+# W1: where 20261215100000 (the last four days, not on live) is applied: its loan_full_from_at as written reads the
+# moved date; running this file again after it makes it read the date before the borrower's own moves.
+psql -qXAt -v ON_ERROR_STOP=1 -v setup=1 -d "$db" -f supabase/tests/move_due_date_last4.sql
+awk '/^create or replace function app_private.loan_full_from_at/,/^\$function\$;$/' \
+  supabase/migrations/20261215100000_last_four_days_auto_raise.sql | psql -qX -v ON_ERROR_STOP=1 -d "$db" -f - >/dev/null
+psql -qXAt -v ON_ERROR_STOP=1 -v before=1 -v phase=before -d "$db" -f supabase/tests/move_due_date_last4.sql | grep -v '^$'
+run "$db" supabase/migrations/20261220210000_move_due_date.sql 2>/dev/null
+psql -qXAt -v ON_ERROR_STOP=1 -v phase=after -d "$db" -f supabase/tests/move_due_date_last4.sql | grep -v '^$'
+
 # Two taps at once (Wes, the same day): the first holds the loan for 1.5 s; the second waits, then finds it moved.
 wes=00000000-0000-0000-0000-000000000035
 loan=10000000-0000-0000-0000-000000000065
