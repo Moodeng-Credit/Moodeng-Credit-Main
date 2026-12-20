@@ -8,6 +8,8 @@ import { Loader2 } from 'lucide-react';
 
 import RentHow from '@/components/aboutYou/RentHow';
 import { useRentHow } from '@/components/aboutYou/useRentHow';
+import GuideSheet from '@/components/papersGuide/GuideSheet';
+import GuideStrip from '@/components/papersGuide/GuideStrip';
 
 import { AppsCard } from '@/app/screen/intake/AppsBits';
 import { BizAskCard, BizPhotoCard } from '@/app/screen/intake/BusinessBits';
@@ -35,6 +37,7 @@ import {
 } from '@/lib/intake/cards';
 import type { SeenFacts } from '@/lib/intake/evidence';
 import { photoNumberOf } from '@/lib/intake/variety';
+import { firstShots, type GuideKey, guideWords, sheetFor, signupProofGuide } from '@/lib/papersGuide';
 import type { HowToStep } from '@/lib/statement/howto';
 import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
@@ -161,6 +164,8 @@ export default function IntakeCard({
    const [draft, setDraft] = useState<unknown>(answers[card]);
    const [folded, setFolded] = useState(true);
    const fileRef = useRef<HTMLInputElement>(null);
+   // The papers guide's example sheet over the card (proof / GCash card), or null.
+   const [guideSheet, setGuideSheet] = useState<Exclude<GuideKey, 'lands'> | null>(null);
    // The picker adds to this card's files (the other cut-off) instead of replacing them.
    const adding = useRef(false);
    const ok = def.valid(draft, answers, reads);
@@ -268,6 +273,9 @@ export default function IntakeCard({
             : null;
       // EVIDENCE F-HALF: the half that came and the half to send, in one line (absent with the switch off).
       const halfLine = Boolean(card === 'proof' && evidence?.half && need && halves?.got.length && onAddMore);
+      // The papers guide (same pictures as the loan form): what to send, ✓ / ✗, before anything was sent. Not on the
+      // old GCash card: that is statement_required's switched-off markup (pinned), the step itself shows the photos.
+      const guide = card === 'proof' ? signupProofGuide(which, answers.payday) : null;
       return (
          <>
             {exact && !have && !busy ? (
@@ -287,6 +295,21 @@ export default function IntakeCard({
                      <li key={n.en}>{n[lang]}</li>
                   ))}
                </ul>
+            ) : null}
+            {guide && !have && !busy && !seen ? (
+               <GuideStrip label={sheetFor(guide, lang).title} onOpen={() => setGuideSheet(guide)} shots={firstShots(guide, lang)} />
+            ) : null}
+            {guideSheet ? (
+               <GuideSheet
+                  button={proof.cta[lang]}
+                  closeLabel={guideWords(lang).close}
+                  onClose={() => setGuideSheet(null)}
+                  onPick={() => {
+                     setGuideSheet(null);
+                     fileRef.current?.click();
+                  }}
+                  spec={sheetFor(guideSheet, lang)}
+               />
             ) : null}
             <input
                accept={DOC_ACCEPT}

@@ -106,10 +106,7 @@ export function stripFor(row: GuideRow, lang: PapersLanguage): GuideShot[] | nul
       if (code === 'old_history') return [{ slot: 'history-scroll', ok: true, caption: w.sheet.history.ok }];
       // The account they sent has no money coming in: the pair card's right half.
       if (code === 'no_money') return [{ slot: 'lands', ok: true, caption: w.pair.landsJob }];
-      return [
-         { slot: 'history-scroll', ok: true, caption: w.strip.historyOk },
-         { slot: 'history-one-receipt', ok: false, caption: w.strip.historyNo }
-      ];
+      return firstShots('history', lang);
    }
    if (guide === 'payslips') {
       if (code === 'old_history')
@@ -119,15 +116,47 @@ export function stripFor(row: GuideRow, lang: PapersLanguage): GuideShot[] | nul
          ];
       // A history or a job offer sent as the payslip: what a payslip is.
       if (code === 'wrong_paper') return [{ slot: 'says-pay', ok: true, caption: w.strip.isPayslip }];
+      return firstShots('payslips', lang);
+   }
+   return firstShots('earnings', lang);
+}
+
+/** A paper's first ✓ / ✗ pair, before anything was sent (the same on every screen that asks for it). Pure. */
+export function firstShots(guide: Exclude<GuideKey, 'lands'>, lang: PapersLanguage): GuideShot[] {
+   const w = guideWords(lang);
+   if (guide === 'history')
+      return [
+         { slot: 'history-scroll', ok: true, caption: w.strip.historyOk },
+         { slot: 'history-one-receipt', ok: false, caption: w.strip.historyNo }
+      ];
+   if (guide === 'payslips')
       return [
          { slot: 'payslip-halves', ok: true, caption: w.strip.payslipsOk },
          { slot: 'payslip-one-half', ok: false, caption: w.strip.payslipsNo }
       ];
-   }
    return [
       { slot: 'earnings-month', ok: true, caption: w.strip.earningsOk },
       { slot: 'earnings-one-day', ok: false, caption: w.strip.earningsNo }
    ];
+}
+
+/**
+ * Sign-up's proof card: the payslips pair only for a job paid on the 15th and the 30th (payday 'd1530'), where both
+ * halves are the ask. None for a monthly / weekly / changing payday (the pair would say "not only one" to someone
+ * with one payslip), none for selling (its card takes one screenshot of money received) and none for family help
+ * (a remittance receipt is right there). Pure.
+ */
+export const signupProofGuide = (work: 'job' | 'sell' | 'family', payday: string | null | undefined): 'payslips' | null =>
+   work === 'job' && payday === 'd1530' ? 'payslips' : null;
+
+/**
+ * A /proof link's file ask: only the papers rule's own asks (papers_history = one month, papers_payslips = the
+ * whole month), the same rows that get the strip on the loan form. Never by words: hand-written and preset asks
+ * want 2–3 months, "your latest payslip", remittance receipts, where the pictures would say the wrong thing. Pure.
+ */
+export function guideForAsk(item: { id: string; label: string }): Exclude<GuideKey, 'lands'> | null {
+   const guide = guideFor({ id: item.id as Paper['id'], label: item.label });
+   return guide === 'lands' ? null : guide;
 }
 
 /** The example sheet for a guide: title, one helper line, one big ✓, up to three ✗. Its one button is the row's upload. */

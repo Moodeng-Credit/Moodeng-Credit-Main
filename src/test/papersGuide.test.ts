@@ -476,3 +476,38 @@ describe('the send page guide', () => {
       expect(host.textContent).toContain('Like your payslip or GCash history.');
    });
 });
+
+describe('the guide on the other upload screens (sign-up, /proof, the history step)', () => {
+   it('sign-up proof card: the payslips pair only for a job paid on the 15th and 30th', async () => {
+      const { signupProofGuide, firstShots } = await import('@/lib/papersGuide');
+      expect(signupProofGuide('job', 'd1530')).toBe('payslips');
+      // One payslip a month (or weekly, or it changes): "not only one" would be wrong.
+      for (const payday of ['end', 'week', 'day', 'changes', null, undefined]) expect(signupProofGuide('job', payday)).toBeNull();
+      // Selling takes one screenshot of money received; family help takes a remittance receipt.
+      expect(signupProofGuide('sell', 'd1530')).toBeNull();
+      expect(signupProofGuide('family', 'd1530')).toBeNull();
+      expect(firstShots('payslips', 'en').map((s) => [s.slot, s.ok])).toEqual([
+         ['payslip-halves', true],
+         ['payslip-one-half', false]
+      ]);
+   });
+
+   it('/proof asks: only the papers rule rows, never by words', async () => {
+      const { guideForAsk } = await import('@/lib/papersGuide');
+      expect(guideForAsk({ id: 'papers_history', label: 'One month of GCash or bank history' })).toBe('history');
+      expect(guideForAsk({ id: 'papers_payslips', label: 'Payslips for the whole month' })).toBe('payslips');
+      expect(guideForAsk({ id: 'papers_payslips', label: 'Proof of what you earn' })).toBe('earnings');
+      expect(guideForAsk({ id: 'papers_pay_lands', label: 'Where your pay arrives' })).toBeNull();
+      expect(guideForAsk({ id: 'papers_bill', label: 'The bill' })).toBeNull();
+      // Preset and hand-written asks: 2–3 months, one payslip, receipts. No pictures.
+      for (const [id, label] of [
+         ['wallet', 'GCash or Maya history'],
+         ['remittance', 'Money you get from abroad'],
+         ['work', 'Proof you work at your company'],
+         ['p_ab12cd', 'Your latest payslip'],
+         ['p_ab12cd', 'Remittance history'],
+         ['p_ab12cd', 'Billing statement']
+      ])
+         expect(guideForAsk({ id, label }), label).toBeNull();
+   });
+});

@@ -105,7 +105,7 @@ describe('proof required at the income cards', () => {
       await settle();
       await click(container.querySelector('[data-testid=stub-statement]') as HTMLElement);
       await settle(450); // the card's input lock (350 ms) and the meter's own chunk
-      expect(container.textContent).toContain('Show one payslip');
+      expect(container.textContent).toContain('Show your payslips');
       expect(container.textContent).toContain('Your GCash history also counts as proof.');
       expect(container.querySelector('[data-testid=chances-meter]')?.getAttribute('data-zone')).toBe('low');
       expect(byText('Can’t add a file right now?')).toBeUndefined();
@@ -118,7 +118,7 @@ describe('proof required at the income cards', () => {
       step.result = { status: 'proof_in', statementId: 's', paths: [], intakeRead: null };
       await click(container.querySelector('[data-testid=stub-statement]') as HTMLElement);
       expect(files.saveIntakeCard).toHaveBeenCalledWith(T, 'proof', { files: [], skipped: true });
-      expect(container.textContent).not.toContain('Show one payslip');
+      expect(container.textContent).not.toContain('Show your payslips');
    });
 
    it("proof already in another way (a reload): the proof card is not forced — its skip is today's again", async () => {
@@ -137,7 +137,7 @@ describe('proof required at the income cards', () => {
       await mount(flow());
       await settle(450);
       expect(step.props.length).toBe(0);
-      expect(container.textContent).toContain('Show one payslip');
+      expect(container.textContent).toContain('Show your payslips');
       expect(byText('Can’t add a file here?')).toBeTruthy();
       expect(byText('Can’t add a file right now?')).toBeUndefined();
    });
@@ -240,7 +240,7 @@ describe('proof required at the income cards', () => {
       await click(byText('I don’t have it'));
       await settle(450);
       expect(files.readIntakeCard).toHaveBeenCalledTimes(1);
-      expect(container.textContent).not.toContain('Show one payslip');
+      expect(container.textContent).not.toContain('Show your payslips');
       expect(container.querySelector('[data-testid=proof-gap]')).toBeNull();
    });
 
@@ -268,7 +268,7 @@ describe('proof required at the income cards', () => {
       expect(container.textContent).toContain('I can’t use this as proof. Add a clearer one, or a different paper.');
       expect(files.saveIntakeCard).toHaveBeenCalledWith(T, 'proof', null);
       expect(byText('Next')).toBeUndefined();
-      expect(container.textContent).toContain('Show one payslip');
+      expect(container.textContent).toContain('Show your payslips');
    });
 
    it('a refused send (needProof): only the proof ask, firm (3 misses); proof in → finish again', async () => {

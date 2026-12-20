@@ -5,12 +5,15 @@ import { useParams } from 'react-router-dom';
 
 import { LockedPdfBox, PdfOpenedLine, useInfoNeeded } from '@/components/InfoNeeded';
 import { PaperQuestionBox } from '@/components/PaperQuestionBox';
+import GuideSheet from '@/components/papersGuide/GuideSheet';
+import GuideStrip from '@/components/papersGuide/GuideStrip';
 import { SendInBrowser } from '@/components/SendInBrowser';
 
 import { usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { fetchLockedLink, type InfoNeeded, type LockedLink } from '@/lib/infoNeeded';
 import { answerLinkQuestion, fetchLinkQuestions, LINK_MAX_FILES } from '@/lib/paperQuestions';
+import { firstShots, guideForAsk, type GuideKey, guideWords, sheetFor } from '@/lib/papersGuide';
 import { type PaperAsk, PAPERS_COPY } from '@/lib/papersStep';
 import {
    asksWhoseName,
@@ -210,6 +213,8 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
    // Messenger chat (George, 2026-12-16). `pickFor` = the card whose button was tapped.
    const picker = usePickerWatch();
    const [pickFor, setPickFor] = useState<string | null>(null);
+   // The papers guide's example sheet for one ask (the same pictures as the loan form), or null.
+   const [guideSheet, setGuideSheet] = useState<{ item: string; guide: Exclude<GuideKey, 'lands'> } | null>(null);
    const camera = useRef<HTMLInputElement | null>(null);
    const loadLockedLink = useCallback(async () => {
       if (preview) return;
@@ -535,6 +540,21 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
 
    return (
       <div className="min-h-screen bg-dv2-page">
+         {guideSheet ? (
+            <GuideSheet
+               button="Add photo or PDF"
+               closeLabel={guideWords('en').close}
+               onClose={() => setGuideSheet(null)}
+               onPick={() => {
+                  const id = guideSheet.item;
+                  setGuideSheet(null);
+                  setPickFor(id);
+                  picker.setBlocked(false);
+                  picker.open(inputs.current[id]);
+               }}
+               spec={sheetFor(guideSheet.guide, 'en')}
+            />
+         ) : null}
          <div className="mx-auto flex max-w-[440px] flex-col gap-4 px-4 pb-28">
             <header className="flex h-16 items-end justify-center pb-1">
                <h1 className="text-[24px] font-semibold leading-[1.1] tracking-[-0.48px] text-[#594d65] dark:text-[#e6def2]">
@@ -730,6 +750,17 @@ export default function ProofRequestPage({ preview }: { preview?: ProofPagePrevi
                                        ))}
                                     </ul>
                                  ) : null}
+                                 {(() => {
+                                    // A payslip / history / earnings ask: what to send, ✓ / ✗, until they pick a file.
+                                    const guide = item.kind === 'proof' && !mine.length ? guideForAsk(item) : null;
+                                    return guide ? (
+                                       <GuideStrip
+                                          label={sheetFor(guide, 'en').title}
+                                          onOpen={() => setGuideSheet({ item: item.id, guide })}
+                                          shots={firstShots(guide, 'en')}
+                                       />
+                                    ) : null;
+                                 })()}
                                  {mine.length < MAX_FILES_PER_ITEM ? (
                                     <>
                                        <button
