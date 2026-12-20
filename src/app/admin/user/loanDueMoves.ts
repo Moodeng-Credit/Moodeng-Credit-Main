@@ -1,6 +1,6 @@
 // "Move my due date" on the person page: under a loan's due day, one line per move the borrower made themselves
 // ("Due date moved by the borrower: +5 days · pay is late · 20 Dec · move 1 of 2"). Read from loan_due_moves through
-// admin_loan_due_moves (admins only; migration 20261220150000). Nothing is read for anyone else; [] when none.
+// admin_loan_due_moves (admins only; migration 20261220210000). Nothing is read for anyone else; [] when none.
 import { useEffect, useState } from 'react';
 
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';

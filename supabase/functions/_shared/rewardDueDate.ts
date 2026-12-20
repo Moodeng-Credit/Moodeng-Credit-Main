@@ -1,5 +1,5 @@
 // "Move my due date": the due date the reward windows use. Mirror of src/lib/rewardDueDate.ts (keep the two the same)
-// and of app_private.loan_reward_due_date (migration 20261220150000_move_due_date.sql).
+// and of app_private.loan_reward_due_date (migration 20261220210000_move_due_date.sql).
 
 const DAY = 86_400_000;
 

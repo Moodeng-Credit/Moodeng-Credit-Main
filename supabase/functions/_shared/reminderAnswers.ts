@@ -4,7 +4,7 @@
 // reminders in the evening, and 3 days of silence puts a late loan on the morning "📞 Call today" list.
 // Switch telegram_bot_settings.reminder_answers = off | test | on (missing = off); the WhatsApp log has its own,
 // whatsapp_reply_log. SQL: migration 20261220130000_reminder_answers.sql. Nothing here moves a due date
-// (a borrower moves it in the app: _shared/dueMove.ts, migration 20261220150000).
+// (a borrower moves it in the app: _shared/dueMove.ts, migration 20261220210000).
 import { adminUserUrl, linkRows, OPEN_IN_ADMIN_TEXT, rememberAdminCard, stampCard } from './adminCards.ts';
 import {
    chatReply,

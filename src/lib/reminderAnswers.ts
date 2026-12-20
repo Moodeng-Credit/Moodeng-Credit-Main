@@ -3,7 +3,7 @@
 // "I need more days" (how many, why) and "Call me". The team hears it at once; the due date does NOT move by itself.
 // Switch telegram_bot_settings.reminder_answers = off | test | on (default off). Server: reminder_answer_state() /
 // answer_reminder() (migration 20261220130000_reminder_answers.sql), which checks everything again.
-// "Move my due date" (switch move_due_date, migration 20261220150000_move_due_date.sql): when the server offers it for
+// "Move my due date" (switch move_due_date, migration 20261220210000_move_due_date.sql): when the server offers it for
 // this loan (state.moves), the first link moves the date at once instead of asking the team (move_my_due_date()).
 import type { LocaleCode } from '@/i18n/translations';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';

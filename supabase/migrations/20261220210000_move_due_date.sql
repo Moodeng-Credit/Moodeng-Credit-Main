@@ -93,7 +93,11 @@ end $$;
 --   reminder_answer_card        from 20261220130000_reminder_answers.sql
 --   loan_reward_from_at         from the live project (pg_get_functiondef, 2026-12-20; last file 20261118170000)
 --   loan_counts_for_affiliate   from the live project (pg_get_functiondef, 2026-12-20; last file 20261119170000)
--- Running one of those files again later puts the old definition back: run this one again after it.
+-- Running one of those files again later puts the old definition back: run this one again after it. Never re-run
+-- 20261220110000_reach_card.sql or 20261220130000_reminder_answers.sql (both applied on live) after the call queue file
+-- and this one: they would put the functions back without the reach / call / move parts.
+-- File number: 20261220210000 (was 20261220150000, which staging's 20261220150000_followup_contract.sql now uses;
+-- 170000-190000 belong to other open PRs). It runs after the call queue file.
 -- With the switch off or missing every re-created function returns exactly what it returned before, and while no one
 -- has moved a date (due_moved_days = 0 everywhere) the two reward functions do too.
 --

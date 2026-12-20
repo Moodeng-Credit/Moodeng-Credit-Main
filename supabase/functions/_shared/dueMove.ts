@@ -1,4 +1,4 @@
-// "Move my due date" (switch telegram_bot_settings.move_due_date, migration 20261220150000_move_due_date.sql): a
+// "Move my due date" (switch telegram_bot_settings.move_due_date, migration 20261220210000_move_due_date.sql): a
 // borrower moved their own due date in the app, before it was late. The team hears it in one line, in the same chat as
 // the "Can't pay on time?" cards (kyc_alert_chat_id). It is news, not a request: no button to press.
 // The chat reply for an "I need more days" tap also lives here: when the loan can be moved, the chat sends them to

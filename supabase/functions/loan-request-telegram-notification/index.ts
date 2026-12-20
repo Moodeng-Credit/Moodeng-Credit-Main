@@ -193,7 +193,7 @@ serve(async (req) => {
       }
 
       // "Move my due date" — a borrower moved their own due date (the loan_due_moves trigger, migration
-      // 20261220150000): one line to the admins' channel. dryRun returns the text only.
+      // 20261220210000): one line to the admins' channel. dryRun returns the text only.
       if (action === 'due_moved') {
          const moveId = typeof body.moveId === 'string' ? body.moveId : '';
          const result = await postDueMovedLine(
