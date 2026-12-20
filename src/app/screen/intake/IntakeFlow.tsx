@@ -651,8 +651,8 @@ export default function IntakeFlow({
    const onChangePayAccount = (place: { where: 'gcash' | 'maya' | 'bank' | 'cash'; account: string | null }) => {
       const old = latest.current.answers.payroute;
       if (!old) return;
-      const { was: _was, ...rest } = old;
-      const route = { ...rest, where: place.where, account: place.where === 'bank' ? place.account : null };
+      const route = { ...old, where: place.where, account: place.where === 'bank' ? place.account : null };
+      delete route.was;
       if (!cardById('payroute')!.valid(route, latest.current.answers, latest.current.reads)) return;
       const next: IntakeAnswers = { ...latest.current.answers, payroute: route };
       delete next.gcash;
@@ -682,7 +682,7 @@ export default function IntakeFlow({
       const uploaded = await uploadIntakeFiles(token, id, files.slice(0, Math.max(1, MAX_FILES[id] - before.length)));
       if (!uploaded) return setUpload({ state: 'error', error: UI.uploadFailed[lang] });
       const sent = [...before, ...uploaded].slice(0, MAX_FILES[id]);
-      if (add) trackPrescreenStep('intake:proof:other_cutoff', { result: 'sent' });
+      if (add && id === 'proof') trackPrescreenStep('intake:proof:other_cutoff', { result: 'sent' });
       const value: UploadValue = { files: sent };
       setAnswers((prev) => ({ ...prev, [id]: value }));
       saveIntakeCard(token, id, value);
@@ -691,6 +691,8 @@ export default function IntakeFlow({
       // EVIDENCE: a new read of this card: the follow-up answers about the old one are gone (the server clears its rows).
       forgetFollowups(id);
       setReads((prev) => ({ ...prev, [id]: read }));
+      // What the next step reads before React draws again (onAddPayShot resumes from it).
+      latest.current = { ...latest.current, answers: { ...latest.current.answers, [id]: value }, reads: { ...latest.current.reads, [id]: read } };
       trackPrescreenStep(`intake:${id}:read`, { status: read.status });
       // HOOK proof required: a proof that can't be read is not proof — the card stays, says so, the meter drops.
       // A read that failed (a timeout, an error) is not their fault: the file stays; the server reads it again.
@@ -711,8 +713,8 @@ export default function IntakeFlow({
 
    /**
     * SIGN-UP PAYROLL PATH: "Add another screenshot" on "We can't see your pay here.": read again with the history
-    * already sent. Then the first open card: "Your pay" again (found or still not), or the next one when the new read
-    * has no check to show (unreadable: the history card asks again).
+    * already sent. Then the first open card: "Your pay" again (found or still not), or the next card when the new read
+    * has no check to show (unreadable, another account): the pay hold then says it was not checked.
     */
    const onAddPayShot = async (files: File[]) => {
       await onUpload('gcash', files, true);
