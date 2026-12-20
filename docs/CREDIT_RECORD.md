@@ -124,7 +124,7 @@ Everything sits behind one switch, `telegram_bot_settings` key `credit_record`: 
 | PDF with QR code | `src/lib/creditRecordPdf.ts` (one A4 sheet, the QR block is a link) |
 | Turn the link off while held on the repay screen | `src/components/creditRecord/RecordLinkOffRow.tsx` |
 | Fixed words, parsers | `src/lib/creditRecord.ts` |
-| Tests | `supabase/tests/credit_record.sh` (75 checks), `src/test/creditRecord.test.ts` |
+| Tests | `supabase/tests/credit_record.sh` (75 checks), `src/test/creditRecord.test.ts`, `src/test/creditRecordCalls.test.ts` |
 | Samples to look at | `/r-preview/sample`, `/r-preview/rough`, `/r-preview/none`, `/record-preview`, `/dashboard-v2-preview?record=1` (also `shared`, `new`, `late`, `overdue`, `rough`, `noid`) |
 
 How it behaves:
@@ -140,8 +140,9 @@ How it behaves:
 **Before the switch goes on, one thing must be settled.** `public.loans` can be read by anyone, so the
 dates of the stamps on a shared page can be matched to rows in `loans`, and from there to the username
 and `/user/:username`, which shows amounts, reasons and lender names. The page itself never links there,
-but the dates are enough to find it. Either close the public read of `loans`, or show less exact dates on
-the page (month only). This is George's call.
+but the dates are enough to find it. The real fix is to close the public read of `loans`. Showing only the
+month on each stamp makes the match harder, but with few borrowers the counts alone ("6 repaid, 1 late,
+since September") can still point to one person. This is George's call.
 
 ## Open decisions (George)
 
