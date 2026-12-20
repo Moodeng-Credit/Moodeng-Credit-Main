@@ -6,6 +6,8 @@ import { Check, ChevronDown, ChevronLeft, Copy, Facebook, MessageCircle, Phone, 
 import { useSelector } from 'react-redux';
 import { Link, useSearchParams } from 'react-router-dom';
 
+import CallTodaySection from '@/app/admin/CallTodaySection';
+import { previewCallRows } from '@/lib/callQueue';
 import {
    addDays,
    applyLocalContact,
@@ -64,18 +66,21 @@ import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
  * taps change local state only.
  */
 
-type Tab = FollowUpKind | 'log' | 'contract';
+type Tab = FollowUpKind | 'calls' | 'log' | 'contract';
 
 const TABS: { kind: Tab; label: string; title: string; empty: string }[] = [
    { kind: 'overdue', label: 'Overdue', title: 'Overdue', empty: 'Nobody is overdue' },
    { kind: 'soon', label: 'Soon', title: 'Due in the next 10 days', empty: 'Nobody is due in the next 10 days' },
    { kind: 'new', label: 'New', title: 'New, not cashed out yet', empty: 'No new borrowers waiting to cash out' },
+   // The team's "Call today" list (switch call_queue): her own page only, never the admin's read-only view.
+   { kind: 'calls', label: 'Calls', title: 'Call today', empty: '' },
    { kind: 'log', label: 'Log', title: 'Your contacts', empty: 'No contacts yet' },
    // Only shown when there is a contract for this person.
    { kind: 'contract', label: 'Contract', title: 'Your contract', empty: '' }
 ];
 
-const isTab = (v: string | null): v is Tab => v === 'overdue' || v === 'soon' || v === 'new' || v === 'log' || v === 'contract';
+const isTab = (v: string | null): v is Tab =>
+   v === 'overdue' || v === 'soon' || v === 'new' || v === 'calls' || v === 'log' || v === 'contract';
 
 const MUTED = 'text-[#7b6b8c] dark:text-[#a99cba]';
 const WARN = 'text-[#c2410c] dark:text-[#fb923c]';
@@ -1030,12 +1035,15 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
    const board: FollowUpBoard | undefined = sample ? localBoard : query.data;
    const readOnly = !!board?.viewing;
    // The Contract tab exists only when there is a contract; an old link to it falls back to Overdue.
-   const tab: Tab = askedTab === 'contract' && !board?.contract ? 'overdue' : askedTab;
+   // The Calls tab is hers alone: the admin's read-only view has the admin "Call today" page.
+   const tab: Tab = (askedTab === 'contract' && !board?.contract) || (askedTab === 'calls' && readOnly) ? 'overdue' : askedTab;
 
    const setTab = (kind: Tab) => {
       const next = new URLSearchParams(searchParams);
       next.set('tab', kind);
       setSearchParams(next, { replace: true });
+      // Leaving Calls: her taps there are contacts now, so her lists, log and pay are read again.
+      if (tab === 'calls' && kind !== 'calls' && !sample) void query.refetch();
    };
 
    const actions: Actions = {
@@ -1186,11 +1194,11 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
       );
    }
 
-   const tabs = board.contract ? TABS : TABS.filter((t) => t.kind !== 'contract');
+   const tabs = TABS.filter((t) => (t.kind !== 'contract' || !!board.contract) && (t.kind !== 'calls' || !readOnly));
    const current = tabs.find((t) => t.kind === tab) ?? tabs[0];
-   const listTab: FollowUpKind | null = tab === 'log' || tab === 'contract' ? null : tab;
+   const listTab: FollowUpKind | null = tab === 'log' || tab === 'contract' || tab === 'calls' ? null : tab;
    const split = listTab ? splitRows(rowsOf(board, listTab)) : null;
-   const isEmpty = tab === 'contract' ? false : listTab ? rowsOf(board, listTab).length === 0 : board.log.length === 0;
+   const isEmpty = tab === 'contract' || tab === 'calls' ? false : listTab ? rowsOf(board, listTab).length === 0 : board.log.length === 0;
 
    return (
       <Shell
@@ -1208,7 +1216,7 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
             aria-label="Follow-up lists"
             className={clsx(
                'mt-5 grid gap-1 rounded-full bg-dv2-card p-1 shadow-[0_4px_14px_rgba(107,85,247,0.10)]',
-               tabs.length === 5 ? 'grid-cols-5' : 'grid-cols-4'
+               tabs.length >= 6 ? 'grid-cols-6' : tabs.length === 5 ? 'grid-cols-5' : 'grid-cols-4'
             )}
          >
             {tabs.map((t) => {
@@ -1222,14 +1230,14 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
                      onClick={() => setTab(t.kind)}
                      className={clsx(
                         'flex min-h-[46px] min-w-0 flex-col items-center justify-center rounded-full px-0.5 font-bold leading-4',
-                        // Five tabs on a small phone: a little smaller so "Contract" and "Overdue" fit whole.
-                        tabs.length === 5 ? 'text-[13px]' : 'text-[14px]',
+                        // Five or six tabs on a small phone: a little smaller so "Contract" and "Overdue" fit whole.
+                        tabs.length >= 6 ? 'text-[12px]' : tabs.length === 5 ? 'text-[13px]' : 'text-[14px]',
                         active ? 'text-white' : 'text-[#594d65] dark:text-[#d9cfe6]'
                      )}
                      style={active ? { backgroundImage: PURPLE_GRADIENT } : undefined}
                   >
                      <span className="max-w-full truncate">{t.label}</span>
-                     {t.kind !== 'log' && t.kind !== 'contract' ? (
+                     {t.kind !== 'log' && t.kind !== 'contract' && t.kind !== 'calls' ? (
                         <span className={clsx('text-[12px] font-semibold tabular-nums', active ? 'text-white/85' : MUTED)}>
                            {rowsOf(board, t.kind).length}
                         </span>
@@ -1241,6 +1249,16 @@ export default function FollowUpPage({ sample = false }: { sample?: boolean }) {
          <div role="tabpanel" aria-label={current.label}>
             {tab === 'contract' && board.contract ? (
                <ContractPanel contract={board.contract} />
+            ) : tab === 'calls' ? (
+               // The team's call list keeps its own dark look; a tap there is also saved as one of her contacts.
+               <div className="mt-4 rounded-[18px] bg-[#0d0320] p-4" data-testid="follow-up-calls">
+                  <CallTodaySection
+                     helper
+                     preview={
+                        sample ? { state: { allowed: true, on: true, rows: previewCallRows(new Date()) }, now: new Date() } : undefined
+                     }
+                  />
+               </div>
             ) : isEmpty ? (
                <p className="mt-6 rounded-[14px] bg-dv2-card p-5 text-center text-[16px] text-[#594d65] dark:text-[#d9cfe6]">
                   {current.empty}
