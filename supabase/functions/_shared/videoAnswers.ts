@@ -257,7 +257,7 @@ const show = async (deps: VideoDeps, userId: string, body: Record<string, unknow
 export const HEAR_WAV_MAX = 2_800_000;
 /**
  * video_q_hear: the voice of the answer they are about to send (a sound file, never the video, and it is not
- * kept). 'none' = no words, 'hard' = words that can't be made out, 'ok', or 'skip' = we can't say (off, no key,
+ * kept). 'none' = no words, 'hard' = words that can't be made out (why: few_words | not_speech), 'ok', or 'skip' = we can't say (off, no key,
  * the speech AI is down, a file we can't use): the phone then sends the video as before. Nothing is saved.
  */
 const hear = async (deps: VideoDeps, userId: string, body: Record<string, unknown>): Promise<Reply> => {
@@ -278,7 +278,7 @@ const hear = async (deps: VideoDeps, userId: string, body: Record<string, unknow
    }
    const secs = typeof body.seconds === 'number' && body.seconds >= 0 && body.seconds < 1000 ? body.seconds : null;
    const heard = await deps.hear(wav, secs).catch(() => null);
-   return heard ? { ok: true, heard: heard.verdict } : skip;
+   return heard ? { ok: true, heard: heard.verdict, why: heard.why } : skip;
 };
 
 const save = async (deps: VideoDeps, userId: string, body: Record<string, unknown>): Promise<Reply> => {

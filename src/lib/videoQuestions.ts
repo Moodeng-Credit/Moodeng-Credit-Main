@@ -107,7 +107,10 @@ const outcome = (r: Reply | null): SendOutcome => {
    return { ok: true, done: r.done === true, next: typeof r.next === 'number' ? r.next : null };
 };
 
-export type HeardAnswer = 'ok' | 'none' | 'hard' | 'skip';
+/** few: a voice with very few words. A short true answer ("Kapatid ko po") looks the same, so it is sent, not asked again. */
+export type HeardAnswer = 'ok' | 'none' | 'hard' | 'few' | 'skip';
+/** A clip from the camera app can be 45 MB: reading the voice out of it would stall an old phone, so it is not checked. */
+export const HEAR_MAX_CLIP_BYTES = 15 * 1024 * 1024;
 /** The first half minute of voice is enough to tell whether they can be heard. */
 export const HEAR_SOUND_SECONDS = 30;
 const base64Of = (blob: Blob): Promise<string> =>
@@ -122,19 +125,21 @@ const base64Of = (blob: Blob): Promise<string> =>
  * speech AI says whether it has words. 'skip' = we can't say (off, slow, anything broken): send the video as before.
  */
 export const hearVideoAnswer = async (q: { set: string; n: number }, clip: Blob): Promise<HeardAnswer> => {
+   if (clip.size > HEAR_MAX_CLIP_BYTES) return 'skip';
    try {
       const sound = await withTimeout(wavFromMediaFile(clip, HEAR_SOUND_SECONDS), 6_000);
       if (!sound) return 'skip';
       const r = await call({ kind: 'video_q_hear', set: q.set, n: q.n, wav: await base64Of(sound.wav), seconds: sound.seconds }, 14_000);
       const heard = r?.ok === true ? r.heard : null;
-      return heard === 'ok' || heard === 'none' || heard === 'hard' ? heard : 'skip';
+      if (heard === 'hard') return r?.why === 'not_speech' ? 'hard' : 'few';
+      return heard === 'ok' || heard === 'none' ? heard : 'skip';
    } catch {
       return 'skip';
    }
 };
 /**
- * What to do with the sound check's answer. No words: record again, at most twice per question. Words that can't
- * be made out: asked once. After that, and whenever we can't say, the video is sent. Pure.
+ * What to do with the sound check's answer. No words: record again, at most twice per question. Letters that are
+ * not words in any language they speak: asked once. After that, and whenever we can't say, the video is sent. Pure.
  */
 export const HEAR_NONE_MAX = 2;
 export const afterHeard = (heard: HeardAnswer, asked: { none: number; hard: number }): 'send' | 'none' | 'hard' =>

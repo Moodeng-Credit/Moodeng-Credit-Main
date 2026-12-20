@@ -26,7 +26,8 @@ import {
    type StepRow,
    type Store,
    videoAttempts,
-   videoStep
+   videoStep,
+   aiMissed
 } from './intakeInterviewServer.ts';
 import { MESSENGER_VIDEO_WAIT_MS, messengerVideo, messengerVideoStrings, waitVideo } from './intakeInterviewServer.ts';
 // ── help rounds, end to end through the server turn ─────────────────────────────────────────────────
@@ -425,6 +426,14 @@ Deno.test('video step: the sound check (speech AI on the sound file) asks to rec
    const kept = down.l.steps[0].server as { read: VideoRead; fail?: string; sound?: { verdict: string } };
    assertEquals([kept.read.english, kept.fail, kept.sound?.verdict], ['Sound check: no words heard.', 'down', 'none']);
    assertEquals(replay(down.l).state.vids.v_work?.unheard, 1);
+
+   // They record again, clearly, and the video AI is still down: not read. The engine then asks them to type; the
+   // page words that as "type your answer too" (never "I still can't hear you"), and the retry job reads it later.
+   appStep(down, 2, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-2.mp4` });
+   assertEquals(await videoStep(store(down), deps(down), 'u1', TOKEN, 2, true, gate(CLEAR)), { ok: true, read: null });
+   const again = down.l.steps[1].server as { read: null; fail?: string; sound?: { verdict: string } };
+   assertEquals([again.read, again.fail, again.sound?.verdict, aiMissed(down.l.steps[1]), aiMissed(down.l.steps[0])], [null, 'down', 'ok', true, false]);
+   assertEquals([replay(down.l).state.vids.v_work?.typeOnly, replay(down.l).state.vids.v_work?.unheard], [true, 1]);
 
    // The video AI wrote words down, the speech AI could not make any out: asked once ("not clearly").
    const hard = mk();

@@ -371,11 +371,11 @@ Deno.test('the sound check before an answer is sent: only for the question they 
    // Not shown yet: refused. Shown: listened to.
    assertEquals(await w.call('video_q_hear', { set: SET, n: 1, wav }), { ok: false, error: 'not_this_one' });
    await w.call('video_q_show', { set: SET, n: 1 });
-   assertEquals(await w.call('video_q_hear', { set: SET, n: 1, wav, seconds: 12 }), { ok: true, heard: 'none' });
+   assertEquals(await w.call('video_q_hear', { set: SET, n: 1, wav, seconds: 12 }), { ok: true, heard: 'none', why: 'x' });
    assertEquals(heard, [[300, 12]]);
    assertEquals(w.rows[0].saved_at ?? null, null);
    says = 'hard';
-   assertEquals(await w.call('video_q_hear', { set: SET, n: 1, wav }), { ok: true, heard: 'hard' });
+   assertEquals(await w.call('video_q_hear', { set: SET, n: 1, wav }), { ok: true, heard: 'hard', why: 'x' });
    // The speech AI is down, the file is no sound file, too big, or the switch went off: "skip", the video is sent as before.
    says = null;
    assertEquals(await w.call('video_q_hear', { set: SET, n: 1, wav }), { ok: true, heard: 'skip' });

@@ -275,7 +275,7 @@ export default function VideoAnswersStep({
       void (async () => {
          // The sound check first (only the voice goes, and only when it is on): a clip nobody can hear is not sent.
          // Not again for a clip that is already in the storage (its reply got lost).
-         const heard = set.hear && !uploaded.current ? await hearVideoAnswer(q, clip.blob) : 'skip';
+         const heard = set.hear && !viaCamera && !uploaded.current ? await hearVideoAnswer(q, clip.blob) : 'skip';
          if (!alive.current) return;
          const then = afterHeard(heard, heardAsks.current);
          if (set.hear) track('video_question_heard', { context, n: q.n, heard, then, via: clip.via });

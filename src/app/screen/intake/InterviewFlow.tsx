@@ -175,7 +175,7 @@ export default function InterviewFlow({
    const filter = useRef<string | null>(null);
    // The sound check is on (asked once): each recorded answer then also keeps its voice as a small sound file.
    const soundFiles = useRef<Promise<boolean>>(loadSoundTest());
-   const [unclear, setUnclear] = useState(false);
+   const [lastClip, setLastClip] = useState<'unclear' | 'unread' | null>(null);
    const shownAt = useRef(performance.now());
    const finished = useRef(false);
 
@@ -329,7 +329,7 @@ export default function InterviewFlow({
             });
             if (r.kind === 'video' && extra.videoPath && saved) {
                const read = await readSavedVideo(token, seq);
-               setUnclear(read?.heard === false && read.why === 'hard');
+               setLastClip(!read ? 'unread' : read.heard === false && read.why === 'hard' ? 'unclear' : null);
                cur = applyAnswer(cur, evidence, { ...r, read, retakes: r.retakes ?? 0 }, undefined, ev);
             }
             else if (r.kind === 'text' && saved && needsAi(cur, ev, r))
@@ -707,7 +707,7 @@ export default function InterviewFlow({
             hip: notHeard === 'again' ? 'h-sad' : look.hip,
             view: 'talk',
             kick: kickOf(q, lang),
-            lines: linesOf(q, text, lang, notHeard, unclear)
+            lines: linesOf(q, text, lang, notHeard, lastClip)
          };
          content = (
             <VideoCard

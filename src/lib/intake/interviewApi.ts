@@ -115,6 +115,8 @@ export const helpTurn = async (
 
 /** The longest the sound file may take (reading the voice out of the clip + sending it): never holds the answer up for longer. */
 export const SOUND_FILE_MS = 10_000;
+/** The first half minute of voice is enough to tell whether they can be heard (under 1 MB to send). */
+export const SOUND_FILE_SECONDS = 30;
 /** The sound file's place: next to the clip, the same name ending .wav (the server looks for exactly this). Pure. */
 export const interviewSoundPath = (clipPath: string) => clipPath.replace(/\.[a-z0-9]+$/i, '.wav');
 /**
@@ -127,7 +129,7 @@ export const uploadInterviewClip = async (token: string, video: string, clip: Bl
    const bucket = getSupabaseBrowserClient().storage.from('pre-screenings');
    const voice = sound
       ? within(
-           wavFromMediaFile(clip)
+           wavFromMediaFile(clip, SOUND_FILE_SECONDS)
               .then((s) => (s ? bucket.upload(interviewSoundPath(path), s.wav, { contentType: 'audio/wav', upsert: false }) : null))
               .catch(() => null),
            SOUND_FILE_MS

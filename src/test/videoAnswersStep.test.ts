@@ -206,7 +206,7 @@ describe('the surprise video questions on the phone', () => {
 
    it('what the sound check leads to', () => {
       const fresh = { none: 0, hard: 0 };
-      expect([afterHeard('ok', fresh), afterHeard('skip', fresh)]).toEqual(['send', 'send']);
+      expect([afterHeard('ok', fresh), afterHeard('skip', fresh), afterHeard('few', fresh)]).toEqual(['send', 'send', 'send']);
       expect([afterHeard('none', fresh), afterHeard('none', { none: 1, hard: 0 }), afterHeard('none', { none: 2, hard: 0 })]).toEqual([
          'none',
          'none',

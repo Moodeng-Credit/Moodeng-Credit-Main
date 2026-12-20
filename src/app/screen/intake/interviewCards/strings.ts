@@ -98,6 +98,9 @@ export const CARD_STRINGS = {
       en: 'I couldn’t hear you. Turn off the TV, hold the phone close and record again.',
       fil: 'Hindi kita narinig. Patayin ang TV, ilapit ang phone at mag-record ulit.'
    },
+   // NEW 2026-12-20: recorded again after "I couldn't hear you", and our video AI could not read that one (it may
+   // well have been heard): never "I still can't hear you". Taglish NEEDS NATIVE CHECK.
+   vTypeToo: { en: 'Thank you! One more step: type your answer too.', fil: 'Salamat! Isa pang hakbang: i-type din ang sagot mo.' },
    // NEW 2026-12-20: a voice, but the words could not be made out (the sound check). Taglish NEEDS NATIVE CHECK.
    vUnclear: {
       en: 'I can hear you, but not clearly. Go somewhere quiet, hold the phone close, speak up and record again.',
