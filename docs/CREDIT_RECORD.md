@@ -95,7 +95,7 @@ Before the new home page and `/agencies` go live:
 5. The consent step on the sharing screen.
 6. Payslip path (PR #2400) switched on, and real screenshots in the "It starts with your payslip" section
    in place of the three drawn screens.
-7. Real VA and BPO photos and quotes, with each person's OK, in the three placeholder slots. Or remove the slots.
+7. More real words from VAs and BPO workers, with each person's OK. Not a blocker any more: the three placeholder slots are gone, and one real Messenger message from a call center agent is on the page (text only, no name, no photo). Never use photos people sent for our checks, blurred or not.
 8. For `/agencies` and the companies section: the confirm step (works here + payday), the payday list,
    the worker's consent up front, taking the repayment from pay, automatic when paid in USDC, and where
    "Talk to us" goes.

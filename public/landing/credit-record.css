@@ -209,14 +209,14 @@
    .cr-onoff h3 { font-size: 1rem; }
 }
 
-/* ---------- Voices: slots for real VA and BPO photos and quotes ---------- */
-.cr-voices { display: grid; gap: 12px; margin-top: 8px; }
-.cr-voice { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 14px; align-items: center; border: 2px dashed #b9ae95; border-radius: 16px; padding: 12px; color: var(--cr-soft); }
-.cr-voice-photo { display: grid; place-items: center; aspect-ratio: 4 / 5; background: #ece5d3; color: var(--cr-muted); font-size: 11.5px; font-weight: 700; text-align: center; line-height: 1.2; padding: 6px; }
-.cr-voice q { display: block; font-size: 16px; font-weight: 700; line-height: 1.3; color: #141216; quotes: '“' '”'; }
-.cr-voice small { display: block; margin-top: 6px; font-size: 13px; font-weight: 600; }
-.cr-voice i { display: inline-block; margin-top: 8px; border-radius: 6px; background: #141216; color: #ffd43b; padding: 2px 8px; font-size: 11.5px; font-style: normal; font-weight: 800; }
-@media (min-width: 900px) { .cr-voices { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; } }
+/* ---------- Voices: real words from real borrowers with a job. Text only: no name, no photo. ---------- */
+.cr-voices { display: grid; justify-items: center; gap: 12px; margin-top: 22px; }
+.cr-voice { display: grid; justify-items: center; gap: 12px; width: 100%; max-width: 520px; margin: 0; border: 1px solid var(--cr-line); border-radius: 18px; background: var(--cr-paper); padding: 18px 20px 16px; text-align: center; }
+.cr-voice-job { border-radius: 999px; background: var(--cr-ink); color: var(--cr-cream); padding: 4px 12px; font-size: 12.5px; font-weight: 800; letter-spacing: 0.01em; }
+.cr-voice blockquote { margin: 0; font-family: var(--cr-display); font-size: clamp(1.2rem, 2.4vw, 1.5rem); font-weight: 700; line-height: 1.2; letter-spacing: -0.015em; color: var(--cr-ink); text-wrap: balance; }
+.cr-voice-note { display: inline-flex; align-items: center; gap: 7px; margin: 0; font-size: 13.5px; line-height: 1.35; color: var(--cr-muted); text-align: left; }
+.cr-voice-note svg { width: 16px; height: 16px; flex: none; }
+@media (min-width: 900px) { .cr-voices { margin-top: 34px; } .cr-voice { padding: 24px 28px 20px; } }
 
 /* ---------- 4. It starts with your payslip ---------- */
 .cr-start { background: #fffdf8; padding: 72px 0 76px; }
