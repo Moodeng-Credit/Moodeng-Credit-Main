@@ -2,7 +2,7 @@
 // SIGN-UP PAYROLL PATH, fourth review (P1–P14): the reviewer's probes, made-up people, companies and amounts only.
 import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
 
-import { payCheckState } from './intakeCards.ts';
+import { payCheckState, payMatchView } from './intakeCards.ts';
 import { coveredPaydays, historySpan, intakePayrollCheck } from './intakePayrollCheck.ts';
 import type { PayRoute } from './intakePayroll.ts';
 import { payrollCardFacts } from './intakePlacement.ts';
@@ -50,6 +50,8 @@ Deno.test('P1: an older covered payday with nothing while the newest has the pay
    const answers: Any = { work: 'job', jobkind: { v: 'bpo', company: 'Northwind Contact Co.' }, jobstart: 'gt12', payroute: twice, gcash: { files: [{ path: 't/h.jpg', name: 'h.jpg', mime: 'image/jpeg', size: 1 }] } };
    const reads: Any = { rules: { payroll: true }, gcash: { path: 't/h.jpg', status: 'read', readable: true, doc_type: 'bank_statement', monthly_php: 18000, period_days: 41, currency: 'PHP', warnings: [], payroll_check: c } };
    assertEquals(payCheckState(answers, reads), { hold: 'paymatch', why: 'missed' });
+   // The borrower sees the neutral card, never "found".
+   assertEquals(payMatchView(answers, reads), 'neutral');
    const res = evaluateIntake(answers, reads);
    assert(/nothing seen on Nov 30 ❌$/.test(payrollCardFacts(res)[1].value), payrollCardFacts(res)[1].value);
    // Every covered payday paid: matched, no hold from the pay check.

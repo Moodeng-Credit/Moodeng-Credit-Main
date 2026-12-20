@@ -1001,6 +1001,8 @@ export const payMatchView = (a: IntakeAnswers, reads: IntakeReads): 'found' | 'n
    const c = payrollCheckOf(a, reads);
    if (!c) return readFor(a, reads, 'gcash')?.status === 'timeout' && validPayRoute(a.payroute) ? 'neutral' : null;
    if (c.status !== 'matched' || c.from_self) return c.status === 'mismatch' || c.status === 'not_found' || c.from_self ? 'not_seen' : null;
+   // Review P1: a covered payday with nothing on it: a person looks (never "found").
+   if (c.missed?.length) return 'neutral';
    if (c.sender_ok === true) return 'found';
    if (payCheckState(a, reads)?.why === 'by_payslip') return 'found';
    return c.unnamed?.state === 'other_period' && !c.unnamed.asked ? 'ask_period' : 'neutral';
