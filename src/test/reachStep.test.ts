@@ -551,6 +551,28 @@ describe('W2 "Not now" on the loan form\'s card', () => {
       expect(box.querySelector('[data-testid="loan-form"]')).not.toBeNull();
       expect(fake.tracked).toContainEqual({ action: 'not_now', number_only: false, refused_wrong: false, busy: true });
    });
+   it('X3 a number save that never answers (number-only card): "Not now" still works; a late answer does not close the card again', async () => {
+      fake.state = { show: true, messenger: true, whatsapp: false, phone: null };
+      let answer: (ok: boolean) => void = () => undefined;
+      fake.save = () => new Promise<boolean>((resolve) => (answer = resolve));
+      const finished = vi.fn();
+      const skipped = vi.fn();
+      box = document.body.appendChild(document.createElement('div'));
+      root = createRoot(box);
+      await act(async () => root.render(createElement(ReachStep, { numberOnly: true, onDone: finished, onSkip: skipped })));
+      await type('reach-phone-input', '0917 000 0001');
+      await tap('Send code');
+      await type('reach-code', '123456');
+      await act(async () => button('Confirm').click());
+      expect(fake.numbers).toHaveLength(1); // the save is in flight
+      expect(button('Not now').disabled).toBe(false);
+      await tap('Not now');
+      expect(skipped).toHaveBeenCalledTimes(1);
+      await act(async () => answer(true));
+      expect(finished).not.toHaveBeenCalled();
+      expect(skipped).toHaveBeenCalledTimes(1);
+      expect(fake.tracked).toContainEqual({ action: 'not_now', number_only: true, refused_wrong: false, busy: true });
+   });
    it('the row\'s screen keeps its close button only (no "Not now" there)', async () => {
       fake.state = { show: true, messenger: true, whatsapp: false, phone: null, numberWrong: true };
       box = document.body.appendChild(document.createElement('div'));
