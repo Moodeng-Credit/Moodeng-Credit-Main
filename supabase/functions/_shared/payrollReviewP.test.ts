@@ -299,6 +299,11 @@ Deno.test('P9: characters that show nothing are taken out before anything else',
    assertEquals(plainChars('J\u0085&T\tX'), 'J &T X');
    assert(sameCompany('J\ufeff&T', 'J&T') && sameCompany('J\u200d&\u200cT Express', 'J&T EXPRESS INC'));
    assert(companyReadable('J\u202e&T'));
+   // Control characters too; the joiner with spaces around it is the joiner ("J &T" = "J&T", "S - R" = "S-R" ≠ "S&R").
+   assertEquals(plainChars('J\u0001&\u001fT\u007f\u009f'), 'J&T');
+   assert(sameCompany('J &T', 'J&T') && sameCompany('J& T Express', 'J&T EXPRESS INC') && sameCompany('S - R', 'S-R Inc'));
+   assert(!sameCompany('S - R', 'S&R') && !sameCompany('S & R', 'S-R'));
+   assert(companyReadable('J &T') && companyReadable('P &G'));
 });
 
 Deno.test('P7: the phone drops the history on exactly the cases the database drops it (shared cases, payrollRouteKey)', async () => {

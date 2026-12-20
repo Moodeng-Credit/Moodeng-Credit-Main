@@ -147,20 +147,31 @@ const DESCRIPTIVE = new Set(DESCRIPTIVE_WORDS);
 const COUNTRY = new Set('philippine philippines phils phil ph pilipinas'.split(' '));
 /**
  * Review P9: characters that show nothing (soft hyphen, zero-width spaces and joiners, bidi marks, the byte-order mark)
- * are taken out, and the line and tab breaks (NEL included) become a space, before anything else.
+ * and control characters are taken out, and the line and tab breaks (NEL included) become a space, before anything
+ * else. The database's twin: app_private.intake_plain_chars (20261220190000), the same two lists.
  */
 export const plainChars = (s: string | null | undefined): string =>
-   (s ?? '').replace(/[\u00ad\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '').replace(/[\t\n\v\f\r\u0085\u2028\u2029]/g, ' ');
-// Letters of any script count, accents left out ("Zé" = "ZE"); letters joined by "&" stay one word ("J&T", "P&G",
-// "AT&T"), and so do words joined by "-" ("7-Eleven", "S-R": never "Eleven", never "S&R"). A lone letter is not a word.
+   (s ?? '')
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u0008\u000e-\u001f\u007f-\u0084\u0086-\u009f\u00ad\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/g, '')
+      .replace(/[\t\n\v\f\r\u0085\u2028\u2029]/g, ' ');
+// Accent marks taken off after NFKD (the database twin takes off exactly these). The class holds combining marks on
+// purpose.
+// eslint-disable-next-line no-misleading-character-class
+const COMBINING = /[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f\u3099\u309a]/gu;
+// Letters of any script count, accents left out ("Zé" = "ZE"); one or two letters joined by "&" or "-" stay one word,
+// with the joiner kept and spaces around it left out ("J & T" = "J&T", "S - R" = "S-R", never "S&R"), and so do longer
+// words joined by "-" ("7-Eleven": never "Eleven"). A lone letter is not a word. One rule with the database
+// (app_private.intake_company_tokens, 20261220190000): letters = \p{L}, digits = \p{Nd} (Postgres [[:alpha:]] /
+// [[:digit:]] with the database's ICU locale), the same joins.
 const companyTokens = (s: string | null | undefined) =>
    plainChars(s)
       .normalize('NFKD')
-      .replace(/\p{M}+/gu, '')
+      .replace(COMBINING, '')
       .toLowerCase()
-      // "J & T" as printed on some papers = "J&T" (one or two letters each side only: "Procter & Gamble" stays two words).
-      .replace(/(^|[^\p{L}\p{N}])(\p{L}{1,2})\s+&\s+(\p{L}{1,2})(?=$|[^\p{L}\p{N}])/gu, '$1$2&$3')
-      .replace(/[^\p{L}\p{N}&-]+/gu, ' ')
+      .replace(COMBINING, '')
+      .replace(/(^|[^\p{L}\p{Nd}])(\p{L}{1,2})\s*([&-])\s*(\p{L}{1,2})(?=$|[^\p{L}\p{Nd}])/gu, '$1$2$3$4')
+      .replace(/[^\p{L}\p{Nd}&-]+/gu, ' ')
       .split(' ')
       .map((w) => w.replace(/^[&-]+|[&-]+$/g, ''))
       .filter((w) => [...w].length >= 2);
