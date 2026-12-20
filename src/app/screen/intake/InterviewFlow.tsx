@@ -87,6 +87,7 @@ import {
 import { afterCards, phoneSteps, PHOTO_CARD, resumeState } from '@/lib/intake/interviewUi';
 import { REACT_MS, type TurnLine } from '@/lib/intake/typewriter';
 import { swapMicFilter } from '@/lib/micFilterTest';
+import { loadSoundTest } from '@/lib/soundTest';
 import type { StatementState } from '@/lib/statement/machine';
 import { readsHaveProof } from '@/lib/statement/meter';
 import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
@@ -172,6 +173,9 @@ export default function InterviewFlow({
    const attempts = useRef<Record<string, number>>({});
    // The noise filter setting of the recording being sent (measured with "no words heard").
    const filter = useRef<string | null>(null);
+   // The sound check is on (asked once): each recorded answer then also keeps its voice as a small sound file.
+   const soundFiles = useRef<Promise<boolean>>(loadSoundTest());
+   const [unclear, setUnclear] = useState(false);
    const shownAt = useRef(performance.now());
    const finished = useRef(false);
 
@@ -323,8 +327,11 @@ export default function InterviewFlow({
                videoPath: r.kind === 'video' ? (extra.videoPath ?? null) : null,
                retakes: raw.kind === 'video' ? (raw.retakes ?? 0) : null
             });
-            if (r.kind === 'video' && extra.videoPath && saved)
-               cur = applyAnswer(cur, evidence, { ...r, read: await readSavedVideo(token, seq), retakes: r.retakes ?? 0 }, undefined, ev);
+            if (r.kind === 'video' && extra.videoPath && saved) {
+               const read = await readSavedVideo(token, seq);
+               setUnclear(read?.heard === false && read.why === 'hard');
+               cur = applyAnswer(cur, evidence, { ...r, read, retakes: r.retakes ?? 0 }, undefined, ev);
+            }
             else if (r.kind === 'text' && saved && needsAi(cur, ev, r))
                cur = applyAnswer(cur, evidence, r, await classifySaved(token, seq), ev);
             else cur = applyAnswer(cur, evidence, r, undefined, ev);
@@ -414,7 +421,7 @@ export default function InterviewFlow({
       attempts.current[ask.id] = o.attempts;
       filter.current = o.clip.filter ?? null;
       setBusy(true);
-      const path = await uploadInterviewClip(token, ask.video ?? ask.contra ?? 'answer', o.clip.blob);
+      const path = await uploadInterviewClip(token, ask.video ?? ask.contra ?? 'answer', o.clip.blob, await soundFiles.current);
       setBusy(false);
       // The choppy-audio test (src/lib/micFilterTest.ts): the group and the file, to listen to both groups later.
       if (o.clip.mic && path)
@@ -700,7 +707,7 @@ export default function InterviewFlow({
             hip: notHeard === 'again' ? 'h-sad' : look.hip,
             view: 'talk',
             kick: kickOf(q, lang),
-            lines: linesOf(q, text, lang, notHeard)
+            lines: linesOf(q, text, lang, notHeard, unclear)
          };
          content = (
             <VideoCard

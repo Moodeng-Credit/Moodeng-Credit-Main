@@ -5,6 +5,7 @@
 import type { AiRead, VideoRead } from '@/lib/intake/interview';
 import { interviewClipPath, type StartReply } from '@/lib/intake/interviewUi';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { wavFromMediaFile } from '@/lib/wavAudio';
 
 type Res = { data?: unknown; error?: unknown };
 /** The call's result, or null when it threw or took longer than `ms`. */
@@ -112,13 +113,26 @@ export const helpTurn = async (
    return res && res.ok ? res : null;
 };
 
-/** Uploads one recorded answer into this link's folder. Null when it failed. */
-export const uploadInterviewClip = async (token: string, video: string, clip: Blob): Promise<string | null> => {
+/** The longest the sound file may take (reading the voice out of the clip + sending it): never holds the answer up for longer. */
+export const SOUND_FILE_MS = 10_000;
+/** The sound file's place: next to the clip, the same name ending .wav (the server looks for exactly this). Pure. */
+export const interviewSoundPath = (clipPath: string) => clipPath.replace(/\.[a-z0-9]+$/i, '.wav');
+/**
+ * Uploads one recorded answer into this link's folder. Null when it failed.
+ * `sound` = also keep its voice as a small sound file for the sound check; that never fails or slows the answer.
+ */
+export const uploadInterviewClip = async (token: string, video: string, clip: Blob, sound = false): Promise<string | null> => {
    const type = clip.type.split(';')[0].trim().toLowerCase() || 'video/mp4';
    const path = interviewClipPath(token, video, type, crypto.randomUUID());
-   const res = await within(
-      getSupabaseBrowserClient().storage.from('pre-screenings').upload(path, clip, { contentType: type, upsert: false }),
-      60_000
-   );
+   const bucket = getSupabaseBrowserClient().storage.from('pre-screenings');
+   const voice = sound
+      ? within(
+           wavFromMediaFile(clip)
+              .then((s) => (s ? bucket.upload(interviewSoundPath(path), s.wav, { contentType: 'audio/wav', upsert: false }) : null))
+              .catch(() => null),
+           SOUND_FILE_MS
+        )
+      : null;
+   const [res] = await Promise.all([within(bucket.upload(path, clip, { contentType: type, upsert: false }), 60_000), voice]);
    return res && !res.error ? path : null;
 };

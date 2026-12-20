@@ -98,6 +98,11 @@ export const CARD_STRINGS = {
       en: 'I couldn’t hear you. Turn off the TV, hold the phone close and record again.',
       fil: 'Hindi kita narinig. Patayin ang TV, ilapit ang phone at mag-record ulit.'
    },
+   // NEW 2026-12-20: a voice, but the words could not be made out (the sound check). Taglish NEEDS NATIVE CHECK.
+   vUnclear: {
+      en: 'I can hear you, but not clearly. Go somewhere quiet, hold the phone close, speak up and record again.',
+      fil: 'Naririnig kita, pero hindi malinaw. Pumunta sa tahimik na lugar, ilapit ang phone, lakasan ang boses at mag-record ulit.'
+   },
    vUnheardTip: { en: 'TV off. Phone close to your mouth.', fil: 'Patay ang TV. Phone malapit sa bibig.' },
    vUnheardType: {
       en: 'I still can’t hear you. No problem! Type your answer.',
