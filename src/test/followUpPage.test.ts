@@ -78,8 +78,8 @@ describe('follow-up page (sample)', () => {
       expect(testa.textContent).toContain('Was due Dec 17');
       expect(text()).toContain('Repaid after your contact: 6 × $0.75 = $4.50');
       const tabs = Array.from(container.querySelectorAll('[role="tab"]')).map((t) => t.textContent);
-      // Counts on the first three (whole list), none on Log or Contract.
-      expect(tabs).toEqual(['Overdue5', 'Soon3', 'New1', 'Log', 'Contract']);
+      // Counts on the first three (whole list), none on Calls, Log or Contract.
+      expect(tabs).toEqual(['Overdue5', 'Soon3', 'New1', 'Calls', 'Log', 'Contract']);
       expect(text()).toContain('Tried 3 times · last: no answer (yesterday)');
       expect(text()).toContain('No answer 3 days. Try Facebook, or tell the team.');
       expect(text()).toMatch(/Said [A-Z][a-z]{2} \d+, not paid yet/);
@@ -170,6 +170,25 @@ describe('follow-up page (sample)', () => {
       await click(wa);
       expect(card.textContent).toContain('What happened?');
    });
+   it('Calls tab: the team call list with tel: buttons and the three outcomes, no links into the admin pages', async () => {
+      await click(button('Calls'));
+      const panel = container.querySelector('[data-testid="follow-up-calls"]')!;
+      expect(panel.querySelector('[data-testid="call-today"]')).not.toBeNull();
+      expect(panel.querySelectorAll('[data-testid="call-row"]').length).toBeGreaterThan(0);
+      expect(panel.querySelector('a[href^="tel:+63"]')).not.toBeNull();
+      expect(panel.textContent).toContain('No answer');
+      expect(panel.textContent).toContain('Reached');
+      // A person with no number: she is sent to her own lists, never to an admin page or the Page inbox.
+      expect(panel.querySelector('[data-testid="call-helper-no-number"]')).not.toBeNull();
+      expect(panel.querySelector('a[href^="/admin"]')).toBeNull();
+      expect(panel.querySelector('[data-testid="call-message"]')).toBeNull();
+      // A tap in sample mode calls no server (the rpc mock throws) and takes the row off the list.
+      const before = panel.querySelectorAll('[data-testid="call-row"]').length;
+      const first = panel.querySelector('[data-testid="call-row"]')!;
+      await click(Array.from(first.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'No answer')!);
+      expect(panel.querySelectorAll('[data-testid="call-row"]').length).toBe(before - 1);
+   });
+
    it('Contract tab: who signed and when, the text, and Copy', async () => {
       const writeText = vi.fn(() => Promise.resolve());
       Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
