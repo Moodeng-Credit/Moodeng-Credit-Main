@@ -35,6 +35,13 @@ begin
   end;
   return r->>'status';
 end $$;
+create or replace function pg_temp.try(p_sql text) returns text language plpgsql as $$
+begin
+  execute p_sql;
+  return 'ok';
+exception when others then
+  return sqlerrm;
+end $$;
 create or replace function pg_temp.route(p_extra text default '{}') returns text language sql as $$
   select ('{"where":"bank","account":"BPI","when":"twice","days":[15,31],"amount":9000,"who":"employer","from":"Northwind Contact Co."}'::jsonb
           || p_extra::jsonb)::text $$;
@@ -88,11 +95,30 @@ select pg_temp.check('jobkind back to Northwind saves', pg_temp.save(306, 'jobki
 select pg_temp.check('R1: payroute from a friend while the company is Northwind is refused', pg_temp.save(306, 'payroute', pg_temp.route('{"from":"Maria Ramos"}')) = 'bad_value');
 select pg_temp.check('R1: case and spaces are not a difference', pg_temp.save(306, 'payroute', pg_temp.route('{"from":"  northwind  CONTACT co. "}')) = 'saved');
 select pg_temp.check('R1: no job card saved yet: refused', pg_temp.save(305, 'payroute', pg_temp.route()) = 'bad_value');
-select pg_temp.check('R6: bare links refused as names (t.me, bit.ly, www., .ph)',
+select pg_temp.check('R6: real links refused as names (t.me, bit.ly, www., a slash after a domain)',
   pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"t.me/xyz"}') = 'bad_value' and pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"bit.ly/abc"}') = 'bad_value'
-  and pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"www.x.com"}') = 'bad_value' and pg_temp.save(306, 'famname', '"shop.ph"') = 'bad_value');
-select pg_temp.check('R6: the twin of the phone check', app_private.intake_no_link('Northwind Contact Co.') and app_private.intake_no_link('J. Santos Trading Co. Inc.')
-  and not app_private.intake_no_link('Acme.com Inc') and not app_private.intake_no_link('pay.me') and not app_private.intake_no_link('BPI.co'));
+  and pg_temp.save(306, 'jobkind', '{"v":"bpo","company":"www.x.com"}') = 'bad_value' and pg_temp.save(306, 'famname', '"shop.ph/abc"') = 'bad_value');
+-- Review P9: the phone's list, read from the same file (fixtures/name_link_cases.json).
+\set link_cases `cat fixtures/name_link_cases.json`
+select pg_temp.check('P9: every link on the shared list is refused',
+  (select bool_and(not app_private.intake_no_link(x)) from jsonb_array_elements_text((:'link_cases')::jsonb->'refuse') x),
+  (select string_agg(x, ' | ') from jsonb_array_elements_text((:'link_cases')::jsonb->'refuse') x where app_private.intake_no_link(x)));
+select pg_temp.check('P9: every company name with a dot on the shared list is a name ("OnlineJobs.ph", "Booking.com", "J.CO Donuts")',
+  (select bool_and(app_private.intake_no_link(x)) from jsonb_array_elements_text((:'link_cases')::jsonb->'accept') x),
+  (select string_agg(x, ' | ') from jsonb_array_elements_text((:'link_cases')::jsonb->'accept') x where not app_private.intake_no_link(x)));
+select pg_temp.check('P9: spaces as the phone counts them (tabs, no-break, thin, zero-width)',
+  (select bool_and(app_private.intake_name_text(x->>0) = x->>1) from jsonb_array_elements((:'link_cases')::jsonb->'spaces') x));
+select pg_temp.sw('signup_payroll_path', 'on');
+select pg_temp.start(320);
+select pg_temp.sw('signup_payroll_path', 'off');
+select pg_temp.check('P9: "OnlineJobs.ph" saves as the company; the pay card''s sender matches it across a no-break space and case',
+  pg_temp.save(320, 'jobkind', '{"v":"va","company":"OnlineJobs.ph"}') = 'saved'
+  and pg_temp.save(320, 'payroute', pg_temp.route('{"from":"\u00a0onlinejobs.PH\t"}')) = 'saved',
+  pg_temp.save(320, 'jobkind', '{"v":"va","company":"OnlineJobs.ph"}') || ' / ' || pg_temp.save(320, 'payroute', pg_temp.route('{"from":"\u00a0onlinejobs.PH\t"}')) || ' / ' || coalesce((pg_temp.row_of(320)).intake_reads::text, 'not stamped'));
+select pg_temp.check('P9: a name of one letter between no-break spaces is refused, as on the phone',
+  pg_temp.save(320, 'famname', '"\u00a0a\u00a0"') = 'bad_value' and pg_temp.save(320, 'jobkind', '{"v":"va","company":"\u00a0a\u00a0"}') = 'bad_value');
+select pg_temp.check('P9: the database''s pattern is the phone''s, character for character',
+  position('(://|\]\(|www\.|[a-z0-9-]\.[a-z]{2,}/|(^|[^a-z0-9.-])(t\.me|bit\.ly|wa\.me|m\.me|fb\.me|tinyurl\.com|goo\.gl|cutt\.ly)($|[^a-z0-9-]))' in pg_get_functiondef('app_private.intake_no_link(text)'::regprocedure)) > 0);
 select pg_temp.check('payroute saves', pg_temp.save(306, 'payroute', pg_temp.route()) = 'saved');
 select pg_temp.check('payroute: "was" is never taken from the phone', pg_temp.save(306, 'payroute', pg_temp.route('{"was":"GCash"}')) = 'bad_value');
 select pg_temp.check('payroute: "was" null saves', pg_temp.save(306, 'payroute', pg_temp.route('{"was":null}')) = 'saved');
@@ -203,6 +229,44 @@ select pg_temp.check('nobody outside calls the pay card check', not has_function
 select pg_temp.check('intake_place is for the server only', not has_function_privilege('authenticated', 'public.intake_place(uuid, jsonb, jsonb)', 'execute')
   and not has_function_privilege('anon', 'public.intake_place(uuid, jsonb, jsonb)', 'execute'));
 
+-- ════ unnamed pay: the AI's late answer and the payslip's recheck, saved narrowly (review P4 / P5 / P6) ════
+update public.pre_screenings set intake_reads = coalesce(intake_reads, '{}'::jsonb) || jsonb_build_object('gcash', jsonb_build_object(
+  'path', 'h/intake-gcash-1.jpg', 'status', 'read', 'readable', true, 'asks', '[{"id":"gcash:s0"}]'::jsonb,
+  'payroll_check', jsonb_build_object('status', 'matched', 'route', 'R1', 'rows', '[]'::jsonb,
+    'unnamed', jsonb_build_object('date', '2026-12-15', 'amount', 9000, 'state', 'payslip_ok', 'ai', jsonb_build_object('verdict', 'wait', 'why', null, 'key', 'K1')))))
+ where id = (pg_temp.row_of(306)).id;
+insert into public.borrower_evidence (user_id, key, value) values
+  (pg_temp.u(306), 'income:sender:gcash:1', '{"a": "their answer"}'), (pg_temp.u(306), 'debts:deduction:gcash:1', '{"a": "their answer"}');
+select pg_temp.check('late AI answer: another key is not saved',
+  public.intake_pay_ai_save((pg_temp.row_of(306)).id, 'K2', '{"verdict": "salary", "why": "x", "key": "K2"}') = false
+  and (select intake_reads->'gcash'->'payroll_check'->'unnamed'->'ai'->>'verdict' = 'wait' from pg_temp.row_of(306)));
+select pg_temp.check('late AI answer: saved on its key, "by" with it; the borrower''s answers about that history stay; the rest of the read too',
+  public.intake_pay_ai_save((pg_temp.row_of(306)).id, 'K1', '{"verdict": "salary", "why": "Payroll on payday.", "key": "K1"}')
+  and (select intake_reads->'gcash'->'payroll_check'->>'by' = 'payslip' and intake_reads->'gcash'->'payroll_check'->'unnamed'->'ai'->>'verdict' = 'salary'
+         and intake_reads->'gcash'->'asks' = '[{"id":"gcash:s0"}]'::jsonb and intake_reads->'gcash'->'payroll_check'->'unnamed'->>'state' = 'payslip_ok' from pg_temp.row_of(306))
+  and (select count(*) = 2 from public.borrower_evidence where user_id = pg_temp.u(306) and key like '%:gcash:%'));
+select pg_temp.check('late AI answer: a second answer for the same question is not saved (no longer waiting)',
+  public.intake_pay_ai_save((pg_temp.row_of(306)).id, 'K1', '{"verdict": "not_salary", "why": "x", "key": "K1"}') = false
+  and (select intake_reads->'gcash'->'payroll_check'->>'by' = 'payslip' from pg_temp.row_of(306)));
+select pg_temp.check('late AI answer: a verdict that is not one of the answers, or a key that differs, is refused',
+  (select pg_temp.try($q$select public.intake_pay_ai_save((pg_temp.row_of(306)).id, 'K1', '{"verdict": "wait", "key": "K1"}')$q$)) like '%bad_ai%'
+  and (select pg_temp.try($q$select public.intake_pay_ai_save((pg_temp.row_of(306)).id, 'K1', '{"verdict": "salary", "key": "K9"}')$q$)) like '%bad_ai%');
+select pg_temp.check('payslip recheck: another history on the card or another pay answer: not saved',
+  public.intake_pay_unnamed_save((pg_temp.row_of(306)).id, 'h/intake-gcash-2.jpg', 'R1', '{"date": "2026-12-15", "amount": 9000, "state": "amount_off"}') = false
+  and public.intake_pay_unnamed_save((pg_temp.row_of(306)).id, 'h/intake-gcash-1.jpg', 'R2', '{"date": "2026-12-15", "amount": 9000, "state": "amount_off"}') = false);
+select pg_temp.check('payslip recheck: the unnamed part replaced, "by" dropped unless the verdict is salary; answers stay',
+  public.intake_pay_unnamed_save((pg_temp.row_of(306)).id, 'h/intake-gcash-1.jpg', 'R1', '{"date": "2026-12-15", "amount": 9000, "state": "amount_off"}')
+  and (select not (intake_reads->'gcash'->'payroll_check' ? 'by') and intake_reads->'gcash'->'payroll_check'->'unnamed'->>'state' = 'amount_off'
+         and intake_reads->'gcash'->'payroll_check'->>'status' = 'matched' from pg_temp.row_of(306))
+  and public.intake_pay_unnamed_save((pg_temp.row_of(306)).id, 'h/intake-gcash-1.jpg', 'R1', '{"date": "2026-12-15", "amount": 9000, "state": "payslip_ok", "ai": {"verdict": "salary", "why": null, "key": "K3"}}')
+  and (select intake_reads->'gcash'->'payroll_check'->>'by' = 'payslip' from pg_temp.row_of(306))
+  and (select count(*) = 2 from public.borrower_evidence where user_id = pg_temp.u(306) and key like '%:gcash:%'));
+select pg_temp.check('the two narrow saves are for the server only',
+  not has_function_privilege('authenticated', 'public.intake_pay_ai_save(uuid, text, jsonb)', 'execute')
+  and not has_function_privilege('anon', 'public.intake_pay_ai_save(uuid, text, jsonb)', 'execute')
+  and not has_function_privilege('authenticated', 'public.intake_pay_unnamed_save(uuid, text, text, jsonb)', 'execute')
+  and not has_function_privilege('anon', 'public.intake_pay_unnamed_save(uuid, text, text, jsonb)', 'execute'));
+
 select name || ': ' || case when ok then 'ok' else 'FAIL ' || coalesce(detail, '') end from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;
 \else
@@ -221,5 +285,7 @@ create or replace function app_private.late_paper_read(p_answers jsonb, p_reads 
 -- 20261216130000 (as live): the loan form's pay card switch; 20261215250000: "I'm paid in cash".
 create or replace function app_private.pay_route_card_on() returns boolean language sql stable security definer set search_path = '' as $$
   select coalesce((select lower(btrim(s.value)) from public.telegram_bot_settings s where s.key = 'pay_route_card'), 'off') = 'on' $$;
+-- The borrower's answers about a paper (evidence): the narrow saves must leave them alone.
+create table if not exists public.borrower_evidence (user_id uuid, key text, value jsonb);
 create table if not exists public.paid_in_cash_says (user_id uuid primary key references public.users(id) on delete cascade, said_at timestamptz not null default now());
 \endif

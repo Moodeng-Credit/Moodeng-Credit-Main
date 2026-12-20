@@ -22,6 +22,7 @@ import {
    type IntakeRead,
    type IntakeReads,
    isCardId,
+   payAiKey,
    payCheckState,
    payMatchView,
    payrollAnswers,
@@ -364,9 +365,17 @@ const hereReads = (c: PayrollCheck | null, proof: Partial<IntakeRead> = {}, gcas
    proof: payslip(proof),
    ...(gcash ? { gcash: { ...gcash, ...(c ? { payroll_check: c } : {}) } } : {})
 });
+/** A payslip-found check as the server leaves it (review P3/P5): the payslip passed its paper checks, the AI's verdict is for these facts. */
+const slipReads = (ai: 'salary' | 'wait'): IntakeReads => {
+   const r = hereReads(unnamedCheck(ai), { slip: SLIP, slip_check: { ok: true, why: [] } });
+   const c = r.gcash!.payroll_check!;
+   const u = c.unnamed!;
+   const key = payAiKey(c, HERE, r, { date: u.date, amount: u.amount });
+   return { ...r, gcash: { ...r.gcash!, payroll_check: { ...c, unnamed: { ...u, ai: { ...u.ai!, key } } } } };
+};
 const SCENES: Array<{ label: string; expect: string; a: IntakeAnswers; r: IntakeReads }> = [
    { label: 'found by name', expect: 'found_name', a: HERE, r: hereReads(check('matched')) },
-   { label: 'found by payslip', expect: 'found_payslip', a: HERE, r: hereReads(unnamedCheck('salary'), { slip: SLIP }) },
+   { label: 'found by payslip', expect: 'found_payslip', a: HERE, r: slipReads('salary') },
    { label: 'pay not as they said', expect: 'not_as_said', a: HERE, r: hereReads(check('mismatch')) },
    { label: 'cash', expect: 'cash', a: { ...HERE, payroute: { ...ROUTE, where: 'cash', account: null } }, r: hereReads(null, {}, null) },
    { label: 'no history', expect: 'no_history', a: { ...HERE, gcash: undefined }, r: hereReads(null, {}, null) },
@@ -379,7 +388,7 @@ const SCENES: Array<{ label: string; expect: string; a: IntakeAnswers; r: Intake
       r: hereReads(check('matched'), { employer: 'HELIX OUTSOURCING SOLUTIONS INC' })
    },
    { label: 'client abroad', expect: 'abroad', a: AB, r: { ...ON, proof: contract(), gcash: history({ abroad_check: lines([]) }) } },
-   { label: 'AI not back yet (other)', expect: 'other', a: HERE, r: hereReads(unnamedCheck('wait'), { slip: SLIP }) }
+   { label: 'AI not back yet (other)', expect: 'other', a: HERE, r: slipReads('wait') }
 ];
 
 describe('counts block fixtures: real evaluateIntake output', () => {

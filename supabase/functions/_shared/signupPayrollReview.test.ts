@@ -27,7 +27,9 @@ Deno.test('review match.ts: the sender decides; their own name is never their pa
       transactions: [...base, { date: '2026-11-30', amount: 9000, description: desc }, { date: '2026-12-15', amount: 9000, description: desc }]
    });
    const cases: Array<[string, string, boolean, boolean | null]> = [
-      ['Received from JUAN DELA CRUZ', 'mismatch', false, false],
+      // Review P3: a person's name on the payday is no longer "another sender" (paymatch) but pay from a person's
+      // account (matched + person_line: the paycheck hold, a person looks; never counted by itself).
+      ['Received from JUAN DELA CRUZ', 'matched', false, null],
       ['Instapay transfer', 'matched', false, null],
       ['Received from NORTHWIND CONTACT CO', 'matched', false, true],
       ['Cash in from 09171234567', 'mismatch', false, null],
@@ -37,6 +39,7 @@ Deno.test('review match.ts: the sender decides; their own name is never their pa
       const c = intakePayrollCheck(ROUTE, mk(desc), at);
       assertEquals([c.status, c.from_self, c.sender_ok, c.amount_ok, c.day_ok], [status, self, sender, true, true], desc);
    }
+   assertEquals(intakePayrollCheck(ROUTE, mk('Received from JUAN DELA CRUZ'), at).person_line, { date: '2026-12-15', amount: 9000, shown: 'JU*** DE*** CR***' });
    // A friend typed as the company: the check alone says matched. The AI chat still runs unless the payslip's employer
    // is the same company (payrollSkipsInterview, signupPayrollPath.test.ts), and the team card shows the sender printed.
    const friend = intakePayrollCheck({ ...ROUTE, from: 'Juan Dela Cruz' }, mk('Received from JUAN DELA CRUZ'), at);
@@ -161,15 +164,21 @@ const r3doc = (start: string, end: string, rows: Any[]): Any => {
 const twice722: Any = { where: 'bank', account: 'BPI', when: 'twice', days: [7, 22], amount: 20000, who: 'employer', from: 'Northwind Contact Co.' };
 const at28 = { today: '2026-12-28', sentAt: '2026-12-28T03:00:00Z' };
 
-Deno.test('1A: ₱18,600 a day early on the 7th, history past the 22nd with nothing near it: found (was not_found)', () => {
+Deno.test('P1 (replaces 1A): every covered payday must show the pay; the original ₱18,600-on-the-6th history', () => {
    for (const desc of ['PAYROLL NORTHWIND CONTACT', 'Instapay transfer']) {
+      // History to Dec 28: the 22nd is covered and shows nothing → not found on the 22nd (the newest covered payday).
       const c = intakePayrollCheck(twice722, r3doc('2026-11-26', '2026-12-28', [r3tx('2026-12-06', 18600, desc)]), at28);
-      assertEquals([c.status, c.payday, c.day_ok, c.amount_ok], ['matched', '2026-12-07', true, true], desc);
-      assertEquals(c.rows[0], { date: '2026-12-06', amount: 18600, sender: desc === 'Instapay transfer' ? null : 'NORTHWIND CONTACT' });
+      assertEquals([c.status, c.payday], ['not_found', '2026-12-22'], desc);
+      assertEquals(c.last_seen, { date: '2026-12-06', amount: 18600 }, desc);
+      // History to Dec 24: the 22nd is in its last 3 days (not yet covered) → the 7th is the newest covered payday and
+      // the ₱18,600 on the 6th is its pay (the existing tolerances: ₱20,000 ± 25%, 4 days early). Nov 30
+      // is not a payday (7th and 22nd); Nov 22 starts before the history: the 7th is the only covered payday → found.
+      const d = intakePayrollCheck(twice722, r3doc('2026-11-26', '2026-12-24', [r3tx('2026-12-06', 18600, desc)]), { today: '2026-12-24', sentAt: '2026-12-24T03:00:00Z' });
+      assertEquals([d.status, d.payday, d.day_ok], ['matched', '2026-12-07', true], desc);
+      assertEquals(d.missed, undefined, desc);
    }
-   // Another person's name on that line is still not the pay: not found, as before.
+   // Another person's name on that line is still not the pay.
    assertEquals(intakePayrollCheck(twice722, r3doc('2026-11-26', '2026-12-28', [r3tx('2026-12-06', 18600, 'Received from JUAN DELA CRUZ')]), at28).status, 'not_found');
-   // Their own name on it: never their pay.
    const own = intakePayrollCheck(twice722, r3doc('2026-11-26', '2026-12-28', [r3tx('2026-12-06', 18600, 'Received from MARIA SANTOS')]), at28);
    assert(own.status !== 'matched', own.status);
 });

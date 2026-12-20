@@ -34,10 +34,12 @@ import {
    type UnnamedPay,
    unnamedPayState,
    visibleAnswers,
-   visibleCards
+   visibleCards,
+   payAiKey
 } from '@/lib/intake/cards';
 import { evaluateIntake, G1_MONTH_PHP, HOLD_LABEL, onlyProofHolds, payrollBetPhp, sameCompany } from '@/lib/intake/evaluate';
-import { PAY_MAX_PESOS, payDaysText, payPhrase, type PayRoute } from '@/lib/intake/payroll';
+import { hasLinkText, LINK_PATTERN, nameText, PAY_MAX_PESOS, payDaysText, payPhrase, type PayRoute } from '@/lib/intake/payroll';
+import * as srvPayroll from '../../supabase/functions/_shared/intakePayroll';
 import { NO_EVIDENCE, seedState } from '@/lib/intake/interview';
 import { decide } from '@/lib/intake/interviewDecide';
 import { answerLines } from '@/app/admin/incomeCheck/incomeCheckModel';
@@ -773,7 +775,12 @@ describe('payroll path review 2: the holes the second review found', () => {
       ['Juan Dela Cruz', 'Dela Cruz Enterprises'],
       ['Cebu Pacific', 'Cebu Contact Hub'],
       ['Call Center ABC', 'XYZ Call Center Corp'],
-      ['Limited', 'Bpo Limited']
+      ['Limited', 'Bpo Limited'],
+      // Review P14: a very common first word alone, or only generic words, never make two names the same.
+      ['First Pacific', 'First Gen'],
+      ['First Pacific Inc', 'First Gen Corporation'],
+      ['Customer Care Inc', 'Customer Care Asia'],
+      ['Golden Contact', 'Golden Arches Development']
    ])('R4: "%s" is not "%s" (either way round, phone and server)', (x, y) => {
       for (const same of [sameCompany, srvEval.sameCompany]) {
          expect(same(x, y)).toBe(false);
@@ -786,7 +793,11 @@ describe('payroll path review 2: the holes the second review found', () => {
       ['Northwind Contact Co.', 'Northwind Contact Center, Inc.'],
       ['Northwind Contact Co.', 'NORTHWIND PHILS. CORPORATION'],
       ['Cebu Pacific', 'Cebu Pacific Air Inc'],
-      ['SM', 'SM Retail Inc']
+      ['SM', 'SM Retail Inc'],
+      // Review P14: the same whole name stays the same.
+      ['First Gen', 'FIRST GEN CORPORATION'],
+      ['Customer Care Inc', 'CUSTOMER CARE INCORPORATED'],
+      ['First Pacific', 'First Pacific Company Ltd']
    ])('R4: "%s" is "%s"', (x, y) => {
       for (const same of [sameCompany, srvEval.sameCompany]) {
          expect(same(x, y)).toBe(true);
@@ -809,13 +820,35 @@ describe('payroll path review 2: the holes the second review found', () => {
       }
    });
 
-   it('R6: names refuse bare links, phone and server copies; "Northwind Contact Co." is still a name', () => {
-      for (const bad of ['t.me/xyz', 'bit.ly/abc', 'www.x.com', 'shop.ph', 'Acme.com Inc', 'pay.me']) {
+   it('R6: names refuse real links, phone and server copies; "Northwind Contact Co." is still a name', () => {
+      for (const bad of ['t.me/xyz', 'bit.ly/abc', 'www.x.com', 'shop.ph/abc', 'https://acme.com']) {
          expect(valid('jobkind', { v: 'bpo', company: bad })).toBe(false);
          expect(valid('payroute', { ...ROUTE, from: bad })).toBe(false);
          expect(srvCards.cardById('jobkind')!.valid({ v: 'bpo', company: bad }, {}, ON)).toBe(false);
       }
       for (const ok of ['Northwind Contact Co.', 'Northwind Co', 'J. Santos Trading Co. Inc.']) expect(valid('jobkind', { v: 'bpo', company: ok })).toBe(true);
+   });
+
+   it('review P9: ONE rule with the database: the shared list (OnlineJobs.ph, Booking.com, J.CO Donuts are names), the same spaces, the same pattern', () => {
+      const cases = JSON.parse(readFileSync('supabase/tests/fixtures/name_link_cases.json', 'utf8')) as { refuse: string[]; accept: string[]; spaces: Array<[string, string]> };
+      for (const t of cases.refuse) {
+         expect(hasLinkText(t), t).toBe(true);
+         expect(srvPayroll.hasLinkText(t), t).toBe(true);
+      }
+      for (const t of cases.accept) {
+         expect(hasLinkText(t), t).toBe(false);
+         expect(valid('jobkind', { v: 'va', company: t }), t).toBe(true);
+         expect(srvCards.cardById('jobkind')!.valid({ v: 'va', company: t }, {}, ON), t).toBe(true);
+      }
+      for (const [t, want] of cases.spaces) expect(nameText(t)).toBe(want);
+      // One letter between no-break spaces: refused on both sides (the database counts the same way).
+      expect(valid('jobkind', { v: 'va', company: '\u00a0a\u00a0' })).toBe(false);
+      expect(valid('famname', '\u00a0a\u00a0')).toBe(false);
+      // The pay card's sender equals the company across a no-break space, a tab and case.
+      expect(payCheckState({ ...POOL, jobkind: { v: 'va', company: 'OnlineJobs.ph' }, payroute: { ...ROUTE, from: '\u00a0onlinejobs.PH\t' } }, reads())?.why).not.toBe('from_other');
+      // The database's function carries the phone's pattern character for character.
+      const sql = readFileSync('supabase/migrations/20261220120000_signup_payroll_path.sql', 'utf8');
+      expect(sql).toContain(`!~ '${LINK_PATTERN}'`);
    });
 
    it('R9: the band the phone saves is the band the end uses (scaled by the payslip)', () => {
@@ -839,11 +872,13 @@ describe('payroll path: unnamed pay counts when it is the payslip’s pay and th
          unnamed: { ...line, state: 'payslip_ok', net: 9_000, pay_date: '2026-12-15', period: { start: '2026-12-01', end: '2026-12-15' }, cover: COVER, ...(ai ? { ai } : {}), ...over },
          ...(ai?.verdict === 'salary' ? { by: 'payslip' as const } : {})
       });
-   const rs = (c: PayrollCheck, slip: Partial<PayslipFacts> = {}, px: Partial<IntakeRead> = {}): IntakeReads => ({
-      ...ON,
-      proof: payslip({ slip: { ...SLIP, ...slip }, ...px }),
-      gcash: history(c)
-   });
+   // The payslip passed its paper checks (review P3); a saved AI answer is for these very facts (its key, review P5).
+   const rs = (c: PayrollCheck, slip: Partial<PayslipFacts> = {}, px: Partial<IntakeRead> = {}): IntakeReads => {
+      const r: IntakeReads = { ...ON, proof: payslip({ slip: { ...SLIP, ...slip }, slip_check: { ok: true, why: [] }, ...px }), gcash: history(c) };
+      const u = c.unnamed;
+      if (!u?.ai || u.ai.key) return r;
+      return { ...r, gcash: history({ ...c, unnamed: { ...u, ai: { ...u.ai, key: payAiKey(c, FULL, r, { date: u.date, amount: u.amount }) } } }) };
+   };
    const views = (a: IntakeAnswers, r: IntakeReads) => [payMatchView(a, r), srvCards.payMatchView(a, r)];
 
    it('net equal, on the pay date, the company is the employer, AI "salary" → result, no holds; found; the chat is NOT skipped', () => {
@@ -936,6 +971,22 @@ describe('payroll path: unnamed pay counts when it is the payslip’s pay and th
          expect(res.payroll?.why).toBe('no_sender');
       }
       expect(views(FULL, r)).toEqual(['neutral', 'neutral']);
+   });
+
+   it('review P3 / P5 / P10: payslip not checked or failed → paycheck; an answer for other facts → waits; a line failing the rules is paymatch with the switch off', () => {
+      const ok = unnamed({ verdict: 'salary', why: 'x' });
+      const unchecked = rs(ok, {}, { slip_check: undefined });
+      const flagged = rs(ok, {}, { slip_check: { ok: false, why: ['edited'] } });
+      for (const [r, why] of [[unchecked, 'slip_unchecked'], [flagged, 'slip_flagged']] as const) {
+         for (const res of both(FULL, r)) {
+            expect(res.holds).toEqual(['paycheck']);
+            expect(res.payroll?.why).toBe(why);
+         }
+      }
+      const stale = rs(unnamed({ verdict: 'salary', why: 'x', key: 'facts-of-another-history' }));
+      for (const res of both(FULL, stale)) expect(res.payroll?.why).toBe('ai_wait');
+      const off = rs(unnamed({ verdict: 'off', why: null }, {}, { date: '2026-12-15', amount: 9_101 }));
+      for (const res of both(FULL, off)) expect([res.holds, res.payroll?.why]).toEqual([['paymatch'], 'unnamed_off']);
    });
 
    it('the phone got no answer in time (a "timeout" read, no check yet) → the neutral card, never stuck', () => {

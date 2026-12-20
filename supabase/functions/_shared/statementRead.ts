@@ -46,7 +46,9 @@ import { checkPhotosForGambling, gamblingInLines, pdfLines, type PhotoCheck, pho
 import { noteLockedPdfsLater } from './lockedPdfs.ts';
 import { passwordCandidates, providerOf, typedMatchesSurname } from './statementPasswords.ts';
 import { scanFacts } from './scanFacts.ts';
-import { signupPayCheck } from './intakePayrollCheck.ts';
+import { payrollRouteOf, signupPayCheck } from './intakePayrollCheck.ts';
+import { filesKey, type IntakeAnswers, type IntakeReads, type PayrollCheck } from './intakeCards.ts';
+import { askPayAi, finishLatePayAi, fitRead, payAiOn, regradeLate, withAsked, withPayslipPay } from './payslipPay.ts';
 
 export const STATEMENT_KINDS = new Set(['statement_read']);
 export const STATEMENT_MAX_FILES = 20;
@@ -134,6 +136,11 @@ export type StatementDeps = {
     * of the history (intakePayrollCheck.ts signupPayCheck: nothing off the path). Absent = never (the read is unchanged).
     */
    payCheckRow?: (preScreeningId: string) => Promise<{ answers: unknown; reads: unknown } | null>;
+   /**
+    * SIGN-UP PAYROLL PATH, review P8: the unnamed-pay step the GCash card's own read runs (payslipPay.ts withPayslipPay),
+    * here too. after() is called once the read is saved: the AI's late answer is saved after it (P6). Absent = never.
+    */
+   payUnnamed?: (preScreeningId: string, pay: PayrollCheck, row: { answers: unknown; reads: unknown }) => Promise<{ check: PayrollCheck; after: () => void }>;
    /**
     * A PDF longer than STATEMENT_MAX_PAGES: the listed gambling names found in the text of EVERY page (no AI, no
     * page limit; George 2026-12-13: page 1 of a 92-page Maya statement was all betting, the reader stops at 12).
@@ -429,8 +436,19 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       // query. The hint only opens the lookup; the row's own rules still decide (signupPayCheck). A phone that leaves it
       // out gets no check, and a job then waits for a person (evaluate's pay hold), never the other way round.
       const signup = doc && plain.readable && body.payroll === true && deps.payCheckRow ? await deps.payCheckRow(row.pre_screening_id).catch(() => null) : null;
-      const pay = signup && doc ? signupPayCheck(signup.answers, signup.reads, doc, { today, sentAt: new Date().toISOString(), idName: account.names[0] ?? null }) : null;
-      const read = pay ? { ...plain, payroll_check: pay } : plain;
+      const checked0 = signup && doc ? signupPayCheck(signup.answers, signup.reads, doc, { today, sentAt: new Date().toISOString(), idName: account.names[0] ?? null }) : null;
+      // A job's history: which files it is (P5), "asked once" from any history before it (P12), then unnamed pay (P8).
+      let pay = checked0;
+      let after: (() => void) | null = null;
+      if (checked0 && signup && payrollRouteOf(signup.answers, signup.reads)) {
+         pay = withAsked({ ...checked0, files_key: filesKey(files.map((f) => f.path)) }, ((signup.reads ?? {}) as IntakeReads).gcash?.payroll_check);
+         const step = deps.payUnnamed ? await deps.payUnnamed(row.pre_screening_id, pay, signup).catch(() => null) : null;
+         if (step) {
+            pay = step.check;
+            after = step.after;
+         }
+      }
+      const read = pay ? fitRead({ ...plain, payroll_check: pay }) : plain;
       intakeRead = read;
       // EVIDENCE read-then-ask: the GCash card's questions, from the merged rows of every file so far (built here, once
       // per save of the whole read, never per file): the same ask ids (gcash:s0…) the phone, the answer and the team
@@ -442,12 +460,13 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
             intakeRead = withAsks(read, asksOf('gcash', facts, { lines }));
          }
       }
-      const saved = await deps.saveIntakeRead(row.pre_screening_id, intakeRead).catch(() => false);
+      let saved = await deps.saveIntakeRead(row.pre_screening_id, intakeRead).catch(() => false);
       // EVIDENCE: the asks never fail a save: refused with them, the read is saved again without them.
       if (saved === false && intakeRead !== read) {
          intakeRead = withoutAsks(intakeRead as typeof read);
-         await deps.saveIntakeRead(row.pre_screening_id, intakeRead).catch(() => undefined);
+         saved = await deps.saveIntakeRead(row.pre_screening_id, intakeRead).catch(() => false);
       }
+      if (saved !== false) after?.();
    }
    const worst = PRIORITY.find((p) => results.some((x) => x.out.problem === p)) ?? null;
    const worstFile = worst ? results.find((x) => x.out.problem === worst) : null;
@@ -515,6 +534,8 @@ const geminiKeyOnce = (svc: SupabaseClient) => {
 };
 
 /** The real dependencies (service role client). `backup`: one for the whole call, whose files are read side by side. */
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
+
 export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined, backup = photoBackup(svc, 'statement')): StatementDeps => ({
    today: () => manilaToday(),
    loadStatement: async (id) => {
@@ -605,6 +626,26 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined, b
          svc.from('pre_screenings').select('id').eq('id', preScreeningId).eq('user_id', userId).eq('status', 'open').eq('intake_flow', true).maybeSingle()
       ]);
       return !e1 && !e2 && Boolean(ps) && (me as { market?: string | null } | null)?.market !== 'ID';
+   },
+   payUnnamed: async (preScreeningId, pay, row) => {
+      let late: { p: Promise<{ verdict: import('./intakeCards.ts').PayAiVerdict; why: string | null }>; key: string } | null = null;
+      const check = await withPayslipPay(pay, {
+         answers: (row.answers ?? {}) as IntakeAnswers,
+         reads: (row.reads ?? {}) as IntakeReads,
+         today: manilaToday(),
+         aiOn: () => payAiOn(svc),
+         ai: (facts) => (apiKey ? askPayAi(apiKey, facts) : Promise.reject(new Error('no key'))),
+         onLate: (p, key) => (late = { p, key })
+      });
+      return {
+         check,
+         after: () => {
+            const l = late as { p: Promise<{ verdict: import('./intakeCards.ts').PayAiVerdict; why: string | null }>; key: string } | null;
+            if (!l) return;
+            const done = l.p.then((v) => finishLatePayAi(svc, preScreeningId, l.key, v, regradeLate));
+            if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(done);
+         }
+      };
    },
    payCheckRow: async (preScreeningId) => {
       const { data, error } = await svc.from('pre_screenings').select('draft_intake, intake_reads').eq('id', preScreeningId).maybeSingle();

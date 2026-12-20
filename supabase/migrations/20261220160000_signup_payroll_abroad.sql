@@ -16,8 +16,10 @@
 --   3. public.intake_payroll_counts(): the counts block on the admin pre-screening page (admins only, last 30 days).
 --
 -- Replaces two functions of 20261220120000 (pre_screening_intake_save, app_private.intake_full_value_ok). The guard
--- compares their bodies with 20261220120000's own (md5 of pg_proc.prosrc): if 20261220120000 changes later, the "was"
--- hashes below must be worked out again from it.
+-- compares them with 20261220120000's own: md5 of the body together with security definer, the settings (search_path)
+-- and the volatility, the same hash 20261220120000's guard uses. If 20261220120000 changes later, the "was" hashes below
+-- must be worked out again from it. The guard protects only when the file runs as one transaction that stops on the
+-- first error (supabase db push, the MCP's apply_migration, psql -1 -v ON_ERROR_STOP=1); plain psql -f goes on.
 
 -- ── 0. check before replacing ─────────────────────────────────────────────────────────────────────────
 do $guard$
@@ -26,19 +28,21 @@ declare
    h text;
 begin
    -- Part 1 first: without it the payroll path's own checks are not there.
-   if to_regprocedure('app_private.intake_payroute_ok(jsonb)') is null or to_regprocedure('app_private.signup_payroll_path_on(uuid)') is null then
+   if to_regprocedure('app_private.intake_payroute_ok(jsonb)') is null or to_regprocedure('app_private.signup_payroll_path_on(uuid)') is null
+      or to_regprocedure('app_private.intake_name_text(text)') is null then
       raise exception 'apply 20261220120000_signup_payroll_path first';
    end if;
    for f in
       select * from (values
-         ('public.pre_screening_intake_save(text, text, jsonb)', 'cfa2e5695bcb7f5f6d3790e1da1c64a4', 'f7ff977449979d17434b256014ce5247'),
-         ('app_private.intake_full_value_ok(text, jsonb, text, boolean)', '71efbcef2d35cb27504e059d5de91b0f', '517fec87cc1ed34522bbfc03b69ffa2d')
+         ('public.pre_screening_intake_save(text, text, jsonb)', '2f485089025c9a0fea7917aeae9ac336', '4dbd17a0205de8f4f2ea7cf6704fc479'),
+         ('app_private.intake_full_value_ok(text, jsonb, text, boolean)', '4ef4aeffad4868e8da43c7468535638a', '0fb629b3f9ad042e2f74b9fd178f1b47')
       ) as t(fn, was, mine)
    loop
-      select md5(p.prosrc) into h from pg_proc p where p.oid = to_regprocedure(f.fn);
+      select md5(p.prosrc || '|' || p.prosecdef::text || '|' || coalesce(array_to_string(p.proconfig, ','), '') || '|' || p.provolatile::text)
+        into h from pg_proc p where p.oid = to_regprocedure(f.fn);
       if h is distinct from f.was and h is distinct from f.mine then
          raise exception '% is not the version of 20261220120000: apply that first, or compare before applying', f.fn
-            using detail = format('Expected 20261220120000''s version (md5 %s) or this file''s own (md5 %s); found md5 %s.', f.was, f.mine, coalesce(h, 'none'));
+            using detail = format('Expected 20261220120000''s version (hash %s) or this file''s own (hash %s); found hash %s.', f.was, f.mine, coalesce(h, 'none'));
       end if;
    end loop;
 end
@@ -56,7 +60,7 @@ as $function$
 begin
   if not app_private.intake_keys_ok(v, array['via', 'client', 'where', 'account', 'when', 'days', 'amount']) then return false; end if;
   if coalesce(v->>'via', '') not in ('wise', 'paypal', 'payoneer', 'upwork', 'remit', 'bank') then return false; end if;
-  if jsonb_typeof(v->'client') is distinct from 'string' or length(btrim(v->>'client')) < 2 or length(v->>'client') > 60 then return false; end if;
+  if jsonb_typeof(v->'client') is distinct from 'string' or length(app_private.intake_name_text(v->>'client')) < 2 or length(v->>'client') > 60 then return false; end if;
   return app_private.intake_payroute_ok((v - 'via' - 'client') || jsonb_build_object('who', 'employer', 'from', v->'client'));
 end;
 $function$;
@@ -102,7 +106,7 @@ begin
     -- PAYROLL PATH (20261220120000).
     when 'jobkind' then
       return app_private.intake_keys_ok(v, array['v', 'company']) and v->>'v' in ('bpo', 'va', 'other')
-        and jsonb_typeof(v->'company') = 'string' and length(btrim(v->>'company')) >= 2 and length(v->>'company') <= 60
+        and jsonb_typeof(v->'company') = 'string' and length(app_private.intake_name_text(v->>'company')) >= 2 and length(v->>'company') <= 60
         and app_private.pay_route_name_ok(v->>'company') and app_private.intake_no_link(v->>'company');
     when 'payroute' then
       -- The pay card's sender is the company on the job card, word for word (case and spaces aside): the pay check
@@ -111,8 +115,8 @@ begin
         and exists (
           select 1 from public.pre_screenings ps
           where ps.token = p_token
-            and lower(regexp_replace(btrim(ps.draft_intake->'jobkind'->>'company'), '\s+', ' ', 'g'))
-              = lower(regexp_replace(btrim(v->>'from'), '\s+', ' ', 'g')));
+            and lower(app_private.intake_name_text(ps.draft_intake->'jobkind'->>'company')) <> ''
+            and lower(app_private.intake_name_text(ps.draft_intake->'jobkind'->>'company')) = lower(app_private.intake_name_text(v->>'from')));
     when 'paymatch' then
       return app_private.intake_keys_ok(v, array['v', 'path']) and v->>'v' in ('ok', 'anyway')
         and jsonb_typeof(v->'path') = 'string' and length(v->>'path') <= 200 and position('..' in v->>'path') = 0
@@ -125,7 +129,7 @@ begin
     when 'lands' then
       return s in ('gcash', 'maya', 'bank', 'cash');
     when 'famname' then
-      return s is not null and length(btrim(s)) >= 2 and length(s) <= 40 and app_private.pay_route_name_ok(s) and app_private.intake_no_link(s);
+      return s is not null and length(app_private.intake_name_text(s)) >= 2 and length(s) <= 40 and app_private.pay_route_name_ok(s) and app_private.intake_no_link(s);
     -- PAYROLL PATH, part 2 (20261220160000): "Who pays you?" and a client abroad.
     when 'payer' then
       return s in ('here', 'abroad');

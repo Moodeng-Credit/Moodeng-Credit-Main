@@ -41,6 +41,7 @@ import {
    saveEvidence,
    saveFollowup,
    saveIntakeCard,
+   saveIntakeCardSure,
    saveIntakeCardsInOrder,
    uploadIntakeFiles,
    writeEvidenceCache
@@ -130,6 +131,8 @@ const ChancesMeter = lazy(() => import('@/components/statement/ChancesMeter'));
 
 const card = 'flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card';
 const DOC_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+/** SIGN-UP PAYROLL PATH (review P9): on a stamped row these answers are saved and waited for (saveIntakeCardSure). */
+const SURE_SAVE: ReadonlySet<string> = new Set(['jobkind', 'payroute', 'famname', 'famsend', 'lands', 'paymatch']);
 const MAX_DOC_BYTES = 10 * 1024 * 1024;
 // HOOK proof required (2026-12-01). Taglish NEEDS NATIVE CHECK.
 /** The server refused the send without proof, but my_statement_state gave no answer: ask for the proof anyway. */
@@ -332,6 +335,9 @@ export default function IntakeFlow({
       null
    );
    const [upload, setUpload] = useState<{ state: UploadState; error: string | null }>({ state: 'idle', error: null });
+   // SIGN-UP PAYROLL PATH (review P9): the server did not keep this card's answer: stay, say so.
+   const [saveFailed, setSaveFailed] = useState(false);
+   const saveSeq = useRef(0);
    const busy = useRef(false);
    const timer = useRef<number | null>(null);
    const lock = useRef(createInputLock());
@@ -495,6 +501,8 @@ export default function IntakeFlow({
       const onPop = () => {
          if (timer.current) window.clearTimeout(timer.current);
          busy.current = false;
+         saveSeq.current++;
+         setSaveFailed(false);
          setPartDone(null);
          if (latest.current.nav.trail.length > 1 || latest.current.nav.done) {
             dispatch({ type: 'back' });
@@ -646,17 +654,32 @@ export default function IntakeFlow({
                if (row) saveEvidence(row.key, row.value);
             }
             writeEvidenceCache(token, evidenceAnswersOf(next));
+         } else if (token && latest.current.reads.rules?.payroll === true && SURE_SAVE.has(id)) {
+            // SIGN-UP PAYROLL PATH (review P9): these answers are saved and waited for; a refused or failed save keeps
+            // them on the card with "That didn't save. Try again." (never dropped silently, never a card skipped).
+            busy.current = true;
+            setSaveFailed(false);
+            // Back (or any other move) while the save is out: its answer no longer moves or marks this card.
+            const mine = ++saveSeq.current;
+            void (async () => {
+               const ok = (await saveIntakeCardSure(token, id, value)) && (!followRoute || (await saveIntakeCardSure(token, 'payroute', followRoute)));
+               if (mine !== saveSeq.current) return;
+               busy.current = false;
+               if (!ok) return setSaveFailed(true);
+               go();
+            })();
+            return;
          } else if (token) {
             if (followRoute) saveIntakeCardsInOrder(token, [[id, value], ['payroute', followRoute]]);
             else saveIntakeCard(token, id, value);
          }
-         const go = () => {
+         function go() {
             busy.current = false;
             const r = rr(latest.current.reads);
             // EVIDENCE variety: leaving the last card of a part → the "part done" screen first (switch off: never).
             if (evRef.current) setPartDone(partDoneAfter(id, next, r));
             dispatch({ type: 'next', answers: next, reads: r });
-         };
+         }
          if (auto) {
             busy.current = true;
             timer.current = window.setTimeout(go, AUTO_ADVANCE_MS);
@@ -1360,10 +1383,17 @@ export default function IntakeFlow({
             uploadError={upload.error}
             uploadState={upload.state}
          />
+         {saveFailed && SURE_SAVE.has(current) ? (
+            <p className="text-center text-[14px] font-semibold text-[#c2410c]" data-testid="intake-save-failed" role="alert">
+               {UI.saveFailed[lang]}
+            </p>
+         ) : null}
          <GhostButton
             onClick={() => {
                if (timer.current) window.clearTimeout(timer.current);
                busy.current = false;
+               setSaveFailed(false);
+               saveSeq.current++;
                if (nav.trail.length > 1) dispatch({ type: 'back' });
                else onExitBack();
             }}

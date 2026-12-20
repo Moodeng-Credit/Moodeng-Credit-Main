@@ -322,6 +322,13 @@ const leftOverLine = (r: IntakeResult): string => {
 };
 const WHEN_SAID: Record<string, string> = { once: 'once a month', twice: 'twice a month', weekly: 'every week', changes: 'on days that change' };
 /**
+ * A name they typed, printed so the team's Telegram post does not turn it into a link (review P9): Telegram links a
+ * bare "OnlineJobs.ph" or "Booking.com" in plain text; a zero-width space after each dot that a letter follows keeps
+ * the name as it reads and breaks the link ("J.CO" too). Real links never get this far (hasLinkText refuses them). Pure.
+ */
+export const noAutoLink = (name: string): string => name.replace(/\.(?=\p{L})/gu, '.\u200b');
+
+/**
  * PAYROLL PATH: the job and the pay check for the team, facts only: "👔 Call center / BPO at Northwind Contact Co. ·
  * said ₱9,000 twice a month (15, 31) into BPI · payslip net ₱18,000 a month · history: ₱9,000 on 2026-12-15 from
  * NORTHWIND ✅". Null off the path. Pure.
@@ -331,10 +338,10 @@ export const payrollLine = (r: IntakeResult | null): string | null => {
    if (!p) return null;
    // A CLIENT ABROAD: its own two lines; always a person looks.
    if (p.abroadLines) return `👔 ${p.abroadLines[0].replace(/^Job \+ pay: /, '')} · ${p.abroadLines[1]} ⏳`.slice(0, 500);
-   const job = `👔 ${JOB_KIND[p.kind ?? 'other']}${p.company ? ` at ${p.company}` : ''}`;
+   const job = `👔 ${JOB_KIND[p.kind ?? 'other']}${p.company ? ` at ${noAutoLink(p.company)}` : ''}`;
    const route = p.route;
    const said = route
-      ? ` · said ${peso(route.amount)} ${WHEN_SAID[route.when] ?? route.when}${route.days.length ? ` (${route.days.map((d) => (d === 31 ? 'last day' : String(d))).join(', ')})` : ''} into ${route.where === 'bank' ? (route.account ?? 'a bank') : route.where === 'gcash' ? 'GCash' : route.where === 'maya' ? 'Maya' : 'cash'}`
+      ? ` · said ${peso(route.amount)} ${WHEN_SAID[route.when] ?? route.when}${route.days.length ? ` (${route.days.map((d) => (d === 31 ? 'last day' : String(d))).join(', ')})` : ''} into ${route.where === 'bank' ? (route.account ? noAutoLink(route.account) : 'a bank') : route.where === 'gcash' ? 'GCash' : route.where === 'maya' ? 'Maya' : 'cash'}`
       : '';
    const net = p.netPhp != null ? ` · payslip net ${peso(p.netPhp)} a month` : '';
    const c = p.check;
@@ -348,9 +355,9 @@ export const payrollLine = (r: IntakeResult | null): string | null => {
         ? ' · paid in cash: a person checks'
         : c.status === 'no_history'
           ? ' · history: not that account, or too short'
-          : `${seen ? ` · history: ${peso(seen.amount)} on ${shortDay(seen.date)}${seen.sender ? ` from ${seen.sender}` : ''}` : ' · history: no pay like that seen'}${
+          : `${seen ? ` · history: ${peso(seen.amount)} on ${shortDay(seen.date)}${seen.sender ? ` from ${noAutoLink(seen.sender)}` : ''}` : ' · history: no pay like that seen'}${
                c.from_self ? ' (under their own name: not their pay)' : ''
-            }${c.day_ok === false ? ' (another day)' : ''}${c.amount_ok === false ? ' (another amount)' : ''}${c.sender_ok === false ? ' (another sender)' : ''}${c.status === 'matched' && c.sender_ok !== true && !c.from_self ? ' (no sender printed)' : ''} ${p.why === 'matched' ? '✅' : '❌'}`;
+            }${c.status === 'matched' && c.missed?.length ? ` · nothing seen on ${c.missed.map(shortDay).join(', ')}` : ''}${c.status === 'not_found' && c.payday ? ` on ${shortDay(c.payday)}${c.last_seen ? ` (last seen ${shortDay(c.last_seen.date)}, ${peso(c.last_seen.amount)})` : ''}` : ''}${c.day_ok === false ? ' (another day)' : ''}${c.amount_ok === false ? ' (another amount)' : ''}${c.sender_ok === false ? ' (another sender)' : ''}${c.status === 'matched' && c.sender_ok !== true && !c.from_self && !c.person_line ? ' (no sender printed)' : ''}${c.status === 'matched' && c.person_line ? ` (from a person’s account: ${c.person_line.shown})` : ''}${c.status === 'matched' && c.ends_before ? ` · the history stops before ${shortDay(c.ends_before)}` : ''} ${p.why === 'matched' ? '✅' : '❌'}`;
    return `${job}${said}${net}${check}`.slice(0, 500);
 };
 
@@ -368,15 +375,18 @@ export const unnamedPayLine = (c: PayrollCheck, why: string | null, employer: st
    const u = c.unnamed;
    if (!u || c.status !== 'matched' || c.sender_ok === true) return null;
    const line = `${peso(u.amount)} on ${shortDay(u.date)}, no sender printed`;
-   const net = u.net != null ? peso(u.net) : null;
+   // Review P4: never "null" in a team line.
+   const net = u.net != null ? peso(u.net) : 'not read';
    const ai = u.ai?.why ? ` AI: ${u.ai.why}` : '';
+   if (why === 'slip_unchecked') return `${line} = payslip net ${net}; the payslip is not checked for edits yet ⏳`;
+   if (why === 'slip_flagged') return `Not counted: ${line}; the payslip failed a paper check. ❌`;
    if (why === 'by_payslip') return `Found by payslip: ${line} = payslip net ${net} for ${periodText(u.period)}.${ai} ✅`;
    if (why === 'ai_no') return `Not counted: ${line}.${ai || ' AI: does not read like wages.'} ❌`;
    if (why === 'ai_wait') return `AI not sure: ${line} = payslip net ${net}.${u.ai?.verdict === 'wait' ? ' AI not checked yet.' : u.ai?.verdict === 'failed' ? ' The AI could not be reached.' : ai} ⏳`;
    if (why === 'no_sender') return `${line}: waits for a person (AI check off) ❌`;
    const off: Record<string, string> = {
       no_payslip: 'no payslip with a take-home pay and a period read',
-      company_off: `the payslip's employer is ${employer ?? 'another company'}, not the company they typed`,
+      company_off: `the payslip's employer is ${employer ? noAutoLink(employer) : 'another company'}, not the company they typed`,
       amount_off: `payslip net is ${net}`,
       day_off: `the payslip's pay${u.pay_date ? ` date is ${shortDay(u.pay_date)}` : ` period ends ${shortDay(u.period?.end)}`}`,
       other_period: `the payslip is for ${periodText(u.period)}, which the history does not show`
@@ -398,15 +408,21 @@ export const payrollCardFacts = (r: IntakeResult | null): Array<{ label: string;
       ];
    if (p) {
       const route = p.route;
-      const job = `${JOB_KIND[p.kind ?? 'other']}${p.company ? ` at ${p.company}` : ''}`;
-      const pay = route ? ` · ${payPhrase(route)} into ${accountName(route) ?? 'cash'}` : '';
-      const rows = p.check && (p.why === 'matched' || p.why === 'no_sender') ? p.check.rows.slice(0, 2) : [];
-      const seen = rows.map((x) => `${peso(x.amount)} on ${shortDay(x.date)}${x.sender ? ` from ${x.sender}` : ''}`).join('; ');
+      const job = `${JOB_KIND[p.kind ?? 'other']}${p.company ? ` at ${noAutoLink(p.company)}` : ''}`;
+      const pay = route ? ` · ${payPhrase(route)} into ${noAutoLink(accountName(route) ?? 'cash')}` : '';
+      const rows = p.check && (p.why === 'matched' || p.why === 'no_sender' || p.why === 'missed' || p.why === 'from_person' || p.why === 'ends_early') ? p.check.rows.slice(0, 2) : [];
+      const seen = rows.map((x) => `${peso(x.amount)} on ${shortDay(x.date)}${x.sender ? ` from ${noAutoLink(x.sender)}` : ''}`).join('; ');
       const unnamed = p.check ? unnamedPayLine(p.check, p.why, p.employer) : null;
       const history = unnamed
          ? unnamed
          : p.why === 'matched'
            ? `Found: ${seen || 'the pay'} ✅`
+           : p.why === 'missed' && p.check?.missed?.length
+             ? `Found: ${seen || 'the pay'} · nothing seen on ${p.check.missed.map(shortDay).join(', ')} ❌`
+             : (p.why === 'from_person' || p.why === 'ends_early') && seen
+               ? `${seen}: ${PAY_CHECK_WHY[p.why].charAt(0).toLowerCase()}${PAY_CHECK_WHY[p.why].slice(1)}${p.why === 'ends_early' && p.check?.ends_before ? ` (${shortDay(p.check.ends_before)})` : ''} ❌`
+             : p.why === 'not_found' && p.check?.payday
+               ? `No pay on ${shortDay(p.check.payday)}${p.check.last_seen ? ` (last seen ${shortDay(p.check.last_seen.date)}, ${peso(p.check.last_seen.amount)})` : ''} ❌`
            : p.why === 'no_sender' && seen
              ? `${seen}: ${PAY_CHECK_WHY.no_sender.toLowerCase()} ❌`
              : p.why
@@ -439,7 +455,7 @@ const LANDS_NAME: Record<string, string> = { gcash: 'GCash', maya: 'Maya', bank:
 export const moneyInLine = (r: IntakeResult | null): string | null => {
    const m = r?.moneyIn;
    if (!m) return null;
-   const who = m.group === 'sell' ? '🛒 Sells' : `👪 Family money${m.name ? ` from ${m.name}` : ''}`;
+   const who = m.group === 'sell' ? '🛒 Sells' : `👪 Family money${m.name ? ` from ${noAutoLink(m.name)}` : ''}`;
    const into = ` · money in: ${m.lands ? LANDS_NAME[m.lands] : 'not said'}`;
    if (m.group === 'sell' || m.lands === 'cash') return `${who}${into}${m.lands === 'cash' ? ' (a person checks)' : ''}`;
    const c = m.check;
@@ -447,9 +463,9 @@ export const moneyInLine = (r: IntakeResult | null): string | null => {
    const check = !c
       ? ' · history: not checked yet ⏳'
       : c.status === 'matched' && seen
-        ? ` · history: ${peso(seen.amount)} on ${shortDay(seen.date)}${seen.sender ? ` from ${seen.sender}` : ''} ✅`
+        ? ` · history: ${peso(seen.amount)} on ${shortDay(seen.date)}${seen.sender ? ` from ${noAutoLink(seen.sender)}` : ''} ✅`
         : c.status === 'not_found'
-          ? ` · history: no money from ${m.name ?? 'them'} seen ❌`
+          ? ` · history: no money from ${m.name ? noAutoLink(m.name) : 'them'} seen ❌`
           : ' · history: no money in to check';
    return `${who}${into}${check}`.slice(0, 500);
 };

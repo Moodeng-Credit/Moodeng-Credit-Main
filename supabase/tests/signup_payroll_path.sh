@@ -41,6 +41,17 @@ else
 fi
 after=$(psql -qXAt -d "$db3" -c "select md5(prosrc) from pg_proc where oid = 'app_private.intake_full_value_ok(text, jsonb, text, boolean)'::regprocedure")
 [ "$before" = "$after" ] && echo "guard: nothing else replaced" || { echo "guard: FAIL (something was replaced)"; exit 1; }
+# Review P13: the same body with only its settings changed (search_path) is a change too: the file stops.
+db4="payroll_path_guard4_$$"
+createdb -T "$db" "$db4"
+trap 'dropdb --if-exists "$db"; dropdb --if-exists "$db3"; dropdb --if-exists "$db4"' EXIT
+psql -qX -v ON_ERROR_STOP=1 -d "$db4" -c "alter function public.intake_place(uuid, jsonb, jsonb) set search_path to public" >/dev/null
+if out=$(psql -qX -v ON_ERROR_STOP=1 -d "$db4" -f ../migrations/20261220120000_signup_payroll_path.sql 2>&1); then
+  echo "guard: FAIL (a function with other settings was replaced)"; exit 1
+else
+  case "$out" in *"public.intake_place(uuid, jsonb, jsonb) was changed since this file was written"*) echo "guard: stopped on changed settings, same body" ;; *) echo "guard: FAIL (stopped for another reason)"; echo "$out" | tail -5; exit 1 ;; esac
+fi
+dropdb --if-exists "$db4"
 psql -qXAt -v run_tests=1 -d "$db" -f signup_payroll_path.test.sql | tail -40
 psql -qXAt -v run_tests=1 -d "$db" -f signup_full_list.test.sql | tail -3
 # The live pre_screening_intake_save's own checks (sign_up_uploads), with this migration's version in place of it.

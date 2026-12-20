@@ -15,7 +15,7 @@
 --        jobkind   {v: 'bpo' | 'va' | 'other', company: 2–60 characters, a real name (app_private.pay_route_name_ok)}
 --        payroute  "How do you get paid?": save_pay_route's checks (20261216130000), who = 'employer', from = a real
 --                  name; "was" only absent or null (never taken from the phone). The company, the sender, the bank
---                  and famname refuse "://" and "](" (app_private.intake_no_link: they are printed where markdown renders)
+--                  and famname refuse real links (app_private.intake_no_link; "OnlineJobs.ph" is a name)
 --        paymatch  {v: 'ok' | 'anyway', path: this link's history file}
 --        famsend   {has: 'no', amount: null} | {has: 'yes', amount: 1–9,999,999}
 --        lands     'gcash' | 'maya' | 'bank' | 'cash' (sellers, family money: a saved answer on this path only)
@@ -37,7 +37,8 @@
 -- This file replaces four functions that already exist. Each must still be the version this file was built from (the
 -- newest earlier migration; checked on the live project 2026-12-20) or this file's own version (a second run). Anything
 -- else means someone changed it since: stop, and compare before applying. A function that does not exist yet has
--- nothing to lose (a fresh database). md5 of pg_proc.prosrc = the text between the dollar quotes.
+-- nothing to lose (a fresh database). What is compared (review P13): md5 of the body (pg_proc.prosrc, the text between
+-- the dollar quotes), whether it is security definer, its settings (search_path …) and its volatility, together.
 do $guard$
 declare
    f record;
@@ -45,17 +46,18 @@ declare
 begin
    for f in
       select * from (values
-         ('public.pre_screening_intake_save(text, text, jsonb)', 'a7a10655cd48bf268870ea9d66253f3a', 'cfa2e5695bcb7f5f6d3790e1da1c64a4', '20261217020000_sign_up_uploads'),
-         ('app_private.intake_full_value_ok(text, jsonb, text, boolean)', '59d09935d5b6ed7fc60c3c03f9798bda', '71efbcef2d35cb27504e059d5de91b0f', '20261215210000_signup_missing_questions'),
-         ('public.intake_place(uuid, jsonb, jsonb)', '505b983897cb95fcdb0cc0a07d917790', 'e2df2601aaa0743ea3e3d801b5a1a2cb', '20261129200000_income_intake'),
-         ('private.loan_checkin_for_team(uuid)', '5f8f04eeab1ec0beeefe2a87e0e7b447', '39778f1af84e9bb09bf11292ca4ebdbf', '20261215205000_returning_card')
+         ('public.pre_screening_intake_save(text, text, jsonb)', '687808b586aedd8274099fc07a20a805', '2f485089025c9a0fea7917aeae9ac336', '20261217020000_sign_up_uploads'),
+         ('app_private.intake_full_value_ok(text, jsonb, text, boolean)', '085634981e24755e916c9c61863a9889', '4ef4aeffad4868e8da43c7468535638a', '20261215210000_signup_missing_questions'),
+         ('public.intake_place(uuid, jsonb, jsonb)', '7f2ed0272a883dd59f97ef21a978a2f3', 'cb7c01e9bc1a36c640332208e11a750e', '20261129200000_income_intake'),
+         ('private.loan_checkin_for_team(uuid)', '1152be447c833bef7e7f44eaf2fd4038', '87ad59399f03dde9659a50a493c680fb', '20261215205000_returning_card')
       ) as t(fn, was, mine, came_from)
    loop
       if to_regprocedure(f.fn) is null then continue; end if;
-      select md5(p.prosrc) into h from pg_proc p where p.oid = to_regprocedure(f.fn);
+      select md5(p.prosrc || '|' || p.prosecdef::text || '|' || coalesce(array_to_string(p.proconfig, ','), '') || '|' || p.provolatile::text)
+        into h from pg_proc p where p.oid = to_regprocedure(f.fn);
       if h is distinct from f.was and h is distinct from f.mine then
          raise exception '% was changed since this file was written: compare before applying', f.fn
-            using detail = format('Expected the version of %s (md5 %s) or this file''s own (md5 %s); found md5 %s.', f.came_from, f.was, f.mine, h);
+            using detail = format('Expected the version of %s (hash %s) or this file''s own (hash %s); found %s.', f.came_from, f.was, f.mine, h);
       end if;
    end loop;
 end
@@ -119,17 +121,28 @@ create trigger pre_screenings_stamp_payroll
   for each row execute function app_private.pre_screenings_stamp_payroll();
 
 -- ── 3. the answers the path adds ───────────────────────────────────────────────────────────────────────
--- Typed names that could turn into a link where the team reads them (Discord / Telegram render markdown): "://", "](",
--- "www." or a bare address ("t.me/xyz", "bit.ly/abc": .com .net .org .io .ph .me .ly .co, then a slash, a space or the
--- end; "Northwind Contact Co." is a name). The phone's twin: src/lib/intake/payroll.ts hasLinkText.
+-- Typed names, one rule with the phone (review P9; src/lib/intake/payroll.ts nameText and hasLinkText, the pattern copied
+-- character for character and checked by a test): any space (tab, line break, no-break space, the thin, wide and
+-- zero-width ones) is one plain space, the ends trimmed; then a real link is refused: "://", a markdown link "](",
+-- "www.", a "/" right after a domain ("shop.ph/abc") or a link shortener (t.me, bit.ly, wa.me, m.me, fb.me, tinyurl.com,
+-- goo.gl, cutt.ly). Company names with a dot are names: "OnlineJobs.ph", "Booking.com", "J.CO Donuts".
+create or replace function app_private.intake_name_text(p text)
+returns text
+language sql
+immutable
+set search_path to ''
+as $function$
+  select regexp_replace(regexp_replace(coalesce(p, ''), '[\t\n\v\f\r \u00a0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+', ' ', 'g'), '^ | $', '', 'g');
+$function$;
+revoke all on function app_private.intake_name_text(text) from public, anon, authenticated;
+
 create or replace function app_private.intake_no_link(p text)
 returns boolean
 language sql
 immutable
 set search_path to ''
 as $function$
-  select position('://' in coalesce(p, '')) = 0 and position('](' in coalesce(p, '')) = 0
-     and coalesce(p, '') !~* '(www\.|\.(com|net|org|io|ph|me|ly|co)(/|[[:space:]]|$))';
+  select lower(app_private.intake_name_text(p)) !~ '(://|\]\(|www\.|[a-z0-9-]\.[a-z]{2,}/|(^|[^a-z0-9.-])(t\.me|bit\.ly|wa\.me|m\.me|fb\.me|tinyurl\.com|goo\.gl|cutt\.ly)($|[^a-z0-9-]))';
 $function$;
 revoke all on function app_private.intake_no_link(text) from public, anon, authenticated;
 
@@ -215,7 +228,7 @@ begin
     -- PAYROLL PATH (20261220120000).
     when 'jobkind' then
       return app_private.intake_keys_ok(v, array['v', 'company']) and v->>'v' in ('bpo', 'va', 'other')
-        and jsonb_typeof(v->'company') = 'string' and length(btrim(v->>'company')) >= 2 and length(v->>'company') <= 60
+        and jsonb_typeof(v->'company') = 'string' and length(app_private.intake_name_text(v->>'company')) >= 2 and length(v->>'company') <= 60
         and app_private.pay_route_name_ok(v->>'company') and app_private.intake_no_link(v->>'company');
     when 'payroute' then
       -- The pay card's sender is the company on the job card, word for word (case and spaces aside): the pay check
@@ -224,8 +237,8 @@ begin
         and exists (
           select 1 from public.pre_screenings ps
           where ps.token = p_token
-            and lower(regexp_replace(btrim(ps.draft_intake->'jobkind'->>'company'), '\s+', ' ', 'g'))
-              = lower(regexp_replace(btrim(v->>'from'), '\s+', ' ', 'g')));
+            and lower(app_private.intake_name_text(ps.draft_intake->'jobkind'->>'company')) <> ''
+            and lower(app_private.intake_name_text(ps.draft_intake->'jobkind'->>'company')) = lower(app_private.intake_name_text(v->>'from')));
     when 'paymatch' then
       return app_private.intake_keys_ok(v, array['v', 'path']) and v->>'v' in ('ok', 'anyway')
         and jsonb_typeof(v->'path') = 'string' and length(v->>'path') <= 200 and position('..' in v->>'path') = 0
@@ -238,7 +251,7 @@ begin
     when 'lands' then
       return s in ('gcash', 'maya', 'bank', 'cash');
     when 'famname' then
-      return s is not null and length(btrim(s)) >= 2 and length(s) <= 40 and app_private.pay_route_name_ok(s) and app_private.intake_no_link(s);
+      return s is not null and length(app_private.intake_name_text(s)) >= 2 and length(s) <= 40 and app_private.pay_route_name_ok(s) and app_private.intake_no_link(s);
     else
       return coalesce(app_private.intake_value_ok(p_card, v, p_token), false);
   end case;
@@ -469,3 +482,67 @@ REVOKE ALL ON FUNCTION private.loan_checkin_for_team(uuid) FROM PUBLIC, anon, au
 insert into public.telegram_bot_settings (key, value)
 values ('signup_payroll_path', 'off')
 on conflict (key) do nothing;
+
+-- ── 8. unnamed pay: the AI's answer and the payslip's recheck, saved narrowly (review P4 / P5 / P6) ────────
+-- public.intake_save_read REPLACES a read and deletes the borrower's answers about it (borrower_evidence income:sender:…,
+-- income:cash_in:…, debts:deduction:…): fine for a new paper, wrong for an AI answer arriving 6–40 s later while they
+-- answer those very questions. These two touch ONLY the unnamed-pay part of the history's pay check, delete nothing, and
+-- are for the server only (service role).
+--
+-- The AI's late answer: compare-and-set on its key (cards.ts payAiKey: the history's files, the line, the payslip, the
+-- pay answer). Saved only while the check still waits for THAT question; sets the verdict and "by": 'payslip' together.
+create or replace function public.intake_pay_ai_save(p_id uuid, p_key text, p_ai jsonb)
+returns boolean
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_check jsonb;
+begin
+  if p_key is null or length(p_key) > 600 or jsonb_typeof(p_ai) <> 'object' or length(p_ai::text) > 1000
+     or p_ai->>'key' is distinct from p_key
+     or coalesce(p_ai->>'verdict', '') not in ('salary', 'not_salary', 'unsure', 'failed') then
+    raise exception 'bad_ai';
+  end if;
+  select intake_reads->'gcash'->'payroll_check' into v_check from public.pre_screenings where id = p_id for update;
+  if v_check is null or jsonb_typeof(v_check->'unnamed') <> 'object'
+     or v_check->'unnamed'->'ai'->>'key' is distinct from p_key or v_check->'unnamed'->'ai'->>'verdict' <> 'wait' then
+    return false;
+  end if;
+  v_check := jsonb_set(v_check - 'by', '{unnamed,ai}', p_ai)
+          || case when p_ai->>'verdict' = 'salary' then '{"by": "payslip"}'::jsonb else '{}'::jsonb end;
+  update public.pre_screenings set intake_reads = jsonb_set(intake_reads, '{gcash,payroll_check}', v_check) where id = p_id;
+  return found;
+end;
+$function$;
+revoke all on function public.intake_pay_ai_save(uuid, text, jsonb) from public, anon, authenticated;
+grant execute on function public.intake_pay_ai_save(uuid, text, jsonb) to service_role;
+
+-- A payslip read after the history: the history's unnamed-pay part again, while the card still holds that history
+-- (its first file) and the check is for the same pay answer. "by" follows the verdict (only 'salary' counts).
+create or replace function public.intake_pay_unnamed_save(p_id uuid, p_path text, p_route text, p_unnamed jsonb)
+returns boolean
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_check jsonb;
+begin
+  if p_path is null or p_route is null or (p_unnamed is not null and jsonb_typeof(p_unnamed) <> 'object' and jsonb_typeof(p_unnamed) <> 'null')
+     or length(coalesce(p_unnamed, 'null'::jsonb)::text) > 2000 then
+    raise exception 'bad_unnamed';
+  end if;
+  select intake_reads->'gcash'->'payroll_check' into v_check from public.pre_screenings
+   where id = p_id and intake_reads->'gcash'->>'path' = p_path for update;
+  if v_check is null or v_check->>'route' is distinct from p_route then return false; end if;
+  v_check := v_check - 'by' - 'unnamed'
+          || case when jsonb_typeof(p_unnamed) = 'object' then jsonb_build_object('unnamed', p_unnamed) else '{}'::jsonb end
+          || case when p_unnamed->'ai'->>'verdict' = 'salary' then '{"by": "payslip"}'::jsonb else '{}'::jsonb end;
+  update public.pre_screenings set intake_reads = jsonb_set(intake_reads, '{gcash,payroll_check}', v_check) where id = p_id;
+  return found;
+end;
+$function$;
+revoke all on function public.intake_pay_unnamed_save(uuid, text, text, jsonb) from public, anon, authenticated;
+grant execute on function public.intake_pay_unnamed_save(uuid, text, text, jsonb) to service_role;

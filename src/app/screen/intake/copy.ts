@@ -689,6 +689,9 @@ export const PAYROLL = {
    company: t('Company name', 'Pangalan ng kumpanya'),
    companyHint: t('As it shows on your payslip.', 'Kung ano ang nakasulat sa payslip mo.'),
    companyBad: t('Type the real name. “Okay” or “my company” won’t work.', 'I-type ang totoong pangalan. Hindi puwede ang “okay” o “kumpanya ko”.'),
+   // Review P9: a link typed as a name (the company, the bank, who sends family money). FIL: NEEDS A NATIVE SPEAKER CHECK
+   companyLink: t('Type the company’s name, not a link.', 'I-type ang pangalan ng kumpanya, hindi link.'),
+   nameLink: t('Type the name, not a link.', 'I-type ang pangalan, hindi link.'),
    // The job asked once: what they typed before the cards, asked back as one tap.
    jobRight: (kind: { en: string; fil: string }, company: string) => {
       const end = company.endsWith('.') ? '' : '.';
@@ -789,6 +792,8 @@ export const UI = {
    numbersOnly: t('Numbers only', 'Numero lang'),
    tooBig: t('Too big', 'Masyadong malaki'),
    uploadFailed: t('Couldn’t send. Check your connection and try again.', 'Hindi naipadala. Tingnan ang internet mo at subukan ulit.'),
+   // FIL: NEEDS A NATIVE SPEAKER CHECK
+   saveFailed: t('That didn’t save. Try again.', 'Hindi na-save. Subukan ulit.'),
    badFile: t('Please send a photo (JPG or PNG) or a PDF.', 'Magpadala ng photo (JPG o PNG) o PDF.'),
    bigFile: t('That file is too big. Send a screenshot instead.', 'Masyadong malaki ang file. Screenshot na lang.'),
    daysAWeek: t('Days a week', 'Ilang araw kada linggo'),
